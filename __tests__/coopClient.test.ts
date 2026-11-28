@@ -199,6 +199,16 @@ describe('Co-Op server URL config resolution', () => {
       wsBaseUrl: 'wss://nshapes-coop.workers.dev',
       source: 'env',
     });
+
+    const fromDefault = resolveCoopServerConfig({
+      querySearch: '',
+      envUrl: '',
+    });
+    expect(fromDefault).toEqual({
+      httpBaseUrl: 'https://nshapes-coop-room.nshapes-coop-room.workers.dev',
+      wsBaseUrl: 'wss://nshapes-coop-room.nshapes-coop-room.workers.dev',
+      source: 'default',
+    });
   });
 
   it('builds encoded WebSocket room URLs', () => {

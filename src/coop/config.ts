@@ -7,12 +7,14 @@
  */
 import { normalizeRoomCode, type CoopFighterName } from './protocol';
 
+export const DEFAULT_PROD_COOP_SERVER = 'https://nshapes-coop-room.nshapes-coop-room.workers.dev';
 export const DEFAULT_LOCAL_COOP_SERVER = 'http://127.0.0.1:8787';
 
 export type CoopServerConfigSource =
   | 'explicit'
   | 'query'
   | 'env'
+  | 'default'
   | 'local-dev'
   | 'unconfigured';
 
@@ -82,24 +84,12 @@ export function readCoopServerFromQuery(search?: string): string | null {
   }
 }
 
-function isLocalhostBrowser(): boolean {
-  if (typeof window === 'undefined' || typeof window.location?.hostname !== 'string') {
-    return false;
-  }
-  const host = window.location.hostname.toLowerCase();
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-}
-
-function isDevRuntime(): boolean {
-  return typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
-}
-
 /**
  * Resolve the Co-Op room server URLs in strict priority order:
  *   1. Explicit override argument (`explicitServerUrl`)
  *   2. URL query parameter (`?coopServer=...`)
  *   3. Build-time env (`process.env.EXPO_PUBLIC_COOP_WS_URL`)
- *   4. Local dev fallback (`http://127.0.0.1:8787`) on localhost or `__DEV__`
+ *   4. Built-in production Cloudflare Worker (`DEFAULT_PROD_COOP_SERVER`)
  */
 export function resolveCoopServerConfig(options?: {
   explicitServerUrl?: string;
@@ -129,13 +119,8 @@ export function resolveCoopServerConfig(options?: {
     if (normalized) return { ...normalized, source: 'env' };
   }
 
-  if (isLocalhostBrowser() || isDevRuntime()) {
-    const normalized = normalizeCoopServerBase(DEFAULT_LOCAL_COOP_SERVER)!;
-    return { ...normalized, source: 'local-dev' };
-  }
-
-  const fallback = normalizeCoopServerBase(DEFAULT_LOCAL_COOP_SERVER)!;
-  return { ...fallback, source: 'unconfigured' };
+  const fallback = normalizeCoopServerBase(DEFAULT_PROD_COOP_SERVER)!;
+  return { ...fallback, source: 'default' };
 }
 
 /** Build an HTTP endpoint URL against the resolved server config. */
