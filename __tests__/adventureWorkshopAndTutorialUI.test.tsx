@@ -196,7 +196,7 @@ describe('Camp', () => {
     expect(withEvo.getByText(/\+2s duration on all weapon evolutions/i)).toBeTruthy();
   });
 
-  it('Armory fills 3 base charm slots, shows W1/W2 locked ghost slots with tooltips, refuses a 4th charm until 1-10 cleared, and takes one off on tap', () => {
+  it('Armory fills 3 base charm slots via inspect + Equip button (or double-tap), shows W1/W2 locked ghost slots with tooltips, refuses a 4th charm until 1-10 cleared, and unequips via Unequip button', () => {
     const armory = CAMPAIGN_WEAPONS.slice(0, 4);
     const camp = renderCamp({ ...createNewSave(), coinsUnlocked: true, armory }, 'armory');
 
@@ -206,15 +206,34 @@ describe('Camp', () => {
     fireEvent.press(camp.getByTestId('camp-slot-locked-4'));
     expect(camp.getByTestId('camp-slot-milestone-tip')).toHaveTextContent(/1-10|4th weapon slot/i);
 
-    for (const id of armory.slice(0, 3)) {
+    // Single-tapping an Armory tile inspects it without equipping immediately; Equip button equips it
+    fireEvent.press(camp.getByTestId(`camp-armory-${armory[0]}`));
+    expect(equippedCharms(camp.current())).toEqual([]);
+    expect(camp.getByTestId(`weapon-explainer-${armory[0]}`)).toBeTruthy();
+    fireEvent.press(camp.getByTestId('camp-equip-btn'));
+    camp.sync();
+    expect(equippedCharms(camp.current())).toEqual([armory[0]]);
+
+    // Equip the remaining two slots via inspect -> Equip button
+    for (const id of armory.slice(1, 3)) {
       fireEvent.press(camp.getByTestId(`camp-armory-${id}`));
+      fireEvent.press(camp.getByTestId('camp-equip-btn'));
       camp.sync();
     }
     expect(equippedCharms(camp.current())).toEqual(armory.slice(0, 3));
+
+    // Trying to equip a 4th charm when full shows Belt Full notice and keeps 3 slots intact
     fireEvent.press(camp.getByTestId(`camp-armory-${armory[3]}`));
+    fireEvent.press(camp.getByTestId('camp-equip-btn'));
     expect(camp.getByTestId('camp-charms-full')).toBeTruthy();
     expect(equippedCharms(camp.current())).toEqual(armory.slice(0, 3));
-    fireEvent.press(camp.getByTestId(`camp-armory-${armory[0]}`));
+
+    // Tapping an equipped belt slot inspects that weapon without unequipping; Unequip takes it off
+    fireEvent.press(camp.getByTestId('camp-slot-0'));
+    expect(camp.getByTestId(`weapon-explainer-${armory[0]}`)).toBeTruthy();
+    expect(equippedCharms(camp.current())).toEqual(armory.slice(0, 3));
+    fireEvent.press(camp.getByTestId('camp-equip-btn'));
+    camp.sync();
     expect(equippedCharms(camp.current())).toEqual(armory.slice(1, 3));
     camp.unmount();
 
@@ -269,8 +288,19 @@ describe('Level preview loadout', () => {
     expect(view.getByTestId('preview-passives')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('preview-tab-loadout'));
+    // Single-tap inspects without immediately equipping; Equip button above the card equips it
     fireEvent.press(view.getByTestId(`charm-${armory[0]}`));
+    expect(onCharm).not.toHaveBeenCalled();
+    expect(view.getByTestId(`weapon-explainer-${armory[0]}`)).toBeTruthy();
+    fireEvent.press(view.getByTestId('preview-equip-btn'));
+    expect(onCharm).toHaveBeenCalledTimes(1);
+    view.rerender(wrap(<LevelPreview {...props} save={save} />));
+
+    // Inspect second weapon, then equip it via the Equip button
     fireEvent.press(view.getByTestId(`charm-${armory[1]}`));
+    expect(onCharm).toHaveBeenCalledTimes(1);
+    expect(view.getByTestId(`weapon-explainer-${armory[1]}`)).toBeTruthy();
+    fireEvent.press(view.getByTestId('preview-equip-btn'));
     expect(onCharm).toHaveBeenCalledTimes(2);
     view.rerender(wrap(<LevelPreview {...props} save={save} />));
     expect(view.getByTestId('preview-evolutions')).toBeTruthy();

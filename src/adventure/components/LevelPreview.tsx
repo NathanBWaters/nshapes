@@ -17,6 +17,7 @@ import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, with
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { band, sfx } from '@/audio';
 import { EASE, MS, exitMs } from '@/utils/motion';
 import Icon, { IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -159,6 +160,7 @@ interface Props {
 }
 
 const SHEET_RISE = 96;
+const DOUBLE_TAP_MS = 400;
 const KEEP = { reduceMotion: ReduceMotion.Never } as const;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
@@ -297,15 +299,21 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
   const [roleFilter, setRoleFilter] = useState<WeaponRole | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<ArmorySortMode>('synergy');
+  /** Frozen belt snapshot for carousel sorting so inspecting or equipping never shuffles tiles out from under you */
+  const [sortAnchorCharms, setSortAnchorCharms] = useState<string[]>(() => equippedCharms(save));
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [autoUndo, setAutoUndo] = useState<{ prevSave: AdventureSave; summary: string } | null>(null);
   const [presets] = useState<(LoadoutPreset | null)[]>(() => loadLoadoutPresets());
+  const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
     setSelectedSlot(null);
     setAutoUndo(null);
     setLockedSlotTip(null);
+    setSortAnchorCharms(equippedCharms(save));
+    lastCharmTapRef.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level.id, initialTab]);
 
   useEffect(() => {
@@ -407,14 +415,26 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
 
   const filteredWeapons = useMemo(
     () =>
-      filterAndSortArmory(save, {
-        quick: quickFilter,
-        role: roleFilter,
-        query: searchQuery,
-        sort: sortMode,
-      }),
-    [save, quickFilter, roleFilter, searchQuery, sortMode]
+      filterAndSortArmory(
+        { ...save, charms: sortAnchorCharms },
+        {
+          quick: quickFilter,
+          role: roleFilter,
+          query: searchQuery,
+          sort: sortMode,
+        }
+      ),
+    [save, sortAnchorCharms, quickFilter, roleFilter, searchQuery, sortMode]
   );
+
+  const sortOrderStale =
+    (sortMode === 'synergy' || quickFilter === 'synergy' || quickFilter === 'equipped') &&
+    charms.join(',') !== sortAnchorCharms.join(',');
+  const hasActiveFilters = quickFilter !== 'all' || roleFilter !== 'all' || searchQuery.trim().length > 0;
+
+  const refreshSortOrder = (nextCharms: readonly string[] = charms) => {
+    setSortAnchorCharms([...nextCharms]);
+  };
 
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
   const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
@@ -447,6 +467,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
 
   const handleReorder = (from: number, to: number) => {
     if (to < 0 || to >= charms.length || from === to) return;
+    sfx('click');
     if (onReorderCharm) {
       onReorderCharm(from, to);
     } else if (onApplyLoadout) {
@@ -455,23 +476,77 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
     setSelectedSlot(to);
   };
 
+  const handleToggleEquipFocused = (id: string) => {
+    const isEq = charms.includes(id);
+    if (!isEq && charmsFull) {
+      sfx('back');
+      return;
+    }
+    if (!isEq && typeof band?.audition === 'function') {
+      band.audition(id);
+    } else if (isEq) {
+      sfx('back');
+    }
+    onSelectCharm(id);
+    if (isEq) {
+      setSelectedSlot(null);
+    }
+  };
+
+  const handleSwapIntoSlot = (slotIdx: number, newWeaponId: string) => {
+    const oldId = charms[slotIdx];
+    if (!oldId || oldId === newWeaponId || charms.includes(newWeaponId)) return;
+    if (typeof band?.audition === 'function') band.audition(newWeaponId);
+    const nextCharms = [...charms];
+    nextCharms[slotIdx] = newWeaponId;
+    applySaveFallback({ ...save, charms: nextCharms });
+    setFocusCharm(newWeaponId);
+    setSelectedSlot(slotIdx);
+  };
+
+  const handleCarouselPress = (id: string) => {
+    const now = Date.now();
+    const isDoubleTap =
+      lastCharmTapRef.current !== null &&
+      lastCharmTapRef.current.id === id &&
+      now - lastCharmTapRef.current.at <= DOUBLE_TAP_MS;
+
+    setCharmTapCounts(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    setLockedSlotTip(null);
+    setFocusCharm(id);
+    const eqIdx = charms.indexOf(id);
+    setSelectedSlot(eqIdx >= 0 ? eqIdx : null);
+
+    if (isDoubleTap) {
+      lastCharmTapRef.current = null;
+      handleToggleEquipFocused(id);
+    } else {
+      lastCharmTapRef.current = { id, at: now };
+      sfx('click');
+    }
+  };
+
   const handleAutoEquip = () => {
     const prevSave = save;
     const result = autoBuildLoadout(save, level);
     setAutoUndo({ prevSave, summary: result.summary });
     setSelectedSlot(null);
+    refreshSortOrder(result.save.charms);
     applySaveFallback(result.save);
   };
 
   const handleApplyPreset = (preset: LoadoutPreset) => {
     const nextSave = applyLoadoutPreset(save, preset);
     setSelectedSlot(null);
+    refreshSortOrder(nextSave.charms);
     applySaveFallback(nextSave);
   };
 
   /** Single focused weapon for Loadout's canonical WeaponExplainer (never stacks 6!) */
-  const singleFocusedId = focusCharm ?? charms[0] ?? null;
+  const singleFocusedId = focusCharm ?? charms[0] ?? filteredWeapons[0]?.id ?? null;
   const singleFocusedWeapon = singleFocusedId ? getArmoryWeapon(singleFocusedId, builds) : undefined;
+  const focusedSlotIdx = singleFocusedWeapon ? charms.indexOf(singleFocusedWeapon.id) : -1;
+  const focusedIsEquipped = focusedSlotIdx >= 0;
 
   return (
     <>
@@ -814,7 +889,12 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                         <TouchableOpacity
                           key={i}
                           testID={`preview-slot-${i}`}
-                          onPress={() => setActiveTab('loadout')}
+                          onPress={() => {
+                            sfx('click');
+                            setFocusCharm(id);
+                            setSelectedSlot(i);
+                            setActiveTab('loadout');
+                          }}
                           hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                           style={[st.slot, st.slotSmall, { borderColor: INK, borderStyle: 'solid', backgroundColor: COLORS.canvasWhite }]}
                           accessibilityLabel={`${w.name} equipped in slot ${i + 1}`}
@@ -907,11 +987,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
               <>
                 <View style={st.beltHeaderRow}>
                   <Text style={[st.section, { marginTop: 0 }]}>
-                    WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots} · tap slot to reorder</Text>
+                    WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots} · tap weapon to inspect</Text>
                   </Text>
                 </View>
 
-                {/* Reorderable Weapon Belt + W1 / W2 / SHOP milestone ghost slots */}
+                {/* Fixed-height Weapon Belt + W1 / W2 / SHOP milestone ghost slots (never shifts carousel vertically!) */}
                 <View style={st.slotRow} testID="preview-charm-slots">
                   {beltSlots.map(desc => {
                     if (!desc.unlocked) {
@@ -938,63 +1018,35 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                     const id = charms[i];
                     const w = id ? getArmoryWeapon(id, builds) : undefined;
                     const hasEvo = Boolean(id && (loadout.equippedEvolutions[id] ?? equippedEvolutionOf(save, id)));
-                    const isSel = selectedSlot === i;
+                    const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
                     return w ? (
-                      <View key={i} style={{ alignItems: 'center', gap: 2 }}>
-                        <TouchableOpacity
-                          testID={`preview-slot-${i}`}
-                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                          onPress={() => {
-                            setLockedSlotTip(null);
-                            setFocusCharm(id);
-                            if (selectedSlot === i) {
-                              setSelectedSlot(null);
-                              onSelectCharm(id);
-                            } else if (selectedSlot !== null && (onApplyLoadout || onReorderCharm)) {
-                              handleReorder(selectedSlot, i);
-                            } else {
-                              setSelectedSlot(i);
-                            }
-                          }}
-                          style={[
-                            st.slot,
-                            { borderColor: INK, borderStyle: 'solid', backgroundColor: COLORS.canvasWhite },
-                            isSel && st.slotSelected,
-                          ]}
-                          accessibilityLabel={`${w.name} in slot ${i + 1}`}
-                        >
-                          <WeaponAvatar weapon={w} size={26} />
-                          {hasEvo && (
-                            <View style={st.slotEvoDot}>
-                              <Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow />
-                            </View>
-                          )}
-                        </TouchableOpacity>
-                        {isSel && (
-                          <View style={st.nudgeRow}>
-                            <TouchableOpacity
-                              testID={`preview-slot-left-${i}`}
-                              disabled={i === 0}
-                              hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-                              onPress={() => handleReorder(i, i - 1)}
-                              style={[st.nudgeBtn, i === 0 && st.nudgeBtnDisabled]}
-                              accessibilityLabel={`Move ${w.name} left`}
-                            >
-                              <Text style={st.nudgeText}>◀</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              testID={`preview-slot-right-${i}`}
-                              disabled={i >= charms.length - 1}
-                              hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-                              onPress={() => handleReorder(i, i + 1)}
-                              style={[st.nudgeBtn, i >= charms.length - 1 && st.nudgeBtnDisabled]}
-                              accessibilityLabel={`Move ${w.name} right`}
-                            >
-                              <Text style={st.nudgeText}>▶</Text>
-                            </TouchableOpacity>
+                      <TouchableOpacity
+                        key={i}
+                        testID={`preview-slot-${i}`}
+                        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                        onPress={() => {
+                          sfx('click');
+                          setLockedSlotTip(null);
+                          setFocusCharm(id);
+                          setSelectedSlot(i);
+                        }}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isInspected }}
+                        style={[
+                          st.slot,
+                          { borderColor: INK, borderStyle: 'solid', backgroundColor: COLORS.canvasWhite },
+                          isInspected && st.slotSelected,
+                        ]}
+                        accessibilityLabel={`${w.name} in slot ${i + 1}. Tap to inspect`}
+                      >
+                        <WeaponAvatar weapon={w} size={26} />
+                        {hasEvo && (
+                          <View style={st.slotEvoDot}>
+                            <Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow />
                           </View>
                         )}
-                      </View>
+                      </TouchableOpacity>
                     ) : (
                       <View key={i} testID={`preview-slot-${i}`} style={st.slot}><Text style={st.slotEmpty}>+</Text></View>
                     );
@@ -1025,7 +1077,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                 {understudyIdx === 0 && (
                   <View style={st.understudyWarn} testID="preview-understudy-warning">
                     <Icon name="lorc/two-shadows" size={14} color="#92400E" />
-                    <Text style={st.understudyWarnText}>Understudy is in Slot 1 — tap it and press ▶ Move right to copy!</Text>
+                    <Text style={st.understudyWarnText}>Understudy is in Slot 1 — tap it and press ▶ below to move right and copy!</Text>
                   </View>
                 )}
                 {understudyIdx > 0 && understudyTarget && (
@@ -1052,6 +1104,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                     <TouchableOpacity
                       testID="preview-auto-equip-undo"
                       onPress={() => {
+                        refreshSortOrder(autoUndo.prevSave.charms);
                         applySaveFallback(autoUndo.prevSave);
                         setAutoUndo(null);
                       }}
@@ -1085,7 +1138,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                   </View>
                 )}
 
-                {/* [GP-21] Compact Filter / Search / Sort strip (defaults to Fuses First) */}
+                {/* [GP-21] Compact Filter / Search / Sort strip (stable order while browsing/equipping) */}
                 <View style={st.filterBox} testID="preview-armory-filters">
                   {save.armory.length >= 6 && (
                     <View style={st.searchRow}>
@@ -1093,11 +1146,26 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                       <TextInput
                         testID="preview-armory-search"
                         value={searchQuery}
-                        onChangeText={setSearchQuery}
+                        onChangeText={text => {
+                          setSearchQuery(text);
+                          refreshSortOrder();
+                        }}
                         placeholder="Filter weapons..."
                         placeholderTextColor="rgba(56,56,56,0.5)"
                         style={st.searchInput}
                       />
+                      {searchQuery.length > 0 && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setSearchQuery('');
+                            refreshSortOrder();
+                          }}
+                          accessibilityLabel="Clear weapon search"
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Text style={st.searchClear}>✕</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   )}
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
@@ -1106,7 +1174,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                         key={f.id}
                         testID={`preview-filter-${f.id}`}
                         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                        onPress={() => setQuickFilter(f.id)}
+                        onPress={() => {
+                          sfx('click');
+                          setQuickFilter(f.id);
+                          refreshSortOrder();
+                        }}
                         style={[st.filterChip, quickFilter === f.id && st.filterChipOn]}
                       >
                         {f.icon && <Icon name={f.icon} size={11} color={INK} />}
@@ -1118,7 +1190,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                         key={m.id}
                         testID={`preview-sort-${m.id}`}
                         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                        onPress={() => setSortMode(m.id)}
+                        onPress={() => {
+                          sfx('click');
+                          setSortMode(m.id);
+                          refreshSortOrder();
+                        }}
                         style={[st.sortChip, sortMode === m.id && st.sortChipOn]}
                       >
                         <Text style={[st.sortChipText, sortMode === m.id && st.sortChipTextOn]}>{m.label}</Text>
@@ -1129,7 +1205,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                     <TouchableOpacity
                       testID="preview-role-all"
                       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                      onPress={() => setRoleFilter('all')}
+                      onPress={() => {
+                        sfx('click');
+                        setRoleFilter('all');
+                        refreshSortOrder();
+                      }}
                       style={[st.roleChip, roleFilter === 'all' && st.roleChipOn]}
                     >
                       <Text style={[st.roleChipText, roleFilter === 'all' && st.roleChipTextOn]}>All Roles</Text>
@@ -1139,7 +1219,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                         key={r.id}
                         testID={`preview-role-${r.id}`}
                         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                        onPress={() => setRoleFilter(r.id)}
+                        onPress={() => {
+                          sfx('click');
+                          setRoleFilter(r.id);
+                          refreshSortOrder();
+                        }}
                         style={[st.roleChip, roleFilter === r.id && st.roleChipOn]}
                       >
                         <Text style={[st.roleChipText, roleFilter === r.id && st.roleChipTextOn]}>{r.label}</Text>
@@ -1148,68 +1232,215 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                   </ScrollView>
                 </View>
 
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
-                  {filteredWeapons.map(w => {
-                    const id = w.id;
-                    const selected = charms.includes(id);
-                    const blocked = !selected && charmsFull;
-                    const wLevel = weaponLevel(save, id);
-                    const overlap = !selected && charms.length > 0 ? beltSynergyOverlap(id, charms) : [];
-                    const topMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
-                    const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
-                    return (
+                {/* Carousel count, filter reset, & clear Tap=Inspect / 2×Tap=Equip guidance */}
+                <View style={st.carouselMetaRow}>
+                  <View style={st.carouselMetaLeft}>
+                    <Text style={st.carouselCount}>
+                      {filteredWeapons.length === save.armory.length
+                        ? `${filteredWeapons.length} weapon${filteredWeapons.length === 1 ? '' : 's'}`
+                        : `${filteredWeapons.length} of ${save.armory.length}`}
+                    </Text>
+                    {hasActiveFilters && (
                       <TouchableOpacity
-                        key={id}
-                        testID={`charm-${id}`}
+                        testID="preview-filters-reset"
                         onPress={() => {
-                          setCharmTapCounts(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-                          setFocusCharm(id);
-                          setSelectedSlot(null);
-                          onSelectCharm(id);
+                          sfx('click');
+                          setQuickFilter('all');
+                          setRoleFilter('all');
+                          setSearchQuery('');
+                          refreshSortOrder();
                         }}
-                        style={[st.charm, selected && st.charmSel, blocked && { opacity: 0.5 }]}
-                        activeOpacity={0.85}
-                        accessibilityState={{ selected }}
+                        style={st.metaChipBtn}
+                        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                       >
-                        <WeaponAvatar weapon={w} size={32} triggerKey={charmTapCounts[id]} />
-                        <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
-                        <View style={[st.kindDot, { backgroundColor: WEAPON_KINDS[weaponGuide(id).kind].color }]}>
-                          <Text style={st.kindDotText}>{WEAPON_KINDS[weaponGuide(id).kind].label.toUpperCase()}</Text>
-                        </View>
-                        {evoUnlockedCount > 0 && (
-                          <View style={st.evoPips}>
-                            {[0, 1, 2].map(pip => (
-                              <View key={pip} style={[st.evoPipDot, pip < evoUnlockedCount && st.evoPipDotOn]} />
-                            ))}
-                          </View>
-                        )}
-                        {topMeta && (
-                          <View
-                            style={[st.synergyTag, { backgroundColor: topMeta.paleBg, borderColor: topMeta.color }]}
-                            testID={`preview-synergy-${id}`}
-                          >
-                            <Icon name={topMeta.icon} size={10} color={topMeta.color} noShadow />
-                            <Text style={st.synergyTagText} numberOfLines={1}>
-                              {overlap.length > 1 ? `${topMeta.label} +${overlap.length - 1}` : topMeta.label}
-                            </Text>
-                          </View>
-                        )}
+                        <Text style={st.metaChipBtnText}>Reset</Text>
                       </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-                {charmsFull && save.armory.length > charms.length && (
-                  <Text style={st.note}>Slots full. Tap an equipped weapon to swap it out.</Text>
+                    )}
+                  </View>
+                  {sortOrderStale ? (
+                    <TouchableOpacity
+                      testID="preview-resort"
+                      onPress={() => {
+                        sfx('click');
+                        refreshSortOrder();
+                      }}
+                      style={st.resortChipBtn}
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                    >
+                      <Icon name="lorc/cycle" size={11} color={COLORS.canvasWhite} noShadow />
+                      <Text style={st.resortChipText}>Re-sort</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={st.carouselHint} numberOfLines={1}>Tap to inspect · 2× tap to equip</Text>
+                  )}
+                </View>
+
+                {filteredWeapons.length === 0 ? (
+                  <Text style={st.note} testID="preview-armory-empty">No weapons match this filter.</Text>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 6, paddingBottom: 6 }}>
+                    {filteredWeapons.map(w => {
+                      const id = w.id;
+                      const slotIdx = charms.indexOf(id);
+                      const isEquipped = slotIdx >= 0;
+                      const isViewing = singleFocusedId === id;
+                      const wLevel = weaponLevel(save, id);
+                      const overlap = !isEquipped && charms.length > 0 ? beltSynergyOverlap(id, charms) : [];
+                      const topMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
+                      const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
+                      return (
+                        <TouchableOpacity
+                          key={id}
+                          testID={`charm-${id}`}
+                          onPress={() => handleCarouselPress(id)}
+                          style={[
+                            st.charm,
+                            isEquipped && st.charmEquipped,
+                            isViewing && !isEquipped && st.charmViewing,
+                            isViewing && isEquipped && st.charmViewingEquipped,
+                          ]}
+                          activeOpacity={0.85}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isEquipped }}
+                          accessibilityLabel={`${w.name}${isEquipped ? `, equipped in slot ${slotIdx + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${isEquipped ? 'unequip' : 'equip'}`}
+                        >
+                          {isEquipped && (
+                            <View style={st.equippedBadge} testID={`charm-equipped-${id}`}>
+                              <Text style={st.equippedBadgeText}>✓ {slotIdx + 1}</Text>
+                            </View>
+                          )}
+                          <WeaponAvatar weapon={w} size={32} triggerKey={charmTapCounts[id]} />
+                          <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
+                          <View style={[st.kindDot, { backgroundColor: WEAPON_KINDS[weaponGuide(id).kind].color }]}>
+                            <Text style={st.kindDotText}>{WEAPON_KINDS[weaponGuide(id).kind].label.toUpperCase()}</Text>
+                          </View>
+                          {evoUnlockedCount > 0 && (
+                            <View style={st.evoPips}>
+                              {[0, 1, 2].map(pip => (
+                                <View key={pip} style={[st.evoPipDot, pip < evoUnlockedCount && st.evoPipDotOn]} />
+                              ))}
+                            </View>
+                          )}
+                          {topMeta && (
+                            <View
+                              style={[st.synergyTag, { backgroundColor: topMeta.paleBg, borderColor: topMeta.color }]}
+                              testID={`preview-synergy-${id}`}
+                            >
+                              <Icon name={topMeta.icon} size={10} color={topMeta.color} noShadow />
+                              <Text style={st.synergyTagText} numberOfLines={1}>
+                                {overlap.length > 1 ? `${topMeta.label} +${overlap.length - 1}` : topMeta.label}
+                              </Text>
+                            </View>
+                          )}
+                          {isViewing && (
+                            <View style={[st.viewingPill, isEquipped && st.viewingPillEquipped]} testID={`charm-viewing-${id}`}>
+                              <Text style={[st.viewingPillText, isEquipped && st.viewingPillTextEquipped]}>VIEWING</Text>
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 )}
 
-                {/* [UI-20] Single focused WeaponExplainer (with inline 1-of-3 Evolution selector) */}
+                {/* Single focused weapon Action Bar (Equip / Unequip / Swap + Reorder) + canonical WeaponExplainer & Evolutions */}
                 {singleFocusedWeapon && (
-                  <View style={{ gap: 6 }} testID="preview-charm-guide">
+                  <View style={st.focusedWeaponShell} testID="preview-charm-guide">
+                    <View style={st.weaponActionBar} testID="preview-weapon-action-bar">
+                      {focusedIsEquipped ? (
+                        <View style={st.actionBarRow}>
+                          <View style={st.actionStatusGroup}>
+                            <View style={st.actionEquippedPill}>
+                              <Text style={st.actionEquippedPillText}>✓ SLOT {focusedSlotIdx + 1}</Text>
+                            </View>
+                            {charms.length > 1 && (onApplyLoadout || onReorderCharm) && (
+                              <View style={st.nudgeRow}>
+                                <TouchableOpacity
+                                  testID={`preview-slot-left-${focusedSlotIdx}`}
+                                  disabled={focusedSlotIdx === 0}
+                                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                                  onPress={() => handleReorder(focusedSlotIdx, focusedSlotIdx - 1)}
+                                  style={[st.nudgeBtn, focusedSlotIdx === 0 && st.nudgeBtnDisabled]}
+                                  accessibilityLabel={`Move ${singleFocusedWeapon.name} left`}
+                                >
+                                  <Text style={st.nudgeText}>◀</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  testID={`preview-slot-right-${focusedSlotIdx}`}
+                                  disabled={focusedSlotIdx >= charms.length - 1}
+                                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                                  onPress={() => handleReorder(focusedSlotIdx, focusedSlotIdx + 1)}
+                                  style={[st.nudgeBtn, focusedSlotIdx >= charms.length - 1 && st.nudgeBtnDisabled]}
+                                  accessibilityLabel={`Move ${singleFocusedWeapon.name} right`}
+                                >
+                                  <Text style={st.nudgeText}>▶</Text>
+                                </TouchableOpacity>
+                              </View>
+                            )}
+                          </View>
+                          <TouchableOpacity
+                            testID="preview-equip-btn"
+                            onPress={() => handleToggleEquipFocused(singleFocusedWeapon.id)}
+                            style={st.unequipBtn}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Unequip ${singleFocusedWeapon.name}`}
+                          >
+                            <Text style={st.unequipBtnText}>Unequip</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : !charmsFull ? (
+                        <View style={st.actionBarRow}>
+                          <Text style={st.actionStatusText} numberOfLines={1}>
+                            Not equipped · {charms.length}/{slots} slots
+                          </Text>
+                          <TouchableOpacity
+                            testID="preview-equip-btn"
+                            onPress={() => handleToggleEquipFocused(singleFocusedWeapon.id)}
+                            style={st.equipBtn}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Equip ${singleFocusedWeapon.name}`}
+                          >
+                            <Icon name="lorc/crossed-swords" size={14} color={INK} noShadow />
+                            <Text style={st.equipBtnText}>Equip</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={st.swapBarWrap}>
+                          <Text style={st.swapBarTitle} testID="preview-belt-full-note">
+                            Belt full ({charms.length}/{slots}) — tap a weapon to swap in {singleFocusedWeapon.name}:
+                          </Text>
+                          <View style={st.swapChipRow}>
+                            {charms.map((eqId, idx) => {
+                              const eqW = getArmoryWeapon(eqId, builds);
+                              if (!eqW) return null;
+                              return (
+                                <TouchableOpacity
+                                  key={eqId}
+                                  testID={`preview-swap-slot-${idx}`}
+                                  onPress={() => handleSwapIntoSlot(idx, singleFocusedWeapon.id)}
+                                  style={st.swapChip}
+                                  activeOpacity={0.85}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Swap ${singleFocusedWeapon.name} into slot ${idx + 1}, replacing ${eqW.name}`}
+                                >
+                                  <WeaponAvatar weapon={eqW} size={18} />
+                                  <Text style={st.swapChipText} numberOfLines={1}>
+                                    #{idx + 1} {eqW.name}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      )}
+                    </View>
                     <WeaponExplainer
                       key={singleFocusedWeapon.id}
                       weapon={singleFocusedWeapon}
                       build={builds[singleFocusedWeapon.id]}
-                      badge={charms.includes(singleFocusedWeapon.id) ? 'Equipped' : charmsFull ? 'Slots full' : 'Not equipped'}
+                      badge={focusedIsEquipped ? `Slot ${focusedSlotIdx + 1}` : charmsFull ? 'Belt full' : 'Preview'}
                       evolutionMode={evolutionsOn || (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'select' : 'none'}
                       showEvolutionsWhenClosed
                       equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
@@ -1219,7 +1450,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                       saveContext={save}
                       onSelectEvolution={handleSelectEvolution}
                       onJumpToBounty={save.bountiesUnlocked ? onJumpToBounty : undefined}
-                      defaultOpen={focusCharm === singleFocusedWeapon.id}
+                      defaultOpen={false}
                     />
                   </View>
                 )}
@@ -1430,6 +1661,15 @@ const st = StyleSheet.create({
   filterBox: { backgroundColor: COLORS.paperBeige, borderRadius: 9, borderWidth: 1.5, borderColor: '#C5BCB0', padding: 7, gap: 6 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, backgroundColor: COLORS.canvasWhite, borderRadius: 7, borderWidth: 1, borderColor: '#C5BCB0', paddingHorizontal: 7, paddingVertical: 3 },
   searchInput: { flex: 1, fontSize: 12, fontWeight: '600', color: INK, paddingVertical: 2 },
+  searchClear: { fontSize: 13, fontWeight: '900', color: INK, paddingHorizontal: 4 },
+  carouselMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  carouselMetaLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  carouselCount: { fontSize: 11, fontWeight: '800', color: INK, opacity: 0.78 },
+  carouselHint: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, flexShrink: 1 },
+  metaChipBtn: { backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 2 },
+  metaChipBtnText: { fontSize: 11, fontWeight: '900', color: INK },
+  resortChipBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.tealSurface, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
+  resortChipText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   chipStrip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   filterChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 32, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
   filterChipOn: { backgroundColor: COLORS.actionYellow },
@@ -1478,8 +1718,33 @@ const st = StyleSheet.create({
   fighterLvl: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75 },
   rec: { position: 'absolute', top: -6, right: -4, backgroundColor: COLORS.tealSurface, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: INK },
   recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.6 },
-  charm: { width: 104, alignItems: 'center', padding: 8, borderRadius: 10, borderWidth: 2, backgroundColor: COLORS.paperBeige, gap: 3 },
-  charmSel: { backgroundColor: COLORS.actionYellow, borderBottomWidth: 4 },
+  charm: { width: 108, alignItems: 'center', padding: 8, borderRadius: 10, borderWidth: 2, borderColor: '#C5BCB0', backgroundColor: COLORS.paperBeige, gap: 3, position: 'relative' },
+  charmSel: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderBottomWidth: 4 },
+  charmEquipped: { backgroundColor: '#FEF3C7', borderColor: INK },
+  charmViewing: { backgroundColor: COLORS.canvasWhite, borderColor: '#0F766E', borderWidth: 3, borderBottomWidth: 5 },
+  charmViewingEquipped: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderWidth: 3, borderBottomWidth: 5 },
+  equippedBadge: { position: 'absolute', top: -6, right: -4, backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
+  equippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.2 },
+  viewingPill: { marginTop: 2, backgroundColor: '#0F766E', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
+  viewingPillEquipped: { backgroundColor: INK },
+  viewingPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  viewingPillTextEquipped: { color: COLORS.actionYellow },
+  focusedWeaponShell: { gap: 6 },
+  weaponActionBar: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
+  actionBarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  actionStatusGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  actionStatusText: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '800', color: INK, opacity: 0.8 },
+  actionEquippedPill: { backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
+  actionEquippedPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.6 },
+  equipBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 38, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 14, paddingVertical: 6 },
+  equipBtnText: { fontSize: 13, fontWeight: '900', color: INK, letterSpacing: 0.6 },
+  unequipBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 38, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: '#B91C1C', paddingHorizontal: 13, paddingVertical: 6 },
+  unequipBtnText: { fontSize: 12.5, fontWeight: '900', color: '#B91C1C', letterSpacing: 0.4 },
+  swapBarWrap: { gap: 6 },
+  swapBarTitle: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
+  swapChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  swapChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, maxWidth: '100%', backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
+  swapChipText: { flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: INK },
   kindDot: { borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, marginTop: 2 },
   kindDotText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.2, color: COLORS.canvasWhite },
   fusesTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: TONE.combo, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: INK },

@@ -367,6 +367,100 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     fireEvent.press(view.getByTestId('preview-auto-equip'));
     expect(onApplyLoadout).toHaveBeenCalled();
   });
+
+  it('LevelPreview separates inspect vs Equip/Unequip, supports double-tap quick-equip, keeps carousel order stable, and inspects equipped belt weapons cleanly', () => {
+    const level = getLevel('1-5');
+    let save = {
+      ...createMaxedSave(),
+      charms: ['blast-powder', 'flint-spark', 'prismatic-ray'],
+    };
+    const onApplyLoadout = jest.fn(next => {
+      save = next;
+    });
+    const onSelectCharm = jest.fn((id: string) => {
+      save = toggleCharm(save, id);
+    });
+
+    const renderView = () =>
+      wrap(
+        <LevelPreview
+          level={level}
+          save={save}
+          initialTab="loadout"
+          onClose={() => {}}
+          onPlay={() => {}}
+          onSelectFighter={() => {}}
+          onSelectCharm={onSelectCharm}
+          onSelectArcana={() => {}}
+          onShowMechanic={() => {}}
+          onApplyLoadout={onApplyLoadout}
+        />
+      );
+
+    const view = render(renderView());
+
+    // Capture the exact initial carousel order under default Synergy First sort
+    const getCarouselOrder = () =>
+      view
+        .getAllByTestId(/^charm-(?!equipped-|viewing-)/)
+        .map(node => String(node.props.testID).replace(/^charm-/, ''));
+    const initialOrder = getCarouselOrder();
+    expect(initialOrder.length).toBeGreaterThan(10);
+
+    // 1. Tapping equipped belt slot 1 shows flint-spark details WITHOUT swapping or unequipping
+    fireEvent.press(view.getByTestId('preview-slot-1'));
+    expect(view.getByTestId('weapon-explainer-flint-spark')).toBeTruthy();
+    expect(save.charms).toEqual(['blast-powder', 'flint-spark', 'prismatic-ray']);
+
+    // Tapping equipped belt slot 2 shows prismatic-ray details WITHOUT swapping slot 1 & slot 2
+    fireEvent.press(view.getByTestId('preview-slot-2'));
+    expect(view.getByTestId('weapon-explainer-prismatic-ray')).toBeTruthy();
+    expect(save.charms).toEqual(['blast-powder', 'flint-spark', 'prismatic-ray']);
+
+    // 2. Single-tap an unequipped weapon on the carousel inspects it ONLY (does not equip or reorder carousel)
+    const unequippedId = initialOrder.find(id => !save.charms.includes(id))!;
+    fireEvent.press(view.getByTestId(`charm-${unequippedId}`));
+    expect(view.getByTestId(`weapon-explainer-${unequippedId}`)).toBeTruthy();
+    expect(view.getByTestId(`charm-viewing-${unequippedId}`)).toBeTruthy();
+    expect(onSelectCharm).not.toHaveBeenCalled();
+    expect(getCarouselOrder()).toEqual(initialOrder);
+
+    // 3. Equip button right above the card equips the focused weapon without shifting carousel order!
+    fireEvent.press(view.getByTestId('preview-equip-btn'));
+    expect(onSelectCharm).toHaveBeenCalledWith(unequippedId);
+    view.rerender(renderView());
+    expect(save.charms).toContain(unequippedId);
+    expect(view.getByTestId(`charm-equipped-${unequippedId}`)).toBeTruthy();
+    expect(getCarouselOrder()).toEqual(initialOrder);
+
+    // 4. Explicit Re-sort button appears only when belt changed under Synergy sort
+    expect(view.getByTestId('preview-resort')).toBeTruthy();
+
+    // 5. Double-tap an unequipped weapon quickly equips it in-place (still zero carousel reshuffling!)
+    const secondUnequipped = initialOrder.find(id => !save.charms.includes(id))!;
+    fireEvent.press(view.getByTestId(`charm-${secondUnequipped}`));
+    expect(save.charms).not.toContain(secondUnequipped);
+    fireEvent.press(view.getByTestId(`charm-${secondUnequipped}`));
+    view.rerender(renderView());
+    expect(save.charms).toContain(secondUnequipped);
+    expect(getCarouselOrder()).toEqual(initialOrder);
+
+    // 6. Fill the 6th slot, then verify belt-full 1-tap inline swap replaces the chosen slot cleanly
+    const thirdUnequipped = initialOrder.find(id => !save.charms.includes(id))!;
+    fireEvent.press(view.getByTestId(`charm-${thirdUnequipped}`));
+    fireEvent.press(view.getByTestId('preview-equip-btn'));
+    view.rerender(renderView());
+    expect(save.charms).toHaveLength(6);
+
+    const swapCandidate = initialOrder.find(id => !save.charms.includes(id))!;
+    fireEvent.press(view.getByTestId(`charm-${swapCandidate}`));
+    expect(view.getByTestId('preview-belt-full-note')).toBeTruthy();
+    fireEvent.press(view.getByTestId('preview-swap-slot-0'));
+    view.rerender(renderView());
+    expect(save.charms[0]).toBe(swapCandidate);
+    expect(view.getByTestId(`weapon-explainer-${swapCandidate}`)).toBeTruthy();
+    expect(getCarouselOrder()).toEqual(initialOrder);
+  });
 });
 
 describe('[GP-23] FighterBuildAura worn-build overlay', () => {
