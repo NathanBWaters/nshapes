@@ -388,10 +388,10 @@ export default function SoundStudio() {
           }}
         />
         <Chip
-          label="Arcana Gain (Tier B)"
+          label="Boon Gain (Tier B)"
           onPress={() => {
             unlockAudio();
-            band.cue('arcanaGain');
+            band.cue('boonGain');
           }}
         />
         <Chip

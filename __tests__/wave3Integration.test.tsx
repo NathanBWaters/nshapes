@@ -161,7 +161,6 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
     const save = {
       ...createMaxedSave(),
       charms: ['blast-powder', 'mending-charm'],
-      equippedArcana: [],
     };
     const level = getLevel('1-4D');
     let state = createRun(level, save, { seed: 777 });
@@ -206,7 +205,7 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
     expect(state.surge?.active).toBe(false);
     expect(state.attributes).not.toContain('shading');
 
-    // DEV_SWAP_LOADOUT swaps fighter, toggles/upgrades weapons & toggles Arcana
+    // DEV_SWAP_LOADOUT swaps fighter & toggles/upgrades weapons
     state = runReducer(state, { type: 'DEV_SWAP_LOADOUT', fighter: 'Sly Fox' });
     expect(state.fighter).toBe('Sly Fox');
     state = runReducer(state, { type: 'DEV_SWAP_LOADOUT', weaponId: 'flint-spark', weaponLevel: 4 });
@@ -214,8 +213,6 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
     expect(state.weaponBuilds['flint-spark']?.level).toBe(4);
     state = runReducer(state, { type: 'DEV_SWAP_LOADOUT', toggleWeaponId: 'flint-spark' });
     expect(state.weapons.some(w => w.id === 'flint-spark')).toBe(false);
-    state = runReducer(state, { type: 'DEV_SWAP_LOADOUT', toggleArcanaId: 'prismatic_fever' });
-    expect(state.arcana).toContain('prismatic_fever');
 
     // DEV_SET_HEARTS updates hearts cleanly
     state = runReducer(state, { type: 'DEV_SET_HEARTS', hearts: 2 });
@@ -234,8 +231,7 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
   it('mounts TrainingLabBar, FightDebugDrawer & FighterBuildAura in AdventureRun', () => {
     const save = {
       ...createMaxedSave(),
-      charms: ['blast-powder', 'flint-spark'],
-      equippedArcana: ['prismatic_fever' as const],
+      charms: ['blast-powder', 'flint-spark', 'prismatic-ray'],
     };
     const onSandboxReturn = jest.fn();
     const view = render(

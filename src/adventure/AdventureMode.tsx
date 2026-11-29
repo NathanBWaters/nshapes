@@ -1,6 +1,6 @@
 /**
  * Adventure Mode root: map ⇄ preview ⇄ lesson ⇄ run ⇄ results ⇄ unlock reveals,
- * plus Camp (fighters, armory, Arcana, Workshop, Bounties, battle history), the
+ * plus Camp (fighters, armory, Workshop, Bounties, battle history), the
  * Field Guide, and the 5-5 Hydra ending ceremony. Owns the save and the battle
  * history and persists every change.
  *
@@ -30,7 +30,6 @@ import {
   applyLevelResult,
   applyRetreatResult,
   claimMapKey,
-  equipArcana,
   equipCharm,
   equipWeaponEvolution,
   getFrontierLevel,
@@ -44,7 +43,6 @@ import {
   setCauldronWager,
   setTailwindActive,
   swapCharm,
-  toggleArcana,
   toggleCharm,
   type ResultApplication,
   type Unlock,
@@ -867,7 +865,6 @@ const AdventureMode: React.FC<Props> = ({
             setPreviewExit('cut');
             setScreen({ kind: 'camp', tab: 'bounties', returnLevelId, highlightBountyId: bountyId });
           }}
-          onSelectArcana={id => { sfx('click'); setSave(s => toggleArcana(s, id)); }}
           onToggleTailwind={active => { sfx('click'); setSave(s => setTailwindActive(s, active)); }}
           onSelectWager={tier => { sfx('click'); setSave(s => setCauldronWager(s, tier)); }}
           onApplyLoadout={nextSave => setSave(nextSave)}
@@ -951,7 +948,6 @@ const AdventureMode: React.FC<Props> = ({
             onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
             onEquipCharm={id => setSave(s => equipCharm(s, id))}
             onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
-            onEquipArcana={id => setSave(s => equipArcana(s, id))}
             onOpenFeature={feature => {
               const open = CAMPAIGN_FEATURES[feature].open;
               if (open) {

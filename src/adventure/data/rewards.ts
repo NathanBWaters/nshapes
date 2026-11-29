@@ -4,7 +4,7 @@
  * index, so they follow the level and bounty tables instead of restating them.
  */
 import type { CharacterName } from '@/types';
-import type { AdventureSave, ArcanaId, BountyDef, LevelDef, RewardDef, UnlockableFeature } from '../types';
+import type { AdventureSave, BountyDef, LevelDef, RewardDef, UnlockableFeature } from '../types';
 import { LEVELS, getLevel, isPathHidden } from './levels';
 import { worldNumber } from './biomes';
 import { BOUNTIES } from './bounties';
@@ -20,7 +20,6 @@ export type Unlockable =
   | { kind: 'feature'; id: UnlockableFeature }
   | { kind: 'fighter'; id: CharacterName }
   | { kind: 'weapon'; id: string }
-  | { kind: 'arcana'; id: ArcanaId }
   | { kind: 'evolution'; id: string };
 
 /** Everything a reward unlocks besides coins, in the order it is granted and revealed. */
@@ -28,7 +27,6 @@ export const unlockablesOf = (reward: RewardDef): Unlockable[] => [
   ...(reward.unlockFeature ? [{ kind: 'feature', id: reward.unlockFeature } as const] : []),
   ...(reward.character ? [{ kind: 'fighter', id: reward.character } as const] : []),
   ...(reward.weapons ?? []).map(id => ({ kind: 'weapon', id }) as const),
-  ...(reward.arcana ? [{ kind: 'arcana', id: reward.arcana } as const] : []),
   ...(reward.evolution ? [{ kind: 'evolution', id: reward.evolution } as const] : []),
 ];
 
@@ -68,7 +66,7 @@ export const unlockSource = (u: Unlockable): UnlockSource | null => unlockSource
 type HintSaveContext = Pick<AdventureSave, 'stars'> &
   Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory'>>;
 
-const describeSource = (s: UnlockSource, save?: HintSaveContext): string => {
+export const describeSource = (s: UnlockSource, save?: HintSaveContext): string => {
   if (s.via === 'bounty') {
     const reqWeapon = s.bounty.requiresWeapon;
     if (reqWeapon) {

@@ -2,7 +2,7 @@
  * Starfall Summit — Post-Battle Victory & Reward Draft Screen.
  *
  * Reuses `WeaponExplainer.tsx` (single weapon explainer guardrail!),
- * `FightReplay.tsx`, and shared `WeaponOfferRow` / `SkillNodeRow` / `ArcanaCard`
+ * `FightReplay.tsx`, and shared `WeaponOfferRow` / `SkillNodeRow`
  * so drafts look and behave identically to Adventure Mode!
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -24,9 +24,7 @@ import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
-import type { ArcanaId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { getArcana } from '@/adventure/data/arcana';
 import { getSkillNode } from '@/adventure/data/skillTrees';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
@@ -34,7 +32,6 @@ import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import FightReplay from '@/adventure/components/FightReplay';
 import {
-  ArcanaCard,
   SkillNodeRow,
   WeaponOfferRow,
   type OfferBadge,
@@ -76,8 +73,6 @@ interface Props {
   onClaimWeapon: (index: number, replaceWeaponId?: string) => void;
   onRerollWeapons: () => void;
   onSkipWeapon: () => void;
-  onClaimArcana: (id: ArcanaId) => void;
-  onSkipArcana: () => void;
   onClaimSkill: (nodeId: string) => void;
   onSkipSkill: () => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
@@ -97,8 +92,6 @@ const SpireRewardScreen: React.FC<Props> = ({
   onClaimWeapon,
   onRerollWeapons,
   onSkipWeapon,
-  onClaimArcana,
-  onSkipArcana,
   onClaimSkill,
   onSkipSkill,
   onReorderWeapon,
@@ -120,7 +113,6 @@ const SpireRewardScreen: React.FC<Props> = ({
     flourishKey: number;
   } | null>(null);
   const [claimedSkillName, setClaimedSkillName] = useState<string | null>(null);
-  const [claimedArcanaName, setClaimedArcanaName] = useState<string | null>(null);
   const claimSeqRef = useRef(0);
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
 
@@ -173,11 +165,9 @@ const SpireRewardScreen: React.FC<Props> = ({
     : undefined;
 
   const availSkills = reward.skillOptions.filter(id => !run.skillNodes.includes(id));
-  const availArcana = reward.arcanaOptions.filter(id => !run.arcana.includes(id));
   const unclaimedWeapon = !reward.weaponClaimed && reward.weaponOptions.length > 0;
   const unclaimedSkill = !reward.skillClaimed && availSkills.length > 0;
-  const unclaimedArcana = !reward.arcanaClaimed && availArcana.length > 0;
-  const allDone = !unclaimedWeapon && !unclaimedSkill && !unclaimedArcana;
+  const allDone = !unclaimedWeapon && !unclaimedSkill;
   const spotlight = useSpotlightOptional();
 
   useEffect(() => {
@@ -190,7 +180,7 @@ const SpireRewardScreen: React.FC<Props> = ({
 
   useEffect(() => {
     setConfirmSkip(false);
-  }, [allDone, reward.weaponClaimed, reward.skillClaimed, reward.arcanaClaimed]);
+  }, [allDone, reward.weaponClaimed, reward.skillClaimed]);
 
   useEffect(() => {
     if (!confirmSkip) return;
@@ -201,7 +191,6 @@ const SpireRewardScreen: React.FC<Props> = ({
   const unclaimedSummary = [
     unclaimedWeapon ? 'Weapon' : null,
     unclaimedSkill ? 'Skill Node' : null,
-    unclaimedArcana ? 'Arcana' : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -530,40 +519,6 @@ const SpireRewardScreen: React.FC<Props> = ({
                 <View style={st.claimedStrip} testID="spire-skill-claimed-banner">
                   <Icon name="lorc/meditation" size={18} color={TONE.upside} />
                   <Text style={st.claimedStripText}>Skill Mastered: {claimedSkillName} ✓</Text>
-                </View>
-              ) : null}
-            </SpireCrossfadeSwap>
-          </SpireStaggerItem>
-        )}
-
-        {/* 3. Elite / Boss Bonus Arcana Draft */}
-        {(unclaimedArcana || claimedArcanaName) && (
-          <SpireStaggerItem index={3} count={4} baseDelayMs={MS.quick} gapMs={STAGGER.item}>
-            <SpireCrossfadeSwap swapKey={reward.arcanaClaimed ? 'arcana-claimed' : 'arcana-open'}>
-              {!reward.arcanaClaimed && availArcana.length > 0 ? (
-                <View style={st.sectionCard} testID="spire-arcana-draft">
-                  <Text style={st.sectionTitle}>ARCANA WILDCARD (OPTIONAL)</Text>
-                  <View style={st.choiceList}>
-                    {availArcana.map((id, i) => (
-                      <SpireStaggerItem key={id} index={i} count={availArcana.length} gapMs={STAGGER.card} distance={8}>
-                        <ArcanaCard
-                          testID={`spire-arcana-pick-${i}`}
-                          arcanaId={id}
-                          onPress={() => {
-                            band.cue('arcanaGain');
-                            setClaimedArcanaName(getArcana(id).name);
-                            onClaimArcana(id);
-                          }}
-                        />
-                      </SpireStaggerItem>
-                    ))}
-                  </View>
-                  <Btn small variant="ghost" label="Decline Arcana" onPress={onSkipArcana} />
-                </View>
-              ) : claimedArcanaName ? (
-                <View style={[st.claimedStrip, { borderColor: TONE.arcana, backgroundColor: TONE.arcanaPale }]} testID="spire-arcana-claimed-banner">
-                  <Icon name="lorc/crystal-wand" size={18} color={TONE.arcana} />
-                  <Text style={st.claimedStripText}>Arcana Bound: {claimedArcanaName} ✓</Text>
                 </View>
               ) : null}
             </SpireCrossfadeSwap>

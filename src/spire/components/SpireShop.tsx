@@ -2,7 +2,7 @@
  * Starfall Summit — Full Merchant Shop.
  *
  * Reuses Adventure's `UPGRADES`, `WeaponExplainer.tsx`, and shared
- * `WeaponOfferRow` / `UpgradeOfferRow` / `WeaponChip` / `ArcanaCard` so
+ * `WeaponOfferRow` / `UpgradeOfferRow` / `WeaponChip` so
  * shopping shares every data spec and UI primitive with Adventure Mode.
  */
 import React, { useEffect, useRef, useState } from 'react';
@@ -21,14 +21,12 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
-import type { ArcanaId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
-  ArcanaCard,
   UpgradeOfferRow,
   WeaponChip,
   WeaponOfferRow,
@@ -44,7 +42,6 @@ import {
   spireWeaponSynergyOverlap,
 } from '../engine/bridge';
 import {
-  ARCANA_PURGE_COST,
   countShopLocks,
   MAX_SHOP_LOCKS,
   MAX_SUMMIT_WEAPONS,
@@ -67,14 +64,12 @@ interface Props {
   run: SpireRun;
   shop: SpireShopState;
   onBuyWeapon: (index: number, replaceWeaponId?: string) => void;
-  onBuyArcana: (index: number) => void;
   onBuyUpgrade: (index: number) => void;
   onBuyHeal: () => void;
   onForgeWeapon: (weaponId: string) => void;
   onReroll: () => void;
-  onToggleLock?: (kind: 'weapon' | 'arcana' | 'upgrade', index: number) => void;
+  onToggleLock?: (kind: 'weapon' | 'upgrade', index: number) => void;
   onSellWeapon?: (weaponId: string) => void;
-  onPurgeArcana?: (arcanaId: ArcanaId) => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
   onLeave: () => void;
@@ -85,14 +80,12 @@ const SpireShop: React.FC<Props> = ({
   run,
   shop,
   onBuyWeapon,
-  onBuyArcana,
   onBuyUpgrade,
   onBuyHeal,
   onForgeWeapon,
   onReroll,
   onToggleLock,
   onSellWeapon,
-  onPurgeArcana,
   onReorderWeapon,
   onSelectEvolution,
   onLeave,
@@ -599,45 +592,6 @@ const SpireShop: React.FC<Props> = ({
           </View>
         </SpireStaggerItem>
 
-        {/* Arcana Shelf */}
-        {shop.arcana.length > 0 && (
-          <SpireStaggerItem index={2} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-            <View style={st.card}>
-              <Text style={st.secTitle}>TAROT ARCANA</Text>
-              <View style={{ gap: 8 }}>
-                {shop.arcana.map((offer, i) => {
-                  const afford = !offer.sold && run.coins >= offer.price;
-                  return (
-                    <SpireStatPop key={offer.arcanaId} value={offer.sold ? 'sold' : 'avail'}>
-                      <ArcanaCard
-                        arcanaId={offer.arcanaId}
-                        badgeText={offer.locked && !offer.sold ? 'LOCKED' : undefined}
-                        dimmed={offer.sold}
-                        right={
-                          <View style={st.offerActions}>
-                            {lockBtn({
-                              testID: `spire-shop-lock-arcana-${i}`,
-                              locked: offer.locked,
-                              sold: offer.sold,
-                              onPress: () => onToggleLock?.('arcana', i),
-                            })}
-                            {priceBtn({
-                              testID: `spire-shop-arcana-${i}`,
-                              disabled: !afford,
-                              label: offer.sold ? 'SOLD' : `${offer.price}¢`,
-                              onPress: () => { band.cue('arcanaGain'); onBuyArcana(i); },
-                            })}
-                          </View>
-                        }
-                      />
-                    </SpireStatPop>
-                  );
-                })}
-              </View>
-            </View>
-          </SpireStaggerItem>
-        )}
-
         {/* Held Belt: Reorder & Sell (50% refund) */}
         {(onSellWeapon || onReorderWeapon) && (
           <SpireBeltBar
@@ -655,38 +609,6 @@ const SpireShop: React.FC<Props> = ({
             title={onSellWeapon ? 'MY BELT · REORDER OR SELL (50%)' : 'MY BELT · REORDER'}
             testIDPrefix="spire-shop-belt"
           />
-        )}
-
-        {/* Purge unwanted Arcana */}
-        {onPurgeArcana && run.arcana.length > 0 && (
-          <View style={st.card} testID="spire-shop-purge-section">
-            <Text style={st.secTitle}>PURGE EQUIPPED ARCANA ({ARCANA_PURGE_COST}¢)</Text>
-            <View style={{ gap: 8 }}>
-              {run.arcana.map(id => {
-                const canAfford = run.coins >= ARCANA_PURGE_COST;
-                return (
-                  <ArcanaCard
-                    key={id}
-                    arcanaId={id}
-                    right={
-                      <SpireTactilePressable
-                        testID={`spire-shop-purge-arcana-${id}`}
-                        small
-                        disabled={!canAfford}
-                        onPress={() => {
-                          sfx('click');
-                          onPurgeArcana(id);
-                        }}
-                        style={[st.purgeBtn, !canAfford && st.buyBtnDisabled]}
-                      >
-                        <Text style={st.purgeBtnText}>Purge {ARCANA_PURGE_COST}¢</Text>
-                      </SpireTactilePressable>
-                    }
-                  />
-                );
-              })}
-            </View>
-          </View>
         )}
 
         {coopShop && (coopShop.localReady || coopShop.allyReady) && (
@@ -835,8 +757,6 @@ const st = StyleSheet.create({
   synergyPillText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: INK },
   clashBox: { backgroundColor: '#FFFBEB', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
   clashText: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
-  purgeBtn: { backgroundColor: '#FEE2E2', borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: '#991B1B', paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center' },
-  purgeBtnText: { fontSize: 11, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
   forgePicker: { backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', padding: 10, gap: 8 },
   forgeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   giftToggleBar: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8, backgroundColor: '#F0FDFA', borderRadius: 9, borderWidth: 2, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 7 },

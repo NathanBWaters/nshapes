@@ -35,7 +35,7 @@ export interface Bench {
   id: BenchId;
   label: string;
   level: LevelDef;
-  /** The save every measurement on this bench starts from (no charms, nodes, Arcana or Workshop stat buffs) */
+  /** The save every measurement on this bench starts from (no charms, nodes, or Workshop stat buffs) */
   save: AdventureSave;
 }
 
@@ -118,7 +118,6 @@ export const benches = (): Record<BenchId, Bench> => {
     armory: [...ALL_ARMORY_WEAPON_IDS],
     skillNodes: {},
     charms: [],
-    equippedArcana: [],
     // Keep weapon benches pure (base weapon + Synergy hooks); `evolutionLifts` explicitly equips evolutions under test.
     unlockedWeaponEvolutions: [],
     equippedEvolutions: {},
@@ -462,7 +461,6 @@ export const scaleBench = () => {
     armory: [...ALL_ARMORY_WEAPON_IDS],
     skillNodes: {},
     charms: [],
-    equippedArcana: [],
     // Keep weapon benches pure (base weapon + Synergy hooks); `evolutionLifts` explicitly equips evolutions under test.
     unlockedWeaponEvolutions: [],
     equippedEvolutions: {},
@@ -488,7 +486,7 @@ export interface EndgamePace {
   survival: number;
 }
 
-/** Play `runs` seeded 3-minute endgame fights with this save (weapons, Synergy hooks, evolutions, tree, Arcana). */
+/** Play `runs` seeded 3-minute endgame fights with this save (weapons, Synergy hooks, evolutions, tree). */
 export const endgamePace = (
   save: AdventureSave,
   runs: number,

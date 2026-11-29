@@ -50,7 +50,7 @@ const withPuzzle = (level: LevelDef, plan: BuildPlan): BuildPlan => ({ ...plan, 
 const progressedSave = (): AdventureSave => {
   const maxed = createMaxedSave();
   // all fighters and weapons unlocked, nothing bought: a "fresh but caught up" player
-  return { ...maxed, upgrades: {}, skillNodes: {}, equippedArcana: [], charms: maxed.armory.slice(0, 3) };
+  return { ...maxed, upgrades: {}, skillNodes: {}, charms: maxed.armory.slice(0, 3) };
 };
 
 const near = (x: number, target: number, tol: number) => {
@@ -81,7 +81,7 @@ describe('adventure data integrity', () => {
     const crabLevel = getLevel('3-5P');
     const calmLevel: LevelDef = { ...crabLevel, foes: [{ name: 'Dry Crab', icon: 'lorc/crab', hp: crabLevel.foes[0].hp, parry: null }] };
     const crabNoParry: LevelDef = { ...crabLevel, foes: [{ ...crabLevel.foes[0], parry: null }] };
-    const save: AdventureSave = { ...createMaxedSave(), charms: ['flint-spark'], unlockedWeaponEvolutions: [], equippedEvolutions: {}, skillNodes: {}, equippedArcana: [] };
+    const save: AdventureSave = { ...createMaxedSave(), charms: ['flint-spark'], unlockedWeaponEvolutions: [], equippedEvolutions: {}, skillNodes: {} };
     let dryFires = 0;
     let wetFires = 0;
     for (let i = 0; i < 16; i++) {

@@ -51,7 +51,6 @@ import {
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
-  claimRewardArcana,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -67,23 +66,19 @@ import {
   leaveTreasure,
   reorderSpireWeapon,
   rerollRewardWeapons,
-  resolveEventPendingArcana,
   resolveEventPendingForge,
   resolveEventPendingSkill,
   resolveEventPendingWeapon,
   retreatSpireBattle,
   selectSpireNode,
-  shopBuyArcana,
   shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
   shopForgeWeapon,
-  shopPurgeArcana,
   shopReroll,
   shopSellWeapon,
   shopToggleLock,
   skipEventPendingWeapon,
-  skipRewardArcana,
   skipRewardSkillNode,
   skipRewardWeapon,
   startSpireEncounter,
@@ -746,8 +741,6 @@ const SpireMode: React.FC<Props> = ({
               onClaimWeapon={(idx, replaceId) => updateRun(claimRewardWeapon(run, idx, replaceId))}
               onRerollWeapons={() => updateRun(rerollRewardWeapons(run))}
               onSkipWeapon={() => updateRun(skipRewardWeapon(run))}
-              onClaimArcana={id => updateRun(claimRewardArcana(run, id))}
-              onSkipArcana={() => updateRun(skipRewardArcana(run))}
               onClaimSkill={id => updateRun(claimRewardSkillNode(run, id))}
               onSkipSkill={() => updateRun(skipRewardSkillNode(run))}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
@@ -763,14 +756,12 @@ const SpireMode: React.FC<Props> = ({
               shop={run.shop}
               coopShop={coop.shopConfig}
               onBuyWeapon={(idx, replaceId) => updateRun(shopBuyWeapon(run, idx, replaceId))}
-              onBuyArcana={idx => updateRun(shopBuyArcana(run, idx))}
               onBuyUpgrade={idx => updateRun(shopBuyUpgrade(run, idx))}
               onBuyHeal={() => updateRun(shopBuyHeal(run))}
               onForgeWeapon={wId => updateRun(shopForgeWeapon(run, wId))}
               onReroll={() => updateRun(shopReroll(run))}
               onToggleLock={(kind, idx) => updateRun(shopToggleLock(run, kind, idx))}
               onSellWeapon={wId => updateRun(shopSellWeapon(run, wId))}
-              onPurgeArcana={id => updateRun(shopPurgeArcana(run, id))}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               onLeave={() => {
@@ -812,7 +803,6 @@ const SpireMode: React.FC<Props> = ({
               onSkipWeapon={() => updateRun(skipEventPendingWeapon(run))}
               onPickSkill={id => updateRun(resolveEventPendingSkill(run, id))}
               onPickForge={wId => updateRun(resolveEventPendingForge(run, wId))}
-              onResolveArcana={accept => updateRun(resolveEventPendingArcana(run, accept))}
               onLeave={() => {
                 if (coop.isCoopClimbActive) {
                   coop.markPhaseReady('map');

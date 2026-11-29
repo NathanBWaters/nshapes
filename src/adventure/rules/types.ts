@@ -1,6 +1,6 @@
 /**
  * The rule vocabulary shared by fighter passives, skill-tree nodes, per-weapon
- * timed evolutions, Synergy Graph cross-edges, adventure weapons and Arcana.
+ * timed evolutions, Synergy Graph cross-edges, and adventure weapons.
  * Content is written as data in these shapes; the engine (rules/engine.ts) is
  * the only thing that interprets them.
  *

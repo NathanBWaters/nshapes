@@ -92,7 +92,7 @@ export type CueName =
   | 'fire' | 'hint' | 'toll' | 'timeGain' | 'nineLives' | 'hotStreak' | 'bigHit' | 'grudge' | 'shield' | 'patience'
   | 'freeze' | 'redeal' | 'scoop' | 'twinkle' | 'fetch' | 'phew' | 'ding' | 'blast' | 'laser' | 'ricochet'
   | 'doubled' | 'armed' | 'charged' | 'warDrum' | 'clarity' | 'clarityEnd' | 'pinata' | 'pinataBreak' | 'link'
-  | 'purity' | 'rainbow' | 'arcanaGain' | 'catalyst' | 'evoAlmost' | 'evoProgress' | 'evoCharge' | 'evoEnd'
+  | 'purity' | 'rainbow' | 'boonGain' | 'catalyst' | 'evoAlmost' | 'evoProgress' | 'evoCharge' | 'evoEnd'
   | 'trapSet' | 'trapDefused' | 'trapSprung' | 'burn' | 'overkill'
   | 'streakLost' | 'sour' | 'reelStop' | 'register' | 'reelSpin' | 'star' | 'starSwoosh' | 'rankSeal' | 'coinRoll' | 'weaponGet' | 'tap' | 'back'
   | 'parryWarn' | 'parry' | 'perfectParry' | 'foeStrike' | 'multStep' | 'multSlam' | 'killCamRiser' | 'killCamShatter' | 'slowMoDefeat' | 'storyClimax'
@@ -175,7 +175,7 @@ export const CUE_TIER: Record<CueName, SfxTier> = {
   link: 'B',
   purity: 'B',
   rainbow: 'B',
-  arcanaGain: 'B',
+  boonGain: 'B',
   catalyst: 'B',
   evoCharge: 'B',
   trapSet: 'B',
@@ -1631,15 +1631,15 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     chip.noise({ at: c.t, dur: 0.42, vol: 0.22, short: true, filter: 5000, sweepTo: 10000, bus: SFX, tier: c.tier, space: 'sfxRoom' });
     for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, c.g * 5, c.g * 8, 0.7);
   },
-  // Starfall Summit Arcana pickup / bold discovery: sparkling tritone resolution + celesta glint
-  arcanaGain: c => {
+  // Starfall Summit bold discovery / boon pickup: sparkling tritone resolution + celesta glint
+  boonGain: c => {
     note('bell', foldFreq(fq(c, 0, 6) * Math.pow(2, 6 / 12), 2600), c.t, 0.42, { vol: 0.75, bus: SFX, tier: c.tier, space: 'sfxRoom' });
     note('bell', fq(c, 4, 6), c.t + c.g * 3, 0.65, { vol: 0.82, bus: SFX, tier: c.tier, space: 'sfxRoom' });
     note('celesta', fq(c, 7, 6), c.t + c.g * 4, 0.34, { vol: 0.56, bus: SFX, tier: c.tier, space: 'sfxRoom' });
     note('sub', fq(c, 0, 2), c.t, 0.36, { vol: 0.68, bus: SFX, tier: c.tier, space: 'dry' });
   },
-  /** Temporary alias kept until Starfall Summit call sites migrate from `'catalyst'` to `'arcanaGain'`. */
-  catalyst: c => CUES.arcanaGain(c),
+  /** Legacy alias kept for call sites that play `'catalyst'`. */
+  catalyst: c => CUES.boonGain(c),
 
   // Per-weapon evolution telemetry cues (Sakurai Ep. #032 / #165 priority hierarchy)
   // Tier A: ascending 2-note crystalline shimmer when a weapon hits 1 step away from evolving (distinct from Parry & Set match)

@@ -26,7 +26,6 @@ import { EASE, IDLE_LOOP } from '@/utils/motion';
 export interface BuildAuraTheme {
   dominantRole: WeaponRole;
   evolved: boolean;
-  arcanaCount: number;
 }
 
 export const ROLE_AURA_STYLE: Record<
@@ -44,16 +43,15 @@ export const ROLE_AURA_STYLE: Record<
 };
 
 /**
- * Derive a `BuildAuraTheme` from equipped weapon IDs, active evolutions, and
- * equipped Arcana. Returns `null` for bare/early builds (< 3 weapons with no
- * active Evolution or Arcana) so early fighters stay visually uncluttered.
+ * Derive a `BuildAuraTheme` from equipped weapon IDs and active evolutions.
+ * Returns `null` for bare/early builds (< 3 weapons with no active Evolution)
+ * so early fighters stay visually uncluttered.
  */
 export const deriveBuildTheme = (
   weaponIds: readonly string[],
-  activeEvolutionCount = 0,
-  arcanaCount = 0
+  activeEvolutionCount = 0
 ): BuildAuraTheme | null => {
-  if (weaponIds.length < 3 && activeEvolutionCount <= 0 && arcanaCount <= 0) {
+  if (weaponIds.length < 3 && activeEvolutionCount <= 0) {
     return null;
   }
   const counts: Partial<Record<WeaponRole, number>> = {};
@@ -71,7 +69,6 @@ export const deriveBuildTheme = (
   return {
     dominantRole,
     evolved: activeEvolutionCount > 0,
-    arcanaCount: Math.max(0, Math.round(arcanaCount)),
   };
 };
 
@@ -86,7 +83,6 @@ export interface FighterBuildAuraProps {
 
 const EVO_GOLD = '#F59E0B';
 const EVO_BRIGHT = '#FDE047';
-const ARCANA_VIOLET = '#8B5CF6';
 const INK = COLORS.slateCharcoal;
 /** Tokenized seam-free breath half-period derived from `IDLE_LOOP.primePeriodsMs[0]` (2900ms) */
 const AURA_BREATH_HALF_MS = Math.round(IDLE_LOOP.primePeriodsMs[0] / 2);
@@ -152,15 +148,13 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
   const cx = ringSize / 2;
   const rGlow = ringSize * 0.43;
   const rOuter = ringSize * 0.44;
-  const rOrbit = ringSize * 0.42;
   const rInner = ringSize * 0.38;
-  const arcanaNodes = Math.min(3, theme.arcanaCount);
 
   return (
     <View
       pointerEvents="none"
       testID={testID}
-      accessibilityLabel={`${palette.label}${theme.evolved ? ', Evolved halo' : ''}${arcanaNodes > 0 ? `, ${arcanaNodes} Arcana` : ''}`}
+      accessibilityLabel={`${palette.label}${theme.evolved ? ', Evolved halo' : ''}`}
       style={[
         st.box,
         {
@@ -212,55 +206,25 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
               />
             </>
           )}
-          {arcanaNodes > 0 && (
-            <Circle
-              cx={cx}
-              cy={cx}
-              r={rOrbit - 1.5}
-              fill="none"
-              stroke={ARCANA_VIOLET}
-              strokeWidth={1.4}
-              strokeDasharray="3 4"
-              opacity={0.78}
-            />
-          )}
         </Svg>
       </Animated.View>
 
-      {/* Storybook ink-outlined orbiting glints for Arcana & Evolution flair */}
-      {(arcanaNodes > 0 || theme.evolved) && (
+      {/* Storybook ink-outlined orbiting glints for Evolution flair */}
+      {theme.evolved && (
         <Animated.View style={[StyleSheet.absoluteFill, shouldAnimate ? orbitStyle : undefined]}>
           <Svg width={ringSize} height={ringSize} viewBox={`0 0 ${ringSize} ${ringSize}`}>
-            {theme.evolved &&
-              [0, 90, 180, 270].map(deg => {
-                const rad = (deg * Math.PI) / 180;
-                const gx = cx + Math.cos(rad) * rOuter;
-                const gy = cx + Math.sin(rad) * rOuter;
-                return (
-                  <Polygon
-                    key={`evo-${deg}`}
-                    points={`${gx},${gy - 3.2} ${gx + 2.2},${gy} ${gx},${gy + 3.2} ${gx - 2.2},${gy}`}
-                    fill={EVO_BRIGHT}
-                    stroke={INK}
-                    strokeWidth={1}
-                    strokeLinejoin="round"
-                  />
-                );
-              })}
-            {Array.from({ length: arcanaNodes }).map((_, i) => {
-              const deg = 45 + i * 120;
+            {[0, 90, 180, 270].map(deg => {
               const rad = (deg * Math.PI) / 180;
-              const ax = cx + Math.cos(rad) * rOrbit;
-              const ay = cx + Math.sin(rad) * rOrbit;
+              const gx = cx + Math.cos(rad) * rOuter;
+              const gy = cx + Math.sin(rad) * rOuter;
               return (
-                <Circle
-                  key={`arc-${i}`}
-                  cx={ax}
-                  cy={ay}
-                  r={2.6}
-                  fill={ARCANA_VIOLET}
+                <Polygon
+                  key={`evo-${deg}`}
+                  points={`${gx},${gy - 3.2} ${gx + 2.2},${gy} ${gx},${gy + 3.2} ${gx - 2.2},${gy}`}
+                  fill={EVO_BRIGHT}
                   stroke={INK}
-                  strokeWidth={1.1}
+                  strokeWidth={1}
+                  strokeLinejoin="round"
                 />
               );
             })}

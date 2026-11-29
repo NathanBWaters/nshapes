@@ -3,8 +3,7 @@
  * back button returns to the menu:
  *   Fighters: each fighter's two passives and their star-bought Skill Tree
  *   Armory:   weapons unlocked so far (filter/sort/search, Auto-Equip, 3 Presets, belt reorder)
- *   Arcana:   tarot wildcards that bend the rules (equip into Arcana slots)
- *   Workshop: coin upgrades (Charm Belt, Tarot Deck, Evolution Lab, mechanics, weapon tuning)
+ *   Workshop: coin upgrades (Charm Belt, Evolution Lab, mechanics, weapon tuning)
  *   Bounties: cross-run milestones (BountyBoard.tsx)
  *   History:  every battle fought, with its damage per minute (BattleHistory.tsx)
  * Every purchase is refundable at 100%.
@@ -50,14 +49,12 @@ import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FIGHTERS } from '../data/fighters';
 import { readyMapKeys } from '../data/mapKeys';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines } from '../data/weaponStats';
-import { ARCANA } from '../data/arcana';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { WEAPON_ROLES, weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { unlockHint } from '../data/rewards';
 import { GoldenKeyArt } from './RescueArt';
 import {
-  arcanaSlots,
   availableStars,
   fighterStarsSpent,
   buyTuning,
@@ -67,7 +64,6 @@ import {
   charmSlots,
   equipCharm,
   equipWeaponEvolution,
-  equippedArcanaOf,
   equippedCharms,
   equippedEvolutionOf,
   getUnlockedUpgrades,
@@ -77,7 +73,6 @@ import {
   refundUpgrade,
   refundableCoins,
   swapCharm,
-  toggleArcana,
   toggleCharm,
   unlockedEvolutionsForWeapon,
   upgradeCost,
@@ -114,26 +109,25 @@ import BattleHistory from './BattleHistory';
 import WeaponExplainer from './WeaponExplainer';
 import BountyBoard from './BountyBoard';
 import CompanionBubble from './CompanionBubble';
-import { ArcanaCard, FighterPassivesList, SynergySummaryChips } from './SharedCards';
+import { FighterPassivesList, SynergySummaryChips } from './SharedCards';
 import { companionVoice } from '../coach';
 import { Btn, CoinPill, INK, PopIn, TONE } from './ui';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export type CampTab = 'fighters' | 'armory' | 'arcana' | 'workshop' | 'bounties' | 'history';
+export type CampTab = 'fighters' | 'armory' | 'workshop' | 'bounties' | 'history';
 
 /** The sections of Camp, in menu order. */
 const SECTIONS: { id: CampTab; title: string; icon: IconName }[] = [
   { id: 'fighters', title: 'Fighters', icon: 'lorc/tree-branch' },
   { id: 'armory', title: 'Armory', icon: 'lorc/gems' },
-  { id: 'arcana', title: 'Arcana', icon: 'lorc/crystal-wand' },
   { id: 'workshop', title: 'Workshop', icon: 'lorc/gear-hammer' },
   { id: 'bounties', title: 'Bounties', icon: 'lorc/trophy' },
   { id: 'history', title: 'History', icon: 'delapouite/scroll-quill' },
 ];
 
-const LOADOUT_TABS: ReadonlySet<CampTab> = new Set(['fighters', 'armory', 'arcana', 'workshop']);
+const LOADOUT_TABS: ReadonlySet<CampTab> = new Set(['fighters', 'armory', 'workshop']);
 
 /** How one section reads on the menu. */
 interface SectionStatus {
@@ -173,7 +167,7 @@ const armoryWeapons = (save: AdventureSave): Weapon[] =>
   save.armory.map(id => getArmoryWeapon(id)).filter((w): w is Weapon => !!w);
 
 /** Workshop items that change the loadout itself, listed first. */
-const LOADOUT_UPGRADES = ['charm_belt', 'tarot_deck', 'evolution_lab'];
+const LOADOUT_UPGRADES = ['charm_belt', 'evolution_lab'];
 
 const QUICK_FILTERS: { id: ArmoryQuickFilter; label: string; icon?: IconName }[] = [
   { id: 'all', label: 'All' },
@@ -246,14 +240,12 @@ const Camp: React.FC<Props> = ({
         spotlight.triggerTour('adv_camp_hub', { speaker: save.selectedFighter });
       } else if (tab === 'armory' && save.armory.length > 0) {
         spotlight.triggerTour('adv_armory_and_evolutions', { speaker: save.selectedFighter });
-      } else if (tab === 'arcana' && save.unlockedArcana.length > 0) {
-        spotlight.triggerTour('adv_arcana_walkthrough', { speaker: save.selectedFighter });
       } else if (tab === 'workshop' && save.workshopUnlocked) {
         spotlight.triggerTour('adv_workshop_upgrades', { speaker: save.selectedFighter });
       }
     }, 320);
     return () => clearTimeout(t);
-  }, [spotlight, tab, treeFighter, save.selectedFighter, save.armory.length, save.unlockedArcana.length, save.workshopUnlocked]);
+  }, [spotlight, tab, treeFighter, save.selectedFighter, save.armory.length, save.workshopUnlocked]);
 
   // Crisp vertical section transition across Camp menu ↔ sections ↔ SkillTree (exitMs(MS.feedback) + MS.feedback = 199ms, 0px horizontal drift)
   const viewTransition = useScreenTransition({
@@ -335,14 +327,13 @@ const Camp: React.FC<Props> = ({
   const totalRefundable = refundableCoins(save);
   const charms = equippedCharms(save);
   const slots = charmSlots(save);
-  const arcana = equippedArcanaOf(save);
   const builds = weaponBuilds(save);
   const unlockedUpgrades = getUnlockedUpgrades(save);
   const loadoutUpgrades = unlockedUpgrades.filter(u => LOADOUT_UPGRADES.includes(u.id));
   const mechanicUpgrades = unlockedUpgrades.filter(u => !LOADOUT_UPGRADES.includes(u.id));
   const buildTheme = useMemo(
-    () => deriveBuildTheme(charms, 0, arcana.length),
-    [charms, arcana.length]
+    () => deriveBuildTheme(charms, 0),
+    [charms]
   );
 
   const filteredArmory = useMemo(
@@ -478,10 +469,6 @@ const Camp: React.FC<Props> = ({
     () =>
       [...loadoutUpgrades, ...mechanicUpgrades].find(u => canBuyUpgrade(save, u.id))?.id ?? null,
     [loadoutUpgrades, mechanicUpgrades, save]
-  );
-  const firstUnlockedArcanaId = useMemo(
-    () => ARCANA.find(a => save.unlockedArcana.includes(a.id))?.id ?? null,
-    [save.unlockedArcana]
   );
 
   const firstArmoryWeaponId = useMemo(() => {
@@ -638,10 +625,6 @@ const Camp: React.FC<Props> = ({
           sub: save.armory.length === 0 ? 'No weapons yet. Some stars unlock one.' : `${charms.length}/${slots} weapons equipped · ${save.armory.length} unlocked`,
           badge: charms.length < Math.min(slots, save.armory.length),
         };
-      case 'arcana':
-        return save.unlockedArcana.length === 0
-          ? { sub: 'Find Arcana cards as you explore to open', locked: true }
-          : { sub: `${arcana.length}/${arcanaSlots(save)} equipped · ${save.unlockedArcana.length} found` };
       case 'workshop':
         return save.workshopUnlocked
           ? {
@@ -736,11 +719,9 @@ const Camp: React.FC<Props> = ({
             tourId={
               tab === 'armory'
                 ? 'adv_armory_and_evolutions'
-                : tab === 'arcana'
-                  ? 'adv_arcana_walkthrough'
-                  : tab === 'workshop'
-                    ? 'adv_workshop_upgrades'
-                    : 'adv_camp_hub'
+                : tab === 'workshop'
+                  ? 'adv_workshop_upgrades'
+                  : 'adv_camp_hub'
             }
             compact
             testID="camp-help-btn"
@@ -790,11 +771,9 @@ const Camp: React.FC<Props> = ({
                     ? 'camp:tab-armory'
                     : x.id === 'workshop'
                       ? 'camp:tab-workshop'
-                      : x.id === 'arcana'
-                        ? 'camp:tab-arcana'
-                        : x.id === 'bounties'
-                          ? 'camp:tab-bounties'
-                          : null;
+                      : x.id === 'bounties'
+                        ? 'camp:tab-bounties'
+                        : null;
               return (
                 <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
                   <SpotlightTarget id={tabTargetId}>
@@ -997,7 +976,7 @@ const Camp: React.FC<Props> = ({
                 <>
                   <Text style={st.sectionLabel}>WEAPON BELT &amp; SLOTS</Text>
                   <Text style={st.slotLine}>
-                    Weapon slots {slots}/6 (World 1 &amp; World 2 Bosses + 1 Workshop) · Arcana slots {arcanaSlots(save)}/3
+                    Weapon slots {slots}/6 (World 1 &amp; World 2 Bosses + 1 Workshop)
                   </Text>
                   {loadoutUpgrades.map((u, idx) => renderUpgrade(u, idx))}
                 </>
@@ -1472,41 +1451,6 @@ const Camp: React.FC<Props> = ({
             <Text style={st.blurb}>More weapons are out there…</Text>
           </>
         )}
-
-        {tab === 'arcana' && (
-          <>
-            <SpotlightTarget id="arcana:header">
-              <Text style={st.blurb}>
-                Equip up to {arcanaSlots(save)} Arcana to twist the rules of a fight ({arcana.length}/{arcanaSlots(save)} equipped). Tap an equipped Arcana again to take it off.
-              </Text>
-            </SpotlightTarget>
-            {ARCANA.map((a, idx) => {
-              const unlocked = save.unlockedArcana.includes(a.id);
-              const equipped = arcana.includes(a.id);
-              const isFirstUnlocked = a.id === firstUnlockedArcanaId;
-              return (
-                <PopIn key={a.id} delay={staggerDelay(idx, ARCANA.length, STAGGER.card)}>
-                  <SpotlightTarget id="arcana:first-card" enabled={isFirstUnlocked} scrollRef={campScrollRef}>
-                    <ArcanaCard
-                      arcanaId={a.id}
-                      tarot
-                      showTagline
-                      selected={equipped}
-                      badgeText={equipped ? 'ACTIVE' : undefined}
-                      lockedText={!unlocked ? `Unlock: ${unlockHint({ kind: 'arcana', id: a.id }, save)}` : undefined}
-                      testID={`camp-arcana-${a.id}`}
-                      onPress={() => {
-                        sfx('confirm');
-                        if (isFirstUnlocked) spotlight?.notifyTargetActivated('arcana:first-card');
-                        onChange(toggleArcana(save, a.id));
-                      }}
-                    />
-                  </SpotlightTarget>
-                </PopIn>
-              );
-            })}
-          </>
-        )}
       </ScrollView>
 
       {/* The weapon tapped last, explained with an explicit Equip / Unequip / Swap bar right above it. */}
@@ -1964,11 +1908,6 @@ const st = StyleSheet.create({
   refundAllText: { fontWeight: '900', fontSize: 12, color: INK },
   refundChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 4 },
   refundChipText: { fontSize: 11, fontWeight: '800', color: INK },
-  arcanaCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12 },
-  arcanaTarot: { width: 56, height: 74, borderRadius: 8, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  arcanaNumeral: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: INK },
-  arcanaUpside: { fontSize: 12, fontWeight: '800', color: TONE.upside },
-  arcanaTradeoff: { fontSize: 12, fontWeight: '700', color: TONE.tradeoff },
   returnBar: { padding: 12, backgroundColor: COLORS.paperBeige, borderTopWidth: 2, borderTopColor: INK },
   keyReadyBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: TONE.coinPale, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12 },
   keyReadyTitle: { fontWeight: '900', fontSize: 14, color: INK },

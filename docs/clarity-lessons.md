@@ -9,7 +9,7 @@
 ### Principle 1: Progressive Disclosure — Just-in-Time, Never Just-in-Case
 - **Sources:** Nielsen Norman Group (*Progressive Disclosure*); Dr. Celia Hodent (*The Gamer's Brain* — **Minimum Workload**); Masahiro Sakurai (*Ep. 017 "Just Let Them Play First"*, *Ep. 085 "Natural Tutorials"*, *Ep. 240 "Be Kind and Welcoming to Beginners"*).
 - **Why it matters:** Non-gamers do not carry pre-built genre schemas (RPG loadouts, damage-per-minute graphs, synergy matrices, unlock trees). Human working memory is strictly bounded; every unintroduced control or locked future teaser steals attention from the core matching rule.
-- **NShapes rule:** Never display, badge, or tease a system (Bounties, locked weapon belt slots, Armory filters/presets/auto-equip, Evolutions, Arcana, advanced DPS breakdowns, unseen hazards) before the player has reached the moment they need it. Veteran power tools appear automatically once inventory/progress crosses the threshold where they help.
+- **NShapes rule:** Never display, badge, or tease a system (Bounties, locked weapon belt slots, Armory filters/presets/auto-equip, Evolutions, advanced DPS breakdowns, unseen hazards) before the player has reached the moment they need it. Veteran power tools appear automatically once inventory/progress crosses the threshold where they help.
 
 ### Principle 2: Mutually Exclusive Signifiers for Clickable vs. Static UI
 - **Sources:** Don Norman (*The Design of Everyday Things* — **Affordances vs. Signifiers**); Nielsen Norman Group, Kate Moran (*"Flat UI Elements Attract Less Attention and Cause Uncertainty"*); Celia Hodent (**Form Follows Function**); Masahiro Sakurai (*Ep. 104 "Eliminate Non-Responses"*).
@@ -98,7 +98,6 @@ Avoid these terms in player-facing copy across Adventure Mode, Free Play, Camp, 
 | `Capstone` / `Mutually exclusive` | `Big Upgrade` / `Pick 1 of 2 upgrades` |
 | `Active Capacity (Build Cap)` | `Skill Limit` |
 | `Evos` / `evos armed` | `Evolutions` / `Evolutions ready` |
-| `Kiss-curse tarot` | `Tradeoff cards (big upside + one catch)` |
 | `1-varied` / `3+ varied` | `Only 1 feature differs` / `All 3 features differ` |
 | `Deterministic deck` | `Same cards for everyone today` |
 | `UP 40¢` / `BEST FL` / `A0` / `wpns` | `Upgrade 40¢` / `Best Floor` / `Ascension 0` / `weapons` |

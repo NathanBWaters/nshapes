@@ -7,10 +7,10 @@
  *      fighter side branch), unlock reveals, charms filling their slots, the first
  *      skill-tree node, the first evolution (banner + countdown ring), Time Bombs,
  *      the Workshop and the Bounty Board.
- *   2. Later worlds: snares on the board, waves and the shop, Charm Belt and Tarot
- *      Deck slots on the preview, chained side branches on the map, the Starfall
+ *   2. Later worlds: snares on the board, waves and the shop, Charm Belt
+ *      slots on the preview, chained side branches on the map, the Starfall
  *      Summit finale and a full-completion reload.
- *   3. A v1 save (fighter levels, one charm, one Arcana) migrating on load.
+ *   3. A v1 save (fighter levels, one charm, legacy Tarot Deck) migrating on load.
  */
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
@@ -20,7 +20,6 @@ import { LEVELS, MAIN_LEVELS, PRACTICE_LEVELS, SIDE_PATHS, getLevel, isPathHidde
 import { MAP_KEYS } from '@/adventure/data/mapKeys';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
-import { ARCANA } from '@/adventure/data/arcana';
 import { BOUNTIES } from '@/adventure/data/bounties';
 import { CAMPAIGN_FEATURES } from '@/adventure/data/features';
 import { skillTreeOf } from '@/adventure/data/skillTrees';
@@ -43,7 +42,7 @@ import { countDifferentAttributes } from '@/adventure/engine/sets';
 import { isValidCombination } from '@/utils/gameUtils';
 import { cardBgPatternMeta, cardColorLabel } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
-import type { AdventureSave, ArcanaId, LevelDef } from '@/adventure/types';
+import type { AdventureSave, LevelDef } from '@/adventure/types';
 import type { AttributeName, Background, Card, Color, Number as CardNumber, Shading, Shape } from '@/types';
 
 const mockKvStore = new Map<string, string>();
@@ -542,8 +541,7 @@ describe('Adventure Mode full-game E2E', () => {
       // once >3 weapons or >1 fighter arrive, Weapon Belt slots and fighter passives appear.
       const charmsTaught =
         save.armory.length > charmSlots(save) ||
-        save.unlockedFighters.length > 1 ||
-        save.unlockedArcana.length > 0;
+        save.unlockedFighters.length > 1;
       if (charmsTaught) {
         expect(screen.getByTestId('preview-passives')).toBeTruthy();
         expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
@@ -736,7 +734,6 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByTestId('map-dock-camp'));
     openCampSection(screen, 'workshop');
     fireEvent.press(screen.getByTestId('camp-buy-upgrade-charm_belt'));
-    if (rich.unlockedArcana.length >= 2) fireEvent.press(screen.getByTestId('camp-buy-upgrade-tarot_deck'));
     leaveCamp(screen);
     fireEvent.press(screen.getByTestId(`map-node-${late.id}`));
     expect(screen.getByTestId('preview-slot-5')).toBeTruthy();
@@ -754,8 +751,7 @@ describe('Adventure Mode full-game E2E', () => {
     let full = createNewSave();
     for (const l of LEVELS) if (l.id !== finale.id) full = applyLevelResult(full, l, 3, 50).save;
     for (const k of MAP_KEYS) full = claimMapKey(full, k.id, k.defaultFighter);
-    // Equip an invested endgame build (maxed Workshop, full Skill Tree, solid charms & Arcana) for the 5-5 Hydra boss
-    const finaleArcana: ArcanaId[] = ['glass_prism', 'tempo_surge', 'prismatic_fever'];
+    // Equip an invested endgame build (maxed Workshop, full Skill Tree, solid charms) for the 5-5 Hydra boss
     full = gearUp(
       {
         ...full,
@@ -783,11 +779,9 @@ describe('Adventure Mode full-game E2E', () => {
         treeStyle: 'plan',
         charms: 'solid',
         workshop: true,
-        arcana: 'none',
       },
       1
     );
-    full = { ...full, equippedArcana: finaleArcana, activeArcana: finaleArcana[0] };
     screen = render(wrap(<AdventureMode initialSave={full} onExit={() => {}} />));
     fireEvent.press(screen.getByTestId(`map-node-${finale.id}`));
     fireEvent.press(screen.getByTestId('preview-play'));
@@ -803,7 +797,6 @@ describe('Adventure Mode full-game E2E', () => {
     expect(totalStarsEarned(done)).toBe(maxStars());
     expect(done.unlockedFighters).toHaveLength(FIGHTERS.length);
     expect(done.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
-    expect(done.unlockedArcana).toHaveLength(ARCANA.length);
     expect(done.completedBounties.length).toBeGreaterThanOrEqual(8);
 
     const reloaded = render(wrap(<AdventureMode onExit={() => {}} />));
@@ -813,14 +806,10 @@ describe('Adventure Mode full-game E2E', () => {
     expect(reloaded.getByTestId('guide-tab-evolutions')).toHaveTextContent('EVOLUTIONS', { exact: false });
     fireEvent.press(reloaded.getByLabelText('Back to map'));
     fireEvent.press(reloaded.getByTestId('map-dock-camp'));
-    fireEvent.press(reloaded.getByTestId('camp-tab-arcana'));
-    for (const a of ARCANA) {
-      expect(reloaded.getByTestId(`camp-arcana-${a.id}`)).toBeTruthy();
-      expect(reloaded.getByText(`${a.numeral} · ${a.name}`)).toBeTruthy();
-    }
+    expect(reloaded.queryByTestId('camp-tab-arcana')).toBeNull();
   });
 
-  it('migrates a v1 save on load: fighter levels refunded, the single charm and Arcana moved into slots', () => {
+  it('migrates a v1 save on load: fighter levels & legacy tarot_deck refunded, single charm moved into slots, legacy arcana stripped', () => {
     let v1 = createNewSave();
     for (const l of MAIN_LEVELS.slice(0, 3)) v1 = applyLevelResult(v1, l, 3, 0).save;
     const charm = v1.armory[0];
@@ -828,27 +817,27 @@ describe('Adventure Mode full-game E2E', () => {
       ...v1,
       coins: 500,
       fighterLevels: { 'Orange Tabby': 3 },
+      upgrades: { tarot_deck: 1 },
       charm,
-      activeArcana: null,
-      unlockedArcana: [ARCANA[0].id],
+      activeArcana: 'monochrome_pact',
+      unlockedArcana: ['monochrome_pact'],
     } as Record<string, unknown>;
     delete stored.charms;
-    delete stored.equippedArcana;
     delete stored.skillNodes;
-    stored.activeArcana = ARCANA[0].id;
     mockKvStore.set('adventure_v2_save', JSON.stringify(stored));
 
     const screen = render(wrap(<AdventureMode onExit={() => {}} />));
     const migrated = loadAdventureSave();
-    expect(migrated.coins).toBe(500 + 60 + 120);
+    // 500 base + 180 fighterLevels refund + 800 legacy tarot_deck tier 1 refund
+    expect(migrated.coins).toBe(500 + 60 + 120 + 800);
     expect(migrated.fighterLevels).toEqual({});
+    expect(migrated.upgrades.tarot_deck).toBeUndefined();
     expect(migrated.charms[0]).toBe(charm);
-    expect(migrated.equippedArcana).toEqual([ARCANA[0].id]);
+    expect('equippedArcana' in migrated).toBe(false);
+    expect('unlockedArcana' in migrated).toBe(false);
+    expect('activeArcana' in migrated).toBe(false);
 
     fireEvent.press(screen.getByTestId(`map-node-${MAIN_LEVELS[3].id}`));
-    expect(screen.getByTestId('preview-slot-0')).toBeTruthy();
-    // [UI-20] The briefing shows a compact summary; the armory picker lives on the Loadout tab
-    fireEvent.press(screen.getByTestId('preview-open-loadout'));
-    expect(screen.getByTestId(`charm-${charm}`).props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByTestId('preview-bringing')).toBeTruthy();
   });
 });

@@ -7,7 +7,6 @@
  * (Rainbow / Parry / Surge / Holo), and Matched Sets.
  */
 import type { IconName } from '@/components/Icon';
-import { ARCANA } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import { WEAPON_EVOLUTIONS } from '../data/evolutions';
 import { PASSIVES } from '../data/passives';
@@ -15,7 +14,6 @@ import { UPGRADES, getUpgrade } from '../data/upgrades';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { getSkillNode, getWeaponEvolution } from './sources';
 import type {
-  ArcanaDef,
   FightLogEntry,
   FightLogLine,
   PassiveId,
@@ -104,7 +102,7 @@ export const STORY_PALETTE = [
   '#F0483E', // Impact Crimson
   '#38BDF8', // Sky Cobalt
   '#FB923C', // Ember Orange
-  '#C084FC', // Arcana Violet
+  '#C084FC', // Prism Violet
   '#4ADE80', // Emerald
 ] as const;
 
@@ -137,14 +135,6 @@ for (const [id, def] of Object.entries(PASSIVES) as [PassiveId, (typeof PASSIVES
 const EVOLUTION_BY_NAME: Record<string, WeaponEvolutionDef> = {};
 for (const evo of WEAPON_EVOLUTIONS) {
   EVOLUTION_BY_NAME[evo.name.toLowerCase()] = evo;
-}
-
-const ARCANA_BY_ID: Record<string, ArcanaDef> = {};
-const ARCANA_BY_NAME: Record<string, ArcanaDef> = {};
-for (const arc of ARCANA) {
-  ARCANA_BY_ID[arc.id] = arc;
-  ARCANA_BY_NAME[arc.name.toLowerCase()] = arc;
-  ARCANA_BY_NAME[`${arc.numeral} · ${arc.name}`.toLowerCase()] = arc;
 }
 
 const UPGRADE_BY_ID: Record<string, UpgradeDef> = {};
@@ -217,17 +207,6 @@ export const resolveDamageSourceMeta = (
     };
   }
 
-  if (rawRef?.startsWith('arcana:')) {
-    const aid = rawRef.slice(7);
-    const arc = ARCANA_BY_ID[aid];
-    return {
-      id: `arcana:${aid}`,
-      name: arc?.name ?? opts.label ?? aid,
-      kind: 'bonus',
-      icon: (arc?.icon as IconName | undefined) ?? 'caro-asercion/tarot-10-wheel-of-fortune',
-    };
-  }
-
   if (rawRef?.startsWith('upgrade:')) {
     const uid = rawRef.slice(8);
     const u = UPGRADE_BY_ID[uid];
@@ -283,16 +262,9 @@ export const resolveDamageSourceMeta = (
     const evo = EVOLUTION_BY_NAME[low];
     return { id: `evo:${evo.id}`, name: evo.name, kind: 'evolution', weaponId: evo.weaponId, icon: evo.icon };
   }
-  if (ARCANA_BY_NAME[low]) {
-    const arc = ARCANA_BY_NAME[low];
-    return { id: `arcana:${arc.id}`, name: arc.name, kind: 'bonus', icon: arc.icon };
-  }
   if (UPGRADE_BY_NAME[low]) {
     const u = UPGRADE_BY_NAME[low];
     return { id: `upgrade:${u.id}`, name: u.name, kind: 'passive', icon: u.icon };
-  }
-  if (low === 'arcana') {
-    return { id: 'bonus:arcana', name: 'Arcana', kind: 'bonus', icon: 'caro-asercion/tarot-10-wheel-of-fortune' };
   }
   if (low.includes('hot streak')) return { id: 'passive:hot_streak', name: PASSIVES.hot_streak.name, kind: 'passive', icon: PASSIVES.hot_streak.icon };
   if (low.includes('scrappy')) return { id: 'passive:scrappy', name: PASSIVES.scrappy.name, kind: 'passive', icon: PASSIVES.scrappy.icon };

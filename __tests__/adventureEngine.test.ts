@@ -140,17 +140,14 @@ describe('loadout', () => {
     expect(startingLoadout(testLevel(), save).weapons.map(w => w.id)).toEqual(['blast-powder']);
   });
 
-  it('bare levels stay bare even with charms, Arcana and nodes equipped', () => {
+  it('bare levels stay bare even with charms and nodes equipped', () => {
     const save = {
       ...createNewSave(),
       armory: ['blast-powder'],
       charms: ['blast-powder'],
-      unlockedArcana: ['tempo_surge' as const],
-      equippedArcana: ['tempo_surge' as const],
     };
     const l = startingLoadout(testLevel({ rules: { noGear: true } }), save);
     expect(l.weapons).toHaveLength(0);
-    expect(l.arcana).toHaveLength(0);
     expect(l.passives).toHaveLength(0);
   });
 

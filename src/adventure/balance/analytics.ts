@@ -11,18 +11,15 @@
  *    + complete 192-evolution Per-Weapon 3-Evolution Suite (`withinWeaponRank` 1..3)
  *  - `measureFighterMatrix`: all 6 fighters across star budgets (0★ / 60★ / 160★)
  *    and the complete 6 × 64 fighter-weapon affinity & anti-synergy matrix
- *  - `measureArcanaMatrix`: all 8 kiss-curse Arcana solo, 6 × 8 fighter-Arcana,
- *    and all C(8,2) = 28 dual-Arcana loadouts (accounting for foeHpScale, XP & shop)
- *  - `measureCoveringArrayShapley`: stratified 5-weapon + tree + dual-Arcana endgame
+ *  - `measureCoveringArrayShapley`: stratified 5-weapon + tree endgame
  *    builds (no Power scaling), Ridge-regression Shapley attribution & Base-vs-Mult fan curves
  *  - `measureCampaignSuspense`: campaign-wide Bare vs Invested knockout curves, timer/heart
  *    margins & Bayesian outcome-entropy suspense
  */
 import type { AttributeName, CharacterName } from '@/types';
-import type { AdventureSave, ArcanaId, LevelDef, SynergyAttrId } from '../types';
+import type { AdventureSave, LevelDef, SynergyAttrId } from '../types';
 import { LEVELS, getLevel } from '../data/levels';
 import { FIGHTERS } from '../data/fighters';
-import { ARCANA, arcanaRules } from '../data/arcana';
 import { WEAPON_EVOLUTIONS } from '../data/evolutions';
 import { TREE_BUDGET } from '../data/skillTrees';
 import { WEAPON_ROLES, weaponRole, type WeaponRole } from '../data/weaponRoles';
@@ -134,7 +131,6 @@ export const pressureBench = (): Bench => {
     armory: [...ALL_ARMORY_WEAPON_IDS],
     skillNodes: {},
     charms: [],
-    equippedArcana: [],
   } as AdventureSave;
   pressureCached = {
     id: 'late',
@@ -992,192 +988,7 @@ export const measureFighterMatrix = (curveRuns = 8, cellRuns = 4): FighterMatrix
   };
 };
 
-// ─── 4. 8 Arcana (Solo, × 6 Fighters, and All C(8,2)=28 Pairs) ──────────────
-
-export interface ArcanaSoloRow {
-  id: ArcanaId;
-  numeral: string;
-  name: string;
-  upside: string;
-  tradeoff: string;
-  foeHpScale: number;
-  /** Effective combat power: (damage / foeHpScale) ÷ no-Arcana baseline */
-  effectiveLiftAvg: number;
-  effectiveLiftNovice: number;
-  effectiveLiftExpert: number;
-  rawDamageLift: number;
-  survivalRateAvg: number;
-  survivalRateNovice: number;
-  survivalRateExpert: number;
-}
-
-export interface ArcanaPairRow {
-  a: ArcanaId;
-  b: ArcanaId;
-  foeHpScale: number;
-  effectiveLift: number;
-  survivalRate: number;
-  synergy: number;
-}
-
-export interface FighterArcanaCell {
-  fighter: CharacterName;
-  arcanaId: ArcanaId;
-  effectiveLift: number;
-  survivalRate: number;
-  affinity: number;
-}
-
-export interface ArcanaMatrixSuite {
-  solo: ArcanaSoloRow[];
-  pairs: ArcanaPairRow[];
-  fighterArcana: FighterArcanaCell[];
-}
-
-/**
- * Realistic 2-wave combat bench for Arcana so every Arcana's upside & curse are live:
- * wave 1 (knocks out around mid-fight, triggering overkill coins, wave-clear heal & intermission shop)
- * + wave 2 (unkillable sponge) + XP level-up picks + per-weapon evolutions + Shading Surge + hazards.
- */
-const arcanaCombatBench = () => {
-  const ref = getLevel('4-4');
-  const level: LevelDef = {
-    ...ref,
-    foes: [
-      { name: 'Vanguard Construct', icon: ref.foes[0].icon, hp: 900, parry: null },
-      { name: 'Boss Construct', icon: ref.foes[0].icon, hp: 1e7, parry: null },
-    ],
-    rules: {
-      ...ref.rules,
-      attributes: [...BASE_TRAITS],
-      shadingSurge: true,
-      hazards: { timeBombs: { every: 14, seconds: 18 }, snares: { every: 12 } },
-      timer: 150,
-      hearts: 7,
-    },
-    challenge: { kind: 'noMistakes' },
-  };
-  const gear = maxGearFields();
-  const base = {
-    ...createMaxedSave(),
-    ...gear,
-    upgrades: { charm_belt: 1, tarot_deck: 2 },
-    skillNodes: {},
-    // Bring a representative Synergy & Evolution duo so Evolution Resonance, XP picks & shops all fire naturally
-    charms: ['flint-spark', 'blast-powder'],
-    equippedArcana: [],
-  } as AdventureSave;
-  return { level, save: base };
-};
-
-const runArcanaSample = (
-  arcanaIds: readonly ArcanaId[],
-  tier: Tier,
-  runs: number,
-  fighter: CharacterName = 'Orange Tabby',
-  stars = 60
-) => {
-  const ab = arcanaCombatBench();
-  const rng = createRng(fighter.length * 53 + stars);
-  const nodes = stars > 0 ? buyTree(fighter, stars, 'plan', rng) : [];
-  const rules = arcanaRules(arcanaIds);
-  const hpScale = rules.foeHpScale ?? 1;
-  const save: AdventureSave = {
-    ...ab.save,
-    selectedFighter: fighter,
-    skillNodes: { [fighter]: nodes },
-    equippedArcana: [...arcanaIds],
-    activeArcana: arcanaIds[0] ?? null,
-  };
-  const eff: number[] = [];
-  const raw: number[] = [];
-  let survived = 0;
-  for (let i = 0; i < runs; i++) {
-    // skipPicks: false so Scholar's Gambit (2x XP, 4 pick options) & Overkill Harvest (shop coins) work!
-    const { state } = simulateRun(ab.level, save, BOTS[tier], seedOf(i), undefined, { skipPicks: false });
-    raw.push(state.totalDamage);
-    eff.push(state.totalDamage / hpScale);
-    if (state.endReason !== 'hearts') survived++;
-  }
-  return { effective: median(eff), raw: median(raw), survival: survived / Math.max(1, runs), hpScale };
-};
-
-export const measureArcanaMatrix = (runs = 8): ArcanaMatrixSuite => {
-  const soloRuns = Math.max(runs, 10);
-  const baseAvg = runArcanaSample([], 'average', soloRuns);
-  const baseNov = runArcanaSample([], 'novice', soloRuns);
-  const baseExp = runArcanaSample([], 'expert', soloRuns);
-
-  const soloRows: ArcanaSoloRow[] = ARCANA.map(a => {
-    const avg = runArcanaSample([a.id], 'average', soloRuns);
-    const nov = runArcanaSample([a.id], 'novice', soloRuns);
-    const exp = runArcanaSample([a.id], 'expert', soloRuns);
-    return {
-      id: a.id,
-      numeral: a.numeral,
-      name: a.name,
-      upside: a.upside,
-      tradeoff: a.tradeoff,
-      foeHpScale: avg.hpScale,
-      effectiveLiftAvg: avg.effective / Math.max(1, baseAvg.effective),
-      effectiveLiftNovice: nov.effective / Math.max(1, baseNov.effective),
-      effectiveLiftExpert: exp.effective / Math.max(1, baseExp.effective),
-      rawDamageLift: avg.raw / Math.max(1, baseAvg.raw),
-      survivalRateAvg: avg.survival,
-      survivalRateNovice: nov.survival,
-      survivalRateExpert: exp.survival,
-    };
-  });
-
-  const soloById = Object.fromEntries(soloRows.map(s => [s.id, s])) as Record<ArcanaId, ArcanaSoloRow>;
-  const pairs: ArcanaPairRow[] = [];
-  for (let i = 0; i < ARCANA.length; i++) {
-    for (let j = i + 1; j < ARCANA.length; j++) {
-      const a = ARCANA[i].id;
-      const b = ARCANA[j].id;
-      const both = runArcanaSample([a, b], 'average', Math.max(5, Math.floor(runs * 0.75)));
-      const effLift = both.effective / Math.max(1, baseAvg.effective);
-      const expected = soloById[a].effectiveLiftAvg * soloById[b].effectiveLiftAvg;
-      pairs.push({
-        a,
-        b,
-        foeHpScale: both.hpScale,
-        effectiveLift: effLift,
-        survivalRate: both.survival,
-        synergy: effLift / Math.max(0.1, expected),
-      });
-    }
-  }
-
-  const fighterBases = Object.fromEntries(
-    FIGHTERS.map(f => [f.name, runArcanaSample([], 'average', Math.max(5, Math.floor(runs * 0.75)), f.name, 90).effective])
-  ) as Record<CharacterName, number>;
-
-  const rawFA: Omit<FighterArcanaCell, 'affinity'>[] = [];
-  for (const f of FIGHTERS) {
-    for (const a of ARCANA) {
-      const res = runArcanaSample([a.id], 'average', Math.max(5, Math.floor(runs * 0.75)), f.name, 90);
-      rawFA.push({
-        fighter: f.name,
-        arcanaId: a.id,
-        effectiveLift: res.effective / Math.max(1, fighterBases[f.name]),
-        survivalRate: res.survival,
-      });
-    }
-  }
-  const meanByArcana = Object.fromEntries(
-    ARCANA.map(a => [a.id, Math.max(0.05, mean(rawFA.filter(c => c.arcanaId === a.id).map(c => c.effectiveLift)))])
-  ) as Record<ArcanaId, number>;
-
-  const fighterArcana: FighterArcanaCell[] = rawFA.map(c => ({
-    ...c,
-    affinity: c.effectiveLift / meanByArcana[c.arcanaId],
-  }));
-
-  return { solo: soloRows, pairs, fighterArcana };
-};
-
-// ─── 5. Covering-Array Endgame Shapley & Base-vs-Mult Scaling Fan ───────────
+// ─── 4. Covering-Array Endgame Shapley & Base-vs-Mult Scaling Fan ───────────
 
 export interface FanBandWindow {
   windowLabel: string;
@@ -1190,9 +1001,9 @@ export interface FanBandWindow {
 export interface ShapleyAttribution {
   id: string;
   name: string;
-  kind: 'weapon' | 'fighter' | 'arcana';
+  kind: 'weapon' | 'fighter';
   role?: WeaponRole;
-  /** Multiplicative endgame DPM factor exp(β_i) inside full 5-weapon + Tree + Arcana builds */
+  /** Multiplicative endgame DPM factor exp(β_i) inside full 5-weapon + Tree builds */
   shapleyMult: number;
   appearances: number;
 }
@@ -1217,7 +1028,6 @@ export interface CoveringArraySuite {
   };
   weaponShapley: ShapleyAttribution[];
   fighterShapley: ShapleyAttribution[];
-  arcanaShapley: ShapleyAttribution[];
 }
 
 const WINDOW_LABELS = ['0–30s', '30–60s', '60–90s', '90–120s', '120–150s', '150–180s'];
@@ -1271,7 +1081,7 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
     pairEnds.push(tr.endDpm / baseEnd);
   }
 
-  // Sample 3: Stratified Latin Covering Array of Full 5-Weapon + Fighter (160★) + 2-Arcana + Maxed Workshop builds
+  // Sample 3: Stratified Latin Covering Array of Full 5-Weapon + Fighter (160★) + Maxed Workshop builds
   const pool: string[] = [];
   const totalBuilds = passesPerSlot * 13; // 15 * 13 = 195 builds -> 975 weapon slots -> ~15.2 appearances per weapon!
   while (pool.length < totalBuilds * 5 + 10) pool.push(...rng.shuffle([...armory]));
@@ -1284,7 +1094,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
   const y: number[] = [];
   const wAppear = Array(armory.length).fill(0);
   const fAppear = Array(FIGHTERS.length).fill(0);
-  const aAppear = Array(ARCANA.length).fill(0);
 
   let cursor = 0;
   for (let b = 0; b < totalBuilds; b++) {
@@ -1298,17 +1107,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
 
     const fIdx = b % FIGHTERS.length;
     const fighter = FIGHTERS[fIdx].name;
-    const aIdx1 = b % ARCANA.length;
-    let aIdx2 = (b + 1 + Math.floor(b / ARCANA.length)) % ARCANA.length;
-    // Never pair mutually contradictory monochrome_pact + prismatic_fever
-    const id1 = ARCANA[aIdx1].id;
-    let id2 = ARCANA[aIdx2].id;
-    if ((id1 === 'monochrome_pact' && id2 === 'prismatic_fever') || (id1 === 'prismatic_fever' && id2 === 'monochrome_pact')) {
-      aIdx2 = (aIdx2 + 1) % ARCANA.length;
-      id2 = ARCANA[aIdx2].id;
-    }
-    const arcanaPair: ArcanaId[] = aIdx1 === aIdx2 ? [id1] : [id1, id2];
-    const hpScale = arcanaRules(arcanaPair).foeHpScale ?? 1;
 
     const nodes = buyTree(fighter, TREE_BUDGET, b % 2 === 0 ? 'plan' : 'spread', rng);
     const fullSave: Partial<AdventureSave> = {
@@ -1321,26 +1119,23 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
         sharp_eyes: 3,
         second_wind: 3,
         charm_belt: 1,
-        tarot_deck: 2,
         evolution_lab: 2,
       },
       selectedFighter: fighter,
       skillNodes: { [fighter]: nodes },
-      equippedArcana: arcanaPair,
-      activeArcana: arcanaPair[0],
     };
 
     const tr = traceScaleFight(charms, runsPerBuild, 'average', fullSave);
-    const effBuckets = tr.dpmBuckets.map(v => v / hpScale / baseStart);
-    const effEndMultiple = tr.endDpm / hpScale / baseEnd;
+    const effBuckets = tr.dpmBuckets.map(v => v / baseStart);
+    const effEndMultiple = tr.endDpm / baseEnd;
 
     fullCurves.push(effBuckets);
     fullEnds.push(effEndMultiple);
     fullBaseShares.push(tr.baseDamageShare);
     fullSynergyScores.push(tr.synergyScore);
 
-    // Design row: [1 (intercept), 64 weapon indicators, 5 fighter contrasts (vs index 0), 8 arcana indicators]
-    const row = Array(1 + armory.length + (FIGHTERS.length - 1) + ARCANA.length).fill(0);
+    // Design row: [1 (intercept), 64 weapon indicators, 5 fighter contrasts (vs index 0)]
+    const row = Array(1 + armory.length + (FIGHTERS.length - 1)).fill(0);
     row[0] = 1;
     for (const cId of charms) {
       const wi = armory.indexOf(cId);
@@ -1351,13 +1146,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
     }
     fAppear[fIdx]++;
     if (fIdx > 0) row[1 + armory.length + (fIdx - 1)] = 1;
-    for (const aId of arcanaPair) {
-      const ai = ARCANA.findIndex(a => a.id === aId);
-      if (ai >= 0) {
-        row[1 + armory.length + (FIGHTERS.length - 1) + ai] = 1;
-        aAppear[ai]++;
-      }
-    }
     X.push(row);
     y.push(Math.log(Math.max(0.2, effEndMultiple)));
   }
@@ -1386,14 +1174,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
     appearances: fAppear[i],
   }));
 
-  const arcanaShapley: ShapleyAttribution[] = ARCANA.map((a, i) => ({
-    id: a.id,
-    name: a.name,
-    kind: 'arcana',
-    shapleyMult: Math.exp(beta[1 + armory.length + (FIGHTERS.length - 1) + i]),
-    appearances: aAppear[i],
-  }));
-
   return {
     buildCount: totalBuilds,
     meanBaseDamageShare: mean(fullBaseShares),
@@ -1414,7 +1194,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
     },
     weaponShapley: weaponShapley.sort((a, b) => b.shapleyMult - a.shapleyMult),
     fighterShapley: fighterShapley.sort((a, b) => b.shapleyMult - a.shapleyMult),
-    arcanaShapley: arcanaShapley.sort((a, b) => b.shapleyMult - a.shapleyMult),
   };
 };
 
@@ -1560,7 +1339,6 @@ export interface FullBalanceAtlasData {
   weaponsSuite: WeaponExtendedSuite;
   pairSuite: PairSynergySuite;
   fighterSuite: FighterMatrixSuite;
-  arcanaSuite: ArcanaMatrixSuite;
   coveringSuite: CoveringArraySuite;
   campaignSuite: CampaignSuspenseSuite;
 }
@@ -1571,7 +1349,6 @@ export const runFullBalanceAtlas = (opts?: {
   pairRuns?: number;
   evoRuns?: number;
   fighterRuns?: number;
-  arcanaRuns?: number;
   coveringPasses?: number;
   campaignRuns?: number;
   version?: string;
@@ -1583,7 +1360,6 @@ export const runFullBalanceAtlas = (opts?: {
   weaponsSuite: measureWeaponsExtended(opts?.weaponRuns ?? 10, opts?.buildCount ?? 10),
   pairSuite: measurePairSynergyMatrix(opts?.pairRuns ?? 3, opts?.evoRuns ?? 8),
   fighterSuite: measureFighterMatrix(opts?.fighterRuns ?? 8, Math.max(3, Math.floor((opts?.fighterRuns ?? 8) / 2))),
-  arcanaSuite: measureArcanaMatrix(opts?.arcanaRuns ?? 8),
   coveringSuite: measureCoveringArrayShapley(opts?.coveringPasses ?? 14, 3),
   campaignSuite: measureCampaignSuspense(opts?.campaignRuns ?? 20),
 });

@@ -63,7 +63,7 @@ Free Play and Classic rounds commit one `fight_ended` event with `mode: 'free_pl
 
 ## 4. Wide `fight_ended` Schema Highlights
 
-Alongside existing summary fields (`level_id`, `fighter`, `foe`, `outcome`, `stars`, `damage`, `dpm`, `sets`, `mistakes`, `weapons`, `evolutions`, `arcana`, `recording`, `save`, `env`, `app_version`), `fight_ended` includes:
+Alongside existing summary fields (`level_id`, `fighter`, `foe`, `outcome`, `stars`, `damage`, `dpm`, `sets`, `mistakes`, `weapons`, `evolutions`, `recording`, `save`, `env`, `app_version`), `fight_ended` includes:
 
 * **Identity & Flow:** `fight_id`, `mode` (`'adventure' | 'free_play' | 'classic'`), `level_order`, `$session_id`, `session_fight_index`, `player_code`, `journey_stage`
 * **Build Agency & Offer-vs-Pick:** `weapons_offered`, `weapons_picked`, `weapons_bought`, `shop_rerolls` (captured in `FightRecorder.choicesJSON()`)
@@ -96,7 +96,7 @@ Because balance updates invalidate older telemetry, every event stamps `app_vers
 Computes:
 1. **Cohort Retention:** D0, D1, D3, D7, D14, D30 retention and Wilson 95% confidence intervals (`wilsonCI`) on player enjoyment.
 2. **Campaign Funnel & Churn Walls:** Player reach %, clear %, attempts per clear, abandon rate, `died_with_hints` %, and composite `churnWallScore`.
-3. **Mode-Isolated Simpson's-Paradox-Adjusted Balance:** Avoids late-game selection bias and cross-mode leakage by comparing each weapon, fighter, evolution, and Arcana's win rate against the **expected win rate at the exact mode & level/act stratum where it was played** (`adjustedWinDelta`), paired with offer-vs-pick rate, player fun rate, legacy weapon ID normalization, and Balance Era + `Prod Clean` hygiene audit counters.
+3. **Mode-Isolated Simpson's-Paradox-Adjusted Balance:** Avoids late-game selection bias and cross-mode leakage by comparing each weapon, fighter, and evolution's win rate against the **expected win rate at the exact mode & level/act stratum where it was played** (`adjustedWinDelta`), paired with offer-vs-pick rate, player fun rate, legacy weapon ID normalization, and Balance Era + `Prod Clean` hygiene audit counters.
 4. **Enjoyment Drivers:** Win-vs-loss fun gap, close-call vs stomp fun rate, fast-board (`<6s` median) vs drought (`>=12s`) fun rate, and feedback tag distributions.
 
 ### Interactive Dev Studio (`/dev/analytics`)
@@ -104,7 +104,7 @@ Open `/dev/analytics` (or `/dev/analytics?source=simulated`) in Expo Web / dev b
 
 ### Syncing Official Dashboards to PostHog (`project/738615`)
 
-4 dashboards (18 HogQL insights) are defined in `src/analytics/posthogDashboards.ts`, with numeric-semver Balance Era floors, `env = 'prod'` hygiene, Simpson-adjusted fighter/evolution/Arcana queries, and within-Catalyst-cohort evolution baselines auto-injected from `balanceEras.ts` + `posthogRules.ts`:
+4 dashboards (17 HogQL insights) are defined in `src/analytics/posthogDashboards.ts`, with numeric-semver Balance Era floors, `env = 'prod'` hygiene, Simpson-adjusted fighter/evolution queries, and within-evolution-cohort baselines auto-injected from `balanceEras.ts` + `posthogRules.ts`:
 1. `NShapes · 1. Executive Pulse & Retention`
 2. `NShapes · 2. Campaign Funnel & Churn Walls`
 3. `NShapes · 3. Weapon, Fighter & Evolution Balance`

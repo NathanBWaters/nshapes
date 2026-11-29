@@ -13,7 +13,6 @@ import { getLinkedDestructionPositions, arePositionsConnected } from '@/utils/co
 import { applyEnemyStatModifiers } from '@/utils/enemyFactory';
 import { WEAPON_COUNTERS } from '@/utils/enemyEffects';
 import type {
-  ArcanaRules,
   EventPlace,
   FightLogLine,
   FightLogSetMath,
@@ -25,7 +24,6 @@ import type {
   SynergyAttrId,
 } from '../types';
 import type { Area, Modifiers, TrickKind, WeaponTriggerKind } from '../rules/types';
-import { arcanaRules } from '../data/arcana';
 import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
 import { createRng, type Rng } from './rng';
@@ -152,7 +150,6 @@ export interface Draft extends RunState {
   _overheals: number;
   _mods: Modifiers | null;
   _rules: KeyedRule[] | null;
-  _arcana: ArcanaRules | null;
   _setCtx: SetContext | null;
   /** Non-foe multiplier of the triggering Set during its synchronous drain() (1 outside a Set) */
   _setMultiplier: number;
@@ -241,7 +238,6 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _overheals: 0,
   _mods: null,
   _rules: null,
-  _arcana: null,
   _setCtx: null,
   _setMultiplier: 1,
   _setFold: null,
@@ -255,7 +251,7 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
 
 export const finish = (d: Draft, prev?: RunState): RunState => {
   const {
-    _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules, _arcana,
+    _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
     _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnTricksPaid, _hooks, _clock,
     _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, ...rest
   } = d;
@@ -397,7 +393,6 @@ const sourceInputs = (d: RunState) => ({
 
 export const mods = (d: Draft): Modifiers => (d._mods ??= modifiersOf(sourceInputs(d)));
 export const liveRulesOf = (d: Draft): KeyedRule[] => (d._rules ??= liveRules(sourceInputs(d)));
-export const arcana = (d: Draft): ArcanaRules => (d._arcana ??= arcanaRules(d.arcana));
 
 const CHANCE_STATS: Record<WeaponTriggerKind, keyof PlayerStats> = {
   explosion: 'explosionChance',
@@ -482,9 +477,8 @@ export const refreshSources = (d: Draft) => {
   syncEnemyCounters(d);
 };
 
-/** Bonus damage carried by newly spawned Power cards (Glass Prism overrides +5 -> +10). */
-export const powerCardBonusFor = (d: Draft): number =>
-  arcana(d).powerCardBonusOverride ?? BASE_RULES.powerCardBonus;
+/** Bonus damage carried by newly spawned Power cards (+5). */
+export const powerCardBonusFor = (_d?: Draft): number => BASE_RULES.powerCardBonus;
 
 const DEFAULT_TUNING: Record<string, number> = Object.assign({}, ...Object.values(PASSIVE_TUNING));
 
@@ -611,12 +605,9 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
     card = withAttribute(card, d.simplified.attribute, d.simplified.value);
     if (d.simplified.also) card = withAttribute(card, d.simplified.also.attribute, d.simplified.also.value);
   }
-  const specialMult = arcana(d).specialCardChanceScale ?? 1;
-  if (d.features.has('coins') && d._rng.next() < BASE_RULES.coinCardChance * specialMult) card.bonusMoney = BASE_RULES.coinCardValue;
-  if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance * specialMult) card.bonusPoints = powerCardBonusFor(d);
-  const holoChance =
-    (BASE_RULES.holoCardChance ?? 0.04) * (arcana(d).holoCardChanceScale ?? 1) +
-    (mods(d).holoChance ?? 0) / 100;
+  if (d.features.has('coins') && d._rng.next() < BASE_RULES.coinCardChance) card.bonusMoney = BASE_RULES.coinCardValue;
+  if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance) card.bonusPoints = powerCardBonusFor(d);
+  const holoChance = (BASE_RULES.holoCardChance ?? 0.04) + (mods(d).holoChance ?? 0) / 100;
   if (d.features.has('power') && holoChance > 0 && d._rng.next() < holoChance) {
     card.holo = true;
   }
@@ -1077,15 +1068,6 @@ export const dealDamage = (d: Draft, amount: number): number => {
     const overkill = dmg - hpBefore;
     d.overkillDamage = Math.max(d.overkillDamage, overkill);
     d.fightMetrics.maxOverkill = Math.max(d.fightMetrics.maxOverkill, overkill);
-    const a = arcana(d);
-    if (a.overkillCarryPct && a.overkillCarryPct > 0) {
-      d.pendingOverkillCarry = Math.max(d.pendingOverkillCarry ?? 0, Math.round(overkill * a.overkillCarryPct));
-    }
-    const coinsPerDamage = a.overkillCoinsPerDamage;
-    if (coinsPerDamage !== undefined) {
-      addCoins(d, overkill * coinsPerDamage);
-      emit(d, 'overkill', overkill);
-    }
   }
   d.foeHp = Math.max(0, d.foeHp - dmg);
   d.totalDamage += dmg;
@@ -1120,15 +1102,6 @@ export const foldSetRuleDamage = (d: Draft, rawBase: number, item: FoldedRuleIte
           fold.overkillCredited = totalOverkill;
           d.overkillDamage = Math.max(d.overkillDamage, totalOverkill);
           d.fightMetrics.maxOverkill = Math.max(d.fightMetrics.maxOverkill, totalOverkill);
-          const a = arcana(d);
-          if (a.overkillCarryPct && a.overkillCarryPct > 0) {
-            d.pendingOverkillCarry = Math.max(d.pendingOverkillCarry ?? 0, Math.round(totalOverkill * a.overkillCarryPct));
-          }
-          const coinsPerDamage = a.overkillCoinsPerDamage;
-          if (coinsPerDamage !== undefined) {
-            addCoins(d, extraOverkill * coinsPerDamage);
-            emit(d, 'overkill', extraOverkill);
-          }
         }
       }
     }
@@ -1170,19 +1143,14 @@ export const xpForLevel = (lvl: number): number => 6 + lvl * 5;
 
 export const addXp = (d: Draft, amount: number) => {
   if (!d.features.has('xp') || amount <= 0) return;
-  const a = arcana(d);
-  const gained = amount * (a.xpScale ?? 1);
-  d.xp += gained;
-  d.fightMetrics.xpGained += gained;
+  d.xp += amount;
+  d.fightMetrics.xpGained += amount;
   while (d.xp >= xpForLevel(d.xpLevel)) {
     d.xp -= xpForLevel(d.xpLevel);
     d.xpLevel += 1;
     d.levelUpsTaken += 1;
     d.fightMetrics.levelUps += 1;
     d.pendingPicks += 1;
-    if (a.levelUpBaseDamageBonus && a.levelUpBaseDamageBonus > 0) {
-      d.fightBaseDamageBonus += a.levelUpBaseDamageBonus;
-    }
     emit(d, 'levelup');
   }
 };
@@ -1192,7 +1160,6 @@ export const MAX_OVERHEAL_TRIGGERS_PER_ACTION = 1;
 
 export const heal = (d: Draft, amount: number): boolean => {
   if (d.hearts === null || d.maxHearts === null || amount <= 0) return false;
-  if (arcana(d).noHeal) return false;
   const before = d.hearts;
   d.hearts = Math.min(d.maxHearts, d.hearts + amount);
   const restored = d.hearts - before;

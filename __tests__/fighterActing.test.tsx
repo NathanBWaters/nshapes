@@ -392,7 +392,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
 
   describe('4. FighterBuildAura Lifecycle & Storybook Polish (`FighterBuildAura.tsx`)', () => {
     it('animates strictly when active & unreduced, cancels on unmount, and keeps static aura under reduced motion', () => {
-      const theme = deriveBuildTheme(['flint_spark'], 1, 2);
+      const theme = deriveBuildTheme(['flint_spark'], 1);
       expect(theme).not.toBeNull();
 
       const activeView = render(<FighterBuildAura theme={theme} size={50} />);

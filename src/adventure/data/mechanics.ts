@@ -505,21 +505,20 @@ export const MECHANICS: Record<string, MechanicDef> = {
     demo: { type: 'icons', items: [{ icon: 'lorc/flat-star', label: 'Fill XP' }, { icon: 'lorc/gems', label: 'Pick 1 of 3' }] },
     coachMark: { on: 'levelup', text: 'Level up! Pick a weapon for this fight.' },
   },
-  arcana_slots: {
-    id: 'arcana_slots',
-    kind: 'feature',
-    title: 'Arcana Slots',
-    tagline: 'Stack two Arcana for a wilder fight.',
+  high_stakes: {
+    id: 'high_stakes',
+    kind: 'threat',
+    title: 'Double or Nothing',
+    tagline: 'Every hit doubles both ways — and grace & time gear weaken.',
     body: [
-      'You start with one Arcana slot. The Tarot Deck in the Workshop adds a second, then a third.',
-      'Stacked Arcana combine: bonuses add up, multipliers multiply, and the harshest limit wins.',
-      'Wicked Imp doubles every hit, both ways. Stack Arcana and land one Set of 90+ for the third star.',
+      'Wicked Imp doubles every hit — your Sets hit twice as hard, and mistakes cost 2 hearts.',
+      'Grace and time weapons work 55% less often here. Stack Evolutions, Shading Surge, and Synergy to land one Set of 90+ for the third star.',
     ],
     fightTips: [
-      { title: 'One huge Set', text: 'Deal 90+ damage with a single Set for the third star. Rainbows under Prismatic Fever hit +14 base & ×1.5.', anchor: 'top' },
+      { title: 'One huge Set', text: 'Wicked Imp doubles every hit, both ways. Deal 90+ damage with a single Set for the third star!', anchor: 'top' },
     ],
-    icon: 'lorc/crystal-wand',
-    demo: { type: 'icons', items: [{ icon: 'lorc/crystal-wand', label: 'Slot 1' }, { icon: 'lorc/crystal-wand', label: 'Slot 2: Tarot' }, { icon: 'lorc/crossed-swords', label: 'Rules stack' }] },
+    icon: 'lorc/imp',
+    demo: { type: 'icons', items: [{ icon: 'lorc/crossed-swords', label: '×2 hit' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/hourglass', label: 'Time & Grace −55%' }] },
   },
   countdown: {
     id: 'countdown',
@@ -882,7 +881,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'It never falls and there is no clock. Try anything.',
     body: [
       'The dummy has endless health. There is no clock and no move limit: stay as long as you like.',
-      'Everything you have learned so far is switched on. Pick a fighter, weapons and Arcana on the way in and see what they do together.',
+      'Everything you have learned so far is switched on. Pick a fighter and weapons on the way in and see what they do together.',
       'If you run out of hearts they simply refill. Nothing here earns stars or coins, and nothing is lost. Press Done when you have had enough.',
     ],
     fightTips: [
@@ -990,14 +989,14 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coachMark: { on: 'scoop', text: 'Big Scoop! Pelican grabbed a Set for you.' },
   },
 
-  // ── Advanced Systems (Workshop, Purity, Evolutions, Arcana, Bounties) ──
+  // ── Advanced Systems (Workshop, Purity, Evolutions, Bounties) ──
   workshop: {
     id: 'workshop',
     kind: 'feature',
     title: 'The Workshop',
     tagline: 'Spend coins on permanent upgrades & weapon tuning at Camp.',
     body: [
-      'Tune your Armory weapons, extend Evolution timers in the Evolution Lab, and unlock extra Arcana slots or an optional 6th Weapon Slot at Camp.',
+      'Tune your Armory weapons, extend Evolution timers in the Evolution Lab, and unlock an optional 6th Weapon Slot at Camp.',
       'Every Workshop upgrade refunds 100% of its coins anytime!',
     ],
     icon: 'lorc/gear-hammer',
@@ -1099,24 +1098,6 @@ export const MECHANICS: Record<string, MechanicDef> = {
     },
     coachMark: { on: 'evo_almost', text: 'Almost ready! One more step to evolve your weapon!' },
   },
-  arcana_cards: {
-    id: 'arcana_cards',
-    kind: 'feature',
-    title: 'Arcana Wildcards',
-    tagline: 'Kiss-curse tarot cards that twist the rules of a fight.',
-    body: [
-      'Arcana cards bend the rules of a fight — turning simple Sets into boulders, igniting cards on mistakes, or charging Evolutions faster.',
-      'Every upside comes with a tradeoff. You start with one Arcana slot; the Tarot Deck in the Workshop adds more. Swap them anytime at Camp or before a fight.',
-    ],
-    icon: 'lorc/crystal-wand',
-    demo: {
-      type: 'icons',
-      items: [
-        { icon: 'lorc/crystal-wand', label: 'Pick 1 Arcana' },
-        { icon: 'lorc/crossed-swords', label: 'Twist Rules' },
-      ],
-    },
-  },
   bounty_board: {
     id: 'bounty_board',
     kind: 'feature',
@@ -1124,7 +1105,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!',
     body: [
       'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 200 Bounties total across the campaign.',
-      'Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, coins, and Arcana!',
+      'Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!',
     ],
     icon: 'lorc/trophy',
     demo: {

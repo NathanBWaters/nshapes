@@ -32,7 +32,7 @@ Match trios, unlock wild relic combos, and conquer 4 offline roguelike modes!
 ```text
 Spot trios. Bend the rules. Build wild combos.
 
-NShapes is a tactile, offline-first pattern-matching roguelike inspired by classic trio-matching card puzzles — packed with animal fighters, relic weapons, evolutions, Arcana, and deep combo deckbuilding. 100% free with zero ads, zero paywalls, and zero account required.
+NShapes is a tactile, offline-first pattern-matching roguelike inspired by classic trio-matching card puzzles — packed with animal fighters, relic weapons, evolutions, and deep combo deckbuilding. 100% free with zero ads, zero paywalls, and zero account required.
 
 FOUR COMPLETE MODES
 • Adventure Mode: Battle across 5 handcrafted worlds, rescue caged friends, earn stars, unlock fighters and relic weapons, and discover weapon evolutions at Camp.

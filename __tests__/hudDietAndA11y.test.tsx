@@ -8,7 +8,6 @@ import { GearChips, gearModifiers } from '@/adventure/components/GearChips';
 import HudInspector from '@/adventure/components/HudInspector';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
-import { ARCANA, arcanaShortName } from '@/adventure/data/arcana';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { getLevel } from '@/adventure/data/levels';
@@ -190,7 +189,6 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
       ...createMaxedSave(),
       selectedFighter: 'Orange Tabby' as const,
       charms: ['blast-powder', 'flint-spark'],
-      equippedArcana: ['catalyst_resonance' as const],
     };
     const view = render(
       wrap(
@@ -221,11 +219,6 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     expect(nineLives.props.accessibilityState?.expanded).toBe(true);
     expect(scrappy.props.accessibilityState?.expanded).toBe(false);
     expect(view.queryByText('+0')).toBeNull();
-
-    // [UI-19] Arcana chip displays plain-English short name instead of bare Roman numeral "VII"
-    const arcanaChip = view.getByTestId('run-arcana-chip');
-    expect(arcanaChip).toHaveTextContent('Evolve');
-    expect(view.queryByText('VII')).toBeNull();
 
     // [UI-03] Zero raw sword emoji in active HUD
     expect(view.queryByText(/⚔/)).toBeNull();
@@ -302,7 +295,6 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     const save = {
       ...createMaxedSave(),
       charms: ['blast-powder'],
-      equippedArcana: ['tempo_surge' as const],
     };
     const view = render(
       wrap(
@@ -445,20 +437,7 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     expect(enemyW / fighterW).toBeGreaterThanOrEqual(1.35);
   });
 
-  it('[UI-19] scrubs jargon across Arcana, Mechanics, GearChips, HudInspector & LevelPreview without legacy Power/Catalyst strings', () => {
-    // Arcana copy & short names
-    const glassPrism = ARCANA.find(a => a.id === 'glass_prism')!;
-    expect(glassPrism.upside).toMatch(/Charged|Holo|damage/i);
-    expect(glassPrism.upside).not.toMatch(/Power \(\+/);
-    const scholar = ARCANA.find(a => a.id === 'scholars_gambit')!;
-    expect(scholar.tradeoff).toContain('Weapon slot');
-    expect(scholar.tradeoff).not.toContain('Charm slot');
-    const mono = ARCANA.find(a => a.id === 'monochrome_pact')!;
-    expect(mono.tradeoff).toContain('3+ varied');
-    for (const a of ARCANA) {
-      expect(arcanaShortName(a.id)).not.toMatch(/^[IVX]+$/);
-    }
-
+  it('[UI-19] scrubs jargon across Mechanics, GearChips, HudInspector & LevelPreview without legacy Power/Catalyst strings', () => {
     // Mechanics copy
     expect(MECHANICS.power_cards.title).toBe('Charged & Holo Cards');
     expect(MECHANICS.charm.title).toBe('Weapon Belt');
@@ -562,7 +541,6 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     const save = {
       ...createMaxedSave(),
       charms: ['blast-powder', 'collectors-album', 'bounty-poster'],
-      equippedArcana: ['catalyst_resonance' as const],
     };
     const run = createRun(getLevel('2-8'), save, { seed: 11 });
     const mods = gearModifiers(run);

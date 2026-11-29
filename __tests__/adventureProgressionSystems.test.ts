@@ -1,11 +1,10 @@
 /**
  * Adventure progression: save migration, per-fighter star pools, skill trees,
  * boss-unlocked weapon slots (3 -> 4 -> 5 + optional 6th Workshop Charm Belt),
- * Arcana slots, per-weapon evolutions, Workshop tuning, rewards, and 200 bounties.
+ * per-weapon evolutions, Workshop tuning, rewards, and 200 bounties.
  */
 import { LEVELS, MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
 import { FIGHTERS } from '@/adventure/data/fighters';
-import { ARCANA, getArcana } from '@/adventure/data/arcana';
 import { BOUNTIES, BOUNTY_EXCLUSIVE_WEAPON_IDS, isBountyExclusiveWeapon } from '@/adventure/data/bounties';
 import { BIOMES } from '@/adventure/data/biomes';
 import { CAMPAIGN_FEATURES } from '@/adventure/data/features';
@@ -16,13 +15,12 @@ import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory'
 import { starRewards } from '@/adventure/data/rewards';
 import {
   LEGACY_FIGHTER_LEVEL_COSTS,
-  MAX_ARCANA_SLOTS,
+  LEGACY_TAROT_DECK_COSTS,
   MAX_CHARM_SLOTS,
   SLOT_4_UNLOCK_LEVEL,
   SLOT_5_UNLOCK_LEVEL,
   STARTER_EVOLUTION_ID,
   applyLevelResult,
-  arcanaSlots,
   availableStars,
   bossUnlockedCharmSlots,
   buyNode,
@@ -34,10 +32,8 @@ import {
   charmSlots,
   createMaxedSave,
   createNewSave,
-  equipArcana,
   equipCharm,
   equipWeaponEvolution,
-  equippedArcanaOf,
   equippedCharms,
   equippedEvolutionOf,
   getLockReason,
@@ -55,10 +51,8 @@ import {
   refundFighter,
   refundUpgrade,
   refundableCoins,
-  toggleArcana,
   toggleCharm,
   totalStarsEarned,
-  unequipArcana,
   unequipCharm,
   unlockedEvolutionsForWeapon,
   upgradeSpentCoins,
@@ -68,7 +62,7 @@ import {
   weaponBuilds,
 } from '@/adventure/progress';
 import { loadAdventureSave } from '@/adventure/save';
-import type { AdventureSave, ArcanaId, SkillNode } from '@/adventure/types';
+import type { AdventureSave, SkillNode } from '@/adventure/types';
 import type { CharacterName } from '@/types';
 
 const mockKvStore = new Map<string, string>();
@@ -109,18 +103,20 @@ const withStars = (save: AdventureSave, total: number): AdventureSave => {
 };
 
 describe('Save migration from the v1 shape', () => {
-  const v1 = (): AdventureSave => ({
-    ...createNewSave(),
-    coins: 100,
-    lifetimeCoins: 5000,
-    stars: starsOnFirst(6),
-    unlockedFighters: ['Orange Tabby', 'Sly Fox'],
-    armory: CAMPAIGN_WEAPONS.slice(0, 2),
-    unlockedArcana: [ARCANA[0].id],
-    fighterLevels: { 'Orange Tabby': 4, 'Sly Fox': 2 },
-    charm: CAMPAIGN_WEAPONS[1],
-    activeArcana: ARCANA[0].id,
-  });
+  const v1 = (): AdventureSave =>
+    ({
+      ...createNewSave(),
+      coins: 100,
+      lifetimeCoins: 5000,
+      stars: starsOnFirst(6),
+      unlockedFighters: ['Orange Tabby', 'Sly Fox'],
+      armory: CAMPAIGN_WEAPONS.slice(0, 2),
+      fighterLevels: { 'Orange Tabby': 4, 'Sly Fox': 2 },
+      charm: CAMPAIGN_WEAPONS[1],
+      unlockedArcana: ['glass_prism'],
+      activeArcana: 'glass_prism',
+      equippedArcana: ['glass_prism'],
+    }) as AdventureSave;
   const REFUND = 60 + 120 + 200 + 60;
 
   it('refunds every coin spent on fighter levels with the old cost table, then clears them', () => {
@@ -133,12 +129,34 @@ describe('Save migration from the v1 shape', () => {
     expect(migrateSave(migrated).coins).toBe(migrated.coins);
   });
 
-  it('moves the single charm into charms and the single Arcana into equippedArcana', () => {
-    const migrated = migrateSave(v1());
+  it('moves the single charm into charms and strips removed legacy Arcana keys', () => {
+    const migrated = migrateSave(v1()) as AdventureSave & Record<string, unknown>;
     expect(migrated.charm).toBeNull();
     expect(migrated.charms).toEqual([CAMPAIGN_WEAPONS[1]]);
-    expect(migrated.activeArcana).toBeNull();
-    expect(migrated.equippedArcana).toEqual([ARCANA[0].id]);
+    expect(migrated.unlockedArcana).toBeUndefined();
+    expect(migrated.activeArcana).toBeUndefined();
+    expect(migrated.equippedArcana).toBeUndefined();
+  });
+
+  it('refunds removed Workshop tarot_deck tiers once and strips legacy keys', () => {
+    expect(LEGACY_TAROT_DECK_COSTS).toEqual([800, 2400]);
+    const tier1 = migrateSave({
+      ...createNewSave(),
+      coins: 50,
+      upgrades: { tarot_deck: 1 },
+    });
+    expect(tier1.coins).toBe(850);
+    expect(tier1.upgrades.tarot_deck).toBeUndefined();
+    expect(migrateSave(tier1).coins).toBe(850);
+
+    const tier2 = migrateSave({
+      ...createNewSave(),
+      coins: 50,
+      upgrades: { tarot_deck: 2 },
+    });
+    expect(tier2.coins).toBe(50 + 800 + 2400);
+    expect(tier2.upgrades.tarot_deck).toBeUndefined();
+    expect(migrateSave(tier2).coins).toBe(3250);
   });
 
   it('a level-10 fighter refunds the whole old table', () => {
@@ -146,22 +164,27 @@ describe('Save migration from the v1 shape', () => {
     expect(migrated.coins).toBe(100 + LEGACY_FIGHTER_LEVEL_COSTS.reduce((a, b) => a + b, 0));
   });
 
-  it('loadAdventureSave migrates a stored v1 save, refunds old Workshop weapon levels, and writes it back once', () => {
+  it('loadAdventureSave migrates a stored v1 save, refunds old Workshop weapon levels and tarot_deck, and writes it back once', () => {
     mockKvStore.clear();
-    const stored: Record<string, unknown> = { ...v1(), weaponUpgrades: { [CAMPAIGN_WEAPONS[0]]: 2 } };
+    const stored: Record<string, unknown> = {
+      ...v1(),
+      upgrades: { tarot_deck: 1 },
+      weaponUpgrades: { [CAMPAIGN_WEAPONS[0]]: 2 },
+    };
     delete stored.charms;
-    delete stored.equippedArcana;
     delete stored.skillNodes;
     mockKvStore.set('adventure_v2_save', JSON.stringify(stored));
     const loaded = loadAdventureSave();
-    expect(loaded.coins).toBe(100 + REFUND + 80 + 180);
+    expect(loaded.coins).toBe(100 + REFUND + 80 + 180 + 800);
     expect(loaded.charms).toEqual([CAMPAIGN_WEAPONS[1]]);
-    expect(loaded.equippedArcana).toEqual([ARCANA[0].id]);
+    expect(loaded.upgrades.tarot_deck).toBeUndefined();
     expect(loaded.skillNodes).toEqual({});
     expect(loaded.weaponUpgrades).toEqual({});
     const written = JSON.parse(mockKvStore.get('adventure_v2_save')!);
     expect(written.fighterLevels).toEqual({});
     expect(written.charm).toBeNull();
+    expect(written.unlockedArcana).toBeUndefined();
+    expect(written.equippedArcana).toBeUndefined();
     // Loading again does not refund again
     expect(loadAdventureSave().coins).toBe(loaded.coins);
   });
@@ -431,42 +454,10 @@ describe('Charm slots (3 base -> 4th on W1 Boss 1-10 -> 5th on W2 Boss 2-10 -> o
   });
 });
 
-describe('Arcana slots', () => {
-  const owned = ARCANA.slice(0, 3).map(a => a.id) as ArcanaId[];
-  const base = (): AdventureSave => ({ ...createNewSave(), unlockedArcana: owned, workshopUnlocked: true, coins: 10000, stars: ALL_MAIN_STARS });
-
-  it('start at 1; Tarot Deck adds slots up to 3 and is sold once two Arcana are owned', () => {
-    let save = base();
-    expect(arcanaSlots(save)).toBe(1);
-    expect(UPGRADES.find(u => u.id === 'tarot_deck')!.costs).toEqual([800, 2400]);
-    expect(canBuyUpgrade({ ...save, unlockedArcana: [owned[0]] }, 'tarot_deck')).toBe(false);
-    expect(canBuyUpgrade(save, 'tarot_deck')).toBe(true);
-    save = buyUpgrade(buyUpgrade(save, 'tarot_deck'), 'tarot_deck');
-    expect(arcanaSlots(save)).toBe(MAX_ARCANA_SLOTS);
-  });
-
-  it('with one slot equipping swaps; with more it fills, then makes room by dropping the oldest', () => {
-    let save = base();
-    save = equipArcana(save, owned[0]);
-    save = equipArcana(save, owned[1]);
-    expect(equippedArcanaOf(save)).toEqual([owned[1]]);
-    save = buyUpgrade(save, 'tarot_deck');
-    save = equipArcana(save, owned[0]);
-    expect(equippedArcanaOf(save)).toEqual([owned[1], owned[0]]);
-    save = equipArcana(save, owned[2]);
-    expect(equippedArcanaOf(save)).toEqual([owned[0], owned[2]]);
-    save = unequipArcana(save, owned[0]);
-    expect(equippedArcanaOf(save)).toEqual([owned[2]]);
-    save = toggleArcana(save, owned[2]);
-    expect(equippedArcanaOf(save)).toEqual([]);
-    const locked = ARCANA.find(a => !owned.includes(a.id))!;
-    expect(equipArcana(save, locked.id)).toBe(save);
-  });
-});
-
 describe('Workshop', () => {
-  it('sells Charm Belt, Tarot Deck and Evolution Lab next to the mechanic upgrades, all refundable at 100%', () => {
-    for (const id of ['charm_belt', 'tarot_deck', 'evolution_lab']) expect(UPGRADES.some(u => u.id === id)).toBe(true);
+  it('sells Charm Belt and Evolution Lab next to the mechanic upgrades, all refundable at 100%', () => {
+    for (const id of ['charm_belt', 'evolution_lab']) expect(UPGRADES.some(u => u.id === id)).toBe(true);
+    expect(UPGRADES.some(u => u.id === 'tarot_deck')).toBe(false);
     expect(UPGRADES.find(u => u.id === 'evolution_lab')!.costs).toHaveLength(3);
 
     const armory = CAMPAIGN_WEAPONS.slice(0, 1);
@@ -476,7 +467,6 @@ describe('Workshop', () => {
       lifetimeCoins: 20000,
       workshopUnlocked: true,
       armory,
-      unlockedArcana: ARCANA.slice(0, 2).map(a => a.id),
       unlockedWeaponEvolutions: [STARTER_EVOLUTION_ID],
       stars: ALL_MAIN_STARS,
     };
@@ -640,20 +630,15 @@ describe('Per-weapon evolutions equipping', () => {
 });
 
 describe('Rewards & unlocks', () => {
-  it('every reward points at a real weapon, fighter, Arcana and per-weapon evolution; all 64 weapons, 8 Arcana & 192 evolutions can be won', () => {
-    const arcana = new Set<string>();
+  it('every reward points at a real weapon, fighter, and per-weapon evolution; all 64 weapons & 192 evolutions can be won', () => {
     const evolutions = new Set<string>();
     const weapons = new Set<string>();
-    const check = (r: { weapons?: string[]; character?: string; arcana?: ArcanaId; evolution?: string }) => {
+    const check = (r: { weapons?: string[]; character?: string; evolution?: string }) => {
       for (const id of r.weapons ?? []) {
         expect(getArmoryWeapon(id)).toBeDefined();
         weapons.add(id);
       }
       if (r.character) expect(FIGHTERS.find(f => f.name === r.character)).toBeDefined();
-      if (r.arcana) {
-        expect(getArcana(r.arcana)).toBeDefined();
-        arcana.add(r.arcana);
-      }
       if (r.evolution) {
         expect(WEAPON_EVOLUTIONS.find(x => x.id === r.evolution)).toBeDefined();
         evolutions.add(r.evolution);
@@ -661,7 +646,6 @@ describe('Rewards & unlocks', () => {
     };
     LEVELS.forEach(l => starRewards(l).forEach(check));
     BOUNTIES.forEach(b => check(b.reward));
-    expect(arcana.size).toBe(ARCANA.length);
     expect(weapons.size).toBe(ALL_ARMORY_WEAPON_IDS.length);
     expect(evolutions.size).toBe(WEAPON_EVOLUTIONS.length);
   });
@@ -680,14 +664,12 @@ describe('Rewards & unlocks', () => {
   it('createMaxedSave unlocks everything (64 weapons, 192 evos, 200 bounties), maxes the Workshop and leaves every star unspent', () => {
     const maxed = createMaxedSave();
     expect(maxed.unlockedFighters).toHaveLength(FIGHTERS.length);
-    expect(maxed.unlockedArcana).toHaveLength(ARCANA.length);
     expect(maxed.armory).toHaveLength(64);
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
     expect(maxed.completedBounties).toHaveLength(BOUNTIES.length);
     expect(maxed.skillNodes).toEqual({});
     for (const f of FIGHTERS) expect(availableStars(maxed, f.name)).toBe(LEVELS.length * 3);
     expect(charmSlots(maxed)).toBe(MAX_CHARM_SLOTS);
-    expect(arcanaSlots(maxed)).toBe(MAX_ARCANA_SLOTS);
     expect(equippedCharms(maxed)).toHaveLength(Math.min(MAX_CHARM_SLOTS, maxed.armory.length));
     for (const u of UPGRADES) expect(upgradeTier(maxed, u.id)).toBe(u.costs.length);
     expect(maxed.workshopUnlocked && maxed.bountiesUnlocked && maxed.coinsUnlocked).toBe(true);

@@ -146,7 +146,6 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   breather: { color: C.heal, aura: true, orb: 'heart', from: 'fighter', to: 'hearts', fighter: 'heal', label: () => 'HEARTS REFILLED' },
   thick_hide: { color: C.shield, aura: true, bump: ['passive:thick_hide'], fighter: 'heal', label: () => 'THICK HIDE!' },
   free_mistake: { color: C.shield, aura: true, label: () => 'NO HARM' },
-  arcana_burn: { color: C.fire, aura: true, label: () => 'CONTROLLED BURN!' },
 
   // ── The foe's moves: something dark flies from the foe ───────────────────
   dud: { color: C.foe, board: 'puff', orb: 'dark', from: 'foe', to: 'board', enemy: 'attack', label: () => 'DUD' },

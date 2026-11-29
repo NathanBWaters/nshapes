@@ -159,7 +159,7 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
     rewards: { star1: { coins: 10 }, star2: { coins: 20 }, star3: { coins: 30 } },
   });
 
-  const baseSave = () => ({ ...createMaxedSave(), charms: [], equippedArcana: [], skillNodes: {}, upgrades: {} });
+  const baseSave = () => ({ ...createMaxedSave(), charms: [], skillNodes: {}, upgrades: {} });
 
   it('uses compressed Parry/Stagger multipliers (1.15/1.25/1.35) + elevated flats and Perfect Parry triggers Stagger ×1.35 + +8', () => {
     expect(PARRY_RULES.anyParryMult).toBe(1.15);

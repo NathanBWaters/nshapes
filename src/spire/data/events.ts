@@ -127,9 +127,10 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       'A hooded frog uncorks three bubbling vials on a folding crate. “First sip’s on the house, climber. Choose your chaos!”',
     options: [
       {
-        id: 'arcana',
-        label: 'Inspect the Violet Tarot Tonic',
-        detail: 'Preview the Alchemist’s Tarot Arcana — Accept its power or Decline safely.',
+        id: 'elixir',
+        label: 'Drink the Volatile Elixir',
+        detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +2 Heavy Hitter base damage.',
+        minHearts: 2,
         tone: 'bold',
       },
       {

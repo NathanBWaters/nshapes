@@ -12,7 +12,7 @@ import type { RunEvent } from '../types';
 /** A place on the fight screen the effects can aim at. HUD parts register under these names. */
 export type AnchorName =
   | 'foe' | 'fighter' | 'hearts' | 'clock' | 'coins' | 'hint' | 'graces' | 'xp' | 'combo' | 'board'
-  | `weapon:${string}` | `passive:${string}` | `evo:${string}` | `arcana:${string}` | `slot:${number}`;
+  | `weapon:${string}` | `passive:${string}` | `evo:${string}` | `slot:${number}`;
 
 /** In the stage's own coordinates (its top-left corner is 0,0) */
 export interface Rect { x: number; y: number; w: number; h: number }

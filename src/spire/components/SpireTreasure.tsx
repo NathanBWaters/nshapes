@@ -1,7 +1,7 @@
 /**
  * Starfall Summit — Golden Treasure Vault Node.
  *
- * Reuses `WeaponExplainer.tsx` and shared `WeaponOfferRow` / `ArcanaCard`.
+ * Reuses `WeaponExplainer.tsx` and shared `WeaponOfferRow`.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -23,7 +23,7 @@ import { EASE, MS, OVERLAP, PHASE, SPRING, SQUASH_TIER, STAGGER, STAYS, reducedM
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
-import { ArcanaCard, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
+import { WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
@@ -42,7 +42,7 @@ import {
 interface Props {
   run: SpireRun;
   treasure: SpireTreasureState;
-  onClaim: (choice: 'weapon' | 'arcana' | 'coins', replaceWeaponId?: string) => void;
+  onClaim: (choice: 'weapon' | 'coins', replaceWeaponId?: string) => void;
   onLeave: () => void;
 }
 
@@ -164,10 +164,6 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
   if (clashes.length > 0) {
     badges.push({ icon: 'lorc/laser-warning', text: 'CLASH', bg: '#B91C1C' });
   }
-  const availArcana =
-    treasure.arcanaOffer && !run.arcana.includes(treasure.arcanaOffer)
-      ? treasure.arcanaOffer
-      : null;
   const extraCoins = 60 + run.act * 20;
 
   const handleWeaponAction = () => {
@@ -283,18 +279,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
                   </SpireStaggerItem>
                 )}
 
-                {availArcana && (
-                  <SpireStaggerItem index={1} count={3} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
-                    <ArcanaCard
-                      testID="spire-treasure-arcana"
-                      arcanaId={availArcana}
-                      prefix="Arcana"
-                      onPress={() => { band.cue('arcanaGain'); onClaim('arcana'); }}
-                    />
-                  </SpireStaggerItem>
-                )}
-
-                <SpireStaggerItem index={2} count={3} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
                   <SpireTactilePressable
                     testID="spire-treasure-coins"
                     onPress={() => {

@@ -23,8 +23,6 @@ import { createInitialRoundStats } from '@/game/roundStats';
 import type {
   AdventureSave,
   AdventureWeapon,
-  ArcanaDef,
-  ArcanaId,
   BeltBadge,
   CoopCombatGiftKind,
   FeatureFlag,
@@ -55,15 +53,14 @@ import {
 } from '../data/synergy';
 import { weaponBuilds } from '../weaponLevels';
 import { createFoe } from '../data/foes';
-import { arcanaRules, getArcana } from '../data/arcana';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { PARRY_RULES } from '../data/parry';
 import { challengeProgress } from './challenges';
 import { initParryState, resolveParryOnSet, tickParry } from './parry';
 import {
-  addCoins, addConnection, addRandomConnections, addTime, addXp, arcana, begin, bumpSynergy, chanceStatsOf,
+  addCoins, addConnection, addRandomConnections, addTime, addXp, begin, bumpSynergy, chanceStatsOf,
   clearCardLocks, COLLATERAL_DAMAGE, dealDamage, drawCard, emit, empowerBoard, enqueue, ensureBoardHasSet,
-  finish, foeMultiplier, growBoard, heal, hurt, igniteCards, markCards, mods, newLinkSlots, notifyEvoEvent,
+  finish, foeMultiplier, growBoard, heal, hurt, mods, newLinkSlots, notifyEvoEvent,
   pruneConnections, recycle, refill, refreshSources, returnToDeck, rollBridges, setSynergy, syncEnemyCounters,
   syncLiveSynergy, syncTraps, synergyCtxOf, toDeckCard, touchable, tuning, updateCards,
   MAX_BOARD, type Draft, type FightHooks, TIME_HEADROOM, CLOCK_SLOW_CAP_PCT,
@@ -93,7 +90,7 @@ import { isHintedSet, noteGrowth, seedGrowth } from './growth';
 import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } from './hazards';
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import {
-  addComboSteps, advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, initPassives, onMistakePassives,
+  advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, initPassives, onMistakePassives,
   onWaveStartPassives, passiveSetDamageBreakdown, restingPassiveState, tickPassives,
 } from './passives';
 import { applyEffect, checkIdle, conditionsHold, drain, resetFoeBelowRules, resetIdleRules, weaponFired } from '../rules/engine';
@@ -194,7 +191,6 @@ export type RunAction =
       weaponId?: string;
       weaponLevel?: number;
       toggleWeaponId?: string;
-      toggleArcanaId?: ArcanaId;
     }
   | { type: 'DEV_SET_HEARTS'; hearts: number }
   | { type: 'DEV_RESET_DUMMY' }
@@ -263,9 +259,8 @@ const cleanseHazardCard = (c: Card): Card => ({
   fuseDud: false,
 });
 
-const scaledFoeHp = (baseHp: number, arcanaIds: ArcanaId[], reliefScale = 1): number => {
-  const scale = (arcanaRules(arcanaIds).foeHpScale ?? 1) * reliefScale;
-  return scale === 1 ? baseHp : Math.max(1, Math.round(baseHp * scale));
+const scaledFoeHp = (baseHp: number, reliefScale = 1): number => {
+  return reliefScale === 1 ? baseHp : Math.max(1, Math.round(baseHp * reliefScale));
 };
 
 const ENEMY_EVENT_MAP: Partial<Record<EnemyEvent['type'], RunEventType>> = {
@@ -322,13 +317,10 @@ const acquireWeapon = (d: Draft, picked: Weapon) => {
   }
   d.baseChances = base;
   const m = (weapon as AdventureWeapon).modifiers;
-  const heartsLocked = arcana(d).maxHeartsLock !== undefined;
   const extraHearts = (weapon.effects.maxHealth ?? 0) + (m?.maxHearts ?? 0);
-  if (extraHearts && d.hearts !== null && d.maxHearts !== null && !heartsLocked) {
+  if (extraHearts && d.hearts !== null && d.maxHearts !== null) {
     d.maxHearts = Math.max(1, d.maxHearts + extraHearts);
-    if (!arcana(d).noHeal) {
-      d.hearts = Math.min(d.maxHearts, d.hearts + Math.max(0, (weapon.effects.health ?? 0) + (m?.maxHearts ?? 0)));
-    }
+    d.hearts = Math.min(d.maxHearts, d.hearts + Math.max(0, (weapon.effects.health ?? 0) + (m?.maxHearts ?? 0)));
   }
   if (m?.coinPercent) d.coinBonusPercent += m.coinPercent;
   syncWeaponEvolutions(d);
@@ -399,7 +391,7 @@ const resolve = (d: Draft) => {
     return;
   }
   if (d.pendingPicks > 0) {
-    d.pickOptions = rollPickOptions(d, (arcana(d).pickOptions ?? BASE_RULES.pickOptions) + (mods(d).pickOptions ?? 0));
+    d.pickOptions = rollPickOptions(d, BASE_RULES.pickOptions + (mods(d).pickOptions ?? 0));
     if (d.pickOptions.length === 0) d.pendingPicks = 0;
     else d.status = 'pick';
   }
@@ -587,16 +579,12 @@ const applyMatch = (
   const parryRes = resolveParryOnSet(d, matched, graceUsed, !!opts.auto);
   if (parryRes.wasStaggered && !opts.auto) bumpSynergy(d, 'parries', 1);
   const hotStreak = consumeHotStreak(d);
-  const a = arcana(d);
   advanceCombo(d);
-  if (!graceUsed && (a.setComboBonus ?? 0) > 0) {
-    addComboSteps(d, a.setComboBonus!);
-  }
   const m = mods(d);
   const rawPoints = rewards.reduce((sum, r) => sum + (r.points ?? 0), 0);
   const surgeMult = surgeMultiplier(d);
   const surgeFlat = surgeFlatBonus(d);
-  let points = rawPoints;
+  const points = rawPoints;
   const flatItems: FightLogMathItem[] = [];
 
   const describeSource = (key: string): { label: string; sourceRef?: string; defaultNote?: string } => {
@@ -616,49 +604,6 @@ const applyMatch = (
     return { label: 'Weapon scaling', defaultNote: 'weapon growth' };
   };
 
-  const findArcanaFor = (
-    field:
-      | 'nonRainbowDamageDelta'
-      | 'singleTraitBonusDamage'
-      | 'rainbowFlatBonus'
-      | 'damageScale'
-      | 'highDiffDamageScale'
-      | 'nonEvolvedDamageScale'
-  ): ArcanaDef | undefined => {
-    for (const id of d.arcana) {
-      const def = getArcana(id);
-      if (def.rules[field] !== undefined) return def;
-    }
-    return undefined;
-  };
-
-  if (a.nonRainbowDamageDelta !== undefined && !rainbow) {
-    const before = points;
-    points = Math.max(1, points + a.nonRainbowDamageDelta);
-    const delta = points - before;
-    if (delta !== 0) {
-      const arc = findArcanaFor('nonRainbowDamageDelta');
-      flatItems.push({ label: arc?.name ?? 'Arcana', amount: delta, note: 'non-Rainbow penalty' });
-    }
-  }
-  if (!graceUsed && diffCount === 1) {
-    if (a.singleTraitBonusDamage !== undefined) {
-      points += a.singleTraitBonusDamage;
-      if (a.singleTraitBonusDamage !== 0) {
-        const arc = findArcanaFor('singleTraitBonusDamage');
-        flatItems.push({ label: arc?.name ?? 'Monochrome Pact', amount: a.singleTraitBonusDamage, note: 'only 1 trait differed' });
-      }
-    }
-    if ((a.singleTraitMarkCount ?? 0) > 0) {
-      markCards(d, a.singleTraitMarkCount!);
-    }
-  }
-  let rainbowFlat = 0;
-  if (rainbow && (a.rainbowFlatBonus ?? 0) !== 0) {
-    rainbowFlat = a.rainbowFlatBonus!;
-    const arc = findArcanaFor('rainbowFlatBonus');
-    flatItems.push({ label: arc?.name ?? 'Prismatic Fever', amount: rainbowFlat, note: 'Rainbow flat bonus' });
-  }
   if (surgeFlat !== 0) {
     flatItems.push({ label: 'Shading Surge', amount: surgeFlat, note: '4-trait Shading Surge flat bonus' });
   }
@@ -839,7 +784,6 @@ const applyMatch = (
 
   const unclampedFlat =
     points +
-    rainbowFlat +
     surgeFlat +
     parryRes.flatBonus +
     parryRes.staggerFlatBonus +
@@ -862,13 +806,7 @@ const applyMatch = (
   }
 
   // Tight, readable multipliers (nerfed from ~2.0× toward ~1.2–1.35×; Evolutions & Holo stack ADDITIVELY)
-  const weaponRainbowMult = rainbow ? Math.max(0.1, 1 + (m.rainbowMultiplierBonus ?? 0)) : 1;
-  const arcanaRainbowMult = rainbow ? (a.rainbowMultiplier ?? BASE_RULES.rainbowMultiplier) : 1;
-  const rainbowBaseMult = !rainbow
-    ? 1
-    : arcanaRainbowMult > 1
-      ? weaponRainbowMult + (arcanaRainbowMult - 1)
-      : weaponRainbowMult * arcanaRainbowMult;
+  const rainbowBaseMult = rainbow ? Math.max(0.1, 1 + (m.rainbowMultiplierBonus ?? 0)) : 1;
   const rainbowBoosted = rainbow && rainbowBaseMult > 1;
 
   const perEvoAdd = EVOLUTION_CHASSIS.setAdditiveMult + (m.evoAdditiveMultBonus ?? 0);
@@ -913,16 +851,6 @@ const applyMatch = (
       });
       runningRainbow = next;
     }
-    if (arcanaRainbowMult !== 1) {
-      const matchingArcana = d.arcana.map(getArcana).filter(def => def.rules.rainbowMultiplier !== undefined);
-      const arcLabel = matchingArcana.length === 1 ? matchingArcana[0].name : 'Arcana';
-      const arcFactor = arcanaRainbowMult > 1 ? rainbowBaseMult / weaponRainbowMult : arcanaRainbowMult;
-      multItems.push({
-        label: arcLabel,
-        amount: Math.round(arcFactor * 1000) / 1000,
-        note: arcanaRainbowMult < 1 ? 'all-different Set penalty' : weaponRainbowMult > 1 ? `+${arcanaRainbowMult - 1}× on Rainbow Sets` : 'all traits different',
-      });
-    }
   }
   if (activeEvoMult !== 1) {
     let runningEvo = 1;
@@ -960,23 +888,6 @@ const applyMatch = (
       }
     }
   }
-  if ((a.damageScale ?? 1) !== 1) {
-    const arc = findArcanaFor('damageScale');
-    multItems.push({ label: arc?.name ?? 'Arcana', amount: a.damageScale!, note: 'Arcana Set multiplier' });
-  }
-  const highDiffScale =
-    !graceUsed && diffCount >= 3 && (!rainbow || a.rainbowMultiplier === undefined)
-      ? (a.highDiffDamageScale ?? 1)
-      : 1;
-  if (highDiffScale !== 1) {
-    const arc = findArcanaFor('highDiffDamageScale');
-    multItems.push({ label: arc?.name ?? 'Monochrome Pact', amount: highDiffScale, note: '3+ different traits penalty' });
-  }
-  const nonEvoScale = activeEvos.length === 0 ? (a.nonEvolvedDamageScale ?? 1) : 1;
-  if (nonEvoScale !== 1) {
-    const arc = findArcanaFor('nonEvolvedDamageScale');
-    multItems.push({ label: arc?.name ?? 'Evolution Resonance', amount: nonEvoScale, note: 'no active Evolution' });
-  }
   if (enemyMult !== 1) multItems.push({ label: enemyMult > 1 ? `${d.foeName} Weakness` : d.foeName, amount: enemyMult, note: enemyMult < 1 ? 'foe resistance' : 'foe vulnerability' });
   if (preTricksSetMult !== 1) multItems.push({ label: hotStreak.mult > 1 ? 'Hot Streak' : 'Next-Set boost', amount: preTricksSetMult, note: hotStreak.mult > 1 ? 'max Combo passive' : 'saved multiplier' });
 
@@ -1000,9 +911,6 @@ const applyMatch = (
     activeEvoMult *
     holoMult *
     conditionalMult *
-    (a.damageScale ?? 1) *
-    highDiffScale *
-    nonEvoScale *
     enemyMult *
     setMult *
     parryMult *
@@ -1186,10 +1094,8 @@ const applyMatch = (
   if (collateralCount > 0) bumpSynergy(d, 'destruction', collateralCount);
 
   // Rewards
-  const rewardMoney = a.zeroBaseSetCoins
-    ? rewards.reduce((sum, r) => sum + (!r.effectType ? Math.max(0, (r.money ?? 0) - MATCH_REWARDS.baseMoney) : 0), 0)
-    : rewards.reduce((sum, r) => sum + (r.money ?? 0), 0);
-  const money = rewardMoney + (fx?.bonusCoins ?? 0) + (a.zeroBaseSetCoins ? 0 : purity.coins);
+  const rewardMoney = rewards.reduce((sum, r) => sum + (r.money ?? 0), 0);
+  const money = rewardMoney + (fx?.bonusCoins ?? 0) + purity.coins;
   addCoins(d, money);
   const xp = rewards.reduce((sum, r) => sum + (r.experience ?? 0), 0) + (fx?.bonusExperience ?? 0);
   addXp(d, xp);
@@ -1227,8 +1133,7 @@ const applyMatch = (
     bumpSynergy(d, 'links', connected);
   }
   const linkTimeBonus = connected * (d.stats.echoTimeBonusPerLink || 0);
-  const arcanaTimeBonus = (rainbow ? a.rainbowTimeBonus ?? 0 : 0) + (a.setTimeBonus ?? 0);
-  const timeGained = addTime(d, (fx?.bonusTime ?? 0) + (enemyResult.timeDelta ?? 0) + arcanaTimeBonus + linkTimeBonus);
+  const timeGained = addTime(d, (fx?.bonusTime ?? 0) + (enemyResult.timeDelta ?? 0) + linkTimeBonus);
   if (bridgeHints > 0 && d.features.has('hints')) s.weaponEffectsTriggered.add('hint');
   if (bridgeCoins > 0 && d.features.has('coins')) s.weaponEffectsTriggered.add('coin');
   if (fx) {
@@ -1548,28 +1453,20 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
         ? Math.max(1, Math.min(maxHearts, ov.startingHearts))
         : maxHearts
       : null;
-  const arcanaIds = gear ? loadout.arcana : [];
   const attributes = level.rules.attributes;
   const baseSize = level.rules.boardSize ?? getBoardSizeForAttributes(attributes.length);
   const desiredBoardSize = Math.max(baseSize, gear ? baseSize + (stats.fieldSize - DEFAULT_PLAYER_STATS.fieldSize) : baseSize);
   const boardSize = Math.min(MAX_BOARD, desiredBoardSize);
   const boardOverflow = Math.max(0, desiredBoardSize - MAX_BOARD);
   const first = createFoe(level.foes[0], foeRng.next);
-  const rules = arcanaRules(arcanaIds);
-  const untimedMoves = rules.untimedMoves;
-  const baseMoves =
-    level.rules.moves !== undefined
-      ? untimedMoves && !level.rules.timer
-        ? Math.max(untimedMoves.min, level.rules.moves + untimedMoves.delta)
-        : level.rules.moves
-      : null;
+  const baseMoves = level.rules.moves !== undefined ? level.rules.moves : null;
   const startingMoves =
     baseMoves !== null && rawTimer === null && relief?.timerScale && relief.timerScale !== 1
       ? Math.max(3, Math.round(baseMoves * relief.timerScale))
       : baseMoves;
   const reliefHpScale = relief?.foeHpScale ?? 1;
-  const firstFoeHp = scaledFoeHp(level.foes[0].hp, arcanaIds, reliefHpScale);
-  const totalFoeHp = level.foes.reduce((sum, f) => sum + scaledFoeHp(f.hp, arcanaIds, reliefHpScale), 0);
+  const firstFoeHp = scaledFoeHp(level.foes[0].hp, reliefHpScale);
+  const totalFoeHp = level.foes.reduce((sum, f) => sum + scaledFoeHp(f.hp, reliefHpScale), 0);
   const initialSynergy = createInitialSynergyCounters(boardSize);
   initialSynergy.hints = features.has('hints') ? stats.hints : 0;
   initialSynergy.graces = features.has('graces') ? stats.graces : 0;
@@ -1665,10 +1562,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     maxCombo: 0,
     setsThisWave: 0,
     freeMistakesLeft: gear ? loadout.modifiers.freeMistakes ?? 0 : 0,
-    arcana: arcanaIds,
-    arcanaBurnCooldownMs: 0,
     overkillDamage: 0,
-    pendingOverkillCarry: 0,
     procAccum: seedProcAccumulator(createRng((opts.seed ^ 0x6c8e9cf5) >>> 0).next),
     purityChain: 0,
     lastDiffCount: 0,
@@ -2063,24 +1957,14 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       s.invalidMatches += 1;
       s.currentStreak = 0;
       s.consecutiveInvalidMatches += 1;
-      const a = arcana(d);
-      const mistakeBurn = a.mistakeBurn;
       if (onMistakePassives(d)) {
         notifyEvoEvent(d, { on: 'resource', action: 'mistake_forgiven' });
       } else if (d.freeMistakesLeft > 0) {
         d.freeMistakesLeft -= 1;
         emit(d, 'free_mistake', d.freeMistakesLeft);
         notifyEvoEvent(d, { on: 'resource', action: 'mistake_forgiven' });
-      } else if (mistakeBurn && d.arcanaBurnCooldownMs <= 0) {
-        d.arcanaBurnCooldownMs = mistakeBurn.cooldownMs;
-        igniteCards(d, mistakeBurn.cards, a.mistakeBurnDamageScale ?? 1);
-        emit(d, 'arcana_burn');
       } else {
-        const baseHearts =
-          mistakeBurn && d.arcanaBurnCooldownMs > 0 && a.cooldownMistakeHearts !== undefined
-            ? a.cooldownMistakeHearts
-            : 1;
-        hurt(d, Math.floor(baseHearts * (d.foe.getStatModifiers().damageMultiplier || 1)));
+        hurt(d, Math.floor(1 * (d.foe.getStatModifiers().damageMultiplier || 1)));
       }
       onMistakeGear(d);
       noteGrowth(d, { on: 'mistake', cards: action.cards });
@@ -2132,8 +2016,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const burnedCount = burnedCards.length;
       const baseBurnMult = d.burnMults?.[action.card.id] ?? 1;
       const m = mods(d);
-      const a = arcana(d);
-      const burnPerCard = 2 + (d.stats.burnDamage ?? 0) + (m.burnBonusDamage ?? 0) + (a.mistakeBurnFlatBonus ?? 0);
+      const burnPerCard = 2 + (d.stats.burnDamage ?? 0) + (m.burnBonusDamage ?? 0);
       const burnScale = Math.max(0.1, 1 + (m.burnDamageScale ?? 0));
       const rawBurn = burnedCards.reduce((sum, { card }) => {
         const cMult = d.burnMults?.[card.id] ?? baseBurnMult;
@@ -2205,7 +2088,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const activeMs = action.ms - frozenUsed;
       if (activeMs > 0) {
         d.elapsedMs += activeMs;
-        if (d.arcanaBurnCooldownMs > 0) d.arcanaBurnCooldownMs = Math.max(0, d.arcanaBurnCooldownMs - activeMs);
         if ((d.sacrificeCooldownMs ?? 0) > 0) d.sacrificeCooldownMs = Math.max(0, (d.sacrificeCooldownMs ?? 0) - activeMs);
         decayCombo(d);
         tickClock(d, activeMs);
@@ -2265,11 +2147,10 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     case 'NEXT_WAVE': {
       if (d.status !== 'intermission') return state;
       d.foe.onRoundEnd();
-      heal(d, arcana(d).waveClearHeal ?? 0);
       d.wave += 1;
       const def = d.level.foes[d.wave];
       const next = createFoe(def, d._foeRng.next);
-      const hp = scaledFoeHp(def.hp, d.arcana, d.relief?.foeHpScale ?? 1);
+      const hp = scaledFoeHp(def.hp, d.relief?.foeHpScale ?? 1);
       d.foe = next.foe;
       d.foeName = next.name;
       d.foeIcon = next.icon;
@@ -2291,23 +2172,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       resetFoeBelowRules(d);
       emit(d, 'wave', d.wave + 1);
       startFoe(d);
-      if ((d.pendingOverkillCarry ?? 0) > 0) {
-        const carry = Math.round(d.pendingOverkillCarry!);
-        d.pendingOverkillCarry = 0;
-        if (carry > 0 && !d.level.rules.sandbox) {
-          const hpBeforeCarry = d.foeHp;
-          d.foeHp = Math.max(0, d.foeHp - carry);
-          d.totalDamage += carry;
-          if (hpBeforeCarry > 0 && carry > hpBeforeCarry) {
-            const spill = carry - hpBeforeCarry;
-            d.overkillDamage = Math.max(d.overkillDamage, spill);
-            d.fightMetrics.maxOverkill = Math.max(d.fightMetrics.maxOverkill, spill);
-            const pct = arcana(d).overkillCarryPct;
-            if (pct && pct > 0) d.pendingOverkillCarry = Math.round(spill * pct);
-          }
-          emit(d, 'hit', carry, 'Overkill Carry');
-        }
-      }
       if (d.stats.startingConnections > 0) addRandomConnections(d, d.stats.startingConnections);
       enqueue(d, 'waveStart');
       drain(d);
@@ -2415,10 +2279,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         d.fighter = action.fighter;
         d.passives = fighterPassives(action.fighter);
         initPassives(d);
-      }
-      if (action.toggleArcanaId) {
-        const id = action.toggleArcanaId;
-        d.arcana = d.arcana.includes(id) ? d.arcana.filter(x => x !== id) : [...d.arcana, id];
       }
       const rebuildWeapons = (ids: string[]) => {
         const nextWeapons: Weapon[] = [];
@@ -2754,7 +2614,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
 /** Everything that runs on the fight clock (paused while frozen). */
 const tickClock = (d: Draft, ms: number) => {
-  const speed = (d.foe.getUIModifiers().timerSpeedMultiplier || 1) * (arcana(d).timerSpeedScale ?? 1);
+  const speed = d.foe.getUIModifiers().timerSpeedMultiplier || 1;
   const slow = 1 - Math.min(CLOCK_SLOW_CAP_PCT, mods(d).clockSlowPct ?? 0) / 100;
   if (d.timeLeft !== null) d.timeLeft = Math.max(0, d.timeLeft - (ms / 1000) * speed * slow);
   tickSurge(d, ms * speed);

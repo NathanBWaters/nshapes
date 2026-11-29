@@ -1,7 +1,7 @@
 /**
  * Shared domain UI cards reused across Adventure Mode AND Starfall Spire.
  *
- * Keeps fighters, Arcana, skill nodes, armed evolutions, weapon offer rows,
+ * Keeps fighters, skill nodes, armed evolutions, weapon offer rows,
  * foe abilities, and board hazards looking & behaving identically across modes
  * with zero duplicated markup.
  */
@@ -12,8 +12,7 @@ import { EnemyAvatar } from '@/components/enemies';
 import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import type { CharacterName, Weapon } from '@/types';
-import type { ArcanaId, LevelHazards, WeaponEvolutionDef } from '../types';
-import { getArcana } from '../data/arcana';
+import type { LevelHazards, WeaponEvolutionDef } from '../types';
 import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
 import { evolutionConditionShort } from '../data/evolutions';
 import { getFighter } from '../data/fighters';
@@ -47,117 +46,6 @@ export const FighterPassivesList: React.FC<{
           </View>
         );
       })}
-    </View>
-  );
-};
-
-/** Displays a single Tarot Arcana card (numeral, icon, green ▲ upside, amber ▼ tradeoff). */
-export const ArcanaCard: React.FC<{
-  arcanaId: ArcanaId;
-  /** Optional prefix before numeral (e.g. "Arcana") */
-  prefix?: string;
-  /** Optional right-side action (buy button, equip pill, etc.) */
-  right?: React.ReactNode;
-  /** Highlight active/equipped state */
-  selected?: boolean;
-  /** Show tagline above upside/tradeoff */
-  showTagline?: boolean;
-  /** Small top-right status tag (e.g. "ACTIVE") */
-  badgeText?: string;
-  /** Locked state: hides name/effects behind unlock hint */
-  lockedText?: string;
-  onPress?: () => void;
-  disabled?: boolean;
-  dimmed?: boolean;
-  /** Framed tarot-style icon tile (used in Camp & shops) vs compact inline row */
-  tarot?: boolean;
-  testID?: string;
-  style?: StyleProp<ViewStyle>;
-}> = ({
-  arcanaId,
-  prefix,
-  right,
-  selected = false,
-  showTagline = false,
-  badgeText,
-  lockedText,
-  onPress,
-  disabled,
-  dimmed,
-  tarot = false,
-  testID,
-  style,
-}) => {
-  const a = getArcana(arcanaId);
-  const locked = Boolean(lockedText);
-  const title = locked
-    ? `Arcana ${a.numeral}: ???`
-    : prefix
-      ? `${prefix} ${a.numeral} · ${a.name}`
-      : `${a.numeral} · ${a.name}`;
-
-  const body = (
-    <>
-      {tarot ? (
-        <View style={[st.arcanaTarot, selected && { backgroundColor: COLORS.actionYellow }]}>
-          <Text style={st.arcanaNumeral}>{a.numeral}</Text>
-          <Icon name={locked ? 'lorc/padlock' : a.icon} size={24} color={INK} />
-        </View>
-      ) : (
-        <View style={[st.iconBox, selected && { backgroundColor: COLORS.actionYellow }]}>
-          <Icon name={locked ? 'lorc/padlock' : a.icon} size={22} color={INK} />
-        </View>
-      )}
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={st.nameRow}>
-          <Text style={st.cardTitle}>{title}</Text>
-          {badgeText && (
-            <View style={[st.badge, { backgroundColor: INK }]}>
-              <Text style={st.badgeText}>{badgeText}</Text>
-            </View>
-          )}
-        </View>
-        {locked ? (
-          <Text style={st.cardDesc}>{lockedText}</Text>
-        ) : (
-          <>
-            {showTagline && <Text style={st.cardDesc}>{a.tagline}</Text>}
-            <Text style={st.arcanaUp}>▲ {a.upside}</Text>
-            <Text style={st.arcanaDown}>▼ {a.tradeoff}</Text>
-          </>
-        )}
-      </View>
-      {right}
-    </>
-  );
-
-  const cardStyle = [
-    st.rowCard,
-    tarot && st.rowCardWhite,
-    selected && st.arcanaSelected,
-    (dimmed || locked) && { opacity: locked ? 0.6 : 0.45 },
-    locked && { backgroundColor: '#EFEAE2' },
-    style,
-  ];
-
-  if (onPress) {
-    return (
-      <TouchableOpacity
-        testID={testID}
-        disabled={disabled || locked}
-        onPress={onPress}
-        activeOpacity={0.85}
-        accessibilityState={{ selected, disabled: Boolean(disabled || locked) }}
-        style={[cardStyle, st.rowInteractive]}
-      >
-        {body}
-      </TouchableOpacity>
-    );
-  }
-
-  return (
-    <View testID={testID} style={cardStyle}>
-      {body}
     </View>
   );
 };
@@ -542,16 +430,10 @@ const st = StyleSheet.create({
   passiveText: { fontSize: 12, lineHeight: 16, color: INK, opacity: 0.88 },
 
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 10 },
-  rowCardWhite: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, padding: 12 },
   rowInteractive: { borderBottomWidth: 4 },
-  arcanaSelected: { borderColor: COLORS.actionYellow, backgroundColor: TONE.selected },
   iconBox: { width: 42, height: 42, borderRadius: 8, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  arcanaTarot: { width: 52, height: 68, borderRadius: 8, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  arcanaNumeral: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: INK },
   cardTitle: { flexShrink: 1, fontSize: 13.5, fontWeight: '900', color: INK },
   cardDesc: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 16 },
-  arcanaUp: { fontSize: 12, fontWeight: '800', color: TONE.upside, lineHeight: 16 },
-  arcanaDown: { fontSize: 12, fontWeight: '700', color: TONE.tradeoff, lineHeight: 16 },
 
   skillCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: TONE.upside, backgroundColor: '#F0FDFA', padding: 10 },
   skillIconBox: { backgroundColor: '#CCFBF1', borderColor: TONE.upside },

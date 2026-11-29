@@ -116,7 +116,7 @@ const fightEnemyHitRecoilShot = (id, level, about, extra = {}) => {
   return {
     id,
     about,
-    path: `/dev/adventure?save=maxed&level=${level}&weapons=&arcana=&fighter=Orange%20Tabby&seed=4242&intro=false`,
+    path: `/dev/adventure?save=maxed&level=${level}&weapons=&fighter=Orange%20Tabby&seed=4242&intro=false`,
     ready: (page, h) => h.until('run-foe-hp'),
     prepare: async (page, h) => {
       await h.until(async () => !(await h.present('run-opening')));

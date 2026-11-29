@@ -1,7 +1,7 @@
 ---
 name: balance-analysis
 description: >-
-  Use when analyzing or comparing NShapes weapon, evolution, fighter, or Arcana
+  Use when analyzing or comparing NShapes weapon, evolution, or fighter
   power (1.00× weakest-anchored multipliers), blending live PostHog gameplay
   balance telemetry, diagnosing Sim-vs-Live divergence alerts, recording a
   Balance Era or fixing `validate:balance-eras` guardrail failures after
@@ -19,17 +19,16 @@ NEVER GUESS RANKINGS FROM CODE. NEVER MIX INVALIDATED ERAS, DEV BUILDS, OR MODES
 
 1. **Compute, don't eyeball.** Run `npm run balance:power` (reads `docs/balance-snapshot.json` and `docs/balance-analytics.json` offline in <1s).
 2. **Enforce Balance Eras & hygiene.** Every PostHog query or blend must go through `src/analytics/balanceEras.ts` and `src/analytics/posthogRules.ts` (numeric semver era floor, `env = 'prod'`, isolated mode, clean hygiene, and `PostHogAuditLedger` reported).
-3. **Record mechanical changes immediately.** Any edit to combat rules, weapons, evolutions, fighters, Arcana, campaign levels, or Starfall Summit scaling must update `src/analytics/balanceEras.json` via `npm run balance:era:record` and pass `npm run validate:balance-eras`.
+3. **Record mechanical changes immediately.** Any edit to combat rules, weapons, evolutions, fighters, campaign levels, or Starfall Summit scaling must update `src/analytics/balanceEras.json` via `npm run balance:era:record` and pass `npm run validate:balance-eras`.
 
 ---
 
-## 1. Answering "What are the strongest / weakest weapons, evolutions, fighters, or Arcana?"
+## 1. Answering "What are the strongest / weakest weapons, evolutions, or fighters?"
 
 Run `npm run balance:power` — every item in a category is anchored to the weakest item (`1.00×`):
 
 ```bash
 npm run balance:power -- --format compact --top 10 --bottom 5          # Fast overview (weapons, evolutions, fighters)
-npm run balance:power -- --category all --format compact --top 8       # Include Arcana
 npm run balance:power -- --lens gauntletHuman --format compact --top 10 --bottom 5  # Real-enemy calibrated-human gauntlet
 npm run balance:power -- --lens gauntletSpire --format compact --top 10 --bottom 5  # Starfall Summit (Act 2/3 A0 & A18)
 npm run balance:power -- --category weapons --lens inBuild --top 15    # Sub-lens query
@@ -48,9 +47,8 @@ npm run balance:power -- --write                                       # Regener
 | `weapons` | `composite` (default, `W8`), `inBuild`, `solo`, `pressure`, `shapley`, `gauntlet`, `gauntletHuman`, `gauntletSpire` | `--role`: `damage`, `tricks`, `gambles`, `board`, `survival`, `insight`, `tempo`, `chains` |
 | `evolutions` | `composite` (default, `E7` pure upgrade), `buildAround` (`E8`), `ruleLift`, `pairOutput`, `gauntlet`, `gauntletHuman`, `gauntletSpire` | `E7` removes carrier-weapon confounding; `E8` adds 25% armed-pair output |
 | `fighters` | `composite` (default, `F7`), `fullBuild`, `pressure160`, `dummy160`, `withWeapons90`, `gauntlet`, `gauntletHuman`, `gauntletSpire` | Always compare dummy composite vs real-enemy `gauntletHuman` (captures Lognormal speed & survival!) |
-| `arcana` | `composite` (default), `effectiveAvg`, `effectiveExpert`, `shapley` | Included via `--category arcana` or `--category all` |
 
-Other flags: `--mode <adventure|spire>` (default `adventure`), `--top <N>`, `--bottom <N>`, `--gauntlet <path>` / `--no-gauntlet` (auto-loads `docs/balance-gauntlet.json` by default), `--format <md|compact|json>` (default `md`), `--write` (writes `docs/power-rankings.md` for weapons/evolutions/fighters — add `--category all` to include Arcana — plus full `docs/power-rankings.json`).
+Other flags: `--mode <adventure|spire>` (default `adventure`), `--top <N>`, `--bottom <N>`, `--gauntlet <path>` / `--no-gauntlet` (auto-loads `docs/balance-gauntlet.json` by default), `--format <md|compact|json>` (default `md`), `--write` (writes `docs/power-rankings.md` for weapons/evolutions/fighters plus full `docs/power-rankings.json`).
 
 If output flags `STALE_DATA` because `docs/balance-analytics.json` lags the current Balance Era after a mechanical patch, refresh simulation artifacts (`npm run balance:report` and/or `npm run balance:atlas`) before reporting sim rankings.
 
@@ -111,7 +109,7 @@ Modifiers: `--era <current|E<n>|all>` (default `current`), `--solo-tester` (keep
 ## 3. Recording a Balance Era (or fixing `validate:balance-eras`)
 
 `src/analytics/balanceFingerprints.ts` enforces a **hybrid fingerprint**:
-- **Triggers:** SHA-256 changes to watched combat-math / Starfall Summit engine files or `virtual:globalConstants`, OR canonical mechanical changes to weapons, evolutions, fighters (passives + tuning + skill trees), Arcana, or campaign levels.
+- **Triggers:** SHA-256 changes to watched combat-math / Starfall Summit engine files or `virtual:globalConstants`, OR canonical mechanical changes to weapons, evolutions, fighters (passives + tuning + skill trees), or campaign levels.
 - **Never triggers:** Pure cosmetic/copy/UI/audio/motion edits (`weaponGuide.ts`, `weaponRoles.ts`, `story.ts`, `biomes.ts`, `components/`, `audio/`, and stripped cosmetic keys such as `name`, `description`, `flavor`, `icon`, `callout`, `taunt`, `pos`).
 
 ### Workflow after mechanical changes (or guardrail failure)
@@ -175,8 +173,7 @@ Enforced by `__tests__/posthogRules.test.ts` on every dashboard tile:
 - **`Added = ln(P_i) / ln(P_min)`:** Marginal bonus power above bare baseline (reported when `P_min >= 1.05`, else `null`); identical rank order to `Power`.
 - **Weapons (`W8`):** `inBuild^0.55 · soloLate3T^0.15 · pressure^0.15 · campaign^0.05 · shapley^0.10`. Partner-only weapons (`understudy`, `encore-mask`) cannot fire alone; `soloLate3T`, `pressure`, and `campaign` are neutrally imputed from their `inBuild` ratio relative to non-partner peers.
 - **Evolutions (`E7` / `E8`):** `E7` (`composite`, pure upgrade) = `cleanTotal^0.55 · ruleLift^0.45`; `E8` (`buildAround`) = `cleanTotal^0.40 · ruleLift^0.35 · pairOutput^0.25`. Encore Mask pairs set `cleanTotal = ruleBlend × medianChassisLift` (median blank-shell chassis lift across non-Encore recipes, fallback `1.191×`) to remove the evolutions-off denominator artifact. Multi-pair signature recipes average `pairLift` across arming pairs.
-- **Fighters (`F7`):** `fullBuildShapley^0.30 · withWeapons90^0.25 · (pressure160 · (0.65 + 0.35 · survival160))^0.25 · dummy160^0.20`. **Caveats:** `fullBuild` compresses fighters because 5 charms + 2 Arcana + Power carry most endgame output; `withWeapons90` evaluates at 90★ (below the World 4 `SEALED_AT` capstone gate), causing capstone jumps by 160★; fast combo fighters can lead unarmed Pressure damage while paying a survival penalty or dropping on slower 5-trait boards; `balance-snapshot.json` does not track fighters and `fighterSuite.curves` runs avg-bot only (6 seeds, unarmed).
-- **Arcana:** `(effectiveAvg · (0.70 + 0.30 · survivalAvg))^0.45 · effectiveExpert^0.20 · shapley^0.35`.
+- **Fighters (`F7`):** `fullBuildShapley^0.30 · withWeapons90^0.25 · (pressure160 · (0.65 + 0.35 · survival160))^0.25 · dummy160^0.20`. **Caveats:** `fullBuild` compresses fighters because 5 charms + Synergy hooks carry most endgame output; `withWeapons90` evaluates at 90★ (below the World 4 `SEALED_AT` capstone gate), causing capstone jumps by 160★; fast combo fighters can lead unarmed Pressure damage while paying a survival penalty or dropping on slower 5-trait boards; `balance-snapshot.json` does not track fighters and `fighterSuite.curves` runs avg-bot only (6 seeds, unarmed).
 
 ### Mandatory PostHog statistical rules (`src/analytics/posthogRules.ts`)
 

@@ -18,8 +18,6 @@ import type { TrickKind } from '../rules/types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { evolutionsForWeapon, getWeaponEvolution } from '../data/evolutions';
 import {
-  addTime,
-  arcana,
   dealDamage,
   emit,
   enqueue,
@@ -211,7 +209,6 @@ const evolutionChargeBonusFor = (d: Draft): number =>
     0,
     Math.round(
       (mods(d).evolutionChargeBonus ?? 0) +
-        (arcana(d).evolutionChargeBonus ?? 0) +
         (d.level.rules.extraEvolutionChargeBonus ?? 0)
     )
   );
@@ -223,7 +220,6 @@ const effectiveDurationMsFor = (d: Draft, def: WeaponEvolutionDef): number =>
     def.durationMs +
       d.evolutionLabTier * EVOLUTION_CHASSIS.labDurationMsPerTier +
       (mods(d).evolutionDurationMs ?? 0) +
-      (arcana(d).evolutionDurationBonusMs ?? 0) +
       (d.level.rules.extraEvolutionDurationMs ?? 0)
   );
 
@@ -303,12 +299,9 @@ export const igniteWeaponEvolution = (
   d._chain = [...prevChain, `evo:${def.id}`];
   emit(d, 'evolution_start', durationMs, def.name);
 
-  // Ignition Burst: +18 (+ Arcana bonus), scaled by foeMultiplier (and non-foe Set multiplier if inside a Set)
-  const burst = arcana(d).evolutionBurstBonus;
-  const burstRaw = EVOLUTION_CHASSIS.ignitionBurstDamage + (burst?.damage ?? 0);
-  const dealt = dealDamage(d, burstRaw * d._setMultiplier * foeMultiplier(d));
+  // Ignition Burst: +18, scaled by foeMultiplier (and non-foe Set multiplier if inside a Set)
+  const dealt = dealDamage(d, EVOLUTION_CHASSIS.ignitionBurstDamage * d._setMultiplier * foeMultiplier(d));
   if (dealt > 0) emit(d, 'hit', dealt, def.name);
-  if (burst && burst.time > 0) addTime(d, burst.time);
 
   // Run declarative openingEffects (and any mirrored openingEffects for Understudy)
   if (!d.blankEvolutionRules) {

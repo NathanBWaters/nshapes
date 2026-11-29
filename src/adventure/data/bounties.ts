@@ -61,7 +61,8 @@ export const isBountyExclusiveWeapon = (weaponId: string): boolean =>
 
 /** Lossless v1 -> redesign mapping for legacy completed bounty IDs whose successors still exist. */
 export const LEGACY_BOUNTY_ID_MAP: Readonly<Record<string, string>> = {
-  bounty_evolve_unique_3: 'bounty_gen_evo_arcana',
+  bounty_evolve_unique_3: 'bounty_gen_evo_alchemist',
+  bounty_gen_evo_arcana: 'bounty_gen_evo_alchemist',
   bounty_stars_10: 'bounty_gen_stars_perfect',
   bounty_elites_2: 'bounty_gen_elites',
   bounty_coins_1000: 'bounty_gen_coins',
@@ -159,7 +160,6 @@ const buildBounty = (raw: RawBounty): BountyDef => ({
   ...raw,
   ...(raw.reward.evolution ? { rewardEvolutionId: raw.reward.evolution } : {}),
   ...(raw.reward.weapons?.[0] ? { rewardWeaponId: raw.reward.weapons[0] } : {}),
-  ...(raw.reward.arcana ? { rewardArcanaId: raw.reward.arcana } : {}),
   progress: (save: AdventureSave): number => {
     if (save.completedBounties.includes(raw.id)) return raw.target;
     if (!raw.requiresWeapon && (raw.scope === 'save' || raw.scope === 'cumulative')) {
@@ -362,7 +362,7 @@ const RAW_BOUNTIES: readonly RawBounty[] = [
   { id: "bounty_echo_chamber_1", category: "weapon_intro", requiresWeapon: "echo-chamber", tier: 1, name: "Linked Seconds", description: "Destroy 10 linked cards across fights with Echo Chamber.", icon: "lorc/radar-sweep", scope: "cumulative", metric: "linksDestroyed", target: 10, reward: { coins: 110, evolution: "echo-chamber:overclock-web" } },
   { id: "bounty_echo_chamber_2", category: "weapon_feat", requiresWeapon: "echo-chamber", tier: 2, name: "Clockwork Web", description: "Gain 18+ seconds in a single fight with Echo Chamber.", icon: "lorc/satellite", scope: "single_fight", metric: "timeGainedSec", target: 18, reward: { coins: 170, evolution: "long-fuse:playing-with-fire" } },
   { id: "bounty_echo_chamber_3", category: "weapon_mastery", requiresWeapon: "echo-chamber", tier: 3, name: "Resonant Timepiece", description: "Match 6+ 1-2-3 number Sets in one fight with Echo Chamber.", icon: "lorc/psychic-waves", scope: "single_fight", metric: "numberTriadSets", target: 6, reward: { coins: 235, evolution: "neural-network:hivemind-singularity" } },
-  { id: "bounty_gen_evo_arcana", category: "chaos", tier: 0, name: "Evolution Alchemist", description: "Trigger 5 Weapon Evolutions across Adventure fights.", icon: "lorc/crystal-wand", scope: "cumulative", metric: "evolutionsForged", target: 5, reward: { coins: 180, arcana: "catalyst_resonance" } },
+  { id: "bounty_gen_evo_alchemist", category: "chaos", tier: 0, name: "Evolution Alchemist", description: "Trigger 5 Weapon Evolutions across Adventure fights.", icon: "lorc/crystal-wand", scope: "cumulative", metric: "evolutionsForged", target: 5, reward: { coins: 220 } },
   { id: "bounty_gen_stars_perfect", category: "explorer", tier: 0, name: "Star Collector", description: "Earn ★★★ on 8 different Adventure stages.", icon: "lorc/flat-star", scope: "save", metric: "perfectStages", target: 8, reward: { coins: 160, weapons: ["rainbow-charm"] } },
   { id: "bounty_gen_elites", category: "explorer", tier: 0, name: "Giant Slayer", description: "Knock out 3 optional side-branch foes (★★+).", icon: "lorc/daemon-skull", scope: "save", metric: "eliteClears", target: 3, reward: { coins: 200, weapons: ["understudy"] } },
   { id: "bounty_gen_coins", category: "explorer", tier: 0, name: "Treasure Hoard", description: "Accumulate 1,500 lifetime coins across Adventure runs.", icon: "lorc/crown-coin", scope: "save", metric: "lifetimeCoins", target: 1500, reward: { coins: 220, weapons: ["fortunes-favor"] } },

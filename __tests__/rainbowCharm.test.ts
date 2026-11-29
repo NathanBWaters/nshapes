@@ -1,7 +1,7 @@
 /**
  * Verifies that:
  *  1. Base Set matching is clean (all-different Sets deal 1× base damage with
- *     no built-in Rainbow multiplier when no Rainbow gear/Arcana is equipped).
+ *     no built-in Rainbow multiplier when no Rainbow gear is equipped).
  *  2. Rainbow Charm (`rainbow-charm`) grants the ×2 Rainbow multiplier, works
  *     immediately on 2-trait intro levels (1-3 All Kinds), levels up, grows
  *     during a fight, shows up in the Balatro equation & GearBelt badges, and
@@ -12,7 +12,6 @@
 import { BASE_RULES } from '@/adventure/data/rules';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getLevel } from '@/adventure/data/levels';
-import { arcanaRules } from '@/adventure/data/arcana';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { buildBalatroBreakdown } from '@/adventure/fx/MultiplierIgnition';
 import { isRainbow } from '@/adventure/engine/sets';
@@ -149,11 +148,5 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     expect(applied.save.armory).toContain('rainbow-charm');
     expect(applied.save.charms).toContain('rainbow-charm');
     expect(applied.save.armory).not.toContain('flint-spark');
-  });
-
-  it('gives Monochrome Pact a real 0.65× Rainbow tradeoff while combining with Prismatic Fever to 0.975×', () => {
-    expect(arcanaRules('monochrome_pact').rainbowMultiplier).toBe(0.65);
-    expect(arcanaRules('prismatic_fever').rainbowMultiplier).toBe(1.5);
-    expect(arcanaRules(['monochrome_pact', 'prismatic_fever']).rainbowMultiplier).toBeCloseTo(0.975, 3);
   });
 });

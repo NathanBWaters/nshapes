@@ -194,7 +194,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   {(isElite || isBoss) && (
                     <View style={[st.lootPill, { backgroundColor: TONE.coinPale, borderColor: INK }]}>
                       <Icon name="lorc/crystal-wand" size={13} color={TONE.upside} />
-                      <Text style={[st.lootPillText, { color: INK }]}>Arcana + Skill Node</Text>
+                      <Text style={[st.lootPillText, { color: INK }]}>Skill Node</Text>
                     </View>
                   )}
                 </View>

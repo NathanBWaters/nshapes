@@ -163,7 +163,6 @@ const HighlightStageModal: React.FC<Props> = ({
         glassSparesUsed: 0,
       },
       ruleState: {},
-      arcana: [],
       surge: null,
       parry: null,
       hearts: snapshot.entry.hearts,

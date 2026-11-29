@@ -30,7 +30,6 @@ import { COLORS } from '@/utils/colors';
 import { EASE, MS, STAGGER, staggerDelay } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { AdventureSave, BountyDef } from '../types';
-import { getArcana } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import {
   BOUNTIES,
@@ -323,7 +322,6 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       const rewardWOwned = Boolean(b.rewardWeaponId && save.armory.includes(b.rewardWeaponId));
       const rewardEvo = b.rewardEvolutionId ? getWeaponEvolution(b.rewardEvolutionId) : undefined;
       const rewardEvoParent = rewardEvo ? getArmoryWeapon(rewardEvo.weaponId) : undefined;
-      const rewardArc = b.rewardArcanaId ? getArcana(b.rewardArcanaId) : undefined;
 
       const canEquipCta = Boolean(!done && b.requiresWeapon && !isOnBelt && (onEquipWeapon || onSwapWeapon || onJumpToArmory));
       const scopeLabel = b.scope === 'single_fight' ? 'IN ONE BATTLE' : 'OVER TIME';
@@ -455,14 +453,6 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                 <Icon name="lorc/crystal-shine" size={12} color={done ? TONE.spent : '#6D28D9'} />
                 <Text style={[st.rewardStripTextEvo, done && { color: TONE.spent }]} numberOfLines={1}>
                   {rewardEvoParent ? `${rewardEvoParent.name}: ${rewardEvo.name}` : rewardEvo.name}
-                </Text>
-              </View>
-            )}
-            {rewardArc && (
-              <View style={[st.rewardStrip, st.rewardStripEvo, done && st.chipDone]}>
-                <Icon name={rewardArc.icon} size={14} color={done ? TONE.spent : '#6D28D9'} />
-                <Text style={[st.rewardStripTextEvo, done && { color: TONE.spent }]} numberOfLines={1}>
-                  Arcana: {rewardArc.name}
                 </Text>
               </View>
             )}

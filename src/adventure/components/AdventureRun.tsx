@@ -74,7 +74,6 @@ import { MAIN_LEVELS } from '../data/levels';
 import { STORY_RAIDER_TAUNTS } from '../data/story';
 import { formatBattleTitle, formatVsFoe } from '../battleLabels';
 import { comboWindowFor, getPassive, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
-import { arcanaShortName, getArcana } from '../data/arcana';
 import { getWeaponEvolution } from '../data/evolutions';
 import { SURGE_RULES } from '../data/rules';
 import { weaponLevelSuffix } from '../data/armory';
@@ -478,8 +477,8 @@ const AdventureRun: React.FC<Props> = ({
   );
   const beltWeaponIds = useMemo(() => run.weapons.map(w => w.id), [run.weapons]);
   const buildTheme = useMemo(
-    () => deriveBuildTheme(run.weapons.map(w => w.id), activeEvoCount, run.arcana.length),
-    [run.weapons, activeEvoCount, run.arcana.length]
+    () => deriveBuildTheme(run.weapons.map(w => w.id), activeEvoCount),
+    [run.weapons, activeEvoCount]
   );
 
   useEffect(() => () => timeouts.current.forEach(clearTimeout), []);
@@ -1270,7 +1269,6 @@ const AdventureRun: React.FC<Props> = ({
     () => ({
       onSwapFighter: fighter => dispatch({ type: 'DEV_SWAP_LOADOUT', fighter }),
       onToggleWeapon: weaponId => dispatch({ type: 'DEV_SWAP_LOADOUT', toggleWeaponId: weaponId }),
-      onToggleArcana: arcanaId => dispatch({ type: 'DEV_SWAP_LOADOUT', toggleArcanaId: arcanaId }),
       onTriggerEvo: () => dispatch({ type: 'DEV_TRIGGER_EVO' }),
       onAdvanceEvo: () => dispatch({ type: 'DEV_ADVANCE_EVO' }),
       onTriggerParry: mode =>
@@ -1950,17 +1948,15 @@ const AdventureRun: React.FC<Props> = ({
     practice ||
     secondsLeft !== null ||
     hasRichResources;
-  const hasBeltDock =
-    run.weapons.length > 0 || run.arcana.length > 0;
+  const hasBeltDock = run.weapons.length > 0;
   // In sparse early fights (e.g. 1-2..1-4: moves + 1-3 weapons, no passives/coins/hints), merge moves + belt into ONE row
   const useSingleSparseRow = !hasRichResources && (hasResourceRow || run.weapons.length > 0);
-  // Flow synergy chips right beside a small weapon belt (<= 3 weapons, no Arcana, e.g. Summit Act 1!) to kill empty right-side voids
+  // Flow synergy chips right beside a small weapon belt (<= 3 weapons, e.g. Summit Act 1!) to kill empty right-side voids
   const inlineSynergyOnBelt =
     !useSingleSparseRow &&
     hasBeltDock &&
     run.weapons.length > 0 &&
-    run.weapons.length <= 3 &&
-    run.arcana.length === 0;
+    run.weapons.length <= 3;
   const hasAnySynergyItems =
     purityLive ||
     Boolean(run.simplified) ||
@@ -2001,8 +1997,7 @@ const AdventureRun: React.FC<Props> = ({
     !practice && !chrome?.statusBanner && level.id !== '1-1' && compactBoardRows && (challenge.met || challenge.failed);
 
   const beltReservedRightPx =
-    run.arcana.length * 64 +
-    (useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? 116 : 0);
+    useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? 116 : 0;
   const dualThreat = Boolean(run.parry && run.surge) && !isWide;
   const boardMaxWidth = isWide ? Math.min(760, Math.max(480, Math.round((stage.h - 20) * 0.94))) : undefined;
   const handleSelectedCount = useCallback((c: number) => {
@@ -2583,30 +2578,6 @@ const AdventureRun: React.FC<Props> = ({
                 </SpotlightTarget>
                 {inlineSynergyOnBelt && hasAnySynergyItems ? (
                   <View style={st.inlineSynergyDock}>{renderSynergyItems()}</View>
-                ) : run.arcana.length > 0 ? (
-                  <SpotlightTarget id="combat:arcana-strip" style={st.rightDock}>
-                    {run.arcana.map(id => {
-                      const arc = getArcana(id);
-                      const short = arcanaShortName(id);
-                      return (
-                        <TouchableOpacity
-                          key={id}
-                          testID="run-arcana-chip"
-                          style={st.arcanaChip}
-                          onPress={thumbZoneGuarded ? NOOP : () => openHudInspect({ kind: 'arcana', id })}
-                          onLongPress={thumbZoneGuarded ? () => openHudInspect({ kind: 'arcana', id }) : undefined}
-                          delayLongPress={250}
-                          hitSlop={railHitSlop}
-                          activeOpacity={thumbZoneGuarded ? 1 : 0.75}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Inspect ${arc.name}`}
-                        >
-                          <Icon name={arc.icon} size={12} color={TONE.arcana} />
-                          <Text style={st.arcanaChipText} numberOfLines={1}>{short}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </SpotlightTarget>
                 ) : null}
               </View>
             )}
@@ -2679,8 +2650,8 @@ const AdventureRun: React.FC<Props> = ({
         {/* Unified Threat Rail docked cleanly inside the HUD frame (zero gap moat above the board!) */}
         {threatRail}
 
-        {/* Desktop landscape sidebar: Live Build & Arcana Console fills lower sidebar cleanly (tap any weapon for canonical WeaponExplainer) */}
-        {isWide && (run.weapons.length > 0 || run.arcana.length > 0) && (
+        {/* Desktop landscape sidebar: Live Build Console fills lower sidebar cleanly (tap any weapon for canonical WeaponExplainer) */}
+        {isWide && run.weapons.length > 0 && (
           <View style={st.wideConsole}>
             {run.weapons.length > 0 && (
               <View style={st.wideConsoleBlock}>
@@ -2774,29 +2745,6 @@ const AdventureRun: React.FC<Props> = ({
                             </View>
                           </View>
                         )}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-            {run.arcana.length > 0 && (
-              <View style={st.wideConsoleBlock}>
-                <Text style={st.wideConsoleEyebrow}>ACTIVE ARCANA</Text>
-                <View style={st.wideArcanaList}>
-                  {run.arcana.map(id => {
-                    const arc = getArcana(id);
-                    return (
-                      <TouchableOpacity
-                        key={id}
-                        style={st.wideArcanaRow}
-                        onPress={() => openHudInspect({ kind: 'arcana', id })}
-                        activeOpacity={0.75}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Inspect ${arc.name}`}
-                      >
-                        <Icon name={arc.icon} size={13} color={TONE.arcana} />
-                        <Text style={st.wideArcanaName} numberOfLines={1}>{arc.name}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -3182,7 +3130,7 @@ const AdventureRun: React.FC<Props> = ({
         />
       )}
 
-      {/* HUD inspector: foe / passive / ★★★ goal / Arcana / evolution / buff (the fight waits) */}
+      {/* HUD inspector: foe / passive / ★★★ goal / evolution / buff (the fight waits) */}
       <HudInspector
         target={hudInspect}
         run={run}
@@ -3790,12 +3738,10 @@ const st = StyleSheet.create({
   sacrificeBtnArmed: { backgroundColor: '#FECACA', borderColor: '#7F1D1D' },
   sacrificeText: { flexShrink: 1, fontWeight: '900', color: '#991B1B', fontSize: 11, fontVariant: ['tabular-nums'] },
   synergyRow: { flexDirection: 'row', alignItems: 'center', gap: 3.5, flexWrap: 'wrap' },
-  arcanaChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, backgroundColor: TONE.arcanaPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.arcana, paddingHorizontal: 6.5, paddingVertical: 1.5 },
-  arcanaChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: TONE.arcana },
   purityChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   purityChipHot: { backgroundColor: '#CCFBF1', borderColor: TONE.upside },
   purityChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  evoChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: TONE.comboPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.arcana, paddingHorizontal: 6.5, paddingVertical: 1.5 },
+  evoChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: TONE.comboPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.violet, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   evoChipReady: { backgroundColor: COLORS.actionYellow, borderColor: INK },
   evoChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
   frozen: { position: 'absolute', top: 10, alignSelf: 'center', zIndex: 60, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DBEAFE', borderWidth: 2, borderColor: '#1D4ED8', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
@@ -3830,9 +3776,6 @@ const st = StyleSheet.create({
   wideEvoTextCooldown: { color: '#4B5563' },
   wideEvoTrack: { height: 3, borderRadius: 1.5, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden' },
   wideEvoFill: { width: '100%', height: '100%', borderRadius: 1.5, transformOrigin: 'left center' },
-  wideArcanaList: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  wideArcanaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.arcanaPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.arcana, paddingHorizontal: 8, paddingVertical: 4 },
-  wideArcanaName: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: TONE.arcana },
   // [UI-15] 8px non-interactive dead-zone buffer below st.hud on mobile portrait + top clip on boardInner
   boardWrap: { flex: 1, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
   boardWrapWide: { padding: 12, alignItems: 'center', justifyContent: 'center' },

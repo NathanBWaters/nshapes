@@ -33,7 +33,7 @@ Four ways to master pattern-matching trios: a 5-world Adventure campaign, Starfa
 ```text
 Spot trios. Bend the rules. Build wild combos.
 
-NShapes is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with fighters, relic weapons, evolutions, Arcana, and deep deckbuilding combos. Play 100% offline with zero ads, zero paywalls, and zero accounts.
+NShapes is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with fighters, relic weapons, evolutions, and deep deckbuilding combos. Play 100% offline with zero ads, zero paywalls, and zero accounts.
 
 FOUR COMPLETE MODES
 • Adventure Mode — Journey across 5 handcrafted worlds, rescue caged friends, battle quirky foes, earn stars, unlock fighters and relic weapons, and discover powerful weapon evolutions at Camp.
@@ -61,7 +61,7 @@ puzzle,roguelike,deckbuilder,card,pattern,match,trio,combo,offline,brain,logic,i
 ### What's New in Version 1.0.0
 ```text
 Welcome to NShapes v1.0!
-• Full 5-World Adventure Campaign with Fighters, Weapons, Evolutions, Arcana, and Camp
+• Full 5-World Adventure Campaign with Fighters, Weapons, Evolutions, and Camp
 • Starfall Summit 3-Act Roguelike Climb & Endless Mode
 • Prism Deck Turn-Based Combo Roguelike with Daily Challenges
 • Live synthesized adaptive music & weapon sound effects

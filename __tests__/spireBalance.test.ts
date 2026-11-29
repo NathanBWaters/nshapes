@@ -139,7 +139,6 @@ describe('Starfall Summit — full climb balance', () => {
     let sumWeapons = 0;
     let sumAvgLv = 0;
     let sumSkills = 0;
-    let sumArcana = 0;
     let sumEvos = 0;
     let sumSetsPerFight = 0;
     let totalSpent = 0;
@@ -170,7 +169,6 @@ describe('Starfall Summit — full climb balance', () => {
       sumWeapons += avg.run.weapons.length;
       sumAvgLv += lvs.length > 0 ? lvs.reduce((a, b) => a + b, 0) / lvs.length : 1;
       sumSkills += avg.run.skillNodes.length;
-      sumArcana += avg.run.arcana.length;
       sumEvos += avg.run.stats.evolutionsForged;
       const fights = Math.max(1, avg.run.stats.floorLedger?.length ?? 0);
       sumSetsPerFight += avg.run.stats.totalSets / fights;
@@ -204,7 +202,7 @@ describe('Starfall Summit — full climb balance', () => {
           `  Average: Act1=${Math.round(r(avgA1) * 100)}% | Act2=${Math.round(r(avgA2) * 100)}% | Victory=${Math.round(r(avgA3) * 100)}%\n` +
           `  Expert : Act1=${Math.round(r(expA1) * 100)}% | Act2=${Math.round(r(expA2) * 100)}% | Victory=${Math.round(r(expA3) * 100)}%\n` +
           `  Damage Share: Build/Items=${Math.round(buildShare * 100)}% | Bare Sets=${Math.round(setShare * 100)}%\n` +
-          `  Economy Spend Ratio: ${Math.round(spendRatio * 100)}% | Avg Build: ${(sumWeapons / fightsCount).toFixed(1)} weapons (avg Lv ${(sumAvgLv / fightsCount).toFixed(2)}), ${(sumSkills / fightsCount).toFixed(1)} skills, ${(sumArcana / fightsCount).toFixed(1)} arcana, ${(sumEvos / fightsCount).toFixed(1)} evos/run, ${(sumSetsPerFight / fightsCount).toFixed(1)} sets/fight\n` +
+          `  Economy Spend Ratio: ${Math.round(spendRatio * 100)}% | Avg Build: ${(sumWeapons / fightsCount).toFixed(1)} weapons (avg Lv ${(sumAvgLv / fightsCount).toFixed(2)}), ${(sumSkills / fightsCount).toFixed(1)} skills, ${(sumEvos / fightsCount).toFixed(1)} evos/run, ${(sumSetsPerFight / fightsCount).toFixed(1)} sets/fight\n` +
           `  Per fighter:\n${fighterLines}`
       );
     }

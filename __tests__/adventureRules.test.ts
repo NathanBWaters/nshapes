@@ -1,5 +1,5 @@
 /**
- * The rule interpreter, per-weapon timed evolutions, traps, challenges, Arcana stacking,
+ * The rule interpreter, per-weapon timed evolutions, traps, challenges,
  * and unified add-then-multiply combat math.
  */
 import { baseCardReward, computeStars, createRun, isSacrificeUnlocked, runReducer, SACRIFICE_BASE_DAMAGE, SACRIFICE_COOLDOWN_MS } from '@/adventure/engine/run';
@@ -10,7 +10,6 @@ import {
   MAX_FIRINGS_PER_ACTION,
   SET_SYNERGY_DAMAGE_CAP,
 } from '@/adventure/rules/engine';
-import { arcanaRules, combineArcana } from '@/adventure/data/arcana';
 import { BASE_RULES } from '@/adventure/data/rules';
 import { challengeProgress, describeChallenge } from '@/adventure/engine/challenges';
 import { SNARE_DEFUSE_DAMAGE, snareTarget } from '@/adventure/engine/fight';
@@ -514,38 +513,6 @@ describe('challenges', () => {
     let s = startFight({ level: testLevel({ challenge: { kind: 'comboReach', n: 3 } }) });
     for (let i = 0; i < 3; i++) s = playSet(tick(s, 1000));
     expect(challengeProgress(s).met).toBe(true);
-  });
-});
-
-describe('Arcana', () => {
-  it('stacking: additive fields add, scales multiply, locks take the lowest, mistakeBurn the shortest cooldown', () => {
-    const r = combineArcana([
-      { maxHeartsDelta: -1, foeHpScale: 1.1, maxHeartsLock: 3, mistakeBurn: { cooldownMs: 12000, cards: 2 }, pickOptions: 4 },
-      { maxHeartsDelta: -1, foeHpScale: 1.2, maxHeartsLock: 1, mistakeBurn: { cooldownMs: 8000, cards: 1 }, xpScale: 2 },
-    ]);
-    expect(r.maxHeartsDelta).toBe(-2);
-    expect(r.foeHpScale).toBeCloseTo(1.32);
-    expect(r.maxHeartsLock).toBe(1);
-    expect(r.mistakeBurn).toEqual({ cooldownMs: 8000, cards: 1 });
-    expect(r.pickOptions).toBe(4);
-    expect(r.xpScale).toBe(2);
-  });
-
-  it('rainbow multipliers combine cleanly relative to BASE_RULES.rainbowMultiplier (1.0)', () => {
-    expect(arcanaRules('prismatic_fever').rainbowMultiplier).toBe(1.5);
-    expect(arcanaRules(['monochrome_pact', 'prismatic_fever']).rainbowMultiplier).toBeCloseTo(0.65 * 1.5);
-  });
-
-  it('equipped Arcana combine in a fight, up to the Tarot Deck slots', () => {
-    const save = {
-      unlockedArcana: ['overkill_harvest' as const, 'catalyst_resonance' as const],
-      equippedArcana: ['overkill_harvest' as const, 'catalyst_resonance' as const],
-    };
-    const level = testLevel({ foes: [{ name: 'Dummy', hp: 100 }] });
-    expect(startFight({ level, save }).arcana).toEqual(['overkill_harvest']);
-    const two = startFight({ level, save: { ...save, upgrades: { tarot_deck: 1 } } });
-    expect(two.arcana).toEqual(['overkill_harvest', 'catalyst_resonance']);
-    expect(two.foeHp).toBe(100);
   });
 });
 

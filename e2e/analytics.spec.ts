@@ -186,8 +186,6 @@ test.describe('NShapes PostHog game analytics E2E', () => {
       await expect(page.getByText(/Fighters Balance/i)).toBeVisible();
       await page.getByTestId('analytics-balance-evolutions').click();
       await expect(page.getByText(/Evolutions Balance/i)).toBeVisible();
-      await page.getByTestId('analytics-balance-arcana').click();
-      await expect(page.getByText(/Arcana Balance/i)).toBeVisible();
 
       await page.getByTestId('analytics-tab-enjoyment').click();
       await expect(page.getByTestId('analytics-enjoyment-chart')).toBeVisible();

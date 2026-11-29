@@ -2,7 +2,7 @@
 
 Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike.
 
-Built for iOS, Android, and Web with Expo and React Native. Features **Adventure Mode** (a 5-world, 59-level campaign with 6 critter fighters, 64 Armory weapons, 208 evolutions, Arcana, skill trees, Camp, Training Lab, and battle history replays), **Starfall Summit** (roguelike Ascension climbs & Daily Seeds), and **Free Play** (Classic & Daily 3-Minute Score Attack).
+Built for iOS, Android, and Web with Expo and React Native. Features **Adventure Mode** (a 5-world, 59-level campaign with 6 critter fighters, 64 Armory weapons, 192 evolutions, skill trees, Camp, Training Lab, and battle history replays), **Starfall Summit** (roguelike Ascension climbs & Daily Seeds), and **Free Play** (Classic & Daily 3-Minute Score Attack).
 
 - **Play Free in Browser:** https://nathanbwaters.github.io/nshapes/
 - **Official DOJO Landing & Primer:** https://nathanbwaters.github.io/nshapes/dojo/ ([public/dojo/index.html](./public/dojo/index.html))

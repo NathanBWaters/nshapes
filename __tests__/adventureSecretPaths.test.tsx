@@ -17,7 +17,7 @@ import UnlockReveal from '@/adventure/components/UnlockReveal';
 import { BRANCH_STAR_REQUIREMENT, LEVELS, MAIN_LEVELS, PRACTICE_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden } from '@/adventure/data/levels';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { CAMPAIGN_STARS } from '@/adventure/data/skillTrees';
-import { starRewards, unlockHint, unlockSource, unlockablesOf } from '@/adventure/data/rewards';
+import { describeSource, starRewards, unlockHint, unlockSource, unlockablesOf } from '@/adventure/data/rewards';
 import { computeStars, createRun, runReducer } from '@/adventure/engine/run';
 import { getFeaturesForLevel, startingLoadout } from '@/adventure/loadout';
 import {
@@ -311,15 +311,27 @@ describe('side paths are secret until they open', () => {
   });
 
   it('a hint never names a path that is still hidden', () => {
+    const fresh = createNewSave();
+    const maxed = createMaxedSave();
+    const rewardPaths = SIDE_PATHS.filter(path => starRewards(path).some(r => unlockablesOf(r).length > 0));
+    expect(rewardPaths.length).toBeGreaterThan(0);
+    for (const path of rewardPaths) {
+      const star = starRewards(path).findIndex(r => unlockablesOf(r).length > 0) + 1;
+      const source = { via: 'star' as const, level: path, star };
+      const closed = describeSource(source, fresh);
+      expect(closed).not.toContain(path.name);
+      expect(closed).toMatch(/secret path/i);
+      expect(describeSource(source, maxed)).toContain(path.name);
+      expect(describeSource(source)).toContain(path.name);
+    }
+    // Any unlockable whose primary source is a side path also stays hidden via unlockHint
     const hiddenSource = SIDE_PATHS.flatMap(path => starRewards(path).flatMap(unlockablesOf).map(u => ({ path, u })))
       .find(({ path, u }) => unlockSource(u)?.via === 'star' && (unlockSource(u) as { level: { id: string } }).level.id === path.id);
-    expect(hiddenSource).toBeDefined();
-    const { path, u } = hiddenSource!;
-    const closed = unlockHint(u, createNewSave())!;
-    expect(closed).not.toContain(path.name);
-    expect(closed).toMatch(/secret path/i);
-    expect(unlockHint(u, createMaxedSave())).toContain(path.name);
-    expect(unlockHint(u)).toContain(path.name);
+    if (hiddenSource) {
+      const closed = unlockHint(hiddenSource.u, fresh)!;
+      expect(closed).not.toContain(hiddenSource.path.name);
+      expect(closed).toMatch(/secret path/i);
+    }
   });
 });
 

@@ -6,7 +6,6 @@
 import type { CharacterName } from '@/types';
 import type {
   AdventureSave,
-  ArcanaId,
   BountyDef,
   BountyStats,
   LevelDef,
@@ -24,7 +23,6 @@ import { MECHANICS } from './data/mechanics';
 import { FIGHTERS, STARTING_FIGHTERS } from './data/fighters';
 import { MAP_KEYS, getMapKey, isMapKeyClaimed, isMapKeyReached } from './data/mapKeys';
 import { UPGRADES, getUpgrade, LEGACY_WEAPON_LEVEL_COSTS } from './data/upgrades';
-import { ARCANA } from './data/arcana';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_WEAPON_LEVEL } from './data/weaponStats';
 import { LEGACY_WEAPON_RARITY, WEAPONS } from '@/utils/gameDefinitions';
@@ -59,10 +57,8 @@ import {
 import {
   SLOT_4_UNLOCK_LEVEL,
   SLOT_5_UNLOCK_LEVEL,
-  arcanaSlotsOf,
   bossUnlockedCharmSlots,
   charmSlotsOf,
-  fightArcana,
   fightCharms,
 } from './loadout';
 import { tuningSpent, weaponLevel } from './weaponLevels';
@@ -93,9 +89,6 @@ export const createNewSave = (): AdventureSave => ({
   charms: [],
   equippedEvolutions: {},
   unlockedWeaponEvolutions: [],
-  unlockedArcana: [],
-  activeArcana: null,
-  equippedArcana: [],
   bountiesUnlocked: false,
   completedBounties: [],
   bountyProgress: {},
@@ -290,23 +283,19 @@ const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
   return { ...save, skillNodes };
 };
 
-// ─── Charm, Evolution & Arcana slots ────────────────────────────────────────
+// ─── Charm & Evolution slots ────────────────────────────────────────────────
 
 const charmSlots = charmSlotsOf;
-const arcanaSlots = arcanaSlotsOf;
 const equippedCharms = fightCharms;
-const equippedArcanaOf = fightArcana;
 
 export {
   BASE_CHARM_SLOTS,
   MAX_CHARM_SLOTS,
   SLOT_4_UNLOCK_LEVEL,
   SLOT_5_UNLOCK_LEVEL,
-  BASE_ARCANA_SLOTS,
-  MAX_ARCANA_SLOTS,
   bossUnlockedCharmSlots,
 } from './loadout';
-export { charmSlots, arcanaSlots, equippedCharms, equippedArcanaOf };
+export { charmSlots, equippedCharms };
 
 const weaponIdOfEvolution = (evoId: string): string | undefined => {
   const def = getWeaponEvolution(evoId);
@@ -376,29 +365,11 @@ export const swapCharm = (save: AdventureSave, replaceId: string, withId: string
   return { ...save, charms: next };
 };
 
-/**
- * Equip an unlocked Arcana. When every slot is taken, the one equipped
- * longest ago makes room (with one slot this is a plain swap).
- */
-export const equipArcana = (save: AdventureSave, arcanaId: ArcanaId): AdventureSave => {
-  const worn = equippedArcanaOf(save);
-  if (!save.unlockedArcana.includes(arcanaId) || worn.includes(arcanaId)) return save;
-  const room = worn.length >= arcanaSlots(save) ? worn.slice(worn.length - arcanaSlots(save) + 1) : worn;
-  return { ...save, equippedArcana: [...room, arcanaId] };
-};
-
-export const unequipArcana = (save: AdventureSave, arcanaId: ArcanaId): AdventureSave =>
-  save.equippedArcana.includes(arcanaId) ? { ...save, equippedArcana: save.equippedArcana.filter(id => id !== arcanaId) } : save;
-
-export const toggleArcana = (save: AdventureSave, arcanaId: ArcanaId): AdventureSave =>
-  equippedArcanaOf(save).includes(arcanaId) ? unequipArcana(save, arcanaId) : equipArcana(save, arcanaId);
-
 /** Drop anything equipped that is no longer owned or no longer fits the slots. */
 const trimEquipped = (save: AdventureSave): AdventureSave => {
   const charms = equippedCharms(save);
-  const equippedArcana = equippedArcanaOf(save);
   const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-  return same(charms, save.charms) && same(equippedArcana, save.equippedArcana) ? save : { ...save, charms, equippedArcana };
+  return same(charms, save.charms) ? save : { ...save, charms };
 };
 
 // ─── Migration from the v1 save shape ───────────────────────────────────────
@@ -409,11 +380,20 @@ export const LEGACY_FIGHTER_LEVEL_COSTS = [60, 120, 200, 320, 480, 700, 1000, 14
 /** Extra tiers 2 and 3 of legacy Workshop `charm_belt` (`[300, 900, 2000]`) refunded once on migration. */
 export const LEGACY_CHARM_BELT_EXTRA_COSTS = [900, 2000] as const;
 
+/** Coins spent on the removed Workshop `tarot_deck` upgrade refunded once on migration. */
+export const LEGACY_TAROT_DECK_COSTS = [800, 2400] as const;
+
 /** Coins refunded when clamping legacy `charm_belt` tiers 2-3 down to the 1-tier optional 6th slot. */
 export const legacyCharmBeltRefund = (beltTier: number | undefined): number => {
   const tier = Math.max(0, Math.min(3, Math.floor(Number(beltTier) || 0)));
   if (tier <= 1) return 0;
   return LEGACY_CHARM_BELT_EXTRA_COSTS.slice(0, tier - 1).reduce((a, b) => a + b, 0);
+};
+
+/** Coins refunded when removing legacy `tarot_deck` tiers from older saves. */
+export const legacyTarotDeckRefund = (deckTier: number | undefined): number => {
+  const tier = Math.max(0, Math.min(LEGACY_TAROT_DECK_COSTS.length, Math.floor(Number(deckTier) || 0)));
+  return LEGACY_TAROT_DECK_COSTS.slice(0, tier).reduce((a, b) => a + b, 0);
 };
 
 /** Coins a v1 save spent levelling fighters. */
@@ -463,7 +443,7 @@ export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
   return { ...save, coins: save.coins + refund, armory, charms, weaponUpgrades: {}, weaponTuning, legacyWeaponTiers };
 };
 
-/** Map legacy completed bounty IDs to their successor General Bounties without dropping earned weapons/Arcana. */
+/** Map legacy completed bounty IDs to their successor General Bounties without dropping earned weapons. */
 const migrateCompletedBounties = (completed: readonly string[] | undefined): string[] => {
   const out: string[] = [];
   for (const id of completed ?? []) {
@@ -474,28 +454,38 @@ const migrateCompletedBounties = (completed: readonly string[] | undefined): str
 };
 
 /**
- * Bring an older save to the current shape: fighter levels and legacy
- * `charm_belt` tiers 2-3 are refunded in full, single charm/Arcana join their
- * slot arrays, legacy completed bounties map to successors, and old weapon ids
+ * Bring an older save to the current shape: fighter levels, removed `tarot_deck`,
+ * and legacy `charm_belt` tiers 2-3 are refunded in full, single charm joins its
+ * slot array, legacy completed bounties map to successors, and old weapon ids
  * become their one weapon (migrateWeaponIds). Safe to run more than once.
  */
 export const migrateSave = (save: AdventureSave): AdventureSave => {
   const beltRefund = legacyCharmBeltRefund(save.upgrades?.charm_belt);
-  const upgrades =
-    beltRefund > 0
-      ? { ...(save.upgrades ?? {}), charm_belt: 1 }
-      : { ...(save.upgrades ?? {}) };
+  const deckRefund = legacyTarotDeckRefund(save.upgrades?.tarot_deck);
+  const upgrades: Record<string, number> = { ...(save.upgrades ?? {}) };
+  if (beltRefund > 0) upgrades.charm_belt = 1;
+  delete upgrades.tarot_deck;
+
+  const {
+    unlockedArcana: _dropUnlockedArcana,
+    activeArcana: _dropActiveArcana,
+    equippedArcana: _dropEquippedArcana,
+    ...rest
+  } = save as AdventureSave & {
+    unlockedArcana?: unknown;
+    activeArcana?: unknown;
+    equippedArcana?: unknown;
+  };
 
   const next: AdventureSave = {
-    ...save,
-    coins: save.coins + legacyFighterRefund(save.fighterLevels) + beltRefund,
+    ...rest,
+    coins: save.coins + legacyFighterRefund(save.fighterLevels) + beltRefund + deckRefund,
     upgrades,
     fighterLevels: {},
     skillNodes: save.skillNodes ?? {},
     charms: save.charms ?? [],
     equippedEvolutions: save.equippedEvolutions ?? {},
     unlockedWeaponEvolutions: save.unlockedWeaponEvolutions ?? [],
-    equippedArcana: save.equippedArcana ?? [],
     completedBounties: migrateCompletedBounties(save.completedBounties),
     bountyProgress: save.bountyProgress ?? {},
     bountyStats: {
@@ -503,7 +493,6 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
       parriesLanded: save.bountyStats?.parriesLanded ?? 0,
     },
     charm: null,
-    activeArcana: null,
     consecutiveLosses: save.consecutiveLosses ?? {},
     hiddenPurse: save.hiddenPurse ?? 0,
     cauldronWager: save.cauldronWager ?? 0,
@@ -512,7 +501,6 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
     endingSeen: save.endingSeen ?? false,
   };
   if (save.charm && !next.charms.includes(save.charm)) next.charms = [save.charm, ...next.charms];
-  if (save.activeArcana && !next.equippedArcana.includes(save.activeArcana)) next.equippedArcana = [save.activeArcana, ...next.equippedArcana];
   return normalizeSkillNodes(migrateWeaponIds(next));
 };
 
@@ -708,12 +696,6 @@ const grant = (
           // Already owned: this reward is another copy found, +1 level (derived from earned stars/bounties, see weaponLevels.ts)
           const level = weaponLevel(next, u.id);
           if (level > weaponLevel(before, u.id)) unlocks.push({ kind: 'weapon', id: u.id, star, firstWeapon: false, level });
-        }
-        break;
-      case 'arcana':
-        if (!next.unlockedArcana.includes(u.id)) {
-          unlocks.push({ kind: 'arcana', id: u.id, star });
-          next.unlockedArcana = [...next.unlockedArcana, u.id];
         }
         break;
       case 'evolution': {
@@ -1169,18 +1151,9 @@ export const isMechanicKnown = (save: AdventureSave, mechanicId: string): boolea
   LEVELS.some(l => l.introduces === mechanicId && (save.stars[l.id] ?? 0) >= 1) ||
   FEATURES.some(f => f.mechanic === mechanicId && save[f.saveFlag]);
 
-/**
- * Extra conditions some Workshop items have on top of their mechanic being
- * known. Tarot Deck only makes sense once there are two Arcana to wear.
- */
-const UPGRADE_GATES: Record<string, (save: AdventureSave) => boolean> = {
-  tarot_deck: s => s.unlockedArcana.length >= 2,
-};
-
 /** A Workshop upgrade is on sale once its mechanic is known (and stays listed while any tier is owned). */
 const isUpgradeUnlocked = (save: AdventureSave, upgrade: UpgradeDef): boolean =>
-  (save.upgrades[upgrade.id] ?? 0) > 0 ||
-  (isMechanicKnown(save, upgrade.mechanic) && (UPGRADE_GATES[upgrade.id]?.(save) ?? true));
+  (save.upgrades[upgrade.id] ?? 0) > 0 || isMechanicKnown(save, upgrade.mechanic);
 
 export const getUnlockedUpgrades = (save: AdventureSave): UpgradeDef[] =>
   UPGRADES.filter(u => isUpgradeUnlocked(save, u));
@@ -1239,7 +1212,7 @@ const withTier = (tiers: Record<string, number>, key: string, tier: number): Rec
 const upgradeTrack = purchaseTrack<string>({
   costs: id => UPGRADES.find(u => u.id === id)?.costs ?? null,
   steps: (save, id) => save.upgrades[id] ?? 0,
-  // Losing a Charm Belt or Tarot Deck tier also takes off what no longer fits
+  // Losing a Charm Belt tier also takes off what no longer fits
   withSteps: (save, id, steps) => trimEquipped({ ...save, upgrades: withTier(save.upgrades, id, steps) }),
   onSale: (save, id) => save.workshopUnlocked && isUpgradeUnlocked(save, getUpgrade(id)),
 });
@@ -1362,7 +1335,6 @@ export const createMaxedSave = (): AdventureSave => {
     endingSeen: true,
     coins: 50000,
     upgrades: Object.fromEntries(UPGRADES.map(u => [u.id, u.costs.length])),
-    unlockedArcana: ARCANA.map(a => a.id),
     unlockedWeaponEvolutions: allEvoIds,
     equippedEvolutions: defaultEquippedEvos,
     discoveredEvolutions: allEvoIds,

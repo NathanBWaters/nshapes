@@ -714,7 +714,7 @@ const st = StyleSheet.create({
   detailMeta: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7 },
   detailText: { fontSize: 14, color: INK, lineHeight: 20 },
   detailLinks: { fontSize: 11, color: INK, opacity: 0.75 },
-  detailExclusive: { fontSize: 11.5, fontWeight: '800', color: TONE.arcana },
+  detailExclusive: { fontSize: 11.5, fontWeight: '800', color: TONE.violet },
   detailNote: { fontSize: 12, color: TONE.tradeoff, fontWeight: '700' },
   capacityBox: { backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
   capacityHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

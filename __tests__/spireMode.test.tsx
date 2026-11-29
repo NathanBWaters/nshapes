@@ -6,7 +6,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
-import { ARCANA } from '@/adventure/data/arcana';
 import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
@@ -24,13 +23,11 @@ import {
 import { beltSynergyOverlap } from '@/adventure/data/synergy';
 import { weaponRole } from '@/adventure/data/weaponRoles';
 import {
-  ARCANA_PURGE_COST,
   BROTATO_FIGHTER_TAG_CHANCE,
   BROTATO_RELATED_BASE_CHANCE,
   FIGHTER_WANTED_TAGS,
   MAX_SHOP_LOCKS,
   MAX_SUMMIT_WEAPONS,
-  SPIRE_EXCLUDED_ARCANA,
   SPIRE_EXCLUDED_WEAPONS,
   SPIRE_SHOP_UPGRADE_IDS,
   advanceToNextAct,
@@ -40,7 +37,6 @@ import {
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
-  claimRewardArcana,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -55,19 +51,15 @@ import {
   maxSpireUpgradeTier,
   reorderSpireWeapon,
   replaceSpireWeapon,
-  resolveEventPendingArcana,
   resolveEventPendingForge,
   resolveEventPendingSkill,
   resolveEventPendingWeapon,
   retreatSpireBattle,
-  rollArcanaOptions,
   rollSkillNodeOptions,
   rollSynergyWeapons,
   selectSpireNode,
-  shopBuyArcana,
   shopBuyUpgrade,
   shopBuyWeapon,
-  shopPurgeArcana,
   shopReroll,
   shopSellWeapon,
   shopToggleLock,
@@ -187,7 +179,6 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     const enc = run.activeEncounter!;
     const overrides = spireRunOverrides(run);
     expect(overrides.uncappedCharms).toBe(true);
-    expect(overrides.uncappedArcana).toBe(true);
 
     const sim = simulateRun(spireEncounterToLevel(run, enc), spireRunToVirtualSave(run), BOTS.expert, 777, undefined, {
       skipPicks: true,
@@ -212,7 +203,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(afterWin.stats.evolutionsForged).toBeGreaterThanOrEqual(1);
     expect(afterWin.stats.forgedRecipeIds).toContain(sampleEvoId);
 
-    // Drafts & Arcana exclude dead XP-only items (scholars-tome + wisdom-chain) and include upgrade offers for held weapons
+    // Drafts exclude dead XP-only items (scholars-tome + wisdom-chain) and include upgrade offers for held weapons
     expect(SPIRE_EXCLUDED_WEAPONS.has('scholars-tome')).toBe(true);
     expect(SPIRE_EXCLUDED_WEAPONS.has('wisdom-chain')).toBe(true);
     const rng = createRng(12345);
@@ -223,8 +214,6 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
       if (offers.some(o => run.weaponLevels[o.weaponId] !== undefined)) sawUpgrade = true;
     }
     expect(sawUpgrade).toBe(true);
-    const arcanaPool = rollArcanaOptions({ arcana: [] }, createRng(99), 20);
-    expect(arcanaPool).not.toContain('scholars_gambit');
   });
 
   it('fixes cancelSpirePreview (returns to map cleanly) and retreatSpireBattle (costs 1 ♥ or forfeits on 1 ♥)', () => {
@@ -326,12 +315,13 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(carried!.price).toBeGreaterThan(lv1Refund);
   });
 
-  it('makes Wandering Alchemist preview the exact Arcana and support Accept or Decline cleanly', () => {
+  it('Wandering Alchemist Volatile Elixir trades 1 ♥ for +1 Heavy Hitter tier and a Level 2 weapon draft', () => {
     let run = createSpireRun('Pelican', 0, 8080);
     const evNode = run.map.nodes.find(n => n.kind === 'event')!;
     run = selectSpireNode(
       {
         ...run,
+        hearts: 4,
         map: {
           ...run.map,
           nodes: run.map.nodes.map(n => (n.id === evNode.id ? { ...n, row: 0, eventId: 'wandering_alchemist' } : n)),
@@ -340,27 +330,18 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
       evNode.id
     );
     expect(run.phase).toBe('event');
-    expect(run.event?.offeredArcana).toBeDefined();
 
-    // Choosing the Arcana option previews it without forcing it onto run.arcana yet
-    const offered = chooseEventOption(run, 'arcana');
-    expect(offered.event?.pendingArcanaOffer).toBe(run.event?.offeredArcana);
-    expect(offered.arcana).toHaveLength(0);
-
-    // Declining keeps run.arcana empty
-    const declined = resolveEventPendingArcana(offered, false);
-    expect(declined.arcana).toHaveLength(0);
-    expect(declined.event?.pendingArcanaOffer).toBeUndefined();
-
-    // Accepting binds the exact offered Arcana
-    const accepted = resolveEventPendingArcana(offered, true);
-    expect(accepted.arcana).toEqual([offered.event?.pendingArcanaOffer]);
-    expect(accepted.event?.pendingArcanaOffer).toBeUndefined();
+    const beforeHeavy = run.upgrades.heavy_hitter ?? 0;
+    const drank = chooseEventOption(run, 'elixir');
+    expect(drank.hearts).toBe(3);
+    expect(drank.upgrades.heavy_hitter).toBe(beforeHeavy + 1);
+    expect(drank.event?.pendingWeaponOptions?.length).toBeGreaterThanOrEqual(2);
+    expect(drank.event?.pendingWeaponOptions?.every(o => o.level >= 2)).toBe(true);
   });
 
-  it('supports Shop item locking (cap 2, survives rerolls & next Shop), weapon selling, Arcana purging, and belt reordering', () => {
+  it('supports Shop item locking (cap 2, survives rerolls & next Shop), weapon selling, and belt reordering', () => {
     let run = createSpireRun('Corgi', 0, 9001);
-    run = { ...run, coins: 300, arcana: ['monochrome_pact'] };
+    run = { ...run, coins: 300 };
     const shopNodes = run.map.nodes.filter(n => n.kind === 'shop');
     const shop1 = shopNodes[0]!;
     run = selectSpireNode(
@@ -394,12 +375,6 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     // Holding only 1 weapon now — selling is blocked!
     expect(run.weapons).toHaveLength(1);
     expect(shopSellWeapon(run, run.weapons[0])).toBe(run);
-
-    // Purge unwanted Arcana for 40¢
-    const coinsBeforePurge = run.coins;
-    run = shopPurgeArcana(run, 'monochrome_pact');
-    expect(run.arcana).toEqual([]);
-    expect(run.coins).toBe(coinsBeforePurge - ARCANA_PURGE_COST);
 
     // Leaving Shop persists locked items into run.lockedShop and carries them into the NEXT shop!
     run = leaveShop(run);
@@ -515,9 +490,10 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(campfireMeditate(campBase, 'badger-0-1').skillNodes).toContain('badger-0-1');
 
     // Treasure
-    const treasBase = { ...run, phase: 'treasure' as const, treasure: { coins: 80, weaponOffer: { weaponId: 'blast-powder', level: 2 }, arcanaOffer: 'tempo_surge' as const, claimed: false } };
-    const afterTreas = claimTreasure(treasBase, 'arcana');
-    expect(afterTreas.arcana).toContain('tempo_surge');
+    const treasBase = { ...run, phase: 'treasure' as const, treasure: { coins: 80, weaponOffer: { weaponId: 'blast-powder', level: 2 }, claimed: false } };
+    const afterTreas = claimTreasure(treasBase, 'coins');
+    expect(afterTreas.coins).toBe(run.coins + 160);
+    expect(afterTreas.treasure?.claimed).toBe(true);
 
     // Endless transition
     const winState = { ...run, act: 3, phase: 'victory' as const };
@@ -588,11 +564,12 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(loadout.timer).toBe(firstFight.timer + 8);
   });
 
-  it('migrates legacy saved Spire runs with flat upgrade counters and legacy shop offer kind safely', () => {
+  it('migrates legacy saved Spire runs with flat upgrade counters, legacy shop offer kind, and removed Arcana fields safely', () => {
     resetSpireStorage();
     const fresh = createSpireRun('Pelican', 0, 8888);
     const legacy = {
       ...fresh,
+      arcana: ['tempo_surge'],
       upgrades: undefined,
       seenEnemies: undefined,
       bonusDamagePerMatch: 2,
@@ -600,7 +577,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
       evolutionLabTier: 2,
       shop: {
         weapons: [],
-        arcana: [],
+        arcana: [{ arcanaId: 'glass_prism', price: 75, sold: false }],
         upgrades: [{ kind: 'heavy_hitter', price: 70, sold: false }],
         healCost: 45,
         healAmount: 2,
@@ -610,14 +587,49 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
         rerollCost: 25,
         rerolls: 0,
       },
+      reward: {
+        nodeKind: 'skirmish',
+        foeName: 'Lazy Sloth',
+        coinsEarned: 50,
+        parryBonusCoins: 0,
+        dpm: 400,
+        biggestHit: 30,
+        parries: 0,
+        perfectParries: 0,
+        weaponOptions: [],
+        weaponClaimed: true,
+        weaponRerolled: false,
+        arcanaOptions: ['glass_prism'],
+        arcanaClaimed: false,
+        skillOptions: [],
+        skillClaimed: true,
+        isActBoss: false,
+      },
+      treasure: {
+        coins: 80,
+        weaponOffer: { weaponId: 'war-drum', level: 2 },
+        arcanaOffer: 'tempo_surge',
+        claimed: false,
+      },
+      event: {
+        eventId: 'wandering_alchemist',
+        resolved: false,
+        offeredArcana: 'glass_prism',
+        pendingArcanaOffer: 'glass_prism',
+      },
     };
     writeSpireRun(legacy as unknown as typeof fresh);
-    const loaded = loadSpireRun();
+    const loaded = loadSpireRun() as (typeof fresh & Record<string, unknown>) | null;
     expect(loaded?.upgrades.heavy_hitter).toBe(2);
     expect(loaded?.upgrades.hourglass).toBe(2);
     expect(loaded?.upgrades.evolution_lab).toBe(2);
     expect(loaded?.shop?.upgrades[0].upgradeId).toBe('heavy_hitter');
     expect(loaded?.seenEnemies).toEqual([]);
+    expect(loaded?.arcana).toBeUndefined();
+    expect((loaded?.shop as Record<string, unknown> | null)?.arcana).toBeUndefined();
+    expect((loaded?.reward as Record<string, unknown> | null)?.arcanaOptions).toBeUndefined();
+    expect((loaded?.treasure as Record<string, unknown> | null)?.arcanaOffer).toBeUndefined();
+    expect((loaded?.event as Record<string, unknown> | null)?.pendingArcanaOffer).toBeUndefined();
     resetSpireStorage();
   });
 });
@@ -847,8 +859,6 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
             weaponOptions: [],
             weaponClaimed: true,
             weaponRerolled: false,
-            arcanaOptions: [],
-            arcanaClaimed: true,
             skillOptions: [nextSkill],
             skillClaimed: false,
             isActBoss: false,
@@ -880,155 +890,6 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
     );
     expect(mirrorMaxed.event?.pendingSkillOptions).toBeUndefined();
     expect(mirrorMaxed.coins).toBeGreaterThan(coinsBefore);
-  });
-
-  it('never re-offers any owned Arcana across Rewards, Shop (fresh/reroll/locked carry-over), Vault, and Wandering Alchemist', () => {
-    const eligibleArcana = ARCANA.map(a => a.id).filter(id => !SPIRE_EXCLUDED_ARCANA.has(id));
-    let run = createSpireRun('Badger', 0, 8181);
-    run = { ...run, coins: 2000 };
-    const shopNode = run.map.nodes.find(n => n.kind === 'shop')!;
-    const treasNode = run.map.nodes.find(n => n.kind === 'treasure')!;
-    const evNode = run.map.nodes.find(n => n.kind === 'event')!;
-
-    // Lock an Arcana in Shop 1, leave, acquire it elsewhere, then enter Shop 2 → carried lock MUST be dropped!
-    let s1 = selectSpireNode(
-      { ...run, map: { ...run.map, nodes: run.map.nodes.map(n => (n.id === shopNode.id ? { ...n, row: 0 } : n)) } },
-      shopNode.id
-    );
-    const lockedArcanaId = s1.shop!.arcana[0].arcanaId;
-    s1 = shopToggleLock(s1, 'arcana', 0);
-    s1 = leaveShop(s1);
-    expect(s1.lockedShop?.arcana.some(a => a.arcanaId === lockedArcanaId)).toBe(true);
-
-    // Acquire that same Arcana before Shop 2
-    const afterAcquire = { ...s1, arcana: [...s1.arcana, lockedArcanaId], currentNodeId: null };
-    const s2 = selectSpireNode(
-      {
-        ...afterAcquire,
-        map: {
-          ...afterAcquire.map,
-          nodes: afterAcquire.map.nodes.map(n => (n.id === shopNode.id ? { ...n, row: 0, visited: false } : n)),
-        },
-      },
-      shopNode.id
-    );
-    expect(s2.shop!.arcana.some(a => a.arcanaId === lockedArcanaId)).toBe(false);
-
-    // Acquire every eligible Arcana and verify NO source re-offers owned Arcana (including rerolls)
-    for (const arcId of eligibleArcana) {
-      const owned = new Set(run.arcana);
-      for (const id of rollArcanaOptions(run, createRng(200 + owned.size), 3)) {
-        expect(owned.has(id)).toBe(false);
-      }
-
-      let shopRun = selectSpireNode(
-        {
-          ...run,
-          currentNodeId: null,
-          phase: 'map',
-          map: { ...run.map, nodes: run.map.nodes.map(n => (n.id === shopNode.id ? { ...n, row: 0, visited: false } : n)) },
-        },
-        shopNode.id
-      );
-      for (const offer of shopRun.shop!.arcana) expect(owned.has(offer.arcanaId)).toBe(false);
-      shopRun = shopReroll(shopRun);
-      for (const offer of shopRun.shop!.arcana) expect(owned.has(offer.arcanaId)).toBe(false);
-
-      const treasRun = selectSpireNode(
-        {
-          ...run,
-          currentNodeId: null,
-          phase: 'map',
-          map: { ...run.map, nodes: run.map.nodes.map(n => (n.id === treasNode.id ? { ...n, row: 0, visited: false } : n)) },
-        },
-        treasNode.id
-      );
-      if (treasRun.treasure?.arcanaOffer) expect(owned.has(treasRun.treasure.arcanaOffer)).toBe(false);
-
-      const alchRun = selectSpireNode(
-        {
-          ...run,
-          currentNodeId: null,
-          phase: 'map',
-          seenEvents: [],
-          map: {
-            ...run.map,
-            nodes: run.map.nodes.map(n => (n.id === evNode.id ? { ...n, row: 0, visited: false, eventId: 'wandering_alchemist' } : n)),
-          },
-        },
-        evNode.id
-      );
-      if (alchRun.event?.offeredArcana) expect(owned.has(alchRun.event.offeredArcana)).toBe(false);
-
-      run = { ...run, arcana: [...run.arcana, arcId] };
-
-      // Guard direct duplicate claim attempts
-      expect(
-        claimRewardArcana(
-          {
-            ...run,
-            phase: 'reward',
-            reward: {
-              nodeKind: 'elite',
-              foeName: 'Test',
-              coinsEarned: 50,
-              parryBonusCoins: 0,
-              dpm: 100,
-              biggestHit: 10,
-              parries: 0,
-              perfectParries: 0,
-              weaponOptions: [],
-              weaponClaimed: true,
-              weaponRerolled: false,
-              arcanaOptions: [arcId],
-              arcanaClaimed: false,
-              skillOptions: [],
-              skillClaimed: true,
-              isActBoss: false,
-            },
-          },
-          arcId
-        ).arcana.filter(id => id === arcId)
-      ).toHaveLength(1);
-      expect(
-        shopBuyArcana(
-          {
-            ...shopRun,
-            arcana: run.arcana,
-            shop: { ...shopRun.shop!, arcana: [{ arcanaId: arcId, price: 50, sold: false }] },
-          },
-          0
-        ).arcana.filter(id => id === arcId)
-      ).toHaveLength(1);
-    }
-
-    // All Arcana owned → Shop has 0 Arcana offers, Vault has null arcanaOffer, Alchemist gives fallback coins
-    const allOwnedShop = selectSpireNode(
-      {
-        ...run,
-        currentNodeId: null,
-        phase: 'map',
-        map: { ...run.map, nodes: run.map.nodes.map(n => (n.id === shopNode.id ? { ...n, row: 0, visited: false } : n)) },
-      },
-      shopNode.id
-    );
-    expect(allOwnedShop.shop!.arcana).toEqual([]);
-    const allOwnedTreas = selectSpireNode(
-      {
-        ...run,
-        currentNodeId: null,
-        phase: 'map',
-        map: { ...run.map, nodes: run.map.nodes.map(n => (n.id === treasNode.id ? { ...n, row: 0, visited: false } : n)) },
-      },
-      treasNode.id
-    );
-    expect(allOwnedTreas.treasure!.arcanaOffer).toBeNull();
-    const allOwnedAlch = chooseEventOption(
-      { ...run, phase: 'event', event: { eventId: 'wandering_alchemist', resolved: false } },
-      'arcana'
-    );
-    expect(allOwnedAlch.event?.pendingArcanaOffer).toBeUndefined();
-    expect(allOwnedAlch.coins).toBe(run.coins + 75);
   });
 
   it('never re-offers maxed Shop Upgrades (fresh, rerolled, or locked carry-over) and blocks buying past max tier', () => {
@@ -1178,7 +1039,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
         run={inShop}
         shop={inShop.shop!}
         onBuyWeapon={() => {}}
-        onBuyArcana={() => {}}
         onBuyUpgrade={() => {}}
         onBuyHeal={() => {}}
         onForgeWeapon={() => {}}
@@ -1228,8 +1088,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           weaponOptions: [{ weaponId: 'war-drum', level: 1 }],
           weaponClaimed: false,
           weaponRerolled: false,
-          arcanaOptions: [],
-          arcanaClaimed: true,
           skillOptions: [],
           skillClaimed: true,
           isActBoss: false,
@@ -1257,8 +1115,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
             weaponOptions: [{ weaponId: 'war-drum', level: 1 }],
             weaponClaimed: false,
             weaponRerolled: false,
-            arcanaOptions: [],
-            arcanaClaimed: true,
             skillOptions: [],
             skillClaimed: true,
             isActBoss: false,
@@ -1270,8 +1126,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimArcana={() => {}}
-          onSkipArcana={() => {}}
           onClaimSkill={() => {}}
           onSkipSkill={() => {}}
           onContinue={() => {}}
@@ -1302,14 +1156,13 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     expect(onRateEnd).toHaveBeenCalledWith('down', []);
   });
 
-  it('renders Belt Synergy match badges & Clash warnings on SpireShop/SpireRewardScreen and Accept/Decline on Wandering Alchemist', () => {
+  it('renders Belt Synergy match badges & Clash warnings on SpireShop/SpireRewardScreen cleanly', () => {
     const base = createSpireRun('Orange Tabby', 0, 1111);
     const clashRun = {
       ...base,
       coins: 200,
       weapons: ['blast-powder', 'chain-gang'],
       weaponLevels: { 'blast-powder': 2, 'chain-gang': 2 },
-      arcana: ['monochrome_pact' as const],
     };
     const synergyCandidate = SPIRE_WEAPON_POOL.find(
       id => !clashRun.weapons.includes(id) && spireWeaponSynergyOverlap(clashRun, id).length > 0
@@ -1317,7 +1170,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     expect(synergyCandidate).toBeTruthy();
     const onToggleLock = jest.fn();
     const onSell = jest.fn();
-    const onPurge = jest.fn();
     const shopView = render(
       <SpireShop
         run={clashRun}
@@ -1326,7 +1178,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
             { weaponId: 'long-fuse', level: 2, price: 65, sold: false },
             { weaponId: synergyCandidate, level: 2, price: 65, sold: false },
           ],
-          arcana: [],
           upgrades: [],
           healCost: 45,
           healAmount: 2,
@@ -1337,14 +1188,12 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           rerolls: 0,
         }}
         onBuyWeapon={() => {}}
-        onBuyArcana={() => {}}
         onBuyUpgrade={() => {}}
         onBuyHeal={() => {}}
         onForgeWeapon={() => {}}
         onReroll={() => {}}
         onToggleLock={onToggleLock}
         onSellWeapon={onSell}
-        onPurgeArcana={onPurge}
         onReorderWeapon={() => {}}
         onLeave={() => {}}
       />
@@ -1355,8 +1204,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     expect(onToggleLock).toHaveBeenCalledWith('weapon', 0);
     fireEvent.press(shopView.getByTestId('spire-shop-belt-sell-chain-gang'));
     expect(onSell).toHaveBeenCalledWith('chain-gang');
-    fireEvent.press(shopView.getByTestId('spire-shop-purge-arcana-monochrome_pact'));
-    expect(onPurge).toHaveBeenCalledWith('monochrome_pact');
 
     // Reward screen also renders clash warning & Belt Synergy match strip
     const rewardView = render(
@@ -1377,8 +1224,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           ],
           weaponClaimed: false,
           weaponRerolled: false,
-          arcanaOptions: [],
-          arcanaClaimed: true,
           skillOptions: [],
           skillClaimed: true,
           isActBoss: false,
@@ -1387,8 +1232,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
         onClaimWeapon={() => {}}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimArcana={() => {}}
-        onSkipArcana={() => {}}
         onClaimSkill={() => {}}
         onSkipSkill={() => {}}
         onContinue={() => {}}
@@ -1396,32 +1239,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     );
     expect(rewardView.getByTestId('spire-draft-clash-0')).toBeTruthy();
     expect(rewardView.getByTestId('spire-draft-synergy-1')).toBeTruthy();
-
-    // Wandering Alchemist shows explicit preview + Accept / Decline buttons
-    const onResolveArcana = jest.fn();
-    const evView = render(
-      <SpireEvent
-        run={base}
-        eventState={{
-          eventId: 'wandering_alchemist',
-          resolved: true,
-          pendingArcanaOffer: 'glass_prism',
-          outcomeTitle: 'Arcana Offer · Glass Prism',
-          outcomeText: 'Inspect before binding!',
-        }}
-        onChoose={() => {}}
-        onPickWeapon={() => {}}
-        onPickSkill={() => {}}
-        onPickForge={() => {}}
-        onResolveArcana={onResolveArcana}
-        onLeave={() => {}}
-      />
-    );
-    expect(evView.getByTestId('spire-event-arcana-offer')).toBeTruthy();
-    fireEvent.press(evView.getByTestId('spire-event-arcana-decline'));
-    expect(onResolveArcana).toHaveBeenCalledWith(false);
-    fireEvent.press(evView.getByTestId('spire-event-arcana-accept'));
-    expect(onResolveArcana).toHaveBeenCalledWith(true);
   });
 
   it('displays clear Tier X/Y badges for Shop Upgrades and renders ZERO user-facing "Spire" copy across every Summit & Menu UI', () => {
@@ -1532,7 +1349,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
         run={{ ...baseRun, coins: 300, upgrades: { ...baseRun.upgrades, heavy_hitter: 1 } }}
         shop={{
           weapons: [{ weaponId: 'war-drum', level: 2, price: 65, sold: false }],
-          arcana: [{ arcanaId: 'tempo_surge', price: 75, sold: false }],
           upgrades: [
             { upgradeId: 'heavy_hitter', price: 65, sold: false },
             { upgradeId: 'evolution_lab', price: 80, sold: false, locked: true },
@@ -1546,7 +1362,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           rerolls: 0,
         }}
         onBuyWeapon={() => {}}
-        onBuyArcana={() => {}}
         onBuyUpgrade={() => {}}
         onBuyHeal={() => {}}
         onForgeWeapon={() => {}}
@@ -1590,7 +1405,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           onPickWeapon={() => {}}
           onPickSkill={() => {}}
           onPickForge={() => {}}
-          onResolveArcana={() => {}}
           onLeave={() => {}}
         />
       );
@@ -1601,7 +1415,7 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     const treasView = render(
       <SpireTreasure
         run={baseRun}
-        treasure={{ coins: 80, weaponOffer: { weaponId: 'war-drum', level: 2 }, arcanaOffer: 'tempo_surge', claimed: false }}
+        treasure={{ coins: 80, weaponOffer: { weaponId: 'war-drum', level: 2 }, claimed: false }}
         onClaim={() => {}}
         onLeave={() => {}}
       />
@@ -1625,8 +1439,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
             weaponOptions: [{ weaponId: 'war-drum', level: 3 }],
             weaponClaimed: false,
             weaponRerolled: false,
-            arcanaOptions: ['tempo_surge'],
-            arcanaClaimed: false,
             skillOptions: ['tabby-0-1'],
             skillClaimed: false,
             isActBoss: true,
@@ -1635,8 +1447,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimArcana={() => {}}
-          onSkipArcana={() => {}}
           onClaimSkill={() => {}}
           onSkipSkill={() => {}}
           onContinue={() => {}}
@@ -1732,8 +1542,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
         ],
         weaponClaimed: false,
         weaponRerolled: false,
-        arcanaOptions: [],
-        arcanaClaimed: true,
         skillOptions: [],
         skillClaimed: true,
         isActBoss: false,
@@ -1764,7 +1572,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
           { weaponId: 'echo-stone', level: 3, price: 70, sold: false, locked: false },
           { weaponId: 'snowball', level: 3, price: 52, sold: false, locked: true },
         ],
-        arcana: [],
         upgrades: [],
         healCost: 45,
         healAmount: 2,
@@ -1796,7 +1603,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
       treasure: {
         coins: 80,
         weaponOffer: { weaponId: 'echo-stone', level: 3 },
-        arcanaOffer: null,
         claimed: false,
       },
     };
@@ -1961,8 +1767,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
           ],
           weaponClaimed: false,
           weaponRerolled: false,
-          arcanaOptions: [],
-          arcanaClaimed: true,
           skillOptions: [],
           skillClaimed: true,
           isActBoss: false,
@@ -1971,8 +1775,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
         onClaimWeapon={onClaimReward}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimArcana={() => {}}
-        onSkipArcana={() => {}}
         onClaimSkill={() => {}}
         onSkipSkill={() => {}}
         onContinue={() => {}}
@@ -1996,7 +1798,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
         run={full}
         shop={{
           weapons: [{ weaponId: 'echo-stone', level: 3, price: 65, sold: false }],
-          arcana: [],
           upgrades: [],
           healCost: 45,
           healAmount: 2,
@@ -2007,7 +1808,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
           rerolls: 0,
         }}
         onBuyWeapon={onBuyShop}
-        onBuyArcana={() => {}}
         onBuyUpgrade={() => {}}
         onBuyHeal={() => {}}
         onForgeWeapon={() => {}}
@@ -2028,7 +1828,7 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
     const treasView = render(
       <SpireTreasure
         run={full}
-        treasure={{ coins: 80, weaponOffer: { weaponId: 'echo-stone', level: 3 }, arcanaOffer: null, claimed: false }}
+        treasure={{ coins: 80, weaponOffer: { weaponId: 'echo-stone', level: 3 }, claimed: false }}
         onClaim={onClaimTreas}
         onLeave={() => {}}
       />
@@ -2263,8 +2063,6 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
           weaponOptions: [{ weaponId: 'long-fuse', level: 2 }],
           weaponClaimed: false,
           weaponRerolled: false,
-          arcanaOptions: [],
-          arcanaClaimed: true,
           skillOptions: [],
           skillClaimed: true,
           isActBoss: false,
@@ -2273,8 +2071,6 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
         onClaimWeapon={() => {}}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimArcana={() => {}}
-        onSkipArcana={() => {}}
         onClaimSkill={() => {}}
         onSkipSkill={() => {}}
         onContinue={() => {}}
@@ -2376,8 +2172,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       ],
       weaponClaimed: false,
       weaponRerolled: false,
-      arcanaOptions: [],
-      arcanaClaimed: true,
       skillOptions: [],
       skillClaimed: true,
       isActBoss: false,
@@ -2390,8 +2184,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
         onClaimWeapon={onClaimWeapon}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimArcana={() => {}}
-        onSkipArcana={() => {}}
         onClaimSkill={() => {}}
         onSkipSkill={() => {}}
         onContinue={() => {}}
@@ -2408,8 +2200,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
         onClaimWeapon={onClaimWeapon}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimArcana={() => {}}
-        onSkipArcana={() => {}}
         onClaimSkill={() => {}}
         onSkipSkill={() => {}}
         onContinue={() => {}}
@@ -2463,7 +2253,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
         run={boughtRun}
         shop={boughtRun.shop!}
         onBuyWeapon={() => {}}
-        onBuyArcana={() => {}}
         onBuyUpgrade={() => {}}
         onBuyHeal={() => {}}
         onForgeWeapon={() => {}}

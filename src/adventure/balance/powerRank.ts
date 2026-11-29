@@ -1,5 +1,5 @@
 /**
- * Unified 1.00x+ Power Ranking Engine for NShapes (Weapons, Evolutions, Fighters, Arcana).
+ * Unified 1.00x+ Power Ranking Engine for NShapes (Weapons, Evolutions, Fighters).
  *
  * Pure TypeScript (zero React Native / UI / filesystem dependencies) so it can be reused
  * identically across CLI (`scripts/balance-power-rank.ts`), unit tests, and dev tools.
@@ -73,12 +73,6 @@ export const FIGHTER_COMPOSITE_WEIGHTS = {
   dummy160: 0.20,
 } as const;
 
-export const ARCANA_COMPOSITE_WEIGHTS = {
-  effectiveAvgSurv: 0.45,
-  effectiveExpert: 0.20,
-  shapley: 0.35,
-} as const;
-
 export const DIVERGENCE_THRESHOLDS = {
   minEffectiveN: 15,
   /** ~+25% / -20% live-vs-sim residual relative to category peers */
@@ -107,7 +101,7 @@ export const HUMAN_DROUGHT_GAP_THRESHOLDS = {
 
 // ─── Categories, Lenses & Shared Live-Telemetry Contract ─────────────────────
 
-export type PowerCategory = 'weapons' | 'evolutions' | 'fighters' | 'arcana';
+export type PowerCategory = 'weapons' | 'evolutions' | 'fighters';
 
 export type WeaponLens =
   | 'composite'
@@ -135,14 +129,12 @@ export type FighterLens =
   | 'gauntlet'
   | 'gauntletHuman'
   | 'gauntletSpire';
-export type ArcanaLens = 'composite' | 'effectiveAvg' | 'effectiveExpert' | 'shapley';
-export type AnyLens = WeaponLens | EvolutionLens | FighterLens | ArcanaLens;
+export type AnyLens = WeaponLens | EvolutionLens | FighterLens;
 
 export const CATEGORY_LENSES: Record<PowerCategory, readonly string[]> = {
   weapons: ['composite', 'inBuild', 'solo', 'pressure', 'shapley', 'gauntlet', 'gauntletHuman', 'gauntletSpire'],
   evolutions: ['composite', 'buildAround', 'ruleLift', 'weaponOutput', 'gauntlet', 'gauntletHuman', 'gauntletSpire'],
   fighters: ['composite', 'fullBuild', 'pressure160', 'dummy160', 'withWeapons90', 'gauntlet', 'gauntletHuman', 'gauntletSpire'],
-  arcana: ['composite', 'effectiveAvg', 'effectiveExpert', 'shapley'],
 };
 
 /**
@@ -171,7 +163,6 @@ export interface PostHogSignalsInput {
   weapons?: Readonly<Record<string, LiveItemSignalLike>> | readonly LiveItemSignalLike[];
   evolutions?: Readonly<Record<string, LiveItemSignalLike>> | readonly LiveItemSignalLike[];
   fighters?: Readonly<Record<string, LiveItemSignalLike>> | readonly LiveItemSignalLike[];
-  arcana?: Readonly<Record<string, LiveItemSignalLike>> | readonly LiveItemSignalLike[];
   byCategory?: Partial<
     Record<PowerCategory, Readonly<Record<string, LiveItemSignalLike>> | readonly LiveItemSignalLike[]>
   >;
@@ -245,23 +236,9 @@ export interface FighterEntryMeta {
   withWeapons90Mean: number;
   shapleyMult: number;
   topWeaponSynergies: { weaponId: string; affinity: number; totalLift: number }[];
-  topArcana: { arcanaId: string; affinity: number; effectiveLift: number }[];
 }
 
-export interface ArcanaEntryMeta {
-  kind: 'arcana';
-  numeral: string;
-  upside: string;
-  tradeoff: string;
-  foeHpScale: number;
-  effectiveLiftNovice: number;
-  effectiveLiftAvg: number;
-  effectiveLiftExpert: number;
-  survivalRateAvg: number;
-  shapleyMult: number;
-}
-
-export type EntryMeta = WeaponEntryMeta | EvolutionEntryMeta | FighterEntryMeta | ArcanaEntryMeta;
+export type EntryMeta = WeaponEntryMeta | EvolutionEntryMeta | FighterEntryMeta;
 
 export interface PowerRankEntry {
   rank: number;
@@ -442,12 +419,10 @@ const normalizeLens = (category: PowerCategory, requested?: string): string => {
   if (valid.includes(requested)) return requested;
   const low = requested.trim().toLowerCase();
   // Gauntlet lens aliases (weapons, evolutions, fighters)
-  if (category !== 'arcana') {
-    if (low === 'gauntlet' || low === 'gauntletavg' || low === 'gauntlet-avg') return 'gauntlet';
-    if (low === 'gauntlethuman' || low === 'gauntlet-human' || low === 'human') return 'gauntletHuman';
-    if (low === 'gauntletspire' || low === 'gauntlet-spire' || low === 'gauntletspirea20' || low === 'spire') {
-      return 'gauntletSpire';
-    }
+  if (low === 'gauntlet' || low === 'gauntletavg' || low === 'gauntlet-avg') return 'gauntlet';
+  if (low === 'gauntlethuman' || low === 'gauntlet-human' || low === 'human') return 'gauntletHuman';
+  if (low === 'gauntletspire' || low === 'gauntlet-spire' || low === 'gauntletspirea20' || low === 'spire') {
+    return 'gauntletSpire';
   }
   // Helpful aliases
   if (category === 'weapons' && (requested === 'soloLate' || requested === 'late')) return 'solo';
@@ -1050,12 +1025,6 @@ const buildFighterItems = (
     list.push(cell);
     cellsByFighter.set(cell.fighter, list);
   }
-  const arcanaByFighter = new Map<CharacterName, typeof analytics.arcanaSuite.fighterArcana>();
-  for (const fa of analytics.arcanaSuite.fighterArcana) {
-    const list = arcanaByFighter.get(fa.fighter) ?? [];
-    list.push(fa);
-    arcanaByFighter.set(fa.fighter, list);
-  }
 
   return analytics.fighterSuite.curves.map(c => {
     const shap = clampPos(shapByFighter.get(c.fighter) ?? 1);
@@ -1078,14 +1047,6 @@ const buildFighterItems = (
         weaponId: x.weaponId,
         affinity: roundN(x.affinity, 2),
         totalLift: roundN(x.totalLift, 2),
-      }));
-    const topArcana = [...(arcanaByFighter.get(c.fighter) ?? [])]
-      .sort((a, b) => b.affinity - a.affinity)
-      .slice(0, 2)
-      .map(x => ({
-        arcanaId: x.arcanaId,
-        affinity: roundN(x.affinity, 2),
-        effectiveLift: roundN(x.effectiveLift, 2),
       }));
 
     const gRow = gauntletByFighter.get(c.fighter);
@@ -1119,46 +1080,6 @@ const buildFighterItems = (
         withWeapons90Mean: roundN(withWeapons90, 3),
         shapleyMult: roundN(shap, 3),
         topWeaponSynergies,
-        topArcana,
-      },
-    };
-  });
-};
-
-const buildArcanaItems = (analytics: FullBalanceAtlasData): RawCategoryItem[] => {
-  const shapById = new Map(analytics.coveringSuite.arcanaShapley.map(s => [s.id, s.shapleyMult]));
-  return analytics.arcanaSuite.solo.map(a => {
-    const effAvg = clampPos(a.effectiveLiftAvg);
-    const effAvgSurv = clampPos(effAvg * (0.7 + 0.3 * Math.min(1, Math.max(0, a.survivalRateAvg))));
-    const effExp = Math.max(0.2, a.effectiveLiftExpert);
-    const shap = clampPos(shapById.get(a.id) ?? 1);
-
-    const composite =
-      Math.pow(effAvgSurv, ARCANA_COMPOSITE_WEIGHTS.effectiveAvgSurv) *
-      Math.pow(effExp, ARCANA_COMPOSITE_WEIGHTS.effectiveExpert) *
-      Math.pow(shap, ARCANA_COMPOSITE_WEIGHTS.shapley);
-
-    return {
-      id: a.id,
-      name: a.name,
-      category: 'arcana',
-      lensRaw: {
-        composite,
-        effectiveAvg: effAvg,
-        effectiveExpert: effExp,
-        shapley: shap,
-      },
-      meta: {
-        kind: 'arcana',
-        numeral: a.numeral,
-        upside: a.upside,
-        tradeoff: a.tradeoff,
-        foeHpScale: a.foeHpScale,
-        effectiveLiftNovice: roundN(a.effectiveLiftNovice, 3),
-        effectiveLiftAvg: roundN(a.effectiveLiftAvg, 3),
-        effectiveLiftExpert: roundN(a.effectiveLiftExpert, 3),
-        survivalRateAvg: roundN(a.survivalRateAvg, 3),
-        shapleyMult: roundN(shap, 3),
       },
     };
   });
@@ -1187,12 +1108,10 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
   const weaponItems = buildWeaponItems(input.snapshot, input.analytics, gauntlet);
   const { items: evoItems, medianChassisLift } = buildEvolutionItems(input.snapshot, input.analytics, gauntlet);
   const fighterItems = buildFighterItems(input.analytics, gauntlet);
-  const arcanaItems = buildArcanaItems(input.analytics);
 
   const wLens = normalizeLens('weapons', input.lenses?.weapons);
   const eLens = normalizeLens('evolutions', input.lenses?.evolutions);
   const fLens = normalizeLens('fighters', input.lenses?.fighters);
-  const aLens = normalizeLens('arcana', input.lenses?.arcana);
 
   const weapons = buildCategoryRanking(
     'weapons',
@@ -1226,23 +1145,12 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
     soloTester,
     eraContext
   );
-  const arcana = buildCategoryRanking(
-    'arcana',
-    aLens,
-    arcanaItems,
-    extractSignalsMap(input.posthog, 'arcana'),
-    priorK,
-    mode,
-    soloTester,
-    eraContext
-  );
 
-  const categories: Record<PowerCategory, CategoryRanking> = { weapons, evolutions, fighters, arcana };
+  const categories: Record<PowerCategory, CategoryRanking> = { weapons, evolutions, fighters };
   const hasLiveData =
     weapons.liveObservedCount +
       evolutions.liveObservedCount +
-      fighters.liveObservedCount +
-      arcana.liveObservedCount >
+      fighters.liveObservedCount >
     0;
 
   // Global & per-item divergence alerts
@@ -1359,7 +1267,6 @@ export interface RenderMarkdownOptions {
   bottom?: number;
   role?: WeaponRole;
   includeAllEvolutions?: boolean;
-  includeArcana?: boolean;
   includeMethodology?: boolean;
 }
 
@@ -1396,8 +1303,7 @@ export const renderPowerRankMarkdown = (
 ): string => {
   const out: string[] = [];
   const row = (cells: (string | number)[]) => out.push(`| ${cells.join(' | ')} |`);
-  const cats: readonly PowerCategory[] =
-    opts.categories ?? (opts.includeArcana ? ['weapons', 'evolutions', 'fighters', 'arcana'] : ['weapons', 'evolutions', 'fighters']);
+  const cats: readonly PowerCategory[] = opts.categories ?? ['weapons', 'evolutions', 'fighters'];
   const includeAllEvos = opts.includeAllEvolutions ?? true;
   const includeMethodology = opts.includeMethodology ?? true;
 
@@ -1470,7 +1376,7 @@ export const renderPowerRankMarkdown = (
     const droughtAlerts = report.alerts.filter(
       a => a.kind === 'HUMAN_DROUGHT_GAP' && catSet.has(a.category)
     );
-    const gauntletCats = cats.filter((c): c is 'weapons' | 'evolutions' | 'fighters' => c !== 'arcana');
+    const gauntletCats: readonly PowerCategory[] = cats;
     const highlightRows: {
       cat: PowerCategory;
       name: string;
@@ -1680,38 +1586,12 @@ export const renderPowerRankMarkdown = (
     out.push(
       '',
       '> **Fighter simulation nuances & data gaps to keep in mind:**',
-      '> - **Full-build compression:** Inside a maxed 5-weapon + 2-Arcana + Synergy-Graph build (`fullBuild` lens), weapons & Synergy hooks carry most endgame output, compressing fighters into a tighter spread than unarmed benches.',
+      '> - **Full-build compression:** Inside a maxed 5-weapon + Synergy-Graph build (`fullBuild` lens), weapons & Synergy hooks carry most endgame output, compressing fighters into a tighter spread than unarmed benches.',
       '> - **90★ vs 160★ capstone jump:** `fighterSuite.cells` evaluates with-weapon performance at 90★ (below the World 4 `SEALED_AT` capstone gate), whereas `dummy160`, `pressure160`, and `fullBuild` include sealed capstones.',
       '> - **Speed-vs-survival tradeoffs:** Fast combo fighters can lead unarmed Pressure damage on 3-trait boards while paying a survival penalty or dipping on slower 5-trait boards.',
       '> - **Current fighter sim gaps:** `balance-snapshot.json` does not yet track fighters, and `fighterSuite.curves` runs average-bot only (unarmed). Live PostHog data with Simpson-adjusted win/DPM deltas & real-enemy `gauntletHuman` rankings are essential alongside dummy lenses.',
       ''
     );
-  }
-
-  // ── ARCANA (OPTIONAL) ─────────────────────────────────────────────────────
-  if (cats.includes('arcana')) {
-    const cr = report.categories.arcana;
-    const { shown } = sliceEntries(cr.entries, opts.top, opts.bottom);
-    out.push(`## Arcana (${cr.count} · Lens: \`${cr.lens}\`)`, '');
-    const liveHeaders = report.hasLiveData ? ['Sim', 'Live', '95% CI', 'Fights (Tier)', 'Fun 👍', 'Flags'] : [];
-    row(['#', 'Arcana', 'Power', 'Added', 'Avg Eff Lift', 'Expert Lift', 'Surv', 'Shapley', 'Foe HP', ...liveHeaders]);
-    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', ...liveHeaders.map(() => '---')]);
-    for (const e of shown) {
-      const m = e.meta as ArcanaEntryMeta;
-      row([
-        e.rank,
-        `${m.numeral} ${e.name}`,
-        `**${fx(e.powerMult)}**`,
-        fx(e.addedMult),
-        `×${m.effectiveLiftAvg.toFixed(2)}`,
-        `×${m.effectiveLiftExpert.toFixed(2)}`,
-        fpct(m.survivalRateAvg),
-        `${fx(e.subLenses.shapley)} (${m.shapleyMult.toFixed(2)})`,
-        `×${m.foeHpScale.toFixed(2)}`,
-        ...(report.hasLiveData ? renderLiveColumns(e) : []),
-      ]);
-    }
-    out.push('');
   }
 
   if (includeMethodology) {

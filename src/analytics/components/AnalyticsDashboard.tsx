@@ -55,13 +55,12 @@ const TABS: { id: DashboardTab; label: string; icon: IconName }[] = [
   { id: 'posthog', label: 'PostHog', icon: 'delapouite/pie-chart' },
 ];
 
-export type BalanceTabKey = 'weapons' | 'fighters' | 'evolutions' | 'arcana';
+export type BalanceTabKey = 'weapons' | 'fighters' | 'evolutions';
 
 const BALANCE_CATEGORIES: { id: BalanceTabKey; label: string }[] = [
   { id: 'weapons', label: 'Weapons' },
   { id: 'fighters', label: 'Fighters' },
   { id: 'evolutions', label: 'Evolutions' },
-  { id: 'arcana', label: 'Arcana' },
 ];
 
 const EVO_SLOT_LABELS = ['Evo A', 'Evo B', 'Evo C'] as const;

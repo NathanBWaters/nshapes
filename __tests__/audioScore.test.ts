@@ -455,7 +455,7 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(80);
+    expect(Object.keys(EVENT_CUE).length).toBe(79);
     expect('catalyst_spawn' in EVENT_CUE).toBe(false);
     expect(EVENT_CUE.evo_almost).toBe('evoAlmost');
     expect(EVENT_CUE.evo_progress).toBe('evoProgress');
@@ -1041,7 +1041,7 @@ describe('[AU-14] & [AU-15] pitch folding, FM Nyquist safety & phone-speaker mas
         band.cue('star', { amount: 3 });
         band.cue('keyFound');
         band.cue('friendRescued');
-        band.cue('arcanaGain');
+        band.cue('boonGain');
         band.cue('catalyst');
         band.cue('evoAlmost');
         band.cue('evoProgress', { amount: 0.9 });
@@ -1307,11 +1307,11 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
       expect(chip.sfxTiers.C?.gain.value).toBeCloseTo(SFX_TIER_GAINS.C, 4);
       expect(chip.sfxDuckGain).not.toBeNull();
 
-      // Every cue has an explicit priority tier (including new evolution & Arcana cues) and monotonic payout gains
+      // Every cue has an explicit priority tier (including evolution & boon cues) and monotonic payout gains
       for (const name of CUE_NAMES) expect(['S', 'A', 'B', 'C']).toContain(CUE_TIER[name]);
       expect(CUE_TIER.evoAlmost).toBe('A');
       expect(CUE_TIER.evoCharge).toBe('B');
-      expect(CUE_TIER.arcanaGain).toBe('B');
+      expect(CUE_TIER.boonGain).toBe('B');
       expect(CUE_TIER.catalyst).toBe('B');
       expect(CUE_TIER.evoProgress).toBe('C');
       expect(CUE_TIER.evoEnd).toBe('C');

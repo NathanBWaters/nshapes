@@ -414,7 +414,7 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     const lv1T4 = getArmoryWeapon('crystal-orb', { 'crystal-orb': { level: 1, tuning: { maxHints: 4 } } })!;
     expect(lv1T4.effects.maxHints).toBe(4);
     expect(lv1T4.effects.hints).toBe(4);
-    const save = { ...createMaxedSave(), charms: ['crystal-orb'], skillNodes: {}, equippedArcana: [], upgrades: {}, weaponTuning: { 'crystal-orb': { maxHints: 4 } } };
+    const save = { ...createMaxedSave(), charms: ['crystal-orb'], skillNodes: {}, upgrades: {}, weaponTuning: { 'crystal-orb': { maxHints: 4 } } };
     const lv1Build = { 'crystal-orb': { level: 1, tuning: { maxHints: 4 } } };
     const highRoll = startingLoadout(testLevel({ rules: { startingHints: 0 } }), save, new Set(['hearts', 'gear', 'hints']), () => 0.1, { weaponBuilds: lv1Build });
     const lowRoll = startingLoadout(testLevel({ rules: { startingHints: 0 } }), save, new Set(['hearts', 'gear', 'hints']), () => 0.9, { weaponBuilds: lv1Build });

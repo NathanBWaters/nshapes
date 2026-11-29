@@ -1,7 +1,7 @@
 /**
  * Canonical Weapon Catalog, Entropy PRNG, Whole-Stat Determinism, Role Sharpening,
- * Arcana Kiss-Curse, and Growth Watch Integrity Tests
- * ([TP-10], [GP-19], [GP-11], [GP-15], [GP-09]).
+ * and Growth Watch Integrity Tests
+ * ([TP-10], [GP-19], [GP-11], [GP-09]).
  */
 import { FREE_PLAY_ONLY_DEFINITIONS, LEGACY_WEAPON_RARITY, SHARED_WEAPONS, WEAPONS } from '@/utils/gameDefinitions';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
@@ -26,8 +26,7 @@ import { hasWeaponGuide } from '@/adventure/data/weaponGuide';
 import { hasWeaponRole } from '@/adventure/data/weaponRoles';
 import { hasWeaponVoice } from '@/audio/voices';
 import { BALANCE_TARGETS } from '@/adventure/balance/targets';
-import { ARCANA, arcanaRules, combineArcana, type ExtendedArcanaRules } from '@/adventure/data/arcana';
-import { resolveWholeStats, startingLoadout } from '@/adventure/loadout';
+import { resolveWholeStats } from '@/adventure/loadout';
 import {
   ENTROPY_JITTER_FRACTION,
   createProcAccumulator,
@@ -259,63 +258,6 @@ describe('[GP-11] Role sharpening & utility purity', () => {
     expect(BALANCE_TARGETS.soloLate.tempo[0]).toBe(0.95);
     expect(BALANCE_TARGETS.inBuild[0]).toBe(1.06);
     expect(BALANCE_TARGETS.evoRuleLift[0]).toBe(1.05);
-  });
-});
-
-describe('[GP-15] Arcana Kiss-Curse structural tradeoffs', () => {
-  it('removes all flat damageScale padding and generic foeHpScale curses from all 8 Arcana', () => {
-    expect(ARCANA).toHaveLength(8);
-    for (const a of ARCANA) {
-      const rules = a.rules as ExtendedArcanaRules;
-      expect(rules.damageScale).toBeUndefined();
-      expect(rules.foeHpScale).toBeUndefined();
-    }
-  });
-
-  it('combines all new structural flags cleanly through combineArcana', () => {
-    const combined = combineArcana([
-      arcanaRules('glass_prism'),
-      arcanaRules('overkill_harvest'),
-      arcanaRules('scholars_gambit'),
-      arcanaRules('catalyst_resonance'),
-      arcanaRules('tempo_surge'),
-    ]);
-    expect(combined.noHeal).toBe(true);
-    expect(combined.powerCardBonusOverride).toBe(10);
-    expect(combined.zeroBaseSetCoins).toBe(true);
-    expect(combined.overkillCarryPct).toBe(0.5);
-    expect(combined.charmSlotDelta).toBe(-1);
-    expect(combined.levelUpBaseDamageBonus).toBe(6);
-    expect(combined.nonEvolvedDamageScale).toBe(0.8);
-    expect(combined.setComboBonus).toBe(1);
-  });
-
-  it("enforces Scholar's Gambit charmSlotDelta (-1) in startingLoadout", () => {
-    const level = testLevel({ foes: [{ name: 'Dummy', hp: 100 }] });
-    const charms = ['blast-powder', 'flint-spark', 'echo-stone', 'war-drum'];
-    const baseSave = {
-      ...createMaxedSave(),
-      stars: {}, // 3 base + 1 Charm Belt = 4 slots before boss unlocks
-      upgrades: { charm_belt: 1 },
-      armory: charms,
-      charms,
-      equippedArcana: [] as ('scholars_gambit')[],
-      unlockedArcana: ['scholars_gambit'] as ('scholars_gambit')[],
-    };
-    const withoutGambit = startingLoadout(level, { ...baseSave, equippedArcana: [] });
-    const withGambit = startingLoadout(level, { ...baseSave, equippedArcana: ['scholars_gambit'] });
-
-    expect(withoutGambit.charmSlots).toBe(4);
-    expect(withoutGambit.weapons).toHaveLength(4);
-    expect(withGambit.charmSlots).toBe(3);
-    expect(withGambit.weapons).toHaveLength(3);
-
-    // With W1 (1-10) + W2 (2-10) + Charm Belt = 6 slots -> 5 slots under Scholar's Gambit
-    const sixCharms = ['blast-powder', 'flint-spark', 'echo-stone', 'war-drum', 'rally-horn', 'magnet'];
-    const fullSave = { ...createMaxedSave(), charms: sixCharms, equippedArcana: ['scholars_gambit'] as ('scholars_gambit')[] };
-    const fullWithGambit = startingLoadout(level, fullSave);
-    expect(fullWithGambit.charmSlots).toBe(5);
-    expect(fullWithGambit.weapons).toHaveLength(5);
   });
 });
 

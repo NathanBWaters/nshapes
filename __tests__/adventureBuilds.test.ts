@@ -9,7 +9,7 @@
  *   - every weapon on its own, and representative per-weapon timed evolutions;
  *   - every fighter's full skill tree with the best single weapons and
  *     top evolved weapons;
- *   - a spread of random endgame builds (fighter, full tree, charms, evolutions, Arcana).
+ *   - a spread of random endgame builds (fighter, full tree, charms, evolutions).
  * "Broken" means far ahead of the field (limits below), not merely strong.
  *
  * The last block checks the other end (docs/balance-philosophy.md): no
@@ -36,10 +36,9 @@ import { weaponStatLines, MAX_TUNING_TIER, MAX_WEAPON_LEVEL } from '@/adventure/
 import { skillTreeOf, TREE_BUDGET, SEALED_AT } from '@/adventure/data/skillTrees';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { beltSynergyOverlap } from '@/adventure/data/synergy';
-import { ARCANA, arcanaRules } from '@/adventure/data/arcana';
 import { PARTNER_WEAPONS } from '@/adventure/balance/targets';
 import { getFeaturesForLevel } from '@/adventure/loadout';
-import type { AdventureSave, ArcanaId, LevelDef } from '@/adventure/types';
+import type { AdventureSave, LevelDef } from '@/adventure/types';
 import type { CharacterName } from '@/types';
 
 const RUNS = 6;
@@ -101,7 +100,6 @@ const endgameSave = (): AdventureSave => {
     upgrades: {},
     skillNodes: {},
     charms: [],
-    equippedArcana: [],
     equippedEvolutions: {},
     legacyWeaponTiers,
     weaponTuning,
@@ -285,20 +283,11 @@ describe('no broken builds (endgame weapons on a training dummy)', () => {
     for (const b of bestBuilds) expect(b).toBeLessThanOrEqual(mid * LIMITS.fighterVsField);
   }, 180_000);
 
-  it('random endgame builds (fighter, full tree, charms, evolutions, Arcana): none runs far ahead of the rest', () => {
+  it('random endgame builds (fighter, full tree, charms, evolutions): none runs far ahead of the rest', () => {
     const builds = Array.from({ length: 30 }, (_, i) => {
       const rng = createRng(500 + i);
       const fighter = rng.pick(SAVE.unlockedFighters);
       const slots = 3 + Math.floor(rng.next() * 4);
-      const arcanaCount = Math.floor(rng.next() * 4);
-      const arcana: ArcanaId[] = [];
-      for (const aId of rng.shuffle(ARCANA.map(a => a.id))) {
-        if (arcana.length >= arcanaCount) break;
-        // Never pair contradictory monochrome_pact + prismatic_fever
-        if (aId === 'monochrome_pact' && arcana.includes('prismatic_fever')) continue;
-        if (aId === 'prismatic_fever' && arcana.includes('monochrome_pact')) continue;
-        arcana.push(aId);
-      }
       const stars: Record<string, number> = {
         ...(slots >= 4 ? { '1-10': 1 } : {}),
         ...(slots >= 5 ? { '2-10': 1 } : {}),
@@ -307,15 +296,13 @@ describe('no broken builds (endgame weapons on a training dummy)', () => {
         ...SAVE,
         stars,
         selectedFighter: fighter,
-        upgrades: { ...(slots >= 6 ? { charm_belt: 1 } : {}), tarot_deck: 2 },
+        upgrades: { ...(slots >= 6 ? { charm_belt: 1 } : {}) },
         skillNodes: { [fighter]: buyTree(fighter, TREE_BUDGET, 'spread', rng) },
-        equippedArcana: arcana,
       };
       const charms = chooseCharms(save, rng);
       const equippedEvolutions = chooseEquippedEvolutions(save, charms, rng);
-      const hpScale = arcanaRules(arcana).foeHpScale ?? 1;
       const m = measure({ ...save, charms, equippedEvolutions });
-      return { label: `${fighter} [${charms.join(', ')}] {${arcana.join(', ')}}`, dps: m.dps / hpScale, evolutions: m.evolutions };
+      return { label: `${fighter} [${charms.join(', ')}]`, dps: m.dps, evolutions: m.evolutions };
     });
     const mid = median(builds.map(b => b.dps));
     const sorted = [...builds].sort((a, b) => b.dps - a.dps);

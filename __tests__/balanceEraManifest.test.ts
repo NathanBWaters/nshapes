@@ -157,7 +157,6 @@ describe('balanceEras manifest & semver helpers', () => {
     expect(Object.keys(fp.items.weapons).length).toBe(64);
     expect(Object.keys(fp.items.evolutions).length).toBe(192);
     expect(Object.keys(fp.items.fighters).length).toBe(6);
-    expect(Object.keys(fp.items.arcana).length).toBe(8);
     expect(Object.keys(fp.items.levels).length).toBeGreaterThanOrEqual(55);
 
     const checkCurrent = validateManifestIntegrity(BALANCE_ERA_MANIFEST, PKG_VERSION, REPO_ROOT);

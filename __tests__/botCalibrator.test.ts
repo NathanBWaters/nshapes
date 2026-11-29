@@ -191,7 +191,7 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
 
   it('keeps BOTS.average bit-for-bit deterministic and activates lognormal + cognitive load + parry override when set', () => {
     const level = getLevel('2-5');
-    const save = { ...createMaxedSave(), charms: ['blast-powder', 'mending-charm'], skillNodes: {}, equippedArcana: [] };
+    const save = { ...createMaxedSave(), charms: ['blast-powder', 'mending-charm'], skillNodes: {} };
 
     // BOTS.average with explicit undefined optional fields produces identical state
     const r1 = simulateRun(level, save, BOTS.average, 12345, undefined, { skipPicks: true });

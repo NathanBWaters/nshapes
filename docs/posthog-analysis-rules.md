@@ -14,7 +14,7 @@ Every `fight_ended` event carries `app_version` (from `package.json`, present si
 3. **Hierarchical Validity Floor (`getMinValidVersion`):** Each item's valid-from boundary is the maximum of:
    - Latest **global** combat mechanics reset (`invalidated.global: true`)
    - Latest **mode** reset matching the analyzed mode (`invalidated.modes`)
-   - Latest **category** reset (`weapons`, `evolutions`, `fighters`, `arcana`, `levels`)
+   - Latest **category** reset (`weapons`, `evolutions`, `fighters`, `levels`)
    - Latest **item-specific** tweak (`invalidated[category]` containing that item ID)
 4. **Granular Preservation:** When a future patch tweaks only 1 weapon or 2 evolution recipes, **only those items** advance their `minValidVersion` — untouched items retain valid live telemetry from earlier versions within the same global era.
 
@@ -39,12 +39,12 @@ Every `fight_ended` event carries `app_version` (from `package.json`, present si
 
 `src/analytics/balanceFingerprints.ts` computes a **hybrid fingerprint**:
 - **Engine & Global Rule Files (33 hashes):** SHA-256 of combat-math engine files (`adventure/engine/*`, `adventure/rules/engine.ts`, `spire/data/*`, `spire/engine/*`, `utils/{weaponEffects,matchResolution,gameConfig,enemyEffects,enemyFactory}.ts`) plus global constants (`DEFAULT_PLAYER_STATS`, `POWER_KNEE/TAIL/SHARE`, `TREE_BUDGET`, etc.).
-- **Per-Item Canonical Mechanical Hashes:** Structural hashes of every weapon (64), evolution (208), fighter + passive tuning + skill tree (6), Arcana (8), and campaign level (59), **stripping cosmetic text** (`name`, `description`, `flavor`, `icon`, `callout`, `taunt`, `pos`).
+- **Per-Item Canonical Mechanical Hashes:** Structural hashes of every weapon (64), evolution (192), fighter + passive tuning + skill tree (6), and campaign level (59), **stripping cosmetic text** (`name`, `description`, `flavor`, `icon`, `callout`, `taunt`, `pos`).
 
 Cosmetic edits (UI, motion, audio, `weaponGuide.ts`, story text, flavor copy) **never** trigger false alarms.
 
 ### When You Change Balance
-1. Edit the weapon, evolution, fighter, Arcana, level, or combat engine file.
+1. Edit the weapon, evolution, fighter, level, or combat engine file.
 2. Record the new Balance Era in one command:
    ```bash
    # Auto-detects global / mode / category / exact item IDs and bumps package.json patch version:
@@ -95,8 +95,8 @@ Applied identically in `filterFightEvents()` (`src/analytics/posthogRules.ts`) a
    - An evolution can only be forged if the player survived long enough to match a Catalyst.
    - Forged evolutions are therefore benchmarked **strictly within the Catalyst cohort (`evolutions > 0`)**, never against all fights (which include early losses before any Catalyst could spawn).
 4. **Co-Occurrence De-Biasing (L2 Ridge Regression):**
-   - Players hold 3–6 weapons simultaneously plus a Fighter and Arcana. Naive averages let passenger weapons freeload on S-tier carries.
-   - When valid decided fights `N >= 80` (and `>= 40` in the evolution cohort), `analyzePostHogForBalance` fits a weighted L2-regularized Ridge regression (Cholesky SPD solver, `λ = 8`) on held weapons + fighter + Arcana + build-size (`weapon_count`) and player-speed (`ln(median_find_ms)`) covariates, preferring de-biased `ridgeWinDelta` / `ridgeLogDpmDelta` for items with `>= 10` fights.
+   - Players hold 3–6 weapons simultaneously plus a Fighter. Naive averages let passenger weapons freeload on S-tier carries.
+   - When valid decided fights `N >= 80` (and `>= 40` in the evolution cohort), `analyzePostHogForBalance` fits a weighted L2-regularized Ridge regression (Cholesky SPD solver, `λ = 8`) on held weapons + fighter + build-size (`weapon_count`) and player-speed (`ln(median_find_ms)`) covariates, preferring de-biased `ridgeWinDelta` / `ridgeLogDpmDelta` for items with `>= 10` fights.
 
 ---
 

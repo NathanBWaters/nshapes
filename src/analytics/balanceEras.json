@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E18",
-  "currentAppVersion": "0.1.198",
+  "currentEraId": "E19",
+  "currentAppVersion": "0.1.202",
   "eras": [
     {
       "id": "E0",
@@ -19,7 +19,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ],
         "weapons": [
@@ -53,7 +52,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -91,7 +89,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -113,7 +110,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ],
         "weapons": [
@@ -139,7 +135,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -187,15 +182,11 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ],
         "evolutions": [
           "stockpile",
           "prism-burst"
-        ],
-        "arcana": [
-          "tempo_surge"
         ]
       }
     },
@@ -216,7 +207,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -238,7 +228,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -260,7 +249,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -282,7 +270,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -304,7 +291,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -326,7 +312,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -348,7 +333,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -383,7 +367,6 @@
           "weapons",
           "evolutions",
           "fighters",
-          "arcana",
           "levels"
         ]
       }
@@ -400,15 +383,36 @@
           "4-2E"
         ]
       }
+    },
+    {
+      "id": "E19",
+      "minVersion": "0.1.202",
+      "date": "2026-11-29",
+      "commit": "156f968",
+      "summary": "Remove Arcana system across Adventure, Starfall Summit, balance, and analytics; tune Corgi Summit starter kit",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "e141a701a9c4f126",
-      "src/adventure/engine/run.ts": "372d9a1151a2987b",
-      "src/adventure/engine/fight.ts": "2d506b042c5447be",
+      "src/adventure/engine/run.ts": "3cc0fa08707ddc87",
+      "src/adventure/engine/fight.ts": "7d5ec42f624bf51f",
       "src/adventure/engine/gear.ts": "b44cb3210f56c564",
-      "src/adventure/engine/evolutions.ts": "779919e0a165f89b",
+      "src/adventure/engine/evolutions.ts": "da32e0e9607eae92",
       "src/adventure/engine/growth.ts": "ac5c9db666145f63",
       "src/adventure/engine/hazards.ts": "b0141983cc26629a",
       "src/adventure/engine/parry.ts": "781e1d49bbc28f08",
@@ -418,12 +422,12 @@
       "src/adventure/engine/dealer.ts": "6d9cc81e10190b79",
       "src/adventure/engine/surge.ts": "aed87335fa5842c7",
       "src/adventure/rules/engine.ts": "eb84f5840798f976",
-      "src/adventure/loadout.ts": "2c2fe192b1057fff",
+      "src/adventure/loadout.ts": "2d5691981dfcfd37",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
-      "src/adventure/data/rules.ts": "3c7ae441e8fb470e",
+      "src/adventure/data/rules.ts": "83662ebea77d39a1",
       "src/adventure/data/parry.ts": "29c958ed3611d768",
       "src/adventure/data/weaponStats.ts": "7f677f7e27b6819b",
-      "src/adventure/data/upgrades.ts": "a114b5cf64d6308f",
+      "src/adventure/data/upgrades.ts": "c54bc6d78c32b7d4",
       "src/adventure/data/armory.ts": "e6b2b20c3a2ab57c",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
       "src/utils/weaponEffects.ts": "24db417dfe9ac8db",
@@ -432,10 +436,10 @@
       "src/utils/enemyEffects.ts": "7ff4007deb4b33e2",
       "src/utils/enemyFactory.ts": "9781e2cd1b890975",
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
-      "src/spire/data/encounters.ts": "73df814c5d2a8e24",
-      "src/spire/data/events.ts": "578bc854e58b2589",
-      "src/spire/engine/bridge.ts": "ff42f72c0727a86b",
-      "src/spire/engine/runState.ts": "e4c9755c76821277",
+      "src/spire/data/encounters.ts": "62db95e2f67aa668",
+      "src/spire/data/events.ts": "28d503554b0b6547",
+      "src/spire/engine/bridge.ts": "595b4a5966ab4bcc",
+      "src/spire/engine/runState.ts": "f46a889dd0e4b8e0",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {
@@ -706,16 +710,6 @@
         "Orange Tabby": "87b060247f7c5e8a",
         "Pelican": "8c7ff13e4e9c3e16",
         "Sly Fox": "572a3c63b551f3d0"
-      },
-      "arcana": {
-        "catalyst_resonance": "1b09af7894d46991",
-        "controlled_burn": "366760e5a9fae1e2",
-        "glass_prism": "a1d36a0d6530e018",
-        "monochrome_pact": "fe3889d3cad5f81e",
-        "overkill_harvest": "f1c44547a0da3510",
-        "prismatic_fever": "113f64e534c1b80e",
-        "scholars_gambit": "8094dadc01b35752",
-        "tempo_surge": "5ddbe90d281cb7f3"
       },
       "levels": {
         "1-1": "ed3a66903905ff73",

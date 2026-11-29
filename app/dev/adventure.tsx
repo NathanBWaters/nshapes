@@ -4,13 +4,12 @@ import { useLocalSearchParams, router } from 'expo-router';
 import type { CharacterName } from '@/types';
 import AdventureMode from '@/adventure/AdventureMode';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
-import { ARCANA } from '@/adventure/data/arcana';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { LEVELS } from '@/adventure/data/levels';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { createMaxedSave, createNewSave, createSaveBefore } from '@/adventure/progress';
-import type { AdventureSave, ArcanaId } from '@/adventure/types';
+import type { AdventureSave } from '@/adventure/types';
 
 /**
  * Dev Adventure Page (/dev/adventure)
@@ -21,7 +20,6 @@ import type { AdventureSave, ArcanaId } from '@/adventure/types';
  * - ?save=before:1-4 — ★★★ on every main level before 1-4, so 1-4 is next (any main level id works)
  * - ?level=5-4   — jump straight into a live fight for that level id
  * - ?weapons=a,b — equip exact Armory weapon ids (ensures armory, World boss slots & charm_belt capacity)
- * - ?arcana=a,b  — equip exact Arcana ids (ensures unlockedArcana & tarot_deck capacity)
  * - ?fighter=Sly+Fox — pick starting fighter
  * - ?seed=4242   — deterministic fight seed (with ?level=...)
  * - ?keys=ready  — with save=before:X-Y, leave reached Golden Rescue Keys unclaimed on the map
@@ -34,7 +32,6 @@ export default function DevAdventure() {
     save?: string;
     level?: string;
     weapons?: string;
-    arcana?: string;
     fighter?: string;
     seed?: string;
     keys?: string;
@@ -71,7 +68,7 @@ export default function DevAdventure() {
   const devLevelId = params.level && LEVELS.some(l => l.id === params.level) ? params.level : undefined;
   const devSeed = params.seed !== undefined && Number.isFinite(Number(params.seed)) ? Number(params.seed) : undefined;
 
-  if (initialSave && (params.weapons !== undefined || params.arcana !== undefined || params.fighter)) {
+  if (initialSave && (params.weapons !== undefined || params.fighter)) {
     const next: AdventureSave = { ...initialSave };
     if (params.fighter) {
       const match = FIGHTERS.find(f => f.name === params.fighter);
@@ -99,19 +96,6 @@ export default function DevAdventure() {
       if (list.length >= 6) {
         const beltMax = UPGRADES.find(u => u.id === 'charm_belt')?.costs.length ?? 1;
         next.upgrades = { ...next.upgrades, charm_belt: Math.max(next.upgrades.charm_belt ?? 0, beltMax) };
-      }
-    }
-    if (params.arcana !== undefined) {
-      const validArcana = new Set<string>(ARCANA.map(a => a.id));
-      const list = params.arcana
-        .split(',')
-        .map(s => s.trim())
-        .filter((id): id is ArcanaId => validArcana.has(id));
-      next.unlockedArcana = [...new Set([...next.unlockedArcana, ...list])];
-      next.equippedArcana = list;
-      if (list.length > 1) {
-        const deckMax = UPGRADES.find(u => u.id === 'tarot_deck')?.costs.length ?? 2;
-        next.upgrades = { ...next.upgrades, tarot_deck: Math.min(deckMax, Math.max(next.upgrades.tarot_deck ?? 0, list.length - 1)) };
       }
     }
     initialSave = next;

@@ -2,10 +2,8 @@ import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import type { CharacterName } from '@/types';
-import { ARCANA } from '@/adventure/data/arcana';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { FIGHTERS } from '@/adventure/data/fighters';
-import type { ArcanaId } from '@/adventure/types';
 import SpireMode from '@/spire/components/SpireMode';
 import { SPIRE_WEAPON_POOL } from '@/spire/data/encounters';
 import { generateActMap } from '@/spire/engine/mapGen';
@@ -22,7 +20,6 @@ import type { SpireNodeKind, SpireRun } from '@/spire/types';
  * - ?room=shop|campfire|event|treasure — jump directly into a specific room
  * - ?fullBelt=true    — populate all 6 weapon slots to test 6/6 swap UX
  * - ?weapons=a,b,...  — equip exact weapon ids (up to 6)
- * - ?arcana=a,b       — equip exact Arcana ids
  * - ?evo=true         — boost evolution charge speed & duration so Evolutions ignite quickly
  * - ?fighter=Sly+Fox  — fighter name (default Orange Tabby)
  * - ?ascension=0..20  — ascension tier (default 0)
@@ -37,7 +34,6 @@ export default function DevSummit() {
     room?: string;
     fullBelt?: string;
     weapons?: string;
-    arcana?: string;
     evo?: string;
     fighter?: string;
     ascension?: string;
@@ -102,14 +98,6 @@ export default function DevSummit() {
       const weaponLevels: Record<string, number> = {};
       for (const id of weapons) weaponLevels[id] = run.weaponLevels[id] ?? 2;
       run = { ...run, weapons, weaponLevels };
-    }
-    if (params.arcana) {
-      const validArcana = new Set<string>(ARCANA.map(a => a.id));
-      const arcana = params.arcana
-        .split(',')
-        .map(s => s.trim())
-        .filter((id): id is ArcanaId => validArcana.has(id));
-      if (arcana.length > 0) run = { ...run, arcana };
     }
     if (params.evo === 'true') {
       run = { ...run, extraEvolutionChargeBonus: 2, extraEvolutionDurationMs: 6000 };

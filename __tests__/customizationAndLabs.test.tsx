@@ -22,7 +22,6 @@ import LevelPreview from '@/adventure/components/LevelPreview';
 import TrainingLabBar, { computeRollingDps } from '@/adventure/components/TrainingLabBar';
 import WeaponDemoClip, { WEAPON_DEMO_ARCHETYPE, getWeaponDemoSpec } from '@/adventure/components/WeaponDemoClip';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
-import { ARCANA } from '@/adventure/data/arcana';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
 import { LEVELS, getLevel } from '@/adventure/data/levels';
 import { PARRY_RULES } from '@/adventure/data/parry';
@@ -339,7 +338,6 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
           onPlay={() => {}}
           onSelectFighter={() => {}}
           onSelectCharm={onSelectCharm}
-          onSelectArcana={() => {}}
           onShowMechanic={() => {}}
           onApplyLoadout={onApplyLoadout}
           onTestLoadout={onTestLoadout}
@@ -389,7 +387,6 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
           onPlay={() => {}}
           onSelectFighter={() => {}}
           onSelectCharm={onSelectCharm}
-          onSelectArcana={() => {}}
           onShowMechanic={() => {}}
           onApplyLoadout={onApplyLoadout}
         />
@@ -462,16 +459,15 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
 });
 
 describe('[GP-23] FighterBuildAura worn-build overlay', () => {
-  it('derives dominant role, Evolution halo, and Arcana count and renders cleanly', () => {
-    expect(deriveBuildTheme([], 0, 0)).toBeNull();
-    const theme = deriveBuildTheme(['blast-powder', 'flint-spark', 'mending-charm'], 1, 2);
-    expect(theme).toEqual({ dominantRole: 'damage', evolved: true, arcanaCount: 2 });
+  it('derives dominant role and Evolution halo and renders cleanly', () => {
+    expect(deriveBuildTheme([], 0)).toBeNull();
+    const theme = deriveBuildTheme(['blast-powder', 'flint-spark', 'mending-charm'], 1);
+    expect(theme).toEqual({ dominantRole: 'damage', evolved: true });
 
     const view = render(wrap(<FighterBuildAura theme={theme} size={56} />));
     const aura = view.getByTestId('fighter-build-aura');
     expect(aura.props.accessibilityLabel).toContain('Ember Glow');
     expect(aura.props.accessibilityLabel).toContain('Evolved halo');
-    expect(aura.props.accessibilityLabel).toContain('2 Arcana');
     view.unmount();
 
     mockReducedMotion = true;
@@ -599,12 +595,11 @@ describe('[TP-12] TrainingLabBar sandbox controls & rolling 15s DPS', () => {
     expect(stats.triggerCount).toBe(3);
   });
 
-  it('wires hot-swap Fighter/Weapons/Arcana, Trigger/Step Evo, Parry, Surge, Dummy Modes, Reset & Return', () => {
+  it('wires hot-swap Fighter/Weapons, Trigger/Step Evo, Parry, Surge, Dummy Modes, Reset & Return', () => {
     const save = createMaxedSave();
     const actions = {
       onSwapFighter: jest.fn(),
       onToggleWeapon: jest.fn(),
-      onToggleArcana: jest.fn(),
       onTriggerEvo: jest.fn(),
       onAdvanceEvo: jest.fn(),
       onTriggerParry: jest.fn(),
@@ -620,7 +615,6 @@ describe('[TP-12] TrainingLabBar sandbox controls & rolling 15s DPS', () => {
           run={{
             fighter: 'Orange Tabby',
             weapons: [getArmoryWeapon('blast-powder')!],
-            arcana: [],
             weaponEvolutions: [
               {
                 weaponId: 'blast-powder',
@@ -669,16 +663,13 @@ describe('[TP-12] TrainingLabBar sandbox controls & rolling 15s DPS', () => {
     fireEvent.press(view.getByTestId('training-lab-return'));
     expect(actions.onReturn).toHaveBeenCalledTimes(1);
 
-    // Hot-swap tray: Fighter, Weapons, Arcana
+    // Hot-swap tray: Fighter & Weapons
     fireEvent.press(view.getByTestId('training-lab-swap-toggle'));
     fireEvent.press(view.getByTestId('training-swap-weapon-blast-powder'));
     expect(actions.onToggleWeapon).toHaveBeenCalledWith('blast-powder');
     fireEvent.press(view.getByTestId('training-swap-tab-fighter'));
     fireEvent.press(view.getByTestId('training-swap-fighter-Sly Fox'));
     expect(actions.onSwapFighter).toHaveBeenCalledWith('Sly Fox');
-    fireEvent.press(view.getByTestId('training-swap-tab-arcana'));
-    fireEvent.press(view.getByTestId(`training-swap-arcana-${ARCANA[0].id}`));
-    expect(actions.onToggleArcana).toHaveBeenCalledWith(ARCANA[0].id);
   });
 });
 

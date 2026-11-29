@@ -1,6 +1,6 @@
 /**
  * Wave 2 cross-lane integration tests (Seams A, B, C, D):
- *  - Seam A: ExtendedArcanaRules kiss-curse hooks + simple SUM×MULT equation + entropy pity-bag accumulator
+ *  - Seam A: simple SUM×MULT equation + entropy pity-bag accumulator
  *  - Seam B: relief.ts -> createRun / applyLevelResult / applyRetreatResult (no double coinMultiplier) + coach.ts 3-loss World 3–5 stuck nudge
  *  - Seam D: TentacleLockEffect live stat sync, GazeDrainEffect, HeavySlamInactivityEffect, SunnyGecko, GoldenMole, Hydra 3-head phases, 5 Parry archetypes
  */
@@ -15,7 +15,6 @@ import {
 } from '@/adventure/data/relief';
 import { assistCardsFor, assistStepsFor, computeLiveGuidance } from '@/adventure/coach';
 import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
-import { countDifferentAttributes, isRainbow } from '@/adventure/engine/sets';
 import { applyLevelResult, createMaxedSave, createNewSave, setCauldronWager } from '@/adventure/progress';
 import type { LevelDef, RunState } from '@/adventure/types';
 import { findSet, plainRewards, playSet, startFight, testLevel, tick } from './testUtils/adventureFight';
@@ -30,196 +29,7 @@ const matchCards = (s: RunState, cards: Card[], resolveWeapons = false): RunStat
   return runReducer(next, { type: 'REPLACE', ids: next.replacing.length ? next.replacing : cards.map(c => c.id) });
 };
 
-describe('Seam A: ExtendedArcanaRules kiss-curse hooks in engine', () => {
-  it('Monochrome Pact adds +16 flat & marks 1 card on 1-diff Sets, scales Rainbows once (×0.65), and scales 4-trait 3-diff Sets (×0.65)', () => {
-    const level4 = testLevel({
-      rules: { attributes: ['shape', 'color', 'number', 'shading'], boardSize: 12, hearts: 5 },
-      foes: [{ name: 'Target', hp: 500 }],
-    });
-    const baseSave = {
-      selectedFighter: 'Corgi' as const,
-      unlockedArcana: ['monochrome_pact' as const],
-      equippedArcana: ['monochrome_pact' as const],
-      armory: [],
-      charms: [],
-    };
-    let s = startFight({ level: level4, save: baseSave });
-
-    // Force a 1-diff Set (only shape differs)
-    const oneDiff: Card[] = [
-      { ...s.board[0], shape: 'oval', color: 'red', number: 1, shading: 'solid' },
-      { ...s.board[1], shape: 'diamond', color: 'red', number: 1, shading: 'solid' },
-      { ...s.board[2], shape: 'squiggle', color: 'red', number: 1, shading: 'solid' },
-    ];
-    s = { ...s, board: [...oneDiff, ...s.board.slice(3)] };
-    const hpBefore1 = s.foeHp;
-    s = matchCards(s, oneDiff);
-    // Simple equation: 6 card base (3 × 2) + 16 monochrome flat = 22, and marks 1 board card
-    expect(hpBefore1 - s.foeHp).toBe(6 + 16);
-    expect(s.board.some(c => c.marked)).toBe(true);
-
-    // Force a 3-diff NON-rainbow Set on a fresh 4-trait board (shading same, shape/color/number diff)
-    let s4 = startFight({ level: level4, save: baseSave });
-    const threeDiff: Card[] = [
-      { ...s4.board[0], shape: 'oval', color: 'red', number: 1, shading: 'solid', marked: false, holo: false, bonusPoints: 0 },
-      { ...s4.board[1], shape: 'diamond', color: 'green', number: 2, shading: 'solid', marked: false, holo: false, bonusPoints: 0 },
-      { ...s4.board[2], shape: 'squiggle', color: 'purple', number: 3, shading: 'solid', marked: false, holo: false, bonusPoints: 0 },
-    ];
-    expect(countDifferentAttributes(threeDiff, s4.attributes)).toBe(3);
-    expect(isRainbow(threeDiff, s4.attributes)).toBe(false);
-    s4 = { ...s4, board: [...threeDiff, ...s4.board.slice(3)] };
-    const hpBefore3 = s4.foeHp;
-    s4 = matchCards(s4, threeDiff);
-    // highDiffDamageScale = 0.65 -> round(6 * 0.65) = 4
-    expect(hpBefore3 - s4.foeHp).toBe(Math.round(6 * 0.65));
-
-    // Verify 3-trait Rainbow is scaled ONCE (×0.65), NOT double-scaled
-    let s3 = startFight({ save: baseSave });
-    const rainbow3: Card[] = [
-      { ...s3.board[0], shape: 'oval', color: 'red', number: 1, shading: 'solid' },
-      { ...s3.board[1], shape: 'diamond', color: 'green', number: 2, shading: 'solid' },
-      { ...s3.board[2], shape: 'squiggle', color: 'purple', number: 3, shading: 'solid' },
-    ];
-    s3 = { ...s3, board: [...rainbow3, ...s3.board.slice(3)] };
-    const hpBeforeR = s3.foeHp;
-    s3 = matchCards(s3, rainbow3);
-    expect(s3.lastSetIgnition?.math.multiplier).toBeCloseTo(0.65, 4);
-    expect(hpBeforeR - s3.foeHp).toBe(Math.round(6 * 0.65));
-  });
-
-  it('Controlled Burn ignites cards at ×1.35 burn dmg instead of costing a heart, and deals 2 hearts on cooldown mistakes', () => {
-    let s = startFight({
-      save: {
-        selectedFighter: 'Corgi',
-        unlockedArcana: ['controlled_burn'],
-        equippedArcana: ['controlled_burn'],
-        armory: [],
-        charms: [],
-      },
-      level: testLevel({ rules: { hearts: 5, startingGraces: 2 }, foes: [{ name: 'Dummy', hp: 500 }] }),
-      features: ['hearts', 'gear', 'graces'],
-    });
-    expect(s.stats.graces).toBe(0);
-
-    const bad = s.board.slice(0, 3);
-    s = runReducer(s, { type: 'INVALID', cards: bad });
-    expect(s.hearts).toBe(5);
-    expect(s.arcanaBurnCooldownMs).toBe(5000);
-    const burning = s.board.filter(c => c.onFire);
-    expect(burning.length).toBeGreaterThan(0);
-    expect(s.burnMults?.[burning[0].id]).toBe(1.35);
-
-    // Mistake while burn is on cooldown costs 2 Hearts
-    s = runReducer(s, { type: 'INVALID', cards: bad });
-    expect(s.hearts).toBe(3);
-  });
-
-  it('Glass Prism locks max hearts to 3, disables all healing, and boosts spawned Power cards to +10', () => {
-    let s = startFight({
-      save: {
-        unlockedArcana: ['glass_prism'],
-        equippedArcana: ['glass_prism'],
-        armory: ['mending-charm'],
-        charms: ['mending-charm'],
-      },
-      level: testLevel({ rules: { hearts: 6 }, foes: [{ name: 'Dummy', hp: 500 }] }),
-      features: ['hearts', 'gear', 'power'],
-    });
-    expect(s.maxHearts).toBe(3);
-    expect(s.hearts).toBe(3);
-    // Lose a heart and verify healing cannot restore it
-    s = { ...s, hearts: 1 };
-    const set = findSet(s)!;
-    const healedReward = plainRewards(set);
-    healedReward[0] = { ...healedReward[0], healing: 2 };
-    s = runReducer(s, { type: 'MATCH', cards: set, rewards: healedReward });
-    expect(s.hearts).toBe(1);
-
-    // Newly drawn Power cards carry +10 bonusPoints instead of +5
-    const powerCards = s.board.filter(c => (c.bonusPoints ?? 0) > 0);
-    for (const c of powerCards) {
-      expect(c.bonusPoints).toBe(10);
-    }
-  });
-
-  it('Overkill Harvest zeroes base Set coins, pays Gold cards, and carries 50% overkill into the next wave', () => {
-    const multiWave: LevelDef = testLevel({
-      foes: [
-        { name: 'Wave 1', hp: 5 },
-        { name: 'Wave 2', hp: 100 },
-      ],
-    });
-    let s = startFight({
-      level: multiWave,
-      save: {
-        selectedFighter: 'Corgi',
-        unlockedArcana: ['overkill_harvest'],
-        equippedArcana: ['overkill_harvest'],
-        armory: [],
-        charms: [],
-      },
-      features: ['hearts', 'gear', 'coins'],
-    });
-
-    // Plain Set on high-HP foe yields 0 coins
-    const highHp = { ...s, foeHp: 200, foeMaxHp: 200 };
-    const set0 = findSet(highHp)!;
-    const plainBoard = highHp.board.map(c => ({ ...c, bonusMoney: 0 }));
-    const afterPlain = matchCards({ ...highHp, board: plainBoard }, set0.map(c => ({ ...c, bonusMoney: 0 })));
-    expect(afterPlain.coins).toBe(0);
-
-    // Gold card still pays its bonusMoney
-    const goldCard = { ...set0[0], bonusMoney: 3 };
-    const goldSet = [goldCard, { ...set0[1], bonusMoney: 0 }, { ...set0[2], bonusMoney: 0 }];
-    const goldBoard = plainBoard.map(c => (c.id === goldCard.id ? goldCard : c));
-    const afterGold = runReducer(
-      { ...highHp, board: goldBoard },
-      { type: 'MATCH', cards: goldSet, rewards: goldSet.map(baseCardReward), hinted: false }
-    );
-    expect(afterGold.coins).toBeGreaterThanOrEqual(3);
-
-    // Overkill Wave 1 (5 HP) by dealing 25 dmg (6 card base + 19 bonusPoints -> 20 overkill) -> carries 10 dmg into Wave 2!
-    const killSet = findSet(s)!;
-    const boosted = killSet.map((c, idx) => (idx === 0 ? { ...c, bonusPoints: 19, holo: false } : { ...c, bonusPoints: 0, holo: false }));
-    const killBoard = s.board.map(c => boosted.find(b => b.id === c.id) ?? c);
-    s = runReducer({ ...s, board: killBoard }, { type: 'MATCH', cards: boosted, rewards: boosted.map(baseCardReward) });
-    expect(s.status).toBe('intermission');
-    expect(s.pendingOverkillCarry).toBe(10);
-    s = runReducer(s, { type: 'NEXT_WAVE' });
-    expect(s.wave).toBe(1);
-    expect(s.foeHp).toBe(90);
-    expect(s.pendingOverkillCarry).toBe(0);
-  });
-
-  it("Scholar's Gambit grants +6 fight base damage on level-up; Evolution Resonance scales non-evolved Sets ×0.8; Tempo Surge adds +1 Combo step", () => {
-    // Scholar's Gambit: level-up adds +6 fightBaseDamageBonus
-    let scholar = startFight({
-      save: { unlockedArcana: ['scholars_gambit'], equippedArcana: ['scholars_gambit'], armory: ['blast-powder'], charms: [] },
-      features: ['hearts', 'gear', 'xp'],
-    });
-    scholar = { ...scholar, xp: 4 };
-    scholar = matchCards(scholar, findSet(scholar)!);
-    expect(scholar.levelUpsTaken).toBeGreaterThanOrEqual(1);
-    expect(scholar.fightBaseDamageBonus).toBe(6 * scholar.levelUpsTaken);
-
-    // Evolution Resonance (catalyst_resonance): non-evolved Set deals ×0.8
-    let evoRes = startFight({
-      save: { selectedFighter: 'Corgi', unlockedArcana: ['catalyst_resonance'], equippedArcana: ['catalyst_resonance'], armory: [], charms: [] },
-    });
-    const hpBefore = evoRes.foeHp;
-    evoRes = matchCards(evoRes, findSet(evoRes)!);
-    expect(evoRes.lastSetIgnition?.math.multiplier).toBeCloseTo(0.8, 4);
-    expect(hpBefore - evoRes.foeHp).toBe(Math.round(6 * 0.8));
-
-    // Tempo Surge: every Set adds +1 bonus Combo step (first Set reaches combo = 2, bonusCombo = 1)
-    let tempo = startFight({
-      save: { unlockedArcana: ['tempo_surge'], equippedArcana: ['tempo_surge'], armory: [], charms: [] },
-    });
-    tempo = matchCards(tempo, findSet(tempo)!);
-    expect(tempo.combo).toBe(2);
-    expect(tempo.bonusCombo).toBe(1);
-  });
-
+describe('Seam A: Entropy pity-bag accumulator in engine', () => {
   it('wires damped-entropy pity-bag accumulator deterministically for low-proc (<=35%) weapons via _weaponRng', () => {
     const save = {
       armory: ['prismatic-ray', 'chaos-shard', 'echo-stone'],

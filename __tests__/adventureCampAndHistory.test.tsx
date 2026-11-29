@@ -352,7 +352,7 @@ describe('the results screen', () => {
 });
 
 describe('Camp', () => {
-  const SECTION_IDS = ['fighters', 'armory', 'arcana', 'workshop', 'bounties', 'history'];
+  const SECTION_IDS = ['fighters', 'armory', 'workshop', 'bounties', 'history'];
   const campOf = (save: AdventureSave, history: BattleRecord[] = [], over: Partial<React.ComponentProps<typeof Camp>> = {}) =>
     render(wrap(<Camp save={save} history={history} onChange={noop} onClose={noop} {...over} />));
 
@@ -563,11 +563,11 @@ describe('Camp', () => {
 
 describe('the map', () => {
   it('keeps its top bar to the way back, the stars and the coins, and its dock to Guide, Play and Camp', () => {
-    const save = { ...applyLevelResult(createNewSave(), MAIN_LEVELS[0], 3, 20).save, bountiesUnlocked: true, unlockedArcana: ['monochrome_pact' as const], equippedArcana: ['monochrome_pact' as const] };
+    const save = { ...applyLevelResult(createNewSave(), MAIN_LEVELS[0], 3, 20).save, bountiesUnlocked: true };
     const view = render(wrap(<AdventureMap save={save} onSelectLevel={noop} onOpenCamp={noop} onOpenGuide={noop} onExit={noop} />));
     expect(view.getByLabelText('Back to menu')).toBeTruthy();
     expect(view.getByTestId('map-stars').props.accessibilityLabel).toBe(`3 of ${maxStars()} stars`);
-    // Sound, Arcana and Bounties moved to Camp
+    // Sound and Bounties moved to Camp
     expect(view.queryByLabelText('Mute sound')).toBeNull();
     expect(view.queryByLabelText('Turn sound on')).toBeNull();
     expect(view.queryByText('I')).toBeNull();

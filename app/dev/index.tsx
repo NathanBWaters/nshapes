@@ -39,7 +39,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     title: 'Adventure Combat Studio',
     route: '/dev/adventure?save=maxed',
     icon: 'lorc/crossed-swords',
-    blurb: 'Jump straight into any of the 59 campaign levels (+ 1-4D sandbox) with custom weapons, Arcana, or seeds.',
+    blurb: 'Jump straight into any of the 59 campaign levels (+ 1-4D sandbox) with custom weapons or seeds.',
     presets: [
       { label: '1-4D Sandbox', href: '/dev/adventure?save=maxed&level=1-4D', testID: 'dev-preset-sandbox' },
       { label: '1-10 Boss', href: '/dev/adventure?save=before:1-10&level=1-10', testID: 'dev-preset-1-10' },

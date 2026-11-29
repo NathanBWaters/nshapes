@@ -8,7 +8,7 @@
  *    and "Toggle Surge"
  *  - Dummy Mode selector: Immortal Dummy, Timing Parry Dummy, Counter-Parry
  *    Drill (All Orange / All Circles / Rainbow), Shading Surge Drill
- *  - Inline Hot-Swap drawer for unlocked Fighters, Armory Weapons, and Arcana
+ *  - Inline Hot-Swap drawer for unlocked Fighters and Armory Weapons
  *  - 1-tap "Back to Camp" / "Back to Preview" with zero map detour
  */
 import React, { useMemo, useState } from 'react';
@@ -17,11 +17,10 @@ import Icon, { type IconName } from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
-import { ARCANA } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import { FIGHTERS } from '../data/fighters';
 import { weaponBuilds } from '../progress';
-import type { AdventureSave, ArcanaId, FightLogEntry, RunState } from '../types';
+import type { AdventureSave, FightLogEntry, RunState } from '../types';
 import { INK, TONE } from './ui';
 
 export type DummyMode =
@@ -127,7 +126,6 @@ export const computeRollingDps = (
 export interface TrainingLabActions {
   onSwapFighter?: (fighter: CharacterName) => void;
   onToggleWeapon?: (weaponId: string) => void;
-  onToggleArcana?: (arcanaId: ArcanaId) => void;
   onTriggerEvo?: () => void;
   onAdvanceEvo?: () => void;
   onTriggerParry?: (mode?: DummyMode) => void;
@@ -143,7 +141,6 @@ export interface TrainingLabBarProps {
     RunState,
     | 'fighter'
     | 'weapons'
-    | 'arcana'
     | 'weaponEvolutions'
     | 'surge'
     | 'parry'
@@ -159,7 +156,7 @@ export interface TrainingLabBarProps {
   testID?: string;
 }
 
-type SwapTab = 'fighter' | 'weapons' | 'arcana';
+type SwapTab = 'fighter' | 'weapons';
 
 const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
   save,
@@ -347,7 +344,6 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
                   [
                     { id: 'fighter', label: `Fighter (${run.fighter})` },
                     { id: 'weapons', label: `Weapons (${run.weapons.length})` },
-                    { id: 'arcana', label: `Arcana (${run.arcana.length})` },
                   ] as const
                 ).map(t => (
                   <TouchableOpacity
@@ -398,29 +394,6 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
                         >
                           <WeaponAvatar weapon={w} size={18} />
                           <Text style={st.swapItemText}>{w.name}</Text>
-                        </TouchableOpacity>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              )}
-
-              {swapTab === 'arcana' && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
-                  {save.unlockedArcana.length === 0 ? (
-                    <Text style={st.emptySwap}>Unlock Arcana in Adventure to test rule twists here.</Text>
-                  ) : (
-                    ARCANA.filter(a => save.unlockedArcana.includes(a.id)).map(a => {
-                      const equipped = run.arcana.includes(a.id);
-                      return (
-                        <TouchableOpacity
-                          key={a.id}
-                          testID={`training-swap-arcana-${a.id}`}
-                          onPress={() => actions?.onToggleArcana?.(a.id)}
-                          style={[st.swapItem, equipped && st.swapItemOn]}
-                        >
-                          <Icon name={a.icon} size={14} color={INK} />
-                          <Text style={st.swapItemText}>{a.name}</Text>
                         </TouchableOpacity>
                       );
                     })

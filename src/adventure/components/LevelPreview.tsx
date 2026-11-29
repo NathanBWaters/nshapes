@@ -8,8 +8,7 @@
  *     summary bar ("Tap Loadout to swap").
  *   - Loadout: Fighter picker + Passives, reorderable Weapon Belt (`Understudy`
  *     helper), Filter/Sort (`Fuses First` default) + 1-tap `Auto-Equip for Foe`
- *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, Evolutions,
- *     and Arcana.
+ *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, and Evolutions.
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, BackHandler } from 'react-native';
@@ -26,13 +25,12 @@ import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName } from '@/types';
-import type { AdventureSave, ArcanaId, LevelDef, MechanicDef } from '../types';
+import type { AdventureSave, LevelDef, MechanicDef } from '../types';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { FIGHTERS, getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
-import { ARCANA } from '../data/arcana';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { WEAPON_KINDS, weaponGuide } from '../data/weaponGuide';
@@ -54,7 +52,6 @@ import {
 import { isFighterTrial, starRewards } from '../data/rewards';
 import ParryPreviewCard from './ParryPreviewCard';
 import {
-  ArcanaCard,
   FighterPassivesList,
   FoeAbilityCard,
   HazardNotices,
@@ -63,11 +60,9 @@ import {
 } from './SharedCards';
 import { starGoals } from '../engine/challenges';
 import {
-  arcanaSlots,
   equipWeaponEvolution,
   fighterStarsSpent,
   charmSlots,
-  equippedArcanaOf,
   equippedCharms,
   equippedEvolutionOf,
   getLockReason,
@@ -116,8 +111,6 @@ interface Props {
   onSelectEvolution?: (weaponId: string, evolutionId: string) => void;
   /** Jump directly to a locked evolution's Bounty on Camp's Bounty Board */
   onJumpToBounty?: (bountyId: string) => void;
-  /** Equip the Arcana (swapping out the oldest when full), take it off if worn */
-  onSelectArcana?: (id: ArcanaId) => void;
   onShowMechanic: (id: string) => void;
   /** Leave for Camp (a lesson that is used there, like skill trees, offers it) */
   onOpenCamp?: (tab: NonNullable<MechanicDef['camp']>['tab']) => void;
@@ -257,7 +250,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   onSelectCharm,
   onSelectEvolution,
   onJumpToBounty,
-  onSelectArcana,
   onShowMechanic,
   onOpenCamp,
   onToggleTailwind,
@@ -349,7 +341,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     : undefined;
   const charms = equippedCharms(save);
   const slots = charmSlots(save);
-  const arcana = equippedArcanaOf(save);
   const builds = weaponBuilds(save);
   const beltSlots = useMemo(() => buildBeltSlotDescriptors(save), [save]);
   const beltSynergyLinks = useMemo(() => summarizeBeltSynergies(charms), [charms]);
@@ -411,12 +402,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const hasWeaponChoices = save.armory.length > slots;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
-  // Progressive disclosure: hide Weapon Belt tab completely until player actually has choices to make (>3 weapons, >1 fighter, or Arcana)
+  // Progressive disclosure: hide Weapon Belt tab completely until player actually has choices to make (>3 weapons or >1 fighter)
   const hasLoadoutTab =
     gearOn &&
-    (hasWeaponChoices ||
-      save.unlockedFighters.length > 1 ||
-      save.unlockedArcana.length > 0);
+    (hasWeaponChoices || save.unlockedFighters.length > 1);
   const effectiveTab: PreviewTab = hasLoadoutTab ? activeTab : 'briefing';
 
   const armoryWeapons = useMemo(
@@ -445,14 +434,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     }
     for (const newId of desired) {
       if (!charms.includes(newId)) onSelectCharm(newId);
-    }
-    if (onSelectArcana) {
-      for (const oldA of arcana) {
-        if (!nextSave.equippedArcana.includes(oldA)) onSelectArcana(oldA);
-      }
-      for (const newA of nextSave.equippedArcana) {
-        if (!arcana.includes(newA)) onSelectArcana(newA);
-      }
     }
   };
 
@@ -1318,39 +1299,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 )}
               </View>
             )}
-
-            {/* Arcana slots */}
-            {save.unlockedArcana.length > 0 && onSelectArcana && (
-              <>
-                <Text style={st.section}>
-                  ARCANA <Text style={st.sectionHint}>{arcana.length}/{arcanaSlots(save)} · optional rule twists</Text>
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
-                  {ARCANA.filter(a => save.unlockedArcana.includes(a.id)).map(a => {
-                    const selected = arcana.includes(a.id);
-                    return (
-                      <TouchableOpacity
-                        key={a.id}
-                        testID={`preview-arcana-${a.id}`}
-                        onPress={() => onSelectArcana(a.id)}
-                        style={[st.arcanaItem, { borderColor: selected ? INK : '#A855F7' }, selected && st.charmSel]}
-                        activeOpacity={0.85}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text style={st.arcanaNum}>{a.numeral}</Text>
-                        <Icon name={a.icon} size={22} color={INK} />
-                        <Text style={st.fighterName} numberOfLines={1}>{a.name}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-                {arcana.length === 0 ? (
-                  <Text style={st.note}>Standard rules. Tap an Arcana to bring it along.</Text>
-                ) : (
-                  arcana.map(id => <ArcanaCard key={id} arcanaId={id} />)
-                )}
-              </>
-            )}
           </View>
         )}
       </ScrollView>
@@ -1630,8 +1578,6 @@ const st = StyleSheet.create({
   slotEmpty: { color: TONE.spent, fontWeight: '900', fontSize: 18 },
   evoHintTitle: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: INK },
   evoHintSub: { fontSize: 11, color: INK, opacity: 0.85 },
-  arcanaItem: { width: 106, alignItems: 'center', justifyContent: 'center', padding: 8, borderRadius: 10, borderWidth: 2, backgroundColor: COLORS.paperBeige, gap: 2 },
-  arcanaNum: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: TONE.arcana },
   reliefCard: { gap: 6, padding: 10, borderRadius: 12, borderWidth: 2, borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
   reliefCardOn: { backgroundColor: '#CCFBF1', borderBottomWidth: 4 },
   reliefHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },

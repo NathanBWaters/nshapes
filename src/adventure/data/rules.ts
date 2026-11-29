@@ -1,4 +1,4 @@
-/** Standard fight rules that Arcana, card text and the engine all refer to. */
+/** Standard fight rules that card text and the engine refer to. */
 export const BASE_RULES = {
   /** Base damage per matched card in Adventure Mode (plain 3-card Set = 6 base dmg) */
   cardBasePoints: 2,

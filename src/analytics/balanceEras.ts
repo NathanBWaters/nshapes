@@ -8,7 +8,7 @@
  */
 import manifestJson from './balanceEras.json';
 
-export type BalanceCategory = 'weapons' | 'evolutions' | 'fighters' | 'arcana' | 'levels';
+export type BalanceCategory = 'weapons' | 'evolutions' | 'fighters' | 'levels';
 
 export type FightModeFilter = 'adventure' | 'spire' | 'free_play' | 'classic';
 
@@ -21,7 +21,6 @@ export interface BalanceEraInvalidation {
   weapons?: string[];
   evolutions?: string[];
   fighters?: string[];
-  arcana?: string[];
   levels?: string[];
 }
 
@@ -41,7 +40,6 @@ export interface BalanceFingerprintsSnapshot {
     weapons: Record<string, string>;
     evolutions: Record<string, string>;
     fighters: Record<string, string>;
-    arcana: Record<string, string>;
     levels: Record<string, string>;
   };
 }

@@ -4,11 +4,9 @@
  * Plays complete multi-Act roguelike climbs (Act 1 → Act 3 Boss → optional
  * Endless Act 4+) through the REAL `runReducer` and `BOTS` from Adventure Mode
  * with full agency: Belt Reordering (for Understudy), Synergy Graph drafting,
- * Gamble clash avoidance, Shop Lock / Sell / Purge / Reroll, Reward Reroll,
- * and risk-calibrated Glass Prism evaluation.
+ * Gamble clash avoidance, Shop Lock / Sell / Reroll, and Reward Reroll.
  */
 import type { CharacterName } from '@/types';
-import type { ArcanaId } from '@/adventure/types';
 import { simulateRun, type BotProfile } from '@/adventure/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
@@ -25,12 +23,10 @@ import {
   spireWeaponSynergyOverlap,
 } from './bridge';
 import {
-  ARCANA_PURGE_COST,
   campfireForge,
   campfireMeditate,
   campfireRest,
   chooseEventOption,
-  claimRewardArcana,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -48,23 +44,19 @@ import {
   MAX_SUMMIT_WEAPONS,
   reorderSpireWeapon,
   rerollRewardWeapons,
-  resolveEventPendingArcana,
   resolveEventPendingForge,
   resolveEventPendingSkill,
   resolveEventPendingWeapon,
   REWARD_REROLL_COST,
   selectSpireNode,
-  shopBuyArcana,
   shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
   shopForgeWeapon,
-  shopPurgeArcana,
   shopReroll,
   shopSellWeapon,
   shopToggleLock,
   skipEventPendingWeapon,
-  skipRewardArcana,
   skipRewardWeapon,
   startSpireEncounter,
 } from './runState';
@@ -190,27 +182,6 @@ const evaluateWeaponOffer = (run: SpireRun, weaponId: string, offerLevel = 1): W
   };
 };
 
-const isGoodArcana = (run: SpireRun, arcanaId: ArcanaId, bot: BotProfile): boolean => {
-  if (run.arcana.length >= 3 || run.arcana.includes(arcanaId)) return false;
-  if (arcanaId === 'scholars_gambit') return false;
-  const isRainbowBuild =
-    run.fighter === 'Emperor Penguin' || run.weapons.includes('rainbow-charm') || run.arcana.includes('prismatic_fever');
-  if (arcanaId === 'monochrome_pact') {
-    return !isRainbowBuild && !run.arcana.includes('prismatic_fever') && (bot.name === 'expert' || run.act >= 2);
-  }
-  if (arcanaId === 'prismatic_fever' && run.arcana.includes('monochrome_pact')) return false;
-  if (arcanaId === 'controlled_burn') {
-    return bot.name === 'expert' || run.maxHearts >= 7 || run.fighter === 'Badger';
-  }
-  if (arcanaId === 'catalyst_resonance') {
-    return run.weapons.length >= 2 || run.weapons.includes('catalyst-prism');
-  }
-  if (arcanaId === 'glass_prism') {
-    return run.maxHearts <= 4 && (bot.name === 'expert' || run.hearts >= 3);
-  }
-  return true;
-};
-
 const findSellableWeapon = (run: SpireRun): string | null => {
   if (run.weapons.length < 6) return null;
   let worstId: string | null = null;
@@ -270,8 +241,7 @@ export const simulateSpireClimb = (o: {
       const ids = reachableNodeIds(run.map, run.currentNodeId);
       if (ids.length === 0) break;
       const nodes = ids.map(id => run.map.nodes.find(n => n.id === id)!);
-      const glassCapped = run.arcana.includes('glass_prism');
-      const lowHp = run.hearts <= Math.ceil(run.maxHearts * 0.5) || (glassCapped && run.act >= 2);
+      const lowHp = run.hearts <= Math.ceil(run.maxHearts * 0.5);
       const picked =
         (lowHp ? nodes.find(n => n.kind === 'campfire' || n.kind === 'treasure' || n.kind === 'shop') : null) ??
         (run.coins >= 65 ? nodes.find(n => n.kind === 'shop') : null) ??
@@ -341,10 +311,6 @@ export const simulateSpireClimb = (o: {
       if (run.reward && !run.reward.skillClaimed && run.reward.skillOptions.length > 0) {
         run = claimRewardSkillNode(run, run.reward.skillOptions[0]);
       }
-      if (run.reward && !run.reward.arcanaClaimed && run.reward.arcanaOptions.length > 0) {
-        const safe = run.reward.arcanaOptions.find(a => isGoodArcana(run, a, bot));
-        run = safe ? claimRewardArcana(run, safe) : skipRewardArcana(run);
-      }
       run = finishSpireRewards(run);
       continue;
     }
@@ -352,12 +318,6 @@ export const simulateSpireClimb = (o: {
     if (run.phase === 'shop' && run.shop) {
       if (run.hearts <= Math.ceil(run.maxHearts * 0.65) && run.coins >= run.shop.healCost && !run.shop.healed) {
         run = shopBuyHeal(run);
-      }
-
-      const isRainbowBuild =
-        run.fighter === 'Emperor Penguin' || run.weapons.includes('rainbow-charm') || run.arcana.includes('prismatic_fever');
-      if (run.coins >= Math.max(90, ARCANA_PURGE_COST) && isRainbowBuild && run.arcana.includes('monochrome_pact')) {
-        run = shopPurgeArcana(run, 'monochrome_pact');
       }
 
       const buyPass = () => {
@@ -415,13 +375,6 @@ export const simulateSpireClimb = (o: {
           }
         }
 
-        for (let i = 0; i < (run.shop?.arcana.length ?? 0); i++) {
-          const a = run.shop!.arcana[i];
-          if (!a.sold && run.coins >= a.price && isGoodArcana(run, a.arcanaId, bot)) {
-            run = shopBuyArcana(run, i);
-            bought = true;
-          }
-        }
         return bought;
       };
 
@@ -457,15 +410,7 @@ export const simulateSpireClimb = (o: {
         const isNewAtCap =
           run.weaponLevels[offer.weaponId] === undefined && run.weapons.length >= MAX_SUMMIT_WEAPONS;
         const canTakeWeapon = !isNewAtCap || (dec.score >= 1.5 && Boolean(dec.replaceWeaponId));
-        const arcGood = run.treasure.arcanaOffer ? isGoodArcana(run, run.treasure.arcanaOffer, bot) : false;
-        const choice =
-          canTakeWeapon && dec.score >= 2.2
-            ? 'weapon'
-            : arcGood
-              ? 'arcana'
-              : canTakeWeapon && dec.score >= 0.5
-                ? 'weapon'
-                : 'coins';
+        const choice = canTakeWeapon && dec.score >= 0.5 ? 'weapon' : 'coins';
         run = optimizeBeltOrder(
           claimTreasure(run, choice, choice === 'weapon' && isNewAtCap ? dec.replaceWeaponId : undefined)
         );
@@ -512,9 +457,6 @@ export const simulateSpireClimb = (o: {
       }
       if (run.event?.pendingSkillOptions?.length) {
         run = resolveEventPendingSkill(run, run.event.pendingSkillOptions[0]);
-      }
-      if (run.event?.pendingArcanaOffer) {
-        run = resolveEventPendingArcana(run, isGoodArcana(run, run.event.pendingArcanaOffer, bot));
       }
       if (run.event?.pendingForge) {
         const target = bestForgeTarget(run);

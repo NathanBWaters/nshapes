@@ -118,7 +118,6 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
     featureEntry(save, 'coins'),
     featureEntry(save, 'workshop'),
     evoId ? { m: MECHANICS[evoId], where: 'Evolutions', known: evoKnown } : null,
-    { m: MECHANICS.arcana_cards, where: 'Arcana', known: save.unlockedArcana.length > 0 },
     featureEntry(save, 'bounties'),
   ];
 

@@ -30,7 +30,6 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { cascadeDelay, EASE, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { arcanaRules, getArcana } from '../data/arcana';
 import { getWeaponEvolution } from '../data/evolutions';
 import { PARRY_RULES } from '../data/parry';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
@@ -288,7 +287,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
     });
   }
 
-  // 4. Every itemized multiplier (Holo, Active Evolution, Rainbow, Parry, Stagger, Hot Streak, Arcana, etc.)
+  // 4. Every itemized multiplier (Holo, Active Evolution, Rainbow, Parry, Stagger, Hot Streak, etc.)
   let sawHoloMult = false;
   let sawEvoMult = false;
   for (let i = 0; i < (m.multItems?.length ?? 0); i++) {
@@ -678,17 +677,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         });
       }
     }
-  }
-  const a = arcanaRules(run.arcana);
-  if ((a.damageScale ?? 1) !== 1) {
-    const arc = run.arcana.map(getArcana).find(x => x.rules.damageScale !== undefined);
-    mult *= a.damageScale!;
-    items.push({ label: arc?.name ?? 'Arcana', value: `×${fmt(a.damageScale!)}`, kind: 'mult', note: 'Arcana Set multiplier' });
-  }
-  if (activeEvos.length === 0 && (a.nonEvolvedDamageScale ?? 1) !== 1) {
-    const arc = run.arcana.map(getArcana).find(x => x.rules.nonEvolvedDamageScale !== undefined);
-    mult *= a.nonEvolvedDamageScale!;
-    items.push({ label: arc?.name ?? 'Arcana', value: `×${fmt(a.nonEvolvedDamageScale!)}`, kind: 'mult', note: 'Non-evolved Arcana boost' });
   }
   const hotMult = run.passive.hotStreak
     ? PASSIVE_TUNING.hot_streak['hotStreak.multiplier'] +

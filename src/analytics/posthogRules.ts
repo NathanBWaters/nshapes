@@ -132,7 +132,6 @@ export interface ValidatedFightRecord {
   equippedEvolutions?: Record<string, string>;
   peakBaseDamage?: number | null;
   synergyScoreTotal?: number | null;
-  arcana: string[];
   funRating: 'up' | 'down' | null;
   funTags: string[];
 }
@@ -168,7 +167,6 @@ export interface PostHogBalanceSignals {
   weapons: Record<string, LiveItemSignal>;
   evolutions: Record<string, LiveItemSignal>;
   fighters: Record<string, LiveItemSignal>;
-  arcana: Record<string, LiveItemSignal>;
   ridgeUsed: boolean;
   decidedFights: number;
   evolutionCohortFights: number;
@@ -511,7 +509,6 @@ export const filterFightEvents = (
       ...(Object.keys(equippedEvolutions).length > 0 ? { equippedEvolutions } : {}),
       ...(peakBaseDamage !== null ? { peakBaseDamage } : {}),
       ...(synergyScoreTotal !== null ? { synergyScoreTotal } : {}),
-      arcana: Array.from(new Set(asStringArray(p.arcana))),
       funRating,
       funTags,
     };
@@ -1020,7 +1017,6 @@ export const analyzePostHogForBalance = (
   const extractMainRidgeFeatures = (r: ValidatedFightRecord): string[] => [
     ...r.weapons.map(id => ridgeFeatureTag('weapons', id, r.appVersion)),
     ...(r.fighter && r.fighter !== 'Unknown' ? [ridgeFeatureTag('fighters', r.fighter, r.appVersion)] : []),
-    ...r.arcana.map(id => ridgeFeatureTag('arcana', id, r.appVersion)),
   ];
 
   const ridgeMainWin = fitBuildRidge(
@@ -1257,7 +1253,6 @@ export const analyzePostHogForBalance = (
       ridgeMainDpm,
       r => (r.fighter && r.fighter !== 'Unknown' ? [r.fighter] : [])
     ),
-    arcana: buildCategorySignals('arcana', fights, mainStrata, ridgeMainWin, ridgeMainDpm, r => r.arcana),
     ridgeUsed,
     decidedFights: decidedFights.length,
     evolutionCohortFights: evoCohort.length,

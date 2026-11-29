@@ -54,7 +54,7 @@ const makeSignal = (
 
 describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
   it('enforces the 1.00x weakest floor, finite positive multipliers, and descending rank order across every category and sub-lens', () => {
-    const categories: PowerCategory[] = ['weapons', 'evolutions', 'fighters', 'arcana'];
+    const categories: PowerCategory[] = ['weapons', 'evolutions', 'fighters'];
     for (const cat of categories) {
       for (const lens of CATEGORY_LENSES[cat]) {
         const report = computePowerRankings({
@@ -96,12 +96,11 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     }
   });
 
-  it('scores all 64 weapons, evolutions, 6 fighters, and 8 arcana with expected sanity anchors', () => {
+  it('scores all 64 weapons, evolutions, and 6 fighters with expected sanity anchors', () => {
     const report = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS });
     expect(report.categories.weapons.count).toBe(64);
     expect([192, 208]).toContain(report.categories.evolutions.count);
     expect(report.categories.fighters.count).toBe(6);
-    expect(report.categories.arcana.count).toBe(8);
 
     // Weapon role rollups cover all 8 shelves and sum to 64
     const rollups = report.categories.weapons.roleRollups ?? [];
@@ -317,12 +316,11 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(cmp!.ratioAOverB).toBeGreaterThan(1.5);
     expect(cmp!.rankDelta).toBeGreaterThan(50);
 
-    const md = renderPowerRankMarkdown(report, { includeArcana: true, includeAllEvolutions: true });
+    const md = renderPowerRankMarkdown(report, { includeAllEvolutions: true });
     expect(md).toContain('# NShapes Power Rankings');
     expect(md).toContain('## Weapons');
     expect(md).toContain('## Evolutions');
     expect(md).toContain('## Fighters');
-    expect(md).toContain('## Arcana');
     expect(md).toContain('Blast Powder');
     expect(md).toContain(`Complete All ${report.categories.evolutions.count} Evolutions Ranked`);
 

@@ -45,7 +45,7 @@ const fightThrowShot = (id, fighterName, about, extra = {}) => {
   return {
     id,
     about,
-    path: `/dev/adventure?save=maxed&level=1-3&weapons=&arcana=&fighter=${encoded}&seed=4242&intro=false`,
+    path: `/dev/adventure?save=maxed&level=1-3&weapons=&fighter=${encoded}&seed=4242&intro=false`,
     ready: (page, h) => h.until('run-foe-hp'),
     prepare: async (page, h) => {
       await h.until(async () => !(await h.present('run-opening')));
@@ -345,8 +345,8 @@ export default {
 
   'fighter-aura-loop': {
     id: 'fighter-aura-loop',
-    about: 'FighterBuildAura in Camp with equipped charms & 2 Arcana: organic breathing halo & orbiting glints',
-    path: '/dev/adventure?save=maxed&arcana=monochrome_pact,prismatic_fever&intro=false',
+    about: 'FighterBuildAura in Camp with equipped charms: organic breathing halo & orbiting glints',
+    path: '/dev/adventure?save=maxed&intro=false',
     ready: (page, h) => h.until('map-dock-camp'),
     prepare: async (page, h) => {
       await h.go('map-dock-camp');

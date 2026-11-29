@@ -227,7 +227,7 @@ describe('Understudy', () => {
   });
 
   it('a copied trick weapon stacks with the original', () => {
-    const save = { ...createMaxedSave(), charms: ['magnet', 'understudy'], skillNodes: {}, equippedArcana: [], upgrades: {} };
+    const save = { ...createMaxedSave(), charms: ['magnet', 'understudy'], skillNodes: {}, upgrades: {} };
     const s = startFight({ save });
     expect(s.weapons.map(w => w.id)).toEqual(['magnet', 'understudy']);
     const orig = (s.weapons[0] as AdventureWeapon).modifiers!;
@@ -249,7 +249,6 @@ describe('Encore Mask', () => {
       charms: ['blast-powder', 'encore-mask'],
       equippedEvolutions: { 'blast-powder': evo.id, 'encore-mask': 'encore-mask:standing-ovation' },
       skillNodes: {},
-      equippedArcana: [],
       upgrades: {},
     };
     let s = startFight({ save, features: ['hearts', 'gear', 'evolutions'] });
@@ -277,7 +276,7 @@ describe('Encore Mask', () => {
 
 describe('trick weapons in real fights', () => {
   it('bots finish fights holding every trick weapon, and the log still adds up', () => {
-    const base = { ...createMaxedSave(), skillNodes: {}, equippedArcana: [], upgrades: {} };
+    const base = { ...createMaxedSave(), skillNodes: {}, upgrades: {} };
     for (const id of ['2-3', '3-5', '4-2']) {
       for (let i = 0; i < TRICK_WEAPON_IDS.length; i += 3) {
         const charms = ['blast-powder', ...TRICK_WEAPON_IDS.slice(i, i + 3)];
@@ -628,7 +627,7 @@ describe('trick & gamble engine bug fixes', () => {
 
 describe('every board gamble keeps the board playable', () => {
   it('bots finish fights holding them all, the log adds up, and a Set is always there', () => {
-    const base = { ...createMaxedSave(), skillNodes: {}, equippedArcana: [], upgrades: {} };
+    const base = { ...createMaxedSave(), skillNodes: {}, upgrades: {} };
     const gambles = ['cursed-idol', 'chain-gang', 'thorn-bush', 'rust', 'tar-pit', 'decoy', 'long-fuse', 'ice-block', 'greedy-chest', 'tightrope', 'hot-potato'];
     for (const id of ['2-3', '3-5', '4-2', '5-3']) {
       for (let i = 0; i < gambles.length; i += 4) {

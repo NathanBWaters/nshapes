@@ -8,11 +8,10 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { OVERLAP, STAGGER } from '@/utils/motion';
-import { getArcana } from '@/adventure/data/arcana';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
-import { ArcanaCard, SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
+import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
@@ -31,7 +30,6 @@ interface Props {
   onSkipWeapon?: () => void;
   onPickSkill: (nodeId: string) => void;
   onPickForge: (weaponId: string) => void;
-  onResolveArcana?: (accept: boolean) => void;
   onLeave: () => void;
 }
 
@@ -43,7 +41,6 @@ const SpireEvent: React.FC<Props> = ({
   onSkipWeapon,
   onPickSkill,
   onPickForge,
-  onResolveArcana,
   onLeave,
 }) => {
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
@@ -68,19 +65,10 @@ const SpireEvent: React.FC<Props> = ({
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
   const availSkills = (eventState.pendingSkillOptions ?? []).filter(id => !run.skillNodes.includes(id));
-  const pendingArcana =
-    eventState.pendingArcanaOffer && !run.arcana.includes(eventState.pendingArcanaOffer)
-      ? eventState.pendingArcanaOffer
-      : undefined;
-  const previewArcana =
-    eventState.offeredArcana && !run.arcana.includes(eventState.offeredArcana)
-      ? eventState.offeredArcana
-      : undefined;
 
   const hasPendingSubPick =
     (eventState.pendingWeaponOptions?.length ?? 0) > 0 ||
     availSkills.length > 0 ||
-    Boolean(pendingArcana) ||
     !!eventState.pendingForge;
 
   return (
@@ -129,7 +117,7 @@ const SpireEvent: React.FC<Props> = ({
                       testID={`spire-event-opt-${idx}`}
                       disabled={disabled}
                       onPress={() => {
-                        band.cue(opt.tone === 'bold' ? 'arcanaGain' : 'tap');
+                        band.cue(opt.tone === 'bold' ? 'boonGain' : 'tap');
                         onChoose(opt.id);
                       }}
                       style={[
@@ -144,15 +132,6 @@ const SpireEvent: React.FC<Props> = ({
                         {lockNote && <Text style={st.lockTag}>{lockNote}</Text>}
                       </View>
                       <Text style={st.optDetail}>{opt.detail}</Text>
-                      {opt.id === 'arcana' && previewArcana && (
-                        <View style={{ marginTop: 6 }}>
-                          <ArcanaCard
-                            arcanaId={previewArcana}
-                            badgeText="PREVIEW"
-                            testID="spire-event-arcana-preview"
-                          />
-                        </View>
-                      )}
                     </SpireTactilePressable>
                   </SpireStaggerItem>
                 );
@@ -268,36 +247,6 @@ const SpireEvent: React.FC<Props> = ({
                       />
                     </SpireStaggerItem>
                   ))}
-                </View>
-              )}
-
-              {/* Inline Arcana Accept / Decline (never forces a blind cursed Arcana!) */}
-              {pendingArcana && (
-                <View style={{ gap: 8 }}>
-                  <ArcanaCard
-                    arcanaId={pendingArcana}
-                    showTagline
-                    testID="spire-event-arcana-offer"
-                  />
-                  <Btn
-                    testID="spire-event-arcana-accept"
-                    label={`Accept ${getArcana(pendingArcana).name}`}
-                    icon="lorc/crystal-wand"
-                    onPress={() => {
-                      band.cue('arcanaGain');
-                      onResolveArcana?.(true);
-                    }}
-                  />
-                  <Btn
-                    testID="spire-event-arcana-decline"
-                    small
-                    variant="ghost"
-                    label="Decline & Keep Walking"
-                    onPress={() => {
-                      sfx('click');
-                      onResolveArcana?.(false);
-                    }}
-                  />
                 </View>
               )}
 

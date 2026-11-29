@@ -7,8 +7,6 @@ import type { PlayerStats, Weapon } from '@/types';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import type {
   AdventureSave,
-  ArcanaId,
-  ArcanaRules,
   FeatureFlag,
   LevelDef,
   PassiveId,
@@ -20,7 +18,6 @@ import { MECHANICS } from './data/mechanics';
 import { getFighter } from './data/fighters';
 import { foeDisplay } from './data/foes';
 import { UPGRADES } from './data/upgrades';
-import { arcanaRules } from './data/arcana';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon } from './data/armory';
 import { SYNERGY_ATTR_META, beltSynergyOverlap, weaponSynergyAttrs } from './data/synergy';
@@ -33,8 +30,6 @@ export const BASE_CHARM_SLOTS = 3;
 export const MAX_CHARM_SLOTS = 6;
 export const SLOT_4_UNLOCK_LEVEL = '1-10';
 export const SLOT_5_UNLOCK_LEVEL = '2-10';
-export const BASE_ARCANA_SLOTS = 1;
-export const MAX_ARCANA_SLOTS = 3;
 
 /** Extra weapon belt slots earned from clearing World 1 Boss (1-10 -> 4th) and World 2 Boss (2-10 -> 5th). */
 export const bossUnlockedCharmSlots = (save: Pick<AdventureSave, 'stars'>): number =>
@@ -51,19 +46,10 @@ export const charmSlotsOf = (save: Pick<AdventureSave, 'stars' | 'upgrades'>): n
   return Math.min(MAX_CHARM_SLOTS, BASE_CHARM_SLOTS + bossSlots + workshopBelt);
 };
 
-export const arcanaSlotsOf = (save: Pick<AdventureSave, 'upgrades'>): number =>
-  Math.min(MAX_ARCANA_SLOTS, BASE_ARCANA_SLOTS + (save.upgrades?.tarot_deck ?? 0));
-
 /** Equipped charms that come into a fight: owned, unique, within the slots (or uncapped in Spire). */
 export const fightCharms = (save: AdventureSave, uncapped = false): string[] => {
   const unique = [...new Set(save.charms ?? [])].filter(id => save.armory.includes(id));
   return uncapped ? unique : unique.slice(0, charmSlotsOf(save));
-};
-
-/** Equipped Arcana that come into a fight: unlocked, unique, within the slots (or uncapped in Spire). */
-export const fightArcana = (save: AdventureSave, uncapped = false): ArcanaId[] => {
-  const unique = [...new Set(save.equippedArcana ?? [])].filter(id => save.unlockedArcana.includes(id));
-  return uncapped ? unique : unique.slice(0, arcanaSlotsOf(save));
 };
 
 export const fighterPassives = (fighter: string): [PassiveId, PassiveId] => getFighter(fighter).passives;
@@ -88,7 +74,7 @@ export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<F
     const m = MECHANICS[l.introduces];
     if (m?.enables) set.add(m.enables);
   });
-  // Passives, charms and Arcana are on everywhere except bare levels (1-1)
+  // Passives and charms are on everywhere except bare levels (1-1)
   if (!level.rules.noGear) set.add('gear');
 
   // Coin Drops are a campaign unlock (data/features.ts): on everywhere once unlocked
@@ -139,8 +125,6 @@ export interface Loadout {
   passives: PassiveId[];
   skillNodes: string[];
   weapons: Weapon[];
-  arcana: ArcanaId[];
-  arcanaRules: ArcanaRules;
   /** Standing modifiers from skill nodes and charms (evolutions add theirs in the fight) */
   modifiers: Modifiers;
   stats: PlayerStats;
@@ -150,7 +134,6 @@ export interface Loadout {
   bonusDamagePerMatch: number;
   coinBonusPercent: number;
   charmSlots: number;
-  arcanaSlots: number;
   /** Per-weapon equipped evolution map (`weaponId -> evoId`) for active weapons */
   equippedEvolutions: Record<string, string>;
   /** All unlocked per-weapon evolution IDs (used for mid-fight weapon picks & shop buys) */
@@ -162,8 +145,6 @@ export interface Loadout {
 export interface LoadoutOptions {
   /** Allow holding more than MAX_CHARM_SLOTS weapons (e.g. Starfall Spire runs) */
   uncappedCharms?: boolean;
-  /** Allow holding more than MAX_ARCANA_SLOTS Arcana (e.g. Starfall Spire runs) */
-  uncappedArcana?: boolean;
   /** Override derived Adventure weapon builds (e.g. Spire per-run weapon levels) */
   weaponBuilds?: ReturnType<typeof weaponBuilds>;
   /** Lab-only override: strip fighter passives without disabling Parry/Surge/Rainbow/Purity */
@@ -179,7 +160,7 @@ const unlockedEvosFor = (unlocked: readonly string[], weaponId: string): string[
 /**
  * Everything the selected fighter walks into a level with: which systems are
  * on, passives and skill nodes, equipped charms (at their upgrade tiers),
- * equipped per-weapon evolutions, combined Arcana, baked stats, hearts and clock.
+ * equipped per-weapon evolutions, baked stats, hearts and clock.
  */
 export const startingLoadout = (
   level: LevelDef,
@@ -193,10 +174,8 @@ export const startingLoadout = (
   const gear = features.has('gear');
   const passives = gear && !opts?.disablePassives ? [...fighterPassives(fighter)] : [];
   const skillNodes = gear && !opts?.disablePassives ? fightSkillNodes(save, fighter) : [];
-  const arcana = gear ? fightArcana(save, opts?.uncappedArcana) : [];
-  const rules = arcanaRules(arcana);
   const builds = opts?.weaponBuilds ?? weaponBuilds(save);
-  const effectiveCharmSlots = Math.max(1, charmSlotsOf(save) + (rules.charmSlotDelta ?? 0));
+  const effectiveCharmSlots = Math.max(1, charmSlotsOf(save));
   const equippedCharmIds = fightCharms(save, opts?.uncappedCharms);
   const weapons: Weapon[] = gear
     ? charmWeapons(opts?.uncappedCharms ? equippedCharmIds : equippedCharmIds.slice(0, effectiveCharmSlots), builds)
@@ -225,15 +204,12 @@ export const startingLoadout = (
   stats.hints = features.has('hints') ? stats.hints + (level.rules.startingHints ?? 0) + (modifiers.startingHints ?? 0) : 0;
   stats.maxHints = Math.max(stats.maxHints, stats.hints);
   stats.graces = features.has('graces') ? stats.graces + (level.rules.startingGraces ?? 0) + (modifiers.startingGraces ?? 0) : 0;
-  if (rules.startingGraces !== undefined) stats.graces = rules.startingGraces;
   if (!features.has('graces')) stats.graceGainChance = 0;
   if (!features.has('hints')) stats.hintGainChance = 0;
   stats.maxGraces = Math.max(stats.maxGraces, stats.graces);
 
   const heartBonus = stats.maxHealth - DEFAULT_PLAYER_STATS.maxHealth + (modifiers.maxHearts ?? 0);
-  let maxHearts = features.has('hearts') ? Math.max(1, level.rules.hearts + heartBonus) : null;
-  if (maxHearts !== null && rules.maxHeartsDelta !== undefined) maxHearts = Math.max(1, maxHearts + rules.maxHeartsDelta);
-  if (maxHearts !== null && rules.maxHeartsLock !== undefined) maxHearts = rules.maxHeartsLock;
+  const maxHearts = features.has('hearts') ? Math.max(1, level.rules.hearts + heartBonus) : null;
 
   const timer = level.rules.timer ? level.rules.timer + stats.startingTime + (modifiers.startingSeconds ?? 0) : null;
   const evolutionLabTier = save.upgrades.evolution_lab ?? 0;
@@ -261,8 +237,6 @@ export const startingLoadout = (
     passives,
     skillNodes,
     weapons,
-    arcana,
-    arcanaRules: rules,
     modifiers,
     stats,
     maxHearts,
@@ -270,7 +244,6 @@ export const startingLoadout = (
     bonusDamagePerMatch,
     coinBonusPercent,
     charmSlots: effectiveCharmSlots,
-    arcanaSlots: arcanaSlotsOf(save),
     equippedEvolutions,
     unlockedWeaponEvolutions,
     evolutionLabTier,

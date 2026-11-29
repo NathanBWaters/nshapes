@@ -416,7 +416,6 @@ const makeAdvSubEncounter = (
         charms: [...weapons],
         unlockedWeaponEvolutions: [...unlockedWeaponEvolutions],
         equippedEvolutions: { ...equippedEvolutions },
-        equippedArcana: [],
       };
       const effLevel: LevelDef = extraEvoBonus
         ? {

@@ -145,7 +145,7 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
 
     await page.getByTestId('spire-fighter-Corgi').click();
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Growth Seed');
-    await expect(page.getByTestId('spire-starter-kit')).toContainText('Chaos Shard');
+    await expect(page.getByTestId('spire-starter-kit')).toContainText('Soul Harvest');
     await assertAllTextVisible(page, 'Summit Setup Corgi (375x667)');
 
     expect(pageErrors).toEqual([]);

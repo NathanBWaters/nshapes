@@ -4,12 +4,11 @@
  * Designed as a clean, self-contained roguelike climb module (`src/spire/`) that
  * reuses Adventure Mode's combat engine (`runReducer`, `AdventureRun`), weapons
  * (`getArmoryWeapon`, `WeaponExplainer`), 192 Per-Weapon Timed Evolutions, Fighter
- * Skill Trees, Arcana, Set-Parrying, Live Multiplier Ignition, Kill-Cam, and adaptive audio.
+ * Skill Trees, Set-Parrying, Live Multiplier Ignition, Kill-Cam, and adaptive audio.
  */
 import type { CharacterName, Weapon } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type {
-  ArcanaId,
   BiomeId,
   FoeDef,
   LevelHazards,
@@ -84,13 +83,6 @@ export interface SpireShopWeaponOffer {
   locked?: boolean;
 }
 
-export interface SpireShopArcanaOffer {
-  arcanaId: ArcanaId;
-  price: number;
-  sold?: boolean;
-  locked?: boolean;
-}
-
 /** References a canonical Adventure `UPGRADES` entry by id (zero duplicate name/icon/copy). */
 export interface SpireShopUpgradeOffer {
   upgradeId: SpireShopUpgradeKind;
@@ -102,13 +94,11 @@ export interface SpireShopUpgradeOffer {
 /** Up to 2 shop wares locked by the player to carry into the next Merchant visit. */
 export interface SpireLockedShopItems {
   weapons: SpireShopWeaponOffer[];
-  arcana: SpireShopArcanaOffer[];
   upgrades: SpireShopUpgradeOffer[];
 }
 
 export interface SpireShopState {
   weapons: SpireShopWeaponOffer[];
-  arcana: SpireShopArcanaOffer[];
   upgrades: SpireShopUpgradeOffer[];
   healCost: number;
   healAmount: number;
@@ -132,9 +122,6 @@ export interface SpireRewardBundle {
   weaponOptions: { weaponId: string; level: number }[];
   weaponClaimed: boolean;
   weaponRerolled: boolean;
-  /** Elite / Boss bonus Arcana draft */
-  arcanaOptions: ArcanaId[];
-  arcanaClaimed: boolean;
   /** Elite / Boss bonus Fighter Skill Tree node draft */
   skillOptions: string[];
   skillClaimed: boolean;
@@ -152,7 +139,6 @@ export interface SpireCampfireState {
 export interface SpireTreasureState {
   coins: number;
   weaponOffer: { weaponId: string; level: number };
-  arcanaOffer: ArcanaId | null;
   claimed: boolean;
   outcomeText?: string;
 }
@@ -162,14 +148,11 @@ export interface SpireEventState {
   resolved: boolean;
   outcomeTitle?: string;
   outcomeText?: string;
-  /** Previewed Arcana before choosing (e.g. Wandering Alchemist never deals a blind curse!) */
-  offeredArcana?: ArcanaId;
   /** Some bold events trigger a surprise Elite fight! */
   ambushEncounter?: SpireEncounter;
-  /** Some events open a mini skill/weapon/arcana pick inline */
+  /** Some events open a mini skill/weapon pick inline */
   pendingWeaponOptions?: { weaponId: string; level: number }[];
   pendingSkillOptions?: string[];
-  pendingArcanaOffer?: ArcanaId;
   pendingForge?: boolean;
   /** Levels added by `pendingForge` (defaults to 2 for Runic Anvil; 1 for Starlight Cairn) */
   pendingForgeDelta?: number;
@@ -240,7 +223,6 @@ export interface SpireRun {
   weaponLevels: Record<string, number>;
   /** Equipped per-weapon timed evolution ID (`weaponId -> evoId`); players can freely switch among all 3 per weapon */
   equippedEvolutions?: Record<string, string>;
-  arcana: ArcanaId[];
   skillNodes: string[];
 
   // Map & current node

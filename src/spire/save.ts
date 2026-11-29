@@ -132,27 +132,86 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     upgrades.evolution_lab = parsed.evolutionLabTier ?? 1;
   }
 
-  // Migrate older saved shop upgrade offers (`kind` → `upgradeId`)
+  // Migrate older saved shop upgrade offers (`kind` → `upgradeId`) and strip legacy Arcana fields
   const shop = parsed.shop
-    ? {
-        ...parsed.shop,
-        upgrades: parsed.shop.upgrades.map(u => {
-          const legacy = u as unknown as { upgradeId?: string; kind?: string; price: number; sold?: boolean; locked?: boolean };
-          return {
-            upgradeId: (legacy.upgradeId ?? legacy.kind ?? 'heavy_hitter') as SpireRun['shop'] extends null
-              ? never
-              : NonNullable<SpireRun['shop']>['upgrades'][number]['upgradeId'],
-            price: legacy.price,
-            sold: legacy.sold,
-            ...(legacy.locked ? { locked: true } : {}),
-          };
-        }),
-      }
+    ? (() => {
+        const { arcana: _legacyShopArcana, ...shopRest } = parsed.shop as typeof parsed.shop & { arcana?: unknown };
+        void _legacyShopArcana;
+        return {
+          ...shopRest,
+          upgrades: parsed.shop.upgrades.map(u => {
+            const legacy = u as unknown as { upgradeId?: string; kind?: string; price: number; sold?: boolean; locked?: boolean };
+            return {
+              upgradeId: (legacy.upgradeId ?? legacy.kind ?? 'heavy_hitter') as SpireRun['shop'] extends null
+                ? never
+                : NonNullable<SpireRun['shop']>['upgrades'][number]['upgradeId'],
+              price: legacy.price,
+              sold: legacy.sold,
+              ...(legacy.locked ? { locked: true } : {}),
+            };
+          }),
+        };
+      })()
     : null;
 
+  const lockedShop = parsed.lockedShop
+    ? {
+        weapons: parsed.lockedShop.weapons ?? [],
+        upgrades: parsed.lockedShop.upgrades ?? [],
+      }
+    : undefined;
+
+  const reward = parsed.reward
+    ? (() => {
+        const {
+          arcanaOptions: _legacyArcanaOptions,
+          arcanaClaimed: _legacyArcanaClaimed,
+          ...rewardRest
+        } = parsed.reward as typeof parsed.reward & { arcanaOptions?: unknown; arcanaClaimed?: unknown };
+        void _legacyArcanaOptions;
+        void _legacyArcanaClaimed;
+        return rewardRest;
+      })()
+    : null;
+
+  const treasure = parsed.treasure
+    ? (() => {
+        const { arcanaOffer: _legacyArcanaOffer, ...treasureRest } = parsed.treasure as typeof parsed.treasure & {
+          arcanaOffer?: unknown;
+        };
+        void _legacyArcanaOffer;
+        return treasureRest;
+      })()
+    : null;
+
+  const event = parsed.event
+    ? (() => {
+        const {
+          offeredArcana: _legacyOfferedArcana,
+          pendingArcanaOffer: _legacyPendingArcanaOffer,
+          ...eventRest
+        } = parsed.event as typeof parsed.event & { offeredArcana?: unknown; pendingArcanaOffer?: unknown };
+        void _legacyOfferedArcana;
+        void _legacyPendingArcanaOffer;
+        return eventRest;
+      })()
+    : null;
+
+  const { arcana: _legacyRunArcana, ...parsedRest } = parsed as Partial<SpireRun> & { arcana?: unknown };
+  void _legacyRunArcana;
   const seenEvents = Array.isArray(parsed.seenEvents) ? parsed.seenEvents : [];
   const seenEnemies = Array.isArray(parsed.seenEnemies) ? parsed.seenEnemies : [];
-  const run: SpireRun = { ...(parsed as SpireRun), upgrades, shop, seenEvents, seenEnemies };
+  const run: SpireRun = {
+    ...(parsedRest as SpireRun),
+    upgrades,
+    shop,
+    lockedShop,
+    reward,
+    treasure,
+    event,
+    seenEvents,
+    seenEnemies,
+  };
   // Defensive guard: if a saved phase references missing room state, land cleanly on the Act map
   const needsFallbackToMap =
     ((run.phase === 'preview' || run.phase === 'fight') && !run.activeEncounter) ||

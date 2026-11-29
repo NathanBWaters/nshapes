@@ -19,7 +19,6 @@ import type { LevelDef, RunState } from '../types';
 import { isLevelUnlocked, type ResultApplication } from '../progress';
 import { damagePerMinute } from '../history';
 import { getArmoryWeapon } from '../data/armory';
-import { getArcana } from '../data/arcana';
 import { getBiome } from '../data/biomes';
 import { getWeaponEvolution } from '../data/evolutions';
 import { levelFoe } from '../data/foes';
@@ -542,7 +541,6 @@ const LevelResults: React.FC<Props> = ({
                 const rewardW = b.rewardWeaponId ? getArmoryWeapon(b.rewardWeaponId) : undefined;
                 const rewardEvo = b.rewardEvolutionId ? getWeaponEvolution(b.rewardEvolutionId) : undefined;
                 const evoParentW = rewardEvo ? getArmoryWeapon(rewardEvo.weaponId) : undefined;
-                const rewardArc = b.rewardArcanaId ? getArcana(b.rewardArcanaId) : undefined;
                 return (
                   <View key={b.id} style={st.bountyDoneCard}>
                     <View style={st.bountyDoneRow}>
@@ -554,7 +552,7 @@ const LevelResults: React.FC<Props> = ({
                       <Text style={st.rewardText} numberOfLines={1}>{b.name}</Text>
                       <Text style={st.bountyCoinTag}>+{b.reward.coins}¢</Text>
                     </View>
-                    {(rewardW || rewardEvo || rewardArc) && (
+                    {(rewardW || rewardEvo) && (
                       <View style={st.bountyRewardPills}>
                         {rewardW && (
                           <View style={st.bountyWeaponPill}>
@@ -569,14 +567,6 @@ const LevelResults: React.FC<Props> = ({
                             <Icon name="lorc/crystal-shine" size={11} color="#F3E8FF" />
                             <Text style={st.bountyEvoPillText} numberOfLines={1}>
                               NEW EVOLUTION: {rewardEvo.name}{evoParentW ? ` (${evoParentW.name})` : ''}
-                            </Text>
-                          </View>
-                        )}
-                        {rewardArc && (
-                          <View style={st.bountyEvoPill}>
-                            <Icon name="lorc/crystal-wand" size={11} color="#F3E8FF" />
-                            <Text style={st.bountyEvoPillText} numberOfLines={1}>
-                              ARCANA: {rewardArc.name}
                             </Text>
                           </View>
                         )}

@@ -41,7 +41,6 @@ const VALID_CATEGORIES = new Set<BalanceCategory | 'all'>([
   'weapons',
   'evolutions',
   'fighters',
-  'arcana',
   'levels',
 ]);
 const VALID_MODES = new Set<FightModeFilter>(['adventure', 'spire', 'free_play', 'classic']);
@@ -102,7 +101,7 @@ const formatDiffLines = (diff: BalanceFingerprintDiff): string[] => {
   if (diff.removedEngineFiles.length > 0) {
     lines.push(`  Removed engine files (${diff.removedEngineFiles.length}): ${diff.removedEngineFiles.join(', ')}`);
   }
-  for (const cat of ['weapons', 'evolutions', 'fighters', 'arcana', 'levels'] as const) {
+  for (const cat of ['weapons', 'evolutions', 'fighters', 'levels'] as const) {
     const c = diff.changedItems[cat];
     const a = diff.addedItems[cat];
     const r = diff.removedItems[cat];
@@ -177,7 +176,6 @@ export const validateManifestIntegrity = (
     weapons: Object.keys(currentFp.items.weapons).length,
     evolutions: Object.keys(currentFp.items.evolutions).length,
     fighters: Object.keys(currentFp.items.fighters).length,
-    arcana: Object.keys(currentFp.items.arcana).length,
     levels: Object.keys(currentFp.items.levels).length,
   };
 
@@ -197,7 +195,7 @@ const runCheck = () => {
   console.log(
     `✓ Balance Era manifest valid (${latest.id}, minVersion ${latest.minVersion}, app ${pkg.version}; ` +
       `${res.counts.engineFiles} engine hashes, ${res.counts.weapons} weapons, ${res.counts.evolutions} evolutions, ` +
-      `${res.counts.fighters} fighters, ${res.counts.arcana} arcana, ${res.counts.levels} levels)`
+      `${res.counts.fighters} fighters, ${res.counts.levels} levels)`
   );
 };
 
@@ -265,7 +263,7 @@ const runRecord = (flags: Record<string, string | boolean>) => {
       ? {
           global: true,
           modes: ['adventure', 'spire'] as FightModeFilter[],
-          categories: ['weapons', 'evolutions', 'fighters', 'arcana', 'levels'] as BalanceCategory[],
+          categories: ['weapons', 'evolutions', 'fighters', 'levels'] as BalanceCategory[],
         }
       : diff.inferredInvalidation;
 
@@ -335,7 +333,7 @@ const runValidSince = (flags: Record<string, string | boolean>) => {
   const manifest = readManifest();
   const rawCat = typeof flags.category === 'string' ? flags.category : 'all';
   if (!VALID_CATEGORIES.has(rawCat as BalanceCategory | 'all')) {
-    console.error(`Invalid --category "${rawCat}". Use: all | weapons | evolutions | fighters | arcana | levels`);
+    console.error(`Invalid --category "${rawCat}". Use: all | weapons | evolutions | fighters | levels`);
     process.exit(1);
   }
   const category = rawCat as BalanceCategory | 'all';

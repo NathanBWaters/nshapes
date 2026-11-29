@@ -266,7 +266,7 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await page.waitForTimeout(300);
     await assertAllTextVisible(page, 'Camp Menu (375x667)');
 
-    for (const tabId of ['fighters', 'armory', 'arcana', 'workshop', 'bounties'] as const) {
+    for (const tabId of ['fighters', 'armory', 'workshop', 'bounties'] as const) {
       await page.getByTestId(`camp-tab-${tabId}`).click();
       await page.waitForTimeout(300);
       await assertAllTextVisible(page, `Camp ${tabId} (375x667)`);

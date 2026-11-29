@@ -236,7 +236,7 @@ describe('[TP-16] zero-Set refill deadlock fix & Counter-Parry fairness', () => 
   });
 
   it('never commits a deadlocked zero-Set board across 10,000 refills (3T, 4T, 5T, and dud-heavy foes)', () => {
-    const save = { ...createNewSave(), charms: [], equippedArcana: [] };
+    const save = { ...createNewSave(), charms: [] };
     const configs: { attrs: AttributeName[]; boardSize: number; foe?: string; refills: number }[] = [
       { attrs: ['shape', 'color', 'number'], boardSize: 9, refills: 2500 },
       { attrs: ['shape', 'color', 'number', 'shading'], boardSize: 12, foe: 'Junk Rat', refills: 3000 },
@@ -328,7 +328,7 @@ describe('[TP-16] zero-Set refill deadlock fix & Counter-Parry fairness', () => 
           penalty: 'heart',
         },
       });
-      const save = { ...createNewSave(), charms: [], equippedArcana: [] };
+      const save = { ...createNewSave(), charms: [] };
       let s = createRun(level, save, { seed: 4242 });
       // Advance into windup
       s = tick(s, 7000, 500);

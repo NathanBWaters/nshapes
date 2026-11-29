@@ -249,13 +249,10 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
     return hits.length && rng.next() < chance ? rng.pick(hits) : null;
   };
   const rainbow = (set: Card[]) => isRainbow(set, s.attributes);
-  const monochrome = s.arcana.includes('monochrome_pact');
   const hasRainbowPayoff =
-    !monochrome &&
-    ((m.rainbowMultiplierBonus ?? 0) > 0 ||
-      s.weapons.some(w => w.id === 'catalyst-prism') ||
-      s.arcana.includes('prismatic_fever') ||
-      s.fighter === 'Emperor Penguin');
+    (m.rainbowMultiplierBonus ?? 0) > 0 ||
+    s.weapons.some(w => w.id === 'catalyst-prism') ||
+    s.fighter === 'Emperor Penguin';
 
   const slotById = new Map<string, number>();
   s.board.forEach((c, i) => slotById.set(c.id, i));
@@ -430,11 +427,7 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
     if (setWouldGrow(s, set, s.attributes)) score += 6;
     const evoHits = countChargingEvosAdvanced(s, set, slots, linkedSlots, getDiff(), isRb);
     if (evoHits > 0) score += evoHits * 9;
-    if (monochrome) {
-      const d = getDiff();
-      if (d === 1) score += 10;
-      else if (d === nAttrs) score -= 6;
-    } else if (bot.huntsRainbows && hasRainbowPayoff && isRb) {
+    if (bot.huntsRainbows && hasRainbowPayoff && isRb) {
       score += 11 * surgeMult;
     }
 

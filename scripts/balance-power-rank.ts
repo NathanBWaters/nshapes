@@ -6,7 +6,7 @@
  * (`--live`, `--posthog <file>`, or `--simulated-posthog`), enforces Balance Era
  * version-validity & hygiene rules (`src/analytics/balanceEras.ts` +
  * `src/analytics/posthogRules.ts`), and outputs weakest-anchored `1.00x+`
- * rankings for Weapons, Evolutions, Fighters, and Arcana.
+ * rankings for Weapons, Evolutions, and Fighters.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -49,7 +49,6 @@ const OUT_JSON_PATH = path.join(DOCS_DIR, 'power-rankings.json');
 interface CliArgs {
   help: boolean;
   categories: PowerCategory[];
-  includeArcana: boolean;
   lens?: string;
   mode: FightModeFilter;
   top?: number;
@@ -77,17 +76,16 @@ Usage:
   npx tsx scripts/balance-power-rank.ts [options]
 
 Options:
-  --category <list>      weapons | evolutions | fighters | arcana | all (comma-separated allowed; default: weapons,evolutions,fighters)
+  --category <list>      weapons | evolutions | fighters | all (comma-separated allowed; default: weapons,evolutions,fighters)
   --lens <name>          Sub-lens for the selected category:
                            weapons:    composite (default), inBuild, solo, pressure, shapley, gauntlet, gauntletHuman, gauntletSpire
                            evolutions: composite (default), buildAround, ruleLift, weaponOutput, gauntlet, gauntletHuman, gauntletSpire
                            fighters:   composite (default), fullBuild, pressure160, dummy160, withWeapons90, gauntlet, gauntletHuman, gauntletSpire
-                           arcana:     composite (default), effectiveAvg, effectiveExpert, shapley
   --mode <mode>          adventure (default) | spire
   --top <N>              Show only the top N items per category
   --bottom <N>           Show the bottom N items per category (combinable with --top)
   --role <role>          Filter weapons by role (${WEAPON_ROLES.map(r => r.id).join(', ')})
-  --item <id|name>       Detailed breakdown for one weapon, evolution, fighter, or Arcana
+  --item <id|name>       Detailed breakdown for one weapon, evolution, or fighter
   --compare <a,b>        Head-to-head multiplier comparison between two items in the same category
   --posthog <path>       Blend live telemetry from a PostHog JSON / NDJSON / HogQL export file
   --live                 Fetch era-valid PostHog events via POSTHOG_PERSONAL_API_KEY (auto-loads .env.local; falls back cleanly to sim-only if unset)
@@ -118,15 +116,15 @@ const parsePositiveInt = (val: string | undefined, flag: string): number => {
   return n;
 };
 
-const parseCategories = (raw: string): { categories: PowerCategory[]; includeArcana: boolean } => {
+const parseCategories = (raw: string): { categories: PowerCategory[] } => {
   const tokens = raw
     .split(',')
     .map(s => s.trim().toLowerCase())
     .filter(Boolean);
   if (tokens.includes('all')) {
-    return { categories: ['weapons', 'evolutions', 'fighters', 'arcana'], includeArcana: true };
+    return { categories: ['weapons', 'evolutions', 'fighters'] };
   }
-  const valid = new Set<PowerCategory>(['weapons', 'evolutions', 'fighters', 'arcana']);
+  const valid = new Set<PowerCategory>(['weapons', 'evolutions', 'fighters']);
   const out: PowerCategory[] = [];
   for (const t of tokens) {
     const mapped =
@@ -138,19 +136,18 @@ const parseCategories = (raw: string): { categories: PowerCategory[]; includeArc
             ? 'fighters'
             : t;
     if (!valid.has(mapped as PowerCategory)) {
-      throw new Error(`Unknown --category "${t}". Expected weapons, evolutions, fighters, arcana, or all.`);
+      throw new Error(`Unknown --category "${t}". Expected weapons, evolutions, fighters, or all.`);
     }
     if (!out.includes(mapped as PowerCategory)) out.push(mapped as PowerCategory);
   }
   if (!out.length) throw new Error('--category requires at least one category.');
-  return { categories: out, includeArcana: out.includes('arcana') };
+  return { categories: out };
 };
 
 const parseArgs = (argv: readonly string[]): CliArgs => {
   const args: CliArgs = {
     help: false,
     categories: ['weapons', 'evolutions', 'fighters'],
-    includeArcana: false,
     mode: 'adventure',
     noGauntlet: false,
     live: false,
@@ -177,7 +174,6 @@ const parseArgs = (argv: readonly string[]): CliArgs => {
       case '--category': {
         const parsed = parseCategories(next());
         args.categories = parsed.categories;
-        args.includeArcana = parsed.includeArcana;
         break;
       }
       case '--lens':
@@ -403,7 +399,6 @@ const buildSimulatedPostHogCohort = (
     evosByWeapon.set(ev.weaponId, list);
   }
   const fighters = analytics.fighterSuite.curves.map(f => f.fighter);
-  const arcana = analytics.arcanaSuite.solo.map(a => a.id);
   const levels = analytics.campaignSuite.levels.filter(l => l.id !== '1-1').slice(0, 24);
 
   const curVer = BALANCE_ERA_MANIFEST.currentAppVersion;
@@ -479,7 +474,6 @@ const buildSimulatedPostHogCohort = (
     } else if (evoPool.length > 0 && rng() < 0.45) {
       forged.push(pick(evoPool).id);
     }
-    const eqArc = rng() < 0.5 ? [pick(arcana)] : [];
 
     // Slight realistic live signal: mild win/DPM boosts for a few items so blending is visible
     let logit = (lvl.investedWinRate - 0.5) * 2.2;
@@ -531,7 +525,6 @@ const buildSimulatedPostHogCohort = (
         weapons_offered: [held[0], pick(weapons), pick(weapons)],
         weapons_picked: [held[0]],
         weapons_bought: [],
-        arcana: eqArc,
         fun_rating: i % 12 === 0 ? null : funRating,
         fun_tags: funRating === 'up' ? ['satisfying_combos'] : funRating === 'down' ? ['too_slow'] : [],
       },
@@ -647,7 +640,7 @@ async function main() {
       low === 'gauntlet-spire' ||
       low === 'human';
     for (const c of args.categories) {
-      if (CATEGORY_LENSES[c].includes(args.lens) || (isGauntletAlias && c !== 'arcana') || args.categories.length === 1) {
+      if (CATEGORY_LENSES[c].includes(args.lens) || isGauntletAlias || args.categories.length === 1) {
         lenses[c] = args.lens;
       }
     }
@@ -666,7 +659,7 @@ async function main() {
   if (args.write) {
     fs.mkdirSync(DOCS_DIR, { recursive: true });
     const fullMd = renderPowerRankMarkdown(report, {
-      categories: args.includeArcana ? ['weapons', 'evolutions', 'fighters', 'arcana'] : ['weapons', 'evolutions', 'fighters'],
+      categories: ['weapons', 'evolutions', 'fighters'],
       includeAllEvolutions: true,
       includeMethodology: true,
     });
@@ -682,7 +675,7 @@ async function main() {
   if (args.item) {
     const found = findItemInReport(report, args.item);
     if (!found) {
-      console.error(`Item "${args.item}" not found in weapons, evolutions, fighters, or arcana.`);
+      console.error(`Item "${args.item}" not found in weapons, evolutions, or fighters.`);
       process.exit(1);
     }
     console.log(args.format === 'json' ? JSON.stringify(found, null, 2) : formatSingleItemDetail(found));

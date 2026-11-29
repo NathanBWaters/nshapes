@@ -52,14 +52,18 @@ const hasLegacyPairEvo = (ids: unknown): boolean =>
   Array.isArray(ids) && ids.some(id => typeof id === 'string' && id.length > 0 && !id.includes(':'));
 
 /**
- * A stored save in an older shape: fighter levels, single charm/Arcana, merged
- * weapon ids, Workshop weapon levels, legacy `charm_belt` tiers 2-3, legacy
- * completed bounty ids, or unmigrated legacy pair evolutions.
+ * A stored save in an older shape: fighter levels, single charm, removed
+ * `tarot_deck` upgrade or legacy modifier keys, merged weapon ids, Workshop
+ * weapon levels, legacy `charm_belt` tiers 2-3, legacy completed bounty ids,
+ * or unmigrated legacy pair evolutions.
  */
 const needsMigration = (stored: Record<string, unknown>): boolean =>
   (isRecord(stored.fighterLevels) && Object.keys(stored.fighterLevels).length > 0) ||
   (stored.charm !== undefined && stored.charm !== null) ||
-  (stored.activeArcana !== undefined && stored.activeArcana !== null) ||
+  'unlockedArcana' in stored ||
+  'activeArcana' in stored ||
+  'equippedArcana' in stored ||
+  (isRecord(stored.upgrades) && typeof stored.upgrades.tarot_deck === 'number' && stored.upgrades.tarot_deck > 0) ||
   hasLegacyWeapon(stored.armory) ||
   hasLegacyWeapon(stored.charms) ||
   (isRecord(stored.weaponUpgrades) && Object.keys(stored.weaponUpgrades).length > 0) ||
@@ -155,8 +159,8 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   const ver = parsed.version;
   if (typeof ver !== 'number' || !Number.isFinite(ver) || ver < 1) return null;
   const normalized = ver === 1 ? parsed : { ...parsed, version: 1 };
-  // reconcileUnlocks also migrates older shapes (fighter levels & charm_belt refunded,
-  // single charm/Arcana into slots, merged weapon ids, veteran evolution goodwill credit)
+  // reconcileUnlocks also migrates older shapes (fighter levels, removed tarot_deck,
+  // & charm_belt refunded, single charm into slots, merged weapon ids, veteran evolution goodwill credit)
   let save = reconcileUnlocks(withDefaults(createNewSave(), normalized) as AdventureSave);
   if (!Array.isArray(parsed.revealedPaths)) save = { ...save, revealedPaths: pathsSeenBeforeSecrets(save) };
   // Sanitize persisted evolution, bounty, and relief/wager fields defensively

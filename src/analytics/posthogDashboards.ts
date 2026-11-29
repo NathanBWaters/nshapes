@@ -53,7 +53,6 @@ const SPIRE_MIN_VERSION = getMinValidVersion('all', undefined, 'spire');
 const WEAPONS_MIN_VERSION = getMinValidVersion('weapons', undefined, 'adventure');
 const EVOLUTIONS_MIN_VERSION = getMinValidVersion('evolutions', undefined, 'adventure');
 const FIGHTERS_MIN_VERSION = getMinValidVersion('fighters', undefined, 'adventure');
-const ARCANA_MIN_VERSION = getMinValidVersion('arcana', undefined, 'adventure');
 
 const PROD_ONLY = `coalesce(toString(properties.env), '') = 'prod'`;
 const NOT_PRACTICE = `lower(coalesce(toString(properties.practice), 'false')) NOT IN ('true', '1')`;
@@ -90,12 +89,6 @@ const ADV_FIGHTER_BALANCE_WHERE = buildHogqlBalanceHygieneWhere({
 const ADV_EVO_BALANCE_WHERE = buildHogqlBalanceHygieneWhere({
   mode: 'adventure',
   minVersion: EVOLUTIONS_MIN_VERSION,
-  decidedOnly: true,
-});
-
-const ADV_ARCANA_BALANCE_WHERE = buildHogqlBalanceHygieneWhere({
-  mode: 'adventure',
-  minVersion: ARCANA_MIN_VERSION,
   decidedOnly: true,
 });
 
@@ -318,7 +311,7 @@ ORDER BY world ASC`
   {
     id: 'nshapes-meta-balance',
     name: 'NShapes · 3. Weapon, Fighter & Evolution Balance',
-    description: `Simpson’s-Paradox-adjusted weapon, fighter, per-weapon evolution (within evolution-triggered cohort), and Arcana balance strictly gated to ${CURRENT_BALANCE_ERA_ID} (v${ADVENTURE_MIN_VERSION}+, prod, clean hygiene).`,
+    description: `Simpson’s-Paradox-adjusted weapon, fighter, and per-weapon evolution (within evolution-triggered cohort) balance strictly gated to ${CURRENT_BALANCE_ERA_ID} (v${ADVENTURE_MIN_VERSION}+, prod, clean hygiene).`,
     tags: ['nshapes', 'game-analytics', 'balance', 'meta', CURRENT_BALANCE_ERA_ID],
     tiles: [
       hogqlTile(
@@ -455,35 +448,6 @@ WHERE ${ADV_EVO_BALANCE_WHERE}
 GROUP BY weapon_id, evolution_id
 ORDER BY weapon_id ASC, adj_win_delta_pct DESC`
       ),
-      hogqlTile(
-        'balance-arcana',
-        `Arcana · Level-Adjusted Trade-Off Win Delta & Fun (v${ARCANA_MIN_VERSION}+)`,
-        'balance',
-        `Simpson’s-Paradox-adjusted Arcana evaluation in ${CURRENT_BALANCE_ERA_ID} (v${ARCANA_MIN_VERSION}+, prod Adventure).`,
-        `
-WITH level_baselines AS (
-  SELECT
-    toString(properties.level_id) AS lvl,
-    countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) AS lvl_win_rate
-  FROM events
-  WHERE ${ADV_ARCANA_BALANCE_WHERE}
-  GROUP BY lvl
-)
-SELECT
-  trim(BOTH '"' FROM raw_arcana_id) AS arcana_id,
-  count() AS fights_active,
-  uniqExact(distinct_id) AS players,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_win_pct,
-  round(avg(if(properties.outcome IN ('won', 'survived'), 1.0, 0.0) - lb.lvl_win_rate) * 100, 1) AS adj_win_delta_pct,
-  round(avg(toFloat64OrZero(toString(properties.dpm))), 0) AS avg_dpm,
-  round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct
-FROM events
-LEFT JOIN level_baselines lb ON toString(properties.level_id) = lb.lvl
-ARRAY JOIN JSONExtractArrayRaw(coalesce(toString(properties.arcana), '[]')) AS raw_arcana_id
-WHERE ${ADV_ARCANA_BALANCE_WHERE}
-GROUP BY arcana_id
-ORDER BY adj_win_delta_pct DESC`
-      ),
     ],
   },
   {
@@ -589,7 +553,6 @@ export const buildPostHogExportBundle = () => ({
     weaponsMinVersion: WEAPONS_MIN_VERSION,
     evolutionsMinVersion: EVOLUTIONS_MIN_VERSION,
     fightersMinVersion: FIGHTERS_MIN_VERSION,
-    arcanaMinVersion: ARCANA_MIN_VERSION,
   },
   eventSchema: {
     coreEvents: ['app_opened', 'fight_ended'],

@@ -75,7 +75,6 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   trap_placed: l => `Foe placed a ${l.text}`,
   trap_defused: l => `Defused a ${l.text}`,
   trap_sprung: l => `A ${l.text} went off`,
-  arcana_burn: () => 'Arcana burn',
   overkill: l => `Overkill ${l.amount}`,
   dud: () => 'Foe made a card a dud',
   face_down: () => 'Cards turned face-down',

@@ -93,7 +93,7 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all requested Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Arcana, Counter Bar, and Marked Cards topics', () => {
+    it('covers all requested Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
       const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
       for (const required of [
         'combat_first_battle',
@@ -114,7 +114,6 @@ describe('Spotlight Coach System', () => {
         'combat_sacrifice_redraw',
         'combat_midfight_levelup',
         'combat_midfight_shop',
-        'combat_arcana_active',
         'combat_passives_hud',
         'adv_map_intro',
         'adv_level_preview',
@@ -123,7 +122,6 @@ describe('Spotlight Coach System', () => {
         'adv_bounty_board',
         'adv_skill_tree_walkthrough',
         'adv_armory_and_evolutions',
-        'adv_arcana_walkthrough',
         'adv_workshop_upgrades',
         'spire_setup_intro',
         'spire_map_intro',

@@ -7,7 +7,7 @@
  *    level asks you to use the new thing, and its ★★ reward makes that easier.
  *  - Every level is a small puzzle: rules + foe + hazard + challenge point at
  *    a tactic the player's current tools can solve.
- *  - Every star pays coins; some stars also unlock a weapon, fighter, Arcana,
+ *  - Every star pays coins; some stars also unlock a weapon, fighter,
  *    evolution recipe or campaign system. Weapon rewards alternate offense and
  *    support, clearest and most useful first.
  *  - ★ = survive (moves used up / clock runs out with hearts left)
@@ -167,7 +167,7 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: {
       star1: { coins: 40, evolution: 'blast-powder:cluster-charge' },
       star2: { weapons: ['war-drum'] },
-      star3: { coins: 100, arcana: 'monochrome_pact' },
+      star3: { coins: 100 },
     },
     recommended: ['Sly Fox'],
   },
@@ -272,11 +272,11 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A3, timer: 76, hearts: 5, startingHints: 1, startingGraces: 1 },
     foes: [{ enemy: 'Trap Weaver', hp: 1880, taunt: 'Step lightly. Everything here is wired.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.4, difficulty: 4,
-    rewards: { star1: { coins: 70, weapons: ['tightrope'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160, arcana: 'controlled_burn' } },
+    rewards: { star1: { coins: 70, weapons: ['tightrope'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160 } },
     recommended: ['Emperor Penguin', 'Badger'],
   },
 
-  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves, shop, XP, Arcana (5 slots!) ════════════════════
+  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves, shop, XP (5 slots!) ════════════════════
   {
     id: '3-1', biome: 'canyon', name: 'Fourth Dimension', introduces: 'attr_shading',
     // Puzzle: shading switches on for 15s and every Set gets +12 base & ×1.8. Surge + Counter-Parry = 2 pressures.
@@ -315,7 +315,7 @@ const RAW_LEVELS: LevelInput[] = [
       { name: 'Hyena Boss', icon: 'caro-asercion/hyena-head', hp: 3389, taunt: 'Everything has a price!' },
     ],
     challenge: { kind: 'shopBuys', n: 2 }, coinMultiplier: 2.6, difficulty: 3,
-    rewards: { star1: { coins: 80, weapons: ['twin-seed'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 170, arcana: 'overkill_harvest' } },
+    rewards: { star1: { coins: 80, weapons: ['twin-seed'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 170 } },
   },
   {
     id: '3-5', biome: 'canyon', name: 'Level Up!', introduces: 'xp',
@@ -326,19 +326,19 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: {
       star1: { coins: 80, weapons: ['scholars-tome'] },
       star2: {},
-      star3: { coins: 180, arcana: 'scholars_gambit' },
+      star3: { coins: 180 },
     },
     recommended: ['Pelican'],
   },
   {
-    id: '3-6', biome: 'canyon', name: 'Fortune\'s Wheel', introduces: 'arcana_slots',
-    // Puzzle: stack two Arcana for one enormous hit. Surge + Counter-Parry = 2 pressures. (Wicked Imp 2× pts → effHp 1750)
+    id: '3-6', biome: 'canyon', name: 'Fortune\'s Wheel', introduces: 'high_stakes',
+    // Puzzle: double-or-nothing stakes with Wicked Imp for one enormous hit. Surge + Counter-Parry = 2 pressures. (Wicked Imp 2× pts → effHp 1750)
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Wicked Imp', hp: 19040, taunt: 'Double or nothing, little hero?' }],
     challenge: { kind: 'bigHit', n: 90 }, coinMultiplier: 2.6, difficulty: 4,
     rewards: {
-      star1: { coins: 80, arcana: 'tempo_surge' },
-      star2: { arcana: 'prismatic_fever' },
+      star1: { coins: 80 },
+      star2: { coins: 130 },
       star3: { coins: 180, weapons: ['catalyst-prism'] },
     },
   },
@@ -690,7 +690,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 84, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Hoarding Beaver', hp: 18400, taunt: 'Mine. Mine. Also mine.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.2, difficulty: 5,
-    rewards: { star1: { coins: 210, arcana: 'glass_prism' }, star2: { weapons: ['scholars-tome', 'decoy'] }, star3: { coins: 620, weapons: ['mystic-sight'] } },
+    rewards: { star1: { coins: 210 }, star2: { weapons: ['scholars-tome', 'decoy'] }, star3: { coins: 620, weapons: ['mystic-sight'] } },
     recommended: ['Corgi'],
   },
   {

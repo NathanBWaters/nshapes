@@ -411,12 +411,7 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_sacrifice_redraw')) return;
     }
 
-    // 17. Active Arcana wildcard equipped
-    if (run.arcana.length > 0 && !seen('combat_arcana_active')) {
-      if (fireHudIntro('combat_arcana_active')) return;
-    }
-
-    // 18. Fighter passives chips shown on HUD
+    // 17. Fighter passives chips shown on HUD
     if (firstPassiveId && !seen('combat_passives_hud')) {
       if (fireHudIntro('combat_passives_hud')) return;
     }
@@ -435,7 +430,6 @@ export function useCombatSpotlights({
     run.features,
     run.stats.hints,
     run.stats.graces,
-    run.arcana.length,
     run.lastSetIgnition,
     showDamageHud,
     sacrificeUnlocked,

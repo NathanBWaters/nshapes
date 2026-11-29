@@ -6,7 +6,7 @@
  * Starfall Summit `SpireRewardScreen` / `SpireEndScreen`) and `FightReplay`:
  * Per-Weapon Timed Evolutions, Synergy Hooks, Holo Cards, Set-Parry Counters,
  * Shading Surge, Rainbow Strike, Purity Chain, Trap Defusal, Skill Tree Nodes,
- * Fighter Passives, Arcana, Workshop Upgrades, Matched Sets, and Board FX.
+ * Fighter Passives, Workshop Upgrades, Matched Sets, and Board FX.
  *
  * GUARDRAIL: Weapons MUST NEVER use this component — every weapon description
  * UI goes exclusively through `WeaponExplainer.tsx`.
@@ -15,7 +15,6 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
-import { ARCANA } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
@@ -47,7 +46,7 @@ export interface ResolvedDamageSourceCopy {
 }
 
 export interface DamageSourceExplainerProps {
-  /** Canonical non-weapon source id (`evo:<id>`, `node:<id>`, `passive:<id>`, `arcana:<id>`, `upgrade:<id>`, `bonus:*`, `synergy:*`, `set:*`, `fx:*`) */
+  /** Canonical non-weapon source id (`evo:<id>`, `node:<id>`, `passive:<id>`, `upgrade:<id>`, `bonus:*`, `synergy:*`, `set:*`, `fx:*`) */
   sourceId: string;
   /** Display name fallback (or override when canonical data is absent) */
   name?: string;
@@ -80,7 +79,6 @@ const CATEGORY_COLORS = {
   surge: '#BE185D',
   skill: '#1D4ED8',
   passive: '#0F766E',
-  arcana: TONE.arcana,
   upgrade: '#0369A1',
   sets: INK,
   cardBonus: '#C2410C',
@@ -267,38 +265,7 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
-  // 6. Arcana (`arcana:<id>`)
-  if (prefix === 'arcana') {
-    const arc = ARCANA.find(a => a.id === rawId);
-    const details: DamageSourceDetailRow[] = [];
-    if (arc) {
-      details.push(
-        {
-          icon: 'lorc/crystal-shine',
-          title: 'Boon (Upside)',
-          color: TONE.upside,
-          text: arc.upside,
-        },
-        {
-          icon: 'lorc/broken-shield',
-          title: 'Curse (Tradeoff)',
-          color: TONE.tradeoff,
-          text: arc.tradeoff,
-        }
-      );
-    }
-    return {
-      title: arc ? `${arc.numeral} · ${arc.name}` : (name ?? rawId),
-      icon: (arc?.icon as IconName | undefined) ?? icon ?? 'caro-asercion/tarot-10-wheel-of-fortune',
-      categoryLabel: 'ARCANA',
-      categoryColor: CATEGORY_COLORS.arcana,
-      subtitle: subtitle ?? arc?.tagline ?? 'Tarot Rule Twist',
-      what: arc ? `${arc.upside} Tradeoff: ${arc.tradeoff}` : (description ?? 'Tarot wildcard that twists battle rules with a boon and a tradeoff.'),
-      details,
-    };
-  }
-
-  // 7. Workshop / Run Upgrade (`upgrade:<id>`)
+  // 6. Workshop / Run Upgrade (`upgrade:<id>`)
   if (prefix === 'upgrade') {
     const upgrade = UPGRADES.find(u => u.id === rawId);
     const details: DamageSourceDetailRow[] = [];
@@ -585,19 +552,7 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
-  // 10. Named generic combat bonuses & clean fallback
-  if (sourceId === 'bonus:arcana') {
-    return {
-      title: name ?? 'Arcana',
-      icon: icon ?? 'caro-asercion/tarot-10-wheel-of-fortune',
-      categoryLabel: 'ARCANA',
-      categoryColor: CATEGORY_COLORS.arcana,
-      subtitle: subtitle ?? 'Combined Tarot Rule Twists',
-      what: 'Combined damage bonus from your active Arcana cards. Each Arcana rewrites battle rules with an upside and a tradeoff.',
-      details: [],
-    };
-  }
-
+  // 9. Named generic combat bonuses & clean fallback
   if (sourceId === 'bonus:flat') {
     return {
       title: name ?? 'Set Bonuses',

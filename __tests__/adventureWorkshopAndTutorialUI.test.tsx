@@ -1,5 +1,5 @@
 /**
- * Camp (skill trees, Workshop, Armory charm slots, Arcana), the level preview
+ * Camp (skill trees, Workshop, Armory charm slots), the level preview
  * loadout, the Field Guide's recipe and fighter pages, unlock reveals, and the
  * first-evolution lesson, rendered with the real components.
  */
@@ -11,9 +11,8 @@ import FieldGuide from '@/adventure/components/FieldGuide';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import UnlockReveal from '@/adventure/components/UnlockReveal';
 import AdventureMode from '@/adventure/AdventureMode';
-import { createNewSave, equippedCharms, toggleCharm, toggleArcana } from '@/adventure/progress';
+import { createNewSave, equippedCharms, toggleCharm } from '@/adventure/progress';
 import { LEVELS, MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
-import { ARCANA } from '@/adventure/data/arcana';
 import {
   WEAPON_EVOLUTIONS,
   evolutionConditionText,
@@ -173,8 +172,7 @@ describe('Camp', () => {
 
     const camp = renderCamp({ ...locked, workshopUnlocked: true }, 'workshop');
     expect(camp.getByTestId('camp-upgrade-charm_belt')).toBeTruthy();
-    // Tarot Deck waits for a second Arcana; Evolution Lab for the evolutions lesson
-    expect(camp.queryByTestId('camp-upgrade-tarot_deck')).toBeNull();
+    // Evolution Lab waits for the evolutions lesson
     expect(camp.queryByTestId('camp-upgrade-evolution_lab')).toBeNull();
     expect(camp.getByTestId(`camp-weapon-upgrade-${weapon}`)).toBeTruthy();
 
@@ -247,20 +245,10 @@ describe('Camp', () => {
     expect(postBoss.queryByTestId('camp-slot-locked-4')).toBeNull();
     expect(postBoss.queryByTestId('camp-slot-locked-5')).toBeNull();
   });
-
-  it('Arcana tab equips into the available slots', () => {
-    const owned = ARCANA.slice(0, 2).map(a => a.id);
-    const camp = renderCamp({ ...createNewSave(), unlockedArcana: owned }, 'arcana');
-    fireEvent.press(camp.getByTestId(`camp-arcana-${owned[0]}`));
-    camp.sync();
-    fireEvent.press(camp.getByTestId(`camp-arcana-${owned[1]}`));
-    // One slot: the second Arcana takes the first one's place
-    expect(camp.current().equippedArcana).toEqual([owned[1]]);
-  });
 });
 
 describe('Level preview loadout', () => {
-  it('shows charm slots, W1/W2 locked ghost slots, fighter passives, per-weapon evolutions, and Arcana slots', () => {
+  it('shows charm slots, W1/W2 locked ghost slots, fighter passives, and per-weapon evolutions', () => {
     // A level from after charms (1-4) and passives (1-5) have been introduced: the sheet shows both
     const level = MAIN_LEVELS.find(l => l.id === '1-5')!;
     const armory = ['blast-powder', 'flint-spark'];
@@ -271,14 +259,13 @@ describe('Level preview loadout', () => {
       coinsUnlocked: true,
       stars: { [MAIN_LEVELS[0].id]: 3 },
       seenMechanics: ['charm', 'evolutions'],
+      unlockedFighters: ['Orange Tabby', 'Sly Fox'],
       armory,
       unlockedWeaponEvolutions: [blastEvoA.id, flintEvoA.id],
       equippedEvolutions: { 'blast-powder': blastEvoA.id, 'flint-spark': flintEvoA.id },
-      unlockedArcana: [ARCANA[0].id],
     };
     const onCharm = jest.fn((id: string) => { save = toggleCharm(save, id); });
-    const onArcana = jest.fn(id => { save = toggleArcana(save, id); });
-    const props = { level, onClose: () => {}, onPlay: () => {}, onSelectFighter: () => {}, onSelectCharm: onCharm, onSelectArcana: onArcana, onShowMechanic: () => {} };
+    const props = { level, onClose: () => {}, onPlay: () => {}, onSelectFighter: () => {}, onSelectCharm: onCharm, onShowMechanic: () => {} };
     const view = render(wrap(<LevelPreview {...props} save={save} />));
 
     expect(view.getByTestId('preview-charm-slots')).toBeTruthy();
@@ -307,9 +294,6 @@ describe('Level preview loadout', () => {
     expect(view.getByTestId('preview-evolutions')).toBeTruthy();
     expect(view.getByTestId(`preview-evo-${blastEvoA.id}`)).toBeTruthy();
     expect(view.getByTestId(`preview-evo-${flintEvoA.id}`)).toBeTruthy();
-
-    fireEvent.press(view.getByTestId(`preview-arcana-${ARCANA[0].id}`));
-    expect(save.equippedArcana).toEqual([ARCANA[0].id]);
   });
 
   it('lists a level hazard', () => {

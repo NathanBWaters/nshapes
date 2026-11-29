@@ -163,7 +163,7 @@ export const CUE_TO_NATIVE: Record<CueName, NativeCueKey> = {
   link: 'sting-pluck',
   purity: 'sting-orchestra',
   rainbow: 'rainbow',
-  arcanaGain: 'key-found',
+  boonGain: 'key-found',
   catalyst: 'key-found',
   evoAlmost: 'key-found',
   evoProgress: 'select-2',

@@ -15,7 +15,6 @@ import { COACH_KEYS, createNewSave } from '@/adventure/progress';
 import { defaultEvolutionForWeapon, getWeaponEvolution, WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { beltSynergyOverlap } from '@/adventure/data/synergy';
 import { MECHANICS } from '@/adventure/data/mechanics';
-import { ARCANA } from '@/adventure/data/arcana';
 import { ALL_ARMORY_WEAPON_IDS, charmWeapons, getArmoryWeapon } from '@/adventure/data/armory';
 import { startingLoadout, type Loadout } from '@/adventure/loadout';
 import type { RunOverrides } from '@/adventure/engine/run';
@@ -226,7 +225,7 @@ export const spireEncounterToLevel = (
   };
 };
 
-/** Build a virtual `AdventureSave` reflecting the Summit run's exact fighter, gear, equipped evolutions, skills, Arcana, and shared UPGRADES. */
+/** Build a virtual `AdventureSave` reflecting the Summit run's exact fighter, gear, equipped evolutions, skills, and shared UPGRADES. */
 export const spireRunToVirtualSave = (
   run: SpireRun,
   prefs: { musicOn: boolean; effectsOn: boolean } = { musicOn: true, effectsOn: true }
@@ -241,8 +240,6 @@ export const spireRunToVirtualSave = (
     equippedEvolutions: spireEquippedEvolutions(run),
     unlockedWeaponEvolutions: [...ALL_EVOLUTION_IDS],
     skillNodes: { [run.fighter]: [...run.skillNodes] },
-    unlockedArcana: ARCANA.map(a => a.id),
-    equippedArcana: [...run.arcana],
     unlockedEvolutions: [],
     discoveredEvolutions: [...run.stats.forgedRecipeIds],
     coinsUnlocked: true,
@@ -273,7 +270,6 @@ export const spireRunToVirtualSave = (
 export const spireRunOverrides = (run: SpireRun): RunOverrides => ({
   startingHearts: run.hearts,
   uncappedCharms: true,
-  uncappedArcana: true,
   weaponBuilds: buildSpireWeaponBuilds(run),
 });
 

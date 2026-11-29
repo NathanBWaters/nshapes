@@ -6,10 +6,9 @@
  * - Executive retention & session KPIs (D1/D7/D30 cohorts, Wilson confidence intervals)
  * - Campaign progression funnel & churn wall scores
  * - Enjoyment vs friction diagnostics (win vs loss fun gap, close calls, droughts, tags)
- * - Simpson's-Paradox-adjusted weapon, fighter, evolution & Arcana balance tables
+ * - Simpson's-Paradox-adjusted weapon, fighter & evolution balance tables
  * - Deterministic 60-player cohort generator for sandboxed inspection
  */
-import { ARCANA } from '@/adventure/data/arcana';
 import { armoryBaseWeapon, resolveLegacyWeapon } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, WEAPON_EVOLUTION_MAP, evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { FIGHTERS } from '@/adventure/data/fighters';
@@ -107,7 +106,6 @@ export interface NormalizedFightRow {
   equippedEvolutions?: Record<string, string>;
   peakBaseDamage?: number | null;
   synergyScoreTotal?: number | null;
-  arcana: string[];
   funRating: FunRating | null;
   funTags: FunTag[];
   journeyStage?: JourneyStage;
@@ -148,7 +146,7 @@ export interface FunnelRow {
   churnWallScore: number;
 }
 
-export type BalanceCategory = 'weapon' | 'fighter' | 'evolution' | 'arcana';
+export type BalanceCategory = 'weapon' | 'fighter' | 'evolution';
 export type BalanceStatus = 'overpowered' | 'undertuned' | 'frustrating' | 'crowd_pleaser' | 'balanced' | 'low_sample';
 
 export interface BalanceRow {
@@ -239,7 +237,6 @@ export interface AnalyticsDashboardReport {
     fighters: BalanceRow[];
     evolutions: BalanceRow[];
     evolutionsByWeapon: WeaponEvolutionGroupRow[];
-    arcana: BalanceRow[];
   };
   enjoyment: {
     winFunRate: number | null;
@@ -271,7 +268,6 @@ const LEVEL_ORDER_MAP = new Map<string, { order: number; name: string; world: nu
 
 const WEAPON_NAME_MAP = new Map<string, string>();
 const EVO_NAME_MAP = new Map<string, string>(WEAPON_EVOLUTIONS.map(e => [e.id, e.name]));
-const ARCANA_NAME_MAP = new Map<string, string>(ARCANA.map(a => [a.id, a.name]));
 
 const resolveWeaponName = (id: string): string => {
   const cached = WEAPON_NAME_MAP.get(id);
@@ -438,7 +434,6 @@ export const normalizeBattleRecord = (
     evolutions: [],
     ...(b.equippedEvolutions ? { equippedEvolutions: { ...b.equippedEvolutions } } : {}),
     ...(typeof b.peakBaseDamage === 'number' ? { peakBaseDamage: b.peakBaseDamage } : {}),
-    arcana: b.replay?.arcana ?? [],
     funRating: b.funRating ?? null,
     funTags: (b.funTags ?? []).filter((t): t is FunTag => VALID_TAGS.has(t)),
   };
@@ -558,7 +553,6 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     ...(optNum(p.synergy_score_total ?? p.synergyScoreTotal) !== null
       ? { synergyScoreTotal: optNum(p.synergy_score_total ?? p.synergyScoreTotal) }
       : {}),
-    arcana: asStringArray(p.arcana),
     funRating,
     funTags: asStringArray(p.fun_tags).filter((t): t is FunTag => VALID_TAGS.has(t)),
     journeyStage: typeof p.journey_stage === 'string' ? (p.journey_stage as JourneyStage) : undefined,
@@ -1168,7 +1162,6 @@ export const analyzeFights = (
   const weapons = buildBalanceTable('weapon', r => r.weapons, resolveWeaponName);
   const fighters = buildBalanceTable('fighter', r => (r.fighter && r.fighter !== 'Unknown' ? [r.fighter] : []), id => id);
   const evolutions = buildBalanceTable('evolution', r => r.evolutions, id => EVO_NAME_MAP.get(id) ?? id);
-  const arcana = buildBalanceTable('arcana', r => r.arcana, id => ARCANA_NAME_MAP.get(id) ?? id);
 
   // Group per-weapon evolutions (Evo A / B / C side-by-side) for /dev/analytics
   const evoGroupMap = new Map<string, WeaponEvolutionGroupRow>();
@@ -1267,7 +1260,7 @@ export const analyzeFights = (
     retention,
     journeyBreakdown,
     funnel,
-    balance: { weapons, fighters, evolutions, evolutionsByWeapon, arcana },
+    balance: { weapons, fighters, evolutions, evolutionsByWeapon },
     enjoyment: {
       winFunRate: funRateOf(winRows),
       lossFunRate: funRateOf(lossRows),
@@ -1318,7 +1311,6 @@ export const generateSimulatedCohort = (
   const simWeaponEvos = new Map<string, string[]>(
     [...earlyWeapons, ...lateWeapons].map(wId => [wId, evolutionsForWeapon(wId).map(e => e.id)])
   );
-  const allArcana = ARCANA.map(a => a.id);
 
   let fightSeq = 0;
 
@@ -1379,7 +1371,6 @@ export const generateSimulatedCohort = (
           weaponsPicked: [],
           weaponsBought: [],
           evolutions: [],
-          arcana: [],
           funRating,
           funTags: funRating === 'up' ? ['satisfying_combos'] : funRating === 'down' ? ['too_slow'] : [],
         });
@@ -1408,7 +1399,6 @@ export const generateSimulatedCohort = (
         if (weapons.includes('mending-charm')) buildMod += 0.08;
         if (weapons.includes('chrono-shard')) buildMod -= 0.11;
 
-        const arcanaPick = world >= 2 && rng() < 0.55 ? [pickOne(allArcana, rng)] : [];
         const winProb = Math.max(0.08, Math.min(0.96, baseLevelWin + skillBias + buildMod));
         const abandonProb = level.id === '2-3' ? 0.18 : 0.06;
 
@@ -1493,7 +1483,6 @@ export const generateSimulatedCohort = (
           ...(Object.keys(equippedEvos).length > 0 ? { equippedEvolutions: equippedEvos } : {}),
           peakBaseDamage: Math.round(14 + world * 12 + rng() * 24),
           synergyScoreTotal: Math.round(6 + world * 8 + rng() * 16),
-          arcana: arcanaPick,
           funRating,
           funTags,
         });

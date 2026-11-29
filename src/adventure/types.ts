@@ -356,7 +356,7 @@ export interface MechanicDef {
    * The mechanic is used at Camp (skill trees): the level's lesson card offers
    * to go there, so the new thing can be used before the fight that asks for it.
    */
-  camp?: { tab: 'fighters' | 'armory' | 'arcana' | 'workshop' | 'bounties'; label: string };
+  camp?: { tab: 'fighters' | 'armory' | 'workshop' | 'bounties'; label: string };
   /** In-run tip shown the first time it happens (keyed by run event). The player must accept it. */
   coachMark?: { on: RunEventType; text: string };
   /** Tips shown one by one when the first fight with this mechanic starts. Each must be accepted. */
@@ -602,94 +602,6 @@ export interface LevelHazards {
   snares?: { every: number };
 }
 
-export type ArcanaId =
-  | 'monochrome_pact'
-  | 'prismatic_fever'
-  | 'controlled_burn'
-  | 'glass_prism'
-  | 'overkill_harvest'
-  | 'scholars_gambit'
-  | 'catalyst_resonance'
-  | 'tempo_surge';
-
-/**
- * How an Arcana bends the rules of a fight. Every field is optional; a missing
- * field means the standard rule applies. The engine reads only these numbers,
- * and the card text in data/arcana.ts is written from the same numbers.
- */
-export interface ArcanaRules {
-  foeHpScale?: number;
-  /** Replaces the starting Grace count */
-  startingGraces?: number;
-  maxHeartsDelta?: number;
-  /** Max Hearts are fixed at this value for the whole fight */
-  maxHeartsLock?: number;
-  /** On move-limited fights without a clock */
-  untimedMoves?: { delta: number; min: number };
-  /** Scales how often Power and Gold cards are dealt */
-  specialCardChanceScale?: number;
-  /** Scales how often Holo cards are dealt */
-  holoCardChanceScale?: number;
-  nonRainbowDamageDelta?: number;
-  /** Bonus damage for a Set with exactly one all-different trait */
-  singleTraitBonusDamage?: number;
-  /** Monochrome Pact: number of cards marked on 1-diff Sets */
-  singleTraitMarkCount?: number;
-  /** Monochrome Pact: damage scale applied to 3+ diff Sets */
-  highDiffDamageScale?: number;
-  rainbowMultiplier?: number;
-  /** Prismatic Fever: flat base damage added on Rainbow Sets */
-  rainbowFlatBonus?: number;
-  damageScale?: number;
-  setTimeBonus?: number;
-  /** Tempo Surge: extra Combo steps granted on every valid Set */
-  setComboBonus?: number;
-  rainbowTimeBonus?: number;
-  timerSpeedScale?: number;
-  /** A wrong Set ignites cards instead of costing a heart, at most once per cooldown */
-  mistakeBurn?: { cooldownMs: number; cards: number };
-  /** Controlled Burn: flat base damage added to mistake-burn cards */
-  mistakeBurnFlatBonus?: number;
-  /** Controlled Burn: multiplier applied to burn damage from mistake burns */
-  mistakeBurnDamageScale?: number;
-  /** Controlled Burn: hearts lost on mistakes while burn is on cooldown */
-  cooldownMistakeHearts?: number;
-  /** Glass Prism: disables all healing while active */
-  noHeal?: boolean;
-  /** Glass Prism: Power card bonus damage override (+10 = double base +5) */
-  powerCardBonusOverride?: number;
-  /** Overkill Harvest: normal Sets drop 0 base coins (only Overkill, Gold cards & Parries pay) */
-  zeroBaseSetCoins?: boolean;
-  overkillCoinsPerDamage?: number;
-  /** Overkill Harvest: fraction of overkill damage carried into the next wave */
-  overkillCarryPct?: number;
-  waveClearHeal?: number;
-  xpScale?: number;
-  pickOptions?: number;
-  /** Scholar's Gambit: delta to equipped charm slots (-1 = enter with 1 fewer charm) */
-  charmSlotDelta?: number;
-  /** Scholar's Gambit: permanent fight-long base damage granted on each mid-fight level-up */
-  levelUpBaseDamageBonus?: number;
-  /** Evolution Resonance: bonus evolution progress ticks granted when advancing any condition */
-  evolutionChargeBonus?: number;
-  /** Evolution Resonance: extra active evolution duration (ms) */
-  evolutionDurationBonusMs?: number;
-  evolutionBurstBonus?: { damage: number; time: number };
-  /** Evolution Resonance: damage multiplier on Sets made while no Evolution is active */
-  nonEvolvedDamageScale?: number;
-}
-
-export interface ArcanaDef {
-  id: ArcanaId;
-  rules: ArcanaRules;
-  numeral: string;
-  name: string;
-  icon: IconName;
-  tagline: string;
-  upside: string;
-  tradeoff: string;
-}
-
 /** A campaign system that starts locked. Each one is described once in data/features.ts. */
 export type UnlockableFeature = 'coins' | 'workshop' | 'bounties';
 
@@ -719,7 +631,7 @@ export interface CampaignFeatureDef {
 }
 
 /**
- * Every star or bounty pays coins. Some ALSO unlock a weapon, fighter, Arcana,
+ * Every star or bounty pays coins. Some ALSO unlock a weapon, fighter,
  * Per-Weapon Evolution, or campaign system.
  */
 export interface RewardDef {
@@ -727,7 +639,6 @@ export interface RewardDef {
   /** Weapon ids added to the Armory (charm slot, shop and level-up pool) */
   weapons?: string[];
   character?: CharacterName;
-  arcana?: ArcanaId;
   /** Per-Weapon Evolution ID unlocked (e.g. `'blast-powder:cluster-charge'`) */
   evolution?: string;
   /** Campaign system unlocked by this star */
@@ -742,7 +653,6 @@ export type UnlockReveal =
    * another copy found, so it is now at that level.
    */
   | { kind: 'weapon'; id: string; star: number; firstWeapon: boolean; level?: number }
-  | { kind: 'arcana'; id: ArcanaId; star: number }
   | { kind: 'evolution'; id: string; weaponId?: string; star: number; firstEvolution: boolean }
   /** World 1 Boss (4th slot) or World 2 Boss (5th slot) weapon belt expansion */
   | { kind: 'weapon_slot'; slotNumber: 4 | 5; levelId: string; star: number }
@@ -771,7 +681,7 @@ export interface LevelRules {
   hearts: number;
   startingHints?: number;
   startingGraces?: number;
-  /** Bare level: no passives, charms, Arcana or evolutions (the very first level) */
+  /** Bare level: no passives, charms or evolutions (the very first level) */
   noGear?: boolean;
   hazards?: LevelHazards;
   /** Optional bonus evolution duration (ms) for special stages/boons */
@@ -981,7 +891,6 @@ export interface BountyDef {
   /** Convenience normalized reward pointers for UI & Bounty Board filtering */
   rewardEvolutionId?: string;
   rewardWeaponId?: string;
-  rewardArcanaId?: ArcanaId;
   /** Derived current progress reader from AdventureSave (returns completed/best/cumulative value) */
   progress: (save: AdventureSave) => number;
 }
@@ -1020,12 +929,6 @@ export interface AdventureSave {
   equippedEvolutions: Record<string, string>;
   /** Unlocked per-weapon evolution IDs (from `1-10` ★1 + 191 Weapon-Linked Bounties). */
   unlockedWeaponEvolutions: string[];
-  /** Unlocked Arcana tarot modifiers & currently active wildcard (null = standard rules) */
-  unlockedArcana: ArcanaId[];
-  /** @deprecated v1 single Arcana; migrated into `equippedArcana` on load */
-  activeArcana: ArcanaId | null;
-  /** Equipped Arcana (1 slot, up to 3 with Tarot Deck) */
-  equippedArcana: ArcanaId[];
   bountiesUnlocked: boolean;
   /** Completed bounty ids & lifetime counters */
   completedBounties: string[];
@@ -1096,13 +999,13 @@ export type RunEventType =
   | 'empowered' | 'simplified' | 'simplify_end' | 'pinata' | 'pinata_break' | 'link'
   /** New Holo or Synergy-marked card spawned on the board */
   | 'holo_spawn' | 'marked'
-  // purity, per-weapon timed evolutions, hazards & arcana
+  // purity, per-weapon timed evolutions & hazards
   | 'purity' | 'purity_max'
   /** Per-weapon evolution condition tick, almost-ready anticipation, external charge, ignition, expiry */
   | 'evo_progress' | 'evo_almost' | 'evo_charge'
   | 'evolution_start' | 'evolution_end'
   | 'trap_placed' | 'trap_defused' | 'trap_sprung'
-  | 'arcana_burn' | 'overkill'
+  | 'overkill'
   /** An echo matched another Set for you; its damage is part of the Set's own hit (text = cards) */
   | 'echo'
   /** Cards went down with their linked partners; their damage is part of the Set's own hit (text = cards) */
@@ -1220,7 +1123,7 @@ export interface FightLogSetMath {
   flatBonus: number;
   /** Itemized breakdown of every non-zero contributor to `flatBonus` */
   flatItems?: FightLogMathItem[];
-  /** Everything the flat total was multiplied by (Surge, Rainbow, Evos, Holo, Parry/Stagger, Hot Streak, Arcana) */
+  /** Everything the flat total was multiplied by (Surge, Rainbow, Evos, Holo, Parry/Stagger, Hot Streak) */
   multiplier: number;
   /** Itemized breakdown of multipliers composing `multiplier` */
   multItems?: FightLogMathItem[];
@@ -1388,7 +1291,7 @@ export interface RunState {
   synergy: SynergyCounters;
   /** Peak values reached on each Synergy Graph node this fight */
   synergyPeak: SynergyCounters;
-  /** Permanent fight-long base damage bonus added by Scholar's Tome, Scholar's Gambit, Time Drop, etc. */
+  /** Permanent fight-long base damage bonus added by Scholar's Tome, Time Drop, etc. */
   fightBaseDamageBonus: number;
   /** Lab-only override: omit each active Evolution's bespoke rules/modifiers while keeping the universal chassis */
   blankEvolutionRules?: boolean;
@@ -1454,12 +1357,7 @@ export interface RunState {
   setsThisWave: number;
   freeMistakesLeft: number;
 
-  // Arcana
-  arcana: ArcanaId[];
-  arcanaBurnCooldownMs: number;
   overkillDamage: number;
-  /** Pending Overkill Harvest carry damage to deal immediately to the next wave foe */
-  pendingOverkillCarry?: number;
   /** Damped entropy pity-bag accumulator for low-proc (<= 35%) weapon channels ([GP-19]) */
   procAccum?: Readonly<Partial<Record<string, number>>>;
 

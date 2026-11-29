@@ -56,7 +56,6 @@ const makeEvent = (overrides: Record<string, unknown> = {}, topOverrides: Record
     weapons_offered: ['blast-powder', 'chrono-shard'],
     weapons_picked: ['blast-powder'],
     weapons_bought: [],
-    arcana: [],
     fun_rating: 'up',
     fun_tags: [],
     ...overrides,

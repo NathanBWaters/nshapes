@@ -8,12 +8,9 @@
  */
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
-import { ARCANA } from './data/arcana';
 import {
-  arcanaSlotsOf,
   autoBuildLoadout,
   charmSlotsOf,
-  fightArcana,
   fightCharms,
   filterAndSortArmory,
   type ArmoryFilterOptions,
@@ -21,7 +18,7 @@ import {
   type ArmorySortMode,
   type AutoBuildResult,
 } from './loadout';
-import type { AdventureSave, ArcanaId } from './types';
+import type { AdventureSave } from './types';
 
 export {
   autoBuildLoadout,
@@ -41,13 +38,10 @@ export interface LoadoutPreset {
   name: string;
   fighter: CharacterName;
   charms: string[];
-  arcana: ArcanaId[];
   /** Optional snapshot of equipped per-weapon evolutions for the preset's charms */
   equippedEvolutions?: Record<string, string>;
   savedAt: number;
 }
-
-const VALID_ARCANA_IDS = new Set<string>(ARCANA.map(a => a.id));
 
 const emptyPresetSlots = (): (LoadoutPreset | null)[] => [null, null, null];
 
@@ -72,9 +66,7 @@ const isPresetLike = (v: unknown): v is LoadoutPreset => {
     typeof o.name === 'string' &&
     typeof o.fighter === 'string' &&
     Array.isArray(o.charms) &&
-    o.charms.every(c => typeof c === 'string') &&
-    Array.isArray(o.arcana) &&
-    o.arcana.every(a => typeof a === 'string')
+    o.charms.every(c => typeof c === 'string')
   );
 };
 
@@ -94,7 +86,6 @@ export const loadLoadoutPresets = (): (LoadoutPreset | null)[] => {
           name: item.name,
           fighter: item.fighter,
           charms: [...item.charms],
-          arcana: [...item.arcana],
           savedAt: typeof item.savedAt === 'number' && Number.isFinite(item.savedAt) ? item.savedAt : 0,
           ...(equippedEvolutions ? { equippedEvolutions } : {}),
         };
@@ -134,7 +125,6 @@ export const saveLoadoutPreset = (
     name: resolvedName,
     fighter: save.selectedFighter,
     charms,
-    arcana: [...fightArcana(save)],
     ...(Object.keys(equippedEvolutions).length > 0 ? { equippedEvolutions } : {}),
     savedAt: Date.now(),
   };
@@ -162,14 +152,6 @@ export const applyLoadoutPreset = (save: AdventureSave, preset: LoadoutPreset): 
       charms.push(id);
     }
   }
-  const maxArc = arcanaSlotsOf(save);
-  const unlockedArc = new Set<string>(save.unlockedArcana);
-  const arcana: ArcanaId[] = [];
-  for (const id of preset.arcana) {
-    if (VALID_ARCANA_IDS.has(id) && unlockedArc.has(id) && !arcana.includes(id) && arcana.length < maxArc) {
-      arcana.push(id);
-    }
-  }
   // Merge valid unlocked per-weapon evolutions from preset without clobbering unrelated weapons
   const unlockedEvos = new Set<string>(save.unlockedWeaponEvolutions ?? []);
   const equippedEvolutions: Record<string, string> = { ...(save.equippedEvolutions ?? {}) };
@@ -184,7 +166,6 @@ export const applyLoadoutPreset = (save: AdventureSave, preset: LoadoutPreset): 
     ...save,
     selectedFighter: fighter,
     charms,
-    equippedArcana: arcana,
     equippedEvolutions,
   };
 };

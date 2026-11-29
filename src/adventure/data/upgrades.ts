@@ -1,6 +1,6 @@
 /**
  * Permanent Camp Workshop upgrades — Mechanic Upgrades (stats) and loadout-size
- * items (Charm Belt, Tarot Deck, Evolution Lab: they change nothing in
+ * items (Charm Belt, Evolution Lab: they change nothing in
  * PlayerStats; the engine reads `save.upgrades[id]`). Weapon tuning lives in
  * data/weaponStats.ts. Which of them a player may buy is decided in progress.ts.
  */
@@ -74,15 +74,6 @@ export const UPGRADES: UpgradeDef[] = [
     costs: [1200],
     apply: s => s,
     mechanic: 'charm_slots',
-  },
-  {
-    id: 'tarot_deck',
-    name: 'Tarot Deck',
-    icon: 'caro-asercion/tarot-10-wheel-of-fortune',
-    description: t => `${1 + t} Arcana slots (+${t})`,
-    costs: [800, 2400],
-    apply: s => s,
-    mechanic: 'arcana_slots',
   },
   {
     id: 'evolution_lab',

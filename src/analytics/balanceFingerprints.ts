@@ -5,13 +5,12 @@
  * cosmetic UI/copy/audio/motion work by combining:
  *  1. SHA-256 hashes of combat-math engine & global rule files (tagged by scope).
  *  2. Per-item canonical mechanical hashes of every Armory weapon, Evolution recipe,
- *     Fighter (passives + tuning + skill tree), Arcana, and Campaign level — stripping
+ *     Fighter (passives + tuning + skill tree), and Campaign level — stripping
  *     cosmetic strings (`name`, `description`, `flavor`, `icon`, `callout`, `taunt`).
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ARCANA } from '@/adventure/data/arcana';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { FIGHTERS } from '@/adventure/data/fighters';
@@ -138,7 +137,7 @@ const sha256Short = (content: string | Buffer): string =>
 const hashMechanical = (payload: unknown): string =>
   sha256Short(JSON.stringify(canonicalize(payload, true)));
 
-/** Computes per-item canonical mechanical hashes across weapons, evolutions, fighters, arcana, and levels. */
+/** Computes per-item canonical mechanical hashes across weapons, evolutions, fighters, and levels. */
 export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] => {
   const weapons: Record<string, string> = {};
   for (const id of [...ALL_ARMORY_WEAPON_IDS].sort()) {
@@ -225,11 +224,6 @@ export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] 
     });
   }
 
-  const arcana: Record<string, string> = {};
-  for (const a of [...ARCANA].sort((x, y) => x.id.localeCompare(y.id))) {
-    arcana[a.id] = hashMechanical({ id: a.id, rules: a.rules });
-  }
-
   const levels: Record<string, string> = {};
   for (const lvl of [...LEVELS].sort((a, b) => a.id.localeCompare(b.id))) {
     levels[lvl.id] = hashMechanical({
@@ -251,7 +245,7 @@ export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] 
     });
   }
 
-  return { weapons, evolutions, fighters, arcana, levels };
+  return { weapons, evolutions, fighters, levels };
 };
 
 /** Computes SHA-256 content hashes for all watched combat-math engine files + virtual global constants. */
@@ -305,7 +299,7 @@ export interface BalanceFingerprintDiff {
   inferredInvalidation: BalanceEraInvalidation;
 }
 
-const CATEGORIES: readonly BalanceCategory[] = ['weapons', 'evolutions', 'fighters', 'arcana', 'levels'];
+const CATEGORIES: readonly BalanceCategory[] = ['weapons', 'evolutions', 'fighters', 'levels'];
 
 const FILE_SCOPE_MAP = new Map<string, WatchedEngineFile['scope']>(
   WATCHED_ENGINE_FILES.map(f => [f.path, f.scope])
@@ -344,21 +338,18 @@ export const diffBalanceFingerprints = (
     weapons: [],
     evolutions: [],
     fighters: [],
-    arcana: [],
     levels: [],
   };
   const addedItems: Record<BalanceCategory, string[]> = {
     weapons: [],
     evolutions: [],
     fighters: [],
-    arcana: [],
     levels: [],
   };
   const removedItems: Record<BalanceCategory, string[]> = {
     weapons: [],
     evolutions: [],
     fighters: [],
-    arcana: [],
     levels: [],
   };
 
@@ -403,7 +394,7 @@ export const diffBalanceFingerprints = (
     inferredScope = 'global';
     invalidated.global = true;
     invalidated.modes = ['adventure', 'spire'];
-    invalidated.categories = ['weapons', 'evolutions', 'fighters', 'arcana', 'levels'];
+    invalidated.categories = ['weapons', 'evolutions', 'fighters', 'levels'];
   } else {
     const modes: FightModeFilter[] = [];
     if (spireEngineTouched) modes.push('spire');

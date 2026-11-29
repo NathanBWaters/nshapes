@@ -5,7 +5,7 @@
  */
 import type { CharacterName, Weapon } from '@/types';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
-import type { ArcanaId, FightLogEntry, LevelDef, PassiveId, RunState, RunStatus } from './types';
+import type { FightLogEntry, LevelDef, PassiveId, RunState, RunStatus } from './types';
 import { getArmoryWeapon, resolveLegacyWeapon, understudyOf } from './data/armory';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { growthStatBonus, type GrowthState } from './data/weaponGrowth';
@@ -29,7 +29,6 @@ export interface FightReplayData {
   growth?: GrowthState;
   skillNodes: string[];
   passives?: PassiveId[];
-  arcana?: ArcanaId[];
   /** Equipped per-weapon evolution IDs active on the held weapons during this fight */
   equippedEvolutions?: Record<string, string>;
   /** Total per-weapon evolutions ignited during this fight */
@@ -137,7 +136,6 @@ export const fightReplayOf = (run: RunState): FightReplayData => {
     ...(Object.keys(run.growth ?? {}).length > 0 ? { growth: run.growth } : {}),
     skillNodes: run.skillNodes,
     ...(run.passives.length > 0 ? { passives: run.passives } : {}),
-    ...(run.arcana.length > 0 ? { arcana: run.arcana } : {}),
     ...(Object.keys(equippedEvos).length > 0 ? { equippedEvolutions: equippedEvos } : {}),
     ...(evosTriggered > 0 ? { evosTriggered } : {}),
     ...(peakBaseDamage > 0 ? { peakBaseDamage } : {}),

@@ -13,7 +13,6 @@ import type { CharacterName, Weapon } from '@/types';
 import type { AdventureSave, RewardDef } from '../types';
 import type { Unlock } from '../progress';
 import { getFighter } from '../data/fighters';
-import { getArcana } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { CAMPAIGN_FEATURES } from '../data/features';
@@ -69,15 +68,6 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
         icon: w?.icon ?? 'lorc/gems', headline: 'New weapon unlocked!', tease: 'Something new for your Armory.',
         badge: w ? 'WEAPON' : null,
         accent: DARK.gold, weapon: w,
-      };
-    }
-    case 'arcana': {
-      const a = getArcana(u.id);
-      const name = `Arcana ${a.numeral}: ${a.name}`;
-      return {
-        kind: u.kind, name, revealed: name, secret: 'A new Arcana', bountySecret: name,
-        icon: a.icon, headline: 'New Arcana unlocked!', tease: 'A tarot wildcard that twists the rules of battle.',
-        badge: 'ARCANA WILDCARD', accent: '#A855F7',
       };
     }
     case 'evolution': {

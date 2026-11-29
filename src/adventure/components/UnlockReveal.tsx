@@ -28,10 +28,9 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
-import type { AdventureSave, ArcanaId, UnlockableFeature } from '../types';
+import type { AdventureSave, UnlockableFeature } from '../types';
 import {
   charmSlots,
-  equippedArcanaOf,
   equippedCharms,
   equippedEvolutionOf,
   weaponBuilds,
@@ -39,7 +38,6 @@ import {
 } from '../progress';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
-import { getArcana } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponBounties } from '../data/bounties';
 import { evolutionConditionShort, evolutionConditionText, getWeaponEvolution } from '../data/evolutions';
@@ -191,7 +189,6 @@ export interface UnlockRevealProps {
   onUseFighter: (name: CharacterName) => void;
   onEquipCharm: (id: string) => void;
   onSwapCharm?: (replaceId: string, withId: string) => void;
-  onEquipArcana?: (id: ArcanaId) => void;
   /** 1-tap equip a newly unlocked per-weapon evolution onto its weapon */
   onEquipEvolution?: (weaponId: string, evoId: string) => void;
   /** Jump to Camp Armory (offered on the final reveal when a 4th/5th weapon slot opens) */
@@ -211,7 +208,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   onUseFighter,
   onEquipCharm,
   onSwapCharm,
-  onEquipArcana,
   onEquipEvolution,
   onOpenArmory,
   onOpenFeature,
@@ -297,7 +293,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const fighter = u.kind === 'fighter' ? getFighter(u.name) : null;
   const w = u.kind === 'weapon' ? getArmoryWeapon(u.id, builds) : null;
   const weaponBountyCount = w && u.kind === 'weapon' && u.level === undefined ? getWeaponBounties(w.id).length : 0;
-  const arcana = u.kind === 'arcana' ? getArcana(u.id) : null;
   const evo = u.kind === 'evolution' ? getWeaponEvolution(u.id) ?? null : null;
   const evoWeapon = evo ? getArmoryWeapon(evo.weaponId, builds) ?? null : null;
   const slotUnlock = u.kind === 'weapon_slot' ? u : null;
@@ -428,7 +423,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const belt = equippedCharms(save);
   const charmEquipped = u.kind === 'weapon' && belt.includes(u.id);
   const charmsFull = belt.length >= charmSlots(save);
-  const arcanaEquipped = u.kind === 'arcana' && equippedArcanaOf(save).includes(u.id);
   const evoWeaponOwned = Boolean(evoWeapon && save.armory.includes(evoWeapon.id));
   const evoWeaponOnBelt = Boolean(evoWeapon && belt.includes(evoWeapon.id));
   const evoAlreadyEquipped = Boolean(evo && evoWeapon && equippedEvolutionOf(save, evoWeapon.id) === evo.id);
@@ -488,13 +482,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     if (path && last && onShowPath) {
       onDone();
       onShowPath(path.id);
-      return;
-    }
-    if (arcana) {
-      if (!arcanaEquipped) {
-        onEquipArcana?.(arcana.id);
-      }
-      advance();
       return;
     }
     if (isSummit && last && onOpenSummit) {
@@ -777,14 +764,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                     Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!
                   </Text>
                 )}
-                {arcana && (
-                  <>
-                    <Text style={st.rowBody}>{arcana.tagline}</Text>
-                    <Text style={[st.rowBody, { color: '#5EEAD4' }]}>▲ {arcana.upside}</Text>
-                    <Text style={[st.rowBody, { color: '#FCD34D' }]}>▼ {arcana.tradeoff}</Text>
-                    <Text style={st.note}>Equip or remove Arcana anytime at Camp or on the level preview sheet.</Text>
-                  </>
-                )}
                 {isSummit && (
                   <>
                     <Text style={[st.rowBody, { color: '#5EEAD4', fontWeight: '800' }]}>
@@ -957,27 +936,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
               <Text style={st.ctaText}>Continue</Text>
             </TouchableOpacity>
-          )
-        )}
-        {arcana && (
-          arcanaEquipped ? (
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
-              <Text style={st.ctaText}>Equipped ✓  Continue</Text>
-            </TouchableOpacity>
-          ) : (
-            <>
-              <TouchableOpacity
-                testID="unlock-primary"
-                onPress={() => { sfx('confirm'); onEquipArcana?.(arcana.id); advance(); }}
-                style={st.cta}
-                activeOpacity={0.85}
-              >
-                <Text style={st.ctaText}>Equip {arcana.name}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Keep current rules for now</Text>
-              </TouchableOpacity>
-            </>
           )
         )}
         {isSummit && (

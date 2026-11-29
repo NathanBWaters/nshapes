@@ -110,8 +110,6 @@ export default {
             ],
             weaponClaimed: false,
             weaponRerolled: false,
-            arcanaOptions: ['tempo_surge', 'glass_prism'],
-            arcanaClaimed: false,
             skillOptions: ['tabby-0-1', 'tabby-0-2'],
             skillClaimed: false,
             isActBoss: false,
@@ -200,7 +198,6 @@ export default {
             'mending-charm': 'mending-charm:heart-bloom',
           };
           run.skillNodes = ['tabby-0-1', 'tabby-0-2'];
-          run.arcana = ['tempo_surge'];
           run.stats = {
             floorsCleared: 21,
             skirmishesWon: 10,
@@ -229,8 +226,6 @@ export default {
             weaponOptions: [],
             weaponClaimed: true,
             weaponRerolled: false,
-            arcanaOptions: [],
-            arcanaClaimed: true,
             skillOptions: [],
             skillClaimed: true,
             isActBoss: true,

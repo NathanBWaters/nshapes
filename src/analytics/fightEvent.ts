@@ -247,7 +247,6 @@ export const fightEventProps = (
     weapons_bought: tape.choices?.bought ?? [],
     shop_rerolls: tape.choices?.rerolls ?? run.rerolls,
     charms: tape.save.charms,
-    arcana: run.arcana,
     skill_nodes: run.skillNodes.length,
     fun_rating: funRating,
     fun_score: funScore,
@@ -295,8 +294,7 @@ const buildAdventureProfileDelta = (
     starsTotal: Object.values(saveAfter.stars ?? {}).reduce((a, b) => a + (b ?? 0), 0),
     unlocksCount:
       (saveAfter.armory?.length ?? 0) +
-      (saveAfter.unlockedFighters?.length ?? 0) +
-      (saveAfter.unlockedArcana?.length ?? 0),
+      (saveAfter.unlockedFighters?.length ?? 0),
     funRating: extras.funRating ?? record.funRating ?? null,
   };
 };

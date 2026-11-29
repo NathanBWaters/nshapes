@@ -154,7 +154,6 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
       armory: held,
       charms: held,
       skillNodes: {},
-      equippedArcana: [],
       upgrades: {},
     };
     const level = testLevel({
@@ -197,32 +196,6 @@ describe('evolution system invariants & cross-weapon synergy', () => {
       const rules = evo.source?.rules ?? [];
       expect(rules.some(ru => ru.trigger.on === 'idle')).toBe(false);
     }
-  });
-
-  it('Evolution Resonance Arcana grants +1 bonus charge tick, +5s duration & +26 ignition burst (+4s time)', () => {
-    const evo = getWeaponEvolution('blast-powder:napalm-payload')!; // 3 consecutive Red Sets
-    let s = startFight({
-      level: dummyLevel,
-      save: {
-        selectedFighter: 'Pelican',
-        armory: ['blast-powder'],
-        charms: ['blast-powder'],
-        unlockedArcana: ['catalyst_resonance'],
-        equippedArcana: ['catalyst_resonance'],
-        unlockedWeaponEvolutions: [evo.id],
-        equippedEvolutions: { 'blast-powder': evo.id },
-      },
-      features: ['hearts', 'gear', 'evolutions'],
-    });
-    const hp0 = s.foeHp;
-    const t0 = s.timeLeft!;
-    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    const tracker = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
-    expect(tracker.phase).toBe('active');
-    expect(tracker.durationMs).toBe(evo.durationMs + 5000);
-    // Ignition burst: 18 base + 26 Arcana = 44 (plus any opening effects)
-    expect(hp0 - s.foeHp).toBeGreaterThanOrEqual(EVOLUTION_CHASSIS.ignitionBurstDamage + 26);
-    expect(s.timeLeft!).toBeGreaterThanOrEqual(t0 + 4);
   });
 
   it('Catalyst Prism Rainbows charge all charging weapon evolutions and extend active evolutions', () => {

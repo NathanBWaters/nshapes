@@ -3,7 +3,7 @@
  *
  * Reuses `WeaponExplainer.tsx` (single weapon explainer guardrail!) plus shared
  * domain cards (`FighterPassivesList`, `WeaponChip`, `WeaponEvolutionChip`,
- * `SynergySummaryChips`, `SkillNodeRow`, `ArcanaCard`) and Adventure's
+ * `SynergySummaryChips`, `SkillNodeRow`) and Adventure's
  * `UPGRADES` table.
  */
 import React, { useEffect, useState } from 'react';
@@ -17,7 +17,6 @@ import { getUpgrade } from '@/adventure/data/upgrades';
 import { beltSynergyAttrSet, summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
-  ArcanaCard,
   FighterPassivesList,
   SkillNodeRow,
   SynergySummaryChips,
@@ -245,18 +244,6 @@ const SpireBuildModal: React.FC<Props> = ({
             <View style={st.cardGroup}>
               {run.skillNodes.map(id => (
                 <SkillNodeRow key={id} nodeId={id} />
-              ))}
-            </View>
-          </>
-        )}
-
-        {/* Equipped Arcana */}
-        {run.arcana.length > 0 && (
-          <>
-            <Text style={st.section}>ARCANA WILDCARDS ({run.arcana.length})</Text>
-            <View style={st.cardGroup}>
-              {run.arcana.map(id => (
-                <ArcanaCard key={id} arcanaId={id} />
               ))}
             </View>
           </>

@@ -554,7 +554,7 @@ export interface GearBeltProps {
   effects?: boolean;
   reduced?: boolean;
   width: number;
-  /** Optional horizontal pixels reserved on the same row for docked Arcana pills */
+  /** Optional horizontal pixels reserved on the same row for docked HUD pills */
   reservedRightPx?: number;
   /** [UI-15] Require long-press during active Parry wind-up or card selection on mobile portrait */
   guardPress?: boolean;

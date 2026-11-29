@@ -1,21 +1,18 @@
 /**
- * Multi-factor combo analytics, fighter/Arcana synergy & uniqueness guardrails.
+ * Multi-factor combo analytics, fighter synergy & uniqueness guardrails.
  *
  * Fast mode (default `npm test`): verifies analytics primitives (Ridge solver,
- * skewness, Pressure bench, Gamble clash checks, Fighter
- * pressure equity, and Arcana EV + survival bounds).
+ * skewness, Pressure bench, Gamble clash checks, and Fighter pressure equity).
  *
  * Full Atlas mode (`BALANCE_ATLAS=1` / `npm run balance:atlas`): sweeps all 64
  * weapons (8D behavioral uniqueness + MAP-Elites + Synergy trajectories), all
  * C(64,2) = 2,016 weapon pairs, all 192 per-weapon evolutions, all 6 fighters × 64 weapons,
- * all 8 Arcana + 28 Arcana pairs, Covering-Array endgame builds, and all 59
- * campaign levels, writing `docs/balance-analytics.json`.
+ * Covering-Array endgame builds, and all 59 campaign levels, writing `docs/balance-analytics.json`.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { benches, evolutionLifts, synergy } from '@/adventure/balance/lab';
 import {
-  measureArcanaMatrix,
   measureFighterMatrix,
   measureGambleClashes,
   pressureBench,
@@ -128,27 +125,6 @@ describe('analytics primitives & pressure bench', () => {
     }
   }, 120_000);
 
-  it('measures all 8 Arcana on a multi-wave XP/shop/recipe bench without dead or suicidal kiss-curse traps', () => {
-    const am = measureArcanaMatrix(6);
-    expect(am.solo).toHaveLength(8);
-    expect(am.pairs).toHaveLength(28);
-    const bad = am.solo
-      .map(row => ({
-        id: row.id,
-        avgLift: Number(row.effectiveLiftAvg.toFixed(2)),
-        expLift: Number(row.effectiveLiftExpert.toFixed(2)),
-        avgSurv: Number(row.survivalRateAvg.toFixed(2)),
-        expSurv: Number(row.survivalRateExpert.toFixed(2)),
-        ok:
-          Math.max(row.effectiveLiftAvg, row.effectiveLiftExpert) >= 1.02 &&
-          row.effectiveLiftAvg >= 0.9 &&
-          row.effectiveLiftAvg <= 1.75 &&
-          row.survivalRateExpert >= 0.35,
-      }))
-      .filter(r => !r.ok);
-    expect(bad).toEqual([]);
-  }, 120_000);
-
   it('flags no undocumented catastrophic Gamble clashes under Pressure', () => {
     const rows = measureGambleClashes(4, FULL ? undefined : STRUCTURAL_GAMBLE_PROBES);
     const undocumentedSevere = rows.filter(
@@ -159,14 +135,13 @@ describe('analytics primitives & pressure bench', () => {
 });
 
 (FULL ? describe : describe.skip)('full balance atlas sweep', () => {
-  it('sweeps every weapon, pair, evolution, fighter, Arcana, covering array & campaign level', () => {
+  it('sweeps every weapon, pair, evolution, fighter, covering array & campaign level', () => {
     const atlas = runFullBalanceAtlas({
       weaponRuns: 8,
       buildCount: 8,
       pairRuns: 3,
       evoRuns: 6,
       fighterRuns: 6,
-      arcanaRuns: 6,
       coveringPasses: 14,
       campaignRuns: 16,
     });
@@ -179,8 +154,6 @@ describe('analytics primitives & pressure bench', () => {
     expect(atlas.pairSuite.totalPairs).toBe((nWeapons * (nWeapons - 1)) / 2);
     expect(atlas.pairSuite.evolutions.length).toBe(WEAPON_EVOLUTIONS.length);
     expect(atlas.fighterSuite.cells.length).toBe(6 * nWeapons);
-    expect(atlas.arcanaSuite.solo.length).toBe(8);
-    expect(atlas.arcanaSuite.pairs.length).toBe(28);
     expect(atlas.campaignSuite.levels.length).toBeGreaterThanOrEqual(50);
   }, 900_000);
 });

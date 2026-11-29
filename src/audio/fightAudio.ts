@@ -87,7 +87,6 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   trap_placed: 'trapSet',
   trap_defused: 'trapDefused',
   trap_sprung: 'trapSprung',
-  arcana_burn: 'burn',
   overkill: 'overkill',
   echo: 'ding', // the echo weapon's own sting speaks for it
   link_burst: 'link',

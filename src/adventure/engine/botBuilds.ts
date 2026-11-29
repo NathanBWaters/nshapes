@@ -1,16 +1,16 @@
 /**
  * How a bot gears up before a fight, the way a player would at the preview
  * screen: spend the stars it has earned so far on the fighter's skill tree,
- * assemble a synergistic weapon belt via the Synergy Graph, equip unlocked
- * per-weapon evolutions, and pick coherent Arcana.
+ * assemble a synergistic weapon belt via the Synergy Graph, and equip unlocked
+ * per-weapon evolutions.
  */
 import type { CharacterName } from '@/types';
-import type { AdventureSave, ArcanaId, LevelDef, SkillNode } from '../types';
+import type { AdventureSave, LevelDef, SkillNode } from '../types';
 import { LEVELS, getLevel, mainIndexOf } from '../data/levels';
 import { skillTreeOf } from '../data/skillTrees';
 import { evolutionsForWeapon } from '../data/evolutions';
 import { beltSynergyOverlap } from '../data/synergy';
-import { arcanaSlotsOf, charmSlotsOf } from '../loadout';
+import { charmSlotsOf } from '../loadout';
 import { applyLevelResult, createNewSave, getUnlockedUpgrades } from '../progress';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { weaponRole } from '../data/weaponRoles';
@@ -206,44 +206,6 @@ export const chooseEquippedEvolutions = (
   return out;
 };
 
-/**
- * Pick up to `arcanaSlotsOf(save)` coherent, non-contradictory unlocked Arcana for a build.
- */
-export const chooseSynergisticArcana = (
-  save: AdventureSave,
-  fighter: CharacterName,
-  charms: readonly string[],
-  rng: Rng,
-  allowGlass = false
-): ArcanaId[] => {
-  const slots = arcanaSlotsOf(save);
-  if (slots <= 0 || save.unlockedArcana.length === 0) return [];
-  const unlocked = new Set(save.unlockedArcana);
-  const isRainbow = fighter === 'Emperor Penguin' || charms.includes('rainbow-charm') || charms.includes('wild-card');
-  const hasEquippedEvo = charms.some(id => hasUnlockedEvo(save, id));
-  const preferred: ArcanaId[] = [];
-  if (isRainbow && unlocked.has('prismatic_fever')) preferred.push('prismatic_fever');
-  if (hasEquippedEvo && unlocked.has('catalyst_resonance')) preferred.push('catalyst_resonance');
-  for (const id of rng.shuffle(['tempo_surge', 'controlled_burn', 'scholars_gambit'] as ArcanaId[])) {
-    if (unlocked.has(id)) preferred.push(id);
-  }
-  if (!isRainbow && unlocked.has('monochrome_pact')) preferred.push('monochrome_pact');
-  if (!isRainbow && unlocked.has('prismatic_fever') && !preferred.includes('monochrome_pact')) {
-    preferred.push('prismatic_fever');
-  }
-  if (allowGlass && unlocked.has('glass_prism')) preferred.push('glass_prism');
-
-  const chosen: ArcanaId[] = [];
-  for (const id of preferred) {
-    if (chosen.length >= slots) break;
-    if (chosen.includes(id)) continue;
-    if (id === 'monochrome_pact' && chosen.includes('prismatic_fever')) continue;
-    if (id === 'prismatic_fever' && chosen.includes('monochrome_pact')) continue;
-    chosen.push(id);
-  }
-  return chosen;
-};
-
 export const maxedWorkshop = (save: AdventureSave): AdventureSave['upgrades'] => ({
   ...save.upgrades,
   ...Object.fromEntries(getUnlockedUpgrades(save).map(u => [u.id, u.costs.length])),
@@ -271,7 +233,6 @@ export interface BuildPlan {
   workshop?: boolean;
   /** Level-up picks and shop buys prefer weapons overlapping the belt's Synergy Graph (default true) */
   chaseRecipes?: boolean;
-  arcana?: 'none' | 'synergistic';
 }
 
 export const gearUp = (save: AdventureSave, plan: BuildPlan, seed: number): AdventureSave => {
@@ -289,16 +250,12 @@ export const gearUp = (save: AdventureSave, plan: BuildPlan, seed: number): Adve
         ? solidCharms(bought, rng)
         : chooseCharms(bought, rng);
   const equippedEvolutions = chooseEquippedEvolutions(bought, charms, rng);
-  const equippedArcana =
-    plan.arcana === 'synergistic' ? chooseSynergisticArcana(bought, fighter, charms, rng) : save.equippedArcana;
   return {
     ...bought,
     selectedFighter: fighter,
     skillNodes: { ...save.skillNodes, [fighter]: nodes },
     charms,
     equippedEvolutions,
-    equippedArcana,
-    activeArcana: equippedArcana[0] ?? null,
     weaponTuning: plan.workshop && save.workshopUnlocked ? maxedTuning(save, charms) : save.weaponTuning,
   };
 };
@@ -365,7 +322,6 @@ export const barePlan = (level: LevelDef): BuildPlan => ({
   fighter: isTrial(level) ? level.recommended![0] : 'any',
   charms: 'random',
   chaseRecipes: false,
-  arcana: 'none',
 });
 
 export const investedPlan = (level: LevelDef): BuildPlan => ({
@@ -374,7 +330,6 @@ export const investedPlan = (level: LevelDef): BuildPlan => ({
   treeStyle: 'plan',
   charms: 'solid',
   workshop: true,
-  arcana: 'synergistic',
 });
 
 export const PUZZLE_CHARMS: Record<string, string[]> = {

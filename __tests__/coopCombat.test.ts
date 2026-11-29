@@ -269,7 +269,6 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
         ...createMaxedSave(),
         selectedFighter: 'Sly Fox' as const,
         charms: ['flint-spark'],
-        equippedArcana: [],
         equippedEvolutions: {},
         unlockedWeaponEvolutions: [],
       };

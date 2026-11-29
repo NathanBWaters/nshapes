@@ -102,7 +102,6 @@ const BALANCE_SELECT_COLUMNS = `
   coalesce(toString(properties.weapons_picked), '[]') AS weapons_picked,
   coalesce(toString(properties.weapons_bought), '[]') AS weapons_bought,
   coalesce(toString(properties.evolutions_forged), '[]') AS evolutions_forged,
-  coalesce(toString(properties.arcana), '[]') AS arcana,
   toString(properties.fun_rating) AS fun_rating,
   coalesce(toString(properties.fun_tags), '[]') AS fun_tags
 `.trim();
@@ -113,7 +112,6 @@ const ARRAY_COLUMNS = new Set([
   'weapons_picked',
   'weapons_bought',
   'evolutions_forged',
-  'arcana',
   'fun_tags',
 ]);
 

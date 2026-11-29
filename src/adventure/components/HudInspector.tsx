@@ -1,6 +1,6 @@
 /**
  * In-fight HUD inspector modal — tap any foe bar, passive chip, ★★★ goal,
- * Arcana, Evolution chip/ring, or live buff to read what it does while the
+ * Evolution chip/ring, or live buff to read what it does while the
  * fight clock pauses. (Weapons use WeaponExplainer directly.)
  */
 import React from 'react';
@@ -14,8 +14,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { ArcanaId, PassiveId, RunState } from '../types';
-import { getArcana } from '../data/arcana';
+import type { PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
 import { getPassive } from '../data/passives';
@@ -31,7 +30,6 @@ export type HudInspectTarget =
   | { kind: 'foe' }
   | { kind: 'passive'; id: PassiveId }
   | { kind: 'challenge' }
-  | { kind: 'arcana'; id: ArcanaId }
   | { kind: 'evolutions' }
   | { kind: 'score' }
   | { kind: 'buff'; which: 'purity' | 'double' | 'charged' | 'simplified' | 'graces' };
@@ -145,26 +143,6 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                   {challenge.met ? '✓ Goal met! Defeat the foe to lock in ★★★.' : challenge.failed ? 'Missed this run — still clearable for ★ / ★★.' : 'In progress (+ defeat foe to win).'}
                 </Text>
               </View>
-            </View>
-          </>
-        );
-      }
-
-      case 'arcana': {
-        const a = getArcana(target.id);
-        return (
-          <>
-            <View style={st.headerRow}>
-              <View style={st.iconBadge}><Icon name={a.icon} size={26} color={TONE.arcana} /></View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Eyebrow text={`Arcana ${a.numeral}`} color="#EDE9FE" />
-                <Text style={titleStyle}>{a.name}</Text>
-              </View>
-            </View>
-            <Text style={bodyStyle}>{a.tagline}</Text>
-            <View style={st.passiveCard}>
-              <Text style={[cardTextStyle, { color: TONE.upside, fontWeight: '800' }]}>▲ {a.upside}</Text>
-              <Text style={[cardTextStyle, { color: TONE.tradeoff, fontWeight: '700' }]}>▼ {a.tradeoff}</Text>
             </View>
           </>
         );

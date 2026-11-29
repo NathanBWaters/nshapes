@@ -65,9 +65,9 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Corgi: {
     fighter: 'Corgi',
     starterWeapon: 'growth-seed',
-    bonusWeapon: 'chaos-shard',
+    bonusWeapon: 'soul-harvest',
     maxHearts: 8,
-    startingCoins: 145,
+    startingCoins: 110,
     startingHints: 2,
     startingGraces: 2,
     tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & ricochet storms.',
@@ -191,7 +191,7 @@ export const canonicalLevelEnemyName = (levelId: string): string => {
  * (`MAX_SUMMIT_WEAPONS = 6`): damage climbs from elevated card/weapon bases,
  * upgraded weapons (Lv 2→5), 15-node Synergy hooks, parallel per-weapon timed
  * Evolutions (+8 flat & +0.20× additive each), Holo cards (+4 & ×1.2), Fighter
- * Skill Tree nodes, Arcana wildcards, Set-Parries, and Shading Surge (+12 & ×1.8 in Act 3).
+ * Skill Tree nodes, Set-Parries, and Shading Surge (+12 & ×1.8 in Act 3).
  */
 const BASE_ACT_HP: Record<number, { start: number; end: number; eliteMult: number; boss: number; timer: number; skirmishTimer: number }> = {
   1: { start: 145, end: 760, eliteMult: 1.35, boss: 1950, timer: 100, skirmishTimer: 78 },

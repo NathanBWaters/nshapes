@@ -1,15 +1,14 @@
 /**
  * Starfall Summit — pure deterministic state machine.
  *
- * Every transition (node selection, fight completion, weapon/Arcana/skill
+ * Every transition (node selection, fight completion, weapon/skill
  * drafting, Merchant Shop purchases, Campfire rest/forge/meditate, Mystery
  * Events, Treasure Vaults, Act progression, Endless Starfall) is a pure
  * function on `SpireRun` so runs are 100% reproducible, auto-save cleanly,
  * and can be simulated end-to-end by the headless balance bot!
  */
 import type { CharacterName } from '@/types';
-import type { ArcanaId, RunState, SynergyAttrId } from '@/adventure/types';
-import { ARCANA } from '@/adventure/data/arcana';
+import type { RunState, SynergyAttrId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
@@ -32,7 +31,6 @@ import type {
   SpireLockedShopItems,
   SpireRewardBundle,
   SpireRun,
-  SpireShopArcanaOffer,
   SpireShopState,
   SpireShopUpgradeKind,
   SpireShopUpgradeOffer,
@@ -44,7 +42,6 @@ export const MAX_SUMMIT_WEAPONS = 6;
 export const SKIP_WEAPON_COINS = 25;
 export const REWARD_REROLL_COST = 20;
 export const MAX_SHOP_LOCKS = 2;
-export const ARCANA_PURGE_COST = 40;
 
 const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T }): SpireRun => {
   const rng = createRng(run.rngState);
@@ -54,7 +51,6 @@ const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T })
 
 /** Pure mid-fight XP items are excluded from Summit offers (progression lives on the Summit map). */
 export const SPIRE_EXCLUDED_WEAPONS: ReadonlySet<string> = new Set(['scholars-tome', 'wisdom-chain']);
-export const SPIRE_EXCLUDED_ARCANA: ReadonlySet<ArcanaId> = new Set(['scholars_gambit']);
 const ENGINE_ROLES: ReadonlySet<string> = new Set(['damage', 'tricks', 'gambles', 'chains']);
 
 const recordSeenEnemy = (seenEnemies: readonly string[] | undefined, name?: string | null): string[] => {
@@ -267,23 +263,6 @@ export const rollSkillNodeOptions = (
   return rng.shuffle(pool).slice(0, count).map(n => n.id);
 };
 
-/** Pick `count` Arcana wildcards not yet equipped (excluding XP-only Arcana unused in Starfall Summit). */
-export const rollArcanaOptions = (
-  run: Pick<SpireRun, 'arcana'>,
-  rng: Rng,
-  count: number
-): ArcanaId[] => {
-  if (count <= 0) return [];
-  const owned = new Set(run.arcana);
-  const seen = new Set<ArcanaId>();
-  const unheld = ARCANA.map(a => a.id).filter(id => {
-    if (owned.has(id) || SPIRE_EXCLUDED_ARCANA.has(id) || seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-  return rng.shuffle(unheld).slice(0, count);
-};
-
 /**
  * Add a weapon (capped strictly at `MAX_SUMMIT_WEAPONS = 6`), or level it up by
  * at least +1 (or to `level` if higher) when already held.
@@ -425,15 +404,13 @@ export const spireWeaponSellValue = (weaponId: string, level = 1): number => {
 /** Count currently locked unsold wares across all shelves of a Summit Shop. */
 export const countShopLocks = (shop: SpireShopState): number =>
   shop.weapons.filter(w => w.locked && !w.sold).length +
-  shop.arcana.filter(a => a.locked && !a.sold).length +
   shop.upgrades.filter(u => u.locked && !u.sold).length;
 
 const extractLockedShop = (shop: SpireShopState): SpireLockedShopItems | undefined => {
   const weapons = shop.weapons.filter(w => w.locked && !w.sold).map(w => ({ ...w, locked: true }));
-  const arcana = shop.arcana.filter(a => a.locked && !a.sold).map(a => ({ ...a, locked: true }));
   const upgrades = shop.upgrades.filter(u => u.locked && !u.sold).map(u => ({ ...u, locked: true }));
-  if (weapons.length + arcana.length + upgrades.length === 0) return undefined;
-  return { weapons, arcana, upgrades };
+  if (weapons.length + upgrades.length === 0) return undefined;
+  return { weapons, upgrades };
 };
 
 /** Canonical Adventure `UPGRADES` offered in the Summit Merchant's Tent (slot-cap upgrades omitted since Summit uses a fixed 6-weapon belt). */
@@ -518,21 +495,6 @@ const buildShopState = (
     lockBudget -= 1;
   }
 
-  const keptArcana: SpireShopArcanaOffer[] = [];
-  for (const la of carryLocked?.arcana ?? []) {
-    if (
-      lockBudget <= 0 ||
-      la.sold ||
-      run.arcana.includes(la.arcanaId) ||
-      SPIRE_EXCLUDED_ARCANA.has(la.arcanaId) ||
-      keptArcana.some(a => a.arcanaId === la.arcanaId)
-    ) {
-      continue;
-    }
-    keptArcana.push({ ...la, sold: false, locked: true });
-    lockBudget -= 1;
-  }
-
   const keptUpgrades: SpireShopUpgradeOffer[] = [];
   for (const lu of carryLocked?.upgrades ?? []) {
     if (
@@ -574,18 +536,6 @@ const buildShopState = (
   });
   const weapons = [...keptWeapons, ...freshWeapons];
 
-  const keptArcanaIds = new Set(keptArcana.map(a => a.arcanaId));
-  const freshArcanaIds = rollArcanaOptions({ arcana: [...run.arcana, ...keptArcanaIds] }, rng, Math.max(0, 2 - keptArcana.length));
-  const arcana: SpireShopArcanaOffer[] = [
-    ...keptArcana,
-    ...freshArcanaIds.map(arcanaId => ({
-      arcanaId,
-      price: Math.round(75 * priceScale),
-      sold: false,
-      locked: false,
-    })),
-  ];
-
   const keptUpgradeIds = new Set(keptUpgrades.map(u => u.upgradeId));
   const freshUpgrades: SpireShopUpgradeOffer[] = rng
     .shuffle(
@@ -608,7 +558,6 @@ const buildShopState = (
 
   return {
     weapons,
-    arcana,
     upgrades,
     healCost: Math.round(45 * priceScale),
     healAmount: Math.max(2, Math.ceil(run.maxHearts * 0.4)),
@@ -675,7 +624,6 @@ export const createSpireRun = (
     weapons: [kit.starterWeapon, kit.bonusWeapon],
     weaponLevels: { [kit.starterWeapon]: 2, [kit.bonusWeapon]: 2 },
     equippedEvolutions,
-    arcana: [],
     skillNodes: [],
     map,
     currentNodeId: null,
@@ -776,11 +724,9 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
   if (node.kind === 'treasure') {
     return withRng(base, rng => {
       const offer = rollSynergyWeapons(base, rng, 1, 2)[0] ?? { weaponId: SPIRE_WEAPON_POOL[0], level: 2 };
-      const arc = rollArcanaOptions(base, rng, 1)[0] ?? null;
       const treasure: SpireTreasureState = {
         coins: 55 + base.act * 25,
         weaponOffer: offer,
-        arcanaOffer: arc,
         claimed: false,
       };
       return { run: { ...base, phase: 'treasure', treasure } };
@@ -797,13 +743,12 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
       }
     }
     const seenEvents = base.seenEvents.includes(eventId) ? base.seenEvents : [...base.seenEvents, eventId];
-    const offeredArcana = eventId === 'wandering_alchemist' ? rollArcanaOptions(base, rng, 1)[0] : undefined;
     return {
       run: {
         ...base,
         seenEvents,
         phase: 'event',
-        event: { eventId, resolved: false, ...(offeredArcana ? { offeredArcana } : {}) },
+        event: { eventId, resolved: false },
       },
     };
   });
@@ -943,11 +888,8 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
           ? Math.min(3, run.act + 1)
           : 1;
     const weaponOptions = rollSynergyWeapons(run, rng, 3, minWeaponLv);
-    // Offer early Skill Nodes on every odd Skirmish win (starting Floor 1!) plus every Elite & Boss,
-    // and offer an early Act 1 Arcana wildcard on the 2nd Skirmish win plus every Elite & Boss!
+    // Offer early Skill Nodes on every odd Skirmish win (starting Floor 1!) plus every Elite & Boss.
     const earlySkill = enc.kind === 'skirmish' && nextStats.skirmishesWon % 2 === 1;
-    const earlyArcana = enc.kind === 'skirmish' && nextStats.skirmishesWon === 2;
-    const arcanaOptions = enc.kind === 'elite' || enc.kind === 'boss' || earlyArcana ? rollArcanaOptions(run, rng, 3) : [];
     const skillOptions = enc.kind === 'elite' || enc.kind === 'boss' || earlySkill ? rollSkillNodeOptions(run, rng, 3) : [];
 
     const reward: SpireRewardBundle = {
@@ -962,8 +904,6 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       weaponOptions,
       weaponClaimed: weaponOptions.length === 0,
       weaponRerolled: false,
-      arcanaOptions,
-      arcanaClaimed: arcanaOptions.length === 0,
       skillOptions,
       skillClaimed: skillOptions.length === 0,
       isActBoss: enc.kind === 'boss',
@@ -1017,18 +957,6 @@ export const skipRewardWeapon = (run: SpireRun): SpireRun => {
     coins: run.coins + SKIP_WEAPON_COINS,
     reward: { ...run.reward, weaponClaimed: true },
   };
-};
-
-export const claimRewardArcana = (run: SpireRun, arcanaId: ArcanaId): SpireRun => {
-  if (run.phase !== 'reward' || !run.reward || run.reward.arcanaClaimed) return run;
-  if (!run.reward.arcanaOptions.includes(arcanaId)) return run;
-  if (run.arcana.includes(arcanaId)) return run;
-  return { ...run, arcana: [...run.arcana, arcanaId], reward: { ...run.reward, arcanaClaimed: true } };
-};
-
-export const skipRewardArcana = (run: SpireRun): SpireRun => {
-  if (run.phase !== 'reward' || !run.reward || run.reward.arcanaClaimed) return run;
-  return { ...run, reward: { ...run.reward, arcanaClaimed: true } };
 };
 
 export const claimRewardSkillNode = (run: SpireRun, nodeId: string): SpireRun => {
@@ -1117,23 +1045,6 @@ export const shopBuyWeapon = (run: SpireRun, index: number, replaceWeaponId?: st
   };
 };
 
-export const shopBuyArcana = (run: SpireRun, index: number): SpireRun => {
-  if (run.phase !== 'shop' || !run.shop) return run;
-  const offer = run.shop.arcana[index];
-  if (!offer || offer.sold || run.coins < offer.price) return run;
-  if (run.arcana.includes(offer.arcanaId)) return run;
-  return {
-    ...run,
-    arcana: [...run.arcana, offer.arcanaId],
-    coins: run.coins - offer.price,
-    stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + offer.price },
-    shop: {
-      ...run.shop,
-      arcana: run.shop.arcana.map((a, i) => (i === index ? { ...a, sold: true, locked: false } : a)),
-    },
-  };
-};
-
 export const shopBuyUpgrade = (run: SpireRun, index: number): SpireRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
   const offer = run.shop.upgrades[index];
@@ -1162,7 +1073,7 @@ export const shopBuyUpgrade = (run: SpireRun, index: number): SpireRun => {
 /** Toggle a lock on an unsold shop item (up to MAX_SHOP_LOCKS=2 total across shelves). */
 export const shopToggleLock = (
   run: SpireRun,
-  kind: 'weapon' | 'arcana' | 'upgrade',
+  kind: 'weapon' | 'upgrade',
   index: number
 ): SpireRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
@@ -1178,18 +1089,6 @@ export const shopToggleLock = (
       shop: {
         ...shop,
         weapons: shop.weapons.map((w, i) => (i === index ? { ...w, locked: !w.locked } : w)),
-      },
-    };
-  }
-  if (kind === 'arcana') {
-    const item = shop.arcana[index];
-    if (!item || item.sold || (!item.locked && run.arcana.includes(item.arcanaId))) return run;
-    if (!item.locked && lockedCount >= MAX_SHOP_LOCKS) return run;
-    return {
-      ...run,
-      shop: {
-        ...shop,
-        arcana: shop.arcana.map((a, i) => (i === index ? { ...a, locked: !a.locked } : a)),
       },
     };
   }
@@ -1237,18 +1136,6 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
           : w
       ),
     },
-  };
-};
-
-/** Purge an unwanted Arcana in the Summit Shop for ARCANA_PURGE_COST (40¢). */
-export const shopPurgeArcana = (run: SpireRun, arcanaId: ArcanaId): SpireRun => {
-  if (run.phase !== 'shop' || !run.shop) return run;
-  if (!run.arcana.includes(arcanaId) || run.coins < ARCANA_PURGE_COST) return run;
-  return {
-    ...run,
-    coins: run.coins - ARCANA_PURGE_COST,
-    stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + ARCANA_PURGE_COST },
-    arcana: run.arcana.filter(id => id !== arcanaId),
   };
 };
 
@@ -1362,7 +1249,7 @@ export const leaveCampfire = (run: SpireRun): SpireRun => {
 
 export const claimTreasure = (
   run: SpireRun,
-  choice: 'weapon' | 'arcana' | 'coins',
+  choice: 'weapon' | 'coins',
   replaceWeaponId?: string
 ): SpireRun => {
   if (run.phase !== 'treasure' || !run.treasure || run.treasure.claimed) return run;
@@ -1386,11 +1273,6 @@ export const claimTreasure = (
     } else {
       outcomeText = `Claimed ${t.coins}¢ + ${wName} (Lv ${finalLv})!`;
     }
-  } else if (choice === 'arcana' && t.arcanaOffer && !next.arcana.includes(t.arcanaOffer)) {
-    const arcana = [...next.arcana, t.arcanaOffer];
-    const name = ARCANA.find(a => a.id === t.arcanaOffer)?.name ?? t.arcanaOffer;
-    next = { ...next, arcana };
-    outcomeText = `Claimed ${t.coins}¢ + Arcana: ${name}!`;
   } else {
     const bonus = 60 + run.act * 20;
     next = { ...next, coins: next.coins + bonus };
@@ -1425,7 +1307,6 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
     let ambushEncounter: SpireEncounter | undefined;
     let pendingWeaponOptions: { weaponId: string; level: number }[] | undefined;
     let pendingSkillOptions: string[] | undefined;
-    let pendingArcanaOffer: ArcanaId | undefined;
     let pendingForge = false;
     let pendingForgeDelta: number | undefined;
 
@@ -1490,23 +1371,11 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = 'Ripples bless your journey: +1 Starting Grace and +1 Starting Hint!';
         break;
 
-      case 'wandering_alchemist:arcana': {
-        const preRolled =
-          run.event?.offeredArcana && !next.arcana.includes(run.event.offeredArcana) && !SPIRE_EXCLUDED_ARCANA.has(run.event.offeredArcana)
-            ? run.event.offeredArcana
-            : undefined;
-        const offerId = preRolled ?? rollArcanaOptions(next, rng, 1)[0];
-        if (offerId) {
-          pendingArcanaOffer = offerId;
-          const def = ARCANA.find(a => a.id === offerId);
-          outcomeTitle = def ? `Arcana Offer · ${def.name}` : 'Arcana Offer';
-          outcomeText = 'Inspect the Tarot vial carefully — Accept its kiss-curse power or Decline safely.';
-        } else {
-          next = { ...next, coins: next.coins + 75 };
-          outcomeText = 'You already hold every Arcana — the alchemist hands you +75¢ instead!';
-        }
+      case 'wandering_alchemist:elixir':
+        next = bumpUpgrade({ ...next, hearts: Math.max(1, next.hearts - 1) }, 'heavy_hitter', 1);
+        pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
+        outcomeText = 'Alchemical fire surges through you (−1 ♥, +2 Heavy Hitter base damage). Draft a Level 2 weapon!';
         break;
-      }
       case 'wandering_alchemist:heart':
         next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 2) };
         outcomeText = `Hearty tonic! +1 Max Heart & healed +2 ♥ (${next.hearts}/${next.maxHearts}).`;
@@ -1773,43 +1642,11 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           ...(ambushEncounter ? { ambushEncounter } : {}),
           ...(pendingWeaponOptions?.length ? { pendingWeaponOptions } : {}),
           ...(pendingSkillOptions?.length ? { pendingSkillOptions } : {}),
-          ...(pendingArcanaOffer ? { pendingArcanaOffer } : {}),
           ...(pendingForge ? { pendingForge: true, ...(pendingForgeDelta !== undefined ? { pendingForgeDelta } : {}) } : {}),
         },
       },
     };
   });
-};
-
-export const resolveEventPendingArcana = (run: SpireRun, accept: boolean): SpireRun => {
-  if (run.phase !== 'event' || !run.event?.pendingArcanaOffer) return run;
-  const offerId = run.event.pendingArcanaOffer;
-  const def = ARCANA.find(a => a.id === offerId);
-  const name = def?.name ?? offerId;
-  if (!accept || run.arcana.includes(offerId)) {
-    return {
-      ...run,
-      event: {
-        ...run.event,
-        pendingArcanaOffer: undefined,
-        outcomeTitle: accept ? 'Already Bound' : 'Declined',
-        outcomeText: accept
-          ? `You already hold ${name} — you leave the vial corked.`
-          : `You corked the vial and politely declined ${name}.`,
-      },
-    };
-  }
-  const arcana = [...run.arcana, offerId];
-  return {
-    ...run,
-    arcana,
-    event: {
-      ...run.event,
-      pendingArcanaOffer: undefined,
-      outcomeTitle: `Bound ${name}!`,
-      outcomeText: `Wild magic swirls — ${name} is now active for the rest of your climb!`,
-    },
-  };
 };
 
 export const resolveEventPendingWeapon = (

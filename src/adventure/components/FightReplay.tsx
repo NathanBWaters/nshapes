@@ -19,7 +19,6 @@ import { sfx } from '@/audio';
 import type { Card as CardType } from '@/types';
 import type { AdventureSave, FightLogCard, FightLogEntry, PassiveId, RunState } from '../types';
 import { Btn, INK, TONE } from './ui';
-import { ARCANA } from '../data/arcana';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { LEVELS, PRACTICE_LEVELS } from '../data/levels';
@@ -216,10 +215,6 @@ const explainRef = (
     const n = getSkillNode(id);
     return { name: n?.name ?? id, text: n?.text ?? '', kind: 'fighter skill', icon: n?.icon };
   }
-  if (type === 'arcana') {
-    const a = ARCANA.find(x => x.id === id);
-    return { name: a ? `${a.numeral} · ${a.name}` : id, text: a ? `${a.upside} Tradeoff: ${a.tradeoff}` : '', kind: 'arcana', icon: a?.icon };
-  }
   if (type === 'passive') {
     const p = PASSIVES[id as PassiveId];
     return { name: p?.name ?? id, text: p?.text ?? '', kind: 'passive', icon: p?.icon };
@@ -383,7 +378,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
       .sort((a, b) => (b.stat?.damage ?? 0) - (a.stat?.damage ?? 0) || (b.stat?.fired ?? 0) - (a.stat?.fired ?? 0)),
     [heldIds, heldWeapons, stats]
   );
-  /** Evolutions, skill nodes, and equipped Arcana */
+  /** Evolutions and skill nodes */
   const others = useMemo(() => {
     if (!data) return [];
     const seen = new Set<string>();
@@ -394,13 +389,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
       if (ref.startsWith('passive:') && passiveIds.has(ref.slice(8))) continue;
       seen.add(ref);
       refs.push(ref);
-    }
-    for (const id of data.arcana ?? []) {
-      const ref = `arcana:${id}`;
-      if (!seen.has(ref)) {
-        seen.add(ref);
-        refs.push(ref);
-      }
     }
     return refs
       .map(ref => ({ ref, stat: stats[ref], ...explainRef(ref, heldWeapons, data.weaponBuilds) }))
@@ -422,7 +410,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
     if (!data) return;
     const payload = {
       level: data.levelId, fighter: data.fighter, status: data.status, endReason: data.endReason,
-      weapons: heldWeapons.map(w => w.name), skillNodes: data.skillNodes, arcana: data.arcana ?? [],
+      weapons: heldWeapons.map(w => w.name), skillNodes: data.skillNodes,
       equippedEvolutions: data.equippedEvolutions ?? {},
       evosTriggered: data.evosTriggered ?? 0,
       peakBaseDamage: data.peakBaseDamage ?? 0,
@@ -1079,7 +1067,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
               ))}
             </View>
 
-            {/* 5. Gear, passives & Arcana (reuses WeaponExplainer.tsx for all weapons) */}
+            {/* 5. Gear & passives (reuses WeaponExplainer.tsx for all weapons) */}
             {(gear.length > 0 || others.length > 0 || passivesList.length > 0) && (
               <View style={{ gap: 8 }} testID="replay-gear">
                 <Text style={st.gearTitle}>YOUR GEAR THIS FIGHT <Text style={st.gearHint}>· tap one for how it works</Text></Text>
@@ -1099,10 +1087,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
                   />
                 ))}
                 {others.map(o => {
-                  const resultText =
-                    o.kind === 'arcana' && (!o.stat || o.stat.fired === 0)
-                      ? 'Active all fight.'
-                      : gearStatText(o.stat, data.totalDamage, 'other');
+                  const resultText = gearStatText(o.stat, data.totalDamage, 'other');
                   return (
                     <DamageSourceExplainer
                       key={o.ref}
