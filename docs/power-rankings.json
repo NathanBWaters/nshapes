@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-11-29T00:06:02.135Z",
+  "generatedAt": "2026-11-29T01:04:02.437Z",
   "simAnalyticsVersion": "0.1.163",
   "simAnalyticsGeneratedAt": "2026-11-21T16:56:41.677Z",
-  "appVersion": "0.1.197",
+  "appVersion": "0.1.198",
   "mode": "adventure",
   "hasLiveData": false,
   "hasGauntletData": true,
   "soloTester": false,
-  "currentEraId": "E17",
-  "currentEraMinVersion": "0.1.197",
+  "currentEraId": "E18",
+  "currentEraMinVersion": "0.1.198",
   "medianChassisLift": 1.1921,
   "priorK": 30,
   "auditLedger": null,
@@ -383,7 +383,7 @@
       "kind": "STALE_DATA",
       "category": "global",
       "severity": "info",
-      "detail": "balance-analytics.json is stamped v0.1.163 (generated 2026-11-21T16:56:41.677Z) while current era E17 starts at v0.1.197. If regenerated immediately before the patch bump this is cosmetic; otherwise re-run `npm run balance:atlas`."
+      "detail": "balance-analytics.json is stamped v0.1.163 (generated 2026-11-21T16:56:41.677Z) while current era E18 starts at v0.1.198. If regenerated immediately before the patch bump this is cosmetic; otherwise re-run `npm run balance:atlas`."
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",

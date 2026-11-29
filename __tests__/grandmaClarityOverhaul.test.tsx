@@ -2,7 +2,7 @@
  * Focused regression suite for the Grandma-Friendly UX & Clarity Overhaul:
  * - All Armory & shared weapon base percentages sit on clean 5% steps.
  * - Battle labels (`battleLabels.ts`) format cleanly without raw "1-2" range confusion.
- * - World 1–2 starting hearts (3), W1 reward swaps (1-3 Rally Horn, 1-4 Mending Charm),
+ * - World 1–2 starting hearts (3), W1 reward swaps (1-3 Piñata, 1-4 Mending Charm, 1-7 Rally Horn),
  *   and skill-based 3-star goals (`shapeSets` on 1-4, `diffNumberSets` on 1-5).
  * - Sunny Gecko flips face-down card back on any valid match (never on a timer).
  * - 1-1 highlights Set 1 only (15s rescue on Sets 2–3), 1-4 caps assists at 2, 1-5+ returns [].
@@ -138,8 +138,9 @@ describe('Grandma-Friendly UX & Clarity Overhaul invariants', () => {
     for (const id of ['1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-5F', '1-4D', '2-1', '2-2', '2-3']) {
       expect(getLevel(id).rules.hearts).toBe(3);
     }
-    expect(starRewards(getLevel('1-3'))[1]).toMatchObject({ weapons: ['rally-horn'] });
+    expect(starRewards(getLevel('1-3'))[1]).toMatchObject({ weapons: ['pinata'] });
     expect(starRewards(getLevel('1-4'))[1]).toMatchObject({ weapons: ['mending-charm'] });
+    expect(starRewards(getLevel('1-7'))[1]).toMatchObject({ weapons: ['rally-horn'] });
     expect(getLevel('1-4').challenge).toMatchObject({ kind: 'shapeSets', shape: 'squiggle', n: 1 });
     expect(getLevel('1-5').challenge).toMatchObject({ kind: 'diffNumberSets', n: 2 });
 

@@ -83,17 +83,17 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '1-3', biome: 'meadow', name: 'All Kinds', introduces: 'all_different',
     // Practice spotting 3 different shapes + 3 different colors on the friendly 9-card board — Rainbow Charm powers up each one!
-    // ★★ unlocks Rally Horn — immediate high-impact offense before 1-4!
+    // ★★ unlocks Piñata — marks a target card to hunt and match twice for big bonus damage!
     rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 3 },
     foes: [{ name: 'Clover Frog', icon: 'lorc/frog', hp: 105, taunt: 'Ribbit! Can you mix all three?' }],
     challenge: { kind: 'allDiffSets', n: 2 }, coinMultiplier: 1, difficulty: 1,
-    rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['rally-horn'] }, star3: { coins: 40 } },
+    rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['pinata'] }, star3: { coins: 40 } },
   },
   {
     id: '1-4', biome: 'meadow', name: 'Boom Practice', introduces: 'charm',
     // [GP-16] Sunny Gecko playful sight gag: hops onto 1 card every 3 Sets; making any Set flips it back over.
     // Tuned so 7 normal moves + Blast Powder comfortably defeat Sunny Gecko; ★★ unlocks Mending Charm (4th weapon → Weapon Belt choice!).
-    // Note: 2-trait deck refills (`DECK_RULES.maxReturning = 1`) make back-to-back all-Bolt Sets nearly impossible (>90%), and with Blast Powder + Rainbow Charm + Rally Horn equipped, Sunny Gecko falls in ~5–6 Sets, so ★★★ asks for 1 all-Bolt Set.
+    // Note: 2-trait deck refills (`DECK_RULES.maxReturning = 1`) make back-to-back all-Bolt Sets nearly impossible (>90%), and with Blast Powder + Rainbow Charm + Piñata equipped, Sunny Gecko falls comfortably within ~5–6 Sets, so ★★★ asks for 1 all-Bolt Set.
     rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
     foes: [{ enemy: 'Sunny Gecko', hp: 105, taunt: 'Whoa — watch where you point that powder!' }],
     challenge: { kind: 'shapeSets', shape: 'squiggle', n: 1 }, coinMultiplier: 1.1, difficulty: 1,
@@ -121,13 +121,13 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'skill_tree',
-    // Spend earned stars in Camp on your fighter's skill tree and land a 12+ damage Set!
+    // Spend earned stars in Camp on your fighter's skill tree and land a 12+ damage Set! ★★ unlocks Rally Horn.
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
     foes: [{ name: 'Old Quillback', icon: 'caro-asercion/porcupine', hp: 295, taunt: 'Seen a hundred like you. Hit harder.' }],
     challenge: { kind: 'bigHit', n: 12 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: {
       star1: { coins: 20 },
-      star2: { weapons: ['pinata'] },
+      star2: { weapons: ['rally-horn'] },
       star3: { coins: 55 },
     },
     recommended: ['Orange Tabby', 'Sly Fox'],
@@ -661,7 +661,7 @@ const BRANCHES: LevelInput[] = [
   {
     id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Bear Country', introduces: 'instant_death',
     // [GP-09] & [GP-17] Drop Surge; Raging Bear Heavy Slam (−2♥) + Counter-Parry = 2 pressures! (2× pts → effHp 9500)
-    rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3, startingGraces: 2 },
+    rules: { attributes: A3, boardSize: 15, moves: 13, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Raging Bear', hp: 16400, taunt: 'Stop moving and feel my heavy slam!' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 5, difficulty: 5,
     rewards: { star1: { coins: 200, weapons: ['hot-potato'] }, star2: { weapons: ['mirror-shard'] }, star3: { coins: 600, weapons: ['devils-bargain'] } },

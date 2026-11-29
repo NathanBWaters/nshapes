@@ -53,7 +53,12 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'chaos-shard': { kind: 'luck', tip: 'Triggers automatically when you match! Each bounce can bounce again. Nothing to aim: just keep making Sets.', events: ['ricochet'] },
   'war-drum': { kind: 'rhythm', tip: 'Speed is everything. Three quick Sets slam the enemy and power up the whole board, so open with fast, easy Sets.', events: ['empowered'] },
   'rally-horn': { kind: 'rhythm', tip: 'Triggers automatically on your first Set each wave and every 4th Set! Save an all-different Set, Shading Surge, or Parry for those beats to multiply the bonus.' },
-  pinata: { kind: 'luck', tip: 'Triggers automatically! Every wave starts with a piñata card and Sets hang more. Crack it once, then pop it inside a big Set for huge multiplied damage.', look: { text: 'A card with a bonus badge that survives its first match.' }, events: ['pinata', 'pinata_break'] },
+  pinata: {
+    kind: 'hunt',
+    tip: 'Marks a Piñata card automatically at the start of every round, and Sets can hang more! Spot the pink Piñata card, match it once to crack it, then match it a second time — ideally in an all-different Set — to burst it open for big multiplied damage.',
+    look: { icon: 'delapouite/pinata', color: '#BE185D', text: 'A pink piñata icon with its bonus damage in the bottom-left corner of a card, plus two dots at the top until you match it once.' },
+    events: ['pinata', 'pinata_break'],
+  },
   'amplifier-coil': { kind: 'luck', tip: 'It doubles whatever weapon fires next, so it is only as good as the other weapons beside it.', events: ['doubled', 'double_ready'] },
 
   // ── Tricks ────────────────────────────────────────────────────────────────

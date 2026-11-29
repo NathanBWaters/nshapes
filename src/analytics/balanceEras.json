@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E17",
-  "currentAppVersion": "0.1.197",
+  "currentEraId": "E18",
+  "currentAppVersion": "0.1.198",
   "eras": [
     {
       "id": "E0",
@@ -387,6 +387,19 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E18",
+      "minVersion": "0.1.198",
+      "date": "2026-11-29",
+      "commit": "7853490",
+      "summary": "Swap Piñata into 1-3 ★★ reward and Rally Horn to 1-7 ★★",
+      "scope": "item",
+      "invalidated": {
+        "levels": [
+          "4-2E"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -747,7 +760,7 @@
         "4-10": "5259ca998e7fa32a",
         "4-11": "eba54e7d6588cb64",
         "4-2": "9de63fbe07565c1f",
-        "4-2E": "885fddb420ecf095",
+        "4-2E": "1c79ffb818b28121",
         "4-2E2": "1be57e4bbb5804b9",
         "4-3": "4bf5a37b09bb9f67",
         "4-4": "7dcb6e4d535d5a32",

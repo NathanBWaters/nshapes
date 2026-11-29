@@ -255,7 +255,7 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
   'chaos-shard': 'ricochet',
   'war-drum': 'rhythm',
   'rally-horn': 'rhythm',
-  pinata: 'rhythm',
+  pinata: 'magnet',
   'amplifier-coil': 'insight',
   // Tricks (10)
   magnet: 'magnet',
@@ -329,6 +329,7 @@ const WEAPON_CUSTOM_BADGE: Partial<Record<string, string>> = {
   'long-fuse': 'LAST 5s!',
   'odd-one-out': '1 DIFF!',
   'rally-horn': 'EVERY 4th!',
+  pinata: 'MATCH 2× → POP!',
   'war-drum': '3 FAST!',
   understudy: '← COPIES LEFT',
   'amplifier-coil': '×2 NEXT PROC',
@@ -339,6 +340,11 @@ const WEAPON_CUSTOM_BADGE: Partial<Record<string, string>> = {
 };
 
 const WEAPON_CUSTOM_COPY: Partial<Record<string, { caption: string; schematicNote: string; icon?: IconName }>> = {
+  pinata: {
+    caption: 'Marks a Piñata card on the board — match it twice to crack it open for big bonus damage.',
+    schematicNote: 'Spot the Piñata card and match it twice to burst it open',
+    icon: 'delapouite/pinata',
+  },
   'catalyst-prism': {
     caption: 'Forges Holo cards (+4 & ×1.2) and feeds +1 Evolution charge to your belt.',
     schematicNote: 'Creates Holo cards & accelerates every equipped weapon evolution',

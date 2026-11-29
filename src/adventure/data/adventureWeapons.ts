@@ -174,7 +174,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     }),
   },
 
-  // ── Piñata (offense): armor a card, then smash it for a bounty ────────────
+  // ── Piñata (offense): mark a card, then match it twice to crack it open ──
   {
     id: 'pinata',
     name: 'Piñata',
@@ -194,8 +194,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: pinata(d1(v.chance), d1(v.bounty)),
-      description: `Each wave starts with 1 piñata card (+1 hit), and each Set has a ${num(v.chance)}% chance to hang another. Breaking a piñata deals +${num(v.bounty)} damage.`,
-      shortDescription: `Wave opener + ${num(v.chance)}% per Set to hang a +${num(v.bounty)} piñata`,
+      description: `Starts each wave with a Piñata mark on 1 card — and each Set has a ${num(v.chance)}% chance to mark another. Match a Piñata card twice to crack it open for +${num(v.bounty)} bonus damage.`,
+      shortDescription: `Marks 1 Piñata card at start (+${num(v.chance)}% per Set) — match it twice for +${num(v.bounty)} damage`,
     }),
   },
 
