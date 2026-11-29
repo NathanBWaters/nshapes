@@ -103,10 +103,16 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   );
   const spotlight = useSpotlightOptional();
   const triggerSpotlight = spotlight?.triggerTour;
+  const dismissSpotlight = spotlight?.dismissTransient;
+  const spotlightActive = Boolean(spotlight?.isActive);
   const firstReachableNodeId = useMemo(
     () => map.nodes.find(n => reachable.has(n.id))?.id ?? null,
     [map.nodes, reachable]
   );
+
+  useEffect(() => {
+    if (bossModalOpen) dismissSpotlight?.();
+  }, [bossModalOpen, dismissSpotlight]);
 
   useEffect(() => {
     if (!triggerSpotlight || coopVotes || bossModalOpen || run.floor > 0) return;
@@ -234,7 +240,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               <MapNodeButton
                 key={node.id}
                 node={node}
-                bobActive={isReachable && !bossModalOpen}
+                bobActive={isReachable && !bossModalOpen && !spotlightActive}
                 bobPhase={node.col * IDLE_LOOP.triadPhaseRad + (nodeIdx % 3) * 0.45}
                 bobPeriodMs={1160 + (node.col % 3) * 180}
                 x={centerX(node.col, node.kind === 'boss')}

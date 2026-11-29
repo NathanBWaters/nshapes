@@ -18,7 +18,7 @@ export function createWickedImp(): EnemyInstance {
       name: 'Wicked Imp',
       icon: 'lorc/imp',
       tier: 3,
-      description: '2x damage/points, grace -55%, time -55%',
+      description: '2× damage dealt & taken, grace -55%, time -55%',
       defeatConditionText: 'Win with 3+ graces unused',
     },
     [

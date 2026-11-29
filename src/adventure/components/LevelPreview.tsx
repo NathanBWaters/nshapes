@@ -55,6 +55,7 @@ import {
   FighterPassivesList,
   FoeAbilityCard,
   HazardNotices,
+  ShadingSurgeNotice,
   SynergySummaryChips,
   WeaponEvolutionChip,
 } from './SharedCards';
@@ -80,7 +81,7 @@ import {
   summarizeBeltSynergies,
 } from '../ui/synergyMeta';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
-import { companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
+import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { DemoView } from './MechanicIntro';
 import { Btn, Heart, INK, StarRow, TONE } from './ui';
@@ -94,7 +95,7 @@ const formatFeatureList = (attrs: readonly AttributeName[]): string => {
   if (attrs.length <= 2) return 'Shapes & Colors';
   if (attrs.length === 3) return 'Shapes, Colors & Numbers';
   if (attrs.length === 4) return 'Shapes, Colors, Numbers & Shading';
-  return 'All 5 Card Features';
+  return 'All 5 Card Traits';
 };
 
 type PreviewTab = 'briefing' | 'loadout';
@@ -273,6 +274,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [localWager, setLocalWager] = useState<CauldronWagerTier>(save.cauldronWager ?? 0);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
+  const previewScrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -295,7 +297,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     !tailwindOn && cauldronAvailable && canAffordCauldronWager(save, localWager) ? localWager : 0;
   const activeWager = getCauldronWager(activeWagerTier);
   const lossStreak = consecutiveLossesFor(save, level.id);
-  const stuckNudgeActive = shouldEnableLossStreakNudge(level, save);
+  const stuckNudgeActive = shouldEnableLossStreakNudge(level, save) && (assistStepsFor(level)?.length ?? 0) > 0;
 
   const handleToggleTailwind = () => {
     const next = !tailwindOn;
@@ -324,8 +326,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const best = save.stars[level.id] ?? 0;
   const timed = !!level.rules.timer;
   const accuracy = level.starRule?.kind === 'accuracy';
-  const texts = starGoals(level, foe.name);
-  const goals = starRewards(level).map((reward, i) => ({ star: i + 1, text: texts[i], reward }));
   const isNew = !save.seenMechanics.includes(level.introduces);
   const loadout = startingLoadout(level, save);
   const gearOn = !level.rules.noGear;
@@ -339,6 +339,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const displayMoves = level.rules.moves
     ? Math.round(level.rules.moves * (tailwindOn ? FRIENDLY_TAILWIND.moveScale : 1))
     : undefined;
+  const displayLevel = tailwindOn
+    ? { ...level, rules: { ...level.rules, timer: displayTimer, moves: displayMoves } }
+    : level;
+  const texts = starGoals(displayLevel, foe.name);
+  const goals = starRewards(level).map((reward, i) => ({ star: i + 1, text: texts[i], reward }));
   const charms = equippedCharms(save);
   const slots = charmSlots(save);
   const builds = weaponBuilds(save);
@@ -594,7 +599,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         </View>
       )}
 
-      <ScrollView contentContainerStyle={st.body} bounces={false}>
+      <ScrollView ref={previewScrollRef} contentContainerStyle={st.body} bounces={false}>
         {/* ═══════════════════════ BRIEFING TAB ═══════════════════════ */}
         {effectiveTab === 'briefing' && (
           <>
@@ -608,7 +613,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 />
               ) : null
             ) : practice ? null : (
-              <SpotlightTarget id="preview:lesson">
+              <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
                 <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
               </SpotlightTarget>
             )}
@@ -655,10 +660,16 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {(() => {
               const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
-              return parrySpec ? <ParryPreviewCard spec={parrySpec} testID="preview-parry" /> : null;
+              if (!parrySpec) return null;
+              const isParryNew =
+                parrySpec.counter.kind === 'any'
+                  ? !save.seenMechanics.includes('set_parry')
+                  : !save.seenMechanics.includes('counter_parry');
+              return <ParryPreviewCard spec={parrySpec} isNew={isParryNew} testID="preview-parry" />;
             })()}
 
             {level.rules.hazards && <HazardNotices hazards={level.rules.hazards} />}
+            {level.rules.shadingSurge && <ShadingSurgeNotice />}
 
             {practice && (
               <View style={st.practiceBox} testID="preview-practice">
@@ -742,7 +753,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   </TouchableOpacity>
                 </View>
                 <Text style={st.reliefDesc}>
-                  +{FRIENDLY_TAILWIND.extraHearts} ♥ · +20% {timed ? 'clock' : 'matches'} · 25% slower Blocks.{' '}
+                  +{FRIENDLY_TAILWIND.extraHearts} ♥ · +20% {timed ? 'clock' : 'matches'} · 25% slower Parries.{' '}
                   {TAILWIND_STAR_CAP === 1
                     ? 'Earns ★ to open the road ahead (★★ & ★★★ stay full strength).'
                     : 'Full stars eligible.'}
@@ -757,7 +768,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {/* [GP-18] Starfall Cauldron — optional World 2+ upward coin wager */}
             {cauldronAvailable && !tailwindOn && (
-              <SpotlightTarget id="preview:cauldron">
+              <SpotlightTarget id="preview:cauldron" scrollRef={previewScrollRef}>
               <View style={st.cauldronBox} testID="preview-cauldron">
                 <View style={st.cauldronHead}>
                   <Icon name="lorc/campfire" size={16} color={INK} />

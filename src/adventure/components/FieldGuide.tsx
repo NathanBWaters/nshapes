@@ -119,6 +119,20 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
     featureEntry(save, 'workshop'),
     evoId ? { m: MECHANICS[evoId], where: 'Evolutions', known: evoKnown } : null,
     featureEntry(save, 'bounties'),
+    MECHANICS.set_parry
+      ? {
+          m: MECHANICS.set_parry,
+          where: '1-6',
+          known: isMechanicKnown(save, 'set_parry') || (save.plays['1-6'] ?? 0) > 0 || (save.stars['1-6'] ?? 0) > 0,
+        }
+      : null,
+    MECHANICS.counter_parry
+      ? {
+          m: MECHANICS.counter_parry,
+          where: '2-4',
+          known: isMechanicKnown(save, 'counter_parry') || (save.plays['2-4'] ?? 0) > 0 || (save.stars['2-4'] ?? 0) > 0,
+        }
+      : null,
   ];
 
   const entries: Entry[] = [];
@@ -302,16 +316,29 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               </View>
               {hazardsSeen.timeBombs && (
                 <Text style={st.howBody}>
-                  Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose a heart and the card is replaced.
+                  Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose 1 Heart. Defusing under 8s scores a Hot bonus (+14 base), and under 5s scores a Clutch bonus (+24 base)!
                 </Text>
               )}
               {hazardsSeen.snares && (
                 <Text style={st.howBody}>
-                  Snare: an arrow in the corner points at a neighbour. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.
+                  Snare: an arrow in the corner points at a neighbor. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.
                 </Text>
               )}
             </View>
           )}
+          <View style={[st.howCard, { width: '100%' }]} testID="guide-combat-tips">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name="lorc/crossed-swords" size={20} color={TONE.combo} />
+              <Text style={st.howTitle}>Combat &amp; Belt Rules</Text>
+            </View>
+            <Text style={st.howBody}>
+              • Belt Synergies &amp; Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.{'\n'}
+              • Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).{'\n'}
+              • Tactical Sacrifice (2-6+): spend 1 Heart to redraw 3 cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).{'\n'}
+              • Retreat &amp; Coins: retreating after 5+ Sets lets you keep 50% of the coins you earned in that fight.{'\n'}
+              • Friendly Tailwind &amp; Starfall Cauldron: after 2+ losses on a level, toggle Friendly Tailwind for +1 ♥, +20% clock/matches, and 25% slower Parries (1★ cap). In World 2+, wager coins in the Starfall Cauldron for tougher foes and up to 2× battle coins.
+            </Text>
+          </View>
         </ScrollView>
       )}
 
@@ -323,9 +350,9 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               <Text style={st.howTitle}>Passives &amp; Skill Trees</Text>
             </View>
             <Text style={st.howBody}>
-              Every fighter plays by two passives that are always on. Their skill tree is a web that grows out from both passives.{'\n'}
-              Spend stars on nodes at Camp. Every fighter can spend every star you have earned, so you can grow all of them at once. Spending never re-locks a world.{'\n'}
-              A node opens once something it links to is owned. Refunds are free, any time.
+              Every fighter plays by two passives that are always on. Their skill tree grows out from both passives.{'\n'}
+              Each fighter gets their own pool of all your earned stars (spending never takes stars from other fighters or re-locks a world), up to a 65% Skill Limit per tree. Some Big Upgrades come in mutually exclusive pairs — choose one per pair.{'\n'}
+              A node opens once something it links to is owned, and every star refunds 100% free anytime.
             </Text>
           </View>
           {FIGHTERS.map(f => {
@@ -511,10 +538,10 @@ const st = StyleSheet.create({
   title: { flexShrink: 1, fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 16 },
   count: { fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   tabsBar: { backgroundColor: '#E5DDD0', borderBottomWidth: 2, borderBottomColor: INK, paddingTop: 8 },
-  tabs: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 12, maxWidth: 620, width: '100%', alignSelf: 'center' },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#B8B0A4', backgroundColor: '#EFE9DE', marginTop: 3 },
-  tabOn: { backgroundColor: COLORS.paperBeige, borderColor: INK, borderWidth: 2, borderBottomWidth: 0, marginTop: 0, marginBottom: -2, paddingVertical: 10 },
-  tabText: { flexShrink: 1, fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: INK, opacity: 0.72 },
+  tabs: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 8, maxWidth: 620, width: '100%', alignSelf: 'center' },
+  tab: { flex: 1, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 6, paddingHorizontal: 2, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#B8B0A4', backgroundColor: '#EFE9DE', marginTop: 3 },
+  tabOn: { backgroundColor: COLORS.paperBeige, borderColor: INK, borderWidth: 2, borderBottomWidth: 0, marginTop: 0, marginBottom: -2, paddingVertical: 8 },
+  tabText: { flexShrink: 1, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.2, color: INK, opacity: 0.72 },
   tabTextOn: { fontWeight: '900', opacity: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 12, justifyContent: 'center', maxWidth: 620, alignSelf: 'center' },
   walkthroughCard: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 12, minHeight: 56 },

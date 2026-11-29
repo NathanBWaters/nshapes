@@ -15,6 +15,7 @@ import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/compo
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
 import { getSpireEvent } from '../data/events';
 import { clashesWithBelt, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
@@ -48,7 +49,8 @@ const SpireEvent: React.FC<Props> = ({
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const dismissTransient = spotlight?.dismissTransient;
-  const def = getSpireEvent(eventState.eventId);
+  const def = formatSpireEventDisplay(getSpireEvent(eventState.eventId));
+  const formattedOutcomeText = formatSpireEventOutcomeText(eventState.eventId, eventState.outcomeText);
 
   useEffect(() => {
     if (!triggerTour || eventState.resolved) return;
@@ -83,7 +85,9 @@ const SpireEvent: React.FC<Props> = ({
               <Eyebrow text="MYSTERY ENCOUNTER" color={COLORS.actionYellow} />
               <Text style={st.title}>{def.title}</Text>
             </View>
-            <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
+            {!eventState.resolved && (
+              <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
+            )}
           </View>
           <Text style={st.storyText}>{def.story}</Text>
         </SpireStaggerItem>
@@ -141,7 +145,7 @@ const SpireEvent: React.FC<Props> = ({
           ) : (
             <View style={st.outcomeCard} testID="spire-event-outcome">
               <Text style={st.outcomeTitle}>{eventState.outcomeTitle ?? 'Outcome'}</Text>
-              <Text style={st.outcomeText}>{eventState.outcomeText}</Text>
+              <Text style={st.outcomeText}>{formattedOutcomeText}</Text>
 
               {/* Inline Weapon Pick */}
               {eventState.pendingWeaponOptions && eventState.pendingWeaponOptions.length > 0 && (

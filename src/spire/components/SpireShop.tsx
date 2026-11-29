@@ -157,14 +157,20 @@ const SpireShop: React.FC<Props> = ({
 
   const shopScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
 
   useEffect(() => {
-    if (!spotlight || coopShop) return;
+    if (!triggerTour || coopShop) return;
     const t = setTimeout(() => {
-      spotlight.triggerTour('spire_shop_intro', { speaker: run.fighter });
+      triggerTour('spire_shop_intro', { speaker: run.fighter });
     }, 420);
     return () => clearTimeout(t);
-  }, [spotlight, coopShop, run.fighter]);
+  }, [triggerTour, coopShop, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   return (
     <View style={st.root} testID="spire-shop">
@@ -452,9 +458,11 @@ const SpireShop: React.FC<Props> = ({
                   ? cur >= max
                     ? `MAXED · ${def.description(max)}`
                     : `Owned · ${def.description(cur)}`
-                  : cur > 0
-                    ? `${def.description(1)} → ${def.description(nextTier)}`
-                    : def.description(1);
+                  : maxed
+                    ? `MAXED · ${def.description(max)}`
+                    : cur > 0
+                      ? `${def.description(cur)} → ${def.description(nextTier)}`
+                      : def.description(1);
                 return (
                   <SpireStatPop key={u.upgradeId} value={u.sold ? 'sold' : cur} style={st.upgradeSlot}>
                     <UpgradeOfferRow

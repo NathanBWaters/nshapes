@@ -497,7 +497,8 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat 
     );
 
     expect(view.getByTestId('preview-tailwind-card')).toBeTruthy();
-    expect(view.getByTestId('preview-stuck-nudge')).toBeTruthy();
+    // Stuck auto-nudge is disabled after 1-4 (coach.ts assistStepsFor), so World 2+ previews do not falsely promise it
+    expect(view.queryByTestId('preview-stuck-nudge')).toBeNull();
     expect(view.getByTestId('preview-cauldron')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('preview-wager-1'));

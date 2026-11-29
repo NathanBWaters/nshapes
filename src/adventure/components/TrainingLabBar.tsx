@@ -49,38 +49,38 @@ export const DUMMY_MODES: readonly DummyModeMeta[] = [
   },
   {
     id: 'timing_parry',
-    label: 'Block Practice Dummy',
-    shortLabel: 'Block Practice',
+    label: 'Parry Practice Dummy',
+    shortLabel: 'Parry Practice',
     icon: 'lorc/sword-clash',
-    description: 'Charges up attacks — match any Set to block, or match right at the golden flash for a Perfect Block.',
+    description: 'Winds up attacks — match any Set to Parry, or match right at the golden flash for a Perfect Parry.',
   },
   {
     id: 'counter_color',
     label: 'Counter Drill: All Orange',
     shortLabel: 'All Orange',
     icon: 'lorc/crystal-shine',
-    description: 'Practice Color Counter-Blocks by matching 3 Orange cards while the enemy charges up.',
+    description: 'Practice Color Counter-Parries by matching 3 Orange cards while the enemy winds up.',
   },
   {
     id: 'counter_shape',
     label: 'Counter Drill: All Circles',
     shortLabel: 'All Circles',
     icon: 'lorc/diamond-hard',
-    description: 'Practice Shape Counter-Blocks by matching 3 Circles while the enemy charges up.',
+    description: 'Practice Shape Counter-Parries by matching 3 Circles while the enemy winds up.',
   },
   {
     id: 'counter_rainbow',
     label: 'Counter Drill: Rainbow',
     shortLabel: 'Rainbow',
     icon: 'lorc/rainbow-star',
-    description: 'Practice Rainbow Counter-Blocks (every active feature all different).',
+    description: 'Practice Rainbow Counter-Parries (every active trait all different).',
   },
   {
     id: 'surge_drill',
     label: 'Shading Surge Drill',
     shortLabel: 'Surge Drill',
     icon: 'lorc/power-lightning',
-    description: 'Practice 4-feature Shading Surge (solid, striped, or outlined) bonus rounds on demand.',
+    description: 'Practice 4-trait Shading Surge (solid, striped, or open) bonus rounds on demand.',
   },
 ];
 
@@ -152,6 +152,8 @@ export interface TrainingLabBarProps {
   dummyMode?: DummyMode;
   /** e.g. "Back to Camp" or "Back to Preview" */
   returnLabel?: string;
+  /** Optional override for the return/done button testID */
+  returnTestID?: string;
   actions?: TrainingLabActions;
   testID?: string;
 }
@@ -163,6 +165,7 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
   run,
   dummyMode = 'immortal',
   returnLabel = 'Back to Camp',
+  returnTestID = 'training-lab-return',
   actions,
   testID = 'training-lab-bar',
 }) => {
@@ -213,7 +216,7 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
             <Text style={st.toolsToggleText}>{toolsOpen ? 'Tools ▲' : 'Tools ▼'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            testID="training-lab-return"
+            testID={returnTestID}
             onPress={() => actions?.onReturn?.()}
             style={st.returnBtn}
             activeOpacity={0.85}
@@ -300,7 +303,7 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
               activeOpacity={0.85}
             >
               <Icon name="lorc/sword-clash" size={13} color={INK} />
-              <Text style={st.actionText}>Practice Block</Text>
+              <Text style={st.actionText}>Practice Parry</Text>
             </TouchableOpacity>
 
             <TouchableOpacity

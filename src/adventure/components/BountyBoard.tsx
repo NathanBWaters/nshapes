@@ -499,7 +499,12 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           <Text style={st.heroRailTitle}>TRY NEXT & ALMOST DONE</Text>
         </View>
         {heroBounties.map((b, idx) => (
-          <SpotlightTarget key={`hero-${b.id}`} id="bounty:first-card" enabled={idx === 0}>
+          <SpotlightTarget
+            key={`hero-${b.id}`}
+            id="bounty:first-card"
+            enabled={idx === 0}
+            scrollRef={listRef as React.RefObject<FlatList<unknown> | null>}
+          >
             {renderBountyCard(b, idx, `hero-${b.id}`, true)}
           </SpotlightTarget>
         ))}
@@ -758,7 +763,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
             </Text>
           }
           renderItem={({ item, index }) => (
-            <SpotlightTarget id="bounty:first-card" enabled={heroBounties.length === 0 && index === 0}>
+            <SpotlightTarget
+              id="bounty:first-card"
+              enabled={heroBounties.length === 0 && index === 0}
+              scrollRef={listRef as React.RefObject<FlatList<unknown> | null>}
+            >
               {renderBountyCard(item, index, `${tab}-${item.id}`, false)}
             </SpotlightTarget>
           )}

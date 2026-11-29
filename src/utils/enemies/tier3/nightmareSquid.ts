@@ -18,7 +18,7 @@ export function createNightmareSquid(): EnemyInstance {
       name: 'Nightmare Squid',
       icon: 'delapouite/giant-squid',
       tier: 3,
-      description: '35% face-down (50% flip), shuffles every 15s, score drains 1pt/5s',
+      description: '35% face-down (50% flip), shuffles every 15s, heals 1 HP every 5s',
       defeatConditionText: 'Win without a single invalid match',
     },
     [

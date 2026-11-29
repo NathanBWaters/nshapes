@@ -316,7 +316,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'bp-burn-edge',
         'burn',
         'amplifier',
-        lv => `Blasts while cards burn ignite +1 card & hit +${fmt(lvVal(3, 1, lv))} scorch damage`,
+        'Blasts while cards burn ignite +1 card & hit +4 scorch damage',
         {
           trigger: { on: 'weapon', kind: 'explosion' },
           when: [{ kind: 'synergyAtLeast', attr: 'burn', n: 1 }],
@@ -357,7 +357,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'pr-holo-beam',
         'holo',
         'consumer',
-        lv => `Sets with a Holo card hit +${fmt(lvVal(4, 1, lv))} & have 30% chance to fire a row laser`,
+        'Sets with a Holo card hit +5 bonus refract damage',
         {
           trigger: { on: 'holoMatched' },
           effects: [{ do: 'damage', amount: 5 }],
@@ -395,7 +395,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'rc-holo-rainbow',
         'holo',
         'amplifier',
-        lv => `Holo cards inside a Rainbow Set add +${fmt(lvVal(8, 2, lv))} bonus base damage`,
+        'Holo cards inside a Rainbow Set add +8 bonus base damage',
         {
           trigger: { on: 'rainbow' },
           when: [{ kind: 'holoInSet' }],
@@ -415,7 +415,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'wd-parry-beat',
         'parries',
         'consumer',
-        lv => `Parries empower the whole board +${fmt(lvVal(2, 0.5, lv))} & add +1 Combo`,
+        'Parries empower the whole board +2 & add +1 Combo',
         {
           trigger: { on: 'parry' },
           effects: [{ do: 'empowerBoard', amount: 2 }, { do: 'comboStep', amount: 1 }],
@@ -473,7 +473,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'ac-charge-evo',
         'echoes',
         'amplifier',
-        'Every 3rd Echo/doubled trigger charges all evolutions +1 tick',
+        'Echoes have a 35% chance to charge all evolutions +1 tick',
         {
           trigger: { on: 'weapon', kind: 'echo' },
           when: [{ kind: 'chance', pct: 35 }],
@@ -965,7 +965,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'st-xp-study',
         'hints',
         'amplifier',
-        lv => `Every XP proc adds +${fmt(lvVal(1, 0.25, lv))} fight-long base damage`,
+        'Every XP proc adds +1 fight-long base damage',
         {
           trigger: { on: 'weapon', kind: 'xp' },
           effects: [{ do: 'addFightBaseDamage', amount: 1 }],
@@ -1012,7 +1012,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'td-time-base',
         'streaks',
         'producer',
-        lv => `Each time gain adds +${fmt(lvVal(2.5, 0.75, lv))} fight-long base damage & extends evolutions +1s`,
+        'Each time gain adds +3 fight-long base damage & extends evolutions +1s',
         {
           trigger: { on: 'weapon', kind: 'time' },
           effects: [{ do: 'addFightBaseDamage', amount: 3 }, { do: 'extendEvolutions', ms: 1000 }],
@@ -1092,7 +1092,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'mag-holo-mark',
         'holo',
         'producer',
-        'Every 4th Magnet match converts 1 board card to Holo',
+        'Magnet matches have a 25% chance to convert 1 board card to Holo',
         {
           trigger: { on: 'trick', kind: 'magnet' },
           when: [{ kind: 'chance', pct: 25 }],

@@ -29,3 +29,7 @@
 - Pinned top-docked combat portrait to top-left (`dialogueRowTop: { alignItems: 'flex-start' }`) so Tabby & fighters never hang below the top dialogue card over the board when docked at top.
 - Added `260 ms` post-settle stability re-measure in `SpotlightContext.tsx` so targets inside sliding `MotionModal` sheets (e.g. `SkillTree` Buy button) lock pixel-exact onto their resting position.
 - Verified `spotlight-combat [r3]` (`f0 → f64`, 0 hints) and `spotlight-hand [r3]` (`f0 → f62`, 0 hints) contact sheets: crisp top-left alignment, zero pop-out, zero overlap.
+
+## Face-Portrait & Multi-Viewport Geometry Pass (`r4`)
+- Upgraded portrait medallion in `SpotlightOverlay.tsx` to zoomed per-fighter face-crop (`FighterAvatar closeup="face"`) inside circular clipping `avatarFrame` (`borderRadius: 999`, `overflow: 'hidden'`), restyled passive `Tap it!` into a dashed-gold status pill distinct from clickable yellow CTAs, tamed outer ring glow to opacity-only pulse, and added live `onLayout` card height + 2D wide-screen docking + stability settle loop (`80 ms` × 2 reads `<= 1 px`, max `640 ms`) + scroll/resize re-measure.
+- Verified `spotlight-combat [r4]` (`f0 → f64`, unmounts `f67`, **0 machine hints**) and `spotlight-hand [r4]` (`f0 → f62`, unmounts `f65`, **0 machine hints**) contact sheets: zoomed circular Tabby face reads crisply on both top-left and bottom-right docks with zero corner clipping, single-row CTAs (`Perfect Parry?` / `Ready!`), clean step-2 nod, distinct `Tap it!` pill, and smooth content-leads-scrim exit.

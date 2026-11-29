@@ -30,6 +30,7 @@ import FightReplay from '@/adventure/components/FightReplay';
 import { WeaponChip } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
+import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
@@ -56,6 +57,8 @@ const copyToClipboard = async (text: string): Promise<boolean> => {
 interface Props {
   run: SpireRun;
   victory: boolean;
+  /** Newly unlocked Ascension tier from this victory (`null` on replays, Daily Climbs, or A20 cap). */
+  newlyUnlockedAscension?: number | null;
   lastFight: SpireLastFightSnapshot | null;
   funRating?: FunRating | null;
   funTags?: readonly FunTag[];
@@ -69,6 +72,7 @@ interface Props {
 const SpireEndScreen: React.FC<Props> = ({
   run,
   victory,
+  newlyUnlockedAscension,
   lastFight,
   funRating = null,
   funTags = [],
@@ -88,6 +92,27 @@ const SpireEndScreen: React.FC<Props> = ({
   const builds = useMemo(() => buildSpireWeaponBuilds(run), [run]);
   const rating = useMemo(() => computeSpireRating(run, victory), [run, victory]);
   const shareCard = useMemo(() => formatSpireShareCard(run, victory), [run, victory]);
+
+  const unlockedAscension =
+    newlyUnlockedAscension !== undefined
+      ? newlyUnlockedAscension
+      : !run.isDaily && run.ascension < MAX_ASCENSION
+        ? run.ascension + 1
+        : null;
+  const validUnlockedAscension =
+    !run.isDaily &&
+    unlockedAscension !== null &&
+    unlockedAscension > run.ascension &&
+    unlockedAscension <= MAX_ASCENSION
+      ? unlockedAscension
+      : null;
+  const victorySubtitle = run.isDaily
+    ? `${run.fighter} conquered today's Daily Climb${run.dailyDate ? ` (${run.dailyDate})` : ''}!`
+    : validUnlockedAscension !== null
+      ? `${run.fighter} shattered the Starfall Summit! Ascension ${validUnlockedAscension} is now unlocked.`
+      : run.ascension >= MAX_ASCENSION
+        ? `${run.fighter} conquered Starfall Apex (Ascension ${MAX_ASCENSION})!`
+        : `${run.fighter} shattered the Starfall Summit!`;
 
   // Staged Run Climax Arc (tight, punchy, zero empty hero box frames!):
   // Beat 1 (0ms): Hero card rises + crest stamps in immediately + ceremonial golden sunburst blooms
@@ -220,13 +245,21 @@ const SpireEndScreen: React.FC<Props> = ({
           </Animated.View>
           <SpireStaggerItem index={0} count={2} baseDelayMs={OVERLAP.primaryMs} gapMs={STAGGER.card} distance={10} style={st.heroTitleBlock}>
             <Eyebrow
-              text={victory ? `ASCENSION ${run.ascension} CLEARED!` : run.endless ? `ENDLESS ACT ${run.act} · FLOOR ${run.floor}` : `ACT ${run.act} · FLOOR ${run.floor}`}
+              text={
+                victory
+                  ? run.isDaily
+                    ? 'DAILY CLIMB CLEARED!'
+                    : `ASCENSION ${run.ascension} CLEARED!`
+                  : run.endless
+                    ? `ENDLESS ACT ${run.act} · FLOOR ${run.floor}`
+                    : `ACT ${run.act} · FLOOR ${run.floor}`
+              }
               color={victory ? COLORS.actionYellow : '#FECACA'}
             />
             <Text style={st.title}>{victory ? 'SUMMIT CONQUERED!' : 'CLIMB ENDED'}</Text>
             <Text style={st.sub}>
               {victory
-                ? `${run.fighter} shattered the Starfall Summit! Ascension ${run.ascension + 1} is now unlocked.`
+                ? victorySubtitle
                 : `${run.fighter} fell to ${run.defeatedBy ?? 'the Summit'} on Floor ${run.floor}.`}
             </Text>
           </SpireStaggerItem>

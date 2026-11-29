@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -58,6 +58,7 @@ import { FighterEffectsOverlay, FighterOverlayReactionType } from './FighterEffe
 import {
   FIGHTER_CLIP_DURATION_MS,
   FighterSpriteRig,
+  getFighterSvgFaceCrop,
   getSpriteMoodTempo,
   hasFighterSpriteAtlas,
 } from './FighterSpriteRig';
@@ -117,6 +118,8 @@ export interface FighterAvatarProps {
   onPet?: (reactionType: 'pet' | 'dizzy_joy') => void;
   /** Render inside a tactile NShapes portrait frame badge (ideal for HUD & headers) */
   framed?: boolean;
+  /** Framing mode: `'full'` renders the whole hero; `'face'` zooms tightly onto the hero's face for portrait badges. */
+  closeup?: 'full' | 'face';
   /** [UI-07] Render the rig in solid-black `#121212` Silhouette Audit mode */
   silhouette?: boolean;
   /** Optional testID */
@@ -699,6 +702,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   interactive = false,
   onPet,
   framed = false,
+  closeup = 'full',
   silhouette = false,
   testID,
 }) {
@@ -1007,6 +1011,8 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   }));
 
   const frameRadius = Math.max(10, Math.round(size * 0.24));
+  const svgFaceCrop =
+    !usesSpriteAtlas && closeup === 'face' ? getFighterSvgFaceCrop(characterName) : null;
 
   return (
     <CreatureStage
@@ -1024,7 +1030,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
       interactive={interactive}
       onPress={motion.handlePress}
       shadow={
-        lightweight || silhouette
+        lightweight || silhouette || closeup === 'face'
           ? undefined
           : {
               testID: 'fighter-ground-shadow',
@@ -1055,7 +1061,27 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
               lightweight={lightweight}
               quiet={quiet}
               silhouette={silhouette}
+              closeup={closeup}
             />
+          ) : svgFaceCrop ? (
+            <View
+              testID="fighter-svg-face-crop"
+              style={{ width: size, height: size, overflow: 'hidden' }}
+            >
+              <View
+                style={{
+                  width: size,
+                  height: size,
+                  transform: [
+                    { scale: svgFaceCrop.scale },
+                    { translateX: (0.5 - svgFaceCrop.cx) * size },
+                    { translateY: (0.5 - svgFaceCrop.cy) * size },
+                  ],
+                }}
+              >
+                {Rig ? <Rig {...rigProps} /> : <FallbackFighterRig {...rigProps} icon={characterIcon} />}
+              </View>
+            </View>
           ) : Rig ? (
             <Rig {...rigProps} />
           ) : (

@@ -23,6 +23,8 @@ import {
   isMarkedCard,
   isSnareCard,
   isSpecialBonusCard,
+  pickRelevantCombatTour,
+  unionTargetRects,
 } from '@/spotlight/useCombatSpotlights';
 import type { Card } from '@/types';
 
@@ -86,14 +88,23 @@ describe('Spotlight Coach System', () => {
           stepIds.add(step.stepId);
           expect(step.title.trim().length).toBeGreaterThan(0);
           expect(step.body.trim().length).toBeGreaterThan(0);
+          if (step.ctaLabel) {
+            expect(step.ctaLabel.length).toBeLessThanOrEqual(16);
+          }
           if (step.icon) {
             expect(VALID_ICONS.has(step.icon)).toBe(true);
           }
+          // Canonical terminology & accuracy guardrails across all 38 tours
+          const copy = `${step.badge ?? ''} ${step.title} ${step.body}`;
+          expect(copy).not.toMatch(/\b(Trio|Stun|Stunned|Charm|click|woodland|lightning)\b/i);
+          expect(copy).not.toContain('×2.5');
+          expect(copy).not.toContain('green Synergy');
         }
       }
     });
 
-    it('covers all requested Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
+    it('covers all 38 Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(38);
       const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
       for (const required of [
         'combat_first_battle',
@@ -101,6 +112,7 @@ describe('Spotlight Coach System', () => {
         'combat_counter_bar',
         'combat_counter_specific',
         'combat_marked_cards',
+        'combat_special_cards',
         'combat_snare_card',
         'combat_weapon_belt',
         'combat_score_equation',
@@ -116,6 +128,7 @@ describe('Spotlight Coach System', () => {
         'combat_midfight_shop',
         'combat_passives_hud',
         'adv_map_intro',
+        'adv_camp_nudge',
         'adv_level_preview',
         'adv_cauldron_wager',
         'adv_camp_hub',
@@ -137,7 +150,32 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('classifies Piñata, Snare, friendly Flint Spark fire, and enemy hazards accurately without mis-triggering', () => {
+    it('keeps spire_reward_draft non-trapping, spire:first-node rounded, and bounty-tabs non-floating', () => {
+      const rewardTour = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_reward_draft')!;
+      expect(rewardTour.steps.every(s => s.interaction !== 'tap-target')).toBe(true);
+      expect(rewardTour.steps.some(s => s.targetId === 'spire:reward-first-pick')).toBe(false);
+      expect(rewardTour.steps[0].body).toContain('color-coded Synergy');
+      expect(rewardTour.steps[0].body).toContain('20¢');
+
+      const spireMapTour = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_map_intro')!;
+      const firstNodeStep = spireMapTour.steps.find(s => s.stepId === 'first-node')!;
+      expect(firstNodeStep.cutout?.shape).toBe('rounded');
+
+      const bountyTour = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_bounty_board')!;
+      const bountyTabsStep = bountyTour.steps.find(s => s.stepId === 'bounty-tabs')!;
+      expect(bountyTabsStep.allowFloatingFallback).toBeFalsy();
+
+      const cauldronTour = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_cauldron_wager')!;
+      expect(cauldronTour.steps[0].body).toContain('2×');
+
+      const hintsTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hints')!;
+      expect(hintsTour.steps[0].body).toContain('full 3-card Set');
+
+      const hazardsTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hazards_board')!;
+      expect(hazardsTour.steps[0].body).toContain('Duds');
+    });
+
+    it('classifies Piñata, Snare, friendly weapons (Flint Spark, Fog Lantern, Thorn Bush), enemy hazards, and WILD special cards accurately', () => {
       const baseCard: Card = {
         id: 'c1',
         shape: 'oval',
@@ -156,19 +194,64 @@ describe('Spotlight Coach System', () => {
       expect(isSnareCard(snare)).toBe(true);
       expect(isHazardCard(snare)).toBe(false);
 
-      // Friendly Flint Spark burning card is NOT an enemy hazard
-      const friendlyFire: Card = { ...baseCard, onFire: true };
-      expect(isHazardCard(friendlyFire)).toBe(false);
+      // Friendly weapons (Flint Spark fire, Fog Lantern face-down, Thorn Bush thorns) are NOT enemy hazards
+      expect(isHazardCard({ ...baseCard, onFire: true })).toBe(false);
+      expect(isHazardCard({ ...baseCard, isFaceDown: true, fogFlipAt: 8_000 })).toBe(false);
+      expect(isHazardCard({ ...baseCard, thornAt: 12_000 })).toBe(false);
 
-      // Enemy hazards (Bomb, Face-Down, Thorn, Enemy Armor) ARE classified as hazards
+      // Enemy hazards (Bomb, Countdown, Dud, Enemy Face-Down, Enemy Armor) ARE classified as hazards
       expect(isHazardCard({ ...baseCard, hasBomb: true })).toBe(true);
+      expect(isHazardCard({ ...baseCard, hasCountdown: true })).toBe(true);
+      expect(isHazardCard({ ...baseCard, isDud: true })).toBe(true);
       expect(isHazardCard({ ...baseCard, isFaceDown: true })).toBe(true);
-      expect(isHazardCard({ ...baseCard, thornAt: 12_000 })).toBe(true);
       expect(isHazardCard({ ...baseCard, health: 3 })).toBe(true);
 
-      // Special bonus cards exclude marked/snare/hazard
+      // Special bonus cards (Holo, WILD, +5 Power, +3¢ Gold) exclude marked/snare/hazard
       expect(isSpecialBonusCard({ ...baseCard, holo: true })).toBe(true);
+      expect(isSpecialBonusCard({ ...baseCard, isWild: true })).toBe(true);
+      expect(isSpecialBonusCard({ ...baseCard, bonusPoints: 5 })).toBe(true);
+      expect(isSpecialBonusCard({ ...baseCard, bonusMoney: 3 })).toBe(true);
       expect(isSpecialBonusCard({ ...pinata, holo: true })).toBe(false);
+    });
+
+    it('unions multiple passive rects cleanly and picks relevant combat guide without getting stuck on calm Parry', () => {
+      expect(
+        unionTargetRects([
+          { x: 20, y: 100, width: 64, height: 24 },
+          null,
+          { x: 92, y: 100, width: 70, height: 24 },
+        ])
+      ).toEqual({ x: 20, y: 100, width: 142, height: 24 });
+      expect(unionTargetRects([null, undefined])).toBeNull();
+
+      // Active windup triggers generic or specific Counter-Parry tour
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'windup', parryCounterKind: 'any', hasMarked: true })
+      ).toBe('combat_counter_bar');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'windup', parryCounterKind: 'color', hasMarked: true })
+      ).toBe('combat_counter_specific');
+
+      // Calm or Staggered Parry must NOT block fallthrough to Surge, Evolved, Snare, Hazard, Marked, or Belt
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', surgeActive: true, hasMarked: true })
+      ).toBe('combat_shading_surge');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'staggered', hasEvolvedWeapon: true, hasSnare: true })
+      ).toBe('combat_evolution_ignited');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasSnare: true, hasHazard: true })
+      ).toBe('combat_snare_card');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasHazard: true, hasMarked: true })
+      ).toBe('combat_hazards_board');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasMarked: true, hasWeapons: true })
+      ).toBe('combat_marked_cards');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasWeapons: true })
+      ).toBe('combat_weapon_belt');
+      expect(pickRelevantCombatTour({ parryPhase: 'calm' })).toBe('combat_first_battle');
     });
   });
 

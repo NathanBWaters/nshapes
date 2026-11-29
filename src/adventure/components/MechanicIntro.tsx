@@ -55,7 +55,7 @@ const FEATURE_LABEL: Record<string, string> = {
 
 const formatFeatureList = (attrs: readonly string[]): string => {
   const names = attrs.map(a => FEATURE_LABEL[a] ?? a);
-  if (names.length === 0) return 'Each feature';
+  if (names.length === 0) return 'Each trait';
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} & ${names[1]}`;
   return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
@@ -296,12 +296,12 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
           >
             <Text style={st.skipPillText}>{dismissible ? 'Close' : 'Skip'}</Text>
           </TouchableOpacity>
-          <Animated.View style={[{ flexShrink: 1 }, contentStyle]}>
-            <ScrollView contentContainerStyle={st.scroll} bounces={false}>
+          <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
+            <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={st.scroll} bounces={false}>
               <Animated.View style={[{ gap: 14 }, anim]}>
                 {step.type === 'page' ? (
                   <>
-                    <Text style={st.eyebrow}>{speaker} · {step.eyebrow}</Text>
+                    <Text style={st.eyebrow} numberOfLines={1}>{speaker} · {step.eyebrow}</Text>
                     <View style={st.titleRow}>
                       <LivingBreath seedKey={`lesson-${speaker}`} size={48}>
                         <FighterAvatar character={speaker} size={48} mood="victory" framed animate={false} />
@@ -323,7 +323,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                   </>
                 ) : (
                   <>
-                    <Text style={st.eyebrow}>{speaker} · Check {step.index + 1} of {step.total}</Text>
+                    <Text style={st.eyebrow} numberOfLines={1}>{speaker} · Check {step.index + 1} of {step.total}</Text>
                     <View style={st.titleRow}>
                       <LivingBreath seedKey={`lesson-quiz-${speaker}`} size={44}>
                         <FighterAvatar character={speaker} size={44} mood={answer === null ? 'curious' : answer === correctAnswer ? 'victory' : 'anticipation'} framed animate={false} />
@@ -358,7 +358,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                     ) : (
                       <Animated.View style={[st.feedback, { borderColor: answer === correctAnswer ? COLORS.logicTeal : COLORS.impactOrange }, verdictAnim]}>
                         <Text style={[st.feedbackTitle, { color: answer === correctAnswer ? COLORS.logicTeal : COLORS.impactOrange }]}>
-                          {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'} {correctAnswer ? "Every feature passes — it's a Set!" : 'Two alike and one odd breaks it.'}
+                          {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'} {correctAnswer ? "Every trait passes — it's a Set!" : 'Two alike and one odd breaks it.'}
                         </Text>
                         <Text style={st.body}>{step.question.explain}</Text>
                       </Animated.View>
@@ -415,7 +415,7 @@ const MechanicIntro: React.FC<{
 const st = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 14 },
   overlayBackdrop: { backgroundColor: 'rgba(10,10,10,0.82)' },
-  panel: { width: '100%', maxWidth: 460, maxHeight: '94%', backgroundColor: PANEL, borderRadius: 16, borderWidth: 1, borderColor: DARK.goldEdge(0.35), overflow: 'hidden' },
+  panel: { width: '100%', maxWidth: 460, maxHeight: '94%', minHeight: 0, backgroundColor: PANEL, borderRadius: 16, borderWidth: 1, borderColor: DARK.goldEdge(0.35), overflow: 'hidden' },
   goldRule: { height: 4, backgroundColor: GOLD },
   skipPill: {
     position: 'absolute',
@@ -434,7 +434,7 @@ const st = StyleSheet.create({
   },
   skipPillText: { color: TEXT, fontWeight: '800', fontSize: 13, letterSpacing: 0.4 },
   scroll: { padding: 20, paddingTop: 22, paddingBottom: 8 },
-  eyebrow: { color: GOLD, fontWeight: '800', letterSpacing: 2.5, fontSize: 11, textTransform: 'uppercase', paddingRight: 64 },
+  eyebrow: { color: GOLD, fontWeight: '800', letterSpacing: 1.1, fontSize: 11, textTransform: 'uppercase', paddingRight: 60 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titleIcon: { width: 54, height: 54, borderRadius: 12, backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
   title: { color: COLORS.canvasWhite, fontSize: 26, fontWeight: '900', lineHeight: 30 },

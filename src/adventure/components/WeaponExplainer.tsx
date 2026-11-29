@@ -12,7 +12,7 @@
  * instrument audition.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -49,6 +49,7 @@ import {
   type WeaponEvolutionVM,
 } from '../ui/evolutionViewModel';
 import { SYNERGY_ATTR_META } from '../ui/synergyMeta';
+import { SpotlightTarget } from '@/spotlight';
 import { INK } from './ui';
 import WeaponDemoClip from './WeaponDemoClip';
 
@@ -96,6 +97,10 @@ export interface WeaponExplainerProps {
   evolutionLabTier?: number;
   /** Optional Adventure save context for contextual unlock hints */
   saveContext?: HintSaveContext;
+  /** Optional Spotlight target id wrapping the Evolutions section header + 1st Evolution card */
+  evolutionSpotlightId?: string;
+  /** ScrollView ref paired with `evolutionSpotlightId` for auto-scrolling into view */
+  evolutionScrollRef?: React.RefObject<ScrollView | null>;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -121,6 +126,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   showEvolutionsWhenClosed = false,
   evolutionLabTier = 0,
   saveContext,
+  evolutionSpotlightId,
+  evolutionScrollRef,
   style,
   testID,
 }) => {
@@ -265,37 +272,46 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         )}
 
         {/* Closed 1-line Equipped Evolution summary bar */}
-        {showClosedEvoBar && evoSummary && (
-          <View
-            style={[
-              st.closedEvoBar,
-              evoSummary.equipped ? st.closedEvoBarArmed : st.closedEvoBarLocked,
-            ]}
-            testID={`weapon-explainer-evo-summary-${weapon.id}`}
-          >
-            <Icon
-              name={evoSummary.equipped ? 'lorc/crystal-shine' : 'lorc/padlock'}
-              size={13}
-              color={evoSummary.equipped ? '#7C3AED' : '#78716C'}
-              noShadow
-            />
-            {evoSummary.equipped ? (
-              <Text style={st.closedEvoText} numberOfLines={2}>
-                <Text style={st.closedEvoName}>Evolution: {evoSummary.equipped.name}</Text>
-                {` · ${evoSummary.equipped.conditionShort} · ${evoSummary.equipped.durationSec}s`}
-              </Text>
-            ) : (
-              <Text style={st.closedEvoLockedText} numberOfLines={2}>
-                0/3 Evolutions — Unlock via Bounties
-              </Text>
-            )}
-            {evolutionMode === 'select' && (
-              <Text style={st.closedEvoSwitch}>
-                {evoSummary.unlockedCount > 0 ? `Switch (${evoSummary.unlockedCount}/3)` : 'View 3'}
-              </Text>
-            )}
-          </View>
-        )}
+        {showClosedEvoBar && evoSummary && (() => {
+          const closedBar = (
+            <View
+              style={[
+                st.closedEvoBar,
+                evoSummary.equipped ? st.closedEvoBarArmed : st.closedEvoBarLocked,
+              ]}
+              testID={`weapon-explainer-evo-summary-${weapon.id}`}
+            >
+              <Icon
+                name={evoSummary.equipped ? 'lorc/crystal-shine' : 'lorc/padlock'}
+                size={13}
+                color={evoSummary.equipped ? '#7C3AED' : '#78716C'}
+                noShadow
+              />
+              {evoSummary.equipped ? (
+                <Text style={st.closedEvoText} numberOfLines={2}>
+                  <Text style={st.closedEvoName}>Evolution: {evoSummary.equipped.name}</Text>
+                  {` · ${evoSummary.equipped.conditionShort} · ${evoSummary.equipped.durationSec}s`}
+                </Text>
+              ) : (
+                <Text style={st.closedEvoLockedText} numberOfLines={2}>
+                  0/3 Evolutions — Unlock via Bounties
+                </Text>
+              )}
+              {evolutionMode === 'select' && (
+                <Text style={st.closedEvoSwitch}>
+                  {evoSummary.unlockedCount > 0 ? `Switch (${evoSummary.unlockedCount}/3)` : 'View 3'}
+                </Text>
+              )}
+            </View>
+          );
+          return evolutionSpotlightId ? (
+            <SpotlightTarget id={evolutionSpotlightId} scrollRef={evolutionScrollRef}>
+              {closedBar}
+            </SpotlightTarget>
+          ) : (
+            closedBar
+          );
+        })()}
 
         {counter && (
           <View style={st.counterAlert} testID={`weapon-explainer-counter-${weapon.id}`}>
@@ -325,46 +341,65 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       )}
 
       {/* Interactive 1-of-3 Evolution Radio Selector (Camp Armory / LevelPreview / SpireBuildModal) */}
-      {showFullSelect && evoSummary && (
-        <View style={st.evoSection} testID={`weapon-explainer-evo-selector-${weapon.id}`}>
-          <View style={st.evoSectionHead}>
-            <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
-            <Text style={st.evoSectionTitle} numberOfLines={1}>EVOLUTION (1 OF 3)</Text>
-            <View style={st.evoCountPill}>
-              <Text style={st.evoCountText}>{evoSummary.unlockedCount}/3</Text>
+      {showFullSelect && evoSummary && (() => {
+        const renderEvoOption = (opt: WeaponEvolutionVM) => {
+          const isUnlocked = evoSummary.unlockedSet.has(opt.id);
+          const isEquipped = evoSummary.equippedId === opt.id;
+          return (
+            <EvoOptionCard
+              key={opt.id}
+              option={opt}
+              unlocked={isUnlocked}
+              equipped={isEquipped}
+              interactive={Boolean(onSelectEvolution)}
+              reduced={reducedMotion}
+              textScale={textScale}
+              onSelect={() => handleEquipEvolution(opt)}
+              onJumpToBounty={
+                opt.unlockBountyId && onJumpToBounty
+                  ? () => {
+                      sfx('click');
+                      onJumpToBounty(opt.unlockBountyId!);
+                    }
+                  : undefined
+              }
+            />
+          );
+        };
+        const firstOpt = evoSummary.options[0];
+        const restOpts = evoSummary.options.slice(1);
+        const evoSpotlightHead = (
+          <View style={st.evoSpotlightGroup}>
+            <View style={st.evoSectionHead}>
+              <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
+              <Text style={st.evoSectionTitle} numberOfLines={1}>EVOLUTION (1 OF 3)</Text>
+              <View style={st.evoCountPill}>
+                <Text style={st.evoCountText}>{evoSummary.unlockedCount}/3</Text>
+              </View>
             </View>
+            <Text style={st.evoChassisNote}>
+              Ignite in-fight for +18 burst, +8 base damage &amp; +0.2× multiplier (re-triggerable).
+            </Text>
+            {firstOpt && renderEvoOption(firstOpt)}
           </View>
-          <Text style={st.evoChassisNote}>
-            Ignite in-fight for +18 burst, +8 base damage &amp; +0.2× multiplier (re-triggerable).
-          </Text>
-          <View style={st.evoOptionList}>
-            {evoSummary.options.map(opt => {
-              const isUnlocked = evoSummary.unlockedSet.has(opt.id);
-              const isEquipped = evoSummary.equippedId === opt.id;
-              return (
-                <EvoOptionCard
-                  key={opt.id}
-                  option={opt}
-                  unlocked={isUnlocked}
-                  equipped={isEquipped}
-                  interactive={Boolean(onSelectEvolution)}
-                  reduced={reducedMotion}
-                  textScale={textScale}
-                  onSelect={() => handleEquipEvolution(opt)}
-                  onJumpToBounty={
-                    opt.unlockBountyId && onJumpToBounty
-                      ? () => {
-                          sfx('click');
-                          onJumpToBounty(opt.unlockBountyId!);
-                        }
-                      : undefined
-                  }
-                />
-              );
-            })}
+        );
+        return (
+          <View style={st.evoSection} testID={`weapon-explainer-evo-selector-${weapon.id}`}>
+            {evolutionSpotlightId ? (
+              <SpotlightTarget id={evolutionSpotlightId} scrollRef={evolutionScrollRef}>
+                {evoSpotlightHead}
+              </SpotlightTarget>
+            ) : (
+              evoSpotlightHead
+            )}
+            {restOpts.length > 0 && (
+              <View style={st.evoOptionList}>
+                {restOpts.map(renderEvoOption)}
+              </View>
+            )}
           </View>
-        </View>
-      )}
+        );
+      })()}
 
       {open && (
         <View style={st.more} testID={`weapon-explainer-more-${weapon.id}`}>
@@ -878,6 +913,7 @@ const st = StyleSheet.create({
     borderTopColor: '#E6E0D7',
     paddingTop: 8,
   },
+  evoSpotlightGroup: { gap: 6 },
   evoSectionHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   evoSectionTitle: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: '#5B21B6' },
   evoCountPill: {

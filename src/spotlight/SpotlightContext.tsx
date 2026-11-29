@@ -31,6 +31,7 @@ import {
 import type { CharacterName } from '@/types';
 import { sfx } from '@/audio';
 import { SPOTLIGHT_BY_ID, SPOTLIGHT_CATALOG } from './catalog';
+import { intersectRect } from './geometry';
 import { SpotlightStorage } from './storage';
 import type {
   SpeakerPlacement,
@@ -52,49 +53,133 @@ type MeasurableNode = {
   ) => void;
 };
 
-/** Measure a registered target in window coordinates across Web, iOS, Android, and Jest. */
-export async function measureSpotlightEntry(
+type WebElementLike = MeasurableNode & {
+  parentElement?: WebElementLike | null;
+  scrollTop?: number;
+  scrollLeft?: number;
+  scrollHeight?: number;
+  clientHeight?: number;
+  scrollWidth?: number;
+  clientWidth?: number;
+  isConnected?: boolean;
+  scrollIntoView?: (arg?: ScrollIntoViewOptions) => void;
+};
+
+const MIN_VISIBLE_TARGET_PX = 8;
+const SETTLE_INTERVAL_MS = 80;
+const SETTLE_MAX_MS = 640;
+
+const isClippingOverflow = (val: string | undefined): boolean =>
+  val === 'hidden' || val === 'auto' || val === 'scroll' || val === 'clip';
+
+const isScrollableOverflow = (val: string | undefined): boolean =>
+  val === 'auto' || val === 'scroll';
+
+/** Clip a raw window rect against the Web viewport and any clipping ancestor (`overflow: hidden|auto|scroll|clip`). */
+function clipRectToWebViewportAndAncestors(
+  rawRect: TargetRect,
+  node: WebElementLike | null | undefined
+): TargetRect | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return rawRect;
+  }
+
+  let visible: TargetRect = rawRect;
+
+  if (window.innerWidth > 0 && window.innerHeight > 0) {
+    const vp = intersectRect(visible, {
+      x: 0,
+      y: 0,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    if (!vp) return null;
+    visible = vp;
+  }
+
+  if (
+    node &&
+    typeof window.getComputedStyle === 'function' &&
+    typeof document !== 'undefined' &&
+    'parentElement' in node
+  ) {
+    let parent = node.parentElement ?? null;
+    while (
+      parent &&
+      (parent as unknown) !== document.body &&
+      (parent as unknown) !== document.documentElement
+    ) {
+      try {
+        const cs = window.getComputedStyle(parent as unknown as Element);
+        const clipX = isClippingOverflow(cs.overflowX) || isClippingOverflow(cs.overflow);
+        const clipY = isClippingOverflow(cs.overflowY) || isClippingOverflow(cs.overflow);
+        if ((clipX || clipY) && typeof parent.getBoundingClientRect === 'function') {
+          const pb = parent.getBoundingClientRect();
+          if (pb.width <= 0 || pb.height <= 0) return null;
+          const clipBox: TargetRect = {
+            x: clipX ? pb.left : visible.x,
+            y: clipY ? pb.top : visible.y,
+            width: clipX ? pb.width : visible.width,
+            height: clipY ? pb.height : visible.height,
+          };
+          const next = intersectRect(visible, clipBox);
+          if (!next) return null;
+          visible = next;
+        }
+      } catch {
+        // Ignore non-Element host nodes in synthetic environments
+        break;
+      }
+      parent = parent.parentElement ?? null;
+    }
+  }
+
+  if (visible.width < MIN_VISIBLE_TARGET_PX || visible.height < MIN_VISIBLE_TARGET_PX) {
+    return null;
+  }
+  return visible;
+}
+
+/** Measure a registered target's raw window rect before Web ancestor clipping. */
+async function measureRawSpotlightEntry(
   entry: SpotlightTargetEntry | undefined
-): Promise<TargetRect | null> {
+): Promise<{ rect: TargetRect; node: WebElementLike | null } | null> {
   if (!entry) return null;
+  const node = (entry.ref.current as unknown as WebElementLike | null | undefined) ?? null;
+
   if (typeof entry.measure === 'function') {
     try {
       const r = await entry.measure();
       if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && r.width > 0 && r.height > 0) {
-        return r;
+        return { rect: r, node: null };
       }
     } catch {
       // fall through to ref measurement
     }
   }
 
-  const node = entry.ref.current as unknown as MeasurableNode | null | undefined;
   if (!node) return null;
 
-  if (Platform.OS === 'web' && typeof node.getBoundingClientRect === 'function') {
-    const b = node.getBoundingClientRect();
-    if (
-      Number.isFinite(b.left) &&
-      Number.isFinite(b.top) &&
-      b.width > 0 &&
-      b.height > 0
-    ) {
-      return { x: b.left, y: b.top, width: b.width, height: b.height };
+  if (Platform.OS === 'web') {
+    if ('isConnected' in node && node.isConnected === false) return null;
+    if (typeof node.getBoundingClientRect === 'function') {
+      const b = node.getBoundingClientRect();
+      if (Number.isFinite(b.left) && Number.isFinite(b.top) && b.width > 0 && b.height > 0) {
+        return {
+          rect: { x: b.left, y: b.top, width: b.width, height: b.height },
+          node,
+        };
+      }
+      return null;
     }
-    return null;
   }
 
   if (typeof node.measureInWindow === 'function') {
-    return new Promise<TargetRect | null>(resolve => {
+    return new Promise<{ rect: TargetRect; node: WebElementLike | null } | null>(resolve => {
       try {
         node.measureInWindow!((x, y, width, height) => {
-          if (
-            Number.isFinite(x) &&
-            Number.isFinite(y) &&
-            width > 0 &&
-            height > 0
-          ) {
-            resolve({ x, y, width, height });
+          if (Number.isFinite(x) && Number.isFinite(y) && width > 0 && height > 0) {
+            resolve({ rect: { x, y, width, height }, node });
           } else {
             resolve(null);
           }
@@ -108,12 +193,140 @@ export async function measureSpotlightEntry(
   return null;
 }
 
-/** Attempt to scroll an off-screen ScrollView target into view before measuring. */
+/** Measure a registered target in visible window coordinates across Web, iOS, Android, and Jest. */
+export async function measureSpotlightEntry(
+  entry: SpotlightTargetEntry | undefined
+): Promise<TargetRect | null> {
+  const raw = await measureRawSpotlightEntry(entry);
+  if (!raw) return null;
+  return clipRectToWebViewportAndAncestors(raw.rect, raw.node);
+}
+
+/** Attempt to scroll an off-screen or clipped ScrollView target into view before measuring. */
 async function maybeScrollEntryIntoView(
   entry: SpotlightTargetEntry | undefined,
   viewportHeight: number
 ): Promise<boolean> {
-  const scroller = entry?.scrollRef?.current as
+  if (!entry) return false;
+
+  const target = entry.ref.current as unknown as WebElementLike | null | undefined;
+  const raw = await measureRawSpotlightEntry(entry);
+
+  // Web DOM fast path: works even when `entry.scrollRef` was not passed by walking up to
+  // any scrollable ancestor (`overflowY: auto|scroll`) and scrolling instantly (0ms drift!).
+  if (
+    Platform.OS === 'web' &&
+    target &&
+    typeof window !== 'undefined' &&
+    typeof document !== 'undefined' &&
+    typeof window.getComputedStyle === 'function'
+  ) {
+    let scrolledAny = false;
+    let foundScrollableAncestor = false;
+    let parent = target.parentElement ?? null;
+    let curRect = raw?.rect ?? null;
+
+    while (
+      parent &&
+      (parent as unknown) !== document.body &&
+      (parent as unknown) !== document.documentElement
+    ) {
+      try {
+        const cs = window.getComputedStyle(parent as unknown as Element);
+        const canScrollY =
+          isScrollableOverflow(cs.overflowY) &&
+          typeof parent.scrollHeight === 'number' &&
+          typeof parent.clientHeight === 'number' &&
+          parent.scrollHeight > parent.clientHeight + 2;
+        const canScrollX =
+          isScrollableOverflow(cs.overflowX) &&
+          typeof parent.scrollWidth === 'number' &&
+          typeof parent.clientWidth === 'number' &&
+          parent.scrollWidth > parent.clientWidth + 2;
+
+        if ((canScrollY || canScrollX) && typeof parent.getBoundingClientRect === 'function') {
+          foundScrollableAncestor = true;
+          const sb = parent.getBoundingClientRect();
+          if (curRect) {
+            if (canScrollY && typeof parent.scrollTop === 'number') {
+              const padY = Math.min(36, Math.round(sb.height * 0.14));
+              const comfyTop = Math.max(sb.top + padY, 44);
+              const comfyBottom = Math.min(sb.top + sb.height - padY, viewportHeight - 52);
+              const needsY =
+                curRect.y < comfyTop || curRect.y + curRect.height > comfyBottom;
+              if (needsY) {
+                const targetCenterY = curRect.y + curRect.height / 2;
+                const containerCenterY = sb.top + sb.height / 2;
+                const maxTop = Math.max(0, parent.scrollHeight! - parent.clientHeight!);
+                const nextTop = Math.max(
+                  0,
+                  Math.min(maxTop, parent.scrollTop + (targetCenterY - containerCenterY))
+                );
+                if (Math.abs(nextTop - parent.scrollTop) >= 2) {
+                  parent.scrollTop = nextTop;
+                  scrolledAny = true;
+                  if (typeof target.getBoundingClientRect === 'function') {
+                    const nb = target.getBoundingClientRect();
+                    curRect = { x: nb.left, y: nb.top, width: nb.width, height: nb.height };
+                  }
+                }
+              }
+            }
+            if (canScrollX && typeof parent.scrollLeft === 'number') {
+              const padX = Math.min(24, Math.round(sb.width * 0.1));
+              const needsX =
+                curRect.x < sb.left + padX || curRect.x + curRect.width > sb.left + sb.width - padX;
+              if (needsX) {
+                const targetCenterX = curRect.x + curRect.width / 2;
+                const containerCenterX = sb.left + sb.width / 2;
+                const maxLeft = Math.max(0, parent.scrollWidth! - parent.clientWidth!);
+                const nextLeft = Math.max(
+                  0,
+                  Math.min(maxLeft, parent.scrollLeft + (targetCenterX - containerCenterX))
+                );
+                if (Math.abs(nextLeft - parent.scrollLeft) >= 2) {
+                  parent.scrollLeft = nextLeft;
+                  scrolledAny = true;
+                  if (typeof target.getBoundingClientRect === 'function') {
+                    const nb = target.getBoundingClientRect();
+                    curRect = { x: nb.left, y: nb.top, width: nb.width, height: nb.height };
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        break;
+      }
+      parent = parent.parentElement ?? null;
+    }
+
+    if (scrolledAny) return true;
+
+    // Fallback when target is outside the viewport and no inner scroll container handled it
+    if (
+      !foundScrollableAncestor &&
+      curRect &&
+      (curRect.y < 48 || curRect.y + curRect.height > viewportHeight - 64) &&
+      typeof target.scrollIntoView === 'function'
+    ) {
+      try {
+        target.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'center' });
+        return true;
+      } catch {
+        try {
+          target.scrollIntoView({ block: 'center' });
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    }
+    return false;
+  }
+
+  const scroller = entry.scrollRef?.current as
     | (ScrollView & {
         scrollTo?: (opts: { y: number; animated?: boolean }) => void;
         scrollToOffset?: (opts: { offset: number; animated?: boolean }) => void;
@@ -125,32 +338,12 @@ async function maybeScrollEntryIntoView(
       })
     | null
     | undefined;
-  if (!entry || !scroller) return false;
+  if (!scroller || !target) return false;
 
-  const rect = await measureSpotlightEntry(entry);
+  const rect = raw?.rect ?? null;
   if (rect && rect.y >= 48 && rect.y + rect.height <= viewportHeight - 64) {
     // Already comfortably inside the viewport — zero scrolling needed!
     return false;
-  }
-
-  const target = entry.ref.current as unknown as MeasurableNode | null | undefined;
-  if (!target) return false;
-
-  // Web DOM fast path
-  if (
-    Platform.OS === 'web' &&
-    typeof (target as unknown as { scrollIntoView?: (arg?: ScrollIntoViewOptions) => void })
-      .scrollIntoView === 'function'
-  ) {
-    try {
-      (target as unknown as { scrollIntoView: (arg?: ScrollIntoViewOptions) => void }).scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   if (typeof target.measureLayout !== 'function') return false;
@@ -304,9 +497,11 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   const [currentRect, setCurrentRect] = useState<TargetRect | null>(null);
   const [measuring, setMeasuring] = useState<boolean>(false);
   const [measureNonce, setMeasureNonce] = useState(0);
+  const [targetsVersion, setTargetsVersion] = useState(0);
   const [portalStack, setPortalStack] = useState<string[]>([]);
 
   const targetsRef = useRef<Map<string, SpotlightTargetEntry>>(new Map());
+  const hasShownStepRef = useRef<boolean>(false);
   const tourStateRef = useRef(tourState);
   tourStateRef.current = tourState;
   const persistedRef = useRef(persisted);
@@ -333,11 +528,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
   const completeCurrentTour = useCallback(() => {
     const id = tourStateRef.current.activeTourId;
-    if (id && !sessionOverrideRef.current.forced) {
-      SpotlightStorage.markSeen(id);
-    } else if (id) {
-      SpotlightStorage.markSeen(id);
-    }
+    if (id) SpotlightStorage.markSeen(id);
     dispatch({ type: 'STOP' });
     setCurrentRect(null);
     setMeasuring(false);
@@ -352,6 +543,33 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       return;
     }
     sfx('click');
+
+    const curStep = spec.steps[st.stepIndex];
+    // For pause steps, jump directly over any unmounted optional follow-up steps so the
+    // tour never flickers or lands on an invisible step; for tap-target steps, advance
+    // sequentially so a target mounted by the tap gets its full retry window.
+    if (curStep?.interaction !== 'tap-target') {
+      let nextIdx = -1;
+      for (let i = st.stepIndex + 1; i < spec.steps.length; i++) {
+        const s = spec.steps[i];
+        if (targetsRef.current.has(s.targetId) || s.allowFloatingFallback || !s.optional) {
+          nextIdx = i;
+          break;
+        }
+      }
+      if (nextIdx < 0) {
+        SpotlightStorage.markSeen(spec.id);
+        dispatch({ type: 'STOP' });
+        setCurrentRect(null);
+        setMeasuring(false);
+        return;
+      }
+      if (nextIdx !== st.stepIndex + 1) {
+        dispatch({ type: 'GOTO', stepId: `${spec.id}::${spec.steps[nextIdx].stepId}` });
+        return;
+      }
+    }
+
     if (st.stepIndex >= spec.steps.length - 1) {
       SpotlightStorage.markSeen(spec.id);
       dispatch({ type: 'NEXT' });
@@ -364,9 +582,28 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
   const back = useCallback(() => {
     const st = tourStateRef.current;
-    if (st.status !== 'active' || st.stepIndex <= 0) return;
+    if (st.status !== 'active' || !st.activeTourId || st.stepIndex <= 0) return;
+    const spec = SPOTLIGHT_BY_ID[st.activeTourId];
+    if (!spec) return;
+    const isForced = Boolean(sessionOverrideRef.current.forced);
+
+    // Jump straight to the nearest earlier step that is actually mountable / fallback-allowed,
+    // avoiding the bounce loop where BACK lands on an unmounted optional step and auto-advances.
+    let prevIdx = -1;
+    for (let i = st.stepIndex - 1; i >= 0; i--) {
+      const s = spec.steps[i];
+      if (
+        targetsRef.current.has(s.targetId) ||
+        s.allowFloatingFallback ||
+        (!s.optional && isForced)
+      ) {
+        prevIdx = i;
+        break;
+      }
+    }
+    if (prevIdx < 0) return;
     sfx('back');
-    dispatch({ type: 'BACK' });
+    dispatch({ type: 'GOTO', stepId: `${spec.id}::${spec.steps[prevIdx].stepId}` });
   }, []);
 
   const skip = useCallback(() => {
@@ -454,6 +691,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       startIdx = 0;
     }
 
+    hasShownStepRef.current = false;
     setSessionOverride({
       speaker: options.speaker,
       speakerPosition: options.speakerPosition,
@@ -464,7 +702,8 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     return true;
   }, []);
 
-  // Measure active step target with short settle retry; auto-skip missing optional steps
+  // Measure active step target with instant Web auto-scroll, 80ms stability settle loop
+  // (up to 640ms), and clean skipping of unmounted optional steps.
   useEffect(() => {
     if (tourState.status !== 'active' || !activeTour || !activeStep) {
       setCurrentRect(null);
@@ -474,19 +713,21 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
     let cancelled = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
     setMeasuring(true);
 
     const attemptMeasure = async (attemptIdx: number) => {
       if (cancelled) return;
       const entry = targetsRef.current.get(activeStep.targetId);
 
-      if (entry && attemptIdx === 0 && entry.scrollRef?.current) {
+      if (entry && attemptIdx === 0 && (Platform.OS === 'web' || entry.scrollRef?.current)) {
         const didScroll = await maybeScrollEntryIntoView(entry, height);
         if (cancelled) return;
         if (didScroll) {
+          const scrollSettleMs = Platform.OS === 'web' ? 32 : 280;
           const t = setTimeout(() => {
             void attemptMeasure(1);
-          }, 280);
+          }, scrollSettleMs);
           timers.push(t);
           return;
         }
@@ -496,26 +737,49 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       if (cancelled) return;
 
       if (rect) {
+        hasShownStepRef.current = true;
         setCurrentRect(rect);
         setMeasuring(false);
-        // Post-settle stability check: if the target lives inside a sliding sheet/modal
-        // (e.g. SkillTree NodeDetail), snap cleanly onto its final resting box once settled.
-        const settleTimer = setTimeout(() => {
-          void (async () => {
-            if (cancelled) return;
-            const settled = await measureSpotlightEntry(targetsRef.current.get(activeStep.targetId));
-            if (cancelled || !settled) return;
-            if (
-              Math.abs(settled.x - rect.x) > 2 ||
-              Math.abs(settled.y - rect.y) > 2 ||
-              Math.abs(settled.width - rect.width) > 2 ||
-              Math.abs(settled.height - rect.height) > 2
-            ) {
-              setCurrentRect(settled);
-            }
-          })();
-        }, 260);
-        timers.push(settleTimer);
+
+        // Short 80ms stability settle loop (stops after 2 consecutive reads agree within <= 1px,
+        // max 640ms) so animated sheets/modals/staggered items snap cleanly onto their resting box.
+        if (!isTestEnv) {
+          let lastRect = rect;
+          let stableCount = 0;
+          let elapsedMs = 0;
+
+          const scheduleSettleTick = () => {
+            if (cancelled || elapsedMs >= SETTLE_MAX_MS) return;
+            const settleTimer = setTimeout(() => {
+              void (async () => {
+                if (cancelled) return;
+                elapsedMs += SETTLE_INTERVAL_MS;
+                const settled = await measureSpotlightEntry(
+                  targetsRef.current.get(activeStep.targetId)
+                );
+                if (cancelled || !settled) return;
+                const delta = Math.max(
+                  Math.abs(settled.x - lastRect.x),
+                  Math.abs(settled.y - lastRect.y),
+                  Math.abs(settled.width - lastRect.width),
+                  Math.abs(settled.height - lastRect.height)
+                );
+                if (delta <= 1) {
+                  stableCount += 1;
+                  if (stableCount >= 2) return;
+                } else {
+                  stableCount = 0;
+                  lastRect = settled;
+                  setCurrentRect(settled);
+                }
+                scheduleSettleTick();
+              })();
+            }, SETTLE_INTERVAL_MS);
+            timers.push(settleTimer);
+          };
+
+          scheduleSettleTick();
+        }
         return;
       }
 
@@ -528,8 +792,24 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         return;
       }
 
-      // Target still not measurable after retries
-      if (activeStep.allowFloatingFallback || sessionOverrideRef.current.forced) {
+      // Target still not measurable after retries.
+      // Even on forced `?` replay, skip unmounted `optional: true` steps unless
+      // `allowFloatingFallback` is set OR zero steps in the forced tour have shown/can mount.
+      const isForced = Boolean(sessionOverrideRef.current.forced);
+      const hasLaterMountable = activeTour.steps
+        .slice(tourState.stepIndex + 1)
+        .some(
+          s =>
+            targetsRef.current.has(s.targetId) ||
+            Boolean(s.allowFloatingFallback) ||
+            (!s.optional && isForced)
+        );
+      const shouldFloatFallback =
+        Boolean(activeStep.allowFloatingFallback) ||
+        (isForced && (!activeStep.optional || (!hasShownStepRef.current && !hasLaterMountable)));
+
+      if (shouldFloatFallback) {
+        hasShownStepRef.current = true;
         setCurrentRect(null);
         setMeasuring(false);
         return;
@@ -561,6 +841,79 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     completeCurrentTour,
   ]);
 
+  // Live Web re-measurement on window resize and passive scroll while a spotlight is active
+  useEffect(() => {
+    if (
+      tourState.status !== 'active' ||
+      !activeStep ||
+      Platform.OS !== 'web' ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+
+    let disposed = false;
+    let rafId: number | null = null;
+    let resizeSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushMeasure = () => {
+      rafId = null;
+      if (disposed) return;
+      const entry = targetsRef.current.get(activeStep.targetId);
+      if (!entry) return;
+      void measureSpotlightEntry(entry).then(nextRect => {
+        if (disposed || !nextRect) return;
+        setCurrentRect(prev => {
+          if (
+            prev &&
+            Math.abs(prev.x - nextRect.x) <= 0.5 &&
+            Math.abs(prev.y - nextRect.y) <= 0.5 &&
+            Math.abs(prev.width - nextRect.width) <= 0.5 &&
+            Math.abs(prev.height - nextRect.height) <= 0.5
+          ) {
+            return prev;
+          }
+          return nextRect;
+        });
+      });
+    };
+
+    const scheduleMeasure = () => {
+      if (disposed || rafId !== null) return;
+      if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(flushMeasure);
+      } else {
+        flushMeasure();
+      }
+    };
+
+    const onResize = () => {
+      scheduleMeasure();
+      if (resizeSettleTimer) clearTimeout(resizeSettleTimer);
+      resizeSettleTimer = setTimeout(() => {
+        resizeSettleTimer = null;
+        if (!disposed) setMeasureNonce(n => n + 1);
+      }, 90);
+    };
+
+    const onScroll = () => {
+      scheduleMeasure();
+    };
+
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+
+    return () => {
+      disposed = true;
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll, true);
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      if (resizeSettleTimer) clearTimeout(resizeSettleTimer);
+    };
+  }, [tourState.status, activeStep]);
+
   const registerTarget = useCallback((entry: SpotlightTargetEntry) => {
     const prev = targetsRef.current.get(entry.id);
     targetsRef.current.set(entry.id, entry);
@@ -568,6 +921,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     const st = tourStateRef.current;
     if (st.status === 'active' && st.activeTourId) {
       const spec = SPOTLIGHT_BY_ID[st.activeTourId];
+      if (spec?.steps.some(s => s.targetId === entry.id)) {
+        setTargetsVersion(v => v + 1);
+      }
       const cur = spec?.steps[st.stepIndex];
       if (cur && cur.targetId === entry.id) {
         setMeasureNonce(n => n + 1);
@@ -583,6 +939,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     const st = tourStateRef.current;
     if (st.status === 'active' && st.activeTourId) {
       const spec = SPOTLIGHT_BY_ID[st.activeTourId];
+      if (spec?.steps.some(s => s.targetId === id)) {
+        setTargetsVersion(v => v + 1);
+      }
       const cur = spec?.steps[st.stepIndex];
       if (cur && cur.targetId === id && cur.advanceOnUnmount) {
         if (st.stepIndex >= spec.steps.length - 1) {
@@ -627,14 +986,45 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   const activePortalHostId = portalStack.length > 0 ? portalStack[portalStack.length - 1] : null;
 
   const session = useMemo<ActiveSpotlightSession | null>(() => {
+    void targetsVersion;
     if (tourState.status !== 'active' || !activeTour || !activeStep) return null;
+    const isForced = Boolean(sessionOverride.forced);
+    const availableIndices: number[] = [];
+    let sawReachableTapTarget = false;
+
+    for (let i = 0; i < activeTour.steps.length; i++) {
+      const s = activeTour.steps[i];
+      const mounted = targetsRef.current.has(s.targetId);
+      const directlyAvailable =
+        i === tourState.stepIndex ||
+        mounted ||
+        Boolean(s.allowFloatingFallback) ||
+        (!s.optional && (isForced || i > tourState.stepIndex));
+      const reachableAfterTap =
+        i > tourState.stepIndex && sawReachableTapTarget && Boolean(s.optional);
+
+      if (directlyAvailable || reachableAfterTap) {
+        availableIndices.push(i);
+        if (
+          i >= tourState.stepIndex &&
+          s.interaction === 'tap-target' &&
+          (mounted || i === tourState.stepIndex)
+        ) {
+          sawReachableTapTarget = true;
+        }
+      }
+    }
+
+    const displayIdx = Math.max(0, availableIndices.indexOf(tourState.stepIndex));
+    const totalAvailable = Math.max(1, availableIndices.length);
+
     return {
       tour: activeTour,
       step: activeStep,
-      stepIndex: tourState.stepIndex,
-      totalSteps: activeTour.steps.length,
-      isFirst: tourState.stepIndex === 0,
-      isLast: tourState.stepIndex >= activeTour.steps.length - 1,
+      stepIndex: displayIdx,
+      totalSteps: totalAvailable,
+      isFirst: displayIdx === 0,
+      isLast: displayIdx >= totalAvailable - 1,
       speaker: sessionOverride.speaker ?? speaker,
       speakerPosition: sessionOverride.speakerPosition ?? activeTour.speakerPosition,
       rect: currentRect,
@@ -647,9 +1037,11 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     activeStep,
     sessionOverride.speaker,
     sessionOverride.speakerPosition,
+    sessionOverride.forced,
     speaker,
     currentRect,
     measuring,
+    targetsVersion,
   ]);
 
   const value = useMemo<SpotlightContextValue>(

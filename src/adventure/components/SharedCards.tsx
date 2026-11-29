@@ -231,7 +231,7 @@ export const HazardNotices: React.FC<{ hazards: LevelHazards; testID?: string }>
           <Icon name="lorc/time-bomb" size={20} color={INK} />
           <Text style={st.abilityText}>
             <Text style={st.bold}>Time Bombs: </Text>
-            Match the card with a ticking fuse within {hazards.timeBombs.seconds} seconds, or lose 1 Heart.
+            Match the card with a ticking fuse within {hazards.timeBombs.seconds} seconds, or lose 1 Heart. Defuse under 8s (+14 Hot) or under 5s (+24 Clutch) for bonus base damage!
           </Text>
         </View>
       )}
@@ -254,7 +254,7 @@ export const ShadingSurgeNotice: React.FC = () => (
     <Icon name="lorc/stone-block" size={16} color={TONE.surge} />
     <Text style={st.abilityText}>
       <Text style={[st.bold, { color: TONE.surge }]}>Shading Surge: </Text>
-      Every 45 seconds, card shading (solid, striped, or outlined) turns on for 15 seconds — every Set deals +12 damage and ×1.8 multiplier!
+      Every 45 seconds, card shading (solid, striped, or open) turns on for 15 seconds — every Set deals +12 damage and ×1.8 multiplier!
     </Text>
   </View>
 );

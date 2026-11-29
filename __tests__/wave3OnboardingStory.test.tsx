@@ -383,7 +383,7 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
     const evoDemo = MECHANICS.evolutions.demo;
     expect(evoDemo?.type).toBe('icons');
     if (evoDemo?.type === 'icons') {
-      expect(evoDemo.items.some(it => it.label.includes('12–28s'))).toBe(true);
+      expect(evoDemo.items.some(it => it.label.includes('15–28s'))).toBe(true);
       expect(evoDemo.items.some(it => it.label === '20s of power')).toBe(false);
     }
     expect(MECHANICS.evolutions.coachMark?.on).toBe('evo_almost');

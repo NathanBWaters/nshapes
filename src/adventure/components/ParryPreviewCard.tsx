@@ -35,7 +35,7 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
       {isNew && (
         <View testID="parry-new-badge" style={st.newBanner}>
           <Text style={st.newBannerText}>
-            NEW: {isSpecific ? 'Counter-Parry — match the counter rule to Stun!' : 'Block Attack — match ANY Set while charging up!'}
+            NEW: {isSpecific ? 'Counter-Parry — match the counter rule to Stagger!' : 'Set-Parry — match ANY Set while charging up!'}
           </Text>
         </View>
       )}
@@ -45,11 +45,11 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={st.eyebrowRow}>
-            <Text style={st.eyebrow}>{isSpecific ? 'COUNTER PARRY' : 'BLOCK ATTACK'}</Text>
-            <Text style={st.penalty}>{parryPenaltyText(spec.penalty).replace('non-lethal', "won't defeat you")}</Text>
+            <Text style={st.eyebrow}>{isSpecific ? 'COUNTER-PARRY' : 'SET-PARRY'}</Text>
+            <Text style={st.penalty}>{parryPenaltyText(spec.penalty, spec.penaltyAmount).replace('non-lethal', "won't defeat you")}</Text>
           </View>
           <Text style={st.title} numberOfLines={1}>
-            {spec.attackName} · {windupSec}s charging up
+            {spec.attackName} · {windupSec}s wind-up
           </Text>
         </View>
       </View>
@@ -61,7 +61,7 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
         </View>
         <View style={st.perfectPill}>
           <Icon name="lorc/shield-reflect" size={12} color="#92400E" />
-          <Text style={st.perfectText}>Last {perfectSec}s = PERFECT (+{PARRY_RULES.staggerFlatBonus} &amp; ×{PARRY_RULES.staggerDamageMult} Stun)</Text>
+          <Text style={st.perfectText}>Last {perfectSec}s = PERFECT (+{PARRY_RULES.staggerFlatBonus} &amp; ×{PARRY_RULES.staggerDamageMult} Stagger)</Text>
         </View>
       </View>
 

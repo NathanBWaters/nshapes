@@ -113,7 +113,7 @@ export const formatBackgroundName = (bg: Background): string => {
   }
 };
 
-/** Player-facing Parry counter metadata using our Orange/Blue/Pink + Circles/Triangles/Bolts + "Trio" vocabulary. */
+/** Player-facing Parry counter metadata using our Orange/Blue/Pink + Circles/Triangles/Bolts + "Set" vocabulary. */
 export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boolean): CounterMeta => {
   const cb = colorblind ?? getColorblindMode();
   const base = parryCounterMeta(req, cb);
@@ -121,9 +121,9 @@ export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boole
     case 'any':
       return {
         ...base,
-        shortLabel: 'ANY TRIO',
-        label: 'Any Valid Trio (Timing)',
-        explain: 'Match any Trio while winding up to Parry. Hit the final golden window for a Perfect Parry!',
+        shortLabel: 'ANY SET',
+        label: 'Any Valid Set (Timing)',
+        explain: 'Match any Set while winding up to Parry. Hit the final golden window for a Perfect Parry!',
       };
     case 'color': {
       const name = COLOR_DISPLAY_NAME[req.color];
@@ -131,7 +131,7 @@ export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boole
       return {
         ...base,
         shortLabel: cb ? `ALL ${name.toUpperCase()} (${code})` : `ALL ${name.toUpperCase()}`,
-        label: cb ? `All ${name} (${code}) Trio` : `All ${name} Trio`,
+        label: cb ? `All ${name} (${code}) Set` : `All ${name} Set`,
         explain: cb
           ? `Match 3 ${name.toLowerCase()} (${code}) cards to counter this strike and Stagger the foe.`
           : `Match 3 ${name.toLowerCase()} cards to counter this strike and Stagger the foe.`,
@@ -143,7 +143,7 @@ export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boole
       return {
         ...base,
         shortLabel: `ALL ${plural.toUpperCase()}`,
-        label: `All ${plural} Trio`,
+        label: `All ${plural} Set`,
         explain: `Match 3 ${plural.toLowerCase()} to counter this strike and Stagger the foe.`,
         color: CARD_LIGHT_COLORS.green,
       };
@@ -151,17 +151,17 @@ export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boole
     case 'all_different':
       return {
         ...base,
-        explain: 'Match a Rainbow Trio (every active trait different) to shatter this attack.',
+        explain: 'Match a Rainbow Set (every active trait different) to shatter this attack.',
       };
     case 'exact_same':
       return {
         ...base,
-        explain: `Match a Trio where exactly ${req.count} active traits match (only 1 trait differs).`,
+        explain: `Match a Set where exactly ${req.count} active traits are the same across all 3 cards.`,
       };
     case 'exact_diff':
       return {
         ...base,
-        explain: `Match a Trio where exactly ${req.count} active traits differ across the 3 cards.`,
+        explain: `Match a Set where exactly ${req.count} active traits differ across the 3 cards.`,
       };
     default:
       return base;

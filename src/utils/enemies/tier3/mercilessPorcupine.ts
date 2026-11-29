@@ -20,7 +20,7 @@ export function createMercilessPorcupine(): EnemyInstance {
       name: 'Merciless Porcupine',
       icon: 'caro-asercion/porcupine',
       tier: 3,
-      description: '+3 cards removed on invalid, 2x damage/points, 35s inactivity → Heavy Slam (−2 ♥)',
+      description: '+3 cards removed on invalid, 2× damage dealt & taken, 35s inactivity → Heavy Slam (−2 ♥)',
       defeatConditionText: 'Make no invalid matches',
     },
     [

@@ -231,21 +231,26 @@ const Camp: React.FC<Props> = ({
   const reactionSeq = useRef(0);
   const lastArmoryTapRef = useRef<{ id: string; at: number } | null>(null);
   const campScrollRef = useRef<ScrollView | null>(null);
+  const dockScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const hasAnyUnlockedEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
+  const workshopTourPending = Boolean(seenSpotlightIds && !seenSpotlightIds.includes('adv_workshop_upgrades'));
 
   useEffect(() => {
-    if (!spotlight || treeFighter) return;
+    if (!triggerTour || treeFighter) return;
     const t = setTimeout(() => {
       if (tab === null) {
-        spotlight.triggerTour('adv_camp_hub', { speaker: save.selectedFighter });
+        triggerTour('adv_camp_hub', { speaker: save.selectedFighter });
       } else if (tab === 'armory' && save.armory.length > 0) {
-        spotlight.triggerTour('adv_armory_and_evolutions', { speaker: save.selectedFighter });
+        triggerTour('adv_armory_and_evolutions', { speaker: save.selectedFighter });
       } else if (tab === 'workshop' && save.workshopUnlocked) {
-        spotlight.triggerTour('adv_workshop_upgrades', { speaker: save.selectedFighter });
+        triggerTour('adv_workshop_upgrades', { speaker: save.selectedFighter });
       }
     }, 320);
     return () => clearTimeout(t);
-  }, [spotlight, tab, treeFighter, save.selectedFighter, save.armory.length, save.workshopUnlocked]);
+  }, [triggerTour, tab, treeFighter, save.selectedFighter, save.armory.length, save.workshopUnlocked]);
 
   // Crisp vertical section transition across Camp menu ↔ sections ↔ SkillTree (exitMs(MS.feedback) + MS.feedback = 199ms, 0px horizontal drift)
   const viewTransition = useScreenTransition({
@@ -486,7 +491,7 @@ const Camp: React.FC<Props> = ({
         <View testID={`camp-upgrade-${u.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
           <View style={st.portrait}><Icon name={u.icon} size={30} color={INK} /></View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={st.fighterName}>{u.name}</Text>
+            <Text style={st.fighterName}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
             <Text style={st.fighterBlurb}>{tier > 0 ? `Now: ${u.description(tier)}` : u.description(1)}</Text>
             {tier > 0 && cost !== null && <Text style={st.nextTier}>Next: {u.description(tier + 1)}</Text>}
             <View style={{ flexDirection: 'row', gap: 3, marginTop: 2 }}>
@@ -713,8 +718,8 @@ const Camp: React.FC<Props> = ({
             <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
           </TouchableOpacity>
         )}
-        {/* Only what this page spends: stars on fighters (or before coins unlock), coins everywhere else */}
-        {!treeFighter && (
+        {/* Only show ? tour replay on screens that actually own a Spotlight tour */}
+        {!treeFighter && tab !== 'fighters' && tab !== 'history' && (
           <SpotlightHelpButton
             tourId={
               tab === 'armory'
@@ -776,7 +781,7 @@ const Camp: React.FC<Props> = ({
                         : null;
               return (
                 <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
-                  <SpotlightTarget id={tabTargetId}>
+                  <SpotlightTarget id={tabTargetId} scrollRef={campScrollRef}>
                     <CampMenuRow
                       id={x.id}
                       title={x.title}
@@ -851,12 +856,12 @@ const Camp: React.FC<Props> = ({
         {tab === 'history' && <BattleHistory history={history} onRateBattle={onRateBattle} />}
 
         {tab === 'fighters' && treeFighter && (
-          <SkillTree save={save} fighter={treeFighter} onChange={onChange} onBack={closeSkillTree} />
+          <SkillTree save={save} fighter={treeFighter} onChange={onChange} onBack={closeSkillTree} scrollRef={campScrollRef} />
         )}
 
         {tab === 'fighters' && !treeFighter && (
           <>
-            <Text style={st.blurb}>Every fighter plays by two passives. Spend stars in their skill trees to bend those rules. Every fighter can spend every star you have earned, so grow them all at once. Refunds are free.</Text>
+            <Text style={st.blurb}>Every fighter plays by two passives. Spend stars in their skill trees up to each fighter’s Skill Limit (65% of tree capacity), with paired Big Upgrades to choose between. Every fighter gets their own pool of your earned stars, and refunds are 100% free anytime.</Text>
             {readyMapKeys(save).length > 0 && (
               <TouchableOpacity
                 testID="camp-key-ready-banner"
@@ -960,7 +965,7 @@ const Camp: React.FC<Props> = ({
             </View>
           ) : (
             <>
-              {totalRefundable === 0 && save.coins >= 60 && (
+              {totalRefundable === 0 && save.coins >= 60 && !workshopTourPending && (
                 <CompanionBubble
                   testID="camp-workshop-welcome"
                   character={save.selectedFighter}
@@ -1047,7 +1052,6 @@ const Camp: React.FC<Props> = ({
                           </TouchableOpacity>
                         )}
                       </View>
-                      </SpotlightTarget>
                       {weaponStatLines(base, build).map(line => {
                         const cost = tuningCost(save, base.id, line.key);
                         return (
@@ -1084,6 +1088,7 @@ const Camp: React.FC<Props> = ({
                           </View>
                         );
                       })}
+                      </SpotlightTarget>
                     </PopIn>
                   );
                 })
@@ -1099,7 +1104,7 @@ const Camp: React.FC<Props> = ({
             </Text>
 
             {/* Interactive reorderable Weapon Belt + W1 / W2 / SHOP locked milestone ghost slots */}
-            <SpotlightTarget id="armory:belt">
+            <SpotlightTarget id="armory:belt" scrollRef={campScrollRef}>
             <View testID="camp-belt-zone" style={{ gap: 6 }}>
             <Animated.View style={[st.slotRow, slotsShakeStyle]} testID="camp-charm-slots">
               {beltSlots.map(desc => {
@@ -1210,7 +1215,7 @@ const Camp: React.FC<Props> = ({
             )}
 
             {beltSynergyLinks.length > 0 && (
-              <SpotlightTarget id="armory:synergy">
+              <SpotlightTarget id="armory:synergy" scrollRef={campScrollRef}>
                 <View style={st.beltSynergyBar} testID="camp-belt-synergy">
                   <Text style={st.beltSynergyEyebrow}>BELT SYNERGY</Text>
                   <SynergySummaryChips links={beltSynergyLinks} />
@@ -1465,7 +1470,7 @@ const Camp: React.FC<Props> = ({
             <TouchableOpacity onPress={() => setArmoryFocus(null)} style={st.dockClose} accessibilityLabel="Hide weapon details">
               <Text style={st.dockCloseText}>✕</Text>
             </TouchableOpacity>
-            <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={[st.dockBody, { gap: 6 }]}>
+            <ScrollView ref={dockScrollRef} style={{ maxHeight: 380 }} contentContainerStyle={[st.dockBody, { gap: 6 }]}>
               <View style={st.dockActionBar} testID="camp-weapon-action-bar">
                 {focusEquipped ? (
                   <View style={st.dockActionRow}>
@@ -1542,7 +1547,7 @@ const Camp: React.FC<Props> = ({
                   </View>
                 )}
               </View>
-              <SpotlightTarget id="armory:evolutions">
+              <SpotlightTarget id="armory:evolutions" enabled={hasAnyUnlockedEvo} scrollRef={dockScrollRef}>
                 <WeaponExplainer
                   key={armoryFocus}
                   weapon={w}

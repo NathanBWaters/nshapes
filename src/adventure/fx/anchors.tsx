@@ -39,6 +39,10 @@ export interface Anchors {
   rootRef: (node: Node) => void;
   /** Where the place is right now, in stage coordinates (null until it has been measured) */
   rect: (name: AnchorName) => Rect | null;
+  /** Measure an anchor's live window coordinates directly from its mounted View (null if unmounted/hidden). */
+  measureLive?: (
+    name: AnchorName
+  ) => Promise<{ x: number; y: number; width: number; height: number } | null>;
   /** Measure everything again soon (cheap: at most once per frame) */
   measure: () => void;
   /** Make the HUD part at this place jump */
@@ -103,6 +107,38 @@ export const useAnchors = (): Anchors => {
         measure();
       },
       rect: name => rects.current.get(name) ?? null,
+      measureLive: async name => {
+        const node = nodes.current.get(name);
+        if (!node) return null;
+        if (Platform.OS === 'web') {
+          if ('isConnected' in node && !(node as { isConnected?: boolean }).isConnected) {
+            return null;
+          }
+          if (typeof node.getBoundingClientRect === 'function') {
+            const b = node.getBoundingClientRect();
+            if (Number.isFinite(b.left) && Number.isFinite(b.top) && b.width > 0 && b.height > 0) {
+              return { x: b.left, y: b.top, width: b.width, height: b.height };
+            }
+            return null;
+          }
+        }
+        if (typeof node.measureInWindow === 'function') {
+          return new Promise<{ x: number; y: number; width: number; height: number } | null>(resolve => {
+            try {
+              node.measureInWindow!((x, y, width, height) => {
+                if (Number.isFinite(x) && Number.isFinite(y) && width > 0 && height > 0) {
+                  resolve({ x, y, width, height });
+                } else {
+                  resolve(null);
+                }
+              });
+            } catch {
+              resolve(null);
+            }
+          });
+        }
+        return null;
+      },
       measure,
       bump: name => listeners.current.get(name)?.forEach(fn => fn()),
       onBump: (name, fn) => {

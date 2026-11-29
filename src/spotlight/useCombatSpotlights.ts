@@ -10,7 +10,7 @@
  *   `combat:weapon-evolving`, `combat:weapon-evolved`, and live board card targets
  *   `combat:card-marked`, `combat:card-snare`, `combat:card-special`, `combat:card-hazard`).
  * - Watches live `RunState` and freezes the fight the moment an unseen mechanic hits
- *   (after any in-flight attack cascade settles so the board is visually legible).
+ *   (after any in-flight attack cascade or Evolution cut-in settles so the board is legible).
  * - Paces non-urgent HUD introductions to at most 1 per Set (`lastHudIntroMatchRef`)
  *   so battles never back-to-back freeze the player before they make a move, while
  *   urgent Clair Obscur interrupts (Counter Bar, Snares, Marked/Piñata, Hazards,
@@ -34,6 +34,10 @@ type MeasurableView = View & {
   measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
 };
 
+type AnchorsWithLive = Anchors & {
+  measureLive?: (name: AnchorName) => Promise<TargetRect | null>;
+};
+
 /** Friendly marked / bonus-trigger board cards (including Piñata `bounty > 0`). */
 export const isMarkedCard = (c: Card): boolean =>
   Boolean(
@@ -49,9 +53,11 @@ export const isMarkedCard = (c: Card): boolean =>
 export const isSnareCard = (c: Card): boolean => Boolean(c.snare);
 
 /**
- * Enemy hazard cards (Bombs, Countdowns, Thorns, Duds, Face-Down, Enemy Armor).
- * Excludes friendly Piñata (`bounty > 0`), friendly Flint Spark `onFire`, and Snares
- * (which have their own dedicated `combat_snare_card` tour).
+ * Enemy hazard cards (Bombs, Countdowns, Duds, Enemy Face-Down, Enemy Armor).
+ * Excludes friendly Piñata (`bounty > 0`), friendly Flint Spark `onFire`,
+ * friendly Fog Lantern (`isFaceDown` with `fogFlipAt !== undefined`),
+ * friendly Thorn Bush (`thornAt !== undefined`), and Snares (which have
+ * their own dedicated `combat_snare_card` tour).
  */
 export const isHazardCard = (c: Card): boolean =>
   Boolean(
@@ -60,8 +66,7 @@ export const isHazardCard = (c: Card): boolean =>
       (c.isDud ||
         c.hasBomb ||
         c.hasCountdown ||
-        c.isFaceDown ||
-        c.thornAt !== undefined ||
+        (c.isFaceDown && c.fogFlipAt === undefined) ||
         (c.health !== undefined && c.health > 1))
   );
 
@@ -75,6 +80,55 @@ export const isSpecialBonusCard = (c: Card): boolean =>
         (c.bonusPoints ?? 0) > 0 ||
         (c.bonusMoney ?? 0) > 0)
   );
+
+/** Bounding-box union of one or more measured TargetRects (e.g. both passive chips). */
+export const unionTargetRects = (
+  rects: readonly (TargetRect | null | undefined)[]
+): TargetRect | null => {
+  const valid = rects.filter(
+    (r): r is TargetRect => Boolean(r && r.width > 0 && r.height > 0)
+  );
+  if (valid.length === 0) return null;
+  let minX = valid[0].x;
+  let minY = valid[0].y;
+  let maxX = valid[0].x + valid[0].width;
+  let maxY = valid[0].y + valid[0].height;
+  for (let i = 1; i < valid.length; i++) {
+    const r = valid[i];
+    if (r.x < minX) minX = r.x;
+    if (r.y < minY) minY = r.y;
+    if (r.x + r.width > maxX) maxX = r.x + r.width;
+    if (r.y + r.height > maxY) maxY = r.y + r.height;
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+};
+
+export interface RelevantCombatTourContext {
+  parryPhase?: 'calm' | 'windup' | 'staggered' | null;
+  parryCounterKind?: string | null;
+  surgeActive?: boolean;
+  hasEvolvedWeapon?: boolean;
+  hasSnare?: boolean;
+  hasHazard?: boolean;
+  hasMarked?: boolean;
+  hasWeapons?: boolean;
+}
+
+/** Pick the highest-priority on-screen tour for Pause -> "Explain what's on screen". */
+export const pickRelevantCombatTour = (ctx: RelevantCombatTourContext): string => {
+  if (ctx.parryPhase === 'windup') {
+    return ctx.parryCounterKind && ctx.parryCounterKind !== 'any'
+      ? 'combat_counter_specific'
+      : 'combat_counter_bar';
+  }
+  if (ctx.surgeActive) return 'combat_shading_surge';
+  if (ctx.hasEvolvedWeapon) return 'combat_evolution_ignited';
+  if (ctx.hasSnare) return 'combat_snare_card';
+  if (ctx.hasHazard) return 'combat_hazards_board';
+  if (ctx.hasMarked) return 'combat_marked_cards';
+  if (ctx.hasWeapons) return 'combat_weapon_belt';
+  return 'combat_first_battle';
+};
 
 function readWindowOrigin(node: MeasurableView | null): Promise<{ x: number; y: number } | null> {
   if (!node) return Promise.resolve(null);
@@ -111,6 +165,8 @@ export interface UseCombatSpotlightsParams {
   opening: boolean;
   fxBusy: boolean;
   blockedByModal: boolean;
+  /** True while the full-screen EvolutionCutIn banner is visible so combat_evolution_ignited waits for it. */
+  evolutionCutInActive?: boolean;
   showPassivesHud: boolean;
   showDamageHud?: boolean;
   sacrificeUnlocked?: boolean;
@@ -130,6 +186,7 @@ export function useCombatSpotlights({
   opening,
   fxBusy,
   blockedByModal,
+  evolutionCutInActive = false,
   showPassivesHud,
   showDamageHud = false,
   sacrificeUnlocked = false,
@@ -165,6 +222,13 @@ export function useCombatSpotlights({
 
   const measureAnchor = useCallback(
     async (name: AnchorName): Promise<TargetRect | null> => {
+      const live = (anchors as AnchorsWithLive).measureLive;
+      if (typeof live === 'function') {
+        const rect = await live(name);
+        if (rect && rect.width > 0 && rect.height > 0) {
+          return rect;
+        }
+      }
       const local = anchors.rect(name);
       if (!local || local.w <= 0 || local.h <= 0) {
         anchors.measure();
@@ -213,7 +277,10 @@ export function useCombatSpotlights({
     () => run.weaponEvolutions.find(t => t.phase === 'active')?.weaponId ?? null,
     [run.weaponEvolutions]
   );
-  const firstPassiveId = showPassivesHud ? (run.passives[0] ?? null) : null;
+  const passiveIds = useMemo(
+    () => (showPassivesHud ? run.passives : []),
+    [showPassivesHud, run.passives]
+  );
 
   // Register anchor-backed dynamic targets (zero extra wrapper Views!)
   useSpotlightTarget('combat:board', {
@@ -247,9 +314,12 @@ export function useCombatSpotlights({
       evolvedWeaponId ? measureAnchor(`weapon:${evolvedWeaponId}`) : Promise.resolve(null),
   });
   useSpotlightTarget('combat:passives-strip', {
-    enabled: Boolean(firstPassiveId),
-    measure: () =>
-      firstPassiveId ? measureAnchor(`passive:${firstPassiveId}`) : Promise.resolve(null),
+    enabled: passiveIds.length > 0,
+    measure: async () => {
+      if (passiveIds.length === 0) return null;
+      const rects = await Promise.all(passiveIds.map(id => measureAnchor(`passive:${id}`)));
+      return unionTargetRects(rects);
+    },
   });
   useSpotlightTarget('combat:card-marked', {
     enabled: markedSlotIdx >= 0,
@@ -282,6 +352,7 @@ export function useCombatSpotlights({
     !opening &&
     !fxBusy &&
     !blockedByModal &&
+    !evolutionCutInActive &&
     !spotlight?.isActive;
 
   useEffect(() => {
@@ -322,8 +393,8 @@ export function useCombatSpotlights({
       }
     }
 
-    // 2. Weapon Evolution just awakened!
-    if (evolvedWeaponId && !seen('combat_evolution_ignited')) {
+    // 2. Weapon Evolution just awakened! (Waits for EvolutionCutIn via evolutionCutInActive)
+    if (evolvedWeaponId && !evolutionCutInActive && !seen('combat_evolution_ignited')) {
       if (triggerTour('combat_evolution_ignited', { speaker: run.fighter })) return;
     }
 
@@ -342,7 +413,7 @@ export function useCombatSpotlights({
       if (triggerTour('combat_shading_surge', { speaker: run.fighter })) return;
     }
 
-    // 6. Enemy Hazard card (Bomb / Countdown / Thorn / Armored / Dud / Face-Down) landed!
+    // 6. Enemy Hazard card (Bomb / Countdown / Armored / Dud / Enemy Face-Down) landed!
     if (hazardSlotIdx >= 0 && !seen('combat_hazards_board')) {
       if (triggerTour('combat_hazards_board', { speaker: run.fighter })) return;
     }
@@ -412,13 +483,14 @@ export function useCombatSpotlights({
     }
 
     // 17. Fighter passives chips shown on HUD
-    if (firstPassiveId && !seen('combat_passives_hud')) {
+    if (passiveIds.length > 0 && !seen('combat_passives_hud')) {
       if (fireHudIntro('combat_passives_hud')) return;
     }
   }, [
     canTrigger,
     spotlight,
     triggerTour,
+    evolutionCutInActive,
     isSpire,
     level.id,
     run.fighter,
@@ -440,29 +512,34 @@ export function useCombatSpotlights({
     markedSlotIdx,
     hazardSlotIdx,
     specialSlotIdx,
-    firstPassiveId,
+    passiveIds.length,
   ]);
 
   const replayRelevantCombatGuide = useCallback(() => {
-    if (!spotlight) return;
-    if (run.parry) {
-      spotlight.triggerTour('combat_counter_bar', { force: true, speaker: run.fighter });
-      return;
-    }
-    if (snareSlotIdx >= 0) {
-      spotlight.triggerTour('combat_snare_card', { force: true, speaker: run.fighter });
-      return;
-    }
-    if (markedSlotIdx >= 0) {
-      spotlight.triggerTour('combat_marked_cards', { force: true, speaker: run.fighter });
-      return;
-    }
-    if (run.weapons.length > 0) {
-      spotlight.triggerTour('combat_weapon_belt', { force: true, speaker: run.fighter });
-      return;
-    }
-    spotlight.triggerTour('combat_first_battle', { force: true, speaker: run.fighter });
-  }, [spotlight, run.parry, run.fighter, run.weapons.length, snareSlotIdx, markedSlotIdx]);
+    if (!triggerTour) return;
+    const tourId = pickRelevantCombatTour({
+      parryPhase: run.parry?.phase ?? null,
+      parryCounterKind: run.parry?.spec.counter.kind ?? null,
+      surgeActive: Boolean(run.surge?.active),
+      hasEvolvedWeapon: Boolean(evolvedWeaponId),
+      hasSnare: snareSlotIdx >= 0,
+      hasHazard: hazardSlotIdx >= 0,
+      hasMarked: markedSlotIdx >= 0,
+      hasWeapons: run.weapons.length > 0,
+    });
+    triggerTour(tourId, { force: true, speaker: run.fighter });
+  }, [
+    triggerTour,
+    run.parry?.phase,
+    run.parry?.spec.counter.kind,
+    run.surge?.active,
+    run.fighter,
+    run.weapons.length,
+    evolvedWeaponId,
+    snareSlotIdx,
+    hazardSlotIdx,
+    markedSlotIdx,
+  ]);
 
   return {
     spotlightFrozen: Boolean(spotlight?.isActive),

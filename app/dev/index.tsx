@@ -10,6 +10,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { router } from 'expo-router';
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
+import { SPOTLIGHT_CATALOG } from '@/spotlight/catalog';
 import {
   countActiveDevOverrides,
   getDevOverrides,
@@ -99,7 +100,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     title: 'Spotlight Coach Studio',
     route: '/dev/spotlight',
     icon: 'lorc/light-bulb',
-    blurb: 'Preview all 40 guided spotlights, combat top-left freezes, menu bottom-right dialogues, and interactive pointing-hand steps.',
+    blurb: `Preview all ${SPOTLIGHT_CATALOG.length} guided spotlights, combat top-left freezes, menu bottom-right dialogues, and interactive pointing-hand steps.`,
   },
 ];
 

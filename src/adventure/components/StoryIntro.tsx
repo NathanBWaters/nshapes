@@ -854,9 +854,6 @@ const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }>
                 <GoldenKeyArt size={34} />
               </View>
             </View>
-            <View style={st.heroYouBadge}>
-              <Text style={st.heroYouBadgeText}>YOU · {fighter.toUpperCase()}</Text>
-            </View>
           </View>
         </Rise>
       </View>

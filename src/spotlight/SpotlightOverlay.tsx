@@ -127,7 +127,7 @@ const SpotlightFocusRing: React.FC<{
 
   const outerGlowStyle = useAnimatedStyle(() => ({
     opacity: isInteractive ? 0.52 + pulse.value * 0.42 : 0.32 + pulse.value * 0.3,
-    transform: [{ scale: enterS.value * (1 + pulse.value * 0.025) }],
+    transform: [{ scale: enterS.value }],
   }));
 
   return (
@@ -171,6 +171,7 @@ export const SpotlightOverlay: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
   const [nudgeTap, setNudgeTap] = useState(false);
+  const [dialogueHeight, setDialogueHeight] = useState(0);
   const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const session = spotlight?.session ?? null;
@@ -223,7 +224,7 @@ export const SpotlightOverlay: React.FC = () => {
       setRenderedSession(session);
       setExiting(false);
 
-      const stepKey = `${session.tour.id}::${session.stepIndex}`;
+      const stepKey = `${session.tour.id}::${session.step.stepId}`;
       const isFreshOpen = prevStepKey.current === '' || !prevStepKey.current.startsWith(`${session.tour.id}::`);
       prevStepKey.current = stepKey;
 
@@ -415,9 +416,11 @@ export const SpotlightOverlay: React.FC = () => {
   const dock = useMemo(
     () =>
       activeSession
-        ? resolveDialogueDock(activeSession.speakerPosition, resolvedHole, screen, insets)
+        ? resolveDialogueDock(activeSession.speakerPosition, resolvedHole, screen, insets, {
+            cardHeight: dialogueHeight > 40 ? dialogueHeight : undefined,
+          })
         : null,
-    [activeSession, resolvedHole, screen, insets]
+    [activeSession, resolvedHole, screen, insets, dialogueHeight]
   );
 
   const isTapTarget = activeSession?.step.interaction === 'tap-target' && Boolean(resolvedHole);
@@ -436,7 +439,10 @@ export const SpotlightOverlay: React.FC = () => {
 
   const voice = companionVoice(activeSession.speaker);
   const { step, stepIndex, totalSteps, isFirst, isLast } = activeSession;
-  const ctaLabel = step.ctaLabel ?? (isLast ? 'Got it!' : 'Next');
+  const ctaLabel =
+    isLast && (!step.ctaLabel || step.ctaLabel === 'Next')
+      ? 'Got it!'
+      : (step.ctaLabel ?? 'Next');
   const speakerShort = SHORT_SPEAKER_NAME[activeSession.speaker] ?? activeSession.speaker;
 
   const handleScrimPress = () => {
@@ -450,30 +456,45 @@ export const SpotlightOverlay: React.FC = () => {
     spotlight.next();
   };
 
+  const dockAlign =
+    dock.horizontal === 'left'
+      ? 'flex-start'
+      : dock.horizontal === 'right'
+        ? 'flex-end'
+        : 'center';
   const dockStyle =
     dock.vertical === 'top'
-      ? { top: dock.edgeOffset }
-      : { bottom: dock.edgeOffset };
+      ? { top: dock.edgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' }
+      : { bottom: dock.edgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' };
 
   const titleFontSize = scaleText(16, textScale);
   const bodyFontSize = scaleText(13.5, textScale);
   const compactPhone = screen.width < 350;
+  const compactFooter = compactPhone || Boolean(dock.maxWidth && dock.maxWidth < 340);
   const avatarSize = compactPhone ? 48 : 56;
+  const avatarFrameSize = avatarSize + 4;
 
   const avatarNode = (
     <Animated.View
       testID={`spotlight-speaker-${dock.avatarSide}`}
       style={[st.avatarWrap, nodAnim]}
     >
-      <View style={st.avatarFrame}>
-        <LivingBreath seedKey={`spotlight-${activeSession.speaker}`} size={avatarSize}>
+      <View
+        testID="spotlight-avatar-circle"
+        style={[st.avatarFrame, { width: avatarFrameSize, height: avatarFrameSize }]}
+      >
+        <LivingBreath
+          seedKey={`spotlight-${activeSession.speaker}`}
+          size={avatarSize}
+          amplitude={0.022}
+        >
           <FighterAvatar
             character={activeSession.speaker}
             size={avatarSize}
             mood={step.mood ?? 'curious'}
             animate={false}
             lightweight
-            framed
+            closeup="face"
           />
         </LivingBreath>
       </View>
@@ -562,8 +583,15 @@ export const SpotlightOverlay: React.FC = () => {
         style={[st.dockWrap, dockStyle, cardAnim]}
       >
         <View
+          onLayout={e => {
+            const h = Math.ceil(e.nativeEvent.layout.height);
+            if (h > 40 && Math.abs(h - dialogueHeight) > 2) {
+              setDialogueHeight(h);
+            }
+          }}
           style={[
             st.dialogueRow,
+            dock.maxWidth ? { maxWidth: dock.maxWidth } : null,
             dock.vertical === 'top' && st.dialogueRowTop,
             dock.avatarSide === 'right' && st.dialogueRowRight,
           ]}
@@ -636,17 +664,19 @@ export const SpotlightOverlay: React.FC = () => {
               ) : null}
 
               {/* Footer controls */}
-              <View style={st.footerRow}>
+              <View style={[st.footerRow, compactFooter && st.footerRowCompact]}>
                 <TouchableOpacity
                   testID="spotlight-exit-all"
                   onPress={spotlight.exitAllTutorials}
                   hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  style={st.exitAllBtn}
+                  style={[st.exitAllBtn, compactFooter && st.exitAllBtnCompact]}
                   activeOpacity={0.75}
                   accessibilityRole="button"
                   accessibilityLabel="Exit tutorials completely"
                 >
-                  <Text style={st.exitAllText}>Exit guides</Text>
+                  <Text style={[st.exitAllText, compactFooter && st.exitAllTextCompact]} numberOfLines={1}>
+                    Exit guides
+                  </Text>
                 </TouchableOpacity>
 
                 <View style={st.ctaGroup}>
@@ -654,21 +684,27 @@ export const SpotlightOverlay: React.FC = () => {
                     <TouchableOpacity
                       testID="spotlight-back"
                       onPress={spotlight.back}
-                      style={st.backBtn}
+                      style={[st.backBtn, compactFooter && st.backBtnCompact]}
                       activeOpacity={0.8}
                       accessibilityRole="button"
                       accessibilityLabel="Previous step"
                     >
-                      <Text style={st.backBtnText}>Back</Text>
+                      <Text style={st.backBtnText} numberOfLines={1}>
+                        Back
+                      </Text>
                     </TouchableOpacity>
                   ) : null}
 
                   {isTapTarget ? (
                     <View
                       testID="spotlight-tap-prompt"
-                      style={[st.tapPromptPill, nudgeTap && st.tapPromptNudge]}
+                      style={[
+                        st.tapPromptPill,
+                        compactFooter && st.tapPromptPillCompact,
+                        nudgeTap && st.tapPromptNudge,
+                      ]}
                     >
-                      <Icon name="lorc/archery-target" size={12} color={CARD_BORDER} noShadow />
+                      <Icon name="lorc/archery-target" size={12} color={GOLD} noShadow />
                       <Text style={st.tapPromptText} numberOfLines={1}>
                         {nudgeTap ? 'Tap lit spot!' : 'Tap it!'}
                       </Text>
@@ -677,12 +713,14 @@ export const SpotlightOverlay: React.FC = () => {
                     <TouchableOpacity
                       testID="spotlight-next"
                       onPress={spotlight.next}
-                      style={st.nextBtn}
+                      style={[st.nextBtn, compactFooter && st.nextBtnCompact]}
                       activeOpacity={0.85}
                       accessibilityRole="button"
                       accessibilityLabel={ctaLabel}
                     >
-                      <Text style={st.nextBtnText}>{ctaLabel}</Text>
+                      <Text style={st.nextBtnText} numberOfLines={1}>
+                        {ctaLabel}
+                      </Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -815,8 +853,10 @@ const st = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 2.5,
     borderColor: GOLD,
-    backgroundColor: CARD_BG,
-    padding: 2,
+    backgroundColor: COLORS.paperBeige,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   speakerTag: {
     minWidth: 64,
@@ -925,13 +965,17 @@ const st = StyleSheet.create({
   },
   footerRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
     marginTop: 2,
   },
+  footerRowCompact: {
+    gap: 4,
+  },
   exitAllBtn: {
+    flexShrink: 1,
     paddingVertical: 5,
     paddingHorizontal: 7,
     borderRadius: 999,
@@ -939,16 +983,23 @@ const st = StyleSheet.create({
     borderColor: 'rgba(246, 243, 234, 0.24)',
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
+  exitAllBtnCompact: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
   exitAllText: {
     fontSize: 10.5,
     fontWeight: '800',
     color: TEXT_EXIT,
   },
+  exitAllTextCompact: {
+    fontSize: 9.5,
+  },
   ctaGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    flexShrink: 1,
+    flexShrink: 0,
   },
   backBtn: {
     paddingHorizontal: 9,
@@ -957,6 +1008,10 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.25)',
     backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  backBtnCompact: {
+    paddingHorizontal: 7,
+    paddingVertical: 6,
   },
   backBtnText: {
     fontSize: 11.5,
@@ -972,6 +1027,10 @@ const st = StyleSheet.create({
     borderColor: CARD_BORDER,
     backgroundColor: GOLD,
   },
+  nextBtnCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
   nextBtnText: {
     fontSize: 12,
     fontWeight: '900',
@@ -983,20 +1042,27 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 9,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: GOLD,
+    backgroundColor: 'rgba(255, 222, 0, 0.12)',
     borderWidth: 1.5,
-    borderColor: CARD_BORDER,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 222, 0, 0.72)',
+  },
+  tapPromptPillCompact: {
+    paddingHorizontal: 7,
+    paddingVertical: 4,
   },
   tapPromptNudge: {
+    backgroundColor: 'rgba(255, 222, 0, 0.24)',
+    borderColor: GOLD,
     transform: [{ scale: SCALE.pop }],
   },
   tapPromptText: {
     flexShrink: 1,
     fontSize: 11,
-    fontWeight: '900',
-    color: CARD_BORDER,
+    fontWeight: '800',
+    color: GOLD,
   },
   helpBtn: {
     flexDirection: 'row',

@@ -6,7 +6,7 @@
  * `SynergySummaryChips`, `SkillNodeRow`) and Adventure's
  * `UPGRADES` table.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
 import { useColorblind } from '@/utils/cardColors';
@@ -27,7 +27,7 @@ import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import Icon from '@/components/Icon';
 import { sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
-import { ASCENSION_DESCRIPTIONS } from '../data/ascensions';
+import { formatAscensionDescription } from '../data/displayCopy';
 import { getSummitDailyMutator } from '../data/dailyModifiers';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
@@ -75,21 +75,32 @@ const SpireBuildModal: React.FC<Props> = ({
   const heavyTier = run.upgrades?.heavy_hitter ?? 0;
   const bonusDmg = heavyTier > 0 ? (getUpgrade('heavy_hitter').bonusDamage?.(heavyTier) ?? heavyTier) : 0;
   const bonusClock = (run.upgrades?.hourglass ?? 0) * 8;
+  const buildScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
 
   useEffect(() => {
-    if (!spotlight || !visible) return;
+    if (!visible) {
+      dismissTransient?.();
+      return;
+    }
+    if (!triggerTour) return;
     const t = setTimeout(() => {
-      spotlight.triggerTour('spire_build_evolutions', { speaker: run.fighter });
+      triggerTour('spire_build_evolutions', { speaker: run.fighter });
     }, 360);
     return () => clearTimeout(t);
-  }, [spotlight, visible, run.fighter]);
+  }, [triggerTour, dismissTransient, visible, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   return (
     <SpireModalShell
       visible={visible}
       onClose={onClose}
-      backdropLabel="Close build inspector"
+      backdropLabel="Close gear inspector"
       overlayStyle={st.overlay}
       sheetStyle={st.sheet}
       sheetTestID="spire-build-modal"
@@ -99,7 +110,7 @@ const SpireBuildModal: React.FC<Props> = ({
             <FighterAvatar character={run.fighter} size={44} health={run.hearts} maxHealth={run.maxHearts} animate={false} framed />
           </SpireLightweightBreath>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Eyebrow text={`Summit Build · Seed ${run.seed}`} />
+            <Eyebrow text={`YOUR GEAR · Seed ${run.seed}`} />
             <Text style={st.title} numberOfLines={1}>{run.fighter}</Text>
             <Text style={st.sub}>
               ♥ {run.hearts}/{run.maxHearts} · {run.coins}¢ · +{bonusDmg} dmg · +{bonusClock}s clock
@@ -123,7 +134,7 @@ const SpireBuildModal: React.FC<Props> = ({
         </View>
       }
     >
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={buildScrollRef} contentContainerStyle={st.body}>
         {/* Passives */}
         <SpireStaggerItem index={0} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
           <Text style={st.section}>PASSIVES</Text>
@@ -142,66 +153,67 @@ const SpireBuildModal: React.FC<Props> = ({
               </View>
             )}
           </View>
-          <SpotlightTarget id="spire:build-belt">
-          <View style={st.weaponGrid}>
-            {weapons.map((w, i) => (
-              <WeaponChip
-                key={`${w.id}-${i}`}
-                testID={`spire-build-weapon-${w.id}`}
-                weapon={w}
-                level={builds[w.id]?.level ?? 1}
-                active={focusedWeapon?.id === w.id}
-                onPress={() => setSelectedWeaponId(w.id)}
-              />
-            ))}
-          </View>
-          </SpotlightTarget>
-          {onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
-            <View style={st.reorderRow}>
-              <Text style={st.reorderLabel}>
-                Slot {focusedIdx + 1}/{weapons.length} · {focusedWeapon.name}
-              </Text>
-              <View style={st.reorderBtns}>
-                <SpireTactilePressable
-                  testID="spire-build-move-left"
-                  small
-                  disabled={focusedIdx === 0}
-                  onPress={() => onReorderWeapon(focusedIdx, focusedIdx - 1)}
-                  style={[st.moveBtn, focusedIdx === 0 && { opacity: 0.35 }]}
-                >
-                  <Text style={st.moveBtnText}>◀ Left</Text>
-                </SpireTactilePressable>
-                <SpireTactilePressable
-                  testID="spire-build-move-right"
-                  small
-                  disabled={focusedIdx === weapons.length - 1}
-                  onPress={() => onReorderWeapon(focusedIdx, focusedIdx + 1)}
-                  style={[st.moveBtn, focusedIdx === weapons.length - 1 && { opacity: 0.35 }]}
-                >
-                  <Text style={st.moveBtnText}>Right ▶</Text>
-                </SpireTactilePressable>
+          <SpotlightTarget id="spire:build-belt" scrollRef={buildScrollRef}>
+            <View style={{ gap: 8 }}>
+              <View style={st.weaponGrid}>
+                {weapons.map((w, i) => (
+                  <WeaponChip
+                    key={`${w.id}-${i}`}
+                    testID={`spire-build-weapon-${w.id}`}
+                    weapon={w}
+                    level={builds[w.id]?.level ?? 1}
+                    active={focusedWeapon?.id === w.id}
+                    onPress={() => setSelectedWeaponId(w.id)}
+                  />
+                ))}
               </View>
+              {onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
+                <View style={st.reorderRow}>
+                  <Text style={st.reorderLabel}>
+                    Slot {focusedIdx + 1}/{weapons.length} · {focusedWeapon.name}
+                  </Text>
+                  <View style={st.reorderBtns}>
+                    <SpireTactilePressable
+                      testID="spire-build-move-left"
+                      small
+                      disabled={focusedIdx === 0}
+                      onPress={() => onReorderWeapon(focusedIdx, focusedIdx - 1)}
+                      style={[st.moveBtn, focusedIdx === 0 && { opacity: 0.35 }]}
+                    >
+                      <Text style={st.moveBtnText}>◀ Left</Text>
+                    </SpireTactilePressable>
+                    <SpireTactilePressable
+                      testID="spire-build-move-right"
+                      small
+                      disabled={focusedIdx === weapons.length - 1}
+                      onPress={() => onReorderWeapon(focusedIdx, focusedIdx + 1)}
+                      style={[st.moveBtn, focusedIdx === weapons.length - 1 && { opacity: 0.35 }]}
+                    >
+                      <Text style={st.moveBtnText}>Right ▶</Text>
+                    </SpireTactilePressable>
+                  </View>
+                </View>
+              )}
             </View>
-          )}
+          </SpotlightTarget>
         </SpireStaggerItem>
         {focusedWeapon && (
           <SpireStaggerItem index={2} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10}>
-            <SpotlightTarget id="spire:build-evos">
             <SpireCrossfadeSwap swapKey={focusedWeapon.id}>
               <WeaponExplainer
                 weapon={focusedWeapon}
                 build={builds[focusedWeapon.id]}
-                defaultOpen
                 evolutionMode={onSelectEvolution ? 'select' : 'preview'}
                 allEvolutionsUnlocked
                 showEvolutionsWhenClosed
                 equippedEvolutionId={equippedEvos[focusedWeapon.id]}
                 beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
                 evolutionLabTier={labTier}
+                evolutionSpotlightId="spire:build-evos"
+                evolutionScrollRef={buildScrollRef}
                 onSelectEvolution={onSelectEvolution}
               />
             </SpireCrossfadeSwap>
-            </SpotlightTarget>
           </SpireStaggerItem>
         )}
 
@@ -273,9 +285,9 @@ const SpireBuildModal: React.FC<Props> = ({
           <>
             <Text style={st.section}>ASCENSION {run.ascension} ACTIVE RULES</Text>
             <View style={st.cardGroup}>
-              {ASCENSION_DESCRIPTIONS.slice(1, run.ascension + 1).map((d, idx) => (
+              {Array.from({ length: run.ascension }, (_, idx) => (
                 <Text key={idx} style={st.ascLine}>
-                  • A{idx + 1}: {d}
+                  • A{idx + 1}: {formatAscensionDescription(idx + 1)}
                 </Text>
               ))}
             </View>

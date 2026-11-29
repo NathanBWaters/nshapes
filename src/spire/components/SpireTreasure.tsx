@@ -228,75 +228,79 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
                   <SpotlightHelpButton tourId="spire_treasure_vault" compact testID="spire-treasure-help-btn" />
                 </View>
 
-                {w && (
-                  <SpireStaggerItem index={0} count={3} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
-                    <View style={{ gap: 10 }}>
-                      <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>
-                      <WeaponOfferRow
-                        testID="spire-treasure-weapon"
-                        weapon={w}
-                        level={treasure.weaponOffer.level}
-                        badges={badges.length > 0 ? badges : undefined}
-                        focused
-                        onPress={handleWeaponAction}
-                        right={
-                          <Btn
-                            testID="spire-treasure-weapon-btn"
-                            small
-                            label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Claim'}
-                            onPress={handleWeaponAction}
-                          />
-                        }
-                      />
-                      </SpotlightTarget>
-                      {needsSwap && (
-                        <SpireSwapPicker
-                          visible={swapping}
-                          run={run}
-                          incomingWeaponId={treasure.weaponOffer.weaponId}
-                          incomingLevel={treasure.weaponOffer.level}
-                          testIDPrefix="spire-treasure-swap"
-                          onConfirmSwap={dropId => {
-                            band.cue('weaponGet');
-                            setSwapping(false);
-                            onClaim('weapon', dropId);
-                          }}
-                          onCancel={() => {
-                            sfx('click');
-                            setSwapping(false);
-                          }}
+                <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>
+                  <View style={{ gap: 10 }}>
+                    {w && (
+                      <SpireStaggerItem index={0} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                        <WeaponOfferRow
+                          testID="spire-treasure-weapon"
+                          weapon={w}
+                          level={treasure.weaponOffer.level}
+                          badges={badges.length > 0 ? badges : undefined}
+                          focused
+                          onPress={handleWeaponAction}
+                          right={
+                            <Btn
+                              testID="spire-treasure-weapon-btn"
+                              small
+                              label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Claim'}
+                              onPress={handleWeaponAction}
+                            />
+                          }
                         />
-                      )}
-                      <WeaponExplainer
-                        weapon={w}
-                        build={{ level: treasure.weaponOffer.level, tuning: {} }}
-                        evolutionMode="preview"
-                        allEvolutionsUnlocked
-                        beltSynergyIds={beltSynergyAttrSet(run.weapons, treasure.weaponOffer.weaponId)}
-                        evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
-                      />
-                    </View>
-                  </SpireStaggerItem>
+                      </SpireStaggerItem>
+                    )}
+
+                    <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                      <SpireTactilePressable
+                        testID="spire-treasure-coins"
+                        onPress={() => {
+                          band.cue('coinRoll', { amount: 14 });
+                          setDoubledCoins(true);
+                          playChestPop();
+                          onClaim('coins');
+                        }}
+                        style={[st.choice, { borderColor: '#B45309', backgroundColor: '#FFFBEB' }]}
+                      >
+                        <Icon name="delapouite/coins-pile" size={26} color="#B45309" />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={st.choiceTitle}>Double Coin Hoard (+{extraCoins}¢ extra)</Text>
+                          <Text style={st.choiceSub}>Walk out with {treasure.coins + extraCoins}¢ total for the next Shop.</Text>
+                        </View>
+                      </SpireTactilePressable>
+                    </SpireStaggerItem>
+                  </View>
+                </SpotlightTarget>
+
+                {w && needsSwap && (
+                  <SpireSwapPicker
+                    visible={swapping}
+                    run={run}
+                    incomingWeaponId={treasure.weaponOffer.weaponId}
+                    incomingLevel={treasure.weaponOffer.level}
+                    testIDPrefix="spire-treasure-swap"
+                    onConfirmSwap={dropId => {
+                      band.cue('weaponGet');
+                      setSwapping(false);
+                      onClaim('weapon', dropId);
+                    }}
+                    onCancel={() => {
+                      sfx('click');
+                      setSwapping(false);
+                    }}
+                  />
                 )}
 
-                <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
-                  <SpireTactilePressable
-                    testID="spire-treasure-coins"
-                    onPress={() => {
-                      band.cue('coinRoll', { amount: 14 });
-                      setDoubledCoins(true);
-                      playChestPop();
-                      onClaim('coins');
-                    }}
-                    style={[st.choice, { borderColor: '#B45309', backgroundColor: '#FFFBEB' }]}
-                  >
-                    <Icon name="delapouite/coins-pile" size={26} color="#B45309" />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={st.choiceTitle}>Double Gold Hoard (+{extraCoins}¢ extra)</Text>
-                      <Text style={st.choiceSub}>Walk out with {treasure.coins + extraCoins}¢ total for the next Shop.</Text>
-                    </View>
-                  </SpireTactilePressable>
-                </SpireStaggerItem>
+                {w && (
+                  <WeaponExplainer
+                    weapon={w}
+                    build={{ level: treasure.weaponOffer.level, tuning: {} }}
+                    evolutionMode="preview"
+                    allEvolutionsUnlocked
+                    beltSynergyIds={beltSynergyAttrSet(run.weapons, treasure.weaponOffer.weaponId)}
+                    evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
+                  />
+                )}
               </View>
             )}
           </SpireCrossfadeSwap>

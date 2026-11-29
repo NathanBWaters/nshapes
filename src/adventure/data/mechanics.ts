@@ -38,7 +38,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     lessons: [
       {
         title: 'Check Shape, then Color',
-        body: ['Every card starts with two features: a Shape (triangle, circle, bolt) and a Color (orange, blue, pink).', 'Check Shape by itself, then Color by itself.'],
+        body: ['Every card starts with two traits: a Shape (triangle, circle, bolt) and a Color (orange, blue, pink).', 'Check Shape by itself, then Color by itself.'],
         demo: {
           type: 'set', attributes: ['shape', 'color'], valid: true, caption: 'Three different shapes, three different colors: a Set!',
           cards: [
@@ -62,7 +62,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       },
       {
         title: 'Never two alike and one odd',
-        body: ['If 2 cards match on a feature and the 3rd does not, it is not a Set.', 'Here 2 are orange and 1 is blue. The shapes are fine, but Color breaks it.'],
+        body: ['If 2 cards match on a trait and the 3rd does not, it is not a Set.', 'Here 2 are orange and 1 is blue. The shapes are fine, but Color breaks it.'],
         demo: {
           type: 'set', attributes: ['shape', 'color'], valid: false, caption: '2 orange + 1 blue: color breaks it',
           cards: [
@@ -108,10 +108,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'feature',
     enables: 'hearts',
     title: 'Hearts',
-    tagline: 'You start every battle with 3 Hearts — they refill every fight. A wrong match costs 1 Heart.',
+    tagline: '3 Hearts each battle — wrong matches cost 1 Heart.',
     coach: '2 alike + 1 odd is never a Set. Now a wrong match costs 1 Heart!',
     body: [
-      'You start every battle with 3 Hearts, and they refill to full before every fight. A wrong match costs 1 Heart.',
+      'Your 3 Hearts refill to full before every fight. A wrong match costs 1 Heart, and running out ends the attempt.',
       'Your new Blast Powder triggers automatically when you match. Make 2 all-orange Sets for the third star.',
     ],
     fightTips: [
@@ -160,16 +160,16 @@ export const MECHANICS: Record<string, MechanicDef> = {
   attr_number: {
     id: 'attr_number',
     kind: 'rule',
-    title: 'New Feature: Number',
+    title: 'New Trait: Number',
     tagline: 'Cards now show 1, 2, or 3 shapes. Check Color, Shape, AND Number: each all the same or all different!',
     coach: 'Check Color, Shape, and Number: all the same, or 1-2-3!',
     body: [
-      'Cards now have 3 features: Color, Shape, and Number (1, 2, or 3 shapes per card).',
-      'For all three features, your 3 cards must be all the same or all different (all 1s, all 2s, all 3s, or 1-2-3).',
+      'Cards now have 3 traits: Color, Shape, and Number (1, 2, or 3 shapes per card).',
+      'For all three traits, your 3 cards must be all the same or all different (all 1s, all 2s, all 3s, or 1-2-3).',
       'Make 2 Sets with 1, 2, and 3 shapes for the third star.',
     ],
     fightTips: [
-      { title: 'Check all 3 features', text: 'Color, Shape, and Number must each be all the same or all different. Make 2 Sets with 1, 2, and 3 shapes for the third star.', anchor: 'bottom' },
+      { title: 'Check all 3 traits', text: 'Color, Shape, and Number must each be all the same or all different. Make 2 Sets with 1, 2, and 3 shapes for the third star.', anchor: 'bottom' },
     ],
     icon: 'lorc/cycle',
     demo: {
@@ -200,7 +200,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           { shape: 'squiggle', color: 'purple', number: 2, shading: 'solid' },
           { shape: 'squiggle', color: 'purple', number: 3, shading: 'solid' },
         ],
-        explain: 'Same shape, same color, and 1, 2, 3 are all different. All three features pass!',
+        explain: 'Same shape, same color, and 1, 2, 3 are all different. All three traits pass!',
       },
     ],
   },
@@ -264,10 +264,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Your weapons trigger automatically when you match!',
     body: [
       'You keep every weapon you unlock! Bring up to 3 on your Weapon Belt — they trigger automatically whenever you match.',
-      'Swap which weapons you carry anytime before battle or at Camp. Make 1 all-bolt Set for the third star.',
+      'Swap which weapons you carry anytime before battle or at Camp. Boss victories later expand your belt even further.',
     ],
     fightTips: [
-      { title: 'Weapons trigger automatically', text: 'No extra buttons to press — your weapons fire on their own when you match. Make 1 all-bolt Set for the third star.', anchor: 'bottom' },
+      { title: 'Weapons trigger automatically', text: 'No extra buttons to press — your equipped weapons fire on their own when you match.', anchor: 'bottom' },
     ],
     icon: 'lorc/gems',
     demo: { type: 'icons', items: [{ icon: 'lorc/gems', label: 'Keep forever' }, { icon: 'lorc/gear-hammer', label: 'Bring 3' }, { icon: 'lorc/crossed-swords', label: 'Auto-triggers' }] },
@@ -333,18 +333,18 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Sets drop coins now. Gold cards pay extra.',
     coach: 'Sets drop coins now. Gold cards pay extra!',
     body: [
-      'Matched cards drop coins now, and gold +3 cards pay extra.',
-      'Spend coins at Camp on Workshop upgrades that last.',
+      'Matched cards drop coins now. Gold +3¢ cards pay extra (and Golden Mole drops gleaming +2¢ cards on 1-8).',
+      'Spend coins at Camp on Workshop upgrades and weapon tuning — every coin refunds 100% anytime.',
     ],
     fightTips: [
-      { title: 'Coin drops', text: 'Cards with a gold +3 badge drop extra coins when you match them. Your coin total is up here.', anchor: 'top' },
+      { title: 'Coin drops', text: 'Gold cards (+3¢, or +2¢ gleaming from Golden Mole) drop extra coins when matched. Your coin total is up here.', anchor: 'top' },
     ],
     icon: 'lorc/crown-coin',
     demo: {
       type: 'set',
       attributes: ['shape', 'color', 'number'],
       valid: true,
-      caption: 'Golden cards pay +3 coins',
+      caption: 'Gold cards pay +3 coins (Golden Mole gleams for +2¢)',
       cards: [
         { shape: 'diamond', color: 'green', number: 2, shading: 'solid', modifiers: { bonusMoney: 3 } },
         { shape: 'diamond', color: 'green', number: 1, shading: 'solid' },
@@ -375,7 +375,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Leave the snared card. Match the one it points at.',
     coach: 'Leave the snared card. Match where its arrow points.',
     body: [
-      'A snared card shows an arrow in its corner, pointing at a neighbour.',
+      'A snared card shows an arrow in its corner, pointing at a neighbor.',
       'Matching the snared card itself still scores, but costs a heart. Match the card its arrow points at instead to defuse the snare for +8 base damage.',
     ],
     fightTips: [
@@ -748,10 +748,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'final_boss',
     kind: 'threat',
     title: 'The Hydra',
-    tagline: 'Three heads. Everything you\'ve learned, all at once.',
-    body: ['Three heads, one after another: bombs, countdowns, hidden cards, time theft, and instant death if you stop matching. Both traps are back too.', 'Bring your best build. The third star wants a single hit of 20 or more.'],
+    tagline: 'Three heads. Shifting traits, bombs, countdowns, and Heavy Slams.',
+    body: ['Three heads, one after another: Head I shifts traits every 10s with 14s countdowns; Head II plants 12s bombs and rapid Parries; Head III combines 12s trait shifts, 12s countdowns, and a 30s Heavy Slam (−2 ♥).', 'Bring your best build. The third star wants a single hit of 20 or more.'],
     icon: 'lorc/hydra',
-    demo: { type: 'icons', items: [{ icon: 'lorc/time-bomb', label: 'Bombs' }, { icon: 'caro-asercion/barn-owl', label: 'Hidden' }, { icon: 'lorc/stopwatch', label: 'Countdown' }] },
+    demo: { type: 'icons', items: [{ icon: 'darkzaitzev/chameleon-glyph', label: 'Trait Shifts' }, { icon: 'lorc/time-bomb', label: '12s Bombs' }, { icon: 'lorc/stopwatch', label: 'Heavy Slam' }] },
   },
   polar: {
     id: 'polar', kind: 'threat', title: 'Polar Guardian',
@@ -762,38 +762,38 @@ export const MECHANICS: Record<string, MechanicDef> = {
   },
   one_eyed: {
     id: 'one_eyed', kind: 'threat', title: 'The Glare',
-    tagline: 'No hints, shifting traits, ticking bombs.',
-    body: ['One-Eyed Terror switches off hints and shifts traits on random cards every 12 seconds.', 'Pelican\'s Keen Eye still glows, and Rainbows still freeze. Land 3 Rainbows for the third star.'],
+    tagline: 'Gaze Drain countdowns, shifting traits, and weaker hint weapons.',
+    body: ['One-Eyed Terror marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work, and Pelican’s Keen Eye still glows. Land 3 Rainbows for the third star.'],
     icon: 'lorc/cyclops',
-    demo: { type: 'icons', items: [{ icon: 'lorc/light-bulb', label: 'No hints' }, { icon: 'darkzaitzev/chameleon-glyph', label: 'Shifts' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '10s Gaze Drain' }, { icon: 'darkzaitzev/chameleon-glyph', label: '12s Shifts' }] },
   },
   feral: {
     id: 'feral', kind: 'threat', title: 'Feral Fangs',
     tagline: 'Duds, armor and a shrinking board.',
-    body: ['Feral Fangs drops duds, armors one card, and steals a card every 12 seconds. Snares cover the rest.', 'Break the armored card before 5 cards are gone for the third star.'],
+    body: ['Feral Fangs deals 10% duds, armors one card (3 hits to crack), and removes a card every 12 seconds.', 'Break the armored card before 5 cards are gone for the third star.'],
     icon: 'lorc/bestial-fangs',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Duds' }, { icon: 'lorc/turtle-shell', label: 'Armor' }, { icon: 'caro-asercion/mole', label: '−1 card / 12s' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: '10% Duds' }, { icon: 'lorc/turtle-shell', label: 'Armor (3 hits)' }, { icon: 'caro-asercion/mole', label: '−1 card / 12s' }] },
   },
   kraken: {
-    id: 'kraken', kind: 'threat', title: 'Drowned Gear',
-    tagline: 'Every weapon works half as well.',
-    body: ['Kraken\'s Grasp shuffles the board, steals cards, drops duds, and halves every weapon you carry.', 'Your passives, skill nodes and evolutions are untouched. Trigger 3 evolutions for the third star.'],
+    id: 'kraken', kind: 'threat', title: 'Tentacle Lock',
+    tagline: 'Wraps one weapon type every 18s — match the locked card to snap it!',
+    body: ['Kraken’s Grasp wraps 1 random weapon type every 18s (halving its procs) and marks a 12-second countdown card, while shuffling the board every 16s.', 'Match the marked card to snap the tentacle for ×1.5 damage! Trigger 3 evolutions for the third star.'],
     icon: 'delapouite/kraken-tentacle',
-    demo: { type: 'icons', items: [{ icon: 'lorc/gear-hammer', label: 'Weapons −50%' }, { icon: 'lorc/cycle', label: 'Shuffles' }, { icon: 'lorc/crystal-shine', label: 'Evolve ×3' }] },
+    demo: { type: 'icons', items: [{ icon: 'delapouite/kraken-tentacle', label: 'Tentacle Lock' }, { icon: 'lorc/cycle', label: '16s Shuffle' }, { icon: 'lorc/crystal-shine', label: 'Evolve ×3' }] },
   },
   world_eater: {
     id: 'world_eater', kind: 'threat', title: 'World Eater',
     tagline: 'The board is being eaten.',
-    body: ['World Eater swallows 2 extra cards per Set and more every 10 seconds. The clock runs 50% faster, and 25 seconds without a Set ends the fight.', 'Grow the board, re-deal it, and keep defusing: 5 traps for the third star.'],
+    body: ['World Eater swallows 2 extra cards per Set (3 on a mistake) and removes another every 10 seconds, with a 50% faster clock and a 25-second Heavy Slam (−2 ♥).', 'Grow the board and play clean: win with 4+ cards remaining and 0 mistakes for the third star.'],
     icon: 'lorc/daemon-skull',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: '−2 cards / Set' }, { icon: 'lorc/stopwatch', label: 'Fast clock' }, { icon: 'lorc/wolf-trap', label: 'Defuse ×5' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: '−2 cards / Set' }, { icon: 'lorc/stopwatch', label: '+50% clock' }, { icon: 'lorc/broken-heart', label: '25s Slam −2 ♥' }] },
   },
   porcupine: {
     id: 'porcupine', kind: 'threat', title: 'Needles',
     tagline: 'One wrong Set costs three cards.',
-    body: ['Merciless Porcupine removes 3 cards on every mistake and doubles damage both ways. 35 seconds without a Set is a knockout.', 'Play clean and keep moving. No mistakes for the third star.'],
+    body: ['Merciless Porcupine removes 3 cards on every mistake, doubles damage dealt and taken, and lands a Heavy Slam (−2 ♥) if you go 35 seconds without a Set.', 'Play clean and keep moving. No mistakes for the third star.'],
     icon: 'caro-asercion/porcupine',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Mistake: −3 cards' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/stopwatch', label: '35s idle = Defeat' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Mistake: −3 cards' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/stopwatch', label: '35s Slam −2 ♥' }] },
   },
 
   // ── Elite branches (optional, tougher foes) ────────────────────────────
@@ -820,10 +820,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
   },
   instant_death: {
     id: 'instant_death', kind: 'threat', title: 'No Hesitation',
-    tagline: 'Stop matching for 30 seconds and you are out.',
-    body: ['Raging Bear ends the fight on the spot if you go 30 seconds without a Set.', 'Mistakes cost 2 hearts, your Sets hit twice as hard, and the bear heals over time.'],
+    tagline: '30 seconds without a Set triggers a Heavy Slam (−2 ♥).',
+    body: ['Raging Bear lands a Heavy Slam (−2 ♥) if you go 30 seconds without a Set.', 'Mistakes cost 2 hearts, your Sets hit twice as hard, and the bear heals over time.'],
     icon: 'sparker/bear-face',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '30s idle = Defeat' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '30s Slam −2 ♥' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }] },
   },
   bomb_swarm: {
     id: 'bomb_swarm', kind: 'threat', title: 'Bomb Swarm',
@@ -841,10 +841,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
   },
   dragon: {
     id: 'dragon', kind: 'threat', title: 'Ancient Dragon',
-    tagline: 'Armor, shifting traits and a racing clock.',
-    body: ['Two armored cards. Traits shift every 8 seconds. The clock runs 40% faster. Mistakes cost 2 hearts.', 'Come back with a deeper skill tree.'],
+    tagline: 'Armored Dragon Scales, a 35% faster clock, and double damage.',
+    body: ['Two armored Dragon Scale cards (3 hits each). The clock runs 35% faster, and damage is doubled both ways (mistakes cost 2 hearts, Sets hit twice as hard).', 'Come back with a deeper skill tree.'],
     icon: 'lorc/dragon-head',
-    demo: { type: 'icons', items: [{ icon: 'lorc/turtle-shell', label: 'Armor' }, { icon: 'darkzaitzev/chameleon-glyph', label: 'Shifts' }, { icon: 'lorc/stopwatch', label: 'Fast clock' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/turtle-shell', label: '2 Armored (3 hits)' }, { icon: 'lorc/stopwatch', label: '+35% clock' }, { icon: 'lorc/broken-heart', label: '×2 damage' }] },
   },
   no_mercy: {
     id: 'no_mercy', kind: 'threat', title: 'No Mercy',
@@ -905,34 +905,34 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'fighter_healing', kind: 'fighter', title: 'Orange Tabby: Nine Lives & Scrappy',
     tagline: 'Low health is a weapon.',
     body: [
-      'Nine Lives: once per fight, a knockout leaves you on 1 heart instead.',
-      'Scrappy: every Set deals +2 base damage for each heart you are missing.',
+      'Nine Lives: start Wave 1 with a 1-hit Pounce Shield, and once per fight a knockout leaves you on 1 heart instead.',
+      'Scrappy: every Set deals +2 base damage, plus +3 more for each heart you are missing.',
       'Skill tree: a paw print. One side heals into blasts and lasers, the other turns a 1-heart Tabby into a wrecking ball.',
     ],
     icon: 'lorc/cat',
-    demo: { type: 'icons', items: [{ icon: 'lorc/broken-heart', label: '2 hearts down…' }, { icon: 'lorc/fist', label: '…+4 per Set' }, { icon: 'lorc/cat', label: 'Nine Lives' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/broken-heart', label: '2 hearts down…' }, { icon: 'lorc/fist', label: '…+8 per Set' }, { icon: 'lorc/cat', label: 'Nine Lives' }] },
     coachMark: { on: 'nine_lives', text: 'Nine Lives! Tabby landed on its feet with 1 heart, and Scrappy makes every Set hit harder now.' },
   },
   fighter_fire: {
     id: 'fighter_fire', kind: 'fighter', title: 'Sly Fox: Combo & Hot Streak',
     tagline: 'Never stop moving.',
     body: [
-      'Combo: a Set within 5 seconds of your last one adds a step, +2 base damage each, up to +8. A mistake breaks it.',
+      'Combo: a Set within 4.8 seconds of your last one adds a step, +2 base damage each, up to +8. A mistake breaks it.',
       'Hot Streak: at max Combo, your next Set deals +10 base damage and ×1.35.',
       'Skill tree: stretch the window and turn Combo into lasers and blasts, or supercharge Hot Streak bursts.',
     ],
     fightTips: [
-      { title: 'Reach Combo 2', text: 'Make 2 Sets less than 5 seconds apart. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
+      { title: 'Reach Combo 2', text: 'Make 2 Sets within 4.8 seconds of each other. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
     ],
     icon: 'caro-asercion/fox',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 5s' }, { icon: 'lorc/lightning-branches', label: 'Combo bonus' }, { icon: 'lorc/fireball', label: 'Streak burst' }] },
-    coachMark: { on: 'combo', text: 'Combo! Keep matching within 5 seconds. At max Combo your next Set bursts for +10 & ×1.35.' },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 4.8s' }, { icon: 'lorc/lightning-branches', label: 'Combo bonus' }, { icon: 'lorc/fireball', label: 'Streak burst' }] },
+    coachMark: { on: 'combo', text: 'Combo! Keep matching within 4.8 seconds. At max Combo your next Set bursts for +10 & ×1.35.' },
   },
   fighter_grace: {
     id: 'fighter_grace', kind: 'fighter', title: 'Badger: Grudge & Thick Hide',
     tagline: 'Guessing is allowed. Even good.',
     body: [
-      'Grudge: every mistake stores a grudge, up to 3. Your next Set releases +6 base damage per grudge.',
+      'Grudge: every mistake stores a grudge, up to 4. Your next Set releases +6 base damage per grudge.',
       'Thick Hide: your first mistake each wave costs no heart.',
       'Skill tree: turn mistakes into lasers and free Sets, or make them almost free.',
     ],
@@ -1042,7 +1042,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Watch your weapon belt — hit its goal to evolve!',
     body: [
       'Every Armory weapon has 3 timed Evolutions unlocked through Bounties. Pick 1 to equip per weapon in Camp or Level Preview.',
-      'Hit a weapon’s micro-objective mid-fight to burst (+18 base damage) and stay evolved for 12–28s (+8 base damage, +0.2× multiplier, and wild Synergy effects) — then recharge and trigger again!',
+      'Hit a weapon’s micro-objective mid-fight to burst (+18 base damage) and stay evolved for 15–28s (+8 base damage, +0.2× multiplier, and wild Synergy effects) — then recharge and trigger again!',
     ],
     lessons: [
       {
@@ -1071,7 +1071,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           items: [
             { icon: 'lorc/archery-target', label: 'Hit Goal' },
             { icon: 'lorc/power-lightning', label: 'Almost Ready' },
-            { icon: 'lorc/stopwatch', label: '12–28s Active' },
+            { icon: 'lorc/stopwatch', label: '15–28s Active' },
           ],
         },
       },
@@ -1085,7 +1085,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     ],
     fightTips: [
       { title: 'Belt evolution progress', text: 'Each equipped weapon tracks its evolution right on your Weapon Belt. Blast Powder’s Cluster Charge ignites after 3 explosions!', anchor: 'top' },
-      { title: 'Trigger an evolution', text: 'Ignite an evolution once in this fight for the third star. Tap any belt weapon mid-fight to inspect its goal!', anchor: 'top' },
+      { title: 'Trigger an evolution', text: 'Ignite an evolution to unleash burst damage and bonus Set multipliers. Tap any belt weapon mid-fight to inspect its goal!', anchor: 'top' },
     ],
     icon: 'lorc/crystal-shine',
     demo: {
@@ -1093,7 +1093,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       items: [
         { icon: 'lorc/archery-target', label: 'Hit Goal' },
         { icon: 'lorc/crystal-shine', label: '+18 Burst' },
-        { icon: 'lorc/stopwatch', label: '12–28s Power' },
+        { icon: 'lorc/stopwatch', label: '15–28s Power' },
       ],
     },
     coachMark: { on: 'evo_almost', text: 'Almost ready! One more step to evolve your weapon!' },

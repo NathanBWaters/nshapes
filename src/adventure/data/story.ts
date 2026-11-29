@@ -112,6 +112,6 @@ export const STORY_ENDING_BEATS: readonly EndingBeat[] = [
     scene: 'credits',
     eyebrow: 'THANK YOU FOR PLAYING',
     title: 'The adventure continues!',
-    body: 'Chase ★★★ across all 59 levels, forge new Evolutions, or test your build in Starfall Summit.',
+    body: 'Chase ★★★ across all 59 levels, awaken new Evolutions, or test your build in Starfall Summit.',
   },
 ] as const;

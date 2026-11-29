@@ -160,6 +160,7 @@ const SpireMode: React.FC<Props> = ({
     typeof initialSeed === 'number' && initialSeed > 0 ? initialSeed : randomSeed()
   );
   const [buildOpen, setBuildOpen] = useState(false);
+  const [newlyUnlockedAscension, setNewlyUnlockedAscension] = useState<number | null>(null);
   const [lastFight, setLastFight] = useState<SpireLastFightSnapshot | null>(null);
   const [lastFightFeedback, setLastFightFeedback] = useState<{
     fightId: string;
@@ -199,10 +200,18 @@ const SpireMode: React.FC<Props> = ({
   const handleSetCoopRun = useCallback(
     (next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean }) => {
       if (next?.phase === 'victory') {
-        setMeta(recordSpireRunEnd(next, true));
+        const prevUnlocked = loadSpireMeta().highestAscensionUnlocked;
+        const updated = recordSpireRunEnd(next, true);
+        setMeta(updated);
+        setNewlyUnlockedAscension(
+          !next.isDaily && updated.highestAscensionUnlocked > prevUnlocked
+            ? updated.highestAscensionUnlocked
+            : null
+        );
       }
       if (opts?.enterRun) {
         screenTx.go(() => {
+          setNewlyUnlockedAscension(null);
           setLastFight(null);
           setLastFightFeedback(null);
           setCoopRun(next);
@@ -212,6 +221,7 @@ const SpireMode: React.FC<Props> = ({
       }
       if (opts?.exitToSetup) {
         screenTx.go(() => {
+          setNewlyUnlockedAscension(null);
           setCoopRun(null);
           setInSetup(true);
         }, 'descend');
@@ -334,6 +344,7 @@ const SpireMode: React.FC<Props> = ({
     if (coopRun) coop.leaveRoom();
     const fresh = createSpireRun(fighter, ascension, seed, options);
     screenTx.go(() => {
+      setNewlyUnlockedAscension(null);
       setLastFight(null);
       setLastFightFeedback(null);
       setCoopRun(null);
@@ -347,6 +358,7 @@ const SpireMode: React.FC<Props> = ({
     if (savedRun) {
       if (coopRun) coop.leaveRoom();
       screenTx.go(() => {
+        setNewlyUnlockedAscension(null);
         setCoopRun(null);
         setInSetup(false);
       }, 'ascend');
@@ -439,7 +451,14 @@ const SpireMode: React.FC<Props> = ({
     const next = finishSpireRewards(run);
     if (next.phase === 'victory') {
       screenTx.go(() => {
-        setMeta(recordSpireRunEnd(next, true));
+        const prevUnlocked = loadSpireMeta().highestAscensionUnlocked;
+        const updated = recordSpireRunEnd(next, true);
+        setMeta(updated);
+        setNewlyUnlockedAscension(
+          !next.isDaily && updated.highestAscensionUnlocked > prevUnlocked
+            ? updated.highestAscensionUnlocked
+            : null
+        );
         updateRun(next);
       }, 'ascend');
     } else {
@@ -495,7 +514,7 @@ const SpireMode: React.FC<Props> = ({
           localPlayer: coop.localPlayer,
           allyPlayer: coop.allyPlayer,
           selectedFighter: coopFighter,
-          ascension: coopAscension,
+          ascension: coop.roomCode && coop.snapshot ? coop.snapshot.ascension : coopAscension,
           maxSelectableAsc,
           initialCoopCode,
           coopServer: initialCoopServer,
@@ -607,6 +626,7 @@ const SpireMode: React.FC<Props> = ({
       <SpireEndScreen
         run={run}
         victory={run.phase === 'victory'}
+        newlyUnlockedAscension={newlyUnlockedAscension}
         lastFight={lastFight}
         funRating={lastFightFeedback?.funRating ?? null}
         funTags={lastFightFeedback?.funTags}
@@ -617,6 +637,7 @@ const SpireMode: React.FC<Props> = ({
             ? () => {
                 screenTx.go(() => {
                   commitSpireFight('spire_enter_endless');
+                  setNewlyUnlockedAscension(null);
                   setLastFightFeedback(null);
                   updateRun(enterEndlessSpire(run));
                 }, 'ascend');

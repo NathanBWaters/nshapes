@@ -19,7 +19,7 @@ export function createFierceWolverine(): EnemyInstance {
       name: 'Fierce Wolverine',
       icon: 'lorc/wolverine-claws',
       tier: 2,
-      description: '+2 cards removed on invalid match, 2x damage/points',
+      description: '+2 cards removed on invalid match, 2× damage dealt & taken',
       defeatConditionText: 'Make no invalid matches AND take no damage',
     },
     [

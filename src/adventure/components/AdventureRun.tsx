@@ -126,7 +126,7 @@ import { SpotlightPortalHost, SpotlightTarget, useSpotlightOptional } from '@/sp
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 
 const TICK_MS = 250;
-const COOP_GIFT_CHARGE_MAX = 4;
+const COOP_GIFT_CHARGE_MAX = 3;
 const shortCoopName = (raw?: string): string => {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return 'Ally';
@@ -1199,7 +1199,7 @@ const AdventureRun: React.FC<Props> = ({
   const gearMods = gearModifiers(run);
   const xpNeed = xpForLevel(run.xpLevel);
   const comboLive = run.elapsedMs - run.lastMatchAtMs <= comboWindowMs(run);
-  const purityLive = run.features.has('purity') && run.purityChain > 0;
+  const purityLive = run.features.has('purity') && run.purityChain > 0 && run.lastDiffCount < run.attributes.length;
   const enemyCounters = useMemo(
     () => activeEnemyCounters({ foe: run.foe, stats: run.stats, baseChances: run.baseChances }),
     [run.foe, run.stats, run.baseChances]
@@ -1334,7 +1334,8 @@ const AdventureRun: React.FC<Props> = ({
     ended,
     opening,
     fxBusy: fx.busy,
-    blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen,
+    blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen || Boolean(fx.cutIn),
+    evolutionCutInActive: Boolean(fx.cutIn),
     showPassivesHud,
     showDamageHud,
     sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
@@ -1690,6 +1691,7 @@ const AdventureRun: React.FC<Props> = ({
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect);
   const keyboardBoardBlocked =
     ended ||
+    spotlightFrozen ||
     Boolean(run.caged) ||
     Boolean(defeatOverlay) ||
     defeatFreezeActive ||
@@ -1742,14 +1744,14 @@ const AdventureRun: React.FC<Props> = ({
         selectedCards: boardSelectedCards,
         mistakeNote: effectiveMistakeNote,
         mistakeCards,
-        seenIntro: coachDismissed,
+        seenIntro: coachDismissed || Boolean(chrome),
         noAssist: ui.disableAutoHint === true,
         colorblind,
         consecutiveLosses,
         surgeGuidedCount,
         assistsUsed,
       }),
-    [run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
+    [run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
   );
   useEffect(() => {
     if (liveGuidance?.kind === 'rescue') {
@@ -1824,7 +1826,7 @@ const AdventureRun: React.FC<Props> = ({
     : boardRows >= 5
       ? (isShortPhone ? STAGE.minShort : STAGE.min)
       : boardRows === 4
-        ? (isShortPhone ? 52 : STAGE.minMid)
+        ? (isShortPhone ? 60 : STAGE.minMid)
         : stage.h > 0
           ? Math.round(
               Math.max(
@@ -1928,15 +1930,17 @@ const AdventureRun: React.FC<Props> = ({
   ) : null;
 
   // [OB-15] On wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
-  const coachBubble =
-    isWide && fighterBubbleNode && foeBubbleNode ? (
-      <View style={st.dualSpeechRow} pointerEvents="box-none">
-        <View style={st.dualSpeechHalf}>{fighterBubbleNode}</View>
-        <View style={st.dualSpeechHalf}>{foeBubbleNode}</View>
-      </View>
-    ) : (
-      foeBubbleNode ?? fighterBubbleNode
-    );
+  // Suppress StageBubble while a Spotlight Coach overlay is open to prevent stacked double-popups.
+  const coachBubble = spotlightFrozen
+    ? null
+    : isWide && fighterBubbleNode && foeBubbleNode
+      ? (
+        <View style={st.dualSpeechRow} pointerEvents="box-none">
+          <View style={st.dualSpeechHalf}>{fighterBubbleNode}</View>
+          <View style={st.dualSpeechHalf}>{foeBubbleNode}</View>
+        </View>
+      )
+      : (foeBubbleNode ?? fighterBubbleNode);
   const hasRichResources =
     (showPassivesHud && run.passives.length > 0) ||
     run.features.has('graces') ||
@@ -2201,6 +2205,7 @@ const AdventureRun: React.FC<Props> = ({
               {level.isBoss && <Text style={st.bossTag}>BOSS</Text>}
               {level.foes.length > 1 && <Text style={st.wave}>Wave {run.wave + 1}/{level.foes.length}</Text>}
               {collapseChallengeToTopBar && (
+                <SpotlightTarget id="combat:goal-chip">
                 <TouchableOpacity
                   testID="run-challenge-collapsed"
                   onPress={() => openHudInspect({ kind: 'challenge' })}
@@ -2212,6 +2217,7 @@ const AdventureRun: React.FC<Props> = ({
                   <Text style={st.challengeStar}>★★★</Text>
                   {challenge.met && <Icon name="lorc/checked-shield" size={12} color={COLORS.tealSurface} />}
                 </TouchableOpacity>
+                </SpotlightTarget>
               )}
               {chrome?.statusBanner ? (
                 <View style={st.statusPill} testID={chrome.statusBanner.testID}>
@@ -2266,7 +2272,7 @@ const AdventureRun: React.FC<Props> = ({
               </View>
             )}
           </View>
-          {run.features.has('xp') && (
+          {run.features.has('xp') && !(compactStage && coachBubble) && (
             <View style={st.xpBadgeWrap} pointerEvents="none">
               <Anchor name="xp">
                 <View style={st.xpBadge}>
@@ -2349,7 +2355,7 @@ const AdventureRun: React.FC<Props> = ({
               )}
             </View>
 
-            <View style={[st.stageMiddle, compactStage && st.stageMiddleCompact]}>
+            <View style={[st.stageMiddle, compactStage && st.stageMiddleCompact, compactStage && coachBubble ? st.stageMiddleCompactBubble : null]}>
               {compactStage && coachBubble ? (
                 <View style={st.compactBubbleSlot} pointerEvents="box-none">{coachBubble}</View>
               ) : ((run.combo > 1 && comboLive) || (practice && run.matches > 0)) ? (
@@ -2493,7 +2499,7 @@ const AdventureRun: React.FC<Props> = ({
                         hitSlop={hitSlopFor(38, 24, !isWide)}
                         activeOpacity={thumbZoneGuarded ? 1 : 0.75}
                         accessibilityRole="button"
-                        accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 feature)`}
+                        accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 trait)`}
                       >
                         <Icon name="lorc/clover" size={13} color={COLORS.tealSurface} />
                         <Text style={st.statText}>{run.stats.graces}</Text>
@@ -2524,16 +2530,16 @@ const AdventureRun: React.FC<Props> = ({
                             : 'Sacrifice already used this wave'
                           : run.hearts !== null && run.hearts <= 1
                             ? 'Sacrifice requires more than 1 heart'
-                            : 'Sacrifice 1 heart to redraw 3 cards and deal 6 shockwave damage'
+                            : 'Sacrifice 1 heart to redraw 3 cards and deal 18 shockwave damage'
                       }
                     >
                       <Icon name="lorc/recycle" size={12} color="#991B1B" />
                       <Text style={st.sacrificeText} numberOfLines={1}>
                         {sacrificeOnCooldown
-                          ? (sacrificeTimed ? `${sacrificeCdSec}s` : '1/w')
+                          ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED')
                           : isWide
                             ? 'SACRIFICE 1♥'
-                            : '1♥'}
+                            : 'SWAP 1♥'}
                       </Text>
                     </TouchableOpacity>
                     </SpotlightTarget>
@@ -2590,27 +2596,14 @@ const AdventureRun: React.FC<Props> = ({
         )}
 
         {practice ? (
-          <>
-            {/* Persistent, calm Practice banner (never auto-clears and stays visible with or without onSandboxReturn) */}
-            <View style={st.practiceBanner} testID="run-practice-bar">
-              <Icon name="lorc/target-dummy" size={14} color={INK} />
-              <Text style={[st.practiceBannerText, { fontSize: scaleText(11, textScale) }]}>
-                Practice Arena — Weapons trigger automatically when you match. Tap Done to go back.
-              </Text>
-              {!onSandboxReturn && (
-                <TouchableOpacity testID="run-done" onPress={leavePractice} hitSlop={hitSlopFor(56, 26, !isWide)} style={st.doneBtn} accessibilityRole="button" accessibilityLabel="Done practicing">
-                  <Text style={st.doneText}>DONE</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            <TrainingLabBar
-              save={startSave}
-              run={run}
-              dummyMode={dummyMode}
-              returnLabel={sandboxReturnLabel ?? 'Done'}
-              actions={trainingLabActions}
-            />
-          </>
+          <TrainingLabBar
+            save={startSave}
+            run={run}
+            dummyMode={dummyMode}
+            returnLabel={sandboxReturnLabel ?? 'Done'}
+            returnTestID={onSandboxReturn ? 'training-lab-return' : 'run-done'}
+            actions={trainingLabActions}
+          />
         ) : !chrome?.statusBanner && level.id !== '1-1' && !collapseChallengeToTopBar ? (
           <SpotlightTarget id="combat:goal-chip">
             <ChallengeStrip
@@ -2757,12 +2750,14 @@ const AdventureRun: React.FC<Props> = ({
 
       {/* ── Board ───────────────────────────────────────── */}
       <View
-        ref={anchors.ref('board')}
         testID="run-board-wrap"
-        collapsable={false}
         style={[st.boardWrap, isWide && st.boardWrapWide]}
       >
-        <View style={[st.boardInner, !isWide && st.boardInnerPortraitClip, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, isDevBuild && devOverrides.layers.dimBoard && { opacity: 0.35 }]}>
+        <View
+          ref={anchors.ref('board')}
+          collapsable={false}
+          style={[st.boardInner, !isWide && st.boardInnerPortraitClip, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, isDevBuild && devOverrides.layers.dimBoard && { opacity: 0.35 }]}
+        >
           {/* Evolution pulse: a glow behind the cards, never a card border */}
           {activeEvoCount > 0 && <EvolutionGlow active={playing && appActive} effects={effects} />}
           {run.surge?.active && <SurgeGlow active={playing && appActive} effects={effects} />}
@@ -3063,7 +3058,10 @@ const AdventureRun: React.FC<Props> = ({
               <>
                 <Btn label={chrome?.quitLabel ?? 'Retreat to map'} variant="secondary" onPress={() => { setPaused(false); music.stop(); onQuit(runRef.current, recordingOf()); }} />
                 <Text style={st.panelHint}>
-                  {chrome?.quitHint ?? "Retreating forfeits this attempt, including the coins you've collected in it."}
+                  {chrome?.quitHint ??
+                    (startSave.coinsUnlocked
+                      ? 'Retreating forfeits this attempt (if you made 5+ Sets, you keep 50% of coins earned this fight).'
+                      : 'Retreating forfeits this attempt.')}
                 </Text>
               </>
             )}
@@ -3113,7 +3111,7 @@ const AdventureRun: React.FC<Props> = ({
             {showInspectGuardTip && (
               <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
                 <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-                <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? to inspect mid-Set.</Text>
+                <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Set.</Text>
               </View>
             )}
             <Btn testID="inspect-close" label="Back to the fight" onPress={() => setInspect(null)} />
@@ -3314,7 +3312,8 @@ const PassiveChip: React.FC<{
     case 'nine_lives': label = p.nineLivesLeft > 0 ? `${p.nineLivesLeft} life` : 'used'; lit = p.nineLivesLeft > 0; break;
     case 'scrappy': {
       const missing = run.hearts !== null && run.maxHearts !== null ? run.maxHearts - run.hearts : 0;
-      label = missing > 0 ? `+${missing * tune('scrappy', 'scrappy.perHeart')}` : '+0'; lit = missing > 0; break;
+      const total = tune('scrappy', 'scrappy.base') + missing * tune('scrappy', 'scrappy.perHeart');
+      label = `+${total}`; lit = missing > 0; break;
     }
     case 'combo': {
       const live = run.combo > 0 && sinceSet <= comboWindowMs(run);
@@ -3687,6 +3686,7 @@ const st = StyleSheet.create({
   stageSideCompact: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
   stageMiddle: { flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center', paddingBottom: 3 },
   stageMiddleCompact: { justifyContent: 'flex-start', paddingTop: 2, paddingBottom: 10 },
+  stageMiddleCompactBubble: { justifyContent: 'center', paddingTop: 1, paddingBottom: 2 },
   compactBubbleSlot: { width: '100%', zIndex: 25, alignItems: 'center', justifyContent: 'center' },
   foeStageWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   bossShadowHalo: { position: 'absolute', bottom: -1, backgroundColor: 'rgba(18, 18, 18, 0.32)' },

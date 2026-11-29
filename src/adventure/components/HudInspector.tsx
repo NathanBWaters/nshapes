@@ -60,6 +60,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
   const noteStyle = [st.note, { fontSize: scaleText(12, textScale) }];
 
   const practice = !!run.level.rules.sandbox;
+  const isSpire = run.level.id.startsWith('spire-');
   const foeInfo = foeDisplay(run.level.foes[run.wave] ?? run.level.foes[0]);
   const hazards = run.level.rules.hazards;
 
@@ -116,7 +117,11 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                 </View>
               );
             })}
-            <Text style={noteStyle}>Spend stars in {run.fighter}&apos;s Skill Tree at Camp to evolve these passives.</Text>
+            <Text style={noteStyle}>
+              {isSpire
+                ? 'Draft Skill rewards or visit Campfires during your climb to strengthen these passives.'
+                : `Spend stars in ${run.fighter}'s Skill Tree at Camp to strengthen these passives.`}
+            </Text>
           </>
         );
       }
@@ -159,7 +164,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               <View style={st.iconBadge}><Icon name="lorc/crystal-shine" size={26} color={TONE.combo} /></View>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Eyebrow text="Equipped Evolutions" color="#EDE9FE" />
-                <Text style={titleStyle}>Weapon Awakenings</Text>
+                <Text style={titleStyle}>Weapon Evolutions</Text>
                 <Text style={metaStyle}>
                   {activeCount} active · {liveEvos.length} equipped · {run.evolutionsTriggered} awakened this fight
                 </Text>
@@ -315,7 +320,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <>
               <Eyebrow text="Escalating Purity" color="#CCFBF1" />
               <Text style={titleStyle}>Purity Chain (×{Math.max(1, run.purityChain)})</Text>
-              <Text style={bodyStyle}>Match consecutive Sets with rising numbers of different features (1 → 2 → 3+ different) for bonus damage and coins. A mistake or lower variety resets the chain.</Text>
+              <Text style={bodyStyle}>Match consecutive Sets with rising numbers of different traits (1 → 2 → 3+ different) for bonus damage and coins. A mistake or lower variety resets the chain.</Text>
             </>
           );
         }
@@ -329,7 +334,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                   <Text style={titleStyle}>Graces ({run.stats.graces} left)</Text>
                 </View>
               </View>
-              <Text style={bodyStyle}>Off by 1 feature (shape, color, or number)? A Grace forgives a 1-feature near-miss, spares your heart, and refreshes those 3 cards (no Set damage unless a Grace weapon strikes back).</Text>
+              <Text style={bodyStyle}>Off by 1 trait (shape, color, or number)? A Grace forgives a 1-trait near-miss, spares your heart, and refreshes those 3 cards (no Set damage unless a Grace weapon strikes back).</Text>
             </>
           );
         }
@@ -355,7 +360,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           <>
             <Eyebrow text="Clarity" color="#CCFBF1" />
             <Text style={titleStyle}>Simplified Board</Text>
-            <Text style={bodyStyle}>Every new card arrives sharing the same feature value while active, making Sets effortless to spot.</Text>
+            <Text style={bodyStyle}>Every new card arrives sharing the same trait value while active, making Sets effortless to spot.</Text>
           </>
         );
       }
@@ -379,7 +384,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           {showGuardTip && (
             <View style={st.guardTip} testID="hud-inspect-guard-tip">
               <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-              <Text style={st.guardTipText}>Tip: Hold any chip or tap ? to inspect mid-Set.</Text>
+              <Text style={st.guardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Set.</Text>
             </View>
           )}
           <Btn testID="hud-inspector-close" label="Back to the fight" onPress={onClose} />

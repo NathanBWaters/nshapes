@@ -309,43 +309,46 @@ const AdventureMap: React.FC<Props> = ({
   const unlockedNodes = nodes.filter(n => getLockReason(save, n.level) === null);
   const lastUnlocked = unlockedNodes[unlockedNodes.length - 1];
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const isNarrow = winW < 420;
 
-  // Smart-gated Adventure Map spotlights (only once the player has earned ≥1★ and no map-key walk is playing)
+  // Smart-gated Adventure Map spotlights (works with Reduce Motion too — gate on active && appActive, not isLive!)
   useEffect(() => {
-    if (!spotlight || !isLive || stars < 1 || walkingKey) return;
+    if (!triggerTour || !seenSpotlightIds || !active || !appActive || stars < 1 || walkingKey) return;
     const t = setTimeout(() => {
-      if (!spotlight.persisted.seenIds.includes('adv_map_intro')) {
-        spotlight.triggerTour('adv_map_intro', { speaker: fighter.name });
+      if (!seenSpotlightIds.includes('adv_map_intro')) {
+        triggerTour('adv_map_intro', { speaker: fighter.name });
         return;
       }
       if (
         campUnlocked &&
         (hasUnspentStars(save) || save.armory.length > 0 || save.workshopUnlocked) &&
-        !spotlight.persisted.seenIds.includes('adv_camp_nudge')
+        !seenSpotlightIds.includes('adv_camp_nudge')
       ) {
-        spotlight.triggerTour('adv_camp_nudge', { speaker: fighter.name });
+        triggerTour('adv_camp_nudge', { speaker: fighter.name });
       }
     }, 340);
     return () => clearTimeout(t);
-  }, [spotlight, isLive, stars, walkingKey, campUnlocked, save, fighter.name]);
+  }, [triggerTour, seenSpotlightIds, active, appActive, stars, walkingKey, campUnlocked, save, fighter.name]);
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
       {/* Only where you are and what you have: everything else lives at Camp */}
-      <View style={s.topBar} testID="map-top-bar">
-        <TouchableOpacity onPress={onExit} style={s.menuBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
+      <View style={[s.topBar, isNarrow && s.topBarNarrow]} testID="map-top-bar">
+        <TouchableOpacity onPress={onExit} style={[s.menuBtn, isNarrow && s.menuBtnNarrow]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
           <Text style={s.menuBtnText}>Menu</Text>
         </TouchableOpacity>
-        <Text style={s.title} numberOfLines={1}>ADVENTURE</Text>
+        <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>ADVENTURE</Text>
         <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
         <SpotlightTarget id="map:stars">
-          <View style={s.starPill} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
+          <View style={[s.starPill, isNarrow && s.starPillNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
             <Text style={s.starGlyph}>★</Text>
             <Text style={s.starCount}>{stars}</Text>
           </View>
         </SpotlightTarget>
-        {save.coinsUnlocked && <CoinPill coins={save.coins} />}
+        {save.coinsUnlocked && <CoinPill coins={save.coins} compact={isNarrow} />}
       </View>
 
       <View style={s.guideBanner}>
@@ -500,7 +503,7 @@ const AdventureMap: React.FC<Props> = ({
 
       <View style={[s.dock, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 12 : 8), justifyContent: stars === 0 && !campUnlocked ? 'center' : 'space-between' }]}>
         {stars > 0 && <DockButton testID="map-dock-guide" icon="lorc/open-book" label="Guide" onPress={onOpenGuide} />}
-        <SpotlightTarget id="map:play-next" style={{ flex: 1, minWidth: 0 }}>
+        <SpotlightTarget id="map:play-next" style={{ flex: 1, maxWidth: 260, minWidth: 0 }}>
         <AnimatedPressable
           testID="map-play-next"
           onPress={() => {
@@ -987,7 +990,9 @@ const s = StyleSheet.create({
     borderBottomColor: INK,
     zIndex: 10,
   },
+  topBarNarrow: { gap: 5, paddingHorizontal: 8 },
   starPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.canvasWhite, borderColor: INK, borderWidth: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  starPillNarrow: { paddingHorizontal: 7, paddingVertical: 2 },
   starGlyph: { color: '#E0A800', fontSize: 15 },
   starCount: { fontWeight: '800', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
   menuBtn: {
@@ -1002,9 +1007,11 @@ const s = StyleSheet.create({
     paddingHorizontal: 10,
     backgroundColor: COLORS.paperBeige,
   },
+  menuBtnNarrow: { gap: 3, paddingHorizontal: 8 },
   menuBtnText: { fontWeight: '900', fontSize: 13, color: INK },
   // The title gives way first on a narrow screen, so the stars and coins are never cut off
   title: { flex: 1, fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 16 },
+  titleNarrow: { fontSize: 13, letterSpacing: 0.6 },
   guideBanner: {
     width: '100%',
     backgroundColor: '#FFFBEB',

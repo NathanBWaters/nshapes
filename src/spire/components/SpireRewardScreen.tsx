@@ -168,15 +168,22 @@ const SpireRewardScreen: React.FC<Props> = ({
   const unclaimedWeapon = !reward.weaponClaimed && reward.weaponOptions.length > 0;
   const unclaimedSkill = !reward.skillClaimed && availSkills.length > 0;
   const allDone = !unclaimedWeapon && !unclaimedSkill;
+  const rewardScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
 
   useEffect(() => {
-    if (!spotlight || !unclaimedWeapon) return;
+    if (!triggerTour || !unclaimedWeapon) return;
     const t = setTimeout(() => {
-      spotlight.triggerTour('spire_reward_draft', { speaker: run.fighter });
+      triggerTour('spire_reward_draft', { speaker: run.fighter });
     }, 420);
     return () => clearTimeout(t);
-  }, [spotlight, unclaimedWeapon, run.fighter]);
+  }, [triggerTour, unclaimedWeapon, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   useEffect(() => {
     setConfirmSkip(false);
@@ -197,7 +204,7 @@ const SpireRewardScreen: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-reward-screen">
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={rewardScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={20} hero style={st.bannerCard}>
           <View style={st.bannerTopRow}>
             <Animated.View style={badgeAnim}>
@@ -207,7 +214,9 @@ const SpireRewardScreen: React.FC<Props> = ({
               />
             </Animated.View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <SpotlightHelpButton tourId="spire_reward_draft" compact dark testID="spire-reward-help-btn" />
+              {unclaimedWeapon && (
+                <SpotlightHelpButton tourId="spire_reward_draft" compact dark testID="spire-reward-help-btn" />
+              )}
               <Animated.View style={badgeAnim}>
                 <Icon
                   name={reward.isActBoss ? 'lorc/crown' : reward.nodeKind === 'elite' ? 'lorc/bright-explosion' : 'lorc/trophy'}
@@ -264,7 +273,7 @@ const SpireRewardScreen: React.FC<Props> = ({
         {damageStory && damageStory.totalDamage > 0 && (
           <BattleDamageStory
             story={damageStory}
-            title={lastFight ? `FLOOR ${run.floor} DAMAGE BREAKDOWN` : 'CLIMB DAMAGE REPORT'}
+            title={lastFight ? `FLOOR ${run.floor} DAMAGE` : 'CLIMB DAMAGE REPORT'}
             weaponBuilds={storyBuilds}
             startDelayMs={260}
             reduced={reduced}
@@ -277,7 +286,6 @@ const SpireRewardScreen: React.FC<Props> = ({
           <SpireStaggerItem index={1} count={4} baseDelayMs={MS.feedback} gapMs={STAGGER.item}>
             <SpireCrossfadeSwap swapKey={reward.weaponClaimed ? `claimed-${claimedWeapon?.weapon.id ?? 'skip'}` : `draft-${rerollSeq}`}>
               {!reward.weaponClaimed && reward.weaponOptions.length > 0 ? (
-                <SpotlightTarget id="spire:reward-weapons">
                 <View style={st.sectionCard} testID="spire-weapon-draft">
                   <View style={st.sectionHead}>
                     <View style={st.sectionTitleRow}>
@@ -353,6 +361,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                           gapMs={STAGGER.item}
                           distance={10}
                         >
+                          <SpotlightTarget id="spire:reward-weapons" enabled={i === 0} scrollRef={rewardScrollRef}>
                           <View style={{ gap: 5 }}>
                             <WeaponOfferRow
                               weapon={w}
@@ -366,7 +375,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                                 setOfferFlourish(prev => ({ ...prev, [i]: (prev[i] ?? 0) + 1 }));
                               }}
                               right={
-                                <SpotlightTarget id="spire:reward-first-pick" enabled={i === 0}>
+                                <SpotlightTarget id="spire:reward-first-pick" enabled={i === 0} scrollRef={rewardScrollRef}>
                                   <Btn
                                     testID={`spire-draft-pick-${i}`}
                                     small
@@ -451,6 +460,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                               </View>
                             )}
                           </View>
+                          </SpotlightTarget>
                         </SpireStaggerItem>
                       );
                     })}
@@ -478,7 +488,6 @@ const SpireRewardScreen: React.FC<Props> = ({
                     onPress={() => { sfx('click'); setSwapIdx(null); onSkipWeapon(); }}
                   />
                 </View>
-                </SpotlightTarget>
               ) : claimedWeapon ? (
                 <ClaimedWeaponFlourishCard
                   weapon={claimedWeapon.weapon}

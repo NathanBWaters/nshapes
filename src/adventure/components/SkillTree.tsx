@@ -6,8 +6,8 @@
  * fighters); refunds are free (a single node when nothing hangs off it, or the
  * whole fighter). Camp's ScrollView scrolls the map.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TouchableOpacity, type LayoutChangeEvent } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -67,6 +67,8 @@ interface Props {
   fighter: CharacterName;
   onChange: (save: AdventureSave) => void;
   onBack: () => void;
+  /** Parent Camp ScrollView ref so Spotlight targets auto-scroll into view on narrow phones */
+  scrollRef?: React.RefObject<ScrollView | null>;
 }
 
 type TreeNodeStatus = NodeStatus | 'atCapacity' | 'exclusive';
@@ -109,7 +111,7 @@ const geometry = (width: number, rows: number) => {
   return { cell, node, root, rowH, center, height: (rows - 1) * rowH + root + 24 };
 };
 
-const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
+const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef }) => {
   const reduced = useReducedMotion();
   const def = getFighter(fighter);
   const nodes = skillTreeOf(fighter);
@@ -190,15 +192,40 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
 
   const detailNode = selected ?? lastSelectedRef.current;
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const skillTourPending = Boolean(seenSpotlightIds && !seenSpotlightIds.includes('adv_skill_tree_walkthrough'));
   const firstBuyableNodeId = nodes.find(n => status.get(n.id) === 'buyable')?.id ?? null;
 
+  const rootBounds = useMemo(() => {
+    if (roots.length === 0) return null;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const r of roots) {
+      const c = g.center(r.pos);
+      minX = Math.min(minX, c.x - g.root / 2);
+      minY = Math.min(minY, c.y - g.root / 2);
+      maxX = Math.max(maxX, c.x + g.root / 2);
+      maxY = Math.max(maxY, c.y + g.root / 2);
+    }
+    return { left: minX, top: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+  }, [roots, g]);
+  const rootsTargetRef = useSpotlightTarget('skill:roots', { enabled: Boolean(rootBounds), scrollRef });
+
   useEffect(() => {
-    if (!spotlight) return;
+    if (!triggerTour) return;
     const t = setTimeout(() => {
-      spotlight.triggerTour('adv_skill_tree_walkthrough', { speaker: fighter });
+      triggerTour('adv_skill_tree_walkthrough', { speaker: fighter });
     }, 320);
     return () => clearTimeout(t);
-  }, [spotlight, fighter]);
+  }, [triggerTour, fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   return (
     <View style={st.root} testID={`skill-tree-${fighter}`}>
@@ -219,11 +246,9 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
         </SpotlightTarget>
       </View>
 
-      <SpotlightTarget id="skill:roots">
-        <View style={st.passives}>
-          {def.passives.map(id => <PassiveCard key={id} passive={getPassive(id)} />)}
-        </View>
-      </SpotlightTarget>
+      <View style={st.passives}>
+        {def.passives.map(id => <PassiveCard key={id} passive={getPassive(id)} />)}
+      </View>
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
         <View style={st.capacityBox} testID="skill-tree-capacity">
           <View style={st.capacityHead}>
@@ -233,7 +258,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
           <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
         </View>
       )}
-      {spentHere === 0 && availableStars(save, fighter) > 0 && (
+      {spentHere === 0 && availableStars(save, fighter) > 0 && !skillTourPending && (
         <View style={{ paddingHorizontal: 14, paddingTop: 8 }}>
           <CompanionBubble
             testID="skill-tree-welcome"
@@ -244,7 +269,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
         </View>
       )}
       <Text style={st.blurb}>
-        Grow out from either passive (the big yellow nodes): any node linked to one you own can be bought. Tap a node to read it. Refunds are free.
+        Grow out from either passive (the big yellow nodes): any node linked to one you own can be bought, up to the {ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.
       </Text>
 
       <View style={[st.map, { height: g.height }]} onLayout={onLayout} testID="skill-map">
@@ -271,6 +296,21 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
         {freshBeams.map(beam => (
           <AnimatedLinkBeam key={beam.key} from={beam.from} to={beam.to} />
         ))}
+
+        {rootBounds && (
+          <View
+            ref={rootsTargetRef}
+            collapsable={false}
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: rootBounds.left,
+              top: rootBounds.top,
+              width: rootBounds.width,
+              height: rootBounds.height,
+            }}
+          />
+        )}
 
         {roots.map(({ passive, pos }) => {
           const p = getPassive(passive);
@@ -300,6 +340,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
               size={g.node}
               center={g.center(n.pos)}
               spotlightTargetId={isFirstBuyable ? 'skill:first-buyable' : undefined}
+              scrollRef={scrollRef}
               onPress={() => {
                 sfx('click');
                 if (isFirstBuyable) spotlight?.notifyTargetActivated('skill:first-buyable');
@@ -460,9 +501,10 @@ const MapNode: React.FC<{
   size: number;
   center: { x: number; y: number };
   spotlightTargetId?: string;
+  scrollRef?: React.RefObject<ScrollView | null>;
   onPress: () => void;
-}> = ({ node, status, selected, celebrateSeq, reduced, size, center, spotlightTargetId, onPress }) => {
-  const nodeTargetRef = useSpotlightTarget(spotlightTargetId);
+}> = ({ node, status, selected, celebrateSeq, reduced, size, center, spotlightTargetId, scrollRef, onPress }) => {
+  const nodeTargetRef = useSpotlightTarget(spotlightTargetId, { scrollRef });
   const owned = status === 'owned';
   const reachable = status === 'buyable' || status === 'needsStars' || status === 'atCapacity';
   const locked = !owned && !reachable;

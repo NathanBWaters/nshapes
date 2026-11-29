@@ -104,6 +104,12 @@ import SpireTreasure from '@/spire/components/SpireTreasure';
 import SpireBuildModal from '@/spire/components/SpireBuildModal';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
+import SpireCoopLobby from '@/spire/components/SpireCoopLobby';
+import {
+  formatAscensionDescription,
+  formatSpireEventDisplay,
+  formatSpireEventOutcomeText,
+} from '@/spire/data/displayCopy';
 
 jest.mock('@/components/Icon', () => {
   const { Text: RNText } = require('react-native');
@@ -1327,10 +1333,10 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
 
     // 3. SpireHeader & SpireBuildModal
     const header = render(<SpireHeader run={baseRun} onOpenBuild={() => {}} onExitToMenu={() => {}} />);
-    expect(assertNoSpireText('SpireHeader', header.toJSON())).toContain('Inspect Summit build');
+    expect(assertNoSpireText('SpireHeader', header.toJSON())).toContain('Inspect Summit gear');
 
     const modal = render(<SpireBuildModal visible run={baseRun} onClose={() => {}} />);
-    expect(assertNoSpireText('SpireBuildModal', modal.toJSON())).toContain(`Summit Build · Seed ${baseRun.seed}`);
+    expect(assertNoSpireText('SpireBuildModal', modal.toJSON())).toContain(`YOUR GEAR · Seed ${baseRun.seed}`);
 
     // 4. SpireMap & EncounterPreview
     const mapView = render(<SpireMap run={baseRun} onSelectNode={() => {}} onReorderWeapon={() => {}} />);
@@ -2335,5 +2341,165 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     );
     expect(defeatView.getByTestId('spire-defeat')).toBeTruthy();
     expect(defeatView.getByTestId('spire-end-crest')).toBeTruthy();
+  });
+
+  it('verifies Summit copy accuracy, 2P Co-op HP scaling, Ascension guards, and display copy formatting', () => {
+    const collectText = (node: unknown): string => {
+      if (node == null || typeof node === 'boolean') return '';
+      if (typeof node === 'string' || typeof node === 'number') return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join('');
+      const obj = node as { children?: unknown[] };
+      return Array.isArray(obj.children) ? obj.children.map(collectText).join('') : '';
+    };
+    const safeMetrics = {
+      frame: { x: 0, y: 0, width: 375, height: 667 },
+      insets: { top: 0, left: 0, right: 0, bottom: 0 },
+    };
+    const baseRun = createSpireRun('Orange Tabby', 0, 5150);
+
+    // 1. Ascension display formatting fixes A13 & A20 to include Elites & Bosses
+    expect(formatAscensionDescription(13)).toContain('Elites and Bosses');
+    expect(formatAscensionDescription(20)).toContain('Elite & Boss');
+
+    // 2. SpireShop Tier 2 -> 3 preview shows cur -> nextTier (not Tier 1 -> 3!)
+    const shopView = render(
+      <SpireShop
+        run={{ ...baseRun, coins: 300, upgrades: { ...baseRun.upgrades, heavy_hitter: 2 } }}
+        shop={{
+          weapons: [{ weaponId: 'war-drum', level: 2, price: 65, sold: false }],
+          upgrades: [{ upgradeId: 'heavy_hitter', price: 65, sold: false }],
+          healCost: 45,
+          healAmount: 2,
+          healed: false,
+          forgeCost: 55,
+          forged: false,
+          rerollCost: 25,
+          rerolls: 0,
+        }}
+        onBuyWeapon={() => {}}
+        onBuyUpgrade={() => {}}
+        onBuyHeal={() => {}}
+        onForgeWeapon={() => {}}
+        onReroll={() => {}}
+        onLeave={() => {}}
+      />
+    );
+    const heavyDef = getUpgrade('heavy_hitter');
+    expect(collectText(shopView.toJSON())).toContain(`${heavyDef.description(2)} → ${heavyDef.description(3)}`);
+
+    // 3. SpireEncounterPreview scales HP for 2P Co-op, fixes grammar ("an ALL ORANGE Set"), uses Stagger & Inspect My Gear
+    const firstId = reachableNodeIds(baseRun.map, null)[0];
+    const inPreview = selectSpireNode(baseRun, firstId);
+    const rawHp = inPreview.activeEncounter!.foes[0].hp;
+    const coopPreviewRun = {
+      ...inPreview,
+      coopPartySize: 2 as const,
+      seenSpecificCounter: false,
+      activeEncounter: {
+        ...inPreview.activeEncounter!,
+        parry: {
+          ...inPreview.activeEncounter!.parry,
+          counter: { kind: 'color' as const, color: 'red' as const },
+        },
+      },
+    };
+    const previewView = render(
+      <SpireEncounterPreview
+        run={coopPreviewRun}
+        encounter={coopPreviewRun.activeEncounter!}
+        onFight={() => {}}
+        onInspectBuild={() => {}}
+      />
+    );
+    const previewText = collectText(previewView.toJSON());
+    expect(previewText).toContain(`${Math.round(rawHp * 1.75).toLocaleString()} HP`);
+    expect(previewText).toContain('an ALL ORANGE Set');
+    expect(previewText).toContain('Stagger');
+    expect(previewText).not.toContain('Stun');
+    expect(previewText).toContain('Inspect My Gear');
+
+    // 4. SpireEndScreen NEVER shows Ascension 21, and suppresses unlock banner on Daily / lower-Ascension replays
+    const a20Win = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireEndScreen
+          run={{ ...baseRun, ascension: 20, act: 3, phase: 'victory' }}
+          victory
+          lastFight={null}
+          onNewRun={() => {}}
+          onExitToMenu={() => {}}
+        />
+      </SafeAreaProvider>
+    );
+    const a20Text = collectText(a20Win.toJSON());
+    expect(a20Text).not.toContain('Ascension 21');
+    expect(a20Text).toContain('Ascension 20');
+
+    const dailyWin = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireEndScreen
+          run={{ ...baseRun, isDaily: true, dailyDate: '2026-11-29', act: 3, phase: 'victory' }}
+          victory
+          lastFight={null}
+          onNewRun={() => {}}
+          onExitToMenu={() => {}}
+        />
+      </SafeAreaProvider>
+    );
+    expect(collectText(dailyWin.toJSON())).not.toContain('is now unlocked');
+
+    const replayWin = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireEndScreen
+          run={{ ...baseRun, ascension: 0, act: 3, phase: 'victory' }}
+          victory
+          newlyUnlockedAscension={null}
+          lastFight={null}
+          onNewRun={() => {}}
+          onExitToMenu={() => {}}
+        />
+      </SafeAreaProvider>
+    );
+    expect(collectText(replayWin.toJSON())).not.toContain('is now unlocked');
+
+    // 5. SpireCoopLobby explains 1.75× across all battles, Quick-Gifts (3 Sets), Golden Cage (3 Sets or 1 Parry), and Guest Ascension description
+    const guestLobby = render(
+      <SpireCoopLobby
+        roomCode="FOX7"
+        connectionState="connected"
+        isHost={false}
+        localPlayer={{ playerId: 'g1', role: 'guest', name: 'Guest', fighter: 'Sly Fox', ready: false, connected: true, hearts: 6, maxHearts: 6, caged: false }}
+        allyPlayer={{ playerId: 'h1', role: 'host', name: 'Host', fighter: 'Orange Tabby', ready: true, connected: true, hearts: 6, maxHearts: 6, caged: false }}
+        selectedFighter="Sly Fox"
+        ascension={13}
+        maxSelectableAsc={20}
+        canStartClimb={false}
+        onSelectFighter={() => {}}
+        onCreateRoom={() => {}}
+        onJoinRoom={() => {}}
+        onLeaveRoom={() => {}}
+        onToggleReady={() => {}}
+        onStartClimb={() => {}}
+      />
+    );
+    const lobbyText = collectText(guestLobby.toJSON());
+    expect(lobbyText).toContain('1.75× shared HP across all battles');
+    expect(lobbyText).toContain('Every 3 Sets charges a partner gift');
+    expect(lobbyText).toContain('match 3 Sets or land 1 Parry');
+    expect(lobbyText).toContain('Elites and Bosses gain another +15% HP.');
+
+    // 6. Mystery Event display copy formatting removes charm/Heavy Hitter/tick/red-green-violet/gold drift
+    const anvil = formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'cursed_anvil')!);
+    expect(anvil.story).toContain('supercharge a weapon');
+    expect(anvil.story).not.toContain('charm');
+    expect(anvil.options.find(o => o.id === 'salvage')?.detail).toBe('Gain +2 base damage on every Set.');
+
+    const obelisk = formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'prism_obelisk')!);
+    expect(obelisk.story).toContain('orange, blue, and pink');
+    expect(formatSpireEventOutcomeText('bounty_camp', 'Sharpened form! +2 flat damage on every Set.')).toBe(
+      'Sharpened form! +4 base damage on every Set.'
+    );
+    expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +1 evolution progress tick & +3s evolution duration!')).toContain(
+      '1 step closer to waking up'
+    );
   });
 });

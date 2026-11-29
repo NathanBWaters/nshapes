@@ -89,7 +89,7 @@ export const describeSource = (s: UnlockSource, save?: HintSaveContext): string 
 export const weaponSlotMilestoneHint = (slotNumber: 4 | 5 | 6): string => {
   if (slotNumber === 4) return 'Defeat the World 1 Boss (1-10) to unlock your 4th weapon slot.';
   if (slotNumber === 5) return 'Defeat the World 2 Boss (2-10) to unlock your 5th weapon slot.';
-  return 'Buy Charm Belt in the Camp Workshop for an optional 6th weapon slot.';
+  return 'Buy Weapon Belt in the Camp Workshop for an optional 6th weapon slot.';
 };
 
 /**

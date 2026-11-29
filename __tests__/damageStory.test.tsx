@@ -463,7 +463,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     fireEvent.press(view.getByTestId('battle-damage-story-row-2'));
     expect(view.getByTestId('damage-source-what-bonus:parry')).toHaveTextContent(/×1\.25.*×1\.35/);
     fireEvent.press(view.getByTestId('damage-source-toggle-bonus:parry'));
-    expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stun/);
+    expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stagger/);
 
     // 4. Shading Surge
     fireEvent.press(view.getByTestId('battle-damage-story-row-3'));
@@ -471,7 +471,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
     // 5. Rainbow Strike
     fireEvent.press(view.getByTestId('battle-damage-story-row-4'));
-    expect(view.getByTestId('damage-source-what-bonus:rainbow')).toHaveTextContent(/all 3 cards differ in every active feature/);
+    expect(view.getByTestId('damage-source-what-bonus:rainbow')).toHaveTextContent(/all 3 cards differ in every active trait/);
 
     // 6. Purity Chain
     fireEvent.press(view.getByTestId('battle-damage-story-row-5'));

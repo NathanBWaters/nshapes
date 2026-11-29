@@ -114,7 +114,7 @@ export const resolveDamageSourceCopy = (opts: {
         icon: parentWeapon.icon as IconName,
         title: 'Weapon',
         color: CATEGORY_COLORS.evolution,
-        text: `${parentWeapon.name} — pick 1 of 3 evolutions in Camp Armory before battle.`,
+        text: `${parentWeapon.name} — pick 1 of 3 evolutions in your Weapon Belt or Gear before battle.`,
       });
     }
     if (evo?.conditionText) {
@@ -286,7 +286,7 @@ export const resolveDamageSourceCopy = (opts: {
       );
     }
     return {
-      title: upgrade?.name ?? name ?? rawId,
+      title: upgrade?.id === 'charm_belt' ? 'Weapon Belt' : (upgrade?.name ?? name ?? rawId),
       icon: (upgrade?.icon as IconName | undefined) ?? icon ?? 'lorc/gear-hammer',
       categoryLabel: 'UPGRADE',
       categoryColor: CATEGORY_COLORS.upgrade,
@@ -308,19 +308,19 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'PARRY',
       categoryColor: CATEGORY_COLORS.parry,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Matching the foe's telegraphed Counter-Set interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Stuns the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
+      what: `Matching the foe's telegraphed Counter-Set interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Staggers the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
       details: [
         {
           icon: 'lorc/stopwatch',
           title: 'Perfect Parry',
           color: '#B45309',
-          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, +1 Evolution progress tick, and an ${perfectStagger}s Stun.`,
+          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, +1 Evolution progress tick, and an ${perfectStagger}s Stagger.`,
         },
         {
           icon: 'lorc/sword-clash',
-          title: 'Stun window',
+          title: 'Stagger window',
           color: CATEGORY_COLORS.parry,
-          text: `While Stunned, follow-up Sets gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`,
+          text: `While Staggered, follow-up Sets gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`,
         },
       ],
     };
@@ -336,7 +336,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'SURGE',
       categoryColor: CATEGORY_COLORS.surge,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Every ${calmSec} seconds, Shading Surge adds a 4th feature (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every Set.`,
+      what: `Every ${calmSec} seconds, Shading Surge adds a 4th trait (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every Set.`,
       details: [
         {
           icon: 'lorc/light-bulb',
@@ -355,13 +355,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: '#7C3AED',
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: 'Sets where all 3 cards differ in every active feature (different shape, color, number, etc.) trigger Rainbow bonuses, Prism synergy, and multipliers.',
+      what: 'Sets where all 3 cards differ in every active trait (different shape, color, number, etc.) trigger Rainbow bonuses, Prism synergy, and multipliers.',
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'How to spot it',
           color: '#7C3AED',
-          text: 'Pick three cards that share nothing in common. Pairs strongly with Rainbow Charm, Catalyst Prism, Clarity Lens, and Prismatic Fever.',
+          text: 'Pick three cards that share nothing in common. Pairs strongly with Rainbow Charm, Catalyst Prism, and Clarity Lens.',
         },
       ],
     };
@@ -427,7 +427,7 @@ export const resolveDamageSourceCopy = (opts: {
 
   if (sourceId === 'set:card_bonus') {
     return {
-      title: name ?? 'Power, Holo & Charged Cards',
+      title: name ?? 'Charged & Holo Cards',
       icon: icon ?? 'lorc/flat-star',
       categoryLabel: 'CARDS',
       categoryColor: CATEGORY_COLORS.cardBonus,

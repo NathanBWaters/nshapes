@@ -14,7 +14,7 @@ export function createStingingScorpion(): EnemyInstance {
       name: 'Stinging Scorpion',
       icon: 'lorc/scorpion',
       tier: 1,
-      description: '2x damage taken, 2x points earned',
+      description: '2× damage dealt & taken',
       defeatConditionText: 'Make no invalid matches',
     },
     [

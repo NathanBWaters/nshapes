@@ -327,7 +327,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
   });
 
   it('shows the enemy Counter requirement UP FRONT in Adventure LevelPreview', () => {
-    // [OB-10] 1-10 Iron Shell uses clean Timing Parry (ANY TRIO); 2-4 Masked Bandit debuts specific Counter-Parry (ALL ORANGE); 2-6 uses 2 TRAITS SAME.
+    // [OB-10] 1-10 Iron Shell uses clean Timing Parry (ANY SET); 2-4 Masked Bandit debuts specific Counter-Parry (ALL ORANGE); 2-6 uses 2 TRAITS SAME.
     const bossLevel = getLevel('1-10');
     expect(resolveParrySpec(bossLevel, bossLevel.foes[0])?.counter).toEqual({ kind: 'any' });
 
@@ -364,7 +364,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         }}
       />
     );
-    expect(getByText(/COUNTER: ANY TRIO/)).toBeTruthy();
+    expect(getByText(/COUNTER: ANY SET/)).toBeTruthy();
   });
 
   it('buildBalatroBreakdown itemizes Cards, Synergy, Holo, Active Evolution, and follow-ups without Power', () => {

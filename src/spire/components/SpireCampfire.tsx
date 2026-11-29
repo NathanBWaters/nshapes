@@ -111,19 +111,26 @@ const SpireCampfire: React.FC<Props> = ({
   const focusedWeapon = forgeable.find(w => w.id === focusedForgeId) ?? forgeable[0] ?? null;
 
   const swapKey = campfire.resolved ? 'resolved' : subMode;
+  const campfireScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
 
   useEffect(() => {
-    if (!spotlight || campfire.resolved || subMode !== 'main' || coopCampfire) return;
+    if (!triggerTour || campfire.resolved || subMode !== 'main' || coopCampfire) return;
     const t = setTimeout(() => {
-      spotlight.triggerTour('spire_campfire_intro', { speaker: run.fighter });
+      triggerTour('spire_campfire_intro', { speaker: run.fighter });
     }, 420);
     return () => clearTimeout(t);
-  }, [spotlight, campfire.resolved, subMode, coopCampfire, run.fighter]);
+  }, [triggerTour, campfire.resolved, subMode, coopCampfire, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   return (
     <View style={st.root} testID="spire-campfire">
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={campfireScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={14} hero style={st.heroCard}>
           <View style={st.heroRow}>
             <FighterAvatar
@@ -137,7 +144,9 @@ const SpireCampfire: React.FC<Props> = ({
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Eyebrow text="CAMPFIRE" color="#FED7AA" />
-                <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
+                {!campfire.resolved && subMode === 'main' && (
+                  <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
+                )}
               </View>
               <Text style={st.title}>Crackling Embers</Text>
               <Text style={st.sub}>Take one action before ascending the Summit.</Text>
@@ -210,7 +219,7 @@ const SpireCampfire: React.FC<Props> = ({
           ) : subMode === 'main' ? (
             <View style={st.options}>
               <SpireStaggerItem index={0} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-                <SpotlightTarget id="spire:campfire-rest">
+                <SpotlightTarget id="spire:campfire-rest" scrollRef={campfireScrollRef}>
                 <SpireTactilePressable
                   testID="spire-campfire-rest"
                   onPress={() => {
@@ -236,7 +245,7 @@ const SpireCampfire: React.FC<Props> = ({
               </SpireStaggerItem>
 
               <SpireStaggerItem index={1} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-                <SpotlightTarget id="spire:campfire-forge">
+                <SpotlightTarget id="spire:campfire-forge" scrollRef={campfireScrollRef}>
                 <SpireTactilePressable
                   testID="spire-campfire-forge-open"
                   disabled={forgeable.length === 0}
@@ -255,7 +264,7 @@ const SpireCampfire: React.FC<Props> = ({
               </SpireStaggerItem>
 
               <SpireStaggerItem index={2} count={coopCampfire ? 5 : 3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-                <SpotlightTarget id="spire:campfire-meditate">
+                <SpotlightTarget id="spire:campfire-meditate" scrollRef={campfireScrollRef}>
                 <SpireTactilePressable
                   testID="spire-campfire-meditate-open"
                   disabled={availSkills.length === 0}

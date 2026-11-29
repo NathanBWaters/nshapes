@@ -22,10 +22,16 @@ import ParryPreviewCard from '@/adventure/components/ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices, ShadingSurgeNotice, SynergySummaryChips } from '@/adventure/components/SharedCards';
 import { Btn, CoinPill, Eyebrow, Heart, INK, Skulls, TONE } from '@/adventure/components/ui';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
-import { spireEncounterLoadout } from '../engine/bridge';
+import { scaleFoeHpForParty, spireEncounterLoadout } from '../engine/bridge';
 import type { SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import { SPIRE_MOTION_INSTANT, SpireStaggerItem } from './SpireMotion';
+
+const formatCounterSetPhrase = (shortLabel: string): string => {
+  if (shortLabel === 'ALL DIFFERENT') return 'an ALL-DIFFERENT (Rainbow) Set';
+  const article = /^[AEIOU]/i.test(shortLabel) ? 'an' : 'a';
+  return `${article} ${shortLabel} Set`;
+};
 
 interface Props {
   run: SpireRun;
@@ -116,7 +122,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 <Text style={st.foeName}>{foe.name}</Text>
-                <Text style={st.hpLine}>{foeDef.hp.toLocaleString()} HP · {totalClock}s clock</Text>
+                <Text style={st.hpLine}>
+                  {scaleFoeHpForParty(foeDef.hp, run.coopPartySize).toLocaleString()} HP · {totalClock}s clock
+                </Text>
                 <View style={st.metaChips}>
                   <View style={st.metaChip}>
                     <Heart size={13} />
@@ -138,13 +146,13 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
           <View style={st.content}>
             <SpireStaggerItem index={0} count={4} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-              <View style={{ gap: 10 }}>
-                <FoeAbilityCard foe={foe} showAvatar={false} />
-                {/* Shared Set-Parry Pre-Battle Briefing */}
-                <SpotlightTarget id="spire:preview-parry" scrollRef={previewScrollRef}>
+              <SpotlightTarget id="spire:preview-parry" scrollRef={previewScrollRef}>
+                <View style={{ gap: 10 }}>
+                  <FoeAbilityCard foe={foe} showAvatar={false} />
+                  {/* Shared Set-Parry Pre-Battle Briefing */}
                   <ParryPreviewCard spec={encounter.parry} testID="spire-preview-parry" />
-                </SpotlightTarget>
-              </View>
+                </View>
+              </SpotlightTarget>
             </SpireStaggerItem>
 
             {/* First-time Specific Counter-Parry 1-Line Callout (`[GP-25]`) */}
@@ -153,7 +161,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 <View style={st.firstCounterCallout} testID="spire-first-counter-callout">
                   <Icon name="lorc/shield-reflect" size={15} color="#92400E" />
                   <Text style={st.firstCounterText}>
-                    FIRST COUNTER-PARRY: Match a {counterMeta.shortLabel} Set while the foe charges up to break their strike for ×1.35 Stun!
+                    FIRST COUNTER-PARRY: Match {formatCounterSetPhrase(counterMeta.shortLabel)} while {foe.name} winds up to break their strike and Stagger them (×1.35 damage)!
                   </Text>
                 </View>
               </SpireStaggerItem>
@@ -214,7 +222,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     }}
                   />
                 </SpotlightTarget>
-                <Btn small variant="secondary" label="Inspect My Build" icon="lorc/gems" onPress={onInspectBuild} />
+                <Btn small variant="secondary" label="Inspect My Gear" icon="lorc/gems" onPress={onInspectBuild} />
                 {onBack && (
                   <Btn testID="spire-preview-back" small variant="ghost" label="Back to Map" onPress={onBack} />
                 )}

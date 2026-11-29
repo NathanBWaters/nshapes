@@ -73,51 +73,53 @@ const SpireHeader: React.FC<Props> = ({
         <SpireLightweightBreath keySeed={`header-${run.fighter}`} size={28} pulseKey={portraitPulse}>
           <FighterAvatar character={run.fighter} size={28} health={run.hearts} maxHealth={run.maxHearts} animate={false} />
         </SpireLightweightBreath>
-        <SpotlightTarget id="spire:header-stats" style={{ flexShrink: 1, minWidth: 0 }}>
-          <View style={st.metaRow}>
-            <SpireStatPop value={`${run.act}-${run.floor}`}>
-              <Text style={st.actText} numberOfLines={1}>
-                {actTag} · Floor {run.floor}
-              </Text>
-            </SpireStatPop>
-            {run.isDaily && (
-              <View style={st.dailyPill} testID="spire-header-daily-badge">
-                <Text style={st.dailyText}>DAILY</Text>
-              </View>
-            )}
-            {run.ascension > 0 && (
-              <View style={st.ascPill}>
-                <Text style={st.ascText}>Asc {run.ascension}</Text>
-              </View>
-            )}
-          </View>
-          <View style={st.heartsRow}>
-            <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
-              <Heart size={13} />
-              <Text style={st.heartsText}>
-                {run.hearts}/{run.maxHearts}
-              </Text>
-            </SpireStatPop>
-            {synergyCount > 0 && (
-              <SpireStatPop value={synergyCount} style={st.evoPopWrap} testID="spire-header-synergy">
-                <Text style={st.evoText}>·</Text>
-                <Icon name="lorc/linked-rings" size={11} color={TONE.upside} noShadow />
-                <Text style={st.evoText} numberOfLines={1}>
-                  {synergyCount}
+        <SpotlightTarget id="spire:header-stats" style={st.statsGroup}>
+          <View style={st.metaCol}>
+            <View style={st.metaRow}>
+              <SpireStatPop value={`${run.act}-${run.floor}`}>
+                <Text style={st.actText} numberOfLines={1}>
+                  {actTag} · Floor {run.floor}
                 </Text>
               </SpireStatPop>
-            )}
+              {run.isDaily && (
+                <View style={st.dailyPill} testID="spire-header-daily-badge">
+                  <Text style={st.dailyText}>DAILY</Text>
+                </View>
+              )}
+              {run.ascension > 0 && (
+                <View style={st.ascPill}>
+                  <Text style={st.ascText}>Asc {run.ascension}</Text>
+                </View>
+              )}
+            </View>
+            <View style={st.heartsRow}>
+              <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
+                <Heart size={13} />
+                <Text style={st.heartsText}>
+                  {run.hearts}/{run.maxHearts}
+                </Text>
+              </SpireStatPop>
+              {synergyCount > 0 && (
+                <SpireStatPop value={synergyCount} style={st.evoPopWrap} testID="spire-header-synergy">
+                  <Text style={st.evoText}>·</Text>
+                  <Icon name="lorc/linked-rings" size={11} color={TONE.upside} noShadow />
+                  <Text style={st.evoText} numberOfLines={1}>
+                    {synergyCount}
+                  </Text>
+                </SpireStatPop>
+              )}
+            </View>
           </View>
+          <SpireStatPop value={run.coins} testID="spire-header-coins" style={st.coinsPopWrap}>
+            <View style={st.coinPill}>
+              <Icon name="lorc/crown-coin" size={14} color={TONE.coinBright} />
+              <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.coinText} />
+            </View>
+          </SpireStatPop>
         </SpotlightTarget>
       </View>
 
       <View style={st.right}>
-        <SpireStatPop value={run.coins} testID="spire-header-coins">
-          <View style={st.coinPill}>
-            <Icon name="lorc/crown-coin" size={14} color={TONE.coinBright} />
-            <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.coinText} />
-          </View>
-        </SpireStatPop>
         {onToggleAudio && (
           <SpireTactilePressable
             testID="spire-toggle-audio"
@@ -149,7 +151,7 @@ const SpireHeader: React.FC<Props> = ({
               onPress={onOpenBuild}
               style={st.buildBtn}
               hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-              accessibilityLabel="Inspect Summit build"
+              accessibilityLabel="Inspect Summit gear"
               accessibilityRole="button"
             >
               <Icon name="lorc/gems" size={14} color={INK} />
@@ -182,6 +184,20 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+  },
+  statsGroup: {
+    flexShrink: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaCol: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  coinsPopWrap: {
+    flexShrink: 0,
   },
   backBtn: {
     width: 36,

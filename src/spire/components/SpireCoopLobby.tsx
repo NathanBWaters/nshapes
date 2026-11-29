@@ -22,6 +22,7 @@ import {
 } from '@/adventure/dailySeed';
 import { sfx } from '@/audio';
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { formatAscensionDescription } from '../data/displayCopy';
 import type { SpireCoopConnectionState, SpireCoopPlayerView } from '../types';
 import {
   SpireLightweightBreath,
@@ -178,7 +179,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
             <Eyebrow text="2P CO-OP DUO" color={COLORS.actionYellow} />
             <Text style={st.title}>Starfall Duo Climb</Text>
             <Text style={st.sub}>
-              Twin boards, shared Boss HP (1.75×), Cross-Parries, shared Synergy &amp; Golden Cage revives!
+              Twin boards, 1.75× shared HP across all battles, Cross-Parries, shared Synergy &amp; Golden Cage revives!
             </Text>
           </View>
           <View
@@ -195,6 +196,21 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               noShadow
             />
             <Text style={[st.connText, { color: connStyle.fg }]}>{connStyle.label}</Text>
+          </View>
+        </View>
+
+        <View style={st.rulesBox} testID="coop-rules-summary">
+          <View style={st.ruleRow}>
+            <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
+            <Text style={st.ruleText}>
+              <Text style={st.ruleBold}>Quick-Gifts:</Text> Every 3 Sets charges a partner gift (Send Wild or +1 ♥).
+            </Text>
+          </View>
+          <View style={st.ruleRow}>
+            <Icon name="delapouite/bird-cage" size={13} color="#B45309" noShadow />
+            <Text style={st.ruleText}>
+              <Text style={st.ruleBold}>Golden Cage Rescue:</Text> If your partner hits 0 ♥, match 3 Sets or land 1 Parry to free them!
+            </Text>
           </View>
         </View>
 
@@ -363,39 +379,51 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               </View>
             </View>
 
-            {/* Host Ascension Selector (optional compact row) */}
-            {isHost && onChangeAscension && maxSelectableAsc > 0 && (
+            {/* Ascension Selector (Host) / Read-Only Preview (Guest) with live description */}
+            <View style={st.ascMiniCard} testID="coop-asc-card">
               <View style={st.ascMiniRow}>
                 <Text style={st.ascMiniLabel}>ASCENSION</Text>
-                <View style={st.ascMiniControls}>
-                  <SpireTactilePressable
-                    testID="coop-asc-down"
-                    small
-                    disabled={ascension <= 0}
-                    onPress={() => {
-                      sfx('click');
-                      onChangeAscension(Math.max(0, ascension - 1));
-                    }}
-                    style={[st.ascStepBtn, ascension <= 0 && { opacity: 0.35 }]}
-                  >
-                    <Text style={st.ascStepText}>−</Text>
-                  </SpireTactilePressable>
-                  <Text style={st.ascMiniVal}>A{ascension}</Text>
-                  <SpireTactilePressable
-                    testID="coop-asc-up"
-                    small
-                    disabled={ascension >= maxSelectableAsc}
-                    onPress={() => {
-                      sfx('click');
-                      onChangeAscension(Math.min(maxSelectableAsc, ascension + 1));
-                    }}
-                    style={[st.ascStepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
-                  >
-                    <Text style={st.ascStepText}>+</Text>
-                  </SpireTactilePressable>
-                </View>
+                {isHost && onChangeAscension && maxSelectableAsc > 0 ? (
+                  <View style={st.ascMiniControls}>
+                    <SpireTactilePressable
+                      testID="coop-asc-down"
+                      small
+                      disabled={ascension <= 0}
+                      onPress={() => {
+                        sfx('click');
+                        onChangeAscension(Math.max(0, ascension - 1));
+                      }}
+                      style={[st.ascStepBtn, ascension <= 0 && { opacity: 0.35 }]}
+                    >
+                      <Text style={st.ascStepText}>−</Text>
+                    </SpireTactilePressable>
+                    <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                    <SpireTactilePressable
+                      testID="coop-asc-up"
+                      small
+                      disabled={ascension >= maxSelectableAsc}
+                      onPress={() => {
+                        sfx('click');
+                        onChangeAscension(Math.min(maxSelectableAsc, ascension + 1));
+                      }}
+                      style={[st.ascStepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
+                    >
+                      <Text style={st.ascStepText}>+</Text>
+                    </SpireTactilePressable>
+                  </View>
+                ) : (
+                  <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                )}
               </View>
-            )}
+              <Text testID="coop-asc-desc" style={st.ascMiniDesc}>
+                {ascension > 0 ? `A${ascension}: ${formatAscensionDescription(ascension)}` : formatAscensionDescription(0)}
+              </Text>
+              {ascension > 1 && (
+                <Text style={st.ascStackNote}>
+                  Cumulative: Ascensions 1–{ascension} all stack together.
+                </Text>
+              )}
+            </View>
 
             {/* Ready & Launch Controls */}
             <View style={st.actionRow}>
@@ -491,6 +519,18 @@ const st = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   title: { fontSize: 19, fontWeight: '900', color: INK, marginTop: 2 },
   sub: { fontSize: 11.5, fontWeight: '600', color: TONE.spent, lineHeight: 16 },
+  rulesBox: {
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D6CFC4',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 5,
+  },
+  ruleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  ruleText: { flex: 1, fontSize: 11, fontWeight: '600', color: INK, lineHeight: 15 },
+  ruleBold: { fontWeight: '900', color: INK },
   connBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -632,17 +672,22 @@ const st = StyleSheet.create({
   },
   slotName: { fontSize: 13, fontWeight: '900', color: INK, textAlign: 'center' },
   slotStatus: { fontSize: 10.5, fontWeight: '700', color: TONE.spent, textAlign: 'center' },
-  ascMiniRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  ascMiniCard: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 8,
     borderWidth: 1.5,
     borderColor: '#D6CFC4',
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
+    gap: 4,
   },
+  ascMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  ascMiniDesc: { fontSize: 11, fontWeight: '700', color: INK, lineHeight: 15 },
+  ascStackNote: { fontSize: 10, fontWeight: '800', color: '#92400E' },
   ascMiniLabel: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1, color: INK },
   ascMiniControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ascStepBtn: {

@@ -20,7 +20,7 @@ export function createTheReaper(): EnemyInstance {
       name: 'The Reaper',
       icon: 'lorc/grim-reaper',
       tier: 4,
-      description: 'Grace -60%, time -60%, 2x damage/points, score drains 1pt/3s, no hints',
+      description: 'Grace -60%, time -60%, 2× damage dealt & taken, heals 1 HP every 3s, no hints',
       defeatConditionText: 'Win with 10+ seconds remaining AND 0 hearts lost',
     },
     [

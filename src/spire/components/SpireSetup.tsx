@@ -36,7 +36,9 @@ import { randomSeed } from '@/adventure/engine/rng';
 import { sfx } from '@/audio';
 import { FighterPassivesList } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, Heart, INK, PopIn, TONE } from '@/adventure/components/ui';
-import { ASCENSION_DESCRIPTIONS, MAX_ASCENSION } from '../data/ascensions';
+import { MAX_ASCENSION } from '../data/ascensions';
+import { dailyMutatorModifiers } from '../data/dailyModifiers';
+import { formatAscensionDescription } from '../data/displayCopy';
 import { STARTER_KITS } from '../data/encounters';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
@@ -150,11 +152,14 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
   const dailyDate = useMemo(() => normalizeDateKey(initialDailyDate), [initialDailyDate]);
   const dailyConfig = useMemo(() => getDailySummitConfig(dailyDate), [dailyDate]);
+  const dailyMod = useMemo(() => dailyMutatorModifiers(dailyConfig.mutator.id), [dailyConfig.mutator.id]);
   const dailyClearedToday = Boolean(meta.completedDailyDates?.includes(dailyConfig.dateKey));
   const dailyBestToday = meta.dailyBestRatings?.[dailyConfig.dateKey] ?? 0;
 
   const displayedFighter = tab === 'daily' ? dailyConfig.fighter : fighter;
   const kit = STARTER_KITS[displayedFighter];
+  const dailyStartHearts = Math.max(3, kit.maxHearts + dailyMod.maxHeartsDelta);
+  const dailyStartCoins = Math.max(20, kit.startingCoins + dailyMod.startingCoinsDelta);
   const w1 = getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } });
   const w2 = getArmoryWeapon(kit.bonusWeapon, { [kit.bonusWeapon]: { level: 2, tuning: {} } });
 
@@ -182,17 +187,23 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
     });
   };
 
+  const setupScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
   const triggerSpotlight = spotlight?.triggerTour;
   const dismissSpotlight = spotlight?.dismissTransient;
+  const showSetupHelp = climbMode === 'solo' && tab === 'standard';
 
   useEffect(() => {
-    if (!triggerSpotlight || climbMode !== 'solo' || tab !== 'standard' || activeRun) return;
+    if (!showSetupHelp) {
+      dismissSpotlight?.();
+      return;
+    }
+    if (!triggerSpotlight || activeRun) return;
     const t = setTimeout(() => {
       triggerSpotlight('spire_setup_intro', { speaker: fighter });
     }, 340);
     return () => clearTimeout(t);
-  }, [triggerSpotlight, climbMode, tab, fighter, activeRun]);
+  }, [triggerSpotlight, dismissSpotlight, showSetupHelp, fighter, activeRun]);
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]} testID="spire-setup">
@@ -208,16 +219,18 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         </SpireTactilePressable>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.headerTitle} numberOfLines={1}>STARFALL SUMMIT</Text>
-          <Text style={st.headerSub} numberOfLines={1}>Climb where the star fell · 3 Acts & Endless</Text>
+          <Text style={st.headerSub} numberOfLines={1}>3 Acts &amp; Endless Climb</Text>
         </View>
-        <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
+        {showSetupHelp && (
+          <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
+        )}
         <View style={st.trophyPill}>
           <Icon name="lorc/trophy" size={14} color={TONE.coin} />
           <Text style={st.trophyText}>{meta.victories}</Text>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={setupScrollRef} contentContainerStyle={st.body}>
         {/* Party Mode Segmented Toggle: Solo Climb | 2P Co-Op Duo */}
         <View style={st.partyToggleRow} testID="spire-party-toggle">
           <SpireTactilePressable
@@ -379,7 +392,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             <View style={{ gap: 12 }}>
               {/* Fighter Selection */}
               <Text style={st.section}>CHOOSE YOUR CLIMBER</Text>
-              <SpotlightTarget id="spire:setup-fighters">
+              <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
               <View style={st.fighterGrid}>
                 {FIGHTERS.map(f => {
                   const sel = f.name === fighter;
@@ -432,6 +445,12 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       ) : null
                     )}
                   </View>
+                  <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">
+                    <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
+                    <Text style={st.summitBonusText}>
+                      Summit Bonus: All 3 Evolutions per weapon unlocked · Evolution Lab Tier 1 (+2s duration) active.
+                    </Text>
+                  </View>
                 </View>
               </SpireCrossfadeSwap>
 
@@ -455,7 +474,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       </Text>
                     </SpireStatPop>
                     <Text style={st.ascUnlockHint}>
-                      Unlocked up to Ascension {maxSelectableAsc} · Beat Act III to unlock higher tiers
+                      Unlocked up to Ascension {maxSelectableAsc} · Tiers stack cumulatively
                     </Text>
                   </View>
                   <SpireTactilePressable
@@ -469,7 +488,16 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   </SpireTactilePressable>
                 </View>
                 <SpireCrossfadeSwap swapKey={ascension}>
-                  <Text style={st.ascDesc}>{ASCENSION_DESCRIPTIONS[ascension]}</Text>
+                  <View style={st.ascDescWrap}>
+                    <Text style={st.ascDesc}>
+                      {ascension > 0 ? `A${ascension}: ${formatAscensionDescription(ascension)}` : formatAscensionDescription(0)}
+                    </Text>
+                    {ascension > 1 && (
+                      <Text style={st.ascStackNote} testID="spire-asc-stack-note">
+                        Cumulative: Ascensions 1–{ascension} all stack together.
+                      </Text>
+                    )}
+                  </View>
                 </SpireCrossfadeSwap>
               </View>
 
@@ -563,11 +591,21 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 <View style={st.dailyFighterBox}>
                   <FighterAvatar character={dailyConfig.fighter} size={46} mood="anticipation" framed />
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text style={st.mutatorEyebrow}>TODAY&apos;S FEATURED CLIMBER</Text>
+                    <View style={st.kitTop}>
+                      <Text style={st.mutatorEyebrow}>TODAY&apos;S FEATURED CLIMBER</Text>
+                      <View style={st.kitStats} testID="spire-daily-fighter-stats">
+                        <Heart size={12} />
+                        <Text style={st.kitStatText}>{dailyStartHearts}</Text>
+                        <Icon name="lorc/crown-coin" size={12} color={TONE.coinBright} />
+                        <Text style={st.kitStatText}>{dailyStartCoins}¢</Text>
+                      </View>
+                    </View>
                     <Text style={st.kitTitle}>{dailyConfig.fighter}</Text>
                     <Text style={st.kitBlurb}>{kit.tagline}</Text>
                   </View>
                 </View>
+
+                <FighterPassivesList fighter={dailyConfig.fighter} compact />
 
                 <View style={st.starterRow}>
                   {[w1, w2].map(w =>
@@ -581,6 +619,13 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       </View>
                     ) : null
                   )}
+                </View>
+
+                <View style={st.summitBonusRow}>
+                  <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
+                  <Text style={st.summitBonusText}>
+                    All 3 Evolutions per weapon unlocked · Evolution Lab Tier 1 (+2s duration) active.
+                  </Text>
                 </View>
 
                 {/* Daily Streak & Records */}
@@ -753,13 +798,17 @@ const st = StyleSheet.create({
   starterChip: { flex: 1, minWidth: 132, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: INK, padding: 7 },
   starterName: { fontSize: 12, fontWeight: '900', color: INK },
   starterDesc: { fontSize: 10, color: INK, opacity: 0.8, lineHeight: 13 },
+  summitBonusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F5F3FF', borderRadius: 8, borderWidth: 1.5, borderColor: '#C4B5FD', paddingHorizontal: 8, paddingVertical: 6 },
+  summitBonusText: { flex: 1, fontSize: 10.5, fontWeight: '800', color: '#4C1D95', lineHeight: 14 },
   ascCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
   ascRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepBtn: { width: 38, height: 38, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, backgroundColor: COLORS.actionYellow, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 22, fontWeight: '900', color: INK, lineHeight: 24 },
   ascTitle: { fontSize: 16, fontWeight: '900', color: INK, letterSpacing: 1, fontVariant: ['tabular-nums'] },
   ascUnlockHint: { fontSize: 10, fontWeight: '700', color: TONE.spent, textAlign: 'center' },
-  ascDesc: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center', backgroundColor: TONE.coinPale, borderRadius: 6, borderWidth: 1.5, borderColor: '#E5D5A3', padding: 7 },
+  ascDescWrap: { backgroundColor: TONE.coinPale, borderRadius: 6, borderWidth: 1.5, borderColor: '#E5D5A3', padding: 7, gap: 3 },
+  ascDesc: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center' },
+  ascStackNote: { fontSize: 10.5, fontWeight: '800', color: '#92400E', textAlign: 'center' },
   statsStrip: { flexDirection: 'row', gap: 6 },
   statBox: { flex: 1, backgroundColor: '#3A2D21', borderRadius: 8, borderWidth: 1.5, borderColor: '#6B5A49', paddingVertical: 8, alignItems: 'center' },
   statVal: { fontSize: 15, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },

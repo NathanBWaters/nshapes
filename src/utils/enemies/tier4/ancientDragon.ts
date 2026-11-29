@@ -21,7 +21,7 @@ export function createAncientDragon(): EnemyInstance {
       name: 'Ancient Dragon',
       icon: 'lorc/dragon-head',
       tier: 4,
-      description: '2 armored Dragon Scale cards, timer 35% faster, 2x damage/points',
+      description: '2 armored Dragon Scale cards, timer 35% faster, 2× damage dealt & taken',
       defeatConditionText: 'Clear both Dragon Scale cards AND land 2 Rainbow Strikes',
     },
     [

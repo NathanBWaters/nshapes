@@ -233,7 +233,7 @@ const ParryIntentBar: React.FC<Props> = ({
 
   const staggerBonus = `+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}`;
   const fullLabel = staggered
-    ? `STUNNED · ${staggerBonus} · ${secsText}`
+    ? `STAGGERED · ${staggerBonus} · ${secsText}`
     : perfect
       ? `PERFECT PARRY! ${meta.shortLabel} · ${secsText}`
       : windup
@@ -242,7 +242,7 @@ const ParryIntentBar: React.FC<Props> = ({
 
   const label = compact
     ? staggered
-      ? `STUNNED ${staggerBonus} · ${secsText}`
+      ? `STAGGERED ${staggerBonus} · ${secsText}`
       : perfect
         ? `PARRY! ${meta.shortLabel} · ${secsText}`
         : windup
