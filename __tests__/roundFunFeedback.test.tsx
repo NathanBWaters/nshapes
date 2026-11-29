@@ -9,6 +9,10 @@ jest.mock('@/utils/storage', () => ({
     set: jest.fn((k: string, v: string) => mockMap.set(k, v)),
     remove: jest.fn((k: string) => mockMap.delete(k)),
   },
+  SettingsStorage: { getSoundEnabled: jest.fn(() => true), setSoundEnabled: jest.fn() },
+  SoundStorage: { get: jest.fn(() => true), set: jest.fn(), subscribe: jest.fn(() => () => {}) },
+  MusicStorage: { get: jest.fn(() => true), set: jest.fn(), subscribe: jest.fn(() => () => {}) },
+  ColorblindStorage: { get: jest.fn(() => false), set: jest.fn(), subscribe: jest.fn(() => () => {}) },
 }));
 
 const fetchMock = jest.fn(async () => ({ ok: true, status: 200 }));
@@ -318,8 +322,8 @@ describe('RoundFunPrompt & enjoyment feedback UI', () => {
     expect(onRateBattle).toHaveBeenCalledWith(record, 'down', []);
   });
 
-  it('toggles gameplay analytics opt-out from Camp Settings', () => {
-    const { getByTestId } = render(
+  it('removes analytics toggle from Camp quick settings and toggles opt-out via SettingsSheet', () => {
+    const { getByTestId, queryByTestId } = render(
       wrapSafe(
         <Camp
           save={createNewSave()}
@@ -330,10 +334,12 @@ describe('RoundFunPrompt & enjoyment feedback UI', () => {
       )
     );
 
+    expect(queryByTestId('camp-toggle-analytics')).toBeNull();
+    fireEvent.press(getByTestId('camp-open-settings'));
     expect(analyticsOptedOut()).toBe(false);
-    fireEvent.press(getByTestId('camp-toggle-analytics'));
+    fireEvent.press(getByTestId('options-analytics-toggle'));
     expect(analyticsOptedOut()).toBe(true);
-    fireEvent.press(getByTestId('camp-toggle-analytics'));
+    fireEvent.press(getByTestId('options-analytics-toggle'));
     expect(analyticsOptedOut()).toBe(false);
   });
 });

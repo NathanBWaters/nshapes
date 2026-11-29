@@ -286,20 +286,22 @@ describe('Seam B: Relief/Wager coin settlement & World 3–5 3-loss coach stuck 
     expect(settled.wagerStakeDelta).toBe(50);
   });
 
-  it('coach.ts activates 25s 1-card stuck nudge on World 3–5 once consecutiveLosses >= 3', () => {
+  it('coach.ts stops automatic stuck-hints after 1-4 (returns [] from 1-5 onward) and caps 1-4 assists at 2', () => {
     const lvl32 = getLevel('3-2');
-    expect(assistStepsFor(lvl32, 0)).toBeNull();
-    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD - 1)).toBeNull();
-    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual(LOSS_STREAK_ASSIST_STEPS);
-    expect(assistCardsFor(lvl32, 24000, 3)).toBe(0);
-    expect(assistCardsFor(lvl32, 25000, 3)).toBe(1);
+    expect(assistStepsFor(lvl32, 0)).toEqual([]);
+    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual([]);
+    expect(assistCardsFor(lvl32, 60000, 3)).toBe(0);
 
     let run = createRun(lvl32, createMaxedSave(), { seed: 9 });
-    run = { ...run, elapsedMs: 26000, lastMatchAtMs: 0 };
-    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 2 })).toBeNull();
-    const hint = computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 3 });
-    expect(hint?.kind).toBe('rescue');
-    expect(hint?.glowIds).toHaveLength(1);
+    run = { ...run, elapsedMs: 60000, lastMatchAtMs: 0 };
+    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 3 })).toBeNull();
+
+    // On 1-4, stuck rescue still fires up to 2 times and stops once assistsUsed reaches 2
+    const lvl14 = getLevel('1-4');
+    let run14 = createRun(lvl14, createMaxedSave(), { seed: 9 });
+    run14 = { ...run14, elapsedMs: 25000, lastMatchAtMs: 0 };
+    expect(computeLiveGuidance(run14, { seenIntro: true, assistsUsed: 1 })?.kind).toBe('rescue');
+    expect(computeLiveGuidance(run14, { seenIntro: true, assistsUsed: 2 })).toBeNull();
   });
 });
 

@@ -172,9 +172,10 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     jest.useRealTimers();
   });
 
-  it('reconciles Star Shards + 5 caged friends + Golden Keys and snaps on early body tap before advancing', () => {
+  it('reconciles Stars + 5 caged friends + Golden Keys and snaps on early body tap before advancing', () => {
     expect(STORY_CAPTIVE_FRIENDS).toHaveLength(5);
-    expect(STORY.welcome[0].body).toMatch(/Star Shards/i);
+    expect(STORY.welcome[0].body).toMatch(/fallen Stars/i);
+    expect(STORY.welcome[0].body).not.toMatch(/Star Shards/i);
     expect(STORY.welcome[0].body).toMatch(/5 friends/i);
     expect(STORY.welcome[0].body).toMatch(/Golden Keys/i);
 
@@ -492,12 +493,13 @@ describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shadin
     expect(resolvedLate.rules.startingGraces).toBe(2);
     expect(resolvePracticeFeatures(practice, after28)?.has('evolutions')).toBe(true);
 
-    // 1-4 unlocks Damage Numbers (splitting 1-7's 5-system dump)
-    expect(shouldShowDamageNumbers(getLevel('1-3'), createNewSave())).toBe(false);
+    // Damage numbers are shown from 1-1 onward so players immediately see every Set's damage
+    expect(shouldShowDamageNumbers(getLevel('1-1'), createNewSave())).toBe(true);
+    expect(shouldShowDamageNumbers(getLevel('1-3'), createNewSave())).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-4'), createNewSave())).toBe(true);
 
-    // 3-1 Shading Surge safety net: 28s base assist + 5s 1-card glow during first 2 Surges
-    expect(assistStepsFor(getLevel('3-1'))).toEqual(THIRD_WORLD_INTRO_ASSIST_STEPS);
+    // Automatic stuck-hints stop after 1-4 ([] on 3-1), while 3-1 keeps its 5s 1-card Shading Surge nudge
+    expect(assistStepsFor(getLevel('3-1'))).toEqual([]);
     const save31 = createSaveBefore('3-1');
     let run31 = createRun(getLevel('3-1'), save31, { seed: 31 });
     run31 = {

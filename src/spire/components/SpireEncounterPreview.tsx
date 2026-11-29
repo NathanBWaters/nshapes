@@ -102,7 +102,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   </View>
                   <View style={st.metaChip}>
                     <Icon name="lorc/gems" size={13} color={TONE.evoReady} />
-                    <Text style={st.metaChipText}>{armed} evo{armed === 1 ? '' : 's'} armed</Text>
+                    <Text style={st.metaChipText}>{armed} Evolution{armed === 1 ? '' : 's'} ready</Text>
                   </View>
                 </View>
               </View>
@@ -129,7 +129,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 <View style={st.firstCounterCallout} testID="spire-first-counter-callout">
                   <Icon name="lorc/shield-reflect" size={15} color="#92400E" />
                   <Text style={st.firstCounterText}>
-                    FIRST COUNTER-PARRY: Match a {counterMeta.shortLabel} Trio while the foe winds up to break their strike for ×1.35 Stagger!
+                    FIRST COUNTER-PARRY: Match a {counterMeta.shortLabel} Set while the foe charges up to break their strike for ×1.35 Stun!
                   </Text>
                 </View>
               </SpireStaggerItem>
@@ -165,7 +165,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   <CoinPill coins={encounter.coinReward} />
                   <View style={st.lootPill}>
                     <Icon name="lorc/gems" size={13} color={INK} />
-                    <Text style={st.lootPillText}>{isBoss ? 'Lv 2 Weapon Draft' : 'Weapon Draft'}</Text>
+                    <Text style={st.lootPillText}>{isBoss ? 'Level 2 Weapon Draft' : 'Weapon Draft'}</Text>
                   </View>
                   {(isElite || isBoss) && (
                     <View style={[st.lootPill, { backgroundColor: TONE.coinPale, borderColor: INK }]}>

@@ -268,15 +268,15 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
         foeName: 'Dozy Bunny',
       };
 
-      // During LIVE tally: floating non-reflowing receipt expands and holds until Beat.onLand (`landSeq`)
+      // During HIT tally: floating non-reflowing receipt expands and holds until Beat.onLand (`landSeq`)
       view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled landSeq={0} impactMs={240} onPress={() => {}} />);
-      expect(view.getByText('LIVE')).toBeTruthy();
+      expect(view.getByText('HIT')).toBeTruthy();
       expect(view.getByTestId('score-receipt-popover')).toBeTruthy();
       expect(view.getByTestId('score-receipt-line')).toBeTruthy();
 
-      // Beat.onLand arrives -> slams to LAST, keeps receipt visible briefly
+      // Beat.onLand arrives -> slams to LAST HIT, keeps receipt visible briefly
       view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled landSeq={1} impactMs={240} onPress={() => {}} />);
-      expect(view.getByText('LAST')).toBeTruthy();
+      expect(view.getByText('LAST HIT')).toBeTruthy();
       expect(view.getByTestId('score-receipt-popover')).toBeTruthy();
 
       // After 1.8s hold -> floating receipt collapses cleanly back to 1-row bar

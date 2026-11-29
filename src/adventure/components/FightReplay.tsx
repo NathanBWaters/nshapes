@@ -71,7 +71,7 @@ const PAD_X = 6;
 const MIN_SLOT_W = 48;
 
 const SERIES_HELP: Record<Series, string> = {
-  set: 'Damage dealt directly when you matched 3 cards—card points, Synergy hooks, and flat bonuses × Set multipliers.',
+  set: 'Damage dealt directly when you matched 3 cards—card damage, Synergy hooks, and flat bonuses × Set multipliers.',
   triggered: 'Bonus blasts, lasers, ricochets, and bursts triggered immediately after a Set.',
   clock: 'Ongoing burn ticks, timed hazards, or clock events between moves.',
 };
@@ -150,8 +150,8 @@ export const DamageSplitBar: React.FC<{
 
 const shortMoveLabel = (e: FightLogEntry, setNo: number): string => {
   switch (e.kind) {
-    case 'wave': return e.wave === 0 ? 'Start' : `W${e.wave + 1}`;
-    case 'set': return `S${setNo}`;
+    case 'wave': return e.wave === 0 ? 'Start' : `Wave ${e.wave + 1}`;
+    case 'set': return `Match ${setNo}`;
     case 'mistake': return 'Miss';
     case 'pick': return 'Pick';
     case 'buy': return 'Shop';
@@ -551,7 +551,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
                 >
                   <Icon name="lorc/bright-explosion" size={16} color={INK} />
                   <Text style={st.highlightPillText} numberOfLines={1}>
-                    Watch Highlight (0.5×) · Biggest Hit {log[biggest].damage} dmg
+                    Watch Highlight (0.5×) · Biggest Hit {log[biggest].damage} damage
                   </Text>
                 </TouchableOpacity>
               )}
@@ -865,7 +865,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
                         >
                           <View style={st.cardSlot}><Card card={toCard(c, i)} onClick={() => {}} disabled isPaused /></View>
                           {entry.kind === 'set' && (
-                            <Text style={[st.cardDmg, cardPts > 1 && st.cardDmgHot]}>{cardPts} dmg</Text>
+                            <Text style={[st.cardDmg, cardPts > 1 && st.cardDmgHot]} numberOfLines={1}>{cardPts} damage</Text>
                           )}
                           {c.tags.map(tag => (
                             <View key={tag} style={st.cardTagPill}>
@@ -883,7 +883,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
                     const info = explainLogCard(entry.cards[openCard]);
                     return (
                       <View style={st.explainBox} testID={`replay-card-detail-${openCard}`}>
-                        <Text style={st.explainTitle}>{info.title} · {info.points} dmg</Text>
+                        <Text style={st.explainTitle}>{info.title} · {info.points} damage</Text>
                         <Text style={st.explainText}>{info.summary}</Text>
                         {info.notes.map((n, ni) => (
                           <Text key={ni} style={st.explainBullet}>• {n}</Text>
@@ -1050,7 +1050,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
                             <Text style={st.rowLabel}>{l.label}{l.count > 1 ? ` ×${l.count}` : ''}</Text>
                             {from && <Text style={st.source}>from {from}{about?.text ? (isOpen ? '  ▲' : '  ▼ what is that?') : ''}</Text>}
                           </View>
-                          {l.damage !== undefined && <Text style={st.rowValue}>{l.damage} dmg</Text>}
+                          {l.damage !== undefined && <Text style={st.rowValue}>{l.damage} damage</Text>}
                         </View>
                         {isOpen && about && (
                           <View style={st.about} testID={`replay-line-about-${i}`}>

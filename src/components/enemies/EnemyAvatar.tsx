@@ -1452,6 +1452,7 @@ export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar
                 healthState={healthState}
                 headStyle={usesSpriteAtlas ? undefined : motion.headStyle}
                 animate={shouldAnimate}
+                suppressBandages
                 testID="enemy-damage-overlay"
               />
             )}

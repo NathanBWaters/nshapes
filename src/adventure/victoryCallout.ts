@@ -76,13 +76,13 @@ export const resolveVictoryCallout = ({
   const noHealthLost = damageReceived <= 0;
   const downToOneHeart = !noHealthLost && hasHearts && heartsLeft === 1;
   const dmg = Math.round(finalBlowDmg);
-  const blowEyebrow = dmg > 0 ? `FINAL BLOW · ${dmg} DMG` : 'FOE VANQUISHED';
+  const blowEyebrow = dmg > 0 ? `FINAL HIT · ${dmg} DAMAGE` : 'FOE DEFEATED';
 
   // Defeat
   if (stars === 0 || endReason === 'hearts') {
     return {
       headline: 'DEFEATED',
-      eyebrow: 'FIGHT OVER',
+      eyebrow: 'BATTLE OVER',
       rankSeal: null,
     };
   }
@@ -92,29 +92,29 @@ export const resolveVictoryCallout = ({
     if (stars <= 1) {
       return {
         headline: 'NICE JOB!',
-        eyebrow: knockedOut ? '★☆☆ · STAGE CLEAR' : '★☆☆ · STAGE SURVIVED',
+        eyebrow: knockedOut ? '★☆☆ · BATTLE CLEAR' : '★☆☆ · BATTLE SURVIVED',
         rankSeal: newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
           : knockedOut
-            ? { label: 'STAGE CLEAR', accent: 'gold' }
+            ? { label: 'BATTLE CLEAR', accent: 'gold' }
             : { label: 'SURVIVED', accent: 'gold' },
       };
     }
 
     if (stars === 2) {
       const eyebrow = isPerfectParryKo && knockedOut
-        ? '★★☆ · PERFECT PARRY K.O.'
+        ? '★★☆ · PERFECT BLOCK KNOCK OUT'
         : isBoss && knockedOut
-          ? '★★☆ · BOSS VANQUISHED'
+          ? '★★☆ · BOSS DEFEATED'
           : knockedOut
             ? `★★☆ · ${blowEyebrow}`
-            : '★★☆ · STAGE CLEAR';
+            : '★★☆ · BATTLE CLEAR';
       const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
-        ? { label: 'BOSS SLAYER', accent: 'gold' }
+        ? { label: 'BOSS DEFEATED', accent: 'gold' }
         : newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
           : noHealthLost && hasHearts
-            ? { label: 'UNSCATHED', accent: 'teal' }
+            ? { label: 'NO HEARTS LOST', accent: 'teal' }
             : { label: 'GREAT WORK', accent: 'teal' };
       return { headline: 'GREAT WORK!', eyebrow, rankSeal };
     }
@@ -122,36 +122,36 @@ export const resolveVictoryCallout = ({
     // 3 Stars — distinguish untouched (Flawless) vs. lost health (Clutch / Heroic)
     if (noHealthLost) {
       const eyebrow = isPerfectParryKo && knockedOut
-        ? '★★★ · UNTOUCHED PARRY K.O.'
+        ? '★★★ · UNTOUCHED BLOCK KNOCK OUT'
         : isBoss && knockedOut
-          ? '★★★ · UNTOUCHED BOSS SLAYER'
+          ? '★★★ · UNTOUCHED BOSS VICTORY'
           : hasHearts && mistakes === 0
-            ? '★★★ · UNTOUCHED · ZERO MISSES'
+            ? '★★★ · NO HEARTS LOST · ZERO MISTAKES'
             : hasHearts
               ? '★★★ · NOT A SCRATCH'
               : mistakes === 0
                 ? '★★★ · ZERO MISTAKES'
                 : '★★★ · ALL 3 STARS';
       const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
-        ? { label: 'BOSS SLAYER', accent: 'gold' }
+        ? { label: 'BOSS DEFEATED', accent: 'gold' }
         : newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
           : hasHearts
-            ? { label: 'UNTOUCHED', accent: 'teal' }
+            ? { label: 'NO HEARTS LOST', accent: 'teal' }
             : mistakes === 0
-              ? { label: 'ZERO MISSES', accent: 'teal' }
+              ? { label: 'ZERO MISTAKES', accent: 'teal' }
               : { label: '3★ MASTER', accent: 'gold' };
       return { headline: 'FLAWLESS VICTORY!', eyebrow, rankSeal };
     }
 
     if (downToOneHeart) {
       const eyebrow = isBoss && knockedOut
-        ? '★★★ · BOSS DOWN · 1 HEART LEFT'
+        ? '★★★ · BOSS DEFEATED · 1 HEART LEFT'
         : isPerfectParryKo && knockedOut
-          ? '★★★ · LAST-HEART PARRY K.O.'
+          ? '★★★ · LAST-HEART BLOCK KNOCK OUT'
           : '★★★ · LAST HEART STANDING';
       const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
-        ? { label: 'BOSS SLAYER', accent: 'gold' }
+        ? { label: 'BOSS DEFEATED', accent: 'gold' }
         : newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
           : { label: 'CLUTCH 3★', accent: 'coral' };
@@ -159,39 +159,39 @@ export const resolveVictoryCallout = ({
     }
 
     const eyebrow = isPerfectParryKo && knockedOut
-      ? '★★★ · BATTLE-SCARRED PARRY K.O.'
+      ? '★★★ · BLOCK KNOCK OUT'
       : isBoss && knockedOut
-        ? '★★★ · BATTLE-SCARRED BOSS SLAYER'
-        : '★★★ · BATTLE-SCARRED';
+        ? '★★★ · BOSS DEFEATED'
+        : '★★★ · ALL 3 STARS';
     const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
-      ? { label: 'BOSS SLAYER', accent: 'gold' }
+      ? { label: 'BOSS DEFEATED', accent: 'gold' }
       : newBest
         ? { label: 'NEW RECORD', accent: 'coral' }
-        : { label: 'BATTLE-TESTED', accent: 'gold' };
+        : { label: '3★ VICTORY', accent: 'gold' };
     return { headline: 'HEROIC VICTORY!', eyebrow, rankSeal };
   }
 
   // ── Starfall Summit (Starless Knockout Mode) ──────────────────────────────
   if (isPerfectParryKo && knockedOut) {
     return {
-      headline: 'PERFECT PARRY K.O.!',
-      eyebrow: noHealthLost ? 'UNTOUCHED COUNTER' : dmg > 0 ? `FINAL BLOW · ${dmg} DMG` : 'COUNTER FINISH',
+      headline: 'PERFECT BLOCK KNOCK OUT!',
+      eyebrow: noHealthLost ? 'UNTOUCHED COUNTER' : dmg > 0 ? `FINAL HIT · ${dmg} DAMAGE` : 'COUNTER FINISH',
       rankSeal: null,
     };
   }
 
   if (isBoss) {
     return {
-      headline: noHealthLost ? 'FLAWLESS BOSS K.O.!' : 'BOSS VANQUISHED!',
-      eyebrow: noHealthLost ? 'NOT A SCRATCH' : dmg > 0 ? `FINAL BLOW · ${dmg} DMG` : 'ACT BOSS DEFEATED',
+      headline: noHealthLost ? 'FLAWLESS BOSS KNOCK OUT!' : 'BOSS DEFEATED!',
+      eyebrow: noHealthLost ? 'NOT A SCRATCH' : dmg > 0 ? `FINAL HIT · ${dmg} DAMAGE` : 'ACT BOSS DEFEATED',
       rankSeal: null,
     };
   }
 
   if (isElite) {
     return {
-      headline: noHealthLost ? 'FLAWLESS ELITE K.O.!' : 'ELITE VANQUISHED!',
-      eyebrow: noHealthLost ? 'NOT A SCRATCH' : dmg > 0 ? `FINAL BLOW · ${dmg} DMG` : 'ELITE DEFEATED',
+      headline: noHealthLost ? 'FLAWLESS ELITE KNOCK OUT!' : 'ELITE DEFEATED!',
+      eyebrow: noHealthLost ? 'NOT A SCRATCH' : dmg > 0 ? `FINAL HIT · ${dmg} DAMAGE` : 'ELITE DEFEATED',
       rankSeal: null,
     };
   }
@@ -207,7 +207,7 @@ export const resolveVictoryCallout = ({
   if (noHealthLost) {
     return {
       headline: 'CLEAN VICTORY!',
-      eyebrow: dmg > 0 ? `NOT A SCRATCH · ${dmg} DMG` : 'NOT A SCRATCH',
+      eyebrow: dmg > 0 ? `NOT A SCRATCH · ${dmg} DAMAGE` : 'NOT A SCRATCH',
       rankSeal: null,
     };
   }
@@ -222,7 +222,7 @@ export const resolveVictoryCallout = ({
 
   return {
     headline: 'GREAT WORK!',
-    eyebrow: dmg > 0 ? `FINAL BLOW · ${dmg} DMG` : 'FLOOR CLEARED',
+    eyebrow: dmg > 0 ? `FINAL HIT · ${dmg} DAMAGE` : 'FLOOR CLEARED',
     rankSeal: null,
   };
 };

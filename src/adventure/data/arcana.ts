@@ -97,7 +97,7 @@ export const ARCANA: ArcanaDef[] = [
     name: 'Controlled Burn',
     icon: 'lorc/fire-ring',
     tagline: 'Timed mistakes spark wildfire; reckless misses sear twice as hard.',
-    upside: `Every ${controlledBurn.mistakeBurn!.cooldownMs / 1000}s, a wrong Set ignites ${controlledBurn.mistakeBurn!.cards} cards (+${controlledBurn.mistakeBurnFlatBonus} base burn & ×${controlledBurn.mistakeBurnDamageScale} burn dmg) instead of costing a heart.`,
+    upside: `Every ${controlledBurn.mistakeBurn!.cooldownMs / 1000}s, a wrong Set ignites ${controlledBurn.mistakeBurn!.cards} cards (+${controlledBurn.mistakeBurnFlatBonus} base burn & ×${controlledBurn.mistakeBurnDamageScale} burn damage) instead of costing a Heart.`,
     tradeoff: `Start with ${controlledBurn.startingGraces} Graces, and mistakes while on cooldown cost ${controlledBurn.cooldownMistakeHearts} Hearts.`,
   },
   {
@@ -107,7 +107,7 @@ export const ARCANA: ArcanaDef[] = [
     name: 'Glass Prism',
     icon: 'lorc/diamond-hard',
     tagline: 'Flood the board with lethal Charged, Gold, and Holo cards on a razor-thin life bar.',
-    upside: `Charged (+${glassPrism.powerCardBonusOverride} base dmg, doubled), Gold (+${BASE_RULES.coinCardValue}¢), and Holo cards spawn ${glassPrism.specialCardChanceScale}× as often.`,
+    upside: `Charged (+${glassPrism.powerCardBonusOverride} base damage, doubled), Gold (+${BASE_RULES.coinCardValue}¢), and Holo cards spawn ${glassPrism.specialCardChanceScale}× as often.`,
     tradeoff: `Maximum Hearts are locked to ${glassPrism.maxHeartsLock} and all healing is disabled.`,
   },
   {
@@ -117,7 +117,7 @@ export const ARCANA: ArcanaDef[] = [
     name: 'Overkill Harvest',
     icon: 'lorc/crown-coin',
     tagline: 'Merciless finishing blows bank gold and spill straight into the next wave.',
-    upside: `Overkill pays ${overkillHarvest.overkillCoinsPerDamage}¢/dmg, carries ${Math.round(overkillHarvest.overkillCarryPct! * 100)}% damage into the next wave, and heals +${overkillHarvest.waveClearHeal} Heart on wave clear.`,
+    upside: `Overkill pays ${overkillHarvest.overkillCoinsPerDamage}¢ per damage, carries ${Math.round(overkillHarvest.overkillCarryPct! * 100)}% damage into the next wave, and heals +${overkillHarvest.waveClearHeal} Heart on wave clear.`,
     tradeoff: 'Normal Sets drop 0 base coins (only Overkill, Gold cards, and Parries pay coins).',
   },
   {
@@ -137,7 +137,7 @@ export const ARCANA: ArcanaDef[] = [
     name: 'Evolution Resonance',
     icon: 'lorc/crystal-wand',
     tagline: 'Live for Evolutions; starve without them.',
-    upside: `All weapons gain +${catalystResonance.evolutionChargeBonus} bonus progress when charging evolutions, evolutions last +${catalystResonance.evolutionDurationBonusMs! / 1000}s, and each ignites for +${catalystResonance.evolutionBurstBonus!.damage} dmg / +${catalystResonance.evolutionBurstBonus!.time}s.`,
+    upside: `All weapons gain +${catalystResonance.evolutionChargeBonus} bonus progress when charging evolutions, evolutions last +${catalystResonance.evolutionDurationBonusMs! / 1000}s, and each ignites for +${catalystResonance.evolutionBurstBonus!.damage} damage / +${catalystResonance.evolutionBurstBonus!.time}s.`,
     tradeoff: `Non-evolved Sets deal ×${catalystResonance.nonEvolvedDamageScale} damage.`,
   },
   {

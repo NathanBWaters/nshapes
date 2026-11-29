@@ -130,12 +130,12 @@ export const DECK_RULES = {
  * fades out by World 3, where the player has hints and a build of their own.
  */
 export const ASSIST_RULES = {
-  /** The very first level: quick, because nothing is at stake and the player is still learning what a Set is */
-  firstLevel: [5, 9, 13],
-  /** World 1 on two traits (nine cards) */
-  twoTraits: [8, 14, 20],
-  /** World 1 on three traits */
-  threeTraits: [12, 20, 28],
-  /** World 2: a nudge, never the whole Set */
-  secondWorld: [20, 34],
+  /** The very first level: Set 1 highlights right away; Sets 2+ only highlight after 15s of quiet */
+  firstLevel: [15, 20, 25],
+  /** World 1 on two features (1-2 through 1-4; 1-4 is capped at 2 assists) */
+  twoTraits: [10, 16, 22],
+  /** World 1 on three features (no automatic stuck-hints after 1-4) */
+  threeTraits: [] as readonly number[],
+  /** World 2 (no automatic stuck-hints after 1-4; manual hints arrive at 2-4) */
+  secondWorld: [] as readonly number[],
 } as const;

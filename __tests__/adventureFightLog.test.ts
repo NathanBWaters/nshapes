@@ -183,7 +183,7 @@ describe('fight log', () => {
     const rows = setMathRows(entry.set!, { lines: entry.lines, cards: entry.cards, held: ['greedy-chest', 'magnet'] });
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ label: '3 matched cards (2 dmg each)', value: '6' }),
+        expect.objectContaining({ label: '3 matched cards (2 damage each)', value: '6' }),
         expect.objectContaining({ label: 'Bonus on those cards', value: '+4' }),
         expect.objectContaining({ label: 'Heavy Hitter', value: '+4' }),
         expect.objectContaining({ label: 'Magnet', sourceRef: 'weapon:magnet' }),
@@ -222,7 +222,7 @@ describe('fight log', () => {
     const rows = setMathRows(legacyMath, { lines: legacyLines, cards: legacyCards, held: ['greedy-chest', 'magnet'] });
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ label: '3 matched cards (2 dmg each)', value: '6' }),
+        expect.objectContaining({ label: '3 matched cards (2 damage each)', value: '6' }),
         expect.objectContaining({ label: 'Bonus on those cards', value: '+4' }),
         expect.objectContaining({ label: 'Greedy Chest', value: '+10', sourceRef: 'weapon:greedy-chest' }),
         expect.objectContaining({ label: 'Magnet', value: '+6', sourceRef: 'weapon:magnet' }),

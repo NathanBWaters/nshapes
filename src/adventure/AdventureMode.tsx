@@ -416,13 +416,13 @@ const AdventureMode: React.FC<Props> = ({
     }, () => {
       const epoch = navEpochRef.current;
       if (result.unlocks.length > 0) {
-        // Let the stars land first, then give each unlock its own moment (epoch-guarded against rapid taps!)
+        // Let the stars and breakdown land, then hold ~1.5s so players see their results before rewards open
         setUnlocksRevealed(false);
         timers.current.push(
           setTimeout(() => {
             if (navEpochRef.current !== epoch) return;
             setOverlay({ kind: 'unlocks', unlocks: result.unlocks, pendingEnding: triggerEnding });
-          }, starsLandedMs(stars))
+          }, starsLandedMs(stars) + 1450)
         );
       } else {
         setUnlocksRevealed(true);
@@ -431,7 +431,7 @@ const AdventureMode: React.FC<Props> = ({
             setTimeout(() => {
               if (navEpochRef.current !== epoch) return;
               setOverlay({ kind: 'ending' });
-            }, starsLandedMs(stars))
+            }, starsLandedMs(stars) + 1200)
           );
         }
       }
@@ -677,7 +677,12 @@ const AdventureMode: React.FC<Props> = ({
       />
     );
   } else if (screen.kind === 'run') {
-    const level = getLevel(screen.levelId);
+    const rawLevel = getLevel(screen.levelId);
+    // Keep Practice Arena (`1-4D`) on 2-feature (Shape & Color) cards until the player reaches Battle 5 (`attr_number`)
+    const level: LevelDef =
+      rawLevel.rules.sandbox && !save.seenMechanics.includes('attr_number') && (save.stars['1-5'] ?? 0) === 0
+        ? { ...rawLevel, rules: { ...rawLevel.rules, attributes: ['shape', 'color'], boardSize: 9 } }
+        : rawLevel;
     const relief = resolveRunReliefOptions(level, save);
     const sandboxReturn = screen.sandboxReturn;
     const handleSandboxReturn = sandboxReturn

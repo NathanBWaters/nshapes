@@ -72,6 +72,7 @@ import { FIGHTERS } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
 import { MAIN_LEVELS } from '../data/levels';
 import { STORY_RAIDER_TAUNTS } from '../data/story';
+import { formatBattleTitle, formatVsFoe } from '../battleLabels';
 import { comboWindowFor, getPassive, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import { arcanaShortName, getArcana } from '../data/arcana';
 import { getWeaponEvolution } from '../data/evolutions';
@@ -179,13 +180,13 @@ const LAST_SET_MS = 3200;
  * edge by a few pixels rather than pushing anything.)
  */
 const STAGE = {
-  minShort: 44,
-  min: 52,
-  minMid: 62,
+  minShort: 48,
+  min: 56,
+  minMid: 66,
   wideH: 156,
   wideFrom: 900,
-  maxGuide: 112,
-  maxSparse: 98,
+  maxGuide: 142,
+  maxSparse: 138,
   chromePx: 112,
   roomy: 94,
   speechPx: 38,
@@ -441,6 +442,9 @@ const AdventureRun: React.FC<Props> = ({
   // The Set just made: the companion shows why it was one, trait by trait, until the next pick (coach.ts)
   const [lastSet, setLastSet] = useState<Card[] | null>(null);
   const [coachDismissed, setCoachDismissed] = useState(false);
+  /** Per-fight stuck-assist counter (credits once per match where a rescue hint was shown) */
+  const [assistsUsed, setAssistsUsed] = useState(0);
+  const assistShownThisMatchRef = useRef(false);
   const [eventBannerNote, setEventBannerNote] = useState<string | null>(null);
   const anchors = useAnchors();
   const [tips, setTips] = useState<Tip[]>([]);
@@ -578,6 +582,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [appActive, isCoop, run.status, practice]);
 
   // Zero blocking start-of-fight popups: guidance is shown live above the board while you play!
+  // (Practice Arena renders a persistent non-dismissing banner in the HUD below.)
   useEffect(() => {
     const m = MECHANICS[level.introduces];
     if (m) {
@@ -586,11 +591,6 @@ const AdventureRun: React.FC<Props> = ({
         seenCoach.current.add(key);
         onCoachMarkSeen(key);
       }
-    }
-    if (practice) {
-      const msg = 'Practice yard! Test any gear — tap DONE when ready.';
-      setEventBannerNote(msg);
-      later(() => setEventBannerNote(prev => (prev === msg ? null : prev)), 4500);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1056,6 +1056,8 @@ const AdventureRun: React.FC<Props> = ({
       setMistakeNote(null);
       setMistakeCards(null);
       setLastSet(null);
+      setAssistsUsed(0);
+      assistShownThisMatchRef.current = false;
       setEventBannerNote(null);
       setRemark(null);
       setFoeBark(null);
@@ -1101,6 +1103,10 @@ const AdventureRun: React.FC<Props> = ({
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
+    if (assistShownThisMatchRef.current) {
+      assistShownThisMatchRef.current = false;
+      setAssistsUsed(c => c + 1);
+    }
     if (runRef.current.surge?.active) markSurgeGuidedProgress();
     const graceUsed = rewards.some(r => r.effectType === 'grace');
     const isMegaMatch =
@@ -1134,6 +1140,10 @@ const AdventureRun: React.FC<Props> = ({
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
+    if (assistShownThisMatchRef.current) {
+      assistShownThisMatchRef.current = false;
+      setAssistsUsed(c => c + 1);
+    }
     triggerMatch({ isGraceMatch: true, isMegaMatch: false, didHeal: false });
     dispatch({ type: 'GRACE_SAVE', cards });
     const ids = cards.map(c => c.id);
@@ -1283,9 +1293,15 @@ const AdventureRun: React.FC<Props> = ({
   );
 
   const movesChip = run.movesLeft !== null && (
-    <View style={[st.stat, run.movesLeft <= 2 && st.statWarn]}>
+    <View
+      testID="run-moves-left"
+      style={[st.stat, run.movesLeft <= 2 && st.statWarn]}
+      accessibilityLabel={`${run.movesLeft} ${run.movesLeft === 1 ? 'Match' : 'Matches'} left`}
+    >
       <Icon name="lorc/archery-target" size={13} color={INK} />
-      <Text style={st.statText}>{run.movesLeft} moves</Text>
+      <Text style={st.statText}>
+        {run.movesLeft} {run.movesLeft === 1 ? 'Match' : 'Matches'} left
+      </Text>
     </View>
   );
   const keenEyeIds = useMemo(() => (run.passive.keenEyeCardId ? [run.passive.keenEyeCardId] : undefined), [run.passive.keenEyeCardId]);
@@ -1698,9 +1714,15 @@ const AdventureRun: React.FC<Props> = ({
         colorblind,
         consecutiveLosses,
         surgeGuidedCount,
+        assistsUsed,
       }),
-    [run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount]
+    [run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
   );
+  useEffect(() => {
+    if (liveGuidance?.kind === 'rescue') {
+      assistShownThisMatchRef.current = true;
+    }
+  }, [liveGuidance?.kind, run.matches]);
   const activeGlowIds = useMemo(() => {
     const merged = [...(keenEyeIds ?? []), ...(liveGuidance?.glowIds ?? [])];
     return merged.length > 0 ? [...new Set(merged)] : undefined;
@@ -1786,15 +1808,18 @@ const AdventureRun: React.FC<Props> = ({
   const fighterSize = roomyStage
     ? Math.round(
         Math.max(
-          54,
-          Math.min(isWide ? (effectiveLevel.isBoss ? 84 : 92) : (effectiveLevel.isBoss ? 64 : 74), stageH - 22)
+          58,
+          Math.min(
+            isWide ? (effectiveLevel.isBoss ? 90 : 104) : (effectiveLevel.isBoss ? 64 : 70),
+            stageH - (run.hearts !== null ? 24 : 14)
+          )
         )
       )
-    : Math.round(Math.max(34, Math.min(effectiveLevel.isBoss ? 40 : 44, stageH - 10)));
+    : Math.round(Math.max(40, Math.min(effectiveLevel.isBoss ? 44 : 50, stageH - 6)));
   // [UI-06] Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x).
   const baseFoeSize = roomyStage
-    ? Math.round(Math.min(isWide ? 104 : 80, stageH - 18))
-    : Math.round(Math.max(36, Math.min(48, stageH - 8)));
+    ? Math.round(Math.min(isWide ? 108 : 74, stageH - 18))
+    : Math.round(Math.max(40, Math.min(50, stageH - 6)));
   const foeSize = effectiveLevel.isBoss
     ? Math.max(
         Math.ceil(fighterSize * 1.4),
@@ -1836,6 +1861,7 @@ const AdventureRun: React.FC<Props> = ({
     coachText && !ended && !holdTransientBubble ? (
       <StageBubble
         testID="run-coach-banner"
+        speaker={run.fighter}
         text={coachText}
         kind={coachKind}
         tail={roomyStage ? 'down' : 'left'}
@@ -1859,6 +1885,7 @@ const AdventureRun: React.FC<Props> = ({
   const foeBubbleNode = foeTalking ? (
     <StageBubble
       testID={taunting && taunt ? 'run-foe-taunt' : 'run-foe-bark'}
+      speaker={run.foeName}
       text={`“${foeSpeechText}”`}
       kind="foe"
       tail={roomyStage ? 'down-right' : 'right'}
@@ -1940,7 +1967,7 @@ const AdventureRun: React.FC<Props> = ({
 
   const beltReservedRightPx =
     run.arcana.length * 64 +
-    (useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? 84 : 0);
+    (useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? 116 : 0);
   const dualThreat = Boolean(run.parry && run.surge) && !isWide;
   const boardMaxWidth = isWide ? Math.min(760, Math.max(480, Math.round((stage.h - 20) * 0.94))) : undefined;
   const handleSelectedCount = useCallback((c: number) => {
@@ -2132,7 +2159,7 @@ const AdventureRun: React.FC<Props> = ({
             <View style={st.foeNameRow}>
               <Text style={[st.foeName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{run.foeName}</Text>
               {level.isBoss && <Text style={st.bossTag}>BOSS</Text>}
-              {level.foes.length > 1 && <Text style={st.wave}>W{run.wave + 1}/{level.foes.length}</Text>}
+              {level.foes.length > 1 && <Text style={st.wave}>Wave {run.wave + 1}/{level.foes.length}</Text>}
               {collapseChallengeToTopBar && (
                 <TouchableOpacity
                   testID="run-challenge-collapsed"
@@ -2146,12 +2173,16 @@ const AdventureRun: React.FC<Props> = ({
                   {challenge.met && <Icon name="lorc/checked-shield" size={12} color={COLORS.tealSurface} />}
                 </TouchableOpacity>
               )}
-              {chrome?.statusBanner && (
+              {chrome?.statusBanner ? (
                 <View style={st.statusPill} testID={chrome.statusBanner.testID}>
                   <Icon name={chrome.statusBanner.icon} size={11} color={TONE.upside} />
                   <Text style={st.statusPillText} numberOfLines={1}>{chrome.statusBanner.text}</Text>
                 </View>
-              )}
+              ) : !collapseChallengeToTopBar ? (
+                <Text style={st.foeHpTag} testID="run-foe-hp-label" numberOfLines={1}>
+                  {practice ? 'PRACTICE DUMMY' : 'ENEMY HP'}
+                </Text>
+              ) : null}
             </View>
             <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} />
             {ui.showInactivityBar && (
@@ -2241,9 +2272,15 @@ const AdventureRun: React.FC<Props> = ({
                     />
                   </View>
                 </Anchor>
-                {run.hearts !== null && run.maxHearts !== null && (
-                  <Anchor name="hearts"><Hearts hearts={run.hearts} max={run.maxHearts} compact={compactStage} /></Anchor>
-                )}
+                {run.hearts !== null && run.maxHearts !== null ? (
+                  <Anchor name="hearts">
+                    <Hearts hearts={run.hearts} max={run.maxHearts} compact={compactStage} showYouLabel={!coopSession} />
+                  </Anchor>
+                ) : !coopSession && roomyStage ? (
+                  <View style={st.youTagPill} testID="run-player-you-tag">
+                    <Text style={st.youTagText}>YOU</Text>
+                  </View>
+                ) : null}
               </View>
               {coopSession && (
                 <CoopAllyHud
@@ -2281,7 +2318,7 @@ const AdventureRun: React.FC<Props> = ({
                       </View>
                     </Anchor>
                   )}
-                  {practice && run.matches > 0 && <Text testID="run-per-set" style={st.counterDim} accessibilityLabel={`${Math.round(run.totalDamage / run.matches)} damage per Set on average`}>avg {Math.round(run.totalDamage / run.matches)}</Text>}
+                  {practice && run.matches > 0 && <Text testID="run-per-set" style={st.counterDim} accessibilityLabel={`${Math.round(run.totalDamage / run.matches)} damage per Set on average`}>avg {Math.round(run.totalDamage / run.matches)} damage</Text>}
                 </View>
               ) : null}
             </View>
@@ -2411,7 +2448,7 @@ const AdventureRun: React.FC<Props> = ({
                         hitSlop={hitSlopFor(38, 24, !isWide)}
                         activeOpacity={thumbZoneGuarded ? 1 : 0.75}
                         accessibilityRole="button"
-                        accessibilityLabel={`${run.stats.graces} Graces (forgive 1-trait near-miss)`}
+                        accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 feature)`}
                       >
                         <Icon name="lorc/clover" size={13} color={COLORS.tealSurface} />
                         <Text style={st.statText}>{run.stats.graces}</Text>
@@ -2529,21 +2566,23 @@ const AdventureRun: React.FC<Props> = ({
 
         {practice ? (
           <>
-            {!onSandboxReturn && (
-              // Nothing to win here: where the ★★★ goal would be, the way out
-              <View style={st.challenge} testID="run-practice-bar">
-                <Icon name="lorc/target-dummy" size={13} color={INK} />
-                <Text style={[st.challengeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Practice: nothing to win, nothing to lose</Text>
-                <TouchableOpacity testID="run-done" onPress={leavePractice} hitSlop={hitSlopFor(56, 26, !isWide)} style={st.doneBtn} accessibilityRole="button" accessibilityLabel="Done practising">
+            {/* Persistent, calm Practice banner (never auto-clears and stays visible with or without onSandboxReturn) */}
+            <View style={st.practiceBanner} testID="run-practice-bar">
+              <Icon name="lorc/target-dummy" size={14} color={INK} />
+              <Text style={[st.practiceBannerText, { fontSize: scaleText(11, textScale) }]}>
+                Practice Arena — Weapons trigger automatically when you match. Tap Done to go back.
+              </Text>
+              {!onSandboxReturn && (
+                <TouchableOpacity testID="run-done" onPress={leavePractice} hitSlop={hitSlopFor(56, 26, !isWide)} style={st.doneBtn} accessibilityRole="button" accessibilityLabel="Done practicing">
                   <Text style={st.doneText}>DONE</Text>
                 </TouchableOpacity>
-              </View>
-            )}
+              )}
+            </View>
             <TrainingLabBar
               save={startSave}
               run={run}
               dummyMode={dummyMode}
-              returnLabel={sandboxReturnLabel ?? 'Back to Map'}
+              returnLabel={sandboxReturnLabel ?? 'Done'}
               actions={trainingLabActions}
             />
           </>
@@ -2757,6 +2796,7 @@ const AdventureRun: React.FC<Props> = ({
               effects={effects}
               triggerCardSlot={keyCardSlot}
               triggerClearSelection={clearSelectionTrigger}
+              disableSleepyIdle={practice || isFirstLevel}
             />
           </CardBoardProvider>
           {coopSession && Boolean(run.caged) && !ended && (
@@ -2939,18 +2979,18 @@ const AdventureRun: React.FC<Props> = ({
           <PopIn style={st.panel}>
             <Text style={st.panelTitle}>PAUSED</Text>
             <Text style={[st.panelSub, { fontSize: scaleText(14, textScale) }]}>
-              {chrome?.pauseSubtitle ?? `${practice ? 'Practice' : level.id} · ${level.name}`}
+              {chrome?.pauseSubtitle ?? `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`}
             </Text>
             {/* [UI-13]/[UI-03] Fight stats moved out of active play into Pause summary with registered Icon */}
             {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
               <View style={st.pauseStatsRow} testID="pause-battle-summary">
                 <View style={st.pauseStatPill} testID="pause-total-damage">
                   <Icon name="lorc/crossed-swords" size={14} color={INK} />
-                  <Text style={st.pauseStatText}>{run.totalDamage} dmg</Text>
+                  <Text style={st.pauseStatText}>{run.totalDamage} damage</Text>
                 </View>
                 {run.biggestHit > 0 && (
                   <View style={st.pauseStatPill} testID="pause-biggest-hit">
-                    <Text style={st.pauseStatText}>best {run.biggestHit}</Text>
+                    <Text style={st.pauseStatText}>best hit {run.biggestHit}</Text>
                   </View>
                 )}
                 <View style={st.pauseStatPill}>
@@ -2995,7 +3035,7 @@ const AdventureRun: React.FC<Props> = ({
             )}
             {practice ? (
               <>
-                <Btn testID="pause-done" label="Done practising" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
+                <Btn testID="pause-done" label="Done practicing" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
                 <Text style={st.panelHint}>Practice only: nothing here is banked, and nothing is lost.</Text>
               </>
             ) : (
@@ -3462,17 +3502,24 @@ const SurgeGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, e
 };
 
 /** Your hearts, under your fighter on a roomy stage or beside them on a compact stage. */
-const Hearts: React.FC<{ hearts: number; max: number; compact?: boolean }> = ({ hearts, max, compact = false }) => {
+const Hearts: React.FC<{ hearts: number; max: number; compact?: boolean; showYouLabel?: boolean }> = ({
+  hearts,
+  max,
+  compact = false,
+  showYouLabel = false,
+}) => {
   if (max > 5 || (compact && max > 3)) {
     return (
-      <View style={[st.heartsPill, compact && st.heartsPillCompact]} accessibilityLabel={`${hearts} of ${max} hearts`}>
+      <View style={[st.heartsPill, compact && st.heartsPillCompact]} accessibilityLabel={`Your hearts: ${hearts} of ${max}`}>
+        {showYouLabel && <Text style={st.heartsYouTag}>YOU</Text>}
         <Heart size={compact ? 11 : 13} />
         <Text style={[st.heartsText, compact && st.heartsTextCompact]}>{hearts}/{max}</Text>
       </View>
     );
   }
   return (
-    <View style={[st.heartsPill, compact && st.heartsPillCompact]} accessibilityLabel={`${hearts} of ${max} hearts`}>
+    <View style={[st.heartsPill, compact && st.heartsPillCompact]} accessibilityLabel={`Your hearts: ${hearts} of ${max}`}>
+      {showYouLabel && <Text style={st.heartsYouTag}>YOU</Text>}
       {Array.from({ length: max }).map((_, i) => (
         <Heart key={i} size={compact ? 11 : 13} filled={i < hearts} />
       ))}
@@ -3585,6 +3632,7 @@ const st = StyleSheet.create({
   hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: INK, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start' },
   hudTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   foeNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  foeHpTag: { marginLeft: 'auto', flexShrink: 1, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: '#991B1B', backgroundColor: '#FEE2E2', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' },
   bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 1, color: INK, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4.5, overflow: 'hidden' },
   collapsedChallengePill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1 },
   statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1, borderColor: '#C9C2B8', paddingHorizontal: 6, paddingVertical: 1 },
@@ -3617,8 +3665,11 @@ const st = StyleSheet.create({
   bossShadowHalo: { position: 'absolute', bottom: -1, backgroundColor: 'rgba(18, 18, 18, 0.32)' },
   pauseBtn: { width: 36, height: 36, borderRadius: 8, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
   pauseText: { fontWeight: '900', fontSize: 13, color: INK, letterSpacing: -1 },
-  heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
+  heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5.5, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
   heartsPillCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5, marginBottom: 3, marginLeft: 2 },
+  heartsYouTag: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5, color: COLORS.tealSurface, marginRight: 2 },
+  youTagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: '#FFFBEB' },
+  youTagText: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.7, color: COLORS.tealSurface },
   heartsText: { fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   heartsTextCompact: { fontSize: 11 },
   foeName: { fontWeight: '900', fontSize: 13.5, color: INK, flexShrink: 1 },
@@ -3674,6 +3725,8 @@ const st = StyleSheet.create({
   challengeMet: { backgroundColor: '#D4F4EE' },
   challengeStar: { color: '#E0A800', fontSize: 11, fontWeight: '900' },
   challengeText: { flex: 1, fontSize: 11, fontWeight: '700', color: INK },
+  practiceBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F3EFE6', borderRadius: 6, borderWidth: 1, borderColor: '#C9C2B8', paddingHorizontal: 8, paddingVertical: 4 },
+  practiceBannerText: { flex: 1, flexShrink: 1, fontSize: 11, lineHeight: 15, fontWeight: '700', color: INK },
   threatRail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   threatRailStacked: { flexDirection: 'column', gap: 5 },
   threatRowSlot: { flexDirection: 'row', width: '100%' },

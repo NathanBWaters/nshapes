@@ -284,7 +284,16 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
         return s.level.challenge.kind === 'colorSets'
           ? prefer(set => set.every(c => c.color === (s.level.challenge as { color: Card['color'] }).color), focus)
           : null;
+      case 'shapeSets':
+        return s.level.challenge.kind === 'shapeSets'
+          ? prefer(set => set.every(c => c.isWild || c.shape === (s.level.challenge as { shape: Card['shape'] }).shape), focus)
+          : null;
       case 'sameColorSets': return prefer(set => set.every(c => c.color === set[0].color), focus);
+      case 'diffNumberSets':
+        return prefer(set => {
+          const concrete = set.filter(c => !c.isWild);
+          return concrete.length > 0 && new Set(concrete.map(c => c.number)).size === concrete.length;
+        }, focus);
       case 'allDiffSets':
       case 'rainbows': return prefer(rainbow, focus);
       case 'bigHit': return hasRainbowPayoff ? prefer(rainbow, focus) : null;

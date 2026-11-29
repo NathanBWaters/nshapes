@@ -100,7 +100,7 @@ export const CAULDRON_WAGERS: readonly CauldronWagerDef[] = [
     foeHpScale: 1.25,
     parryWindupScale: 0.9,
     coinMultiplier: 1.5,
-    summary: '+25% foe HP, 10% faster Parries → 1.5× coins + 2× stake on KO.',
+    summary: '+25% foe HP, 10% faster Parries → 1.5× coins + 2× stake on Knock Out.',
   },
   {
     tier: 2,
@@ -111,7 +111,7 @@ export const CAULDRON_WAGERS: readonly CauldronWagerDef[] = [
     foeHpScale: 1.5,
     parryWindupScale: 0.8,
     coinMultiplier: 2,
-    summary: '+50% foe HP, 20% faster Parries → 2.0× coins + 2× stake on KO.',
+    summary: '+50% foe HP, 20% faster Parries → 2.0× coins + 2× stake on Knock Out.',
   },
 ] as const;
 

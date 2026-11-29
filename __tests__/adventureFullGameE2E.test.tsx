@@ -35,6 +35,7 @@ import {
   maxStars,
   totalStarsEarned,
 } from '@/adventure/progress';
+import { resolvePracticeLevel } from '@/adventure/coach';
 import { loadAdventureSave, loadBattleHistory } from '@/adventure/save';
 import { createRng } from '@/adventure/engine/rng';
 import { gearUp } from '@/adventure/engine/botBuilds';
@@ -393,7 +394,7 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: b
 
 /** Tap through every queued unlock reveal; returns the text of each revealed card. */
 function stepThroughReveals(screen: Screen, opts: { stayOnResults?: boolean } = {}): string[] {
-  advanceMs(2600);
+  advanceMs(4500);
   const texts: string[] = [];
   let guard = 0;
   while ((screen.queryByTestId('unlock-reveal') || screen.queryByTestId('unlock-primary') || screen.queryByTestId('unlock-later')) && guard++ < 20) {
@@ -497,7 +498,7 @@ describe('Adventure Mode full-game E2E', () => {
     expect(screen.getByTestId('results-star-row-1')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-2')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-3')).toBeTruthy();
-    expect(screen.queryByTestId('results-total-damage')).toBeNull();
+    expect(screen.getByTestId('results-total-damage')).toBeTruthy();
     stepThroughReveals(screen);
 
     let save = loadAdventureSave();
@@ -537,11 +538,14 @@ describe('Adventure Mode full-game E2E', () => {
     for (const level of world1.slice(1)) {
       fireEvent.press(screen.getByTestId(`map-node-${level.id}`));
       save = loadAdventureSave();
-      // Preview: the fighter's passives (a skill node is owned, so they are shown) and what was won so far.
-      // Until the level that teaches charms, the weapons simply come along; from then on, the slots.
-      expect(screen.getByTestId('preview-passives')).toBeTruthy();
-      const charmsTaught = level.introduces === 'charm' || save.seenMechanics.includes('charm') || save.armory.length > charmSlots(save);
+      // Preview: while player has <=3 weapons (no swap choices yet), calm auto-equipped weapons strip;
+      // once >3 weapons or >1 fighter arrive, Weapon Belt slots and fighter passives appear.
+      const charmsTaught =
+        save.armory.length > charmSlots(save) ||
+        save.unlockedFighters.length > 1 ||
+        save.unlockedArcana.length > 0;
       if (charmsTaught) {
+        expect(screen.getByTestId('preview-passives')).toBeTruthy();
         expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
         expect(screen.getByTestId(`preview-slot-${charmSlots(save) - 1}`)).toBeTruthy();
       } else {
@@ -562,8 +566,8 @@ describe('Adventure Mode full-game E2E', () => {
         expect(reveals.some(t => t.includes('You found a secret path!'))).toBe(true);
         expect(screen.getByTestId('results-secret-path')).toBeTruthy();
       }
-      // World 1 teaches on the preview sheet: no lesson card stands before any of its fights
-      expect(lessons).toHaveLength(0);
+      // World 1 teaches on the preview sheet; only the deferred Weapon Belt ('charm') lesson may appear once armory hits 4+ weapons
+      expect(lessons.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
       expect(fight.sawPassiveChip).toBe(true);
       if (level.id === '1-7') {
         // [UI-13] Total damage moved out of active play into Pause/Results; MultiplierIgnition is the live damage HUD
@@ -633,8 +637,9 @@ describe('Adventure Mode full-game E2E', () => {
     const coinsBefore = save.coins;
     fireEvent.press(screen.getByTestId(`map-node-${dummy.id}`));
     expect(screen.getByTestId('preview-practice')).toBeTruthy();
+    const dummyAttrs = resolvePracticeLevel(dummy, save).rules.attributes;
     fireEvent.press(screen.getByTestId('preview-play'));
-    completeLessons(screen, dummy.rules.attributes);
+    completeLessons(screen, dummyAttrs);
     const dismissTips = () => {
       for (let i = 0; screen.queryByTestId('tip-ok') && i < 10; i++) fireEvent.press(screen.getByTestId('tip-ok'));
       if (screen.queryByTestId('evolution-cutin')) {
@@ -648,7 +653,7 @@ describe('Adventure Mode full-game E2E', () => {
     expect(screen.queryByTestId('run-clock')).toBeNull();
     for (let i = 0; i < 6; i++) {
       dismissTips();
-      const sets = findValidSets(readLiveBoard(screen), dummy.rules.attributes);
+      const sets = findValidSets(readLiveBoard(screen), dummyAttrs);
       if (sets.length === 0) { advanceMs(1000); continue; }
       tapSet(sets[0]);
     }
@@ -805,7 +810,7 @@ describe('Adventure Mode full-game E2E', () => {
     expect(reloaded.getByTestId('map-stars').props.accessibilityLabel).toBe(`${maxStars()} of ${maxStars()} stars`);
     fireEvent.press(reloaded.getByTestId('map-dock-guide'));
     fireEvent.press(reloaded.getByTestId('guide-tab-evolutions'));
-    expect(reloaded.getByText(`EVOS (${WEAPON_EVOLUTIONS.length}/${WEAPON_EVOLUTIONS.length})`)).toBeTruthy();
+    expect(reloaded.getByTestId('guide-tab-evolutions')).toHaveTextContent('EVOLUTIONS', { exact: false });
     fireEvent.press(reloaded.getByLabelText('Back to map'));
     fireEvent.press(reloaded.getByTestId('map-dock-camp'));
     fireEvent.press(reloaded.getByTestId('camp-tab-arcana'));

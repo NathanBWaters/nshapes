@@ -271,13 +271,13 @@ const SpireEndScreen: React.FC<Props> = ({
             </View>
             <View style={st.breakdownRow}>
               <Text style={st.breakdownChip}>Floors +{rating.floorPoints}</Text>
-              <Text style={st.breakdownChip}>DPM +{rating.dpmPoints}</Text>
+              <Text style={st.breakdownChip}>Damage/Min +{rating.dpmPoints}</Text>
               <Text style={st.breakdownChip}>Parries +{rating.parryPoints}</Text>
               {rating.evolutionPoints > 0 && (
-                <Text style={st.breakdownChip}>Evos +{rating.evolutionPoints}</Text>
+                <Text style={st.breakdownChip}>Evolutions +{rating.evolutionPoints}</Text>
               )}
               {rating.ascensionMultiplier > 1 && (
-                <Text style={st.breakdownChip}>×{rating.ascensionMultiplier} Asc</Text>
+                <Text style={st.breakdownChip}>×{rating.ascensionMultiplier} Ascension</Text>
               )}
             </View>
           </View>
@@ -323,9 +323,9 @@ const SpireEndScreen: React.FC<Props> = ({
             <Text style={st.sec}>RUN SUMMARY · SEED #{run.seed}</Text>
             <View style={st.statGrid}>
               <Metric index={0} label="Floors" numericValue={run.stats.floorsCleared} />
-              <Metric index={1} label="Peak DPM" numericValue={Math.round(run.stats.peakDpm)} />
+              <Metric index={1} label="Peak Damage/Min" numericValue={Math.round(run.stats.peakDpm)} />
               <Metric index={2} label="Biggest Hit" numericValue={Math.round(run.stats.biggestHit)} />
-              <Metric index={3} label="Total Dmg" numericValue={Math.round(run.stats.totalDamage)} />
+              <Metric index={3} label="Total Damage" numericValue={Math.round(run.stats.totalDamage)} />
               <Metric index={4} label="Parries" value={`${run.stats.parries} (★${run.stats.perfectParries})`} />
               <Metric index={5} label="Evolutions" numericValue={run.stats.evolutionsForged} />
             </View>

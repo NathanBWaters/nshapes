@@ -86,12 +86,23 @@ export const lessonsDueBefore = (level: LevelDef, save: AdventureSave): LessonPl
   const seen = (key: string) => save.seenMechanics.includes(key);
   const evoId = evolutionsMechanicId();
   const plans: LessonPlan[] = [];
-  if (!seen(LESSON_KEYS.mechanic(level.introduces))) {
+  // Defer Weapon Belt ("charm") teaching until the player actually owns a 4th weapon (3 slots are auto-filled before that)
+  const deferWeaponBelt = level.introduces === 'charm' && save.armory.length < 4;
+  if (!deferWeaponBelt && !seen(LESSON_KEYS.mechanic(level.introduces))) {
     plans.push({
       // The level that teaches evolutions teaches them around the weapon evolution the player owns
       mechanic: level.introduces === evoId ? buildAdaptiveEvolutionMechanic(save) : MECHANICS[level.introduces],
       marks: [LESSON_KEYS.mechanic(level.introduces)],
     });
+  }
+  // Surface Weapon Belt teaching right when the player owns 4+ weapons and can finally choose which 3 to bring
+  if (
+    !level.rules.noGear &&
+    level.introduces !== 'charm' &&
+    save.armory.length >= 4 &&
+    !seen(LESSON_KEYS.mechanic('charm'))
+  ) {
+    plans.push({ mechanic: MECHANICS.charm, marks: [LESSON_KEYS.mechanic('charm')] });
   }
   const hasAnyEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
   if (

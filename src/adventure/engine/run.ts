@@ -1123,7 +1123,27 @@ const applyMatch = (
     d.fightMetrics.sameColorSets += 1;
     d.fightMetrics.colorSets[setColor] += 1;
   }
-  if (sameShape) d.fightMetrics.sameShapeSets += 1;
+  if (sameShape) {
+    d.fightMetrics.sameShapeSets += 1;
+    if (!graceUsed && setShape) {
+      const prevCounts = d.shapeSets ?? { diamond: 0, oval: 0, squiggle: 0 };
+      d.shapeSets = { ...prevCounts, [setShape]: prevCounts[setShape] + 1 };
+    }
+  }
+  if (!opts.auto) {
+    const prevStreak = d.shapeSetStreak ?? { diamond: 0, oval: 0, squiggle: 0 };
+    const prevMax = d.maxShapeSetStreak ?? { diamond: 0, oval: 0, squiggle: 0 };
+    const nextStreak: Record<Shape, number> = { diamond: 0, oval: 0, squiggle: 0 };
+    if (!graceUsed && sameShape && setShape) {
+      nextStreak[setShape] = prevStreak[setShape] + 1;
+    }
+    d.shapeSetStreak = nextStreak;
+    d.maxShapeSetStreak = {
+      diamond: Math.max(prevMax.diamond, nextStreak.diamond),
+      oval: Math.max(prevMax.oval, nextStreak.oval),
+      squiggle: Math.max(prevMax.squiggle, nextStreak.squiggle),
+    };
+  }
   if (!graceUsed && diffCount === 1) {
     d.fightMetrics.oneDiffSets += 1;
     if (diffAttrs.length === 1 && diffAttrs[0] === 'number') d.fightMetrics.numberOnlyDiffSets += 1;
@@ -1664,6 +1684,9 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     timeBombIds: [],
     hazardRefills: { timeBombs: 0, snares: 0 },
     colorSets: { red: 0, green: 0, purple: 0 },
+    shapeSets: { diamond: 0, oval: 0, squiggle: 0 },
+    shapeSetStreak: { diamond: 0, oval: 0, squiggle: 0 },
+    maxShapeSetStreak: { diamond: 0, oval: 0, squiggle: 0 },
     trapsDefused: 0,
     trapsSprung: 0,
     explosionsTriggered: 0,
@@ -1858,6 +1881,7 @@ const applyGraceSave = (d: Draft, cards: Card[]) => {
   d.combo = 0;
   d.bonusCombo = 0;
   d.cleanStreak = 0;
+  d.shapeSetStreak = { diamond: 0, oval: 0, squiggle: 0 };
   d.passive.hotStreak = false;
   d.hintUsedThisSet = false;
   d.roundStats.currentStreak = 0;
@@ -2032,6 +2056,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.purityChain = 0;
       d.lastDiffCount = 0;
       d.cleanStreak = 0;
+      d.shapeSetStreak = { diamond: 0, oval: 0, squiggle: 0 };
       syncLiveSynergy(d);
       d.replacing = [...new Set([...d.replacing, ...action.cards.map(c => c.id)])];
       const s = d.roundStats;

@@ -196,13 +196,13 @@ describe('Camp', () => {
     expect(withEvo.getByText(/\+2s duration on all weapon evolutions/i)).toBeTruthy();
   });
 
-  it('Armory fills 3 base charm slots via inspect + Equip button (or double-tap), shows W1/W2 locked ghost slots with tooltips, refuses a 4th charm until 1-10 cleared, and unequips via Unequip button', () => {
+  it('Armory fills 3 base charm slots via inspect + Equip button, shows next Boss locked ghost slot once armory exceeds slots, refuses a 4th charm until 1-10 cleared, and unequips via Unequip button', () => {
     const armory = CAMPAIGN_WEAPONS.slice(0, 4);
     const camp = renderCamp({ ...createNewSave(), coinsUnlocked: true, armory }, 'armory');
 
-    // Locked ghost belt slots for W1 (4th) & W2 (5th) render cleanly with milestone tooltip on tap
+    // Progressive disclosure: shows only the next locked milestone slot (Boss 1 = slot 4) once armory > 3, hiding slot 5 until slot 4 unlocks
     expect(camp.getByTestId('camp-slot-locked-4')).toBeTruthy();
-    expect(camp.getByTestId('camp-slot-locked-5')).toBeTruthy();
+    expect(camp.queryByTestId('camp-slot-locked-5')).toBeNull();
     fireEvent.press(camp.getByTestId('camp-slot-locked-4'));
     expect(camp.getByTestId('camp-slot-milestone-tip')).toHaveTextContent(/1-10|4th weapon slot/i);
 
@@ -284,7 +284,8 @@ describe('Level preview loadout', () => {
     expect(view.getByTestId('preview-charm-slots')).toBeTruthy();
     expect(view.getByTestId('preview-slot-2')).toBeTruthy();
     expect(view.queryByTestId('preview-slot-3')).toBeNull();
-    expect(view.getByTestId('preview-slot-locked-4')).toBeTruthy();
+    // Locked Boss 1 slot stays hidden while armory.length <= 3 unlocked slots
+    expect(view.queryByTestId('preview-slot-locked-4')).toBeNull();
     expect(view.getByTestId('preview-passives')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('preview-tab-loadout'));
@@ -335,7 +336,7 @@ describe('Field Guide', () => {
     const view = render(wrap(<FieldGuide save={save} onClose={() => {}} />));
     fireEvent.press(view.getByTestId('guide-tab-evolutions'));
     expect(view.getByTestId('guide-evolutions-how')).toBeTruthy();
-    expect(view.getByText(`EVOS (2/${WEAPON_EVOLUTIONS.length})`)).toBeTruthy();
+    expect(view.getByTestId('guide-tab-evolutions')).toHaveTextContent('EVOLUTIONS', { exact: false });
 
     // Filter to Unlocked: shows equipped + triggered evos and hides the locked 3rd evolution
     fireEvent.press(view.getByTestId('guide-evo-filter-unlocked'));

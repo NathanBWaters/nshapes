@@ -45,6 +45,22 @@ const KIND_LABEL: Record<MechanicDef['kind'], string> = {
   fighter: 'New Fighter',
 };
 
+const FEATURE_LABEL: Record<string, string> = {
+  shape: 'Shape',
+  color: 'Color',
+  number: 'Number',
+  shading: 'Shading',
+  background: 'Background',
+};
+
+const formatFeatureList = (attrs: readonly string[]): string => {
+  const names = attrs.map(a => FEATURE_LABEL[a] ?? a);
+  if (names.length === 0) return 'Each feature';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} & ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+};
+
 const toCard = (c: DemoCard, i: number): CardType => ({
   id: `demo-${i}`,
   shape: c.shape,
@@ -314,7 +330,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                       </LivingBreath>
                       <View style={{ flex: 1 }}>
                         <Text style={st.title}>Is this a Set?</Text>
-                        <Text style={st.tagline}>Each trait: all the same, or all different?</Text>
+                        <Text style={st.tagline}>{formatFeatureList(step.question.attributes)}: all the same, or all different?</Text>
                       </View>
                     </View>
                     <View style={st.stage}><CardRow cards={step.question.cards} /></View>
@@ -342,7 +358,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                     ) : (
                       <Animated.View style={[st.feedback, { borderColor: answer === correctAnswer ? COLORS.logicTeal : COLORS.impactOrange }, verdictAnim]}>
                         <Text style={[st.feedbackTitle, { color: answer === correctAnswer ? COLORS.logicTeal : COLORS.impactOrange }]}>
-                          {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'} {correctAnswer ? 'Every trait passes.' : 'Two alike and one odd breaks it.'}
+                          {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'} {correctAnswer ? "Every feature passes — it's a Set!" : 'Two alike and one odd breaks it.'}
                         </Text>
                         <Text style={st.body}>{step.question.explain}</Text>
                       </Animated.View>

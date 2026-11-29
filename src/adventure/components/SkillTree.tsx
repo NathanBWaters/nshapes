@@ -31,7 +31,6 @@ import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import {
   ACTIVE_TREE_CAP,
-  ACTIVE_TREE_CAP_RATIO,
   exclusiveConflictFor,
   getSkillNode,
   skillTreeOf,
@@ -78,8 +77,8 @@ const STATUS_LABEL: Record<TreeNodeStatus, string> = {
   needsLink: 'locked',
   sealed: 'sealed',
   fighterLocked: 'locked',
-  atCapacity: 'active capacity full',
-  exclusive: 'exclusive choice locked',
+  atCapacity: 'skill limit reached',
+  exclusive: 'other upgrade picked',
 };
 
 /**
@@ -209,20 +208,22 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
       <View style={st.passives}>
         {def.passives.map(id => <PassiveCard key={id} passive={getPassive(id)} />)}
       </View>
-      <View style={st.capacityBox} testID="skill-tree-capacity">
-        <View style={st.capacityHead}>
-          <Text style={st.capacityLabel}>ACTIVE CAPACITY ({Math.round(ACTIVE_TREE_CAP_RATIO * 100)}% BUILD CAP)</Text>
-          <Text style={st.capacityValue}>{spentHere} / {ACTIVE_TREE_CAP}★</Text>
+      {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
+        <View style={st.capacityBox} testID="skill-tree-capacity">
+          <View style={st.capacityHead}>
+            <Text style={st.capacityLabel}>SKILL LIMIT</Text>
+            <Text style={st.capacityValue}>{spentHere} / {ACTIVE_TREE_CAP}★</Text>
+          </View>
+          <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
         </View>
-        <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
-      </View>
+      )}
       {spentHere === 0 && availableStars(save, fighter) > 0 && (
         <View style={{ paddingHorizontal: 14, paddingTop: 8 }}>
           <CompanionBubble
             testID="skill-tree-welcome"
             character={fighter}
             mood="victory"
-            text={`${companionVoice(fighter).cheer} Tap any glowing node next to a yellow passive to power me up! Respecs are always free.`}
+            text={`${companionVoice(fighter).cheer} Tap any glowing node next to a yellow passive to power me up! Free refunds anytime.`}
           />
         </View>
       )}
@@ -289,7 +290,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
         <Legend color={COLORS.logicTeal} label="Owned" />
         <Legend color={COLORS.actionYellow} label="Can buy" />
         <Legend color="#7A6B5D" label="Locked" />
-        <Legend color={INK} label="◆ Capstone" diamond />
+        <Legend color={INK} label="◆ Big Upgrade" diamond />
       </View>
 
       {spentHere > 0 && (
@@ -590,7 +591,7 @@ const NodeDetail: React.FC<{
             </View>
             <Text style={st.detailText}>{node.text}</Text>
             {exclusivePartner && (
-              <Text style={st.detailExclusive}>⇄ Mutually exclusive capstone choice with {exclusivePartner.name}</Text>
+              <Text style={st.detailExclusive}>⇄ Pick 1 of 2 upgrades (cannot combine with {exclusivePartner.name})</Text>
             )}
             <Text style={st.detailLinks}>Links to: {neighbours.join(', ')}</Text>
             {status === 'owned' ? (
@@ -600,9 +601,9 @@ const NodeDetail: React.FC<{
                   : 'Owned. It is on in every fight with this fighter.'}
               </Text>
             ) : status === 'exclusive' && exclusivePartner ? (
-              <Text style={st.detailNote}>Locked by {exclusivePartner.name}. Refund {exclusivePartner.name} first to swap to this capstone (respecs are free).</Text>
+              <Text style={st.detailNote}>Locked by {exclusivePartner.name}. Refund {exclusivePartner.name} first to swap to this upgrade (refunds are free).</Text>
             ) : status === 'atCapacity' ? (
-              <Text style={st.detailNote}>Active capacity full ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — respecs are free.</Text>
+              <Text style={st.detailNote}>Skill limit reached ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — refunds are free.</Text>
             ) : status === 'needsLink' ? (
               <Text style={st.detailNote}>Buy a node it links to first.</Text>
             ) : status === 'sealed' ? (

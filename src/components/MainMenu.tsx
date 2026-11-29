@@ -38,10 +38,11 @@ import { EnemyAvatar } from './enemies';
 import { CHARACTERS } from '@/utils/gameDefinitions';
 import { LabsStorage } from '@/utils/freePlayStorage';
 import { loadAdventureSave } from '@/adventure/save';
-import { SUMMIT_UNLOCK_LEVEL_ID, isSummitUnlocked } from '@/adventure/data/features';
+import { isSummitUnlocked } from '@/adventure/data/features';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import { getFrontierLevel, totalStars } from '@/adventure/progress';
 import { levelFoe } from '@/adventure/data/foes';
+import { formatBattleShort, formatVsFoe } from '@/adventure/battleLabels';
 import { STORY_TAGLINE } from '@/adventure/data/story';
 import { loadSpireMeta, loadSpireRun } from '@/spire/save';
 import { loadPrismMeta, loadPrismRun } from '@/prism/save';
@@ -50,7 +51,7 @@ import { version } from '../../package.json';
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export const UNIFIED_ELEVATOR_PITCH =
-  'Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike.';
+  'A card-matching game of shapes and colors!';
 
 const DOJO_WEB_PATH = '/dojo/index.html';
 const DOJO_PUBLIC_URL = 'https://nathanbwaters.github.io/nshapes/dojo/index.html';
@@ -438,9 +439,11 @@ const MainMenu: React.FC<MainMenuProps> = ({
           frontierFoe: foe,
         };
       }
+      const battleShort = formatBattleShort(next.id);
+      const vsFoe = formatVsFoe(foe.name, Boolean(next.rules.sandbox));
       return {
         title: 'Continue',
-        subtitle: `${next.id} · ${foe.name} is waiting   ★ ${stars}`,
+        subtitle: `${battleShort} · ${vsFoe}   ★ ${stars}`,
         isFresh: false,
         stars,
         frontierLevel: next,
@@ -472,7 +475,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
         return {
           unlocked: false,
           title: 'Starfall Summit',
-          subtitle: `Unlocks after ${SUMMIT_UNLOCK_LEVEL_ID} · World 1 Boss`,
+          subtitle: 'Unlocks after World 1 Boss',
           badge: 'LOCKED',
         };
       }
@@ -503,7 +506,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
       return {
         unlocked: false,
         title: 'Starfall Summit',
-        subtitle: `Unlocks after ${SUMMIT_UNLOCK_LEVEL_ID} · World 1 Boss`,
+        subtitle: 'Unlocks after World 1 Boss',
         badge: 'LOCKED',
       };
     }
@@ -622,22 +625,24 @@ const MainMenu: React.FC<MainMenuProps> = ({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Utility Bar: DOJO Guide + Settings (>=44x44px) */}
-        <View style={styles.topUtilityBar}>
-          <Pressable
-            testID="menu-dojo-link"
-            onPress={handleOpenDojo}
-            accessibilityRole="link"
-            accessibilityLabel="Open NShapes DOJO Guide"
-            style={({ pressed }) => [
-              styles.utilityPill,
-              pressed && styles.menuButtonPressed,
-              Platform.OS === 'web' && { cursor: 'pointer' as any },
-            ]}
-          >
-            <Icon name="lorc/open-book" size={16} color={COLORS.slateCharcoal} noShadow />
-            <Text style={styles.utilityPillText}>Guide</Text>
-          </Pressable>
+        {/* Top Utility Bar: Settings (DOJO Guide tucked quietly in footer on fresh saves so new players tap Play confidently) */}
+        <View style={[styles.topUtilityBar, adventure.isFresh && styles.topUtilityBarFresh]}>
+          {!adventure.isFresh && (
+            <Pressable
+              testID="menu-dojo-link"
+              onPress={handleOpenDojo}
+              accessibilityRole="link"
+              accessibilityLabel="Open NShapes Guide"
+              style={({ pressed }) => [
+                styles.utilityPill,
+                pressed && styles.menuButtonPressed,
+                Platform.OS === 'web' && { cursor: 'pointer' as any },
+              ]}
+            >
+              <Icon name="lorc/open-book" size={16} color={COLORS.slateCharcoal} noShadow />
+              <Text style={styles.utilityPillText}>Guide</Text>
+            </Pressable>
+          )}
 
           <Pressable
             onPress={() => {
@@ -731,7 +736,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 onPressIn={handleHeroPressIn}
                 onPressOut={handleHeroPressOut}
                 accessibilityRole="button"
-                accessibilityLabel={`Next battle ${adventure.frontierLevel.id} vs ${adventure.frontierFoe.name}`}
+                accessibilityLabel={`Next: ${formatBattleShort(adventure.frontierLevel.id)} ${formatVsFoe(adventure.frontierFoe.name, Boolean(adventure.frontierLevel.rules.sandbox))}`}
                 style={[
                   styles.heroStageRight,
                   Platform.OS === 'web' && { cursor: 'pointer' as any },
@@ -739,7 +744,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
               >
                 <View style={styles.heroVsCrest}>
                   <Icon name="lorc/crossed-swords" size={18} color={COLORS.actionYellow} noShadow />
-                  <Text style={styles.heroStageTag}>{adventure.frontierLevel.id}</Text>
+                  <Text style={styles.heroStageTag}>{formatBattleShort(adventure.frontierLevel.id)}</Text>
                 </View>
 
                 <View style={styles.heroFoeBadge} testID="menu-frontier-foe">
@@ -840,7 +845,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   <Icon name="lorc/archery-target" size={18} color={COLORS.slateCharcoal} noShadow />
                   <View style={styles.compactChipCol}>
                     <Text style={styles.compactChipTitle}>Free Play</Text>
-                    <Text style={styles.compactChipSub}>1-tap practice</Text>
+                    <Text style={styles.compactChipSub}>Relaxed practice</Text>
                   </View>
                 </Pressable>
 
@@ -856,7 +861,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     <Icon name="lorc/padlock" size={16} color="#6B655D" noShadow />
                     <View style={styles.compactChipCol}>
                       <Text style={styles.compactChipTitle}>{spire.title}</Text>
-                      <Text style={styles.compactChipSub}>Unlocks after {SUMMIT_UNLOCK_LEVEL_ID}</Text>
+                      <Text style={styles.compactChipSub}>Beat World 1 Boss</Text>
                     </View>
                   </Pressable>
                 )}
@@ -898,34 +903,53 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   variant="freeplay"
                   icon="lorc/archery-target"
                   title="Free Play"
-                  subtitle="1-tap practice · No clock, no hearts"
+                  subtitle="Relaxed practice · No clock, no hearts · Menu anytime"
                 />
               </View>
             )}
           </Animated.View>
         </View>
 
-        {/* Restrained Footer: Discord + Version */}
+        {/* Restrained Footer: Discord + quiet Guide link (fresh saves) + Version */}
         <View style={styles.bottomSection}>
-          <Pressable
-            onPress={() => {
-              triggerHaptic('light');
-              playSound('click');
-              void Linking.openURL(DISCORD_URL).catch(() => {
-                /* ignore */
-              });
-            }}
-            style={({ pressed }) => [
-              styles.discordButtonSmall,
-              pressed && styles.discordButtonPressed,
-              Platform.OS === 'web' && { cursor: 'pointer' as any },
-            ]}
-            accessibilityLabel="Join Discord"
-            accessibilityRole="link"
-          >
-            <Icon name="discord-symbol" size={14} color={COLORS.canvasWhite} noShadow />
-            <Text style={styles.discordTitleSmall}>Discord</Text>
-          </Pressable>
+          <View style={styles.footerActionRow}>
+            <Pressable
+              onPress={() => {
+                triggerHaptic('light');
+                playSound('click');
+                void Linking.openURL(DISCORD_URL).catch(() => {
+                  /* ignore */
+                });
+              }}
+              style={({ pressed }) => [
+                styles.discordButtonSmall,
+                pressed && styles.discordButtonPressed,
+                Platform.OS === 'web' && { cursor: 'pointer' as any },
+              ]}
+              accessibilityLabel="Join Discord"
+              accessibilityRole="link"
+            >
+              <Icon name="discord-symbol" size={14} color={COLORS.canvasWhite} noShadow />
+              <Text style={styles.discordTitleSmall}>Discord</Text>
+            </Pressable>
+
+            {adventure.isFresh && (
+              <Pressable
+                testID="menu-dojo-link"
+                onPress={handleOpenDojo}
+                accessibilityRole="link"
+                accessibilityLabel="Open NShapes Guide"
+                style={({ pressed }) => [
+                  styles.quietGuideLink,
+                  pressed && { opacity: 0.7 },
+                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                ]}
+              >
+                <Icon name="lorc/open-book" size={13} color={COLORS.slateCharcoal} noShadow />
+                <Text style={styles.quietGuideText}>Guide</Text>
+              </Pressable>
+            )}
+          </View>
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>v{version}</Text>
@@ -959,6 +983,9 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     alignSelf: 'center',
     gap: 8,
+  },
+  topUtilityBarFresh: {
+    justifyContent: 'flex-end',
   },
   utilityPill: {
     minHeight: 44,
@@ -1308,6 +1335,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingTop: 4,
+  },
+  footerActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  quietGuideLink: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  quietGuideText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.slateCharcoal,
+    opacity: 0.72,
+    textDecorationLine: 'underline',
   },
   discordButtonSmall: {
     minHeight: 44,

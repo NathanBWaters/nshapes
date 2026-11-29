@@ -87,18 +87,18 @@ const sweepProgressAtTime = (u: number): number => {
   return cubic1d(SWEEP_BEZ[1], SWEEP_BEZ[3], (lo + hi) * 0.5);
 };
 
-const CHART_H = 142;
-const PAD_L = 34;
+const CHART_H = 196;
+const PAD_L = 36;
 const PAD_R = 10;
 const PAD_T = 28;
-const PAD_B = 20;
+const PAD_B = 22;
 const PLOT_H = CHART_H - PAD_T - PAD_B;
 
 const KIND_TAG: Record<DamageSourceKind, string> = {
   weapon: 'WEAPON',
   passive: 'PASSIVE',
   skill: 'SKILL',
-  evolution: 'EVO',
+  evolution: 'EVOLUTION',
   set: 'SETS',
   bonus: 'BONUS',
 };
@@ -208,6 +208,8 @@ interface Props {
   reduced?: boolean;
   /** Suppress audio cues when silent (e.g. unit tests) */
   muted?: boolean;
+  /** Start expanded instead of collapsed (defaults to false so results stay calm) */
+  defaultExpanded?: boolean;
   /** Optional compact top toggle slot (e.g. "Full Climb" vs "Final Fight" on SpireEndScreen) */
   headerRight?: React.ReactNode;
   testID?: string;
@@ -222,16 +224,17 @@ const BattleDamageStory: React.FC<Props> = ({
   active = true,
   reduced = false,
   muted = false,
+  defaultExpanded = false,
   headerRight,
   testID = 'battle-damage-story',
 }) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [chartWidth, setChartWidth] = useState(324);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [playRun, setPlayRun] = useState(0);
   const [liveCallout, setLiveCallout] = useState<string | null>(null);
-  const [liveTotal, setLiveTotal] = useState<number>(reduced ? story.totalDamage : story.totalDamage);
-  const [playing, setPlaying] = useState(false);
+  const [liveTotal, setLiveTotal] = useState<number>(story.totalDamage);
 
   const sweep = useSharedValue(reduced ? 1 : 0);
   const playheadOp = useSharedValue(0);
@@ -355,13 +358,11 @@ const BattleDamageStory: React.FC<Props> = ({
         mvpScale.value = 1;
         setLiveTotal(story.totalDamage);
         setLiveCallout(null);
-        setPlaying(false);
         return;
       }
 
       const startFn = () => {
         setPlayRun(r => r + 1);
-        setPlaying(true);
         setLiveTotal(0);
         setLiveCallout(null);
         sweep.value = 0;
@@ -412,7 +413,6 @@ const BattleDamageStory: React.FC<Props> = ({
           setTimeout(() => {
             setLiveTotal(story.totalDamage);
             setLiveCallout(null);
-            setPlaying(false);
             mvpScale.value = withSequence(
               withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.pop }),
               withSpring(1, SPRING.lively)
@@ -444,10 +444,10 @@ const BattleDamageStory: React.FC<Props> = ({
   }, [story]);
 
   useEffect(() => {
-    if (!active || autoPlayed.current) return;
+    if (!active || !expanded || autoPlayed.current) return;
     autoPlayed.current = true;
-    runCrescendo(startDelayMs, true);
-  }, [active, startDelayMs, runCrescendo]);
+    runCrescendo(defaultExpanded ? startDelayMs : 0, true);
+  }, [active, expanded, defaultExpanded, startDelayMs, runCrescendo]);
 
   const curtainStyle = useAnimatedStyle(() => ({
     opacity: sweep.value >= 0.999 ? 0 : 1,
@@ -482,74 +482,76 @@ const BattleDamageStory: React.FC<Props> = ({
 
   return (
     <View style={st.panel} testID={testID}>
-      {/* Header Row: Title + Replay 3s Button + Optional Mode Switch */}
-      <View style={st.headerRow}>
+      {/* Expand / Collapse Header Row */}
+      <TouchableOpacity
+        testID={`${testID}-toggle`}
+        onPress={() => {
+          sfx('click');
+          setExpanded(v => !v);
+        }}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} Damage Breakdown`}
+        style={st.headerRow}
+      >
         <View style={st.titleGroup}>
+          <Text style={st.chevron}>{expanded ? '▼' : '▶'}</Text>
           <Icon name="delapouite/chart" size={16} color={COLORS.actionYellow} />
           <Text style={st.titleText} numberOfLines={1}>
-            {title ?? (story.xAxisMode === 'floors' ? 'CLIMB DAMAGE REPORT' : 'DAMAGE BREAKDOWN')}
+            {title ?? (story.xAxisMode === 'floors' ? 'Climb Damage Report' : 'Damage Breakdown')}
           </Text>
         </View>
         <View style={st.headerControls}>
-          {headerRight}
-          {!reduced && (
-            <TouchableOpacity
-              testID={`${testID}-replay-btn`}
-              onPress={() => {
-                sfx('click');
-                runCrescendo(0, true);
-              }}
-              activeOpacity={0.8}
-              style={st.replayBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Replay 3-second damage story"
-            >
-              <Icon name="lorc/cycle" size={11} color={INK} />
-              <Text style={st.replayBtnText}>{playing ? 'Playing' : '3s Story'}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* Plain-English 1-Line Battle Headline */}
-      <Text style={st.headline} numberOfLines={2} testID={`${testID}-headline`}>
-        {story.headline}
-      </Text>
-
-      {/* Dark-Onyx Over-Time Cumulative Graph Stage */}
-      <View
-        style={st.chartBox}
-        testID={`${testID}-chart`}
-        onLayout={e => {
-          const w = e.nativeEvent.layout.width;
-          if (w > 120) setChartWidth(w);
-        }}
-      >
-        {/* Top live overlay: callout pill + live cumulative total */}
-        <View style={st.chartTopBar} pointerEvents="none">
-          <View style={st.calloutSlot}>
-            {liveCallout ? (
-              <View style={st.calloutPill}>
-                <Text style={st.calloutText} numberOfLines={1}>
-                  {liveCallout}
-                </Text>
-              </View>
-            ) : selectedSource ? (
-              <View style={[st.calloutPill, { borderColor: selectedSource.color }]}>
-                <Text style={[st.calloutText, { color: selectedSource.color }]} numberOfLines={1}>
-                  {selectedSource.name} · {Math.round(selectedSource.totalDamage)} dmg
-                </Text>
-              </View>
-            ) : (
-              <Text style={st.chartAxisHint} numberOfLines={1}>
-                {story.xAxisMode === 'floors' ? 'Cumulative dmg by floor' : 'Cumulative dmg over time'}
-              </Text>
-            )}
-          </View>
-          <Text style={st.liveTotal} testID={`${testID}-total`}>
-            {Math.round(liveTotal).toLocaleString()} DMG
+          <Text style={st.totalPill} testID={`${testID}-summary-total`}>
+            {Math.round(story.totalDamage).toLocaleString()} Damage
           </Text>
         </View>
+      </TouchableOpacity>
+
+      {expanded && (
+        <>
+          {headerRight && <View style={st.expandedControls}>{headerRight}</View>}
+
+          {/* Plain-English 1-Line Battle Headline */}
+          <Text style={st.headline} numberOfLines={2} testID={`${testID}-headline`}>
+            {story.headline}
+          </Text>
+
+          {/* Dark-Onyx Over-Time Cumulative Graph Stage */}
+          <View
+            style={st.chartBox}
+            testID={`${testID}-chart`}
+            onLayout={e => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 120) setChartWidth(w);
+            }}
+          >
+            {/* Top live overlay: callout pill + live cumulative total */}
+            <View style={st.chartTopBar} pointerEvents="none">
+              <View style={st.calloutSlot}>
+                {liveCallout ? (
+                  <View style={st.calloutPill}>
+                    <Text style={st.calloutText} numberOfLines={1}>
+                      {liveCallout}
+                    </Text>
+                  </View>
+                ) : selectedSource ? (
+                  <View style={[st.calloutPill, { borderColor: selectedSource.color }]}>
+                    <Text style={[st.calloutText, { color: selectedSource.color }]} numberOfLines={1}>
+                      {selectedSource.name} · {Math.round(selectedSource.totalDamage)} damage
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={st.chartAxisHint} numberOfLines={1}>
+                    {story.xAxisMode === 'floors' ? 'Total damage by floor' : 'Total damage over time'}
+                  </Text>
+                )}
+              </View>
+              <Text style={st.liveTotal} testID={`${testID}-total`}>
+                {Math.round(liveTotal).toLocaleString()} Damage
+              </Text>
+            </View>
 
         <Svg width={chartWidth} height={CHART_H}>
           <Defs>
@@ -741,7 +743,7 @@ const BattleDamageStory: React.FC<Props> = ({
                   {isMvp ? (
                     <Animated.View style={[st.mvpBadge, mvpStyle]}>
                       <Icon name="lorc/crown" size={10} color={INK} />
-                      <Text style={st.mvpText}>MVP</Text>
+                      <Text style={st.mvpText}>Top Hit</Text>
                     </Animated.View>
                   ) : (
                     <View style={[st.kindPill, src.kind === 'evolution' && st.evoKindPill]}>
@@ -796,9 +798,9 @@ const BattleDamageStory: React.FC<Props> = ({
               evolutionMode="preview"
               equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
               beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
-              badge={selectedSource === story.sources[0] ? 'MVP' : `${Math.round(selectedSource.share * 100)}% DMG`}
+              badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.round(selectedSource.share * 100)}% Damage`}
               result={{
-                text: `${Math.round(selectedSource.totalDamage).toLocaleString()} cumulative dmg (${Math.round(selectedSource.share * 100)}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest spike +${Math.round(selectedSource.biggestHit)}.`,
+                text: `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${Math.round(selectedSource.share * 100)}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.`,
                 share: selectedSource.share,
               }}
             />
@@ -810,19 +812,21 @@ const BattleDamageStory: React.FC<Props> = ({
               kind={selectedSource.kind}
               icon={selectedSource.icon}
               accentColor={selectedSource.color}
-              scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS FIGHT'}
+              scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
               badge={
                 selectedSource === story.sources[0]
-                  ? 'MVP'
-                  : `${Math.max(1, Math.round(selectedSource.share * 100))}% DMG`
+                  ? 'Top Hit'
+                  : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`
               }
               result={{
-                text: `${Math.round(selectedSource.totalDamage).toLocaleString()} cumulative dmg (${Math.max(1, Math.round(selectedSource.share * 100))}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest spike +${Math.round(selectedSource.biggestHit)}.`,
+                text: `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${Math.max(1, Math.round(selectedSource.share * 100))}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.`,
                 share: selectedSource.share,
               }}
             />
           )}
         </View>
+      )}
+        </>
       )}
     </View>
   );
@@ -845,6 +849,30 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 6,
     minWidth: 0,
+    paddingVertical: 2,
+  },
+  chevron: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+    width: 14,
+    textAlign: 'center',
+  },
+  totalPill: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#C9C2B8',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  expandedControls: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
   },
   titleGroup: {
     flexDirection: 'row',
@@ -854,9 +882,9 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   titleText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: 0.4,
     color: INK,
     flexShrink: 1,
   },

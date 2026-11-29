@@ -142,7 +142,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={cardTextStyle}>{formatChallengeText(challenge.text, colorblind)}</Text>
                 <Text style={[metaStyle, challenge.met && { color: TONE.upside }, challenge.failed && { color: '#B91C1C' }]}>
-                  {challenge.met ? '✓ Goal met! Knock out the foe to lock in ★★★.' : challenge.failed ? 'Missed this run — still clearable for ★ / ★★.' : 'In progress (+ knockout required).'}
+                  {challenge.met ? '✓ Goal met! Defeat the foe to lock in ★★★.' : challenge.failed ? 'Missed this run — still clearable for ★ / ★★.' : 'In progress (+ defeat foe to win).'}
                 </Text>
               </View>
             </View>
@@ -284,14 +284,14 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Eyebrow text="Damage Math" color={COLORS.actionYellow} />
-                <Text style={titleStyle}>Score Breakdown</Text>
+                <Text style={titleStyle}>Damage Breakdown</Text>
                 <Text style={metaStyle}>Base × Multiplier (+ Bonus hits) = Damage</Text>
               </View>
             </View>
 
             {last && (
               <View style={{ gap: 6 }}>
-                <Text style={st.section}>LAST SET RECEIPT ({fmtN(last.finalBase)} × {fmtN(last.finalMult)}×{last.finalBonus > 0 ? ` + ${fmtN(last.finalBonus)}` : ''} = {fmtN(last.finalTotal)} DMG)</Text>
+                <Text style={st.section}>LAST SET RECEIPT ({fmtN(last.finalBase)} × {fmtN(last.finalMult)}×{last.finalBonus > 0 ? ` + ${fmtN(last.finalBonus)}` : ''} = {fmtN(last.finalTotal)} damage)</Text>
                 {last.steps.map(step => (
                   <View key={step.key} style={st.scoreRow}>
                     <View
@@ -312,7 +312,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             )}
 
             <View style={{ gap: 6 }}>
-              <Text style={st.section}>NEXT SET PRIMED ({fmtN(primed.base)} × {fmtN(primed.mult)}× = {fmtN(primed.total)} DMG)</Text>
+              <Text style={st.section}>NEXT SET PRIMED ({fmtN(primed.base)} × {fmtN(primed.mult)}× = {fmtN(primed.total)} damage)</Text>
               {primed.items.map((item, i) => (
                 <View key={i} style={st.scoreRow}>
                   <View style={[st.scoreChip, item.kind === 'base' ? st.scoreChipBase : st.scoreChipMult]}>
@@ -337,7 +337,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <>
               <Eyebrow text="Escalating Purity" color="#CCFBF1" />
               <Text style={titleStyle}>Purity Chain (×{Math.max(1, run.purityChain)})</Text>
-              <Text style={bodyStyle}>Match consecutive Sets with rising numbers of varied traits (1 → 2 → 3+ varied) for bonus damage and coins. A mistake or lower variety resets the chain.</Text>
+              <Text style={bodyStyle}>Match consecutive Sets with rising numbers of different features (1 → 2 → 3+ different) for bonus damage and coins. A mistake or lower variety resets the chain.</Text>
             </>
           );
         }
@@ -351,7 +351,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                   <Text style={titleStyle}>Graces ({run.stats.graces} left)</Text>
                 </View>
               </View>
-              <Text style={bodyStyle}>Off by 1 trait? A Grace forgives a 1-trait near-miss, spares your heart, and refreshes those 3 cards (no Set damage unless a Grace weapon strikes back).</Text>
+              <Text style={bodyStyle}>Off by 1 feature (shape, color, or number)? A Grace forgives a 1-feature near-miss, spares your heart, and refreshes those 3 cards (no Set damage unless a Grace weapon strikes back).</Text>
             </>
           );
         }
@@ -377,7 +377,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           <>
             <Eyebrow text="Clarity" color="#CCFBF1" />
             <Text style={titleStyle}>Simplified Board</Text>
-            <Text style={bodyStyle}>Every new card arrives sharing the same trait value while active, making Sets effortless to spot.</Text>
+            <Text style={bodyStyle}>Every new card arrives sharing the same feature value while active, making Sets effortless to spot.</Text>
           </>
         );
       }

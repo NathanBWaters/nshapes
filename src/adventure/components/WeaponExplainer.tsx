@@ -178,7 +178,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     evolutionMode !== 'none' &&
     hasEvolutions &&
     !showFullSelect &&
-    !showLivePanel;
+    !showLivePanel &&
+    (Boolean(evoSummary?.equipped) || Boolean(saveContext?.bountiesUnlocked));
 
   const handleEquipEvolution = (evo: WeaponEvolutionVM) => {
     sfx('confirm');
@@ -232,6 +233,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         >
           {weapon.description}
         </Text>
+        <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
+          Triggers automatically when you match
+        </Text>
 
         {/* 1–3 Color-Coded Synergy Graph Tag Chips (teal highlight when matching belt) */}
         {synergyTags.length > 0 && (
@@ -276,12 +280,12 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               noShadow
             />
             {evoSummary.equipped ? (
-              <Text style={st.closedEvoText} numberOfLines={1}>
-                <Text style={st.closedEvoName}>EVO: {evoSummary.equipped.name}</Text>
+              <Text style={st.closedEvoText} numberOfLines={2}>
+                <Text style={st.closedEvoName}>Evolution: {evoSummary.equipped.name}</Text>
                 {` · ${evoSummary.equipped.conditionShort} · ${evoSummary.equipped.durationSec}s`}
               </Text>
             ) : (
-              <Text style={st.closedEvoLockedText} numberOfLines={1}>
+              <Text style={st.closedEvoLockedText} numberOfLines={2}>
                 0/3 Evolutions — Unlock via Bounties
               </Text>
             )}
@@ -331,7 +335,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             </View>
           </View>
           <Text style={st.evoChassisNote}>
-            Ignite in-fight for +18 burst, +8 base dmg &amp; +0.2× mult (re-triggerable).
+            Ignite in-fight for +18 burst, +8 base damage &amp; +0.2× multiplier (re-triggerable).
           </Text>
           <View style={st.evoOptionList}>
             {evoSummary.options.map(opt => {
@@ -769,7 +773,7 @@ const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: numbe
       <Text style={[st.evoEffect, { fontSize: scaleText(12, textScale) }]}>{live.effectText}</Text>
       {live.triggersThisFight > 0 && (
         <Text style={st.liveCountText}>
-          Triggered {live.triggersThisFight}× this fight · +8 base &amp; +0.2× mult while active
+          Triggered {live.triggersThisFight}× this fight · +8 base damage &amp; +0.2× multiplier while active
         </Text>
       )}
     </View>
@@ -813,6 +817,7 @@ const st = StyleSheet.create({
     gap: 8,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  autoNote: { fontSize: 11.5, fontWeight: '700', color: '#0F766E', marginTop: -3 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, fontSize: 16, fontWeight: '900', color: INK },
   badge: {
@@ -857,12 +862,13 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     paddingHorizontal: 8,
     paddingVertical: 5,
+    overflow: 'hidden',
   },
   closedEvoBarArmed: { backgroundColor: '#FAF5FF', borderColor: '#C4B5FD' },
   closedEvoBarLocked: { backgroundColor: COLORS.paperBeige, borderColor: '#D6CFC4' },
-  closedEvoText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: INK },
+  closedEvoText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: INK },
   closedEvoName: { fontWeight: '900', color: '#5B21B6' },
-  closedEvoLockedText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: '#78716C' },
+  closedEvoLockedText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: '#78716C' },
   closedEvoSwitch: { fontSize: 11, fontWeight: '900', color: '#6D28D9' },
 
   // 1-of-3 Evolution Selector

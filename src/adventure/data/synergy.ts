@@ -123,7 +123,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/shining-heart',
     color: '#BE123C',
     paleBg: '#FFE4E6',
-    description: 'Heals, overheals, Over-Shields gained, and bonus max hearts above 3.',
+    description: 'Heals, full-Heart Shields gained, and bonus max Hearts above 3.',
   },
   streaks: {
     id: 'streaks',
@@ -276,7 +276,7 @@ const dmgHook = (
     summary: lv => {
       const v = lvVal(base, perLevel, lv);
       const unit = step > 1 ? `${step} ${attrName}` : attrName;
-      return `+${fmt(v)} Set base dmg per ${unit}${cap ? ` (max ${cap}×)` : ''}`;
+      return `+${fmt(v)} Set base damage per ${unit}${cap ? ` (max ${cap}×)` : ''}`;
     },
   };
 };
@@ -316,7 +316,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'bp-burn-edge',
         'burn',
         'amplifier',
-        lv => `Blasts while cards burn ignite +1 card & hit +${fmt(lvVal(3, 1, lv))} scorch dmg`,
+        lv => `Blasts while cards burn ignite +1 card & hit +${fmt(lvVal(3, 1, lv))} scorch damage`,
         {
           trigger: { on: 'weapon', kind: 'explosion' },
           when: [{ kind: 'synergyAtLeast', attr: 'burn', n: 1 }],
@@ -395,7 +395,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'rc-holo-rainbow',
         'holo',
         'amplifier',
-        lv => `Holo cards inside a Rainbow Set add +${fmt(lvVal(8, 2, lv))} bonus base dmg`,
+        lv => `Holo cards inside a Rainbow Set add +${fmt(lvVal(8, 2, lv))} bonus base damage`,
         {
           trigger: { on: 'rainbow' },
           when: [{ kind: 'holoInSet' }],
@@ -434,7 +434,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'rh-parry-rally',
         'parries',
         'amplifier',
-        'Every Parry blasts a Rally fanfare (+10 base dmg)',
+        'Every Parry blasts a Rally fanfare (+10 base damage)',
         {
           trigger: { on: 'parry' },
           effects: [{ do: 'damage', amount: 10 }],
@@ -661,7 +661,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'cl-simplify-holo',
         'holo',
         'producer',
-        'Every 5th Set converts 1 card to Holo and deals +6 prism dmg',
+        'Every 5th Set converts 1 card to Holo and deals +6 prism damage',
         {
           trigger: { on: 'everyNthSet', n: 5 },
           effects: [{ do: 'convert', to: 'holo', count: 1 }, { do: 'damage', amount: 6 }],
@@ -701,7 +701,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'mc-overheal-holo',
         'holo',
         'producer',
-        'Overhealing at full hearts converts 1 card to Holo',
+        'Healing at full Hearts converts 1 card to Holo',
         {
           trigger: { on: 'healed' },
           when: [{ kind: 'heartsFull' }],
@@ -886,7 +886,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'oe-hint-combo',
         'streaks',
         'producer',
-        'Hinted Sets deal +4 base dmg & add +1 Combo step',
+        'Hinted Sets deal +4 base damage & add +1 Combo step',
         {
           trigger: { on: 'set' },
           when: [{ kind: 'hintedSet' }],
@@ -1012,7 +1012,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'td-time-base',
         'streaks',
         'producer',
-        lv => `Each time gain adds +${fmt(lvVal(2.5, 0.75, lv))} fight-long base dmg & extends evolutions +1s`,
+        lv => `Each time gain adds +${fmt(lvVal(2.5, 0.75, lv))} fight-long base damage & extends evolutions +1s`,
         {
           trigger: { on: 'weapon', kind: 'time' },
           effects: [{ do: 'addFightBaseDamage', amount: 3 }, { do: 'extendEvolutions', ms: 1000 }],
@@ -1228,7 +1228,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'gl-parry-reforge',
         'parries',
         'consumer',
-        'Landing a Parry immediately reforges Glass Sword & deals +6 slash dmg',
+        'Landing a Parry immediately reforges Glass Sword & deals +6 slash damage',
         {
           trigger: { on: 'parry' },
           effects: [{ do: 'repairGlass' }, { do: 'damage', amount: 6 }],

@@ -89,7 +89,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   inactivity: () => 'Foe punished standing still',
   parry_warn: () => null,
   parry: l => `Parried ${l.text ?? 'strike'}!`,
-  perfect_parry: l => `Perfect Parry on ${l.text ?? 'strike'}! (Stagger ×${PARRY_RULES.staggerDamageMult})`,
+  perfect_parry: l => `Perfect Parry on ${l.text ?? 'strike'}! (Stunned +${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult})`,
   foe_strike: l => `Unparried ${l.text ?? 'strike'} landed`,
 };
 
@@ -216,10 +216,10 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
     const hasHolo = c.tags.some(t => t.startsWith('Holo'));
     const hasPower = c.tags.some(t => t.startsWith('Power '));
     const hasCharged = c.tags.some(t => t.startsWith('Charged '));
-    if (hasHolo) notes.push(`Holo card (+${BASE_RULES.holoCardBonus} base & ×1.2 mult): shimmered on the board, lifting both your base damage and Set multiplier.`);
+    if (hasHolo) notes.push(`Holo card (+${BASE_RULES.holoCardBonus} base & ×1.2 multiplier): shimmered on the board, lifting both your base damage and Set multiplier.`);
     else if (hasPower) notes.push(`Power card (+${bonus}): landed boosted on the board, so this card counts for ${points} damage instead of ${base}.`);
     else if (hasCharged) notes.push(`Charged card (+${bonus}): held extra charge damage, counting for ${points} total.`);
-    else notes.push(`Boosted card (+${bonus} dmg): special board boost made this card count for ${points} instead of ${base}.`);
+    else notes.push(`Boosted card (+${bonus} damage): special board boost made this card count for ${points} instead of ${base}.`);
   } else {
     notes.push(`Standard card: counts for ${base} base damage toward the Set.`);
   }
@@ -230,7 +230,7 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
     else if (tag.startsWith('Chest +')) notes.push(`Greedy Chest (${tag}): matching this card cracked open the chest bonus.`);
     else if (tag.startsWith('Cursed')) notes.push('Cursed card: clearing it broke the curse and boosted this Set.');
     else if (tag === 'Hot Potato') notes.push('Hot Potato: matching it scored its bonus before passing or exploding.');
-    else if (tag === 'Wild') notes.push('Wild card: stood in for any trait needed to complete the Set.');
+    else if (tag === 'Wild') notes.push('Wild card: stood in for any feature needed to complete the Set.');
     else if (tag === 'On fire') notes.push('On fire: had been scorching the board before you matched it.');
     else if (tag === 'Face-down') notes.push('Was hidden face-down before this Set.');
     else if (tag === 'Fused') notes.push('Had an active fuse/countdown timer.');
@@ -239,8 +239,8 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
     else if (tag === 'Dud') notes.push('Dud card: corrupted board card.');
   }
   const summary = bonus > 0
-    ? `Contributed ${points} dmg (${base} base + ${bonus} bonus on this card).`
-    : `Contributed ${points} base dmg to the Set.`;
+    ? `Contributed ${points} damage (${base} base + ${bonus} bonus on this card).`
+    : `Contributed ${points} base damage to the Set.`;
   return { title, points, base, bonus, summary, notes };
 };
 
@@ -255,7 +255,7 @@ export const setMathRows = (
   const perCard = cardCount > 0 ? baseCards / cardCount : BASE_RULES.cardBasePoints;
   const cardBonus = m.cardBonus ?? Math.max(0, m.cards - baseCards);
   rows.push({
-    label: `${cardCount} matched cards (${fmt(perCard)} dmg each)`,
+    label: `${cardCount} matched cards (${fmt(perCard)} damage each)`,
     value: fmt(baseCards),
     explain: `You matched ${cardCount} cards (a Set is always ${cardCount} cards). Every card in a Set starts at ${fmt(perCard)} base damage.`,
   });
@@ -280,7 +280,7 @@ export const setMathRows = (
     rows.push({
       label: 'Shading Surge',
       value: `×${fmt(legacyPreSurge)}`,
-      sub: 'multiplied the matched card points',
+      sub: 'multiplied the matched card damage',
       explain: 'Shading Surge multiplied your matched-card damage before adding per-Set bonuses.',
     });
   }
@@ -370,7 +370,7 @@ export const setMathRows = (
       label: 'Base damage subtotal',
       value: fmt(preMult),
       subtotal: true,
-      explain: `All your card points, Synergy hooks, and flat bonuses added together before multipliers applied (= ${fmt(preMult)}).`,
+      explain: `All your card damage, Synergy hooks, and flat bonuses added together before multipliers applied (= ${fmt(preMult)}).`,
     });
   }
 
@@ -388,10 +388,10 @@ export const setMathRows = (
     rows.push({
       label: m.rainbow ? 'Multiplier (Rainbow bonus and others)' : 'Multiplier',
       value: `×${fmt(m.multiplier)}`,
-      ...(m.rainbow ? { sub: 'all traits differed in this Set' } : {}),
+      ...(m.rainbow ? { sub: 'all features differed in this Set' } : {}),
       explain: m.rainbow
         ? 'Your Rainbow gear, Holo cards, active Evolutions, or combat multipliers amplified this Set.'
-        : 'Multiplies your matched card points and flat base damage together.',
+        : 'Multiplies your matched card damage and flat base damage together.',
     });
   }
 
@@ -439,7 +439,7 @@ export const entryTitle = (e: FightLogEntry, setNo: number): string => {
 /** One short line for the move list. */
 export const entrySummary = (e: FightLogEntry, held: readonly string[] = []): string => {
   if (e.kind === 'set' && e.set) {
-    const bits = [e.set.rainbow ? 'Rainbow' : `${e.set.diffTraits} trait${e.set.diffTraits === 1 ? '' : 's'} differ`];
+    const bits = [e.set.rainbow ? 'Rainbow' : `${e.set.diffTraits} feature${e.set.diffTraits === 1 ? '' : 's'} differ`];
     if (e.set.surgeMultiplier && e.set.surgeMultiplier > 1) bits.push(`Surge ×${fmt(e.set.surgeMultiplier)}`);
     if (e.set.holoMultiplier && e.set.holoMultiplier > 1) bits.push(`Holo ×${fmt(e.set.holoMultiplier)}`);
     if (e.set.graceUsed) bits.push('grace');

@@ -322,10 +322,10 @@ describe('the results screen', () => {
     ));
   };
 
-  it('hides damage stats on early levels (1-1..1-6) and shows damage per minute from 1-7+', () => {
+  it('shows damage stats on both early and later levels (1-2 and 1-7+) while keeping Bounties in Camp', () => {
     const run = wonRun(30);
     const early = show(run, null, getLevel('1-2'));
-    expect(early.queryByTestId('results-dpm')).toBeNull();
+    expect(early.getByTestId('results-dpm')).toBeTruthy();
     early.unmount();
 
     const view = show(run, null);
@@ -520,7 +520,7 @@ describe('Camp', () => {
     expect(view.queryByTestId('replay-power-banner')).toBeNull();
     expect(view.queryByTestId('replay-inspector-power')).toBeNull();
     expect(view.queryByText('Set / triggered')).toBeNull();
-    expect(view.getByText('3 matched cards (2 dmg each)')).toBeTruthy();
+    expect(view.getByText('3 matched cards (2 damage each)')).toBeTruthy();
     expect(view.getByText('Bonus on those cards')).toBeTruthy();
     expect(view.getByText('Base damage subtotal')).toBeTruthy();
 

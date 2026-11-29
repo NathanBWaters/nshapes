@@ -127,6 +127,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const hasSharedLaunch = Boolean(
     initialSeed || initialFighter || initialAscension !== undefined || initialDailyDate
   );
+  const [showSeedTools, setShowSeedTools] = useState(hasSharedLaunch);
 
   useEffect(() => {
     if (initialCoopCode) setClimbMode('coop');
@@ -266,7 +267,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             <Text style={st.sharedBannerText}>
               {tab === 'daily'
                 ? `Loaded Daily Summit · ${dailyConfig.dateKey}`
-                : `Shared Seed #${seed}${initialFighter ? ` · ${initialFighter}` : ''}${initialAscension ? ` · A${initialAscension}` : ''}`}
+                : `Shared Seed #${seed}${initialFighter ? ` · ${initialFighter}` : ''}${initialAscension ? ` · Ascension ${initialAscension}` : ''}`}
             </Text>
           </View>
         )}
@@ -287,7 +288,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   {activeRun.fighter} · {activeRun.endless ? `Endless Act ${activeRun.act}` : `Act ${activeRun.act}`} · Floor {activeRun.floor}
                 </Text>
                 <Text style={st.resumeSub}>
-                  ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins}¢ · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · A{activeRun.ascension}
+                  ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins}¢ · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Ascension {activeRun.ascension}
                 </Text>
               </View>
             </View>
@@ -401,7 +402,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
                   <FighterPassivesList fighter={fighter} compact />
 
-                  <Text style={st.subSection}>STARTER WEAPONS (LV 2)</Text>
+                  <Text style={st.subSection}>STARTER WEAPONS (LEVEL 2)</Text>
                   <View style={st.starterRow}>
                     {[w1, w2].map(w =>
                       w ? (
@@ -438,7 +439,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       </Text>
                     </SpireStatPop>
                     <Text style={st.ascUnlockHint}>
-                      Unlocked up to A{maxSelectableAsc} · Beat Act III to unlock higher tiers
+                      Unlocked up to Ascension {maxSelectableAsc} · Beat Act III to unlock higher tiers
                     </Text>
                   </View>
                   <SpireTactilePressable
@@ -460,37 +461,53 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               <View style={st.statsStrip}>
                 <StatBox label="RUNS" value={String(meta.totalRuns)} />
                 <StatBox label="WINS" value={String(meta.victories)} />
-                <StatBox label="BEST FL" value={String(meta.bestFloor)} />
+                <StatBox label="BEST FLOOR" value={String(meta.bestFloor)} />
                 <StatBox
                   label="TOP RATING"
                   value={(meta.bestSummitRating ?? 0) > 0 ? (meta.bestSummitRating ?? 0).toLocaleString() : '—'}
                 />
               </View>
 
-              <View style={st.seedRow}>
-                <SpireStatPop value={seed}>
-                  <Text style={st.seedText}>Run Seed: #{seed}</Text>
-                </SpireStatPop>
-                <View style={st.seedActions}>
-                  <SpireTactilePressable
-                    testID="spire-copy-seed-link"
-                    small
-                    onPress={handleCopySeedLink}
-                    style={st.rerollSeedBtn}
-                  >
-                    <Icon name="lorc/scroll-unfurled" size={13} color={INK} />
-                    <Text style={st.rerollSeedText}>{copiedLink ? 'Link Copied ✓' : 'Share Seed'}</Text>
-                  </SpireTactilePressable>
-                  <SpireTactilePressable
-                    testID="spire-reroll-seed"
-                    small
-                    onPress={() => { sfx('click'); setSeed(randomSeed()); }}
-                    style={st.rerollSeedBtn}
-                  >
-                    <Icon name="lorc/cycle" size={13} color={INK} />
-                    <Text style={st.rerollSeedText}>New Seed</Text>
-                  </SpireTactilePressable>
-                </View>
+              <View style={st.seedWrap}>
+                <SpireTactilePressable
+                  testID="spire-seed-toggle"
+                  small
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showSeedTools }}
+                  onPress={() => { sfx('click'); setShowSeedTools(v => !v); }}
+                  style={st.seedToggle}
+                >
+                  <Text style={st.seedToggleText}>
+                    Seed &amp; Share {showSeedTools ? '▴' : '▾'}
+                  </Text>
+                </SpireTactilePressable>
+                {showSeedTools && (
+                  <View style={st.seedRow}>
+                    <SpireStatPop value={seed}>
+                      <Text style={st.seedText}>Run Seed: #{seed}</Text>
+                    </SpireStatPop>
+                    <View style={st.seedActions}>
+                      <SpireTactilePressable
+                        testID="spire-copy-seed-link"
+                        small
+                        onPress={handleCopySeedLink}
+                        style={st.rerollSeedBtn}
+                      >
+                        <Icon name="lorc/scroll-unfurled" size={13} color={INK} />
+                        <Text style={st.rerollSeedText}>{copiedLink ? 'Link Copied ✓' : 'Share Seed'}</Text>
+                      </SpireTactilePressable>
+                      <SpireTactilePressable
+                        testID="spire-reroll-seed"
+                        small
+                        onPress={() => { sfx('click'); setSeed(randomSeed()); }}
+                        style={st.rerollSeedBtn}
+                      >
+                        <Icon name="lorc/cycle" size={13} color={INK} />
+                        <Text style={st.rerollSeedText}>New Seed</Text>
+                      </SpireTactilePressable>
+                    </View>
+                  </View>
+                )}
               </View>
             </View>
           ) : (
@@ -508,7 +525,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   </View>
                 </View>
 
-                <Text style={st.dailyHeadline}>Everyone Climbs the Exact Same Seed</Text>
+                <Text style={st.dailyHeadline}>Same Cards for Everyone Today</Text>
                 <Text style={st.dailySeedSub}>Daily Seed #{dailyConfig.seed} · Ascension 0</Text>
 
                 {/* Daily Mutator Spotlight */}
@@ -728,6 +745,9 @@ const st = StyleSheet.create({
   statBox: { flex: 1, backgroundColor: '#3A2D21', borderRadius: 8, borderWidth: 1.5, borderColor: '#6B5A49', paddingVertical: 8, alignItems: 'center' },
   statVal: { fontSize: 15, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 9, fontWeight: '800', color: TONE.onDusk, letterSpacing: 0.8 },
+  seedWrap: { gap: 6 },
+  seedToggle: { alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#6B5A49', backgroundColor: '#3A2D21' },
+  seedToggleText: { fontSize: 11, fontWeight: '800', color: TONE.onDusk, opacity: 0.9 },
   seedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 4 },
   seedText: { fontSize: 11, fontWeight: '700', color: TONE.onDusk, opacity: 0.85, fontVariant: ['tabular-nums'] },
   seedActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },

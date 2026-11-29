@@ -46,14 +46,14 @@ const LINK = { icon: 'lorc/linked-rings', color: '#383838', text: 'Rings in the 
 
 export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
-  'blast-powder': { kind: 'luck', tip: 'Blasts hit the cards NEXT to your Set, so Sets in the middle of the board blast more cards than Sets on the edge.', events: ['blast'] },
-  'rainbow-charm': { kind: 'hunt', tip: 'Look for three cards with nothing in common: every trait all different. Pairs brilliantly with Clarity Lens — simplified traits no longer break Rainbows.', events: ['rainbow'] },
-  'flint-spark': { kind: 'luck', tip: 'Burning cards carry your Set multipliers and can jump to neighbours as they burn out. Skip burning cards: they are already paying you.', look: FIRE, events: ['fire'], calls: ['Burn'] },
-  'prismatic-ray': { kind: 'luck', tip: 'A laser clears a whole row or column, so a bigger board means a bigger laser.', events: ['laser'] },
-  'chaos-shard': { kind: 'luck', tip: 'Each bounce can bounce again. Nothing to aim: just keep making Sets.', events: ['ricochet'] },
-  'war-drum': { kind: 'rhythm', tip: 'Speed is everything. Three quick Sets slam the foe and power up the whole board, so open with fast, easy Sets.', events: ['empowered'] },
-  'rally-horn': { kind: 'rhythm', tip: 'Count to four! Rally Horn multiplies with your Set multipliers, so save a Rainbow, Shading Surge, or Parry for the wave opener and every 4th Set.' },
-  pinata: { kind: 'luck', tip: 'Every wave starts with a piñata hanging and Sets hang more. Crack it once, then pop it inside a big Set (like a Rainbow or Surge) for huge multiplied damage.', look: { text: 'A card with a bonus badge that survives its first match.' }, events: ['pinata', 'pinata_break'] },
+  'blast-powder': { kind: 'luck', tip: 'Triggers automatically when you match! Blasts hit cards next to your Set, so Sets near the middle of the board blast more cards than Sets on the edge.', events: ['blast'] },
+  'rainbow-charm': { kind: 'hunt', tip: 'Triggers automatically when you match three cards with nothing in common (all different shapes, colors, and numbers). Pairs brilliantly with Clarity Lens.', events: ['rainbow'] },
+  'flint-spark': { kind: 'luck', tip: 'Triggers automatically when you match! Burning cards carry your Set multipliers and can jump to neighbours as they burn out. Skip burning cards: they are already paying you.', look: FIRE, events: ['fire'], calls: ['Burn'] },
+  'prismatic-ray': { kind: 'luck', tip: 'Triggers automatically when you match! A laser clears a whole row or column, so a bigger board means a bigger laser.', events: ['laser'] },
+  'chaos-shard': { kind: 'luck', tip: 'Triggers automatically when you match! Each bounce can bounce again. Nothing to aim: just keep making Sets.', events: ['ricochet'] },
+  'war-drum': { kind: 'rhythm', tip: 'Speed is everything. Three quick Sets slam the enemy and power up the whole board, so open with fast, easy Sets.', events: ['empowered'] },
+  'rally-horn': { kind: 'rhythm', tip: 'Triggers automatically on your first Set each wave and every 4th Set! Save an all-different Set, Shading Surge, or Parry for those beats to multiply the bonus.' },
+  pinata: { kind: 'luck', tip: 'Triggers automatically! Every wave starts with a piñata card and Sets hang more. Crack it once, then pop it inside a big Set for huge multiplied damage.', look: { text: 'A card with a bonus badge that survives its first match.' }, events: ['pinata', 'pinata_break'] },
   'amplifier-coil': { kind: 'luck', tip: 'It doubles whatever weapon fires next, so it is only as good as the other weapons beside it.', events: ['doubled', 'double_ready'] },
 
   // ── Tricks ────────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'wild-card': { kind: 'hunt', tip: 'A wild card makes a Set with ANY two other cards, counts as Holo, and empowers the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
 
   // ── Hearts & graces ───────────────────────────────────────────────────────
-  'mending-charm': { kind: 'luck', tip: 'Pure survival tank: heals when hurt and banks Over-Shield mistake protection whenever it overheals at full hearts.', events: ['heal'] },
+  'mending-charm': { kind: 'luck', tip: 'Triggers automatically when you match: heals a lost Heart, or grants a Shield that blocks your next mistake when your Hearts are full.', events: ['heal'] },
   'life-vessel': { kind: 'always', tip: 'Pure HP tank: stacks extra max hearts and heals at the start of every wave so you can weather long multi-wave gauntlets.' },
   'life-link': { kind: 'rhythm', tip: 'Starts every wave with a mistake shield, and every 4th Set at full hearts blasts the board. If you do lose a heart, it blasts back and blasts can heal you.' },
   'soul-harvest': { kind: 'luck', tip: 'Destroying extra cards (blasts, fire, lasers, ricochets) can heal you, and every heal hits the foe back — even at full hearts.' },

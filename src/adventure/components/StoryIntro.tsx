@@ -1,8 +1,9 @@
 /**
- * The cold open: three short beats showing wild critters hoarding Star Shards &
+ * The cold open: three short beats showing wild critters hoarding fallen Stars &
  * caging all 5 animal friends, Golden Keys scattered along the road so you can
  * free whoever you pick first, and your fighter with a live interactive 3-card
- * micro-Set (Orange Triangle, Orange Circle, Orange Bolt) that launches 1-1!
+ * micro-Set (Orange Triangle, Orange Circle, Orange Bolt) visibly below the
+ * words that launches 1-1!
  *
  * [OB-05] Two-stage tap (early body tap snaps current beat to settled; second
  * tap advances; explicit Next / Let's go! CTA advances immediately), live
@@ -84,12 +85,44 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   const { width: winW, height: winH } = useWindowDimensions();
   const width = Math.min(winW, 480);
   const sceneH = sceneHeightFor(winH);
+  const heroSceneH = Math.round(Math.max(150, Math.min(220, winH * 0.28)));
   const beats = STORY.welcome;
   const [i, setI] = useState(0);
   const [beatSettled, setBeatSettled] = useState(reduced);
   const [paused, setPaused] = useState(false);
+  const [heroSelectedIds, setHeroSelectedIds] = useState<string[]>([]);
+  const [heroSetCompleted, setHeroSetCompleted] = useState(false);
   const beat = beats[i];
   const last = i === beats.length - 1;
+
+  useEffect(() => {
+    setHeroSelectedIds([]);
+    setHeroSetCompleted(false);
+  }, [i]);
+
+  useEffect(() => {
+    if (!heroSetCompleted || paused) return;
+    const t = setTimeout(() => onDone(), BEAT_HERO_COMPLETE_MS);
+    return () => clearTimeout(t);
+  }, [heroSetCompleted, paused, onDone]);
+
+  const toggleHeroCard = useCallback((id: string) => {
+    if (heroSetCompleted || paused) return;
+    setHeroSelectedIds(prev => {
+      if (prev.includes(id)) {
+        sfx('click');
+        return prev.filter(x => x !== id);
+      }
+      const nextIds = [...prev, id];
+      if (nextIds.length >= HERO_PREVIEW_CARDS.length) {
+        sfx('match');
+        setHeroSetCompleted(true);
+      } else {
+        sfx('click');
+      }
+      return nextIds;
+    });
+  }, [heroSetCompleted, paused]);
 
   // [AU-20]: Dusk story music on mount, brightening to Ionian on Beat 3 Hero reveal
   useEffect(() => {
@@ -242,19 +275,19 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
         </TouchableOpacity>
       )}
 
-      {/* Beat 3 keeps the interactive cards directly tappable without triggering body advance */}
+      {/* Beat 3 places the interactive 3 cards BELOW Words (outside overflow:hidden) so "Tap the 3 cards below" is literally true */}
       <Animated.View style={[{ flex: 1, width: '100%' }, beatStageStyle]}>
         {beat.scene === 'hero' ? (
-          <View style={st.body}>
-            <View style={[st.scene, { width, height: sceneH }]}>
+          <View style={st.heroBody}>
+            <View style={[st.scene, { width, height: heroSceneH }]}>
               <Hero
                 key={i}
                 width={width}
-                height={sceneH}
+                height={heroSceneH}
                 fighter={fighter}
                 settled={beatSettled}
                 paused={paused}
-                onCompleteSet={onDone}
+                completed={heroSetCompleted}
               />
             </View>
             <TouchableOpacity
@@ -265,8 +298,15 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
               accessibilityRole="button"
               accessibilityLabel={`${beat.title} ${beat.body}`}
             >
-              <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} />
+              <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} compact />
             </TouchableOpacity>
+            <HeroCardPracticeTray
+              selectedIds={heroSelectedIds}
+              completed={heroSetCompleted}
+              settled={beatSettled}
+              winH={winH}
+              onToggle={toggleHeroCard}
+            />
           </View>
         ) : (
           <TouchableOpacity
@@ -278,7 +318,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
             accessibilityLabel={`${beat.title} ${beat.body} Tap to continue`}
           >
             <View style={[st.scene, { width, height: sceneH }]}>
-              <Scene key={i} beat={beat} width={width} height={sceneH} fighter={fighter} settled={beatSettled} paused={paused} onCompleteSet={onDone} />
+              <Scene key={i} beat={beat} width={width} height={sceneH} fighter={fighter} settled={beatSettled} paused={paused} />
             </View>
             <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} />
           </TouchableOpacity>
@@ -295,7 +335,12 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
 };
 
 /** The words of a beat rise in smoothly right on the hero moment (or snap immediately when settled/reduced). */
-const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean }> = ({ beat, fighter, settled }) => {
+const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; compact?: boolean }> = ({
+  beat,
+  fighter,
+  settled,
+  compact = false,
+}) => {
   const reduced = useReducedMotion();
   const p = useSharedValue(reduced || settled ? 1 : 0);
   useEffect(() => {
@@ -313,10 +358,10 @@ const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolea
     transform: [{ translateY: (1 - p.value) * 10 }],
   }));
   return (
-    <Animated.View style={[st.words, style]}>
-      {beat.spoken && <Text style={st.speaker}>{fighter}</Text>}
-      <Text style={st.title}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
-      <Text style={st.text}>{beat.body}</Text>
+    <Animated.View style={[st.words, compact && st.wordsCompact, style]}>
+      {beat.spoken && <Text style={st.speaker}>YOUR HERO · {fighter}</Text>}
+      <Text style={[st.title, compact && st.titleCompact]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
+      <Text style={[st.text, compact && st.textCompact]}>{beat.body}</Text>
     </Animated.View>
   );
 };
@@ -328,19 +373,18 @@ interface SceneSize {
   paused: boolean;
 }
 
-const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName; onCompleteSet: () => void }> = ({
+const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName }> = ({
   beat,
   width,
   height,
   fighter,
   settled,
   paused,
-  onCompleteSet,
 }) => {
   switch (beat.scene) {
     case 'abduction': return <Abduction width={width} height={height} settled={settled} paused={paused} />;
     case 'keys': return <KeysRoad width={width} height={height} settled={settled} paused={paused} />;
-    case 'hero': return <Hero width={width} height={height} fighter={fighter} settled={settled} paused={paused} onCompleteSet={onCompleteSet} />;
+    case 'hero': return <Hero width={width} height={height} fighter={fighter} settled={settled} paused={paused} completed={false} />;
   }
 };
 
@@ -367,7 +411,7 @@ const ValleyBackdrop: React.FC<{ width: number; height: number }> = ({ width, he
 };
 
 // ---------------------------------------------------------------------------
-// Beat 1: Wild critters hoard Star Shards, cage all 5 friends, & scatter keys
+// Beat 1: Wild critters hoard fallen Stars, cage all 5 friends, & scatter keys
 // ---------------------------------------------------------------------------
 
 const FRONT_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(0, 3);
@@ -406,7 +450,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
       <ValleyBackdrop width={width} height={h} />
       <View style={[st.ground, { backgroundColor: '#213B40' }]} />
 
-      {/* Gleaming shattered Star Shard crest high above the valley */}
+      {/* Gleaming fallen Star crest high above the valley */}
       <View style={st.shardCrest} pointerEvents="none">
         <Icon name="delapouite/falling-star" size={26} color={GOLD} />
       </View>
@@ -784,104 +828,93 @@ const HERO_PREVIEW_CARDS: CardType[] = [
 
 const HERO_CARD_LABELS = ['Orange Triangle', 'Orange Circle', 'Orange Bolt'] as const;
 
-const Hero: React.FC<SceneSize & { fighter: CharacterName; onCompleteSet: () => void }> = ({
+const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }> = ({
   width,
   height,
   fighter,
   settled,
-  paused,
-  onCompleteSet,
+  completed,
 }) => {
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [completed, setCompleted] = useState(false);
-
-  useEffect(() => {
-    if (!completed || paused) return;
-    const t = setTimeout(() => onCompleteSet(), BEAT_HERO_COMPLETE_MS);
-    return () => clearTimeout(t);
-  }, [completed, paused, onCompleteSet]);
-
-  const toggleCard = (id: string) => {
-    if (completed || paused) return;
-    setSelectedIds(prev => {
-      if (prev.includes(id)) {
-        sfx('click');
-        return prev.filter(x => x !== id);
-      }
-      const next = [...prev, id];
-      if (next.length >= HERO_PREVIEW_CARDS.length) {
-        sfx('match');
-        setCompleted(true);
-      } else {
-        sfx('click');
-      }
-      return next;
-    });
-  };
-
-  const fighterSize = Math.round(Math.min(126, width * 0.34, height * 0.42));
-  const cardW = height < 260 ? 48 : 54;
-  const cardH = Math.round(cardW * 1.34);
+  const fighterSize = Math.round(Math.min(168, width * 0.42, height * 0.78));
   return (
     <>
       <Sky width={width} height={height} />
       <View style={[st.ground, { backgroundColor: '#1B3038' }]} />
       <View style={st.heroWrap}>
         <Rise delay={0} settled={settled}>
-          <View style={st.heroRow}>
-            <FighterAvatar
-              character={fighter}
-              size={fighterSize}
-              mood={completed ? 'victory' : 'anticipation'}
-              reaction={completed ? { type: 'ecstatic', id: 2 } : { type: 'entrance', id: 1 }}
-            />
-            <View style={st.heroKeyMedallion}>
-              <GoldenKeyArt size={34} />
+          <View style={st.heroPortraitCol}>
+            <View style={st.heroRow}>
+              <FighterAvatar
+                character={fighter}
+                size={fighterSize}
+                mood={completed ? 'victory' : 'anticipation'}
+                reaction={completed ? { type: 'ecstatic', id: 2 } : { type: 'entrance', id: 1 }}
+              />
+              <View style={st.heroKeyMedallion}>
+                <GoldenKeyArt size={34} />
+              </View>
             </View>
-          </View>
-        </Rise>
-        <Rise delay={MS.quick} settled={settled}>
-          <View style={st.miniSetCol}>
-            <View style={st.miniCardsRow}>
-              {HERO_PREVIEW_CARDS.map((card, idx) => {
-                const isSelected = selectedIds.includes(card.id);
-                return (
-                  <TouchableOpacity
-                    key={card.id}
-                    testID={`story-hero-card-${idx}`}
-                    onPress={() => toggleCard(card.id)}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${HERO_CARD_LABELS[idx]}${isSelected ? ', selected' : ''}`}
-                    style={[
-                      st.heroCardBtn,
-                      { width: cardW, height: cardH },
-                      isSelected && st.heroCardSelected,
-                    ]}
-                  >
-                    <View pointerEvents="none" style={{ flex: 1 }}>
-                      <Card card={{ ...card, selected: isSelected }} onClick={() => {}} isPaused />
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <View
-              testID={completed ? 'story-hero-set-complete' : 'story-hero-set-prompt'}
-              style={[st.miniSetBadge, completed && st.miniSetBadgeDone]}
-            >
-              <Text style={st.miniSetBadgeText}>
-                {completed
-                  ? '✓ SET! ALL ORANGE · 3 SHAPES!'
-                  : selectedIds.length === 0
-                    ? 'TAP ALL 3 ORANGE CARDS → SET!'
-                    : `${HERO_PREVIEW_CARDS.length - selectedIds.length} MORE TO COMPLETE SET!`}
-              </Text>
+            <View style={st.heroYouBadge}>
+              <Text style={st.heroYouBadgeText}>YOU · {fighter.toUpperCase()}</Text>
             </View>
           </View>
         </Rise>
       </View>
     </>
+  );
+};
+
+/** Interactive Beat-3 practice Set tray rendered BELOW Words (outside overflow:hidden). */
+const HeroCardPracticeTray: React.FC<{
+  selectedIds: readonly string[];
+  completed: boolean;
+  settled: boolean;
+  winH: number;
+  onToggle: (id: string) => void;
+}> = ({ selectedIds, completed, settled, winH, onToggle }) => {
+  const cardW = winH < 660 ? 54 : 62;
+  const cardH = Math.round(cardW * 1.32);
+  return (
+    <Rise delay={MS.quick} settled={settled}>
+      <View style={st.miniSetCol} testID="story-hero-cards-tray">
+        <View style={st.miniCardsRow}>
+          {HERO_PREVIEW_CARDS.map((card, idx) => {
+            const isSelected = selectedIds.includes(card.id);
+            return (
+              <TouchableOpacity
+                key={card.id}
+                testID={`story-hero-card-${idx}`}
+                onPress={() => onToggle(card.id)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`${HERO_CARD_LABELS[idx]}${isSelected ? ', selected' : ''}`}
+                style={[
+                  st.heroCardBtn,
+                  { width: cardW, height: cardH },
+                  isSelected && st.heroCardSelected,
+                ]}
+              >
+                <View pointerEvents="none" style={{ flex: 1 }}>
+                  <Card card={{ ...card, selected: isSelected }} onClick={() => {}} isPaused />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View
+          testID={completed ? 'story-hero-set-complete' : 'story-hero-set-prompt'}
+          style={[st.miniSetBadge, completed && st.miniSetBadgeDone]}
+        >
+          <Text style={st.miniSetBadgeText}>
+            {completed
+              ? '✓ SET! ALL ORANGE · 3 DIFFERENT SHAPES!'
+              : selectedIds.length === 0
+                ? 'TAP ALL 3 CARDS TO MAKE YOUR FIRST SET!'
+                : `${HERO_PREVIEW_CARDS.length - selectedIds.length} MORE TO COMPLETE SET!`}
+          </Text>
+        </View>
+      </View>
+    </Rise>
   );
 };
 
@@ -951,6 +984,7 @@ const st = StyleSheet.create({
   },
   pausedPillText: { color: GOLD, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
   body: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 14 },
+  heroBody: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 10 },
   wordsTap: { alignSelf: 'stretch', alignItems: 'center' },
   scene: { overflow: 'hidden' },
   skyStar: { position: 'absolute', backgroundColor: '#E8ECFF', opacity: 0.8 },
@@ -1000,9 +1034,19 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Beat 3: Hero interactive micro-Set
-  heroWrap: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center', gap: 8 },
+  // Beat 3: Hero portrait + interactive micro-Set below words
+  heroWrap: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center', gap: 6 },
+  heroPortraitCol: { alignItems: 'center', gap: 4 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  heroYouBadge: {
+    backgroundColor: 'rgba(255, 222, 0, 0.18)',
+    borderWidth: 1.5,
+    borderColor: GOLD,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+  },
+  heroYouBadgeText: { color: GOLD, fontSize: 10.5, fontWeight: '900', letterSpacing: 1.2 },
   heroKeyMedallion: {
     width: 48,
     height: 48,
@@ -1014,17 +1058,20 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  miniSetCol: { alignItems: 'center', gap: 6 },
-  miniCardsRow: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  miniSetCol: { alignItems: 'center', gap: 7, paddingHorizontal: 16 },
+  miniCardsRow: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   heroCardBtn: { transform: [{ translateY: 0 }] },
   heroCardSelected: { transform: [{ translateY: -6 }] },
-  miniSetBadge: { backgroundColor: COLORS.tealSurface, borderRadius: 999, borderWidth: 1.5, borderColor: '#FFF6C2', paddingHorizontal: 10, paddingVertical: 3 },
+  miniSetBadge: { backgroundColor: COLORS.tealSurface, borderRadius: 999, borderWidth: 1.5, borderColor: '#FFF6C2', paddingHorizontal: 12, paddingVertical: 4 },
   miniSetBadgeDone: { backgroundColor: '#15803D', borderColor: GOLD },
-  miniSetBadgeText: { color: COLORS.canvasWhite, fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
+  miniSetBadgeText: { color: COLORS.canvasWhite, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   words: { alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingHorizontal: 24, minHeight: 112 },
+  wordsCompact: { gap: 5, paddingHorizontal: 20, minHeight: 0 },
   speaker: { flexShrink: 1, color: GOLD, fontWeight: '900', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
   title: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '900', fontSize: 24, lineHeight: 29, textAlign: 'center' },
+  titleCompact: { fontSize: 21, lineHeight: 25 },
   text: { flexShrink: 1, color: '#D5DAF2', fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },
+  textCompact: { fontSize: 14, lineHeight: 19 },
   footer: { alignSelf: 'stretch', paddingHorizontal: 20, alignItems: 'center' },
   cta: { alignSelf: 'stretch', maxWidth: 440, width: '100%', backgroundColor: GOLD, borderRadius: 10, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, paddingVertical: 14, alignItems: 'center' },
   ctaText: { color: INK, fontWeight: '900', fontSize: 17, letterSpacing: 1.5, textTransform: 'uppercase' },

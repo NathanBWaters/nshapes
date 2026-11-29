@@ -189,7 +189,7 @@ describe('loadout', () => {
     // ×1.5 on tunable slam at level 5 (22 * 1.5 = 33)
     expect(drum(5, { slam: 4 })).toEqual([16000, 4, 33]);
     expect(getArmoryWeapon('war-drum', { 'war-drum': { level: 3, tuning: {} } })!.shortDescription)
-      .toBe('3 Sets in 15s: +16 dmg & board +3');
+      .toBe('3 Sets in 15s: +16 damage & board +3');
   });
 
   it('every adventure weapon has numbers that grow with level and wording built from them', () => {
@@ -204,12 +204,12 @@ describe('loadout', () => {
   it('a stat weapon levels every number flatly; tuning multiplies one (Blast Powder)', () => {
     const blast = (level: number, tuning: Record<string, number> = {}) =>
       getArmoryWeapon('blast-powder', { 'blast-powder': { level, tuning } })!.effects;
-    expect([1, 2, 3, 4, 5].map(l => blast(l).explosionChance)).toEqual([18, 22, 26, 30, 34]);
+    expect([1, 2, 3, 4, 5].map(l => blast(l).explosionChance)).toEqual([20, 24, 28, 32, 36]);
     expect([1, 2, 3, 4, 5].map(l => blast(l).explosionDamage)).toEqual([1, 1.5, 2, 2.5, 3]);
-    expect(blast(5, { explosionChance: 4 }).explosionChance).toBe(51);
+    expect(blast(5, { explosionChance: 4 }).explosionChance).toBe(54);
     expect(blast(5, { explosionChance: 4 }).explosionDamage).toBe(3);
     expect(getArmoryWeapon('blast-powder', { 'blast-powder': { level: 3, tuning: { explosionChance: 2 } } })!.shortDescription)
-      .toContain('31.2%');
+      .toContain('33.6%');
   });
 });
 

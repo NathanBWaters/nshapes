@@ -102,6 +102,7 @@ const InactivityBar: React.FC<InactivityBarProps> = ({ current, max, penalty }) 
   };
 
   const remainingSeconds = Math.max(0, Math.ceil((max - current) / 1000));
+  const statusLabel = isDanger ? 'Match now!' : isWarning ? 'Match soon!' : 'Enemy charging';
 
   return (
     <View style={[styles.container, isDanger && styles.containerDanger]}>
@@ -113,6 +114,10 @@ const InactivityBar: React.FC<InactivityBarProps> = ({ current, max, penalty }) 
           color={isDanger ? COLORS.impactRed : COLORS.slateCharcoal}
         />
       </Animated.View>
+
+      <Text style={[styles.labelText, isDanger && styles.labelTextDanger]} numberOfLines={1}>
+        {statusLabel}
+      </Text>
 
       <View style={styles.barContainer} onLayout={handleTrackLayout}>
         <Animated.View
@@ -152,6 +157,15 @@ const styles = StyleSheet.create({
     height: 18,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  labelText: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.slateCharcoal,
+  },
+  labelTextDanger: {
+    color: COLORS.impactRed,
   },
   barContainer: {
     flex: 1,

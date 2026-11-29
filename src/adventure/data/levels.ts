@@ -74,8 +74,8 @@ const RAW_LEVELS: LevelInput[] = [
     id: '1-2', biome: 'meadow', name: 'Red Clover', introduces: 'hearts',
     // Gentle 2-trait flow with Blast Powder already firing! Spot 2 all-orange Sets for ★★★.
     // ★★ unlocks Rainbow Charm — the intro hunt weapon that powers up all-different Sets right before 1-3!
-    rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 5 },
-    foes: [{ name: 'Prickle', icon: 'caro-asercion/hedgehog', hp: 95, taunt: 'Careful, I\'m pointy.' }],
+    rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 3 },
+    foes: [{ name: 'Prickle', icon: 'caro-asercion/hedgehog', hp: 92, taunt: 'Careful, I\'m pointy.' }],
     challenge: { kind: 'colorSets', color: 'red', n: 2 }, coinMultiplier: 1, difficulty: 1,
     rewards: { star1: { coins: 10 }, star2: { coins: 20, weapons: ['rainbow-charm'] }, star3: { coins: 35 } },
     recommended: ['Orange Tabby'],
@@ -83,44 +83,46 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '1-3', biome: 'meadow', name: 'All Kinds', introduces: 'all_different',
     // Practice spotting 3 different shapes + 3 different colors on the friendly 9-card board — Rainbow Charm powers up each one!
-    rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 5 },
-    foes: [{ name: 'Clover Frog', icon: 'lorc/frog', hp: 200, taunt: 'Ribbit! Can you mix all three?' }],
+    // ★★ unlocks Rally Horn — immediate high-impact offense before 1-4!
+    rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 3 },
+    foes: [{ name: 'Clover Frog', icon: 'lorc/frog', hp: 105, taunt: 'Ribbit! Can you mix all three?' }],
     challenge: { kind: 'allDiffSets', n: 2 }, coinMultiplier: 1, difficulty: 1,
-    rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['mending-charm'] }, star3: { coins: 40 } },
+    rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['rally-horn'] }, star3: { coins: 40 } },
   },
   {
     id: '1-4', biome: 'meadow', name: 'Boom Practice', introduces: 'charm',
-    // [GP-16] Sunny Gecko lightweight visual sight gag: hops onto 1 card for 3s every 3 Sets.
-    // All 3 charm slots are now full (Blast Powder + Rainbow Charm + Mending Charm)!
-    rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 5 },
-    foes: [{ enemy: 'Sunny Gecko', hp: 320, taunt: 'Whoa — watch where you point that powder!' }],
-    challenge: { kind: 'explosions', n: 2 }, coinMultiplier: 1.1, difficulty: 1,
+    // [GP-16] Sunny Gecko playful sight gag: hops onto 1 card every 3 Sets; making any Set flips it back over.
+    // Tuned so 7 normal moves + Blast Powder comfortably defeat Sunny Gecko; ★★ unlocks Mending Charm (4th weapon → Weapon Belt choice!).
+    // Note: 2-trait deck refills (`DECK_RULES.maxReturning = 1`) make back-to-back all-Bolt Sets nearly impossible (>90%), and with Blast Powder + Rainbow Charm + Rally Horn equipped, Sunny Gecko falls in ~5–6 Sets, so ★★★ asks for 1 all-Bolt Set.
+    rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
+    foes: [{ enemy: 'Sunny Gecko', hp: 105, taunt: 'Whoa — watch where you point that powder!' }],
+    challenge: { kind: 'shapeSets', shape: 'squiggle', n: 1 }, coinMultiplier: 1.1, difficulty: 1,
     rewards: {
       star1: { coins: 15 },
-      star2: { weapons: ['rally-horn'] },
+      star2: { weapons: ['mending-charm'] },
       star3: { coins: 45 },
     },
   },
   {
     id: '1-5', biome: 'meadow', name: 'Counting Acorns', introduces: 'attr_number',
-    // First 3-trait (12-card) board! Scanning one color at a time makes 12 cards feel effortless.
-    rules: { attributes: A3, boardSize: 12, moves: 9, hearts: 5 },
-    foes: [{ name: 'Nutkin', icon: 'delapouite/squirrel', hp: 230, taunt: 'One, two, three… mine!' }],
-    challenge: { kind: 'sameColorSets', n: 2 }, coinMultiplier: 1.1, difficulty: 1,
+    // First 3-trait (12-card) board! Directly teaches Number: make 2 Sets with 1, 2, and 3 shapes for ★★★.
+    rules: { attributes: A3, boardSize: 12, moves: 9, hearts: 3 },
+    foes: [{ name: 'Nutkin', icon: 'delapouite/squirrel', hp: 210, taunt: 'One, two, three… mine!' }],
+    challenge: { kind: 'diffNumberSets', n: 2 }, coinMultiplier: 1.1, difficulty: 1,
     rewards: { star1: { coins: 15 }, star2: { coins: 25 }, star3: { coins: 50 } },
   },
   {
     id: '1-6', biome: 'meadow', name: 'Rainbow Hunt', introduces: 'rainbow',
     // First 3-trait all-different hunt! Equip Rainbow Charm to amplify every Rainbow Set; ★★★ levels Rainbow Charm up.
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 4 },
-    foes: [{ name: 'Prism Moth', icon: 'lorc/evil-bat', hp: 310, taunt: 'Every color of the sky!' }],
+    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
+    foes: [{ name: 'Prism Moth', icon: 'lorc/evil-bat', hp: 365, taunt: 'Every color of the sky!' }],
     challenge: { kind: 'rainbows', n: 2 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: { star1: { coins: 20 }, star2: { weapons: ['field-stone'] }, star3: { coins: 55, weapons: ['rainbow-charm'] } },
   },
   {
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'skill_tree',
     // Spend earned stars in Camp on your fighter's skill tree and land a 12+ damage Set!
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 4 },
+    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
     foes: [{ name: 'Old Quillback', icon: 'caro-asercion/porcupine', hp: 295, taunt: 'Seen a hundred like you. Hit harder.' }],
     challenge: { kind: 'bigHit', n: 12 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: {
@@ -134,8 +136,8 @@ const RAW_LEVELS: LevelInput[] = [
     id: '1-8', biome: 'meadow', name: 'Shiny Loot', introduces: 'coins',
     // [GP-16] Golden Mole playful 1-rule flair: gleams over 1 random card as a +2¢ Gold card!
     // Introduces Coin Drops and bursts open any pre-1-8 hidden purse!
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 4 },
-    foes: [{ enemy: 'Golden Mole', hp: 300, taunt: 'Hands off my shiny stash!' }],
+    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
+    foes: [{ enemy: 'Golden Mole', hp: 315, taunt: 'Hands off my shiny stash!' }],
     challenge: { kind: 'streak', n: 4 }, coinMultiplier: 1.3, difficulty: 2,
     rewards: {
       star1: { coins: 25, unlockFeature: 'coins' },
@@ -146,7 +148,7 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '1-9', biome: 'meadow', name: 'Fuse Meadow', introduces: 'time_bombs',
     // Gentle 20s fuses and 3 defuses for ★★★; ★1 opens the Workshop so players can spend their coin stash!
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 4, hazards: { timeBombs: { every: 7, seconds: 20 } } },
+    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3, hazards: { timeBombs: { every: 7, seconds: 20 } } },
     foes: [{ name: 'Bumble Bomber', icon: 'lorc/bee', hp: 340, taunt: 'Bzz… tick… bzz… tick…' }],
     challenge: { kind: 'defuseTraps', n: 3 }, coinMultiplier: 1.4, difficulty: 2,
     rewards: {
@@ -175,7 +177,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-1', biome: 'woods', name: 'Ticking Clock', introduces: 'timer',
     // Puzzle: the sloth smothers time weapons, so win FAST instead. Chrono Shard (★) starts you with more
     // clock; Flint Spark (★★) introduces fire ignition right as Whispering Woods begins.
-    rules: { attributes: A3, timer: 64, hearts: 4 },
+    rules: { attributes: A3, timer: 64, hearts: 3 },
     foes: [{ enemy: 'Lazy Sloth', hp: 656, taunt: 'Take… your… time…' }],
     challenge: { kind: 'timeLeft', n: 12 }, coinMultiplier: 1.5, difficulty: 2,
     rewards: { star1: { coins: 30, weapons: ['chrono-shard'] }, star2: { weapons: ['flint-spark'] }, star3: { coins: 120 } },
@@ -185,7 +187,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-2', biome: 'woods', name: 'Evolution Rising', introduces: 'evolutions',
     // Timed round gives per-weapon timed evolutions room to shine! Equip Blast Powder (Cluster Charge)
     // and trigger ONE Evolution for ★★★ (never penalizing fast play!).
-    rules: { attributes: A3, timer: 68, hearts: 4, extraEvolutionDurationMs: 4000 },
+    rules: { attributes: A3, timer: 68, hearts: 3, extraEvolutionDurationMs: 4000 },
     foes: [{ name: 'Cinder Toad', icon: 'lorc/frog', hp: 1000, taunt: 'Ribbit. I was born in a bonfire.' }],
     challenge: { kind: 'evolutions', n: 1 }, coinMultiplier: 1.5, difficulty: 2,
     rewards: {
@@ -197,7 +199,7 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '2-3', biome: 'woods', name: 'Tangled Thicket', introduces: 'snares',
     // Puzzle: never match the snared card; match the card its arrow points at for +8.
-    rules: { attributes: A3, timer: 68, hearts: 4, hazards: { snares: { every: 5 } } },
+    rules: { attributes: A3, timer: 68, hearts: 3, hazards: { snares: { every: 5 } } },
     foes: [{ name: 'Thicket Spider', icon: 'carl-olsen/spider-face', hp: 1040, taunt: 'Step where I point. Or don\'t.' }],
     challenge: { kind: 'defuseTraps', n: 4 }, coinMultiplier: 1.6, difficulty: 3,
     rewards: { star1: { coins: 35, weapons: ['magnet'] }, star2: { weapons: ['growth-seed'] }, star3: { coins: 140 } },
@@ -584,8 +586,8 @@ const BRANCHES: LevelInput[] = [
   {
     id: '1-5F', branchOf: '1-5', biome: 'meadow', name: 'Fox Den', introduces: 'fighter_fire',
     // Fighter trial: chain Sets inside 5 s. The wolf punishes standing still. Echo Stone (★★) adds free Sets to the chain.
-    rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 4 },
-    foes: [{ enemy: 'Stalking Wolf', hp: 620, taunt: 'Too slow, little fox.' }],
+    rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
+    foes: [{ enemy: 'Stalking Wolf', hp: 200, taunt: 'Too slow, little fox.' }],
     challenge: { kind: 'comboReach', n: 2 }, coinMultiplier: 1.4, difficulty: 2,
     rewards: { star1: { coins: 30 }, star2: { weapons: ['echo-stone'] }, star3: { coins: 70, weapons: ['amplifier-coil'] } },
     recommended: ['Sly Fox'],
@@ -660,7 +662,7 @@ const BRANCHES: LevelInput[] = [
     id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Bear Country', introduces: 'instant_death',
     // [GP-09] & [GP-17] Drop Surge; Raging Bear Heavy Slam (−2♥) + Counter-Parry = 2 pressures! (2× pts → effHp 9500)
     rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Raging Bear', hp: 15200, taunt: 'Stop moving and feel my heavy slam!' }],
+    foes: [{ enemy: 'Raging Bear', hp: 16400, taunt: 'Stop moving and feel my heavy slam!' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 5, difficulty: 5,
     rewards: { star1: { coins: 200, weapons: ['hot-potato'] }, star2: { weapons: ['mirror-shard'] }, star3: { coins: 600, weapons: ['devils-bargain'] } },
     recommended: ['Sly Fox', 'Orange Tabby'],
@@ -669,7 +671,7 @@ const BRANCHES: LevelInput[] = [
     id: '4-2E2', branchOf: '4-2E', biome: 'peaks', name: 'Claw Ridge', introduces: 'savage',
     // [GP-09] Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 88, hearts: 8, startingHints: 3, startingGraces: 2, hazards: { timeBombs: { every: 12, seconds: 16 } } },
-    foes: [{ enemy: 'Savage Claws', hp: 3840, taunt: 'Faster. FASTER. Still too slow.' }],
+    foes: [{ enemy: 'Savage Claws', hp: 4100, taunt: 'Faster. FASTER. Still too slow.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.5, difficulty: 5,
     rewards: { star1: { coins: 230, weapons: ['decoy', 'collectors-album'] }, star2: { coins: 480, weapons: ['odd-one-out'] }, star3: { coins: 700, weapons: ['greedy-chest'] } },
     recommended: ['Sly Fox'],
@@ -726,8 +728,8 @@ const PRACTICE: LevelInput[] = [
   {
     id: '1-4D', branchOf: '1-4', opensAt: 1, biome: 'meadow', name: 'The Back Field', introduces: 'practice',
     // The surprise behind 1-4: a dummy that cannot be knocked out, with no clock and no move limit.
-    // It opens on any clear of 1-4, right after evolutions are taught, so there is somewhere to try them.
-    rules: { attributes: A3, boardSize: 12, hearts: 4, sandbox: true, startingHints: 3, startingGraces: 2, extraEvolutionDurationMs: 4000 },
+    // Defaults to 2 features / 9 cards matching 1-4; `resolvePracticeLevel` upgrades to 3 features / 12 cards once 1-5 is cleared.
+    rules: { attributes: A2, boardSize: 9, hearts: 3, sandbox: true, startingHints: 3, startingGraces: 2, extraEvolutionDurationMs: 4000 },
     foes: [{ name: 'Training Dummy', icon: 'lorc/target-dummy', hp: 100, taunt: '…' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 1, difficulty: 1,
     rewards: NOTHING,

@@ -230,7 +230,7 @@ const SpireRewardScreen: React.FC<Props> = ({
             </SpireStaggerItem>
             <SpireStaggerItem index={1} count={4} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.card} distance={8}>
               <View style={st.statPill}>
-                <Text style={st.statText}>DPM {Math.round(reward.dpm).toLocaleString()}</Text>
+                <Text style={st.statText}>Damage/Min {Math.round(reward.dpm).toLocaleString()}</Text>
               </View>
             </SpireStaggerItem>
             <SpireStaggerItem index={2} count={4} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.card} distance={8}>
@@ -318,7 +318,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                       const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, opt.weaponId);
                       const badges: OfferBadge[] = [];
                       if (isUpgrade) {
-                        badges.push({ icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${opt.level}`, bg: '#D97706' });
+                        badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${opt.level}`, bg: '#D97706' });
                       }
                       if (synergyAttrs.length > 0) {
                         const top = getSynergyAttrMeta(synergyAttrs[0]);
@@ -704,7 +704,7 @@ const ClaimedWeaponFlourishCard: React.FC<{
         <WeaponAvatar weapon={weapon} size={34} triggerKey={trigger} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Eyebrow text={isUpgrade ? `UPGRADED TO LV ${level}!` : `DRAFTED TO BELT!`} color={COLORS.actionYellow} />
+        <Eyebrow text={isUpgrade ? `UPGRADED TO LEVEL ${level}!` : `DRAFTED TO BELT!`} color={COLORS.actionYellow} />
         <Text style={st.claimedWeaponTitle} numberOfLines={1}>{weapon.name}</Text>
       </View>
       <Icon name="lorc/trophy" size={20} color={TONE.coinBright} />

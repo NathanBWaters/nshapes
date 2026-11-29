@@ -89,8 +89,8 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     const lastEntry = after.log[after.log.length - 1];
     expect(lastEntry.set?.multiplier).toBeCloseTo(1.3, 2);
     expect(lastEntry.set?.rainbow).toBe(true);
-    // Base 6 + Rainbow Charm Synergy hook (+3) = 9, ×1.3 = 11.7 → 12
-    expect(lastEntry.set?.hit).toBe(12);
+    // Base 6 + Rainbow Charm bonus (+5 on any all-different Set) + Synergy hook (+3) = 14, ×1.3 = 18.2 → 18
+    expect(lastEntry.set?.hit).toBe(18);
     expect(lastEntry.set?.multItems).toContainEqual(
       expect.objectContaining({ label: 'Rainbow Charm', amount: 1.3, sourceRef: 'weapon:rainbow-charm' })
     );

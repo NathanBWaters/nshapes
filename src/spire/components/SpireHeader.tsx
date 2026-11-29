@@ -32,7 +32,7 @@ const SpireHeader: React.FC<Props> = ({
   onToggleAudio,
 }) => {
   const synergyCount = summarizeBeltSynergies(run.weapons).length;
-  const actTag = run.endless ? `ENDLESS A${run.act}` : `ACT ${run.act}`;
+  const actTag = run.endless ? `Endless Act ${run.act}` : `Act ${run.act}`;
   const audioAllOff = !musicOn && !sfxOn;
   const audioSfxOnly = !musicOn && sfxOn;
   const audioMusicOnly = musicOn && !sfxOn;
@@ -76,7 +76,7 @@ const SpireHeader: React.FC<Props> = ({
           <View style={st.metaRow}>
             <SpireStatPop value={`${run.act}-${run.floor}`}>
               <Text style={st.actText} numberOfLines={1}>
-                {actTag} · FL {run.floor}
+                {actTag} · Floor {run.floor}
               </Text>
             </SpireStatPop>
             {run.isDaily && (
@@ -86,7 +86,7 @@ const SpireHeader: React.FC<Props> = ({
             )}
             {run.ascension > 0 && (
               <View style={st.ascPill}>
-                <Text style={st.ascText}>A{run.ascension}</Text>
+                <Text style={st.ascText}>Asc {run.ascension}</Text>
               </View>
             )}
           </View>
@@ -152,7 +152,7 @@ const SpireHeader: React.FC<Props> = ({
           >
             <Icon name="lorc/gems" size={14} color={INK} />
             <Text style={st.buildText}>
-              {`${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
+              {`Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
             </Text>
           </SpireTactilePressable>
         </SpireStatPop>

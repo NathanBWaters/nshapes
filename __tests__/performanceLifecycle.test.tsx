@@ -504,7 +504,7 @@ describe('Performance, Battery, and Background Lifecycle', () => {
   });
 
   describe('GameBoard one-shot idle timer & Card memoization', () => {
-    it('fires onBoardIdleChange once at 8000ms without polling and respects isPaused', () => {
+    it('fires onBoardIdleChange once at 25000ms without polling and respects isPaused & disableSleepyIdle', () => {
       jest.useFakeTimers();
       const setIntervalSpy = jest.spyOn(global, 'setInterval');
       const cards = makeBoardCards();
@@ -527,7 +527,7 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       expect(onIdle).toHaveBeenLastCalledWith(false);
 
       act(() => {
-        jest.advanceTimersByTime(7900);
+        jest.advanceTimersByTime(24900);
       });
       expect(onIdle).not.toHaveBeenCalledWith(true);
 
@@ -555,9 +555,26 @@ describe('Performance, Battery, and Background Lifecycle', () => {
         />
       );
       act(() => {
-        jest.advanceTimersByTime(15000);
+        jest.advanceTimersByTime(30000);
       });
       expect(pausedIdle).not.toHaveBeenCalledWith(true);
+
+      const disabledIdle = jest.fn();
+      render(
+        <GameBoard
+          cards={cards}
+          onMatch={jest.fn()}
+          onInvalidSelection={jest.fn()}
+          playerStats={DEFAULT_PLAYER_STATS}
+          isPlayerTurn={true}
+          disableSleepyIdle={true}
+          onBoardIdleChange={disabledIdle}
+        />
+      );
+      act(() => {
+        jest.advanceTimersByTime(30000);
+      });
+      expect(disabledIdle).not.toHaveBeenCalledWith(true);
     });
 
     it('skips Card re-render on shallow-equal cloned card props', () => {

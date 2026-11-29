@@ -231,7 +231,7 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await page.waitForTimeout(350);
     await assertAllTextVisible(page, '1-2 Preview (375x667)');
 
-    await page.getByTestId('preview-lesson').click();
+    await page.getByTestId('preview-lesson-more').click();
     await expect(page.getByTestId('lesson-modal')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(350);
     await assertAllTextVisible(page, '1-2 MechanicIntro (375x667)');

@@ -50,7 +50,7 @@ const revenge = (pct: number, amount: number): Rule[] => [
 ];
 
 export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
-  // ── Rainbow Charm (intro hunt): all-different Sets deal ×1.30→×1.50 + chunky 3+ diff base ────────
+  // ── Rainbow Charm (intro hunt): all-different Sets deal +5→+15 bonus damage & ×1.30→×1.50 ────────
   {
     id: 'rainbow-charm',
     name: 'Rainbow Charm',
@@ -59,14 +59,14 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     price: 8,
     description: '',
     shortDescription: '',
-    flavorText: 'Three of nothing alike: every trait different, every hit prism-charged.',
+    flavorText: 'Three of nothing alike: every feature different, every hit prism-charged.',
     icon: 'lorc/rainbow-star',
     specialEffect: 'bridge',
     effects: {},
     maxCount: 1,
     stats: {
-      mult: { label: 'Rainbow multiplier', unit: '×', base: 1.3, perLevel: 0.05, tunable: false },
-      prism: { label: '3+ diff Set bonus', unit: 'dmg', base: 5, perLevel: 2.5 },
+      mult: { label: 'All-different multiplier', unit: '×', base: 1.3, perLevel: 0.05, tunable: false },
+      prism: { label: 'All-different bonus damage', unit: 'dmg', base: 5, perLevel: 2.5 },
     },
     build: v => {
       const m = Math.round(v.mult * 100) / 100;
@@ -75,15 +75,15 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       return {
         modifiers: {
           rainbowMultiplierBonus: bonus,
-          conditionalDamage: [{ when: [{ kind: 'diffCountAtLeast', n: 3 }], amount: prism }],
+          conditionalDamage: [{ when: [{ kind: 'rainbowSet' }], amount: prism }],
         },
-        description: `Sets where every trait is different (Rainbow Sets) deal ×${m} damage. Sets with 3+ differing traits deal +${num(prism)} base damage.`,
-        shortDescription: `Rainbows ×${m}; 3+ diff Sets +${num(prism)} base`,
+        description: `All-different matches (all different shapes, colors, and numbers) deal +${num(prism)} extra damage and ×${m} total damage.`,
+        shortDescription: `All-different matches: +${num(prism)} damage and ×${m}`,
       };
     },
   },
 
-  // ── Clarity Lens (pure board utility): steady easier boards, 2-trait simplify at Lv 3+ ──
+  // ── Clarity Lens (pure board utility): steady easier boards, 2-feature simplify at Lv 3+ ──
   {
     id: 'clarity-lens',
     name: 'Clarity Lens',
@@ -99,21 +99,21 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       seconds: { label: 'Simplify seconds', unit: 's', base: 10, perLevel: 2 },
-      doubleClarity: { label: '2-trait simplify chance (Lv 3+)', unit: '%', base: 0, perLevel: 12.5, byLevel: [0, 0, 25, 38, 50], tunable: false },
+      doubleClarity: { label: '2-feature simplify chance (Lv 3+)', unit: '%', base: 0, perLevel: 12.5, byLevel: [0, 0, 25, 40, 50], tunable: false },
     },
     build: v => {
-      const every = v.doubleClarity >= 38 ? CLARITY_EVERY_HIGH : CLARITY_EVERY;
+      const every = v.doubleClarity >= 40 ? CLARITY_EVERY_HIGH : CLARITY_EVERY;
       const dbl = r(v.doubleClarity);
       return {
         rules: clarity(every, r(v.seconds * 1000)),
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th Set simplifies the board for ${num(v.seconds)}s (one trait matches across every card), with a ${dbl}% chance to simplify 2 traits at once.`
-            : `Every ${every}th Set simplifies the board for ${num(v.seconds)}s: one trait becomes the same on every card.`,
+            ? `Every ${every}th Set simplifies the board for ${num(v.seconds)}s (one feature matches across every card), with a ${dbl}% chance to simplify 2 features at once.`
+            : `Every ${every}th Set simplifies the board for ${num(v.seconds)}s: one feature becomes the same on every card.`,
         shortDescription:
           dbl > 0
-            ? `Every ${every}th Set: simplify ${num(v.seconds)}s (${dbl}% 2-trait)`
+            ? `Every ${every}th Set: simplify ${num(v.seconds)}s (${dbl}% 2-feature)`
             : `Every ${every}th Set: simplify board for ${num(v.seconds)}s`,
       };
     },
@@ -143,8 +143,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const slam = d1(v.slam);
       return {
         rules: warDrum(r(v.window * 1000), power, slam),
-        description: `${DRUM_SETS} Sets within ${num(v.window)}s: hit the foe for +${num(slam)} and every card on the board deals +${num(power)} more when matched.`,
-        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} dmg & board +${num(power)}`,
+        description: `${DRUM_SETS} Sets within ${num(v.window)}s: hit the enemy for +${num(slam)} and every card on the board deals +${num(power)} more when matched.`,
+        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} damage & board +${num(power)}`,
       };
     },
   },
@@ -189,7 +189,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Piñata chance', unit: '%', base: 24, perLevel: 4.5 },
+      chance: { label: 'Piñata chance', unit: '%', base: 25, perLevel: 4.5 },
       bounty: { label: 'Piñata damage', unit: 'dmg', base: 14, perLevel: 5 },
     },
     build: v => ({
@@ -213,7 +213,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      holo: { label: 'Holo card chance', unit: '%', base: 4, perLevel: 2 },
+      holo: { label: 'Holo card chance', unit: '%', base: 5, perLevel: 2 },
       extend: { label: 'Evo extension on Rainbow', unit: 's', base: 1.5, perLevel: 0.5 },
       strike: { label: 'Rainbow Strike damage', unit: 'dmg', base: 10, perLevel: 4 },
     },
@@ -274,7 +274,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       strike: { label: 'Tripwire & Revenge damage', unit: 'dmg', base: 6, perLevel: 2.5 },
-      chance: { label: 'Link chance per roll', unit: '%', base: 22, perLevel: 4 },
+      chance: { label: 'Link chance per roll', unit: '%', base: 20, perLevel: 4 },
     },
     build: v => ({
       rules: revenge(d1(v.chance), d1(v.strike)),
@@ -452,7 +452,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/card-joker',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Wild card chance', unit: '%', base: 6, perLevel: 1.25 } },
+    stats: { chance: { label: 'Wild card chance', unit: '%', base: 5, perLevel: 1.25 } },
     build: v => ({
       modifiers: { wildChance: d1(v.chance) },
       description: `${num(v.chance)}% chance that a new card is a wild card: it completes any Set, counts as Holo (+4 base & ×1.2), and empowers the board when matched. One on the board at a time.`,
@@ -516,7 +516,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Fog chance', unit: '%', base: 9, perLevel: 1 },
+      chance: { label: 'Fog chance', unit: '%', base: 10, perLevel: 1 },
       bonus: { label: 'Damage when the fog lifts', unit: 'dmg', base: 12, perLevel: 3 },
       holoFlip: { label: 'Flips as Holo (Lv 3+)', unit: 'count', base: 0, perLevel: 0.25, byLevel: [0, 0, 1, 1, 1], tunable: false },
     },
@@ -605,8 +605,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Curse chance', unit: '%', base: 7, perLevel: 1.25 },
-      damage: { label: 'Lifted curse base dmg', unit: 'dmg', base: 12, perLevel: 3 },
+      chance: { label: 'Curse chance', unit: '%', base: 5, perLevel: 1.25 },
+      damage: { label: 'Lifted curse base damage', unit: 'dmg', base: 12, perLevel: 3 },
     },
     build: v => ({
       modifiers: { curseChance: d1(v.chance), curseFlatDamage: d1(v.damage) },

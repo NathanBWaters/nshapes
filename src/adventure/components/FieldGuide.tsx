@@ -204,39 +204,55 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
         </Text>
       </View>
 
-      <View style={st.tabs}>
-        <TouchableOpacity
-          testID="guide-tab-mechanics"
-          onPress={() => { sfx('click'); setTab('mechanics'); }}
-          style={[st.tab, tab === 'mechanics' && st.tabOn]}
-        >
-          <Icon name="lorc/open-book" size={14} color={INK} />
-          <Text style={st.tabText} numberOfLines={1}>RULES</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="guide-tab-fighters"
-          onPress={() => { sfx('click'); setTab('fighters'); }}
-          style={[st.tab, tab === 'fighters' && st.tabOn]}
-        >
-          <Icon name="lorc/tree-branch" size={14} color={INK} />
-          <Text style={st.tabText} numberOfLines={1}>FIGHTERS</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="guide-tab-evolutions"
-          onPress={() => { sfx('click'); setTab('evolutions'); }}
-          style={[st.tab, tab === 'evolutions' && st.tabOn]}
-        >
-          <Icon name="lorc/crystal-shine" size={14} color={INK} />
-          <Text style={st.tabText} numberOfLines={1}>EVOS ({unlockedEvoCount}/{EVOLUTION_COUNT})</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="guide-tab-critters"
-          onPress={() => { sfx('click'); setTab('critters'); }}
-          style={[st.tab, tab === 'critters' && st.tabOn]}
-        >
-          <Icon name="lorc/cat" size={14} color={INK} />
-          <Text style={st.tabText} numberOfLines={1}>CRITTERS</Text>
-        </TouchableOpacity>
+      <View style={st.tabsBar}>
+        <View style={st.tabs}>
+          <TouchableOpacity
+            testID="guide-tab-mechanics"
+            disabled={tab === 'mechanics'}
+            onPress={() => { sfx('click'); setTab('mechanics'); }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'mechanics' }}
+            style={[st.tab, tab === 'mechanics' && st.tabOn]}
+          >
+            <Icon name="lorc/open-book" size={14} color={INK} />
+            <Text style={[st.tabText, tab === 'mechanics' && st.tabTextOn]} numberOfLines={1}>RULES</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="guide-tab-fighters"
+            disabled={tab === 'fighters'}
+            onPress={() => { sfx('click'); setTab('fighters'); }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'fighters' }}
+            style={[st.tab, tab === 'fighters' && st.tabOn]}
+          >
+            <Icon name="lorc/tree-branch" size={14} color={INK} />
+            <Text style={[st.tabText, tab === 'fighters' && st.tabTextOn]} numberOfLines={1}>FIGHTERS</Text>
+          </TouchableOpacity>
+          {evoKnown && (
+            <TouchableOpacity
+              testID="guide-tab-evolutions"
+              disabled={tab === 'evolutions'}
+              onPress={() => { sfx('click'); setTab('evolutions'); }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === 'evolutions' }}
+              style={[st.tab, tab === 'evolutions' && st.tabOn]}
+            >
+              <Icon name="lorc/crystal-shine" size={14} color={INK} />
+              <Text style={[st.tabText, tab === 'evolutions' && st.tabTextOn]} numberOfLines={1}>EVOLUTIONS</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            testID="guide-tab-critters"
+            disabled={tab === 'critters'}
+            onPress={() => { sfx('click'); setTab('critters'); }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'critters' }}
+            style={[st.tab, tab === 'critters' && st.tabOn]}
+          >
+            <Icon name="lorc/cat" size={14} color={INK} />
+            <Text style={[st.tabText, tab === 'critters' && st.tabTextOn]} numberOfLines={1}>CRITTERS</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {tab === 'mechanics' && (
@@ -245,7 +261,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
             <TouchableOpacity
               testID="guide-replay-walkthrough"
               accessibilityRole="button"
-              accessibilityLabel="Replay 1-1 Walkthrough"
+              accessibilityLabel="Replay How to Play"
               onPress={() => {
                 sfx('confirm');
                 onReplayWalkthrough();
@@ -257,9 +273,9 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                 <Icon name="lorc/crossed-swords" size={22} color={INK} />
               </View>
               <View style={st.walkthroughTextWrap}>
-                <Text style={st.walkthroughTitle}>Replay 1-1 Walkthrough</Text>
+                <Text style={st.walkthroughTitle}>Replay How to Play</Text>
                 <Text style={st.walkthroughSub}>
-                  Play First Light (2 traits, 9 cards, live guided hints) to review the Set rule.
+                  Practice matching shapes and colors with step-by-step hints.
                 </Text>
               </View>
             </TouchableOpacity>
@@ -279,22 +295,24 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               <Text style={st.where}>{where}</Text>
             </TouchableOpacity>
           ))}
-          <View style={[st.howCard, { width: '100%' }]} testID="guide-hazards">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name="lorc/wolf-trap" size={20} color={TONE.tradeoff} />
-              <Text style={st.howTitle}>Hazards</Text>
+          {(hazardsSeen.timeBombs || hazardsSeen.snares) && (
+            <View style={[st.howCard, { width: '100%' }]} testID="guide-hazards">
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Icon name="lorc/wolf-trap" size={20} color={TONE.tradeoff} />
+                <Text style={st.howTitle}>Hazards</Text>
+              </View>
+              {hazardsSeen.timeBombs && (
+                <Text style={st.howBody}>
+                  Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose a heart and the card is replaced.
+                </Text>
+              )}
+              {hazardsSeen.snares && (
+                <Text style={st.howBody}>
+                  Snare: an arrow in the corner points at a neighbour. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.
+                </Text>
+              )}
             </View>
-            <Text style={st.howBody}>
-              {hazardsSeen.timeBombs
-                ? 'Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose a heart and the card is replaced.'
-                : 'Time Bomb: ??? (met in World 1)'}
-            </Text>
-            <Text style={st.howBody}>
-              {hazardsSeen.snares
-                ? 'Snare: an arrow in the corner points at a neighbour. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.'
-                : 'Snare: ??? (met in World 2)'}
-            </Text>
-          </View>
+          )}
         </ScrollView>
       )}
 
@@ -358,7 +376,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                 <Text style={st.howBody}>
                   1. Every Armory weapon has 3 bespoke Evolutions unlocked via Weapon Bounties ({unlockedEvoCount}/{EVOLUTION_COUNT} unlocked · {discoveredEvoCount} triggered).{'\n'}
                   2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
-                  3. Hit that weapon’s in-fight trigger to ignite: +18 burst damage, +8 Set base damage, +0.2× mult, and bespoke powers for 15–28s — re-triggerable after a 3s cooldown!
+                  3. Hit that weapon’s in-fight trigger to ignite: +18 burst damage, +8 Set base damage, +0.2× multiplier, and bespoke powers for 15–28s — re-triggerable after a 3s cooldown!
                 </Text>
               </View>
 
@@ -493,10 +511,12 @@ const st = StyleSheet.create({
   back: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
   title: { flexShrink: 1, fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 16 },
   count: { fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  tabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingTop: 10, maxWidth: 620, width: '100%', alignSelf: 'center' },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4, borderRadius: 8, borderWidth: 2, borderColor: '#B8B0A4', backgroundColor: COLORS.canvasWhite },
-  tabOn: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderBottomWidth: 4 },
-  tabText: { flexShrink: 1, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: INK },
+  tabsBar: { backgroundColor: '#E5DDD0', borderBottomWidth: 2, borderBottomColor: INK, paddingTop: 8 },
+  tabs: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 12, maxWidth: 620, width: '100%', alignSelf: 'center' },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#B8B0A4', backgroundColor: '#EFE9DE', marginTop: 3 },
+  tabOn: { backgroundColor: COLORS.paperBeige, borderColor: INK, borderWidth: 2, borderBottomWidth: 0, marginTop: 0, marginBottom: -2, paddingVertical: 10 },
+  tabText: { flexShrink: 1, fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: INK, opacity: 0.72 },
+  tabTextOn: { fontWeight: '900', opacity: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 12, justifyContent: 'center', maxWidth: 620, alignSelf: 'center' },
   walkthroughCard: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 12, minHeight: 56 },
   walkthroughIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },

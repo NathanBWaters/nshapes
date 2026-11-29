@@ -591,10 +591,10 @@ export const buildDamageStory = (run: RunState): DamageStory => {
 
     cumulativeTotal += e.damage;
     let callout: string | undefined;
-    if (e.lines.some(l => l.type === 'foe_defeated')) callout = 'K.O.!';
-    else if (e.lines.some(l => l.type === 'perfect_parry')) callout = 'PERFECT PARRY!';
-    else if (e.lines.some(l => l.type === 'evolution_start')) callout = 'EVOLUTION!';
-    else if (e.set?.rainbow) callout = `RAINBOW +${Math.round(e.damage)}`;
+    if (e.lines.some(l => l.type === 'foe_defeated')) callout = 'Knocked Out!';
+    else if (e.lines.some(l => l.type === 'perfect_parry')) callout = 'Perfect Block!';
+    else if (e.lines.some(l => l.type === 'evolution_start')) callout = 'Evolution!';
+    else if (e.set?.rainbow) callout = `Rainbow +${Math.round(e.damage)}`;
 
     points.push({
       tMs: e.t,
@@ -619,7 +619,7 @@ export const buildDamageStory = (run: RunState): DamageStory => {
       totalCumulative: round1(run.totalDamage),
       stepDamage: round1(run.totalDamage),
       peakSourceId: fallbackMeta.id,
-      callout: run.status === 'won' ? 'K.O.!' : undefined,
+      callout: run.status === 'won' ? 'Knocked Out!' : undefined,
     });
     stepDeltas.push({ [fallbackMeta.id]: run.totalDamage });
     snapshots.push(snap);
@@ -659,8 +659,8 @@ export const buildDamageStory = (run: RunState): DamageStory => {
   let headline = 'No damage dealt this battle.';
   if (mvp && grandTotal > 0) {
     const pct = Math.max(1, Math.round(mvp.share * 100));
-    const peakPart = peakPt && peakPt.stepDamage > 0 ? ` · Peak +${Math.round(peakPt.stepDamage)} at ${fmtClockShort(peakPt.tMs)}` : '';
-    headline = `${mvp.name} led with ${Math.round(mvp.totalDamage)} dmg (${pct}%)${peakPart}`;
+    const peakPart = peakPt && peakPt.stepDamage > 0 ? ` · Biggest hit: ${Math.round(peakPt.stepDamage)} damage` : '';
+    headline = `${mvp.name} led with ${Math.round(mvp.totalDamage)} damage (${pct}%)${peakPart}`;
   }
 
   return {
@@ -750,11 +750,11 @@ export const buildSpireRunDamageStory = (
     }
     points.push({
       tMs: fl.floor,
-      label: `Fl ${fl.floor}`,
+      label: `Floor ${fl.floor}`,
       totalCumulative: round1(grandTotal),
       stepDamage: round1(fl.totalDamage),
       peakSourceId: peakId,
-      callout: `Fl ${fl.floor} · ${fl.foeName}`,
+      callout: `Floor ${fl.floor} · ${fl.foeName}`,
     });
     stepDeltas.push(fl.bySource);
     snapshots.push(new Map(running));
@@ -781,7 +781,7 @@ export const buildSpireRunDamageStory = (
   const mvp = sources[0];
   const pct = mvp && finalTotal > 0 ? Math.max(1, Math.round(mvp.share * 100)) : 0;
   const headline = mvp
-    ? `${mvp.name} carried the climb with ${Math.round(mvp.totalDamage)} dmg (${pct}%) across ${floors.length} floors`
+    ? `${mvp.name} carried the climb with ${Math.round(mvp.totalDamage)} damage (${pct}%) across ${floors.length} floors`
     : 'Climb complete.';
 
   return {

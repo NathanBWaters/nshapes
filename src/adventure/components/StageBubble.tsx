@@ -42,6 +42,8 @@ const TONE: Record<GuidanceKind | 'event' | 'foe', [string, string]> = {
 interface Props {
   text: string;
   kind?: GuidanceKind | 'event' | 'foe';
+  /** Crisp speaker label (e.g. "Orange Tabby" or foe name) so it is unmistakable who is speaking */
+  speaker?: string;
   /** Tap to put the line away (not offered while it is teaching) */
   onPress?: () => void;
   /**
@@ -60,6 +62,7 @@ interface Props {
 const StageBubble: React.FC<Props> = ({
   text,
   kind = 'lesson',
+  speaker,
   onPress,
   tail = 'left',
   compact = false,
@@ -134,10 +137,29 @@ const StageBubble: React.FC<Props> = ({
 
   const body = (
     <>
-      {!compact && <View style={[st.tail, TAIL_STYLE[tail], { backgroundColor: bg, borderColor: edge }]} />}
+      <View
+        testID="stage-bubble-tail"
+        style={[
+          st.tail,
+          compact && st.tailCompact,
+          compact ? TAIL_COMPACT_STYLE[tail] : TAIL_STYLE[tail],
+          { backgroundColor: bg, borderColor: edge },
+        ]}
+      />
+      {speaker ? (
+        <Text
+          testID="stage-bubble-speaker"
+          style={[st.speaker, compact && st.speakerCompact, foeSide && st.speakerFoe]}
+          numberOfLines={1}
+        >
+          {speaker}
+        </Text>
+      ) : null}
       <Text style={[st.text, compact && st.textCompact]}>{text}</Text>
     </>
   );
+
+  const spokenA11y = speaker ? `${speaker} says: ${text}` : text;
 
   return (
     <Animated.View style={[st.wrap, animStyle]}>
@@ -148,7 +170,7 @@ const StageBubble: React.FC<Props> = ({
           activeOpacity={0.85}
           style={[st.bubble, compact && st.bubbleCompact, foeSide && st.bubbleRight, { backgroundColor: bg, borderColor: edge }]}
           accessibilityRole="button"
-          accessibilityLabel={`${text} Tap to dismiss`}
+          accessibilityLabel={`${spokenA11y} Tap to dismiss`}
         >
           {body}
         </TouchableOpacity>
@@ -156,7 +178,7 @@ const StageBubble: React.FC<Props> = ({
         <View
           testID={testID}
           style={[st.bubble, compact && st.bubbleCompact, foeSide && st.bubbleRight, { backgroundColor: bg, borderColor: edge }]}
-          accessibilityLabel={text}
+          accessibilityLabel={spokenA11y}
         >
           {body}
         </View>
@@ -176,25 +198,43 @@ const st = StyleSheet.create({
     borderBottomWidth: 3,
     borderRadius: 12,
     paddingHorizontal: 9,
-    paddingVertical: 5,
-    gap: 4,
+    paddingVertical: 4.5,
+    gap: 1.5,
   },
   bubbleCompact: {
-    alignSelf: 'center',
+    alignSelf: 'flex-start',
     borderWidth: 1.5,
     borderBottomWidth: 2,
     borderRadius: 9,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
+    marginLeft: 4,
+    gap: 0.5,
   },
-  bubbleRight: { alignSelf: 'flex-end' },
+  bubbleRight: { alignSelf: 'flex-end', marginLeft: 0, marginRight: 4 },
   tail: { position: 'absolute', width: 10, height: 10, transform: [{ rotate: '45deg' }] },
+  tailCompact: { width: 7, height: 7 },
   tailLeft: { left: -6, top: 12, borderLeftWidth: 2, borderBottomWidth: 2 },
   tailDown: { left: 22, bottom: -7, borderRightWidth: 2, borderBottomWidth: 3 },
   tailRight: { right: -6, top: 12, borderRightWidth: 2, borderTopWidth: 2 },
   tailDownRight: { right: 26, bottom: -7, borderRightWidth: 2, borderBottomWidth: 3 },
-  text: { flexShrink: 1, fontSize: 12.5, lineHeight: 16, fontWeight: '800', color: INK },
-  textCompact: { fontSize: 10, lineHeight: 12.5, fontWeight: '800', textAlign: 'center' },
+  tailCompactLeft: { left: -4.5, top: 9, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
+  tailCompactDown: { left: 14, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
+  tailCompactRight: { right: -4.5, top: 9, borderRightWidth: 1.5, borderTopWidth: 1.5 },
+  tailCompactDownRight: { right: 16, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
+  speaker: {
+    flexShrink: 1,
+    fontSize: 9.5,
+    lineHeight: 11,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#9A3412',
+  },
+  speakerCompact: { fontSize: 8.5, lineHeight: 10, letterSpacing: 0.4 },
+  speakerFoe: { color: '#9F1239', textAlign: 'right' },
+  text: { flexShrink: 1, fontSize: 12.5, lineHeight: 15.5, fontWeight: '800', color: INK },
+  textCompact: { fontSize: 10, lineHeight: 12, fontWeight: '800' },
 });
 
 const TAIL_STYLE = {
@@ -202,6 +242,13 @@ const TAIL_STYLE = {
   down: st.tailDown,
   right: st.tailRight,
   'down-right': st.tailDownRight,
+} as const;
+
+const TAIL_COMPACT_STYLE = {
+  left: st.tailCompactLeft,
+  down: st.tailCompactDown,
+  right: st.tailCompactRight,
+  'down-right': st.tailCompactDownRight,
 } as const;
 
 export default StageBubble;

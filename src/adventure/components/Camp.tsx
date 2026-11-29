@@ -46,7 +46,6 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AdventureSave, LevelDef, UpgradeDef } from '../types';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { summarize, type BattleRecord } from '../history';
-import { analyticsOptedOut, setAnalyticsEnabled } from '@/analytics/posthog';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FIGHTERS } from '../data/fighters';
 import { readyMapKeys } from '../data/mapKeys';
@@ -178,15 +177,15 @@ const LOADOUT_UPGRADES = ['charm_belt', 'tarot_deck', 'evolution_lab'];
 const QUICK_FILTERS: { id: ArmoryQuickFilter; label: string; icon?: IconName }[] = [
   { id: 'all', label: 'All' },
   { id: 'synergy', label: 'Synergy', icon: 'lorc/linked-rings' },
-  { id: 'hasEvo', label: 'Has Evo', icon: 'lorc/crystal-shine' },
+  { id: 'hasEvo', label: 'Has Evolution', icon: 'lorc/crystal-shine' },
   { id: 'equipped', label: 'Equipped' },
-  { id: 'lv2plus', label: 'Lv 2+' },
+  { id: 'lv2plus', label: 'Level 2+' },
 ];
 
 const SORT_MODES: { id: ArmorySortMode; label: string }[] = [
   { id: 'shelves', label: 'Shelves' },
   { id: 'synergy', label: 'Synergy First' },
-  { id: 'level', label: 'Highest Lv' },
+  { id: 'level', label: 'Highest Level' },
   { id: 'az', label: 'A–Z' },
 ];
 
@@ -216,7 +215,6 @@ const Camp: React.FC<Props> = ({
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   /** [UI-21] Global SettingsSheet (Music, SFX, Haptics, visuals, Text Size, keys, backup…) */
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [analyticsOn, setAnalyticsOn] = useState(() => !analyticsOptedOut());
   const [treeFighter, setTreeFighter] = useState<CharacterName | null>(null);
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
   const [armoryTapCounts, setArmoryTapCounts] = useState<Record<string, number>>({});
@@ -556,7 +554,7 @@ const Camp: React.FC<Props> = ({
           <WeaponAvatar weapon={w} size={36} triggerKey={armoryTapCounts[w.id]} />
           <Text style={st.armoryName} numberOfLines={1}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
           <View style={st.tileMetaRow}>
-            <Text style={[st.armoryRarity, { color: TONE.spent }]}>{equipped ? `slot ${slot + 1}` : `lv ${wLevel}`}</Text>
+            <Text style={[st.armoryRarity, { color: TONE.spent }]}>{equipped ? `slot ${slot + 1}` : `Level ${wLevel}`}</Text>
             {(unlockedEvoCount > 0 || (save.unlockedWeaponEvolutions?.length ?? 0) > 0) && (
               <View style={st.evoPips} accessibilityLabel={`${unlockedEvoCount} of 3 evolutions unlocked`}>
                 {[0, 1, 2].map(pip => (
@@ -595,7 +593,9 @@ const Camp: React.FC<Props> = ({
           badge: charms.length < Math.min(slots, save.armory.length),
         };
       case 'arcana':
-        return { sub: save.unlockedArcana.length === 0 ? 'None found yet' : `${arcana.length}/${arcanaSlots(save)} equipped · ${save.unlockedArcana.length} found` };
+        return save.unlockedArcana.length === 0
+          ? { sub: 'Find Arcana cards as you explore to open', locked: true }
+          : { sub: `${arcana.length}/${arcanaSlots(save)} equipped · ${save.unlockedArcana.length} found` };
       case 'workshop':
         return save.workshopUnlocked
           ? {
@@ -650,7 +650,11 @@ const Camp: React.FC<Props> = ({
   }
 
   const section = SECTIONS.find(x => x.id === tab);
-  const showTestLoadoutBtn = Boolean(onTestLoadout) && (tab === null || LOADOUT_TABS.has(tab));
+  const practiceUnlocked = (save.stars['1-4'] ?? 0) >= 1 || save.seenMechanics.includes('practice');
+  const showTestLoadoutBtn = Boolean(onTestLoadout) && practiceUnlocked && (tab === null || LOADOUT_TABS.has(tab));
+  const sectionRows = SECTIONS.map(x => ({ ...x, status: statusOf(x.id) }));
+  const unlockedSections = sectionRows.filter(x => !x.status.locked);
+  const lockedSections = sectionRows.filter(x => x.status.locked);
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
@@ -672,10 +676,10 @@ const Camp: React.FC<Props> = ({
             style={st.testLoadoutBtn}
             activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel="Test Loadout in Training Lab"
+            accessibilityLabel="Practice in Training Arena"
           >
             <Icon name="lorc/target-dummy" size={14} color={INK} />
-            <Text style={st.testLoadoutText} numberOfLines={1}>TEST</Text>
+            <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
           </TouchableOpacity>
         )}
         {/* Only what this page spends: stars on fighters (or before coins unlock), coins everywhere else */}
@@ -685,7 +689,7 @@ const Camp: React.FC<Props> = ({
       {totalRefundable > 0 && tab === 'workshop' && save.workshopUnlocked && (
         <View style={st.refundBanner}>
           <View style={{ flex: 1 }}>
-            <Text style={st.refundBannerTitle}>100% Free Respec</Text>
+            <Text style={st.refundBannerTitle}>Free Refunds Anytime</Text>
             <Text style={st.refundBannerSub}>Experiment freely — get every spent coin back anytime.</Text>
           </View>
           <TouchableOpacity
@@ -709,21 +713,35 @@ const Camp: React.FC<Props> = ({
               <Text style={st.nextGoalText} numberOfLines={2}>{nextGoal}</Text>
             </View>
 
-            {SECTIONS.map((x, idx) => {
-              const status = statusOf(x.id);
-              return (
-                <PopIn key={x.id} delay={staggerDelay(idx, SECTIONS.length, STAGGER.card)}>
+            {unlockedSections.map((x, idx) => (
+              <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
+                <CampMenuRow
+                  id={x.id}
+                  title={x.title}
+                  icon={x.icon}
+                  status={x.status}
+                  reduced={reducedMotion}
+                  onPress={() => { sfx('click'); open(x.id); }}
+                />
+              </PopIn>
+            ))}
+
+            {lockedSections.length > 0 && (
+              <View style={st.lockedFooter}>
+                <Text style={st.lockedFooterTitle}>UNLOCKS AS YOU PLAY</Text>
+                {lockedSections.map(x => (
                   <CampMenuRow
+                    key={x.id}
                     id={x.id}
                     title={x.title}
                     icon={x.icon}
-                    status={status}
+                    status={x.status}
                     reduced={reducedMotion}
                     onPress={() => { sfx('click'); open(x.id); }}
                   />
-                </PopIn>
-              );
-            })}
+                ))}
+              </View>
+            )}
 
             <Text style={st.sectionLabel}>QUICK SETTINGS</Text>
             <View style={st.settings}>
@@ -753,20 +771,6 @@ const Camp: React.FC<Props> = ({
                   style={{ flex: 1 }}
                 />
               )}
-              <Btn
-                testID="camp-toggle-analytics"
-                small
-                variant="secondary"
-                icon="delapouite/chart"
-                label={analyticsOn ? 'Analytics: on' : 'Analytics: off'}
-                onPress={() => {
-                  sfx('click');
-                  const next = !analyticsOn;
-                  setAnalyticsEnabled(next);
-                  setAnalyticsOn(next);
-                }}
-                style={{ flex: 1 }}
-              />
             </View>
             {!reducedMotion && (
               <Text style={st.blurb}>
@@ -897,14 +901,14 @@ const Camp: React.FC<Props> = ({
                 />
               )}
               <Text style={st.blurb}>
-                Upgrade your loadout, any mechanic you have met, and tune your Armory weapons. Refundable at 100% value anytime.
+                Upgrade your weapon belt, any mechanic you have met, and tune your Armory weapons. Refundable at 100% value anytime.
               </Text>
 
               {loadoutUpgrades.length > 0 && (
                 <>
-                  <Text style={st.sectionLabel}>LOADOUT</Text>
+                  <Text style={st.sectionLabel}>WEAPON BELT &amp; SLOTS</Text>
                   <Text style={st.slotLine}>
-                    Weapon slots {slots}/6 (W1 &amp; W2 Bosses + 1 Workshop) · Arcana slots {arcanaSlots(save)}/3
+                    Weapon slots {slots}/6 (World 1 &amp; World 2 Bosses + 1 Workshop) · Arcana slots {arcanaSlots(save)}/3
                   </Text>
                   {loadoutUpgrades.map((u, idx) => renderUpgrade(u, idx))}
                 </>
@@ -941,7 +945,7 @@ const Camp: React.FC<Props> = ({
                           <WeaponAvatar weapon={w} size={34} interactive />
                         </View>
                         <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={st.fighterName}>{w.name} · Lv {level}</Text>
+                          <Text style={st.fighterName}>{w.name} · Level {level}</Text>
                           <View style={{ flexDirection: 'row', gap: 3 }} accessibilityLabel={`Level ${level} of ${MAX_WEAPON_LEVEL}`}>
                             {Array.from({ length: MAX_WEAPON_LEVEL }).map((_, i) => (
                               <AnimatedPip
@@ -1165,8 +1169,8 @@ const Camp: React.FC<Props> = ({
             )}
             </View>
 
-            {/* [GP-21] Auto-Equip + 3 Named Loadout Presets */}
-            {save.armory.length > 0 && (
+            {/* [GP-21] Auto-Equip + 3 Named Loadout Presets (progressive disclosure: once inventory exceeds belt slots) */}
+            {save.armory.length > slots && (
               <View style={st.loadoutTools}>
                 <View style={st.toolRow}>
                   <TouchableOpacity
@@ -1175,7 +1179,7 @@ const Camp: React.FC<Props> = ({
                     style={st.autoEquipBtn}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={returnLevel ? `Auto-Equip for ${returnLevel.name}` : 'Auto-Equip best loadout'}
+                    accessibilityLabel={returnLevel ? `Auto-Equip for ${returnLevel.name}` : 'Auto-Equip best weapon belt'}
                   >
                     <Icon name="delapouite/sparkles" size={15} color={INK} />
                     <Text style={st.autoEquipText} numberOfLines={1}>
@@ -1200,7 +1204,7 @@ const Camp: React.FC<Props> = ({
                 </View>
                 {autoUndo && <Text style={st.toolNote}>{autoUndo.summary}</Text>}
 
-                {/* 3 saved Loadout Presets */}
+                {/* 3 saved Weapon Belt Presets */}
                 <View style={st.presetRow} testID="camp-presets">
                   {([0, 1, 2] as const).map(idx => {
                     const p = presets[idx];
@@ -1216,7 +1220,7 @@ const Camp: React.FC<Props> = ({
                           accessibilityLabel={p ? `Load ${p.name} preset (${p.charms.length} weapons)` : `Save current build to ${defaultName}`}
                         >
                           <Text style={st.presetName} numberOfLines={1}>{p?.name ?? defaultName}</Text>
-                          <Text style={st.presetMeta} numberOfLines={1}>{p ? `${p.charms.length} wpns` : 'Empty'}</Text>
+                          <Text style={st.presetMeta} numberOfLines={1}>{p ? `${p.charms.length} weapons` : 'Empty'}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           testID={`camp-preset-save-${idx}`}
@@ -1235,8 +1239,8 @@ const Camp: React.FC<Props> = ({
               </View>
             )}
 
-            {/* [GP-21] Sticky Filter, Search & Sort Strip */}
-            {save.armory.length > 0 && (
+            {/* [GP-21] Sticky Filter, Search & Sort Strip (progressive disclosure: once player owns 6+ weapons) */}
+            {save.armory.length >= 6 && (
               <View style={st.filterPanel} testID="camp-armory-filters">
                 <View style={st.searchRow}>
                   <Icon name="lorc/magnifying-glass" size={15} color={INK} />
@@ -1266,7 +1270,7 @@ const Camp: React.FC<Props> = ({
                 </View>
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
-                  {QUICK_FILTERS.map(f => (
+                  {QUICK_FILTERS.filter(f => f.id !== 'hasEvo' || (save.unlockedWeaponEvolutions?.length ?? 0) >= 1).map(f => (
                     <TouchableOpacity
                       key={f.id}
                       testID={`camp-filter-${f.id}`}
@@ -1587,13 +1591,13 @@ const CampMenuRow: React.FC<{
       accessibilityState={{ disabled: !!status.locked }}
       style={[st.menuRow, status.locked && st.menuRowLocked, animStyle]}
     >
-      <View style={st.menuIcon}>
-        <Icon name={status.locked ? 'lorc/padlock' : icon} size={28} color={INK} />
+      <View style={[st.menuIcon, status.locked && st.menuIconLocked]}>
+        <Icon name={status.locked ? 'lorc/padlock' : icon} size={status.locked ? 18 : 28} color={status.locked ? TONE.onDusk : INK} />
         {status.badge && <View style={st.menuBadge} testID={`camp-badge-${id}`} />}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={st.menuTitle}>{title}</Text>
-        <Text style={st.menuSub} numberOfLines={2}>{status.sub}</Text>
+        <Text style={[st.menuTitle, status.locked && st.menuTitleLocked]}>{title}</Text>
+        <Text style={[st.menuSub, status.locked && st.menuSubLocked]} numberOfLines={2}>{status.sub}</Text>
       </View>
       {!status.locked && <Text style={st.menuChevron}>›</Text>}
     </AnimatedPressable>
@@ -1697,12 +1701,17 @@ const st = StyleSheet.create({
   nextGoalBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.walnutSurface, borderRadius: 10, borderWidth: 1.5, borderColor: COLORS.walnutBorder, paddingHorizontal: 10, paddingVertical: 8 },
   nextGoalText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', color: COLORS.actionYellow, lineHeight: 16 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.ivoryCard, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, paddingVertical: 10, paddingHorizontal: 12 },
-  menuRowLocked: { backgroundColor: '#E9E4DC', borderColor: '#8E877D', opacity: 0.8 },
+  menuRowLocked: { backgroundColor: COLORS.walnutSurface, borderWidth: 1, borderBottomWidth: 1, borderColor: COLORS.walnutBorder, paddingVertical: 8, paddingHorizontal: 10, gap: 10, opacity: 0.78 },
   menuIcon: { width: 50, height: 50, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
+  menuIconLocked: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, borderColor: COLORS.walnutBorder, backgroundColor: 'rgba(244, 240, 232, 0.08)' },
   menuBadge: { position: 'absolute', top: -5, right: -5, width: 14, height: 14, borderRadius: 7, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },
   menuTitle: { fontWeight: '900', fontSize: 17, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
+  menuTitleLocked: { fontSize: 13, color: TONE.onDusk, letterSpacing: 0.8 },
   menuSub: { fontSize: 12, color: INK, opacity: 0.8 },
+  menuSubLocked: { fontSize: 11, color: TONE.onDusk, opacity: 0.72 },
   menuChevron: { fontSize: 26, fontWeight: '900', color: INK, opacity: 0.5 },
+  lockedFooter: { gap: 6, marginTop: 4 },
+  lockedFooterTitle: { color: TONE.onDusk, opacity: 0.7, fontWeight: '800', fontSize: 10.5, letterSpacing: 1.5, marginTop: 4 },
   settings: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   settingsBtn: { flex: 1, minHeight: 44, minWidth: 44 },
   dock: { borderTopWidth: 2, borderTopColor: INK, backgroundColor: COLORS.walnutSurface, paddingTop: 8 },

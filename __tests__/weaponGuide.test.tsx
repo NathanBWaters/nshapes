@@ -142,7 +142,7 @@ describe('the explainer card', () => {
     const build = { level: 3, tuning: {} };
     const w = getArmoryWeapon('blast-powder', { 'blast-powder': build })!;
     const view = render(<WeaponExplainer weapon={w} build={build} defaultOpen />);
-    expect(view.getByLabelText('[Blast chance] 26%')).toBeTruthy();
+    expect(view.getByLabelText('[Blast chance] 28%')).toBeTruthy();
     expect(view.getByTestId('weapon-explainer-scaling-blast-powder')).toBeTruthy();
     expect(view.getByText('SYNERGY SCALING')).toBeTruthy();
     expect(view.queryByText(/Power \(Lv/i)).toBeNull();

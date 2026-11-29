@@ -12,9 +12,10 @@
  * Reduced motion: the faces cross-fade, nothing turns, rays stand still.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Modal, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, withDelay, withSpring, Easing, cancelAnimation, runOnJS, ReduceMotion } from 'react-native-reanimated';
+import { MotionModal } from '@/components/ScreenTransition';
 import { EASE, exitMs, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
@@ -219,6 +220,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   onDone,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { width: winW, height: winH } = useWindowDimensions();
+  const isShortLandscape = winW > winH && winH < 520;
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
   const [i, setI] = useState(0);
@@ -511,7 +514,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   };
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={handleCancelKey}>
+    <MotionModal visible interactive={!exiting} transparent onRequestClose={handleCancelKey}>
       <UnlockRevealKeyHandler
         enabled={!exiting}
         onConfirm={handlePrimaryConfirm}
@@ -533,23 +536,34 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </TouchableOpacity>
           </View>
         )}
-        <ScrollView contentContainerStyle={st.scroll} bounces={false}>
+        <ScrollView
+          style={st.scrollView}
+          contentContainerStyle={[st.scroll, isShortLandscape && st.scrollCompact]}
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+        >
           <Animated.View style={leaveStyle}>
           <Rise key={`heads-${i}`} delay={i === 0 ? OPEN_TEXT_MS : 0} reduced={reduced} style={st.heads}>
             <Text style={st.eyebrow}>{sourceLabel}{unlocks.length > 1 ? `  ·  ${i + 1} of ${unlocks.length}` : ''}</Text>
-            <Text style={st.headline}>{display.headline}</Text>
+            <Text style={[st.headline, isShortLandscape && st.headlineCompact]}>{display.headline}</Text>
           </Rise>
           </Animated.View>
 
-          <Animated.View style={[st.heroWrap, openStyle]}>
+          <Animated.View style={[st.heroWrap, isShortLandscape && st.heroWrapCompact, openStyle]}>
             <Rays color={accent} still={reduced} />
             <Animated.View pointerEvents="none" style={[st.revealRing, { borderColor: accent }, ringStyle]} />
-            <Animated.View style={[st.hero, { borderColor: accent, backgroundColor: revealed ? COLORS.canvasWhite : '#151413' }, heroStyle]} onTouchEnd={revealed ? undefined : reveal}>
+            <Pressable
+              disabled={revealed}
+              onPress={reveal}
+              accessibilityRole="button"
+              accessibilityLabel="Reveal reward"
+            >
+            <Animated.View style={[st.hero, isShortLandscape && st.heroCompact, { borderColor: accent, backgroundColor: revealed ? COLORS.canvasWhite : '#151413' }, heroStyle]}>
               {revealed && fighter ? (
                 <FighterAvatar
                   testID="unlock-revealed-fighter"
                   character={fighter.name}
-                  size={116}
+                  size={isShortLandscape ? 72 : 116}
                   mood="victory"
                   reaction={acting ? { type: 'ecstatic', id: i + 1 } : null}
                   interactive
@@ -558,23 +572,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 <WeaponAvatar
                   testID="unlock-revealed-weapon"
                   weapon={w}
-                  size={108}
+                  size={isShortLandscape ? 66 : 108}
                   interactive
                 />
               ) : revealed && evo && evoWeapon ? (
                 <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
-                  <WeaponAvatar weapon={evoWeapon} size={86} interactive />
+                  <WeaponAvatar weapon={evoWeapon} size={isShortLandscape ? 58 : 86} interactive />
                   <View style={[st.evoMedallion, { borderColor: accent }]}>
-                    <Icon name={evo.icon} size={24} color={COLORS.actionYellow} />
+                    <Icon name={evo.icon} size={isShortLandscape ? 18 : 24} color={COLORS.actionYellow} />
                   </View>
                 </View>
               ) : revealed && path ? (
-                <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={108} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
+                <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 66 : 108} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
               ) : (
-                <Icon name={icon} size={92} color={revealed ? INK : '#050505'} />
+                <Icon name={icon} size={isShortLandscape ? 56 : 92} color={revealed ? INK : '#050505'} />
               )}
               {!revealed && <Text style={st.heroQ}>?</Text>}
             </Animated.View>
+            </Pressable>
           </Animated.View>
 
           {!revealed ? (
@@ -677,18 +692,22 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                     )}
                     <Text style={st.rowBody}>{adventureText(w.description)}</Text>
                     {w.flavorText && !(u.kind === 'weapon' && u.firstWeapon) ? <Text style={st.note}>{adventureText(w.flavorText)}</Text> : null}
-                    {weaponBountyCount > 0 && (
-                      <View style={st.bountyPill} testID="unlock-opens-bounties">
-                        <Icon name="lorc/trophy" size={14} color={INK} />
-                        <Text style={st.bountyPillText} numberOfLines={1}>
-                          Opens {weaponBountyCount} new Bounties at Camp!
+                    {u.kind === 'weapon' && u.level === undefined && (
+                      <View style={st.charmBox} testID="unlock-weapon-keep-note">
+                        <Text style={st.rowTitle}>
+                          {u.firstWeapon ? 'Already on your Weapon Belt' : 'You keep this weapon!'}
+                        </Text>
+                        <Text style={st.rowBody}>
+                          You keep every weapon you unlock! It triggers automatically when you match.
                         </Text>
                       </View>
                     )}
-                    {u.kind === 'weapon' && u.firstWeapon && (
-                      <View style={st.charmBox}>
-                        <Text style={st.rowTitle}>Already on your belt</Text>
-                        <Text style={st.rowBody}>Nothing to press: it fires by itself as you make Sets.</Text>
+                    {save.bountiesUnlocked && weaponBountyCount > 0 && (
+                      <View style={st.bountyInfoRow} testID="unlock-opens-bounties">
+                        <Icon name="lorc/trophy" size={14} color={GOLD} />
+                        <Text style={st.bountyInfoText}>
+                          Also unlocks {weaponBountyCount} new Bounties at Camp.
+                        </Text>
                       </View>
                     )}
                     {charmsFull && !charmEquipped && onSwapCharm && (
@@ -755,7 +774,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 ))}
                 {feature?.id === 'coins' && (
                   <Text style={[st.rowBody, { color: '#FCD34D', fontWeight: '800' }]}>
-                    Your purse already holds {save.coins.toLocaleString()}¢ from your Star Shards!
+                    Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!
                   </Text>
                 )}
                 {arcana && (
@@ -783,7 +802,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           )}
         </ScrollView>
 
-        <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, 18) }]}>
+        <View style={[st.footer, isShortLandscape && st.footerCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) }]}>
           {!revealed ? (
             <Rise key={`reveal-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced} style={st.footerInner}>
             <TouchableOpacity testID="unlock-reveal" onPress={reveal} style={st.cta} activeOpacity={0.85}>
@@ -987,12 +1006,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           )}
         </View>
       </View>
-    </Modal>
+    </MotionModal>
   );
 };
 
 const st = StyleSheet.create({
   overlay: { flex: 1 },
+  scrollView: { flex: 1, minHeight: 0 },
   backdrop: { backgroundColor: '#0B0B0C' },
   topActions: { position: 'absolute', right: 14, zIndex: 20 },
   claimAllBtn: {
@@ -1007,16 +1027,21 @@ const st = StyleSheet.create({
   },
   claimAllText: { color: GOLD, fontWeight: '800', fontSize: 13, letterSpacing: 0.4 },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 20, paddingTop: 54, paddingBottom: 12, gap: 12, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  scrollCompact: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
   footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
   footerInner: { alignSelf: 'stretch', gap: 4, alignItems: 'center' },
   heads: { alignItems: 'center', gap: 12 },
   revealRing: { position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 4 },
   eyebrow: { color: GOLD, fontWeight: '800', letterSpacing: 2.5, fontSize: 12, textTransform: 'uppercase' },
   headline: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 28, textAlign: 'center' },
+  headlineCompact: { fontSize: 19 },
   heroWrap: { width: 210, height: 200, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
+  heroWrapCompact: { width: 96, height: 90, marginVertical: 0 },
   rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center' },
   ray: { position: 'absolute', width: 5, height: 240, opacity: 0.16, borderRadius: 3 },
   hero: { width: 150, height: 150, borderRadius: 75, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
+  heroCompact: { width: 84, height: 84, borderRadius: 42 },
   heroQ: { position: 'absolute', color: GOLD, fontSize: 64, fontWeight: '900' },
   evoHeroWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   evoMedallion: {
@@ -1042,18 +1067,16 @@ const st = StyleSheet.create({
   rowTag: { color: MUTED, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   rowBody: { color: TEXT, fontSize: 15, lineHeight: 21, flexShrink: 1 },
   note: { color: MUTED, fontSize: 13, fontStyle: 'italic', flexShrink: 1 },
-  bountyPill: {
+  bountyInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    maxWidth: '100%',
+    alignSelf: 'stretch',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.12)',
+    paddingTop: 8,
   },
-  bountyPillText: { flexShrink: 1, color: INK, fontWeight: '900', fontSize: 12 },
+  bountyInfoText: { flex: 1, flexShrink: 1, color: MUTED, fontWeight: '700', fontSize: 13 },
   evoMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   evoPill: {
     flexDirection: 'row',

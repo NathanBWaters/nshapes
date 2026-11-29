@@ -815,16 +815,16 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
       };
 
       const view = render(<MultiplierIgnition ignition={ignition} enabled landSeq={0} impactMs={240} />);
-      // At 120 ms (past the old 70 ms early spoil!), tag MUST still be LIVE awaiting card impact
+      // At 120 ms (past the old 70 ms early spoil!), tag MUST still be HIT awaiting card impact
       act(() => {
         jest.advanceTimersByTime(120);
       });
-      expect(view.getByText('LIVE')).toBeTruthy();
-      expect(view.queryByText('LAST')).toBeNull();
+      expect(view.getByText('HIT')).toBeTruthy();
+      expect(view.queryByText('LAST HIT')).toBeNull();
 
-      // Exact frame lead beat lands (landSeq increments) -> immediately slams to LAST!
+      // Exact frame lead beat lands (landSeq increments) -> immediately slams to LAST HIT!
       view.rerender(<MultiplierIgnition ignition={ignition} enabled landSeq={1} impactMs={240} />);
-      expect(view.getByText('LAST')).toBeTruthy();
+      expect(view.getByText('LAST HIT')).toBeTruthy();
       expect(view.getByTestId('multiplier-ignition-total').props.children).toBe('3');
     } finally {
       jest.useRealTimers();

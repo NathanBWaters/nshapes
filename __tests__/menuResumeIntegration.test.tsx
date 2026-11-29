@@ -273,7 +273,7 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
       plays: { '1-1': 1, '1-2': 1, '1-3': 1, '1-4': 1, '1-5': 1 },
       coins: 120,
       coinsUnlocked: true,
-      seenMechanics: ['set_rule', 'hearts', 'timer', 'rainbow', 'attr_number'],
+      seenMechanics: ['set_rule', 'hearts', 'timer', 'rainbow', 'charm', 'attr_number'],
     };
     writeAdventureSave(advSave);
 

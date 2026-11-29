@@ -43,45 +43,45 @@ export interface DummyModeMeta {
 export const DUMMY_MODES: readonly DummyModeMeta[] = [
   {
     id: 'immortal',
-    label: 'Immortal Dummy',
-    shortLabel: 'Immortal',
+    label: 'Practice Dummy',
+    shortLabel: 'Practice',
     icon: 'lorc/target-dummy',
-    description: 'Soaks unlimited damage so you can measure sustained 15s DPS and Peak Hits.',
+    description: 'Unlimited health so you can practice matching and see your weapons in action.',
   },
   {
     id: 'timing_parry',
-    label: 'Timing Parry Dummy',
-    shortLabel: 'Timing Parry',
+    label: 'Block Practice Dummy',
+    shortLabel: 'Block Practice',
     icon: 'lorc/sword-clash',
-    description: 'Winds up periodic strikes—match any Trio to Parry, or hit the final golden window for Perfect Parry.',
+    description: 'Charges up attacks — match any Set to block, or match right at the golden flash for a Perfect Block.',
   },
   {
     id: 'counter_color',
     label: 'Counter Drill: All Orange',
     shortLabel: 'All Orange',
     icon: 'lorc/crystal-shine',
-    description: 'Rehearse Color Counter-Parries by matching 3 Orange cards during wind-up.',
+    description: 'Practice Color Counter-Blocks by matching 3 Orange cards while the enemy charges up.',
   },
   {
     id: 'counter_shape',
     label: 'Counter Drill: All Circles',
     shortLabel: 'All Circles',
     icon: 'lorc/diamond-hard',
-    description: 'Rehearse Shape Counter-Parries by matching 3 Circles during wind-up.',
+    description: 'Practice Shape Counter-Blocks by matching 3 Circles while the enemy charges up.',
   },
   {
     id: 'counter_rainbow',
     label: 'Counter Drill: Rainbow',
     shortLabel: 'Rainbow',
     icon: 'lorc/rainbow-star',
-    description: 'Rehearse Rainbow Counter-Parries (every active trait all different).',
+    description: 'Practice Rainbow Counter-Blocks (every active feature all different).',
   },
   {
     id: 'surge_drill',
     label: 'Shading Surge Drill',
     shortLabel: 'Surge Drill',
     icon: 'lorc/power-lightning',
-    description: 'Practice high-multiplier 4-trait Shading Surge bursts on demand.',
+    description: 'Practice 4-feature Shading Surge (solid, striped, or outlined) bonus rounds on demand.',
   },
 ];
 
@@ -169,6 +169,7 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
   actions,
   testID = 'training-lab-bar',
 }) => {
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [swapTab, setSwapTab] = useState<SwapTab>('weapons');
   const [activeMode, setActiveMode] = useState<DummyMode>(dummyMode);
@@ -194,211 +195,239 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
 
   return (
     <View style={st.root} testID={testID}>
-      {/* Top row: Live 15s DPS · Peak Hit · Triggers · Reset · 1-tap Return */}
-      <View style={st.topRow}>
-        <View style={st.metricPill} testID="training-lab-dps">
-          <Text style={st.metricLabel}>15s DPS</Text>
-          <Text style={st.metricVal}>{metrics.dps.toFixed(1)}</Text>
+      {/* Calm Practice Arena banner — always visible, zero jargon, easy exit */}
+      <View style={st.practiceBanner}>
+        <View style={st.practiceCopy}>
+          <Text style={st.practiceTitle}>Practice Arena — No clock, no pressure</Text>
+          <Text style={st.practiceSub}>
+            Match Sets freely to try out your weapons. Tap {returnLabel} whenever you&apos;re ready.
+          </Text>
         </View>
-        <View style={st.metricPill} testID="training-lab-peak">
-          <Text style={st.metricLabel}>PEAK</Text>
-          <Text style={st.metricVal}>{metrics.peakHit}</Text>
+        <View style={st.practiceActions}>
+          <TouchableOpacity
+            testID="training-lab-tools-toggle"
+            onPress={() => setToolsOpen(v => !v)}
+            style={[st.toolsToggleBtn, toolsOpen && st.toolsToggleBtnOn]}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: toolsOpen }}
+            accessibilityLabel={toolsOpen ? 'Hide practice tools' : 'Show practice tools'}
+          >
+            <Text style={st.toolsToggleText}>{toolsOpen ? 'Tools ▲' : 'Tools ▼'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="training-lab-return"
+            onPress={() => actions?.onReturn?.()}
+            style={st.returnBtn}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={returnLabel}
+          >
+            <Text style={st.returnBtnText} numberOfLines={1}>{returnLabel}</Text>
+          </TouchableOpacity>
         </View>
-        <View style={st.metricPill} testID="training-lab-triggers">
-          <Text style={st.metricLabel}>PROCS</Text>
-          <Text style={st.metricVal}>{metrics.triggerCount}</Text>
-        </View>
-        <TouchableOpacity
-          testID="training-lab-reset"
-          onPress={() => actions?.onResetDummy?.()}
-          style={st.iconBtn}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Reset Training Dummy"
-        >
-          <Icon name="lorc/recycle" size={14} color={INK} />
-          <Text style={st.iconBtnText}>Reset</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="training-lab-return"
-          onPress={() => actions?.onReturn?.()}
-          style={st.returnBtn}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={returnLabel}
-        >
-          <Text style={st.returnBtnText} numberOfLines={1}>{returnLabel}</Text>
-        </TouchableOpacity>
       </View>
 
-      {/* Action Strip: Hot-Swap · Trigger Evo · Step Evo +1 · Trigger Parry · Toggle Surge */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.actionRow}>
-        <TouchableOpacity
-          testID="training-lab-swap-toggle"
-          onPress={() => setSwapOpen(v => !v)}
-          style={[st.actionPill, swapOpen && st.actionPillOn]}
-          activeOpacity={0.85}
-        >
-          <Icon name="lorc/gems" size={13} color={INK} />
-          <Text style={st.actionText}>{swapOpen ? 'Hide Build ▲' : 'Hot-Swap Build ▼'}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          testID="training-lab-trigger-evo"
-          disabled={!hasTrackedEvo}
-          onPress={() => actions?.onTriggerEvo?.()}
-          style={[st.actionPill, hasTrackedEvo ? st.actionEvo : st.actionDisabled]}
-          activeOpacity={0.85}
-          accessibilityState={{ disabled: !hasTrackedEvo }}
-        >
-          <Icon name="lorc/crystal-shine" size={13} color={INK} />
-          <Text style={st.actionText}>
-            {hasTrackedEvo ? 'Trigger Evo' : 'No Evo'}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          testID="training-lab-step-evo"
-          disabled={!hasTrackedEvo}
-          onPress={() => actions?.onAdvanceEvo?.()}
-          style={[st.actionPill, hasTrackedEvo ? st.actionEvo : st.actionDisabled]}
-          activeOpacity={0.85}
-          accessibilityState={{ disabled: !hasTrackedEvo }}
-        >
-          <Icon name="lorc/power-lightning" size={13} color={INK} />
-          <Text style={st.actionText}>Step Evo +1</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          testID="training-lab-parry"
-          onPress={() => actions?.onTriggerParry?.(activeMode)}
-          style={st.actionPill}
-          activeOpacity={0.85}
-        >
-          <Icon name="lorc/sword-clash" size={13} color={INK} />
-          <Text style={st.actionText}>Trigger Parry</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          testID="training-lab-surge"
-          onPress={() => actions?.onToggleSurge?.()}
-          style={[st.actionPill, surgeActive && st.actionSurgeOn]}
-          activeOpacity={0.85}
-        >
-          <Icon name="lorc/power-lightning" size={13} color={surgeActive ? COLORS.canvasWhite : INK} />
-          <Text style={[st.actionText, surgeActive && { color: COLORS.canvasWhite }]}>
-            {surgeActive ? 'Surge: ON' : 'Toggle Surge'}
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      {/* Dummy Mode Selector */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.modeRow}>
-        {DUMMY_MODES.map(m => {
-          const on = activeMode === m.id;
-          return (
+      {/* Advanced Practice & Testing Tools — collapsed by default */}
+      {toolsOpen && (
+        <View style={st.toolsDrawer} testID="training-lab-tools-drawer">
+          {/* Metrics row: Damage/sec · Best Hit · Triggers · Reset */}
+          <View style={st.topRow}>
+            <View style={st.metricPill} testID="training-lab-dps">
+              <Text style={st.metricLabel}>DAMAGE / S</Text>
+              <Text style={st.metricVal}>{metrics.dps.toFixed(1)}</Text>
+            </View>
+            <View style={st.metricPill} testID="training-lab-peak">
+              <Text style={st.metricLabel}>BEST HIT</Text>
+              <Text style={st.metricVal}>{metrics.peakHit}</Text>
+            </View>
+            <View style={st.metricPill} testID="training-lab-triggers">
+              <Text style={st.metricLabel}>TRIGGERS</Text>
+              <Text style={st.metricVal}>{metrics.triggerCount}</Text>
+            </View>
             <TouchableOpacity
-              key={m.id}
-              testID={`training-dummy-${m.id}`}
-              onPress={() => handleSelectMode(m.id)}
-              style={[st.modeChip, on && st.modeChipOn]}
+              testID="training-lab-reset"
+              onPress={() => actions?.onResetDummy?.()}
+              style={st.iconBtn}
               activeOpacity={0.85}
-              accessibilityState={{ selected: on }}
+              accessibilityRole="button"
+              accessibilityLabel="Reset Training Dummy"
             >
-              <Text style={[st.modeChipText, on && st.modeChipTextOn]}>{m.shortLabel}</Text>
+              <Icon name="lorc/recycle" size={14} color={INK} />
+              <Text style={st.iconBtnText}>Reset</Text>
             </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-      <Text style={st.modeHint} testID="training-dummy-desc">{modeMeta.description}</Text>
-
-      {/* Expandable Hot-Swap Build Tray */}
-      {swapOpen && (
-        <View style={st.swapTray} testID="training-lab-swap-tray">
-          <View style={st.swapTabs}>
-            {(
-              [
-                { id: 'fighter', label: `Fighter (${run.fighter})` },
-                { id: 'weapons', label: `Weapons (${run.weapons.length})` },
-                { id: 'arcana', label: `Arcana (${run.arcana.length})` },
-              ] as const
-            ).map(t => (
-              <TouchableOpacity
-                key={t.id}
-                testID={`training-swap-tab-${t.id}`}
-                onPress={() => setSwapTab(t.id)}
-                style={[st.swapTab, swapTab === t.id && st.swapTabOn]}
-              >
-                <Text style={st.swapTabText} numberOfLines={1}>{t.label}</Text>
-              </TouchableOpacity>
-            ))}
           </View>
 
-          {swapTab === 'fighter' && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
-              {FIGHTERS.filter(f => save.unlockedFighters.includes(f.name)).map(f => {
-                const selected = f.name === run.fighter;
-                return (
+          {/* Action Strip: Swap Gear · Trigger Evolution · Step Evolution +1 · Trigger Block · Toggle Surge */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.actionRow}>
+            <TouchableOpacity
+              testID="training-lab-swap-toggle"
+              onPress={() => setSwapOpen(v => !v)}
+              style={[st.actionPill, swapOpen && st.actionPillOn]}
+              activeOpacity={0.85}
+            >
+              <Icon name="lorc/gems" size={13} color={INK} />
+              <Text style={st.actionText}>{swapOpen ? 'Hide Gear ▲' : 'Swap Gear ▼'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="training-lab-trigger-evo"
+              disabled={!hasTrackedEvo}
+              onPress={() => actions?.onTriggerEvo?.()}
+              style={[st.actionPill, hasTrackedEvo ? st.actionEvo : st.actionDisabled]}
+              activeOpacity={0.85}
+              accessibilityState={{ disabled: !hasTrackedEvo }}
+            >
+              <Icon name="lorc/crystal-shine" size={13} color={INK} />
+              <Text style={st.actionText}>
+                {hasTrackedEvo ? 'Trigger Evolution' : 'No Evolution'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="training-lab-step-evo"
+              disabled={!hasTrackedEvo}
+              onPress={() => actions?.onAdvanceEvo?.()}
+              style={[st.actionPill, hasTrackedEvo ? st.actionEvo : st.actionDisabled]}
+              activeOpacity={0.85}
+              accessibilityState={{ disabled: !hasTrackedEvo }}
+            >
+              <Icon name="lorc/power-lightning" size={13} color={INK} />
+              <Text style={st.actionText}>Step Evolution +1</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="training-lab-parry"
+              onPress={() => actions?.onTriggerParry?.(activeMode)}
+              style={st.actionPill}
+              activeOpacity={0.85}
+            >
+              <Icon name="lorc/sword-clash" size={13} color={INK} />
+              <Text style={st.actionText}>Practice Block</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="training-lab-surge"
+              onPress={() => actions?.onToggleSurge?.()}
+              style={[st.actionPill, surgeActive && st.actionSurgeOn]}
+              activeOpacity={0.85}
+            >
+              <Icon name="lorc/power-lightning" size={13} color={surgeActive ? COLORS.canvasWhite : INK} />
+              <Text style={[st.actionText, surgeActive && { color: COLORS.canvasWhite }]}>
+                {surgeActive ? 'Surge: ON' : 'Toggle Surge'}
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
+
+          {/* Dummy Mode Selector */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.modeRow}>
+            {DUMMY_MODES.map(m => {
+              const on = activeMode === m.id;
+              return (
+                <TouchableOpacity
+                  key={m.id}
+                  testID={`training-dummy-${m.id}`}
+                  onPress={() => handleSelectMode(m.id)}
+                  style={[st.modeChip, on && st.modeChipOn]}
+                  activeOpacity={0.85}
+                  accessibilityState={{ selected: on }}
+                >
+                  <Text style={[st.modeChipText, on && st.modeChipTextOn]}>{m.shortLabel}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          <Text style={st.modeHint} testID="training-dummy-desc">{modeMeta.description}</Text>
+
+          {/* Expandable Swap Gear Tray */}
+          {swapOpen && (
+            <View style={st.swapTray} testID="training-lab-swap-tray">
+              <View style={st.swapTabs}>
+                {(
+                  [
+                    { id: 'fighter', label: `Fighter (${run.fighter})` },
+                    { id: 'weapons', label: `Weapons (${run.weapons.length})` },
+                    { id: 'arcana', label: `Arcana (${run.arcana.length})` },
+                  ] as const
+                ).map(t => (
                   <TouchableOpacity
-                    key={f.name}
-                    testID={`training-swap-fighter-${f.name}`}
-                    onPress={() => actions?.onSwapFighter?.(f.name)}
-                    style={[st.swapItem, selected && st.swapItemOn]}
+                    key={t.id}
+                    testID={`training-swap-tab-${t.id}`}
+                    onPress={() => setSwapTab(t.id)}
+                    style={[st.swapTab, swapTab === t.id && st.swapTabOn]}
                   >
-                    <Icon name={f.icon} size={16} color={INK} />
-                    <Text style={st.swapItemText}>{f.name}</Text>
+                    <Text style={st.swapTabText} numberOfLines={1}>{t.label}</Text>
                   </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          )}
+                ))}
+              </View>
 
-          {swapTab === 'weapons' && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
-              {save.armory.length === 0 ? (
-                <Text style={st.emptySwap}>Unlock Armory weapons to hot-swap them here.</Text>
-              ) : (
-                save.armory.map(id => {
-                  const w = getArmoryWeapon(id, builds);
-                  if (!w) return null;
-                  const equipped = heldWeaponIds.has(id);
-                  return (
-                    <TouchableOpacity
-                      key={id}
-                      testID={`training-swap-weapon-${id}`}
-                      onPress={() => actions?.onToggleWeapon?.(id)}
-                      style={[st.swapItem, equipped && st.swapItemOn]}
-                    >
-                      <WeaponAvatar weapon={w} size={18} />
-                      <Text style={st.swapItemText}>{w.name}</Text>
-                    </TouchableOpacity>
-                  );
-                })
+              {swapTab === 'fighter' && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
+                  {FIGHTERS.filter(f => save.unlockedFighters.includes(f.name)).map(f => {
+                    const selected = f.name === run.fighter;
+                    return (
+                      <TouchableOpacity
+                        key={f.name}
+                        testID={`training-swap-fighter-${f.name}`}
+                        onPress={() => actions?.onSwapFighter?.(f.name)}
+                        style={[st.swapItem, selected && st.swapItemOn]}
+                      >
+                        <Icon name={f.icon} size={16} color={INK} />
+                        <Text style={st.swapItemText}>{f.name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
               )}
-            </ScrollView>
-          )}
 
-          {swapTab === 'arcana' && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
-              {save.unlockedArcana.length === 0 ? (
-                <Text style={st.emptySwap}>Unlock Arcana in the campaign to test rule twists here.</Text>
-              ) : (
-                ARCANA.filter(a => save.unlockedArcana.includes(a.id)).map(a => {
-                  const equipped = run.arcana.includes(a.id);
-                  return (
-                    <TouchableOpacity
-                      key={a.id}
-                      testID={`training-swap-arcana-${a.id}`}
-                      onPress={() => actions?.onToggleArcana?.(a.id)}
-                      style={[st.swapItem, equipped && st.swapItemOn]}
-                    >
-                      <Icon name={a.icon} size={14} color={INK} />
-                      <Text style={st.swapItemText}>{a.name}</Text>
-                    </TouchableOpacity>
-                  );
-                })
+              {swapTab === 'weapons' && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
+                  {save.armory.length === 0 ? (
+                    <Text style={st.emptySwap}>Unlock Armory weapons to try them here.</Text>
+                  ) : (
+                    save.armory.map(id => {
+                      const w = getArmoryWeapon(id, builds);
+                      if (!w) return null;
+                      const equipped = heldWeaponIds.has(id);
+                      return (
+                        <TouchableOpacity
+                          key={id}
+                          testID={`training-swap-weapon-${id}`}
+                          onPress={() => actions?.onToggleWeapon?.(id)}
+                          style={[st.swapItem, equipped && st.swapItemOn]}
+                        >
+                          <WeaponAvatar weapon={w} size={18} />
+                          <Text style={st.swapItemText}>{w.name}</Text>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
               )}
-            </ScrollView>
+
+              {swapTab === 'arcana' && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
+                  {save.unlockedArcana.length === 0 ? (
+                    <Text style={st.emptySwap}>Unlock Arcana in Adventure to test rule twists here.</Text>
+                  ) : (
+                    ARCANA.filter(a => save.unlockedArcana.includes(a.id)).map(a => {
+                      const equipped = run.arcana.includes(a.id);
+                      return (
+                        <TouchableOpacity
+                          key={a.id}
+                          testID={`training-swap-arcana-${a.id}`}
+                          onPress={() => actions?.onToggleArcana?.(a.id)}
+                          style={[st.swapItem, equipped && st.swapItemOn]}
+                        >
+                          <Icon name={a.icon} size={14} color={INK} />
+                          <Text style={st.swapItemText}>{a.name}</Text>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              )}
+            </View>
           )}
         </View>
       )}
@@ -414,6 +443,55 @@ const st = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     gap: 6,
+  },
+  practiceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  practiceCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  practiceTitle: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  practiceSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: INK,
+    opacity: 0.78,
+  },
+  practiceActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  toolsToggleBtn: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  toolsToggleBtnOn: {
+    backgroundColor: COLORS.paperBeige,
+  },
+  toolsToggleText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+  },
+  toolsDrawer: {
+    gap: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#E5DEC9',
   },
   topRow: {
     flexDirection: 'row',

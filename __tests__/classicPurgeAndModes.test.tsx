@@ -133,7 +133,7 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       const first = render(wrap(<DifficultySelection onStart={onStart} onExitGame={() => {}} />));
       expect(first.getByTestId('freeplay-badge-easy')).toHaveTextContent('RECOMMENDED');
       expect(first.getByTestId('freeplay-rule-reminder')).toHaveTextContent(
-        'Find 3 cards where each trait is all the same or all different. No clock, no hearts.'
+        'Match 3 cards: each feature must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! No clock, no hearts.'
       );
       expect(first.getAllByLabelText('icon-ui/back-arrow').length).toBeGreaterThanOrEqual(1);
       expect(first.queryByText('Start Free Play')).toBeNull();
@@ -154,7 +154,7 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       expect(view.getByTestId('difficulty-selection')).toBeTruthy();
       fireEvent.press(view.getByTestId('freeplay-difficulty-easy'));
       expect(view.getByTestId('free-play-screen')).toBeTruthy();
-      fireEvent.press(view.getByText('Exit'));
+      fireEvent.press(view.getByTestId('freeplay-menu-btn'));
       expect(onExit).toHaveBeenCalledTimes(1);
     });
   });
@@ -183,7 +183,7 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       );
       const lockedBtn = fresh.getByTestId('menu-spire');
       expect(lockedBtn.props.accessibilityState?.disabled).toBe(true);
-      expect(fresh.getByText(/Unlocks after 1-10/)).toBeTruthy();
+      expect(fresh.getByText(/Beat World 1 Boss|Unlocks after World 1 Boss/)).toBeTruthy();
       fireEvent.press(lockedBtn);
       expect(onSelectSpire).not.toHaveBeenCalled();
       fresh.unmount();
@@ -387,7 +387,7 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
         wrap(<FieldGuide save={createNewSave()} onClose={() => {}} onReplayWalkthrough={onReplay} />)
       );
       expect(guide.getByTestId('guide-replay-walkthrough')).toBeTruthy();
-      expect(guide.getByText('Replay 1-1 Walkthrough')).toBeTruthy();
+      expect(guide.getByText('Replay How to Play')).toBeTruthy();
       fireEvent.press(guide.getByTestId('guide-replay-walkthrough'));
       expect(onReplay).toHaveBeenCalledTimes(1);
       guide.unmount();

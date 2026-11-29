@@ -255,7 +255,7 @@ test.describe('Prism Deck — Real-Browser E2E & Visual QA Suite', () => {
     await expect(page.getByTestId('menu-prism')).toBeVisible({ timeout: 20_000 });
 
     // Verify updated subtitle & absence of legacy "Match-Three" copy
-    await expect(page.getByText('Pattern-Matching Roguelike', { exact: false })).toBeVisible();
+    await expect(page.getByText('A card-matching game of shapes and colors!', { exact: false })).toBeVisible();
     await expect(page.getByText('Match-Three', { exact: false })).toHaveCount(0);
 
     // Enter Prism Deck on a fresh save → auto-launches PrismTutorial

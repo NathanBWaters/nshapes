@@ -259,7 +259,7 @@ const SpireShop: React.FC<Props> = ({
                   const badges: OfferBadge[] = [];
                   if (offer.locked && !offer.sold) badges.push({ text: 'LOCKED', bg: '#2563EB' });
                   if (offer.onSale && !offer.sold) badges.push({ text: 'SALE', bg: '#DC2626' });
-                  if (isUpgrade) badges.push({ icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${offer.level}`, bg: '#D97706' });
+                  if (isUpgrade) badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${offer.level}`, bg: '#D97706' });
                   if (synergyAttrs.length > 0) {
                     const top = getSynergyAttrMeta(synergyAttrs[0]);
                     badges.push({
@@ -288,7 +288,7 @@ const SpireShop: React.FC<Props> = ({
                       : needsSwap
                         ? `Swap ${offer.price}¢`
                         : isUpgrade
-                          ? `UP ${offer.price}¢`
+                          ? `Upgrade ${offer.price}¢`
                           : `${offer.price}¢`;
                   const fKey = `${shop.rerolls}-${offer.weaponId}-${i}`;
                   return (
@@ -554,7 +554,7 @@ const SpireShop: React.FC<Props> = ({
 
               <SpireInlineDrawer visible={pickingForge && !shop.forged} style={st.forgePicker}>
                 <View style={{ gap: 8 }}>
-                  <Text style={st.secTitle}>PICK WEAPON TO UPGRADE (+1 LV)</Text>
+                  <Text style={st.secTitle}>PICK WEAPON TO UPGRADE (+1 LEVEL)</Text>
                   <View style={st.forgeGrid}>
                     {forgeable.map(w => {
                       const lv = builds[w.id]?.level ?? 1;
@@ -563,7 +563,7 @@ const SpireShop: React.FC<Props> = ({
                           key={w.id}
                           testID={`spire-shop-forge-${w.id}`}
                           weapon={w}
-                          label={`${w.name} Lv ${lv} → ${lv + 1}`}
+                          label={`${w.name} Level ${lv} → ${lv + 1}`}
                           active
                           onPress={() => {
                             band.cue('levelUp');

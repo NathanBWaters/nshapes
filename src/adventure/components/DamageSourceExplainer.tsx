@@ -219,9 +219,9 @@ export const resolveDamageSourceCopy = (opts: {
       if (node.requires?.starsEarned) {
         details.push({
           icon: 'lorc/flat-star',
-          title: 'Capstone',
+          title: 'Big Upgrade',
           color: '#B45309',
-          text: `Sealed capstone unlocked once you earn ${node.requires.starsEarned} campaign stars.`,
+          text: `Special upgrade unlocked once you earn ${node.requires.starsEarned} campaign stars.`,
         });
       }
     }
@@ -341,19 +341,19 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'PARRY',
       categoryColor: CATEGORY_COLORS.parry,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Matching the foe's telegraphed Counter-Set interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Staggers the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
+      what: `Matching the foe's telegraphed Counter-Set interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Stuns the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
       details: [
         {
           icon: 'lorc/stopwatch',
           title: 'Perfect Parry',
           color: '#B45309',
-          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, +1 Evolution progress tick, and an ${perfectStagger}s Stagger.`,
+          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, +1 Evolution progress tick, and an ${perfectStagger}s Stun.`,
         },
         {
           icon: 'lorc/sword-clash',
-          title: 'Stagger window',
+          title: 'Stun window',
           color: CATEGORY_COLORS.parry,
-          text: `While Staggered, follow-up Sets gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`,
+          text: `While Stunned, follow-up Sets gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`,
         },
       ],
     };
@@ -369,7 +369,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'SURGE',
       categoryColor: CATEGORY_COLORS.surge,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Every ${calmSec} seconds, Shading Surge adds a 4th trait (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every Set.`,
+      what: `Every ${calmSec} seconds, Shading Surge adds a 4th feature (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every Set.`,
       details: [
         {
           icon: 'lorc/light-bulb',
@@ -388,7 +388,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: '#7C3AED',
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: 'Sets where all 3 cards differ in every active trait (different shape, color, count, etc.) trigger Rainbow bonuses, Prism synergy, and multipliers.',
+      what: 'Sets where all 3 cards differ in every active feature (different shape, color, number, etc.) trigger Rainbow bonuses, Prism synergy, and multipliers.',
       details: [
         {
           icon: 'lorc/light-bulb',
@@ -471,7 +471,7 @@ export const resolveDamageSourceCopy = (opts: {
           icon: 'lorc/light-bulb',
           title: 'Why it hits hard',
           color: CATEGORY_COLORS.cardBonus,
-          text: 'Bonus points printed on a card count as base Set damage, so Holo, Active Evolutions, Rainbow, Parry, and Shading Surge multipliers amplify them directly.',
+          text: 'Bonus damage printed on a card counts as base Set damage, so Holo, Active Evolutions, Rainbow, Parry, and Shading Surge multipliers amplify it directly.',
         },
       ],
     };
@@ -504,7 +504,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.parry,
       subtitle: subtitle ?? 'Board Effect',
-      what: "Explosions shatter neighboring cards around your matched Set, folding every destroyed card's points into your damage and feeding Blast synergy.",
+      what: "Explosions shatter neighboring cards around your matched Set, folding every destroyed card's base damage into your hit and feeding Blast synergy.",
       details: [
         {
           icon: 'lorc/light-bulb',

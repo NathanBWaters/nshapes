@@ -1031,11 +1031,11 @@ const MultiplierIgnition: React.FC<Props> = ({
   const isNuclear = animate && phase === 'settled' && heatTier >= 3;
   const flamesActive = isBlazing && appActive;
 
-  const tagText = !showingSet ? 'NEXT' : phase === 'tally' ? 'LIVE' : 'LAST';
+  const tagText = !showingSet ? 'NEXT HIT' : phase === 'tally' ? 'HIT' : 'LAST HIT';
   const row2Text = showingSet && breakdown
     ? (phase === 'tally' && activeStep
         ? `${activeStep.key === 'cards' ? activeStep.label : `${activeStep.value} ${activeStep.label}`}${activeStep.note ? ` · ${activeStep.note}` : ''}`
-        : compactReceipt)
+        : `Last hit: ${fmt(breakdown.finalTotal)} damage · ${compactReceipt}`)
     : compactPrimed;
 
   const hasFinalBonus = showingSet && !!breakdown && breakdown.finalBonus > 0;
@@ -1067,8 +1067,10 @@ const MultiplierIgnition: React.FC<Props> = ({
           : undefined
       }
     >
-      <View style={[st.tagPill, phase === 'tally' && st.tagPillLive]}>
-        <Text style={[st.tagText, phase === 'tally' && st.tagTextLive]}>{tagText}</Text>
+      <View style={[st.tagPill, phase === 'tally' && st.tagPillLive, showingSet && phase === 'settled' && st.tagPillLast]}>
+        <Text style={[st.tagText, phase === 'tally' && st.tagTextLive, showingSet && phase === 'settled' && st.tagTextLast]} numberOfLines={1}>
+          {tagText}
+        </Text>
       </View>
 
       <View style={st.eqMath}>
@@ -1121,6 +1123,16 @@ const MultiplierIgnition: React.FC<Props> = ({
             >
               {fmt(shownTotal)}
             </Text>
+            <Text
+              style={[
+                st.totalUnit,
+                { fontSize: scaleText(11, textScale) },
+                showingSet && heatTier >= 2 && { color: 'rgba(255,255,255,0.92)' },
+              ]}
+              numberOfLines={1}
+            >
+              damage
+            </Text>
           </View>
         </Animated.View>
       </View>
@@ -1170,7 +1182,7 @@ const MultiplierIgnition: React.FC<Props> = ({
       <Text
         testID="score-receipt-line"
         style={[st.receiptText, receiptFont]}
-        numberOfLines={1}
+        numberOfLines={2}
         ellipsizeMode="tail"
       >
         {row2Text}
@@ -1193,7 +1205,7 @@ const MultiplierIgnition: React.FC<Props> = ({
           hitSlop={barHitSlop}
           activeOpacity={guardPress ? 1 : 0.85}
           accessibilityRole="button"
-          accessibilityLabel={`Score equation: Base ${fmt(shownBase)} times Mult ${fmt(shownMult)} equals ${fmt(shownTotal)} damage. ${guardPress ? 'Hold or tap question mark for full breakdown.' : 'Tap for full breakdown.'}`}
+          accessibilityLabel={`${showingSet ? 'Last hit' : 'Next hit'}: ${fmt(shownTotal)} damage (Base ${fmt(shownBase)} times ${fmt(shownMult)}). ${guardPress ? 'Hold or tap question mark for full damage breakdown.' : 'Tap for full damage breakdown.'}`}
           style={st.wrap}
         >
           {inner}
@@ -1205,7 +1217,7 @@ const MultiplierIgnition: React.FC<Props> = ({
           hitSlop={infoDotHitSlop}
           activeOpacity={0.75}
           accessibilityRole="button"
-          accessibilityLabel="Inspect score breakdown"
+          accessibilityLabel="Inspect damage breakdown"
           style={[st.infoDot, st.infoDotFloat, { top: rowY + (rowH - 20) / 2, right: rowX }]}
         >
           <Text style={st.infoText}>?</Text>
@@ -1277,12 +1289,17 @@ const st = StyleSheet.create({
     gap: 3,
   },
   tagPill: {
-    minWidth: 38,
+    minWidth: 50,
     alignItems: 'center',
     backgroundColor: '#3A2F26',
     borderRadius: 4,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     paddingVertical: 1.5,
+  },
+  tagPillLast: {
+    backgroundColor: '#4E3F33',
+    borderWidth: 1,
+    borderColor: '#A18B77',
   },
   tagPillLive: {
     backgroundColor: COLORS.actionYellow,
@@ -1292,6 +1309,9 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.3,
     color: '#E7E0D6',
+  },
+  tagTextLast: {
+    color: '#FFFDF7',
   },
   tagTextLive: {
     color: INK,
@@ -1370,14 +1390,17 @@ const st = StyleSheet.create({
     marginLeft: -3.25,
   },
   totalBadge: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 3,
     backgroundColor: COLORS.actionYellow,
     borderRadius: 6,
     borderWidth: 1.5,
     borderColor: INK,
     paddingHorizontal: 7,
-    paddingVertical: 0.5,
-    minWidth: 32,
-    alignItems: 'center',
+    paddingVertical: 1,
+    minWidth: 56,
   },
   totalHot: {
     backgroundColor: '#F59E0B',
@@ -1397,6 +1420,12 @@ const st = StyleSheet.create({
     color: INK,
     fontVariant: ['tabular-nums'],
     letterSpacing: 0.2,
+  },
+  totalUnit: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
   },
   infoDot: {
     width: 20,
@@ -1440,10 +1469,12 @@ const st = StyleSheet.create({
     paddingVertical: 3,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     zIndex: 45,
   },
   receiptText: {
     flexShrink: 1,
+    width: '100%',
     maxWidth: '100%',
     fontSize: 11,
     fontWeight: '800',

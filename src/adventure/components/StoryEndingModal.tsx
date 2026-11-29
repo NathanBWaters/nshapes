@@ -250,7 +250,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
               <View testID="ending-stat-stars" style={st.statCard}>
                 <Icon name="lorc/flat-star" size={18} color={GOLD} />
                 <Text style={st.statValue}>{earnedStars} / {totalPossibleStars}</Text>
-                <Text style={st.statLabel}>Star Shards</Text>
+                <Text style={st.statLabel}>Stars</Text>
               </View>
               <View testID="ending-stat-favorite" style={st.statCard}>
                 <Icon name="lorc/crown" size={18} color={GOLD} />
@@ -269,7 +269,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
             <Animated.View testID="ending-credits-card" style={[st.creditsCard, beatCopyStyle]}>
               <Text style={st.creditsTitle}>NSHAPES · STARFALL VALLEY</Text>
               <Text style={st.creditsLine}>59 Campaign Levels · 64 Armory Weapons · 6 Rescued Friends</Text>
-              <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Trios.</Text>
+              <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Sets.</Text>
             </Animated.View>
           )}
         </ScrollView>

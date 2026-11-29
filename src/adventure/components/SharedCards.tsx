@@ -321,12 +321,12 @@ export const FoeAbilityCard: React.FC<{
   return (
     <View style={[st.abilityBox, style]}>
       {showAvatar ? (
-        <EnemyAvatar enemy={foe} size={26} mood="menacing" lightweight />
+        <EnemyAvatar enemy={foe} size={28} mood="menacing" lightweight />
       ) : (
         <Icon name="lorc/crossed-swords" size={16} color={INK} />
       )}
       <Text style={st.abilityText}>
-        <Text style={st.bold}>{foe.name}: </Text>
+        <Text style={st.bold}>{foe.name}&apos;s Trick: </Text>
         {foe.ability}
       </Text>
     </View>
@@ -343,7 +343,7 @@ export const HazardNotices: React.FC<{ hazards: LevelHazards; testID?: string }>
           <Icon name="lorc/time-bomb" size={20} color={INK} />
           <Text style={st.abilityText}>
             <Text style={st.bold}>Time Bombs: </Text>
-            match a bomb card within {hazards.timeBombs.seconds}s or lose a heart.
+            Match the card with a ticking fuse within {hazards.timeBombs.seconds} seconds, or lose 1 Heart.
           </Text>
         </View>
       )}
@@ -352,7 +352,7 @@ export const HazardNotices: React.FC<{ hazards: LevelHazards; testID?: string }>
           <Icon name="lorc/wolf-trap" size={20} color={INK} />
           <Text style={st.abilityText}>
             <Text style={st.bold}>Snares: </Text>
-            matching a snared card costs a heart. Match the card its arrow points at to defuse it for +8 base damage.
+            Avoid the snared card (matching it costs 1 Heart). Instead, match the card its arrow points at to disarm it for +8 bonus damage.
           </Text>
         </View>
       )}
@@ -365,8 +365,8 @@ export const ShadingSurgeNotice: React.FC = () => (
   <View style={st.surgeBox}>
     <Icon name="lorc/stone-block" size={16} color={TONE.surge} />
     <Text style={st.abilityText}>
-      <Text style={[st.bold, { color: TONE.surge }]}>Shading Surge Active: </Text>
-      Every 45s, shading turns on for 15s and every Set gains +12 base damage and ×1.8!
+      <Text style={[st.bold, { color: TONE.surge }]}>Shading Surge: </Text>
+      Every 45 seconds, card shading (solid, striped, or outlined) turns on for 15 seconds — every Set deals +12 damage and ×1.8 multiplier!
     </Text>
   </View>
 );

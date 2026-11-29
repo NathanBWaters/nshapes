@@ -585,8 +585,12 @@ export type ChallengeDef =
   | { kind: 'surgeSets'; n: number }
   /** Sets where all three cards are a specific color (e.g. all-red Sets) */
   | { kind: 'colorSets'; color: Card['color']; n: number }
+  /** Sets where all three cards share a specific shape (e.g. all-bolt Sets), optionally back-to-back */
+  | { kind: 'shapeSets'; shape: Card['shape']; n: number; consecutive?: boolean }
   /** Sets where all three cards share the same color */
   | { kind: 'sameColorSets'; n: number }
+  /** Sets where all three cards carry different numbers (1, 2, and 3) */
+  | { kind: 'diffNumberSets'; n: number }
   /** Sets where every active trait is all-different across the three cards */
   | { kind: 'allDiffSets'; n: number };
 
@@ -1487,6 +1491,11 @@ export interface RunState {
 
   // Counters for challenges, results & bounties
   colorSets: Record<Card['color'], number>;
+  shapeSets?: Record<Card['shape'], number>;
+  /** Current unbroken streak of matching a specific shape (resets on other Sets or mistakes) */
+  shapeSetStreak?: Record<Card['shape'], number>;
+  /** Best unbroken streak of matching a specific shape this fight */
+  maxShapeSetStreak?: Record<Card['shape'], number>;
   trapsDefused: number;
   trapsSprung: number;
   explosionsTriggered: number;

@@ -39,6 +39,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
       transparent={transparent}
       animationType="none"
       statusBarTranslucent={statusBarTranslucent}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right', 'portrait-upside-down']}
       onRequestClose={interactive ? onRequestClose : undefined}
       testID={testID}
     >

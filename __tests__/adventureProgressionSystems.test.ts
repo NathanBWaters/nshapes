@@ -552,7 +552,7 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     expect(b.save.armory.filter(id => id === 'blast-powder')).toHaveLength(1);
     expect(weaponLevel(b.save, 'blast-powder')).toBe(2);
     expect(b.unlocks.find(u => u.kind === 'weapon')).toMatchObject({ id: 'blast-powder', level: 2 });
-    expect(getArmoryWeapon('blast-powder', weaponBuilds(b.save))!.effects.explosionChance).toBe(22);
+    expect(getArmoryWeapon('blast-powder', weaponBuilds(b.save))!.effects.explosionChance).toBe(24);
     expect(refundableCoins(b.save)).toBe(0);
 
     const reloaded = reconcileUnlocks(reconcileUnlocks(b.save));
@@ -568,12 +568,12 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     expect(5000 - save.coins).toBe(60 + 150 + 320 + 600);
     expect(canTune(save, 'blast-powder', 'explosionChance')).toBe(false);
     const w = getArmoryWeapon('blast-powder', weaponBuilds(save))!;
-    // Level 2: 22% blast ×1.5 = 33; damage per card untouched (1 + 0.5 = 1.5)
-    expect(w.effects.explosionChance).toBe(33);
+    // Level 2: 24% blast ×1.5 = 36; damage per card untouched (1 + 0.5 = 1.5)
+    expect(w.effects.explosionChance).toBe(36);
     expect(w.effects.explosionDamage).toBe(1.5);
     const third = sourcesOf('blast-powder')[2];
     const leveled = earn(save, third.level.id, third.star).save;
-    expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionChance).toBe(39);
+    expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionChance).toBe(42);
     expect(tuningSpent(save, 'blast-powder')).toBe(1130);
     expect(refundAllCamp(save).coins).toBe(5000);
   });

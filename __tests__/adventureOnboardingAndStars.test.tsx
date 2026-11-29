@@ -217,12 +217,12 @@ describe('Adventure first minutes: show, then say', () => {
     expect(threeTrait!.pills).toHaveLength(3);
   });
 
-  it('walks 1-1 through one idea at a time: same color, same shape, nothing in common, then your turn', () => {
+  it('walks 1-1 by highlighting Set 1 immediately, then stepping back on Sets 2–3 unless 15s quiet', () => {
     const level = getLevel('1-1');
     let run = createRun(level, createNewSave(), { seed: 42 });
     const lit = (g: ReturnType<typeof computeLiveGuidance>) => run.board.filter(c => g!.glowIds.includes(c.id));
 
-    // Step 1: three cards of one colour are lit, the rest dimmed, and the words name BOTH traits
+    // Step 1: three cards of one colour are lit, the rest dimmed, and the words name BOTH features plainly
     const step1 = computeLiveGuidance(run)!;
     expect(step1.kind).toBe('lesson');
     expect(step1.glowIds).toHaveLength(3);
@@ -230,38 +230,41 @@ describe('Adventure first minutes: show, then say', () => {
     const color = lit(step1)[0].color;
     const colorWord = color === 'red' ? 'orange' : color === 'green' ? 'blue' : 'pink';
     expect(lit(step1).every(c => c.color === color)).toBe(true);
-    expect(step1.message).toBe(`Meow! Tap these 3: all ${colorWord}, 3 shapes!`);
+    expect(step1.message).toBe(`Meow! Tap these 3: all ${colorWord}, all different shapes!`);
     // (as they tap, the line counts down)
     expect(computeLiveGuidance(run, { selectedCount: 2 })!.message).toBe('One more!');
 
-    // The Set lands: praise, and nothing is pointed at until the next cards are dealt
+    // The Set lands: praise names damage clearly, and nothing is pointed at until the next cards are dealt
     const first = lit(step1);
     const landing = runReducer(run, { type: 'MATCH', cards: first, rewards: first.map(baseCardReward) });
     const praise = computeLiveGuidance(landing)!;
-    expect(praise.message).toBe('That is a Set!');
+    expect(praise.message).toBe('That is a Set! Every match deals damage!');
     expect(praise.glowIds).toHaveLength(0);
     run = runReducer(landing, { type: 'REPLACE', ids: first.map(c => c.id) });
 
-    // Step 2: three cards of one shape
+    // Step 2: player's turn! No automatic highlight at 0s quiet; plain-English rule prompt only
     const step2 = computeLiveGuidance(run)!;
-    expect(step2.glowIds).toHaveLength(3);
-    const shape = lit(step2)[0].shape;
-    expect(lit(step2).every(c => c.shape === shape)).toBe(true);
-    expect(step2.message).toMatch(/^Now these 3: all (triangles|circles|bolts), 3 colors!$/);
-    run = score(run, lit(step2));
+    expect(step2.glowIds).toHaveLength(0);
+    expect(step2.dimIds).toHaveLength(0);
+    expect(step2.message).toBe('Your turn! Match 3 cards: each feature all same or all different.');
+    // After 14s quiet still no auto-highlight; at 15s rescue brings back a 3-card highlight
+    expect(computeLiveGuidance(wait(run, 14))!.glowIds).toHaveLength(0);
+    const step2Rescue = computeLiveGuidance(wait(run, 15))!;
+    expect(step2Rescue.kind).toBe('rescue');
+    expect(step2Rescue.glowIds).toHaveLength(3);
+    run = score(run, allSets(run.board, run.attributes)[0]);
 
-    // Step 3: three cards with nothing in common
+    // Step 3: still no automatic highlight immediately; encourages all-different Sets too
     const step3 = computeLiveGuidance(run)!;
-    expect(step3.message).toBe('And these 3: 3 colors & 3 shapes!');
-    expect(new Set(lit(step3).map(c => c.color)).size).toBe(3);
-    expect(new Set(lit(step3).map(c => c.shape)).size).toBe(3);
-    run = score(run, lit(step3));
+    expect(step3.glowIds).toHaveLength(0);
+    expect(step3.message).toBe('Nice! All different shapes & colors works too — find another!');
+    run = score(run, allSets(run.board, run.attributes)[0]);
 
-    // Step 4: their turn. Nothing is lit, and the rule is said once, plainly.
+    // Step 4: their turn with cheers
     const turn = computeLiveGuidance(run)!;
     expect(turn.glowIds).toHaveLength(0);
     expect(turn.dimIds).toHaveLength(0);
-    expect(turn.message).toBe('Your turn! Each trait: all same, or all different.');
+    expect(turn.kind).toBe('cheer');
 
     // Two cards held: the companion names the card that finishes the Set
     const triple = allSets(run.board, run.attributes)[0];
@@ -269,7 +272,7 @@ describe('Adventure first minutes: show, then say', () => {
     expect(held.kind).toBe('pair');
     expect(held.message).toMatch(/^Find an? (orange|blue|pink) (triangle|circle|bolt)!$/);
 
-    // A wrong pick: why, in the cards' words, the checks per trait, and a Set to try
+    // A wrong pick: why, in the cards' words, the checks per feature, and a Set to try
     const wrong = [triple[0], triple[1], run.board.find(c => !triple.includes(c))!];
     const note = explainInvalidPick(wrong, run.attributes, run.fighter);
     const mistake = computeLiveGuidance(run, { mistakeNote: note, mistakeCards: wrong })!;
@@ -278,63 +281,71 @@ describe('Adventure first minutes: show, then say', () => {
     expect(mistake.glowIds).toHaveLength(3);
     expect(mistake.pills!.some(p => p.status === 'fail')).toBe(true);
 
-    // The last Sets: cheering
+    // The last Set: cheering
     run = score(run, triple);
     expect(computeLiveGuidance(run)!.message).toBe('Purr-fect! One more Set wins it!');
   });
 
-  it('never leaves a new player stuck: a quiet board lights a Set one card at a time', () => {
+  it('helps beginners on 1-1..1-4 (15s on 1-1, max 2 assists on 1-4) and stops automatic stuck-hints from 1-5 onward', () => {
     expect(assistStepsFor(getLevel('1-1'))).toEqual(ASSIST_RULES.firstLevel);
+    expect(ASSIST_RULES.firstLevel[0]).toBe(15);
     expect(assistStepsFor(getLevel('1-2'))).toEqual(ASSIST_RULES.twoTraits);
-    expect(assistStepsFor(getLevel('1-5'))).toEqual(ASSIST_RULES.threeTraits);
-    expect(assistStepsFor(getLevel('2-1'))).toEqual(ASSIST_RULES.secondWorld);
-    // [OB-11] 3-1 has a gentle 28s safety net for Shading Surge onboarding; 3-2+ stays hands-off until 3-loss nudge.
-    expect(assistStepsFor(getLevel('3-1'))).toEqual(THIRD_WORLD_INTRO_ASSIST_STEPS);
-    expect(assistStepsFor(getLevel('3-2'))).toBeNull();
+    expect(assistStepsFor(getLevel('1-4'))).toEqual(ASSIST_RULES.twoTraits);
+    expect(assistStepsFor(getLevel('1-5'))).toEqual([]);
+    expect(assistStepsFor(getLevel('2-1'))).toEqual([]);
+    expect(assistStepsFor(getLevel('3-1'))).toEqual([]);
+    expect(assistStepsFor(getLevel('3-2'))).toEqual([]);
     expect(assistStepsFor(PRACTICE_LEVELS[0])).toBeNull();
-    expect(assistCardsFor(getLevel('1-5'), 11_000)).toBe(0);
-    expect(assistCardsFor(getLevel('1-5'), 12_000)).toBe(1);
-    expect(assistCardsFor(getLevel('1-5'), 60_000)).toBe(3);
-    expect(assistCardsFor(getLevel('2-1'), 600_000)).toBe(2);
+    expect(assistCardsFor(getLevel('1-1'), 14_000)).toBe(0);
+    expect(assistCardsFor(getLevel('1-1'), 15_000)).toBe(1);
+    expect(assistCardsFor(getLevel('1-2'), 9_000)).toBe(0);
+    expect(assistCardsFor(getLevel('1-2'), 10_000)).toBe(1);
+    expect(assistCardsFor(getLevel('1-2'), 22_000)).toBe(3);
+    expect(assistCardsFor(getLevel('1-5'), 60_000)).toBe(0);
+    expect(assistCardsFor(getLevel('2-1'), 600_000)).toBe(0);
 
-    // 1-5, three traits on twelve cards: lights an example Set for Number with trait pills, then help as the seconds pass
+    // 1-5, three features on twelve cards: lights an example Set for Number with feature pills, then stays hands-off after seenIntro
     const level = getLevel('1-5');
     const save = createSaveBefore('1-5');
-    let run = createRun(level, save, { seed: 9 });
+    const run = createRun(level, save, { seed: 9 });
     const open15 = computeLiveGuidance(run)!;
     expect(open15.kind).toBe('lesson');
     expect(open15.message).toBe(MECHANICS[level.introduces].coach);
     expect(open15.pills).toHaveLength(3);
 
-    const [t1, t2, t3] = ASSIST_RULES.threeTraits;
-    const [twoT1] = ASSIST_RULES.twoTraits;
-    const quietBefore13 = wait(createRun(getLevel('1-3'), createSaveBefore('1-3'), { seed: 9 }), twoT1 - 1);
-    expect(computeLiveGuidance(quietBefore13, { seenIntro: true })).toBeNull();
-    run = wait(run, t1 - 1);
-    expect(computeLiveGuidance(run, { seenIntro: true })!.kind).toBe('lesson');
-    run = wait(run, 1);
-    const one = computeLiveGuidance(run, { seenIntro: true })!;
+    const [twoT1, twoT2, twoT3] = ASSIST_RULES.twoTraits;
+    let run13 = createRun(getLevel('1-3'), createSaveBefore('1-3'), { seed: 9 });
+    expect(computeLiveGuidance(wait(run13, twoT1 - 1), { seenIntro: true })).toBeNull();
+    run13 = wait(run13, twoT1);
+    const one = computeLiveGuidance(run13, { seenIntro: true })!;
     expect(one.kind).toBe('rescue');
     expect(one.glowIds).toHaveLength(1);
     expect(one.message).toBe('Stuck? Start with this one.');
-    run = wait(run, t2 - t1);
-    const two = computeLiveGuidance(run, { seenIntro: true })!;
+    run13 = wait(run13, twoT2 - twoT1);
+    const two = computeLiveGuidance(run13, { seenIntro: true })!;
     expect(two.glowIds).toHaveLength(2);
     expect(two.glowIds).toContain(one.glowIds[0]);
-    run = wait(run, t3 - t2);
-    const three = computeLiveGuidance(run, { seenIntro: true })!;
+    run13 = wait(run13, twoT3 - twoT2);
+    const three = computeLiveGuidance(run13, { seenIntro: true })!;
     expect(three.glowIds).toHaveLength(3);
     // What is lit really is a Set
-    const litCards = run.board.filter(c => three.glowIds.includes(c.id));
-    expect(allSets(litCards, run.attributes)).toHaveLength(1);
+    const litCards = run13.board.filter(c => three.glowIds.includes(c.id));
+    expect(allSets(litCards, run13.attributes)).toHaveLength(1);
     expect(three.pills!.every(p => p.status === 'pass')).toBe(true);
 
     // A foe that switches auto-hints off switches this off too
-    expect(computeLiveGuidance(run, { seenIntro: true, noAssist: true })).toBeNull();
+    expect(computeLiveGuidance(run13, { seenIntro: true, noAssist: true })).toBeNull();
 
     // Making a Set starts the count again
-    run = score(run, litCards);
-    expect(computeLiveGuidance(run, { seenIntro: true })).toBeNull();
+    run13 = score(run13, litCards);
+    expect(computeLiveGuidance(run13, { seenIntro: true })).toBeNull();
+
+    // 1-4 caps automatic stuck-hints at 2 per battle
+    const quiet14 = wait(createRun(getLevel('1-4'), createSaveBefore('1-4'), { seed: 9 }), twoT1);
+    expect(computeLiveGuidance(quiet14, { seenIntro: true, assistsUsed: 1 })!.kind).toBe('rescue');
+    expect(computeLiveGuidance(quiet14, { seenIntro: true, assistsUsed: 2 })).toBeNull();
+    // 1-5 keeps its Number intro lesson until matched, with no automatic rescue hints afterward
+    expect(computeLiveGuidance(wait(run, 30), { seenIntro: true })!.kind).toBe('lesson');
   });
 
   it('points at a Set that helps the level’s ★★★ challenge when the board has one', () => {
@@ -369,9 +380,11 @@ describe('Adventure first minutes: show, then say', () => {
     // The foe survived on a sliver of health: the results line says how close it was
     const survived = { ...run, status: 'won' as const, endReason: 'survived' as const, foeHp: 4, movesLeft: 0 };
     expect(companionResultsLine(level, survived, computeStars(survived), false)).toBe(`So close! ${run.foeName} had just 4 HP left.`);
-    // Nowhere near: the fighter's usual line
+    // Nowhere near: the fighter's usual line (with {foe} filled in with the enemy's actual name)
     const far = { ...survived, foeHp: run.foeMaxHp - 3 };
-    expect(companionResultsLine(level, far, computeStars(far), false)).toBe(companionVoice('Orange Tabby').win1);
+    expect(companionResultsLine(level, far, computeStars(far), false)).toBe(
+      companionVoice('Orange Tabby').win1.replace('{foe}', run.foeName)
+    );
   });
 
   it('the fighter remarks on how the fight is going, most important first', () => {
@@ -425,7 +438,7 @@ describe('Adventure first minutes: show, then say', () => {
     const rows12 = explainStarBreakdown(lvl12, run12, stars12);
     expect(rows12[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
     expect(rows12[1]).toMatchObject({ star: 2, earned: true, reason: 'Knocked out!' });
-    expect(rows12[2]).toMatchObject({ star: 3, earned: false, reason: '1/2 done' });
+    expect(rows12[2]).toMatchObject({ star: 3, earned: false, reason: '1/2 all-orange Sets' });
 
     const lvl17 = getLevel('1-7');
     const run17 = {
@@ -438,8 +451,8 @@ describe('Adventure first minutes: show, then say', () => {
     };
     const rows17 = explainStarBreakdown(lvl17, run17, computeStars(run17));
     expect(rows17[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
-    expect(rows17[1]).toMatchObject({ star: 2, earned: false, reason: '6 HP left' });
-    expect(rows17[2]).toMatchObject({ star: 3, earned: false, reason: 'Goal met — need ★★ KO too' });
+    expect(rows17[1]).toMatchObject({ star: 2, earned: false, reason: `Knock out ${run17.foeName} (6 HP left)` });
+    expect(rows17[2]).toMatchObject({ star: 3, earned: false, reason: `12/12 done — also knock out ${run17.foeName} for ★★★` });
 
     const run17Loss = {
       ...createRun(lvl17, save, { seed: 11 }),
@@ -451,15 +464,14 @@ describe('Adventure first minutes: show, then say', () => {
     };
     const rowsLoss = explainStarBreakdown(lvl17, run17Loss, computeStars(run17Loss));
     expect(rowsLoss[0]).toMatchObject({ star: 1, earned: false, reason: 'Out of moves' });
-    expect(rowsLoss[1]).toMatchObject({ star: 2, earned: false, reason: '18 HP left' });
+    expect(rowsLoss[1]).toMatchObject({ star: 2, earned: false, reason: `Knock out ${run17Loss.foeName} (18 HP left)` });
     expect(rowsLoss[2]).toMatchObject({ star: 3, earned: false, reason: 'Best hit 3 (need 12+)' });
   });
 
-  it('shows damage numbers and passives only once the game has introduced them', () => {
+  it('shows damage numbers from 1-1 onward and passives once the game has introduced them', () => {
     const save = createNewSave();
-    expect(shouldShowDamageNumbers(getLevel('1-1'), save)).toBe(false);
-    expect(shouldShowDamageNumbers(getLevel('1-3'), save)).toBe(false);
-    // [OB-11] Damage numbers debut on 1-4 (Boom Practice) so 1-7 focuses cleanly on Skill Trees
+    expect(shouldShowDamageNumbers(getLevel('1-1'), save)).toBe(true);
+    expect(shouldShowDamageNumbers(getLevel('1-3'), save)).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-4'), save)).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-7'), save)).toBe(true);
 
@@ -468,11 +480,12 @@ describe('Adventure first minutes: show, then say', () => {
     expect(shouldShowPassiveHud(getLevel('1-5'), save)).toBe(true);
   });
 
-  it('tells the story in three short beats and greets the map in one line', () => {
+  it('tells the story in three short plain-English beats and greets the map in one line', () => {
     expect(STORY.welcome.map(b => b.scene)).toEqual(['abduction', 'keys', 'hero']);
     for (const beat of STORY.welcome) {
-      expect(beat.title.length).toBeLessThanOrEqual(34);
-      expect(beat.body.length).toBeLessThanOrEqual(80);
+      expect(beat.title.length).toBeLessThanOrEqual(45);
+      expect(beat.body.length).toBeLessThanOrEqual(110);
+      expect(beat.body).not.toMatch(/Star Shards/i);
     }
     const fresh = createNewSave();
     expect(companionMapGreeting(fresh, MAIN_LEVELS[0], 0, false)).toBe('Meow! Dozy Bunny is blocking the road. Let’s go save our friends!');
@@ -517,7 +530,7 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByTestId('run-stage')).toBeTruthy();
     expect(screen.queryByTestId('run-foe-taunt')).toBeNull();
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
-    expect(screen.getByText(/^Meow! Tap these 3: all (orange|blue|pink), 3 shapes!$/)).toBeTruthy();
+    expect(screen.getByText(/^Meow! Tap these 3: all (orange|blue|pink), all different shapes!$/)).toBeTruthy();
   });
 
   it('Skip jumps from the story to the first fight', () => {
@@ -581,22 +594,25 @@ describe('Adventure first minutes: the screens', () => {
     expect(other.queryByTestId('preview-lesson-camp')).toBeNull();
   });
 
-  it('keeps gear management off the preview until the game has taught it', () => {
+  it('keeps gear management off the preview until the player has choices to make (>3 weapons or extra fighters)', () => {
     const noop = () => {};
     const props = { onClose: noop, onPlay: noop, onSelectFighter: noop, onSelectCharm: noop, onShowMechanic: noop };
     // 1-2: one weapon, nothing to choose. It simply comes along.
     const early = render(wrap(<LevelPreview {...props} level={getLevel('1-2')} save={createSaveBefore('1-2')} />));
     expect(early.getByTestId('preview-bringing')).toBeTruthy();
     expect(early.queryByTestId('preview-charm-slots')).toBeNull();
+    expect(early.queryByTestId('preview-tab-loadout')).toBeNull();
     expect(early.queryByTestId('preview-passives')).toBeNull();
     early.unmount();
-    // 1-4 teaches charms: the picker arrives with it
-    const charms = render(wrap(<LevelPreview {...props} level={getLevel('1-4')} save={createSaveBefore('1-4')} />));
-    expect(charms.getByTestId('preview-charm-slots')).toBeTruthy();
-    expect(charms.queryByTestId('preview-bringing')).toBeNull();
-    charms.unmount();
-    // 1-5 brings a second fighter: passives appear
+    // 1-4: 3 weapons fill all 3 slots automatically — still calm auto-equipped strip, no Weapon Belt tab clutter yet
+    const threeWeapons = render(wrap(<LevelPreview {...props} level={getLevel('1-4')} save={createSaveBefore('1-4')} />));
+    expect(threeWeapons.getByTestId('preview-bringing')).toBeTruthy();
+    expect(threeWeapons.queryByTestId('preview-tab-loadout')).toBeNull();
+    threeWeapons.unmount();
+    // 1-5: 4th weapon (Mending Charm from 1-4) unlocks real choices — Weapon Belt tab, slots, and passives appear
     const later = render(wrap(<LevelPreview {...props} level={getLevel('1-5')} save={createSaveBefore('1-5')} />));
+    expect(later.getByTestId('preview-tab-loadout')).toBeTruthy();
+    expect(later.getByTestId('preview-charm-slots')).toBeTruthy();
     expect(later.getByTestId('preview-passives')).toBeTruthy();
   });
 
@@ -634,14 +650,14 @@ describe('Adventure first minutes: the screens', () => {
     const props = { onSelectAdventure: noop, onSelectFreeplay: noop, onSelectOptions: noop };
     const fresh = render(wrap(<MainMenu {...props} />));
     expect(fresh.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Play');
-    expect(fresh.getByText('A star fell. The critters went wild.')).toBeTruthy();
+    expect(fresh.getByText('Match shapes & colors to rescue your friends!')).toBeTruthy();
     fresh.unmount();
 
     const save = createSaveBefore('1-5');
     writeAdventureSave(save);
     const back = render(wrap(<MainMenu {...props} />));
     expect(back.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Continue');
-    expect(back.getByText(/^1-5 · Nutkin is waiting\s+★ 12$/)).toBeTruthy();
+    expect(back.getByText(/^Battle 5 · vs Nutkin\s+★ 12$/)).toBeTruthy();
   });
 
   it('the results screen keeps what to do next in reach, with the next foe on the button', () => {
@@ -666,14 +682,14 @@ describe('Adventure first minutes: the screens', () => {
     ));
     expect(screen.getByTestId('results-companion-bubble')).toBeTruthy();
     expect(screen.getByTestId('results-star-breakdown')).toBeTruthy();
-    expect(screen.getByTestId('results-shards').props.children).toBe('All 3 star shards won back!');
+    expect(screen.getByTestId('results-shards').props.children).toBe('All 3 Stars won!');
     expect(screen.getByTestId('results-actions')).toBeTruthy();
-    expect(screen.getByText(`NEXT: ${getLevel('1-3').name}`)).toBeTruthy();
+    expect(screen.getByText('NEXT: Battle 3 · vs Clover Frog')).toBeTruthy();
     expect(screen.getByText(`New: ${MECHANICS[getLevel('1-3').introduces].title}`)).toBeTruthy();
     fireEvent.press(screen.getByTestId('results-next'));
     expect(onNext).toHaveBeenCalledTimes(1);
-    // Early on, the numbers that have not been introduced stay away
-    expect(screen.queryByTestId('results-sets')).toBeNull();
+    // Damage stats show from early battles without any legacy Power meter
+    expect(screen.getByTestId('results-sets')).toBeTruthy();
     expect(screen.queryByTestId('results-power')).toBeNull();
   });
 

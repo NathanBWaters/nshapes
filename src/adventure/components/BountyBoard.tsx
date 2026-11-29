@@ -49,7 +49,7 @@ const TABS: readonly { id: BountyTab; label: string }[] = [
   { id: 'open', label: 'Open' },
   { id: 'equipped', label: 'Equipped' },
   { id: 'weapons', label: 'Weapons' },
-  { id: 'evos', label: 'Evos' },
+  { id: 'evos', label: 'Evolutions' },
   { id: 'by_weapon', label: 'By Weapon' },
   { id: 'done', label: 'Done' },
 ];
@@ -310,7 +310,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       const rewardArc = b.rewardArcanaId ? getArcana(b.rewardArcanaId) : undefined;
 
       const canEquipCta = Boolean(!done && b.requiresWeapon && !isOnBelt && (onEquipWeapon || onSwapWeapon || onJumpToArmory));
-      const scopeLabel = b.scope === 'single_fight' ? '1 FIGHT' : b.scope === 'save' ? 'CAREER' : 'CUMULATIVE';
+      const scopeLabel = b.scope === 'single_fight' ? 'IN ONE BATTLE' : 'OVER TIME';
       const barLabel = b.scope === 'single_fight' && !done && cur > 0 ? `Best ${cur} / ${b.target}` : `${cur} / ${b.target}`;
 
       const cardContent = (
@@ -408,7 +408,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                   </View>
                 ) : b.tier > 0 ? (
                   <View style={st.tierTag}>
-                    <Text style={st.tierText}>T{b.tier}</Text>
+                    <Text style={st.tierText}>Tier {b.tier}</Text>
                   </View>
                 ) : null}
               </View>
@@ -429,7 +429,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
               <View style={[st.rewardStrip, st.rewardStripWeapon, done && st.chipDone]}>
                 <WeaponAvatar weapon={rewardW} size={20} />
                 <Text style={[st.rewardStripText, done && { color: TONE.spent }]} numberOfLines={1}>
-                  {rewardWOwned ? `Lv Up: ${rewardW.name}` : `Unlocks Weapon: ${rewardW.name}`}
+                  {rewardWOwned ? `Level Up: ${rewardW.name}` : `Unlocks Weapon: ${rewardW.name}`}
                 </Text>
               </View>
             )}
@@ -567,6 +567,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
         <CoinPill coins={save.coins} />
       </View>
 
+      {(ownedOpenBounties.length >= 8 || completedCount >= 8 || query.length > 0 || tab !== 'open') && (
       <View style={st.commandBar}>
         <View style={st.searchRow}>
           <Icon name="lorc/magnifying-glass" size={14} color={TONE.spent} />
@@ -617,6 +618,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           })}
         </ScrollView>
       </View>
+      )}
 
       {/* Layer 2 & 3: Virtualized FlatList */}
       {tab === 'by_weapon' ? (

@@ -42,18 +42,22 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
                 <View style={styles.header}>
       <View style={styles.statsRow}>
         <TouchableOpacity
+          testID="freeplay-menu-btn"
           style={styles.exitButton}
           onPress={onExit}
+          accessibilityRole="button"
+          accessibilityLabel="Back to Main Menu"
         >
-          <Text style={styles.exitButtonText}>Exit</Text>
+          <Icon name="ui/back-arrow" size={16} color={COLORS.deepOnyx} noShadow />
+          <Text style={styles.exitButtonText}>Menu</Text>
         </TouchableOpacity>
 
         {/* Free Play fighter portrait */}
         <FighterAvatar
           character={character}
           size={34}
-          health={playerStats.health}
-          maxHealth={playerStats.maxHealth}
+          health={3}
+          maxHealth={3}
           mood={fighterMood}
           reaction={fighterReaction}
           streak={fighterStreak}
@@ -66,18 +70,8 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
           <Text style={styles.modeBadgeText}>Free Play</Text>
         </View>
 
-        <View style={styles.statItem}>
-          <Text style={styles.heartIcon}>♥</Text>
-          <Text style={styles.statValue}>
-            {playerStats.health}/{playerStats.maxHealth}
-          </Text>
-        </View>
-
-        <View style={styles.statItem}>
-          <Text style={styles.levelText}>Lv{playerStats.level}</Text>
-        </View>
-
         <TouchableOpacity
+          testID="freeplay-hint-btn"
           style={[
             styles.hintButton,
             playerStats.hints > 0 ? styles.hintButtonEnabled : styles.hintButtonDisabled,
@@ -85,10 +79,12 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
           ]}
           onPress={hasActiveHint ? onClearHint : onHintPress}
           disabled={playerStats.hints <= 0 && !hasActiveHint}
+          accessibilityRole="button"
+          accessibilityLabel={hasActiveHint ? 'Hide hint' : `Hint, ${playerStats.hints} left`}
         >
-          <Text style={styles.hintIcon}>?</Text>
+          <Icon name="lorc/light-bulb" size={14} color={COLORS.slateCharcoal} noShadow />
           <Text style={styles.hintCount}>
-            {hasActiveHint ? 'x' : playerStats.hints}
+            {hasActiveHint ? 'Hide' : `Hint (${playerStats.hints})`}
           </Text>
         </TouchableOpacity>
 
@@ -150,18 +146,23 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   exitButton: {
-    backgroundColor: COLORS.slateCharcoal,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.canvasWhite,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
+    minHeight: 38,
     borderRadius: RADIUS.button,
-    borderWidth: 1,
-    borderColor: COLORS.deepOnyx,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: COLORS.slateCharcoal,
   },
   exitButtonText: {
-    color: COLORS.canvasWhite,
-    fontWeight: '600',
-    fontSize: 12,
-    textTransform: 'uppercase',
+    color: COLORS.deepOnyx,
+    fontWeight: '800',
+    fontSize: 13,
+    letterSpacing: 0.4,
   },
   modeBadge: {
     backgroundColor: COLORS.logicTeal,
@@ -188,20 +189,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.slateCharcoal,
   },
-  heartIcon: {
-    color: COLORS.impactRed,
-    fontSize: 12,
-  },
   statValue: {
     color: COLORS.slateCharcoal,
     fontSize: 12,
     fontWeight: '600',
-    fontFamily: MONO_FONT,
-  },
-  levelText: {
-    color: COLORS.logicTeal,
-    fontSize: 12,
-    fontWeight: '700',
     fontFamily: MONO_FONT,
   },
   matchLabel: {
@@ -213,11 +204,13 @@ const styles = StyleSheet.create({
   hintButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 6,
+    minHeight: 36,
     borderRadius: RADIUS.button,
-    gap: 2,
-    borderWidth: 1,
+    gap: 4,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: COLORS.slateCharcoal,
   },
   hintButtonEnabled: {
@@ -225,19 +218,14 @@ const styles = StyleSheet.create({
   },
   hintButtonDisabled: {
     backgroundColor: COLORS.paperBeige,
+    opacity: 0.55,
   },
   hintButtonActive: {
     backgroundColor: COLORS.impactOrange,
   },
-  hintIcon: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.slateCharcoal,
-  },
   hintCount: {
     fontSize: 12,
-    fontWeight: '600',
-    fontFamily: MONO_FONT,
+    fontWeight: '800',
     color: COLORS.slateCharcoal,
   },
   funGroup: {

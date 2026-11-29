@@ -189,7 +189,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             <View testID="defeat-closest-bar" style={st.progressBox}>
               <View style={st.progressHead}>
                 <Text style={st.progressLabel}>
-                  {result.isClosestYet ? 'CLOSEST YET!' : 'PROGRESS TOWARD KO'}
+                  {result.isClosestYet ? 'CLOSEST YET!' : 'ENEMY HEALTH DEALT'}
                 </Text>
                 <Text style={st.progressPct}>
                   {dealtPct}% dealt{bestDealtPct > dealtPct ? ` · best ${bestDealtPct}%` : ''}
@@ -265,7 +265,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                   Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}
                 </Text>
                 <Text style={st.tailwindSub}>
-                  +2♥, +20% time/moves, 25% slower Parries (clears road at {TAILWIND_STAR_CAP}★)
+                  Easier mode: +2 Hearts, extra time &amp; matches, slower enemy attacks (earns up to {TAILWIND_STAR_CAP}★)
                 </Text>
               </View>
               <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>

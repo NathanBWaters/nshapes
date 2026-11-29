@@ -708,7 +708,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     <View style={styles.labelCol}>
                       <Text style={styles.settingText}>Colorblind Mode</Text>
                       <Text style={styles.settingSubtext}>
-                        High-visibility O/B/P &amp; W/M/D card badges
+                        Adds letter labels (O/B/P) on cards to tell colors apart
                       </Text>
                     </View>
                   </View>
@@ -789,7 +789,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       testID="options-text-size-sample"
                       style={[styles.settingSubtext, { fontSize: Math.round(11 * textScale) }]}
                     >
-                      Sample: Match 3 cards to fire your loadout!
+                      Sample: Match 3 cards to fire your weapons!
                     </Text>
                   </View>
                 </View>

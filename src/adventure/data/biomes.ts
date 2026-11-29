@@ -4,7 +4,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'meadow',
     name: 'Sunny Meadow',
-    subtitle: 'Where the first shards fell',
+    subtitle: 'Where your adventure begins',
     starGate: 0,
     colors: {
       sky: '#E8F6E3',

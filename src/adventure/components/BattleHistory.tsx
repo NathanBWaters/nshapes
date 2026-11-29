@@ -115,7 +115,7 @@ const BattleHistory: React.FC<Props> = ({ history, now, onRateBattle }) => {
       <View style={st.totals} testID="history-totals">
         <Total label="Battles" value={totals.battles} />
         <Total label="Knockouts" value={totals.wins} />
-        <Total label="Best dmg / min" value={totals.bestDpm} hot />
+        <Total label="Best Damage / Min" value={totals.bestDpm} hot />
         <Total label="Biggest hit" value={totals.biggestHit} />
       </View>
 
@@ -272,7 +272,7 @@ const BattleHistory: React.FC<Props> = ({ history, now, onRateBattle }) => {
                   <Fact label="Damage" value={b.damage.toLocaleString()} />
                   <Fact label="Biggest hit" value={`${b.biggestHit}`} />
                   {(b.peakBaseDamage ?? 0) > 0 && (
-                    <Fact testID="history-peak-base" label="Peak base" value={`${Math.round(b.peakBaseDamage!)}`} />
+                    <Fact testID="history-peak-base" label="Best Base Hit" value={`${Math.round(b.peakBaseDamage!)}`} />
                   )}
                   <Fact label="Sets" value={`${b.sets}`} />
                   <Fact label="Mistakes" value={`${b.mistakes}`} />

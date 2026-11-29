@@ -189,14 +189,14 @@ type V = Record<string, number>;
 const STAT_TEXT: Record<string, (v: V) => Text> = {
   'blast-powder': v => ({
     description: `${pct(v.explosionChance)} chance per Set to blast the cards next to it. Each blasted card deals ${num(2 + v.explosionDamage)} damage.`,
-    shortDescription: `${pct(v.explosionChance)} blast, ${num(2 + v.explosionDamage)} dmg per card`,
+    shortDescription: `${pct(v.explosionChance)} blast, ${num(2 + v.explosionDamage)} damage per card`,
   }),
   'oracle-eye': v => ({
     description: `Idle Radar: after ${ORACLE_WAIT_S}s without a Set, ${pct(v.autoHintChance)} chance to point out a card of a Set. Matching a hinted Set refunds +${num(v.refund)}s on the clock.`,
     shortDescription: `${ORACLE_WAIT_S}s auto-hint (${pct(v.autoHintChance)}); hinted Sets +${num(v.refund)}s`,
   }),
   'mystic-sight': v => ({
-    description: `2-Card Precision Sniper: ${pct(v.autoHintChance)} auto-hint chance (${pct(v.enhancedHintChance)} point out 2 cards). Hinted Sets deal +${num(v.snipe)} base, and every ${MYSTIC_EVERY}rd hinted Set primes ×1.25 next Set.`,
+    description: `2-Card Precision Sniper: ${pct(v.autoHintChance)} auto-hint chance (${pct(v.enhancedHintChance)} point out 2 cards). Hinted Sets deal +${num(v.snipe)} base damage, and every ${MYSTIC_EVERY}rd hinted Set primes ×1.25 next Set.`,
     shortDescription: `${pct(v.enhancedHintChance)} 2-card hints; hinted Sets +${num(v.snipe)} & ×1.25`,
   }),
   'field-stone': v => ({
@@ -209,7 +209,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   }),
   'flint-spark': v => ({
     description: `${pct(v.fireSpreadChance)} chance per Set to ignite adjacent cards. Each burned card deals ${num(2 + v.burnDamage)} damage (carrying your Set's multipliers) and may spread fire.`,
-    shortDescription: `${pct(v.fireSpreadChance)} fire, ${num(2 + v.burnDamage)} dmg per burned card`,
+    shortDescription: `${pct(v.fireSpreadChance)} fire, ${num(2 + v.burnDamage)} damage per burned card`,
   }),
   'second-chance': v => ({
     description: `Safety Cushion: start every fight with ${count(v.graces)} extra ${plural(v.graces, 'grace')}, with a ${pct(v.keepChance)} chance a spent grace is spared and stays ready.`,
@@ -220,12 +220,12 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.graceGainChance)} grace/Set + 1 grace each wave`,
   }),
   'life-vessel': v => ({
-    description: `Pure HP Tank: +${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} in every fight and heals ${count(v.waveHeal)} ${plural(v.waveHeal, 'heart')} at the start of every wave.`,
-    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, heal +${count(v.waveHeal)} each wave`,
+    description: `Pure HP Tank: +${count(v.maxHealth)} max ${plural(v.maxHealth, 'Heart')} in every fight and heals ${count(v.waveHeal)} ${plural(v.waveHeal, 'Heart')} at the start of every wave.`,
+    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'Heart')}, heal +${count(v.waveHeal)} each wave`,
   }),
   'mending-charm': v => ({
-    description: `${pct(v.healingChance)} chance per Set to heal 1 heart. Overhealing at full hearts grants +1 Over-Shield that absorbs your next mistake.`,
-    shortDescription: `${pct(v.healingChance)} heal; overheal grants +1 Over-Shield`,
+    description: `${pct(v.healingChance)} chance per match to heal 1 Heart. At full Hearts, grants a Shield that blocks your next mistake.`,
+    shortDescription: `${pct(v.healingChance)} heal; at full Hearts, grants a Shield`,
   }),
   'crystal-orb': v => ({
     description: `Active Hint Bank: +${count(v.maxHints)} filled hint ${plural(v.maxHints, 'slot')} at fight start. Spending a hint freezes the clock and foe for ${num(v.freeze)}s.`,
@@ -233,7 +233,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   }),
   'seeker-lens': v => ({
     description: `Hint Hoarder: ${pct(v.hintGainChance)} chance per Set to gain a hint. Every unspent hint you hold adds +${num(v.perHint)} base damage to every Set.`,
-    shortDescription: `${pct(v.hintGainChance)} hint; +${num(v.perHint)} dmg per unspent hint held`,
+    shortDescription: `${pct(v.hintGainChance)} hint; +${num(v.perHint)} damage per unspent hint held`,
   }),
   'scholars-tome': v => ({
     description: `Rapid Level-Up Engine: ${pct(v.xpGainChance)} chance per Set for +1 XP and +2 XP every ${WEAPON_CADENCE.SCHOLAR_XP_EVERY}rd Set${v.extraPicks > 0 ? `, plus +${count(v.extraPicks)} extra level-up choice` : ''}.`,
@@ -253,11 +253,11 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   }),
   'prismatic-ray': v => ({
     description: `${pct(v.laserChance)} chance per Set to fire a laser through a row or column. Each card hit deals ${num(4 + v.laserDamage)} damage.`,
-    shortDescription: `${pct(v.laserChance)} laser, ${num(4 + v.laserDamage)} dmg per card`,
+    shortDescription: `${pct(v.laserChance)} laser, ${num(4 + v.laserDamage)} damage per card`,
   }),
   'chaos-shard': v => ({
     description: `${pct(v.ricochetChance)} chance per Set to ricochet into a random card, ${pct(v.ricochetChainChance)} to keep bouncing. Each hit deals ${num(2 + v.ricochetDamage)} damage.`,
-    shortDescription: `${pct(v.ricochetChance)} ricochet, ${num(2 + v.ricochetDamage)} dmg per hit`,
+    shortDescription: `${pct(v.ricochetChance)} ricochet, ${num(2 + v.ricochetDamage)} damage per hit`,
   }),
   'echo-stone': v => ({
     description: `${pct(v.echoChance)} chance per Set to match another Set for you (an echo). Every echo also hits the foe for +${num(v.strike)}.`,
@@ -308,7 +308,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${WISDOM_COIN_PCT}% coins, XP→${pct(v.bridgeChance)} coin, wave openers +8 & ×${num2(v.openerMult)}`,
   }),
   'grace-conduit': v => ({
-    description: `Defensive Retaliator: +${count(v.graces)} starting ${plural(v.graces, 'grace')}. Every grace save has a ${pct(v.bridgeChance)} chance to fire a laser (${num(4 + v.laserDamage)} dmg per card).`,
+    description: `Defensive Retaliator: +${count(v.graces)} starting ${plural(v.graces, 'grace')}. Every grace save has a ${pct(v.bridgeChance)} chance to fire a laser (${num(4 + v.laserDamage)} damage per card).`,
     shortDescription: `+${count(v.graces)} ${plural(v.graces, 'grace')}; saves: ${pct(v.bridgeChance)} laser`,
   }),
   'life-link': v => ({

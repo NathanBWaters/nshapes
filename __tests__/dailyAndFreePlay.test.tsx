@@ -515,7 +515,7 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
         />
       );
       expect(summitSeed.getByTestId('spire-shared-banner')).toHaveTextContent(
-        'Shared Seed #4242 · Badger · A3'
+        'Shared Seed #4242 · Badger · Ascension 3'
       );
       expect(summitSeed.getByTestId('spire-asc-value')).toHaveTextContent('ASCENSION 3');
       summitSeed.unmount();

@@ -154,3 +154,9 @@ Use `fontVariant: ['tabular-nums']` alongside `MONO_FONT` for any live timer, HP
 
 - **Motion Tokens:** All durations, springs, easing curves, hitstop holds, and monotonic `×0.7` combat shakes live in `src/utils/motion.ts` (never raw magic numbers). Every animation change follows the `motion-loop` before/after capture workflow.
 - **Audio Gateway:** All sound effects and adaptive music route through `src/audio/` and `src/audio/chip.ts` (single `AudioContext` gateway, iOS-safe `.m4a` assets).
+
+---
+
+## 9. Onboarding, Signifiers & Plain-Language Clarity
+
+- **Clarity Standards:** See **[docs/clarity-lessons.md](./docs/clarity-lessons.md)** for NShapes' permanent grandma-friendly UX principles, mutually exclusive interactive vs. static card signifiers, attached folder-tab conventions, progressive disclosure gates, and the banned jargon replacement table.

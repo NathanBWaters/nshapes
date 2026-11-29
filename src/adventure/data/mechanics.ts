@@ -11,24 +11,24 @@ export const MECHANICS: Record<string, MechanicDef> = {
   set_rule: {
     id: 'set_rule',
     kind: 'rule',
-    title: 'What is a Trio?',
-    tagline: 'Three cards where each trait is all the same, or all different.',
+    title: 'What is a Set?',
+    tagline: 'Pick 3 cards where Shape and Color are each all the same, or all different.',
     body: [
-      'Pick 3 cards and check one trait at a time: shape, then color.',
-      'For each trait, the 3 cards must be all the same or all different.',
-      'Two alike and one odd (2 orange + 1 blue) is never a Trio.',
+      'Pick 3 cards and check Shape, then Color: each must be all the same or all different.',
+      'Never 2 alike and 1 odd (2 orange + 1 blue is not a Set).',
+      'Every Set you match deals damage straight to the enemy!',
     ],
     fightTips: [
-      { title: 'Your foe', text: 'This is Dozy Bunny. Every Trio you make knocks 6 off its health bar.', anchor: 'top' },
-      { title: 'One trait at a time', text: 'Check shape, then color: each one all the same, or all different.', anchor: 'bottom' },
-      { title: 'No pressure', text: 'You cannot lose this one. Fewer mistakes earn more stars.', anchor: 'top' },
+      { title: 'Your enemy', text: 'This is Dozy Bunny. Every Set you match deals 6 damage to its health bar.', anchor: 'top' },
+      { title: 'Check Shape, then Color', text: 'For Shape and Color, each must be all the same or all different — never 2 alike and 1 odd.', anchor: 'bottom' },
+      { title: 'No pressure', text: 'You cannot lose this battle. Fewer mistakes earn more stars.', anchor: 'top' },
     ],
     icon: 'lorc/crossed-swords',
     demo: {
       type: 'set',
       attributes: ['shape', 'color'],
       valid: true,
-      caption: 'All orange, and three different shapes: a Trio!',
+      caption: 'All orange, and three different shapes: a Set!',
       cards: [
         { shape: 'diamond', color: 'red', number: 1, shading: 'solid' },
         { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
@@ -37,10 +37,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     },
     lessons: [
       {
-        title: 'One trait at a time',
-        body: ['Every card has two traits to start with: a shape (triangle, circle, bolt) and a color (orange, blue, pink).', 'Check shape by itself, then color by itself.'],
+        title: 'Check Shape, then Color',
+        body: ['Every card starts with two features: a Shape (triangle, circle, bolt) and a Color (orange, blue, pink).', 'Check Shape by itself, then Color by itself.'],
         demo: {
-          type: 'set', attributes: ['shape', 'color'], valid: true, caption: 'Three shapes, three colors: nothing in common',
+          type: 'set', attributes: ['shape', 'color'], valid: true, caption: 'Three different shapes, three different colors: a Set!',
           cards: [
           { shape: 'diamond', color: 'red', number: 1, shading: 'solid' },
           { shape: 'oval', color: 'green', number: 1, shading: 'solid' },
@@ -50,7 +50,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       },
       {
         title: 'All the same, or all different',
-        body: ['Here all 3 are orange (all the same) and the shapes are a triangle, a circle and a bolt (all different).', 'Every trait passes, so these 3 cards are a Trio.'],
+        body: ['Here all 3 are orange (all the same) and the shapes are a triangle, a circle, and a bolt (all different).', 'Both Shape and Color pass, so these 3 cards make a Set and deal damage!'],
         demo: {
           type: 'set', attributes: ['shape', 'color'], valid: true, caption: 'All orange, and three different shapes',
           cards: [
@@ -62,7 +62,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       },
       {
         title: 'Never two alike and one odd',
-        body: ['If 2 cards match on a trait and the 3rd does not, it is not a Trio.', 'Here 2 are orange and 1 is blue. The shapes are fine, but color breaks it.'],
+        body: ['If 2 cards match on a feature and the 3rd does not, it is not a Set.', 'Here 2 are orange and 1 is blue. The shapes are fine, but Color breaks it.'],
         demo: {
           type: 'set', attributes: ['shape', 'color'], valid: false, caption: '2 orange + 1 blue: color breaks it',
           cards: [
@@ -81,7 +81,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
           { shape: 'oval', color: 'purple', number: 1, shading: 'solid' },
         ],
-        explain: 'Shape is all the same (circles) and color is all different. Both traits pass.',
+        explain: 'Shape is all the same (circles) and Color is all different. Both pass!',
       },
       {
         attributes: ['shape', 'color'],
@@ -90,7 +90,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           { shape: 'diamond', color: 'green', number: 1, shading: 'solid' },
           { shape: 'squiggle', color: 'purple', number: 1, shading: 'solid' },
         ],
-        explain: 'Two triangles and one bolt: shape fails. Two pink and one blue: color fails too.',
+        explain: 'Two triangles and one bolt: Shape fails. Two pink and one blue: Color fails too.',
       },
       {
         attributes: ['shape', 'color'],
@@ -99,7 +99,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           { shape: 'diamond', color: 'green', number: 1, shading: 'solid' },
           { shape: 'oval', color: 'purple', number: 1, shading: 'solid' },
         ],
-        explain: 'Every shape is different and every color is different. Both traits pass.',
+        explain: 'All different shapes and all different colors. Both pass!',
       },
     ],
   },
@@ -108,14 +108,14 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'feature',
     enables: 'hearts',
     title: 'Hearts',
-    tagline: 'A wrong pick costs a heart now. Run out and the fight is over.',
-    coach: '2 alike + 1 odd is never a Set. Now it costs a heart!',
+    tagline: 'You start every battle with 3 Hearts — they refill every fight. A wrong match costs 1 Heart.',
+    coach: '2 alike + 1 odd is never a Set. Now a wrong match costs 1 Heart!',
     body: [
-      'Wrong picks cost 1 heart, and you have 8 moves to knock out the foe (surviving = ★, knockout = ★★).',
-      'Your new Blast Powder fires by itself as you match. Make 2 all-orange Sets for the third star.',
+      'You start every battle with 3 Hearts, and they refill to full before every fight. A wrong match costs 1 Heart.',
+      'Your new Blast Powder triggers automatically when you match. Make 2 all-orange Sets for the third star.',
     ],
     fightTips: [
-      { title: 'Your hearts and Blast Powder', text: 'A wrong Set costs a heart. Your Blast Powder weapon blasts extra cards on lucky matches.', anchor: 'top' },
+      { title: 'Your Hearts and Blast Powder', text: 'You start with 3 Hearts (they refill every battle). Your Blast Powder triggers automatically on lucky matches.', anchor: 'top' },
       { title: 'All-orange Sets', text: 'Make 2 Sets where all three cards are orange for the third star.', anchor: 'bottom' },
     ],
     icon: 'lorc/shining-heart',
@@ -123,7 +123,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       type: 'set',
       attributes: ['shape', 'color'],
       valid: false,
-      caption: '2 orange + 1 blue: not a Trio (−1 ♥)',
+      caption: '2 orange + 1 blue: not a Set (−1 Heart)',
       cards: [
         { shape: 'diamond', color: 'red', number: 1, shading: 'solid' },
         { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
@@ -135,21 +135,21 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'all_different',
     kind: 'rule',
     title: 'All Different',
-    tagline: 'Three shapes in three colors: nothing in common is a Set too.',
-    coach: 'All traits different? Rainbow Charm supercharges every hit!',
+    tagline: 'Three different shapes, three different colors — an extra-strong bonus Set!',
+    coach: 'Hunt all-different Sets so Rainbow Charm supercharges your hits!',
     body: [
-      'A triangle, a circle and a bolt, one orange, one blue, one pink: no two alike, so it is a Trio.',
-      'Your new Rainbow Charm powers up every all-different Set! Make 2 all-different Sets for the third star.',
+      'Three different shapes in three different colors (triangle, circle, bolt in orange, blue, pink) make an all-different Set.',
+      'You do not have to match all different every turn — normal Sets still work! Rainbow Charm boosts every all-different Set automatically. Make 2 for the third star.',
     ],
     fightTips: [
-      { title: 'Mix every trait', text: 'Pick 3 different shapes in 3 different colors — Rainbow Charm supercharges each hit! Make 2 all-different Sets for the third star.', anchor: 'bottom' },
+      { title: 'Bonus: All Different', text: 'Three different shapes and three different colors trigger Rainbow Charm automatically! Normal Sets still work too.', anchor: 'bottom' },
     ],
     icon: 'delapouite/sparkles',
     demo: {
       type: 'set',
       attributes: ['shape', 'color'],
       valid: true,
-      caption: 'Three shapes, three colors: a Set!',
+      caption: 'Three different shapes, three different colors: a Set!',
       cards: [
         { shape: 'diamond', color: 'red', number: 1, shading: 'solid' },
         { shape: 'oval', color: 'green', number: 1, shading: 'solid' },
@@ -160,22 +160,23 @@ export const MECHANICS: Record<string, MechanicDef> = {
   attr_number: {
     id: 'attr_number',
     kind: 'rule',
-    title: 'New Trait: Number',
-    tagline: 'Cards now carry 1, 2 or 3 shapes. Count them: all the same, or 1-2-3.',
-    coach: 'New trait: count them. 1-2-3, or all the same.',
+    title: 'New Feature: Number',
+    tagline: 'Cards now show 1, 2, or 3 shapes. Check Color, Shape, AND Number: each all the same or all different!',
+    coach: 'Check Color, Shape, and Number: all the same, or 1-2-3!',
     body: [
-      'Count the shapes too: all 1s, all 2s, all 3s, or 1-2-3.',
-      'Tip: scan one color first. Make 2 single-color Sets for the third star.',
+      'Cards now have 3 features: Color, Shape, and Number (1, 2, or 3 shapes per card).',
+      'For all three features, your 3 cards must be all the same or all different (all 1s, all 2s, all 3s, or 1-2-3).',
+      'Make 2 Sets with 1, 2, and 3 shapes for the third star.',
     ],
     fightTips: [
-      { title: 'Scan one color first', text: 'With 3 traits on the board, pick one color and look for a Set inside it! Make 2 single-color Sets for the third star.', anchor: 'bottom' },
+      { title: 'Check all 3 features', text: 'Color, Shape, and Number must each be all the same or all different. Make 2 Sets with 1, 2, and 3 shapes for the third star.', anchor: 'bottom' },
     ],
     icon: 'lorc/cycle',
     demo: {
       type: 'set',
       attributes: ['shape', 'color', 'number'],
       valid: true,
-      caption: 'All circles, three colors, 1-2-3: a Trio!',
+      caption: 'All circles, all different colors, and 1-2-3: a Set!',
       cards: [
         { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
         { shape: 'oval', color: 'green', number: 2, shading: 'solid' },
@@ -190,7 +191,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           { shape: 'diamond', color: 'purple', number: 2, shading: 'solid' },
           { shape: 'diamond', color: 'green', number: 3, shading: 'solid' },
         ],
-        explain: 'Shape and color pass, but the numbers are 2, 2 and 3. Two alike and one odd breaks the Set.',
+        explain: 'Shape and Color pass, but the numbers are 2, 2, and 3. Two alike and one odd breaks the Set.',
       },
       {
         attributes: ['shape', 'color', 'number'],
@@ -199,7 +200,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
           { shape: 'squiggle', color: 'purple', number: 2, shading: 'solid' },
           { shape: 'squiggle', color: 'purple', number: 3, shading: 'solid' },
         ],
-        explain: 'Same shape, same color, and the numbers 1, 2, 3 are all different. All three traits pass.',
+        explain: 'Same shape, same color, and 1, 2, 3 are all different. All three features pass!',
       },
     ],
   },
@@ -259,17 +260,17 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'charm',
     kind: 'feature',
     title: 'Weapon Belt',
-    tagline: 'Your weapons ride on your belt and fire by themselves. Bring any 3.',
-    coach: 'Your weapons fire on their own. Watch for the boom!',
+    tagline: 'You keep every weapon you unlock! Bring up to 3 into battle — they trigger automatically.',
+    coach: 'Your weapons trigger automatically when you match!',
     body: [
-      'Every weapon you win goes into your Armory. Bring up to 3 on your Weapon Belt: they fire by themselves as you match.',
-      'Set off 2 explosions for the third star.',
+      'You keep every weapon you unlock! Bring up to 3 on your Weapon Belt — they trigger automatically whenever you match.',
+      'Swap which weapons you carry anytime before battle or at Camp. Make 1 all-bolt Set for the third star.',
     ],
     fightTips: [
-      { title: 'Weapons fire for you', text: 'Your weapons fire by themselves when you match. Set off 2 explosions for the third star.', anchor: 'bottom' },
+      { title: 'Weapons trigger automatically', text: 'No extra buttons to press — your weapons fire on their own when you match. Make 1 all-bolt Set for the third star.', anchor: 'bottom' },
     ],
     icon: 'lorc/gems',
-    demo: { type: 'icons', items: [{ icon: 'lorc/gems', label: 'Unlock' }, { icon: 'lorc/gear-hammer', label: 'Equip 3' }, { icon: 'lorc/crossed-swords', label: 'Fight' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/gems', label: 'Keep forever' }, { icon: 'lorc/gear-hammer', label: 'Bring 3' }, { icon: 'lorc/crossed-swords', label: 'Auto-triggers' }] },
   },
   rainbow: {
     id: 'rainbow',
@@ -365,7 +366,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       { title: 'The clock', text: 'No move limit this time. Survive until the clock runs out for one star, or knock the foe out first for two.', anchor: 'top' },
     ],
     icon: 'lorc/stopwatch',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Survive = ★' }, { icon: 'lorc/crossed-swords', label: 'KO = ★★' }, { icon: 'lorc/flat-star', label: 'Challenge = ★★★' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Survive = ★' }, { icon: 'lorc/crossed-swords', label: 'Knock Out = ★★' }, { icon: 'lorc/flat-star', label: 'Challenge = ★★★' }] },
   },
   snares: {
     id: 'snares',
@@ -459,7 +460,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
         { shape: 'oval', color: 'red', number: 3, shading: 'solid' },
       ],
     },
-    coachMark: { on: 'face_down', text: 'Hidden cards! Make Sets to flip them back over.' },
+    coachMark: { on: 'face_down', text: 'Hidden card! Make any match to flip it back over.' },
   },
   graces: {
     id: 'graces',
@@ -793,7 +794,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'One wrong Set costs three cards.',
     body: ['Merciless Porcupine removes 3 cards on every mistake and doubles damage both ways. 35 seconds without a Set is a knockout.', 'Play clean and keep moving. No mistakes for the third star.'],
     icon: 'caro-asercion/porcupine',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Mistake: −3 cards' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/stopwatch', label: '35s idle = KO' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Mistake: −3 cards' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/stopwatch', label: '35s idle = Defeat' }] },
   },
 
   // ── Elite branches (optional, tougher foes) ────────────────────────────
@@ -823,7 +824,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Stop matching for 30 seconds and you are out.',
     body: ['Raging Bear ends the fight on the spot if you go 30 seconds without a Set.', 'Mistakes cost 2 hearts, your Sets hit twice as hard, and the bear heals over time.'],
     icon: 'sparker/bear-face',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '30s idle = KO' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '30s idle = Defeat' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }] },
   },
   bomb_swarm: {
     id: 'bomb_swarm', kind: 'threat', title: 'Bomb Swarm',
@@ -925,7 +926,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       { title: 'Reach Combo 2', text: 'Make 2 Sets less than 5 seconds apart. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
     ],
     icon: 'caro-asercion/fox',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '< 5s apart' }, { icon: 'lorc/lightning-branches', label: 'Combo +2…+8' }, { icon: 'lorc/fireball', label: 'Hot Streak +10 ×1.35' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 5s' }, { icon: 'lorc/lightning-branches', label: 'Combo bonus' }, { icon: 'lorc/fireball', label: 'Streak burst' }] },
     coachMark: { on: 'combo', text: 'Combo! Keep matching within 5 seconds. At max Combo your next Set bursts for +10 & ×1.35.' },
   },
   fighter_grace: {
@@ -1027,7 +1028,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       type: 'icons',
       items: [
         { icon: 'lorc/stone-block', label: '1-Varied' },
-        { icon: 'lorc/lightning-branches', label: '2-Varied (+dmg)' },
+        { icon: 'lorc/lightning-branches', label: '2-Varied (+damage)' },
         { icon: 'lorc/rainbow-star', label: 'Rainbow (Max!)' },
       ],
     },
@@ -1042,7 +1043,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Watch your weapon belt — hit its goal to evolve!',
     body: [
       'Every Armory weapon has 3 timed Evolutions unlocked through Bounties. Pick 1 to equip per weapon in Camp or Level Preview.',
-      'Hit a weapon’s micro-objective mid-fight to burst (+18 base dmg) and stay evolved for 12–28s (+8 base dmg, +0.2× mult, and wild Synergy effects) — then recharge and trigger again!',
+      'Hit a weapon’s micro-objective mid-fight to burst (+18 base damage) and stay evolved for 12–28s (+8 base damage, +0.2× multiplier, and wild Synergy effects) — then recharge and trigger again!',
     ],
     lessons: [
       {
@@ -1161,7 +1162,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     title: 'Counter-Parries',
     tagline: 'Match the foe’s counter rule to shatter their attack!',
     body: [
-      'Tougher foes demand a specific Counter-Set during their wind-up — such as 3 Orange cards, 3 Circles, or a Rainbow Trio.',
+      'Tougher foes demand a specific Counter-Set during their wind-up — such as 3 Orange cards, 3 Circles, or a Rainbow Set.',
       'Landing the required Counter-Set shatters the attack (+10 base, ×1.25) and opens a 5-second ×1.35 Stagger (+8 base/Set — or 8s & +16 base on a golden Perfect Parry)!',
     ],
     coach: 'Watch the counter rule! Match it to Counter & Stagger!',

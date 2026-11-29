@@ -123,7 +123,7 @@ describe('resolveVictoryCallout', () => {
       finalBlowDmg: 42,
     });
     expect(survived.headline).toBe('NICE JOB!');
-    expect(survived.eyebrow).toBe('★☆☆ · STAGE SURVIVED');
+    expect(survived.eyebrow).toBe('★☆☆ · BATTLE SURVIVED');
     expect(survived.rankSeal).toEqual({ label: 'SURVIVED', accent: 'gold' });
 
     const accuracyClear = resolveVictoryCallout({
@@ -135,8 +135,8 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: null,
     });
     expect(accuracyClear.headline).toBe('NICE JOB!');
-    expect(accuracyClear.eyebrow).toBe('★☆☆ · STAGE CLEAR');
-    expect(accuracyClear.rankSeal).toEqual({ label: 'STAGE CLEAR', accent: 'gold' });
+    expect(accuracyClear.eyebrow).toBe('★☆☆ · BATTLE CLEAR');
+    expect(accuracyClear.rankSeal).toEqual({ label: 'BATTLE CLEAR', accent: 'gold' });
   });
 
   it('calls 2-star victories "GREAT WORK!" even with 0 mistakes and 0 health lost', () => {
@@ -150,8 +150,8 @@ describe('resolveVictoryCallout', () => {
       finalBlowDmg: 88,
     });
     expect(twoStar.headline).toBe('GREAT WORK!');
-    expect(twoStar.eyebrow).toBe('★★☆ · FINAL BLOW · 88 DMG');
-    expect(twoStar.rankSeal).toEqual({ label: 'UNSCATHED', accent: 'teal' });
+    expect(twoStar.eyebrow).toBe('★★☆ · FINAL HIT · 88 DAMAGE');
+    expect(twoStar.rankSeal).toEqual({ label: 'NO HEARTS LOST', accent: 'teal' });
 
     const twoStarBoss = resolveVictoryCallout({
       stars: 2,
@@ -163,8 +163,8 @@ describe('resolveVictoryCallout', () => {
       isBoss: true,
     });
     expect(twoStarBoss.headline).toBe('GREAT WORK!');
-    expect(twoStarBoss.eyebrow).toBe('★★☆ · BOSS VANQUISHED');
-    expect(twoStarBoss.rankSeal).toEqual({ label: 'BOSS SLAYER', accent: 'gold' });
+    expect(twoStarBoss.eyebrow).toBe('★★☆ · BOSS DEFEATED');
+    expect(twoStarBoss.rankSeal).toEqual({ label: 'BOSS DEFEATED', accent: 'gold' });
   });
 
   it('distinguishes 3-star victories by health lost (Flawless vs Heroic vs Clutch)', () => {
@@ -177,8 +177,8 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: 5,
     });
     expect(untouched.headline).toBe('FLAWLESS VICTORY!');
-    expect(untouched.eyebrow).toBe('★★★ · UNTOUCHED · ZERO MISSES');
-    expect(untouched.rankSeal).toEqual({ label: 'UNTOUCHED', accent: 'teal' });
+    expect(untouched.eyebrow).toBe('★★★ · NO HEARTS LOST · ZERO MISTAKES');
+    expect(untouched.rankSeal).toEqual({ label: 'NO HEARTS LOST', accent: 'teal' });
 
     const battered = resolveVictoryCallout({
       stars: 3,
@@ -189,8 +189,8 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: 3,
     });
     expect(battered.headline).toBe('HEROIC VICTORY!');
-    expect(battered.eyebrow).toBe('★★★ · BATTLE-SCARRED');
-    expect(battered.rankSeal).toEqual({ label: 'BATTLE-TESTED', accent: 'gold' });
+    expect(battered.eyebrow).toBe('★★★ · ALL 3 STARS');
+    expect(battered.rankSeal).toEqual({ label: '3★ VICTORY', accent: 'gold' });
 
     const clutch = resolveVictoryCallout({
       stars: 3,
@@ -227,7 +227,7 @@ describe('resolveVictoryCallout', () => {
       finalBlowDmg: 120,
     });
     expect(damagedSkirmish.headline).toBe('GREAT WORK!');
-    expect(damagedSkirmish.eyebrow).toBe('FINAL BLOW · 120 DMG');
+    expect(damagedSkirmish.eyebrow).toBe('FINAL HIT · 120 DAMAGE');
 
     const clutchSkirmish = resolveVictoryCallout({
       stars: null,
@@ -249,7 +249,7 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: 6,
       isBoss: true,
     });
-    expect(bossUntouched.headline).toBe('FLAWLESS BOSS K.O.!');
+    expect(bossUntouched.headline).toBe('FLAWLESS BOSS KNOCK OUT!');
     expect(bossUntouched.eyebrow).toBe('NOT A SCRATCH');
   });
 });

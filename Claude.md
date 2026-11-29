@@ -401,3 +401,4 @@ When working on specific systems, load the relevant design doc for detailed spec
 * **[Enemy System](./specs/enemy-design.md)** - Enemy roster, tier scaling, defeat conditions, and weapon counters (in development)
 * **[Balance Philosophy](./docs/balance-philosophy.md)** - Rough target win rates by world for a bare vs a fully invested player
 * **[Style Guide](./style_guide.md)** - UI design system including colors, typography, and component styles
+* **[Clarity & Onboarding Lessons](./docs/clarity-lessons.md)** - Evidence-backed grandma-friendly UX principles, playtest lessons, banned jargon replacements, and pre-ship clarity checklist

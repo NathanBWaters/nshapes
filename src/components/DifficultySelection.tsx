@@ -21,10 +21,10 @@ const DIFFICULTY_INFO: Record<
   FreePlayDifficulty,
   { label: string; description: string; traits: string; icon: IconName }
 > = {
-  easy: { label: 'Easy', description: '2 traits', traits: 'Shape · Color', icon: 'lorc/feather' },
-  medium: { label: 'Medium', description: '3 traits', traits: 'Shape · Color · Number', icon: 'lorc/archery-target' },
-  hard: { label: 'Hard', description: '4 traits', traits: '+ Shading', icon: 'lorc/diamond-hard' },
-  omega: { label: 'Omega', description: '5 traits', traits: '+ Background', icon: 'lorc/brain' },
+  easy: { label: 'Easy', description: 'Shapes & Colors', traits: 'Best place to start', icon: 'lorc/feather' },
+  medium: { label: 'Medium', description: '+ Numbers (1, 2, 3)', traits: 'Shapes · Colors · Numbers', icon: 'lorc/archery-target' },
+  hard: { label: 'Hard', description: '+ Shading', traits: 'Solid, striped, or outlined', icon: 'lorc/diamond-hard' },
+  omega: { label: 'Omega', description: '+ Card Colors', traits: 'White, mist, or dark cards', icon: 'lorc/brain' },
 };
 
 const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onExitGame }) => {
@@ -81,7 +81,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
               Platform.OS === 'web' && { cursor: 'pointer' as any },
             ]}
           >
-            <Icon name="ui/back-arrow" size={18} color={COLORS.canvasWhite} noShadow />
+            <Icon name="ui/back-arrow" size={18} color={COLORS.deepOnyx} noShadow />
             <Text style={styles.backButtonText}>Menu</Text>
           </Pressable>
         ) : (
@@ -100,7 +100,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
       >
         <View style={styles.headerSection}>
           <Text style={styles.title}>Tap to Play</Text>
-          <Text style={styles.subtitle}>Pick how many card traits to match — starts right away</Text>
+          <Text style={styles.subtitle}>Pick which card features to match — starts right away</Text>
         </View>
 
         <View style={styles.difficultyGrid}>
@@ -161,7 +161,16 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
                       isHighlighted && styles.difficultyLabelHighlighted,
                     ]}
                   >
-                    {info.label} · {info.description}
+                    {info.label}
+                  </Text>
+
+                  <Text
+                    style={[
+                      styles.difficultyFeatures,
+                      isHighlighted && styles.difficultyLabelHighlighted,
+                    ]}
+                  >
+                    {info.description}
                   </Text>
 
                   <Text
@@ -180,7 +189,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
 
         <View style={styles.infoSection} testID="freeplay-rule-reminder">
           <Text style={styles.infoText}>
-            Find 3 cards where each trait is all the same or all different. No clock, no hearts.
+            Match 3 cards: each feature must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! No clock, no hearts.
           </Text>
           {Platform.OS === 'web' && (
             <Text style={styles.keyboardHint}>
@@ -199,7 +208,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
   },
   eyebrow: {
-    minHeight: 48,
+    minHeight: 54,
     backgroundColor: COLORS.logicTeal,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -212,22 +221,24 @@ const styles = StyleSheet.create({
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: RADIUS.button,
-    backgroundColor: 'rgba(0, 0, 0, 0.2)',
-    minHeight: 36,
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: COLORS.slateCharcoal,
+    minHeight: 40,
   },
   backButtonText: {
-    color: COLORS.canvasWhite,
-    fontWeight: '700',
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    color: COLORS.deepOnyx,
+    fontWeight: '800',
+    fontSize: 13,
+    letterSpacing: 0.4,
   },
   headerSpacer: {
-    width: 68,
+    width: 82,
   },
   eyebrowText: {
     color: COLORS.canvasWhite,
@@ -330,11 +341,18 @@ const styles = StyleSheet.create({
     borderColor: COLORS.slateCharcoal,
   },
   difficultyLabel: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '900',
     color: COLORS.slateCharcoal,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
+    textAlign: 'center',
+    flexShrink: 1,
+  },
+  difficultyFeatures: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.slateCharcoal,
     textAlign: 'center',
     flexShrink: 1,
   },

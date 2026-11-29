@@ -96,7 +96,7 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.goto('/');
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 20000 });
     // Day-1 focus: Starfall Summit starts as a locked teaser pill until 1-10 is cleared; Prism Deck & legacy Tutorial are hidden
-    await expect(page.getByTestId('menu-spire')).toContainText('Unlocks after 1-10');
+    await expect(page.getByTestId('menu-spire')).toContainText('Beat World 1 Boss');
     await expect(page.getByTestId('menu-prism')).toHaveCount(0);
     await expect(page.getByTestId('menu-tutorial')).toHaveCount(0);
 

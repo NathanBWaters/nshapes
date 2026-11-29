@@ -115,7 +115,7 @@ export interface EvolutionLiveStateVM {
 }
 
 export type HintSaveContext = Pick<AdventureSave, 'stars'> &
-  Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory'>>;
+  Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory' | 'bountiesUnlocked'>>;
 
 /**
  * Build the 1–3 concise, deduplicated Synergy tag pills shown on `WeaponExplainer`.
@@ -318,25 +318,28 @@ export interface BeltSlotDescriptor {
   unlocked: boolean;
   /** Present only for locked ghost slots dangling next milestones */
   lockKind?: 'w1' | 'w2' | 'shop';
-  badgeLabel?: 'W1' | 'W2' | 'SHOP';
+  badgeLabel?: 'Boss 1' | 'Boss 2' | 'Workshop';
   tooltip?: string;
 }
 
 /**
- * Describe all visible Weapon Belt slots (3 base -> 4th on W1 Boss `1-10` ->
- * 5th on W2 Boss `2-10` -> optional 6th via 1-tier Workshop `charm_belt`).
+ * Describe visible Weapon Belt slots (3 base -> 4th on World 1 Boss `1-10` ->
+ * 5th on World 2 Boss `2-10` -> optional 6th via Workshop `charm_belt`).
  *
- * Always shows 5 slots minimum (dangling W1 & W2 milestones per Sakurai Ep. #073),
- * and reveals the optional 6th `SHOP` ghost slot once W2 Boss (`2-10`) is cleared
- * (or already owned).
+ * Progressive disclosure: hide locked future slots while the player hasn't even
+ * filled their current belt yet, and only show the next reachable locked slot
+ * (using plain "Boss 1" / "Boss 2" / "Workshop" labels instead of cryptic "W1"/"W2").
  */
 export const buildBeltSlotDescriptors = (
-  save: Pick<AdventureSave, 'stars' | 'upgrades' | 'workshopUnlocked'>
+  save: Pick<AdventureSave, 'stars' | 'upgrades' | 'workshopUnlocked'> & { armory?: readonly string[] }
 ): BeltSlotDescriptor[] => {
   const unlockedCount = charmSlotsOf(save);
   const w1Cleared = (save.stars[SLOT_4_UNLOCK_LEVEL_ID] ?? 0) >= 1;
   const w2Cleared = (save.stars[SLOT_5_UNLOCK_LEVEL_ID] ?? 0) >= 1;
   const shopOwned = (save.upgrades?.charm_belt ?? 0) >= 1;
+  const armoryCount = save.armory?.length;
+  // Show next locked milestone only once the player has enough weapons to fill (or exceed) their current belt
+  const showNextMilestone = armoryCount === undefined ? true : armoryCount > unlockedCount;
 
   const list: BeltSlotDescriptor[] = [];
   for (let i = 0; i < unlockedCount; i++) {
@@ -347,10 +350,12 @@ export const buildBeltSlotDescriptors = (
     });
   }
 
+  if (!showNextMilestone) return list;
+
   const lockedGhosts: {
     slotNumber: 4 | 5 | 6;
     lockKind: 'w1' | 'w2' | 'shop';
-    badgeLabel: 'W1' | 'W2' | 'SHOP';
+    badgeLabel: 'Boss 1' | 'Boss 2' | 'Workshop';
     tooltip: string;
   }[] = [];
 
@@ -359,24 +364,22 @@ export const buildBeltSlotDescriptors = (
     lockedGhosts.push({
       slotNumber: 4,
       lockKind: 'w1',
-      badgeLabel: m.badgeLabel,
+      badgeLabel: 'Boss 1',
       tooltip: m.tooltip,
     });
-  }
-  if (!w2Cleared) {
+  } else if (!w2Cleared) {
     const m = getWeaponSlotMilestone(5);
     lockedGhosts.push({
       slotNumber: 5,
       lockKind: 'w2',
-      badgeLabel: m.badgeLabel,
+      badgeLabel: 'Boss 2',
       tooltip: m.tooltip,
     });
-  }
-  if (!shopOwned && (w2Cleared || (save.workshopUnlocked && unlockedCount >= 5))) {
+  } else if (!shopOwned && (w2Cleared || (save.workshopUnlocked && unlockedCount >= 5))) {
     lockedGhosts.push({
       slotNumber: 6,
       lockKind: 'shop',
-      badgeLabel: 'SHOP',
+      badgeLabel: 'Workshop',
       tooltip: weaponSlotMilestoneHint(6),
     });
   }

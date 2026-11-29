@@ -33,6 +33,8 @@ const REWARD_REVEAL_MS = 1500;
 const AUTO_HINT_DISPLAY_MS = 4000;
 /** How long a pointed-out auto-hint card still counts as a hinted Set after it flashes. */
 const AUTO_HINT_CREDIT_MS = 12000;
+/** Inactivity threshold before the fighter nods off (25s gives players plenty of reading room). */
+export const BOARD_SLEEPY_IDLE_MS = 25000;
 
 const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shading'];
 const EMPTY_SHAPES_SET = new Set<Shape>();
@@ -100,6 +102,8 @@ interface GameBoardProps {
   triggerCardSlot?: { index: number; seq: number } | null;
   /** [UI-23] Keyboard Clear Selection (Backspace): deselects every picked card when it increments */
   triggerClearSelection?: number;
+  /** Disable drowsy/sleepy board-idle timeout (e.g. Practice Arena or 1-1 onboarding) */
+  disableSleepyIdle?: boolean;
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({
@@ -141,6 +145,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   procAccum,
   triggerCardSlot,
   triggerClearSelection,
+  disableSleepyIdle = false,
 }) => {
   recordComponentRender('GameBoard');
   const rngRef = useRef<(() => number) | undefined>(rng);
@@ -182,15 +187,19 @@ const GameBoard: React.FC<GameBoardProps> = ({
       clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
+    if (disableSleepyIdle) {
+      setIsSleepyIdle(prev => (prev ? false : prev));
+      return;
+    }
     if (isPaused || isSleepyIdle) return;
-    const remaining = Math.max(0, 8000 - (Date.now() - lastInteractionTimeRef.current));
+    const remaining = Math.max(0, BOARD_SLEEPY_IDLE_MS - (Date.now() - lastInteractionTimeRef.current));
     idleTimerRef.current = setTimeout(() => {
       idleTimerRef.current = null;
       setIsSleepyIdle(true);
     }, remaining);
-  }, [isPaused, isSleepyIdle]);
+  }, [disableSleepyIdle, isPaused, isSleepyIdle]);
 
-  // One-shot 8s idle timer (stopped when paused, already sleepy, or unmounted)
+  // One-shot 25s idle timer (disabled in sandbox/tutorial; stopped when paused, already sleepy, or unmounted)
   useEffect(() => {
     scheduleIdleTimer();
     return () => {

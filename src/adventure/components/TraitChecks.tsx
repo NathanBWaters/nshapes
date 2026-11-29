@@ -43,14 +43,14 @@ import type { TraitCheckPill } from '../coach';
 import { INK } from './ui';
 
 /** The strip's height, borders included (the fight screen budgets for it) */
-export const TRAIT_CHECKS_HEIGHT = 34;
+export const TRAIT_CHECKS_HEIGHT = 38;
 
 const TITLE: Record<AttributeName, string> = {
-  color: 'COLOR',
-  shape: 'SHAPE',
-  number: 'NUMBER',
+  color: 'COLORS',
+  shape: 'SHAPES',
+  number: 'NUMBERS',
   shading: 'SHADING',
-  background: 'BACK',
+  background: 'CARD COLORS',
 };
 
 const MARK = { pass: '✓', fail: '✗', hint: '→', info: '•' } as const;
@@ -168,23 +168,54 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
 
   const title = (attr: AttributeName) => (
     <Text style={[st.title, added === attr && st.titleNew]} numberOfLines={1}>
-      {TITLE[attr]}{added === attr ? ' · NEW' : ''}
+      {added === attr ? `+ ${TITLE[attr]} · NEW` : TITLE[attr]}
     </Text>
   );
 
   if (!live) {
     const names = traits.map(a => TITLE[a].toLowerCase()).join(', ');
     return (
-      <View testID="run-trait-checks" style={[st.strip, st.rule]} accessibilityLabel={`The rule. ${names}: each one all the same, or all different`}>
+      <View testID="run-trait-checks" style={[st.strip, st.rule]} accessibilityLabel={`Set rule for ${names}: each one all the same or all different`}>
         <View style={st.names}>
           {traits.map((attr, i) => (
             <React.Fragment key={attr}>
-              {i > 0 && <Text style={st.title}>·</Text>}
+              {i > 0 && added !== attr && <Text style={st.title}>·</Text>}
               {title(attr)}
             </React.Fragment>
           ))}
         </View>
-        <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>Each one: all the same, or all different</Text>
+        <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>Each one: ALL THE SAME or ALL DIFFERENT</Text>
+      </View>
+    );
+  }
+
+  // On 2-feature all-different beats (e.g. 1-1 guided beat & 1-3 all-different Sets), spell it out unmistakably!
+  const isTwoFeatureAllDifferent =
+    live.length === 2 &&
+    live.every(
+      c =>
+        c.status === 'pass' &&
+        (c.attr === 'color' || c.attr === 'shape') &&
+        c.detail.toLowerCase().includes('different')
+    );
+
+  if (isTwoFeatureAllDifferent) {
+    return (
+      <View
+        testID="run-trait-checks"
+        style={[st.strip, st.cells]}
+        accessibilityLabel="Live rule check: all different colors and shapes"
+      >
+        <View style={st.cellRow} testID="coach-trait-pills">
+          <View testID="coach-trait-all-different" style={[st.cell, st.cellPass]}>
+            <Text style={st.title} numberOfLines={1}>
+              LIVE CHECK · BOTH PASS
+            </Text>
+            <Text style={[st.value, st.valuePass]} numberOfLines={1}>
+              ✓ ALL DIFFERENT COLORS &amp; SHAPES
+            </Text>
+          </View>
+        </View>
       </View>
     );
   }
@@ -193,7 +224,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
     <View
       testID="run-trait-checks"
       style={[st.strip, st.cells]}
-      accessibilityLabel={`Trait checks. ${live.map(c => `${c.label}${c.status === 'pass' ? ', passes' : c.status === 'fail' ? ', breaks the Set' : ''}`).join('. ')}`}
+      accessibilityLabel={`Live rule check. ${live.map(c => `${c.label}${c.status === 'pass' ? ', passes' : c.status === 'fail' ? ', breaks the Set' : ''}`).join('. ')}`}
     >
       <View style={st.cellRow} testID="coach-trait-pills">
         {live.map((check, index) => (

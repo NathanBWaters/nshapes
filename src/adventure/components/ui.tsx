@@ -353,13 +353,40 @@ export const PopIn: React.FC<{
   );
 };
 
-export const Skulls: React.FC<{ n: number; size?: number }> = ({ n, size = 14 }) => (
-  <View style={{ flexDirection: 'row', gap: 2 }}>
-    {Array.from({ length: 5 }).map((_, i) => (
-      <Icon key={i} name="lorc/daemon-skull" size={size} color={i < n ? COLORS.impactRed : '#D9D2C7'} />
-    ))}
-  </View>
-);
+const DIFFICULTY_LABELS = ['Easy', 'Medium', 'Tough', 'Hard', 'Boss'] as const;
+const DIFFICULTY_COLORS = ['#16A34A', '#0D9488', '#D97706', '#DC2626', '#7C3AED'] as const;
+
+export const Skulls: React.FC<{ n: number; size?: number }> = ({ n, size = 14 }) => {
+  const level = Math.max(1, Math.min(5, Math.round(n || 1)));
+  const dotSize = Math.max(7, Math.round(size * 0.58));
+  const color = DIFFICULTY_COLORS[level - 1];
+  const label = DIFFICULTY_LABELS[level - 1];
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+      accessibilityLabel={`Difficulty: ${label}`}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+        {Array.from({ length: 5 }).map((_, i) => (
+          <View
+            key={i}
+            style={{
+              width: dotSize,
+              height: dotSize,
+              borderRadius: dotSize / 2,
+              backgroundColor: i < level ? color : '#D9D2C7',
+              borderWidth: 1,
+              borderColor: i < level ? INK : '#B8AFA4',
+            }}
+          />
+        ))}
+      </View>
+      <Text style={{ fontSize: Math.max(11, Math.round(size * 0.8)), fontWeight: '800', color: INK }}>
+        {label}
+      </Text>
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   btn: {

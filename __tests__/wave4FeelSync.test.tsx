@@ -596,17 +596,17 @@ describe('Wave 4C [FX-23]: band.stretch() 64th-note slip cap (<= 32ms) & fxMs sc
     fxClock.slow = 4;
     const ignition = makeIgnition({ id: 303 });
     const view = render(<MultiplierIgnition ignition={ignition} enabled impactMs={240} />);
-    // At 300ms real time under slow=4 (only 75ms logical time), must STILL be LIVE
+    // At 300ms real time under slow=4 (only 75ms logical time), must STILL be HIT
     act(() => {
       jest.advanceTimersByTime(300);
     });
-    expect(view.getByText('LIVE')).toBeTruthy();
+    expect(view.getByText('HIT')).toBeTruthy();
 
-    // Past 4 × 240 = 960ms real time, slams cleanly to LAST
+    // Past 4 × 240 = 960ms real time, slams cleanly to LAST HIT
     act(() => {
       jest.advanceTimersByTime(700);
     });
-    expect(view.getByText('LAST')).toBeTruthy();
+    expect(view.getByText('LAST HIT')).toBeTruthy();
   });
 });
 

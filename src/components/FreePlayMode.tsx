@@ -29,7 +29,9 @@ import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
 import { useParticles } from '@/hooks/useParticles';
-import type { AttributeName, Card, CardReward, FreePlayDifficulty } from '@/types';
+import type { AttributeName, Card, CardReward, FreePlayDifficulty, Shape } from '@/types';
+import { cardBgPatternMeta, cardColorLabel, useColorblind } from '@/utils/cardColors';
+import { formatShapeName } from '@/utils/cardVisuals';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { FreePlayRecordsStorage, type FreePlayRecords } from '@/utils/freePlayStorage';
@@ -63,6 +65,57 @@ export interface FreePlayModeProps {
 }
 
 const ZEN_MILESTONES = new Set([10, 25, 50]);
+
+const FP_ATTR_LABELS: Record<AttributeName, string> = {
+  color: 'Colors',
+  shape: 'Shapes',
+  number: 'Numbers',
+  shading: 'Shading',
+  background: 'Card Colors',
+};
+
+const explainFreePlayInvalid = (
+  cards: Card[],
+  activeAttributes: AttributeName[],
+  colorblind: boolean
+): string => {
+  const validation = isValidCombination(cards, activeAttributes);
+  const bad = validation.invalidAttributes as AttributeName[];
+  if (cards.length !== 3 || bad.length === 0) {
+    return 'Not a Set — each feature must be all the same or all different';
+  }
+  if (bad.length >= 2) {
+    const names = bad.map(a => FP_ATTR_LABELS[a]).join(' & ');
+    return `${names}: 2 alike + 1 odd — must be all the same or all different`;
+  }
+  const attr = bad[0];
+  const counts = new Map<string | number, number>();
+  for (const c of cards) {
+    const v = attr === 'background' ? (c.background ?? 'white') : c[attr];
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  let pairVal: string | number = '';
+  let oddVal: string | number = '';
+  for (const [v, n] of counts.entries()) {
+    if (n === 2) pairVal = v;
+    else oddVal = v;
+  }
+  let breakdown = '2 alike + 1 odd';
+  if (attr === 'color') {
+    breakdown = `2 ${cardColorLabel(String(pairVal), colorblind)} + 1 ${cardColorLabel(String(oddVal), colorblind)}`;
+  } else if (attr === 'shape') {
+    breakdown = `2 ${formatShapeName(pairVal as Shape, true).toLowerCase()} + 1 ${formatShapeName(oddVal as Shape, false).toLowerCase()}`;
+  } else if (attr === 'number') {
+    breakdown = `two ${pairVal}s + one ${oddVal}`;
+  } else if (attr === 'shading') {
+    const p = pairVal === 'open' ? 'outlined' : String(pairVal);
+    const o = oddVal === 'open' ? 'outlined' : String(oddVal);
+    breakdown = `2 ${p} + 1 ${o}`;
+  } else if (attr === 'background') {
+    breakdown = `2 ${cardBgPatternMeta(String(pairVal), colorblind).word} + 1 ${cardBgPatternMeta(String(oddVal), colorblind).word}`;
+  }
+  return `${FP_ATTR_LABELS[attr]}: ${breakdown} — must be all the same or all different`;
+};
 
 const formatClock = (seconds: number): string => {
   const clamped = Math.max(0, Math.floor(seconds));
@@ -168,6 +221,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   initialDailyDate,
 }) => {
   const insets = usePWASafeAreaInsets();
+  const colorblind = useColorblind();
   const defaultCharacter = useMemo(() => {
     try {
       return loadAdventureSave().selectedFighter || 'Orange Tabby';
@@ -663,17 +717,15 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       setMistakes(m => m + 1);
       setSessionStreak(0);
       fighter.triggerMistake({ savedByGrace: false });
-      const validation = isValidCombination(cardsToReplace, state.activeAttributes);
-      const wrongAttr = validation.invalidAttributes[0];
       setNotification({
-        message: wrongAttr ? `Not a Set — check ${wrongAttr}` : 'Not a valid Set',
+        message: explainFreePlayInvalid(cardsToReplace, state.activeAttributes, colorblind),
         type: 'info',
       });
       if (cardsToReplace.length === 3) {
         replaceMatchedCards(cardsToReplace);
       }
     },
-    [fighter, replaceMatchedCards, state.activeAttributes]
+    [colorblind, fighter, replaceMatchedCards, state.activeAttributes]
   );
 
   const handleUseHint = useCallback(() => {
@@ -716,7 +768,12 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           {hasZenStats && (
             <View style={styles.zenBestsRow} testID="freeplay-zen-bests">
               <Text style={styles.zenBestText}>
-                Zen Bests · Streak {records.zen.bestStreak} · 10-Set {formatSprintTime(records.zen.fastestTenSetMs)} · {records.zen.totalSets} Sets
+                Relaxed Bests · Streak {records.zen.bestStreak}
+                {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
+                  ? ` · 10-Set Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
+                  : ''}
+                {' · '}
+                {records.zen.totalSets} {records.zen.totalSets === 1 ? 'Set' : 'Sets'}
               </Text>
             </View>
           )}
@@ -749,7 +806,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               <Text style={styles.dailySub} numberOfLines={2}>
                 {todayEntry
                   ? `Today's Best: ${todayEntry.bestSets} Sets (${todayEntry.bestSetsPerMin}/min) · Streak ${records.dailyStreak}d`
-                  : 'Same deterministic deck worldwide · Bronze / Silver / Gold / Starfall medals'}
+                  : 'Same cards for everyone today · Bronze / Silver / Gold / Starfall medals'}
               </Text>
             </View>
             <View style={styles.dailyPlayBtn}>
@@ -854,14 +911,14 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               onPress={() => startDailyScoreAttack(dailyDateKey)}
               style={styles.primaryActionBtn}
             >
-              <Text style={styles.primaryActionText}>Replay Today&apos;s Seed</Text>
+              <Text style={styles.primaryActionText}>Replay Today&apos;s Cards</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="freeplay-daily-to-zen"
               onPress={returnToHub}
               style={styles.secondaryActionBtn}
             >
-              <Text style={styles.secondaryActionText}>Switch to Zen Endless</Text>
+              <Text style={styles.secondaryActionText}>Switch to Relaxed Free Play</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="freeplay-daily-exit-menu"
@@ -944,8 +1001,11 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       ) : (
         <View style={styles.zenStrip} testID="freeplay-zen-strip">
           <Text style={styles.zenStripText}>
-            ZEN · Streak {sessionStreak} (Best {records.zen.bestStreak}) · 10-Set Best{' '}
-            {formatSprintTime(records.zen.fastestTenSetMs)} · Total {records.zen.totalSets}
+            Relaxed · Streak {sessionStreak} (Best {records.zen.bestStreak})
+            {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
+              ? ` · 10-Set Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
+              : ''}
+            {' · '}Total {records.zen.totalSets}
           </Text>
         </View>
       )}

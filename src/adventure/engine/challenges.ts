@@ -1,7 +1,7 @@
 /** ★★★ challenge descriptions, live progress, and checks. */
 import type { ChallengeDef, LevelDef, RunState } from '../types';
 import { levelDefeatCondition } from '../data/foes';
-import { formatColorName } from '@/utils/cardVisuals';
+import { formatColorName, formatShapeName } from '@/utils/cardVisuals';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -9,16 +9,16 @@ export const describeChallenge = (level: LevelDef): string => {
   const c = level.challenge;
   switch (c.kind) {
     case 'noMistakes': return 'Win without a single wrong Set';
-    case 'fullHearts': return 'Win without losing a heart';
+    case 'fullHearts': return 'Win without losing a Heart';
     case 'movesLeft': return `Win with ${c.n}+ move${c.n === 1 ? '' : 's'} to spare`;
     case 'timeLeft': return `Win with ${c.n}+ seconds left`;
     case 'rainbows': return `Land ${plural(c.n, 'Rainbow Strike')}`;
     case 'streak': return `Make ${c.n} Sets in a row without a mistake`;
-    case 'noGrace': return 'Win without using a grace';
+    case 'noGrace': return 'Win without using a Grace';
     case 'hintsLeft': return `Win with ${c.n}+ hints unused`;
-    case 'enemy': return levelDefeatCondition(level) ?? 'Defeat the foe';
+    case 'enemy': return levelDefeatCondition(level) ?? 'Defeat the enemy';
     case 'useHints': return `Use ${plural(c.n, 'hint')}`;
-    case 'graceSaves': return `Get saved by ${plural(c.n, 'grace')}`;
+    case 'graceSaves': return `Get saved by ${plural(c.n, 'Grace')}`;
     case 'evolutions': return c.n === 1 ? 'Trigger an Evolution' : `Trigger ${c.n} Evolutions`;
     case 'defuseTraps': return `Defuse ${plural(c.n, 'trap')}`;
     case 'comboReach': return `Chain a ${c.n}-Set combo`;
@@ -30,7 +30,14 @@ export const describeChallenge = (level: LevelDef): string => {
     case 'bigHit': return `Deal ${c.n}+ damage in one Set`;
     case 'surgeSets': return c.n === 1 ? 'Make a Set during a Shading Surge' : `Make ${c.n} Sets during Shading Surges`;
     case 'colorSets': return `Make ${plural(c.n, `all-${formatColorName(c.color).toLowerCase()} Set`)}`;
+    case 'shapeSets': {
+      const shapeName = formatShapeName(c.shape).toLowerCase();
+      return c.consecutive
+        ? `Make ${plural(c.n, `all-${shapeName} Set`)} in a row`
+        : `Make ${plural(c.n, `all-${shapeName} Set`)}`;
+    }
     case 'sameColorSets': return `Make ${plural(c.n, 'single-color Set')}`;
+    case 'diffNumberSets': return `Make ${plural(c.n, 'Set')} with 1, 2, and 3 shapes`;
     case 'allDiffSets': return `Make ${plural(c.n, 'all-different Set')}`;
   }
 };
@@ -61,7 +68,9 @@ export const challengeCount = (run: RunState, c: ChallengeDef): number | null =>
     case 'bigHit': return run.biggestHit;
     case 'surgeSets': return run.surge?.sets ?? 0;
     case 'colorSets': return run.colorSets[c.color];
+    case 'shapeSets': return c.consecutive ? (run.maxShapeSetStreak?.[c.shape] ?? 0) : (run.shapeSets?.[c.shape] ?? 0);
     case 'sameColorSets': return s.allSameColorMatches;
+    case 'diffNumberSets': return run.fightMetrics?.numberTriadSets ?? 0;
     case 'allDiffSets': return s.allDifferentMatches;
     default: return null;
   }
@@ -154,7 +163,7 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
     stars >= 1
       ? 'Cleared!'
       : lostHearts
-        ? 'Ran out of hearts'
+        ? 'Ran out of Hearts'
         : run.movesLeft !== null && run.movesLeft <= 0
           ? 'Out of moves'
           : 'Not cleared';
@@ -162,25 +171,43 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
     stars >= 2
       ? 'Knocked out!'
       : lostHearts
-        ? 'Ran out of hearts'
-        : `${hpLeft} HP left`;
+        ? 'Ran out of Hearts'
+        : `Knock out ${run.foeName} (${hpLeft} HP left)`;
+
+  const shortGoalKind = (): string => {
+    switch (c.kind) {
+      case 'allDiffSets': return 'all-different Sets';
+      case 'colorSets': return `all-${formatColorName(c.color).toLowerCase()} Sets`;
+      case 'shapeSets': return `all-${formatShapeName(c.shape).toLowerCase()} Sets`;
+      case 'sameColorSets': return 'single-color Sets';
+      case 'diffNumberSets': return '1-2-3 Sets';
+      case 'rainbows': return 'Rainbow Strikes';
+      default: return 'done';
+    }
+  };
 
   let star3Reason = 'Complete!';
   if (stars >= 3) {
     if (count !== null && 'n' in c) star3Reason = `${count}/${c.n} done!`;
     else if (c.kind === 'bigHit') star3Reason = `Best hit ${run.biggestHit}!`;
     else if (c.kind === 'noMistakes') star3Reason = '0 mistakes!';
-    else if (c.kind === 'fullHearts') star3Reason = 'No hearts lost!';
-    else if (c.kind === 'enemy') star3Reason = 'Boss goal met!';
+    else if (c.kind === 'fullHearts') star3Reason = 'No Hearts lost!';
+    else if (c.kind === 'enemy') star3Reason = 'Bonus goal met!';
   } else if (prog.met && stars < 2) {
-    star3Reason = stars === 0 ? 'Goal met, but lost ♥' : 'Goal met — need ★★ KO too';
+    if (stars === 0) {
+      star3Reason = 'Goal met, but ran out of Hearts';
+    } else if (count !== null && 'n' in c) {
+      star3Reason = `${Math.min(count, c.n)}/${c.n} ${shortGoalKind()} — also knock out ${run.foeName} for ★★★`;
+    } else {
+      star3Reason = `Goal met — also knock out ${run.foeName} for ★★★`;
+    }
   } else {
     switch (c.kind) {
       case 'noMistakes':
         star3Reason = `${run.mistakes} mistake${run.mistakes === 1 ? '' : 's'} (need 0)`;
         break;
       case 'fullHearts':
-        star3Reason = 'Lost a heart';
+        star3Reason = 'Lost a Heart';
         break;
       case 'movesLeft':
         star3Reason = `${run.movesLeft ?? 0} left (need ${c.n}+)`;
@@ -189,7 +216,7 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
         star3Reason = `${Math.max(0, Math.floor(run.timeLeft ?? 0))}s left (need ${c.n}s+)`;
         break;
       case 'noGrace':
-        star3Reason = `Used ${s.gracesUsed} grace${s.gracesUsed === 1 ? '' : 's'}`;
+        star3Reason = `Used ${s.gracesUsed} Grace${s.gracesUsed === 1 ? '' : 's'}`;
         break;
       case 'hintsLeft':
         star3Reason = `${run.stats.hints} unused (need ${c.n}+)`;
@@ -201,11 +228,11 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
         star3Reason = `Best ${s.maxStreak}/${c.n} in a row`;
         break;
       case 'enemy':
-        star3Reason = 'Boss goal missed';
+        star3Reason = 'Bonus goal missed';
         break;
       default: {
         const n = 'n' in c ? c.n : 0;
-        star3Reason = `${count ?? 0}/${n} done`;
+        star3Reason = `${count ?? 0}/${n} ${shortGoalKind()}`;
         break;
       }
     }
@@ -214,6 +241,6 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
   return [
     { star: 1, earned: stars >= 1, goal: goals[0], reason: star1Reason },
     { star: 2, earned: stars >= 2, goal: goals[1], reason: star2Reason },
-    { star: 3, earned: stars >= 3, goal: `${goals[2]} (+ KO)`, reason: star3Reason },
+    { star: 3, earned: stars >= 3, goal: `${goals[2]} + Knock Out`, reason: star3Reason },
   ];
 };

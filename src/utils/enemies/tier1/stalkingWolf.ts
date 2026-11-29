@@ -14,7 +14,7 @@ export function createStalkingWolf(): EnemyInstance {
       name: 'Stalking Wolf',
       icon: 'lorc/wolf-head',
       tier: 1,
-      description: '45s inactivity → lose 1 health',
+      description: '45s without a match → lose 1 Heart',
       defeatConditionText: 'Get 3 matches within 10 seconds total',
     },
     [

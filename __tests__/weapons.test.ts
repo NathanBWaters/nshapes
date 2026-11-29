@@ -205,7 +205,7 @@ describe('Weapon Definitions', () => {
       const mysticSight = WEAPONS.find(w => w.name === 'Mystic Sight');
       expect(mysticSight).toBeDefined();
       expect(mysticSight?.effects).toHaveProperty('enhancedHintChance');
-      expect(mysticSight?.effects.enhancedHintChance).toBe(33);
+      expect(mysticSight?.effects.enhancedHintChance).toBe(35);
     });
 
     it('Mystic Sight should be legendary only', () => {
@@ -438,8 +438,8 @@ describe('Stats Calculation', () => {
 
       const totalStats = calculatePlayerTotalStats(player);
 
-      // Orange Tabby starts with Mending Charm (+6); a second copy stacks (+6) = 12
-      expect(totalStats.healingChance).toBe(12);
+      // Orange Tabby starts with Mending Charm (+5); a second copy stacks (+5) = 10
+      expect(totalStats.healingChance).toBe(10);
     });
 
     it('should correctly calculate laserChance from Prismatic Ray', () => {
@@ -450,8 +450,8 @@ describe('Stats Calculation', () => {
 
       const totalStats = calculatePlayerTotalStats(player);
 
-      // Prismatic Ray is +4 laserChance
-      expect(totalStats.laserChance).toBe(4);
+      // Prismatic Ray is +5 laserChance
+      expect(totalStats.laserChance).toBe(5);
     });
 
     it('should correctly calculate startingTime from Chrono Shard', () => {

@@ -730,7 +730,7 @@ const Card: React.FC<CardProps> = ({
     );
   };
 
-  // Render face-down card back with "?" symbol
+  // Render face-down card back with "?" symbol and plain-English flip cue
   const renderFaceDownContent = () => (
     <View style={styles.faceDownContent}>
       <View style={styles.faceDownPattern}>
@@ -741,7 +741,12 @@ const Card: React.FC<CardProps> = ({
             <FogTimerBadge targetMs={card.fogFlipAt} elapsedMsOverride={elapsedMs} />
           </View>
         ) : (
-          <Text style={styles.faceDownSymbol}>?</Text>
+          <View style={styles.faceDownStack}>
+            <Text style={styles.faceDownSymbol}>?</Text>
+            <Text testID="card-facedown-hint" style={styles.faceDownHint} numberOfLines={2}>
+              Match to flip
+            </Text>
+          </View>
         )}
       </View>
     </View>
@@ -767,7 +772,7 @@ const Card: React.FC<CardProps> = ({
     <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
-      accessibilityLabel={`${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}${isDud ? ', dud' : ''}${isFaceDown ? ', face down' : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${card.marked && visible ? ', marked' : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
+      accessibilityLabel={`${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}${isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${card.marked && visible ? ', marked' : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         getCardStyle(),
@@ -1419,11 +1424,25 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.2)',
     borderStyle: 'dashed',
   },
+  faceDownStack: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    gap: 2,
+  },
   faceDownSymbol: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 24,
+    lineHeight: 26,
+    fontWeight: '800',
     color: COLORS.canvasWhite,
-    opacity: 0.8,
+    opacity: 0.9,
+  },
+  faceDownHint: {
+    fontSize: 9.5,
+    lineHeight: 11,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.9)',
+    textAlign: 'center',
   },
   // Timer overlay (shared by countdown and bomb — sits inside bottom-left badge tray, never overrides card border)
   timerOverlay: {

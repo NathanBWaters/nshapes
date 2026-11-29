@@ -395,13 +395,33 @@ describe('UnlockReveal (Per-Weapon Evolutions, Boss Weapon Slots 4 & 5, and Weap
     }
   });
 
-  it('shows the "Opens 3 new Bounties at Camp!" pill when revealing a newly unlocked Armory weapon', () => {
-    const save = makeRichSave({ armory: ['blast-powder'], charms: ['blast-powder'] });
+  it('gates the Camp Bounties notice on save.bountiesUnlocked when revealing a newly unlocked Armory weapon', () => {
+    const lockedSave = makeRichSave({ armory: ['blast-powder'], charms: ['blast-powder'], bountiesUnlocked: false });
+    const lockedView = render(
+      wrap(
+        <UnlockReveal
+          unlocks={[{ kind: 'weapon', id: 'flint-spark', star: 0, firstWeapon: false }]}
+          save={lockedSave}
+          onUseFighter={noop}
+          onEquipCharm={noop}
+          onDone={noop}
+        />
+      )
+    );
+    fireEvent.press(lockedView.getByTestId('unlock-reveal'));
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+    expect(lockedView.getByTestId('unlock-revealed-weapon')).toBeTruthy();
+    expect(lockedView.queryByTestId('unlock-opens-bounties')).toBeNull();
+    lockedView.unmount();
+
+    const unlockedSave = makeRichSave({ armory: ['blast-powder'], charms: ['blast-powder'], bountiesUnlocked: true });
     const view = render(
       wrap(
         <UnlockReveal
           unlocks={[{ kind: 'weapon', id: 'flint-spark', star: 0, firstWeapon: false }]}
-          save={save}
+          save={unlockedSave}
           onUseFighter={noop}
           onEquipCharm={noop}
           onDone={noop}
@@ -415,7 +435,7 @@ describe('UnlockReveal (Per-Weapon Evolutions, Boss Weapon Slots 4 & 5, and Weap
     });
 
     expect(view.getByTestId('unlock-revealed-weapon')).toBeTruthy();
-    expect(view.getByTestId('unlock-opens-bounties')).toHaveTextContent('Opens 3 new Bounties at Camp!', { exact: false });
+    expect(view.getByTestId('unlock-opens-bounties')).toHaveTextContent('Also unlocks 3 new Bounties at Camp.', { exact: false });
     view.unmount();
   });
 });

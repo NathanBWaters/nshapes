@@ -39,6 +39,7 @@ import { buildDamageStory } from '../engine/damageStory';
 import BattleDamageStory from './BattleDamageStory';
 import FightReplay from './FightReplay';
 import { resolveVictoryCallout } from '../victoryCallout';
+import { formatBattleShort, formatVsFoe } from '../battleLabels';
 
 interface Props {
   level: LevelDef;
@@ -256,34 +257,40 @@ const LevelResults: React.FC<Props> = ({
             </View>
 
             <View style={st.heroTopRow}>
-              <View style={st.levelPill}>
+              <View style={st.levelPill} testID="results-header-banner">
                 <Text style={st.levelId} numberOfLines={1}>
-                  {practice ? 'PRACTICE' : level.id} · {level.name}
+                  {practice
+                    ? 'PRACTICE RESULTS'
+                    : `${formatBattleShort(level.id).toUpperCase()} RESULTS · ${formatVsFoe(run.foeName).toUpperCase()}`}
                 </Text>
               </View>
-              {rankSeal && (
-                <VictorySeal
-                  label={rankSeal.label}
-                  accent={rankSeal.accent}
-                  at={sealLandMs(stars)}
-                  reduced={reduced}
-                />
-              )}
             </View>
 
             <View style={st.matchupRow}>
-              <View style={[st.championRing, won && !practice && st.championRingGold]}>
-                <FighterAvatar
-                  testID="results-fighter-avatar"
-                  character={run.fighter}
-                  size={60}
-                  health={resultFighterHealth}
-                  maxHealth={resultFighterMaxHealth}
-                  mood={won ? 'victory' : 'defeat'}
-                  reaction={won && cheer ? { type: stars >= 3 ? 'ecstatic' : 'joy', id: 1 } : null}
-                  framed
-                  interactive
-                />
+              <View style={st.playerCol}>
+                <View style={[st.championRing, won && !practice && st.championRingGold]}>
+                  <FighterAvatar
+                    testID="results-fighter-avatar"
+                    character={run.fighter}
+                    size={78}
+                    health={resultFighterHealth}
+                    maxHealth={resultFighterMaxHealth}
+                    mood={won ? 'victory' : 'defeat'}
+                    reaction={won && cheer ? { type: stars >= 3 ? 'ecstatic' : 'joy', id: 1 } : null}
+                    framed
+                    interactive
+                  />
+                </View>
+                {rankSeal && (
+                  <View style={st.playerSealWrap} testID="results-player-seal">
+                    <VictorySeal
+                      label={rankSeal.label}
+                      accent={rankSeal.accent}
+                      at={sealLandMs(stars)}
+                      reduced={reduced}
+                    />
+                  </View>
+                )}
               </View>
               <Text style={st.vsBadge}>VS</Text>
               <View style={st.foeWrap}>
@@ -291,7 +298,7 @@ const LevelResults: React.FC<Props> = ({
                   <EnemyAvatar
                     testID="results-enemy-avatar"
                     enemy={{ name: run.foeName, icon: run.foeIcon, tier: run.foe.tier }}
-                    size={48}
+                    size={60}
                     hp={run.foeHp}
                     maxHp={run.foeMaxHp}
                     mood={practice ? 'idle' : won && knockedOut ? 'cornered' : won ? 'idle' : 'victory'}
@@ -302,7 +309,7 @@ const LevelResults: React.FC<Props> = ({
                 </View>
                 {won && knockedOut && !practice && (
                   <View testID="results-ko-tag" style={st.koTag}>
-                    <Text style={st.koTagText}>K.O.</Text>
+                    <Text style={st.koTagText}>Knocked Out!</Text>
                   </View>
                 )}
               </View>
@@ -326,7 +333,7 @@ const LevelResults: React.FC<Props> = ({
             {!practice && (
               <FadeAt at={missesShownMs(stars)} reduced={reduced}>
                 <Text style={st.shards} testID="results-shards">
-                  {stars >= 3 ? 'All 3 star shards won back!' : stars > 0 ? `${stars} of 3 star shards won back` : 'No shards this time'}
+                  {stars >= 3 ? 'All 3 Stars won!' : stars > 0 ? `${stars} of 3 Stars won` : 'No Stars this time'}
                 </Text>
               </FadeAt>
             )}
@@ -375,9 +382,14 @@ const LevelResults: React.FC<Props> = ({
                 const lands = row.earned && row.star <= stars ? starLandMs(row.star - 1) + TICK_LAG_MS : missesShownMs(stars);
                 return (
                   <View key={row.star} style={[st.breakdownRow, row.earned ? st.breakdownRowEarned : st.breakdownRowMissed]} testID={`results-star-row-${row.star}`}>
-                    <Text style={[st.breakdownStars, row.earned ? st.breakdownStarsOn : st.breakdownStarsOff]}>
-                      {'★'.repeat(row.star)}
-                    </Text>
+                    <View style={st.breakdownStarsWrap}>
+                      <Text
+                        style={[st.breakdownStars, row.earned ? st.breakdownStarsOn : st.breakdownStarsOff]}
+                        numberOfLines={1}
+                      >
+                        {'★'.repeat(row.star)}
+                      </Text>
+                    </View>
                     <Text style={st.breakdownGoal} numberOfLines={2}>{row.goal}</Text>
                     <TickAt at={lands} reduced={reduced} style={st.breakdownBadgeWrap}>
                       <View style={[st.breakdownBadge, row.earned ? st.breakdownBadgeOk : st.breakdownBadgeMiss]}>
@@ -494,7 +506,7 @@ const LevelResults: React.FC<Props> = ({
               {(showNumbers || practice) && <Stat testID="results-sets" icon="lorc/checked-shield" label="Matches" value={`${run.matches}`} />}
               {(showNumbers || practice) && <Stat testID="results-mistakes" icon="lorc/cross-mark" label="Mistakes" value={`${run.mistakes}`} />}
               {peakBase > 0 && (showNumbers || practice) && (
-                <Stat testID="results-peak-base" icon="lorc/fist" label="Peak base" value={`${peakBase}`} hot={peakBase >= 20} />
+                <Stat testID="results-peak-base" icon="lorc/fist" label="Best base hit" value={`${peakBase}`} hot={peakBase >= 20} />
               )}
               {practice && run.matches > 0 && (
                 <Stat testID="results-per-set" icon="lorc/target-dummy" label="Per Set" value={`${Math.round(run.totalDamage / run.matches)}`} />
@@ -556,7 +568,7 @@ const LevelResults: React.FC<Props> = ({
                           <View style={st.bountyEvoPill}>
                             <Icon name="lorc/crystal-shine" size={11} color="#F3E8FF" />
                             <Text style={st.bountyEvoPillText} numberOfLines={1}>
-                              NEW EVO: {rewardEvo.name}{evoParentW ? ` (${evoParentW.name})` : ''}
+                              NEW EVOLUTION: {rewardEvo.name}{evoParentW ? ` (${evoParentW.name})` : ''}
                             </Text>
                           </View>
                         )}
@@ -669,14 +681,16 @@ const LevelResults: React.FC<Props> = ({
 
       <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, 12) }]} testID="results-actions">
         {canGoOn && nextLevel && nextFoe ? (
-          <TouchableOpacity testID="results-next" onPress={onNext} activeOpacity={0.85} style={st.nextBtn} accessibilityRole="button" accessibilityLabel={`Next: ${nextLevel.id} ${nextLevel.name}, against ${nextFoe.name}`}>
+          <TouchableOpacity testID="results-next" onPress={onNext} activeOpacity={0.85} style={st.nextBtn} accessibilityRole="button" accessibilityLabel={`Next: ${formatBattleShort(nextLevel.id)}, ${formatVsFoe(nextFoe.name)}`}>
             <View style={st.nextFoe}>
               <EnemyAvatar enemy={nextFoe} size={40} mood="menacing" lightweight />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={st.nextLabel} numberOfLines={2}>NEXT: {nextLevel.name}</Text>
+              <Text style={st.nextLabel} numberOfLines={2}>
+                NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}
+              </Text>
               <Text style={st.nextSub} numberOfLines={1}>
-                {nextIsNew ? `New: ${getMechanic(nextLevel.introduces).title}` : `vs ${nextFoe.name}`}
+                {nextIsNew ? `New: ${getMechanic(nextLevel.introduces).title}` : `Tap to start ${formatBattleShort(nextLevel.id)}`}
               </Text>
             </View>
             <Icon name="lorc/crossed-swords" size={20} color={INK} />
@@ -753,37 +767,39 @@ const st = StyleSheet.create({
   heroBgDefeat: { backgroundColor: '#25191A' },
   heroAccentBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: '#F5B800' },
   heroAccentDefeat: { backgroundColor: COLORS.impactRed },
-  heroTopRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 },
+  heroTopRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0 },
   levelPill: {
     flexShrink: 1,
     minWidth: 0,
-    backgroundColor: 'rgba(255, 253, 245, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 184, 0, 0.45)',
+    backgroundColor: 'rgba(255, 253, 245, 0.14)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(245, 184, 0, 0.6)',
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 3.5,
   },
-  levelId: { fontWeight: '900', letterSpacing: 1.2, fontSize: 11, color: '#F5EFE6', flexShrink: 1 },
-  matchupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 2 },
-  championRing: { borderRadius: 16, padding: 2, borderWidth: 2, borderColor: 'rgba(255, 253, 245, 0.25)' },
+  levelId: { fontWeight: '900', letterSpacing: 1.2, fontSize: 11.5, color: '#FFF7E0', flexShrink: 1 },
+  matchupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 4 },
+  playerCol: { alignItems: 'center', gap: 5 },
+  playerSealWrap: { marginTop: -2 },
+  championRing: { borderRadius: 18, padding: 3, borderWidth: 2, borderColor: 'rgba(255, 253, 245, 0.25)' },
   championRingGold: { borderColor: '#F5B800', backgroundColor: 'rgba(255, 222, 0, 0.12)' },
   vsBadge: { fontWeight: '900', fontSize: 12, letterSpacing: 1.5, color: '#D6CFC5', opacity: 0.8 },
   foeWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   foeBeaten: { opacity: 0.72, transform: [{ rotate: '6deg' }] },
   koTag: {
     position: 'absolute',
-    bottom: -5,
-    right: -6,
+    bottom: -7,
+    alignSelf: 'center',
     backgroundColor: COLORS.impactRed,
     borderWidth: 1.5,
     borderColor: INK,
     borderRadius: 5,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    transform: [{ rotate: '-6deg' }],
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    transform: [{ rotate: '-4deg' }],
   },
-  koTagText: { color: COLORS.canvasWhite, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  koTagText: { color: COLORS.canvasWhite, fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
   title: {
     fontWeight: '900',
     fontSize: 28,
@@ -802,7 +818,8 @@ const st = StyleSheet.create({
   breakdownRow: { flexDirection: 'row', alignItems: 'center', minWidth: 0, gap: 6, paddingVertical: 2.5, paddingHorizontal: 6, borderRadius: 6 },
   breakdownRowEarned: { backgroundColor: '#FFFFFF' },
   breakdownRowMissed: { backgroundColor: '#F5F0E6', opacity: 0.92 },
-  breakdownStars: { width: 42, fontSize: 13, fontWeight: '900', letterSpacing: 1 },
+  breakdownStarsWrap: { minWidth: 56, flexShrink: 0 },
+  breakdownStars: { fontSize: 13, fontWeight: '900', letterSpacing: 1 },
   breakdownStarsOn: { color: '#E0A800' },
   breakdownStarsOff: { color: '#B8B0A4' },
   breakdownGoal: { flex: 1, fontSize: 12, fontWeight: '800', color: INK },

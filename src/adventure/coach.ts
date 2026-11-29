@@ -33,7 +33,6 @@ import { readyMapKeys } from './data/mapKeys';
 import { levelFoe } from './data/foes';
 import { MECHANICS } from './data/mechanics';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
-import { LOSS_STREAK_ASSIST_STEPS, STUCK_NUDGE_LOSS_THRESHOLD } from './data/relief';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
 import { availableStars, COACH_KEYS, hasUnspentStars } from './progress';
@@ -85,79 +84,79 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Meow!',
     cheer: 'Purr-fect!',
     petName: 'pal',
-    win3: 'Purr-fect! Every shard is ours.',
-    win2: 'Knocked out cold! One shard left in there.',
-    win1: 'We made it through! That one is still standing, though.',
+    win3: 'Purr-fect! All 3 stars are ours.',
+    win2: 'Knocked out! One more star to win.',
+    win1: 'We made it through! {foe} is still standing, though.',
     loss: 'Shake it off, pal. We go again.',
     halfway: 'Halfway there — claws out!',
     wobble: '{foe} is wobbling — pounce!',
     streak: 'Purr-fect rhythm — keep rolling!',
-    lowHeart: 'One heart left — stay sharp, pal!',
+    lowHeart: 'One Heart left — stay sharp, pal!',
   },
   'Sly Fox': {
     hello: 'Yip-yip!',
     cheer: 'Sharp paws!',
     petName: 'partner',
-    win3: 'Clean sweep, partner. Every shard.',
-    win2: 'Slick knockout! One shard still hiding.',
-    win1: 'We slipped through. Next time we finish the job.',
+    win3: 'Clean sweep, partner. All 3 stars!',
+    win2: 'Slick knockout! One star still hiding.',
+    win1: 'We slipped through! {foe} is still standing — next time!',
     loss: 'Sneaky board. We will get them next run.',
     halfway: 'Halfway down — keep the heat on!',
     wobble: '{foe} is cornered — finish it!',
     streak: 'Slick streak, partner!',
-    lowHeart: 'Down to one heart — pick clean!',
+    lowHeart: 'Down to one Heart — pick clean!',
   },
   'Emperor Penguin': {
     hello: 'Waddle on!',
     cheer: 'Brr-illiant!',
     petName: 'friend',
-    win3: 'Brr-illiant! Cool, steady, every shard.',
-    win2: 'A cool knockout, friend. One shard to go.',
-    win1: 'Steady flippers. We are through.',
+    win3: 'Brr-illiant! Cool, steady, all 3 stars.',
+    win2: 'A cool knockout, friend. One star to go.',
+    win1: 'Steady flippers! {foe} is still standing, though.',
     loss: 'Deep breath, friend. No rush next time.',
     halfway: 'Halfway — cool and steady!',
     wobble: '{foe} is slipping — stay crisp!',
     streak: 'Brr-illiant flow, friend!',
-    lowHeart: 'One heart left — breathe steady!',
+    lowHeart: 'One Heart left — breathe steady!',
   },
   Badger: {
     hello: 'Huff-hah!',
     cheer: 'Solid hit!',
     petName: 'champ',
-    win3: 'Boom! Every shard, champ.',
-    win2: 'Tough knockout! One shard left to dig out.',
-    win1: 'We muscled through. Next time they go down.',
+    win3: 'Boom! All 3 stars, champ.',
+    win2: 'Tough knockout! One star left to dig out.',
+    win1: 'We muscled through! Next time {foe} goes down.',
     loss: 'No sweat, champ. Thick hides, remember?',
     halfway: 'Halfway chewed through — dig in!',
     wobble: '{foe} is buckling — smash it!',
     streak: 'Unstoppable momentum, champ!',
-    lowHeart: 'Thick hide holds — one heart left!',
+    lowHeart: 'Thick hide holds — one Heart left!',
   },
   Corgi: {
     hello: 'Woof!',
     cheer: 'Tail-wagging good!',
     petName: 'bestie',
-    win3: 'WOOF! Every shard fetched!',
-    win2: 'Big knockout! One more shard to fetch.',
-    win1: 'Good fetch, bestie! Onward.',
+    win3: 'WOOF! All 3 stars fetched!',
+    win2: 'Big knockout! One more star to fetch.',
+    win1: 'Good fetch, bestie! {foe} is still standing, though.',
     loss: 'Aww, ruff bounce. Again?',
     halfway: 'Tail wagging — halfway there!',
-    wobble: '{foe} is wobbling — fetch the KO!',
+    wobble: '{foe} is wobbling — finish it!',
     streak: 'Zoomies mode — on a roll!',
-    lowHeart: 'One heart left — eyes sharp, bestie!',
+    lowHeart: 'One Heart left — eyes sharp, bestie!',
   },
   Pelican: {
     hello: 'Ahoy!',
     cheer: 'Eagle-eyed!',
     petName: 'matey',
-    win3: 'Ahoy! Every shard, smooth sailing.',
-    win2: 'Smooth knockout, matey. One shard adrift.',
-    win1: 'Clear skies ahead. We are through.',
+    win3: 'Ahoy! All 3 stars, smooth sailing.',
+    win2: 'Smooth knockout, matey. One star adrift.',
+    win1: 'Clear skies ahead! {foe} is still standing, though.',
     loss: 'Breezy does it, matey. The next wind is ours.',
     halfway: 'Halfway across — wind at our backs!',
     wobble: '{foe} is listing — swoop in!',
     streak: 'Smooth sailing — on a roll!',
-    lowHeart: 'One heart left — steady helm, matey!',
+    lowHeart: 'One Heart left — steady helm, matey!',
   },
 };
 
@@ -370,33 +369,42 @@ export const explainInvalidPick = (
 
 // ─── Stuck help ─────────────────────────────────────────────────────────────
 
-/** [OB-11] Single-card 28s safety net for 3-1 (Fourth Dimension) Shading Surge onboarding. */
+/** [OB-11] Retained export for legacy callers; automatic stuck-hints stop after 1-4. */
 export const THIRD_WORLD_INTRO_ASSIST_STEPS: readonly number[] = [28];
 
-/** Seconds without a Set before the companion lights 1, 2, then 3 cards of one; null where it stays out of it. */
-export const assistStepsFor = (level: LevelDef, consecutiveLosses = 0): readonly number[] | null => {
+/** Maximum automatic stuck-hints allowed on Battle 4 (1-4). */
+export const MAX_LEVEL_1_4_ASSISTS = 2;
+
+/** Maximum automatic stuck-hints allowed in a single battle (`null` = uncapped, `0` = none). */
+export const assistCapFor = (level: LevelDef): number | null => {
+  if (level.rules.sandbox) return 0;
+  if (level.id === '1-4') return MAX_LEVEL_1_4_ASSISTS;
+  if (level.biome === 'meadow' && level.rules.attributes.length <= 2) return null;
+  return 0;
+};
+
+/**
+ * Seconds without a Set before the companion lights 1, 2, then 3 cards of one;
+ * returns `[]` from 1-5 onward (no automatic stuck-hints after 1-4) and `null` in Practice.
+ */
+export const assistStepsFor = (level: LevelDef, _consecutiveLosses = 0): readonly number[] | null => {
   if (level.rules.sandbox) return null;
   if (level.id === MAIN_LEVELS[0].id) return ASSIST_RULES.firstLevel;
-  if (level.biome === 'meadow') return level.rules.attributes.length <= 2 ? ASSIST_RULES.twoTraits : ASSIST_RULES.threeTraits;
-  if (level.biome === 'woods') return ASSIST_RULES.secondWorld;
-  // [GP-18] World 3–5 3-loss stuck nudge: softly light 1 card after 25s quiet without spoiling the Set
-  if (consecutiveLosses >= STUCK_NUDGE_LOSS_THRESHOLD) return LOSS_STREAK_ASSIST_STEPS;
-  // [OB-11] 3-1 Shading Surge onboarding safety net so 4-trait introduction never leaves players cold
-  if (level.id === '3-1' || level.introduces === 'shading_surge') return THIRD_WORLD_INTRO_ASSIST_STEPS;
-  return null;
+  if (level.biome === 'meadow' && level.rules.attributes.length <= 2) return ASSIST_RULES.twoTraits;
+  return [];
 };
 
 /** How many cards of a Set the companion is pointing out right now (0 = none yet). */
 export const assistCardsFor = (level: LevelDef, quietMs: number, consecutiveLosses = 0): number => {
   const steps = assistStepsFor(level, consecutiveLosses);
-  if (!steps) return 0;
+  if (!steps || steps.length === 0) return 0;
   return steps.filter(s => quietMs >= s * 1000).length;
 };
 
 /**
  * The Set worth pointing out: one that moves the level's ★★★ challenge when
- * the board has one (an all-red Set on the all-red level), else one that uses
- * the cards the player is already holding, else the first.
+ * the board has one (an all-orange Set on 1-2, all-bolt Set on 1-4, etc.),
+ * else one that uses the cards the player is already holding, else the first.
  */
 const helpfulSet = (run: RunState, sets: Card[][], held: readonly Card[]): Card[] | null => {
   if (sets.length === 0) return null;
@@ -406,7 +414,9 @@ const helpfulSet = (run: RunState, sets: Card[][], held: readonly Card[]): Card[
   const wanted = (s: Card[]): boolean => {
     switch (c.kind) {
       case 'colorSets': return s.every(x => x.color === c.color);
+      case 'shapeSets': return s.every(x => x.shape === c.shape);
       case 'sameColorSets': return s.every(x => x.color === s[0].color);
+      case 'diffNumberSets': return new Set(s.map(x => x.number)).size === 3;
       case 'allDiffSets':
       case 'rainbows': return countDifferentAttributes(s, run.attributes) === run.attributes.length;
       default: return false;
@@ -420,12 +430,12 @@ const BASE_SET_DAMAGE = 6;
 
 const RESCUE_LINES = ['Stuck? Start with this one.', 'These two go together…', 'Here is one. Tap all three!'];
 
-/** The rule, handed over once the first level has shown it three ways (the strip above the board names the traits) */
-const YOUR_TURN_LINE = 'Your turn! Each trait: all same, or all different.';
+/** The rule, handed over right after the first guided Set */
+const YOUR_TURN_LINE = 'Your turn! Match 3 cards: each feature all same or all different.';
 
 /**
- * The ways two traits can pass, in the order the first level shows them: one
- * color (three shapes), one shape (three colors), nothing alike.
+ * The ways two features can pass, in the order Battle 1 celebrates them: one
+ * color (all different shapes), one shape (all different colors), all different.
  */
 type SetLook = 'color' | 'shape' | 'different' | 'other';
 const WALK_THROUGH: readonly SetLook[] = ['color', 'shape', 'different'];
@@ -438,21 +448,27 @@ const lookOf = (set: readonly Card[], attributes: readonly AttributeName[]): Set
   return oneColor && !oneShape ? 'color' : oneShape && !oneColor ? 'shape' : 'other';
 };
 
-/** What the companion says as each of the first level's Sets lands: the first is a Set, the next two are other ways to make one. */
+/** What the companion says as each of Battle 1's Sets lands. */
 const firstLevelPraise = (matches: number, look: SetLook): string => {
-  if (matches <= 1) return 'That is a Set!';
+  if (matches <= 1) return 'That is a Set! Every match deals damage!';
   if (matches <= 3) {
-    return look === 'shape' ? 'Same shape works too!' : look === 'different' ? 'Nothing alike works too!' : look === 'color' ? 'Same color works too!' : 'A Set again!';
+    return look === 'shape'
+      ? 'All same shape, all different colors!'
+      : look === 'different'
+        ? 'All different shapes & colors works too!'
+        : look === 'color'
+          ? 'All same color, all different shapes!'
+          : 'Great Set!';
   }
   return matches === 4 ? 'You found one yourself!' : 'Yes!';
 };
 
-/** Compact 2-trait summary for the 1-1 walk-through speech bubble (<= 60 chars). */
+/** Compact 2-feature summary for the 1-1 walk-through speech bubble (<= 60 chars). */
 const shortWhy = (cards: readonly Card[], attributes: readonly AttributeName[], colorblind = false): string => {
   const look = lookOf(cards, attributes);
-  if (look === 'color') return `all ${cardColorLabel(cards[0].color, colorblind)}, 3 shapes`;
-  if (look === 'shape') return `all ${shapeWord(cards[0].shape, true)}, 3 colors`;
-  if (look === 'different') return '3 colors & 3 shapes';
+  if (look === 'color') return `all ${cardColorLabel(cards[0].color, colorblind)}, all different shapes`;
+  if (look === 'shape') return `all ${shapeWord(cards[0].shape, true)}, all different colors`;
+  if (look === 'different') return 'all different colors & shapes';
   const why = describeValidSetWhy(cards, attributes, colorblind).replace(/\.$/, '');
   return `${why[0].toLowerCase()}${why.slice(1)}`;
 };
@@ -521,10 +537,12 @@ export const computeLiveGuidance = (
     noAssist?: boolean;
     /** Colorblind Mode active: emit Orange / Blue / Pink & Mist / Dark color words */
     colorblind?: boolean;
-    /** Consecutive losses on this level (enables 25s 1-card stuck nudge on World 3–5 at >= 3 losses) */
+    /** Consecutive losses on this level */
     consecutiveLosses?: number;
     /** Number of Shading Surges already guided (0 or 1 enables 5s 1-card Surge nudge per [OB-11]) */
     surgeGuidedCount?: number;
+    /** Automatic stuck-hints already shown during this fight (caps 1-4 at 2 assists) */
+    assistsUsed?: number;
   } = {}
 ): GuidedBoardHint | null => {
   if (run.status !== 'playing' || run.level.rules.sandbox) return null;
@@ -538,6 +556,7 @@ export const computeLiveGuidance = (
     colorblind = false,
     consecutiveLosses = 0,
     surgeGuidedCount = 2,
+    assistsUsed = 0,
   } = opts;
   const voice = companionVoice(run.fighter);
   const available = run.board.filter(c => isSelectable(c) && !run.replacing.includes(c.id));
@@ -545,7 +564,9 @@ export const computeLiveGuidance = (
   const first = run.level.id === MAIN_LEVELS[0].id;
   const idx = mainIndexOf(run.level);
   const quietMs = run.elapsedMs - run.lastMatchAtMs;
-  const assist = noAssist ? 0 : assistCardsFor(run.level, quietMs, consecutiveLosses);
+  const cap = assistCapFor(run.level);
+  const assistCapped = cap !== null && assistsUsed >= cap;
+  const assist = noAssist || assistCapped ? 0 : assistCardsFor(run.level, quietMs, consecutiveLosses);
   const mistakePills = mistakeCards && mistakeCards.length === 3 ? evaluateTripleTraits(mistakeCards, run.attributes, colorblind) : undefined;
   const others = (glow: string[]) => run.board.filter(c => !glow.includes(c.id)).map(c => c.id);
   /** While the rule is still new, two held cards are answered with the card that finishes them */
@@ -640,40 +661,56 @@ export const computeLiveGuidance = (
       };
     }
 
-    // Three Sets are shown, one way of passing at a time. The words name BOTH traits, and the strip above the
-    // board says the same thing trait by trait: three red cards are a Set because the shapes pass too.
-    if (run.matches < WALK_THROUGH.length) {
-      const step = run.matches;
-      // (the dealer keeps every kind of Set on the board; if this one is missing all the same, the next kind is shown)
-      const wanted = [WALK_THROUGH[step], ...WALK_THROUGH].find(look => sets.some(s => lookOf(s, run.attributes) === look));
+    // Only Set 1 is highlighted right away; Sets 2+ let the player hunt freely and only bring back the highlight after 15s of quiet.
+    if (run.matches === 0) {
+      const wanted = WALK_THROUGH.find(look => sets.some(s => lookOf(s, run.attributes) === look));
       const target = sets.find(s => lookOf(s, run.attributes) === wanted) ?? sets[0];
       const why = shortWhy(target, run.attributes, colorblind);
-      const ask = step === 0 ? `${voice.hello} Tap these 3: ${why}!` : step === 1 ? `Now these 3: ${why}!` : `And these 3: ${why}!`;
+      const ask = `${voice.hello} Tap these 3: ${why}!`;
       const glowIds = target.map(c => c.id);
       return {
         glowIds,
         dimIds: others(glowIds),
-        dimOpacity: [0.38, 0.45, 0.52][step],
+        dimOpacity: 0.38,
         message: selectedCount === 0 ? ask : selectedCount === 1 ? 'Two more!' : 'One more!',
-        mood: step === 0 ? 'victory' : 'streak',
+        mood: 'victory',
         kind: 'lesson',
         pills: evaluateTripleTraits(target, run.attributes, colorblind),
       };
     }
 
-    // Their turn, with a net under them
+    // Sets 2+: no automatic highlight — bring highlight back only if the player struggles for 15s
     const pair = pairHelp(true);
     if (pair) return pair;
-    if (assist > 0) return rescue(assist);
+    if (assist > 0) return rescue(run.matches <= 2 ? 3 : assist);
     const left = Math.max(1, Math.ceil(run.foeHp / BASE_SET_DAMAGE));
-    const handover = run.matches === WALK_THROUGH.length;
+    if (run.matches === 1) {
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message: YOUR_TURN_LINE,
+        mood: 'curious',
+        kind: 'lesson',
+      };
+    }
+    if (run.matches === 2) {
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message: 'Nice! All different shapes & colors works too — find another!',
+        mood: 'curious',
+        kind: 'lesson',
+      };
+    }
     return {
       glowIds: [],
       dimIds: [],
       dimOpacity: 1,
-      message: handover ? YOUR_TURN_LINE : left === 1 ? `${voice.cheer} One more Set wins it!` : `${voice.cheer} ${left} more to go!`,
-      mood: handover ? 'curious' : 'victory',
-      kind: handover ? 'lesson' : 'cheer',
+      message: left === 1 ? `${voice.cheer} One more Set wins it!` : `${voice.cheer} ${left} more to go!`,
+      mood: 'victory',
+      kind: 'cheer',
     };
   }
 
@@ -734,13 +771,18 @@ export const computeLiveGuidance = (
     }
     if (line && !seenIntro) {
       const target = helpfulSet(run, sets, []);
-      // Where the level's ★★★ asks for a kind of Set, the first card of one is lit as a head start
-      const wantsKind = ['colorSets', 'sameColorSets', 'allDiffSets', 'rainbows'].includes(run.level.challenge.kind);
+      // Where an early 2-feature level's ★★★ asks for a kind of Set, the first card of one is lit as a head start
+      const wantsKind = ['colorSets', 'shapeSets', 'sameColorSets', 'diffNumberSets', 'allDiffSets', 'rainbows'].includes(run.level.challenge.kind);
+      const earlyAutoGlow = !assistCapped && run.level.biome === 'meadow' && run.level.rules.attributes.length <= 2;
+      const openingMessage =
+        run.level.id === '1-3'
+          ? 'Hunt all-different Sets so Rainbow Charm supercharges your hits!'
+          : line;
       return {
-        glowIds: wantsKind && target && run.level.biome === 'meadow' ? [target[0].id] : [],
+        glowIds: wantsKind && target && earlyAutoGlow ? [target[0].id] : [],
         dimIds: [],
         dimOpacity: 1,
-        message: line,
+        message: openingMessage,
         mood: 'curious',
         kind: 'opening',
       };
@@ -992,7 +1034,7 @@ export const diagnoseResultTip = (
       return {
         text:
           run.parry.spec.counter.kind === 'any'
-            ? `Match any Trio during ${run.parry.spec.attackName} to Parry & open a ×1.35 Stagger (+8 base)!`
+            ? `Match any Set during ${run.parry.spec.attackName} to Parry & open a ×1.35 Stagger (+8 base)!`
             : `Counter ${run.parry.spec.attackName} with ${meta.shortLabel} to shatter the strike & Stagger!`,
       };
     }
@@ -1006,12 +1048,12 @@ export const diagnoseResultTip = (
   if (stars === 1 && !accuracy) {
     if (save.armory.includes('rainbow-charm')) {
       if (run.weapons.some(w => w.id === 'rainbow-charm')) {
-        return { text: 'Hunt all-different Trios so Rainbow Charm supercharges your hits!' };
+        return { text: 'Hunt all-different Sets so Rainbow Charm supercharges your hits!' };
       }
-      return { text: 'Equip Rainbow Charm on your Weapon Belt so all-different Trios hit much harder!' };
+      return { text: 'Equip Rainbow Charm on your Weapon Belt so all-different Sets hit much harder!' };
     }
     if (save.armory.length > 0) {
-      return { text: 'Equip synergistic weapons from your Armory so every Trio hits harder!' };
+      return { text: 'Equip synergistic weapons from your Armory so every Set hits harder!' };
     }
     return null;
   }
@@ -1071,7 +1113,7 @@ export const companionMapGreeting = (
     return `${voice.hello} A Golden Key is waiting on the road! Tap it to free a friend!`;
   }
   if (stars === 0) return `${voice.hello} ${foe.name} is blocking the road. Let’s go save our friends!`;
-  if (showSkillNudge) return `${voice.hello} We have Star Shards to spend. Camp is open!`;
+  if (showSkillNudge) return `${voice.hello} We have Stars to spend. Camp is open!`;
   if (frontier.isBoss) return `${foe.name} is next. The big one. Ready, ${voice.petName}?`;
   if (!save.seenMechanics.includes(frontier.introduces)) {
     return `${foe.name} is next, with something new: ${MECHANICS[frontier.introduces]?.title ?? 'a surprise'}.`;
@@ -1093,7 +1135,7 @@ export const companionResultsLine = (
   const hpLeft = Math.max(1, Math.ceil(run.foeHp));
   const close = run.foeHp > 0 && run.foeMaxHp > 0 && run.foeHp / run.foeMaxHp <= 0.25;
   if (close) return `So close! ${run.foeName} had just ${hpLeft} HP left.`;
-  if (stars === 1) return voice.win1;
+  if (stars === 1) return voice.win1.replace('{foe}', run.foeName);
   if (run.coins > 0 && coinsUnlocked) return `${voice.loss} (We keep the coins we scooped up.)`;
   return voice.loss;
 };
@@ -1108,13 +1150,8 @@ const indexAtLeast = (level: LevelDef, targetId: string): boolean => {
   }
 };
 
-/** [OB-11] Damage totals (`⚔ total`, `best`) appear from 1-4 (Boom Practice) so 1-7 focuses cleanly on Skill Trees. */
-export const shouldShowDamageNumbers = (level: LevelDef, save: AdventureSave): boolean =>
-  !!level.rules.sandbox ||
-  indexAtLeast(level, '1-4') ||
-  save.seenMechanics.includes('charm') ||
-  save.seenMechanics.includes('skill_tree') ||
-  Object.keys(save.skillNodes).length > 0;
+/** Damage totals appear from Battle 1 onward so players immediately see that every match deals damage. */
+export const shouldShowDamageNumbers = (_level: LevelDef, _save: AdventureSave): boolean => true;
 
 /** Fighter passives appear once the player reaches 1-5 (a second fighter), owns two fighters, or has bought a skill node. */
 export const shouldShowPassiveHud = (level: LevelDef, save: AdventureSave): boolean =>

@@ -569,9 +569,9 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     markedMist.unmount();
   });
 
-  it('uses WCAG-AA tealSurface / redSurface tokens and updated O/B/P & W/M/D copy in OptionsMenu', () => {
+  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P colorblind copy in OptionsMenu', () => {
     const view = render(React.createElement(OptionsMenu, { visible: true, onClose: () => {} }));
-    expect(view.getByText('High-visibility O/B/P & W/M/D card badges')).toBeTruthy();
+    expect(view.getByText('Adds letter labels (O/B/P) on cards to tell colors apart')).toBeTruthy();
 
     // Verify header and ON toggles use tealSurface (#0F766E)
     const nodes = collectNodes(view.toJSON());

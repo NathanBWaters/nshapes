@@ -192,10 +192,10 @@ describe('damageStory attribution & timeline engine', () => {
     const climbStory = buildSpireRunDamageStory(step2.sourceDamage, step2.floorLedger);
     expect(climbStory).not.toBeNull();
     expect(climbStory!.xAxisMode).toBe('floors');
-    expect(climbStory!.points).toHaveLength(3); // Start + Fl 1 + Fl 2
+    expect(climbStory!.points).toHaveLength(3); // Start + Floor 1 + Floor 2
     expect(climbStory!.points[0].label).toBe('Start');
-    expect(climbStory!.points[1].label).toBe('Fl 1');
-    expect(climbStory!.points[2].label).toBe('Fl 2');
+    expect(climbStory!.points[1].label).toBe('Floor 1');
+    expect(climbStory!.points[2].label).toBe('Floor 2');
     expect(Math.round(climbStory!.totalDamage)).toBe(Math.round(fight1.totalDamage + fight2.totalDamage));
 
     // Complete a real Spire battle (both victory & defeat) and verify sourceDamage persists on SpireRun.stats
@@ -268,10 +268,13 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
       )
     );
 
+    // Collapsed by default so results stay calm; tapping toggle expands chart & rows (no 3s Story replay button)
     expect(view.getByTestId('battle-damage-story')).toBeTruthy();
+    expect(view.queryByTestId('battle-damage-story-chart')).toBeNull();
+    fireEvent.press(view.getByTestId('battle-damage-story-toggle'));
     expect(view.getByTestId('battle-damage-story-chart')).toBeTruthy();
     expect(view.getByTestId('battle-damage-story-rows')).toBeTruthy();
-    expect(view.getByTestId('battle-damage-story-replay-btn')).toBeTruthy();
+    expect(view.queryByTestId('battle-damage-story-replay-btn')).toBeNull();
 
     // Tap a row (weapon if in top 4, else row 0) to isolate its curve & open inline inspector
     const tapIdx = weaponIdx >= 0 ? weaponIdx : 0;
@@ -279,19 +282,23 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('battle-damage-story-inspector')).toBeTruthy();
   });
 
-  it('respects reduced motion by hiding the 3s replay trigger and showing final total immediately', () => {
+  it('respects reduced motion, starts collapsed with summary total, and shows final total immediately when expanded', () => {
     const { run } = runGearedFight();
     const story = buildDamageStory(run);
     const view = render(
       wrap(<BattleDamageStory story={story} weaponBuilds={run.weaponBuilds} reduced muted />)
     );
     expect(view.queryByTestId('battle-damage-story-replay-btn')).toBeNull();
+    expect(view.getByTestId('battle-damage-story-summary-total').props.children.join('')).toContain(
+      Math.round(story.totalDamage).toLocaleString()
+    );
+    fireEvent.press(view.getByTestId('battle-damage-story-toggle'));
     expect(view.getByTestId('battle-damage-story-total').props.children.join('')).toContain(
       Math.round(story.totalDamage).toLocaleString()
     );
   });
 
-  it('renders by default on SpireRewardScreen and SpireEndScreen (with Climb / Last Fight scope toggle)', () => {
+  it('renders on SpireRewardScreen and SpireEndScreen (default collapsed, with Climb / Last Fight scope toggle)', () => {
     const { run: fight1 } = runGearedFight();
     const { run: fight2 } = runGearedFight();
     let spire = createSpireRun('Sly Fox', 0, 555);
@@ -323,6 +330,8 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
       )
     );
     expect(rewardView.getByTestId('spire-reward-damage-story')).toBeTruthy();
+    expect(rewardView.queryByTestId('spire-reward-damage-story-chart')).toBeNull();
+    fireEvent.press(rewardView.getByTestId('spire-reward-damage-story-toggle'));
     expect(rewardView.getByTestId('spire-reward-damage-story-chart')).toBeTruthy();
     rewardView.unmount();
 
@@ -347,6 +356,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
       )
     );
     expect(endView.getByTestId('spire-end-damage-story')).toBeTruthy();
+    fireEvent.press(endView.getByTestId('spire-end-damage-story-toggle'));
     expect(endView.getByTestId('spire-story-scope-climb')).toBeTruthy();
     expect(endView.getByTestId('spire-story-scope-final')).toBeTruthy();
 
@@ -443,6 +453,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
         />
       )
     );
+    fireEvent.press(view.getByTestId('battle-damage-story-toggle'));
     fireEvent.press(view.getByTestId('battle-damage-story-show-all'));
 
     // 1. Standard weapon MUST render canonical WeaponExplainer (never DamageSourceExplainer!)
@@ -458,7 +469,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(
       new RegExp(`Lasts ${clusterSecs}s.*\\+18 opening burst.*\\+8 flat base damage.*\\+20% Set multiplier`)
     );
-    expect(view.getByTestId(`damage-source-result-evo:${cluster.id}`)).toHaveTextContent(/THIS FIGHT.*180 cumulative dmg/);
+    expect(view.getByTestId(`damage-source-result-evo:${cluster.id}`)).toHaveTextContent(/THIS BATTLE.*180 total damage/);
     fireEvent.press(view.getByTestId(`damage-source-toggle-evo:${cluster.id}`));
     expect(view.getByTestId(`damage-source-more-evo:${cluster.id}`)).toHaveTextContent(cluster.conditionText, { exact: false });
 
@@ -466,7 +477,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     fireEvent.press(view.getByTestId('battle-damage-story-row-2'));
     expect(view.getByTestId('damage-source-what-bonus:parry')).toHaveTextContent(/×1\.25.*×1\.35/);
     fireEvent.press(view.getByTestId('damage-source-toggle-bonus:parry'));
-    expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stagger/);
+    expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stun/);
 
     // 4. Shading Surge
     fireEvent.press(view.getByTestId('battle-damage-story-row-3'));
@@ -474,7 +485,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
     // 5. Rainbow Strike
     fireEvent.press(view.getByTestId('battle-damage-story-row-4'));
-    expect(view.getByTestId('damage-source-what-bonus:rainbow')).toHaveTextContent(/all 3 cards differ in every active trait/);
+    expect(view.getByTestId('damage-source-what-bonus:rainbow')).toHaveTextContent(/all 3 cards differ in every active feature/);
 
     // 6. Purity Chain
     fireEvent.press(view.getByTestId('battle-damage-story-row-5'));
@@ -527,6 +538,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     const climbView = render(
       wrap(<BattleDamageStory story={{ ...story, xAxisMode: 'floors' }} reduced muted />)
     );
+    fireEvent.press(climbView.getByTestId('battle-damage-story-toggle'));
     fireEvent.press(climbView.getByTestId('battle-damage-story-row-1'));
     expect(climbView.getByTestId(`damage-source-result-evo:${cluster.id}`)).toHaveTextContent('THIS CLIMB', { exact: false });
     climbView.unmount();

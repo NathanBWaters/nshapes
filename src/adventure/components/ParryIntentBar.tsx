@@ -33,6 +33,7 @@ import { useColorblind } from '@/utils/cardColors';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs } from '@/utils/motion';
 import type { ParryState } from '../types';
+import { PARRY_RULES } from '../data/parry';
 import { isInPerfectWindow } from '../engine/parry';
 import { INK } from './ui';
 
@@ -230,8 +231,9 @@ const ParryIntentBar: React.FC<Props> = ({
     ],
   }));
 
+  const staggerBonus = `+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}`;
   const fullLabel = staggered
-    ? `STAGGERED · ×2 DMG · ${secsText}`
+    ? `STUNNED · ${staggerBonus} · ${secsText}`
     : perfect
       ? `PERFECT PARRY! ${meta.shortLabel} · ${secsText}`
       : windup
@@ -240,7 +242,7 @@ const ParryIntentBar: React.FC<Props> = ({
 
   const label = compact
     ? staggered
-      ? `STAGGER ×2 · ${secsText}`
+      ? `STUNNED ${staggerBonus} · ${secsText}`
       : perfect
         ? `PARRY! ${meta.shortLabel} · ${secsText}`
         : windup
@@ -320,7 +322,7 @@ const ParryIntentBar: React.FC<Props> = ({
         </Text>
         {showStall && (
           <Animated.View pointerEvents="none" testID="parry-stall-badge" style={[st.stallBadge, stallStyle]}>
-            <Text style={st.stallText}>{compact ? '+3s' : 'STALL +3s'}</Text>
+            <Text style={st.stallText}>{compact ? '+3s' : 'EXTRA TIME +3s'}</Text>
           </Animated.View>
         )}
       </View>

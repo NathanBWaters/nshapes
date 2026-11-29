@@ -359,7 +359,7 @@ describe('on the map', () => {
     const revealed = jest.fn();
     const view = mapOf(save, revealed);
     expect(view.getByTestId(`map-node-${DUMMY.id}`)).toBeTruthy();
-    expect(view.getByText('PRACTICE')).toBeTruthy();
+    expect(view.getByText('Practice')).toBeTruthy();
     expect(view.getByText('SECRET PATH!')).toBeTruthy();
     // Still no other side path
     for (const path of SIDE_PATHS.filter(p => p !== DUMMY)) expect(view.queryByTestId(`map-node-${path.id}`)).toBeNull();
@@ -408,15 +408,15 @@ describe('the screens around it', () => {
       <LevelPreview level={DUMMY} save={clearedThrough(PARENT.id)} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} />
     ));
     expect(view.getByTestId('preview-practice')).toBeTruthy();
-    expect(view.queryByText('REWARDS')).toBeNull();
-    expect(view.getByText('∞ HP')).toBeTruthy();
+    expect(view.queryByText('STAR GOALS')).toBeNull();
+    expect(view.getByText('NO STARS · NO CLOCK · NO PRESSURE')).toBeTruthy();
     expect(view.getByText('No clock')).toBeTruthy();
     expect(view.getByText('Practice')).toBeTruthy();
     // A campaign level still shows its three goals
     view.rerender(wrap(
       <LevelPreview level={PARENT} save={clearedThrough(PARENT.id)} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} />
     ));
-    expect(view.getByText('REWARDS')).toBeTruthy();
+    expect(view.getByText('STAR GOALS')).toBeTruthy();
     expect(view.queryByTestId('preview-practice')).toBeNull();
   });
 

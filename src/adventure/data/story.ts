@@ -13,7 +13,7 @@
 import type { CharacterName } from '@/types';
 
 /** Shared one-line hook used on MainMenu so the title screen matches the opening story cleanly. */
-export const STORY_TAGLINE = 'A star fell. The critters went wild.';
+export const STORY_TAGLINE = 'Match shapes & colors to rescue your friends!';
 
 /** What is on stage while a beat's words are up */
 export type StoryScene =
@@ -38,18 +38,18 @@ export const STORY: Record<'welcome', StoryBeat[]> = {
   welcome: [
     {
       scene: 'abduction',
-      title: 'Star shattered—critters went wild!',
-      body: 'They hoarded Star Shards, caged your 5 friends, and dropped Golden Keys.',
+      title: 'A star fell—the wild critters went rogue!',
+      body: 'The wild critters stole the fallen Stars, locked your 5 friends in cages, and dropped Golden Keys.',
     },
     {
       scene: 'keys',
-      title: 'Walk over keys to free anyone!',
-      body: 'Every Golden Key on the road lets you choose which caged friend to save first.',
+      title: 'Collect keys to free your friends!',
+      body: 'Every Golden Key on the road lets you choose which caged friend to rescue first.',
     },
     {
       scene: 'hero',
-      title: 'Hang tight—I’m coming!',
-      body: 'Tap 3 cards below: each trait all the same, or all different.',
+      title: 'I’m Orange Tabby—let’s rescue our friends!',
+      body: 'Match 3 cards by shape and color! Tap the 3 cards below — each feature all the same or all different.',
       spoken: true,
     },
   ],
@@ -79,7 +79,7 @@ export const STORY_RAIDER_TAUNTS: Readonly<Record<string, string>> = {
 /** Boss-defeat narrative callbacks as you climb toward the shattered star at Starfall Summit ([OB-19]). */
 export const STORY_BOSS_CALLBACKS: Readonly<Record<string, string>> = {
   '1-10': 'Iron Shell cracked! The raiders’ Golden Keys trail deeper into Whispering Woods.',
-  '2-10': 'Venom’s web is torn! Warm Star Shards glow ahead in Ember Canyon.',
+  '2-10': 'Venom’s web is torn! Warm Stars glow ahead in Ember Canyon.',
   '3-10': 'The Boar stands down! The fallen star’s trail climbs into Frozen Peaks.',
   '4-11': 'The Ancient Dragon yields! One final ascent remains: Starfall Summit.',
   '5-5': 'The Hydra falls and the shattered star shines whole over the valley again!',
@@ -100,7 +100,7 @@ export const STORY_ENDING_BEATS: readonly EndingBeat[] = [
     scene: 'star_restored',
     eyebrow: 'STARFALL SUMMIT',
     title: 'The fallen star shines whole!',
-    body: 'Every Star Shard rises back into the summit sky, calming the wild critters across the valley.',
+    body: 'Every fallen Star rises back into the summit sky, calming the wild critters across the valley.',
   },
   {
     scene: 'reunion',

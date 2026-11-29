@@ -355,17 +355,15 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     fireEvent.press(view.getByTestId('preview-test-loadout'));
     expect(onTestLoadout).toHaveBeenCalledTimes(1);
 
-    // Switch to Loadout tab -> Filter/Sort, Auto-Equip, single focused WeaponExplainer
+    // Switch to Weapon Belt tab -> calm picker with single focused WeaponExplainer (Auto-Equip & filters stay in Camp)
     fireEvent.press(view.getByTestId('preview-tab-loadout'));
     expect(view.getByTestId('preview-loadout-pane')).toBeTruthy();
-    expect(view.getByTestId('preview-armory-filters')).toBeTruthy();
+    expect(view.queryByTestId('preview-armory-filters')).toBeNull();
+    expect(view.queryByTestId('preview-auto-equip')).toBeNull();
     expect(view.getByTestId('preview-charm-guide')).toBeTruthy();
     // Single focused explainer (not stacking both blast-powder and flint-spark simultaneously!)
     expect(view.getByTestId('weapon-explainer-blast-powder')).toBeTruthy();
     expect(view.queryByTestId('weapon-explainer-flint-spark')).toBeNull();
-
-    fireEvent.press(view.getByTestId('preview-auto-equip'));
-    expect(onApplyLoadout).toHaveBeenCalled();
   });
 
   it('LevelPreview separates inspect vs Equip/Unequip, supports double-tap quick-equip, keeps carousel order stable, and inspects equipped belt weapons cleanly', () => {
@@ -433,8 +431,8 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     expect(view.getByTestId(`charm-equipped-${unequippedId}`)).toBeTruthy();
     expect(getCarouselOrder()).toEqual(initialOrder);
 
-    // 4. Explicit Re-sort button appears only when belt changed under Synergy sort
-    expect(view.getByTestId('preview-resort')).toBeTruthy();
+    // 4. Carousel stays stable without cluttering Preview with filter/resort chrome
+    expect(view.queryByTestId('preview-resort')).toBeNull();
 
     // 5. Double-tap an unequipped weapon quickly equips it in-place (still zero carousel reshuffling!)
     const secondUnequipped = initialOrder.find(id => !save.charms.includes(id))!;
@@ -648,6 +646,9 @@ describe('[TP-12] TrainingLabBar sandbox controls & rolling 15s DPS', () => {
       )
     );
 
+    // Tools drawer starts collapsed behind the calm Practice Arena header
+    expect(view.queryByTestId('training-lab-dps')).toBeNull();
+    fireEvent.press(view.getByTestId('training-lab-tools-toggle'));
     expect(view.getByTestId('training-lab-dps')).toBeTruthy();
     expect(view.getByTestId('training-lab-peak')).toBeTruthy();
     fireEvent.press(view.getByTestId('training-lab-trigger-evo'));

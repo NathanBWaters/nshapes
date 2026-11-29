@@ -37,6 +37,7 @@ import { BiomeScenery } from './BiomeScenery';
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
 import { Bob, CoinPill, INK, StarRow, TONE } from './ui';
+import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -311,8 +312,9 @@ const AdventureMap: React.FC<Props> = ({
     <View style={[s.root, { paddingTop: insets.top }]}>
       {/* Only where you are and what you have: everything else lives at Camp */}
       <View style={s.topBar} testID="map-top-bar">
-        <TouchableOpacity onPress={onExit} style={s.iconBtn} accessibilityLabel="Back to menu">
-          <Icon name="ui/back-arrow" size={20} color={INK} noShadow />
+        <TouchableOpacity onPress={onExit} style={s.menuBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
+          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
+          <Text style={s.menuBtnText}>Menu</Text>
         </TouchableOpacity>
         <Text style={s.title} numberOfLines={1}>ADVENTURE</Text>
         <View style={s.starPill} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
@@ -488,10 +490,14 @@ const AdventureMap: React.FC<Props> = ({
           accessibilityRole="button"
           style={[s.playNext, playNextAnimStyle]}
         >
-          <FighterAvatar character={fighter.name} size={34} mood="anticipation" animate={isLive} lightweight />
+          <FighterAvatar character={fighter.name} size={40} mood="anticipation" animate={isLive} lightweight />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.playNextLabel}>PLAY {frontier.id}</Text>
-            <Text style={s.playNextSub} numberOfLines={1}>{frontier.name}</Text>
+            <Text style={s.playNextLabel} numberOfLines={1}>
+              {frontier.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(frontier.id)}`}
+            </Text>
+            <Text style={s.playNextSub} numberOfLines={1}>
+              {formatVsFoe(levelFoe(frontier).name, !!frontier.rules.sandbox)}
+            </Text>
           </View>
         </AnimatedPressable>
         {(stars > 0 || campUnlocked) && (
@@ -748,7 +754,7 @@ const MapKeyNode: React.FC<{
         </View>
       ) : (
         <View style={s.keyLockedTag} pointerEvents="none">
-          <Text style={s.keyLockedText}>KEY</Text>
+          <Text style={s.keyLockedText}>FRIEND KEY</Text>
         </View>
       )}
     </View>
@@ -852,7 +858,7 @@ const MapNode: React.FC<{
       onPressIn={pressIn}
       onPressOut={pressOut}
       activeOpacity={0.85}
-      accessibilityLabel={`${practice ? 'Practice' : `Level ${level.id}`} ${level.name}${locked ? ' locked' : ''}`}
+      accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
       style={[
         s.node,
         { width: size, height: size, borderRadius: size / 2 },
@@ -876,7 +882,7 @@ const MapNode: React.FC<{
         />
       )}
       {elite && (
-        <View style={s.skull}><Icon name="lorc/daemon-skull" size={14} color={locked ? '#A69F95' : ELITE} /></View>
+        <View style={s.skull}><Icon name="lorc/checked-shield" size={14} color={locked ? '#A69F95' : ELITE} /></View>
       )}
       {level.isBoss && (!locked || comingUp) && (
         <View style={s.crown}><Icon name="lorc/crown-coin" size={18} color={locked ? '#A69F95' : '#E0A800'} /></View>
@@ -900,7 +906,7 @@ const MapNode: React.FC<{
         {/* Practice earns no stars */}
         {!locked && !practice && <StarRow stars={stars} size={15} />}
         <Text style={[s.nodeLabel, locked && { color: '#A69F95' }]}>
-          {practice ? 'PRACTICE' : elite ? (isFighterTrial(level) ? 'TRIAL' : 'ELITE') : level.id}
+          {formatNodeBadge(level.id)}
         </Text>
       </View>
       {isNew && (
@@ -914,7 +920,7 @@ const MapNode: React.FC<{
           {/* Phase + period offset against frontier node so marker and node never bob in lockstep */}
           <Bob amount={3} active={isLive} phase={Math.PI * 0.78} periodMs={1540}>
             <View style={s.avatarBubble}>
-              <FighterAvatar character={fighterName} size={30} mood="anticipation" animate={isLive} />
+              <FighterAvatar character={fighterName} size={40} mood="anticipation" animate={isLive} />
             </View>
           </Bob>
         </View>
@@ -950,7 +956,19 @@ const s = StyleSheet.create({
   starPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.canvasWhite, borderColor: INK, borderWidth: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   starGlyph: { color: '#E0A800', fontSize: 15 },
   starCount: { fontWeight: '800', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
+  menuBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    backgroundColor: COLORS.paperBeige,
+  },
+  menuBtnText: { fontWeight: '900', fontSize: 13, color: INK },
   // The title gives way first on a narrow screen, so the stars and coins are never cut off
   title: { flex: 1, fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 16 },
   guideBanner: {
@@ -998,8 +1016,8 @@ const s = StyleSheet.create({
   nodeLabel: { fontWeight: '900', color: INK, fontSize: 12, letterSpacing: 1 },
   newTag: { position: 'absolute', top: -4, right: 6, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
   newTagText: { fontSize: 9, fontWeight: '900', color: INK, letterSpacing: 1 },
-  avatar: { position: 'absolute', left: -6, top: 4 },
-  avatarBubble: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.canvasWhite, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
+  avatar: { position: 'absolute', left: -12, top: -2 },
+  avatarBubble: { width: 46, height: 46, borderRadius: 23, backgroundColor: COLORS.canvasWhite, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
   // Golden Rescue Key nodes along the road
   keyWrap: { position: 'absolute', width: 108, alignItems: 'center', zIndex: 4 },
   keyHalo: { position: 'absolute', top: 0, width: 50, height: 50, borderRadius: 25, borderWidth: 3.5, borderColor: COLORS.actionYellow },

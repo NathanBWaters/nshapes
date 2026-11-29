@@ -327,9 +327,9 @@ describe('Seam 3 — AdventureRun desktop keyboard controls on the z-priority st
       expect(view.getByTestId('run-hint')).toHaveTextContent('2');
 
       // S sacrifices 1 heart where Sacrifice exists (instead of selecting slot 5)
-      expect(view.getByLabelText('4 of 4 hearts')).toBeTruthy();
+      expect(view.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
       dispatchKey('s');
-      expect(view.getByLabelText('3 of 4 hearts')).toBeTruthy();
+      expect(view.getByLabelText('Your hearts: 2 of 3')).toBeTruthy();
       expect(selectedFlags(view)[4]).toBe(false);
     });
   });

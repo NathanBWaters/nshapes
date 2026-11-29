@@ -238,7 +238,7 @@ describe('[GP-14] Beginner Fighter Buff & Golden Rescue Key #1 Placement', () =>
 });
 
 describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
-  it('Sunny Gecko (1-4) flips 1 card face-down every 3 Sets for 3s then reveals it', () => {
+  it('Sunny Gecko (1-4) flips 1 card face-down every 3 Sets and flips it back over on the next valid match (not on a timer)', () => {
     expect(getLevel('1-4').foes[0].enemy).toBe('Sunny Gecko');
     const gecko = createSunnyGecko();
     const board = makeBoard(12);
@@ -254,7 +254,13 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
     expect(hop.cardModifications[0].changes.isFaceDown).toBe(true);
     const hiddenId = hop.cardModifications[0].cardId;
 
-    const reveal = gecko.onTick(3000, board);
+    // Timer ticks must NOT auto-flip the hidden card back over
+    const boardWithHidden = board.map(c => (c.id === hiddenId ? { ...c, isFaceDown: true } : c));
+    const idleTick = gecko.onTick(5000, boardWithHidden);
+    expect(idleTick.cardsToFlip ?? []).toEqual([]);
+
+    // Making any valid Set flips the hidden card back over cleanly
+    const reveal = gecko.onValidMatch([boardWithHidden[0], boardWithHidden[1], boardWithHidden[2]], boardWithHidden);
     expect(reveal.cardsToFlip).toContain(hiddenId);
   });
 

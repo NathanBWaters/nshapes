@@ -45,14 +45,15 @@ export const ROLE_AURA_STYLE: Record<
 
 /**
  * Derive a `BuildAuraTheme` from equipped weapon IDs, active evolutions, and
- * equipped Arcana. Returns `null` when the fighter has no build items active.
+ * equipped Arcana. Returns `null` for bare/early builds (< 3 weapons with no
+ * active Evolution or Arcana) so early fighters stay visually uncluttered.
  */
 export const deriveBuildTheme = (
   weaponIds: readonly string[],
   activeEvolutionCount = 0,
   arcanaCount = 0
 ): BuildAuraTheme | null => {
-  if (weaponIds.length === 0 && activeEvolutionCount <= 0 && arcanaCount <= 0) {
+  if (weaponIds.length < 3 && activeEvolutionCount <= 0 && arcanaCount <= 0) {
     return null;
   }
   const counts: Partial<Record<WeaponRole, number>> = {};
@@ -130,12 +131,12 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
     };
   }, [shouldAnimate, pulse, spin]);
 
-  // Organic storybook ring breath: gentle scale expansion + subtle counter-sway + warm luminance breath
+  // Organic storybook halo breath: gentle luminance & subtle scale strictly within fighter bounds
   const pulseStyle = useAnimatedStyle(() => ({
-    opacity: 0.78 + pulse.value * 0.2,
+    opacity: 0.72 + pulse.value * 0.24,
     transform: [
-      { scale: 0.97 + pulse.value * 0.06 },
-      { rotate: `${(pulse.value - 0.5) * -7}deg` },
+      { scale: 0.96 + pulse.value * 0.04 },
+      { rotate: `${(pulse.value - 0.5) * -5}deg` },
     ],
   }));
 
@@ -146,13 +147,13 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
   if (!theme) return null;
 
   const palette = ROLE_AURA_STYLE[theme.dominantRole] ?? ROLE_AURA_STYLE.damage;
-  // Balanced ring span clears framed 50px portraits (rOuter > 25px) while avoiding right-hand Camp text Tangent Traps
-  const ringSize = Math.round(size * 1.28);
-  const offset = -Math.round((ringSize - size) / 2);
+  // Strictly contained inside `size` (offset = 0) so the aura never bleeds or clips past stage padding
+  const ringSize = size;
   const cx = ringSize / 2;
-  const rOuter = ringSize * 0.455;
-  const rOrbit = ringSize * 0.435;
-  const rInner = ringSize * 0.405;
+  const rGlow = ringSize * 0.43;
+  const rOuter = ringSize * 0.44;
+  const rOrbit = ringSize * 0.42;
+  const rInner = ringSize * 0.38;
   const arcanaNodes = Math.min(3, theme.arcanaCount);
 
   return (
@@ -165,23 +166,29 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
         {
           width: ringSize,
           height: ringSize,
-          left: offset,
-          top: offset,
+          left: 0,
+          top: 0,
         },
       ]}
     >
-      {/* Role aura ring + subtle golden double-halo when Evolved */}
+      {/* Soft luminous role glow + golden halo when Evolved (no harsh dashed red ring!) */}
       <Animated.View style={[StyleSheet.absoluteFill, shouldAnimate ? pulseStyle : st.staticOpacity]}>
         <Svg width={ringSize} height={ringSize} viewBox={`0 0 ${ringSize} ${ringSize}`}>
           <Circle
             cx={cx}
             cy={cx}
+            r={rGlow}
+            fill={palette.accent}
+            opacity={0.16}
+          />
+          <Circle
+            cx={cx}
+            cy={cx}
             r={rOuter}
             fill="none"
-            stroke={palette.primary}
-            strokeWidth={theme.evolved ? 2.6 : 2.2}
-            strokeDasharray={theme.evolved ? '8 4' : '6 4'}
-            opacity={0.92}
+            stroke={palette.accent}
+            strokeWidth={theme.evolved ? 2.2 : 1.6}
+            opacity={theme.evolved ? 0.78 : 0.58}
           />
           {theme.evolved && (
             <>
@@ -191,17 +198,17 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
                 r={rInner}
                 fill="none"
                 stroke={EVO_GOLD}
-                strokeWidth={2}
-                opacity={0.95}
+                strokeWidth={1.8}
+                opacity={0.9}
               />
               <Circle
                 cx={cx}
                 cy={cx}
-                r={rOuter + 2.2}
+                r={rOuter + 1.4}
                 fill="none"
                 stroke={EVO_BRIGHT}
-                strokeWidth={1.35}
-                opacity={0.88}
+                strokeWidth={1.2}
+                opacity={0.85}
               />
             </>
           )}
@@ -209,12 +216,12 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
             <Circle
               cx={cx}
               cy={cx}
-              r={rOrbit - 2.2}
+              r={rOrbit - 1.5}
               fill="none"
               stroke={ARCANA_VIOLET}
-              strokeWidth={1.6}
+              strokeWidth={1.4}
               strokeDasharray="3 4"
-              opacity={0.86}
+              opacity={0.78}
             />
           )}
         </Svg>
@@ -227,15 +234,15 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
             {theme.evolved &&
               [0, 90, 180, 270].map(deg => {
                 const rad = (deg * Math.PI) / 180;
-                const gx = cx + Math.cos(rad) * (rOuter + 0.5);
-                const gy = cx + Math.sin(rad) * (rOuter + 0.5);
+                const gx = cx + Math.cos(rad) * rOuter;
+                const gy = cx + Math.sin(rad) * rOuter;
                 return (
                   <Polygon
                     key={`evo-${deg}`}
-                    points={`${gx},${gy - 4} ${gx + 2.8},${gy} ${gx},${gy + 4} ${gx - 2.8},${gy}`}
+                    points={`${gx},${gy - 3.2} ${gx + 2.2},${gy} ${gx},${gy + 3.2} ${gx - 2.2},${gy}`}
                     fill={EVO_BRIGHT}
                     stroke={INK}
-                    strokeWidth={1.1}
+                    strokeWidth={1}
                     strokeLinejoin="round"
                   />
                 );
@@ -250,10 +257,10 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
                   key={`arc-${i}`}
                   cx={ax}
                   cy={ay}
-                  r={3.0}
+                  r={2.6}
                   fill={ARCANA_VIOLET}
                   stroke={INK}
-                  strokeWidth={1.2}
+                  strokeWidth={1.1}
                 />
               );
             })}
