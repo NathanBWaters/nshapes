@@ -13,6 +13,7 @@ import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun } from '../types';
 import { SpireCountUp, SpireLightweightBreath, SpireStatPop, SpireTactilePressable } from './SpireMotion';
+import { SpotlightTarget } from '@/spotlight';
 
 interface Props {
   run: SpireRun;
@@ -72,7 +73,7 @@ const SpireHeader: React.FC<Props> = ({
         <SpireLightweightBreath keySeed={`header-${run.fighter}`} size={28} pulseKey={portraitPulse}>
           <FighterAvatar character={run.fighter} size={28} health={run.hearts} maxHealth={run.maxHearts} animate={false} />
         </SpireLightweightBreath>
-        <View style={{ flexShrink: 1, minWidth: 0 }}>
+        <SpotlightTarget id="spire:header-stats" style={{ flexShrink: 1, minWidth: 0 }}>
           <View style={st.metaRow}>
             <SpireStatPop value={`${run.act}-${run.floor}`}>
               <Text style={st.actText} numberOfLines={1}>
@@ -107,7 +108,7 @@ const SpireHeader: React.FC<Props> = ({
               </SpireStatPop>
             )}
           </View>
-        </View>
+        </SpotlightTarget>
       </View>
 
       <View style={st.right}>
@@ -140,22 +141,24 @@ const SpireHeader: React.FC<Props> = ({
             {audioAllOff && <View pointerEvents="none" style={st.muteSlash} />}
           </SpireTactilePressable>
         )}
-        <SpireStatPop value={run.weapons.length}>
-          <SpireTactilePressable
-            testID="spire-open-build"
-            small
-            onPress={onOpenBuild}
-            style={st.buildBtn}
-            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-            accessibilityLabel="Inspect Summit build"
-            accessibilityRole="button"
-          >
-            <Icon name="lorc/gems" size={14} color={INK} />
-            <Text style={st.buildText}>
-              {`Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
-            </Text>
-          </SpireTactilePressable>
-        </SpireStatPop>
+        <SpotlightTarget id="spire:build-btn">
+          <SpireStatPop value={run.weapons.length}>
+            <SpireTactilePressable
+              testID="spire-open-build"
+              small
+              onPress={onOpenBuild}
+              style={st.buildBtn}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              accessibilityLabel="Inspect Summit build"
+              accessibilityRole="button"
+            >
+              <Icon name="lorc/gems" size={14} color={INK} />
+              <Text style={st.buildText}>
+                {`Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
+              </Text>
+            </SpireTactilePressable>
+          </SpireStatPop>
+        </SpotlightTarget>
       </View>
     </View>
   );

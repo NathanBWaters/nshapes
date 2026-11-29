@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { TutorialProvider } from "@/context/TutorialContext";
 import { KeywordProvider } from "@/context/KeywordContext";
+import { SpotlightAppProvider } from "@/spotlight";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import KeywordTooltip from "@/components/KeywordTooltip";
 import { initAudio, preloadAllSounds } from "@/utils/sounds";
@@ -40,14 +41,16 @@ export default function RootLayout() {
       <AppErrorBoundary>
         <KeywordProvider>
           <TutorialProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                title: "NShapes — Pattern-Matching Roguelike",
-              }}
-            />
-            <StatusBar style="dark" />
-            <KeywordTooltip />
+            <SpotlightAppProvider>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  title: "NShapes — Pattern-Matching Roguelike",
+                }}
+              />
+              <StatusBar style="dark" />
+              <KeywordTooltip />
+            </SpotlightAppProvider>
           </TutorialProvider>
         </KeywordProvider>
       </AppErrorBoundary>

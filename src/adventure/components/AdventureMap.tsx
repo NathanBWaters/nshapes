@@ -38,6 +38,7 @@ import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
 import { Bob, CoinPill, INK, StarRow, TONE } from './ui';
 import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -307,6 +308,26 @@ const AdventureMap: React.FC<Props> = ({
 
   const unlockedNodes = nodes.filter(n => getLockReason(save, n.level) === null);
   const lastUnlocked = unlockedNodes[unlockedNodes.length - 1];
+  const spotlight = useSpotlightOptional();
+
+  // Smart-gated Adventure Map spotlights (only once the player has earned ≥1★ and no map-key walk is playing)
+  useEffect(() => {
+    if (!spotlight || !isLive || stars < 1 || walkingKey) return;
+    const t = setTimeout(() => {
+      if (!spotlight.persisted.seenIds.includes('adv_map_intro')) {
+        spotlight.triggerTour('adv_map_intro', { speaker: fighter.name });
+        return;
+      }
+      if (
+        campUnlocked &&
+        (hasUnspentStars(save) || save.armory.length > 0 || save.workshopUnlocked) &&
+        !spotlight.persisted.seenIds.includes('adv_camp_nudge')
+      ) {
+        spotlight.triggerTour('adv_camp_nudge', { speaker: fighter.name });
+      }
+    }, 340);
+    return () => clearTimeout(t);
+  }, [spotlight, isLive, stars, walkingKey, campUnlocked, save, fighter.name]);
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
@@ -317,10 +338,13 @@ const AdventureMap: React.FC<Props> = ({
           <Text style={s.menuBtnText}>Menu</Text>
         </TouchableOpacity>
         <Text style={s.title} numberOfLines={1}>ADVENTURE</Text>
-        <View style={s.starPill} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
-          <Text style={s.starGlyph}>★</Text>
-          <Text style={s.starCount}>{stars}</Text>
-        </View>
+        <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
+        <SpotlightTarget id="map:stars">
+          <View style={s.starPill} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
+            <Text style={s.starGlyph}>★</Text>
+            <Text style={s.starCount}>{stars}</Text>
+          </View>
+        </SpotlightTarget>
         {save.coinsUnlocked && <CoinPill coins={save.coins} />}
       </View>
 
@@ -476,9 +500,13 @@ const AdventureMap: React.FC<Props> = ({
 
       <View style={[s.dock, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 12 : 8), justifyContent: stars === 0 && !campUnlocked ? 'center' : 'space-between' }]}>
         {stars > 0 && <DockButton testID="map-dock-guide" icon="lorc/open-book" label="Guide" onPress={onOpenGuide} />}
+        <SpotlightTarget id="map:play-next" style={{ flex: 1, minWidth: 0 }}>
         <AnimatedPressable
           testID="map-play-next"
-          onPress={() => onSelectLevel(frontier)}
+          onPress={() => {
+            spotlight?.notifyTargetActivated('map:play-next');
+            onSelectLevel(frontier);
+          }}
           onPressIn={() => {
             playPressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) });
           }}
@@ -500,21 +528,27 @@ const AdventureMap: React.FC<Props> = ({
             </Text>
           </View>
         </AnimatedPressable>
+        </SpotlightTarget>
         {(stars > 0 || campUnlocked) && (
-          <DockButton
-            testID="map-dock-camp"
-            icon="lorc/campfire"
-            label="Camp"
-            onPress={onOpenCamp}
-            disabled={!campUnlocked}
-            badge={
-              campUnlocked && (
-                (skillTreeKnown && hasUnspentStars(save)) ||
-                (save.workshopUnlocked && refundableCoins(save) === 0 && save.coins >= 60) ||
-                (save.bountiesUnlocked && BOUNTIES.some(b => isBountyUnlocked(save, b) && !save.completedBounties.includes(b.id) && b.progress(save) / b.target >= 0.75))
-              )
-            }
-          />
+          <SpotlightTarget id="map:camp-btn" enabled={campUnlocked}>
+            <DockButton
+              testID="map-dock-camp"
+              icon="lorc/campfire"
+              label="Camp"
+              onPress={() => {
+                spotlight?.notifyTargetActivated('map:camp-btn');
+                onOpenCamp();
+              }}
+              disabled={!campUnlocked}
+              badge={
+                campUnlocked && (
+                  (skillTreeKnown && hasUnspentStars(save)) ||
+                  (save.workshopUnlocked && refundableCoins(save) === 0 && save.coins >= 60) ||
+                  (save.bountiesUnlocked && BOUNTIES.some(b => isBountyUnlocked(save, b) && !save.completedBounties.includes(b.id) && b.progress(save) / b.target >= 0.75))
+                )
+              }
+            />
+          </SpotlightTarget>
         )}
       </View>
     </View>

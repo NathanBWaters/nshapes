@@ -51,6 +51,7 @@ import {
 import { companionVoice } from '../coach';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
 import { Btn, INK, TONE } from './ui';
+import { SpotlightHelpButton, SpotlightPortalHost, SpotlightTarget, useSpotlightOptional, useSpotlightTarget } from '@/spotlight';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -188,6 +189,16 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
     : [];
 
   const detailNode = selected ?? lastSelectedRef.current;
+  const spotlight = useSpotlightOptional();
+  const firstBuyableNodeId = nodes.find(n => status.get(n.id) === 'buyable')?.id ?? null;
+
+  useEffect(() => {
+    if (!spotlight) return;
+    const t = setTimeout(() => {
+      spotlight.triggerTour('adv_skill_tree_walkthrough', { speaker: fighter });
+    }, 320);
+    return () => clearTimeout(t);
+  }, [spotlight, fighter]);
 
   return (
     <View style={st.root} testID={`skill-tree-${fighter}`}>
@@ -202,12 +213,17 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
           <Text style={st.title}>{fighter}</Text>
           <Text style={st.sub}>Skill tree · {spentHere}★ spent here</Text>
         </View>
-        <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
+        <SpotlightHelpButton tourId="adv_skill_tree_walkthrough" compact testID="skill-tree-help-btn" />
+        <SpotlightTarget id="skill:stars">
+          <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
+        </SpotlightTarget>
       </View>
 
-      <View style={st.passives}>
-        {def.passives.map(id => <PassiveCard key={id} passive={getPassive(id)} />)}
-      </View>
+      <SpotlightTarget id="skill:roots">
+        <View style={st.passives}>
+          {def.passives.map(id => <PassiveCard key={id} passive={getPassive(id)} />)}
+        </View>
+      </SpotlightTarget>
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
         <View style={st.capacityBox} testID="skill-tree-capacity">
           <View style={st.capacityHead}>
@@ -271,19 +287,27 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
           );
         })}
 
-        {nodes.map(n => (
-          <MapNode
-            key={n.id}
-            node={n}
-            status={status.get(n.id)!}
-            selected={n.id === selectedId}
-            celebrateSeq={lastBuy?.nodeId === n.id ? lastBuy.seq : 0}
-            reduced={reduced}
-            size={g.node}
-            center={g.center(n.pos)}
-            onPress={() => { sfx('click'); setSelectedId(n.id === selectedId ? null : n.id); }}
-          />
-        ))}
+        {nodes.map(n => {
+          const isFirstBuyable = n.id === firstBuyableNodeId;
+          return (
+            <MapNode
+              key={n.id}
+              node={n}
+              status={status.get(n.id)!}
+              selected={n.id === selectedId}
+              celebrateSeq={lastBuy?.nodeId === n.id ? lastBuy.seq : 0}
+              reduced={reduced}
+              size={g.node}
+              center={g.center(n.pos)}
+              spotlightTargetId={isFirstBuyable ? 'skill:first-buyable' : undefined}
+              onPress={() => {
+                sfx('click');
+                if (isFirstBuyable) spotlight?.notifyTargetActivated('skill:first-buyable');
+                setSelectedId(n.id === selectedId ? null : n.id);
+              }}
+            />
+          );
+        })}
       </View>
 
       <View style={st.legend}>
@@ -313,6 +337,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack }) => {
           status={status.get(detailNode.id) ?? 'needsLink'}
           onBuy={() => {
             sfx('levelup');
+            spotlight?.notifyTargetActivated('skill:buy-btn');
             setLastBuy(prev => ({ nodeId: detailNode.id, seq: (prev?.seq ?? 0) + 1 }));
             onChange(buyNode(save, detailNode.id));
             setSelectedId(null);
@@ -434,8 +459,10 @@ const MapNode: React.FC<{
   reduced: boolean;
   size: number;
   center: { x: number; y: number };
+  spotlightTargetId?: string;
   onPress: () => void;
-}> = ({ node, status, selected, celebrateSeq, reduced, size, center, onPress }) => {
+}> = ({ node, status, selected, celebrateSeq, reduced, size, center, spotlightTargetId, onPress }) => {
+  const nodeTargetRef = useSpotlightTarget(spotlightTargetId);
   const owned = status === 'owned';
   const reachable = status === 'buyable' || status === 'needsStars' || status === 'atCapacity';
   const locked = !owned && !reachable;
@@ -513,7 +540,7 @@ const MapNode: React.FC<{
       accessibilityLabel={`${node.name}, ${node.cost} stars, ${STATUS_LABEL[status]}`}
       style={[st.nodeWrap, { left: center.x - size / 2 - 8, top: center.y - size / 2, width: size + 16 }]}
     >
-      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View ref={nodeTargetRef} collapsable={false} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View
           testID={celebrateSeq > 0 ? `skill-node-burst-${node.id}` : undefined}
           pointerEvents="none"
@@ -616,10 +643,20 @@ const NodeDetail: React.FC<{
             {status === 'owned' ? (
               <Btn testID="skill-refund-node" variant="secondary" icon="lorc/recycle" label={`Refund +${node.cost}★`} disabled={blockers.length > 0} onPress={onRefund} />
             ) : (
-              <Btn testID="skill-buy" label={`Buy for ${node.cost}★`} disabled={status !== 'buyable'} onPress={onBuy} />
+              <SpotlightTarget id="skill:buy-btn" enabled={status === 'buyable'}>
+                <Btn
+                  testID="skill-buy"
+                  label={`Buy for ${node.cost}★`}
+                  disabled={status !== 'buyable'}
+                  onPress={() => {
+                    onBuy();
+                  }}
+                />
+              </SpotlightTarget>
             )}
           </Animated.View>
         </Animated.View>
+        <SpotlightPortalHost active={visible && !closing} />
       </View>
     </MotionModal>
   );

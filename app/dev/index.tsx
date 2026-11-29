@@ -94,6 +94,13 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     icon: 'delapouite/chart',
     blurb: 'Inspect 1.00× weapon/evolution power multipliers, Balance Eras, and Sim-vs-Live telemetry.',
   },
+  {
+    id: 'spotlight',
+    title: 'Spotlight Coach Studio',
+    route: '/dev/spotlight',
+    icon: 'lorc/light-bulb',
+    blurb: 'Preview all 28 guided spotlights, combat top-left freezes, menu bottom-right dialogues, and interactive pointing-hand steps.',
+  },
 ];
 
 const INK = COLORS.slateCharcoal;

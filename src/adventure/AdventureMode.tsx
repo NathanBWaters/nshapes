@@ -77,6 +77,7 @@ import FriendRescueModal from './components/FriendRescueModal';
 import StoryIntro from './components/StoryIntro';
 import StoryEndingModal from './components/StoryEndingModal';
 import { starsLandedMs } from './components/ui';
+import { useSpotlightOptional } from '@/spotlight';
 
 type SandboxReturn =
   | { kind: 'camp'; tab?: CampTab; returnLevelId?: string }
@@ -198,6 +199,17 @@ const AdventureMode: React.FC<Props> = ({
   const deferredKeyIds = useRef<Set<string>>(new Set());
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const navEpochRef = useRef(0);
+  const spotlight = useSpotlightOptional();
+  const setSpotlightSpeaker = spotlight?.setSpeaker;
+  const dismissSpotlight = spotlight?.dismissTransient;
+
+  useEffect(() => {
+    setSpotlightSpeaker?.(save.selectedFighter);
+  }, [setSpotlightSpeaker, save.selectedFighter]);
+
+  useEffect(() => () => {
+    dismissSpotlight?.();
+  }, [dismissSpotlight]);
 
   const clearPendingTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -208,13 +220,14 @@ const AdventureMode: React.FC<Props> = ({
   const setScreen = useCallback((next: Screen, also?: () => void) => {
     navEpochRef.current += 1;
     clearPendingTimers();
+    dismissSpotlight?.();
     const direction: ScreenDirection = DEPTH[next.kind] >= DEPTH[screenRef.current.kind] ? 1 : -1;
     transition.go(() => {
       setOverlay({ kind: 'none' });
       setScreenNow(next);
       also?.();
     }, direction);
-  }, [transition, clearPendingTimers]);
+  }, [transition, clearPendingTimers, dismissSpotlight]);
 
   const setSave = useCallback((next: AdventureSave | ((s: AdventureSave) => AdventureSave)) => {
     setSaveState(prev => {

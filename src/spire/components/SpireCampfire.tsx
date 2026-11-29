@@ -26,6 +26,7 @@ import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
@@ -110,6 +111,15 @@ const SpireCampfire: React.FC<Props> = ({
   const focusedWeapon = forgeable.find(w => w.id === focusedForgeId) ?? forgeable[0] ?? null;
 
   const swapKey = campfire.resolved ? 'resolved' : subMode;
+  const spotlight = useSpotlightOptional();
+
+  useEffect(() => {
+    if (!spotlight || campfire.resolved || subMode !== 'main' || coopCampfire) return;
+    const t = setTimeout(() => {
+      spotlight.triggerTour('spire_campfire_intro', { speaker: run.fighter });
+    }, 420);
+    return () => clearTimeout(t);
+  }, [spotlight, campfire.resolved, subMode, coopCampfire, run.fighter]);
 
   return (
     <View style={st.root} testID="spire-campfire">
@@ -125,7 +135,10 @@ const SpireCampfire: React.FC<Props> = ({
               reaction={reaction}
             />
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Eyebrow text="CAMPFIRE" color="#FED7AA" />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Eyebrow text="CAMPFIRE" color="#FED7AA" />
+                <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
+              </View>
               <Text style={st.title}>Crackling Embers</Text>
               <Text style={st.sub}>Take one action before ascending the Summit.</Text>
             </View>
@@ -197,6 +210,7 @@ const SpireCampfire: React.FC<Props> = ({
           ) : subMode === 'main' ? (
             <View style={st.options}>
               <SpireStaggerItem index={0} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
+                <SpotlightTarget id="spire:campfire-rest">
                 <SpireTactilePressable
                   testID="spire-campfire-rest"
                   onPress={() => {
@@ -218,9 +232,11 @@ const SpireCampfire: React.FC<Props> = ({
                     </Text>
                   </View>
                 </SpireTactilePressable>
+                </SpotlightTarget>
               </SpireStaggerItem>
 
               <SpireStaggerItem index={1} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
+                <SpotlightTarget id="spire:campfire-forge">
                 <SpireTactilePressable
                   testID="spire-campfire-forge-open"
                   disabled={forgeable.length === 0}
@@ -235,9 +251,11 @@ const SpireCampfire: React.FC<Props> = ({
                     <Text style={st.optDesc}>Upgrade any held weapon by +1 Level for the rest of this run.</Text>
                   </View>
                 </SpireTactilePressable>
+                </SpotlightTarget>
               </SpireStaggerItem>
 
               <SpireStaggerItem index={2} count={coopCampfire ? 5 : 3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
+                <SpotlightTarget id="spire:campfire-meditate">
                 <SpireTactilePressable
                   testID="spire-campfire-meditate-open"
                   disabled={availSkills.length === 0}
@@ -252,6 +270,7 @@ const SpireCampfire: React.FC<Props> = ({
                     <Text style={st.optDesc}>Unlock 1 of 3 real {run.fighter} Skill Tree nodes for this climb!</Text>
                   </View>
                 </SpireTactilePressable>
+                </SpotlightTarget>
               </SpireStaggerItem>
 
               {coopCampfire && (

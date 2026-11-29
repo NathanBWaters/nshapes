@@ -5,7 +5,7 @@
  * `WeaponOfferRow` / `UpgradeOfferRow` / `WeaponChip` / `ArcanaCard` so
  * shopping shares every data spec and UI primitive with Adventure Mode.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -36,6 +36,7 @@ import {
 } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, Heart, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import {
   buildSpireWeaponBuilds,
   clashesWithBelt,
@@ -161,13 +162,27 @@ const SpireShop: React.FC<Props> = ({
     );
   };
 
+  const shopScrollRef = useRef<ScrollView | null>(null);
+  const spotlight = useSpotlightOptional();
+
+  useEffect(() => {
+    if (!spotlight || coopShop) return;
+    const t = setTimeout(() => {
+      spotlight.triggerTour('spire_shop_intro', { speaker: run.fighter });
+    }, 420);
+    return () => clearTimeout(t);
+  }, [spotlight, coopShop, run.fighter]);
+
   return (
     <View style={st.root} testID="spire-shop">
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={shopScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={14} hero style={st.headerCard}>
           <View style={st.headerRow}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Eyebrow text="STARFALL BAZAAR" color={COLORS.actionYellow} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Eyebrow text="STARFALL BAZAAR" color={COLORS.actionYellow} />
+                <SpotlightHelpButton tourId="spire_shop_intro" compact dark testID="spire-shop-help-btn" />
+              </View>
               <Text style={st.title}>Merchant’s Tent</Text>
               <Text style={st.sub}>
                 Lock up to {MAX_SHOP_LOCKS} wares to carry across rerolls &amp; your next Shop!
@@ -221,6 +236,7 @@ const SpireShop: React.FC<Props> = ({
 
         {/* Weapons Shelf */}
         <SpireStaggerItem index={0} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
+          <SpotlightTarget id="spire:shop-weapons" scrollRef={shopScrollRef}>
           <View style={st.card}>
             <View style={st.secHead}>
               <View style={st.secTitleRow}>
@@ -421,6 +437,7 @@ const SpireShop: React.FC<Props> = ({
               </SpireCrossfadeSwap>
             )}
           </View>
+          </SpotlightTarget>
         </SpireStaggerItem>
 
         {/* Workshop Upgrades & Services */}
@@ -537,6 +554,7 @@ const SpireShop: React.FC<Props> = ({
               )}
 
               {/* Weapon Forge Service */}
+              <SpotlightTarget id="spire:shop-forge" scrollRef={shopScrollRef}>
               <SpireStatPop value={shop.forged ? 'done' : 'ready'}>
                 <UpgradeOfferRow
                   icon="lorc/anvil"
@@ -551,6 +569,7 @@ const SpireShop: React.FC<Props> = ({
                   })}
                 />
               </SpireStatPop>
+              </SpotlightTarget>
 
               <SpireInlineDrawer visible={pickingForge && !shop.forged} style={st.forgePicker}>
                 <View style={{ gap: 8 }}>

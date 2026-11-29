@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import type { CharacterName } from '@/types';
 import { ARCANA } from '@/adventure/data/arcana';
+import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import type { ArcanaId } from '@/adventure/types';
 import SpireMode from '@/spire/components/SpireMode';
@@ -42,7 +43,26 @@ export default function DevSummit() {
     ascension?: string;
     seed?: string;
     autoplay?: string;
+    guides?: string;
   }>();
+  const spotlight = useSpotlightOptional();
+  const setSpotlightAuto = spotlight?.setAutoEnabled;
+  const dismissSpotlight = spotlight?.dismissTransient;
+  const devGuidesOn = params.guides === 'true' || params.guides === '1';
+
+  useEffect(() => {
+    if (!setSpotlightAuto || !dismissSpotlight) return;
+    if (devGuidesOn) {
+      SpotlightStorage.resetAll();
+      setSpotlightAuto(true);
+    } else {
+      setSpotlightAuto(false);
+    }
+    return () => {
+      dismissSpotlight();
+      setSpotlightAuto(true);
+    };
+  }, [setSpotlightAuto, dismissSpotlight, devGuidesOn]);
 
   const fighter = (FIGHTERS.find(f => f.name === params.fighter)?.name ?? 'Orange Tabby') as CharacterName;
   const ascension = Number.isFinite(Number(params.ascension)) ? Math.max(0, Number(params.ascension)) : 0;

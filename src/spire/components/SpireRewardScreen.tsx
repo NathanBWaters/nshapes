@@ -42,6 +42,7 @@ import {
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { Weapon } from '@/types';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import {
   buildSpireWeaponBuilds,
   clashesWithBelt,
@@ -177,6 +178,15 @@ const SpireRewardScreen: React.FC<Props> = ({
   const unclaimedSkill = !reward.skillClaimed && availSkills.length > 0;
   const unclaimedArcana = !reward.arcanaClaimed && availArcana.length > 0;
   const allDone = !unclaimedWeapon && !unclaimedSkill && !unclaimedArcana;
+  const spotlight = useSpotlightOptional();
+
+  useEffect(() => {
+    if (!spotlight || !unclaimedWeapon) return;
+    const t = setTimeout(() => {
+      spotlight.triggerTour('spire_reward_draft', { speaker: run.fighter });
+    }, 420);
+    return () => clearTimeout(t);
+  }, [spotlight, unclaimedWeapon, run.fighter]);
 
   useEffect(() => {
     setConfirmSkip(false);
@@ -207,13 +217,16 @@ const SpireRewardScreen: React.FC<Props> = ({
                 color={COLORS.actionYellow}
               />
             </Animated.View>
-            <Animated.View style={badgeAnim}>
-              <Icon
-                name={reward.isActBoss ? 'lorc/crown' : reward.nodeKind === 'elite' ? 'lorc/bright-explosion' : 'lorc/trophy'}
-                size={22}
-                color={TONE.coinBright}
-              />
-            </Animated.View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <SpotlightHelpButton tourId="spire_reward_draft" compact dark testID="spire-reward-help-btn" />
+              <Animated.View style={badgeAnim}>
+                <Icon
+                  name={reward.isActBoss ? 'lorc/crown' : reward.nodeKind === 'elite' ? 'lorc/bright-explosion' : 'lorc/trophy'}
+                  size={22}
+                  color={TONE.coinBright}
+                />
+              </Animated.View>
+            </View>
           </View>
           <Text style={st.title}>{reward.foeName} Knocked Out!</Text>
           <View style={st.statsRow}>
@@ -275,6 +288,7 @@ const SpireRewardScreen: React.FC<Props> = ({
           <SpireStaggerItem index={1} count={4} baseDelayMs={MS.feedback} gapMs={STAGGER.item}>
             <SpireCrossfadeSwap swapKey={reward.weaponClaimed ? `claimed-${claimedWeapon?.weapon.id ?? 'skip'}` : `draft-${rerollSeq}`}>
               {!reward.weaponClaimed && reward.weaponOptions.length > 0 ? (
+                <SpotlightTarget id="spire:reward-weapons">
                 <View style={st.sectionCard} testID="spire-weapon-draft">
                   <View style={st.sectionHead}>
                     <View style={st.sectionTitleRow}>
@@ -363,29 +377,32 @@ const SpireRewardScreen: React.FC<Props> = ({
                                 setOfferFlourish(prev => ({ ...prev, [i]: (prev[i] ?? 0) + 1 }));
                               }}
                               right={
-                                <Btn
-                                  testID={`spire-draft-pick-${i}`}
-                                  small
-                                  label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Draft'}
-                                  onPress={() => {
-                                    if (needsSwap) {
-                                      sfx('click');
-                                      setInspectIdx(i);
-                                      setSwapIdx(prev => (prev === i ? null : i));
-                                      return;
-                                    }
-                                    band.cue(isUpgrade ? 'levelUp' : 'weaponGet');
-                                    band.fire(w.id, 4);
-                                    setSwapIdx(null);
-                                    setClaimedWeapon({
-                                      weapon: w,
-                                      level: opt.level,
-                                      isUpgrade,
-                                      flourishKey: ++claimSeqRef.current,
-                                    });
-                                    onClaimWeapon(i);
-                                  }}
-                                />
+                                <SpotlightTarget id="spire:reward-first-pick" enabled={i === 0}>
+                                  <Btn
+                                    testID={`spire-draft-pick-${i}`}
+                                    small
+                                    label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Draft'}
+                                    onPress={() => {
+                                      if (i === 0) spotlight?.notifyTargetActivated('spire:reward-first-pick');
+                                      if (needsSwap) {
+                                        sfx('click');
+                                        setInspectIdx(i);
+                                        setSwapIdx(prev => (prev === i ? null : i));
+                                        return;
+                                      }
+                                      band.cue(isUpgrade ? 'levelUp' : 'weaponGet');
+                                      band.fire(w.id, 4);
+                                      setSwapIdx(null);
+                                      setClaimedWeapon({
+                                        weapon: w,
+                                        level: opt.level,
+                                        isUpgrade,
+                                        flourishKey: ++claimSeqRef.current,
+                                      });
+                                      onClaimWeapon(i);
+                                    }}
+                                  />
+                                </SpotlightTarget>
                               }
                             />
                             {needsSwap && (
@@ -472,6 +489,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                     onPress={() => { sfx('click'); setSwapIdx(null); onSkipWeapon(); }}
                   />
                 </View>
+                </SpotlightTarget>
               ) : claimedWeapon ? (
                 <ClaimedWeaponFlourishCard
                   weapon={claimedWeapon.weapon}

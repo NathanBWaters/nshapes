@@ -26,6 +26,7 @@ import { reachableNodeIds } from '../engine/mapGen';
 import type { SpireCoopMapVotes, SpireNode, SpireNodeKind, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import { SpireModalShell, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
+import { SpotlightHelpButton, useSpotlightOptional, useSpotlightTarget } from '@/spotlight';
 
 interface Props {
   run: SpireRun;
@@ -100,13 +101,30 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
     () => (bossModalOpen && bossEncounter ? spireEncounterLoadout(run, bossEncounter) : null),
     [bossModalOpen, bossEncounter, run]
   );
+  const spotlight = useSpotlightOptional();
+  const triggerSpotlight = spotlight?.triggerTour;
+  const firstReachableNodeId = useMemo(
+    () => map.nodes.find(n => reachable.has(n.id))?.id ?? null,
+    [map.nodes, reachable]
+  );
+
+  useEffect(() => {
+    if (!triggerSpotlight || coopVotes || bossModalOpen || run.floor > 0) return;
+    const t = setTimeout(() => {
+      triggerSpotlight('spire_map_intro', { speaker: run.fighter });
+    }, 420);
+    return () => clearTimeout(t);
+  }, [triggerSpotlight, coopVotes, bossModalOpen, run.floor, run.fighter]);
 
   return (
     <View style={[st.root, { backgroundColor: biome.colors.sky }]} testID="spire-map">
       <SpireStaggerItem key={`act-banner-${map.act}`} index={0} count={1} distance={12} hero>
         <View style={st.actBanner}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Eyebrow text={run.endless ? `ENDLESS ACT ${map.act}` : `ACT ${map.act} OF 3`} color={run.endless ? COLORS.impactOrange : COLORS.actionYellow} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Eyebrow text={run.endless ? `ENDLESS ACT ${map.act}` : `ACT ${map.act} OF 3`} color={run.endless ? COLORS.impactOrange : COLORS.actionYellow} />
+              <SpotlightHelpButton tourId="spire_map_intro" compact dark testID="spire-map-help-btn" />
+            </View>
             <Text style={st.actTitle} numberOfLines={1}>{map.title}</Text>
             <Text style={st.actSub} numberOfLines={2}>{map.subtitle}</Text>
           </View>
@@ -208,6 +226,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           {/* Interactive Nodes */}
           {map.nodes.map((node, nodeIdx) => {
             const isReachable = reachable.has(node.id);
+            const isSpotlightFirst = node.id === firstReachableNodeId;
             const canInspectBoss = node.kind === 'boss' && !isReachable && Boolean(bossEncounter);
             const localVoted = Boolean(coopVotes && coopVotes.localVoteNodeId === node.id);
             const allyVoted = Boolean(coopVotes && coopVotes.allyVoteNodeId === node.id);
@@ -227,9 +246,12 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                 allyVoted={allyVoted}
                 localFighter={coopVotes?.localFighter}
                 allyFighter={coopVotes?.allyFighter ?? undefined}
+                spotlightTargetId={isSpotlightFirst ? 'spire:first-node' : undefined}
+                scrollRef={isSpotlightFirst ? scrollRef : undefined}
                 onPress={() => {
                   if (isReachable) {
                     sfx('confirm');
+                    if (isSpotlightFirst) spotlight?.notifyTargetActivated('spire:first-node');
                     onSelectNode(node.id);
                   } else if (canInspectBoss) {
                     sfx('click');
@@ -337,6 +359,8 @@ const MapNodeButton: React.FC<{
   allyVoted?: boolean;
   localFighter?: CharacterName;
   allyFighter?: CharacterName;
+  spotlightTargetId?: string;
+  scrollRef?: React.RefObject<ScrollView | null>;
   onPress: () => void;
 }> = ({
   node,
@@ -352,8 +376,11 @@ const MapNodeButton: React.FC<{
   allyVoted = false,
   localFighter,
   allyFighter,
+  spotlightTargetId,
+  scrollRef,
   onPress,
 }) => {
+  const targetRef = useSpotlightTarget(spotlightTargetId, { scrollRef });
   const cfg = NODE_STYLE[node.kind];
   const isBoss = node.kind === 'boss';
   const w = isBoss ? 132 : 84;
@@ -419,7 +446,7 @@ const MapNodeButton: React.FC<{
   );
 
   return (
-    <View style={{ position: 'absolute', left: x - w / 2, top: y - h / 2 }}>
+    <View ref={targetRef} collapsable={false} style={{ position: 'absolute', left: x - w / 2, top: y - h / 2 }}>
       {isReachable ? (
         <Bob active={bobActive} amount={4} phase={bobPhase} periodMs={bobPeriodMs}>
           {inner}

@@ -91,6 +91,7 @@ import { DemoView } from './MechanicIntro';
 import { Btn, Heart, INK, StarRow, TONE } from './ui';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatBattleTitle, formatVsFoe } from '../battleLabels';
+import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 const ATTR_ICONS = { shape: 'lorc/diamond-hard', color: 'lorc/crystal-shine', number: 'lorc/cycle', shading: 'lorc/stone-block', background: 'lorc/field' } as const;
 
@@ -269,6 +270,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
 }) => {
   const textScale = useTextScale();
   const colorblind = useColorblind();
+  const spotlight = useSpotlightOptional();
   const [activeTab, setActiveTab] = useState<PreviewTab>(initialTab);
   const [charmTapCounts, setCharmTapCounts] = useState<Record<string, number>>({});
   /** Single focused weapon explained below the shelf (never stacks 6 open explainers) */
@@ -376,6 +378,17 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
   const effectiveAttributes: readonly AttributeName[] = practice
     ? resolvePracticeLevel(level, save).rules.attributes
     : level.rules.attributes;
+  const totalEarnedStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
+
+  // Smart-gated Level Preview spotlight (fires once player has ≥1★ and opens an unlocked non-practice fight)
+  useEffect(() => {
+    if (!spotlight || lock || practice || totalEarnedStars < 1) return;
+    if (spotlight.persisted.seenIds.includes('adv_level_preview')) return;
+    const t = setTimeout(() => {
+      spotlight.triggerTour('adv_level_preview', { speaker: save.selectedFighter });
+    }, 360);
+    return () => clearTimeout(t);
+  }, [spotlight, lock, practice, totalEarnedStars, save.selectedFighter]);
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const hasWeaponChoices = save.armory.length > slots;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
@@ -595,7 +608,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                 />
               ) : null
             ) : practice ? null : (
-              <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
+              <SpotlightTarget id="preview:lesson">
+                <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
+              </SpotlightTarget>
             )}
 
             {trialFighter && save.unlockedFighters.includes(trialFighter.name) && save.selectedFighter !== trialFighter.name && (
@@ -1343,13 +1358,17 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                 style={{ flex: 0.9 }}
               />
             )}
-            <Btn
-              testID="preview-play"
-              label={practice ? 'Practice' : best > 0 ? 'Play again' : 'Fight!'}
-              icon={practice ? 'lorc/target-dummy' : 'lorc/crossed-swords'}
-              onPress={() => onPlay(level)}
-              style={{ flex: 1.3 }}
-            />
+            <SpotlightTarget id="preview:play-btn" style={{ flex: 1.3 }}>
+              <Btn
+                testID="preview-play"
+                label={practice ? 'Practice' : best > 0 ? 'Play again' : 'Fight!'}
+                icon={practice ? 'lorc/target-dummy' : 'lorc/crossed-swords'}
+                onPress={() => {
+                  spotlight?.notifyTargetActivated('preview:play-btn');
+                  onPlay(level);
+                }}
+              />
+            </SpotlightTarget>
           </View>
         )}
       </View>

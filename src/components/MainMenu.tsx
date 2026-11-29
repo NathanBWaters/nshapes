@@ -44,6 +44,7 @@ import { getFrontierLevel, totalStars } from '@/adventure/progress';
 import { levelFoe } from '@/adventure/data/foes';
 import { formatBattleShort, formatVsFoe } from '@/adventure/battleLabels';
 import { STORY_TAGLINE } from '@/adventure/data/story';
+import { useSpotlightOptional } from '@/spotlight';
 import { loadSpireMeta, loadSpireRun } from '@/spire/save';
 import { loadPrismMeta, loadPrismRun } from '@/prism/save';
 import { version } from '../../package.json';
@@ -335,6 +336,12 @@ const MainMenu: React.FC<MainMenuProps> = ({
       }
     };
   }, []);
+
+  const spotlight = useSpotlightOptional();
+  const dismissSpotlight = spotlight?.dismissTransient;
+  useEffect(() => {
+    dismissSpotlight?.();
+  }, [dismissSpotlight]);
 
   const handleAdventurePress = useCallback(() => {
     triggerHaptic('light');

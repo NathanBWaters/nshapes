@@ -117,6 +117,7 @@ import CompanionBubble from './CompanionBubble';
 import { ArcanaCard, FighterPassivesList, SynergySummaryChips } from './SharedCards';
 import { companionVoice } from '../coach';
 import { Btn, CoinPill, INK, PopIn, TONE } from './ui';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -235,6 +236,24 @@ const Camp: React.FC<Props> = ({
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
   const reactionSeq = useRef(0);
   const lastArmoryTapRef = useRef<{ id: string; at: number } | null>(null);
+  const campScrollRef = useRef<ScrollView | null>(null);
+  const spotlight = useSpotlightOptional();
+
+  useEffect(() => {
+    if (!spotlight || treeFighter) return;
+    const t = setTimeout(() => {
+      if (tab === null) {
+        spotlight.triggerTour('adv_camp_hub', { speaker: save.selectedFighter });
+      } else if (tab === 'armory' && save.armory.length > 0) {
+        spotlight.triggerTour('adv_armory_and_evolutions', { speaker: save.selectedFighter });
+      } else if (tab === 'arcana' && save.unlockedArcana.length > 0) {
+        spotlight.triggerTour('adv_arcana_walkthrough', { speaker: save.selectedFighter });
+      } else if (tab === 'workshop' && save.workshopUnlocked) {
+        spotlight.triggerTour('adv_workshop_upgrades', { speaker: save.selectedFighter });
+      }
+    }, 320);
+    return () => clearTimeout(t);
+  }, [spotlight, tab, treeFighter, save.selectedFighter, save.armory.length, save.unlockedArcana.length, save.workshopUnlocked]);
 
   // Crisp vertical section transition across Camp menu ↔ sections ↔ SkillTree (exitMs(MS.feedback) + MS.feedback = 199ms, 0px horizontal drift)
   const viewTransition = useScreenTransition({
@@ -455,11 +474,26 @@ const Camp: React.FC<Props> = ({
   };
 
   const totalWorkshopCards = loadoutUpgrades.length + mechanicUpgrades.length + save.armory.length;
+  const firstBuyableUpgradeId = useMemo(
+    () =>
+      [...loadoutUpgrades, ...mechanicUpgrades].find(u => canBuyUpgrade(save, u.id))?.id ?? null,
+    [loadoutUpgrades, mechanicUpgrades, save]
+  );
+  const firstUnlockedArcanaId = useMemo(
+    () => ARCANA.find(a => save.unlockedArcana.includes(a.id))?.id ?? null,
+    [save.unlockedArcana]
+  );
+
+  const firstArmoryWeaponId = useMemo(() => {
+    const withEvo = filteredArmory.find(w => unlockedEvolutionsForWeapon(save, w.id).length > 0);
+    return (withEvo ?? filteredArmory[0])?.id ?? null;
+  }, [filteredArmory, save]);
 
   const renderUpgrade = (u: UpgradeDef, staggerIndex: number) => {
     const tier = upgradeTier(save, u.id);
     const cost = upgradeCost(save, u.id);
     const spent = upgradeSpentCoins(save, u.id);
+    const isSpotlightFirstBuy = u.id === firstBuyableUpgradeId;
     return (
       <PopIn key={u.id} delay={staggerDelay(staggerIndex, Math.max(1, totalWorkshopCards), STAGGER.card)} style={st.upgrade}>
         <View testID={`camp-upgrade-${u.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -474,14 +508,20 @@ const Camp: React.FC<Props> = ({
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             {cost !== null ? (
-              <Btn
-                small
-                testID={`camp-buy-upgrade-${u.id}`}
-                label={`${cost}¢`}
-                icon="lorc/crown-coin"
-                disabled={!canBuyUpgrade(save, u.id)}
-                onPress={() => { sfx('unlock'); onChange(buyUpgrade(save, u.id)); }}
-              />
+              <SpotlightTarget id="workshop:first-buyable" enabled={isSpotlightFirstBuy} scrollRef={campScrollRef}>
+                <Btn
+                  small
+                  testID={`camp-buy-upgrade-${u.id}`}
+                  label={`${cost}¢`}
+                  icon="lorc/crown-coin"
+                  disabled={!canBuyUpgrade(save, u.id)}
+                  onPress={() => {
+                    sfx('unlock');
+                    if (isSpotlightFirstBuy) spotlight?.notifyTargetActivated('workshop:first-buyable');
+                    onChange(buyUpgrade(save, u.id));
+                  }}
+                />
+              </SpotlightTarget>
             ) : (
               <Text style={st.maxed}>MAX</Text>
             )}
@@ -511,8 +551,10 @@ const Camp: React.FC<Props> = ({
     const overlap = !equipped && charms.length > 0 ? beltSynergyOverlap(w.id, charms) : [];
     const topOverlapMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
     const unlockedEvoCount = unlockedEvolutionsForWeapon(save, w.id).length;
+    const isSpotlightArmoryWeapon = w.id === firstArmoryWeaponId;
     return (
       <PopIn key={w.id} delay={staggerDelay(idx, Math.max(1, count), STAGGER.card)}>
+        <SpotlightTarget id="armory:first-weapon" enabled={isSpotlightArmoryWeapon} scrollRef={campScrollRef}>
         <TouchableOpacity
           testID={`camp-armory-${w.id}`}
           onPress={() => {
@@ -526,6 +568,9 @@ const Camp: React.FC<Props> = ({
             setArmoryFocus(w.id);
             setLockedSlotTip(null);
             setSelectedSlot(slot >= 0 ? slot : null);
+            if (isSpotlightArmoryWeapon) {
+              spotlight?.notifyTargetActivated('armory:first-weapon');
+            }
 
             if (isDoubleTap) {
               lastArmoryTapRef.current = null;
@@ -578,6 +623,7 @@ const Camp: React.FC<Props> = ({
             </View>
           )}
         </TouchableOpacity>
+        </SpotlightTarget>
       </PopIn>
     );
   };
@@ -683,7 +729,28 @@ const Camp: React.FC<Props> = ({
           </TouchableOpacity>
         )}
         {/* Only what this page spends: stars on fighters (or before coins unlock), coins everywhere else */}
-        {tab === 'fighters' || !save.coinsUnlocked ? <StarPool save={save} testID="camp-stars" /> : <CoinPill coins={save.coins} />}
+        {!treeFighter && (
+          <SpotlightHelpButton
+            tourId={
+              tab === 'armory'
+                ? 'adv_armory_and_evolutions'
+                : tab === 'arcana'
+                  ? 'adv_arcana_walkthrough'
+                  : tab === 'workshop'
+                    ? 'adv_workshop_upgrades'
+                    : 'adv_camp_hub'
+            }
+            compact
+            testID="camp-help-btn"
+          />
+        )}
+        {tab === 'fighters' || !save.coinsUnlocked ? (
+          <StarPool save={save} testID="camp-stars" />
+        ) : (
+          <SpotlightTarget id="workshop:coins" enabled={tab === 'workshop'}>
+            <CoinPill coins={save.coins} />
+          </SpotlightTarget>
+        )}
       </View>
 
       {totalRefundable > 0 && tab === 'workshop' && save.workshopUnlocked && (
@@ -704,7 +771,7 @@ const Camp: React.FC<Props> = ({
         </View>
       )}
 
-      <ScrollView contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView ref={campScrollRef} contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 24 }]}>
         {tab === null && (
           <>
             {/* [UI-20] Subtle 1-line "Next goal" callout on Camp hub */}
@@ -713,18 +780,36 @@ const Camp: React.FC<Props> = ({
               <Text style={st.nextGoalText} numberOfLines={2}>{nextGoal}</Text>
             </View>
 
-            {unlockedSections.map((x, idx) => (
-              <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
-                <CampMenuRow
-                  id={x.id}
-                  title={x.title}
-                  icon={x.icon}
-                  status={x.status}
-                  reduced={reducedMotion}
-                  onPress={() => { sfx('click'); open(x.id); }}
-                />
-              </PopIn>
-            ))}
+            {unlockedSections.map((x, idx) => {
+              const tabTargetId =
+                x.id === 'fighters'
+                  ? 'camp:tab-fighters'
+                  : x.id === 'armory'
+                    ? 'camp:tab-armory'
+                    : x.id === 'workshop'
+                      ? 'camp:tab-workshop'
+                      : x.id === 'arcana'
+                        ? 'camp:tab-arcana'
+                        : null;
+              return (
+                <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
+                  <SpotlightTarget id={tabTargetId}>
+                    <CampMenuRow
+                      id={x.id}
+                      title={x.title}
+                      icon={x.icon}
+                      status={x.status}
+                      reduced={reducedMotion}
+                      onPress={() => {
+                        sfx('click');
+                        if (tabTargetId) spotlight?.notifyTargetActivated(tabTargetId);
+                        open(x.id);
+                      }}
+                    />
+                  </SpotlightTarget>
+                </PopIn>
+              );
+            })}
 
             {lockedSections.length > 0 && (
               <View style={st.lockedFooter}>
@@ -940,6 +1025,11 @@ const Camp: React.FC<Props> = ({
                       delay={staggerDelay(loadoutUpgrades.length + mechanicUpgrades.length + idx, Math.max(1, totalWorkshopCards), STAGGER.card)}
                       style={[st.upgrade, { flexDirection: 'column', alignItems: 'stretch' }]}
                     >
+                      <SpotlightTarget
+                        id="workshop:weapon-tuning"
+                        enabled={idx === 0}
+                        scrollRef={campScrollRef}
+                      >
                       <View testID={`camp-weapon-upgrade-${base.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <View style={st.portrait}>
                           <WeaponAvatar weapon={w} size={34} interactive />
@@ -974,6 +1064,7 @@ const Camp: React.FC<Props> = ({
                           </TouchableOpacity>
                         )}
                       </View>
+                      </SpotlightTarget>
                       {weaponStatLines(base, build).map(line => {
                         const cost = tuningCost(save, base.id, line.key);
                         return (
@@ -1025,6 +1116,7 @@ const Camp: React.FC<Props> = ({
             </Text>
 
             {/* Interactive reorderable Weapon Belt + W1 / W2 / SHOP locked milestone ghost slots */}
+            <SpotlightTarget id="armory:belt">
             <View testID="camp-belt-zone" style={{ gap: 6 }}>
             <Animated.View style={[st.slotRow, slotsShakeStyle]} testID="camp-charm-slots">
               {beltSlots.map(desc => {
@@ -1135,10 +1227,12 @@ const Camp: React.FC<Props> = ({
             )}
 
             {beltSynergyLinks.length > 0 && (
-              <View style={st.beltSynergyBar} testID="camp-belt-synergy">
-                <Text style={st.beltSynergyEyebrow}>BELT SYNERGY</Text>
-                <SynergySummaryChips links={beltSynergyLinks} />
-              </View>
+              <SpotlightTarget id="armory:synergy">
+                <View style={st.beltSynergyBar} testID="camp-belt-synergy">
+                  <Text style={st.beltSynergyEyebrow}>BELT SYNERGY</Text>
+                  <SynergySummaryChips links={beltSynergyLinks} />
+                </View>
+              </SpotlightTarget>
             )}
 
             {understudyIdx === 0 && (
@@ -1168,6 +1262,7 @@ const Camp: React.FC<Props> = ({
               </Animated.View>
             )}
             </View>
+            </SpotlightTarget>
 
             {/* [GP-21] Auto-Equip + 3 Named Loadout Presets (progressive disclosure: once inventory exceeds belt slots) */}
             {save.armory.length > slots && (
@@ -1376,27 +1471,33 @@ const Camp: React.FC<Props> = ({
 
         {tab === 'arcana' && (
           <>
-            <Text style={st.blurb}>
-              Equip up to {arcanaSlots(save)} Arcana to twist the rules of a fight ({arcana.length}/{arcanaSlots(save)} equipped). Tap an equipped Arcana again to take it off.
-            </Text>
+            <SpotlightTarget id="arcana:header">
+              <Text style={st.blurb}>
+                Equip up to {arcanaSlots(save)} Arcana to twist the rules of a fight ({arcana.length}/{arcanaSlots(save)} equipped). Tap an equipped Arcana again to take it off.
+              </Text>
+            </SpotlightTarget>
             {ARCANA.map((a, idx) => {
               const unlocked = save.unlockedArcana.includes(a.id);
               const equipped = arcana.includes(a.id);
+              const isFirstUnlocked = a.id === firstUnlockedArcanaId;
               return (
                 <PopIn key={a.id} delay={staggerDelay(idx, ARCANA.length, STAGGER.card)}>
-                  <ArcanaCard
-                    arcanaId={a.id}
-                    tarot
-                    showTagline
-                    selected={equipped}
-                    badgeText={equipped ? 'ACTIVE' : undefined}
-                    lockedText={!unlocked ? `Unlock: ${unlockHint({ kind: 'arcana', id: a.id }, save)}` : undefined}
-                    testID={`camp-arcana-${a.id}`}
-                    onPress={() => {
-                      sfx('confirm');
-                      onChange(toggleArcana(save, a.id));
-                    }}
-                  />
+                  <SpotlightTarget id="arcana:first-card" enabled={isFirstUnlocked} scrollRef={campScrollRef}>
+                    <ArcanaCard
+                      arcanaId={a.id}
+                      tarot
+                      showTagline
+                      selected={equipped}
+                      badgeText={equipped ? 'ACTIVE' : undefined}
+                      lockedText={!unlocked ? `Unlock: ${unlockHint({ kind: 'arcana', id: a.id }, save)}` : undefined}
+                      testID={`camp-arcana-${a.id}`}
+                      onPress={() => {
+                        sfx('confirm');
+                        if (isFirstUnlocked) spotlight?.notifyTargetActivated('arcana:first-card');
+                        onChange(toggleArcana(save, a.id));
+                      }}
+                    />
+                  </SpotlightTarget>
                 </PopIn>
               );
             })}
@@ -1493,30 +1594,32 @@ const Camp: React.FC<Props> = ({
                   </View>
                 )}
               </View>
-              <WeaponExplainer
-                key={armoryFocus}
-                weapon={w}
-                build={builds[armoryFocus]}
-                badge={focusEquipped ? `Slot ${focusSlotIdx + 1}` : beltFull ? 'Belt full' : 'Preview'}
-                evolutionMode="select"
-                showEvolutionsWhenClosed
-                equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)}
-                unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, armoryFocus)}
-                beltSynergyIds={beltSynergyAttrSet(charms, armoryFocus)}
-                evolutionLabTier={save.upgrades.evolution_lab ?? 0}
-                saveContext={save}
-                onSelectEvolution={(weaponId, evoId) => onChange(equipWeaponEvolution(save, weaponId, evoId))}
-                onJumpToBounty={
-                  save.bountiesUnlocked
-                    ? bountyId => {
-                        setArmoryFocus(null);
-                        setHighlightBountyId(bountyId);
-                        open('bounties');
-                      }
-                    : undefined
-                }
-                defaultOpen={false}
-              />
+              <SpotlightTarget id="armory:evolutions">
+                <WeaponExplainer
+                  key={armoryFocus}
+                  weapon={w}
+                  build={builds[armoryFocus]}
+                  badge={focusEquipped ? `Slot ${focusSlotIdx + 1}` : beltFull ? 'Belt full' : 'Preview'}
+                  evolutionMode="select"
+                  showEvolutionsWhenClosed
+                  equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)}
+                  unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, armoryFocus)}
+                  beltSynergyIds={beltSynergyAttrSet(charms, armoryFocus)}
+                  evolutionLabTier={save.upgrades.evolution_lab ?? 0}
+                  saveContext={save}
+                  onSelectEvolution={(weaponId, evoId) => onChange(equipWeaponEvolution(save, weaponId, evoId))}
+                  onJumpToBounty={
+                    save.bountiesUnlocked
+                      ? bountyId => {
+                          setArmoryFocus(null);
+                          setHighlightBountyId(bountyId);
+                          open('bounties');
+                        }
+                      : undefined
+                  }
+                  defaultOpen={false}
+                />
+              </SpotlightTarget>
             </ScrollView>
           </View>
         );

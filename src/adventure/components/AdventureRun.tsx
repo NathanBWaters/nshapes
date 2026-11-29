@@ -123,6 +123,8 @@ import { WeaponOfferRow } from './SharedCards';
 import { getDevOverrides, subscribeDevOverrides, type DevOverrides } from '../engine/devOverrides';
 import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
+import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 
 const TICK_MS = 250;
 const COOP_GIFT_CHARGE_MAX = 4;
@@ -566,12 +568,27 @@ const AdventureRun: React.FC<Props> = ({
     band.enterFight(moodNow(runRef.current, false));
     return () => band.leaveFight();
   }, [arrangement]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spotlight = useSpotlightOptional();
+  const spotlightFrozen = Boolean(spotlight?.isActive);
+  const stageOriginRef = useRef<View | null>(null);
+  const attachStageRootRef = useCallback(
+    (node: View | null) => {
+      stageOriginRef.current = node;
+      anchors.rootRef(node);
+    },
+    [anchors]
+  );
+
   useEffect(() => {
     if (run.status === 'won' || run.status === 'lost') return;
-    if (band.inFight) band.setMood(moodNow(run, paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect)));
-  }, [run, paused, tip, inspect, hudInspect]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (band.inFight) {
+      band.setMood(
+        moodNow(run, paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen)
+      );
+    }
+  }, [run, paused, tip, inspect, hudInspect, spotlightFrozen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const halted = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect);
+  const halted = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen;
   const playing = run.status === 'playing' && !halted;
 
   // Auto-pause active timed fights whenever the user leaves the app/tab (solo only; co-op stays live)
@@ -1307,6 +1324,20 @@ const AdventureRun: React.FC<Props> = ({
   const keenEyeIds = useMemo(() => (run.passive.keenEyeCardId ? [run.passive.keenEyeCardId] : undefined), [run.passive.keenEyeCardId]);
   const showDamageHud = chrome?.alwaysShowHudStats ? true : shouldShowDamageNumbers(level, startSave);
   const showPassivesHud = chrome?.alwaysShowHudStats ? true : shouldShowPassiveHud(level, startSave);
+  const { replayRelevantCombatGuide } = useCombatSpotlights({
+    run,
+    level: effectiveLevel,
+    anchors,
+    stageOriginRef,
+    autoPlayer,
+    isCoop,
+    practice,
+    ended,
+    opening,
+    fxBusy: fx.busy,
+    blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen,
+    showPassivesHud,
+  });
   const parryCounterAvailable = useMemo(() => {
     if (!run.parry || run.parry.phase !== 'windup' || run.parry.spec.counter.kind === 'any') return true;
     return boardHasCounterSet(run.board, run.attributes, run.parry.spec.counter);
@@ -2062,43 +2093,48 @@ const AdventureRun: React.FC<Props> = ({
   );
 
   const parryBarNode = run.parry ? (
-    thumbZoneGuarded ? (
-      <TouchableOpacity
-        testID="run-parry-guard"
-        onPress={NOOP}
-        onLongPress={() => openHudInspect({ kind: 'foe' })}
-        delayLongPress={250}
-        hitSlop={{ top: 18, bottom: 0, left: 4, right: 4 }}
-        activeOpacity={1}
-        accessibilityRole="button"
-        accessibilityLabel="Hold to inspect foe parry details"
-        style={dualThreat ? { flex: 1.45, minWidth: 0 } : { flex: 1, minWidth: 0 }}
-      >
+    <SpotlightTarget
+      id="combat:parry-bar"
+      style={dualThreat ? { flex: 1.45, minWidth: 0 } : { flex: 1, minWidth: 0 }}
+    >
+      {thumbZoneGuarded ? (
+        <TouchableOpacity
+          testID="run-parry-guard"
+          onPress={NOOP}
+          onLongPress={() => openHudInspect({ kind: 'foe' })}
+          delayLongPress={250}
+          hitSlop={{ top: 18, bottom: 0, left: 4, right: 4 }}
+          activeOpacity={1}
+          accessibilityRole="button"
+          accessibilityLabel="Hold to inspect foe parry details"
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          <ParryIntentBar
+            parry={run.parry}
+            active={ticking}
+            counterAvailable={parryCounterAvailable}
+            compact={dualThreat}
+            effects={effects}
+          />
+        </TouchableOpacity>
+      ) : (
         <ParryIntentBar
           parry={run.parry}
           active={ticking}
           counterAvailable={parryCounterAvailable}
           compact={dualThreat}
           effects={effects}
+          onPress={() => openHudInspect({ kind: 'foe' })}
         />
-      </TouchableOpacity>
-    ) : (
-      <ParryIntentBar
-        parry={run.parry}
-        active={ticking}
-        counterAvailable={parryCounterAvailable}
-        compact={dualThreat}
-        effects={effects}
-        onPress={() => openHudInspect({ kind: 'foe' })}
-      />
-    )
+      )}
+    </SpotlightTarget>
   ) : null;
 
   const threatRail = (run.parry || run.surge) ? (
     isWide ? (
       <View style={st.threatRailStacked}>
         {run.parry && (
-          <View style={st.threatRowSlot}>
+          <SpotlightTarget id="combat:parry-bar" style={st.threatRowSlot}>
             <ParryIntentBar
               parry={run.parry}
               active={ticking}
@@ -2106,18 +2142,22 @@ const AdventureRun: React.FC<Props> = ({
               effects={effects}
               onPress={() => openHudInspect({ kind: 'foe' })}
             />
-          </View>
+          </SpotlightTarget>
         )}
         {run.surge && (
-          <View style={st.threatRowSlot}>
+          <SpotlightTarget id="combat:surge-bar" style={st.threatRowSlot}>
             <SurgeBar surge={run.surge} active={ticking} effects={effects} />
-          </View>
+          </SpotlightTarget>
         )}
       </View>
     ) : (
       <View style={st.threatRail}>
         {parryBarNode}
-        {run.surge && <SurgeBar surge={run.surge} active={ticking} compact={dualThreat} effects={effects} />}
+        {run.surge && (
+          <SpotlightTarget id="combat:surge-bar" style={dualThreat ? { flex: 1, minWidth: 0 } : { flex: 1, minWidth: 0 }}>
+            <SurgeBar surge={run.surge} active={ticking} compact={dualThreat} effects={effects} />
+          </SpotlightTarget>
+        )}
       </View>
     )
   ) : null;
@@ -2129,7 +2169,7 @@ const AdventureRun: React.FC<Props> = ({
       onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       {/* What every anchor is measured against: the stage's own top-left corner */}
-      <View ref={anchors.rootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <View ref={attachStageRootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
       {/* ── HUD ─────────────────────────────────────────── */}
       <View
         style={[st.hud, (isShortPhone || compactBoardRows) && st.hudCompact, isWide && [st.hudWide, { width: hudPanelW }]]}
@@ -2147,6 +2187,7 @@ const AdventureRun: React.FC<Props> = ({
           >
             <Text style={st.pauseText}>II</Text>
           </TouchableOpacity>
+          <SpotlightTarget id="combat:foe-bar" style={{ flex: 1, minWidth: 0 }}>
           <TouchableOpacity
             testID="run-foe-inspect"
             onPress={() => openHudInspect({ kind: 'foe' })}
@@ -2200,6 +2241,7 @@ const AdventureRun: React.FC<Props> = ({
               </View>
             )}
           </TouchableOpacity>
+          </SpotlightTarget>
         </View>
 
         {/* Battle stage (painted paper-cut tabletop diorama backdrop + embedded XP progress rim) */}
@@ -2383,21 +2425,23 @@ const AdventureRun: React.FC<Props> = ({
                 </View>
               </Anchor>
             )}
-            <GearBelt
-              weapons={run.weapons}
-              evolutions={liveEvolutions}
-              growth={run.growth}
-              ignition={run.lastSetIgnition}
-              counters={enemyCounters}
-              active={ticking}
-              effects={effects}
-              reduced={!effects}
-              width={hudPanelW}
-              reservedRightPx={beltReservedRightPx}
-              guardPress={thumbZoneGuarded}
-              noBottomBleed={!isWide}
-              onInspect={openWeaponInspect}
-            />
+            <SpotlightTarget id="combat:weapon-belt" enabled={run.weapons.length > 0} style={{ flexShrink: 1 }}>
+              <GearBelt
+                weapons={run.weapons}
+                evolutions={liveEvolutions}
+                growth={run.growth}
+                ignition={run.lastSetIgnition}
+                counters={enemyCounters}
+                active={ticking}
+                effects={effects}
+                reduced={!effects}
+                width={hudPanelW}
+                reservedRightPx={beltReservedRightPx}
+                guardPress={thumbZoneGuarded}
+                noBottomBleed={!isWide}
+                onInspect={openWeaponInspect}
+              />
+            </SpotlightTarget>
           </View>
         ) : (
           <>
@@ -2512,25 +2556,27 @@ const AdventureRun: React.FC<Props> = ({
 
             {hasBeltDock && (
               <View style={[st.beltDockRow, inlineSynergyOnBelt && st.beltDockRowWrap]}>
-                <GearBelt
-                  weapons={run.weapons}
-                  evolutions={liveEvolutions}
-                  growth={run.growth}
-                  ignition={run.lastSetIgnition}
-                  counters={enemyCounters}
-                  active={ticking}
-                  effects={effects}
-                  reduced={!effects}
-                  width={hudPanelW}
-                  reservedRightPx={beltReservedRightPx}
-                  guardPress={thumbZoneGuarded}
-                  noBottomBleed={!isWide}
-                  onInspect={openWeaponInspect}
-                />
+                <SpotlightTarget id="combat:weapon-belt" enabled={run.weapons.length > 0} style={{ flexShrink: 1 }}>
+                  <GearBelt
+                    weapons={run.weapons}
+                    evolutions={liveEvolutions}
+                    growth={run.growth}
+                    ignition={run.lastSetIgnition}
+                    counters={enemyCounters}
+                    active={ticking}
+                    effects={effects}
+                    reduced={!effects}
+                    width={hudPanelW}
+                    reservedRightPx={beltReservedRightPx}
+                    guardPress={thumbZoneGuarded}
+                    noBottomBleed={!isWide}
+                    onInspect={openWeaponInspect}
+                  />
+                </SpotlightTarget>
                 {inlineSynergyOnBelt && hasAnySynergyItems ? (
                   <View style={st.inlineSynergyDock}>{renderSynergyItems()}</View>
                 ) : run.arcana.length > 0 ? (
-                  <View style={st.rightDock}>
+                  <SpotlightTarget id="combat:arcana-strip" style={st.rightDock}>
                     {run.arcana.map(id => {
                       const arc = getArcana(id);
                       const short = arcanaShortName(id);
@@ -2552,7 +2598,7 @@ const AdventureRun: React.FC<Props> = ({
                         </TouchableOpacity>
                       );
                     })}
-                  </View>
+                  </SpotlightTarget>
                 ) : null}
               </View>
             )}
@@ -2587,18 +2633,24 @@ const AdventureRun: React.FC<Props> = ({
             />
           </>
         ) : !chrome?.statusBanner && level.id !== '1-1' && !collapseChallengeToTopBar ? (
-          <ChallengeStrip
-            text={formatChallengeText(challenge.text, colorblind)}
-            met={challenge.met}
-            failed={challenge.failed}
-            guardPress={thumbZoneGuarded}
-            noBottomBleed={!isWide}
-            onPress={() => openHudInspect({ kind: 'challenge' })}
-          />
+          <SpotlightTarget id="combat:goal-chip">
+            <ChallengeStrip
+              text={formatChallengeText(challenge.text, colorblind)}
+              met={challenge.met}
+              failed={challenge.failed}
+              guardPress={thumbZoneGuarded}
+              noBottomBleed={!isWide}
+              onPress={() => openHudInspect({ kind: 'challenge' })}
+            />
+          </SpotlightTarget>
         ) : null}
 
         {/* The rule, one cell per trait, while it is new (always the same height: the board never moves) */}
-        {traitChecks && <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={traitAddedBy(level)} />}
+        {traitChecks && (
+          <SpotlightTarget id="combat:trait-checks">
+            <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={traitAddedBy(level)} />
+          </SpotlightTarget>
+        )}
 
         {/* Docked Balatro-style Score Equation Bar (slim 1-row BASE × MULT = damage bar; tap or ? for full breakdown) */}
         {showDamageHud && (
@@ -3019,6 +3071,17 @@ const AdventureRun: React.FC<Props> = ({
               </View>
             )}
             <Btn label="Resume" onPress={() => setPaused(false)} />
+            <Btn
+              testID="pause-spotlight-guide"
+              small
+              variant="secondary"
+              icon="lorc/light-bulb"
+              label="Explain what’s on screen"
+              onPress={() => {
+                setPaused(false);
+                replayRelevantCombatGuide();
+              }}
+            />
             {/* [UI-21] 1-tap Music / SFX / Haptics + All Settings without leaving the fight */}
             <PauseAudioPills onOpenAllSettings={() => setSettingsOpen(true)} />
             {onToggleEffects && (

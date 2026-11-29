@@ -59,6 +59,7 @@ import { loadAdventureSave, resetAdventureSave, writeAdventureSave } from '@/adv
 import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
 import { resetSpireStorage } from '@/spire/save';
 import { resetPrismStorage } from '@/prism/save';
+import { SPOTLIGHT_CATALOG, SpotlightStorage } from '@/spotlight';
 import SvgDefault from 'react-native-svg';
 import { version as BUILD_VERSION } from '../../package.json';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
@@ -296,7 +297,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
   // Sub-sheets & Data Controls
   const [showKeybindings, setShowKeybindings] = useState(false);
+  const [spotlightState, setSpotlightState] = useState(() => SpotlightStorage.get());
+  const [guidesResetDone, setGuidesResetDone] = useState(false);
   const [analyticsOn, setAnalyticsOn] = useState(() => !analyticsOptedOut());
+
+  useEffect(() => SpotlightStorage.subscribe(setSpotlightState), []);
   const [copiedCode, setCopiedCode] = useState(false);
   const [backupCode, setBackupCode] = useState<string | null>(null);
   const [backupCopied, setBackupCopied] = useState(false);
@@ -451,6 +456,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     resetSpireStorage();
     resetPrismStorage();
     resetAllClassicStorage();
+    SpotlightStorage.resetAll();
     try {
       const tutorialMod = require('@/context/TutorialContext') as {
         resetTutorialStorage?: () => Promise<void>;
@@ -837,6 +843,71 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
               {/* ─── Controls & Walkthrough ─── */}
               <Text style={styles.groupHeading}>CONTROLS &amp; GUIDE</Text>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="lorc/light-bulb" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Guided Spotlights</Text>
+                    <Text style={styles.settingSubtext}>
+                      {spotlightState.disabledAll
+                        ? 'Paused — turn on for step-by-step feature walkthroughs'
+                        : `Active (${spotlightState.seenIds.length}/${SPOTLIGHT_CATALOG.length} seen)`}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-spotlight-guides-toggle"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: !spotlightState.disabledAll }}
+                  style={[
+                    styles.toggleButton,
+                    !spotlightState.disabledAll ? styles.toggleButtonOn : styles.toggleButtonOff,
+                  ]}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    setGuidesResetDone(false);
+                    SpotlightStorage.setDisabled(!spotlightState.disabledAll);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      !spotlightState.disabledAll ? styles.toggleTextOn : styles.toggleTextOff,
+                    ]}
+                  >
+                    {spotlightState.disabledAll ? 'OFF' : 'ON'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="lorc/open-book" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Reset Guided Spotlights</Text>
+                    <Text style={styles.settingSubtext}>
+                      {guidesResetDone
+                        ? 'All guides reset — they will walk you through again!'
+                        : 'Replay every combat & menu spotlight tutorial from scratch'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-spotlight-guides-reset"
+                  accessibilityRole="button"
+                  style={[styles.toggleButton, styles.actionOutlineButton]}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    SpotlightStorage.resetAll();
+                    setGuidesResetDone(true);
+                  }}
+                >
+                  <Text style={styles.actionOutlineText}>
+                    {guidesResetDone ? 'DONE' : 'RESET'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
               <View style={styles.settingRow}>
                 <View style={styles.settingLabel}>

@@ -38,6 +38,7 @@ import { FighterPassivesList } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, Heart, INK, PopIn, TONE } from '@/adventure/components/ui';
 import { ASCENSION_DESCRIPTIONS, MAX_ASCENSION } from '../data/ascensions';
 import { STARTER_KITS } from '../data/encounters';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
 import type { SpireMeta, SpireRun } from '../types';
 import {
@@ -181,13 +182,25 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
     });
   };
 
+  const spotlight = useSpotlightOptional();
+  const triggerSpotlight = spotlight?.triggerTour;
+  const dismissSpotlight = spotlight?.dismissTransient;
+
+  useEffect(() => {
+    if (!triggerSpotlight || climbMode !== 'solo' || tab !== 'standard' || activeRun) return;
+    const t = setTimeout(() => {
+      triggerSpotlight('spire_setup_intro', { speaker: fighter });
+    }, 340);
+    return () => clearTimeout(t);
+  }, [triggerSpotlight, climbMode, tab, fighter, activeRun]);
+
   return (
     <View style={[st.root, { paddingTop: insets.top }]} testID="spire-setup">
       <View style={st.topBar}>
         <SpireTactilePressable
           testID="spire-setup-back"
           small
-          onPress={() => { sfx('click'); onExit(); }}
+          onPress={() => { sfx('click'); dismissSpotlight?.(); onExit(); }}
           style={st.backBtn}
           accessibilityLabel="Back to main menu"
         >
@@ -197,6 +210,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           <Text style={st.headerTitle} numberOfLines={1}>STARFALL SUMMIT</Text>
           <Text style={st.headerSub} numberOfLines={1}>Climb where the star fell · 3 Acts & Endless</Text>
         </View>
+        <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
         <View style={st.trophyPill}>
           <Icon name="lorc/trophy" size={14} color={TONE.coin} />
           <Text style={st.trophyText}>{meta.victories}</Text>
@@ -365,6 +379,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             <View style={{ gap: 12 }}>
               {/* Fighter Selection */}
               <Text style={st.section}>CHOOSE YOUR CLIMBER</Text>
+              <SpotlightTarget id="spire:setup-fighters">
               <View style={st.fighterGrid}>
                 {FIGHTERS.map(f => {
                   const sel = f.name === fighter;
@@ -385,6 +400,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   );
                 })}
               </View>
+              </SpotlightTarget>
 
               {/* Selected Fighter Kit — whole card shifts softly as one cohesive piece (zero hollow white box!) */}
               <SpireCrossfadeSwap swapKey={fighter} fast minOpacity={0.22} style={st.kitCard} testID="spire-starter-kit">
@@ -595,15 +611,18 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               onPress={startDailyClimb}
             />
           ) : (
-            <Btn
-              testID="spire-start-climb"
-              label={activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory' ? 'Start Fresh Climb' : 'Begin Summit Climb'}
-              icon="lorc/mountaintop"
-              onPress={() => {
-                sfx('confirm');
-                onStartNew(fighter, ascension, seed);
-              }}
-            />
+            <SpotlightTarget id="spire:setup-start">
+              <Btn
+                testID="spire-start-climb"
+                label={activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory' ? 'Start Fresh Climb' : 'Begin Summit Climb'}
+                icon="lorc/mountaintop"
+                onPress={() => {
+                  sfx('confirm');
+                  spotlight?.notifyTargetActivated('spire:setup-start');
+                  onStartNew(fighter, ascension, seed);
+                }}
+              />
+            </SpotlightTarget>
           )}
         </View>
       )}

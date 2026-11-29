@@ -29,6 +29,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { MotionModal } from '@/components/ScreenTransition';
+import { SpotlightPortalHost } from '@/spotlight';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
@@ -930,6 +931,7 @@ export const SpireModalShell: React.FC<{
           <Animated.View style={[st.modalContentWrap, contentAnim]}>{children}</Animated.View>
           {footer}
         </Animated.View>
+        <SpotlightPortalHost active={visible} />
       </Animated.View>
     </MotionModal>
   );

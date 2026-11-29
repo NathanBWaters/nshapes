@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import type { CharacterName } from '@/types';
 import AdventureMode from '@/adventure/AdventureMode';
+import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { ARCANA } from '@/adventure/data/arcana';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { FIGHTERS } from '@/adventure/data/fighters';
@@ -40,7 +41,26 @@ export default function DevAdventure() {
     rescue?: string;
     autoplay?: string;
     intro?: string;
+    guides?: string;
   }>();
+  const spotlight = useSpotlightOptional();
+  const setSpotlightAuto = spotlight?.setAutoEnabled;
+  const dismissSpotlight = spotlight?.dismissTransient;
+  const devGuidesOn = params.guides === 'true' || params.guides === '1';
+
+  useEffect(() => {
+    if (!setSpotlightAuto || !dismissSpotlight) return;
+    if (devGuidesOn) {
+      SpotlightStorage.resetAll();
+      setSpotlightAuto(true);
+    } else {
+      setSpotlightAuto(false);
+    }
+    return () => {
+      dismissSpotlight();
+      setSpotlightAuto(true);
+    };
+  }, [setSpotlightAuto, dismissSpotlight, devGuidesOn]);
   const leaveKeysReady = params.keys === 'ready' || Boolean(params.rescue);
   let initialSave: AdventureSave | undefined =
     params.save === 'maxed' ? createMaxedSave()

@@ -109,6 +109,7 @@ import SpireTreasure from './SpireTreasure';
 import SpireEndScreen from './SpireEndScreen';
 import SpireBuildModal from './SpireBuildModal';
 import { useSpireScreenTransition } from './SpireMotion';
+import { useSpotlightOptional } from '@/spotlight';
 
 interface Props {
   onExit: () => void;
@@ -172,8 +173,24 @@ const SpireMode: React.FC<Props> = ({
   } | null>(null);
   const screenTx = useSpireScreenTransition({ enterOnMount: false });
   const roomTx = useSpireScreenTransition({ enterOnMount: false });
+  const spotlight = useSpotlightOptional();
+  const setSpotlightSpeaker = spotlight?.setSpeaker;
+  const dismissSpotlight = spotlight?.dismissTransient;
 
   const run = coopRun ?? savedRun;
+
+  // Keep spotlight speaker matched to active Summit fighter & clear stale spotlights on phase change
+  useEffect(() => {
+    setSpotlightSpeaker?.(run?.fighter ?? coopFighter);
+  }, [setSpotlightSpeaker, run?.fighter, coopFighter]);
+
+  useEffect(() => {
+    dismissSpotlight?.();
+  }, [dismissSpotlight, inSetup, run?.phase]);
+
+  useEffect(() => () => {
+    dismissSpotlight?.();
+  }, [dismissSpotlight]);
 
   const updateRun = useCallback((next: SpireRun | null) => {
     if (next?.coopPartySize === 2 || (next === null && coopRun !== null)) {
