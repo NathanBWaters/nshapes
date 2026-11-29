@@ -564,6 +564,7 @@ export const SpotlightOverlay: React.FC = () => {
         <View
           style={[
             st.dialogueRow,
+            dock.vertical === 'top' && st.dialogueRowTop,
             dock.avatarSide === 'right' && st.dialogueRowRight,
           ]}
         >
@@ -798,6 +799,9 @@ const st = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 8,
   },
+  dialogueRowTop: {
+    alignItems: 'flex-start',
+  },
   dialogueRowRight: {
     justifyContent: 'flex-end',
   },
@@ -1010,7 +1014,9 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.ivoryCard,
   },
   helpBtnCompact: {
-    paddingHorizontal: 7,
+    minWidth: 28,
+    minHeight: 28,
+    paddingHorizontal: 5,
     paddingVertical: 4,
   },
   helpBtnDark: {

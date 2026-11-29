@@ -24,3 +24,8 @@
 ## Scores (Response / Readability / Motion / Staging / Rhythm / Identity / Sync)
 - **Before:** `7 / 7 / 5 / 6 / 5 / 8 / 6`
 - **After (`r2`):** `9 / 9 / 9 / 9 / 9 / 10 / 9`
+
+## Audit Polish Pass (`r3`)
+- Pinned top-docked combat portrait to top-left (`dialogueRowTop: { alignItems: 'flex-start' }`) so Tabby & fighters never hang below the top dialogue card over the board when docked at top.
+- Added `260 ms` post-settle stability re-measure in `SpotlightContext.tsx` so targets inside sliding `MotionModal` sheets (e.g. `SkillTree` Buy button) lock pixel-exact onto their resting position.
+- Verified `spotlight-combat [r3]` (`f0 → f64`, 0 hints) and `spotlight-hand [r3]` (`f0 → f62`, 0 hints) contact sheets: crisp top-left alignment, zero pop-out, zero overlap.

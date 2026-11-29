@@ -123,7 +123,7 @@ import { WeaponOfferRow } from './SharedCards';
 import { getDevOverrides, subscribeDevOverrides, type DevOverrides } from '../engine/devOverrides';
 import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
-import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightPortalHost, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 
 const TICK_MS = 250;
@@ -1331,12 +1331,16 @@ const AdventureRun: React.FC<Props> = ({
     stageOriginRef,
     autoPlayer,
     isCoop,
+    isSpire: Boolean(chrome),
     practice,
     ended,
     opening,
     fxBusy: fx.busy,
     blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen,
     showPassivesHud,
+    showDamageHud,
+    sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
+    showInactivityBar: Boolean(ui.showInactivityBar),
   });
   const parryCounterAvailable = useMemo(() => {
     if (!run.parry || run.parry.phase !== 'windup' || run.parry.spec.counter.kind === 'any') return true;
@@ -2227,6 +2231,7 @@ const AdventureRun: React.FC<Props> = ({
             </View>
             <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} />
             {ui.showInactivityBar && (
+              <SpotlightTarget id="combat:inactivity-bar">
               <View style={st.idleTrack}>
                 <View
                   style={[
@@ -2239,6 +2244,7 @@ const AdventureRun: React.FC<Props> = ({
                   ]}
                 />
               </View>
+              </SpotlightTarget>
             )}
           </TouchableOpacity>
           </SpotlightTarget>
@@ -2503,6 +2509,7 @@ const AdventureRun: React.FC<Props> = ({
                 <View style={st.resourceRight}>
                   {run.features.has('coins') && <Anchor name="coins"><CoinPill coins={run.coins} compact /></Anchor>}
                   {sacrificeUnlocked && (
+                    <SpotlightTarget id="combat:sacrifice-btn">
                     <TouchableOpacity
                       testID="run-sacrifice"
                       onPress={handleSacrifice}
@@ -2534,6 +2541,7 @@ const AdventureRun: React.FC<Props> = ({
                             : '1♥'}
                       </Text>
                     </TouchableOpacity>
+                    </SpotlightTarget>
                   )}
                   {run.features.has('hints') && (
                     <Anchor name="hint">
@@ -2654,16 +2662,18 @@ const AdventureRun: React.FC<Props> = ({
 
         {/* Docked Balatro-style Score Equation Bar (slim 1-row BASE × MULT = damage bar; tap or ? for full breakdown) */}
         {showDamageHud && (
-          <MultiplierIgnition
-            ignition={run.lastSetIgnition}
-            run={run}
-            enabled={effects}
-            wide={isWide}
-            landSeq={leadLandSeq}
-            impactMs={leadImpactMs}
-            guardPress={thumbZoneGuarded}
-            onPress={() => openHudInspect({ kind: 'score' })}
-          />
+          <SpotlightTarget id="combat:score-bar">
+            <MultiplierIgnition
+              ignition={run.lastSetIgnition}
+              run={run}
+              enabled={effects}
+              wide={isWide}
+              landSeq={leadLandSeq}
+              impactMs={leadImpactMs}
+              guardPress={thumbZoneGuarded}
+              onPress={() => openHudInspect({ kind: 'score' })}
+            />
+          </SpotlightTarget>
         )}
 
         {/* Unified Threat Rail docked cleanly inside the HUD frame (zero gap moat above the board!) */}
@@ -3607,6 +3617,7 @@ const WeaponPick: React.FC<{ title: string; subtitle: string; options: Weapon[];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onSkip}>
       <View style={st.overlay}>
+        <SpotlightTarget id="combat:levelup-modal" style={{ width: '100%', maxWidth: 420 }}>
         <PopIn style={st.panel}>
           <Eyebrow text={title} />
           <Text style={st.panelSub}>{subtitle}</Text>
@@ -3624,7 +3635,9 @@ const WeaponPick: React.FC<{ title: string; subtitle: string; options: Weapon[];
           })}
           <Btn label="Skip" variant="ghost" small onPress={onSkip} />
         </PopIn>
+        </SpotlightTarget>
       </View>
+      <SpotlightPortalHost />
     </Modal>
   );
 };
@@ -3637,6 +3650,7 @@ const Intermission: React.FC<{ run: RunState; dispatch: (a: RunAction) => void; 
   return (
     <Modal visible transparent animationType="fade">
       <View style={st.overlay}>
+        <SpotlightTarget id="combat:midfight-shop" enabled={hasShop} style={{ width: '100%', maxWidth: 420 }}>
         <PopIn style={st.panel}>
           <Eyebrow text={`Wave ${run.wave + 1} cleared!`} color="#9BE3D8" />
           <Text style={st.panelTitle}>{hasShop ? 'SHOP' : 'Catch your breath'}</Text>
@@ -3682,7 +3696,9 @@ const Intermission: React.FC<{ run: RunState; dispatch: (a: RunAction) => void; 
           )}
           <Btn testID="next-wave" label="Next wave" icon="lorc/crossed-swords" onPress={() => { band.cue('tap'); dispatch({ type: 'NEXT_WAVE' }); }} />
         </PopIn>
+        </SpotlightTarget>
       </View>
+      <SpotlightPortalHost />
     </Modal>
   );
 };

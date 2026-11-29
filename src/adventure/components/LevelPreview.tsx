@@ -241,14 +241,14 @@ const LevelPreview: React.FC<Props> = props => {
       <View style={st.overlay} pointerEvents={closing ? 'none' : 'box-none'}>
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <Animated.View style={[st.sheet, sheetStyle]}>
-          <SheetContent {...props} level={shown} foeCue={foeCue} />
+          <SheetContent {...props} level={shown} foeCue={foeCue} closing={closing} />
         </Animated.View>
       </View>
     </View>
   );
 };
 
-const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
+const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing: boolean }> = ({
   level,
   save,
   onClose,
@@ -267,6 +267,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
   onTestLoadout,
   initialTab = 'briefing',
   foeCue,
+  closing,
 }) => {
   const textScale = useTextScale();
   const colorblind = useColorblind();
@@ -380,15 +381,33 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
     : level.rules.attributes;
   const totalEarnedStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
 
-  // Smart-gated Level Preview spotlight (fires once player has ≥1★ and opens an unlocked non-practice fight)
+  const dismissTransient = spotlight?.dismissTransient;
+  const triggerTour = spotlight?.triggerTour;
+  const seenIds = spotlight?.persisted.seenIds;
+
+  // Dismiss any preview spotlight cleanly if the sheet begins closing (Fight!, ✕, backdrop, Camp)
   useEffect(() => {
-    if (!spotlight || lock || practice || totalEarnedStars < 1) return;
-    if (spotlight.persisted.seenIds.includes('adv_level_preview')) return;
-    const t = setTimeout(() => {
-      spotlight.triggerTour('adv_level_preview', { speaker: save.selectedFighter });
-    }, 360);
-    return () => clearTimeout(t);
-  }, [spotlight, lock, practice, totalEarnedStars, save.selectedFighter]);
+    if (closing) {
+      dismissTransient?.();
+    }
+  }, [closing, dismissTransient]);
+
+  // Smart-gated Level Preview & Starfall Cauldron spotlights
+  useEffect(() => {
+    if (!triggerTour || !seenIds || closing || lock || practice || totalEarnedStars < 1) return;
+    if (!seenIds.includes('adv_level_preview')) {
+      const t = setTimeout(() => {
+        triggerTour('adv_level_preview', { speaker: save.selectedFighter });
+      }, 360);
+      return () => clearTimeout(t);
+    }
+    if (cauldronAvailable && !tailwindOn && !seenIds.includes('adv_cauldron_wager')) {
+      const t = setTimeout(() => {
+        triggerTour('adv_cauldron_wager', { speaker: save.selectedFighter });
+      }, 360);
+      return () => clearTimeout(t);
+    }
+  }, [triggerTour, seenIds, closing, lock, practice, totalEarnedStars, cauldronAvailable, tailwindOn, save.selectedFighter]);
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const hasWeaponChoices = save.armory.length > slots;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
@@ -757,6 +776,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
 
             {/* [GP-18] Starfall Cauldron — optional World 2+ upward coin wager */}
             {cauldronAvailable && !tailwindOn && (
+              <SpotlightTarget id="preview:cauldron">
               <View style={st.cauldronBox} testID="preview-cauldron">
                 <View style={st.cauldronHead}>
                   <Icon name="lorc/campfire" size={16} color={INK} />
@@ -795,6 +815,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number }> = ({
                 </View>
                 <Text style={st.cauldronSummary} testID="preview-wager-summary">{activeWager.summary}</Text>
               </View>
+              </SpotlightTarget>
             )}
 
             {/* While player has <=3 weapons (no swap choices yet): calm static auto-equipped weapons strip */}

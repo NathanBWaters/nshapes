@@ -99,7 +99,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     title: 'Spotlight Coach Studio',
     route: '/dev/spotlight',
     icon: 'lorc/light-bulb',
-    blurb: 'Preview all 28 guided spotlights, combat top-left freezes, menu bottom-right dialogues, and interactive pointing-hand steps.',
+    blurb: 'Preview all 40 guided spotlights, combat top-left freezes, menu bottom-right dialogues, and interactive pointing-hand steps.',
   },
 ];
 

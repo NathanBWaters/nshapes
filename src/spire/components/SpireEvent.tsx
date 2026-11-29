@@ -3,7 +3,7 @@
  *
  * Reuses shared `WeaponOfferRow` and `SkillNodeRow` for inline rewards.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
@@ -15,6 +15,7 @@ import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import { ArcanaCard, SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { getSpireEvent } from '../data/events';
 import { clashesWithBelt, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
@@ -46,7 +47,23 @@ const SpireEvent: React.FC<Props> = ({
   onLeave,
 }) => {
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
+  const eventScrollRef = useRef<ScrollView | null>(null);
+  const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
   const def = getSpireEvent(eventState.eventId);
+
+  useEffect(() => {
+    if (!triggerTour || eventState.resolved) return;
+    const t = setTimeout(() => {
+      triggerTour('spire_mystery_event', { speaker: run.fighter });
+    }, 380);
+    return () => clearTimeout(t);
+  }, [triggerTour, eventState.resolved, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
   const held = spireHeldWeapons(run);
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
@@ -68,7 +85,7 @@ const SpireEvent: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-event">
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={eventScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={14} hero style={st.storyCard}>
           <View style={st.storyHead}>
             <View style={[st.iconBadge, { backgroundColor: def.accent }]}>
@@ -78,12 +95,14 @@ const SpireEvent: React.FC<Props> = ({
               <Eyebrow text="MYSTERY ENCOUNTER" color={COLORS.actionYellow} />
               <Text style={st.title}>{def.title}</Text>
             </View>
+            <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
           </View>
           <Text style={st.storyText}>{def.story}</Text>
         </SpireStaggerItem>
 
         <SpireCrossfadeSwap swapKey={eventState.resolved ? 'resolved' : 'choices'}>
           {!eventState.resolved ? (
+            <SpotlightTarget id="spire:event-choices" scrollRef={eventScrollRef}>
             <View style={st.optList}>
               {def.options.map((opt, idx) => {
                 const lockedCoins = opt.minCoins !== undefined && run.coins < opt.minCoins;
@@ -139,6 +158,7 @@ const SpireEvent: React.FC<Props> = ({
                 );
               })}
             </View>
+            </SpotlightTarget>
           ) : (
             <View style={st.outcomeCard} testID="spire-event-outcome">
               <Text style={st.outcomeTitle}>{eventState.outcomeTitle ?? 'Outcome'}</Text>

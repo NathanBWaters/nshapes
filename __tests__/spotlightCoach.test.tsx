@@ -18,6 +18,13 @@ import {
   useSpotlightTarget,
   type SpotlightContextValue,
 } from '@/spotlight';
+import {
+  isHazardCard,
+  isMarkedCard,
+  isSnareCard,
+  isSpecialBonusCard,
+} from '@/spotlight/useCombatSpotlights';
+import type { Card } from '@/types';
 
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');
@@ -90,29 +97,80 @@ describe('Spotlight Coach System', () => {
       const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
       for (const required of [
         'combat_first_battle',
+        'combat_hearts_and_goals',
         'combat_counter_bar',
         'combat_counter_specific',
         'combat_marked_cards',
+        'combat_snare_card',
         'combat_weapon_belt',
+        'combat_score_equation',
         'combat_evolution_charging',
         'combat_evolution_ignited',
         'combat_shading_surge',
         'combat_hazards_board',
+        'combat_inactivity_bar',
+        'combat_hints',
+        'combat_graces',
+        'combat_sacrifice_redraw',
+        'combat_midfight_levelup',
+        'combat_midfight_shop',
+        'combat_arcana_active',
+        'combat_passives_hud',
         'adv_map_intro',
+        'adv_level_preview',
+        'adv_cauldron_wager',
         'adv_camp_hub',
+        'adv_bounty_board',
         'adv_skill_tree_walkthrough',
         'adv_armory_and_evolutions',
         'adv_arcana_walkthrough',
         'adv_workshop_upgrades',
         'spire_setup_intro',
         'spire_map_intro',
+        'spire_encounter_preview',
         'spire_reward_draft',
         'spire_shop_intro',
         'spire_campfire_intro',
+        'spire_mystery_event',
+        'spire_treasure_vault',
         'spire_build_evolutions',
       ]) {
         expect(ids.has(required)).toBe(true);
       }
+    });
+
+    it('classifies Piñata, Snare, friendly Flint Spark fire, and enemy hazards accurately without mis-triggering', () => {
+      const baseCard: Card = {
+        id: 'c1',
+        shape: 'oval',
+        color: 'red',
+        number: 1,
+        shading: 'solid',
+        selected: false,
+      };
+      // Friendly Piñata (has health: 2 AND bounty: 3) must trigger Marked, NEVER Hazard!
+      const pinata: Card = { ...baseCard, health: 2, bounty: 3 };
+      expect(isMarkedCard(pinata)).toBe(true);
+      expect(isHazardCard(pinata)).toBe(false);
+
+      // Snare trap has its own dedicated warning (never match directly!) and is NOT lumped into hazards
+      const snare: Card = { ...baseCard, snare: 'right' };
+      expect(isSnareCard(snare)).toBe(true);
+      expect(isHazardCard(snare)).toBe(false);
+
+      // Friendly Flint Spark burning card is NOT an enemy hazard
+      const friendlyFire: Card = { ...baseCard, onFire: true };
+      expect(isHazardCard(friendlyFire)).toBe(false);
+
+      // Enemy hazards (Bomb, Face-Down, Thorn, Enemy Armor) ARE classified as hazards
+      expect(isHazardCard({ ...baseCard, hasBomb: true })).toBe(true);
+      expect(isHazardCard({ ...baseCard, isFaceDown: true })).toBe(true);
+      expect(isHazardCard({ ...baseCard, thornAt: 12_000 })).toBe(true);
+      expect(isHazardCard({ ...baseCard, health: 3 })).toBe(true);
+
+      // Special bonus cards exclude marked/snare/hazard
+      expect(isSpecialBonusCard({ ...baseCard, holo: true })).toBe(true);
+      expect(isSpecialBonusCard({ ...pinata, holo: true })).toBe(false);
     });
   });
 

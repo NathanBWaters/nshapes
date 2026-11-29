@@ -6,7 +6,7 @@
  * `spireEncounterLoadout` (via Adventure's `startingLoadout`), `EnemyAvatar`,
  * `Skulls`, `Heart`, and shared `ui.tsx`.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -21,6 +21,7 @@ import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import ParryPreviewCard from '@/adventure/components/ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices, ShadingSurgeNotice, SynergySummaryChips } from '@/adventure/components/SharedCards';
 import { Btn, CoinPill, Eyebrow, Heart, INK, Skulls, TONE } from '@/adventure/components/ui';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { spireEncounterLoadout } from '../engine/bridge';
 import type { SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
@@ -48,6 +49,11 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const colorblind = useColorblind();
   const reducedMotion = useReducedMotion();
   const [foeReactionId, setFoeReactionId] = useState(0);
+  const previewScrollRef = useRef<ScrollView | null>(null);
+  const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
+  const seenIds = spotlight?.persisted.seenIds;
   const biome = getBiome(encounter.biome);
   const foeDef = encounter.foes[0];
   const foe = foeDisplay(foeDef);
@@ -63,6 +69,19 @@ const SpireEncounterPreview: React.FC<Props> = ({
     ? formatParryCounterMeta(encounter.parry.counter, colorblind)
     : null;
 
+  // Trigger Summit Battle Briefing spotlight on Floor 1 after the Map intro (never ambushes mid-run resumes!)
+  useEffect(() => {
+    if (!triggerTour || !seenIds || run.floor > 1 || !seenIds.includes('spire_map_intro')) return;
+    const t = setTimeout(() => {
+      triggerTour('spire_encounter_preview', { speaker: run.fighter });
+    }, 380);
+    return () => clearTimeout(t);
+  }, [triggerTour, seenIds, run.floor, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
+
   // Stage foe entrance slightly behind card settle so card arrival and foe roar don't compete (Disney #3 Staging)
   useEffect(() => {
     if (reducedMotion || SPIRE_MOTION_INSTANT) return;
@@ -72,7 +91,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
   return (
     <View style={[st.root, { backgroundColor: biome.colors.sky }]} testID="spire-encounter-preview">
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={previewScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={16} hero style={st.card}>
           <View style={[st.header, { backgroundColor: isBoss ? '#FEF3C7' : isElite ? '#FEE2E2' : COLORS.paperBeige }]}>
             <View style={st.headerTop}>
@@ -80,7 +99,10 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 text={isBoss ? `ACT ${run.act} BOSS` : isElite ? 'ELITE ENCOUNTER' : `FLOOR ${run.floor} BATTLE`}
                 color={isBoss ? COLORS.actionYellow : isElite ? '#FCA5A5' : '#D4F4EE'}
               />
-              <Skulls n={encounter.difficulty} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Skulls n={encounter.difficulty} />
+                <SpotlightHelpButton tourId="spire_encounter_preview" compact testID="spire-preview-help-btn" />
+              </View>
             </View>
             <View style={st.foeRow}>
               <View style={[st.portrait, isBoss && st.portraitBoss, isElite && st.portraitElite]}>
@@ -119,7 +141,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
               <View style={{ gap: 10 }}>
                 <FoeAbilityCard foe={foe} showAvatar={false} />
                 {/* Shared Set-Parry Pre-Battle Briefing */}
-                <ParryPreviewCard spec={encounter.parry} testID="spire-preview-parry" />
+                <SpotlightTarget id="spire:preview-parry" scrollRef={previewScrollRef}>
+                  <ParryPreviewCard spec={encounter.parry} testID="spire-preview-parry" />
+                </SpotlightTarget>
               </View>
             </SpireStaggerItem>
 
@@ -179,7 +203,17 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
             <SpireStaggerItem index={3} count={4} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
               <View style={st.actions}>
-                <Btn testID="spire-enter-fight" label="FIGHT!" icon="lorc/crossed-swords" onPress={onFight} />
+                <SpotlightTarget id="spire:preview-fight" scrollRef={previewScrollRef}>
+                  <Btn
+                    testID="spire-enter-fight"
+                    label="FIGHT!"
+                    icon="lorc/crossed-swords"
+                    onPress={() => {
+                      spotlight?.notifyTargetActivated('spire:preview-fight');
+                      onFight();
+                    }}
+                  />
+                </SpotlightTarget>
                 <Btn small variant="secondary" label="Inspect My Build" icon="lorc/gems" onPress={onInspectBuild} />
                 {onBack && (
                   <Btn testID="spire-preview-back" small variant="ghost" label="Back to Map" onPress={onBack} />

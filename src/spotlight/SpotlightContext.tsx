@@ -498,6 +498,24 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       if (rect) {
         setCurrentRect(rect);
         setMeasuring(false);
+        // Post-settle stability check: if the target lives inside a sliding sheet/modal
+        // (e.g. SkillTree NodeDetail), snap cleanly onto its final resting box once settled.
+        const settleTimer = setTimeout(() => {
+          void (async () => {
+            if (cancelled) return;
+            const settled = await measureSpotlightEntry(targetsRef.current.get(activeStep.targetId));
+            if (cancelled || !settled) return;
+            if (
+              Math.abs(settled.x - rect.x) > 2 ||
+              Math.abs(settled.y - rect.y) > 2 ||
+              Math.abs(settled.width - rect.width) > 2 ||
+              Math.abs(settled.height - rect.height) > 2
+            ) {
+              setCurrentRect(settled);
+            }
+          })();
+        }, 260);
+        timers.push(settleTimer);
         return;
       }
 

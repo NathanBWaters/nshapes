@@ -3,7 +3,7 @@
  *
  * Reuses `WeaponExplainer.tsx` and shared `WeaponOfferRow` / `ArcanaCard`.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -26,6 +26,7 @@ import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { ArcanaCard, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { clashesWithBelt, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun, SpireTreasureState } from '../types';
@@ -49,6 +50,22 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
   const reduced = useReducedMotion();
   const [swapping, setSwapping] = useState(false);
   const [doubledCoins, setDoubledCoins] = useState(false);
+  const treasureScrollRef = useRef<ScrollView | null>(null);
+  const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
+
+  useEffect(() => {
+    if (!triggerTour || treasure.claimed) return;
+    const t = setTimeout(() => {
+      triggerTour('spire_treasure_vault', { speaker: run.fighter });
+    }, 420);
+    return () => clearTimeout(t);
+  }, [triggerTour, treasure.claimed, run.fighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   // Chest reveal choreography: anticipation crouch → pop-open leap → playful spring settle + open-center gold ring
   const chestScaleX = useSharedValue(1);
@@ -165,7 +182,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
 
   return (
     <View style={st.root} testID="spire-treasure">
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView ref={treasureScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={16} hero style={st.hero}>
           <View style={st.chestStage}>
             <Animated.View pointerEvents="none" style={[st.chestRing, ringAnim]}>
@@ -210,11 +227,15 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
               </View>
             ) : (
               <View style={st.card}>
-                <Text style={st.sec}>CHOOSE YOUR BONUS TREASURE</Text>
+                <View style={st.secRow}>
+                  <Text style={st.sec}>CHOOSE YOUR BONUS TREASURE</Text>
+                  <SpotlightHelpButton tourId="spire_treasure_vault" compact testID="spire-treasure-help-btn" />
+                </View>
 
                 {w && (
                   <SpireStaggerItem index={0} count={3} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
                     <View style={{ gap: 10 }}>
+                      <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>
                       <WeaponOfferRow
                         testID="spire-treasure-weapon"
                         weapon={w}
@@ -231,6 +252,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
                           />
                         }
                       />
+                      </SpotlightTarget>
                       {needsSwap && (
                         <SpireSwapPicker
                           visible={swapping}
@@ -323,6 +345,7 @@ const st = StyleSheet.create({
   },
   coinCountText: { fontFamily: MONO_FONT, fontWeight: '800', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
   card: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 10 },
+  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sec: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 10 },
   choiceTitle: { fontSize: 14, fontWeight: '900', color: INK },

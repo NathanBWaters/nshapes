@@ -711,9 +711,11 @@ const Camp: React.FC<Props> = ({
           style={st.back}
           accessibilityLabel={tab ? 'Back to camp' : 'Back to map'}
         >
-          <Icon name="ui/back-arrow" size={20} color={INK} noShadow />
+          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
-        <Icon name={section?.icon ?? 'lorc/campfire'} size={22} color={section ? INK : COLORS.impactOrange} />
+        {!showTestLoadoutBtn && (
+          <Icon name={section?.icon ?? 'lorc/campfire'} size={20} color={section ? INK : COLORS.impactOrange} />
+        )}
         <Text style={st.title} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
         {showTestLoadoutBtn && (
           <TouchableOpacity
@@ -724,7 +726,7 @@ const Camp: React.FC<Props> = ({
             accessibilityRole="button"
             accessibilityLabel="Practice in Training Arena"
           >
-            <Icon name="lorc/target-dummy" size={14} color={INK} />
+            <Icon name="lorc/target-dummy" size={13} color={INK} />
             <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
           </TouchableOpacity>
         )}
@@ -790,7 +792,9 @@ const Camp: React.FC<Props> = ({
                       ? 'camp:tab-workshop'
                       : x.id === 'arcana'
                         ? 'camp:tab-arcana'
-                        : null;
+                        : x.id === 'bounties'
+                          ? 'camp:tab-bounties'
+                          : null;
               return (
                 <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
                   <SpotlightTarget id={tabTargetId}>
@@ -1796,11 +1800,11 @@ const AnimatedBeltSlot: React.FC<{ weaponId: string | null; reduced: boolean; ch
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.walnutFrame, overflow: 'hidden' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 10, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
-  back: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { flex: 1, minWidth: 0, fontWeight: '900', letterSpacing: 1.2, color: INK, fontSize: 16, flexShrink: 1 },
-  testLoadoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 7, paddingVertical: 5, minHeight: 34 },
-  testLoadoutText: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 0.5, color: INK },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
+  back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
+  title: { flex: 1, minWidth: 0, fontWeight: '900', letterSpacing: 0.6, color: INK, fontSize: 14.5, flexShrink: 1 },
+  testLoadoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 6, paddingVertical: 4, minHeight: 30 },
+  testLoadoutText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.3, color: INK },
   nextGoalBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.walnutSurface, borderRadius: 10, borderWidth: 1.5, borderColor: COLORS.walnutBorder, paddingHorizontal: 10, paddingVertical: 8 },
   nextGoalText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', color: COLORS.actionYellow, lineHeight: 16 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.ivoryCard, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, paddingVertical: 10, paddingHorizontal: 12 },

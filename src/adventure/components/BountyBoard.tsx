@@ -42,6 +42,7 @@ import { getWeaponEvolution } from '../data/evolutions';
 import { unlockHint } from '../data/rewards';
 import { charmSlots, equippedCharms, weaponBuilds } from '../progress';
 import { CoinPill, INK, PopIn, TONE } from './ui';
+import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 export type BountyTab = 'open' | 'equipped' | 'weapons' | 'evos' | 'by_weapon' | 'done';
 
@@ -106,6 +107,21 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(highlightBountyId);
   const listRef = useRef<FlatList<BountyDef>>(null);
+  const spotlight = useSpotlightOptional();
+  const triggerTour = spotlight?.triggerTour;
+  const dismissTransient = spotlight?.dismissTransient;
+
+  useEffect(() => {
+    if (!triggerTour) return;
+    const t = setTimeout(() => {
+      triggerTour('adv_bounty_board', { speaker: save.selectedFighter });
+    }, 360);
+    return () => clearTimeout(t);
+  }, [triggerTour, save.selectedFighter]);
+
+  useEffect(() => () => {
+    dismissTransient?.();
+  }, [dismissTransient]);
 
   const doneSet = useMemo(() => new Set(save.completedBounties), [save.completedBounties]);
   const belt = useMemo(() => equippedCharms(save), [save]);
@@ -493,9 +509,9 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           <Text style={st.heroRailTitle}>TRY NEXT & ALMOST DONE</Text>
         </View>
         {heroBounties.map((b, idx) => (
-          <View key={`hero-${b.id}`}>
+          <SpotlightTarget key={`hero-${b.id}`} id="bounty:first-card" enabled={idx === 0}>
             {renderBountyCard(b, idx, `hero-${b.id}`, true)}
-          </View>
+          </SpotlightTarget>
         ))}
       </View>
     );
@@ -558,13 +574,14 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       {/* Layer 1: Sticky Command Bar */}
       <View style={st.top}>
         <TouchableOpacity onPress={() => { sfx('back'); onClose(); }} style={st.back} accessibilityLabel={backLabel}>
-          <Icon name="ui/back-arrow" size={20} color={INK} noShadow />
+          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
-        <Icon name="lorc/trophy" size={22} color="#D97706" />
-        <Text style={st.title}>BOUNTIES</Text>
-        <Text style={st.count} testID="bounty-total-count">{completedCount}/{BOUNTIES.length}</Text>
+        <Icon name="lorc/trophy" size={18} color="#D97706" />
+        <Text style={st.title} numberOfLines={1}>BOUNTIES</Text>
+        <Text style={st.count} testID="bounty-total-count" numberOfLines={1}>{completedCount}/{BOUNTIES.length}</Text>
         <View style={{ flex: 1 }} />
-        <CoinPill coins={save.coins} />
+        <SpotlightHelpButton tourId="adv_bounty_board" compact testID="bounty-help-btn" />
+        <CoinPill coins={save.coins} compact />
       </View>
 
       {(ownedOpenBounties.length >= 8 || completedCount >= 8 || query.length > 0 || tab !== 'open') && (
@@ -594,6 +611,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           )}
         </View>
 
+        <SpotlightTarget id="bounty:tabs">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -617,6 +635,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
             );
           })}
         </ScrollView>
+        </SpotlightTarget>
       </View>
       )}
 
@@ -748,7 +767,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                     : 'All open bounties in this tab are complete!'}
             </Text>
           }
-          renderItem={({ item, index }) => renderBountyCard(item, index, `${tab}-${item.id}`, false)}
+          renderItem={({ item, index }) => (
+            <SpotlightTarget id="bounty:first-card" enabled={heroBounties.length === 0 && index === 0}>
+              {renderBountyCard(item, index, `${tab}-${item.id}`, false)}
+            </SpotlightTarget>
+          )}
         />
       )}
     </View>
@@ -787,10 +810,10 @@ const BountyProgressBar: React.FC<{ ratio: number; color: string; label: string;
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.walnutFrame },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
-  back: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 17 },
-  count: { fontWeight: '900', fontSize: 13, color: TONE.spent, fontVariant: ['tabular-nums'] },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
+  back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
+  title: { fontWeight: '900', letterSpacing: 0.6, color: INK, fontSize: 14.5, flexShrink: 1 },
+  count: { fontWeight: '900', fontSize: 12, color: TONE.spent, fontVariant: ['tabular-nums'], flexShrink: 1 },
   commandBar: {
     paddingHorizontal: 10,
     paddingTop: 8,

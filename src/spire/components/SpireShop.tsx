@@ -236,7 +236,6 @@ const SpireShop: React.FC<Props> = ({
 
         {/* Weapons Shelf */}
         <SpireStaggerItem index={0} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-          <SpotlightTarget id="spire:shop-weapons" scrollRef={shopScrollRef}>
           <View style={st.card}>
             <View style={st.secHead}>
               <View style={st.secTitleRow}>
@@ -309,6 +308,7 @@ const SpireShop: React.FC<Props> = ({
                   const fKey = `${shop.rerolls}-${offer.weaponId}-${i}`;
                   return (
                     <SpireStaggerItem key={`${offer.weaponId}-${i}`} index={i} count={shop.weapons.length} gapMs={STAGGER.card} distance={8}>
+                      <SpotlightTarget id="spire:shop-weapons" enabled={i === 0} scrollRef={shopScrollRef}>
                       <SpireStatPop value={offer.sold ? 'sold' : offer.locked ? 'locked' : 'open'}>
                         <View style={{ gap: 5 }}>
                           <WeaponOfferRow
@@ -418,6 +418,7 @@ const SpireShop: React.FC<Props> = ({
                           )}
                         </View>
                       </SpireStatPop>
+                      </SpotlightTarget>
                     </SpireStaggerItem>
                   );
                 })}
@@ -437,7 +438,6 @@ const SpireShop: React.FC<Props> = ({
               </SpireCrossfadeSwap>
             )}
           </View>
-          </SpotlightTarget>
         </SpireStaggerItem>
 
         {/* Workshop Upgrades & Services */}
