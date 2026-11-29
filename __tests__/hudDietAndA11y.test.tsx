@@ -16,7 +16,7 @@ import { MECHANICS } from '@/adventure/data/mechanics';
 import { challengeProgress } from '@/adventure/engine/challenges';
 import { createRun } from '@/adventure/engine/run';
 import { GearBelt } from '@/adventure/fx/GearBelt';
-import MultiplierIgnition, { RECEIPT_HOLD_MS } from '@/adventure/fx/MultiplierIgnition';
+import MultiplierIgnition from '@/adventure/fx/MultiplierIgnition';
 import { buildAllLiveEvolutions } from '@/adventure/ui/evolutionViewModel';
 import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
 import {
@@ -231,18 +231,21 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     expect(view.queryByText(/⚔/)).toBeNull();
   });
 
-  it('[UI-13] MultiplierIgnition renders slim 1-row bar at rest on mobile, floats receipt during tally + 1.8s, and preserves Beat.onLand sync', () => {
+  it('[UI-13] MultiplierIgnition stays a single crisp BASE × MULT = damage bar (no receipt dropdown) and preserves Beat.onLand sync & ? inspector', () => {
     jest.useFakeTimers();
     try {
       const save = createMaxedSave();
       const run = createRun(getLevel('2-4'), save, { seed: 7 });
+      const onInspect = jest.fn();
 
-      // At rest (primed, no Set landed yet): compact single-row pill on portrait (!wide), no receipt line mounted
-      const view = render(<MultiplierIgnition ignition={null} run={run} enabled onPress={() => {}} />);
-      expect(view.queryByTestId('score-receipt-popover')).toBeNull();
-      expect(view.queryByTestId('score-receipt-line')).toBeNull();
+      // At rest (primed, no Set landed yet): single-row BASE × MULT = damage bar, no receipt dropdown or sub-row
+      const view = render(<MultiplierIgnition ignition={null} run={run} enabled onPress={onInspect} />);
+      expect(view.getByText('NEXT HIT')).toBeTruthy();
       expect(view.getByTestId('score-base-pill')).toBeTruthy();
       expect(view.getByTestId('score-mult-pill')).toBeTruthy();
+      expect(view.getByTestId('multiplier-ignition-total')).toBeTruthy();
+      expect(view.queryByTestId('score-receipt-popover')).toBeNull();
+      expect(view.queryByTestId('score-receipt-line')).toBeNull();
 
       const ignition = {
         id: 202,
@@ -268,22 +271,28 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
         foeName: 'Dozy Bunny',
       };
 
-      // During HIT tally: floating non-reflowing receipt expands and holds until Beat.onLand (`landSeq`)
-      view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled landSeq={0} impactMs={240} onPress={() => {}} />);
+      // During HIT tally: animates BASE × MULT and holds until Beat.onLand (`landSeq`), with zero floating receipt popover
+      view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled landSeq={0} impactMs={240} onPress={onInspect} />);
       expect(view.getByText('HIT')).toBeTruthy();
-      expect(view.getByTestId('score-receipt-popover')).toBeTruthy();
-      expect(view.getByTestId('score-receipt-line')).toBeTruthy();
-
-      // Beat.onLand arrives -> slams to LAST HIT, keeps receipt visible briefly
-      view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled landSeq={1} impactMs={240} onPress={() => {}} />);
-      expect(view.getByText('LAST HIT')).toBeTruthy();
-      expect(view.getByTestId('score-receipt-popover')).toBeTruthy();
-
-      // After 1.8s hold -> floating receipt collapses cleanly back to 1-row bar
-      act(() => {
-        jest.advanceTimersByTime(RECEIPT_HOLD_MS + 50);
-      });
       expect(view.queryByTestId('score-receipt-popover')).toBeNull();
+      expect(view.queryByTestId('score-receipt-line')).toBeNull();
+
+      // Beat.onLand arrives -> slams to LAST HIT with exact settled total, still zero receipt dropdown
+      view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled landSeq={1} impactMs={240} onPress={onInspect} />);
+      expect(view.getByText('LAST HIT')).toBeTruthy();
+      expect(view.getByTestId('multiplier-ignition-total').props.children).toBe('12');
+      expect(view.queryByTestId('score-receipt-popover')).toBeNull();
+      expect(view.queryByTestId('score-receipt-line')).toBeNull();
+
+      // Wide desktop mode also stays a single crisp equation row with no receipt sub-row
+      view.rerender(<MultiplierIgnition ignition={ignition} run={run} enabled wide landSeq={1} impactMs={240} onPress={onInspect} />);
+      expect(view.queryByTestId('score-receipt-popover')).toBeNull();
+      expect(view.queryByTestId('score-receipt-line')).toBeNull();
+
+      // Tapping `?` inspector dot or bar still opens the full Damage Breakdown modal
+      fireEvent.press(view.getByTestId('score-info-dot'));
+      fireEvent.press(view.getByTestId('multiplier-ignition'));
+      expect(onInspect).toHaveBeenCalledTimes(2);
     } finally {
       jest.useRealTimers();
     }

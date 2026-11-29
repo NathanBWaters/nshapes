@@ -2600,7 +2600,7 @@ const AdventureRun: React.FC<Props> = ({
         {/* The rule, one cell per trait, while it is new (always the same height: the board never moves) */}
         {traitChecks && <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={traitAddedBy(level)} />}
 
-        {/* Docked Balatro-style Score Equation Bar (slim 1-row pill at rest on mobile; expands floating receipt during tally beat) */}
+        {/* Docked Balatro-style Score Equation Bar (slim 1-row BASE × MULT = damage bar; tap or ? for full breakdown) */}
         {showDamageHud && (
           <MultiplierIgnition
             ignition={run.lastSetIgnition}

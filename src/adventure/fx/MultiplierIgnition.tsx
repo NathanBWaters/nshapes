@@ -2,17 +2,16 @@
  * Live Balatro-Style Score Equation Bar (`MultiplierIgnition`).
  *
  * Docked permanently in the HUD (never covering the card board, zero reflow):
- *   [ NEXT / LIVE / LAST ]  [ BASE  19.3 ]  ×  [ MULT  2× ]  =  [  39  ]  ?
- *   Cards 9 · +2.3 Blast · +3 Heavy Hitter · +5 Rally Horn · ×2 Rainbow
+ *   [ NEXT HIT / HIT / LAST HIT ]  [ BASE  19.3 ]  ×  [ MULT  2× ]  =  [  39 damage  ]  ?
  *
- * - Before the first Set: displays your live primed NEXT SET equation so anyone
+ * - Before the first Set: displays your live primed NEXT HIT equation so anyone
  *   joining a Twitch stream understands the build's engine immediately.
  * - When a Set lands: steps through every itemized Base contributor, Multiplier,
- *   Power boost, and Turn Follow-up using `src/utils/motion.ts` tokens (`MS`,
- *   `EASE`, `SPRING`, `STAGGER`, `cascadeDelay`, `SCALE`) with zero layout shift.
- * - After settling: stays cleanly readable as the persistent Last Set receipt
- *   until the next Set. Tapping anywhere opens the full itemized breakdown in
- *   `HudInspector` while pausing the clock.
+ *   and Turn Follow-up using `src/utils/motion.ts` tokens (`MS`, `EASE`, `SPRING`,
+ *   `STAGGER`, `cascadeDelay`, `SCALE`) with zero layout shift.
+ * - After settling: stays cleanly readable as the persistent LAST HIT equation
+ *   until the next Set. Tapping anywhere (or `?`) opens the full itemized
+ *   breakdown in `HudInspector` while pausing the clock.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -93,7 +92,7 @@ export interface BalatroBreakdown {
   finalBonus: number;
   finalTotal: number;
   heatTier: HeatTier;
-  /** Compact single-line summary pieces shown in Row 2 at rest */
+  /** Compact single-line summary of the itemized steps */
   receiptLine: string;
 }
 
@@ -716,14 +715,11 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   return { base, mult, total, items, summaryLine };
 };
 
-/** How long the floating itemized receipt stays visible after a Set settles on mobile portrait ([UI-13]). */
-export const RECEIPT_HOLD_MS = 1800;
-
 interface Props {
   ignition: SetIgnition | null;
   run?: RunState;
   enabled: boolean;
-  /** Desktop landscape sidebar: allow 2 full lines of itemized receipt docked permanently */
+  /** Desktop landscape sidebar: adjusts touch hitSlop for non-thumb-zone placement */
   wide?: boolean;
   /** [FX-23] Incremented by AdventureRun on every lead `Beat.onLand` to fire the final TOTAL slam on exact impact */
   landSeq?: number;
@@ -781,23 +777,6 @@ const FlameTongue: React.FC<{ color: string; offset: number; delay: number; acti
   );
 };
 
-const fitReceiptParts = (parts: readonly string[], maxChars: number): string => {
-  if (parts.length === 0) return '';
-  let out = parts[0];
-  let shown = 1;
-  for (let i = 1; i < parts.length; i++) {
-    const remaining = parts.length - i;
-    const moreReserve = remaining > 1 ? ` · +${remaining} more`.length : 0;
-    const candidate = `${out} · ${parts[i]}`;
-    if (candidate.length + moreReserve > maxChars) {
-      return `${out} · +${remaining} more`;
-    }
-    out = candidate;
-    shown++;
-  }
-  return shown < parts.length ? `${out} · +${parts.length - shown} more` : out;
-};
-
 const MultiplierIgnition: React.FC<Props> = ({
   ignition,
   run,
@@ -820,10 +799,7 @@ const MultiplierIgnition: React.FC<Props> = ({
   const [phase, setPhase] = useState<'primed' | 'tally' | 'settled'>(() =>
     ignition ? (animate ? 'tally' : 'settled') : 'primed'
   );
-  // [UI-13] Compact single-row bar at rest on mobile portrait; expand floating receipt during tally + 1.8s post-settle
-  const [receiptExpanded, setReceiptExpanded] = useState<boolean>(() => Boolean(ignition));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const receiptHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slamFnRef = useRef<(() => void) | null>(null);
   const prevLandSeqRef = useRef<number | undefined>(landSeq);
 
@@ -831,59 +807,33 @@ const MultiplierIgnition: React.FC<Props> = ({
   const multScale = useSharedValue(1);
   const bonusScale = useSharedValue(1);
   const totalScale = useSharedValue(1);
-  const tickerY = useSharedValue(0);
-  const tickerOp = useSharedValue(1);
 
   useEffect(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
-    if (receiptHideTimer.current) {
-      clearTimeout(receiptHideTimer.current);
-      receiptHideTimer.current = null;
-    }
     slamFnRef.current = null;
 
     if (!ignition || !breakdown) {
       setPhase('primed');
       setStepIdx(-1);
-      setReceiptExpanded(false);
       baseScale.value = 1;
       multScale.value = 1;
       bonusScale.value = 1;
       totalScale.value = 1;
-      tickerY.value = 0;
-      tickerOp.value = 1;
       return;
     }
 
-    const scheduleReceiptCollapse = () => {
-      if (receiptHideTimer.current) clearTimeout(receiptHideTimer.current);
-      receiptHideTimer.current = setTimeout(() => {
-        receiptHideTimer.current = null;
-        setReceiptExpanded(false);
-      }, fxMs(RECEIPT_HOLD_MS));
-    };
-
     const lastIdx = breakdown.steps.length - 1;
 
-    // Reduced motion / effects off: show the exact finished Balatro receipt briefly, zero bounce/flames
+    // Reduced motion / effects off: jump straight to settled equation with zero bounce/flames
     if (!animate) {
       setStepIdx(lastIdx);
       setPhase('settled');
-      setReceiptExpanded(true);
-      scheduleReceiptCollapse();
       baseScale.value = 1;
       multScale.value = 1;
       bonusScale.value = 1;
       totalScale.value = 1;
-      tickerY.value = 0;
-      tickerOp.value = 1;
-      return () => {
-        if (receiptHideTimer.current) {
-          clearTimeout(receiptHideTimer.current);
-          receiptHideTimer.current = null;
-        }
-      };
+      return;
     }
 
     const popValue = (sv: { value: number }) => {
@@ -893,19 +843,10 @@ const MultiplierIgnition: React.FC<Props> = ({
       );
     };
 
-    const flashTicker = () => {
-      tickerY.value = 5;
-      tickerOp.value = 0.6;
-      tickerY.value = withTiming(0, { duration: fxMs(Math.round(MS.feedback * 0.75)), easing: EASE.enter });
-      tickerOp.value = withTiming(1, { duration: fxMs(Math.round(MS.feedback * 0.75)), easing: EASE.enter });
-    };
-
     // f0: immediately open tally on Step 0 (Cards base)
     setPhase('tally');
     setStepIdx(0);
-    setReceiptExpanded(true);
     popValue(baseScale);
-    flashTicker();
 
     // [FX-23]: Distribute intermediate steps across 0..(impactMs - 32) scaled by fxMs so nothing finishes early
     const plannedImpact = Math.max(80, impactMs);
@@ -921,7 +862,6 @@ const MultiplierIgnition: React.FC<Props> = ({
       timers.current.push(
         setTimeout(() => {
           setStepIdx(idx);
-          flashTicker();
           if (step.kind === 'base') popValue(baseScale);
           else if (step.kind === 'mult') popValue(multScale);
           else popValue(bonusScale);
@@ -942,7 +882,6 @@ const MultiplierIgnition: React.FC<Props> = ({
       timers.current = [];
       setStepIdx(lastIdx);
       setPhase('settled');
-      scheduleReceiptCollapse();
       totalScale.value = 0.86;
       totalScale.value = withSequence(
         withTiming(SCALE.reward, { duration: fxMs(Math.round(MS.feedback * 0.7)), easing: EASE.pop }),
@@ -962,18 +901,12 @@ const MultiplierIgnition: React.FC<Props> = ({
       slamFnRef.current = null;
       timers.current.forEach(clearTimeout);
       timers.current = [];
-      if (receiptHideTimer.current) {
-        clearTimeout(receiptHideTimer.current);
-        receiptHideTimer.current = null;
-      }
       cancelAnimation(baseScale);
       cancelAnimation(multScale);
       cancelAnimation(bonusScale);
       cancelAnimation(totalScale);
-      cancelAnimation(tickerY);
-      cancelAnimation(tickerOp);
     };
-  }, [ignition, breakdown, animate, impactMs, baseScale, multScale, bonusScale, totalScale, tickerY, tickerOp]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ignition, breakdown, animate, impactMs, baseScale, multScale, bonusScale, totalScale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trigger final TOTAL slam on the exact frame AdventureRun's lead beat lands
   useEffect(() => {
@@ -991,19 +924,6 @@ const MultiplierIgnition: React.FC<Props> = ({
   const multAnim = useAnimatedStyle(() => ({ transform: [{ scale: multScale.value }] }));
   const bonusAnim = useAnimatedStyle(() => ({ transform: [{ scale: bonusScale.value }] }));
   const totalAnim = useAnimatedStyle(() => ({ transform: [{ scale: totalScale.value }] }));
-  const tickerAnim = useAnimatedStyle(() => ({ opacity: tickerOp.value, transform: [{ translateY: tickerY.value }] }));
-  const compactReceipt = useMemo(() => {
-    if (!breakdown) return '';
-    if (wide) return breakdown.receiptLine;
-    const parts = breakdown.steps.map(s => (s.key === 'cards' ? s.label : `${s.value} ${s.label}`));
-    return fitReceiptParts(parts, 56);
-  }, [breakdown, wide]);
-  const compactPrimed = useMemo(() => {
-    if (!primed) return '';
-    if (wide) return `Next Set: ${primed.summaryLine}`;
-    const parts = primed.items.map((it, idx) => (idx === 0 ? it.label : `${it.value} ${it.label}`));
-    return `Next: ${fitReceiptParts(parts, 50)}`;
-  }, [primed, wide]);
   /** Where the equation row sits inside the bar, so the `?` dot can float over its reserved slot */
   const [eqRowBox, setEqRowBox] = useState<{ x: number; y: number; h: number } | null>(null);
 
@@ -1032,21 +952,9 @@ const MultiplierIgnition: React.FC<Props> = ({
   const flamesActive = isBlazing && appActive;
 
   const tagText = !showingSet ? 'NEXT HIT' : phase === 'tally' ? 'HIT' : 'LAST HIT';
-  const row2Text = showingSet && breakdown
-    ? (phase === 'tally' && activeStep
-        ? `${activeStep.key === 'cards' ? activeStep.label : `${activeStep.value} ${activeStep.label}`}${activeStep.note ? ` · ${activeStep.note}` : ''}`
-        : `Last hit: ${fmt(breakdown.finalTotal)} damage · ${compactReceipt}`)
-    : compactPrimed;
-
   const hasFinalBonus = showingSet && !!breakdown && breakdown.finalBonus > 0;
-  const row2Color = showingSet && phase === 'tally' && activeStep
-    ? (activeStep.kind === 'base' ? '#BAE6FD' : activeStep.kind === 'mult' ? '#FECACA' : '#FDE047')
-    : '#F5F0E8';
-
-  const showFloatingReceipt = !wide && showingSet && (phase === 'tally' || receiptExpanded);
   const pillValFont = { fontSize: scaleText(11.5, textScale) };
   const totalFont = { fontSize: scaleText(12.5, textScale) };
-  const receiptFont = { fontSize: scaleText(11, textScale), color: row2Color };
 
   const barHitSlop = wide
     ? { top: 8, bottom: 8, left: 4, right: 4 }
@@ -1147,53 +1055,20 @@ const MultiplierIgnition: React.FC<Props> = ({
     <View
       style={[
         st.bar,
-        !wide && st.barCompact,
         showingSet && heatTier === 1 && st.barHot,
         showingSet && heatTier === 2 && st.barBlazing,
         showingSet && heatTier === 3 && st.barNuclear,
       ]}
     >
-      {/* Row 1: Balanced 3-zone fixed-geometry Balatro Equation — ZERO horizontal reflow */}
+      {/* Single crisp 3-zone fixed-geometry Balatro Equation — ZERO horizontal reflow */}
       {eqRowContent}
-
-      {/* Row 2 (Wide sidebar only): Docked itemized source ticker → persistent receipt */}
-      {wide && (
-        <Animated.View style={[st.receiptRow, st.receiptRowWide, tickerAnim]}>
-          <Text
-            testID="score-receipt-line"
-            style={[st.receiptText, receiptFont]}
-            numberOfLines={2}
-            ellipsizeMode="tail"
-          >
-            {row2Text}
-          </Text>
-        </Animated.View>
-      )}
     </View>
   );
-
-  // [UI-13] On mobile portrait, float itemized receipt below the bar ONLY during tally + 1.8s post-settle (zero board reflow)
-  const floatingReceipt = showFloatingReceipt ? (
-    <Animated.View
-      testID="score-receipt-popover"
-      pointerEvents="none"
-      style={[st.floatingReceipt, tickerAnim]}
-    >
-      <Text
-        testID="score-receipt-line"
-        style={[st.receiptText, receiptFont]}
-        numberOfLines={2}
-        ellipsizeMode="tail"
-      >
-        {row2Text}
-      </Text>
-    </Animated.View>
-  ) : null;
 
   if (onPress) {
     // Before the first layout pass, fall back to the bar's static border + padding geometry
     const rowX = eqRowBox?.x ?? 7.5;
-    const rowY = eqRowBox?.y ?? (wide ? 4 : 3.5);
+    const rowY = eqRowBox?.y ?? 3.5;
     const rowH = eqRowBox?.h ?? 22;
     return (
       <View style={st.outerWrap}>
@@ -1222,7 +1097,6 @@ const MultiplierIgnition: React.FC<Props> = ({
         >
           <Text style={st.infoText}>?</Text>
         </TouchableOpacity>
-        {floatingReceipt}
       </View>
     );
   }
@@ -1232,7 +1106,6 @@ const MultiplierIgnition: React.FC<Props> = ({
       <View testID="multiplier-ignition" style={st.wrap}>
         {inner}
       </View>
-      {floatingReceipt}
     </View>
   );
 };
@@ -1254,13 +1127,8 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: INK,
     paddingHorizontal: 6,
-    paddingVertical: 2.5,
-    gap: 2,
-    overflow: 'hidden',
-  },
-  barCompact: {
     paddingVertical: 2,
-    gap: 0,
+    overflow: 'hidden',
   },
   barHot: {
     borderColor: '#D97706',
@@ -1443,43 +1311,6 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: '#E7E0D6',
-  },
-  receiptRow: {
-    minHeight: 18,
-    width: '100%',
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  receiptRowWide: {
-    minHeight: 30,
-  },
-  floatingReceipt: {
-    position: 'absolute',
-    top: '100%',
-    left: 4,
-    right: 4,
-    marginTop: 2,
-    backgroundColor: 'rgba(36, 30, 25, 0.95)',
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    zIndex: 45,
-  },
-  receiptText: {
-    flexShrink: 1,
-    width: '100%',
-    maxWidth: '100%',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.1,
-    textAlign: 'center',
   },
 });
 
