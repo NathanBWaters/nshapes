@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E20",
-  "currentAppVersion": "0.1.204",
+  "currentEraId": "E21",
+  "currentAppVersion": "0.1.206",
   "eras": [
     {
       "id": "E0",
@@ -425,6 +425,27 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E21",
+      "minVersion": "0.1.206",
+      "date": "2026-11-30",
+      "commit": "30ea5ce",
+      "summary": "Scale Adventure star coin payouts from 1-1 (100/250/600) and rebalance Workshop costs proportionally",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -447,8 +468,8 @@
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "83662ebea77d39a1",
       "src/adventure/data/parry.ts": "29c958ed3611d768",
-      "src/adventure/data/weaponStats.ts": "7f677f7e27b6819b",
-      "src/adventure/data/upgrades.ts": "c54bc6d78c32b7d4",
+      "src/adventure/data/weaponStats.ts": "78d200eae4f4191f",
+      "src/adventure/data/upgrades.ts": "8ea9abbb5348e905",
       "src/adventure/data/armory.ts": "e6b2b20c3a2ab57c",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
       "src/utils/weaponEffects.ts": "24db417dfe9ac8db",

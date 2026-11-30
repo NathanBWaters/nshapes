@@ -472,6 +472,8 @@ export interface ParsedShareUrlParams {
   deckId?: string;
   coop?: string;
   coopServer?: string;
+  friend?: string;
+  replay?: string;
 }
 
 const matchFighterName = (raw?: string): CharacterName | undefined => {
@@ -525,6 +527,10 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
   const deckId = map.get('deck')?.trim() || undefined;
   const coop = normalizeCoopRoomCode(map.get('coop'));
   const coopServer = map.get('coopserver')?.trim() || undefined;
+  const rawFriend = map.get('friend')?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const friend = rawFriend && /^[A-Z0-9]{6}$/.test(rawFriend) ? rawFriend : undefined;
+  const rawReplay = (map.get('replay') ?? map.get('r'))?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const replay = rawReplay && /^[A-Z0-9]{5,12}$/.test(rawReplay) ? rawReplay : undefined;
 
   return {
     ...(mode ? { mode } : {}),
@@ -538,6 +544,8 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
     ...(deckId ? { deckId } : {}),
     ...(coop ? { coop } : {}),
     ...(coopServer ? { coopServer } : {}),
+    ...(friend ? { friend } : {}),
+    ...(replay ? { replay } : {}),
   };
 };
 

@@ -357,7 +357,7 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat 
     expect(computeHiddenPurseDeposit(0, 1)).toBe(5);
     expect(computeHiddenPurseDeposit(10, 0)).toBe(10);
 
-    let save = createSaveBefore('1-5');
+    let save = { ...createSaveBefore('1-5'), coinsUnlocked: false };
     expect(save.coinsUnlocked).toBe(false);
 
     const run1 = { ...createRun(getLevel('1-5'), save, { seed: 1 }), matches: 4, foeHp: 20, foeMaxHp: 40 };

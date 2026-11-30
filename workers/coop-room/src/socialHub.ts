@@ -1,0 +1,866 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  SOCIAL_FRIEND_CODE_LENGTH,
+  SOCIAL_MAX_LEADERBOARD_LIMIT,
+  SOCIAL_MAX_RECORDING_BYTES,
+  SOCIAL_REPLAY_ID_LENGTH,
+  generateSocialCode,
+  isValidScope,
+  isValidSocialAudience,
+  isValidSocialMetric,
+  normalizeFriendCode,
+  normalizeReplayId,
+  sanitizeDisplayName,
+  sanitizePaceTrace,
+  type LeaderboardResponse,
+  type PaceTracePoint,
+  type PairFriendResponse,
+  type SocialAudience,
+  type SocialBuildSnapshot,
+  type SocialFriendEntry,
+  type SocialLeaderboardEntry,
+  type SocialMetric,
+  type SocialProfile,
+  type SocialProfileWithToken,
+  type SocialReplayBundle,
+  type SocialReplayResponse,
+  type SocialRivalSummary,
+  type SocialRunMode,
+  type SocialRunStats,
+  type SubmitRunRequest,
+  type SubmitRunResponse,
+  type UpsertProfileRequest,
+} from '../../../src/social/protocol';
+import type { CoopRoom } from './coopRoom';
+
+export interface SocialEnv {
+  COOP_ROOM: DurableObjectNamespace<CoopRoom>;
+  SOCIAL_HUB: DurableObjectNamespace<SocialHub>;
+  APP_BASE_URL?: string;
+}
+
+interface ProfileRow {
+  [key: string]: SqlStorageValue;
+  player_id: string;
+  token_hash: string;
+  display_name: string;
+  fighter: string;
+  friend_code: string;
+  created_at: number;
+  updated_at: number;
+}
+
+interface FriendJoinRow {
+  [key: string]: SqlStorageValue;
+  player_id: string;
+  display_name: string;
+  fighter: string;
+  friend_code: string;
+  paired_at: number;
+}
+
+interface RunJoinRow {
+  [key: string]: SqlStorageValue;
+  replay_id: string;
+  scope: string;
+  mode: string;
+  player_id: string;
+  display_name: string;
+  player_fighter: string;
+  friend_code: string;
+  seed: number;
+  dpm: number;
+  clear_ms: number;
+  biggest_hit: number;
+  total_damage: number;
+  matches: number;
+  mistakes: number;
+  stars: number;
+  victory: number;
+  floors_cleared: number | null;
+  act: number | null;
+  ascension: number | null;
+  build_json: string;
+  pace_trace_json: string;
+  has_recording: number;
+  created_at: number;
+}
+
+interface RunReplayJoinRow extends RunJoinRow {
+  replay_bundle_json: string | null;
+}
+
+function generateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function safeParse<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function canonicalPair(a: string, b: string): [string, string] {
+  return a < b ? [a, b] : [b, a];
+}
+
+function clampInt(val: unknown, min: number, max: number): number {
+  const n = Math.round(Number(val) || 0);
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeBuild(raw: SocialBuildSnapshot | undefined): SocialBuildSnapshot {
+  const weapons = Array.isArray(raw?.weapons)
+    ? raw.weapons
+        .filter(w => w && typeof w.id === 'string' && w.id.trim().length > 0)
+        .slice(0, 12)
+        .map(w => ({
+          id: w.id.trim().slice(0, 48),
+          level: clampInt(w.level, 1, 10),
+          ...(typeof w.evolutionId === 'string' && w.evolutionId.trim()
+            ? { evolutionId: w.evolutionId.trim().slice(0, 80) }
+            : {}),
+        }))
+    : [];
+
+  const skillNodes = Array.isArray(raw?.skillNodes)
+    ? raw.skillNodes
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .slice(0, 48)
+        .map(s => s.trim().slice(0, 48))
+    : [];
+
+  const upgrades: Record<string, number> = {};
+  if (raw?.upgrades && typeof raw.upgrades === 'object') {
+    for (const [k, v] of Object.entries(raw.upgrades)) {
+      if (typeof k === 'string' && k.length <= 32) {
+        const tier = clampInt(v, 0, 10);
+        if (tier > 0) upgrades[k] = tier;
+      }
+    }
+  }
+
+  return {
+    fighter: typeof raw?.fighter === 'string' && raw.fighter.trim() ? raw.fighter.trim().slice(0, 32) : 'Orange Tabby',
+    weapons,
+    skillNodes,
+    ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
+    ...(typeof raw?.levelId === 'string' && raw.levelId.trim() ? { levelId: raw.levelId.trim().slice(0, 20) } : {}),
+    ...(typeof raw?.levelName === 'string' && raw.levelName.trim() ? { levelName: raw.levelName.trim().slice(0, 48) } : {}),
+    ...(typeof raw?.foeName === 'string' && raw.foeName.trim() ? { foeName: raw.foeName.trim().slice(0, 48) } : {}),
+    ...(typeof raw?.foeIcon === 'string' && raw.foeIcon.trim() ? { foeIcon: raw.foeIcon.trim().slice(0, 64) } : {}),
+    ...(typeof raw?.stars === 'number' ? { stars: clampInt(raw.stars, 0, 3) } : {}),
+    ...(typeof raw?.ascension === 'number' ? { ascension: clampInt(raw.ascension, 0, 20) } : {}),
+    ...(typeof raw?.mutatorId === 'string' && raw.mutatorId.trim() ? { mutatorId: raw.mutatorId.trim().slice(0, 40) } : {}),
+    ...(typeof raw?.mutatorName === 'string' && raw.mutatorName.trim() ? { mutatorName: raw.mutatorName.trim().slice(0, 48) } : {}),
+    ...(typeof raw?.dailyDate === 'string' && raw.dailyDate.trim() ? { dailyDate: raw.dailyDate.trim().slice(0, 16) } : {}),
+    ...(typeof raw?.floorsCleared === 'number' ? { floorsCleared: clampInt(raw.floorsCleared, 0, 200) } : {}),
+    ...(typeof raw?.act === 'number' ? { act: clampInt(raw.act, 1, 20) } : {}),
+  };
+}
+
+function sanitizeStats(raw: SocialRunStats | undefined): SocialRunStats {
+  return {
+    dpm: clampInt(raw?.dpm, 0, 5_000_000),
+    clearMs: clampInt(raw?.clearMs, 0, 3_600_000),
+    biggestHit: clampInt(raw?.biggestHit, 0, 5_000_000),
+    totalDamage: clampInt(raw?.totalDamage, 0, 50_000_000),
+    matches: clampInt(raw?.matches, 0, 5_000),
+    mistakes: clampInt(raw?.mistakes, 0, 5_000),
+    stars: clampInt(raw?.stars, 0, 3),
+    victory: Boolean(raw?.victory),
+    ...(typeof raw?.floorsCleared === 'number' ? { floorsCleared: clampInt(raw.floorsCleared, 0, 200) } : {}),
+    ...(typeof raw?.act === 'number' ? { act: clampInt(raw.act, 1, 20) } : {}),
+    ...(typeof raw?.ascension === 'number' ? { ascension: clampInt(raw.ascension, 0, 20) } : {}),
+  };
+}
+
+function rowToLeaderboardEntry(
+  row: RunJoinRow,
+  rank: number,
+  viewerId: string | null,
+  friendSet: ReadonlySet<string>,
+): SocialLeaderboardEntry {
+  const build = safeParse<SocialBuildSnapshot>(row.build_json, {
+    fighter: row.player_fighter || 'Orange Tabby',
+    weapons: [],
+    skillNodes: [],
+  });
+  const paceTrace = safeParse<PaceTracePoint[]>(row.pace_trace_json, []);
+  return {
+    rank,
+    replayId: row.replay_id,
+    scope: row.scope,
+    mode: row.mode === 'summit' ? 'summit' : 'adventure',
+    playerId: row.player_id,
+    displayName: row.display_name,
+    fighter: build.fighter || row.player_fighter || 'Orange Tabby',
+    friendCode: row.friend_code,
+    seed: row.seed,
+    stats: {
+      dpm: row.dpm,
+      clearMs: row.clear_ms,
+      biggestHit: row.biggest_hit,
+      totalDamage: row.total_damage,
+      matches: row.matches,
+      mistakes: row.mistakes,
+      stars: row.stars,
+      victory: row.victory === 1,
+      ...(row.floors_cleared !== null ? { floorsCleared: row.floors_cleared } : {}),
+      ...(row.act !== null ? { act: row.act } : {}),
+      ...(row.ascension !== null ? { ascension: row.ascension } : {}),
+    },
+    build,
+    paceTrace,
+    hasRecording: row.has_recording === 1,
+    createdAt: row.created_at,
+    isSelf: viewerId !== null && row.player_id === viewerId,
+    isFriend: viewerId !== null && friendSet.has(row.player_id),
+  };
+}
+
+export class SocialHub extends DurableObject<SocialEnv> {
+  constructor(ctx: DurableObjectState, env: SocialEnv) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.initSchema();
+    });
+  }
+
+  private initSchema(): void {
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS profiles (
+        player_id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        fighter TEXT NOT NULL,
+        friend_code TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_profiles_friend_code ON profiles(friend_code);
+
+      CREATE TABLE IF NOT EXISTS friendships (
+        player_a TEXT NOT NULL,
+        player_b TEXT NOT NULL,
+        paired_at INTEGER NOT NULL,
+        PRIMARY KEY (player_a, player_b)
+      );
+      CREATE INDEX IF NOT EXISTS idx_friendships_a ON friendships(player_a);
+      CREATE INDEX IF NOT EXISTS idx_friendships_b ON friendships(player_b);
+
+      CREATE TABLE IF NOT EXISTS runs (
+        replay_id TEXT PRIMARY KEY,
+        scope TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        seed INTEGER NOT NULL,
+        dpm INTEGER NOT NULL,
+        clear_ms INTEGER NOT NULL,
+        biggest_hit INTEGER NOT NULL,
+        total_damage INTEGER NOT NULL,
+        matches INTEGER NOT NULL,
+        mistakes INTEGER NOT NULL,
+        stars INTEGER NOT NULL,
+        victory INTEGER NOT NULL,
+        floors_cleared INTEGER,
+        act INTEGER,
+        ascension INTEGER,
+        build_json TEXT NOT NULL,
+        pace_trace_json TEXT NOT NULL,
+        replay_bundle_json TEXT,
+        has_recording INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_runs_scope_dpm ON runs(scope, dpm DESC, clear_ms ASC);
+      CREATE INDEX IF NOT EXISTS idx_runs_scope_fastest ON runs(scope, victory, clear_ms ASC, dpm DESC);
+      CREATE INDEX IF NOT EXISTS idx_runs_scope_hit ON runs(scope, biggest_hit DESC, dpm DESC);
+      CREATE INDEX IF NOT EXISTS idx_runs_scope_player ON runs(scope, player_id);
+    `);
+  }
+
+  private async authenticate(token: string | null | undefined): Promise<ProfileRow | null> {
+    if (!token || typeof token !== 'string' || token.trim().length < 8) return null;
+    const hash = await sha256Hex(token.trim());
+    const rows = this.ctx.storage.sql
+      .exec<ProfileRow>(`SELECT * FROM profiles WHERE token_hash = ? LIMIT 1`, hash)
+      .toArray();
+    return rows[0] ?? null;
+  }
+
+  private allocateUniqueFriendCode(): string {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const code = generateSocialCode(SOCIAL_FRIEND_CODE_LENGTH);
+      const existing = this.ctx.storage.sql
+        .exec<{ player_id: string }>(`SELECT player_id FROM profiles WHERE friend_code = ? LIMIT 1`, code)
+        .toArray();
+      if (existing.length === 0) return code;
+    }
+    throw new Error('Unable to allocate unique friend code');
+  }
+
+  private allocateUniqueReplayId(): string {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const id = generateSocialCode(SOCIAL_REPLAY_ID_LENGTH);
+      const existing = this.ctx.storage.sql
+        .exec<{ replay_id: string }>(`SELECT replay_id FROM runs WHERE replay_id = ? LIMIT 1`, id)
+        .toArray();
+      if (existing.length === 0) return id;
+    }
+    throw new Error('Unable to allocate unique replay id');
+  }
+
+  private getFriendIdSet(playerId: string): Set<string> {
+    const rows = this.ctx.storage.sql
+      .exec<{ friend_id: string }>(
+        `SELECT CASE WHEN player_a = ? THEN player_b ELSE player_a END AS friend_id
+         FROM friendships
+         WHERE player_a = ? OR player_b = ?`,
+        playerId,
+        playerId,
+        playerId,
+      )
+      .toArray();
+    return new Set(rows.map(r => r.friend_id));
+  }
+
+  private queryRankedRows(
+    scope: string,
+    metric: SocialMetric,
+    playerIdsFilter: readonly string[] | null,
+  ): RunJoinRow[] {
+    const orderClause =
+      metric === 'fastest'
+        ? 'r.clear_ms ASC, r.dpm DESC, r.created_at ASC'
+        : metric === 'biggest_hit'
+          ? 'r.biggest_hit DESC, r.dpm DESC, r.created_at ASC'
+          : 'r.dpm DESC, r.clear_ms ASC, r.created_at ASC';
+
+    const whereParts: string[] = ['r.scope = ?'];
+    const params: SqlStorageValue[] = [scope];
+
+    if (metric === 'fastest') {
+      whereParts.push('r.victory = 1 AND r.clear_ms > 0');
+    }
+
+    if (playerIdsFilter !== null) {
+      if (playerIdsFilter.length === 0) return [];
+      const placeholders = playerIdsFilter.map(() => '?').join(', ');
+      whereParts.push(`r.player_id IN (${placeholders})`);
+      params.push(...playerIdsFilter);
+    }
+
+    const sql = `
+      WITH best_per_player AS (
+        SELECT
+          r.replay_id,
+          r.scope,
+          r.mode,
+          r.player_id,
+          p.display_name,
+          p.fighter AS player_fighter,
+          p.friend_code,
+          r.seed,
+          r.dpm,
+          r.clear_ms,
+          r.biggest_hit,
+          r.total_damage,
+          r.matches,
+          r.mistakes,
+          r.stars,
+          r.victory,
+          r.floors_cleared,
+          r.act,
+          r.ascension,
+          r.build_json,
+          r.pace_trace_json,
+          r.has_recording,
+          r.created_at,
+          ROW_NUMBER() OVER (PARTITION BY r.player_id ORDER BY ${orderClause}) AS rn
+        FROM runs r
+        INNER JOIN profiles p ON p.player_id = r.player_id
+        WHERE ${whereParts.join(' AND ')}
+      )
+      SELECT * FROM best_per_player
+      WHERE rn = 1
+      ORDER BY ${orderClause.replace(/r\./g, '')}
+    `;
+
+    return this.ctx.storage.sql.exec<RunJoinRow>(sql, ...params).toArray();
+  }
+
+  // -------------------------------------------------------------------------
+  // RPC Methods
+  // -------------------------------------------------------------------------
+
+  async upsertProfile(
+    req: UpsertProfileRequest,
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; profile: SocialProfileWithToken | SocialProfile; created: boolean } | { ok: false; status: number; error: string }> {
+    const displayName = sanitizeDisplayName(req.displayName);
+    const fighter =
+      typeof req.fighter === 'string' && req.fighter.trim()
+        ? req.fighter.trim().slice(0, 32)
+        : 'Orange Tabby';
+    const now = Date.now();
+
+    const authed = await this.authenticate(bearerToken);
+    if (authed) {
+      this.ctx.storage.sql.exec(
+        `UPDATE profiles SET display_name = ?, fighter = ?, updated_at = ? WHERE player_id = ?`,
+        displayName,
+        fighter,
+        now,
+        authed.player_id,
+      );
+      return {
+        ok: true,
+        created: false,
+        profile: {
+          playerId: authed.player_id,
+          displayName,
+          fighter,
+          friendCode: authed.friend_code,
+          createdAt: authed.created_at,
+          updatedAt: now,
+        },
+      };
+    }
+
+    const playerId = generateId();
+    const token = `${generateId()}_${generateId()}`;
+    const tokenHash = await sha256Hex(token);
+    const friendCode = this.allocateUniqueFriendCode();
+
+    this.ctx.storage.sql.exec(
+      `INSERT INTO profiles (player_id, token_hash, display_name, fighter, friend_code, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      playerId,
+      tokenHash,
+      displayName,
+      fighter,
+      friendCode,
+      now,
+      now,
+    );
+
+    return {
+      ok: true,
+      created: true,
+      profile: {
+        playerId,
+        displayName,
+        fighter,
+        friendCode,
+        createdAt: now,
+        updatedAt: now,
+        token,
+      },
+    };
+  }
+
+  async listFriends(
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; friends: SocialFriendEntry[] } | { ok: false; status: number; error: string }> {
+    const authed = await this.authenticate(bearerToken);
+    if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
+
+    const rows = this.ctx.storage.sql
+      .exec<FriendJoinRow>(
+        `SELECT p.player_id, p.display_name, p.fighter, p.friend_code, f.paired_at
+         FROM friendships f
+         INNER JOIN profiles p ON p.player_id = CASE WHEN f.player_a = ? THEN f.player_b ELSE f.player_a END
+         WHERE f.player_a = ? OR f.player_b = ?
+         ORDER BY f.paired_at DESC`,
+        authed.player_id,
+        authed.player_id,
+        authed.player_id,
+      )
+      .toArray();
+
+    return {
+      ok: true,
+      friends: rows.map(r => ({
+        playerId: r.player_id,
+        displayName: r.display_name,
+        fighter: r.fighter,
+        friendCode: r.friend_code,
+        pairedAt: r.paired_at,
+      })),
+    };
+  }
+
+  async pairFriend(
+    rawFriendCode: string,
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; data: PairFriendResponse } | { ok: false; status: number; error: string }> {
+    const authed = await this.authenticate(bearerToken);
+    if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
+
+    const code = normalizeFriendCode(rawFriendCode);
+    if (!code) return { ok: false, status: 400, error: 'Invalid 6-character friend code.' };
+
+    const targetRows = this.ctx.storage.sql
+      .exec<ProfileRow>(`SELECT * FROM profiles WHERE friend_code = ? LIMIT 1`, code)
+      .toArray();
+    const target = targetRows[0];
+    if (!target) return { ok: false, status: 404, error: 'No player found with that friend code.' };
+    if (target.player_id === authed.player_id) {
+      return { ok: false, status: 400, error: 'You cannot add your own friend code.' };
+    }
+
+    const [a, b] = canonicalPair(authed.player_id, target.player_id);
+    const existing = this.ctx.storage.sql
+      .exec<{ paired_at: number }>(
+        `SELECT paired_at FROM friendships WHERE player_a = ? AND player_b = ? LIMIT 1`,
+        a,
+        b,
+      )
+      .toArray();
+
+    const now = existing[0]?.paired_at ?? Date.now();
+    const alreadyFriends = existing.length > 0;
+    if (!alreadyFriends) {
+      this.ctx.storage.sql.exec(
+        `INSERT INTO friendships (player_a, player_b, paired_at) VALUES (?, ?, ?)`,
+        a,
+        b,
+        now,
+      );
+    }
+
+    return {
+      ok: true,
+      data: {
+        alreadyFriends,
+        friend: {
+          playerId: target.player_id,
+          displayName: target.display_name,
+          fighter: target.fighter,
+          friendCode: target.friend_code,
+          pairedAt: now,
+        },
+      },
+    };
+  }
+
+  async removeFriend(
+    friendPlayerId: string,
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; removed: boolean } | { ok: false; status: number; error: string }> {
+    const authed = await this.authenticate(bearerToken);
+    if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
+    if (!friendPlayerId || typeof friendPlayerId !== 'string') {
+      return { ok: false, status: 400, error: 'Missing friend id.' };
+    }
+
+    const [a, b] = canonicalPair(authed.player_id, friendPlayerId.trim());
+    const existed = this.ctx.storage.sql
+      .exec<{ player_a: string }>(`SELECT player_a FROM friendships WHERE player_a = ? AND player_b = ?`, a, b)
+      .toArray().length > 0;
+    this.ctx.storage.sql.exec(`DELETE FROM friendships WHERE player_a = ? AND player_b = ?`, a, b);
+    return { ok: true, removed: existed };
+  }
+
+  async submitRun(
+    req: SubmitRunRequest,
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; data: SubmitRunResponse } | { ok: false; status: number; error: string }> {
+    const authed = await this.authenticate(bearerToken);
+    if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
+
+    if (!isValidScope(req.scope)) {
+      return { ok: false, status: 400, error: 'Invalid leaderboard scope.' };
+    }
+    const scope = req.scope.trim();
+    const mode: SocialRunMode = req.mode === 'summit' ? 'summit' : 'adventure';
+    const seed = clampInt(req.seed, 1, 0x7fffffff);
+    const stats = sanitizeStats(req.stats);
+    const build = sanitizeBuild(req.build);
+    const paceTrace = sanitizePaceTrace(req.paceTrace);
+
+    let replayBundleJson: string | null = null;
+    let hasRecording = 0;
+    if (
+      req.replayBundle &&
+      typeof req.replayBundle === 'object' &&
+      typeof req.replayBundle.recordingJson === 'string' &&
+      req.replayBundle.recordingJson.length > 0
+    ) {
+      const sanitizedBundle: SocialReplayBundle = {
+        recordingJson: req.replayBundle.recordingJson,
+        ...(typeof req.replayBundle.saveSnapshotJson === 'string'
+          ? { saveSnapshotJson: req.replayBundle.saveSnapshotJson }
+          : {}),
+        ...(typeof req.replayBundle.levelSnapshotJson === 'string'
+          ? { levelSnapshotJson: req.replayBundle.levelSnapshotJson }
+          : {}),
+      };
+      const serialized = JSON.stringify(sanitizedBundle);
+      if (serialized.length <= SOCIAL_MAX_RECORDING_BYTES) {
+        replayBundleJson = serialized;
+        hasRecording = 1;
+      }
+    }
+
+    const replayId = this.allocateUniqueReplayId();
+    const now = Date.now();
+
+    this.ctx.storage.sql.exec(
+      `INSERT INTO runs (
+        replay_id, scope, mode, player_id, seed,
+        dpm, clear_ms, biggest_hit, total_damage, matches, mistakes, stars, victory,
+        floors_cleared, act, ascension,
+        build_json, pace_trace_json, replay_bundle_json, has_recording, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      replayId,
+      scope,
+      mode,
+      authed.player_id,
+      seed,
+      stats.dpm,
+      stats.clearMs,
+      stats.biggestHit,
+      stats.totalDamage,
+      stats.matches,
+      stats.mistakes,
+      stats.stars,
+      stats.victory ? 1 : 0,
+      stats.floorsCleared ?? null,
+      stats.act ?? null,
+      stats.ascension ?? null,
+      JSON.stringify(build),
+      JSON.stringify(paceTrace),
+      replayBundleJson,
+      hasRecording,
+      now,
+    );
+
+    const friendSet = this.getFriendIdSet(authed.player_id);
+    const friendFilter = [authed.player_id, ...friendSet];
+
+    const findRank = (rows: readonly RunJoinRow[]): number | null => {
+      const idx = rows.findIndex(r => r.player_id === authed.player_id);
+      return idx >= 0 ? idx + 1 : null;
+    };
+
+    const globalDpm = this.queryRankedRows(scope, 'dpm', null);
+    const globalFastest = this.queryRankedRows(scope, 'fastest', null);
+    const globalHit = this.queryRankedRows(scope, 'biggest_hit', null);
+
+    const friendsDpm = this.queryRankedRows(scope, 'dpm', friendFilter);
+    const friendsFastest = this.queryRankedRows(scope, 'fastest', friendFilter);
+    const friendsHit = this.queryRankedRows(scope, 'biggest_hit', friendFilter);
+
+    // Pick rival summary: explicit challengedReplayId first, else nearest friend on this scope.
+    let rival: SocialRivalSummary | null = null;
+    const challengedId = normalizeReplayId(req.challengedReplayId);
+    if (challengedId) {
+      const cRows = this.ctx.storage.sql
+        .exec<RunJoinRow>(
+          `SELECT r.*, p.display_name, p.fighter AS player_fighter, p.friend_code
+           FROM runs r INNER JOIN profiles p ON p.player_id = r.player_id
+           WHERE r.replay_id = ? LIMIT 1`,
+          challengedId,
+        )
+        .toArray();
+      if (cRows[0] && cRows[0].player_id !== authed.player_id) {
+        const entry = rowToLeaderboardEntry(cRows[0], 1, authed.player_id, friendSet);
+        rival = {
+          entry,
+          relation: 'challenged',
+          dpmDelta: stats.dpm - entry.stats.dpm,
+          clearMsDelta: stats.clearMs - entry.stats.clearMs,
+          biggestHitDelta: stats.biggestHit - entry.stats.biggestHit,
+        };
+      }
+    }
+
+    if (!rival && friendSet.size > 0) {
+      const selfIdx = friendsDpm.findIndex(r => r.player_id === authed.player_id);
+      // Prefer friend ranked immediately ahead; otherwise immediately behind.
+      let rivalIdx = -1;
+      let relation: 'ahead' | 'behind' = 'ahead';
+      if (selfIdx > 0) {
+        rivalIdx = selfIdx - 1;
+        relation = 'ahead';
+      } else if (selfIdx === 0 && friendsDpm.length > 1) {
+        rivalIdx = 1;
+        relation = 'behind';
+      }
+      if (rivalIdx >= 0) {
+        const rRow = friendsDpm[rivalIdx];
+        const entry = rowToLeaderboardEntry(rRow, rivalIdx + 1, authed.player_id, friendSet);
+        rival = {
+          entry,
+          relation,
+          dpmDelta: stats.dpm - entry.stats.dpm,
+          clearMsDelta: stats.clearMs - entry.stats.clearMs,
+          biggestHitDelta: stats.biggestHit - entry.stats.biggestHit,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      data: {
+        replayId,
+        scope,
+        ranks: {
+          global: {
+            dpm: findRank(globalDpm),
+            fastest: findRank(globalFastest),
+            biggest_hit: findRank(globalHit),
+          },
+          friends: {
+            dpm: findRank(friendsDpm),
+            fastest: findRank(friendsFastest),
+            biggest_hit: findRank(friendsHit),
+          },
+        },
+        friendCount: friendSet.size,
+        rival,
+      },
+    };
+  }
+
+  async getLeaderboard(
+    params: {
+      scope: string;
+      metric?: string | null;
+      view?: string | null;
+      limit?: number;
+    },
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; data: LeaderboardResponse } | { ok: false; status: number; error: string }> {
+    if (!isValidScope(params.scope)) {
+      return { ok: false, status: 400, error: 'Invalid leaderboard scope.' };
+    }
+    const scope = params.scope.trim();
+    const metric: SocialMetric = isValidSocialMetric(params.metric) ? params.metric : 'dpm';
+    const view: SocialAudience = isValidSocialAudience(params.view) ? params.view : 'global';
+    const limit = clampInt(params.limit ?? 25, 1, SOCIAL_MAX_LEADERBOARD_LIMIT);
+
+    const authed = await this.authenticate(bearerToken);
+    const viewerId = authed?.player_id ?? null;
+    const friendSet = viewerId ? this.getFriendIdSet(viewerId) : new Set<string>();
+
+    let playerFilter: string[] | null = null;
+    if (view === 'friends') {
+      if (!viewerId) {
+        return {
+          ok: true,
+          data: {
+            scope,
+            metric,
+            view,
+            entries: [],
+            selfEntry: null,
+            totalCount: 0,
+            friendCount: 0,
+          },
+        };
+      }
+      playerFilter = [viewerId, ...friendSet];
+    }
+
+    const allRows = this.queryRankedRows(scope, metric, playerFilter);
+    const topEntries = allRows
+      .slice(0, limit)
+      .map((row, i) => rowToLeaderboardEntry(row, i + 1, viewerId, friendSet));
+
+    let selfEntry: SocialLeaderboardEntry | null = null;
+    if (viewerId) {
+      const selfIdx = allRows.findIndex(r => r.player_id === viewerId);
+      if (selfIdx >= 0) {
+        selfEntry = rowToLeaderboardEntry(allRows[selfIdx], selfIdx + 1, viewerId, friendSet);
+      }
+    }
+
+    return {
+      ok: true,
+      data: {
+        scope,
+        metric,
+        view,
+        entries: topEntries,
+        selfEntry,
+        totalCount: allRows.length,
+        friendCount: friendSet.size,
+      },
+    };
+  }
+
+  async getReplay(
+    rawReplayId: string,
+  ): Promise<{ ok: true; data: SocialReplayResponse } | { ok: false; status: number; error: string }> {
+    const replayId = normalizeReplayId(rawReplayId);
+    if (!replayId) return { ok: false, status: 400, error: 'Invalid replay id.' };
+
+    const rows = this.ctx.storage.sql
+      .exec<RunReplayJoinRow>(
+        `SELECT r.*, p.display_name, p.fighter AS player_fighter, p.friend_code
+         FROM runs r
+         INNER JOIN profiles p ON p.player_id = r.player_id
+         WHERE r.replay_id = ?
+         LIMIT 1`,
+        replayId,
+      )
+      .toArray();
+    const row = rows[0];
+    if (!row) return { ok: false, status: 404, error: 'Replay not found.' };
+
+    const build = safeParse<SocialBuildSnapshot>(row.build_json, {
+      fighter: row.player_fighter || 'Orange Tabby',
+      weapons: [],
+      skillNodes: [],
+    });
+    const paceTrace = safeParse<PaceTracePoint[]>(row.pace_trace_json, []);
+    const replayBundle = safeParse<SocialReplayBundle | null>(row.replay_bundle_json ?? null, null);
+
+    return {
+      ok: true,
+      data: {
+        replayId: row.replay_id,
+        scope: row.scope,
+        mode: row.mode === 'summit' ? 'summit' : 'adventure',
+        playerId: row.player_id,
+        displayName: row.display_name,
+        fighter: build.fighter || row.player_fighter || 'Orange Tabby',
+        friendCode: row.friend_code,
+        seed: row.seed,
+        stats: {
+          dpm: row.dpm,
+          clearMs: row.clear_ms,
+          biggestHit: row.biggest_hit,
+          totalDamage: row.total_damage,
+          matches: row.matches,
+          mistakes: row.mistakes,
+          stars: row.stars,
+          victory: row.victory === 1,
+          ...(row.floors_cleared !== null ? { floorsCleared: row.floors_cleared } : {}),
+          ...(row.act !== null ? { act: row.act } : {}),
+          ...(row.ascension !== null ? { ascension: row.ascension } : {}),
+        },
+        build,
+        paceTrace,
+        replayBundle,
+        createdAt: row.created_at,
+      },
+    };
+  }
+}

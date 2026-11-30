@@ -41,13 +41,26 @@ type LevelInput = Omit<LevelDef, 'rewards'> & {
   rewards: { star1: RewardInput; star2: RewardInput; star3: RewardInput };
 };
 
-const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
+const round10 = (n: number) => Math.max(10, Math.round(n / 10) * 10);
 
-/** Every star pays coins. Missing amounts are derived so they always rise ★ → ★★ → ★★★. */
+/**
+ * Steep star-scaled coin payouts starting from Level 1-1:
+ *   World 1 baseline (`coinMultiplier = 1`): 1★ = +100¢, 2★ = +150¢ (250¢ total), 3★ = +350¢ (600¢ total).
+ *   Scales smoothly per world via `coinMultiplier` while keeping `c1 < c2 < c3`.
+ *   Practice/sandbox levels stay at 0¢.
+ */
 const normalizeRewards = (l: LevelInput): LevelDef['rewards'] => {
-  const c1 = l.rewards.star1.coins ?? round5(20 * l.coinMultiplier);
-  const c3 = l.rewards.star3.coins ?? round5(Math.max(50 * l.coinMultiplier, c1 * 2));
-  const c2 = l.rewards.star2.coins ?? round5((c1 + c3) / 2);
+  if (l.rules.sandbox) {
+    return {
+      star1: { ...l.rewards.star1, coins: 0 },
+      star2: { ...l.rewards.star2, coins: 0 },
+      star3: { ...l.rewards.star3, coins: 0 },
+    };
+  }
+  const m = Math.max(1, l.coinMultiplier);
+  const c1 = round10(100 * m);
+  const c2 = round10(150 * m);
+  const c3 = round10(350 * m);
   return {
     star1: { ...l.rewards.star1, coins: c1 },
     star2: { ...l.rewards.star2, coins: c2 },

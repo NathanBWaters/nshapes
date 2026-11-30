@@ -113,7 +113,7 @@ export const createNewSave = (): AdventureSave => ({
   weaponUpgrades: {},
   weaponTuning: {},
   legacyWeaponTiers: {},
-  coinsUnlocked: false,
+  coinsUnlocked: true,
   workshopUnlocked: false,
   seenMechanics: [],
   seenCoachMarks: [],

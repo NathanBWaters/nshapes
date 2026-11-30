@@ -547,7 +547,7 @@ describe('Wave 3B: [OB-13] & [OB-17] DefeatOverlay instant retry, Closest Yet! b
 
   it('renders DefeatOverlay with Closest Yet! bar, hidden purse, 1-tap Arm & Retry, Tailwind toggle, and instant RETRY', () => {
     const lvl12 = getLevel('1-2');
-    const save12 = { ...createSaveBefore('1-2'), consecutiveLosses: { '1-2': 1 } };
+    const save12 = { ...createSaveBefore('1-2'), coinsUnlocked: false, consecutiveLosses: { '1-2': 1 } };
     const run12: RunState = {
       ...createRun(lvl12, save12, { seed: 12 }),
       status: 'lost',

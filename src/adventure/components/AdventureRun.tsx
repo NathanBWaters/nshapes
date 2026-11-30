@@ -124,6 +124,7 @@ import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
 import { SpotlightPortalHost, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
+import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
 const TICK_MS = 250;
 const COOP_GIFT_CHARGE_MAX = 3;
@@ -270,6 +271,12 @@ interface Props {
   onSandboxReturn?: () => void;
   /** Optional decoupled 2P Co-Op session (Starfall Summit Duo; zero WebSocket dependency) */
   coopSession?: CoopCombatSession;
+  /** Optional rival pace trace (ONLY set on explicit "Challenge [Friend]" runs for a quiet HP-bar pace pip). */
+  challengeRival?: {
+    replayId: string;
+    displayName: string;
+    paceTrace: readonly PaceTracePoint[];
+  } | null;
 }
 
 const parryCounterForDummyMode = (mode?: DummyMode): ParryRequirement => {
@@ -331,6 +338,7 @@ const AdventureRun: React.FC<Props> = ({
   sandboxReturnLabel,
   onSandboxReturn,
   coopSession,
+  challengeRival,
 }) => {
   recordComponentRender('AdventureRun');
   const isCoop = Boolean(coopSession || runOverrides?.isCoop);
@@ -2243,7 +2251,17 @@ const AdventureRun: React.FC<Props> = ({
                 </Text>
               ) : null}
             </View>
-            <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} />
+            <HpBar
+              hp={shownHp}
+              max={run.foeMaxHp}
+              endless={practice}
+              rivalPacePct={
+                challengeRival && challengeRival.paceTrace.length >= 2 && !practice
+                  ? samplePaceHpPct(challengeRival.paceTrace, run.elapsedMs)
+                  : null
+              }
+              rivalName={challengeRival?.displayName}
+            />
             {ui.showInactivityBar && (
               <SpotlightTarget id="combat:inactivity-bar">
               <View style={st.idleTrack}>
@@ -3163,7 +3181,13 @@ const AdventureRun: React.FC<Props> = ({
  * The foe's HP: [FX-24] GPU-composited `scaleX` bar + non-resetting pale damage trail
  * (zero per-frame Yoga/CSS layout `width` recalculation). A practice dummy's bar reads ∞.
  */
-const HpBar: React.FC<{ hp: number; max: number; endless?: boolean }> = ({ hp, max, endless }) => {
+const HpBar: React.FC<{
+  hp: number;
+  max: number;
+  endless?: boolean;
+  rivalPacePct?: number | null;
+  rivalName?: string;
+}> = ({ hp, max, endless, rivalPacePct = null, rivalName }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const pct = max > 0 ? Math.max(0, Math.min(1, hp / max)) : 0;
@@ -3236,6 +3260,17 @@ const HpBar: React.FC<{ hp: number; max: number; endless?: boolean }> = ({ hp, m
           fillStyle,
         ]}
       />
+      {!endless && rivalPacePct !== null && (
+        <View
+          testID="run-rival-pace-pip"
+          pointerEvents="none"
+          accessibilityLabel={rivalName ? `${rivalName}'s pace marker` : 'Rival pace marker'}
+          style={[
+            st.rivalPacePip,
+            { left: `${Math.max(2, Math.min(98, Math.round(rivalPacePct * 100)))}%` },
+          ]}
+        />
+      )}
       {endless ? (
         <Text style={[st.hpText, st.hpEndless]}>∞</Text>
       ) : (
@@ -3719,6 +3754,7 @@ const st = StyleSheet.create({
   wave: { fontWeight: '900', fontSize: 11, color: INK, letterSpacing: 0.5 },
   hpTrack: { height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: '#F1E9E0', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   hpFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center' },
+  rivalPacePip: { position: 'absolute', top: 1, bottom: 1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1, borderColor: INK, zIndex: 4 },
   hpTrail: { backgroundColor: '#FFE9A8' },
   hpTextPill: { backgroundColor: 'rgba(255, 253, 247, 0.9)', paddingHorizontal: 6, borderRadius: 3 },
   hpText: { textAlign: 'center', fontWeight: '900', fontSize: 11, color: INK, fontVariant: ['tabular-nums'] },

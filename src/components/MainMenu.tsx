@@ -67,6 +67,7 @@ interface MainMenuProps {
   showPrismLabs?: boolean;
   onSelectFreeplay: () => void;
   onSelectOptions: () => void;
+  onSelectLeaderboard?: () => void;
 }
 
 function ModeCard({
@@ -227,6 +228,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   showPrismLabs = false,
   onSelectFreeplay,
   onSelectOptions,
+  onSelectLeaderboard,
 }) => {
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout } = useWardrobe();
@@ -951,6 +953,27 @@ const MainMenu: React.FC<MainMenuProps> = ({
         {/* Restrained Footer: Discord + quiet Guide link (fresh saves) + Version */}
         <View style={styles.bottomSection}>
           <View style={styles.footerActionRow}>
+            {onSelectLeaderboard && (
+              <Pressable
+                testID="menu-leaderboard"
+                onPress={() => {
+                  triggerHaptic('light');
+                  playSound('click');
+                  onSelectLeaderboard();
+                }}
+                style={({ pressed }) => [
+                  styles.leaderboardButtonSmall,
+                  pressed && styles.menuButtonPressed,
+                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                ]}
+                accessibilityLabel="Leaderboards and Friends"
+                accessibilityRole="button"
+              >
+                <Icon name="lorc/trophy" size={14} color={COLORS.slateCharcoal} noShadow />
+                <Text style={styles.leaderboardTitleSmall}>Leaderboards</Text>
+              </Pressable>
+            )}
+
             <Pressable
               onPress={() => {
                 triggerHaptic('light');
@@ -1439,6 +1462,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.canvasWhite,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  leaderboardButtonSmall: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: COLORS.slateCharcoal,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    gap: 6,
+  },
+  leaderboardTitleSmall: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: COLORS.slateCharcoal,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },

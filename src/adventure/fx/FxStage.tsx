@@ -17,6 +17,7 @@ import {
   Banner,
   Beam,
   BEAM_TIMING,
+  CardMorphPop,
   centerOf,
   Comet,
   Explosion,
@@ -187,7 +188,10 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
       {row.sweep && board && <Sweep rect={board} kind={row.sweep} />}
 
       {places.map((r, i) => {
-        const delay = boardDelay + i * 45;
+        const hasGhosts = beat.ghosts.some(Boolean);
+        // Give breaking bomb-morph cards 56 ms of Disney bomb silhouette before Flash -> Fireball detonates seamlessly out of the bomb
+        const burstLeadMs = boardFx === 'burst' && hasGhosts ? 56 : 0;
+        const delay = boardDelay + burstLeadMs + i * (burstLeadMs > 0 ? 24 : 45);
         const key = `${beat.key}-${i}`;
         switch (boardFx) {
           case 'burst': {
@@ -209,7 +213,12 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
           case 'zap':
             return <Ring key={key} at={centerOf(r)} size={unitOf(r) * 0.9} color={color} delay={i * 70 + 40} />;
           case 'flame':
-            return <Flames key={key} rect={r} color={color} delay={delay} />;
+            return (
+              <React.Fragment key={key}>
+                {!hasGhosts && <CardMorphPop rect={r} synergy="burn" delay={delay} />}
+                <Flames rect={r} color={color} delay={delay} />
+              </React.Fragment>
+            );
           case 'sparkle':
             return <Sparkles key={key} rect={r} color={color} delay={delay} />;
           case 'puff':
@@ -373,6 +382,7 @@ export const FxStage: React.FC<{
             color={g.color}
             to={foe ? impactEdgeOf(foe) : null}
             order={g.order}
+            morphSynergy={g.morphSynergy}
           />
         ) : null;
       })}

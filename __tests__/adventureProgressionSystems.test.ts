@@ -414,9 +414,9 @@ describe('Charm slots (3 base -> 4th on W1 Boss 1-10 -> 5th on W2 Boss 2-10 -> o
     expect(bossUnlockedCharmSlots(save)).toBe(2);
     expect(rW2.unlocks).toContainEqual(expect.objectContaining({ kind: 'weapon_slot', slotNumber: 5, levelId: SLOT_5_UNLOCK_LEVEL }));
 
-    // Workshop Charm Belt is now a 1-tier purchase ([1200]) for the optional 6th slot
+    // Workshop Charm Belt is a 1-tier purchase ([4800]) for the optional 6th slot (4x scaled with star coins)
     const belt = UPGRADES.find(u => u.id === 'charm_belt')!;
-    expect(belt.costs).toEqual([1200]);
+    expect(belt.costs).toEqual([4800]);
     save = buyUpgrade(save, 'charm_belt');
     expect(charmSlots(save)).toBe(MAX_CHARM_SLOTS);
     expect(charmSlots({ ...save, upgrades: { charm_belt: 9 } })).toBe(MAX_CHARM_SLOTS);
@@ -463,8 +463,8 @@ describe('Workshop', () => {
     const armory = CAMPAIGN_WEAPONS.slice(0, 1);
     let save: AdventureSave = {
       ...createNewSave(),
-      coins: 20000,
-      lifetimeCoins: 20000,
+      coins: 80000,
+      lifetimeCoins: 80000,
       workshopUnlocked: true,
       armory,
       unlockedWeaponEvolutions: [STARTER_EVOLUTION_ID],
@@ -475,16 +475,16 @@ describe('Workshop', () => {
 
     for (const u of getUnlockedUpgrades(save)) save = buyUpgrade(save, u.id);
     save = buyTuning(save, armory[0], Object.keys(getArmoryWeapon(armory[0])!.effects)[0]);
-    const spent = 20000 - save.coins;
+    const spent = 80000 - save.coins;
     expect(spent).toBeGreaterThan(0);
     expect(refundableCoins(save)).toBe(spent);
     expect(upgradeTier(save, 'charm_belt')).toBe(1);
-    expect(upgradeSpentCoins(save, 'charm_belt')).toBe(1200);
-    expect(tuningSpent(save, armory[0])).toBe(60);
+    expect(upgradeSpentCoins(save, 'charm_belt')).toBe(4800);
+    expect(tuningSpent(save, armory[0])).toBe(240);
 
     const respec = refundAllCamp(save);
-    expect(respec.coins).toBe(20000);
-    expect(respec.lifetimeCoins).toBe(20000);
+    expect(respec.coins).toBe(80000);
+    expect(respec.lifetimeCoins).toBe(80000);
     expect(respec.upgrades).toEqual({});
     expect(respec.weaponTuning).toEqual({});
   });
@@ -553,9 +553,9 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
   it('tuning multiplies one number of the levelled weapon, tier by tier, and refunds in full', () => {
     const [first, second] = sourcesOf('blast-powder');
     let save = earn(createNewSave(), first.level.id, first.star).save;
-    save = { ...earn(save, second.level.id, second.star).save, workshopUnlocked: true, coins: 5000 };
+    save = { ...earn(save, second.level.id, second.star).save, workshopUnlocked: true, coins: 10000 };
     for (let i = 0; i < 4; i++) save = buyTuning(save, 'blast-powder', 'explosionChance');
-    expect(5000 - save.coins).toBe(60 + 150 + 320 + 600);
+    expect(10000 - save.coins).toBe(240 + 600 + 1280 + 2400);
     expect(canTune(save, 'blast-powder', 'explosionChance')).toBe(false);
     const w = getArmoryWeapon('blast-powder', weaponBuilds(save))!;
     // Level 2: 24% blast ×1.5 = 36; damage per card untouched (1 + 0.5 = 1.5)
@@ -564,8 +564,8 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     const third = sourcesOf('blast-powder')[2];
     const leveled = earn(save, third.level.id, third.star).save;
     expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionChance).toBe(42);
-    expect(tuningSpent(save, 'blast-powder')).toBe(1130);
-    expect(refundAllCamp(save).coins).toBe(5000);
+    expect(tuningSpent(save, 'blast-powder')).toBe(4520);
+    expect(refundAllCamp(save).coins).toBe(10000);
   });
 
   it('migrates old weapon ids: copies merge, stronger copies set a level floor, bundles become their main weapon, Workshop levels are refunded', () => {
