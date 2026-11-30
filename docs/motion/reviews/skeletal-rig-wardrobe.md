@@ -1,0 +1,28 @@
+# skeletal-rig-wardrobe
+
+Pure-code 2D vector skeletal rig (`SkeletalRigRenderer`) for the 6 playable heroes (`Orange Tabby`, `Sly Fox`, `Badger`, `Emperor Penguin`, `Corgi`, `Pelican`), parametric free cosmetics (`38` items across 5 slots), `23` gameplay facial emotions, `8` reusable cross-character emotes, and the 100% FREE `StyleStoreModal`.
+
+Shots (`scripts/motion/shots/rig-wardrobe.mjs`):
+- `rig-emote-boogie` — `Victory Boogie` looping emote on fully costumed Orange Tabby (`/dev/rig-studio`, `1024×800`, 90 frames, `loop: { frames: 88 }`).
+- `rig-emote-zoomies` — `Happy Zoomies Spin` one-shot 360° midair twirl (`/dev/rig-studio`, `1024×800`, 90 frames) + `--reduced` capture.
+- `rig-store-equip` — Equipping `Royal Crown` inside `StyleStoreModal` on mobile portrait (`390×844`, 48 frames).
+
+## Scores
+
+Response / Readability / Motion / Staging / Rhythm / Identity / Sync
+
+| round | scores | notes |
+|---|---|---|
+| r0 (initial audit) | 8/7/7/6/8/9/8 | Solid `#121212` silhouettes had hollow gradient-filled parts; `victory_boogie` arm-up peak swung held props across the face; face-crop clipped tall hats; desktop store switcher stretched vertically and mobile store cramped grid |
+| verified (post-fixes) | 9/9/9/9/9/9/9 | All 4 visual/motion defects + 3 micro-polishes fixed and verified on frame strips across `1280×800`, `375×667`, and `320×568` |
+
+## Frame-by-frame Findings
+
+- **`rig-emote-boogie` (`verified`):** First response on `f0` (0 ms). Clean squash-and-stretch side-to-side bounce (`f3`→`f23`→`f43`→`f63`→`f87`), arms and held `#1` Foam Finger wave beside the head with zero facial overlap (`dx >= +19.9u` clearance), `hatBounce` and `capeSway` lag naturally behind torso momentum, and facial expression transitions cleanly to `victory_proud` and `silly_blep` (`f75–f79`) before flowing back to `f0` at `f87`.
+- **`rig-emote-zoomies` (`verified` & `reduced`):** Deep anticipation crouch at `f15` (`scaleY: 0.80`), upward stretch launch `f19`, quarter-turn squeeze `f23–f35`, mirrored 180° airborne apex `f43–f51`, return quarter-turn `f59`, juicy landing squash `f67–f71` with lagged propeller hat bounce, and soft spring settle `f79–f87`. Under `--reduced` (`prefers-reduced-motion: reduce`), `f1–f5` holds completely still in upright neutral pose with zero strobe or teleportation.
+- **`rig-store-equip` (`verified`):** Instant `f0` response on Royal Crown tap; `f2` crouch anticipation + `Victory Proud` face swap; `f8–f17` celebratory hop (`23px` lift, arms raised wide, crown secondary drag); `f23–f26` soft touchdown squash; `f35–f47` clean spring settle. Zero `LINEAR` or `HARD-STOP` hints.
+
+## Guardrails & Verification
+
+- `SkeletalRigRenderer` uses a single zero-allocation UI-thread `useGuardedFrameCallback` in full mode, `0` active frame loops (`withRepeat` GPU breathing with `cancelAnimation`) in `lightweight` mode, and `0` active loops under `reducedMotion`, `appActive === false`, or `silhouette === true`.
+- Verified via `npm run verify:guardrails`, `npm run test:fast`, `npm run test:e2e:battery`, `npm run test:e2e:layout`, and `npm run test:e2e:spire`.

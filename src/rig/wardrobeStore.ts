@@ -1,0 +1,509 @@
+/**
+ * Free Wardrobe Persistence & Loadout Helpers for NShapes.
+ *
+ * Every character, hat, eyewear, outfit, cape, prop, colorway, and emote is 100%
+ * unlocked and free to equip. Per-character loadouts persist via MMKV (`storage`)
+ * so styled critters survive page reloads and appear across all modes.
+ *
+ * Guardrails:
+ * - Zero PostHog / analytics calls on equip or browse (1-wide-event-per-fight rule).
+ * - Pure deterministic helpers for unit tests + clean listener notifications.
+ */
+import type { CharacterName } from '@/types';
+import { storage } from '@/utils/storage';
+import { getCosmeticById, resolveCosmeticColors } from './cosmetics';
+import { resolveRigCharacterId } from './mannequin';
+import {
+  COSMETIC_SLOTS,
+  RIG_CHARACTER_IDS,
+  type CharacterWardrobeMap,
+  type CosmeticColorSet,
+  type CosmeticItemDef,
+  type CosmeticSlot,
+  type EmoteDef,
+  type RigCharacterId,
+  type WardrobeLoadout,
+} from './types';
+
+export const WARDROBE_STORAGE_KEY = 'nshapes_wardrobe_v1';
+const WARDROBE_STORAGE_VERSION = 1;
+
+interface PersistedWardrobePayload {
+  version: number;
+  loadouts: Partial<Record<RigCharacterId, WardrobeLoadout>>;
+}
+
+export type WardrobeListener = (map: CharacterWardrobeMap) => void;
+
+const listeners = new Set<WardrobeListener>();
+
+export function createEmptyLoadout(): WardrobeLoadout {
+  return {
+    hat: null,
+    eyewear: null,
+    outfit: null,
+    cape: null,
+    prop: null,
+    swatches: {},
+    favoriteEmoteId: null,
+  };
+}
+
+export function createDefaultWardrobeMap(): CharacterWardrobeMap {
+  return {
+    orange_tabby: createEmptyLoadout(),
+    sly_fox: createEmptyLoadout(),
+    badger: createEmptyLoadout(),
+    emperor_penguin: createEmptyLoadout(),
+    corgi: createEmptyLoadout(),
+    pelican: createEmptyLoadout(),
+  };
+}
+
+function cleanId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 64 ? trimmed : null;
+}
+
+export function normalizeLoadout(raw: unknown): WardrobeLoadout {
+  const base = createEmptyLoadout();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return base;
+  }
+  const obj = raw as Record<string, unknown>;
+  for (const slot of COSMETIC_SLOTS) {
+    base[slot] = cleanId(obj[slot]);
+  }
+  const rawSwatches = obj.swatches;
+  if (rawSwatches && typeof rawSwatches === 'object' && !Array.isArray(rawSwatches)) {
+    const cleanSwatches: Partial<Record<CosmeticSlot, string>> = {};
+    for (const slot of COSMETIC_SLOTS) {
+      const swatch = cleanId((rawSwatches as Record<string, unknown>)[slot]);
+      if (swatch && base[slot]) {
+        cleanSwatches[slot] = swatch;
+      }
+    }
+    base.swatches = cleanSwatches;
+  }
+  base.favoriteEmoteId = cleanId(obj.favoriteEmoteId);
+  return base;
+}
+
+function cloneMap(map: CharacterWardrobeMap): CharacterWardrobeMap {
+  const next = createDefaultWardrobeMap();
+  for (const id of RIG_CHARACTER_IDS) {
+    const src = map[id] ?? createEmptyLoadout();
+    next[id] = {
+      hat: src.hat ?? null,
+      eyewear: src.eyewear ?? null,
+      outfit: src.outfit ?? null,
+      cape: src.cape ?? null,
+      prop: src.prop ?? null,
+      swatches: { ...(src.swatches ?? {}) },
+      favoriteEmoteId: src.favoriteEmoteId ?? null,
+    };
+  }
+  return next;
+}
+
+function readRawStorage(): string | undefined {
+  try {
+    const val = storage.getString(WARDROBE_STORAGE_KEY);
+    if (typeof val === 'string') return val;
+  } catch {
+    // Fallback below if storage throws in unusual environments
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      return window.localStorage.getItem(WARDROBE_STORAGE_KEY) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function writeRawStorage(serialized: string): void {
+  try {
+    storage.set(WARDROBE_STORAGE_KEY, serialized);
+  } catch {
+    // Ignore storage quota errors
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(WARDROBE_STORAGE_KEY, serialized);
+    } catch {
+      // Ignore web storage restrictions
+    }
+  }
+}
+
+function clearRawStorage(): void {
+  try {
+    const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
+    if (typeof s.remove === 'function') s.remove(WARDROBE_STORAGE_KEY);
+    else if (typeof s.delete === 'function') s.delete(WARDROBE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.removeItem(WARDROBE_STORAGE_KEY);
+    } catch {
+      // Ignore web storage restrictions
+    }
+  }
+}
+
+function notifyListeners(map: CharacterWardrobeMap): void {
+  const snapshot = cloneMap(map);
+  listeners.forEach((fn) => {
+    try {
+      fn(snapshot);
+    } catch {
+      // Never break sibling subscribers
+    }
+  });
+}
+
+export function loadWardrobeMap(): CharacterWardrobeMap {
+  const fallback = createDefaultWardrobeMap();
+  const raw = readRawStorage();
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PersistedWardrobePayload> & Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    const source =
+      parsed.loadouts && typeof parsed.loadouts === 'object'
+        ? (parsed.loadouts as Record<string, unknown>)
+        : parsed;
+    for (const id of RIG_CHARACTER_IDS) {
+      if (source[id]) {
+        fallback[id] = normalizeLoadout(source[id]);
+      }
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveWardrobeMap(map: CharacterWardrobeMap): void {
+  const clean = cloneMap(map);
+  const payload: PersistedWardrobePayload = {
+    version: WARDROBE_STORAGE_VERSION,
+    loadouts: clean,
+  };
+  writeRawStorage(JSON.stringify(payload));
+  notifyListeners(clean);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pure Loadout Mutations                                                     */
+/* -------------------------------------------------------------------------- */
+
+export function equipCosmeticInMap(
+  map: CharacterWardrobeMap,
+  characterId: RigCharacterId,
+  slot: CosmeticSlot,
+  cosmeticId: string | null,
+  swatchId?: string | null
+): CharacterWardrobeMap {
+  const next = cloneMap(map);
+  const current = next[characterId] ?? createEmptyLoadout();
+  const cleaned = cleanId(cosmeticId);
+  const prevItem = current[slot] ?? null;
+  current[slot] = cleaned;
+
+  const swatches = { ...(current.swatches ?? {}) };
+  if (!cleaned) {
+    delete swatches[slot];
+  } else if (swatchId !== undefined) {
+    const cleanedSwatch = cleanId(swatchId);
+    if (cleanedSwatch) swatches[slot] = cleanedSwatch;
+    else delete swatches[slot];
+  } else if (prevItem !== cleaned) {
+    delete swatches[slot];
+  }
+  current.swatches = swatches;
+  next[characterId] = current;
+  return next;
+}
+
+export function setCosmeticSwatchInMap(
+  map: CharacterWardrobeMap,
+  characterId: RigCharacterId,
+  slot: CosmeticSlot,
+  swatchId: string | null
+): CharacterWardrobeMap {
+  const next = cloneMap(map);
+  const current = next[characterId] ?? createEmptyLoadout();
+  const swatches = { ...(current.swatches ?? {}) };
+  const cleaned = cleanId(swatchId);
+  if (cleaned && current[slot]) {
+    swatches[slot] = cleaned;
+  } else {
+    delete swatches[slot];
+  }
+  current.swatches = swatches;
+  next[characterId] = current;
+  return next;
+}
+
+export function setFavoriteEmoteInMap(
+  map: CharacterWardrobeMap,
+  characterId: RigCharacterId,
+  emoteId: string | null
+): CharacterWardrobeMap {
+  const next = cloneMap(map);
+  const current = next[characterId] ?? createEmptyLoadout();
+  current.favoriteEmoteId = cleanId(emoteId);
+  next[characterId] = current;
+  return next;
+}
+
+export function resetCharacterLoadoutInMap(
+  map: CharacterWardrobeMap,
+  characterId: RigCharacterId
+): CharacterWardrobeMap {
+  const next = cloneMap(map);
+  next[characterId] = createEmptyLoadout();
+  return next;
+}
+
+export function countEquippedCosmetics(loadout?: WardrobeLoadout | null): number {
+  if (!loadout) return 0;
+  let count = 0;
+  for (const slot of COSMETIC_SLOTS) {
+    if (loadout[slot]) count += 1;
+  }
+  return count;
+}
+
+export function areLoadoutsEqual(
+  a?: WardrobeLoadout | null,
+  b?: WardrobeLoadout | null
+): boolean {
+  const na = normalizeLoadout(a);
+  const nb = normalizeLoadout(b);
+  for (const slot of COSMETIC_SLOTS) {
+    if ((na[slot] ?? null) !== (nb[slot] ?? null)) return false;
+    if ((na.swatches?.[slot] ?? null) !== (nb.swatches?.[slot] ?? null)) return false;
+  }
+  return (na.favoriteEmoteId ?? null) === (nb.favoriteEmoteId ?? null);
+}
+
+/**
+ * Generates a playful, non-empty "Surprise Me!" random loadout from the free catalog.
+ * Deterministic when passed a seeded `rng` function.
+ */
+export function randomizeLoadoutForCharacter(
+  catalog: {
+    bySlot: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>>;
+    emotes?: readonly EmoteDef[];
+  },
+  rng: () => number = Math.random
+): WardrobeLoadout {
+  const pick = <T,>(arr: readonly T[]): T | null => {
+    if (!arr || arr.length === 0) return null;
+    const idx = Math.floor(Math.max(0, Math.min(0.999999, rng())) * arr.length);
+    return arr[idx] ?? null;
+  };
+
+  const loadout = createEmptyLoadout();
+  const swatches: Partial<Record<CosmeticSlot, string>> = {};
+
+  const slotChance: Record<CosmeticSlot, number> = {
+    hat: 1.0,
+    eyewear: 0.85,
+    outfit: 0.9,
+    cape: 0.65,
+    prop: 0.7,
+  };
+
+  for (const slot of COSMETIC_SLOTS) {
+    const items = catalog.bySlot[slot] ?? [];
+    if (items.length === 0) continue;
+    if (rng() <= slotChance[slot]) {
+      const chosen = pick(items);
+      if (chosen) {
+        loadout[slot] = chosen.id;
+        if (chosen.swatches && chosen.swatches.length > 0 && rng() < 0.55) {
+          const swatch = pick(chosen.swatches);
+          if (swatch) swatches[slot] = swatch.id;
+        }
+      }
+    }
+  }
+
+  // Guarantee at least 2 cosmetics if the catalog has enough slots populated
+  if (countEquippedCosmetics(loadout) < 2) {
+    for (const slot of COSMETIC_SLOTS) {
+      if (loadout[slot]) continue;
+      const chosen = pick(catalog.bySlot[slot] ?? []);
+      if (chosen) {
+        loadout[slot] = chosen.id;
+        if (countEquippedCosmetics(loadout) >= 2) break;
+      }
+    }
+  }
+
+  loadout.swatches = swatches;
+  if (catalog.emotes && catalog.emotes.length > 0) {
+    loadout.favoriteEmoteId = pick(catalog.emotes)?.id ?? null;
+  }
+  return loadout;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Lightweight Co-Op Wire Serialization                                       */
+/* -------------------------------------------------------------------------- */
+
+export type CoopWardrobeWirePayload = Partial<Record<CosmeticSlot, string>>;
+
+export function serializeLoadoutForCoop(
+  loadout?: WardrobeLoadout | null
+): CoopWardrobeWirePayload {
+  const out: CoopWardrobeWirePayload = {};
+  if (!loadout) return out;
+  for (const slot of COSMETIC_SLOTS) {
+    const id = cleanId(loadout[slot]);
+    if (id) out[slot] = id;
+  }
+  return out;
+}
+
+export function parseCoopLoadout(raw: unknown): WardrobeLoadout | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const normalized = normalizeLoadout(raw);
+  return countEquippedCosmetics(normalized) > 0 ? normalized : null;
+}
+
+/**
+ * Resolves a persisted `WardrobeLoadout` (IDs + optional swatch IDs) into
+ * `SkeletalRigRenderer`-ready `equipped` defs and `colorOverrides`.
+ */
+export function resolveLoadoutForRenderer(loadout?: WardrobeLoadout | null): {
+  equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
+  colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
+} {
+  const equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>> = {};
+  const colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>> = {};
+  if (!loadout) {
+    return { equipped, colorOverrides };
+  }
+  for (const slot of COSMETIC_SLOTS) {
+    const item = getCosmeticById(loadout[slot]);
+    if (item && item.slot === slot) {
+      equipped[slot] = item;
+      const swatchId = loadout.swatches?.[slot];
+      if (swatchId) {
+        colorOverrides[slot] = resolveCosmeticColors(item, swatchId);
+      }
+    } else {
+      equipped[slot] = null;
+    }
+  }
+  return { equipped, colorOverrides };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Imperative Storage Facade                                                  */
+/* -------------------------------------------------------------------------- */
+
+function toRigId(character: CharacterName | RigCharacterId | string): RigCharacterId | null {
+  return resolveRigCharacterId(character);
+}
+
+export const WardrobeStorage = {
+  getAll: (): CharacterWardrobeMap => loadWardrobeMap(),
+
+  get: (character: CharacterName | RigCharacterId | string): WardrobeLoadout => {
+    const id = toRigId(character);
+    if (!id) return createEmptyLoadout();
+    return loadWardrobeMap()[id] ?? createEmptyLoadout();
+  },
+
+  equip: (
+    character: CharacterName | RigCharacterId | string,
+    slot: CosmeticSlot,
+    cosmeticId: string | null,
+    swatchId?: string | null
+  ): CharacterWardrobeMap => {
+    const id = toRigId(character);
+    const current = loadWardrobeMap();
+    if (!id) return current;
+    const next = equipCosmeticInMap(current, id, slot, cosmeticId, swatchId);
+    saveWardrobeMap(next);
+    return next;
+  },
+
+  unequip: (
+    character: CharacterName | RigCharacterId | string,
+    slot: CosmeticSlot
+  ): CharacterWardrobeMap => WardrobeStorage.equip(character, slot, null),
+
+  setSwatch: (
+    character: CharacterName | RigCharacterId | string,
+    slot: CosmeticSlot,
+    swatchId: string | null
+  ): CharacterWardrobeMap => {
+    const id = toRigId(character);
+    const current = loadWardrobeMap();
+    if (!id) return current;
+    const next = setCosmeticSwatchInMap(current, id, slot, swatchId);
+    saveWardrobeMap(next);
+    return next;
+  },
+
+  setFavoriteEmote: (
+    character: CharacterName | RigCharacterId | string,
+    emoteId: string | null
+  ): CharacterWardrobeMap => {
+    const id = toRigId(character);
+    const current = loadWardrobeMap();
+    if (!id) return current;
+    const next = setFavoriteEmoteInMap(current, id, emoteId);
+    saveWardrobeMap(next);
+    return next;
+  },
+
+  setLoadout: (
+    character: CharacterName | RigCharacterId | string,
+    loadout: WardrobeLoadout
+  ): CharacterWardrobeMap => {
+    const id = toRigId(character);
+    const current = loadWardrobeMap();
+    if (!id) return current;
+    const next = cloneMap(current);
+    next[id] = normalizeLoadout(loadout);
+    saveWardrobeMap(next);
+    return next;
+  },
+
+  resetCharacter: (
+    character: CharacterName | RigCharacterId | string
+  ): CharacterWardrobeMap => {
+    const id = toRigId(character);
+    const current = loadWardrobeMap();
+    if (!id) return current;
+    const next = resetCharacterLoadoutInMap(current, id);
+    saveWardrobeMap(next);
+    return next;
+  },
+
+  resetAll: (): CharacterWardrobeMap => {
+    clearRawStorage();
+    const empty = createDefaultWardrobeMap();
+    notifyListeners(empty);
+    return empty;
+  },
+
+  subscribe: (listener: WardrobeListener): (() => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+};

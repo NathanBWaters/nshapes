@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FighterAmbientMood,
-  FighterReactionType,
+  getFighterHealthState,
   resolveFighterAmbientMood,
 } from '@/utils/fighterAnimations';
+import { resolveRigEmotion } from '@/rig/emotions';
+import type { RigEmotionId, RigReactionType } from '@/rig/types';
 
 interface UseFighterConductorOptions {
   health: number;
@@ -12,14 +14,20 @@ interface UseFighterConductorOptions {
   score?: number;
   targetScore?: number;
   isActiveRound?: boolean;
+  /** True while the enemy is winding up an attack that can be counter-parried */
+  isParryWindow?: boolean;
+  /** True when the fighter currently has a Grace / shield protection active */
+  hasShield?: boolean;
 }
 
-export type FighterConductorReactionType = FighterReactionType | 'throw';
+export type FighterConductorReactionType = RigReactionType;
 
 export interface FighterConductorReactionEvent {
   type: FighterConductorReactionType;
   id: number;
   releaseMs?: number;
+  /** Optional fine-grained gameplay emotion override (e.g. `mistake_oops` on invalid Set) */
+  emotion?: RigEmotionId;
 }
 
 interface TriggerMatchOptions {
@@ -33,16 +41,22 @@ interface TriggerMatchOptions {
   useThrow?: boolean;
   /** Dynamic cheer release delay (ms) synced to Set flight time (`[FX-23]`) */
   releaseMs?: number;
+  /** Match landed a Counter-Parry or Golden Perfect Parry */
+  isParry?: boolean;
+  isPerfectParry?: boolean;
 }
 
 interface TriggerMistakeOptions {
   /** Mistake damage was prevented by a Grace / Second Chance */
   savedByGrace?: boolean;
+  /** True when triggered by an invalid Set tap (shows `mistake_oops` while keeping `'pain'` FX) */
+  isInvalidSet?: boolean;
 }
 
 /**
- * Coordinates the live fighter's ambient mood, streak counter, automatic HP-delta
- * reactions (e.g. bomb/enemy tick damage or passive healing), and discrete match/mistake events.
+ * Coordinates the live fighter's ambient mood, rich 23-state gameplay emotion, streak counter,
+ * automatic HP-delta reactions (e.g. bomb/enemy tick damage or passive healing), and discrete
+ * match/mistake/parry/block events.
  */
 export function useFighterConductor({
   health,
@@ -51,6 +65,8 @@ export function useFighterConductor({
   score = 0,
   targetScore = 0,
   isActiveRound = true,
+  isParryWindow = false,
+  hasShield = false,
 }: UseFighterConductorOptions) {
   const [reaction, setReaction] = useState<FighterConductorReactionEvent | null>(null);
   const [selectedCount, setSelectedCount] = useState<number>(0);
@@ -63,14 +79,19 @@ export function useFighterConductor({
   const streakRef = useRef<number>(0);
 
   const fireReaction = useCallback(
-    (type: FighterConductorReactionType, meta?: { releaseMs?: number }) => {
+    (
+      type: FighterConductorReactionType,
+      meta?: { releaseMs?: number; emotion?: RigEmotionId }
+    ) => {
       reactionCounterRef.current += 1;
       lastManualReactionAtRef.current = Date.now();
-      setReaction(
-        meta?.releaseMs !== undefined
-          ? { type, id: reactionCounterRef.current, releaseMs: meta.releaseMs }
-          : { type, id: reactionCounterRef.current }
-      );
+      const event: FighterConductorReactionEvent = {
+        type,
+        id: reactionCounterRef.current,
+      };
+      if (meta?.releaseMs !== undefined) event.releaseMs = meta.releaseMs;
+      if (meta?.emotion !== undefined) event.emotion = meta.emotion;
+      setReaction(event);
     },
     []
   );
@@ -89,11 +110,11 @@ export function useFighterConductor({
       streakRef.current = 0;
       setStreak(0);
       if (elapsedSinceManual > 120) {
-        fireReaction('pain');
+        fireReaction('pain', { emotion: 'pain_wince' });
       }
     } else if (health > prev) {
       if (elapsedSinceManual > 120) {
-        fireReaction('heal');
+        fireReaction('heal', { emotion: 'heal_bliss' });
       }
     }
   }, [health, isActiveRound, fireReaction]);
@@ -108,17 +129,26 @@ export function useFighterConductor({
       // Every Set gets the same cheer (a hop released when the Set lands); a streak only
       // makes it higher (the avatar reads `streak`), and what a big Set sets off celebrates
       // on its own when it lands. The full spin is kept for the 5-pets easter egg.
-      if (opts.didHeal) {
-        fireReaction('heal');
+      if (opts.isPerfectParry) {
+        fireReaction('perfect_parry', { emotion: 'counter_parry', releaseMs: opts.releaseMs });
+      } else if (opts.isParry) {
+        fireReaction('parry', { emotion: 'counter_parry', releaseMs: opts.releaseMs });
+      } else if (opts.didHeal) {
+        fireReaction('heal', { emotion: 'heal_bliss' });
       } else if (opts.isGraceMatch) {
         // Near-miss saved by Grace!
-        fireReaction('relief');
+        fireReaction('relief', { emotion: 'grace_relief' });
       } else if (opts.useThrow && !opts.isMegaMatch && nextStreak < 3) {
         // [FX-09]: Dedicated directional Set-launch throw lunge on normal Sets;
         // streaks >= 3 & mega-matches celebrate with an impact-synced cheer hop ([FX-23]).
-        fireReaction('throw');
+        fireReaction('throw', { emotion: 'attack_fierce' });
       } else {
-        fireReaction('joy', opts.releaseMs !== undefined ? { releaseMs: opts.releaseMs } : undefined);
+        fireReaction(
+          'joy',
+          opts.releaseMs !== undefined
+            ? { releaseMs: opts.releaseMs, emotion: nextStreak >= 3 ? 'fired_up' : 'ecstatic_joy' }
+            : { emotion: nextStreak >= 3 ? 'fired_up' : 'ecstatic_joy' }
+        );
       }
     },
     [fireReaction]
@@ -131,25 +161,47 @@ export function useFighterConductor({
       setIsBoardIdle(false);
 
       if (opts.savedByGrace) {
-        fireReaction('relief');
+        fireReaction('relief', { emotion: 'grace_relief' });
+      } else if (opts.isInvalidSet === false) {
+        fireReaction('pain', { emotion: 'pain_wince' });
       } else {
-        fireReaction('pain');
+        // Preserve `'pain'` reaction type & FX overlay for backward compatibility while
+        // giving SkeletalRigRenderer the distinct wide-eyed `mistake_oops` expression!
+        fireReaction('pain', { emotion: 'mistake_oops' });
       }
     },
     [fireReaction]
   );
 
+  const triggerParry = useCallback(
+    (perfect = false) => {
+      setIsBoardIdle(false);
+      fireReaction(perfect ? 'perfect_parry' : 'parry', { emotion: 'counter_parry' });
+    },
+    [fireReaction]
+  );
+
+  const triggerBlock = useCallback(() => {
+    setIsBoardIdle(false);
+    fireReaction('block', { emotion: 'shield_block' });
+  }, [fireReaction]);
+
+  const triggerConfident = useCallback(() => {
+    setIsBoardIdle(false);
+    fireReaction('confident', { emotion: 'confident' });
+  }, [fireReaction]);
+
   const triggerPowerup = useCallback(() => {
-    fireReaction('powerup');
+    fireReaction('powerup', { emotion: 'powerup_hype' });
   }, [fireReaction]);
 
   const triggerHint = useCallback(() => {
     setIsBoardIdle(false);
-    fireReaction('hint');
+    fireReaction('hint', { emotion: 'aha_hint' });
   }, [fireReaction]);
 
   const triggerHeal = useCallback(() => {
-    fireReaction('heal');
+    fireReaction('heal', { emotion: 'heal_bliss' });
   }, [fireReaction]);
 
   const triggerEntrance = useCallback(() => {
@@ -157,7 +209,7 @@ export function useFighterConductor({
     setStreak(0);
     setSelectedCount(0);
     setIsBoardIdle(false);
-    fireReaction('entrance');
+    fireReaction('entrance', { emotion: 'confident' });
   }, [fireReaction]);
 
   const handleSelectedCountChange = useCallback((count: number) => {
@@ -181,16 +233,37 @@ export function useFighterConductor({
     [health, remainingTime, score, targetScore, selectedCount, streak, isBoardIdle]
   );
 
+  const healthState = useMemo(
+    () => getFighterHealthState(health, maxHealth),
+    [health, maxHealth]
+  );
+
+  const emotion: RigEmotionId = useMemo(
+    () =>
+      resolveRigEmotion({
+        healthState,
+        mood,
+        streak,
+        isParryWindow,
+        hasShield,
+      }),
+    [healthState, mood, streak, isParryWindow, hasShield]
+  );
+
   return useMemo(
     () => ({
       reaction,
       mood,
+      emotion,
       streak,
       setSelectedCount: handleSelectedCountChange,
       setIsBoardIdle,
       triggerReaction: fireReaction,
       triggerMatch,
       triggerMistake,
+      triggerParry,
+      triggerBlock,
+      triggerConfident,
       triggerPowerup,
       triggerHint,
       triggerHeal,
@@ -199,11 +272,15 @@ export function useFighterConductor({
     [
       reaction,
       mood,
+      emotion,
       streak,
       handleSelectedCountChange,
       fireReaction,
       triggerMatch,
       triggerMistake,
+      triggerParry,
+      triggerBlock,
+      triggerConfident,
       triggerPowerup,
       triggerHint,
       triggerHeal,

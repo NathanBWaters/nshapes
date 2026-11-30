@@ -113,6 +113,8 @@ import { FighterPassivesList, SynergySummaryChips } from './SharedCards';
 import { companionVoice } from '../coach';
 import { Btn, CoinPill, INK, PopIn, TONE } from './ui';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { useWardrobe } from '@/context/WardrobeContext';
+import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -202,6 +204,7 @@ const Camp: React.FC<Props> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const { openStyleStore, getLoadout } = useWardrobe();
   /** The open section; null is the menu */
   const [tab, setTab] = useState<CampTab | null>(initialTab ?? null);
   /** Deep-linked bounty ID from WeaponExplainer's locked evolution card */
@@ -799,6 +802,34 @@ const Camp: React.FC<Props> = ({
               );
             })}
 
+            <TouchableOpacity
+              testID="camp-open-style-store"
+              onPress={() => {
+                sfx('confirm');
+                openStyleStore(save.selectedFighter);
+              }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Open Free Style Store for ${save.selectedFighter}`}
+              style={[st.menuRow, st.styleStoreRow]}
+            >
+              <View style={[st.menuIcon, st.styleStoreIcon]}>
+                <Icon name="delapouite/jester-hat" size={28} color={INK} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <View style={st.styleTitleRow}>
+                  <Text style={st.menuTitle}>Style Store</Text>
+                  <View style={st.freePill}>
+                    <Text style={st.freePillText}>FREE</Text>
+                  </View>
+                </View>
+                <Text style={st.menuSub} numberOfLines={2}>
+                  Hats, shades, outfits, capes &amp; emotes for all 6 fighters
+                </Text>
+              </View>
+              <Text style={st.menuChevron}>›</Text>
+            </TouchableOpacity>
+
             {lockedSections.length > 0 && (
               <View style={st.lockedFooter}>
                 <Text style={st.lockedFooterTitle}>UNLOCKS AS YOU PLAY</Text>
@@ -935,16 +966,36 @@ const Camp: React.FC<Props> = ({
                     {unlocked && (
                       <>
                         <FighterPassivesList fighter={f.name} itemTestIdPrefix="camp-passive" />
-                        <TouchableOpacity
-                          testID={`camp-open-tree-${f.name}`}
-                          onPress={() => { sfx('confirm'); fireFighterReaction(f.name, 'powerup'); openSkillTree(f.name); }}
-                          style={st.treeBtn}
-                          activeOpacity={0.85}
-                        >
-                          <Icon name="lorc/tree-branch" size={16} color={INK} />
-                          <Text style={st.treeBtnText}>Skill tree</Text>
-                          <Text style={st.treeBtnSub}>{`${availableStars(save, f.name)}★ left`}{spent > 0 ? ` · ${spent}★ spent` : ''}</Text>
-                        </TouchableOpacity>
+                        <View style={st.fighterActionRow}>
+                          <TouchableOpacity
+                            testID={`camp-open-tree-${f.name}`}
+                            onPress={() => { sfx('confirm'); fireFighterReaction(f.name, 'powerup'); openSkillTree(f.name); }}
+                            style={[st.treeBtn, { flex: 1 }]}
+                            activeOpacity={0.85}
+                          >
+                            <Icon name="lorc/tree-branch" size={16} color={INK} />
+                            <Text style={st.treeBtnText}>Skill tree</Text>
+                            <Text style={st.treeBtnSub}>{`${availableStars(save, f.name)}★ left`}{spent > 0 ? ` · ${spent}★ spent` : ''}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            testID={`camp-style-${f.name}`}
+                            onPress={() => { sfx('click'); openStyleStore(f.name); }}
+                            style={st.styleBtn}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open Free Style Store for ${f.name}`}
+                          >
+                            <Icon name="delapouite/jester-hat" size={16} color={INK} />
+                            <Text style={st.styleBtnText}>Style</Text>
+                            <View style={st.freePill}>
+                              <Text style={st.freePillText}>
+                                {countEquippedCosmetics(getLoadout(f.name)) > 0
+                                  ? `${countEquippedCosmetics(getLoadout(f.name))}`
+                                  : 'FREE'}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        </View>
                       </>
                     )}
                   </View>
@@ -1790,6 +1841,14 @@ const st = StyleSheet.create({
   treeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
   treeBtnText: { fontWeight: '900', fontSize: 13, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
   treeBtnSub: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75 },
+  fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, flexWrap: 'wrap' },
+  styleBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.ivoryCard, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
+  styleBtnText: { fontWeight: '900', fontSize: 12.5, color: INK, letterSpacing: 0.6, textTransform: 'uppercase' },
+  styleStoreRow: { backgroundColor: '#FFFBEB', borderColor: INK },
+  styleStoreIcon: { backgroundColor: COLORS.actionYellow },
+  styleTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  freePill: { backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
+  freePillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: COLORS.actionYellow },
   maxed: { fontWeight: '900', color: COLORS.logicTeal, letterSpacing: 1, fontSize: 12 },
   nextTier: { fontSize: 11, color: TONE.upside, fontWeight: '700' },
   slotLine: { color: TONE.onDusk, fontSize: 12, fontWeight: '700' },

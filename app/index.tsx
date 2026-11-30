@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import Game from "@/components/Game";
+import { useWardrobe } from "@/context/WardrobeContext";
 import { COLORS } from "@/utils/colors";
 import { FIGHTERS } from "@/adventure/data/fighters";
 import { LEVELS } from "@/adventure/data/levels";
@@ -32,7 +33,18 @@ export default function Home() {
     coop?: string;
     coopServer?: string;
     coopserver?: string;
+    style?: string;
   }>();
+  const { openStyleStore } = useWardrobe();
+  const openedStyleFromUrlRef = useRef(false);
+
+  const rawStyle = firstParam(params.style)?.trim();
+  useEffect(() => {
+    if (!rawStyle || rawStyle === '0' || rawStyle.toLowerCase() === 'false') return;
+    if (openedStyleFromUrlRef.current) return;
+    openedStyleFromUrlRef.current = true;
+    openStyleStore(rawStyle === '1' || rawStyle.toLowerCase() === 'true' ? undefined : rawStyle);
+  }, [rawStyle, openStyleStore]);
 
   const isAutoPlayer = firstParam(params.autoplayer) === 'true';
   const rawLabs = firstParam(params.labs)?.toLowerCase();

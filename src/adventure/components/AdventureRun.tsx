@@ -615,6 +615,9 @@ const AdventureRun: React.FC<Props> = ({
   const hasHearts = run.hearts !== null && run.maxHearts !== null && run.maxHearts > 0;
   const fighterHealth = hasHearts ? run.hearts! : (run.status === 'lost' ? 0 : 3);
   const fighterMaxHealth = hasHearts ? run.maxHearts! : 3;
+  const isParryWindup = run.parry?.phase === 'windup';
+  const hasShieldBuffer =
+    run.stats.graces > 0 || run.passive.thickHideLeft > 0 || run.freeMistakesLeft > 0;
   const conductor = useFighterConductor({
     health: fighterHealth,
     maxHealth: fighterMaxHealth,
@@ -622,6 +625,8 @@ const AdventureRun: React.FC<Props> = ({
     score: run.foeMaxHp - run.foeHp,
     targetScore: run.foeMaxHp,
     isActiveRound: playing,
+    isParryWindow: isParryWindup,
+    hasShield: hasShieldBuffer,
   });
   const fighterMood = run.status === 'won' ? 'victory' : run.status === 'lost' || run.caged ? 'defeat' : conductor.mood;
 
@@ -697,12 +702,20 @@ const AdventureRun: React.FC<Props> = ({
       triggerCombatShake(shakeKind, stageWidthRef.current);
     }
     if (tier === 3 && effects && !reducedMotion && runRef.current.status === 'playing') setMegaFlash(f => f + 1);
-    switch (row.fighter) {
-      case 'ecstatic': conductor.triggerReaction('ecstatic'); break;
-      case 'pain': conductor.triggerReaction('pain'); break;
-      case 'heal': conductor.triggerHeal(); break;
-      case 'powerup': conductor.triggerPowerup(); break;
-      case 'entrance': triggerEntrance(); break;
+    if (evType === 'parry' || evType === 'perfect_parry') {
+      conductor.triggerParry(evType === 'perfect_parry');
+    } else if (evType === 'thick_hide' || evType === 'free_mistake') {
+      conductor.triggerBlock();
+    } else if (evType === 'hurt' || evType === 'foe_strike') {
+      conductor.triggerReaction('pain', { emotion: 'pain_wince' });
+    } else {
+      switch (row.fighter) {
+        case 'ecstatic': conductor.triggerReaction('ecstatic'); break;
+        case 'pain': conductor.triggerReaction('pain', { emotion: 'pain_wince' }); break;
+        case 'heal': conductor.triggerHeal(); break;
+        case 'powerup': conductor.triggerPowerup(); break;
+        case 'entrance': triggerEntrance(); break;
+      }
     }
     switch (row.enemy) {
       case 'criticalHit':
@@ -1167,7 +1180,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [dispatch, triggerMatch, later]);
 
   const handleInvalid = useCallback((cards: Card[]) => {
-    triggerMistake();
+    triggerMistake({ isInvalidSet: true });
     triggerEnemyReaction('taunt');
     setMistakeNote(explainInvalidPick(cards, runRef.current.attributes, runRef.current.fighter, getColorblindMode()));
     setMistakeCards(cards);
@@ -1678,7 +1691,7 @@ const AdventureRun: React.FC<Props> = ({
   const handleSacrifice = useCallback(() => {
     if (!canSacrifice) return;
     sfx('hit');
-    triggerMistake();
+    triggerMistake({ isInvalidSet: false });
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
@@ -2314,6 +2327,8 @@ const AdventureRun: React.FC<Props> = ({
                       mood={fighterMood}
                       reaction={conductor.reaction}
                       streak={conductor.streak}
+                      isParryWindow={isParryWindup}
+                      hasShield={hasShieldBuffer}
                       cheerReleaseMs={leadImpactMs}
                       animate={appActive}
                       quiet={!effects}
@@ -2342,6 +2357,7 @@ const AdventureRun: React.FC<Props> = ({
                   allyRescueNeeded={coopSession.state.allyRescueNeeded}
                   allyConnected={coopSession.state.allyConnected}
                   allyCombo={coopSession.state.allyCombo}
+                  allyWardrobe={coopSession.state.allyWardrobe}
                   allyReaction={allyReaction}
                   heroSize={fighterSize}
                   compact={compactStage}

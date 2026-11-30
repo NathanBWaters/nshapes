@@ -606,9 +606,32 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       view.unmount();
     });
 
-    it('(c) mounts dual-layer single-texture crossfade with unique fighter-sprite-atlas testID and SPRITE_TX blend matrix', () => {
-      const view = render(
+    it('(c) mounts dual-layer single-texture crossfade on FighterSpriteRig and renders FighterAvatar via SkeletalRigRenderer', () => {
+      const clockMs = { value: 0 } as unknown as SharedValue<number>;
+      const idleSec = { value: 0 } as unknown as SharedValue<number>;
+      const painHitstop = { value: HIT.holdMs } as unknown as SharedValue<number>;
+
+      // Live FighterAvatar now renders the 2D vector SkeletalRigRenderer cleanly
+      const avatarView = render(
         <FighterAvatar character="Orange Tabby" size={80} mood="idle" animate={true} />
+      );
+      expect(avatarView.getByTestId('fighter-skeletal-rig')).toBeTruthy();
+      avatarView.unmount();
+
+      // FighterSpriteRig preserves dual-layer single-texture crossfade & SPRITE_TX blend matrix
+      const view = render(
+        <FighterSpriteRig
+          characterName="Orange Tabby"
+          size={80}
+          mood="idle"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={0}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
       );
       expect(view.getByTestId('fighter-sprite-viewport')).toBeTruthy();
       expect(view.getAllByTestId('fighter-sprite-atlas')).toHaveLength(1);
@@ -620,7 +643,18 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       // Smooth 64ms mood blend on idle -> anticipation
       mockWithTiming.mockClear();
       view.rerender(
-        <FighterAvatar character="Orange Tabby" size={80} mood="anticipation" animate={true} />
+        <FighterSpriteRig
+          characterName="Orange Tabby"
+          size={80}
+          mood="anticipation"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={0}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
       );
       expect(
         mockWithTiming.mock.calls.some(
@@ -631,7 +665,18 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       // Smooth 96ms sleepy bridge blend on anticipation -> sleepy
       mockWithTiming.mockClear();
       view.rerender(
-        <FighterAvatar character="Orange Tabby" size={80} mood="sleepy" animate={true} />
+        <FighterSpriteRig
+          characterName="Orange Tabby"
+          size={80}
+          mood="sleepy"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={0}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
       );
       expect(
         mockWithTiming.mock.calls.some(
@@ -642,11 +687,16 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       // 0ms Sakurai snap on pain (no 64/96ms crossfade blur on combat impacts)
       mockWithTiming.mockClear();
       view.rerender(
-        <FighterAvatar
-          character="Orange Tabby"
+        <FighterSpriteRig
+          characterName="Orange Tabby"
           size={80}
           mood="idle"
-          reaction={{ type: 'pain', id: 1 }}
+          healthState="pristine"
+          activeReaction="pain"
+          reactionKey={1}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
           animate={true}
         />
       );
@@ -662,7 +712,19 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
 
       // Silhouette mode keeps unique fighter-sprite-atlas without secondary crossfade layer
       const sil = render(
-        <FighterAvatar character="Orange Tabby" size={64} silhouette animate={false} />
+        <FighterSpriteRig
+          characterName="Orange Tabby"
+          size={64}
+          mood="idle"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={0}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          silhouette
+          animate={false}
+        />
       );
       expect(sil.getByTestId('fighter-sprite-silhouette')).toBeTruthy();
       expect(sil.getAllByTestId('fighter-sprite-atlas')).toHaveLength(1);
@@ -672,11 +734,33 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       // Reduced motion uses calm ACCESSIBLE.fadeMs crossfades (zero strobe!)
       mockReducedMotion = true;
       const rm = render(
-        <FighterAvatar character="Orange Tabby" size={80} mood="idle" animate={true} />
+        <FighterSpriteRig
+          characterName="Orange Tabby"
+          size={80}
+          mood="idle"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={0}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
       );
       mockWithTiming.mockClear();
       rm.rerender(
-        <FighterAvatar character="Orange Tabby" size={80} mood="sleepy" animate={true} />
+        <FighterSpriteRig
+          characterName="Orange Tabby"
+          size={80}
+          mood="sleepy"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={0}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
       );
       expect(
         mockWithTiming.mock.calls.some(
@@ -741,14 +825,13 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       hook.unmount();
     });
 
-    it('(e) runs lightweight sprite loop with 0 active frame loops and halts immediately on background or reduced motion', () => {
+    it('(e) runs lightweight skeletal loop with 0 active frame loops and halts immediately on background or reduced motion', () => {
       mockFrameCallbackCalls = [];
       mockWithRepeat.mockClear();
       const lw = render(
         <FighterAvatar character="Orange Tabby" size={74} mood="idle" lightweight animate={true} />
       );
-      expect(lw.getByTestId('fighter-sprite-viewport')).toBeTruthy();
-      expect(lw.getByTestId('fighter-sprite-atlas')).toBeTruthy();
+      expect(lw.getByTestId('fighter-skeletal-rig')).toBeTruthy();
       expect(mockFrameCallbackCalls.every((active) => active === false)).toBe(true);
       expect(mockWithRepeat).toHaveBeenCalledTimes(1);
 
@@ -765,14 +848,14 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       lw.unmount();
       expect(mockCancelAnimation).toHaveBeenCalled();
 
-      // Backgrounding immediately halts sprite loop without starting a new withRepeat
+      // Backgrounding immediately halts lightweight loop without starting a new withRepeat
       mockWithRepeat.mockClear();
       mockFrameCallbackCalls = [];
       mockAppActive = false;
       const bgView = render(
         <FighterAvatar character="Sly Fox" size={64} mood="idle" lightweight animate={true} />
       );
-      expect(bgView.getByTestId('fighter-sprite-atlas')).toBeTruthy();
+      expect(bgView.getByTestId('fighter-skeletal-rig')).toBeTruthy();
       expect(mockFrameCallbackCalls.every((active) => active === false)).toBe(true);
       expect(mockWithRepeat).not.toHaveBeenCalled();
       bgView.unmount();
@@ -785,7 +868,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       const rmView = render(
         <FighterAvatar character="Pelican" size={64} mood="idle" lightweight animate={true} />
       );
-      expect(rmView.getByTestId('fighter-sprite-atlas')).toBeTruthy();
+      expect(rmView.getByTestId('fighter-skeletal-rig')).toBeTruthy();
       expect(mockFrameCallbackCalls.every((active) => active === false)).toBe(true);
       expect(mockWithRepeat).not.toHaveBeenCalled();
       rmView.unmount();
