@@ -29,6 +29,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
+import { parseCoopLoadout, type CoopWardrobeWirePayload } from '@/rig/wardrobeStore';
 import type { CoopCombatGiftKind } from '../types';
 import { Heart, INK } from './ui';
 
@@ -42,6 +43,8 @@ export interface CoopAllyHudProps {
   allyRescueNeeded?: number;
   allyConnected: boolean;
   allyCombo: number;
+  /** Optional synced cosmetic IDs worn by the remote co-op ally */
+  allyWardrobe?: CoopWardrobeWirePayload | null;
   /** Live reaction pulse triggered on ally hit / cross-parry / rescue / emote */
   allyReaction?: FighterAvatarReactionEvent | null;
   /** Size (px) of the local hero's avatar so the ally scales proportionally beside them */
@@ -71,6 +74,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   allyRescueNeeded = 3,
   allyConnected,
   allyCombo,
+  allyWardrobe = null,
   allyReaction = null,
   heroSize,
   compact = false,
@@ -144,6 +148,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
           maxHealth={safeMaxHearts}
           mood={allyMood}
           reaction={allyReaction}
+          loadoutOverride={parseCoopLoadout(allyWardrobe)}
           animate={appActive && !ended}
           lightweight={compact}
           quiet={!effects}

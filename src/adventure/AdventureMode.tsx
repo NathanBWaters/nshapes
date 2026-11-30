@@ -76,6 +76,15 @@ import StoryIntro from './components/StoryIntro';
 import StoryEndingModal from './components/StoryEndingModal';
 import { starsLandedMs } from './components/ui';
 import { useSpotlightOptional } from '@/spotlight';
+import { submitSocialRun } from '@/social/client';
+import { applyCopiedBuild } from '@/social/copyBuild';
+import { buildAdventureSubmitRequest } from '@/social/pace';
+import {
+  adventureLeaderboardScope,
+  type PaceTracePoint,
+  type SocialLeaderboardEntry,
+  type SubmitRunResponse,
+} from '@/social/protocol';
 
 type SandboxReturn =
   | { kind: 'camp'; tab?: CampTab; returnLevelId?: string }
@@ -98,6 +107,8 @@ type Screen =
       recordAt: number;
       funRating: FunRating | null;
       funTags: FunTag[];
+      socialResult?: SubmitRunResponse | null;
+      recording?: FightTape['recording'] | null;
     }
   | { kind: 'camp'; tab?: CampTab; returnLevelId?: string; highlightBountyId?: string }
   | { kind: 'guide' };
@@ -152,6 +163,16 @@ interface Props {
   hostTransition?: boolean;
   /** Dev (/dev/adventure?seed=4242): deterministic fight seed when devLevelId is used */
   devSeed?: number;
+  /** Optional rival pace trace for explicit "Challenge [Friend]" runs */
+  challengeRival?: {
+    replayId: string;
+    displayName: string;
+    paceTrace: readonly PaceTracePoint[];
+  } | null;
+  socialServerBaseUrl?: string | null;
+  onOpenLeaderboard?: (scope?: string) => void;
+  onWatchReplayId?: (replayId: string) => void;
+  onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
 
 const AdventureMode: React.FC<Props> = ({
@@ -165,6 +186,11 @@ const AdventureMode: React.FC<Props> = ({
   devLevelId,
   devSeed,
   hostTransition = false,
+  challengeRival,
+  socialServerBaseUrl,
+  onOpenLeaderboard,
+  onWatchReplayId,
+  onChallengeEntry,
 }) => {
   const [save, setSaveState] = useState<AdventureSave>(() => initialSave ?? loadAdventureSave());
   const saveRef = useRef(save);
@@ -410,7 +436,7 @@ const AdventureMode: React.FC<Props> = ({
     bestDpm: number | null,
     fightId: string,
     at: number,
-    opts?: { triggerEnding?: boolean }
+    opts?: { triggerEnding?: boolean; recording?: FightTape['recording'] | null }
   ) => {
     const triggerEnding = Boolean(opts?.triggerEnding);
     setScreen({
@@ -424,6 +450,8 @@ const AdventureMode: React.FC<Props> = ({
       recordAt: at,
       funRating: null,
       funTags: [],
+      socialResult: null,
+      recording: opts?.recording ?? null,
     }, () => {
       const epoch = navEpochRef.current;
       if (result.unlocks.length > 0) {
@@ -466,7 +494,30 @@ const AdventureMode: React.FC<Props> = ({
     remember(record);
     stageAdventureFight(level, run, record, tape, { fightId, afterSave: result.save });
     const triggerEnding = level.id === '5-5' && stars >= 1 && !before.endingSeen;
-    showResults(level, run, stars, result, bestDpm, fightId, at, { triggerEnding });
+    showResults(level, run, stars, result, bestDpm, fightId, at, {
+      triggerEnding,
+      recording: tape.recording,
+    });
+
+    // Submit finished non-practice fight to SocialHub in background for Leaderboards, Replays & Rival Head-to-Head
+    if (!level.rules.sandbox && !devResult) {
+      const submitReq = buildAdventureSubmitRequest({
+        level,
+        run,
+        save: before,
+        stars,
+        recording: tape.recording,
+        challengedReplayId: challengeRival?.replayId,
+      });
+      void submitSocialRun(submitReq, { serverBaseUrl: socialServerBaseUrl }).then(res => {
+        if (!res.ok) return;
+        setScreenNow(curr =>
+          curr.kind === 'results' && curr.fightId === fightId
+            ? { ...curr, socialResult: res.data }
+            : curr
+        );
+      });
+    }
   };
 
   /** [OB-13] Record a defeat once when DefeatOverlay mounts over the paused board (1 wide fight_ended event!). */
@@ -738,6 +789,7 @@ const AdventureMode: React.FC<Props> = ({
         effects={save.effectsOn && !reducedMotion}
         // A device that asks for reduced motion keeps effects off
         onToggleEffects={reducedMotion ? undefined : () => setSave(s => ({ ...s, effectsOn: !s.effectsOn }))}
+        challengeRival={challengeRival}
       />
     );
   } else if (screen.kind === 'results') {
@@ -757,6 +809,23 @@ const AdventureMode: React.FC<Props> = ({
         funTags={screen.funTags}
         onRateFun={handleResultsRateFun}
         onReplayOpened={() => markReplayOpened(screen.fightId)}
+        socialResult={screen.socialResult ?? null}
+        socialServerBaseUrl={socialServerBaseUrl}
+        onOpenLeaderboard={onOpenLeaderboard ? () => onOpenLeaderboard(adventureLeaderboardScope(level.id)) : undefined}
+        onWatchRival={onWatchReplayId}
+        onCopyRivalBuild={
+          screen.socialResult?.rival
+            ? () => {
+                const res = applyCopiedBuild(saveRef.current, screen.socialResult!.rival!.entry.build);
+                setSave(res.save);
+              }
+            : undefined
+        }
+        onRematchRival={
+          screen.socialResult?.rival && onChallengeEntry
+            ? () => onChallengeEntry(screen.socialResult!.rival!.entry)
+            : undefined
+        }
         onRetry={() => { commitAdventureFight('results_retry'); startRun(level, { isRetry: true }); }}
         onWatchEnding={level.id === '5-5' ? () => setOverlay({ kind: 'ending' }) : undefined}
         onNext={() => {

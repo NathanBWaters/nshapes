@@ -1629,9 +1629,23 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     N(c, 'bell', 7, 6, c.g * 2, 0.55, 0.78);
   },
   coinRoll: c => {
-    const n = Math.max(3, Math.min(20, c.amount));
-    for (let i = 0; i < n; i++) rung(c, Math.floor((i / n) * 12), 6, dtS(c, i * 0.045), 0.1, 0.46, i % 2 ? 0.4 : -0.4);
-    N(c, 'bell', 7, 6, dtS(c, n * 0.045), 0.6, 0.82);
+    const n = Math.max(4, Math.min(20, c.amount));
+    for (let i = 0; i < n; i++) {
+      const step = Math.floor((i / n) * 14);
+      const tOff = dtS(c, i * 0.045);
+      rung(c, step, 6, tOff, 0.11, 0.54, i % 2 ? 0.45 : -0.45);
+      // Subtle crisp metallic coin clink harmonic every other tick
+      if (i % 2 === 0) {
+        N(c, 'bell', step % 7, 7, tOff + dtS(c, 0.008), 0.08, 0.32, i % 4 ? 0.3 : -0.3);
+      }
+    }
+    // Triumphant register ka-ching! closing double-bell + warm coin-bag thud
+    const end = dtS(c, n * 0.045);
+    D(c, 'tick', end, 0.85);
+    D(c, 'thud', end, 0.48);
+    N(c, 'bell', 4, 6, end, 0.35, 0.78, -0.25);
+    N(c, 'bell', 7, 6, end + dtS(c, 0.055), 0.65, 0.9, 0.25);
+    N(c, 'bell', 11, 6, end + dtS(c, 0.09), 0.55, 0.58);
   },
   fetch: c => {
     N(c, 'pizz', 4, 4, 0, 0.14, 0.78);

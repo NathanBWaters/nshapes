@@ -3,8 +3,8 @@
  * then the coins count out; unlocks wait for their reveal.
  * The choreography lives in ResultsMotion.tsx (review: docs/motion/reviews/results-payout.md).
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
@@ -30,7 +30,14 @@ import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from
 import CompanionBubble from './CompanionBubble';
 import { explainStarBreakdown } from '../engine/challenges';
 import { Btn, INK, starLandMs, starPopDelayMs, StarRow, TONE } from './ui';
-import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, CountingCoinPill, FadeAt, FIGHTER_CHEER_LAG_MS, missesShownMs, ResultsCard, ResultStars, revealPayoutMs, rowTurnMs, sealLandMs, TICK_LAG_MS, TickAt, TurnOver, VictorySeal, VictorySunburst } from './ResultsMotion';
+import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, HeroCoinVault, missesShownMs, ResultsCard, ResultStars, revealPayoutMs, rowTurnMs, ScoreTilePop, sealLandMs, TICK_LAG_MS, TickAt, TurnOver, VictorySeal, VictorySunburst } from './ResultsMotion';
+import { buildAdventureShareUrl } from '../dailySeed';
+import { SocialProfileStorage } from '@/social/profile';
+import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
+import { formatClearTime, type SubmitRunResponse } from '@/social/protocol';
+import { shareRunResult } from '@/social/share';
+import { captureHighlightVideo, isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks, describeUnlock } from './rewards';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
@@ -61,6 +68,13 @@ interface Props {
   onCamp: (tab?: 'fighters' | 'workshop' | 'armory' | 'bounties') => void;
   /** Optional replay trigger for the 5-5 Hydra ending ceremony ([OB-20]) */
   onWatchEnding?: () => void;
+  /** Optional SocialHub submission response (replayId, ranks, Rival Head-to-Head). */
+  socialResult?: SubmitRunResponse | null;
+  socialServerBaseUrl?: string | null;
+  onOpenLeaderboard?: () => void;
+  onWatchRival?: (replayId: string) => void;
+  onCopyRivalBuild?: () => void;
+  onRematchRival?: () => void;
 }
 
 const LevelResults: React.FC<Props> = ({
@@ -81,10 +95,21 @@ const LevelResults: React.FC<Props> = ({
   onMap,
   onCamp,
   onWatchEnding,
+  socialResult = null,
+  socialServerBaseUrl,
+  onOpenLeaderboard,
+  onWatchRival,
+  onCopyRivalBuild,
+  onRematchRival,
 }) => {
   const insets = useSafeAreaInsets();
   const colorblind = useColorblind();
   const [replayOpen, setReplayOpen] = useState(false);
+  const [skipAnim, setSkipAnim] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [savingVideo, setSavingVideo] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
   const biome = getBiome(level.biome);
   /** A practice fight has no result: the player simply left */
   const practice = !!level.rules.sandbox;
@@ -115,7 +140,7 @@ const LevelResults: React.FC<Props> = ({
   const title = callout.headline;
   const rankSeal = callout.rankSeal;
 
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion() || skipAnim;
   const revealedFirst = React.useRef(unlocksRevealed);
   useEffect(() => {
     if (reduced) {
@@ -147,9 +172,73 @@ const LevelResults: React.FC<Props> = ({
   }, [stars]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const totalCoins = result.starCoins + result.coinsBanked + result.bountyCoins;
-  const showBank = result.save.coinsUnlocked && totalCoins > 0;
+  const showBank = (result.save.coinsUnlocked || result.starCoins > 0) && totalCoins > 0;
   const coinsCount = showBank && !practice && !reduced;
   const rollAmount = coinRollAmount(totalCoins);
+  const coinBreakdownText = useMemo(() => {
+    const parts: string[] = [];
+    if (result.granted.length > 0) {
+      parts.push(result.granted.map(g => `${'★'.repeat(g.star)} +${g.reward.coins}`).join(' · '));
+    }
+    if (result.coinsBanked > 0) parts.push(`Drops +${result.coinsBanked}`);
+    if (result.bountyCoins > 0) parts.push(`Bounties +${result.bountyCoins}`);
+    return parts.join(' · ');
+  }, [result.granted, result.coinsBanked, result.bountyCoins]);
+
+  const clearMs = Math.max(100, Math.round(run.elapsedMs));
+  const selfTrace = useMemo(() => extractPaceTrace(run), [run]);
+  const selfProfile = useMemo(() => SocialProfileStorage.load(), []);
+  const scoreRevealDelayMs = useMemo(() => {
+    if (reduced || practice) return 0;
+    const base = showBank
+      ? coinStartMs(stars) + coinRollTicks(rollAmount) * COIN_TICK_MS + 90
+      : (stars > 0 ? starLandMs(stars - 1) : 0) + 180;
+    return Math.min(1800, base);
+  }, [reduced, practice, showBank, stars, rollAmount]);
+
+  const handleShareRun = useCallback(async () => {
+    sfx('click');
+    const submitReq = buildAdventureSubmitRequest({
+      level,
+      run,
+      save: result.save,
+      stars,
+    });
+    const out = await shareRunResult({
+      displayName: selfProfile?.displayName ?? 'Player',
+      mode: 'adventure',
+      replayId: socialResult?.replayId ?? null,
+      fallbackUrl: buildAdventureShareUrl({ levelId: level.id, seed: run.rng }),
+      stats: submitReq.stats,
+      build: submitReq.build,
+      serverBaseUrl: socialServerBaseUrl,
+    });
+    setShareNote(out.message);
+  }, [level, run, result.save, stars, selfProfile?.displayName, socialResult?.replayId, socialServerBaseUrl]);
+
+  const handleSaveVideo = useCallback(async () => {
+    if (savingVideo) return;
+    sfx('click');
+    setSavingVideo(true);
+    setVideoProgress(0);
+    const submitReq = buildAdventureSubmitRequest({
+      level,
+      run,
+      save: result.save,
+      stars,
+    });
+    const out = await captureHighlightVideo({
+      displayName: selfProfile?.displayName ?? 'Player',
+      mode: 'adventure',
+      replayId: socialResult?.replayId ?? null,
+      stats: submitReq.stats,
+      build: submitReq.build,
+      paceTrace: selfTrace,
+      onProgress: p => setVideoProgress(p),
+    });
+    setSavingVideo(false);
+    setShareNote(out.message);
+  }, [savingVideo, level, run, result.save, stars, selfProfile?.displayName, socialResult?.replayId, selfTrace]);
 
   const [cheer, setCheer] = useState(reduced || stars === 0);
   const firstRevealed = React.useRef(unlocksRevealed);
@@ -248,8 +337,8 @@ const LevelResults: React.FC<Props> = ({
     <View style={[st.root, { backgroundColor: biome.colors.sky, paddingTop: insets.top + 6 }]}>
       <ScrollView contentContainerStyle={st.scroll}>
         <ResultsCard reduced={reduced} stampStars={won && !practice ? stars : 0} style={st.card}>
-          {/* Ceremonial Dark-Onyx Victory Stage Header */}
-          <View style={st.heroBand}>
+          {/* Ceremonial Dark-Onyx Victory Stage Header (tap anywhere to skip animation) */}
+          <Pressable style={st.heroBand} onPress={() => { if (!skipAnim) setSkipAnim(true); }}>
             <View style={[st.heroBgClip, !won && st.heroBgDefeat]} pointerEvents="none">
               {won && !practice && <VictorySunburst stars={stars} reduced={reduced} />}
               <View style={[st.heroAccentBar, !won && st.heroAccentDefeat]} />
@@ -336,9 +425,127 @@ const LevelResults: React.FC<Props> = ({
                 </Text>
               </FadeAt>
             )}
-          </View>
+
+            {/* Beat 2: Prominent Hero Coin Fountain & Vault directly in the victory showcase */}
+            {showBank && (
+              <View style={st.heroBankWrap} testID="results-bank">
+                <HeroCoinVault
+                  total={totalCoins}
+                  stars={stars}
+                  running={paying}
+                  ticks={rollTicks}
+                  reduced={reduced || practice}
+                  breakdownText={coinBreakdownText}
+                  onBell={() => setCheer(true)}
+                />
+              </View>
+            )}
+
+            {/* Beat 3: Competitive Score Strip (Damage / min · Time · Big Hit) + Share / Video / Leaderboard */}
+            <View style={st.heroScoreBlock} testID="results-hero-score">
+              <View style={st.heroScoreRow}>
+                <ScoreTilePop delayMs={scoreRevealDelayMs} reduced={reduced} style={[st.heroScoreTile, newBest && st.heroScoreTileHot]}>
+                  <View testID="results-dpm" style={{ alignItems: 'center' }}>
+                    <Text style={st.heroScoreLbl}>Damage / min</Text>
+                    <Text style={[st.heroScoreVal, newBest && st.heroScoreValHot]}>{dpm.toLocaleString('en-US')}</Text>
+                    {newBest ? (
+                      <Text style={st.heroScoreTag}>NEW BEST</Text>
+                    ) : bestDpm !== null ? (
+                      <Text style={st.heroScoreBest}>best {bestDpm}</Text>
+                    ) : null}
+                  </View>
+                </ScoreTilePop>
+                <ScoreTilePop delayMs={scoreRevealDelayMs + 56} reduced={reduced} style={st.heroScoreTile}>
+                  <View testID="results-clear-time" style={{ alignItems: 'center' }}>
+                    <Text style={st.heroScoreLbl}>TIME</Text>
+                    <Text style={st.heroScoreVal}>{formatClearTime(clearMs)}</Text>
+                  </View>
+                </ScoreTilePop>
+                <ScoreTilePop delayMs={scoreRevealDelayMs + 112} reduced={reduced} style={[st.heroScoreTile, run.biggestHit >= 25 && st.heroScoreTileHot]}>
+                  <View testID="results-biggest-hit" style={{ alignItems: 'center' }}>
+                    <Text style={st.heroScoreLbl}>BIG HIT</Text>
+                    <Text style={[st.heroScoreVal, run.biggestHit >= 25 && st.heroScoreValHot]}>{run.biggestHit.toLocaleString('en-US')}</Text>
+                  </View>
+                </ScoreTilePop>
+              </View>
+
+              {!practice && (
+                <>
+                  <View style={st.heroSocialRow}>
+                    <TouchableOpacity
+                      testID="results-share-btn"
+                      onPress={handleShareRun}
+                      style={[st.heroActionPill, st.heroActionPillGold]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                    >
+                      <Icon name="lorc/star-swirl" size={13} color={INK} />
+                      <Text style={st.heroActionText}>Share</Text>
+                    </TouchableOpacity>
+                    {canCaptureVideo && (
+                      <TouchableOpacity
+                        testID="results-save-video-btn"
+                        onPress={handleSaveVideo}
+                        disabled={savingVideo}
+                        style={st.heroActionPill}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                      >
+                        <Icon name="delapouite/sparkles" size={13} color="#FFFDF5" />
+                        <Text style={st.heroActionTextLight}>
+                          {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%` : 'Save Clip'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {onOpenLeaderboard && (
+                      <TouchableOpacity
+                        testID="results-leaderboard-btn"
+                        onPress={() => { sfx('click'); onOpenLeaderboard(); }}
+                        style={st.heroActionPill}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                      >
+                        <Icon name="lorc/trophy" size={13} color="#FFE033" />
+                        <Text style={st.heroActionTextLight}>
+                          {socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {shareNote && (
+                    <Text style={st.shareNote} testID="results-share-note">
+                      {shareNote}
+                    </Text>
+                  )}
+                </>
+              )}
+            </View>
+          </Pressable>
 
           <View style={st.body}>
+          {/* Post-Fight "You vs. Friend" Head-to-Head Card */}
+          {socialResult?.rival && !practice && (
+            <RivalComparisonCard
+              selfName={selfProfile?.displayName ?? 'You'}
+              selfFighter={run.fighter}
+              selfStats={{
+                dpm,
+                clearMs,
+                biggestHit: Math.round(run.biggestHit),
+                totalDamage: Math.round(run.totalDamage),
+                matches: run.matches,
+                mistakes: run.mistakes,
+                stars,
+                victory: won,
+              }}
+              selfTrace={selfTrace}
+              rival={socialResult.rival}
+              onWatchRival={onWatchRival}
+              onCopyRivalBuild={onCopyRivalBuild}
+              onRematchRival={onRematchRival}
+            />
+          )}
           <CompanionBubble
             testID="results-companion-bubble"
             character={run.fighter}
@@ -403,19 +610,7 @@ const LevelResults: React.FC<Props> = ({
             </View>
           )}
 
-          {showBank && (
-            <View style={st.bank} testID="results-bank">
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={st.bankLabel}>Coins earned</Text>
-                {result.granted.map(g => (
-                  <Text key={g.star} style={st.bankLine}>{'★'.repeat(g.star)} reward  +{g.reward.coins}</Text>
-                ))}
-                {result.coinsBanked > 0 && <Text style={st.bankLine}>Coin drops  +{result.coinsBanked}</Text>}
-                {result.bountyCoins > 0 && <Text style={st.bankLine}>Bounties  +{result.bountyCoins}</Text>}
-              </View>
-              <CountingCoinPill total={totalCoins} running={paying} ticks={rollTicks} reduced={reduced || practice} onBell={() => setCheer(true)} />
-            </View>
-          )}
+          {/* Hero Coin Vault is now prominently showcased above the fold inside the Hero Band */}
 
           {slotUnlocks.map(su => (
             <View key={su.slotNumber} style={st.slotBanner} testID={`results-slot-unlock-${su.slotNumber}`}>
@@ -486,26 +681,14 @@ const LevelResults: React.FC<Props> = ({
             />
           ))}
 
-          {showNumbers && (
-            <View style={st.statsRow}>
-              <Stat testID="results-total-damage" icon="lorc/crossed-swords" label="Total damage" value={`${run.totalDamage}`} />
-              <Stat testID="results-biggest-hit" icon="lorc/bright-explosion" label="Biggest hit" value={`${run.biggestHit}`} hot={run.biggestHit >= 25} />
-              <Stat
-                testID="results-dpm"
-                icon="delapouite/speedometer"
-                label="Damage / min"
-                value={`${dpm}`}
-                hot={newBest}
-                note={newBest ? 'NEW BEST' : bestDpm !== null ? `best ${bestDpm}` : undefined}
-              />
-            </View>
-          )}
+          {/* Compact Secondary Combat Stats Row (non-duplicated with Hero Score Strip) */}
           {(showNumbers || practice || run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && (
             <View style={st.statsRow}>
+              {showNumbers && <Stat testID="results-total-damage" icon="lorc/crossed-swords" label="Total dmg" value={`${run.totalDamage}`} />}
               {(showNumbers || practice) && <Stat testID="results-sets" icon="lorc/checked-shield" label="Matches" value={`${run.matches}`} />}
               {(showNumbers || practice) && <Stat testID="results-mistakes" icon="lorc/cross-mark" label="Mistakes" value={`${run.mistakes}`} />}
               {peakBase > 0 && (showNumbers || practice) && (
-                <Stat testID="results-peak-base" icon="lorc/fist" label="Best base hit" value={`${peakBase}`} hot={peakBase >= 20} />
+                <Stat testID="results-peak-base" icon="lorc/fist" label="Base hit" value={`${peakBase}`} hot={peakBase >= 20} />
               )}
               {practice && run.matches > 0 && (
                 <Stat testID="results-per-set" icon="lorc/target-dummy" label="Per Set" value={`${Math.round(run.totalDamage / run.matches)}`} />
@@ -514,7 +697,7 @@ const LevelResults: React.FC<Props> = ({
                 <Stat
                   testID="results-evolutions"
                   icon="lorc/crystal-shine"
-                  label="Evolutions"
+                  label="Evos"
                   value={`${run.evolutionsTriggered}`}
                   hot={run.evolutionsTriggered >= 2}
                 />
@@ -910,6 +1093,49 @@ const st = StyleSheet.create({
   pathFoundTitle: { color: COLORS.actionYellow, fontWeight: '900', letterSpacing: 2, fontSize: 11 },
   pathFoundText: { color: COLORS.canvasWhite, fontWeight: '700', fontSize: 13 },
   shards: { fontSize: 12, fontWeight: '800', color: '#E9DFD2', opacity: 0.9, marginTop: -2 },
+  heroBankWrap: { alignSelf: 'stretch', marginTop: 2 },
+  heroScoreBlock: { alignSelf: 'stretch', gap: 6, marginTop: 4 },
+  heroScoreRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
+  heroScoreTile: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 253, 245, 0.1)',
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 253, 245, 0.22)',
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+  },
+  heroScoreTileHot: {
+    backgroundColor: 'rgba(245, 184, 0, 0.18)',
+    borderColor: '#F5B800',
+  },
+  heroScoreLbl: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.9, color: '#D6CFC5' },
+  heroScoreVal: { fontSize: 15, fontWeight: '900', color: '#FFFDF5', fontVariant: ['tabular-nums'] },
+  heroScoreValHot: { color: '#FFE033' },
+  heroScoreTag: { fontSize: 8, fontWeight: '900', color: '#FFE033', letterSpacing: 0.6 },
+  heroScoreBest: { fontSize: 8, fontWeight: '800', color: '#D6CFC5', opacity: 0.85 },
+  heroSocialRow: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
+  heroActionPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 6.5,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 253, 245, 0.35)',
+    backgroundColor: 'rgba(255, 253, 245, 0.12)',
+  },
+  heroActionPillGold: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: INK,
+  },
+  heroActionText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  heroActionTextLight: { fontSize: 11, fontWeight: '900', color: '#FFFDF5' },
+  shareNote: { fontSize: 11, fontWeight: '800', color: '#A7F3D0', textAlign: 'center' },
   footer: { backgroundColor: COLORS.canvasWhite, borderTopWidth: 2, borderTopColor: INK, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 8, alignItems: 'center' },
   footerRow: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', maxWidth: 440, width: '100%' },
   nextBtn: { alignSelf: 'stretch', maxWidth: 440, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 },

@@ -53,6 +53,20 @@ import {
   getFighterHealthState,
   resolveFighterExpression,
 } from '@/utils/fighterAnimations';
+import { RIG_REACTION_HOLD_MS } from '@/rig/emotions';
+import {
+  SkeletalRigRenderer,
+  findCharacterAppearance,
+} from '@/rig';
+import { resolveLoadoutForRenderer } from '@/rig/wardrobeStore';
+import { useCharacterLoadout } from '@/context/WardrobeContext';
+import type {
+  EmoteDef,
+  RigEmotionId,
+  RigReactionEvent,
+  RigReactionType,
+  WardrobeLoadout,
+} from '@/rig/types';
 import { FallbackFighterRig } from './creatures/FallbackFighterRig';
 import { FighterEffectsOverlay, FighterOverlayReactionType } from './FighterEffectsOverlay';
 import {
@@ -71,7 +85,7 @@ import {
   getFighterSpeciesFidget,
 } from './fighterRegistry';
 
-export type FighterAvatarReactionType = FighterOverlayReactionType;
+export type FighterAvatarReactionType = RigReactionType;
 
 export interface FighterAvatarReactionEvent extends Omit<FighterReactionEvent, 'type'> {
   type: FighterAvatarReactionType;
@@ -80,6 +94,30 @@ export interface FighterAvatarReactionEvent extends Omit<FighterReactionEvent, '
   hitTier?: HitTier;
   /** Optional dynamic cheer release delay (ms) synced to Set flight time (`[FX-23]`) */
   releaseMs?: number;
+  /** Optional explicit gameplay emotion override for this reaction beat */
+  emotion?: RigEmotionId;
+}
+
+/** Maps extended skeletal rig reactions cleanly onto legacy 2D overlay reaction slots. */
+function toOverlayReactionType(
+  type: FighterAvatarReactionType | null
+): FighterOverlayReactionType | null {
+  if (!type) return null;
+  switch (type) {
+    case 'mistake':
+      return 'pain';
+    case 'parry':
+    case 'perfect_parry':
+      return 'ecstatic';
+    case 'block':
+      return 'relief';
+    case 'confident':
+    case 'cool':
+    case 'silly':
+      return 'entrance';
+    default:
+      return type;
+  }
 }
 
 export interface FighterAvatarProps {
@@ -93,10 +131,22 @@ export interface FighterAvatarProps {
   maxHealth?: number;
   /** Continuous ambient mood */
   mood?: FighterAmbientMood;
-  /** Discrete one-shot reaction event ({ type, id, releaseMs? }) */
+  /** Optional explicit gameplay emotion override */
+  emotion?: RigEmotionId | null;
+  /** Discrete one-shot reaction event ({ type, id, releaseMs?, emotion? }) */
   reaction?: FighterAvatarReactionEvent | null;
   /** Current consecutive match streak (shows subtle badge/glow when >= 3 and framed) */
   streak?: number;
+  /** True while the foe is winding up a parryable attack */
+  isParryWindow?: boolean;
+  /** True when the fighter has active shield/Grace protection */
+  hasShield?: boolean;
+  /** Optional explicit cosmetic loadout override (e.g. Co-op ally sync or Dev Studio) */
+  loadoutOverride?: WardrobeLoadout | null;
+  /** Optional active emote clip to play on the skeletal rig */
+  emote?: EmoteDef | null;
+  /** Incrementing nonce to re-trigger a non-looping emote */
+  emotePlayId?: number;
   /** Optional dynamic release delay (ms) syncing `'joy'`/`'ecstatic'` celebration hops (`[FX-23]`) */
   cheerReleaseMs?: number;
   /** Whether continuous idle/reaction animations run (default true) */
@@ -178,13 +228,16 @@ export function getFighterThrowWindMs(characterName?: string | null): number {
 export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAvatarReactionType> = {
   moodMotion: FIGHTER_MOOD_MOTION,
   reactionHoldMs: {
+    ...RIG_REACTION_HOLD_MS,
     ...FIGHTER_REACTION_HOLD_MS,
     throw: THROW.expressionHoldMs,
   },
   resolveReactionHoldMs: (type, context) => {
     if (!context.atlasBakedIdle) {
       const base =
-        type === 'throw' ? THROW.expressionHoldMs : (FIGHTER_REACTION_HOLD_MS[type] ?? 850);
+        type === 'throw'
+          ? THROW.expressionHoldMs
+          : (RIG_REACTION_HOLD_MS[type] ?? 850);
       const mult = MASS_CLASS[context.massClass ?? 'standard'].timeMult;
       return mult === 1 ? base : Math.round(base * mult);
     }
@@ -204,13 +257,20 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
       case 'powerup':
       case 'heal':
       case 'entrance':
+      case 'parry':
+      case 'perfect_parry':
+      case 'confident':
+      case 'cool':
+      case 'silly':
         return FIGHTER_CLIP_DURATION_MS.cheer;
       case 'pain':
+      case 'mistake':
         return (
           hitstopHoldMs(context.hitTier ?? 0, context.moveKind, context.chain) +
           FIGHTER_CLIP_DURATION_MS.hurtRecovery
         );
       case 'relief':
+      case 'block':
         return 380;
       case 'hint':
         return 480;
@@ -661,6 +721,89 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
         break;
       }
 
+      case 'parry':
+      case 'perfect_parry': {
+        // Heroic counter-strike snap: crisp crouch coil -> surging forward counter-slash -> lofty hop!
+        const isPerfect = type === 'perfect_parry';
+        const wind = { duration: THROW.windMs, easing: EASE.enter };
+        const surge = { duration: MS.feedback, easing: EASE.pop };
+        ch.bodyTx.value = withSequence(
+          withTiming(-size * 0.06, wind),
+          withTiming(size * (isPerfect ? 0.16 : 0.12), surge),
+          withDelay(THROW.holdMs, withSpring(0, SPRING.lively))
+        );
+        ch.bodyTy.value = withSequence(
+          withTiming(size * 0.04, wind),
+          withTiming(-jumpPx * (isPerfect ? 0.85 : 0.55), surge),
+          withSpring(0, SPRING.playful)
+        );
+        ch.reactionScaleY.value = withSequence(
+          withTiming(0.84, wind),
+          withTiming(isPerfect ? 1.18 : 1.12, surge),
+          withSpring(1, SPRING.lively)
+        );
+        ch.bodyRotate.value = withSequence(
+          withTiming(-7 * rotBoost, wind),
+          withTiming(10 * rotBoost, surge),
+          withSpring(0, SPRING.lively)
+        );
+        ch.leftEarExtra.value = withSequence(
+          withTiming(-16, surge),
+          withSpring(0, SPRING.loose)
+        );
+        ch.rightEarExtra.value = withSequence(
+          withTiming(16, surge),
+          withSpring(0, SPRING.loose)
+        );
+        break;
+      }
+
+      case 'block': {
+        // Sturdy grounded shield brace: crouch into heels, hold firm, spring back!
+        const snap = { duration: HIT.snapMs * 2, easing: EASE.enter };
+        ch.bodyTy.value = 0;
+        ch.bodyTx.value = withSequence(
+          withTiming(-recoilPx * 0.45, snap),
+          withDelay(HIT.holdMs * 2, withSpring(0, SPRING.settle))
+        );
+        ch.reactionScaleY.value = withSequence(
+          withTiming(0.88, snap),
+          withDelay(HIT.holdMs * 2, withSpring(1, SPRING.lively))
+        );
+        ch.bodyRotate.value = withSequence(
+          withTiming(-5 * rotBoost, snap),
+          withDelay(HIT.holdMs * 2, withSpring(0, SPRING.settle))
+        );
+        break;
+      }
+
+      case 'mistake': {
+        // Funny embarrassed stumble-wobble (lighter than external pain hitstop)
+        const step = { duration: CREATURE_FX.tauntStepMs, easing: EASE.ui };
+        ch.reactionScaleY.value = withSequence(
+          withTiming(0.9, step),
+          withTiming(1.04, step),
+          withSpring(1, SPRING.lively)
+        );
+        ch.headRotate.value = withSequence(
+          withTiming(-10, step),
+          withTiming(8, step),
+          withSpring(0, SPRING.lively)
+        );
+        ch.leftEarExtra.value = withSequence(
+          withTiming(14, step),
+          withSpring(0, SPRING.loose)
+        );
+        ch.rightEarExtra.value = withSequence(
+          withTiming(-14, step),
+          withSpring(0, SPRING.loose)
+        );
+        break;
+      }
+
+      case 'confident':
+      case 'cool':
+      case 'silly':
       case 'entrance': {
         // Crisp anticipation dip -> peppy battle-ready hop -> alert ear perk!
         ch.reactionScaleY.value = withSequence(
@@ -693,8 +836,14 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   health,
   maxHealth = 3,
   mood = 'idle',
+  emotion = null,
   reaction = null,
   streak = 0,
+  isParryWindow = false,
+  hasShield = false,
+  loadoutOverride = null,
+  emote = null,
+  emotePlayId,
   cheerReleaseMs,
   animate = true,
   lightweight = false,
@@ -713,17 +862,44 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
       ? character
       : character?.name ?? 'Orange Tabby';
   const characterIcon = typeof character === 'object' && character ? character.icon : undefined;
-  const usesSpriteAtlas = hasFighterSpriteAtlas(characterName);
+  const rigCharacter = useMemo(() => findCharacterAppearance(characterName), [characterName]);
+  const usesSkeletalRig = rigCharacter !== null;
+  const savedLoadout = useCharacterLoadout(rigCharacter?.id ?? null);
+  const activeLoadout = loadoutOverride ?? savedLoadout;
+  const resolvedWardrobe = useMemo(
+    () => (usesSkeletalRig ? resolveLoadoutForRenderer(activeLoadout) : null),
+    [usesSkeletalRig, activeLoadout]
+  );
+
+  const usesSpriteAtlas = !usesSkeletalRig && hasFighterSpriteAtlas(characterName);
   const throwWindMs = getFighterThrowWindMs(characterName);
   const spriteTempo = getSpriteMoodTempo(mood);
   const shouldAnimate = animate && !lightweight && !reducedMotion && appActive;
   const shouldLightweightBreathe =
-    animate && lightweight && !reducedMotion && appActive && !quiet && !usesSpriteAtlas;
+    animate &&
+    lightweight &&
+    !reducedMotion &&
+    appActive &&
+    !quiet &&
+    !usesSpriteAtlas &&
+    !usesSkeletalRig;
 
   const personality = useMemo(() => getFighterPersonality(characterName), [characterName]);
   const pivots = getFighterPivots(characterName);
   const massClass = getFighterMassClass(characterName);
-  const speciesChoreography = getFighterSpeciesChoreography(characterName);
+  const speciesChoreography = useMemo(() => {
+    const raw = getFighterSpeciesChoreography(characterName);
+    if (!raw) return undefined;
+    return (
+      type: FighterAvatarReactionType,
+      channels: Parameters<typeof raw>[1],
+      s: number,
+      ctx: Parameters<typeof raw>[3]
+    ) => {
+      const mapped = toOverlayReactionType(type);
+      return mapped ? raw(mapped, channels, s, ctx) : false;
+    };
+  }, [characterName]);
   const speciesFidget = getFighterSpeciesFidget(characterName);
   const healthState = useMemo(
     () => getFighterHealthState(health, maxHealth),
@@ -746,14 +922,47 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
     spriteTempo,
     reaction,
     cheerReleaseMs: effectiveCheerReleaseMs,
-    animate: shouldAnimate,
-    stillReactions: quiet,
+    // SkeletalRigRenderer runs its own single UI-thread frame loop & bone motion;
+    // keep useCreatureMotion purely for reaction latch, tap-to-pet, and FX sync (0 extra loops!).
+    animate: usesSkeletalRig ? false : shouldAnimate,
+    stillReactions: usesSkeletalRig ? true : quiet,
     // A streak makes the cheer for a Set bigger (the same hop, higher)
     reactionIntensity: cheerIntensity(streak),
-    lively: !lightweight,
+    lively: usesSkeletalRig ? false : !lightweight,
     interactive,
     onTap: onPet as ((reaction: FighterAvatarReactionType) => void) | undefined,
   });
+
+  const rigReaction = useMemo<RigReactionEvent | null>(() => {
+    if (!usesSkeletalRig || !motion.activeReaction) return null;
+    return {
+      type: motion.activeReaction,
+      id: motion.reactionKey,
+      tier: reaction?.tier,
+      hitTier: reaction?.hitTier,
+      releaseMs: effectiveCheerReleaseMs,
+    };
+  }, [
+    usesSkeletalRig,
+    motion.activeReaction,
+    motion.reactionKey,
+    reaction?.tier,
+    reaction?.hitTier,
+    effectiveCheerReleaseMs,
+  ]);
+
+  const explicitRigEmotion: RigEmotionId | null | undefined =
+    emotion ??
+    (motion.activeReaction &&
+    reaction &&
+    motion.activeReaction === reaction.type &&
+    reaction.emotion
+      ? reaction.emotion
+      : isParryWindow && !motion.activeReaction && !emote
+        ? hasShield
+          ? 'shield_block'
+          : 'focused'
+        : undefined);
 
   // Battery-safe GPU-only breathing for lightweight portraits (0 frame loops, gated on useAppActive + !reducedMotion)
   const lightweightBreath = useSharedValue(0);
@@ -791,6 +1000,8 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
     };
   });
 
+  const overlayReaction = toOverlayReactionType(motion.activeReaction);
+
   const expression = useMemo(() => {
     if (motion.activeReaction === 'throw' && healthState !== 'knocked_out') {
       return 'eager';
@@ -798,10 +1009,10 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
     return resolveFighterExpression({
       healthState,
       mood,
-      activeReaction: motion.activeReaction === 'throw' ? null : motion.activeReaction,
+      activeReaction: overlayReaction === 'throw' ? null : overlayReaction,
       isBlinking: motion.blinkStage === 2,
     });
-  }, [healthState, mood, motion.activeReaction, motion.blinkStage]);
+  }, [healthState, mood, motion.activeReaction, overlayReaction, motion.blinkStage]);
 
   // Preserve full 3-step organic upper-eyelid sweep (`0` open -> `1` half-lid -> `2` full shut)
   // while NEVER letting idle blinks make a fighter look drowsy mid-throw or mid-combat reaction!
@@ -1040,16 +1251,43 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
               penumbraStyle: motion.groundPenumbraStyle,
             }
       }
-      rigRootStyle={lightweight ? lightweightRigStyle : motion.rigRootStyle}
+      rigRootStyle={
+        usesSkeletalRig
+          ? undefined
+          : lightweight
+            ? lightweightRigStyle
+            : motion.rigRootStyle
+      }
       rig={
         <RigVisualProvider silhouette={silhouette} facing="right">
-          {usesSpriteAtlas ? (
+          {usesSkeletalRig && rigCharacter ? (
+            <SkeletalRigRenderer
+              character={rigCharacter}
+              equipped={resolvedWardrobe?.equipped}
+              colorOverrides={resolvedWardrobe?.colorOverrides}
+              size={size}
+              emotion={explicitRigEmotion}
+              mood={mood}
+              healthState={healthState}
+              reaction={rigReaction}
+              streak={streak}
+              emote={emote}
+              emotePlayId={emotePlayId}
+              animate={animate}
+              lightweight={lightweight}
+              quiet={quiet}
+              closeup={closeup}
+              silhouette={silhouette}
+              showShadow={false}
+              testID="fighter-skeletal-rig"
+            />
+          ) : usesSpriteAtlas ? (
             <FighterSpriteRig
               characterName={characterName}
               size={size}
               mood={mood}
               healthState={healthState}
-              activeReaction={motion.activeReaction}
+              activeReaction={overlayReaction}
               reactionKey={motion.reactionKey}
               cheerReleaseMs={effectiveCheerReleaseMs}
               throwWindMs={throwWindMs}
@@ -1090,7 +1328,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
           {!silhouette && (
             <CreatureDamageOverlay
               healthState={healthState}
-              headStyle={usesSpriteAtlas ? undefined : motion.headStyle}
+              headStyle={usesSkeletalRig || usesSpriteAtlas ? undefined : motion.headStyle}
               animate={shouldAnimate}
             />
           )}
@@ -1116,7 +1354,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
 
       {!silhouette && !lightweight && (
         <FighterEffectsOverlay
-          activeReaction={motion.activeReaction}
+          activeReaction={overlayReaction}
           reactionId={motion.reactionKey}
           mood={mood}
           personality={personality}

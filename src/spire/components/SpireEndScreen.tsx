@@ -36,6 +36,13 @@ import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
 import type { SpireLastFightSnapshot, SpireRun } from '../types';
 import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireStaggerItem } from './SpireMotion';
+import { buildSummitShareUrl } from '@/adventure/dailySeed';
+import { SocialProfileStorage } from '@/social/profile';
+import { buildSummitSubmitRequest, extractPaceTrace } from '@/social/pace';
+import type { SubmitRunResponse } from '@/social/protocol';
+import { shareRunResult } from '@/social/share';
+import { captureHighlightVideo, isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 
 const copyToClipboard = async (text: string): Promise<boolean> => {
   try {
@@ -67,6 +74,11 @@ interface Props {
   onEnterEndless?: () => void;
   onNewRun: () => void;
   onExitToMenu: () => void;
+  socialResult?: SubmitRunResponse | null;
+  socialServerBaseUrl?: string | null;
+  onOpenLeaderboard?: () => void;
+  onWatchRival?: (replayId: string) => void;
+  onRematchRival?: () => void;
 }
 
 const SpireEndScreen: React.FC<Props> = ({
@@ -81,13 +93,24 @@ const SpireEndScreen: React.FC<Props> = ({
   onEnterEndless,
   onNewRun,
   onExitToMenu,
+  socialResult = null,
+  socialServerBaseUrl,
+  onOpenLeaderboard,
+  onWatchRival,
+  onRematchRival,
 }) => {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [replayOpen, setReplayOpen] = useState(false);
   const [storyScope, setStoryScope] = useState<'climb' | 'final'>('climb');
   const [copiedShare, setCopiedShare] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [savingVideo, setSavingVideo] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
   const [heroReactionId, setHeroReactionId] = useState(0);
+  const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
+  const selfProfile = useMemo(() => SocialProfileStorage.load(), []);
+  const selfTrace = useMemo(() => (lastFight ? extractPaceTrace(lastFight.run) : []), [lastFight]);
   const held = spireHeldWeapons(run);
   const builds = useMemo(() => buildSpireWeaponBuilds(run), [run]);
   const rating = useMemo(() => computeSpireRating(run, victory), [run, victory]);
@@ -198,9 +221,54 @@ const SpireEndScreen: React.FC<Props> = ({
   });
 
   const handleCopyShare = async () => {
-    await copyToClipboard(shareCard);
     sfx('click');
+    const submitReq = buildSummitSubmitRequest({
+      spireRun: run,
+      victory,
+      lastFight,
+    });
+    const out = await shareRunResult({
+      displayName: selfProfile?.displayName ?? 'Player',
+      mode: 'summit',
+      replayId: socialResult?.replayId ?? null,
+      fallbackUrl: buildSummitShareUrl({
+        seed: run.seed,
+        dailyDate: run.isDaily ? run.dailyDate : undefined,
+        fighter: run.fighter,
+        ascension: run.ascension,
+      }),
+      stats: submitReq.stats,
+      build: submitReq.build,
+      serverBaseUrl: socialServerBaseUrl,
+    });
+    if (!out.ok) {
+      await copyToClipboard(shareCard);
+    }
     setCopiedShare(true);
+    setShareNote(out.message);
+  };
+
+  const handleSaveVideo = async () => {
+    if (savingVideo) return;
+    sfx('click');
+    setSavingVideo(true);
+    setVideoProgress(0);
+    const submitReq = buildSummitSubmitRequest({
+      spireRun: run,
+      victory,
+      lastFight,
+    });
+    const out = await captureHighlightVideo({
+      displayName: selfProfile?.displayName ?? 'Player',
+      mode: 'summit',
+      replayId: socialResult?.replayId ?? null,
+      stats: submitReq.stats,
+      build: submitReq.build,
+      paceTrace: selfTrace,
+      onProgress: p => setVideoProgress(p),
+    });
+    setSavingVideo(false);
+    setShareNote(out.message);
   };
   const climbStory = useMemo(
     () => buildSpireRunDamageStory(run.stats.sourceDamage, run.stats.floorLedger),
@@ -273,7 +341,73 @@ const SpireEndScreen: React.FC<Props> = ({
               reaction={victory && heroReactionId > 0 ? { type: 'ecstatic', id: heroReactionId } : null}
             />
           </SpireStaggerItem>
+
+          {/* Above-the-fold Share / Save Clip / Leaderboard Bar */}
+          <View style={st.heroSocialRow}>
+            <TouchableOpacity
+              testID="spire-hero-share-btn"
+              onPress={handleCopyShare}
+              style={[st.heroActionPill, st.heroActionPillGold]}
+              activeOpacity={0.85}
+            >
+              <Icon name="lorc/star-swirl" size={13} color={INK} />
+              <Text style={st.heroActionText}>Share</Text>
+            </TouchableOpacity>
+            {canCaptureVideo && (
+              <TouchableOpacity
+                testID="spire-hero-video-btn"
+                onPress={handleSaveVideo}
+                disabled={savingVideo}
+                style={st.heroActionPill}
+                activeOpacity={0.85}
+              >
+                <Icon name="delapouite/sparkles" size={13} color="#FFFDF5" />
+                <Text style={st.heroActionTextLight}>
+                  {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%` : 'Save Clip'}
+                </Text>
+              </TouchableOpacity>
+            )}
+            {onOpenLeaderboard && (
+              <TouchableOpacity
+                testID="spire-hero-leaderboard-btn"
+                onPress={() => { sfx('click'); onOpenLeaderboard(); }}
+                style={st.heroActionPill}
+                activeOpacity={0.85}
+              >
+                <Icon name="lorc/trophy" size={13} color="#FFE033" />
+                <Text style={st.heroActionTextLight}>
+                  {socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          {shareNote && <Text style={st.shareNote}>{shareNote}</Text>}
         </View>
+
+        {/* Post-Climb "You vs. Friend" Head-to-Head Card */}
+        {socialResult?.rival && (
+          <RivalComparisonCard
+            selfName={selfProfile?.displayName ?? 'You'}
+            selfFighter={run.fighter}
+            selfStats={{
+              dpm: Math.round(run.stats.peakDpm),
+              clearMs: Math.max(100, Math.round(lastFight?.run.elapsedMs ?? run.stats.floorsCleared * 35_000)),
+              biggestHit: Math.round(run.stats.biggestHit),
+              totalDamage: Math.round(run.stats.totalDamage),
+              matches: run.stats.totalSets,
+              mistakes: lastFight?.run.mistakes ?? 0,
+              stars: victory ? 3 : 0,
+              victory,
+              floorsCleared: run.stats.floorsCleared,
+              act: run.act,
+              ascension: run.ascension,
+            }}
+            selfTrace={selfTrace}
+            rival={socialResult.rival}
+            onWatchRival={onWatchRival}
+            onRematchRival={onRematchRival}
+          />
+        )}
 
         {/* Beat 3: Summit Rating & GPU Percentile Bar (`[TP-19]`) */}
         <SpireStaggerItem index={0} count={4} baseDelayMs={MS.quick} gapMs={STAGGER.item}>
@@ -530,6 +664,32 @@ const st = StyleSheet.create({
   scopeBtnTextActive: {
     color: COLORS.actionYellow,
   },
+  heroSocialRow: {
+    flexDirection: 'row',
+    gap: 6,
+    alignSelf: 'stretch',
+    marginTop: 4,
+  },
+  heroActionPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 253, 245, 0.35)',
+    backgroundColor: 'rgba(255, 253, 245, 0.12)',
+  },
+  heroActionPillGold: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: INK,
+  },
+  heroActionText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  heroActionTextLight: { fontSize: 11, fontWeight: '900', color: '#FFFDF5' },
+  shareNote: { fontSize: 11, fontWeight: '800', color: '#A7F3D0', textAlign: 'center' },
   actions: { gap: 8 },
 });
 

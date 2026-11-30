@@ -1,7 +1,9 @@
-import React, { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import AdventureMode from '@/adventure/AdventureMode';
+import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
+import type { AdventureSave } from '@/adventure/types';
 import SpireMode from '@/spire/components/SpireMode';
 import PrismMode from '@/prism/components/PrismMode';
 import { resetPrismStorage } from '@/prism/save';
@@ -16,10 +18,32 @@ import {
   FreePlayRecordsStorage,
   LabsStorage,
 } from '@/utils/freePlayStorage';
+import Icon from '@/components/Icon';
+import { INK } from '@/adventure/components/ui';
+import { fetchSocialReplay, pairSocialFriend } from '@/social/client';
+import { applyCopiedBuild } from '@/social/copyBuild';
+import { captureHighlightVideo } from '@/social/videoCapture';
+import LeaderboardModal from '@/social/components/LeaderboardModal';
+import SpectatorReplayModal from '@/social/components/SpectatorReplayModal';
+import SharedReplayLandingModal from '@/social/components/SharedReplayLandingModal';
+import {
+  adventureLeaderboardScope,
+  type PaceTracePoint,
+  type SocialAudience,
+  type SocialLeaderboardEntry,
+  type SocialMetric,
+  type SocialReplayResponse,
+} from '@/social/protocol';
 import MainMenu from './MainMenu';
 import FreePlayMode from './FreePlayMode';
 import OptionsMenu from './OptionsMenu';
 import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
+
+export interface ActiveChallengeRival {
+  replayId: string;
+  displayName: string;
+  paceTrace: readonly PaceTracePoint[];
+}
 
 interface GameProps {
   autoPlayer?: boolean;
@@ -37,6 +61,10 @@ interface GameProps {
   initialAscension?: number;
   initialCoopCode?: string;
   initialCoopServer?: string;
+  /** Optional 1-tap Mutual Friend Invite Code (`?friend=FOX942`) */
+  initialFriendCode?: string;
+  /** Optional Shared Replay / Challenge short ID (`?replay=K7M2P9X`) */
+  initialReplayId?: string;
 }
 
 type AppPhase = 'main_menu' | 'adventure' | 'spire' | 'prism' | 'free_play';
@@ -58,7 +86,7 @@ const initialPhaseFor = (mode?: GameProps['initialMode']): AppPhase => {
 
 /**
  * Lean top-level app router between MainMenu, Adventure Mode, Starfall Summit,
- * Free Play, and Labs-gated Prism Deck.
+ * Free Play, Labs-gated Prism Deck, and global Social Leaderboards / Spectator Replay.
  */
 const Game: React.FC<GameProps> = ({
   autoPlayer = false,
@@ -74,9 +102,30 @@ const Game: React.FC<GameProps> = ({
   initialAscension,
   initialCoopCode,
   initialCoopServer,
+  initialFriendCode,
+  initialReplayId,
 }) => {
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
+  const [socialToast, setSocialToast] = useState<string | null>(null);
+  const [leaderboardState, setLeaderboardState] = useState<{
+    visible: boolean;
+    scope?: string;
+    view?: SocialAudience;
+    metric?: SocialMetric;
+  }>({ visible: false });
+  const [spectatorReplay, setSpectatorReplay] = useState<SocialReplayResponse | null>(null);
+  const [savingSpectatorVideo, setSavingSpectatorVideo] = useState(false);
+  const [spectatorVideoProgress, setSpectatorVideoProgress] = useState(0);
+  const [sharedReplayLanding, setSharedReplayLanding] = useState<SocialReplayResponse | null>(null);
+  const [adventureSaveSnapshot, setAdventureSaveSnapshot] = useState<AdventureSave | null>(() => {
+    try {
+      return loadAdventureSave();
+    } catch {
+      return null;
+    }
+  });
+
   const [prismLaunchParams, setPrismLaunchParams] = useState<{
     seed?: string;
     daily?: boolean;
@@ -95,6 +144,7 @@ const Game: React.FC<GameProps> = ({
     ascension?: number;
     coopCode?: string;
     coopServer?: string;
+    challengeRival?: ActiveChallengeRival | null;
   } | null>(() =>
     initialMode === 'summit' || initialCoopCode
       ? {
@@ -111,6 +161,7 @@ const Game: React.FC<GameProps> = ({
   const [adventureLaunchParams, setAdventureLaunchParams] = useState<{
     levelId?: string;
     seed?: number;
+    challengeRival?: ActiveChallengeRival | null;
   } | null>(() =>
     initialMode === 'adventure' && initialLevelId
       ? { levelId: initialLevelId, seed: initialNumericSeed }
@@ -132,6 +183,62 @@ const Game: React.FC<GameProps> = ({
 
   const { resetTutorial } = useTutorial();
 
+  const showToast = useCallback((msg: string) => {
+    setSocialToast(msg);
+  }, []);
+
+  // Auto-dismiss social toast after 4.5s
+  useEffect(() => {
+    if (!socialToast) return;
+    const t = setTimeout(() => setSocialToast(null), 4500);
+    return () => clearTimeout(t);
+  }, [socialToast]);
+
+  // Handle `?friend=<CODE>` 1-tap Mutual Friend Invite on startup
+  useEffect(() => {
+    if (!initialFriendCode) return;
+    let cancelled = false;
+    (async () => {
+      const save = loadAdventureSave();
+      const res = await pairSocialFriend(initialFriendCode, save.selectedFighter, {
+        serverBaseUrl: initialCoopServer,
+      });
+      if (cancelled) return;
+      if (res.ok) {
+        showToast(
+          res.data.alreadyFriends
+            ? `You and ${res.data.friend.displayName} are already friends!`
+            : `You and ${res.data.friend.displayName} are now friends!`,
+        );
+      } else {
+        showToast(res.error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFriendCode, initialCoopServer, showToast]);
+
+  // Handle `?replay=<ID>` Shared Replay / Challenge landing card on startup
+  useEffect(() => {
+    if (!initialReplayId) return;
+    let cancelled = false;
+    (async () => {
+      const res = await fetchSocialReplay(initialReplayId, {
+        serverBaseUrl: initialCoopServer,
+      });
+      if (cancelled) return;
+      if (res.ok) {
+        setSharedReplayLanding(res.data);
+      } else {
+        showToast(`Could not load replay #${initialReplayId}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialReplayId, initialCoopServer, showToast]);
+
   const goPhase = useCallback(
     (next: AppPhase, direction: ScreenDirection, beforeSwap?: () => void) => {
       transition.go(() => {
@@ -142,16 +249,114 @@ const Game: React.FC<GameProps> = ({
     [transition]
   );
 
+  const openLeaderboard = useCallback((scope?: string, view: SocialAudience = 'friends', metric: SocialMetric = 'dpm') => {
+    try {
+      setAdventureSaveSnapshot(loadAdventureSave());
+    } catch {
+      // ignore
+    }
+    setLeaderboardState({ visible: true, scope, view, metric });
+  }, []);
+
+  const handleWatchReplayId = useCallback(
+    async (replayId: string) => {
+      const res = await fetchSocialReplay(replayId, { serverBaseUrl: initialCoopServer });
+      if (res.ok) {
+        setLeaderboardState(s => ({ ...s, visible: false }));
+        setSpectatorReplay(res.data);
+      } else {
+        showToast(res.error);
+      }
+    },
+    [initialCoopServer, showToast],
+  );
+
+  const handleLaunchChallenge = useCallback(
+    (target: {
+      replayId: string;
+      displayName: string;
+      mode: 'adventure' | 'summit';
+      scope: string;
+      seed: number;
+      fighter: string;
+      paceTrace: readonly PaceTracePoint[];
+      build: { levelId?: string; dailyDate?: string; ascension?: number };
+    }) => {
+      setLeaderboardState(s => ({ ...s, visible: false }));
+      setSharedReplayLanding(null);
+      setSpectatorReplay(null);
+      const challengeRival: ActiveChallengeRival = {
+        replayId: target.replayId,
+        displayName: target.displayName,
+        paceTrace: target.paceTrace,
+      };
+      if (target.mode === 'summit') {
+        goPhase('spire', 1, () => {
+          setSummitLaunchParams({
+            seed: target.seed,
+            daily: Boolean(target.build.dailyDate),
+            dailyDate: target.build.dailyDate,
+            fighter: target.fighter as CharacterName,
+            ascension: target.build.ascension ?? 0,
+            coopServer: initialCoopServer,
+            challengeRival,
+          });
+        });
+      } else {
+        const levelId = target.build.levelId ?? target.scope.replace(/^adventure:/, '');
+        goPhase('adventure', 1, () => {
+          setAdventureLaunchParams({
+            levelId,
+            seed: target.seed,
+            challengeRival,
+          });
+        });
+      }
+    },
+    [goPhase, initialCoopServer],
+  );
+
+  const handleApplyCopiedBuild = useCallback(
+    (nextSave: AdventureSave, summary: string) => {
+      writeAdventureSave(nextSave);
+      setAdventureSaveSnapshot(nextSave);
+      setResetRevision(r => r + 1);
+      showToast(summary);
+    },
+    [showToast],
+  );
+
+  const handleCopyBuildFromReplay = useCallback(
+    (replay: SocialReplayResponse) => {
+      const current = loadAdventureSave();
+      const res = applyCopiedBuild(current, replay.build);
+      handleApplyCopiedBuild(res.save, res.summary);
+    },
+    [handleApplyCopiedBuild],
+  );
+
   // Android hardware back button handling for Main Menu / Options modal (sub-modes own their own back stack)
   useAndroidBackHandler(
     () => {
+      if (spectatorReplay) {
+        setSpectatorReplay(null);
+        return true;
+      }
+      if (sharedReplayLanding) {
+        setSharedReplayLanding(null);
+        return true;
+      }
+      if (leaderboardState.visible) {
+        setLeaderboardState(s => ({ ...s, visible: false }));
+        return true;
+      }
       if (showOptionsModal) {
         setShowOptionsModal(false);
         return true;
       }
       return false;
     },
-    phase === 'main_menu'
+    phase === 'main_menu' || leaderboardState.visible || Boolean(spectatorReplay) || Boolean(sharedReplayLanding)
   );
 
   const exitToMenu = useCallback((clearParams?: () => void) => {
@@ -188,6 +393,7 @@ const Game: React.FC<GameProps> = ({
                 goPhase('free_play', 1, () => setFreePlayLaunchParams(null));
               }}
               onSelectOptions={() => setShowOptionsModal(true)}
+              onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), 'friends', 'dpm')}
             />
             <OptionsMenu
               visible={showOptionsModal}
@@ -200,7 +406,7 @@ const Game: React.FC<GameProps> = ({
       case 'adventure':
         return (
           <AdventureMode
-            key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}`}
+            key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
             hostTransition
             onExit={() => {
               exitToMenu(() => setAdventureLaunchParams(null));
@@ -211,13 +417,18 @@ const Game: React.FC<GameProps> = ({
             autoPlayer={autoPlayer}
             devLevelId={adventureLaunchParams?.levelId}
             devSeed={adventureLaunchParams?.seed}
+            challengeRival={adventureLaunchParams?.challengeRival}
+            socialServerBaseUrl={initialCoopServer}
+            onOpenLeaderboard={scope => openLeaderboard(scope, 'friends', 'dpm')}
+            onWatchReplayId={handleWatchReplayId}
+            onChallengeEntry={handleLaunchChallenge}
           />
         );
 
       case 'spire':
         return (
           <SpireMode
-            key={`spire-${resetRevision}-${summitLaunchParams?.seed ?? ''}-${summitLaunchParams?.daily ? '1' : '0'}-${summitLaunchParams?.coopCode ?? ''}`}
+            key={`spire-${resetRevision}-${summitLaunchParams?.seed ?? ''}-${summitLaunchParams?.daily ? '1' : '0'}-${summitLaunchParams?.coopCode ?? ''}-${summitLaunchParams?.challengeRival?.replayId ?? ''}`}
             onExit={() => {
               exitToMenu(() => setSummitLaunchParams(null));
             }}
@@ -228,7 +439,11 @@ const Game: React.FC<GameProps> = ({
             initialFighter={summitLaunchParams?.fighter}
             initialAscension={summitLaunchParams?.ascension}
             initialCoopCode={summitLaunchParams?.coopCode}
-            initialCoopServer={summitLaunchParams?.coopServer}
+            initialCoopServer={summitLaunchParams?.coopServer ?? initialCoopServer}
+            challengeRival={summitLaunchParams?.challengeRival}
+            onOpenLeaderboard={scope => openLeaderboard(scope, 'friends', 'dpm')}
+            onWatchReplayId={handleWatchReplayId}
+            onChallengeEntry={handleLaunchChallenge}
           />
         );
 
@@ -269,6 +484,80 @@ const Game: React.FC<GameProps> = ({
       >
         {renderPhase()}
       </Animated.View>
+
+      {/* Non-blocking Social Toast (friend pairing, copy build, share status) */}
+      {socialToast && (
+        <View style={styles.toastWrap} pointerEvents="box-none">
+          <TouchableOpacity
+            testID="social-toast"
+            style={styles.toast}
+            onPress={() => setSocialToast(null)}
+            activeOpacity={0.9}
+          >
+            <Icon name="lorc/trophy" size={16} color={INK} />
+            <Text style={styles.toastText} numberOfLines={2}>
+              {socialToast}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Global & Friends Leaderboard Modal */}
+      <LeaderboardModal
+        visible={leaderboardState.visible}
+        initialScope={leaderboardState.scope}
+        initialView={leaderboardState.view}
+        initialMetric={leaderboardState.metric}
+        adventureSave={adventureSaveSnapshot}
+        serverBaseUrl={initialCoopServer}
+        onApplyCopiedSave={(nextSave, res) => handleApplyCopiedBuild(nextSave, res.summary)}
+        onWatchReplay={replay => {
+          setLeaderboardState(s => ({ ...s, visible: false }));
+          setSpectatorReplay(replay);
+        }}
+        onChallengeEntry={(entry: SocialLeaderboardEntry) => handleLaunchChallenge(entry)}
+        onClose={() => setLeaderboardState(s => ({ ...s, visible: false }))}
+      />
+
+      {/* Live Visual Spectator Replay Modal */}
+      <SpectatorReplayModal
+        visible={Boolean(spectatorReplay)}
+        replay={spectatorReplay}
+        onCopyBuild={handleCopyBuildFromReplay}
+        onChallenge={replay => handleLaunchChallenge(replay)}
+        savingVideo={savingSpectatorVideo}
+        videoProgress={spectatorVideoProgress}
+        onSaveVideo={async ({ replay }) => {
+          if (savingSpectatorVideo) return;
+          setSavingSpectatorVideo(true);
+          setSpectatorVideoProgress(0);
+          const out = await captureHighlightVideo({
+            displayName: replay.displayName,
+            mode: replay.mode,
+            replayId: replay.replayId,
+            stats: replay.stats,
+            build: replay.build,
+            paceTrace: replay.paceTrace,
+            onProgress: p => setSpectatorVideoProgress(p),
+          });
+          setSavingSpectatorVideo(false);
+          showToast(out.message);
+        }}
+        onClose={() => setSpectatorReplay(null)}
+      />
+
+      {/* Shared Replay Deep-Link Landing Card (`?replay=K7M2P9X`) */}
+      <SharedReplayLandingModal
+        visible={Boolean(sharedReplayLanding)}
+        replay={sharedReplayLanding}
+        onWatch={replay => {
+          setSharedReplayLanding(null);
+          setSpectatorReplay(replay);
+        }}
+        onChallenge={replay => handleLaunchChallenge(replay)}
+        onCopyBuild={handleCopyBuildFromReplay}
+        onClose={() => setSharedReplayLanding(null)}
+      />
     </View>
   );
 };
@@ -276,6 +565,33 @@ const Game: React.FC<GameProps> = ({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.paperBeige, overflow: 'hidden' },
   screen: { flex: 1 },
+  toastWrap: {
+    position: 'absolute',
+    top: 12,
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 999,
+  },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.actionYellow,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    maxWidth: 420,
+  },
+  toastText: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+    flexShrink: 1,
+  },
 });
 
 export default Game;

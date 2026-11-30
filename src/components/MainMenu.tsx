@@ -45,6 +45,8 @@ import { levelFoe } from '@/adventure/data/foes';
 import { formatBattleShort, formatVsFoe } from '@/adventure/battleLabels';
 import { STORY_TAGLINE } from '@/adventure/data/story';
 import { useSpotlightOptional } from '@/spotlight';
+import { useWardrobe } from '@/context/WardrobeContext';
+import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 import { loadSpireMeta, loadSpireRun } from '@/spire/save';
 import { loadPrismMeta, loadPrismRun } from '@/prism/save';
 import { version } from '../../package.json';
@@ -65,6 +67,7 @@ interface MainMenuProps {
   showPrismLabs?: boolean;
   onSelectFreeplay: () => void;
   onSelectOptions: () => void;
+  onSelectLeaderboard?: () => void;
 }
 
 function ModeCard({
@@ -225,8 +228,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
   showPrismLabs = false,
   onSelectFreeplay,
   onSelectOptions,
+  onSelectLeaderboard,
 }) => {
   const reducedMotion = useReducedMotion();
+  const { openStyleStore, getLoadout } = useWardrobe();
   const adventureSave = useMemo(() => {
     try {
       return loadAdventureSave();
@@ -552,6 +557,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   }, [prismVisible]);
 
   const mascotCharacter = CHARACTERS[mascotIndex % CHARACTERS.length];
+  const mascotEquippedCount = countEquippedCosmetics(getLoadout(mascotCharacter.name));
   const outgoingMascotCharacter =
     outgoingMascotIndex !== null ? CHARACTERS[outgoingMascotIndex % CHARACTERS.length] : null;
   const useCompactFreshShelf = adventure.isFresh && !spire.unlocked && !prismVisible;
@@ -632,7 +638,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Utility Bar: Settings (DOJO Guide tucked quietly in footer on fresh saves so new players tap Play confidently) */}
+        {/* Top Utility Bar: Guide (returning saves) + Free Style Store + Settings */}
         <View style={[styles.topUtilityBar, adventure.isFresh && styles.topUtilityBarFresh]}>
           {!adventure.isFresh && (
             <Pressable
@@ -651,25 +657,52 @@ const MainMenu: React.FC<MainMenuProps> = ({
             </Pressable>
           )}
 
-          <Pressable
-            onPress={() => {
-              triggerHaptic('light');
-              playSound('click');
-              onSelectOptions();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Options"
-            testID="menu-options"
-            style={({ pressed }) => [
-              styles.utilityPill,
-              styles.settingsUtilityPill,
-              pressed && styles.menuButtonPressed,
-              Platform.OS === 'web' && { cursor: 'pointer' as any },
-            ]}
-          >
-            <Icon name="lorc/gear-hammer" size={17} color={COLORS.slateCharcoal} noShadow />
-            <Text style={styles.utilityPillText}>Settings</Text>
-          </Pressable>
+          <View style={styles.utilityRightGroup}>
+            <Pressable
+              testID="menu-style-store"
+              onPress={() => {
+                triggerHaptic('light');
+                playSound('click');
+                openStyleStore(mascotCharacter.name);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Open Free Style Store for ${mascotCharacter.name}`}
+              style={({ pressed }) => [
+                styles.utilityPill,
+                styles.styleUtilityPill,
+                pressed && styles.menuButtonPressed,
+                Platform.OS === 'web' && { cursor: 'pointer' as any },
+              ]}
+            >
+              <Icon name="delapouite/jester-hat" size={16} color={COLORS.slateCharcoal} noShadow />
+              <Text style={styles.utilityPillText}>Style</Text>
+              <View style={styles.freeMicroBadge}>
+                <Text style={styles.freeMicroBadgeText}>
+                  {mascotEquippedCount > 0 ? `${mascotEquippedCount}` : 'FREE'}
+                </Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                triggerHaptic('light');
+                playSound('click');
+                onSelectOptions();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Options"
+              testID="menu-options"
+              style={({ pressed }) => [
+                styles.utilityPill,
+                styles.settingsUtilityPill,
+                pressed && styles.menuButtonPressed,
+                Platform.OS === 'web' && { cursor: 'pointer' as any },
+              ]}
+            >
+              <Icon name="lorc/gear-hammer" size={17} color={COLORS.slateCharcoal} noShadow />
+              <Text style={styles.utilityPillText}>Settings</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Title & Unified 1-Sentence Pitch (Title "NSHAPES" preserved untouched) */}
@@ -920,6 +953,27 @@ const MainMenu: React.FC<MainMenuProps> = ({
         {/* Restrained Footer: Discord + quiet Guide link (fresh saves) + Version */}
         <View style={styles.bottomSection}>
           <View style={styles.footerActionRow}>
+            {onSelectLeaderboard && (
+              <Pressable
+                testID="menu-leaderboard"
+                onPress={() => {
+                  triggerHaptic('light');
+                  playSound('click');
+                  onSelectLeaderboard();
+                }}
+                style={({ pressed }) => [
+                  styles.leaderboardButtonSmall,
+                  pressed && styles.menuButtonPressed,
+                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                ]}
+                accessibilityLabel="Leaderboards and Friends"
+                accessibilityRole="button"
+              >
+                <Icon name="lorc/trophy" size={14} color={COLORS.slateCharcoal} noShadow />
+                <Text style={styles.leaderboardTitleSmall}>Leaderboards</Text>
+              </Pressable>
+            )}
+
             <Pressable
               onPress={() => {
                 triggerHaptic('light');
@@ -984,15 +1038,22 @@ const styles = StyleSheet.create({
   },
   topUtilityBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
-    gap: 8,
+    gap: 6,
   },
   topUtilityBarFresh: {
     justifyContent: 'flex-end',
+  },
+  utilityRightGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
   },
   utilityPill: {
     minHeight: 44,
@@ -1000,14 +1061,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
+    gap: 5,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: COLORS.canvasWhite,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: COLORS.slateCharcoal,
+  },
+  styleUtilityPill: {
+    backgroundColor: COLORS.actionYellow,
+  },
+  freeMicroBadge: {
+    backgroundColor: COLORS.deepOnyx,
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
+  freeMicroBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: COLORS.actionYellow,
   },
   settingsUtilityPill: {
     backgroundColor: '#FFFDF7',
@@ -1345,17 +1421,19 @@ const styles = StyleSheet.create({
   },
   footerActionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    maxWidth: '100%',
+    gap: 8,
   },
   quietGuideLink: {
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
+    gap: 4,
+    paddingHorizontal: 8,
     paddingVertical: 8,
   },
   quietGuideText: {
@@ -1376,17 +1454,38 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.slateCharcoal,
     paddingVertical: 8,
-    paddingHorizontal: 14,
-    gap: 6,
+    paddingHorizontal: 11,
+    gap: 5,
   },
   discordButtonPressed: {
     backgroundColor: '#4752C4',
   },
   discordTitleSmall: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     color: COLORS.canvasWhite,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  leaderboardButtonSmall: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: COLORS.slateCharcoal,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    gap: 5,
+  },
+  leaderboardTitleSmall: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: COLORS.slateCharcoal,
+    letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   footer: {

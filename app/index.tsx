@@ -1,12 +1,14 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import Game from "@/components/Game";
+import { useWardrobe } from "@/context/WardrobeContext";
 import { COLORS } from "@/utils/colors";
 import { FIGHTERS } from "@/adventure/data/fighters";
 import { LEVELS } from "@/adventure/data/levels";
 import { isValidDateKey, normalizeCoopRoomCode, parseNumericSeed } from "@/adventure/dailySeed";
+import { normalizeFriendCode, normalizeReplayId } from "@/social/protocol";
 import { STARTER_DECK_BY_ID, normalizeSeed } from "@/prism";
 import type { StarterDeckId } from "@/prism";
 import type { CharacterName } from "@/types";
@@ -32,7 +34,21 @@ export default function Home() {
     coop?: string;
     coopServer?: string;
     coopserver?: string;
+    style?: string;
+    friend?: string;
+    replay?: string;
+    r?: string;
   }>();
+  const { openStyleStore } = useWardrobe();
+  const openedStyleFromUrlRef = useRef(false);
+
+  const rawStyle = firstParam(params.style)?.trim();
+  useEffect(() => {
+    if (!rawStyle || rawStyle === '0' || rawStyle.toLowerCase() === 'false') return;
+    if (openedStyleFromUrlRef.current) return;
+    openedStyleFromUrlRef.current = true;
+    openStyleStore(rawStyle === '1' || rawStyle.toLowerCase() === 'true' ? undefined : rawStyle);
+  }, [rawStyle, openStyleStore]);
 
   const isAutoPlayer = firstParam(params.autoplayer) === 'true';
   const rawLabs = firstParam(params.labs)?.toLowerCase();
@@ -43,6 +59,8 @@ export default function Home() {
   const initialCoopServer = (
     firstParam(params.coopServer) ?? firstParam(params.coopserver)
   )?.trim() || undefined;
+  const initialFriendCode = normalizeFriendCode(firstParam(params.friend));
+  const initialReplayId = normalizeReplayId(firstParam(params.replay) ?? firstParam(params.r));
 
   const rawMode = firstParam(params.mode)?.toLowerCase();
   const initialMode =
@@ -101,6 +119,8 @@ export default function Home() {
           initialAscension={initialAscension}
           initialCoopCode={initialCoopCode}
           initialCoopServer={initialCoopServer}
+          initialFriendCode={initialFriendCode}
+          initialReplayId={initialReplayId}
         />
       </View>
     </SafeAreaView>

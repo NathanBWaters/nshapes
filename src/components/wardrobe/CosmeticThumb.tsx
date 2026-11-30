@@ -1,0 +1,360 @@
+/**
+ * CosmeticThumb — Crisp isolated vector SVG thumbnail for any free Style Store cosmetic.
+ *
+ * Renders the cosmetic's declarative `RigShapeSpec[]` layers tightly framed around its
+ * canonical mannequin socket so hats, sunglasses, outfits, capes, and props read clearly
+ * at 48–68px card sizes with zero raster assets.
+ */
+import React, { memo, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Polygon,
+  Rect,
+  Stop,
+  Svg,
+} from 'react-native-svg';
+import Icon from '@/components/Icon';
+import { MANNEQUIN } from '@/rig/mannequin';
+import type {
+  CharacterSockets,
+  CosmeticColorSet,
+  CosmeticItemDef,
+  CosmeticSlot,
+  RigCharacterId,
+  RigShapeSpec,
+} from '@/rig/types';
+import { COLORS } from '@/utils/colors';
+
+export interface CosmeticThumbProps {
+  /** Cosmetic to preview, or null to render the clean "None / Natural" icon */
+  item: CosmeticItemDef | null;
+  /** Slot context (used when `item` is null for fallback styling) */
+  slot?: CosmeticSlot;
+  /** Optional colorway override (defaults to `item.defaultColors`) */
+  colors?: CosmeticColorSet;
+  /** Optional character ID for species-reactive cosmetics (defaults to `'orange_tabby'`) */
+  characterId?: RigCharacterId;
+  /** Optional custom sockets (defaults to `MANNEQUIN.defaultSockets`) */
+  sockets?: CharacterSockets;
+  /** Pixel width & height of the thumbnail (default 52) */
+  size?: number;
+  /** Optional testID */
+  testID?: string;
+}
+
+const SLOT_VIEWBOX: Readonly<Record<CosmeticSlot, string>> = {
+  hat: '24 -4 54 46',
+  eyewear: '27 21 48 42',
+  outfit: '25 46 50 46',
+  cape: '8 44 54 50',
+  prop: '46 38 54 52',
+};
+
+const DEFAULT_STROKE = COLORS.slateCharcoal;
+
+function buildStarPoints(cx: number, cy: number, outer: number, inner: number, tips = 5): string {
+  const pts: string[] = [];
+  const total = Math.max(3, tips) * 2;
+  for (let i = 0; i < total; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const angle = -Math.PI / 2 + (i * Math.PI) / Math.max(3, tips);
+    const x = Math.round((cx + Math.cos(angle) * r) * 100) / 100;
+    const y = Math.round((cy + Math.sin(angle) * r) * 100) / 100;
+    pts.push(`${x},${y}`);
+  }
+  return pts.join(' ');
+}
+
+function buildSparklePath(cx: number, cy: number, r: number): string {
+  const k = r * 0.28;
+  return `M ${cx} ${cy - r} Q ${cx + k} ${cy - k} ${cx + r} ${cy} Q ${cx + k} ${cy + k} ${cx} ${cy + r} Q ${cx - k} ${cy + k} ${cx - r} ${cy} Q ${cx - k} ${cy - k} ${cx} ${cy - r} Z`;
+}
+
+function resolveColorToken(
+  token: string | undefined,
+  colors: CosmeticColorSet,
+  fallback: string
+): string {
+  if (!token) return fallback;
+  switch (token) {
+    case 'primary':
+      return colors.primary;
+    case 'secondary':
+      return colors.secondary;
+    case 'accent':
+      return colors.accent;
+    case 'marking':
+      return colors.secondary;
+    case 'cheek':
+      return colors.accent;
+    case 'stroke':
+      return colors.stroke ?? DEFAULT_STROKE;
+    case 'none':
+      return 'none';
+    default:
+      return token;
+  }
+}
+
+interface GradEntry {
+  id: string;
+  lit: string;
+  base: string;
+  shadow: string;
+}
+
+function renderShapes(
+  shapes: readonly RigShapeSpec[],
+  colors: CosmeticColorSet,
+  keyPrefix: string,
+  grads: GradEntry[]
+): React.ReactNode[] {
+  return shapes.map((spec, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+
+    if (spec.kind === 'group') {
+      return (
+        <G key={key} transform={spec.transform} opacity={spec.opacity}>
+          {renderShapes(spec.children, colors, key, grads)}
+        </G>
+      );
+    }
+
+    if (spec.kind === 'rim') {
+      return (
+        <Path
+          key={key}
+          d={spec.d}
+          fill="none"
+          stroke={spec.stroke ?? '#FFFDF5'}
+          strokeWidth={spec.strokeWidth ?? 1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={spec.opacity ?? 0.65}
+        />
+      );
+    }
+
+    let fill = resolveColorToken(spec.fill, colors, 'none');
+    if (spec.gradient) {
+      const gradId = `ct-g-${key}`;
+      grads.push({
+        id: gradId,
+        lit: spec.gradient.lit,
+        base: spec.gradient.base,
+        shadow: spec.gradient.shadow,
+      });
+      fill = `url(#${gradId})`;
+    }
+
+    const stroke =
+      spec.stroke !== undefined
+        ? resolveColorToken(spec.stroke, colors, colors.stroke ?? DEFAULT_STROKE)
+        : spec.strokeWidth
+          ? colors.stroke ?? DEFAULT_STROKE
+          : undefined;
+
+    const common = {
+      fill,
+      stroke,
+      strokeWidth: spec.strokeWidth,
+      opacity: spec.opacity,
+      strokeLinecap: spec.lineCap ?? ('round' as const),
+      strokeLinejoin: spec.lineJoin ?? ('round' as const),
+      strokeDasharray: spec.dashArray,
+      transform: spec.transform,
+    };
+
+    switch (spec.kind) {
+      case 'path':
+        return <Path key={key} d={spec.d} {...common} />;
+      case 'circle':
+        return <Circle key={key} cx={spec.cx} cy={spec.cy} r={spec.r} {...common} />;
+      case 'ellipse':
+        return (
+          <Ellipse
+            key={key}
+            cx={spec.cx}
+            cy={spec.cy}
+            rx={spec.rx}
+            ry={spec.ry}
+            {...common}
+          />
+        );
+      case 'rect':
+        return (
+          <Rect
+            key={key}
+            x={spec.x}
+            y={spec.y}
+            width={spec.width}
+            height={spec.height}
+            rx={spec.rx}
+            ry={spec.ry}
+            {...common}
+          />
+        );
+      case 'polygon':
+        return <Polygon key={key} points={spec.points} {...common} />;
+      case 'line':
+        return (
+          <Line
+            key={key}
+            x1={spec.x1}
+            y1={spec.y1}
+            x2={spec.x2}
+            y2={spec.y2}
+            {...common}
+          />
+        );
+      case 'star':
+        return (
+          <Polygon
+            key={key}
+            points={buildStarPoints(spec.cx, spec.cy, spec.outer, spec.inner, spec.tips)}
+            {...common}
+          />
+        );
+      case 'sparkle':
+        return <Path key={key} d={buildSparklePath(spec.cx, spec.cy, spec.r)} {...common} />;
+      default:
+        return null;
+    }
+  });
+}
+
+export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function CosmeticThumb({
+  item,
+  colors,
+  characterId = 'orange_tabby',
+  sockets = MANNEQUIN.defaultSockets,
+  size = 52,
+  testID,
+}) {
+  const effectiveColors = colors ?? item?.defaultColors;
+
+  const { nodes, grads, viewBox } = useMemo(() => {
+    if (!item || !effectiveColors) {
+      return { nodes: null, grads: [] as GradEntry[], viewBox: '0 0 100 100' };
+    }
+    const collectedGrads: GradEntry[] = [];
+    const layers: React.ReactNode[] = [];
+    const safePrefix = item.id.replace(/[^a-zA-Z0-9_-]/g, '');
+
+    if (item.renderBack) {
+      const shapes = item.renderBack(sockets, effectiveColors, characterId);
+      layers.push(
+        <G key="back">{renderShapes(shapes, effectiveColors, `${safePrefix}-b`, collectedGrads)}</G>
+      );
+    }
+
+    if (item.outfitLayers) {
+      if (item.outfitLayers.armBack) {
+        const shapes = item.outfitLayers.armBack(sockets, effectiveColors, characterId);
+        layers.push(
+          <G key="armBack">
+            {renderShapes(shapes, effectiveColors, `${safePrefix}-ab`, collectedGrads)}
+          </G>
+        );
+      }
+      if (item.outfitLayers.torso) {
+        const shapes = item.outfitLayers.torso(sockets, effectiveColors, characterId);
+        layers.push(
+          <G key="torso">
+            {renderShapes(shapes, effectiveColors, `${safePrefix}-t`, collectedGrads)}
+          </G>
+        );
+      }
+      if (item.outfitLayers.neck) {
+        const shapes = item.outfitLayers.neck(sockets, effectiveColors, characterId);
+        layers.push(
+          <G key="neck">
+            {renderShapes(shapes, effectiveColors, `${safePrefix}-n`, collectedGrads)}
+          </G>
+        );
+      }
+      if (item.outfitLayers.armFront) {
+        const shapes = item.outfitLayers.armFront(sockets, effectiveColors, characterId);
+        layers.push(
+          <G key="armFront">
+            {renderShapes(shapes, effectiveColors, `${safePrefix}-af`, collectedGrads)}
+          </G>
+        );
+      }
+    }
+
+    if (item.renderFront) {
+      const shapes = item.renderFront(sockets, effectiveColors, characterId);
+      layers.push(
+        <G key="front">
+          {renderShapes(shapes, effectiveColors, `${safePrefix}-f`, collectedGrads)}
+        </G>
+      );
+    }
+
+    return {
+      nodes: layers,
+      grads: collectedGrads,
+      viewBox: SLOT_VIEWBOX[item.slot] ?? '0 0 100 100',
+    };
+  }, [item, effectiveColors, sockets, characterId]);
+
+  if (!item) {
+    return (
+      <View
+        testID={testID ?? 'cosmetic-thumb-none'}
+        style={[styles.emptyWrap, { width: size, height: size }]}
+      >
+        <Icon name="lorc/cross-mark" size={Math.round(size * 0.44)} color="#94A3B8" noShadow />
+      </View>
+    );
+  }
+
+  return (
+    <View
+      testID={testID ?? `cosmetic-thumb-${item.id}`}
+      style={[styles.wrap, { width: size, height: size }]}
+    >
+      <Svg width={size} height={size} viewBox={viewBox}>
+        {grads.length > 0 && (
+          <Defs>
+            {grads.map((g) => (
+              <LinearGradient key={g.id} id={g.id} x1="0.15" y1="0.05" x2="0.85" y2="0.95">
+                <Stop offset="0" stopColor={g.lit} />
+                <Stop offset="0.52" stopColor={g.base} />
+                <Stop offset="1" stopColor={g.shadow} />
+              </LinearGradient>
+            ))}
+          </Defs>
+        )}
+        {nodes}
+      </Svg>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  wrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  emptyWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBD5E1',
+    backgroundColor: 'rgba(244, 239, 234, 0.7)',
+  },
+});
+
+export default CosmeticThumb;

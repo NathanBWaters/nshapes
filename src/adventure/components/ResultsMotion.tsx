@@ -22,6 +22,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import Animated, {
+  cancelAnimation,
   runOnJS,
   useSharedValue,
   useAnimatedStyle,
@@ -566,6 +567,239 @@ export const TickAt: React.FC<{ at: number; reduced: boolean; style?: StyleProp<
 };
 
 /**
+ * Comic-inked SVG Gold Coin token used by the Results Coin Fountain (`CoinFountain`).
+ * Pure vector geometry — sharp at every scale, zero bitmap bloat.
+ */
+export const GoldCoinSvg: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <Svg width={size} height={size} viewBox="0 0 32 32">
+    <Circle cx="16" cy="16" r="14" fill="#F5B800" stroke="#1A1715" strokeWidth="2.8" />
+    <Circle cx="16" cy="16" r="9.5" fill="#FFE033" stroke="#C27803" strokeWidth="1.6" />
+    <Path d="M13 11.5 L19 11.5 M16 9 L16 23" stroke="#B45309" strokeWidth="2.2" strokeLinecap="round" />
+    <Circle cx="11.5" cy="10.5" r="2.2" fill="#FFFDF5" opacity={0.9} />
+  </Svg>
+);
+
+const FOUNTAIN_COINS = [
+  { startX: -76, arcX: -94, peakY: -78, endX: -12, delay: 0, spin: -220, size: 19 },
+  { startX: 0, arcX: -34, peakY: -96, endX: -4, delay: 38, spin: 190, size: 22 },
+  { startX: 76, arcX: 90, peakY: -82, endX: 14, delay: 72, spin: 240, size: 19 },
+  { startX: -62, arcX: -48, peakY: -102, endX: -8, delay: 108, spin: -180, size: 18 },
+  { startX: 62, arcX: 52, peakY: -98, endX: 8, delay: 142, spin: 210, size: 20 },
+  { startX: -18, arcX: -68, peakY: -86, endX: -14, delay: 178, spin: -260, size: 17 },
+  { startX: 18, arcX: 66, peakY: -88, endX: 12, delay: 212, spin: 230, size: 21 },
+  { startX: -44, arcX: -18, peakY: -108, endX: -2, delay: 248, spin: -200, size: 18 },
+  { startX: 44, arcX: 22, peakY: -104, endX: 4, delay: 282, spin: 250, size: 20 },
+  { startX: -82, arcX: -56, peakY: -92, endX: -10, delay: 318, spin: -240, size: 17 },
+  { startX: 82, arcX: 58, peakY: -94, endX: 10, delay: 352, spin: 215, size: 19 },
+  { startX: 0, arcX: 0, peakY: -114, endX: 0, delay: 388, spin: 280, size: 23 },
+] as const;
+
+const FlyingCoin: React.FC<{
+  spec: (typeof FOUNTAIN_COINS)[number];
+  delayMs: number;
+  flightMs: number;
+  running: boolean;
+}> = ({ spec, delayMs, flightMs, running }) => {
+  const p = useSharedValue(0);
+  const op = useSharedValue(0);
+
+  useEffect(() => {
+    if (!running) {
+      cancelAnimation(p);
+      cancelAnimation(op);
+      p.value = 0;
+      op.value = 0;
+      return;
+    }
+    const fadeOutAt = Math.max(48, flightMs - 64);
+    p.value = withDelay(delayMs, withTiming(1, { duration: flightMs, easing: EASE.enter }));
+    op.value = withDelay(
+      delayMs,
+      withSequence(
+        withTiming(1, { duration: 36, easing: EASE.ui }),
+        withDelay(fadeOutAt - 36, withTiming(0, { duration: 64, easing: EASE.exitSoft }))
+      )
+    );
+    return () => {
+      cancelAnimation(p);
+      cancelAnimation(op);
+    };
+  }, [running, delayMs, flightMs, p, op]);
+
+  const anim = useAnimatedStyle(() => {
+    const t = p.value;
+    // Quadratic Bezier from earned star band → high fountain apex → Hero Coin Vault center
+    const inv = 1 - t;
+    const x = inv * inv * spec.startX + 2 * inv * t * spec.arcX + t * t * spec.endX;
+    const y = inv * inv * -58 + 2 * inv * t * spec.peakY + t * t * 4;
+    const sc = 0.72 + Math.sin(Math.PI * t) * 0.44;
+    return {
+      opacity: op.value,
+      transform: [
+        { translateX: x },
+        { translateY: y },
+        { rotate: `${spec.spin * t}deg` },
+        { scale: sc },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View pointerEvents="none" style={[st.flyingCoin, anim]}>
+      <GoldCoinSvg size={spec.size} />
+    </Animated.View>
+  );
+};
+
+/**
+ * Beat 2 Hero Coin Vault: parabolic Gold Coin Fountain erupting from the earned
+ * stars straight into a prominent dark-gold vaulted counter with shockwave flare
+ * and scale-pop on the closing ka-ching bell.
+ */
+export const HeroCoinVault: React.FC<{
+  total: number;
+  stars: number;
+  running: boolean;
+  ticks: number;
+  reduced: boolean;
+  breakdownText?: string;
+  onBell?: () => void;
+}> = ({ total, stars, running, ticks, reduced, breakdownText, onBell }) => {
+  const [step, setStep] = useState(reduced ? ticks : 0);
+  const bump = useSharedValue(1);
+  const ring = useSharedValue(0);
+  const vaultOp = useSharedValue(reduced ? 1 : 0.45);
+
+  const rollDurationMs = Math.max(260, ticks * COIN_TICK_MS);
+  const coinFlightMs = Math.min(340, Math.max(200, Math.round(rollDurationMs * 0.65)));
+
+  useEffect(() => {
+    if (reduced) {
+      setStep(ticks);
+      vaultOp.value = 1;
+      return;
+    }
+    if (!running) {
+      setStep(0);
+      vaultOp.value = 0.45;
+      return;
+    }
+    vaultOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
+    const ts: ReturnType<typeof setTimeout>[] = [];
+    for (let i = 1; i <= ticks; i++) {
+      ts.push(setTimeout(() => setStep(i), (i - 1) * COIN_TICK_MS));
+    }
+    ts.push(
+      setTimeout(() => {
+        bump.value = withSequence(
+          withTiming(1.12, { duration: 64, easing: EASE.ui }),
+          withSpring(1, SPRING.playful)
+        );
+        ring.value = 0;
+        ring.value = withTiming(1, { duration: MS.move, easing: EASE.enter });
+        onBell?.();
+      }, rollDurationMs)
+    );
+    return () => {
+      ts.forEach(clearTimeout);
+      cancelAnimation(bump);
+      cancelAnimation(ring);
+      cancelAnimation(vaultOp);
+    };
+  }, [running, ticks, rollDurationMs, reduced, bump, ring, vaultOp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const t = ticks > 0 ? step / ticks : 1;
+  const shown = reduced || step >= ticks ? total : Math.round(total * (1 - Math.pow(1 - t, 2.2)));
+  const coinCount = stars >= 3 ? 12 : stars === 2 ? 8 : 5;
+  const activeCoins = FOUNTAIN_COINS.slice(0, coinCount);
+  const staggerSpanMs = Math.max(0, rollDurationMs - coinFlightMs);
+
+  const vaultAnim = useAnimatedStyle(() => ({
+    opacity: vaultOp.value,
+    transform: [{ scale: bump.value }],
+  }));
+  const ringAnim = useAnimatedStyle(() => ({
+    opacity: ring.value <= 0 || ring.value >= 1 ? 0 : 0.85 * (1 - ring.value),
+    transform: [{ scale: 0.92 + ring.value * 0.24 }],
+  }));
+
+  return (
+    <View style={st.coinVaultWrap} testID="results-hero-coin-vault">
+      {/* Parabolic fountain of comic-inked gold coins synced to arrive cleanly by the closing bell */}
+      {!reduced && (
+        <View style={st.coinFountainOrigin} pointerEvents="none">
+          {activeCoins.map((spec, idx) => {
+            const delayMs =
+              activeCoins.length > 1
+                ? Math.round((idx / (activeCoins.length - 1)) * staggerSpanMs)
+                : 0;
+            return (
+              <FlyingCoin
+                key={idx}
+                spec={spec}
+                delayMs={delayMs}
+                flightMs={coinFlightMs}
+                running={running}
+              />
+            );
+          })}
+        </View>
+      )}
+      <Animated.View pointerEvents="none" style={[st.coinVaultRing, ringAnim]} />
+      <Animated.View style={[st.coinVaultBar, vaultAnim]} testID="results-coin-total">
+        <GoldCoinSvg size={26} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={st.coinVaultEyebrow}>COINS EARNED</Text>
+          {breakdownText ? (
+            <Text style={st.coinVaultSub} numberOfLines={1}>
+              {breakdownText}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={st.coinVaultAmount}>
+          {reduced || running ? `+${shown.toLocaleString('en-US')}¢` : '···'}
+        </Text>
+      </Animated.View>
+    </View>
+  );
+};
+
+/**
+ * Beat 3 Score Tile punch-in: pops crisp DPM / Clear Time / Biggest Hit tiles
+ * sequentially right after the coin bell (zero empty layout jump!).
+ */
+export const ScoreTilePop: React.FC<{
+  delayMs: number;
+  reduced: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}> = ({ delayMs, reduced, style, children }) => {
+  const sc = useSharedValue(reduced ? 1 : 0.88);
+  const op = useSharedValue(reduced ? 1 : 0.35);
+
+  useEffect(() => {
+    if (reduced) {
+      sc.value = 1;
+      op.value = 1;
+      return;
+    }
+    op.value = withDelay(delayMs, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    sc.value = withDelay(delayMs, withSpring(1, SPRING.lively));
+    return () => {
+      cancelAnimation(sc);
+      cancelAnimation(op);
+    };
+  }, [delayMs, reduced, sc, op]);
+
+  const anim = useAnimatedStyle(() => ({
+    opacity: op.value,
+    transform: [{ scale: sc.value }],
+  }));
+
+  return <Animated.View style={[style, anim]}>{children}</Animated.View>;
+};
+
+/**
  * The coin pill, counting. Its own component so only the pill re-renders on
  * each tick. Counts `ticks` steps, COIN_TICK_MS apart, from the moment
  * `running` turns true: step 1 shows on the cue's first tick, the total on its
@@ -721,5 +955,61 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
+  },
+  coinVaultWrap: {
+    alignSelf: 'stretch',
+    marginTop: 4,
+    position: 'relative',
+    alignItems: 'center',
+    overflow: 'visible',
+  },
+  coinFountainOrigin: {
+    position: 'absolute',
+    top: 10,
+    left: '50%',
+    width: 0,
+    height: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 20,
+  },
+  flyingCoin: {
+    position: 'absolute',
+  },
+  coinVaultRing: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 12,
+    borderWidth: 3,
+    borderColor: '#FFE033',
+  },
+  coinVaultBar: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#2B2418',
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#F5B800',
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  coinVaultEyebrow: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: '#FDE68A',
+  },
+  coinVaultSub: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#E7E0D5',
+  },
+  coinVaultAmount: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFE033',
+    letterSpacing: 0.4,
   },
 });

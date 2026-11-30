@@ -17,6 +17,8 @@ import { ALL_CUSTOM_ENEMY_RIG_NAMES } from '@/components/enemies/rigs';
 import { FighterAvatar } from '@/components/fighters';
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
+import { sfx } from '@/audio';
+import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import type { CharacterName, WeaponRarity } from '@/types';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
@@ -169,6 +171,7 @@ const CritterGallery: React.FC<CritterGalleryProps> = ({
 /** Unlocked-all Animation & Relic Studio used by `/dev/fighters`. */
 const StudioView: React.FC = () => {
   const appActive = useAppActive();
+  const { openStyleStore } = useWardrobe();
   const [tab, setTab] = useState<StudioTab>('fighters');
   const [hpPresetIndex, setHpPresetIndex] = useState(0);
   const [fighterMood, setFighterMood] = useState<FighterAmbientMood>('idle');
@@ -280,6 +283,18 @@ const StudioView: React.FC = () => {
       <View style={styles.eyebrow}>
         <Text style={styles.eyebrowText} numberOfLines={1}>ANIMATION & RELIC STUDIO</Text>
         <View style={styles.eyebrowRight}>
+          {tab === 'fighters' && (
+            <TouchableOpacity
+              testID="studio-open-style-store"
+              style={[styles.autoBtn, styles.styleStoreStudioBtn]}
+              onPress={() => {
+                sfx('click');
+                openStyleStore('orange_tabby');
+              }}
+            >
+              <Text style={styles.autoBtnText}>Style Store</Text>
+            </TouchableOpacity>
+          )}
           {tab !== 'weapons' && (
             <>
               <TouchableOpacity
@@ -686,6 +701,7 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
   save,
   bottomInset,
 }) => {
+  const { openStyleStore } = useWardrobe();
   const [subTab, setSubTab] = useState<GallerySubTab>('fighters');
   const [hpPresetIndex, setHpPresetIndex] = useState(0);
   const [selectedFighter, setSelectedFighter] = useState<CharacterName>(
@@ -775,6 +791,24 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
                 <Text style={styles.stageHint}>Tap critter 1× to pet, or 5× for zoomies!</Text>
               </View>
             </View>
+
+            <TouchableOpacity
+              testID="critter-open-style-store"
+              onPress={() => {
+                sfx('confirm');
+                openStyleStore(focusedFighter.name);
+              }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Style and dress up ${focusedFighter.name} for free`}
+              style={styles.styleCtaBtn}
+            >
+              <Icon name="delapouite/jester-hat" size={16} color={INK} noShadow />
+              <Text style={styles.styleCtaText}>Style &amp; Dress Up</Text>
+              <View style={styles.styleCtaFreeBadge}>
+                <Text style={styles.styleCtaFreeText}>FREE</Text>
+              </View>
+            </TouchableOpacity>
 
             <View style={styles.chipRow}>
               {HP_PRESETS.map((preset, idx) => (
@@ -1095,6 +1129,41 @@ const styles = StyleSheet.create({
   },
   autoBtnActive: {
     backgroundColor: COLORS.logicTeal,
+  },
+  styleStoreStudioBtn: {
+    backgroundColor: COLORS.ivoryCard,
+  },
+  styleCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  styleCtaText: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: INK,
+  },
+  styleCtaFreeBadge: {
+    backgroundColor: COLORS.deepOnyx,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  styleCtaFreeText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: COLORS.actionYellow,
   },
   silhouetteBtnActive: {
     backgroundColor: COLORS.deepOnyx,

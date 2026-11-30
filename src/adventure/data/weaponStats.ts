@@ -27,7 +27,7 @@ export const MAX_WEAPON_LEVEL = 5;
 export const TUNING_MULTIPLIERS = [1, 1.1, 1.2, 1.35, 1.5] as const;
 export const MAX_TUNING_TIER = TUNING_MULTIPLIERS.length - 1;
 /** Coins for tuning tier 1, 2, 3, 4 of one number */
-export const TUNING_COSTS = [60, 150, 320, 600] as const;
+export const TUNING_COSTS = [240, 600, 1280, 2400] as const;
 
 /** How far one Armory weapon has grown: its level and its tuning tier per number. */
 export interface WeaponBuild {

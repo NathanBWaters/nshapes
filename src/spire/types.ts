@@ -9,12 +9,15 @@
 import type { CharacterName, Weapon } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type {
+  AdventureSave,
   BiomeId,
   FoeDef,
+  LevelDef,
   LevelHazards,
   ParrySpec,
   RunState,
 } from '@/adventure/types';
+import type { FightRecording } from '@/adventure/engine/replay';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
 import type { SpireFloorDamageSnapshot, SpireSourceDamageEntry } from '@/adventure/engine/damageStory';
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
@@ -359,4 +362,7 @@ export interface SpireLastFightSnapshot {
   run: RunState;
   weapons: Weapon[];
   builds: WeaponBuilds;
+  recording?: FightRecording | null;
+  level?: LevelDef;
+  saveSnapshot?: AdventureSave;
 }

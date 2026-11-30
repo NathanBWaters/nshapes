@@ -26,6 +26,8 @@ import { CARD_MOTION } from '@/components/CardMotion';
 import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
+import type { SynergyAttrId } from '../types';
+import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
 import { FX_BUDGET } from './script';
 import type { HitTier, Point, Rect, SweepKind } from './types';
@@ -1222,6 +1224,67 @@ export const SwishRibbon: React.FC<{
 const noop = () => {};
 
 /**
+ * Quick 160 ms Disney-style Synergy morph pop rendered on a board card when
+ * an elemental/synergy beat triggers in-place without removing the card
+ * (e.g. standalone `fire` ignition). Strictly GPU transform + opacity and
+ * 0 ms added to `FX_BUDGET`.
+ */
+export const CardMorphPop: React.FC<{
+  rect: Rect;
+  synergy: SynergyAttrId;
+  delay?: number;
+  ms?: number;
+}> = ({ rect, synergy, delay = 0, ms = 180 }) => {
+  const reduced = useReducedMotion();
+  const p = useProgress(ms, delay, EASE.ui);
+  const spec = SYNERGY_CARD_MORPHS[synergy];
+  const glyphSize = Math.max(30, Math.round(unitOf(rect) * 0.72));
+
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return {
+        opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.9, 0.9, 0]),
+      };
+    }
+    const easeOut = 1 - (1 - t) * (1 - t) * (1 - t);
+    return {
+      opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.16, 0.65, 1], [0, 1, 0.95, 0]),
+      transform: [
+        { scaleX: seg(t, [0, 0.22, 0.55, 1], [0.42, 1.18, 1.04, 0.86 + 0.14 * easeOut]) },
+        { scaleY: seg(t, [0, 0.22, 0.55, 1], [0.42, 0.92, 1.12, 0.86 + 0.14 * easeOut]) },
+        { translateY: -8 * easeOut },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      testID={`fx-card-morph-pop-${synergy}`}
+      style={[
+        st.abs,
+        {
+          left: rect.x,
+          top: rect.y,
+          width: rect.w,
+          height: rect.h,
+          borderRadius: 12,
+          backgroundColor: `${spec.bgTint}D9`,
+          borderWidth: 2,
+          borderColor: spec.accent,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        style,
+      ]}
+    >
+      <CardMorphGlyph synergy={synergy} size={glyphSize} />
+    </Animated.View>
+  );
+};
+
+/**
  * The card that was in a slot before something removed it. The engine swaps
  * in the next card at once; an unbroken covering ghost sits on top until its
  * beat arrives, while flying thrown cards and breaking ghosts use
@@ -1239,20 +1302,27 @@ export const Ghost: React.FC<{
   ms?: number;
   /** Optional hitstop freeze hold on arrival before unmount ([FX-11]). */
   holdMs?: number;
-}> = ({ rect, card, broken, how, color, to, order = 0, ms, holdMs = 0 }) => {
+  /** Optional 15-node Synergy Graph Disney morph glyph shown right inside `totalDuration`. */
+  morphSynergy?: SynergyAttrId | null;
+}> = ({ rect, card, broken, how, color, to, order = 0, ms, holdMs = 0, morphSynergy = null }) => {
   const reduced = useReducedMotion();
   const p = useSharedValue(0);
   const thrown = how === 'throw';
   const flightDuration = ms ?? GHOST_BREAK_MS[how];
   const totalDuration = thrown && holdMs > 0 ? flightDuration + holdMs : flightDuration;
   const flightShare = totalDuration > 0 ? Math.min(1, flightDuration / totalDuration) : 1;
+  const morphSpec = morphSynergy ? SYNERGY_CARD_MORPHS[morphSynergy] : null;
+  const glyphSize = Math.max(34, Math.round(unitOf(rect) * 0.78));
 
   useEffect(() => {
     if (broken) {
-      p.value = withTiming(1, { duration: fxMs(totalDuration), easing: thrown ? EASE.linear : EASE.impact });
+      p.value = withTiming(1, {
+        duration: fxMs(totalDuration),
+        easing: thrown || morphSynergy ? EASE.linear : EASE.impact,
+      });
     }
     return () => cancelAnimation(p);
-  }, [broken, totalDuration, thrown, p]);
+  }, [broken, totalDuration, thrown, morphSynergy, p]);
 
   const dx = to ? to.x - (rect.x + rect.w / 2) : 0;
   const dy = to ? to.y - (rect.y + rect.h / 2) : -rect.h * 0.4;
@@ -1304,14 +1374,72 @@ export const Ghost: React.FC<{
       };
     }
     if (reduced) {
-      return { opacity: seg(rawT, [0, 0.5, 1], [1, 0.7, 0]) };
+      return { opacity: seg(rawT, [0, 0.55, 1], [1, 0.82, 0]) };
+    }
+    if (morphSynergy) {
+      // Disney anticipation squash → bold synergy silhouette hold → clean vanish into FX
+      return how === 'vaporise'
+        ? {
+            opacity: seg(rawT, [0, 0.8, 1], [1, 1, 0]),
+            transform: [
+              { scaleX: seg(rawT, [0, 0.2, 0.65, 1], [1, 1.14, 1.06, 1.2]) },
+              { scaleY: seg(rawT, [0, 0.2, 0.65, 1], [1, 0.82, 1.04, 0.08]) },
+            ],
+          }
+        : {
+            opacity: seg(rawT, [0, 0.84, 1], [1, 1, 0]),
+            transform: [
+              { scaleX: seg(rawT, [0, 0.18, 0.45, 0.84, 1], [1, 1.15, 0.96, 1.12, 0.62]) },
+              { scaleY: seg(rawT, [0, 0.18, 0.45, 0.84, 1], [1, 0.84, 1.12, 1.06, 0.62]) },
+              { rotate: `${seg(rawT, [0, 0.22, 0.68, 1], [0, -5, 5, 10])}deg` },
+            ],
+          };
     }
     return how === 'vaporise'
       ? { opacity: seg(rawT, [0, 0.5, 1], [1, 1, 0]), transform: [{ scaleX: seg(rawT, [0, 0.3, 1], [1, 1.08, 1.2]) }, { scaleY: seg(rawT, [0, 0.3, 1], [1, 0.9, 0.04]) }] }
       : { opacity: seg(rawT, [0, 0.45, 1], [1, 1, 0]), transform: [{ scale: seg(rawT, [0, 0.3, 1], [1, 1.14, 0.35]) }, { rotate: `${rawT * 16}deg` }] };
   });
-  // A thrown card flies as itself (no wash); a broken one washes out as it goes
-  const tint = useAnimatedStyle(() => ({ opacity: thrown ? 0 : seg(p.value, [0, 0.25, 1], [0, 0.85, 0.6]) }));
+
+  // Original card shapes recede as the Disney morph silhouette emerges
+  const cardShapesStyle = useAnimatedStyle(() => {
+    if (!morphSynergy || thrown) return { opacity: 1 };
+    return { opacity: seg(p.value, [0, 0.08, 0.24, 1], [1, 0.85, 0.14, 0.05]) };
+  });
+
+  // A thrown card flies as itself (no wash); a broken one washes out (or tints into its morph backdrop)
+  const tint = useAnimatedStyle(() => {
+    if (thrown) return { opacity: 0 };
+    if (morphSynergy) {
+      return { opacity: seg(p.value, [0, 0.08, 0.22, 0.86, 1], [0, 0.55, 0.95, 0.92, 0]) };
+    }
+    return { opacity: seg(p.value, [0, 0.25, 1], [0, 0.85, 0.6]) };
+  });
+
+  // Comic-inked Synergy Morph Glyph popping out of the squashed card center
+  const morphStyle = useAnimatedStyle(() => {
+    const t = p.value;
+    if (!morphSynergy) return { opacity: 0 };
+    if (thrown) {
+      if (reduced) {
+        return { opacity: seg(t, [0, 0.15, 0.4, 0.55], [0, 0.85, 0.85, 0]) };
+      }
+      return {
+        opacity: seg(t, [0, 0.06, 0.28, 0.48], [0, 0.96, 0.92, 0]),
+        transform: [{ scale: seg(t, [0, 0.16, 0.42], [0.45, 1.16, 0.82]) }],
+      };
+    }
+    if (reduced) {
+      return { opacity: seg(t, [0, 0.14, 0.8, 1], [0, 0.96, 0.96, 0]) };
+    }
+    return {
+      opacity: seg(t, [0, 0.06, 0.18, 0.86, 1], [0, 0.78, 1, 1, 0]),
+      transform: [
+        { scale: seg(t, [0, 0.16, 0.36, 0.82, 1], [0.42, 1.06, 1.2, 1.12, 1.26]) },
+        { rotate: `${seg(t, [0, 0.28, 0.68, 1], [-10, 6, -4, 6])}deg` },
+      ],
+    };
+  });
+
   return (
     // Only unbroken covering ghosts intercept taps; thrown cards and breaking ghosts never swallow taps on fresh dealt cards ([FX-11]).
     <Animated.View
@@ -1324,8 +1452,30 @@ export const Ghost: React.FC<{
       testID="fx-ghost"
     >
       {/* (a thrown card is drawn whole, not dimmed like a card you cannot tap: it is the Set itself, in flight) */}
-      <Card card={{ ...card, selected: false, isHint: false, onFire: false }} onClick={noop} disabled={!thrown} />
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: how === 'vaporise' ? color : WHITE }, tint]} />
+      <Animated.View style={[StyleSheet.absoluteFill, cardShapesStyle]}>
+        <Card card={{ ...card, selected: false, isHint: false, onFire: false }} onClick={noop} disabled={!thrown} />
+      </Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            borderRadius: 12,
+            backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE,
+            ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null),
+          },
+          tint,
+        ]}
+      />
+      {morphSynergy && (
+        <Animated.View
+          pointerEvents="none"
+          testID={`fx-card-morph-${morphSynergy}`}
+          style={[StyleSheet.absoluteFill, st.morphCenter, morphStyle]}
+        >
+          <CardMorphGlyph synergy={morphSynergy} size={glyphSize} />
+        </Animated.View>
+      )}
     </Animated.View>
   );
 };
@@ -1343,4 +1493,5 @@ const st = StyleSheet.create({
   bannerText: { fontWeight: '900', letterSpacing: 2, color: WHITE, textShadowColor: INK, textShadowRadius: 0, textShadowOffset: { width: 2, height: 3 } },
   tag: { backgroundColor: COLORS.deepOnyx, borderRadius: 6, paddingVertical: 2, alignItems: 'center' },
   tagText: { color: WHITE, fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  morphCenter: { alignItems: 'center', justifyContent: 'center' },
 });

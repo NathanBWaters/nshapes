@@ -124,6 +124,7 @@ import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
 import { SpotlightPortalHost, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
+import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
 const TICK_MS = 250;
 const COOP_GIFT_CHARGE_MAX = 3;
@@ -270,6 +271,12 @@ interface Props {
   onSandboxReturn?: () => void;
   /** Optional decoupled 2P Co-Op session (Starfall Summit Duo; zero WebSocket dependency) */
   coopSession?: CoopCombatSession;
+  /** Optional rival pace trace (ONLY set on explicit "Challenge [Friend]" runs for a quiet HP-bar pace pip). */
+  challengeRival?: {
+    replayId: string;
+    displayName: string;
+    paceTrace: readonly PaceTracePoint[];
+  } | null;
 }
 
 const parryCounterForDummyMode = (mode?: DummyMode): ParryRequirement => {
@@ -331,6 +338,7 @@ const AdventureRun: React.FC<Props> = ({
   sandboxReturnLabel,
   onSandboxReturn,
   coopSession,
+  challengeRival,
 }) => {
   recordComponentRender('AdventureRun');
   const isCoop = Boolean(coopSession || runOverrides?.isCoop);
@@ -615,6 +623,9 @@ const AdventureRun: React.FC<Props> = ({
   const hasHearts = run.hearts !== null && run.maxHearts !== null && run.maxHearts > 0;
   const fighterHealth = hasHearts ? run.hearts! : (run.status === 'lost' ? 0 : 3);
   const fighterMaxHealth = hasHearts ? run.maxHearts! : 3;
+  const isParryWindup = run.parry?.phase === 'windup';
+  const hasShieldBuffer =
+    run.stats.graces > 0 || run.passive.thickHideLeft > 0 || run.freeMistakesLeft > 0;
   const conductor = useFighterConductor({
     health: fighterHealth,
     maxHealth: fighterMaxHealth,
@@ -622,6 +633,8 @@ const AdventureRun: React.FC<Props> = ({
     score: run.foeMaxHp - run.foeHp,
     targetScore: run.foeMaxHp,
     isActiveRound: playing,
+    isParryWindow: isParryWindup,
+    hasShield: hasShieldBuffer,
   });
   const fighterMood = run.status === 'won' ? 'victory' : run.status === 'lost' || run.caged ? 'defeat' : conductor.mood;
 
@@ -697,12 +710,20 @@ const AdventureRun: React.FC<Props> = ({
       triggerCombatShake(shakeKind, stageWidthRef.current);
     }
     if (tier === 3 && effects && !reducedMotion && runRef.current.status === 'playing') setMegaFlash(f => f + 1);
-    switch (row.fighter) {
-      case 'ecstatic': conductor.triggerReaction('ecstatic'); break;
-      case 'pain': conductor.triggerReaction('pain'); break;
-      case 'heal': conductor.triggerHeal(); break;
-      case 'powerup': conductor.triggerPowerup(); break;
-      case 'entrance': triggerEntrance(); break;
+    if (evType === 'parry' || evType === 'perfect_parry') {
+      conductor.triggerParry(evType === 'perfect_parry');
+    } else if (evType === 'thick_hide' || evType === 'free_mistake') {
+      conductor.triggerBlock();
+    } else if (evType === 'hurt' || evType === 'foe_strike') {
+      conductor.triggerReaction('pain', { emotion: 'pain_wince' });
+    } else {
+      switch (row.fighter) {
+        case 'ecstatic': conductor.triggerReaction('ecstatic'); break;
+        case 'pain': conductor.triggerReaction('pain', { emotion: 'pain_wince' }); break;
+        case 'heal': conductor.triggerHeal(); break;
+        case 'powerup': conductor.triggerPowerup(); break;
+        case 'entrance': triggerEntrance(); break;
+      }
     }
     switch (row.enemy) {
       case 'criticalHit':
@@ -1167,7 +1188,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [dispatch, triggerMatch, later]);
 
   const handleInvalid = useCallback((cards: Card[]) => {
-    triggerMistake();
+    triggerMistake({ isInvalidSet: true });
     triggerEnemyReaction('taunt');
     setMistakeNote(explainInvalidPick(cards, runRef.current.attributes, runRef.current.fighter, getColorblindMode()));
     setMistakeCards(cards);
@@ -1678,7 +1699,7 @@ const AdventureRun: React.FC<Props> = ({
   const handleSacrifice = useCallback(() => {
     if (!canSacrifice) return;
     sfx('hit');
-    triggerMistake();
+    triggerMistake({ isInvalidSet: false });
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
@@ -2230,7 +2251,17 @@ const AdventureRun: React.FC<Props> = ({
                 </Text>
               ) : null}
             </View>
-            <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} />
+            <HpBar
+              hp={shownHp}
+              max={run.foeMaxHp}
+              endless={practice}
+              rivalPacePct={
+                challengeRival && challengeRival.paceTrace.length >= 2 && !practice
+                  ? samplePaceHpPct(challengeRival.paceTrace, run.elapsedMs)
+                  : null
+              }
+              rivalName={challengeRival?.displayName}
+            />
             {ui.showInactivityBar && (
               <SpotlightTarget id="combat:inactivity-bar">
               <View style={st.idleTrack}>
@@ -2314,6 +2345,8 @@ const AdventureRun: React.FC<Props> = ({
                       mood={fighterMood}
                       reaction={conductor.reaction}
                       streak={conductor.streak}
+                      isParryWindow={isParryWindup}
+                      hasShield={hasShieldBuffer}
                       cheerReleaseMs={leadImpactMs}
                       animate={appActive}
                       quiet={!effects}
@@ -2342,6 +2375,7 @@ const AdventureRun: React.FC<Props> = ({
                   allyRescueNeeded={coopSession.state.allyRescueNeeded}
                   allyConnected={coopSession.state.allyConnected}
                   allyCombo={coopSession.state.allyCombo}
+                  allyWardrobe={coopSession.state.allyWardrobe}
                   allyReaction={allyReaction}
                   heroSize={fighterSize}
                   compact={compactStage}
@@ -3147,7 +3181,13 @@ const AdventureRun: React.FC<Props> = ({
  * The foe's HP: [FX-24] GPU-composited `scaleX` bar + non-resetting pale damage trail
  * (zero per-frame Yoga/CSS layout `width` recalculation). A practice dummy's bar reads ∞.
  */
-const HpBar: React.FC<{ hp: number; max: number; endless?: boolean }> = ({ hp, max, endless }) => {
+const HpBar: React.FC<{
+  hp: number;
+  max: number;
+  endless?: boolean;
+  rivalPacePct?: number | null;
+  rivalName?: string;
+}> = ({ hp, max, endless, rivalPacePct = null, rivalName }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const pct = max > 0 ? Math.max(0, Math.min(1, hp / max)) : 0;
@@ -3220,6 +3260,17 @@ const HpBar: React.FC<{ hp: number; max: number; endless?: boolean }> = ({ hp, m
           fillStyle,
         ]}
       />
+      {!endless && rivalPacePct !== null && (
+        <View
+          testID="run-rival-pace-pip"
+          pointerEvents="none"
+          accessibilityLabel={rivalName ? `${rivalName}'s pace marker` : 'Rival pace marker'}
+          style={[
+            st.rivalPacePip,
+            { left: `${Math.max(2, Math.min(98, Math.round(rivalPacePct * 100)))}%` },
+          ]}
+        />
+      )}
       {endless ? (
         <Text style={[st.hpText, st.hpEndless]}>∞</Text>
       ) : (
@@ -3703,6 +3754,7 @@ const st = StyleSheet.create({
   wave: { fontWeight: '900', fontSize: 11, color: INK, letterSpacing: 0.5 },
   hpTrack: { height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: '#F1E9E0', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   hpFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center' },
+  rivalPacePip: { position: 'absolute', top: 1, bottom: 1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1, borderColor: INK, zIndex: 4 },
   hpTrail: { backgroundColor: '#FFE9A8' },
   hpTextPill: { backgroundColor: 'rgba(255, 253, 247, 0.9)', paddingHorizontal: 6, borderRadius: 3 },
   hpText: { textAlign: 'center', fontWeight: '900', fontSize: 11, color: INK, fontVariant: ['tabular-nums'] },

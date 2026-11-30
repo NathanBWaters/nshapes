@@ -135,3 +135,19 @@ Elevate the Victory Card from a flat white receipt with small `52 px` Unicode `�
 - `ResultsCard` stamp recoil: `+4 / +6.5 / +9.5 px` (`24 ms` down, `24 ms` hold, `SPRING.snappy` back)
 - Giant arched SVG stars: `65 px` (`-10°`), `78 px` (`0°`, lifted `8 px`), `65 px` (`+10°`), arcing from `(-82, -78)`, `(-10, -98)`, `(+84, -92)` with `-22 px` parabolic lift and `1.85–2.05×` slam scale
 - `sealLandMs(stars)`: `starLandMs(stars - 1) + 140 ms`, `COIN_BREATH_MS`: `300 ms`
+
+---
+
+## v0.1.205 Upgrade: 3-Beat Theatrical Hero Showcase (Stars → Gold Coin Fountain → Score & Share Strip)
+
+### Goal & Reference
+Eliminate the "buried flat coin receipt" problem by staging **Beat 1 Stars Slam → Beat 2 Gold Coin Fountain & Hero Coin Vault → Beat 3 Score Strip (DMG/MIN · TIME · BIG HIT) + Share / Save Clip / Leaderboard** cleanly above the fold inside the dark-onyx victory showcase, with tap-anywhere skip and enriched metallic coin-clink + double-bell ka-ching audio (`src/audio/band.ts`).
+
+### Rounds & Scores (Response / Readability / Motion / Staging / Rhythm / Identity / Sync)
+- **Baseline (`results-quick/before` against new goal):** `9 / 8 / 8 / 6 / 7 / 7 / 8`
+  - Coins lived halfway down in a flat cream row with zero flying coin choreography, stats sat statically from frame 0 without Clear Time or Share/Leaderboard buttons, and coins didn't show at all on Levels `1-1..1-7`.
+- **Round 1 (`results-quick/r1` + `compare-before-vs-r1.png`):** `8 / 8 / 8 / 8 / 7 / 9 / 7`
+  - Added `HeroCoinVault` (`GoldCoinSvg` parabolic coin fountain scaling 5/8/12 coins by star count), `ScoreTilePop` (DMG/MIN · TIME · BIG HIT), and Share / Save Clip / Leaderboard bar inside the hero band.
+  - Caught in frames: (1) Hero Coin Vault showed `+0¢` from `f0–f55` before `coinRoll`; (2) on small payouts (`19¢`), the vault bell fired on `f79` while coins were still airborne on `f87–f103`; (3) `Biggest hit` and `Damage/min` were duplicated below the Star Breakdown.
+- **Round 2 (`results-quick/r2`, `reduced`, `compare-before-vs-r2.png`):** `9 / 9 / 9 / 9 / 9 / 10 / 9`
+  - Vault waits dimmed (`opacity 0.45`, `···`) until `coinRoll` fires on `f60`, dynamically aligns coin stagger + flight (`coinFlightMs = 200..340 ms`) to `rollDurationMs` so the final coins drop in right on the `f79` shockwave ring + closing ka-ching bell, and deduplicated secondary stats into a single clean row 100% above the pinned footer on 390×844. Zero machine hints; `reduced` renders finished totals immediately on `f0`.

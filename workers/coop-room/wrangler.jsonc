@@ -8,6 +8,10 @@
       {
         "name": "COOP_ROOM",
         "class_name": "CoopRoom"
+      },
+      {
+        "name": "SOCIAL_HUB",
+        "class_name": "SocialHub"
       }
     ]
   },
@@ -15,6 +19,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["CoopRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["SocialHub"]
     }
   ]
 }

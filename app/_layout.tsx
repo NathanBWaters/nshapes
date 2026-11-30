@@ -7,9 +7,11 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { TutorialProvider } from "@/context/TutorialContext";
 import { KeywordProvider } from "@/context/KeywordContext";
+import { WardrobeProvider } from "@/context/WardrobeContext";
 import { SpotlightAppProvider } from "@/spotlight";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import KeywordTooltip from "@/components/KeywordTooltip";
+import { StyleStoreHost } from "@/components/wardrobe/StyleStoreModal";
 import { initAudio, preloadAllSounds } from "@/utils/sounds";
 import { installPerfWatchdog } from "@/utils/perfWatchdog";
 import { LevelProgressStorage } from "@/utils/storage";
@@ -39,20 +41,23 @@ export default function RootLayout() {
         </Head>
       )}
       <AppErrorBoundary>
-        <KeywordProvider>
-          <TutorialProvider>
-            <SpotlightAppProvider>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  title: "NShapes — Pattern-Matching Roguelike",
-                }}
-              />
-              <StatusBar style="dark" />
-              <KeywordTooltip />
-            </SpotlightAppProvider>
-          </TutorialProvider>
-        </KeywordProvider>
+        <WardrobeProvider hasGlobalHost>
+          <KeywordProvider>
+            <TutorialProvider>
+              <SpotlightAppProvider>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    title: "NShapes — Pattern-Matching Roguelike",
+                  }}
+                />
+                <StatusBar style="dark" />
+                <KeywordTooltip />
+                <StyleStoreHost />
+              </SpotlightAppProvider>
+            </TutorialProvider>
+          </KeywordProvider>
+        </WardrobeProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>
   );

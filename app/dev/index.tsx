@@ -82,6 +82,13 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     blurb: 'Pet, poke, and stress-test all 6 Fighters, custom Enemy rigs, wear-and-tear states, and Weapon avatars.',
   },
   {
+    id: 'rig-studio',
+    title: 'Skeletal Rig & Fit-Matrix Studio',
+    route: '/dev/rig-studio',
+    icon: 'delapouite/jester-hat',
+    blurb: 'Inspect the 6xCosmetic Fit Matrix (hats, shades, outfits, capes, props), all 23 gameplay emotions, emotes, and silhouette audits.',
+  },
+  {
     id: 'results',
     title: 'Results & Reveal Studio',
     route: '/dev/results',

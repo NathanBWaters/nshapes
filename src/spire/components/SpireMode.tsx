@@ -8,7 +8,7 @@
  * Persists every decision automatically to MMKV and syncs newly discovered
  * Per-Weapon Evolutions back into Adventure Mode's shared Field Guide!
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -105,6 +105,15 @@ import SpireEndScreen from './SpireEndScreen';
 import SpireBuildModal from './SpireBuildModal';
 import { useSpireScreenTransition } from './SpireMotion';
 import { useSpotlightOptional } from '@/spotlight';
+import { submitSocialRun } from '@/social/client';
+import { buildSummitSubmitRequest } from '@/social/pace';
+import {
+  summitDailyLeaderboardScope,
+  summitStandardLeaderboardScope,
+  type PaceTracePoint,
+  type SocialLeaderboardEntry,
+  type SubmitRunResponse,
+} from '@/social/protocol';
 
 interface Props {
   onExit: () => void;
@@ -119,6 +128,14 @@ interface Props {
   initialAscension?: number;
   initialCoopCode?: string;
   initialCoopServer?: string;
+  challengeRival?: {
+    replayId: string;
+    displayName: string;
+    paceTrace: readonly PaceTracePoint[];
+  } | null;
+  onOpenLeaderboard?: (scope?: string) => void;
+  onWatchReplayId?: (replayId: string) => void;
+  onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
 
 const SpireMode: React.FC<Props> = ({
@@ -132,6 +149,10 @@ const SpireMode: React.FC<Props> = ({
   initialAscension,
   initialCoopCode,
   initialCoopServer,
+  challengeRival,
+  onOpenLeaderboard,
+  onWatchReplayId,
+  onChallengeEntry,
 }) => {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -162,6 +183,8 @@ const SpireMode: React.FC<Props> = ({
   const [buildOpen, setBuildOpen] = useState(false);
   const [newlyUnlockedAscension, setNewlyUnlockedAscension] = useState<number | null>(null);
   const [lastFight, setLastFight] = useState<SpireLastFightSnapshot | null>(null);
+  const [socialResult, setSocialResult] = useState<SubmitRunResponse | null>(null);
+  const submittedRunIdRef = useRef<string | null>(null);
   const [lastFightFeedback, setLastFightFeedback] = useState<{
     fightId: string;
     funRating: FunRating | null;
@@ -409,6 +432,9 @@ const SpireMode: React.FC<Props> = ({
       run: fightRun,
       weapons: spireHeldWeapons(run),
       builds: buildSpireWeaponBuilds(run),
+      recording: tape.recording,
+      level,
+      saveSnapshot: spireRunToVirtualSave(run),
     };
     screenTx.go(() => {
       setLastFightFeedback({ fightId, funRating: null, funTags: [] });
@@ -426,6 +452,22 @@ const SpireMode: React.FC<Props> = ({
       }
     }, 'ascend');
   }, [run, screenTx, updateRun]);
+
+  // Submit completed Starfall Summit run once when victory/defeat is reached
+  useEffect(() => {
+    if (!run || (run.phase !== 'victory' && run.phase !== 'defeat')) return;
+    if (submittedRunIdRef.current === `${run.id}:${run.phase}`) return;
+    submittedRunIdRef.current = `${run.id}:${run.phase}`;
+    const submitReq = buildSummitSubmitRequest({
+      spireRun: run,
+      victory: run.phase === 'victory',
+      lastFight,
+      challengedReplayId: challengeRival?.replayId,
+    });
+    void submitSocialRun(submitReq, { serverBaseUrl: initialCoopServer }).then(res => {
+      if (res.ok) setSocialResult(res.data);
+    });
+  }, [run, lastFight, challengeRival?.replayId, initialCoopServer]);
 
   const handleRateFun = useCallback((rating: FunRating | null, tags: FunTag[]) => {
     setLastFightFeedback(prev => {
@@ -596,6 +638,7 @@ const SpireMode: React.FC<Props> = ({
         onToggleEffects={reducedMotion ? undefined : handleToggleEffects}
         runOverrides={overrides}
         featuresOverride={new Set(SPIRE_FIGHT_FEATURES)}
+        challengeRival={challengeRival}
         chrome={{
           statusBanner: {
             icon: run.coopPartySize === 2 ? 'lorc/two-shadows' : 'lorc/mountaintop',
@@ -632,6 +675,24 @@ const SpireMode: React.FC<Props> = ({
         funTags={lastFightFeedback?.funTags}
         onRateFun={lastFightFeedback ? handleRateFun : undefined}
         onReplayOpened={handleReplayOpened}
+        socialResult={socialResult}
+        socialServerBaseUrl={initialCoopServer}
+        onOpenLeaderboard={
+          onOpenLeaderboard
+            ? () =>
+                onOpenLeaderboard(
+                  run.isDaily && run.dailyDate
+                    ? summitDailyLeaderboardScope(run.dailyDate)
+                    : summitStandardLeaderboardScope(),
+                )
+            : undefined
+        }
+        onWatchRival={onWatchReplayId}
+        onRematchRival={
+          socialResult?.rival && onChallengeEntry
+            ? () => onChallengeEntry(socialResult.rival!.entry)
+            : undefined
+        }
         onEnterEndless={
           run.phase === 'victory' && run.coopPartySize !== 2
             ? () => {

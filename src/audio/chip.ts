@@ -1360,6 +1360,36 @@ export class Chip {
     slot.gain = g;
     slot.sources = [src];
   }
+
+  /**
+   * Tap the mastered output bus into a Web Audio `MediaStream` for on-device
+   * Highlight Video Capture (zero extra `AudioContext` instances created).
+   */
+  tapAudioStream(): { stream: MediaStream; disconnect: () => void } | null {
+    this.ensure();
+    const ctx = this.ctx as (AudioContext & {
+      createMediaStreamDestination?: () => MediaStreamAudioDestinationNode;
+    }) | null;
+    if (!ctx || !this.monitorGain || typeof ctx.createMediaStreamDestination !== 'function') {
+      return null;
+    }
+    try {
+      const dest = ctx.createMediaStreamDestination();
+      this.monitorGain.connect(dest);
+      return {
+        stream: dest.stream,
+        disconnect: () => {
+          try {
+            this.monitorGain?.disconnect(dest);
+          } catch {
+            // already disconnected
+          }
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
 }
 
 export const chip = new Chip();

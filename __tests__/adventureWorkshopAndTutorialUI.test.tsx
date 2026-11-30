@@ -151,16 +151,16 @@ describe('Camp', () => {
 
   it('Workshop is locked until unlocked, sells 1-tier Charm Belt, Evolution Lab (+2s/tier) & Armory upgrades, all refundable', () => {
     const weapon = CAMPAIGN_WEAPONS[0];
-    // Charm Belt is sold once charm slots have been taught (1-tier Workshop 6th slot at 1200¢)
+    // Charm Belt is sold once charm slots have been taught (1-tier Workshop 6th slot at 4800¢)
     const charmBeltDef = getUpgrade('charm_belt');
-    expect(charmBeltDef.costs).toEqual([1200]);
+    expect(charmBeltDef.costs).toEqual([4800]);
     const evoLabDef = getUpgrade('evolution_lab');
     expect(evoLabDef.description(1)).toMatch(/\+2s duration/);
 
     const charmSlotsLevel = LEVELS.find(l => l.introduces === UPGRADES.find(u => u.id === 'charm_belt')!.mechanic);
     const locked: AdventureSave = {
       ...createNewSave(),
-      coins: 1500,
+      coins: 5500,
       coinsUnlocked: true,
       stars: { [MAIN_LEVELS[0].id]: 2, ...(charmSlotsLevel ? { [charmSlotsLevel.id]: 1 } : {}) },
       armory: [weapon],
@@ -178,11 +178,11 @@ describe('Camp', () => {
 
     fireEvent.press(camp.getByTestId('camp-buy-upgrade-charm_belt'));
     expect(camp.current().upgrades.charm_belt).toBe(1);
-    expect(camp.current().coins).toBe(300);
+    expect(camp.current().coins).toBe(700);
     camp.sync();
     fireEvent.press(camp.getByTestId('camp-refund-upgrade-charm_belt'));
     expect(camp.current().upgrades.charm_belt).toBeUndefined();
-    expect(camp.current().coins).toBe(1500);
+    expect(camp.current().coins).toBe(5500);
     camp.unmount();
 
     // Once evolutions mechanic is seen, Evolution Lab appears with +2s/tier description

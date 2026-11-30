@@ -206,13 +206,13 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
   });
 
   describe('[UI-05] + [UI-06] + [UI-07] 6 Fighter 3/4 Silhouettes, Overhead Lighting & Boss Shadows', () => {
-    it('renders all 6 fighters with distinct 8x8 Option B storybook sprite atlases and dual-layer crossfade', () => {
+    it('renders all 6 fighters via the 2-tone vector SkeletalRigRenderer while preserving legacy atlas assets', () => {
       expect(FIGHTER_ATLAS_COLS).toBe(8);
       expect(FIGHTER_ATLAS_ROWS).toBe(8);
       expect(FIGHTER_IDLE_FRAME_COUNT).toBe(32);
       expect(FIGHTER_ATLAS_MAX_INDEX).toBe(63);
 
-      const atlasSources = new Set<unknown>();
+      const rigSignatures = new Set<string>();
 
       for (const char of CHARACTERS) {
         expect(FIGHTER_SPRITE_ATLASES[char.name]).toBeDefined();
@@ -225,23 +225,24 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
             testID={`fighter-${char.name}`}
           />
         );
-        const viewport = view.getByTestId('fighter-sprite-viewport');
-        const atlas = view.getByTestId('fighter-sprite-atlas');
-        const prevAtlas = view.getByTestId('fighter-sprite-atlas-prev');
-        expect(viewport).toBeTruthy();
-        expect(atlas.props.source).toBe(FIGHTER_SPRITE_ATLASES[char.name]);
-        expect(prevAtlas.props.source).toBe(atlas.props.source);
-        const flatStyle = Array.isArray(atlas.props.style)
-          ? Object.assign({}, ...atlas.props.style.filter(Boolean))
-          : atlas.props.style;
-        expect(flatStyle.width).toBe(80 * 8);
-        expect(flatStyle.height).toBe(80 * 8);
-        atlasSources.add(atlas.props.source);
+        expect(view.getByTestId('fighter-skeletal-rig')).toBeTruthy();
+
+        let gradientCount = 0;
+        const pathDs: string[] = [];
+        walkJson(view.toJSON() as JsonNode, (node) => {
+          if (node.type === 'LinearGradient') gradientCount += 1;
+          if (node.type === 'Path' && typeof node.props?.d === 'string') {
+            pathDs.push(node.props.d);
+          }
+        });
+        expect(gradientCount).toBeGreaterThanOrEqual(4);
+        expect(pathDs.length).toBeGreaterThanOrEqual(4);
+        rigSignatures.add(pathDs.join('|'));
         view.unmount();
       }
 
-      // Every one of the 6 fighters has its own distinct illustrated sprite atlas on disk
-      expect(atlasSources.size).toBe(CHARACTERS.length);
+      // Every one of the 6 fighters renders a unique vector silhouette & geometry tree
+      expect(rigSignatures.size).toBe(CHARACTERS.length);
       for (const slug of ['orange-tabby', 'sly-fox', 'badger', 'corgi', 'emperor-penguin', 'pelican']) {
         expect(fs.existsSync(path.join(ROOT, 'assets', 'fighters', `${slug}.webp`))).toBe(true);
       }
@@ -259,17 +260,18 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
           />
         );
 
-        const silViewport = view.getByTestId('fighter-sprite-silhouette');
-        const atlas = view.getByTestId('fighter-sprite-atlas');
-        expect(silViewport).toBeTruthy();
-        // On native test env (jest-expo), tintColor flattens the alpha-masked sprite to SILHOUETTE_INK;
-        // on web, CSS filter brightness(0) applies the solid silhouette transform.
-        const flatStyle = Array.isArray(atlas.props.style)
-          ? Object.assign({}, ...atlas.props.style.filter(Boolean))
-          : atlas.props.style;
-        expect(
-          atlas.props.tintColor === SILHOUETTE_INK || flatStyle?.filter === 'brightness(0)'
-        ).toBe(true);
+        expect(view.getByTestId('fighter-skeletal-rig')).toBeTruthy();
+        const nonBlack: string[] = [];
+        let inkShapeCount = 0;
+        walkJson(view.toJSON() as JsonNode, (node) => {
+          const fill = node.props?.fill;
+          if (typeof fill === 'string' && fill !== 'none' && fill !== 'transparent') {
+            if (fill === SILHOUETTE_INK) inkShapeCount += 1;
+            else nonBlack.push(fill);
+          }
+        });
+        expect(nonBlack).toEqual([]);
+        expect(inkShapeCount).toBeGreaterThanOrEqual(4);
         view.unmount();
       }
     });

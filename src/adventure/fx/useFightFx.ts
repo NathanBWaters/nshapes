@@ -5,7 +5,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '@/types';
+import type { SynergyAttrId } from '../types';
 import type { Anchors } from './anchors';
+import { resolveCardExitMorph } from './cardMorphs';
 import { fxMs } from './clock';
 import { FX_BUDGET, scriptDamage } from './script';
 import type { Beat, Script, Segment } from './types';
@@ -34,6 +36,8 @@ export interface LiveGhost {
   order: number;
   /** How long it takes to break (a thrown card: its whole flight, so it arrives as its beat lands) */
   ms: number;
+  /** Optional 15-node Synergy Graph exit morph glyph shown inside the existing break budget */
+  morphSynergy?: SynergyAttrId | null;
 }
 
 export interface FightFxOptions {
@@ -171,9 +175,25 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
     const covers: LiveGhost[] = [];
     for (const b of all) {
       if (b.quiet) continue;
+      const sourceWeaponId = b.source?.ref.startsWith('weapon:')
+        ? b.source.ref.slice('weapon:'.length)
+        : null;
       b.ghosts.forEach((card, i) => {
         const how = ghostBreakOf(b);
-        if (card) covers.push({ key: `${b.key}:${b.slots[i]}`, beat: b.key, slot: b.slots[i], card, broken: false, how, color: b.row.color, order: i, ms: GHOST_BREAK_MS[how] });
+        if (card) {
+          covers.push({
+            key: `${b.key}:${b.slots[i]}`,
+            beat: b.key,
+            slot: b.slots[i],
+            card,
+            broken: false,
+            how,
+            color: b.row.color,
+            order: i,
+            ms: GHOST_BREAK_MS[how],
+            morphSynergy: resolveCardExitMorph(b.event, card, sourceWeaponId),
+          });
+        }
       });
     }
     if (covers.length) setGhosts(g => [...g, ...covers]);
