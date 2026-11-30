@@ -603,27 +603,58 @@ describe('unified add-then-multiply damage math', () => {
     expect(hpAfterSet - afterMiss.foeHp).toBe(5);
   });
 
-  it('BURN pays primed Piñata bounty and applies burnMult stamped when ignited during a multiplied Set', () => {
+  it('synchronous Fire burn pays primed Piñata bounty and applies burnMult stamped when ignited during a multiplied Set', () => {
     let s = withWeapons(
       { ...base(), nextSetMultiplier: 2 },
       relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 1 }] }])
     );
     const set = findSet(s)!;
-    s = playSet(s, set);
-    const burning = s.board.find(c => c.onFire)!;
-    expect(burning).toBeDefined();
-    expect(s.burnMults?.[burning.id]).toBe(2);
-    const primedCard = { ...burning, health: 1, bounty: 8 };
+    const setIds = new Set(set.map(c => c.id));
+    // Prime every non-set board card as a 1-HP Piñata with bounty 8 so whichever card ignites pays its bounty synchronously
     s = {
       ...s,
-      board: s.board.map(c => (c.id === burning.id ? primedCard : c)),
+      board: s.board.map(c => (setIds.has(c.id) ? c : { ...c, health: 1, bounty: 8 })),
     };
     const hpBefore = s.foeHp;
-    const afterBurn = runReducer(s, { type: 'BURN', card: primedCard });
-    // (2 base burn + 8 Piñata bounty) * 2 burnMult = 20
-    expect(hpBefore - afterBurn.foeHp).toBe((BASE_RULES.cardBasePoints + 8) * 2);
-    expect(eventsOf(afterBurn, 'pinata_break')).toHaveLength(1);
-    expect(afterBurn.burnMults?.[burning.id]).toBeUndefined();
+    const afterSet = playSet(s, set);
+    // Hard invariant: zero cards remain `onFire` after MATCH finishes, and burnMults are cleared
+    expect(afterSet.board.some(c => c.onFire)).toBe(false);
+    expect(Object.keys(afterSet.burnMults ?? {})).toHaveLength(0);
+    // At least 1 burn wave fired (more if 10% neighbor jump procced), each burning card paying (2 + 8) * 2 = 20
+    const burnEvents = eventsOf(afterSet, 'hit').filter(e => e.text === 'Burn');
+    expect(burnEvents.length).toBeGreaterThanOrEqual(1);
+    const pinataBreaks = eventsOf(afterSet, 'pinata_break');
+    expect(pinataBreaks.length).toBeGreaterThanOrEqual(1);
+    const burnedCount = afterSet.fightMetrics.cardsBurned;
+    expect(burnedCount).toBeGreaterThanOrEqual(1);
+    // 6*2 Set damage + burnedCount * (2 base burn + 8 Piñata bounty) * 2 burnMult
+    expect(hpBefore - afterSet.foeHp).toBe(6 * 2 + burnedCount * (BASE_RULES.cardBasePoints + 8) * 2);
+  });
+
+  it('Fast Consequence Resolution guardrail: zero cards ever linger onFire after MATCH, INVALID, or Evolution ignition', () => {
+    // 1. Multi-ignition + cardBurned spread cascade (Flint Spark + Cascade Core + recursive ignite relic)
+    let s = withWeapons(
+      base(),
+      relic([
+        { trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 3 }] },
+        { trigger: { on: 'cardBurned' }, effects: [{ do: 'ignite', count: 1 }] },
+        { trigger: { on: 'mistake' }, effects: [{ do: 'ignite', count: 2 }] },
+      ])
+    );
+    const set = findSet(s)!;
+    const afterMatch = runReducer(s, { type: 'MATCH', cards: set, resolveWeapons: true });
+    expect(afterMatch.board.some(c => c.onFire)).toBe(false);
+    expect(afterMatch.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(3);
+    expect(afterMatch.fightMetrics.cardsBurned).toBeLessThanOrEqual(24);
+    const burnHit = eventsOf(afterMatch, 'hit').find(e => e.text === 'Burn');
+    expect(burnHit).toBeDefined();
+    expect(burnHit?.cards?.some(Boolean)).toBe(true);
+
+    // 2. Mistake-triggered ignition also drains synchronously
+    const replaced = runReducer(afterMatch, { type: 'REPLACE', ids: set.map(c => c.id) });
+    const afterMiss = miss(replaced);
+    expect(afterMiss.board.some(c => c.onFire)).toBe(false);
+    expect(afterMiss.fightMetrics.cardsBurned).toBeGreaterThan(afterMatch.fightMetrics.cardsBurned);
   });
 });
 

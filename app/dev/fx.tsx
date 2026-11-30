@@ -281,6 +281,15 @@ export default function FxStudio() {
 
   const playEvents = (events: RunEvent[]) => fx.play(scriptFor(events, { weapons, reduced }));
   const play = (types: RunEventType[]) => playEvents(types.map(t => sampleEvent(t)));
+  const playFireCascade = () =>
+    playEvents([
+      sampleEvent('hit', { amount: 14, slots: [0, 4, 8] }),
+      sampleEvent('fire', { amount: 2, slots: [5, 9], source: 'w3:flint-spark#0' }),
+      sampleEvent('hit', { amount: 8, text: 'Burn', slots: [5, 9], source: 'w3:flint-spark#0' }),
+      sampleEvent('fire', { amount: 2, slots: [6, 10], source: 'w3:flint-spark#0' }),
+      sampleEvent('hit', { amount: 8, text: 'Burn', slots: [6, 10], source: 'w3:flint-spark#0' }),
+      sampleEvent('coins', { amount: 4 }),
+    ]);
   const evolve = (list: WeaponEvolutionDef[], forceBanner = false) =>
     fx.play(
       scriptFor(
@@ -517,6 +526,7 @@ export default function FxStudio() {
           <View style={st.wrap}>
             <Text style={st.heading}>Play</Text>
             <Chip label="A Set and what it sets off" onPress={() => play(CASCADE)} testID="fx-cascade" />
+            <Chip label="Synchronous Fire Cascade (2 waves)" onPress={playFireCascade} testID="fx-fire-cascade" />
             <Chip label="Evolution (Cut-In)" onPress={() => evolve(studioEvos.slice(0, 1))} testID="fx-evolution" />
             <Chip label="Two evolutions at once" onPress={() => evolve(studioEvos)} testID="fx-evolution-2" />
             <Chip label="Repeat Evolution Banner" onPress={() => evolve(studioEvos, true)} testID="fx-evolution-banner" />

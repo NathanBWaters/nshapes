@@ -100,7 +100,7 @@ const mkCard = (
   ...extra,
 });
 
-const NOOP_HOOKS: FightHooks = { autoSet: () => undefined };
+const NOOP_HOOKS: FightHooks = { autoSet: () => undefined, burnPending: () => 0 };
 
 // =============================================================================
 // [TP-15] Deterministic RNG Injection & Elimination of Math.random Monkey-Patches

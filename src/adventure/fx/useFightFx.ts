@@ -7,20 +7,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '@/types';
 import type { Anchors } from './anchors';
 import { fxMs } from './clock';
-import { scriptDamage } from './script';
+import { FX_BUDGET, scriptDamage } from './script';
 import type { Beat, Script, Segment } from './types';
 import { GHOST_BREAK_MS, type GhostBreak } from './visuals';
 
 /** A ghost stays mounted this much longer than it takes to break */
-const GHOST_SLACK_MS = 20;
+const GHOST_SLACK_MS = FX_BUDGET.ghostSlackMs;
 /** An ambient effect of one kind plays at most this often */
 const AMBIENT_GAP_MS = 900;
 /** How long the small banner stays up when effects are off */
 const BANNER_MS = 2700;
 /** One frame of the screen */
 const FRAME_MS = 16;
-/** The longest the stage waits for the band's next note (one 32nd note at the slowest tempo) */
-const MAX_SLIP_MS = 200;
+/** The longest the stage waits for the band's next note ([FX-23] band caps at 32 ms) */
+const MAX_SLIP_MS = 60;
 
 export interface LiveGhost {
   key: string;

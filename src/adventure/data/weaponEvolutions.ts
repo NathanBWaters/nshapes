@@ -224,6 +224,11 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
     case 'synergy_delta':
       return `Gain +${cond.target} ${SYNERGY_ATTR_META[cond.attr].label} synergy`;
     case 'board_state':
+      if (cond.check === 'burned_in_cascade_at_least') {
+        return (cond.setsRequired ?? 1) > 1
+          ? `Burn ${cond.threshold}+ cards in a single cascade ${cond.setsRequired} times`
+          : `Burn ${cond.threshold}+ cards in a single cascade`;
+      }
       return `Score ${cond.setsRequired ?? 1} Sets meeting board state (${cond.check} ${cond.threshold})`;
     case 'parry_feat':
       return cond.mode === 'perfect'
@@ -476,16 +481,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     slotIndex: 2,
     name: 'Hellfire Corona',
     icon: 'lorc/fire-ring',
-    condition: { kind: 'board_state', check: 'burning_at_least', threshold: 4, setsRequired: 1 },
-    conditionText: 'Score a Set while 4+ cards are burning at once',
-    conditionShort: 'Set w/ 4+ burning',
+    condition: { kind: 'board_state', check: 'burned_in_cascade_at_least', threshold: 4, setsRequired: 1 },
+    conditionText: 'Burn 4+ cards in a single cascade',
+    conditionShort: 'Burn 4+ in 1 cascade',
     durationSec: 24,
     synergyTags: ['burn', 'destruction', 'echoes'],
-    tagline: 'Ignites 4 cards immediately. Every burning card on board adds +3 base dmg to Sets; burned cards have 35% chance to echo a free Set.',
-    shortVerb: '+3 base dmg per active flame; burns 35% echo',
+    tagline: 'Ignites 4 cards immediately. Every Set gains +2 base dmg per Burn synergy; burned cards have 35% chance to echo a free Set.',
+    shortVerb: '+2 base dmg per Burn; burns 35% echo',
     openingEffects: [E.ignite(4)],
     rules: [
-      on(T.set, [E.damage(3, 'burning')]),
+      on(T.set, [E.damage(2, 'burn')]),
       on(T.burned, [E.echo], [C.chance(35)], 'Hellfire!'),
     ],
   }),
@@ -3812,9 +3817,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     slotIndex: 2,
     name: 'Solar Flare Loop',
     icon: 'lorc/sun',
-    condition: { kind: 'board_state', check: 'burning_at_least', threshold: 4, setsRequired: 2 },
-    conditionText: 'Score 2 Sets while 4+ cards are burning',
-    conditionShort: '2 Sets w/ 4+ burning',
+    condition: { kind: 'board_state', check: 'burned_in_cascade_at_least', threshold: 4, setsRequired: 2 },
+    conditionText: 'Burn 4+ cards in a single cascade twice',
+    conditionShort: '2× 4+ burn cascade',
     durationSec: 25,
     synergyTags: ['burn', 'echoes', 'holo'],
     tagline: 'Ignites 4 cards & Holos 2! Matching a Holo card echoes a free Set and detonates flames for +4 per Burn!',

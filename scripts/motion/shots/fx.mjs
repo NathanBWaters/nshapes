@@ -3,6 +3,7 @@ import { studio, tapScreenAt } from '../shot-kit.mjs';
 
 export default {
   'fx-cascade': studio('fx-cascade', 'fx-cascade', 'A Set and everything it sets off, as one cascade (effects studio)'),
+  'fx-fire-cascade': studio('fx-fire-cascade', 'fx-fire-cascade', 'A Set igniting a 2-wave synchronous Fire burn cascade inside the 450/650ms budget (effects studio)'),
   'fx-hit-effects-off': studio('fx-hit-effects-off', 'fx-event-hit', "A Set's hit with the in-game Effects switch off: only its number shows (effects studio)", {
     prepare: (page, h) => h.tap('fx-reduced'),
   }),

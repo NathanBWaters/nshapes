@@ -41,14 +41,14 @@ export interface WeaponGuide {
   calls?: string[];
 }
 
-const FIRE = { icon: 'lorc/campfire', color: '#EF4444', text: 'A flame in the corner of a card: it is burning and will be destroyed.' } as const;
+const FIRE = { icon: 'lorc/campfire', color: '#EF4444', text: 'Flames erupt across ignited cards, burning them away in a rapid cascade.' } as const;
 const LINK = { icon: 'lorc/linked-rings', color: '#383838', text: 'Rings in the corner of two cards: destroy one and the other goes too.' } as const;
 
 export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': { kind: 'luck', tip: 'Triggers automatically when you match! Blasts hit cards next to your Set, so Sets near the middle of the board blast more cards than Sets on the edge.', events: ['blast'] },
   'rainbow-charm': { kind: 'hunt', tip: 'Triggers automatically when you match three cards with nothing in common (all different shapes, colors, and numbers). Pairs brilliantly with Clarity Lens.', events: ['rainbow'] },
-  'flint-spark': { kind: 'luck', tip: 'Triggers automatically when you match! Burning cards carry your Set multipliers and can jump to neighbors as they burn out. Skip burning cards: they are already paying you.', look: FIRE, events: ['fire'], calls: ['Burn'] },
+  'flint-spark': { kind: 'luck', tip: 'Triggers automatically when you match! Ignited cards burn immediately carrying your Set multipliers and can jump to neighbors in a rapid cascade.', look: FIRE, events: ['fire'], calls: ['Burn'] },
   'prismatic-ray': { kind: 'luck', tip: 'Triggers automatically when you match! A laser clears a whole row or column, so a bigger board means a bigger laser.', events: ['laser'] },
   'chaos-shard': { kind: 'luck', tip: 'Triggers automatically when you match! Each bounce can bounce again. Nothing to aim: just keep making Sets.', events: ['ricochet'] },
   'war-drum': { kind: 'rhythm', tip: 'Speed is everything. Three quick Sets slam the enemy and power up the whole board, so open with fast, easy Sets.', events: ['empowered'] },

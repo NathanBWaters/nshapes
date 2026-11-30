@@ -63,7 +63,7 @@ import {
   finish, foeMultiplier, growBoard, heal, hurt, mods, newLinkSlots, notifyEvoEvent,
   pruneConnections, recycle, refill, refreshSources, returnToDeck, rollBridges, setSynergy, syncEnemyCounters,
   syncLiveSynergy, syncTraps, synergyCtxOf, toDeckCard, touchable, tuning, updateCards,
-  MAX_BOARD, type Draft, type FightHooks, TIME_HEADROOM, CLOCK_SLOW_CAP_PCT,
+  MAX_BOARD, MAX_BURNS_PER_ACTION, type Draft, type FightHooks, TIME_HEADROOM, CLOCK_SLOW_CAP_PCT,
 } from './fight';
 import {
   activeWeaponEvolutions,
@@ -501,7 +501,6 @@ const applyMatch = (
   const boardLengthSnap = d.board.length;
   const activeLinksSnap = d.connections.length;
   const linkedSlotSetSnap = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
-  const burningOnBoardSnap = d.board.filter(c => c.onFire).length;
   const holoOnBoardSnap = d.board.filter(c => c.holo).length;
   const heartsSnap = d.hearts;
   const maxHeartsSnap = d.maxHearts;
@@ -1162,19 +1161,22 @@ const applyMatch = (
       d.fightMetrics.maxRicochetChain = Math.max(d.fightMetrics.maxRicochetChain, fx.ricochetCards.length);
     }
     if (fx.fireCards.length) {
-      s.weaponEffectsTriggered.add('fire');
+      const replacing = new Set(d.replacing);
       const ids = new Set(fx.fireCards.map(c => c.id));
-      const stamp = d.elapsedMs + 1;
-      if (d._setMultiplier !== 1) {
-        const nextMults = { ...(d.burnMults ?? {}) };
-        for (const c of d.board) {
-          if (ids.has(c.id) && !c.onFire) nextMults[c.id] = d._setMultiplier;
+      const ignited = d.board.filter(c => ids.has(c.id) && !c.onFire && !replacing.has(c.id));
+      if (ignited.length > 0) {
+        s.weaponEffectsTriggered.add('fire');
+        const ignitedIds = new Set(ignited.map(c => c.id));
+        const stamp = d.elapsedMs + 1;
+        if (d._setMultiplier !== 1) {
+          const nextMults = { ...(d.burnMults ?? {}) };
+          for (const c of ignited) nextMults[c.id] = d._setMultiplier;
+          d.burnMults = nextMults;
         }
-        d.burnMults = nextMults;
+        d.board = d.board.map(c => (ignitedIds.has(c.id) ? { ...c, onFire: true, fireStartTime: stamp } : c));
+        bumpSynergy(d, 'burn', ignited.length);
+        emit(d, 'fire', ignited.length, undefined, { slots: slotsOf(d, [...ignitedIds]) });
       }
-      d.board = d.board.map(c => (ids.has(c.id) && !c.onFire ? { ...c, onFire: true, fireStartTime: stamp } : c));
-      bumpSynergy(d, 'burn', fx.fireCards.length);
-      emit(d, 'fire', fx.fireCards.length, undefined, { slots: slotsOf(d, [...ids]) });
     }
   }
 
@@ -1265,7 +1267,7 @@ const applyMatch = (
     boardLength: boardLengthSnap,
     activeLinks: activeLinksSnap,
     linkedSlotSet: linkedSlotSetSnap,
-    burningOnBoard: burningOnBoardSnap,
+    cardsBurnedInSet: d._turnCardsBurned,
     holoOnBoard: holoOnBoardSnap,
     hearts: heartsSnap,
     maxHearts: maxHeartsSnap,
@@ -1406,7 +1408,139 @@ const autoSet = (d: Draft, source?: 'scoop') => {
   }
 };
 
-const HOOKS: FightHooks = { autoSet };
+/**
+ * Synchronously burn one wave of pending `onFire` cards (or a single card when `onlyCardId`
+ * is specified by the legacy `BURN` action): deals burn damage in one batched hit event,
+ * rolls the 10% neighbor fire-jump (which drains on the very next wave), recycles burned slots,
+ * pays coins/synergy/Piñata bounties, and queues `cardBurned` / `cardBroken` / `linkDestroyed`.
+ */
+const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
+  if (d.status !== 'playing') return 0;
+  const remainingBudget = Math.max(0, MAX_BURNS_PER_ACTION - d._burnsThisAction);
+  if (remainingBudget <= 0) return 0;
+
+  let primarySlots: number[];
+  if (onlyCardId !== undefined) {
+    const idx = d.board.findIndex(c => c.id === onlyCardId);
+    if (idx === -1) return 0;
+    primarySlots = [idx];
+  } else {
+    primarySlots = d.board
+      .map((c, i) => (c.onFire && touchable(d, i) ? i : -1))
+      .filter(i => i >= 0)
+      .slice(0, remainingBudget);
+    if (primarySlots.length === 0) return 0;
+  }
+
+  const visited = new Set<number>(primarySlots);
+  const linked: number[] = [];
+  if (d.connections.length) {
+    const traversed = new Set<number>();
+    for (const idx of primarySlots) {
+      if (traversed.has(idx)) continue;
+      for (const p of getLinkedDestructionPositions(d.connections, idx, traversed)) {
+        if (visited.has(p) || p < 0 || p >= d.board.length || !touchable(d, p) || (d.board[p].health ?? 1) > 1) continue;
+        visited.add(p);
+        linked.push(p);
+      }
+    }
+  }
+
+  const burned = [...primarySlots, ...linked];
+  const burnedCards = burned
+    .map(i => ({ slot: i, card: d.board[i] }))
+    .filter((x): x is { slot: number; card: Card } => Boolean(x.card));
+  const burnedCount = burnedCards.length;
+  if (burnedCount === 0) return 0;
+
+  const fallbackPrimaryMult = d.burnMults?.[d.board[primarySlots[0]]?.id] ?? 1;
+  const m = mods(d);
+  const burnPerCard = 2 + (d.stats.burnDamage ?? 0) + (m.burnBonusDamage ?? 0);
+  const burnScale = Math.max(0.1, 1 + (m.burnDamageScale ?? 0));
+  const rawBurn = burnedCards.reduce((sum, { card }) => {
+    const cMult = d.burnMults?.[card.id] ?? fallbackPrimaryMult;
+    return sum + burnPerCard * burnScale * cMult;
+  }, 0);
+  emit(d, 'hit', dealDamage(d, rawBurn * foeMultiplier(d)), 'Burn', {
+    slots: burned,
+    cards: burnedCards.map(x => x.card),
+  });
+
+  // 10% chance per primary burning card that fire jumps to an adjacent untouched card (before recycling)
+  const burnedSet = new Set(burned);
+  const jumpTargets: number[] = [];
+  const jumpMults: Record<string, number> = {};
+  for (const idx of primarySlots) {
+    if (d._rng.next() < 0.1) {
+      const pMult = d.burnMults?.[d.board[idx]?.id] ?? 1;
+      const adj = getAdjacentIndices(idx, d.board.length).filter(
+        i => d.board[i] && touchable(d, i) && !d.board[i].onFire && !burnedSet.has(i) && !jumpTargets.includes(i)
+      );
+      if (adj.length) {
+        const t = d._rng.pick(adj);
+        jumpTargets.push(t);
+        if (pMult !== 1) jumpMults[d.board[t].id] = pMult;
+      }
+    }
+  }
+  if (jumpTargets.length > 0) {
+    if (Object.keys(jumpMults).length > 0) {
+      d.burnMults = { ...(d.burnMults ?? {}), ...jumpMults };
+    }
+    updateCards(d, jumpTargets, c => ({ ...c, onFire: true, fireStartTime: d.elapsedMs + 1 }));
+    emit(d, 'fire', jumpTargets.length, undefined, { slots: jumpTargets });
+  }
+
+  const paidPinatas = new Set(d.paidPinataIds ?? []);
+  let brokenCount = 0;
+  for (const { slot, card: c } of burnedCards) {
+    if (c.health === 1) {
+      d.roundStats.tripleCardsCleared += 1;
+      brokenCount += 1;
+      if (c.bounty && !paidPinatas.has(c.id)) {
+        const bMult = d.burnMults?.[c.id] ?? fallbackPrimaryMult;
+        d.fightMetrics.pinatasBroken += 1;
+        emit(d, 'pinata_break', dealDamage(d, c.bounty * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
+      }
+    }
+  }
+  if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+    const burnedIds = new Set(burnedCards.map(x => x.card.id));
+    const nextMults: Record<string, number> = {};
+    for (const [k, v] of Object.entries(d.burnMults)) {
+      if (!burnedIds.has(k)) nextMults[k] = v;
+    }
+    d.burnMults = nextMults;
+  }
+
+  // Recycle burned cards BEFORE Synergy/evolution notifications can mutate d.board via openingEffects
+  recycle(d, burned);
+  addCoins(d, burnedCount);
+  d.fightMetrics.burns += primarySlots.length;
+  d.fightMetrics.cardsBurned += burnedCount;
+  d._turnCardsDestroyed += burnedCount;
+  d._turnCardsBurned += burnedCount;
+  d._burnsThisAction += burnedCount;
+  bumpSynergy(d, 'burn', burnedCount);
+  bumpSynergy(d, 'destruction', burnedCount);
+  if (linked.length > 0) {
+    d.fightMetrics.linksDestroyed += linked.length;
+    bumpSynergy(d, 'links', linked.length);
+  }
+  for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
+  for (let k = 0; k < burnedCount; k++) {
+    for (const bw of rollBridges(d, 'onDestruction')) {
+      if (bw.bridgeEffect?.effect === 'heal') {
+        if (heal(d, bw.bridgeEffect.amount ?? 1)) enqueue(d, 'weapon', 'heal');
+      }
+    }
+  }
+  for (let k = 0; k < primarySlots.length; k++) enqueue(d, 'cardBurned');
+  linked.forEach(() => enqueue(d, 'linkDestroyed'));
+  return burnedCount;
+};
+
+const HOOKS: FightHooks = { autoSet, burnPending: burnPendingCards };
 
 // ─── Setup ──────────────────────────────────────────────────────────────────
 
@@ -1837,21 +1971,23 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         d.procAccum = matchEffects.nextProcAccum;
       }
       d._turnCardsDestroyed = matchCards.length;
+      d._turnCardsBurned = 0;
       d._turnTricksPaid = new Set();
       const setTel = applyMatch(d, matchCards, matchRewards, matchEffects, { hinted: action.hinted });
       drain(d);
 
-      // Finalize exact Set-turn metrics AFTER synchronous folds & weapon procs, then evaluate per-weapon evolutions!
+      // Finalize exact Set-turn metrics AFTER synchronous folds, weapon procs & burn waves, then evaluate per-weapon evolutions!
       setTel.baseDamage = d._setFold?.baseFlat ?? setTel.baseDamage;
       setTel.totalDamage = Math.max(0, Math.round(d.totalDamage - before));
       setTel.cardsDestroyedInSet = d._turnCardsDestroyed;
+      setTel.cardsBurnedInSet = d._turnCardsBurned;
       setTel.tricksPaid = d._turnTricksPaid;
       d.fightMetrics.maxBaseDamage = Math.max(d.fightMetrics.maxBaseDamage, Math.round(setTel.baseDamage));
       d.fightMetrics.maxSingleHit = Math.max(d.fightMetrics.maxSingleHit, setTel.totalDamage);
       d.fightMetrics.maxCardsDestroyedInSet = Math.max(d.fightMetrics.maxCardsDestroyedInSet, setTel.cardsDestroyedInSet);
 
       evaluateWeaponEvolutionsOnSet(d, setTel);
-      if (d._queue.length > 0) drain(d);
+      if (d._queue.length > 0 || d.board.some(c => c.onFire)) drain(d);
 
       d._setMultiplier = 1;
       d._setFold = null;
@@ -2004,77 +2140,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'BURN': {
       if (d.status !== 'playing') return state;
-      const idx = d.board.findIndex(c => c.id === action.card.id);
-      if (idx === -1) return state;
-      const linked = d.connections.length
-        ? getLinkedDestructionPositions(d.connections, idx, new Set()).filter(
-            p => p !== idx && p >= 0 && p < d.board.length && (d.board[p].health ?? 1) <= 1
-          )
-        : [];
-      const burned = [idx, ...linked];
-      const burnedCards = burned.map(i => ({ slot: i, card: d.board[i] })).filter((x): x is { slot: number; card: Card } => Boolean(x.card));
-      const burnedCount = burnedCards.length;
-      const baseBurnMult = d.burnMults?.[action.card.id] ?? 1;
-      const m = mods(d);
-      const burnPerCard = 2 + (d.stats.burnDamage ?? 0) + (m.burnBonusDamage ?? 0);
-      const burnScale = Math.max(0.1, 1 + (m.burnDamageScale ?? 0));
-      const rawBurn = burnedCards.reduce((sum, { card }) => {
-        const cMult = d.burnMults?.[card.id] ?? baseBurnMult;
-        return sum + burnPerCard * burnScale * cMult;
-      }, 0);
-      emit(d, 'hit', dealDamage(d, rawBurn * foeMultiplier(d)), 'Burn', { slots: burned });
-      // 10% chance the fire jumps to a neighbour (before recycling burned slots)
-      if (d._rng.next() < 0.1) {
-        const burnedSet = new Set(burned);
-        const adj = getAdjacentIndices(idx, d.board.length).filter(i => d.board[i] && !d.board[i].onFire && !burnedSet.has(i));
-        if (adj.length) {
-          const t = d._rng.pick(adj);
-          if (baseBurnMult !== 1) d.burnMults = { ...(d.burnMults ?? {}), [d.board[t].id]: baseBurnMult };
-          updateCards(d, [t], c => ({ ...c, onFire: true, fireStartTime: d.elapsedMs + 1 }));
-        }
-      }
-      const paidPinatas = new Set(d.paidPinataIds ?? []);
-      let brokenCount = 0;
-      for (const { slot, card: c } of burnedCards) {
-        if (c.health === 1) {
-          d.roundStats.tripleCardsCleared += 1;
-          brokenCount += 1;
-          if (c.bounty && !paidPinatas.has(c.id)) {
-            const bMult = d.burnMults?.[c.id] ?? baseBurnMult;
-            d.fightMetrics.pinatasBroken += 1;
-            emit(d, 'pinata_break', dealDamage(d, c.bounty * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
-          }
-        }
-      }
-      if (d.burnMults && Object.keys(d.burnMults).length > 0) {
-        const burnedIds = new Set(burnedCards.map(x => x.card.id));
-        const nextMults: Record<string, number> = {};
-        for (const [k, v] of Object.entries(d.burnMults)) {
-          if (!burnedIds.has(k)) nextMults[k] = v;
-        }
-        d.burnMults = nextMults;
-      }
-      // Recycle burned cards BEFORE Synergy/evolution notifications can mutate d.board via openingEffects
-      recycle(d, burned);
-      addCoins(d, burnedCount);
-      d.fightMetrics.burns += 1;
-      d.fightMetrics.cardsBurned += burnedCount;
-      bumpSynergy(d, 'burn', burnedCount);
-      bumpSynergy(d, 'destruction', burnedCount);
-      if (linked.length > 0) {
-        d.fightMetrics.linksDestroyed += linked.length;
-        bumpSynergy(d, 'links', linked.length);
-      }
-      for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
-      for (let k = 0; k < burnedCount; k++) {
-        for (const bw of rollBridges(d, 'onDestruction')) {
-          if (bw.bridgeEffect?.effect === 'heal') {
-            if (heal(d, bw.bridgeEffect.amount ?? 1)) enqueue(d, 'weapon', 'heal');
-          }
-        }
-      }
-      enqueue(d, 'cardBurned');
-      linked.forEach(() => enqueue(d, 'linkDestroyed'));
+      if (burnPendingCards(d, action.card.id) === 0) return state;
       drain(d);
       break;
     }

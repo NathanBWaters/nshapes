@@ -889,6 +889,38 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s2, 'understudy').phase).toBe('active');
   });
 
+  it('burned_in_cascade_at_least: Hellfire Corona (1×) and Solar Flare Loop (2×) ignite via synchronous burn cascades and scale off Burn synergy', () => {
+    // 1. Hellfire Corona (flint-spark:hellfire-corona): Burn 4+ cards in a single cascade once
+    let s1 = startEvoFight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' });
+    s1 = withWeapons(
+      s1,
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 4 }] }], undefined, 'test-ignite-4')
+    );
+    s1 = playSet(s1);
+    expect(trackerOf(s1, 'flint-spark').phase).toBe('active');
+    expect(s1.board.some(c => c.onFire)).toBe(false);
+    // Opening E.ignite(4) also burned synchronously and left zero cards onFire
+    expect(s1.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(8);
+    // Active Hellfire Corona adds +2 base dmg per Burn synergy on subsequent Sets (not live board flames)
+    const beforeFollowup = s1.foeHp;
+    const s1Follow = playSet(s1);
+    expect(s1Follow.board.some(c => c.onFire)).toBe(false);
+    expect(beforeFollowup - s1Follow.foeHp).toBeGreaterThan(20);
+
+    // 2. Solar Flare Loop (cascade-core:solar-flare-loop): Burn 4+ cards in a single cascade twice
+    let s2 = startEvoFight(['cascade-core'], { 'cascade-core': 'cascade-core:solar-flare-loop' });
+    s2 = withWeapons(
+      s2,
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 4 }] }], undefined, 'test-ignite-4b')
+    );
+    s2 = playSet(s2);
+    expect(trackerOf(s2, 'cascade-core').phase).toBe('charging');
+    expect(trackerOf(s2, 'cascade-core').progress).toBe(1);
+    s2 = playSet(s2);
+    expect(trackerOf(s2, 'cascade-core').phase).toBe('active');
+    expect(s2.board.some(c => c.onFire)).toBe(false);
+  });
+
   it('createMaxedSave equips a valid Slot-0 evolution for every one of the 64 Armory weapons', () => {
     const maxed = createMaxedSave();
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(192);

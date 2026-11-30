@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E19",
-  "currentAppVersion": "0.1.202",
+  "currentEraId": "E20",
+  "currentAppVersion": "0.1.204",
   "eras": [
     {
       "id": "E0",
@@ -404,15 +404,36 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E20",
+      "minVersion": "0.1.204",
+      "date": "2026-11-30",
+      "commit": "998d19f",
+      "summary": "Resolve Fire burns synchronously inside engine actions, update burning-cascade evolutions, and enforce <=450ms board-settle / <=650ms cascade FX budgets",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "e141a701a9c4f126",
-      "src/adventure/engine/run.ts": "3cc0fa08707ddc87",
-      "src/adventure/engine/fight.ts": "7d5ec42f624bf51f",
+      "src/adventure/engine/run.ts": "6663c26e46793bac",
+      "src/adventure/engine/fight.ts": "67aca9a7ee7b246b",
       "src/adventure/engine/gear.ts": "b44cb3210f56c564",
-      "src/adventure/engine/evolutions.ts": "da32e0e9607eae92",
+      "src/adventure/engine/evolutions.ts": "4ee83a4bf18ef752",
       "src/adventure/engine/growth.ts": "ac5c9db666145f63",
       "src/adventure/engine/hazards.ts": "b0141983cc26629a",
       "src/adventure/engine/parry.ts": "781e1d49bbc28f08",
@@ -421,7 +442,7 @@
       "src/adventure/engine/sources.ts": "70f0e1e7c6e22e9f",
       "src/adventure/engine/dealer.ts": "6d9cc81e10190b79",
       "src/adventure/engine/surge.ts": "aed87335fa5842c7",
-      "src/adventure/rules/engine.ts": "eb84f5840798f976",
+      "src/adventure/rules/engine.ts": "fee7f118f9524ccd",
       "src/adventure/loadout.ts": "2d5691981dfcfd37",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "83662ebea77d39a1",
@@ -520,7 +541,7 @@
         "bounty-poster:most-wanted": "14a8294f9d7dce2a",
         "bounty-poster:witch-hunt": "f344d6b074d88df1",
         "cascade-core:ember-swarm": "eb884d85b4cea64d",
-        "cascade-core:solar-flare-loop": "83ec09c2a610682b",
+        "cascade-core:solar-flare-loop": "e4b7cb856c939e80",
         "cascade-core:wildfire-echo": "0a38c15d2b0b8c83",
         "catalyst-prism:harmonic-convergence": "b5d9bee41b5f0cb8",
         "catalyst-prism:ignition-catalyst": "e225e81038d4bf46",
@@ -574,7 +595,7 @@
         "field-stone:horizon-monolith": "3b72880409a5d7e6",
         "field-stone:megalith-quiver": "9b0f3c9cd3fc6386",
         "flint-spark:cinder-trail": "b53d9d1b265ea3cb",
-        "flint-spark:hellfire-corona": "a45fbc42c8608b1f",
+        "flint-spark:hellfire-corona": "ba315a3dcf9f20f9",
         "flint-spark:smelting-forge": "380354723edc8799",
         "fog-lantern:lighthouse-beam": "4a0d979167d7f7f8",
         "fog-lantern:smoke-bomb": "65a156906c46c76b",

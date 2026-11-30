@@ -149,7 +149,7 @@ export type EvolutionCondition =
       check:
         | 'board_at_least'
         | 'links_at_least'
-        | 'burning_at_least'
+        | 'burned_in_cascade_at_least'
         | 'holo_on_board_at_least'
         | 'hints_held_at_least'
         | 'graces_held_at_least'

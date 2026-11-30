@@ -27,6 +27,7 @@ import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
 import { fxMs } from './clock';
+import { FX_BUDGET } from './script';
 import type { HitTier, Point, Rect, SweepKind } from './types';
 
 const INK = COLORS.slateCharcoal;
@@ -710,7 +711,7 @@ export const Flash: React.FC<{ rect: Rect; delay?: number; color?: string; ms?: 
 };
 
 const Drop: React.FC<{ at: Point; delay: number; size: number; color: string; rise: number; sway: number }> = ({ at, delay, size, color, rise, sway }) => {
-  const p = useProgress(420, delay, EASE.ui);
+  const p = useProgress(260, delay, EASE.ui);
   const style = useAnimatedStyle(() => {
     const t = p.value;
     return {
@@ -737,8 +738,8 @@ export const Flames: React.FC<{ rect: Rect; delay?: number; color: string }> = (
   return (
     <>
       <Drop at={{ x: rect.x + rect.w * 0.28, y }} delay={delay} size={s} color={color} rise={rect.h * 0.55} sway={4} />
-      <Drop at={{ x: rect.x + rect.w * 0.72, y }} delay={delay + 70} size={s * 0.9} color="#FF9538" rise={rect.h * 0.5} sway={-4} />
-      <Drop at={{ x: rect.x + rect.w * 0.5, y }} delay={delay + 35} size={s * 1.15} color="#FFD23F" rise={rect.h * 0.7} sway={3} />
+      <Drop at={{ x: rect.x + rect.w * 0.72, y }} delay={delay + 40} size={s * 0.9} color="#FF9538" rise={rect.h * 0.5} sway={-4} />
+      <Drop at={{ x: rect.x + rect.w * 0.5, y }} delay={delay + 20} size={s * 1.15} color="#FFD23F" rise={rect.h * 0.7} sway={3} />
     </>
   );
 };
@@ -1089,7 +1090,7 @@ export const ghostHitstopHoldMs = (tier: HitTier, moveKind?: string): number =>
   Math.min(145, Math.round(TIER_HOLD_MS[tier] * ((moveKind && MOVE_HOLD_MULT[moveKind]) || 1)));
 
 /** How long each way of leaving takes (the stage keeps the ghost mounted this long) */
-export const GHOST_BREAK_MS: Record<GhostBreak, number> = { shatter: 240, vaporise: 240, throw: 300 };
+export const GHOST_BREAK_MS: Record<GhostBreak, number> = FX_BUDGET.ghostBreakMs;
 
 /** Sample a point on a quadratic Bézier curve `P0 -> C -> P2` at `t` in `[0, 1]`. */
 const quadPt = (p0: Point, ctrl: Point, p2: Point, t: number): Point => {

@@ -143,12 +143,12 @@ const COOP_EMOTE_LABELS: Readonly<Record<string, string>> = {
   gift: 'sent a gift!',
   ready: 'is ready!',
 };
-/** [FX-21] Picked Set cards refill right after thrown flight clears slots (was 560 ms) */
-const REPLACE_DELAY_MS = 260;
-/** [FX-21] Collateral weapon-destroyed cards refill after blast/beam bursts finish painting */
-const REPLACE_COLLATERAL_DELAY_MS = 460;
-/** [FX-21] Invalid-pick refill delay right after CardMotion's 300 ms miss-leave fade (was 520 ms) */
-const REPLACE_INVALID_DELAY_MS = 380;
+/** [FX-21] Picked Set cards refill right after thrown flight clears slots */
+const REPLACE_DELAY_MS = 220;
+/** [FX-21] Collateral weapon-destroyed cards refill inside the <= 450 ms board-settle budget */
+const REPLACE_COLLATERAL_DELAY_MS = 280;
+/** [FX-21] Invalid-pick refill delay right after CardMotion's 300 ms miss-leave fade */
+const REPLACE_INVALID_DELAY_MS = 340;
 
 /** How long the foe's taunt is up as a fight (or a wave) opens, before your fighter speaks */
 const FOE_TAUNT_MS = 2400;

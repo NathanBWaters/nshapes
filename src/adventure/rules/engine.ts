@@ -15,8 +15,9 @@ import { BASE_RULES } from '../data/rules';
 import {
   addCoins, addGraces, addHints, addRandomConnections, addTime, addXp, areaIndices, armorCard,
   bumpSynergy, dealDamage, destroyCards, emit, empowerBoard, enqueue, foeMultiplier, foldSetRuleDamage,
-  growBoard, heal, igniteCards, liveRulesOf, markCards, newLinkSlots, notifyEvoEvent, powerCardBonusFor,
-  recordRuleFiring, recordRuleZeroOp, redeal, simplify, touchable as touchableIdx, LUCK_CAP_PCT, mods, signalGrowth,
+  growBoard, heal, igniteCards, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, newLinkSlots, notifyEvoEvent,
+  powerCardBonusFor, recordRuleFiring, recordRuleZeroOp, redeal, simplify, touchable as touchableIdx,
+  LUCK_CAP_PCT, mods, signalGrowth,
   type Draft, type FightEvent, type FoldedRuleItem,
 } from '../engine/fight';
 import { addMagnet, advanceTricks, feedChest, repairGlass, stampAlbum } from '../engine/gear';
@@ -317,10 +318,18 @@ const checkFoeBelow = (d: Draft) => {
   }
 };
 
-/** Resolve every queued fight event (and whatever those cause) against the live rules. */
+/**
+ * Resolve every queued fight event (and whatever those cause) against the live rules,
+ * including synchronous Fire burn waves so zero cards ever linger `onFire` after an action.
+ */
 export const drain = (d: Draft) => {
   const outerCtx = d._setCtx;
   const budget: DrainBudget = { collateralCounts: new Map<string, number>(), evoEchoes: 0 };
+  const hasPendingFire = () =>
+    d.status === 'playing' &&
+    d._burnsThisAction < MAX_BURNS_PER_ACTION &&
+    d.board.some((c, i) => c.onFire && touchableIdx(d, i));
+
   do {
     while (d._queue.length) {
       const item = d._queue.shift()!;
@@ -334,7 +343,20 @@ export const drain = (d: Draft) => {
     }
     d._setCtx = outerCtx;
     checkFoeBelow(d);
-  } while (d._queue.length);
+    if (d._queue.length === 0 && hasPendingFire()) {
+      d._hooks.burnPending(d);
+      checkFoeBelow(d);
+    }
+  } while (d._queue.length > 0 || hasPendingFire());
+
+  // Hard invariant: zero cards ever remain burning once an action finishes draining
+  // (e.g., if MAX_BURNS_PER_ACTION was reached or a non-touchable card somehow carried onFire).
+  if (d.board.some(c => c.onFire)) {
+    d.board = d.board.map(c => (c.onFire ? { ...c, onFire: false, fireStartTime: undefined } : c));
+    if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+      d.burnMults = {};
+    }
+  }
 };
 
 /** An evolution ran out: its `finaleEffects` and `finale` rules fire. */

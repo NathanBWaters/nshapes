@@ -1,14 +1,15 @@
 /**
  * Fight events → a script the stage can play. Pure: no React, no clock.
  *
- * One move's events play as a CASCADE, in the order they happened: the Set's
- * own hit first, then each thing it set off one step later. The steps are the
- * band's (src/audio/fightAudio.ts `takesChainSlot`), so every effect lands
- * with its sound. A short chain plays slower so each step can be read; a long
- * one speeds up, and never runs longer than about two seconds.
+ * One move's events play as a fast, readable CASCADE, in the order they
+ * happened: the Set's own hit first, then each thing it set off one step later.
+ * The steps are the band's (src/audio/fightAudio.ts `takesChainSlot`), so every
+ * effect lands with its sound. Every cascade obeys the Fast Consequence
+ * Resolution budgets (`FX_BUDGET`): board cards settle & unlock within 450 ms
+ * and the full non-cutIn cascade finishes within 650 ms, even for huge chains.
  *
- * An evolution splits the script: what led to it plays, then the cut-in holds
- * the screen until the player taps, then the rest plays.
+ * A first-time evolution cut-in splits the script: what led to it plays, then
+ * the cut-in holds the screen until the player taps, then the rest plays.
  */
 import { CHAIN_LEAD, IMPACT_MS, isSetHit, isSour, takesChainSlot, type TimedEvent } from '@/audio/fightAudio';
 import type { RunEvent } from '../types';
@@ -23,17 +24,31 @@ export const HIT_TIERS = { big: 10, huge: 25, mega: 50 } as const;
 export const hitTier = (amount: number): HitTier =>
   amount >= HIT_TIERS.mega ? 3 : amount >= HIT_TIERS.huge ? 2 : amount >= HIT_TIERS.big ? 1 : 0;
 
+/**
+ * Fast Consequence Resolution budgets (enforced by CI guardrails):
+ *  - Every board card removal / shatter ghost must clear by `maxBoardSettleMs` (450 ms)
+ *    so newly dealt cards are visible and tappable immediately.
+ *  - Every non-cutIn match cascade must land and release the clock by `maxCascadeMs` (650 ms),
+ *    compressing long multi-weapon chains into a crisp rapid-fire burst without blocking combos.
+ */
+export const FX_BUDGET = {
+  maxBoardSettleMs: 450,
+  maxCascadeMs: 650,
+  ghostBreakMs: { shatter: 160, vaporise: 160, throw: 240 },
+  ghostSlackMs: 20,
+} as const;
+
 export const FX_TIMING = {
   /** One 32nd note at 120 bpm: the step when the band is not playing */
   gridMs: 62.5,
   /** An orb's (or a thrown card's) flight from the cards to its target, at 120 bpm (`flightFor` fits it to the band's grid) */
   flightMs: IMPACT_MS,
   /** A board effect with nothing to fly: how long until it "hits" */
-  strikeMs: 110,
+  strikeMs: 80,
   /** After the last beat lands, before the clock runs again */
-  settleMs: 180,
+  settleMs: 60,
   /** How long a label stays up */
-  lingerMs: 1000,
+  lingerMs: 850,
   /** Steps drawn in full; the rest of a huge chain is text only */
   maxSteps: 14,
 } as const;
@@ -41,8 +56,8 @@ export const FX_TIMING = {
 /** A flight lasts a whole number of the band's 32nd notes, so a sound that lands with it is still on the beat */
 export const flightFor = (gridMs: number): number => Math.max(1, Math.round(FX_TIMING.flightMs / gridMs)) * gridMs;
 
-/** 32nd notes per step of the chain */
-export const strideFor = (steps: number): number => (steps <= 4 ? 3 : steps <= 9 ? 2 : 1);
+/** Base 32nd notes per step of the chain before speed-budget compression */
+export const strideFor = (steps: number): number => (steps <= 3 ? 2 : steps <= 7 ? 1.5 : 1);
 
 export interface ScriptContext {
   /** Held weapons, in the order they are held */
@@ -126,10 +141,8 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
   const held = ctx.weapons.map(w => w.id);
   const setHit = events.some(isSetHit);
   const steps = events.filter(e => takesChainSlot(e, held, setHit)).length;
-  const stride = ctx.reduced ? 1 : strideFor(steps);
   // (a band that is not there, or a nonsense tempo, falls back to 120 bpm)
   const grid = typeof ctx.gridMs === 'number' && ctx.gridMs >= 30 && ctx.gridMs <= 200 ? ctx.gridMs : FX_TIMING.gridMs;
-  const step = stride * grid;
   const flight = flightFor(grid);
   const lead = events.find(isLead);
   const setSlots = lead?.slots ?? [];
@@ -138,6 +151,46 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
   // A rule's callout and the hit it dealt carry the same name: say it once, on the hit
   const dealt = new Set(events.filter(e => e.type === 'hit' && e.text).map(e => `${e.source ?? ''}|${e.text}`));
   const echoesHit = (e: RunEvent) => e.type === 'rule' && dealt.has(`${e.source ?? ''}|${e.text}`);
+
+  // Pre-scan slot assignments so we can compress `stride` cleanly to guarantee both
+  // `FX_BUDGET.maxCascadeMs` (<= 650 ms) and `FX_BUDGET.maxBoardSettleMs` (<= 450 ms)
+  // while keeping audio (`playSounds(sounds, segment.stride)`) 100% locked to picture.
+  const maxSlotCap = (setHit ? CHAIN_LEAD : 0) + FX_TIMING.maxSteps;
+  let maxStepMs = ctx.reduced ? grid : strideFor(steps) * grid;
+  if (!ctx.reduced) {
+    let scanSlot = setHit ? CHAIN_LEAD : 0;
+    let scanTaken = 0;
+    for (const e of events) {
+      const takes = takesChainSlot(e, held, setHit);
+      const index = scanTaken;
+      const slotIdx = e === lead ? 0 : Math.min(scanSlot, maxSlotCap);
+      if (takes) {
+        scanSlot += 1;
+        scanTaken += 1;
+      }
+      const row = EVENT_FX[e.type];
+      if (!row || slotIdx <= 0) continue;
+      const sour = isSour(e);
+      const flies = !!row.orb && !sour && isContribution(e) && !echoesHit(e);
+      const dur = flies ? flight : FX_TIMING.strikeMs;
+      if (!row.ambient && !e.clock) {
+        const capCascade = (FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - dur) / slotIdx;
+        if (capCascade < maxStepMs) maxStepMs = Math.max(0, capCascade);
+      }
+      const quiet = takes && index >= FX_TIMING.maxSteps;
+      if (!quiet && e !== lead && e.cards?.some(Boolean)) {
+        const breakClearMs =
+          (row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter) +
+          FX_BUDGET.ghostSlackMs;
+        const capBoard = (FX_BUDGET.maxBoardSettleMs - breakClearMs) / slotIdx;
+        if (capBoard < maxStepMs) maxStepMs = Math.max(0, capBoard);
+      }
+    }
+  }
+  // Quantize down to 1/64th of a grid step: exact binary float ratio (`at / step === slot`) at 62.5 ms grid, never over budget
+  const stride = ctx.reduced ? 1 : Math.floor((maxStepMs / grid) * 64) / 64;
+  const step = stride * grid;
+
   const beats: Beat[] = [];
   const timedEvents: TimedEvent[] = [];
   let slot = setHit ? CHAIN_LEAD : 0;
@@ -146,7 +199,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
   for (const e of events) {
     const takes = takesChainSlot(e, held, setHit);
     const index = taken;
-    const at = ctx.reduced || e === lead ? 0 : Math.min(slot, (setHit ? CHAIN_LEAD : 0) + FX_TIMING.maxSteps) * step;
+    const at = ctx.reduced || e === lead ? 0 : Math.min(slot, maxSlotCap) * step;
     if (takes) {
       slot += 1;
       taken += 1;
@@ -214,9 +267,16 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
 export const scriptFor = (events: readonly RunEvent[], ctx: ScriptContext): Script => {
   const segments: Segment[] = [];
   let chunk: RunEvent[] = [];
+  let pendingBanners: string[] = [];
   const flush = () => {
-    if (chunk.length) segments.push(beatsOf(chunk, ctx));
-    chunk = [];
+    if (pendingBanners.length) {
+      segments.push({ kind: 'banner', recipes: pendingBanners });
+      pendingBanners = [];
+    }
+    if (chunk.length) {
+      segments.push(beatsOf(chunk, ctx));
+      chunk = [];
+    }
   };
   for (const e of events) {
     if (e.type !== 'evolution_start' || ctx.skipCutIn) {
@@ -224,21 +284,24 @@ export const scriptFor = (events: readonly RunEvent[], ctx: ScriptContext): Scri
       continue;
     }
     const id = evolutionIdOfEvent(e);
-    const segKind: 'cutIn' | 'banner' =
-      ctx.forceBanner || (id !== null && (ctx.bannerOnlyEvolutions?.has(id) || ctx.bannerOnlyRecipes?.has(id)))
-        ? 'banner'
-        : 'cutIn';
-    // [OB-08] Non-blocking banner evolutions never hold the fight clock on their own
-    chunk.push(segKind === 'banner' ? { ...e, clock: true } : e);
+    const isBanner =
+      ctx.forceBanner || (id !== null && (ctx.bannerOnlyEvolutions?.has(id) || ctx.bannerOnlyRecipes?.has(id)));
+    if (isBanner) {
+      // [OB-08] Non-blocking banner evolutions never split or double-hold a cascade
+      chunk.push({ ...e, clock: true });
+      if (id && !pendingBanners.includes(id)) pendingBanners.push(id);
+      continue;
+    }
+    chunk.push(e);
     const prev = segments[segments.length - 1];
-    // Two evolutions at once share one cut-in or banner
-    if (chunk.length === 1 && prev?.kind === segKind) {
+    // Two cut-in evolutions at once share one cut-in
+    if (chunk.length === 1 && prev?.kind === 'cutIn') {
       if (id && !prev.recipes.includes(id)) prev.recipes.push(id);
       chunk = [];
       continue;
     }
     flush();
-    if (id) segments.push({ kind: segKind, recipes: [id] });
+    if (id) segments.push({ kind: 'cutIn', recipes: [id] });
   }
   flush();
   return { segments };

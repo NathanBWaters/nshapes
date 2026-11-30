@@ -165,11 +165,11 @@ describe('Wave 4C [FX-01] & [FX-16]: Transform collision & legacy GameBoard FX r
     expect(fs.existsSync(path.join(REPO_ROOT, 'src/hooks/useScreenShake.ts'))).toBe(false);
   });
 
-  it('uses tightened FX-21 REPLACE_DELAY_MS split constants in AdventureRun', () => {
+  it('uses tightened FX-21 REPLACE_DELAY_MS split constants inside the <= 450 ms board-settle budget', () => {
     const runSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/adventure/components/AdventureRun.tsx'), 'utf8');
-    expect(runSrc).toMatch(/REPLACE_DELAY_MS\s*=\s*260/);
-    expect(runSrc).toMatch(/REPLACE_COLLATERAL_DELAY_MS\s*=\s*460/);
-    expect(runSrc).toMatch(/REPLACE_INVALID_DELAY_MS\s*=\s*380/);
+    expect(runSrc).toMatch(/REPLACE_DELAY_MS\s*=\s*220/);
+    expect(runSrc).toMatch(/REPLACE_COLLATERAL_DELAY_MS\s*=\s*280/);
+    expect(runSrc).toMatch(/REPLACE_INVALID_DELAY_MS\s*=\s*340/);
   });
 });
 

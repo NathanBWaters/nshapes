@@ -33,6 +33,8 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { liveRules, modifiersOf, type KeyedRule } from './sources';
 
 export const MAX_BOARD = 21;
+/** Hard cap on cards burned across synchronous Fire cascade waves inside one reducer action. */
+export const MAX_BURNS_PER_ACTION = 24;
 /** Most that luck can add to a chance, and the most the clock can be slowed (weapon growth) */
 export const LUCK_CAP_PCT = 60;
 export const CLOCK_SLOW_CAP_PCT = 50;
@@ -103,6 +105,8 @@ export interface SetContext {
 export interface FightHooks {
   /** Score a random Set on the board for the player and replace its cards */
   autoSet(d: Draft, source?: 'scoop'): void;
+  /** Synchronously burn all pending `onFire` cards on the board (returning how many burned). */
+  burnPending(d: Draft): number;
 }
 
 /**
@@ -157,6 +161,10 @@ export interface Draft extends RunState {
   _setFold: SetDamageFold | null;
   /** Cards destroyed during the current synchronous player Set turn (feeds `cards_destroyed_single_set`) */
   _turnCardsDestroyed: number;
+  /** Cards burned during the current synchronous player Set turn (feeds `burned_in_cascade_at_least`) */
+  _turnCardsBurned: number;
+  /** Total cards burned across synchronous waves inside this reducer action (anti-loop cap) */
+  _burnsThisAction: number;
   /** Tricks that paid out during the current synchronous player Set turn */
   _turnTricksPaid: Set<TrickKind>;
   _hooks: FightHooks;
@@ -242,6 +250,8 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _setMultiplier: 1,
   _setFold: null,
   _turnCardsDestroyed: 0,
+  _turnCardsBurned: 0,
+  _burnsThisAction: 0,
   _turnTricksPaid: new Set(),
   _hooks: hooks,
   _clock: false,
@@ -252,7 +262,8 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
 export const finish = (d: Draft, prev?: RunState): RunState => {
   const {
     _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
-    _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnTricksPaid, _hooks, _clock,
+    _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
+    _turnTricksPaid, _hooks, _clock,
     _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, ...rest
   } = d;
   const connections =
@@ -1390,7 +1401,7 @@ export const destroyCards = (d: Draft, indices: number[], kind: DestroyKind): nu
   return gone.length;
 };
 
-/** Set random cards on fire. GameBoard burns them and sends BURN. */
+/** Set random cards on fire. Resolved synchronously inside `drain` before the action returns. */
 export const igniteCards = (d: Draft, count: number, burnMult: number = d._setMultiplier): number => {
   const candidates = d.board
     .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.onFire ? i : -1))

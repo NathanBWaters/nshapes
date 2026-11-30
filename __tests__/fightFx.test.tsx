@@ -22,6 +22,7 @@ import {
   EVENT_FX,
   EvolutionCutIn,
   FxStage,
+  FX_BUDGET,
   FX_TIMING,
   scriptFor,
   scriptHoldMs,
@@ -211,12 +212,65 @@ describe('the script: one move as a cascade', () => {
     expect(strideFor(7)).toBeGreaterThan(strideFor(12));
   });
 
-  it('never holds the clock much longer than two seconds, however long the chain', () => {
-    for (const n of [1, 3, 5, 9, 10, 14, 30, 60]) {
-      const events = [ev('hit', { amount: 5, slots: [0, 1, 2] }), ...Array.from({ length: n }, () => ev('blast', { amount: 1, text: '1', slots: [4] }))];
-      const hold = scriptHoldMs(scriptFor(events, { weapons: WEAPONS }));
-      expect({ n, ok: hold > 0 && hold <= 2300 }).toEqual({ n, ok: true });
+  it('Fast Consequence Resolution guardrail: every cascade finishes <= 650 ms and settles board cards <= 450 ms across all chain lengths and tempos', () => {
+    const sampleGhost = { id: 'g1', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false } as Card;
+    const tempos = [40, 53.6, 62.5, 75, 100, 120, 160, 200];
+    for (const gridMs of tempos) {
+      for (const n of [1, 3, 5, 9, 10, 14, 30, 60]) {
+        const events: RunEvent[] = [
+          ev('hit', { amount: 5, slots: [0, 1, 2], cards: [sampleGhost, sampleGhost, sampleGhost] }),
+          ...Array.from({ length: n }, (_, idx) =>
+            idx % 3 === 0
+              ? ev('fire', { amount: 2, slots: [4, 5] })
+              : idx % 3 === 1
+                ? ev('hit', { amount: 4, text: 'Burn', slots: [4, 5], cards: [sampleGhost, sampleGhost] })
+                : ev('blast', { amount: 2, text: '1', slots: [6], cards: [sampleGhost] })
+          ),
+        ];
+        const script = scriptFor(events, { weapons: WEAPONS, gridMs });
+        const hold = scriptHoldMs(script);
+        expect({ gridMs, n, hold, ok: hold > 0 && hold <= FX_BUDGET.maxCascadeMs }).toEqual({
+          gridMs,
+          n,
+          hold,
+          ok: true,
+        });
+
+        // Every non-quiet beat with breaking ghosts settles within maxBoardSettleMs (450 ms)
+        const seg = script.segments[0] as Extract<Segment, { kind: 'beats' }>;
+        for (const b of seg.beats) {
+          if (b.quiet || !b.ghosts.some(Boolean)) continue;
+          const clearMs = b.lead
+            ? b.land - b.at - 16 + FX_BUDGET.ghostSlackMs
+            : (b.row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter) +
+              FX_BUDGET.ghostSlackMs;
+          expect({ gridMs, n, type: b.event.type, end: b.at + clearMs, ok: b.at + clearMs <= FX_BUDGET.maxBoardSettleMs }).toEqual({
+            gridMs,
+            n,
+            type: b.event.type,
+            end: b.at + clearMs,
+            ok: true,
+          });
+        }
+      }
     }
+
+    // Even a repeat non-blocking Evolution banner + opening Fire cascade stays within <= 650 ms
+    const evo = WEAPON_EVOLUTIONS[0];
+    const bannerCascade = scriptFor(
+      [
+        ev('hit', { amount: 12, slots: [0, 1, 2], cards: [sampleGhost] }),
+        ev('fire', { amount: 2, slots: [3, 4] }),
+        ev('hit', { amount: 8, text: 'Burn', slots: [3, 4], cards: [sampleGhost] }),
+        ev('evolution_start', { text: evo.name, source: `evo:${evo.id}`, slots: [5] }),
+        ev('hit', { amount: 18, text: evo.name }),
+        ev('fire', { amount: 4, slots: [6, 7, 8, 9] }),
+        ev('hit', { amount: 16, text: 'Burn', slots: [6, 7, 8, 9], cards: [sampleGhost] }),
+      ],
+      { weapons: WEAPONS, forceBanner: true }
+    );
+    expect(bannerCascade.segments.some(s => s.kind === 'banner')).toBe(true);
+    expect(scriptHoldMs(bannerCascade)).toBeLessThanOrEqual(FX_BUDGET.maxCascadeMs);
   });
 
   it('draws only the first steps of a huge chain in full: the rest is text', () => {

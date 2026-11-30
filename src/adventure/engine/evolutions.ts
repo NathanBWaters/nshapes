@@ -418,7 +418,7 @@ export interface SetEvalTelemetry {
   boardLength: number;
   activeLinks: number;
   linkedSlotSet: ReadonlySet<number>;
-  burningOnBoard: number;
+  cardsBurnedInSet: number;
   holoOnBoard: number;
   hearts: number | null;
   maxHearts: number | null;
@@ -513,7 +513,7 @@ const boardStateHolds = (
   switch (cond.check) {
     case 'board_at_least': return tel.boardLength >= cond.threshold;
     case 'links_at_least': return tel.activeLinks >= cond.threshold;
-    case 'burning_at_least': return tel.burningOnBoard >= cond.threshold;
+    case 'burned_in_cascade_at_least': return tel.cardsBurnedInSet >= cond.threshold;
     case 'holo_on_board_at_least': return tel.holoOnBoard >= cond.threshold;
     case 'hints_held_at_least': return tel.hints >= cond.threshold;
     case 'graces_held_at_least': return tel.graces >= cond.threshold;
