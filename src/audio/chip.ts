@@ -20,6 +20,7 @@
 
 import { Platform } from 'react-native';
 import { getIsAppActive } from '@/utils/appLifecycle';
+import { getActiveAudioConfig, registerAudioEngineSync, type AudioConfig } from './config';
 
 export type Duty = 0.125 | 0.25 | 0.5 | 0.75;
 export type Voice = 'pulse1' | 'pulse2' | 'wave' | 'noise';
@@ -276,6 +277,24 @@ export class Chip {
   private musicFilter: BiquadFilterNode | null = null;
   private duckGain: GainNode | null = null;
   private echoes: DelayNode[] = [];
+  private masterHpf: BiquadFilterNode | null = null;
+  private masterPresence: BiquadFilterNode | null = null;
+  private masterLpf: BiquadFilterNode | null = null;
+  private masterLimiter: DynamicsCompressorNode | null = null;
+  private masterShaper: WaveShaperNode | null = null;
+  private hallReverb: ConvolverNode | null = null;
+  private hallOut: GainNode | null = null;
+  private sfxRoomReverb: ConvolverNode | null = null;
+  private sfxRoomOut: GainNode | null = null;
+  private musicEchoFeedback: GainNode | null = null;
+  private musicEchoTone: BiquadFilterNode | null = null;
+  private musicRevSends: Partial<Record<Space, GainNode>> = {};
+  private musicEchoSends: Partial<Record<Space, GainNode>> = {};
+  private sfxRoomSends: Partial<Record<SfxTier, GainNode>> = {};
+  private sfxHallSends: Partial<Record<SfxTier, GainNode>> = {};
+  private currentMusicLevel = 1;
+  private lastSoftClipDrive: number = MASTER_BUS.softClipDrive;
+  private masterFallbackMode: 'compressor' | 'shaper' | 'plain' = 'compressor';
   private monitorHp: BiquadFilterNode | null = null;
   private monitorLp: BiquadFilterNode | null = null;
   private monitorGain: GainNode | null = null;
@@ -380,7 +399,7 @@ export class Chip {
     }
     return {
       activeVoices: this.activeVoices,
-      maxVoices: MAX_VOICES,
+      maxVoices: getActiveAudioConfig().buses.maxVoices,
       stolenVoices: this.stolenVoices,
       voiceCount: this.voiceCount,
       monitorMode: this._monitorMode,
@@ -456,6 +475,25 @@ export class Chip {
       filter: this.musicFilter,
       duck: this.duckGain,
       echoes: this.echoes,
+      masterHpf: this.masterHpf,
+      masterPresence: this.masterPresence,
+      masterLpf: this.masterLpf,
+      masterLimiter: this.masterLimiter,
+      masterShaper: this.masterShaper,
+      hallReverb: this.hallReverb,
+      hallOut: this.hallOut,
+      sfxRoomReverb: this.sfxRoomReverb,
+      sfxRoomOut: this.sfxRoomOut,
+      musicEchoFeedback: this.musicEchoFeedback,
+      musicEchoTone: this.musicEchoTone,
+      musicRevSends: this.musicRevSends,
+      musicEchoSends: this.musicEchoSends,
+      sfxRoomSends: this.sfxRoomSends,
+      sfxHallSends: this.sfxHallSends,
+      currentMusicLevel: this.currentMusicLevel,
+      lastSoftClipDrive: this.lastSoftClipDrive,
+      masterFallbackMode: this.masterFallbackMode,
+      reverbConfig: { ...this.reverbConfig },
       monitorHp: this.monitorHp,
       monitorLp: this.monitorLp,
       monitorGain: this.monitorGain,
@@ -486,6 +524,25 @@ export class Chip {
       this.musicFilter = prev.filter;
       this.duckGain = prev.duck;
       this.echoes = prev.echoes;
+      this.masterHpf = prev.masterHpf;
+      this.masterPresence = prev.masterPresence;
+      this.masterLpf = prev.masterLpf;
+      this.masterLimiter = prev.masterLimiter;
+      this.masterShaper = prev.masterShaper;
+      this.hallReverb = prev.hallReverb;
+      this.hallOut = prev.hallOut;
+      this.sfxRoomReverb = prev.sfxRoomReverb;
+      this.sfxRoomOut = prev.sfxRoomOut;
+      this.musicEchoFeedback = prev.musicEchoFeedback;
+      this.musicEchoTone = prev.musicEchoTone;
+      this.musicRevSends = prev.musicRevSends;
+      this.musicEchoSends = prev.musicEchoSends;
+      this.sfxRoomSends = prev.sfxRoomSends;
+      this.sfxHallSends = prev.sfxHallSends;
+      this.currentMusicLevel = prev.currentMusicLevel;
+      this.lastSoftClipDrive = prev.lastSoftClipDrive;
+      this.masterFallbackMode = prev.masterFallbackMode;
+      this.reverbConfig = prev.reverbConfig;
       this.monitorHp = prev.monitorHp;
       this.monitorLp = prev.monitorLp;
       this.monitorGain = prev.monitorGain;
@@ -499,10 +556,12 @@ export class Chip {
   }
 
   private wire(ctx: Ctx) {
+    const cfg = getActiveAudioConfig();
     this.ctx = ctx;
     this.voices = [];
     this.voiceCount = 0;
     this.stolenVoices = 0;
+    this.currentMusicLevel = 1;
     this.tierStats = {
       S: { count: 0, lastAt: -Infinity },
       A: { count: 0, lastAt: -Infinity },
@@ -510,51 +569,67 @@ export class Chip {
       C: { count: 0, lastAt: -Infinity },
     };
     this.master = ctx.createGain();
-    this.master.gain.value = MASTER_BUS.gain;
+    this.master.gain.value = cfg.master.gain * cfg.volumes.master;
     // Phone-speaker-safe master bus ([AU-15]):
     // 70 Hz HPF → 4 kHz -3 dB presence shelf → 10.5 kHz LPF → 20:1 / 1 ms limiter → tanh -0.3 dBFS soft-clipper
     const hpf = ctx.createBiquadFilter();
     hpf.type = 'highpass';
-    hpf.frequency.value = MASTER_BUS.hpfHz;
-    hpf.Q.value = MASTER_BUS.hpfQ;
+    hpf.frequency.value = cfg.master.hpfHz;
+    hpf.Q.value = cfg.master.hpfQ;
+    this.masterHpf = hpf;
     const presence = ctx.createBiquadFilter();
     presence.type = 'peaking';
-    presence.frequency.value = MASTER_BUS.presenceHz;
-    presence.Q.value = MASTER_BUS.presenceQ;
-    if (presence.gain) presence.gain.value = MASTER_BUS.presenceGainDb;
+    presence.frequency.value = cfg.master.presenceHz;
+    presence.Q.value = cfg.master.presenceQ;
+    if (presence.gain) presence.gain.value = cfg.master.presenceGainDb;
+    this.masterPresence = presence;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = MASTER_BUS.lpfHz;
+    lp.frequency.value = cfg.master.lpfHz;
+    this.masterLpf = lp;
     const postEq = this.master.connect(hpf).connect(presence).connect(lp);
 
     let postMaster: AudioNode = postEq;
+    this.masterLimiter = null;
+    this.masterShaper = null;
     // Browser Web Audio provides DynamicsCompressorNode; native react-native-audio-api
     // uses a soft-clipping WaveShaperNode fallback when createDynamicsCompressor is absent.
     if (typeof ctx.createDynamicsCompressor === 'function') {
+      this.masterFallbackMode = 'compressor';
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = MASTER_BUS.limiterThreshold;
-      limiter.knee.value = MASTER_BUS.limiterKnee;
-      limiter.ratio.value = MASTER_BUS.limiterRatio;
-      limiter.attack.value = MASTER_BUS.limiterAttack;
-      limiter.release.value = MASTER_BUS.limiterRelease;
+      limiter.threshold.value = cfg.master.limiterThreshold;
+      limiter.knee.value = cfg.master.limiterKnee;
+      limiter.ratio.value = cfg.master.limiterRatio;
+      limiter.attack.value = cfg.master.limiterAttack;
+      limiter.release.value = cfg.master.limiterRelease;
+      this.masterLimiter = limiter;
       const postLimiter = postEq.connect(limiter);
       if (typeof ctx.createWaveShaper === 'function') {
         const shaper = ctx.createWaveShaper();
-        shaper.curve = SOFT_CLIP_CURVE;
+        this.lastSoftClipDrive = cfg.master.softClipDrive;
+        shaper.curve =
+          cfg.master.softClipDrive === MASTER_BUS.softClipDrive
+            ? SOFT_CLIP_CURVE
+            : makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive);
         const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? '');
         shaper.oversample = isMobile ? 'none' : '2x';
+        this.masterShaper = shaper;
         postMaster = postLimiter.connect(shaper);
       } else {
         postMaster = postLimiter;
       }
     } else if (typeof ctx.createWaveShaper === 'function') {
+      this.masterFallbackMode = 'shaper';
       const shaper = ctx.createWaveShaper();
-      shaper.curve = makeSoftClipCurve(256, 1.35);
+      this.lastSoftClipDrive = cfg.master.softClipDrive;
+      shaper.curve = makeSoftClipCurve(256, Math.max(0.2, cfg.master.softClipDrive * (1.35 / MASTER_BUS.softClipDrive)));
       shaper.oversample = 'none';
-      this.master.gain.value = 0.82;
+      this.masterShaper = shaper;
+      this.master.gain.value = (0.82 / MASTER_BUS.gain) * cfg.master.gain * cfg.volumes.master;
       postMaster = postEq.connect(shaper);
     } else {
-      this.master.gain.value = 0.78;
+      this.masterFallbackMode = 'plain';
+      this.master.gain.value = (0.78 / MASTER_BUS.gain) * cfg.master.gain * cfg.volumes.master;
       postMaster = postEq;
     }
 
@@ -583,7 +658,7 @@ export class Chip {
 
     // Music: bus → filter (muffles when paused or hurt) → duck (dips under big hits) → master
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = 0.32;
+    this.musicBus.gain.value = cfg.buses.musicBusGain * cfg.volumes.music;
     this.musicFilter = ctx.createBiquadFilter();
     this.musicFilter.type = 'lowpass';
     this.musicFilter.frequency.value = 18000;
@@ -593,7 +668,7 @@ export class Chip {
 
     // 4-Tier SFX priority bus ([AU-04]): S (0 dB) & A (-1 dB) direct to sfxBus; B (-5 dB) & C (-8 dB) through sfxDuckGain
     this.sfxBus = ctx.createGain();
-    this.sfxBus.gain.value = SFX_BUS_GAIN;
+    this.sfxBus.gain.value = cfg.buses.sfxBusGain * cfg.volumes.sfx;
     this.sfxBus.connect(this.master);
     this.sfxDuckGain = ctx.createGain();
     this.sfxDuckGain.gain.value = 1;
@@ -601,48 +676,56 @@ export class Chip {
     this.sfxTiers = {};
     for (const tier of SFX_TIERS) {
       const tg = ctx.createGain();
-      tg.gain.value = SFX_TIER_GAINS[tier];
+      tg.gain.value = cfg.buses.sfxTierGains[tier];
       tg.connect(tier === 'S' || tier === 'A' ? this.sfxBus : this.sfxDuckGain);
       this.sfxTiers[tier] = tg;
     }
 
     // Ambience bus (-20 dB base, ducked -12 dB under Tier S/A SFX) ([AU-20])
     this.ambienceBus = ctx.createGain();
-    this.ambienceBus.gain.value = AMBIENCE_BUS_GAIN;
+    this.ambienceBus.gain.value = cfg.buses.ambienceBusGain * cfg.volumes.ambience;
     this.ambienceDuckGain = ctx.createGain();
     this.ambienceDuckGain.gain.value = 1;
     this.ambienceBus.connect(this.ambienceDuckGain).connect(this.master);
 
     // Space split ([AU-10]):
-    //   1. Single shared 1.7 s hall convolver (music pads + rare ceremonial explicit-hall SFX)
-    //   2. Dedicated tight 0.35 s SFX room convolver (reverbOut = 0.45, faster HF damping)
+    //   1. Single shared hall convolver (music pads + rare ceremonial explicit-hall SFX)
+    //   2. Dedicated tight SFX room convolver (faster HF damping)
     //   3. Tempo echo delay exclusively on musicBus (zero echo loop on SFX)
-    const hallTail = this.impulse(ctx, REVERB_SECONDS.hall, false);
+    const hallTail = this.impulse(ctx, cfg.space.hallSeconds, false);
     const hallReverb = ctx.createConvolver();
     hallReverb.buffer = hallTail;
+    this.hallReverb = hallReverb;
     const hallOut = ctx.createGain();
-    hallOut.gain.value = 0.7;
+    hallOut.gain.value = cfg.space.hallOutGain;
+    this.hallOut = hallOut;
     hallReverb.connect(hallOut).connect(this.master);
 
-    const sfxRoomTail = this.impulse(ctx, REVERB_SECONDS.sfxRoom, true);
+    const sfxRoomTail = this.impulse(ctx, cfg.space.sfxRoomSeconds, true);
     const sfxRoomReverb = ctx.createConvolver();
     sfxRoomReverb.buffer = sfxRoomTail;
+    this.sfxRoomReverb = sfxRoomReverb;
     const sfxRoomOut = ctx.createGain();
-    sfxRoomOut.gain.value = 0.45;
+    sfxRoomOut.gain.value = cfg.space.sfxRoomOutGain;
+    this.sfxRoomOut = sfxRoomOut;
     sfxRoomReverb.connect(sfxRoomOut).connect(this.sfxBus);
 
     const musicEcho = ctx.createDelay(1.5);
     musicEcho.delayTime.value = 0.28;
     const feedback = ctx.createGain();
-    feedback.gain.value = 0.36;
+    feedback.gain.value = cfg.space.musicEchoFeedback;
+    this.musicEchoFeedback = feedback;
     const echoTone = ctx.createBiquadFilter();
     echoTone.type = 'lowpass';
-    echoTone.frequency.value = 3200;
+    echoTone.frequency.value = cfg.space.musicEchoFilterHz;
+    this.musicEchoTone = echoTone;
     musicEcho.connect(echoTone).connect(feedback).connect(musicEcho);
     echoTone.connect(this.musicBus);
     this.echoes = [musicEcho];
 
     this.musicInputs = {};
+    this.musicRevSends = {};
+    this.musicEchoSends = {};
     for (const space of MUSIC_SPACES) {
       if (space === 'dry') {
         this.musicInputs[space] = this.musicBus;
@@ -650,23 +733,25 @@ export class Chip {
       }
       const g = ctx.createGain();
       g.connect(this.musicBus);
-      const [rev, ech] = MUSIC_SENDS[space];
-      if (rev) {
-        const s = ctx.createGain();
-        // Scale by music bus nominal level (0.32) since shared hall returns to master
-        s.gain.value = rev * 0.32;
-        g.connect(s).connect(hallReverb);
-      }
-      if (ech) {
-        const s = ctx.createGain();
-        s.gain.value = ech;
-        g.connect(s).connect(musicEcho);
-      }
+      const [rev, ech] = cfg.space.musicSends[space === 'sfxRoom' ? 'room' : space] ?? MUSIC_SENDS[space];
+      const revSend = ctx.createGain();
+      // Scale by music bus nominal level & music volume since shared hall returns to master
+      revSend.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
+      g.connect(revSend).connect(hallReverb);
+      this.musicRevSends[space] = revSend;
+
+      const echSend = ctx.createGain();
+      echSend.gain.value = ech;
+      g.connect(echSend).connect(musicEcho);
+      this.musicEchoSends[space] = echSend;
+
       this.musicInputs[space] = g;
     }
     this.musicInputs.sfxRoom = this.musicInputs.room;
 
     this.sfxInputs = { S: {}, A: {}, B: {}, C: {} };
+    this.sfxRoomSends = {};
+    this.sfxHallSends = {};
     for (const tier of SFX_TIERS) {
       const tierOut = this.sfxTiers[tier]!;
       this.sfxInputs[tier].dry = tierOut;
@@ -681,8 +766,9 @@ export class Chip {
       const roomIn = ctx.createGain();
       roomIn.connect(tierOut);
       const roomSend = ctx.createGain();
-      roomSend.gain.value = 0.18 * SFX_TIER_GAINS[tier];
+      roomSend.gain.value = cfg.space.sfxRoomSendScale * cfg.buses.sfxTierGains[tier];
       roomIn.connect(roomSend).connect(sfxRoomReverb);
+      this.sfxRoomSends[tier] = roomSend;
       this.sfxInputs[tier].sfxRoom = roomIn;
       this.sfxInputs[tier].room = roomIn;
       this.sfxInputs[tier].echo = roomIn;
@@ -690,18 +776,116 @@ export class Chip {
       const hallIn = ctx.createGain();
       hallIn.connect(tierOut);
       const hallSend = ctx.createGain();
-      hallSend.gain.value = 0.38 * SFX_BUS_GAIN * SFX_TIER_GAINS[tier];
+      hallSend.gain.value = cfg.space.sfxHallSendScale * cfg.buses.sfxBusGain * cfg.volumes.sfx * cfg.buses.sfxTierGains[tier];
       hallIn.connect(hallSend).connect(hallReverb);
+      this.sfxHallSends[tier] = hallSend;
       this.sfxInputs[tier].hall = hallIn;
     }
 
     this.reverbConfig = {
-      hallSeconds: REVERB_SECONDS.hall,
-      sfxRoomSeconds: REVERB_SECONDS.sfxRoom,
+      hallSeconds: cfg.space.hallSeconds,
+      sfxRoomSeconds: cfg.space.sfxRoomSeconds,
       sfxEchoEnabled: false,
     };
 
     this.buildWaves(ctx);
+  }
+
+  /** Apply live AudioConfig changes immediately to every active Web Audio node without restarting playback. */
+  applyAudioConfig(cfg: AudioConfig = getActiveAudioConfig()): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const masterScale =
+      this.masterFallbackMode === 'shaper'
+        ? 0.82 / MASTER_BUS.gain
+        : this.masterFallbackMode === 'plain'
+          ? 0.78 / MASTER_BUS.gain
+          : 1;
+    if (this.master) {
+      this.master.gain.value = cfg.master.gain * cfg.volumes.master * masterScale;
+    }
+    if (this.masterHpf) {
+      this.masterHpf.frequency.value = cfg.master.hpfHz;
+      this.masterHpf.Q.value = cfg.master.hpfQ;
+    }
+    if (this.masterPresence) {
+      this.masterPresence.frequency.value = cfg.master.presenceHz;
+      this.masterPresence.Q.value = cfg.master.presenceQ;
+      if (this.masterPresence.gain) this.masterPresence.gain.value = cfg.master.presenceGainDb;
+    }
+    if (this.masterLpf) {
+      this.masterLpf.frequency.value = cfg.master.lpfHz;
+    }
+    if (this.masterLimiter) {
+      this.masterLimiter.threshold.value = cfg.master.limiterThreshold;
+      this.masterLimiter.knee.value = cfg.master.limiterKnee;
+      this.masterLimiter.ratio.value = cfg.master.limiterRatio;
+      this.masterLimiter.attack.value = cfg.master.limiterAttack;
+      this.masterLimiter.release.value = cfg.master.limiterRelease;
+    }
+    if (this.masterShaper && Math.abs(this.lastSoftClipDrive - cfg.master.softClipDrive) > 0.001) {
+      this.lastSoftClipDrive = cfg.master.softClipDrive;
+      const samples = this.masterFallbackMode === 'shaper' ? 256 : MASTER_BUS.softClipSamples;
+      const drive =
+        this.masterFallbackMode === 'shaper'
+          ? Math.max(0.2, cfg.master.softClipDrive * (1.35 / MASTER_BUS.softClipDrive))
+          : cfg.master.softClipDrive;
+      try {
+        this.masterShaper.curve = makeSoftClipCurve(samples, drive);
+      } catch {
+        /* ignore mock AudioNode */
+      }
+    }
+    if (this.musicBus) {
+      const targetMusicGain = cfg.buses.musicBusGain * cfg.volumes.music * this.currentMusicLevel;
+      try {
+        this.musicBus.gain.setTargetAtTime(targetMusicGain, this.now, 0.015);
+      } catch {
+        this.musicBus.gain.value = targetMusicGain;
+      }
+    }
+    if (this.sfxBus) {
+      this.sfxBus.gain.value = cfg.buses.sfxBusGain * cfg.volumes.sfx;
+    }
+    for (const tier of SFX_TIERS) {
+      const tg = this.sfxTiers[tier];
+      if (tg) tg.gain.value = cfg.buses.sfxTierGains[tier];
+      const rs = this.sfxRoomSends[tier];
+      if (rs) rs.gain.value = cfg.space.sfxRoomSendScale * cfg.buses.sfxTierGains[tier];
+      const hs = this.sfxHallSends[tier];
+      if (hs) hs.gain.value = cfg.space.sfxHallSendScale * cfg.buses.sfxBusGain * cfg.volumes.sfx * cfg.buses.sfxTierGains[tier];
+    }
+    if (this.ambienceBus) {
+      this.ambienceBus.gain.value = cfg.buses.ambienceBusGain * cfg.volumes.ambience;
+    }
+    if (this.hallOut) this.hallOut.gain.value = cfg.space.hallOutGain;
+    if (this.sfxRoomOut) this.sfxRoomOut.gain.value = cfg.space.sfxRoomOutGain;
+    if (this.musicEchoFeedback) this.musicEchoFeedback.gain.value = cfg.space.musicEchoFeedback;
+    if (this.musicEchoTone) this.musicEchoTone.frequency.value = cfg.space.musicEchoFilterHz;
+    for (const space of MUSIC_SPACES) {
+      if (space === 'dry') continue;
+      const [rev, ech] = cfg.space.musicSends[space === 'sfxRoom' ? 'room' : space] ?? MUSIC_SENDS[space];
+      const rs = this.musicRevSends[space];
+      if (rs) rs.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
+      const es = this.musicEchoSends[space];
+      if (es) es.gain.value = ech;
+    }
+    if (this.hallReverb && Math.abs(this.reverbConfig.hallSeconds - cfg.space.hallSeconds) > 0.01) {
+      this.reverbConfig.hallSeconds = cfg.space.hallSeconds;
+      try {
+        this.hallReverb.buffer = this.impulse(ctx, cfg.space.hallSeconds, false);
+      } catch {
+        /* ignore mock ConvolverNode */
+      }
+    }
+    if (this.sfxRoomReverb && Math.abs(this.reverbConfig.sfxRoomSeconds - cfg.space.sfxRoomSeconds) > 0.01) {
+      this.reverbConfig.sfxRoomSeconds = cfg.space.sfxRoomSeconds;
+      try {
+        this.sfxRoomReverb.buffer = this.impulse(ctx, cfg.space.sfxRoomSeconds, true);
+      } catch {
+        /* ignore mock ConvolverNode */
+      }
+    }
   }
 
   /** A reverb tail made of decaying noise: darker as it fades, like a room. */
@@ -752,8 +936,9 @@ export class Chip {
     sfxTier?: SfxTier
   ): TrackedVoice | null {
     // Prune voices finished before `at`
+    const maxVoices = getActiveAudioConfig().buses.maxVoices;
     if (this.voices.length > 16) this.voices = this.voices.filter(v => v.end > at);
-    if (this.voices.length >= MAX_VOICES) {
+    if (this.voices.length >= maxVoices) {
       if (soft && priority === 0) return null;
       // Search for oldest lowest-priority steal candidate
       let victimIdx = -1;
@@ -772,7 +957,7 @@ export class Chip {
       if (victimIdx !== -1) {
         const victim = this.voices.splice(victimIdx, 1)[0];
         this.stealVoice(victim, at);
-      } else if (this.voices.length >= MAX_VOICES * 2 || priority < 2) {
+      } else if (this.voices.length >= maxVoices * 2 || priority < 2) {
         return null;
       }
     }
@@ -821,17 +1006,27 @@ export class Chip {
 
   /** Music level, 0..1 (quieter when paused or in the shop). */
   setMusicLevel(level: number, glide = 0.4) {
+    this.currentMusicLevel = Math.max(0, Math.min(1, level));
     if (!this.ctx || !this.musicBus) return;
-    this.musicBus.gain.setTargetAtTime(0.32 * Math.max(0, Math.min(1, level)), this.now, Math.max(0.01, glide / 3));
+    const cfg = getActiveAudioConfig();
+    this.musicBus.gain.setTargetAtTime(
+      cfg.buses.musicBusGain * cfg.volumes.music * this.currentMusicLevel,
+      this.now,
+      Math.max(0.01, glide / 3)
+    );
   }
 
   /** Dip the music under a big sound and let it swell back (the casino "payout" pump). */
   duck(depth: number, at: number, release = 0.5) {
     if (!this.ctx || !this.duckGain) return;
+    const dcfg = getActiveAudioConfig().ducking;
+    const scaledDepth = Math.max(0, Math.min(0.95, depth * dcfg.musicDuckScale));
+    if (scaledDepth <= 0.001) return;
+    const scaledRelease = Math.max(0.05, release * dcfg.musicDuckReleaseScale);
     const g = this.duckGain.gain;
     g.cancelScheduledValues(at);
-    g.setTargetAtTime(Math.max(0.05, 1 - depth), at, 0.012);
-    g.setTargetAtTime(1, at + 0.07, Math.max(0.02, release / 3));
+    g.setTargetAtTime(Math.max(0.05, 1 - scaledDepth), at, 0.012);
+    g.setTargetAtTime(1, at + 0.07, Math.max(0.02, scaledRelease / 3));
   }
 
   /**
@@ -840,19 +1035,22 @@ export class Chip {
    */
   duckSfx(depth: number, at: number, release = 0.35) {
     if (!this.ctx) return;
-    const clamped = Math.max(0, Math.min(0.85, depth));
-    if (this.sfxDuckGain) {
+    const dcfg = getActiveAudioConfig().ducking;
+    const clamped = Math.max(0, Math.min(0.85, depth * dcfg.sfxDuckScale));
+    const scaledRelease = Math.max(0.05, release * dcfg.sfxDuckReleaseScale);
+    if (this.sfxDuckGain && clamped > 0.001) {
       const g = this.sfxDuckGain.gain;
       g.cancelScheduledValues(at);
       g.setTargetAtTime(Math.max(0.15, 1 - clamped), at, 0.008);
-      g.setTargetAtTime(1, at + 0.05, Math.max(0.02, release / 3));
+      g.setTargetAtTime(1, at + 0.05, Math.max(0.02, scaledRelease / 3));
     }
-    if (this.ambienceDuckGain) {
+    const ambClamped = Math.max(0, Math.min(0.85, depth * dcfg.ambienceDuckScale));
+    if (this.ambienceDuckGain && ambClamped > 0.001) {
       const ag = this.ambienceDuckGain.gain;
       ag.cancelScheduledValues(at);
       // Ambience sits at lowest priority: dips up to -12 dB (0.25) under Tier S/A cues
-      ag.setTargetAtTime(Math.max(0.25, 1 - clamped * 1.15), at, 0.01);
-      ag.setTargetAtTime(1, at + 0.08, Math.max(0.04, release / 2.5));
+      ag.setTargetAtTime(Math.max(0.25, 1 - ambClamped * 1.15), at, 0.01);
+      ag.setTargetAtTime(1, at + 0.08, Math.max(0.04, scaledRelease / 2.5));
     }
   }
 
@@ -949,9 +1147,10 @@ export class Chip {
     const osc = ctx.createOscillator();
     const wave = opts.voice === 'wave' ? this.waveVoice : this.pulseWaves.get(opts.duty ?? 0.5);
     if (wave) osc.setPeriodicWave(wave);
-    const freq = Math.min(opts.freq, MAX_OSC_FREQ_HZ);
+    const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
+    const freq = Math.min(opts.freq, maxOscHz);
     osc.frequency.setValueAtTime(freq, opts.at);
-    if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.min(MAX_OSC_FREQ_HZ, Math.max(20, opts.slideTo)), opts.at + opts.dur);
+    if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.min(maxOscHz, Math.max(20, opts.slideTo)), opts.at + opts.dur);
     const sources: AudioScheduledSourceNode[] = [osc];
     if (opts.vibrato) {
       const lfo = ctx.createOscillator();
@@ -1009,7 +1208,8 @@ export class Chip {
     const space = resolveSpace(o.bus, o.space, p.space, sfxTier);
     const dest = this.input(o.bus, space, sfxTier);
     if (!dest) return;
-    const freq = Math.min(o.freq, MAX_OSC_FREQ_HZ);
+    const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
+    const freq = Math.min(o.freq, maxOscHz);
     const plucked = p.s === 0;
     // [AU-09]: honor o.dur for plucked (s === 0) notes so short taps/coins end crisply without smearing chains
     const decay = plucked ? (o.dur > 0 ? Math.min(p.d, o.dur) : p.d) : p.d;
@@ -1163,3 +1363,7 @@ export class Chip {
 }
 
 export const chip = new Chip();
+
+registerAudioEngineSync((cfg) => {
+  chip.applyAudioConfig(cfg);
+});

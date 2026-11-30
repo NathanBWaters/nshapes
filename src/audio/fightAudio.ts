@@ -12,6 +12,7 @@
  */
 import type { RunEvent, RunEventType, RunState } from '@/adventure/types';
 import { band, type CueName } from './band';
+import { getActiveAudioConfig } from './config';
 import type { FightAlerts, FightMood } from './director';
 import { ownerOfEvent } from '@/adventure/data/weaponGuide';
 import { weaponIdOf } from './voices';
@@ -110,7 +111,7 @@ const DAMAGE: ReadonlySet<RunEventType> = new Set<RunEventType>([
 
 /** Damage of one move that makes a hit big, huge and MEGA (the same steps the floating numbers grow at) */
 export const HIT_SIZES = [10, 25, 50] as const;
-export const hitSize = (damage: number): number => HIT_SIZES.filter(s => damage >= s).length;
+export const hitSize = (damage: number): number => getActiveAudioConfig().payouts.hitSizes.filter(s => damage >= s).length;
 
 /** Callouts that are a trick weapon going wrong */
 export const SOUR_CALLS = ['Off the rope', 'Glass Sword shattered', 'Thorns bite', 'Fuse burnt out', 'The curse spreads', 'Rust'] as const;
@@ -192,8 +193,9 @@ export const soundsFor = (events: readonly TimedEvent[], ctx: { weapons: readonl
   let evoProgressEmitted = false;
   let evoAlmostEmitted = false;
 
+  const payoutsCfg = getActiveAudioConfig().payouts;
   for (const e of events) {
-    if (out.length >= MAX_CHAIN) break;
+    if (out.length >= payoutsCfg.maxChain) break;
     if (isSetHit(e) || (e.type === 'rainbow' && setHit)) continue;
     if (e.type === 'evolution_start' || e.type === 'evolution_end') continue;
     if (e.type === 'evo_progress') {
@@ -232,7 +234,7 @@ export const soundsFor = (events: readonly TimedEvent[], ctx: { weapons: readonl
       chain += 1;
     }
   }
-  if (setHit && chain >= JACKPOT_CHAIN) out.push({ kind: 'cue', name: 'register', amount: chain, slot: slot + 1 });
+  if (setHit && chain >= payoutsCfg.jackpotChain) out.push({ kind: 'cue', name: 'register', amount: chain, slot: slot + 1 });
   return out;
 };
 
@@ -251,7 +253,8 @@ export const playSounds = (sounds: readonly FightSound[], stride = 1): number | 
     }
   });
   // How much later than planned the stage should play, so that every picture lands one frame before its sound
-  return untilFirst === null ? null : Math.max(0, untilFirst - SOUND_AFTER_PICTURE_MS);
+  const soundAfterMs = getActiveAudioConfig().payouts.soundAfterPictureMs;
+  return untilFirst === null ? null : Math.max(0, untilFirst - soundAfterMs);
 };
 
 // ─── Mood ───────────────────────────────────────────────────────────────────
@@ -308,7 +311,9 @@ export const moodOf = (
     evolutions: activeEvos.map(e => e.evoId),
     evolutionEndsMs: activeEvos.reduce((min, e) => Math.min(min, e.activeRemainingMs), Infinity),
     // A harder board takes longer to read: the band's patience grows with every trait beyond three
-    idleMs: Math.max(0, run.elapsedMs - run.lastMatchAtMs) / (1 + IDLE_PATIENCE_PER_TRAIT * Math.max(0, run.attributes.length - 3)),
+    idleMs:
+      Math.max(0, run.elapsedMs - run.lastMatchAtMs) /
+      (1 + getActiveAudioConfig().director.idlePatiencePerTrait * Math.max(0, run.attributes.length - 3)),
     frozen: run.frozenMs > 0,
     weapons: run.weapons.map(w => w.id),
     alerts: alertsOf(run, o.glassWindowMs),

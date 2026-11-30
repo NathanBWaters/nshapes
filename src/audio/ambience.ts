@@ -10,6 +10,7 @@
  */
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { chip } from './chip';
+import { getActiveAudioConfig, registerAudioEngineSync } from './config';
 import { audioFlags } from './settings';
 
 export type AmbienceBiome =
@@ -83,6 +84,8 @@ export const AMBIENCE_PROFILES: Record<AmbienceKind, AmbienceSpec> = {
 };
 
 export const biomeToAmbienceKind = (biome: string): AmbienceKind => {
+  const map = getActiveAudioConfig().ambience.biomeMap as Record<string, AmbienceKind>;
+  if (biome in map) return map[biome];
   switch (biome) {
     case 'woods':
     case 'story':
@@ -105,6 +108,13 @@ export const biomeToAmbienceKind = (biome: string): AmbienceKind => {
 interface ActiveBed {
   ctx: BaseAudioContext;
   kind: AmbienceKind;
+  hasCrackle: boolean;
+  filter: BiquadFilterNode;
+  outGain: GainNode;
+  lfo: OscillatorNode;
+  lfoDepth: GainNode;
+  crackleFilter?: BiquadFilterNode;
+  crackleGain?: GainNode;
   sources: AudioScheduledSourceNode[];
   nodes: AudioNode[];
 }
@@ -164,7 +174,8 @@ class BiomeAmbience {
    * - Stays alive as a quiet organic bed if Music is OFF while SFX is ON!
    */
   sync(): void {
-    if (!this.requestedBiome || !getIsAppActive() || (!audioFlags.music && !audioFlags.sfx)) {
+    const ambCfg = getActiveAudioConfig().ambience;
+    if (!this.requestedBiome || !getIsAppActive() || (!audioFlags.music && !audioFlags.sfx) || !ambCfg.enabled) {
       this.teardown();
       return;
     }
@@ -172,7 +183,28 @@ class BiomeAmbience {
     // Never start continuous looping ambient beds during offline bounce renders
     if (chip.liveContext && chip.ctx !== chip.liveContext) return;
     const kind = biomeToAmbienceKind(this.requestedBiome);
-    if (this.active && this.active.ctx === chip.ctx && this.active.kind === kind) return;
+    const prof = ambCfg.profiles[kind];
+    if (!prof || !prof.enabled) {
+      this.teardown();
+      return;
+    }
+    if (
+      this.active &&
+      this.active.ctx === chip.ctx &&
+      this.active.kind === kind &&
+      this.active.hasCrackle === Boolean(prof.crackle)
+    ) {
+      // Update live AudioParams smoothly without tearing down the looping bed
+      this.active.filter.type = prof.filterType;
+      this.active.filter.frequency.value = prof.filterHz;
+      this.active.filter.Q.value = prof.filterQ;
+      this.active.outGain.gain.value = prof.gain;
+      this.active.lfo.frequency.value = prof.lfoHz;
+      this.active.lfoDepth.gain.value = prof.gain * prof.lfoDepth;
+      if (this.active.crackleFilter) this.active.crackleFilter.frequency.value = prof.crackleHz;
+      if (this.active.crackleGain) this.active.crackleGain.gain.value = prof.crackleGain;
+      return;
+    }
     this.teardown();
     this.startBed(chip.ctx, chip.ambienceBus, kind);
   }
@@ -235,7 +267,7 @@ class BiomeAmbience {
   }
 
   private startBed(ctx: BaseAudioContext, dest: GainNode, kind: AmbienceKind) {
-    const spec = AMBIENCE_PROFILES[kind];
+    const spec = getActiveAudioConfig().ambience.profiles[kind] ?? AMBIENCE_PROFILES[kind];
     const sources: AudioScheduledSourceNode[] = [];
     const nodes: AudioNode[] = [];
     try {
@@ -264,23 +296,37 @@ class BiomeAmbience {
       sources.push(bed, lfo);
       nodes.push(bed, filter, outGain, lfo, lfoDepth);
 
+      let crackleFilter: BiquadFilterNode | undefined;
+      let crackleGain: GainNode | undefined;
       if (spec.crackle) {
         const crackleSrc = ctx.createBufferSource();
         crackleSrc.buffer = this.getCrackleBuffer(ctx);
         crackleSrc.loop = true;
-        const crackleFilter = ctx.createBiquadFilter();
+        crackleFilter = ctx.createBiquadFilter();
         crackleFilter.type = 'bandpass';
-        crackleFilter.frequency.value = 2800;
+        crackleFilter.frequency.value = 'crackleHz' in spec ? spec.crackleHz : 2800;
         crackleFilter.Q.value = 1.6;
-        const crackleGain = ctx.createGain();
-        crackleGain.gain.value = 0.45;
+        crackleGain = ctx.createGain();
+        crackleGain.gain.value = 'crackleGain' in spec ? spec.crackleGain : 0.45;
         crackleSrc.connect(crackleFilter).connect(crackleGain).connect(dest);
         crackleSrc.start(ctx.currentTime);
         sources.push(crackleSrc);
         nodes.push(crackleSrc, crackleFilter, crackleGain);
       }
 
-      this.active = { ctx, kind, sources, nodes };
+      this.active = {
+        ctx,
+        kind,
+        hasCrackle: Boolean(spec.crackle),
+        filter,
+        outGain,
+        lfo,
+        lfoDepth,
+        crackleFilter,
+        crackleGain,
+        sources,
+        nodes,
+      };
     } catch {
       this.teardown();
     }
@@ -310,3 +356,7 @@ class BiomeAmbience {
 }
 
 export const ambience = new BiomeAmbience();
+
+registerAudioEngineSync(() => {
+  ambience.sync();
+});

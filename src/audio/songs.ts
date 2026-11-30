@@ -18,9 +18,50 @@
  * Drum tokens: k kick · s snare · h hat · o open hat
  */
 import type { Duty } from './chip';
+import { getActiveAudioConfig, type MelodiesConfig } from './config';
 
 const bars = (text: string): string[] =>
   text.trim().split(/\s+/).filter(t => t !== '|');
+
+const melodyCache = new Map<string, { raw: string; tokens: string[] }>();
+
+/** Parse a melody string from live AudioConfig (padded/truncated cleanly to `expectedLen` steps). */
+export const getActiveMelody = (key: keyof MelodiesConfig): string[] => {
+  const raw = getActiveAudioConfig().melodies[key];
+  const expected = key === 'introPickup' ? 16 : 128;
+  const hit = melodyCache.get(key);
+  if (hit && hit.raw === raw) return hit.tokens;
+  const parsed = bars(raw);
+  const tokens: string[] = new Array(expected);
+  for (let i = 0; i < expected; i++) tokens[i] = parsed[i] ?? '.';
+  melodyCache.set(key, { raw, tokens });
+  return tokens;
+};
+
+/** Resolve live arrangement parameters from AudioConfig (falling back to factory ARRANGEMENTS). */
+export const getActiveArrangement = (name: string): Arrangement & { enabled: boolean } => {
+  const cfgArr = getActiveAudioConfig().arrangements[name];
+  if (cfgArr) {
+    return {
+      enabled: cfgArr.enabled,
+      bpm: cfgArr.bpm,
+      leadDuty: cfgArr.leadDuty,
+      leadOctave: cfgArr.leadOctave,
+      leadVibrato: cfgArr.leadVibrato,
+      leadVol: cfgArr.leadVol,
+      bass: [...cfgArr.bass],
+      bassOctave: cfgArr.bassOctave,
+      drums: [...cfgArr.drums],
+      arp: cfgArr.arp,
+      arpDuty: cfgArr.arpDuty,
+      useB: cfgArr.useB,
+      sectionB: cfgArr.sectionB,
+      style: cfgArr.style,
+    };
+  }
+  const base = ARRANGEMENTS[name] ?? ARRANGEMENTS.map;
+  return { ...base, enabled: true };
+};
 
 /** Crisp 1-bar (16-step) battle intro pickup played once on fresh enterFight() ([AU-17]). */
 export const INTRO_PICKUP = bars(`

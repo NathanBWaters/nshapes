@@ -16,6 +16,7 @@
  *   everything a key higher     an evolution is live (each weapon evolution has its own theme)
  *   the music slowing, mellow   level-up pick or the shop: take your time
  */
+import { getActiveAudioConfig } from './config';
 import { shade, type ModeName } from './theory';
 
 export interface FightAlerts {
@@ -169,14 +170,20 @@ export const WORLD_TONE: Record<string, { key: number; mode: ModeName }> = {
   summit: { key: 0, mode: 'mixolydian' },
   boss: { key: 0, mode: 'aeolian' },
 };
-export const worldTone = (arrangement: string) => WORLD_TONE[arrangement] ?? WORLD_TONE.map;
+export const worldTone = (arrangement: string) => {
+  const cfgArr = getActiveAudioConfig().arrangements[arrangement];
+  if (cfgArr) return { key: cfgArr.key, mode: cfgArr.mode };
+  return WORLD_TONE[arrangement] ?? WORLD_TONE.map;
+};
 
 /** Arrangements where deliberate dark modal lead-flattening is part of the drama ([AU-19]). */
 export const DARK_LEAD_ARRANGEMENTS: ReadonlySet<string> = new Set(['woods', 'boss', 'story']);
 
 /** Resolve the mode for the THEME lead hook ([AU-19]). */
 export const resolveLeadMode = (arrangement: string, harmonicMode: ModeName, lastHeart: boolean): ModeName => {
-  if (lastHeart || DARK_LEAD_ARRANGEMENTS.has(arrangement)) return harmonicMode;
+  const cfg = getActiveAudioConfig();
+  const darkLead = cfg.director.darkLeadArrangements.includes(arrangement);
+  if ((lastHeart && cfg.statuses.lastHeartDarkMode) || darkLead) return harmonicMode;
   return 'ionian';
 };
 
@@ -242,9 +249,16 @@ export const restingMix = (arrangement: string): Mix => {
 export type Brighten = (evoId: string) => { lift: number; brighten: number };
 
 export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brighten: 1 })): Mix => {
+  const cfg = getActiveAudioConfig();
+  const dir = cfg.director;
+  const st = cfg.statuses;
   const home = worldTone(m.arrangement);
   const playing = m.status === 'playing' && !m.paused;
-  const between = m.status === 'pick' || m.status === 'intermission';
+  const between = st.lounge && (m.status === 'pick' || m.status === 'intermission');
+  const activeEvos = cfg.evolutions.enabled
+    ? m.evolutions.filter(id => cfg.evolutions.overrides[id]?.enabled !== false)
+    : [];
+  const effectiveFrozen = st.frozen.enabled && m.frozen;
 
   // Hearts → how dark the tune is
   const hasHearts = m.hearts !== null && m.maxHearts !== null && m.maxHearts > 0;
@@ -253,55 +267,72 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
   const danger = lastHeart ? 2 : heartShare <= 0.5 ? 1 : 0;
 
   // Evolutions → brighter and higher (the first sets the colour, each extra one adds a semitone)
-  const first = m.evolutions.length > 0 ? themeOf(m.evolutions[0]) : null;
-  const lift = (first ? first.lift + (m.evolutions.length - 1) : 0) + Math.min(2, Math.max(0, m.wave));
+  const first = st.evolutionLift && activeEvos.length > 0 ? themeOf(activeEvos[0]) : null;
+  const lift = (first ? first.lift + (activeEvos.length - 1) : 0) + Math.min(2, Math.max(0, m.wave));
   const mode = shade(home.mode, danger - (first ? first.brighten : 0));
   const leadMode = resolveLeadMode(m.arrangement, mode, lastHeart);
 
   // Clock
   const timed = m.timeLeft !== null && m.timeTotal !== null && m.timeTotal > 0;
   const t = timed ? (m.timeLeft as number) : Infinity;
-  const clock: Mix['clock'] = !playing || !timed ? 0
-    : t <= DIRECTOR.racingSeconds ? 2
-    : t <= Math.min(DIRECTOR.clockSeconds, (m.timeTotal as number) * DIRECTOR.clockShare) ? 1 : 0;
+  const rawClock: Mix['clock'] = !playing || !timed ? 0
+    : t <= dir.racingSeconds ? 2
+    : t <= Math.min(dir.clockSeconds, (m.timeTotal as number) * dir.clockShare) ? 1 : 0;
+  const clock: Mix['clock'] =
+    rawClock === 2 ? (st.clockRace.enabled ? 2 : st.clockTick.enabled ? 1 : 0)
+    : rawClock === 1 ? (st.clockTick.enabled ? 1 : 0)
+    : 0;
 
   // Tempo
-  let tempo = 1 + Math.min(DIRECTOR.comboTempoCap, Math.max(0, m.combo - 1) * DIRECTOR.comboTempo);
+  let tempo = 1 + Math.min(dir.comboTempoCap, Math.max(0, m.combo - 1) * dir.comboTempo);
   if (clock === 1) tempo += 0.05;
   if (clock === 2) tempo += 0.12;
-  if (m.evolutions.length > 0) tempo += 0.06;
+  if (activeEvos.length > 0) tempo += 0.06;
   if (m.hotStreak) tempo += 0.02;
-  tempo = Math.min(DIRECTOR.maxTempo, tempo);
+  tempo = Math.min(dir.maxTempo, tempo);
   if (between) tempo = 0.84;
-  if (m.frozen && playing) tempo = 0.6;
+  if (effectiveFrozen && playing) tempo = 0.6;
 
   // Intensity: the foe falling, the fight going on, the streak, the evolution.
-  // [AU-18]: Idle eases gently from 10 s -> 34 s, preserving warm lead presence (0.35 floor) and 9,500 Hz filter floor.
-  const idleActive = playing && m.evolutions.length === 0;
+  // [AU-18]: Idle eases gently from idleStartMs -> idleQuietMs, preserving warm lead & filter floor.
+  const idleActive = st.idleFade && playing && activeEvos.length === 0;
   const idleFade = idleActive
-    ? clamp01((m.idleMs - DIRECTOR.idleStartMs) / Math.max(1, DIRECTOR.idleQuietMs - DIRECTOR.idleStartMs))
+    ? clamp01((m.idleMs - dir.idleStartMs) / Math.max(1, dir.idleQuietMs - dir.idleStartMs))
     : 0;
   const idleLeadFade = idleActive
-    ? clamp01((m.idleMs - DIRECTOR.idleThinMs) / Math.max(1, DIRECTOR.idleQuietMs - DIRECTOR.idleThinMs))
+    ? clamp01((m.idleMs - dir.idleThinMs) / Math.max(1, dir.idleQuietMs - dir.idleThinMs))
     : 0;
-  const idleQuiet = idleActive && m.idleMs >= DIRECTOR.idleQuietMs;
+  const idleQuiet = idleActive && m.idleMs >= dir.idleQuietMs;
   const waveShare = m.waves > 1 ? m.wave / (m.waves - 1) : 0;
   let intensity = 0.22 + 0.33 * (1 - clamp01(m.foeHp)) + 0.1 * clamp01(waveShare) + 0.2 * clamp01((m.combo - 1) / 4)
-    + (m.evolutions.length > 0 ? 0.3 : 0) + (m.boss ? 0.1 : 0) + (m.hotStreak ? 0.05 : 0) - idleFade * 0.34;
+    + (activeEvos.length > 0 ? 0.3 : 0) + (m.boss ? 0.1 : 0) + (m.hotStreak ? 0.05 : 0) - idleFade * 0.34;
   intensity = clamp01(intensity);
   if (between) intensity = 0.3;
 
-  const finisher = playing && m.foeHp > 0 && m.foeHp <= DIRECTOR.finisherHp;
-  const evolving = m.evolutions.length > 0;
+  const finisher = st.finisherRoll.enabled && playing && m.foeHp > 0 && m.foeHp <= dir.finisherHp;
+  const evolving = activeEvos.length > 0;
 
-  // Warm low-pass floor (9,500 Hz) & lead floor (0.35) so deep thinking stays focused, never dead
-  const idleFilterHz = Math.round(18000 - idleFade * (18000 - DIRECTOR.idleFilterFloorHz));
-  const filterHz = m.paused ? 700 : between ? 2600 : m.frozen ? 1800 : lastHeart ? 3400 : idleFilterHz;
-  const level = m.paused ? 0.55 : between ? 0.8 : Math.round((1 - idleFade * 0.12) * 100) / 100;
-  const leadGain = m.frozen ? 0 : Math.round((1 - idleLeadFade * (1 - DIRECTOR.idleLeadFloor)) * 100) / 100;
+  // Warm low-pass floor & lead floor so deep thinking stays focused, never dead
+  const idleFilterHz = Math.round(18000 - idleFade * (18000 - dir.idleFilterFloorHz));
+  const filterHz =
+    m.paused && st.pauseMuffle ? 700
+    : between ? 2600
+    : effectiveFrozen ? 1800
+    : lastHeart && st.lastHeartMuffle ? 3400
+    : idleFilterHz;
+  const level = m.paused && st.pauseMuffle ? 0.55 : between ? 0.8 : Math.round((1 - idleFade * 0.12) * 100) / 100;
+  const leadGain = effectiveFrozen ? 0 : Math.round((1 - idleLeadFade * (1 - dir.idleLeadFloor)) * 100) / 100;
 
-  // [AU-05]: Cap concurrent board alerts to top 2 urgent threats (or top 1 during lastHeart + racing clock)
-  const alertCap = lastHeart && clock === 2 ? 1 : 2;
+  // [AU-05]: Filter disabled alerts before capping to top N urgent threats
+  const filteredAlerts: FightAlerts = {
+    bombSoon: st.alerts.bombSoon.enabled && m.alerts.bombSoon,
+    fuseHot: st.alerts.fuseHot.enabled ? m.alerts.fuseHot : 0,
+    potatoSoon: st.alerts.potatoSoon.enabled && m.alerts.potatoSoon,
+    thornSoon: st.alerts.thornSoon.enabled && m.alerts.thornSoon,
+    glassLow: st.alerts.glassLow.enabled && m.alerts.glassLow,
+    cursed: st.alerts.cursed.enabled ? m.alerts.cursed : 0,
+  };
+  const alertCap = lastHeart && clock === 2 ? Math.min(1, st.alertCap) : st.alertCap;
 
   return {
     arrangement: m.arrangement,
@@ -310,23 +341,23 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
     lift,
     tempo,
     intensity,
-    drums: m.frozen || m.paused ? 0 : between ? 1 : evolving || intensity >= 0.8 ? 3 : intensity >= 0.42 ? 2 : 1,
-    lead: !m.frozen,
+    drums: effectiveFrozen || (m.paused && st.pauseMuffle) ? 0 : between ? 1 : evolving || intensity >= 0.8 ? 3 : intensity >= 0.42 ? 2 : 1,
+    lead: !effectiveFrozen,
     leadGain,
     arp: !between && (evolving || intensity >= 0.55),
-    pad: m.frozen || between || intensity >= 0.35 || lastHeart || idleFade > 0.25,
+    pad: effectiveFrozen || between || intensity >= 0.35 || lastHeart || idleFade > 0.25,
     counter: !between && intensity >= 0.7,
     filterHz,
     level,
-    heartbeat: playing && lastHeart,
+    heartbeat: st.heartbeat.enabled && playing && lastHeart,
     clock,
     finisher,
     lounge: between,
-    frozen: m.frozen && playing,
+    frozen: effectiveFrozen && playing,
     spotlights: m.weapons.length === 0 ? 0 : between || idleQuiet ? 1 : intensity >= 0.7 ? 3 : 2,
-    evolutions: m.evolutions,
-    evolutionFading: evolving && m.evolutionEndsMs <= DIRECTOR.evolutionFadeMs,
+    evolutions: activeEvos,
+    evolutionFading: evolving && m.evolutionEndsMs <= dir.evolutionFadeMs,
     weapons: m.weapons,
-    alerts: playing ? capAlerts(m.alerts, alertCap) : NO_ALERTS,
+    alerts: playing ? capAlerts(filteredAlerts, alertCap) : NO_ALERTS,
   };
 };

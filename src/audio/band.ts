@@ -22,13 +22,14 @@ import { getIsAppActive } from '@/utils/appLifecycle';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
 import { chip, foldFreq, type SfxTier, type Space } from './chip';
+import { getActiveAudioConfig, registerAudioEngineSync, type CueConfig } from './config';
 import { direct, restingMix, worldTone, type FightMood, type Mix } from './director';
-import { FIGHTER_CALL_COOLDOWN_MS, playFighterVoice, type FighterCallKind } from './fighterVoices';
+import { playFighterVoice, type FighterCallKind } from './fighterVoices';
 import {
   DRUMS,
-  INSTRUMENTS,
   downlifter,
   drum,
+  getActiveInstrumentPatch,
   impactPunch,
   note,
   riser,
@@ -38,10 +39,10 @@ import {
 } from './instruments';
 import { nativeBridge } from './nativeBridge';
 import { audioFlags } from './settings';
-import { ARRANGEMENTS, INTRO_PICKUP, THEME, THEME_B, THEME_BATTLE_B, type Arrangement } from './songs';
+import { ARRANGEMENTS, INTRO_PICKUP, getActiveArrangement, getActiveMelody, type Arrangement } from './songs';
 import { themeOf } from './themes';
 import { chordRoot, degreeToFreq, isMinor, ladderDegree, ladderRung, nextGridTime, parseNote, type ModeName } from './theory';
-import { riffNotes, stingOf, weaponVoice, type EvolutionGroove, type WeaponVoice } from './voices';
+import { activeWeaponVoice, riffNotes, stingOf, type EvolutionGroove, type WeaponVoice } from './voices';
 
 /** The instrument that doubles the tune in each world once the band fills in */
 const WORLD_COLOUR: Record<string, InstrumentId> = {
@@ -67,10 +68,6 @@ const GROOVES: Record<EvolutionGroove, string> = {
   march: 'k.ssk.s.k.ssksss',
 };
 const LOUNGE_DRUMS = 'k...h..hs...h..h';
-
-/** A weapon riff's level in the music, and how much louder it gets while the weapon is firing */
-const RIFF_VOL = 1.2;
-const RIFF_HEAT = 0.8;
 
 /** Monotonic gain scaling for Set payout tiers 0..3 (-5 dB, -2 dB, 0 dB, +1 dB) ([AU-04]). */
 export const PAYOUT_TIER_GAIN = [0.56, 0.79, 1.0, 1.12] as const;
@@ -214,7 +211,7 @@ export interface CueOpts {
 
 interface CueCtx {
   t: number;
-  /** One 32nd note at the current tempo */
+  /** One 32nd note at the current tempo (scaled by per-cue speedScale) */
   g: number;
   mode: ModeName;
   key: number;
@@ -225,6 +222,13 @@ interface CueCtx {
   tier: SfxTier;
   /** True when a heavy T2/T3 payout just landed within 120 ms (prevents double subDrop on multSlam) */
   suppressSlamSub?: boolean;
+  /** Live per-cue AudioConfig tuning overrides */
+  gainScale: number;
+  pitchMult: number;
+  speedScale: number;
+  spaceOverride?: Space;
+  duckMusicScale: number;
+  duckSfxScale: number;
 }
 
 const SFX = 'sfx' as const;
@@ -248,6 +252,7 @@ class Band {
   private heat = new Map<string, number>();
   private turn = 0;
   private spot: string[] = [];
+  private soloWeaponId: string | null = null;
   private clockOverride: number | null = null;
   private lastCueAt: Partial<Record<string, number>> = {};
   private lastHeavyPayoutAt = -Infinity;
@@ -409,8 +414,32 @@ class Band {
   }
 
   private setArrangement(name: string) {
-    this.arr = ARRANGEMENTS[name] ?? ARRANGEMENTS.map;
     this.arrName = ARRANGEMENTS[name] ? name : 'map';
+    this.arr = getActiveArrangement(this.arrName);
+  }
+
+  /** Solo a single weapon riff in the band spotlight (Audio Studio audition tool). Pass null to clear. */
+  setSoloWeapon(weaponId: string | null) {
+    this.soloWeaponId = weaponId;
+    if (weaponId) this.spot = [weaponId];
+  }
+
+  get soloWeapon(): string | null {
+    return this.soloWeaponId;
+  }
+
+  /** Re-sync live mix/arrangement parameters immediately when AudioConfig changes. */
+  refreshLiveConfig() {
+    if (this.arrName) {
+      this.arr = getActiveArrangement(this.arrName);
+    }
+    if (this.mood) {
+      this.mix = direct(this.mood, id => themeOf(id));
+    } else if (this.current) {
+      this.mix = restingMix(this.current);
+    }
+    this.applied = { filterHz: -1, level: -1, echo: -1 };
+    this.applyMixToChip(0.1);
   }
 
   /** One 32nd note right now, in ms: the grid every cue lands on. The effects on screen step to the same grid. */
@@ -435,11 +464,14 @@ class Band {
 
   private advance() {
     if (!this.arr) return;
+    const liveArr = getActiveArrangement(this.arrName);
+    this.arr = liveArr;
     if (this.introStepsLeft > 0) {
-      const target = this.arr.bpm * this.mix.tempo;
+      const target = liveArr.bpm * this.mix.tempo;
       if (!this.bpm) this.bpm = target;
-      const introIdx = INTRO_PICKUP.length - this.introStepsLeft;
-      this.playIntroPickupStep(this.arr, introIdx, this.nextTime);
+      const intro = getActiveMelody('introPickup');
+      const introIdx = intro.length - this.introStepsLeft;
+      if (liveArr.enabled) this.playIntroPickupStep(liveArr, introIdx, this.nextTime);
       this.nextTime += this.stepDur();
       this.introStepsLeft -= 1;
       return;
@@ -448,10 +480,12 @@ class Band {
       this.setArrangement(this.pending);
       this.pending = null;
     }
+    const curArr = getActiveArrangement(this.arrName);
+    this.arr = curArr;
     // Asymmetric tempo easing: builds momentum crisply on streaks, relaxes imperceptibly over ~3 bars when cooling down;
     // during an Expedition 33 slow-mo knockout, drags tempo sharply down like a tape-stop time dilation.
     const slow = this.slowMo < 0.99;
-    const target = this.arr.bpm * this.mix.tempo * this.slowMo;
+    const target = curArr.bpm * this.mix.tempo * this.slowMo;
     if (!this.bpm) this.bpm = target;
     else this.bpm += (target - this.bpm) * (slow ? 0.28 : target >= this.bpm ? 0.1 : 0.025);
 
@@ -465,31 +499,35 @@ class Band {
     const drumDown = this.mix.drums === 0 ? 0.35 : 0.03;
     this.env.drums = this.easeEnv(this.env.drums, this.mix.drums, 0.22, drumDown);
 
-    this.playStep(this.arr, this.step, this.nextTime);
+    if (curArr.enabled) this.playStep(curArr, this.step, this.nextTime);
     this.nextTime += this.stepDur();
     this.step += 1;
   }
 
   /** Crisp 1-bar INTRO_PICKUP launching fresh battle entries straight into Bar 0 ([AU-17]). */
   private playIntroPickupStep(a: Arrangement, s16: number, t: number) {
+    const cfg = getActiveAudioConfig();
+    const layers = cfg.musicLayers.layers;
+    const foldHz = cfg.buses.foldFreqHz;
+    const intro = getActiveMelody('introPickup');
     const sd = this.stepDur();
     const { mode, key } = this.tone();
     const leadMode = this.mix.leadMode;
-    const tok = INTRO_PICKUP[s16];
+    const tok = intro[s16];
     const lead = tok && tok !== '-' && tok !== '.' ? parseNote(tok) : null;
-    if (lead) {
+    if (lead && layers.lead.enabled && layers.lead.gain > 0) {
       let len = 1;
-      while (INTRO_PICKUP[s16 + len] === '-' && s16 + len < 16) len++;
+      while (intro[s16 + len] === '-' && s16 + len < 16) len++;
       const semis = a.leadOctave / 12;
-      const freq = foldFreq(degreeToFreq(leadMode, key, lead.degree, lead.octave + semis), 2600);
-      chip.tone({ voice: 'pulse1', freq, at: t, dur: sd * len * 0.92, vol: a.leadVol * 0.9, duty: a.leadDuty });
+      const freq = foldFreq(degreeToFreq(leadMode, key, lead.degree, lead.octave + semis), foldHz);
+      chip.tone({ voice: 'pulse1', freq, at: t, dur: sd * len * 0.92, vol: a.leadVol * 0.9 * layers.lead.gain, duty: a.leadDuty });
     }
-    if (s16 === 4 || s16 === 12) {
-      const bassF = foldFreq(degreeToFreq(mode, key, 4, a.bassOctave), 2600);
-      chip.tone({ voice: 'wave', freq: bassF, at: t, dur: sd * 2.5, vol: 0.5, decay: 0.5 });
+    if ((s16 === 4 || s16 === 12) && layers.bass.enabled && layers.bass.gain > 0) {
+      const bassF = foldFreq(degreeToFreq(mode, key, 4, a.bassOctave), foldHz);
+      chip.tone({ voice: 'wave', freq: bassF, at: t, dur: sd * 2.5, vol: 0.5 * layers.bass.gain, decay: 0.5 });
     }
-    if (s16 === 8 || s16 === 10 || s16 >= 12) {
-      drum(s16 >= 12 ? 'snare' : 'tom', t, 0.45 + (s16 - 8) * 0.07);
+    if ((s16 === 8 || s16 === 10 || s16 >= 12) && layers.drums.enabled && layers.drums.gain > 0) {
+      drum(s16 >= 12 ? 'snare' : 'tom', t, (0.45 + (s16 - 8) * 0.07) * layers.drums.gain);
     }
   }
 
@@ -544,7 +582,8 @@ class Band {
       return;
     }
     const a = this.applied;
-    const echo = Math.round(this.stepDur() * 300) / 100;
+    const echoSteps = getActiveAudioConfig().space.musicEchoSteps;
+    const echo = Math.round(this.stepDur() * echoSteps * 100) / 100;
     if (a.filterHz !== this.mix.filterHz) chip.setMusicFilter(this.mix.filterHz, glide);
     if (a.level !== this.mix.level) chip.setMusicLevel(this.mix.level, glide);
     if (a.echo !== echo) chip.setEchoTime(echo);
@@ -558,11 +597,12 @@ class Band {
       if (audioFlags.sfx) nativeBridge.fireWeapon(weaponId, slot, afterMs);
       return;
     }
+    const v = activeWeaponVoice(weaponId);
+    if (!v.enabled || !v.stingEnabled || v.gain <= 0) return;
     const c = this.cueCtx(slot, false, afterMs, 'B');
     if (!c) return;
     logCue(`sting:${weaponId}`, c.t, this.now);
-    const v = weaponVoice(weaponId);
-    this.playSting(v, c, 1);
+    this.playSting(v, c, v.gain, v.drumEnabled);
   }
 
   /** How loud each held weapon's riff is right now, 0..1 (the sound studio draws it). */
@@ -573,30 +613,34 @@ class Band {
     return this.spot;
   }
 
-  private playSting(v: WeaponVoice, c: CueCtx, vol: number) {
+  private playSting(v: WeaponVoice, c: CueCtx, vol: number, drumEnabled = true) {
+    const foldHz = getActiveAudioConfig().buses.foldFreqHz;
     const octave = Math.min(6, v.octave + (v.octave <= 3 ? 1 : 0));
     // [AU-04]: Weapon stings live in Tier B (0.55 voice / 0.48 drum) so they accent without masking Tier S/A impacts
     stingOf(v).forEach((s, i) =>
-      note(v.inst, foldFreq(degreeToFreq(c.mode, c.key, c.root + s, octave), 2600), c.t + i * c.g, c.g * 3, {
+      note(v.inst, foldFreq(degreeToFreq(c.mode, c.key, c.root + s, octave), foldHz), c.t + i * c.g, c.g * 3, {
         vol: 0.55 * vol,
         pan: v.pan,
         bus: SFX,
         tier: 'B',
       })
     );
-    if (v.drum) drum(v.drum, c.t, 0.48 * vol, SFX, v.pan, false, 'B');
+    if (drumEnabled && v.drum) drum(v.drum, c.t, 0.48 * vol, SFX, v.pan, false, 'B');
   }
 
   /**
    * Play a fighter's short (60-130 ms) scale-locked Tier B signature voice ([AU-07]).
-   * Enforces a 1.8 s per-fighter cooldown so rapid chains never spam vocal cues.
+   * Enforces per-fighter cooldown so rapid chains never spam vocal cues.
    */
   fighterCall(fighter: string, kind: FighterCallKind = 'signature', opts: { bypassCooldown?: boolean } = {}): boolean {
     if (!audioFlags.sfx) return false;
+    const fcfg = getActiveAudioConfig().fighters;
+    if (!fcfg.enabled) return false;
+    const cooldownMs = fcfg.cooldownMs;
     if (this.useNative) {
       const nowMs = Date.now();
       const prevMs = this.lastFighterCallAt.get(fighter) ?? -Infinity;
-      if (!opts.bypassCooldown && nowMs - prevMs < FIGHTER_CALL_COOLDOWN_MS) return false;
+      if (!opts.bypassCooldown && nowMs - prevMs < cooldownMs) return false;
       this.lastFighterCallAt.set(fighter, nowMs);
       nativeBridge.fighterCall(fighter, kind);
       return true;
@@ -604,7 +648,7 @@ class Band {
     const c = this.cueCtx(0, true, 0, 'B');
     if (!c) return false;
     const prevSec = this.lastFighterCallAt.get(fighter) ?? -Infinity;
-    if (!opts.bypassCooldown && c.t - prevSec < FIGHTER_CALL_COOLDOWN_MS / 1000) return false;
+    if (!opts.bypassCooldown && c.t - prevSec < cooldownMs / 1000) return false;
     const played = playFighterVoice(fighter, kind, c);
     if (played) {
       this.lastFighterCallAt.set(fighter, c.t);
@@ -624,6 +668,10 @@ class Band {
   }
 
   private playStep(a: Arrangement, step: number, t: number) {
+    const cfg = getActiveAudioConfig();
+    const layers = cfg.musicLayers.layers;
+    const st = cfg.statuses;
+    const foldHz = cfg.buses.foldFreqHz;
     const mix = this.mix;
     const sd = this.stepDur();
     const bar = Math.floor(step / 16);
@@ -633,29 +681,36 @@ class Band {
     // During slow-mo knockout, pitch-bend the music bed downward (~3.5 semitones) as time dilates
     const pitchScale = this.slowMo < 0.99 ? 0.72 + 0.28 * this.slowMo : 1;
     const f = (degree: number, octave: number, m: ModeName = mode) =>
-      foldFreq(degreeToFreq(m, key, degree, octave) * pitchScale, 2600);
-    const evo = mix.evolutions.length > 0 ? themeOf(mix.evolutions[0]) : null;
+      foldFreq(degreeToFreq(m, key, degree, octave) * pitchScale, foldHz);
+    const evoId = mix.evolutions.length > 0 ? mix.evolutions[0] : null;
+    const evo = evoId && cfg.evolutions.enabled ? themeOf(evoId) : null;
+    const evoOv = evoId ? cfg.evolutions.overrides[evoId] : undefined;
+    const evoLayerActive = Boolean(evo && layers.evolutionLayer.enabled && layers.evolutionLayer.gain > 0 && evoOv?.enabled !== false);
+    const evoLayerScale = layers.evolutionLayer.gain * cfg.evolutions.layerGain * (evoOv?.gain ?? 1);
     const flicker = mix.evolutionFading && s16 % 8 >= 4;
 
     if (s16 === 0) this.startBar(bar);
 
     // Lead: 16-bar A-B form ([AU-17]); canonical Ionian signature hook preserved across bright/neutral worlds ([AU-19])
     const inB = Boolean(a.useB && bar % 16 >= 8);
-    const bSection = a.sectionB === 'battle' ? THEME_BATTLE_B : THEME_B;
-    const section = inB ? bSection : THEME;
+    const section = inB
+      ? getActiveMelody(a.sectionB === 'battle' ? 'themeBattleB' : 'themeB')
+      : getActiveMelody('theme');
     const idx = (bar % 8) * 16 + s16;
     const tok = section[idx];
     const lead = tok && tok !== '-' && tok !== '.' ? parseNote(tok) : null;
     const leadEnv = this.env.lead;
     const colourEnv = Math.max(0, Math.min(1, (this.env.intensity - 0.38) / 0.22));
+    const leadLayerGain = layers.lead.enabled ? layers.lead.gain : 0;
+    const colourLayerGain = layers.worldColour.enabled ? layers.worldColour.gain : 0;
+    const counterLayerGain = layers.counter.enabled ? layers.counter.gain : 0;
+    const worldColourInst = cfg.arrangements[this.arrName]?.worldColour ?? WORLD_COLOUR[this.arrName] ?? 'glock';
+
     if (lead && leadEnv > 0.04) {
       let len = 1;
       while (section[idx + len] === '-' && s16 + len < 16) len++;
       const dur = sd * len * 0.95;
       const semis = a.leadOctave / 12;
-      // Preserve opening 2-bar signature hook purely in `leadMode` (Ionian on bright/neutral worlds);
-      // on bars 2-7 / B-section, conform only an altered modal chord tone (lydian #4 on bar 2, mixolydian b7 on bar 3)
-      // to `mode` so the chord and melody never clash by a semitone.
       const isHookBar = !inB && bar % 8 < 2;
       const barInLoop = bar % 4;
       const needsChordToneConform =
@@ -667,26 +722,30 @@ class Band {
       const freq = f(lead.degree, lead.octave + semis, activeLeadMode);
 
       if (mix.lounge || a.style === 'camp') {
-        note('vibes', freq, t, dur, { vol: 0.9 * leadEnv });
+        if (leadLayerGain > 0) note('vibes', freq, t, dur, { vol: 0.9 * leadEnv * leadLayerGain });
       } else if (a.style === 'title') {
-        note('kalimba', freq, t, dur, { vol: 0.85 * leadEnv });
-        if (s16 % 4 === 0) note('vibes', foldFreq(freq * 0.5, 2600), t, dur * 1.4, { vol: 0.36 * leadEnv, soft: true });
+        if (leadLayerGain > 0) {
+          note('kalimba', freq, t, dur, { vol: 0.85 * leadEnv * leadLayerGain });
+          if (s16 % 4 === 0) note('vibes', foldFreq(freq * 0.5, foldHz), t, dur * 1.4, { vol: 0.36 * leadEnv * leadLayerGain, soft: true });
+        }
       } else if (a.style === 'story') {
-        note('celesta', freq, t, dur * 1.15, { vol: 0.72 * leadEnv });
-        note('strings', foldFreq(freq * 0.5, 2600), t, dur * 1.3, { vol: 0.45 * leadEnv, soft: true });
+        if (leadLayerGain > 0) {
+          note('celesta', freq, t, dur * 1.15, { vol: 0.72 * leadEnv * leadLayerGain });
+          note('strings', foldFreq(freq * 0.5, foldHz), t, dur * 1.3, { vol: 0.45 * leadEnv * leadLayerGain, soft: true });
+        }
       } else {
-        chip.tone({ voice: 'pulse1', freq, at: t, dur, vol: a.leadVol * leadEnv, duty: a.leadDuty, vibrato: len > 2 ? a.leadVibrato : 0 });
-        // [AU-14]: avoid pushing high-register leads (e.g. peaks leadOctave: 12) up into D8 shrieks
+        if (leadLayerGain > 0) {
+          chip.tone({ voice: 'pulse1', freq, at: t, dur, vol: a.leadVol * leadEnv * leadLayerGain, duty: a.leadDuty, vibrato: len > 2 ? a.leadVibrato : 0 });
+        }
         const colourMult = this.arrName === 'boss' ? 0.5 : freq > 1300 ? 1 : 2;
-        if (colourEnv > 0.05) {
-          note(WORLD_COLOUR[this.arrName] ?? 'glock', foldFreq(freq * colourMult, 2600), t, dur, { vol: 0.45 * colourEnv * leadEnv, soft: true });
-          // [AU-18]: Summit layers heroic brass doubling alongside celesta at high intensity
+        if (colourEnv > 0.05 && colourLayerGain > 0) {
+          note(worldColourInst, foldFreq(freq * colourMult, foldHz), t, dur, { vol: 0.45 * colourEnv * leadEnv * colourLayerGain, soft: true });
           if (this.arrName === 'summit' && colourEnv > 0.55) {
-            note('brass', foldFreq(freq * 0.5, 2600), t, dur, { vol: 0.34 * colourEnv * leadEnv, soft: true });
+            note('brass', foldFreq(freq * 0.5, foldHz), t, dur, { vol: 0.34 * colourEnv * leadEnv * colourLayerGain, soft: true });
           }
         }
-        if (this.env.counter > 0.05) {
-          note('flute', f(lead.degree - 2, lead.octave + semis, mode), t, dur, { vol: 0.5 * this.env.counter * leadEnv, pan: -0.3, soft: true });
+        if (this.env.counter > 0.05 && counterLayerGain > 0) {
+          note('flute', f(lead.degree - 2, lead.octave + semis, mode), t, dur, { vol: 0.5 * this.env.counter * leadEnv * counterLayerGain, pan: -0.3, soft: true });
         }
       }
     }
@@ -698,114 +757,195 @@ class Band {
       let len = 1;
       while (!mix.lounge && a.bass[s16 + len] === '-') len++;
       const freq = f(root + (BASS_STEP[b] ?? 0), a.bassOctave);
-      if (a.style === 'camp') {
-        note('pizz', freq, t, sd * len * 0.9, { vol: 0.65, soft: true });
-      } else if (a.style === 'title' || a.style === 'story') {
-        note('strings', freq, t, sd * len * 0.95, { vol: 0.5, soft: true });
-      } else {
-        chip.tone({ voice: 'wave', freq, at: t, dur: sd * len * 0.9, vol: 0.55, decay: 0.5 });
-        if (subEnv > 0.05 && b === 'R') note('sub', freq / (freq > 90 ? 2 : 1), t, sd * 1.5, { vol: 0.5 * subEnv, soft: true });
+      if (layers.bass.enabled && layers.bass.gain > 0) {
+        if (a.style === 'camp') {
+          note('pizz', freq, t, sd * len * 0.9, { vol: 0.65 * layers.bass.gain, soft: true });
+        } else if (a.style === 'title' || a.style === 'story') {
+          note('strings', freq, t, sd * len * 0.95, { vol: 0.5 * layers.bass.gain, soft: true });
+        } else {
+          chip.tone({ voice: 'wave', freq, at: t, dur: sd * len * 0.9, vol: 0.55 * layers.bass.gain, decay: 0.5 });
+        }
+      }
+      if (a.style !== 'camp' && a.style !== 'title' && a.style !== 'story' && subEnv > 0.05 && b === 'R' && layers.subBass.enabled && layers.subBass.gain > 0) {
+        note('sub', freq / (freq > 90 ? 2 : 1), t, sd * 1.5, { vol: 0.5 * subEnv * layers.subBass.gain, soft: true });
       }
     }
 
     // Story low timpani swell on phrase downbeats ([AU-20])
-    if (a.style === 'story' && s16 === 0 && bar % 4 === 0 && !mix.frozen) {
-      drum('timpani', t, 0.52, 'music', 0, true);
+    if (a.style === 'story' && s16 === 0 && bar % 4 === 0 && !mix.frozen && layers.drums.enabled && layers.drums.gain > 0) {
+      drum('timpani', t, 0.52 * layers.drums.gain, 'music', 0, true);
     }
 
     // Camp gentle harp roll ([AU-20])
-    if (a.style === 'camp' && s16 % 4 === 0 && !mix.frozen) {
+    if (a.style === 'camp' && s16 % 4 === 0 && !mix.frozen && layers.arp.enabled && layers.arp.gain > 0) {
       const harpStep = [0, 2, 4, 7][(s16 / 4) % 4];
-      note('harp', f(root + harpStep, 4), t, sd * 3.5, { vol: 0.42, pan: s16 % 8 === 0 ? -0.3 : 0.3, soft: true });
+      note('harp', f(root + harpStep, 4), t, sd * 3.5, { vol: 0.42 * layers.arp.gain, pan: s16 % 8 === 0 ? -0.3 : 0.3, soft: true });
     }
 
     // Arpeggio
-    const arpGain = a.arp ? Math.max(0.45, this.env.arp) : this.env.arp;
+    const arpGain = (a.arp ? Math.max(0.45, this.env.arp) : this.env.arp) * (layers.arp.enabled ? layers.arp.gain : 0);
     if (arpGain > 0.05 && s16 % 2 === 0 && !mix.frozen) {
       const tones = [0, 2, 4, 7];
       chip.tone({ voice: 'pulse2', freq: f(root + tones[(s16 / 2) % 4], 4), at: t, dur: sd * 0.8, vol: 0.18 * arpGain, duty: a.arpDuty, decay: 0.8, soft: true });
     }
 
     // Pad: the chord, held
-    if (mix.pad && s16 === 0) {
-      for (const d of [0, 2, 4]) note('strings', f(root + d, 3), t, sd * 15.5, { vol: mix.frozen ? 1.2 : 0.8, pan: d === 2 ? 0.3 : d === 4 ? -0.3 : 0, soft: true });
+    if (mix.pad && s16 === 0 && layers.pad.enabled && layers.pad.gain > 0) {
+      for (const d of [0, 2, 4]) {
+        note('strings', f(root + d, 3), t, sd * 15.5, { vol: (mix.frozen ? 1.2 : 0.8) * layers.pad.gain, pan: d === 2 ? 0.3 : d === 4 ? -0.3 : 0, soft: true });
+      }
     }
-    if (mix.frozen && s16 % 4 === 0) note('glass', f(root + [0, 4, 7, 9][(s16 / 4) % 4], 5), t, sd * 4, { vol: 0.7 });
+    if (mix.frozen && st.frozen.enabled && st.frozen.gain > 0 && s16 % 4 === 0) {
+      note('glass', f(root + [0, 4, 7, 9][(s16 / 4) % 4], 5), t, sd * 4, { vol: 0.7 * st.frozen.gain });
+    }
 
     // Drums
-    this.playDrums(a, s16, bar, t, evo && !flicker ? GROOVES[evo.groove] : null);
+    if (layers.drums.enabled && layers.drums.gain > 0) {
+      const evoGroove = evoLayerActive && evo && !flicker ? (cfg.musicLayers.evolutionGrooves[evo.groove] ?? GROOVES[evo.groove]) : null;
+      this.playDrums(a, s16, bar, t, evoGroove, layers.drums.gain, cfg.musicLayers.loungeDrums);
+    }
 
-    // What the fight is telling you (alerts capped to top 2 threats by director.ts [AU-05])
-    if (mix.heartbeat && (s16 === 0 || s16 === 3 || s16 === 8 || s16 === 11)) drum('thud', t, s16 % 8 === 0 ? 0.9 : 0.55);
-    if (mix.clock === 1 && s16 % 4 === 0) drum(s16 % 8 === 0 ? 'woodblock' : 'woodblockLo', t, 0.7);
-    if (mix.clock === 2 && s16 % 2 === 0) drum(s16 % 4 === 0 ? 'woodblock' : 'woodblockLo', t, 0.9);
-    if (mix.finisher) {
-      if (s16 === 0) drum('timpani', t, 0.8);
-      if (bar % 2 === 1 && s16 >= 8) drum('snare', t, 0.25 + ((s16 - 8) / 8) * 0.55);
+    // What the fight is telling you (alerts capped by director.ts [AU-05])
+    if (mix.heartbeat && st.heartbeat.enabled && st.heartbeat.gain > 0 && (s16 === 0 || s16 === 3 || s16 === 8 || s16 === 11)) {
+      drum('thud', t, (s16 % 8 === 0 ? 0.9 : 0.55) * st.heartbeat.gain);
+    }
+    if (mix.clock === 1 && st.clockTick.enabled && st.clockTick.gain > 0 && s16 % 4 === 0) {
+      drum(s16 % 8 === 0 ? 'woodblock' : 'woodblockLo', t, 0.7 * st.clockTick.gain);
+    }
+    if (mix.clock === 2 && st.clockRace.enabled && st.clockRace.gain > 0 && s16 % 2 === 0) {
+      drum(s16 % 4 === 0 ? 'woodblock' : 'woodblockLo', t, 0.9 * st.clockRace.gain);
+    }
+    if (mix.finisher && st.finisherRoll.enabled && st.finisherRoll.gain > 0) {
+      if (s16 === 0) drum('timpani', t, 0.8 * st.finisherRoll.gain);
+      if (bar % 2 === 1 && s16 >= 8) drum('snare', t, (0.25 + ((s16 - 8) / 8) * 0.55) * st.finisherRoll.gain);
     }
     const al = mix.alerts;
-    if (al.cursed > 0 && s16 === 0) chip.play(INSTRUMENTS.choir, { freq: f(root, 2) * 1.0595, at: t, dur: sd * 14, vol: 0.5, soft: true });
-    if (al.potatoSoon && s16 % 2 === 0) drum('cowbell', t, 0.45, 'music', 0.5);
-    // [AU-05]: 8th-note shaker cadence (down from every 16th at 0.7) to prevent high-freq clutter
-    if (al.fuseHot > 0 && s16 % 2 === 0) drum('shaker', t, 0.42, 'music', -0.5, true);
-    if (al.thornSoon && s16 % 4 === 3) drum('rim', t, 0.8, 'music', 0.4);
-    // [AU-05]: Fold glassLow down to octave 5 (<= 2,600 Hz)
-    if (al.glassLow && (s16 === 6 || s16 === 14)) note('glass', f(7, 5), t, sd * 2, { vol: 0.6, soft: true });
-    if (al.bombSoon && s16 % 4 === 0) drum('tick', t, 1);
+    if (al.cursed > 0 && st.alerts.cursed.enabled && st.alerts.cursed.gain > 0 && s16 === 0) {
+      chip.play(getActiveInstrumentPatch('choir'), { freq: f(root, 2) * 1.0595, at: t, dur: sd * 14, vol: 0.5 * st.alerts.cursed.gain, soft: true });
+    }
+    if (al.potatoSoon && st.alerts.potatoSoon.enabled && st.alerts.potatoSoon.gain > 0 && s16 % 2 === 0) {
+      drum('cowbell', t, 0.45 * st.alerts.potatoSoon.gain, 'music', 0.5);
+    }
+    if (al.fuseHot > 0 && st.alerts.fuseHot.enabled && st.alerts.fuseHot.gain > 0 && s16 % 2 === 0) {
+      drum('shaker', t, 0.42 * st.alerts.fuseHot.gain, 'music', -0.5, true);
+    }
+    if (al.thornSoon && st.alerts.thornSoon.enabled && st.alerts.thornSoon.gain > 0 && s16 % 4 === 3) {
+      drum('rim', t, 0.8 * st.alerts.thornSoon.gain, 'music', 0.4);
+    }
+    if (al.glassLow && st.alerts.glassLow.enabled && st.alerts.glassLow.gain > 0 && (s16 === 6 || s16 === 14)) {
+      note('glass', f(7, 5), t, sd * 2, { vol: 0.6 * st.alerts.glassLow.gain, soft: true });
+    }
+    if (al.bombSoon && st.alerts.bombSoon.enabled && st.alerts.bombSoon.gain > 0 && s16 % 4 === 0) {
+      drum('tick', t, 1 * st.alerts.bombSoon.gain);
+    }
 
-    // Your build: weapon riffs taking turns
-    for (const id of this.spot) this.playRiff(weaponVoice(id), s16, t, sd, root, mode, key, RIFF_VOL + RIFF_HEAT * (this.heat.get(id) ?? 0), 0);
+    // Your build: weapon riffs taking turns (or single soloed weapon in Audio Studio)
+    if (layers.weaponRiffs.enabled && layers.weaponRiffs.gain > 0) {
+      const activeSpots = this.soloWeaponId ? [this.soloWeaponId] : this.spot;
+      const baseRiffVol = cfg.musicLayers.riffVol;
+      const heatBoost = cfg.musicLayers.riffHeat;
+      for (const id of activeSpots) {
+        const wv = activeWeaponVoice(id);
+        if (!wv.enabled || !wv.riffEnabled || wv.gain <= 0) continue;
+        this.playRiff(
+          wv,
+          s16,
+          t,
+          sd,
+          root,
+          mode,
+          key,
+          (baseRiffVol + heatBoost * (this.heat.get(id) ?? 0)) * layers.weaponRiffs.gain * wv.gain,
+          0,
+          undefined,
+          wv.drumEnabled
+        );
+      }
+    }
 
     // An evolution: the weapon's own riff an octave up with its variant harmonic companion & groove shimmer
-    if (evo && !flicker) {
-      const leadVoice = weaponVoice(evo.weaponId);
-      this.playRiff(leadVoice, s16, t, sd, root, mode, key, RIFF_VOL + RIFF_HEAT, 1, evo.insts[1]);
+    if (evoLayerActive && evo && !flicker && evoLayerScale > 0) {
+      const leadVoice = activeWeaponVoice(evo.weaponId);
+      const baseRiffVol = cfg.musicLayers.riffVol;
+      const heatBoost = cfg.musicLayers.riffHeat;
+      this.playRiff(
+        leadVoice,
+        s16,
+        t,
+        sd,
+        root,
+        mode,
+        key,
+        (baseRiffVol + heatBoost) * evoLayerScale * leadVoice.gain,
+        1,
+        evo.insts[1],
+        leadVoice.drumEnabled
+      );
       if (evo.variantIndex === 0) {
-        // Variant 0 (Core / Kinetic): bright octave glockenspiel shimmer + heroic brass backbeat
-        if (s16 % 2 === 0) note('glock', f(root + [0, 2, 4, 7, 9, 7, 4, 2][(s16 / 2) % 8], 6), t, sd, { vol: 0.38, pan: s16 % 4 ? 0.5 : -0.5, soft: true });
-        if (s16 % 4 === 2) for (const d of [0, 4, 7]) note('brass', f(root + d, 4), t, sd * 0.9, { vol: 0.42, soft: true });
+        if (s16 % 2 === 0) note('glock', f(root + [0, 2, 4, 7, 9, 7, 4, 2][(s16 / 2) % 8], 6), t, sd, { vol: 0.38 * evoLayerScale, pan: s16 % 4 ? 0.5 : -0.5, soft: true });
+        if (s16 % 4 === 2) for (const d of [0, 4, 7]) note('brass', f(root + d, 4), t, sd * 0.9, { vol: 0.42 * evoLayerScale, soft: true });
       } else if (evo.variantIndex === 1) {
-        // Variant 1 (Tactical / Tempo): off-beat perfect-fifth counter-melody weaving against the lead
-        if (s16 % 2 === 1) note(evo.insts[1], f(root + [4, 7, 9, 11, 9, 7, 4, 2][Math.floor(s16 / 2) % 8], 5), t, sd * 1.4, { vol: 0.4, pan: -leadVoice.pan, soft: true });
-        if (s16 % 4 === 0) note('harp', f(root + (s16 % 8 === 0 ? 4 : 7), 4), t, sd * 1.8, { vol: 0.36, pan: leadVoice.pan, soft: true });
+        if (s16 % 2 === 1) note(evo.insts[1], f(root + [4, 7, 9, 11, 9, 7, 4, 2][Math.floor(s16 / 2) % 8], 5), t, sd * 1.4, { vol: 0.4 * evoLayerScale, pan: -leadVoice.pan, soft: true });
+        if (s16 % 4 === 0) note('harp', f(root + (s16 % 8 === 0 ? 4 : 7), 4), t, sd * 1.8, { vol: 0.36 * evoLayerScale, pan: leadVoice.pan, soft: true });
       } else {
-        // Variant 2 (Wild / Escalation): rapid triad arpeggio climb + driving synth chord stab
-        if (s16 % 2 === 0) note(evo.insts[1], f(root + [0, 4, 7, 11, 7, 4, 9, 14][(s16 / 2) % 8], 5), t, sd * 0.95, { vol: 0.42, pan: s16 % 4 ? -0.55 : 0.55, soft: true });
-        if (s16 % 4 === 2) for (const d of [0, 2, 4]) note('saw', f(root + d, 4), t, sd * 0.9, { vol: 0.45, soft: true });
+        if (s16 % 2 === 0) note(evo.insts[1], f(root + [0, 4, 7, 11, 7, 4, 9, 14][(s16 / 2) % 8], 5), t, sd * 0.95, { vol: 0.42 * evoLayerScale, pan: s16 % 4 ? -0.55 : 0.55, soft: true });
+        if (s16 % 4 === 2) for (const d of [0, 2, 4]) note('saw', f(root + d, 4), t, sd * 0.9, { vol: 0.45 * evoLayerScale, soft: true });
       }
     }
   }
 
-  private playRiff(v: WeaponVoice, s16: number, t: number, sd: number, root: number, mode: ModeName, key: number, vol: number, up: number, double?: InstrumentId) {
+  private playRiff(
+    v: WeaponVoice,
+    s16: number,
+    t: number,
+    sd: number,
+    root: number,
+    mode: ModeName,
+    key: number,
+    vol: number,
+    up: number,
+    double?: InstrumentId,
+    drumEnabled = true
+  ) {
+    const foldHz = getActiveAudioConfig().buses.foldFreqHz;
     const c = v.riff[s16];
     if (c >= '0' && c <= '9') {
       let len = 1;
       while (s16 + len < 16 && v.riff[s16 + len] === '-') len++;
-      const freq = foldFreq(degreeToFreq(mode, key, root + (c.charCodeAt(0) - 48), Math.min(6, v.octave + up)), 2600);
+      const freq = foldFreq(degreeToFreq(mode, key, root + (c.charCodeAt(0) - 48), Math.min(6, v.octave + up)), foldHz);
       note(v.inst, freq, t, sd * len * 0.92, { vol, pan: v.pan, soft: true });
       if (double) note(double, freq, t, sd * len * 0.92, { vol: vol * 0.55, pan: -v.pan, soft: true });
     }
+    if (!drumEnabled) return;
     const d = v.beat?.[s16];
     if (d === 'x' && v.drum) drum(v.drum, t, vol * 0.75, 'music', v.pan, true);
     if (d === 'o' && v.drum2) drum(v.drum2, t, vol * 0.75, 'music', v.pan, true);
   }
 
-  private playDrums(a: Arrangement, s16: number, bar: number, t: number, groove: string | null) {
+  private playDrums(
+    a: Arrangement,
+    s16: number,
+    bar: number,
+    t: number,
+    groove: string | null,
+    layerGain = 1,
+    loungeDrums = LOUNGE_DRUMS
+  ) {
     const lvl = this.env.drums;
-    if (lvl <= 0.08) return;
+    if (lvl <= 0.08 || layerGain <= 0) return;
     if (a.style === 'camp' && !groove) {
       // Cozy camp uses only a soft brushed shaker
-      if (a.drums[s16] === 'h') drum('shaker', t, 0.45 * Math.min(1, lvl), 'music', 0.2, true);
+      if (a.drums[s16] === 'h') drum('shaker', t, 0.45 * Math.min(1, lvl) * layerGain, 'music', 0.2, true);
       return;
     }
-    const d = groove ? groove[s16] : this.mix.lounge ? LOUNGE_DRUMS[s16] : a.drums[s16];
+    const d = groove ? groove[s16] : this.mix.lounge ? loungeDrums[s16] : a.drums[s16];
     // Smooth blends across drum tiers: 0→1 basic groove, 1→2 full hats/snare, 2→3 driving claps & off-beat hats
-    const base = Math.min(1, lvl);
-    const full = Math.max(0, Math.min(1, lvl - 1));
-    const drive = Math.max(0, Math.min(1, lvl - 2));
-    if (d === 'k') drum('kick', t, base * (0.7 + 0.3 * full));
+    const base = Math.min(1, lvl) * layerGain;
+    const full = Math.max(0, Math.min(1, lvl - 1)) * layerGain;
+    const drive = Math.max(0, Math.min(1, lvl - 2)) * layerGain;
+    if (d === 'k') drum('kick', t, base * (0.7 + 0.3 * Math.min(1, Math.max(0, lvl - 1))));
     if (d === 's') {
-      drum('snare', t, base * (0.5 + 0.4 * full));
+      drum('snare', t, base * (0.5 + 0.4 * Math.min(1, Math.max(0, lvl - 1))));
       if (drive > 0.06) drum('clap', t, 0.5 * drive);
     }
     if (d === 'c') drum('clap', t, 0.8 * base);
@@ -838,20 +978,36 @@ class Band {
   // ─── Cues ─────────────────────────────────────────────────────────────────
 
   /** When and in what harmony the next cue lands; null when effects are off or there is no audio. */
-  private cueCtx(slot = 0, immediate = false, afterMs = 0, tier: SfxTier = 'B'): CueCtx | null {
+  private cueCtx(slot = 0, immediate = false, afterMs = 0, tier: SfxTier = 'B', cueCfg?: CueConfig): CueCtx | null {
     if (!audioFlags.sfx) return null;
     if (!chip.ensure()) return null;
     const { mode, key } = this.tone();
     const running = this.timer !== null || this.clockOverride !== null;
     const sd = running && this.bpm ? this.stepDur() : 60 / 120 / 4;
-    const g = sd / 2;
+    const speedScale = cueCfg?.speedScale ?? 1;
+    const g = sd / 2 / Math.max(0.25, speedScale);
     // [AU-11]: 4 ms lookahead for immediate cues (down from 12 ms), 12 ms for rhythmic grid cascades
     const earliest = this.now + (immediate ? 0.004 : 0.012);
     // Inside a stretch of beats (`stretch`), every non-immediate cue counts from the note its pictures land on
-    const t0 = !immediate && this.stretchT0 !== null ? this.stretchT0 : running && !immediate ? nextGridTime(earliest, this.nextTime, g) : earliest;
-    const t = t0 + slot * g + Math.max(0, afterMs) / 1000;
+    const t0 = !immediate && this.stretchT0 !== null ? this.stretchT0 : running && !immediate ? nextGridTime(earliest, this.nextTime, sd / 2) : earliest;
+    const t = t0 + slot * (sd / 2) + Math.max(0, afterMs) / 1000;
     const stepAt = running ? this.step + Math.floor((t - this.nextTime) / sd + 1e-6) : 0;
-    return { t, g, mode, key, root: running ? chordRoot(mode, Math.floor(stepAt / 16)) : 0, amount: 0, slot, tier };
+    return {
+      t,
+      g,
+      mode,
+      key,
+      root: running ? chordRoot(mode, Math.floor(stepAt / 16)) : 0,
+      amount: 0,
+      slot,
+      tier,
+      gainScale: cueCfg?.gain ?? 1,
+      pitchMult: cueCfg && cueCfg.pitchShift !== 0 ? Math.pow(2, cueCfg.pitchShift / 12) : 1,
+      speedScale,
+      spaceOverride: cueCfg && cueCfg.space !== 'default' ? cueCfg.space : undefined,
+      duckMusicScale: cueCfg?.duckMusicScale ?? 1,
+      duckSfxScale: cueCfg?.duckSfxScale ?? 1,
+    };
   }
 
   private stretchT0: number | null = null;
@@ -914,16 +1070,20 @@ class Band {
    * hitstop, then blooms into tucked musical chimes & fast-attack brassStab ([AU-04], [AU-08], [AU-09]).
    */
   payout(o: { combo: number; tier: number; rainbow?: boolean; afterMs?: number }) {
+    const payoutsCfg = getActiveAudioConfig().payouts;
+    if (!payoutsCfg.enabled) return;
     if (this.useNative) {
       if (audioFlags.sfx) nativeBridge.payout(o);
       return;
     }
     const tier = Math.max(0, Math.min(3, Math.round(o.tier)));
+    const scale = payoutsCfg.tierGains[tier] ?? PAYOUT_TIER_GAIN[tier];
+    if (scale <= 0) return;
     const c = this.cueCtx(0, false, o.afterMs, 'A');
     if (!c) return;
     logCue('payout', c.t, this.now);
-    const scale = PAYOUT_TIER_GAIN[tier];
-    const f = (degree: number, octave: number) => foldFreq(degreeToFreq(c.mode, c.key, degree, octave), 2600);
+    const foldHz = getActiveAudioConfig().buses.foldFreqHz;
+    const f = (degree: number, octave: number) => foldFreq(degreeToFreq(c.mode, c.key, degree, octave), foldHz);
     const N = (inst: InstrumentId, degree: number, octave: number, dt: number, dur: number, vol = 1, pan?: number) =>
       note(inst, f(degree, octave), c.t + dt, dur, { vol: vol * scale, pan, bus: SFX, tier: 'A', space: 'sfxRoom' });
 
@@ -992,15 +1152,17 @@ class Band {
     }
   }
 
-  /** Play a named cue (immediate for all 24 IMMEDIATE_CUES, 32nd-note grid for rhythmic cascades). */
+  /** Play a named cue (honors live AudioConfig enable, tier, immediate, gain, pitch, speed, space, ducking). */
   cue(name: CueName, o: CueOpts = {}) {
+    const cueCfg = getActiveAudioConfig().cues[name];
+    if (cueCfg && (!cueCfg.enabled || cueCfg.gain <= 0)) return;
     if (this.useNative) {
       if (audioFlags.sfx) nativeBridge.cue(name, o);
       return;
     }
-    const immediate = IMMEDIATE_CUES.has(name);
-    const tier = CUE_TIER[name];
-    const c = this.cueCtx(o.slot ?? 0, immediate, o.afterMs, tier);
+    const immediate = cueCfg ? cueCfg.immediate : IMMEDIATE_CUES.has(name);
+    const tier = cueCfg ? cueCfg.tier : CUE_TIER[name];
+    const c = this.cueCtx(o.slot ?? 0, immediate, o.afterMs, tier, cueCfg);
     if (!c) return;
     // [AU-11]: Key multStep dedupe by step amount with 10 ms floor so rapid Balatro tallies never drop;
     // rate-limit Tier C evoProgress to at most one crisp pip per Set burst (80 ms window)
@@ -1027,44 +1189,50 @@ class Band {
    * 0-90 ms and crash + subDrop + weapon-anchored fanfare hit the exact 90 ms slash-flash frame ([AU-13]).
    */
   evolve(evoId: string, opts: { immediate?: boolean; leadMs?: number } = {}) {
+    const cfg = getActiveAudioConfig();
+    const evCfg = cfg.evolutions;
+    const ov = evCfg.overrides[evoId];
+    const evoGain = evCfg.fanfareGain * (ov?.gain ?? 1);
+    if (!evCfg.enabled || ov?.enabled === false || evoGain <= 0) return;
     if (this.useNative) {
       if (audioFlags.sfx) nativeBridge.evolve();
       return;
     }
     const c = this.cueCtx(0, Boolean(opts.immediate), 0, 'S');
     if (!c) return;
+    const foldHz = cfg.buses.foldFreqHz;
     const theme = themeOf(evoId);
     const lead = opts.leadMs !== undefined ? Math.max(0, opts.leadMs) / 1000 : c.g * 4;
     if (lead > 0.015) {
-      riser(c.t, lead, 0.8, SFX, 'S');
+      riser(c.t, lead, 0.8 * evoGain, SFX, 'S');
       const rollSteps = Math.max(2, Math.min(4, Math.round(lead / Math.max(0.022, c.g))));
       for (let i = 0; i < rollSteps; i++) {
-        drum('snare', c.t + (i * lead) / rollSteps, 0.4 + i * 0.15, SFX, undefined, false, 'S');
+        drum('snare', c.t + (i * lead) / rollSteps, (0.4 + i * 0.15) * evoGain, SFX, undefined, false, 'S');
       }
     }
     const t = c.t + lead;
-    drum('impactCrack', t, 0.95, SFX, undefined, false, 'S', 'dry');
-    drum('crash', t, 0.9, SFX, undefined, false, 'S', 'sfxRoom');
-    subDrop(t, 0.82, SFX, 'S');
+    drum('impactCrack', t, 0.95 * evoGain, SFX, undefined, false, 'S', 'dry');
+    drum('crash', t, 0.9 * evoGain, SFX, undefined, false, 'S', 'sfxRoom');
+    subDrop(t, 0.82 * evoGain, SFX, 'S');
     chip.duck(0.55, t, 0.8);
     chip.duckSfx(0.65, t, 0.65);
     const key = c.key + theme.lift;
     theme.fanfare.forEach((s, i) => {
       const last = i === theme.fanfare.length - 1;
-      const freq = foldFreq(degreeToFreq(c.mode, key, s, 4), 2600);
+      const freq = foldFreq(degreeToFreq(c.mode, key, s, 4), foldHz);
       const dur = last ? c.g * 12 : c.g * 2.4;
       note(theme.insts[i < theme.fanfare.length / 2 ? 0 : 1], freq, t + i * c.g * 2, dur, {
-        vol: 1.0,
+        vol: 1.0 * evoGain,
         bus: SFX,
         tier: 'S',
         space: last ? 'hall' : 'sfxRoom',
         pan: i % 2 ? 0.3 : -0.3,
       });
-      note('brass', freq, t + i * c.g * 2, dur, { vol: 0.72, bus: SFX, tier: 'S', space: 'sfxRoom' });
+      note('brass', freq, t + i * c.g * 2, dur, { vol: 0.72 * evoGain, bus: SFX, tier: 'S', space: 'sfxRoom' });
       if (last) {
         for (const d of [2, 4]) {
-          note('strings', foldFreq(degreeToFreq(c.mode, key, s - 7 + d, 4), 2600), t + i * c.g * 2, dur, {
-            vol: 0.85,
+          note('strings', foldFreq(degreeToFreq(c.mode, key, s - 7 + d, 4), foldHz), t + i * c.g * 2, dur, {
+            vol: 0.85 * evoGain,
             bus: SFX,
             tier: 'S',
             space: 'hall',
@@ -1103,28 +1271,32 @@ class Band {
     this.cue('evoEnd');
   }
 
-  /** Audition a weapon outside a fight (Armory, unlock screen): its riff for one bar. */
+  /** Audition a weapon outside a fight (Armory, unlock screen, Audio Studio): its riff for one bar. */
   audition(weaponId: string) {
     if (this.useNative) {
       if (audioFlags.sfx) nativeBridge.fireWeapon(weaponId);
       return;
     }
+    const v = activeWeaponVoice(weaponId);
+    if (!v.enabled || v.gain <= 0) return;
     const c = this.cueCtx(0, true, 0, 'B');
     if (!c) return;
-    const v = weaponVoice(weaponId);
+    const foldHz = getActiveAudioConfig().buses.foldFreqHz;
     const sd = c.g * 2;
-    for (const [s, at, len] of riffNotes(v.riff)) {
-      note(v.inst, foldFreq(degreeToFreq(c.mode, c.key, c.root + s, v.octave), 2600), c.t + at * sd, sd * len * 0.92, {
-        vol: 0.9,
-        pan: v.pan,
-        bus: SFX,
-        tier: 'B',
-        space: 'sfxRoom',
-      });
+    if (v.riffEnabled) {
+      for (const [s, at, len] of riffNotes(v.riff)) {
+        note(v.inst, foldFreq(degreeToFreq(c.mode, c.key, c.root + s, v.octave), foldHz), c.t + at * sd, sd * len * 0.92, {
+          vol: 0.9 * v.gain,
+          pan: v.pan,
+          bus: SFX,
+          tier: 'B',
+          space: 'sfxRoom',
+        });
+      }
     }
-    if (v.beat) [...v.beat].forEach((ch, i) => {
+    if (v.drumEnabled && v.beat) [...v.beat].forEach((ch, i) => {
       const id: DrumId | undefined = ch === 'x' ? v.drum : ch === 'o' ? v.drum2 : undefined;
-      if (id) DRUMS[id](c.t + i * sd, 0.65, SFX, v.pan, false, 'B');
+      if (id) DRUMS[id](c.t + i * sd, 0.65 * v.gain, SFX, v.pan, false, 'B');
     });
   }
 
@@ -1156,14 +1328,17 @@ class Band {
     logCue(opts.weaponId ? `story:${opts.weaponId}` : 'story:beat', c.t, this.now);
 
     if (opts.weaponId) {
-      const v = weaponVoice(opts.weaponId);
+      const v = activeWeaponVoice(opts.weaponId);
       const oct = Math.min(6, v.octave + (v.octave <= 3 ? 1 : 0));
       const motif = stingOf(v).slice(0, 2);
-      motif.forEach((s, i) => {
-        const freq = foldFreq(degreeToFreq(c.mode, c.key, c.root + s + Math.floor(opts.step / 2), oct), 2600);
-        note(v.inst, freq, c.t + i * c.g * 0.9, c.g * 2.8, { vol: vol * 0.85, pan: v.pan, bus: SFX, tier: 'B' });
-      });
-      if (v.drum) drum(v.drum, c.t, 0.42 + ratio * 0.28, SFX, v.pan, false, 'B');
+      const foldHz = getActiveAudioConfig().buses.foldFreqHz;
+      if (v.enabled && v.gain > 0) {
+        motif.forEach((s, i) => {
+          const freq = foldFreq(degreeToFreq(c.mode, c.key, c.root + s + Math.floor(opts.step / 2), oct), foldHz);
+          note(v.inst, freq, c.t + i * c.g * 0.9, c.g * 2.8, { vol: vol * 0.85 * v.gain, pan: v.pan, bus: SFX, tier: 'B' });
+        });
+        if (v.drumEnabled && v.drum) drum(v.drum, c.t, (0.42 + ratio * 0.28) * v.gain, SFX, v.pan, false, 'B');
+      }
       note('celesta', foldFreq(degreeToFreq(c.mode, c.key, deg, 6), 2600), c.t + c.g * 0.5, 0.24, {
         vol: 0.35 + ratio * 0.22,
         pan,
@@ -1309,22 +1484,82 @@ class Band {
 // Every cue is written in steps above the chord root (or the tonic), so it is
 // in tune with whatever the band is playing. `c.g` is one 32nd note.
 
-const fq = (c: CueCtx, degree: number, octave: number) => foldFreq(degreeToFreq(c.mode, c.key, degree, octave), 2600);
+const fq = (c: CueCtx, degree: number, octave: number) => {
+  const foldHz = getActiveAudioConfig().buses.foldFreqHz;
+  return foldFreq(degreeToFreq(c.mode, c.key, degree, octave) * c.pitchMult, foldHz);
+};
+const durS = (c: CueCtx, dur: number) => dur / Math.max(0.25, c.speedScale);
+const dtS = (c: CueCtx, dt: number) => dt / Math.max(0.25, c.speedScale);
+const noteC = (
+  c: CueCtx,
+  inst: InstrumentId,
+  freq: number,
+  dt: number,
+  dur: number,
+  opts: { vol?: number; pan?: number; space?: Space; slideTo?: number; tier?: SfxTier } = {}
+) =>
+  note(inst, freq, c.t + dtS(c, dt), durS(c, dur), {
+    vol: (opts.vol ?? 1) * c.gainScale,
+    pan: opts.pan,
+    bus: SFX,
+    tier: opts.tier ?? c.tier,
+    space: c.spaceOverride ?? opts.space,
+    slideTo: opts.slideTo,
+  });
+const noiseC = (
+  c: CueCtx,
+  opts: { dt?: number; dur: number; vol: number; short?: boolean; filter: number; sweepTo?: number; attack?: number; space?: Space }
+) =>
+  chip.noise({
+    at: c.t + dtS(c, opts.dt ?? 0),
+    dur: durS(c, opts.dur),
+    vol: opts.vol * c.gainScale,
+    short: opts.short,
+    filter: opts.filter,
+    sweepTo: opts.sweepTo,
+    attack: opts.attack !== undefined ? durS(c, opts.attack) : undefined,
+    bus: SFX,
+    tier: c.tier,
+    space: c.spaceOverride ?? opts.space,
+  });
+const duckM = (c: CueCtx, depth: number, release: number) => {
+  if (c.duckMusicScale > 0) chip.duck(depth * c.duckMusicScale, c.t, release);
+};
+const duckS = (c: CueCtx, depth: number, release: number) => {
+  if (c.duckSfxScale > 0) chip.duckSfx(depth * c.duckSfxScale, c.t, release);
+};
 /** A note `degree` steps above the chord root */
 const N = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, dt = 0, dur = 0.3, vol = 1, pan?: number, space?: Space) =>
-  note(inst, fq(c, c.root + degree, octave), c.t + dt, dur, { vol, pan, bus: SFX, tier: c.tier, space });
+  note(inst, fq(c, c.root + degree, octave), c.t + dt, durS(c, dur), {
+    vol: vol * c.gainScale,
+    pan,
+    bus: SFX,
+    tier: c.tier,
+    space: c.spaceOverride ?? space,
+  });
 /** The same, pushed `semis` semitones out of the scale: a note that is wrong on purpose */
 const X = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, semis: number, dt = 0, dur = 0.3, vol = 1, space?: Space) =>
-  note(inst, foldFreq(fq(c, c.root + degree, octave) * Math.pow(2, semis / 12), 2600), c.t + dt, dur, { vol, bus: SFX, tier: c.tier, space });
+  note(inst, foldFreq(fq(c, c.root + degree, octave) * Math.pow(2, semis / 12), getActiveAudioConfig().buses.foldFreqHz), c.t + dt, durS(c, dur), {
+    vol: vol * c.gainScale,
+    bus: SFX,
+    tier: c.tier,
+    space: c.spaceOverride ?? space,
+  });
 const D = (c: CueCtx, id: DrumId, dt = 0, vol = 1, pan?: number, space?: Space) =>
-  drum(id, c.t + dt, vol, SFX, pan, false, c.tier, space);
+  drum(id, c.t + dt, vol * c.gainScale, SFX, pan, false, c.tier, c.spaceOverride ?? space);
 const runUp = (c: CueCtx, inst: InstrumentId, degrees: number[], octave: number, gap = 1, dur = 0.3, vol = 1, space?: Space) =>
   degrees.forEach((d, i) => N(c, inst, d, octave, i * c.g * gap, dur, vol, i % 2 ? 0.4 : -0.4, space));
 const whoosh = (c: CueCtx, up: boolean, dur = 0.25, vol = 0.5, space: Space = 'sfxRoom') =>
-  chip.noise({ at: c.t, dur, vol, filter: up ? 600 : 5000, sweepTo: up ? 5000 : 500, bus: SFX, tier: c.tier, space });
+  noiseC(c, { dur, vol, filter: up ? 600 : 5000, sweepTo: up ? 5000 : 500, space });
 /** A rung of the streak ladder, from the tonic (not the chord) */
 const rung = (c: CueCtx, r: number, octave: number, dt = 0, dur = 0.22, vol = 0.6, pan?: number) =>
-  note('glock', fq(c, ladderDegree(c.mode, r), octave), c.t + dt, dur, { vol, pan, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+  note('glock', fq(c, ladderDegree(c.mode, r), octave), c.t + dt, durS(c, dur), {
+    vol: vol * c.gainScale,
+    pan,
+    bus: SFX,
+    tier: c.tier,
+    space: c.spaceOverride ?? 'sfxRoom',
+  });
 /** The foe's voice: low brass leaning on a note a tritone away, then landing. You learn to dread it. */
 const foe = (c: CueCtx, vol = 0.85) => {
   X(c, 'brassStab', 0, 2, 6, 0, c.g * 3, vol);
@@ -1332,12 +1567,12 @@ const foe = (c: CueCtx, vol = 0.85) => {
 };
 const bigHit = (c: CueCtx) => {
   D(c, 'impactCrack', 0, 1, undefined, 'dry');
-  impactPunch(c.t, 0.95, { durMs: 52, bus: SFX, tier: c.tier });
-  subDrop(c.t, 0.8, SFX, c.tier);
+  impactPunch(c.t, 0.95 * c.gainScale, { durMs: 52, bus: SFX, tier: c.tier });
+  subDrop(c.t, 0.8 * c.gainScale, SFX, c.tier);
   D(c, 'crash', 0, 0.55);
   for (const d of [0, 4, 7]) N(c, 'brassStab', d, 3, 0, c.g * 5, 0.9);
-  chip.duck(0.5, c.t, 0.65);
-  chip.duckSfx(0.37, c.t, 0.45);
+  duckM(c, 0.5, 0.65);
+  duckS(c, 0.37, 0.45);
 };
 
 const CUES: Record<CueName, (c: CueCtx) => void> = {
@@ -1345,19 +1580,19 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   heal: c => runUp(c, 'harp', [0, 2, 4, 7, 9], 4, 1, 0.5, 0.8),
   hurt: c => {
     D(c, 'impactCrack', 0, 0.9, undefined, 'dry');
-    impactPunch(c.t, 0.95, { durMs: 54, bus: SFX, tier: c.tier });
+    impactPunch(c.t, 0.95 * c.gainScale, { durMs: 54, bus: SFX, tier: c.tier });
     D(c, 'thud');
     N(c, 'brassStab', 0, 2, 0, 0.28, 1);
     X(c, 'brassStab', 0, 2, 1, 0, 0.28, 1);
-    chip.duck(0.6, c.t, 0.9);
-    chip.duckSfx(0.65, c.t, 0.65);
+    duckM(c, 0.6, 0.9);
+    duckS(c, 0.65, 0.65);
   },
   mistake: c => {
     N(c, 'clav', 0, 3, 0, 0.14, 0.95, undefined, 'dry');
     X(c, 'clav', 0, 3, 1, 0, 0.14, 0.95, 'dry');
     D(c, 'rim', 0, 0.85, undefined, 'dry');
-    chip.duck(0.3, c.t, 0.4);
-    chip.duckSfx(0.37, c.t, 0.28);
+    duckM(c, 0.3, 0.4);
+    duckS(c, 0.37, 0.28);
   },
   // The near miss: a note that starts a semitone flat and is pulled up into the chord
   graceSave: c => {
@@ -1370,7 +1605,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     N(c, 'whistle', 2, 5, c.g * 2, c.g * 3, 0.65);
   },
   nineLives: c => {
-    note('theremin', fq(c, c.root, 4), c.t, 0.35, { vol: 0.85, bus: SFX, tier: c.tier, slideTo: fq(c, c.root + 7, 4) });
+    noteC(c, 'theremin', fq(c, c.root, 4), 0, 0.35, { vol: 0.85, slideTo: fq(c, c.root + 7, 4) });
     runUp(c, 'harp', [0, 2, 4, 7, 9, 11], 4, 1, 0.45, 0.72);
   },
   shield: c => {
@@ -1395,8 +1630,8 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   },
   coinRoll: c => {
     const n = Math.max(3, Math.min(20, c.amount));
-    for (let i = 0; i < n; i++) rung(c, Math.floor((i / n) * 12), 6, i * 0.045, 0.1, 0.46, i % 2 ? 0.4 : -0.4);
-    N(c, 'bell', 7, 6, n * 0.045, 0.6, 0.82);
+    for (let i = 0; i < n; i++) rung(c, Math.floor((i / n) * 12), 6, dtS(c, i * 0.045), 0.1, 0.46, i % 2 ? 0.4 : -0.4);
+    N(c, 'bell', 7, 6, dtS(c, n * 0.045), 0.6, 0.82);
   },
   fetch: c => {
     N(c, 'pizz', 4, 4, 0, 0.14, 0.78);
@@ -1407,13 +1642,13 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   // Growing
   levelUp: c => {
     [0, 2, 4, 7].forEach((d, i) => {
-      note('brass', fq(c, d, 4), c.t + i * c.g * 2, c.g * 2.2, { vol: 0.95, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-      note('bell', fq(c, d, 5), c.t + i * c.g * 2, 0.42, { vol: 0.68, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+      noteC(c, 'brass', fq(c, d, 4), i * c.g * 2 * c.speedScale, c.g * 2.2 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+      noteC(c, 'bell', fq(c, d, 5), i * c.g * 2 * c.speedScale, 0.42, { vol: 0.68, space: 'sfxRoom' });
     });
-    for (const d of [7, 9, 11]) note('brass', fq(c, d, 4), c.t + c.g * 8, c.g * 9, { vol: 0.9, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    drum('crash', c.t + c.g * 8, 0.65, SFX, undefined, false, c.tier, 'sfxRoom');
-    chip.duck(0.45, c.t, 0.7);
-    chip.duckSfx(0.37, c.t, 0.55);
+    for (const d of [7, 9, 11]) noteC(c, 'brass', fq(c, d, 4), c.g * 8 * c.speedScale, c.g * 9 * c.speedScale, { vol: 0.9, space: 'sfxRoom' });
+    D(c, 'crash', c.g * 8, 0.65, undefined, 'sfxRoom');
+    duckM(c, 0.45, 0.7);
+    duckS(c, 0.37, 0.55);
   },
   weaponGet: c => {
     runUp(c, 'celesta', [0, 2, 4, 7], 5, 1, 0.34, 0.78);
@@ -1425,16 +1660,16 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     N(c, 'marimba', [0, 2, 4][idx % 3], 4, 0, 0.18, 0.72, undefined, 'dry');
   },
   reelSpin: c => {
-    for (let i = 0; i < 10; i++) D(c, i % 2 ? 'woodblock' : 'woodblockLo', i * 0.048, 0.32 + i * 0.025, undefined, 'dry');
-    [0, 2, 4].forEach((d, i) => N(c, 'marimba', d, 4, 0.5 + i * 0.11, 0.2, 0.78, undefined, 'dry'));
+    for (let i = 0; i < 10; i++) D(c, i % 2 ? 'woodblock' : 'woodblockLo', dtS(c, i * 0.048), 0.32 + i * 0.025, undefined, 'dry');
+    [0, 2, 4].forEach((d, i) => N(c, 'marimba', d, 4, dtS(c, 0.5 + i * 0.11), 0.2, 0.78, undefined, 'dry'));
   },
   // Angry Birds–inspired flying star swoosh: brisk rising air sweep + subtle glint before the stamp
   starSwoosh: c => {
     const step = Math.max(1, Math.min(3, Math.round(c.amount) || 1));
     const baseHz = 440 + (step - 1) * 140;
-    chip.noise({ at: c.t, dur: 0.19, vol: 0.34 + step * 0.05, filter: baseHz, sweepTo: baseHz * 6.5, attack: 0.09, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    noiseC(c, { dur: 0.19, vol: 0.34 + step * 0.05, filter: baseHz, sweepTo: baseHz * 6.5, attack: 0.09, space: 'sfxRoom' });
     const startDeg = [0, 2, 4][step - 1];
-    note('whistle', fq(c, startDeg, 5), c.t, 0.16, { vol: 0.28, bus: SFX, tier: c.tier, space: 'sfxRoom', slideTo: fq(c, startDeg + 4, 5) });
+    noteC(c, 'whistle', fq(c, startDeg, 5), 0, 0.16, { vol: 0.28, space: 'sfxRoom', slideTo: fq(c, startDeg + 4, 5) });
   },
   // Angry Birds–inspired giant star stamp: heavy physical thwack + ascending triad chime + 3★ ceremonial hall climax
   star: c => {
@@ -1446,28 +1681,28 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     const deg = [0, 2, 4][top - 1];
     const space: Space = top >= 3 ? 'hall' : 'sfxRoom';
     N(c, 'bell', deg, 6, 0, top >= 3 ? 1.0 : 0.65, 0.95, undefined, space);
-    N(c, 'glock', deg, 6, 0.014, 0.42, 0.8, undefined, space);
+    N(c, 'glock', deg, 6, dtS(c, 0.014), 0.42, 0.8, undefined, space);
     N(c, 'brassStab', deg, 4, 0, 0.34, 0.88, undefined, space);
-    chip.duck(0.35, c.t, 0.55);
-    chip.duckSfx(0.37, c.t, 0.45);
+    duckM(c, 0.35, 0.55);
+    duckS(c, 0.37, 0.45);
     if (top === 1) {
       runUp(c, 'celesta', [0, 4], 6, 0.7, 0.28, 0.52);
     } else if (top === 2) {
       runUp(c, 'celesta', [2, 4, 7], 6, 0.65, 0.32, 0.62);
-      D(c, 'tamb', 0.02, 0.48);
+      D(c, 'tamb', dtS(c, 0.02), 0.48);
     } else {
       // Ceremonial 3★ climax explicitly opts into 1.7 s hall ([AU-10])
-      subDrop(c.t, 0.9, SFX, c.tier);
+      subDrop(c.t, 0.9 * c.gainScale, SFX, c.tier);
       D(c, 'crash', 0, 0.78, undefined, 'hall');
-      D(c, 'timpani', 0.01, 0.9, undefined, 'hall');
-      N(c, 'bell', 7, 6, 0.02, 1.15, 1.0, undefined, 'hall');
+      D(c, 'timpani', dtS(c, 0.01), 0.9, undefined, 'hall');
+      N(c, 'bell', 7, 6, dtS(c, 0.02), 1.15, 1.0, undefined, 'hall');
       for (const d of [0, 2, 4, 7]) {
         N(c, 'brass', d, 4, 0, 0.85, 0.82, undefined, 'hall');
-        N(c, 'strings', d, 4, 0.02, 1.4, 1.0, undefined, 'hall');
-        N(c, 'choir', d, 4, 0.05, 1.3, 0.68, undefined, 'hall');
+        N(c, 'strings', d, 4, dtS(c, 0.02), 1.4, 1.0, undefined, 'hall');
+        N(c, 'choir', d, 4, dtS(c, 0.05), 1.3, 0.68, undefined, 'hall');
       }
       [0, 2, 4, 7, 9, 11].forEach((d, i) =>
-        note('harp', fq(c, d, 5), c.t + 0.03 + i * 0.038, 0.62, { vol: 0.72, bus: SFX, tier: c.tier, space: 'hall', pan: i % 2 ? 0.55 : -0.55 })
+        noteC(c, 'harp', fq(c, d, 5), 0.03 + i * 0.038, 0.62, { vol: 0.72, space: 'hall', pan: i % 2 ? 0.55 : -0.55 })
       );
     }
   },
@@ -1476,22 +1711,22 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'impactCrack', 0, 0.72, undefined, 'dry');
     D(c, 'woodblockLo', 0, 0.85, undefined, 'dry');
     D(c, 'thud', 0, 0.7, undefined, 'dry');
-    N(c, 'bell', 7, 5, 0.01, 0.55, 0.75);
-    chip.duckSfx(0.37, c.t, 0.3);
+    N(c, 'bell', 7, 5, dtS(c, 0.01), 0.55, 0.75);
+    duckS(c, 0.37, 0.3);
   },
 
   // The foe
   foeDefeated: c => {
     D(c, 'impactCrack', 0, 1, undefined, 'dry');
-    impactPunch(c.t, 1, { durMs: 56, bus: SFX, tier: c.tier });
+    impactPunch(c.t, 1 * c.gainScale, { durMs: 56, bus: SFX, tier: c.tier });
     D(c, 'crash', 0, 0.9);
     D(c, 'timpani', 0, 1);
     whoosh(c, false, 0.5, 0.55);
     const beat = c.g * 8;
-    for (const d of [4, 6, 8]) note('brassStab', fq(c, d, 3), c.t, beat * 0.45, { vol: 0.95, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    for (const d of [0, 2, 4, 7]) note('brass', fq(c, d, 3), c.t + beat * 0.5, beat * 1.2, { vol: 0.95, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    chip.duck(0.6, c.t, 0.9);
-    chip.duckSfx(0.65, c.t, 0.7);
+    for (const d of [4, 6, 8]) noteC(c, 'brassStab', fq(c, d, 3), 0, beat * 0.45 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+    for (const d of [0, 2, 4, 7]) noteC(c, 'brass', fq(c, d, 3), beat * 0.5 * c.speedScale, beat * 1.2 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+    duckM(c, 0.6, 0.9);
+    duckS(c, 0.65, 0.7);
   },
   wave: c => {
     D(c, 'taiko', 0, 1);
@@ -1532,8 +1767,8 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     X(c, 'brassStab', 0, 2, 0, 0, c.g * 10, 0.55);
   },
   toll: c => {
-    note('bell', fq(c, 0, 3), c.t, 1.1, { vol: 1.0, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    note('bell', fq(c, 0, 2), c.t, 1.1, { vol: 0.9, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    noteC(c, 'bell', fq(c, 0, 3), 0, 1.1, { vol: 1.0, space: 'sfxRoom' });
+    noteC(c, 'bell', fq(c, 0, 2), 0, 1.1, { vol: 0.9, space: 'sfxRoom' });
   },
 
   // Fighters (Tier B calibrated per [AU-04])
@@ -1546,14 +1781,14 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   patience: c => [0, 2, 4].forEach((d, i) => N(c, 'celesta', d, 5, i * c.g * 0.5, 0.5, 0.65)),
   freeze: c => {
     runUp(c, 'celesta', [9, 7, 4, 2, 0], 6, 1, 0.42, 0.75);
-    chip.noise({ at: c.t, dur: 0.45, vol: 0.22, short: true, filter: 9000, sweepTo: 3000, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    noiseC(c, { dur: 0.45, vol: 0.22, short: true, filter: 9000, sweepTo: 3000, space: 'sfxRoom' });
   },
   redeal: c => {
     whoosh(c, true, 0.28, 0.45);
     runUp(c, 'marimba', [0, 2, 4, 7, 9, 11, 14], 4, 0.5, 0.14, 0.8);
   },
   scoop: c => {
-    note('sub', fq(c, c.root + 7, 3), c.t, 0.18, { vol: 0.85, bus: SFX, tier: c.tier, slideTo: fq(c, c.root, 3) });
+    noteC(c, 'sub', fq(c, c.root + 7, 3), 0, 0.18, { vol: 0.85, slideTo: fq(c, c.root, 3) });
     N(c, 'marimba', 7, 4, c.g * 3, 0.18, 0.85);
   },
   twinkle: c => N(c, 'celesta', 7, 6, 0, 0.22, 0.5, undefined, 'dry'),
@@ -1576,16 +1811,16 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   // [AU-09]: 2-stage detonation — dry flash-onset crack+punch at t=0, brassStab + tight low-mid rumble at +14 ms
   blast: c => {
     D(c, 'impactCrack', 0, 1, undefined, 'dry');
-    impactPunch(c.t, 0.95, { durMs: 55, bus: SFX, tier: c.tier });
-    N(c, 'brassStab', 0, 2, 0.014, 0.22, 0.92, undefined, 'sfxRoom');
-    chip.noise({ at: c.t + 0.014, dur: 0.28, vol: 0.65, filter: 1600, sweepTo: 140, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    chip.duck(0.35, c.t, 0.4);
-    chip.duckSfx(0.37, c.t, 0.32);
+    impactPunch(c.t, 0.95 * c.gainScale, { durMs: 55, bus: SFX, tier: c.tier });
+    N(c, 'brassStab', 0, 2, dtS(c, 0.014), 0.22, 0.92, undefined, 'sfxRoom');
+    noiseC(c, { dt: 0.014, dur: 0.28, vol: 0.65, filter: 1600, sweepTo: 140, space: 'sfxRoom' });
+    duckM(c, 0.35, 0.4);
+    duckS(c, 0.37, 0.32);
   },
   // [AU-04] & [AU-10]: laser calibrated to 0.85 Tier B and routed to sfxRoom (zero echo bounce!)
   laser: c => {
-    note('saw', fq(c, c.root + 7, 5), c.t, 0.22, { vol: 0.85, bus: SFX, tier: c.tier, space: 'sfxRoom', slideTo: fq(c, c.root, 3) });
-    chip.noise({ at: c.t, dur: 0.1, vol: 0.2, short: true, filter: 7000, bus: SFX, tier: c.tier, space: 'dry' });
+    noteC(c, 'saw', fq(c, c.root + 7, 5), 0, 0.22, { vol: 0.85, space: 'sfxRoom', slideTo: fq(c, c.root, 3) });
+    noiseC(c, { dur: 0.1, vol: 0.2, short: true, filter: 7000, space: 'dry' });
   },
   ricochet: c => [7, 4, 9].forEach((d, i) => N(c, 'steel', d, 5, i * c.g, 0.22, 0.78, [-0.7, 0.7, -0.3][i])),
   doubled: c => {
@@ -1595,7 +1830,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   armed: c => N(c, 'clav', 4, 4, 0, 0.08, 0.5, undefined, 'dry'),
   charged: c => {
     runUp(c, 'saw', [0, 4, 7], 4, 1, 0.18, 0.85, 'sfxRoom');
-    chip.noise({ at: c.t, dur: 0.26, vol: 0.2, short: true, filter: 4000, sweepTo: 9000, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    noiseC(c, { dur: 0.26, vol: 0.2, short: true, filter: 4000, sweepTo: 9000, space: 'sfxRoom' });
   },
   warDrum: c => {
     D(c, 'taiko', 0, 0.9);
@@ -1615,7 +1850,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   },
   pinataBreak: c => {
     D(c, 'impactCrack', 0, 0.85, undefined, 'dry');
-    chip.noise({ at: c.t, dur: 0.08, vol: 0.72, filter: 2500, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    noiseC(c, { dur: 0.08, vol: 0.72, filter: 2500, space: 'sfxRoom' });
     for (let i = 0; i < 6; i++) rung(c, i, 6, (i + 1) * c.g * 0.5, 0.18, 0.6, i % 2 ? 0.6 : -0.6);
   },
   link: c => {
@@ -1627,52 +1862,49 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     for (let i = 0; i < n; i++) N(c, 'organ', i * 2, 4, i * c.g, 0.34, 0.78);
   },
   rainbow: c => {
-    for (let i = 0; i < 8; i++) note('glock', fq(c, i, 5), c.t + i * c.g * 0.5, 0.26, { vol: 0.65, bus: SFX, tier: c.tier, space: 'sfxRoom', pan: -0.7 + (i / 7) * 1.4 });
-    chip.noise({ at: c.t, dur: 0.42, vol: 0.22, short: true, filter: 5000, sweepTo: 10000, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    for (let i = 0; i < 8; i++) noteC(c, 'glock', fq(c, i, 5), i * c.g * 0.5 * c.speedScale, 0.26, { vol: 0.65, space: 'sfxRoom', pan: -0.7 + (i / 7) * 1.4 });
+    noiseC(c, { dur: 0.42, vol: 0.22, short: true, filter: 5000, sweepTo: 10000, space: 'sfxRoom' });
     for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, c.g * 5, c.g * 8, 0.7);
   },
   // Starfall Summit bold discovery / boon pickup: sparkling tritone resolution + celesta glint
   boonGain: c => {
-    note('bell', foldFreq(fq(c, 0, 6) * Math.pow(2, 6 / 12), 2600), c.t, 0.42, { vol: 0.75, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    note('bell', fq(c, 4, 6), c.t + c.g * 3, 0.65, { vol: 0.82, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    note('celesta', fq(c, 7, 6), c.t + c.g * 4, 0.34, { vol: 0.56, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    note('sub', fq(c, 0, 2), c.t, 0.36, { vol: 0.68, bus: SFX, tier: c.tier, space: 'dry' });
+    noteC(c, 'bell', foldFreq(fq(c, 0, 6) * Math.pow(2, 6 / 12), getActiveAudioConfig().buses.foldFreqHz), 0, 0.42, { vol: 0.75, space: 'sfxRoom' });
+    noteC(c, 'bell', fq(c, 4, 6), c.g * 3 * c.speedScale, 0.65, { vol: 0.82, space: 'sfxRoom' });
+    noteC(c, 'celesta', fq(c, 7, 6), c.g * 4 * c.speedScale, 0.34, { vol: 0.56, space: 'sfxRoom' });
+    noteC(c, 'sub', fq(c, 0, 2), 0, 0.36, { vol: 0.68, space: 'dry' });
   },
   /** Legacy alias kept for call sites that play `'catalyst'`. */
   catalyst: c => CUES.boonGain(c),
 
   // Per-weapon evolution telemetry cues (Sakurai Ep. #032 / #165 priority hierarchy)
-  // Tier A: ascending 2-note crystalline shimmer when a weapon hits 1 step away from evolving (distinct from Parry & Set match)
   evoAlmost: c => {
     N(c, 'celesta', 4, 5, 0, 0.16, 0.84, -0.35, 'sfxRoom');
     N(c, 'glass', 7, 5, 0, 0.14, 0.46, 0.25, 'sfxRoom');
     N(c, 'celesta', 9, 5, c.g * 1.5, 0.26, 0.92, 0.35, 'sfxRoom');
     N(c, 'bell', 7, 6, c.g * 1.5, 0.3, 0.64, -0.2, 'sfxRoom');
-    chip.duck(0.22, c.t, 0.24);
-    chip.duckSfx(0.28, c.t, 0.22);
+    duckM(c, 0.22, 0.24);
+    duckS(c, 0.28, 0.22);
   },
-  // Tier C: subtle rate-limited wooden/crystal pip climbing semitones by progress/target ratio (or step count)
   evoProgress: c => {
     const semis =
       c.amount > 0 && c.amount <= 1
         ? Math.round(c.amount * 10)
         : Math.max(0, Math.min(10, Math.round(c.amount)));
     const mult = Math.pow(2, semis / 12);
-    const baseHz = foldFreq(fq(c, c.root + 2, 5) * mult, 2600);
-    const highHz = foldFreq(fq(c, c.root + 6, 5) * mult, 2600);
+    const foldHz = getActiveAudioConfig().buses.foldFreqHz;
+    const baseHz = foldFreq(fq(c, c.root + 2, 5) * mult, foldHz);
+    const highHz = foldFreq(fq(c, c.root + 6, 5) * mult, foldHz);
     D(c, 'woodblock', 0, 0.24, undefined, 'dry');
-    note('kalimba', baseHz, c.t, 0.09, { vol: 0.44, bus: SFX, tier: 'C', space: 'dry' });
-    note('celesta', highHz, c.t + 0.012, 0.11, { vol: 0.34, bus: SFX, tier: 'C', space: 'dry' });
+    noteC(c, 'kalimba', baseHz, 0, 0.09, { vol: 0.44, space: 'dry' });
+    noteC(c, 'celesta', highHz, 0.012, 0.11, { vol: 0.34, space: 'dry' });
   },
-  // Tier B: violet shimmer bolt when Catalyst Prism or Encore Mask charges an allied weapon's evolution
   evoCharge: c => {
     runUp(c, 'celesta', [2, 4, 7], 5, 0.8, 0.22, 0.68, 'sfxRoom');
     N(c, 'harp', 7, 5, c.g * 1.5, 0.28, 0.52, undefined, 'sfxRoom');
   },
-  // Tier C: gentle descending 2-note sigh when a timed weapon evolution expires
   evoEnd: c => {
-    note('vibes', fq(c, c.root + 4, 5), c.t, 0.22, { vol: 0.48, bus: SFX, tier: 'C', space: 'dry' });
-    note('vibes', fq(c, c.root, 5), c.t + c.g * 2.5, 0.36, { vol: 0.4, bus: SFX, tier: 'C', space: 'dry' });
+    noteC(c, 'vibes', fq(c, c.root + 4, 5), 0, 0.22, { vol: 0.48, space: 'dry' });
+    noteC(c, 'vibes', fq(c, c.root, 5), c.g * 2.5 * c.speedScale, 0.36, { vol: 0.4, space: 'dry' });
   },
   trapSet: c => {
     X(c, 'pizz', 0, 3, 1, 0, 0.14, 0.8);
@@ -1691,14 +1923,14 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   },
   burn: c => {
     whoosh(c, true, 0.42, 0.55);
-    D(c, 'crackle', 0.1, 0.82);
+    D(c, 'crackle', dtS(c, 0.1), 0.82);
     for (const d of [0, 2, 4]) N(c, 'choir', d, 4, 0, c.g * 8, 0.72);
   },
 
   // The streak ends: a gentle, warm two-note exhale so cooling down never feels jarring
   streakLost: c => {
-    note('vibes', fq(c, isMinor(c.mode) ? 3 : 2, 4), c.t, 0.28, { vol: 0.42, bus: SFX, tier: c.tier, space: 'sfxRoom' });
-    note('vibes', fq(c, 0, 4), c.t + c.g * 3, 0.5, { vol: 0.36, bus: SFX, tier: c.tier, space: 'sfxRoom' });
+    noteC(c, 'vibes', fq(c, isMinor(c.mode) ? 3 : 2, 4), 0, 0.28, { vol: 0.42, space: 'sfxRoom' });
+    noteC(c, 'vibes', fq(c, 0, 4), c.g * 3 * c.speedScale, 0.5, { vol: 0.36, space: 'sfxRoom' });
   },
 
   // Your own gear went wrong: a plucked note with its sour neighbour, falling
@@ -1713,43 +1945,42 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'rim', 0, 0.82, undefined, 'dry');
     N(c, 'steel', 7, 5, 0, 0.16, 0.82);
     N(c, 'bell', 7, 6, c.g, 0.22, 0.68);
-    chip.duck(0.3, c.t, 0.25);
-    chip.duckSfx(0.65, c.t, 0.25);
+    duckM(c, 0.3, 0.25);
+    duckS(c, 0.65, 0.25);
   },
   parry: c => {
     D(c, 'impactCrack', 0, 0.9, undefined, 'dry');
-    impactPunch(c.t, 0.82, { durMs: 44, bus: SFX, tier: c.tier });
+    impactPunch(c.t, 0.82 * c.gainScale, { durMs: 44, bus: SFX, tier: c.tier });
     D(c, 'anvil', 0, 0.9);
     N(c, 'steel', 4, 5, 0, 0.22, 0.92);
     N(c, 'bell', 7, 5, c.g, 0.38, 0.9);
-    chip.duck(0.35, c.t, 0.3);
-    chip.duckSfx(0.37, c.t, 0.28);
+    duckM(c, 0.35, 0.3);
+    duckS(c, 0.37, 0.28);
   },
   perfectParry: c => {
     D(c, 'impactCrack', 0, 1, undefined, 'dry');
-    impactPunch(c.t, 0.95, { durMs: 50, bus: SFX, tier: c.tier });
+    impactPunch(c.t, 0.95 * c.gainScale, { durMs: 50, bus: SFX, tier: c.tier });
     D(c, 'anvil', 0, 1);
     D(c, 'crash', 0, 0.72);
     N(c, 'bell', 7, 6, 0, 0.65, 1);
     N(c, 'bell', 11, 6, c.g, 0.58, 0.9);
     for (const d of [0, 4, 7]) N(c, 'brassStab', d, 4, c.g * 1.5, 0.38, 0.95);
-    chip.duck(0.55, c.t, 0.45);
-    chip.duckSfx(0.65, c.t, 0.4);
+    duckM(c, 0.55, 0.45);
+    duckS(c, 0.65, 0.4);
   },
   foeStrike: c => {
     D(c, 'impactCrack', 0, 0.95, undefined, 'dry');
-    impactPunch(c.t, 1, { durMs: 56, bus: SFX, tier: c.tier });
+    impactPunch(c.t, 1 * c.gainScale, { durMs: 56, bus: SFX, tier: c.tier });
     D(c, 'timpani', 0, 0.95);
     D(c, 'thud', c.g, 0.95);
     X(c, 'brassStab', 0, 2, 1, 0, 0.28, 1);
     N(c, 'brassStab', 0, 2, 0, 0.28, 0.95);
-    chip.duck(0.55, c.t, 0.6);
-    chip.duckSfx(0.65, c.t, 0.5);
+    duckM(c, 0.55, 0.6);
+    duckS(c, 0.65, 0.5);
   },
 
   // Live Multiplier Ignition & Lethal Kill-Cam
   multStep: c => {
-    // Pitch climbs by `amount` (or legacy `slot`), while callers pass `slot: 0` on visual frames to avoid double-offsetting timing
     const step = Math.min(12, Math.max(0, Math.round(c.amount || c.slot)));
     const hot = step >= 4;
     N(c, hot ? 'bell' : 'celesta', step, hot ? 6 : 5, 0, 0.18, 0.68);
@@ -1759,9 +1990,8 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     const tier = Math.max(0, Math.min(3, Math.round(c.amount)));
     D(c, 'impactCrack', 0, 0.75 + tier * 0.08, undefined, 'dry');
     D(c, tier >= 2 ? 'timpani' : 'kick', 0, 0.8 + tier * 0.05);
-    // [AU-04]: Suppress redundant subDrop/crash when a heavy payout T2-T3 already landed within 120 ms
     if (tier >= 2 && !c.suppressSlamSub) {
-      subDrop(c.t, 0.8, SFX, c.tier);
+      subDrop(c.t, 0.8 * c.gainScale, SFX, c.tier);
     }
     if (tier >= 2) {
       for (const d of [0, 4, 7]) N(c, 'brassStab', d, 4, 0, 0.34, 0.85);
@@ -1773,91 +2003,85 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
       N(c, 'bell', 7, 5, 0, 0.3, 0.8);
     }
     if (tier >= 1 && !c.suppressSlamSub) {
-      chip.duck(0.3, c.t, 0.35);
+      duckM(c, 0.3, 0.35);
     }
   },
   killCamRiser: c => {
-    for (let i = 0; i < 6; i++) D(c, 'timpani', i * 0.048, 0.45 + i * 0.09);
-    riser(c.t, 0.32, 0.55, SFX, c.tier);
-    chip.duck(0.55, c.t, 0.38);
-    chip.duckSfx(0.65, c.t, 0.38);
+    for (let i = 0; i < 6; i++) D(c, 'timpani', dtS(c, i * 0.048), 0.45 + i * 0.09);
+    riser(c.t, durS(c, 0.32), 0.55 * c.gainScale, SFX, c.tier);
+    duckM(c, 0.55, 0.38);
+    duckS(c, 0.65, 0.38);
   },
   killCamShatter: c => {
     D(c, 'impactCrack', 0, 1, undefined, 'dry');
     D(c, 'crash', 0, 1, undefined, 'hall');
     D(c, 'anvil', 0, 0.85, undefined, 'sfxRoom');
-    subDrop(c.t, 1, SFX, c.tier);
-    // [AU-06] & [AU-14]: Fold octave-6 glock shimmer strictly <= 2,600 Hz
+    subDrop(c.t, 1 * c.gainScale, SFX, c.tier);
     runUp(c, 'glock', [0, 2, 4, 7, 9, 11, 14], 5, 0.5, 0.38, 0.88, 'sfxRoom');
-    chip.duck(0.65, c.t, 0.75);
-    chip.duckSfx(0.65, c.t, 0.65);
+    duckM(c, 0.65, 0.75);
+    duckS(c, 0.65, 0.65);
   },
-  // Expedition 33 slow-mo finishing blow (Tier S, explicit ceremonial 'hall' opt-in [AU-10])
   slowMoDefeat: c => {
     const emphasis = Math.max(0, Math.min(2, Math.round(c.amount)));
     D(c, 'impactCrack', 0, 1, undefined, 'dry');
-    // Chest-thumping time-stop bass drop (with warm 2nd/3rd harmonics for phone speakers [AU-15])
     chip.play(
-      { osc: 'sine', partials: [[2, 0.3], [3, 0.14]], lp: { hz: 520 }, a: 0.002, d: 0.95, s: 0, r: 0.08, vol: 0.95 },
-      { freq: 122, slideTo: 26, at: c.t, dur: 0.95, vol: 1.0, bus: SFX, tier: c.tier, space: 'dry' }
+      { osc: 'sine', partials: [[2, 0.3], [3, 0.14]], lp: { hz: 520 }, a: 0.002, d: durS(c, 0.95), s: 0, r: 0.08, vol: 0.95 },
+      { freq: 122, slideTo: 26, at: c.t, dur: durS(c, 0.95), vol: 1.0 * c.gainScale, bus: SFX, tier: c.tier, space: c.spaceOverride ?? 'dry' }
     );
     D(c, 'taiko', 0, 1.0, undefined, 'hall');
-    D(c, 'timpani', 0.015, 0.9, undefined, 'hall');
+    D(c, 'timpani', dtS(c, 0.015), 0.9, undefined, 'hall');
     if (emphasis >= 1) D(c, 'anvil', 0, emphasis >= 2 ? 0.95 : 0.72, undefined, 'hall');
-    chip.noise({ at: c.t, dur: 0.72, vol: 0.52, filter: 5600, sweepTo: 180, bus: SFX, tier: c.tier, space: 'hall' });
+    noiseC(c, { dur: 0.72, vol: 0.52, filter: 5600, sweepTo: 180, space: 'hall' });
     const sag = 0.84;
     const bellF = fq(c, 7, 5);
     const hornF = fq(c, 0, 3);
     const glassF = fq(c, 4, 6);
-    note('bell', bellF, c.t, 0.68, { vol: 0.92, bus: SFX, tier: c.tier, space: 'hall', slideTo: bellF * sag });
-    note('horn', hornF, c.t + 0.01, 0.75, { vol: 0.88, bus: SFX, tier: c.tier, space: 'hall', slideTo: hornF * sag });
-    note('glass', glassF, c.t + 0.02, 0.82, { vol: 0.65, bus: SFX, tier: c.tier, space: 'hall', slideTo: glassF * 0.89 });
-    chip.duckSfx(0.65, c.t, 0.85);
+    noteC(c, 'bell', bellF, 0, 0.68, { vol: 0.92, space: 'hall', slideTo: bellF * sag });
+    noteC(c, 'horn', hornF, 0.01, 0.75, { vol: 0.88, space: 'hall', slideTo: hornF * sag });
+    noteC(c, 'glass', glassF, 0.02, 0.82, { vol: 0.65, space: 'hall', slideTo: glassF * 0.89 });
+    duckS(c, 0.65, 0.85);
   },
-  // Resolution chord when the 3-second Battle Damage Story crescendo crowns the MVP item
   storyClimax: c => {
     D(c, 'taiko', 0, 0.72);
-    D(c, 'tamb', 0.02, 0.55);
+    D(c, 'tamb', dtS(c, 0.02), 0.55);
     N(c, 'bell', 7, 6, 0, 0.75, 0.88);
     for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, 0, 0.9, 0.68);
     [0, 2, 4, 7].forEach((d, i) =>
-      note('glock', fq(c, d, 6), c.t + i * 0.032, 0.34, { vol: 0.58, bus: SFX, tier: c.tier, space: 'sfxRoom', pan: i % 2 ? 0.45 : -0.45 })
+      noteC(c, 'glock', fq(c, d, 6), i * 0.032, 0.34, { vol: 0.58, space: 'sfxRoom', pan: i % 2 ? 0.45 : -0.45 })
     );
   },
 
-  // Golden Rescue Key pickup / keyhole turn shimmer
   keyFound: c => {
     D(c, 'tick', 0, 0.7);
-    D(c, 'anvil', 0.015, 0.48);
+    D(c, 'anvil', dtS(c, 0.015), 0.48);
     [0, 4, 7, 11].forEach((d, i) =>
-      note('celesta', fq(c, d, 6), c.t + i * 0.042, 0.3, { vol: 0.74, bus: SFX, tier: c.tier, space: 'sfxRoom', pan: i % 2 ? 0.35 : -0.35 })
+      noteC(c, 'celesta', fq(c, d, 6), i * 0.042, 0.3, { vol: 0.74, space: 'sfxRoom', pan: i % 2 ? 0.35 : -0.35 })
     );
-    N(c, 'bell', 7, 6, 0.09, 0.52, 0.82);
+    N(c, 'bell', 7, 6, dtS(c, 0.09), 0.52, 0.82);
   },
 
-  // Cage bars snap open and a caged friend leaps free! (Ceremonial hall opt-in [AU-10])
   friendRescued: c => {
     D(c, 'impactCrack', 0, 0.88, undefined, 'dry');
     D(c, 'anvil', 0, 0.88, undefined, 'hall');
-    D(c, 'taiko', 0.015, 0.85, undefined, 'hall');
-    D(c, 'crash', 0.04, 0.65, undefined, 'hall');
+    D(c, 'taiko', dtS(c, 0.015), 0.85, undefined, 'hall');
+    D(c, 'crash', dtS(c, 0.04), 0.65, undefined, 'hall');
     [0, 2, 4, 7].forEach((d, i) => {
-      note('brass', fq(c, d, 4), c.t + 0.03 + i * 0.068, i === 3 ? 0.85 : 0.2, { vol: 0.86, bus: SFX, tier: c.tier, space: 'hall' });
-      note('bell', fq(c, d, 6), c.t + 0.03 + i * 0.068, 0.55, { vol: 0.75, bus: SFX, tier: c.tier, space: 'hall', pan: i % 2 ? 0.45 : -0.45 });
+      noteC(c, 'brass', fq(c, d, 4), 0.03 + i * 0.068, i === 3 ? 0.85 : 0.2, { vol: 0.86, space: 'hall' });
+      noteC(c, 'bell', fq(c, d, 6), 0.03 + i * 0.068, 0.55, { vol: 0.75, space: 'hall', pan: i % 2 ? 0.45 : -0.45 });
     });
     [0, 2, 4, 7, 9, 11].forEach((d, i) =>
-      note('harp', fq(c, d, 5), c.t + 0.12 + i * 0.04, 0.68, { vol: 0.68, bus: SFX, tier: c.tier, space: 'hall', pan: i % 2 ? -0.5 : 0.5 })
+      noteC(c, 'harp', fq(c, d, 5), 0.12 + i * 0.04, 0.68, { vol: 0.68, space: 'hall', pan: i % 2 ? -0.5 : 0.5 })
     );
-    for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, 0.24, 1.05, 0.74, undefined, 'hall');
-    chip.duck(0.5, c.t, 0.8);
-    chip.duckSfx(0.37, c.t, 0.65);
+    for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, dtS(c, 0.24), 1.05, 0.74, undefined, 'hall');
+    duckM(c, 0.5, 0.8);
+    duckS(c, 0.37, 0.65);
   },
 
   // Menus (Tier C, dry, low-level UI feedback [AU-04], [AU-10])
-  tap: c => note('kalimba', fq(c, 4, 5), c.t, 0.1, { vol: 0.42, bus: SFX, tier: 'C', space: 'dry' }),
+  tap: c => noteC(c, 'kalimba', fq(c, 4, 5), 0, 0.1, { vol: 0.42, space: 'dry' }),
   back: c => {
-    note('kalimba', fq(c, 4, 5), c.t, 0.1, { vol: 0.42, bus: SFX, tier: 'C', space: 'dry' });
-    note('kalimba', fq(c, 0, 5), c.t + 0.06, 0.12, { vol: 0.42, bus: SFX, tier: 'C', space: 'dry' });
+    noteC(c, 'kalimba', fq(c, 4, 5), 0, 0.1, { vol: 0.42, space: 'dry' });
+    noteC(c, 'kalimba', fq(c, 0, 5), 0.06, 0.12, { vol: 0.42, space: 'dry' });
   },
 };
 
@@ -1865,3 +2089,7 @@ export const CUE_NAMES = Object.keys(CUES) as CueName[];
 
 export const band = new Band();
 export type { Band };
+
+registerAudioEngineSync(() => {
+  band.refreshLiveConfig();
+});

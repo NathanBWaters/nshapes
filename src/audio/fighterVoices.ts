@@ -8,7 +8,8 @@
  *     fighter calls never mask Tier S/A impacts or pierce phone speakers.
  */
 import { foldFreq } from './chip';
-import { drum, note, type DrumId, type InstrumentId } from './instruments';
+import { getActiveAudioConfig } from './config';
+import { DRUM_IDS, drum, note, type DrumId, type InstrumentId } from './instruments';
 import { degreeToFreq, type ModeName } from './theory';
 
 export type FighterVoiceId =
@@ -106,6 +107,8 @@ export const isFighterVoiceId = (fighter: string): fighter is FighterVoiceId =>
 
 const semi = (freq: number, semis: number) => foldFreq(freq * Math.pow(2, semis / 12), 2400);
 
+const isDrumId = (id: string): id is DrumId => (DRUM_IDS as readonly string[]).includes(id);
+
 /** Synthesize one 60-130 ms Tier B scale-locked fighter call on the chip. */
 export const playFighterVoice = (
   fighter: string,
@@ -113,60 +116,68 @@ export const playFighterVoice = (
   c: FighterCallCtx
 ): boolean => {
   if (!isFighterVoiceId(fighter)) return false;
-  const meta = FIGHTER_VOICE_META[fighter];
-  const f = (deg: number, oct: number) => foldFreq(degreeToFreq(c.mode, c.key, c.root + deg, oct), 2400);
-  const opt = { bus: 'sfx' as const, tier: 'B' as const, space: 'sfxRoom' as const, pan: meta.pan };
+  const fcfg = getActiveAudioConfig().fighters;
+  if (!fcfg.enabled) return false;
+  const voiceCfg = fcfg.voices[fighter];
+  if (!voiceCfg || !voiceCfg.enabled || voiceCfg.gain <= 0) return false;
+
+  const foldCap = Math.min(2400, getActiveAudioConfig().buses.foldFreqHz);
+  const f = (deg: number, oct: number) => foldFreq(degreeToFreq(c.mode, c.key, c.root + deg, oct), foldCap);
+  const g = voiceCfg.gain;
+  const pInst = voiceCfg.primaryInst;
+  const sVoice = voiceCfg.secondary;
+  const opt = { bus: 'sfx' as const, tier: 'B' as const, space: 'sfxRoom' as const, pan: voiceCfg.pan };
   const isHurt = kind === 'hurt';
   const isCheer = kind === 'cheer';
 
   switch (fighter) {
     case 'Orange Tabby': {
-      // Cheeky rising-falling cat-chirp glide (+4 -> 0 semitone bend)
       const base = f(isCheer ? 4 : 2, 5);
       const peak = isHurt ? semi(base, -3) : semi(base, 4);
-      note('flute', base, c.t, 0.06, { ...opt, vol: 0.72, slideTo: peak });
-      note('whistle', peak, c.t + 0.052, 0.068, { ...opt, vol: 0.56, slideTo: isHurt ? semi(base, -5) : base });
+      note(pInst, base, c.t, 0.06, { ...opt, vol: 0.72 * g, slideTo: peak });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.052, 0.56 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, peak, c.t + 0.052, 0.068, { ...opt, vol: 0.56 * g, slideTo: isHurt ? semi(base, -5) : base });
       return true;
     }
     case 'Sly Fox': {
-      // Sharp staccato double-yip (clav + banjo, tight 32nd-note snap)
       const step = Math.min(0.055, Math.max(0.038, c.g * 0.85));
       const d1 = isHurt ? 4 : isCheer ? 4 : 2;
       const d2 = isHurt ? 1 : isCheer ? 9 : 7;
-      note('clav', f(d1, 5), c.t, 0.045, { ...opt, vol: 0.82 });
-      note('banjo', f(d2, 5), c.t + step, 0.065, { ...opt, vol: 0.78 });
+      note(pInst, f(d1, 5), c.t, 0.045, { ...opt, vol: 0.82 * g });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + step, 0.78 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(d2, 5), c.t + step, 0.065, { ...opt, vol: 0.78 * g });
       return true;
     }
     case 'Badger': {
-      // Gruff low chesty bark (horn + brassStab octave 2-3 grit)
       const rootF = f(0, 2);
       const barkTo = isHurt ? semi(rootF, -2) : f(isCheer ? 4 : 2, 3);
-      note('horn', rootF, c.t, 0.09, { ...opt, vol: 0.8, slideTo: barkTo });
-      note('brassStab', f(isHurt ? 0 : 4, 2), c.t + 0.012, 0.085, { ...opt, vol: 0.72 });
+      note(pInst, rootF, c.t, 0.09, { ...opt, vol: 0.8 * g, slideTo: barkTo });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.012, 0.72 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 0 : 4, 2), c.t + 0.012, 0.085, { ...opt, vol: 0.72 * g });
       return true;
     }
     case 'Emperor Penguin': {
-      // Crystalline icy trill (celesta + glass, crisp double-pip strictly <= 2,400 Hz)
       const f1 = f(isHurt ? 4 : 4, 5);
       const f2 = f(isHurt ? 2 : isCheer ? 9 : 7, 5);
-      note('celesta', f1, c.t, 0.055, { ...opt, vol: 0.75 });
-      note('celesta', f2, c.t + 0.048, 0.072, { ...opt, vol: 0.78 });
-      note('glass', f2, c.t + 0.02, 0.095, { ...opt, vol: 0.52 });
+      note(pInst, f1, c.t, 0.055, { ...opt, vol: 0.75 * g });
+      note(pInst, f2, c.t + 0.048, 0.072, { ...opt, vol: 0.78 * g });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.02, 0.52 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f2, c.t + 0.02, 0.095, { ...opt, vol: 0.52 * g });
       return true;
     }
     case 'Corgi': {
-      // Bouncy playful arf-pop (marimba + woodblock, upbeat fifth)
-      drum('woodblock', c.t, 0.52, 'sfx', meta.pan, false, 'B', 'dry');
-      note('marimba', f(isHurt ? 2 : 0, 5), c.t, 0.05, { ...opt, vol: 0.8 });
-      note('marimba', f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.055, 0.068, { ...opt, vol: 0.82 });
+      if (isDrumId(sVoice)) drum(sVoice, c.t, 0.52 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 2 : 0, 6), c.t, 0.04, { ...opt, vol: 0.52 * g });
+      note(pInst, f(isHurt ? 2 : 0, 5), c.t, 0.05, { ...opt, vol: 0.8 * g });
+      note(pInst, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.055, 0.068, { ...opt, vol: 0.82 * g });
       return true;
     }
     case 'Pelican': {
-      // Hollow bill-clack + mellow swoop (woodblockLo + vibes)
-      drum('woodblockLo', c.t, 0.65, 'sfx', meta.pan, false, 'B', 'dry');
+      if (isDrumId(sVoice)) drum(sVoice, c.t, 0.65 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 0 : 2, 4), c.t, 0.045, { ...opt, vol: 0.65 * g });
       const hi = f(isCheer ? 7 : 4, 4);
       const lo = f(isHurt ? -2 : 0, 4);
-      note('vibes', hi, c.t + 0.015, 0.11, { ...opt, vol: 0.74, slideTo: lo });
+      note(pInst, hi, c.t + 0.015, 0.11, { ...opt, vol: 0.74 * g, slideTo: lo });
       return true;
     }
   }

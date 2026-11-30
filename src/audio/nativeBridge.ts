@@ -17,9 +17,10 @@
 import { Platform } from 'react-native';
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import type { CueName } from './band';
+import { getActiveAudioConfig, registerAudioEngineSync } from './config';
 import type { InstrumentId } from './instruments';
 import { audioFlags } from './settings';
-import { weaponVoice } from './voices';
+import { activeWeaponVoice } from './voices';
 
 export type AVPlaybackSource = number | { uri: string };
 
@@ -258,7 +259,7 @@ export const resolveNativeLoop = (arrangement: string): NativeLoopKey => {
 };
 
 export const resolveWeaponStingKey = (weaponId: string): NativeCueKey =>
-  INSTRUMENT_ROLE_STING[weaponVoice(weaponId).inst] ?? 'sting-mallet';
+  INSTRUMENT_ROLE_STING[activeWeaponVoice(weaponId).inst] ?? 'sting-mallet';
 
 export const resolveCueKey = (name: CueName, amount = 0): NativeCueKey => {
   if (name === 'star') {
@@ -337,7 +338,15 @@ class NativeAudioBridge {
   }
 
   private effectiveBgmVolume(): number {
-    return Math.max(0, Math.min(1, BASE_BGM_VOLUME * this.musicLevel * this.duckFactor));
+    const vols = getActiveAudioConfig().volumes;
+    return Math.max(0, Math.min(1, BASE_BGM_VOLUME * vols.master * vols.music * this.musicLevel * this.duckFactor));
+  }
+
+  /** Sync live volume changes from AudioConfig to active native BGM handle. */
+  syncVolumes(): void {
+    if (this.activeSound && getIsAppActive() && audioFlags.music) {
+      void this.activeSound.setVolumeAsync(this.effectiveBgmVolume()).catch(() => undefined);
+    }
   }
 
   private clearDuckTimer() {
@@ -541,8 +550,11 @@ class NativeAudioBridge {
 
       void this.loadCue(Audio, key).then(async (sound) => {
         if (!sound || !audioFlags.sfx || !getIsAppActive()) return;
+        const vols = getActiveAudioConfig().volumes;
+        const scaled = BASE_CUE_VOLUME * vols.master * vols.sfx * vol;
+        if (scaled <= 0.001) return;
         try {
-          await sound.setVolumeAsync(Math.max(0.05, Math.min(1, BASE_CUE_VOLUME * vol)));
+          await sound.setVolumeAsync(Math.max(0.01, Math.min(1, scaled)));
           await sound.setPositionAsync(0);
           await sound.playAsync();
         } catch {
@@ -581,22 +593,32 @@ class NativeAudioBridge {
   }
 
   cue(name: CueName, opts: { amount?: number; slot?: number; afterMs?: number } = {}): void {
+    const cueCfg = getActiveAudioConfig().cues[name];
+    if (cueCfg && (!cueCfg.enabled || cueCfg.gain <= 0)) return;
     const key = resolveCueKey(name, opts.amount ?? 0);
     const slotMs = Math.min(480, Math.max(0, opts.slot ?? 0) * 55);
-    this.playCueKey(key, slotMs + (opts.afterMs ?? 0));
+    this.playCueKey(key, slotMs + (opts.afterMs ?? 0), cueCfg?.gain ?? 1);
   }
 
   fireWeapon(weaponId: string, slot = 0, afterMs = 0): void {
+    const v = activeWeaponVoice(weaponId);
+    if (!v.enabled || !v.stingEnabled || v.gain <= 0) return;
     const key = resolveWeaponStingKey(weaponId);
     const slotMs = Math.min(480, Math.max(0, slot) * 55);
-    this.playCueKey(key, slotMs + afterMs, 0.76);
+    this.playCueKey(key, slotMs + afterMs, 0.76 * v.gain);
   }
 
   evolve(): void {
-    this.playCueKey('evolve', 0, 0.95);
+    const evCfg = getActiveAudioConfig().evolutions;
+    if (!evCfg.enabled || evCfg.fanfareGain <= 0) return;
+    this.playCueKey('evolve', 0, 0.95 * evCfg.fanfareGain);
   }
 
   fighterCall(fighter: string, kind: 'cheer' | 'hurt' | 'signature'): void {
+    const fcfg = getActiveAudioConfig().fighters;
+    if (!fcfg.enabled) return;
+    const fv = (fcfg.voices as Record<string, { enabled: boolean; gain: number }>)[fighter];
+    if (fv && (!fv.enabled || fv.gain <= 0)) return;
     const map: Record<string, NativeCueKey> = {
       'Orange Tabby': 'sting-wind',
       'Sly Fox': 'sting-pluck',
@@ -606,7 +628,7 @@ class NativeAudioBridge {
       Pelican: 'select-2',
     };
     const key = map[fighter] ?? 'sting-mallet';
-    this.playCueKey(key, 0, kind === 'hurt' ? 0.62 : 0.72);
+    this.playCueKey(key, 0, (kind === 'hurt' ? 0.62 : 0.72) * (fv?.gain ?? 1));
   }
 
   slowMoDefeat(): void {
@@ -636,6 +658,10 @@ class NativeAudioBridge {
 }
 
 export const nativeBridge = new NativeAudioBridge();
+
+registerAudioEngineSync(() => {
+  nativeBridge.syncVolumes();
+});
 
 /** Test helper: inject a mock `expo-av` Audio module to verify native bridge behavior in Jest. */
 export const __setNativeAudioForTests = (mockAudio: NativeAudioModule | null): void => {

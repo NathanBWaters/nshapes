@@ -37,6 +37,7 @@ import { useSoundSetting } from '@/hooks/useSoundSetting';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { setMusicEnabled, setSfxOverride } from '@/audio';
+import { AudioConfigStore, FACTORY_AUDIO_CONFIG, useAudioConfig } from '@/audio/config';
 import { setAudioEnabled } from '@/utils/sounds';
 import { triggerHaptic } from '@/utils/haptics';
 import { HapticsStorage } from '@/utils/hapticsStorage';
@@ -69,6 +70,7 @@ import Card, { CardBoardProvider } from './Card';
 import Icon from './Icon';
 import KeybindingSheet from './KeybindingSheet';
 import { MotionModal, useModalMotion } from './ScreenTransition';
+import { AudioSlider, AudioStudioSheet } from './audio-studio';
 
 /** True whenever `react-native-svg` default export is a valid React element type (always true at runtime; guards legacy Jest mocks). */
 const CAN_RENDER_LIVE_SVG_CARD =
@@ -297,6 +299,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
   // Sub-sheets & Data Controls
   const [showKeybindings, setShowKeybindings] = useState(false);
+  const [showAudioStudio, setShowAudioStudio] = useState(false);
+  const audioSnap = useAudioConfig();
   const [spotlightState, setSpotlightState] = useState(() => SpotlightStorage.get());
   const [guidesResetDone, setGuidesResetDone] = useState(false);
   const [analyticsOn, setAnalyticsOn] = useState(() => !analyticsOptedOut());
@@ -320,6 +324,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   useEffect(() => {
     if (!visible) {
       setShowKeybindings(false);
+      setShowAudioStudio(false);
       return;
     }
     setMusicEnabledState(readMusicPref());
@@ -356,9 +361,9 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     };
   }, [visible]);
 
-  // Escape closes SettingsSheet (paused while KeybindingSheet is stacked on top)
+  // Escape closes SettingsSheet (paused while KeybindingSheet or AudioStudioSheet is stacked on top)
   useKeyboardNav({
-    enabled: visible && !showKeybindings,
+    enabled: visible && !showKeybindings && !showAudioStudio,
     priority: KEY_PRIORITY.MODAL,
     onCancel: onClose,
   });
@@ -491,7 +496,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     sheet: true,
   });
 
-  if (!rendered && !showKeybindings) return null;
+  if (!rendered && !showKeybindings && !showAudioStudio) return null;
 
   return (
     <>
@@ -607,6 +612,83 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   >
                     {hapticsEnabled ? 'ON' : 'OFF'}
                   </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Inline Player Volume Sliders */}
+              <View style={styles.volumeBox} testID="options-volume-sliders">
+                <AudioSlider
+                  testID="options-vol-master"
+                  compact
+                  label="Master Volume"
+                  value={audioSnap.draft.volumes.master}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.master}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => AudioConfigStore.setVolume('master', v, { persist: true })}
+                />
+                <AudioSlider
+                  testID="options-vol-music"
+                  compact
+                  label="Music Volume"
+                  value={audioSnap.draft.volumes.music}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!musicEnabled}
+                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.music}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => AudioConfigStore.setVolume('music', v, { persist: true })}
+                />
+                <AudioSlider
+                  testID="options-vol-sfx"
+                  compact
+                  label="Sound Effects Volume"
+                  value={audioSnap.draft.volumes.sfx}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!soundEnabled}
+                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.sfx}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => AudioConfigStore.setVolume('sfx', v, { persist: true })}
+                />
+                <AudioSlider
+                  testID="options-vol-ambience"
+                  compact
+                  label="Ambience Volume"
+                  value={audioSnap.draft.volumes.ambience}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!musicEnabled && !soundEnabled}
+                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.ambience}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => AudioConfigStore.setVolume('ambience', v, { persist: true })}
+                />
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="skoll/sound-waves" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Audio Studio &amp; Mixer</Text>
+                    <Text style={styles.settingSubtext}>
+                      {audioSnap.modifiedSections.length > 0
+                        ? `${audioSnap.modifiedSections.length} customized section${audioSnap.modifiedSections.length === 1 ? '' : 's'} · tune every sound, weapon, track & JSON`
+                        : 'Tune volumes, EQ, worlds, weapons, statuses, synths & JSON'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-audio-studio"
+                  accessibilityRole="button"
+                  style={[styles.toggleButton, styles.studioLaunchButton]}
+                  onPress={() => setShowAudioStudio(true)}
+                >
+                  <Text style={styles.studioLaunchText}>MIXER</Text>
                 </TouchableOpacity>
               </View>
 
@@ -1203,6 +1285,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
       </MotionModal>
 
       <KeybindingSheet visible={showKeybindings} onClose={() => setShowKeybindings(false)} />
+      <AudioStudioSheet visible={showAudioStudio} onClose={() => setShowAudioStudio(false)} />
     </>
   );
 };
@@ -1524,6 +1607,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingVertical: 6,
+  },
+  volumeBox: {
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D4CCC0',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginVertical: 4,
+    gap: 2,
+  },
+  studioLaunchButton: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: COLORS.slateCharcoal,
+  },
+  studioLaunchText: {
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: COLORS.slateCharcoal,
   },
   settingLabel: {
     flex: 1,

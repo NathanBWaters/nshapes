@@ -3,10 +3,11 @@
  *
  * A melodic instrument is a Patch (src/audio/chip.ts): which oscillators, how
  * the note swells and fades, how bright it is and how much room it sits in.
- * A drum is a small function, because drums are noise and pitch drops rather
- * than notes. Nothing here is a recording.
+ * Every instrument patch and every drum voice reads live from `AudioConfig`
+ * so edits in the Audio Studio take effect instantaneously.
  */
 import { chip, type Bus, type Patch, type SfxTier, type Space } from './chip';
+import { getActiveAudioConfig, type DrumConfig } from './config';
 
 export type InstrumentId =
   | 'chip' | 'chipSoft' | 'bell' | 'glock' | 'celesta' | 'musicbox' | 'kalimba' | 'marimba' | 'vibes' | 'steel'
@@ -56,6 +57,8 @@ export const INSTRUMENTS: Record<InstrumentId, Patch> = {
   toy: { osc: 'triangle', fm: { ratio: 6, index: 0.5, decay: 0.04 }, a: 0.001, d: 0.22, s: 0, r: 0.04, vol: 0.22 },
 };
 
+export const INSTRUMENT_IDS = Object.keys(INSTRUMENTS) as InstrumentId[];
+
 export const INSTRUMENT_NAMES: Record<InstrumentId, string> = {
   chip: 'Chip lead', chipSoft: 'Chip blip', bell: 'Bell', glock: 'Glockenspiel', celesta: 'Celesta', musicbox: 'Music box',
   kalimba: 'Kalimba', marimba: 'Marimba', vibes: 'Vibraphone', steel: 'Steel drum', pluck: 'Plucked synth', harp: 'Harp',
@@ -74,9 +77,13 @@ export interface NoteOpts {
   slideTo?: number;
 }
 
-/** Play one note on an instrument. */
+/** Resolve the live active patch for an instrument from AudioConfig. */
+export const getActiveInstrumentPatch = (inst: InstrumentId): Patch =>
+  getActiveAudioConfig().instruments[inst] ?? INSTRUMENTS[inst];
+
+/** Play one note on an instrument (reads live AudioConfig patch). */
 export const note = (inst: InstrumentId, freq: number, at: number, dur: number, o: NoteOpts = {}) =>
-  chip.play(INSTRUMENTS[inst], { freq, at, dur, ...o });
+  chip.play(getActiveInstrumentPatch(inst), { freq, at, dur, ...o });
 
 // ─── Drum kit ───────────────────────────────────────────────────────────────
 
@@ -84,6 +91,12 @@ export type DrumId =
   | 'kick' | 'snare' | 'hat' | 'openHat' | 'clap' | 'shaker' | 'tamb' | 'cowbell' | 'woodblock' | 'woodblockLo'
   | 'rim' | 'sleigh' | 'tick' | 'crash' | 'ride' | 'timpani' | 'taiko' | 'tom' | 'crackle' | 'thud' | 'chain' | 'anvil'
   | 'impactCrack' | 'impactPunch';
+
+export const DRUM_IDS: readonly DrumId[] = [
+  'kick', 'snare', 'hat', 'openHat', 'clap', 'shaker', 'tamb', 'cowbell', 'woodblock', 'woodblockLo',
+  'rim', 'sleigh', 'tick', 'crash', 'ride', 'timpani', 'taiko', 'tom', 'crackle', 'thud', 'chain', 'anvil',
+  'impactCrack', 'impactPunch',
+];
 
 type Hit = (at: number, vol: number, bus: Bus, pan?: number, soft?: boolean, tier?: SfxTier, space?: Space) => void;
 
@@ -95,10 +108,51 @@ const CRACK_SLAP: Patch = { osc: 'triangle', a: 0.0005, d: 0.022, s: 0, r: 0.005
 /** Dry tight punch body (42-58 ms) with 2nd harmonic for phone clarity inside hitstop ([AU-08]). */
 const PUNCH_BODY: Patch = { osc: 'triangle', partials: [[2, 0.35]], lp: { hz: 920 }, a: 0.001, d: 0.05, s: 0, r: 0.008, vol: 0.95, space: 'dry' };
 
-const drop = (from: number, to: number, d: number, vol: number): Hit => (at, v, bus, pan, soft, tier, space) =>
-  chip.play({ ...SINE, d }, { freq: from, slideTo: to, at, dur: d, vol: vol * v, bus, pan, soft, tier, space });
-const warmDrop = (from: number, to: number, d: number, vol: number): Hit => (at, v, bus, pan, soft, tier, space) =>
-  chip.play({ ...WARM_BASS, d }, { freq: from, slideTo: to, at, dur: d, vol: vol * v, bus, pan, soft, tier, space });
+const resolveDrumSpace = (dc: DrumConfig, explicitSpace: Space | undefined, fallbackSpace?: Space): Space | undefined => {
+  if (explicitSpace !== undefined) return explicitSpace;
+  if (dc.space !== 'default') return dc.space;
+  return fallbackSpace;
+};
+
+const playToneDrop = (
+  patch: Patch,
+  from: number,
+  to: number,
+  d: number,
+  vol: number,
+  at: number,
+  bus: Bus,
+  pan?: number,
+  soft?: boolean,
+  tier?: SfxTier,
+  space?: Space
+) => {
+  if (from <= 0 || vol <= 0) return;
+  chip.play(
+    { ...patch, d },
+    { freq: from, slideTo: to > 0 && to !== from ? to : undefined, at, dur: d, vol, bus, pan, soft, tier, space }
+  );
+};
+
+const playFmSine = (
+  dc: DrumConfig,
+  freq: number,
+  dur: number,
+  vol: number,
+  at: number,
+  bus: Bus,
+  pan?: number,
+  soft?: boolean,
+  tier?: SfxTier,
+  space?: Space
+) => {
+  if (freq <= 0 || vol <= 0) return;
+  const fm = dc.fmRatio > 0 && dc.fmIndex > 0 ? { ratio: dc.fmRatio, index: dc.fmIndex, decay: dc.fmDecay } : undefined;
+  chip.play(
+    { ...SINE, d: dc.toneDecay, ...(fm ? { fm } : {}) },
+    { freq, slideTo: dc.pitchEnd > 0 && dc.pitchEnd !== freq ? dc.pitchEnd : undefined, at, dur, vol, bus, pan, soft, tier, space }
+  );
+};
 
 /** Dry <2 ms transient crack + tight 30-58 ms hitstop punch helper ([AU-08]). */
 export const impactPunch = (
@@ -106,17 +160,21 @@ export const impactPunch = (
   vol = 1,
   opts: { durMs?: number; bus?: Bus; pan?: number; tier?: SfxTier; soft?: boolean } = {}
 ) => {
-  const durSec = Math.max(0.028, Math.min(0.06, (opts.durMs ?? 48) / 1000));
+  const dc = getActiveAudioConfig().drums.voices.impactPunch;
+  if (!dc.enabled || dc.gain <= 0) return;
+  const durScale = dc.toneDecay / 0.048;
+  const durSec = Math.max(0.02, Math.min(0.25, ((opts.durMs ?? 48) / 1000) * durScale));
+  const space = dc.space === 'default' ? 'dry' : dc.space;
   chip.play(
-    { ...PUNCH_BODY, d: durSec },
+    { ...PUNCH_BODY, d: durSec, vol: dc.toneVol },
     {
-      freq: 240,
-      slideTo: 72,
+      freq: dc.pitchStart,
+      slideTo: dc.pitchEnd > 0 ? dc.pitchEnd : undefined,
       at,
       dur: durSec,
-      vol,
+      vol: vol * dc.gain,
       bus: opts.bus ?? 'sfx',
-      space: 'dry',
+      space,
       pan: opts.pan,
       tier: opts.tier,
       soft: opts.soft,
@@ -124,72 +182,202 @@ export const impactPunch = (
   );
 };
 
-export const DRUMS: Record<DrumId, Hit> = {
-  /** Dry <1 ms attack crisp snap (3200-6200 Hz) + 950->280 Hz percussive slap ([AU-08]). */
-  impactCrack: (at, v, bus, pan, soft, tier) => {
-    chip.noise({ at, dur: 0.02, vol: 0.72 * v, short: true, filter: 3400, sweepTo: 6200, type: 'highpass', bus, space: 'dry', pan, soft, tier });
-    chip.play(CRACK_SLAP, { freq: 950, slideTo: 280, at, dur: 0.022, vol: 0.85 * v, bus, space: 'dry', pan, soft, tier });
-  },
-  /** Dry 48 ms hitstop-bounded punch body (240->72 Hz triangle + 2nd harmonic) ([AU-08]). */
-  impactPunch: (at, v, bus, pan, soft, tier) => {
-    impactPunch(at, v, { durMs: 48, bus, pan, soft, tier });
-  },
-  kick: (at, v, bus, pan, soft, tier) => {
-    warmDrop(155, 44, 0.16, 0.85)(at, v, bus, pan, soft, tier, 'dry');
-    chip.noise({ at, dur: 0.02, vol: 0.3 * v, filter: 3500, bus, space: 'dry', soft, tier });
-  },
-  snare: (at, v, bus, pan, soft, tier) => {
-    chip.noise({ at, dur: 0.13, vol: 0.62 * v, filter: 2400, bus, pan, soft, tier });
-    drop(210, 150, 0.07, 0.3)(at, v, bus, pan, soft, tier);
-  },
-  hat: (at, v, bus, pan, soft, tier) => chip.noise({ at, dur: 0.035, vol: 0.26 * v, short: true, filter: 8500, type: 'highpass', bus, pan, soft, tier }),
-  openHat: (at, v, bus, pan, soft, tier) => chip.noise({ at, dur: 0.16, vol: 0.24 * v, short: true, filter: 7500, type: 'highpass', bus, pan, soft, tier }),
-  clap: (at, v, bus, pan, soft, tier) => {
-    for (const dt of [0, 0.011, 0.023]) chip.noise({ at: at + dt, dur: dt === 0.023 ? 0.14 : 0.02, vol: 0.5 * v, filter: 1500, bus, pan, space: bus === 'sfx' ? 'sfxRoom' : 'room', soft, tier });
-  },
-  shaker: (at, v, bus, pan, soft, tier) => chip.noise({ at, dur: 0.05, vol: 0.2 * v, filter: 6200, type: 'highpass', attack: 0.012, bus, pan, soft, tier }),
-  tamb: (at, v, bus, pan, soft, tier) => {
-    chip.noise({ at, dur: 0.09, vol: 0.24 * v, short: true, filter: 9000, type: 'highpass', bus, pan, soft, tier });
-    chip.noise({ at: at + 0.03, dur: 0.05, vol: 0.14 * v, short: true, filter: 10000, type: 'highpass', bus, pan, soft, tier });
-  },
-  cowbell: (at, v, bus, pan, soft, tier) => {
-    for (const f of [540, 806]) chip.tone({ voice: 'pulse2', duty: 0.5, freq: f, at, dur: 0.11, vol: 0.34 * v, decay: 0.95, bus, pan, soft, tier });
-  },
-  woodblock: (at, v, bus, pan, soft, tier) => chip.play({ ...SINE, d: 0.05, fm: { ratio: 2.4, index: 1.2, decay: 0.02 } }, { freq: 1150, at, dur: 0.04, vol: 0.5 * v, bus, space: 'dry', pan, soft, tier }),
-  woodblockLo: (at, v, bus, pan, soft, tier) => chip.play({ ...SINE, d: 0.06, fm: { ratio: 2.4, index: 1.2, decay: 0.02 } }, { freq: 760, at, dur: 0.04, vol: 0.5 * v, bus, space: 'dry', pan, soft, tier }),
-  rim: (at, v, bus, pan, soft, tier) => {
-    chip.play({ ...SINE, d: 0.03 }, { freq: 1700, at, dur: 0.02, vol: 0.4 * v, bus, space: 'dry', pan, soft, tier });
-    chip.noise({ at, dur: 0.02, vol: 0.3 * v, filter: 4200, bus, space: 'dry', pan, soft, tier });
-  },
-  sleigh: (at, v, bus, pan, soft, tier) => {
-    for (const [f, dt] of [[3100, 0], [3650, 0.012], [4100, 0.02]] as const) chip.play({ ...SINE, d: 0.09 }, { freq: f, at: at + dt, dur: 0.05, vol: 0.12 * v, bus, pan, space: bus === 'sfx' ? 'sfxRoom' : 'room', soft, tier });
-  },
-  tick: (at, v, bus, pan, soft, tier) => chip.play({ ...SINE, d: 0.022 }, { freq: 2100, at, dur: 0.015, vol: 0.34 * v, bus, space: 'dry', pan, soft, tier }),
-  crash: (at, v, bus, pan, soft, tier, space) =>
-    chip.noise({ at, dur: bus === 'sfx' && space !== 'hall' ? 0.72 : 1.3, vol: 0.44 * v, short: true, filter: 5200, type: 'highpass', bus, pan, soft, tier, space: space ?? (bus === 'sfx' ? 'sfxRoom' : 'hall') }),
-  ride: (at, v, bus, pan, soft, tier) => chip.noise({ at, dur: 0.3, vol: 0.16 * v, short: true, filter: 9500, type: 'highpass', bus, pan, soft, tier }),
-  timpani: (at, v, bus, pan, soft, tier, space) => {
-    warmDrop(98, 82, 0.55, 0.8)(at, v, bus, pan, soft, tier, space ?? (bus === 'sfx' ? 'sfxRoom' : 'hall'));
-    chip.noise({ at, dur: 0.06, vol: 0.3 * v, filter: 700, bus, space: space ?? (bus === 'sfx' ? 'sfxRoom' : 'hall'), soft, tier });
-  },
-  taiko: (at, v, bus, pan, soft, tier, space) => {
-    warmDrop(120, 58, 0.32, 0.9)(at, v, bus, pan, soft, tier, space ?? (bus === 'sfx' ? 'sfxRoom' : 'room'));
-    chip.noise({ at, dur: 0.09, vol: 0.5 * v, filter: 900, type: 'lowpass', bus, pan, space: space ?? (bus === 'sfx' ? 'sfxRoom' : 'room'), soft, tier });
-  },
-  tom: (at, v, bus, pan, soft, tier) => drop(190, 110, 0.2, 0.6)(at, v, bus, pan, soft, tier),
-  crackle: (at, v, bus, pan, soft, tier) => {
-    for (let i = 0; i < 4; i++) chip.noise({ at: at + i * 0.027 + (i % 2) * 0.008, dur: 0.018, vol: 0.34 * v, short: true, filter: 3000 + i * 1300, bus, pan, soft, tier });
-  },
-  thud: (at, v, bus, pan, soft, tier) => {
-    warmDrop(90, 38, 0.24, 0.9)(at, v, bus, pan, soft, tier, 'dry');
-    chip.noise({ at, dur: 0.1, vol: 0.4 * v, filter: 420, type: 'lowpass', bus, space: 'dry', soft, tier });
-  },
-  chain: (at, v, bus, pan, soft, tier) => {
-    for (const [f, dt] of [[2300, 0], [3100, 0.03], [2700, 0.055]] as const) chip.play({ ...SINE, d: 0.05, fm: { ratio: 3.3, index: 2, decay: 0.03 } }, { freq: f, at: at + dt, dur: 0.03, vol: 0.2 * v, bus, pan, soft, tier });
-  },
-  anvil: (at, v, bus, pan, soft, tier, space) =>
-    chip.play({ ...SINE, d: 0.4, fm: { ratio: 5.1, index: 3, decay: 0.2 } }, { freq: 980, at, dur: 0.2, vol: 0.3 * v, bus, pan, space: space ?? (bus === 'sfx' ? 'sfxRoom' : 'room'), soft, tier }),
+const hitWithConfig = (id: DrumId): Hit => (at, v, bus, pan, soft, tier, space) => {
+  const dc = getActiveAudioConfig().drums.voices[id];
+  if (!dc || !dc.enabled || dc.gain <= 0) return;
+  const g = v * dc.gain;
+  const sp = resolveDrumSpace(dc, space);
+
+  switch (id) {
+    case 'impactCrack': {
+      const effSpace = sp ?? 'dry';
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, space: effSpace, pan, soft, tier,
+        });
+      }
+      if (dc.toneVol > 0 && dc.pitchStart > 0) {
+        chip.play({ ...CRACK_SLAP, d: dc.toneDecay }, {
+          freq: dc.pitchStart, slideTo: dc.pitchEnd > 0 ? dc.pitchEnd : undefined,
+          at, dur: dc.toneDecay, vol: dc.toneVol * g, bus, space: effSpace, pan, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'impactPunch': {
+      impactPunch(at, v, { durMs: dc.toneDecay * 1000, bus, pan, soft, tier });
+      return;
+    }
+    case 'kick':
+    case 'thud': {
+      const effSpace = sp ?? 'dry';
+      playToneDrop(WARM_BASS, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, space: effSpace, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'timpani': {
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'hall');
+      playToneDrop(WARM_BASS, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, space: effSpace, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'taiko': {
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'room');
+      playToneDrop(WARM_BASS, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, pan, space: effSpace, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'snare': {
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, pan, space: sp, soft, tier,
+        });
+      }
+      playToneDrop(SINE, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, sp);
+      return;
+    }
+    case 'tom': {
+      playToneDrop(SINE, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, sp);
+      return;
+    }
+    case 'hat':
+    case 'openHat':
+    case 'ride': {
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, pan, space: sp, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'crash': {
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'hall');
+      const effDur = bus === 'sfx' && effSpace !== 'hall' ? Math.min(dc.noiseDur, dc.noiseDur * (0.72 / 1.3)) : dc.noiseDur;
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: effDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, pan, soft, tier, space: effSpace,
+        });
+      }
+      return;
+    }
+    case 'clap': {
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'room');
+      if (dc.noiseVol > 0) {
+        for (const dt of [0, 0.011, 0.023]) {
+          chip.noise({
+            at: at + dt, dur: dt === 0.023 ? dc.noiseDur : 0.02, vol: dc.noiseVol * g, short: dc.noiseShort,
+            filter: dc.noiseFilter, type: dc.noiseType, bus, pan, space: effSpace, soft, tier,
+          });
+        }
+      }
+      return;
+    }
+    case 'shaker': {
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, type: dc.noiseType, attack: Math.min(0.012, dc.noiseDur * 0.4),
+          bus, pan, space: sp, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'tamb': {
+      if (dc.noiseVol > 0) {
+        chip.noise({ at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort, filter: dc.noiseFilter, type: dc.noiseType, bus, pan, space: sp, soft, tier });
+        chip.noise({ at: at + 0.03, dur: Math.max(0.02, dc.noiseDur * 0.56), vol: dc.noiseVol * 0.58 * g, short: dc.noiseShort, filter: Math.min(16000, dc.noiseFilter + 1000), type: dc.noiseType, bus, pan, space: sp, soft, tier });
+      }
+      return;
+    }
+    case 'cowbell': {
+      const f1 = dc.pitchStart || 540;
+      const f2 = dc.pitchEnd || 806;
+      for (const f of [f1, f2]) {
+        chip.tone({ voice: 'pulse2', duty: 0.5, freq: f, at, dur: dc.toneDecay, vol: dc.toneVol * g, decay: 0.95, bus, pan, space: sp, soft, tier });
+      }
+      return;
+    }
+    case 'woodblock':
+    case 'woodblockLo': {
+      playFmSine(dc, dc.pitchStart, Math.max(0.02, dc.toneDecay * 0.8), dc.toneVol * g, at, bus, pan, soft, tier, sp ?? 'dry');
+      return;
+    }
+    case 'rim': {
+      const effSpace = sp ?? 'dry';
+      playFmSine(dc, dc.pitchStart, Math.max(0.015, dc.toneDecay * 0.67), dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
+      if (dc.noiseVol > 0) {
+        chip.noise({ at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort, filter: dc.noiseFilter, type: dc.noiseType, bus, space: effSpace, pan, soft, tier });
+      }
+      return;
+    }
+    case 'sleigh': {
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'room');
+      const base = dc.pitchStart || 3100;
+      for (const [ratio, dt] of [[1, 0], [3650 / 3100, 0.012], [4100 / 3100, 0.02]] as const) {
+        chip.play({ ...SINE, d: dc.toneDecay }, { freq: base * ratio, at: at + dt, dur: Math.max(0.02, dc.toneDecay * 0.56), vol: dc.toneVol * g, bus, pan, space: effSpace, soft, tier });
+      }
+      return;
+    }
+    case 'tick': {
+      playFmSine(dc, dc.pitchStart, Math.max(0.01, dc.toneDecay * 0.68), dc.toneVol * g, at, bus, pan, soft, tier, sp ?? 'dry');
+      return;
+    }
+    case 'crackle': {
+      if (dc.noiseVol > 0) {
+        for (let i = 0; i < 4; i++) {
+          chip.noise({
+            at: at + i * 0.027 + (i % 2) * 0.008, dur: dc.noiseDur, vol: dc.noiseVol * g,
+            short: dc.noiseShort, filter: Math.min(16000, dc.noiseFilter + i * 1300), type: dc.noiseType,
+            bus, pan, space: sp, soft, tier,
+          });
+        }
+      }
+      return;
+    }
+    case 'chain': {
+      const base = dc.pitchStart || 2300;
+      for (const [ratio, dt] of [[1, 0], [3100 / 2300, 0.03], [2700 / 2300, 0.055]] as const) {
+        playFmSine(dc, base * ratio, Math.max(0.015, dc.toneDecay * 0.6), dc.toneVol * g, at + dt, bus, pan, soft, tier, sp);
+      }
+      return;
+    }
+    case 'anvil': {
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'room');
+      playFmSine(dc, dc.pitchStart, Math.max(0.04, dc.toneDecay * 0.5), dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
+      return;
+    }
+  }
 };
+
+export const DRUMS: Record<DrumId, Hit> = Object.fromEntries(
+  DRUM_IDS.map((id) => [id, hitWithConfig(id)])
+) as Record<DrumId, Hit>;
 
 /** Hit one drum. */
 export const drum = (
@@ -207,16 +395,25 @@ export const drum = (
 
 /** A rising sweep that lands at `at + dur`: something big is about to happen. */
 export const riser = (at: number, dur: number, vol = 1, bus: Bus = 'sfx', tier?: SfxTier) => {
-  chip.noise({ at, dur: dur + 0.04, vol: 0.5 * vol, filter: 500, sweepTo: 9000, attack: dur, bus, space: bus === 'sfx' ? 'sfxRoom' : 'room', tier });
-  chip.play(INSTRUMENTS.saw, { freq: 110, slideTo: 880, at, dur, vol: 0.5 * vol, bus, space: bus === 'sfx' ? 'sfxRoom' : 'echo', tier });
+  const os = getActiveAudioConfig().drums.oneShots.riser;
+  if (!os.enabled || os.gain <= 0) return;
+  const g = vol * os.gain;
+  chip.noise({ at, dur: dur + 0.04, vol: 0.5 * g, filter: 500, sweepTo: 9000, attack: dur, bus, space: bus === 'sfx' ? 'sfxRoom' : 'room', tier });
+  chip.play(getActiveInstrumentPatch('saw'), { freq: 110, slideTo: 880, at, dur, vol: 0.5 * g, bus, space: bus === 'sfx' ? 'sfxRoom' : 'echo', tier });
 };
 
 /** The opposite: the power drains away. */
 export const downlifter = (at: number, dur: number, vol = 1, bus: Bus = 'sfx', tier?: SfxTier) => {
-  chip.noise({ at, dur, vol: 0.4 * vol, filter: 7000, sweepTo: 250, bus, space: bus === 'sfx' ? 'sfxRoom' : 'room', tier });
-  chip.play({ ...SINE, d: dur }, { freq: 440, slideTo: 55, at, dur, vol: 0.3 * vol, bus, tier });
+  const os = getActiveAudioConfig().drums.oneShots.downlifter;
+  if (!os.enabled || os.gain <= 0) return;
+  const g = vol * os.gain;
+  chip.noise({ at, dur, vol: 0.4 * g, filter: 7000, sweepTo: 250, bus, space: bus === 'sfx' ? 'sfxRoom' : 'room', tier });
+  chip.play({ ...SINE, d: dur }, { freq: 440, slideTo: 55, at, dur, vol: 0.3 * g, bus, tier });
 };
 
 /** A sub-bass drop under a huge hit. */
-export const subDrop = (at: number, vol = 1, bus: Bus = 'sfx', tier?: SfxTier) =>
-  chip.play({ ...WARM_BASS, d: 0.7 }, { freq: 110, slideTo: 30, at, dur: 0.7, vol: 0.85 * vol, bus, space: 'dry', tier });
+export const subDrop = (at: number, vol = 1, bus: Bus = 'sfx', tier?: SfxTier) => {
+  const os = getActiveAudioConfig().drums.oneShots.subDrop;
+  if (!os.enabled || os.gain <= 0) return;
+  chip.play({ ...WARM_BASS, d: 0.7 }, { freq: 110, slideTo: 30, at, dur: 0.7, vol: 0.85 * vol * os.gain, bus, space: 'dry', tier });
+};

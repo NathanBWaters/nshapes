@@ -17,6 +17,7 @@
  * Armory weapon has a voice and no two weapons or evolutions sound the same.
  */
 import type { DrumId, InstrumentId } from './instruments';
+import { getActiveAudioConfig, type WeaponVoiceConfig } from './config';
 import { hashOf, type ModeName } from './theory';
 
 export interface WeaponVoice {
@@ -167,6 +168,39 @@ export const weaponVoice = (id: string): WeaponVoice => {
   const voice = fallbackVoice(id);
   made.set(id, voice);
   return voice;
+};
+
+/** Resolve live weapon voice & enable/gain flags from AudioConfig (fallback to `weaponVoice(id)`). */
+export const activeWeaponVoice = (
+  id: string
+): WeaponVoice & Pick<WeaponVoiceConfig, 'enabled' | 'riffEnabled' | 'stingEnabled' | 'drumEnabled' | 'gain'> => {
+  const cfg = getActiveAudioConfig().weapons[id];
+  if (cfg) {
+    return {
+      inst: cfg.inst,
+      octave: cfg.octave,
+      riff: cfg.riff,
+      beat: cfg.drum || cfg.drum2 ? cfg.beat : undefined,
+      drum: cfg.drum || undefined,
+      drum2: cfg.drum2 || undefined,
+      pan: cfg.pan,
+      why: cfg.why,
+      enabled: cfg.enabled,
+      riffEnabled: cfg.riffEnabled,
+      stingEnabled: cfg.stingEnabled,
+      drumEnabled: cfg.drumEnabled,
+      gain: cfg.gain,
+    };
+  }
+  const v = weaponVoice(id);
+  return {
+    ...v,
+    enabled: true,
+    riffEnabled: true,
+    stingEnabled: true,
+    drumEnabled: true,
+    gain: 1,
+  };
 };
 
 /** The notes of a riff, in order: [step, start (0–15), length in steps]. */
