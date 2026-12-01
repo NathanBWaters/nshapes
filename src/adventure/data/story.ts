@@ -65,9 +65,9 @@ export const STORY_CRITTER_LEVELS = STORY_RAIDER_LEVELS;
 export const STORY_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Sly Fox',
   'Corgi',
-  'Badger',
+  'Panda',
   'Emperor Penguin',
-  'Pelican',
+  'Axolotl',
 ] as const;
 
 /** Raider story callbacks acknowledging the cold-open abduction & stolen Golden Keys ([OB-19]). */

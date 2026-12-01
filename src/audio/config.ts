@@ -593,7 +593,8 @@ export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AU
     out.fighters.cooldownMs = int(f.cooldownMs, out.fighters.cooldownMs, 0, 10000);
     if (isRecord(f.voices)) {
       for (const id of Object.keys(out.fighters.voices) as FighterVoiceId[]) {
-        const fv = f.voices[id];
+        const legacyKey = id === 'Panda' ? 'Badger' : id === 'Axolotl' ? 'Pelican' : undefined;
+        const fv = f.voices[id] ?? (legacyKey ? f.voices[legacyKey] : undefined);
         const fb = out.fighters.voices[id];
         if (isRecord(fv)) {
           const sec =

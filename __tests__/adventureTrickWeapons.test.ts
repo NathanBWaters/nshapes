@@ -245,7 +245,7 @@ describe('Encore Mask', () => {
     const evo = getWeaponEvolution('blast-powder:cluster-charge')!;
     const save = {
       ...createMaxedSave(),
-      selectedFighter: 'Pelican' as const,
+      selectedFighter: 'Axolotl' as const,
       charms: ['blast-powder', 'encore-mask'],
       equippedEvolutions: { 'blast-powder': evo.id, 'encore-mask': 'encore-mask:standing-ovation' },
       skillNodes: {},

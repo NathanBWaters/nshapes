@@ -486,7 +486,7 @@ const buildSimulatedPostHogCohort = (
       logit -= 0.55;
       logDpm -= 0.22;
     }
-    if (fighter === 'Pelican') logit += 0.35;
+    if (fighter === 'Axolotl') logit += 0.35;
     const winProb = 1 / (1 + Math.exp(-logit));
     const won = rng() < winProb;
     const dpm = Math.round(Math.exp(logDpm + (rng() - 0.5) * 0.35));

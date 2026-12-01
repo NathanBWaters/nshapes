@@ -337,14 +337,14 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       expect(s.hearts).toBe(2);
       expect(s.maxHearts).toBe(4);
 
-      s = runReducer(s, { type: 'COOP_RECEIVE_GIFT', gift: 'heal', fromName: 'Pelican' });
+      s = runReducer(s, { type: 'COOP_RECEIVE_GIFT', gift: 'heal', fromName: 'Axolotl' });
       expect(s.hearts).toBe(3);
       expect(s.events.some(e => e.type === 'heal' && e.amount === 1)).toBe(true);
 
-      s = runReducer(s, { type: 'COOP_RECEIVE_GIFT', gift: 'heal', fromName: 'Pelican' });
+      s = runReducer(s, { type: 'COOP_RECEIVE_GIFT', gift: 'heal', fromName: 'Axolotl' });
       expect(s.hearts).toBe(4);
       // Capped at maxHearts
-      s = runReducer(s, { type: 'COOP_RECEIVE_GIFT', gift: 'heal', fromName: 'Pelican' });
+      s = runReducer(s, { type: 'COOP_RECEIVE_GIFT', gift: 'heal', fromName: 'Axolotl' });
       expect(s.hearts).toBe(4);
     });
 

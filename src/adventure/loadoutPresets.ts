@@ -7,6 +7,7 @@
  *  - Re-exports `autoBuildLoadout` and `filterAndSortArmory` from `loadout.ts`.
  */
 import type { CharacterName } from '@/types';
+import { migrateCharacterName } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
 import {
   autoBuildLoadout,
@@ -84,7 +85,7 @@ export const loadLoadoutPresets = (): (LoadoutPreset | null)[] => {
         out[i] = {
           slot: i as 0 | 1 | 2,
           name: item.name,
-          fighter: item.fighter,
+          fighter: migrateCharacterName(item.fighter),
           charms: [...item.charms],
           savedAt: typeof item.savedAt === 'number' && Number.isFinite(item.savedAt) ? item.savedAt : 0,
           ...(equippedEvolutions ? { equippedEvolutions } : {}),
@@ -141,8 +142,9 @@ export const clearLoadoutPreset = (slot: 0 | 1 | 2): (LoadoutPreset | null)[] =>
 
 /** Apply a saved preset safely against the player's currently unlocked inventory, evolutions, and slot limits. */
 export const applyLoadoutPreset = (save: AdventureSave, preset: LoadoutPreset): AdventureSave => {
-  const fighter = save.unlockedFighters.includes(preset.fighter)
-    ? preset.fighter
+  const presetFighter = migrateCharacterName(preset.fighter, save.selectedFighter);
+  const fighter = save.unlockedFighters.includes(presetFighter)
+    ? presetFighter
     : save.selectedFighter;
   const maxCharms = charmSlotsOf(save);
   const ownedSet = new Set(save.armory);

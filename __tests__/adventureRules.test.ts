@@ -35,8 +35,8 @@ const damageOf = (s: RunState, set?: Card[]) => {
 const hurtBy = (s: RunState, n: number): RunState => ({ ...s, hearts: s.hearts! - n });
 
 describe('rule interpreter', () => {
-  // Pelican: no passive touches Set damage; elevated base Set = 6 dmg (3 cards × 2)
-  const base = () => startFight({ save: { selectedFighter: 'Pelican' }, features: ['hearts', 'gear'] });
+  // Axolotl: no passive touches Set damage; elevated base Set = 6 dmg (3 cards × 2)
+  const base = () => startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] });
 
   it('a trigger fires its effects (and shows its callout)', () => {
     const s = withWeapons(base(), relic([{ trigger: { on: 'set' }, effects: [{ do: 'damage', amount: 5 }], callout: 'Zap!' }]));
@@ -183,7 +183,7 @@ describe('rule interpreter', () => {
 
   it('charged cards hit harder but are not power cards (power-card effects cannot feed on a board-wide boost)', () => {
     let s = withWeapons(
-      startFight({ save: { selectedFighter: 'Pelican' }, features: ['hearts', 'gear'] }),
+      startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
       relic([{ trigger: { on: 'set' }, effects: [{ do: 'empowerBoard', amount: 2 }] }]),
       relic([{ trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'damage', amount: 1 }] }], undefined, 'b')
     );
@@ -309,7 +309,7 @@ describe('per-weapon timed evolutions in combat', () => {
   const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
   const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
   const armedSave = {
-    selectedFighter: 'Pelican' as const,
+    selectedFighter: 'Axolotl' as const,
     armory: ['blast-powder', 'flint-spark'],
     charms: ['blast-powder', 'flint-spark'],
     unlockedWeaponEvolutions: [evoA.id, evoB.id],
@@ -333,7 +333,7 @@ describe('per-weapon timed evolutions in combat', () => {
     const napalm = getWeaponEvolution('blast-powder:napalm-payload')!;
     let s = startFight({
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['blast-powder'],
         charms: ['blast-powder'],
         unlockedWeaponEvolutions: [napalm.id],
@@ -358,7 +358,7 @@ describe('per-weapon timed evolutions in combat', () => {
     const napalm = getWeaponEvolution('blast-powder:napalm-payload')!;
     let s = startFight({
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['blast-powder'],
         charms: ['blast-powder'],
         unlockedWeaponEvolutions: [napalm.id],
@@ -531,7 +531,7 @@ describe('board deadlock guard', () => {
 describe('unified add-then-multiply damage math', () => {
   const base = () =>
     startFight({
-      save: { selectedFighter: 'Pelican' },
+      save: { selectedFighter: 'Axolotl' },
       level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
       features: ['hearts', 'gear'],
     });
@@ -558,7 +558,7 @@ describe('unified add-then-multiply damage math', () => {
 
   it('folds elevated Purity Chain (+7 at chain 3) and Snare Defused (+8) into flat BEFORE multiplying', () => {
     let s = startFight({
-      save: { selectedFighter: 'Pelican' },
+      save: { selectedFighter: 'Axolotl' },
       level: testLevel({
         rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 },
         foes: [{ name: 'Dummy', hp: 500 }],
@@ -661,7 +661,7 @@ describe('unified add-then-multiply damage math', () => {
 describe('core engine bug fixes', () => {
   const base = () =>
     startFight({
-      save: { selectedFighter: 'Pelican' },
+      save: { selectedFighter: 'Axolotl' },
       level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
       features: ['hearts', 'gear', 'hints'],
     });
@@ -780,7 +780,7 @@ describe('core engine bug fixes', () => {
 describe('Wave 2 rule verbs & conditions', () => {
   const base = () =>
     startFight({
-      save: { selectedFighter: 'Pelican' },
+      save: { selectedFighter: 'Axolotl' },
       level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
       features: ['hearts', 'gear', 'hints'],
     });
@@ -847,7 +847,7 @@ describe('Wave 2 rule verbs & conditions', () => {
     const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
     let s2 = startFight({
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['blast-powder', 'flint-spark'],
         charms: ['blast-powder', 'flint-spark'],
         unlockedWeaponEvolutions: [evoA.id, evoB.id],
@@ -886,7 +886,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
     let s = startFight({
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['blast-powder', 'flint-spark'],
         charms: ['blast-powder', 'flint-spark'],
         unlockedWeaponEvolutions: [evoA.id, evoB.id],
@@ -951,7 +951,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
 
     let s = withWeapons(
       startFight({
-        save: { selectedFighter: 'Badger' },
+        save: { selectedFighter: 'Panda' },
         level: dummyLevel({ rules: { hearts: 4, startingGraces: 2, timer: 120, boardSize: 12 } }),
         features: ['hearts', 'gear', 'graces'],
       }),
@@ -988,19 +988,19 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(runReducer(oneHeart, { type: 'SACRIFICE', cardIds: [] })).toBe(oneHeart);
   });
 
-  it('[GP-06] Badger mistake-farm nodes only detonate on grudgeRelease and setup mistake nodes cap at once per Set', () => {
-    const badgerNodes = ['badger-0-2', 'badger-0-4', 'badger-0-8', 'badger-0-10', 'badger-1-10', 'badger-cap-1', 'badger-cap-2'];
+  it('[GP-06] Panda mistake-farm nodes only detonate on grudgeRelease and setup mistake nodes cap at once per Set', () => {
+    const pandaNodes = ['panda-0-2', 'panda-0-4', 'panda-0-8', 'panda-0-10', 'panda-1-10', 'panda-cap-1', 'panda-cap-2'];
     let s = startFight({
       save: {
-        selectedFighter: 'Badger',
-        skillNodes: { Badger: [...badgerNodes, 'badger-0-7', 'badger-1-2', 'badger-0-9'] },
+        selectedFighter: 'Panda',
+        skillNodes: { Panda: [...pandaNodes, 'panda-0-7', 'panda-1-2', 'panda-0-9'] },
       },
       level: dummyLevel({ rules: { hearts: 5, startingHints: 0, timer: 120, boardSize: 12 } }),
       features: ['hearts', 'gear', 'coins', 'hints'],
     });
     const hp0 = s.foeHp;
 
-    // 1st mistake: grudgeRelease nodes stay dormant; setup nodes (badger-0-7 hint, badger-1-2 2¢, badger-0-9 +8 & ×1.3) fire ONCE!
+    // 1st mistake: grudgeRelease nodes stay dormant; setup nodes (panda-0-7 hint, panda-1-2 2¢, panda-0-9 +8 & ×1.3) fire ONCE!
     s = miss(s);
     expect(hp0 - s.foeHp).toBe(8);
     expect(s.passive.grudge).toBe(1);
@@ -1032,7 +1032,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(BOMB_DEFUSE_CLUTCH_DAMAGE).toBe(24);
     const runBomb = (remainingSec: number) => {
       let s = startFight({
-        save: { selectedFighter: 'Pelican', charms: [], armory: [] },
+        save: { selectedFighter: 'Axolotl', charms: [], armory: [] },
         level: dummyLevel({ rules: { hazards: { timeBombs: { every: 99, seconds: 20 } }, boardSize: 12, timer: 120 } }),
         features: ['hearts', 'gear'],
       });
@@ -1083,7 +1083,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
       }
     }
 
-    const nonExploders = new Set(['Sly Fox', 'Emperor Penguin', 'Corgi', 'Pelican']);
+    const nonExploders = new Set(['Sly Fox', 'Emperor Penguin', 'Corgi', 'Axolotl']);
     for (const node of SKILL_NODES.filter(n => nonExploders.has(n.fighter))) {
       for (const r of node.rules ?? []) {
         for (const e of r.effects) {
@@ -1119,7 +1119,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
   });
 
   it('normalizes and caps Synergy-scaled rule damage (Set vs high-frequency collateral) to prevent quadratic blowouts', () => {
-    const clean = () => startFight({ save: { selectedFighter: 'Pelican' }, level: dummyLevel(), features: ['hearts', 'gear'] });
+    const clean = () => startFight({ save: { selectedFighter: 'Axolotl' }, level: dummyLevel(), features: ['hearts', 'gear'] });
     // Set trigger with huge coins (250): coins/5 -> capped at SET_SYNERGY_STEP_CAP (14) & SET_SYNERGY_DAMAGE_CAP (20)
     let sSet = withWeapons(
       clean(),

@@ -94,7 +94,7 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   deep_freeze: { name: 'Deep Freeze', icon: 'lorc/snowflake-1' },
   zoomies: { name: 'Zoomies', icon: 'delapouite/jumping-dog' },
   fetch: { name: 'Fetch', icon: 'delapouite/sitting-dog' },
-  big_scoop: { name: 'Big Scoop', icon: 'delapouite/eating-pelican' },
+  big_scoop: { name: 'Big Scoop', icon: 'caro-asercion/axolotl' },
   keen_eye: { name: 'Keen Eye', icon: 'lorc/light-bulb' },
 };
 

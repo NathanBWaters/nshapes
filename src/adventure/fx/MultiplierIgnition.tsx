@@ -545,7 +545,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     }
   }
 
-  // Missing-heart / baseline Scrappy passive (Orange Tabby) & stored Grudge (Badger)
+  // Missing-heart / baseline Scrappy passive (Orange Tabby) & stored Grudge (Panda)
   if (run.passives.includes('scrappy') && run.hearts !== null && run.maxHearts !== null) {
     const missing = Math.max(0, run.maxHearts - run.hearts);
     const scrappyTuning = PASSIVE_TUNING.scrappy as Record<string, number>;

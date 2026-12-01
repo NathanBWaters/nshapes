@@ -1,9 +1,11 @@
 /**
  * Free Wardrobe Persistence & Loadout Helpers for NShapes.
  *
- * Every character, hat, eyewear, outfit, cape, prop, colorway, and emote is 100%
- * unlocked and free to equip. Per-character loadouts persist via MMKV (`storage`)
- * so styled critters survive page reloads and appear across all modes.
+ * Every character, hat, eyewear, neckwear, outfit, cape, prop, colorway,
+ * eye style, and emote is 100% unlocked and free to equip. Per-character
+ * loadouts persist via MMKV (`storage`) so styled critters survive reloads
+ * and appear across all modes, with automatic legacy migration for
+ * `'badger'` -> `'panda'` and `'pelican'` -> `'axolotl'`.
  *
  * Guardrails:
  * - Zero PostHog / analytics calls on equip or browse (1-wide-event-per-fight rule).
@@ -12,21 +14,25 @@
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
 import { getCosmeticById, resolveCosmeticColors } from './cosmetics';
+import { isValidEyeStyleId } from './emotions';
 import { resolveRigCharacterId } from './mannequin';
 import {
   COSMETIC_SLOTS,
+  EYE_STYLE_IDS,
   RIG_CHARACTER_IDS,
   type CharacterWardrobeMap,
   type CosmeticColorSet,
   type CosmeticItemDef,
   type CosmeticSlot,
   type EmoteDef,
+  type EyeStyleDef,
+  type EyeStyleSelection,
   type RigCharacterId,
   type WardrobeLoadout,
 } from './types';
 
 export const WARDROBE_STORAGE_KEY = 'nshapes_wardrobe_v1';
-const WARDROBE_STORAGE_VERSION = 1;
+const WARDROBE_STORAGE_VERSION = 2;
 
 interface PersistedWardrobePayload {
   version: number;
@@ -41,9 +47,11 @@ export function createEmptyLoadout(): WardrobeLoadout {
   return {
     hat: null,
     eyewear: null,
+    neck: null,
     outfit: null,
     cape: null,
     prop: null,
+    eyeStyle: 'default',
     swatches: {},
     favoriteEmoteId: null,
   };
@@ -53,10 +61,10 @@ export function createDefaultWardrobeMap(): CharacterWardrobeMap {
   return {
     orange_tabby: createEmptyLoadout(),
     sly_fox: createEmptyLoadout(),
-    badger: createEmptyLoadout(),
+    panda: createEmptyLoadout(),
     emperor_penguin: createEmptyLoadout(),
     corgi: createEmptyLoadout(),
-    pelican: createEmptyLoadout(),
+    axolotl: createEmptyLoadout(),
   };
 }
 
@@ -64,6 +72,13 @@ function cleanId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   return trimmed.length > 0 && trimmed.length <= 64 ? trimmed : null;
+}
+
+export function cleanEyeStyle(raw: unknown): EyeStyleSelection {
+  if (typeof raw !== 'string') return 'default';
+  const trimmed = raw.trim();
+  if (trimmed === 'default' || trimmed.length === 0) return 'default';
+  return isValidEyeStyleId(trimmed) ? trimmed : 'default';
 }
 
 export function normalizeLoadout(raw: unknown): WardrobeLoadout {
@@ -75,6 +90,7 @@ export function normalizeLoadout(raw: unknown): WardrobeLoadout {
   for (const slot of COSMETIC_SLOTS) {
     base[slot] = cleanId(obj[slot]);
   }
+  base.eyeStyle = cleanEyeStyle(obj.eyeStyle);
   const rawSwatches = obj.swatches;
   if (rawSwatches && typeof rawSwatches === 'object' && !Array.isArray(rawSwatches)) {
     const cleanSwatches: Partial<Record<CosmeticSlot, string>> = {};
@@ -90,6 +106,14 @@ export function normalizeLoadout(raw: unknown): WardrobeLoadout {
   return base;
 }
 
+function isLoadoutEmpty(loadout: WardrobeLoadout): boolean {
+  return (
+    countEquippedCosmetics(loadout) === 0 &&
+    cleanEyeStyle(loadout.eyeStyle) === 'default' &&
+    !loadout.favoriteEmoteId
+  );
+}
+
 function cloneMap(map: CharacterWardrobeMap): CharacterWardrobeMap {
   const next = createDefaultWardrobeMap();
   for (const id of RIG_CHARACTER_IDS) {
@@ -97,9 +121,11 @@ function cloneMap(map: CharacterWardrobeMap): CharacterWardrobeMap {
     next[id] = {
       hat: src.hat ?? null,
       eyewear: src.eyewear ?? null,
+      neck: src.neck ?? null,
       outfit: src.outfit ?? null,
       cape: src.cape ?? null,
       prop: src.prop ?? null,
+      eyeStyle: cleanEyeStyle(src.eyeStyle),
       swatches: { ...(src.swatches ?? {}) },
       favoriteEmoteId: src.favoriteEmoteId ?? null,
     };
@@ -178,11 +204,27 @@ export function loadWardrobeMap(): CharacterWardrobeMap {
       parsed.loadouts && typeof parsed.loadouts === 'object'
         ? (parsed.loadouts as Record<string, unknown>)
         : parsed;
+
+    // Pass 1: Read canonical Phase 2 character IDs directly
     for (const id of RIG_CHARACTER_IDS) {
-      if (source[id]) {
+      if (source[id] && typeof source[id] === 'object' && !Array.isArray(source[id])) {
         fallback[id] = normalizeLoadout(source[id]);
       }
     }
+
+    // Pass 2: Automatically migrate legacy keys ('badger' -> 'panda', 'pelican' -> 'axolotl', etc.)
+    // Canonical non-empty loadouts always take priority if both exist.
+    for (const [rawKey, rawVal] of Object.entries(source)) {
+      if (!rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) continue;
+      if ((RIG_CHARACTER_IDS as readonly string[]).includes(rawKey)) continue;
+      const migratedId = resolveRigCharacterId(rawKey);
+      if (!migratedId) continue;
+      const candidate = normalizeLoadout(rawVal);
+      if (isLoadoutEmpty(fallback[migratedId]) && !isLoadoutEmpty(candidate)) {
+        fallback[migratedId] = candidate;
+      }
+    }
+
     return fallback;
   } catch {
     return fallback;
@@ -251,6 +293,18 @@ export function setCosmeticSwatchInMap(
   return next;
 }
 
+export function setEyeStyleInMap(
+  map: CharacterWardrobeMap,
+  characterId: RigCharacterId,
+  eyeStyle: EyeStyleSelection | null
+): CharacterWardrobeMap {
+  const next = cloneMap(map);
+  const current = next[characterId] ?? createEmptyLoadout();
+  current.eyeStyle = cleanEyeStyle(eyeStyle);
+  next[characterId] = current;
+  return next;
+}
+
 export function setFavoriteEmoteInMap(
   map: CharacterWardrobeMap,
   characterId: RigCharacterId,
@@ -281,6 +335,11 @@ export function countEquippedCosmetics(loadout?: WardrobeLoadout | null): number
   return count;
 }
 
+export function hasCustomWardrobeStyle(loadout?: WardrobeLoadout | null): boolean {
+  if (!loadout) return false;
+  return countEquippedCosmetics(loadout) > 0 || cleanEyeStyle(loadout.eyeStyle) !== 'default';
+}
+
 export function areLoadoutsEqual(
   a?: WardrobeLoadout | null,
   b?: WardrobeLoadout | null
@@ -291,17 +350,20 @@ export function areLoadoutsEqual(
     if ((na[slot] ?? null) !== (nb[slot] ?? null)) return false;
     if ((na.swatches?.[slot] ?? null) !== (nb.swatches?.[slot] ?? null)) return false;
   }
+  if (cleanEyeStyle(na.eyeStyle) !== cleanEyeStyle(nb.eyeStyle)) return false;
   return (na.favoriteEmoteId ?? null) === (nb.favoriteEmoteId ?? null);
 }
 
 /**
- * Generates a playful, non-empty "Surprise Me!" random loadout from the free catalog.
+ * Generates a playful, non-empty "Surprise Me!" random loadout from the free catalog,
+ * including hats, eyewear, neckwear, outfits, capes, props, color swatches, and eye styles.
  * Deterministic when passed a seeded `rng` function.
  */
 export function randomizeLoadoutForCharacter(
   catalog: {
     bySlot: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>>;
     emotes?: readonly EmoteDef[];
+    eyeStyles?: readonly EyeStyleDef[];
   },
   rng: () => number = Math.random
 ): WardrobeLoadout {
@@ -316,10 +378,11 @@ export function randomizeLoadoutForCharacter(
 
   const slotChance: Record<CosmeticSlot, number> = {
     hat: 1.0,
-    eyewear: 0.85,
-    outfit: 0.9,
-    cape: 0.65,
-    prop: 0.7,
+    eyewear: 0.72,
+    neck: 0.85,
+    outfit: 0.82,
+    cape: 0.55,
+    prop: 0.65,
   };
 
   for (const slot of COSMETIC_SLOTS) {
@@ -349,6 +412,17 @@ export function randomizeLoadoutForCharacter(
     }
   }
 
+  // Playfully swap eye style ~45% of the time; otherwise keep signature species eyes
+  if (rng() < 0.45) {
+    const eyePool =
+      catalog.eyeStyles && catalog.eyeStyles.length > 0
+        ? catalog.eyeStyles.map((e) => e.id)
+        : EYE_STYLE_IDS;
+    loadout.eyeStyle = pick(eyePool) ?? 'default';
+  } else {
+    loadout.eyeStyle = 'default';
+  }
+
   loadout.swatches = swatches;
   if (catalog.emotes && catalog.emotes.length > 0) {
     loadout.favoriteEmoteId = pick(catalog.emotes)?.id ?? null;
@@ -360,7 +434,9 @@ export function randomizeLoadoutForCharacter(
 /* Lightweight Co-Op Wire Serialization                                       */
 /* -------------------------------------------------------------------------- */
 
-export type CoopWardrobeWirePayload = Partial<Record<CosmeticSlot, string>>;
+export type CoopWardrobeWirePayload = Partial<Record<CosmeticSlot, string>> & {
+  eyeStyle?: EyeStyleSelection;
+};
 
 export function serializeLoadoutForCoop(
   loadout?: WardrobeLoadout | null
@@ -371,27 +447,33 @@ export function serializeLoadoutForCoop(
     const id = cleanId(loadout[slot]);
     if (id) out[slot] = id;
   }
+  const eyeStyle = cleanEyeStyle(loadout.eyeStyle);
+  if (eyeStyle !== 'default') {
+    out.eyeStyle = eyeStyle;
+  }
   return out;
 }
 
 export function parseCoopLoadout(raw: unknown): WardrobeLoadout | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const normalized = normalizeLoadout(raw);
-  return countEquippedCosmetics(normalized) > 0 ? normalized : null;
+  return hasCustomWardrobeStyle(normalized) ? normalized : null;
 }
 
 /**
- * Resolves a persisted `WardrobeLoadout` (IDs + optional swatch IDs) into
- * `SkeletalRigRenderer`-ready `equipped` defs and `colorOverrides`.
+ * Resolves a persisted `WardrobeLoadout` (IDs + optional swatch IDs + eyeStyle) into
+ * `SkeletalRigRenderer`-ready `equipped` defs, `colorOverrides`, and `eyeStyle`.
  */
 export function resolveLoadoutForRenderer(loadout?: WardrobeLoadout | null): {
   equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
   colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
+  eyeStyle: EyeStyleSelection;
 } {
   const equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>> = {};
   const colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>> = {};
+  const eyeStyle = cleanEyeStyle(loadout?.eyeStyle);
   if (!loadout) {
-    return { equipped, colorOverrides };
+    return { equipped, colorOverrides, eyeStyle };
   }
   for (const slot of COSMETIC_SLOTS) {
     const item = getCosmeticById(loadout[slot]);
@@ -405,7 +487,7 @@ export function resolveLoadoutForRenderer(loadout?: WardrobeLoadout | null): {
       equipped[slot] = null;
     }
   }
-  return { equipped, colorOverrides };
+  return { equipped, colorOverrides, eyeStyle };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -453,6 +535,18 @@ export const WardrobeStorage = {
     const current = loadWardrobeMap();
     if (!id) return current;
     const next = setCosmeticSwatchInMap(current, id, slot, swatchId);
+    saveWardrobeMap(next);
+    return next;
+  },
+
+  setEyeStyle: (
+    character: CharacterName | RigCharacterId | string,
+    eyeStyle: EyeStyleSelection | null
+  ): CharacterWardrobeMap => {
+    const id = toRigId(character);
+    const current = loadWardrobeMap();
+    if (!id) return current;
+    const next = setEyeStyleInMap(current, id, eyeStyle);
     saveWardrobeMap(next);
     return next;
   },

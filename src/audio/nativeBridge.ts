@@ -617,17 +617,18 @@ class NativeAudioBridge {
   fighterCall(fighter: string, kind: 'cheer' | 'hurt' | 'signature'): void {
     const fcfg = getActiveAudioConfig().fighters;
     if (!fcfg.enabled) return;
-    const fv = (fcfg.voices as Record<string, { enabled: boolean; gain: number }>)[fighter];
+    const canonical = fighter === 'Badger' ? 'Panda' : fighter === 'Pelican' ? 'Axolotl' : fighter;
+    const fv = (fcfg.voices as Record<string, { enabled: boolean; gain: number }>)[canonical];
     if (fv && (!fv.enabled || fv.gain <= 0)) return;
     const map: Record<string, NativeCueKey> = {
       'Orange Tabby': 'sting-wind',
       'Sly Fox': 'sting-pluck',
-      Badger: 'sting-brass',
+      Panda: 'sting-brass',
       'Emperor Penguin': 'sting-bell',
       Corgi: 'sting-mallet',
-      Pelican: 'select-2',
+      Axolotl: 'select-2',
     };
-    const key = map[fighter] ?? 'sting-mallet';
+    const key = map[canonical] ?? 'sting-mallet';
     this.playCueKey(key, 0, (kind === 'hurt' ? 0.62 : 0.72) * (fv?.gain ?? 1));
   }
 

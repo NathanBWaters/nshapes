@@ -556,7 +556,7 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     expect(loaded.coins).toBe(888);
     expect(loaded.stars['1-1']).toBe(3);
     expect(loaded.stars['1-2']).toBe(2);
-    expect(loaded.selectedFighter).toBe('Badger');
+    expect(loaded.selectedFighter).toBe('Panda');
     // Untouched raw backup saved in BACKUP_KEY
     expect(mem.get(ADVENTURE_BACKUP_KEY)).toBe(rawFuture);
     // Primary KEY was NEVER overwritten or downgraded!
@@ -699,6 +699,42 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     expect(applied.charms).toEqual(['blast-powder', 'flint-spark']);
     expect(applied.equippedEvolutions['blast-powder']).toBe('blast-powder:napalm-payload');
     expect(applied.equippedEvolutions['flint-spark']).toBe('flint-spark:cinder-trail'); // locked hellfire-corona ignored
+  });
+
+  it('migrates legacy Badger -> Panda and Pelican -> Axolotl Adventure saves seamlessly without data loss', () => {
+    const legacySave = {
+      ...createNewSave(),
+      version: 1,
+      stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 3 },
+      selectedFighter: 'Badger',
+      unlockedFighters: ['Orange Tabby', 'Badger', 'Pelican'],
+      skillNodes: {
+        Badger: ['badger-0-1', 'badger-0-2'],
+        Pelican: ['pelican-0-2'],
+      },
+      claimedMapKeys: {
+        'key-1': 'Pelican',
+        'key-3': 'Badger',
+      },
+      seenCoachMarks: ['passives_Badger', 'passives_Pelican'],
+      bountyStats: {
+        fighterWins: { Badger: 4, Panda: 2, Pelican: 5 },
+      },
+    };
+    mem.set(ADVENTURE_SAVE_KEY, JSON.stringify(legacySave));
+
+    const loaded = loadAdventureSave();
+    expect(loaded.selectedFighter).toBe('Panda');
+    expect(loaded.unlockedFighters).toEqual(expect.arrayContaining(['Orange Tabby', 'Panda', 'Axolotl']));
+    expect(loaded.unlockedFighters).not.toContain('Badger');
+    expect(loaded.unlockedFighters).not.toContain('Pelican');
+    expect(loaded.skillNodes.Panda).toEqual(expect.arrayContaining(['panda-0-1', 'panda-0-2']));
+    expect(loaded.skillNodes.Axolotl).toEqual(expect.arrayContaining(['axolotl-0-2']));
+    expect(loaded.claimedMapKeys['key-1']).toBe('Axolotl');
+    expect(loaded.claimedMapKeys['key-3']).toBe('Panda');
+    expect(loaded.seenCoachMarks).toEqual(expect.arrayContaining(['passives_Panda', 'passives_Axolotl']));
+    expect(loaded.bountyStats?.fighterWins?.Panda).toBe(6);
+    expect(loaded.bountyStats?.fighterWins?.Axolotl).toBe(5);
   });
 });
 

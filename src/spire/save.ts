@@ -7,6 +7,11 @@
  * through `mergeDiscoveredEvolutions` in `src/adventure/save.ts`.
  */
 import { storage } from '@/utils/storage';
+import {
+  migrateCharacterName,
+  migrateFighterNumberRecord,
+  migrateSkillNodeIdList,
+} from '@/utils/fighterMigration';
 import { mergeDiscoveredEvolutions } from '@/adventure/save';
 import { diffUtcDays, isValidDateKey } from '@/adventure/dailySeed';
 import { MAX_ASCENSION } from './data/ascensions';
@@ -49,7 +54,10 @@ export const hydrateSpireMeta = (parsed: unknown): SpireMeta | null => {
   if (typeof ver !== 'number' || !Number.isFinite(ver) || ver < 1) return null;
   const defaults = createInitialSpireMeta();
   const fighterWins = isRecord(parsed.fighterWins)
-    ? (parsed.fighterWins as SpireMeta['fighterWins'])
+    ? migrateFighterNumberRecord<SpireMeta['fighterWins']>(
+        parsed.fighterWins as Record<string, number | undefined>,
+        'sum'
+      )
     : defaults.fighterWins;
   const completedDailyDates = Array.isArray(parsed.completedDailyDates)
     ? parsed.completedDailyDates.filter((d): d is string => typeof d === 'string' && isValidDateKey(d))
@@ -170,8 +178,18 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
         } = parsed.reward as typeof parsed.reward & { arcanaOptions?: unknown; arcanaClaimed?: unknown };
         void _legacyArcanaOptions;
         void _legacyArcanaClaimed;
-        return rewardRest;
+        return {
+          ...rewardRest,
+          skillOptions: migrateSkillNodeIdList(rewardRest.skillOptions),
+        };
       })()
+    : null;
+
+  const campfire = parsed.campfire
+    ? {
+        ...parsed.campfire,
+        skillOptions: migrateSkillNodeIdList(parsed.campfire.skillOptions),
+      }
     : null;
 
   const treasure = parsed.treasure
@@ -193,7 +211,12 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
         } = parsed.event as typeof parsed.event & { offeredArcana?: unknown; pendingArcanaOffer?: unknown };
         void _legacyOfferedArcana;
         void _legacyPendingArcanaOffer;
-        return eventRest;
+        return {
+          ...eventRest,
+          ...(eventRest.pendingSkillOptions
+            ? { pendingSkillOptions: migrateSkillNodeIdList(eventRest.pendingSkillOptions) }
+            : {}),
+        };
       })()
     : null;
 
@@ -203,10 +226,13 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
   const seenEnemies = Array.isArray(parsed.seenEnemies) ? parsed.seenEnemies : [];
   const run: SpireRun = {
     ...(parsedRest as SpireRun),
+    fighter: migrateCharacterName(parsed.fighter),
+    skillNodes: migrateSkillNodeIdList(parsed.skillNodes),
     upgrades,
     shop,
     lockedShop,
     reward,
+    campfire,
     treasure,
     event,
     seenEvents,

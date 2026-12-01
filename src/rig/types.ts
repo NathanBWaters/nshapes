@@ -1,42 +1,85 @@
 import type React from 'react';
 import type { IconName } from '@/components/Icon';
-import type { CharacterName } from '@/types';
 import type { CreatureHealthState } from '@/utils/creatureAnimations';
 import type { FighterAmbientMood, FighterReactionType } from '@/utils/fighterAnimations';
 import type { HitTier, MassClass } from '@/utils/motion';
 
 /* -------------------------------------------------------------------------- */
-/* Canonical Playable Fighter IDs                                             */
+/* Canonical Playable Fighter IDs (Phase 2 Roster: Panda & Axolotl)           */
 /* -------------------------------------------------------------------------- */
 
 export const RIG_CHARACTER_IDS = [
   'orange_tabby',
   'sly_fox',
-  'badger',
+  'panda',
   'emperor_penguin',
   'corgi',
-  'pelican',
+  'axolotl',
 ] as const;
 
 export type RigCharacterId = (typeof RIG_CHARACTER_IDS)[number];
 
-export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<CharacterName, RigCharacterId>> = {
+export type RigCharacterName =
+  | 'Orange Tabby'
+  | 'Sly Fox'
+  | 'Panda'
+  | 'Emperor Penguin'
+  | 'Corgi'
+  | 'Axolotl';
+
+export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigCharacterId>> = {
   'Orange Tabby': 'orange_tabby',
   'Sly Fox': 'sly_fox',
-  Badger: 'badger',
+  Panda: 'panda',
   'Emperor Penguin': 'emperor_penguin',
   Corgi: 'corgi',
-  Pelican: 'pelican',
+  Axolotl: 'axolotl',
 };
 
-export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, CharacterName>> = {
+export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharacterName>> = {
   orange_tabby: 'Orange Tabby',
   sly_fox: 'Sly Fox',
-  badger: 'Badger',
+  panda: 'Panda',
   emperor_penguin: 'Emperor Penguin',
   corgi: 'Corgi',
-  pelican: 'Pelican',
+  axolotl: 'Axolotl',
 };
+
+/* -------------------------------------------------------------------------- */
+/* Swappable Mashimaro / Mochi Eye Styles (10 Free Styles + 'default')        */
+/* -------------------------------------------------------------------------- */
+
+export const EYE_STYLE_IDS = [
+  'happy_arcs',
+  'chill_lines',
+  'diamond_gleam',
+  'googly_wide',
+  'star_eyes',
+  'spiral_swirl',
+  'plus_cross',
+  'sleepy_lids',
+  'target_rings',
+  'cozy_dots',
+] as const;
+
+export type EyeStyleId = (typeof EYE_STYLE_IDS)[number];
+
+/** Value persisted in `WardrobeLoadout`: `'default'` uses the fighter's signature `defaultEyeStyle`. */
+export type EyeStyleSelection = 'default' | EyeStyleId;
+
+export interface EyeStyleDef {
+  id: EyeStyleId;
+  name: string;
+  tagline: string;
+  /** Valid registered IconName from src/components/Icon.tsx */
+  icon: IconName;
+  /** Whether natural 3-step eyelid blinking runs while resting in this eye style */
+  blinkable: boolean;
+  /** Always 100% free! */
+  free: true;
+}
+
+export type CheekBlushStyle = 'oval' | 'hashes';
 
 /* -------------------------------------------------------------------------- */
 /* Gameplay Emotion & Reaction Taxonomy                                       */
@@ -138,7 +181,7 @@ export interface ResolveRigEmotionInput {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Canonical Skeleton & Parametric Sockets (100x100 ViewBox)                  */
+/* Canonical Front-Facing Mochi Skeleton & Parametric Sockets (100x100)       */
 /* -------------------------------------------------------------------------- */
 
 export interface Point2D {
@@ -146,6 +189,12 @@ export interface Point2D {
   y: number;
 }
 
+/**
+ * Canonical skeletal bones on the unified front-facing mochi mannequin:
+ * - `armBack` / `armFront`: viewer's LEFT arm / viewer's RIGHT arm (symmetric front-facing tucked paws/flippers)
+ * - `legBack` / `legFront`: viewer's LEFT foot / viewer's RIGHT foot
+ * - `earBack` / `earFront`: viewer's LEFT ear (or left gill fronds) / viewer's RIGHT ear (or right gill fronds)
+ */
 export type RigBoneName =
   | 'hips'
   | 'torso'
@@ -159,72 +208,83 @@ export type RigBoneName =
   | 'earFront'
   | 'hatBounce'
   | 'capeSway'
+  | 'neckSway'
   | 'prop';
 
 export type HatEarMode = 'between' | 'front' | 'behind';
 
-export type MouthStyleKind = 'mammal' | 'cat' | 'canine' | 'beak_short' | 'beak_long';
+export type MouthStyleKind =
+  | 'mammal'
+  | 'cat'
+  | 'canine'
+  | 'panda_smile'
+  | 'axolotl_wave'
+  | 'beak_short'
+  | 'beak_long';
 
 export interface EyeSocket {
-  /** Horizontal midpoint between left & right eyes (0..100 space, shifted right for 3/4 view) */
+  /** Horizontal midpoint between left & right eyes (locked ~50 on front-facing mochi mannequin) */
   x: number;
-  /** Vertical eye line (0..100 space) */
+  /** Vertical eye line (locked ~41.5..42.5 across all 6 fighters) */
   y: number;
-  /** Center-to-center distance between left and right eye (e.g. 14 Pelican, 17 Fox, 21 Badger) */
+  /** Center-to-center distance between left and right eye (canonical ~20) */
   eyeSpan: number;
-  /** Left/rear head silhouette X at eye level where eyewear temple arms terminate cleanly */
+  /** Left head silhouette X at eye level where left eyewear temple arm terminates cleanly (~28) */
   templeX: number;
-  /** Optional right/front head edge X for visors/goggles */
+  /** Right head silhouette X at eye level where right eyewear temple arm terminates cleanly (~72) */
   rightTempleX?: number;
   /** Natural eye-line roll angle in degrees (default 0) */
   angle: number;
-  /** Base cartoon eye radius in SVG units (default 4.1) */
+  /** Base cartoon eye radius in SVG units (default 4.3) */
   eyeRadius?: number;
 }
 
 export interface HatSocket {
-  /** Crown center X where hatband sits (0..100 space) */
+  /** Crown center X where hatband sits (locked ~50) */
   x: number;
-  /** Crown Y where hatband meets the top of the head */
+  /** Crown Y where hatband meets top of head (locked ~21..22 for tall-hat headroom) */
   y: number;
-  /** Width of the head across the hatband in SVG units (canonical ref = 30) */
+  /** Width of the head across the hatband in SVG units (canonical ref = 32) */
   bandWidth: number;
-  /** Resting tilt angle in degrees (negative tilts slightly back-left, positive forward-right) */
+  /** Resting tilt angle in degrees (default 0) */
   angle: number;
   /** Layering mode of ears relative to hatBack & hatFront */
   earMode: HatEarMode;
 }
 
 export interface NeckSocket {
+  /** Center X of front neck seam (locked ~50) */
   x: number;
+  /** Vertical neck seam right under head chin (canonical ~57.5) */
   y: number;
+  /** Width across neck seam for bandanas, scarves & collars (canonical ref = 32) */
   width: number;
 }
 
 export interface TorsoSocket {
-  /** Center X of the torso clothing envelope (canonical ref = 50) */
+  /** Center X of the plump pear torso clothing envelope (canonical ref = 50) */
   x: number;
-  /** Center Y of the torso clothing envelope (canonical ref = 69.5) */
+  /** Center Y of the torso clothing envelope (canonical ref = 71.5) */
   y: number;
-  /** Width at chest/belly (canonical ref = 28) */
+  /** Width at plump mid-belly (canonical ref = 44) */
   width: number;
-  /** Height from neck to waist hem (canonical ref = 22) */
+  /** Height from neck seam to lower belly hem (canonical ref = 31) */
   height: number;
 }
 
 export interface HandSocket {
-  /** Grip X inside armFront space */
+  /** Grip X inside armFront (viewer's right arm) space (canonical ~75) */
   x: number;
-  /** Grip Y inside armFront space */
+  /** Grip Y inside armFront space (canonical ~71) */
   y: number;
-  /** Natural grip rotation in degrees */
+  /** Natural grip rotation in degrees (canonical ~12) */
   angle?: number;
 }
 
 export interface BackSocket {
-  /** Upper-back anchor X for capes, wings, backpacks & jetpacks */
+  /** Center-back anchor X for symmetric capes, wings, backpacks & jetpacks (canonical ~50) */
   x: number;
-  /** Upper-back anchor Y */
+  /** Upper-back anchor Y (canonical ~58) */
   y: number;
 }
 
@@ -256,17 +316,40 @@ export type BonePivotOverrides = Partial<BonePivotMap>;
 /* Declarative Vector SVG Spec (Editable in Pure .ts Without JSX!)            */
 /* -------------------------------------------------------------------------- */
 
+export interface RigGradientStop {
+  /** Stop offset in `[0, 1]` (or percentage string such as `'55%'`) */
+  offset: number | string;
+  color: string;
+  opacity?: number;
+}
+
 export interface RigToneGradient {
-  /** Warm upper-left lit tone */
+  /** Warm upper-left lit tone (used for default 4-stop storybook cel ramp when `stops` is omitted) */
   lit: string;
   /** Core storybook mid-tone */
   base: string;
-  /** Cool bottom-right bounce shadow tone */
+  /** Cool/warm cel bounce shadow tone */
   shadow: string;
+  /** Optional custom linear gradient start/end coordinates (defaults to 0.16, 0.06 -> 0.86, 0.94) */
+  x1?: number | string;
+  y1?: number | string;
+  x2?: number | string;
+  y2?: number | string;
+  /** Optional custom multi-stop ramp (e.g. vertical feathered fur fades on Fox ears/paws & Axolotl gills) */
+  stops?: readonly RigGradientStop[];
+}
+
+export interface RigRadialGradient {
+  cx: number | string;
+  cy: number | string;
+  r: number | string;
+  fx?: number | string;
+  fy?: number | string;
+  stops: readonly RigGradientStop[];
 }
 
 /**
- * Semantic fill token resolved against the active character's 2-tone storybook palette
+ * Semantic fill token resolved against the active character's warm muted palette
  * (or any explicit hex color / 'none').
  */
 export type RigFillRef =
@@ -281,8 +364,10 @@ export type RigFillRef =
 
 interface RigShapeCommon {
   fill?: RigFillRef;
-  /** Optional custom 3-stop overhead directional gradient overriding `fill` */
+  /** Optional custom linear gradient overriding `fill` (supports directional `x1..y2` & custom `stops`) */
   gradient?: RigToneGradient;
+  /** Optional radial gradient overriding `fill` (soft feathered blush, crown glow, belly bounce light) */
+  radialGradient?: RigRadialGradient;
   stroke?: RigFillRef;
   strokeWidth?: number;
   opacity?: number;
@@ -304,7 +389,7 @@ export type RigShapeSpec =
   | (RigShapeCommon & { kind: 'star'; cx: number; cy: number; outer: number; inner: number; tips?: number })
   | (RigShapeCommon & { kind: 'sparkle'; cx: number; cy: number; r: number })
   | {
-      /** Warm upper-left sunlit rim highlight stroke (auto-stripped in Silhouette Audit) */
+      /** Warm cream highlight rim/pill (auto-stripped in Silhouette Audit) */
       kind: 'rim';
       d: string;
       stroke?: string;
@@ -344,29 +429,29 @@ export type RigPartContent =
 export interface CharacterPalette {
   /** Warm upper-left sunlit coat/plumage highlight */
   lit: string;
-  /** Core coat/plumage mid-tone */
+  /** Core muted vintage storybook coat/plumage mid-tone */
   base: string;
-  /** Cool bottom-right coat/plumage shadow */
+  /** Soft bottom-right cel shadow tone */
   shadow: string;
-  /** Secondary belly/muzzle/chest sunlit tone */
+  /** Secondary cream belly/muzzle/chest highlight */
   secondaryLit: string;
-  /** Secondary belly/muzzle/chest base tone */
+  /** Secondary cream belly/muzzle/chest base tone */
   secondary: string;
-  /** Secondary shadow tone */
+  /** Secondary soft cel shadow tone */
   secondaryShadow: string;
-  /** Signature accent (collar, crest, belt buckle, mystic trim) */
+  /** Signature subtle accent tone */
   accent: string;
-  /** Markings / stripes / dark tips */
+  /** Markings / stripes / dark paw dips / eye patches */
   marking: string;
-  /** Warm pink nose / tongue / cheek highlight */
+  /** Dusty rose cheek blush & inner ear tone (canonical `#E68F88`) */
   cheek: string;
-  /** Eye iris color (defaults to #383838) */
+  /** Eye iris/line ink color (defaults to warm dark espresso `#231A16`) */
   iris?: string;
-  /** Eyelid color during 3-step blink half-lid sweep */
+  /** Eyelid fill color during 3-step blink half-lid sweep */
   lidFill?: string;
-  /** Set true when eyes sit on dark mask fur (e.g. Badger) so eyes get a crisp white sclera rim */
+  /** Set true when eyes sit on dark mask patches (Panda) so eyes get crisp high-contrast inversion */
   darkEyeMask?: boolean;
-  /** Ink outline color (defaults to #383838) */
+  /** Warm dark-espresso hand-inked outline color (canonical `#231A16`) */
   stroke: string;
 }
 
@@ -382,25 +467,35 @@ export interface CharacterMotionProfile {
 export interface CharacterPartsDef {
   head: RigPartContent;
   markings?: RigPartContent;
+  /** Viewer's LEFT ear (or Axolotl left 3 coral gill fronds) */
   earBack: RigPartContent;
+  /** Viewer's RIGHT ear (or Axolotl right 3 coral gill fronds) */
   earFront: RigPartContent;
   snoutOrBeak?: RigPartContent;
-  /** Optional nose/upper-bill highlight drawn above facial mouth (for layered depth) */
+  /** Optional nose/beak highlight drawn cleanly above facial mouth */
   snoutOverlay?: RigPartContent;
   tail: RigPartContent;
   torsoBase: RigPartContent;
+  /** Viewer's LEFT arm (tucked plush paw/flipper) */
   armBack: RigPartContent;
+  /** Viewer's RIGHT arm (tucked plush paw/flipper, owns prop at `sockets.handR`) */
   armFront: RigPartContent;
+  /** Viewer's LEFT sitting paw / webbed foot / standing leg */
   legBack: RigPartContent;
+  /** Viewer's RIGHT sitting paw / webbed foot / standing leg */
   legFront: RigPartContent;
 }
 
 export interface CharacterAppearanceDef {
   id: RigCharacterId;
-  name: CharacterName;
+  name: RigCharacterName;
   tagline: string;
   icon: IconName;
   massClass: MassClass;
+  /** Signature reference eye style used when `loadout.eyeStyle` is `'default'` */
+  defaultEyeStyle: EyeStyleId;
+  /** Resting cheek blush treatment (`'oval'` dusty rose blush vs Panda's 3 `'hashes'`) */
+  cheekStyle?: CheekBlushStyle;
   motion: CharacterMotionProfile;
   palette: CharacterPalette;
   bodyScale: { x: number; y: number };
@@ -415,7 +510,7 @@ export interface CharacterAppearanceDef {
 /* Cosmetics & Parametric Fitting Contracts                                   */
 /* -------------------------------------------------------------------------- */
 
-export const COSMETIC_SLOTS = ['hat', 'eyewear', 'outfit', 'cape', 'prop'] as const;
+export const COSMETIC_SLOTS = ['hat', 'eyewear', 'neck', 'outfit', 'cape', 'prop'] as const;
 export type CosmeticSlot = (typeof COSMETIC_SLOTS)[number];
 
 export interface CosmeticColorSet {
@@ -446,13 +541,13 @@ export type CosmeticLayerFn = (
 ) => readonly RigShapeSpec[];
 
 export interface OutfitLayerRenderers {
-  /** Main torso outfit piece (hoodie body, tuxedo jacket, armor cuirass, robe) */
+  /** Main torso outfit piece (hoodie, explorer vest, tuxedo, knight tunic, robe) */
   torso?: CosmeticLayerFn;
-  /** Far/left sleeve moving with the armBack bone */
+  /** Viewer's LEFT sleeve moving with the `armBack` bone */
   armBack?: CosmeticLayerFn;
-  /** Near/right sleeve moving with the armFront bone */
+  /** Viewer's RIGHT sleeve moving with the `armFront` bone */
   armFront?: CosmeticLayerFn;
-  /** Neck collar, bowtie, drawstrings, scarf knot, or hood rim */
+  /** Built-in outfit collar/drawstrings drawn at `sockets.neck` (below dedicated `neck` slot) */
   neck?: CosmeticLayerFn;
 }
 
@@ -467,9 +562,9 @@ export interface CosmeticItemDef {
   swatches?: readonly CosmeticColorSwatch[];
   /** Every cosmetic in the Style Store is 100% free! */
   free: true;
-  /** Back visual layer (hat back brim behind ears, cape/wings behind torso, prop grip back) */
+  /** Back visual layer (hat back brim, cape/wings behind body, neck back-tie/wrap) */
   renderBack?: CosmeticLayerFn;
-  /** Front visual layer (hat crown/front brim, eyewear over face, prop in hand, cape clasp/straps) */
+  /** Front visual layer (hat crown, eyewear, neck bandana/scarf/collar, prop in hand, cape clasp) */
   renderFront?: CosmeticLayerFn;
   /** Multi-bone clothing layers for `slot === 'outfit'` */
   outfitLayers?: OutfitLayerRenderers;
@@ -503,7 +598,10 @@ export type EmoteEasingName =
   | 'easeIn'
   | 'pop'
   | 'anticipate'
-  | 'snapBack';
+  | 'snapBack'
+  | 'snap'
+  | 'bounceOut'
+  | 'arcHold';
 
 export interface EmoteKeyframe {
   /** Normalized progress along clip duration in [0, 1] */
@@ -550,9 +648,12 @@ export interface SampledEmoteState {
 export interface WardrobeLoadout {
   hat?: string | null;
   eyewear?: string | null;
+  neck?: string | null;
   outfit?: string | null;
   cape?: string | null;
   prop?: string | null;
+  /** Swappable eye style (`'default'` uses character's signature eyes) */
+  eyeStyle?: EyeStyleSelection | null;
   /** Optional colorway swatch ID per cosmetic slot */
   swatches?: Partial<Record<CosmeticSlot, string>>;
   /** Optional favorite emote ID for quick triggering */
@@ -567,6 +668,8 @@ export interface WardrobeCatalog {
   cosmetics: readonly CosmeticItemDef[];
   bySlot: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>>;
   byId: Readonly<Record<string, CosmeticItemDef>>;
+  eyeStyles: readonly EyeStyleDef[];
+  eyeStylesById: Readonly<Record<EyeStyleId, EyeStyleDef>>;
   emotes: readonly EmoteDef[];
   emotesById: Readonly<Record<string, EmoteDef>>;
 }
@@ -576,12 +679,14 @@ export interface WardrobeCatalog {
 /* -------------------------------------------------------------------------- */
 
 export interface SkeletalRigRendererProps {
-  /** Character appearance definition OR canonical ID/Name when catalog lookup is wired */
+  /** Character appearance definition */
   character: CharacterAppearanceDef;
-  /** Equipped cosmetics (either resolved defs or IDs resolved via catalog/prop) */
+  /** Equipped cosmetics per slot (`hat`, `eyewear`, `neck`, `outfit`, `cape`, `prop`) */
   equipped?: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
   /** Optional colorway overrides per cosmetic slot */
   colorOverrides?: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
+  /** Optional swappable Eye Style (`'default'` or explicit `EyeStyleId`) */
+  eyeStyle?: EyeStyleSelection | null;
   /** Pixel width & height of the rendered stage (default 96) */
   size?: number;
   /** Explicit gameplay emotion override (takes priority over mood/reaction when set) */
@@ -606,11 +711,11 @@ export interface SkeletalRigRendererProps {
   lightweight?: boolean;
   /** Quiet mode: face expressions update, body motion stays calm */
   quiet?: boolean;
-  /** Framing mode: 'full' renders full chibi body + cosmetics; 'face' zooms cleanly onto face + eyewear + hat */
+  /** Framing mode: 'full' renders full mochi body + cosmetics; 'face' zooms cleanly onto face + eyewear + hat */
   closeup?: 'full' | 'face';
   /** Solid #121212 Silhouette Audit mode */
   silhouette?: boolean;
-  /** Optional subtle grounding contact shadow below feet (default false so callers control stage shadow) */
+  /** Optional warm muted grounding oval shadow below feet (default false so battle stage controls its own shadow) */
   showShadow?: boolean;
   /** Optional eye gaze target (-1..1) */
   gazeOffset?: Point2D;

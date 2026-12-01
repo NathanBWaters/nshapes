@@ -25,7 +25,7 @@ interface CreatureEyesProps {
   blinkStage?: BlinkStage;
   /** Optional micro-saccade / gaze look offset (`-1..1`) with corneal highlight parallax */
   gazeOffset?: GazeOffset;
-  /** Optional override for eye stroke/iris color on dark masks (e.g. Badger/Penguin) */
+  /** Optional override for eye stroke/iris color on dark patches/masks (e.g. Panda/Penguin) */
   irisColor?: string;
   /** Optional upper-eyelid fill tint matching the creature's face fur/plumage during stage-1 half-lid droop */
   lidFill?: string;

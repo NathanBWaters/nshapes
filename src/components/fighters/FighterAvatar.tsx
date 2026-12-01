@@ -62,6 +62,7 @@ import { resolveLoadoutForRenderer } from '@/rig/wardrobeStore';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import type {
   EmoteDef,
+  EyeStyleSelection,
   RigEmotionId,
   RigReactionEvent,
   RigReactionType,
@@ -143,6 +144,8 @@ export interface FighterAvatarProps {
   hasShield?: boolean;
   /** Optional explicit cosmetic loadout override (e.g. Co-op ally sync or Dev Studio) */
   loadoutOverride?: WardrobeLoadout | null;
+  /** Optional explicit swappable eye style override (defaults to active wardrobe's eyeStyle) */
+  eyeStyle?: EyeStyleSelection | null;
   /** Optional active emote clip to play on the skeletal rig */
   emote?: EmoteDef | null;
   /** Incrementing nonce to re-trigger a non-looping emote */
@@ -218,10 +221,10 @@ function buildHitstopVibration(
 
 /**
  * Species throw wind-up duration (ms) aligned 1:1 with `fighterRegistry.tsx`:
- * Heavyweight Badger uses a 3-frame (`48ms`) rear uppercut cock-back; all other heroes use `THROW.windMs` (`32ms`).
+ * Heavyweight Panda (legacy Badger) uses a 3-frame (`48ms`) rear uppercut cock-back; all other heroes use `THROW.windMs` (`32ms`).
  */
 export function getFighterThrowWindMs(characterName?: string | null): number {
-  return characterName === 'Badger' ? HIT.snapMs * 3 : THROW.windMs;
+  return characterName === 'Panda' || characterName === 'Badger' ? HIT.snapMs * 3 : THROW.windMs;
 }
 
 /** How fighters move: bouncy, affectionate, Disney-style anticipation and Sakurai-crisp combat acting. */
@@ -242,7 +245,7 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
       return mult === 1 ? base : Math.round(base * mult);
     }
     // Option B 8×8 sprite-atlas heroes: align reaction holds 1:1 with clip completion
-    // (never inflate Badger's cheer hold by heavy `massTimeMult`!)
+    // (never inflate Panda's cheer hold by heavy `massTimeMult`!)
     switch (type) {
       case 'throw':
         return getFighterThrowWindMs(context.name) + FIGHTER_CLIP_DURATION_MS.attack;
@@ -842,6 +845,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   isParryWindow = false,
   hasShield = false,
   loadoutOverride = null,
+  eyeStyle = null,
   emote = null,
   emotePlayId,
   cheerReleaseMs,
@@ -1265,6 +1269,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
               character={rigCharacter}
               equipped={resolvedWardrobe?.equipped}
               colorOverrides={resolvedWardrobe?.colorOverrides}
+              eyeStyle={eyeStyle ?? resolvedWardrobe?.eyeStyle}
               size={size}
               emotion={explicitRigEmotion}
               mood={mood}

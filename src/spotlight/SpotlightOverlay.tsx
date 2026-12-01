@@ -71,10 +71,10 @@ const TEXT_EXIT = '#E3DACB';
 const SHORT_SPEAKER_NAME: Record<string, string> = {
   'Orange Tabby': 'Tabby',
   'Sly Fox': 'Sly Fox',
-  'Badger': 'Badger',
+  'Panda': 'Panda',
   'Emperor Penguin': 'Penguin',
   'Corgi': 'Corgi',
-  'Pelican': 'Pelican',
+  'Axolotl': 'Axolotl',
 };
 
 /**

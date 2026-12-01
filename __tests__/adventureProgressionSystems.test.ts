@@ -215,7 +215,7 @@ describe('Star pools', () => {
 
 describe('Skill trees', () => {
   const SLUGS: Record<CharacterName, string> = {
-    'Orange Tabby': 'tabby', 'Sly Fox': 'fox', Badger: 'badger', 'Emperor Penguin': 'penguin', Corgi: 'corgi', Pelican: 'pelican',
+    'Orange Tabby': 'tabby', 'Sly Fox': 'fox', Panda: 'panda', 'Emperor Penguin': 'penguin', Corgi: 'corgi', Axolotl: 'axolotl',
   };
 
   it('every fighter has a connected web: symmetric links, unique cells, reachable from the passives, with loops', () => {

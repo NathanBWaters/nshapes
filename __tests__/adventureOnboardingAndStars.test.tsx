@@ -415,7 +415,7 @@ describe('Adventure first minutes: show, then say', () => {
     expect(companionVoice('Corgi').hello).toBe('Woof!');
     expect(companionVoice('Emperor Penguin').cheer).toBe('Brr-illiant!');
     // Short enough to sit beside the stars on a results screen
-    for (const name of ['Orange Tabby', 'Sly Fox', 'Emperor Penguin', 'Badger', 'Corgi', 'Pelican'] as const) {
+    for (const name of ['Orange Tabby', 'Sly Fox', 'Emperor Penguin', 'Panda', 'Corgi', 'Axolotl'] as const) {
       const v = companionVoice(name);
       for (const line of [v.win3, v.win2, v.win1, v.loss]) expect(line.length).toBeLessThanOrEqual(64);
     }

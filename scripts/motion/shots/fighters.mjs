@@ -119,12 +119,12 @@ export default {
     'Emperor Penguin Set launch: tall regal draw-up (scaleY 1.06) -> sweeping casting-flipper arc & halo flare'
   ),
 
-  'fighter-badger-jab': fightThrowShot(
-    'fighter-badger-jab',
-    'Badger',
-    'Badger Set launch: heavy rear uppercut cock-back -> haymaker cross jab (pawTx/pawRotate + heavy recoil)',
+  'fighter-panda-jab': fightThrowShot(
+    'fighter-panda-jab',
+    'Panda',
+    'Panda Set launch: heavy rear uppercut cock-back -> haymaker cross jab (pawTx/pawRotate + heavy recoil)',
     {
-      // Badger uses a 48ms (3f) heavy windup (HIT.snapMs * 3), landing its intentional strike snap on f10
+      // Panda uses a 48ms (3f) heavy windup (HIT.snapMs * 3), landing its intentional strike snap on f10
       spriteGate: { snapFrames: [2, 3, 4, 5, 6, 7, 8, 9, 10], stabilizeStageShake: true },
     }
   ),
@@ -135,9 +135,9 @@ export default {
     { card: 3, reaction: 'ecstatic', streak: 3, frames: 72 }
   ),
 
-  'fighter-pelican-cheer': studioFighterShot(
-    'fighter-pelican-cheer',
-    'Pelican ecstatic cheer: coastal wing-flap takeoff + loose gular pouch heave & staggered splash burst',
+  'fighter-axolotl-cheer': studioFighterShot(
+    'fighter-axolotl-cheer',
+    'Axolotl ecstatic cheer: joyful pond hop + buoyant gill wiggle & staggered splash burst',
     { card: 4, reaction: 'ecstatic', streak: 3, frames: 72 }
   ),
 

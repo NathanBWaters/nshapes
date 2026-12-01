@@ -84,9 +84,9 @@ export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly Synerg
   'Orange Tabby': ['destruction', 'vitality'],
   'Sly Fox': ['streaks', 'marks'],
   Corgi: ['field_size', 'destruction'],
-  Badger: ['destruction', 'vitality'],
+  Panda: ['destruction', 'vitality'],
   'Emperor Penguin': ['prism', 'holo'],
-  Pelican: ['echoes', 'burn'],
+  Axolotl: ['echoes', 'burn'],
 };
 
 /**

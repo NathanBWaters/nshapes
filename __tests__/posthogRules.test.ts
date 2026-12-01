@@ -390,7 +390,7 @@ describe('posthogRules filtering, hygiene & audit ledger', () => {
     const allEraSig = analyzePostHogForBalance(e5Events, { mode: 'adventure', eraId: 'all' });
     expect(allEraSig.audit.kept).toBe(10);
     expect(allEraSig.weapons['blast-powder']?.fights).toBe(10);
-    expect(allEraSig.fighters['Badger']?.fights).toBe(10);
+    expect(allEraSig.fighters['Panda']?.fights).toBe(10);
     expect(allEraSig.evolutions['phoenix-pyre']?.fights).toBe(10);
 
     const e5Sig = analyzePostHogForBalance(e5Events, { mode: 'adventure', eraId: 'E5' });

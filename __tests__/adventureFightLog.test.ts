@@ -96,7 +96,7 @@ describe('fight log', () => {
 
   it('tracks Shading Surge (+12 & ×1.8) and Holo (+4 & ×1.2) multipliers in Set math and replay text (zero Power)', () => {
     let surged = startFight({
-      save: { selectedFighter: 'Pelican' },
+      save: { selectedFighter: 'Axolotl' },
       level: testLevel({ foes: [{ name: 'Dummy', hp: 999 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
       features: ['hearts'],
     });
@@ -116,7 +116,7 @@ describe('fight log', () => {
 
     // Unified add-first math: flat bonuses (+4 Heavy Hitter + +12 Surge flat) sum with 6 base cards BEFORE ×1.8 Surge!
     let surgedFlat = startFight({
-      save: { selectedFighter: 'Pelican', upgrades: { heavy_hitter: 2 } },
+      save: { selectedFighter: 'Axolotl', upgrades: { heavy_hitter: 2 } },
       level: testLevel({ foes: [{ name: 'Dummy', hp: 999 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
       features: ['hearts'],
     });
@@ -132,7 +132,7 @@ describe('fight log', () => {
     expect(flatSurgeEntry.set?.hit).toBe(Math.round(22 * SURGE_RULES.multiplier)); // 22 × 1.8 = 39.6 → 40
 
     // Holo card adds +4 base & ×1.2 multiplier (and zero global Power scaling)
-    let holoRun = startFight({ save: { selectedFighter: 'Pelican' }, features: ALL_FEATURES });
+    let holoRun = startFight({ save: { selectedFighter: 'Axolotl' }, features: ALL_FEATURES });
     const set = findSet(holoRun)!;
     holoRun = {
       ...holoRun,
@@ -150,7 +150,7 @@ describe('fight log', () => {
     const chest = getArmoryWeapon('greedy-chest')!;
     const magnet = getArmoryWeapon('magnet')!;
     let s = startFight({
-      save: { selectedFighter: 'Pelican', upgrades: { heavy_hitter: 2 } },
+      save: { selectedFighter: 'Axolotl', upgrades: { heavy_hitter: 2 } },
       features: ALL_FEATURES,
     });
     s = withWeapons(s, chest, magnet);

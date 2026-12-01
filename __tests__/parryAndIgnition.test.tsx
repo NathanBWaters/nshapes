@@ -590,7 +590,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     let run = startFight({
       level: dummyLevel,
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['rally-horn', 'rainbow-charm', 'war-drum'],
         charms: ['rally-horn', 'rainbow-charm', 'war-drum'],
       },
@@ -636,7 +636,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     let rhythmRun = startFight({
       level: dummyLevel,
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['clarity-lens', 'war-drum'],
         charms: ['clarity-lens', 'war-drum'],
       },
@@ -668,7 +668,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     // Nested autoSet triggered on Set #1 must stay in followUps, NOT leak into primary BASE
     const dummyLevel = testLevel({ foes: [{ name: 'Dummy', hp: 500 }], rules: { timer: 120, boardSize: 12 } });
     let s = withWeapons(
-      startFight({ level: dummyLevel, save: { selectedFighter: 'Pelican' }, features: ['hearts', 'gear'] }),
+      startFight({ level: dummyLevel, save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
       relic([
         { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }, { do: 'damage', amount: 5 }], callout: 'Rally!' },
         { trigger: { on: 'everyNthSet', n: 2 }, effects: [{ do: 'damage', amount: 7 }], callout: 'Second!' },

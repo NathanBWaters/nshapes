@@ -1,390 +1,418 @@
-import { COLORS } from '@/utils/colors';
+import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
 
 /**
- * Emperor Penguin — Regal Deep-Freeze Sniper
+ * Emperor Penguin — Friendly Blue-Slate Pear-Snowman (Phase 3 R2 Critique Polish)
  *
- * Tall, smooth tuxedo silhouette with crisp white facial masks, warm Emperor
- * golden-amber cheek crescents & neck glow, sleek swept golden feather crest,
- * mystic Logic Teal chest gem, sharp forward penguin beak, navy flippers,
- * and webbed orange feet.
- *
- * Socket highlight: Smooth earless dome (`earMode: 'behind'`) lets every hat
- * perch cleanly on top while the sleek golden crest feathers peek out behind,
- * and eyewear rests neatly right above the forward beak bridge!
+ * Ref #14 dead-ringer polish:
+ * - Lightened plumage to friendly soft vintage blue-slate (`#6B7385`, lit `#868FA1`
+ *   with `#A6B0C2` upper-left rim sheen) instead of dark charcoal!
+ * - KILLED bug-eye owl crowding: raised tall airy twin cream forehead arches way up
+ *   near the dome (`y=26.5..29`), lowered plump rounded apricot beak `+1.5u`
+ *   (`y=44.8..51.2`) with generous warm cream margin all around both googly eyes!
+ * - Taller, sleeker pear-snowman silhouette (`y=48..89.5`, width `56u`) instead of
+ *   squat bowling-ball proportions, with taller outward-angled 3-lobed webbed
+ *   apricot feet (`y=82..91.8`) perched cheerfully on the lower belly rim!
  */
 
 /* ========================================================================== */
-/* 1. PALETTE (2-Tone Overhead Storybook Lighting)                            */
+/* 1. PALETTE (Friendly Vintage Soft Blue-Slate, Vanilla Cream & Apricot)     */
 /* ========================================================================== */
 
 const PALETTE = {
-  lit: '#334155',             // Sunlit slate-navy tuxedo highlight
-  base: '#1E293B',            // Deep regal tuxedo navy
-  shadow: '#0F172A',          // Midnight antarctic shadow
-  secondaryLit: '#FFFFFF',    // Crisp snow-white face mask & belly highlight
-  secondary: '#F8FAFC',       // Clean ivory-white belly
-  secondaryShadow: '#CBD5E1', // Cool glacier-gray bounce shadow
-  accent: '#FBBF24',          // Emperor warm golden-amber glow & crest
-  marking: COLORS.logicTeal,  // Mystic oracle chest gem
-  cheek: '#FF7169',           // Warm blush & cheerful open-beak interior
-  iris: '#1E293B',
-  lidFill: '#FFFFFF',
-  darkEyeMask: false,         // Eyes sit on bright white penguin face masks
-  stroke: COLORS.slateCharcoal,
+  lit: '#868FA1',             // Bright friendly soft blue-slate sunlit highlight
+  base: '#6B7385',            // Ref #14 friendly soft blue-slate plumage
+  shadow: '#545C6E',          // Soft cool-slate cel shadow (never harsh charcoal!)
+  secondaryLit: '#FFFDF7',    // Warm vanilla-cream highlight
+  secondary: '#FCF6EA',       // Cozy continuous vanilla-cream heart face & pear belly
+  secondaryShadow: '#EAE0CD', // Gentle toasted-cream cel shadow
+  accent: '#F4A64E',          // Warm friendly apricot beak & webbed feet
+  marking: '#A6B0C2',         // Soft blue-slate dome rim highlight
+  cheek: '#EB9A8F',           // Soft warm coral-peach blush
+  iris: MOCHI_INK,
+  lidFill: '#FCF6EA',
+  darkEyeMask: false,
+  stroke: MOCHI_INK,
 } as const;
 
-const CREST_GOLD = {
-  lit: '#FEF08A',
-  base: '#FBBF24',
-  shadow: '#D97706',
+const BEAK_GRADIENT = {
+  lit: '#FCC982',
+  base: '#F4A64E',
+  shadow: '#DD8630',
+  x1: '0.5',
+  y1: '0',
+  x2: '0.5',
+  y2: '1',
+  stops: [
+    { offset: 0, color: '#FCC982' },
+    { offset: 0.58, color: '#F4A64E' },
+    { offset: 1, color: '#DD8630' },
+  ],
 } as const;
 
-const BEAK_ORANGE = {
-  lit: '#FDBA74',
-  base: '#FF9538',
-  shadow: '#C2410C',
+const FOOT_GRADIENT = {
+  lit: '#FBC278',
+  base: '#F4A64E',
+  shadow: '#D9822D',
 } as const;
+
+const BELLY_GLOW = {
+  cx: '50%',
+  cy: '42%',
+  r: '56%',
+  stops: [
+    { offset: 0, color: '#FFFDF9', opacity: 0.74 },
+    { offset: 0.65, color: '#FCF6EA', opacity: 0.18 },
+    { offset: 1, color: '#E5D8C0', opacity: 0 },
+  ],
+} as const;
+
+const SLATE_SHADOW = '#525A6C';
+const CREAM_SHADOW = '#E3D5BC';
 
 /* ========================================================================== */
-/* 2. SOCKETS (Smooth Regal Dome & Forward Beak Clearance Calibration)        */
+/* 2. SOCKETS (Unified Plump Front-Facing Mochi Mannequin Alignment)          */
 /* ========================================================================== */
-// Smooth head outline at eye level (y=40.5): left edge = 32.5, right edge = 67.5.
-// Crown dome at hatband (y=26.5): chord spans x=37..63 (width ~26).
-// Upper beak starts at y=44.5 — safely below eyewear lens bottom (~44.2)!
 
 const SOCKETS: CharacterAppearanceDef['sockets'] = {
   eyes: {
-    x: 53.5,
-    y: 40.5,
-    eyeSpan: 15.5,      // Left eye ~45.75, right eye ~61.25
-    templeX: 34,        // Lands cleanly inside Penguin's smooth left dome edge (32.5)
-    rightTempleX: 67,   // Right dome contour for visors/goggles
+    x: 50,
+    y: 40.4,            // Generous warm cream breathing room above lowered beak & well below high arches!
+    eyeSpan: 22,        // Keeps tight cross-species eyeSpan spread (<=3) while giving wide airy eye margin
+    templeX: 24,        // Matches slightly fuller Ref #14 pear-dome cheeks (x=22.8..77.2)
+    rightTempleX: 76,
     angle: 0,
-    eyeRadius: 4.0,
+    eyeRadius: 4.5,
   },
   hat: {
     x: 50,
-    y: 26.5,
-    bandWidth: 26,      // Smooth earless dome fit — hats sit regally centered
-    angle: -1.5,
-    earMode: 'behind',  // Swept golden crest feathers flow cleanly behind hats!
+    y: 21.5,
+    bandWidth: 35,
+    angle: 0,
+    earMode: 'behind',
   },
   neck: {
     x: 50,
-    y: 58,
-    width: 20,
+    y: 57.5,
+    width: 38,
   },
   torso: {
     x: 50,
-    y: 69.5,
-    width: 26.5,        // Tall sleek tuxedo column inside shared clothing envelope
-    height: 23,
+    y: 72.5,
+    width: 56,          // Graceful taller pear-snowman proportion (x=22..78 — never squat!)
+    height: 33,
   },
   handR: {
-    x: 72,
-    y: 70,
-    angle: -10,
+    x: 82,
+    y: 71,
+    angle: 16,
   },
   back: {
-    x: 38.5,
-    y: 60.5,
+    x: 50,
+    y: 58,
   },
   mouth: {
-    x: 61,
-    y: 48.3,
-    scale: 0.9,
+    x: 50,
+    y: 47.6,            // Centered cleanly along lowered rounded apricot beak!
+    scale: 0.96,
     kind: 'beak_short',
   },
 };
 
 /* ========================================================================== */
-/* 3. HEAD & MARKINGS (Smooth Regal Dome + White Face Masks + Gold Glow)      */
+/* 3. HEAD & TALL AIRY CREAM HEART ARCHES (ZERO NECK GUILLOTINE!)             */
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Tall smooth sculpted tuxedo penguin dome
+  // Smooth 54u blue-slate dome with generous cheek width (`x=22.8..77.2`) flowing seamlessly into pear body
   {
     kind: 'path',
-    d: 'M 50 25 C 60.5 25, 67.5 31.5, 67.5 42.5 C 67.5 52, 60.5 58, 50 58 C 39.5 58, 32.5 52, 32.5 42.5 C 32.5 31.5, 39.5 25, 50 25 Z',
+    d: 'M 50 21.2 C 65.8 21.2, 76.8 30.8, 77.2 44 C 77.4 51.6, 74 56.6, 69.2 59 L 30.8 59 C 26 56.6, 22.6 51.6, 22.8 44 C 23.2 30.8, 34.2 21.2, 50 21.2 Z',
     fill: 'primary',
+    stroke: 'none',
+  },
+  // Open outer hand-inked dome silhouette stopping cleanly at gentle pear waist pinch
+  {
+    kind: 'path',
+    d: 'M 28.4 54.6 C 24.6 52, 22.6 48.2, 22.8 44 C 23.2 30.8, 34.2 21.2, 50 21.2 C 65.8 21.2, 76.8 30.8, 77.2 44 C 77.4 48.2, 75.4 52, 71.6 54.6',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 3.2,
+    strokeWidth: MOCHI_STROKE.outer,
+    lineCap: 'round',
     lineJoin: 'round',
   },
-  // Subtle cool glacier highlight on upper-left dome
+  // Bright friendly blue-slate sunlit left rim highlight (ref #14!)
   {
     kind: 'rim',
-    d: 'M 37.5 32 C 41 28, 47 26.8, 53 27.6',
-    stroke: '#94A3B8',
-    strokeWidth: 2.1,
-    opacity: 0.5,
+    d: 'M 28.2 34.8 C 32.4 27, 40 23.4, 49.2 23',
+    stroke: '#A8B1C4',
+    strokeWidth: 2.5,
+    opacity: 0.58,
   },
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  // Crisp twin snow-white penguin face patches framing the eyes
-  {
-    kind: 'ellipse',
-    cx: 45.8,
-    cy: 41.4,
-    rx: 7.4,
-    ry: 7.8,
-    fill: '#FFFFFF',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'ellipse',
-    cx: 60.2,
-    cy: 41.4,
-    rx: 6.7,
-    ry: 7.5,
-    fill: '#FFFFFF',
-    skipInSilhouette: true,
-  },
-  // Lower white cheek bridge connecting into the golden neck glow
-  {
-    kind: 'ellipse',
-    cx: 53.5,
-    cy: 49.5,
-    rx: 10.5,
-    ry: 6.2,
-    fill: '#FFFFFF',
-    skipInSilhouette: true,
-  },
-  // Signature Emperor Penguin warm golden-amber auricular cheek crescent
+  // Wide tall vanilla-cream twin-arch heart face (`x=25.4..74.6`, arches soaring to `y=25.8`!)
+  // Gives generous warm cream breathing room all around both googly eyes & coral blush ovals (Ref #14!)
   {
     kind: 'path',
-    d: 'M 35.5 41.5 C 34 45.5, 35.8 51.5, 40.5 53.5 C 39.2 49.5, 38.8 45.2, 39.2 41.5 Z',
-    gradient: CREST_GOLD,
+    d: 'M 50 35.0 C 48.2 23.4, 27.6 23.8, 25.4 42.0 C 24.6 51.2, 29.2 57.6, 33.4 60.5 L 66.6 60.5 C 70.8 57.6, 75.4 51.2, 74.6 42.0 C 72.4 23.8, 51.8 23.4, 50 35.0 Z',
+    fill: 'secondary',
+    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  // Soft delicate 1.35u open inner twin-arch contour hugging high forehead arches (stops cleanly before belly!)
+  {
+    kind: 'path',
+    d: 'M 28.2 52.4 C 25.8 49.2, 25.2 45.6, 25.4 42.0 C 27.6 23.8, 48.2 23.4, 50 35.0 C 51.8 23.4, 72.4 23.8, 74.6 42.0 C 74.8 45.6, 74.2 49.2, 71.8 52.4',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.35,
+    lineCap: 'round',
+    lineJoin: 'round',
+    skipInSilhouette: true,
+  },
+];
+
+const EAR_BACK: readonly RigShapeSpec[] = [];
+const EAR_FRONT: readonly RigShapeSpec[] = [];
+
+/* ========================================================================== */
+/* 4. LOWERED PLUMP TWO-TONE ROUNDED APRICOT BEAK (Clean Cream Margin!)       */
+/* ========================================================================== */
+
+const SNOUT_BEAK: readonly RigShapeSpec[] = [
+  // Soft warm under-beak cast shadow oval
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 51.6,
+    rx: 4.8,
+    ry: 1.5,
+    fill: CREAM_SHADOW,
+    opacity: 0.78,
+    skipInSilhouette: true,
+  },
+  // Plump friendly rounded almond apricot beak lowered +1.5u (`y=44.6..51.4`) cleanly clear of googly eyes!
+  {
+    kind: 'path',
+    d: 'M 43.8 47.8 C 46.4 44.2, 53.6 44.2, 56.2 47.8 C 53.6 51.6, 46.4 51.6, 43.8 47.8 Z',
+    gradient: BEAK_GRADIENT,
+    stroke: 'stroke',
+    strokeWidth: 2.1,
+    lineJoin: 'round',
+    skipInSilhouette: true,
+  },
+  // Soft sunlit sheen on upper beak lip
+  {
+    kind: 'path',
+    d: 'M 46.6 46.1 Q 50 45.1 53.4 46.1',
+    fill: 'none',
+    stroke: '#FFF6E0',
+    strokeWidth: 1.2,
+    opacity: 0.75,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  // Gentle curved horizontal smiling beak crease
+  {
+    kind: 'path',
+    d: 'M 44.8 47.9 Q 50 49.9 55.2 47.9',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.5,
+    lineCap: 'round',
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 4. GOLDEN FEATHER CREST (Uses earBack so it sways gently behind hats!)     */
+/* 5. TAIL (Tiny Neat Slate Penguin Tail Nub)                                 */
 /* ========================================================================== */
 
-const EAR_BACK: readonly RigShapeSpec[] = [
-  // Sleek regal golden Emperor feather crest sweeping gracefully back-left
+const TAIL: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 43 26.5 C 37 18.5, 29 17.5, 25.5 22.5 C 29.8 23, 33 24.5, 35 27.5 C 29.5 25.5, 25.2 27, 23.5 31 C 28 31, 32.5 31.2, 36.5 32.5 Z',
-    gradient: CREST_GOLD,
-    stroke: 'stroke',
-    strokeWidth: 2.6,
-    lineJoin: 'round',
-  },
-  // Delicate golden crown-tuft accent feather rising slightly above dome
-  {
-    kind: 'path',
-    d: 'M 47 25.5 C 44.5 18.5, 39 14.5, 34 15.8 C 38.5 18.5, 41 21.5, 42 26 Z',
-    gradient: CREST_GOLD,
+    d: 'M 73.5 82.4 L 80.5 83.4 C 80 79.6, 77 77.8, 73.8 78.2 Z',
+    fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.4,
     lineJoin: 'round',
   },
 ];
 
-// Smooth earless front profile so hats & eyewear sit cleanly
-const EAR_FRONT: readonly RigShapeSpec[] = [];
-
 /* ========================================================================== */
-/* 5. SCULPTED PENGUIN BEAK (Forward-Right Snout)                             */
-/* ========================================================================== */
-
-const SNOUT_BEAK: readonly RigShapeSpec[] = [
-  // Sculpted sharp forward-pointing regal penguin beak
-  {
-    kind: 'path',
-    d: 'M 53.5 45.2 L 60.5 44 L 78 48.2 L 57.2 53.4 Z',
-    gradient: BEAK_ORANGE,
-    stroke: 'stroke',
-    strokeWidth: 2.6,
-    lineJoin: 'round',
-  },
-];
-
-const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
-  // Warm golden upper beak ridge highlight layered cleanly above mouth seam
-  {
-    kind: 'path',
-    d: 'M 55.8 45.2 L 60.8 44.7 L 75.5 47.8 L 60.2 47.4 Z',
-    fill: '#FFDE00',
-    opacity: 0.85,
-    skipInSilhouette: true,
-  },
-];
-
-/* ========================================================================== */
-/* 6. TAIL (Neat Tuxedo Tail Feather Wedge)                                   */
-/* ========================================================================== */
-
-const TAIL: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 37.5 74.5 L 25 77.2 C 25.8 72.5, 30.2 70.2, 37.2 70.5 Z',
-    fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.9,
-    lineJoin: 'round',
-  },
-];
-
-/* ========================================================================== */
-/* 7. BODY, TUXEDO FLIPPERS & WEBBED FEET (Shared Chibi Clothing Envelope)    */
+/* 6. TALLER PEAR-SNOWMAN BODY, DROOPING FLIPPERS & OUTWARD WEBBED FEET       */
 /* ========================================================================== */
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Tall sleek tuxedo column fitting cleanly inside x=36.8..63.2, y=57.8..81
+  // Taller, graceful pear-snowman blue-slate body (x=21..79, y=51.5..90 — Ref #14 proportions!)
   {
     kind: 'path',
-    d: 'M 39.2 57.8 C 36 64.8, 36.2 76.8, 41.5 81 L 58.8 81 C 63.8 76.8, 64 64.8, 60.8 57.8 Z',
+    d: 'M 29.8 53 C 23.2 61, 20.8 75.5, 25.5 84.5 C 29.8 89.6, 39.2 90.6, 50 90.6 C 60.8 90.6, 70.2 89.6, 74.5 84.5 C 79.2 75.5, 76.8 61, 70.2 53 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 3.1,
+    strokeWidth: MOCHI_STROKE.outer,
     lineJoin: 'round',
   },
-  // Sunlit upper-left tuxedo sheen
-  {
-    kind: 'rim',
-    d: 'M 38.2 64 C 37.8 68.5, 38.2 73.5, 40 77.5',
-    stroke: '#94A3B8',
-    strokeWidth: 2.0,
-    opacity: 0.45,
-  },
-  // Crisp snow-white tuxedo belly oval
-  {
-    kind: 'ellipse',
-    cx: 52,
-    cy: 71.2,
-    rx: 8.8,
-    ry: 8.6,
-    fill: 'secondary',
-    skipInSilhouette: true,
-  },
-  // Warm Emperor golden-amber upper chest glow (covered cleanly by outfits)
+  // Soft cool-slate cel-shadow crescent along lower-right flank
   {
     kind: 'path',
-    d: 'M 43.2 63.5 C 45.2 58.5, 58.8 58.5, 60.5 63.5 C 57 67, 46.5 67, 43.2 63.5 Z',
-    fill: 'accent',
-    opacity: 0.9,
+    d: 'M 71.5 58.8 C 77.6 67.5, 77 80.5, 71 86.2 C 74.2 79.5, 74.2 68.5, 71.5 58.8 Z',
+    fill: SLATE_SHADOW,
+    opacity: 0.36,
     skipInSilhouette: true,
   },
-  // Signature Mystic Logic Teal chest gem
+  // Tall giant continuous vanilla-cream pear belly merging seamlessly with cream face above!
   {
-    kind: 'polygon',
-    points: '52.2,59.5 55.4,63.2 52.2,66.8 49,63.2',
-    fill: 'marking',
+    kind: 'path',
+    d: 'M 33.4 53.5 C 27.6 62, 26.2 75.5, 31.4 83.8 C 35.8 88.2, 42.5 89.2, 50 89.2 C 57.5 89.2, 64.2 88.2, 68.6 83.8 C 73.8 75.5, 72.4 62, 66.6 53.5 Z',
+    fill: 'secondary',
+    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 72,
+    rx: 19,
+    ry: 16,
+    radialGradient: BELLY_GLOW,
+    skipInSilhouette: true,
+  },
+  // Delicate 1.45u open side border along belly flanks ONLY (throat 100% open!)
+  {
+    kind: 'path',
+    d: 'M 31.8 56.5 C 27.4 64.2, 26.8 76.5, 31.4 83.8 M 68.2 56.5 C 72.6 64.2, 73.2 76.5, 68.6 83.8',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.8,
-    lineJoin: 'round',
+    strokeWidth: MOCHI_STROKE.inner,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 35 84.8 C 41.5 88.8, 58.5 88.8, 65 84.8 C 58.2 87.2, 41.8 87.2, 35 84.8 Z',
+    fill: CREAM_SHADOW,
+    opacity: 0.68,
     skipInSilhouette: true,
   },
 ];
 
+// Long drooping rounded open-rooted blue-slate flippers sweeping gracefully down the pear flanks
 const ARM_BACK: readonly RigShapeSpec[] = [
-  // Trailing sleek navy left flipper pivoting at shoulder (37, 63)
   {
     kind: 'path',
-    d: 'M 39.2 61.2 C 32.2 63.5, 26.8 71.5, 29.8 75 C 33 77.2, 38.2 71.5, 40.2 65.5 Z',
+    d: 'M 29.2 56.4 C 19 60.8, 11.4 71.8, 13.2 78 C 15 81.6, 21.4 78.6, 26 71.8 C 28 68.4, 29.8 62.8, 30.8 57.4 Z',
     fill: 'primary',
+    stroke: 'none',
+  },
+  {
+    kind: 'path',
+    d: 'M 27.6 57.2 C 18.4 61.8, 11.6 72.2, 13.2 78 C 15 81.6, 21.4 78.6, 26 71.8 C 27.6 69.2, 28.6 66.2, 29.2 63.6',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.9,
+    strokeWidth: 2.7,
+    lineCap: 'round',
     lineJoin: 'round',
+  },
+  {
+    kind: 'rim',
+    d: 'M 23.8 61.8 C 19 66, 16 70.8, 15.2 74.8',
+    stroke: '#A8B1C4',
+    strokeWidth: 1.9,
+    opacity: 0.55,
   },
 ];
 
 const ARM_FRONT: readonly RigShapeSpec[] = [
-  // Forward-casting regal right flipper reaching grip handR (72, 70)
   {
     kind: 'path',
-    d: 'M 60 62.5 C 67.2 62.8, 75.2 65.5, 75.5 70.2 C 75.5 74.2, 67.5 74.5, 60 70.8 Z',
+    d: 'M 70.8 56.4 C 81 60.8, 88.6 71.8, 86.8 78 C 85 81.6, 78.6 78.6, 74 71.8 C 72 68.4, 70.2 62.8, 69.2 57.4 Z',
     fill: 'primary',
+    stroke: 'none',
+  },
+  {
+    kind: 'path',
+    d: 'M 72.4 57.2 C 81.6 61.8, 88.4 72.2, 86.8 78 C 85 81.6, 78.6 78.6, 74 71.8 C 72.4 69.2, 71.4 66.2, 70.8 63.6',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.9,
+    strokeWidth: 2.7,
+    lineCap: 'round',
     lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 84.4 74 C 83.8 77.2, 79.6 78, 75.2 72 C 78.8 75, 82.8 75.6, 84.4 74 Z',
+    fill: SLATE_SHADOW,
+    opacity: 0.36,
+    skipInSilhouette: true,
   },
 ];
 
+// Taller outward-angled cheerful 3-lobed webbed orange penguin feet (y=82..91.8 — exact Ref #14!)
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 40.5 79.5 L 40 87.5 L 45.5 87.5 L 46 79.5 Z',
-    fill: 'primary',
+    d: 'M 38.6 92 C 33.4 91.8, 30.8 87.2, 32.2 83.2 C 33.6 81.8, 35.8 83.4, 36.6 84.6 C 37.2 82.2, 39.4 81.6, 40.8 83.4 C 42.2 82.4, 44.6 83.8, 44.6 86.8 C 44.4 90.4, 41.8 92.2, 38.6 92 Z',
+    gradient: FOOT_GRADIENT,
     stroke: 'stroke',
-    strokeWidth: 2.5,
+    strokeWidth: MOCHI_STROKE.limb,
     lineJoin: 'round',
-  },
-  // Webbed bright orange penguin foot grounded at y=92
-  {
-    kind: 'ellipse',
-    cx: 43,
-    cy: 89.2,
-    rx: 6.8,
-    ry: 3.2,
-    gradient: BEAK_ORANGE,
-    stroke: 'stroke',
-    strokeWidth: 2.7,
+    transform: 'rotate(-14 38.4 87.5)',
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 54 79.5 L 54.5 87.5 L 60 87.5 L 59.5 79.5 Z',
-    fill: 'primary',
+    d: 'M 61.4 92 C 66.6 91.8, 69.2 87.2, 67.8 83.2 C 66.4 81.8, 64.2 83.4, 63.4 84.6 C 62.8 82.2, 60.6 81.6, 59.2 83.4 C 57.8 82.4, 55.4 83.8, 55.4 86.8 C 55.6 90.4, 58.2 92.2, 61.4 92 Z',
+    gradient: FOOT_GRADIENT,
     stroke: 'stroke',
-    strokeWidth: 2.5,
+    strokeWidth: MOCHI_STROKE.limb,
     lineJoin: 'round',
-  },
-  // Webbed bright orange penguin foot grounded at y=92
-  {
-    kind: 'ellipse',
-    cx: 58.2,
-    cy: 89.2,
-    rx: 7.2,
-    ry: 3.2,
-    gradient: BEAK_ORANGE,
-    stroke: 'stroke',
-    strokeWidth: 2.7,
+    transform: 'rotate(14 61.6 87.5)',
   },
 ];
 
 /* ========================================================================== */
-/* 8. EXPORT CHARACTER DEFINITION                                             */
+/* 7. EXPORT CHARACTER DEFINITION                                             */
 /* ========================================================================== */
 
 export const EMPEROR_PENGUIN: CharacterAppearanceDef = {
   id: 'emperor_penguin',
   name: 'Emperor Penguin',
-  tagline: 'Regal deep-freeze sniper with golden crest plumes and tuxedo poise',
+  tagline: 'Friendly blue-slate pear-snowman with wide googly peepers and happy webbed waddle',
   icon: 'delapouite/penguin',
   massClass: 'standard',
+  defaultEyeStyle: 'googly_wide',
+  cheekStyle: 'oval',
   motion: {
     breathCycleMs: 3000,
-    breathIntensity: 0.026,
+    breathIntensity: 0.028,
     tailCycleMs: 2200,
     tailWagDeg: 8,
-    earSwayDeg: 6,
-    idleTiltDeg: 3.2,
+    earSwayDeg: 5,
+    idleTiltDeg: 3.6,
   },
   palette: PALETTE,
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
   pivots: {
-    earBack: { x: 40, y: 27 },
-    earFront: { x: 60, y: 27 },
-    tail: { x: 36, y: 75 },
+    ...MANNEQUIN.bones,
+    armBack: { x: 28, y: 59 },
+    armFront: { x: 72, y: 59 },
+    legBack: { x: 38, y: 86 },
+    legFront: { x: 62, y: 86 },
+    tail: { x: 74, y: 80 },
   },
-  faceCrop: { cx: 52.5, cy: 36, scale: 1.42 },
+  faceCrop: { cx: 50, cy: 36, scale: 1.34 },
   parts: {
     head: HEAD,
     markings: MARKINGS,
     earBack: EAR_BACK,
     earFront: EAR_FRONT,
     snoutOrBeak: SNOUT_BEAK,
-    snoutOverlay: SNOUT_OVERLAY,
     tail: TAIL,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,

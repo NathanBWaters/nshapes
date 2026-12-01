@@ -1,159 +1,236 @@
-import { COLORS } from '@/utils/colors';
+import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
 
 /**
- * Sly Fox — Speed-Combo Woodland Rogue
+ * Sly Fox — Plump Woodland Mochi Rogue (Phase 3 R2 Critique Polish)
  *
- * Sleek, narrower vulpine cranium with sharp triangular cheek ruffs, tall
- * charcoal-tipped ears, tapered cream cheek masks, dark-socked stealth paws,
- * and an unmistakable sweeping flame-tipped tail.
- *
- * Socket benchmark: SKINNY HEAD — narrower hatband (24.5) and tight templeX (36)
- * so sunglasses temple arms hug the sleek skull without floating!
+ * Ref #01 dead-ringer polish:
+ * - Cocoa ear-tip gradient restricted crisply to the top ~26% of each broad
+ *   leaf ear (rich fox apricot across the lower 74%!).
+ * - Lifted `^ ^` eyes (`y=40.2`) & cream brow pips (`y=33.4`) for sweeter,
+ *   fuller white lower-cheek breathing room around the cozy `w` smile.
+ * - Wider seated haunches (`x=22..78`) and lighter `1.6u` inner front-leg
+ *   creases pushed slightly wider so the big fluffy 5-tuft cream chest ruff
+ *   dominates the bare torso just like Ref #01!
  */
 
 /* ========================================================================== */
-/* 1. PALETTE (2-Tone Overhead Storybook Lighting)                            */
+/* 1. PALETTE & REFINED FEATHERED FUR GRADIENTS                               */
 /* ========================================================================== */
 
 const PALETTE = {
-  lit: '#FFA552',             // Sunlit bright fox amber
-  base: '#FF7A1A',            // Vibrant vulpine orange-russet
-  shadow: '#C2410C',          // Deep russet shadow
-  secondaryLit: '#FFFFFF',    // Crisp sunlit white-cream cheeks & tail tip
-  secondary: '#FFFBF5',       // Warm cream fur
-  secondaryShadow: '#E2CFC0', // Soft shadow cream
-  accent: '#FF6B00',          // Blazing combo ember accent
-  marking: '#2B2B2B',         // Charcoal rogue ear tips & stealth socks
-  cheek: '#FF7169',           // Warm blush
-  iris: COLORS.slateCharcoal,
-  lidFill: '#FF7A1A',
+  lit: '#F0AE73',             // Warm sunlit apricot highlight
+  base: '#E49352',            // Cozy muted storybook fox coat
+  shadow: '#C67538',          // Soft warm russet bounce shadow
+  secondaryLit: '#FFFDF7',    // Soft parchment cream highlight
+  secondary: '#FAF1E2',       // Warm cream cheeks, lush chest ruff & tail tip
+  secondaryShadow: '#E6D4BC', // Gentle parchment cel shadow
+  accent: '#634737',          // Warm cocoa accent
+  marking: '#493226',         // Rich warm espresso-cocoa ear tips & socks
+  cheek: '#E4938A',           // Soft dusty rose blush
+  iris: MOCHI_INK,
+  lidFill: '#E49352',
   darkEyeMask: false,
-  stroke: COLORS.slateCharcoal,
+  stroke: MOCHI_INK,
 } as const;
 
-const TAIL_GRADIENT = {
-  lit: '#FFA552',
-  base: '#EA580C',
-  shadow: '#9A3412',
+const CEL_SHADOW = '#C17034';
+const CREAM_SHADOW = '#DECBB0';
+
+/** Cocoa ear-tip frost fading cleanly across ONLY the top ~28% of each ear (ref #01!) */
+const EAR_FUR_GRADIENT = {
+  lit: '#3F2B21',
+  base: '#E49352',
+  shadow: '#EEAA6D',
+  x1: '0.5',
+  y1: '0',
+  x2: '0.5',
+  y2: '1',
+  stops: [
+    { offset: 0, color: '#3F2B21' },
+    { offset: 0.16, color: '#51372A' },
+    { offset: 0.29, color: '#D48448' },
+    { offset: 0.44, color: '#E49352' },
+    { offset: 1, color: '#EEAA6D' },
+  ],
+} as const;
+
+/** Feathered cocoa paw fade dipping ONLY the lower third of each slender sitting leg */
+const PAW_FUR_GRADIENT = {
+  lit: '#E49352',
+  base: '#7D543B',
+  shadow: '#493226',
+  x1: '0.5',
+  y1: '0',
+  x2: '0.5',
+  y2: '1',
+  stops: [
+    { offset: 0, color: '#E49352' },
+    { offset: 0.56, color: '#DF8E4E' },
+    { offset: 0.72, color: '#7D543B' },
+    { offset: 0.86, color: '#513729' },
+    { offset: 1, color: '#432C21' },
+  ],
+} as const;
+
+const HIND_PAW_GRADIENT = {
+  lit: '#634535',
+  base: '#4B3327',
+  shadow: '#38251C',
 } as const;
 
 /* ========================================================================== */
-/* 2. SOCKETS (Sleek Narrow Skull Calibration)                                */
+/* 2. SOCKETS (Unified Plump Front-Facing Mochi Mannequin Alignment)          */
 /* ========================================================================== */
-// Narrow skull outline at eye level (y=42): left edge = 35.2, right edge = 69.2.
-// Sharp cheek ruffs flare below eyes at y=46 (x=28.5 left, x=77 right).
-// Head crown at hatband (y=27.5): chord spans x=39.2..63.8 (width ~24.5).
 
 const SOCKETS: CharacterAppearanceDef['sockets'] = {
   eyes: {
-    x: 54.5,
-    y: 42,
-    eyeSpan: 15.5,      // Sleeker eye spacing (left ~46.75, right ~62.25)
-    templeX: 36,        // Lands cleanly on Fox's sleek left skull edge (35.2)
-    rightTempleX: 69.2, // Clean fit for visors/goggles
+    x: 50,
+    y: 40.2,            // Lifted +1.3u for sweeter plush cream lower-cheek breathing room!
+    eyeSpan: 22,        // Wide sweet `^ ^` smiling arcs (left 39, right 61)
+    templeX: 23,
+    rightTempleX: 77,
     angle: 0,
-    eyeRadius: 4.0,
+    eyeRadius: 4.5,
   },
   hat: {
-    x: 51.5,
-    y: 27.5,
-    bandWidth: 24.5,    // Narrowest mammal hatband — nestles between tall vulpine ears
-    angle: -3,
+    x: 50,
+    y: 21.5,
+    bandWidth: 35,
+    angle: 0,
     earMode: 'between',
   },
   neck: {
-    x: 51,
-    y: 59,
-    width: 19,
+    x: 50,
+    y: 57.5,
+    width: 37,
   },
   torso: {
     x: 50,
-    y: 69.5,
-    width: 26,          // Lean agile rogue torso inside shared clothing envelope
-    height: 22,
+    y: 72.5,
+    width: 56,          // Wider plush seated fox haunches (x=22..78)
+    height: 32,
   },
   handR: {
-    x: 71,
-    y: 71,
-    angle: -10,
+    x: 79,
+    y: 72,
+    angle: 14,
   },
   back: {
-    x: 38.5,
-    y: 61,
+    x: 50,
+    y: 58,
   },
   mouth: {
-    x: 57,
-    y: 52.6,
-    scale: 0.92,
-    kind: 'mammal',
+    x: 50,
+    y: 47.4,
+    scale: 1.02,
+    kind: 'canine',     // Ref #01 iconic sweet plush 'w' smile under dark oval nose
   },
 };
 
 /* ========================================================================== */
-/* 3. HEAD & MARKINGS (Angular Diamond Skull + Sharp Cheek Ruffs)             */
+/* 3. HEAD & MARKINGS (Wide 58u Diamond-Oval Cheek Fluff + Lifted Brow Pips)  */
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Sleek tapered diamond vulpine head with iconic lateral cheek ruffs
   {
     kind: 'path',
-    d: 'M 51.5 26.5 C 61.5 26.5, 68 32, 69.2 40.8 L 77 46 L 69 51.8 L 56.5 58.5 L 38 52 L 28.5 46 L 35.2 40.8 C 36.4 32, 42.5 26.5, 51.5 26.5 Z',
+    d: 'M 50 21.5 C 63.5 21.5, 72.2 29, 74.5 39.2 L 79.4 45.2 C 74.5 52.8, 63.2 58.2, 50 58.2 C 36.8 58.2, 25.5 52.8, 20.6 45.2 L 25.5 39.2 C 27.8 29, 36.5 21.5, 50 21.5 Z',
     fill: 'primary',
+    stroke: 'none',
+  },
+  {
+    kind: 'path',
+    d: 'M 33.5 55.2 C 27.2 52.4, 22.8 48.8, 20.6 45.2 L 25.5 39.2 C 27.8 29, 36.5 21.5, 50 21.5 C 63.5 21.5, 72.2 29, 74.5 39.2 L 79.4 45.2 C 77.2 48.8, 72.8 52.4, 66.5 55.2',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 3.2,
+    strokeWidth: MOCHI_STROKE.outer,
+    lineCap: 'round',
     lineJoin: 'round',
   },
-  // Sunlit upper-left forehead rim
   {
     kind: 'rim',
-    d: 'M 40.5 31.5 C 44.5 28.2, 50.5 27.6, 56.5 28.8',
-    strokeWidth: 2.2,
-    opacity: 0.55,
+    d: 'M 38.5 25.5 C 43 23.2, 48.8 22.6, 54.8 23.3',
+    strokeWidth: 2.0,
+    opacity: 0.42,
   },
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  // Swept cream cheek masks framing the sleek russet snout bridge
+  // Sweeping plush cream cheek & jaw mask rising gently under lifted `^ ^` eyes
   {
     kind: 'path',
-    d: 'M 30.8 46.2 Q 43 44.8 51.8 51.6 L 55.2 57.2 L 38.5 51.3 Z',
+    d: 'M 21.8 45.8 Q 35 40.6 50 45 Q 65 40.6 78.2 45.8 C 72.8 53.2, 62.5 57.6, 50 57.6 C 37.5 57.6, 27.2 53.2, 21.8 45.8 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 74.8 46.2 Q 66.5 44.8 61.2 51.6 L 57.6 57.2 L 68.2 51.2 Z',
+    d: 'M 31.5 54 C 38.5 57.6, 61.5 57.6, 68.5 54 C 61.5 56.4, 38.5 56.4, 31.5 54 Z',
+    fill: CREAM_SHADOW,
+    opacity: 0.68,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 34 55.4 C 40.5 58.2, 59.5 58.2, 66 55.4',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.55,
+    opacity: 0.68,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  // Lifted plump tilted cream oval eyebrow pips (ref #01 sweet forehead proportions!)
+  {
+    kind: 'ellipse',
+    cx: 41.8,
+    cy: 33.4,
+    rx: 2.6,
+    ry: 1.55,
     fill: 'secondary',
+    transform: 'rotate(-22 41.8 33.4)',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'ellipse',
+    cx: 58.2,
+    cy: 33.4,
+    rx: 2.6,
+    ry: 1.55,
+    fill: 'secondary',
+    transform: 'rotate(22 58.2 33.4)',
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 4. EARS (Tall Pointed Charcoal-Tipped Vulpine Ears)                        */
+/* 4. EARS (Broad Leaf Ears With Top-26% Feathered Cocoa Frost!)              */
 /* ========================================================================== */
 
 const EAR_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 35 37.2 L 26.5 11.5 L 47 28 Z',
-    fill: 'primary',
+    d: 'M 26.8 34.8 C 21.6 24, 21.8 10.6, 26.2 6.8 C 32.5 9.2, 39.8 16.5, 43.2 23.2 Z',
+    gradient: EAR_FUR_GRADIENT,
     stroke: 'stroke',
-    strokeWidth: 3.1,
+    strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Charcoal ear tip
   {
-    kind: 'polygon',
-    points: '26.5,11.5 31,21.8 35.6,18.4',
-    fill: 'marking',
+    kind: 'path',
+    d: 'M 29.5 29.8 C 26 22.8, 26 14.8, 28 11.8 C 31.8 13.8, 36.8 19.2, 39 24.2 Z',
+    fill: 'secondary',
     skipInSilhouette: true,
   },
-  // Soft cream inner ear fur
   {
-    kind: 'polygon',
-    points: '36.2,33 33.8,21.8 43.2,29',
-    fill: 'secondary',
+    kind: 'path',
+    d: 'M 31.8 27.6 L 34.8 25.8 L 33.6 24.4 L 37.2 23.6',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.inner,
+    lineCap: 'round',
+    lineJoin: 'round',
     skipInSilhouette: true,
   },
 ];
@@ -161,194 +238,246 @@ const EAR_BACK: readonly RigShapeSpec[] = [
 const EAR_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 68 37.2 L 75.5 12 L 56.5 28 Z',
-    fill: 'primary',
+    d: 'M 73.2 34.8 C 78.4 24, 78.2 10.6, 73.8 6.8 C 67.5 9.2, 60.2 16.5, 56.8 23.2 Z',
+    gradient: EAR_FUR_GRADIENT,
     stroke: 'stroke',
-    strokeWidth: 3.1,
+    strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Charcoal ear tip
   {
-    kind: 'polygon',
-    points: '75.5,12 71,22.2 66.5,18.8',
-    fill: 'marking',
-    skipInSilhouette: true,
-  },
-  // Soft cream inner ear fur
-  {
-    kind: 'polygon',
-    points: '66.5,33 68.8,22 59.5,29',
+    kind: 'path',
+    d: 'M 70.5 29.8 C 74 22.8, 74 14.8, 72 11.8 C 68.2 13.8, 63.2 19.2, 61 24.2 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
+  {
+    kind: 'path',
+    d: 'M 68.2 27.6 L 65.2 25.8 L 66.4 24.4 L 62.8 23.6',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.inner,
+    lineCap: 'round',
+    lineJoin: 'round',
+    skipInSilhouette: true,
+  },
 ];
 
 /* ========================================================================== */
-/* 5. SNOUT & NOSE                                                            */
+/* 5. SNOUT OVERLAY (Cozy Horizontal-Oval Dark Fox Nose)                      */
 /* ========================================================================== */
 
 const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
-  // Sleek dark oval vulpine nose tip
   {
-    kind: 'ellipse',
-    cx: 57.5,
-    cy: 49.0,
-    rx: 3.3,
-    ry: 2.2,
+    kind: 'path',
+    d: 'M 47 44.3 C 47 43.1, 53 43.1, 53 44.3 C 53 45.9, 51 47, 50 47 C 49 47, 47 45.9, 47 44.3 Z',
     fill: 'stroke',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'circle',
-    cx: 56.4,
-    cy: 48.3,
-    r: 0.85,
-    fill: '#FFFFFF',
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 6. TAIL (Giant Sweeping Flame-Tipped Fox Tail Far Left)                    */
+/* 6. TAIL (Oversized Sweeping Bushy Tail With 4-Tuft Scalloped Flame Tip)    */
 /* ========================================================================== */
 
 const TAIL: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 37.5 77.5 C 21 83.5, 4.5 76.5, 5.5 60.5 C 6.5 49.5, 18 45, 27 52.5 C 32.5 57.5, 34 65, 40 70.5 Z',
-    gradient: TAIL_GRADIENT,
-    stroke: 'stroke',
-    strokeWidth: 3.1,
-    lineJoin: 'round',
-  },
-  // Iconic jagged white flame tail tip
-  {
-    kind: 'path',
-    d: 'M 5.6 61.2 C 6.6 50.2, 17.5 45.6, 24.2 51.8 L 19.8 56.5 L 23.2 61 L 15.8 63.2 L 17.6 69.8 C 10.2 71.5, 5.6 66.8, 5.6 61.2 Z',
-    fill: 'secondary',
-    stroke: 'stroke',
-    strokeWidth: 2.2,
-    lineJoin: 'round',
-    skipInSilhouette: true,
-  },
-];
-
-/* ========================================================================== */
-/* 7. BODY, ARMS & LEGS (Lean Chibi Clothing Envelope + Dark Stealth Socks)   */
-/* ========================================================================== */
-
-const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Agile tapered torso fitting cleanly inside x=37..63, y=58.5..80.5
-  {
-    kind: 'path',
-    d: 'M 39.5 58.5 C 36.2 64.5, 36.8 76.5, 42 80.5 L 58.5 80.5 C 63.2 76.5, 63.8 65, 60.5 58.5 Z',
-    fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 3.1,
-    lineJoin: 'round',
-  },
-  // Sunlit upper-left rogue shoulder rim
-  {
-    kind: 'rim',
-    d: 'M 38.5 66 C 39.2 62.2, 41.2 60, 44 59.8',
-    strokeWidth: 2.0,
-    opacity: 0.5,
-  },
-  // Jagged fluffy cream chest bib shifted 3/4 right
-  {
-    kind: 'path',
-    d: 'M 45.5 59.5 L 53.5 60.5 L 61.2 59.5 L 59.8 71.5 L 56 68.5 L 53.2 75.5 L 49.5 69.2 L 46.8 71.8 Z',
-    fill: 'secondary',
-    stroke: 'stroke',
-    strokeWidth: 2.0,
-    lineJoin: 'round',
-    skipInSilhouette: true,
-  },
-];
-
-const ARM_BACK: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 39.5 61.5 C 34.5 62.5, 30.8 67.2, 31 72.2 C 32 75, 36.8 74.5, 40.5 69.8 Z',
+    d: 'M 69.5 85.2 C 83.2 87.6, 95.8 77.2, 95 61.5 C 94.5 53.2, 88.8 46.8, 85.8 45.2 C 85.4 51, 79.8 55.8, 74.2 60.8 C 68.5 66.2, 68 76, 69.5 85.2 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Dark charcoal stealth sock paw
+  {
+    kind: 'path',
+    d: 'M 70.5 84 C 82.2 86, 93.4 76.5, 93.6 64.2 C 90.2 73.5, 80.8 79.8, 71 79.5 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.36,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 85.8 45.2 C 88.8 46.8, 94.5 53.2, 95 61.5 L 92.4 66.2 L 89.4 61.2 L 86.2 66.8 L 83.4 60.8 L 79.6 64.5 L 77.8 58.6 C 82 54.8, 85.4 50.5, 85.8 45.2 Z',
+    fill: 'secondary',
+    skipInSilhouette: true,
+  },
+];
+
+/* ========================================================================== */
+/* 7. WIDE SEATED HAUNCHES, BIG CHEST RUFF & LIGHT-CREASED COCOA PAWS         */
+/* ========================================================================== */
+
+const TORSO_BASE: readonly RigShapeSpec[] = [
+  // Wider plump seated fox haunches (x=22..78, y=55.5..89.5)
+  {
+    kind: 'path',
+    d: 'M 32 55.5 C 24.5 62.5, 21.2 76.5, 26 84.5 C 30.5 89.2, 40 90, 50 90 C 60 90, 69.5 89.2, 74 84.5 C 78.8 76.5, 75.5 62.5, 68 55.5 Z',
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.outer,
+    lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 25.5 71 C 23 78.8, 26.8 86, 33.8 88.4 C 29.4 83.8, 27.6 77.5, 28.4 71.2 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.32,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 74.5 71 C 77 78.8, 73.2 86, 66.2 88.4 C 70.6 83.8, 72.4 77.5, 71.6 71.2 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.32,
+    skipInSilhouette: true,
+  },
   {
     kind: 'ellipse',
-    cx: 31.8,
-    cy: 72.8,
-    rx: 4.3,
-    ry: 3.5,
-    fill: 'marking',
+    cx: 50,
+    cy: 58.6,
+    rx: 19,
+    ry: 4,
+    fill: CEL_SHADOW,
+    opacity: 0.18,
+    skipInSilhouette: true,
+  },
+  // BIG fluffy dominant 5-tuft scalloped cream chest ruff (x=32..68, y=56.5..82 — Ref #01 centerpiece!)
+  {
+    kind: 'path',
+    d: 'M 33.2 56.6 C 31.2 63.2, 32.5 70.4, 35.8 73.2 L 37.6 71.2 C 39.2 76.8, 43 80.5, 46.2 81.2 L 47.6 79.6 C 48.8 82.2, 51.2 82.2, 52.4 79.6 L 53.8 81.2 C 57 80.5, 60.8 76.8, 62.4 71.2 L 64.2 73.2 C 67.5 70.4, 68.8 63.2, 66.8 56.6 Z',
+    fill: 'secondary',
+    stroke: CREAM_SHADOW,
+    strokeWidth: 1.25,
+    lineJoin: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 84,
+    rx: 8,
+    ry: 5.5,
+    fill: 'secondary',
+    skipInSilhouette: true,
+  },
+];
+
+// Slender open-rooted front legs pushed slightly wider with LIGHT 1.6u inner crease so big chest ruff shines!
+const ARM_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 30.2 64.5 C 30.2 72.5, 33 84.8, 36.4 89.8 C 38.6 91.6, 43 91.2, 43.8 87.5 C 44.2 82, 42.2 73.5, 39.5 67.2 Z',
+    gradient: PAW_FUR_GRADIENT,
+    stroke: 'none',
+  },
+  // Bold outer leg contour (2.4u) + light delicate inner leg crease (1.6u)
+  {
+    kind: 'path',
+    d: 'M 31.2 71.8 C 32.4 78.8, 34.4 87, 36.4 89.8 C 38.6 91.6, 43 91.2, 43.8 87.5',
+    fill: 'none',
     stroke: 'stroke',
     strokeWidth: 2.4,
+    lineCap: 'round',
+    lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 43.8 87.5 C 44 83.6, 43.4 78.8, 42.4 75.8',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.6,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 38.4 90.6 L 38.7 88.2 M 41.2 90.4 L 41.1 88.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const ARM_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 59.8 63 C 64.8 63.5, 69.5 66, 71.5 70 C 70.5 73.8, 65 74.2, 59.8 71.5 Z',
-    fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.8,
-    lineJoin: 'round',
+    d: 'M 69.8 64.5 C 69.8 72.5, 67 84.8, 63.6 89.8 C 61.4 91.6, 57 91.2, 56.2 87.5 C 55.8 82, 57.8 73.5, 60.5 67.2 Z',
+    gradient: PAW_FUR_GRADIENT,
+    stroke: 'none',
   },
-  // Dark charcoal stealth sock paw
+  // Bold outer leg contour (2.4u) + light delicate inner leg crease (1.6u)
   {
-    kind: 'ellipse',
-    cx: 71,
-    cy: 71,
-    rx: 4.8,
-    ry: 3.9,
-    fill: 'marking',
+    kind: 'path',
+    d: 'M 68.8 71.8 C 67.6 78.8, 65.6 87, 63.6 89.8 C 61.4 91.6, 57 91.2, 56.2 87.5',
+    fill: 'none',
     stroke: 'stroke',
     strokeWidth: 2.4,
+    lineCap: 'round',
+    lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 56.2 87.5 C 56 83.6, 56.6 78.8, 57.6 75.8',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.6,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 61.6 90.6 L 61.3 88.2 M 58.8 90.4 L 58.9 88.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
-    kind: 'path',
-    d: 'M 40 78.5 L 39.5 87.5 L 45.8 87.5 L 46.2 78.5 Z',
-    fill: 'marking',
-    stroke: 'stroke',
-    strokeWidth: 2.7,
-    lineJoin: 'round',
-  },
-  {
     kind: 'ellipse',
-    cx: 42.8,
-    cy: 89.2,
-    rx: 5.8,
-    ry: 3.2,
-    fill: 'marking',
+    cx: 28.8,
+    cy: 88.6,
+    rx: 6.2,
+    ry: 3.1,
+    gradient: HIND_PAW_GRADIENT,
     stroke: 'stroke',
     strokeWidth: 2.5,
+  },
+  {
+    kind: 'path',
+    d: 'M 26.2 89.8 L 26.8 87.8 M 29 90.2 L 29.2 88',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
-    kind: 'path',
-    d: 'M 54 78.5 L 54.5 87.5 L 60.8 87.5 L 60.2 78.5 Z',
-    fill: 'marking',
-    stroke: 'stroke',
-    strokeWidth: 2.7,
-    lineJoin: 'round',
-  },
-  {
     kind: 'ellipse',
-    cx: 58.2,
-    cy: 89.2,
+    cx: 71.2,
+    cy: 88.6,
     rx: 6.2,
-    ry: 3.2,
-    fill: 'marking',
+    ry: 3.1,
+    gradient: HIND_PAW_GRADIENT,
     stroke: 'stroke',
     strokeWidth: 2.5,
+  },
+  {
+    kind: 'path',
+    d: 'M 73.8 89.8 L 73.2 87.8 M 71 90.2 L 70.8 88',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
@@ -359,12 +488,14 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 export const SLY_FOX: CharacterAppearanceDef = {
   id: 'sly_fox',
   name: 'Sly Fox',
-  tagline: 'Sleek speed-combo rogue with a blazing flame tail',
+  tagline: 'Fluffy mochi woodland rogue with feathered cocoa paws and a sweeping flame tail',
   icon: 'caro-asercion/fox',
   massClass: 'nimble',
+  defaultEyeStyle: 'happy_arcs',
+  cheekStyle: 'oval',
   motion: {
     breathCycleMs: 2300,
-    breathIntensity: 0.028,
+    breathIntensity: 0.03,
     tailCycleMs: 1500,
     tailWagDeg: 16,
     earSwayDeg: 9,
@@ -374,11 +505,14 @@ export const SLY_FOX: CharacterAppearanceDef = {
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
   pivots: {
-    earBack: { x: 40, y: 31 },
-    earFront: { x: 62, y: 31 },
-    tail: { x: 35, y: 74 },
+    ...MANNEQUIN.bones,
+    earBack: { x: 33, y: 26 },
+    earFront: { x: 67, y: 26 },
+    armBack: { x: 31, y: 65 },
+    armFront: { x: 69, y: 65 },
+    tail: { x: 71, y: 78 },
   },
-  faceCrop: { cx: 52.5, cy: 36, scale: 1.42 },
+  faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
     head: HEAD,
     markings: MARKINGS,

@@ -138,10 +138,10 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await maybeShot(page, '02-spire-setup-375');
 
     // Switch fighter & verify starter kit updates cleanly
-    await page.getByTestId('spire-fighter-Badger').click();
+    await page.getByTestId('spire-fighter-Panda').click();
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Prismatic Ray');
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Life Vessel');
-    await assertAllTextVisible(page, 'Summit Setup Badger (375x667)');
+    await assertAllTextVisible(page, 'Summit Setup Panda (375x667)');
 
     await page.getByTestId('spire-fighter-Corgi').click();
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Growth Seed');

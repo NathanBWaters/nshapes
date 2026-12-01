@@ -108,7 +108,7 @@ describe('SocialHub Worker — Profiles, Mutual Friends, 3-Metric Leaderboards, 
     const scope = 'adventure:1-4';
     const alice = await createProfile('Alice', 'Sly Fox');
     const bob = await createProfile('Bob', 'Corgi');
-    const charlie = await createProfile('Charlie', 'Badger');
+    const charlie = await createProfile('Charlie', 'Panda');
 
     // Pair Alice & Bob (Charlie stays global-only)
     await SELF.fetch('https://social.test/social/friends/pair', {
@@ -206,7 +206,7 @@ describe('SocialHub Worker — Profiles, Mutual Friends, 3-Metric Leaderboards, 
         mode: 'adventure',
         seed: 999,
         stats: { dpm: 1100, clearMs: 12000, biggestHit: 140, totalDamage: 220, matches: 4, mistakes: 3, stars: 0, victory: false },
-        build: { fighter: 'Badger', weapons: [], skillNodes: [], levelId: '1-4', stars: 0 },
+        build: { fighter: 'Panda', weapons: [], skillNodes: [], levelId: '1-4', stars: 0 },
         paceTrace: [{ tMs: 0, foeHpPct: 1, dmg: 0 }, { tMs: 12000, foeHpPct: 0.3, dmg: 220 }],
       }),
     });

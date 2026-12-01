@@ -30,12 +30,13 @@ import {
   FighterPersonalityProfile,
   fallbackFighterPersonality,
 } from '@/utils/fighterAnimations';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import type { FighterOverlayReactionType } from './FighterEffectsOverlay';
-import { BadgerRig } from './creatures/BadgerRig';
+import { BadgerRig as PandaLegacyRig } from './creatures/BadgerRig';
 import { CorgiRig } from './creatures/CorgiRig';
 import { EmperorPenguinRig } from './creatures/EmperorPenguinRig';
 import { OrangeTabbyRig } from './creatures/OrangeTabbyRig';
-import { PelicanRig } from './creatures/PelicanRig';
+import { PelicanRig as AxolotlLegacyRig } from './creatures/PelicanRig';
 import { SlyFoxRig } from './creatures/SlyFoxRig';
 import { CreatureRigProps } from './creatures/types';
 
@@ -574,10 +575,10 @@ const foxChoreography: FighterSpeciesChoreography = (type, ch, size, context) =>
 };
 
 /* -------------------------------------------------------------------------- */
-/* 3. Badger — Grounded Heavy Boxing Brawler (`heavy`)                        */
+/* 3. Panda — Grounded Heavy Plush Tank (`heavy`)                             */
 /* -------------------------------------------------------------------------- */
 
-const badgerFidget: FighterSpeciesFidget = (roll, ch, size) => {
+const pandaFidget: FighterSpeciesFidget = (roll, ch, size) => {
   if (roll < 0.44) {
     // Rhythmic boxer shoulder-weave guard bob (L -> R -> settle)
     const step = { duration: CREATURE_FX.fidgetStepMs, easing: EASE.drift };
@@ -628,7 +629,7 @@ const badgerFidget: FighterSpeciesFidget = (roll, ch, size) => {
   return false;
 };
 
-const badgerChoreography: FighterSpeciesChoreography = (type, ch, size, context) => {
+const pandaChoreography: FighterSpeciesChoreography = (type, ch, size, context) => {
   const jumpPx = Math.max(6, size * 0.22);
   const recoilPx = Math.max(4, size * 0.14);
   const rotBoost = (context.compact ?? size <= CREATURE_ACTING.compactSizePx)
@@ -1202,10 +1203,10 @@ const penguinChoreography: FighterSpeciesChoreography = (type, ch, size, context
 };
 
 /* -------------------------------------------------------------------------- */
-/* 6. Pelican — Quirky Coastal Swooper (`standard` loose)                     */
+/* 6. Axolotl — Dreamy Pond Drifter (`standard` loose)                        */
 /* -------------------------------------------------------------------------- */
 
-const pelicanFidget: FighterSpeciesFidget = (roll, ch) => {
+const axolotlFidget: FighterSpeciesFidget = (roll, ch) => {
   if (roll < 0.44) {
     // Heavy gular pouch gulp & pendular jiggle (`SPRING.loose`)
     ch.headRotate.value = withSequence(
@@ -1246,7 +1247,7 @@ const pelicanFidget: FighterSpeciesFidget = (roll, ch) => {
   return false;
 };
 
-const pelicanChoreography: FighterSpeciesChoreography = (type, ch, size, context) => {
+const axolotlChoreography: FighterSpeciesChoreography = (type, ch, size, context) => {
   const jumpPx = Math.max(6, size * 0.22);
   const recoilPx = Math.max(4, size * 0.14);
   const rotBoost = (context.compact ?? size <= CREATURE_ACTING.compactSizePx)
@@ -1511,32 +1512,32 @@ const FIGHTER_CREATURES: Record<string, FighterCreature> = {
     speciesChoreography: corgiChoreography,
     speciesFidget: corgiFidget,
   },
-  'Pelican': {
-    Rig: PelicanRig,
+  'Axolotl': {
+    Rig: AxolotlLegacyRig,
     massClass: 'standard',
     pivots: {
       head: { x: 42, y: 34 },
-      leftEar: { x: 24, y: 54 }, // Far coastal wing shoulder
-      rightEar: { x: 33, y: 56 }, // Near coastal wing shoulder
-      tail: { x: 54, y: 50 }, // Oversized gular throat pouch hinge
+      leftEar: { x: 24, y: 54 }, // Left feathered gill fronds
+      rightEar: { x: 33, y: 56 }, // Right feathered gill fronds
+      tail: { x: 54, y: 50 }, // Swishing pond tail hinge
       paws: { x: 42, y: 88 },
     },
     personality: {
-      name: 'Pelican',
-      auraColor: '#16AA98',
+      name: 'Axolotl',
+      auraColor: '#F29CB0',
       breathCycleMs: 2800,
       breathIntensity: 0.03,
-      earSwayDeg: 9, // Wings!
-      tailCycleMs: 2000, // Gular throat pouch bob!
+      earSwayDeg: 9, // Gill fronds!
+      tailCycleMs: 2000, // Dreamy tail bob!
       tailWagDeg: 10,
       idleTiltDeg: 1.8,
       signatureMotif: 'splash',
     },
-    speciesChoreography: pelicanChoreography,
-    speciesFidget: pelicanFidget,
+    speciesChoreography: axolotlChoreography,
+    speciesFidget: axolotlFidget,
   },
-  'Badger': {
-    Rig: BadgerRig,
+  'Panda': {
+    Rig: PandaLegacyRig,
     massClass: 'heavy',
     pivots: {
       head: { x: 55, y: 44 },
@@ -1546,9 +1547,9 @@ const FIGHTER_CREATURES: Record<string, FighterCreature> = {
       paws: { x: 54, y: 68 },
     },
     personality: {
-      name: 'Badger',
+      name: 'Panda',
       auraColor: '#16AA98',
-      breathCycleMs: 2100, // Grounded boxer bob!
+      breathCycleMs: 2100, // Grounded plush bob!
       breathIntensity: 0.036,
       earSwayDeg: 5,
       tailCycleMs: 1700,
@@ -1556,16 +1557,17 @@ const FIGHTER_CREATURES: Record<string, FighterCreature> = {
       idleTiltDeg: 2.0,
       signatureMotif: 'shockwave',
     },
-    speciesChoreography: badgerChoreography,
-    speciesFidget: badgerFidget,
+    speciesChoreography: pandaChoreography,
+    speciesFidget: pandaFidget,
   },
 };
 
 /** Registry entry for a fighter with a bespoke rig, or undefined for any other character. */
 export function getFighterCreature(characterName?: string | null): FighterCreature | undefined {
   if (!characterName) return undefined;
-  return Object.prototype.hasOwnProperty.call(FIGHTER_CREATURES, characterName)
-    ? FIGHTER_CREATURES[characterName]
+  const canonical = normalizeFighterName(characterName);
+  return Object.prototype.hasOwnProperty.call(FIGHTER_CREATURES, canonical)
+    ? FIGHTER_CREATURES[canonical]
     : undefined;
 }
 

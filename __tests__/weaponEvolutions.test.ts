@@ -123,7 +123,7 @@ const startEvoFight = (
   return startFight({
     seed: opts?.seed ?? 11,
     save: {
-      selectedFighter: opts?.fighter ?? 'Pelican',
+      selectedFighter: opts?.fighter ?? 'Axolotl',
       armory: charms,
       charms,
       stars: { '1-10': 3, '2-10': 3 },

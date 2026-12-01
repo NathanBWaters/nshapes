@@ -119,7 +119,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     });
     expect(shapReport.categories.weapons.entries[0].addedMult).toBeNull();
     expect(shapReport.categories.fighters.entries[0].addedMult).toBeNull();
-    expect(shapReport.categories.fighters.strongestId).toBe('Pelican');
+    expect(shapReport.categories.fighters.strongestId).toBe('Axolotl');
   });
 
   it('treats partner-only weapons (understudy, encore-mask) fairly in composite while keeping raw solo honest', () => {
@@ -391,12 +391,12 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(blended.auditLedger?.kept).toBe(40);
     expect(blended.auditLedger?.droppedByVersion).toBe(10);
 
-    // Pelican won all 20 fights vs Orange Tabby losing 20 -> Pelican liveMult should beat Orange Tabby
-    const pelican = blended.categories.fighters.entries.find(e => e.id === 'Pelican')!;
+    // Axolotl (including historical Pelican telemetry) won all 20 fights vs Orange Tabby losing 20 -> Axolotl liveMult beats Orange Tabby
+    const axolotl = blended.categories.fighters.entries.find(e => e.id === 'Axolotl')!;
     const tabby = blended.categories.fighters.entries.find(e => e.id === 'Orange Tabby')!;
-    expect(pelican.fights).toBe(20);
+    expect(axolotl.fights).toBe(20);
     expect(tabby.fights).toBe(20);
-    expect(pelican.liveMult!).toBeGreaterThan(tabby.liveMult!);
+    expect(axolotl.liveMult!).toBeGreaterThan(tabby.liveMult!);
     // Weakest fighter remains strictly anchored at 1.00x
     expect(blended.categories.fighters.entries[blended.categories.fighters.entries.length - 1].powerMult).toBeCloseTo(
       1.0,

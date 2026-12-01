@@ -90,7 +90,7 @@ export type Trigger =
   | { on: 'linkDestroyed' }
   /** This evolution's timed window ran out (only an evolution's own rules hear it) */
   | { on: 'finale' }
-  /** Badger landed a valid Set while holding 1+ Grudges (detonating stored Grudges) */
+  /** Panda landed a valid Set while holding 1+ Grudges (detonating stored Grudges) */
   | { on: 'grudgeRelease' };
 
 export type Condition =
@@ -98,7 +98,7 @@ export type Condition =
   | { kind: 'heartsAtMost'; n: number }
   | { kind: 'heartsFull' }
   | { kind: 'comboAtLeast'; n: number }
-  /** Badger released at least `n` stored Grudges on this Set */
+  /** Panda released at least `n` stored Grudges on this Set */
   | { kind: 'grudgeAtLeast'; n: number }
   /** First mistake since the last valid Set (caps repeatable mistake-reward farming) */
   | { kind: 'firstMistakeSinceSet' }

@@ -1,8 +1,8 @@
 # NShapes 2D Skeletal Rig & Style Store Editing Guide
 
-NShapes' 6 playable fighters (**Orange Tabby**, **Sly Fox**, **Badger**, **Emperor Penguin**, **Corgi**, and **Pelican**) run on a **100% pure-code 2D vector skeletal rig** built in `src/rig/`.
+NShapes' 6 playable fighters (**Orange Tabby**, **Sly Fox**, **Panda**, **Emperor Penguin**, **Corgi**, and **Axolotl**) run on a **100% pure-code front-facing Mashimaro / mochi plush 2D vector skeletal rig** built in `src/rig/`.
 
-Everything is plain TypeScript data + SVG vector shapes—no external image editors, no sprite baking, no binary exports. You can tweak any animal's fur color, ear shape, snout, hat perch, or sunglasses fit in seconds and inspect all 6 species side-by-side at **`/dev/rig-studio`**.
+Everything is plain TypeScript data + hand-inked SVG vector shapes with warm dark-espresso outlines (`#231A16`), muted vintage cel shading, dusty-rose plush cheeks (`#E68F88`), and zero default clothes on base characters—every hat, bandana, scarf, vest, eye style, shade, cape, prop, and emote lives in the **100% Free Style Store** and can be previewed side-by-side at **`/dev/rig-studio`**.
 
 ---
 
@@ -10,180 +10,115 @@ Everything is plain TypeScript data + SVG vector shapes—no external image edit
 
 ```text
 src/rig/
-├── types.ts                  # Canonical TypeScript contracts (skeleton, sockets, cosmetics, emotes)
-├── mannequin.ts              # 100×100 chibi blueprint + 9-slice parametric fit helpers
-├── emotions.ts               # All 23 gameplay emotions & live gameplay resolution rules
-├── expressions.tsx           # Cartoon facial expression renderer (eyes, brows, mouths, marks, 3-step blinks)
+├── types.ts                  # Canonical TypeScript contracts (skeleton, sockets, 6 slots, 10 eye styles, emotes)
+├── mannequin.ts              # Unified front-facing 100×100 mochi mannequin + parametric fit helpers
+├── emotions.ts               # 10 swappable doc Eye Styles + 23 gameplay emotions & resolution rules
+├── expressions.tsx           # Hand-inked Mashimaro facial expression & Eye Style renderer
 ├── SkeletalRigRenderer.tsx   # Nested parent→child bone renderer (Reanimated + react-native-svg)
-├── index.ts                  # Public barrel export for the rig & catalog
-├── wardrobeStore.ts          # Free per-character saved loadouts & persistence
-├── characters/               # One clean, easy-to-edit file per playable fighter
-│   ├── orangeTabby.ts
-│   ├── slyFox.ts
-│   ├── badger.ts
-│   ├── emperorPenguin.ts
-│   ├── corgi.ts
-│   └── pelican.ts
-├── cosmetics/                # Free parametric vector cosmetics (all 5 slots)
-│   ├── hats.ts               # 12 hats (propeller beanie, top hat, crown, wizard hat, ...)
-│   ├── eyewear.ts            # 7 eyewear pieces (9-slice shades, starburst, visor, monocle, ...)
-│   ├── outfits.ts            # 8 multi-bone costumes (hoodie, tuxedo, knight, astronaut, ...)
-│   ├── capes.ts              # 6 capes & back bling (hero cape, wings, jetpack, backpack, ...)
-│   └── props.ts              # 5 held hand props (foam finger, wand, rubber chicken, trophy, ...)
+├── index.ts                  # Public barrel export (`WARDROBE_CATALOG`, `resolveLoadoutToRigProps`)
+├── wardrobeStore.ts          # Free per-character loadouts, persistence & Badger→Panda / Pelican→Axolotl migration
+├── characters/               # One clean, easy-to-edit file per playable fighter (zero default clothes!)
+│   ├── orangeTabby.ts        # Warm muted cinnamon-orange mochi tabby (`chill_lines` `- -` eyes)
+│   ├── slyFox.ts             # Cozy russet fox with fluffy cheek tufts & cream chest (`happy_arcs` `^ ^` eyes)
+│   ├── panda.ts              # Plump chill panda with dark patches & 3 blush hashes (`diamond_gleam` eyes)
+│   ├── emperorPenguin.ts     # Smooth slate-blue mochi penguin with heart face (`googly_wide` eyes)
+│   ├── corgi.ts              # Tall rounded ears, forehead blaze & white socks (`star_eyes` eyes)
+│   └── axolotl.ts            # Pastel pink plush axolotl with 3 coral gill fronds/side (`spiral_swirl` eyes)
+├── cosmetics/                # 100% FREE parametric vector cosmetics across all 6 slots
+│   ├── hats.ts               # 17 hats (Propeller Beanie, Knit Beanie, Explorer Cap, Nightcap, Fedora, Tangerine, ...)
+│   ├── eyewear.ts            # 7 front-facing 9-slice eyewear pieces (Cool Shades, Starburst, Heart, Pixel, Visor, ...)
+│   ├── neck.ts               # 6 dedicated neckwear items (Star Bandana, Fringe Scarf, Explorer Neckerchief, Bell Collar, ...)
+│   ├── outfits.ts            # 9 multi-bone costumes (Explorer Vest, Cozy Hoodie, Tuxedo, Knight, Astronaut, ...)
+│   ├── capes.ts              # 6 symmetric front-facing capes & back bling (Hero Cape, Fairy/Angel Wings, Jetpack, ...)
+│   └── props.ts              # 5 handheld right-hand props (Foam Finger, Magic Wand, Rubber Chicken, Trophy, Lollipop)
 └── emotes/
     └── emoteClips.ts         # 8 reusable bone-keyframe emotes shared across all 6 fighters
 ```
 
 ---
 
-## 2. Canonical Bone Hierarchy (`100×100` ViewBox)
+## 2. Unified Front-Facing Mochi Mannequin (`100×100` ViewBox)
 
-Every fighter shares one **3/4 right-facing chibi mannequin** inside a `0..100 × 0..100` coordinate space:
+**Key rule for adding or editing characters:** every playable critter locks onto the **exact same front-facing head center `(50, 41)`, crown `y ≈ 21.5`, eye line `y ≈ 41.5..42.5`, and neck seam `y ≈ 57.5`**, while filling a plump mochi-pear envelope (`50–60u` wide chubby dumpling heads flowing seamlessly into `54–62u` pear bodies, or Axolotl's chibi `53u` head over `40u` body). That invariant (checked automatically by `validateCharacterSockets`) guarantees every hat, eyewear, bandana, scarf, vest, cape, prop, and future animal snaps cleanly without per-item hacks!
+
+### Bone & Layer Hierarchy (Back → Front)
 
 ```text
-root (size × size, optional closeup="face" zoom)
- └─ hips (pivot ~ 50, 79) — bounce, crouch, jump, squash & stretch
-     ├─ backSlot (synced to torso, behind legs) — capes, wings, jetpacks, backpacks
-     ├─ tail (pivot ~ 34, 75) — species tail wag
-     ├─ legBack (pivot ~ 42, 81)
-     ├─ legFront (pivot ~ 57, 81)
-     └─ torso (pivot ~ 50, 76) — breathing lean & sway
-         ├─ armBack (pivot ~ 37, 63) — back arm + outfit back sleeve
-         ├─ torsoBase + outfit.torso + outfit.neck
-         ├─ head (pivot ~ 51, 56) — nods, tilts, hit recoil
-         │   ├─ hatBack (secondary spring follow-through!)
-         │   ├─ earBack / earFront (layered via sockets.hat.earMode)
-         │   ├─ headBase + markings + snoutOrBeak
-         │   ├─ face (expressions.tsx: 23 emotions + 3-step blink + gaze)
-         │   ├─ eyewear (9-slice parametric sunglasses/glasses/visor)
-         │   └─ hatFront (secondary spring follow-through!)
-         └─ armFront (pivot ~ 62, 64) — front arm + outfit front sleeve
-             └─ prop (anchored to sockets.handR!)
+root (size × size, dynamic ground shadow coupled to live hips height/squash + closeup="face" zoom)
+ └─ hips (grounded pivot 50, 90.5) — foot-anchored plush squish, jump & U-arc weight shift
+     ├─ backSlot (synced to torso, pivot 50, 58) — symmetric capes/wings with 2nd-order spring lag
+     ├─ tail (pivot 72, 79; left on Tabby) — species tail wag
+     ├─ torsoBase + outfit.torso (pivot 50, 79) — wide plump pear body + Explorer Vest / Hoodie / Tuxedo
+     ├─ legBack (38, 86) & legFront (62, 86) — sitting paws / webbed feet / standing legs
+     └─ torsoUpper (pivot 50, 79)
+         ├─ armBack (29, 62) — viewer's LEFT open-rooted arm + outfit left sleeve
+         ├─ armFront (71, 62) — viewer's RIGHT open-rooted arm + outfit right sleeve
+         │   └─ prop (sockets.handR ~ 80, 72) — handheld cosmetic prop
+         ├─ neckSlot (bone `neckSway`, pivot sockets.neck ~ 50, 57.5) — Bandana, Scarf, Neckerchief, Bell Collar (2nd-order spring lag, OVER outfit!)
+         └─ head (pivot 50, 56; soft chin overlap & micro-squash lag!)
+             ├─ hatBack & ears (layered via sockets.hat.earMode; independent 2nd-order spring lag)
+             ├─ headBase + markings + snoutOrBeak
+             ├─ face (expressions.tsx: 10 Eye Styles + 23 emotions + feathered radial cheek blushes / Panda hashes + `panda_smile`)
+             ├─ snoutOverlay (nose / beak details)
+             ├─ eyewear (symmetric front-facing 9-slice shades/glasses/visor)
+             └─ hatFront (physics-tuned 2nd-order damped spring follow-through!)
 ```
-
-### Coordinate Budget
-- **`y = 2..26`** — Generous headroom for tall hats, crowns, halos, and tall ears inside `0..100`.
-- **`y = 26..58`** — Chibi head (`eyeY ≈ 42`, `mouthY ≈ 51`).
-- **`y = 58..81`** — Shared torso clothing envelope (`x = 50, y = 69.5, width = 28, height = 22`).
-- **`y = 80..92`** — Stubby chibi legs & feet (ground shadow at `y = 92`).
 
 ---
 
 ## 3. How to Edit Any Character's Look
 
-Open any file in `src/rig/characters/` (for example, `src/rig/characters/slyFox.ts`). Each file is pure TypeScript with four clean sections:
+Open any file in `src/rig/characters/` (for example, `src/rig/characters/panda.ts`). Every file is pure TypeScript (no JSX):
 
-### A. Change Fur / Plumage Colors (`palette`)
-Update `lit` (top-left highlight), `base` (mid-tone), and `shadow` (bottom-right bounce shadow). Any shape with `fill: 'primary'` or `fill: 'secondary'` automatically renders with NShapes' 3-stop directional lighting gradient!
+### A. Colors, Painterly Gradients & Stroke Hierarchy (`palette`, `MOCHI_STROKE`)
+- Keep outlines warm dark-espresso (`stroke: MOCHI_INK` = `'#231A16'`) and cheeks dusty rose (`cheek: MOCHI_BLUSH` = `'#E68F88'`).
+- Use the 3-tier stroke hierarchy exported from `mannequin.ts`: `MOCHI_STROKE = { outer: 3.0, limb: 2.5, inner: 1.45, delicate: 1.2 }` (avoid harsh horizontal chin guillotines; draw open-rooted arms so shoulders flow seamlessly into torso fur).
+- Shapes support:
+  - `fill: 'primary'` / `'secondary'` (automatic warm cel gradient)
+  - `gradient: { lit, base, shadow, x1?, y1?, x2?, y2?, stops? }` (directional multi-stop linear gradients for vertical feathered fur fades on Fox ears/paws & Axolotl coral gills)
+  - `radialGradient: { cx, cy, r, fx?, fy?, stops }` (soft feathered cheek/crown/belly glows)
 
-```ts
-palette: {
-  lit: '#FFB866',
-  base: '#FF9538',
-  shadow: '#C95814',
-  secondaryLit: '#FFFDF7',
-  secondary: '#FFF5E6',
-  secondaryShadow: '#E6CFAF',
-  accent: '#16AA98',
-  marking: '#B43E09',
-  cheek: '#FF7169',
-  stroke: '#383838',
-}
-```
+### B. Signature Resting Eyes, Mouths & Cheeks
+- `defaultEyeStyle`: sets the character's default resting eyes (`'happy_arcs'`, `'chill_lines'`, `'diamond_gleam'`, `'googly_wide'`, `'star_eyes'`, `'spiral_swirl'`, `'plus_cross'`, `'sleepy_lids'`, `'target_rings'`, or `'cozy_dots'`).
+- `sockets.mouth.kind`: `'mammal'`, `'cat'`, `'canine'`, `'panda_smile'` (tiny open dusty-rose smile tongue under compact `w` lip), `'beak_short'`, or `'beak_long'`.
+- `cheekStyle`: `'oval'` (feathered radial dusty-rose blush glow) or `'hashes'` (Panda's 3 slanted blush slashes).
+- Leave static cheek blush OUT of `parts.markings` — `expressions.tsx` renders feathered radial cheeks automatically and softens/hides them during hurt/KO/sad emotions!
 
-### B. Tune Cosmetic & Expression Alignment (`sockets`)
-If a hat sits slightly too high/low or sunglasses arms look too long/short on a species, tweak that character's `sockets`—you never have to touch individual hats or glasses:
-
-- **`sockets.eyes`**:
-  - `x`, `y`: midpoint between both eyes.
-  - `eyeSpan`: center-to-center distance between left & right eyes (controls nose bridge width!).
-  - `templeX`: X coordinate of the left side of the head at eye height (eyewear temple arms automatically terminate right here!).
-  - `angle`: subtle eye-line tilt.
-- **`sockets.hat`**:
-  - `x`, `y`: crown anchor where the hatband rests.
-  - `bandWidth`: width of the head across the hatband (`30` is canonical 1.0× scale).
-  - `angle`: jaunty resting tilt in degrees.
-  - `earMode`:
-    - `'between'` — hat back sits behind ears, hat front sits over forehead (best for Tabby, Fox, Corgi).
-    - `'behind'` — hat wraps cleanly over small ears or crests (best for Badger, Penguin, Pelican).
-    - `'front'` — near ear pokes out in front of the hat side.
-- **`sockets.torso` & `sockets.neck`**: center/size of the character's chest & collar so hoodies, tuxedos, armor, and robes hug cleanly.
-- **`sockets.handR` & `sockets.back`**: exact grip for held props and upper-back anchor for capes/wings/jetpacks.
-- **`sockets.mouth`**: `{ x, y, scale, kind }` where `kind` is `'cat' | 'canine' | 'mammal' | 'beak_short' | 'beak_long'`.
-
-### C. Edit Vector Shapes (`parts`)
-Every part (`head`, `markings`, `earBack`, `earFront`, `snoutOrBeak`, `tail`, `torsoBase`, `armBack`, `armFront`, `legBack`, `legFront`) is an array of declarative `RigShapeSpec` primitives (`path`, `circle`, `ellipse`, `rect`, `polygon`, `line`, `star`, `sparkle`, `rim`, `group`).
-
-- Use `kind: 'rim'` for warm `#FFFDF5` upper-left sunlit edge highlights—they automatically vanish in `#121212` Silhouette Audit mode.
-- Add `skipInSilhouette: true` on glossy reflections or translucent washes.
+### C. Unified Sockets (`sockets`)
+Keep `eyes.x` & `hat.x` within `[48, 52]`, `hat.y` within `[18.5, 24.5]`, `eyes.y` within `[39.5, 44.5]`, `eyes.eyeSpan` within `[17, 28]`, `hat.bandWidth` within `[28, 42]`, `neck.width` within `[22, 48]`, and `torso.width` within `[34, 66]` so `validateCharacterSockets` stays green and every cosmetic scales cleanly across all critters.
 
 ---
 
-## 4. How to Add a New Cosmetic (Hat, Sunglasses, Outfit, Cape, or Prop)
+## 4. Swappable Eye Styles & 23 Gameplay Emotions
 
-All cosmetics are **100% free** (`free: true`) and live in `src/rig/cosmetics/*.ts`.
-
-### Adding a Hat (`src/rig/cosmetics/hats.ts`)
-Draw your hat in local hat space where `(0, 0)` is the center of the hatband, `x ∈ [-15, 15]` is width `30`, and `y < 0` rises upward. Wrap it in `computeHatFit(sockets.hat).transform`:
-
-```ts
-{
-  id: 'hat_party_cone',
-  name: 'Party Cone',
-  slot: 'hat',
-  tagline: 'Confetti-ready celebration point.',
-  category: 'Silly',
-  free: true,
-  defaultColors: { primary: '#FF7169', secondary: '#FFDE00', accent: '#16AA98' },
-  renderFront: (sockets, colors) => {
-    const fit = computeHatFit(sockets.hat);
-    return [
-      {
-        kind: 'group',
-        transform: fit.transform,
-        children: [
-          { kind: 'polygon', points: '-12,1 0,-22 12,1', fill: colors.primary, stroke: 'stroke', strokeWidth: 2.6 },
-          { kind: 'circle', cx: 0, cy: -22, r: 3.5, fill: colors.secondary, stroke: 'stroke', strokeWidth: 2.1 },
-        ],
-      },
-    ];
-  },
-}
-```
-
-### Adding Eyewear (`src/rig/cosmetics/eyewear.ts`)
-Call `computeEyewearFit(sockets.eyes, { lensWidth: 10.4, lensHeight: 7.4 })`:
-- Draw the left lens at `fit.leftCenter` (`lensWidth × lensHeight`) and right lens at `fit.rightCenter` — lenses stay **undistorted** on every face!
-- Connect the bridge from `fit.bridgeStartX` to `fit.bridgeEndX` at `fit.bridgeY`.
-- Draw the 3/4 temple arm from `fit.templeStartX` to `fit.templeEndX` at `fit.templeY` (automatically lands on the head edge of skinny Fox AND wide Badger AND Pelican!).
-
-### Adding an Outfit (`src/rig/cosmetics/outfits.ts`)
-Use `outfitLayers: { torso, armBack, armFront, neck }` with `computeOutfitFit(sockets.torso, sockets.neck)`. Putting sleeves in `armBack` / `armFront` ensures they move seamlessly with the skeleton's arm bones during every emote and attack!
+- **10 Free Eye Styles (`EYE_STYLES` in `src/rig/emotions.ts`):**
+  `happy_arcs` (`^ ^`), `chill_lines` (`- -`), `diamond_gleam`, `googly_wide`, `star_eyes`, `spiral_swirl`, `plus_cross` (`+ +`), `sleepy_lids`, `target_rings`, `cozy_dots`.
+- **23 Dynamic Gameplay Emotions (`EMOTION_META` in `src/rig/emotions.ts`):**
+  During live gameplay beats (`confident`, `focused`, `fired_up`, `attack_fierce`, `counter_parry`, `shield_block`, `mistake_oops`, `grace_relief`, `pain_wince`, `battered_grit`, `dizzy_ko`, `heal_bliss`, `powerup_hype`, `aha_hint`, `pet_blush`, `ecstatic_joy`, `victory_proud`, `defeat_slump`, `sleepy_doze`, `urgent_sweat`, `cool_shades`, `silly_blep`), the dynamic expression takes over and then smoothly returns to the player's equipped `eyeStyle` at rest!
 
 ---
 
-## 5. Gameplay Emotions & Emotes
+## 5. How to Add Cosmetics & Emotes
 
-### All 23 Emotions (`src/rig/emotions.ts` & `src/rig/expressions.tsx`)
-- **Ambient:** `neutral`, `confident`, `focused`, `fired_up`, `sleepy_doze`, `urgent_sweat`
-- **Combat:** `attack_fierce`, `counter_parry`, `shield_block`, `battered_grit`
-- **Feedback:** `mistake_oops`, `grace_relief`, `pain_wince`, `dizzy_ko`, `aha_hint`, `defeat_slump`
-- **Celebration & Playful:** `heal_bliss`, `powerup_hype`, `ecstatic_joy`, `victory_proud`, `pet_blush`, `cool_shades`, `silly_blep`
-
-To add a new emotion: add its ID to `RIG_EMOTION_IDS` in `src/rig/types.ts`, metadata to `EMOTION_META` in `src/rig/emotions.ts`, and eye/brow/mouth artwork in `src/rig/expressions.tsx`.
-
-### Adding a New Emote (`src/rig/emotes/emoteClips.ts`)
-Add an `EmoteDef` with keyframes (`t` from `0` to `1`) targeting any subset of canonical bones (`hips`, `torso`, `head`, `armBack`, `armFront`, `legBack`, `legFront`, `tail`, `earBack`, `earFront`, `hatBounce`, `capeSway`, `prop`) and Disney easings (`'anticipate'`, `'pop'`, `'snapBack'`, `'easeOut'`, `'easeIn'`, `'easeInOut'`). Every emote automatically works on all 6 fighters!
+All cosmetics live in `src/rig/cosmetics/*.ts` and use parametric fitters from `src/rig/mannequin.ts`:
+- **Hats (`hats.ts`)**: draw in local hat space `(0, 0)` with band width `32` (`x ∈ [-16, 16]`, `y < 0` up) wrapped in `computeHatFit(sockets.hat).transform`.
+- **Eyewear (`eyewear.ts`)**: use `computeEyewearFit(sockets.eyes)` — lenses stay undistorted at `leftCenter`/`rightCenter`, bridge adapts to `eyeSpan`, and BOTH left (`templeStartX → templeEndX`) and right (`rightTempleStartX → rightTempleEndX`) arms hug the mochi cheeks cleanly.
+- **Neckwear (`neck.ts`)**: draw in local neck space `(0, 0)` with width `32` (`x ∈ [-16, 16]`, `y >= 0` chest drape) wrapped in `computeNeckFit(sockets.neck).transform`. Renders cleanly OVER outfits (`Explorer Vest` + `Explorer Neckerchief`!) and UNDER the chin!
+- **Outfits (`outfits.ts`)**: use `outfitLayers: { torso, armBack, armFront, neck }` with `computeOutfitFit(sockets.torso, sockets.neck)`.
+- **Capes (`capes.ts`)**: draw symmetrically around local `(0, 0)` wrapped in `computeCapeFit(sockets.back, sockets.torso).transform`.
+- **Props (`props.ts`)**: draw at local `(0, 0)` wrapped in `computePropFit(sockets.handR).transform`.
+- **Emotes (`src/rig/emotes/emoteClips.ts`)**: animate all 14 canonical bones (`hips`, `torso`, `head`, `armBack`, `armFront`, `legBack`, `legFront`, `tail`, `earBack`, `earFront`, `hatBounce`, `capeSway`, `neckSway`, `prop`) with Disney/Sakurai easings (`snap`, `bounceOut`, `arcHold`, `anticipate`, `pop`, `snapBack`, `easeOut`, `easeIn`, `easeInOut`). Stagger per-bone peaks by drag hierarchy (`hips` → `torso`/`arms` → `head` → `ears`/`hatBounce`/`capeSway`/`neckSway`/`tail`) for authentic overlapping action!
 
 ---
 
 ## 6. Visual Verification Workflow
 
-1. Open **`/dev/rig-studio`** in the web app (`npx expo start --web`) to inspect:
-   - **6×Cosmetic Fit Matrix** (all 6 animals side-by-side wearing any hat, eyewear, outfit, cape, and prop)
-   - **Full 23-Emotion Sheet** (verify instant readability at both small HUD and large preview sizes)
-   - **Emote & Silhouette Audit** (`#121212` silhouette check across all 6 species)
-2. Run automated checks before committing:
+1. Open **`/dev/rig-studio`** (`npx expo start --web`) to inspect:
+   - All 6 bare mochi characters side-by-side (verify unified head alignment & hand-inked charm)
+   - Full 6-slot Cosmetic Fit Matrix (Hat + Shades + Neck + Outfit + Cape + Prop)
+   - All 10 Swappable Eye Styles + all 23 Gameplay Emotions
+   - Emote Scrub/Live & Solid `#121212` Silhouette Audit
+2. Run all automated checks before committing:
    ```bash
    npm run verify:guardrails && npm run test:fast
    ```

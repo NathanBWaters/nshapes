@@ -72,15 +72,15 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 2,
     tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & ricochet storms.',
   },
-  Badger: {
-    fighter: 'Badger',
+  Panda: {
+    fighter: 'Panda',
     starterWeapon: 'prismatic-ray',
     bonusWeapon: 'life-vessel',
     maxHearts: 7,
     startingCoins: 85,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Laser & Vitality bruiser — deep Heart pool, Grudge retaliation & cross-board beams.',
+    tagline: 'Laser & Vitality tank — deep Heart pool, Grudge payback & cross-board beams.',
   },
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',
@@ -92,15 +92,15 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 1,
     tagline: 'Prism & Holo virtuoso — Rainbow bursts, Deep Freeze locks & rapid Evolution charge.',
   },
-  Pelican: {
-    fighter: 'Pelican',
+  Axolotl: {
+    fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
     bonusWeapon: 'flint-spark',
     maxHearts: 6,
     startingCoins: 75,
     startingHints: 3,
     startingGraces: 1,
-    tagline: 'Echo & Burn maestro — free Big Scoops, blazing card spreads & cascading echoes.',
+    tagline: 'Echo & Burn dreamer — free Big Scoops, blazing card spreads & cascading echoes.',
   },
 };
 

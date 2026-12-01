@@ -31,13 +31,13 @@ async function seedSavedSpireRun(page, h, mutateFn, startQuery = 'start=true&see
 export default {
   'spire-setup-select': {
     id: 'spire-setup-select',
-    about: 'SpireSetup: selecting Badger then Corgi shows tactile card hop, living avatars, and smooth starter-kit crossfade',
+    about: 'SpireSetup: selecting Panda then Corgi shows tactile card hop, living avatars, and smooth starter-kit crossfade',
     path: '/dev/spire',
-    ready: (page, h) => h.until('spire-fighter-Badger'),
+    ready: (page, h) => h.until('spire-fighter-Panda'),
     prepare: async (page, h) => {
       await h.advance(450);
     },
-    trigger: (page, h) => h.tap('spire-fighter-Badger'),
+    trigger: (page, h) => h.tap('spire-fighter-Panda'),
     actions: [{ at: 26, do: (page, h) => h.tap('spire-fighter-Corgi') }],
     frames: 60,
   },

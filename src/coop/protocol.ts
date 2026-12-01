@@ -49,11 +49,16 @@ export const COOP_FIGHTER_NAMES = [
   'Sly Fox',
   'Corgi',
   'Emperor Penguin',
-  'Pelican',
-  'Badger',
+  'Axolotl',
+  'Panda',
 ] as const;
 
 export type CoopFighterName = (typeof COOP_FIGHTER_NAMES)[number];
+
+const LEGACY_COOP_FIGHTER_MAP: Readonly<Record<string, CoopFighterName>> = {
+  Badger: 'Panda',
+  Pelican: 'Axolotl',
+};
 
 export const COOP_THEME_PACK_IDS = [
   'pyro_blasts',
@@ -551,6 +556,13 @@ export function isCoopFighterName(v: unknown): v is CoopFighterName {
   return typeof v === 'string' && FIGHTER_SET.has(v);
 }
 
+/** Normalize a fighter name on the wire, migrating legacy `'Badger'` -> `'Panda'` and `'Pelican'` -> `'Axolotl'`. */
+export function normalizeCoopFighterName(v: unknown): CoopFighterName | undefined {
+  if (typeof v !== 'string') return undefined;
+  if (FIGHTER_SET.has(v)) return v as CoopFighterName;
+  return LEGACY_COOP_FIGHTER_MAP[v];
+}
+
 export function isCoopThemePackId(v: unknown): v is CoopThemePackId {
   return typeof v === 'string' && THEME_PACK_SET.has(v);
 }
@@ -688,7 +700,8 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         playerId,
         name,
       };
-      if (isCoopFighterName(obj.fighter)) msg.fighter = obj.fighter;
+      const joinFighter = normalizeCoopFighterName(obj.fighter);
+      if (joinFighter) msg.fighter = joinFighter;
       const sessionToken = sanitizeString(obj.sessionToken, 128);
       if (sessionToken) msg.sessionToken = sessionToken;
       return msg;
@@ -696,7 +709,8 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
 
     case 'UPDATE_LOBBY': {
       const msg: Extract<CoopClientMessage, { type: 'UPDATE_LOBBY' }> = { type: 'UPDATE_LOBBY' };
-      if (isCoopFighterName(obj.fighter)) msg.fighter = obj.fighter;
+      const lobbyFighter = normalizeCoopFighterName(obj.fighter);
+      if (lobbyFighter) msg.fighter = lobbyFighter;
       const name = sanitizeString(obj.name, 32);
       if (name) msg.name = name;
       if (isFiniteNumber(obj.ascension)) {
@@ -951,6 +965,28 @@ export function parseServerMessage(raw: unknown): CoopServerMessage | null {
   }
   if (obj.type === 'SNAPSHOT') {
     if (!isRecord(obj.snapshot) || typeof obj.yourPlayerId !== 'string') return null;
+    if (Array.isArray(obj.snapshot.players)) {
+      for (const p of obj.snapshot.players) {
+        if (isRecord(p)) {
+          const mapped = normalizeCoopFighterName(p.fighter);
+          if (mapped) p.fighter = mapped;
+        }
+      }
+    }
+  }
+  if (obj.type === 'PLAYER_PRESENCE') {
+    if (isRecord(obj.player)) {
+      const mapped = normalizeCoopFighterName(obj.player.fighter);
+      if (mapped) obj.player.fighter = mapped;
+    }
+    if (Array.isArray(obj.players)) {
+      for (const p of obj.players) {
+        if (isRecord(p)) {
+          const mapped = normalizeCoopFighterName(p.fighter);
+          if (mapped) p.fighter = mapped;
+        }
+      }
+    }
   }
   if (obj.type === 'ERROR') {
     if (typeof obj.code !== 'string' || typeof obj.message !== 'string') return null;

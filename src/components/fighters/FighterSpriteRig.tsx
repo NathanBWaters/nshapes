@@ -17,6 +17,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CreatureHealthState } from '@/utils/creatureAnimations';
 import type { FighterAmbientMood } from '@/utils/fighterAnimations';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   ACCESSIBLE,
   CHEER,
@@ -91,18 +92,19 @@ export type FighterFrameIndex = (typeof FIGHTER_FRAME)[keyof typeof FIGHTER_FRAM
 export const FIGHTER_SPRITE_ATLASES: Readonly<Record<string, ImageSourcePropType>> = {
   'Orange Tabby': require('../../../assets/fighters/orange-tabby.webp'),
   'Sly Fox': require('../../../assets/fighters/sly-fox.webp'),
-  Badger: require('../../../assets/fighters/badger.webp'),
+  Panda: require('../../../assets/fighters/badger.webp'),
   Corgi: require('../../../assets/fighters/corgi.webp'),
   'Emperor Penguin': require('../../../assets/fighters/emperor-penguin.webp'),
-  Pelican: require('../../../assets/fighters/pelican.webp'),
+  Axolotl: require('../../../assets/fighters/pelican.webp'),
 };
 
 export function hasFighterSpriteAtlas(characterName: string): boolean {
-  return Object.prototype.hasOwnProperty.call(FIGHTER_SPRITE_ATLASES, characterName);
+  const canonical = normalizeFighterName(characterName);
+  return Object.prototype.hasOwnProperty.call(FIGHTER_SPRITE_ATLASES, canonical);
 }
 
 export function getFighterSpriteAtlas(characterName: string): ImageSourcePropType | undefined {
-  return FIGHTER_SPRITE_ATLASES[characterName];
+  return FIGHTER_SPRITE_ATLASES[normalizeFighterName(characterName)];
 }
 
 export type FighterFacePose = 'idle' | 'cheer' | 'windup' | 'hurt';
@@ -148,7 +150,7 @@ export const FIGHTER_FACE_CROPS: Readonly<Record<string, FighterFaceCropSpec>> =
     },
     svg: { cx: 0.60, cy: 0.44, scale: 1.90 },
   },
-  Badger: {
+  Panda: {
     sprite: {
       idle: { cx: 0.54, cy: 0.48, scale: 2.35 },
       cheer: { cx: 0.50, cy: 0.37, scale: 2.40 },
@@ -175,7 +177,7 @@ export const FIGHTER_FACE_CROPS: Readonly<Record<string, FighterFaceCropSpec>> =
     },
     svg: { cx: 0.58, cy: 0.38, scale: 1.75 },
   },
-  Pelican: {
+  Axolotl: {
     sprite: {
       idle: { cx: 0.65, cy: 0.51, scale: 1.95 },
       cheer: { cx: 0.63, cy: 0.39, scale: 1.90 },
@@ -203,13 +205,13 @@ export function getFighterFaceCrop(
   characterName: string,
   frameIndex: number = FIGHTER_FRAME.idle0
 ): FighterFaceCrop {
-  const spec = FIGHTER_FACE_CROPS[characterName];
+  const spec = FIGHTER_FACE_CROPS[normalizeFighterName(characterName)];
   if (!spec) return DEFAULT_SPRITE_FACE_CROP;
   return spec.sprite[resolveFighterFacePose(frameIndex)];
 }
 
 export function getFighterSvgFaceCrop(characterName: string): FighterFaceCrop {
-  return FIGHTER_FACE_CROPS[characterName]?.svg ?? DEFAULT_SVG_FACE_CROP;
+  return FIGHTER_FACE_CROPS[normalizeFighterName(characterName)]?.svg ?? DEFAULT_SVG_FACE_CROP;
 }
 
 /**
@@ -536,7 +538,7 @@ export interface FighterSpriteRigProps {
   activeReaction: FighterOverlayReactionType | null;
   reactionKey: number;
   cheerReleaseMs?: number;
-  /** Species throw wind-up duration (ms): Badger = HIT.snapMs * 3 (48ms), others = THROW.windMs (32ms) */
+  /** Species throw wind-up duration (ms): Panda = HIT.snapMs * 3 (48ms), others = THROW.windMs (32ms) */
   throwWindMs?: number;
   /** Live UI-thread hitstop duration (ms) for active `pain` reaction */
   painHitstopMs?: SharedValue<number>;

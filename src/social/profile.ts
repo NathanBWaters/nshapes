@@ -6,6 +6,7 @@
  * persisted locally alongside displayName, critter badge, and 6-char friendCode.
  */
 import { storage } from '@/utils/storage';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   sanitizeDisplayName,
   type SocialFriendEntry,
@@ -32,9 +33,9 @@ const NOUNS = [
   'Tabby',
   'Fox',
   'Corgi',
-  'Badger',
+  'Panda',
   'Penguin',
-  'Pelican',
+  'Axolotl',
   'Comet',
   'Prism',
   'Meadow',
@@ -77,7 +78,10 @@ export const SocialProfileStorage = {
           token: parsed.token,
           friendCode: parsed.friendCode,
           displayName: sanitizeDisplayName(parsed.displayName),
-          fighter: typeof parsed.fighter === 'string' && parsed.fighter ? parsed.fighter : 'Orange Tabby',
+          fighter:
+            typeof parsed.fighter === 'string' && parsed.fighter
+              ? normalizeFighterName(parsed.fighter)
+              : 'Orange Tabby',
           createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
           updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
         };
@@ -125,7 +129,12 @@ export const SocialProfileStorage = {
       const raw = storage.getString(FRIENDS_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as SocialFriendEntry[]) : [];
+      return Array.isArray(parsed)
+        ? (parsed as SocialFriendEntry[]).map(f => ({
+            ...f,
+            fighter: typeof f?.fighter === 'string' && f.fighter ? normalizeFighterName(f.fighter) : 'Orange Tabby',
+          }))
+        : [];
     } catch {
       return [];
     }
