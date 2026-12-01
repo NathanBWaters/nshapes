@@ -408,16 +408,22 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
     });
 
     it('computes finite, NaN-free parametric fit transforms for hats, neckwear, outfits, capes, and props on all 6 species', () => {
+      // Phase 3 foot-grounded hips pivot & 14-bone skeleton (incl. neckSway)
+      expect(MANNEQUIN.bones.hips.y).toBeGreaterThanOrEqual(88);
+      expect(ALL_RIG_BONES).toHaveLength(14);
+      expect(ALL_RIG_BONES).toContain('neckSway');
+      expect(CHARACTERS_BY_ID.panda.sockets.mouth?.kind).toBe('panda_smile');
+
       for (const char of CHARACTERS) {
         const hat = computeHatFit(char.sockets.hat);
         expect(hat.transform).not.toMatch(BAD_NUM_TOKEN_RE);
         expect(hat.scaleX).toBeGreaterThanOrEqual(0.78);
-        expect(hat.scaleX).toBeLessThanOrEqual(1.22);
+        expect(hat.scaleX).toBeLessThanOrEqual(1.45);
 
         const neck = computeNeckFit(char.sockets.neck);
         expect(neck.transform).not.toMatch(BAD_NUM_TOKEN_RE);
         expect(neck.scaleX).toBeGreaterThanOrEqual(0.8);
-        expect(neck.scaleX).toBeLessThanOrEqual(1.2);
+        expect(neck.scaleX).toBeLessThanOrEqual(1.48);
 
         const outfit = computeOutfitFit(char.sockets.torso, char.sockets.neck);
         expect(outfit.torsoTransform).not.toMatch(BAD_NUM_TOKEN_RE);
@@ -595,7 +601,18 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
     });
 
     it('samples all 8 emotes cleanly across [0..1] with zero NaN and seamless loop endpoints', () => {
-      const easings = ['linear', 'easeInOut', 'easeOut', 'easeIn', 'pop', 'anticipate', 'snapBack'] as const;
+      const easings = [
+        'linear',
+        'easeInOut',
+        'easeOut',
+        'easeIn',
+        'pop',
+        'anticipate',
+        'snapBack',
+        'snap',
+        'bounceOut',
+        'arcHold',
+      ] as const;
       for (const easing of easings) {
         expect(evaluateEmoteEasing(0, easing)).toBeCloseTo(0, 5);
         expect(evaluateEmoteEasing(1, easing)).toBeCloseTo(1, 5);

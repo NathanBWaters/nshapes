@@ -378,7 +378,7 @@ export const RIG_REACTION_HOLD_MS: Readonly<Record<RigReactionType, number>> = {
   pet: 750,
   dizzy_joy: 1250,
   entrance: 750,
-  throw: 520,
+  throw: 440,
   mistake: 900,
   parry: 950,
   perfect_parry: 1150,

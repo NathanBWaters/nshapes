@@ -7,7 +7,7 @@
  * playable fighters × unified head alignment × all 6 cosmetic slots × all 10 eye styles ×
  * all 23 gameplay emotions × all 8 emotes × solid-black `#121212` silhouettes!
  */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -28,6 +28,8 @@ import {
   type CosmeticItemDef,
   type CosmeticSlot,
   type RigCharacterId,
+  type RigReactionEvent,
+  type RigReactionType,
 } from '@/rig';
 import { EYE_STYLES, EYE_STYLES_BY_ID } from '@/rig/emotions';
 import { MANNEQUIN, MOCHI_INK } from '@/rig/mannequin';
@@ -44,6 +46,21 @@ type RigStudioTab = 'bare_roster' | 'fit_matrix' | 'emotions' | 'emotes_silhouet
 const INK = MOCHI_INK;
 
 const SCRUB_STOPS = [0, 0.25, 0.5, 0.75, 1] as const;
+
+const STUDIO_REACTIONS: readonly { type: RigReactionType; label: string }[] = [
+  { type: 'throw', label: 'Throw' },
+  { type: 'parry', label: 'Parry' },
+  { type: 'perfect_parry', label: 'Perfect Parry' },
+  { type: 'mistake', label: 'Mistake Oops' },
+  { type: 'pain', label: 'Pain Hit' },
+  { type: 'joy', label: 'Joy Hop' },
+  { type: 'ecstatic', label: 'Ecstatic' },
+  { type: 'block', label: 'Shield Block' },
+  { type: 'pet', label: 'Pet Blush' },
+  { type: 'dizzy_joy', label: '5x Zoomies' },
+  { type: 'heal', label: 'Heal Bliss' },
+  { type: 'powerup', label: 'Power-Up' },
+];
 
 const STUDIO_HATS = COSMETICS_BY_SLOT.hat ?? [];
 const STUDIO_EYEWEAR = COSMETICS_BY_SLOT.eyewear ?? [];
@@ -172,6 +189,7 @@ export default function DevRigStudioPage() {
   // Tab 1: Bare Roster & Doc Likeness state
   const [rosterMode, setRosterMode] = useState<'bare' | 'doc'>('bare');
   const [showHeadGuides, setShowHeadGuides] = useState(true);
+  const [animateBareRoster, setAnimateBareRoster] = useState(false);
 
   // Tab 2: Fit Matrix state — defaults to signature full combo across all 6 slots
   const [hatId, setHatId] = useState<string | null>(STUDIO_HATS[0]?.id ?? null);
@@ -187,11 +205,25 @@ export default function DevRigStudioPage() {
   const [emotionCharId, setEmotionCharId] = useState<RigCharacterId>('orange_tabby');
   const [emotionWearCombo, setEmotionWearCombo] = useState(false);
 
-  // Tab 4: Emote & Silhouette Audit state
+  // Tab 4: Motion Lab, Emote & Silhouette Audit state
   const [emoteId, setEmoteId] = useState<string>(EMOTES[0]?.id ?? '');
   const [emoteScrub, setEmoteScrub] = useState<number | null>(0.35);
   const [emotePlayId, setEmotePlayId] = useState(1);
+  const [emoteOutfitMode, setEmoteOutfitMode] = useState<'full' | 'doc' | 'bare'>('full');
+  const [motionCharScope, setMotionCharScope] = useState<RigCharacterId | 'all'>('all');
+  const [motionOutfitMode, setMotionOutfitMode] = useState<'bare' | 'doc' | 'full'>('bare');
+  const [motionReaction, setMotionReaction] = useState<RigReactionEvent | null>(null);
+  const motionReactionSeqRef = useRef(0);
   const [silhouetteDressed, setSilhouetteDressed] = useState(false);
+
+  const triggerStudioReaction = (type: RigReactionType | null) => {
+    if (!type) {
+      setMotionReaction(null);
+      return;
+    }
+    motionReactionSeqRef.current += 1;
+    setMotionReaction({ type, id: motionReactionSeqRef.current });
+  };
 
   const equippedCombo = useMemo<Partial<Record<CosmeticSlot, CosmeticItemDef | null>>>(
     () => ({
@@ -340,7 +372,7 @@ export default function DevRigStudioPage() {
             { id: 'bare_roster', label: '1. Bare Roster (6)' },
             { id: 'fit_matrix', label: '2. 6x Fit Matrix' },
             { id: 'emotions', label: `3. Eyes (${EYE_STYLES.length}) & Emotions (${EMOTION_LIST.length})` },
-            { id: 'emotes_silhouette', label: '4. Emotes & Silhouettes' },
+            { id: 'emotes_silhouette', label: '4. Motion, Emotes & Silhouettes' },
           ] as const
         ).map((t) => {
           const isOn = tab === t.id;
@@ -406,6 +438,15 @@ export default function DevRigStudioPage() {
                       {showHeadGuides ? 'Alignment Guides ON' : 'Alignment Guides OFF'}
                     </Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="rig-studio-bare-live-toggle"
+                    onPress={() => setAnimateBareRoster((v) => !v)}
+                    style={[st.chip, animateBareRoster && st.chipActive]}
+                  >
+                    <Text style={[st.chipText, animateBareRoster && st.chipTextActive]}>
+                      {animateBareRoster ? 'Live Idle ON' : 'Static (Crisp Audit)'}
+                    </Text>
+                  </TouchableOpacity>
                   <View
                     style={[
                       st.socketPill,
@@ -434,42 +475,44 @@ export default function DevRigStudioPage() {
                     style={st.bareCard}
                   >
                     <View style={st.bareStage}>
-                      <SkeletalRigRenderer
-                        character={char}
-                        equipped={rosterMode === 'doc' ? docLook.equipped : undefined}
-                        colorOverrides={rosterMode === 'doc' ? docLook.colorOverrides : undefined}
-                        eyeStyle="default"
-                        size={148}
-                        animate={false}
-                        blinkStageOverride={0}
-                        showShadow
-                        testID={`rig-studio-bare-rig-${char.id}`}
-                      />
-                      {showHeadGuides && (
-                        <View style={st.guideOverlay} pointerEvents="none">
-                          <View
-                            style={[
-                              st.guideLine,
-                              st.guideCrown,
-                              { top: `${MANNEQUIN.headCanonical.crownY}%` },
-                            ]}
-                          />
-                          <View
-                            style={[
-                              st.guideLine,
-                              st.guideEyes,
-                              { top: `${MANNEQUIN.defaultSockets.eyes.y}%` },
-                            ]}
-                          />
-                          <View
-                            style={[
-                              st.guideLine,
-                              st.guideNeck,
-                              { top: `${MANNEQUIN.neckReference.y}%` },
-                            ]}
-                          />
-                        </View>
-                      )}
+                      <View style={st.bareRigFrame}>
+                        <SkeletalRigRenderer
+                          character={char}
+                          equipped={rosterMode === 'doc' ? docLook.equipped : undefined}
+                          colorOverrides={rosterMode === 'doc' ? docLook.colorOverrides : undefined}
+                          eyeStyle="default"
+                          size={148}
+                          animate={animateBareRoster}
+                          blinkStageOverride={animateBareRoster ? undefined : 0}
+                          showShadow
+                          testID={`rig-studio-bare-rig-${char.id}`}
+                        />
+                        {showHeadGuides && (
+                          <View style={st.guideOverlay} pointerEvents="none">
+                            <View
+                              style={[
+                                st.guideLine,
+                                st.guideCrown,
+                                { top: `${MANNEQUIN.headCanonical.crownY}%` },
+                              ]}
+                            />
+                            <View
+                              style={[
+                                st.guideLine,
+                                st.guideEyes,
+                                { top: `${MANNEQUIN.defaultSockets.eyes.y}%` },
+                              ]}
+                            />
+                            <View
+                              style={[
+                                st.guideLine,
+                                st.guideNeck,
+                                { top: `${MANNEQUIN.neckReference.y}%` },
+                              ]}
+                            />
+                          </View>
+                        )}
+                      </View>
                     </View>
                     <Text style={st.fitCharName}>{char.name}</Text>
                     <Text style={st.fitSocketLine}>
@@ -817,30 +860,194 @@ export default function DevRigStudioPage() {
                     </TouchableOpacity>
                   );
                 })}
+                {(
+                  [
+                    { id: 'full', label: 'Full 6-Slot' },
+                    { id: 'doc', label: 'Doc Look' },
+                    { id: 'bare', label: 'Bare' },
+                  ] as const
+                ).map((mode) => (
+                  <TouchableOpacity
+                    key={mode.id}
+                    testID={`rig-studio-emote-outfit-${mode.id}`}
+                    onPress={() => setEmoteOutfitMode(mode.id)}
+                    style={[st.chip, emoteOutfitMode === mode.id && st.chipActive]}
+                  >
+                    <Text
+                      style={[
+                        st.chipText,
+                        emoteOutfitMode === mode.id && st.chipTextActive,
+                      ]}
+                    >
+                      {mode.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
 
             <View style={st.fitMatrixGrid} testID="rig-studio-emote-matrix">
-              {CHARACTERS.map((char) => (
-                <View key={char.id} style={st.fitCard}>
-                  <View style={st.fitStage}>
-                    <SkeletalRigRenderer
-                      character={char}
-                      equipped={equippedCombo}
-                      size={112}
-                      emote={activeEmote}
-                      emotePlayId={emotePlayId}
-                      scrubEmoteProgress={emoteScrub ?? undefined}
-                      animate={emoteScrub === null}
-                      showShadow
-                    />
+              {CHARACTERS.map((char) => {
+                const docLook = buildDocReferenceLook(char.id);
+                const emoteEquipped =
+                  emoteOutfitMode === 'full'
+                    ? equippedCombo
+                    : emoteOutfitMode === 'doc'
+                      ? docLook.equipped
+                      : undefined;
+                const emoteColorOverrides =
+                  emoteOutfitMode === 'doc' ? docLook.colorOverrides : undefined;
+                return (
+                  <View key={char.id} style={st.fitCard}>
+                    <View style={st.fitStage}>
+                      <SkeletalRigRenderer
+                        character={char}
+                        equipped={emoteEquipped}
+                        colorOverrides={emoteColorOverrides}
+                        size={116}
+                        emote={activeEmote}
+                        emotePlayId={emotePlayId}
+                        scrubEmoteProgress={emoteScrub ?? undefined}
+                        animate={emoteScrub === null}
+                        showShadow
+                      />
+                    </View>
+                    <Text style={st.fitCharName}>{char.name}</Text>
+                    <Text style={st.fitSocketLine}>
+                      {activeEmote?.name} · {emoteScrub === null ? 'LIVE' : `${Math.round(emoteScrub * 100)}%`}
+                    </Text>
                   </View>
-                  <Text style={st.fitCharName}>{char.name}</Text>
-                  <Text style={st.fitSocketLine}>
-                    {activeEmote?.name} · {emoteScrub === null ? 'LIVE' : `${Math.round(emoteScrub * 100)}%`}
+                );
+              })}
+            </View>
+
+            {/* Section 4B: Living Idle & Multi-Beat Combat Reactions Lab (for Critic & Motion QA!) */}
+            <View style={st.panel} testID="rig-studio-motion-lab">
+              <Text style={st.panelTitle}>
+                LIVING SPECIES IDLE &amp; COMBAT REACTIONS LAB (SHOW SHADOW ON)
+              </Text>
+              <View style={st.chipRow}>
+                <TouchableOpacity
+                  testID="rig-studio-motion-char-all"
+                  onPress={() => setMotionCharScope('all')}
+                  style={[st.chip, motionCharScope === 'all' && st.chipActive]}
+                >
+                  <Text style={[st.chipText, motionCharScope === 'all' && st.chipTextActive]}>
+                    All 6 Species
                   </Text>
-                </View>
-              ))}
+                </TouchableOpacity>
+                {CHARACTERS.map((char) => {
+                  const isOn = motionCharScope === char.id;
+                  return (
+                    <TouchableOpacity
+                      key={char.id}
+                      testID={`rig-studio-motion-char-${char.id}`}
+                      onPress={() => setMotionCharScope(char.id)}
+                      style={[st.chip, isOn && st.chipActive]}
+                    >
+                      <Text style={[st.chipText, isOn && st.chipTextActive]}>{char.name}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                {(
+                  [
+                    { id: 'bare', label: 'Bare' },
+                    { id: 'doc', label: 'Doc Look' },
+                    { id: 'full', label: 'Full 6-Slot' },
+                  ] as const
+                ).map((mode) => (
+                  <TouchableOpacity
+                    key={mode.id}
+                    testID={`rig-studio-motion-outfit-${mode.id}`}
+                    onPress={() => setMotionOutfitMode(mode.id)}
+                    style={[st.chip, motionOutfitMode === mode.id && st.chipActive]}
+                  >
+                    <Text
+                      style={[
+                        st.chipText,
+                        motionOutfitMode === mode.id && st.chipTextActive,
+                      ]}
+                    >
+                      {mode.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={st.chipRow}>
+                <TouchableOpacity
+                  testID="rig-studio-react-idle"
+                  onPress={() => triggerStudioReaction(null)}
+                  style={[st.presetBtn, motionReaction === null && st.presetBtnActive]}
+                >
+                  <Text
+                    style={[
+                      st.presetBtnText,
+                      motionReaction === null && st.chipTextActive,
+                    ]}
+                  >
+                    Living Idle
+                  </Text>
+                </TouchableOpacity>
+                {STUDIO_REACTIONS.map((item) => {
+                  const isOn = motionReaction?.type === item.type;
+                  return (
+                    <TouchableOpacity
+                      key={item.type}
+                      testID={`rig-studio-react-${item.type}`}
+                      onPress={() => triggerStudioReaction(item.type)}
+                      style={[st.presetBtn, isOn && st.presetBtnActive]}
+                    >
+                      <Text style={[st.presetBtnText, isOn && st.chipTextActive]}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={st.fitMatrixGrid} testID="rig-studio-motion-stage">
+                {(motionCharScope === 'all'
+                  ? CHARACTERS
+                  : [CHARACTERS_BY_ID[motionCharScope] ?? CHARACTERS[0]]
+                ).map((char) => {
+                  const docLook = buildDocReferenceLook(char.id);
+                  const stageEquipped =
+                    motionOutfitMode === 'full'
+                      ? equippedCombo
+                      : motionOutfitMode === 'doc'
+                        ? docLook.equipped
+                        : undefined;
+                  const stageColors =
+                    motionOutfitMode === 'doc' ? docLook.colorOverrides : undefined;
+                  const isFocus = motionCharScope !== 'all';
+                  return (
+                    <View
+                      key={char.id}
+                      testID={`rig-studio-motion-card-${char.id}`}
+                      style={[st.fitCard, isFocus && st.focusMotionCard]}
+                    >
+                      <View style={[st.fitStage, isFocus && st.focusMotionStage]}>
+                        <SkeletalRigRenderer
+                          character={char}
+                          equipped={stageEquipped}
+                          colorOverrides={stageColors}
+                          size={isFocus ? 196 : 124}
+                          mood="idle"
+                          reaction={motionReaction}
+                          animate
+                          showShadow
+                          testID={`rig-studio-motion-rig-${char.id}`}
+                        />
+                      </View>
+                      <Text style={st.fitCharName}>{char.name}</Text>
+                      <Text style={st.fitSocketLine}>
+                        {motionReaction ? `Reaction: ${motionReaction.type} (#${motionReaction.id})` : 'Living Idle · Live'}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
             </View>
 
             {/* Solid-Black #121212 Silhouette Audit (36px HUD vs 88px Studio) */}
@@ -1106,8 +1313,9 @@ const st = StyleSheet.create({
     gap: 4,
   },
   bareStage: {
-    width: 154,
-    height: 154,
+    width: 162,
+    height: 166,
+    paddingTop: 8,
     borderRadius: 10,
     backgroundColor: '#F3E9D8',
     borderWidth: 1.5,
@@ -1115,12 +1323,18 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    overflow: 'hidden',
+    overflow: 'visible',
+  },
+  bareRigFrame: {
+    width: 148,
+    height: 148,
+    position: 'relative',
+    overflow: 'visible',
   },
   guideOverlay: {
     position: 'absolute',
-    top: 3,
-    left: 3,
+    top: 0,
+    left: 0,
     width: 148,
     height: 148,
   },
@@ -1160,14 +1374,24 @@ const st = StyleSheet.create({
     gap: 4,
   },
   fitStage: {
-    width: 132,
-    height: 132,
+    width: 142,
+    height: 144,
+    paddingTop: 8,
     borderRadius: 10,
     backgroundColor: '#F3E9D8',
     borderWidth: 1,
     borderColor: '#D6C8B4',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
+  },
+  focusMotionCard: {
+    width: 256,
+  },
+  focusMotionStage: {
+    width: 224,
+    height: 226,
+    paddingTop: 10,
   },
   fitCharName: {
     fontSize: 13,

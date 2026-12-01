@@ -208,11 +208,19 @@ export type RigBoneName =
   | 'earFront'
   | 'hatBounce'
   | 'capeSway'
+  | 'neckSway'
   | 'prop';
 
 export type HatEarMode = 'between' | 'front' | 'behind';
 
-export type MouthStyleKind = 'mammal' | 'cat' | 'canine' | 'beak_short' | 'beak_long';
+export type MouthStyleKind =
+  | 'mammal'
+  | 'cat'
+  | 'canine'
+  | 'panda_smile'
+  | 'axolotl_wave'
+  | 'beak_short'
+  | 'beak_long';
 
 export interface EyeSocket {
   /** Horizontal midpoint between left & right eyes (locked ~50 on front-facing mochi mannequin) */
@@ -308,13 +316,36 @@ export type BonePivotOverrides = Partial<BonePivotMap>;
 /* Declarative Vector SVG Spec (Editable in Pure .ts Without JSX!)            */
 /* -------------------------------------------------------------------------- */
 
+export interface RigGradientStop {
+  /** Stop offset in `[0, 1]` (or percentage string such as `'55%'`) */
+  offset: number | string;
+  color: string;
+  opacity?: number;
+}
+
 export interface RigToneGradient {
-  /** Warm upper-left lit tone */
+  /** Warm upper-left lit tone (used for default 4-stop storybook cel ramp when `stops` is omitted) */
   lit: string;
   /** Core storybook mid-tone */
   base: string;
   /** Cool/warm cel bounce shadow tone */
   shadow: string;
+  /** Optional custom linear gradient start/end coordinates (defaults to 0.16, 0.06 -> 0.86, 0.94) */
+  x1?: number | string;
+  y1?: number | string;
+  x2?: number | string;
+  y2?: number | string;
+  /** Optional custom multi-stop ramp (e.g. vertical feathered fur fades on Fox ears/paws & Axolotl gills) */
+  stops?: readonly RigGradientStop[];
+}
+
+export interface RigRadialGradient {
+  cx: number | string;
+  cy: number | string;
+  r: number | string;
+  fx?: number | string;
+  fy?: number | string;
+  stops: readonly RigGradientStop[];
 }
 
 /**
@@ -333,8 +364,10 @@ export type RigFillRef =
 
 interface RigShapeCommon {
   fill?: RigFillRef;
-  /** Optional custom 3-stop directional gradient overriding `fill` */
+  /** Optional custom linear gradient overriding `fill` (supports directional `x1..y2` & custom `stops`) */
   gradient?: RigToneGradient;
+  /** Optional radial gradient overriding `fill` (soft feathered blush, crown glow, belly bounce light) */
+  radialGradient?: RigRadialGradient;
   stroke?: RigFillRef;
   strokeWidth?: number;
   opacity?: number;
@@ -565,7 +598,10 @@ export type EmoteEasingName =
   | 'easeIn'
   | 'pop'
   | 'anticipate'
-  | 'snapBack';
+  | 'snapBack'
+  | 'snap'
+  | 'bounceOut'
+  | 'arcHold';
 
 export interface EmoteKeyframe {
   /** Normalized progress along clip duration in [0, 1] */

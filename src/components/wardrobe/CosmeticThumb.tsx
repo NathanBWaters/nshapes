@@ -1,9 +1,10 @@
 /**
  * CosmeticThumb — Crisp isolated vector SVG thumbnail for any free Style Store cosmetic.
  *
- * Renders the cosmetic's declarative `RigShapeSpec[]` layers tightly framed around its
- * canonical mannequin socket so hats, sunglasses, outfits, capes, and props read clearly
- * at 48–68px card sizes with zero raster assets.
+ * Renders the cosmetic's declarative `RigShapeSpec[]` layers (including custom directional
+ * linear gradients and soft feathered radial gradients) tightly framed around its canonical
+ * plump mochi mannequin socket so hats, sunglasses, neckwear, outfits, capes, and props
+ * read clearly at 44–68px card sizes with zero raster assets.
  */
 import React, { memo, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -16,6 +17,7 @@ import {
   LinearGradient,
   Path,
   Polygon,
+  RadialGradient,
   Rect,
   Stop,
   Svg,
@@ -28,6 +30,7 @@ import type {
   CosmeticItemDef,
   CosmeticSlot,
   RigCharacterId,
+  RigGradientStop,
   RigShapeSpec,
 } from '@/rig/types';
 
@@ -49,19 +52,19 @@ export interface CosmeticThumbProps {
 }
 
 const SLOT_VIEWBOX: Readonly<Record<CosmeticSlot, string>> = {
-  hat: '21 -4 58 44',
-  eyewear: '24 27 52 34',
-  neck: '28 51 44 24',
-  outfit: '21 51 58 44',
-  cape: '14 44 72 52',
-  prop: '54 38 44 46',
+  hat: '18 -6 64 46',
+  eyewear: '20 26 60 34',
+  neck: '25 50 50 26',
+  outfit: '14 51 72 44',
+  cape: '12 44 76 52',
+  prop: '59 39 44 46',
 };
 
 function getItemViewBox(item: CosmeticItemDef): string {
-  // Star Bandana's fluttering right tie knot extends asymmetrically to x=75.5;
-  // center its viewBox around x=53.8 so it fills the thumbnail crisply with zero clip!
+  // Star Bandana's fluttering right tie knot extends asymmetrically past x=75;
+  // center its viewBox around x=54.5 so it fills the thumbnail crisply with zero clip!
   if (item.id === 'star_bandana') {
-    return '31 51 45.5 24';
+    return '28.5 50 52 26';
   }
   return SLOT_VIEWBOX[item.slot] ?? '0 0 100 100';
 }
@@ -112,12 +115,28 @@ function resolveColorToken(
   }
 }
 
-interface GradEntry {
+interface LinearGradEntry {
+  kind: 'linear';
   id: string;
-  lit: string;
-  base: string;
-  shadow: string;
+  x1: number | string;
+  y1: number | string;
+  x2: number | string;
+  y2: number | string;
+  stops: readonly RigGradientStop[];
 }
+
+interface RadialGradEntry {
+  kind: 'radial';
+  id: string;
+  cx: number | string;
+  cy: number | string;
+  r: number | string;
+  fx?: number | string;
+  fy?: number | string;
+  stops: readonly RigGradientStop[];
+}
+
+type GradEntry = LinearGradEntry | RadialGradEntry;
 
 function renderShapes(
   shapes: readonly RigShapeSpec[],
@@ -142,7 +161,7 @@ function renderShapes(
           key={key}
           d={spec.d}
           fill="none"
-          stroke={spec.stroke ?? '#FFFDF5'}
+          stroke={spec.stroke ?? '#FFFBF2'}
           strokeWidth={spec.strokeWidth ?? 1.8}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -152,13 +171,37 @@ function renderShapes(
     }
 
     let fill = resolveColorToken(spec.fill, colors, 'none');
-    if (spec.gradient) {
-      const gradId = `ct-g-${key}`;
+    if (spec.radialGradient) {
+      const gradId = `ct-rg-${key}`;
       grads.push({
+        kind: 'radial',
         id: gradId,
-        lit: spec.gradient.lit,
-        base: spec.gradient.base,
-        shadow: spec.gradient.shadow,
+        cx: spec.radialGradient.cx,
+        cy: spec.radialGradient.cy,
+        r: spec.radialGradient.r,
+        fx: spec.radialGradient.fx,
+        fy: spec.radialGradient.fy,
+        stops: spec.radialGradient.stops,
+      });
+      fill = `url(#${gradId})`;
+    } else if (spec.gradient) {
+      const gradId = `ct-g-${key}`;
+      const g = spec.gradient;
+      grads.push({
+        kind: 'linear',
+        id: gradId,
+        x1: g.x1 ?? 0.16,
+        y1: g.y1 ?? 0.06,
+        x2: g.x2 ?? 0.86,
+        y2: g.y2 ?? 0.94,
+        stops:
+          g.stops && g.stops.length > 0
+            ? g.stops
+            : [
+                { offset: 0, color: g.lit },
+                { offset: 0.52, color: g.base },
+                { offset: 1, color: g.shadow },
+              ],
       });
       fill = `url(#${gradId})`;
     }
@@ -334,13 +377,46 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
       <Svg width={size} height={size} viewBox={viewBox}>
         {grads.length > 0 && (
           <Defs>
-            {grads.map((g) => (
-              <LinearGradient key={g.id} id={g.id} x1="0.15" y1="0.05" x2="0.85" y2="0.95">
-                <Stop offset="0" stopColor={g.lit} />
-                <Stop offset="0.52" stopColor={g.base} />
-                <Stop offset="1" stopColor={g.shadow} />
-              </LinearGradient>
-            ))}
+            {grads.map((g) =>
+              g.kind === 'radial' ? (
+                <RadialGradient
+                  key={g.id}
+                  id={g.id}
+                  cx={g.cx}
+                  cy={g.cy}
+                  r={g.r}
+                  fx={g.fx ?? g.cx}
+                  fy={g.fy ?? g.cy}
+                >
+                  {g.stops.map((st, idx) => (
+                    <Stop
+                      key={idx}
+                      offset={st.offset}
+                      stopColor={st.color}
+                      stopOpacity={st.opacity ?? 1}
+                    />
+                  ))}
+                </RadialGradient>
+              ) : (
+                <LinearGradient
+                  key={g.id}
+                  id={g.id}
+                  x1={g.x1}
+                  y1={g.y1}
+                  x2={g.x2}
+                  y2={g.y2}
+                >
+                  {g.stops.map((st, idx) => (
+                    <Stop
+                      key={idx}
+                      offset={st.offset}
+                      stopColor={st.color}
+                      stopOpacity={st.opacity ?? 1}
+                    />
+                  ))}
+                </LinearGradient>
+              )
+            )}
           </Defs>
         )}
         {nodes}

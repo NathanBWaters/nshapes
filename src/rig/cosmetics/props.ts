@@ -1,7 +1,8 @@
-import { computePropFit, MOCHI_HIGHLIGHT, MOCHI_INK } from '../mannequin';
+import { computePropFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
   CosmeticItemDef,
+  RigRadialGradient,
   RigShapeSpec,
   RigToneGradient,
 } from '../types';
@@ -35,12 +36,29 @@ function makeTone(base: string, lift = 0.16, shade = 0.22): RigToneGradient {
   };
 }
 
+function makePlushOrb(base: string, lift = 0.34, shade = 0.22): RigRadialGradient {
+  return {
+    cx: 0.36,
+    cy: 0.32,
+    r: 0.68,
+    fx: 0.28,
+    fy: 0.24,
+    stops: [
+      { offset: 0, color: mixHex(base, [255, 251, 242], lift) },
+      { offset: 0.56, color: base },
+      { offset: 1, color: mixHex(base, [35, 26, 22], shade) },
+    ],
+  };
+}
+
 function lighten(hex: string, ratio = 0.2): string {
   return mixHex(hex, [255, 251, 242], ratio);
 }
 
 const INK = MOCHI_INK;
-const SW = 2.2;
+const SW = 2.3;
+const SW_INNER = MOCHI_STROKE.inner;
+const SW_FINE = MOCHI_STROKE.delicate;
 
 function propGroup(sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
   const fit = computePropFit(sockets.handR);
@@ -107,10 +125,10 @@ export const PROPS: readonly CosmeticItemDef[] = [
               stroke: ink,
               strokeWidth: 2.0,
             },
-            { kind: 'path', d: 'M 1.3 -9.4 L 1.3 -6.0 M 4.4 -8.2 L 4.2 -5.4', fill: 'none', stroke: ink, strokeWidth: 1.5, skipInSilhouette: true },
-            { kind: 'path', d: 'M -3.8 -5.4 L -2.0 -5.4 M -4.0 -3.4 L -2.2 -3.4 M -3.3 -6.5 L -3.6 -2.2 M -2.2 -6.5 L -2.5 -2.2', fill: 'none', stroke: colors.secondary, strokeWidth: 1.1, skipInSilhouette: true },
+            { kind: 'path', d: 'M 1.3 -9.4 L 1.3 -6.0 M 4.4 -8.2 L 4.2 -5.4', fill: 'none', stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
+            { kind: 'path', d: 'M -3.8 -5.4 L -2.0 -5.4 M -4.0 -3.4 L -2.2 -3.4 M -3.3 -6.5 L -3.6 -2.2 M -2.2 -6.5 L -2.5 -2.2', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, skipInSilhouette: true },
             { kind: 'path', d: 'M 0.5 -5.8 L 2.0 -6.8 L 2.0 -1.5 M 0.6 -1.5 L 3.5 -1.5', fill: 'none', stroke: colors.secondary, strokeWidth: 1.7, skipInSilhouette: true },
-            { kind: 'rect', x: -6.2, y: 1.6, width: 13.4, height: 3.0, rx: 1.3, fill: colors.accent, stroke: ink, strokeWidth: 1.8 },
+            { kind: 'rect', x: -6.2, y: 1.6, width: 13.4, height: 3.0, rx: 1.3, gradient: makeTone(colors.accent, 0.22, 0.18), stroke: ink, strokeWidth: 1.8 },
             { kind: 'rim', d: 'M -1.6 -21.5 L -1.6 -12.5', strokeWidth: 1.7, opacity: 0.55 },
           ],
         },
@@ -162,6 +180,24 @@ export const PROPS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return propGroup(sockets, [
+        // Feathered painterly golden aura halo around the wand star finial!
+        {
+          kind: 'circle',
+          cx: 8.8,
+          cy: -18.0,
+          r: 10.6,
+          radialGradient: {
+            cx: 0.5,
+            cy: 0.5,
+            r: 0.5,
+            stops: [
+              { offset: 0, color: colors.primary, opacity: 0.45 },
+              { offset: 0.55, color: colors.accent, opacity: 0.2 },
+              { offset: 1, color: colors.accent, opacity: 0 },
+            ],
+          },
+          skipInSilhouette: true,
+        },
         { kind: 'path', d: 'M 2.2 -3.6 C -2.6 -7.2, 10.6 -10.0, 5.4 -14.6', fill: 'none', stroke: colors.accent, strokeWidth: 1.9, opacity: 0.85, skipInSilhouette: true },
         { kind: 'line', x1: 0, y1: 0, x2: 8.2, y2: -16.8, stroke: ink, strokeWidth: 5.0 },
         { kind: 'line', x1: 0, y1: 0, x2: 8.2, y2: -16.8, stroke: colors.secondary, strokeWidth: 2.5 },
@@ -172,11 +208,11 @@ export const PROPS: readonly CosmeticItemDef[] = [
           outer: 7.2,
           inner: 3.3,
           tips: 5,
-          gradient: makeTone(colors.primary, 0.22, 0.18),
+          gradient: makeTone(colors.primary, 0.26, 0.18),
           stroke: ink,
           strokeWidth: SW,
         },
-        { kind: 'circle', cx: 8.8, cy: -18.0, r: 1.9, fill: colors.accent, stroke: ink, strokeWidth: 1.2 },
+        { kind: 'circle', cx: 8.8, cy: -18.0, r: 2.0, radialGradient: makePlushOrb(colors.accent, 0.36, 0.2), stroke: ink, strokeWidth: SW_FINE },
         { kind: 'sparkle', cx: 15.8, cy: -22.8, r: 2.4, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
         { kind: 'sparkle', cx: 1.4, cy: -21.4, r: 2.0, fill: colors.accent, stroke: ink, strokeWidth: 0.9, skipInSilhouette: true },
       ]);
@@ -318,7 +354,8 @@ export const PROPS: readonly CosmeticItemDef[] = [
               strokeWidth: SW,
             },
             { kind: 'rect', x: -8.5, y: -22.2, width: 17.0, height: 2.4, rx: 1.1, fill: lighten(colors.primary, 0.22), stroke: ink, strokeWidth: 1.8 },
-            { kind: 'star', cx: 0, cy: -14.2, outer: 3.4, inner: 1.5, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.2 },
+            { kind: 'rim', d: 'M -4.8 -18.2 C -4.6 -14.0, -3.4 -11.2, -2.0 -9.8', strokeWidth: 1.6, opacity: 0.6 },
+            { kind: 'star', cx: 0, cy: -14.2, outer: 3.4, inner: 1.5, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: SW_FINE },
             { kind: 'sparkle', cx: 8.6, cy: -23.8, r: 2.3, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
           ],
         },
@@ -379,8 +416,8 @@ export const PROPS: readonly CosmeticItemDef[] = [
           kind: 'circle',
           cx: 7.8,
           cy: -17.4,
-          r: 8.0,
-          gradient: makeTone(colors.secondary, 0.08, 0.14),
+          r: 8.1,
+          radialGradient: makePlushOrb(colors.secondary, 0.14, 0.16),
           stroke: ink,
           strokeWidth: SW,
         },

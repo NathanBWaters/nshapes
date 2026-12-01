@@ -35,6 +35,17 @@ export const MOCHI_BLUSH = '#E68F88';
 export const MOCHI_HIGHLIGHT = '#FFFBF2';
 /** Warm taupe-sand oval grounding shadow matching the doc illustrations */
 export const MOCHI_GROUND_SHADOW = '#C4AD8E';
+/** Painterly 3-tier hand-inked stroke hierarchy matching the vintage storybook references */
+export const MOCHI_STROKE = {
+  /** Main head & pear-body outer contour */
+  outer: 3.0,
+  /** Paws, feet, ears, tail & major cosmetic rims */
+  limb: 2.5,
+  /** Inner fur seams, chin creases, belly transitions, folds & stripes */
+  inner: 1.45,
+  /** Delicate stitches, whiskers, gill stalks & fine highlights */
+  delicate: 1.2,
+} as const;
 
 /* -------------------------------------------------------------------------- */
 /* Unified FRONT-FACING Mochi Plush Mannequin Blueprint (100x100 ViewBox)     */
@@ -43,106 +54,122 @@ export const MOCHI_GROUND_SHADOW = '#C4AD8E';
 /**
  * Shared straight-on FRONT-FACING Mashimaro / mochi plush mannequin in 0..100 SVG space.
  *
- * CRITICAL ALIGNMENT CONTRACT:
- * Every playable fighter (and future fighter!) shares the exact same head center `(50, 41)`,
- * crown height `y ≈ 21.5`, head width `~44u` (`x = 28..72`), eye line `y ≈ 42`,
- * neck seam `y ≈ 57.5`, and plump pear torso `y = 56..87` (`width ≈ 44u`).
- * This guarantees every hat, eyewear, neckwear, outfit, cape, prop, eye style, and emote
- * snaps cleanly across all 6 species with zero awkward drift!
+ * CRITICAL ALIGNMENT CONTRACT (Phase 3 Plump Mochi Dumpling Upgrade):
+ * Every playable fighter shares the exact same head center `(50, 41)`, crown height `y ≈ 21.5`,
+ * eye line `y ≈ 41.5..42.5`, and neck seam `y ≈ 57.5`, while filling a wide plush envelope
+ * (`50–60u` chubby dumpling heads flowing seamlessly into `54–62u` pear bodies, or Axolotl's
+ * chibi `53u` head over `40u` body).
+ *
+ * COSMETIC AUTHORING SPACE GUARANTEE:
+ * `hatReferenceWidth` (32), `neckReference.width` (32), and `torsoReference` (`x=28..72`, w=44)
+ * remain the local authoring coordinate space for cosmetics while `computeHatFit`,
+ * `computeNeckFit`, and `computeOutfitFit` scale cleanly up to plump character sockets (`1.45x–1.52x`),
+ * guaranteeing every hat, eyewear, neckwear, outfit, cape, and prop fits flush across all 6 species!
  *
  * Vertical budget:
  *   y =  1..21.5 : Generous headroom for tall hats, propeller beanie, explorer cap, nightcap, fedora, ears
- *   y = 21.5..57 : Unified plump mochi head (~44w x 35.5h), eye line y = 42, mouth y = 47.5, blush y = 48.5
- *   y = 56..59   : Shared curved neck seam (`width ≈ 32`) for bandanas, scarves, collars & neckerchiefs
- *   y = 56..87   : Plump pear mochi torso (`width ≈ 44`, `height ≈ 31`) + tucked front paws/flippers
- *   y = 85..92   : Cute bottom sitting paws / webbed feet / standing legs (ground shadow y = 91.5)
+ *   y = 21.5..57 : Wide plump mochi head (`50–60w x 35.5h`), eye line y = 42, mouth y = 47.5, blush y = 48.5
+ *   y = 56..59   : Shared curved neck seam (`width ≈ 36..40`) for bandanas, scarves, collars & neckerchiefs
+ *   y = 56..88   : Wide plump pear mochi torso (`width ≈ 40..62`, `height ≈ 31..33`) + open-rooted limbs
+ *   y = 85..92   : Grounded bottom sitting paws / webbed feet / standing legs (ground shadow y = 91.5)
  */
 export const MANNEQUIN = {
   viewBoxSize: 100,
   groundY: 91.5,
   ink: MOCHI_INK,
   blush: MOCHI_BLUSH,
+  stroke: MOCHI_STROKE,
   /** Locked unified head footprint for cross-species cosmetic snap & validator tolerances */
   headCanonical: {
     centerX: 50,
     centerY: 41,
     crownY: 21.5,
-    width: 44,
+    width: 52,
     height: 35.5,
   },
-  /** Strict alignment tolerance band enforced by `validateCharacterSockets` */
+  /** Phase 3 target plump mochi-pear proportions for character sculpting */
+  plumpEnvelope: {
+    headWidthMin: 50,
+    headWidthMax: 60,
+    neckWidth: 38,
+    torsoWidthMin: 40,
+    torsoWidthMax: 62,
+    torsoY: 72.5,
+    torsoHeight: 32,
+  },
+  /** Alignment tolerance band enforced by `validateCharacterSockets` */
   headTolerance: {
     centerXMin: 48,
     centerXMax: 52,
     eyeYMin: 39.5,
     eyeYMax: 44.5,
     eyeSpanMin: 17,
-    eyeSpanMax: 23,
-    crownYMin: 19.5,
+    eyeSpanMax: 28,
+    crownYMin: 18.5,
     crownYMax: 24.5,
     bandWidthMin: 28,
-    bandWidthMax: 36,
+    bandWidthMax: 42,
   },
-  /** Reference band width used by `computeHatFit` (author hats at local x in [-16, 16], y < 0 up) */
+  /** Local authoring band width for `computeHatFit` (hats authored in x in [-16, 16]; fitter scales cleanly to plump bandWidth up to 42) */
   hatReferenceWidth: 32,
-  /** Reference neck seam used by `computeNeckFit` (author neckwear at local x in [-16, 16], y >= 0 drape) */
+  /** Local authoring neck space for `computeNeckFit` (neckwear authored in x in [-16, 16]; fitter scales cleanly to plump neck.width up to 46) */
   neckReference: {
     x: 50,
     y: 57.5,
     width: 32,
   } as Readonly<NeckSocket>,
-  /** Reference plump pear torso envelope used by `computeOutfitFit` (`x=28..72, y=56..87`) */
+  /** Local authoring torso space for `computeOutfitFit` (`x=28..72, y=56..87`; fitter scales cleanly to plump torso.width up to 64) */
   torsoReference: {
     x: 50,
     y: 71.5,
     width: 44,
     height: 31,
   } as Readonly<TorsoSocket>,
-  /** Default anatomical bone pivots in 0..100 SVG space (front-facing symmetry) */
+  /** Default anatomical bone pivots in 0..100 SVG space (front-facing symmetry, grounded hips!) */
   bones: {
-    hips: { x: 50, y: 82 },
+    hips: { x: 50, y: 90.5 },   // Grounded foot-base pivot so squash/stretch keeps feet planted on groundY=91.5!
     torso: { x: 50, y: 79 },
     head: { x: 50, y: 56 },
-    earBack: { x: 35, y: 29 },  // Viewer's LEFT ear / left gill fronds
-    earFront: { x: 65, y: 29 }, // Viewer's RIGHT ear / right gill fronds
-    armBack: { x: 33, y: 61 },  // Viewer's LEFT shoulder
-    armFront: { x: 67, y: 61 }, // Viewer's RIGHT shoulder
-    legBack: { x: 40, y: 85 },  // Viewer's LEFT foot/paw
-    legFront: { x: 60, y: 85 }, // Viewer's RIGHT foot/paw
-    tail: { x: 68, y: 79 },     // Lower-right hip tail (Tabby overrides to left 32, 79)
+    earBack: { x: 33, y: 28 },  // Viewer's LEFT ear / left gill fronds
+    earFront: { x: 67, y: 28 }, // Viewer's RIGHT ear / right gill fronds
+    armBack: { x: 29, y: 62 },  // Viewer's LEFT shoulder
+    armFront: { x: 71, y: 62 }, // Viewer's RIGHT shoulder
+    legBack: { x: 38, y: 86 },  // Viewer's LEFT foot/paw
+    legFront: { x: 62, y: 86 }, // Viewer's RIGHT foot/paw
+    tail: { x: 72, y: 79 },     // Lower-right hip tail (Tabby overrides to left)
   } as Readonly<BonePivotMap>,
-  /** Default sockets for a balanced front-facing mochi character */
+  /** Default sockets for a balanced plump front-facing mochi character */
   defaultSockets: {
     eyes: {
       x: 50,
       y: 42,
-      eyeSpan: 20,
-      templeX: 28,
-      rightTempleX: 72,
+      eyeSpan: 22,
+      templeX: 24,
+      rightTempleX: 76,
       angle: 0,
-      eyeRadius: 4.3,
+      eyeRadius: 4.5,
     },
     hat: {
       x: 50,
       y: 21.5,
-      bandWidth: 32,
+      bandWidth: 36,
       angle: 0,
       earMode: 'between',
     },
     neck: {
       x: 50,
       y: 57.5,
-      width: 32,
+      width: 38,
     },
     torso: {
       x: 50,
-      y: 71.5,
-      width: 44,
-      height: 31,
+      y: 72.5,
+      width: 56,
+      height: 32,
     },
     handR: {
-      x: 75,
-      y: 71,
+      x: 80,
+      y: 72,
       angle: 12,
     },
     back: {
@@ -171,6 +198,7 @@ export const ALL_RIG_BONES: readonly RigBoneName[] = [
   'earFront',
   'hatBounce',
   'capeSway',
+  'neckSway',
   'prop',
 ];
 
@@ -414,8 +442,8 @@ export function computeHatFit(
   referenceBandWidth: number = MANNEQUIN.hatReferenceWidth
 ): HatFitMetrics {
   const safeRef = Math.max(12, referenceBandWidth);
-  const scaleX = round2(clamp(hat.bandWidth / safeRef, 0.78, 1.28));
-  const scaleY = round2(clamp(1 + (scaleX - 1) * 0.45, 0.85, 1.16));
+  const scaleX = round2(clamp(hat.bandWidth / safeRef, 0.75, 1.45));
+  const scaleY = round2(clamp(1 + (scaleX - 1) * 0.45, 0.84, 1.24));
   const x = round2(hat.x);
   const y = round2(hat.y);
   const angle = round2(hat.angle ?? 0);
@@ -456,8 +484,8 @@ export function computeNeckFit(
   referenceWidth: number = MANNEQUIN.neckReference.width
 ): NeckFitMetrics {
   const safeRef = Math.max(12, referenceWidth);
-  const scaleX = round2(clamp(neck.width / safeRef, 0.78, 1.28));
-  const scaleY = round2(clamp(1 + (scaleX - 1) * 0.45, 0.86, 1.18));
+  const scaleX = round2(clamp(neck.width / safeRef, 0.75, 1.48));
+  const scaleY = round2(clamp(1 + (scaleX - 1) * 0.45, 0.84, 1.28));
   const x = round2(neck.x);
   const y = round2(neck.y);
 
@@ -503,8 +531,8 @@ export function computeOutfitFit(torso: TorsoSocket, neck: NeckSocket): OutfitFi
   const ref = MANNEQUIN.torsoReference;
   const neckFit = computeNeckFit(neck);
 
-  const scaleX = round2(clamp(torso.width / ref.width, 0.78, 1.28));
-  const scaleY = round2(clamp(torso.height / ref.height, 0.82, 1.24));
+  const scaleX = round2(clamp(torso.width / ref.width, 0.75, 1.52));
+  const scaleY = round2(clamp(torso.height / ref.height, 0.82, 1.32));
 
   const torsoTransform = `translate(${round2(torso.x)} ${round2(torso.y)}) scale(${scaleX} ${scaleY}) translate(${-ref.x} ${-ref.y})`;
 
@@ -537,7 +565,7 @@ export interface CapeFitMetrics {
 
 export function computeCapeFit(back: BackSocket, torso?: TorsoSocket): CapeFitMetrics {
   const scale = round2(
-    torso ? clamp(torso.height / MANNEQUIN.torsoReference.height, 0.85, 1.18) : 1
+    torso ? clamp(torso.height / MANNEQUIN.torsoReference.height, 0.84, 1.26) : 1
   );
   const x = round2(back.x);
   const y = round2(back.y);
@@ -604,6 +632,30 @@ export function evaluateEmoteEasing(t: number, easing: EmoteEasingName = 'easeIn
         ? (Math.pow(2 * u, 2) * ((c2 + 1) * 2 * u - c2)) / 2
         : (Math.pow(2 * u - 2, 2) * ((c2 + 1) * (u * 2 - 2) + c2) + 2) / 2;
     }
+    case 'snap':
+      // Sakurai Frame-1 explosive easeOutExpo (zero sluggish dead-air startup!)
+      return u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.pow(2, -10 * u);
+    case 'bounceOut': {
+      // Crisp cartoon landing bounce settle
+      const n1 = 7.5625;
+      const d1 = 2.75;
+      if (u < 1 / d1) {
+        return n1 * u * u;
+      }
+      if (u < 2 / d1) {
+        const k = u - 1.5 / d1;
+        return n1 * k * k + 0.75;
+      }
+      if (u < 2.5 / d1) {
+        const k = u - 2.25 / d1;
+        return n1 * k * k + 0.9375;
+      }
+      const k = u - 2.625 / d1;
+      return n1 * k * k + 0.984375;
+    }
+    case 'arcHold':
+      // Fast takeoff, floating hang-time around mid-apex, crisp exit (strictly monotonic [0, 1])
+      return u + 0.145 * Math.sin(2 * Math.PI * u);
     case 'easeInOut':
     default:
       return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -733,12 +785,12 @@ export function validateCharacterSockets(
   }
   const leftEyeX = eyes.x - eyes.eyeSpan / 2;
   const rightEyeX = eyes.x + eyes.eyeSpan / 2;
-  if (!isFiniteNum(eyes.templeX) || eyes.templeX < 18 || eyes.templeX >= leftEyeX - 3) {
+  if (!isFiniteNum(eyes.templeX) || eyes.templeX < 14 || eyes.templeX >= leftEyeX - 3) {
     errors.push(`${id}: eyes.templeX (${eyes.templeX}) must lie cleanly left of leftEyeX (${leftEyeX})`);
   }
   if (
     eyes.rightTempleX !== undefined &&
-    (!isFiniteNum(eyes.rightTempleX) || eyes.rightTempleX <= rightEyeX + 3 || eyes.rightTempleX > 82)
+    (!isFiniteNum(eyes.rightTempleX) || eyes.rightTempleX <= rightEyeX + 3 || eyes.rightTempleX > 86)
   ) {
     errors.push(
       `${id}: eyes.rightTempleX (${eyes.rightTempleX}) must lie cleanly right of rightEyeX (${rightEyeX})`
@@ -760,27 +812,27 @@ export function validateCharacterSockets(
     );
   }
 
-  // Neck seam
-  if (!isFiniteNum(neck.x) || neck.x < 46 || neck.x > 54 || !isFiniteNum(neck.y) || neck.y < 52 || neck.y > 63 || !isFiniteNum(neck.width) || neck.width < 22 || neck.width > 42) {
+  // Neck seam (supports plump mochi necks up to 48u wide)
+  if (!isFiniteNum(neck.x) || neck.x < 46 || neck.x > 54 || !isFiniteNum(neck.y) || neck.y < 52 || neck.y > 63 || !isFiniteNum(neck.width) || neck.width < 22 || neck.width > 48) {
     errors.push(`${id}: neck socket (${neck.x}, ${neck.y}, w=${neck.width}) out of unified mochi neck bounds`);
   }
 
-  // Plump pear torso envelope
+  // Plump pear torso envelope (supports Axolotl 40u chibi pear through Panda/Penguin/Tabby/Corgi 62u wide pears!)
   if (!isFiniteNum(torso.x) || torso.x < 46 || torso.x > 54) {
     errors.push(`${id}: torso.x (${torso.x}) must align near center [46, 54]`);
   }
-  if (!isFiniteNum(torso.y) || torso.y < 66 || torso.y > 77) {
-    errors.push(`${id}: torso.y (${torso.y}) must be in [66, 77]`);
+  if (!isFiniteNum(torso.y) || torso.y < 65 || torso.y > 79) {
+    errors.push(`${id}: torso.y (${torso.y}) must be in [65, 79]`);
   }
-  if (!isFiniteNum(torso.width) || torso.width < 34 || torso.width > 52) {
-    errors.push(`${id}: torso.width (${torso.width}) must be in [34, 52]`);
+  if (!isFiniteNum(torso.width) || torso.width < 34 || torso.width > 66) {
+    errors.push(`${id}: torso.width (${torso.width}) must be in [34, 66]`);
   }
-  if (!isFiniteNum(torso.height) || torso.height < 24 || torso.height > 36) {
-    errors.push(`${id}: torso.height (${torso.height}) must be in [24, 36]`);
+  if (!isFiniteNum(torso.height) || torso.height < 24 || torso.height > 38) {
+    errors.push(`${id}: torso.height (${torso.height}) must be in [24, 38]`);
   }
 
   // Right hand prop grip & centered symmetric back cape anchor
-  if (!isFiniteNum(handR.x) || handR.x < 64 || handR.x > 90 || !isFiniteNum(handR.y) || handR.y < 58 || handR.y > 84) {
+  if (!isFiniteNum(handR.x) || handR.x < 64 || handR.x > 94 || !isFiniteNum(handR.y) || handR.y < 56 || handR.y > 84) {
     errors.push(`${id}: handR (${handR.x}, ${handR.y}) out of safe grip bounds`);
   }
   if (!isFiniteNum(back.x) || back.x < 44 || back.x > 56 || !isFiniteNum(back.y) || back.y < 52 || back.y > 66) {

@@ -1,74 +1,89 @@
-import { MANNEQUIN, MOCHI_INK } from '../mannequin';
+import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
 
 /**
- * Orange Tabby — Cozy Mochi Alley Cat
+ * Orange Tabby — Plump Rice-Ball Mochi Cat (Phase 3 R2 Critique Polish)
  *
- * Front-facing Mashimaro / mochi plush cat modeled after the reference tabby
- * silhouette in warm muted cinnamon-orange with toasted chestnut tabby stripes,
- * delicate whiskers, dusty-rose inner ears, cream muzzle & belly patch,
- * white-dipped paws, and a plump curled striped tail (zero default collar).
+ * Ref #05 faithful silhouette in warm muted golden-ginger-biscuit (`#DFA96E`):
+ * - Rounder domed crown (`y=20.4..57.5`, zero flat boxy top or cheek pinch!)
+ *   flowing smoothly into an uninterrupted giant cream belly oval (`x=28..72`).
+ * - Shorter, wider, stubby rounded cat ears (`y=14.8..27.5`) with warm pink
+ *   inner hollows + delicate fur notches, plus soft teardrop forehead stripes.
+ * - Raised cream muzzle peak directly under `- -` eyes, airy lengthened curved
+ *   whiskers (`~11u, 1.2u`), and low-started open-rooted sitting paws (`y=77..91`)
+ *   so the giant squishy tummy cloud stays completely wide open like Ref #05!
  */
 
 /* ========================================================================== */
-/* 1. PALETTE (Warm Muted Storybook Cel-Shading — Zero Neon)                  */
+/* 1. PALETTE (Warm Golden-Ginger-Biscuit Storybook Palette — Zero Neon)      */
 /* ========================================================================== */
 
 const PALETTE = {
-  lit: '#F0B67D',             // Soft warm apricot top highlight
-  base: '#E39D5D',            // Cozy muted cinnamon-orange tabby coat
-  shadow: '#C98042',          // Gentle warm caramel shadow
-  secondaryLit: '#FFFDF7',    // Soft parchment cream highlight
-  secondary: '#FAF2E4',       // Warm cream muzzle, belly & paw tips
-  secondaryShadow: '#E6D6BE', // Soft warm tan-cream shadow
-  accent: '#C4634D',          // Muted storybook terracotta accent
-  marking: '#9B5D30',         // Toasted chestnut tabby stripes
-  cheek: '#E8968D',           // Dusty rose blush & inner ear pink
+  lit: '#EFC693',             // Warm soft biscuit sunlit highlight
+  base: '#DFA96E',            // Cozy muted golden-ginger-biscuit coat
+  shadow: '#C2864B',          // Gentle warm caramel bounce shadow
+  secondaryLit: '#FFFDF7',    // Warm parchment cream highlight
+  secondary: '#FAF2E4',       // Plush cream muzzle, giant belly cloud & paw tips
+  secondaryShadow: '#E5D5BC', // Gentle warm tan-cream shadow
+  accent: '#B95A45',          // Muted storybook terracotta accent
+  marking: '#966540',         // Soft velvety toasted-chestnut tabby stripes
+  cheek: '#E8978F',           // Warm dusty rose blush & inner ear pink
   iris: MOCHI_INK,
-  lidFill: '#E39D5D',
+  lidFill: '#DFA96E',
   darkEyeMask: false,
   stroke: MOCHI_INK,
 } as const;
 
-const CEL_SHADOW = '#C47B3D';
-const CREAM_SHADOW = '#DFCCB1';
+const CEL_SHADOW = '#B97C42';
+const CREAM_SHADOW = '#DCC9AE';
+
+const BELLY_GLOW = {
+  cx: '50%',
+  cy: '42%',
+  r: '58%',
+  stops: [
+    { offset: 0, color: '#FFFDF9', opacity: 0.76 },
+    { offset: 0.65, color: '#FAF2E4', opacity: 0.22 },
+    { offset: 1, color: '#E2CEB3', opacity: 0 },
+  ],
+} as const;
 
 /* ========================================================================== */
-/* 2. SOCKETS (Unified Front-Facing Mochi Mannequin Alignment)                */
+/* 2. SOCKETS (Unified Plump Front-Facing Mochi Mannequin Alignment)          */
 /* ========================================================================== */
 
 const SOCKETS: CharacterAppearanceDef['sockets'] = {
   eyes: {
     x: 50,
-    y: 41.5,
-    eyeSpan: 20,        // Left eye = 40, right eye = 60
-    templeX: 28,        // Left cheek silhouette for eyewear temple arm
-    rightTempleX: 72,   // Right cheek silhouette for symmetric eyewear arm
+    y: 41,
+    eyeSpan: 22,        // Serene wide `- -` eyes (left 39, right 61)
+    templeX: 23,        // Round plush cheek contour
+    rightTempleX: 77,
     angle: 0,
-    eyeRadius: 4.3,
+    eyeRadius: 4.5,
   },
   hat: {
     x: 50,
-    y: 21.5,
-    bandWidth: 32,      // Canonical crown width — nestles cleanly between cat ears
+    y: 21,
+    bandWidth: 37,      // Hugs rounder domed crown cleanly between stubby ears
     angle: 0,
     earMode: 'between',
   },
   neck: {
     x: 50,
     y: 57.5,
-    width: 32,          // Matches MANNEQUIN.neckReference for collars, scarves & bandanas
+    width: 39,
   },
   torso: {
     x: 50,
-    y: 71.5,
-    width: 44,          // Matches MANNEQUIN.torsoReference (x=28..72, y=56..87)
-    height: 31,
+    y: 72.5,
+    width: 60,          // Plush 62u rice-ball pear tummy (x=19..81)
+    height: 32,
   },
   handR: {
-    x: 75,
-    y: 71,
-    angle: 12,
+    x: 80,
+    y: 72,
+    angle: 14,
   },
   back: {
     x: 50,
@@ -76,145 +91,177 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
   },
   mouth: {
     x: 50,
-    y: 47.8,
-    scale: 0.96,
-    kind: 'cat',
+    y: 47.4,
+    scale: 1.0,
+    kind: 'cat',        // Ref #05 iconic cozy inverted-Y kitty mouth under tiny nose
   },
 };
 
 /* ========================================================================== */
-/* 3. HEAD & MARKINGS (Plump Mochi Cat Head + Forehead Stripes + Whiskers)    */
+/* 3. HEAD & MARKINGS (Round Domed Crown + Raised Cream Peak + Airy Whiskers) */
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Plump wide mochi cat head centered at (50, 41), crown y=21.2, chin y=58
+  // Rounder, softer domed 56u cat head (y=20.4..58.2, zero flat boxy top or cheek pinch!)
   {
     kind: 'path',
-    d: 'M 50 21.2 C 63.5 21.2, 72.5 29.2, 72.5 41.5 C 72.5 52, 63 58, 50 58 C 37 58, 27.5 52, 27.5 41.5 C 27.5 29.2, 36.5 21.2, 50 21.2 Z',
+    d: 'M 50 20.4 C 65.2 20.4, 77.6 29.8, 77.8 42.4 C 78 52.8, 67.2 58.4, 50 58.4 C 32.8 58.4, 22 52.8, 22.2 42.4 C 22.4 29.8, 34.8 20.4, 50 20.4 Z',
     fill: 'primary',
+    stroke: 'none',
+  },
+  // Open outer hand-inked contour (bold 3.0u around cheeks & round crown, melting smoothly into throat!)
+  {
+    kind: 'path',
+    d: 'M 32.8 55.6 C 25.2 52.8, 22 48, 22.2 42.4 C 22.4 29.8, 34.8 20.4, 50 20.4 C 65.2 20.4, 77.6 29.8, 77.8 42.4 C 78 48, 74.8 52.8, 67.2 55.6',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.9,
+    strokeWidth: MOCHI_STROKE.outer,
+    lineCap: 'round',
     lineJoin: 'round',
   },
-  // Soft warm highlight arc on upper-left crown
+  // Soft warm sunlit dome rim
   {
     kind: 'rim',
-    d: 'M 36 27.2 C 40 24, 45.5 23, 51 23.4',
-    strokeWidth: 2.1,
-    opacity: 0.45,
+    d: 'M 35 26.2 C 39.5 23, 45.2 21.8, 51.2 22.2',
+    strokeWidth: 2.2,
+    opacity: 0.42,
   },
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  // Broad warm cream lower-face muzzle dome peaking gently up at the nose
+  // Raised cream lower-cheek dome peaking in a soft inverted-V right under the `- -` eyes (ref #05!)
   {
     kind: 'path',
-    d: 'M 29.2 47.2 Q 38 46.2 45.2 44.2 Q 50 41.8 54.8 44.2 Q 62 46.2 70.8 47.2 C 69.2 53.8, 60.8 57, 50 57 C 39.2 57, 30.8 53.8, 29.2 47.2 Z',
+    d: 'M 23.4 47.4 Q 34.2 45.2 44.5 42.2 Q 50 39.8 55.5 42.2 Q 65.8 45.2 76.6 47.4 C 75.2 54.4, 64.5 58, 50 58 C 35.5 58, 24.8 54.4, 23.4 47.4 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
-  // Soft cel-shadow crescent along lower chin curve
+  // Soft warm chin cel-shadow crescent + whisper-soft chin crease (zero bobblehead cut!)
   {
     kind: 'path',
-    d: 'M 33 53.6 C 39 56.8, 61 56.8, 67 53.6 C 62 55.6, 38 55.6, 33 53.6 Z',
+    d: 'M 30.8 54.6 C 38.2 58.2, 61.8 58.2, 69.2 54.6 C 61.8 56.8, 38.2 56.8, 30.8 54.6 Z',
     fill: CREAM_SHADOW,
-    opacity: 0.72,
+    opacity: 0.68,
     skipInSilhouette: true,
   },
-  // 3 classic tapered tabby forehead stripes (center longest, flanking gently curved)
   {
     kind: 'path',
-    d: 'M 47.8 22.3 C 48.2 26.8, 49 31.8, 50 32.5 C 51 31.8, 51.8 26.8, 52.2 22.3 Z',
+    d: 'M 34 55.8 C 41 58.4, 59 58.4, 66 55.8',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.55,
+    opacity: 0.62,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  // 3 soft tapered teardrop tabby forehead stripes (ref #05 cozy organic shape!)
+  {
+    kind: 'path',
+    d: 'M 47.6 21.4 C 47.6 26.2, 48.6 31.8, 50 32.4 C 51.4 31.8, 52.4 26.2, 52.4 21.4 C 51 21.2, 49 21.2, 47.6 21.4 Z',
     fill: 'marking',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 41.2 23.4 C 42.2 27.2, 43.8 30.4, 45 30.8 C 45.8 29.6, 45.4 26.2, 44.6 22.7 Z',
+    d: 'M 40.4 22.8 C 41.2 26.8, 42.8 30.2, 44.2 30.5 C 45.2 29.4, 44.8 25.8, 43.8 22 Z',
     fill: 'marking',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 58.8 23.4 C 57.8 27.2, 56.2 30.4, 55 30.8 C 54.2 29.6, 54.6 26.2, 55.4 22.7 Z',
+    d: 'M 59.6 22.8 C 58.8 26.8, 57.2 30.2, 55.8 30.5 C 54.8 29.4, 55.2 25.8, 56.2 22 Z',
     fill: 'marking',
     skipInSilhouette: true,
   },
-  // Tiny cute tabby eyebrow specks right below forehead stripes
+  // 2 tiny cute tilted tabby eyebrow flecks
   {
     kind: 'ellipse',
-    cx: 41.6,
-    cy: 35.4,
-    rx: 1.6,
+    cx: 40.6,
+    cy: 34.8,
+    rx: 1.75,
     ry: 0.85,
     fill: 'marking',
-    transform: 'rotate(-16 41.6 35.4)',
+    transform: 'rotate(-16 40.6 34.8)',
     skipInSilhouette: true,
   },
   {
     kind: 'ellipse',
-    cx: 58.4,
-    cy: 35.4,
-    rx: 1.6,
+    cx: 59.4,
+    cy: 34.8,
+    rx: 1.75,
     ry: 0.85,
     fill: 'marking',
-    transform: 'rotate(16 58.4 35.4)',
+    transform: 'rotate(16 59.4 34.8)',
     skipInSilhouette: true,
   },
-  // Symmetrical outer cheek tabby stripes
+  // Twin soft outer cheek tabby stripes
   {
     kind: 'path',
-    d: 'M 28.4 40.6 C 31.4 40.2, 34.4 40.8, 35.2 41.8 C 33.8 42.8, 30.6 42.8, 28.2 42.4 Z',
+    d: 'M 23.4 39.4 C 27 39, 30.6 39.6, 31.6 40.8 C 30.2 42, 26.2 42, 23.2 41.4 Z',
     fill: 'marking',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 71.6 40.6 C 68.6 40.2, 65.6 40.8, 64.8 41.8 C 66.2 42.8, 69.4 42.8, 71.8 42.4 Z',
+    d: 'M 23 43.8 C 25.8 43.4, 28.6 44, 29.6 44.8 C 28.2 45.6, 25.4 45.6, 23.2 45.2 Z',
+    fill: 'marking',
+    opacity: 0.82,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 76.6 39.4 C 73 39, 69.4 39.6, 68.4 40.8 C 69.8 42, 73.8 42, 76.8 41.4 Z',
     fill: 'marking',
     skipInSilhouette: true,
   },
-  // Delicate hand-inked cat whiskers fanning gently from both cheeks
+  {
+    kind: 'path',
+    d: 'M 77 43.8 C 74.2 43.4, 71.4 44, 70.4 44.8 C 71.8 45.6, 74.6 45.6, 76.8 45.2 Z',
+    fill: 'marking',
+    opacity: 0.82,
+    skipInSilhouette: true,
+  },
+  // Airy lengthened curved whiskers (~11u, delicate 1.2u stroke) rooted cleanly inside cheeks (ref #05!)
   {
     kind: 'group',
     skipInSilhouette: true,
     children: [
-      { kind: 'line', x1: 21.2, y1: 44.2, x2: 30.5, y2: 45, stroke: 'stroke', strokeWidth: 1.7, lineCap: 'round' },
-      { kind: 'line', x1: 21.8, y1: 48.2, x2: 30.8, y2: 47.4, stroke: 'stroke', strokeWidth: 1.7, lineCap: 'round' },
-      { kind: 'line', x1: 78.8, y1: 44.2, x2: 69.5, y2: 45, stroke: 'stroke', strokeWidth: 1.7, lineCap: 'round' },
-      { kind: 'line', x1: 78.2, y1: 48.2, x2: 69.2, y2: 47.4, stroke: 'stroke', strokeWidth: 1.7, lineCap: 'round' },
+      { kind: 'path', d: 'M 26.8 44.2 Q 20.6 43.8 14.8 45.2', fill: 'none', stroke: 'stroke', strokeWidth: MOCHI_STROKE.delicate, lineCap: 'round' },
+      { kind: 'path', d: 'M 27.2 47.0 Q 21.2 47.8 15.6 50.2', fill: 'none', stroke: 'stroke', strokeWidth: MOCHI_STROKE.delicate, lineCap: 'round' },
+      { kind: 'path', d: 'M 73.2 44.2 Q 79.4 43.8 85.2 45.2', fill: 'none', stroke: 'stroke', strokeWidth: MOCHI_STROKE.delicate, lineCap: 'round' },
+      { kind: 'path', d: 'M 72.8 47.0 Q 78.8 47.8 84.4 50.2', fill: 'none', stroke: 'stroke', strokeWidth: MOCHI_STROKE.delicate, lineCap: 'round' },
     ],
   },
 ];
 
 /* ========================================================================== */
-/* 4. EARS (Cozy Rounded-Triangle Cat Ears With Inner Fur Notch)              */
+/* 4. EARS (Shorter, Wider Stubby Rounded Cat Ears — Exact Ref #05!)          */
 /* ========================================================================== */
 
 const EAR_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 30 31.5 C 29 22, 30.5 13, 33 12.2 C 35.5 11.4, 41.5 17.5, 44.5 23.2 Z',
+    d: 'M 25.4 30.8 C 24.8 22.8, 26.8 15.4, 30.2 14.8 C 33.8 14.2, 40.4 18.8, 43.2 23.6 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Dusty-pink inner ear
+  // Warm dusty-pink inner ear hollow
   {
     kind: 'path',
-    d: 'M 32.5 28 C 32 21.8, 32.8 16.5, 34.4 16 C 36.2 15.6, 39.6 19.6, 41.4 23.2 Z',
-    fill: 'cheek',
-    opacity: 0.78,
+    d: 'M 28.4 27.8 C 28 22.4, 29.4 18.2, 31.4 17.8 C 33.6 17.4, 37.8 20.4, 39.6 23.6 Z',
+    fill: '#EC9FA0',
+    opacity: 0.85,
     skipInSilhouette: true,
   },
-  // Organic hand-inked inner ear fur tuft notch
+  // Delicate inner ear fur notch
   {
     kind: 'path',
-    d: 'M 34.8 25.5 L 37.2 23.8 L 36.2 22.8 L 39.2 22',
+    d: 'M 31.4 25.6 L 34.2 24.2 L 33.2 23.2 L 36.4 22.4',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.5,
+    strokeWidth: MOCHI_STROKE.inner,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
@@ -224,27 +271,27 @@ const EAR_BACK: readonly RigShapeSpec[] = [
 const EAR_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 70 31.5 C 71 22, 69.5 13, 67 12.2 C 64.5 11.4, 58.5 17.5, 55.5 23.2 Z',
+    d: 'M 74.6 30.8 C 75.2 22.8, 73.2 15.4, 69.8 14.8 C 66.2 14.2, 59.6 18.8, 56.8 23.6 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Dusty-pink inner ear
+  // Warm dusty-pink inner ear hollow
   {
     kind: 'path',
-    d: 'M 67.5 28 C 68 21.8, 67.2 16.5, 65.6 16 C 63.8 15.6, 60.4 19.6, 58.6 23.2 Z',
-    fill: 'cheek',
-    opacity: 0.78,
+    d: 'M 71.6 27.8 C 72 22.4, 70.6 18.2, 68.6 17.8 C 66.4 17.4, 62.2 20.4, 60.4 23.6 Z',
+    fill: '#EC9FA0',
+    opacity: 0.85,
     skipInSilhouette: true,
   },
-  // Organic hand-inked inner ear fur tuft notch
+  // Delicate inner ear fur notch
   {
     kind: 'path',
-    d: 'M 65.2 25.5 L 62.8 23.8 L 63.8 22.8 L 60.8 22',
+    d: 'M 68.6 25.6 L 65.8 24.2 L 66.8 23.2 L 63.6 22.4',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.5,
+    strokeWidth: MOCHI_STROKE.inner,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
@@ -258,7 +305,7 @@ const EAR_FRONT: readonly RigShapeSpec[] = [
 const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
   {
     kind: 'polygon',
-    points: '48.1,44.4 51.9,44.4 50,46.6',
+    points: '48,44.2 52,44.2 50,46.4',
     fill: 'stroke',
     stroke: 'stroke',
     strokeWidth: 1.1,
@@ -268,28 +315,97 @@ const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
 ];
 
 /* ========================================================================== */
-/* 6. TAIL (Plump Rounded Upward-Curled Striped Cat Tail on Viewer's Left)    */
+/* 6. TAIL (Plump Striped Curled Cat Tail on Viewer's Left)                   */
 /* ========================================================================== */
 
 const TAIL: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 31 82.2 C 19.5 81.5, 11.5 73.5, 11.2 63.2 C 11 57.5, 16.8 56.2, 18.4 61.2 C 19.6 66, 20.5 72.5, 31.8 75.5 Z',
+    d: 'M 24.5 83.4 C 13.5 82.6, 6.2 74.8, 6.2 64.4 C 6.2 58.4, 12.2 57, 14 62.2 C 15.2 67, 16.5 73.6, 25.8 76.4 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Rounded toasted-chestnut tail tip + cozy tabby rings
   {
     kind: 'path',
-    d: 'M 11.4 62.8 C 11.5 57.6, 16.8 56.4, 18.2 61.2 L 18.6 63.6 C 16 64.2, 13.5 64, 11.4 62.8 Z',
+    d: 'M 6.4 64 C 6.5 58.6, 12.2 57.4, 13.8 62.2 L 14.2 64.8 C 11.4 65.4, 8.6 65.2, 6.4 64 Z',
     fill: 'marking',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 12.6 69.2 Q 16.2 68 19.8 68.5 M 16.8 75.2 Q 20.4 72.8 23.4 73',
+    d: 'M 7.8 70.4 Q 11.4 69 15.2 69.4 M 12.2 76.6 Q 15.6 74.2 19 74.4',
+    fill: 'none',
+    stroke: 'marking',
+    strokeWidth: 2.6,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+];
+
+/* ========================================================================== */
+/* 7. GIANT UNINTERRUPTED RICE-BALL BELLY & LOW-STARTED OPEN-ROOTED PAWS      */
+/* ========================================================================== */
+
+const TORSO_BASE: readonly RigShapeSpec[] = [
+  // Extra-plump 62u rice-ball pear cat body (x=19..81, y=54.5..89.5)
+  {
+    kind: 'path',
+    d: 'M 29.5 54.5 C 21 61.5, 18.2 75.5, 23 84.4 C 27.4 89.4, 37.5 90.4, 50 90.4 C 62.5 90.4, 72.6 89.4, 77 84.4 C 81.8 75.5, 79 61.5, 70.5 54.5 Z',
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.outer,
+    lineJoin: 'round',
+  },
+  // Soft warm cel-shadow crescent along lower-right flank
+  {
+    kind: 'path',
+    d: 'M 72.5 59.5 C 79.2 67.5, 79 80, 72.2 86 C 65 89.6, 46 89.8, 36.5 88.4 C 53 88.4, 67.5 84.2, 71.8 74.2 C 73.5 69.5, 73.5 63.8, 72.5 59.5 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.28,
+    skipInSilhouette: true,
+  },
+  // Soft cast shadow under chin
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 58.6,
+    rx: 21,
+    ry: 4.2,
+    fill: CEL_SHADOW,
+    opacity: 0.2,
+    skipInSilhouette: true,
+  },
+  // Uninterrupted giant plush cream belly oval (x=28.5..71.5, y=57.5..87.5 — Ref #05 centerpiece!)
+  {
+    kind: 'path',
+    d: 'M 50 57.6 C 62.4 57.6, 71.5 64.5, 70.8 75.5 C 70 84, 61.2 87.8, 50 87.8 C 38.8 87.8, 30 84, 29.2 75.5 C 28.5 64.5, 37.6 57.6, 50 57.6 Z',
+    fill: 'secondary',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 72,
+    rx: 18,
+    ry: 13.5,
+    radialGradient: BELLY_GLOW,
+    skipInSilhouette: true,
+  },
+  // Soft chestnut flank tabby stripes curving inward from both outer flanks
+  {
+    kind: 'path',
+    d: 'M 23.2 63 Q 27.6 65.2 31.2 67.6 M 20.6 70 Q 25.4 72 29.4 74.4 M 21.4 77 Q 25.6 78.6 29.2 80.2',
+    fill: 'none',
+    stroke: 'marking',
+    strokeWidth: 2.7,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 76.8 63 Q 72.4 65.2 68.8 67.6 M 79.4 70 Q 74.6 72 70.6 74.4 M 78.6 77 Q 74.4 78.6 70.8 80.2',
     fill: 'none',
     stroke: 'marking',
     strokeWidth: 2.7,
@@ -298,175 +414,139 @@ const TAIL: readonly RigShapeSpec[] = [
   },
 ];
 
-/* ========================================================================== */
-/* 7. BODY, TUCKED PAWS & SITTING FEET (Unified Plump Mochi Pear Torso)       */
-/* ========================================================================== */
-
-const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Plump continuous mochi pear body (x=28..72, y=56..87.5)
-  {
-    kind: 'path',
-    d: 'M 35 56 C 28.5 62.5, 27.2 74.5, 31.5 82.5 C 35 87.2, 42.5 88.2, 50 88.2 C 57.5 88.2, 65 87.2, 68.5 82.5 C 72.8 74.5, 71.5 62.5, 65 56 Z',
-    fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.9,
-    lineJoin: 'round',
-  },
-  // Soft cel-shadow crescent along lower-right flank
-  {
-    kind: 'path',
-    d: 'M 63.8 61 C 69.5 68, 69 78.5, 63.5 84 C 58 87.2, 46 87.5, 39 86.2 C 52 86.2, 61.5 82, 64.2 73 C 65.5 68.5, 65 64, 63.8 61 Z',
-    fill: CEL_SHADOW,
-    opacity: 0.34,
-    skipInSilhouette: true,
-  },
-  // Big fluffy cream oval belly patch with subtle fur scallops
-  {
-    kind: 'path',
-    d: 'M 50 60.5 C 58.2 60.5, 63.8 66, 63.2 74.2 C 62.5 81.8, 56.8 85.2, 50 85.2 C 43.2 85.2, 37.5 81.8, 36.8 74.2 C 36.2 66, 41.8 60.5, 50 60.5 Z',
-    fill: 'secondary',
-    skipInSilhouette: true,
-  },
-  // Cozy chestnut flank tabby stripes wrapping inward on both sides
-  {
-    kind: 'path',
-    d: 'M 30.8 64.5 Q 34.5 66.2 37.5 68.2 M 29 70.5 Q 33 72 36.5 74.2 M 29.6 76.2 Q 33.2 77.5 36.2 78.8',
-    fill: 'none',
-    stroke: 'marking',
-    strokeWidth: 2.6,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 69.2 64.5 Q 65.5 66.2 62.5 68.2 M 71 70.5 Q 67 72 63.5 74.2 M 70.4 76.2 Q 66.8 77.5 63.8 78.8',
-    fill: 'none',
-    stroke: 'marking',
-    strokeWidth: 2.6,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
-
+// Low-started open-rooted sitting front paws (inner crease starts softly at y=77 so the giant cream tummy breathes!)
 const ARM_BACK: readonly RigShapeSpec[] = [
-  // Viewer's LEFT tucked plush tabby paw pivoting at shoulder (33, 61)
   {
     kind: 'path',
-    d: 'M 34.8 60.8 C 30.5 64, 30.5 72.8, 34.8 77.5 C 37.2 79.8, 41.5 79.2, 42.4 75.8 C 43 72.2, 40.5 66.5, 38.2 61.5 Z',
+    d: 'M 31.2 74 C 31.8 80.5, 33.8 87, 36.4 89.8 C 39 91.8, 43.8 91.2, 44.6 87.6 C 45 84, 44 79, 42.2 75 Z',
     fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.6,
-    lineJoin: 'round',
+    stroke: 'none',
   },
-  // Tabby wrist stripes
+  // Single soft tabby wrist stripe
   {
     kind: 'path',
-    d: 'M 32.2 68.8 Q 35.5 69.4 38.5 69 M 33 72.5 Q 36.2 73 39.2 72.6',
+    d: 'M 33.8 81.6 Q 37.5 82 41.4 81.4',
     fill: 'none',
     stroke: 'marking',
-    strokeWidth: 2.0,
+    strokeWidth: 2.1,
     lineCap: 'round',
     skipInSilhouette: true,
   },
-  // Cute cream dipped paw tip + tiny toe dividers
+  // Cozy cream dipped front paw tip
   {
     kind: 'path',
-    d: 'M 34.2 75.2 C 35.8 78.8, 40.8 79, 41.8 75.6 C 39.8 74.4, 36.4 74.2, 34.2 75.2 Z',
+    d: 'M 35.4 86.2 C 37 90.8, 43 91, 44.2 87 C 41.8 85.4, 37.8 85.2, 35.4 86.2 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
+  // Outer leg curve (2.4u) starting low at y=74 + delicate inner crease (1.6u) starting at y=77
   {
     kind: 'path',
-    d: 'M 36.8 78.2 L 37.2 76.4 M 39.2 78.2 L 39.1 76.4',
+    d: 'M 31.6 74.4 C 32.6 80.6, 34.4 87.2, 36.4 89.8 C 39 91.8, 43.8 91.2, 44.6 87.6',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.4,
+    strokeWidth: 2.4,
+    lineCap: 'round',
+    lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 44.6 87.6 C 44.8 84, 44.2 80.2, 43.4 77.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.6,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  // Delicate 1.25u toe ticks
+  {
+    kind: 'path',
+    d: 'M 38.6 90.4 L 39 88.2 M 41.4 90.4 L 41.3 88.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
     lineCap: 'round',
     skipInSilhouette: true,
   },
 ];
 
 const ARM_FRONT: readonly RigShapeSpec[] = [
-  // Viewer's RIGHT tucked plush tabby paw pivoting at shoulder (67, 61)
   {
     kind: 'path',
-    d: 'M 65.2 60.8 C 69.5 64, 69.5 72.8, 65.2 77.5 C 62.8 79.8, 58.5 79.2, 57.6 75.8 C 57 72.2, 59.5 66.5, 61.8 61.5 Z',
+    d: 'M 68.8 74 C 68.2 80.5, 66.2 87, 63.6 89.8 C 61 91.8, 56.2 91.2, 55.4 87.6 C 55 84, 56 79, 57.8 75 Z',
     fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.6,
-    lineJoin: 'round',
+    stroke: 'none',
   },
-  // Tabby wrist stripes
+  // Single soft tabby wrist stripe
   {
     kind: 'path',
-    d: 'M 67.8 68.8 Q 64.5 69.4 61.5 69 M 67 72.5 Q 63.8 73 60.8 72.6',
+    d: 'M 66.2 81.6 Q 62.5 82 58.6 81.4',
     fill: 'none',
     stroke: 'marking',
-    strokeWidth: 2.0,
+    strokeWidth: 2.1,
     lineCap: 'round',
     skipInSilhouette: true,
   },
-  // Cute cream dipped paw tip + tiny toe dividers
+  // Cozy cream dipped front paw tip
   {
     kind: 'path',
-    d: 'M 65.8 75.2 C 64.2 78.8, 59.2 79, 58.2 75.6 C 60.2 74.4, 63.6 74.2, 65.8 75.2 Z',
+    d: 'M 64.6 86.2 C 63 90.8, 57 91, 55.8 87 C 58.2 85.4, 62.2 85.2, 64.6 86.2 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
+  // Outer leg curve (2.4u) starting low at y=74 + delicate inner crease (1.6u) starting at y=77
   {
     kind: 'path',
-    d: 'M 63.2 78.2 L 62.8 76.4 M 60.8 78.2 L 60.9 76.4',
+    d: 'M 68.4 74.4 C 67.4 80.6, 65.6 87.2, 63.6 89.8 C 61 91.8, 56.2 91.2, 55.4 87.6',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.4,
+    strokeWidth: 2.4,
+    lineCap: 'round',
+    lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 55.4 87.6 C 55.2 84, 55.8 80.2, 56.6 77.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.6,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  // Delicate 1.25u toe ticks
+  {
+    kind: 'path',
+    d: 'M 61.4 90.4 L 61 88.2 M 58.6 90.4 L 58.7 88.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
     lineCap: 'round',
     skipInSilhouette: true,
   },
 ];
 
+// Discreet tucked lower haunch base keeping Tabby's clean pure rice-ball silhouette (ref #05!)
 const LEG_BACK: readonly RigShapeSpec[] = [
-  // Viewer's LEFT sitting bottom paw resting on groundY=91.5
   {
     kind: 'ellipse',
-    cx: 40,
-    cy: 87.8,
-    rx: 6.2,
-    ry: 3.6,
-    fill: 'secondary',
-    stroke: 'stroke',
-    strokeWidth: 2.6,
-  },
-  {
-    kind: 'path',
-    d: 'M 38 90.8 L 38.4 88.6 M 41.2 91 L 41.2 88.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.4,
-    lineCap: 'round',
-    skipInSilhouette: true,
+    cx: 35.5,
+    cy: 89.2,
+    rx: 4.5,
+    ry: 2.0,
+    fill: 'primary',
+    stroke: 'none',
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
-  // Viewer's RIGHT sitting bottom paw resting on groundY=91.5
   {
     kind: 'ellipse',
-    cx: 60,
-    cy: 87.8,
-    rx: 6.2,
-    ry: 3.6,
-    fill: 'secondary',
-    stroke: 'stroke',
-    strokeWidth: 2.6,
-  },
-  {
-    kind: 'path',
-    d: 'M 58.8 91 L 58.8 88.6 M 62 90.8 L 61.6 88.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.4,
-    lineCap: 'round',
-    skipInSilhouette: true,
+    cx: 64.5,
+    cy: 89.2,
+    rx: 4.5,
+    ry: 2.0,
+    fill: 'primary',
+    stroke: 'none',
   },
 ];
 
@@ -477,15 +557,15 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 export const ORANGE_TABBY: CharacterAppearanceDef = {
   id: 'orange_tabby',
   name: 'Orange Tabby',
-  tagline: 'Cozy mochi tabby with chill eyes, warm cinnamon stripes, and nine lives',
+  tagline: 'Squishy rice-ball tabby with chill eyes, warm biscuit stripes, and nine lives',
   icon: 'lorc/cat',
   massClass: 'standard',
   defaultEyeStyle: 'chill_lines',
   cheekStyle: 'oval',
   motion: {
-    breathCycleMs: 2600,
-    breathIntensity: 0.032,
-    tailCycleMs: 1800,
+    breathCycleMs: 2800,
+    breathIntensity: 0.034,
+    tailCycleMs: 1850,
     tailWagDeg: 14,
     earSwayDeg: 7,
     idleTiltDeg: 1.5,
@@ -495,11 +575,13 @@ export const ORANGE_TABBY: CharacterAppearanceDef = {
   sockets: SOCKETS,
   pivots: {
     ...MANNEQUIN.bones,
-    earBack: { x: 35, y: 26 },
-    earFront: { x: 65, y: 26 },
-    tail: { x: 30, y: 78 },
+    earBack: { x: 33, y: 26 },
+    earFront: { x: 67, y: 26 },
+    armBack: { x: 32, y: 68 },
+    armFront: { x: 68, y: 68 },
+    tail: { x: 24, y: 78 },
   },
-  faceCrop: { cx: 50, cy: 36, scale: 1.42 },
+  faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
     head: HEAD,
     markings: MARKINGS,

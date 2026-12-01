@@ -1,7 +1,8 @@
-import { computeHatFit, MOCHI_HIGHLIGHT, MOCHI_INK } from '../mannequin';
+import { computeHatFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
   CosmeticItemDef,
+  RigRadialGradient,
   RigShapeSpec,
   RigToneGradient,
 } from '../types';
@@ -36,6 +37,22 @@ function makeTone(base: string, lift = 0.16, shade = 0.22): RigToneGradient {
   };
 }
 
+/** Soft painterly radial highlight/glow gradient for plump spheres, gems, citrus & halos. */
+function makePlushOrb(base: string, lift = 0.26, shade = 0.24): RigRadialGradient {
+  return {
+    cx: 0.38,
+    cy: 0.34,
+    r: 0.68,
+    fx: 0.3,
+    fy: 0.26,
+    stops: [
+      { offset: 0, color: mixHex(base, [255, 251, 242], lift) },
+      { offset: 0.56, color: base },
+      { offset: 1, color: mixHex(base, [35, 26, 22], shade) },
+    ],
+  };
+}
+
 function darken(hex: string, ratio = 0.28): string {
   return mixHex(hex, [35, 26, 22], ratio);
 }
@@ -44,14 +61,41 @@ function lighten(hex: string, ratio = 0.24): string {
   return mixHex(hex, [255, 251, 242], ratio);
 }
 
+/** Soft cast-shadow sliver tucked directly under brims/bands so hats sit physically ON the fur. */
+function castShadow(d: string, opacity = 0.22): RigShapeSpec {
+  return {
+    kind: 'path',
+    d,
+    fill: MOCHI_INK,
+    opacity,
+    skipInSilhouette: true,
+  };
+}
+
 /** Wraps hat shapes cleanly in the character's unified front-facing crown socket. */
-function hatGroup(sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
+function hatGroup(
+  sockets: CharacterSockets,
+  children: readonly RigShapeSpec[],
+  yOffset = 1.8
+): readonly RigShapeSpec[] {
   const fit = computeHatFit(sockets.hat);
-  return [{ kind: 'group', transform: fit.transform, children }];
+  if (Math.abs(yOffset) < 0.01) {
+    return [{ kind: 'group', transform: fit.transform, children }];
+  }
+  return [
+    {
+      kind: 'group',
+      transform: fit.transform,
+      children: [{ kind: 'group', transform: `translate(0 ${yOffset})`, children }],
+    },
+  ];
 }
 
 const INK = MOCHI_INK;
-const SW = 2.4;
+/** Outer cosmetic contour weight (painterly hierarchy: crisp limb contour, delicate interior seams) */
+const SW = MOCHI_STROKE.limb;
+const SW_INNER = MOCHI_STROKE.inner;
+const SW_FINE = MOCHI_STROKE.delicate;
 
 /* -------------------------------------------------------------------------- */
 /* 17 Free Front-Facing Mochi Hats (Local Band x in [-16, 16], y=0 at crown)  */
@@ -98,18 +142,18 @@ export const HATS: readonly CosmeticItemDef[] = [
       return hatGroup(sockets, [
         {
           kind: 'group',
-          transform: 'rotate(5)',
+          transform: 'translate(0 3.2) rotate(4)',
           children: [
             {
               kind: 'path',
-              d: 'M -13.5 1.8 C -13.2 -4, 13.2 -4, 13.5 1.8 Z',
+              d: 'M -12.6 1.6 C -12.2 -3.2, 12.2 -3.2, 12.6 1.6 Z',
               fill: darken(colors.secondary, 0.3),
               stroke: ink,
               strokeWidth: SW,
             },
           ],
         },
-      ]);
+      ], 0);
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
@@ -117,100 +161,117 @@ export const HATS: readonly CosmeticItemDef[] = [
       return hatGroup(sockets, [
         {
           kind: 'group',
-          transform: 'translate(1 0.5) rotate(5)',
+          transform: 'translate(0.6 3.2) rotate(4)',
           children: [
-            // Cozy snug rounded retro dome (matches Penguin #14 silhouette!)
+            // Soft brow cast-shadow sliver so sleek beanie hugs Penguin's crown flush (Ref #14!)
+            castShadow('M -12.0 2.0 Q 0 5.4 12.0 2.0 Q 0 3.5 -12.0 2.0 Z', 0.22),
+            // Sleek lower-profile retro skullcap dome (matches Ref #14 silhouette & preserves top headroom!)
             {
               kind: 'path',
-              d: 'M -13.2 1.8 C -13.0 -8.2, -6.5 -12.6, 0 -12.6 C 6.5 -12.6, 13.0 -8.2, 13.2 1.8 Q 0 4.2 -13.2 1.8 Z',
+              d: 'M -12.4 1.6 C -12.0 -5.6, -6.2 -9.0, 0 -9.0 C 6.2 -9.0, 12.0 -5.6, 12.4 1.6 Q 0 3.8 -12.4 1.6 Z',
               gradient: makeTone(colors.primary),
               stroke: ink,
               strokeWidth: SW,
             },
-            // Right slate-blue wedge panel
+            // Right slate-blue wedge panel (delicate interior gore seam)
             {
               kind: 'path',
-              d: 'M 0 -12.6 C 6.5 -12.6, 13.0 -8.2, 13.2 1.8 Q 7.5 3.1 4.2 3.1 C 4.8 -4.5, 2.8 -10.0, 0 -12.6 Z',
+              d: 'M 0 -9.0 C 6.2 -9.0, 12.0 -5.6, 12.4 1.6 Q 7.2 2.8 4.0 2.8 C 4.5 -3.0, 2.6 -7.2, 0 -9.0 Z',
               gradient: makeTone(colors.secondary),
               stroke: ink,
-              strokeWidth: 1.9,
+              strokeWidth: SW_INNER,
             },
             // Center warm mustard gold wedge panel
             {
               kind: 'path',
-              d: 'M 0 -12.6 C -4.2 -9.5, -5.8 -3.6, -5.6 2.8 Q 0 3.7 4.4 3.0 C 4.8 -4.2, 2.8 -9.8, 0 -12.6 Z',
+              d: 'M 0 -9.0 C -4.0 -6.8, -5.4 -2.4, -5.2 2.5 Q 0 3.3 4.1 2.7 C 4.5 -3.0, 2.6 -7.2, 0 -9.0 Z',
               gradient: makeTone(colors.accent),
               stroke: ink,
-              strokeWidth: 1.9,
+              strokeWidth: SW_INNER,
             },
-            // Crisp dark espresso curved bottom dome hem
+            // Crisp dark espresso outer dome contour & curved bottom dome hem
             {
               kind: 'path',
-              d: 'M -13.2 1.8 Q 0 4.2 13.2 1.8',
+              d: 'M -12.4 1.6 C -12.0 -5.6, -6.2 -9.0, 0 -9.0 C 6.2 -9.0, 12.0 -5.6, 12.4 1.6 Q 0 3.8 -12.4 1.6 Z',
               fill: 'none',
               stroke: ink,
               strokeWidth: SW,
             },
-            // Vintage brass propeller peg stem
+            // Subtle bottom-rim fabric depth shading
+            {
+              kind: 'path',
+              d: 'M -10.8 1.2 Q 0 3.0 10.8 1.2 Q 0 1.8 -10.8 1.2 Z',
+              fill: ink,
+              opacity: 0.16,
+              skipInSilhouette: true,
+            },
+            // Sleek slim brass propeller shaft (matches Ref #14!)
             {
               kind: 'rect',
-              x: -1.4,
-              y: -17.0,
-              width: 2.8,
-              height: 4.8,
-              rx: 1.2,
-              fill: colors.accent,
+              x: -1.0,
+              y: -12.4,
+              width: 2.0,
+              height: 3.6,
+              rx: 0.9,
+              gradient: makeTone(colors.accent, 0.22, 0.2),
               stroke: ink,
-              strokeWidth: 1.8,
+              strokeWidth: 1.5,
             },
-            // Soft sky-blue propeller blades tilted playfully!
+            // Soft sky-blue propeller blades tilted playfully (cleanly inside card headroom!)
             {
               kind: 'group',
-              transform: 'translate(0 -16.8) rotate(3)',
+              transform: 'translate(0 -12.4) rotate(2)',
               children: [
                 {
                   kind: 'ellipse',
-                  cx: -7.6,
+                  cx: -7.4,
                   cy: 0,
                   rx: 6.8,
-                  ry: 2.2,
-                  gradient: makeTone(bladeSky, 0.25, 0.16),
+                  ry: 2.0,
+                  gradient: makeTone(bladeSky, 0.26, 0.18),
                   stroke: ink,
-                  strokeWidth: 2.1,
+                  strokeWidth: 2.0,
                 },
                 {
                   kind: 'ellipse',
-                  cx: 7.6,
+                  cx: 7.4,
                   cy: 0,
                   rx: 6.8,
-                  ry: 2.2,
-                  gradient: makeTone(bladeSky, 0.25, 0.16),
+                  ry: 2.0,
+                  gradient: makeTone(bladeSky, 0.26, 0.18),
                   stroke: ink,
-                  strokeWidth: 2.1,
+                  strokeWidth: 2.0,
                 },
-                // Small cream sheen on left blade
+                // Crisp cream sheen pills on both blades
                 {
                   kind: 'rim',
-                  d: 'M -11.2 -0.8 L -5.5 -0.8',
-                  strokeWidth: 1.3,
-                  opacity: 0.75,
+                  d: 'M -11.0 -0.6 L -5.0 -0.6',
+                  strokeWidth: 1.25,
+                  opacity: 0.78,
                 },
+                {
+                  kind: 'rim',
+                  d: 'M 4.4 -0.6 L 9.8 -0.6',
+                  strokeWidth: 1.15,
+                  opacity: 0.55,
+                },
+                // Plump radial-gleam brass spinner cap
                 {
                   kind: 'circle',
                   cx: 0,
-                  cy: -0.6,
-                  r: 2.1,
-                  fill: colors.accent,
+                  cy: -0.5,
+                  r: 1.9,
+                  radialGradient: makePlushOrb(colors.accent, 0.34, 0.22),
                   stroke: ink,
-                  strokeWidth: 1.8,
+                  strokeWidth: 1.6,
                 },
               ],
             },
             // Gentle matte cream sheen on left dome
-            { kind: 'rim', d: 'M -9.2 -5.5 C -7.5 -8.5, -5.0 -9.8, -3.5 -10.2', strokeWidth: 1.8, opacity: 0.55 },
+            { kind: 'rim', d: 'M -8.6 -3.8 C -7.0 -6.2, -4.6 -7.2, -3.2 -7.4', strokeWidth: 1.6, opacity: 0.58 },
           ],
         },
-      ]);
+      ], 0);
     },
   },
 
@@ -256,55 +317,86 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
-        // Cozy knit cuff rim hugging behind ears
         {
-          kind: 'path',
-          d: 'M -18.5 8.5 C -18.8 -2, 18.8 -2, 18.5 8.5 Z',
-          fill: colors.secondary,
-          stroke: ink,
-          strokeWidth: SW,
+          kind: 'group',
+          transform: 'translate(0 3.8)',
+          children: [
+            // Cozy knit cuff rim hugging behind ears
+            {
+              kind: 'path',
+              d: 'M -18.5 8.5 C -18.8 -2, 18.8 -2, 18.5 8.5 Z',
+              fill: colors.secondary,
+              stroke: ink,
+              strokeWidth: SW,
+            },
+          ],
         },
-      ]);
+      ], 0);
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
-        // Plump domed knit crown
         {
-          kind: 'path',
-          d: 'M -16.8 3.2 C -17.0 -9.5, -8.5 -15.2, 0 -15.2 C 8.5 -15.2, 17.0 -9.5, 16.8 3.2 Q 0 0.4 -16.8 3.2 Z',
-          gradient: makeTone(colors.primary, 0.14, 0.24),
-          stroke: ink,
-          strokeWidth: SW,
+          kind: 'group',
+          transform: 'translate(0 3.8)',
+          children: [
+            // Soft forehead cast shadow directly beneath chunky folded beanie cuff
+            castShadow('M -17.2 10.2 C -11.0 7.2, -5.0 6.2, 0 6.2 C 5.0 6.2, 11.0 7.2, 17.2 10.2 C 11.4 9.0, 5.2 8.2, 0 8.2 C -5.2 8.2, -11.4 9.0, -17.2 10.2 Z', 0.24),
+            // Plump domed knit crown pulled snugly over brow (Ref #04!)
+            {
+              kind: 'path',
+              d: 'M -16.8 3.2 C -16.8 -7.2, -8.5 -12.4, 0 -12.4 C 8.5 -12.4, 16.8 -7.2, 16.8 3.2 Q 0 0.4 -16.8 3.2 Z',
+              gradient: makeTone(colors.primary, 0.14, 0.24),
+              stroke: ink,
+              strokeWidth: SW,
+            },
+            // Soft slouchy crown fold shadow & crease on right side (matches Bunny #04!)
+            {
+              kind: 'path',
+              d: 'M 7.8 -9.4 C 12.2 -7.4, 15.0 -4.2, 16.2 -0.4 C 14.0 -2.6, 11.2 -5.8, 7.8 -9.4 Z',
+              fill: colors.secondary,
+              opacity: 0.45,
+              skipInSilhouette: true,
+            },
+            {
+              kind: 'path',
+              d: 'M 9.6 -7.8 C 12.4 -6.0, 14.4 -3.8, 15.6 -1.2',
+              fill: 'none',
+              stroke: ink,
+              strokeWidth: SW_INNER,
+              opacity: 0.85,
+              skipInSilhouette: true,
+            },
+            // Thick chunky folded ribbed brim cuff wrapping gently down onto the forehead
+            {
+              kind: 'path',
+              d: 'M -17.8 2.6 C -19.2 4.8, -19.0 8.8, -17.6 10.6 C -11.5 6.8, -5.5 5.4, 0 5.4 C 5.5 5.4, 11.5 6.8, 17.6 10.6 C 19.0 8.8, 19.2 4.8, 17.8 2.6 C 11.8 -1.4, -11.8 -1.4, -17.8 2.6 Z',
+              gradient: makeTone(colors.primary, 0.08, 0.28),
+              stroke: ink,
+              strokeWidth: SW,
+            },
+            // Soft knit-rib valley shadow bands for cozy yarn depth
+            {
+              kind: 'path',
+              d: 'M -12.0 1.4 L -9.6 0.6 L -10.2 6.8 L -12.6 8.0 Z M -0.2 -0.1 L 2.2 0.0 L 2.0 5.4 L -0.1 5.3 Z M 10.0 0.8 L 12.2 1.4 L 12.8 8.0 L 10.6 6.8 Z',
+              fill: colors.secondary,
+              opacity: 0.28,
+              skipInSilhouette: true,
+            },
+            // Hand-inked wavy vertical rib stitch lines (classic Bunny #04 texture!)
+            {
+              kind: 'path',
+              d: 'M -12.6 1.5 C -13.1 3.9, -13.9 6.3, -13.3 8.4 M -6.4 0.1 C -6.8 2.1, -6.4 4.3, -6.9 5.9 M 0 -0.2 C 0.3 1.8, -0.2 3.7, 0.1 5.2 M 6.4 0.1 C 6.9 2.2, 6.5 4.2, 7.1 5.9 M 12.6 1.5 C 13.1 3.8, 13.9 6.2, 13.3 8.4',
+              fill: 'none',
+              stroke: ink,
+              strokeWidth: 1.35,
+              opacity: 0.88,
+              skipInSilhouette: true,
+            },
+            { kind: 'rim', d: 'M -10.2 -7.6 C -6.4 -10.2, -1.5 -10.8, 2.5 -10.4', strokeWidth: 1.7, opacity: 0.42 },
+          ],
         },
-        // Organic crown knit fold crease on right side (matches Bunny #04!)
-        {
-          kind: 'path',
-          d: 'M 9.8 -9.2 C 12.6 -7.2, 14.5 -4.5, 15.6 -1.5',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.5,
-          skipInSilhouette: true,
-        },
-        // Thick chunky folded ribbed brim cuff wrapping gently down onto the forehead
-        {
-          kind: 'path',
-          d: 'M -17.8 2.6 C -19.2 4.8, -19.0 8.8, -17.6 10.6 C -11.5 6.8, -5.5 5.4, 0 5.4 C 5.5 5.4, 11.5 6.8, 17.6 10.6 C 19.0 8.8, 19.2 4.8, 17.8 2.6 C 11.8 -1.4, -11.8 -1.4, -17.8 2.6 Z',
-          gradient: makeTone(colors.primary, 0.08, 0.28),
-          stroke: ink,
-          strokeWidth: SW,
-        },
-        // Hand-inked wavy vertical rib stitch lines (classic Bunny #04 texture!)
-        {
-          kind: 'path',
-          d: 'M -12.6 1.5 C -13.0 3.8, -13.8 6.4, -13.4 8.4 M -6.4 0.1 C -6.8 2.2, -6.5 4.2, -6.9 5.9 M 0 -0.2 C 0.2 1.8, -0.1 3.6, 0.1 5.2 M 6.4 0.1 C 6.9 2.2, 6.6 4.2, 7.1 5.9 M 12.6 1.5 C 13.1 3.8, 13.8 6.2, 13.4 8.4',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.55,
-          skipInSilhouette: true,
-        },
-        { kind: 'rim', d: 'M -10.5 -9.5 C -6.5 -12.4, -1.5 -13.2, 2.5 -12.8', strokeWidth: 1.8, opacity: 0.4 },
-      ]);
+      ], 0);
     },
   },
 
@@ -320,16 +412,16 @@ export const HATS: readonly CosmeticItemDef[] = [
     physics: 'rigid',
     previewEmotion: 'focused',
     defaultColors: {
-      primary: '#B19B77', // Panda #07 warm safari khaki
-      secondary: '#8F7B5B', // Folded visor cel-shadow
-      accent: '#CBB998', // Sunlit khaki panel highlight
+      primary: '#D2C19E', // Panda #07 bright warm sand-khaki
+      secondary: '#AA9671', // Gentle visor cel-shadow
+      accent: '#E8DEC3', // Sunlit khaki panel highlight
       stroke: INK,
     },
     swatches: [
       {
         id: 'panda_khaki',
         name: 'Safari Khaki',
-        colors: { primary: '#B19B77', secondary: '#8F7B5B', accent: '#CBB998', stroke: INK },
+        colors: { primary: '#D2C19E', secondary: '#AA9671', accent: '#E8DEC3', stroke: INK },
       },
       {
         id: 'ranger_olive',
@@ -346,64 +438,82 @@ export const HATS: readonly CosmeticItemDef[] = [
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
         {
-          kind: 'path',
-          d: 'M -12.2 2.2 C -12.0 -3.5, 12.0 -3.5, 12.2 2.2 Z',
-          fill: colors.secondary,
-          stroke: ink,
-          strokeWidth: SW,
+          kind: 'group',
+          transform: 'translate(0 3.2)',
+          children: [
+            {
+              kind: 'path',
+              d: 'M -12.0 2.0 C -11.8 -3.0, 11.8 -3.0, 12.0 2.0 Z',
+              fill: colors.secondary,
+              stroke: ink,
+              strokeWidth: SW,
+            },
+          ],
         },
-      ]);
+      ], 0);
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
-        // Cute small top button knob (matches Panda #07!)
         {
-          kind: 'ellipse',
-          cx: 0,
-          cy: -13.4,
-          rx: 2.0,
-          ry: 1.4,
-          fill: colors.primary,
-          stroke: ink,
-          strokeWidth: 1.9,
+          kind: 'group',
+          transform: 'translate(0 3.2)',
+          children: [
+            // Under-visor forehead cast shadow so the duckbill projects cleanly off Panda's brow!
+            castShadow('M -11.2 3.2 C -4.8 6.4, 4.8 6.4, 11.2 3.2 C 5.0 4.2, -5.0 4.2, -11.2 3.2 Z', 0.24),
+            // Cute small top button knob (matches Panda #07!)
+            {
+              kind: 'ellipse',
+              cx: 0,
+              cy: -10.2,
+              rx: 1.9,
+              ry: 1.3,
+              gradient: makeTone(colors.primary, 0.2, 0.22),
+              stroke: ink,
+              strokeWidth: 1.7,
+            },
+            // Sleek snug 4-panel safari cap dome nestled neatly between Panda's big ears!
+            {
+              kind: 'path',
+              d: 'M -12.0 2.2 C -11.8 -5.4, -6.8 -9.8, 0 -9.8 C 6.8 -9.8, 11.8 -5.4, 12.0 2.2 Z',
+              gradient: makeTone(colors.primary, 0.22, 0.14),
+              stroke: ink,
+              strokeWidth: SW,
+            },
+            // Classic cap panel gore seams (delicate hand-inked 1.2u lines)
+            {
+              kind: 'path',
+              d: 'M 0 -9.6 L 0 -2.2 M -2.0 -9.4 C -5.6 -6.8, -7.2 -3.4, -7.8 -0.8 M 2.0 -9.4 C 5.6 -6.8, 7.2 -3.4, 7.8 -0.8',
+              fill: 'none',
+              stroke: ink,
+              strokeWidth: SW_FINE,
+              opacity: 0.72,
+              skipInSilhouette: true,
+            },
+            // Tiny safari cap breather eyelets
+            { kind: 'circle', cx: -3.4, cy: -6.4, r: 0.6, fill: colors.secondary, opacity: 0.85, skipInSilhouette: true },
+            { kind: 'circle', cx: 3.4, cy: -6.4, r: 0.6, fill: colors.secondary, opacity: 0.85, skipInSilhouette: true },
+            // Short gently-curved front visor peak curving cleanly above brow!
+            {
+              kind: 'path',
+              d: 'M -12.2 1.2 C -7.2 -2.4, 7.2 -2.4, 12.2 1.2 C 12.6 3.4, 11.0 4.8, 9.2 4.4 C 4.0 3.0, -4.0 3.0, -9.2 4.4 C -11.0 4.8, -12.6 3.4, -12.2 1.2 Z',
+              gradient: makeTone(colors.primary, 0.22, 0.16),
+              stroke: ink,
+              strokeWidth: SW,
+            },
+            // Subtle stitched brim crease line + sunlit rim highlight
+            {
+              kind: 'path',
+              d: 'M -8.8 2.2 Q 0 0.6 8.8 2.2',
+              fill: 'none',
+              stroke: colors.secondary,
+              strokeWidth: SW_FINE,
+              skipInSilhouette: true,
+            },
+            { kind: 'rim', d: 'M -8.0 -4.8 C -6.4 -7.2, -3.8 -8.2, -1.8 -8.5', strokeWidth: 1.5, opacity: 0.5 },
+          ],
         },
-        // Snug 4-panel safari cap dome perched neatly between the ears!
-        {
-          kind: 'path',
-          d: 'M -12.5 2.4 C -12.5 -7.5, -7.2 -12.8, 0 -12.8 C 7.2 -12.8, 12.5 -7.5, 12.5 2.4 Z',
-          gradient: makeTone(colors.primary, 0.16, 0.2),
-          stroke: ink,
-          strokeWidth: SW,
-        },
-        // Classic cap panel seam lines (center + left/right side gores)
-        {
-          kind: 'path',
-          d: 'M 0 -12.6 L 0 -3.2 M -2.2 -12.4 C -6.2 -9.2, -7.8 -4.5, -8.2 -1.2 M 2.2 -12.4 C 6.2 -9.2, 7.8 -4.5, 8.2 -1.2',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.35,
-          opacity: 0.72,
-          skipInSilhouette: true,
-        },
-        // Short gently-curved front visor peak curving cleanly above brow!
-        {
-          kind: 'path',
-          d: 'M -12.6 1.2 C -7.5 -2.6, 7.5 -2.6, 12.6 1.2 C 13.0 3.6, 11.4 5.2, 9.6 4.8 C 4.2 3.2, -4.2 3.2, -9.6 4.8 C -11.4 5.2, -13.0 3.6, -12.6 1.2 Z',
-          gradient: makeTone(colors.primary, 0.18, 0.24),
-          stroke: ink,
-          strokeWidth: SW,
-        },
-        // Subtle stitched brim crease line
-        {
-          kind: 'path',
-          d: 'M -9.2 2.4 Q 0 0.6 9.2 2.4',
-          fill: 'none',
-          stroke: colors.secondary,
-          strokeWidth: 1.4,
-          skipInSilhouette: true,
-        },
-      ]);
+      ], 0);
     },
   },
 
@@ -467,6 +577,8 @@ export const HATS: readonly CosmeticItemDef[] = [
           kind: 'group',
           transform: 'translate(2 0) rotate(9)',
           children: [
+            // Soft cast shadow tucked directly under the rolled cream fleece cuff
+            castShadow('M -13.8 2.8 C -5.5 3.6, 4.5 4.8, 12.2 5.4 C 5.0 6.8, -5.2 5.4, -13.8 2.8 Z', 0.22),
             // Soft drooping pointed nightcap crown sloping to the right (matches Sloth #11!)
             {
               kind: 'path',
@@ -475,13 +587,21 @@ export const HATS: readonly CosmeticItemDef[] = [
               stroke: ink,
               strokeWidth: SW,
             },
-            // Droop crease line right where the tip folds over!
+            // Soft fold shadow pocket tucked under the drooping tip crease
+            {
+              kind: 'path',
+              d: 'M 9.8 -8.2 C 12.6 -6.2, 14.2 -2.6, 15.6 1.2 C 13.8 0.4, 12.6 0.0, 11.8 0.8 C 11.4 -2.2, 11.0 -5.4, 9.8 -8.2 Z',
+              fill: colors.accent,
+              opacity: 0.45,
+              skipInSilhouette: true,
+            },
+            // Crisp drooping fold crease line right where the tip folds over!
             {
               kind: 'path',
               d: 'M 10.2 -8.2 C 11.4 -4.5, 11.6 -1.5, 11.8 0.8',
               fill: 'none',
               stroke: ink,
-              strokeWidth: 1.7,
+              strokeWidth: SW_INNER,
               skipInSilhouette: true,
             },
             // Plush rolled cream fleece cuff band
@@ -492,13 +612,23 @@ export const HATS: readonly CosmeticItemDef[] = [
               stroke: ink,
               strokeWidth: SW,
             },
-            // Fluffy cream pom-pom dangling at tip
+            // Delicate plush cuff fleece tuck lines
+            {
+              kind: 'path',
+              d: 'M -7.5 -2.2 C -7.0 -0.2, -7.2 1.2, -7.8 2.2 M 2.5 -0.8 C 2.8 0.8, 2.6 2.2, 2.0 3.2',
+              fill: 'none',
+              stroke: darken(colors.secondary, 0.25),
+              strokeWidth: SW_FINE,
+              opacity: 0.65,
+              skipInSilhouette: true,
+            },
+            // Fluffy cream pom-pom dangling at tip with warm radial softness
             {
               kind: 'circle',
               cx: 21.4,
               cy: 5.8,
-              r: 3.4,
-              gradient: makeTone(colors.secondary, 0.08, 0.16),
+              r: 3.5,
+              radialGradient: makePlushOrb(colors.secondary, 0.16, 0.2),
               stroke: ink,
               strokeWidth: 2.2,
             },
@@ -549,8 +679,8 @@ export const HATS: readonly CosmeticItemDef[] = [
         {
           kind: 'ellipse',
           cx: 0,
-          cy: 0.8,
-          rx: 15.0,
+          cy: 1.4,
+          rx: 15.4,
           ry: 3.4,
           fill: colors.secondary,
           stroke: ink,
@@ -561,33 +691,51 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
-        // Pinched miniature fedora crown with classic double-peak dent!
         {
-          kind: 'path',
-          d: 'M -8.8 0.4 L -6.8 -10.2 C -6.0 -13.6, -2.5 -14.0, 0 -11.8 C 2.5 -14.0, 6.0 -13.6, 6.8 -10.2 L 8.8 0.4 Z',
-          gradient: makeTone(colors.primary, 0.16, 0.24),
-          stroke: ink,
-          strokeWidth: SW,
+          kind: 'group',
+          transform: 'translate(0 0.6)',
+          children: [
+            // Soft cast shadow beneath curled fedora brim
+            castShadow('M -13.8 0.8 C -9.6 5.6, 9.6 5.6, 13.8 0.8 C 9.2 3.8, -9.2 3.8, -13.8 0.8 Z', 0.24),
+            // Pinched miniature fedora crown with classic double-peak dent!
+            {
+              kind: 'path',
+              d: 'M -8.8 0.4 L -6.8 -10.2 C -6.0 -13.6, -2.5 -14.0, 0 -11.8 C 2.5 -14.0, 6.0 -13.6, 6.8 -10.2 L 8.8 0.4 Z',
+              gradient: makeTone(colors.primary, 0.16, 0.24),
+              stroke: ink,
+              strokeWidth: SW,
+            },
+            // Subtle center crown pinch crease
+            {
+              kind: 'path',
+              d: 'M -2.2 -11.2 Q 0 -9.0 2.2 -11.2',
+              fill: 'none',
+              stroke: colors.secondary,
+              strokeWidth: SW_FINE,
+              opacity: 0.72,
+              skipInSilhouette: true,
+            },
+            // Darker pine grosgrain ribbon band
+            {
+              kind: 'path',
+              d: 'M -8.4 -2.6 Q 0 -0.6 8.4 -2.6 L 8.8 0.4 Q 0 2.4 -8.8 0.4 Z',
+              gradient: makeTone(colors.secondary, 0.14, 0.18),
+              stroke: ink,
+              strokeWidth: SW_INNER,
+            },
+            // Subtle ribbon knot stitch on right side
+            { kind: 'line', x1: 4.5, y1: -2.0, x2: 4.8, y2: 0.8, stroke: ink, strokeWidth: SW_FINE, skipInSilhouette: true },
+            // Gently curled-up mini fedora brim (matches Platypus #12!)
+            {
+              kind: 'path',
+              d: 'M -15.6 -0.8 C -12.0 4.4, 12.0 4.4, 15.6 -0.8 C 14.0 -2.4, 10.6 -1.0, 8.8 0.4 Q 0 2.4 -8.8 0.4 C -10.6 -1.0, -14.0 -2.4, -15.6 -0.8 Z',
+              gradient: makeTone(colors.primary, 0.18, 0.22),
+              stroke: ink,
+              strokeWidth: SW,
+            },
+            { kind: 'rim', d: 'M -5.4 -9.6 L -4.8 -4.0', strokeWidth: 1.6, opacity: 0.5 },
+          ],
         },
-        // Darker pine grosgrain ribbon band
-        {
-          kind: 'path',
-          d: 'M -8.4 -2.6 Q 0 -0.6 8.4 -2.6 L 8.8 0.4 Q 0 2.4 -8.8 0.4 Z',
-          fill: colors.secondary,
-          stroke: ink,
-          strokeWidth: 1.8,
-        },
-        // Subtle ribbon knot stitch on right side
-        { kind: 'line', x1: 4.5, y1: -2.0, x2: 4.8, y2: 0.8, stroke: ink, strokeWidth: 1.5, skipInSilhouette: true },
-        // Gently curled-up mini fedora brim (matches Platypus #12!)
-        {
-          kind: 'path',
-          d: 'M -15.2 -0.8 C -11.8 4.0, 11.8 4.0, 15.2 -0.8 C 13.8 -2.4, 10.6 -1.0, 8.8 0.4 Q 0 2.4 -8.8 0.4 C -10.6 -1.0, -13.8 -2.4, -15.2 -0.8 Z',
-          gradient: makeTone(colors.primary, 0.18, 0.22),
-          stroke: ink,
-          strokeWidth: SW,
-        },
-        { kind: 'rim', d: 'M -5.4 -9.6 L -4.8 -4.0', strokeWidth: 1.6, opacity: 0.5 },
       ]);
     },
   },
@@ -629,14 +777,25 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
-        // Plump slightly-squashed mandarin orange resting cleanly on top of crown!
+        // Warm contact shadow resting right under the tangerine base so it perches physically on crown!
+        {
+          kind: 'ellipse',
+          cx: 0.4,
+          cy: 0.7,
+          rx: 6.4,
+          ry: 1.9,
+          fill: INK,
+          opacity: 0.24,
+          skipInSilhouette: true,
+        },
+        // Plump slightly-squashed mandarin orange resting cleanly on top of crown with warm radial highlight!
         {
           kind: 'ellipse',
           cx: 0,
           cy: -5.8,
-          rx: 7.4,
+          rx: 7.5,
           ry: 6.2,
-          gradient: makeTone(colors.primary, 0.18, 0.22),
+          radialGradient: makePlushOrb(colors.primary, 0.28, 0.24),
           stroke: ink,
           strokeWidth: SW,
         },
@@ -645,23 +804,34 @@ export const HATS: readonly CosmeticItemDef[] = [
           kind: 'path',
           d: 'M -4.2 -0.6 C 1.2 1.2, 6.4 -1.4, 6.8 -6.2 C 5.8 -2.8, 1.5 -0.8, -4.2 -0.6 Z',
           fill: colors.accent,
-          opacity: 0.45,
+          opacity: 0.42,
           skipInSilhouette: true,
         },
-        // Tiny citrus peel dimple dots on right cheek (matches Capybara #13!)
-        { kind: 'circle', cx: 3.8, cy: -5.2, r: 0.55, fill: colors.accent, skipInSilhouette: true },
-        { kind: 'circle', cx: 5.0, cy: -3.6, r: 0.5, fill: colors.accent, skipInSilhouette: true },
-        { kind: 'circle', cx: 3.0, cy: -3.2, r: 0.45, fill: colors.accent, skipInSilhouette: true },
-        // Small cream highlight pill upper-left
+        // Tiny organic citrus peel dimple dots on right cheek (matches Capybara #13!)
+        { kind: 'circle', cx: 3.8, cy: -5.4, r: 0.55, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'circle', cx: 5.1, cy: -3.7, r: 0.5, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'circle', cx: 3.0, cy: -3.2, r: 0.45, fill: colors.accent, opacity: 0.8, skipInSilhouette: true },
+        { kind: 'circle', cx: 4.5, cy: -7.0, r: 0.42, fill: colors.accent, opacity: 0.72, skipInSilhouette: true },
+        // Small sunlit cream highlight pill upper-left
         {
           kind: 'ellipse',
           cx: -3.2,
-          cy: -8.2,
-          rx: 2.0,
-          ry: 1.1,
+          cy: -8.3,
+          rx: 2.1,
+          ry: 1.15,
           fill: MOCHI_HIGHLIGHT,
-          opacity: 0.72,
-          transform: 'rotate(-26 -3.2 -8.2)',
+          opacity: 0.76,
+          transform: 'rotate(-26 -3.2 -8.3)',
+          skipInSilhouette: true,
+        },
+        // Tiny recessed stem dimple at crown
+        {
+          kind: 'path',
+          d: 'M -1.8 -10.8 Q 0 -9.8 1.8 -10.8',
+          fill: 'none',
+          stroke: colors.accent,
+          strokeWidth: SW_FINE,
+          opacity: 0.65,
           skipInSilhouette: true,
         },
         // Little woody stem sticking up
@@ -679,21 +849,21 @@ export const HATS: readonly CosmeticItemDef[] = [
           stroke: '#7B5439',
           strokeWidth: 1.2,
         },
-        // Single crisp sage citrus leaf angled upper-right!
+        // Expressive sage citrus leaf angled upper-right!
         {
           kind: 'path',
-          d: 'M 0.6 -11.8 C 2.2 -15.8, 6.8 -16.8, 8.4 -14.4 C 6.6 -11.2, 3.0 -10.8, 0.6 -11.8 Z',
-          gradient: makeTone(colors.secondary, 0.18, 0.2),
+          d: 'M 0.6 -11.8 C 2.4 -16.2, 7.4 -17.2, 9.0 -14.4 C 7.0 -11.0, 3.2 -10.6, 0.6 -11.8 Z',
+          gradient: makeTone(colors.secondary, 0.2, 0.2),
           stroke: ink,
-          strokeWidth: 2.0,
+          strokeWidth: 2.1,
         },
         {
           kind: 'path',
-          d: 'M 1.6 -12.2 Q 4.5 -13.5 6.8 -14.0',
+          d: 'M 1.6 -12.2 Q 4.8 -13.8 7.4 -14.2',
           fill: 'none',
           stroke: ink,
-          strokeWidth: 1.1,
-          opacity: 0.65,
+          strokeWidth: SW_FINE,
+          opacity: 0.62,
           skipInSilhouette: true,
         },
       ]);
@@ -762,6 +932,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           kind: 'group',
           transform: 'translate(1.5 -0.5) rotate(8)',
           children: [
+            castShadow('M -11.4 0.9 Q 0 5.6 11.4 0.9 Q 0 3.4 -11.4 0.9 Z', 0.22),
             {
               kind: 'path',
               d: 'M -12.2 0.4 Q 0 4.4 12.2 0.4 Q 12.6 -1.0 9.6 -1.0 L -9.6 -1.0 Q -12.6 -1.0 -12.2 0.4 Z',
@@ -784,14 +955,14 @@ export const HATS: readonly CosmeticItemDef[] = [
               ry: 2.3,
               fill: lighten(colors.primary, 0.18),
               stroke: ink,
-              strokeWidth: 2.0,
+              strokeWidth: SW_INNER,
             },
             {
               kind: 'path',
               d: 'M -8.0 -3.2 Q 0 -0.8 8.0 -3.2 L 7.8 0.5 Q 0 2.7 -7.8 0.5 Z',
               gradient: makeTone(colors.secondary),
               stroke: ink,
-              strokeWidth: 1.9,
+              strokeWidth: SW_INNER,
             },
             {
               kind: 'rect',
@@ -800,9 +971,9 @@ export const HATS: readonly CosmeticItemDef[] = [
               width: 3.8,
               height: 3.7,
               rx: 0.9,
-              fill: colors.accent,
+              gradient: makeTone(colors.accent, 0.24, 0.18),
               stroke: ink,
-              strokeWidth: 1.6,
+              strokeWidth: SW_INNER,
             },
             { kind: 'rect', x: -0.6, y: -1.9, width: 1.4, height: 1.5, rx: 0.3, fill: colors.secondary },
             { kind: 'rim', d: 'M -5.4 -12.4 L -4.8 -4.5', strokeWidth: 1.8, opacity: 0.45 },
@@ -871,6 +1042,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        castShadow('M -12.0 2.0 Q 0 6.2 12.0 2.0 Q 0 4.0 -12.0 2.0 Z', 0.22),
         {
           kind: 'path',
           d: 'M -12.8 1.5 L -14.0 -10.8 L -6.6 -5.4 L 0 -15.0 L 6.6 -5.4 L 14.0 -10.8 L 12.8 1.5 Q 0 4.6 -12.8 1.5 Z',
@@ -883,21 +1055,22 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -12.6 -1.0 Q 0 2.0 12.6 -1.0 L 12.8 1.6 Q 0 4.8 -12.8 1.6 Z',
           fill: darken(colors.primary, 0.16),
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
         },
-        { kind: 'circle', cx: -14.0, cy: -11.6, r: 2.0, fill: colors.primary, stroke: ink, strokeWidth: 1.8 },
-        { kind: 'circle', cx: 0, cy: -15.8, r: 2.3, fill: colors.primary, stroke: ink, strokeWidth: 1.8 },
-        { kind: 'circle', cx: 14.0, cy: -11.6, r: 2.0, fill: colors.primary, stroke: ink, strokeWidth: 1.8 },
+        { kind: 'circle', cx: -14.0, cy: -11.6, r: 2.0, radialGradient: makePlushOrb(colors.primary, 0.32, 0.2), stroke: ink, strokeWidth: 1.8 },
+        { kind: 'circle', cx: 0, cy: -15.8, r: 2.3, radialGradient: makePlushOrb(colors.primary, 0.34, 0.2), stroke: ink, strokeWidth: 1.8 },
+        { kind: 'circle', cx: 14.0, cy: -11.6, r: 2.0, radialGradient: makePlushOrb(colors.primary, 0.32, 0.2), stroke: ink, strokeWidth: 1.8 },
         {
           kind: 'polygon',
           points: '0,-7.4 2.8,-3.6 0,-0.2 -2.8,-3.6',
-          fill: colors.accent,
+          radialGradient: makePlushOrb(colors.accent, 0.38, 0.22),
           stroke: ink,
-          strokeWidth: 1.6,
+          strokeWidth: SW_INNER,
         },
-        { kind: 'circle', cx: -7.4, cy: -1.8, r: 1.8, fill: colors.secondary, stroke: ink, strokeWidth: 1.5 },
-        { kind: 'circle', cx: 7.4, cy: -1.8, r: 1.8, fill: colors.secondary, stroke: ink, strokeWidth: 1.5 },
-        { kind: 'rim', d: 'M -3.5 -9.0 L -1.2 -12.5', strokeWidth: 1.6, opacity: 0.7 },
+        { kind: 'circle', cx: -0.7, cy: -4.6, r: 0.65, fill: MOCHI_HIGHLIGHT, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'circle', cx: -7.4, cy: -1.8, r: 1.8, radialGradient: makePlushOrb(colors.secondary, 0.3, 0.2), stroke: ink, strokeWidth: SW_INNER },
+        { kind: 'circle', cx: 7.4, cy: -1.8, r: 1.8, radialGradient: makePlushOrb(colors.secondary, 0.3, 0.2), stroke: ink, strokeWidth: SW_INNER },
+        { kind: 'rim', d: 'M -3.5 -9.0 L -1.2 -12.5', strokeWidth: 1.6, opacity: 0.72 },
       ]);
     },
   },
@@ -955,6 +1128,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           kind: 'group',
           transform: 'translate(0.5 0.5) rotate(5)',
           children: [
+            castShadow('M -11.0 2.2 Q 0 6.2 11.0 2.2 Q 0 4.0 -11.0 2.2 Z', 0.22),
             {
               kind: 'path',
               d: 'M -10.8 1.2 L 0 -17.8 L 10.8 1.2 Q 0 4.4 -10.8 1.2 Z',
@@ -967,7 +1141,7 @@ export const HATS: readonly CosmeticItemDef[] = [
               d: 'M -7.5 -4.6 Q 0 -2.2 7.5 -4.6 L 5.6 -8.0 Q 0 -5.8 -5.6 -8.0 Z',
               fill: colors.accent,
               stroke: ink,
-              strokeWidth: 1.4,
+              strokeWidth: SW_FINE,
             },
             { kind: 'circle', cx: -3.8, cy: -1.2, r: 1.7, fill: colors.secondary, skipInSilhouette: true },
             { kind: 'circle', cx: 3.9, cy: -1.4, r: 1.7, fill: colors.secondary, skipInSilhouette: true },
@@ -984,7 +1158,7 @@ export const HATS: readonly CosmeticItemDef[] = [
               cx: 0,
               cy: -18.2,
               r: 3.4,
-              gradient: makeTone(colors.secondary),
+              radialGradient: makePlushOrb(colors.secondary, 0.22, 0.2),
               stroke: ink,
               strokeWidth: 2.0,
             },
@@ -1048,6 +1222,16 @@ export const HATS: readonly CosmeticItemDef[] = [
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
         {
+          kind: 'ellipse',
+          cx: -0.2,
+          cy: 2.2,
+          rx: 9.2,
+          ry: 2.1,
+          fill: INK,
+          opacity: 0.22,
+          skipInSilhouette: true,
+        },
+        {
           kind: 'path',
           d: 'M -11.8 -6.4 C -9.6 -3.8, -10.2 1.4, -1.8 2.0 C 6.6 2.5, 11.2 -0.8, 10.2 -6.2 C 9.4 -10.2, 3.6 -9.2, -2.2 -8.4 C -7.0 -7.6, -10.2 -10.0, -11.8 -6.4 Z',
           gradient: makeTone(colors.primary),
@@ -1059,7 +1243,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           cx: 4.2,
           cy: -11.6,
           r: 5.6,
-          gradient: makeTone(colors.primary),
+          radialGradient: makePlushOrb(colors.primary, 0.24, 0.22),
           stroke: ink,
           strokeWidth: SW,
         },
@@ -1082,13 +1266,13 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -6.2 -4.8 C -2.6 -7.0, 3.0 -6.2, 4.0 -3.0 C 4.6 -0.4, -1.8 1.0, -6.2 -1.6 Z',
           fill: lighten(colors.primary, 0.16),
           stroke: ink,
-          strokeWidth: 1.9,
+          strokeWidth: SW_INNER,
         },
         { kind: 'circle', cx: 6.4, cy: -12.4, r: 1.5, fill: ink, skipInSilhouette: true },
         { kind: 'circle', cx: 6.8, cy: -12.9, r: 0.55, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
         { kind: 'ellipse', cx: 4.4, cy: -9.8, rx: 1.5, ry: 0.9, fill: '#E68F88', opacity: 0.72, skipInSilhouette: true },
-        { kind: 'circle', cx: -9.2, cy: 1.2, r: 2.1, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.5 },
-        { kind: 'circle', cx: 8.8, cy: 1.0, r: 1.8, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.5 },
+        { kind: 'circle', cx: -9.2, cy: 1.2, r: 2.1, radialGradient: makePlushOrb(MOCHI_HIGHLIGHT, 0.2, 0.14), stroke: ink, strokeWidth: SW_INNER },
+        { kind: 'circle', cx: 8.8, cy: 1.0, r: 1.8, radialGradient: makePlushOrb(MOCHI_HIGHLIGHT, 0.2, 0.14), stroke: ink, strokeWidth: SW_INNER },
         { kind: 'rim', d: 'M 1.0 -14.6 C 2.2 -15.8, 4.5 -16.0, 5.8 -15.2', strokeWidth: 1.7, opacity: 0.7 },
       ]);
     },
@@ -1146,6 +1330,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        castShadow('M -18.5 2.0 C -11.5 7.4, 11.5 7.4, 18.5 2.0 C 11.5 5.2, -11.5 5.2, -18.5 2.0 Z', 0.24),
         {
           kind: 'path',
           d: 'M -21.5 1.2 C -14.5 6.0, 14.5 6.2, 21.5 1.2 C 19 -1.8, 12.8 -1.8, 11.4 -1.2 L -11.4 -1.2 C -12.8 -1.8, -19 -1.8, -21.5 1.2 Z',
@@ -1165,15 +1350,16 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -11.6 -3.8 Q 0 -0.6 11.6 -3.8 L 12.0 -0.4 Q 0 2.8 -12.0 -0.4 Z',
           gradient: makeTone(colors.secondary),
           stroke: ink,
-          strokeWidth: 1.9,
+          strokeWidth: SW_INNER,
         },
         {
           kind: 'polygon',
           points: '0,-4.4 3.0,-1.4 0,1.6 -3.0,-1.4',
-          fill: colors.accent,
+          radialGradient: makePlushOrb(colors.accent, 0.38, 0.2),
           stroke: ink,
-          strokeWidth: 1.6,
+          strokeWidth: SW_INNER,
         },
+        { kind: 'circle', cx: -0.7, cy: -2.2, r: 0.65, fill: MOCHI_HIGHLIGHT, opacity: 0.85, skipInSilhouette: true },
         {
           kind: 'star',
           cx: -3.8,
@@ -1183,7 +1369,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           tips: 5,
           fill: colors.secondary,
           stroke: ink,
-          strokeWidth: 1.1,
+          strokeWidth: SW_FINE,
           skipInSilhouette: true,
         },
         {
@@ -1196,7 +1382,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           strokeWidth: 1.0,
           skipInSilhouette: true,
         },
-        { kind: 'line', x1: -10.2, y1: -19.8, x2: -12.0, y2: -15.0, stroke: colors.secondary, strokeWidth: 1.5 },
+        { kind: 'line', x1: -10.2, y1: -19.8, x2: -12.0, y2: -15.0, stroke: colors.secondary, strokeWidth: SW_INNER },
         {
           kind: 'star',
           cx: -12.2,
@@ -1206,7 +1392,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           tips: 5,
           fill: colors.secondary,
           stroke: ink,
-          strokeWidth: 1.3,
+          strokeWidth: SW_FINE,
         },
         { kind: 'rim', d: 'M -8.8 -6.2 C -8.2 -11.2, -7.8 -15.2, -8.8 -17.6', strokeWidth: 1.8, opacity: 0.48 },
       ]);
@@ -1264,6 +1450,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        castShadow('M -11.8 2.2 Q 0 6.2 11.8 2.2 Q 0 4.0 -11.8 2.2 Z', 0.22),
         {
           kind: 'path',
           d: 'M -11.5 -4.0 C -16.8 -6.6, -16.4 -14.8, -8.8 -15.4 C -6.0 -20.2, 6.0 -20.2, 8.8 -15.4 C 16.4 -14.8, 16.8 -6.6, 11.5 -4.0 Z',
@@ -1275,8 +1462,8 @@ export const HATS: readonly CosmeticItemDef[] = [
           kind: 'path',
           d: 'M -5.2 -5.5 C -5.8 -9.2, -5.5 -12.2, -4.0 -14.4 M 5.2 -5.5 C 5.8 -9.2, 5.5 -12.2, 4.0 -14.4 M 0 -5.6 L 0 -15.0',
           fill: 'none',
-          stroke: darken(colors.primary, 0.24),
-          strokeWidth: 1.6,
+          stroke: darken(colors.primary, 0.26),
+          strokeWidth: SW_INNER,
           skipInSilhouette: true,
         },
         {
@@ -1291,7 +1478,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -12.0 -0.8 Q 0 2.0 12.0 -0.8 L 12.2 1.8 Q 0 4.8 -12.2 1.8 Z',
           gradient: makeTone(colors.secondary),
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
         },
         {
           kind: 'star',
@@ -1302,7 +1489,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           tips: 5,
           fill: colors.accent,
           stroke: ink,
-          strokeWidth: 1.2,
+          strokeWidth: SW_FINE,
         },
         { kind: 'rim', d: 'M -10.2 -12.5 C -8.0 -16.2, -4.0 -17.8, 0.4 -17.8', strokeWidth: 2.0, opacity: 0.65 },
       ]);
@@ -1358,6 +1545,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        castShadow('M -18.2 3.8 Q 0 9.0 18.2 3.8 Q 0 6.4 -18.2 3.8 Z', 0.24),
         {
           kind: 'circle',
           cx: -7.2,
@@ -1395,15 +1583,17 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -15.8 2.4 Q 0 5.4 15.8 2.4',
           fill: 'none',
           stroke: darken(colors.primary, 0.34),
-          strokeWidth: 1.3,
+          strokeWidth: SW_FINE,
           dashArray: '3 2.5',
           skipInSilhouette: true,
         },
-        { kind: 'circle', cx: -7.2, cy: -12.0, r: 2.9, fill: colors.secondary, stroke: ink, strokeWidth: 1.7, skipInSilhouette: true },
-        { kind: 'circle', cx: 7.2, cy: -12.0, r: 2.9, fill: colors.secondary, stroke: ink, strokeWidth: 1.7, skipInSilhouette: true },
+        { kind: 'circle', cx: -7.2, cy: -12.0, r: 2.9, fill: colors.secondary, stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
+        { kind: 'circle', cx: 7.2, cy: -12.0, r: 2.9, fill: colors.secondary, stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
         { kind: 'circle', cx: -7.2, cy: -12.0, r: 1.4, fill: ink, skipInSilhouette: true },
         { kind: 'circle', cx: 7.2, cy: -12.0, r: 1.4, fill: ink, skipInSilhouette: true },
-        { kind: 'path', d: 'M -3.8 -5.4 Q 0 -2.6 3.8 -5.4', fill: 'none', stroke: ink, strokeWidth: 1.8, skipInSilhouette: true },
+        { kind: 'circle', cx: -6.7, cy: -12.5, r: 0.45, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        { kind: 'circle', cx: 7.7, cy: -12.5, r: 0.45, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        { kind: 'path', d: 'M -3.8 -5.4 Q 0 -2.6 3.8 -5.4', fill: 'none', stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
         { kind: 'ellipse', cx: -7.2, cy: -5.2, rx: 2.1, ry: 1.1, fill: colors.accent, opacity: 0.78, skipInSilhouette: true },
         { kind: 'ellipse', cx: 7.2, cy: -5.2, rx: 2.1, ry: 1.1, fill: colors.accent, opacity: 0.78, skipInSilhouette: true },
       ]);
@@ -1459,6 +1649,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        castShadow('M -18.5 0.4 C -12.0 6.8, 12.0 6.8, 18.5 0.4 C 12.0 4.4, -12.0 4.4, -18.5 0.4 Z', 0.24),
         {
           kind: 'path',
           d: 'M -12.4 -1.0 C -12.0 -11.0, -7.8 -15.4, -4.2 -14.8 C -1.4 -14.2, -0.8 -12.4, 0 -12.4 C 0.8 -12.4, 1.4 -14.2, 4.2 -14.8 C 7.8 -15.4, 12.0 -11.0, 12.4 -1.0 Z',
@@ -1471,7 +1662,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -12.4 -4.2 Q 0 -1.6 12.4 -4.2 L 12.6 -0.6 Q 0 2.2 -12.6 -0.6 Z',
           gradient: makeTone(colors.secondary),
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
         },
         {
           kind: 'path',
@@ -1487,9 +1678,9 @@ export const HATS: readonly CosmeticItemDef[] = [
           outer: 3.6,
           inner: 1.6,
           tips: 5,
-          fill: colors.accent,
+          gradient: makeTone(colors.accent, 0.28, 0.18),
           stroke: ink,
-          strokeWidth: 1.5,
+          strokeWidth: SW_INNER,
         },
         { kind: 'rim', d: 'M -8.6 -10.2 C -7.0 -13.0, -4.8 -13.4, -3.2 -13.0', strokeWidth: 1.8, opacity: 0.48 },
       ]);
@@ -1533,16 +1724,23 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        // Feathered painterly golden halo radiance aura (radialGradient -> transparent edge!)
         {
           kind: 'ellipse',
           cx: 0,
           cy: -10.2,
-          rx: 16.5,
-          ry: 5.2,
-          fill: 'none',
-          stroke: colors.secondary,
-          strokeWidth: 6.0,
-          opacity: 0.45,
+          rx: 21.0,
+          ry: 9.0,
+          radialGradient: {
+            cx: 0.5,
+            cy: 0.5,
+            r: 0.5,
+            stops: [
+              { offset: 0, color: colors.secondary, opacity: 0.55 },
+              { offset: 0.55, color: colors.secondary, opacity: 0.28 },
+              { offset: 1, color: colors.secondary, opacity: 0 },
+            ],
+          },
           skipInSilhouette: true,
         },
         {
@@ -1559,7 +1757,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           stroke: darken(colors.primary, 0.12),
           strokeWidth: 3.1,
         },
-      ]);
+      ], 0.8);
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
@@ -1589,7 +1787,7 @@ export const HATS: readonly CosmeticItemDef[] = [
         },
         { kind: 'sparkle', cx: -16.5, cy: -13.8, r: 2.5, fill: colors.accent, stroke: ink, strokeWidth: 1.1, skipInSilhouette: true },
         { kind: 'sparkle', cx: 16.2, cy: -7.2, r: 2.0, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
-      ]);
+      ], 0.8);
     },
   },
 
@@ -1650,6 +1848,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        castShadow('M -13.6 2.8 Q 0 6.8 13.6 2.8 Q 0 4.8 -13.6 2.8 Z', 0.24),
         // Symmetric horn brass collars
         {
           kind: 'ellipse',
@@ -1657,9 +1856,9 @@ export const HATS: readonly CosmeticItemDef[] = [
           cy: -6.4,
           rx: 2.5,
           ry: 3.8,
-          fill: colors.accent,
+          gradient: makeTone(colors.accent, 0.2, 0.2),
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
           transform: 'rotate(18 -11.8 -6.4)',
         },
         {
@@ -1668,9 +1867,9 @@ export const HATS: readonly CosmeticItemDef[] = [
           cy: -6.4,
           rx: 2.5,
           ry: 3.8,
-          fill: colors.accent,
+          gradient: makeTone(colors.accent, 0.2, 0.2),
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
           transform: 'rotate(-18 11.8 -6.4)',
         },
         // Riveted pewter helm dome
@@ -1686,14 +1885,14 @@ export const HATS: readonly CosmeticItemDef[] = [
           d: 'M -2.3 -13.9 L 2.3 -13.9 L 2.7 3.0 L -2.7 3.0 Z',
           gradient: makeTone(colors.accent),
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
         },
         {
           kind: 'path',
           d: 'M -14.4 -0.4 Q 0 2.6 14.4 -0.4 L 14.2 2.6 Q 0 5.4 -14.2 2.6 Z',
           gradient: makeTone(colors.accent),
           stroke: ink,
-          strokeWidth: 1.9,
+          strokeWidth: SW_INNER,
         },
         { kind: 'circle', cx: -8.8, cy: 1.6, r: 1.0, fill: ink, skipInSilhouette: true },
         { kind: 'circle', cx: 0, cy: 2.4, r: 1.1, fill: ink, skipInSilhouette: true },
@@ -1746,6 +1945,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return hatGroup(sockets, [
+        { kind: 'ellipse', cx: 0, cy: 1.1, rx: 4.4, ry: 1.4, fill: INK, opacity: 0.22, skipInSilhouette: true },
         { kind: 'path', d: 'M 0 0.6 C -0.8 -4.8, 0.4 -9.6, 1.2 -12.6', fill: 'none', stroke: ink, strokeWidth: 4.6 },
         { kind: 'path', d: 'M 0 0.6 C -0.8 -4.8, 0.4 -9.6, 1.2 -12.6', fill: 'none', stroke: colors.secondary, strokeWidth: 2.2 },
         {
@@ -1755,7 +1955,7 @@ export const HATS: readonly CosmeticItemDef[] = [
           stroke: ink,
           strokeWidth: SW,
         },
-        { kind: 'path', d: 'M 2.2 -12.0 Q 8.4 -14.6 13.4 -12.8', fill: 'none', stroke: colors.secondary, strokeWidth: 1.4, skipInSilhouette: true },
+        { kind: 'path', d: 'M 2.2 -12.0 Q 8.4 -14.6 13.4 -12.8', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, skipInSilhouette: true },
         {
           kind: 'path',
           d: 'M 0.6 -11.2 C -2.6 -17.0, -11.0 -17.6, -12.6 -11.4 C -9.6 -7.6, -3.2 -8.0, 0.6 -11.2 Z',
@@ -1763,8 +1963,8 @@ export const HATS: readonly CosmeticItemDef[] = [
           stroke: ink,
           strokeWidth: SW,
         },
-        { kind: 'path', d: 'M -0.4 -11.4 Q -6.0 -13.6 -10.2 -11.8', fill: 'none', stroke: colors.secondary, strokeWidth: 1.4, skipInSilhouette: true },
-        { kind: 'circle', cx: 9.8, cy: -15.2, r: 1.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'path', d: 'M -0.4 -11.4 Q -6.0 -13.6 -10.2 -11.8', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, skipInSilhouette: true },
+        { kind: 'circle', cx: 9.8, cy: -15.2, r: 1.5, radialGradient: makePlushOrb(colors.accent, 0.3, 0.12), stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
       ]);
     },
   },

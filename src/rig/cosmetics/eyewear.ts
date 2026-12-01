@@ -1,17 +1,38 @@
-import { computeEyewearFit, EyewearFitMetrics, MOCHI_HIGHLIGHT, MOCHI_INK } from '../mannequin';
+import { computeEyewearFit, EyewearFitMetrics, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import { CosmeticItemDef, RigShapeSpec } from '../types';
 
 const INK = MOCHI_INK;
+const SW_FINE = MOCHI_STROKE.delicate;
+
+/** Soft subtle cheek shadow tucked beneath eyewear lenses so frames sit physically on the face. */
+function lensShadow(cx: number, cy: number, rx: number, ry = 1.15, opacity = 0.16): RigShapeSpec {
+  return {
+    kind: 'ellipse',
+    cx: r2(cx),
+    cy: r2(cy),
+    rx: r2(rx),
+    ry: r2(ry),
+    fill: INK,
+    opacity,
+    skipInSilhouette: true,
+  };
+}
 
 function r2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-function eyeGroup(fit: EyewearFitMetrics, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
+function eyeGroup(
+  fit: EyewearFitMetrics,
+  children: readonly RigShapeSpec[],
+  yOffset = 1.1
+): readonly RigShapeSpec[] {
+  const shift = Math.abs(yOffset) > 0.01 ? `translate(0 ${yOffset})` : '';
+  const transform = [shift, fit.rotateTransform].filter(Boolean).join(' ') || undefined;
   return [
     {
       kind: 'group',
-      transform: fit.rotateTransform || undefined,
+      transform,
       children,
     },
   ];
@@ -138,8 +159,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.4,
-        lensHeight: 8.0,
+        lensWidth: 12.8,
+        lensHeight: 9.0,
         bridgeOffsetRatio: -0.24,
         templeOffsetRatio: -0.22,
       });
@@ -149,6 +170,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const hh = lh / 2;
 
       return eyeGroup(fit, [
+        lensShadow(lc.x, lc.y + hh + 0.8, hw * 0.78),
+        lensShadow(rc.x, rc.y + hh + 0.8, hw * 0.78),
         ...symmetricTempleArms(fit, colors.primary, 2.0, ink),
         {
           kind: 'path',
@@ -166,8 +189,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         },
         { kind: 'path', d: wayfarerLensPath(lc.x, lc.y, lw, lh), fill: colors.secondary, stroke: colors.primary, strokeWidth: 2.3 },
         { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw, lh), fill: colors.secondary, stroke: colors.primary, strokeWidth: 2.3 },
-        { kind: 'path', d: wayfarerLensPath(lc.x, lc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: 1.15 },
-        { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: 1.15 },
+        { kind: 'path', d: wayfarerLensPath(lc.x, lc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: SW_FINE },
+        { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: SW_FINE },
         // Soft cream comic shine slashes
         {
           kind: 'line',
@@ -233,8 +256,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 12.0,
-        lensHeight: 11.4,
+        lensWidth: 13.4,
+        lensHeight: 12.6,
         bridgeOffsetRatio: -0.06,
         templeOffsetRatio: -0.08,
       });
@@ -243,6 +266,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const innerR = r2(outerR * 0.48);
 
       return eyeGroup(fit, [
+        lensShadow(fit.leftCenter.x, fit.leftCenter.y + outerR * 0.72, outerR * 0.65, 1.1),
+        lensShadow(fit.rightCenter.x, fit.rightCenter.y + outerR * 0.72, outerR * 0.65, 1.1),
         ...symmetricTempleArms(fit, colors.primary, 1.9, ink),
         { kind: 'line', x1: fit.bridgeStartX, y1: fit.bridgeY, x2: fit.bridgeEndX, y2: fit.bridgeY, stroke: ink, strokeWidth: 3.0 },
         { kind: 'line', x1: fit.bridgeStartX, y1: fit.bridgeY, x2: fit.bridgeEndX, y2: fit.bridgeY, stroke: colors.primary, strokeWidth: 1.5 },
@@ -332,8 +357,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.4,
-        lensHeight: 9.2,
+        lensWidth: 12.8,
+        lensHeight: 10.2,
         bridgeOffsetRatio: -0.14,
         templeOffsetRatio: -0.18,
       });
@@ -341,6 +366,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;
 
       return eyeGroup(fit, [
+        lensShadow(lc.x, lc.y + lh * 0.56, lw * 0.34, 1.0),
+        lensShadow(rc.x, rc.y + lh * 0.56, lw * 0.34, 1.0),
         ...symmetricTempleArms(fit, colors.primary, 1.9, ink),
         {
           kind: 'path',
@@ -404,8 +431,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.4,
-        lensHeight: 6.8,
+        lensWidth: 12.8,
+        lensHeight: 7.8,
         bridgeOffsetRatio: -0.35,
         templeOffsetRatio: -0.35,
       });
@@ -476,8 +503,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.2,
-        lensHeight: 10.6,
+        lensWidth: 12.6,
+        lensHeight: 11.8,
         bridgeOffsetRatio: -0.05,
         templeOffsetRatio: -0.05,
       });
@@ -486,6 +513,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const { leftCenter: lc, rightCenter: rc } = fit;
 
       return eyeGroup(fit, [
+        lensShadow(lc.x, lc.y + rad + 0.7, rad * 0.68, 0.95, 0.14),
+        lensShadow(rc.x, rc.y + rad + 0.7, rad * 0.68, 0.95, 0.14),
         ...symmetricTempleArms(fit, colors.primary, 1.5, ink),
         {
           kind: 'path',
@@ -565,8 +594,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.4,
-        lensHeight: 8.2,
+        lensWidth: 12.8,
+        lensHeight: 9.2,
         bridgeOffsetRatio: 0,
         templeOffsetRatio: -0.05,
       });
@@ -590,6 +619,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         `L ${r2(xL - 0.5)} ${r2(yBot - 1.5)} Z`;
 
       return eyeGroup(fit, [
+        lensShadow(noseX, yBot + 0.9, (xR - xL) * 0.36, 1.15, 0.16),
         // Symmetric left & right sci-fi temple straps + receiver pods
         { kind: 'path', d: `M ${xL} ${fit.centerY} L ${fit.templeEndX} ${fit.centerY}`, fill: 'none', stroke: ink, strokeWidth: 4.2 },
         { kind: 'path', d: `M ${xL} ${fit.centerY} L ${fit.templeEndX} ${fit.centerY}`, fill: 'none', stroke: colors.secondary, strokeWidth: 2.2 },
@@ -659,8 +689,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.2,
-        lensHeight: 11.2,
+        lensWidth: 12.6,
+        lensHeight: 12.6,
       });
       const ink = colors.stroke ?? INK;
       const rc = fit.rightCenter;
@@ -669,6 +699,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const claspY = r2(rc.y + rad * 0.25);
 
       return eyeGroup(fit, [
+        lensShadow(rc.x, rc.y + rad + 0.7, rad * 0.66, 0.95, 0.14),
         {
           kind: 'path',
           d: `M ${claspX} ${claspY} C ${r2(claspX + 3.0)} ${r2(claspY + 5.2)}, ${r2(claspX + 1.0)} ${r2(claspY + 10.2)}, ${r2(claspX - 3.2)} ${r2(claspY + 13.4)}`,

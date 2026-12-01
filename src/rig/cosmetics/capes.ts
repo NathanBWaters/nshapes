@@ -1,7 +1,8 @@
-import { computeCapeFit, computeNeckFit, MOCHI_HIGHLIGHT, MOCHI_INK } from '../mannequin';
+import { computeCapeFit, computeNeckFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
   CosmeticItemDef,
+  RigRadialGradient,
   RigShapeSpec,
   RigToneGradient,
 } from '../types';
@@ -35,12 +36,38 @@ function makeTone(base: string, lift = 0.14, shade = 0.22): RigToneGradient {
   };
 }
 
+function makePlushOrb(base: string, lift = 0.34, shade = 0.22): RigRadialGradient {
+  return {
+    cx: 0.38,
+    cy: 0.34,
+    r: 0.68,
+    fx: 0.3,
+    fy: 0.26,
+    stops: [
+      { offset: 0, color: mixHex(base, [255, 251, 242], lift) },
+      { offset: 0.56, color: base },
+      { offset: 1, color: mixHex(base, [35, 26, 22], shade) },
+    ],
+  };
+}
+
 function darken(hex: string, ratio = 0.28): string {
   return mixHex(hex, [35, 26, 22], ratio);
 }
 
+function castShadow(d: string, opacity = 0.2): RigShapeSpec {
+  return {
+    kind: 'path',
+    d,
+    fill: MOCHI_INK,
+    opacity,
+    skipInSilhouette: true,
+  };
+}
+
 const INK = MOCHI_INK;
-const SW = 2.4;
+const SW = MOCHI_STROKE.limb;
+const SW_INNER = MOCHI_STROKE.inner;
 
 /** Anchors symmetric front-facing capes/wings behind center-back `(50, 58)`. */
 function capeGroup(sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
@@ -102,10 +129,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Sweeping symmetric storybook cape flaring cleanly past left & right mochi flanks!
+        // Sweeping symmetric storybook cape flaring cleanly past wide 54–62u mochi flanks!
         {
           kind: 'path',
-          d: 'M -18 -1 C -27 5, -34 17, -36 27 C -28 31, -18 30, -10 28 L 10 28 C 18 30, 28 31, 36 27 C 34 17, 27 5, 18 -1 Z',
+          d: 'M -20 -1 C -31 5, -39 17, -41 27 C -32 31.5, -20 30.5, -10 28 L 10 28 C 20 30.5, 32 31.5, 41 27 C 39 17, 31 5, 20 -1 Z',
           gradient: makeTone(colors.primary),
           stroke: ink,
           strokeWidth: SW,
@@ -113,15 +140,15 @@ export const CAPES: readonly CosmeticItemDef[] = [
         // Inner dark lining fold peeking beneath hem
         {
           kind: 'path',
-          d: 'M -34 25.5 C -26 29.5, -14 29, 0 28.5 C 14 29, 26 29.5, 34 25.5 L 35.5 27.2 C 27 31.2, 16 30.8, 0 30.5 C -16 30.8, -27 31.2, -35.5 27.2 Z',
+          d: 'M -39 25.5 C -30 29.8, -16 29.2, 0 28.5 C 16 29.2, 30 29.8, 39 25.5 L 40.5 27.2 C 31 31.6, 17 31.0, 0 30.5 C -17 31.0, -31 31.6, -40.5 27.2 Z',
           fill: colors.secondary,
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: SW_INNER,
         },
         // Antique gold bottom trim border
         {
           kind: 'path',
-          d: 'M -33.5 24.0 C -26 27.4, -18 27.0, -12 25.8 M 33.5 24.0 C 26 27.4, 18 27.0, 12 25.8',
+          d: 'M -38.2 24.0 C -30 27.6, -21 27.2, -13 25.8 M 38.2 24.0 C 30 27.6, 21 27.2, 13 25.8',
           fill: 'none',
           stroke: colors.accent,
           strokeWidth: 2.1,
@@ -129,10 +156,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
         // Organic fabric drape folds
         {
           kind: 'path',
-          d: 'M -23 8 C -27 14, -30 20, -30.5 25 M 23 8 C 27 14, 30 20, 30.5 25',
+          d: 'M -27 8 C -32 14, -35 20, -35.5 25 M 27 8 C 32 14, 35 20, 35.5 25',
           fill: 'none',
           stroke: colors.secondary,
-          strokeWidth: 1.7,
+          strokeWidth: SW_INNER,
           opacity: 0.72,
           skipInSilhouette: true,
         },
@@ -141,10 +168,11 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return neckClaspGroup(sockets, [
+        castShadow('M -13.6 -0.2 Q 0 6.2 13.6 -0.2 Q 0 4.4 -13.6 -0.2 Z', 0.2),
         { kind: 'path', d: 'M -14.5 -1.4 Q 0 4.0 14.5 -1.4', fill: 'none', stroke: ink, strokeWidth: 4.0 },
         { kind: 'path', d: 'M -14.5 -1.4 Q 0 4.0 14.5 -1.4', fill: 'none', stroke: colors.primary, strokeWidth: 2.1 },
-        { kind: 'circle', cx: 0, cy: 2.2, r: 2.8, fill: colors.accent, stroke: ink, strokeWidth: 1.7 },
-        { kind: 'circle', cx: -0.6, cy: 1.6, r: 0.8, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        { kind: 'circle', cx: 0, cy: 2.2, r: 2.9, radialGradient: makePlushOrb(colors.accent, 0.36, 0.22), stroke: ink, strokeWidth: 1.7 },
+        { kind: 'circle', cx: -0.7, cy: 1.5, r: 0.8, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
       ]);
     },
   },
@@ -186,10 +214,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Symmetric LEFT & RIGHT upper butterfly wings fanning out cleanly past shoulders!
+        // Symmetric LEFT & RIGHT upper butterfly wings fanning out cleanly past wide mochi shoulders!
         {
           kind: 'path',
-          d: 'M -14 2 C -21 -12, -36 -16, -42 -6 C -45 1, -36 10, -16 9 Z',
+          d: 'M -16 2 C -24 -12, -39 -16, -45 -6 C -47 1, -39 10, -18 9 Z',
           gradient: makeTone(colors.primary, 0.24, 0.14),
           opacity: 0.92,
           stroke: ink,
@@ -197,16 +225,16 @@ export const CAPES: readonly CosmeticItemDef[] = [
         },
         {
           kind: 'path',
-          d: 'M 14 2 C 21 -12, 36 -16, 42 -6 C 45 1, 36 10, 16 9 Z',
+          d: 'M 16 2 C 24 -12, 39 -16, 45 -6 C 47 1, 39 10, 18 9 Z',
           gradient: makeTone(colors.primary, 0.24, 0.14),
           opacity: 0.92,
           stroke: ink,
           strokeWidth: SW,
         },
-        // Symmetric LEFT & RIGHT lower teardrop wings
+        // Symmetric LEFT & RIGHT lower teardrop wings (flared to peek past 58–62u hips!)
         {
           kind: 'path',
-          d: 'M -16 9 C -26 9, -37 14, -35 22 C -33 27, -23 24, -16 15 Z',
+          d: 'M -18 9 C -29 9, -41 14, -39 22 C -37 27, -26 24, -18 15 Z',
           gradient: makeTone(colors.secondary, 0.2, 0.16),
           opacity: 0.92,
           stroke: ink,
@@ -214,7 +242,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
         },
         {
           kind: 'path',
-          d: 'M 16 9 C 26 9, 37 14, 35 22 C 33 27, 23 24, 16 15 Z',
+          d: 'M 18 9 C 29 9, 41 14, 39 22 C 37 27, 26 24, 18 15 Z',
           gradient: makeTone(colors.secondary, 0.2, 0.16),
           opacity: 0.92,
           stroke: ink,
@@ -223,17 +251,17 @@ export const CAPES: readonly CosmeticItemDef[] = [
         // Delicate cream filigree veins & spots
         {
           kind: 'path',
-          d: 'M -19 4 Q -29 -5 -37 -5 M 19 4 Q 29 -5 37 -5 M -19 12 Q -27 16 -31 19 M 19 12 Q 27 16 31 19',
+          d: 'M -22 4 Q -32 -5 -40 -5 M 22 4 Q 32 -5 40 -5 M -22 12 Q -30 16 -35 19 M 22 12 Q 30 16 35 19',
           fill: 'none',
           stroke: MOCHI_HIGHLIGHT,
-          strokeWidth: 1.5,
+          strokeWidth: SW_INNER,
           opacity: 0.8,
           skipInSilhouette: true,
         },
-        { kind: 'circle', cx: -35, cy: -5, r: 2.3, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
-        { kind: 'circle', cx: 35, cy: -5, r: 2.3, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
-        { kind: 'sparkle', cx: -41, cy: -13, r: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
-        { kind: 'sparkle', cx: 41, cy: -13, r: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'circle', cx: -38, cy: -5, r: 2.3, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'circle', cx: 38, cy: -5, r: 2.3, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'sparkle', cx: -43, cy: -13, r: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 43, cy: -13, r: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
       ]);
     },
   },
@@ -275,13 +303,14 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       const makeBooster = (side: -1 | 1): readonly RigShapeSpec[] => {
-        const bx = side < 0 ? -31.5 : 21.5;
-        const cx = side < 0 ? -26.5 : 26.5;
+        // Positioned wide enough (±31.5) to peek boldly past 54–62u Phase 3 plump torsos!
+        const bx = side < 0 ? -36.5 : 26.5;
+        const cx = side < 0 ? -31.5 : 31.5;
         return [
           // Side stabilizer fin
           {
             kind: 'polygon',
-            points: side < 0 ? '-30,9 -38,16 -30,17' : '30,9 38,16 30,17',
+            points: side < 0 ? '-35,9 -43,16 -35,17' : '35,9 43,16 35,17',
             gradient: makeTone(colors.secondary),
             stroke: ink,
             strokeWidth: 2.0,
@@ -306,7 +335,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
             stroke: ink,
             strokeWidth: 2.0,
           },
-          { kind: 'rect', x: bx, y: 7.4, width: 10.0, height: 3.2, fill: colors.secondary, stroke: ink, strokeWidth: 1.5 },
+          { kind: 'rect', x: bx, y: 7.4, width: 10.0, height: 3.2, fill: colors.secondary, stroke: ink, strokeWidth: SW_INNER },
           // Exhaust nozzle
           {
             kind: 'polygon',
@@ -315,7 +344,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
             stroke: ink,
             strokeWidth: 1.8,
           },
-          // Stylized storybook rocket exhaust plume
+          // Stylized storybook rocket exhaust plume + warm radial glow core
           {
             kind: 'path',
             d: `M ${cx - 3.4} 20.6 C ${cx - 4.6} 24.4, ${cx - 1.8} 28.0, ${cx} 30.0 C ${cx + 1.8} 28.0, ${cx + 4.6} 24.4, ${cx + 3.4} 20.6 Z`,
@@ -326,7 +355,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
           {
             kind: 'path',
             d: `M ${cx - 1.8} 20.8 C ${cx - 2.2} 23.4, ${cx - 0.8} 25.8, ${cx} 27.0 C ${cx + 0.8} 25.8, ${cx + 2.2} 23.4, ${cx + 1.8} 20.8 Z`,
-            fill: colors.accent,
+            radialGradient: makePlushOrb(colors.accent, 0.4, 0.12),
             skipInSilhouette: true,
           },
         ];
@@ -383,10 +412,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Symmetric LEFT scalloped angel wing
+        // Symmetric LEFT scalloped angel wing (flared wide to ±45 for plump Phase 3 mochis!)
         {
           kind: 'path',
-          d: 'M -14 2 C -20 -9, -32 -16, -42 -10 C -43.5 -7, -39 -4, -36 -3.6 C -41 -2, -41.5 2, -37 3.6 C -39.5 6, -38.5 9.8, -33.5 10.0 C -34.5 13.5, -31 16.5, -26 15.0 C -21 13.5, -17 10.5, -14 9 Z',
+          d: 'M -16 2 C -23 -9, -35 -16, -45 -10 C -46.5 -7, -42 -4, -39 -3.6 C -44 -2, -44.5 2, -40 3.6 C -42.5 6, -41.5 9.8, -36.5 10.0 C -37.5 13.5, -34 16.5, -28.5 15.0 C -23 13.5, -19 10.5, -16 9 Z',
           gradient: makeTone(colors.primary, 0.1, 0.16),
           stroke: ink,
           strokeWidth: SW,
@@ -394,7 +423,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
         // Symmetric RIGHT scalloped angel wing
         {
           kind: 'path',
-          d: 'M 14 2 C 20 -9, 32 -16, 42 -10 C 43.5 -7, 39 -4, 36 -3.6 C 41 -2, 41.5 2, 37 3.6 C 39.5 6, 38.5 9.8, 33.5 10.0 C 34.5 13.5, 31 16.5, 26 15.0 C 21 13.5, 17 10.5, 14 9 Z',
+          d: 'M 16 2 C 23 -9, 35 -16, 45 -10 C 46.5 -7, 42 -4, 39 -3.6 C 44 -2, 44.5 2, 40 3.6 C 42.5 6, 41.5 9.8, 36.5 10.0 C 37.5 13.5, 34 16.5, 28.5 15.0 C 23 13.5, 19 10.5, 16 9 Z',
           gradient: makeTone(colors.primary, 0.1, 0.16),
           stroke: ink,
           strokeWidth: SW,
@@ -402,16 +431,16 @@ export const CAPES: readonly CosmeticItemDef[] = [
         // Delicate feather rib creases on both wings
         {
           kind: 'path',
-          d: 'M -20 1 C -26 -5, -33 -8, -37 -5 M -20 5 C -26 2, -32 1, -35 3 M 20 1 C 26 -5, 33 -8, 37 -5 M 20 5 C 26 2, 32 1, 35 3',
+          d: 'M -23 1 C -29 -5, -36 -8, -40 -5 M -23 5 C -29 2, -35 1, -38 3 M 23 1 C 29 -5, 36 -8, 40 -5 M 23 5 C 29 2, 35 1, 38 3',
           fill: 'none',
           stroke: darken(colors.primary, 0.24),
-          strokeWidth: 1.5,
+          strokeWidth: SW_INNER,
           skipInSilhouette: true,
         },
-        { kind: 'path', d: 'M -18 -0.5 C -23 -7.5, -31 -12, -38 -9.5', fill: 'none', stroke: colors.accent, strokeWidth: 2.0, opacity: 0.85, skipInSilhouette: true },
-        { kind: 'path', d: 'M 18 -0.5 C 23 -7.5, 31 -12, 38 -9.5', fill: 'none', stroke: colors.accent, strokeWidth: 2.0, opacity: 0.85, skipInSilhouette: true },
-        { kind: 'sparkle', cx: -42, cy: -14, r: 2.3, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
-        { kind: 'sparkle', cx: 42, cy: -14, r: 2.3, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'path', d: 'M -21 -0.5 C -26 -7.5, -34 -12, -41 -9.5', fill: 'none', stroke: colors.accent, strokeWidth: 2.0, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'path', d: 'M 21 -0.5 C 26 -7.5, 34 -12, 41 -9.5', fill: 'none', stroke: colors.accent, strokeWidth: 2.0, opacity: 0.85, skipInSilhouette: true },
+        { kind: 'sparkle', cx: -44, cy: -14, r: 2.3, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 44, cy: -14, r: 2.3, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
       ]);
     },
   },
@@ -453,24 +482,24 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Wide canvas rolled sleeping bag peeking cleanly behind both shoulders!
+        // Wide canvas rolled sleeping bag peeking cleanly behind wide Phase 3 shoulders!
         {
           kind: 'rect',
-          x: -29.5,
+          x: -35.5,
           y: -4.5,
-          width: 59.0,
+          width: 71.0,
           height: 8.2,
           rx: 4.0,
           gradient: makeTone(colors.secondary),
           stroke: ink,
           strokeWidth: 2.2,
         },
-        // Plump adventurer rucksack peeking past left & right waist edges + side pouches!
+        // Plump adventurer rucksack peeking past wide 54–62u waist edges + side pouches!
         {
           kind: 'rect',
-          x: -28.0,
+          x: -33.5,
           y: 1.5,
-          width: 56.0,
+          width: 67.0,
           height: 22.5,
           rx: 7.5,
           gradient: makeTone(colors.primary),
@@ -478,10 +507,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
           strokeWidth: SW,
         },
         // Cute left & right side pocket pouches
-        { kind: 'rect', x: -31.0, y: 11.5, width: 6.5, height: 10.2, rx: 2.8, gradient: makeTone(colors.secondary), stroke: ink, strokeWidth: 2.0 },
-        { kind: 'rect', x: 24.5, y: 11.5, width: 6.5, height: 10.2, rx: 2.8, gradient: makeTone(colors.secondary), stroke: ink, strokeWidth: 2.0 },
+        { kind: 'rect', x: -37.5, y: 11.5, width: 7.0, height: 10.2, rx: 2.8, gradient: makeTone(colors.secondary), stroke: ink, strokeWidth: 2.0 },
+        { kind: 'rect', x: 30.5, y: 11.5, width: 7.0, height: 10.2, rx: 2.8, gradient: makeTone(colors.secondary), stroke: ink, strokeWidth: 2.0 },
         // Dangling star charm tag peeking on left pocket!
-        { kind: 'star', cx: -29.5, cy: 16.5, outer: 3.4, inner: 1.5, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.3 },
+        { kind: 'star', cx: -35.8, cy: 16.5, outer: 3.5, inner: 1.55, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.3 },
       ]);
     },
     renderFront: (sockets, colors) => {
@@ -533,34 +562,35 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Fluttering knit tail sweeping playfully off the LEFT shoulder!
+        // Fluttering knit tail sweeping playfully off the LEFT shoulder (clears wide 54–62u bodies!)
         {
           kind: 'path',
-          d: 'M -14 0 C -24 -1, -34 2, -40 9 L -36 15 C -29 10, -21 8, -13 6 Z',
+          d: 'M -16 0 C -27 -1, -37 2, -43 9 L -39 15 C -32 10, -24 8, -15 6 Z',
           gradient: makeTone(colors.primary),
           stroke: ink,
           strokeWidth: SW,
         },
-        { kind: 'line', x1: -24, y1: 1.0, x2: -22, y2: 7.4, stroke: colors.secondary, strokeWidth: 2.6 },
-        { kind: 'line', x1: -32, y1: 3.4, x2: -30, y2: 10.2, stroke: colors.secondary, strokeWidth: 2.6 },
-        { kind: 'line', x1: -39.2, y1: 10.2, x2: -42.5, y2: 12.2, stroke: colors.accent, strokeWidth: 2.1 },
-        { kind: 'line', x1: -37.6, y1: 13.4, x2: -41.0, y2: 15.8, stroke: colors.accent, strokeWidth: 2.1 },
+        { kind: 'line', x1: -27, y1: 1.0, x2: -25, y2: 7.4, stroke: colors.secondary, strokeWidth: 2.6 },
+        { kind: 'line', x1: -35, y1: 3.4, x2: -33, y2: 10.2, stroke: colors.secondary, strokeWidth: 2.6 },
+        { kind: 'line', x1: -42.2, y1: 10.2, x2: -45.2, y2: 12.2, stroke: colors.accent, strokeWidth: 2.1 },
+        { kind: 'line', x1: -40.6, y1: 13.4, x2: -43.8, y2: 15.8, stroke: colors.accent, strokeWidth: 2.1 },
         // Secondary shorter fluttering tail peeking off the RIGHT shoulder!
         {
           kind: 'path',
-          d: 'M 14 2 C 23 2, 31 6, 36 13 L 31 18 C 25 13, 19 10, 13 8 Z',
+          d: 'M 16 2 C 26 2, 34 6, 40 13 L 35 18 C 28 13, 21 10, 15 8 Z',
           fill: darken(colors.primary, 0.22),
           stroke: ink,
           strokeWidth: SW,
         },
-        { kind: 'line', x1: 24, y1: 4.4, x2: 22, y2: 10.4, stroke: colors.secondary, strokeWidth: 2.4 },
-        { kind: 'line', x1: 35.0, y1: 14.2, x2: 38.2, y2: 16.5, stroke: colors.accent, strokeWidth: 2.1 },
-        { kind: 'line', x1: 32.6, y1: 16.8, x2: 35.4, y2: 19.4, stroke: colors.accent, strokeWidth: 2.1 },
+        { kind: 'line', x1: 27, y1: 4.4, x2: 25, y2: 10.4, stroke: colors.secondary, strokeWidth: 2.4 },
+        { kind: 'line', x1: 39.0, y1: 14.2, x2: 42.2, y2: 16.5, stroke: colors.accent, strokeWidth: 2.1 },
+        { kind: 'line', x1: 36.6, y1: 16.8, x2: 39.4, y2: 19.4, stroke: colors.accent, strokeWidth: 2.1 },
       ]);
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return neckClaspGroup(sockets, [
+        castShadow('M -15.4 2.4 C -9.2 8.2, 9.2 8.2, 15.4 2.4 C 9.0 6.4, -9.0 6.4, -15.4 2.4 Z', 0.2),
         {
           kind: 'path',
           d: 'M -16.5 -1.8 C -17.5 3.6, -9.5 6.4, 0 6.4 C 9.5 6.4, 17.5 3.6, 16.5 -1.8 Q 0 2.4 -16.5 -1.8 Z',

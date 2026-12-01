@@ -1,5 +1,16 @@
-import React from 'react';
-import { Circle, Ellipse, G, Line, Path, Polygon, Rect } from 'react-native-svg';
+import React, { useId } from 'react';
+import {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Line,
+  Path,
+  Polygon,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import {
   CrescentEye,
   HalfBlinkLidEye,
@@ -40,22 +51,31 @@ export interface RigFaceExpressionsProps {
 }
 
 /**
- * Generates an exact hand-inked Archimedean double-loop spiral path (Axolotl #08 signature)
- * centered at `(cx, cy)` with outer radius `r`. Mirrored left vs right for balanced charm.
+ * Generates an exact hand-inked 1.95-turn quadratic-smoothed Archimedean spiral path
+ * (Axolotl #08 signature) centered at `(cx, cy)` with generous airy pink space between loops.
  */
 function buildSpiralPath(cx: number, cy: number, r: number, dir: 1 | -1): string {
-  const turns = 2.05;
-  const steps = 26;
+  const turns = 1.95;
+  const steps = 34;
   const startAngle = dir === 1 ? -Math.PI * 0.65 : -Math.PI * 0.35;
-  let d = '';
+  const pts: { x: number; y: number }[] = [];
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
-    const rad = r * 0.1 + r * 0.98 * u;
+    const rad = r * 0.16 + r * 0.84 * u;
     const angle = startAngle + dir * u * turns * Math.PI * 2;
-    const px = (cx + Math.cos(angle) * rad).toFixed(2);
-    const py = (cy + Math.sin(angle) * rad).toFixed(2);
-    d += i === 0 ? `M ${px} ${py}` : ` L ${px} ${py}`;
+    pts.push({
+      x: cx + Math.cos(angle) * rad,
+      y: cy + Math.sin(angle) * rad,
+    });
   }
+  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const midX = (pts[i].x + pts[i + 1].x) / 2;
+    const midY = (pts[i].y + pts[i + 1].y) / 2;
+    d += ` Q ${pts[i].x.toFixed(2)} ${pts[i].y.toFixed(2)} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
+  }
+  const last = pts[pts.length - 1];
+  d += ` L ${last.x.toFixed(2)} ${last.y.toFixed(2)}`;
   return d;
 }
 
@@ -88,8 +108,10 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
   silhouette = false,
   compact = false,
 }) => {
+  const rawUid = useId();
   if (silhouette) return null;
 
+  const blushGradId = `rigface${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}-blush`;
   const { eyes } = sockets;
   const mouth = resolveMouthSocket(sockets);
 
@@ -152,52 +174,53 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
 
     switch (eyeStyle) {
       case 'happy_arcs':
-        // Fox #01: cozy thick smiling ^ ^ crescents with slight warm outward tilt
+        // Fox #01: wider sweet smiling ^ ^ crescents with graceful high crown arch
         return (
           <Path
-            d={`M ${cx - radius * 1.15} ${eyeY + radius * 0.34} Q ${cx + dir * 0.2} ${eyeY - radius * 0.92} ${cx + radius * 1.15} ${eyeY + radius * 0.34}`}
+            d={`M ${cx - radius * 1.22} ${eyeY + radius * 0.38} Q ${cx + dir * 0.2} ${eyeY - radius * 1.05} ${cx + radius * 1.22} ${eyeY + radius * 0.38}`}
             stroke={eyeStroke}
-            strokeWidth={sw + 0.3}
+            strokeWidth={compact ? 3.2 : 2.95}
             strokeLinecap="round"
             fill="none"
           />
         );
 
       case 'chill_lines':
-        // Tabby #05 & Capybara #13: ultra-chill thick horizontal - - lines
+        // Tabby #05 & Capybara #13: crisp wide horizontal - - lines
         return (
           <Line
-            x1={cx - radius * 1.15}
+            x1={cx - radius * 1.24}
             y1={eyeY + 0.1}
-            x2={cx + radius * 1.15}
+            x2={cx + radius * 1.24}
             y2={eyeY + 0.1}
             stroke={eyeStroke}
-            strokeWidth={sw + 0.35}
+            strokeWidth={compact ? 3.35 : 3.1}
             strokeLinecap="round"
           />
         );
 
       case 'diamond_gleam': {
-        // Panda #07 & Tiger #02: bold crisp vertical white diamond sparkle eyes!
-        const dw = radius * 0.86;
-        const dh = radius * 1.28;
+        // Panda #07 & Tiger #02: tall sleek vertical white diamond sparkle eyes!
+        const dw = radius * 0.9;
+        const dh = radius * 1.42;
         const pts = `${cx},${eyeY - dh} ${cx + dw},${eyeY} ${cx},${eyeY + dh} ${cx - dw},${eyeY}`;
         return (
           <Polygon
             points={pts}
             fill={MOCHI_HIGHLIGHT}
             stroke={ink}
-            strokeWidth={darkMask ? 2.1 : 2.5}
+            strokeWidth={darkMask ? 1.85 : 2.4}
             strokeLinejoin="round"
           />
         );
       }
 
       case 'googly_wide': {
-        // Penguin #14 & Platypus #12: big charming round cream-white eyes with playful googly pupils!
-        const bigR = radius * 1.28;
-        const pupilOffsetX = isRight ? bigR * 0.24 : -bigR * 0.28;
-        const pupilOffsetY = isRight ? -bigR * 0.22 : bigR * 0.24;
+        // Penguin #14 & Platypus #12: charming round cream-white eyes with generous twin-arch margin & mismatched googly pupils!
+        const bigR = radius * 1.24;
+        const pupilOffsetX = isRight ? bigR * 0.27 : -bigR * 0.29;
+        const pupilOffsetY = isRight ? -bigR * 0.25 : bigR * 0.27;
+        const pupilR = isRight ? bigR * 0.35 : bigR * 0.37;
         return (
           <G>
             <Circle
@@ -206,12 +229,12 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
               r={bigR}
               fill={MOCHI_HIGHLIGHT}
               stroke={ink}
-              strokeWidth={2.35}
+              strokeWidth={compact ? 1.9 : 1.65}
             />
             <Circle
               cx={cx + pupilOffsetX + gx * 0.65}
               cy={eyeY + pupilOffsetY + gy * 0.65}
-              r={bigR * 0.42}
+              r={pupilR}
               fill={ink}
             />
           </G>
@@ -219,24 +242,24 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
       }
 
       case 'star_eyes':
-        // Corgi #09: chunky hand-inked 5-point star eyes!
+        // Corgi #09: sweet rounded 5-point star eyes leaving clean white forehead blaze breathing room!
         return (
           <Polygon
-            points={buildPlumpStarPoints(cx, eyeY, radius * 1.32, radius * 0.66)}
+            points={buildPlumpStarPoints(cx, eyeY, radius * 1.24, radius * 0.65)}
             fill={darkMask ? MOCHI_HIGHLIGHT : ink}
-            stroke={darkMask ? ink : ink}
-            strokeWidth={1.6}
+            stroke={ink}
+            strokeWidth={1.65}
             strokeLinejoin="round"
           />
         );
 
       case 'spiral_swirl':
-        // Axolotl #08: adorable dreamy hand-inked double-loop spirals!
+        // Axolotl #08: airy delicate 1.95-turn spirals slightly raised with dreamy open pink breathing room!
         return (
           <Path
-            d={buildSpiralPath(cx, eyeY, radius * 1.15, dir)}
+            d={buildSpiralPath(cx, eyeY - 1.0, radius * 1.24, dir)}
             stroke={eyeStroke}
-            strokeWidth={compact ? 2.3 : 2.05}
+            strokeWidth={compact ? 1.7 : 1.45}
             strokeLinecap="round"
             strokeLinejoin="round"
             fill="none"
@@ -1159,7 +1182,7 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
           // Tabby #05 classic cozy inverted-Y kitty mouth right under tiny nose
           return (
             <Path
-              d={`M ${mx} ${my - 1.5 * s} L ${mx} ${my + 0.5 * s} M ${mx} ${my + 0.5 * s} L ${mx - 3.0 * s} ${my + 2.6 * s} M ${mx} ${my + 0.5 * s} L ${mx + 3.0 * s} ${my + 2.6 * s}`}
+              d={`M ${mx} ${my - 1.5 * s} L ${mx} ${my + 0.5 * s} M ${mx} ${my + 0.5 * s} L ${mx - 3.1 * s} ${my + 2.6 * s} M ${mx} ${my + 0.5 * s} L ${mx + 3.1 * s} ${my + 2.6 * s}`}
               stroke={ink}
               strokeWidth={sw}
               strokeLinecap="round"
@@ -1168,11 +1191,39 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
             />
           );
         }
+        if (mouth.kind === 'panda_smile') {
+          // Panda #07 wider joyful open dusty-rose smile tongue tucked under sweet 'w' lip!
+          return (
+            <G>
+              <Path
+                d={`M ${mx - 3.1 * s} ${my + 0.75 * s} C ${mx - 3.2 * s} ${my + 5.4 * s}, ${mx + 3.2 * s} ${my + 5.4 * s}, ${mx + 3.1 * s} ${my + 0.75 * s} Q ${mx} ${my + 0.15 * s} ${mx - 3.1 * s} ${my + 0.75 * s} Z`}
+                fill="#DE8384"
+                stroke={ink}
+                strokeWidth={1.65}
+                strokeLinejoin="round"
+              />
+              <Ellipse
+                cx={mx}
+                cy={my + 3.35 * s}
+                rx={1.55 * s}
+                ry={0.85 * s}
+                fill="#F2A9AA"
+              />
+              <Path
+                d={`M ${mx - 5.4 * s} ${my - 0.05} Q ${mx - 2.7 * s} ${my + 2.4 * s} ${mx} ${my - 0.15} Q ${mx + 2.7 * s} ${my + 2.4 * s} ${mx + 5.4 * s} ${my - 0.05}`}
+                stroke={ink}
+                strokeWidth={sw}
+                strokeLinecap="round"
+                fill="none"
+              />
+            </G>
+          );
+        }
         if (mouth.kind === 'canine') {
           // Fox #01 & Corgi #09 sweet plush 'w' smile under dark button nose
           return (
             <Path
-              d={`M ${mx - 4.8 * s} ${my + 0.2} Q ${mx - 2.3 * s} ${my + 3.4 * s} ${mx} ${my - 0.1} Q ${mx + 2.3 * s} ${my + 3.4 * s} ${mx + 4.8 * s} ${my + 0.2}`}
+              d={`M ${mx - 4.9 * s} ${my + 0.2} Q ${mx - 2.35 * s} ${my + 3.5 * s} ${mx} ${my - 0.1} Q ${mx + 2.35 * s} ${my + 3.5 * s} ${mx + 4.9 * s} ${my + 0.2}`}
               stroke={ink}
               strokeWidth={sw}
               strokeLinecap="round"
@@ -1180,10 +1231,21 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
             />
           );
         }
-        // Panda #07 & Axolotl #08 gentle cozy smile wave
+        if (mouth.kind === 'axolotl_wave' || mouth.kind === 'mammal') {
+          // Axolotl #08 silky C1-smooth gentle salamander smile wave (ZERO pinched cat 'w' cusp!)
+          return (
+            <Path
+              d={`M ${mx - 7.8 * s} ${my - 0.3 * s} C ${mx - 5.2 * s} ${my + 2.3 * s}, ${mx - 2.2 * s} ${my + 0.55 * s}, ${mx} ${my + 0.55 * s} C ${mx + 2.2 * s} ${my + 0.55 * s}, ${mx + 5.2 * s} ${my + 2.3 * s}, ${mx + 7.8 * s} ${my - 0.3 * s}`}
+              stroke={ink}
+              strokeWidth={compact ? 2.1 : 1.85}
+              strokeLinecap="round"
+              fill="none"
+            />
+          );
+        }
         return (
           <Path
-            d={`M ${mx - 5.6 * s} ${my + 0.4} Q ${mx - 2.8 * s} ${my + 2.4 * s} ${mx} ${my - 0.3} Q ${mx + 2.8 * s} ${my + 2.4 * s} ${mx + 5.6 * s} ${my + 0.4}`}
+            d={`M ${mx - 6.0 * s} ${my + 0.2} Q ${mx} ${my + 2.8 * s} ${mx + 6.0 * s} ${my + 0.2}`}
             stroke={ink}
             strokeWidth={sw}
             strokeLinecap="round"
@@ -1211,17 +1273,27 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
       emotion === 'powerup_hype' ||
       emotion === 'silly_blep';
 
-    const blushOpacity = emotion === 'pet_blush' ? 0.92 : boostedBlush ? 0.82 : 0.72;
-    const cheekY = eyeY + radius * 1.45;
-    const leftCheekX = Math.max(28, leftX - radius * 1.08);
-    const rightCheekX = Math.min(72, rightX + radius * 1.08);
+    const blushOpacity = emotion === 'pet_blush' ? 1 : boostedBlush ? 0.96 : 0.9;
+    const hashOpacity = emotion === 'pet_blush' ? 1 : boostedBlush ? 0.95 : 0.9;
+    const rightEdge = eyes.rightTempleX ?? eyes.x + (eyes.x - eyes.templeX);
+    const isHashes = cheekStyle === 'hashes';
+    const cheekY = isHashes ? eyeY + radius * 2.38 : eyeY + radius * 1.48;
+    const leftCheekX = isHashes
+      ? Math.max(eyes.templeX + 5.0, leftX - radius * 1.05)
+      : Math.max(eyes.templeX + 3.8, leftX - radius * 1.12);
+    const rightCheekX = isHashes
+      ? Math.min(rightEdge - 5.0, rightX + radius * 1.05)
+      : Math.min(rightEdge - 3.8, rightX + radius * 1.12);
+    const blushScale = emotion === 'pet_blush' ? 1.16 : boostedBlush ? 1.08 : 1;
+    const blushRx = radius * 1.48 * blushScale;
+    const blushRy = radius * 0.82 * blushScale;
 
-    const markRightX = Math.min(76, rightX + radius * 1.75);
+    const markRightX = Math.min(Math.max(76, rightEdge + 1.5), rightX + radius * 1.85);
     const markTopY = Math.max(25, eyeY - radius * 1.85);
-    const markLeftX = Math.max(24, leftX - radius * 1.7);
+    const markLeftX = Math.max(Math.min(24, eyes.templeX - 1.5), leftX - radius * 1.8);
 
     const renderHashCheek = (cx: number) => (
-      <G stroke={cheekColor} strokeWidth={1.65} strokeLinecap="round" opacity={blushOpacity}>
+      <G stroke={cheekColor} strokeWidth={1.65} strokeLinecap="round" opacity={hashOpacity}>
         <Line x1={cx - 2.6} y1={cheekY + 1.2} x2={cx - 1.5} y2={cheekY - 1.1} />
         <Line x1={cx - 0.5} y1={cheekY + 1.2} x2={cx + 0.6} y2={cheekY - 1.1} />
         <Line x1={cx + 1.6} y1={cheekY + 1.2} x2={cx + 2.7} y2={cheekY - 1.1} />
@@ -1232,12 +1304,24 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
       <G>
         {!hideBlush && (
           <G>
-            {cheekStyle === 'hashes' ? (
+            {isHashes ? (
               <G>
                 {emotion === 'pet_blush' && (
-                  <G opacity={0.32}>
-                    <Ellipse cx={leftCheekX} cy={cheekY} rx={radius * 1.1} ry={radius * 0.56} fill={cheekColor} />
-                    <Ellipse cx={rightCheekX} cy={cheekY} rx={radius * 1.1} ry={radius * 0.56} fill={cheekColor} />
+                  <G opacity={0.52}>
+                    <Ellipse
+                      cx={leftCheekX}
+                      cy={cheekY}
+                      rx={blushRx * 0.9}
+                      ry={blushRy * 0.9}
+                      fill={`url(#${blushGradId})`}
+                    />
+                    <Ellipse
+                      cx={rightCheekX}
+                      cy={cheekY}
+                      rx={blushRx * 0.9}
+                      ry={blushRy * 0.9}
+                      fill={`url(#${blushGradId})`}
+                    />
                   </G>
                 )}
                 {renderHashCheek(leftCheekX)}
@@ -1245,19 +1329,20 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
               </G>
             ) : (
               <G opacity={blushOpacity}>
+                {/* Soft hand-painted feathered radial cheek glow (zero harsh sticker ovals!) */}
                 <Ellipse
                   cx={leftCheekX}
                   cy={cheekY}
-                  rx={radius * 1.05}
-                  ry={radius * 0.54}
-                  fill={cheekColor}
+                  rx={blushRx}
+                  ry={blushRy}
+                  fill={`url(#${blushGradId})`}
                 />
                 <Ellipse
                   cx={rightCheekX}
                   cy={cheekY}
-                  rx={radius * 1.05}
-                  ry={radius * 0.54}
-                  fill={cheekColor}
+                  rx={blushRx}
+                  ry={blushRy}
+                  fill={`url(#${blushGradId})`}
                 />
                 {emotion === 'pet_blush' && (
                   <G stroke={MOCHI_HIGHLIGHT} strokeWidth={1.1} strokeLinecap="round" opacity={0.78}>
@@ -1349,12 +1434,21 @@ export const RigFaceExpressions: React.FC<RigFaceExpressionsProps> = ({
   };
 
   return (
-    <G transform={eyeRollTransform}>
-      {renderSingleEye(leftX, false)}
-      {renderSingleEye(rightX, true)}
-      {renderEyebrows()}
-      {renderMouth()}
-      {renderCheeksAndMarks()}
-    </G>
+    <>
+      <Defs>
+        <RadialGradient id={blushGradId} cx="0.5" cy="0.5" r="0.5">
+          <Stop offset="0" stopColor={cheekColor} stopOpacity={0.78} />
+          <Stop offset="0.55" stopColor={cheekColor} stopOpacity={0.48} />
+          <Stop offset="1" stopColor={cheekColor} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <G transform={eyeRollTransform}>
+        {renderSingleEye(leftX, false)}
+        {renderSingleEye(rightX, true)}
+        {renderEyebrows()}
+        {renderMouth()}
+        {renderCheeksAndMarks()}
+      </G>
+    </>
   );
 };
