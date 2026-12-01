@@ -13,7 +13,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { evolutionConditionShort, evolutionsForWeapon } from '@/adventure/data/evolutions';
+import { evolutionConditionShort, evolutionsForWeapon, getWeaponEvolution } from '@/adventure/data/evolutions';
 import { AnchorsProvider, useAnchors } from '@/adventure/fx/anchors';
 import { EVOLUTION_CUTIN_GUARD_MS, EvolutionCutIn } from '@/adventure/fx/EvolutionCutIn';
 import { GearBelt, type EvolutionLiveStateVM } from '@/adventure/fx/GearBelt';
@@ -251,13 +251,15 @@ describe('Single-Weapon EvolutionCutIn & Multi-Entry EvolutionBanner', () => {
       />
     );
 
-    // Beat 1 & 2 content for first awakening
+    // Beat 1 & 2 content for first awakening (zero universal +8 BASE / +0.2× MULT stat-stick chips!)
     expect(view.getByText('EVOLUTION AWAKENED!')).toBeTruthy();
     expect(view.getByText(evo1.name)).toBeTruthy();
     expect(view.getByText(evo1.tagline)).toBeTruthy();
     expect(view.getByText('18s ACTIVE')).toBeTruthy();
-    expect(view.getByText('+8 BASE')).toBeTruthy();
-    expect(view.getByText('+0.2× MULT')).toBeTruthy();
+    expect(view.queryByText('+8 BASE')).toBeNull();
+    expect(view.queryByText('+0 BASE')).toBeNull();
+    expect(view.queryByText('+0.2× MULT')).toBeNull();
+    expect(view.queryByText('+0× MULT')).toBeNull();
     expect(view.getByTestId('evolution-cutin-weapon')).toBeTruthy();
     expect(view.getByTestId('evolution-cutin-medallion')).toBeTruthy();
     expect(view.getByTestId('evolution-cutin-queue')).toHaveTextContent('1/2');
@@ -286,6 +288,21 @@ describe('Single-Weapon EvolutionCutIn & Multi-Entry EvolutionBanner', () => {
       jest.advanceTimersByTime(200);
     });
     expect(onDone).toHaveBeenCalledTimes(1);
+
+    // 1-shot evolutions display the `1-SHOT` badge cleanly (zero chassis chips)
+    const oneShotEvo = getWeaponEvolution('rally-horn:counter-fanfare')!;
+    const rallyWeapon = getWeapon('rally-horn');
+    const oneShotView = render(
+      <EvolutionCutIn
+        evolutions={[{ evolution: oneShotEvo, weapon: rallyWeapon, durationSec: 20 }]}
+        weapons={[rallyWeapon]}
+        size={{ w: 375, h: 700 }}
+        onDone={jest.fn()}
+      />
+    );
+    expect(oneShotView.getByText('1-SHOT')).toBeTruthy();
+    expect(oneShotView.queryByText('+0 BASE')).toBeNull();
+    oneShotView.unmount();
   });
 
   it('coalesces simultaneous triggers in non-blocking EvolutionBanner (`<Evo 1> + <Evo 2> ACTIVE!` and `3 EVOLUTIONS ACTIVE!`)', () => {

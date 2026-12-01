@@ -490,13 +490,14 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         },
       ],
     };
+    // Selecting a Holo card immediately previews +4 base / ×1.2 Holo; active Evolution emits ZERO universal +0/+0× stat-stick pills
     const boosted = computePrimedEquation(runWithHoloAndEvo);
     expect(boosted.items).toContainEqual(expect.objectContaining({ label: 'Holo card', value: '+4', kind: 'base' }));
     expect(boosted.items).toContainEqual(expect.objectContaining({ label: 'Holo', value: '×1.2', kind: 'mult' }));
-    expect(boosted.items).toContainEqual(
-      expect.objectContaining({ value: `+${EVOLUTION_CHASSIS.setFlatDamage}`, kind: 'base' })
-    );
-    expect(boosted.items).toContainEqual(expect.objectContaining({ value: '×1.2', label: evoDef.name, kind: 'mult' }));
+    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
+    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
+    expect(boosted.items.some(i => i.label === evoDef.name)).toBe(false);
+    expect(boosted.items.some(i => i.value === '+0')).toBe(false);
 
     const set = findSet(run)!;
     expect(set).toBeDefined();
@@ -698,10 +699,10 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(bd3.receiptLine).toContain('War Drum');
     expect(bd3.finalTotal).toBe(Math.round(bd3.finalBase * bd3.finalMult));
 
-    // Advance to Set #5: Clarity Lens simplifies & folds cleanly into unified BASE without post-mult bonus drift
+    // Advance to Set #5: Clarity Lens simplifies cleanly as pure board utility (no pruned passive damage hook) without bonus drift
     rhythmRun = playSet(rhythmRun);
     const primed5 = computePrimedEquation(rhythmRun);
-    expect(primed5.items.some(i => i.label === 'Clarity Lens' && i.kind === 'base')).toBe(true);
+    expect(primed5.items.some(i => i.label === 'Clarity Lens' && i.kind === 'base')).toBe(false);
     rhythmRun = playSet(rhythmRun);
     const bd5 = buildBalatroBreakdown(rhythmRun.lastSetIgnition!);
     expect(bd5.finalBonus).toBe(0);

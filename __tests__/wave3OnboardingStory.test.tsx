@@ -28,7 +28,7 @@ import { EvolutionCutIn, scriptFor, useAnchors, useFightFx } from '@/adventure/f
 import { starsLandedMs } from '@/adventure/components/ui';
 import { STORY, STORY_BOSS_CALLBACKS, STORY_CAPTIVE_FRIENDS, STORY_RAIDER_TAUNTS } from '@/adventure/data/story';
 import { MECHANICS } from '@/adventure/data/mechanics';
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
 import { BOUNTIES } from '@/adventure/data/bounties';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getLevel, LEVELS, PRACTICE_LEVELS } from '@/adventure/data/levels';
@@ -357,7 +357,9 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
       unlockedWeaponEvolutions: [STARTER_EVOLUTION_ID],
       equippedEvolutions: { 'blast-powder': STARTER_EVOLUTION_ID },
     });
-    expect(adaptive.tagline).toContain('Cluster Charge');
+    const starterEvoName = getWeaponEvolution(STARTER_EVOLUTION_ID)!.name;
+    expect(starterEvoName).toBe('Marked Column');
+    expect(adaptive.tagline).toContain(starterEvoName);
     expect(adaptive.tagline).toContain('Blast Powder');
   });
 

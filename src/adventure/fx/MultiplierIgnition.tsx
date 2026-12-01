@@ -592,8 +592,8 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     items.push({ label: 'Staggered', value: `+${fmt(PARRY_RULES.staggerFlatBonus)}`, kind: 'base', note: 'Foe staggered by Parry' });
   }
 
-  // Active per-weapon Evolution flat bonus (+8 base per active evolution)
-  if (activeEvos.length > 0) {
+  // Active per-weapon Evolution flat bonus (omitted under zero-chassis redesign)
+  if (activeEvos.length > 0 && EVOLUTION_CHASSIS.setFlatDamage > 0) {
     const evoFlat = activeEvos.length * EVOLUTION_CHASSIS.setFlatDamage;
     base += evoFlat;
     const names = activeEvos.map(e => getWeaponEvolution(e.evoId)?.name ?? 'Evolution').join(', ');

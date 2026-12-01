@@ -10,7 +10,9 @@
  *     Flint Spark moves later to World 2 (2-1 ★★).
  */
 import { BASE_RULES } from '@/adventure/data/rules';
-import { getArmoryWeapon } from '@/adventure/data/armory';
+import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
+import { NO_GROWTH, WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
+import { weaponStatDefs } from '@/adventure/data/weaponStats';
 import { getLevel } from '@/adventure/data/levels';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { buildBalatroBreakdown } from '@/adventure/fx/MultiplierIgnition';
@@ -84,24 +86,30 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     const set = s.board.slice(0, 3);
     expect(isRainbow(set, s.attributes)).toBe(true);
 
+    const charmStats = weaponStatDefs(armoryBaseWeapon('rainbow-charm')!);
+    const lv1Mult = charmStats.mult.base;
+    const lv1Prism = charmStats.prism.base;
+    const expectedHit = Math.round((BASE_RULES.cardBasePoints * 3 + lv1Prism) * lv1Mult);
+
     const after = playSet(s, set);
     const lastEntry = after.log[after.log.length - 1];
-    expect(lastEntry.set?.multiplier).toBeCloseTo(1.3, 2);
+    expect(lastEntry.set?.multiplier).toBeCloseTo(lv1Mult, 2);
     expect(lastEntry.set?.rainbow).toBe(true);
-    // Base 6 + Rainbow Charm bonus (+5 on any all-different Set) + Synergy hook (+3) = 14, ×1.3 = 18.2 → 18
-    expect(lastEntry.set?.hit).toBe(18);
+    // Clean base math with zero legacy passive Synergy hook padding: (6 + prism) × mult
+    expect(lastEntry.set?.synergyBonus ?? 0).toBe(0);
+    expect(lastEntry.set?.hit).toBe(expectedHit);
     expect(lastEntry.set?.multItems).toContainEqual(
-      expect.objectContaining({ label: 'Rainbow Charm', amount: 1.3, sourceRef: 'weapon:rainbow-charm' })
+      expect.objectContaining({ label: 'Rainbow Charm', amount: lv1Mult, sourceRef: 'weapon:rainbow-charm' })
     );
     expect(eventsOf(after, 'rainbow').length).toBeGreaterThanOrEqual(1);
 
     // Balatro breakdown names Rainbow Charm cleanly
     expect(after.lastSetIgnition).toBeTruthy();
     const breakdown = buildBalatroBreakdown(after.lastSetIgnition!);
-    expect(breakdown.receiptLine).toContain('×1.3 Rainbow Charm');
+    expect(breakdown.receiptLine).toContain(`×${lv1Mult} Rainbow Charm`);
 
     // GearBelt trigger badge shows ×1.3 on Rainbow Charm
-    expect(after.lastSetIgnition!.beltBadges?.['rainbow-charm']).toEqual({ kind: 'mult', text: '×1.3' });
+    expect(after.lastSetIgnition!.beltBadges?.['rainbow-charm']).toEqual({ kind: 'mult', text: `×${lv1Mult}` });
 
     // Brotato Damage Story attributes the bonus damage directly to Rainbow Charm
     const story = buildDamageStory(after);
@@ -110,30 +118,36 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     expect(charmSource!.totalDamage).toBeGreaterThan(1);
   });
 
-  it('grows Rainbow Charm multiplier every 2 Rainbow Sets and scales cleanly with weapon level', () => {
+  it('scales cleanly with weapon level (passive in-fight growth track pruned under 28-node redesign)', () => {
+    expect(WEAPON_GROWTH['rainbow-charm']).toBeUndefined();
+    expect(NO_GROWTH['rainbow-charm']).toBeTruthy();
+
+    const stats = weaponStatDefs(armoryBaseWeapon('rainbow-charm')!);
+    const lv1Mult = stats.mult.base;
+    const lv3Mult = Math.round((stats.mult.base + stats.mult.perLevel * 2) * 100) / 100;
+    const lv3Prism = stats.prism.base + stats.prism.perLevel * 2;
+
     const lv1 = getArmoryWeapon('rainbow-charm', { 'rainbow-charm': { level: 1, tuning: {} } })!;
     const lv3 = getArmoryWeapon('rainbow-charm', { 'rainbow-charm': { level: 3, tuning: {} } })!;
-    expect(lv1.description).toContain('×1.3');
-    expect(lv3.description).toContain('×1.4');
+    expect(lv1.description).toContain(`×${lv1Mult}`);
+    expect(lv3.description).toContain(`×${lv3Mult}`);
 
+    // Level 3 Rainbow Charm applies the levelled multiplier & bonus damage in combat without passive growth drift
     let s = withWeapons(
       startFight({
         level: testLevel({ rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 }, foes: [{ name: 'Target', icon: 'lorc/target-dummy', hp: 500 }] }),
+        save: { selectedFighter: 'Corgi' },
         features: ['hearts', 'gear'],
       }),
-      lv1
+      lv3
     );
-
-    // Play 2 Rainbow Sets -> triggers +0.05× growth stack (×1.30 -> ×1.35)
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       s = { ...s, board: makeRainbowBoard(s.board, ['shape', 'color', 'number']) };
       s = playSet(s, s.board.slice(0, 3));
     }
-    // 3rd Rainbow Set uses the grown ×1.35 multiplier
-    s = { ...s, board: makeRainbowBoard(s.board, ['shape', 'color', 'number']) };
-    s = playSet(s, s.board.slice(0, 3));
     const third = s.log[s.log.length - 1];
-    expect(third.set?.multiplier).toBeCloseTo(1.35, 2);
+    expect(third.set?.multiplier).toBeCloseTo(lv3Mult, 2);
+    expect(third.set?.hit).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + lv3Prism) * lv3Mult));
   });
 
   it('places Rainbow Charm on 1-2 ★★ and moves Flint Spark later to World 2 (2-1 ★★)', () => {

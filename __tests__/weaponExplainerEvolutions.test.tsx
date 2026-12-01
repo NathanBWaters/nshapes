@@ -174,9 +174,9 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
       expect(otherChip.props.accessibilityLabel).not.toMatch(/matches your belt/);
     }
 
-    // Expanded Synergy Scaling section renders hooks
-    expect(view.getByTestId('weapon-explainer-scaling-flint-spark')).toBeTruthy();
-    expect(view.getByText('SYNERGY SCALING')).toBeTruthy();
+    // Pruned passive SYNERGY SCALING filler section is omitted when weapon has zero passive hooks
+    expect(view.queryByTestId('weapon-explainer-scaling-flint-spark')).toBeNull();
+    expect(view.queryByText('SYNERGY SCALING')).toBeNull();
 
     // Evolution Lab tier 2 adds +4s to duration display
     const expectedSec = Math.round((evoA.durationMs + 4000) / 1000);

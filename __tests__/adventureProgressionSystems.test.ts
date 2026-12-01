@@ -12,6 +12,8 @@ import { WEAPON_EVOLUTIONS, defaultEvolutionForWeapon, evolutionsForWeapon } fro
 import { CAMPAIGN_STARS, SEALED_AT, SKILL_NODES, TREE_BUDGET, TREE_SLACK, getSkillNode, scaleCosts, skillTreeOf, skillTreeRoots } from '@/adventure/data/skillTrees';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
+import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
+import { TUNING_MULTIPLIERS } from '@/adventure/data/weaponStats';
 import { starRewards } from '@/adventure/data/rewards';
 import {
   LEGACY_FIGHTER_LEVEL_COSTS,
@@ -542,7 +544,10 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     expect(b.save.armory.filter(id => id === 'blast-powder')).toHaveLength(1);
     expect(weaponLevel(b.save, 'blast-powder')).toBe(2);
     expect(b.unlocks.find(u => u.kind === 'weapon')).toMatchObject({ id: 'blast-powder', level: 2 });
-    expect(getArmoryWeapon('blast-powder', weaponBuilds(b.save))!.effects.explosionChance).toBe(24);
+    const bpTuning = ADVENTURE_TUNING['blast-powder'];
+    const lv2Chance = bpTuning.byLevel!.explosionChance![1];
+    expect(lv2Chance % 5).toBe(0);
+    expect(getArmoryWeapon('blast-powder', weaponBuilds(b.save))!.effects.explosionChance).toBe(lv2Chance);
     expect(refundableCoins(b.save)).toBe(0);
 
     const reloaded = reconcileUnlocks(reconcileUnlocks(b.save));
@@ -558,12 +563,18 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     expect(10000 - save.coins).toBe(240 + 600 + 1280 + 2400);
     expect(canTune(save, 'blast-powder', 'explosionChance')).toBe(false);
     const w = getArmoryWeapon('blast-powder', weaponBuilds(save))!;
-    // Level 2: 24% blast ×1.5 = 36; damage per card untouched (1 + 0.5 = 1.5)
-    expect(w.effects.explosionChance).toBe(36);
-    expect(w.effects.explosionDamage).toBe(1.5);
+    const bpTuning = ADVENTURE_TUNING['blast-powder'];
+    const lv2Chance = bpTuning.byLevel!.explosionChance![1];
+    const lv3Chance = bpTuning.byLevel!.explosionChance![2];
+    const lv2Dmg = bpTuning.effects!.explosionDamage! + bpTuning.perLevel!.explosionDamage!;
+    // Level 2: clean 5%-interval blast chance ×1.5 at Tier 4; damage per card untouched
+    expect(w.effects.explosionChance).toBe(Math.round(lv2Chance * TUNING_MULTIPLIERS[4] * 10) / 10);
+    expect(w.effects.explosionDamage).toBe(lv2Dmg);
     const third = sourcesOf('blast-powder')[2];
     const leveled = earn(save, third.level.id, third.star).save;
-    expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionChance).toBe(42);
+    expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionChance).toBe(
+      Math.round(lv3Chance * TUNING_MULTIPLIERS[4] * 10) / 10
+    );
     expect(tuningSpent(save, 'blast-powder')).toBe(4520);
     expect(refundAllCamp(save).coins).toBe(10000);
   });

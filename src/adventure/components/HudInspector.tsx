@@ -249,7 +249,11 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               </View>
             )}
             <Text style={noteStyle}>
-              Every active Evolution deals an {EVOLUTION_CHASSIS.ignitionBurstDamage}-damage Ignition Burst and adds +{EVOLUTION_CHASSIS.setFlatDamage} base &amp; +{EVOLUTION_CHASSIS.setAdditiveMult}× multiplier per Set. Evolutions can re-trigger after a {cdSec}s cooldown.
+              {EVOLUTION_CHASSIS.ignitionBurstDamage > 0 ||
+              EVOLUTION_CHASSIS.setFlatDamage > 0 ||
+              EVOLUTION_CHASSIS.setAdditiveMult > 0
+                ? `Every active Evolution deals an ${EVOLUTION_CHASSIS.ignitionBurstDamage}-damage Ignition Burst and adds +${EVOLUTION_CHASSIS.setFlatDamage} base & +${EVOLUTION_CHASSIS.setAdditiveMult}× multiplier per Set. Evolutions can re-trigger after a ${cdSec}s cooldown.`
+                : `Each Evolution bends the rules with its own build-defining twist (1-shot finishers end immediately on trigger). Evolutions can re-trigger after a ${cdSec}s cooldown.`}
             </Text>
           </>
         );
