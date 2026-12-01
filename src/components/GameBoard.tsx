@@ -880,6 +880,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     flexDirection: 'column',
+    minHeight: 0,
   },
   board: {
     flex: 1,
@@ -887,15 +888,19 @@ const styles = StyleSheet.create({
     padding: 5,
     gap: 5,
     backgroundColor: COLORS.paperBeige,
+    minHeight: 0,
   },
   row: {
     flex: 1,
     flexDirection: 'row',
     gap: 5,
+    minHeight: 0,
   },
   cardWrapper: {
     flex: 1,
-    aspectRatio: 0.75,
+    minWidth: 0,
+    minHeight: 0,
+    height: '100%',
     maxHeight: '100%',
     position: 'relative',
   },

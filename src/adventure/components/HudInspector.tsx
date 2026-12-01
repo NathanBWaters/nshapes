@@ -4,8 +4,9 @@
  * fight clock pauses. (Weapons use WeaponExplainer directly.)
  */
 import React from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Icon from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
@@ -50,7 +51,9 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
   const reducedMotion = useReducedMotion();
   const colorblind = useColorblind();
   const textScale = useTextScale();
+  const { height: windowH } = useWindowDimensions();
   if (!target) return null;
+  const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
   const allowPortraitMotion = appActive && !reducedMotion;
 
   const titleStyle = [st.title, { fontSize: scaleText(19, textScale) }];
@@ -368,7 +371,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
   };
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <MotionModal visible={Boolean(target)} interactive={Boolean(target)} transparent onRequestClose={onClose}>
       <View style={st.overlay} testID="hud-inspector-modal">
         <TouchableOpacity
           testID="hud-inspector-backdrop"
@@ -377,8 +380,8 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           onPress={onClose}
           accessibilityLabel="Close details"
         />
-        <PopIn style={st.panel}>
-          <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 10 }} bounces={false}>
+        <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
+          <ScrollView style={st.scroll} contentContainerStyle={{ gap: 10 }} bounces={false} showsVerticalScrollIndicator={false}>
             {renderBody()}
           </ScrollView>
           {showGuardTip && (
@@ -390,13 +393,14 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           <Btn testID="hud-inspector-close" label="Back to the fight" onPress={onClose} />
         </PopIn>
       </View>
-    </Modal>
+    </MotionModal>
   );
 };
 
 const st = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  panel: { width: '100%', maxWidth: 420, backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: 16, gap: 12 },
+  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: 16, gap: 12, overflow: 'hidden' },
+  scroll: { flexShrink: 1, minHeight: 0 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   iconBadge: { width: 46, height: 46, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },

@@ -18,6 +18,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -456,23 +457,29 @@ export const SpotlightOverlay: React.FC = () => {
     spotlight.next();
   };
 
+  const isShortLandscape = screen.width > screen.height && screen.height < 500;
   const dockAlign =
     dock.horizontal === 'left'
       ? 'flex-start'
       : dock.horizontal === 'right'
         ? 'flex-end'
         : 'center';
+  const dockHorizontalInsets = {
+    left: Math.max(10, insets.left + 8),
+    right: Math.max(10, insets.right + 8),
+  };
   const dockStyle =
     dock.vertical === 'top'
-      ? { top: dock.edgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' }
-      : { bottom: dock.edgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' };
+      ? { ...dockHorizontalInsets, top: dock.edgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' }
+      : { ...dockHorizontalInsets, bottom: dock.edgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' };
 
-  const titleFontSize = scaleText(16, textScale);
-  const bodyFontSize = scaleText(13.5, textScale);
+  const titleFontSize = scaleText(isShortLandscape ? 14 : 16, textScale);
+  const bodyFontSize = scaleText(isShortLandscape ? 12 : 13.5, textScale);
   const compactPhone = screen.width < 350;
-  const compactFooter = compactPhone || Boolean(dock.maxWidth && dock.maxWidth < 340);
-  const avatarSize = compactPhone ? 48 : 56;
+  const compactFooter = compactPhone || isShortLandscape || Boolean(dock.maxWidth && dock.maxWidth < 340);
+  const avatarSize = isShortLandscape ? 40 : compactPhone ? 48 : 56;
   const avatarFrameSize = avatarSize + 4;
+  const maxCardHeight = Math.max(110, screen.height - insets.top - insets.bottom - 16);
 
   const avatarNode = (
     <Animated.View
@@ -498,7 +505,7 @@ export const SpotlightOverlay: React.FC = () => {
           />
         </LivingBreath>
       </View>
-      <View style={st.speakerTag}>
+      <View style={[st.speakerTag, isShortLandscape && st.speakerTagCompact]}>
         <Text style={st.speakerTagText} numberOfLines={1}>
           {speakerShort}
         </Text>
@@ -598,9 +605,9 @@ export const SpotlightOverlay: React.FC = () => {
         >
           {dock.avatarSide === 'left' ? avatarNode : null}
 
-          <View style={st.card}>
+          <View style={[st.card, { maxHeight: maxCardHeight }]}>
             <View style={st.goldTopRule} />
-            <View style={st.cardInner}>
+            <View style={[st.cardInner, isShortLandscape && st.cardInnerCompact]}>
               {/* Header row: badge + step counter + Skip */}
               <View style={st.headerRow}>
                 <View style={st.badgeGroup}>
@@ -631,21 +638,23 @@ export const SpotlightOverlay: React.FC = () => {
               </View>
 
               {/* Title + Character-voiced explanation */}
-              <Animated.View style={[st.copyWrap, textAnim]}>
-                <Text style={[st.title, { fontSize: titleFontSize }]}>
-                  {step.title}
-                </Text>
-                <Text
-                  style={[
-                    st.body,
-                    { fontSize: bodyFontSize, lineHeight: Math.round(bodyFontSize * 1.38) },
-                  ]}
-                >
-                  {isFirst && activeSession.tour.category !== 'combat'
-                    ? `${voice.hello} ${step.body}`
-                    : step.body}
-                </Text>
-              </Animated.View>
+              <ScrollView style={st.copyScroll} bounces={false}>
+                <Animated.View style={[st.copyWrap, textAnim]}>
+                  <Text style={[st.title, { fontSize: titleFontSize, lineHeight: Math.round(titleFontSize * 1.25) }]}>
+                    {step.title}
+                  </Text>
+                  <Text
+                    style={[
+                      st.body,
+                      { fontSize: bodyFontSize, lineHeight: Math.round(bodyFontSize * 1.35) },
+                    ]}
+                  >
+                    {isFirst && activeSession.tour.category !== 'combat'
+                      ? `${voice.hello} ${step.body}`
+                      : step.body}
+                  </Text>
+                </Animated.View>
+              </ScrollView>
 
               {/* Step progress dots (multi-step guides) */}
               {totalSteps > 1 ? (
@@ -867,6 +876,11 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: GOLD,
   },
+  speakerTagCompact: {
+    minWidth: 48,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
   speakerTagText: {
     fontSize: 9.5,
     fontWeight: '900',
@@ -888,9 +902,20 @@ const st = StyleSheet.create({
     backgroundColor: GOLD,
   },
   cardInner: {
+    flexShrink: 1,
+    minHeight: 0,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 7,
+  },
+  cardInnerCompact: {
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    gap: 4,
+  },
+  copyScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   headerRow: {
     flexDirection: 'row',

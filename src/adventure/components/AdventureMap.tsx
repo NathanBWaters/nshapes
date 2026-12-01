@@ -197,7 +197,7 @@ const AdventureMap: React.FC<Props> = ({
   active = true,
 }) => {
   recordComponentRender('AdventureMap');
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -213,7 +213,7 @@ const AdventureMap: React.FC<Props> = ({
     band.cue('keyFound');
     onOpenMapKeyRef.current?.(keyId);
   }, []);
-  const width = Math.min(winW, 560);
+  const width = Math.min(Math.max(240, winW - insets.left - insets.right), 560);
   const openKey = openPaths(save).map(l => l.id).join(',');
   const { nodes, branches, mapKeys, banners, height } = useMemo(() => {
     const open = new Set(openKey.split(','));
@@ -312,6 +312,7 @@ const AdventureMap: React.FC<Props> = ({
   const triggerTour = spotlight?.triggerTour;
   const seenSpotlightIds = spotlight?.persisted.seenIds;
   const isNarrow = winW < 420;
+  const isShortLandscape = winH > 0 && winH < 500;
 
   // Smart-gated Adventure Map spotlights (works with Reduce Motion too — gate on active && appActive, not isLive!)
   useEffect(() => {
@@ -333,9 +334,9 @@ const AdventureMap: React.FC<Props> = ({
   }, [triggerTour, seenSpotlightIds, active, appActive, stars, walkingKey, campUnlocked, save, fighter.name]);
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       {/* Only where you are and what you have: everything else lives at Camp */}
-      <View style={[s.topBar, isNarrow && s.topBarNarrow]} testID="map-top-bar">
+      <View style={[s.topBar, isNarrow && s.topBarNarrow, isShortLandscape && s.topBarCompact]} testID="map-top-bar">
         <TouchableOpacity onPress={onExit} style={[s.menuBtn, isNarrow && s.menuBtnNarrow]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
           <Text style={s.menuBtnText}>Menu</Text>
@@ -351,7 +352,7 @@ const AdventureMap: React.FC<Props> = ({
         {save.coinsUnlocked && <CoinPill coins={save.coins} compact={isNarrow} />}
       </View>
 
-      <View style={s.guideBanner}>
+      <View style={[s.guideBanner, isShortLandscape && s.guideBannerCompact]}>
         <CompanionBubble
           testID="map-guide-banner"
           character={fighter.name}
@@ -501,7 +502,16 @@ const AdventureMap: React.FC<Props> = ({
         </View>
       </ScrollView>
 
-      <View style={[s.dock, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 12 : 8), justifyContent: stars === 0 && !campUnlocked ? 'center' : 'space-between' }]}>
+      <View
+        style={[
+          s.dock,
+          isShortLandscape && s.dockCompact,
+          {
+            paddingBottom: Math.max(insets.bottom, isShortLandscape ? 6 : Platform.OS === 'web' ? 12 : 8),
+            justifyContent: stars === 0 && !campUnlocked ? 'center' : 'space-between',
+          },
+        ]}
+      >
         {stars > 0 && <DockButton testID="map-dock-guide" icon="lorc/open-book" label="Guide" onPress={onOpenGuide} />}
         <SpotlightTarget id="map:play-next" style={{ flex: 1, maxWidth: 260, minWidth: 0 }}>
         <AnimatedPressable
@@ -991,6 +1001,7 @@ const s = StyleSheet.create({
     zIndex: 10,
   },
   topBarNarrow: { gap: 5, paddingHorizontal: 8 },
+  topBarCompact: { paddingVertical: 5 },
   starPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.canvasWhite, borderColor: INK, borderWidth: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   starPillNarrow: { paddingHorizontal: 7, paddingVertical: 2 },
   starGlyph: { color: '#E0A800', fontSize: 15 },
@@ -1023,6 +1034,7 @@ const s = StyleSheet.create({
     zIndex: 9,
     ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
   },
+  guideBannerCompact: { paddingVertical: 4 },
   band: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   worldProgress: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   worldTrack: { width: 96, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.paperBeige, overflow: 'hidden' },
@@ -1086,6 +1098,7 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
   },
+  dockCompact: { paddingTop: 5 },
   dockBtn: { alignItems: 'center', width: 58 },
   dockLabel: { fontSize: 10, fontWeight: '800', color: INK, marginTop: 2 },
   badgeDot: { position: 'absolute', top: -2, right: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },

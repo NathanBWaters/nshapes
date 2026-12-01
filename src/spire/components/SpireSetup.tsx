@@ -227,7 +227,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   }, [triggerSpotlight, dismissSpotlight, showSetupHelp, fighter, activeRun]);
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]} testID="spire-setup">
+    <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} testID="spire-setup">
       <View style={st.topBar}>
         <SpireTactilePressable
           testID="spire-setup-back"

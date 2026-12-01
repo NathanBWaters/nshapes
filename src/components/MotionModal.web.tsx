@@ -12,7 +12,7 @@
  * exiting subtree (beating RN Web's `Pressable` `box-none > *` rule) so clicks
  * pass straight through to the underlying screen on frame 0 of exit.
  */
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { MotionModalProps } from './MotionModal';
 
 export type { MotionModalProps };
@@ -42,6 +42,8 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({
   children,
 }) => {
   const modalId = useId();
+  const onRequestCloseRef = useRef(onRequestClose);
+  onRequestCloseRef.current = onRequestClose;
   const [hostEl] = useState<HTMLDivElement | null>(() => {
     if (typeof document === 'undefined' || !document.body) return null;
     ensureExitStyles();
@@ -68,19 +70,42 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({
     if (prevIdx !== -1) activeModalStack.splice(prevIdx, 1);
     activeModalStack.push(modalId);
 
+    // Only close on keyup('Escape') when we observed the matching keydown('Escape') while
+    // this modal was already top-of-stack and unhandled by app-level keyboard shortcuts.
+    // Otherwise opening a modal via keydown('Escape') (e.g. Prism / Adventure Pause) would
+    // immediately close on the keyup of that same keypress.
+    let sawEscapeKeyDown = false;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
+      if (activeModalStack[activeModalStack.length - 1] !== modalId) return;
+      sawEscapeKeyDown = true;
+    };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (!sawEscapeKeyDown) return;
+      sawEscapeKeyDown = false;
       if (activeModalStack[activeModalStack.length - 1] !== modalId) return;
       e.stopPropagation();
-      onRequestClose?.();
+      onRequestCloseRef.current?.();
     };
+    const onBlur = () => {
+      sawEscapeKeyDown = false;
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', onKeyDown, false);
+      window.addEventListener('blur', onBlur, false);
+    }
     document.addEventListener('keyup', onKeyUp, false);
     return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', onKeyDown, false);
+        window.removeEventListener('blur', onBlur, false);
+      }
       document.removeEventListener('keyup', onKeyUp, false);
       const idx = activeModalStack.indexOf(modalId);
       if (idx !== -1) activeModalStack.splice(idx, 1);
     };
-  }, [interactive, modalId, onRequestClose]);
+  }, [interactive, modalId]);
 
   if (!hostEl) return null;
 

@@ -86,7 +86,7 @@ const Notification: React.FC<NotificationProps> = ({
   };
 
   return (
-    <Animated.View style={[styles.container, getTypeStyles(), animStyle]}>
+    <Animated.View pointerEvents="none" style={[styles.container, getTypeStyles(), animStyle]}>
       <Text style={styles.text}>{message}</Text>
     </Animated.View>
   );

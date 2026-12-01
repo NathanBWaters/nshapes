@@ -5,10 +5,11 @@
  * Shows brief definition at top, detailed explanation below.
  */
 
-import React, { useRef } from 'react';
+import React, { useContext, useRef } from 'react';
 import {
   View,
   Text,
+  ScrollView,
   TouchableOpacity,
   TouchableWithoutFeedback,
   StyleSheet,
@@ -16,9 +17,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useKeyword } from '../context/KeywordContext';
 import { COLORS, RADIUS } from '../utils/colors';
 import { MotionModal, useModalMotion } from './ScreenTransition';
+
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * KeywordTooltip displays a bottom sheet with keyword information.
@@ -29,6 +33,7 @@ import { MotionModal, useModalMotion } from './ScreenTransition';
 const KeywordTooltip: React.FC = () => {
   const { isOpen, activeKeyword, activeDefinition, closeKeyword } = useKeyword();
   const { height: windowHeight } = useWindowDimensions();
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
 
   const lastKeywordRef = useRef(activeKeyword);
   const lastDefinitionRef = useRef(activeDefinition);
@@ -58,6 +63,14 @@ const KeywordTooltip: React.FC = () => {
         .trim()
     : '';
 
+  const maxSheetHeight = Math.max(
+    180,
+    Math.min(
+      Math.round(windowHeight * (windowHeight < 520 ? 0.88 : 0.65)),
+      windowHeight - insets.top - 12,
+    ),
+  );
+
   return (
     <MotionModal
       visible={rendered}
@@ -75,13 +88,18 @@ const KeywordTooltip: React.FC = () => {
             <Animated.View
               style={[
                 styles.bottomSheet,
-                { maxHeight: Math.round(windowHeight * 0.6) },
+                {
+                  maxHeight: maxSheetHeight,
+                  paddingBottom: Math.max(insets.bottom + 8, Platform.OS === 'ios' ? 20 : 16),
+                  paddingLeft: insets.left,
+                  paddingRight: insets.right,
+                },
                 panelStyle,
               ]}
             >
               <View style={styles.handleBar} />
 
-              <Animated.View style={contentStyle}>
+              <Animated.View style={[styles.bodyWrap, contentStyle]}>
                 <View style={styles.header}>
                   <Text style={styles.title}>{displayName}</Text>
                   <TouchableOpacity
@@ -93,14 +111,14 @@ const KeywordTooltip: React.FC = () => {
                   </TouchableOpacity>
                 </View>
 
-                <View style={styles.content}>
+                <ScrollView style={styles.contentScroll} contentContainerStyle={styles.content} bounces={false}>
                   {/* Brief - one liner at top */}
                   <Text style={styles.brief}>{shownDefinition.brief}</Text>
 
                   <View style={styles.divider} />
 
                   <Text style={styles.detailed}>{shownDefinition.detailed}</Text>
-                </View>
+                </ScrollView>
               </Animated.View>
             </Animated.View>
           </TouchableWithoutFeedback>
@@ -119,6 +137,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(18, 18, 18, 0.6)',
   },
   bottomSheet: {
+    flexShrink: 1,
+    overflow: 'hidden',
     backgroundColor: COLORS.canvasWhite,
     borderTopLeftRadius: RADIUS.container,
     borderTopRightRadius: RADIUS.container,
@@ -126,7 +146,14 @@ const styles = StyleSheet.create({
     borderLeftWidth: 2,
     borderRightWidth: 2,
     borderColor: COLORS.slateCharcoal,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 24, // Safe area for home indicator
+  },
+  bodyWrap: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  contentScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   handleBar: {
     width: 40,

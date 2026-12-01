@@ -6,7 +6,7 @@
  * fighters); refunds are free (a single node when nothing hangs off it, or the
  * whole fighter). Camp's ScrollView scrolls the map.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -18,6 +18,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Line } from 'react-native-svg';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal, useModalMotion } from '@/components/ScreenTransition';
@@ -622,6 +623,8 @@ const MapNode: React.FC<{
   );
 };
 
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
 const NodeDetail: React.FC<{
   visible: boolean;
   save: AdventureSave;
@@ -631,6 +634,7 @@ const NodeDetail: React.FC<{
   onRefund: () => void;
   onClose: () => void;
 }> = ({ visible, save, node, status, onBuy, onRefund, onClose }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, {
     travelY: 36,
     sheet: true,
@@ -643,11 +647,22 @@ const NodeDetail: React.FC<{
   const spentHere = fighterStarsSpent(save, node.fighter);
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose}>
-      <View style={st.sheetWrap} pointerEvents={closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          st.sheetWrap,
+          {
+            paddingTop: Math.max(12, insets.top + 8),
+            paddingBottom: Math.max(12, insets.bottom + 8),
+            paddingLeft: Math.max(12, insets.left),
+            paddingRight: Math.max(12, insets.right),
+          },
+        ]}
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.sheetBackdrop, backdropStyle]} />
         <TouchableOpacity style={StyleSheet.absoluteFill} disabled={closing} onPress={onClose} accessibilityLabel="Close details" />
         <Animated.View style={[st.detail, panelStyle]} testID="skill-detail">
-          <Animated.View style={[{ gap: 8 }, contentStyle]}>
+          <Animated.View style={[st.detailBodyWrap, contentStyle]}>
             <View style={st.detailHead}>
               <View style={st.passiveIcon}><Icon name={node.icon} size={18} color={INK} /></View>
               <View style={{ flex: 1 }}>
@@ -658,30 +673,32 @@ const NodeDetail: React.FC<{
                 <Text style={{ fontWeight: '900', color: INK }}>✕</Text>
               </TouchableOpacity>
             </View>
-            <Text style={st.detailText}>{node.text}</Text>
-            {exclusivePartner && (
-              <Text style={st.detailExclusive}>⇄ Pick 1 of 2 upgrades (cannot combine with {exclusivePartner.name})</Text>
-            )}
-            <Text style={st.detailLinks}>Links to: {neighbours.join(', ')}</Text>
-            {status === 'owned' ? (
-              <Text style={st.detailNote}>
-                {blockers.length > 0
-                  ? `Owned. Refund ${blockers.map(b => b.name).join(', ')} first: ${blockers.length === 1 ? 'it hangs' : 'they hang'} off this node.`
-                  : 'Owned. It is on in every fight with this fighter.'}
-              </Text>
-            ) : status === 'exclusive' && exclusivePartner ? (
-              <Text style={st.detailNote}>Locked by {exclusivePartner.name}. Refund {exclusivePartner.name} first to swap to this upgrade (refunds are free).</Text>
-            ) : status === 'atCapacity' ? (
-              <Text style={st.detailNote}>Skill limit reached ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — refunds are free.</Text>
-            ) : status === 'needsLink' ? (
-              <Text style={st.detailNote}>Buy a node it links to first.</Text>
-            ) : status === 'sealed' ? (
-              <Text style={st.detailNote}>Sealed until you have earned {node.requires?.starsEarned}★ in all (you have {totalStarsEarned(save)}★).</Text>
-            ) : status === 'needsStars' ? (
-              <Text style={st.detailNote}>Needs {node.cost}★, {node.fighter} has {availableStars(save, node.fighter)}★ left. Earn more stars on the map or refund some of {node.fighter}'s nodes.</Text>
-            ) : status === 'fighterLocked' ? (
-              <Text style={st.detailNote}>Unlock this fighter first.</Text>
-            ) : null}
+            <ScrollView style={st.detailScroll} contentContainerStyle={st.detailScrollContent} bounces={false}>
+              <Text style={st.detailText}>{node.text}</Text>
+              {exclusivePartner && (
+                <Text style={st.detailExclusive}>⇄ Pick 1 of 2 upgrades (cannot combine with {exclusivePartner.name})</Text>
+              )}
+              <Text style={st.detailLinks}>Links to: {neighbours.join(', ')}</Text>
+              {status === 'owned' ? (
+                <Text style={st.detailNote}>
+                  {blockers.length > 0
+                    ? `Owned. Refund ${blockers.map(b => b.name).join(', ')} first: ${blockers.length === 1 ? 'it hangs' : 'they hang'} off this node.`
+                    : 'Owned. It is on in every fight with this fighter.'}
+                </Text>
+              ) : status === 'exclusive' && exclusivePartner ? (
+                <Text style={st.detailNote}>Locked by {exclusivePartner.name}. Refund {exclusivePartner.name} first to swap to this upgrade (refunds are free).</Text>
+              ) : status === 'atCapacity' ? (
+                <Text style={st.detailNote}>Skill limit reached ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — refunds are free.</Text>
+              ) : status === 'needsLink' ? (
+                <Text style={st.detailNote}>Buy a node it links to first.</Text>
+              ) : status === 'sealed' ? (
+                <Text style={st.detailNote}>Sealed until you have earned {node.requires?.starsEarned}★ in all (you have {totalStarsEarned(save)}★).</Text>
+              ) : status === 'needsStars' ? (
+                <Text style={st.detailNote}>Needs {node.cost}★, {node.fighter} has {availableStars(save, node.fighter)}★ left. Earn more stars on the map or refund some of {node.fighter}'s nodes.</Text>
+              ) : status === 'fighterLocked' ? (
+                <Text style={st.detailNote}>Unlock this fighter first.</Text>
+              ) : null}
+            </ScrollView>
             {status === 'owned' ? (
               <Btn testID="skill-refund-node" variant="secondary" icon="lorc/recycle" label={`Refund +${node.cost}★`} disabled={blockers.length > 0} onPress={onRefund} />
             ) : (
@@ -750,7 +767,10 @@ const st = StyleSheet.create({
   legendText: { fontSize: 10, fontWeight: '700', color: TONE.onDusk },
   sheetWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', padding: 12 },
   sheetBackdrop: { backgroundColor: 'rgba(18,18,18,0.48)' },
-  detail: { width: '100%', maxWidth: 520, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
+  detail: { width: '100%', maxWidth: 520, maxHeight: '92%', flexShrink: 1, overflow: 'hidden', backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
+  detailBodyWrap: { flexShrink: 1, minHeight: 0, gap: 8 },
+  detailScroll: { flexShrink: 1, minHeight: 0 },
+  detailScrollContent: { gap: 8 },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   detailName: { fontWeight: '900', fontSize: 16, color: INK },
   detailMeta: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7 },

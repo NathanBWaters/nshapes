@@ -8,16 +8,19 @@
  * - MMKV persistence, single-fire career meta recording, and quota-safe warning banner
  * - Decoupled Music/SFX/Colorblind/Blueprint settings and safe Pause Modal
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { music, setMusicEnabled, setSfxOverride } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
@@ -108,6 +111,8 @@ const safeGetBool = (getter: (() => boolean) | undefined, fallback: boolean): bo
   }
 };
 
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
 const PrismMode: React.FC<PrismModeProps> = ({
   onExit,
   initialSeed,
@@ -115,6 +120,10 @@ const PrismMode: React.FC<PrismModeProps> = ({
   initialDailyDate,
   initialDeckId,
 }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { width, height } = useWindowDimensions();
+  const isCompactPauseHeight = height < 520;
+  const isCompactPauseWide = isCompactPauseHeight && width >= 460;
   const [meta, setMeta] = useState<PrismMeta>(() => loadPrismMeta());
   const [run, setRun] = useState<PrismRun | null>(() => loadPrismRun());
 
@@ -541,163 +550,229 @@ const PrismMode: React.FC<PrismModeProps> = ({
       )}
 
       {/* Safe Pause Modal (no accidental 1-tap forfeit) */}
-      <Modal
+      <MotionModal
         visible={pauseOpen}
+        interactive={pauseOpen}
         transparent
-        animationType="fade"
         onRequestClose={() => {
           setPauseOpen(false);
           setConfirmRestart(false);
         }}
       >
-        <View style={styles.pauseBackdrop}>
-          <View style={styles.pauseCard} testID="prism-pause-modal">
+        <View
+          style={[
+            styles.pauseBackdrop,
+            {
+              paddingTop: Math.max(isCompactPauseHeight ? 10 : 16, insets.top + 8),
+              paddingBottom: Math.max(isCompactPauseHeight ? 10 : 16, insets.bottom + 8),
+              paddingLeft: Math.max(14, insets.left + 12),
+              paddingRight: Math.max(14, insets.right + 12),
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.pauseCard,
+              isCompactPauseHeight && styles.pauseCardCompact,
+              isCompactPauseWide && styles.pauseCardWide,
+            ]}
+            testID="prism-pause-modal"
+          >
             <View style={styles.pauseHeader}>
               <View style={styles.pauseTitleRow}>
-                <Icon name="lorc/crystal-shine" size={20} color={PRISM_COLORS.gold} />
-                <Text style={styles.pauseTitle}>PAUSED</Text>
+                <Icon name="lorc/crystal-shine" size={isCompactPauseHeight ? 18 : 20} color={PRISM_COLORS.gold} />
+                <Text style={[styles.pauseTitle, isCompactPauseHeight && styles.pauseTitleCompact]}>
+                  PAUSED
+                </Text>
               </View>
-              <Text style={styles.pauseMeta}>
+              <Text style={styles.pauseMeta} numberOfLines={2}>
                 {run.isEndless ? `Endless Ante ${run.ante}` : `Ante ${run.ante}`} ·{' '}
                 {STARTER_DECK_BY_ID[run.deckId]?.name ?? 'Prism'} · Seed {run.seed}
               </Text>
             </View>
 
-            {/* Quick Preferences */}
-            <View style={styles.togglesGrid}>
-              <Pressable
-                testID="prism-pause-music"
-                onPress={handleToggleMusic}
-                style={[styles.toggleRow, musicOn && styles.toggleRowOn]}
-              >
-                <Icon name="delapouite/harp" size={16} color={musicOn ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
-                <Text style={styles.toggleLabel}>Music</Text>
-                <Text style={[styles.toggleState, musicOn && styles.toggleStateOn]}>
-                  {musicOn ? 'ON' : 'OFF'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                testID="prism-pause-sfx"
-                onPress={handleToggleSfx}
-                style={[styles.toggleRow, sfxOn && styles.toggleRowOn]}
-              >
-                <Icon name="delapouite/sound-on" size={16} color={sfxOn ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
-                <Text style={styles.toggleLabel}>Sound FX</Text>
-                <Text style={[styles.toggleState, sfxOn && styles.toggleStateOn]}>
-                  {sfxOn ? 'ON' : 'OFF'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                testID="prism-pause-colorblind"
-                onPress={handleToggleColorblind}
-                style={[styles.toggleRow, colorblind && styles.toggleRowOn]}
-              >
-                <Icon name="lorc/third-eye" size={16} color={colorblind ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
-                <Text style={styles.toggleLabel}>Colorblind</Text>
-                <Text style={[styles.toggleState, colorblind && styles.toggleStateOn]}>
-                  {colorblind ? 'ON' : 'OFF'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                testID="prism-pause-blueprint"
-                onPress={handleToggleBlueprint}
-                style={[styles.toggleRow, blueprintAssist && styles.toggleRowOn]}
-              >
-                <Icon name="lorc/light-bulb" size={16} color={blueprintAssist ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
-                <Text style={styles.toggleLabel}>Blueprint Aid</Text>
-                <Text style={[styles.toggleState, blueprintAssist && styles.toggleStateOn]}>
-                  {blueprintAssist ? 'ON' : 'OFF'}
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Safe Navigation Buttons */}
-            <View style={styles.pauseBtnStack}>
-              <Pressable
-                testID="prism-pause-resume"
-                onPress={() => {
-                  playPrismSfx('click');
-                  setPauseOpen(false);
-                  setConfirmRestart(false);
-                }}
-                style={({ pressed }) => [
-                  styles.pausePrimaryBtn,
-                  pressed && styles.pressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as never },
+            <ScrollView
+              style={styles.pauseScroll}
+              contentContainerStyle={[
+                styles.pauseScrollContent,
+                isCompactPauseHeight && styles.pauseScrollContentCompact,
+              ]}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Quick Preferences */}
+              <View
+                style={[
+                  styles.togglesGrid,
+                  isCompactPauseWide && styles.togglesGridWide,
                 ]}
               >
-                <Text style={styles.pausePrimaryText}>Resume Run</Text>
-              </Pressable>
-
-              {!confirmRestart ? (
                 <Pressable
-                  testID="prism-pause-restart"
-                  onPress={handleFirstRestartTap}
-                  style={({ pressed }) => [
-                    styles.pauseSecondaryBtn,
-                    pressed && styles.pressed,
-                    Platform.OS === 'web' && { cursor: 'pointer' as never },
+                  testID="prism-pause-music"
+                  onPress={handleToggleMusic}
+                  style={[
+                    styles.toggleRow,
+                    isCompactPauseHeight && styles.toggleRowCompact,
+                    isCompactPauseWide && styles.toggleRowWide,
+                    musicOn && styles.toggleRowOn,
                   ]}
                 >
-                  <Text style={styles.pauseSecondaryText}>Restart Same Seed</Text>
+                  <Icon name="delapouite/harp" size={16} color={musicOn ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Text style={styles.toggleLabel} numberOfLines={1}>Music</Text>
+                  <Text style={[styles.toggleState, musicOn && styles.toggleStateOn]}>
+                    {musicOn ? 'ON' : 'OFF'}
+                  </Text>
                 </Pressable>
-              ) : (
-                <View style={styles.confirmRow}>
+
+                <Pressable
+                  testID="prism-pause-sfx"
+                  onPress={handleToggleSfx}
+                  style={[
+                    styles.toggleRow,
+                    isCompactPauseHeight && styles.toggleRowCompact,
+                    isCompactPauseWide && styles.toggleRowWide,
+                    sfxOn && styles.toggleRowOn,
+                  ]}
+                >
+                  <Icon name="delapouite/sound-on" size={16} color={sfxOn ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Text style={styles.toggleLabel} numberOfLines={1}>Sound FX</Text>
+                  <Text style={[styles.toggleState, sfxOn && styles.toggleStateOn]}>
+                    {sfxOn ? 'ON' : 'OFF'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="prism-pause-colorblind"
+                  onPress={handleToggleColorblind}
+                  style={[
+                    styles.toggleRow,
+                    isCompactPauseHeight && styles.toggleRowCompact,
+                    isCompactPauseWide && styles.toggleRowWide,
+                    colorblind && styles.toggleRowOn,
+                  ]}
+                >
+                  <Icon name="lorc/third-eye" size={16} color={colorblind ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Text style={styles.toggleLabel} numberOfLines={1}>Colorblind</Text>
+                  <Text style={[styles.toggleState, colorblind && styles.toggleStateOn]}>
+                    {colorblind ? 'ON' : 'OFF'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="prism-pause-blueprint"
+                  onPress={handleToggleBlueprint}
+                  style={[
+                    styles.toggleRow,
+                    isCompactPauseHeight && styles.toggleRowCompact,
+                    isCompactPauseWide && styles.toggleRowWide,
+                    blueprintAssist && styles.toggleRowOn,
+                  ]}
+                >
+                  <Icon name="lorc/light-bulb" size={16} color={blueprintAssist ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Text style={styles.toggleLabel} numberOfLines={1}>Blueprint Aid</Text>
+                  <Text style={[styles.toggleState, blueprintAssist && styles.toggleStateOn]}>
+                    {blueprintAssist ? 'ON' : 'OFF'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* Secondary Navigation Buttons */}
+              <View style={[styles.pauseBtnStack, isCompactPauseHeight && styles.pauseBtnStackCompact]}>
+                {!confirmRestart ? (
                   <Pressable
-                    onPress={() => setConfirmRestart(false)}
-                    style={styles.confirmCancelBtn}
+                    testID="prism-pause-restart"
+                    onPress={handleFirstRestartTap}
+                    style={({ pressed }) => [
+                      styles.pauseSecondaryBtn,
+                      isCompactPauseHeight && styles.pauseBtnCompact,
+                      pressed && styles.pressed,
+                      Platform.OS === 'web' && { cursor: 'pointer' as never },
+                    ]}
                   >
-                    <Text style={styles.pauseSecondaryText}>Cancel</Text>
+                    <Text style={styles.pauseSecondaryText}>Restart Same Seed</Text>
                   </Pressable>
+                ) : (
+                  <View style={styles.confirmRow}>
+                    <Pressable
+                      onPress={() => setConfirmRestart(false)}
+                      style={[styles.confirmCancelBtn, isCompactPauseHeight && styles.pauseBtnCompact]}
+                    >
+                      <Text style={styles.pauseSecondaryText}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="prism-pause-confirm-restart"
+                      onPress={() => {
+                        playPrismSfx('play');
+                        handleReplaySameSeed();
+                      }}
+                      style={[styles.confirmDangerBtn, isCompactPauseHeight && styles.pauseBtnCompact]}
+                    >
+                      <Text style={styles.confirmDangerText}>Confirm Restart?</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                <View style={isCompactPauseWide ? styles.pauseExitRow : styles.pauseBtnStack}>
                   <Pressable
-                    testID="prism-pause-confirm-restart"
+                    testID="prism-pause-setup"
                     onPress={() => {
-                      playPrismSfx('play');
-                      handleReplaySameSeed();
+                      playPrismSfx('click');
+                      handleSaveAndReturnToSetup();
                     }}
-                    style={styles.confirmDangerBtn}
+                    style={({ pressed }) => [
+                      styles.pauseSecondaryBtn,
+                      isCompactPauseHeight && styles.pauseBtnCompact,
+                      isCompactPauseWide && styles.pauseExitRowBtn,
+                      pressed && styles.pressed,
+                      Platform.OS === 'web' && { cursor: 'pointer' as never },
+                    ]}
                   >
-                    <Text style={styles.confirmDangerText}>Confirm Restart?</Text>
+                    <Text style={styles.pauseSecondaryText} numberOfLines={1}>
+                      Save &amp; Exit to Setup
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    testID="prism-pause-menu"
+                    onPress={() => {
+                      playPrismSfx('click');
+                      handleExitToMenu();
+                    }}
+                    style={({ pressed }) => [
+                      styles.pauseSubtleBtn,
+                      isCompactPauseHeight && styles.pauseBtnCompact,
+                      isCompactPauseWide && styles.pauseExitRowBtn,
+                      pressed && styles.pressed,
+                      Platform.OS === 'web' && { cursor: 'pointer' as never },
+                    ]}
+                  >
+                    <Text style={styles.pauseSubtleText} numberOfLines={1}>
+                      Save &amp; Main Menu
+                    </Text>
                   </Pressable>
                 </View>
-              )}
+              </View>
+            </ScrollView>
 
-              <Pressable
-                testID="prism-pause-setup"
-                onPress={() => {
-                  playPrismSfx('click');
-                  handleSaveAndReturnToSetup();
-                }}
-                style={({ pressed }) => [
-                  styles.pauseSecondaryBtn,
-                  pressed && styles.pressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as never },
-                ]}
-              >
-                <Text style={styles.pauseSecondaryText}>Save &amp; Exit to Setup</Text>
-              </Pressable>
-
-              <Pressable
-                testID="prism-pause-menu"
-                onPress={() => {
-                  playPrismSfx('click');
-                  handleExitToMenu();
-                }}
-                style={({ pressed }) => [
-                  styles.pauseSubtleBtn,
-                  pressed && styles.pressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as never },
-                ]}
-              >
-                <Text style={styles.pauseSubtleText}>Save &amp; Main Menu</Text>
-              </Pressable>
-            </View>
+            {/* Pinned Primary Resume CTA — always visible & clickable without scrolling */}
+            <Pressable
+              testID="prism-pause-resume"
+              onPress={() => {
+                playPrismSfx('click');
+                setPauseOpen(false);
+                setConfirmRestart(false);
+              }}
+              style={({ pressed }) => [
+                styles.pausePrimaryBtn,
+                isCompactPauseHeight && styles.pausePrimaryBtnCompact,
+                pressed && styles.pressed,
+                Platform.OS === 'web' && { cursor: 'pointer' as never },
+              ]}
+            >
+              <Text style={styles.pausePrimaryText}>Resume Run</Text>
+            </Pressable>
           </View>
         </View>
-      </Modal>
+      </MotionModal>
     </View>
   );
 };
@@ -739,17 +814,36 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(4, 12, 10, 0.8)',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
   },
   pauseCard: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '92%',
     backgroundColor: PRISM_COLORS.feltSurface,
     borderRadius: 18,
     borderWidth: 2,
     borderColor: PRISM_COLORS.goldDark,
     padding: 18,
     gap: 14,
+    overflow: 'hidden',
+  },
+  pauseCardCompact: {
+    padding: 12,
+    gap: 8,
+    borderRadius: 15,
+  },
+  pauseCardWide: {
+    maxWidth: 480,
+  },
+  pauseScroll: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  pauseScrollContent: {
+    gap: 12,
+  },
+  pauseScrollContentCompact: {
+    gap: 8,
   },
   pauseHeader: {
     gap: 4,
@@ -766,6 +860,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     color: PRISM_COLORS.gold,
   },
+  pauseTitleCompact: {
+    fontSize: 17,
+  },
   pauseMeta: {
     fontSize: 12,
     color: PRISM_COLORS.textMuted,
@@ -773,6 +870,12 @@ const styles = StyleSheet.create({
   },
   togglesGrid: {
     gap: 8,
+  },
+  togglesGridWide: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 6,
   },
   toggleRow: {
     flexDirection: 'row',
@@ -784,6 +887,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: PRISM_COLORS.feltBorder,
     backgroundColor: PRISM_COLORS.feltBg,
+  },
+  toggleRowCompact: {
+    minHeight: 40,
+    paddingHorizontal: 10,
+    gap: 7,
+  },
+  toggleRowWide: {
+    width: '48.8%',
   },
   toggleRowOn: {
     borderColor: PRISM_COLORS.goldDark,
@@ -806,6 +917,21 @@ const styles = StyleSheet.create({
   pauseBtnStack: {
     gap: 8,
   },
+  pauseBtnStackCompact: {
+    gap: 6,
+  },
+  pauseExitRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  pauseExitRowBtn: {
+    flex: 1,
+    paddingHorizontal: 8,
+  },
+  pauseBtnCompact: {
+    minHeight: 40,
+    borderRadius: 10,
+  },
   pausePrimaryBtn: {
     minHeight: 48,
     borderRadius: 12,
@@ -814,6 +940,10 @@ const styles = StyleSheet.create({
     borderColor: '#FFF3C4',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pausePrimaryBtnCompact: {
+    minHeight: 44,
+    borderRadius: 10,
   },
   pausePrimaryText: {
     fontSize: 15,

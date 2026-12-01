@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -9,7 +8,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
 import { ColorblindStorage } from '@/utils/storage';
 import {
   COLOR_LABELS,
@@ -64,13 +65,17 @@ const sortCards = (cards: readonly PrismCard[]): PrismCard[] =>
     return a.number - b.number;
   });
 
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
 const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
   visible,
   run,
   initialTab = 'deck',
   onClose,
 }) => {
-  const { width } = useWindowDimensions();
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { width, height } = useWindowDimensions();
+  const isCompactHeight = height < 500;
   const [activeTab, setActiveTab] = useState<'deck' | 'hands'>(initialTab);
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('all');
 
@@ -104,16 +109,26 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
   const webCursor = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : undefined;
 
   return (
-    <Modal
+    <MotionModal
       visible={visible}
+      interactive={visible}
       transparent
-      animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View
+        style={[
+          styles.backdrop,
+          {
+            paddingTop: Math.max(isCompactHeight ? 8 : 14, insets.top + 6),
+            paddingBottom: Math.max(isCompactHeight ? 8 : 14, insets.bottom + 6),
+            paddingLeft: Math.max(10, insets.left + 8),
+            paddingRight: Math.max(10, insets.right + 8),
+          },
+        ]}
+      >
         <View style={styles.sheet}>
           {/* Header: Tabs + Close */}
-          <View style={styles.header}>
+          <View style={[styles.header, isCompactHeight && styles.headerCompact]}>
             <View style={styles.tabRow}>
               <TouchableOpacity
                 testID="prism-modal-tab-deck"
@@ -125,6 +140,7 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
                 }}
                 style={[
                   styles.tabBtn,
+                  isCompactHeight && styles.tabBtnCompact,
                   activeTab === 'deck' && styles.tabBtnActive,
                   webCursor,
                 ]}
@@ -152,6 +168,7 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
                 }}
                 style={[
                   styles.tabBtn,
+                  isCompactHeight && styles.tabBtnCompact,
                   activeTab === 'hands' && styles.tabBtnActive,
                   webCursor,
                 ]}
@@ -178,7 +195,7 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
                 playPrismSfx('click');
                 onClose();
               }}
-              style={[styles.closeBtn, webCursor]}
+              style={[styles.closeBtn, isCompactHeight && styles.closeBtnCompact, webCursor]}
             >
               <Text style={styles.closeBtnText}>✕</Text>
             </TouchableOpacity>
@@ -414,7 +431,7 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </MotionModal>
   );
 };
 
@@ -424,12 +441,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(4, 14, 10, 0.84)',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 14,
   },
   sheet: {
     width: '100%',
     maxWidth: 740,
-    maxHeight: '90%',
+    maxHeight: '92%',
     backgroundColor: PRISM_COLORS.feltBg,
     borderRadius: 18,
     borderWidth: 2,
@@ -446,6 +462,10 @@ const styles = StyleSheet.create({
     backgroundColor: PRISM_COLORS.feltSurface,
     borderBottomWidth: 1.5,
     borderBottomColor: PRISM_COLORS.feltBorder,
+  },
+  headerCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   tabRow: {
     flex: 1,
@@ -464,6 +484,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 10,
+  },
+  tabBtnCompact: {
+    minHeight: 40,
   },
   tabBtnActive: {
     backgroundColor: PRISM_COLORS.gold,
@@ -488,6 +511,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  closeBtnCompact: {
+    width: 40,
+    height: 40,
+  },
   closeBtnText: {
     fontSize: 18,
     fontWeight: '900',
@@ -495,6 +522,8 @@ const styles = StyleSheet.create({
   },
   bodyScroll: {
     flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
   },
   bodyContent: {
     padding: 14,

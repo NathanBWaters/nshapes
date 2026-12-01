@@ -7,9 +7,10 @@
  *   2. Challenge [Name] (Exact Same Seed + Quiet Rival Pace Pip)
  *   3. Copy Build (Adventure runs)
  */
-import React from 'react';
+import React, { useContext } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { CharacterName } from '@/types';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
@@ -29,6 +30,8 @@ interface Props {
   onClose: () => void;
 }
 
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
 const SharedReplayLandingModal: React.FC<Props> = ({
   visible,
   replay,
@@ -37,6 +40,7 @@ const SharedReplayLandingModal: React.FC<Props> = ({
   onCopyBuild,
   onClose,
 }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(
     visible && Boolean(replay),
     { travelY: 26 },
@@ -52,7 +56,18 @@ const SharedReplayLandingModal: React.FC<Props> = ({
 
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID="shared-replay-landing">
-      <View style={st.backdrop} pointerEvents={closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          st.backdrop,
+          {
+            paddingTop: Math.max(16, insets.top + 8),
+            paddingBottom: Math.max(16, insets.bottom + 8),
+            paddingLeft: Math.max(16, insets.left),
+            paddingRight: Math.max(16, insets.right),
+          },
+        ]}
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.scrim, backdropStyle]} />
         <Animated.View style={[st.card, panelStyle]}>
           <View style={st.hero}>
@@ -80,7 +95,8 @@ const SharedReplayLandingModal: React.FC<Props> = ({
             </View>
           </View>
 
-          <Animated.View style={[st.body, contentStyle]}>
+          <Animated.View style={[st.bodyWrap, contentStyle]}>
+            <ScrollView style={st.bodyScroll} contentContainerStyle={st.body} bounces={false}>
             <View style={st.statsRow}>
               <View style={st.statTile}>
                 <Text style={st.statVal}>{replay.stats.dpm.toLocaleString('en-US')}</Text>
@@ -144,6 +160,7 @@ const SharedReplayLandingModal: React.FC<Props> = ({
                 </TouchableOpacity>
               )}
             </View>
+            </ScrollView>
           </Animated.View>
         </Animated.View>
       </View>
@@ -164,12 +181,22 @@ const st = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '92%',
+    flexShrink: 1,
     backgroundColor: COLORS.paperBeige,
     borderRadius: 18,
     borderWidth: 3,
     borderBottomWidth: 6,
     borderColor: INK,
     overflow: 'hidden',
+  },
+  bodyWrap: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  bodyScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   hero: {
     backgroundColor: '#1C1917',

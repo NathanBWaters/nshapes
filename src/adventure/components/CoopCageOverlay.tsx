@@ -13,7 +13,7 @@
  *   with GPU-only `transform`/`opacity` and `cancelAnimation(...)` cleanup.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -152,37 +152,44 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
       <View style={st.card}>
         <View style={st.goldTopRim} />
 
-        <Animated.View style={[st.emblem, floatStyle]}>
-          <Icon name="delapouite/bird-cage" size={34} color="#78350F" />
-        </Animated.View>
+        <ScrollView
+          style={st.cardScroll}
+          contentContainerStyle={st.cardScrollContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <Animated.View style={[st.emblem, floatStyle]}>
+            <Icon name="delapouite/bird-cage" size={34} color="#78350F" />
+          </Animated.View>
 
-        <Text style={st.eyebrow}>GOLDEN CAGE · 0 HEARTS</Text>
-        <Text style={st.title}>Hold tight!</Text>
-        <Text testID="coop-cage-status-text" style={st.subtitle}>
-          Waiting for {allyName}: {safeProgress}/{safeNeeded} Sets or 1 Parry to break you free!
-        </Text>
+          <Text style={st.eyebrow}>GOLDEN CAGE · 0 HEARTS</Text>
+          <Text style={st.title}>Hold tight!</Text>
+          <Text testID="coop-cage-status-text" style={st.subtitle}>
+            Waiting for {allyName}: {safeProgress}/{safeNeeded} Sets or 1 Parry to break you free!
+          </Text>
 
-        {/* Live rescue progress bar + pip markers */}
-        <View style={st.progressBlock}>
-          <View testID="coop-cage-progress" style={st.progressTrack}>
-            <Animated.View style={[st.progressFill, fillStyle]} />
+          {/* Live rescue progress bar + pip markers */}
+          <View style={st.progressBlock}>
+            <View testID="coop-cage-progress" style={st.progressTrack}>
+              <Animated.View style={[st.progressFill, fillStyle]} />
+            </View>
+            <View style={st.pipsRow}>
+              {Array.from({ length: safeNeeded }).map((_, i) => {
+                const filled = i < safeProgress;
+                return (
+                  <View key={i} style={[st.pip, filled && st.pipFilled]}>
+                    <Icon
+                      name={filled ? 'lorc/checked-shield' : 'lorc/sword-clash'}
+                      size={12}
+                      color={filled ? '#0F766E' : '#92400E'}
+                      noShadow
+                    />
+                  </View>
+                );
+              })}
+            </View>
           </View>
-          <View style={st.pipsRow}>
-            {Array.from({ length: safeNeeded }).map((_, i) => {
-              const filled = i < safeProgress;
-              return (
-                <View key={i} style={[st.pip, filled && st.pipFilled]}>
-                  <Icon
-                    name={filled ? 'lorc/checked-shield' : 'lorc/sword-clash'}
-                    size={12}
-                    color={filled ? '#0F766E' : '#92400E'}
-                    noShadow
-                  />
-                </View>
-              );
-            })}
-          </View>
-        </View>
+        </ScrollView>
 
         <Animated.View style={cheerBtnAnimStyle}>
           <TouchableOpacity
@@ -237,17 +244,27 @@ const st = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
+    maxHeight: '100%',
     backgroundColor: '#FFFDF7',
     borderRadius: 16,
     borderWidth: 3,
     borderBottomWidth: 6,
     borderColor: '#B45309',
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 14,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
     alignItems: 'center',
     gap: 8,
     overflow: 'hidden',
+  },
+  cardScroll: {
+    width: '100%',
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  cardScrollContent: {
+    alignItems: 'center',
+    gap: 8,
   },
   goldTopRim: {
     position: 'absolute',

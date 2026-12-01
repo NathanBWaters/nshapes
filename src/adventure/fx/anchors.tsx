@@ -69,14 +69,15 @@ export const useAnchors = (): Anchors => {
   const listeners = useRef(new Map<string, Set<() => void>>());
   const root = useRef<Measurable | null>(null);
   const queued = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleQueued = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     if (queued.current) clearTimeout(queued.current);
+    if (settleQueued.current) clearTimeout(settleQueued.current);
   }, []);
 
-  return useMemo<Anchors>(() => {
-    const measureNow = () => {
-      queued.current = null;
+  const anchors = useMemo<Anchors>(() => {
+    const runMeasure = () => {
       const stage = root.current;
       if (!stage) return;
       windowRect(stage, origin => {
@@ -85,8 +86,18 @@ export const useAnchors = (): Anchors => {
         }
       });
     };
+    const measureNow = () => {
+      queued.current = null;
+      runMeasure();
+    };
+    const measureSettled = () => {
+      settleQueued.current = null;
+      runMeasure();
+    };
     const measure = () => {
       if (!queued.current) queued.current = setTimeout(measureNow, 16);
+      if (settleQueued.current) clearTimeout(settleQueued.current);
+      settleQueued.current = setTimeout(measureSettled, 250);
     };
     return {
       ref: name => {
@@ -151,6 +162,31 @@ export const useAnchors = (): Anchors => {
       },
     };
   }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const win = window;
+    const onOrient = () => anchors.measure();
+    const hasWinListeners = typeof win.addEventListener === 'function' && typeof win.removeEventListener === 'function';
+    if (hasWinListeners) {
+      win.addEventListener('orientationchange', onOrient, { passive: true });
+    }
+    const vv = win.visualViewport;
+    const hasVvListeners = typeof vv?.addEventListener === 'function' && typeof vv?.removeEventListener === 'function';
+    if (hasVvListeners) {
+      vv.addEventListener('resize', onOrient, { passive: true });
+    }
+    return () => {
+      if (hasWinListeners && typeof win.removeEventListener === 'function') {
+        win.removeEventListener('orientationchange', onOrient);
+      }
+      if (hasVvListeners && typeof vv?.removeEventListener === 'function') {
+        vv.removeEventListener('resize', onOrient);
+      }
+    };
+  }, [anchors]);
+
+  return anchors;
 };
 
 interface AnchorsConfig {

@@ -7,7 +7,7 @@
  * and honoring `useReducedMotion()`).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
@@ -204,7 +204,15 @@ const HighlightStageModal: React.FC<Props> = ({
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID={testID}>
       <View
-        style={[st.backdrop, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}
+        style={[
+          st.backdrop,
+          {
+            paddingTop: insets.top + 12,
+            paddingBottom: insets.bottom + 12,
+            paddingLeft: Math.max(12, insets.left),
+            paddingRight: Math.max(12, insets.right),
+          },
+        ]}
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
@@ -230,7 +238,8 @@ const HighlightStageModal: React.FC<Props> = ({
               </TouchableOpacity>
             </View>
 
-            <Animated.View style={contentStyle}>
+            <Animated.View style={[st.bodyWrap, contentStyle]}>
+            <ScrollView style={st.bodyScroll} bounces={false}>
             {/* Interactive Playback Stage */}
             <View
               style={st.stage}
@@ -308,6 +317,7 @@ const HighlightStageModal: React.FC<Props> = ({
 
               <FxStage fx={fx} anchors={anchors} size={stage} />
             </View>
+            </ScrollView>
 
             {/* Controls: 0.5× / 1× toggle + Replay */}
             <View style={st.controls}>
@@ -360,11 +370,21 @@ const st = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 460,
+    maxHeight: '92%',
+    flexShrink: 1,
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: INK,
     overflow: 'hidden',
+  },
+  bodyWrap: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  bodyScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   header: {
     flexDirection: 'row',

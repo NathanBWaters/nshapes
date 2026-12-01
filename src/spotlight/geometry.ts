@@ -179,8 +179,17 @@ const DOCK_INSET_X = 10;
 const HOLE_BREATHING_MARGIN = 8;
 const WIDE_SCREEN_BREAKPOINT = 720;
 const MIN_SIDE_LANE_WIDTH = 290;
+const SHORT_LANDSCAPE_MAX_H = 500;
+const SHORT_LANDSCAPE_MAX_WIDTH_RATIO = 0.46;
+const MIN_LANDSCAPE_SIDE_LANE_WIDTH = 200;
+
+const isShortLandscapeScreen = (screen: ScreenSize): boolean =>
+  screen.width > screen.height && screen.height < SHORT_LANDSCAPE_MAX_H;
 
 const estimateDialogueHeight = (screen: ScreenSize): number => {
+  if (isShortLandscapeScreen(screen)) {
+    return Math.min(148, Math.round(screen.height * 0.4));
+  }
   const raw =
     screen.width < 360
       ? 236
@@ -197,14 +206,17 @@ const computeCandidateCardRect = (
   cardH: number,
   topOffset: number,
   bottomOffset: number,
-  screen: ScreenSize
+  screen: ScreenSize,
+  leftInset = DOCK_INSET_X,
+  rightInset = DOCK_INSET_X
 ): TargetRect => {
+  const usableW = Math.max(0, screen.width - leftInset - rightInset);
   const x =
     horizontal === 'left'
-      ? DOCK_INSET_X
+      ? leftInset
       : horizontal === 'right'
-        ? Math.max(DOCK_INSET_X, screen.width - DOCK_INSET_X - cardW)
-        : Math.max(DOCK_INSET_X, (screen.width - cardW) / 2);
+        ? Math.max(leftInset, screen.width - rightInset - cardW)
+        : Math.max(leftInset, leftInset + (usableW - cardW) / 2);
   const y =
     vertical === 'top'
       ? topOffset
@@ -216,10 +228,10 @@ const computeCandidateCardRect = (
  * Compute where the character dialogue docks:
  * - Combat (`combat-top-left`): fighter stays on the LEFT, anchored at the TOP-LEFT
  *   (right by the live fighter portrait) — smoothly shifts to bottom-left (or clear side
- *   lane on wide screens) whenever the spotlighted element would be covered.
+ *   lane on wide / short-landscape screens) whenever the spotlighted element would be covered.
  * - Menu (`menu-bottom-right`): fighter stays on the RIGHT, anchored at the BOTTOM-RIGHT
- *   — smoothly shifts to top-right (or clear side lane on wide screens) whenever the
- *   spotlighted element would be covered.
+ *   — smoothly shifts to top-right (or clear side lane on wide / short-landscape screens)
+ *   whenever the spotlighted element would be covered.
  */
 export const resolveDialogueDock = (
   placement: SpeakerPlacement,
@@ -231,14 +243,18 @@ export const resolveDialogueDock = (
   const isCombat = placement === 'combat-top-left';
   const preferredVertical: 'top' | 'bottom' = isCombat ? 'top' : 'bottom';
   const avatarSide: 'left' | 'right' = isCombat ? 'left' : 'right';
-  const topOffset = Math.max(insets.top + 8, 12);
-  const bottomOffset = Math.max(insets.bottom + 10, 14);
+  const isShortLandscape = isShortLandscapeScreen(screen);
+  const topOffset = Math.max(insets.top + (isShortLandscape ? 6 : 8), isShortLandscape ? 8 : 12);
+  const bottomOffset = Math.max(insets.bottom + (isShortLandscape ? 6 : 10), isShortLandscape ? 8 : 14);
+  const leftInset = Math.max(DOCK_INSET_X, insets.left + 8);
+  const rightInset = Math.max(DOCK_INSET_X, insets.right + 8);
   const isWide = screen.width >= WIDE_SCREEN_BREAKPOINT;
-  const preferredHorizontal: 'left' | 'center' | 'right' = isWide
-    ? isCombat
-      ? 'left'
-      : 'right'
-    : 'center';
+  const preferredHorizontal: 'left' | 'center' | 'right' =
+    isWide || isShortLandscape
+      ? isCombat
+        ? 'left'
+        : 'right'
+      : 'center';
 
   if (!hole) {
     return {
@@ -247,16 +263,20 @@ export const resolveDialogueDock = (
       avatarSide,
       dodged: false,
       edgeOffset: preferredVertical === 'top' ? topOffset : bottomOffset,
+      ...(isShortLandscape
+        ? { maxWidth: Math.min(options?.cardMaxWidth ?? DEFAULT_DIALOGUE_MAX_WIDTH, Math.floor(screen.width * SHORT_LANDSCAPE_MAX_WIDTH_RATIO)) }
+        : null),
     };
   }
 
-  const maxAvailableH = Math.max(120, screen.height - topOffset - bottomOffset);
+  const maxAvailableH = Math.max(100, screen.height - topOffset - bottomOffset);
   const cardH =
     options?.cardHeight && options.cardHeight > 40
       ? Math.min(Math.ceil(options.cardHeight), maxAvailableH)
       : estimateDialogueHeight(screen);
   const defaultMaxW = options?.cardMaxWidth ?? DEFAULT_DIALOGUE_MAX_WIDTH;
-  const cardW = Math.min(defaultMaxW, Math.max(200, screen.width - DOCK_INSET_X * 2));
+  const usableW = Math.max(200, screen.width - leftInset - rightInset);
+  const cardW = Math.min(defaultMaxW, usableW);
 
   const paddedHole: TargetRect = {
     x: hole.x - HOLE_BREATHING_MARGIN,
@@ -264,6 +284,104 @@ export const resolveDialogueDock = (
     width: hole.width + HOLE_BREATHING_MARGIN * 2,
     height: hole.height + HOLE_BREATHING_MARGIN * 2,
   };
+
+  // Short landscape (e.g. 667x375, 844x390, 915x412): try preferred top/bottom first,
+  // and whenever vertical docking would intersect `hole`, dock horizontally into the
+  // opposite left/right half (`maxWidth <= screen.width * 0.46`) so tap targets stay 100% clear.
+  if (isShortLandscape) {
+    const landscapeHalfCap = Math.min(
+      defaultMaxW,
+      Math.max(MIN_LANDSCAPE_SIDE_LANE_WIDTH, Math.floor(screen.width * SHORT_LANDSCAPE_MAX_WIDTH_RATIO)),
+      usableW
+    );
+    const verticalOrder: ('top' | 'bottom')[] =
+      preferredVertical === 'top' ? ['top', 'bottom'] : ['bottom', 'top'];
+    const holeCenterX = hole.x + hole.width / 2;
+    const oppositeSide: 'left' | 'right' = holeCenterX >= screen.width / 2 ? 'left' : 'right';
+    const otherSide: 'left' | 'right' = oppositeSide === 'left' ? 'right' : 'left';
+
+    // 1. Check clear vertical top/bottom dock first (preferring preferredHorizontal then oppositeSide)
+    for (const v of verticalOrder) {
+      for (const h of [preferredHorizontal, oppositeSide, 'center'] as const) {
+        const w = h === 'center' ? cardW : landscapeHalfCap;
+        const rect = computeCandidateCardRect(v, h, w, cardH, topOffset, bottomOffset, screen, leftInset, rightInset);
+        if (rectOverlapArea(rect, paddedHole) === 0) {
+          return {
+            vertical: v,
+            horizontal: h,
+            avatarSide,
+            dodged: v !== preferredVertical || h !== preferredHorizontal,
+            edgeOffset: v === 'top' ? topOffset : bottomOffset,
+            maxWidth: w,
+          };
+        }
+      }
+    }
+
+    // 2. Vertical docking intersected `hole` — dock horizontally to the opposite clear left/right half
+    const leftLaneW = Math.floor(hole.x - leftInset - HOLE_BREATHING_MARGIN - 2);
+    const rightLaneW = Math.floor(screen.width - (hole.x + hole.width) - rightInset - HOLE_BREATHING_MARGIN - 2);
+    const laneCandidates: { horizontal: 'left' | 'right'; laneW: number }[] =
+      leftLaneW >= rightLaneW
+        ? [
+            { horizontal: 'left', laneW: leftLaneW },
+            { horizontal: 'right', laneW: rightLaneW },
+          ]
+        : [
+            { horizontal: 'right', laneW: rightLaneW },
+            { horizontal: 'left', laneW: leftLaneW },
+          ];
+
+    for (const lane of laneCandidates) {
+      if (lane.laneW >= MIN_LANDSCAPE_SIDE_LANE_WIDTH) {
+        const fittedWidth = Math.min(landscapeHalfCap, lane.laneW);
+        return {
+          vertical: preferredVertical,
+          horizontal: lane.horizontal,
+          avatarSide,
+          dodged: true,
+          edgeOffset: preferredVertical === 'top' ? topOffset : bottomOffset,
+          maxWidth: fittedWidth,
+        };
+      }
+    }
+
+    // 3. Fallback for ultra-wide targets: pick minimum-overlap corner capped at landscapeHalfCap
+    const cornerCandidates: { vertical: 'top' | 'bottom'; horizontal: 'left' | 'right' }[] = [
+      { vertical: verticalOrder[0], horizontal: oppositeSide },
+      { vertical: verticalOrder[1], horizontal: oppositeSide },
+      { vertical: verticalOrder[0], horizontal: otherSide },
+      { vertical: verticalOrder[1], horizontal: otherSide },
+    ];
+    let best = cornerCandidates[0];
+    let bestArea = Number.POSITIVE_INFINITY;
+    for (const cand of cornerCandidates) {
+      const rect = computeCandidateCardRect(
+        cand.vertical,
+        cand.horizontal,
+        landscapeHalfCap,
+        cardH,
+        topOffset,
+        bottomOffset,
+        screen,
+        leftInset,
+        rightInset
+      );
+      const area = rectOverlapArea(rect, paddedHole);
+      if (area < bestArea) {
+        bestArea = area;
+        best = cand;
+      }
+    }
+    return {
+      vertical: best.vertical,
+      horizontal: best.horizontal,
+      avatarSide,
+      dodged: best.vertical !== preferredVertical || best.horizontal !== preferredHorizontal,
+      edgeOffset: best.vertical === 'top' ? topOffset : bottomOffset,
+      maxWidth: landscapeHalfCap,
+    };
+  }
 
   if (!isWide) {
     const topRect = computeCandidateCardRect(
@@ -273,7 +391,9 @@ export const resolveDialogueDock = (
       cardH,
       topOffset,
       bottomOffset,
-      screen
+      screen,
+      leftInset,
+      rightInset
     );
     const bottomRect = computeCandidateCardRect(
       'bottom',
@@ -282,7 +402,9 @@ export const resolveDialogueDock = (
       cardH,
       topOffset,
       bottomOffset,
-      screen
+      screen,
+      leftInset,
+      rightInset
     );
     const topOverlap = rectOverlapArea(topRect, paddedHole);
     const bottomOverlap = rectOverlapArea(bottomRect, paddedHole);
@@ -343,7 +465,9 @@ export const resolveDialogueDock = (
       cardH,
       topOffset,
       bottomOffset,
-      screen
+      screen,
+      leftInset,
+      rightInset
     );
     const overlap = rectOverlapArea(rect, paddedHole);
     if (overlap === 0) {
@@ -363,9 +487,9 @@ export const resolveDialogueDock = (
 
   // If tall/centered targets (e.g. desktop `combat:board`) clip the full 460px width,
   // check whether a clear left or right vertical lane (>= 290px) fits with ZERO overlap.
-  const leftLaneW = Math.floor(hole.x - DOCK_INSET_X - HOLE_BREATHING_MARGIN - 2);
+  const leftLaneW = Math.floor(hole.x - leftInset - HOLE_BREATHING_MARGIN - 2);
   const rightLaneW = Math.floor(
-    screen.width - (hole.x + hole.width) - DOCK_INSET_X - HOLE_BREATHING_MARGIN - 2
+    screen.width - (hole.x + hole.width) - rightInset - HOLE_BREATHING_MARGIN - 2
   );
   const laneOrder: { horizontal: 'left' | 'right'; laneW: number }[] = isCombat
     ? [
@@ -436,6 +560,10 @@ export const resolveHandPlacement = (
     dir = 'up';
   } else if (spaceAbove >= HAND_SIZE + 12) {
     dir = 'down';
+  } else if (dock.horizontal === 'right' && spaceLeft >= HAND_SIZE + 8) {
+    dir = 'right';
+  } else if (dock.horizontal === 'left' && spaceRight >= HAND_SIZE + 8) {
+    dir = 'left';
   } else if (spaceRight >= HAND_SIZE + 8) {
     dir = 'left';
   } else if (spaceLeft >= HAND_SIZE + 8) {

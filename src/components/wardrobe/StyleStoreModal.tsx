@@ -14,7 +14,6 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -34,6 +33,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
+import { MotionModal } from '@/components/ScreenTransition';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -149,7 +149,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { width: viewportW, height: viewportH } = useWindowDimensions();
-  const isWide = viewportW >= 820;
+  const isWide = viewportW >= 820 && viewportH >= 540;
+  const isCompactLandscape = !isWide && viewportW > viewportH && viewportW >= 560 && viewportH < 540;
+  const isSideBySide = isWide || isCompactLandscape;
   const isUltraNarrow = viewportW < 360;
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -455,7 +457,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   if (!visible) return null;
 
-  const heroSize = isWide ? 228 : isUltraNarrow ? 86 : 102;
+  const heroSize = isWide ? 228 : isCompactLandscape ? 88 : isUltraNarrow ? 86 : 102;
+  const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
   const thumbSize = isWide ? 54 : 44;
   const eyeThumbSize = isWide ? 64 : 48;
   const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.2%';
@@ -596,9 +599,22 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   });
 
   const heroPanel = (
-    <View style={[st.heroCol, isWide && st.heroColWide]}>
-      {/* On mobile portrait, render compact horizontal character switcher directly above hero stage;
-          on wide desktop, the 6-character strip spans full modal width above wideBody! */}
+    <ScrollView
+      scrollEnabled={isSideBySide}
+      showsVerticalScrollIndicator={false}
+      style={[
+        st.heroCol,
+        isWide && st.heroColWide,
+        isCompactLandscape && [st.heroColCompactLandscape, { width: compactHeroW }],
+      ]}
+      contentContainerStyle={[
+        st.heroColContent,
+        isWide && st.heroColWideContent,
+        isCompactLandscape && st.heroColCompactContent,
+      ]}
+    >
+      {/* On mobile portrait & compact landscape, render compact horizontal character switcher directly above hero stage;
+          on tall wide desktop, the 6-character strip spans full modal width above wideBody! */}
       {!isWide && (
         <ScrollView
           horizontal
@@ -611,9 +627,16 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         </ScrollView>
       )}
 
-      {/* Hero Live Animated Showcase Stage (Desktop: tall showcase; Mobile: compact 2-col card so 2 full catalog rows show!) */}
-      {isWide ? (
-        <View style={[st.stageCard, st.stageCardWide]} testID="style-store-hero-stage">
+      {/* Unified Hero Live Animated Showcase Stage — stays stably mounted across portrait/landscape/desktop flips */}
+      <View
+        style={[
+          st.stageCard,
+          isWide ? st.stageCardWide : st.stageCardCompact,
+          isCompactLandscape && st.stageCardCompactLandscape,
+        ]}
+        testID="style-store-hero-stage"
+      >
+        {isWide && (
           <View style={st.stageHeaderRow}>
             <View style={st.stageTitleCol}>
               <Text style={st.stageCharName} numberOfLines={1}>
@@ -629,7 +652,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </Text>
             </View>
           </View>
+        )}
 
+        <View style={isWide ? st.wideStageBody : st.mobileStageTop}>
           <Pressable
             testID="style-store-hero-tap"
             onPress={handleHeroTap}
@@ -637,11 +662,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             accessibilityLabel={`Tap ${activeCharacter.name} to react`}
             style={[
               st.stageSpotlight,
-              st.stageSpotlightWide,
+              isWide
+                ? st.stageSpotlightWide
+                : isCompactLandscape
+                  ? st.stageSpotlightCompactLandscape
+                  : isUltraNarrow
+                    ? st.stageSpotlightUltraNarrow
+                    : st.stageSpotlightMobile,
               Platform.OS === 'web' && { cursor: 'pointer' as any },
             ]}
           >
-            <View style={st.stageFloorHalo} pointerEvents="none" />
+            <View
+              style={isWide ? st.stageFloorHalo : st.stageFloorHaloCompact}
+              pointerEvents="none"
+            />
             <Animated.View style={stagePopStyle}>
               <SkeletalRigRenderer
                 character={activeCharacter}
@@ -661,92 +695,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             </Animated.View>
           </Pressable>
 
-          <View style={st.captionRow}>
-            <Text style={st.captionText} numberOfLines={1}>
-              {selectedEmotion
-                ? `Face: ${EMOTION_META[selectedEmotion].label}`
-                : stageCaption}
-            </Text>
-            {activeEmote && (
-              <TouchableOpacity
-                testID="style-store-stop-emote"
-                onPress={handleStopEmote}
-                style={st.stopEmoteChip}
-              >
-                <Text style={st.stopEmoteText}>Stop Emote</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={st.actionRow}>
-            <TouchableOpacity
-              testID="style-store-surprise"
-              onPress={handleSurpriseMe}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`}
-              style={st.surpriseBtn}
-            >
-              <Icon name="delapouite/rolling-dices" size={16} color={INK} noShadow />
-              <Text style={st.surpriseBtnText} numberOfLines={1}>
-                Surprise Me!
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              testID="style-store-reset"
-              onPress={handleReset}
-              disabled={resetDisabled}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`}
-              style={[st.resetBtn, resetDisabled && st.resetBtnDisabled]}
-            >
-              <Icon name="lorc/recycle" size={15} color={INK} noShadow />
-              <Text style={st.resetBtnText}>Reset</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={st.quickEmotionWrap}>
-            <Text style={st.quickEmotionLabel}>LIVE EMOTIONS</Text>
-            {quickEmotionStrip}
-          </View>
-        </View>
-      ) : (
-        <View style={[st.stageCard, st.stageCardCompact]} testID="style-store-hero-stage">
-          <View style={st.mobileStageTop}>
-            <Pressable
-              testID="style-store-hero-tap"
-              onPress={handleHeroTap}
-              accessibilityRole="button"
-              accessibilityLabel={`Tap ${activeCharacter.name} to react`}
-              style={[
-                st.stageSpotlight,
-                isUltraNarrow ? st.stageSpotlightUltraNarrow : st.stageSpotlightMobile,
-                Platform.OS === 'web' && { cursor: 'pointer' as any },
-              ]}
-            >
-              <View style={st.stageFloorHaloCompact} pointerEvents="none" />
-              <Animated.View style={stagePopStyle}>
-                <SkeletalRigRenderer
-                  character={activeCharacter}
-                  equipped={previewBare ? undefined : equipped}
-                  colorOverrides={previewBare ? undefined : colorOverrides}
-                  eyeStyle={activeEyeStyle}
-                  size={heroSize}
-                  emotion={heroEmotion}
-                  mood="idle"
-                  reaction={reaction}
-                  emote={activeEmote}
-                  emotePlayId={emotePlayId}
-                  animate={visible && appActive}
-                  showShadow
-                  testID="style-store-hero-rig"
-                />
-              </Animated.View>
-            </Pressable>
-
-            <View style={st.mobileStageSide}>
+          <View style={isWide ? st.wideStageControls : st.mobileStageSide}>
+            {!isWide && (
               <View style={st.stageHeaderRow}>
                 <Text style={st.stageCharNameCompact} numberOfLines={1}>
                   {activeCharacter.name}
@@ -757,52 +707,18 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   </Text>
                 </View>
               </View>
+            )}
 
-              <Text style={st.captionTextCompact} numberOfLines={2}>
+            <View style={isWide ? st.captionRow : undefined}>
+              <Text
+                style={isWide ? st.captionText : st.captionTextCompact}
+                numberOfLines={isWide || isCompactLandscape ? 1 : 2}
+              >
                 {selectedEmotion
                   ? `Face: ${EMOTION_META[selectedEmotion].label}`
                   : stageCaption}
               </Text>
-
-              <View style={st.actionRowCompact}>
-                <TouchableOpacity
-                  testID="style-store-surprise"
-                  onPress={handleSurpriseMe}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`}
-                  style={[
-                    st.surpriseBtn,
-                    st.surpriseBtnCompact,
-                    isUltraNarrow && st.compactBtnNarrow,
-                  ]}
-                >
-                  <Icon name="delapouite/rolling-dices" size={14} color={INK} noShadow />
-                  <Text style={st.surpriseBtnTextCompact} numberOfLines={1}>
-                    {isUltraNarrow ? 'Mix!' : 'Surprise!'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  testID="style-store-reset"
-                  onPress={handleReset}
-                  disabled={resetDisabled}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`}
-                  style={[
-                    st.resetBtn,
-                    st.resetBtnCompact,
-                    isUltraNarrow && st.compactBtnNarrow,
-                    resetDisabled && st.resetBtnDisabled,
-                  ]}
-                >
-                  <Icon name="lorc/recycle" size={14} color={INK} noShadow />
-                  <Text style={st.resetBtnTextCompact}>Reset</Text>
-                </TouchableOpacity>
-              </View>
-
-              {activeEmote && (
+              {isWide && activeEmote && (
                 <TouchableOpacity
                   testID="style-store-stop-emote"
                   onPress={handleStopEmote}
@@ -812,12 +728,71 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 </TouchableOpacity>
               )}
             </View>
-          </View>
 
-          <View style={st.quickEmotionWrapCompact}>{quickEmotionStrip}</View>
+            <View style={isWide ? st.actionRow : st.actionRowCompact}>
+              <TouchableOpacity
+                testID="style-store-surprise"
+                onPress={handleSurpriseMe}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`}
+                style={[
+                  st.surpriseBtn,
+                  !isWide && st.surpriseBtnCompact,
+                  !isWide && isUltraNarrow && st.compactBtnNarrow,
+                ]}
+              >
+                <Icon
+                  name="delapouite/rolling-dices"
+                  size={isWide ? 16 : 14}
+                  color={INK}
+                  noShadow
+                />
+                <Text
+                  style={isWide ? st.surpriseBtnText : st.surpriseBtnTextCompact}
+                  numberOfLines={1}
+                >
+                  {isWide ? 'Surprise Me!' : isUltraNarrow ? 'Mix!' : 'Surprise!'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="style-store-reset"
+                onPress={handleReset}
+                disabled={resetDisabled}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`}
+                style={[
+                  st.resetBtn,
+                  !isWide && st.resetBtnCompact,
+                  !isWide && isUltraNarrow && st.compactBtnNarrow,
+                  resetDisabled && st.resetBtnDisabled,
+                ]}
+              >
+                <Icon name="lorc/recycle" size={isWide ? 15 : 14} color={INK} noShadow />
+                <Text style={isWide ? st.resetBtnText : st.resetBtnTextCompact}>Reset</Text>
+              </TouchableOpacity>
+            </View>
+
+            {!isWide && activeEmote && (
+              <TouchableOpacity
+                testID="style-store-stop-emote"
+                onPress={handleStopEmote}
+                style={st.stopEmoteChip}
+              >
+                <Text style={st.stopEmoteText}>Stop Emote</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
-      )}
-    </View>
+
+        <View style={isWide ? st.quickEmotionWrap : st.quickEmotionWrapCompact}>
+          {isWide && <Text style={st.quickEmotionLabel}>LIVE EMOTIONS</Text>}
+          {quickEmotionStrip}
+        </View>
+      </View>
+    </ScrollView>
   );
 
   const catalogPanel = (
@@ -1262,11 +1237,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     </View>
   );
 
+  const padTop = Math.max(insets.top, 6);
+  const padBottom = Math.max(insets.bottom, 6);
+  const padLeft = Math.max(insets.left, 8);
+  const padRight = Math.max(insets.right, 8);
+  const availSheetH = Math.max(240, viewportH - padTop - padBottom - (isWide ? 16 : 0));
+
   return (
-    <Modal
+    <MotionModal
       visible={visible}
+      interactive={visible}
       transparent
-      animationType="fade"
       statusBarTranslucent
       onRequestClose={onClose}
     >
@@ -1274,8 +1255,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         style={[
           st.backdrop,
           {
-            paddingTop: Math.max(insets.top, 6),
-            paddingBottom: Math.max(insets.bottom, 6),
+            paddingTop: padTop,
+            paddingBottom: padBottom,
+            paddingLeft: padLeft,
+            paddingRight: padRight,
           },
         ]}
       >
@@ -1284,12 +1267,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           style={[
             st.sheet,
             isWide
-              ? { maxWidth: 1020, height: Math.min(viewportH - 28, 760) }
-              : { maxWidth: 560, height: Math.min(viewportH - 12, 860) },
+              ? { maxWidth: 1020, height: Math.min(availSheetH, 760) }
+              : isCompactLandscape
+                ? { maxWidth: 960, height: availSheetH }
+                : { maxWidth: 560, height: Math.min(availSheetH, 860) },
           ]}
         >
           {/* Storybook Store Header */}
-          <View style={[st.header, !isWide && st.headerCompact]}>
+          <View
+            style={[
+              st.header,
+              !isWide && st.headerCompact,
+              isCompactLandscape && st.headerCompactLandscape,
+            ]}
+          >
             <View style={[st.headerIconBox, !isWide && st.headerIconBoxCompact]}>
               <Icon name="delapouite/jester-hat" size={isWide ? 22 : 18} color={INK} noShadow />
             </View>
@@ -1302,11 +1293,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   <Text style={st.freeBannerText}>100% FREE</Text>
                 </View>
               </View>
-              <Text style={st.headerSubtitle}>
-                {isWide
-                  ? 'Every hat, shade, bandana, outfit, cape, eyes & emote unlocked for all 6 critters'
-                  : 'All looks, eyes & emotes free for all 6 critters'}
-              </Text>
+              {!isCompactLandscape && (
+                <Text style={st.headerSubtitle}>
+                  {isWide
+                    ? 'Every hat, shade, bandana, outfit, cape, eyes & emote unlocked for all 6 critters'
+                    : 'All looks, eyes & emotes free for all 6 critters'}
+                </Text>
+              )}
             </View>
             <TouchableOpacity
               testID="style-store-close"
@@ -1324,28 +1317,29 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Full-width 6-Character Switcher Strip on Desktop so all 6 critters show without clipping */}
+          {/* Full-width 6-Character Switcher Strip on Tall Desktop so all 6 critters show without clipping */}
           {isWide && (
             <View style={st.wideCharBar} testID="style-store-char-switcher">
               {characterPills}
             </View>
           )}
 
-          {/* Responsive Body: 2-Column Split on Desktop Web, Compact Stacked Locker on Mobile */}
-          {isWide ? (
-            <View style={st.wideBody}>
-              {heroPanel}
-              {catalogPanel}
-            </View>
-          ) : (
-            <View style={st.mobileBody}>
-              {heroPanel}
-              {catalogPanel}
-            </View>
-          )}
+          {/* Unified Responsive Body — keeps heroPanel & catalogPanel mounted across orientation flips */}
+          <View
+            style={
+              isWide
+                ? st.wideBody
+                : isCompactLandscape
+                  ? st.compactLandscapeBody
+                  : st.mobileBody
+            }
+          >
+            {heroPanel}
+            {catalogPanel}
+          </View>
         </View>
       </View>
-    </Modal>
+    </MotionModal>
   );
 };
 
@@ -1391,6 +1385,10 @@ const st = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
+  },
+  headerCompactLandscape: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
   },
   headerIconBox: {
     width: 38,
@@ -1485,6 +1483,13 @@ const st = StyleSheet.create({
     paddingTop: 8,
     minHeight: 0,
   },
+  compactLandscapeBody: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 8,
+    padding: 8,
+    minHeight: 0,
+  },
   mobileBody: {
     flex: 1,
     flexDirection: 'column',
@@ -1493,13 +1498,30 @@ const st = StyleSheet.create({
     minHeight: 0,
   },
   heroCol: {
-    gap: 6,
+    flexGrow: 0,
     flexShrink: 0,
+  },
+  heroColContent: {
+    gap: 6,
   },
   heroColWide: {
     width: 384,
-    gap: 8,
+    height: '100%',
+    flexGrow: 0,
     flexShrink: 0,
+  },
+  heroColWideContent: {
+    flexGrow: 1,
+    gap: 8,
+  },
+  heroColCompactLandscape: {
+    height: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  heroColCompactContent: {
+    gap: 5,
+    paddingBottom: 4,
   },
   charRowScroll: {
     flexGrow: 0,
@@ -1602,6 +1624,18 @@ const st = StyleSheet.create({
     gap: 5,
     borderBottomWidth: 4,
   },
+  stageCardCompactLandscape: {
+    padding: 6,
+    gap: 5,
+  },
+  wideStageBody: {
+    flex: 1,
+    gap: 8,
+    justifyContent: 'space-between',
+  },
+  wideStageControls: {
+    gap: 8,
+  },
   mobileStageTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1673,6 +1707,12 @@ const st = StyleSheet.create({
     flex: 1,
     minHeight: 248,
   },
+  stageSpotlightCompactLandscape: {
+    width: 92,
+    height: 92,
+    paddingVertical: 2,
+    flexShrink: 0,
+  },
   stageSpotlightMobile: {
     width: 110,
     height: 108,
@@ -1713,6 +1753,7 @@ const st = StyleSheet.create({
     color: COLORS.tealSurface,
   },
   captionTextCompact: {
+    flexShrink: 1,
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '800',

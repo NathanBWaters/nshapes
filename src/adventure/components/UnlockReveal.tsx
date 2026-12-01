@@ -236,12 +236,25 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const revealing = useRef(false);
   const soundPlayed = useRef(false);
+  const doneFired = useRef(false);
+  const advancedTo = useRef<number | null>(null);
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
   };
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)); };
-  useEffect(() => () => clearTimers(), []);
+  useEffect(() => () => {
+    clearTimers();
+    cancelAnimation(backdrop);
+    cancelAnimation(opened);
+    cancelAnimation(press);
+    cancelAnimation(turn);
+    cancelAnimation(face);
+    cancelAnimation(leave);
+    cancelAnimation(sink);
+    cancelAnimation(closing);
+    cancelAnimation(ring);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     clearTimers();
@@ -257,6 +270,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     leave.value = 1;
     revealing.current = false;
     soundPlayed.current = false;
+    doneFired.current = false;
+    advancedTo.current = null;
     backdrop.value = 0;
     backdrop.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP });
     opened.value = reduced ? 1 : 0;
@@ -370,7 +385,16 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     later(ACT_MS, () => setActing(true));
   };
 
+  const finishDone = () => {
+    if (doneFired.current) return;
+    doneFired.current = true;
+    clearTimers();
+    onDone();
+  };
+
   const goNext = (next: number) => {
+    if (advancedTo.current === next) return;
+    advancedTo.current = next;
     clearTimers();
     setRevealed(false);
     setActing(false);
@@ -392,7 +416,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     revealing.current = true;
     setExiting(true);
     sfx('unlock');
-    onDone();
+    finishDone();
   };
   const advance = () => {
     clearTimers();
@@ -406,7 +430,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         press.value = withTiming(0.6, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
         sink.value = withTiming(1, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
       }
-      backdrop.value = withDelay(LEAVE_MS, withTiming(0, { duration: REVEAL_EXIT_MS - LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => { if (f) runOnJS(onDone)(); }), KEEP);
+      backdrop.value = withDelay(
+        LEAVE_MS,
+        withTiming(0, { duration: REVEAL_EXIT_MS - LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => {
+          if (f) runOnJS(finishDone)();
+        }),
+        KEEP,
+      );
+      // Idempotent safety fallback in case orientation change or interruption cancels the Reanimated exit callback.
+      timers.current.push(setTimeout(finishDone, REVEAL_EXIT_MS + 80));
       return;
     }
     if (revealing.current) return;
@@ -414,10 +446,16 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     const next = i + 1;
     leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP });
     if (reduced) {
-      face.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.ui, reduceMotion: KEEP }, finished => { if (finished) runOnJS(goNext)(next); });
+      face.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.ui, reduceMotion: KEEP }, finished => {
+        if (finished) runOnJS(goNext)(next);
+      });
+      timers.current.push(setTimeout(() => goNext(next), LEAVE_MS + 80));
       return;
     }
-    turn.value = withTiming(0, { duration: TURN_MS, easing: EASE.impact }, finished => { if (finished) runOnJS(goNext)(next); });
+    turn.value = withTiming(0, { duration: TURN_MS, easing: EASE.impact }, finished => {
+      if (finished) runOnJS(goNext)(next);
+    });
+    timers.current.push(setTimeout(() => goNext(next), TURN_MS + 80));
   };
 
   const belt = equippedCharms(save);
@@ -507,10 +545,21 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         onConfirm={handlePrimaryConfirm}
         onCancel={handleCancelKey}
       />
-      <View testID="unlock-modal" pointerEvents={exiting ? 'none' : 'auto'} style={[st.overlay, { paddingTop: insets.top }]}>
+      <View
+        testID="unlock-modal"
+        pointerEvents={exiting ? 'none' : 'auto'}
+        style={[
+          st.overlay,
+          {
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <Animated.View style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} pointerEvents="none" />
         {unlocks.length > 1 && !exiting && (
-          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 6 }]}>
+          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 6, right: Math.max(insets.right, 14) }]}>
             <TouchableOpacity
               testID="unlock-claim-all"
               onPress={claimAll}

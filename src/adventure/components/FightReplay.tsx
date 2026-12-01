@@ -8,12 +8,13 @@
  *   inline plain-English explanation.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
 import Svg, { Rect, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
 import { COLORS } from '@/utils/colors';
 import { sfx } from '@/audio';
 import type { Card as CardType } from '@/types';
@@ -475,8 +476,18 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} testID="fight-replay">
-      <View style={[st.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
+    <MotionModal visible={visible} interactive={visible} transparent={false} onRequestClose={onClose} testID="fight-replay">
+      <View
+        style={[
+          st.root,
+          {
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <View style={st.header}>
           <View style={{ flex: 1 }}>
             <Text style={st.eyebrow}>FIGHT REPLAY · {data.sandbox ? 'PRACTICE' : data.levelId}</Text>
@@ -1163,7 +1174,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
         snapshot={highlightSnapshot}
         onClose={() => setHighlightIndex(null)}
       />
-    </Modal>
+    </MotionModal>
   );
 };
 

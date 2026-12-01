@@ -9,12 +9,13 @@
  * the board, and the fight clock stands still while it plays.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
 import Icon, { type IconName } from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
@@ -186,7 +187,7 @@ const STAGE = {
   min: 56,
   minMid: 66,
   wideH: 156,
-  wideFrom: 900,
+  wideFrom: 560,
   maxGuide: 142,
   maxSparse: 138,
   chromePx: 112,
@@ -1827,11 +1828,18 @@ const AdventureRun: React.FC<Props> = ({
       : boardSelectedCount === 0
         ? checksOfSet(lastSet, run.attributes, colorblind)
         : undefined);
-  // Responsive layout: on wide desktop/landscape viewports dock HUD in a clean left rail so the board gets full height
+  // Responsive layout: on landscape viewports (>= 560px wide) dock HUD in a left rail so the board gets full height
+  const { height: windowH } = useWindowDimensions();
+  const modalMaxH = Math.max(220, Math.round((stage.h > 0 ? stage.h : windowH) * 0.92) - 16);
   const isWide = stage.w >= STAGE.wideFrom && stage.w > stage.h;
+  const isShortLandscape = isWide && stage.h > 0 && stage.h < 540;
   const isShortPhone = !isWide && stage.h > 0 && stage.h <= 700;
   const hudPanelW = isWide
-    ? Math.min(390, Math.max(350, Math.round(stage.w * 0.305)))
+    ? stage.w < 760
+      ? Math.min(272, Math.max(236, Math.round(stage.w * 0.39)))
+      : stage.w < 980
+        ? Math.min(340, Math.max(280, Math.round(stage.w * 0.36)))
+        : Math.min(390, Math.max(350, Math.round(stage.w * 0.305)))
     : stage.w > 0
       ? stage.w
       : 375;
@@ -1843,7 +1851,9 @@ const AdventureRun: React.FC<Props> = ({
   const idealCardH = stage.w > 0 ? (Math.min(stage.w, 560) - 36) / 3 / 0.82 : 140;
   const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDamageHud ? 28 : 0) + (run.parry || run.surge ? 25 : 0);
   const stageH = isWide
-    ? STAGE.wideH
+    ? isShortLandscape
+      ? Math.min(STAGE.wideH, Math.max(68, Math.round(stage.h * 0.195)))
+      : STAGE.wideH
     : boardRows >= 5
       ? (isShortPhone ? STAGE.minShort : STAGE.min)
       : boardRows === 4
@@ -1859,7 +1869,7 @@ const AdventureRun: React.FC<Props> = ({
               )
             )
           : 96;
-  const roomyStage = isWide || stageH >= STAGE.roomy;
+  const roomyStage = (isWide && !isShortLandscape) || stageH >= STAGE.roomy;
   const compactStage = !roomyStage;
   const fighterSize = roomyStage
     ? Math.round(
@@ -1871,11 +1881,15 @@ const AdventureRun: React.FC<Props> = ({
           )
         )
       )
-    : Math.round(Math.max(40, Math.min(effectiveLevel.isBoss ? 44 : 50, stageH - 6)));
+    : isShortLandscape
+      ? Math.round(Math.max(36, Math.min(44, stageH - (run.hearts !== null ? 24 : 10))))
+      : Math.round(Math.max(40, Math.min(effectiveLevel.isBoss ? 44 : 50, stageH - 6)));
   // [UI-06] Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x).
   const baseFoeSize = roomyStage
     ? Math.round(Math.min(isWide ? 108 : 74, stageH - 18))
-    : Math.round(Math.max(40, Math.min(50, stageH - 6)));
+    : isShortLandscape
+      ? Math.round(Math.max(36, Math.min(46, stageH - 12)))
+      : Math.round(Math.max(40, Math.min(50, stageH - 6)));
   const foeSize = effectiveLevel.isBoss
     ? Math.max(
         Math.ceil(fighterSize * 1.4),
@@ -1922,6 +1936,7 @@ const AdventureRun: React.FC<Props> = ({
         kind={coachKind}
         tail={roomyStage ? 'down' : 'left'}
         compact={compactStage}
+        maxTextLines={isShortLandscape ? 3 : undefined}
         onPress={
           // A lesson stays up; anything else can be tapped away
           coachKind !== 'lesson' && coachKind !== 'rescue'
@@ -1946,15 +1961,17 @@ const AdventureRun: React.FC<Props> = ({
       kind="foe"
       tail={roomyStage ? 'down-right' : 'right'}
       compact={compactStage}
+      maxTextLines={isShortLandscape ? 3 : undefined}
       enterDelayMs={opening && !isRetry && taunting && effects ? 200 : 0}
     />
   ) : null;
 
-  // [OB-15] On wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
+  // [OB-15] On roomy wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
+  // On narrow short-landscape rails, show one bubble at a time so speech never squishes into a tall column.
   // Suppress StageBubble while a Spotlight Coach overlay is open to prevent stacked double-popups.
   const coachBubble = spotlightFrozen
     ? null
-    : isWide && fighterBubbleNode && foeBubbleNode
+    : isWide && !isShortLandscape && fighterBubbleNode && foeBubbleNode
       ? (
         <View style={st.dualSpeechRow} pointerEvents="box-none">
           <View style={st.dualSpeechHalf}>{fighterBubbleNode}</View>
@@ -2024,7 +2041,11 @@ const AdventureRun: React.FC<Props> = ({
   const beltReservedRightPx =
     useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? 116 : 0;
   const dualThreat = Boolean(run.parry && run.surge) && !isWide;
-  const boardMaxWidth = isWide ? Math.min(760, Math.max(480, Math.round((stage.h - 20) * 0.94))) : undefined;
+  const boardMaxWidth = isWide
+    ? isShortLandscape
+      ? Math.min(640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
+      : Math.min(760, Math.max(480, Math.round((stage.h - 20) * 0.94)))
+    : undefined;
   const handleSelectedCount = useCallback((c: number) => {
     setBoardSelectedCount(c);
     setSelectedCount(c);
@@ -2119,7 +2140,13 @@ const AdventureRun: React.FC<Props> = ({
   const parryBarNode = run.parry ? (
     <SpotlightTarget
       id="combat:parry-bar"
-      style={dualThreat ? { flex: 1.45, minWidth: 0 } : { flex: 1, minWidth: 0 }}
+      style={
+        isWide
+          ? st.threatRowSlot
+          : dualThreat
+            ? { flex: 1.45, minWidth: 0 }
+            : { flex: 1, minWidth: 0 }
+      }
     >
       {thumbZoneGuarded ? (
         <TouchableOpacity
@@ -2155,48 +2182,45 @@ const AdventureRun: React.FC<Props> = ({
   ) : null;
 
   const threatRail = (run.parry || run.surge) ? (
-    isWide ? (
-      <View style={st.threatRailStacked}>
-        {run.parry && (
-          <SpotlightTarget id="combat:parry-bar" style={st.threatRowSlot}>
-            <ParryIntentBar
-              parry={run.parry}
-              active={ticking}
-              counterAvailable={parryCounterAvailable}
-              effects={effects}
-              onPress={() => openHudInspect({ kind: 'foe' })}
-            />
-          </SpotlightTarget>
-        )}
-        {run.surge && (
-          <SpotlightTarget id="combat:surge-bar" style={st.threatRowSlot}>
-            <SurgeBar surge={run.surge} active={ticking} effects={effects} />
-          </SpotlightTarget>
-        )}
-      </View>
-    ) : (
-      <View style={st.threatRail}>
-        {parryBarNode}
-        {run.surge && (
-          <SpotlightTarget id="combat:surge-bar" style={dualThreat ? { flex: 1, minWidth: 0 } : { flex: 1, minWidth: 0 }}>
-            <SurgeBar surge={run.surge} active={ticking} compact={dualThreat} effects={effects} />
-          </SpotlightTarget>
-        )}
-      </View>
-    )
+    <View style={isWide ? st.threatRailStacked : st.threatRail}>
+      {parryBarNode}
+      {run.surge && (
+        <SpotlightTarget
+          id="combat:surge-bar"
+          style={isWide ? st.threatRowSlot : { flex: 1, minWidth: 0 }}
+        >
+          <SurgeBar surge={run.surge} active={ticking} compact={dualThreat} effects={effects} />
+        </SpotlightTarget>
+      )}
+    </View>
   ) : null;
 
   return (
     <AnchorsProvider value={anchors} quiet={!effects}>
     <Animated.View
-      style={[st.root, isWide && st.rootWide, { backgroundColor: biome.colors.sky, paddingTop: insets.top }, screenStyle]}
+      style={[
+        st.root,
+        isWide && st.rootWide,
+        {
+          backgroundColor: biome.colors.sky,
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+        screenStyle,
+      ]}
       onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       {/* What every anchor is measured against: the stage's own top-left corner */}
       <View ref={attachStageRootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
       {/* ── HUD ─────────────────────────────────────────── */}
       <View
-        style={[st.hud, (isShortPhone || compactBoardRows) && st.hudCompact, isWide && [st.hudWide, { width: hudPanelW }]]}
+        style={[
+          st.hud,
+          (isShortPhone || compactBoardRows) && st.hudCompact,
+          isWide && [st.hudWide, isShortLandscape && st.hudWideShort, { width: hudPanelW }],
+        ]}
         onLayout={e => setHudHeight(e.nativeEvent.layout.height)}
       >
         {/* Who you are fighting, inline Summit act/floor badge, and HP */}
@@ -2327,7 +2351,7 @@ const AdventureRun: React.FC<Props> = ({
           {roomyStage && coachBubble && <View style={st.stageSpeechOverlay} pointerEvents="box-none">{coachBubble}</View>}
           <View style={st.stageFloor}>
             <View style={coopSession ? st.stageHeroesGroup : undefined}>
-              <View style={[st.stageSide, compactStage && st.stageSideCompact]}>
+              <View style={[st.stageSide, compactStage && !isShortLandscape && st.stageSideCompact]}>
                 <Anchor name="fighter">
                   <View style={{ position: 'relative', width: fighterSize, height: fighterSize }}>
                     <FighterBuildAura
@@ -2356,7 +2380,13 @@ const AdventureRun: React.FC<Props> = ({
                 </Anchor>
                 {run.hearts !== null && run.maxHearts !== null ? (
                   <Anchor name="hearts">
-                    <Hearts hearts={run.hearts} max={run.maxHearts} compact={compactStage} showYouLabel={!coopSession} />
+                    <Hearts
+                      hearts={run.hearts}
+                      max={run.maxHearts}
+                      compact={compactStage}
+                      showYouLabel={!coopSession && !isShortLandscape}
+                      inlineCompact={compactStage && !isShortLandscape}
+                    />
                   </Anchor>
                 ) : !coopSession && roomyStage ? (
                   <View style={st.youTagPill} testID="run-player-you-tag">
@@ -2442,6 +2472,19 @@ const AdventureRun: React.FC<Props> = ({
           </View>
         </View>
 
+        {/* Scrollable lower HUD body in landscape left-rail (unified ScrollView prevents SpotlightTarget remounts on rotation) */}
+        <ScrollView
+          style={isWide ? st.hudWideScroll : st.hudPortraitBody}
+          contentContainerStyle={[
+            st.hudBodyContent,
+            (isShortPhone || compactBoardRows) && st.hudBodyCompact,
+            isWide && st.hudWideBodyContent,
+            isShortLandscape && st.hudShortLandscapeBodyContent,
+          ]}
+          scrollEnabled={isWide}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
         {/* Locked Zero-Orphan Resource & Belt Rails */}
         {useSingleSparseRow ? (
           <View style={st.sparseRow}>
@@ -2487,8 +2530,8 @@ const AdventureRun: React.FC<Props> = ({
         ) : (
           <>
             {hasResourceRow && (
-              <View style={st.resourceRow}>
-                <View style={st.resourceLeft}>
+              <View style={[st.resourceRow, isShortLandscape && st.resourceRowWrap]}>
+                <View style={[st.resourceLeft, isShortLandscape && st.resourceLeftWrap]}>
                   {run.movesLeft !== null && (secondsLeft === null ? <Anchor name="clock">{movesChip}</Anchor> : movesChip)}
                   {practice && (
                     <Anchor name="clock">
@@ -2541,7 +2584,7 @@ const AdventureRun: React.FC<Props> = ({
                     </Anchor>
                   )}
                 </View>
-                <View style={st.resourceRight}>
+                <View style={[st.resourceRight, isShortLandscape && st.resourceRightWrap]}>
                   {run.features.has('coins') && <Anchor name="coins"><CoinPill coins={run.coins} compact /></Anchor>}
                   {sacrificeUnlocked && (
                     <SpotlightTarget id="combat:sacrifice-btn">
@@ -2571,7 +2614,7 @@ const AdventureRun: React.FC<Props> = ({
                       <Text style={st.sacrificeText} numberOfLines={1}>
                         {sacrificeOnCooldown
                           ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED')
-                          : isWide
+                          : isWide && !isShortLandscape
                             ? 'SACRIFICE 1♥'
                             : 'SWAP 1♥'}
                       </Text>
@@ -2666,6 +2709,7 @@ const AdventureRun: React.FC<Props> = ({
               run={run}
               enabled={effects}
               wide={isWide}
+              compact={isWide && hudPanelW < 365}
               landSeq={leadLandSeq}
               impactMs={leadImpactMs}
               guardPress={thumbZoneGuarded}
@@ -2679,7 +2723,7 @@ const AdventureRun: React.FC<Props> = ({
 
         {/* Desktop landscape sidebar: Live Build Console fills lower sidebar cleanly (tap any weapon for canonical WeaponExplainer) */}
         {isWide && run.weapons.length > 0 && (
-          <View style={st.wideConsole}>
+          <View style={[st.wideConsole, !isShortLandscape && st.wideConsoleGrow, isShortLandscape && st.wideConsoleCompact]}>
             {run.weapons.length > 0 && (
               <View style={st.wideConsoleBlock}>
                 <Text style={st.wideConsoleEyebrow}>EQUIPPED WEAPONS ({run.weapons.length}) · TAP TO INSPECT</Text>
@@ -2708,6 +2752,7 @@ const AdventureRun: React.FC<Props> = ({
                         testID={`wide-weapon-${w.id}`}
                         style={[
                           st.wideWeaponRow,
+                          isShortLandscape && st.wideWeaponRowCompact,
                           evoAlmost && st.wideWeaponRowAlmost,
                           evoActive && st.wideWeaponRowEvolved,
                           evoCooldown && st.wideWeaponRowCooldown,
@@ -2780,12 +2825,13 @@ const AdventureRun: React.FC<Props> = ({
             )}
           </View>
         )}
+        </ScrollView>
       </View>
 
       {/* ── Board ───────────────────────────────────────── */}
       <View
         testID="run-board-wrap"
-        style={[st.boardWrap, isWide && st.boardWrapWide]}
+        style={[st.boardWrap, isWide && st.boardWrapWide, isShortLandscape && st.boardWrapShortLandscape]}
       >
         <View
           ref={anchors.ref('board')}
@@ -2944,23 +2990,57 @@ const AdventureRun: React.FC<Props> = ({
       {tip && !ended && (() => {
         const hudBottom = insets.top + hudHeight;
         const aboutHud = tip.anchor !== 'bottom';
+        const availBelowHud = stage.h > 0 ? stage.h - hudBottom - insets.bottom : 400;
+        const centerTip = isWide || (aboutHud && availBelowHud < 240);
+        const maxTipH = stage.h > 0 ? Math.max(180, stage.h - insets.top - insets.bottom - 24) : undefined;
         return (
           <>
             {/* dim everything except what the tip is pointing at */}
-            <View style={[st.tipDim, aboutHud ? { top: hudBottom, bottom: 0 } : { top: 0, height: hudBottom }]} />
-            <View style={[st.tipWrap, aboutHud ? { top: hudBottom + 2 } : { bottom: Math.max(insets.bottom, 12) + 8 }]} pointerEvents="box-none">
-              {aboutHud && <View style={st.tipArrow} />}
-              <View style={st.tipCard}>
+            <View
+              style={[
+                st.tipDim,
+                isWide
+                  ? aboutHud
+                    ? { top: 0, bottom: 0, left: hudPanelW, right: 0 }
+                    : { top: 0, bottom: 0, left: 0, width: hudPanelW }
+                  : centerTip
+                    ? { top: 0, bottom: 0 }
+                    : aboutHud
+                      ? { top: hudBottom, bottom: 0 }
+                      : { top: 0, height: hudBottom },
+              ]}
+            />
+            <View
+              style={[
+                st.tipWrap,
+                centerTip
+                  ? {
+                      top: insets.top + 8,
+                      bottom: Math.max(insets.bottom, 8),
+                      left: isWide && aboutHud ? hudPanelW : insets.left,
+                      right: insets.right,
+                      justifyContent: 'center',
+                    }
+                  : aboutHud
+                    ? { top: hudBottom + 2 }
+                    : { bottom: Math.max(insets.bottom, 12) + 8 },
+              ]}
+              pointerEvents="box-none"
+            >
+              {aboutHud && !centerTip && <View style={st.tipArrow} />}
+              <View style={[st.tipCard, maxTipH ? { maxHeight: maxTipH } : null]}>
                 <View style={st.tipRule} />
                 <View style={st.tipBody}>
-                  <View style={st.tipHead}>
-                    <View style={st.tipIcon}><Icon name={tip.icon} size={22} color={INK} /></View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={st.tipEyebrow}>{tip.label ?? 'Tip'}</Text>
-                      <Text style={st.tipTitle}>{tip.title}</Text>
+                  <ScrollView style={st.tipScroll} contentContainerStyle={st.tipScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+                    <View style={st.tipHead}>
+                      <View style={st.tipIcon}><Icon name={tip.icon} size={22} color={INK} /></View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={st.tipEyebrow}>{tip.label ?? 'Tip'}</Text>
+                        <Text style={st.tipTitle}>{tip.title}</Text>
+                      </View>
                     </View>
-                  </View>
-                  <Text style={st.tipText}>{tip.text}</Text>
+                    <Text style={st.tipText}>{tip.text}</Text>
+                  </ScrollView>
                   <TouchableOpacity testID="tip-ok" onPress={() => { sfx('click'); setTips(q => q.slice(1)); }} style={st.tipBtn} activeOpacity={0.85}>
                     <Text style={st.tipBtnText}>Got it</Text>
                   </TouchableOpacity>
@@ -3012,101 +3092,108 @@ const AdventureRun: React.FC<Props> = ({
         />
       )}
 
-      <Modal visible={paused && !settingsOpen} transparent animationType="fade" onRequestClose={() => setPaused(false)}>
+      <MotionModal
+        visible={paused && !settingsOpen}
+        interactive={paused && !settingsOpen}
+        transparent
+        onRequestClose={() => setPaused(false)}
+      >
         <View style={st.overlay}>
           <TouchableOpacity testID="pause-backdrop" style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setPaused(false)} accessibilityLabel="Resume fight" />
-          <PopIn style={st.panel}>
+          <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
             <Text style={st.panelTitle}>PAUSED</Text>
             <Text style={[st.panelSub, { fontSize: scaleText(14, textScale) }]}>
               {chrome?.pauseSubtitle ?? `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`}
             </Text>
-            {/* [UI-13]/[UI-03] Fight stats moved out of active play into Pause summary with registered Icon */}
-            {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
-              <View style={st.pauseStatsRow} testID="pause-battle-summary">
-                <View style={st.pauseStatPill} testID="pause-total-damage">
-                  <Icon name="lorc/crossed-swords" size={14} color={INK} />
-                  <Text style={st.pauseStatText}>{run.totalDamage} damage</Text>
-                </View>
-                {run.biggestHit > 0 && (
-                  <View style={st.pauseStatPill} testID="pause-biggest-hit">
-                    <Text style={st.pauseStatText}>best hit {run.biggestHit}</Text>
+            <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+              {/* [UI-13]/[UI-03] Fight stats moved out of active play into Pause summary with registered Icon */}
+              {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
+                <View style={st.pauseStatsRow} testID="pause-battle-summary">
+                  <View style={st.pauseStatPill} testID="pause-total-damage">
+                    <Icon name="lorc/crossed-swords" size={14} color={INK} />
+                    <Text style={st.pauseStatText}>{run.totalDamage} damage</Text>
                   </View>
-                )}
-                <View style={st.pauseStatPill}>
-                  <Text style={st.pauseStatText}>{run.matches} Sets</Text>
+                  {run.biggestHit > 0 && (
+                    <View style={st.pauseStatPill} testID="pause-biggest-hit">
+                      <Text style={st.pauseStatText}>best hit {run.biggestHit}</Text>
+                    </View>
+                  )}
+                  <View style={st.pauseStatPill}>
+                    <Text style={st.pauseStatText}>{run.matches} Sets</Text>
+                  </View>
                 </View>
-              </View>
-            )}
-            {run.weapons.length > 0 && (
-              <View style={st.gearRow}>
-                {run.weapons.map((w, i) => {
-                  const wLv = run.weaponBuilds[w.id]?.level ?? 1;
-                  return (
-                    <TouchableOpacity
-                      key={i}
-                      style={st.gearChip}
-                      onPress={() => { setPaused(false); openWeaponInspect(w); }}
-                      activeOpacity={0.75}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Inspect ${w.name}`}
-                    >
-                      <WeaponAvatar weapon={w} size={20} />
-                      <Text style={st.gearText} numberOfLines={1}>{w.name}{weaponLevelSuffix(wLv)}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
-            <Btn label="Resume" onPress={() => setPaused(false)} />
-            <Btn
-              testID="pause-spotlight-guide"
-              small
-              variant="secondary"
-              icon="lorc/light-bulb"
-              label="Explain what’s on screen"
-              onPress={() => {
-                setPaused(false);
-                replayRelevantCombatGuide();
-              }}
-            />
-            {/* [UI-21] 1-tap Music / SFX / Haptics + All Settings without leaving the fight */}
-            <PauseAudioPills onOpenAllSettings={() => setSettingsOpen(true)} />
-            {onToggleEffects && (
+              )}
+              {run.weapons.length > 0 && (
+                <View style={st.gearRow}>
+                  {run.weapons.map((w, i) => {
+                    const wLv = run.weaponBuilds[w.id]?.level ?? 1;
+                    return (
+                      <TouchableOpacity
+                        key={i}
+                        style={st.gearChip}
+                        onPress={() => { setPaused(false); openWeaponInspect(w); }}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Inspect ${w.name}`}
+                      >
+                        <WeaponAvatar weapon={w} size={20} />
+                        <Text style={st.gearText} numberOfLines={1}>{w.name}{weaponLevelSuffix(wLv)}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
               <Btn
-                testID="toggle-effects"
+                testID="pause-spotlight-guide"
                 small
                 variant="secondary"
-                label={effects ? 'Effects: on' : 'Effects: off'}
-                onPress={onToggleEffects}
+                icon="lorc/light-bulb"
+                label="Explain what’s on screen"
+                onPress={() => {
+                  setPaused(false);
+                  replayRelevantCombatGuide();
+                }}
               />
-            )}
-            {chrome?.allowRestart !== false && (
-              <Btn label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />
-            )}
-            {practice ? (
-              <>
-                <Btn testID="pause-done" label="Done practicing" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
-                <Text style={st.panelHint}>Practice only: nothing here is banked, and nothing is lost.</Text>
-              </>
-            ) : (
-              <>
-                <Btn label={chrome?.quitLabel ?? 'Retreat to map'} variant="secondary" onPress={() => { setPaused(false); music.stop(); onQuit(runRef.current, recordingOf()); }} />
+              {/* [UI-21] 1-tap Music / SFX / Haptics + All Settings without leaving the fight */}
+              <PauseAudioPills onOpenAllSettings={() => setSettingsOpen(true)} />
+              {onToggleEffects && (
+                <Btn
+                  testID="toggle-effects"
+                  small
+                  variant="secondary"
+                  label={effects ? 'Effects: on' : 'Effects: off'}
+                  onPress={onToggleEffects}
+                />
+              )}
+              {chrome?.allowRestart !== false && (
+                <Btn label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />
+              )}
+              {practice ? (
+                <>
+                  <Btn testID="pause-done" label="Done practicing" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
+                  <Text style={st.panelHint}>Practice only: nothing here is banked, and nothing is lost.</Text>
+                </>
+              ) : (
+                <>
+                  <Btn testID="pause-retreat" label={chrome?.quitLabel ?? 'Retreat to map'} variant="secondary" onPress={() => { setPaused(false); music.stop(); onQuit(runRef.current, recordingOf()); }} />
+                  <Text style={st.panelHint}>
+                    {chrome?.quitHint ??
+                      (startSave.coinsUnlocked
+                        ? 'Retreating forfeits this attempt (if you made 5+ Sets, you keep 50% of coins earned this fight).'
+                        : 'Retreating forfeits this attempt.')}
+                  </Text>
+                </>
+              )}
+              {onToggleEffects && (
                 <Text style={st.panelHint}>
-                  {chrome?.quitHint ??
-                    (startSave.coinsUnlocked
-                      ? 'Retreating forfeits this attempt (if you made 5+ Sets, you keep 50% of coins earned this fight).'
-                      : 'Retreating forfeits this attempt.')}
+                  {effects ? 'Effects on: the clock waits while they play.' : 'Effects off: numbers only, and the clock never waits.'}
                 </Text>
-              </>
-            )}
-            {onToggleEffects && (
-              <Text style={st.panelHint}>
-                {effects ? 'Effects on: the clock waits while they play.' : 'Effects off: numbers only, and the clock never waits.'}
-              </Text>
-            )}
+              )}
+            </ScrollView>
+            <Btn testID="pause-resume" label="Resume" onPress={() => setPaused(false)} />
           </PopIn>
         </View>
-      </Modal>
+      </MotionModal>
 
       {/* [UI-21] Global SettingsSheet from Pause → All Settings; closing it returns to Pause (the fight waits) */}
       {settingsOpen && (
@@ -3120,38 +3207,40 @@ const AdventureRun: React.FC<Props> = ({
       )}
 
       {/* A weapon from the belt, explained (the fight waits; 1-tap dimmed backdrop dismiss per [UI-15]) */}
-      <Modal visible={!!inspect} transparent animationType="fade" onRequestClose={() => setInspect(null)}>
+      <MotionModal visible={!!inspect} interactive={!!inspect} transparent onRequestClose={() => setInspect(null)}>
         <View style={st.overlay} testID="weapon-inspect-modal">
           <TouchableOpacity testID="inspect-backdrop" style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setInspect(null)} accessibilityLabel="Close weapon details" />
-          <PopIn style={[st.panel, { padding: 12 }]}>
-            {inspect && (() => {
-              const liveWeapon = run.weapons.find(w => w.id === inspect.id) ?? inspect;
-              return (
-                <WeaponExplainer
-                  weapon={liveWeapon}
-                  build={run.weaponBuilds[inspect.id]}
-                  growth={run.growth}
-                  counter={counterForWeapon(liveWeapon, enemyCounters)}
-                  evolutionMode="live"
-                  liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
-                  equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
-                  unlockedEvolutionIds={run.unlockedWeaponEvolutions}
-                  beltSynergyIds={beltSynergyAttrSet(beltWeaponIds, liveWeapon.id)}
-                  evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}
-                  defaultOpen
-                />
-              );
-            })()}
-            {showInspectGuardTip && (
-              <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
-                <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-                <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Set.</Text>
-              </View>
-            )}
+          <PopIn style={[st.panel, { padding: 12, maxHeight: modalMaxH }]}>
+            <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+              {inspect && (() => {
+                const liveWeapon = run.weapons.find(w => w.id === inspect.id) ?? inspect;
+                return (
+                  <WeaponExplainer
+                    weapon={liveWeapon}
+                    build={run.weaponBuilds[inspect.id]}
+                    growth={run.growth}
+                    counter={counterForWeapon(liveWeapon, enemyCounters)}
+                    evolutionMode="live"
+                    liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
+                    equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
+                    unlockedEvolutionIds={run.unlockedWeaponEvolutions}
+                    beltSynergyIds={beltSynergyAttrSet(beltWeaponIds, liveWeapon.id)}
+                    evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}
+                    defaultOpen
+                  />
+                );
+              })()}
+              {showInspectGuardTip && (
+                <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
+                  <Icon name="lorc/light-bulb" size={14} color="#92400E" />
+                  <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Set.</Text>
+                </View>
+              )}
+            </ScrollView>
             <Btn testID="inspect-close" label="Back to the fight" onPress={() => setInspect(null)} />
           </PopIn>
         </View>
-      </Modal>
+      </MotionModal>
 
       {/* [TP-11] Dev-only live fight tuning drawer */}
       {isDevBuild && (
@@ -3573,15 +3662,25 @@ const SurgeGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, e
 };
 
 /** Your hearts, under your fighter on a roomy stage or beside them on a compact stage. */
-const Hearts: React.FC<{ hearts: number; max: number; compact?: boolean; showYouLabel?: boolean }> = ({
+const Hearts: React.FC<{
+  hearts: number;
+  max: number;
+  compact?: boolean;
+  showYouLabel?: boolean;
+  inlineCompact?: boolean;
+}> = ({
   hearts,
   max,
   compact = false,
   showYouLabel = false,
+  inlineCompact = compact,
 }) => {
   if (max > 5 || (compact && max > 3)) {
     return (
-      <View style={[st.heartsPill, compact && st.heartsPillCompact]} accessibilityLabel={`Your hearts: ${hearts} of ${max}`}>
+      <View
+        style={[st.heartsPill, compact && st.heartsPillCompact, inlineCompact && st.heartsPillInline]}
+        accessibilityLabel={`Your hearts: ${hearts} of ${max}`}
+      >
         {showYouLabel && <Text style={st.heartsYouTag}>YOU</Text>}
         <Heart size={compact ? 11 : 13} />
         <Text style={[st.heartsText, compact && st.heartsTextCompact]}>{hearts}/{max}</Text>
@@ -3589,7 +3688,10 @@ const Hearts: React.FC<{ hearts: number; max: number; compact?: boolean; showYou
     );
   }
   return (
-    <View style={[st.heartsPill, compact && st.heartsPillCompact]} accessibilityLabel={`Your hearts: ${hearts} of ${max}`}>
+    <View
+      style={[st.heartsPill, compact && st.heartsPillCompact, inlineCompact && st.heartsPillInline]}
+      accessibilityLabel={`Your hearts: ${hearts} of ${max}`}
+    >
       {showYouLabel && <Text style={st.heartsYouTag}>YOU</Text>}
       {Array.from({ length: max }).map((_, i) => (
         <Heart key={i} size={compact ? 11 : 13} filled={i < hearts} />
@@ -3612,31 +3714,36 @@ const WeaponPick: React.FC<{ title: string; subtitle: string; options: Weapon[];
     }
   }, []);
 
+  const { height: windowH } = useWindowDimensions();
+  const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
+
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onSkip}>
+    <MotionModal visible interactive transparent onRequestClose={onSkip}>
       <View style={st.overlay}>
-        <SpotlightTarget id="combat:levelup-modal" style={{ width: '100%', maxWidth: 420 }}>
-        <PopIn style={st.panel}>
+        <SpotlightTarget id="combat:levelup-modal" style={st.modalTargetWrap}>
+        <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
           <Eyebrow text={title} />
           <Text style={st.panelSub}>{subtitle}</Text>
-          {options.map((w, i) => {
-            const level = weaponBuilds?.[w.id]?.level ?? 1;
-            return (
-              <WeaponOfferRow
-                key={`${w.id}-${i}`}
-                testID={`pick-${i}`}
-                weapon={w}
-                level={level}
-                onPress={() => onPick(w)}
-              />
-            );
-          })}
+          <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+            {options.map((w, i) => {
+              const level = weaponBuilds?.[w.id]?.level ?? 1;
+              return (
+                <WeaponOfferRow
+                  key={`${w.id}-${i}`}
+                  testID={`pick-${i}`}
+                  weapon={w}
+                  level={level}
+                  onPress={() => onPick(w)}
+                />
+              );
+            })}
+          </ScrollView>
           <Btn label="Skip" variant="ghost" small onPress={onSkip} />
         </PopIn>
         </SpotlightTarget>
       </View>
       <SpotlightPortalHost />
-    </Modal>
+    </MotionModal>
   );
 };
 
@@ -3645,18 +3752,24 @@ const Intermission: React.FC<{ run: RunState; dispatch: (a: RunAction) => void; 
   const next = run.level.foes[run.wave + 1];
   const nextDisplay = next ? foeDisplay(next) : null;
   const [tapTriggers, setTapTriggers] = useState<Record<number, number>>({});
+  const { height: windowH } = useWindowDimensions();
+  const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
+  const advanceNextWave = () => {
+    band.cue('tap');
+    dispatch({ type: 'NEXT_WAVE' });
+  };
   return (
-    <Modal visible transparent animationType="fade">
+    <MotionModal visible interactive transparent onRequestClose={advanceNextWave}>
       <View style={st.overlay}>
-        <SpotlightTarget id="combat:midfight-shop" enabled={hasShop} style={{ width: '100%', maxWidth: 420 }}>
-        <PopIn style={st.panel}>
+        <SpotlightTarget id="combat:midfight-shop" enabled={hasShop} style={st.modalTargetWrap}>
+        <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
           <Eyebrow text={`Wave ${run.wave + 1} cleared!`} color="#9BE3D8" />
           <Text style={st.panelTitle}>{hasShop ? 'SHOP' : 'Catch your breath'}</Text>
           {hasShop && (
             <>
               <Text style={st.panelSub}>Buy gear for this fight, or bank every coin for Camp.</Text>
               <CoinPill coins={run.coins} style={{ alignSelf: 'center' }} />
-              <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ gap: 8 }}>
+              <ScrollView style={st.panelScroll} contentContainerStyle={{ gap: 8 }} bounces={false} showsVerticalScrollIndicator={false}>
                 {run.shopOptions.map((w, i) => {
                   const price = shopPrice(w);
                   const afford = run.coins >= price;
@@ -3692,12 +3805,12 @@ const Intermission: React.FC<{ run: RunState; dispatch: (a: RunAction) => void; 
               <Text style={st.panelSub}>Next: {nextDisplay.name} · {next.hp} HP</Text>
             </View>
           )}
-          <Btn testID="next-wave" label="Next wave" icon="lorc/crossed-swords" onPress={() => { band.cue('tap'); dispatch({ type: 'NEXT_WAVE' }); }} />
+          <Btn testID="next-wave" label="Next wave" icon="lorc/crossed-swords" onPress={advanceNextWave} />
         </PopIn>
         </SpotlightTarget>
       </View>
       <SpotlightPortalHost />
-    </Modal>
+    </MotionModal>
   );
 };
 
@@ -3706,7 +3819,14 @@ const st = StyleSheet.create({
   rootWide: { flexDirection: 'row' },
   hud: { backgroundColor: COLORS.canvasWhite, borderBottomWidth: 2, borderBottomColor: INK, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 3, gap: 3.5, zIndex: 20 },
   hudCompact: { paddingTop: 3, paddingBottom: 2, gap: 2.5 },
-  hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: INK, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start' },
+  hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: INK, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start', minHeight: 0, overflow: 'hidden' },
+  hudWideShort: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 6, gap: 5 },
+  hudPortraitBody: { flexGrow: 0, flexShrink: 0, overflow: 'visible' },
+  hudWideScroll: { flex: 1, minHeight: 0 },
+  hudBodyContent: { gap: 3.5 },
+  hudBodyCompact: { gap: 2.5 },
+  hudWideBodyContent: { gap: 7, flexGrow: 1 },
+  hudShortLandscapeBodyContent: { gap: 4 },
   hudTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   foeNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   foeHpTag: { marginLeft: 'auto', flexShrink: 1, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: '#991B1B', backgroundColor: '#FEE2E2', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' },
@@ -3744,7 +3864,8 @@ const st = StyleSheet.create({
   pauseBtn: { width: 36, height: 36, borderRadius: 8, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
   pauseText: { fontWeight: '900', fontSize: 13, color: INK, letterSpacing: -1 },
   heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5.5, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
-  heartsPillCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5, marginBottom: 3, marginLeft: 2 },
+  heartsPillCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5 },
+  heartsPillInline: { marginBottom: 3, marginLeft: 2 },
   heartsYouTag: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5, color: COLORS.tealSurface, marginRight: 2 },
   youTagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: '#FFFBEB' },
   youTagText: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.7, color: COLORS.tealSurface },
@@ -3774,8 +3895,11 @@ const st = StyleSheet.create({
   openingLayer: { ...StyleSheet.absoluteFillObject, zIndex: 245 },
   sparseRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'nowrap' },
   resourceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  resourceRowWrap: { flexWrap: 'wrap', rowGap: 3 },
   resourceLeft: { flexDirection: 'row', alignItems: 'center', gap: 3.5, flex: 1, minWidth: 0, flexWrap: 'nowrap' },
+  resourceLeftWrap: { flexGrow: 0, flexShrink: 1, flexWrap: 'wrap', rowGap: 3 },
   resourceRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
+  resourceRightWrap: { marginLeft: 'auto', flexWrap: 'wrap', rowGap: 3 },
   beltDockRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   beltDockRowWrap: { flexWrap: 'wrap', justifyContent: 'flex-start', rowGap: 3 },
   inlineSynergyDock: { flex: 1, minWidth: 120, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 3.5 },
@@ -3807,11 +3931,14 @@ const st = StyleSheet.create({
   threatRail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   threatRailStacked: { flexDirection: 'column', gap: 5 },
   threatRowSlot: { flexDirection: 'row', width: '100%' },
-  wideConsole: { flex: 1, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, gap: 10 },
+  wideConsole: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, gap: 10 },
+  wideConsoleGrow: { flex: 1 },
+  wideConsoleCompact: { flexShrink: 0, padding: 6, gap: 6 },
   wideConsoleBlock: { gap: 5 },
   wideConsoleEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: TONE.spent },
   wideWeaponGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   wideWeaponRow: { width: '48.5%', flexDirection: 'column', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 7, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 5, minHeight: 38 },
+  wideWeaponRowCompact: { paddingHorizontal: 5, paddingVertical: 3.5, minHeight: 30, gap: 2.5 },
   wideWeaponRowAlmost: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   wideWeaponRowEvolved: { backgroundColor: COLORS.actionYellow, borderColor: INK },
   wideWeaponRowCooldown: { backgroundColor: '#E5E7EB', borderColor: '#9CA3AF' },
@@ -3829,9 +3956,10 @@ const st = StyleSheet.create({
   wideEvoTrack: { height: 3, borderRadius: 1.5, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden' },
   wideEvoFill: { width: '100%', height: '100%', borderRadius: 1.5, transformOrigin: 'left center' },
   // [UI-15] 8px non-interactive dead-zone buffer below st.hud on mobile portrait + top clip on boardInner
-  boardWrap: { flex: 1, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
+  boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
   boardWrapWide: { padding: 12, alignItems: 'center', justifyContent: 'center' },
-  boardInner: { flex: 1, width: '100%', position: 'relative' },
+  boardWrapShortLandscape: { padding: 6 },
+  boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
   boardInnerPortraitClip: { overflow: 'hidden' },
   surgeBar: { flex: 1, minWidth: 0, minHeight: 22, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: TONE.surgePale, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 1, gap: 4 },
   surgeBarCompact: { flex: 1, paddingHorizontal: 6 },
@@ -3846,9 +3974,11 @@ const st = StyleSheet.create({
   tipDim: { position: 'absolute', left: 0, right: 0, zIndex: 299, backgroundColor: 'rgba(10,10,10,0.5)' },
   tipWrap: { position: 'absolute', left: 0, right: 0, zIndex: 300, alignItems: 'center', paddingHorizontal: 12 },
   tipArrow: { width: 18, height: 18, backgroundColor: COLORS.actionYellow, transform: [{ rotate: '45deg' }], marginBottom: -11, alignSelf: 'flex-start', marginLeft: 70 },
-  tipCard: { width: '100%', maxWidth: 460, backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1, borderColor: DARK.goldEdge(0.4), overflow: 'hidden' },
+  tipCard: { width: '100%', maxWidth: 460, backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1, borderColor: DARK.goldEdge(0.4), overflow: 'hidden', flexShrink: 1 },
   tipRule: { height: 4, backgroundColor: COLORS.actionYellow },
-  tipBody: { padding: 16, gap: 12 },
+  tipBody: { padding: 16, gap: 12, flexShrink: 1 },
+  tipScroll: { flexShrink: 1, minHeight: 0 },
+  tipScrollContent: { gap: 10 },
   tipHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tipIcon: { width: 42, height: 42, borderRadius: 10, backgroundColor: COLORS.actionYellow, alignItems: 'center', justifyContent: 'center' },
   tipEyebrow: { color: COLORS.actionYellow, fontWeight: '800', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
@@ -3856,8 +3986,11 @@ const st = StyleSheet.create({
   tipText: { color: DARK.text, fontSize: 16, lineHeight: 23 },
   tipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
   tipBtnText: { color: INK, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase' },
-  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  panel: { width: '100%', maxWidth: 420, backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: 18, gap: 10 },
+  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  modalTargetWrap: { width: '100%', maxWidth: 420, maxHeight: '92%', flexShrink: 1 },
+  panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: 16, gap: 10, overflow: 'hidden' },
+  panelScroll: { flexShrink: 1, minHeight: 0 },
+  panelScrollContent: { gap: 10 },
   panelTitle: { fontSize: 24, fontWeight: '900', color: INK, textAlign: 'center' },
   panelSub: { fontSize: 14, color: INK, textAlign: 'center', opacity: 0.85 },
   panelHint: { fontSize: 12, color: INK, opacity: 0.65, textAlign: 'center' },

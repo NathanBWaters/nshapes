@@ -709,6 +709,8 @@ interface Props {
   enabled: boolean;
   /** Desktop landscape sidebar: adjusts touch hitSlop for non-thumb-zone placement */
   wide?: boolean;
+  /** Compact narrow-rail mode (mobile/tablet landscape sidebar): prevents equation vs `?` overlap */
+  compact?: boolean;
   /** [FX-23] Incremented by AdventureRun on every lead `Beat.onLand` to fire the final TOTAL slam on exact impact */
   landSeq?: number;
   /** [FX-23] Planned flight + slip duration (ms) for distributing tally steps up to impact */
@@ -770,6 +772,7 @@ const MultiplierIgnition: React.FC<Props> = ({
   run,
   enabled,
   wide = false,
+  compact = false,
   landSeq,
   impactMs = FX_TIMING.flightMs,
   guardPress = false,
@@ -913,7 +916,7 @@ const MultiplierIgnition: React.FC<Props> = ({
   const bonusAnim = useAnimatedStyle(() => ({ transform: [{ scale: bonusScale.value }] }));
   const totalAnim = useAnimatedStyle(() => ({ transform: [{ scale: totalScale.value }] }));
   /** Where the equation row sits inside the bar, so the `?` dot can float over its reserved slot */
-  const [eqRowBox, setEqRowBox] = useState<{ x: number; y: number; h: number } | null>(null);
+  const [eqRowBox, setEqRowBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   // If neither an ignition nor a live run is present, nothing to render
   if (!breakdown && !primed) return null;
@@ -939,7 +942,12 @@ const MultiplierIgnition: React.FC<Props> = ({
   const isNuclear = animate && phase === 'settled' && heatTier >= 3;
   const flamesActive = isBlazing && appActive;
 
-  const tagText = !showingSet ? 'NEXT HIT' : phase === 'tally' ? 'HIT' : 'LAST HIT';
+  const isCompactBar = compact || (eqRowBox !== null && eqRowBox.w > 0 && eqRowBox.w < 376);
+  const isUltraCompactBar = eqRowBox !== null && eqRowBox.w > 0 && eqRowBox.w < 268;
+  const tagText = isCompactBar
+    ? (!showingSet ? 'NEXT' : phase === 'tally' ? 'HIT' : 'LAST')
+    : (!showingSet ? 'NEXT HIT' : phase === 'tally' ? 'HIT' : 'LAST HIT');
+  const totalUnitText = isCompactBar ? 'dmg' : 'damage';
   const hasFinalBonus = showingSet && !!breakdown && breakdown.finalBonus > 0;
   const pillValFont = { fontSize: scaleText(11.5, textScale) };
   const totalFont = { fontSize: scaleText(12.5, textScale) };
@@ -953,32 +961,39 @@ const MultiplierIgnition: React.FC<Props> = ({
 
   const eqRowContent = (
     <View
-      style={st.eqRow}
-      onLayout={
-        onPress
-          ? e => {
-              const { x, y, height } = e.nativeEvent.layout;
-              setEqRowBox(prev => (prev && prev.x === x && prev.y === y && prev.h === height ? prev : { x, y, h: height }));
-            }
-          : undefined
-      }
+      style={[st.eqRow, isCompactBar && st.eqRowCompact]}
+      onLayout={e => {
+        const { x, y, width, height } = e.nativeEvent.layout;
+        setEqRowBox(prev =>
+          prev && prev.x === x && prev.y === y && prev.w === width && prev.h === height
+            ? prev
+            : { x, y, w: width, h: height }
+        );
+      }}
     >
-      <View style={[st.tagPill, phase === 'tally' && st.tagPillLive, showingSet && phase === 'settled' && st.tagPillLast]}>
+      <View
+        style={[
+          st.tagPill,
+          isCompactBar && st.tagPillCompact,
+          phase === 'tally' && st.tagPillLive,
+          showingSet && phase === 'settled' && st.tagPillLast,
+        ]}
+      >
         <Text style={[st.tagText, phase === 'tally' && st.tagTextLive, showingSet && phase === 'settled' && st.tagTextLast]} numberOfLines={1}>
           {tagText}
         </Text>
       </View>
 
-      <View style={st.eqMath}>
-        <Animated.View style={[st.basePill, baseAnim]} testID="score-base-pill">
-          <Text style={st.pillCap}>BASE</Text>
+      <View style={[st.eqMath, isCompactBar && st.eqMathCompact]}>
+        <Animated.View style={[st.basePill, isCompactBar && st.pillCompact, baseAnim]} testID="score-base-pill">
+          {!isUltraCompactBar && <Text style={st.pillCap}>BASE</Text>}
           <Text style={[st.pillVal, pillValFont]} numberOfLines={1}>{fmt(shownBase)}</Text>
         </Animated.View>
 
         <Text style={st.op}>×</Text>
 
-        <Animated.View style={[st.multPill, shownMult > 1.01 && st.multPillHot, multAnim]} testID="score-mult-pill">
-          <Text style={st.pillCap}>MULT</Text>
+        <Animated.View style={[st.multPill, isCompactBar && st.pillCompact, shownMult > 1.01 && st.multPillHot, multAnim]} testID="score-mult-pill">
+          {!isUltraCompactBar && <Text style={st.pillCap}>MULT</Text>}
           <Text style={[st.pillVal, pillValFont]} numberOfLines={1}>{fmt(shownMult)}×</Text>
         </Animated.View>
 
@@ -986,7 +1001,7 @@ const MultiplierIgnition: React.FC<Props> = ({
           <>
             <Text style={[st.op, shownBonus <= 0 && { opacity: 0.3 }]}>+</Text>
             <Animated.View
-              style={[st.bonusPill, shownBonus <= 0 && { opacity: 0.3 }, bonusAnim]}
+              style={[st.bonusPill, isCompactBar && st.pillCompact, shownBonus <= 0 && { opacity: 0.3 }, bonusAnim]}
               testID="score-bonus-pill"
             >
               <Text style={[st.pillVal, pillValFont]} numberOfLines={1}>{fmt(shownBonus)}</Text>
@@ -1007,6 +1022,7 @@ const MultiplierIgnition: React.FC<Props> = ({
           <View
             style={[
               st.totalBadge,
+              isCompactBar && st.totalBadgeCompact,
               showingSet && heatTier === 1 && st.totalHot,
               showingSet && heatTier === 2 && st.totalBlazing,
               showingSet && heatTier === 3 && st.totalNuclear,
@@ -1027,7 +1043,7 @@ const MultiplierIgnition: React.FC<Props> = ({
               ]}
               numberOfLines={1}
             >
-              damage
+              {totalUnitText}
             </Text>
           </View>
         </Animated.View>
@@ -1035,7 +1051,7 @@ const MultiplierIgnition: React.FC<Props> = ({
 
       {/* Reserved slot for the `?` dot: the real button floats over it as a SIBLING of the bar button
           (a button inside a button is invalid HTML and React-DOM errors on it) */}
-      <View style={{ width: 20 }} />
+      <View style={st.infoSpacer} />
     </View>
   );
 
@@ -1043,6 +1059,7 @@ const MultiplierIgnition: React.FC<Props> = ({
     <View
       style={[
         st.bar,
+        isCompactBar && st.barCompact,
         showingSet && heatTier === 1 && st.barHot,
         showingSet && heatTier === 2 && st.barBlazing,
         showingSet && heatTier === 3 && st.barNuclear,
@@ -1118,6 +1135,9 @@ const st = StyleSheet.create({
     paddingVertical: 2,
     overflow: 'hidden',
   },
+  barCompact: {
+    paddingHorizontal: 4,
+  },
   barHot: {
     borderColor: '#D97706',
   },
@@ -1136,21 +1156,34 @@ const st = StyleSheet.create({
     gap: 3,
     minHeight: 22,
   },
+  eqRowCompact: {
+    gap: 2,
+  },
   eqMath: {
     flex: 1,
+    flexShrink: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+    overflow: 'hidden',
+  },
+  eqMathCompact: {
+    gap: 2,
   },
   tagPill: {
     minWidth: 50,
+    flexShrink: 0,
     alignItems: 'center',
     backgroundColor: '#3A2F26',
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
+  },
+  tagPillCompact: {
+    minWidth: 32,
+    paddingHorizontal: 3.5,
   },
   tagPillLast: {
     backgroundColor: '#4E3F33',
@@ -1211,6 +1244,11 @@ const st = StyleSheet.create({
     paddingVertical: 1,
     justifyContent: 'center',
   },
+  pillCompact: {
+    minWidth: 0,
+    paddingHorizontal: 4,
+    gap: 2,
+  },
   pillCap: {
     fontSize: 11,
     fontWeight: '900',
@@ -1258,6 +1296,11 @@ const st = StyleSheet.create({
     paddingVertical: 1,
     minWidth: 56,
   },
+  totalBadgeCompact: {
+    minWidth: 0,
+    paddingHorizontal: 5,
+    gap: 2,
+  },
   totalHot: {
     backgroundColor: '#F59E0B',
   },
@@ -1282,6 +1325,10 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: INK,
+  },
+  infoSpacer: {
+    width: 22,
+    flexShrink: 0,
   },
   infoDot: {
     width: 20,

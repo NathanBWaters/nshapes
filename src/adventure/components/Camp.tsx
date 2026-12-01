@@ -670,7 +670,7 @@ const Camp: React.FC<Props> = ({
       },
     } as Record<string, unknown>;
     return (
-      <View style={st.root}>
+      <View style={[st.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <Animated.View style={[{ flex: 1 }, viewTransition.style]} pointerEvents={viewTransition.leaving ? 'none' : 'auto'}>
           <BountyBoard
             save={save}
@@ -694,7 +694,7 @@ const Camp: React.FC<Props> = ({
   const lockedSections = sectionRows.filter(x => x.status.locked);
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]}>
+    <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <Animated.View style={[{ flex: 1 }, viewTransition.style]} pointerEvents={viewTransition.leaving ? 'none' : 'auto'}>
       <View style={st.top}>
         <TouchableOpacity

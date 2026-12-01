@@ -198,7 +198,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
   }, [evoQuery, evoFilter, save, unlockedEvoSet, discoveredEvoSet, ownedWeaponSet, colorblind, labTier]);
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]}>
+    <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View style={st.top}>
         <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Back to map">
           <Icon name="ui/back-arrow" size={20} color={INK} noShadow />

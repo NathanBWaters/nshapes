@@ -9,7 +9,6 @@
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
 import {
   DAILY_MUTATOR_BY_ID,
   STARTER_DECKS,
@@ -94,8 +94,9 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
   onExit,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isWide = width >= 720;
+  const isCompactModalHeight = height < 520;
 
   const [tab, setTab] = useState<'standard' | 'daily'>(initialTab);
   const canUseLabUnlock = typeof __DEV__ !== 'undefined' && __DEV__;
@@ -235,7 +236,17 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: Math.max(12, insets.bottom) }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top,
+          paddingBottom: Math.max(12, insets.bottom),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       {/* Header Bar */}
       <View style={styles.headerBar}>
         <Pressable
@@ -797,14 +808,24 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
       </ScrollView>
 
       {/* Portable Save Backup Modal */}
-      <Modal
+      <MotionModal
         visible={backupOpen}
+        interactive={backupOpen}
         transparent
-        animationType="fade"
         onRequestClose={() => setBackupOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+        <View
+          style={[
+            styles.modalBackdrop,
+            {
+              paddingTop: Math.max(isCompactModalHeight ? 10 : 16, insets.top + 8),
+              paddingBottom: Math.max(isCompactModalHeight ? 10 : 16, insets.bottom + 8),
+              paddingLeft: Math.max(14, insets.left + 12),
+              paddingRight: Math.max(14, insets.right + 12),
+            },
+          ]}
+        >
+          <View style={[styles.modalCard, isCompactModalHeight && styles.modalCardCompact]}>
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
                 <Icon name="lorc/backup" size={20} color={PRISM_COLORS.gold} />
@@ -819,74 +840,86 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
               </Pressable>
             </View>
 
-            <Text style={styles.modalDesc}>
-              Export your Prism Deck career stats, unlocked decks, Daily streak, and active run as a
-              portable checksummed code to move between devices.
-            </Text>
-
-            <Pressable
-              testID="prism-backup-copy"
-              onPress={handleCopyBackup}
-              style={({ pressed }) => [
-                styles.primaryBrassBtn,
-                pressed && styles.pressed,
-                Platform.OS === 'web' && { cursor: 'pointer' as never },
+            <ScrollView
+              style={styles.modalBodyScroll}
+              contentContainerStyle={[
+                styles.modalBodyContent,
+                isCompactModalHeight && styles.modalBodyContentCompact,
               ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.primaryBrassText}>
-                {copiedBackup ? 'Copied Backup Code ✓' : 'Copy Backup Code'}
+              <Text style={styles.modalDesc}>
+                Export your Prism Deck career stats, unlocked decks, Daily streak, and active run as a
+                portable checksummed code to move between devices.
               </Text>
-            </Pressable>
 
-            {exportedCode.length > 0 && (
-              <Text style={styles.codePreview} numberOfLines={2} ellipsizeMode="middle">
-                {exportedCode}
-              </Text>
-            )}
-
-            <View style={styles.modalDivider} />
-
-            <Text style={styles.sectionLabel}>PASTE &amp; RESTORE CODE</Text>
-            <TextInput
-              testID="prism-backup-input"
-              value={restoreInput}
-              onChangeText={setRestoreInput}
-              placeholder="Paste PRISM1:... backup code"
-              placeholderTextColor={PRISM_COLORS.textMuted}
-              multiline
-              numberOfLines={3}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.restoreInput}
-            />
-
-            <Pressable
-              testID="prism-backup-restore"
-              disabled={restoreInput.trim().length === 0}
-              onPress={handleRestoreBackup}
-              style={({ pressed }) => [
-                styles.restoreBtn,
-                restoreInput.trim().length === 0 && styles.btnDisabled,
-                pressed && restoreInput.trim().length > 0 && styles.pressed,
-                Platform.OS === 'web' && restoreInput.trim().length > 0 && { cursor: 'pointer' as never },
-              ]}
-            >
-              <Text style={styles.restoreBtnText}>Restore Backup</Text>
-            </Pressable>
-
-            {restoreStatus && (
-              <View
-                style={[
-                  styles.restoreStatusBox,
-                  restoreStatus.ok ? styles.restoreOk : styles.restoreErr,
+              <Pressable
+                testID="prism-backup-copy"
+                onPress={handleCopyBackup}
+                style={({ pressed }) => [
+                  styles.primaryBrassBtn,
+                  isCompactModalHeight && styles.modalActionBtnCompact,
+                  pressed && styles.pressed,
+                  Platform.OS === 'web' && { cursor: 'pointer' as never },
                 ]}
               >
-                <Text style={styles.restoreStatusText}>{restoreStatus.message}</Text>
-              </View>
-            )}
+                <Text style={styles.primaryBrassText}>
+                  {copiedBackup ? 'Copied Backup Code ✓' : 'Copy Backup Code'}
+                </Text>
+              </Pressable>
+
+              {exportedCode.length > 0 && (
+                <Text style={styles.codePreview} numberOfLines={2} ellipsizeMode="middle">
+                  {exportedCode}
+                </Text>
+              )}
+
+              <View style={styles.modalDivider} />
+
+              <Text style={styles.sectionLabel}>PASTE &amp; RESTORE CODE</Text>
+              <TextInput
+                testID="prism-backup-input"
+                value={restoreInput}
+                onChangeText={setRestoreInput}
+                placeholder="Paste PRISM1:... backup code"
+                placeholderTextColor={PRISM_COLORS.textMuted}
+                multiline
+                numberOfLines={3}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[styles.restoreInput, isCompactModalHeight && styles.restoreInputCompact]}
+              />
+
+              <Pressable
+                testID="prism-backup-restore"
+                disabled={restoreInput.trim().length === 0}
+                onPress={handleRestoreBackup}
+                style={({ pressed }) => [
+                  styles.restoreBtn,
+                  isCompactModalHeight && styles.modalActionBtnCompact,
+                  restoreInput.trim().length === 0 && styles.btnDisabled,
+                  pressed && restoreInput.trim().length > 0 && styles.pressed,
+                  Platform.OS === 'web' && restoreInput.trim().length > 0 && { cursor: 'pointer' as never },
+                ]}
+              >
+                <Text style={styles.restoreBtnText}>Restore Backup</Text>
+              </Pressable>
+
+              {restoreStatus && (
+                <View
+                  style={[
+                    styles.restoreStatusBox,
+                    restoreStatus.ok ? styles.restoreOk : styles.restoreErr,
+                  ]}
+                >
+                  <Text style={styles.restoreStatusText}>{restoreStatus.message}</Text>
+                </View>
+              )}
+            </ScrollView>
           </View>
         </View>
-      </Modal>
+      </MotionModal>
     </View>
   );
 };
@@ -1512,17 +1545,36 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(4, 12, 10, 0.78)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
   },
   modalCard: {
     width: '100%',
     maxWidth: 460,
+    maxHeight: '92%',
     backgroundColor: PRISM_COLORS.feltSurface,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: PRISM_COLORS.goldDark,
     padding: 18,
     gap: 12,
+    overflow: 'hidden',
+  },
+  modalCardCompact: {
+    padding: 12,
+    gap: 8,
+  },
+  modalBodyScroll: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  modalBodyContent: {
+    gap: 12,
+  },
+  modalBodyContentCompact: {
+    gap: 8,
+  },
+  modalActionBtnCompact: {
+    minHeight: 42,
+    paddingVertical: 8,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1582,6 +1634,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: PRISM_COLORS.textPrimary,
     textAlignVertical: 'top',
+  },
+  restoreInputCompact: {
+    minHeight: 54,
+    padding: 8,
   },
   restoreBtn: {
     minHeight: 44,

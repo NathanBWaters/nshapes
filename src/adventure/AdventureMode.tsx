@@ -8,9 +8,10 @@
  * monotonic `navEpochRef` so overlapping modals and stale `starsLandedMs` timer
  * races are impossible by construction.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useScreenTransition, type ScreenDirection } from '@/components/ScreenTransition';
 import Icon from '@/components/Icon';
 import { FightEffectsStorage, SettingsSheet } from '@/components/SettingsSheet';
@@ -183,6 +184,8 @@ interface Props {
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
 
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
 const AdventureMode: React.FC<Props> = ({
   onExit,
   onOpenSummit,
@@ -218,6 +221,9 @@ const AdventureMode: React.FC<Props> = ({
   const transition = useScreenTransition({ enterOnMount: !hostTransition, axis: 'y', durationMs: MS.quick });
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { height: winH } = useWindowDimensions();
+  const isShortLandscape = winH > 0 && winH < 500;
   const reducedMotion = useReducedMotion();
 
   // [TP-17] Single overlay state machine + monotonic navEpochRef guarding all delayed callbacks
@@ -1106,7 +1112,7 @@ const AdventureMode: React.FC<Props> = ({
           onOpenSummit();
         } : undefined}
       />
-      {/* Non-overlapping >=44x44 Leaderboard & Settings triggers on Adventure Map */}
+      {/* Non-overlapping Leaderboard & Settings triggers on Adventure Map (compact horizontal row in short landscape) */}
       {screen.kind === 'map' && overlay.kind === 'none' && (
         <>
           <TouchableOpacity
@@ -1123,9 +1129,23 @@ const AdventureMode: React.FC<Props> = ({
                 { lockScope: false },
               );
             }}
-            style={st.leaderboardFab}
+            style={[
+              st.leaderboardFab,
+              isShortLandscape
+                ? {
+                    width: 38,
+                    height: 38,
+                    borderRadius: 19,
+                    right: Math.max(10, insets.right + 8) + 44,
+                    bottom: Math.max(insets.bottom, 6) + 64,
+                  }
+                : {
+                    right: Math.max(12, insets.right + 8),
+                    bottom: 146 + insets.bottom,
+                  },
+            ]}
           >
-            <Icon name="lorc/trophy" size={20} color={COLORS.slateCharcoal} noShadow />
+            <Icon name="lorc/trophy" size={isShortLandscape ? 17 : 20} color={COLORS.slateCharcoal} noShadow />
           </TouchableOpacity>
           <TouchableOpacity
             testID="adventure-settings-trigger"
@@ -1136,9 +1156,23 @@ const AdventureMode: React.FC<Props> = ({
               sfx('click');
               setOverlay({ kind: 'settings' });
             }}
-            style={st.settingsFab}
+            style={[
+              st.settingsFab,
+              isShortLandscape
+                ? {
+                    width: 38,
+                    height: 38,
+                    borderRadius: 19,
+                    right: Math.max(10, insets.right + 8),
+                    bottom: Math.max(insets.bottom, 6) + 64,
+                  }
+                : {
+                    right: Math.max(12, insets.right + 8),
+                    bottom: 92 + insets.bottom,
+                  },
+            ]}
           >
-            <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
+            <Icon name="lorc/gear-hammer" size={isShortLandscape ? 17 : 20} color={COLORS.slateCharcoal} noShadow />
           </TouchableOpacity>
         </>
       )}

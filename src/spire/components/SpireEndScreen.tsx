@@ -282,7 +282,7 @@ const SpireEndScreen: React.FC<Props> = ({
   const canToggleScope = !!(climbStory && finalFightStory && finalFightStory.totalDamage > 0 && (run.stats.floorLedger?.length ?? 0) > 1);
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]} testID={victory ? 'spire-victory' : 'spire-defeat'}>
+    <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} testID={victory ? 'spire-victory' : 'spire-defeat'}>
       <ScrollView contentContainerStyle={[st.body, { paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
         {/* Beat 1 & 2: Hero Crest, Ceremonial Sunburst & Living Champion — screenTx carries hero shell opacity (zero blank brown blink on mount!) */}
         <View style={[st.hero, victory ? st.heroWin : st.heroLose]}>

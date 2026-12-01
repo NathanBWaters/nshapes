@@ -350,7 +350,15 @@ const LeaderboardModal: React.FC<Props> = ({
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID={testID}>
       <View
-        style={[st.backdrop, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}
+        style={[
+          st.backdrop,
+          {
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom + 8,
+            paddingLeft: Math.max(10, insets.left),
+            paddingRight: Math.max(10, insets.right),
+          },
+        ]}
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
@@ -807,29 +815,41 @@ const LeaderboardModal: React.FC<Props> = ({
       {/* Copy Build Feedback Modal (shows exact missing items/skills + unlock hints) */}
       {copyResultModal && (
         <MotionModal visible interactive transparent onRequestClose={() => setCopyResultModal(null)} testID="copy-build-result-modal">
-          <View style={st.subOverlay}>
+          <View
+            style={[
+              st.subOverlay,
+              {
+                paddingTop: Math.max(16, insets.top + 8),
+                paddingBottom: Math.max(16, insets.bottom + 8),
+                paddingLeft: Math.max(16, insets.left),
+                paddingRight: Math.max(16, insets.right),
+              },
+            ]}
+          >
             <View style={st.subCard}>
               <Text style={st.subTitle}>{copyResultModal.summary}</Text>
-              {copyResultModal.missing.length > 0 ? (
-                <ScrollView style={{ maxHeight: 220 }} contentContainerStyle={{ gap: 6 }}>
-                  <Text style={st.subEyebrow}>
-                    {copyResultModal.missing.length} NOT AVAILABLE YET:
-                  </Text>
-                  {copyResultModal.missing.map((m, idx) => (
-                    <View key={`${m.kind}-${m.id}-${idx}`} style={st.missingRow}>
-                      <Icon name="lorc/padlock" size={14} color={COLORS.impactRed} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={st.missingLabel}>{m.label}</Text>
-                        <Text style={st.missingReason}>{m.reason}</Text>
+              <ScrollView style={st.subScroll} contentContainerStyle={{ gap: 6 }} bounces={false}>
+                {copyResultModal.missing.length > 0 ? (
+                  <>
+                    <Text style={st.subEyebrow}>
+                      {copyResultModal.missing.length} NOT AVAILABLE YET:
+                    </Text>
+                    {copyResultModal.missing.map((m, idx) => (
+                      <View key={`${m.kind}-${m.id}-${idx}`} style={st.missingRow}>
+                        <Icon name="lorc/padlock" size={14} color={COLORS.impactRed} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={st.missingLabel}>{m.label}</Text>
+                          <Text style={st.missingReason}>{m.reason}</Text>
+                        </View>
                       </View>
-                    </View>
-                  ))}
-                </ScrollView>
-              ) : (
-                <Text style={st.stateText}>
-                  Fighter, weapons, evolutions, and skill tree nodes are equipped and ready to fight!
-                </Text>
-              )}
+                    ))}
+                  </>
+                ) : (
+                  <Text style={st.stateText}>
+                    Fighter, weapons, evolutions, and skill tree nodes are equipped and ready to fight!
+                  </Text>
+                )}
+              </ScrollView>
               <TouchableOpacity
                 testID="copy-build-result-ok"
                 style={st.inviteHeroBtn}
@@ -845,15 +865,27 @@ const LeaderboardModal: React.FC<Props> = ({
       {/* Single WeaponExplainer Modal for inspecting build weapons */}
       {inspectedWeapon && (
         <MotionModal visible interactive transparent onRequestClose={() => setInspectedWeapon(null)}>
-          <View style={st.subOverlay}>
+          <View
+            style={[
+              st.subOverlay,
+              {
+                paddingTop: Math.max(16, insets.top + 8),
+                paddingBottom: Math.max(16, insets.bottom + 8),
+                paddingLeft: Math.max(16, insets.left),
+                paddingRight: Math.max(16, insets.right),
+              },
+            ]}
+          >
             <View style={st.subCard}>
-              <WeaponExplainer
-                weapon={inspectedWeapon.weapon}
-                build={{ level: inspectedWeapon.level, tuning: {} }}
-                evolutionMode="preview"
-                equippedEvolutionId={inspectedWeapon.evoId ?? null}
-                defaultOpen
-              />
+              <ScrollView style={st.subScroll} bounces={false}>
+                <WeaponExplainer
+                  weapon={inspectedWeapon.weapon}
+                  build={{ level: inspectedWeapon.level, tuning: {} }}
+                  evolutionMode="preview"
+                  equippedEvolutionId={inspectedWeapon.evoId ?? null}
+                  defaultOpen
+                />
+              </ScrollView>
               <TouchableOpacity style={st.inviteHeroBtn} onPress={() => setInspectedWeapon(null)}>
                 <Text style={st.inviteHeroText}>Close</Text>
               </TouchableOpacity>
@@ -1463,12 +1495,18 @@ const st = StyleSheet.create({
   subCard: {
     width: '100%',
     maxWidth: 400,
+    maxHeight: '90%',
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: INK,
     padding: 14,
     gap: 10,
+    overflow: 'hidden',
+  },
+  subScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   subTitle: {
     fontSize: 15,

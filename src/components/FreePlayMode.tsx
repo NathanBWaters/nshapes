@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
@@ -221,6 +221,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   initialDailyDate,
 }) => {
   const insets = usePWASafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const colorblind = useColorblind();
   const defaultCharacter = useMemo(() => {
     try {
@@ -622,9 +623,8 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   }, []);
 
   const handleMatchStart = useCallback(() => {
-    const { width } = Dimensions.get('window');
-    spawnParticles(50, { x: width / 2, y: 40 }, 'sparkle');
-  }, [spawnParticles]);
+    spawnParticles(50, { x: windowWidth / 2, y: 40 }, 'sparkle');
+  }, [spawnParticles, windowWidth]);
 
   const handleValidMatch = useCallback(
     (cards: Card[], rewards: CardReward[], weaponEffects?: WeaponEffectResult) => {
@@ -756,7 +756,12 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     const hasZenStats = records.zen.totalSets > 0;
 
     return (
-      <View style={styles.container}>
+      <View
+        style={[
+          styles.container,
+          { paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         <View style={styles.hubFlex}>
           <DifficultySelection onStart={startZenEndless} onExitGame={onExit} />
         </View>
@@ -823,7 +828,10 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     const { evaluation, shareCard, isNewBest } = dailyResults;
     return (
       <View
-        style={[styles.container, { paddingTop: insets.top }]}
+        style={[
+          styles.container,
+          { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
         testID="freeplay-daily-results"
       >
         <View style={styles.resultsTopBar}>
@@ -945,7 +953,14 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       : null;
 
   return (
-    <View nativeID="free-play-screen" style={styles.container} testID="free-play-screen">
+    <View
+      nativeID="free-play-screen"
+      style={[
+        styles.container,
+        { paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom },
+      ]}
+      testID="free-play-screen"
+    >
       {notification && (
         <Notification
           message={notification.message}
@@ -1047,6 +1062,7 @@ const styles = StyleSheet.create({
   },
   hubFlex: {
     flex: 1,
+    minHeight: 0,
   },
   dailyDock: {
     backgroundColor: COLORS.canvasWhite,
@@ -1222,6 +1238,7 @@ const styles = StyleSheet.create({
   },
   boardContainer: {
     flex: 1,
+    minHeight: 0,
   },
   resultsTopBar: {
     minHeight: 48,

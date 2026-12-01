@@ -86,9 +86,16 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   shortcutsDisabled = false,
   onClosePauseMenu,
 }) => {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-  const isDesktop = width >= 900;
+  const isLandscape = width > height;
+  const isSplitLayout = width >= 900 || (isLandscape && width >= 560);
+  const isShortLandscape = isSplitLayout && height < 560;
+  const isTallDesktop = width >= 900 && height >= 560;
+  const usableWidth = Math.max(320, width - insets.left - insets.right);
+  const leftRailWidth = isTallDesktop
+    ? 320
+    : Math.min(288, Math.max(216, Math.round(usableWidth * 0.39)));
 
   const [deckModalTab, setDeckModalTab] = useState<'deck' | 'hands' | null>(null);
   const [activeSpellIndex, setActiveSpellIndex] = useState<number | null>(null);
@@ -386,10 +393,18 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   }
 
   const webCursor = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : undefined;
-  const showDesktopHotkeys = Platform.OS === 'web' && isDesktop;
+  const showDesktopHotkeys = Platform.OS === 'web' && width >= 900;
+  const cardCompact = isShortLandscape && (height < 405 || rows.length >= 4);
+  const cardDense = !cardCompact && (isShortLandscape || (!isTallDesktop && rows.length >= 4));
 
-  const renderHeaderToggles = (compactHeader: boolean) => (
-    <View style={[styles.togglesRow, compactHeader && styles.togglesRowCompact]}>
+  const renderHeaderToggles = (compactHeader: boolean, spreadRow = false) => (
+    <View
+      style={[
+        styles.togglesRow,
+        compactHeader && !spreadRow && styles.togglesRowCompact,
+        spreadRow && styles.togglesRowSpread,
+      ]}
+    >
       <TouchableOpacity
         testID="prism-toggle-blueprint"
         accessibilityRole="button"
@@ -398,6 +413,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         style={[
           styles.headerToggleBtn,
           compactHeader && styles.headerToggleBtnMobile,
+          spreadRow && styles.headerToggleBtnSpread,
           blueprintAssist && styles.headerToggleBtnActive,
           webCursor,
         ]}
@@ -427,6 +443,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         style={[
           styles.headerToggleBtn,
           compactHeader && styles.headerToggleBtnMobile,
+          spreadRow && styles.headerToggleBtnSpread,
           colorblind && styles.headerToggleBtnActive,
           webCursor,
         ]}
@@ -453,6 +470,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         style={[
           styles.headerToggleBtn,
           compactHeader && styles.headerToggleBtnMobile,
+          spreadRow && styles.headerToggleBtnSpread,
           audioState !== 'muted' && styles.headerToggleBtnWarm,
           webCursor,
         ]}
@@ -479,6 +497,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         style={[
           styles.headerToggleBtn,
           compactHeader && styles.headerToggleBtnMobile,
+          spreadRow && styles.headerToggleBtnSpread,
           webCursor,
         ]}
       >
@@ -496,9 +515,22 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   );
 
   const renderBoardGrid = () => (
-    <View style={[styles.boardGrid, !isDesktop && styles.boardGridMobile]}>
+    <View
+      style={[
+        styles.boardGrid,
+        !isTallDesktop && styles.boardGridMobile,
+        isShortLandscape && styles.boardGridShortLandscape,
+      ]}
+    >
       {rows.map((rowIndices, rIdx) => (
-        <View key={rIdx} style={[styles.boardRow, !isDesktop && styles.boardRowMobile]}>
+        <View
+          key={rIdx}
+          style={[
+            styles.boardRow,
+            !isTallDesktop && styles.boardRowMobile,
+            isShortLandscape && styles.boardRowShortLandscape,
+          ]}
+        >
           {rowIndices.map(boardIdx => {
             const card = run.board[boardIdx];
             if (!card) return null;
@@ -521,7 +553,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                   debuffed={isDebuffed}
                   hotkeyLabel={hotkey}
                   highlightTarget={isSpellTarget}
-                  dense={!isDesktop && rows.length >= 4}
+                  compact={cardCompact}
+                  dense={cardDense}
                   animateDeal={run.handsPlayedThisBlind > 0 || run.discardsUsedThisBlind > 0}
                   isMagnetMarked={magnetMarkedIds.has(card.id)}
                   isMirrorSlot={mirrorSlotSet.has(boardIdx)}
@@ -543,7 +576,13 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   );
 
   const renderActionBar = () => (
-    <View style={[styles.actionBar, !isDesktop && styles.actionBarMobile]}>
+    <View
+      style={[
+        styles.actionBar,
+        !isTallDesktop && styles.actionBarMobile,
+        isShortLandscape && styles.actionBarShortLandscape,
+      ]}
+    >
       <TouchableOpacity
         testID="prism-play-set"
         accessibilityRole="button"
@@ -558,6 +597,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         onPress={handlePlaySet}
         style={[
           styles.playBtn,
+          isShortLandscape && styles.actionBtnShortLandscape,
           canPlay && styles.playBtnArmed,
           canPlay && preview.wouldClearBlind && styles.playBtnClear,
           !canPlay && styles.btnDisabled,
@@ -566,12 +606,16 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
       >
         <Icon
           name="lorc/bright-explosion"
-          size={17}
+          size={isShortLandscape ? 15 : 17}
           color={canPlay ? '#121212' : PRISM_COLORS.textMuted}
           noShadow
         />
         <Text
-          style={[styles.playBtnText, !canPlay && styles.playBtnTextDisabled]}
+          style={[
+            styles.playBtnText,
+            isShortLandscape && styles.playBtnTextShortLandscape,
+            !canPlay && styles.playBtnTextDisabled,
+          ]}
           numberOfLines={1}
         >
           {canPlay
@@ -588,16 +632,25 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         disabled={!canDiscard}
         activeOpacity={0.85}
         onPress={handleDiscard}
-        style={[styles.discardBtn, !canDiscard && styles.btnDisabled, webCursor]}
+        style={[
+          styles.discardBtn,
+          isShortLandscape && styles.actionBtnShortLandscape,
+          !canDiscard && styles.btnDisabled,
+          webCursor,
+        ]}
       >
         <Icon
           name="lorc/recycle"
-          size={15}
+          size={isShortLandscape ? 14 : 15}
           color={canDiscard ? '#FFFFFF' : PRISM_COLORS.textMuted}
           noShadow
         />
         <Text
-          style={[styles.discardBtnText, !canDiscard && styles.btnTextDisabled]}
+          style={[
+            styles.discardBtnText,
+            isShortLandscape && styles.discardBtnTextShortLandscape,
+            !canDiscard && styles.btnTextDisabled,
+          ]}
           numberOfLines={1}
         >
           {run.selectedIndices.length > 0
@@ -614,7 +667,12 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         disabled={!canClear}
         activeOpacity={0.85}
         onPress={handleClear}
-        style={[styles.clearBtn, !canClear && styles.btnDisabled, webCursor]}
+        style={[
+          styles.clearBtn,
+          isShortLandscape && styles.clearBtnShortLandscape,
+          !canClear && styles.btnDisabled,
+          webCursor,
+        ]}
       >
         <Text style={[styles.clearBtnText, !canClear && styles.btnTextDisabled]}>
           Clear
@@ -650,16 +708,35 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         },
       ]}
     >
-      {isDesktop ? (
-        /* ── DESKTOP 2-COLUMN BALATRO FELT TABLE (>= 900px) ── */
-        <View style={[styles.desktopSplit, { paddingBottom: Math.max(14, insets.bottom) }]}>
-          {/* Left 320px Control & Score Rail */}
-          <ScrollView
-            style={styles.leftRail}
-            contentContainerStyle={styles.leftRailContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Brand + Seed Strip */}
+      {/* Unified responsive layout tree: switches column (portrait) <-> row (landscape/desktop)
+          without unmounting PrismScoreBanner, PrismJokerBelt, board cards, or PrismSpellPocket. */}
+      <View
+        style={[
+          styles.layoutShell,
+          isSplitLayout && styles.layoutShellSplit,
+          isTallDesktop && [styles.layoutShellDesktop, { paddingBottom: Math.max(14, insets.bottom) }],
+          isShortLandscape && [
+            styles.layoutShellShortLandscape,
+            { paddingBottom: Math.max(5, insets.bottom) },
+          ],
+        ]}
+      >
+        {/* Pane 1: Control & Score Rail (top header + scoreboard in portrait; left rail in split) */}
+        <ScrollView
+          style={[
+            styles.controlPane,
+            isSplitLayout && [styles.leftRail, { width: leftRailWidth }],
+          ]}
+          contentContainerStyle={[
+            styles.controlPaneContent,
+            isTallDesktop && styles.leftRailContent,
+            isShortLandscape && styles.leftRailContentCompact,
+          ]}
+          scrollEnabled={isSplitLayout}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Brand + Seed Strip (tall desktop rail) */}
+          {isTallDesktop && (
             <View style={styles.railBrandBar}>
               <View style={styles.brandTitleWrap}>
                 <Icon name="delapouite/prism" size={18} color={PRISM_COLORS.gold} noShadow />
@@ -673,19 +750,81 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                 </Text>
               </View>
             </View>
+          )}
 
-            {/* Quick Header Toggles */}
-            {renderHeaderToggles(false)}
+          {/* Utility Header Row(s): Deck/Hands + Quick Toggles */}
+          <View
+            style={[
+              styles.utilityBar,
+              !isSplitLayout && styles.mobileHeader,
+              isShortLandscape && styles.shortLandscapeUtilityBar,
+            ]}
+          >
+            {!isTallDesktop && (
+              <View
+                style={[
+                  styles.mobileHeaderLeft,
+                  isShortLandscape && styles.shortLandscapeDeckRow,
+                ]}
+              >
+                <TouchableOpacity
+                  testID="prism-open-deck"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open Deck viewer, ${run.drawPile.length} cards in draw pile`}
+                  onPress={() => {
+                    playPrismSfx('click');
+                    setDeckModalTab('deck');
+                  }}
+                  style={[
+                    styles.mobileDeckBtn,
+                    isShortLandscape && styles.shortLandscapeDeckBtn,
+                    webCursor,
+                  ]}
+                >
+                  <Icon name="delapouite/stack" size={12} color={PRISM_COLORS.gold} noShadow />
+                  <Text style={styles.mobileDeckBtnText} numberOfLines={1}>
+                    {isShortLandscape ? `Deck (${run.drawPile.length}/${run.deck.length})` : 'Deck'}
+                  </Text>
+                </TouchableOpacity>
 
-            {/* Main Balatro Scoreboard + Blind Target + Hands/Discards/Gold */}
+                <TouchableOpacity
+                  testID="prism-open-hands"
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Pattern Hands reference"
+                  onPress={() => {
+                    playPrismSfx('click');
+                    setDeckModalTab('hands');
+                  }}
+                  style={[
+                    styles.mobileDeckBtn,
+                    isShortLandscape && styles.shortLandscapeDeckBtn,
+                    webCursor,
+                  ]}
+                >
+                  <Icon name="lorc/poker-hand" size={12} color={PRISM_COLORS.chipsBlue} noShadow />
+                  <Text style={styles.mobileDeckBtnText} numberOfLines={1}>
+                    Hands
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {renderHeaderToggles(!isTallDesktop, isShortLandscape)}
+          </View>
+
+          {/* Main Balatro Scoreboard + Blind Target + Hands/Discards/Gold */}
+          <View style={!isSplitLayout ? styles.mobileScoreBannerWrap : undefined}>
             <PrismScoreBanner
               run={run}
               preview={preview}
               blueprintAssist={blueprintAssist}
-              vertical
+              compact={!isTallDesktop}
+              vertical={isTallDesktop}
             />
+          </View>
 
-            {/* Deck & Pattern Hands Modal Buttons */}
+          {/* Deck & Pattern Hands Modal Buttons (tall desktop rail) */}
+          {isTallDesktop && (
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
                 testID="prism-open-deck"
@@ -717,22 +856,28 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                 <Text style={styles.secondaryModalBtnText}>Hands</Text>
               </TouchableOpacity>
             </View>
+          )}
 
-            {/* Subtle Desktop Keyboard Hint */}
-            {Platform.OS === 'web' && (
-              <View style={styles.hotkeyLegend}>
-                <Text style={styles.hotkeyLegendTitle}>SHORTCUTS</Text>
-                <Text style={styles.hotkeyLegendText}>
-                  {run.board.length <= 9 ? '1–9' : '1–9, 0, -, ='} Select • Space/Enter Play • D Discard • C Clear • H Hint • Esc Menu
-                </Text>
-              </View>
-            )}
-          </ScrollView>
+          {/* Subtle Desktop Keyboard Hint */}
+          {Platform.OS === 'web' && isTallDesktop && (
+            <View style={styles.hotkeyLegend}>
+              <Text style={styles.hotkeyLegendTitle}>SHORTCUTS</Text>
+              <Text style={styles.hotkeyLegendText}>
+                {run.board.length <= 9 ? '1–9' : '1–9, 0, -, ='} Select • Space/Enter Play • D Discard • C Clear • H Hint • Esc Menu
+              </Text>
+            </View>
+          )}
+        </ScrollView>
 
-          {/* Right Flexible Felt Stage */}
+        {/* Pane 2: Main Felt Stage (JokerBelt + Toast + Board + SpellPocket + pinned ActionBar) */}
+        <View style={styles.stagePane}>
           <ScrollView
-            style={styles.rightStage}
-            contentContainerStyle={styles.rightStageContent}
+            style={styles.stageScroll}
+            contentContainerStyle={[
+              styles.stageScrollContent,
+              isTallDesktop && styles.stageScrollContentDesktop,
+              isShortLandscape && styles.stageScrollContentCompact,
+            ]}
             showsVerticalScrollIndicator={false}
           >
             <PrismJokerBelt
@@ -743,100 +888,21 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
               canSell
               onReorder={handleReorderCharm}
               onSell={handleSellCharm}
+              compact={!isTallDesktop}
             />
 
             {renderToastBanner()}
 
-            <View style={styles.boardStageCenter}>{renderBoardGrid()}</View>
-
-            <PrismSpellPocket
-              run={run}
-              activeSpellIndex={safeSpellIndex}
-              pendingTargetCard={pendingTargetCard}
-              colorblind={colorblind}
-              onSelectSpell={handleSelectSpell}
-              onChooseValue={handleChooseSpellValue}
-              onCancel={cancelSpellMode}
-            />
-
-            {renderActionBar()}
-          </ScrollView>
-        </View>
-      ) : (
-        /* ── MOBILE PORTRAIT LAYOUT (< 900px) ── */
-        <View style={styles.mobileWrap}>
-          {/* Single-row Compact Top Utility Header (~40px tall, zero wrap on 375px) */}
-          <View style={styles.mobileHeader}>
-            <View style={styles.mobileHeaderLeft}>
-              <TouchableOpacity
-                testID="prism-open-deck"
-                accessibilityRole="button"
-                accessibilityLabel={`Open Deck viewer, ${run.drawPile.length} cards in draw pile`}
-                onPress={() => {
-                  playPrismSfx('click');
-                  setDeckModalTab('deck');
-                }}
-                style={[styles.mobileDeckBtn, webCursor]}
-              >
-                <Icon name="delapouite/stack" size={12} color={PRISM_COLORS.gold} noShadow />
-                <Text style={styles.mobileDeckBtnText} numberOfLines={1}>
-                  Deck
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                testID="prism-open-hands"
-                accessibilityRole="button"
-                accessibilityLabel="Open Pattern Hands reference"
-                onPress={() => {
-                  playPrismSfx('click');
-                  setDeckModalTab('hands');
-                }}
-                style={[styles.mobileDeckBtn, webCursor]}
-              >
-                <Icon name="lorc/poker-hand" size={12} color={PRISM_COLORS.chipsBlue} noShadow />
-                <Text style={styles.mobileDeckBtnText} numberOfLines={1}>
-                  Hands
-                </Text>
-              </TouchableOpacity>
+            <View style={[styles.boardStage, isSplitLayout && styles.boardStageCenter]}>
+              {renderBoardGrid()}
             </View>
 
-            {renderHeaderToggles(true)}
-          </View>
-
-          <ScrollView
-            style={styles.mobileScroll}
-            contentContainerStyle={styles.mobileScrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            <PrismScoreBanner
-              run={run}
-              preview={preview}
-              blueprintAssist={blueprintAssist}
-              compact
-            />
-
-            <PrismJokerBelt
-              run={run}
-              triggeredCharmIds={triggeredCharmIds}
-              disabledCharmIndex={disabledCharmIndex}
-              canReorder
-              canSell
-              onReorder={handleReorderCharm}
-              onSell={handleSellCharm}
-              compact
-            />
-
-            {renderToastBanner()}
-
-            {renderBoardGrid()}
-
             <PrismSpellPocket
               run={run}
               activeSpellIndex={safeSpellIndex}
               pendingTargetCard={pendingTargetCard}
               colorblind={colorblind}
-              compact
+              compact={!isTallDesktop}
               onSelectSpell={handleSelectSpell}
               onChooseValue={handleChooseSpellValue}
               onCancel={cancelSpellMode}
@@ -845,14 +911,19 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
 
           <View
             style={[
-              styles.mobileActionFooter,
-              { paddingBottom: Math.max(8, insets.bottom) },
+              styles.actionFooter,
+              !isSplitLayout && [
+                styles.mobileActionFooter,
+                { paddingBottom: Math.max(8, insets.bottom) },
+              ],
+              isShortLandscape && styles.shortLandscapeActionFooter,
+              isTallDesktop && styles.desktopActionFooter,
             ]}
           >
             {renderActionBar()}
           </View>
         </View>
-      )}
+      </View>
 
       {/* Deck & Pattern Hands Inspector Modal */}
       <PrismDeckModal
@@ -870,20 +941,65 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: PRISM_COLORS.feltBg,
   },
-  desktopSplit: {
+  layoutShell: {
     flex: 1,
+    flexDirection: 'column',
+    minHeight: 0,
+  },
+  layoutShellSplit: {
     flexDirection: 'row',
+  },
+  layoutShellDesktop: {
     padding: 14,
     gap: 14,
+  },
+  layoutShellShortLandscape: {
+    paddingHorizontal: 8,
+    paddingTop: 5,
+    gap: 8,
+  },
+  controlPane: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  controlPaneContent: {
+    flexGrow: 0,
   },
   leftRail: {
     width: 320,
     flexGrow: 0,
     flexShrink: 0,
+    alignSelf: 'stretch',
+    minHeight: 0,
   },
   leftRailContent: {
     gap: 10,
     paddingBottom: 12,
+  },
+  leftRailContentCompact: {
+    gap: 5,
+    paddingBottom: 4,
+  },
+  utilityBar: {
+    width: '100%',
+  },
+  shortLandscapeUtilityBar: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  shortLandscapeDeckRow: {
+    width: '100%',
+    flexShrink: 0,
+    gap: 4,
+  },
+  shortLandscapeDeckBtn: {
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 30,
+  },
+  mobileScoreBannerWrap: {
+    paddingHorizontal: 8,
+    paddingTop: 5,
   },
   railBrandBar: {
     flexDirection: 'row',
@@ -934,6 +1050,12 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 3,
   },
+  togglesRowSpread: {
+    width: '100%',
+    flexShrink: 0,
+    justifyContent: 'space-between',
+    gap: 4,
+  },
   headerToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -952,6 +1074,11 @@ const styles = StyleSheet.create({
     gap: 2,
     borderRadius: 7,
     flexShrink: 1,
+  },
+  headerToggleBtnSpread: {
+    flex: 1,
+    minHeight: 30,
+    paddingHorizontal: 4,
   },
   headerToggleBtnActive: {
     backgroundColor: PRISM_COLORS.gold,
@@ -1012,17 +1139,40 @@ const styles = StyleSheet.create({
     color: PRISM_COLORS.textMuted,
     lineHeight: 16,
   },
-  rightStage: {
+  stagePane: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 0,
   },
-  rightStageContent: {
+  stageScroll: {
+    flex: 1,
+    minHeight: 0,
+  },
+  stageScrollContent: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    gap: 5,
+  },
+  stageScrollContentDesktop: {
     flexGrow: 1,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
     gap: 10,
     justifyContent: 'space-between',
     paddingBottom: 6,
   },
-  boardStageCenter: {
+  stageScrollContentCompact: {
+    flexGrow: 1,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    gap: 4,
+    justifyContent: 'space-between',
+    paddingBottom: 2,
+  },
+  boardStage: {
     width: '100%',
+  },
+  boardStageCenter: {
     maxWidth: 740,
     alignSelf: 'center',
     justifyContent: 'center',
@@ -1034,6 +1184,9 @@ const styles = StyleSheet.create({
   boardGridMobile: {
     gap: 5,
   },
+  boardGridShortLandscape: {
+    gap: 4,
+  },
   boardRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -1041,6 +1194,9 @@ const styles = StyleSheet.create({
   },
   boardRowMobile: {
     gap: 6,
+  },
+  boardRowShortLandscape: {
+    gap: 5,
   },
   boardCell: {
     flex: 1,
@@ -1067,6 +1223,15 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: PRISM_COLORS.textMuted,
   },
+  actionFooter: {
+    flexShrink: 0,
+  },
+  desktopActionFooter: {
+    paddingTop: 8,
+  },
+  shortLandscapeActionFooter: {
+    paddingTop: 4,
+  },
   actionBar: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -1077,6 +1242,15 @@ const styles = StyleSheet.create({
   },
   actionBarMobile: {
     gap: 7,
+  },
+  actionBarShortLandscape: {
+    gap: 6,
+  },
+  actionBtnShortLandscape: {
+    minHeight: 40,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    gap: 5,
   },
   playBtn: {
     flex: 2,
@@ -1108,6 +1282,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     flexShrink: 1,
   },
+  playBtnTextShortLandscape: {
+    fontSize: 12,
+    letterSpacing: 0.2,
+  },
   playBtnTextDisabled: {
     color: PRISM_COLORS.textMuted,
   },
@@ -1132,6 +1310,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     flexShrink: 1,
   },
+  discardBtnTextShortLandscape: {
+    fontSize: 12,
+  },
   clearBtn: {
     minWidth: 62,
     minHeight: 48,
@@ -1142,6 +1323,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 10,
+  },
+  clearBtnShortLandscape: {
+    minWidth: 54,
+    minHeight: 40,
+    borderRadius: 10,
+    paddingHorizontal: 8,
   },
   clearBtnText: {
     fontSize: 12,
@@ -1156,9 +1343,6 @@ const styles = StyleSheet.create({
   },
   btnTextDisabled: {
     color: PRISM_COLORS.textMuted,
-  },
-  mobileWrap: {
-    flex: 1,
   },
   mobileHeader: {
     flexDirection: 'row',
@@ -1195,14 +1379,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: PRISM_COLORS.textPrimary,
     flexShrink: 1,
-  },
-  mobileScroll: {
-    flex: 1,
-  },
-  mobileScrollContent: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 5,
   },
   mobileActionFooter: {
     paddingHorizontal: 8,

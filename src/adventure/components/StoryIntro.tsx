@@ -12,7 +12,7 @@
  * tokens on GPU transform/opacity only, and reduced motion starts settled.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -55,8 +55,13 @@ import { INK } from './ui';
 const NIGHT = '#141B33';
 const DUSK = '#27305A';
 const GOLD = COLORS.actionYellow;
-/** The scene is as tall as the screen can spare (a short phone still has room for the words) */
-const sceneHeightFor = (windowHeight: number): number => Math.round(Math.max(230, Math.min(380, windowHeight * 0.43)));
+/** The scene is as tall as the screen can spare (a short phone or landscape viewport still has room for the words) */
+const sceneHeightFor = (windowHeight: number): number => {
+  if (windowHeight > 0 && windowHeight < 520) {
+    return Math.round(Math.max(118, Math.min(160, windowHeight * 0.35)));
+  }
+  return Math.round(Math.max(230, Math.min(380, windowHeight * 0.43)));
+};
 
 /** Fixed stars in the valley night sky */
 const SKY: [number, number, number][] = [
@@ -83,9 +88,13 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
-  const width = Math.min(winW, 480);
+  const isShortLandscape = winH > 0 && winH < 520;
+  const usableW = Math.max(240, winW - insets.left - insets.right);
+  const width = Math.min(usableW, 480);
   const sceneH = sceneHeightFor(winH);
-  const heroSceneH = Math.round(Math.max(150, Math.min(220, winH * 0.28)));
+  const heroSceneH = isShortLandscape
+    ? Math.round(Math.max(76, Math.min(104, winH * 0.22)))
+    : Math.round(Math.max(150, Math.min(220, winH * 0.28)));
   const beats = STORY.welcome;
   const [i, setI] = useState(0);
   const [beatSettled, setBeatSettled] = useState(reduced);
@@ -235,8 +244,19 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   }));
 
   return (
-    <View testID="story-intro" style={[st.root, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 16) }]}>
-      <View style={st.topRow}>
+    <View
+      testID="story-intro"
+      style={[
+        st.root,
+        {
+          paddingTop: insets.top + (isShortLandscape ? 4 : 8),
+          paddingBottom: Math.max(insets.bottom, isShortLandscape ? 8 : 16),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
+      <View style={[st.topRow, isShortLandscape && st.topRowCompact]}>
         <TouchableOpacity
           testID="story-pause"
           onPress={togglePause}
@@ -275,59 +295,67 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
         </TouchableOpacity>
       )}
 
-      {/* Beat 3 places the interactive 3 cards BELOW Words (outside overflow:hidden) so "Tap the 3 cards below" is literally true */}
-      <Animated.View style={[{ flex: 1, width: '100%' }, beatStageStyle]}>
-        {beat.scene === 'hero' ? (
-          <View style={st.heroBody}>
-            <View style={[st.scene, { width, height: heroSceneH }]}>
-              <Hero
-                key={i}
-                width={width}
-                height={heroSceneH}
-                fighter={fighter}
-                settled={beatSettled}
-                paused={paused}
+      {/* Beat 3 places the interactive 3 cards BELOW Words so "Tap the 3 cards below" is literally true.
+          The stage clip + ScrollView guarantees words/scenes never overflow over topRow or story-next in short landscape. */}
+      <Animated.View style={[st.stageClip, beatStageStyle]}>
+        <ScrollView
+          style={st.bodyScroll}
+          contentContainerStyle={[st.bodyScrollContent, isShortLandscape && st.bodyScrollContentCompact]}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+        >
+          {beat.scene === 'hero' ? (
+            <View style={[st.heroBody, isShortLandscape && st.heroBodyCompact]}>
+              <View style={[st.scene, { width, height: heroSceneH }]}>
+                <Hero
+                  key={i}
+                  width={width}
+                  height={heroSceneH}
+                  fighter={fighter}
+                  settled={beatSettled}
+                  paused={paused}
+                  completed={heroSetCompleted}
+                />
+              </View>
+              <TouchableOpacity
+                testID="story-body"
+                activeOpacity={1}
+                onPress={handleBodyPress}
+                style={st.wordsTap}
+                accessibilityRole="button"
+                accessibilityLabel={`${beat.title} ${beat.body}`}
+              >
+                <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} compact tight={isShortLandscape} />
+              </TouchableOpacity>
+              <HeroCardPracticeTray
+                selectedIds={heroSelectedIds}
                 completed={heroSetCompleted}
+                settled={beatSettled}
+                winH={winH}
+                onToggle={toggleHeroCard}
               />
             </View>
+          ) : (
             <TouchableOpacity
               testID="story-body"
               activeOpacity={1}
               onPress={handleBodyPress}
-              style={st.wordsTap}
+              style={[st.body, isShortLandscape && st.bodyCompact]}
               accessibilityRole="button"
-              accessibilityLabel={`${beat.title} ${beat.body}`}
+              accessibilityLabel={`${beat.title} ${beat.body} Tap to continue`}
             >
-              <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} compact />
+              <View style={[st.scene, { width, height: sceneH }]}>
+                <Scene key={i} beat={beat} width={width} height={sceneH} fighter={fighter} settled={beatSettled} paused={paused} />
+              </View>
+              <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} compact={isShortLandscape} tight={isShortLandscape} />
             </TouchableOpacity>
-            <HeroCardPracticeTray
-              selectedIds={heroSelectedIds}
-              completed={heroSetCompleted}
-              settled={beatSettled}
-              winH={winH}
-              onToggle={toggleHeroCard}
-            />
-          </View>
-        ) : (
-          <TouchableOpacity
-            testID="story-body"
-            activeOpacity={1}
-            onPress={handleBodyPress}
-            style={st.body}
-            accessibilityRole="button"
-            accessibilityLabel={`${beat.title} ${beat.body} Tap to continue`}
-          >
-            <View style={[st.scene, { width, height: sceneH }]}>
-              <Scene key={i} beat={beat} width={width} height={sceneH} fighter={fighter} settled={beatSettled} paused={paused} />
-            </View>
-            <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} />
-          </TouchableOpacity>
-        )}
+          )}
+        </ScrollView>
       </Animated.View>
 
-      <View style={st.footer}>
-        <TouchableOpacity testID="story-next" onPress={next} style={st.cta} activeOpacity={0.85} accessibilityRole="button">
-          <Text style={st.ctaText}>{last ? 'Let’s go!' : 'Next'}</Text>
+      <View style={[st.footer, isShortLandscape && st.footerCompact]}>
+        <TouchableOpacity testID="story-next" onPress={next} style={[st.cta, isShortLandscape && st.ctaCompact]} activeOpacity={0.85} accessibilityRole="button">
+          <Text style={[st.ctaText, isShortLandscape && st.ctaTextCompact]}>{last ? 'Let’s go!' : 'Next'}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -335,11 +363,12 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
 };
 
 /** The words of a beat rise in smoothly right on the hero moment (or snap immediately when settled/reduced). */
-const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; compact?: boolean }> = ({
+const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; compact?: boolean; tight?: boolean }> = ({
   beat,
   fighter,
   settled,
   compact = false,
+  tight = false,
 }) => {
   const reduced = useReducedMotion();
   const p = useSharedValue(reduced || settled ? 1 : 0);
@@ -358,10 +387,10 @@ const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolea
     transform: [{ translateY: (1 - p.value) * 10 }],
   }));
   return (
-    <Animated.View style={[st.words, compact && st.wordsCompact, style]}>
+    <Animated.View style={[st.words, compact && st.wordsCompact, tight && st.wordsTight, style]}>
       {beat.spoken && <Text style={st.speaker}>YOUR HERO · {fighter}</Text>}
-      <Text style={[st.title, compact && st.titleCompact]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
-      <Text style={[st.text, compact && st.textCompact]}>{beat.body}</Text>
+      <Text style={[st.title, compact && st.titleCompact, tight && st.titleTight]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
+      <Text style={[st.text, compact && st.textCompact, tight && st.textTight]}>{beat.body}</Text>
     </Animated.View>
   );
 };
@@ -422,6 +451,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
   const snap = reduced || settled;
   const [cagedCount, setCagedCount] = useState(snap ? STORY_CAPTIVE_FRIENDS.length : 0);
 
+  const isCompactScene = h < 185;
   const friendSize = Math.round(Math.min(68, (width - 68) / 3.5, h * 0.25));
   const cageSize = Math.round(friendSize * 1.24);
   const backFriendSize = Math.round(friendSize * 0.74);
@@ -477,7 +507,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
       </View>
 
       {/* Back row: 2 smaller cages tucked slightly behind (completes all 5 caged friends = 5 Golden Keys!) */}
-      <View style={[st.captiveBackRow, { bottom: Math.round(58 + cageSize * 0.52) }]} pointerEvents="none">
+      <View style={[st.captiveBackRow, { bottom: Math.round((isCompactScene ? 34 : 58) + cageSize * 0.5) }]} pointerEvents="none">
         {BACK_CAPTIVES.map((name, idx) => (
           <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: backCageSize, height: backCageSize, opacity: 0.92 }]}>
             <FighterAvatar
@@ -496,7 +526,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
       </View>
 
       {/* Front row: 3 friends standing in the valley — iron cages slam down right over them */}
-      <View style={st.captiveRow} pointerEvents="none">
+      <View style={[st.captiveRow, isCompactScene && { bottom: 32 }]} pointerEvents="none">
         {FRONT_CAPTIVES.map((name, idx) => (
           <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: cageSize, height: cageSize }]}>
             <FighterAvatar
@@ -515,7 +545,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
       </View>
 
       {/* Three gleaming Golden Keys scattered across the valley foreground */}
-      <View style={st.droppedKeysRow} pointerEvents="none">
+      <View style={[st.droppedKeysRow, isCompactScene && { bottom: 2 }]} pointerEvents="none">
         {([-1, 0, 1] as const).map((slot, idx) => (
           <ScatteredKey
             key={slot}
@@ -753,7 +783,12 @@ const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =>
     transform: [{ scale: friendPop.value }],
   }));
 
-  const roadY = Math.round(h * 0.68);
+  const isCompactScene = h < 185;
+  const medallionSize = isCompactScene ? 64 : 96;
+  const friendAvatarSize = isCompactScene ? 48 : 76;
+  const barsSize = isCompactScene ? 62 : 94;
+  const roadKeySize = isCompactScene ? 38 : 52;
+  const roadY = Math.round(h * (isCompactScene ? 0.74 : 0.68));
   const leftX = Math.round(width * 0.19);
   const midX = Math.round(width * 0.5);
   const rightX = Math.round(width * 0.81);
@@ -780,23 +815,23 @@ const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =>
           fill="none"
           strokeLinecap="round"
         />
-        <Circle cx={leftX} cy={roadY + 5} r={16} fill={GOLD} stroke={INK} strokeWidth={3} />
-        <Circle cx={rightX} cy={roadY + 5} r={16} fill="#FFFFFF" stroke={INK} strokeWidth={3} />
+        <Circle cx={leftX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill={GOLD} stroke={INK} strokeWidth={3} />
+        <Circle cx={rightX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill="#FFFFFF" stroke={INK} strokeWidth={3} />
       </Svg>
 
       {/* Freed friend preview glowing above the road key */}
-      <View style={[st.keysPreviewStage, { top: Math.max(12, Math.round(h * 0.1)) }]} pointerEvents="none">
-        <View style={st.keysMedallion}>
+      <View style={[st.keysPreviewStage, { top: isCompactScene ? 4 : Math.max(12, Math.round(h * 0.1)) }]} pointerEvents="none">
+        <View style={[st.keysMedallion, { width: medallionSize, height: medallionSize, borderRadius: medallionSize / 2 }]}>
           <Animated.View style={friendStyle}>
-            <LivingBreath seedKey="story-keys-corgi" size={76} active={!paused && !reduced}>
-              <FighterAvatar character="Corgi" size={76} mood="victory" animate={false} />
+            <LivingBreath seedKey="story-keys-corgi" size={friendAvatarSize} active={!paused && !reduced}>
+              <FighterAvatar character="Corgi" size={friendAvatarSize} mood="victory" animate={false} />
             </LivingBreath>
           </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, st.centerAbs, leftBarStyle]}>
-            <CageBarsSvg width={94} height={94} side="left" />
+            <CageBarsSvg width={barsSize} height={barsSize} side="left" />
           </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, st.centerAbs, rightBarStyle]}>
-            <CageBarsSvg width={94} height={94} side="right" />
+            <CageBarsSvg width={barsSize} height={barsSize} side="right" />
           </Animated.View>
         </View>
         <View style={st.miniSetBadge}>
@@ -807,9 +842,19 @@ const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =>
       {/* Gleaming Golden Key sitting directly on the map path */}
       <Animated.View
         pointerEvents="none"
-        style={[st.roadKeyMedallion, { left: midX - 26, top: roadY - 31 }, keyStyle]}
+        style={[
+          st.roadKeyMedallion,
+          {
+            width: roadKeySize,
+            height: roadKeySize,
+            borderRadius: roadKeySize / 2,
+            left: midX - roadKeySize / 2,
+            top: roadY - roadKeySize * 0.58,
+          },
+          keyStyle,
+        ]}
       >
-        <GoldenKeyArt size={34} />
+        <GoldenKeyArt size={isCompactScene ? 24 : 34} />
       </Animated.View>
     </>
   );
@@ -869,7 +914,7 @@ const HeroCardPracticeTray: React.FC<{
   winH: number;
   onToggle: (id: string) => void;
 }> = ({ selectedIds, completed, settled, winH, onToggle }) => {
-  const cardW = winH < 660 ? 54 : 62;
+  const cardW = winH < 520 ? 44 : winH < 660 ? 54 : 62;
   const cardH = Math.round(cardW * 1.32);
   return (
     <Rise delay={MS.quick} settled={settled}>
@@ -950,7 +995,8 @@ const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNod
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: NIGHT, alignItems: 'center' },
-  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
+  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, zIndex: 2 },
+  topRowCompact: { minHeight: 40 },
   pauseBtn: {
     position: 'absolute',
     left: 10,
@@ -980,8 +1026,14 @@ const st = StyleSheet.create({
     paddingVertical: 6,
   },
   pausedPillText: { color: GOLD, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+  stageClip: { flex: 1, width: '100%', overflow: 'hidden' },
+  bodyScroll: { flex: 1, width: '100%' },
+  bodyScrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 4 },
+  bodyScrollContentCompact: { paddingVertical: 2 },
   body: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 14 },
+  bodyCompact: { flex: 0, gap: 6 },
   heroBody: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  heroBodyCompact: { flex: 0, gap: 5 },
   wordsTap: { alignSelf: 'stretch', alignItems: 'center' },
   scene: { overflow: 'hidden' },
   skyStar: { position: 'absolute', backgroundColor: '#E8ECFF', opacity: 0.8 },
@@ -1064,14 +1116,20 @@ const st = StyleSheet.create({
   miniSetBadgeText: { color: COLORS.canvasWhite, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   words: { alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingHorizontal: 24, minHeight: 112 },
   wordsCompact: { gap: 5, paddingHorizontal: 20, minHeight: 0 },
+  wordsTight: { gap: 2, paddingHorizontal: 16, minHeight: 0 },
   speaker: { flexShrink: 1, color: GOLD, fontWeight: '900', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
   title: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '900', fontSize: 24, lineHeight: 29, textAlign: 'center' },
   titleCompact: { fontSize: 21, lineHeight: 25 },
+  titleTight: { fontSize: 18, lineHeight: 22 },
   text: { flexShrink: 1, color: '#D5DAF2', fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },
   textCompact: { fontSize: 14, lineHeight: 19 },
-  footer: { alignSelf: 'stretch', paddingHorizontal: 20, alignItems: 'center' },
+  textTight: { fontSize: 13, lineHeight: 17, maxWidth: 460 },
+  footer: { alignSelf: 'stretch', paddingHorizontal: 20, alignItems: 'center', paddingTop: 6, backgroundColor: NIGHT, zIndex: 2 },
+  footerCompact: { paddingTop: 4 },
   cta: { alignSelf: 'stretch', maxWidth: 440, width: '100%', backgroundColor: GOLD, borderRadius: 10, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, paddingVertical: 14, alignItems: 'center' },
+  ctaCompact: { paddingVertical: 10 },
   ctaText: { color: INK, fontWeight: '900', fontSize: 17, letterSpacing: 1.5, textTransform: 'uppercase' },
+  ctaTextCompact: { fontSize: 15 },
 });
 
 export default StoryIntro;

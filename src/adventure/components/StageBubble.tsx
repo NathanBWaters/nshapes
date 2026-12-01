@@ -54,6 +54,8 @@ interface Props {
   tail?: 'left' | 'down' | 'right' | 'down-right';
   /** Compact inline style for short battle stages so tips fit cleanly without spilling out */
   compact?: boolean;
+  /** Optional line clamp for tight short-landscape stages so bubbles stay strictly inside stage bounds */
+  maxTextLines?: number;
   /** Optional entrance delay (ms) so opening taunts cleanly trail creature/banner staging */
   enterDelayMs?: number;
   testID?: string;
@@ -66,6 +68,7 @@ const StageBubble: React.FC<Props> = ({
   onPress,
   tail = 'left',
   compact = false,
+  maxTextLines,
   enterDelayMs = 0,
   testID,
 }) => {
@@ -155,7 +158,7 @@ const StageBubble: React.FC<Props> = ({
           {speaker}
         </Text>
       ) : null}
-      <Text style={[st.text, compact && st.textCompact]}>{text}</Text>
+      <Text style={[st.text, compact && st.textCompact]} numberOfLines={maxTextLines}>{text}</Text>
     </>
   );
 

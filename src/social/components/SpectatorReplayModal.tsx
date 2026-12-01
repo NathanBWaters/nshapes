@@ -351,7 +351,15 @@ const SpectatorReplayModal: React.FC<Props> = ({
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID={testID}>
       <View
-        style={[st.backdrop, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10 }]}
+        style={[
+          st.backdrop,
+          {
+            paddingTop: insets.top + 10,
+            paddingBottom: insets.bottom + 10,
+            paddingLeft: Math.max(10, insets.left),
+            paddingRight: Math.max(10, insets.right),
+          },
+        ]}
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
@@ -379,7 +387,8 @@ const SpectatorReplayModal: React.FC<Props> = ({
               </TouchableOpacity>
             </View>
 
-            <Animated.View style={contentStyle}>
+            <Animated.View style={[st.bodyWrap, contentStyle]}>
+              <ScrollView style={st.bodyScroll} bounces={false}>
               {!timeline || !runState ? (
                 <View style={st.emptyStage}>
                   <Icon name="lorc/scroll-unfurled" size={32} color={INK} />
@@ -480,6 +489,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
                   <FxStage fx={fx} anchors={anchors} size={stageSize} />
                 </View>
               )}
+              </ScrollView>
 
               {/* Timeline Scrubber Bar */}
               {timeline && (
@@ -591,15 +601,27 @@ const SpectatorReplayModal: React.FC<Props> = ({
       {/* Reuse single WeaponExplainer for inspecting any weapon in the build */}
       {inspectedWeapon && (
         <MotionModal visible interactive transparent onRequestClose={() => setInspectedWeapon(null)}>
-          <View style={st.explainerOverlay}>
+          <View
+            style={[
+              st.explainerOverlay,
+              {
+                paddingTop: Math.max(16, insets.top + 8),
+                paddingBottom: Math.max(16, insets.bottom + 8),
+                paddingLeft: Math.max(16, insets.left),
+                paddingRight: Math.max(16, insets.right),
+              },
+            ]}
+          >
             <View style={st.explainerCard}>
-              <WeaponExplainer
-                weapon={getArmoryWeapon(inspectedWeapon.id) ?? inspectedWeapon}
-                build={runState?.weaponBuilds?.[inspectedWeapon.id]}
-                evolutionMode="preview"
-                equippedEvolutionId={runState?.equippedEvolutions?.[inspectedWeapon.id] ?? null}
-                defaultOpen
-              />
+              <ScrollView style={st.bodyScroll} bounces={false}>
+                <WeaponExplainer
+                  weapon={getArmoryWeapon(inspectedWeapon.id) ?? inspectedWeapon}
+                  build={runState?.weaponBuilds?.[inspectedWeapon.id]}
+                  evolutionMode="preview"
+                  equippedEvolutionId={runState?.equippedEvolutions?.[inspectedWeapon.id] ?? null}
+                  defaultOpen
+                />
+              </ScrollView>
               <TouchableOpacity
                 style={st.explainerClose}
                 onPress={() => setInspectedWeapon(null)}
@@ -628,11 +650,21 @@ const st = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 460,
+    maxHeight: '92%',
+    flexShrink: 1,
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: INK,
     overflow: 'hidden',
+  },
+  bodyWrap: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  bodyScroll: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   header: {
     flexDirection: 'row',
@@ -844,12 +876,15 @@ const st = StyleSheet.create({
   explainerCard: {
     width: '100%',
     maxWidth: 400,
+    maxHeight: '90%',
+    flexShrink: 1,
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: INK,
     padding: 12,
     gap: 10,
+    overflow: 'hidden',
   },
   explainerClose: {
     alignSelf: 'center',

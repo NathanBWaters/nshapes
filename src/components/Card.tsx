@@ -1049,6 +1049,8 @@ const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, 
 const styles = StyleSheet.create({
   pressRoot: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 0,
   },
   patternLayer: {
     ...StyleSheet.absoluteFillObject,
@@ -1242,9 +1244,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.slateCharcoal,
     backgroundColor: COLORS.canvasWhite,
     flex: 1,
-    // Minimum touch target size for accessibility (48x48)
-    minWidth: 48,
-    minHeight: 48,
+    width: '100%',
+    height: '100%',
+    minWidth: 0,
+    minHeight: 0,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,

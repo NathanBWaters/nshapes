@@ -87,7 +87,7 @@ const Dot: React.FC<{ from: Point; to: Point; delay: number; ms: number; size: n
     };
   });
   return (
-    <Animated.View style={[st.abs, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }, head && st.inked, style]}>
+    <Animated.View pointerEvents="none" style={[st.abs, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }, head && st.inked, style]}>
       {head && <View style={[st.core, { width: size * 0.36, height: size * 0.36, borderRadius: size * 0.18 }]} />}
     </Animated.View>
   );
@@ -709,7 +709,7 @@ export const Beam: React.FC<{
 export const Flash: React.FC<{ rect: Rect; delay?: number; color?: string; ms?: number }> = ({ rect, delay = 0, color = WHITE, ms = 220 }) => {
   const p = useProgress(ms, delay);
   const style = useAnimatedStyle(() => ({ opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.2, 1], [0.95, 0.8, 0]) }));
-  return <Animated.View style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, borderRadius: 12, backgroundColor: color }, style]} />;
+  return <Animated.View pointerEvents="none" style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, borderRadius: 12, backgroundColor: color }, style]} />;
 };
 
 const Drop: React.FC<{ at: Point; delay: number; size: number; color: string; rise: number; sway: number }> = ({ at, delay, size, color, rise, sway }) => {
@@ -728,6 +728,7 @@ const Drop: React.FC<{ at: Point; delay: number; size: number; color: string; ri
   });
   return (
     <Animated.View
+      pointerEvents="none"
       style={[st.abs, st.inked, { left: at.x - size / 2, top: at.y - size / 2, width: size, height: size, borderRadius: size / 2, borderTopRightRadius: 2, backgroundColor: color }, style]}
     />
   );
@@ -757,7 +758,7 @@ const Twinkle: React.FC<{ at: Point; delay: number; size: number; color: string 
   });
   const c = size / 2;
   return (
-    <Animated.View style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}>
+    <Animated.View pointerEvents="none" style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}>
       <Svg width={size} height={size}>
         <Polygon points={starPoints(4, c - 1.5, c * 0.26, c)} fill={color} stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />
       </Svg>
@@ -783,7 +784,7 @@ const Cloud: React.FC<{ at: Point; delay: number; size: number; color: string; d
     opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.4, 1], [0.85, 0.7, 0]),
     transform: [{ translateX: dx * p.value }, { translateY: dy * p.value }, { scale: 0.4 + 0.8 * p.value }],
   }));
-  return <Animated.View style={[st.abs, { left: at.x - size / 2, top: at.y - size / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: color }, style]} />;
+  return <Animated.View pointerEvents="none" style={[st.abs, { left: at.x - size / 2, top: at.y - size / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: color }, style]} />;
 };
 
 /** A dark puff: the foe did something to this card. */
@@ -824,7 +825,7 @@ export const Sweep: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?:
   const { fill, edge } = SWEEPS[kind];
   return (
     <View pointerEvents="none" style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, overflow: 'hidden', borderRadius: 12 }]}>
-      <Animated.View style={[st.abs, { top: -rect.h * 0.25, width: band, height: rect.h * 1.5, backgroundColor: fill, borderLeftWidth: 3, borderRightWidth: 6, borderColor: edge }, style]} />
+      <Animated.View pointerEvents="none" style={[st.abs, { top: -rect.h * 0.25, width: band, height: rect.h * 1.5, backgroundColor: fill, borderLeftWidth: 3, borderRightWidth: 6, borderColor: edge }, style]} />
     </View>
   );
 };
@@ -912,7 +913,7 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
     };
   });
   return (
-    <Animated.View style={[st.abs, { left, top: at.y - size * 0.7, width, alignItems: 'center' }, style]} testID={testID ?? `floater-tier-${tier}`}>
+    <Animated.View pointerEvents="none" style={[st.abs, { left, top: at.y - size * 0.7, width, alignItems: 'center' }, style]} testID={testID ?? `floater-tier-${tier}`}>
       <View style={sticker ? st.sticker : undefined}>
         <Text
           numberOfLines={1}
@@ -1042,7 +1043,7 @@ export const Tag: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, t
     ],
   }));
   return (
-    <Animated.View style={[st.abs, st.tag, { left, top: at.y, width }, style]} testID="fx-source-tag">
+    <Animated.View pointerEvents="none" style={[st.abs, st.tag, { left, top: at.y, width }, style]} testID="fx-source-tag">
       <Text numberOfLines={1} style={st.tagText}>{text}</Text>
     </Animated.View>
   );

@@ -1,36 +1,80 @@
+import { useMemo } from 'react';
+import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Platform } from 'react-native';
 
 /**
- * Hook that provides safe area insets with PWA fallback support.
+ * Reads numeric CSS `env(safe-area-inset-*)` values on web when available
+ * (e.g. notched iPhones in landscape with `viewport-fit=cover`).
+ */
+function readWebEnvSafeAreaInsets(): { top: number; right: number; bottom: number; left: number } {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  try {
+    const probe = document.createElement('div');
+    probe.style.cssText =
+      'position:fixed;visibility:hidden;pointer-events:none;' +
+      'padding-top:env(safe-area-inset-top,0px);' +
+      'padding-right:env(safe-area-inset-right,0px);' +
+      'padding-bottom:env(safe-area-inset-bottom,0px);' +
+      'padding-left:env(safe-area-inset-left,0px);';
+    document.body.appendChild(probe);
+    const cs = window.getComputedStyle(probe);
+    const parsed = {
+      top: parseFloat(cs.paddingTop) || 0,
+      right: parseFloat(cs.paddingRight) || 0,
+      bottom: parseFloat(cs.paddingBottom) || 0,
+      left: parseFloat(cs.paddingLeft) || 0,
+    };
+    document.body.removeChild(probe);
+    return parsed;
+  } catch {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+}
+
+/**
+ * Hook that provides orientation-aware safe area insets with web & PWA fallback support.
  *
- * In iOS PWA (standalone) mode, react-native-safe-area-context often returns 0
- * for bottom insets because the viewport behaves differently than Safari.
- * This hook detects PWA mode and applies a fallback padding.
+ * In iOS Safari / PWA (standalone) mode, react-native-safe-area-context often returns 0
+ * for bottom and landscape horizontal insets. This hook re-evaluates on orientation
+ * changes via `useWindowDimensions()`, reads CSS `env(safe-area-inset-*)` on web, and
+ * applies safe fallbacks in PWA standalone mode (smaller bottom bar + horizontal guard
+ * in landscape).
  */
 export function usePWASafeAreaInsets() {
-  const insets = useSafeAreaInsets();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
 
-  // On web, check if we're running as a PWA (standalone mode)
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  return useMemo(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      return { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft };
+    }
+
+    const envInsets = readWebEnvSafeAreaInsets();
+    const top = Math.max(insetTop, envInsets.top);
+    let bottom = Math.max(insetBottom, envInsets.bottom);
+    let left = Math.max(insetLeft, envInsets.left);
+    let right = Math.max(insetRight, envInsets.right);
+
     // Check for iOS standalone mode (PWA added to home screen)
     const isIOSStandalone = (window.navigator as any).standalone === true;
-
     // Check for Android/Chrome PWA mode
-    const isAndroidPWA = window.matchMedia?.('(display-mode: standalone)').matches;
-
+    const isAndroidPWA = Boolean(window.matchMedia?.('(display-mode: standalone)').matches);
     const isPWA = isIOSStandalone || isAndroidPWA;
 
-    // If in PWA mode and bottom inset is 0, provide a fallback
-    // iOS devices with home indicator need ~34px, older devices need ~20px
-    // We use 34px as a safe default for modern iPhones
-    if (isPWA && insets.bottom === 0) {
-      return {
-        ...insets,
-        bottom: 34,
-      };
+    if (isPWA && bottom === 0) {
+      // iOS landscape home indicator is ~21px vs ~34px in portrait
+      bottom = isLandscape ? 21 : 34;
     }
-  }
 
-  return insets;
+    // Notched iPhone in landscape standalone PWA when env() is unavailable
+    if (isIOSStandalone && isLandscape && left === 0 && right === 0 && Math.min(width, height) <= 440) {
+      left = 20;
+      right = 20;
+    }
+
+    return { top, right, bottom, left };
+  }, [insetTop, insetRight, insetBottom, insetLeft, width, height, isLandscape]);
 }
