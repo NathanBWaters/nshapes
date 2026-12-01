@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
+import LeaderboardModal from '@/social/components/LeaderboardModal';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import SpireSetup from '@/spire/components/SpireSetup';
 import { createNewSave } from '@/adventure/progress';
@@ -64,6 +65,18 @@ jest.mock('@/components/weapons', () => {
 });
 
 jest.mock('@/social/client', () => ({
+  ensureSocialProfile: jest.fn(async () => ({
+    playerId: 'self-1',
+    displayName: 'TestCat',
+    fighter: 'Orange Tabby',
+    friendCode: 'CAT123',
+    token: 'tok',
+  })),
+  fetchSocialFriends: jest.fn(async () => ({ ok: true, friends: [] })),
+  fetchSocialReplay: jest.fn(async () => ({ ok: false, error: 'none' })),
+  updateSocialProfile: jest.fn(async () => ({ ok: false, error: 'none' })),
+  pairSocialFriend: jest.fn(async () => ({ ok: false, error: 'none' })),
+  removeSocialFriend: jest.fn(async () => ({ ok: true })),
   fetchSocialLeaderboard: jest.fn(async ({ scope, metric, view }: { scope: string; metric: string; view: string }) => ({
     ok: true,
     data: {
@@ -187,7 +200,7 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
     });
 
     fireEvent.press(view.getByTestId('preview-leaderboard-btn'));
-    expect(onOpenLeaderboard).toHaveBeenCalledWith('adventure:1-2');
+    expect(onOpenLeaderboard).toHaveBeenCalledWith('adventure:1-2', undefined, undefined, { lockScope: true });
     view.unmount();
 
     // Practice sandbox levels omit competitive leaderboards
@@ -233,7 +246,7 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
     });
 
     fireEvent.press(view.getByTestId('spire-setup-leaderboard-btn'));
-    expect(onOpenLeaderboard).toHaveBeenCalledWith('summit:standard');
+    expect(onOpenLeaderboard).toHaveBeenCalledWith('summit:standard', undefined, undefined, { lockScope: true });
 
     // Switch to Daily Climb tab and verify scope updates to today's Daily Summit
     fireEvent.press(view.getByTestId('spire-tab-daily'));
@@ -243,5 +256,44 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
         expect.anything(),
       );
     });
+  });
+
+  it('locks LeaderboardModal strictly to that level when scopeLocked=true, and shows full multi-mode browser when scopeLocked=false', async () => {
+    const lockedView = render(
+      <LeaderboardModal
+        visible
+        initialScope="adventure:2-4"
+        initialView="global"
+        scopeLocked
+        onClose={noop}
+      />,
+    );
+
+    expect(lockedView.getByTestId('leaderboard-modal-title').props.children).toBe('Battle 2-4');
+    expect(lockedView.getByTestId('leaderboard-locked-scope-banner')).toBeTruthy();
+    expect(lockedView.getByText(/World 2 · vs Masked Bandit/i)).toBeTruthy();
+    expect(lockedView.queryByTestId('scope-tab-adventure')).toBeNull();
+    expect(lockedView.queryByTestId('scope-tab-daily-summit')).toBeNull();
+    expect(lockedView.queryByTestId('scope-tab-summit')).toBeNull();
+    expect(lockedView.queryByTestId('scope-level-1-1')).toBeNull();
+    lockedView.unmount();
+
+    const genericView = render(
+      <LeaderboardModal
+        visible
+        initialScope="adventure:1-1"
+        initialView="global"
+        scopeLocked={false}
+        onClose={noop}
+      />,
+    );
+
+    expect(genericView.getByTestId('leaderboard-modal-title').props.children).toBe('Leaderboards');
+    expect(genericView.queryByTestId('leaderboard-locked-scope-banner')).toBeNull();
+    expect(genericView.getByTestId('scope-tab-adventure')).toBeTruthy();
+    expect(genericView.getByTestId('scope-tab-daily-summit')).toBeTruthy();
+    expect(genericView.getByTestId('scope-tab-summit')).toBeTruthy();
+    expect(genericView.getByTestId('scope-level-1-1')).toBeTruthy();
+    genericView.unmount();
   });
 });

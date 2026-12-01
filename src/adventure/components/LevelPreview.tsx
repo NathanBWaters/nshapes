@@ -135,7 +135,12 @@ interface Props {
   /** Optional player's local best DPM on this level */
   localBestDpm?: number | null;
   socialServerBaseUrl?: string | null;
-  onOpenLeaderboard?: (scope: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  onOpenLeaderboard?: (
+    scope: string,
+    view?: SocialAudience,
+    metric?: SocialMetric,
+    options?: { lockScope?: boolean },
+  ) => void;
   onWatchReplayId?: (replayId: string) => void;
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
   /** Initial tab when opened (defaults to 'briefing') */
@@ -540,7 +545,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 testID="preview-leaderboard-btn"
                 onPress={() => {
                   sfx('click');
-                  onOpenLeaderboard(adventureLeaderboardScope(level.id));
+                  onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
                 }}
                 style={st.scoresBtn}
                 activeOpacity={0.85}
@@ -770,7 +775,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 title={`HIGH SCORES · ${level.id}`}
                 localBestDpm={localBestDpm}
                 serverBaseUrl={socialServerBaseUrl}
-                onOpenFullLeaderboard={(scope, view, metric) => onOpenLeaderboard(scope, view, metric)}
+                onOpenFullLeaderboard={(scope, view, metric) =>
+                  onOpenLeaderboard(scope, view, metric, { lockScope: true })
+                }
                 onWatchReplayId={onWatchReplayId}
                 onChallengeEntry={onChallengeEntry}
                 testID="preview-leaderboard-card"

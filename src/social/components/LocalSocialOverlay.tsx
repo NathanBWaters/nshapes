@@ -17,15 +17,26 @@ import type {
 import LeaderboardModal from './LeaderboardModal';
 import SpectatorReplayModal from './SpectatorReplayModal';
 
+export interface OpenLeaderboardOptions {
+  /** Lock modal strictly to the requested level/mode scope (hides multi-mode & level switcher). */
+  lockScope?: boolean;
+}
+
 export interface LocalSocialOverlayRequest {
   scope: string;
   view: SocialAudience;
   metric: SocialMetric;
+  lockScope: boolean;
 }
 
 export function useLocalSocialFallback(options: {
   defaultScope: () => string;
-  externalOpenLeaderboard?: (scope?: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  externalOpenLeaderboard?: (
+    scope?: string,
+    view?: SocialAudience,
+    metric?: SocialMetric,
+    openOptions?: OpenLeaderboardOptions,
+  ) => void;
   externalWatchReplayId?: (replayId: string) => void;
   serverBaseUrl?: string | null;
 }) {
@@ -34,15 +45,21 @@ export function useLocalSocialFallback(options: {
   const [spectatorReplay, setSpectatorReplay] = useState<SocialReplayResponse | null>(null);
 
   const openLeaderboard = useCallback(
-    (scope?: string, view: SocialAudience = 'friends', metric: SocialMetric = 'dpm') => {
+    (
+      scope?: string,
+      view: SocialAudience = 'friends',
+      metric: SocialMetric = 'dpm',
+      openOptions?: OpenLeaderboardOptions,
+    ) => {
       if (externalOpenLeaderboard) {
-        externalOpenLeaderboard(scope, view, metric);
+        externalOpenLeaderboard(scope, view, metric, openOptions);
         return;
       }
       setModalRequest({
         scope: scope ?? defaultScope(),
         view,
         metric,
+        lockScope: Boolean(openOptions?.lockScope),
       });
     },
     [externalOpenLeaderboard, defaultScope],
@@ -109,6 +126,7 @@ export const LocalSocialOverlay: React.FC<OverlayProps> = ({
           initialScope={modalRequest.scope}
           initialView={modalRequest.view}
           initialMetric={modalRequest.metric}
+          scopeLocked={modalRequest.lockScope}
           adventureSave={adventureSave}
           serverBaseUrl={serverBaseUrl}
           onWatchReplay={onWatchReplay}

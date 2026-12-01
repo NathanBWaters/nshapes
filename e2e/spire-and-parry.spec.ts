@@ -124,7 +124,19 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
       await expect(page.getByTestId('menu-spire')).toBeInViewport();
       await page.waitForTimeout(300);
       await assertAllTextVisible(page, `Main Menu (${vp.width}x${vp.height})`);
-      if (vp.width === 375) await maybeShot(page, '01-main-menu-375');
+      if (vp.width === 375) {
+        await maybeShot(page, '01-main-menu-375');
+        // Main Menu Ranks opens the full multi-mode Leaderboard browser
+        await page.getByTestId('menu-leaderboard-top').click();
+        await expect(page.getByTestId('scope-tab-adventure')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByTestId('scope-tab-summit')).toBeVisible();
+        await expect(page.getByTestId('leaderboard-locked-scope-banner')).toHaveCount(0);
+        await page.waitForTimeout(250);
+        await assertAllTextVisible(page, 'Main Menu Full Leaderboard Modal (375x667)');
+        await maybeShot(page, '01b-main-menu-leaderboard-375');
+        await page.getByTestId('leaderboard-close').click();
+        await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 10000 });
+      }
     }
 
     // /dev/spire bypasses the 1-10 milestone gate and launches SpireSetup directly
@@ -153,7 +165,7 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
 
     await page.getByTestId('spire-fighter-Corgi').click();
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Growth Seed');
-    await expect(page.getByTestId('spire-starter-kit')).toContainText('Soul Harvest');
+    await expect(page.getByTestId('spire-starter-kit')).toContainText('Twin Seed');
     await assertAllTextVisible(page, 'Summit Setup Corgi (375x667)');
 
     expect(pageErrors).toEqual([]);
@@ -179,11 +191,18 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await assertAllTextVisible(page, 'Adventure 2-4 Preview with Inline Leaderboard & ParryPreviewCard (375x667)');
     await maybeShot(page, '03-adventure-parry-preview-375');
 
-    // Open full Leaderboard modal straight from level intro and verify layout
+    // Open focused per-level Leaderboard modal straight from level intro (NO generic mode/level switchers!)
     await page.getByTestId('preview-leaderboard-btn').click();
     await expect(page.getByTestId('leaderboard-close')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('leaderboard-modal-title')).toContainText('Battle 2-4');
+    await expect(page.getByTestId('leaderboard-locked-scope-banner')).toContainText('World 2');
+    await expect(page.getByTestId('leaderboard-locked-scope-banner')).toContainText('Masked Bandit');
+    await expect(page.getByTestId('scope-tab-adventure')).toHaveCount(0);
+    await expect(page.getByTestId('scope-tab-daily-summit')).toHaveCount(0);
+    await expect(page.getByTestId('scope-tab-summit')).toHaveCount(0);
+    await expect(page.getByTestId('scope-level-1-1')).toHaveCount(0);
     await page.waitForTimeout(300);
-    await assertAllTextVisible(page, 'Leaderboard Modal from Adventure 2-4 Preview (375x667)');
+    await assertAllTextVisible(page, 'Locked Per-Level Leaderboard Modal for Adventure 2-4 (375x667)');
     await maybeShot(page, '03b-leaderboard-modal-375');
     await page.getByTestId('leaderboard-close').click();
     await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });

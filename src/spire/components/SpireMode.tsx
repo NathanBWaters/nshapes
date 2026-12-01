@@ -136,7 +136,12 @@ interface Props {
     displayName: string;
     paceTrace: readonly PaceTracePoint[];
   } | null;
-  onOpenLeaderboard?: (scope?: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  onOpenLeaderboard?: (
+    scope?: string,
+    view?: SocialAudience,
+    metric?: SocialMetric,
+    options?: { lockScope?: boolean },
+  ) => void;
   onWatchReplayId?: (replayId: string) => void;
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
@@ -696,6 +701,9 @@ const SpireMode: React.FC<Props> = ({
             run.isDaily && run.dailyDate
               ? summitDailyLeaderboardScope(run.dailyDate)
               : summitStandardLeaderboardScope(),
+            undefined,
+            undefined,
+            { lockScope: true },
           )
         }
         onWatchRival={socialFallback.watchReplayId}

@@ -113,6 +113,7 @@ const Game: React.FC<GameProps> = ({
     scope?: string;
     view?: SocialAudience;
     metric?: SocialMetric;
+    lockScope?: boolean;
   }>({ visible: false });
   const [spectatorReplay, setSpectatorReplay] = useState<SocialReplayResponse | null>(null);
   const [savingSpectatorVideo, setSavingSpectatorVideo] = useState(false);
@@ -249,14 +250,28 @@ const Game: React.FC<GameProps> = ({
     [transition]
   );
 
-  const openLeaderboard = useCallback((scope?: string, view: SocialAudience = 'friends', metric: SocialMetric = 'dpm') => {
-    try {
-      setAdventureSaveSnapshot(loadAdventureSave());
-    } catch {
-      // ignore
-    }
-    setLeaderboardState({ visible: true, scope, view, metric });
-  }, []);
+  const openLeaderboard = useCallback(
+    (
+      scope?: string,
+      view: SocialAudience = 'friends',
+      metric: SocialMetric = 'dpm',
+      options?: { lockScope?: boolean },
+    ) => {
+      try {
+        setAdventureSaveSnapshot(loadAdventureSave());
+      } catch {
+        // ignore
+      }
+      setLeaderboardState({
+        visible: true,
+        scope,
+        view,
+        metric,
+        lockScope: Boolean(options?.lockScope),
+      });
+    },
+    [],
+  );
 
   const handleWatchReplayId = useCallback(
     async (replayId: string) => {
@@ -393,7 +408,7 @@ const Game: React.FC<GameProps> = ({
                 goPhase('free_play', 1, () => setFreePlayLaunchParams(null));
               }}
               onSelectOptions={() => setShowOptionsModal(true)}
-              onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), 'friends', 'dpm')}
+              onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), 'friends', 'dpm', { lockScope: false })}
             />
             <OptionsMenu
               visible={showOptionsModal}
@@ -419,7 +434,9 @@ const Game: React.FC<GameProps> = ({
             devSeed={adventureLaunchParams?.seed}
             challengeRival={adventureLaunchParams?.challengeRival}
             socialServerBaseUrl={initialCoopServer}
-            onOpenLeaderboard={(scope, view, metric) => openLeaderboard(scope, view ?? 'friends', metric ?? 'dpm')}
+            onOpenLeaderboard={(scope, view, metric, options) =>
+              openLeaderboard(scope, view ?? 'friends', metric ?? 'dpm', options)
+            }
             onWatchReplayId={handleWatchReplayId}
             onChallengeEntry={handleLaunchChallenge}
           />
@@ -441,7 +458,9 @@ const Game: React.FC<GameProps> = ({
             initialCoopCode={summitLaunchParams?.coopCode}
             initialCoopServer={summitLaunchParams?.coopServer ?? initialCoopServer}
             challengeRival={summitLaunchParams?.challengeRival}
-            onOpenLeaderboard={(scope, view, metric) => openLeaderboard(scope, view ?? 'friends', metric ?? 'dpm')}
+            onOpenLeaderboard={(scope, view, metric, options) =>
+              openLeaderboard(scope, view ?? 'friends', metric ?? 'dpm', options)
+            }
             onWatchReplayId={handleWatchReplayId}
             onChallengeEntry={handleLaunchChallenge}
           />
@@ -508,6 +527,7 @@ const Game: React.FC<GameProps> = ({
         initialScope={leaderboardState.scope}
         initialView={leaderboardState.view}
         initialMetric={leaderboardState.metric}
+        scopeLocked={leaderboardState.lockScope}
         adventureSave={adventureSaveSnapshot}
         serverBaseUrl={initialCoopServer}
         onApplyCopiedSave={(nextSave, res) => handleApplyCopiedBuild(nextSave, res.summary)}

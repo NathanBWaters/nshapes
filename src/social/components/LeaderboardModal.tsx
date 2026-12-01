@@ -22,14 +22,16 @@ import {
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CharacterName, Weapon } from '@/types';
-import Icon from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { MotionModal, useModalMotion } from '@/components/ScreenTransition';
 import { COLORS } from '@/utils/colors';
 import { sfx } from '@/audio';
+import { formatBattleTitle } from '@/adventure/battleLabels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { MAIN_LEVELS } from '@/adventure/data/levels';
+import { levelFoe } from '@/adventure/data/foes';
+import { LEVELS, MAIN_LEVELS } from '@/adventure/data/levels';
 import { getTodayUtcDate } from '@/adventure/dailySeed';
 import { INK } from '@/adventure/components/ui';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
@@ -67,6 +69,13 @@ interface Props {
   initialScope?: string;
   initialView?: SocialAudience;
   initialMetric?: SocialMetric;
+  /**
+   * When true (opened from inside a specific level or Summit climb), locks the
+   * modal strictly to `initialScope`: hides the generic multi-mode tabs and
+   * Adventure level picker strip, and displays the level/mode identity clearly.
+   * Keep false (default) when opened from Main Menu or Map for full browsing.
+   */
+  scopeLocked?: boolean;
   /** Current Adventure save (used for Copy Build + applying copied loadout). */
   adventureSave?: AdventureSave | null;
   onApplyCopiedSave?: (nextSave: AdventureSave, result: CopyBuildResult) => void;
@@ -84,6 +93,7 @@ const LeaderboardModal: React.FC<Props> = ({
   initialScope,
   initialView = 'friends',
   initialMetric = 'dpm',
+  scopeLocked = false,
   adventureSave,
   onApplyCopiedSave,
   onWatchReplay,
@@ -267,6 +277,66 @@ const LeaderboardModal: React.FC<Props> = ({
       : 'summit';
 
   const activeAdventureLevelId = scopeMode === 'adventure' ? scope.slice('adventure:'.length) : '1-1';
+  const activeAdventureLevel = useMemo(
+    () => (scopeMode === 'adventure' ? LEVELS.find(l => l.id === activeAdventureLevelId) ?? null : null),
+    [scopeMode, activeAdventureLevelId],
+  );
+  const activeFoeName = useMemo(
+    () => (activeAdventureLevel ? levelFoe(activeAdventureLevel).name : null),
+    [activeAdventureLevel],
+  );
+  const lockedScopeMeta = useMemo((): {
+    eyebrow: string;
+    title: string;
+    bannerIcon: IconName;
+    bannerLabel: string;
+    bannerBadge: string;
+    emptyFriendsTitle: string;
+    emptyTitle: string;
+    emptySubtitle: string;
+  } => {
+    if (scopeMode === 'adventure') {
+      const battleTitle = formatBattleTitle(activeAdventureLevelId);
+      const worldMatch = /^(\d+)-/.exec(activeAdventureLevelId);
+      const worldLabel = worldMatch ? `World ${worldMatch[1]}` : battleTitle;
+      const bannerLabel = activeFoeName ? `${worldLabel} · vs ${activeFoeName}` : battleTitle;
+      return {
+        eyebrow: activeAdventureLevel?.isBoss ? 'BOSS HIGH SCORES' : 'LEVEL HIGH SCORES',
+        title: `Battle ${activeAdventureLevelId}`,
+        bannerIcon: 'lorc/crossed-swords',
+        bannerLabel,
+        bannerBadge: 'THIS LEVEL',
+        emptyFriendsTitle: `Challenge friends on ${activeAdventureLevelId}!`,
+        emptyTitle: `No scores for ${activeAdventureLevelId} yet`,
+        emptySubtitle: activeFoeName
+          ? `Beat ${activeFoeName} on ${battleTitle} to claim #1!`
+          : `Finish ${battleTitle} to claim the #1 spot!`,
+      };
+    }
+    if (scopeMode === 'daily_summit') {
+      const dateStr = scope.slice('summit:daily:'.length) || todayUtc;
+      return {
+        eyebrow: 'DAILY CLIMB SCORES',
+        title: 'Daily Summit',
+        bannerIcon: 'lorc/rainbow-star',
+        bannerLabel: `Daily Starfall Summit · ${dateStr}`,
+        bannerBadge: 'TODAY',
+        emptyFriendsTitle: 'Challenge friends on Today’s Climb!',
+        emptyTitle: 'No Daily Summit scores yet',
+        emptySubtitle: 'Finish today’s climb to claim the #1 spot!',
+      };
+    }
+    return {
+      eyebrow: 'SUMMIT HIGH SCORES',
+      title: 'Starfall Summit',
+      bannerIcon: 'lorc/mountaintop',
+      bannerLabel: 'Starfall Summit · 3-Act Climb',
+      bannerBadge: 'STANDARD',
+      emptyFriendsTitle: 'Challenge friends on the Summit!',
+      emptyTitle: 'No Summit scores yet',
+      emptySubtitle: 'Complete a climb to claim the #1 spot!',
+    };
+  }, [scopeMode, activeAdventureLevelId, activeAdventureLevel, activeFoeName, scope, todayUtc]);
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 26 });
   if (!rendered) return null;
@@ -289,9 +359,11 @@ const LeaderboardModal: React.FC<Props> = ({
           <View style={st.header}>
             <Icon name="lorc/trophy" size={20} color={INK} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={st.eyebrow}>COMPETE · WATCH · COPY BUILDS</Text>
-              <Text style={st.title} numberOfLines={1}>
-                Leaderboards
+              <Text style={st.eyebrow} numberOfLines={1}>
+                {scopeLocked ? lockedScopeMeta.eyebrow : 'ALL MODES & LEVELS'}
+              </Text>
+              <Text style={st.title} numberOfLines={1} testID="leaderboard-modal-title">
+                {scopeLocked ? lockedScopeMeta.title : 'Leaderboards'}
               </Text>
             </View>
             <TouchableOpacity
@@ -421,75 +493,89 @@ const LeaderboardModal: React.FC<Props> = ({
               </View>
             )}
 
-            {/* Mode Scope Switcher */}
-            <View style={st.scopeRow}>
-              <TouchableOpacity
-                testID="scope-tab-adventure"
-                onPress={() => {
-                  sfx('click');
-                  setScope(adventureLeaderboardScope(activeAdventureLevelId));
-                }}
-                style={[st.scopeBtn, scopeMode === 'adventure' && st.scopeBtnOn]}
-              >
-                <Text style={[st.scopeText, scopeMode === 'adventure' && st.scopeTextOn]}>Adventure</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                testID="scope-tab-daily-summit"
-                onPress={() => {
-                  sfx('click');
-                  setScope(summitDailyLeaderboardScope(todayUtc));
-                }}
-                style={[st.scopeBtn, scopeMode === 'daily_summit' && st.scopeBtnOn]}
-              >
-                <Text style={[st.scopeText, scopeMode === 'daily_summit' && st.scopeTextOn]}>Daily Summit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                testID="scope-tab-summit"
-                onPress={() => {
-                  sfx('click');
-                  setScope(summitStandardLeaderboardScope());
-                }}
-                style={[st.scopeBtn, scopeMode === 'summit' && st.scopeBtnOn]}
-              >
-                <Text style={[st.scopeText, scopeMode === 'summit' && st.scopeTextOn]}>Starfall Summit</Text>
-              </TouchableOpacity>
-            </View>
+            {/* Focused Level/Mode Banner (in-level view) OR Full Mode/Level Switcher (Main Menu view) */}
+            {scopeLocked ? (
+              <View style={st.lockedScopeBanner} testID="leaderboard-locked-scope-banner">
+                <Icon name={lockedScopeMeta.bannerIcon} size={15} color={INK} noShadow />
+                <Text style={st.lockedScopeText} numberOfLines={1}>
+                  {lockedScopeMeta.bannerLabel}
+                </Text>
+                <View style={st.lockedScopeBadge}>
+                  <Text style={st.lockedScopeBadgeText}>{lockedScopeMeta.bannerBadge}</Text>
+                </View>
+              </View>
+            ) : (
+              <>
+                <View style={st.scopeRow}>
+                  <TouchableOpacity
+                    testID="scope-tab-adventure"
+                    onPress={() => {
+                      sfx('click');
+                      setScope(adventureLeaderboardScope(activeAdventureLevelId));
+                    }}
+                    style={[st.scopeBtn, scopeMode === 'adventure' && st.scopeBtnOn]}
+                  >
+                    <Text style={[st.scopeText, scopeMode === 'adventure' && st.scopeTextOn]}>Adventure</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="scope-tab-daily-summit"
+                    onPress={() => {
+                      sfx('click');
+                      setScope(summitDailyLeaderboardScope(todayUtc));
+                    }}
+                    style={[st.scopeBtn, scopeMode === 'daily_summit' && st.scopeBtnOn]}
+                  >
+                    <Text style={[st.scopeText, scopeMode === 'daily_summit' && st.scopeTextOn]}>Daily Summit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="scope-tab-summit"
+                    onPress={() => {
+                      sfx('click');
+                      setScope(summitStandardLeaderboardScope());
+                    }}
+                    style={[st.scopeBtn, scopeMode === 'summit' && st.scopeBtnOn]}
+                  >
+                    <Text style={[st.scopeText, scopeMode === 'summit' && st.scopeTextOn]}>Starfall Summit</Text>
+                  </TouchableOpacity>
+                </View>
 
-            {/* Quick Adventure Level Picker Strip (pins the active level first if beyond 1-5) */}
-            {scopeMode === 'adventure' && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={st.levelStrip}
-                contentContainerStyle={st.levelStripContent}
-              >
-                {(() => {
-                  const activeIdx = ALL_ADVENTURE_LEVELS.findIndex(l => l.id === activeAdventureLevelId);
-                  const ordered =
-                    activeIdx >= 5
-                      ? [
-                          ALL_ADVENTURE_LEVELS[activeIdx],
-                          ...ALL_ADVENTURE_LEVELS.filter((_, i) => i !== activeIdx),
-                        ]
-                      : ALL_ADVENTURE_LEVELS;
-                  return ordered.map(lvl => {
-                    const selected = activeAdventureLevelId === lvl.id;
-                    return (
-                      <TouchableOpacity
-                        key={lvl.id}
-                        testID={`scope-level-${lvl.id}`}
-                        onPress={() => {
-                          sfx('click');
-                          setScope(adventureLeaderboardScope(lvl.id));
-                        }}
-                        style={[st.levelChip, selected && st.levelChipOn]}
-                      >
-                        <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
-                      </TouchableOpacity>
-                    );
-                  });
-                })()}
-              </ScrollView>
+                {/* Quick Adventure Level Picker Strip (pins the active level first if beyond 1-5) */}
+                {scopeMode === 'adventure' && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={st.levelStrip}
+                    contentContainerStyle={st.levelStripContent}
+                  >
+                    {(() => {
+                      const activeIdx = ALL_ADVENTURE_LEVELS.findIndex(l => l.id === activeAdventureLevelId);
+                      const ordered =
+                        activeIdx >= 5
+                          ? [
+                              ALL_ADVENTURE_LEVELS[activeIdx],
+                              ...ALL_ADVENTURE_LEVELS.filter((_, i) => i !== activeIdx),
+                            ]
+                          : ALL_ADVENTURE_LEVELS;
+                      return ordered.map(lvl => {
+                        const selected = activeAdventureLevelId === lvl.id;
+                        return (
+                          <TouchableOpacity
+                            key={lvl.id}
+                            testID={`scope-level-${lvl.id}`}
+                            onPress={() => {
+                              sfx('click');
+                              setScope(adventureLeaderboardScope(lvl.id));
+                            }}
+                            style={[st.levelChip, selected && st.levelChipOn]}
+                          >
+                            <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
+                          </TouchableOpacity>
+                        );
+                      });
+                    })()}
+                  </ScrollView>
+                )}
+              </>
             )}
 
             {/* Audience Tabs (Friends / Global) + 3 Metric Pills */}
@@ -549,7 +635,9 @@ const LeaderboardModal: React.FC<Props> = ({
               ) : view === 'friends' && friendCount === 0 ? (
                 <View style={st.emptyFriendsCard} testID="leaderboard-empty-friends">
                   <Icon name="lorc/two-shadows" size={34} color={COLORS.logicTeal} />
-                  <Text style={st.emptyFriendsTitle}>Challenge your friends!</Text>
+                  <Text style={st.emptyFriendsTitle}>
+                    {scopeLocked ? lockedScopeMeta.emptyFriendsTitle : 'Challenge your friends!'}
+                  </Text>
                   <Text style={st.emptyFriendsBody}>
                     Send NShapes to your friends or partner to see how well they do—compare DPM, Fastest Wins, Biggest Hits, and watch each other's replays.
                   </Text>
@@ -580,8 +668,12 @@ const LeaderboardModal: React.FC<Props> = ({
               ) : entries.length === 0 ? (
                 <View style={st.centerState} testID="leaderboard-empty">
                   <Icon name="lorc/trophy" size={30} color="#78716C" />
-                  <Text style={st.stateTitle}>No scores posted yet</Text>
-                  <Text style={st.stateText}>Play a round and claim the #1 spot!</Text>
+                  <Text style={st.stateTitle}>
+                    {scopeLocked ? lockedScopeMeta.emptyTitle : 'No scores posted yet'}
+                  </Text>
+                  <Text style={st.stateText}>
+                    {scopeLocked ? lockedScopeMeta.emptySubtitle : 'Play a round and claim the #1 spot!'}
+                  </Text>
                 </View>
               ) : (
                 entries.map(entry => {
@@ -977,6 +1069,38 @@ const st = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     color: COLORS.impactRed,
+  },
+  lockedScopeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginHorizontal: 10,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FEF9C3',
+    borderWidth: 1.5,
+    borderColor: INK,
+  },
+  lockedScopeText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+  },
+  lockedScopeBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: INK,
+  },
+  lockedScopeBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: COLORS.actionYellow,
   },
   scopeRow: {
     flexDirection: 'row',

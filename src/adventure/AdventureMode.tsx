@@ -173,7 +173,12 @@ interface Props {
     paceTrace: readonly PaceTracePoint[];
   } | null;
   socialServerBaseUrl?: string | null;
-  onOpenLeaderboard?: (scope?: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  onOpenLeaderboard?: (
+    scope?: string,
+    view?: SocialAudience,
+    metric?: SocialMetric,
+    options?: { lockScope?: boolean },
+  ) => void;
   onWatchReplayId?: (replayId: string) => void;
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
@@ -824,7 +829,9 @@ const AdventureMode: React.FC<Props> = ({
         onReplayOpened={() => markReplayOpened(screen.fightId)}
         socialResult={screen.socialResult ?? null}
         socialServerBaseUrl={socialServerBaseUrl}
-        onOpenLeaderboard={() => socialFallback.openLeaderboard(adventureLeaderboardScope(level.id))}
+        onOpenLeaderboard={() =>
+          socialFallback.openLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true })
+        }
         onWatchRival={socialFallback.watchReplayId}
         onCopyRivalBuild={
           screen.socialResult?.rival
@@ -1109,7 +1116,12 @@ const AdventureMode: React.FC<Props> = ({
             activeOpacity={0.85}
             onPress={() => {
               sfx('click');
-              socialFallback.openLeaderboard(adventureLeaderboardScope(getFrontierLevel(save).id));
+              socialFallback.openLeaderboard(
+                adventureLeaderboardScope(getFrontierLevel(save).id),
+                undefined,
+                undefined,
+                { lockScope: false },
+              );
             }}
             style={st.leaderboardFab}
           >

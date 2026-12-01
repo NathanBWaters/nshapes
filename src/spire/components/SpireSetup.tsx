@@ -71,7 +71,12 @@ export interface SpireSetupProps {
   initialCoopCode?: string;
   coopLobbyProps?: SpireCoopLobbyProps;
   socialServerBaseUrl?: string | null;
-  onOpenLeaderboard?: (scope: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  onOpenLeaderboard?: (
+    scope: string,
+    view?: SocialAudience,
+    metric?: SocialMetric,
+    options?: { lockScope?: boolean },
+  ) => void;
   onWatchReplayId?: (replayId: string) => void;
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
   onStartNew: (
@@ -250,6 +255,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 tab === 'daily'
                   ? summitDailyLeaderboardScope(dailyConfig.dateKey)
                   : summitStandardLeaderboardScope(),
+                undefined,
+                undefined,
+                { lockScope: true },
               );
             }}
             style={st.trophyPillBtn}
@@ -691,7 +699,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             }
             title={tab === 'daily' ? `DAILY HIGH SCORES · ${dailyConfig.dateKey}` : 'SUMMIT HIGH SCORES'}
             serverBaseUrl={socialServerBaseUrl}
-            onOpenFullLeaderboard={(scope, view, metric) => onOpenLeaderboard(scope, view, metric)}
+            onOpenFullLeaderboard={(scope, view, metric) =>
+              onOpenLeaderboard(scope, view, metric, { lockScope: true })
+            }
             onWatchReplayId={onWatchReplayId}
             onChallengeEntry={onChallengeEntry}
             testID="spire-setup-leaderboard-card"
