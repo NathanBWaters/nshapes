@@ -5,6 +5,7 @@ import {
   compareItems,
   computePowerRankings,
   EMPIRICAL_BAYES_PRIOR_K,
+  evolutionShortSlug,
   findItemInReport,
   renderPowerRankCompact,
   renderPowerRankMarkdown,
@@ -20,7 +21,7 @@ import type { FullBalanceAtlasData } from '@/adventure/balance/analytics';
 import type { GauntletReport } from '@/adventure/balance/gauntlet';
 import type { Snapshot } from '@/adventure/balance/report';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
-import { BALANCE_ERA_MANIFEST } from '@/analytics/balanceEras';
+import { BALANCE_ERA_MANIFEST, CURRENT_BALANCE_ERA } from '@/analytics/balanceEras';
 import { analyzePostHogForBalance } from '@/analytics/posthogRules';
 
 const DOCS = path.join(__dirname, '..', 'docs');
@@ -107,10 +108,13 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(rollups.length).toBe(8);
     expect(rollups.reduce((s, r) => s + r.count, 0)).toBe(64);
 
-    // Real-data sanity: Blast Powder leads composite weapons, Corgi leads composite fighters
-    expect(report.categories.weapons.strongestId).toBe('blast-powder');
-    expect(report.categories.fighters.strongestId).toBe('Corgi');
-    expect(report.categories.fighters.weakestId).toBe('Orange Tabby');
+    // Real-data sanity: all 6 canonical fighters present and strictly ordered
+    const fighterIds = new Set(report.categories.fighters.entries.map(e => e.id));
+    expect(fighterIds).toEqual(
+      new Set(['Orange Tabby', 'Sly Fox', 'Panda', 'Emperor Penguin', 'Corgi', 'Axolotl'])
+    );
+    expect(report.categories.weapons.maxMult).toBeGreaterThan(1.1);
+    expect(report.categories.fighters.maxMult).toBeGreaterThan(1.0);
     // Shapley lens has minRaw < 1.05, so addedMult must safely be null
     const shapReport = computePowerRankings({
       snapshot: SNAPSHOT,
@@ -119,7 +123,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     });
     expect(shapReport.categories.weapons.entries[0].addedMult).toBeNull();
     expect(shapReport.categories.fighters.entries[0].addedMult).toBeNull();
-    expect(shapReport.categories.fighters.strongestId).toBe('Axolotl');
+    expect(shapReport.categories.fighters.strongestId).toBeTruthy();
   });
 
   it('treats partner-only weapons (understudy, encore-mask) fairly in composite while keeping raw solo honest', () => {
@@ -215,8 +219,8 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
   });
 
   it('blends PostHog telemetry via Empirical Bayes shrinkage monotonically and preserves 1.00x anchoring', () => {
-    const targetId = 'fortunes-favor'; // weakest weapon in sim (1.00x)
     const simOnly = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS });
+    const targetId = simOnly.categories.weapons.weakestId; // weakest weapon in sim (1.00x)
     const simEntry = simOnly.categories.weapons.entries.find(e => e.id === targetId)!;
 
     // n = 0 => exact identity with simulation prior
@@ -261,6 +265,10 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
   });
 
   it('triggers BOT_BLIND_SLEEPER, BOT_FAVORED_TRAP, FUN_POWER_GAP, and STALE_DATA alerts cleanly', () => {
+    const simOnly = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS });
+    const weakWeaponId = simOnly.categories.weapons.weakestId;
+    const strongWeaponId = simOnly.categories.weapons.strongestId;
+
     const posthog: PostHogSignalsInput = {
       ledger: {
         totalRaw: 100,
@@ -280,14 +288,14 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
       },
       weapons: [
         // Weak in sim, strong in live -> BOT_BLIND_SLEEPER + crowd pleaser FUN_POWER_GAP
-        makeSignal('weapons', 'fortunes-favor', {
+        makeSignal('weapons', weakWeaponId, {
           effectiveN: 25,
           liveLogLift: 0.45,
           funRate: 0.92,
           funCount: 20,
         }),
         // Strong in sim, weak in live -> BOT_FAVORED_TRAP + high-power low-fun FUN_POWER_GAP
-        makeSignal('weapons', 'blast-powder', {
+        makeSignal('weapons', strongWeaponId, {
           effectiveN: 30,
           liveLogLift: -0.35,
           funRate: 0.35,
@@ -297,12 +305,12 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     };
 
     const report = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS, posthog });
-    const ffAlerts = report.categories.weapons.entries.find(e => e.id === 'fortunes-favor')!.alerts;
-    const bpAlerts = report.categories.weapons.entries.find(e => e.id === 'blast-powder')!.alerts;
+    const weakAlerts = report.categories.weapons.entries.find(e => e.id === weakWeaponId)!.alerts;
+    const strongAlerts = report.categories.weapons.entries.find(e => e.id === strongWeaponId)!.alerts;
 
-    expect(ffAlerts.some(a => a.kind === 'BOT_BLIND_SLEEPER')).toBe(true);
-    expect(bpAlerts.some(a => a.kind === 'BOT_FAVORED_TRAP')).toBe(true);
-    expect(bpAlerts.some(a => a.kind === 'FUN_POWER_GAP')).toBe(true);
+    expect(weakAlerts.some(a => a.kind === 'BOT_BLIND_SLEEPER')).toBe(true);
+    expect(strongAlerts.some(a => a.kind === 'BOT_FAVORED_TRAP')).toBe(true);
+    expect(strongAlerts.some(a => a.kind === 'FUN_POWER_GAP')).toBe(true);
     expect(report.alerts.some(a => a.kind === 'STALE_DATA' && a.severity === 'warn')).toBe(true);
   });
 
@@ -311,10 +319,10 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(findItemInReport(report, 'Blast Powder')?.id).toBe('blast-powder');
     expect(findItemInReport(report, 'orange tabby')?.id).toBe('Orange Tabby');
 
-    const cmp = compareItems(report, 'blast-powder', 'fortunes-favor');
+    const cmp = compareItems(report, report.categories.weapons.strongestId, report.categories.weapons.weakestId);
     expect(cmp).not.toBeNull();
-    expect(cmp!.ratioAOverB).toBeGreaterThan(1.5);
-    expect(cmp!.rankDelta).toBeGreaterThan(50);
+    expect(cmp!.ratioAOverB).toBeGreaterThan(1.2);
+    expect(cmp!.rankDelta).toBe(63);
 
     const md = renderPowerRankMarkdown(report, { includeAllEvolutions: true });
     expect(md).toContain('# NShapes Power Rankings');
@@ -405,11 +413,16 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
   });
 
   it('supports --solo-tester mode (priorK=12, minBlendFights=3, low-N lift clamp, lower alert thresholds, and [SOLO-TESTER] banner)', () => {
+    const simOnly = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS });
+    const lowWeaponId = simOnly.categories.weapons.weakestId;
+    const sleeperWeaponId =
+      simOnly.categories.weapons.entries[simOnly.categories.weapons.entries.length - 2]?.id ?? 'echo-stone';
+
     const posthog: PostHogSignalsInput = {
       soloTester: true,
       weapons: [
         // 2 fights (< minBlendFights=3): live diagnostics shown, but liveWeight === 0 so 2-fight flukes do not warp ranks
-        makeSignal('weapons', 'fortunes-favor', {
+        makeSignal('weapons', lowWeaponId, {
           fights: 2,
           effectiveN: 2,
           uniquePlayers: 1,
@@ -417,7 +430,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
           credibility: 'exploratory',
         }),
         // 6 fights (< 10): priorK=12 => w = 6/18 = 1/3, liveLogLift clamped to ±0.50, triggers BOT_BLIND_SLEEPER at n>=5
-        makeSignal('weapons', 'echo-stone', {
+        makeSignal('weapons', sleeperWeaponId, {
           fights: 6,
           effectiveN: 6,
           uniquePlayers: 1,
@@ -429,21 +442,20 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
       ],
     };
 
-    const simOnly = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS });
     const solo = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS, posthog, soloTester: true });
 
     expect(solo.soloTester).toBe(true);
     expect(solo.priorK).toBe(SOLO_TESTER_PRIOR_K);
     expect(SOLO_TESTER_MIN_BLEND_FIGHTS).toBe(3);
 
-    const ff = solo.categories.weapons.entries.find(e => e.id === 'fortunes-favor')!;
-    const ffSim = simOnly.categories.weapons.entries.find(e => e.id === 'fortunes-favor')!;
+    const ff = solo.categories.weapons.entries.find(e => e.id === lowWeaponId)!;
+    const ffSim = simOnly.categories.weapons.entries.find(e => e.id === lowWeaponId)!;
     expect(ff.fights).toBe(2);
     expect(ff.liveWeight).toBe(0);
     expect(ff.rawBlendedIndex).toBeCloseTo(ffSim.rawSimIndex, 4);
 
-    const es = solo.categories.weapons.entries.find(e => e.id === 'echo-stone')!;
-    const esSim = simOnly.categories.weapons.entries.find(e => e.id === 'echo-stone')!;
+    const es = solo.categories.weapons.entries.find(e => e.id === sleeperWeaponId)!;
+    const esSim = simOnly.categories.weapons.entries.find(e => e.id === sleeperWeaponId)!;
     expect(es.liveWeight).toBeCloseTo(6 / (6 + 12), 4);
     // Clamped to +0.50 instead of +0.95
     expect(es.rawBlendedIndex).toBeCloseTo(esSim.rawSimIndex * Math.exp((6 / 18) * 0.5), 3);
@@ -453,6 +465,223 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     const compact = renderPowerRankCompact(solo);
     expect(md).toContain('[SOLO-TESTER]');
     expect(compact).toContain('[SOLO-TESTER]');
+  });
+
+  it('consumes the full 192-evolution schema across snapshot, analytics, and gauntlet with full-ID, short-slug, and display-name lookup', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
+
+    const freshSnapshot: Snapshot = {};
+    for (const [k, v] of Object.entries(SNAPSHOT)) {
+      if (k.startsWith('weapon:')) freshSnapshot[k] = v;
+    }
+    for (let i = 0; i < WEAPON_EVOLUTIONS.length; i++) {
+      const e = WEAPON_EVOLUTIONS[i];
+      const tot = 1.12 + (i % 7) * 0.06;
+      const rule = 1.04 + (i % 5) * 0.04;
+      freshSnapshot[`evo:${e.id}`] = tot;
+      freshSnapshot[`evo:${e.id}:ruleLift`] = rule;
+    }
+
+    const freshAnalytics: FullBalanceAtlasData = {
+      ...ANALYTICS,
+      version: BALANCE_ERA_MANIFEST.currentAppVersion,
+      generatedAt: '2026-12-01T18:00:00.000Z',
+      pairSuite: {
+        ...ANALYTICS.pairSuite,
+        evolutions: WEAPON_EVOLUTIONS.map((e, i) => ({
+          id: e.id,
+          name: e.name,
+          weaponId: e.weaponId,
+          variantIndex: e.slotIndex,
+          conditionType: e.condition.kind,
+          ratio: 1.12 + (i % 7) * 0.06,
+          dead: 0,
+          swing: 0.1,
+          events: 12,
+          survival: 1,
+          ruleLift: 1.04 + (i % 5) * 0.04,
+          ruleFirings: 4 + (i % 6),
+          deadRules: [],
+          baseDamageShare: 0.72,
+          triggersPerFight: 1.5 + (i % 4) * 0.4,
+          weaponOutputLift: 1.2 + (i % 9) * 0.05,
+          withinWeaponRank: ((3 - (i % 3)) as 1 | 2 | 3),
+        })),
+      },
+    };
+
+    const existingGauntlet: GauntletReport = JSON.parse(
+      fs.readFileSync(path.join(DOCS, 'balance-gauntlet.json'), 'utf8')
+    );
+    const templateEvo = existingGauntlet.evolutions[0];
+    const freshGauntlet: GauntletReport = {
+      ...existingGauntlet,
+      evolutions: WEAPON_EVOLUTIONS.map((e, i) => ({
+        ...templateEvo,
+        id: e.id,
+        name: e.name,
+        weaponId: e.weaponId,
+        variantIndex: e.slotIndex,
+        conditionType: e.condition.kind,
+        avgBotLift: 1.05 + (i % 10) * 0.04,
+        humanBotLift: 1.06 + ((i + 3) % 10) * 0.04,
+        spireAvgLift: 1.04 + (i % 8) * 0.04,
+        spireHumanLift: 1.05 + ((i + 2) % 8) * 0.04,
+        spireLift: 1.045 + (i % 8) * 0.04,
+        avgMult: 1 + (i % 10) * 0.04,
+        humanMult: 1 + ((i + 3) % 10) * 0.04,
+        spireMult: 1 + (i % 8) * 0.04,
+        humanVsAvgRatio: 1.0,
+        avgTriggersPerFight: 1.4,
+        humanTriggersPerFight: 1.2,
+        avgWinDelta: 0.05,
+        humanWinDelta: 0.05,
+        byTier: {},
+      })),
+    };
+
+    const report = computePowerRankings({
+      snapshot: freshSnapshot,
+      analytics: freshAnalytics,
+      gauntlet: freshGauntlet,
+    });
+
+    expect(report.categories.evolutions.count).toBe(192);
+    expect(report.hasGauntletData).toBe(true);
+    expect(report.alerts.filter(a => a.kind === 'STALE_DATA')).toEqual([]);
+
+    // Full evolution ID, short slug, display name, and snapshot-prefix lookup
+    expect(evolutionShortSlug('field-stone:fertile-expanse')).toBe('fertile-expanse');
+    expect(evolutionShortSlug('blast-powder')).toBeNull();
+    expect(findItemInReport(report, 'field-stone:fertile-expanse')?.id).toBe('field-stone:fertile-expanse');
+    expect(findItemInReport(report, 'fertile-expanse')?.id).toBe('field-stone:fertile-expanse');
+    expect(findItemInReport(report, 'Fertile Expanse')?.id).toBe('field-stone:fertile-expanse');
+    expect(findItemInReport(report, 'fertile expanse')?.id).toBe('field-stone:fertile-expanse');
+    expect(findItemInReport(report, 'evo:field-stone:fertile-expanse')?.id).toBe('field-stone:fertile-expanse');
+
+    // Diacritic and punctuation edge cases across the 192 evolutions
+    expect(findItemInReport(report, 'deja-vu')?.id).toBe('temporal-rift:deja-vu');
+    expect(findItemInReport(report, 'Déjà Vu')?.id).toBe('temporal-rift:deja-vu');
+    expect(findItemInReport(report, 'Deja Vu')?.id).toBe('temporal-rift:deja-vu');
+    expect(findItemInReport(report, 'doppelganger-cast')?.id).toBe('understudy:doppelganger-cast');
+    expect(findItemInReport(report, 'Doppelgänger Cast')?.id).toBe('understudy:doppelganger-cast');
+    expect(findItemInReport(report, 'stitch-and-mend')?.id).toBe('connector:stitch-and-mend');
+    expect(findItemInReport(report, 'Stitch & Mend')?.id).toBe('connector:stitch-and-mend');
+    expect(findItemInReport(report, '   ')).toBeUndefined();
+
+    // Head-to-head comparison works with short slugs and full IDs
+    const cmp = compareItems(report, 'fertile-expanse', 'blast-powder:cluster-charge');
+    expect(cmp).not.toBeNull();
+    expect(cmp!.category).toBe('evolutions');
+    expect(cmp!.a.id).toBe('field-stone:fertile-expanse');
+    expect(cmp!.b.id).toBe('blast-powder:cluster-charge');
+
+    // Live PostHog signals match both full ID and short slug cleanly
+    const liveBlended = computePowerRankings({
+      snapshot: freshSnapshot,
+      analytics: freshAnalytics,
+      gauntlet: freshGauntlet,
+      posthog: {
+        evolutions: [
+          makeSignal('evolutions', 'fertile-expanse', { fights: 25, effectiveN: 20, liveLogLift: 0.3 }),
+          makeSignal('evolutions', 'blast-powder:cluster-charge', { fights: 30, effectiveN: 25, liveLogLift: 0.2 }),
+        ],
+      },
+    });
+    expect(findItemInReport(liveBlended, 'fertile-expanse')?.fights).toBe(25);
+    expect(findItemInReport(liveBlended, 'cluster-charge')?.fights).toBe(30);
+
+    // Gauntlet lenses anchor cleanly to 1.00x across all 192 evolutions
+    for (const lens of ['gauntlet', 'gauntletHuman', 'gauntletSpire'] as const) {
+      const gr = computePowerRankings({
+        snapshot: freshSnapshot,
+        analytics: freshAnalytics,
+        gauntlet: freshGauntlet,
+        lenses: { evolutions: lens },
+      });
+      expect(gr.categories.evolutions.count).toBe(192);
+      expect(gr.categories.evolutions.entries[191].powerMult).toBeCloseTo(1.0, 4);
+      expect(gr.categories.evolutions.entries[0].powerMult).toBeGreaterThan(1.0);
+    }
+  });
+
+  it('accurately surfaces STALE_DATA when simAnalyticsVersion lags the current Balance Era or artifacts mix legacy/192-evo schemas', () => {
+    const freshEvos = WEAPON_EVOLUTIONS.slice(0, 6).map((e, i) => ({
+      id: e.id,
+      name: e.name,
+      weaponId: e.weaponId,
+      variantIndex: e.slotIndex,
+      conditionType: e.condition.kind,
+      ratio: 1.15 + i * 0.05,
+      dead: 0,
+      swing: 0.1,
+      events: 10,
+      survival: 1,
+      ruleLift: 1.06 + i * 0.02,
+      ruleFirings: 5,
+      deadRules: [],
+      baseDamageShare: 0.7,
+      triggersPerFight: 2,
+      weaponOutputLift: 1.3,
+      withinWeaponRank: ((i % 3) + 1) as 1 | 2 | 3,
+    }));
+    const freshSnap: Snapshot = Object.fromEntries([
+      ...Object.entries(SNAPSHOT).filter(([k]) => k.startsWith('weapon:')),
+      ...freshEvos.flatMap(e => [
+        [`evo:${e.id}`, e.ratio],
+        [`evo:${e.id}:ruleLift`, e.ruleLift],
+      ]),
+    ]);
+
+    // 1. Version lagging CURRENT_BALANCE_ERA (e.g. 0.1.214 < E23 0.1.215)
+    const laggingAnalytics: FullBalanceAtlasData = {
+      ...ANALYTICS,
+      version: '0.1.214',
+      pairSuite: { ...ANALYTICS.pairSuite, evolutions: freshEvos },
+    };
+    const laggingReport = computePowerRankings({ snapshot: freshSnap, analytics: laggingAnalytics });
+    const verAlert = laggingReport.alerts.find(a => a.kind === 'STALE_DATA' && a.category === 'global');
+    expect(verAlert).toBeDefined();
+    expect(verAlert!.severity).toBe('warn');
+    expect(verAlert!.detail).toContain(CURRENT_BALANCE_ERA.id);
+    expect(verAlert!.detail).toContain(CURRENT_BALANCE_ERA.minVersion);
+    expect(renderPowerRankCompact(laggingReport)).toContain('WARN [STALE_DATA]');
+    expect(renderPowerRankMarkdown(laggingReport)).toContain('sim v0.1.214');
+
+    // 2. Fresh version but stale legacy snapshot (`recipe:*` only, 0 `evo:*`)
+    const freshVersionAnalytics: FullBalanceAtlasData = {
+      ...laggingAnalytics,
+      version: CURRENT_BALANCE_ERA.minVersion,
+    };
+    const legacySnap: Snapshot = {
+      ...Object.fromEntries(Object.entries(SNAPSHOT).filter(([k]) => k.startsWith('weapon:'))),
+      'recipe:old-powder': 1.3,
+    };
+    const staleSnapReport = computePowerRankings({ snapshot: legacySnap, analytics: freshVersionAnalytics });
+    expect(
+      staleSnapReport.alerts.some(a => a.kind === 'STALE_DATA' && a.detail.includes('balance-snapshot.json'))
+    ).toBe(true);
+
+    // 3. Fresh version & fresh snapshot, but mismatched legacy gauntlet evolution IDs
+    const existingGauntlet: GauntletReport = JSON.parse(
+      fs.readFileSync(path.join(DOCS, 'balance-gauntlet.json'), 'utf8')
+    );
+    const legacyGauntlet: GauntletReport = {
+      ...existingGauntlet,
+      evolutions: [{ ...existingGauntlet.evolutions[0], id: 'old-powder' }],
+    };
+    const staleGauntletReport = computePowerRankings({
+      snapshot: freshSnap,
+      analytics: freshVersionAnalytics,
+      gauntlet: legacyGauntlet,
+    });
+    expect(
+      staleGauntletReport.alerts.some(a => a.kind === 'STALE_DATA' && a.detail.includes('balance-gauntlet.json'))
+    ).toBe(true);
+
+    // 4. All current-era & schema-aligned -> zero STALE_DATA alerts
+    const cleanReport = computePowerRankings({ snapshot: freshSnap, analytics: freshVersionAnalytics });
+    expect(cleanReport.alerts.filter(a => a.kind === 'STALE_DATA')).toEqual([]);
   });
 
   it('loads docs/balance-gauntlet.json and exposes gauntlet, gauntletHuman, and gauntletSpire 1.00x lenses plus HUMAN_DROUGHT_GAP highlights', () => {

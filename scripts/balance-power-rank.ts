@@ -16,6 +16,7 @@ import {
   CATEGORY_LENSES,
   compareItems,
   computePowerRankings,
+  evolutionShortSlug,
   findItemInReport,
   renderPowerRankCompact,
   renderPowerRankMarkdown,
@@ -49,6 +50,7 @@ const OUT_JSON_PATH = path.join(DOCS_DIR, 'power-rankings.json');
 interface CliArgs {
   help: boolean;
   categories: PowerCategory[];
+  categorySpecified: boolean;
   lens?: string;
   mode: FightModeFilter;
   top?: number;
@@ -85,7 +87,7 @@ Options:
   --top <N>              Show only the top N items per category
   --bottom <N>           Show the bottom N items per category (combinable with --top)
   --role <role>          Filter weapons by role (${WEAPON_ROLES.map(r => r.id).join(', ')})
-  --item <id|name>       Detailed breakdown for one weapon, evolution, or fighter
+  --item <id|name>       Detailed breakdown for one weapon, evolution (full id, short slug, or display name), or fighter
   --compare <a,b>        Head-to-head multiplier comparison between two items in the same category
   --posthog <path>       Blend live telemetry from a PostHog JSON / NDJSON / HogQL export file
   --live                 Fetch era-valid PostHog events via POSTHOG_PERSONAL_API_KEY (auto-loads .env.local; falls back cleanly to sim-only if unset)
@@ -105,7 +107,9 @@ Examples:
   npm run balance:power -- --category weapons --lens gauntletSpire --top 15
   npm run balance:power -- --live --era all --solo-tester --top 10 --bottom 5
   npm run balance:power -- --compare blast-powder,chrono-shard
-  npm run balance:power -- --item blast-powder:cluster-charge
+  npm run balance:power -- --item field-stone:fertile-expanse
+  npm run balance:power -- --item fertile-expanse
+  npm run balance:power -- --item "Fertile Expanse"
 `.trim();
 
 const parsePositiveInt = (val: string | undefined, flag: string): number => {
@@ -148,6 +152,7 @@ const parseArgs = (argv: readonly string[]): CliArgs => {
   const args: CliArgs = {
     help: false,
     categories: ['weapons', 'evolutions', 'fighters'],
+    categorySpecified: false,
     mode: 'adventure',
     noGauntlet: false,
     live: false,
@@ -174,6 +179,7 @@ const parseArgs = (argv: readonly string[]): CliArgs => {
       case '--category': {
         const parsed = parseCategories(next());
         args.categories = parsed.categories;
+        args.categorySpecified = true;
         break;
       }
       case '--lens':
@@ -347,8 +353,10 @@ const formatSingleItemDetail = (entry: PowerRankEntry): string => {
   } else if (entry.meta.kind === 'evolutions') {
     const m = entry.meta as EvolutionEntryMeta;
     const slotLabel = (['A', 'B', 'C'] as const)[m.variantIndex] ?? 'A';
+    const shortSlug = evolutionShortSlug(entry.id);
+    const slugNote = shortSlug ? ` | slug=\`${shortSlug}\`` : '';
     lines.push(
-      `- **Evolution Profile:** weapon=\`${m.weaponId}\` (Slot ${slotLabel}, #${m.withinWeaponRank}/3) | cond=\`${m.conditionType}\` | cleanTotal=×${m.cleanTotalLift.toFixed(2)} (raw ×${m.rawTotalLift.toFixed(2)}) | ruleLift=×${m.ruleLift.toFixed(2)} | weaponOutput=×${m.weaponOutputLift.toFixed(2)} | buildAround=${m.buildAroundMult.toFixed(2)}× | triggers=${m.triggersPerFight.toFixed(1)}/fight`
+      `- **Evolution Profile:** weapon=\`${m.weaponId}\` (Slot ${slotLabel}, #${m.withinWeaponRank}/3)${slugNote} | cond=\`${m.conditionType}\` | cleanTotal=×${m.cleanTotalLift.toFixed(2)} (raw ×${m.rawTotalLift.toFixed(2)}) | ruleLift=×${m.ruleLift.toFixed(2)} | weaponOutput=×${m.weaponOutputLift.toFixed(2)} | buildAround=${m.buildAroundMult.toFixed(2)}× | triggers=${m.triggersPerFight.toFixed(1)}/fight`
     );
   } else if (entry.meta.kind === 'fighters') {
     const m = entry.meta as FighterEntryMeta;
@@ -673,10 +681,20 @@ async function main() {
   }
 
   if (args.item) {
-    const found = findItemInReport(report, args.item);
+    const categoryScope = args.categorySpecified && args.categories.length === 1 ? args.categories[0] : undefined;
+    const found = findItemInReport(report, args.item, categoryScope);
     if (!found) {
-      console.error(`Item "${args.item}" not found in weapons, evolutions, or fighters.`);
+      const legacyHint =
+        !analytics.pairSuite.evolutions?.length
+          ? ` (Note: docs/balance-analytics.json is still on legacy pair-recipe schema v${analytics.version}; run \`npm run balance:atlas\` to refresh all 192 per-weapon evolutions.)`
+          : '';
+      console.error(`Item "${args.item}" not found in ${categoryScope ?? 'weapons, evolutions, or fighters'}.${legacyHint}`);
       process.exit(1);
+    }
+    if (args.format !== 'json') {
+      for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA')) {
+        console.error(`[balance:power] STALE_DATA: ${a.detail}`);
+      }
     }
     console.log(args.format === 'json' ? JSON.stringify(found, null, 2) : formatSingleItemDetail(found));
     return;

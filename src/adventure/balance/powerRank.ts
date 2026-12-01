@@ -394,6 +394,12 @@ const roundN = (x: number, digits = 4): number => {
   return Math.round(x * f) / f;
 };
 
+/** Extract the short slug from a per-weapon evolution ID (`"field-stone:fertile-expanse"` -> `"fertile-expanse"`). */
+export const evolutionShortSlug = (id: string): string | null => {
+  const idx = id.indexOf(':');
+  return idx >= 0 && idx < id.length - 1 ? id.slice(idx + 1) : null;
+};
+
 const extractSignalsMap = (
   posthog: PostHogSignalsInput | null | undefined,
   category: PowerCategory
@@ -499,10 +505,20 @@ const buildCategoryRanking = (
   const maxRawSim = Math.max(...rawSims);
   const gmSim = geoMean(rawSims);
 
+  const lookupSignal = (id: string): LiveItemSignalLike | undefined => {
+    const direct = signals.get(id);
+    if (direct) return direct;
+    if (category === 'evolutions') {
+      const slug = evolutionShortSlug(id);
+      if (slug) return signals.get(slug);
+    }
+    return undefined;
+  };
+
   // 3. Standalone live multipliers among observed items
   const rawLives: number[] = [];
   for (const it of items) {
-    const sig = signals.get(it.id);
+    const sig = lookupSignal(it.id);
     if (sig && sig.fights > 0 && Number.isFinite(sig.liveLogLift)) {
       const clampedLift = soloTester && sig.fights < 10 ? Math.max(-0.5, Math.min(0.5, sig.liveLogLift)) : sig.liveLogLift;
       rawLives.push(Math.exp(clampedLift));
@@ -516,7 +532,7 @@ const buildCategoryRanking = (
   // 4. Apply Empirical Bayes shrinkage in log-space
   const preliminary = items.map((it, idx) => {
     const rawSim = rawSims[idx];
-    const sig = signals.get(it.id);
+    const sig = lookupSignal(it.id);
     const fights = sig?.fights ?? 0;
     const effectiveN = sig?.effectiveN ?? 0;
     const eligibleToBlend = fights >= minBlendFights && effectiveN > 0;
@@ -559,7 +575,13 @@ const buildCategoryRanking = (
   const p25Mult = quantile(allPowerMults, 0.25);
   const p75Mult = quantile(allPowerMults, 0.75);
 
-  const unsortedEntries: PowerRankEntry[] = preliminary.map(p => {
+  // Sort descending by unrounded rawBlended (guaranteeing monotone powerMult, addedMult,
+  // and rawBlendedIndex after 4-decimal rounding), then unrounded rawSim, then id.
+  preliminary.sort(
+    (a, b) => b.rawBlended - a.rawBlended || b.rawSim - a.rawSim || a.it.id.localeCompare(b.it.id)
+  );
+
+  const entries: PowerRankEntry[] = preliminary.map((p, idx) => {
     const powerMult = p.rawBlended / minRawBlended;
     const simMult = p.rawSim / minRawSim;
     const addedMult =
@@ -669,7 +691,7 @@ const buildCategoryRanking = (
     }
 
     return {
-      rank: 0,
+      rank: idx + 1,
       id: p.it.id,
       name: p.it.name,
       category,
@@ -698,12 +720,6 @@ const buildCategoryRanking = (
       meta: p.it.meta,
     };
   });
-
-  // Sort descending by powerMult, then simMult, then id for deterministic ties
-  unsortedEntries.sort(
-    (a, b) => b.rawBlendedIndex - a.rawBlendedIndex || b.rawSimIndex - a.rawSimIndex || a.id.localeCompare(b.id)
-  );
-  const entries = unsortedEntries.map((e, i) => ({ ...e, rank: i + 1 }));
 
   const weakest = entries[entries.length - 1];
   const strongest = entries[0];
@@ -866,8 +882,19 @@ const buildEvolutionItems = (
   snapshot: Snapshot,
   analytics: FullBalanceAtlasData,
   gauntlet?: GauntletReport | null
-): { items: RawCategoryItem[]; medianChassisLift: number } => {
+): {
+  items: RawCategoryItem[];
+  medianChassisLift: number;
+  schema: 'per_weapon_192' | 'legacy_recipes';
+  snapshotEvoMatches: number;
+  gauntletEvoMatches: number;
+} => {
   const gauntletById = new Map((gauntlet?.evolutions ?? []).map(e => [e.id, e]));
+  const gauntletBySlug = new Map<string, GauntletReport['evolutions'][number]>();
+  for (const e of gauntlet?.evolutions ?? []) {
+    const slug = evolutionShortSlug(e.id);
+    if (slug && !gauntletBySlug.has(slug)) gauntletBySlug.set(slug, e);
+  }
 
   // Primary path: 192 per-weapon timed evolutions (`analytics.pairSuite.evolutions`).
   // Gracefully tolerates legacy pre-redesign `analytics.pairSuite.recipes` snapshots until atlas is regenerated.
@@ -884,6 +911,7 @@ const buildEvolutionItems = (
     recipes?: LegacyRecipeRow[];
   };
   const evoRows = analytics.pairSuite.evolutions ?? [];
+  const schema: 'per_weapon_192' | 'legacy_recipes' = evoRows.length > 0 ? 'per_weapon_192' : 'legacy_recipes';
 
   interface NormalizedEvoInput {
     id: string;
@@ -905,7 +933,7 @@ const buildEvolutionItems = (
           id: e.id,
           name: e.name || e.id,
           weaponId: e.weaponId,
-          variantIndex: e.variantIndex,
+          variantIndex: (e.variantIndex === 0 || e.variantIndex === 1 || e.variantIndex === 2 ? e.variantIndex : 0),
           conditionType: e.conditionType,
           withinWeaponRank: e.withinWeaponRank,
           ratio: e.ratio,
@@ -927,9 +955,12 @@ const buildEvolutionItems = (
           ruleFirings: r.ruleFirings ?? 0,
         }));
 
+  let snapshotEvoMatches = 0;
   const chassisRatios: number[] = [];
   for (const e of normalized) {
-    const tot = snapshot[`evo:${e.id}`] ?? snapshot[`recipe:${e.id}`] ?? e.ratio;
+    const sEvo = snapshot[`evo:${e.id}`];
+    if (sEvo !== undefined) snapshotEvoMatches += 1;
+    const tot = sEvo ?? snapshot[`recipe:${e.id}`] ?? e.ratio;
     const rule = snapshot[`evo:${e.id}:ruleLift`] ?? snapshot[`recipe:${e.id}:ruleLift`] ?? e.ruleLift;
     if (tot > 0 && rule > 0) chassisRatios.push(tot / rule);
   }
@@ -984,8 +1015,11 @@ const buildEvolutionItems = (
 
   const minBuildAround = prelim.length ? Math.min(...prelim.map(p => p.buildAround)) : 1;
 
+  let gauntletEvoMatches = 0;
   const items: RawCategoryItem[] = prelim.map(p => {
-    const gRow = gauntletById.get(p.e.id);
+    const slug = evolutionShortSlug(p.e.id);
+    const gRow = gauntletById.get(p.e.id) ?? (slug ? gauntletById.get(slug) ?? gauntletBySlug.get(slug) : undefined);
+    if (gRow) gauntletEvoMatches += 1;
     const withinWeaponRank = p.e.withinWeaponRank ?? computedWithinRank.get(p.e.id) ?? 1;
     return {
       id: p.e.id,
@@ -1018,7 +1052,13 @@ const buildEvolutionItems = (
     };
   });
 
-  return { items, medianChassisLift: roundN(medianChassisLift, 4) };
+  return {
+    items,
+    medianChassisLift: roundN(medianChassisLift, 4),
+    schema,
+    snapshotEvoMatches,
+    gauntletEvoMatches,
+  };
 };
 
 const buildFighterItems = (
@@ -1120,7 +1160,13 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
   };
 
   const weaponItems = buildWeaponItems(input.snapshot, input.analytics, gauntlet);
-  const { items: evoItems, medianChassisLift } = buildEvolutionItems(input.snapshot, input.analytics, gauntlet);
+  const {
+    items: evoItems,
+    medianChassisLift,
+    schema: evoSchema,
+    snapshotEvoMatches,
+    gauntletEvoMatches,
+  } = buildEvolutionItems(input.snapshot, input.analytics, gauntlet);
   const fighterItems = buildFighterItems(input.analytics, gauntlet);
 
   const wLens = normalizeLens('weapons', input.lenses?.weapons);
@@ -1179,15 +1225,40 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
   }
   if (
     eraContext.currentEraMinVersion &&
-    input.analytics.version &&
-    compareSemver(input.analytics.version, eraContext.currentEraMinVersion) < 0
+    (!input.analytics.version || compareSemver(input.analytics.version, eraContext.currentEraMinVersion) < 0)
   ) {
     alerts.push({
       kind: 'STALE_DATA',
       category: 'global',
-      severity: 'info',
-      detail: `balance-analytics.json is stamped v${input.analytics.version} (generated ${input.analytics.generatedAt}) while current era ${eraContext.currentEraId} starts at v${eraContext.currentEraMinVersion}. If regenerated immediately before the patch bump this is cosmetic; otherwise re-run \`npm run balance:atlas\`.`,
+      severity: 'warn',
+      detail: `balance-analytics.json is stamped ${input.analytics.version ? `v${input.analytics.version}` : 'missing/unversioned'} (generated ${input.analytics.generatedAt}) while current era ${eraContext.currentEraId} starts at v${eraContext.currentEraMinVersion}. Re-run \`npm run balance:atlas\` to refresh simulation priors.`,
     });
+  }
+  if (evoSchema === 'legacy_recipes') {
+    alerts.push({
+      kind: 'STALE_DATA',
+      category: 'evolutions',
+      severity: 'warn',
+      detail: `balance-analytics.json uses the legacy pair-recipe schema (${evoItems.length} recipes) instead of the 192 per-weapon evolutions (\`pairSuite.evolutions\`). Re-run \`npm run balance:atlas\`.`,
+    });
+  } else {
+    const snapshotHasLegacyRecipes = Object.keys(input.snapshot).some(k => k.startsWith('recipe:'));
+    if (snapshotEvoMatches === 0 && snapshotHasLegacyRecipes) {
+      alerts.push({
+        kind: 'STALE_DATA',
+        category: 'evolutions',
+        severity: 'warn',
+        detail: `balance-snapshot.json contains legacy \`recipe:*\` keys with 0 matching \`evo:*\` keys for the 192-evolution schema. Re-run \`npm run balance:report\`.`,
+      });
+    }
+    if (gauntlet && gauntlet.evolutions.length > 0 && gauntletEvoMatches === 0) {
+      alerts.push({
+        kind: 'STALE_DATA',
+        category: 'evolutions',
+        severity: 'warn',
+        detail: `balance-gauntlet.json (${gauntlet.evolutions.length} evolution rows) has 0 matching IDs for the 192-evolution schema. Re-run \`npm run balance:gauntlet -- --write\`.`,
+      });
+    }
   }
 
   for (const cat of Object.values(categories)) {
@@ -1230,7 +1301,13 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
 
 // ─── Query & Comparison Helpers ──────────────────────────────────────────────
 
-const normQuery = (s: string): string => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+const normQuery = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
 
 export const findItemInReport = (
   report: PowerRankReport,
@@ -1239,21 +1316,63 @@ export const findItemInReport = (
 ): PowerRankEntry | undefined => {
   const mappedQuery = normalizeFighterName(query);
   const qRaw = mappedQuery.trim().toLowerCase();
+  const qClean = qRaw.replace(/^(?:evo|recipe|weapon):/, '');
   const qNorm = normQuery(mappedQuery);
+  const qCleanNorm = normQuery(qClean);
+  if (!qClean && !qCleanNorm) return undefined;
+
   const pools: CategoryRanking[] = category ? [report.categories[category]] : Object.values(report.categories);
 
+  // 1. Exact ID or display-name match (supports full 192-evo ID like `field-stone:fertile-expanse` and `Fertile Expanse`)
   for (const pool of pools) {
-    const exact = pool.entries.find(e => e.id.toLowerCase() === qRaw || e.name.toLowerCase() === qRaw);
+    const exact = pool.entries.find(
+      e =>
+        e.id.toLowerCase() === qRaw ||
+        e.name.toLowerCase() === qRaw ||
+        (qClean !== qRaw && e.id.toLowerCase() === qClean)
+    );
     if (exact) return exact;
   }
+
+  // 2. Exact short-slug match for per-weapon evolutions (e.g. `fertile-expanse` -> `field-stone:fertile-expanse`)
   for (const pool of pools) {
-    const normalized = pool.entries.find(e => normQuery(e.id) === qNorm || normQuery(e.name) === qNorm);
+    const bySlug = pool.entries.find(e => {
+      const slug = evolutionShortSlug(e.id);
+      return slug !== null && slug.toLowerCase() === qClean;
+    });
+    if (bySlug) return bySlug;
+  }
+
+  // 3. Normalized ID, short-slug, or display-name match (diacritic- & punctuation-insensitive)
+  for (const pool of pools) {
+    const normalized = pool.entries.find(e => {
+      const slug = evolutionShortSlug(e.id);
+      return (
+        normQuery(e.id) === qNorm ||
+        normQuery(e.id) === qCleanNorm ||
+        normQuery(e.name) === qNorm ||
+        normQuery(e.name) === qCleanNorm ||
+        (slug !== null && (normQuery(slug) === qNorm || normQuery(slug) === qCleanNorm))
+      );
+    });
     if (normalized) return normalized;
   }
-  for (const pool of pools) {
-    const partial = pool.entries.find(e => normQuery(e.id).includes(qNorm) || normQuery(e.name).includes(qNorm));
-    if (partial) return partial;
+
+  // 4. Partial substring match across normalized ID, short slug, and display name
+  if (qCleanNorm.length > 0) {
+    for (const pool of pools) {
+      const partial = pool.entries.find(e => {
+        const slug = evolutionShortSlug(e.id);
+        return (
+          normQuery(e.id).includes(qCleanNorm) ||
+          normQuery(e.name).includes(qCleanNorm) ||
+          (slug !== null && normQuery(slug).includes(qCleanNorm))
+        );
+      });
+      if (partial) return partial;
+    }
   }
+
   return undefined;
 };
 
@@ -1345,8 +1464,15 @@ export const renderPowerRankMarkdown = (
     `Generated by \`npm run balance:power\` (see [balance-system.md](./balance-system.md) & [analytics.md](./analytics.md)). Every item in a category is expressed as a multiplier over the **weakest item in that category (\`1.00×\`)**.`,
     ''
   );
+  const simVersionLabel = report.simAnalyticsVersion ? `sim v${report.simAnalyticsVersion}` : 'sim unversioned';
+  const versionSummary =
+    report.appVersion && report.appVersion !== report.simAnalyticsVersion
+      ? `v${report.appVersion} / ${simVersionLabel}`
+      : report.appVersion
+        ? `v${report.appVersion}`
+        : simVersionLabel;
   out.push(
-    `- **App / Sim Data:** ${report.appVersion ? `v${report.appVersion}` : `sim v${report.simAnalyticsVersion}`} (atlas generated \`${report.simAnalyticsGeneratedAt}\`) | **Mode:** \`${report.mode}\`${report.hasGauntletData ? ' | **Enemy Gauntlet:** loaded (`gauntlet`, `gauntletHuman`, `gauntletSpire` lenses)' : ''}`
+    `- **App / Sim Data:** ${versionSummary} (atlas generated \`${report.simAnalyticsGeneratedAt}\`) | **Mode:** \`${report.mode}\`${report.hasGauntletData ? ' | **Enemy Gauntlet:** loaded (`gauntlet`, `gauntletHuman`, `gauntletSpire` lenses)' : ''}`
   );
   out.push(
     `- **Balance Era:** \`${report.currentEraId ?? 'unknown'}\` (PostHog valid-from \`>= v${report.currentEraMinVersion ?? 'n/a'}\`) | **Telemetry Mode:** ${
@@ -1647,27 +1773,31 @@ export const renderPowerRankCompact = (
   const lines: string[] = [];
   const soloBanner = report.soloTester ? '[SOLO-TESTER] ' : '';
   lines.push(
-    `${soloBanner}NShapes Power Rankings (era=${report.currentEraId ?? 'n/a'}, minVer=${report.currentEraMinVersion ?? 'n/a'}, live=${report.hasLiveData ? 'blended' : 'sim-only'}, k=${report.priorK}${report.hasGauntletData ? ', gauntlet=on' : ''})`
+    `${soloBanner}NShapes Power Rankings (era=${report.currentEraId ?? 'n/a'}, minVer=${report.currentEraMinVersion ?? 'n/a'}, simVer=${report.simAnalyticsVersion || 'n/a'}, live=${report.hasLiveData ? 'blended' : 'sim-only'}, k=${report.priorK}${report.hasGauntletData ? ', gauntlet=on' : ''})`
   );
+  for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA')) {
+    lines.push(`WARN [STALE_DATA] ${a.detail}`);
+  }
   for (const c of cats) {
     const cr = report.categories[c];
     const pool =
       c === 'weapons' && opts.role
         ? cr.entries.filter(e => e.meta.kind === 'weapons' && e.meta.role === opts.role)
         : cr.entries;
+    const idWidth = c === 'evolutions' ? 36 : 24;
     lines.push(`\n[${c.toUpperCase()} | lens=${cr.lens} | n=${pool.length} | span 1.00x .. ${cr.maxMult.toFixed(2)}x]`);
     const head = pool.slice(0, Math.min(topN, pool.length));
     for (const e of head) {
       const add = e.addedMult !== null ? ` (added ${e.addedMult.toFixed(2)}x)` : '';
       const live = e.fights > 0 ? ` | live ${fx(e.liveMult)} n=${e.fights}` : '';
-      lines.push(`  #${String(e.rank).padStart(3)} ${e.id.padEnd(24)} ${e.powerMult.toFixed(2)}x${add}${live}`);
+      lines.push(`  #${String(e.rank).padStart(3)} ${e.id.padEnd(idWidth)} ${e.powerMult.toFixed(2)}x${add}${live}`);
     }
     if (pool.length > topN && botN > 0) {
       lines.push('  ...');
       for (const e of pool.slice(-Math.min(botN, pool.length - topN))) {
         const add = e.addedMult !== null ? ` (added ${e.addedMult.toFixed(2)}x)` : '';
         const live = e.fights > 0 ? ` | live ${fx(e.liveMult)} n=${e.fights}` : '';
-        lines.push(`  #${String(e.rank).padStart(3)} ${e.id.padEnd(24)} ${e.powerMult.toFixed(2)}x${add}${live}`);
+        lines.push(`  #${String(e.rank).padStart(3)} ${e.id.padEnd(idWidth)} ${e.powerMult.toFixed(2)}x${add}${live}`);
       }
     }
   }

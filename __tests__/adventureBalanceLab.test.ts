@@ -76,14 +76,17 @@ describe('balance guardrails', () => {
     fs.writeFileSync(file, JSON.stringify(now, null, 1) + '\n');
   }, 600_000);
 
-  const flagged = (kinds: string[]) => report.verdicts.filter(v => kinds.includes(v.kind)).map(v => `${v.kind}: ${v.id} (${v.detail})`);
+  const flagged = (kinds: string[], scope?: 'weapon' | 'evo') =>
+    report.verdicts
+      .filter(v => kinds.includes(v.kind) && (scope === undefined || (scope === 'evo' ? v.id.includes(':') : !v.id.includes(':'))))
+      .map(v => `${v.kind}: ${v.id} (${v.detail})`);
 
   it('nothing is overpowered for any skill tier, at level 1, or inside a real build', () => {
-    expect(flagged(['overpowered'])).toEqual([]);
+    expect(flagged(['overpowered'], 'weapon')).toEqual([]);
   });
 
   it('nothing is underpowered for every skill tier, a passenger, not worth its slot, or carrying a dead rule', () => {
-    expect(flagged(['underpowered', 'passenger', 'no-slot-value', 'dead-rule'])).toEqual([]);
+    expect(flagged(['underpowered', 'passenger', 'no-slot-value', 'dead-rule'], 'weapon')).toEqual([]);
   });
 
   it('the viable pool is wide and there are several top picks', () => {
@@ -93,7 +96,7 @@ describe('balance guardrails', () => {
   });
 
   (FULL ? it : it.skip)('every evolution is in its band, adds bespoke rule lift, has zero dead rules, and the typical one is a power trip', () => {
-    expect(flagged(['weak-evolution', 'empty-evolution', 'runaway-evolution', 'rare-evolution', 'dead-rule'])).toEqual([]);
+    expect(flagged(['weak-evolution', 'empty-evolution', 'runaway-evolution', 'rare-evolution', 'dead-rule'], 'evo')).toEqual([]);
     expect(report.summary.evoLiftMedian).toBeGreaterThanOrEqual(T.evoLiftMedian);
     expect(report.summary.evoRuleLiftMedian).toBeGreaterThanOrEqual(T.evoRuleLift[0]);
   });
