@@ -10,6 +10,13 @@
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
+import {
+  AUTO_BALANCE_PROFILE_IDS,
+  AUTO_BALANCE_PROFILES,
+  applyAutoBalanceDspPreset,
+  measureAudioLoudness,
+  runAutoBalance,
+} from './autoBalance';
 import { band, CUE_NAMES } from './band';
 import { chip, noteToFreq, type SfxTier, type Space } from './chip';
 import {
@@ -306,6 +313,21 @@ const withNow = (t: number, fn: () => void) => {
 
 installGestureUnlock();
 
+export {
+  AUTO_BALANCE_PROFILE_IDS,
+  AUTO_BALANCE_PROFILES,
+  applyAutoBalanceDspPreset,
+  measureAudioLoudness,
+  runAutoBalance,
+  type AutoBalanceOptions,
+  type AutoBalanceProfile,
+  type AutoBalanceProfileId,
+  type AutoBalanceProgress,
+  type AutoBalanceResult,
+  type FullMixAudit,
+  type LoudnessMetrics,
+} from './autoBalance';
+
 // Dev handle for poking the synth from the browser console: __nshapesAudio.sfx('rainbow')
 if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>).__nshapesAudio = {
@@ -315,6 +337,10 @@ if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') 
     ambience,
     sfx,
     renderOffline,
+    runAutoBalance,
+    AUTO_BALANCE_PROFILES,
+    AudioConfigStore,
+    FACTORY_AUDIO_CONFIG,
     setSfxEnabled,
     setSfxOverride,
     setMusicEnabled,

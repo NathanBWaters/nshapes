@@ -7,6 +7,14 @@
  */
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react-native';
+import {
+  AUTO_BALANCE_PROFILE_IDS,
+  AUTO_BALANCE_PROFILES,
+  applyAutoBalanceDspPreset,
+  applyKWeighting,
+  measureAudioLoudness,
+  solveLinearGain,
+} from '@/audio/autoBalance';
 import { AudioConfigStore, FACTORY_AUDIO_CONFIG, resetAudioConfigForTests } from '@/audio/config';
 import { biomeToAmbienceKind } from '@/audio/ambience';
 import { band, CUE_NAMES } from '@/audio/band';
@@ -382,6 +390,8 @@ describe('SettingsSheet volume sliders & 7-tab AudioStudio UI', () => {
 
     // Default tab is Mixer
     expect(getByTestId('studio-vol-master')).toBeTruthy();
+    expect(getByTestId('studio-autobalance-run')).toBeTruthy();
+    expect(getByTestId('studio-mb-pocket-hz')).toBeTruthy();
     expect(getByTestId('studio-check')).toBeTruthy();
 
     // Toggle A/B compare
@@ -422,5 +432,116 @@ describe('SettingsSheet volume sliders & 7-tab AudioStudio UI', () => {
     fireEvent.press(getByTestId('studio-import-apply-save'));
     expect(AudioConfigStore.getActive().volumes.ambience).toBe(0.35);
     expect(AudioConfigStore.isDirty()).toBe(false);
+  });
+});
+
+describe('Algorithmic K-Weighted LUFS Auto-Balancer & Music Balance DSP', () => {
+  beforeEach(() => {
+    resetAudioConfigForTests();
+  });
+
+  afterEach(() => {
+    resetAudioConfigForTests();
+  });
+
+  const makeSine = (freqHz: number, sr: number, sec: number, amp = 0.5): Float32Array => {
+    const n = Math.round(sr * sec);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = amp * Math.sin((2 * Math.PI * freqHz * i) / sr);
+    return out;
+  };
+
+  it('ITU-R BS.1770 K-weighting emphasizes ear-sensitive high-mids (+4 dB shelf) and cuts sub-40 Hz rumble', () => {
+    const sr = 44100;
+    const sub30 = measureAudioLoudness([makeSine(30, sr, 1.0, 0.4)], sr);
+    const mid250 = measureAudioLoudness([makeSine(250, sr, 1.0, 0.4)], sr);
+    const high3k = measureAudioLoudness([makeSine(3000, sr, 1.0, 0.4)], sr);
+
+    // 3 kHz should read ~3.5-4.5 dB louder in K-weighted LUFS than 250 Hz of identical amplitude
+    expect(high3k.lufs - mid250.lufs).toBeGreaterThan(3.0);
+    expect(high3k.lufs - mid250.lufs).toBeLessThan(5.0);
+    // 30 Hz sub rumble should be attenuated by RLB high-pass
+    expect(sub30.lufs).toBeLessThan(mid250.lufs - 1.5);
+    // 3 kHz pure tone triggers presence harshness penalty; 250 Hz does not
+    expect(high3k.harshnessDb).toBeGreaterThan(2);
+    expect(mid250.harshnessDb).toBe(0);
+    expect(high3k.effectiveLufs).toBeGreaterThan(high3k.lufs);
+
+    // Silence returns -100 LUFS cleanly
+    const silent = measureAudioLoudness([new Float32Array(sr)], sr);
+    expect(silent.lufs).toBe(-100);
+    expect(applyKWeighting(new Float32Array(64), sr)).toHaveLength(64);
+  });
+
+  it('shortSignal gating ignores trailing silence so brief weapon stings measure accurately', () => {
+    const sr = 22050;
+    const burst = makeSine(880, sr, 0.2, 0.35);
+    const padded = new Float32Array(sr * 1.2);
+    padded.set(burst, Math.round(sr * 0.05));
+
+    const continuous = measureAudioLoudness([burst], sr, { shortSignal: true });
+    const withTail = measureAudioLoudness([padded], sr, { shortSignal: true });
+    expect(Math.abs(continuous.lufs - withTail.lufs)).toBeLessThan(1.5);
+  });
+
+  it('solveLinearGain hits target LUFS accurately and enforces safe gain bounds', () => {
+    const cut = solveLinearGain(1.0, -20.0, -26.0, 0.2, 2.0);
+    expect(cut.nextGain).toBeCloseTo(0.501, 2);
+    expect(cut.deltaDb).toBeCloseTo(-6.0, 1);
+
+    const clampedHi = solveLinearGain(1.0, -45.0, -20.0, 0.4, 1.65);
+    expect(clampedHi.nextGain).toBe(1.65);
+    const clampedLo = solveLinearGain(1.0, -5.0, -35.0, 0.45, 1.65);
+    expect(clampedLo.nextGain).toBe(0.45);
+  });
+
+  it('defines all 4 Auto-Balance profiles with monotonic SFX tiers and calibrated factory defaults', () => {
+    expect(AUTO_BALANCE_PROFILE_IDS).toEqual(['cardFocus', 'arcade', 'chill', 'sfxPriority']);
+    for (const id of AUTO_BALANCE_PROFILE_IDS) {
+      const p = AUTO_BALANCE_PROFILES[id];
+      expect(p.musicBalance.pocketGainDb).toBeLessThan(0);
+      expect(p.sfxTierTargetsLufs.S).toBeGreaterThan(p.sfxTierTargetsLufs.A);
+      expect(p.sfxTierTargetsLufs.A).toBeGreaterThan(p.sfxTierTargetsLufs.B);
+      expect(p.sfxTierTargetsLufs.B).toBeGreaterThan(p.sfxTierTargetsLufs.C);
+      const applied = applyAutoBalanceDspPreset(FACTORY_AUDIO_CONFIG, id);
+      expect(applied.musicBalance).toEqual(p.musicBalance);
+    }
+
+    // Calibrated factory defaults keep meadow lead gentler than legacy 0.5 and keep all 10 arrangements synced
+    expect(FACTORY_AUDIO_CONFIG.arrangements.meadow.leadVol).toBe(ARRANGEMENTS.meadow.leadVol);
+    expect(FACTORY_AUDIO_CONFIG.arrangements.meadow.leadVol).toBeLessThan(0.42);
+    expect(FACTORY_AUDIO_CONFIG.musicBalance.pocketGainDb).toBeLessThan(0);
+    expect(FACTORY_AUDIO_CONFIG.musicBalance.chipLeadLpfHz).toBeLessThan(8000);
+    expect(FACTORY_AUDIO_CONFIG.musicBalance.leadStackDuck).toBeGreaterThan(0);
+
+    // Backward-compatible partial JSON import without musicBalance still succeeds cleanly
+    const res = AudioConfigStore.importJson(JSON.stringify({ volumes: { music: 0.7 } }));
+    expect(res.ok).toBe(true);
+    expect(AudioConfigStore.getActive().musicBalance).toEqual(FACTORY_AUDIO_CONFIG.musicBalance);
+  });
+
+  it('wires musicPocket filter on musicBus and applies live musicBalance DSP updates cleanly', () => {
+    const mockCtx = makeMockAudioContext();
+    const restore = chip.useContext(mockCtx as unknown as AudioContext);
+    try {
+      const biquadMock = mockCtx.createBiquadFilter as unknown as jest.Mock;
+      const filters = biquadMock.mock.results.map(
+        (r: { value: unknown }) => r.value as { type: string; frequency: { value: number }; gain: { value: number } }
+      );
+      const peaking = filters.filter((f) => f.type === 'peaking');
+      expect(peaking.length).toBeGreaterThanOrEqual(2);
+      expect(peaking[0].frequency.value).toBe(4000);
+      expect(peaking[1].frequency.value).toBe(FACTORY_AUDIO_CONFIG.musicBalance.pocketHz);
+      expect(peaking[1].gain.value).toBe(FACTORY_AUDIO_CONFIG.musicBalance.pocketGainDb);
+
+      AudioConfigStore.update((d) => {
+        d.musicBalance.pocketHz = 3300;
+        d.musicBalance.pocketGainDb = -4.0;
+      });
+      expect(peaking[1].frequency.value).toBe(3300);
+      expect(peaking[1].gain.value).toBe(-4.0);
+    } finally {
+      restore();
+    }
   });
 });

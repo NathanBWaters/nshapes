@@ -32,8 +32,12 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     );
     expect(overflow).toBeLessThanOrEqual(2);
 
-    // 3. Start live playback, toggle Monitor Mode & A/B Compare, and switch across all 7 tabs
+    // 3. Start live playback, test 1-click K-weighted LUFS Auto-Balance, Monitor Mode & A/B Compare
     await page.getByTestId('studio-start').click();
+    await page.getByTestId('studio-autobalance-profile-arcade').click();
+    await page.getByTestId('studio-autobalance-run').click();
+    await expect(page.getByTestId('studio-autobalance-report')).toBeVisible({ timeout: 25000 });
+    await expect(page.getByTestId('studio-autobalance-report')).toContainText('AUTO-BALANCE COMPLETE');
     await page.getByTestId('studio-monitor-phone').click();
     await page.getByTestId('studio-monitor-flat').click();
     await page.getByTestId('studio-ab-compare').click();

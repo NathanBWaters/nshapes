@@ -722,20 +722,39 @@ class Band {
       const freq = f(lead.degree, lead.octave + semis, activeLeadMode);
 
       if (mix.lounge || a.style === 'camp') {
-        if (leadLayerGain > 0) note('vibes', freq, t, dur, { vol: 0.9 * leadEnv * leadLayerGain });
+        const campScale = a.style === 'camp' ? a.leadVol / 0.44 : 1;
+        if (leadLayerGain > 0) note('vibes', freq, t, dur, { vol: 0.9 * campScale * leadEnv * leadLayerGain });
       } else if (a.style === 'title') {
+        const titleScale = a.leadVol / 0.42;
         if (leadLayerGain > 0) {
-          note('kalimba', freq, t, dur, { vol: 0.85 * leadEnv * leadLayerGain });
-          if (s16 % 4 === 0) note('vibes', foldFreq(freq * 0.5, foldHz), t, dur * 1.4, { vol: 0.36 * leadEnv * leadLayerGain, soft: true });
+          note('kalimba', freq, t, dur, { vol: 0.85 * titleScale * leadEnv * leadLayerGain });
+          if (s16 % 4 === 0) note('vibes', foldFreq(freq * 0.5, foldHz), t, dur * 1.4, { vol: 0.36 * titleScale * leadEnv * leadLayerGain, soft: true });
         }
       } else if (a.style === 'story') {
+        const storyScale = a.leadVol / 0.4;
         if (leadLayerGain > 0) {
-          note('celesta', freq, t, dur * 1.15, { vol: 0.72 * leadEnv * leadLayerGain });
-          note('strings', foldFreq(freq * 0.5, foldHz), t, dur * 1.3, { vol: 0.45 * leadEnv * leadLayerGain, soft: true });
+          note('celesta', freq, t, dur * 1.15, { vol: 0.72 * storyScale * leadEnv * leadLayerGain });
+          note('strings', foldFreq(freq * 0.5, foldHz), t, dur * 1.3, { vol: 0.45 * storyScale * leadEnv * leadLayerGain, soft: true });
         }
       } else {
         if (leadLayerGain > 0) {
-          chip.tone({ voice: 'pulse1', freq, at: t, dur, vol: a.leadVol * leadEnv * leadLayerGain, duty: a.leadDuty, vibrato: len > 2 ? a.leadVibrato : 0 });
+          // Dynamic lead stack compensation: gracefully dip pulse1 when worldColour, counter flute, or weapon riffs stack
+          let stackWeight = 0;
+          if (colourEnv > 0.05 && colourLayerGain > 0) stackWeight += 0.55 * colourEnv * Math.min(1.25, colourLayerGain);
+          if (this.env.counter > 0.05 && counterLayerGain > 0) stackWeight += 0.45 * this.env.counter * Math.min(1.25, counterLayerGain);
+          if (this.spot.length > 0 && layers.weaponRiffs.enabled && layers.weaponRiffs.gain > 0) {
+            stackWeight += 0.45 * Math.min(1.25, layers.weaponRiffs.gain);
+          }
+          const stackComp = 1 / (1 + stackWeight * cfg.musicBalance.leadStackDuck);
+          chip.tone({
+            voice: 'pulse1',
+            freq,
+            at: t,
+            dur,
+            vol: a.leadVol * leadEnv * leadLayerGain * stackComp,
+            duty: a.leadDuty,
+            vibrato: len > 2 ? a.leadVibrato : 0,
+          });
         }
         const colourMult = this.arrName === 'boss' ? 0.5 : freq > 1300 ? 1 : 2;
         if (colourEnv > 0.05 && colourLayerGain > 0) {
@@ -1427,20 +1446,65 @@ class Band {
 
   // ─── Offline rendering (tests, previews, the sound studio's meters) ──────
 
+  private snapshotLiveState() {
+    return {
+      arr: this.arr,
+      arrName: this.arrName,
+      mood: this.mood,
+      mix: this.mix,
+      env: { ...this.env },
+      nextTime: this.nextTime,
+      step: this.step,
+      bpm: this.bpm,
+      spot: [...this.spot],
+      turn: this.turn,
+      introStepsLeft: this.introStepsLeft,
+      applied: { ...this.applied },
+      heat: new Map(this.heat),
+      clockOverride: this.clockOverride,
+    };
+  }
+
+  private restoreLiveState(prev: ReturnType<Band['snapshotLiveState']>) {
+    this.arr = prev.arr;
+    this.arrName = prev.arrName;
+    this.mood = prev.mood;
+    this.mix = prev.mix;
+    this.env = prev.env;
+    this.nextTime = prev.nextTime;
+    this.step = prev.step;
+    this.bpm = prev.bpm;
+    this.spot = prev.spot;
+    this.turn = prev.turn;
+    this.introStepsLeft = prev.introStepsLeft;
+    this.applied = prev.applied;
+    this.heat = prev.heat;
+    this.clockOverride = prev.clockOverride;
+  }
+
   /** Schedule a whole passage synchronously: arrangements back to back on bar lines. */
   renderPassage(plan: { arrangement: string; bars: number }[], t0: number): number {
+    const prev = this.snapshotLiveState();
     this.nextTime = t0;
     this.step = 0;
     this.introStepsLeft = 0;
-    for (const part of plan) {
-      this.setArrangement(part.arrangement);
-      if (!this.mood) this.mix = restingMix(part.arrangement);
-      this.snapEnv(this.mix);
-      this.bpm = ARRANGEMENTS[part.arrangement].bpm * this.mix.tempo;
-      for (let i = 0; i < part.bars * 16; i++) this.advance();
+    this.mood = null;
+    this.spot = [];
+    this.heat = new Map();
+    let endTime = t0;
+    try {
+      for (const part of plan) {
+        this.setArrangement(part.arrangement);
+        if (!this.mood) this.mix = restingMix(part.arrangement);
+        this.snapEnv(this.mix);
+        this.bpm = (this.arr?.bpm ?? ARRANGEMENTS[part.arrangement].bpm) * this.mix.tempo;
+        for (let i = 0; i < part.bars * 16; i++) this.advance();
+      }
+      endTime = this.nextTime;
+    } finally {
+      this.restoreLiveState(prev);
     }
-    this.arr = null;
-    return this.nextTime;
+    return endTime;
   }
 
   /**
@@ -1448,15 +1512,19 @@ class Band {
    * reaches its time (a mood change, or any call on the band such as a cue).
    */
   renderScript(seconds: number, script: { at: number; mood?: FightMood; run?: (b: Band) => void }[], t0: number): number {
+    const prev = this.snapshotLiveState();
     const queue = [...script].sort((x, y) => x.at - y.at);
     const first = queue.find(e => e.mood)?.mood;
     this.nextTime = t0;
     this.step = 0;
     this.introStepsLeft = 0;
     this.mood = null;
+    this.spot = [];
+    this.heat = new Map();
     this.applied = { filterHz: -1, level: -1, echo: -1 };
     this.setArrangement(first?.arrangement ?? 'meadow');
     this.bpm = this.arr ? this.arr.bpm : 120;
+    let endTime = t0;
     try {
       while (this.nextTime < t0 + seconds && this.arr) {
         while (queue.length && queue[0].at <= this.nextTime - t0) {
@@ -1468,14 +1536,11 @@ class Band {
         this.clockOverride = this.nextTime;
         this.advance();
       }
+      endTime = this.nextTime;
     } finally {
-      this.clockOverride = null;
-      this.arr = null;
-      this.mood = null;
-      this.applied = { filterHz: -1, level: -1, echo: -1 };
-      this.mix = restingMix(this.current ?? 'map');
+      this.restoreLiveState(prev);
     }
-    return this.nextTime;
+    return endTime;
   }
 }
 

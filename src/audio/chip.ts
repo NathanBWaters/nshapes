@@ -73,13 +73,13 @@ const MUSIC_SENDS: Record<Space, [number, number]> = {
 /** More voices than this at once and lower-priority voices are stolen cleanly (phones) */
 export const MAX_VOICES = 56;
 
-/** 4-Tier SFX bus linear gains (0 dB, -1 dB, -5 dB, -8 dB) ([AU-04]). */
+/** 4-Tier SFX bus linear gains (ITU-R BS.1770 K-weighted balanced hierarchy: S > A > B > C) ([AU-04]). */
 export const SFX_BUS_GAIN = 0.6;
 export const SFX_TIER_GAINS: Record<SfxTier, number> = {
   S: 1.0,
-  A: 0.89,
-  B: 0.56,
-  C: 0.4,
+  A: 0.82,
+  B: 0.68,
+  C: 0.48,
 };
 export const SFX_TIER_PRIORITY: Record<SfxTier, VoicePriority> = {
   S: 3,
@@ -275,6 +275,7 @@ export class Chip {
   private musicInputs: Partial<Record<Space, GainNode>> = {};
   private sfxInputs: Record<SfxTier, Partial<Record<Space, GainNode>>> = { S: {}, A: {}, B: {}, C: {} };
   private musicFilter: BiquadFilterNode | null = null;
+  private musicPocket: BiquadFilterNode | null = null;
   private duckGain: GainNode | null = null;
   private echoes: DelayNode[] = [];
   private masterHpf: BiquadFilterNode | null = null;
@@ -473,6 +474,7 @@ export class Chip {
       musicInputs: this.musicInputs,
       sfxInputs: this.sfxInputs,
       filter: this.musicFilter,
+      musicPocket: this.musicPocket,
       duck: this.duckGain,
       echoes: this.echoes,
       masterHpf: this.masterHpf,
@@ -522,6 +524,7 @@ export class Chip {
       this.musicInputs = prev.musicInputs;
       this.sfxInputs = prev.sfxInputs;
       this.musicFilter = prev.filter;
+      this.musicPocket = prev.musicPocket;
       this.duckGain = prev.duck;
       this.echoes = prev.echoes;
       this.masterHpf = prev.masterHpf;
@@ -656,15 +659,20 @@ export class Chip {
       this.analyserBuf = null;
     }
 
-    // Music: bus → filter (muffles when paused or hurt) → duck (dips under big hits) → master
+    // Music: bus → filter (muffles when paused or hurt) → midrange SFX pocket → duck (dips under big hits) → master
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = cfg.buses.musicBusGain * cfg.volumes.music;
     this.musicFilter = ctx.createBiquadFilter();
     this.musicFilter.type = 'lowpass';
     this.musicFilter.frequency.value = 18000;
     this.musicFilter.Q.value = 0.5;
+    this.musicPocket = ctx.createBiquadFilter();
+    this.musicPocket.type = 'peaking';
+    this.musicPocket.frequency.value = cfg.musicBalance.pocketHz;
+    this.musicPocket.Q.value = cfg.musicBalance.pocketQ;
+    if (this.musicPocket.gain) this.musicPocket.gain.value = cfg.musicBalance.pocketGainDb;
     this.duckGain = ctx.createGain();
-    this.musicBus.connect(this.musicFilter).connect(this.duckGain).connect(this.master);
+    this.musicBus.connect(this.musicFilter).connect(this.musicPocket).connect(this.duckGain).connect(this.master);
 
     // 4-Tier SFX priority bus ([AU-04]): S (0 dB) & A (-1 dB) direct to sfxBus; B (-5 dB) & C (-8 dB) through sfxDuckGain
     this.sfxBus = ctx.createGain();
@@ -843,6 +851,11 @@ export class Chip {
       } catch {
         this.musicBus.gain.value = targetMusicGain;
       }
+    }
+    if (this.musicPocket) {
+      this.musicPocket.frequency.value = cfg.musicBalance.pocketHz;
+      this.musicPocket.Q.value = cfg.musicBalance.pocketQ;
+      if (this.musicPocket.gain) this.musicPocket.gain.value = cfg.musicBalance.pocketGainDb;
     }
     if (this.sfxBus) {
       this.sfxBus.gain.value = cfg.buses.sfxBusGain * cfg.volumes.sfx;
@@ -1163,13 +1176,29 @@ export class Chip {
       sources.push(lfo);
     }
     const g = ctx.createGain();
-    const v = (opts.vol ?? 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
+    let v = (opts.vol ?? 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
+    const isMusicPulse = opts.bus !== 'sfx' && (opts.voice === 'pulse1' || opts.voice === 'pulse2');
+    const mb = getActiveAudioConfig().musicBalance;
+    if (isMusicPulse && mb.chipLeadTame > 0) {
+      // Fletcher-Munson upper-register rolloff (trims piercing C5-E6 energy while preserving warm mids)
+      const octAboveA4 = Math.max(0, Math.log2(Math.max(20, freq) / 440));
+      const regComp = 1 / (1 + mb.chipLeadTame * 0.45 * octAboveA4);
+      v *= regComp;
+    }
     const decay = opts.decay ?? 0.35;
     g.gain.setValueAtTime(0.0001, opts.at);
     g.gain.linearRampToValueAtTime(v, opts.at + 0.005);
     g.gain.linearRampToValueAtTime(v * (1 - decay), opts.at + Math.max(0.01, opts.dur * 0.85));
     g.gain.linearRampToValueAtTime(0.0001, opts.at + opts.dur);
-    osc.connect(g);
+    if (isMusicPulse && mb.chipLeadLpfHz < 16000) {
+      const leadLp = ctx.createBiquadFilter();
+      leadLp.type = 'lowpass';
+      leadLp.frequency.value = Math.max(800, mb.chipLeadLpfHz);
+      leadLp.Q.value = 0.6;
+      osc.connect(leadLp).connect(g);
+    } else {
+      osc.connect(g);
+    }
     this.out(ctx, g, bus, opts.pan);
     osc.start(opts.at);
     osc.stop(opts.at + opts.dur + 0.02);

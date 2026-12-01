@@ -4,7 +4,14 @@
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { renderOffline } from '@/audio';
+import {
+  AUTO_BALANCE_PROFILE_IDS,
+  AUTO_BALANCE_PROFILES,
+  renderOffline,
+  runAutoBalance,
+  type AutoBalanceProfileId,
+  type AutoBalanceProgress,
+} from '@/audio';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import {
   AudioConfigStore,
@@ -16,7 +23,7 @@ import {
 import { NO_ALERTS, type FightMood } from '@/audio/director';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
-import { AudioSlider, STUDIO_COLORS, SectionCard, ToggleRow } from './AudioControls';
+import { AudioSlider, STUDIO_COLORS, SectionCard, StudioChip, ToggleRow } from './AudioControls';
 
 const LAYER_LABELS: readonly { key: MusicLayerKey; label: string; desc: string }[] = [
   { key: 'lead', label: 'Lead Melody', desc: 'Primary theme voice (pulse1 / vibes / kalimba / celesta)' },
@@ -81,6 +88,37 @@ export interface MixerTabProps {
 export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
   const [report, setReport] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [abProfile, setAbProfile] = useState<AutoBalanceProfileId>('cardFocus');
+  const [abScope, setAbScope] = useState<'mix' | 'full'>('mix');
+  const [abRunning, setAbRunning] = useState(false);
+  const [abProgress, setAbProgress] = useState<AutoBalanceProgress | null>(null);
+  const [abReport, setAbReport] = useState<string | null>(null);
+
+  const handleRunAutoBalance = async () => {
+    setAbRunning(true);
+    setAbReport(null);
+    setAbProgress({ stage: 'Starting ITU-R BS.1770 K-weighted LUFS scan…', done: 0, total: 1 });
+    try {
+      const res = await runAutoBalance({
+        profile: abProfile,
+        scope: abScope,
+        baseConfig: AudioConfigStore.getDraft(),
+        onProgress: (p) => setAbProgress(p),
+      });
+      if (!res.ok) {
+        setAbReport(res.error ?? 'Auto-balance failed.');
+        return;
+      }
+      AudioConfigStore.replace(res.config);
+      setAbReport(res.summaryText);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Auto-balance failed.';
+      setAbReport(`Auto-balance error: ${msg}`);
+    } finally {
+      setAbRunning(false);
+      setAbProgress(null);
+    }
+  };
 
   const runHealthCheck = async () => {
     setChecking(true);
@@ -239,6 +277,149 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
           defaultValue={FACTORY_AUDIO_CONFIG.volumes.ambience}
           format={pct}
           onChange={(v) => AudioConfigStore.update((d) => { d.volumes.ambience = v; })}
+        />
+      </SectionCard>
+
+      {/* Algorithmic Perceptual Auto-Balancer (ITU-R BS.1770 K-Weighted LUFS) */}
+      <SectionCard
+        title="Algorithmic Auto-Balance (K-Weighted LUFS)"
+        subtitle="Renders every world lead, music stem, SFX tier (and optionally all 64 weapons) offline, measures perceptual ITU-R BS.1770 loudness + 2–5 kHz harshness, and solves clean mix levels automatically"
+        icon="delapouite/sparkles"
+      >
+        <View style={st.chipRow}>
+          {AUTO_BALANCE_PROFILE_IDS.map((id) => {
+            const p = AUTO_BALANCE_PROFILES[id];
+            return (
+              <StudioChip
+                key={id}
+                testID={`studio-autobalance-profile-${id}`}
+                label={p.label}
+                small
+                active={abProfile === id}
+                accent={abProfile === id ? 'yellow' : 'ink'}
+                onPress={() => setAbProfile(id)}
+              />
+            );
+          })}
+        </View>
+        <Text style={st.hintText}>{AUTO_BALANCE_PROFILES[abProfile].description}</Text>
+
+        <View style={st.chipRow}>
+          <StudioChip
+            testID="studio-autobalance-scope-mix"
+            label="Worlds + Stems + Tiers (~1.5s)"
+            small
+            active={abScope === 'mix'}
+            accent={abScope === 'mix' ? 'teal' : 'ink'}
+            onPress={() => setAbScope('mix')}
+          />
+          <StudioChip
+            testID="studio-autobalance-scope-full"
+            label="Full + All 64 Weapons (~4s)"
+            small
+            active={abScope === 'full'}
+            accent={abScope === 'full' ? 'teal' : 'ink'}
+            onPress={() => setAbScope('full')}
+          />
+        </View>
+
+        <TouchableOpacity
+          testID="studio-autobalance-run"
+          onPress={handleRunAutoBalance}
+          disabled={abRunning}
+          style={[st.checkBtn, abRunning && { opacity: 0.65 }]}
+          accessibilityRole="button"
+        >
+          <Text style={st.checkBtnText}>
+            {abRunning && abProgress
+              ? `CALIBRATING (${abProgress.done}/${abProgress.total}): ${abProgress.stage}`
+              : `AUTO-BALANCE MIX — ${AUTO_BALANCE_PROFILES[abProfile].label.toUpperCase()}`}
+          </Text>
+        </TouchableOpacity>
+
+        {abReport ? (
+          <View style={st.col}>
+            <Text testID="studio-autobalance-report" style={st.reportBox}>
+              {abReport}
+            </Text>
+            <Text style={st.hintText}>
+              Applied live to your draft (your Master/Music/SFX volume sliders were kept intact). Use A/B Compare above to audition vs Factory, then Save or Copy JSON.
+            </Text>
+          </View>
+        ) : null}
+      </SectionCard>
+
+      {/* Music Clarity, Midrange SFX Pocket & Dynamic Lead Control */}
+      <SectionCard
+        title="Music Clarity, SFX Pocket & Lead Control"
+        subtitle="Carves a midrange pocket in the music bus for card/combat SFX, softens piercing square leads, and auto-dips lead when multiple layers stack"
+        icon="delapouite/speedometer"
+        modified={!deepEqual(cfg.musicBalance, FACTORY_AUDIO_CONFIG.musicBalance)}
+        onReset={() => AudioConfigStore.resetSection('musicBalance')}
+      >
+        <AudioSlider
+          testID="studio-mb-pocket-hz"
+          label="Music Midrange Pocket Frequency"
+          value={cfg.musicBalance.pocketHz}
+          min={800}
+          max={8000}
+          step={100}
+          unit=" Hz"
+          defaultValue={FACTORY_AUDIO_CONFIG.musicBalance.pocketHz}
+          onChange={(v) => AudioConfigStore.update((d) => { d.musicBalance.pocketHz = v; })}
+        />
+        <AudioSlider
+          label="Music Midrange Pocket Q"
+          value={cfg.musicBalance.pocketQ}
+          min={0.3}
+          max={4}
+          step={0.1}
+          defaultValue={FACTORY_AUDIO_CONFIG.musicBalance.pocketQ}
+          onChange={(v) => AudioConfigStore.update((d) => { d.musicBalance.pocketQ = v; })}
+        />
+        <AudioSlider
+          testID="studio-mb-pocket-db"
+          label="Music Midrange Pocket Gain"
+          value={cfg.musicBalance.pocketGainDb}
+          min={-12}
+          max={6}
+          step={0.5}
+          unit=" dB"
+          defaultValue={FACTORY_AUDIO_CONFIG.musicBalance.pocketGainDb}
+          onChange={(v) => AudioConfigStore.update((d) => { d.musicBalance.pocketGainDb = v; })}
+        />
+        <AudioSlider
+          testID="studio-mb-lead-lpf"
+          label="Chip Lead Warmth Low-Pass (18 kHz = Off)"
+          value={cfg.musicBalance.chipLeadLpfHz}
+          min={1200}
+          max={18000}
+          step={200}
+          unit=" Hz"
+          defaultValue={FACTORY_AUDIO_CONFIG.musicBalance.chipLeadLpfHz}
+          onChange={(v) => AudioConfigStore.update((d) => { d.musicBalance.chipLeadLpfHz = v; })}
+        />
+        <AudioSlider
+          testID="studio-mb-lead-tame"
+          label="Chip Lead High-Octave & Narrow-Duty Tame"
+          value={cfg.musicBalance.chipLeadTame}
+          min={0}
+          max={1}
+          step={0.05}
+          format={pct}
+          defaultValue={FACTORY_AUDIO_CONFIG.musicBalance.chipLeadTame}
+          onChange={(v) => AudioConfigStore.update((d) => { d.musicBalance.chipLeadTame = v; })}
+        />
+        <AudioSlider
+          testID="studio-mb-stack-duck"
+          label="Dynamic Lead Auto-Duck Under Stacked Layers"
+          value={cfg.musicBalance.leadStackDuck}
+          min={0}
+          max={1}
+          step={0.05}
+          format={pct}
+          defaultValue={FACTORY_AUDIO_CONFIG.musicBalance.leadStackDuck}
+          onChange={(v) => AudioConfigStore.update((d) => { d.musicBalance.leadStackDuck = v; })}
         />
       </SectionCard>
 
@@ -730,6 +911,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
 
 const st = StyleSheet.create({
   col: { gap: 12 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   layerBlock: {
     backgroundColor: STUDIO_COLORS.white,
     borderRadius: 8,

@@ -399,6 +399,18 @@ export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AU
     };
   }
 
+  if (isRecord(raw.musicBalance)) {
+    const mb = raw.musicBalance;
+    out.musicBalance = {
+      pocketHz: num(mb.pocketHz, out.musicBalance.pocketHz, 800, 8000),
+      pocketQ: num(mb.pocketQ, out.musicBalance.pocketQ, 0.3, 6),
+      pocketGainDb: num(mb.pocketGainDb, out.musicBalance.pocketGainDb, -12, 6),
+      chipLeadLpfHz: num(mb.chipLeadLpfHz, out.musicBalance.chipLeadLpfHz, 1000, 18000),
+      chipLeadTame: num(mb.chipLeadTame, out.musicBalance.chipLeadTame, 0, 1),
+      leadStackDuck: num(mb.leadStackDuck, out.musicBalance.leadStackDuck, 0, 1),
+    };
+  }
+
   if (isRecord(raw.space)) {
     const s = raw.space;
     const ms = isRecord(s.musicSends) ? s.musicSends : {};
@@ -685,11 +697,29 @@ const listeners = new Set<StoreListener>();
 let savedConfig: AudioConfig = loadSavedFromStorage();
 let draftConfig: AudioConfig = deepClone(savedConfig);
 let comparingFactory = false;
+let offlineOverrideConfig: AudioConfig | null = null;
 let storeVersion = 0;
 
-/** Active config currently driving audio synthesis (FACTORY when A/B Compare is ON, else live draft). */
+/** Active config currently driving audio synthesis (offline override, else FACTORY when A/B Compare is ON, else live draft). */
 export const getActiveAudioConfig = (): AudioConfig =>
-  comparingFactory ? FACTORY_AUDIO_CONFIG : draftConfig;
+  offlineOverrideConfig ?? (comparingFactory ? FACTORY_AUDIO_CONFIG : draftConfig);
+
+/**
+ * Temporarily override `getActiveAudioConfig()` during an offline render pass
+ * without notifying React UI subscribers or mutating the live hardware AudioContext.
+ */
+export const withOfflineAudioConfig = async <T>(
+  cfg: AudioConfig,
+  fn: () => Promise<T>
+): Promise<T> => {
+  const prev = offlineOverrideConfig;
+  offlineOverrideConfig = cfg;
+  try {
+    return await fn();
+  } finally {
+    offlineOverrideConfig = prev;
+  }
+};
 
 export const getDraftAudioConfig = (): AudioConfig => draftConfig;
 export const getSavedAudioConfig = (): AudioConfig => savedConfig;
@@ -742,6 +772,19 @@ export const subscribeAudioConfig = (listener: StoreListener): (() => void) => {
   return () => {
     listeners.delete(listener);
   };
+};
+
+/** Replace the live draft configuration cleanly (sanitized against FACTORY_AUDIO_CONFIG). */
+export const replaceAudioConfig = (nextCfg: AudioConfig, opts: { save?: boolean } = {}): AudioConfig => {
+  const sanitized = sanitizeAudioConfig(nextCfg, FACTORY_AUDIO_CONFIG);
+  draftConfig = sanitized;
+  if (comparingFactory) comparingFactory = false;
+  if (opts.save) {
+    savedConfig = deepClone(sanitized);
+    writeSavedToStorage(savedConfig);
+  }
+  broadcast();
+  return draftConfig;
 };
 
 /** Update the live draft configuration (applies instantaneously to the live synth). */
@@ -918,6 +961,8 @@ export const AudioConfigStore = {
   setComparingFactory,
   getModifiedSections,
   update: updateAudioConfig,
+  replace: replaceAudioConfig,
+  withOfflineOverride: withOfflineAudioConfig,
   setVolume: setAudioVolume,
   save: saveAudioConfig,
   revert: revertAudioConfig,

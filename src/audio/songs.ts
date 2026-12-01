@@ -131,27 +131,27 @@ export interface Arrangement {
 }
 
 export const ARRANGEMENTS: Record<string, Arrangement> = {
-  // ── Non-battle screen arrangements ([AU-20]) ──────────────────────────────
+  // ── Non-battle screen arrangements ([AU-20], K-weighted LUFS leveled to -29.5 LUFS) ──
   title: {
-    bpm: 96, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.005, leadVol: 0.42,
+    bpm: 96, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.005, leadVol: 0.53,
     bass: bars('R - - - - - - - 5 - - - - - - -'), bassOctave: 2,
     drums: bars('. . . . . . . . . . . . . . . .'), arp: false, arpDuty: 0.25,
     useB: true, sectionB: 'calm', style: 'title',
   },
   story: {
-    bpm: 88, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.006, leadVol: 0.4,
+    bpm: 88, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.006, leadVol: 0.66,
     bass: bars('R - - - - - - - - - - - 5 - - -'), bassOctave: 2,
     drums: bars('. . . . . . . . . . . . . . . .'), arp: false, arpDuty: 0.25,
     useB: true, sectionB: 'calm', style: 'story',
   },
   camp: {
-    bpm: 98, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.44,
+    bpm: 98, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.63,
     bass: bars('R . . . 5 . . . R . . . 5 . . .'), bassOctave: 2,
     drums: bars('. . . . h . . . . . . . h . . .'), arp: false, arpDuty: 0.25,
     useB: true, sectionB: 'calm', style: 'camp',
   },
   map: {
-    bpm: 108, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.45,
+    bpm: 108, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.38,
     bass: bars('R . . . 5 . . . R . . . 5 . 8 .'), bassOctave: 2,
     drums: bars('k . . . h . . . s . . . h . . .'), arp: false, arpDuty: 0.125,
     useB: true, sectionB: 'calm', style: 'map',
@@ -159,37 +159,37 @@ export const ARRANGEMENTS: Record<string, Arrangement> = {
 
   // ── Battle arrangements: 16-bar A-B form + smooth BPM curve ([AU-17], [AU-18]) ─
   meadow: {
-    bpm: 118, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.003, leadVol: 0.5,
+    bpm: 118, leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.003, leadVol: 0.37,
     bass: bars('R . . R 5 . . . R . . R 5 . 8 .'), bassOctave: 2,
     drums: bars('k . h . s . h . k . h . s . h .'), arp: false, arpDuty: 0.125,
     useB: true, sectionB: 'battle', style: 'battle',
   },
   woods: {
-    bpm: 122, leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.008, leadVol: 0.45,
+    bpm: 122, leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.008, leadVol: 0.61,
     bass: bars('R . . R 5 . . . 8 . . 5 . . 3 .'), bassOctave: 2,
     drums: bars('k . h . . . h . s . h . . . h .'), arp: true, arpDuty: 0.125,
     useB: true, sectionB: 'battle', style: 'battle',
   },
   canyon: {
-    bpm: 128, leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.5,
+    bpm: 128, leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.93,
     bass: bars('R . R . 8 . R . R . R . 8 . 5 .'), bassOctave: 2,
     drums: bars('k . h . s . h k k . h . s . h h'), arp: false, arpDuty: 0.25,
     useB: true, sectionB: 'battle', style: 'battle',
   },
   peaks: {
-    bpm: 124, leadDuty: 0.5, leadOctave: 12, leadVibrato: 0.006, leadVol: 0.35,
+    bpm: 124, leadDuty: 0.5, leadOctave: 12, leadVibrato: 0.006, leadVol: 0.46,
     bass: bars('R - - - - - - - 5 - - - - - - -'), bassOctave: 2,
     drums: bars('k . . . . . h . s . . . . . h .'), arp: true, arpDuty: 0.25,
     useB: true, sectionB: 'battle', style: 'battle',
   },
   summit: {
-    bpm: 136, leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.5,
+    bpm: 136, leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.62,
     bass: bars('R . R 8 5 . R . R . R 8 5 . 7 8'), bassOctave: 2,
     drums: bars('k . h k s . h . k . h k s . o h'), arp: true, arpDuty: 0.125,
     useB: true, sectionB: 'battle', style: 'battle',
   },
   boss: {
-    bpm: 148, leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.002, leadVol: 0.5,
+    bpm: 148, leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.002, leadVol: 0.93,
     bass: bars('R R 8 R R R 8 R R R 8 R 5 5 8 5'), bassOctave: 2,
     drums: bars('k h s h k h s h k k s h k h s s'), arp: true, arpDuty: 0.125,
     useB: true, sectionB: 'battle', style: 'battle',

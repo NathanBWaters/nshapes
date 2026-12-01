@@ -59,6 +59,27 @@ export interface MasterBusConfig {
   softClipDrive: number;
 }
 
+export interface MusicBalanceConfig {
+  /** Midrange presence pocket center Hz carved out of musicBus so card & combat SFX cut through. */
+  pocketHz: number;
+  /** Q factor of the music-bus midrange pocket. */
+  pocketQ: number;
+  /** Gain in dB of the music-bus midrange pocket (negative carves room for SFX, e.g. -2.5 dB). */
+  pocketGainDb: number;
+  /** Gentle warmth low-pass cutoff (Hz) applied to raw pulse1/pulse2 music tones (18000 = off). */
+  chipLeadLpfHz: number;
+  /**
+   * 0..1 psychoacoustic register & duty-cycle loudness compensation on pulse1/pulse2 music tones:
+   * smoothly trims piercing high-octave (>440 Hz) and narrow-duty (12.5%/25%) pulse waves.
+   */
+  chipLeadTame: number;
+  /**
+   * 0..1 dynamic auto-trim applied to pulse1 lead whenever worldColour, counter flute,
+   * and/or spotlight weapon riffs stack on top of the melody.
+   */
+  leadStackDuck: number;
+}
+
 export interface SpaceConfig {
   hallSeconds: number;
   hallOutGain: number;
@@ -291,6 +312,7 @@ export interface AudioConfig {
   volumes: VolumesConfig;
   buses: BusesConfig;
   master: MasterBusConfig;
+  musicBalance: MusicBalanceConfig;
   space: SpaceConfig;
   ducking: DuckingConfig;
   musicLayers: MusicLayersConfig;
@@ -400,6 +422,26 @@ const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   'echo-chamber': ['flute', 6, '4-------....4...', 'A flute in a very large room.'],
 };
 
+/** ITU-R BS.1770 K-weighted LUFS calibrated sting gains across all 64 Armory weapons (-31.5 LUFS target). */
+const WEAPON_CALIBRATED_GAINS: Record<string, number> = {
+  'blast-powder': 0.45, 'rainbow-charm': 1.62, 'flint-spark': 1.65, 'prismatic-ray': 1.65,
+  'chaos-shard': 1.27, 'war-drum': 0.45, 'rally-horn': 0.82, pinata: 1.44,
+  'amplifier-coil': 1.65, magnet: 0.75, 'bounty-poster': 0.65, 'mirror-shard': 1.3,
+  'odd-one-out': 1.32, 'collectors-album': 1.54, snowball: 1.26, 'glass-sword': 1.02,
+  'devils-bargain': 0.85, tightrope: 0.68, understudy: 1.48, 'cursed-idol': 0.97,
+  'chain-gang': 1.11, 'thorn-bush': 1.65, rust: 0.71, 'tar-pit': 0.45,
+  decoy: 1.65, 'long-fuse': 1.65, 'ice-block': 1.45, 'greedy-chest': 1.31,
+  'hot-potato': 1.03, 'twin-seed': 1.21, 'fog-lantern': 0.84, 'field-stone': 1.65,
+  'growth-seed': 1.15, 'clarity-lens': 1.42, 'wild-card': 0.71, 'mending-charm': 1.23,
+  'life-vessel': 1.65, 'life-link': 1.11, 'soul-harvest': 0.74, 'revenge-linker': 1.49,
+  'second-chance': 1.3, 'fortune-token': 1.48, 'grace-conduit': 1.24, 'chaos-conduit': 1.44,
+  'seeker-lens': 1.65, 'crystal-orb': 1.14, 'oracle-eye': 0.68, 'mystic-sight': 1.64,
+  'fortunes-favor': 1.15, 'fortunes-blessing': 1.26, 'scholars-tome': 0.84, 'wisdom-chain': 0.99,
+  'chrono-shard': 1.0, 'time-drop': 1.11, 'temporal-rift': 1.63, 'catalyst-prism': 1.22,
+  'encore-mask': 1.47, 'echo-stone': 1.65, 'chain-reaction': 1.65, 'cascade-core': 1.18,
+  connector: 1.27, 'web-weaver': 1.29, 'neural-network': 1.3, 'echo-chamber': 0.71,
+};
+
 const DEFAULT_WEAPONS: Record<string, WeaponVoiceConfig> = Object.fromEntries(
   Object.entries(WEAPON_SEED_ROWS).map(([id, [inst, octave, riff, why, extra]]) => [
     id,
@@ -408,7 +450,7 @@ const DEFAULT_WEAPONS: Record<string, WeaponVoiceConfig> = Object.fromEntries(
       riffEnabled: true,
       stingEnabled: true,
       drumEnabled: true,
-      gain: 1,
+      gain: WEAPON_CALIBRATED_GAINS[id] ?? 1,
       inst,
       octave,
       pan: seatOf(id),
@@ -563,7 +605,7 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
     musicBusGain: 0.32,
     sfxBusGain: 0.6,
     ambienceBusGain: 0.1,
-    sfxTierGains: { S: 1.0, A: 0.89, B: 0.56, C: 0.4 },
+    sfxTierGains: { S: 1.0, A: 0.82, B: 0.68, C: 0.48 },
     maxVoices: 56,
     maxOscFreqHz: 4200,
     foldFreqHz: 2600,
@@ -582,6 +624,14 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
     limiterAttack: 0.001,
     limiterRelease: 0.09,
     softClipDrive: 1.15,
+  },
+  musicBalance: {
+    pocketHz: 2900,
+    pocketQ: 1.0,
+    pocketGainDb: -2.5,
+    chipLeadLpfHz: 4200,
+    chipLeadTame: 0.72,
+    leadStackDuck: 0.45,
   },
   space: {
     hallSeconds: 1.7,
@@ -610,15 +660,15 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
   musicLayers: {
     layers: {
       lead: { enabled: true, gain: 1 },
-      worldColour: { enabled: true, gain: 1 },
+      worldColour: { enabled: true, gain: 1.36 },
       counter: { enabled: true, gain: 1 },
-      bass: { enabled: true, gain: 1 },
-      subBass: { enabled: true, gain: 1 },
-      arp: { enabled: true, gain: 1 },
-      pad: { enabled: true, gain: 1 },
-      drums: { enabled: true, gain: 1 },
-      weaponRiffs: { enabled: true, gain: 1 },
-      evolutionLayer: { enabled: true, gain: 1 },
+      bass: { enabled: true, gain: 0.89 },
+      subBass: { enabled: true, gain: 1.75 },
+      arp: { enabled: true, gain: 1.75 },
+      pad: { enabled: true, gain: 0.9 },
+      drums: { enabled: true, gain: 0.98 },
+      weaponRiffs: { enabled: true, gain: 0.68 },
+      evolutionLayer: { enabled: true, gain: 0.69 },
     },
     riffVol: 1.2,
     riffHeat: 0.8,
@@ -672,61 +722,61 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
   arrangements: {
     title: {
       enabled: true, bpm: 96, key: 0, mode: 'ionian', worldColour: 'kalimba',
-      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.005, leadVol: 0.42,
+      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.005, leadVol: 0.53,
       bass: 'R-------5-------', bassOctave: 2, drums: '................',
       arp: false, arpDuty: 0.25, useB: true, sectionB: 'calm', style: 'title',
     },
     story: {
       enabled: true, bpm: 88, key: 0, mode: 'aeolian', worldColour: 'celesta',
-      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.006, leadVol: 0.4,
+      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.006, leadVol: 0.66,
       bass: 'R-----------5---', bassOctave: 2, drums: '................',
       arp: false, arpDuty: 0.25, useB: true, sectionB: 'calm', style: 'story',
     },
     camp: {
       enabled: true, bpm: 98, key: 0, mode: 'ionian', worldColour: 'harp',
-      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.44,
+      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.63,
       bass: 'R...5...R...5...', bassOctave: 2, drums: '....h.......h...',
       arp: false, arpDuty: 0.25, useB: true, sectionB: 'calm', style: 'camp',
     },
     map: {
       enabled: true, bpm: 108, key: 0, mode: 'ionian', worldColour: 'celesta',
-      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.45,
+      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.38,
       bass: 'R...5...R...5.8.', bassOctave: 2, drums: 'k...h...s...h...',
       arp: false, arpDuty: 0.125, useB: true, sectionB: 'calm', style: 'map',
     },
     meadow: {
       enabled: true, bpm: 118, key: 0, mode: 'ionian', worldColour: 'glock',
-      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.003, leadVol: 0.5,
+      leadDuty: 0.5, leadOctave: 0, leadVibrato: 0.003, leadVol: 0.37,
       bass: 'R..R5...R..R5.8.', bassOctave: 2, drums: 'k.h.s.h.k.h.s.h.',
       arp: false, arpDuty: 0.125, useB: true, sectionB: 'battle', style: 'battle',
     },
     woods: {
       enabled: true, bpm: 122, key: 0, mode: 'dorian', worldColour: 'flute',
-      leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.008, leadVol: 0.45,
+      leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.008, leadVol: 0.61,
       bass: 'R..R5...8..5..3.', bassOctave: 2, drums: 'k.h...h.s.h...h.',
       arp: true, arpDuty: 0.125, useB: true, sectionB: 'battle', style: 'battle',
     },
     canyon: {
       enabled: true, bpm: 128, key: 0, mode: 'mixolydian', worldColour: 'banjo',
-      leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.5,
+      leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.93,
       bass: 'R.R.8.R.R.R.8.5.', bassOctave: 2, drums: 'k.h.s.hkk.h.s.hh',
       arp: false, arpDuty: 0.25, useB: true, sectionB: 'battle', style: 'battle',
     },
     peaks: {
       enabled: true, bpm: 124, key: 0, mode: 'lydian', worldColour: 'celesta',
-      leadDuty: 0.5, leadOctave: 12, leadVibrato: 0.006, leadVol: 0.35,
+      leadDuty: 0.5, leadOctave: 12, leadVibrato: 0.006, leadVol: 0.46,
       bass: 'R-------5-------', bassOctave: 2, drums: 'k.....h.s.....h.',
       arp: true, arpDuty: 0.25, useB: true, sectionB: 'battle', style: 'battle',
     },
     summit: {
       enabled: true, bpm: 136, key: 0, mode: 'mixolydian', worldColour: 'celesta',
-      leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.5,
+      leadDuty: 0.25, leadOctave: 0, leadVibrato: 0.004, leadVol: 0.62,
       bass: 'R.R85.R.R.R85.78', bassOctave: 2, drums: 'k.hks.h.k.hks.oh',
       arp: true, arpDuty: 0.125, useB: true, sectionB: 'battle', style: 'battle',
     },
     boss: {
       enabled: true, bpm: 148, key: 0, mode: 'aeolian', worldColour: 'brass',
-      leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.002, leadVol: 0.5,
+      leadDuty: 0.125, leadOctave: 0, leadVibrato: 0.002, leadVol: 0.93,
       bass: 'RR8RRR8RRR8R5585', bassOctave: 2, drums: 'khshkhshkkshkhss',
       arp: true, arpDuty: 0.125, useB: true, sectionB: 'battle', style: 'battle',
     },
@@ -845,6 +895,7 @@ export const AUDIO_CONFIG_SECTIONS: readonly AudioConfigSection[] = [
   'volumes',
   'buses',
   'master',
+  'musicBalance',
   'space',
   'ducking',
   'musicLayers',

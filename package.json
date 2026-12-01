@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.208",
+  "version": "0.1.209",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -62,6 +62,7 @@
     "motion:sheet": "node scripts/motion/sheet.mjs",
     "motion:analyze": "node scripts/motion/analyze.mjs",
     "motion:flipbook": "node scripts/motion/flipbook.mjs",
+    "audio:autobalance": "node scripts/audio-autobalance.mjs",
     "pr:clip": "node scripts/motion/capture.mjs --clip",
     "prebuild": "npm run typecheck"
   },
