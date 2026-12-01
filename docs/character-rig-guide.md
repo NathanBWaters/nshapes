@@ -10,11 +10,13 @@ Everything is plain TypeScript data + hand-inked SVG vector shapes with warm dar
 
 ```text
 src/rig/
-├── types.ts                  # Canonical TypeScript contracts (skeleton, sockets, 6 slots, 10 eye styles, emotes)
-├── mannequin.ts              # Unified front-facing 100×100 mochi mannequin + parametric fit helpers
-├── emotions.ts               # 10 swappable doc Eye Styles + 23 gameplay emotions & resolution rules
-├── expressions.tsx           # Hand-inked Mashimaro facial expression & Eye Style renderer
-├── SkeletalRigRenderer.tsx   # Nested parent→child bone renderer (Reanimated + react-native-svg)
+├── types.ts                  # Canonical TypeScript contracts (16 bones, 2.5D volumetric, FacePose, VFX, 6 slots, 10 eyes)
+├── mannequin.ts              # Unified front-facing 100×100 mochi mannequin, PersonalityProfile, true gravity easings & fitters
+├── emotions.ts               # 10 blinkable doc Eye Styles + 23 gameplay emotions & resolution rules
+├── FaceRig.tsx               # 60fps UI-thread decomposed 6-layer living face (blinks, saccades, brows, mouth chatter, live VFX)
+├── expressions.tsx           # Static fallback / reference Mashimaro facial expression renderer
+├── RigVfxLayer.tsx           # GPU-animated cartoon motion VFX (foot dust puffs, smears, music notes, sparkles, parry flash)
+├── SkeletalRigRenderer.tsx   # Nested 2-segment arms, world-space grounded feet, 2.5D parallax, 6×6 combinatorial idle & springs
 ├── index.ts                  # Public barrel export (`WARDROBE_CATALOG`, `resolveLoadoutToRigProps`)
 ├── wardrobeStore.ts          # Free per-character loadouts, persistence & Badger→Panda / Pelican→Axolotl migration
 ├── characters/               # One clean, easy-to-edit file per playable fighter (zero default clothes!)

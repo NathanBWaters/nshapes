@@ -351,6 +351,15 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
       );
     }
 
+    if (item.renderAnimated) {
+      const shapes = item.renderAnimated(sockets, effectiveColors, characterId);
+      layers.push(
+        <G key="animated">
+          {renderShapes(shapes, effectiveColors, `${safePrefix}-an`, collectedGrads)}
+        </G>
+      );
+    }
+
     return {
       nodes: layers,
       grads: collectedGrads,

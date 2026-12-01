@@ -8,19 +8,26 @@ import {
   EmoteDef,
   EmoteEasingName,
   EyeSocket,
+  FacePoseSpec,
   HandSocket,
   HatSocket,
   MouthSocket,
   NeckSocket,
+  PawGestureId,
+  PersonalityProfile,
   Point2D,
   RIG_CHARACTER_IDS,
   RIG_ID_TO_CHARACTER_NAME,
   RigBoneName,
   RigCharacterId,
   RigCharacterName,
+  RigVfxCue,
   SampledBonePose,
   SampledEmoteState,
+  SampledFaceState,
+  SampledVolumetricState,
   TorsoSocket,
+  VolumetricPose,
 } from './types';
 
 /* -------------------------------------------------------------------------- */
@@ -125,18 +132,20 @@ export const MANNEQUIN = {
     width: 44,
     height: 31,
   } as Readonly<TorsoSocket>,
-  /** Default anatomical bone pivots in 0..100 SVG space (front-facing symmetry, grounded hips!) */
+  /** Default anatomical bone pivots in 0..100 SVG space (front-facing symmetry, grounded hips & 2-segment elbows!) */
   bones: {
-    hips: { x: 50, y: 90.5 },   // Grounded foot-base pivot so squash/stretch keeps feet planted on groundY=91.5!
+    hips: { x: 50, y: 90.5 },        // Grounded foot-base pivot so squash/stretch keeps feet planted on groundY=91.5!
     torso: { x: 50, y: 79 },
     head: { x: 50, y: 56 },
-    earBack: { x: 33, y: 28 },  // Viewer's LEFT ear / left gill fronds
-    earFront: { x: 67, y: 28 }, // Viewer's RIGHT ear / right gill fronds
-    armBack: { x: 29, y: 62 },  // Viewer's LEFT shoulder
-    armFront: { x: 71, y: 62 }, // Viewer's RIGHT shoulder
-    legBack: { x: 38, y: 86 },  // Viewer's LEFT foot/paw
-    legFront: { x: 62, y: 86 }, // Viewer's RIGHT foot/paw
-    tail: { x: 72, y: 79 },     // Lower-right hip tail (Tabby overrides to left)
+    earBack: { x: 33, y: 28 },       // Viewer's LEFT ear / left gill fronds
+    earFront: { x: 67, y: 28 },      // Viewer's RIGHT ear / right gill fronds
+    armBack: { x: 28, y: 63 },       // Viewer's LEFT rounded shoulder
+    forearmBack: { x: 25, y: 74 },   // Viewer's LEFT articulated elbow
+    armFront: { x: 72, y: 63 },      // Viewer's RIGHT rounded shoulder
+    forearmFront: { x: 75, y: 74 },  // Viewer's RIGHT articulated elbow
+    legBack: { x: 38, y: 86 },       // Viewer's LEFT foot/paw (world-space ground-pinnable!)
+    legFront: { x: 62, y: 86 },      // Viewer's RIGHT foot/paw (world-space ground-pinnable!)
+    tail: { x: 72, y: 79 },          // Lower-right hip tail (Tabby overrides to left)
   } as Readonly<BonePivotMap>,
   /** Default sockets for a balanced plump front-facing mochi character */
   defaultSockets: {
@@ -190,7 +199,9 @@ export const ALL_RIG_BONES: readonly RigBoneName[] = [
   'torso',
   'head',
   'armBack',
+  'forearmBack',
   'armFront',
+  'forearmFront',
   'legBack',
   'legFront',
   'tail',
@@ -209,6 +220,87 @@ export const NEUTRAL_BONE_POSE: Readonly<SampledBonePose> = {
   scaleX: 1,
   scaleY: 1,
 };
+
+export const NEUTRAL_VOLUMETRIC_STATE: Readonly<SampledVolumetricState> = {
+  headYaw: 0,
+  headPitch: 0,
+  bodyYaw: 0,
+};
+
+export const NEUTRAL_FACE_STATE: Readonly<SampledFaceState> = {
+  blink: 0,
+  gazeX: 0,
+  gazeY: 0,
+  pupilScale: 1,
+  browLTy: 0,
+  browLRot: 0,
+  browRTy: 0,
+  browRRot: 0,
+  mouthOpen: 0,
+  mouthWidth: 1,
+  cheekLift: 0,
+  eyewearPeek: 0,
+};
+
+export const DEFAULT_PERSONALITIES: Readonly<Record<RigCharacterId, PersonalityProfile>> = {
+  orange_tabby: {
+    tempoScale: 1.02,
+    squashElasticity: 1.05,
+    secondaryStiffness: 1.0,
+    secondaryDamping: 0.96,
+    idleQuirk: 'tabby_purr_twitch',
+    defaultAdditiveTilt: 0.5,
+  },
+  sly_fox: {
+    tempoScale: 1.15,
+    squashElasticity: 1.0,
+    secondaryStiffness: 1.18,
+    secondaryDamping: 0.92,
+    idleQuirk: 'fox_alert_flick',
+    defaultAdditiveTilt: 2.2,
+  },
+  panda: {
+    tempoScale: 0.85,
+    squashElasticity: 1.22,
+    secondaryStiffness: 0.82,
+    secondaryDamping: 0.95,
+    idleQuirk: 'panda_belly_rock',
+    defaultAdditiveTilt: -1.0,
+  },
+  emperor_penguin: {
+    tempoScale: 0.95,
+    squashElasticity: 1.15,
+    secondaryStiffness: 0.94,
+    secondaryDamping: 0.88,
+    idleQuirk: 'penguin_waddle_flap',
+    defaultAdditiveTilt: 0,
+  },
+  corgi: {
+    tempoScale: 1.18,
+    squashElasticity: 1.12,
+    secondaryStiffness: 1.15,
+    secondaryDamping: 0.85,
+    idleQuirk: 'corgi_double_bounce',
+    defaultAdditiveTilt: 1.0,
+  },
+  axolotl: {
+    tempoScale: 1.05,
+    squashElasticity: 1.26,
+    secondaryStiffness: 0.78,
+    secondaryDamping: 0.84,
+    idleQuirk: 'axolotl_gill_float',
+    defaultAdditiveTilt: -0.8,
+  },
+};
+
+export function resolvePersonality(character: CharacterAppearanceDef): PersonalityProfile {
+  const base = DEFAULT_PERSONALITIES[character.id] ?? DEFAULT_PERSONALITIES.orange_tabby;
+  if (!character.personality) return base;
+  return {
+    ...base,
+    ...character.personality,
+  };
+}
 
 /* -------------------------------------------------------------------------- */
 /* Character ID / Name Resolution + Backward-Compatible Legacy Migration      */
@@ -654,8 +746,35 @@ export function evaluateEmoteEasing(t: number, easing: EmoteEasingName = 'easeIn
       return n1 * k * k + 0.984375;
     }
     case 'arcHold':
-      // Fast takeoff, floating hang-time around mid-apex, crisp exit (strictly monotonic [0, 1])
-      return u + 0.145 * Math.sin(2 * Math.PI * u);
+      // True fast-launch -> silky floating apex hang (ZERO inverted mid-jump stall!)
+      return 1 - Math.pow(1 - u, 3.2);
+    case 'gravityUp': {
+      // Exact projectile ascent under gravity (easeOutQuad: fast launch -> gentle float at apex)
+      const inv = 1 - u;
+      return 1 - inv * inv;
+    }
+    case 'gravityDown':
+      // Exact projectile descent under gravity (easeInQuad: accelerating into grounded landing squash!)
+      return u * u;
+    case 'snapOut':
+      // Ultra-crisp 2-3 frame Klei/Bluey pose snap
+      return u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.pow(2, -12 * u);
+    case 'overshootPop': {
+      // Punchy cartoon back-out overshoot (~14%) settling crisply onto pose
+      const c1 = 2.1;
+      const c3 = c1 + 1;
+      const d = u - 1;
+      return 1 + c3 * d * d * d + c1 * d * d;
+    }
+    case 'stepHold': {
+      // Hold-and-snap cadence: 82% steady expressive hold (subtle 8% living drift), then crisp 18% snap!
+      if (u < 0.82) {
+        return (u / 0.82) * 0.08;
+      }
+      const s = (u - 0.82) / 0.18;
+      const inv = 1 - s;
+      return 0.08 + 0.92 * (1 - inv * inv * inv);
+    }
     case 'easeInOut':
     default:
       return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -672,14 +791,69 @@ function resolvePose(p?: BonePose): SampledBonePose {
   };
 }
 
+function sampleScalarTrack(
+  kfs: EmoteDef['keyframes'],
+  t: number,
+  defaultVal: number,
+  getter: (kf: EmoteDef['keyframes'][number]) => number | undefined
+): number {
+  let prevT = 0;
+  let prevVal = defaultVal;
+  let nextT = 1;
+  let nextVal = defaultVal;
+  let nextEasing: EmoteEasingName = 'easeInOut';
+  let foundPrev = false;
+  let foundNext = false;
+
+  for (let i = 0; i < kfs.length; i++) {
+    const kf = kfs[i];
+    const v = getter(kf);
+    if (v === undefined) continue;
+    if (kf.t <= t + 0.0001) {
+      prevT = kf.t;
+      prevVal = v;
+      foundPrev = true;
+    }
+    if (!foundNext && kf.t >= t - 0.0001) {
+      nextT = kf.t;
+      nextVal = v;
+      nextEasing = kf.easing ?? 'easeInOut';
+      foundNext = true;
+    }
+  }
+
+  if (!foundPrev && !foundNext) return defaultVal;
+  if (!foundPrev) {
+    const span = Math.max(0.0001, nextT);
+    const u = evaluateEmoteEasing(t / span, nextEasing);
+    return defaultVal + (nextVal - defaultVal) * u;
+  }
+  if (!foundNext || Math.abs(nextT - prevT) < 0.0001) return prevVal;
+  const u = evaluateEmoteEasing((t - prevT) / (nextT - prevT), nextEasing);
+  return prevVal + (nextVal - prevVal) * u;
+}
+
 export function sampleEmotePose(emote: EmoteDef, progress01: number): SampledEmoteState {
   const t = emote.loop ? ((progress01 % 1) + 1) % 1 : clamp(progress01, 0, 1);
   const kfs = emote.keyframes;
   let activeEmotion = emote.defaultEmotion;
+  let pawL: PawGestureId = 'rest';
+  let pawR: PawGestureId = 'rest';
+  let pinFootL = true;
+  let pinFootR = true;
+  let activeVfx: RigVfxCue | null = null;
 
   for (let i = 0; i < kfs.length; i++) {
-    if (kfs[i].t <= t + 0.0001 && kfs[i].emotion) {
-      activeEmotion = kfs[i].emotion!;
+    const kf = kfs[i];
+    if (kf.t <= t + 0.0001) {
+      if (kf.emotion) activeEmotion = kf.emotion;
+      if (kf.pawL) pawL = kf.pawL;
+      if (kf.pawR) pawR = kf.pawR;
+      if (kf.pinFootL !== undefined) pinFootL = kf.pinFootL;
+      if (kf.pinFootR !== undefined) pinFootR = kf.pinFootR;
+      if (kf.vfx && t - kf.t <= 0.16) {
+        activeVfx = kf.vfx;
+      }
     }
   }
 
@@ -697,7 +871,7 @@ export function sampleEmotePose(emote: EmoteDef, progress01: number): SampledEmo
 
     for (let i = 0; i < kfs.length; i++) {
       const kf = kfs[i];
-      const bp = kf.bones[bone];
+      const bp = kf.bones?.[bone];
       if (!bp) continue;
       if (kf.t <= t + 0.0001) {
         prevT = kf.t;
@@ -739,7 +913,38 @@ export function sampleEmotePose(emote: EmoteDef, progress01: number): SampledEmo
     }
   }
 
-  return { emotion: activeEmotion, bones };
+  const volumetric: SampledVolumetricState = {
+    headYaw: sampleScalarTrack(kfs, t, 0, (kf) => (kf.volumetric as VolumetricPose | undefined)?.headYaw),
+    headPitch: sampleScalarTrack(kfs, t, 0, (kf) => (kf.volumetric as VolumetricPose | undefined)?.headPitch),
+    bodyYaw: sampleScalarTrack(kfs, t, 0, (kf) => (kf.volumetric as VolumetricPose | undefined)?.bodyYaw),
+  };
+
+  const face: SampledFaceState = {
+    blink: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.blink),
+    gazeX: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.gazeX),
+    gazeY: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.gazeY),
+    pupilScale: sampleScalarTrack(kfs, t, 1, (kf) => (kf.face as FacePoseSpec | undefined)?.pupilScale),
+    browLTy: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.browLTy),
+    browLRot: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.browLRot),
+    browRTy: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.browRTy),
+    browRRot: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.browRRot),
+    mouthOpen: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.mouthOpen),
+    mouthWidth: sampleScalarTrack(kfs, t, 1, (kf) => (kf.face as FacePoseSpec | undefined)?.mouthWidth),
+    cheekLift: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.cheekLift),
+    eyewearPeek: sampleScalarTrack(kfs, t, 0, (kf) => (kf.face as FacePoseSpec | undefined)?.eyewearPeek),
+  };
+
+  return {
+    emotion: activeEmotion,
+    bones,
+    volumetric,
+    face,
+    pawL,
+    pawR,
+    pinFootL,
+    pinFootR,
+    activeVfx,
+  };
 }
 
 /* -------------------------------------------------------------------------- */

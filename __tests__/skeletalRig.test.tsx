@@ -408,13 +408,24 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
     });
 
     it('computes finite, NaN-free parametric fit transforms for hats, neckwear, outfits, capes, and props on all 6 species', () => {
-      // Phase 3 foot-grounded hips pivot & 14-bone skeleton (incl. neckSway)
+      // Phase 4 foot-grounded hips pivot & 16-bone articulated skeleton (incl. forearmBack, forearmFront, neckSway)
       expect(MANNEQUIN.bones.hips.y).toBeGreaterThanOrEqual(88);
-      expect(ALL_RIG_BONES).toHaveLength(14);
+      expect(ALL_RIG_BONES).toHaveLength(16);
       expect(ALL_RIG_BONES).toContain('neckSway');
+      expect(ALL_RIG_BONES).toContain('forearmBack');
+      expect(ALL_RIG_BONES).toContain('forearmFront');
       expect(CHARACTERS_BY_ID.panda.sockets.mouth?.kind).toBe('panda_smile');
+      expect(CHARACTERS_BY_ID.emperor_penguin.parts.beakUpper).toBeDefined();
+      expect(CHARACTERS_BY_ID.emperor_penguin.parts.beakLower).toBeDefined();
 
       for (const char of CHARACTERS) {
+        // Every species ships 2-segment articulated forearms, paw gestures, and 360° rear head silhouette
+        expect(char.parts.forearmBack).toBeDefined();
+        expect(char.parts.forearmFront).toBeDefined();
+        expect(char.parts.headBack).toBeDefined();
+        expect(char.parts.pawGesturesBack).toBeDefined();
+        expect(char.parts.pawGesturesFront).toBeDefined();
+
         const hat = computeHatFit(char.sockets.hat);
         expect(hat.transform).not.toMatch(BAD_NUM_TOKEN_RE);
         expect(hat.scaleX).toBeGreaterThanOrEqual(0.78);
@@ -612,6 +623,11 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
         'snap',
         'bounceOut',
         'arcHold',
+        'gravityUp',
+        'gravityDown',
+        'snapOut',
+        'overshootPop',
+        'stepHold',
       ] as const;
       for (const easing of easings) {
         expect(evaluateEmoteEasing(0, easing)).toBeCloseTo(0, 5);
@@ -1047,16 +1063,28 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
       bgFull.unmount();
       bgLw.unmount();
 
-      // 3) Silhouette mode
+      // 3) Static animate=false (including static silhouette mode) halts all loops
       mockAppActive = true;
       mockFrameCallbackStates = [];
       mockWithRepeat.mockClear();
-      const sil = render(
-        <SkeletalRigRenderer character={CHARACTERS_BY_ID.emperor_penguin} size={80} silhouette animate={true} />
+      const silStatic = render(
+        <SkeletalRigRenderer character={CHARACTERS_BY_ID.emperor_penguin} size={80} silhouette animate={false} />
+      );
+      const fullStatic = render(
+        <SkeletalRigRenderer character={CHARACTERS_BY_ID.emperor_penguin} size={80} animate={false} />
       );
       expect(mockFrameCallbackStates.every((active) => active === false)).toBe(true);
       expect(mockWithRepeat).not.toHaveBeenCalled();
-      sil.unmount();
+      silStatic.unmount();
+      fullStatic.unmount();
+
+      // 4) Live blind silhouette mode (silhouette + animate=true) runs 1 frame loop for motion audits
+      mockFrameCallbackStates = [];
+      const silLive = render(
+        <SkeletalRigRenderer character={CHARACTERS_BY_ID.emperor_penguin} size={80} silhouette animate={true} />
+      );
+      expect(mockFrameCallbackStates.filter(Boolean)).toHaveLength(1);
+      silLive.unmount();
     });
 
     it('keeps body calm in quiet mode while still supporting discrete reaction emotion changes', () => {
@@ -1069,9 +1097,88 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
           reaction={{ type: 'parry', id: 1 }}
         />
       );
+      // Quiet mode suppresses reaction bone impulses
       expect(mockWithSequence).not.toHaveBeenCalled();
       expect(mockWithSpring).not.toHaveBeenCalled();
       view.unmount();
+    });
+  });
+
+  describe('6. Phase 4 Articulated Rig, FaceRig, RigVfxLayer, 360° headBack, Beak, timeScale & Living Cosmetics', () => {
+    it('renders cosmetic renderAnimated layers (Propeller Beanie spin & Cool Shades glint) with zero NaN across all 6 species', () => {
+      const propeller = getCosmeticById('propeller_beanie');
+      const shades = getCosmeticById('cool_shades');
+      expect(propeller?.renderAnimated).toBeDefined();
+      expect(propeller?.animatedMode).toBe('spin_propeller');
+      expect(shades?.renderAnimated).toBeDefined();
+      expect(shades?.animatedMode).toBe('lens_glint');
+
+      for (const char of CHARACTERS) {
+        const propShapes = propeller!.renderAnimated!(char.sockets, propeller!.defaultColors, char.id);
+        const shadeShapes = shades!.renderAnimated!(char.sockets, shades!.defaultColors, char.id);
+        expect(assertShapesValid(propShapes, `propeller.animated@${char.id}`)).toBeGreaterThan(0);
+        expect(assertShapesValid(shadeShapes, `shades.animated@${char.id}`)).toBeGreaterThan(0);
+      }
+    });
+
+    it('steps FaceRig, RigVfxLayer, headBack 360° spin, Penguin 2-part beak, gazeOffset & 0.25x timeScale without NaN', () => {
+      const zoomies = getEmoteById('happy_zoomies_spin')!;
+      const propeller = getCosmeticById('propeller_beanie')!;
+      const shades = getCosmeticById('cool_shades')!;
+
+      // Scrub 360° spin mid-back-turn (t=0.5) on Penguin (2-part beak + headBack + spinning propeller + shades)
+      const penguinSpin = render(
+        <SkeletalRigRenderer
+          character={CHARACTERS_BY_ID.emperor_penguin}
+          equipped={{ hat: propeller, eyewear: shades }}
+          emote={zoomies}
+          scrubEmoteProgress={0.5}
+          gazeOffset={{ x: 0.6, y: -0.3 }}
+          size={120}
+          animate={false}
+          testID="p4-penguin-spin"
+        />
+      );
+      expect(penguinSpin.getByTestId('p4-penguin-spin')).toBeTruthy();
+      assertRenderedTreeHasNoNaN(penguinSpin.toJSON() as JsonNode, 'p4-penguin-spin');
+      penguinSpin.unmount();
+
+      // Live 0.25x slow-mo reaction chain (parry -> pain) steps FaceRig & 2-slot RigVfxLayer cleanly
+      mockCapturedFrameCallbacks = [];
+      const slowMo = render(
+        <SkeletalRigRenderer
+          character={CHARACTERS_BY_ID.panda}
+          equipped={{ hat: propeller, eyewear: shades }}
+          reaction={{ type: 'parry', id: 1 }}
+          gazeOffset={{ x: -0.5, y: 0.2 }}
+          timeScale={0.25}
+          size={120}
+          animate={true}
+          testID="p4-panda-slowmo"
+        />
+      );
+      const entry = mockCapturedFrameCallbacks.find((c) => c.active);
+      expect(entry).toBeDefined();
+      for (let i = 0; i < 15; i++) {
+        entry!.cb({ timeSincePreviousFrame: 16 });
+      }
+      slowMo.rerender(
+        <SkeletalRigRenderer
+          character={CHARACTERS_BY_ID.panda}
+          equipped={{ hat: propeller, eyewear: shades }}
+          reaction={{ type: 'pain', id: 2 }}
+          gazeOffset={{ x: 0.4, y: 0.1 }}
+          timeScale={0.25}
+          size={120}
+          animate={true}
+          testID="p4-panda-slowmo"
+        />
+      );
+      for (let i = 0; i < 15; i++) {
+        entry!.cb({ timeSincePreviousFrame: 16 });
+      }
+      assertRenderedTreeHasNoNaN(slowMo.toJSON() as JsonNode, 'p4-panda-slowmo');
+      slowMo.unmount();
     });
   });
 });

@@ -1,18 +1,17 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
- * Axolotl — Dreamy Pastel Chibi Water Sprite (Phase 3 R2 Critique Polish)
+ * Axolotl — Dreamy Pastel Chibi Water Sprite (Phase 4 Articulated Studio Rig)
  *
- * Ref #08 dead-ringer polish:
- * - Pure, clean symmetrical front-facing chibi silhouette (removed clunky
- *   protruding side tail stick so silhouette matches Ref #08 seamlessly!).
- * - Softened coral gill frond outlines to Ref #08's delicate warm dusty plum-brown
- *   (`#5C3B3E`, `1.45u` stroke) with more organic feathered petal taper & slender
- *   pale-pink central veins (`0.95u`).
- * - Lightened open-rooted 3-fingered salamander arm contours (`1.95u`) for dreamy
- *   pastel softness, wide smooth pill head (`rx=26.8, ry=18.5`) with open throat +
- *   translucent rose cast chin shadow, and serene wide single-wave `~` smile!
+ * Preserves 100% of our 8.9/10 Ref #08 portrait likeness while upgrading full-body acting:
+ * - Pure symmetrical front-facing chibi silhouette (54u pill head over 40u pear body),
+ *   6 delicate dusty-plum-inked feathered coral gill fronds, glossy crown pill, and serene `~` wave smile!
+ * - Volumetric pastel-pink `HEAD_BACK` for crisp 360° spins!
+ * - Seamless rounded-shoulder 2-segment pastel salamander arms with delicate 3-fingered hands +
+ *   6 Klei paw gestures (`wave`, `fist`, `clap`, `cheek`, `point`, `guard`), with `sockets.handR`
+ *   glued directly to the right salamander hand!
+ * - Rounded-ankle flared standing feet (zero seam when kicking!) + floaty dreamy `PersonalityProfile`!
  */
 
 /* ========================================================================== */
@@ -112,9 +111,9 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
     height: 31,
   },
   handR: {
-    x: 75,
-    y: 72,
-    angle: 14,
+    x: 68.2,
+    y: 76.2,
+    angle: 12,
   },
   back: {
     x: 50,
@@ -159,6 +158,38 @@ const HEAD: readonly RigShapeSpec[] = [
     d: 'M 33.5 53.8 C 42 58.2, 63.8 57.8, 71.8 50.8 C 75.2 47.4, 75.8 42.8, 75.5 39.2 C 74 47.8, 64.2 55.2, 50 55.8 C 42 56.2, 36.8 55.2, 33.5 53.8 Z',
     fill: ROSE_SHADOW,
     opacity: 0.4,
+    skipInSilhouette: true,
+  },
+];
+
+// Volumetric dreamy pastel-pink pill back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+const HEAD_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 40.1,
+    rx: 26.8,
+    ry: 18.5,
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.outer,
+  },
+  {
+    kind: 'path',
+    d: 'M 31.5 52.6 C 41 58.4, 59 58.4, 68.5 52.6 C 59 56.2, 41 56.2, 31.5 52.6 Z',
+    fill: ROSE_SHADOW,
+    opacity: 0.44,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'ellipse',
+    cx: 40.4,
+    cy: 26.2,
+    rx: 4.9,
+    ry: 2.0,
+    fill: 'accent',
+    opacity: 0.9,
+    transform: 'rotate(-22 40.4 26.2)',
     skipInSilhouette: true,
   },
 ];
@@ -355,54 +386,235 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
   },
 ];
 
-// Delicate open-rooted 3-fingered salamander hands (lighter 1.95u contour for dreamy pastel charm!)
-const ARM_BACK: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 35.6 61.5 C 33 66, 34.4 71.8, 39 74.8 C 40.8 75.8, 42.5 74.8, 42 73.2 C 43.6 73.8, 45.2 72.2, 44.2 70.8 C 45.6 70.6, 46 68.8, 44 67.8 C 41.8 66.8, 40.2 64.5, 39.2 61.5 Z',
-    fill: 'primary',
-    stroke: 'none',
-  },
-  {
-    kind: 'path',
-    d: 'M 34.8 65.4 C 34.2 69.2, 36.2 73, 39 74.8 C 40.8 75.8, 42.5 74.8, 42 73.2 C 43.6 73.8, 45.2 72.2, 44.2 70.8 C 45.6 70.6, 46 68.8, 44 67.8 C 42.2 66.8, 40.8 65.2, 40 63.4',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.95,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-];
+/* -------------------------------------------------------------------------- */
+/* 6B. SEAMLESS ROUNDED-SHOULDER 2-SEGMENT SALAMANDER ARMS + 3-FINGER HANDS   */
+/* -------------------------------------------------------------------------- */
 
-const ARM_FRONT: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 64.4 61.5 C 67 66, 65.6 71.8, 61 74.8 C 59.2 75.8, 57.5 74.8, 58 73.2 C 56.4 73.8, 54.8 72.2, 55.8 70.8 C 54.4 70.6, 54 68.8, 56 67.8 C 58.2 66.8, 59.8 64.5, 60.8 61.5 Z',
-    fill: 'primary',
-    stroke: 'none',
-  },
-  {
-    kind: 'path',
-    d: 'M 65.2 65.4 C 65.8 69.2, 63.8 73, 61 74.8 C 59.2 75.8, 57.5 74.8, 58 73.2 C 56.4 73.8, 54.8 72.2, 55.8 70.8 C 54.4 70.6, 54 68.8, 56 67.8 C 57.8 66.8, 59.2 65.2, 60 63.4',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.95,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-];
+const AXO_ARM_INK = 2.0;
 
-// Seamless continuous stubby flared standing feet
+function buildAxolotlUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
+  // Shoulder pivot S = (33.5, 63) left / (66.5, 63) right -> Elbow E = (30.2, 69.8) / (69.8, 69.8)
+  const sx = 50 + side * 16.5;
+  const ex = 50 + side * 19.8;
+  const x = (dx: number) => +(sx + side * dx).toFixed(2);
+  const xe = (dx: number) => +(ex + side * dx).toFixed(2);
+
+  return [
+    { kind: 'circle', cx: sx, cy: 63, r: 3.9, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(-2.8)} 64.2 L ${xe(-3.0)} 69.8 A 3.4 3.4 0 0 ${side > 0 ? 0 : 1} ${xe(3.4)} 69.8 L ${x(3.6)} 62.6 Z`,
+      fill: 'primary',
+      stroke: 'none',
+    },
+    { kind: 'circle', cx: ex, cy: 69.8, r: 3.4, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(2.4)} 59.8 C ${x(4.4)} 62.2, ${xe(3.8)} 66.0, ${xe(3.4)} 70.0`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: AXO_ARM_INK,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-2.4)} 65.8 C ${xe(-3.0)} 67.4, ${xe(-3.2)} 68.8, ${xe(-3.1)} 70.0`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.6,
+      lineCap: 'round',
+    },
+  ];
+}
+
+function buildAxolotlForearm(side: -1 | 1, gesture: PawGestureId): readonly RigShapeSpec[] {
+  // Elbow E = (30.2, 69.8) / (69.8, 69.8) -> Delicate 3-fingered hand P = (31.8, 76.2) / (68.2, 76.2)
+  const ex = 50 + side * 19.8;
+  const px = 50 + side * 18.2;
+  const x = (dx: number) => +(ex + side * dx).toFixed(2);
+  const xp = (dx: number) => +(px + side * dx).toFixed(2);
+
+  const wristBase: RigShapeSpec[] = [
+    { kind: 'circle', cx: ex, cy: 69.8, r: 3.35, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(3.3)} 69.6 C ${x(3.4)} 72.2, ${xp(3.3)} 74.6, ${xp(2.8)} 76.0 L ${xp(-2.8)} 76.0 C ${xp(-3.5)} 74.4, ${x(-3.3)} 72.0, ${x(-3.2)} 69.6 Z`,
+      fill: 'primary',
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(3.3)} 70.0 C ${x(3.4)} 72.2, ${xp(3.3)} 74.0, ${xp(3.0)} 75.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: AXO_ARM_INK,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-3.1)} 70.2 C ${x(-3.2)} 72.2, ${xp(-3.3)} 74.0, ${xp(-3.0)} 75.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.75,
+      lineCap: 'round',
+    },
+  ];
+
+  if (gesture === 'wave') {
+    return [
+      ...wristBase,
+      // Happy splayed 3-fingered pastel salamander wave!
+      {
+        kind: 'path',
+        d: `M ${xp(-3.2)} 74.4 C ${xp(-5.2)} 76.0, ${xp(-4.2)} 79.4, ${xp(-2.0)} 78.6 C ${xp(-1.4)} 80.8, ${xp(1.4)} 80.8, ${xp(2.0)} 78.6 C ${xp(4.2)} 79.4, ${xp(5.2)} 76.4, ${xp(3.2)} 74.4 Z`,
+        fill: 'primary',
+        stroke: 'stroke',
+        strokeWidth: 1.95,
+        lineJoin: 'round',
+      },
+      { kind: 'ellipse', cx: px, cy: 76.8, rx: 1.6, ry: 1.15, fill: 'cheek', opacity: 0.72, skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'fist') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.6)} 74.4 C ${xp(-4.6)} 76.0, ${xp(-4.0)} 79.4, ${xp(-1.4)} 79.6 L ${xp(1.8)} 79.6 C ${xp(4.2)} 79.4, ${xp(4.6)} 76.4, ${xp(3.2)} 74.2 Z`,
+        fill: 'primary',
+        stroke: 'stroke',
+        strokeWidth: 2.05,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-2.8)} 76.2 C ${xp(-1.0)} 76.8, ${xp(0.4)} 76.6, ${xp(1.2)} 75.6 M ${xp(0.2)} 78.8 L ${xp(0.4)} 77.0`,
+        fill: 'none',
+        stroke: 'stroke',
+        strokeWidth: 1.2,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'clap') {
+    return [
+      ...wristBase,
+      {
+        kind: 'ellipse',
+        cx: xp(-0.4),
+        cy: 76.6,
+        rx: 3.9,
+        ry: 2.7,
+        fill: 'primary',
+        stroke: 'stroke',
+        strokeWidth: 1.95,
+      },
+      { kind: 'ellipse', cx: xp(-0.4), cy: 76.8, rx: 1.7, ry: 1.15, fill: 'cheek', opacity: 0.72, skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'cheek') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.4)} 74.4 C ${xp(-4.8)} 76.8, ${xp(-2.8)} 79.8, ${xp(0.4)} 79.6 C ${xp(3.4)} 79.4, ${xp(4.6)} 76.8, ${xp(3.2)} 74.4 Z`,
+        fill: 'primary',
+        stroke: 'stroke',
+        strokeWidth: 1.95,
+        lineJoin: 'round',
+      },
+    ];
+  }
+
+  if (gesture === 'point') {
+    return [
+      ...wristBase,
+      // Extended cute salamander pointing finger (+3.2u extra silhouette clarity!)
+      {
+        kind: 'path',
+        d: `M ${xp(-3.2)} 74.4 C ${xp(-4.2)} 76.4, ${xp(-3.2)} 78.6, ${xp(-1.2)} 78.4 L ${xp(-0.8)} 82.0 C ${xp(-0.6)} 83.2, ${xp(1.2)} 83.2, ${xp(1.4)} 81.8 L ${xp(1.6)} 78.2 C ${xp(3.6)} 78.0, ${xp(4.2)} 76.0, ${xp(3.0)} 74.2 Z`,
+        fill: 'primary',
+        stroke: 'stroke',
+        strokeWidth: 1.95,
+        lineJoin: 'round',
+      },
+    ];
+  }
+
+  if (gesture === 'guard') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.6)} 74.4 L ${xp(-4.0)} 78.6 C ${xp(-3.8)} 80.2, ${xp(2.8)} 80.2, ${xp(3.4)} 78.4 L ${xp(3.6)} 74.4 Z`,
+        fill: 'primary',
+        stroke: 'stroke',
+        strokeWidth: 2.0,
+        lineJoin: 'round',
+      },
+    ];
+  }
+
+  // Default 'rest': Ref #08 signature delicate 3-fingered pastel salamander hand!
+  return [
+    ...wristBase,
+    {
+      kind: 'path',
+      d: `M ${xp(-3.2)} 74.4 C ${xp(-4.4)} 76.0, ${xp(-3.8)} 78.6, ${xp(-1.8)} 78.0 C ${xp(-1.2)} 79.6, ${xp(1.2)} 79.6, ${xp(1.8)} 78.0 C ${xp(3.6)} 78.6, ${xp(4.2)} 76.2, ${xp(3.0)} 74.4 Z`,
+      fill: 'primary',
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-3.0)} 74.8 C ${xp(-4.2)} 76.2, ${xp(-3.6)} 78.6, ${xp(-1.8)} 78.0 C ${xp(-1.2)} 79.6, ${xp(1.2)} 79.6, ${xp(1.8)} 78.0 C ${xp(3.6)} 78.6, ${xp(4.2)} 76.2, ${xp(3.0)} 74.8`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.95,
+      lineCap: 'round',
+      lineJoin: 'round',
+    },
+  ];
+}
+
+const ARM_BACK = buildAxolotlUpperArm(-1);
+const ARM_FRONT = buildAxolotlUpperArm(1);
+const FOREARM_BACK = buildAxolotlForearm(-1, 'rest');
+const FOREARM_FRONT = buildAxolotlForearm(1, 'rest');
+
+const PAW_GESTURES_BACK: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildAxolotlForearm(-1, 'wave'),
+  fist: buildAxolotlForearm(-1, 'fist'),
+  clap: buildAxolotlForearm(-1, 'clap'),
+  cheek: buildAxolotlForearm(-1, 'cheek'),
+  point: buildAxolotlForearm(-1, 'point'),
+  guard: buildAxolotlForearm(-1, 'guard'),
+};
+
+const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildAxolotlForearm(1, 'wave'),
+  fist: buildAxolotlForearm(1, 'fist'),
+  clap: buildAxolotlForearm(1, 'clap'),
+  cheek: buildAxolotlForearm(1, 'cheek'),
+  point: buildAxolotlForearm(1, 'point'),
+  guard: buildAxolotlForearm(1, 'guard'),
+};
+
+// Seamless rounded-ankle stubby flared standing feet (zero flat top edge when kicking/stepping!)
 const LEG_BACK: readonly RigShapeSpec[] = [
+  { kind: 'circle', cx: 39.8, cy: 84.8, r: 4.5, fill: 'primary', stroke: 'none' },
   {
     kind: 'path',
-    d: 'M 33.8 81.2 L 36.2 89.2 C 35.6 90.8, 37 91.8, 40.2 91.8 C 43 91.8, 44.4 90.8, 44.4 89.4 L 44.8 83.2 Z',
+    d: 'M 34.4 83.2 L 36.2 89.2 C 35.6 90.8, 37 91.8, 40.2 91.8 C 43 91.8, 44.4 90.8, 44.4 89.4 L 44.6 84.2 Z',
     fill: 'primary',
     stroke: 'none',
   },
   {
     kind: 'path',
-    d: 'M 33.8 83.4 L 36.2 89.2 C 35.6 90.8, 37 91.8, 40.2 91.8 C 43 91.8, 44.4 90.8, 44.4 89.4 L 44.4 86.8',
+    d: 'M 34.6 84.4 L 36.2 89.2 C 35.6 90.8, 37 91.8, 40.2 91.8 C 43 91.8, 44.4 90.8, 44.4 89.4 L 44.4 86.2',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: 2.5,
@@ -421,15 +633,16 @@ const LEG_BACK: readonly RigShapeSpec[] = [
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
+  { kind: 'circle', cx: 60.2, cy: 84.8, r: 4.5, fill: 'primary', stroke: 'none' },
   {
     kind: 'path',
-    d: 'M 66.2 81.2 L 63.8 89.2 C 64.4 90.8, 63 91.8, 59.8 91.8 C 57 91.8, 55.6 90.8, 55.6 89.4 L 55.2 83.2 Z',
+    d: 'M 65.6 83.2 L 63.8 89.2 C 64.4 90.8, 63 91.8, 59.8 91.8 C 57 91.8, 55.6 90.8, 55.6 89.4 L 55.4 84.2 Z',
     fill: 'primary',
     stroke: 'none',
   },
   {
     kind: 'path',
-    d: 'M 66.2 83.4 L 63.8 89.2 C 64.4 90.8, 63 91.8, 59.8 91.8 C 57 91.8, 55.6 90.8, 55.6 89.4 L 55.6 86.8',
+    d: 'M 65.4 84.4 L 63.8 89.2 C 64.4 90.8, 63 91.8, 59.8 91.8 C 57 91.8, 55.6 90.8, 55.6 89.4 L 55.6 86.2',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: 2.5,
@@ -467,6 +680,14 @@ export const AXOLOTL: CharacterAppearanceDef = {
     earSwayDeg: 7.5,
     idleTiltDeg: 1.8,
   },
+  personality: {
+    tempoScale: 1.05,
+    squashElasticity: 1.28,
+    secondaryStiffness: 0.76,
+    secondaryDamping: 0.82,
+    idleQuirk: 'axolotl_gill_float',
+    defaultAdditiveTilt: -0.8,
+  },
   palette: PALETTE,
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
@@ -474,20 +695,29 @@ export const AXOLOTL: CharacterAppearanceDef = {
     ...MANNEQUIN.bones,
     earBack: { x: 26, y: 39 },
     earFront: { x: 74, y: 39 },
-    armBack: { x: 35, y: 63 },
-    armFront: { x: 65, y: 63 },
+    armBack: { x: 33.5, y: 63 },
+    forearmBack: { x: 30.2, y: 69.8 },
+    armFront: { x: 66.5, y: 63 },
+    forearmFront: { x: 69.8, y: 69.8 },
+    legBack: { x: 39.8, y: 86 },
+    legFront: { x: 60.2, y: 86 },
     tail: { x: 67, y: 78 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.24 },
   parts: {
     head: HEAD,
+    headBack: HEAD_BACK,
     markings: MARKINGS,
     earBack: EAR_BACK,
     earFront: EAR_FRONT,
     tail: TAIL,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
+    forearmBack: FOREARM_BACK,
     armFront: ARM_FRONT,
+    forearmFront: FOREARM_FRONT,
+    pawGesturesBack: PAW_GESTURES_BACK,
+    pawGesturesFront: PAW_GESTURES_FRONT,
     legBack: LEG_BACK,
     legFront: LEG_FRONT,
   },

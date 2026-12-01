@@ -176,6 +176,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [emotePlayId, setEmotePlayId] = useState(0);
   const [reaction, setReaction] = useState<RigReactionEvent | null>(null);
   const [preferNeutralEyes, setPreferNeutralEyes] = useState(false);
+  const [previewBare, setPreviewBare] = useState(false);
   const [stageCaption, setStageCaption] = useState<string>('Tap fighter to react!');
 
   const wasVisibleRef = useRef(false);
@@ -198,6 +199,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setActiveEmote(null);
       setReaction(null);
       setPreferNeutralEyes(false);
+      setPreviewBare(false);
       setStageCaption('100% free — tap to try on!');
     }
   }, [visible, initialCharacter, storeCharacter]);
@@ -295,6 +297,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setStoreCharacter(charId);
       setActiveEmote(null);
       setSelectedEmotion(null);
+      setPreviewBare(false);
       if (activeTab === 'eyes') {
         setReaction(null);
         setPreferNeutralEyes(true);
@@ -312,6 +315,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     (slot: CosmeticSlot, item: CosmeticItemDef | null) => {
       triggerHaptic('light');
       setPreferNeutralEyes(false);
+      setPreviewBare(false);
       if (!item) {
         sfx('deselect');
         equipCosmetic(activeCharId, slot, null);
@@ -418,6 +422,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     sfx('unlock');
     triggerHaptic('medium');
     setPreferNeutralEyes(false);
+    setPreviewBare(false);
     const rolled = randomizeCharacter(activeCharId, {
       bySlot: COSMETICS_BY_SLOT,
       emotes: EMOTES,
@@ -440,6 +445,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     sfx('back');
     triggerHaptic('light');
     setPreferNeutralEyes(false);
+    setPreviewBare(false);
     resetCharacter(activeCharId);
     setActiveEmote(null);
     setSelectedEmotion(null);
@@ -486,6 +492,24 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           Auto
         </Text>
       </TouchableOpacity>
+      {equippedCount > 0 && (
+        <TouchableOpacity
+          testID="style-store-bare-toggle"
+          onPress={() => {
+            sfx('click');
+            const next = !previewBare;
+            setPreviewBare(next);
+            flashCaption(next ? 'Bare-face preview (outfit saved)' : 'Showing full outfit');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={previewBare ? 'Show equipped outfit' : 'Preview bare face'}
+          style={[st.quickEmoChip, previewBare && st.quickEmoChipActive]}
+        >
+          <Text style={[st.quickEmoText, previewBare && st.quickEmoTextActive]}>
+            {previewBare ? 'Show Outfit' : 'Bare Face'}
+          </Text>
+        </TouchableOpacity>
+      )}
       {QUICK_EMOTION_IDS.map((emoId) => {
         const meta = EMOTION_META[emoId];
         const isOn = selectedEmotion === emoId;
@@ -621,8 +645,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             <Animated.View style={stagePopStyle}>
               <SkeletalRigRenderer
                 character={activeCharacter}
-                equipped={equipped}
-                colorOverrides={colorOverrides}
+                equipped={previewBare ? undefined : equipped}
+                colorOverrides={previewBare ? undefined : colorOverrides}
                 eyeStyle={activeEyeStyle}
                 size={heroSize}
                 emotion={heroEmotion}
@@ -706,8 +730,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               <Animated.View style={stagePopStyle}>
                 <SkeletalRigRenderer
                   character={activeCharacter}
-                  equipped={equipped}
-                  colorOverrides={colorOverrides}
+                  equipped={previewBare ? undefined : equipped}
+                  colorOverrides={previewBare ? undefined : colorOverrides}
                   eyeStyle={activeEyeStyle}
                   size={heroSize}
                   emotion={heroEmotion}

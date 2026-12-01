@@ -1,19 +1,18 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
- * Panda — Chubby Dumpling Plush Gambler (Phase 3 R2 Critique Polish)
+ * Panda — Chubby Dumpling Plush Gambler (Phase 4 Articulated Studio Rig)
  *
- * Ref #07 dead-ringer polish:
- * - SOLID tilted charcoal `#3B383B` pear-oval eye patches (`stroke: 'none'` —
- *   ZERO goggle/donut double-ring!) spaced wider (`cx=36/64`, `eyeSpan=25`) to
- *   leave a crisp ~10.8u snow-white nose bridge strip cleanly above the tiny nose!
- * - Ultra-chubby 64u dumpling jowls (`x=18..82`) with generous snow-white cheeks
- *   framing Panda's 3 crisp rosy blush hashes (`///`) cleanly below the eye patches.
- * - Sleek narrow upper charcoal shoulder yoke (`y=56..66`) revealing a HUGE
- *   luminous round white panda belly (`y=65..90`, `x=20..80`), with plump
- *   open-rooted charcoal arms curving cleanly IN FRONT of Explorer Vest edges
- *   and wide-set sitting hind paws showing bold white paw pads + 3 toe-beans!
+ * Preserves 100% of our 8.9/10 Ref #07 portrait likeness while upgrading full-body acting:
+ * - Solid tilted charcoal pear-oval eye patches (`stroke: 'none'`), wide 64u dumpling
+ *   jowls, big round charcoal ears, sleek shoulder yoke exposing HUGE luminous white belly,
+ *   and wide-set splayed sitting hind paws with crisp white paw pads + 3 toe-beans!
+ * - Volumetric ivory-white `HEAD_BACK` for crisp 360° spins!
+ * - Seamless rounded shoulder-capped 2-segment charcoal panda arms + 6 Klei paw gestures
+ *   (including luminous white panda paw pads on `wave`/`clap`!) with `sockets.handR` glued
+ *   directly to the right charcoal paw tip!
+ * - Heavy, ultra-cozy `PersonalityProfile` (`tempoScale: 0.85`, `squashElasticity: 1.25`)!
  */
 
 /* ========================================================================== */
@@ -71,9 +70,9 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
     height: 32,
   },
   handR: {
-    x: 80,
-    y: 72,
-    angle: 14,
+    x: 72.8,
+    y: 78.2,
+    angle: 12,
   },
   back: {
     x: 50,
@@ -125,6 +124,26 @@ const HEAD: readonly RigShapeSpec[] = [
     strokeWidth: 1.6,
     opacity: 0.68,
     lineCap: 'round',
+    skipInSilhouette: true,
+  },
+];
+
+// Volumetric luminous ivory-white dumpling back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+const HEAD_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 50 21.2 C 63 21.2, 72.2 27.6, 75.2 38 C 79.8 42.4, 82 48.8, 78 54 C 73 58, 62.2 58.8, 50 58.8 C 37.8 58.8, 27 58, 22 54 C 18 48.8, 20.2 42.4, 24.8 38 C 27.8 27.6, 37 21.2, 50 21.2 Z',
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.outer,
+    lineJoin: 'round',
+  },
+  // Soft warm paper cel-shadow crescent along lower nape
+  {
+    kind: 'path',
+    d: 'M 26 51.8 C 36 58, 64 58, 74 51.8 C 64 56, 36 56, 26 51.8 Z',
+    fill: PAPER_SHADOW,
+    opacity: 0.72,
     skipInSilhouette: true,
   },
 ];
@@ -270,60 +289,259 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
   },
 ];
 
-// Plump dark charcoal panda arms curving cleanly IN FRONT of Explorer Vest edges while exposing huge white belly!
-const ARM_BACK: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 28.8 59.2 C 20.8 61.6, 18.5 69.4, 22.8 74.6 C 26.8 78.4, 35.4 77.6, 37.2 73 C 38.2 69.8, 34.4 65.8, 32 60.8 Z',
-    fill: 'secondary',
-    stroke: 'none',
-  },
-  {
-    kind: 'path',
-    d: 'M 23.8 62.2 C 20 66.2, 20 71.6, 22.8 74.6 C 26.8 78.4, 35.4 77.6, 37.2 73 C 37.8 70.6, 36.2 68.2, 34 66.4',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.limb,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 35.6 71.4 L 33.2 71.9 M 35 74 L 32.8 73.9',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.inner,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
+/* -------------------------------------------------------------------------- */
+/* 7B. SEAMLESS ROUNDED-SHOULDER 2-SEGMENT CHARCOAL ARMS + PAW GESTURES       */
+/* -------------------------------------------------------------------------- */
 
-const ARM_FRONT: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 71.2 59.2 C 79.2 61.6, 81.5 69.4, 77.2 74.6 C 73.2 78.4, 64.6 77.6, 62.8 73 C 61.8 69.8, 65.6 65.8, 68 60.8 Z',
-    fill: 'secondary',
-    stroke: 'none',
-  },
-  {
-    kind: 'path',
-    d: 'M 76.2 62.2 C 80 66.2, 80 71.6, 77.2 74.6 C 73.2 78.4, 64.6 77.6, 62.8 73 C 62.2 70.6, 63.8 68.2, 66 66.4',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.limb,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 64.4 71.4 L 66.8 71.9 M 65 74 L 67.2 73.9',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.inner,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
+const CHARCOAL_DETAIL = '#6D6872';
+
+function buildPandaUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
+  // Shoulder pivot S = (26.5, 63) left / (73.5, 63) right -> Elbow E = (23.5, 71) / (76.5, 71)
+  const sx = 50 + side * 23.5;
+  const ex = 50 + side * 26.5;
+  const x = (dx: number) => +(sx + side * dx).toFixed(2);
+  const xe = (dx: number) => +(ex + side * dx).toFixed(2);
+
+  return [
+    // Full rounded velvety charcoal shoulder ball centered right on S (fuses seamlessly with charcoal shoulder yoke!)
+    { kind: 'circle', cx: sx, cy: 63, r: 5.0, fill: 'secondary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(-3.8)} 64.4 L ${xe(-3.9)} 71.0 A 4.2 4.2 0 0 ${side > 0 ? 0 : 1} ${xe(4.2)} 71.0 L ${x(4.6)} 62.4 Z`,
+      fill: 'secondary',
+      stroke: 'none',
+    },
+    { kind: 'circle', cx: ex, cy: 71, r: 4.2, fill: 'secondary', stroke: 'none' },
+    // Bold plush outer contour + clean inner fold curving neatly IN FRONT of Explorer Vest!
+    {
+      kind: 'path',
+      d: `M ${x(3.0)} 59.0 C ${x(5.6)} 61.6, ${xe(4.8)} 66.2, ${xe(4.2)} 71.4`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: MOCHI_STROKE.limb,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-3.5)} 66.2 C ${xe(-4.0)} 68.2, ${xe(-4.2)} 69.8, ${xe(-4.0)} 71.4`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.9,
+      lineCap: 'round',
+    },
+  ];
+}
+
+function buildPandaForearm(side: -1 | 1, gesture: PawGestureId): readonly RigShapeSpec[] {
+  // Elbow E = (23.5, 71) / (76.5, 71) -> Paw P = (27.2, 78.6) / (72.8, 78.6)
+  const ex = 50 + side * 26.5;
+  const px = 50 + side * 22.8;
+  const x = (dx: number) => +(ex + side * dx).toFixed(2);
+  const xp = (dx: number) => +(px + side * dx).toFixed(2);
+
+  const wristBase: RigShapeSpec[] = [
+    { kind: 'circle', cx: ex, cy: 71, r: 4.15, fill: 'secondary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(4.1)} 70.8 C ${x(4.3)} 73.8, ${xp(4.2)} 76.6, ${xp(3.5)} 78.4 L ${xp(-3.5)} 78.4 C ${xp(-4.3)} 76.4, ${x(-4.0)} 73.6, ${x(-3.9)} 70.8 Z`,
+      fill: 'secondary',
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(4.1)} 71.2 C ${x(4.3)} 73.8, ${xp(4.2)} 76.2, ${xp(3.7)} 77.6`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: MOCHI_STROKE.limb,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-3.8)} 71.6 C ${x(-4.0)} 74.0, ${xp(-4.1)} 76.0, ${xp(-3.7)} 77.4`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.0,
+      lineCap: 'round',
+    },
+  ];
+
+  if (gesture === 'wave') {
+    return [
+      ...wristBase,
+      // Big cuddly open panda paw with iconic luminous white palm pad + 3 tiny beans!
+      {
+        kind: 'path',
+        d: `M ${xp(-4.0)} 76.4 C ${xp(-5.8)} 78.0, ${xp(-4.8)} 81.6, ${xp(-2.4)} 81.0 C ${xp(-1.6)} 82.8, ${xp(1.6)} 82.8, ${xp(2.4)} 81.0 C ${xp(4.6)} 81.8, ${xp(5.8)} 78.8, ${xp(4.0)} 76.4 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.35,
+        lineJoin: 'round',
+      },
+      { kind: 'ellipse', cx: px, cy: 79.0, rx: 2.3, ry: 1.65, fill: 'primary', skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'fist') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.4)} 76.4 C ${xp(-5.6)} 78.2, ${xp(-4.8)} 82.0, ${xp(-1.6)} 82.2 L ${xp(2.4)} 82.2 C ${xp(5.0)} 82.0, ${xp(5.6)} 78.6, ${xp(4.0)} 76.2 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.45,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-3.6)} 78.2 C ${xp(-1.4)} 79.0, ${xp(0.4)} 78.8, ${xp(1.4)} 77.6 M ${xp(0.2)} 81.2 L ${xp(0.4)} 79.4 M ${xp(2.6)} 81.0 L ${xp(2.6)} 79.4`,
+        fill: 'none',
+        stroke: CHARCOAL_DETAIL,
+        strokeWidth: 1.35,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'clap') {
+    return [
+      ...wristBase,
+      {
+        kind: 'ellipse',
+        cx: xp(-0.5),
+        cy: 78.8,
+        rx: 4.8,
+        ry: 3.3,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.35,
+      },
+      { kind: 'ellipse', cx: xp(-0.5), cy: 79.0, rx: 2.4, ry: 1.55, fill: 'primary', skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'cheek') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.2)} 76.4 C ${xp(-5.6)} 79.0, ${xp(-3.4)} 82.4, ${xp(0.4)} 82.2 C ${xp(4.0)} 82.0, ${xp(5.4)} 79.0, ${xp(3.8)} 76.4 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.35,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-1.5)} 81.4 L ${xp(-1.3)} 79.4 M ${xp(1.3)} 81.4 L ${xp(1.3)} 79.4`,
+        fill: 'none',
+        stroke: CHARCOAL_DETAIL,
+        strokeWidth: 1.3,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'point') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.0)} 76.4 C ${xp(-5.0)} 78.8, ${xp(-3.8)} 81.4, ${xp(-1.4)} 81.2 L ${xp(-1.0)} 85.0 C ${xp(-0.8)} 86.5, ${xp(1.5)} 86.5, ${xp(1.7)} 84.8 L ${xp(1.9)} 81.0 C ${xp(4.4)} 80.8, ${xp(5.0)} 78.4, ${xp(3.8)} 76.2 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.35,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-2.6)} 78.8 Q ${xp(-0.8)} 79.6 ${xp(0.8)} 79.0`,
+        fill: 'none',
+        stroke: CHARCOAL_DETAIL,
+        strokeWidth: 1.3,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'guard') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.4)} 76.4 L ${xp(-4.8)} 81.0 C ${xp(-4.6)} 82.8, ${xp(3.4)} 82.8, ${xp(4.0)} 80.8 L ${xp(4.4)} 76.4 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.4,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-1.8)} 81.6 L ${xp(-1.8)} 79.4 M ${xp(0.8)} 81.6 L ${xp(0.8)} 79.4`,
+        fill: 'none',
+        stroke: CHARCOAL_DETAIL,
+        strokeWidth: 1.3,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  // Default 'rest': chubby velvety charcoal panda mitten resting warmly beside huge white belly!
+  return [
+    ...wristBase,
+    {
+      kind: 'path',
+      d: `M ${xp(-4.0)} 76.4 C ${xp(-4.8)} 80.0, ${xp(-2.6)} 82.0, ${xp(0.2)} 82.0 C ${xp(3.0)} 82.0, ${xp(4.6)} 80.0, ${xp(3.8)} 76.4 Z`,
+      fill: 'secondary',
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-3.9)} 76.8 C ${xp(-4.6)} 80.0, ${xp(-2.6)} 82.0, ${xp(0.2)} 82.0 C ${xp(3.0)} 82.0, ${xp(4.6)} 80.0, ${xp(3.8)} 76.8`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: MOCHI_STROKE.limb,
+      lineCap: 'round',
+      lineJoin: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-1.4)} 81.4 L ${xp(-1.2)} 79.4 M ${xp(1.2)} 81.4 L ${xp(1.2)} 79.4`,
+      fill: 'none',
+      stroke: CHARCOAL_DETAIL,
+      strokeWidth: 1.3,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+}
+
+const ARM_BACK = buildPandaUpperArm(-1);
+const ARM_FRONT = buildPandaUpperArm(1);
+const FOREARM_BACK = buildPandaForearm(-1, 'rest');
+const FOREARM_FRONT = buildPandaForearm(1, 'rest');
+
+const PAW_GESTURES_BACK: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildPandaForearm(-1, 'wave'),
+  fist: buildPandaForearm(-1, 'fist'),
+  clap: buildPandaForearm(-1, 'clap'),
+  cheek: buildPandaForearm(-1, 'cheek'),
+  point: buildPandaForearm(-1, 'point'),
+  guard: buildPandaForearm(-1, 'guard'),
+};
+
+const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildPandaForearm(1, 'wave'),
+  fist: buildPandaForearm(1, 'fist'),
+  clap: buildPandaForearm(1, 'clap'),
+  cheek: buildPandaForearm(1, 'cheek'),
+  point: buildPandaForearm(1, 'point'),
+  guard: buildPandaForearm(1, 'guard'),
+};
 
 // Wide-set splayed sitting panda hind paws (cx=28.5 / 71.5) leaving HUGE luminous white belly across x=36..64!
 const LEG_BACK: readonly RigShapeSpec[] = [
@@ -456,6 +674,14 @@ export const PANDA: CharacterAppearanceDef = {
     earSwayDeg: 5,
     idleTiltDeg: 2.0,
   },
+  personality: {
+    tempoScale: 0.85,
+    squashElasticity: 1.25,
+    secondaryStiffness: 0.8,
+    secondaryDamping: 0.95,
+    idleQuirk: 'panda_belly_rock',
+    defaultAdditiveTilt: -1.0,
+  },
   palette: PALETTE,
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
@@ -463,15 +689,18 @@ export const PANDA: CharacterAppearanceDef = {
     ...MANNEQUIN.bones,
     earBack: { x: 29, y: 24 },
     earFront: { x: 71, y: 24 },
-    armBack: { x: 26, y: 63 },
-    armFront: { x: 74, y: 63 },
-    legBack: { x: 29, y: 85 },
-    legFront: { x: 71, y: 85 },
+    armBack: { x: 26.5, y: 63 },
+    forearmBack: { x: 23.5, y: 71 },
+    armFront: { x: 73.5, y: 63 },
+    forearmFront: { x: 76.5, y: 71 },
+    legBack: { x: 29, y: 86 },
+    legFront: { x: 71, y: 86 },
     tail: { x: 23, y: 80 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
     head: HEAD,
+    headBack: HEAD_BACK,
     markings: MARKINGS,
     earBack: EAR_BACK,
     earFront: EAR_FRONT,
@@ -479,7 +708,11 @@ export const PANDA: CharacterAppearanceDef = {
     tail: TAIL,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
+    forearmBack: FOREARM_BACK,
     armFront: ARM_FRONT,
+    forearmFront: FOREARM_FRONT,
+    pawGesturesBack: PAW_GESTURES_BACK,
+    pawGesturesFront: PAW_GESTURES_FRONT,
     legBack: LEG_BACK,
     legFront: LEG_FRONT,
   },

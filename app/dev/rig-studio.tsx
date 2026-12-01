@@ -7,7 +7,7 @@
  * playable fighters × unified head alignment × all 6 cosmetic slots × all 10 eye styles ×
  * all 23 gameplay emotions × all 8 emotes × solid-black `#121212` silhouettes!
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -20,14 +20,19 @@ import Icon from '@/components/Icon';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
+import type { FighterAmbientMood } from '@/utils/fighterAnimations';
 import {
   EMOTION_LIST,
   SkeletalRigRenderer,
+  resolveRigCharacterId,
   validateCharacterSockets,
   type CosmeticColorSet,
   type CosmeticItemDef,
   type CosmeticSlot,
+  type EyeStyleSelection,
+  type Point2D,
   type RigCharacterId,
+  type RigEmotionId,
   type RigReactionEvent,
   type RigReactionType,
 } from '@/rig';
@@ -39,7 +44,8 @@ import {
   COSMETICS_BY_SLOT,
   resolveCosmeticColors,
 } from '@/rig/cosmetics';
-import { EMOTES } from '@/rig/emotes';
+import { EMOTES, EMOTES_BY_ID } from '@/rig/emotes';
+import { RIG_EMOTION_IDS } from '@/rig/types';
 
 type RigStudioTab = 'bare_roster' | 'fit_matrix' | 'emotions' | 'emotes_silhouette';
 
@@ -181,10 +187,351 @@ function buildDocReferenceLook(charId: RigCharacterId): {
   }
 }
 
+interface RigStudioParams {
+  tab?: string | string[];
+  stage?: string | string[];
+  char?: string | string[];
+  mode?: string | string[];
+  clip?: string | string[];
+  bare?: string | string[];
+  outfit?: string | string[];
+  silhouette?: string | string[];
+  closeup?: string | string[];
+  speed?: string | string[];
+  size?: string | string[];
+  shadow?: string | string[];
+  mood?: string | string[];
+  gazeX?: string | string[];
+  gazeY?: string | string[];
+  autostart?: string | string[];
+  label?: string | string[];
+  controls?: string | string[];
+  bg?: string | string[];
+  hat?: string | string[];
+  eyewear?: string | string[];
+  neck?: string | string[];
+  vest?: string | string[];
+  cape?: string | string[];
+  prop?: string | string[];
+  eyeStyle?: string | string[];
+}
+
+function firstParam(raw?: string | string[]): string | undefined {
+  if (Array.isArray(raw)) return raw[0];
+  return raw;
+}
+
+function parseBoolParam(raw: string | undefined, fallback: boolean): boolean {
+  if (raw === undefined) return fallback;
+  const v = raw.trim().toLowerCase();
+  if (v === '1' || v === 'true' || v === 'yes') return true;
+  if (v === '0' || v === 'false' || v === 'no') return false;
+  return fallback;
+}
+
+function parseFloatParam(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function buildDressedProofKit(): Partial<Record<CosmeticSlot, CosmeticItemDef | null>> {
+  return {
+    hat: findCosmeticByKeywords(STUDIO_HATS, ['propeller_beanie', 'propeller']) ?? STUDIO_HATS[0] ?? null,
+    eyewear: findCosmeticByKeywords(STUDIO_EYEWEAR, ['cool_shades', 'shades']) ?? STUDIO_EYEWEAR[0] ?? null,
+    neck:
+      findCosmeticByKeywords(STUDIO_NECK, ['explorer_neckerchief', 'star_bandana']) ??
+      STUDIO_NECK[0] ??
+      null,
+    outfit:
+      findCosmeticByKeywords(STUDIO_OUTFITS, ['explorer_vest', 'explorer']) ??
+      STUDIO_OUTFITS[0] ??
+      null,
+    cape: findCosmeticByKeywords(STUDIO_CAPES, ['hero_cape', 'cape']) ?? STUDIO_CAPES[0] ?? null,
+    prop: findCosmeticByKeywords(STUDIO_PROPS, ['foam_finger', 'foam']) ?? STUDIO_PROPS[0] ?? null,
+  };
+}
+
+function isValidReactionType(raw?: string): raw is RigReactionType {
+  if (!raw) return false;
+  return STUDIO_REACTIONS.some((r) => r.type === raw) || raw === 'entrance' || raw === 'relief' || raw === 'hint' || raw === 'confident' || raw === 'cool' || raw === 'silly';
+}
+
+function isValidEmotionId(raw?: string): raw is RigEmotionId {
+  return Boolean(raw && (RIG_EMOTION_IDS as readonly string[]).includes(raw));
+}
+
+const VALID_MOODS: readonly FighterAmbientMood[] = [
+  'idle',
+  'anticipation',
+  'urgent',
+  'streak',
+  'victory',
+  'defeat',
+  'sleepy',
+  'curious',
+];
+
+function parseMoodParam(raw?: string): FighterAmbientMood {
+  if (raw && (VALID_MOODS as readonly string[]).includes(raw)) {
+    return raw as FighterAmbientMood;
+  }
+  return 'idle';
+}
+
+/**
+ * Clean full-viewport MP4 Video Capture & Showcase Stage activated via `/dev/rig-studio?stage=1&...`.
+ * Supports all 5 Anti-Goodhart capture gates:
+ * - Blind Silhouettes (`silhouette=1&label=0`)
+ * - Bare-Face Close-Up Acting (`closeup=face&bare=1`)
+ * - Multi-Species Dressed Proof (`bare=0` / `outfit=proof`: Propeller Beanie + Cool Shades + Explorer Vest/Neckerchief + Hero Cape + Foam Finger)
+ * - 0.25x Slow-Motion Physics Audit (`speed=0.25`)
+ * - Mode switching (`mode=idle|emote|reaction|emotion`, `clip=<id>`)
+ */
+const RigStudioCaptureStage: React.FC<{ params: RigStudioParams }> = ({ params }) => {
+  const charId = resolveRigCharacterId(firstParam(params.char)) ?? 'orange_tabby';
+  const character = CHARACTERS_BY_ID[charId] ?? CHARACTERS[0];
+
+  const rawMode = (firstParam(params.mode) ?? 'idle').toLowerCase();
+  const initialMode: 'idle' | 'emote' | 'reaction' | 'emotion' =
+    rawMode === 'emote' || rawMode === 'reaction' || rawMode === 'emotion' ? rawMode : 'idle';
+  const clipParam = firstParam(params.clip);
+  const closeup: 'full' | 'face' = firstParam(params.closeup) === 'face' ? 'face' : 'full';
+  const initialBare = parseBoolParam(firstParam(params.bare), true);
+  const outfitParam = firstParam(params.outfit)?.toLowerCase();
+  const initialSilhouette = parseBoolParam(firstParam(params.silhouette), false);
+  const initialSpeed = parseFloatParam(firstParam(params.speed), 1, 0.1, 2);
+  const rigSize = Math.round(
+    parseFloatParam(firstParam(params.size), closeup === 'face' ? 250 : 260, 80, 420)
+  );
+  const boxSize = Math.max(rigSize + 120, 380);
+  const showShadow = parseBoolParam(
+    firstParam(params.shadow),
+    closeup === 'full' && !initialSilhouette
+  );
+  const mood = parseMoodParam(firstParam(params.mood));
+  const autostart = parseBoolParam(firstParam(params.autostart), true);
+  const showLabel = parseBoolParam(firstParam(params.label), false);
+  const showControls = parseBoolParam(firstParam(params.controls), true);
+
+  const rawBg = firstParam(params.bg);
+  const bgColor = rawBg ? (rawBg.startsWith('#') ? rawBg : `#${rawBg}`) : '#F3E9D8';
+
+  const gazeOffset = useMemo<Point2D | undefined>(() => {
+    const gxRaw = firstParam(params.gazeX);
+    const gyRaw = firstParam(params.gazeY);
+    if (gxRaw === undefined && gyRaw === undefined) return undefined;
+    return {
+      x: parseFloatParam(gxRaw, 0, -1, 1),
+      y: parseFloatParam(gyRaw, 0, -1, 1),
+    };
+  }, [params.gazeX, params.gazeY]);
+
+  const eyeStyleParam = (firstParam(params.eyeStyle) as EyeStyleSelection | undefined) ?? 'default';
+
+  const [mode, setMode] = useState<'idle' | 'emote' | 'reaction' | 'emotion'>(initialMode);
+  const [bare, setBare] = useState(initialBare);
+  const [silhouette, setSilhouette] = useState(initialSilhouette);
+  const [speed, setSpeed] = useState(initialSpeed);
+  const [emotePlayId, setEmotePlayId] = useState(1);
+  const [reaction, setReaction] = useState<RigReactionEvent | null>(null);
+  const reactionSeqRef = useRef(0);
+
+  const activeEmote = useMemo(() => {
+    if (mode !== 'emote') return null;
+    if (clipParam && EMOTES_BY_ID[clipParam]) return EMOTES_BY_ID[clipParam];
+    return EMOTES[0] ?? null;
+  }, [mode, clipParam]);
+
+  const reactionType: RigReactionType = isValidReactionType(clipParam) ? clipParam : 'throw';
+  const explicitEmotion: RigEmotionId | null =
+    mode === 'emotion' && isValidEmotionId(clipParam)
+      ? clipParam
+      : mode === 'emotion'
+        ? 'ecstatic_joy'
+        : null;
+
+  // Auto-fire discrete reactions cleanly ~150ms after mount so recordings open with 4-5 idle frames
+  useEffect(() => {
+    if (mode !== 'reaction' || !autostart) return;
+    const timer = setTimeout(() => {
+      reactionSeqRef.current += 1;
+      setReaction({ type: reactionType, id: reactionSeqRef.current });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [mode, autostart, reactionType]);
+
+  const { equipped, colorOverrides } = useMemo(() => {
+    let baseEquipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>> = {};
+    let baseColors: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>> = {};
+
+    const resolvedOutfit = outfitParam ?? (bare ? 'bare' : 'proof');
+    if (resolvedOutfit === 'doc') {
+      const doc = buildDocReferenceLook(character.id);
+      baseEquipped = { ...doc.equipped };
+      baseColors = { ...doc.colorOverrides };
+    } else if (resolvedOutfit === 'proof') {
+      baseEquipped = buildDressedProofKit();
+    } else if (resolvedOutfit === 'full') {
+      baseEquipped = {
+        hat: STUDIO_HATS[0] ?? null,
+        eyewear: STUDIO_EYEWEAR[0] ?? null,
+        neck: STUDIO_NECK[0] ?? null,
+        outfit: STUDIO_OUTFITS[0] ?? null,
+        cape: STUDIO_CAPES[0] ?? null,
+        prop: STUDIO_PROPS[0] ?? null,
+      };
+    }
+
+    const slotOverrides: readonly [CosmeticSlot, string | undefined][] = [
+      ['hat', firstParam(params.hat)],
+      ['eyewear', firstParam(params.eyewear)],
+      ['neck', firstParam(params.neck)],
+      ['outfit', firstParam(params.vest)],
+      ['cape', firstParam(params.cape)],
+      ['prop', firstParam(params.prop)],
+    ];
+    for (const [slot, val] of slotOverrides) {
+      if (val === undefined) continue;
+      if (val === 'none' || val === '') {
+        baseEquipped[slot] = null;
+      } else if (COSMETICS_BY_ID[val]) {
+        baseEquipped[slot] = COSMETICS_BY_ID[val];
+      }
+    }
+
+    return { equipped: baseEquipped, colorOverrides: baseColors };
+  }, [
+    outfitParam,
+    bare,
+    character.id,
+    params.hat,
+    params.eyewear,
+    params.neck,
+    params.vest,
+    params.cape,
+    params.prop,
+  ]);
+
+  const handleTrigger = () => {
+    if (mode === 'emote') {
+      setEmotePlayId((n) => n + 1);
+      return;
+    }
+    if (mode === 'reaction') {
+      reactionSeqRef.current += 1;
+      setReaction({ type: reactionType, id: reactionSeqRef.current });
+      return;
+    }
+    setMode('reaction');
+    reactionSeqRef.current += 1;
+    setReaction({ type: reactionType, id: reactionSeqRef.current });
+  };
+
+  return (
+    <View
+      testID="rig-studio-capture-stage"
+      style={[st.captureRoot, { backgroundColor: bgColor }]}
+    >
+      <View
+        testID="rig-studio-stage-box"
+        style={[
+          st.captureStageBox,
+          { width: boxSize, height: boxSize, backgroundColor: bgColor },
+        ]}
+      >
+        {showLabel && (
+          <View style={st.captureLabelPill} pointerEvents="none">
+            <Text style={st.captureLabelText}>
+              {character.name} · {mode}
+              {clipParam ? `:${clipParam}` : ''} · {speed}x
+            </Text>
+          </View>
+        )}
+        <SkeletalRigRenderer
+          character={character}
+          equipped={equipped}
+          colorOverrides={colorOverrides}
+          eyeStyle={eyeStyleParam}
+          size={rigSize}
+          emotion={explicitEmotion}
+          mood={mood}
+          reaction={mode === 'reaction' ? reaction : null}
+          emote={activeEmote}
+          emotePlayId={emotePlayId}
+          timeScale={speed}
+          animate
+          closeup={closeup}
+          silhouette={silhouette}
+          showShadow={showShadow}
+          gazeOffset={gazeOffset}
+          testID="rig-studio-stage-rig"
+        />
+      </View>
+
+      {showControls && (
+        <View style={st.captureControlBar}>
+          <TouchableOpacity
+            testID="rig-studio-stage-trigger"
+            onPress={handleTrigger}
+            style={st.presetBtn}
+          >
+            <Text style={st.presetBtnText}>Trigger</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="rig-studio-stage-idle"
+            onPress={() => {
+              setMode('idle');
+              setReaction(null);
+            }}
+            style={[st.chip, mode === 'idle' && st.chipActive]}
+          >
+            <Text style={[st.chipText, mode === 'idle' && st.chipTextActive]}>Idle</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="rig-studio-stage-speed"
+            onPress={() => setSpeed((s) => (s < 0.5 ? 1 : 0.25))}
+            style={[st.chip, speed < 0.5 && st.chipActive]}
+          >
+            <Text style={[st.chipText, speed < 0.5 && st.chipTextActive]}>{speed}x</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="rig-studio-stage-cycle-bare"
+            onPress={() => setBare((b) => !b)}
+            style={[st.chip, !bare && st.chipActive]}
+          >
+            <Text style={[st.chipText, !bare && st.chipTextActive]}>
+              {bare ? 'Bare' : 'Dressed'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="rig-studio-stage-cycle-sil"
+            onPress={() => setSilhouette((s) => !s)}
+            style={[st.chip, silhouette && st.chipActive]}
+          >
+            <Text style={[st.chipText, silhouette && st.chipTextActive]}>
+              {silhouette ? 'Silhouette' : 'Color'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+};
+
 export default function DevRigStudioPage() {
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams() as unknown as RigStudioParams;
+  const isCaptureStage = parseBoolParam(firstParam(params.stage), false);
+  if (isCaptureStage) {
+    return <RigStudioCaptureStage params={params} />;
+  }
+  return <DevRigStudioWorkbench initialTab={parseInitialTab(params.tab)} />;
+}
+
+const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initialTab }) => {
   const { openStyleStore } = useWardrobe();
-  const [tab, setTab] = useState<RigStudioTab>(() => parseInitialTab(params.tab));
+  const [tab, setTab] = useState<RigStudioTab>(initialTab);
 
   // Tab 1: Bare Roster & Doc Likeness state
   const [rosterMode, setRosterMode] = useState<'bare' | 'doc'>('bare');
@@ -213,6 +560,7 @@ export default function DevRigStudioPage() {
   const [motionCharScope, setMotionCharScope] = useState<RigCharacterId | 'all'>('all');
   const [motionOutfitMode, setMotionOutfitMode] = useState<'bare' | 'doc' | 'full'>('bare');
   const [motionReaction, setMotionReaction] = useState<RigReactionEvent | null>(null);
+  const [motionTimeScale, setMotionTimeScale] = useState<number>(1);
   const motionReactionSeqRef = useRef(0);
   const [silhouetteDressed, setSilhouetteDressed] = useState(false);
 
@@ -883,6 +1231,15 @@ export default function DevRigStudioPage() {
                     </Text>
                   </TouchableOpacity>
                 ))}
+                <TouchableOpacity
+                  testID="rig-studio-motion-speed-toggle"
+                  onPress={() => setMotionTimeScale((s) => (s < 0.5 ? 1 : 0.25))}
+                  style={[st.chip, motionTimeScale < 0.5 && st.chipActive]}
+                >
+                  <Text style={[st.chipText, motionTimeScale < 0.5 && st.chipTextActive]}>
+                    {motionTimeScale < 0.5 ? '0.25x Slow-Mo ON' : 'Speed: 1x'}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -908,6 +1265,7 @@ export default function DevRigStudioPage() {
                         emote={activeEmote}
                         emotePlayId={emotePlayId}
                         scrubEmoteProgress={emoteScrub ?? undefined}
+                        timeScale={motionTimeScale}
                         animate={emoteScrub === null}
                         showShadow
                       />
@@ -1035,6 +1393,7 @@ export default function DevRigStudioPage() {
                           size={isFocus ? 196 : 124}
                           mood="idle"
                           reaction={motionReaction}
+                          timeScale={motionTimeScale}
                           animate
                           showShadow
                           testID={`rig-studio-motion-rig-${char.id}`}
@@ -1101,7 +1460,7 @@ export default function DevRigStudioPage() {
       </ScrollView>
     </View>
   );
-}
+};
 
 const SlotPickerPanel: React.FC<{
   title: string;
@@ -1138,6 +1497,44 @@ const SlotPickerPanel: React.FC<{
 );
 
 const st = StyleSheet.create({
+  captureRoot: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    padding: 16,
+  },
+  captureStageBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'visible',
+  },
+  captureLabelPill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: 'rgba(255, 251, 242, 0.92)',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    zIndex: 10,
+  },
+  captureLabelText: {
+    fontSize: 11,
+    fontWeight: '900',
+    fontFamily: MONO_FONT,
+    color: INK,
+  },
+  captureControlBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   root: {
     flex: 1,
     backgroundColor: COLORS.paperBeige,

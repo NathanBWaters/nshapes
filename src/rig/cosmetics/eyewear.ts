@@ -22,6 +22,46 @@ function r2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+/** Translucent sweeping anime/storybook lens glint overlay driven by `animatedMode: 'lens_glint'`. */
+function buildLensGlintLayer(
+  fit: EyewearFitMetrics,
+  glintColor: string,
+  includeLeft = true
+): readonly RigShapeSpec[] {
+  const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;
+  // Tightly centered around each lens center so `lensGlintStyle` horizontal sweep stays inside rims!
+  const hw = lw * 0.28;
+  const hh = lh * 0.34;
+  const makePair = (cx: number, cy: number): readonly RigShapeSpec[] => [
+    {
+      kind: 'line',
+      x1: r2(cx - hw * 0.65),
+      y1: r2(cy + hh * 0.72),
+      x2: r2(cx + hw * 0.25),
+      y2: r2(cy - hh * 0.72),
+      stroke: glintColor,
+      strokeWidth: 1.85,
+      opacity: 0.76,
+      skipInSilhouette: true,
+    },
+    {
+      kind: 'line',
+      x1: r2(cx - hw * 0.05),
+      y1: r2(cy + hh * 0.62),
+      x2: r2(cx + hw * 0.62),
+      y2: r2(cy - hh * 0.52),
+      stroke: glintColor,
+      strokeWidth: 0.95,
+      opacity: 0.48,
+      skipInSilhouette: true,
+    },
+  ];
+  return eyeGroup(fit, [
+    ...(includeLeft ? makePair(lc.x, lc.y) : []),
+    ...makePair(rc.x, rc.y),
+  ]);
+}
+
 function eyeGroup(
   fit: EyewearFitMetrics,
   children: readonly RigShapeSpec[],
@@ -191,32 +231,20 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw, lh), fill: colors.secondary, stroke: colors.primary, strokeWidth: 2.3 },
         { kind: 'path', d: wayfarerLensPath(lc.x, lc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: SW_FINE },
         { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: SW_FINE },
-        // Soft cream comic shine slashes
-        {
-          kind: 'line',
-          x1: r2(lc.x - hw * 0.44),
-          y1: r2(lc.y + hh * 0.34),
-          x2: r2(lc.x + hw * 0.04),
-          y2: r2(lc.y - hh * 0.46),
-          stroke: colors.accent,
-          strokeWidth: 1.55,
-          opacity: 0.72,
-          skipInSilhouette: true,
-        },
-        {
-          kind: 'line',
-          x1: r2(rc.x - hw * 0.44),
-          y1: r2(rc.y + hh * 0.34),
-          x2: r2(rc.x + hw * 0.04),
-          y2: r2(rc.y - hh * 0.46),
-          stroke: colors.accent,
-          strokeWidth: 1.55,
-          opacity: 0.72,
-          skipInSilhouette: true,
-        },
         { kind: 'circle', cx: r2(lc.x - hw + 1.2), cy: r2(lc.y - hh + 1.2), r: 0.7, fill: colors.accent, skipInSilhouette: true },
         { kind: 'circle', cx: r2(rc.x + hw - 1.2), cy: r2(rc.y - hh + 1.2), r: 0.7, fill: colors.accent, skipInSilhouette: true },
       ]);
+    },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.8,
+        lensHeight: 9.0,
+        bridgeOffsetRatio: -0.24,
+        templeOffsetRatio: -0.22,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
     },
   },
 
@@ -319,6 +347,17 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         { kind: 'sparkle', cx: r2(fit.rightCenter.x - outerR * 0.24), cy: r2(fit.rightCenter.y - outerR * 0.2), r: 1.8, fill: colors.accent, skipInSilhouette: true },
       ]);
     },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 13.4,
+        lensHeight: 12.6,
+        bridgeOffsetRatio: -0.06,
+        templeOffsetRatio: -0.08,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
+    },
   },
 
   /* 3. HEART GLASSES ------------------------------------------------------- */
@@ -393,6 +432,17 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         { kind: 'circle', cx: r2(rc.x - lw * 0.25), cy: r2(rc.y - lh * 0.18), r: 1.0, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
       ]);
     },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.8,
+        lensHeight: 10.2,
+        bridgeOffsetRatio: -0.14,
+        templeOffsetRatio: -0.18,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
+    },
   },
 
   /* 4. PIXEL DEAL-WITH-IT SHADES ------------------------------------------- */
@@ -464,6 +514,17 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         ...makePixelLens(lc.x),
         ...makePixelLens(rc.x),
       ]);
+    },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.8,
+        lensHeight: 7.8,
+        bridgeOffsetRatio: -0.35,
+        templeOffsetRatio: -0.35,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
     },
   },
 
@@ -555,6 +616,17 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           skipInSilhouette: true,
         },
       ]);
+    },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.6,
+        lensHeight: 11.8,
+        bridgeOffsetRatio: -0.05,
+        templeOffsetRatio: -0.05,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
     },
   },
 
@@ -651,6 +723,17 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         },
       ]);
     },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.8,
+        lensHeight: 9.2,
+        bridgeOffsetRatio: 0,
+        templeOffsetRatio: -0.05,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
+    },
   },
 
   /* 7. MONOCLE ------------------------------------------------------------- */
@@ -730,6 +813,15 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           skipInSilhouette: true,
         },
       ]);
+    },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.6,
+        lensHeight: 12.6,
+      });
+      return buildLensGlintLayer(fit, colors.accent, false);
     },
   },
 ];

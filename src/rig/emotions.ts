@@ -23,7 +23,7 @@ export const EYE_STYLES: readonly EyeStyleDef[] = [
     name: 'Happy Arcs',
     tagline: 'Cozy smiling ^ ^ crescents (Fox signature)',
     icon: 'caro-asercion/fox',
-    blinkable: false,
+    blinkable: true,
     free: true,
   },
   {
@@ -31,7 +31,7 @@ export const EYE_STYLES: readonly EyeStyleDef[] = [
     name: 'Chill Lines',
     tagline: 'Unbothered cozy - - lines (Tabby signature)',
     icon: 'lorc/cat',
-    blinkable: false,
+    blinkable: true,
     free: true,
   },
   {
@@ -63,7 +63,7 @@ export const EYE_STYLES: readonly EyeStyleDef[] = [
     name: 'Dreamy Swirls',
     tagline: 'Hypnotic double-loop spirals (Axolotl signature)',
     icon: 'lorc/star-swirl',
-    blinkable: false,
+    blinkable: true,
     free: true,
   },
   {
@@ -71,7 +71,7 @@ export const EYE_STYLES: readonly EyeStyleDef[] = [
     name: 'Plush Cross',
     tagline: 'Chunky stitched + + button eyes',
     icon: 'lorc/cross-mark',
-    blinkable: false,
+    blinkable: true,
     free: true,
   },
   {
@@ -219,7 +219,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     gameplayTrigger: 'Invalid Set tap / pattern miss',
     accentColor: '#D9635B',
     blinkable: false,
-    poseBias: { headTiltDeg: -8, torsoTiltDeg: -4, earTiltDeg: 11, squashY: 0.92 },
+    poseBias: { headTiltDeg: -6, torsoTiltDeg: -3, earTiltDeg: 10, squashY: 0.96 },
   },
   grace_relief: {
     id: 'grace_relief',
@@ -239,7 +239,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     gameplayTrigger: 'Taking damage from enemy attack, bomb, or thorns',
     accentColor: COLORS.redSurface,
     blinkable: false,
-    poseBias: { headTiltDeg: -11, torsoTiltDeg: -8, earTiltDeg: 14, squashY: 0.87 },
+    poseBias: { headTiltDeg: -5, torsoTiltDeg: -3, earTiltDeg: 10, squashY: 0.96 },
   },
   battered_grit: {
     id: 'battered_grit',
@@ -370,7 +370,7 @@ export const EMOTION_LIST: readonly RigEmotionMeta[] = RIG_EMOTION_IDS.map(
 export const RIG_REACTION_HOLD_MS: Readonly<Record<RigReactionType, number>> = {
   joy: 900,
   ecstatic: 1200,
-  pain: 800,
+  pain: 560,
   relief: 950,
   heal: 950,
   powerup: 1050,

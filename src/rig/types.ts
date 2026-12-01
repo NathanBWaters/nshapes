@@ -190,9 +190,10 @@ export interface Point2D {
 }
 
 /**
- * Canonical skeletal bones on the unified front-facing mochi mannequin:
- * - `armBack` / `armFront`: viewer's LEFT arm / viewer's RIGHT arm (symmetric front-facing tucked paws/flippers)
- * - `legBack` / `legFront`: viewer's LEFT foot / viewer's RIGHT foot
+ * Canonical skeletal bones on the unified front-facing mochi mannequin (16 bones):
+ * - `armBack` -> `forearmBack`: viewer's LEFT 2-segment gesturing arm (upper arm -> forearm/paw)
+ * - `armFront` -> `forearmFront` -> `prop`: viewer's RIGHT 2-segment gesturing arm (upper arm -> forearm/paw -> held prop!)
+ * - `legBack` / `legFront`: viewer's LEFT foot / viewer's RIGHT foot (world-space ground-pinnable!)
  * - `earBack` / `earFront`: viewer's LEFT ear (or left gill fronds) / viewer's RIGHT ear (or right gill fronds)
  */
 export type RigBoneName =
@@ -200,7 +201,9 @@ export type RigBoneName =
   | 'torso'
   | 'head'
   | 'armBack'
+  | 'forearmBack'
   | 'armFront'
+  | 'forearmFront'
   | 'legBack'
   | 'legFront'
   | 'tail'
@@ -210,6 +213,19 @@ export type RigBoneName =
   | 'capeSway'
   | 'neckSway'
   | 'prop';
+
+/** Klei/Bluey-style discrete stepped paw gesture variants (swapped on key acting beats, zero 60fps path reparsing!) */
+export const PAW_GESTURE_IDS = [
+  'rest',
+  'wave',
+  'fist',
+  'clap',
+  'cheek',
+  'point',
+  'guard',
+] as const;
+
+export type PawGestureId = (typeof PAW_GESTURE_IDS)[number];
 
 export type HatEarMode = 'between' | 'front' | 'behind';
 
@@ -306,7 +322,18 @@ export interface CharacterSockets {
 }
 
 export type BonePivotMap = Record<
-  'hips' | 'torso' | 'head' | 'armBack' | 'armFront' | 'legBack' | 'legFront' | 'tail' | 'earBack' | 'earFront',
+  | 'hips'
+  | 'torso'
+  | 'head'
+  | 'armBack'
+  | 'forearmBack'
+  | 'armFront'
+  | 'forearmFront'
+  | 'legBack'
+  | 'legFront'
+  | 'tail'
+  | 'earBack'
+  | 'earFront',
   Point2D
 >;
 
@@ -464,8 +491,34 @@ export interface CharacterMotionProfile {
   idleTiltDeg: number;
 }
 
+export type IdleQuirkKind =
+  | 'tabby_purr_twitch'
+  | 'fox_alert_flick'
+  | 'panda_belly_rock'
+  | 'penguin_waddle_flap'
+  | 'corgi_double_bounce'
+  | 'axolotl_gill_float';
+
+/** Per-species retargeting multipliers so one shared animation library feels uniquely alive per animal! */
+export interface PersonalityProfile {
+  /** Global animation/idle tempo multiplier (Panda ~0.85 heavy, Corgi ~1.18 hyper) */
+  tempoScale: number;
+  /** Squash & stretch elasticity multiplier (0.8 sturdy .. 1.3 ultra-squishy mochi) */
+  squashElasticity: number;
+  /** Secondary spring stiffness multiplier for ears, hat, cape, neck */
+  secondaryStiffness: number;
+  /** Secondary spring damping multiplier */
+  secondaryDamping: number;
+  /** Species signature idle quirk */
+  idleQuirk: IdleQuirkKind;
+  /** Subtle additive resting head/body posture bias in degrees */
+  defaultAdditiveTilt: number;
+}
+
 export interface CharacterPartsDef {
   head: RigPartContent;
+  /** Optional rear-of-head silhouette rendered cleanly at `|headYaw| > 0.85` during real 360° spins */
+  headBack?: RigPartContent;
   markings?: RigPartContent;
   /** Viewer's LEFT ear (or Axolotl left 3 coral gill fronds) */
   earBack: RigPartContent;
@@ -474,12 +527,24 @@ export interface CharacterPartsDef {
   snoutOrBeak?: RigPartContent;
   /** Optional nose/beak highlight drawn cleanly above facial mouth */
   snoutOverlay?: RigPartContent;
+  /** Optional 2-part articulated upper beak (Emperor Penguin opening mouth!) */
+  beakUpper?: RigPartContent;
+  /** Optional 2-part articulated lower beak (Emperor Penguin jaw hinge!) */
+  beakLower?: RigPartContent;
   tail: RigPartContent;
   torsoBase: RigPartContent;
-  /** Viewer's LEFT arm (tucked plush paw/flipper) */
+  /** Viewer's LEFT upper arm (rounded shoulder cap; nests `forearmBack` when provided!) */
   armBack: RigPartContent;
-  /** Viewer's RIGHT arm (tucked plush paw/flipper, owns prop at `sockets.handR`) */
+  /** Optional viewer's LEFT articulated forearm + paw (child of `armBack` bone!) */
+  forearmBack?: RigPartContent;
+  /** Viewer's RIGHT upper arm (rounded shoulder cap; nests `forearmFront` -> `prop` when provided!) */
   armFront: RigPartContent;
+  /** Optional viewer's RIGHT articulated forearm + paw (child of `armFront`; owns `prop` at `sockets.handR`!) */
+  forearmFront?: RigPartContent;
+  /** Optional Klei-style discrete gesture paw overrides for viewer's LEFT hand */
+  pawGesturesBack?: Partial<Record<PawGestureId, RigPartContent>>;
+  /** Optional Klei-style discrete gesture paw overrides for viewer's RIGHT hand */
+  pawGesturesFront?: Partial<Record<PawGestureId, RigPartContent>>;
   /** Viewer's LEFT sitting paw / webbed foot / standing leg */
   legBack: RigPartContent;
   /** Viewer's RIGHT sitting paw / webbed foot / standing leg */
@@ -497,6 +562,8 @@ export interface CharacterAppearanceDef {
   /** Resting cheek blush treatment (`'oval'` dusty rose blush vs Panda's 3 `'hashes'`) */
   cheekStyle?: CheekBlushStyle;
   motion: CharacterMotionProfile;
+  /** Optional per-species cross-character animation personality multipliers (defaults provided in mannequin.ts) */
+  personality?: Partial<PersonalityProfile>;
   palette: CharacterPalette;
   bodyScale: { x: number; y: number };
   sockets: CharacterSockets;
@@ -551,6 +618,8 @@ export interface OutfitLayerRenderers {
   neck?: CosmeticLayerFn;
 }
 
+export type CosmeticAnimatedMode = 'spin_propeller' | 'lens_glint' | 'bob_float';
+
 export interface CosmeticItemDef {
   id: string;
   name: string;
@@ -566,6 +635,12 @@ export interface CosmeticItemDef {
   renderBack?: CosmeticLayerFn;
   /** Front visual layer (hat crown, eyewear, neck bandana/scarf/collar, prop in hand, cape clasp) */
   renderFront?: CosmeticLayerFn;
+  /** Optional live-animated sub-layer (e.g. spinning Propeller Beanie blades or sweeping eyewear lens glint!) */
+  renderAnimated?: CosmeticLayerFn;
+  /** Animation behavior applied by SkeletalRigRenderer to `renderAnimated` */
+  animatedMode?: CosmeticAnimatedMode;
+  /** Optional SVG pivot anchor in 0..100 space for `renderAnimated` (e.g. propeller hub) */
+  animatedAnchor?: (sockets: CharacterSockets) => Point2D;
   /** Multi-bone clothing layers for `slot === 'outfit'` */
   outfitLayers?: OutfitLayerRenderers;
   /** Secondary spring follow-through personality hint */
@@ -575,7 +650,7 @@ export interface CosmeticItemDef {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Reusable Cross-Character Emotes                                            */
+/* Reusable Cross-Character Emotes (2.5D + Articulated Limbs + Face + VFX)    */
 /* -------------------------------------------------------------------------- */
 
 export interface BonePose {
@@ -591,6 +666,60 @@ export interface BonePose {
   scaleY?: number;
 }
 
+/** 2.5D spherical head/torso parallax channels (supports both 3/4 turns [-1, 1] and full 360° spins [0..4]!) */
+export interface VolumetricPose {
+  /** 2.5D head yaw (`0` front, `±0.5` 3/4 turn, `±1` profile, `2` back-of-head, `4` full 360° spin!) */
+  headYaw?: number;
+  /** 2.5D head vertical pitch (`-1` looking up .. `+1` bowing down) */
+  headPitch?: number;
+  /** 2.5D torso/belly twist yaw (`-1..+1`) */
+  bodyYaw?: number;
+}
+
+/** Continuous 60fps UI-thread facial acting channels layered cleanly inside `FaceRig` */
+export interface FacePoseSpec {
+  /** Continuous eyelid blink squeeze (`0` open .. `1` shut) */
+  blink?: number;
+  /** Eye gaze X target (`-1..+1`) */
+  gazeX?: number;
+  /** Eye gaze Y target (`-1..+1`) */
+  gazeY?: number;
+  /** Pupil scale (`0.65` shocked pinprick .. `1.28` joy dilation; default `1`) */
+  pupilScale?: number;
+  /** Left eyebrow vertical shift in SVG units (`-3` raised .. `+2` furrowed) */
+  browLTy?: number;
+  /** Left eyebrow roll angle in degrees */
+  browLRot?: number;
+  /** Right eyebrow vertical shift in SVG units */
+  browRTy?: number;
+  /** Right eyebrow roll angle in degrees */
+  browRRot?: number;
+  /** Continuous mouth open / laugh chatter / Penguin 2-part beak parting (`0..1`) */
+  mouthOpen?: number;
+  /** Mouth width multiplier (`0.7` narrow gasp .. `1.35` wide grin; default `1`) */
+  mouthWidth?: number;
+  /** Cheek push-up lift in SVG units (`0..2.2` on joyful smiles/squints) */
+  cheekLift?: number;
+  /** Eyewear nose-peek drop in SVG units (`0` seated .. `+3.5` peek over shades!) */
+  eyewearPeek?: number;
+}
+
+export type RigVfxKind =
+  | 'dust_puff'
+  | 'smear_slash'
+  | 'smear_wave'
+  | 'music_notes'
+  | 'sparkle_burst'
+  | 'sweat_launch'
+  | 'parry_flash'
+  | 'heart_pop';
+
+export interface RigVfxCue {
+  kind: RigVfxKind;
+  side?: -1 | 0 | 1;
+  color?: string;
+}
+
 export type EmoteEasingName =
   | 'linear'
   | 'easeInOut'
@@ -601,7 +730,12 @@ export type EmoteEasingName =
   | 'snapBack'
   | 'snap'
   | 'bounceOut'
-  | 'arcHold';
+  | 'arcHold'
+  | 'gravityUp'
+  | 'gravityDown'
+  | 'snapOut'
+  | 'overshootPop'
+  | 'stepHold';
 
 export interface EmoteKeyframe {
   /** Normalized progress along clip duration in [0, 1] */
@@ -610,8 +744,21 @@ export interface EmoteKeyframe {
   easing?: EmoteEasingName;
   /** Optional facial emotion active from this keyframe onward */
   emotion?: RigEmotionId;
-  /** Per-bone additive transforms */
-  bones: Partial<Record<RigBoneName, BonePose>>;
+  /** Per-bone additive transforms (optional for face-only or volumetric-only beat keyframes!) */
+  bones?: Partial<Record<RigBoneName, BonePose>>;
+  /** Optional 2.5D volumetric head/body yaw & pitch targets */
+  volumetric?: VolumetricPose;
+  /** Optional continuous facial acting channels (blink, gaze, pupils, brows, mouth, cheeks, eyewearPeek) */
+  face?: FacePoseSpec;
+  /** Optional Klei-style discrete gesture paw swap for viewer's LEFT hand */
+  pawL?: PawGestureId;
+  /** Optional Klei-style discrete gesture paw swap for viewer's RIGHT hand */
+  pawR?: PawGestureId;
+  /** Optional world-space foot ground pin (`true` stays flat on floor during tilts; `false` frees foot to kick/step) */
+  pinFootL?: boolean;
+  pinFootR?: boolean;
+  /** Optional rig-local cartoon VFX beat cue fired on this keyframe */
+  vfx?: RigVfxCue;
 }
 
 export interface EmoteDef {
@@ -636,9 +783,37 @@ export interface SampledBonePose {
   scaleY: number;
 }
 
+export interface SampledVolumetricState {
+  headYaw: number;
+  headPitch: number;
+  bodyYaw: number;
+}
+
+export interface SampledFaceState {
+  blink: number;
+  gazeX: number;
+  gazeY: number;
+  pupilScale: number;
+  browLTy: number;
+  browLRot: number;
+  browRTy: number;
+  browRRot: number;
+  mouthOpen: number;
+  mouthWidth: number;
+  cheekLift: number;
+  eyewearPeek: number;
+}
+
 export interface SampledEmoteState {
   emotion: RigEmotionId;
   bones: Record<RigBoneName, SampledBonePose>;
+  volumetric: SampledVolumetricState;
+  face: SampledFaceState;
+  pawL: PawGestureId;
+  pawR: PawGestureId;
+  pinFootL: boolean;
+  pinFootR: boolean;
+  activeVfx: RigVfxCue | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -721,6 +896,8 @@ export interface SkeletalRigRendererProps {
   gazeOffset?: Point2D;
   /** Optional manual blink stage override (0 open, 1 half, 2 shut) for deterministic snapshots */
   blinkStageOverride?: 0 | 1 | 2;
+  /** Optional simulation playback speed multiplier (`1` normal, `0.25` slow-motion physics audit) */
+  timeScale?: number;
   /** Optional testID */
   testID?: string;
 }

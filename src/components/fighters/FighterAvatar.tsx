@@ -63,6 +63,7 @@ import { useCharacterLoadout } from '@/context/WardrobeContext';
 import type {
   EmoteDef,
   EyeStyleSelection,
+  Point2D,
   RigEmotionId,
   RigReactionEvent,
   RigReactionType,
@@ -146,6 +147,8 @@ export interface FighterAvatarProps {
   loadoutOverride?: WardrobeLoadout | null;
   /** Optional explicit swappable eye style override (defaults to active wardrobe's eyeStyle) */
   eyeStyle?: EyeStyleSelection | null;
+  /** Optional explicit gaze target (`-1..1`) overriding combat/mood gaze tracking */
+  gazeOffset?: Point2D;
   /** Optional active emote clip to play on the skeletal rig */
   emote?: EmoteDef | null;
   /** Incrementing nonce to re-trigger a non-looping emote */
@@ -289,8 +292,17 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
     if (healthState === 'knocked_out' || mood === 'sleepy') {
       return { x: 0, y: 0 };
     }
+    if (activeReaction === 'parry' || activeReaction === 'perfect_parry') {
+      return { x: 0.72, y: -0.18 };
+    }
     if (activeReaction === 'throw') {
       return { x: 0.65, y: -0.14 };
+    }
+    if (activeReaction === 'block') {
+      return { x: 0.55, y: 0.05 };
+    }
+    if (activeReaction === 'mistake') {
+      return { x: -0.45, y: -0.25 };
     }
     if (mood === 'curious') {
       return { x: 0.65, y: -0.32 };
@@ -846,6 +858,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   hasShield = false,
   loadoutOverride = null,
   eyeStyle = null,
+  gazeOffset,
   emote = null,
   emotePlayId,
   cheerReleaseMs,
@@ -1270,6 +1283,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
               equipped={resolvedWardrobe?.equipped}
               colorOverrides={resolvedWardrobe?.colorOverrides}
               eyeStyle={eyeStyle ?? resolvedWardrobe?.eyeStyle}
+              gazeOffset={gazeOffset ?? motion.gaze}
               size={size}
               emotion={explicitRigEmotion}
               mood={mood}

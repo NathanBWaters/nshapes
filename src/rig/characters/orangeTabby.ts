@@ -1,17 +1,17 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
- * Orange Tabby — Plump Rice-Ball Mochi Cat (Phase 3 R2 Critique Polish)
+ * Orange Tabby — Plump Rice-Ball Mochi Cat (Phase 4 Articulated Studio Rig)
  *
- * Ref #05 faithful silhouette in warm muted golden-ginger-biscuit (`#DFA96E`):
- * - Rounder domed crown (`y=20.4..57.5`, zero flat boxy top or cheek pinch!)
- *   flowing smoothly into an uninterrupted giant cream belly oval (`x=28..72`).
- * - Shorter, wider, stubby rounded cat ears (`y=14.8..27.5`) with warm pink
- *   inner hollows + delicate fur notches, plus soft teardrop forehead stripes.
- * - Raised cream muzzle peak directly under `- -` eyes, airy lengthened curved
- *   whiskers (`~11u, 1.2u`), and low-started open-rooted sitting paws (`y=77..91`)
- *   so the giant squishy tummy cloud stays completely wide open like Ref #05!
+ * Preserves 100% of our 8.6/10 Ref #05 portrait likeness while upgrading full-body acting:
+ * - Round domed crown (`y=20.4..58.4`) + volumetric `HEAD_BACK` for real 360° spins!
+ * - Stubby rounded cat ears, teardrop forehead stripes, raised cream muzzle peak,
+ *   airy curved whiskers, and giant uninterrupted cream rice-ball belly oval!
+ * - Seamless rounded shoulder-capped 2-segment gesturing arms (`armBack/forearmBack`,
+ *   `armFront/forearmFront`) + 6 Klei discrete paw gestures (`wave`, `fist`, `clap`,
+ *   `cheek`, `point`, `guard`) with `sockets.handR` glued directly to the right paw tip!
+ * - Real visible grounded cream-dipped sitting/stepping kitty paws (`LEG_BACK`/`LEG_FRONT`)!
  */
 
 /* ========================================================================== */
@@ -81,9 +81,9 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
     height: 32,
   },
   handR: {
-    x: 80,
-    y: 72,
-    angle: 14,
+    x: 65.4,
+    y: 82.2,
+    angle: 12,
   },
   back: {
     x: 50,
@@ -120,6 +120,60 @@ const HEAD: readonly RigShapeSpec[] = [
     lineJoin: 'round',
   },
   // Soft warm sunlit dome rim
+  {
+    kind: 'rim',
+    d: 'M 35 26.2 C 39.5 23, 45.2 21.8, 51.2 22.2',
+    strokeWidth: 2.2,
+    opacity: 0.42,
+  },
+];
+
+// Volumetric back-of-head silhouette for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+const HEAD_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 50 20.4 C 65.2 20.4, 77.6 29.8, 77.8 42.4 C 78 52.8, 67.2 58.4, 50 58.4 C 32.8 58.4, 22 52.8, 22.2 42.4 C 22.4 29.8, 34.8 20.4, 50 20.4 Z',
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.outer,
+    lineJoin: 'round',
+  },
+  // Lower nape warm bounce shadow
+  {
+    kind: 'path',
+    d: 'M 30 51.8 C 39 57.6, 61 57.6, 70 51.8 C 61 55.6, 39 55.6, 30 51.8 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.32,
+    skipInSilhouette: true,
+  },
+  // Bold sweeping chestnut back-of-head tabby stripes (center spine + flanking crown stripes)
+  {
+    kind: 'path',
+    d: 'M 47.4 21.4 C 47.2 29, 48.2 38, 50 43.2 C 51.8 38, 52.8 29, 52.6 21.4 Z',
+    fill: 'marking',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 38.6 23.2 C 39.2 30.2, 41.2 37.4, 43.4 40.4 C 44.6 38.2, 44 30, 42.6 22 Z',
+    fill: 'marking',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 61.4 23.2 C 60.8 30.2, 58.8 37.4, 56.6 40.4 C 55.4 38.2, 56 30, 57.4 22 Z',
+    fill: 'marking',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 24.4 41.2 Q 30.8 42.4 35.8 44.6 M 75.6 41.2 Q 69.2 42.4 64.2 44.6',
+    fill: 'none',
+    stroke: 'marking',
+    strokeWidth: 2.8,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
   {
     kind: 'rim',
     d: 'M 35 26.2 C 39.5 23, 45.2 21.8, 51.2 22.2',
@@ -414,139 +468,330 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
   },
 ];
 
-// Low-started open-rooted sitting front paws (inner crease starts softly at y=77 so the giant cream tummy breathes!)
-const ARM_BACK: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 31.2 74 C 31.8 80.5, 33.8 87, 36.4 89.8 C 39 91.8, 43.8 91.2, 44.6 87.6 C 45 84, 44 79, 42.2 75 Z',
-    fill: 'primary',
-    stroke: 'none',
-  },
-  // Single soft tabby wrist stripe
-  {
-    kind: 'path',
-    d: 'M 33.8 81.6 Q 37.5 82 41.4 81.4',
-    fill: 'none',
-    stroke: 'marking',
-    strokeWidth: 2.1,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  // Cozy cream dipped front paw tip
-  {
-    kind: 'path',
-    d: 'M 35.4 86.2 C 37 90.8, 43 91, 44.2 87 C 41.8 85.4, 37.8 85.2, 35.4 86.2 Z',
-    fill: 'secondary',
-    skipInSilhouette: true,
-  },
-  // Outer leg curve (2.4u) starting low at y=74 + delicate inner crease (1.6u) starting at y=77
-  {
-    kind: 'path',
-    d: 'M 31.6 74.4 C 32.6 80.6, 34.4 87.2, 36.4 89.8 C 39 91.8, 43.8 91.2, 44.6 87.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 2.4,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 44.6 87.6 C 44.8 84, 44.2 80.2, 43.4 77.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.6,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  // Delicate 1.25u toe ticks
-  {
-    kind: 'path',
-    d: 'M 38.6 90.4 L 39 88.2 M 41.4 90.4 L 41.3 88.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.25,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
+/* -------------------------------------------------------------------------- */
+/* 7B. SEAMLESS ROUNDED-SHOULDER 2-SEGMENT ARMS + KLEI PAW GESTURE VARIANTS   */
+/* -------------------------------------------------------------------------- */
 
-const ARM_FRONT: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 68.8 74 C 68.2 80.5, 66.2 87, 63.6 89.8 C 61 91.8, 56.2 91.2, 55.4 87.6 C 55 84, 56 79, 57.8 75 Z',
-    fill: 'primary',
-    stroke: 'none',
-  },
-  // Single soft tabby wrist stripe
-  {
-    kind: 'path',
-    d: 'M 66.2 81.6 Q 62.5 82 58.6 81.4',
-    fill: 'none',
-    stroke: 'marking',
-    strokeWidth: 2.1,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  // Cozy cream dipped front paw tip
-  {
-    kind: 'path',
-    d: 'M 64.6 86.2 C 63 90.8, 57 91, 55.8 87 C 58.2 85.4, 62.2 85.2, 64.6 86.2 Z',
-    fill: 'secondary',
-    skipInSilhouette: true,
-  },
-  // Outer leg curve (2.4u) starting low at y=74 + delicate inner crease (1.6u) starting at y=77
-  {
-    kind: 'path',
-    d: 'M 68.4 74.4 C 67.4 80.6, 65.6 87.2, 63.6 89.8 C 61 91.8, 56.2 91.2, 55.4 87.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 2.4,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 55.4 87.6 C 55.2 84, 55.8 80.2, 56.6 77.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.6,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  // Delicate 1.25u toe ticks
-  {
-    kind: 'path',
-    d: 'M 61.4 90.4 L 61 88.2 M 58.6 90.4 L 58.7 88.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.25,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
+const PAW_PAD_PINK = '#F1A6A1';
 
-// Discreet tucked lower haunch base keeping Tabby's clean pure rice-ball silhouette (ref #05!)
+function buildTabbyUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
+  // Tucked FLUSH inside Ref #05's plush pear flank (zero side teapot bulge!):
+  // Shoulder S = (30, 64.5) left / (70, 64.5) right -> Elbow E = (31.5, 74) / (68.5, 74)
+  const sx = 50 + side * 20;
+  const ex = 50 + side * 18.5;
+  const x = (dx: number) => +(sx + side * dx).toFixed(2);
+  const xe = (dx: number) => +(ex + side * dx).toFixed(2);
+
+  return [
+    // Seamless coat-colored rounded shoulder & elbow caps (`stroke: 'none'`) — invisible at rest, zero tear at -145°!
+    { kind: 'circle', cx: sx, cy: 64.5, r: 4.5, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(-3.8)} 65.4 L ${xe(-3.7)} 74.0 A 3.85 3.85 0 0 ${side > 0 ? 0 : 1} ${xe(3.85)} 74.0 L ${x(4.2)} 64.0 Z`,
+      fill: 'primary',
+      stroke: 'none',
+    },
+    { kind: 'circle', cx: ex, cy: 74, r: 3.85, fill: 'primary', stroke: 'none' },
+    // Clean outer arm contour tucked gently inside Tabby's orange flank (outlined cleanly when raised overhead!)
+    {
+      kind: 'path',
+      d: `M ${x(3.4)} 66.2 C ${x(4.0)} 69.0, ${xe(4.1)} 71.6, ${xe(3.85)} 74.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.2,
+      lineCap: 'round',
+    },
+    // Whisper-soft inner arm crease easing down along Tabby's plush cream tummy border
+    {
+      kind: 'path',
+      d: `M ${x(-3.5)} 68.4 C ${xe(-3.6)} 70.6, ${xe(-3.8)} 72.4, ${xe(-3.7)} 74.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.5,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+}
+
+function buildTabbyForearm(side: -1 | 1, gesture: PawGestureId): readonly RigShapeSpec[] {
+  // Elbow E = (31.5, 74) / (68.5, 74) -> Paw P = (34.8, 82.6) / (65.2, 82.6)
+  // Rests naturally along the lower cream tummy rim just like Ref #05!
+  const ex = 50 + side * 18.5;
+  const px = 50 + side * 15.2;
+  const x = (dx: number) => +(ex + side * dx).toFixed(2);
+  const xp = (dx: number) => +(px + side * dx).toFixed(2);
+
+  // Seamless rounded elbow cap + golden-ginger wrist segment shared across every gesture
+  const wristBase: RigShapeSpec[] = [
+    { kind: 'circle', cx: ex, cy: 74, r: 3.8, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(3.75)} 73.8 C ${x(3.7)} 77.2, ${xp(4.0)} 80.2, ${xp(3.3)} 82.4 L ${xp(-3.3)} 82.4 C ${xp(-4.0)} 80.0, ${x(-3.8)} 77.0, ${x(-3.7)} 73.8 Z`,
+      fill: 'primary',
+      stroke: 'none',
+    },
+    // Signature chestnut tabby wrist stripe
+    {
+      kind: 'path',
+      d: `M ${x(2.8)} 77.6 Q ${xp(0.4)} 78.2 ${xp(-2.4)} 77.5`,
+      fill: 'none',
+      stroke: 'marking',
+      strokeWidth: 2.0,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+    // Bold outer leg curve (2.35u) + light delicate inner tummy crease (1.55u) matching R3 Ref #05!
+    {
+      kind: 'path',
+      d: `M ${x(3.75)} 74.0 C ${x(3.8)} 77.0, ${xp(4.0)} 79.8, ${xp(3.6)} 81.4`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.35,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-3.65)} 74.6 C ${x(-3.8)} 77.2, ${xp(-3.9)} 79.8, ${xp(-3.5)} 81.4`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.55,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+
+  if (gesture === 'wave') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.8)} 80.4 C ${xp(-5.6)} 82.0, ${xp(-4.6)} 85.2, ${xp(-2.4)} 84.6 C ${xp(-1.6)} 86.4, ${xp(1.4)} 86.4, ${xp(2.2)} 84.6 C ${xp(4.4)} 85.4, ${xp(5.6)} 82.6, ${xp(3.8)} 80.4 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+        lineJoin: 'round',
+      },
+      { kind: 'ellipse', cx: px, cy: 82.6, rx: 2.1, ry: 1.45, fill: PAW_PAD_PINK, skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'fist') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.2)} 80.4 C ${xp(-5.4)} 82.0, ${xp(-4.6)} 85.6, ${xp(-1.6)} 85.8 L ${xp(2.2)} 85.8 C ${xp(4.8)} 85.6, ${xp(5.4)} 82.4, ${xp(3.8)} 80.2 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.4,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-3.6)} 82.0 C ${xp(-1.4)} 82.8, ${xp(0.4)} 82.4, ${xp(1.2)} 81.4 M ${xp(0.2)} 85.0 L ${xp(0.4)} 83.0 M ${xp(2.4)} 84.8 L ${xp(2.4)} 83.0`,
+        fill: 'none',
+        stroke: 'stroke',
+        strokeWidth: 1.3,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'clap') {
+    return [
+      ...wristBase,
+      {
+        kind: 'ellipse',
+        cx: xp(-0.5),
+        cy: 82.8,
+        rx: 4.5,
+        ry: 3.1,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+      },
+      { kind: 'ellipse', cx: xp(-0.5), cy: 83.0, rx: 2.2, ry: 1.4, fill: PAW_PAD_PINK, skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'cheek') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.0)} 80.4 C ${xp(-5.4)} 82.8, ${xp(-3.2)} 86.0, ${xp(0.4)} 85.8 C ${xp(3.8)} 85.6, ${xp(5.2)} 82.8, ${xp(3.6)} 80.4 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-1.6)} 85.0 L ${xp(-1.4)} 83.0 M ${xp(1.2)} 85.0 L ${xp(1.2)} 83.0`,
+        fill: 'none',
+        stroke: 'stroke',
+        strokeWidth: 1.25,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'point') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.8)} 80.4 C ${xp(-4.8)} 82.6, ${xp(-3.6)} 85.0, ${xp(-1.4)} 84.8 L ${xp(-1.0)} 88.6 C ${xp(-0.8)} 90.0, ${xp(1.4)} 90.0, ${xp(1.6)} 88.4 L ${xp(1.8)} 84.6 C ${xp(4.2)} 84.4, ${xp(4.8)} 82.2, ${xp(3.6)} 80.2 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-2.6)} 82.6 Q ${xp(-0.8)} 83.4 ${xp(0.8)} 82.8`,
+        fill: 'none',
+        stroke: 'stroke',
+        strokeWidth: 1.25,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'guard') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.2)} 80.4 L ${xp(-4.6)} 84.8 C ${xp(-4.4)} 86.6, ${xp(3.2)} 86.6, ${xp(3.8)} 84.6 L ${xp(4.2)} 80.4 Z`,
+        fill: 'secondary',
+        stroke: 'stroke',
+        strokeWidth: 2.3,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-1.8)} 85.6 L ${xp(-1.8)} 83.0 M ${xp(0.8)} 85.6 L ${xp(0.8)} 83.0`,
+        fill: 'none',
+        stroke: 'stroke',
+        strokeWidth: 1.25,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  // Default 'rest': cozy cream-dipped sitting kitty paw resting seamlessly along lower tummy (Ref #05!)
+  return [
+    ...wristBase,
+    {
+      kind: 'path',
+      d: `M ${xp(-3.8)} 80.4 C ${xp(-4.4)} 83.8, ${xp(-2.4)} 85.8, ${xp(0.2)} 85.8 C ${xp(2.8)} 85.8, ${xp(4.4)} 83.8, ${xp(3.6)} 80.4 Z`,
+      fill: 'secondary',
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-3.6)} 80.8 C ${xp(-4.2)} 83.8, ${xp(-2.2)} 85.8, ${xp(0.2)} 85.8 C ${xp(2.8)} 85.8, ${xp(4.4)} 83.8, ${xp(3.6)} 80.8`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.35,
+      lineCap: 'round',
+      lineJoin: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-1.4)} 85.2 L ${xp(-1.2)} 83.2 M ${xp(1.2)} 85.2 L ${xp(1.2)} 83.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.25,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+}
+
+const ARM_BACK = buildTabbyUpperArm(-1);
+const ARM_FRONT = buildTabbyUpperArm(1);
+const FOREARM_BACK = buildTabbyForearm(-1, 'rest');
+const FOREARM_FRONT = buildTabbyForearm(1, 'rest');
+
+const PAW_GESTURES_BACK: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildTabbyForearm(-1, 'wave'),
+  fist: buildTabbyForearm(-1, 'fist'),
+  clap: buildTabbyForearm(-1, 'clap'),
+  cheek: buildTabbyForearm(-1, 'cheek'),
+  point: buildTabbyForearm(-1, 'point'),
+  guard: buildTabbyForearm(-1, 'guard'),
+};
+
+const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildTabbyForearm(1, 'wave'),
+  fist: buildTabbyForearm(1, 'fist'),
+  clap: buildTabbyForearm(1, 'clap'),
+  cheek: buildTabbyForearm(1, 'cheek'),
+  point: buildTabbyForearm(1, 'point'),
+  guard: buildTabbyForearm(1, 'guard'),
+};
+
+// Real visible fuller grounded cream-dipped sitting/stepping kitty paws (echoes Ref #05 base + steps cleanly!)
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
-    cx: 35.5,
-    cy: 89.2,
-    rx: 4.5,
-    ry: 2.0,
+    cx: 38.2,
+    cy: 88.8,
+    rx: 7.4,
+    ry: 3.7,
+    fill: 'secondary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+  },
+  {
+    kind: 'path',
+    d: 'M 32.0 87.3 C 34.8 85.4, 41.6 85.4, 44.4 87.3 C 41.4 86.9, 35.0 86.9, 32.0 87.3 Z',
     fill: 'primary',
-    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 35.8 91.5 L 36.2 89.0 M 39.2 91.6 L 39.2 89.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
-    cx: 64.5,
-    cy: 89.2,
-    rx: 4.5,
-    ry: 2.0,
+    cx: 61.8,
+    cy: 88.8,
+    rx: 7.4,
+    ry: 3.7,
+    fill: 'secondary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+  },
+  {
+    kind: 'path',
+    d: 'M 68.0 87.3 C 65.2 85.4, 58.4 85.4, 55.6 87.3 C 58.6 86.9, 65.0 86.9, 68.0 87.3 Z',
     fill: 'primary',
-    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 64.2 91.5 L 63.8 89.0 M 60.8 91.6 L 60.8 89.2',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.25,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
@@ -570,6 +815,14 @@ export const ORANGE_TABBY: CharacterAppearanceDef = {
     earSwayDeg: 7,
     idleTiltDeg: 1.5,
   },
+  personality: {
+    tempoScale: 1.02,
+    squashElasticity: 1.06,
+    secondaryStiffness: 1.02,
+    secondaryDamping: 0.95,
+    idleQuirk: 'tabby_purr_twitch',
+    defaultAdditiveTilt: 0.6,
+  },
   palette: PALETTE,
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
@@ -577,13 +830,18 @@ export const ORANGE_TABBY: CharacterAppearanceDef = {
     ...MANNEQUIN.bones,
     earBack: { x: 33, y: 26 },
     earFront: { x: 67, y: 26 },
-    armBack: { x: 32, y: 68 },
-    armFront: { x: 68, y: 68 },
+    armBack: { x: 30, y: 64.5 },
+    forearmBack: { x: 31.5, y: 74 },
+    armFront: { x: 70, y: 64.5 },
+    forearmFront: { x: 68.5, y: 74 },
+    legBack: { x: 38.2, y: 87.5 },
+    legFront: { x: 61.8, y: 87.5 },
     tail: { x: 24, y: 78 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
     head: HEAD,
+    headBack: HEAD_BACK,
     markings: MARKINGS,
     earBack: EAR_BACK,
     earFront: EAR_FRONT,
@@ -591,7 +849,11 @@ export const ORANGE_TABBY: CharacterAppearanceDef = {
     tail: TAIL,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
+    forearmBack: FOREARM_BACK,
     armFront: ARM_FRONT,
+    forearmFront: FOREARM_FRONT,
+    pawGesturesBack: PAW_GESTURES_BACK,
+    pawGesturesFront: PAW_GESTURES_FRONT,
     legBack: LEG_BACK,
     legFront: LEG_FRONT,
   },

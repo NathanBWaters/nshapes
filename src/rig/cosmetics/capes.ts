@@ -260,8 +260,8 @@ export const CAPES: readonly CosmeticItemDef[] = [
         },
         { kind: 'circle', cx: -38, cy: -5, r: 2.3, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
         { kind: 'circle', cx: 38, cy: -5, r: 2.3, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
-        { kind: 'sparkle', cx: -43, cy: -13, r: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
-        { kind: 'sparkle', cx: 43, cy: -13, r: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: -43, cy: -13, r: 2.6, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 43, cy: -13, r: 2.6, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
       ]);
     },
   },
@@ -344,7 +344,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
             stroke: ink,
             strokeWidth: 1.8,
           },
-          // Stylized storybook rocket exhaust plume + warm radial glow core
+          // Stylized storybook rocket exhaust plume + inner radial honey core
           {
             kind: 'path',
             d: `M ${cx - 3.4} 20.6 C ${cx - 4.6} 24.4, ${cx - 1.8} 28.0, ${cx} 30.0 C ${cx + 1.8} 28.0, ${cx + 4.6} 24.4, ${cx + 3.4} 20.6 Z`,
@@ -354,7 +354,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
           },
           {
             kind: 'path',
-            d: `M ${cx - 1.8} 20.8 C ${cx - 2.2} 23.4, ${cx - 0.8} 25.8, ${cx} 27.0 C ${cx + 0.8} 25.8, ${cx + 2.2} 23.4, ${cx + 1.8} 20.8 Z`,
+            d: `M ${cx - 1.9} 20.8 C ${cx - 2.4} 23.6, ${cx - 0.9} 26.2, ${cx} 27.6 C ${cx + 0.9} 26.2, ${cx + 2.4} 23.6, ${cx + 1.9} 20.8 Z`,
             radialGradient: makePlushOrb(colors.accent, 0.4, 0.12),
             skipInSilhouette: true,
           },
@@ -439,8 +439,8 @@ export const CAPES: readonly CosmeticItemDef[] = [
         },
         { kind: 'path', d: 'M -21 -0.5 C -26 -7.5, -34 -12, -41 -9.5', fill: 'none', stroke: colors.accent, strokeWidth: 2.0, opacity: 0.85, skipInSilhouette: true },
         { kind: 'path', d: 'M 21 -0.5 C 26 -7.5, 34 -12, 41 -9.5', fill: 'none', stroke: colors.accent, strokeWidth: 2.0, opacity: 0.85, skipInSilhouette: true },
-        { kind: 'sparkle', cx: -44, cy: -14, r: 2.3, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
-        { kind: 'sparkle', cx: 44, cy: -14, r: 2.3, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: -44, cy: -14, r: 2.5, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 44, cy: -14, r: 2.5, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
       ]);
     },
   },

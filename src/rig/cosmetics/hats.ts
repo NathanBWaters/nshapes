@@ -2,6 +2,7 @@ import { computeHatFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mann
 import {
   CharacterSockets,
   CosmeticItemDef,
+  Point2D,
   RigRadialGradient,
   RigShapeSpec,
   RigToneGradient,
@@ -69,6 +70,20 @@ function castShadow(d: string, opacity = 0.22): RigShapeSpec {
     fill: MOCHI_INK,
     opacity,
     skipInSilhouette: true,
+  };
+}
+
+/** Converts a point in local hat authoring space `(lx, ly)` into 0..100 SVG coordinates. */
+function hatLocalToWorld(sockets: CharacterSockets, lx: number, ly: number): Point2D {
+  const fit = computeHatFit(sockets.hat);
+  const sx = lx * fit.scaleX;
+  const sy = ly * fit.scaleY;
+  const rad = (fit.angle * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return {
+    x: Math.round((fit.x + sx * c - sy * s) * 100) / 100,
+    y: Math.round((fit.y + sx * s + sy * c) * 100) / 100,
   };
 }
 
@@ -157,7 +172,6 @@ export const HATS: readonly CosmeticItemDef[] = [
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
-      const bladeSky = '#93C2DC';
       return hatGroup(sockets, [
         {
           kind: 'group',
@@ -217,27 +231,59 @@ export const HATS: readonly CosmeticItemDef[] = [
               stroke: ink,
               strokeWidth: 1.5,
             },
-            // Soft sky-blue propeller blades tilted playfully (cleanly inside card headroom!)
+            // Plump radial-gleam brass spinner cap stays rock-solid & spherical while blades spin!
+            {
+              kind: 'circle',
+              cx: 0,
+              cy: -12.9,
+              r: 1.95,
+              radialGradient: makePlushOrb(colors.accent, 0.34, 0.22),
+              stroke: ink,
+              strokeWidth: 1.6,
+            },
+            // Gentle matte cream sheen on left dome
+            { kind: 'rim', d: 'M -8.6 -3.8 C -7.0 -6.2, -4.6 -7.2, -3.2 -7.4', strokeWidth: 1.6, opacity: 0.58 },
+          ],
+        },
+      ], 0);
+    },
+    animatedMode: 'spin_propeller',
+    animatedAnchor: (sockets) => {
+      // Exact propeller hub (0, -12.4) mapped through translate(0.6 3.2) rotate(4°) into 0..100 SVG space
+      const rad = (4 * Math.PI) / 180;
+      const lx = 0.6 - -12.4 * Math.sin(rad);
+      const ly = 3.2 + -12.4 * Math.cos(rad);
+      return hatLocalToWorld(sockets, lx, ly);
+    },
+    renderAnimated: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      const bladeSky = '#93C2DC';
+      return hatGroup(sockets, [
+        {
+          kind: 'group',
+          transform: 'translate(0.6 3.2) rotate(4)',
+          children: [
+            // Soft sky-blue propeller blades spinning cleanly around hub anchor!
             {
               kind: 'group',
               transform: 'translate(0 -12.4) rotate(2)',
               children: [
                 {
                   kind: 'ellipse',
-                  cx: -7.4,
+                  cx: -7.6,
                   cy: 0,
-                  rx: 6.8,
-                  ry: 2.0,
+                  rx: 7.0,
+                  ry: 2.05,
                   gradient: makeTone(bladeSky, 0.26, 0.18),
                   stroke: ink,
                   strokeWidth: 2.0,
                 },
                 {
                   kind: 'ellipse',
-                  cx: 7.4,
+                  cx: 7.6,
                   cy: 0,
-                  rx: 6.8,
-                  ry: 2.0,
+                  rx: 7.0,
+                  ry: 2.05,
                   gradient: makeTone(bladeSky, 0.26, 0.18),
                   stroke: ink,
                   strokeWidth: 2.0,
@@ -245,30 +291,18 @@ export const HATS: readonly CosmeticItemDef[] = [
                 // Crisp cream sheen pills on both blades
                 {
                   kind: 'rim',
-                  d: 'M -11.0 -0.6 L -5.0 -0.6',
+                  d: 'M -11.2 -0.6 L -5.0 -0.6',
                   strokeWidth: 1.25,
                   opacity: 0.78,
                 },
                 {
                   kind: 'rim',
-                  d: 'M 4.4 -0.6 L 9.8 -0.6',
+                  d: 'M 4.4 -0.6 L 10.0 -0.6',
                   strokeWidth: 1.15,
                   opacity: 0.55,
                 },
-                // Plump radial-gleam brass spinner cap
-                {
-                  kind: 'circle',
-                  cx: 0,
-                  cy: -0.5,
-                  r: 1.9,
-                  radialGradient: makePlushOrb(colors.accent, 0.34, 0.22),
-                  stroke: ink,
-                  strokeWidth: 1.6,
-                },
               ],
             },
-            // Gentle matte cream sheen on left dome
-            { kind: 'rim', d: 'M -8.6 -3.8 C -7.0 -6.2, -4.6 -7.2, -3.2 -7.4', strokeWidth: 1.6, opacity: 0.58 },
           ],
         },
       ], 0);
@@ -1785,8 +1819,15 @@ export const HATS: readonly CosmeticItemDef[] = [
           opacity: 0.85,
           skipInSilhouette: true,
         },
-        { kind: 'sparkle', cx: -16.5, cy: -13.8, r: 2.5, fill: colors.accent, stroke: ink, strokeWidth: 1.1, skipInSilhouette: true },
-        { kind: 'sparkle', cx: 16.2, cy: -7.2, r: 2.0, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+      ], 0.8);
+    },
+    animatedMode: 'bob_float',
+    animatedAnchor: (sockets) => hatLocalToWorld(sockets, 0, -9.4),
+    renderAnimated: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return hatGroup(sockets, [
+        { kind: 'sparkle', cx: -16.5, cy: -13.8, r: 2.6, fill: colors.accent, stroke: ink, strokeWidth: 1.1, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 16.2, cy: -7.2, r: 2.1, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
       ], 0.8);
     },
   },

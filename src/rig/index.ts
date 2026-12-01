@@ -33,6 +33,10 @@ export * from './mannequin';
 export * from './emotions';
 export { RigFaceExpressions } from './expressions';
 export type { RigFaceExpressionsProps } from './expressions';
+export { FaceRig, FACE_BUF, FACE_BUF_LEN, makeNeutralFaceBuffer } from './FaceRig';
+export type { FaceRigProps } from './FaceRig';
+export { RigVfxLayer, VFX_CODE, makeEmptyVfxBuffer } from './RigVfxLayer';
+export type { RigVfxLayerProps } from './RigVfxLayer';
 export { SkeletalRigRenderer } from './SkeletalRigRenderer';
 
 export * from './characters';

@@ -213,8 +213,8 @@ export const PROPS: readonly CosmeticItemDef[] = [
           strokeWidth: SW,
         },
         { kind: 'circle', cx: 8.8, cy: -18.0, r: 2.0, radialGradient: makePlushOrb(colors.accent, 0.36, 0.2), stroke: ink, strokeWidth: SW_FINE },
-        { kind: 'sparkle', cx: 15.8, cy: -22.8, r: 2.4, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
-        { kind: 'sparkle', cx: 1.4, cy: -21.4, r: 2.0, fill: colors.accent, stroke: ink, strokeWidth: 0.9, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 15.8, cy: -22.8, r: 2.6, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+        { kind: 'sparkle', cx: 1.4, cy: -21.4, r: 2.1, fill: colors.accent, stroke: ink, strokeWidth: 0.9, skipInSilhouette: true },
       ]);
     },
   },
@@ -338,7 +338,7 @@ export const PROPS: readonly CosmeticItemDef[] = [
       return propGroup(sockets, [
         {
           kind: 'group',
-          transform: 'translate(2 -1.5) rotate(6)',
+          transform: 'translate(0 -1.5) rotate(6)',
           children: [
             { kind: 'path', d: 'M -6.2 -18.0 C -11.6 -17.8, -11.4 -10.6, -4.8 -10.4', fill: 'none', stroke: ink, strokeWidth: 4.0 },
             { kind: 'path', d: 'M -6.2 -18.0 C -11.6 -17.8, -11.4 -10.6, -4.8 -10.4', fill: 'none', stroke: colors.primary, strokeWidth: 1.9 },
@@ -356,7 +356,7 @@ export const PROPS: readonly CosmeticItemDef[] = [
             { kind: 'rect', x: -8.5, y: -22.2, width: 17.0, height: 2.4, rx: 1.1, fill: lighten(colors.primary, 0.22), stroke: ink, strokeWidth: 1.8 },
             { kind: 'rim', d: 'M -4.8 -18.2 C -4.6 -14.0, -3.4 -11.2, -2.0 -9.8', strokeWidth: 1.6, opacity: 0.6 },
             { kind: 'star', cx: 0, cy: -14.2, outer: 3.4, inner: 1.5, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: SW_FINE },
-            { kind: 'sparkle', cx: 8.6, cy: -23.8, r: 2.3, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+            { kind: 'sparkle', cx: 8.6, cy: -23.8, r: 2.5, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
           ],
         },
       ]);

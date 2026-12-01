@@ -1,17 +1,17 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
- * Sly Fox — Plump Woodland Mochi Rogue (Phase 3 R2 Critique Polish)
+ * Sly Fox — Plump Woodland Mochi Rogue (Phase 4 Articulated Studio Rig)
  *
- * Ref #01 dead-ringer polish:
- * - Cocoa ear-tip gradient restricted crisply to the top ~26% of each broad
- *   leaf ear (rich fox apricot across the lower 74%!).
- * - Lifted `^ ^` eyes (`y=40.2`) & cream brow pips (`y=33.4`) for sweeter,
- *   fuller white lower-cheek breathing room around the cozy `w` smile.
- * - Wider seated haunches (`x=22..78`) and lighter `1.6u` inner front-leg
- *   creases pushed slightly wider so the big fluffy 5-tuft cream chest ruff
- *   dominates the bare torso just like Ref #01!
+ * Preserves 100% of our 9.0/10 Ref #01 portrait likeness while upgrading full-body acting:
+ * - Broad leaf ears with top-28% feathered cocoa frost, wide 58u diamond-oval cheeks,
+ *   lifted `^ ^` eyes, oversized 4-tuft flame tail, and big fluffy 5-tuft cream chest ruff!
+ * - Volumetric `HEAD_BACK` for crisp 360° spins!
+ * - Seamless rounded shoulder-capped 2-segment gesturing arms with feathered apricot-to-cocoa
+ *   forearms + 6 Klei paw gestures (`wave`, `fist`, `clap`, `cheek`, `point`, `guard`),
+ *   with `sockets.handR` glued directly to the right cocoa paw tip!
+ * - Grounded cocoa-dipped hind paws (`LEG_BACK`/`LEG_FRONT`) for crisp stepping & kicks!
  */
 
 /* ========================================================================== */
@@ -112,9 +112,9 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
     height: 32,
   },
   handR: {
-    x: 79,
-    y: 72,
-    angle: 14,
+    x: 65.4,
+    y: 82.4,
+    angle: 12,
   },
   back: {
     x: 50,
@@ -147,6 +147,39 @@ const HEAD: readonly RigShapeSpec[] = [
     strokeWidth: MOCHI_STROKE.outer,
     lineCap: 'round',
     lineJoin: 'round',
+  },
+  {
+    kind: 'rim',
+    d: 'M 38.5 25.5 C 43 23.2, 48.8 22.6, 54.8 23.3',
+    strokeWidth: 2.0,
+    opacity: 0.42,
+  },
+];
+
+// Volumetric back-of-head silhouette for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+const HEAD_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 50 21.5 C 63.5 21.5, 72.2 29, 74.5 39.2 L 79.4 45.2 C 74.5 52.8, 63.2 58.2, 50 58.2 C 36.8 58.2, 25.5 52.8, 20.6 45.2 L 25.5 39.2 C 27.8 29, 36.5 21.5, 50 21.5 Z',
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.outer,
+    lineJoin: 'round',
+  },
+  // Subtle cream cheek-fluff wrap visible on outer cheek corners from behind
+  {
+    kind: 'path',
+    d: 'M 21.8 45.8 L 28.4 49.4 C 26 52.4, 24.4 50.6, 21.8 45.8 Z M 78.2 45.8 L 71.6 49.4 C 74 52.4, 75.6 50.6, 78.2 45.8 Z',
+    fill: 'secondary',
+    opacity: 0.72,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 31 52.6 C 39.5 57.4, 60.5 57.4, 69 52.6 C 60.5 55.6, 39.5 55.6, 31 52.6 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.34,
+    skipInSilhouette: true,
   },
   {
     kind: 'rim',
@@ -362,97 +395,280 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
   },
 ];
 
-// Slender open-rooted front legs pushed slightly wider with LIGHT 1.6u inner crease so big chest ruff shines!
-const ARM_BACK: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 30.2 64.5 C 30.2 72.5, 33 84.8, 36.4 89.8 C 38.6 91.6, 43 91.2, 43.8 87.5 C 44.2 82, 42.2 73.5, 39.5 67.2 Z',
-    gradient: PAW_FUR_GRADIENT,
-    stroke: 'none',
-  },
-  // Bold outer leg contour (2.4u) + light delicate inner leg crease (1.6u)
-  {
-    kind: 'path',
-    d: 'M 31.2 71.8 C 32.4 78.8, 34.4 87, 36.4 89.8 C 38.6 91.6, 43 91.2, 43.8 87.5',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 2.4,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 43.8 87.5 C 44 83.6, 43.4 78.8, 42.4 75.8',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.6,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 38.4 90.6 L 38.7 88.2 M 41.2 90.4 L 41.1 88.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.25,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
+/* -------------------------------------------------------------------------- */
+/* 7B. SEAMLESS ROUNDED-SHOULDER 2-SEGMENT ARMS + FEATHERED COCOA PAW GESTURES */
+/* -------------------------------------------------------------------------- */
 
-const ARM_FRONT: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 69.8 64.5 C 69.8 72.5, 67 84.8, 63.6 89.8 C 61.4 91.6, 57 91.2, 56.2 87.5 C 55.8 82, 57.8 73.5, 60.5 67.2 Z',
-    gradient: PAW_FUR_GRADIENT,
-    stroke: 'none',
-  },
-  // Bold outer leg contour (2.4u) + light delicate inner leg crease (1.6u)
-  {
-    kind: 'path',
-    d: 'M 68.8 71.8 C 67.6 78.8, 65.6 87, 63.6 89.8 C 61.4 91.6, 57 91.2, 56.2 87.5',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 2.4,
-    lineCap: 'round',
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 56.2 87.5 C 56 83.6, 56.6 78.8, 57.6 75.8',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.6,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 61.6 90.6 L 61.3 88.2 M 58.8 90.4 L 58.9 88.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.25,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-];
+const FOX_PAD_ROSE = '#D68D83';
+const COCOA_KNUCKLE = '#8A6754';
+
+function buildFoxUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
+  // Tucked FLUSH inside Ref #01's seated woodland fox flanks (zero side bulge!):
+  // Shoulder S = (30, 64.5) left / (70, 64.5) right -> Elbow E = (31.5, 74) / (68.5, 74)
+  const sx = 50 + side * 20;
+  const ex = 50 + side * 18.5;
+  const x = (dx: number) => +(sx + side * dx).toFixed(2);
+  const xe = (dx: number) => +(ex + side * dx).toFixed(2);
+
+  return [
+    // Seamless coat-colored rounded shoulder & elbow caps (`stroke: 'none'`) — invisible at rest, zero tear in motion!
+    { kind: 'circle', cx: sx, cy: 64.5, r: 4.3, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(-3.5)} 65.4 L ${xe(-3.5)} 74.0 A 3.7 3.7 0 0 ${side > 0 ? 0 : 1} ${xe(3.7)} 74.0 L ${x(4.0)} 64.0 Z`,
+      fill: 'primary',
+      stroke: 'none',
+    },
+    { kind: 'circle', cx: ex, cy: 74, r: 3.7, fill: 'primary', stroke: 'none' },
+    // Clean outer seated-leg flank line + delicate inner ruff crease (restores exact 9.0/10 R3 Ref #01 silhouette!)
+    {
+      kind: 'path',
+      d: `M ${x(3.3)} 66.4 C ${x(3.8)} 69.2, ${xe(3.9)} 71.8, ${xe(3.7)} 74.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.2,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-3.3)} 68.8 C ${xe(-3.4)} 70.8, ${xe(-3.6)} 72.4, ${xe(-3.5)} 74.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.5,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+}
+
+function buildFoxForearm(side: -1 | 1, gesture: PawGestureId): readonly RigShapeSpec[] {
+  // Elbow E = (31.5, 74) / (68.5, 74) -> Feathered cocoa paw P = (34.8, 82.8) / (65.2, 82.8)
+  const ex = 50 + side * 18.5;
+  const px = 50 + side * 15.2;
+  const x = (dx: number) => +(ex + side * dx).toFixed(2);
+  const xp = (dx: number) => +(px + side * dx).toFixed(2);
+
+  // Seamless rounded apricot elbow cap transitioning smoothly via PAW_FUR_GRADIENT into cocoa wrist!
+  const wristBase: RigShapeSpec[] = [
+    { kind: 'circle', cx: ex, cy: 74, r: 3.65, fill: 'primary', stroke: 'none' },
+    {
+      kind: 'path',
+      d: `M ${x(3.6)} 73.8 C ${x(3.6)} 77.2, ${xp(3.8)} 80.2, ${xp(3.2)} 82.6 L ${xp(-3.2)} 82.6 C ${xp(-3.8)} 80.0, ${x(-3.6)} 77.0, ${x(-3.5)} 73.8 Z`,
+      gradient: PAW_FUR_GRADIENT,
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(3.6)} 74.0 C ${x(3.65)} 77.0, ${xp(3.8)} 79.8, ${xp(3.4)} 81.6`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.35,
+      lineCap: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${x(-3.45)} 74.6 C ${x(-3.6)} 77.2, ${xp(-3.7)} 79.8, ${xp(-3.4)} 81.6`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 1.55,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+
+  if (gesture === 'wave') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.6)} 80.6 C ${xp(-5.4)} 82.2, ${xp(-4.4)} 85.4, ${xp(-2.2)} 84.8 C ${xp(-1.4)} 86.6, ${xp(1.4)} 86.6, ${xp(2.2)} 84.8 C ${xp(4.2)} 85.6, ${xp(5.4)} 82.8, ${xp(3.6)} 80.6 Z`,
+        gradient: HIND_PAW_GRADIENT,
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+        lineJoin: 'round',
+      },
+      { kind: 'ellipse', cx: px, cy: 82.8, rx: 1.9, ry: 1.35, fill: FOX_PAD_ROSE, skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'fist') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.0)} 80.6 C ${xp(-5.2)} 82.2, ${xp(-4.4)} 85.8, ${xp(-1.6)} 86.0 L ${xp(2.2)} 86.0 C ${xp(4.6)} 85.8, ${xp(5.2)} 82.6, ${xp(3.6)} 80.4 Z`,
+        gradient: HIND_PAW_GRADIENT,
+        stroke: 'stroke',
+        strokeWidth: 2.35,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-3.2)} 82.4 C ${xp(-1.2)} 83.1, ${xp(0.4)} 82.8, ${xp(1.2)} 81.8 M ${xp(0.2)} 85.2 L ${xp(0.4)} 83.4 M ${xp(2.2)} 85.0 L ${xp(2.2)} 83.4`,
+        fill: 'none',
+        stroke: COCOA_KNUCKLE,
+        strokeWidth: 1.25,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'clap') {
+    return [
+      ...wristBase,
+      {
+        kind: 'ellipse',
+        cx: xp(-0.4),
+        cy: 83.0,
+        rx: 4.3,
+        ry: 3.0,
+        gradient: HIND_PAW_GRADIENT,
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+      },
+      { kind: 'ellipse', cx: xp(-0.4), cy: 83.2, rx: 2.0, ry: 1.35, fill: FOX_PAD_ROSE, skipInSilhouette: true },
+    ];
+  }
+
+  if (gesture === 'cheek') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.8)} 80.6 C ${xp(-5.2)} 83.0, ${xp(-3.0)} 86.2, ${xp(0.4)} 86.0 C ${xp(3.6)} 85.8, ${xp(5.0)} 83.0, ${xp(3.4)} 80.6 Z`,
+        gradient: HIND_PAW_GRADIENT,
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-1.4)} 85.2 L ${xp(-1.2)} 83.4 M ${xp(1.2)} 85.2 L ${xp(1.2)} 83.4`,
+        fill: 'none',
+        stroke: COCOA_KNUCKLE,
+        strokeWidth: 1.2,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'point') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-3.6)} 80.6 C ${xp(-4.6)} 82.8, ${xp(-3.4)} 85.2, ${xp(-1.2)} 85.0 L ${xp(-0.9)} 89.0 C ${xp(-0.7)} 90.4, ${xp(1.3)} 90.4, ${xp(1.5)} 88.8 L ${xp(1.7)} 84.8 C ${xp(4.0)} 84.6, ${xp(4.6)} 82.4, ${xp(3.4)} 80.4 Z`,
+        gradient: HIND_PAW_GRADIENT,
+        stroke: 'stroke',
+        strokeWidth: 2.2,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-2.4)} 82.8 Q ${xp(-0.6)} 83.6 ${xp(0.8)} 83.0`,
+        fill: 'none',
+        stroke: COCOA_KNUCKLE,
+        strokeWidth: 1.2,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  if (gesture === 'guard') {
+    return [
+      ...wristBase,
+      {
+        kind: 'path',
+        d: `M ${xp(-4.0)} 80.6 L ${xp(-4.4)} 85.0 C ${xp(-4.2)} 86.8, ${xp(3.0)} 86.8, ${xp(3.6)} 84.8 L ${xp(4.0)} 80.6 Z`,
+        gradient: HIND_PAW_GRADIENT,
+        stroke: 'stroke',
+        strokeWidth: 2.3,
+        lineJoin: 'round',
+      },
+      {
+        kind: 'path',
+        d: `M ${xp(-1.6)} 85.6 L ${xp(-1.6)} 83.4 M ${xp(0.8)} 85.6 L ${xp(0.8)} 83.4`,
+        fill: 'none',
+        stroke: COCOA_KNUCKLE,
+        strokeWidth: 1.2,
+        lineCap: 'round',
+        skipInSilhouette: true,
+      },
+    ];
+  }
+
+  // Default 'rest': graceful seated feathered cocoa-dipped fox paw resting neatly beside big chest ruff (Ref #01!)
+  return [
+    ...wristBase,
+    {
+      kind: 'path',
+      d: `M ${xp(-3.6)} 80.6 C ${xp(-4.2)} 84.4, ${xp(-2.2)} 87.2, ${xp(0.2)} 87.2 C ${xp(2.6)} 87.2, ${xp(4.2)} 84.4, ${xp(3.4)} 80.6 Z`,
+      gradient: HIND_PAW_GRADIENT,
+      stroke: 'none',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-3.5)} 81.2 C ${xp(-4.0)} 84.4, ${xp(-2.2)} 87.2, ${xp(0.2)} 87.2 C ${xp(2.6)} 87.2, ${xp(4.2)} 84.4, ${xp(3.4)} 81.2`,
+      fill: 'none',
+      stroke: 'stroke',
+      strokeWidth: 2.35,
+      lineCap: 'round',
+      lineJoin: 'round',
+    },
+    {
+      kind: 'path',
+      d: `M ${xp(-1.3)} 86.6 L ${xp(-1.1)} 84.4 M ${xp(1.1)} 86.6 L ${xp(1.1)} 84.4`,
+      fill: 'none',
+      stroke: COCOA_KNUCKLE,
+      strokeWidth: 1.2,
+      lineCap: 'round',
+      skipInSilhouette: true,
+    },
+  ];
+}
+
+const ARM_BACK = buildFoxUpperArm(-1);
+const ARM_FRONT = buildFoxUpperArm(1);
+const FOREARM_BACK = buildFoxForearm(-1, 'rest');
+const FOREARM_FRONT = buildFoxForearm(1, 'rest');
+
+const PAW_GESTURES_BACK: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildFoxForearm(-1, 'wave'),
+  fist: buildFoxForearm(-1, 'fist'),
+  clap: buildFoxForearm(-1, 'clap'),
+  cheek: buildFoxForearm(-1, 'cheek'),
+  point: buildFoxForearm(-1, 'point'),
+  guard: buildFoxForearm(-1, 'guard'),
+};
+
+const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>> = {
+  wave: buildFoxForearm(1, 'wave'),
+  fist: buildFoxForearm(1, 'fist'),
+  clap: buildFoxForearm(1, 'clap'),
+  cheek: buildFoxForearm(1, 'cheek'),
+  point: buildFoxForearm(1, 'point'),
+  guard: buildFoxForearm(1, 'guard'),
+};
 
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
-    cx: 28.8,
+    cx: 29.2,
     cy: 88.6,
-    rx: 6.2,
-    ry: 3.1,
+    rx: 6.3,
+    ry: 3.2,
     gradient: HIND_PAW_GRADIENT,
     stroke: 'stroke',
     strokeWidth: 2.5,
   },
   {
     kind: 'path',
-    d: 'M 26.2 89.8 L 26.8 87.8 M 29 90.2 L 29.2 88',
+    d: 'M 26.6 90.0 L 27.2 88.0 M 29.4 90.4 L 29.6 88.2',
     fill: 'none',
-    stroke: 'stroke',
+    stroke: COCOA_KNUCKLE,
     strokeWidth: 1.25,
     lineCap: 'round',
     skipInSilhouette: true,
@@ -462,19 +678,19 @@ const LEG_BACK: readonly RigShapeSpec[] = [
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
-    cx: 71.2,
+    cx: 70.8,
     cy: 88.6,
-    rx: 6.2,
-    ry: 3.1,
+    rx: 6.3,
+    ry: 3.2,
     gradient: HIND_PAW_GRADIENT,
     stroke: 'stroke',
     strokeWidth: 2.5,
   },
   {
     kind: 'path',
-    d: 'M 73.8 89.8 L 73.2 87.8 M 71 90.2 L 70.8 88',
+    d: 'M 73.4 90.0 L 72.8 88.0 M 70.6 90.4 L 70.4 88.2',
     fill: 'none',
-    stroke: 'stroke',
+    stroke: COCOA_KNUCKLE,
     strokeWidth: 1.25,
     lineCap: 'round',
     skipInSilhouette: true,
@@ -501,6 +717,14 @@ export const SLY_FOX: CharacterAppearanceDef = {
     earSwayDeg: 9,
     idleTiltDeg: 2.2,
   },
+  personality: {
+    tempoScale: 1.15,
+    squashElasticity: 1.02,
+    secondaryStiffness: 1.2,
+    secondaryDamping: 0.9,
+    idleQuirk: 'fox_alert_flick',
+    defaultAdditiveTilt: 2.2,
+  },
   palette: PALETTE,
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
@@ -508,13 +732,18 @@ export const SLY_FOX: CharacterAppearanceDef = {
     ...MANNEQUIN.bones,
     earBack: { x: 33, y: 26 },
     earFront: { x: 67, y: 26 },
-    armBack: { x: 31, y: 65 },
-    armFront: { x: 69, y: 65 },
+    armBack: { x: 30, y: 64.5 },
+    forearmBack: { x: 31.5, y: 74 },
+    armFront: { x: 70, y: 64.5 },
+    forearmFront: { x: 68.5, y: 74 },
+    legBack: { x: 29.2, y: 87.5 },
+    legFront: { x: 70.8, y: 87.5 },
     tail: { x: 71, y: 78 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
     head: HEAD,
+    headBack: HEAD_BACK,
     markings: MARKINGS,
     earBack: EAR_BACK,
     earFront: EAR_FRONT,
@@ -522,7 +751,11 @@ export const SLY_FOX: CharacterAppearanceDef = {
     tail: TAIL,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
+    forearmBack: FOREARM_BACK,
     armFront: ARM_FRONT,
+    forearmFront: FOREARM_FRONT,
+    pawGesturesBack: PAW_GESTURES_BACK,
+    pawGesturesFront: PAW_GESTURES_FRONT,
     legBack: LEG_BACK,
     legFront: LEG_FRONT,
   },
