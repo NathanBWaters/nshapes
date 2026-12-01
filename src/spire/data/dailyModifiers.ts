@@ -59,8 +59,8 @@ export const dailyMutatorModifiers = (id?: SummitDailyMutatorId | null): DailyMu
     case 'catalyst_surge':
       return {
         ...DEFAULT_MODS,
-        extraEvolutionDurationMs: 4000,
-        extraEvolutionChargeBonus: 1,
+        extraEvolutionDurationMs: 6000,
+        extraEvolutionChargeBonus: 0,
       };
     case 'double_elites':
       return {

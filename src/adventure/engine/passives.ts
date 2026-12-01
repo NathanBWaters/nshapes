@@ -176,7 +176,7 @@ const grantBonusCards = (d: Draft, n: number, kind: 'power' | 'gold' | 'holo', s
         ? { ...c, bonusMoney: BASE_RULES.coinCardValue }
         : { ...c, holo: true }
   );
-  if (kind === 'holo' && chosen.length > 0) bumpSynergy(d, 'holo', chosen.length);
+  if (kind === 'holo' && chosen.length > 0) syncLiveSynergy(d);
   return chosen;
 };
 

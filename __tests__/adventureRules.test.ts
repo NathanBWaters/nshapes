@@ -801,7 +801,7 @@ describe('Wave 2 rule verbs & conditions', () => {
     expect(hpBefore - hintedRun.foeHp).toBe(6 + 4 + 3 + 10);
   });
 
-  it('executes repairGlass, feedChest, advanceTricks, stampAlbum, addMagnet, chargeEvolution, and scaled xp', () => {
+  it('executes repairGlass, feedChest, advanceTricks, stampAlbum, addMagnet, scaled xp, and enforces chargeEvolution as a no-op', () => {
     let s = withWeapons(
       base(),
       relic(
@@ -842,7 +842,7 @@ describe('Wave 2 rule verbs & conditions', () => {
       expect(after.board.find(c => (c.frozen ?? 0) > 0)?.frozen).toBe(iceBefore - 1);
     }
 
-    // xp with per: 'evolution' & chargeEvolution
+    // xp with per: 'evolution' works, while external chargeEvolution is strictly a no-op
     const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
     const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
     let s2 = startFight({
@@ -873,7 +873,8 @@ describe('Wave 2 rule verbs & conditions', () => {
     const after2 = miss(s2);
     expect(after2.xp - xpBefore).toBe(5);
     const fsAfter = after2.weaponEvolutions.find(t => t.weaponId === 'flint-spark')!;
-    expect(fsAfter.progress > fsBefore || fsAfter.phase === 'active').toBe(true);
+    expect(fsAfter.progress).toBe(fsBefore);
+    expect(fsAfter.phase).toBe('charging');
   });
 });
 

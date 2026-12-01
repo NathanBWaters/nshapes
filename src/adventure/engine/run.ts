@@ -557,9 +557,9 @@ const applyMatch = (
     } else {
       d.cleanStreak = 0;
     }
-    syncLiveSynergy(d);
   }
-  if (holoInSet > 0) bumpSynergy(d, 'holo', holoInSet);
+  if (holoInSet > 0) d.fightMetrics.holoCards += holoInSet;
+  syncLiveSynergy(d);
   if (explicitMarkedInSet > 0) bumpSynergy(d, 'marks', explicitMarkedInSet);
   if (rainbow) bumpSynergy(d, 'prism', 2);
   else if (!graceUsed && diffCount >= 4) bumpSynergy(d, 'prism', 1);
@@ -1078,7 +1078,6 @@ const applyMatch = (
   d.bonusCardsMatched += bonusCards;
   d.fightMetrics.powerCards += powerCards;
   d.fightMetrics.goldCards += goldCards;
-  d.fightMetrics.holoCards += holoInSet;
   d.fightMetrics.bonusCardsMatched += bonusCards;
 
   if (graceUsed) {
@@ -1174,7 +1173,6 @@ const applyMatch = (
           d.burnMults = nextMults;
         }
         d.board = d.board.map(c => (ignitedIds.has(c.id) ? { ...c, onFire: true, fireStartTime: stamp } : c));
-        bumpSynergy(d, 'burn', ignited.length);
         emit(d, 'fire', ignited.length, undefined, { slots: slotsOf(d, [...ignitedIds]) });
       }
     }
@@ -1729,13 +1727,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   };
 
   const d = begin(state, HOOKS);
-  d.weaponEvolutions = initWeaponEvolutions(
-    d.weapons,
-    d.equippedEvolutions,
-    d.unlockedWeaponEvolutions,
-    d.synergy,
-    d.features.has('evolutions')
-  );
   refreshSources(d);
   initPassives(d);
   const varied = deckCopies(level) > 1;
@@ -1763,6 +1754,15 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   enqueue(d, 'fightStart');
   enqueue(d, 'waveStart');
   drain(d);
+  // Initialize per-weapon evolution trackers AFTER opening setup/fightStart/waveStart drain
+  // so Turn-0 starting links, board growth, or graces never auto-progress or auto-ignite evolutions.
+  d.weaponEvolutions = initWeaponEvolutions(
+    d.weapons,
+    d.equippedEvolutions,
+    d.unlockedWeaponEvolutions,
+    d.synergy,
+    d.features.has('evolutions')
+  );
   syncGear(d);
   syncStats(d);
   recordFightStart(d);
@@ -2071,6 +2071,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         ensureBoardHasSet(d, fixed, chosenIndices, { skipFoeDrawEffects: true });
         d.board = fixed;
       }
+      syncLiveSynergy(d);
 
       if (isTimed) d.sacrificeCooldownMs = SACRIFICE_COOLDOWN_MS;
       d.sacrificeUsedThisWave = true;
@@ -2130,6 +2131,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         return finish(d, state);
       }
       refill(d, indices);
+      syncLiveSynergy(d);
       if (d.growthMemo.plantSet) {
         d.growthMemo = { ...d.growthMemo, plantSet: false };
         plantSet(d, indices);
@@ -2425,6 +2427,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.synergy = freshSyn;
       d.synergyPeak = { ...freshSyn };
       d.fightMetrics = createInitialFightMetrics(d.board.length);
+      syncLiveSynergy(d);
       d.weaponEvolutions = initWeaponEvolutions(
         d.weapons,
         d.equippedEvolutions,
@@ -2495,7 +2498,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
             : p.spec.attackName;
           emit(d, perfect ? 'perfect_parry' : 'parry', mult, label);
           enqueue(d, 'parry', undefined, undefined, { perfect });
-          if (perfect) chargeWeaponEvolutions(d, 'all', 1);
           drain(d);
         } else {
           const phaseChanged = sync.phase !== p.phase;

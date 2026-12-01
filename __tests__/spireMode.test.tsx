@@ -2498,8 +2498,33 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     expect(formatSpireEventOutcomeText('bounty_camp', 'Sharpened form! +2 flat damage on every Set.')).toBe(
       'Sharpened form! +4 base damage on every Set.'
     );
-    expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +1 evolution progress tick & +3s evolution duration!')).toContain(
-      '1 step closer to waking up'
+    expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +5s evolution duration!')).toContain(
+      'Weapon Evolutions last +5s longer!'
     );
+
+    // 7. All 3 Starfall Summit evolution-boon events extend duration (+5s/+6s/+5s) with ZERO extraEvolutionChargeBonus
+    const evoEventCases: [string, string, number][] = [
+      ['wandering_alchemist', 'catalyst', 5000],
+      ['ancient_library', 'fusion', 6000],
+      ['starlight_forge', 'attune_cairn', 5000],
+    ];
+    for (const [eventId, optionId, expectedMs] of evoEventCases) {
+      let evRun = createSpireRun('Orange Tabby', 0, 5150);
+      const evNode = evRun.map.nodes.find(n => n.kind === 'event')!;
+      evRun = selectSpireNode(
+        {
+          ...evRun,
+          map: {
+            ...evRun.map,
+            nodes: evRun.map.nodes.map(n => (n.id === evNode.id ? { ...n, row: 0, eventId } : n)),
+          },
+        },
+        evNode.id
+      );
+      const durBefore = evRun.extraEvolutionDurationMs;
+      const afterEv = chooseEventOption(evRun, optionId);
+      expect(afterEv.extraEvolutionDurationMs).toBe(durBefore + expectedMs);
+      expect(afterEv.extraEvolutionChargeBonus).toBe(0);
+    }
   });
 });

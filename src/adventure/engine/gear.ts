@@ -38,7 +38,7 @@ import type { FightLogMathItem, GearState } from '../types';
 import type { TrickKind } from '../rules/types';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
-import { bumpSynergy, dealDamage, emit, enqueue, foeMultiplier, GRID_COLS, hurt, mods, notifyEvoEvent, recycle, signalGrowth, touchable, updateCards, type Draft } from './fight';
+import { bumpSynergy, dealDamage, emit, enqueue, foeMultiplier, GRID_COLS, hurt, mods, notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards, type Draft } from './fight';
 import { allSets, differingAttributes, hasAnySet, isSelectable } from './sets';
 
 /** Traits the Collector's Album has a page for (background is a board dressing, not a page) */
@@ -446,7 +446,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
     const { frozen: _f, locked: _l, ...rest } = c;
     return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + Math.round(m.frozenDamage ?? 0) };
   });
-  if (thawedCount > 0) bumpSynergy(d, 'holo', thawedCount);
+  if (thawedCount > 0) syncLiveSynergy(d);
   g.mirrorMemory = [g.lastSetSlots, ...g.mirrorMemory].filter(slots => slots.length > 0).slice(0, 3);
   g.lastSetSlots = set.slots;
   // Glass Sword: if shattered, landing a Rainbow Set or 3 consecutive clean Sets reforges it!
@@ -509,7 +509,7 @@ export const tickGear = (d: Draft) => {
         : rest;
     });
     bumpSynergy(d, 'hazards', due.length);
-    if (m.fogHolo) bumpSynergy(d, 'holo', due.length);
+    if (m.fogHolo) syncLiveSynergy(d);
     emit(d, 'rule', due.length, 'The fog lifts', { slots: due });
     paid(d, 'fog');
   }
@@ -739,7 +739,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
     });
     if (liftedFog.length) {
       bumpSynergy(d, 'hazards', liftedFog.length);
-      if (m.fogHolo) bumpSynergy(d, 'holo', liftedFog.length);
+      if (m.fogHolo) syncLiveSynergy(d);
       emit(d, 'rule', liftedFog.length, 'The fog lifts', { slots: liftedFog });
       paid(d, 'fog');
     }
@@ -787,7 +787,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
       const { frozen: _f, locked: _l, ...rest } = c;
       return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + Math.round(m.frozenDamage ?? 0) };
     });
-    if (thawed > 0) bumpSynergy(d, 'holo', thawed);
+    if (thawed > 0) syncLiveSynergy(d);
   }
 
   // 5. Rust: age rusting cards toward golden transformation

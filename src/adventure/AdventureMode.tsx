@@ -836,7 +836,10 @@ const AdventureMode: React.FC<Props> = ({
         }
         onRematchRival={
           screen.socialResult?.rival && onChallengeEntry
-            ? () => onChallengeEntry(screen.socialResult!.rival!.entry)
+            ? () => {
+                commitAdventureFight('results_rematch');
+                onChallengeEntry(screen.socialResult!.rival!.entry);
+              }
             : undefined
         }
         onRetry={() => { commitAdventureFight('results_retry'); startRun(level, { isRetry: true }); }}
@@ -1019,6 +1022,7 @@ const AdventureMode: React.FC<Props> = ({
             setSave(s => equipWeaponEvolution(s, weaponId, evoId));
           },
           onOpenArmory: () => {
+            commitAdventureFight('unlock_armory');
             let returnLevelId: string | undefined;
             if (screen.kind === 'results') {
               const lvl = getLevel(screen.levelId);
@@ -1038,6 +1042,7 @@ const AdventureMode: React.FC<Props> = ({
             onOpenFeature={feature => {
               const open = CAMPAIGN_FEATURES[feature].open;
               if (open) {
+                commitAdventureFight('unlock_feature');
                 let returnLevelId: string | undefined;
                 if (screen.kind === 'results') {
                   const lvl = getLevel(screen.levelId);
@@ -1047,8 +1052,16 @@ const AdventureMode: React.FC<Props> = ({
                 setScreen(screenFor(open.destination, returnLevelId));
               }
             }}
-            onShowPath={id => setScreen({ kind: 'map', highlight: id })}
-            onOpenSummit={onOpenSummit ? () => { clearPendingTimers(); music.stop(); onOpenSummit(); } : undefined}
+            onShowPath={id => {
+              commitAdventureFight('unlock_path');
+              setScreen({ kind: 'map', highlight: id });
+            }}
+            onOpenSummit={onOpenSummit ? () => {
+              commitAdventureFight('unlock_summit');
+              clearPendingTimers();
+              music.stop();
+              onOpenSummit();
+            } : undefined}
             onDone={() => {
               const openEndingNext = overlay.kind === 'unlocks' && Boolean(overlay.pendingEnding);
               setUnlocksRevealed(true);
@@ -1079,6 +1092,7 @@ const AdventureMode: React.FC<Props> = ({
           setOverlay({ kind: 'none' });
         }}
         onOpenSummit={onOpenSummit ? () => {
+          commitAdventureFight('ending_summit');
           setSave(markEndingSeen);
           clearPendingTimers();
           music.stop();

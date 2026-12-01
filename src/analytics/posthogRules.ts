@@ -53,6 +53,8 @@ export interface PostHogFilterOptions {
   minVersionOverride?: string | null;
   /** Exclude `practice === true` and `outcome === 'practice'` (default `true`). */
   excludePractice?: boolean;
+  /** Exclude Friendly Tailwind loss-streak relief runs (`tailwindActive === true`, default `true`). */
+  excludeTailwind?: boolean;
   /** Exclude fights tagged with `'bug_in_game'` (default `true`). */
   excludeBugTagged?: boolean;
   /** Minimum Sets matched for non-trivial engagement (default `3`). */
@@ -87,6 +89,7 @@ export interface PostHogAuditLedger {
   droppedByEnv: number;
   droppedByMode: number;
   droppedByPractice: number;
+  droppedByTailwind?: number;
   droppedByE2eBot: number;
   droppedByBug: number;
   droppedByShort: number;
@@ -108,6 +111,8 @@ export interface ValidatedFightRecord {
   world: number;
   boss: boolean;
   practice: boolean;
+  tailwindActive: boolean;
+  cauldronWager: number;
   spireAct: number | null;
   spireFloor: number | null;
   spireAscension: number | null;
@@ -352,6 +357,7 @@ export const filterFightEvents = (
   const includeDev = options.includeDev ?? false;
   const soloTester = options.soloTester ?? false;
   const excludePractice = options.excludePractice ?? true;
+  const excludeTailwind = options.excludeTailwind ?? true;
   const excludeBugTagged = options.excludeBugTagged ?? true;
   const minSets = options.minSets ?? 3;
   const minDurationMs = options.minDurationMs ?? 10_000;
@@ -368,6 +374,7 @@ export const filterFightEvents = (
     droppedByEnv: 0,
     droppedByMode: 0,
     droppedByPractice: 0,
+    droppedByTailwind: 0,
     droppedByE2eBot: 0,
     droppedByBug: 0,
     droppedByShort: 0,
@@ -443,6 +450,8 @@ export const filterFightEvents = (
     const env = typeof p.env === 'string' && p.env.trim() !== '' ? p.env.trim().toLowerCase() : 'unknown';
     const outcome = normalizeOutcome(p.outcome);
     const practice = asBool(p.practice) || outcome === 'practice';
+    const tailwindActive = asBool(p.tailwindActive ?? p.tailwind_active);
+    const cauldronWager = Math.max(0, Math.round(asNum(p.cauldronWager ?? p.cauldron_wager, 0)));
 
     const funRaw = p.fun_rating ?? p.funRating;
     const funRating: 'up' | 'down' | null = funRaw === 'up' || funRaw === 'down' ? funRaw : null;
@@ -480,6 +489,8 @@ export const filterFightEvents = (
       world: asNum(p.world, meta?.world ?? (Number(levelId.split('-')[0]) || 0)),
       boss: asBool(p.boss) || (meta?.boss ?? false),
       practice,
+      tailwindActive,
+      cauldronWager,
       spireAct: asOptNum(p.spire_act ?? p.spireAct),
       spireFloor: asOptNum(p.spire_floor ?? p.spireFloor),
       spireAscension: asOptNum(p.spire_ascension ?? p.spireAscension),
@@ -554,6 +565,10 @@ export const filterFightEvents = (
       audit.droppedByPractice += 1;
       continue;
     }
+    if (excludeTailwind && r.tailwindActive) {
+      audit.droppedByTailwind = (audit.droppedByTailwind ?? 0) + 1;
+      continue;
+    }
     if (soloTester && includeDev && isLikelyE2eBotFight(r)) {
       audit.droppedByE2eBot += 1;
       continue;
@@ -566,7 +581,7 @@ export const filterFightEvents = (
       audit.droppedByBug += 1;
       continue;
     }
-    if (r.sets < minSets || r.durationMs < minDurationMs) {
+    if (r.outcome !== 'won' && (r.sets < minSets || r.durationMs < minDurationMs)) {
       audit.droppedByShort += 1;
       continue;
     }
@@ -598,7 +613,8 @@ const stratumKeyOf = (r: ValidatedFightRecord): string => {
     const ascBucket = r.spireAscension !== null ? Math.min(3, Math.floor(r.spireAscension / 2)) : 0;
     return `spire:${act}:${node}:a${ascBucket}:${eraKey}`;
   }
-  return `${r.mode}:${r.levelId}:${eraKey}`;
+  const wagerSuffix = r.cauldronWager > 0 ? `:w${r.cauldronWager}` : '';
+  return `${r.mode}:${r.levelId}${wagerSuffix}:${eraKey}`;
 };
 
 const fallbackStratumKeyOf = (r: ValidatedFightRecord): string => {
@@ -1283,6 +1299,7 @@ export interface HogqlBalanceHygieneOptions {
   mode?: FightModeFilter | 'all';
   includeDev?: boolean;
   excludePractice?: boolean;
+  excludeTailwind?: boolean;
   excludeBugTagged?: boolean;
   minSets?: number;
   minDurationMs?: number;
@@ -1302,6 +1319,7 @@ export const buildHogqlBalanceHygieneWhere = (opts: HogqlBalanceHygieneOptions =
     getMinValidVersion('all', undefined, mode === 'all' ? undefined : mode);
   const includeDev = opts.includeDev ?? false;
   const excludePractice = opts.excludePractice ?? true;
+  const excludeTailwind = opts.excludeTailwind ?? true;
   const excludeBugTagged = opts.excludeBugTagged ?? true;
   const minSets = opts.minSets ?? 3;
   const minDurationMs = opts.minDurationMs ?? 10_000;
@@ -1324,14 +1342,25 @@ export const buildHogqlBalanceHygieneWhere = (opts: HogqlBalanceHygieneOptions =
     clauses.push(`lower(coalesce(toString(properties.practice), 'false')) NOT IN ('true', '1')`);
     clauses.push(`coalesce(toString(properties.outcome), '') != 'practice'`);
   }
+  if (excludeTailwind) {
+    clauses.push(
+      `lower(coalesce(toString(properties.tailwindActive), toString(properties.tailwind_active), 'false')) NOT IN ('true', '1')`
+    );
+  }
   if (excludeBugTagged) {
     clauses.push(`NOT has(JSONExtractArrayRaw(coalesce(toString(properties.fun_tags), '[]')), '"bug_in_game"')`);
   }
-  if (minSets > 0) {
-    clauses.push(`toIntOrZero(toString(properties.sets)) >= ${Math.floor(minSets)}`);
-  }
-  if (minDurationMs > 0) {
-    clauses.push(`toFloat64OrZero(toString(properties.duration_ms)) >= ${Math.floor(minDurationMs)}`);
+  if (minSets > 0 || minDurationMs > 0) {
+    const shortParts: string[] = [];
+    if (minSets > 0) {
+      shortParts.push(`toIntOrZero(toString(properties.sets)) >= ${Math.floor(minSets)}`);
+    }
+    if (minDurationMs > 0) {
+      shortParts.push(`toFloat64OrZero(toString(properties.duration_ms)) >= ${Math.floor(minDurationMs)}`);
+    }
+    clauses.push(
+      `(coalesce(toString(properties.outcome), '') = 'won' OR (${shortParts.join(' AND ')}))`
+    );
   }
   if (excludeTutorial11 && (mode === 'adventure' || mode === 'all')) {
     clauses.push(`coalesce(toString(properties.level_id), '') != '1-1'`);

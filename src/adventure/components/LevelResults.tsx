@@ -879,7 +879,7 @@ const LevelResults: React.FC<Props> = ({
           <Btn testID="results-camp" small label="Camp" variant="secondary" icon="lorc/campfire" onPress={() => onCamp()} style={{ flex: 1 }} />
         </View>
       </View>
-      {replayOpen && <FightReplay run={run} visible onClose={() => setReplayOpen(false)} />}
+      {replayOpen && <FightReplay run={run} save={result.save} visible onClose={() => setReplayOpen(false)} />}
     </View>
   );
 };

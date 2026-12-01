@@ -16,6 +16,7 @@
 import type { IconName } from '@/components/Icon';
 import type { Card, CharacterName, Weapon } from '@/types';
 import type { FightReplayData } from '../history';
+import { resolveRunReliefOptions } from '../data/relief';
 import type { AdventureSave, FightLogEntry, LevelDef, RunEvent, RunState, SetFollowUpItem, SetIgnition } from '../types';
 import { createRun, runReducer, type RunAction } from './run';
 
@@ -182,7 +183,8 @@ export class FightRecorder {
 
 /** Play a recording again from the start. Returns the final state. */
 export const replayFight = (level: LevelDef, save: AdventureSave, rec: FightRecording): RunState => {
-  let s = createRun(level, save, { seed: rec.seed });
+  const relief = resolveRunReliefOptions(level, save);
+  let s = createRun(level, save, { seed: rec.seed, relief });
   for (const entry of rec.actions) {
     if ('type' in entry) {
       for (let i = 0; i < entry.n; i++) s = runReducer(s, { type: 'TICK', ms: entry.ms });
@@ -222,7 +224,8 @@ export const replayMoveSnapshot = (
   moveIndex: number
 ): MoveSnapshot | null => {
   if (moveIndex < 0) return null;
-  let s = createRun(level, save, { seed: rec.seed });
+  const relief = resolveRunReliefOptions(level, save);
+  let s = createRun(level, save, { seed: rec.seed, relief });
 
   if (moveIndex === 0 && s.log.length > 0) {
     return {

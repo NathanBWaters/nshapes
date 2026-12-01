@@ -368,7 +368,7 @@ export const setSynergy = (d: Draft, attr: SynergyAttrId, value: number) => {
   if (next > prev) notifyEvoEvent(d, { on: 'synergy', attr });
 };
 
-/** Synchronize live gauge synergy nodes (field_size, streaks) with current Draft state. */
+/** Synchronize live gauge synergy nodes (field_size, streaks, holo) with current Draft state. */
 export const syncLiveSynergy = (d: Draft) => {
   if (d.board.length < MAX_BOARD) {
     setSynergy(d, 'field_size', Math.max(0, d.board.length - 12));
@@ -379,6 +379,12 @@ export const syncLiveSynergy = (d: Draft) => {
     d.fightMetrics.maxBoardSize = d.board.length;
   }
   setSynergy(d, 'streaks', d.cleanStreak + Math.max(0, d.combo - 1));
+  const replacing = d.replacing.length > 0 ? new Set(d.replacing) : null;
+  const liveHolo = d.board.reduce(
+    (n, c) => n + (c.holo && (!replacing || !replacing.has(c.id)) ? 1 : 0),
+    0
+  );
+  setSynergy(d, 'holo', d.fightMetrics.holoCards + liveHolo);
 };
 
 // ─── Sources, modifiers & tuning ────────────────────────────────────────────
@@ -1039,6 +1045,7 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
   }
   ensureParryCounterOnRefill(d, candidate, indices, opts);
   d.board = candidate;
+  syncLiveSynergy(d);
   if (!opts?.skipFoeDrawEffects) indices.forEach(idx => announceDraw(d, d.board[idx], idx));
   if (opts?.quiet) return;
   countHazardRefills(d, indices);
@@ -1416,7 +1423,6 @@ export const igniteCards = (d: Draft, count: number, burnMult: number = d._setMu
     d.burnMults = nextMults;
   }
   updateCards(d, chosen, c => ({ ...c, onFire: true, fireStartTime: stamp }));
-  bumpSynergy(d, 'burn', chosen.length);
   emit(d, 'fire', chosen.length, undefined, { slots: chosen });
   return chosen.length;
 };
@@ -1487,7 +1493,10 @@ export const redeal = (d: Draft) => {
     c.chest !== undefined ||
     !!c.doubler;
   const idx = d.board.map((c, i) => (d.replacing.includes(c.id) || keep(c) ? -1 : i)).filter(i => i >= 0);
-  if (idx.length === 0) return;
+  if (idx.length === 0) {
+    syncLiveSynergy(d);
+    return;
+  }
   for (const i of idx) {
     if (d.board[i].isDud) clearedDuds += 1;
   }

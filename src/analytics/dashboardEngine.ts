@@ -53,6 +53,7 @@ export interface DashboardFilterAudit {
   droppedByEnv: number;
   droppedByMode: number;
   droppedByPractice: number;
+  droppedByTailwind: number;
   droppedByBug: number;
   droppedByShort: number;
   droppedByCoached: number;
@@ -72,6 +73,8 @@ export interface NormalizedFightRow {
   balanceEra?: string | null;
   env?: string;
   practice?: boolean;
+  tailwindActive?: boolean;
+  cauldronWager?: number;
   mode: FightMode;
   levelId: string;
   levelName: string;
@@ -351,6 +354,13 @@ const optNum = (v: unknown): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+const asBool = (v: unknown): boolean => {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') return v !== 0;
+  if (typeof v === 'string') return v.toLowerCase() === 'true' || v === '1';
+  return false;
+};
+
 const normalizeOutcome = (v: unknown): BattleOutcome => {
   if (v === 'won' || v === 'survived' || v === 'lost' || v === 'practice' || v === 'left') return v;
   return 'left';
@@ -405,6 +415,11 @@ export const normalizeBattleRecord = (
     balanceEra: null,
     env: 'local',
     practice: b.outcome === 'practice' || Boolean(b.replay?.sandbox),
+    tailwindActive: Boolean(b.replay?.tailwindActive),
+    cauldronWager:
+      typeof b.replay?.cauldronWager === 'number' && Number.isFinite(b.replay.cauldronWager)
+        ? Math.max(0, Math.round(b.replay.cauldronWager))
+        : 0,
     mode: 'adventure',
     levelId: b.levelId,
     levelName: b.levelName || meta?.name || b.levelId,
@@ -507,7 +522,9 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     appVersion,
     balanceEra,
     env: typeof p.env === 'string' && p.env.trim() !== '' ? p.env.trim().toLowerCase() : undefined,
-    practice: Boolean(p.practice) || outcome === 'practice',
+    practice: asBool(p.practice) || outcome === 'practice',
+    tailwindActive: asBool(p.tailwindActive ?? p.tailwind_active),
+    cauldronWager: Math.max(0, Math.round(num(p.cauldronWager ?? p.cauldron_wager, 0))),
     mode,
     levelId,
     levelName: typeof p.level_name === 'string' ? p.level_name : meta?.name ?? levelId,
@@ -749,6 +766,7 @@ const applyDashboardFilters = (
     droppedByEnv: 0,
     droppedByMode: 0,
     droppedByPractice: 0,
+    droppedByTailwind: 0,
     droppedByBug: 0,
     droppedByShort: 0,
     droppedByCoached: 0,
@@ -776,11 +794,15 @@ const applyDashboardFilters = (
         filterAudit.droppedByPractice += 1;
         continue;
       }
+      if (r.tailwindActive) {
+        filterAudit.droppedByTailwind += 1;
+        continue;
+      }
       if (r.funTags.includes('bug_in_game')) {
         filterAudit.droppedByBug += 1;
         continue;
       }
-      if (r.sets < 3 || r.durationMs < 10_000) {
+      if (r.outcome !== 'won' && (r.sets < 3 || r.durationMs < 10_000)) {
         filterAudit.droppedByShort += 1;
         continue;
       }
@@ -947,7 +969,8 @@ export const analyzeFights = (
     if (r.mode === 'spire') {
       return `spire:${r.spireAct ?? r.world}:${r.spireNodeKind ?? 'std'}`;
     }
-    return `${r.mode}:${r.levelId}`;
+    const wagerSuffix = (r.cauldronWager ?? 0) > 0 ? `:w${r.cauldronWager}` : '';
+    return `${r.mode}:${r.levelId}${wagerSuffix}`;
   };
 
   const stratumBaselineWinRate = new Map<string, number>();

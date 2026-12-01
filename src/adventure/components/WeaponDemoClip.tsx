@@ -346,13 +346,13 @@ const WEAPON_CUSTOM_COPY: Partial<Record<string, { caption: string; schematicNot
     icon: 'delapouite/pinata',
   },
   'catalyst-prism': {
-    caption: 'Forges Holo cards (+4 & ×1.2) and feeds +1 Evolution charge to your belt.',
-    schematicNote: 'Creates Holo cards & accelerates every equipped weapon evolution',
+    caption: 'Forges Holo cards (+4 & ×1.2) and extends active Evolutions on Rainbows and Holo matches.',
+    schematicNote: 'Creates Holo cards & extends active weapon evolutions',
     icon: 'delapouite/sparkles',
   },
   'encore-mask': {
-    caption: 'Extends active Evolutions, replays their finale, and gives a head-start tick.',
-    schematicNote: 'Longer Evolutions + finale replay + +1 recharge head-start',
+    caption: 'Extends active Evolutions, replays their opening effect, and primes a ×1.3 Curtain Call.',
+    schematicNote: 'Longer Evolutions + finale blast, replay & ×1.3 Curtain Call',
     icon: 'lorc/crystal-shine',
   },
   'field-stone': {

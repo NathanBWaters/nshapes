@@ -949,7 +949,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Patience: a Set made 2.5 seconds per trait or more after your last one deals +5 base damage (7.5s with 3 traits).',
       'Deep Freeze: every Rainbow Strike freezes the clock and the foe for 4 seconds.',
-      'Skill tree: make every patient Set a laser or a free Set, or turn Rainbows into evolution charges, Holo cards, and 3×3 shatters.',
+      'Skill tree: make every patient Set a laser or a free Set, or turn Rainbows into Holo cards, longer evolutions, and 3×3 shatters.',
     ],
     fightTips: [
       { title: 'Hunt Rainbows', text: 'The hawk speeds up the clock, and every Rainbow Strike freezes it. Land 4 Rainbows for the third star.', anchor: 'top' },
@@ -964,7 +964,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Zoomies: every 5th Set re-deals the board clean. Duds and hidden cards are gone.',
       'Fetch: matching a Charged, Holo, or Gold card brings a new one onto the board.',
-      'Skill tree: grow huge boards that explode, or fetch bonus cards that charge evolutions and spawn Holo cards.',
+      'Skill tree: grow huge boards that explode, or fetch bonus cards that spawn Holo cards and extend active evolutions.',
     ],
     fightTips: [
       { title: 'Keep fetching', text: 'Every Charged, Holo, or Gold card you match brings another. Match 8 for the third star.', anchor: 'bottom' },

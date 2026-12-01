@@ -26,7 +26,7 @@ import { getPassive, PASSIVES } from '../data/passives';
 import { weaponGuide } from '../data/weaponGuide';
 import { replayMoveSnapshot, synthesizeHighlightSnapshot, type FightRecording } from '../engine/replay';
 import { getSkillNode } from '../engine/sources';
-import { buildReplayWeapons, fightReplayOf, type FightReplayData } from '../history';
+import { buildFightDebugJson, buildReplayWeapons, fightReplayOf, type FightReplayData } from '../history';
 import HighlightStageModal from './HighlightStageModal';
 import {
   describeLines,
@@ -235,7 +235,12 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
   );
   const scrollRef = useRef<ScrollView>(null);
   const inspectorY = useRef(0);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   const biggest = useMemo(() => log.reduce((best, e, i) => (e.damage > (log[best]?.damage ?? -1) ? i : best), log.length - 1), [log]);
   const [selected, setSelected] = useState(biggest);
@@ -408,18 +413,12 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
 
   const copyJson = async () => {
     if (!data) return;
-    const payload = {
-      level: data.levelId, fighter: data.fighter, status: data.status, endReason: data.endReason,
-      weapons: heldWeapons.map(w => w.name), skillNodes: data.skillNodes,
-      equippedEvolutions: data.equippedEvolutions ?? {},
-      evosTriggered: data.evosTriggered ?? 0,
-      peakBaseDamage: data.peakBaseDamage ?? 0,
-      totalDamage: data.totalDamage, log,
-    };
+    const payload = buildFightDebugJson(data, heldWeapons, save);
     try {
       await Clipboard.setStringAsync(JSON.stringify(payload, null, 1));
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
     } catch {
       // clipboard unavailable: nothing to do
     }
@@ -1153,7 +1152,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Btn label={copied ? 'Copied!' : 'Copy log as JSON'} variant="secondary" icon="lorc/scroll-unfurled" small onPress={copyJson} style={{ flex: 1 }} />
+              <Btn testID="replay-copy-json" label={copied ? 'Copied!' : 'Copy log as JSON'} variant="secondary" icon="lorc/scroll-unfurled" small onPress={copyJson} style={{ flex: 1 }} />
               <Btn label="Close" small onPress={onClose} style={{ flex: 1 }} />
             </View>
           </View>

@@ -241,7 +241,7 @@ describe('Understudy', () => {
 });
 
 describe('Encore Mask', () => {
-  it('extends per-weapon evolutions, boosts Sets while evolved, blasts + arms Curtain Call ×1.3 & grants head-start tick on expiry', () => {
+  it('extends per-weapon evolutions, boosts Sets while evolved, blasts + arms Curtain Call ×1.3, and resets cleanly to 0 progress after cooldown', () => {
     const evo = getWeaponEvolution('blast-powder:cluster-charge')!;
     const save = {
       ...createMaxedSave(),
@@ -266,11 +266,12 @@ describe('Encore Mask', () => {
     expect(s.log.flatMap(e => e.lines)).toContainEqual({ type: 'hit', amount: encoreDmg, text: 'Encore!' });
     expect(s.nextSetMultiplier).toBeCloseTo(1.3, 4);
 
-    // After 3s cooldown finishes, Encore head-start tick pre-charges the weapon
+    // After 3s cooldown finishes, evolution resets cleanly to 0 progress (no external head-start ticks)
     s = tick(s, EVOLUTION_CHASSIS.defaultCooldownMs + 500, 500);
     const recharged = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
     expect(recharged.phase).toBe('charging');
-    if (recharged.target > 1) expect(recharged.progress).toBeGreaterThanOrEqual(1);
+    expect(recharged.progress).toBe(0);
+    expect(recharged.almostReady).toBe(false);
   });
 });
 

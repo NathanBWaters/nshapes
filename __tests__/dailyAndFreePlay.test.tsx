@@ -360,8 +360,8 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
         expect(run.dailyDate).toBe('2026-11-26');
         expect(run.dailyMutatorId).toBe(mut.id);
         if (mut.id === 'catalyst_surge') {
-          expect(run.extraEvolutionDurationMs).toBe(4000);
-          expect(run.extraEvolutionChargeBonus).toBe(1);
+          expect(run.extraEvolutionDurationMs).toBe(6000);
+          expect(run.extraEvolutionChargeBonus).toBe(0);
         }
         if (mut.id === 'gamble_mastery') {
           expect(dailyMutatorModifiers(mut.id).favoredRole).toBe('gambles');

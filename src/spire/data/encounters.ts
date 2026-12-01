@@ -65,12 +65,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Corgi: {
     fighter: 'Corgi',
     starterWeapon: 'growth-seed',
-    bonusWeapon: 'soul-harvest',
+    bonusWeapon: 'twin-seed',
     maxHearts: 8,
     startingCoins: 110,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & ricochet storms.',
+    tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & twin-card blooms.',
   },
   Panda: {
     fighter: 'Panda',
@@ -90,7 +90,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingCoins: 70,
     startingHints: 2,
     startingGraces: 1,
-    tagline: 'Prism & Holo virtuoso — Rainbow bursts, Deep Freeze locks & rapid Evolution charge.',
+    tagline: 'Prism & Holo virtuoso — Rainbow bursts, Deep Freeze locks & extended Evolutions.',
   },
   Axolotl: {
     fighter: 'Axolotl',

@@ -7,7 +7,7 @@ import type { Card } from '@/types';
 import type { FightLogMathItem } from '../types';
 import {
   bumpSynergy, emit, enqueue, hurt, mods, notifyEvoEvent, placeSnare, placeTimeBomb,
-  recycle, snareTarget, SNARE_DEFUSE_DAMAGE, updateCards, type Draft,
+  recycle, snareTarget, SNARE_DEFUSE_DAMAGE, syncLiveSynergy, updateCards, type Draft,
 } from './fight';
 
 export const BOMB_DEFUSE_BASE_DAMAGE = 8;
@@ -165,7 +165,7 @@ export const cleanseBoard = (d: Draft) => {
   }
   if (liftedFog > 0) {
     bumpSynergy(d, 'hazards', liftedFog);
-    if (m.fogHolo) bumpSynergy(d, 'holo', liftedFog);
+    if (m.fogHolo) syncLiveSynergy(d);
     enqueue(d, 'trick', undefined, 'fog');
   }
 };

@@ -20,6 +20,7 @@ import {
   FIGHT_RATED_EVENT,
   commitAdventureFight,
   commitSpireFight,
+  fightEventProps,
   markReplayOpened,
   rateFight,
   stageAdventureFight,
@@ -192,6 +193,112 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
     expect(events[1].properties.fight_id).toBe(fightId);
     expect(events[1].properties.fun_rating).toBe('up');
     expect(events[1].properties.source).toBe('history');
+  });
+
+  it('emits retrospective fight_rated from results and spire when staged fight_ended was already committed on app_backgrounded', async () => {
+    const { level, run } = makeWonRun();
+    const record = battleRecord(level, run, { at: 1_700_000_250_000 });
+    const fightId = stageAdventureFight(level, run, record, makeTape());
+
+    // App backgrounds while player is viewing Results -> commits & clears staged fight_ended
+    expect(commitAdventureFight('app_backgrounded')).toBe(true);
+    await flush();
+    expect(sentBatches()).toHaveLength(1);
+    expect(sentBatches()[0].properties.commit_reason).toBe('app_backgrounded');
+
+    // Player returns to Results and taps thumbs down + "Too easy" -> must still emit fight_rated!
+    const lateResults = rateFight(
+      fightId,
+      { funRating: 'down', funTags: ['too_easy'] },
+      { source: 'results' }
+    );
+    expect(lateResults.updatedStaged).toBe(false);
+    await flush();
+
+    const events = sentBatches();
+    expect(events).toHaveLength(2);
+    expect(events[1].event).toBe(FIGHT_RATED_EVENT);
+    expect(events[1].properties.fight_id).toBe(fightId);
+    expect(events[1].properties.fun_rating).toBe('down');
+    expect(events[1].properties.fun_score).toBe(0);
+    expect(events[1].properties.fun_tags).toEqual(['too_easy']);
+    expect(events[1].properties.source).toBe('results');
+
+    // Same guarantee for Spire reward screen after app_backgrounded
+    const spireFightId = stageSpireFight(level, run, record, makeTape(), {
+      spire: {
+        runId: 'spire-bg-1',
+        act: 1,
+        floor: 2,
+        ascension: 0,
+        endless: false,
+        nodeKind: 'skirmish',
+        weaponLevels: {},
+        parries: 1,
+        perfectParries: 0,
+      },
+    });
+    expect(commitSpireFight('app_backgrounded')).toBe(true);
+    await flush();
+    const lateSpire = rateFight(
+      spireFightId,
+      { funRating: 'up', funTags: ['close_call'] },
+      { source: 'spire' }
+    );
+    expect(lateSpire.updatedStaged).toBe(false);
+    await flush();
+    const allEvents = sentBatches();
+    expect(allEvents[allEvents.length - 1].event).toBe(FIGHT_RATED_EVENT);
+    expect(allEvents[allEvents.length - 1].properties.fight_id).toBe(spireFightId);
+    expect(allEvents[allEvents.length - 1].properties.source).toBe('spire');
+  });
+
+  it('emits parries & perfect_parries for Adventure fights and gates equipped_evolutions on evolutions feature', () => {
+    const level = getLevel('2-8');
+    const tape = makeTape();
+    const baseRun = withWeapons(
+      startFight({ level, features: ['hearts', 'gear'] }),
+      getArmoryWeapon('blast-powder')!
+    );
+    const adventureRunWithParries = {
+      ...baseRun,
+      parriesLanded: 3,
+      perfectParriesLanded: 1,
+      equippedEvolutions: { 'blast-powder': 'blast-powder:cluster-charge' },
+      unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
+      weaponEvolutions: [],
+    };
+    const recNoEvo = battleRecord(level, adventureRunWithParries, { at: 1_700_000_260_000 });
+    const propsNoEvo = fightEventProps(level, adventureRunWithParries, recNoEvo, tape);
+    expect(propsNoEvo.mode).toBe('adventure');
+    expect(propsNoEvo.parries).toBe(3);
+    expect(propsNoEvo.perfect_parries).toBe(1);
+    // Evolutions feature disabled -> equipped_evolutions must stay empty
+    expect(propsNoEvo.equipped_evolutions).toEqual({});
+
+    // Evolutions feature enabled with unlocked evo (no explicit equippedEvolutions entry) -> resolves via fallback
+    const runWithEvoFeature = {
+      ...withWeapons(
+        startFight({
+          level,
+          features: ['hearts', 'gear', 'evolutions'],
+          save: {
+            equippedEvolutions: {},
+            unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
+          },
+        }),
+        getArmoryWeapon('blast-powder')!
+      ),
+      parriesLanded: 0,
+      perfectParriesLanded: 0,
+    };
+    const recWithEvo = battleRecord(level, runWithEvoFeature, { at: 1_700_000_270_000 });
+    const propsWithEvo = fightEventProps(level, runWithEvoFeature, recWithEvo, tape);
+    expect(propsWithEvo.parries).toBe(0);
+    expect(propsWithEvo.perfect_parries).toBe(0);
+    expect(propsWithEvo.equipped_evolutions).toEqual({
+      'blast-powder': 'blast-powder:cluster-charge',
+    });
   });
 
   it('links anonymous installId to an external userId via $identify without duplicating future events', async () => {

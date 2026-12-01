@@ -186,8 +186,8 @@ export type Effect =
   | { do: 'autoSet' }
   /** Add Combo steps (Sly Fox style; grants +1 base Set dmg per step for all fighters) */
   | { do: 'comboStep'; amount: number }
-  /** Extend active weapon evolutions by `ms` (`target: 'self'` extends only the owning weapon's evolution) */
-  | { do: 'extendEvolutions'; ms: number; target?: 'all' | 'self' }
+  /** Extend active weapon evolutions by `ms` (`target: 'self'` extends self only, `'other'` extends allies only) */
+  | { do: 'extendEvolutions'; ms: number; target?: 'all' | 'self' | 'other' }
   /** Next Set deals this many times damage (stacks additively, capped at BASE_RULES.maxNextSetMultiplier) */
   | { do: 'nextSetMultiplier'; times: number }
   /** Fire a weapon trigger of this kind as if a weapon had rolled it (heals 1, coins 1, etc.) */

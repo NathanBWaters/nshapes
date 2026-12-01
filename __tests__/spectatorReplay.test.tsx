@@ -9,8 +9,12 @@ import type {
   SocialRivalSummary,
   SocialRunStats,
 } from '@/social/protocol';
-import { createNewSave } from '@/adventure/progress';
-import type { FightRecording } from '@/adventure/engine/replay';
+import { createMaxedSave, createNewSave } from '@/adventure/progress';
+import { getLevel } from '@/adventure/data/levels';
+import { resolveRunReliefOptions } from '@/adventure/data/relief';
+import { FightRecorder, replayFight, replayMoveSnapshot, type FightRecording } from '@/adventure/engine/replay';
+import { baseCardReward, createRun, runReducer, type RunAction } from '@/adventure/engine/run';
+import { allSets } from '@/adventure/engine/sets';
 import { extractReplaySaveSnapshot } from '@/social/pace';
 
 jest.mock('react-native-svg', () => ({
@@ -303,5 +307,103 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
 
     fireEvent.press(view.getByTestId('spectator-save-video'));
     expect(onSaveVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays wagered (cauldronWager: 2) and Friendly Tailwind fights bit-for-bit deterministically in replayFight, replayMoveSnapshot, and SpectatorReplayModal', () => {
+    const level = getLevel('2-8');
+    const wagerSave = {
+      ...createMaxedSave(),
+      coinsUnlocked: true,
+      coins: 500,
+      cauldronWager: 2 as const,
+      tailwindActive: false,
+    };
+    const seed = 7771;
+    const relief = resolveRunReliefOptions(level, wagerSave);
+    expect(relief.cauldronWager).toBe(2);
+    expect(relief.foeHpScale).toBe(1.5);
+    expect(relief.parryWindupScale).toBe(0.8);
+
+    const recorder = new FightRecorder(seed);
+    let live = createRun(level, wagerSave, { seed, relief });
+    expect(live.foeMaxHp).toBe(Math.round(level.foes[0].hp * 1.5));
+
+    const dispatch = (action: RunAction) => {
+      recorder.record(action, live);
+      live = runReducer(live, action);
+    };
+
+    // Play 3 deterministic Sets interleaved with ticks so damage, HP, and parry timers advance
+    for (let step = 0; step < 3 && live.status === 'playing'; step++) {
+      for (let t = 0; t < 4 && live.status === 'playing'; t++) {
+        dispatch({ type: 'TICK', ms: 500 });
+      }
+      const sets = allSets(live.board, live.attributes);
+      if (sets.length === 0) break;
+      const cards = sets[0];
+      dispatch({ type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
+      dispatch({ type: 'REPLACE', ids: cards.map(c => c.id) });
+    }
+
+    const rec = JSON.parse(JSON.stringify(recorder.toJSON())) as FightRecording;
+    const replayed = replayFight(level, wagerSave, rec);
+    expect(replayed.foeMaxHp).toBe(live.foeMaxHp);
+    expect(replayed.foeHp).toBe(live.foeHp);
+    expect(replayed.totalDamage).toBe(live.totalDamage);
+    expect(replayed.matches).toBe(live.matches);
+    expect(replayed.elapsedMs).toBe(live.elapsedMs);
+    expect(replayed.cauldronWager).toBe(2);
+    expect(replayed.relief?.parryWindupScale).toBe(0.8);
+    expect(live.parry).not.toBeNull();
+    expect(replayed.parry).toEqual(live.parry);
+    expect(replayed.parry?.spec.windupMs).toBe(live.parry?.spec.windupMs);
+
+    // Move snapshot also preserves exact wagered foeMaxHp and damage
+    const snap = replayMoveSnapshot(level, wagerSave, rec, 0);
+    expect(snap).not.toBeNull();
+    expect(snap!.foeMaxHp).toBe(live.foeMaxHp);
+    expect(snap!.entry.damage).toBe(live.log[0].damage);
+
+    // Friendly Tailwind fight replays with identical boosted hearts, timer, and parry windup
+    const tailwindSave = {
+      ...createMaxedSave(),
+      tailwindActive: true,
+      consecutiveLosses: { [level.id]: 2 },
+    };
+    const twRelief = resolveRunReliefOptions(level, tailwindSave);
+    expect(twRelief.tailwindActive).toBe(true);
+    const twRec = new FightRecorder(seed);
+    let twLive = createRun(level, tailwindSave, { seed, relief: twRelief });
+    twRec.record({ type: 'TICK', ms: 500 }, twLive);
+    twLive = runReducer(twLive, { type: 'TICK', ms: 500 });
+    const twReplayed = replayFight(level, tailwindSave, twRec.toJSON());
+    expect(twReplayed.tailwindActive).toBe(true);
+    expect(twReplayed.maxHearts).toBe(twLive.maxHearts);
+    expect(twReplayed.foeMaxHp).toBe(twLive.foeMaxHp);
+    expect(twReplayed.relief?.parryWindupScale).toBe(1.25);
+
+    // SpectatorReplayModal hydrates wagered save snapshot with exact boosted foeMaxHp
+    const wagerReplay: SocialReplayResponse = {
+      replayId: 'RPLWAGER2',
+      scope: `adventure:${level.id}`,
+      mode: 'adventure',
+      playerId: RIVAL_ENTRY.playerId,
+      displayName: 'WagerAce',
+      fighter: wagerSave.selectedFighter,
+      friendCode: 'WAGR22',
+      seed,
+      stats: { ...RIVAL_ENTRY.stats, totalDamage: live.totalDamage, matches: live.matches },
+      build: { ...RIVAL_ENTRY.build, levelId: level.id },
+      paceTrace: RIVAL_ENTRY.paceTrace,
+      createdAt: RIVAL_ENTRY.createdAt,
+      replayBundle: {
+        recordingJson: JSON.stringify(rec),
+        saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(wagerSave)),
+      },
+    };
+    const view = render(
+      <SpectatorReplayModal visible replay={wagerReplay} onClose={jest.fn()} />,
+    );
+    expect(view.getByText(new RegExp(`/ ${live.foeMaxHp} HP`))).toBeTruthy();
   });
 });

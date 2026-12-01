@@ -423,7 +423,6 @@ const makeAdvSubEncounter = (
             rules: {
               ...level.rules,
               extraEvolutionDurationMs: (level.rules.extraEvolutionDurationMs ?? 0) + 4000,
-              extraEvolutionChargeBonus: (level.rules.extraEvolutionChargeBonus ?? 0) + 1,
             },
           }
         : level;
@@ -481,9 +480,7 @@ const makeSpireSubEncounter = (params: {
         extraEvolutionDurationMs: extraEvoBonus
           ? Math.max(baseRun.extraEvolutionDurationMs ?? 0, 4000)
           : (baseRun.extraEvolutionDurationMs ?? 0),
-        extraEvolutionChargeBonus: extraEvoBonus
-          ? Math.max(baseRun.extraEvolutionChargeBonus ?? 0, 1)
-          : (baseRun.extraEvolutionChargeBonus ?? 0),
+        extraEvolutionChargeBonus: 0,
       };
       const level = spireEncounterToLevel(run, enc);
       const save: AdventureSave = {

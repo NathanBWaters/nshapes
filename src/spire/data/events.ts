@@ -142,7 +142,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'catalyst',
         label: 'Pocket the Resonance Flask',
-        detail: '+4s Evolution duration & +1 bonus Evolution charge tick.',
+        detail: '+5s Evolution duration across the climb.',
         tone: 'neutral',
       },
     ],
@@ -215,7 +215,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'fusion',
         label: 'Transcribe Overdrive Schematics',
-        detail: '+5s Evolution duration & +1 bonus Evolution charge tick.',
+        detail: '+6s Evolution duration across the climb.',
         tone: 'safe',
       },
       {
@@ -327,7 +327,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'attune_cairn',
         label: 'Draw Starfall Sparks',
-        detail: '+4s Evolution duration & +1 bonus Evolution charge tick.',
+        detail: '+5s Evolution duration across the climb.',
         tone: 'safe',
       },
       {

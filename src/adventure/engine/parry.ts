@@ -3,8 +3,7 @@
  *  - Evaluates whether a matched Set satisfies a foe's Counter requirement
  *  - Advances calm → windup → golden Perfect Parry warning → unparried strike
  *  - Resolves Counter Parries, Perfect Parries, Stagger (+8 base, ×1.35),
- *    Synergy `parries` updates, `+1` evolution charge tick on Perfect Parry,
- *    and board-fairness stalls.
+ *    Synergy `parries` updates, and board-fairness stalls.
  *
  * Pure deterministic logic (uses only fight-clock ms and Draft state).
  */
@@ -12,7 +11,6 @@ import type { AttributeName, Card } from '@/types';
 import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState } from '../types';
 import { PARRY_RULES, resolveParrySpec } from '../data/parry';
 import { addCoins, addTime, bumpSynergy, emit, enqueue, hurt, type Draft } from './fight';
-import { chargeWeaponEvolutions } from './evolutions';
 import { allSets, countDifferentAttributes, isRainbow } from './sets';
 
 /** Does this valid 3-card Set satisfy the foe's Counter requirement? */
@@ -276,7 +274,5 @@ export const resolveParryOnSet = (
   if (bonusCoins > 0) addCoins(d, bonusCoins);
   emit(d, perfect ? 'perfect_parry' : 'parry', multiplier, p.spec.attackName);
   enqueue(d, 'parry', undefined, undefined, { perfect });
-  // Perfect Parry charges all equipped charging weapons +1 tick!
-  if (perfect) chargeWeaponEvolutions(d, 'all', 1);
   return { kind: perfect ? 'perfect' : 'parry', multiplier, flatBonus, staggerFlatBonus, wasStaggered };
 };

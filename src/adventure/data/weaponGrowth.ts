@@ -178,7 +178,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   ],
   // The crowd wants more
   'encore-mask': [
-    { watch: { on: 'evolutionEnd' }, max: 3, stat: { damage: 6 }, now: { do: 'chargeEvolution', target: 'all', amount: 1 }, look: 'evolution that ends', gives: 'Encore blasts hit +6 harder and all evolutions charge +1 tick' },
+    { watch: { on: 'evolutionEnd' }, max: 3, stat: { damage: 6 }, mods: { evolutionDurationMs: 1000 }, look: 'evolution that ends', gives: 'Encore blasts hit +6 harder and evolutions last +1s longer' },
   ],
 
   // ── Graces ────────────────────────────────────────────────────────────────

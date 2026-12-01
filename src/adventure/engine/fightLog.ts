@@ -7,7 +7,7 @@ import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, RunState 
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import type { RunAction } from './run';
 import { xpForLevel, type Draft } from './fight';
-import { getSkillNode, getWeaponEvolution } from './sources';
+import { activeWeaponEvolutions, getSkillNode, getWeaponEvolution } from './sources';
 
 /** Clock entries and burns closer together than this become one entry. */
 const MERGE_MS = 1000;
@@ -99,11 +99,20 @@ const KIND: Partial<Record<RunAction['type'], FightLogKind>> = {
   NEXT_WAVE: 'wave',
 };
 
+const roundTime = (seconds: number): number => Math.round(seconds * 10) / 10;
+
+const activeEvoIds = (s: RunState): string[] =>
+  activeWeaponEvolutions(s.weaponEvolutions).map(e => e.evoId);
+
 /** The fight's opening (start-of-fight rules, the first foe's setup) as entry 0. */
 export const recordFightStart = (d: Draft) => {
   d.log = [{
     t: 0, wave: 0, kind: 'wave', damage: d.totalDamage, setDamage: 0, coins: d.coins, xp: totalXp(d),
-    hearts: d.hearts, heartsDelta: 0, foeHp: d.foeHp, foeMaxHp: d.foeMaxHp, lines: takeLines(d),
+    hearts: d.hearts, heartsDelta: 0, foeHp: d.foeHp, foeMaxHp: d.foeMaxHp,
+    boardSize: d.board.length,
+    ...(d.frozenMs > 0 ? { frozenMs: Math.round(d.frozenMs) } : {}),
+    ...(d.timeLeft !== null ? { timeLeft: roundTime(d.timeLeft) } : {}),
+    lines: takeLines(d),
   }];
 };
 
@@ -128,12 +137,18 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
       : action.type === 'BUY' ? prev.shopOptions[action.index]?.name
       : undefined;
     const cards = action.type === 'MATCH' || action.type === 'INVALID' ? action.cards.slice(0, 3).map(logCard) : undefined;
+    const activeEvos = kind === 'set' ? activeEvoIds(d) : [];
     const entry: FightLogEntry = {
       t: d.elapsedMs, wave: d.wave, kind, ...delta, ...after, lines,
       setDamage: setMath?.hit ?? 0,
       ...(cards ? { cards } : {}),
       ...(setMath ? { set: setMath } : {}),
       ...(label ? { label } : {}),
+      ...(kind === 'wave' || kind === 'set' ? { boardSize: d.board.length } : {}),
+      ...(kind === 'set' && prev.frozenMs > 0 ? { wasFrozen: true } : {}),
+      ...(d.frozenMs > 0 ? { frozenMs: Math.round(d.frozenMs) } : {}),
+      ...((kind === 'wave' || kind === 'set') && d.timeLeft !== null ? { timeLeft: roundTime(d.timeLeft) } : {}),
+      ...(activeEvos.length > 0 ? { activeEvos } : {}),
     };
     append(d, entry);
     return;
@@ -147,15 +162,40 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
     (action.type === 'REPLACE' ||
       (last.kind === foldKind && d.elapsedMs - last.t < MERGE_MS));
   if (fold) {
-    d.log = [...d.log.slice(0, -1), {
-      ...last, ...after,
+    const merged: FightLogEntry = {
+      ...last,
+      ...after,
+      ...(last.kind === 'wave' || last.kind === 'set' ? { boardSize: d.board.length } : {}),
+      ...((last.kind === 'wave' || last.kind === 'set' || last.kind === 'time') && d.timeLeft !== null
+        ? { timeLeft: roundTime(d.timeLeft) }
+        : {}),
       damage: last.damage + delta.damage,
       coins: last.coins + delta.coins,
       xp: last.xp + delta.xp,
       heartsDelta: last.heartsDelta + delta.heartsDelta,
       lines: [...last.lines, ...lines],
-    }];
+    };
+    if (d.frozenMs > 0) {
+      merged.frozenMs = Math.round(d.frozenMs);
+    } else {
+      delete merged.frozenMs;
+    }
+    if (last.kind === 'set') {
+      const evos = activeEvoIds(d);
+      if (evos.length > 0) merged.activeEvos = evos;
+    }
+    d.log = [...d.log.slice(0, -1), merged];
     return;
   }
-  append(d, { t: d.elapsedMs, wave: d.wave, kind: foldKind, ...delta, ...after, setDamage: 0, lines });
+  append(d, {
+    t: d.elapsedMs,
+    wave: d.wave,
+    kind: foldKind,
+    ...delta,
+    ...after,
+    ...(foldKind === 'time' && d.timeLeft !== null ? { timeLeft: roundTime(d.timeLeft) } : {}),
+    ...(d.frozenMs > 0 ? { frozenMs: Math.round(d.frozenMs) } : {}),
+    setDamage: 0,
+    lines,
+  });
 };

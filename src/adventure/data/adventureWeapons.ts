@@ -199,7 +199,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     }),
   },
 
-  // ── Catalyst Prism (evolution): Rainbows spawn Holo, charge & extend evolutions ───
+  // ── Catalyst Prism (evolution): Rainbows spawn Holo & extend active evolutions ───
   {
     id: 'catalyst-prism',
     name: 'Catalyst Prism',
@@ -224,15 +224,14 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
           effects: [
             { do: 'damage', amount: d1(v.strike) },
             { do: 'convert', to: 'holo', count: 1 },
-            { do: 'chargeEvolution', target: 'all', amount: 1 },
             { do: 'extendEvolutions', ms: r(v.extend * 1000) },
           ],
           callout: 'Prism!',
         },
       ],
       modifiers: { holoChance: d1(v.holo) },
-      description: `+${num(v.holo)}% Holo card odds. Rainbow Strikes hit for +${num(v.strike)} base damage, turn 1 card Holo, charge all weapon evolutions by +1 tick, and extend active evolutions by +${num(v.extend)}s.`,
-      shortDescription: `Rainbows +${num(v.strike)}, Holo 1, charge all evos +1 & +${num(v.extend)}s`,
+      description: `+${num(v.holo)}% Holo card odds. Rainbow Strikes hit for +${num(v.strike)} base damage, turn 1 card Holo, and extend active evolutions by +${num(v.extend)}s.`,
+      shortDescription: `Rainbows +${num(v.strike)}, Holo 1 & extend active evos +${num(v.extend)}s`,
     }),
   },
 
@@ -558,7 +557,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     }),
   },
 
-  // ── Encore Mask: longer, harder evolutions + Curtain Call ×1.3 & head-start tick
+  // ── Encore Mask: longer, harder evolutions + Curtain Call ×1.3
   {
     id: 'encore-mask',
     name: 'Encore Mask',
@@ -581,11 +580,10 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       modifiers: {
         encoreDamage: r(v.damage),
         evolutionDurationMs: r(v.duration * 1000),
-        encoreHeadStart: 1,
         conditionalDamage: [{ when: [{ kind: 'evolutionActive' }], amount: d1(v.bonus) }],
       },
-      description: `Evolutions last +${num(v.duration)}s and add +${num(v.bonus)} base damage to every Set while active. When an evolution ends, it blasts for +${r(v.damage)}, replays its opening effect, makes your next Set ×1.3, and grants +1 head-start evolution tick.`,
-      shortDescription: `Evos +${num(v.duration)}s & +${num(v.bonus)}/Set; end: +${r(v.damage)}, ×1.3 & +1 evo tick`,
+      description: `Evolutions last +${num(v.duration)}s and add +${num(v.bonus)} base damage to every Set while active. When an evolution ends, it blasts for +${r(v.damage)}, replays its opening effect, and makes your next Set ×1.3.`,
+      shortDescription: `Evos +${num(v.duration)}s & +${num(v.bonus)}/Set; end: +${r(v.damage)} & ×1.3`,
     }),
   },
 

@@ -96,9 +96,8 @@ const E = {
   armor: (extraHealth: number, bounty: number): Effect => ({ do: 'armorCard', extraHealth, bounty }),
   simplify: (ms: number): Effect => ({ do: 'simplify', ms }),
   freeze: (ms: number): Effect => ({ do: 'freeze', ms }),
-  extend: (ms: number, target?: 'all' | 'self'): Effect =>
+  extend: (ms: number, target?: 'all' | 'self' | 'other'): Effect =>
     target ? { do: 'extendEvolutions', ms, target } : { do: 'extendEvolutions', ms },
-  chargeEvo: (target: 'all' | 'other' | 'self', amount: number): Effect => ({ do: 'chargeEvolution', target, amount }),
   addBase: (amount: number): Effect => ({ do: 'addFightBaseDamage', amount }),
   times: (times: number): Effect => ({ do: 'nextSetMultiplier', times }),
   combo: (amount: number): Effect => ({ do: 'comboStep', amount }),
@@ -1412,9 +1411,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '2 ally evolutions',
     durationSec: 25,
     synergyTags: ['echoes', 'prism', 'holo'],
-    tagline: 'Charges all other equipped weapons +2 toward evolution & queues 2 doubles. Sets gain +0.15× mult per active evolution and +10 base dmg.',
-    shortVerb: 'Charge allies +2; +0.15× per active evo & +10 base',
-    openingEffects: [E.chargeEvo('other', 2), E.doubleNext, E.doubleNext],
+    tagline: 'Extends other active evolutions +4s & queues 2 doubles. Sets gain +0.15× mult per active evolution and +10 base dmg.',
+    shortVerb: 'Extend allies +4s; +0.15× per active evo & +10 base',
+    openingEffects: [E.extend(4000, 'other'), E.doubleNext, E.doubleNext],
     modifiers: { evoAdditiveMultBonus: 0.15, setDamage: 10 },
   }),
 
@@ -3544,11 +3543,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '2 Rainbow Sets',
     durationSec: 17,
     synergyTags: ['prism', 'holo'],
-    tagline: 'Charges all other equipped weapons +2 toward their evolution & Holos 2 cards! Rainbows charge allies +1 and deal +10 (+2/Prism).',
-    shortVerb: 'Charge all evos +2 & Holo 2; Rainbows charge +1',
-    openingEffects: [E.chargeEvo('other', 2), E.convert('holo', 2)],
+    tagline: 'Extends other active evolutions +4s & Holos 2 cards! Rainbows extend all active evos +2s and deal +10 (+2/Prism).',
+    shortVerb: 'Other evos +4s & Holo 2; Rainbows +2s & +10 dmg',
+    openingEffects: [E.extend(4000, 'other'), E.convert('holo', 2)],
     rules: [
-      on(T.rainbow, [E.chargeEvo('other', 1), E.damage(10), E.damage(2, 'prism')], undefined, 'Ignite!'),
+      on(T.rainbow, [E.extend(2000, 'all'), E.damage(10), E.damage(2, 'prism')], undefined, 'Ignite!'),
     ],
   }),
   evo({
@@ -3562,10 +3561,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3× 3-diff Sets',
     durationSec: 21,
     synergyTags: ['prism', 'destruction', 'holo'],
-    tagline: 'Rainbows fire BOTH row & column lasers, Holo 1 card, and charge ally evolutions +1 (+2 base dmg per Prism).',
-    shortVerb: 'Rainbows fire cross lasers, Holo 1 & charge evos',
+    tagline: 'Rainbows fire BOTH row & column lasers, Holo 1 card, and deal +2 base dmg per Prism.',
+    shortVerb: 'Rainbows fire cross lasers, Holo 1 & +2/Prism',
     rules: [
-      on(T.rainbow, [E.laser(A.row), E.laser(A.column), E.convert('holo', 1), E.chargeEvo('other', 1), E.damage(2, 'prism')], undefined, 'Prism Cannon!'),
+      on(T.rainbow, [E.laser(A.row), E.laser(A.column), E.convert('holo', 1), E.damage(2, 'prism')], undefined, 'Prism Cannon!'),
     ],
   }),
   evo({
@@ -3638,10 +3637,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '60+ dmg in 1 turn',
     durationSec: 26,
     synergyTags: ['echoes', 'holo', 'streaks'],
-    tagline: 'Charges all other weapons +2 & boosts evolution charge speed! Finale echoes 2 Sets, blasts 3×2, and adds +3s to all allies.',
-    shortVerb: 'Reset ally evo CDs & charge +2; finale 2× echo + blast',
-    openingEffects: [E.chargeEvo('other', 2), E.extend(3000, 'all')],
-    modifiers: { evolutionChargeBonus: 1 },
+    tagline: 'Extends all active evolutions +5s & adds +0.10× mult per active evo! Finale echoes 2 Sets, blasts 3×2, and adds +3s to all.',
+    shortVerb: 'All evos +5s & +0.10×/evo; finale 2× echo + blast',
+    openingEffects: [E.extend(5000, 'all')],
+    modifiers: { evoAdditiveMultBonus: 0.1 },
     rules: [
       on(T.set, [E.damage(4, 'activeEvos')]),
     ],

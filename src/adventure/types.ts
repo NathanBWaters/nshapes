@@ -1165,6 +1165,16 @@ export interface FightLogEntry {
   heartsDelta: number;
   foeHp: number;
   foeMaxHp: number;
+  /** Board size after this move (recorded on `wave` and `set` entries) */
+  boardSize?: number;
+  /** True on a `set` entry if the fight clock was already frozen when the Set landed (`prev.frozenMs > 0`) */
+  wasFrozen?: boolean;
+  /** Remaining clock freeze (ms) after this move (only recorded when > 0) */
+  frozenMs?: number;
+  /** Remaining fight clock in seconds rounded to 0.1s (recorded when timed on `wave`, `set`, and `time`) */
+  timeLeft?: number;
+  /** Active per-weapon evolution IDs on a `set` entry (only recorded when non-empty) */
+  activeEvos?: string[];
   lines: FightLogLine[];
 }
 

@@ -42,7 +42,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
         detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +2 base damage on every Set.',
       },
       catalyst: {
-        detail: '+3s Evolution duration & Weapon Evolutions start 1 step closer to waking up.',
+        detail: '+5s Evolution duration across the climb.',
       },
     },
   },
@@ -56,7 +56,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
     options: {
       fusion: {
         label: 'Transcribe Evolution Blueprints',
-        detail: '+4s Evolution duration & Weapon Evolutions start 1 step closer to waking up.',
+        detail: '+6s Evolution duration across the climb.',
       },
     },
   },
@@ -79,7 +79,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
   starlight_forge: {
     options: {
       attune_cairn: {
-        detail: '+3s Evolution duration & Weapon Evolutions start 1 step closer to waking up.',
+        detail: '+5s Evolution duration across the climb.',
       },
     },
   },
@@ -125,19 +125,13 @@ export const formatSpireEventOutcomeText = (
     case 'wandering_alchemist':
       text = text
         .replace('+2 Heavy Hitter base damage', '+2 base damage on every Set')
-        .replace(
-          '+1 evolution progress tick & +3s evolution duration!',
-          'Weapon Evolutions start 1 step closer to waking up & last +3s longer!'
-        );
+        .replace('+5s evolution duration!', 'Weapon Evolutions last +5s longer!');
       break;
     case 'gamblers_dice':
       text = text.replace('jackpot gold!', 'jackpot Coins!');
       break;
     case 'ancient_library':
-      text = text.replace(
-        '+1 evolution progress tick and +4s evolution duration!',
-        'Weapon Evolutions start 1 step closer to waking up & last +4s longer!'
-      );
+      text = text.replace('+6s evolution duration!', 'Weapon Evolutions last +6s longer!');
       break;
     case 'bounty_camp':
       text = text.replace('+2 flat damage on every Set.', '+4 base damage on every Set.');
@@ -152,8 +146,8 @@ export const formatSpireEventOutcomeText = (
       break;
     case 'starlight_forge':
       text = text.replace(
-        '(+1 evolution progress tick & +3s evolution duration)!',
-        '— Weapon Evolutions start 1 step closer to waking up & last +3s longer!'
+        '(+5s evolution duration)!',
+        '— Weapon Evolutions last +5s longer!'
       );
       break;
     case 'echoing_cavern':

@@ -108,8 +108,8 @@ export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = [
   {
     id: 'catalyst_surge',
     name: 'Evolution Surge',
-    tagline: 'Weapon evolutions awaken faster and last longer.',
-    description: '+1 head-start progress tick & +4s duration on all Weapon Evolutions across the climb.',
+    tagline: 'Weapon evolutions burn brighter and last longer.',
+    description: '+6s duration on all Weapon Evolutions across the climb.',
     icon: 'lorc/crystal-shine',
     accentColor: '#7C3AED',
   },

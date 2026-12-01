@@ -1383,10 +1383,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'wandering_alchemist:catalyst':
         next = {
           ...next,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000,
-          extraEvolutionChargeBonus: next.extraEvolutionChargeBonus + 1,
+          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 5000,
         };
-        outcomeText = 'Overdrive tonic! +1 evolution progress tick & +3s evolution duration!';
+        outcomeText = 'Overdrive tonic! +5s evolution duration!';
         break;
 
       case 'gamblers_dice:high_stakes': {
@@ -1471,10 +1470,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'ancient_library:fusion':
         next = {
           ...next,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 4000,
-          extraEvolutionChargeBonus: next.extraEvolutionChargeBonus + 1,
+          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 6000,
         };
-        outcomeText = 'Evolution mastery! +1 evolution progress tick and +4s evolution duration!';
+        outcomeText = 'Evolution mastery! +6s evolution duration!';
         break;
       case 'ancient_library:clarity':
         next = bumpUpgrade(bumpUpgrade(next, 'sharp_eyes', 2), 'hourglass', 1);
@@ -1592,10 +1590,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'starlight_forge:attune_cairn':
         next = {
           ...next,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000,
-          extraEvolutionChargeBonus: next.extraEvolutionChargeBonus + 1,
+          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 5000,
         };
-        outcomeText = 'Starfall sparks orbit your belt (+1 evolution progress tick & +3s evolution duration)!';
+        outcomeText = 'Starfall sparks orbit your belt (+5s evolution duration)!';
         break;
       case 'starlight_forge:rest_cairn':
         next = {

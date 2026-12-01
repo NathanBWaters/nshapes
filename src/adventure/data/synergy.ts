@@ -83,7 +83,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/campfire',
     color: '#C2410C',
     paleBg: '#FFEDD5',
-    description: 'Cards burned out this fight plus 2× currently burning cards on the board.',
+    description: 'Cards burned out in Fire cascades this fight.',
   },
   links: {
     id: 'links',
@@ -470,14 +470,17 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
     hooks: [
       dmgHook('ac-echoes', 'echoes', 2.0, 0.6, { cap: 14 }),
       edgeHook(
-        'ac-charge-evo',
+        'ac-extend-evo',
         'echoes',
         'amplifier',
-        'Echoes have a 35% chance to charge all evolutions +1 tick',
+        'Echoes have a 35% chance to hit +6 & extend active evolutions +2s',
         {
           trigger: { on: 'weapon', kind: 'echo' },
           when: [{ kind: 'chance', pct: 35 }],
-          effects: [{ do: 'chargeEvolution', target: 'all', amount: 1 }],
+          effects: [
+            { do: 'damage', amount: 6 },
+            { do: 'extendEvolutions', ms: 2000 },
+          ],
           callout: 'Overvolt!',
         }
       ),
@@ -1049,18 +1052,17 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
     hooks: [
       dmgHook('cp-holo', 'holo', 2.0, 0.6, { cap: 14 }),
       edgeHook(
-        'cp-rainbow-charge',
-        'prism',
+        'cp-holo-shine',
+        'holo',
         'amplifier',
-        'Rainbows convert 1 card Holo, charge all evolutions +1 tick & extend active evos +2s',
+        'Matching a Holo card hits +4 & extends active evolutions +1.5s',
         {
-          trigger: { on: 'rainbow' },
+          trigger: { on: 'holoMatched' },
           effects: [
-            { do: 'convert', to: 'holo', count: 1 },
-            { do: 'chargeEvolution', target: 'all', amount: 1 },
-            { do: 'extendEvolutions', ms: 2000 },
+            { do: 'damage', amount: 4 },
+            { do: 'extendEvolutions', ms: 1500 },
           ],
-          callout: 'Prism Charge!',
+          callout: 'Prism Shine!',
         }
       ),
     ],
@@ -1076,7 +1078,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
         'em-evo-finale',
         'echoes',
         'amplifier',
-        'Evolutions last longer, hit harder, and replay opening effects + grant +1 head-start tick on expiry'
+        'Evolutions last longer, hit harder, and replay opening effects on expiry'
       ),
     ],
   },

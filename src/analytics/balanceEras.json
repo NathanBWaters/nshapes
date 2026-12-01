@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E21",
-  "currentAppVersion": "0.1.208",
+  "currentEraId": "E22",
+  "currentAppVersion": "0.1.213",
   "eras": [
     {
       "id": "E0",
@@ -446,28 +446,49 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E22",
+      "minVersion": "0.1.213",
+      "date": "2026-12-01",
+      "commit": "8ea335fc",
+      "summary": "Remove all external evolution charging, head-start ticks, and synergy double-counting; cap evo extensions, tune 2-9P parry, and align Corgi Summit starter",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "e141a701a9c4f126",
-      "src/adventure/engine/run.ts": "6663c26e46793bac",
-      "src/adventure/engine/fight.ts": "67aca9a7ee7b246b",
-      "src/adventure/engine/gear.ts": "b44cb3210f56c564",
-      "src/adventure/engine/evolutions.ts": "4ee83a4bf18ef752",
+      "src/adventure/engine/run.ts": "cda8783b65ed375d",
+      "src/adventure/engine/fight.ts": "d62fe510d1af3645",
+      "src/adventure/engine/gear.ts": "9ab7fa6fd64afe52",
+      "src/adventure/engine/evolutions.ts": "a1d7b5abe3aac7cd",
       "src/adventure/engine/growth.ts": "ac5c9db666145f63",
-      "src/adventure/engine/hazards.ts": "b0141983cc26629a",
-      "src/adventure/engine/parry.ts": "781e1d49bbc28f08",
-      "src/adventure/engine/passives.ts": "ce4790191a393bae",
+      "src/adventure/engine/hazards.ts": "3b25cb9900dd884b",
+      "src/adventure/engine/parry.ts": "cf22185ef457afff",
+      "src/adventure/engine/passives.ts": "7b1b3393adc02e4f",
       "src/adventure/engine/sets.ts": "3d49a110a633b5f1",
       "src/adventure/engine/sources.ts": "70f0e1e7c6e22e9f",
       "src/adventure/engine/dealer.ts": "6d9cc81e10190b79",
       "src/adventure/engine/surge.ts": "aed87335fa5842c7",
-      "src/adventure/rules/engine.ts": "fee7f118f9524ccd",
+      "src/adventure/rules/engine.ts": "84c8b9ca2b5599f9",
       "src/adventure/loadout.ts": "2d5691981dfcfd37",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "83662ebea77d39a1",
-      "src/adventure/data/parry.ts": "29c958ed3611d768",
+      "src/adventure/data/parry.ts": "75cb363995a89523",
       "src/adventure/data/weaponStats.ts": "78d200eae4f4191f",
       "src/adventure/data/upgrades.ts": "8ea9abbb5348e905",
       "src/adventure/data/armory.ts": "e6b2b20c3a2ab57c",
@@ -478,19 +499,19 @@
       "src/utils/enemyEffects.ts": "7ff4007deb4b33e2",
       "src/utils/enemyFactory.ts": "9781e2cd1b890975",
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
-      "src/spire/data/encounters.ts": "02c9eebedb6833be",
-      "src/spire/data/events.ts": "28d503554b0b6547",
+      "src/spire/data/encounters.ts": "80ac8f3fcf2185fd",
+      "src/spire/data/events.ts": "5a0ba56a6272c1dd",
       "src/spire/engine/bridge.ts": "595b4a5966ab4bcc",
-      "src/spire/engine/runState.ts": "3d7d47943dec2175",
+      "src/spire/engine/runState.ts": "5c7ba7f0cb5c1f58",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {
       "weapons": {
-        "amplifier-coil": "c3970077c0d02c6b",
+        "amplifier-coil": "da550cd87e3942e4",
         "blast-powder": "5a127b3236d924dc",
         "bounty-poster": "e3306cf477eae176",
         "cascade-core": "fa7b36ba80cb358c",
-        "catalyst-prism": "3113a385ed7bba6c",
+        "catalyst-prism": "91deb27b3bdc530a",
         "chain-gang": "f4ba3d1c2f21de72",
         "chain-reaction": "267f3ecd59f6cf0d",
         "chaos-conduit": "6d9dad17f0eaeabe",
@@ -505,7 +526,7 @@
         "devils-bargain": "cd85f503d9f948cf",
         "echo-chamber": "2a6cd5cb9275bab2",
         "echo-stone": "aca2c02302bf0ab1",
-        "encore-mask": "806006a596042b2f",
+        "encore-mask": "4a88703e0f96d263",
         "field-stone": "e38f3203f6ee5a76",
         "flint-spark": "da5c1ecbe5fa70c5",
         "fog-lantern": "bfa650cd576e4257",
@@ -565,8 +586,8 @@
         "cascade-core:solar-flare-loop": "e4b7cb856c939e80",
         "cascade-core:wildfire-echo": "0a38c15d2b0b8c83",
         "catalyst-prism:harmonic-convergence": "b5d9bee41b5f0cb8",
-        "catalyst-prism:ignition-catalyst": "e225e81038d4bf46",
-        "catalyst-prism:prism-cannon": "a5ca7def63784bac",
+        "catalyst-prism:ignition-catalyst": "f0baedea315debdf",
+        "catalyst-prism:prism-cannon": "5c04cb1b916f976d",
         "chain-gang:ball-and-chain": "e76293c75f63bd37",
         "chain-gang:iron-brotherhood": "24685e3783732f55",
         "chain-gang:shackle-line": "ea860cb4b1310bdb",
@@ -611,7 +632,7 @@
         "echo-stone:resonance-wave": "35a68d644470b3ea",
         "encore-mask:curtain-of-gold": "8cdf6f6d7a6526be",
         "encore-mask:second-act": "6d50eb66fca13dc3",
-        "encore-mask:standing-ovation": "816c28614bc98051",
+        "encore-mask:standing-ovation": "75eff00c5a687308",
         "field-stone:fertile-expanse": "dbd6c76afbdd39f9",
         "field-stone:horizon-monolith": "3b72880409a5d7e6",
         "field-stone:megalith-quiver": "9b0f3c9cd3fc6386",
@@ -730,7 +751,7 @@
         "twin-seed:mirrored-echo": "055a276fabfa3192",
         "twin-seed:sprouting-doubles": "7fd4556d88b47a73",
         "understudy:body-double": "be2839a6885b3df1",
-        "understudy:doppelganger-cast": "fc70e4997edc763b",
+        "understudy:doppelganger-cast": "4ec49e6016a6ab96",
         "understudy:dress-rehearsal": "b4f37989827791f9",
         "war-drum:battle-cadence": "a639c167f3a3d37e",
         "war-drum:thunder-anthem": "9083958f27e1445b",
@@ -747,8 +768,8 @@
       },
       "fighters": {
         "Axolotl": "af216a6f51bdb6b2",
-        "Corgi": "51fe4d1d34835d8b",
-        "Emperor Penguin": "7e58c61e2c99c663",
+        "Corgi": "404220325d604ddd",
+        "Emperor Penguin": "99ccd40f03781bd2",
         "Orange Tabby": "87b060247f7c5e8a",
         "Panda": "bbce9eb969889995",
         "Sly Fox": "572a3c63b551f3d0"

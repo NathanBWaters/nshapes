@@ -13,23 +13,28 @@ import Camp from '@/adventure/components/Camp';
 import LevelResults from '@/adventure/components/LevelResults';
 import { MAIN_LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
 import { BOUNTIES } from '@/adventure/data/bounties';
-import { baseCardReward, computeStars, runReducer } from '@/adventure/engine/run';
+import { baseCardReward, computeStars, createRun, runReducer } from '@/adventure/engine/run';
 import {
   HISTORY_LIMIT,
   REPLAY_LIMIT,
   battleRecord,
   bestDpmOn,
+  buildFightDebugJson,
+  buildReplayWeapons,
   damagePerMinute,
   fightReplayOf,
   formatDuration,
   formatWhen,
   isBattleRecord,
+  isFightReplayData,
   sanitizeBattleRecord,
   summarize,
   wasFought,
   withBattle,
   type BattleRecord,
+  type FightReplayData,
 } from '@/adventure/history';
+import { version as PKG_VERSION } from '../package.json';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { isValidCombination } from '@/utils/gameUtils';
 import { COACH_KEYS, applyLevelResult, createNewSave, maxStars } from '@/adventure/progress';
@@ -60,6 +65,12 @@ jest.mock('react-native-svg', () => ({
   Stop: 'Stop',
   ClipPath: 'ClipPath',
   Pattern: 'Pattern',
+}));
+
+const mockClipboardSet = jest.fn(async (_text: string) => true);
+
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: (text: string) => mockClipboardSet(text),
 }));
 
 jest.mock('@/utils/storage', () => ({
@@ -154,6 +165,7 @@ beforeEach(() => {
   setMock.mockClear();
   getMock.mockReset();
   getMock.mockImplementation(() => undefined);
+  mockClipboardSet.mockClear();
 });
 
 describe('damage per minute', () => {
@@ -216,6 +228,280 @@ describe('a battle record', () => {
     expect(wasFought(fresh)).toBe(false);
     expect(wasFought(playSet(fresh))).toBe(true);
     expect(wasFought(miss(fresh))).toBe(true);
+  });
+
+  it('captures rich fight debug context in fightReplayOf(run) and builds a self-contained buildFightDebugJson payload', () => {
+    const evoId = 'blast-powder:cluster-charge';
+    const save: AdventureSave = {
+      ...createNewSave(),
+      selectedFighter: 'Emperor Penguin',
+      armory: ['blast-powder', 'catalyst-prism'],
+      charms: ['blast-powder', 'catalyst-prism'],
+      equippedEvolutions: { 'blast-powder': evoId },
+      unlockedWeaponEvolutions: [evoId],
+      upgrades: { evolution_lab: 3, heavy_hitter: 2, lucky_purse: 1, sharp_eyes: 0 },
+      weaponTuning: { 'blast-powder': { explosionChance: 2, explosionDamage: 1, unused: 0 } },
+      legacyWeaponTiers: { 'blast-powder': 2 },
+    };
+    const frostLevel = testLevel({
+      id: '2-9P',
+      name: 'Frost Vault',
+      rules: { attributes: ['shape', 'color', 'number'], timer: 120, boardSize: 12, shadingSurge: true, hearts: 5 },
+      foes: [
+        {
+          name: 'Frost Knight',
+          hp: 200,
+          parry: {
+            attackName: 'Frost Gust',
+            icon: 'lorc/snowing',
+            counter: { kind: 'color', color: 'red' },
+            cooldownMs: 12000,
+            windupMs: 10000,
+            perfectWindowMs: 3500,
+            penalty: 'heart',
+          },
+        },
+      ],
+    });
+
+    let run = createRun(frostLevel, save, {
+      seed: 42,
+      features: new Set(ALL_FEATURES),
+      relief: {
+        cauldronWager: 2,
+        tailwindActive: false,
+        foeHpScale: 1.5,
+        parryWindupScale: 0.8,
+        coinMultiplier: 2,
+      },
+    });
+    run = tick(run, 2000, 500);
+    for (let step = 0; step < 10 && !run.weaponEvolutions.some(e => e.phase === 'active'); step++) {
+      run = runReducer(run, { type: 'DEV_ADVANCE_EVO', weaponId: 'blast-powder' });
+    }
+    expect(run.weaponEvolutions.some(e => e.phase === 'active')).toBe(true);
+    run = playSet(run);
+
+    const replay = fightReplayOf(run);
+    expect(replay.appVersion).toBe(PKG_VERSION);
+    expect(replay.levelName).toBe('Frost Vault');
+    expect(replay.foeBaseHp).toBe(200);
+    expect(replay.foeMaxHp).toBe(300);
+    expect(replay.attributes).toEqual(['shape', 'color', 'number']);
+    expect(replay.boardSize).toBeGreaterThanOrEqual(12);
+    expect(replay.startingTimer).toBe(120);
+    expect(replay.timeLeft).toBe(118);
+    expect(replay.startingMoves).toBeNull();
+    expect(replay.movesLeft).toBeNull();
+    expect(replay.shadingSurge).toBe(true);
+    expect(replay.cauldronWager).toBe(2);
+    expect(replay.tailwindActive).toBe(false);
+    expect(replay.foeHpScale).toBe(1.5);
+    expect(replay.parryWindupScale).toBe(0.8);
+    expect(replay.parryAttack).toBe('Frost Gust');
+    expect(replay.parryCounter).toBe('color:red (All Orange Trio)');
+    expect(replay.parriesLanded).toBe(run.parriesLanded);
+    expect(replay.perfectParriesLanded).toBe(run.perfectParriesLanded);
+    expect(replay.evolutionLabTier).toBe(3);
+    expect(replay.bonusDamagePerMatch).toBeGreaterThan(0);
+    expect(replay.coinBonusPercent).toBeGreaterThan(0);
+    expect(replay.passives).toEqual(['patience', 'deep_freeze']);
+    expect(replay.weaponEvosTriggered).toEqual({ 'blast-powder': 1 });
+    expect(replay.maxSimultaneousEvos).toBe(1);
+    expect(replay.biggestHit).toBe(run.biggestHit);
+    expect(replay.overkillDamage).toBe(run.overkillDamage);
+    expect(replay.coins).toBe(run.coins);
+    expect(replay.hearts).toBe(run.hearts);
+    expect(replay.challengeMet).toBe(run.challengeMet);
+    expect(replay.fightMetricsSummary).toEqual({
+      rainbows: run.fightMetrics.rainbows,
+      freezes: run.fightMetrics.freezes,
+      lasers: run.fightMetrics.lasers,
+      blasts: run.fightMetrics.blasts,
+      echoes: run.fightMetrics.echoes,
+      holoCards: run.fightMetrics.holoCards,
+    });
+    // Zero-valued synergy entries are stripped for compact storage
+    expect(replay.synergy).toBeDefined();
+    expect(Object.values(replay.synergy!).every(v => v !== 0)).toBe(true);
+    expect(replay.synergyPeak).toBeDefined();
+    expect(Object.values(replay.synergyPeak!).every(v => v !== 0)).toBe(true);
+
+    const debugWithSave = buildFightDebugJson(replay, run.weapons, save);
+    // Preserves all existing top-level keys
+    expect(debugWithSave).toMatchObject({
+      appVersion: PKG_VERSION,
+      level: '2-9P',
+      levelName: 'Frost Vault',
+      foe: 'Frost Knight',
+      fighter: 'Emperor Penguin',
+      status: run.status,
+      endReason: run.endReason,
+      weapons: run.weapons.map(w => w.name),
+      passives: ['patience', 'deep_freeze'],
+      skillNodes: run.skillNodes,
+      equippedEvolutions: { 'blast-powder': evoId },
+      evosTriggered: 1,
+      weaponEvosTriggered: { 'blast-powder': 1 },
+      maxSimultaneousEvos: 1,
+      peakBaseDamage: run.fightMetrics.maxBaseDamage,
+      totalDamage: run.totalDamage,
+    });
+    expect(debugWithSave.weaponDetails).toEqual([
+      {
+        id: 'blast-powder',
+        name: 'Blast Powder',
+        level: 3,
+        tuning: { explosionChance: 2, explosionDamage: 1 },
+      },
+      {
+        id: 'catalyst-prism',
+        name: 'Catalyst Prism',
+        level: 1,
+        tuning: {},
+      },
+    ]);
+    expect(debugWithSave.difficulty).toEqual({
+      cauldronWager: 2,
+      wagerLabel: 'Starfall Wager',
+      tailwindActive: false,
+      foeHpScale: 1.5,
+      parryWindupScale: 0.8,
+      foeBaseHp: 200,
+      foeMaxHp: 300,
+      attributes: ['shape', 'color', 'number'],
+      boardSize: replay.boardSize,
+      timer: 120,
+      timeLeft: 118,
+      moves: null,
+      movesLeft: null,
+      shadingSurge: true,
+      parry: { attack: 'Frost Gust', counter: 'color:red (All Orange Trio)' },
+    });
+    expect(debugWithSave.workshop).toEqual({
+      evolutionLabTier: 3,
+      bonusDamagePerMatch: run.bonusDamagePerMatch,
+      coinBonusPercent: run.coinBonusPercent,
+      upgrades: { evolution_lab: 3, heavy_hitter: 2, lucky_purse: 1 },
+    });
+    expect(debugWithSave.summary).toEqual({
+      elapsedMs: run.elapsedMs,
+      dpm: damagePerMinute(run),
+      matches: run.matches,
+      mistakes: run.mistakes,
+      biggestHit: run.biggestHit,
+      overkillDamage: run.overkillDamage,
+      coins: run.coins,
+      hearts: run.hearts,
+      maxHearts: run.maxHearts,
+      challengeMet: run.challengeMet,
+      parries: run.parriesLanded,
+      perfectParries: run.perfectParriesLanded,
+      metrics: replay.fightMetricsSummary,
+    });
+    expect(debugWithSave.log).toBe(run.log);
+    if (Object.keys(run.growth ?? {}).length > 0) {
+      expect(debugWithSave.growth).toEqual(run.growth);
+    }
+
+    // Without save, upgrades is omitted while persisted workshop stats remain intact
+    const debugWithoutSave = buildFightDebugJson({ ...replay, growth: undefined }, run.weapons);
+    expect(debugWithoutSave.workshop.evolutionLabTier).toBe(3);
+    expect('upgrades' in debugWithoutSave.workshop).toBe(false);
+    expect('growth' in debugWithoutSave).toBe(false);
+
+    // Growth is included when non-empty
+    const withGrowth = buildFightDebugJson(
+      { ...replay, growth: { 'blast-powder#0': { stacks: 2, progress: 1 } } },
+      run.weapons
+    );
+    expect(withGrowth.growth).toEqual({ 'blast-powder#0': { stacks: 2, progress: 1 } });
+  });
+
+  it('validates legacy minimal FightReplayData objects cleanly and exports safe debug JSON', () => {
+    const legacyReplay: FightReplayData = {
+      levelId: '1-4',
+      foeName: 'Bramble',
+      fighter: 'Orange Tabby',
+      status: 'won',
+      endReason: 'defeated',
+      maxHearts: 5,
+      totalDamage: 48,
+      elapsedMs: 30_000,
+      matches: 4,
+      mistakes: 1,
+      weapons: ['blast-powder'],
+      weaponBuilds: { 'blast-powder': { level: 2, tuning: { explosionChance: 1 } } },
+      skillNodes: [],
+      log: [
+        {
+          t: 0,
+          wave: 0,
+          kind: 'wave',
+          damage: 0,
+          setDamage: 0,
+          coins: 0,
+          xp: 0,
+          hearts: 5,
+          heartsDelta: 0,
+          foeHp: 48,
+          foeMaxHp: 48,
+          lines: [],
+        },
+        {
+          t: 10_000,
+          wave: 0,
+          kind: 'set',
+          damage: 48,
+          setDamage: 30,
+          coins: 6,
+          xp: 12,
+          hearts: 4,
+          heartsDelta: -1,
+          foeHp: 0,
+          foeMaxHp: 48,
+          lines: [],
+        },
+      ],
+    };
+
+    expect(isFightReplayData(legacyReplay)).toBe(true);
+    const legacyRec = record({ at: 777, levelId: '1-4', replay: legacyReplay });
+    expect(isBattleRecord(legacyRec)).toBe(true);
+    const sanitized = sanitizeBattleRecord(legacyRec);
+    expect(sanitized).not.toBeNull();
+    expect(sanitized?.replay).toEqual(legacyReplay);
+
+    const legacyJson = buildFightDebugJson(
+      legacyReplay,
+      buildReplayWeapons(legacyReplay.weapons, legacyReplay.weaponBuilds)
+    );
+    expect(legacyJson.appVersion).toBe(PKG_VERSION);
+    expect(legacyJson.level).toBe('1-4');
+    expect(legacyJson.foe).toBe('Bramble');
+    expect(legacyJson.weapons).toEqual(['Blast Powder']);
+    expect(legacyJson.weaponDetails).toEqual([
+      { id: 'blast-powder', name: 'Blast Powder', level: 2, tuning: { explosionChance: 1 } },
+    ]);
+    expect(legacyJson.difficulty).toMatchObject({
+      cauldronWager: 0,
+      wagerLabel: 'Standard',
+      tailwindActive: false,
+      foeHpScale: 1,
+      parryWindupScale: 1,
+      foeBaseHp: null,
+      foeMaxHp: 48,
+      parry: null,
+    });
+    expect(legacyJson.summary).toMatchObject({
+      dpm: 96,
+      biggestHit: 48,
+      coins: 6,
+      hearts: 4,
+      maxHearts: 5,
+      challengeMet: null,
+      metrics: null,
+    });
   });
 });
 
@@ -348,6 +634,59 @@ describe('the results screen', () => {
     const worse = show(run, dpm + 10);
     expect(worse.getByText(`best ${dpm + 10}`)).toBeTruthy();
     expect(worse.queryByText('NEW BEST')).toBeNull();
+  });
+
+  it('passes save to FightReplay on LevelResults so Copy log as JSON includes Workshop upgrades and enriched context', async () => {
+    const saveWithUpgrades: AdventureSave = {
+      ...createNewSave(),
+      upgrades: { evolution_lab: 2, heavy_hitter: 1 },
+      armory: ['blast-powder'],
+      charms: ['blast-powder'],
+    };
+    let run = createRun(level, saveWithUpgrades, { seed: 7, features: new Set(ALL_FEATURES) });
+    run = tick(run, 1000, 500);
+    run = playSet(run);
+    const stars = computeStars(run);
+    const result = applyLevelResult(saveWithUpgrades, level, stars, 0, run);
+    const view = render(
+      wrap(
+        <LevelResults
+          level={level}
+          run={run}
+          stars={stars}
+          result={result}
+          unlocksRevealed
+          nextLevel={null}
+          nextUnlocked={false}
+          onRetry={noop}
+          onNext={noop}
+          onMap={noop}
+          onCamp={noop}
+        />
+      )
+    );
+
+    fireEvent.press(view.getByTestId('results-replay'));
+    expect(view.getByTestId('fight-replay')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(view.getByTestId('replay-copy-json'));
+    });
+
+    expect(mockClipboardSet).toHaveBeenCalledTimes(1);
+    const parsed = JSON.parse(mockClipboardSet.mock.calls[0][0]);
+    expect(parsed.appVersion).toBe(PKG_VERSION);
+    expect(parsed.level).toBe(level.id);
+    expect(parsed.levelName).toBe(level.name);
+    expect(parsed.weaponDetails).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'blast-powder', name: 'Blast Powder', level: 1 })])
+    );
+    expect(parsed.workshop).toMatchObject({
+      evolutionLabTier: 2,
+      upgrades: { evolution_lab: 2, heavy_hitter: 1 },
+    });
+    expect(parsed.difficulty).toMatchObject({ cauldronWager: 0, wagerLabel: 'Standard', foeHpScale: 1 });
+    expect(parsed.summary.dpm).toBe(damagePerMinute(run));
+    view.unmount();
   });
 });
 

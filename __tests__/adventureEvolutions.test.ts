@@ -13,10 +13,16 @@ import {
   evolutionsForWeapon,
   getWeaponEvolution,
 } from '@/adventure/data/evolutions';
+import { FIGHTERS } from '@/adventure/data/fighters';
+import { skillTreeOf } from '@/adventure/data/skillTrees';
+import { WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
+import { WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { createMaxedSave } from '@/adventure/progress';
 import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
 import { FightRecorder, replayFight } from '@/adventure/engine/replay';
+import type { AdventureWeapon } from '@/adventure/types';
+import { SUMMIT_DAILY_MUTATORS, dailyMutatorModifiers } from '@/spire/data/dailyModifiers';
 import { eventsOf, findSet, miss, playSet, startFight, testLevel, tick } from './testUtils/adventureFight';
 
 const dummyLevel = testLevel({
@@ -198,7 +204,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     }
   });
 
-  it('Catalyst Prism Rainbows charge all charging weapon evolutions and extend active evolutions', () => {
+  it('Catalyst Prism Rainbows convert Holo and extend active evolutions without externally charging any evolution', () => {
     let s = startFight({
       level: dummyLevel,
       save: {
@@ -213,7 +219,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
       },
       features: ['hearts', 'gear', 'rainbow', 'evolutions'],
     });
-    // Activate Blast Powder, leave Catalyst Prism charging, then land a Rainbow Set!
+    // Activate Blast Powder, leave Catalyst Prism charging (`2 ally evolutions`), then land a Rainbow Set!
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     const remBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs;
     const prismProgBefore = s.weaponEvolutions.find(t => t.weaponId === 'catalyst-prism')!.progress;
@@ -227,11 +233,116 @@ describe('evolution system invariants & cross-weapon synergy', () => {
 
     // Blast Powder active timer extended by Catalyst Prism (+1500ms at Lv 1)!
     expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBeGreaterThan(remBefore);
-    // Catalyst Prism charged itself (+1 tick) and converted a card to Holo!
+    // Catalyst Prism did NOT externally charge itself from the Rainbow — only its authored condition can charge it
     const prismAfter = s.weaponEvolutions.find(t => t.weaponId === 'catalyst-prism')!;
-    expect(prismAfter.progress > prismProgBefore || prismAfter.phase === 'active').toBe(true);
+    expect(prismAfter.progress).toBe(prismProgBefore);
+    expect(prismAfter.phase).toBe('charging');
     expect(eventsOf(s, 'holo_spawn').length).toBeGreaterThanOrEqual(1);
     expect(getArmoryWeapon('catalyst-prism')).toBeDefined();
+  });
+
+  it('zero weapons, evolutions, skill nodes, synergy hooks, weapon growth tracks, or Spire mutators externally charge evolutions', () => {
+    const hasChargeEffect = (effects: readonly { do: string }[] | undefined) =>
+      (effects ?? []).some(e => e.do === 'chargeEvolution');
+
+    for (const id of ALL_ARMORY_WEAPON_IDS) {
+      const w = getArmoryWeapon(id, { [id]: { level: 5, tuning: {} } }) as AdventureWeapon;
+      expect(w.modifiers?.evolutionChargeBonus ?? 0).toBe(0);
+      expect(w.modifiers?.encoreHeadStart ?? 0).toBe(0);
+      for (const r of w.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
+    }
+
+    for (const evo of WEAPON_EVOLUTIONS) {
+      expect(evo.source.modifiers?.evolutionChargeBonus ?? 0).toBe(0);
+      expect(evo.source.modifiers?.encoreHeadStart ?? 0).toBe(0);
+      expect(hasChargeEffect(evo.openingEffects)).toBe(false);
+      expect(hasChargeEffect(evo.finaleEffects)).toBe(false);
+      for (const r of evo.source.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
+    }
+
+    for (const fighter of FIGHTERS) {
+      for (const node of skillTreeOf(fighter.name)) {
+        expect(node.modifiers?.evolutionChargeBonus ?? 0).toBe(0);
+        expect(node.modifiers?.encoreHeadStart ?? 0).toBe(0);
+        for (const r of node.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
+      }
+    }
+
+    for (const profile of Object.values(WEAPON_SYNERGY_PROFILES)) {
+      for (const hook of profile.hooks) {
+        expect(hasChargeEffect(hook.crossEdgeRule?.effects)).toBe(false);
+        expect(hook.modPerStep?.key).not.toBe('evolutionChargeBonus');
+        expect(hook.modPerStep?.key).not.toBe('encoreHeadStart');
+      }
+    }
+
+    for (const tracks of Object.values(WEAPON_GROWTH)) {
+      for (const track of tracks) {
+        expect(track.now?.do).not.toBe('chargeEvolution');
+        expect(track.proc?.effect.do).not.toBe('chargeEvolution');
+        expect(track.mods?.evolutionChargeBonus ?? 0).toBe(0);
+        expect(track.mods?.encoreHeadStart ?? 0).toBe(0);
+      }
+    }
+
+    for (const mut of SUMMIT_DAILY_MUTATORS) {
+      expect(dailyMutatorModifiers(mut.id).extraEvolutionChargeBonus).toBe(0);
+    }
+  });
+
+  it('never auto-progresses or auto-ignites evolutions at Turn 0 from opening links, board growth, or graces', () => {
+    // 1. Web Weaver Lv 5 (`startingConnections`) + link synergy_delta evolution
+    const webRun = startFight({
+      level: dummyLevel,
+      save: {
+        selectedFighter: 'Axolotl',
+        armory: ['web-weaver'],
+        charms: ['web-weaver'],
+        legacyWeaponTiers: { 'web-weaver': 4 },
+        unlockedWeaponEvolutions: ['web-weaver:silk-snare'],
+        equippedEvolutions: { 'web-weaver': 'web-weaver:silk-snare' },
+      },
+      features: ['hearts', 'gear', 'evolutions'],
+    });
+    expect(webRun.connections.length).toBeGreaterThanOrEqual(3);
+    expect(webRun.evolutionsTriggered).toBe(0);
+    expect(webRun.weaponEvolutions[0].phase).toBe('charging');
+    expect(webRun.weaponEvolutions[0].progress).toBe(0);
+
+    // 2. Corgi `0-2` (`Big Yard` fightStart growBoard(3)) + field_size synergy_delta evolution
+    const corgiRun = startFight({
+      level: dummyLevel,
+      save: {
+        selectedFighter: 'Corgi',
+        armory: ['crystal-orb'],
+        charms: ['crystal-orb'],
+        skillNodes: { Corgi: ['corgi-0-2'] },
+        unlockedWeaponEvolutions: ['crystal-orb:crystal-garden'],
+        equippedEvolutions: { 'crystal-orb': 'crystal-orb:crystal-garden' },
+      },
+      features: ['hearts', 'gear', 'evolutions'],
+    });
+    expect(corgiRun.board.length).toBeGreaterThanOrEqual(15);
+    expect(corgiRun.evolutionsTriggered).toBe(0);
+    expect(corgiRun.weaponEvolutions[0].phase).toBe('charging');
+    expect(corgiRun.weaponEvolutions[0].progress).toBe(0);
+
+    // 3. Panda `1-1` (`Bamboo Stance` fightStart grace(2)) + graces synergy_delta evolution
+    const pandaRun = startFight({
+      level: dummyLevel,
+      save: {
+        selectedFighter: 'Panda',
+        armory: ['fortune-token'],
+        charms: ['fortune-token'],
+        skillNodes: { Panda: ['panda-1-1'] },
+        unlockedWeaponEvolutions: ['fortune-token:lucky-coin'],
+        equippedEvolutions: { 'fortune-token': 'fortune-token:lucky-coin' },
+      },
+      features: ['hearts', 'gear', 'graces', 'evolutions'],
+    });
+    expect(pandaRun.evolutionsTriggered).toBe(0);
+    expect(pandaRun.weaponEvolutions[0].phase).toBe('charging');
+    expect(pandaRun.weaponEvolutions[0].progress).toBe(0);
   });
 
   it('Glass Sword evolutions repair a shattered Glass Sword on ignition', () => {

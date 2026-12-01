@@ -203,15 +203,8 @@ export const syncWeaponEvolutions = (d: Draft) => {
   });
 };
 
-/** Total extra progress ticks granted when advancing any charging evolution condition. */
-const evolutionChargeBonusFor = (d: Draft): number =>
-  Math.max(
-    0,
-    Math.round(
-      (mods(d).evolutionChargeBonus ?? 0) +
-        (d.level.rules.extraEvolutionChargeBonus ?? 0)
-    )
-  );
+/** External/bonus evolution charge ticks are disabled; evolutions charge strictly via authored challenges (+1 step). */
+const evolutionChargeBonusFor = (_d: Draft): number => 0;
 
 /** Compute total active duration (ms) for an igniting weapon evolution. */
 const effectiveDurationMsFor = (d: Draft, def: WeaponEvolutionDef): number =>
@@ -305,8 +298,8 @@ export const igniteWeaponEvolution = (
 
   // Run declarative openingEffects (and any mirrored openingEffects for Understudy)
   if (!d.blankEvolutionRules) {
-    for (const eff of def.openingEffects ?? []) applyEffect(d, eff, def.name);
-    for (const eff of opts?.extraOpeningEffects ?? []) applyEffect(d, eff, def.name);
+    for (const eff of def.openingEffects ?? []) applyEffect(d, eff, def.name, t.weaponId);
+    for (const eff of opts?.extraOpeningEffects ?? []) applyEffect(d, eff, def.name, t.weaponId);
   }
   d._chain = prevChain;
 
@@ -332,7 +325,10 @@ export const igniteWeaponEvolution = (
   }
 };
 
-/** Extend active weapon evolution timers (`target`: 'all' | 'self' | 'other'). */
+/** Hard upper ceiling (ms) on active remaining time reachable via `extendEvolutions`. */
+export const MAX_EXTENDED_EVO_REMAINING_MS = 35_000;
+
+/** Extend active weapon evolution timers (`target`: 'all' | 'self' | 'other'), capped at `min(35s, 2× initial duration)`. */
 export const extendEvolutions = (
   d: Draft,
   ms: number,
@@ -345,13 +341,18 @@ export const extendEvolutions = (
     if (e.phase !== 'active') return e;
     if (target === 'self' && sourceWeaponId && e.weaponId !== sourceWeaponId) return e;
     if (target === 'other' && sourceWeaponId && e.weaponId === sourceWeaponId) return e;
+    const def = getWeaponEvolution(e.evoId);
+    const initialDurationMs = def ? effectiveDurationMsFor(d, def) : e.durationMs;
+    const cap = Math.min(MAX_EXTENDED_EVO_REMAINING_MS, initialDurationMs * 2);
+    const nextRemaining = Math.max(e.activeRemainingMs, Math.min(cap, e.activeRemainingMs + ms));
+    if (nextRemaining <= e.activeRemainingMs) return e;
     extended = true;
-    return { ...e, activeRemainingMs: e.activeRemainingMs + ms, durationMs: e.durationMs + ms };
+    return { ...e, activeRemainingMs: nextRemaining, durationMs: Math.max(e.durationMs, nextRemaining) };
   });
   return extended;
 };
 
-/** Grant external progress ticks to charging weapon evolutions (`chargeEvolution` effect, Perfect Parry, Catalyst Prism). */
+/** Dev/sandbox-only helper (`DEV_ADVANCE_EVO`): advances charging weapon evolutions directly. */
 export const chargeWeaponEvolutions = (
   d: Draft,
   target: 'all' | 'self' | 'other',
@@ -823,15 +824,13 @@ export const tickEvolutions = (d: Draft, ms: number) => {
       const rem = e.cooldownRemainingMs - ms;
       if (rem > 0) return { ...e, cooldownRemainingMs: rem };
       const def = getWeaponEvolution(e.evoId);
-      const headStart = Math.max(0, e.pendingHeadStart ?? 0);
-      const clampedHead = Math.min(Math.max(0, e.target - 1), headStart);
       const effCond = def ? effectiveConditionFor(d.weapons, d.weaponEvolutions, e, def).cond : undefined;
       return {
         ...e,
         phase: 'charging' as const,
         cooldownRemainingMs: 0,
-        progress: clampedHead,
-        almostReady: isAlmostReady(clampedHead, e.target),
+        progress: 0,
+        almostReady: false,
         windowTimes: undefined,
         seenCycleValues: undefined,
         pendingHeadStart: 0,
@@ -848,19 +847,11 @@ export const tickEvolutions = (d: Draft, ms: number) => {
 
   // Snapshot Encore Mask modifiers BEFORE refreshing expired evolutions out of live sources
   const encoreDamage = mods(d).encoreDamage ?? 0;
-  const encoreHeadStart = Math.round(mods(d).encoreHeadStart ?? 0);
 
   d.weaponEvolutions = next;
   if (sourcesDirty) refreshSources(d);
 
   for (const ex of expired) {
-    if (encoreHeadStart > 0 && d.weaponEvolutions[ex.index]) {
-      const cur = d.weaponEvolutions[ex.index];
-      d.weaponEvolutions[ex.index] = {
-        ...cur,
-        pendingHeadStart: (cur.pendingHeadStart ?? 0) + encoreHeadStart,
-      };
-    }
     fireFinale(d, ex.evoId);
     if (encoreDamage > 0) {
       emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');

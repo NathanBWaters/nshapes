@@ -55,6 +55,12 @@ export function extractReplaySaveSnapshot(save: AdventureSave): Record<string, u
     legacyWeaponTiers: save.legacyWeaponTiers,
     stars: save.stars,
     tailwindActive: Boolean(save.tailwindActive),
+    ...(save.cauldronWager ? { cauldronWager: save.cauldronWager } : {}),
+    ...(typeof save.coins === 'number' ? { coins: save.coins } : {}),
+    ...(save.coinsUnlocked ? { coinsUnlocked: true } : {}),
+    ...(save.consecutiveLosses && Object.keys(save.consecutiveLosses).length > 0
+      ? { consecutiveLosses: { ...save.consecutiveLosses } }
+      : {}),
   };
 }
 

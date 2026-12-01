@@ -24,6 +24,7 @@ import {
   isLikelyE2eBotFight,
 } from '@/analytics/posthogRules';
 import { loadLocalEnv } from '../scripts/lib/loadEnv';
+import { BALANCE_SELECT_COLUMNS, parseRowToEvent } from '../scripts/lib/posthogFetch';
 
 const CURRENT_ADV_MIN = getMinValidVersion('all', undefined, 'adventure');
 const NEXT_PATCH_VER = nextPatchVersion(CURRENT_ADV_MIN);
@@ -106,14 +107,16 @@ describe('posthogRules filtering, hygiene & audit ledger', () => {
         timestamp: '2026-11-21T18:06:00.000Z',
         properties: { fight_id: 'f-bug', fun_rating: 'down', fun_tags: ['bug_in_game'] },
       },
-      // 8. Dropped by short fight (sets < 3)
-      makeEvent({ fight_id: 'f-short-sets', sets: 2, duration_ms: 40_000 }),
-      // 9. Dropped by short duration (< 10s)
-      makeEvent({ fight_id: 'f-short-dur', sets: 5, duration_ms: 8_000 }),
+      // 8. Dropped by short non-win fight (sets < 3)
+      makeEvent({ fight_id: 'f-short-sets', outcome: 'left', sets: 2, duration_ms: 40_000 }),
+      // 9. Dropped by short non-win duration (< 10s)
+      makeEvent({ fight_id: 'f-short-dur', outcome: 'lost', sets: 5, duration_ms: 8_000 }),
       // 10. Dropped by tutorial 1-1
       makeEvent({ fight_id: 'f-tut', level_id: '1-1', world: 1 }),
       // 11. Dropped by heavy coaching (> 50% helped sets)
       makeEvent({ fight_id: 'f-coached', level_id: '1-3', sets: 8, helped_sets: 5 }),
+      // 12. Dropped by Friendly Tailwind loss-streak relief
+      makeEvent({ fight_id: 'f-tailwind', tailwindActive: true }),
     ];
 
     const { fights, audit } = filterFightEvents(events, { mode: 'adventure', eraId: 'current' });
@@ -130,11 +133,71 @@ describe('posthogRules filtering, hygiene & audit ledger', () => {
     expect(audit.droppedByEnv).toBe(1);
     expect(audit.droppedByMode).toBe(1);
     expect(audit.droppedByPractice).toBe(1);
+    expect(audit.droppedByTailwind).toBe(1);
     expect(audit.droppedByE2eBot).toBe(0);
     expect(audit.droppedByBug).toBe(1);
     expect(audit.droppedByShort).toBe(2);
     expect(audit.droppedByCoached).toBe(2);
     expect(audit.activeMinVersion).toBe(CURRENT_ADV_MIN);
+  });
+
+  it('keeps short outcome="won" blowouts while dropping short non-wins and excludes tailwindActive runs', () => {
+    const events: Record<string, unknown>[] = [
+      // Legitimate 2-set / 9.75s blowout WIN (e.g. 2-9P one-shot): MUST be KEPT!
+      makeEvent({
+        fight_id: 'f-blowout-win',
+        level_id: '2-9P',
+        outcome: 'won',
+        sets: 2,
+        duration_ms: 9_750,
+        damage: 3311,
+        dpm: 20_375,
+        cauldronWager: 2,
+        tailwindActive: false,
+      }),
+      // Legitimate short WIN with snake_case cauldron_wager: MUST be KEPT!
+      makeEvent({
+        fight_id: 'f-fast-win-snake',
+        level_id: '1-3',
+        outcome: 'won',
+        sets: 3,
+        duration_ms: 6_000,
+        cauldron_wager: '1',
+      }),
+      // Short abandoned fight: MUST be DROPPED
+      makeEvent({ fight_id: 'f-short-left', outcome: 'left', sets: 2, duration_ms: 9_750 }),
+      // Short defeat: MUST be DROPPED
+      makeEvent({ fight_id: 'f-short-lost', outcome: 'lost', sets: 2, duration_ms: 8_000 }),
+      // Tailwind camelCase (boolean): MUST be DROPPED from standard prod-clean cohorts
+      makeEvent({ fight_id: 'f-tw-camel', outcome: 'won', tailwindActive: true }),
+      // Tailwind snake_case (string): MUST be DROPPED from standard prod-clean cohorts
+      makeEvent({ fight_id: 'f-tw-snake', outcome: 'won', tailwind_active: 'true' }),
+    ];
+
+    const { fights, audit } = filterFightEvents(events, { mode: 'adventure', eraId: 'current' });
+    expect(fights.map(f => f.fightId)).toEqual(['f-blowout-win', 'f-fast-win-snake']);
+    expect(fights[0].cauldronWager).toBe(2);
+    expect(fights[0].tailwindActive).toBe(false);
+    expect(fights[1].cauldronWager).toBe(1);
+    expect(audit.droppedByShort).toBe(2);
+    expect(audit.droppedByTailwind).toBe(2);
+
+    // Same hygiene parity in dashboardEngine (`hygiene: 'prod_clean'`)
+    const imported = parseAnalyticsImportJson(JSON.stringify(events));
+    expect(imported.error).toBeUndefined();
+    expect(imported.rows).toHaveLength(6);
+    expect(imported.rows.find(r => r.fightId === 'f-blowout-win')?.cauldronWager).toBe(2);
+    expect(imported.rows.find(r => r.fightId === 'f-fast-win-snake')?.cauldronWager).toBe(1);
+    expect(imported.rows.find(r => r.fightId === 'f-tw-snake')?.tailwindActive).toBe(true);
+
+    const report = analyzeFights(imported.rows, {
+      eraScope: 'current',
+      modeFilter: 'adventure',
+      hygiene: 'prod_clean',
+    });
+    expect(report.totalFights).toBe(2);
+    expect(report.filterAudit.droppedByShort).toBe(2);
+    expect(report.filterAudit.droppedByTailwind).toBe(2);
   });
 
   it('applies per-item minValidVersion so only updated items discard pre-patch data', () => {
@@ -307,10 +370,91 @@ describe('posthogRules filtering, hygiene & audit ledger', () => {
     expect(whereSql).toContain("= 'prod'");
     expect(whereSql).toContain("= 'adventure'");
     expect(whereSql).not.toContain('toBool(');
+    expect(whereSql).toContain('tailwindActive');
+    expect(whereSql).toContain('tailwind_active');
+    expect(whereSql).toContain("= 'won' OR (");
     expect(whereSql).toContain('bug_in_game');
     expect(whereSql).toContain("!= '1-1'");
     expect(whereSql).toContain('helped_sets');
     expect(whereSql).toContain("IN ('won', 'survived', 'lost')");
+
+    // Verify posthogFetch projects all 8 balance columns safely without toBool()
+    expect(BALANCE_SELECT_COLUMNS).not.toContain('toBool(');
+    for (const col of [
+      'equipped_evolutions',
+      'weapon_evos_triggered',
+      'peak_base_damage',
+      'synergy_score_total',
+      'biggest_hit',
+      'triggered_damage',
+      'cauldronWager',
+      'tailwindActive',
+    ]) {
+      expect(BALANCE_SELECT_COLUMNS).toContain(`AS ${col}`);
+    }
+    const parsedFetched = parseRowToEvent(
+      [
+        'uuid',
+        'event',
+        'distinct_id',
+        'timestamp',
+        'fight_id',
+        'app_version',
+        'env',
+        'mode',
+        'level_id',
+        'outcome',
+        'sets',
+        'duration_ms',
+        'weapons',
+        'evolutions',
+        'evolutions_forged',
+        'equipped_evolutions',
+        'weapon_evos_triggered',
+        'peak_base_damage',
+        'synergy_score_total',
+        'biggest_hit',
+        'triggered_damage',
+        'cauldronWager',
+        'tailwindActive',
+      ],
+      [
+        'u-1',
+        'fight_ended',
+        'p-fetch',
+        '2026-12-01T10:00:00.000Z',
+        'f-fetch-1',
+        CURRENT_ADV_MIN,
+        'prod',
+        'adventure',
+        '2-8',
+        'won',
+        6,
+        30_000,
+        '["blast-powder"]',
+        1,
+        '["blast-powder:cluster-charge"]',
+        '{"blast-powder":"blast-powder:cluster-charge"}',
+        '{"blast-powder":1}',
+        180,
+        45,
+        920,
+        600,
+        2,
+        0,
+      ]
+    );
+    const fetchProps = parsedFetched.properties as Record<string, unknown>;
+    expect(fetchProps.equipped_evolutions).toEqual({ 'blast-powder': 'blast-powder:cluster-charge' });
+    expect(fetchProps.weapon_evos_triggered).toEqual({ 'blast-powder': 1 });
+    expect(fetchProps.peak_base_damage).toBe(180);
+    expect(fetchProps.synergy_score_total).toBe(45);
+    expect(fetchProps.biggest_hit).toBe(920);
+    expect(fetchProps.triggered_damage).toBe(600);
+    expect(fetchProps.cauldronWager).toBe(2);
+    expect(fetchProps.tailwindActive).toBe(false);
+    const fetchedSig = analyzePostHogForBalance([parsedFetched], { mode: 'adventure', eraId: 'current' });
+    expect(fetchedSig.evolutions['blast-powder:cluster-charge']?.triggerRate).toBe(1);
 
     // Verify every HogQL tile avoids ClickHouse/HogQL pitfalls: no toBool(), no toInt32OrZero/Null, no OFFSET, no unguarded log(0), LEFT JOIN before ARRAY JOIN, no cyclic ARRAY JOIN alias
     for (const dash of POSTHOG_DASHBOARDS) {

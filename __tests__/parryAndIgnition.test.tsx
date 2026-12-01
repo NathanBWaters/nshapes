@@ -222,6 +222,51 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
     ).toBe(true);
   });
 
+  it('2-9P Frost Gust requires exact_same(2) Counter-Parry and Perfect Parry never externally charges unrelated evolutions', () => {
+    const spec29P = resolveParrySpec(getLevel('2-9P'))!;
+    expect(spec29P.attackName).toBe('Frost Gust');
+    expect(spec29P.counter).toEqual({ kind: 'exact_same', count: 2 });
+
+    // Perfect Parry against a parrying foe must NOT externally advance unrelated weapon evolutions (e.g. color_set red)
+    const level = makeParryLevel({
+      attackName: 'Test Slash',
+      icon: 'lorc/sword-clash',
+      counter: { kind: 'any' },
+      cooldownMs: 10000,
+      windupMs: 12000,
+      perfectWindowMs: 3500,
+      penalty: 'heart',
+    });
+    const bpEvo = 'blast-powder:napalm-payload'; // requires 3 consecutive Red Sets
+    let s = createRun(
+      level,
+      {
+        ...baseSave(),
+        armory: ['blast-powder'],
+        charms: ['blast-powder'],
+        unlockedWeaponEvolutions: [bpEvo],
+        equippedEvolutions: { 'blast-powder': bpEvo },
+      },
+      { seed: 77, features: new Set(['hearts', 'gear', 'evolutions']) }
+    );
+    s = tick(s, 16500, 500);
+    expect(s.parry?.phase).toBe('windup');
+    expect(s.parry!.msLeft).toBeLessThanOrEqual(3500);
+
+    // Match a Green Set (not Red!) inside the Perfect Parry window
+    const greenSet: [Card, Card, Card] = [
+      { id: 'pp-g1', shape: 'oval', color: 'green', number: 1, shading: 'solid', background: 'white', selected: false },
+      { id: 'pp-g2', shape: 'oval', color: 'green', number: 2, shading: 'solid', background: 'white', selected: false },
+      { id: 'pp-g3', shape: 'oval', color: 'green', number: 3, shading: 'solid', background: 'white', selected: false },
+    ];
+    s = { ...s, board: [greenSet[0], greenSet[1], greenSet[2], ...s.board.slice(3)] };
+    s = runReducer(s, { type: 'MATCH', cards: greenSet, rewards: plainRewards(greenSet) });
+    expect(s.perfectParriesLanded).toBe(1);
+    const bpAfter = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
+    expect(bpAfter.phase).toBe('charging');
+    expect(bpAfter.progress).toBe(0);
+  });
+
   it('unparried telegraphed strike hits for 1 heart and resets to calm', () => {
     const level = makeParryLevel({
       attackName: 'Heavy Slam',

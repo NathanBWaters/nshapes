@@ -352,14 +352,15 @@ describe('growth and per-weapon evolutions', () => {
     expect(stacksOf(s, 'catalyst-prism')).toBe(0);
     s = matchAt(s, [0, 1, 2], RAINBOW);
     expect(stacksOf(s, 'catalyst-prism')).toBe(1);
-    // Keep blast-powder charging if Catalyst Prism's chargeEvolution hasn't ignited it yet, or check active duration
+    // Blast Powder remains charging (no external evo charging from Catalyst Prism) and inherits Catalyst Prism's +2s duration growth
     const bpTracker = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
-    const grown = bpTracker.phase === 'active'
-      ? s
-      : runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    expect(bpTracker.phase).toBe('charging');
+    const grown = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     expect(grown.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.durationMs).toBeGreaterThanOrEqual(baseDuration + 2000);
     expect(WEAPON_GROWTH['catalyst-prism'][0].max).toBe(3);
     expect(WEAPON_GROWTH['encore-mask'][0].max).toBe(3);
+    expect(WEAPON_GROWTH['encore-mask'][0].mods?.evolutionDurationMs).toBe(1000);
+    expect(WEAPON_GROWTH['encore-mask'][0].now).toBeUndefined();
   });
 });
 

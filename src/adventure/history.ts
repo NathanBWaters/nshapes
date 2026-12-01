@@ -3,25 +3,75 @@
  * Camp. Pure logic here (what a record holds, damage per minute, the bests);
  * reading and writing the list lives in save.ts.
  */
-import type { CharacterName, Weapon } from '@/types';
+import { version as APP_VERSION } from '../../package.json';
+import type { AttributeName, CharacterName, Weapon } from '@/types';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { migrateSkillNodeIdList, normalizeFighterName } from '@/utils/fighterMigration';
-import type { FightLogEntry, LevelDef, PassiveId, RunState, RunStatus } from './types';
+import type {
+  AdventureSave,
+  FightLogEntry,
+  LevelDef,
+  ParryRequirement,
+  PassiveId,
+  RunState,
+  RunStatus,
+  SynergyCounters,
+} from './types';
 import { getArmoryWeapon, resolveLegacyWeapon, understudyOf } from './data/armory';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
+import { parryCounterMeta } from './data/parry';
+import { getCauldronWager } from './data/relief';
 import { growthStatBonus, type GrowthState } from './data/weaponGrowth';
 import type { WeaponBuilds } from './data/weaponStats';
+import { TIME_HEADROOM } from './engine/fight';
+
+/** Compact key combat counters stored on FightReplayData for self-contained debug exports. */
+export interface FightMetricsSummary {
+  rainbows: number;
+  freezes: number;
+  lasers: number;
+  blasts: number;
+  echoes: number;
+  holoCards: number;
+}
 
 /** Snapshot of a finished fight used to render FightReplay after the RunState is gone (e.g. from Camp -> History). */
 export interface FightReplayData {
+  appVersion?: string;
   levelId: string;
+  levelName?: string;
   foeName: string;
+  foeBaseHp?: number;
+  foeMaxHp?: number;
   fighter: CharacterName;
   status: RunStatus;
   endReason: RunState['endReason'];
   sandbox?: boolean;
+  attributes?: AttributeName[];
+  boardSize?: number;
+  startingTimer?: number | null;
+  timeLeft?: number | null;
+  startingMoves?: number | null;
+  movesLeft?: number | null;
+  shadingSurge?: boolean;
+  cauldronWager?: number;
+  tailwindActive?: boolean;
+  foeHpScale?: number;
+  parryWindupScale?: number;
+  parryAttack?: string;
+  parryCounter?: string;
+  parriesLanded?: number;
+  perfectParriesLanded?: number;
+  evolutionLabTier?: number;
+  bonusDamagePerMatch?: number;
+  coinBonusPercent?: number;
   maxHearts: number | null;
+  hearts?: number | null;
   totalDamage: number;
+  biggestHit?: number;
+  overkillDamage?: number;
+  coins?: number;
+  challengeMet?: boolean;
   elapsedMs: number;
   matches: number;
   mistakes: number;
@@ -34,8 +84,18 @@ export interface FightReplayData {
   equippedEvolutions?: Record<string, string>;
   /** Total per-weapon evolutions ignited during this fight */
   evosTriggered?: number;
+  /** Per-weapon evolution trigger counts during this fight (non-zero only) */
+  weaponEvosTriggered?: Record<string, number>;
+  /** Peak simultaneously active per-weapon evolutions during this fight */
+  maxSimultaneousEvos?: number;
   /** Peak pre-multiplier additive base damage hit in this fight */
   peakBaseDamage?: number;
+  /** Non-zero end-of-fight Synergy Graph counters */
+  synergy?: Partial<SynergyCounters>;
+  /** Non-zero peak Synergy Graph counters */
+  synergyPeak?: Partial<SynergyCounters>;
+  /** Compact combat metrics summary */
+  fightMetricsSummary?: FightMetricsSummary;
   /** @deprecated Legacy Power snapshot retained read-only for older stored replays */
   power?: number;
   log: FightLogEntry[];
@@ -115,20 +175,120 @@ const heldEquippedEvolutions = (run: RunState): Record<string, string> => {
   return out;
 };
 
+const roundTenth = (n: number): number => Math.round(n * 10) / 10;
+
+const compactSynergy = (c?: SynergyCounters): Partial<SynergyCounters> | undefined => {
+  if (!c) return undefined;
+  const out: Partial<SynergyCounters> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(c)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+      out[k as keyof SynergyCounters] = v;
+      count++;
+    }
+  }
+  return count > 0 ? out : undefined;
+};
+
+const compactNumberMap = (m?: Readonly<Record<string, number>>): Record<string, number> | undefined => {
+  if (!m) return undefined;
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(m)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+      out[k] = v;
+      count++;
+    }
+  }
+  return count > 0 ? out : undefined;
+};
+
+const serializeParryCounter = (req: ParryRequirement): string => {
+  const meta = parryCounterMeta(req, false);
+  switch (req.kind) {
+    case 'color':
+      return `color:${req.color} (${meta.label})`;
+    case 'shape':
+      return `shape:${req.shape} (${meta.label})`;
+    case 'exact_same':
+    case 'exact_diff':
+      return `${req.kind}:${req.count} (${meta.label})`;
+    default:
+      return `${req.kind} (${meta.label})`;
+  }
+};
+
 /** Pack the parts of RunState that FightReplay needs into a JSON-safe snapshot. */
 export const fightReplayOf = (run: RunState): FightReplayData => {
   const equippedEvos = heldEquippedEvolutions(run);
   const peakBaseDamage = run.fightMetrics?.maxBaseDamage ?? 0;
   const evosTriggered = run.evolutionsTriggered ?? 0;
+  const foeBaseHp = run.level.foes.reduce((sum, f) => sum + f.hp, 0);
+  const startingTimer =
+    run.timeCap !== null
+      ? Math.max(0, roundTenth(run.timeCap - TIME_HEADROOM))
+      : (run.level.rules.timer ?? null);
+  const timeLeft = run.timeLeft !== null ? roundTenth(run.timeLeft) : null;
+  const baseMoves = run.level.rules.moves !== undefined ? run.level.rules.moves : null;
+  const startingMoves =
+    baseMoves !== null && startingTimer === null && run.relief?.timerScale && run.relief.timerScale !== 1
+      ? Math.max(3, Math.round(baseMoves * run.relief.timerScale))
+      : baseMoves;
+  const synergy = compactSynergy(run.synergy);
+  const synergyPeak = compactSynergy(run.synergyPeak);
+  const weaponEvosTriggered = compactNumberMap(run.fightMetrics?.weaponEvos);
+  const maxSimultaneousEvos = run.fightMetrics?.maxSimultaneousEvos ?? 0;
+  const m = run.fightMetrics;
+  const fightMetricsSummary: FightMetricsSummary | undefined = m
+    ? {
+        rainbows: m.rainbows,
+        freezes: m.freezes,
+        lasers: m.lasers,
+        blasts: m.blasts,
+        echoes: m.echoes,
+        holoCards: m.holoCards,
+      }
+    : undefined;
   return {
+    appVersion: APP_VERSION,
     levelId: run.level.id,
+    levelName: run.level.name,
     foeName: run.foeName,
+    foeBaseHp,
+    foeMaxHp: run.foeMaxHp,
     fighter: run.fighter,
     status: run.status,
     endReason: run.endReason,
     ...(run.level.rules.sandbox ? { sandbox: true } : {}),
+    attributes: [...run.attributes],
+    boardSize: Math.max(run.fightMetrics?.maxBoardSize ?? 0, run.board.length),
+    startingTimer,
+    timeLeft,
+    startingMoves,
+    movesLeft: run.movesLeft,
+    shadingSurge: Boolean(run.level.rules.shadingSurge),
+    cauldronWager: run.cauldronWager ?? run.relief?.cauldronWager ?? 0,
+    tailwindActive: Boolean(run.tailwindActive ?? run.relief?.tailwindActive),
+    foeHpScale: run.relief?.foeHpScale ?? 1,
+    parryWindupScale: run.relief?.parryWindupScale ?? 1,
+    ...(run.parry
+      ? {
+          parryAttack: run.parry.spec.attackName,
+          parryCounter: serializeParryCounter(run.parry.spec.counter),
+        }
+      : {}),
+    parriesLanded: run.parriesLanded ?? 0,
+    perfectParriesLanded: run.perfectParriesLanded ?? 0,
+    evolutionLabTier: run.evolutionLabTier ?? 0,
+    bonusDamagePerMatch: run.bonusDamagePerMatch ?? 0,
+    coinBonusPercent: run.coinBonusPercent ?? 0,
     maxHearts: run.maxHearts,
+    hearts: run.hearts,
     totalDamage: run.totalDamage,
+    biggestHit: run.biggestHit,
+    overkillDamage: run.overkillDamage,
+    coins: run.coins,
+    challengeMet: run.challengeMet,
     elapsedMs: run.elapsedMs,
     matches: run.matches,
     mistakes: run.mistakes,
@@ -139,8 +299,178 @@ export const fightReplayOf = (run: RunState): FightReplayData => {
     ...(run.passives.length > 0 ? { passives: run.passives } : {}),
     ...(Object.keys(equippedEvos).length > 0 ? { equippedEvolutions: equippedEvos } : {}),
     ...(evosTriggered > 0 ? { evosTriggered } : {}),
+    ...(weaponEvosTriggered ? { weaponEvosTriggered } : {}),
+    ...(maxSimultaneousEvos > 0 ? { maxSimultaneousEvos } : {}),
     ...(peakBaseDamage > 0 ? { peakBaseDamage } : {}),
+    ...(synergy ? { synergy } : {}),
+    ...(synergyPeak ? { synergyPeak } : {}),
+    ...(fightMetricsSummary ? { fightMetricsSummary } : {}),
     log: run.log,
+  };
+};
+
+export interface FightDebugWeaponDetail {
+  id: string;
+  name: string;
+  level: number;
+  tuning: Record<string, number>;
+}
+
+export interface FightDebugJson {
+  appVersion: string;
+  level: string;
+  levelName?: string;
+  foe: string;
+  fighter: CharacterName;
+  status: RunStatus;
+  endReason: RunState['endReason'];
+  weapons: string[];
+  weaponDetails: FightDebugWeaponDetail[];
+  passives: PassiveId[];
+  skillNodes: string[];
+  equippedEvolutions: Record<string, string>;
+  evosTriggered: number;
+  weaponEvosTriggered: Record<string, number>;
+  maxSimultaneousEvos: number;
+  peakBaseDamage: number;
+  totalDamage: number;
+  difficulty: {
+    cauldronWager: number;
+    wagerLabel: string;
+    tailwindActive: boolean;
+    foeHpScale: number;
+    parryWindupScale: number;
+    foeBaseHp: number | null;
+    foeMaxHp: number | null;
+    attributes: AttributeName[];
+    boardSize: number | null;
+    timer: number | null;
+    timeLeft: number | null;
+    moves: number | null;
+    movesLeft: number | null;
+    shadingSurge: boolean;
+    parry: { attack: string | null; counter: string | null } | null;
+  };
+  workshop: {
+    evolutionLabTier: number;
+    bonusDamagePerMatch: number;
+    coinBonusPercent: number;
+    upgrades?: Record<string, number>;
+  };
+  synergy: Partial<SynergyCounters>;
+  synergyPeak: Partial<SynergyCounters>;
+  growth?: GrowthState;
+  summary: {
+    elapsedMs: number;
+    dpm: number;
+    matches: number;
+    mistakes: number;
+    biggestHit: number;
+    overkillDamage: number;
+    coins: number;
+    hearts: number | null;
+    maxHearts: number | null;
+    challengeMet: boolean | null;
+    parries: number;
+    perfectParries: number;
+    metrics: FightMetricsSummary | null;
+  };
+  log: FightLogEntry[];
+}
+
+/**
+ * Build a self-contained debug JSON payload from a fight replay snapshot, held weapons,
+ * and optional save data (used by FightReplay's "Copy log as JSON" button).
+ */
+export const buildFightDebugJson = (
+  data: FightReplayData,
+  heldWeapons: readonly Weapon[],
+  save?: Pick<AdventureSave, 'upgrades' | 'stars' | 'coins'>
+): FightDebugJson => {
+  const cauldronWager = data.cauldronWager ?? 0;
+  const wagerDef = getCauldronWager(cauldronWager);
+  const weaponDetails: FightDebugWeaponDetail[] = heldWeapons.map(w => {
+    const build = data.weaponBuilds?.[w.id];
+    return {
+      id: w.id,
+      name: w.name,
+      level: build?.level ?? w.level ?? 1,
+      tuning: compactNumberMap(build?.tuning) ?? {},
+    };
+  });
+  const parry =
+    data.parryAttack || data.parryCounter
+      ? { attack: data.parryAttack ?? null, counter: data.parryCounter ?? null }
+      : null;
+  const upgrades = save ? (compactNumberMap(save.upgrades) ?? {}) : undefined;
+  const lastEntry = data.log[data.log.length - 1];
+  const inferredMaxHp = data.foeMaxHp ?? lastEntry?.foeMaxHp ?? data.log[0]?.foeMaxHp ?? null;
+  const inferredBiggestHit =
+    data.biggestHit ?? data.log.reduce((best, e) => Math.max(best, e.damage), 0);
+  const inferredCoins = data.coins ?? data.log.reduce((sum, e) => sum + e.coins, 0);
+  const inferredHearts = data.hearts !== undefined ? data.hearts : (lastEntry?.hearts ?? null);
+  const hasGrowth = Boolean(data.growth && Object.keys(data.growth).length > 0);
+
+  return {
+    appVersion: data.appVersion ?? APP_VERSION,
+    level: data.levelId,
+    ...(data.levelName !== undefined ? { levelName: data.levelName } : {}),
+    foe: data.foeName,
+    fighter: data.fighter,
+    status: data.status,
+    endReason: data.endReason,
+    weapons: heldWeapons.map(w => w.name),
+    weaponDetails,
+    passives: data.passives ?? [],
+    skillNodes: data.skillNodes,
+    equippedEvolutions: data.equippedEvolutions ?? {},
+    evosTriggered: data.evosTriggered ?? 0,
+    weaponEvosTriggered: data.weaponEvosTriggered ?? {},
+    maxSimultaneousEvos: data.maxSimultaneousEvos ?? 0,
+    peakBaseDamage: data.peakBaseDamage ?? 0,
+    totalDamage: data.totalDamage,
+    difficulty: {
+      cauldronWager,
+      wagerLabel: wagerDef.label,
+      tailwindActive: Boolean(data.tailwindActive),
+      foeHpScale: data.foeHpScale ?? 1,
+      parryWindupScale: data.parryWindupScale ?? 1,
+      foeBaseHp: data.foeBaseHp ?? null,
+      foeMaxHp: inferredMaxHp,
+      attributes: data.attributes ?? [],
+      boardSize: data.boardSize ?? null,
+      timer: data.startingTimer ?? null,
+      timeLeft: data.timeLeft ?? null,
+      moves: data.startingMoves ?? null,
+      movesLeft: data.movesLeft ?? null,
+      shadingSurge: Boolean(data.shadingSurge),
+      parry,
+    },
+    workshop: {
+      evolutionLabTier: data.evolutionLabTier ?? save?.upgrades?.evolution_lab ?? 0,
+      bonusDamagePerMatch: data.bonusDamagePerMatch ?? 0,
+      coinBonusPercent: data.coinBonusPercent ?? 0,
+      ...(upgrades !== undefined ? { upgrades } : {}),
+    },
+    synergy: data.synergy ?? {},
+    synergyPeak: data.synergyPeak ?? {},
+    ...(hasGrowth ? { growth: data.growth } : {}),
+    summary: {
+      elapsedMs: data.elapsedMs,
+      dpm: damagePerMinute({ totalDamage: data.totalDamage, elapsedMs: data.elapsedMs }),
+      matches: data.matches,
+      mistakes: data.mistakes,
+      biggestHit: inferredBiggestHit,
+      overkillDamage: data.overkillDamage ?? 0,
+      coins: inferredCoins,
+      hearts: inferredHearts,
+      maxHearts: data.maxHearts,
+      challengeMet: data.challengeMet ?? null,
+      parries: data.parriesLanded ?? 0,
+      perfectParries: data.perfectParriesLanded ?? 0,
+      metrics: data.fightMetricsSummary ?? null,
+    },
+    log: data.log,
   };
 };
 

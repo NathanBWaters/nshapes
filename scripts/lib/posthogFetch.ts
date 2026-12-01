@@ -45,7 +45,7 @@ const DEFAULT_API_HOST = 'https://us.posthog.com';
 const DEFAULT_MAX_ROWS = 10_000;
 const DEFAULT_PAGE_SIZE = 500;
 
-const BALANCE_SELECT_COLUMNS = `
+export const BALANCE_SELECT_COLUMNS = `
   toString(uuid) AS uuid,
   event,
   distinct_id,
@@ -80,6 +80,10 @@ const BALANCE_SELECT_COLUMNS = `
   toFloat64OrZero(toString(properties.duration_ms)) AS duration_ms,
   toFloat64OrZero(toString(properties.damage)) AS damage,
   toFloat64OrZero(toString(properties.dpm)) AS dpm,
+  toFloat64OrZero(toString(properties.biggest_hit)) AS biggest_hit,
+  toFloat64OrNull(toString(properties.peak_base_damage)) AS peak_base_damage,
+  toFloat64OrNull(toString(properties.synergy_score_total)) AS synergy_score_total,
+  toFloat64OrZero(toString(properties.triggered_damage)) AS triggered_damage,
   toIntOrZero(toString(properties.sets)) AS sets,
   toIntOrZero(toString(properties.mistakes)) AS mistakes,
   toIntOrZero(toString(properties.helped_sets)) AS helped_sets,
@@ -102,6 +106,10 @@ const BALANCE_SELECT_COLUMNS = `
   coalesce(toString(properties.weapons_picked), '[]') AS weapons_picked,
   coalesce(toString(properties.weapons_bought), '[]') AS weapons_bought,
   coalesce(toString(properties.evolutions_forged), '[]') AS evolutions_forged,
+  coalesce(toString(properties.equipped_evolutions), '{}') AS equipped_evolutions,
+  coalesce(toString(properties.weapon_evos_triggered), '{}') AS weapon_evos_triggered,
+  toIntOrZero(coalesce(toString(properties.cauldronWager), toString(properties.cauldron_wager), '0')) AS cauldronWager,
+  lower(coalesce(toString(properties.tailwindActive), toString(properties.tailwind_active), 'false')) IN ('true', '1') AS tailwindActive,
   toString(properties.fun_rating) AS fun_rating,
   coalesce(toString(properties.fun_tags), '[]') AS fun_tags
 `.trim();
@@ -115,11 +123,24 @@ const ARRAY_COLUMNS = new Set([
   'fun_tags',
 ]);
 
+const OBJECT_COLUMNS = new Set([
+  'equipped_evolutions',
+  'weapon_evos_triggered',
+]);
+
+const BOOLEAN_COLUMNS = new Set([
+  'boss',
+  'practice',
+  'close_call',
+  'died_with_hints',
+  'tailwindActive',
+]);
+
 const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason', 'difficulty', 'spire_node_kind']);
 
 const escapeSqlLiteral = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
 
-const parseRowToEvent = (columns: string[], row: unknown[]): Record<string, unknown> => {
+export const parseRowToEvent = (columns: string[], row: unknown[]): Record<string, unknown> => {
   const flat: Record<string, unknown> = {};
   for (let i = 0; i < columns.length; i++) {
     const col = columns[i];
@@ -130,6 +151,22 @@ const parseRowToEvent = (columns: string[], row: unknown[]): Record<string, unkn
       } catch {
         val = [];
       }
+    } else if (OBJECT_COLUMNS.has(col)) {
+      if (typeof val === 'string') {
+        try {
+          const parsed = JSON.parse(val);
+          val = parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+          val = {};
+        }
+      } else if (val == null || typeof val !== 'object') {
+        val = {};
+      }
+    } else if (BOOLEAN_COLUMNS.has(col)) {
+      val =
+        val === true ||
+        val === 1 ||
+        (typeof val === 'string' && (val.toLowerCase() === 'true' || val === '1'));
     } else if (col === 'recording') {
       if (typeof val === 'string' && val.trim().startsWith('{')) {
         try {

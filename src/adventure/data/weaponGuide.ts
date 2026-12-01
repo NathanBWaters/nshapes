@@ -118,8 +118,8 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'chrono-shard': { kind: 'always', tip: 'Adds extra seconds on the clock and slows time down right from the start. Does nothing on levels that count moves instead.' },
   'time-drop': { kind: 'luck', tip: 'Each drop adds seconds. A fight can gain at most as much time as it started with.', events: ['time_gain'] },
   'temporal-rift': { kind: 'luck', tip: 'Time gains can echo a free Set. Best beside another time weapon.' },
-  'catalyst-prism': { kind: 'hunt', tip: 'Rainbow Sets (every trait different) hit for heavy base damage, convert a card to Holo, advance every equipped weapon’s evolution progress, and extend active evolutions.', calls: ['Prism'] },
-  'encore-mask': { kind: 'reaction', tip: 'Extends every equipped weapon’s evolutions, adds flat base damage while evolved, and ends each evolution with an Encore blast, a ×1.3 next Set, and a head-start tick on its next charge.', calls: ['Curtain Call', 'Encore'] },
+  'catalyst-prism': { kind: 'hunt', tip: 'Rainbow Sets (every trait different) hit for heavy base damage, convert a card to Holo, and extend active evolutions. Matching Holo cards also deals bonus damage and extends active evolutions.', calls: ['Prism', 'Prism Shine'] },
+  'encore-mask': { kind: 'reaction', tip: 'Extends every equipped weapon’s evolutions, adds flat base damage while evolved, and ends each evolution with an Encore blast, an opening replay, and a ×1.3 next Set.', calls: ['Curtain Call', 'Encore'] },
 
   // ── Echoes & links ────────────────────────────────────────────────────────
   'echo-stone': { kind: 'luck', tip: 'An echo is a free Set made for you. Every weapon that fires on a Set can fire on the echo too.', events: ['echo'] },

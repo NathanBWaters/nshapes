@@ -281,7 +281,7 @@ const LEVEL_PARRIES: Record<string, { archetype: ParryArchetype; spec: ParrySpec
   '2-10': { archetype: 'stalker', spec: stalkerSpec('Venom Fang', 'carl-olsen/spider-face', { kind: 'shape', shape: 'squiggle' }, 'heart') },
   '2-5C': { archetype: 'tactical', spec: tacticalSpec('Bark Charge', 'lorc/sword-clash', { kind: 'any' }, 'heart') },
   '2-8B': { archetype: 'tactical', spec: tacticalSpec('Claw Maul', 'lorc/claw-slashes', { kind: 'exact_same', count: 2 }, 'heart') },
-  '2-9P': { archetype: 'tactical', spec: tacticalSpec('Frost Gust', 'lorc/snowflake-1', { kind: 'all_different' }, 'heart', 13500, 15500) },
+  '2-9P': { archetype: 'tactical', spec: tacticalSpec('Frost Gust', 'lorc/snowflake-1', { kind: 'exact_same', count: 2 }, 'heart', 13500, 15500) },
 
   // World 3 — Ember Canyon (Mammoth Heavy Slam, Ants Swarm, Cobra/Boar Stalker)
   '3-1': { archetype: 'heavy', spec: heavySpec('Cinder Wave', 'lorc/fireball', { kind: 'color', color: 'red' }, 21000, 12000, 'heart', 2) },

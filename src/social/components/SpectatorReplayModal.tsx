@@ -34,6 +34,7 @@ import { registerInterval } from '@/utils/perfWatchdog';
 import { sfx } from '@/audio';
 import { getLevel } from '@/adventure/data/levels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { resolveRunReliefOptions } from '@/adventure/data/relief';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
 import { type FightRecording, type RecordedAction } from '@/adventure/engine/replay';
 import type { LevelDef, RunEvent, RunState } from '@/adventure/types';
@@ -129,7 +130,10 @@ function buildSpectatorTimeline(replay: SocialReplayResponse): {
   }
   const save = hydrateReplaySaveSnapshot(saveSnapshot);
 
-  let state = createRun(level, save, { seed: rec.seed });
+  let state = createRun(level, save, {
+    seed: rec.seed,
+    relief: resolveRunReliefOptions(level, save),
+  });
   const frames: TimelineFrame[] = [
     {
       stepIndex: 0,

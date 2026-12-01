@@ -225,6 +225,102 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     sTrig = runReducer(sTrig, { type: 'INVALID', cards: wrong });
     expect(sTrig.board.filter(c => c.holo).length).toBeGreaterThan(beforeHolos);
   });
+
+  it('tracks holo synergy accurately as fightMetrics.holoCards + liveHoloOnBoard without double-counting spawns and matches', () => {
+    let s = startFight({
+      save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
+      level: testLevel({ foes: [{ name: 'Holo Counter Dummy', hp: 1000 }], rules: { boardSize: 12 } }),
+      features: ['hearts', 'gear', 'rainbow'],
+    });
+    // Start from a clean board with zero Holo cards
+    s = {
+      ...s,
+      board: s.board.map(c => ({ ...c, holo: false })),
+      synergy: { ...s.synergy, holo: 0 },
+      fightMetrics: { ...s.fightMetrics, holoCards: 0 },
+    };
+    s = withWeapons(
+      s,
+      relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'convert', to: 'holo', count: 1 }] }])
+    );
+
+    // 1. Spawning 1 Holo card via convert('holo') increments synergy.holo from 0 -> 1
+    const nonSet = s.board.slice(0, 3);
+    s = runReducer(s, { type: 'INVALID', cards: nonSet });
+    s = runReducer(s, { type: 'REPLACE', ids: nonSet.map(c => c.id) });
+    const liveAfterSpawn = s.board.filter(c => c.holo).length;
+    expect(liveAfterSpawn).toBeGreaterThanOrEqual(1);
+    expect(s.fightMetrics.holoCards).toBe(0);
+    expect(s.synergy.holo).toBe(liveAfterSpawn);
+
+    // 2. Matching that Holo card moves it from liveHoloOnBoard -> fightMetrics.holoCards WITHOUT double-counting!
+    const liveHoloCard = s.board.find(c => c.holo)!;
+    const hSet: [Card, Card, Card] = [
+      { ...liveHoloCard, shape: 'oval', color: 'red', number: 1, shading: 'solid', holo: true },
+      mkCard('hnd-2', 'oval', 'red', 2, { holo: false }),
+      mkCard('hnd-3', 'oval', 'red', 3, { holo: false }),
+    ];
+    const nextBoard: Card[] = s.board.map(c => ({ ...c, holo: false }));
+    nextBoard[0] = hSet[0];
+    nextBoard[1] = hSet[1];
+    nextBoard[2] = hSet[2];
+    s = { ...s, board: nextBoard, synergy: { ...s.synergy, holo: 1 } };
+
+    // During MATCH (before REPLACE): 1 matched + 0 remaining live = 1 (NOT 2!)
+    s = runReducer(s, { type: 'MATCH', cards: hSet, rewards: hSet.map(baseCardReward) });
+    expect(s.fightMetrics.holoCards).toBe(1);
+    expect(s.synergy.holo).toBe(1);
+
+    // After REPLACE: matched count persists + any newly drawn live Holo cards
+    s = runReducer(s, { type: 'REPLACE', ids: hSet.map(c => c.id) });
+    const livePostReplace = s.board.filter(c => c.holo).length;
+    expect(s.fightMetrics.holoCards).toBe(1);
+    expect(s.synergy.holo).toBe(1 + livePostReplace);
+  });
+
+  it('Catalyst Prism fires Prism Shine! on holoMatched (no duplicate Rainbow rule) and extends active evolutions', () => {
+    let s = startFight({
+      save: {
+        selectedFighter: 'Axolotl',
+        armory: ['catalyst-prism', 'blast-powder'],
+        charms: ['catalyst-prism', 'blast-powder'],
+        unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
+        equippedEvolutions: { 'blast-powder': 'blast-powder:cluster-charge' },
+      },
+      level: testLevel({ foes: [{ name: 'Prism Dummy', hp: 1000 }], rules: { boardSize: 12, timer: 120 } }),
+      features: ['hearts', 'gear', 'rainbow', 'evolutions'],
+    });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const remBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs;
+
+    // Match a non-Rainbow Set with 1 Holo card -> triggers Prism Shine! (+4 dmg & +1.5s evo extension)
+    const cards: [Card, Card, Card] = [
+      mkCard('ps-1', 'oval', 'red', 1, { holo: true }),
+      mkCard('ps-2', 'oval', 'red', 2, { holo: false }),
+      mkCard('ps-3', 'oval', 'red', 3, { holo: false }),
+    ];
+    s = { ...s, board: [cards[0], cards[1], cards[2], ...s.board.slice(3)] };
+    s = runReducer(s, { type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBe(remBefore + 1500);
+    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism Shine!')).toBe(true);
+    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism Charge!')).toBe(false);
+  });
+
+  it('tracks burn synergy 1:1 with cards burned out without 2x double-counting ignite + burn-out', () => {
+    let s = startFight({
+      save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
+      level: testLevel({ foes: [{ name: 'Burn Counter Dummy', hp: 1000 }], rules: { boardSize: 12 } }),
+      features: ['hearts', 'gear'],
+    });
+    s = withWeapons(
+      s,
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 2 }] }])
+    );
+    s = playSet(s);
+    expect(s.board.some(c => c.onFire)).toBe(false);
+    expect(s.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(2);
+    expect(s.synergy.burn).toBe(s.fightMetrics.cardsBurned);
+  });
 });
 
 describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', () => {

@@ -16,12 +16,12 @@ import {
   addCoins, addGraces, addHints, addRandomConnections, addTime, addXp, areaIndices, armorCard,
   bumpSynergy, dealDamage, destroyCards, emit, empowerBoard, enqueue, foeMultiplier, foldSetRuleDamage,
   growBoard, heal, igniteCards, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, newLinkSlots, notifyEvoEvent,
-  powerCardBonusFor, recordRuleFiring, recordRuleZeroOp, redeal, simplify, touchable as touchableIdx,
-  LUCK_CAP_PCT, mods, signalGrowth,
+  powerCardBonusFor, recordRuleFiring, recordRuleZeroOp, redeal, simplify, syncLiveSynergy,
+  touchable as touchableIdx, LUCK_CAP_PCT, mods, signalGrowth,
   type Draft, type FightEvent, type FoldedRuleItem,
 } from '../engine/fight';
 import { addMagnet, advanceTricks, feedChest, repairGlass, stampAlbum } from '../engine/gear';
-import { chargeWeaponEvolutions, extendEvolutions } from '../engine/evolutions';
+import { extendEvolutions } from '../engine/evolutions';
 import { addComboSteps, patienceMs } from '../engine/passives';
 import { activeWeaponEvolutions, getSkillNode, getWeaponEvolution, type KeyedRule } from '../engine/sources';
 
@@ -466,7 +466,7 @@ const convertCards = (d: Draft, to: 'power' | 'gold' | 'holo', count: number) =>
     return { ...c, bonusMoney: BASE_RULES.coinCardValue };
   });
   if (to === 'holo') {
-    bumpSynergy(d, 'holo', chosen.length);
+    syncLiveSynergy(d);
     emit(d, 'holo_spawn', chosen.length, 'holo', { slots: chosen });
   } else {
     emit(d, 'fetch', chosen.length, to, { slots: chosen });
@@ -641,7 +641,7 @@ const runEffect = (
       return { didWork: true, foldedBase: 0 };
     case 'comboStep': addComboSteps(d, e.amount); return { didWork: true, foldedBase: 0 };
     case 'chargeEvolution':
-      return { didWork: chargeWeaponEvolutions(d, e.target, e.amount, ownerWeaponId), foldedBase: 0 };
+      return { didWork: false, foldedBase: 0 };
     case 'extendEvolutions':
       return { didWork: extendEvolutions(d, e.ms, e.target ?? 'all', ownerWeaponId), foldedBase: 0 };
     case 'addFightBaseDamage':

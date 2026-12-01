@@ -176,7 +176,6 @@ const E = {
   ricochet: (count: number): Effect => ({ do: 'ricochet', count }),
   redeal: { do: 'redeal' } as Effect,
   autoSet: { do: 'autoSet' } as Effect,
-  chargeEvo: (target: 'all' | 'other' | 'self', amount: number): Effect => ({ do: 'chargeEvolution', target, amount }),
 };
 
 // ─── The trees ──────────────────────────────────────────────────────────────
@@ -393,7 +392,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '0-9': ['Avalanche', 'lorc/crossed-swords', 'Patience Sets have a 60% chance to hit +10 and make your next Set ×1.3.', rule(T.set, [E.times(1.3), E.damage(10)], [C.patient, C.chance(60)], 'Avalanche!'), 5, [2, 1]],
       '1-10': ['Glacier Calving', 'lorc/diamond-hard', 'Rainbows gain +0.15× mult, +6 base damage, and empower the board (+3).', { modifiers: { rainbowMultiplierBonus: 0.15, conditionalDamage: [{ when: [C.rainbowSet], amount: 6 }] }, rules: [on(T.rainbow, [E.empower(3)], undefined, 'Calving!')] }, 5, [4, 1]],
       '1-7': ['Ice Mirror', 'lorc/mirror-mirror', 'Rainbow Strikes make your next weapon trigger fire twice.', rule(T.rainbow, [E.doubleNext]), 3, [3, 6]],
-      '1-8': ['Frozen Prism', 'lorc/crystal-shine', 'Rainbow Strikes charge all evolutions +1 tick and turn 1 card Holo.', rule(T.rainbow, [E.chargeEvo('all', 1), E.convert('holo', 1)], undefined, 'Holo Charge!'), 4, [3, 7]],
+      '1-8': ['Frozen Prism', 'lorc/crystal-shine', 'Rainbow Strikes turn 1 card Holo and deal +6 prism damage.', rule(T.rainbow, [E.convert('holo', 1), E.damage(6)], undefined, 'Frozen Prism!'), 4, [3, 7]],
       '0-5': ['Ice Shelf', 'lorc/lightning-helix', 'Patience Sets make your next weapon trigger fire twice.', rule(T.set, [E.doubleNext], [C.patient]), 3, [2, 7]],
       '1-9': ['Permafrost', 'lorc/time-trap', 'Rainbows during an evolution extend it by 4s.', rule(T.rainbow, [E.extend(4000)], [C.evolutionActive], '+4s Evo!'), 4, [4, 7]],
       'x-1': [
@@ -457,7 +456,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-1': ['Treat', 'lorc/shining-heart', 'Matching a power or gold card has a 50% chance to heal 1.', rule(T.bonusCard, [E.heal(1)], [C.chance(50)]), 1, [2, 8]],
       '1-3': ['Shiny!', 'lorc/stopwatch', 'Matching a power or gold card adds +2s to the clock.', rule(T.bonusCard, [E.time(2)]), 2, [1, 7]],
       '1-4': ['Good Nose', 'lorc/light-bulb', 'Matching a power or gold card gives you a hint.', rule(T.bonusCard, [E.hint(1)]), 2, [1, 9]],
-      '1-9': ['Lucky Find', 'lorc/crystal-shine', 'Matching a bonus card: 30% chance to turn 1 card Holo & charge evos +1.', rule(T.bonusCard, [E.convert('holo', 1), E.chargeEvo('all', 1)], [C.chance(30)], 'Lucky Holo!'), 4, [0, 8]],
+      '1-9': ['Lucky Find', 'lorc/crystal-shine', 'Matching a bonus card: 35% chance to turn 1 card Holo & extend active evos +2s.', rule(T.bonusCard, [E.convert('holo', 1), E.extend(2000)], [C.chance(35)], 'Lucky Holo!'), 4, [0, 8]],
       '1-2': ['Fetch Two', 'delapouite/sitting-dog', 'Fetch brings 1 more bonus card.', tune('fetch.count', 1), 2, [4, 8]],
       '1-5': ['Dig Up', 'lorc/crown-coin', 'Matching a bonus card turns 2 cards into Power and drops 2 coins.', rule(T.bonusCard, [E.convert('power', 2), E.coins(2)], undefined, 'Dig Up!'), 2, [5, 9]],
       '1-6': ['Fetch Three', 'delapouite/token', 'Fetch brings 1 more bonus card.', tune('fetch.count', 1), 3, [5, 7]],

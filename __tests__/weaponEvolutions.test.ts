@@ -268,12 +268,12 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     expect(trackerOf(s, 'blast-powder').triggersCount).toBe(2);
   });
 
-  it('runs openingEffects on ignition, finaleEffects on expiry, Evolution Lab +2s/tier, and Encore Mask replay + head-start tick', () => {
+  it('runs openingEffects on ignition, finaleEffects on expiry, Evolution Lab +2s/tier, and Encore Mask replay with clean 0-progress reset', () => {
     // Find an evolution that has both openingEffects and finaleEffects
     const evo = WEAPON_EVOLUTIONS.find(e => (e.openingEffects?.length ?? 0) > 0 && (e.finaleEffects?.length ?? 0) > 0)!;
     expect(evo).toBeDefined();
 
-    // Evolution Lab tier 2 adds +4000ms; Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call + 1 head-start tick
+    // Evolution Lab tier 2 adds +4000ms; Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call (no head-start tick)
     let s = startEvoFight(
       [evo.weaponId, 'encore-mask'],
       { [evo.weaponId]: evo.id, 'encore-mask': 'encore-mask:standing-ovation' },
@@ -284,20 +284,72 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     expect(tActive.phase).toBe('active');
     expect(tActive.durationMs).toBe(evo.durationMs + 4000 + 4000);
 
-    // Expire the evolution -> Encore blast + Curtain Call (×1.3) + pending head-start tick!
+    // Expire the evolution -> Encore blast + Curtain Call (×1.3), zero head-start tick
     const hpBeforeEnd = s.foeHp;
     s = tick(s, tActive.activeRemainingMs + 250, 250);
     expect(trackerOf(s, evo.weaponId).phase).toBe('cooldown');
     expect(hpBeforeEnd - s.foeHp).toBeGreaterThanOrEqual(24);
     expect(s.nextSetMultiplier).toBeGreaterThanOrEqual(1.3);
 
-    // After 3s cooldown finishes, Encore head-start tick pre-fills progress (when target > 1)
+    // After 3s cooldown finishes, evolution always resets cleanly to 0 progress (no external head-start ticks)
     s = tick(s, EVOLUTION_CHASSIS.defaultCooldownMs + 250, 250);
     const tRecharged = trackerOf(s, evo.weaponId);
     expect(tRecharged.phase).toBe('charging');
-    if (tRecharged.target > 1) {
-      expect(tRecharged.progress).toBeGreaterThanOrEqual(1);
-    }
+    expect(tRecharged.progress).toBe(0);
+    expect(tRecharged.almostReady).toBe(false);
+  });
+
+  it('strictly ignores evolutionChargeBonus / extraEvolutionChargeBonus and honors extendEvolutions target "other"', () => {
+    // 1. Even if a synthetic modifier or level rule supplies evolutionChargeBonus / extraEvolutionChargeBonus, progress advances strictly +1 per challenge tick
+    const evo = getWeaponEvolution('blast-powder:napalm-payload')!; // 3 consecutive Red Sets
+    let s = startEvoFight(
+      ['blast-powder'],
+      { 'blast-powder': evo.id },
+      { rules: { extraEvolutionChargeBonus: 3 } }
+    );
+    s = withWeapons(s, relic([], { evolutionChargeBonus: 2 }));
+    s = playForcedSet(s, [
+      mkCard('ec1', 'oval', 'red', 1),
+      mkCard('ec2', 'diamond', 'red', 2),
+      mkCard('ec3', 'squiggle', 'red', 3),
+    ]);
+    const tAfter1 = trackerOf(s, 'blast-powder');
+    expect(tAfter1.phase).toBe('charging');
+    expect(tAfter1.progress).toBe(1);
+
+    // 2. openingEffects with E.extend(4000, 'other') (catalyst-prism:ignition-catalyst) extends OTHER active evos by +4s without extending SELF
+    const catEvo = getWeaponEvolution('catalyst-prism:ignition-catalyst')!;
+    let s2 = startEvoFight(
+      ['blast-powder', 'catalyst-prism'],
+      { 'blast-powder': evo.id, 'catalyst-prism': catEvo.id }
+    );
+    s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const bpBefore = trackerOf(s2, 'blast-powder').activeRemainingMs;
+    s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
+    expect(trackerOf(s2, 'blast-powder').activeRemainingMs).toBe(bpBefore + 4000);
+    expect(trackerOf(s2, 'catalyst-prism').activeRemainingMs).toBe(catEvo.durationMs);
+
+    // 3. Repeated extendEvolutions caps activeRemainingMs at min(35_000, 2 * initialDurationMs) and never shrinks an already-long evo
+    let s3 = startEvoFight(['blast-powder'], { 'blast-powder': evo.id });
+    s3 = withWeapons(s3, relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'extendEvolutions', ms: 10000 }] }]));
+    s3 = runReducer(s3, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const expectedCap = Math.min(35000, evo.durationMs * 2);
+    for (let k = 0; k < 5; k++) s3 = miss(s3);
+    expect(trackerOf(s3, 'blast-powder').activeRemainingMs).toBe(expectedCap);
+
+    // Already-long evo (> 35s) is never shrunk by extendEvolutions
+    const longEvo = getWeaponEvolution('catalyst-prism:harmonic-convergence')!; // 26s base
+    let s4 = startEvoFight(
+      ['catalyst-prism', 'encore-mask'],
+      { 'catalyst-prism': longEvo.id, 'encore-mask': 'encore-mask:standing-ovation' },
+      { upgrades: { evolution_lab: 3 }, rules: { extraEvolutionDurationMs: 4000 } }
+    ); // 26s + 6s Lab + 4s Encore + 4s rule = 40s (> 35s)
+    s4 = withWeapons(s4, relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'extendEvolutions', ms: 5000 }] }]));
+    s4 = runReducer(s4, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
+    const longBefore = trackerOf(s4, 'catalyst-prism').activeRemainingMs;
+    expect(longBefore).toBeGreaterThan(35000);
+    s4 = miss(s4);
+    expect(trackerOf(s4, 'catalyst-prism').activeRemainingMs).toBe(longBefore);
   });
 
   it('stays completely dormant when the evolutions feature is off (2-trait tutorial boards)', () => {

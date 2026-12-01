@@ -314,7 +314,7 @@ export const resolveDamageSourceCopy = (opts: {
           icon: 'lorc/stopwatch',
           title: 'Perfect Parry',
           color: '#B45309',
-          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, +1 Evolution progress tick, and an ${perfectStagger}s Stagger.`,
+          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, and an ${perfectStagger}s Stagger.`,
         },
         {
           icon: 'lorc/sword-clash',

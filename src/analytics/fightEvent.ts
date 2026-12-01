@@ -13,6 +13,7 @@
  */
 import { MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
 import type { CauldronWagerTier } from '@/adventure/data/relief';
+import { resolveEquippedEvoId } from '@/adventure/engine/evolutions';
 import type { BattleRecord } from '@/adventure/history';
 import type { FightTape } from '@/adventure/engine/replay';
 import type { AdventureSave, LevelDef, RunState } from '@/adventure/types';
@@ -164,11 +165,22 @@ export const fightEventProps = (
   const spire = extras.spire;
   const tailwindActive = Boolean(extras.tailwindActive ?? run.tailwindActive ?? false);
   const cauldronWager: CauldronWagerTier = extras.cauldronWager ?? run.cauldronWager ?? 0;
+  const parries = spire?.parries ?? run.parriesLanded ?? run.fightMetrics?.parries ?? 0;
+  const perfectParries =
+    spire?.perfectParries ?? run.perfectParriesLanded ?? run.fightMetrics?.perfectParries ?? 0;
 
   const equippedEvolutions: Record<string, string> = {};
-  for (const w of run.weapons) {
-    const evoId = run.equippedEvolutions?.[w.id] ?? record.equippedEvolutions?.[w.id];
-    if (typeof evoId === 'string' && evoId.length > 0) equippedEvolutions[w.id] = evoId;
+  if (run.features?.has('evolutions')) {
+    const explicitEvos = {
+      ...(record.equippedEvolutions ?? {}),
+      ...(run.equippedEvolutions ?? {}),
+    };
+    const unlockedEvos = run.unlockedWeaponEvolutions ?? tape.save.unlockedWeaponEvolutions ?? [];
+    const activeByWeapon = new Map((run.weaponEvolutions ?? []).map(t => [t.weaponId, t.evoId]));
+    for (const w of run.weapons) {
+      const evoId = activeByWeapon.get(w.id) ?? resolveEquippedEvoId(w.id, explicitEvos, unlockedEvos);
+      if (typeof evoId === 'string' && evoId.length > 0) equippedEvolutions[w.id] = evoId;
+    }
   }
   const peakBaseDamage = Math.round(run.fightMetrics?.maxBaseDamage ?? record.peakBaseDamage ?? 0);
   const synergyScoreTotal = Object.values(run.synergy ?? {}).reduce(
@@ -196,10 +208,10 @@ export const fightEventProps = (
           spire_endless: spire.endless,
           spire_node_kind: spire.nodeKind,
           spire_weapon_levels: spire.weaponLevels,
-          parries: spire.parries,
-          perfect_parries: spire.perfectParries,
         }
       : {}),
+    parries,
+    perfect_parries: perfectParries,
     foe: record.foe,
     fighter: record.fighter,
     outcome: record.outcome,
@@ -336,8 +348,9 @@ export const commitSpireFight = (reason: string = 'spire_navigation'): boolean =
 
 /**
  * Updates fun rating & tags on an active staged `fight_ended` event (emitting 0 extra
- * events), or falls back to a lightweight retrospective `fight_rated` event only if the
- * fight was already flushed to PostHog earlier (e.g. rated later from Camp -> History).
+ * events), or falls back to a lightweight retrospective `fight_rated` event when the
+ * fight was already flushed to PostHog earlier (e.g. after `app_backgrounded` while
+ * viewing Results/Spire, or rated later from Camp -> History).
  */
 export const rateFight = (
   fightId: string,
@@ -347,13 +360,13 @@ export const rateFight = (
   const updatedStaged = updateFightFeedbackInAnalytics(fightId, feedback, {
     replayOpened: extra.replayOpened,
   });
-  if (!updatedStaged && feedback.funRating !== null && extra.source === 'history') {
+  if (!updatedStaged && feedback.funRating !== null) {
     capture(FIGHT_RATED_EVENT, {
       fight_id: fightId,
       fun_rating: feedback.funRating,
       fun_score: feedback.funRating === 'up' ? 1 : 0,
       fun_tags: feedback.funTags,
-      source: 'history',
+      source: extra.source ?? 'results',
     });
   }
   return { updatedStaged };

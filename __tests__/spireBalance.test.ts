@@ -235,13 +235,14 @@ describe('Starfall Summit — full climb balance', () => {
   }, 180_000);
 
   it('Ascension ladder (A0 → A8 → A15 → A20) and Endless Act 4 scale meaningfully', () => {
-    const sample = REPORT ? 12 : 6;
+    // 2 runs per fighter in CI (3 in REPORT) on paired seeds to prevent single-run Act-3 boss variance
+    const sample = REPORT ? 18 : 12;
     const runTier = (asc: number, bot: typeof BOTS.average) => {
       let wins = 0;
       let floors = 0;
       for (let i = 0; i < sample; i++) {
         const fighter = FIGHTERS[i % FIGHTERS.length].name;
-        const seed = 9100 + i * 3571;
+        const seed = 5000 + i * 7919;
         const res = simulateSpireClimb({ fighter, ascension: asc, seed, bot });
         expect(res.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
         if (res.wonAct3) wins += 1;
@@ -260,7 +261,7 @@ describe('Starfall Summit — full climb balance', () => {
     let endlessMaxFloor = 0;
     for (let i = 0; i < sample; i++) {
       const fighter = FIGHTERS[i % FIGHTERS.length].name;
-      const seed = 9100 + i * 3571;
+      const seed = 5000 + i * 7919;
       const re = simulateSpireClimb({ fighter, ascension: 0, seed, bot: BOTS.expert, playEndless: true, maxAct: 4 });
       expect(re.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
       if (re.wonAct4) endlessA4Wins += 1;

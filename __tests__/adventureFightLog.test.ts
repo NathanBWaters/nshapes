@@ -237,4 +237,95 @@ describe('fight log', () => {
       'Weapon scaled up: its floor rises by 2',
     ]);
   });
+
+  it('records per-move boardSize, wasFrozen/frozenMs, timeLeft (0.1s), and activeEvos without breaking untimed fights', () => {
+    // Untimed fight omits timeLeft while still recording boardSize on wave and set
+    let untimed = startFight({ level: testLevel({ rules: { boardSize: 12 } }) });
+    expect(untimed.log[0].boardSize).toBe(12);
+    expect(untimed.log[0].timeLeft).toBeUndefined();
+    untimed = playSet(untimed);
+    const untimedSet = untimed.log[untimed.log.length - 1];
+    expect(untimedSet.boardSize).toBe(untimed.board.length);
+    expect(untimedSet.timeLeft).toBeUndefined();
+    expect(untimedSet.wasFrozen).toBeUndefined();
+    expect(untimedSet.frozenMs).toBeUndefined();
+    expect(untimedSet.activeEvos).toBeUndefined();
+
+    // Timed fight with freeze trigger, Shading Surge clock events, multi-wave, and an active evolution
+    const evoId = 'blast-powder:cluster-charge';
+    let s = startFight({
+      save: {
+        selectedFighter: 'Axolotl',
+        armory: ['blast-powder'],
+        charms: ['blast-powder'],
+        equippedEvolutions: { 'blast-powder': evoId },
+        unlockedWeaponEvolutions: [evoId],
+      },
+      level: testLevel({
+        foes: [{ name: 'Wave 1', hp: 500 }, { name: 'Wave 2', hp: 500 }],
+        rules: { timer: 90, boardSize: 12, shadingSurge: true },
+      }),
+      features: ALL_FEATURES,
+    });
+    expect(s.log[0].kind).toBe('wave');
+    expect(s.log[0].boardSize).toBe(12);
+    expect(s.log[0].timeLeft).toBe(90);
+    expect(s.log[0].frozenMs).toBeUndefined();
+
+    // Tick 1.25s so timeLeft = 88.75 -> rounded to 0.1s = 88.8
+    s = tick(s, 1250, 250);
+    s = withWeapons(
+      s,
+      ...s.weapons,
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'freeze', ms: 4000 }], callout: 'Chill!' }])
+    );
+    s = playSet(s);
+    const firstSet = s.log[s.log.length - 1];
+    expect(firstSet.kind).toBe('set');
+    expect(firstSet.boardSize).toBe(s.board.length);
+    expect(firstSet.timeLeft).toBe(88.8);
+    expect(firstSet.wasFrozen).toBeUndefined();
+    expect(firstSet.frozenMs).toBe(4000);
+    expect(firstSet.activeEvos).toBeUndefined();
+
+    // Remove the freezing relic, tick 1.5s while frozen (frozenMs = 2500, timeLeft stays 88.8), then match while frozen
+    s = { ...s, weapons: s.weapons.filter(w => w.id !== 'test-relic') };
+    s = tick(s, 1500, 500);
+    expect(s.frozenMs).toBe(2500);
+
+    // Ignite Blast Powder's evolution via DEV_ADVANCE_EVO so activeEvos is non-empty on the next Set
+    for (let step = 0; step < 10 && !s.weaponEvolutions.some(e => e.phase === 'active'); step++) {
+      s = runReducer(s, { type: 'DEV_ADVANCE_EVO', weaponId: 'blast-powder' });
+    }
+    expect(s.weaponEvolutions.some(e => e.phase === 'active')).toBe(true);
+    s = playSet(s);
+    const frozenEvoSet = s.log[s.log.length - 1];
+    expect(frozenEvoSet.kind).toBe('set');
+    expect(frozenEvoSet.wasFrozen).toBe(true);
+    expect(frozenEvoSet.frozenMs).toBe(2500);
+    expect(frozenEvoSet.timeLeft).toBe(88.8);
+    expect(frozenEvoSet.activeEvos).toEqual([evoId]);
+
+    // Tick until freeze expires and a Shading Surge clock event logs a `time` entry with timeLeft
+    s = tick(s, 3000, 500);
+    expect(s.frozenMs).toBe(0);
+    s = playSet(s);
+    const unfrozenSet = s.log[s.log.length - 1];
+    expect(unfrozenSet.wasFrozen).toBeUndefined();
+    expect(unfrozenSet.frozenMs).toBeUndefined();
+
+    s = tick(s, SURGE_RULES.calmMs, 500);
+    const timeEntry = s.log.find(e => e.kind === 'time');
+    expect(timeEntry).toBeDefined();
+    expect(typeof timeEntry!.timeLeft).toBe('number');
+    expect(Math.round(timeEntry!.timeLeft! * 10) / 10).toBe(timeEntry!.timeLeft);
+
+    // NEXT_WAVE records boardSize and rounded timeLeft
+    const nextWave = runReducer({ ...s, status: 'intermission' }, { type: 'NEXT_WAVE' });
+    const waveEntry = nextWave.log[nextWave.log.length - 1];
+    expect(waveEntry.kind).toBe('wave');
+    expect(waveEntry.wave).toBe(1);
+    expect(waveEntry.boardSize).toBe(nextWave.board.length);
+    expect(waveEntry.timeLeft).toBe(Math.round(nextWave.timeLeft! * 10) / 10);
+  });
 });
