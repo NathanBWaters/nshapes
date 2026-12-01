@@ -109,6 +109,7 @@ export const STORY_PALETTE = [
 const DAMAGE_LINE_TYPES = new Set<RunEventType>([
   'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet',
   'hot_streak_hit', 'grudge_release', 'patience', 'pinata_break', 'trap_defused',
+  'board_wipe', 'links_snapped',
 ]);
 
 const COLLATERAL_EVENT: Record<string, RunEventType> = {
@@ -248,6 +249,12 @@ export const resolveDamageSourceMeta = (
     if (opts.line.type === 'trap_defused') {
       return { id: 'bonus:traps', name: 'Trap Defusal', kind: 'bonus', icon: 'lorc/checked-shield' };
     }
+    if (opts.line.type === 'board_wipe') {
+      return { id: 'fx:board_wipe', name: 'Board Wipe', kind: 'bonus', icon: 'lorc/bright-explosion' };
+    }
+    if (opts.line.type === 'links_snapped') {
+      return { id: 'fx:link', name: 'Linked Cards', kind: 'bonus', icon: 'lorc/lightning-branches' };
+    }
   }
 
   const cleanLabel = (opts.label ?? opts.line?.source ?? opts.line?.text ?? '').replace(/!$/, '').trim();
@@ -282,6 +289,9 @@ export const resolveDamageSourceMeta = (
   if (low.includes('parry') || low.includes('stagger')) return { id: 'bonus:parry', name: 'Set-Parry Counter', kind: 'bonus', icon: 'lorc/sword-clash' };
   if (low.includes('surge')) return { id: 'bonus:surge', name: 'Shading Surge', kind: 'bonus', icon: 'lorc/power-lightning' };
   if (low.includes('holo')) return { id: 'bonus:holo', name: 'Holo Shine', kind: 'bonus', icon: 'delapouite/sparkles' };
+  if (low.includes('board-slot power') || low.includes('slot power') || low.includes('board power')) {
+    return { id: 'bonus:board_power', name: 'Board-Slot Power', kind: 'bonus', icon: 'lorc/anvil-impact' };
+  }
 
   for (const wid of held) {
     const w = getArmoryWeapon(wid);
@@ -353,12 +363,19 @@ const attributeEntry = (
     }
 
     let flatSum = 0;
+    let hasBoardPowerItem = false;
     if (m.flatItems && m.flatItems.length > 0) {
       for (const item of m.flatItems) {
         if (item.amount <= 0) continue;
+        if (item.label.toLowerCase().includes('board-slot power')) hasBoardPowerItem = true;
         flatSum += item.amount;
         addSet(resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held }), item.amount);
       }
+    }
+    if ((m.slotBonus ?? 0) > 0 && !hasBoardPowerItem) {
+      const sb = m.slotBonus ?? 0;
+      flatSum += sb;
+      addSet({ id: 'bonus:board_power', name: 'Board-Slot Power', kind: 'bonus', icon: 'lorc/anvil-impact' }, sb);
     }
     const flatRem = m.flatBonus - flatSum;
     if (flatRem > 0.05) {

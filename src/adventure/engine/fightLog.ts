@@ -33,7 +33,8 @@ const cardTags = (c: Card): string[] => {
   if (c.hot) tags.push('Hot Potato');
   if (c.isWild) tags.push('Wild');
   if (c.onFire) tags.push('On fire');
-  if ((c.health ?? 1) > 1) tags.push(`Armored ${c.health}`);
+  if ((c.health ?? 1) > 1) tags.push(`Sticky ${c.health}`);
+  if (c.tar !== undefined) tags.push('Tar');
   if (c.isFaceDown || c.wasOriginallyFaceDown) tags.push('Face-down');
   if (c.hasBomb || c.hasCountdown) tags.push('Fused');
   if (c.isDud) tags.push('Dud');

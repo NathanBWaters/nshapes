@@ -4,13 +4,24 @@
  * Pure functions (no random numbers, no state): the fight (`engine/fight.ts`)
  * shuffles, draws and puts cards back. The numbers are in `DECK_RULES`
  * (data/rules.ts), which also says why each rule is there.
+ *
+ * Also handles 28-Node Board Sculpting & Trait Banishment (`RefillBiasSpec`)
+ * and Compact-Board (`MIN_BOARD = 6`) guaranteed-Set deal support.
  */
-import type { AttributeName, Card } from '@/types';
-import { createDeck } from '@/utils/gameUtils';
+import type { AttributeName, Card, Color, Shape } from '@/types';
+import { ATTRIBUTE_VALUES, createDeck } from '@/utils/gameUtils';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import { DECK_RULES } from '../data/rules';
 import type { LevelDef } from '../types';
+import type { RefillBiasSpec } from '../rules/types';
 import { allSets } from './sets';
+
+/** Compact-board lower bound (2×3 grid, mirroring MAX_BOARD = 21). */
+export const MIN_BOARD = 6;
+
+const ALL_COLORS: readonly Color[] = ATTRIBUTE_VALUES.color;
+const ALL_SHAPES: readonly Shape[] = ATTRIBUTE_VALUES.shape;
+const ALL_NUMBERS: readonly (1 | 2 | 3)[] = ATTRIBUTE_VALUES.number;
 
 const valueOf = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 
@@ -57,6 +68,177 @@ export const boardVariety = (board: Card[], attrs: AttributeName[]): { sets: num
   return { sets: sets.size, kinds: kinds.size };
 };
 
+/** Combine two `RefillBiasSpec` directives (standing banishment + scoped sculpting). */
+export const mergeRefillBias = (
+  a?: RefillBiasSpec | null,
+  b?: RefillBiasSpec | null
+): RefillBiasSpec | null => {
+  if (!a && !b) return null;
+  if (!a) return { ...b };
+  if (!b) return { ...a };
+  const banishColors = [...new Set([...(a.banishColors ?? []), ...(b.banishColors ?? [])])];
+  const banishShapes = [...new Set([...(a.banishShapes ?? []), ...(b.banishShapes ?? [])])];
+  const banishNumbers = [...new Set([...(a.banishNumbers ?? []), ...(b.banishNumbers ?? [])])];
+  return {
+    ...(a.forceColor || b.forceColor ? { forceColor: b.forceColor ?? a.forceColor } : {}),
+    ...(a.forceShape || b.forceShape ? { forceShape: b.forceShape ?? a.forceShape } : {}),
+    ...(a.forceNumber !== undefined || b.forceNumber !== undefined
+      ? { forceNumber: b.forceNumber ?? a.forceNumber }
+      : {}),
+    ...(a.balanced123 || b.balanced123 ? { balanced123: true } : {}),
+    ...(a.triColorHolo || b.triColorHolo ? { triColorHolo: true } : {}),
+    ...(a.makeHolo || b.makeHolo ? { makeHolo: true } : {}),
+    ...(a.makeSticky || b.makeSticky ? { makeSticky: true } : {}),
+    ...(b.count !== undefined ? { count: b.count } : a.count !== undefined ? { count: a.count } : {}),
+    ...(banishColors.length > 0 ? { banishColors } : {}),
+    ...(banishShapes.length > 0 ? { banishShapes } : {}),
+    ...(banishNumbers.length > 0 ? { banishNumbers } : {}),
+    ...(a.forbid123 || b.forbid123 ? { forbid123: true } : {}),
+    ...(a.forbidSameNumber || b.forbidSameNumber ? { forbidSameNumber: true } : {}),
+  };
+};
+
+/** Allowed colors after applying `banishColors` (always keeps >= 1 color to prevent impossible deals). */
+export const allowedColorsForBias = (bias?: RefillBiasSpec | null): readonly Color[] => {
+  if (!bias?.banishColors?.length) return ALL_COLORS;
+  const banned = new Set(bias.banishColors);
+  const kept = ALL_COLORS.filter(c => !banned.has(c));
+  return kept.length > 0 ? kept : ALL_COLORS;
+};
+
+/** Allowed shapes after applying `banishShapes` (always keeps >= 1 shape). */
+export const allowedShapesForBias = (bias?: RefillBiasSpec | null): readonly Shape[] => {
+  if (!bias?.banishShapes?.length) return ALL_SHAPES;
+  const banned = new Set(bias.banishShapes);
+  const kept = ALL_SHAPES.filter(s => !banned.has(s));
+  return kept.length > 0 ? kept : ALL_SHAPES;
+};
+
+/** Allowed numbers after applying `banishNumbers` (always keeps >= 1 number). */
+export const allowedNumbersForBias = (bias?: RefillBiasSpec | null): readonly (1 | 2 | 3)[] => {
+  if (!bias?.banishNumbers?.length) return ALL_NUMBERS;
+  const banned = new Set(bias.banishNumbers);
+  const kept = ALL_NUMBERS.filter(n => !banned.has(n));
+  return kept.length > 0 ? kept : ALL_NUMBERS;
+};
+
+/** True when `card` violates no banishment list in `bias`. */
+export const cardRespectsBanishment = (card: Card, bias?: RefillBiasSpec | null): boolean => {
+  if (!bias) return true;
+  if (bias.banishColors?.length) {
+    const allowed = allowedColorsForBias(bias);
+    if (!allowed.includes(card.color)) return false;
+  }
+  if (bias.banishShapes?.length) {
+    const allowed = allowedShapesForBias(bias);
+    if (!allowed.includes(card.shape)) return false;
+  }
+  if (bias.banishNumbers?.length) {
+    const allowed = allowedNumbersForBias(bias);
+    if (!allowed.includes(card.number)) return false;
+  }
+  return true;
+};
+
+export interface SculptContext {
+  matchedNumber?: 1 | 2 | 3 | null;
+  attributes: readonly AttributeName[];
+  rng: () => number;
+}
+
+const pickFrom = <T>(arr: readonly T[], rng: () => number): T =>
+  arr[Math.floor(rng() * arr.length) % arr.length];
+
+/**
+ * Apply board sculpting (`forceColor`, `forceShape`, `forceNumber`, `balanced123`,
+ * `triColorHolo`, `makeHolo`, `makeSticky`) and trait banishment (`banishColors`,
+ * `banishShapes`, `banishNumbers`, `forbid123`, `forbidSameNumber`) cleanly onto a
+ * batch of freshly drawn refill cards.
+ */
+export const sculptRefillCards = (
+  drawn: readonly Card[],
+  bias: RefillBiasSpec | null | undefined,
+  ctx: SculptContext
+): Card[] => {
+  if (!bias || drawn.length === 0) return [...drawn];
+
+  const allowedColors = allowedColorsForBias(bias);
+  const allowedShapes = allowedShapesForBias(bias);
+  const allowedNumbers = allowedNumbersForBias(bias);
+  const limit = bias.count !== undefined ? Math.max(0, Math.min(drawn.length, Math.round(bias.count))) : drawn.length;
+  const hasNumber = ctx.attributes.includes('number');
+
+  // Resolve target number for forceNumber or forbid123
+  const resolvedForceNumber: 1 | 2 | 3 | undefined =
+    bias.forceNumber === 'same_as_matched'
+      ? (ctx.matchedNumber && allowedNumbers.includes(ctx.matchedNumber)
+          ? ctx.matchedNumber
+          : pickFrom(allowedNumbers, ctx.rng))
+      : bias.forceNumber !== undefined
+        ? (allowedNumbers.includes(bias.forceNumber) ? bias.forceNumber : pickFrom(allowedNumbers, ctx.rng))
+        : undefined;
+
+  const anchorNumForNo123: 1 | 2 | 3 =
+    resolvedForceNumber ??
+    (ctx.matchedNumber && allowedNumbers.includes(ctx.matchedNumber)
+      ? ctx.matchedNumber
+      : pickFrom(allowedNumbers, ctx.rng));
+
+  // Pre-build shuffled 1-2-3 cycle for balanced123 / forbidSameNumber
+  const spreadOrder: (1 | 2 | 3)[] = [...allowedNumbers];
+  for (let i = spreadOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(ctx.rng() * (i + 1));
+    [spreadOrder[i], spreadOrder[j]] = [spreadOrder[j], spreadOrder[i]];
+  }
+
+  return drawn.map((orig, idx) => {
+    let c = orig;
+    // 1. Apply global banishments to every drawn card
+    if (!allowedColors.includes(c.color)) {
+      c = { ...c, color: pickFrom(allowedColors, ctx.rng) };
+    }
+    if (!allowedShapes.includes(c.shape)) {
+      c = { ...c, shape: pickFrom(allowedShapes, ctx.rng) };
+    }
+    if (hasNumber && !allowedNumbers.includes(c.number)) {
+      c = { ...c, number: pickFrom(allowedNumbers, ctx.rng) };
+    }
+
+    // 2. Apply number-pattern bans
+    if (hasNumber && bias.forbid123 && !bias.balanced123) {
+      c = { ...c, number: anchorNumForNo123 };
+    } else if (hasNumber && bias.forbidSameNumber && !resolvedForceNumber) {
+      c = { ...c, number: spreadOrder[idx % spreadOrder.length] };
+    }
+
+    // 3. Apply explicit sculpting to up to `limit` cards
+    if (idx < limit) {
+      if (bias.triColorHolo) {
+        const triColor = ALL_COLORS[idx % ALL_COLORS.length];
+        c = { ...c, color: triColor, holo: true };
+      } else if (bias.forceColor) {
+        c = { ...c, color: bias.forceColor };
+      }
+      if (bias.forceShape) {
+        c = { ...c, shape: bias.forceShape };
+      }
+      if (hasNumber && bias.balanced123) {
+        c = { ...c, number: ALL_NUMBERS[idx % ALL_NUMBERS.length] };
+      } else if (hasNumber && resolvedForceNumber !== undefined) {
+        c = { ...c, number: resolvedForceNumber };
+      }
+      if (bias.makeHolo && !c.holo) {
+        c = { ...c, holo: true };
+      }
+      if (bias.makeSticky && (c.health ?? 1) <= 1) {
+        c = { ...c, health: (c.health ?? 1) + 1 };
+      }
+    }
+
+    return c;
+  });
+};
+
 /**
  * A deck with copies is dealt for variety. The cards at `slots` are leaving the
  * board: this picks the deck cards that take their places, as deck positions in
@@ -67,10 +249,32 @@ export const boardVariety = (board: Card[], attrs: AttributeName[]): { sets: num
  * `maxReturning`, and never into the slot the kind left), then has the most
  * Sets. Ties go to the cards nearest the top, so the shuffle still decides.
  */
-export const variedDeal = (board: readonly Card[], slots: readonly number[], deck: readonly Card[], attrs: AttributeName[]): number[] | null => {
+export const variedDeal = (
+  board: readonly Card[],
+  slots: readonly number[],
+  deck: readonly Card[],
+  attrs: AttributeName[],
+  bias?: RefillBiasSpec | null
+): number[] | null => {
   const n = slots.length;
   const reach = Math.min(deck.length, DECK_RULES.dealWindow);
   if (n === 0 || reach < n) return null;
+  // When active sculpting/banishment is present, let the sculpting pipeline pick cleanly
+  if (
+    bias &&
+    (bias.forceColor ||
+      bias.forceShape ||
+      bias.forceNumber !== undefined ||
+      bias.balanced123 ||
+      bias.triColorHolo ||
+      bias.banishColors?.length ||
+      bias.banishShapes?.length ||
+      bias.banishNumbers?.length ||
+      bias.forbid123 ||
+      bias.forbidSameNumber)
+  ) {
+    return null;
+  }
   const leaving = new Set(slots);
   const staying = board.filter((_, i) => !leaving.has(i));
   const leftKinds = slots.map(i => kindOf(board[i], attrs));

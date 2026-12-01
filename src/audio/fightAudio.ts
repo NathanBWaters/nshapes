@@ -102,11 +102,25 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   parry: 'parry',
   perfect_parry: 'perfectParry',
   foe_strike: 'foeStrike',
+  parry_skipped: 'foeGrowl',
+  board_wipe: 'bigHit',
+  wipe_cancelled: 'shield',
+  shrink: 'redeal',
+  slot_empower: 'warDrum',
+  slot_drain: 'bigHit',
+  sticky_applied: 'pinata',
+  sticky_stripped: 'pinataBreak',
+  links_snapped: 'link',
+  holo_drained: 'twinkle',
+  coins_spent: 'coins',
+  shading_on: 'charged',
+  shading_quenched: 'clarityEnd',
+  evo_ended_early: 'evoEnd',
 };
 
 /** Events whose `amount` is damage to the foe: together they size the hit */
 const DAMAGE: ReadonlySet<RunEventType> = new Set<RunEventType>([
-  'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'hot_streak_hit', 'grudge_release', 'pinata_break', 'trap_defused',
+  'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'hot_streak_hit', 'grudge_release', 'pinata_break', 'trap_defused', 'board_wipe', 'links_snapped',
 ]);
 
 /** Damage of one move that makes a hit big, huge and MEGA (the same steps the floating numbers grow at) */

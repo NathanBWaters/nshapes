@@ -3,14 +3,15 @@
  *  - Evaluates whether a matched Set satisfies a foe's Counter requirement
  *  - Advances calm → windup → golden Perfect Parry warning → unparried strike
  *  - Resolves Counter Parries, Perfect Parries, Stagger (+8 base, ×1.35),
- *    Synergy `parries` updates, and board-fairness stalls.
+ *    Synergy `parries` updates, Parry window widening, Perfect-Parry upgrades,
+ *    and Skipped-Parry (`parrySkipped` + `dodgeFoeStrike`) hooks.
  *
  * Pure deterministic logic (uses only fight-clock ms and Draft state).
  */
 import type { AttributeName, Card } from '@/types';
 import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState } from '../types';
 import { PARRY_RULES, resolveParrySpec } from '../data/parry';
-import { addCoins, addTime, bumpSynergy, emit, enqueue, hurt, type Draft } from './fight';
+import { addCoins, addTime, bumpSynergy, emit, enqueue, hurt, mods, type Draft } from './fight';
 import { allSets, countDifferentAttributes, isRainbow } from './sets';
 
 /** Does this valid 3-card Set satisfy the foe's Counter requirement? */
@@ -88,6 +89,13 @@ const effectiveCooldownMs = (d: Draft, spec: ParrySpec): number => {
   return spec.cooldownMs;
 };
 
+/** Effective Perfect Parry window (ms) including standing `parryWindowBonusPct` and queued `widenParryWindow`. */
+export const effectivePerfectWindowMs = (d: Draft, spec: ParrySpec): number => {
+  const bonusPct = (mods(d).parryWindowBonusPct ?? 0) + (d.nextParryWindowBonusPct ?? 0);
+  if (bonusPct <= 0) return spec.perfectWindowMs;
+  return Math.min(spec.windupMs, Math.round(spec.perfectWindowMs * (1 + bonusPct / 100)));
+};
+
 /** True while the foe is in its golden final Perfect Parry window. */
 export const isInPerfectWindow = (p: ParryState | null): boolean =>
   !!p && p.phase === 'windup' && p.msLeft <= p.spec.perfectWindowMs;
@@ -95,6 +103,20 @@ export const isInPerfectWindow = (p: ParryState | null): boolean =>
 /** Damage multiplier from Stagger while foe is staggered from a Parry. */
 export const parryStaggerMultiplier = (p: ParryState | null): number =>
   p?.phase === 'staggered' ? PARRY_RULES.staggerDamageMult : 1;
+
+/** Apply an unparried foe strike unless absorbed by a `dodgeFoeStrike` rule on `parrySkipped`. */
+export const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
+  emit(d, 'foe_strike', 1, spec.attackName);
+  if (spec.penalty === 'time' && d.timeLeft !== null) {
+    addTime(d, -(spec.penaltyAmount ?? PARRY_RULES.timePenaltySeconds));
+    return;
+  }
+  if (spec.penalty === 'glancing') {
+    if (d.hearts !== null && d.hearts > 1) hurt(d, spec.penaltyAmount ?? 1);
+    return;
+  }
+  if (d.hearts !== null) hurt(d, spec.penaltyAmount ?? 1);
+};
 
 /** Advance the foe's telegraph timer on every fight clock tick (pauses while frozen). */
 export const tickParry = (d: Draft, ms: number): void => {
@@ -138,7 +160,13 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   // phase === 'windup'
   if (nextMs <= 0) {
-    applyUnparriedStrike(d, p.spec);
+    d.nextParryWindowBonusPct = 0;
+    d.fightMetrics.parriesSkipped += 1;
+    emit(d, 'parry_skipped', 1, p.spec.attackName);
+    // Defer the actual strike penalty until after `parrySkipped` rules drain so `dodgeFoeStrike` can absorb it cleanly
+    d._pendingStrikeSpec = p.spec;
+    d._pendingStrikeDodged = false;
+    enqueue(d, 'parrySkipped');
     const cd = effectiveCooldownMs(d, p.spec);
     d.parry = {
       ...p,
@@ -152,24 +180,12 @@ export const tickParry = (d: Draft, ms: number): void => {
   }
 
   let warned = p.warned;
-  if (!warned && nextMs <= p.spec.perfectWindowMs) {
+  const perfectMs = effectivePerfectWindowMs(d, p.spec);
+  if (!warned && nextMs <= perfectMs) {
     warned = true;
     emit(d, 'parry_warn', Math.ceil(nextMs / 1000), p.spec.attackName);
   }
   d.parry = { ...p, msLeft: nextMs, warned };
-};
-
-const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
-  emit(d, 'foe_strike', 1, spec.attackName);
-  if (spec.penalty === 'time' && d.timeLeft !== null) {
-    addTime(d, -(spec.penaltyAmount ?? PARRY_RULES.timePenaltySeconds));
-    return;
-  }
-  if (spec.penalty === 'glancing') {
-    if (d.hearts !== null && d.hearts > 1) hurt(d, spec.penaltyAmount ?? 1);
-    return;
-  }
-  if (d.hearts !== null) hurt(d, spec.penaltyAmount ?? 1);
 };
 
 export interface ParryResolution {
@@ -220,7 +236,15 @@ export const resolveParryOnSet = (
     return { kind: null, multiplier: 1, flatBonus: 0, staggerFlatBonus, wasStaggered };
   }
 
-  const perfect = p.msLeft <= p.spec.perfectWindowMs;
+  const m = mods(d);
+  const queuedPerfect = Boolean(d.ruleState.__upgradeNextParryPerfect?.fired);
+  if (queuedPerfect) {
+    d.ruleState.__upgradeNextParryPerfect = { ...d.ruleState.__upgradeNextParryPerfect, fired: false };
+  }
+  const perfectMs = effectivePerfectWindowMs(d, p.spec);
+  const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || p.msLeft <= perfectMs);
+  d.nextParryWindowBonusPct = 0;
+
   const isSpecific = p.spec.counter.kind !== 'any';
   const multiplier = perfect
     ? PARRY_RULES.perfectParryMult

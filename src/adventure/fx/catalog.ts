@@ -33,6 +33,7 @@ export const EVENT_HIT_KIND: Partial<Record<RunEventType, HitKind>> = {
   parry: 'throw',
   perfect_parry: 'throw',
   blast: 'blast',
+  board_wipe: 'blast',
   pinata_break: 'blast',
   trap_sprung: 'blast',
   foe_defeated: 'blast',
@@ -41,6 +42,7 @@ export const EVENT_HIT_KIND: Partial<Record<RunEventType, HitKind>> = {
   ricochet: 'zap',
   link_burst: 'zap',
   link: 'zap',
+  links_snapped: 'zap',
 };
 
 /** Resolve the enemy damage-pose style (`throw` | `blast` | `zap`) for an event or catalog row. */
@@ -60,9 +62,9 @@ export const hitKindOf = (typeOrRow: RunEventType | Pick<FxRow, 'board'>): HitKi
 
 /** Map an event + damage tier to its pattern-varied `useCombatShake` tier ([FX-03]/[FX-18]). */
 export const combatShakeKindOf = (type: RunEventType, tier: HitTier): CombatShakeKind | null => {
-  if (type === 'foe_defeated' || type === 'perfect_parry' || tier >= 3) return 'large';
-  if (type === 'blast' || type === 'pinata_break' || type === 'parry' || tier === 2) return 'medium';
-  if (type === 'foe_strike' || type === 'hurt' || type === 'trap_sprung' || tier === 1) return 'small';
+  if (type === 'foe_defeated' || type === 'perfect_parry' || type === 'board_wipe' || tier >= 3) return 'large';
+  if (type === 'blast' || type === 'pinata_break' || type === 'parry' || type === 'links_snapped' || tier === 2) return 'medium';
+  if (type === 'foe_strike' || type === 'hurt' || type === 'trap_sprung' || type === 'parry_skipped' || tier === 1) return 'small';
   return null;
 };
 
@@ -216,4 +218,20 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   perfect_parry: { color: C.coin, sweep: 'gold', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: () => 'PERFECT PARRY! STAGGER ×1.35' },
   // [FX-03]: Attacking foe lunges cleanly (`enemy: 'attack'`) without self-shake or `foe` anchor jump
   foe_strike: { color: C.sour, orb: 'dark', from: 'foe', to: 'hearts', bump: ['hearts'], fighter: 'pain', enemy: 'attack', labelColor: C.sour, label: e => `${(e.text ?? 'STRIKE').toUpperCase()}!` },
+  parry_skipped: { color: C.foe, from: 'foe', bump: ['foe'], labelColor: C.sour, label: () => 'PARRY SKIPPED' },
+
+  // ── 28-Node combat primitives: Board Wipes, Compact Shrink, Slot Power, Sticky, Shading, 1-Shot ──
+  board_wipe: { color: C.blast, board: 'burst', sweep: 'gold', orb: 'damage', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: destroyLabel('BOARD WIPE') },
+  wipe_cancelled: { color: C.shield, aura: true, sweep: 'teal', fighter: 'powerup', label: () => 'WIPE ANCHORED!' },
+  shrink: { color: C.purity, sweep: 'whirl', label: e => (n(e) > 0 ? `COMPACT −${n(e)}` : 'COMPACT MAX!') },
+  slot_empower: { color: C.buff, board: 'sparkle', fighter: 'powerup', label: e => `SLOT +${fmt(n(e) || 1)}` },
+  slot_drain: { color: C.coin, sweep: 'gold', orb: 'spark', to: 'foe', fighter: 'ecstatic', label: e => `DRAINED ${fmt(n(e))}` },
+  sticky_applied: { color: C.buff, board: 'sparkle', label: () => 'STICKY!' },
+  sticky_stripped: { color: C.blast, board: 'burst', label: () => 'UNSTUCK!' },
+  links_snapped: { color: C.link, board: 'zap', orb: 'damage', to: 'foe', damage: true, shake: true, enemy: 'hit', label: destroyLabel('LINKS SNAPPED') },
+  holo_drained: { color: C.evo, board: 'sparkle', orb: 'spark', to: 'foe', label: () => 'HOLO SIPHON!' },
+  coins_spent: { color: C.coin, bump: ['coins'], labelColor: C.coinText, label: e => `−${n(e)}¢` },
+  shading_on: { color: C.surge, sweep: 'surge', fighter: 'powerup', label: () => 'SHADING ON!' },
+  shading_quenched: { color: C.purity, sweep: 'teal', fighter: 'ecstatic', label: () => 'SHADING QUENCHED!' },
+  evo_ended_early: { color: C.evo, aura: true, fighter: 'ecstatic', label: e => `${e.text ?? 'FINISHER'}!` },
 };

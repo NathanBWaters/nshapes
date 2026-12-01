@@ -1,31 +1,29 @@
 /**
- * Shading Surge (Worlds 3-5).
+ * Shading Surge (Worlds 3-5) & Self-Triggered Shading / Quench (28-Node Synergy Graph).
  *
- * The board plays on the level's attributes (three) with every card solid.
- * Every SURGE_RULES.calmMs of fight clock, shading switches on for
- * SURGE_RULES.surgeMs: each card on the board keeps its shape, color and
- * number and takes a shading, and every Set made meanwhile gains +12 base
- * damage and ×1.8 multiplier. Then the cards go back to solid. The surge runs
- * on the fight clock, so freezes, level-ups and the shop pause it.
+ * The board plays on the level's attributes with every card solid. Either on
+ * Shading Surge's clock OR when a Shading-enabler evolution fires `triggerShading(ms)`,
+ * shading switches ON (assigning valid shadings while guaranteeing >= 1 Set).
+ * Anti-Shading evolutions can call `quenchShading()` to flatten cards back to Solid.
  */
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { SURGE_RULES } from '../data/rules';
 import type { SurgeState } from '../types';
 import { allSets, hasAnySet, isSelectable } from './sets';
-import { emit, type Draft } from './fight';
+import { bumpSynergy, emit, enqueue, type Draft } from './fight';
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
 
 export const initialSurge = (): SurgeState => ({ active: false, msLeft: SURGE_RULES.calmMs, count: 0, sets: 0 });
 
-/** The multiplier on a Set scored now. */
+/** The multiplier on a Set scored now (Shading Surge only; self-triggered Shading uses its own evolution payoffs). */
 export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? SURGE_RULES.multiplier : 1);
 
 /** Elevated flat base damage added on every Set made during an active Shading Surge (+12). */
 export const surgeFlatBonus = (d: Draft): number => (d.surge?.active ? (SURGE_RULES.flatBonus ?? 12) : 0);
 
 /** Give every board card a shading, keeping at least one Set on the board. */
-const shadeBoard = (d: Draft) => {
+export const shadeBoard = (d: Draft) => {
   const base = d.board;
   for (let attempt = 0; attempt < 20; attempt++) {
     d.board = base.map(c => ({ ...c, shading: d._rng.pick(ATTRIBUTE_VALUES.shading) }));
@@ -39,20 +37,78 @@ const shadeBoard = (d: Draft) => {
 };
 
 const startSurge = (d: Draft, surge: SurgeState) => {
+  const wasShadingOn = d.attributes.includes('shading');
   d.surge = { ...surge, active: true, msLeft: SURGE_RULES.surgeMs, count: surge.count + 1 };
   d.attributes = d.level.rules.attributes.includes('shading')
     ? [...d.level.rules.attributes]
     : [...d.level.rules.attributes, 'shading'];
-  shadeBoard(d);
+  if (!wasShadingOn) shadeBoard(d);
+  d.fightMetrics.shadingTriggered += 1;
+  bumpSynergy(d, 'shading', 1);
   emit(d, 'surge_start', SURGE_RULES.multiplier);
+  enqueue(d, 'shadingStarted');
 };
 
 const endSurge = (d: Draft, surge: SurgeState) => {
   d.surge = { ...surge, active: false, msLeft: SURGE_RULES.calmMs };
-  d.attributes = [...d.level.rules.attributes];
+  const overrideStillOn = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
+  if (!overrideStillOn) {
+    d.attributes = [...d.level.rules.attributes];
+    d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
+    if (d.simplified?.attribute === 'shading') d.simplified = null;
+  }
+  emit(d, 'surge_end');
+};
+
+/**
+ * Self-triggered Shading (`{ do: 'triggerShading', ms }`): switches Shading ON for `ms`
+ * on any 3+ trait (or any) board, assigns valid shadings with a guaranteed Set, and emits `shadingStarted`.
+ */
+export const triggerShading = (d: Draft, ms: number): boolean => {
+  if (ms <= 0) return false;
+  const wasActive =
+    Boolean(d.surge?.active) ||
+    (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
+    d.attributes.includes('shading');
+  d.shadingOverrideUntilMs = Math.max(d.shadingOverrideUntilMs ?? 0, d.elapsedMs + ms);
+  if (!d.attributes.includes('shading')) {
+    d.attributes = [...d.attributes, 'shading'];
+  }
+  if (!wasActive) {
+    shadeBoard(d);
+  }
+  d.fightMetrics.shadingTriggered += 1;
+  bumpSynergy(d, 'shading', 1);
+  emit(d, 'shading_on', ms);
+  enqueue(d, 'shadingStarted');
+  return true;
+};
+
+/**
+ * Flatten/quench Shading back to Solid immediately (`{ do: 'quenchShading' }`),
+ * emitting `shading_quenched` and queuing `shadingQuenched`.
+ */
+export const quenchShading = (d: Draft): boolean => {
+  const isActive =
+    Boolean(d.surge?.active) ||
+    (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
+    d.attributes.includes('shading');
+  if (!isActive) return false;
+
+  d.shadingOverrideUntilMs = undefined;
+  if (d.surge?.active) {
+    d.surge = { ...d.surge, active: false, msLeft: SURGE_RULES.calmMs };
+  }
+  if (!d.level.rules.attributes.includes('shading')) {
+    d.attributes = [...d.level.rules.attributes];
+  }
   d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
   if (d.simplified?.attribute === 'shading') d.simplified = null;
-  emit(d, 'surge_end');
+  d.fightMetrics.shadingQuenched += 1;
+  bumpSynergy(d, 'shading', 1);
+  emit(d, 'shading_quenched');
+  enqueue(d, 'shadingQuenched');
+  return true;
 };
 
 /** Dev/sandbox helper ([TP-11]/[TP-12]): explicitly engage or end Shading Surge on demand. */
@@ -65,8 +121,17 @@ export const setSurgeActive = (d: Draft, active: boolean) => {
   }
 };
 
-/** Advance the surge clock by `ms` of fight time. */
+/** Advance the surge clock and self-triggered Shading override timer by `ms` of fight time. */
 export const tickSurge = (d: Draft, ms: number) => {
+  if (d.shadingOverrideUntilMs !== undefined && d.elapsedMs >= d.shadingOverrideUntilMs) {
+    d.shadingOverrideUntilMs = undefined;
+    if (!d.surge?.active && !d.level.rules.attributes.includes('shading')) {
+      d.attributes = [...d.level.rules.attributes];
+      d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
+      if (d.simplified?.attribute === 'shading') d.simplified = null;
+      emit(d, 'surge_end');
+    }
+  }
   const surge = d.surge;
   if (!surge) return;
   const msLeft = surge.msLeft - ms;
