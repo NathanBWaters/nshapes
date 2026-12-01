@@ -41,6 +41,12 @@ const pinata = (pct: number, bounty: number): Rule[] => [
 const rallyHorn = (amount: number): Rule[] => [
   { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'damage', amount }], callout: 'Rally!' },
   { trigger: { on: 'everyNthSet', n: RALLY_EVERY }, effects: [{ do: 'damage', amount }], callout: 'Rally!' },
+  {
+    trigger: { on: 'rally' },
+    when: [{ kind: 'traitMatch', match: { shape: 'squiggle' } }],
+    effects: [{ do: 'addFightScaling', stat: 'rallyDamage', amount: 8 }],
+    callout: 'Bolt Rally +8!',
+  },
 ];
 const revenge = (pct: number, amount: number): Rule[] => [
   { trigger: { on: 'everyNthSet', n: REVENGE_EVERY }, effects: [{ do: 'link', count: 1 }, { do: 'damage', amount }], callout: 'Tripwire!' },
@@ -99,7 +105,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       seconds: { label: 'Simplify seconds', unit: 's', base: 10, perLevel: 2 },
-      doubleClarity: { label: '2-feature simplify chance (Lv 3+)', unit: '%', base: 0, perLevel: 12.5, byLevel: [0, 0, 25, 40, 50], tunable: false },
+      doubleClarity: { label: '2-feature simplify chance (Lv 3+)', unit: '%', base: 0, perLevel: 15, byLevel: [0, 0, 25, 40, 50], tunable: false },
     },
     build: v => {
       const every = v.doubleClarity >= 40 ? CLARITY_EVERY_HIGH : CLARITY_EVERY;
@@ -143,8 +149,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const slam = d1(v.slam);
       return {
         rules: warDrum(r(v.window * 1000), power, slam),
-        description: `${DRUM_SETS} Sets within ${num(v.window)}s: hit the enemy for +${num(slam)} and every card on the board deals +${num(power)} more when matched.`,
-        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} damage & board +${num(power)}`,
+        description: `${DRUM_SETS} Sets within ${num(v.window)}s: hit the enemy for +${num(slam)} and add +${num(power)} damage to current board cards (temporary card power, lost when matched).`,
+        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} dmg & +${num(power)} to current cards`,
       };
     },
   },
@@ -164,7 +170,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Amplify chance', unit: '%', base: 25, perLevel: 6 },
+      chance: { label: 'Amplify chance', unit: '%', base: 35, perLevel: 5 },
       shock: { label: 'Shock damage', unit: 'dmg', base: 5, perLevel: 2 },
     },
     build: v => ({
@@ -189,7 +195,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Piñata chance', unit: '%', base: 25, perLevel: 4.5 },
+      chance: { label: 'Piñata chance', unit: '%', base: 25, perLevel: 5 },
       bounty: { label: 'Piñata damage', unit: 'dmg', base: 14, perLevel: 5 },
     },
     build: v => ({
@@ -213,7 +219,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      holo: { label: 'Holo card chance', unit: '%', base: 5, perLevel: 2 },
+      holo: { label: 'Holo card chance', unit: '%', base: 5, perLevel: 5 },
       extend: { label: 'Evo extension on Rainbow', unit: 's', base: 1.5, perLevel: 0.5 },
       strike: { label: 'Rainbow Strike damage', unit: 'dmg', base: 10, perLevel: 4 },
     },
@@ -252,8 +258,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Rally damage', unit: 'dmg', base: 12, perLevel: 4 } },
     build: v => ({
       rules: rallyHorn(d1(v.damage)),
-      description: `The first Set of each wave, and every ${RALLY_EVERY}th Set of the fight, hits for +${num(v.damage)} base damage — multiplied by that Set's Rainbow, Surge, Parry and Evolution multipliers.`,
-      shortDescription: `Wave openers & every ${RALLY_EVERY}th Set: +${num(v.damage)} base`,
+      description: `The first Set of each wave, and every ${RALLY_EVERY}th Set of the fight, hits for +${num(v.damage)} base damage (multiplied by that Set). Triggering Rally with an all-Bolt Set permanently adds +8 Rally damage for the rest of the fight.`,
+      shortDescription: `Wave openers & every ${RALLY_EVERY}th Set: +${num(v.damage)} base (all-Bolt: +8 perm)`,
     }),
   },
 
@@ -273,7 +279,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       strike: { label: 'Tripwire & Revenge damage', unit: 'dmg', base: 6, perLevel: 2.5 },
-      chance: { label: 'Link chance per roll', unit: '%', base: 20, perLevel: 4 },
+      chance: { label: 'Link chance per roll', unit: '%', base: 20, perLevel: 5 },
     },
     build: v => ({
       rules: revenge(d1(v.chance), d1(v.strike)),
@@ -451,11 +457,11 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/card-joker',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Wild card chance', unit: '%', base: 5, perLevel: 1.25 } },
+    stats: { chance: { label: 'Wild card chance', unit: '%', base: 15, perLevel: 5 } },
     build: v => ({
       modifiers: { wildChance: d1(v.chance) },
-      description: `${num(v.chance)}% chance that a new card is a wild card: it completes any Set, counts as Holo (+4 base & ×1.2), and empowers the board when matched. One on the board at a time.`,
-      shortDescription: `${num(v.chance)}% of new cards are wild (Holo + board empower)`,
+      description: `${num(v.chance)}% chance that a new card is a wild card: it completes any Set, counts as Holo (+4 base & ×1.2), and buffs current board cards when matched. One on the board at a time.`,
+      shortDescription: `${num(v.chance)}% of new cards are wild (Holo + current card power)`,
     }),
   },
 
@@ -472,7 +478,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/gemini',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Twin chance', unit: '%', base: 15, perLevel: 2 }, damage: { label: 'Twin damage', unit: 'dmg', base: 10, perLevel: 3.5 } },
+    stats: { chance: { label: 'Twin chance', unit: '%', base: 15, perLevel: 5 }, damage: { label: 'Twin damage', unit: 'dmg', base: 10, perLevel: 3.5 } },
     build: v => ({
       modifiers: { twinChance: d1(v.chance), twinDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance that a new card is an exact twin of a card on the board. Twins can never share a Set, but matching one destroys the other for +${num(v.damage)} damage.`,
@@ -515,7 +521,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Fog chance', unit: '%', base: 10, perLevel: 1 },
+      chance: { label: 'Fog chance', unit: '%', base: 10, perLevel: 5, byLevel: [10, 10, 15, 15, 20] },
       bonus: { label: 'Damage when the fog lifts', unit: 'dmg', base: 12, perLevel: 3 },
       holoFlip: { label: 'Flips as Holo (Lv 3+)', unit: 'count', base: 0, perLevel: 0.25, byLevel: [0, 0, 1, 1, 1], tunable: false },
     },
@@ -603,7 +609,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Curse chance', unit: '%', base: 5, perLevel: 1.25 },
+      chance: { label: 'Curse chance', unit: '%', base: 5, perLevel: 5, byLevel: [5, 5, 10, 10, 15] },
       damage: { label: 'Lifted curse base damage', unit: 'dmg', base: 12, perLevel: 3 },
     },
     build: v => ({
@@ -647,7 +653,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/thorny-vine',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Thorn chance', unit: '%', base: 10, perLevel: 1.5 }, damage: { label: 'Thorn damage', unit: 'dmg', base: 16, perLevel: 3.5 } },
+    stats: { chance: { label: 'Thorn chance', unit: '%', base: 10, perLevel: 5, byLevel: [10, 10, 15, 15, 20] }, damage: { label: 'Thorn damage', unit: 'dmg', base: 16, perLevel: 3.5 } },
     build: v => ({
       modifiers: { thornChance: d1(v.chance), thornDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance that a new card has thorns. Match it within ${T.thornMs / 1000}s (+${T.thornMsPerExtraTrait / 1000}s per trait beyond 3) for +${num(v.damage)} base damage; leave it and it costs a heart. One at a time.`,
@@ -710,7 +716,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/plastic-duck',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Decoy chance', unit: '%', base: 20, perLevel: 3 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 26, perLevel: 8 } },
+    stats: { chance: { label: 'Decoy chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 26, perLevel: 8 } },
     build: v => ({
       modifiers: { decoyChance: d1(v.chance), decoyDamage: r(v.damage) },
       description: `${num(v.chance)}% chance that a new card is a decoy: a copy of a card on the board with one trait changed. Nothing marks it. Match a decoy and its original in the same Set for +${r(v.damage)} base damage.`,
@@ -731,7 +737,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/time-dynamite',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Fuse chance', unit: '%', base: 20, perLevel: 2 }, damage: { label: 'Short-fuse damage', unit: 'dmg', base: 14, perLevel: 3.5 } },
+    stats: { chance: { label: 'Fuse chance', unit: '%', base: 20, perLevel: 5, byLevel: [20, 20, 25, 25, 30] }, damage: { label: 'Short-fuse damage', unit: 'dmg', base: 14, perLevel: 3.5 } },
     build: v => ({
       modifiers: { fuseChance: d1(v.chance), fuseDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance that a new card carries a ${T.fuseMs / 1000}s fuse. Matched in its last ${T.fuseHotMs / 1000}s it deals +${num(v.damage)} base damage and ignites 2 cards. If it burns out it becomes a dud.`,

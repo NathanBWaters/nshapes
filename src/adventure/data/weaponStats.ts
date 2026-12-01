@@ -200,12 +200,12 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.enhancedHintChance)} 2-card hints; hinted Sets +${num(v.snipe)} & ×1.25`,
   }),
   'field-stone': v => ({
-    description: `Start every fight with ${count(v.fieldSize)} extra ${plural(v.fieldSize, 'card')} (+${pct(v.holoChance)} Holo card odds). At 15+ cards, waves open with a Holo card; at ${WEAPON_CADENCE.FIELD_OVERFLOW_BOARD}+ cards, every ${WEAPON_CADENCE.FIELD_OVERFLOW_EVERY}th Set spawns a Power card.`,
-    shortDescription: `+${count(v.fieldSize)} cards, +${pct(v.holoChance)} Holo odds & overflow Holo/Power cards`,
+    description: `Start every fight with +${count(v.fieldSize)} extra ${plural(v.fieldSize, 'card')} on the board.`,
+    shortDescription: `+${count(v.fieldSize)} starting field size`,
   }),
   'growth-seed': v => ({
-    description: `${pct(v.boardGrowthChance)} chance per Set to add a card to the board (or empower the board at max size). Each time it fires, every card on the board deals +2 more when matched.`,
-    shortDescription: `${pct(v.boardGrowthChance)} growth, board +2 each time`,
+    description: `${pct(v.boardGrowthChance)} chance per Set to add a card to the board (or buff current board cards at max size). Each time it fires, every current board card deals +2 more when matched.`,
+    shortDescription: `${pct(v.boardGrowthChance)} growth, current cards +2 each time`,
   }),
   'flint-spark': v => ({
     description: `${pct(v.fireSpreadChance)} chance per Set to ignite adjacent cards. Each burned card deals ${num(2 + v.burnDamage)} damage (carrying your Set's multipliers) and may spread fire.`,
@@ -260,8 +260,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.ricochetChance)} ricochet, ${num(2 + v.ricochetDamage)} damage per hit`,
   }),
   'echo-stone': v => ({
-    description: `${pct(v.echoChance)} chance per Set to match another Set for you (an echo). Every echo also hits the foe for +${num(v.strike)}.`,
-    shortDescription: `${pct(v.echoChance)} echo, +${num(v.strike)} per echo`,
+    description: `${pct(v.echoChance)} chance per Set to auto-match an Echo Set — triggering all on-match effects as if you matched it — and hit the foe for +${num(v.strike)}.`,
+    shortDescription: `${pct(v.echoChance)} Echo Set (full on-match triggers), +${num(v.strike)} dmg`,
   }),
   'chain-reaction': v => ({
     description: `${pct(v.echoChance)} chance per Set to echo (match another Set for you). ${pct(v.chainReactionChance)} of echoes match 2 Sets, and every echo hits the foe for +${num(v.strike)}.`,

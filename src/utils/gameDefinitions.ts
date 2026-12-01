@@ -135,7 +135,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/bright-explosion',
     specialEffect: 'explosive',
     effects: { explosionChance: 10, explosionDamage: 0.25 },
-    perLevel: { explosionChance: 6, explosionDamage: 0.25 }
+    perLevel: { explosionChance: 5, explosionDamage: 0.25 }
   },
 
   // 2. ORACLE EYE - Auto-hint system
@@ -177,11 +177,11 @@ export const SHARED_WEAPONS: Weapon[] = [
     rarity: 'common',
     level: 1,
     price: 7,
-    description: '+2 starting board size.',
+    description: '+3 starting board size.',
     shortDescription: 'Larger starting board',
     flavorText: 'Start each round with more cards on the board. More cards means more possible matches to find.',
     icon: 'lorc/field',
-    effects: { fieldSize: 2 },
+    effects: { fieldSize: 3 },
     perLevel: { fieldSize: 1 }
   },
 
@@ -198,7 +198,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'delapouite/card-exchange',
     specialEffect: 'boardGrowth',
     effects: { boardGrowthChance: 5 },
-    perLevel: { boardGrowthChance: 4 }
+    perLevel: { boardGrowthChance: 5 }
   },
 
   // 5. FLINT SPARK - Fire starter
@@ -214,7 +214,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/campfire',
     specialEffect: 'fire',
     effects: { fireSpreadChance: 10, burnDamage: 0.25 },
-    perLevel: { fireSpreadChance: 6, burnDamage: 0.25 }
+    perLevel: { fireSpreadChance: 5, burnDamage: 0.25 }
   },
 
   // 6. SECOND CHANCE - Starting graces
@@ -245,7 +245,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/cycle',
     specialEffect: 'graceGain',
     effects: { graceGainChance: 5 },
-    perLevel: { graceGainChance: 4 }
+    perLevel: { graceGainChance: 5 }
   },
 
   // 8. LIFE VESSEL - Max health
@@ -276,7 +276,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/shining-heart',
     specialEffect: 'healing',
     effects: { healingChance: 5 },
-    perLevel: { healingChance: 4 }
+    perLevel: { healingChance: 5 }
   },
 
   // 10. CRYSTAL ORB - Max hints capacity
@@ -307,7 +307,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/light-bulb',
     specialEffect: 'hintGain',
     effects: { hintGainChance: 5 },
-    perLevel: { hintGainChance: 4 }
+    perLevel: { hintGainChance: 5 }
   },
 
   // 12. SCHOLAR'S TOME - XP gain on match
@@ -323,7 +323,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/open-book',
     specialEffect: 'xpGain',
     effects: { xpGainChance: 20 },
-    perLevel: { xpGainChance: 8 }
+    perLevel: { xpGainChance: 10 }
   },
 
   // 13. FORTUNE'S FAVOR - Coin gain on match
@@ -339,7 +339,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/crown-coin',
     specialEffect: 'coinGain',
     effects: { coinGainChance: 20 },
-    perLevel: { coinGainChance: 6 }
+    perLevel: { coinGainChance: 5 }
   },
 
   // 14. CHRONO SHARD - Starting time bonus
@@ -370,7 +370,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/stopwatch',
     specialEffect: 'timeGain',
     effects: { timeGainChance: 5, timeGainAmount: 10 },
-    perLevel: { timeGainChance: 3, timeGainAmount: 2 }
+    perLevel: { timeGainChance: 5, timeGainAmount: 2 }
   },
 
   // 16. PRISMATIC RAY - Laser destroys row/column
@@ -386,7 +386,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/laser-warning',
     specialEffect: 'laser',
     effects: { laserChance: 5, laserDamage: 0.5 },
-    perLevel: { laserChance: 2.5, laserDamage: 0.5 }
+    perLevel: { laserChance: 5, laserDamage: 0.5 }
   },
 
   // 17. CHAOS SHARD - Ricochet chain destruction
@@ -402,7 +402,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/chained-arrow-heads',
     specialEffect: 'ricochet',
     effects: { ricochetChance: 10, ricochetChainChance: 5, ricochetDamage: 0.25 },
-    perLevel: { ricochetChance: 6, ricochetChainChance: 3, ricochetDamage: 0.25 }
+    perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 0.25 }
   },
 
   // 18. ECHO STONE - Auto-match another set on the board
@@ -412,13 +412,13 @@ export const SHARED_WEAPONS: Weapon[] = [
     rarity: 'common',
     level: 1,
     price: 8,
-    description: '5% chance to auto-match another set on the board.',
-    shortDescription: 'May auto-match another set',
-    flavorText: 'After matching, has a chance to automatically find and match another valid set on the board. The echoed match triggers all on-match effects like explosions, healing, and more!',
+    description: '5% chance to auto-match an Echo Set — triggering all on-match effects as if you matched it.',
+    shortDescription: 'May auto-match an Echo Set',
+    flavorText: 'After matching, has a chance to automatically find and match another valid Set on the board. The Echo Set triggers all on-match effects as if you matched it yourself!',
     icon: 'lorc/echo-ripples',
     specialEffect: 'echo',
     effects: { echoChance: 5 },
-    perLevel: { echoChance: 3 }
+    perLevel: { echoChance: 5 }
   },
 
   // 19. CHAIN REACTION - Double auto-match (legendary only)
@@ -451,7 +451,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/lightning-helix',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 6 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onExplosion', chance: 20, effect: 'gainGrace', amount: 1 },
     maxCount: 3,
   },
@@ -469,7 +469,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/time-trap',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 6 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onTimeGain', chance: 25, effect: 'triggerEcho' },
     maxCount: 2,
   },
@@ -487,7 +487,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/death-note',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 3 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onDestruction', chance: 10, effect: 'heal', amount: 1 },
     maxCount: 3,
   },
@@ -505,7 +505,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/fire-ring',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 6 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onEcho', chance: 20, effect: 'fireCard', amount: 1 },
     maxCount: 2,
   },
@@ -523,7 +523,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/crown-coin',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 6 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onCoinGain', chance: 20, effect: 'gainHint', amount: 1 },
     maxCount: 3,
   },
@@ -541,7 +541,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/bookmarklet',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 6 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onXPGain', chance: 20, effect: 'gainCoin', amount: 1 },
     maxCount: 3,
   },
@@ -559,7 +559,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/angel-outfit',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 8 },
+    perLevel: { bridgeChance: 10 },
     bridgeEffect: { trigger: 'onGraceUse', chance: 30, effect: 'triggerLaser' },
     maxCount: 2,
   },
@@ -577,7 +577,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     icon: 'lorc/broken-heart',
     specialEffect: 'bridge',
     effects: {},
-    perLevel: { bridgeChance: 8 },
+    perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onHealthLoss', chance: 30, effect: 'explosion' },
     maxCount: 2,
   },
