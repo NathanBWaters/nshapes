@@ -49,24 +49,33 @@ export const WISDOM_COIN_PCT = WEAPON_CADENCE.WISDOM_COIN_PCT;
 
 export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Damage ────────────────────────────────────────────────────────────────
-  'blast-powder': { effects: { explosionChance: 20, explosionDamage: 1 }, perLevel: { explosionChance: 4, explosionDamage: 0.5 } },
-  'flint-spark': { effects: { fireSpreadChance: 15, burnDamage: 1 }, perLevel: { fireSpreadChance: 2.5, burnDamage: 0.4 } },
-  'prismatic-ray': { effects: { laserChance: 10, laserDamage: 1.5 }, perLevel: { laserChance: 2.5, laserDamage: 1 } },
+  'blast-powder': {
+    effects: { explosionChance: 20, explosionDamage: 1 },
+    perLevel: { explosionChance: 5, explosionDamage: 0.5 },
+    byLevel: { explosionChance: [20, 25, 25, 30, 35] },
+  },
+  'flint-spark': { effects: { fireSpreadChance: 15, burnDamage: 1 }, perLevel: { fireSpreadChance: 5, burnDamage: 0.4 } },
+  'prismatic-ray': {
+    effects: { laserChance: 15, laserDamage: 1.5 },
+    perLevel: { laserChance: 5, laserDamage: 1 },
+    byLevel: { laserChance: [15, 15, 20, 20, 20] },
+  },
   'chaos-shard': {
     effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 1 },
-    perLevel: { ricochetChance: 4.5, ricochetChainChance: 5.5, ricochetDamage: 0.7 },
+    perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 0.7 },
   },
-  // Reliable single echo
+  // Reliable single echo (Echo Sets fire all on-match weapon & evolution rules identically to manual Sets)
   'echo-stone': {
     effects: { echoChance: 15 },
-    perLevel: { echoChance: 2 },
+    perLevel: { echoChance: 5 },
+    byLevel: { echoChance: [15, 15, 20, 20, 25] },
     extra: { strike: dmg('Echo damage', 6, 3) },
     rider: v => ({ rules: [strike({ on: 'weapon', kind: 'echo' }, v.strike)] }),
   },
   // Active Weaver: high link rate, links persist across waves at Lv 3+
   connector: {
     effects: { connectionChance: 25 },
-    perLevel: { connectionChance: 6 },
+    perLevel: { connectionChance: 5 },
     extra: {
       persist: { label: 'Keep links between waves (Lv 3+)', unit: 'count', base: 0, perLevel: 0.25, byLevel: [0, 0, 1, 1, 1], tunable: false },
     },
@@ -82,40 +91,22 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Board ─────────────────────────────────────────────────────────────────
   'growth-seed': {
     effects: { boardGrowthChance: 15 },
-    perLevel: { boardGrowthChance: 3.5 },
+    perLevel: { boardGrowthChance: 5 },
     rider: () => ({ rules: [{ trigger: { on: 'weapon', kind: 'growth' }, effects: [{ do: 'empowerBoard', amount: 2 }], callout: 'Bloom!' }] }),
   },
-  // Pure board expansion: clean integer +2..+6 cards + Holo card odds & overflow Holo/Power spawns
+  // Pure board expansion: clean integer +3..+7 starting field size
   'field-stone': {
-    effects: { fieldSize: 2 },
+    effects: { fieldSize: 3 },
     perLevel: { fieldSize: 1 },
-    byLevel: { fieldSize: [2, 3, 4, 5, 6] },
-    extra: {
-      holoChance: { label: 'Holo card chance', unit: '%', base: 5, perLevel: 2 },
-    },
-    rider: v => ({
-      modifiers: { holoChance: v.holoChance },
-      rules: [
-        {
-          trigger: { on: 'waveStart' },
-          when: [{ kind: 'boardAtLeast', n: 15 }],
-          effects: [{ do: 'convert', to: 'holo', count: 1 }],
-          callout: 'Fertile Field!',
-        },
-        {
-          trigger: { on: 'everyNthSet', n: WEAPON_CADENCE.FIELD_OVERFLOW_EVERY },
-          when: [{ kind: 'boardAtLeast', n: WEAPON_CADENCE.FIELD_OVERFLOW_BOARD }],
-          effects: [{ do: 'convert', to: 'power', count: 1 }],
-        },
-      ],
-    }),
+    byLevel: { fieldSize: [3, 4, 5, 6, 7] },
   },
 
   // ── Hearts (Survival) ─────────────────────────────────────────────────────
-  // Pure survival: 15%→29% heal; at full hearts grants +1 Shield that blocks your next mistake
+  // Pure survival: clean 5% heal steps; at full hearts grants +1 Shield that blocks your next mistake
   'mending-charm': {
     effects: { healingChance: 15 },
-    perLevel: { healingChance: 3.5 },
+    perLevel: { healingChance: 5 },
+    byLevel: { healingChance: [15, 20, 20, 25, 30] },
     rider: () => ({
       rules: [
         {
@@ -140,15 +131,15 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     }),
   },
   'soul-harvest': {
-    effects: { ricochetChance: 15, ricochetDamage: 1, bridgeChance: 25 },
-    perLevel: { ricochetChance: 3.5, ricochetDamage: 0.5, bridgeChance: 6 },
+    effects: { ricochetChance: 15, ricochetDamage: 1, bridgeChance: 15 },
+    perLevel: { ricochetChance: 5, ricochetDamage: 0.5, bridgeChance: 5 },
     extra: { strike: dmg('Soul heal damage', 5, 2) },
     rider: v => ({ rules: [strike({ on: 'healed' }, v.strike, 'Soul Harvest!')] }),
   },
-  // Clean integer hearts [1,1,2,2,3]; tunes blast, bridge, and pulse damage
+  // Clean integer hearts [1,1,2,2,3]; clean 35% base explosion on heart loss
   'life-link': {
     effects: { maxHealth: 1, health: 1, explosionChance: 10, bridgeChance: 35 },
-    perLevel: { maxHealth: 0.5, health: 0.5, explosionChance: 2.5, bridgeChance: 6 },
+    perLevel: { maxHealth: 0.5, health: 0.5, explosionChance: 5, bridgeChance: 5 },
     byLevel: { maxHealth: [1, 1, 2, 2, 3], health: [1, 1, 2, 2, 3] },
     untunable: ['maxHealth'],
     extra: { strike: dmg('Full-heart pulse damage', 10, 4) },
@@ -186,7 +177,8 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // Grace Generator: steady Grace gain per Set + refills 1 Grace on wave start (zero DPS rider)
   'fortune-token': {
     effects: { graceGainChance: 15 },
-    perLevel: { graceGainChance: 2.5 },
+    perLevel: { graceGainChance: 5 },
+    byLevel: { graceGainChance: [15, 15, 20, 20, 25] },
     rider: () => ({
       rules: [{ trigger: { on: 'waveStart' }, effects: [{ do: 'grace', amount: 1 }], callout: 'Lucky Wave!' }],
     }),
@@ -194,7 +186,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // Blast-to-Grace Bridge: blasts generate Graces; spent Graces trigger a 2×2 blast
   'chaos-conduit': {
     effects: { explosionChance: 10, bridgeChance: 30 },
-    perLevel: { explosionChance: 2, bridgeChance: 8 },
+    perLevel: { explosionChance: 5, bridgeChance: 5 },
     rider: () => ({
       rules: [{ trigger: { on: 'graceUsed' }, effects: [{ do: 'explode', area: { shape: 'block', cols: 2, rows: 2 } }], callout: 'Chaos Blast!' }],
     }),
@@ -211,7 +203,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // Hint Hoarder: generates hints + +3→+6 dmg per unspent hint held (rewards hoarding!)
   'seeker-lens': {
     effects: { hintGainChance: 15 },
-    perLevel: { hintGainChance: 4 },
+    perLevel: { hintGainChance: 5 },
     extra: { perHint: dmg('Set damage per unspent hint', SEEKER_DAMAGE_PER_HINT, 0.75) },
     rider: v => ({ modifiers: { hintHeldDamage: v.perHint } }),
   },
@@ -230,7 +222,8 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // Idle Radar: fast 4s auto-hint + clock refund on hinted Sets (pure comfort tool, zero raw DPS)
   'oracle-eye': {
     effects: { autoHintChance: 30, autoHintInterval: WEAPON_CADENCE.ORACLE_INTERVAL_MS },
-    perLevel: { autoHintChance: 4 },
+    perLevel: { autoHintChance: 5 },
+    byLevel: { autoHintChance: [30, 35, 35, 40, 45] },
     extra: {
       refund: { label: 'Clock refund on hinted Set', unit: 's', base: 1, perLevel: 0.25 },
     },
@@ -241,7 +234,8 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // 2-Card Precision Sniper: 2-card auto-hints + hinted Sets snipe (+10→+22) & every 3rd hinted Set primes ×1.25
   'mystic-sight': {
     effects: { enhancedHintChance: 30, autoHintChance: 20, autoHintInterval: 2000 },
-    perLevel: { enhancedHintChance: 4, autoHintChance: 4 },
+    perLevel: { enhancedHintChance: 5, autoHintChance: 5 },
+    byLevel: { enhancedHintChance: [30, 35, 35, 40, 45] },
     extra: { snipe: dmg('Hinted Set sniper damage', 10, 3) },
     rider: v => ({
       rules: [
@@ -275,7 +269,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // Gilded Board Alchemist: gilds cards; bonus cards pay 2× coins & can spawn a hint (zero raw DPS)
   'fortunes-blessing': {
     effects: { coinGainChance: 20, bridgeChance: 30 },
-    perLevel: { coinGainChance: 4, bridgeChance: 7 },
+    perLevel: { coinGainChance: 5, bridgeChance: 5 },
     extra: { bonusHintChance: { label: 'Bonus-card hint chance', unit: '%', base: 40, perLevel: 10 } },
     rider: v => ({
       rules: [
@@ -300,7 +294,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // XP-to-Gold Dividend Loop: XP spawns coins, wave openers deal +8 base & prime ×1.15→×1.25 Set multiplier
   'wisdom-chain': {
     effects: { xpGainChance: 20, bridgeChance: 30 },
-    perLevel: { xpGainChance: 4, bridgeChance: 7 },
+    perLevel: { xpGainChance: 5, bridgeChance: 5 },
     extra: { openerMult: { label: 'Wave opener boost', unit: '×', base: 1.15, perLevel: 0.025, tunable: false } },
     rider: v => ({
       modifiers: { coinPercent: WISDOM_COIN_PCT },
@@ -316,29 +310,42 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   'chrono-shard': {
     effects: { startingTime: 20 },
     perLevel: { startingTime: 10 },
-    extra: { slow: { label: 'Clock slow', unit: '%', base: 5, perLevel: 2.5 } },
+    extra: { slow: { label: 'Clock slow', unit: '%', base: 5, perLevel: 5 } },
     rider: v => ({ modifiers: { clockSlowPct: v.slow } }),
   },
-  // Mid-fight clock refills
-  'time-drop': { effects: { timeGainChance: 10, timeGainAmount: 4 }, perLevel: { timeGainChance: 2.5, timeGainAmount: 0.75 } },
-  // Time-to-echo bridge
+  // Mid-fight clock refills (clean 15% base)
+  'time-drop': {
+    effects: { timeGainChance: 15, timeGainAmount: 4 },
+    perLevel: { timeGainChance: 5, timeGainAmount: 0.75 },
+    byLevel: { timeGainChance: [15, 15, 20, 20, 25] },
+  },
+  // Time-to-echo bridge (clean 15% / 30% base)
   'temporal-rift': {
-    effects: { timeGainChance: 10, timeGainAmount: 4, bridgeChance: 30 },
-    perLevel: { timeGainChance: 2, timeGainAmount: 0.5, bridgeChance: 8 },
+    effects: { timeGainChance: 15, timeGainAmount: 4, bridgeChance: 30 },
+    perLevel: { timeGainChance: 5, timeGainAmount: 0.5, bridgeChance: 5 },
+    byLevel: { timeGainChance: [15, 15, 20, 20, 25] },
   },
 
   // ── Echoes & Links (Chains) ───────────────────────────────────────────────
   // Double-echo cascade
   'chain-reaction': {
     effects: { echoChance: 10, chainReactionChance: 30 },
-    perLevel: { echoChance: 2, chainReactionChance: 8 },
+    perLevel: { echoChance: 5, chainReactionChance: 5 },
     extra: { strike: dmg('Echo damage', 5, 2) },
     rider: v => ({ rules: [strike({ on: 'weapon', kind: 'echo' }, v.strike)] }),
   },
   // Echo-to-fire bridge
-  'cascade-core': { effects: { echoChance: 10, burnDamage: 1.5, bridgeChance: 40 }, perLevel: { echoChance: 2.5, burnDamage: 0.75, bridgeChance: 5 } },
+  'cascade-core': {
+    effects: { echoChance: 10, burnDamage: 1.5, bridgeChance: 40 },
+    perLevel: { echoChance: 5, burnDamage: 0.75, bridgeChance: 5 },
+    byLevel: { echoChance: [10, 15, 15, 20, 25] },
+  },
   // Branching Mesh: links fork into chains of 3
-  'neural-network': { effects: { connectionChance: 15, bonusConnectionChance: 30 }, perLevel: { connectionChance: 3, bonusConnectionChance: 9 } },
+  'neural-network': {
+    effects: { connectionChance: 15, bonusConnectionChance: 30 },
+    perLevel: { connectionChance: 5, bonusConnectionChance: 10 },
+    byLevel: { bonusConnectionChance: [30, 40, 45, 55, 65] },
+  },
   // Chrono-Link Conduit: clean integer starting links [1,2,2,3,4], +0.8s→+2.0s per linked card destroyed
   'echo-chamber': {
     effects: { startingConnections: 1, echoTimeBonusPerLink: 0.8 },
