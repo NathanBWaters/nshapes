@@ -106,12 +106,15 @@ import SpireBuildModal from './SpireBuildModal';
 import { useSpireScreenTransition } from './SpireMotion';
 import { useSpotlightOptional } from '@/spotlight';
 import { submitSocialRun } from '@/social/client';
+import { LocalSocialOverlay, useLocalSocialFallback } from '@/social/components/LocalSocialOverlay';
 import { buildSummitSubmitRequest } from '@/social/pace';
 import {
   summitDailyLeaderboardScope,
   summitStandardLeaderboardScope,
   type PaceTracePoint,
+  type SocialAudience,
   type SocialLeaderboardEntry,
+  type SocialMetric,
   type SubmitRunResponse,
 } from '@/social/protocol';
 
@@ -133,7 +136,7 @@ interface Props {
     displayName: string;
     paceTrace: readonly PaceTracePoint[];
   } | null;
-  onOpenLeaderboard?: (scope?: string) => void;
+  onOpenLeaderboard?: (scope?: string, view?: SocialAudience, metric?: SocialMetric) => void;
   onWatchReplayId?: (replayId: string) => void;
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
@@ -181,6 +184,13 @@ const SpireMode: React.FC<Props> = ({
     typeof initialSeed === 'number' && initialSeed > 0 ? initialSeed : randomSeed()
   );
   const [buildOpen, setBuildOpen] = useState(false);
+  const defaultSummitScope = useCallback(() => summitStandardLeaderboardScope(), []);
+  const socialFallback = useLocalSocialFallback({
+    defaultScope: defaultSummitScope,
+    externalOpenLeaderboard: onOpenLeaderboard,
+    externalWatchReplayId: onWatchReplayId,
+    serverBaseUrl: initialCoopServer,
+  });
   const [newlyUnlockedAscension, setNewlyUnlockedAscension] = useState<number | null>(null);
   const [lastFight, setLastFight] = useState<SpireLastFightSnapshot | null>(null);
   const [socialResult, setSocialResult] = useState<SubmitRunResponse | null>(null);
@@ -578,6 +588,10 @@ const SpireMode: React.FC<Props> = ({
         onStartNew={handleStartNew}
         onResume={handleResume}
         onAbandonActive={handleAbandonActive}
+        socialServerBaseUrl={initialCoopServer}
+        onOpenLeaderboard={socialFallback.openLeaderboard}
+        onWatchReplayId={socialFallback.watchReplayId}
+        onChallengeEntry={onChallengeEntry}
         onExit={() => {
           coop.leaveRoom();
           music.stop();
@@ -677,17 +691,14 @@ const SpireMode: React.FC<Props> = ({
         onReplayOpened={handleReplayOpened}
         socialResult={socialResult}
         socialServerBaseUrl={initialCoopServer}
-        onOpenLeaderboard={
-          onOpenLeaderboard
-            ? () =>
-                onOpenLeaderboard(
-                  run.isDaily && run.dailyDate
-                    ? summitDailyLeaderboardScope(run.dailyDate)
-                    : summitStandardLeaderboardScope(),
-                )
-            : undefined
+        onOpenLeaderboard={() =>
+          socialFallback.openLeaderboard(
+            run.isDaily && run.dailyDate
+              ? summitDailyLeaderboardScope(run.dailyDate)
+              : summitStandardLeaderboardScope(),
+          )
         }
-        onWatchRival={onWatchReplayId}
+        onWatchRival={socialFallback.watchReplayId}
         onRematchRival={
           socialResult?.rival && onChallengeEntry
             ? () => onChallengeEntry(socialResult.rival!.entry)
@@ -931,6 +942,15 @@ const SpireMode: React.FC<Props> = ({
       >
         {screenContent}
       </Animated.View>
+      <LocalSocialOverlay
+        modalRequest={socialFallback.modalRequest}
+        spectatorReplay={socialFallback.spectatorReplay}
+        serverBaseUrl={initialCoopServer}
+        onWatchReplay={socialFallback.openReplay}
+        onChallengeEntry={onChallengeEntry}
+        onCloseLeaderboard={socialFallback.closeLeaderboard}
+        onCloseReplay={socialFallback.closeReplay}
+      />
     </View>
   );
 };

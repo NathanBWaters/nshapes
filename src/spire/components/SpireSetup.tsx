@@ -51,6 +51,14 @@ import {
   SpireTactilePressable,
 } from './SpireMotion';
 import SpireCoopLobby, { type SpireCoopLobbyProps } from './SpireCoopLobby';
+import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
+import {
+  summitDailyLeaderboardScope,
+  summitStandardLeaderboardScope,
+  type SocialAudience,
+  type SocialLeaderboardEntry,
+  type SocialMetric,
+} from '@/social/protocol';
 
 export interface SpireSetupProps {
   activeRun: SpireRun | null;
@@ -62,6 +70,10 @@ export interface SpireSetupProps {
   initialDailyDate?: string;
   initialCoopCode?: string;
   coopLobbyProps?: SpireCoopLobbyProps;
+  socialServerBaseUrl?: string | null;
+  onOpenLeaderboard?: (scope: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  onWatchReplayId?: (replayId: string) => void;
+  onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
   onStartNew: (
     fighter: CharacterName,
     ascension: number,
@@ -100,6 +112,10 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   initialDailyDate,
   initialCoopCode,
   coopLobbyProps,
+  socialServerBaseUrl,
+  onOpenLeaderboard,
+  onWatchReplayId,
+  onChallengeEntry,
   onStartNew,
   onResume,
   onAbandonActive,
@@ -224,10 +240,31 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         {showSetupHelp && (
           <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
         )}
-        <View style={st.trophyPill}>
-          <Icon name="lorc/trophy" size={14} color={TONE.coin} />
-          <Text style={st.trophyText}>{meta.victories}</Text>
-        </View>
+        {onOpenLeaderboard ? (
+          <SpireTactilePressable
+            testID="spire-setup-leaderboard-btn"
+            small
+            onPress={() => {
+              sfx('click');
+              onOpenLeaderboard(
+                tab === 'daily'
+                  ? summitDailyLeaderboardScope(dailyConfig.dateKey)
+                  : summitStandardLeaderboardScope(),
+              );
+            }}
+            style={st.trophyPillBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Open Starfall Summit Leaderboard"
+          >
+            <Icon name="lorc/trophy" size={14} color={INK} noShadow />
+            <Text style={st.trophyText}>Ranks</Text>
+          </SpireTactilePressable>
+        ) : (
+          <View style={st.trophyPill}>
+            <Icon name="lorc/trophy" size={14} color={TONE.coin} />
+            <Text style={st.trophyText}>{meta.victories}</Text>
+          </View>
+        )}
       </View>
 
       <ScrollView ref={setupScrollRef} contentContainerStyle={st.body}>
@@ -642,6 +679,24 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             </View>
           )}
         </SpireCrossfadeSwap>
+
+        {/* Inline Starfall Summit High Scores right before launching a climb */}
+        {onOpenLeaderboard && (
+          <LevelLeaderboardPreview
+            dark
+            scope={
+              tab === 'daily'
+                ? summitDailyLeaderboardScope(dailyConfig.dateKey)
+                : summitStandardLeaderboardScope()
+            }
+            title={tab === 'daily' ? `DAILY HIGH SCORES · ${dailyConfig.dateKey}` : 'SUMMIT HIGH SCORES'}
+            serverBaseUrl={socialServerBaseUrl}
+            onOpenFullLeaderboard={(scope, view, metric) => onOpenLeaderboard(scope, view, metric)}
+            onWatchReplayId={onWatchReplayId}
+            onChallengeEntry={onChallengeEntry}
+            testID="spire-setup-leaderboard-card"
+          />
+        )}
         </>
         )}
       </ScrollView>
@@ -748,11 +803,12 @@ const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) =
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#2B2118' },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.canvasWhite, borderBottomWidth: 2, borderBottomColor: INK },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.canvasWhite, borderBottomWidth: 2, borderBottomColor: INK },
   backBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 18, fontWeight: '900', color: INK, letterSpacing: 1.8 },
+  headerTitle: { fontSize: 16, fontWeight: '900', color: INK, letterSpacing: 0.8 },
   headerSub: { fontSize: 11, fontWeight: '700', color: TONE.spent },
   trophyPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderWidth: 2, borderColor: INK, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  trophyPillBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   trophyText: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   body: { padding: 14, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
   sharedBanner: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.actionYellow, borderRadius: 9, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7 },

@@ -77,7 +77,7 @@ interface Props {
   testID?: string;
 }
 
-const QUICK_ADVENTURE_LEVELS = MAIN_LEVELS.slice(0, 15);
+const ALL_ADVENTURE_LEVELS = MAIN_LEVELS;
 
 const LeaderboardModal: React.FC<Props> = ({
   visible,
@@ -291,7 +291,7 @@ const LeaderboardModal: React.FC<Props> = ({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.eyebrow}>COMPETE · WATCH · COPY BUILDS</Text>
               <Text style={st.title} numberOfLines={1}>
-                Leaderboards &amp; Friends
+                Leaderboards
               </Text>
             </View>
             <TouchableOpacity
@@ -455,7 +455,7 @@ const LeaderboardModal: React.FC<Props> = ({
               </TouchableOpacity>
             </View>
 
-            {/* Quick Adventure Level Picker Strip */}
+            {/* Quick Adventure Level Picker Strip (pins the active level first if beyond 1-5) */}
             {scopeMode === 'adventure' && (
               <ScrollView
                 horizontal
@@ -463,22 +463,32 @@ const LeaderboardModal: React.FC<Props> = ({
                 style={st.levelStrip}
                 contentContainerStyle={st.levelStripContent}
               >
-                {QUICK_ADVENTURE_LEVELS.map(lvl => {
-                  const selected = activeAdventureLevelId === lvl.id;
-                  return (
-                    <TouchableOpacity
-                      key={lvl.id}
-                      testID={`scope-level-${lvl.id}`}
-                      onPress={() => {
-                        sfx('click');
-                        setScope(adventureLeaderboardScope(lvl.id));
-                      }}
-                      style={[st.levelChip, selected && st.levelChipOn]}
-                    >
-                      <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                {(() => {
+                  const activeIdx = ALL_ADVENTURE_LEVELS.findIndex(l => l.id === activeAdventureLevelId);
+                  const ordered =
+                    activeIdx >= 5
+                      ? [
+                          ALL_ADVENTURE_LEVELS[activeIdx],
+                          ...ALL_ADVENTURE_LEVELS.filter((_, i) => i !== activeIdx),
+                        ]
+                      : ALL_ADVENTURE_LEVELS;
+                  return ordered.map(lvl => {
+                    const selected = activeAdventureLevelId === lvl.id;
+                    return (
+                      <TouchableOpacity
+                        key={lvl.id}
+                        testID={`scope-level-${lvl.id}`}
+                        onPress={() => {
+                          sfx('click');
+                          setScope(adventureLeaderboardScope(lvl.id));
+                        }}
+                        style={[st.levelChip, selected && st.levelChipOn]}
+                      >
+                        <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
+                      </TouchableOpacity>
+                    );
+                  });
+                })()}
               </ScrollView>
             )}
 

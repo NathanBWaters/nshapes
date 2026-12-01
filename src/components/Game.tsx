@@ -419,7 +419,7 @@ const Game: React.FC<GameProps> = ({
             devSeed={adventureLaunchParams?.seed}
             challengeRival={adventureLaunchParams?.challengeRival}
             socialServerBaseUrl={initialCoopServer}
-            onOpenLeaderboard={scope => openLeaderboard(scope, 'friends', 'dpm')}
+            onOpenLeaderboard={(scope, view, metric) => openLeaderboard(scope, view ?? 'friends', metric ?? 'dpm')}
             onWatchReplayId={handleWatchReplayId}
             onChallengeEntry={handleLaunchChallenge}
           />
@@ -441,7 +441,7 @@ const Game: React.FC<GameProps> = ({
             initialCoopCode={summitLaunchParams?.coopCode}
             initialCoopServer={summitLaunchParams?.coopServer ?? initialCoopServer}
             challengeRival={summitLaunchParams?.challengeRival}
-            onOpenLeaderboard={scope => openLeaderboard(scope, 'friends', 'dpm')}
+            onOpenLeaderboard={(scope, view, metric) => openLeaderboard(scope, view ?? 'friends', metric ?? 'dpm')}
             onWatchReplayId={handleWatchReplayId}
             onChallengeEntry={handleLaunchChallenge}
           />

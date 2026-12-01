@@ -116,6 +116,8 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
       await page.setViewportSize(vp);
       await page.goto('/');
       await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 20000 });
+      await expect(page.getByTestId('menu-leaderboard-top')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId('menu-leaderboard-top')).toBeInViewport();
       await expect(page.getByTestId('menu-spire')).toBeVisible({ timeout: 10000 });
       await expect(page.getByTestId('menu-spire')).toContainText('Starfall Summit');
       await expect(page.getByTestId('menu-spire')).not.toContainText(/spire/i);
@@ -131,11 +133,17 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await expect(page.getByTestId('spire-setup')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('spire-setup')).toContainText('STARFALL SUMMIT');
     await expect(page.getByTestId('spire-setup')).not.toContainText(/spire/i);
+    await expect(page.getByTestId('spire-setup-leaderboard-btn')).toBeVisible();
+    await expect(page.getByTestId('spire-setup-leaderboard-card')).toBeVisible();
     await expect(page.getByTestId('spire-start-climb')).toBeVisible();
     await expect(page.getByTestId('spire-start-climb')).toContainText('Begin Summit Climb');
     await page.waitForTimeout(300);
     await assertAllTextVisible(page, 'Summit Setup via Main Menu (375x667)');
     await maybeShot(page, '02-spire-setup-375');
+    await page.getByTestId('spire-setup-leaderboard-card').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(250);
+    await maybeShot(page, '02b-spire-setup-leaderboard-375');
+    await page.getByTestId('spire-fighter-Panda').scrollIntoViewIfNeeded();
 
     // Switch fighter & verify starter kit updates cleanly
     await page.getByTestId('spire-fighter-Panda').click();
@@ -160,13 +168,25 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     // World 2 level with a specific Set-Parry Counter requirement
     await page.goto('/dev/adventure?save=before:2-4&autoplay=true');
     await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('adventure-leaderboard-trigger')).toBeVisible();
     await page.getByTestId('map-play-next').click();
 
+    await expect(page.getByTestId('preview-leaderboard-btn')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('preview-leaderboard-card')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('preview-parry')).toBeVisible({ timeout: 10000 });
-    await page.getByTestId('preview-parry').scrollIntoViewIfNeeded();
+    await page.getByTestId('preview-leaderboard-card').scrollIntoViewIfNeeded();
     await page.waitForTimeout(350);
-    await assertAllTextVisible(page, 'Adventure 2-4 Preview with ParryPreviewCard (375x667)');
+    await assertAllTextVisible(page, 'Adventure 2-4 Preview with Inline Leaderboard & ParryPreviewCard (375x667)');
     await maybeShot(page, '03-adventure-parry-preview-375');
+
+    // Open full Leaderboard modal straight from level intro and verify layout
+    await page.getByTestId('preview-leaderboard-btn').click();
+    await expect(page.getByTestId('leaderboard-close')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(300);
+    await assertAllTextVisible(page, 'Leaderboard Modal from Adventure 2-4 Preview (375x667)');
+    await maybeShot(page, '03b-leaderboard-modal-375');
+    await page.getByTestId('leaderboard-close').click();
+    await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
 
     // Enter battle and confirm live ParryIntentBar renders cleanly on the stage
     await page.getByTestId('preview-play').click();

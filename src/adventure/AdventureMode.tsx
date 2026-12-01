@@ -77,12 +77,15 @@ import StoryEndingModal from './components/StoryEndingModal';
 import { starsLandedMs } from './components/ui';
 import { useSpotlightOptional } from '@/spotlight';
 import { submitSocialRun } from '@/social/client';
+import { LocalSocialOverlay, useLocalSocialFallback } from '@/social/components/LocalSocialOverlay';
 import { applyCopiedBuild } from '@/social/copyBuild';
 import { buildAdventureSubmitRequest } from '@/social/pace';
 import {
   adventureLeaderboardScope,
   type PaceTracePoint,
+  type SocialAudience,
   type SocialLeaderboardEntry,
+  type SocialMetric,
   type SubmitRunResponse,
 } from '@/social/protocol';
 
@@ -170,7 +173,7 @@ interface Props {
     paceTrace: readonly PaceTracePoint[];
   } | null;
   socialServerBaseUrl?: string | null;
-  onOpenLeaderboard?: (scope?: string) => void;
+  onOpenLeaderboard?: (scope?: string, view?: SocialAudience, metric?: SocialMetric) => void;
   onWatchReplayId?: (replayId: string) => void;
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
 }
@@ -226,6 +229,16 @@ const AdventureMode: React.FC<Props> = ({
   const spotlight = useSpotlightOptional();
   const setSpotlightSpeaker = spotlight?.setSpeaker;
   const dismissSpotlight = spotlight?.dismissTransient;
+  const defaultLeaderboardScope = useCallback(
+    () => adventureLeaderboardScope(getFrontierLevel(saveRef.current).id),
+    [],
+  );
+  const socialFallback = useLocalSocialFallback({
+    defaultScope: defaultLeaderboardScope,
+    externalOpenLeaderboard: onOpenLeaderboard,
+    externalWatchReplayId: onWatchReplayId,
+    serverBaseUrl: socialServerBaseUrl,
+  });
 
   useEffect(() => {
     setSpotlightSpeaker?.(save.selectedFighter);
@@ -811,8 +824,8 @@ const AdventureMode: React.FC<Props> = ({
         onReplayOpened={() => markReplayOpened(screen.fightId)}
         socialResult={screen.socialResult ?? null}
         socialServerBaseUrl={socialServerBaseUrl}
-        onOpenLeaderboard={onOpenLeaderboard ? () => onOpenLeaderboard(adventureLeaderboardScope(level.id)) : undefined}
-        onWatchRival={onWatchReplayId}
+        onOpenLeaderboard={() => socialFallback.openLeaderboard(adventureLeaderboardScope(level.id))}
+        onWatchRival={socialFallback.watchReplayId}
         onCopyRivalBuild={
           screen.socialResult?.rival
             ? () => {
@@ -952,6 +965,11 @@ const AdventureMode: React.FC<Props> = ({
                 }
               : undefined
           }
+          localBestDpm={previewLevel ? bestDpmOn(history, previewLevel.id) : null}
+          socialServerBaseUrl={socialServerBaseUrl}
+          onOpenLeaderboard={socialFallback.openLeaderboard}
+          onWatchReplayId={socialFallback.watchReplayId}
+          onChallengeEntry={onChallengeEntry}
           onShowMechanic={id =>
             setOverlay({
               kind: 'reference',
@@ -1067,21 +1085,36 @@ const AdventureMode: React.FC<Props> = ({
           onOpenSummit();
         } : undefined}
       />
-      {/* [UI-21] Non-overlapping >=44x44 global Settings trigger on Adventure Map */}
+      {/* Non-overlapping >=44x44 Leaderboard & Settings triggers on Adventure Map */}
       {screen.kind === 'map' && overlay.kind === 'none' && (
-        <TouchableOpacity
-          testID="adventure-settings-trigger"
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          activeOpacity={0.85}
-          onPress={() => {
-            sfx('click');
-            setOverlay({ kind: 'settings' });
-          }}
-          style={st.settingsFab}
-        >
-          <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
-        </TouchableOpacity>
+        <>
+          <TouchableOpacity
+            testID="adventure-leaderboard-trigger"
+            accessibilityRole="button"
+            accessibilityLabel="Leaderboards and Friends"
+            activeOpacity={0.85}
+            onPress={() => {
+              sfx('click');
+              socialFallback.openLeaderboard(adventureLeaderboardScope(getFrontierLevel(save).id));
+            }}
+            style={st.leaderboardFab}
+          >
+            <Icon name="lorc/trophy" size={20} color={COLORS.slateCharcoal} noShadow />
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="adventure-settings-trigger"
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            activeOpacity={0.85}
+            onPress={() => {
+              sfx('click');
+              setOverlay({ kind: 'settings' });
+            }}
+            style={st.settingsFab}
+          >
+            <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
+          </TouchableOpacity>
+        </>
       )}
       <SettingsSheet
         visible={overlay.kind === 'settings'}
@@ -1116,6 +1149,16 @@ const AdventureMode: React.FC<Props> = ({
           setScreen({ kind: 'map' });
         }}
       />
+      <LocalSocialOverlay
+        modalRequest={socialFallback.modalRequest}
+        spectatorReplay={socialFallback.spectatorReplay}
+        adventureSave={save}
+        serverBaseUrl={socialServerBaseUrl}
+        onWatchReplay={socialFallback.openReplay}
+        onChallengeEntry={onChallengeEntry}
+        onCloseLeaderboard={socialFallback.closeLeaderboard}
+        onCloseReplay={socialFallback.closeReplay}
+      />
     </View>
   );
 };
@@ -1124,6 +1167,21 @@ const st = StyleSheet.create({
   // Paper shows for the frame or two between one screen leaving and the next arriving
   root: { flex: 1, backgroundColor: COLORS.paperBeige, overflow: 'hidden' },
   screen: { flex: 1 },
+  leaderboardFab: {
+    position: 'absolute',
+    right: 12,
+    bottom: 146,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.actionYellow,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: COLORS.slateCharcoal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 40,
+  },
   settingsFab: {
     position: 'absolute',
     right: 12,

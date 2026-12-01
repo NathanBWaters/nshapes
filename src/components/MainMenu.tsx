@@ -638,24 +638,47 @@ const MainMenu: React.FC<MainMenuProps> = ({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Utility Bar: Guide (returning saves) + Free Style Store + Settings */}
-        <View style={[styles.topUtilityBar, adventure.isFresh && styles.topUtilityBarFresh]}>
-          {!adventure.isFresh && (
-            <Pressable
-              testID="menu-dojo-link"
-              onPress={handleOpenDojo}
-              accessibilityRole="link"
-              accessibilityLabel="Open NShapes Guide"
-              style={({ pressed }) => [
-                styles.utilityPill,
-                pressed && styles.menuButtonPressed,
-                Platform.OS === 'web' && { cursor: 'pointer' as any },
-              ]}
-            >
-              <Icon name="lorc/open-book" size={16} color={COLORS.slateCharcoal} noShadow />
-              <Text style={styles.utilityPillText}>Guide</Text>
-            </Pressable>
-          )}
+        {/* Top Utility Bar: Ranks + Guide (returning saves) + Free Style Store + Settings */}
+        <View style={styles.topUtilityBar}>
+          <View style={styles.utilityLeftGroup}>
+            {onSelectLeaderboard && (
+              <Pressable
+                testID="menu-leaderboard-top"
+                onPress={() => {
+                  triggerHaptic('light');
+                  playSound('click');
+                  onSelectLeaderboard();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Open Leaderboards and Friends"
+                style={({ pressed }) => [
+                  styles.utilityPill,
+                  styles.ranksUtilityPill,
+                  pressed && styles.menuButtonPressed,
+                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                ]}
+              >
+                <Icon name="lorc/trophy" size={15} color={COLORS.slateCharcoal} noShadow />
+                <Text style={styles.utilityPillText}>Ranks</Text>
+              </Pressable>
+            )}
+            {!adventure.isFresh && (
+              <Pressable
+                testID="menu-dojo-link"
+                onPress={handleOpenDojo}
+                accessibilityRole="link"
+                accessibilityLabel="Open NShapes Guide"
+                style={({ pressed }) => [
+                  styles.utilityPill,
+                  pressed && styles.menuButtonPressed,
+                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                ]}
+              >
+                <Icon name="lorc/open-book" size={15} color={COLORS.slateCharcoal} noShadow />
+                <Text style={styles.utilityPillText}>Guide</Text>
+              </Pressable>
+            )}
+          </View>
 
           <View style={styles.utilityRightGroup}>
             <Pressable
@@ -1046,14 +1069,17 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: 6,
   },
-  topUtilityBarFresh: {
-    justifyContent: 'flex-end',
+  utilityLeftGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
   },
   utilityRightGroup: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   utilityPill: {
     minHeight: 44,
@@ -1061,14 +1087,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: COLORS.canvasWhite,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: COLORS.slateCharcoal,
+  },
+  ranksUtilityPill: {
+    backgroundColor: '#FFF3C4',
   },
   styleUtilityPill: {
     backgroundColor: COLORS.actionYellow,
@@ -1089,10 +1118,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF7',
   },
   utilityPillText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
     color: COLORS.slateCharcoal,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     textTransform: 'uppercase',
   },
   titleSection: {

@@ -880,16 +880,24 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
   const rise = still ? 0 : 12 + tier * 6;
   const shake = !!sour && !still;
   const wanted = sticker ? STICKER_SIZE + tier * 3 : lead ? LEAD_STAMP_SIZE[tier] : STAMP_SIZE[tier];
-  // Heavy capitals run wide: about this share of the font size per letter
-  const em = sticker ? 0.62 : 0.74;
+  // Heavy capitals (fontWeight 900) run wide; reserve sticker chrome + tier>=2 letterSpacing + peak slam scale
+  const peakScale = sour ? 1 : big;
+  const em = sticker ? 0.76 : 0.78;
+  const letterSpacing = tier >= 2 ? 1 : 0;
+  const chrome = sticker ? 22 : 0;
+  const maxUnscaledWidth = Math.max(40, Math.floor((maxX - 12) / peakScale));
   // A bare number ("−3") is as big as its tier says. A long word ("MEGA RAINBOW −254") is drawn smaller:
-  // it must stay on the screen, and the Set's own callout should not cover more than about two thirds of it.
-  const room = lead ? maxX * 0.66 : maxX - 16;
-  const size = sticker ? wanted : Math.max(14, Math.min(wanted, Math.floor(room / (text.length * em))));
-  // keep the whole word on screen (a rough width is enough)
-  const width = Math.min(maxX - 8, text.length * size * em + (sticker ? 16 : 0));
+  // it must stay on the screen even at peak slam scale, and the Set's own callout should not cover more than two thirds.
+  const room = lead ? Math.min(maxX * 0.66, maxUnscaledWidth) : maxUnscaledWidth;
+  const textRoom = Math.max(24, room - chrome - text.length * letterSpacing);
+  const size = Math.max(sticker ? 11 : 14, Math.min(wanted, Math.floor(textRoom / Math.max(1, text.length * em))));
+  // keep the whole word on screen across its full slam scale (center-scaled) and sour shake
+  const width = Math.min(maxUnscaledWidth, Math.ceil(text.length * size * em + text.length * letterSpacing + chrome));
+  const overhang = (sour ? 6 : Math.ceil(((big - 1) * width) / 2)) + 4;
+  const minLeft = Math.max(4, Math.min(overhang, Math.floor((maxX - width) / 2)));
+  const maxLeft = Math.max(minLeft, maxX - width - overhang);
   // `fromLeft`: the word starts at the point instead of being centred on it (a long word next to a small target)
-  const left = Math.max(4, Math.min(maxX - width - 4, fromLeft ? at.x : at.x - width / 2));
+  const left = Math.max(minLeft, Math.min(maxLeft, fromLeft ? at.x : at.x - width / 2));
   const style = useAnimatedStyle(() => {
     const t = p.value;
     const l = land.value;

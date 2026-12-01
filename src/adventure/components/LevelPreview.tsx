@@ -88,6 +88,13 @@ import { Btn, Heart, INK, StarRow, TONE } from './ui';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatBattleTitle, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
+import {
+  adventureLeaderboardScope,
+  type SocialAudience,
+  type SocialLeaderboardEntry,
+  type SocialMetric,
+} from '@/social/protocol';
 
 const ATTR_ICONS = { shape: 'lorc/diamond-hard', color: 'lorc/crystal-shine', number: 'lorc/cycle', shading: 'lorc/stone-block', background: 'lorc/field' } as const;
 
@@ -125,6 +132,12 @@ interface Props {
   onReorderCharm?: (fromIndex: number, toIndex: number) => void;
   /** [TP-12] 1-tap launch into 1-4D Training Lab sandbox alongside FIGHT */
   onTestLoadout?: () => void;
+  /** Optional player's local best DPM on this level */
+  localBestDpm?: number | null;
+  socialServerBaseUrl?: string | null;
+  onOpenLeaderboard?: (scope: string, view?: SocialAudience, metric?: SocialMetric) => void;
+  onWatchReplayId?: (replayId: string) => void;
+  onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
   /** Initial tab when opened (defaults to 'briefing') */
   initialTab?: PreviewTab;
   /**
@@ -258,6 +271,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   onApplyLoadout,
   onReorderCharm,
   onTestLoadout,
+  localBestDpm = null,
+  socialServerBaseUrl,
+  onOpenLeaderboard,
+  onWatchReplayId,
+  onChallengeEntry,
   initialTab = 'briefing',
   foeCue,
   closing,
@@ -512,20 +530,38 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   return (
     <>
       <View style={[st.header, { backgroundColor: biome.colors.sky }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <Text style={[st.levelId, { color: biome.colors.ink }]} numberOfLines={1}>
             {formatBattleTitle(level.id).toUpperCase()}{level.isBoss ? ' · BOSS' : ''}
           </Text>
-          <TouchableOpacity
-            testID="preview-close"
-            onPress={onClose}
-            style={st.close}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            accessibilityRole="button"
-            accessibilityLabel="Close battle preview"
-          >
-            <Text style={st.closeText}>✕</Text>
-          </TouchableOpacity>
+          <View style={st.headerRightRow}>
+            {!practice && onOpenLeaderboard && (
+              <TouchableOpacity
+                testID="preview-leaderboard-btn"
+                onPress={() => {
+                  sfx('click');
+                  onOpenLeaderboard(adventureLeaderboardScope(level.id));
+                }}
+                style={st.scoresBtn}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`View high scores for ${level.id}`}
+              >
+                <Icon name="lorc/trophy" size={14} color={INK} noShadow />
+                <Text style={st.scoresBtnText}>Scores</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              testID="preview-close"
+              onPress={onClose}
+              style={st.close}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Close battle preview"
+            >
+              <Text style={st.closeText}>✕</Text>
+            </TouchableOpacity>
+          </View>
         </View>
         <View style={st.foeRow}>
           <View style={[st.foePortrait, level.isBoss && st.foeBoss, level.branchOf && !practice && st.foeElite, practice && st.foePractice]}>
@@ -726,6 +762,20 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 );
               })}
             </View>
+
+            {/* Inline High Scores for this exact level right before launching into battle */}
+            {!practice && onOpenLeaderboard && (
+              <LevelLeaderboardPreview
+                scope={adventureLeaderboardScope(level.id)}
+                title={`HIGH SCORES · ${level.id}`}
+                localBestDpm={localBestDpm}
+                serverBaseUrl={socialServerBaseUrl}
+                onOpenFullLeaderboard={(scope, view, metric) => onOpenLeaderboard(scope, view, metric)}
+                onWatchReplayId={onWatchReplayId}
+                onChallengeEntry={onChallengeEntry}
+                testID="preview-leaderboard-card"
+              />
+            )}
 
             {/* [GP-18] Friendly Tailwind — warm, zero-shame relief after 2+ consecutive losses */}
             {tailwindOffered && (
@@ -1401,7 +1451,21 @@ const st = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '94%', backgroundColor: COLORS.canvasWhite, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: INK, overflow: 'hidden' },
   header: { padding: 16, gap: 10, borderBottomWidth: 2, borderBottomColor: INK },
-  levelId: { flex: 1, flexShrink: 1, marginRight: 8, fontWeight: '900', letterSpacing: 1.5, fontSize: 12 },
+  levelId: { flex: 1, flexShrink: 1, marginRight: 6, fontWeight: '900', letterSpacing: 1.5, fontSize: 12 },
+  headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  scoresBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 36,
+    paddingHorizontal: 10,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: COLORS.actionYellow,
+  },
+  scoresBtnText: { fontSize: 11.5, fontWeight: '900', color: INK, letterSpacing: 0.4 },
   close: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontSize: 15, fontWeight: '900', color: INK },
   foeRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
