@@ -40,24 +40,27 @@ const cornerSlots = (boardLength: number): number[] => {
   return [...new Set([0, Math.min(GRID_COLS - 1, boardLength - 1), lastRow, boardLength - 1])];
 };
 
-const UNDERSTUDY_FALLBACK_CONDITION: EvolutionCondition = { kind: 'clean_streak', target: 3 };
+/** Minimum required charge steps across all authored weapon evolutions. */
+export const MIN_EVOLUTION_TARGET = 3;
+
+const UNDERSTUDY_FALLBACK_CONDITION: EvolutionCondition = { kind: 'clean_streak', target: MIN_EVOLUTION_TARGET };
 
 /** Numeric progress goal for any `EvolutionCondition`. */
 export const conditionTarget = (cond: EvolutionCondition): number => {
   switch (cond.kind) {
-    case 'trait_cycle': return 3;
+    case 'trait_cycle': return Math.max(MIN_EVOLUTION_TARGET, 3);
     case 'base_damage_hit':
     case 'total_damage_hit':
     case 'multiplied_hit':
     case 'cards_destroyed_single_set':
-      return Math.max(1, cond.target ?? 1);
+      return Math.max(MIN_EVOLUTION_TARGET, cond.target ?? MIN_EVOLUTION_TARGET);
     case 'combo_reach':
     case 'board_state':
-      return Math.max(1, cond.setsRequired ?? 1);
+      return Math.max(MIN_EVOLUTION_TARGET, cond.setsRequired ?? MIN_EVOLUTION_TARGET);
     case 'understudy_mirror':
       return 1;
     default:
-      return Math.max(1, cond.target);
+      return Math.max(MIN_EVOLUTION_TARGET, cond.target);
   }
 };
 
@@ -667,7 +670,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           if (cardHasTag(tel.matched[k], tel.slots[k] ?? -1, cond.cardTag, tel.linkedSlotSet)) count += 1;
         }
         if (cond.inSingleSet) {
-          if (count >= cond.target) updateTrackerProgress(d, i, t.target, def);
+          if (count >= t.target) updateTrackerProgress(d, i, t.target, def);
           else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
         } else {
           if (count > 0) updateTrackerProgress(d, i, t.progress + count + chargeBonus, def);

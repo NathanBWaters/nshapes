@@ -20,7 +20,7 @@ import {
 } from '@/adventure/data/evolutions';
 import { SYNERGY_ATTR_IDS } from '@/adventure/data/synergy';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
-import { conditionTarget } from '@/adventure/engine/evolutions';
+import { MIN_EVOLUTION_TARGET, conditionTarget } from '@/adventure/engine/evolutions';
 import { baseCardReward, runReducer } from '@/adventure/engine/run';
 import { createMaxedSave } from '@/adventure/progress';
 import type { EvolutionCondition, FeatureFlag, FoeDef, LevelRules, RunState, SynergyAttrId, WeaponEvolutionDef } from '@/adventure/types';
@@ -213,6 +213,60 @@ describe('Per-Weapon Timed Evolutions — Catalog Integrity (64 × 3 = 192)', ()
     for (const kind of ALL_26_CONDITION_KINDS) {
       expect(coveredKinds.has(kind)).toBe(true);
     }
+  });
+
+  it('enforces MIN_EVOLUTION_TARGET = 3 across all 192 evolutions and engine conditionTarget floor', () => {
+    expect(MIN_EVOLUTION_TARGET).toBe(3);
+
+    for (const evo of WEAPON_EVOLUTIONS) {
+      if (evo.condition.kind === 'understudy_mirror') continue;
+      const target = conditionTarget(evo.condition);
+      expect({ id: evo.id, target }).toEqual({
+        id: evo.id,
+        target: expect.any(Number),
+      });
+      expect(target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
+
+      const rawTarget =
+        evo.condition.kind === 'trait_cycle'
+          ? 3
+          : evo.condition.kind === 'combo_reach' || evo.condition.kind === 'board_state'
+            ? evo.condition.setsRequired
+            : evo.condition.target;
+      expect({ id: evo.id, rawTarget }).toEqual({
+        id: evo.id,
+        rawTarget: expect.any(Number),
+      });
+      expect(rawTarget!).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
+    }
+
+    // Engine floor clamps synthetic < 3 conditions to MIN_EVOLUTION_TARGET = 3
+    expect(conditionTarget({ kind: 'rainbow_set', target: 1 })).toBe(3);
+    expect(conditionTarget({ kind: 'base_damage_hit', threshold: 18, target: 1 })).toBe(3);
+    expect(conditionTarget({ kind: 'total_damage_hit', threshold: 60 })).toBe(3);
+    expect(conditionTarget({ kind: 'multiplied_hit', threshold: 1.5, target: 2 })).toBe(3);
+    expect(conditionTarget({ kind: 'cards_destroyed_single_set', threshold: 6, target: 1 })).toBe(3);
+    expect(conditionTarget({ kind: 'combo_reach', minCombo: 3, setsRequired: 1 })).toBe(3);
+    expect(conditionTarget({ kind: 'board_state', check: 'hearts_at_most', threshold: 2, setsRequired: 1 })).toBe(3);
+    expect(conditionTarget({ kind: 'resource_action', action: 'hint_used', target: 2 })).toBe(3);
+
+    // understudy_mirror: copy_condition resolves to >= 3 both solo (fallback) and with any left neighbor
+    const soloCopy = startEvoFight(['understudy'], { understudy: 'understudy:body-double' });
+    expect(trackerOf(soloCopy, 'understudy').target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
+
+    const pairedCopy = startEvoFight(
+      ['rainbow-charm', 'understudy'],
+      { 'rainbow-charm': 'rainbow-charm:spectrum-flare', understudy: 'understudy:body-double' }
+    );
+    expect(trackerOf(pairedCopy, 'understudy').target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
+    expect(trackerOf(pairedCopy, 'understudy').target).toBe(trackerOf(pairedCopy, 'rainbow-charm').target);
+
+    // understudy_mirror: ignite_with_left only mirrors left neighbor, whose target is always >= 3
+    const pairedIgnite = startEvoFight(
+      ['flint-spark', 'understudy'],
+      { 'flint-spark': 'flint-spark:hellfire-corona', understudy: 'understudy:dress-rehearsal' }
+    );
+    expect(trackerOf(pairedIgnite, 'flint-spark').target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
   });
 });
 
@@ -941,25 +995,32 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s2, 'understudy').phase).toBe('active');
   });
 
-  it('burned_in_cascade_at_least: Hellfire Corona (1×) and Solar Flare Loop (2×) ignite via synchronous burn cascades and scale off Burn synergy', () => {
-    // 1. Hellfire Corona (flint-spark:hellfire-corona): Burn 4+ cards in a single cascade once
+  it('burned_in_cascade_at_least: Hellfire Corona (3×) and Solar Flare Loop (3×) ignite via synchronous burn cascades and scale off Burn synergy', () => {
+    // 1. Hellfire Corona (flint-spark:hellfire-corona): Burn 4+ cards in a single cascade 3 times
     let s1 = startEvoFight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' });
     s1 = withWeapons(
       s1,
       relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 4 }] }], undefined, 'test-ignite-4')
     );
     s1 = playSet(s1);
+    expect(trackerOf(s1, 'flint-spark').phase).toBe('charging');
+    expect(trackerOf(s1, 'flint-spark').progress).toBe(1);
+    s1 = playSet(s1);
+    expect(trackerOf(s1, 'flint-spark').phase).toBe('charging');
+    expect(trackerOf(s1, 'flint-spark').progress).toBe(2);
+    expect(trackerOf(s1, 'flint-spark').almostReady).toBe(true);
+    s1 = playSet(s1);
     expect(trackerOf(s1, 'flint-spark').phase).toBe('active');
     expect(s1.board.some(c => c.onFire)).toBe(false);
     // Opening E.ignite(4) also burned synchronously and left zero cards onFire
-    expect(s1.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(8);
+    expect(s1.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(16);
     // Active Hellfire Corona adds +2 base dmg per Burn synergy on subsequent Sets (not live board flames)
     const beforeFollowup = s1.foeHp;
     const s1Follow = playSet(s1);
     expect(s1Follow.board.some(c => c.onFire)).toBe(false);
     expect(beforeFollowup - s1Follow.foeHp).toBeGreaterThan(20);
 
-    // 2. Solar Flare Loop (cascade-core:solar-flare-loop): Burn 4+ cards in a single cascade twice
+    // 2. Solar Flare Loop (cascade-core:solar-flare-loop): Burn 4+ cards in a single cascade 3 times
     let s2 = startEvoFight(['cascade-core'], { 'cascade-core': 'cascade-core:solar-flare-loop' });
     s2 = withWeapons(
       s2,
@@ -969,8 +1030,100 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s2, 'cascade-core').phase).toBe('charging');
     expect(trackerOf(s2, 'cascade-core').progress).toBe(1);
     s2 = playSet(s2);
+    expect(trackerOf(s2, 'cascade-core').phase).toBe('charging');
+    expect(trackerOf(s2, 'cascade-core').progress).toBe(2);
+    expect(trackerOf(s2, 'cascade-core').almostReady).toBe(true);
+    s2 = playSet(s2);
     expect(trackerOf(s2, 'cascade-core').phase).toBe('active');
     expect(s2.board.some(c => c.onFire)).toBe(false);
+  });
+
+  it('reworked 3-charge edge-case evolutions advance and ignite cleanly without suicidal or impossible triggers', () => {
+    // devils-bargain:brimstone-contract: 3 Sets at <= 2 hearts
+    let sBrim = startEvoFight(
+      ['devils-bargain'],
+      { 'devils-bargain': 'devils-bargain:brimstone-contract' },
+      { rules: { hearts: 3 } }
+    );
+    sBrim = { ...sBrim, hearts: 2 };
+    for (let k = 0; k < 2; k++) {
+      sBrim = playSet(sBrim);
+      expect(trackerOf(sBrim, 'devils-bargain').phase).toBe('charging');
+    }
+    sBrim = playSet(sBrim);
+    expect(trackerOf(sBrim, 'devils-bargain').phase).toBe('active');
+
+    // long-fuse:demolition-clock & mystic-sight:sniper-trance: 3 Sets while foe is Staggered
+    for (const [wId, evoId] of [
+      ['long-fuse', 'long-fuse:demolition-clock'],
+      ['mystic-sight', 'mystic-sight:sniper-trance'],
+    ] as const) {
+      let sStag = startEvoFight([wId], { [wId]: evoId }, {
+        foeParry: [{
+          name: 'Stagger Dummy',
+          hp: 5000,
+          parry: {
+            attackName: 'Slash',
+            icon: 'lorc/sword-clash',
+            counter: { kind: 'any' },
+            cooldownMs: 2000,
+            windupMs: 6000,
+            perfectWindowMs: 3000,
+            penalty: 'heart',
+          },
+        }],
+      });
+      sStag = tick(sStag, 3000, 500);
+      while (sStag.parry && sStag.parry.phase !== 'windup') sStag = tick(sStag, 500, 500);
+      sStag = playSet(sStag); // parry -> staggered
+      expect(sStag.parry?.phase).toBe('staggered');
+      for (let k = 0; k < 3; k++) {
+        if (sStag.parry?.phase !== 'staggered') {
+          while (sStag.parry && sStag.parry.phase !== 'windup') sStag = tick(sStag, 500, 500);
+          sStag = playSet(sStag);
+        }
+        sStag = playSet(sStag);
+      }
+      expect(trackerOf(sStag, wId).phase).toBe('active');
+    }
+
+    // magnet:shrapnel-magnet: Match 3 marked cards across Sets (no inSingleSet)
+    let sMag = startEvoFight(['magnet'], { magnet: 'magnet:shrapnel-magnet' });
+    for (let k = 0; k < 3; k++) {
+      sMag = playForcedSet(sMag, [
+        mkCard(`sm${k}a`, 'oval', 'red', 1, { marked: true }),
+        mkCard(`sm${k}b`, 'diamond', 'green', 2),
+        mkCard(`sm${k}c`, 'squiggle', 'purple', 3),
+      ]);
+    }
+    expect(trackerOf(sMag, 'magnet').phase).toBe('active');
+
+    // second-chance:iron-will: 3 Sets while holding 2+ Graces
+    let sIron = startEvoFight(
+      ['second-chance'],
+      { 'second-chance': 'second-chance:iron-will' },
+      { rules: { startingGraces: 2 } }
+    );
+    for (let k = 0; k < 3; k++) sIron = playSet(sIron);
+    expect(trackerOf(sIron, 'second-chance').phase).toBe('active');
+
+    // grace-conduit:judgement-beam: Gain or spend 3 Graces
+    let sJudge = startEvoFight(['grace-conduit'], { 'grace-conduit': 'grace-conduit:judgement-beam' });
+    sJudge = withWeapons(sJudge, relic([{ trigger: { on: 'set' }, effects: [{ do: 'grace', amount: 1 }] }], undefined, 'grace-tap'));
+    for (let k = 0; k < 3; k++) sJudge = playSet(sJudge);
+    expect(trackerOf(sJudge, 'grace-conduit').phase).toBe('active');
+
+    // temporal-rift:rewind-ward: Trigger 3 time gains
+    let sRewind = startEvoFight(['temporal-rift'], { 'temporal-rift': 'temporal-rift:rewind-ward' });
+    sRewind = withWeapons(sRewind, relic([{ trigger: { on: 'set' }, effects: [{ do: 'time', seconds: 1 }] }], undefined, 'time-tap'));
+    for (let k = 0; k < 3; k++) sRewind = playSet(sRewind);
+    expect(trackerOf(sRewind, 'temporal-rift').phase).toBe('active');
+
+    // life-link:martyrs-retort: Gain 3 Vitality (heals, shields, or max ♥)
+    let sMartyr = startEvoFight(['life-link'], { 'life-link': 'life-link:martyrs-retort' });
+    sMartyr = withWeapons(sMartyr, relic([{ trigger: { on: 'set' }, effects: [{ do: 'shield', count: 1 }] }], undefined, 'vit-tap'));
+    for (let k = 0; k < 3; k++) sMartyr = playSet(sMartyr);
+    expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 
   it('createMaxedSave equips a valid Slot-0 evolution for every one of the 64 Armory weapons', () => {

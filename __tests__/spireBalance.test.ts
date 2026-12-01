@@ -27,7 +27,8 @@ import { simulateSpireClimb } from '@/spire/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 
 const REPORT = !!process.env.SPIRE_BALANCE_REPORT;
-const RUNS = REPORT ? 36 : 18;
+// 4 runs per fighter in CI (6 in REPORT) to avoid 3-run single-loss Act-2 variance
+const RUNS = REPORT ? 36 : 24;
 
 describe('Starfall Summit — invariants, economy & dead-item gates', () => {
   it('excludes XP-only weapons and ensures every Summit-eligible weapon impacts Act 1 combat', () => {
