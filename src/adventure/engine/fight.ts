@@ -7,9 +7,10 @@
  * rules/engine.ts resolves the queue (`drain`), so any source can chain into
  * any other without the primitives knowing about rules.
  */
-import type { AttributeName, BoardConnection, BridgeTriggerType, Card, PlayerStats, Weapon } from '@/types';
+import type { AttributeName, BoardConnection, BridgeTriggerType, Card, Color, PlayerStats, Shape, Weapon } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { getLinkedDestructionPositions, arePositionsConnected } from '@/utils/connectionUtils';
+import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { applyEnemyStatModifiers } from '@/utils/enemyFactory';
 import { WEAPON_COUNTERS } from '@/utils/enemyEffects';
 import type {
@@ -17,22 +18,44 @@ import type {
   FightLogLine,
   FightLogSetMath,
   ParryRequirement,
+  ParrySpec,
   PassiveId,
   RunEvent,
   RunEventType,
   RunState,
   SynergyAttrId,
 } from '../types';
-import type { Area, Modifiers, TrickKind, WeaponTriggerKind } from '../rules/types';
+import type {
+  Area,
+  EchoPriorityMode,
+  Effect,
+  Modifiers,
+  RefillBiasSpec,
+  SlotPowerTarget,
+  TrickKind,
+  WeaponTriggerKind,
+} from '../rules/types';
 import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
 import { createRng, type Rng } from './rng';
 import { allSets, countDifferentAttributes, hasAnySet, isRainbow, isSelectable } from './sets';
-import { buildDeck, deckCopies, variedDeal } from './dealer';
+import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
 import { growthModifiers } from '../data/weaponGrowth';
-import { liveRules, modifiersOf, type KeyedRule } from './sources';
+import {
+  activeBlastShields,
+  activeWipeInterceptors,
+  getWeaponEvolution,
+  liveRules,
+  modifiersOf,
+  type KeyedRule,
+} from './sources';
 
+export { MIN_BOARD };
 export const MAX_BOARD = 21;
+/** Hard cap on Board Wipes inside a single reducer action (loop safety). */
+export const MAX_WIPES_PER_ACTION = 2;
+/** Hard cap on Echo Sets inside a single reducer action (FX_BUDGET & loop safety). */
+export const MAX_ECHOES_PER_ACTION = 5;
 /** Hard cap on cards burned across synchronous Fire cascade waves inside one reducer action. */
 export const MAX_BURNS_PER_ACTION = 24;
 /** Most that luck can add to a chance, and the most the clock can be slowed (weapon growth) */
@@ -48,11 +71,23 @@ export const TIME_HEADROOM = 15;
 // ─── Fight events ───────────────────────────────────────────────────────────
 
 export type FightEventKind =
-  | 'set' | 'rainbow' | 'mistake' | 'healed' | 'hurt' | 'weapon'
-  | 'fightStart' | 'waveStart' | 'evolutionStart' | 'evolutionEnd' | 'trapDefused'
-  | 'bonusCardMatched' | 'holoMatched' | 'markedMatched' | 'parry'
+  | 'set' | 'manualSet' | 'echoSet' | 'rowSet'
+  | 'rainbow' | 'mistake' | 'healed' | 'overheal' | 'healBlocked' | 'hurt'
+  | 'weapon' | 'weaponProc'
+  | 'fightStart' | 'waveStart'
+  | 'evolutionStart' | 'evolutionEnd' | 'evolutionEndedEarly'
   | 'weaponEvolutionStart' | 'weaponEvolutionEnd'
-  | 'cardBroken' | 'hintUsed' | 'graceUsed' | 'cardBurned' | 'linkDestroyed' | 'trick'
+  | 'trapDefused'
+  | 'bonusCardMatched' | 'holoMatched' | 'markedMatched'
+  | 'parry' | 'parrySkipped'
+  | 'cardBroken' | 'stickyBroken' | 'stickyBurned'
+  | 'hintUsed' | 'hintGained' | 'graceUsed' | 'graceGained' | 'graceForfeited'
+  | 'cardBurned' | 'linkCreated' | 'linkDestroyed' | 'trick'
+  | 'boardWipe' | 'fieldGrew' | 'fieldShrank'
+  | 'coinSpent' | 'coinsEarnedMilestone'
+  | 'shadingStarted' | 'shadingQuenched'
+  | 'rally' | 'clarity' | 'glassReforged' | 'fogFlipped' | 'albumComplete' | 'laserHitHolo'
+  | 'offRopeSet' | 'singleChainedMatched' | 'chestUnopenedSet' | 'comboStep'
   | 'grudgeRelease';
 
 export interface FightEvent {
@@ -61,6 +96,9 @@ export interface FightEvent {
   trick?: TrickKind;
   perfect?: boolean;
   weaponId?: string;
+  prevCoins?: number;
+  nextCoins?: number;
+  noRiftRetrigger?: boolean;
 }
 
 /** Non-Set evolution tracker notifications dispatched from primitives/rules without circular imports. */
@@ -74,12 +112,21 @@ export type EvoHookEvent =
       on: 'resource';
       action:
         | 'hint_used'
+        | 'hint_used_or_gained'
         | 'grace_save'
+        | 'grace_gained'
         | 'healed'
         | 'overhealed'
         | 'hurt'
+        | 'heart_lost_or_spent'
         | 'mistake_forgiven'
         | 'ally_evolution_started'
+        | 'any_evolution_started'
+        | 'link_created'
+        | 'link_destroyed'
+        | 'link_created_or_destroyed'
+        | 'sticky_broken'
+        | 'pinata_broken'
         | 'double_triggered';
       sourceWeaponId?: string;
     }
@@ -100,13 +147,55 @@ export interface SetContext {
   holoInSet?: number;
   /** Badger Grudge stacks released by this Set (for `grudgeRelease` skill nodes) */
   grudgeReleased?: number;
+  /** True when this Set was scored by an Echo / autoSet */
+  isEcho?: boolean;
+  /** True when Rift should not retrigger on time gain from this Set */
+  noRiftRetrigger?: boolean;
+  /** Matched cards snapshot for `traitMatch` / `cardInSet` conditions */
+  matchedCards?: readonly Card[];
+  /** Board slots of the matched cards */
+  slots?: readonly number[];
+  /** Previous Set's board slots (for `reused_slots` empowerSlots) */
+  prevSetSlots?: readonly number[];
+  sameColor?: boolean;
+  setColor?: Color | null;
+  sameShape?: boolean;
+  setShape?: Shape | null;
+  allDiffShape?: boolean;
+  numberMode?: 'same' | 'diff' | 'none';
+  numberValue?: 1 | 2 | 3 | null;
+  shadingActive?: boolean;
+  allDiffShading?: boolean;
+  inSingleRow?: boolean;
+  allInTarRow?: boolean;
+  pinatasInSet?: number;
+  markedSlot?: number;
+  linkedSlotSet?: ReadonlySet<number>;
+  onRallyTrigger?: boolean;
+  lockedCurseMatched?: boolean;
+  wantedInSet?: boolean;
+  tarRowIndices?: readonly number[];
+  fogWithin4s?: boolean;
+}
+
+export interface AutoSetOptions {
+  source?: 'scoop';
+  priority?: EchoPriorityMode;
+  noRiftRetrigger?: boolean;
+  bypassBank?: boolean;
 }
 
 export interface FightHooks {
-  /** Score a random Set on the board for the player and replace its cards */
-  autoSet(d: Draft, source?: 'scoop'): void;
+  /** Score a Set on the board for the player (with optional smart priority) and replace its cards */
+  autoSet(d: Draft, sourceOrOpts?: 'scoop' | AutoSetOptions): void;
   /** Synchronously burn all pending `onFire` cards on the board (returning how many burned). */
   burnPending(d: Draft): number;
+  /** Run an Effect without introducing a fight.ts -> rules/engine.ts circular import. */
+  applyEffect?(d: Draft, eff: Effect, label?: string, ownerWeaponId?: string): boolean;
+  /** End an active evolution early (1-shot finisher). */
+  endEvolution?(d: Draft, weaponId?: string): boolean;
+  /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
+  refireLeftWeapon?(d: Draft, times: number): boolean;
 }
 
 /**
@@ -165,6 +254,32 @@ export interface Draft extends RunState {
   _turnCardsBurned: number;
   /** Total cards burned across synchronous waves inside this reducer action (anti-loop cap) */
   _burnsThisAction: number;
+  /** Total Board Wipes inside this reducer action (anti-loop cap) */
+  _wipesThisAction: number;
+  /** Total Echo Sets inside this reducer action (FX_BUDGET & loop cap) */
+  _echoesThisAction: number;
+  /** Active nested Echo depth */
+  _echoDepth: number;
+  /** Per-rule firing count within this single reducer action (for `Rule.maxPerTurn`) */
+  _turnRuleFirings: Map<string, number>;
+  /** Weapon IDs that triggered during this Set turn (for `weaponTriggeredThisSet`) */
+  _turnWeaponsTriggered: Set<string>;
+  /** Transient slot anchors for `SlotPowerTarget`, `around_trigger`, `neighbors`, and `linkMatchedSlots` */
+  _lastAreaSlots: number[];
+  _lastGrownSlots: number[];
+  _lastBurnedSlots: number[];
+  _lastHitSlots: number[];
+  _lastDrainedHoloSlots: number[];
+  _lastDestroyedLinkSlots: number[];
+  _lastEventSlots: number[];
+  _lastTriggerSlot: number | null;
+  _oldMagnetSlot: number | null;
+  _newMagnetSlot: number | null;
+  /** Deferred unparried foe strike so `parrySkipped` rules (`dodgeFoeStrike`) can absorb it BEFORE `hurt` */
+  _pendingStrikeSpec: ParrySpec | null;
+  _pendingStrikeDodged: boolean;
+  /** Suppress re-triggering Temporal Rift when adding time from Déjà Vu Trio */
+  _noRiftRetrigger: boolean;
   /** Tricks that paid out during the current synchronous player Set turn */
   _turnTricksPaid: Set<TrickKind>;
   _hooks: FightHooks;
@@ -209,6 +324,17 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   ruleState: { ...s.ruleState },
   synergy: { ...s.synergy },
   synergyPeak: { ...s.synergyPeak },
+  slotBonus: s.slotBonus ? [...s.slotBonus] : Array(s.board.length).fill(0),
+  ...(s.fightScaling
+    ? {
+        fightScaling: {
+          ...s.fightScaling,
+          ...(s.fightScaling.onceGuards ? { onceGuards: { ...s.fightScaling.onceGuards } } : {}),
+        },
+      }
+    : {}),
+  ...(s.evoCounters ? { evoCounters: { ...s.evoCounters } } : {}),
+  ...(s.destroyedLinksHistory ? { destroyedLinksHistory: [...s.destroyedLinksHistory] } : {}),
   weaponEvolutions: s.weaponEvolutions.map(e => ({
     ...e,
     ...(e.windowTimes ? { windowTimes: [...e.windowTimes] } : {}),
@@ -252,6 +378,24 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _turnCardsDestroyed: 0,
   _turnCardsBurned: 0,
   _burnsThisAction: 0,
+  _wipesThisAction: 0,
+  _echoesThisAction: 0,
+  _echoDepth: 0,
+  _turnRuleFirings: new Map(),
+  _turnWeaponsTriggered: new Set(),
+  _lastAreaSlots: [],
+  _lastGrownSlots: [],
+  _lastBurnedSlots: [],
+  _lastHitSlots: [],
+  _lastDrainedHoloSlots: [],
+  _lastDestroyedLinkSlots: [],
+  _lastEventSlots: [],
+  _lastTriggerSlot: null,
+  _oldMagnetSlot: null,
+  _newMagnetSlot: null,
+  _pendingStrikeSpec: null,
+  _pendingStrikeDodged: false,
+  _noRiftRetrigger: false,
   _turnTricksPaid: new Set(),
   _hooks: hooks,
   _clock: false,
@@ -263,6 +407,10 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
   const {
     _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
     _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
+    _wipesThisAction, _echoesThisAction, _echoDepth, _turnRuleFirings, _turnWeaponsTriggered,
+    _lastAreaSlots, _lastGrownSlots, _lastBurnedSlots, _lastHitSlots, _lastDrainedHoloSlots,
+    _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _oldMagnetSlot, _newMagnetSlot,
+    _pendingStrikeSpec, _pendingStrikeDodged, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
     _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, ...rest
   } = d;
@@ -278,7 +426,14 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     d.events.every((e, i) => e === prev.events[i])
       ? prev.events
       : d.events;
-  return { ...rest, connections, events, rng: _rng.state, foeRng: _foeRng.state, weaponRng: _weaponRng.state };
+  const slotBonus =
+    prev?.slotBonus &&
+    d.slotBonus &&
+    d.slotBonus.length === prev.slotBonus.length &&
+    d.slotBonus.every((v, i) => v === prev.slotBonus![i])
+      ? prev.slotBonus
+      : d.slotBonus;
+  return { ...rest, connections, events, slotBonus, rng: _rng.state, foeRng: _foeRng.state, weaponRng: _weaponRng.state };
 };
 
 /**
@@ -321,7 +476,7 @@ export const enqueue = (
   on: FightEventKind,
   kind?: WeaponTriggerKind,
   trick?: TrickKind,
-  extra?: { perfect?: boolean; weaponId?: string }
+  extra?: { perfect?: boolean; weaponId?: string; prevCoins?: number; nextCoins?: number; noRiftRetrigger?: boolean }
 ) => {
   const ev: FightEvent = {
     on,
@@ -329,6 +484,9 @@ export const enqueue = (
     ...(trick ? { trick } : {}),
     ...(extra?.perfect !== undefined ? { perfect: extra.perfect } : {}),
     ...(extra?.weaponId ? { weaponId: extra.weaponId } : {}),
+    ...(extra?.prevCoins !== undefined ? { prevCoins: extra.prevCoins } : {}),
+    ...(extra?.nextCoins !== undefined ? { nextCoins: extra.nextCoins } : {}),
+    ...(extra?.noRiftRetrigger ? { noRiftRetrigger: true } : {}),
   };
   d._queue.push({ ev, chain: d._chain, setCtx: d._setCtx });
   growthHook?.(d, ev);
@@ -338,8 +496,25 @@ export const enqueue = (
     d._turnTricksPaid.add(trick);
     d.fightMetrics.trickPayouts[trick] = (d.fightMetrics.trickPayouts[trick] ?? 0) + 1;
     notifyEvoEvent(d, { on: 'trick', kind: trick });
-  } else if (on === 'hurt') notifyEvoEvent(d, { on: 'resource', action: 'hurt' });
-  else if (on === 'hintUsed') notifyEvoEvent(d, { on: 'resource', action: 'hint_used' });
+  } else if (on === 'hurt') {
+    notifyEvoEvent(d, { on: 'resource', action: 'hurt' });
+    notifyEvoEvent(d, { on: 'resource', action: 'heart_lost_or_spent' });
+  } else if (on === 'hintUsed') {
+    notifyEvoEvent(d, { on: 'resource', action: 'hint_used' });
+    notifyEvoEvent(d, { on: 'resource', action: 'hint_used_or_gained' });
+  } else if (on === 'hintGained') {
+    notifyEvoEvent(d, { on: 'resource', action: 'hint_used_or_gained' });
+  } else if (on === 'graceGained') {
+    notifyEvoEvent(d, { on: 'resource', action: 'grace_gained' });
+  } else if (on === 'linkCreated') {
+    notifyEvoEvent(d, { on: 'resource', action: 'link_created' });
+    notifyEvoEvent(d, { on: 'resource', action: 'link_created_or_destroyed' });
+  } else if (on === 'linkDestroyed') {
+    notifyEvoEvent(d, { on: 'resource', action: 'link_destroyed' });
+    notifyEvoEvent(d, { on: 'resource', action: 'link_created_or_destroyed' });
+  } else if (on === 'stickyBroken') {
+    notifyEvoEvent(d, { on: 'resource', action: 'sticky_broken' });
+  }
 };
 
 // ─── Synergy Graph counters ─────────────────────────────────────────────────
@@ -368,7 +543,30 @@ export const setSynergy = (d: Draft, attr: SynergyAttrId, value: number) => {
   if (next > prev) notifyEvoEvent(d, { on: 'synergy', attr });
 };
 
-/** Synchronize live gauge synergy nodes (field_size, streaks, holo) with current Draft state. */
+/** True whenever Shading is currently active (Shading Surge, self-triggered override, or native 4+ trait shading). */
+export const isShadingActiveNow = (d: Pick<RunState, 'surge' | 'shadingOverrideUntilMs' | 'elapsedMs' | 'attributes'>): boolean =>
+  Boolean(
+    d.surge?.active ||
+      (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
+      d.attributes.includes('shading')
+  );
+
+/** Ensure `d.slotBonus` exists and matches `d.board.length` (preserving existing slot bonuses in bounds). */
+export const ensureSlotBonus = (d: Draft): number[] => {
+  const n = d.board.length;
+  if (!d.slotBonus) {
+    d.slotBonus = Array(n).fill(0);
+    return d.slotBonus;
+  }
+  if (d.slotBonus.length < n) {
+    d.slotBonus = [...d.slotBonus, ...Array(n - d.slotBonus.length).fill(0)];
+  } else if (d.slotBonus.length > n) {
+    d.slotBonus = d.slotBonus.slice(0, n);
+  }
+  return d.slotBonus;
+};
+
+/** Synchronize live gauge synergy nodes (field_size, streaks, holo, max_hearts) with current Draft state. */
 export const syncLiveSynergy = (d: Draft) => {
   if (d.board.length < MAX_BOARD) {
     setSynergy(d, 'field_size', Math.max(0, d.board.length - 12));
@@ -378,6 +576,12 @@ export const syncLiveSynergy = (d: Draft) => {
   if (d.board.length > d.fightMetrics.maxBoardSize) {
     d.fightMetrics.maxBoardSize = d.board.length;
   }
+  if (d.board.length < d.fightMetrics.minBoardSize) {
+    d.fightMetrics.minBoardSize = d.board.length;
+  }
+  if (d.minBoardSizeReached === undefined || d.board.length < d.minBoardSizeReached) {
+    d.minBoardSizeReached = d.board.length;
+  }
   setSynergy(d, 'streaks', d.cleanStreak + Math.max(0, d.combo - 1));
   const replacing = d.replacing.length > 0 ? new Set(d.replacing) : null;
   const liveHolo = d.board.reduce(
@@ -385,6 +589,9 @@ export const syncLiveSynergy = (d: Draft) => {
     0
   );
   setSynergy(d, 'holo', d.fightMetrics.holoCards + liveHolo);
+  if (d.maxHearts !== null) {
+    setSynergy(d, 'max_hearts', Math.max(d.synergy.max_hearts ?? 0, Math.max(0, d.maxHearts - 3)));
+  }
 };
 
 // ─── Sources, modifiers & tuning ────────────────────────────────────────────
@@ -405,11 +612,14 @@ const sourceInputs = (d: RunState) => ({
   synergy: d.synergy,
   synergyCtx: synergyCtxOf(d),
   growth: growthModifiers(d.growth ?? {}),
+  boardLength: d.board.length,
   blankEvolutionRules: d.blankEvolutionRules,
 });
 
 export const mods = (d: Draft): Modifiers => (d._mods ??= modifiersOf(sourceInputs(d)));
 export const liveRulesOf = (d: Draft): KeyedRule[] => (d._rules ??= liveRules(sourceInputs(d)));
+export const blastShieldsOf = (d: Draft) => activeBlastShields(sourceInputs(d));
+export const wipeInterceptorsOf = (d: Draft) => activeWipeInterceptors(sourceInputs(d));
 
 const CHANCE_STATS: Record<WeaponTriggerKind, keyof PlayerStats> = {
   explosion: 'explosionChance',
@@ -536,7 +746,14 @@ const withAttribute = (c: Card, attribute: AttributeName, value: string | number
 const dealTricks = (d: Draft, card: Card): Card => {
   const m = mods(d);
   const roll = (pct: number | undefined) => (pct ?? 0) > 0 && d._rng.next() * 100 < pct!;
-  if (roll(m.wildChance) && d.board.filter(c => c.isWild).length < 1 + Math.round(m.wildMax ?? 0)) return { ...card, isWild: true };
+  const effectiveWildChance = (m.wildChance ?? 0) + (d.fightScaling?.wildChanceBonus ?? 0);
+  if (roll(effectiveWildChance) && d.board.filter(c => c.isWild).length < 1 + Math.round(m.wildMax ?? 0)) {
+    return {
+      ...card,
+      isWild: true,
+      ...(m.wildsArriveSticky ? { health: Math.max(card.health ?? 1, 2) } : {}),
+    };
+  }
   if (roll(m.twinChance)) {
     const originals = d.board.filter(c => isSelectable(c) && !c.isWild && !c.twinOf && !d.replacing.includes(c.id));
     if (originals.length) {
@@ -617,7 +834,12 @@ export const drawCard = (d: Draft, opts?: DrawOptions): Card => dress(d, takeFro
 /** A deck card as it lands on the board: what the level, the fight and the foe do to it on the way. */
 const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
   let card = freshCard(base);
-  if (d.surge) card.shading = d.surge.active ? d._rng.pick(ATTRIBUTE_VALUES.shading) : ATTRIBUTE_VALUES.shading[0];
+  const overrideShading = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
+  if (d.surge || overrideShading) {
+    card.shading = d.surge?.active || overrideShading ? d._rng.pick(ATTRIBUTE_VALUES.shading) : ATTRIBUTE_VALUES.shading[0];
+  } else if (!d.attributes.includes('shading') && !d.level.rules.attributes.includes('shading')) {
+    card.shading = ATTRIBUTE_VALUES.shading[0];
+  }
   if (d.simplified) {
     card = withAttribute(card, d.simplified.attribute, d.simplified.value);
     if (d.simplified.also) card = withAttribute(card, d.simplified.also.attribute, d.simplified.also.value);
@@ -642,10 +864,70 @@ export const announceDraw = (d: Draft, card: Card, slot: number) => {
   if (card.hasCountdown) emit(d, 'countdown', undefined, undefined, at);
 };
 
+export type RefillScope = 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots' | 'general';
+
 export interface RefillOptions extends DrawOptions {
   /** Don't count toward traps (re-deals) */
   quiet?: boolean;
+  /** Semantic source of this refill for scoped `setRefillBias` & `echoRefillBias` */
+  scope?: RefillScope;
+  /** Optional one-shot extra bias merged on top of standing & queued biases */
+  extraBias?: RefillBiasSpec | null;
 }
+
+/** Collect all currently banished colors across standing modifiers, queued bias, and Collector's Album Banish. */
+export const effectiveBanishedColors = (d: Draft): Color[] => {
+  const out = new Set<Color>();
+  const m = mods(d);
+  for (const c of m.refillBias?.banishColors ?? []) out.add(c);
+  for (const c of d.refillBias?.bias.banishColors ?? []) out.add(c);
+  if (m.banishStampedAlbumColors && d.gear.album.length > 0) {
+    const cap = Math.min(2, m.banishStampedAlbumColors.maxBanished);
+    const colors: Color[] = ['red', 'green', 'purple'];
+    for (let i = 0; i < Math.min(cap, d.gear.album.length); i++) {
+      out.add(colors[i % colors.length]);
+    }
+  }
+  return [...out];
+};
+
+const resolveActiveRefillBias = (d: Draft, opts?: RefillOptions): { bias: RefillBiasSpec | null; consumeQueued: boolean } => {
+  const m = mods(d);
+  const scope = opts?.scope ?? 'general';
+  let bias: RefillBiasSpec | null = m.refillBias ? { ...m.refillBias } : null;
+
+  // Collector's Album Banish the Commons: banish stamped colors until Album finishes
+  if (m.banishStampedAlbumColors && d.gear.album.length > 0) {
+    const albumBan = effectiveBanishedColors(d);
+    if (albumBan.length > 0) {
+      bias = mergeRefillBias(bias, { banishColors: albumBan });
+    }
+  }
+
+  if (scope === 'echo_slots' && m.echoRefillBias) {
+    bias = mergeRefillBias(bias, m.echoRefillBias);
+  }
+
+  let consumeQueued = false;
+  const q = d.refillBias;
+  if (q) {
+    const matches =
+      q.scope === 'next_refill' ||
+      q.scope === 'evolution' ||
+      (q.scope === 'matched_slots' && (scope === 'matched_slots' || scope === 'general')) ||
+      q.scope === scope;
+    if (matches) {
+      bias = mergeRefillBias(bias, q.bias);
+      if (q.scope !== 'evolution') consumeQueued = true;
+    }
+  }
+
+  if (opts?.extraBias) {
+    bias = mergeRefillBias(bias, opts.extraBias);
+  }
+
+  return { bias, consumeQueued };
+};
 
 const attrValue = (c: Card, attr: AttributeName): string | number =>
   attr === 'background' ? c.background ?? 'white' : c[attr];
@@ -1029,22 +1311,73 @@ const ensureParryCounterOnRefill = (
  */
 export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
   if (indices.length === 0) return;
+  const { bias, consumeQueued } = resolveActiveRefillBias(d, opts);
+  const m = mods(d);
+  const linkedSlotSet = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
+  const matchedNumber = d._setCtx?.numberValue ?? null;
+
   let candidate: Card[] = d.board;
   for (let attempt = 0; attempt < 12; attempt++) {
-    const picks = attempt === 0 && deckCopies(d.level) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes) : null;
-    const drawn = picks ? takeFromDeck(d, picks).map(base => dress(d, base, opts)) : indices.map(() => drawCard(d, opts));
+    const picks = attempt === 0 && deckCopies(d.level) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes, bias) : null;
+    const rawDrawn = picks ? takeFromDeck(d, picks).map(base => dress(d, base, opts)) : indices.map(() => drawCard(d, opts));
+    const sculpted = bias
+      ? sculptRefillCards(rawDrawn, bias, { matchedNumber, attributes: d.attributes, rng: () => d._rng.next() })
+      : rawDrawn;
     candidate = [...d.board];
-    indices.forEach((idx, i) => (candidate[idx] = drawn[i]));
+    indices.forEach((idx, i) => {
+      let c = sculpted[i];
+      if (linkedSlotSet.has(idx)) {
+        if (m.linkedRefillStickyMarked) {
+          c = {
+            ...c,
+            health: Math.max(c.health ?? 1, 2),
+            bounty: (c.bounty ?? 0) + m.linkedRefillStickyMarked.bounty,
+            marked: true,
+            ...(m.markedCardBonusCoins ? { bonusMoney: (c.bonusMoney ?? 0) + m.markedCardBonusCoins } : {}),
+          };
+        }
+        if (m.linkedRefillSameNumber && d.attributes.includes('number')) {
+          const anchorNum = matchedNumber ?? d.board[idx]?.number ?? c.number;
+          c = { ...c, number: anchorNum };
+        }
+      }
+      candidate[idx] = c;
+    });
     if (hasAnySet(candidate, d.attributes) || attempt === 11) {
       break;
     }
-    returnToDeck(d, drawn);
+    returnToDeck(d, rawDrawn);
   }
   if (!hasAnySet(candidate, d.attributes)) {
     ensureBoardHasSet(d, candidate, indices, opts);
   }
   ensureParryCounterOnRefill(d, candidate, indices, opts);
   d.board = candidate;
+
+  if (consumeQueued) {
+    d.refillBias = null;
+  }
+
+  // Linked Same-Number Chamber: grant permanent slotBonus on refilled linked slots
+  if (m.linkedRefillSameNumber && m.linkedRefillSameNumber.slotBonus > 0) {
+    const linkedRefilled = indices.filter(idx => linkedSlotSet.has(idx));
+    if (linkedRefilled.length > 0) {
+      empowerSlotsByIndices(d, linkedRefilled, m.linkedRefillSameNumber.slotBonus);
+    }
+  }
+
+  // Twin Links: newly dealt Twin cards automatically link with their partner slot
+  if (m.twinAutoLink) {
+    for (const idx of indices) {
+      const c = d.board[idx];
+      if (!c?.twinOf) continue;
+      const partnerIdx = d.board.findIndex(x => x.id === c.twinOf);
+      if (partnerIdx >= 0 && partnerIdx !== idx && !arePositionsConnected(d.connections, idx, partnerIdx)) {
+        addConnection(d, idx, partnerIdx);
+      }
+    }
+  }
+
   syncLiveSynergy(d);
   if (!opts?.skipFoeDrawEffects) indices.forEach(idx => announceDraw(d, d.board[idx], idx));
   if (opts?.quiet) return;
@@ -1152,9 +1485,13 @@ export const addCoins = (d: Draft, base: number) => {
   if (!d.features.has('coins') || base <= 0) return;
   const reliefMult = d.relief?.cauldronWager ? 1 : (d.relief?.coinMultiplier ?? 1);
   const amount = Math.max(1, Math.round(base * d.level.coinMultiplier * (1 + d.coinBonusPercent / 100) * reliefMult));
+  const prevEarned = d.coinsEarnedThisFight ?? 0;
+  const nextEarned = prevEarned + amount;
   d.coins += amount;
+  d.coinsEarnedThisFight = nextEarned;
   bumpSynergy(d, 'coins', amount);
   emit(d, 'coins', amount);
+  enqueue(d, 'coinsEarnedMilestone', undefined, undefined, { prevCoins: prevEarned, nextCoins: nextEarned });
 };
 
 export const xpForLevel = (lvl: number): number => 6 + lvl * 5;
@@ -1176,8 +1513,15 @@ export const addXp = (d: Draft, amount: number) => {
 /** Cap overheal-sourced `healed` events per action so full-HP heal→destroy loops can't snowball unboundedly. */
 export const MAX_OVERHEAL_TRIGGERS_PER_ACTION = 1;
 
-export const heal = (d: Draft, amount: number): boolean => {
-  if (d.hearts === null || d.maxHearts === null || amount <= 0) return false;
+export const heal = (d: Draft, rawAmount: number | 'full'): boolean => {
+  if (d.hearts === null || d.maxHearts === null) return false;
+  const amount = rawAmount === 'full' ? Math.max(1, d.maxHearts - d.hearts) : rawAmount;
+  if (amount <= 0) return false;
+  if (mods(d).blockHealing) {
+    emit(d, 'rule', undefined, 'Heal blocked');
+    enqueue(d, 'healBlocked');
+    return false;
+  }
   const before = d.hearts;
   d.hearts = Math.min(d.maxHearts, d.hearts + amount);
   const restored = d.hearts - before;
@@ -1189,13 +1533,14 @@ export const heal = (d: Draft, amount: number): boolean => {
     notifyEvoEvent(d, { on: 'resource', action: 'healed' });
     return true;
   }
-  // Overheal counts as healed too so Phoenix/Mending/Life rules work at full HP
+  // Overheal counts as healed too so Phoenix/Mending/Life/Soul Harvest rules work at full HP
   if (d._overheals < MAX_OVERHEAL_TRIGGERS_PER_ACTION) {
     d._overheals += 1;
     d.fightMetrics.heals += 1;
     d.fightMetrics.overheals += 1;
     bumpSynergy(d, 'vitality', 1);
     enqueue(d, 'healed');
+    enqueue(d, 'overheal');
     notifyEvoEvent(d, { on: 'resource', action: 'healed' });
     notifyEvoEvent(d, { on: 'resource', action: 'overhealed' });
     return true;
@@ -1203,10 +1548,14 @@ export const heal = (d: Draft, amount: number): boolean => {
   return false;
 };
 
-export const rollBridges = (d: Draft, trigger: BridgeTriggerType): Weapon[] =>
-  d.weapons.filter(
-    w => w.specialEffect === 'bridge' && w.bridgeEffect?.trigger === trigger && d._rng.next() * 100 < w.bridgeEffect.chance
-  );
+export const rollBridges = (d: Draft, trigger: BridgeTriggerType): Weapon[] => {
+  const hintBonus = trigger === 'onCoinGain' ? (d.fightScaling?.hintBridgeChanceBonus ?? 0) : 0;
+  return d.weapons.filter(w => {
+    if (w.specialEffect !== 'bridge' || w.bridgeEffect?.trigger !== trigger) return false;
+    const chance = w.bridgeEffect.chance + (w.bridgeEffect.effect === 'gainHint' ? hintBonus : 0);
+    return d._rng.next() * 100 < chance;
+  });
+};
 
 export const hurt = (d: Draft, amount: number, opts?: { bypassWaveShield?: boolean }) => {
   if (d.hearts === null || amount <= 0) return;
@@ -1258,6 +1607,7 @@ export const addHints = (d: Draft, n: number) => {
   d.stats = { ...d.stats, hints, maxHints: Math.max(d.stats.maxHints, hints) };
   bumpSynergy(d, 'hints', n);
   emit(d, 'hint', n);
+  enqueue(d, 'hintGained');
 };
 
 export const addGraces = (d: Draft, n: number) => {
@@ -1265,6 +1615,7 @@ export const addGraces = (d: Draft, n: number) => {
   const graces = d.stats.graces + n;
   d.stats = { ...d.stats, graces, maxGraces: Math.max(d.stats.maxGraces, graces) };
   bumpSynergy(d, 'graces', n);
+  enqueue(d, 'graceGained');
 };
 
 /** Place Synergy `marked: true` targets on `count` selectable unmarked board cards. */
@@ -1275,8 +1626,14 @@ export const markCards = (d: Draft, count: number): number => {
     .filter(i => i >= 0);
   const chosen = d._rng.shuffle(candidates).slice(0, count);
   if (chosen.length === 0) return 0;
-  updateCards(d, chosen, c => ({ ...c, marked: true }));
+  const bonusCoins = mods(d).markedCardBonusCoins ?? 0;
+  updateCards(d, chosen, c => ({
+    ...c,
+    marked: true,
+    ...(bonusCoins > 0 ? { bonusMoney: (c.bonusMoney ?? 0) + bonusCoins } : {}),
+  }));
   bumpSynergy(d, 'marks', chosen.length);
+  d._lastEventSlots = chosen;
   emit(d, 'marked', chosen.length, undefined, { slots: chosen });
   return chosen.length;
 };
@@ -1291,6 +1648,14 @@ export const areaIndices = (d: Draft, area: Area): number[] => {
   const all = d.board.map((_, i) => i);
   const usable = all.filter(i => touchable(d, i));
   if (usable.length === 0) return [];
+  const rowOf = (slot: number) => {
+    const r = Math.floor(slot / GRID_COLS);
+    return all.filter(i => Math.floor(i / GRID_COLS) === r);
+  };
+  const colOf = (slot: number) => {
+    const c = slot % GRID_COLS;
+    return all.filter(i => i % GRID_COLS === c);
+  };
   switch (area.shape) {
     case 'random':
       return d._rng.shuffle(usable).slice(0, Math.max(0, area.count));
@@ -1303,6 +1668,50 @@ export const areaIndices = (d: Draft, area: Area): number[] => {
       const cols = [...new Set(usable.map(i => i % GRID_COLS))];
       const c = d._rng.pick(cols);
       return all.filter(i => i % GRID_COLS === c);
+    }
+    case 'matched_row': {
+      const anchor = d._setCtx?.slots?.[0] ?? d.gear.lastSetSlots[0];
+      if (anchor !== undefined && anchor >= 0 && anchor < n) return rowOf(anchor);
+      const rows = [...new Set(usable.map(i => Math.floor(i / GRID_COLS)))];
+      const r = d._rng.pick(rows);
+      return all.filter(i => Math.floor(i / GRID_COLS) === r);
+    }
+    case 'matched_column': {
+      const anchor = d._setCtx?.markedSlot ?? d._setCtx?.slots?.[0] ?? d.gear.lastSetSlots[0];
+      if (anchor !== undefined && anchor >= 0 && anchor < n) return colOf(anchor);
+      const cols = [...new Set(usable.map(i => i % GRID_COLS))];
+      const c = d._rng.pick(cols);
+      return all.filter(i => i % GRID_COLS === c);
+    }
+    case 'cross': {
+      const anchor = d._lastTriggerSlot ?? d._setCtx?.slots?.[0] ?? d._rng.pick(usable);
+      const clamped = Math.max(0, Math.min(n - 1, anchor));
+      return [...new Set([...rowOf(clamped), ...colOf(clamped)])];
+    }
+    case 'magnet_row': {
+      const magIdx = d.board.findIndex(c => c.magnet);
+      if (magIdx >= 0) return rowOf(magIdx);
+      const rows = [...new Set(usable.map(i => Math.floor(i / GRID_COLS)))];
+      const r = d._rng.pick(rows);
+      return all.filter(i => Math.floor(i / GRID_COLS) === r);
+    }
+    case 'around_trigger': {
+      const anchor = d._lastTriggerSlot ?? d._setCtx?.slots?.[0] ?? d.gear.lastSetSlots[0] ?? d._rng.pick(usable);
+      const cols = Math.max(1, Math.min(GRID_COLS, area.cols));
+      const rows = Math.max(1, Math.min(rowsOf(d), area.rows));
+      const totalRows = rowsOf(d);
+      const ar = Math.floor(Math.max(0, Math.min(n - 1, anchor)) / GRID_COLS);
+      const ac = Math.max(0, Math.min(n - 1, anchor)) % GRID_COLS;
+      const startR = Math.max(0, Math.min(totalRows - rows, ar - Math.floor(rows / 2)));
+      const startC = Math.max(0, Math.min(GRID_COLS - cols, ac - Math.floor(cols / 2)));
+      const out: number[] = [];
+      for (let r = startR; r < startR + rows; r++) {
+        for (let c = startC; c < startC + cols; c++) {
+          const idx = r * GRID_COLS + c;
+          if (idx < n) out.push(idx);
+        }
+      }
+      return out;
     }
     case 'block': {
       const cols = Math.max(1, Math.min(GRID_COLS, area.cols));
@@ -1333,17 +1742,167 @@ const COLLATERAL_BONUS = { explosion: 'explosionDamage', laser: 'laserDamage', r
 const DESTROY_EVENT: Record<DestroyKind, RunEventType> = { explosion: 'blast', laser: 'laser', ricochet: 'ricochet' };
 
 /**
- * Destroy the cards at `indices`: armored cards lose a hit instead, cards on
- * their way out are skipped, linked partners go too. Every destroyed card pays
- * its collateral damage, 1 coin, and feeds the Destruction Synergy node.
+ * Destroy the cards at `indices`: armored/Sticky cards lose a hit instead, cards on
+ * their way out are skipped, linked partners go too. Honors `dullLasers`, `blastShieldSpec`,
+ * `laserHitHolo`, `ricochetCircleBonus`, `ricochetCompactRebounce`, and `fightScaling`.
  */
-export const destroyCards = (d: Draft, indices: number[], kind: DestroyKind): number => {
-  const targets = [...new Set(indices)].filter(i => touchable(d, i));
+export const destroyCards = (
+  d: Draft,
+  indices: number[],
+  kind: DestroyKind,
+  opts?: { bonusDamage?: number }
+): number => {
+  const m = mods(d);
+  let targets = [...new Set(indices)].filter(i => touchable(d, i));
+  if (targets.length === 0) return 0;
+  d._lastAreaSlots = targets;
+  d._lastHitSlots = targets;
+
+  // Prismatic Ray — Dull the Beam: lasers mark + empower crossed cards instead of destroying them
+  if (kind === 'laser' && m.dullLasers) {
+    const bonusCoins = m.markedCardBonusCoins ?? 0;
+    const chargeAdd = m.dullLasers.cardPowerBonus;
+    updateCards(d, targets, c => ({
+      ...c,
+      ...(m.dullLasers!.markCards ? { marked: true } : {}),
+      ...(m.dullLasers!.markCards && bonusCoins > 0 ? { bonusMoney: (c.bonusMoney ?? 0) + bonusCoins } : {}),
+      ...(chargeAdd > 0 ? { charge: (c.charge ?? 0) + chargeAdd } : {}),
+    }));
+    d.roundStats.weaponEffectsTriggered.add('laser');
+    d.fightMetrics.lasers += 1;
+    if (m.dullLasers.markCards) bumpSynergy(d, 'marks', targets.length);
+    if (chargeAdd > 0) bumpSynergy(d, 'board_power', chargeAdd * targets.length);
+    emit(d, 'laser', 0, String(targets.length), { slots: targets, cards: targets.map(() => null) });
+    return targets.length;
+  }
+
+  // Anti-Blast protection shields (`blastShieldSpec`)
+  if (kind === 'explosion') {
+    const shields = blastShieldsOf(d);
+    if (shields.length > 0) {
+      const linkedSet = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
+      const shielded = new Set<number>();
+      for (const spec of shields) {
+        if (spec.protect === 'all') {
+          for (const i of targets) shielded.add(i);
+          if (spec.slotBonus && spec.slotBonus > 0) {
+            const adj = [...new Set(targets.flatMap(i => getAdjacentIndices(i, d.board.length)))];
+            if (adj.length > 0) empowerSlotsByIndices(d, adj, spec.slotBonus);
+          }
+          if (spec.graceEveryNth && spec.graceEveryNth > 0) {
+            const prev = d.ruleState.__blastShieldCount?.matchCount ?? 0;
+            const next = prev + 1;
+            d.ruleState.__blastShieldCount = { ...d.ruleState.__blastShieldCount, matchCount: next };
+            if (next % spec.graceEveryNth === 0) addGraces(d, 1);
+          }
+        } else if (spec.protect === 'rusting') {
+          const rustHit = targets.filter(i => {
+            const c = d.board[i];
+            return c && (c.rust ?? 0) > 0 && !c.rusted;
+          });
+          for (const i of rustHit) shielded.add(i);
+          if (rustHit.length > 0 && (spec.ageRustSteps ?? 0) > 0) {
+            const targetRust = Math.max(3, TRICK_RULES.rustSets - Math.round(m.rustSetsLess ?? 0));
+            const gold = Math.round(m.rustGold ?? 0);
+            updateCards(d, rustHit, c => {
+              const nextRust = (c.rust ?? 0) + (spec.ageRustSteps ?? 2);
+              if (nextRust >= targetRust && gold > 0) {
+                d.gear.rustGoldStamped = { ...(d.gear.rustGoldStamped ?? {}), [c.id]: gold };
+                const { rust: _r, ...rest } = c;
+                return { ...rest, rusted: true, bonusPoints: (c.bonusPoints ?? 0) + gold, bonusMoney: (c.bonusMoney ?? 0) + TRICK_RULES.rustCoins };
+              }
+              return { ...c, rust: nextRust };
+            });
+          }
+        } else if (spec.protect === 'marked_and_holo') {
+          const hit = targets.filter(i => {
+            const c = d.board[i];
+            return c && (c.marked || c.magnet || c.holo);
+          });
+          for (const i of hit) shielded.add(i);
+          if (hit.length > 0 && spec.slotBonus && spec.slotBonus > 0) {
+            empowerSlotsByIndices(d, hit, spec.slotBonus);
+          }
+        } else if (spec.protect === 'holos') {
+          for (const i of targets) {
+            if (d.board[i]?.holo) shielded.add(i);
+          }
+        } else if (spec.protect === 'linked') {
+          const hit = targets.filter(i => linkedSet.has(i));
+          for (const i of hit) shielded.add(i);
+          if (hit.length > 0) {
+            if (spec.slotBonus && spec.slotBonus > 0) empowerSlotsByIndices(d, hit, spec.slotBonus);
+            if (spec.secondsOncePerSet && spec.secondsOncePerSet > 0) {
+              const used = d._turnRuleFirings.get('__silentChamberTime') ?? 0;
+              if (used === 0) {
+                d._turnRuleFirings.set('__silentChamberTime', 1);
+                addTime(d, spec.secondsOncePerSet);
+              }
+            }
+          }
+        }
+      }
+      if (shielded.size > 0) {
+        targets = targets.filter(i => !shielded.has(i));
+        if (targets.length === 0) return 0;
+      }
+    }
+  }
+
+  // Chaos Shard evolutions: bonus ricochet rebounces on Circles or Compact boards
+  let extraRicochetBias: RefillBiasSpec | null = null;
+  if (kind === 'ricochet') {
+    const circleSpec = m.ricochetCircleBonus;
+    const compactSpec = m.ricochetCompactRebounce;
+    if (circleSpec || compactSpec) {
+      const targetSet = new Set(targets);
+      let extraBounces = 0;
+      const maxExtra = 4;
+      for (let idx = 0; idx < targets.length && extraBounces < maxExtra; idx++) {
+        const slot = targets[idx];
+        const card = d.board[slot];
+        if (!card) continue;
+        let bouncePct = 0;
+        if (circleSpec && card.shape === 'oval') {
+          bouncePct = Math.min(circleSpec.maxPct, bouncePct + circleSpec.pct);
+          if (circleSpec.refillCircle) extraRicochetBias = { forceShape: 'oval' };
+        }
+        if (compactSpec) {
+          const missing = Math.max(0, 12 - d.board.length);
+          bouncePct = Math.min(compactSpec.maxPct, bouncePct + missing * compactSpec.pctPerMissingSlot);
+        }
+        if (bouncePct > 0 && d._rng.next() * 100 < bouncePct) {
+          const pool = d.board
+            .map((_, i) => (touchable(d, i) && !targetSet.has(i) ? i : -1))
+            .filter(i => i >= 0);
+          if (pool.length > 0) {
+            const next = d._rng.pick(pool);
+            targetSet.add(next);
+            targets.push(next);
+            extraBounces += 1;
+          }
+        }
+      }
+    }
+  }
+
+  // Detect Holo cards crossed by a laser (Holo Refraction) BEFORE recycling
+  const laserHoloSlots = kind === 'laser' ? targets.filter(i => Boolean(d.board[i]?.holo)) : [];
+
   const armored = targets.filter(i => (d.board[i].health ?? 1) > 1);
-  updateCards(d, armored, c => ({ ...c, health: (c.health ?? 1) - 1 }));
+  const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
+  updateCards(d, armored, c => {
+    const nextHp = (c.health ?? 1) - 1;
+    return {
+      ...c,
+      health: nextHp,
+      ...(snowHoloCrack && nextHp === 1 ? { holo: true } : {}),
+    };
+  });
   const destroyed = targets.filter(i => (d.board[i].health ?? 1) <= 1 && !armored.includes(i));
   const visited = new Set(destroyed);
   const linked: number[] = [];
+  const triggeredLinkSlots: number[] = [];
   if (d.connections.length) {
     const traversed = new Set<number>();
     for (const i of destroyed) {
@@ -1352,6 +1911,11 @@ export const destroyCards = (d: Draft, indices: number[], kind: DestroyKind): nu
         if (visited.has(p) || !touchable(d, p) || (d.board[p].health ?? 1) > 1) continue;
         visited.add(p);
         linked.push(p);
+        triggeredLinkSlots.push(i, p);
+        const conn = d.connections.find(
+          c => (c.positionA === i && c.positionB === p) || (c.positionA === p && c.positionB === i)
+        );
+        if (conn) recordDestroyedLink(d, conn);
       }
     }
   }
@@ -1366,37 +1930,79 @@ export const destroyCards = (d: Draft, indices: number[], kind: DestroyKind): nu
     d.fightMetrics.ricochets += destroyed.length;
     d.fightMetrics.maxRicochetChain = Math.max(d.fightMetrics.maxRicochetChain, destroyed.length);
   }
-  const raw = destroyed.length * (COLLATERAL_DAMAGE[kind] + (d.stats[COLLATERAL_BONUS[kind]] ?? 0)) + linked.length * COLLATERAL_DAMAGE.connected;
+  const scalingCollateral =
+    kind === 'explosion'
+      ? (d.fightScaling?.blastDamageBonus ?? 0)
+      : kind === 'laser'
+        ? (d.fightScaling?.laserDamageBonus ?? 0)
+        : 0;
+  const linkMult = Math.max(1, d.fightScaling?.linkDamageMult ?? 1);
+  const perCard = COLLATERAL_DAMAGE[kind] + (d.stats[COLLATERAL_BONUS[kind]] ?? 0) + scalingCollateral;
+  const raw =
+    destroyed.length * perCard +
+    (opts?.bonusDamage ?? 0) +
+    linked.length * COLLATERAL_DAMAGE.connected * linkMult;
   const dmg = dealDamage(d, raw * d._setMultiplier * foeMultiplier(d));
   const gone = [...destroyed, ...linked];
+  d._lastHitSlots = gone.length > 0 ? gone : armored;
   emit(d, DESTROY_EVENT[kind], dmg, String(gone.length), {
     slots: [...gone, ...armored],
     cards: [...gone.map(i => d.board[i] ?? null), ...armored.map(() => null)],
   });
   let brokenCount = 0;
+  let stickyBrokenCount = 0;
   for (const i of gone) {
     const c = d.board[i];
+    const wasSticky = c?.health === 1 || c?.tar !== undefined;
     if (c?.health === 1) {
       d.roundStats.tripleCardsCleared += 1;
       brokenCount += 1;
+      stickyBrokenCount += 1;
+      d._lastTriggerSlot = i;
       if (c.bounty) {
         d.fightMetrics.pinatasBroken += 1;
+        notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
         emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
       }
+      if (c.isWild && m.wildsArriveSticky) {
+        addCoins(d, m.wildsArriveSticky.crackCoins);
+      }
+    } else if (wasSticky) {
+      stickyBrokenCount += 1;
+      d._lastTriggerSlot = i;
     }
   }
   // Recycle destroyed slots BEFORE addCoins / bumpSynergy can trigger re-entrant evolution openingEffects
-  if (gone.length) recycle(d, gone);
+  if (gone.length) {
+    recycle(d, gone, {
+      scope: linked.length > 0 && destroyed.length === 0 ? 'linked_slots' : 'general',
+      extraBias: extraRicochetBias,
+    });
+  }
+  if (kind === 'ricochet' && m.ricochetCompactRebounce && m.ricochetCompactRebounce.shrinkPerHit > 0) {
+    shrinkBoard(d, m.ricochetCompactRebounce.shrinkPerHit * Math.max(1, gone.length));
+  }
   addCoins(d, gone.length);
   if (gone.length > 0) {
     d._turnCardsDestroyed += gone.length;
     bumpSynergy(d, 'destruction', gone.length);
   }
   if (linked.length > 0) {
+    d._lastDestroyedLinkSlots = [...new Set(triggeredLinkSlots)];
     d.fightMetrics.linksDestroyed += linked.length;
     bumpSynergy(d, 'links', linked.length);
   }
+  if (stickyBrokenCount > 0) {
+    d.fightMetrics.stickyBroken += stickyBrokenCount;
+    bumpSynergy(d, 'sticky', stickyBrokenCount);
+    for (let k = 0; k < stickyBrokenCount; k++) enqueue(d, 'stickyBroken');
+  }
   for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
+  if (laserHoloSlots.length > 0) {
+    d._lastTriggerSlot = laserHoloSlots[0];
+    d._lastDrainedHoloSlots = laserHoloSlots;
+    enqueue(d, 'laserHitHolo');
+  }
   for (let k = 0; k < gone.length; k++) {
     for (const bw of rollBridges(d, 'onDestruction')) {
       if (bw.bridgeEffect?.effect === 'heal') {
@@ -1408,12 +2014,52 @@ export const destroyCards = (d: Draft, indices: number[], kind: DestroyKind): nu
   return gone.length;
 };
 
-/** Set random cards on fire. Resolved synchronously inside `drain` before the action returns. */
-export const igniteCards = (d: Draft, count: number, burnMult: number = d._setMultiplier): number => {
-  const candidates = d.board
-    .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.onFire ? i : -1))
-    .filter(i => i >= 0);
-  const chosen = d._rng.shuffle(candidates).slice(0, count);
+/** Set cards on fire. Resolved synchronously inside `drain` before the action returns. */
+export const igniteCards = (
+  d: Draft,
+  count: number,
+  burnMult: number = d._setMultiplier,
+  target: 'random' | 'neighbors' | 'row' = 'random'
+): number => {
+  // Flint Spark Steam Quench: suppress all Fire ignitions while active
+  if (mods(d).suppressFire) return 0;
+
+  // Time Drop Patient Dew: armed quench cancels the next Fire cascade cleanly for its payoff
+  if (d.ruleState.__quenchNextFire?.fired) {
+    d.ruleState.__quenchNextFire = { ...d.ruleState.__quenchNextFire, fired: false };
+    const bonus = d.ruleState.__quenchNextFire.matchCount ?? 25;
+    if (bonus > 0) {
+      const dealt = dealDamage(d, bonus * d._setMultiplier * foeMultiplier(d));
+      if (dealt > 0) emit(d, 'hit', dealt, 'Steam Quench');
+    }
+    return 0;
+  }
+
+  let pool: number[];
+  if (target === 'neighbors') {
+    const anchors = d._lastAreaSlots.length > 0 ? d._lastAreaSlots : [...(d._setCtx?.slots ?? [])];
+    const anchorSet = new Set(anchors);
+    pool = [...new Set(anchors.flatMap(i => getAdjacentIndices(i, d.board.length)))].filter(
+      i => !anchorSet.has(i) && touchable(d, i) && isSelectable(d.board[i]) && !d.board[i].onFire
+    );
+    if (pool.length === 0) {
+      pool = d.board
+        .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.onFire ? i : -1))
+        .filter(i => i >= 0);
+    }
+  } else if (target === 'row') {
+    const anchor = d._lastBurnedSlots[0] ?? d._lastTriggerSlot ?? d._setCtx?.slots?.[0] ?? 0;
+    const row = Math.floor(Math.max(0, Math.min(d.board.length - 1, anchor)) / GRID_COLS);
+    pool = d.board
+      .map((c, i) => (Math.floor(i / GRID_COLS) === row && touchable(d, i) && !c.onFire ? i : -1))
+      .filter(i => i >= 0);
+  } else {
+    pool = d.board
+      .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.onFire ? i : -1))
+      .filter(i => i >= 0);
+  }
+
+  const chosen = target === 'row' ? pool.slice(0, Math.max(count, GRID_COLS)) : d._rng.shuffle(pool).slice(0, count);
   if (chosen.length === 0) return 0;
   d.roundStats.weaponEffectsTriggered.add('fire');
   const stamp = d.elapsedMs + 1;
@@ -1439,16 +2085,351 @@ export const growBoard = (d: Draft, count: number): number => {
   for (let i = 0; i < extra; i++) added.push(drawCard(d));
   const first = d.board.length;
   d.board = [...d.board, ...added];
+  ensureSlotBonus(d);
+  const newSlots = added.map((_, i) => first + i);
+  d._lastGrownSlots = newSlots;
+  d._lastEventSlots = newSlots;
   syncLiveSynergy(d);
-  emit(d, 'grow', extra, undefined, { slots: added.map((_, i) => first + i) });
+  emit(d, 'grow', extra, undefined, { slots: newSlots });
   added.forEach((c, i) => announceDraw(d, c, first + i));
+  enqueue(d, 'fieldGrew');
   return extra;
+};
+
+/**
+ * Shrink the board down to `MIN_BOARD = 6` (2×3 compact grid), preserving links and
+ * permanent `slotBonus` in bounds, guaranteeing >= 1 valid Set, and triggering a
+ * compact overflow burst if already at 6 cards.
+ */
+export const shrinkBoard = (d: Draft, count: number, damagePerPruned = 0): number => {
+  if (count <= 0) return 0;
+  const removable = Math.min(count, Math.max(0, d.board.length - MIN_BOARD));
+  if (removable <= 0) {
+    // Already at MIN_BOARD (6): compact overflow burst
+    const overflowBase = Math.max(6, count * Math.max(4, damagePerPruned));
+    const dealt = dealDamage(d, overflowBase * d._setMultiplier * foeMultiplier(d));
+    empowerBoard(d, 1);
+    if (dealt > 0) emit(d, 'hit', dealt, 'Compact!');
+    emit(d, 'shrink', 0, 'Compact!');
+    return 1;
+  }
+  const newLen = d.board.length - removable;
+  const removed = d.board.slice(newLen);
+  const removedSlots = removed.map((_, i) => newLen + i);
+  const removedIds = new Set(removed.map(c => c.id));
+
+  returnToDeck(d, removed);
+  d.board = d.board.slice(0, newLen);
+  if (d.slotBonus) d.slotBonus = d.slotBonus.slice(0, newLen);
+  if (d.replacing.length > 0) d.replacing = d.replacing.filter(id => !removedIds.has(id));
+  if (d.timeBombIds.length > 0) d.timeBombIds = d.timeBombIds.filter(id => !removedIds.has(id));
+  pruneConnections(d);
+
+  if (!hasAnySet(d.board, d.attributes) && d.board.length >= 3) {
+    const fixed = [...d.board];
+    ensureBoardHasSet(d, fixed, fixed.map((_, i) => i), { skipFoeDrawEffects: true });
+    d.board = fixed;
+  }
+
+  if (damagePerPruned > 0) {
+    const dealt = dealDamage(d, removable * damagePerPruned * d._setMultiplier * foeMultiplier(d));
+    if (dealt > 0) emit(d, 'hit', dealt, 'Pruned!');
+  }
+
+  syncLiveSynergy(d);
+  emit(d, 'shrink', removable, undefined, { slots: removedSlots, cards: removed });
+  enqueue(d, 'fieldShrank');
+  return removable;
 };
 
 export const empowerBoard = (d: Draft, amount: number) => {
   if (amount <= 0 || d.board.length === 0) return;
   d.board = d.board.map(c => ({ ...c, charge: (c.charge ?? 0) + amount }));
+  bumpSynergy(d, 'board_power', amount);
   emit(d, 'empowered', amount);
+};
+
+/** Permanently add `+amount` Board-Slot Power to specific board position indices (persists across refills). */
+export const empowerSlotsByIndices = (d: Draft, rawSlots: readonly number[], amount: number): number => {
+  if (amount <= 0 || d.board.length === 0) return 0;
+  const slots = [...new Set(rawSlots)].filter(i => i >= 0 && i < d.board.length);
+  if (slots.length === 0) return 0;
+  const bonus = ensureSlotBonus(d);
+  const next = [...bonus];
+  for (const i of slots) next[i] = (next[i] ?? 0) + amount;
+  d.slotBonus = next;
+  const totalAdded = slots.length * amount;
+  d.fightMetrics.slotPowerAdded += totalAdded;
+  bumpSynergy(d, 'board_power', totalAdded);
+  emit(d, 'slot_empower', amount, undefined, { slots });
+  return slots.length;
+};
+
+/** Resolve a declarative `SlotPowerTarget` into board slot indices and permanently empower them. */
+export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget): number => {
+  if (amount <= 0 || d.board.length === 0) return 0;
+  const n = d.board.length;
+  const all = d.board.map((_, i) => i);
+  const matched = [...(d._setCtx?.slots ?? d.gear.lastSetSlots)].filter(i => i >= 0 && i < n);
+  const rowOf = (slot: number) => {
+    const r = Math.floor(slot / GRID_COLS);
+    return all.filter(i => Math.floor(i / GRID_COLS) === r);
+  };
+  let slots: number[] = [];
+  switch (target) {
+    case 'matched':
+      slots = matched;
+      break;
+    case 'matched_one':
+      slots = matched.length > 0 ? [d._rng.pick(matched)] : [d._rng.pick(all)];
+      break;
+    case 'block3x3':
+      slots = areaIndices(d, { shape: 'block', cols: 3, rows: 3 });
+      break;
+    case 'row':
+      slots = d._lastAreaSlots.length > 0 ? d._lastAreaSlots : areaIndices(d, { shape: 'row' });
+      break;
+    case 'matched_row':
+      slots = matched.length > 0 ? rowOf(matched[0]) : areaIndices(d, { shape: 'row' });
+      break;
+    case 'bottom_row': {
+      const lastRow = Math.floor((n - 1) / GRID_COLS);
+      slots = all.filter(i => Math.floor(i / GRID_COLS) === lastRow);
+      break;
+    }
+    case 'tar_row': {
+      const tRows = d._setCtx?.tarRowIndices ?? (d.gear.tarRow !== null ? [d.gear.tarRow] : []);
+      slots = tRows.length > 0 ? all.filter(i => tRows.includes(Math.floor(i / GRID_COLS))) : [];
+      break;
+    }
+    case 'new_row':
+      slots =
+        d._lastGrownSlots.length > 0
+          ? d._lastGrownSlots
+          : all.filter(i => Math.floor(i / GRID_COLS) === Math.floor((n - 1) / GRID_COLS));
+      break;
+    case 'all':
+      slots = all;
+      break;
+    case 'linked':
+      slots =
+        d._lastDestroyedLinkSlots.length > 0
+          ? d._lastDestroyedLinkSlots
+          : [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
+      break;
+    case 'single_linked': {
+      const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))].filter(i => i < n);
+      slots = linked.length > 0 ? [d._rng.pick(linked)] : [];
+      break;
+    }
+    case 'reused_slots': {
+      const prev = d._setCtx?.prevSetSlots ?? d.gear.lastSetSlots;
+      slots = matched.filter(s => prev.includes(s));
+      break;
+    }
+    case 'adjacent': {
+      const anchors = d._lastAreaSlots.length > 0 ? d._lastAreaSlots : matched;
+      slots = [...new Set(anchors.flatMap(i => getAdjacentIndices(i, n)))];
+      break;
+    }
+    case 'last_hit':
+      slots = d._lastHitSlots.length > 0 ? d._lastHitSlots : d._lastAreaSlots;
+      break;
+    case 'last_holo':
+      slots = d._lastDrainedHoloSlots;
+      break;
+    case 'last_burned':
+      slots = d._lastBurnedSlots;
+      break;
+    case 'last_slot':
+      slots =
+        d._lastEventSlots.length > 0
+          ? d._lastEventSlots
+          : d._lastTriggerSlot !== null
+            ? [d._lastTriggerSlot]
+            : matched.slice(0, 1);
+      break;
+  }
+  return empowerSlotsByIndices(d, slots, amount);
+};
+
+/**
+ * Synchronous Board Wipe:
+ * 1. Honors `pendingWipeCancels` and `interceptBoardWipe` modifiers first (canceling wipe for payoff).
+ * 2. Destroys EVERY non-locked card on the board — INCLUDING Sticky cards (`health > 1` and Tar) —
+ *    paying out all Piñata/Sticky/Wild/Chest-Wipe bounties immediately, firing `stickyBroken` + `boardWipe`,
+ *    and refilling a fresh guaranteed-Set board synchronously inside the same reducer action.
+ */
+export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean => {
+  if (d._wipesThisAction >= MAX_WIPES_PER_ACTION) return false;
+
+  // 1. Check anti-wipe cancel shields (`pendingWipeCancels`) or standing `interceptBoardWipe` modifiers
+  const interceptors = wipeInterceptorsOf(d).filter(it => !d.ruleState[`__wipeIntercepted:${it.key}`]?.fired);
+  const hasCancelShield = (d.pendingWipeCancels ?? 0) > 0;
+  if (hasCancelShield || interceptors.length > 0) {
+    if (hasCancelShield) {
+      d.pendingWipeCancels = Math.max(0, (d.pendingWipeCancels ?? 0) - 1);
+    }
+    d.wipesCancelled = (d.wipesCancelled ?? 0) + 1;
+    d.fightMetrics.wipesCancelled += 1;
+    emit(d, 'wipe_cancelled', 1, 'Wipe Cancelled!');
+
+    // Run any cancelNextWipe `onCancelEffects` from active evolutions
+    if (hasCancelShield && d._hooks.applyEffect) {
+      for (const evo of d.weaponEvolutions) {
+        if (evo.phase !== 'active') continue;
+        const def = getWeaponEvolution(evo.evoId);
+        if (!def) continue;
+        const cancelEffs = [
+          ...(def.openingEffects ?? []),
+          ...(def.source.rules ?? []).flatMap(r => r.effects),
+        ].filter((e): e is Extract<Effect, { do: 'cancelNextWipe' }> => e.do === 'cancelNextWipe');
+        for (const ce of cancelEffs) {
+          for (const inner of ce.onCancelEffects ?? []) {
+            d._hooks.applyEffect(d, inner, def.name, evo.weaponId);
+          }
+          if (ce.keepLinked) {
+            const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
+            if (linked.length > 0) empowerSlotsByIndices(d, linked, 2);
+          }
+        }
+      }
+    }
+
+    // Run first unconsumed `interceptBoardWipe` modifier
+    if (interceptors.length > 0) {
+      const chosen = interceptors[0];
+      d.ruleState[`__wipeIntercepted:${chosen.key}`] = { fired: true };
+      const mode = chosen.spec.mode;
+      if (mode === 'ricochet_storm') {
+        const hitSlots = areaIndices(d, { shape: 'random', count: 8 });
+        destroyCards(d, hitSlots, 'ricochet');
+        empowerSlotsByIndices(d, hitSlots, 1);
+      } else if (mode === 'anchor_links') {
+        const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
+        if (linked.length > 0) empowerSlotsByIndices(d, linked, 2);
+      } else if (mode === 'wild_anchor') {
+        const candidates = d.board
+          .map((c, i) => (touchable(d, i) && !c.isWild ? i : -1))
+          .filter(i => i >= 0);
+        const picks = d._rng.shuffle(candidates).slice(0, 4);
+        if (picks.length > 0) {
+          updateCards(d, picks, c => ({ ...clearCardLocks(c), isWild: true }));
+        }
+        empowerBoard(d, 15);
+      } else if (mode === 'time_anchor') {
+        d.frozenMs = Math.max(d.frozenMs, 6000);
+        d.fightMetrics.freezes += 1;
+        emit(d, 'freeze', 6000);
+        const dealt = dealDamage(d, 40 * d._setMultiplier * foeMultiplier(d));
+        if (dealt > 0) emit(d, 'hit', dealt, 'Anchor Time!');
+      }
+    }
+    return false;
+  }
+
+  d._wipesThisAction += 1;
+  const m = mods(d);
+  const wipedSlots = d.board
+    .map((c, i) => (touchable(d, i) && !c.locked ? i : -1))
+    .filter(i => i >= 0);
+  if (wipedSlots.length === 0) return false;
+
+  const wipedCards = wipedSlots.map(i => d.board[i]);
+  const wipedIds = new Set(wipedCards.map(c => c.id));
+  const rawWipeDmg = wipedSlots.length * (COLLATERAL_DAMAGE.explosion + (d.fightScaling?.blastDamageBonus ?? 0));
+  const wipeDmg = dealDamage(d, rawWipeDmg * d._setMultiplier * foeMultiplier(d));
+
+  emit(d, 'board_wipe', wipeDmg, String(wipedSlots.length), {
+    slots: wipedSlots,
+    cards: wipedCards,
+  });
+
+  // Shatter EVERY Sticky card unconditionally and pay all Piñata/Sticky/Wild/Chest-Wipe bounties synchronously
+  const paidPinatas = new Set(d.paidPinataIds ?? []);
+  let stickyBrokenCount = 0;
+  let brokenCount = 0;
+  const holoCrackSlots: number[] = [];
+  for (let k = 0; k < wipedSlots.length; k++) {
+    const slot = wipedSlots[k];
+    const c = wipedCards[k];
+    const isSticky = (c.health ?? 1) > 1 || c.health === 1 || c.tar !== undefined;
+    if ((c.health ?? 1) > 1 || c.tar !== undefined || c.bounty) {
+      d.roundStats.tripleCardsCleared += 1;
+      brokenCount += 1;
+      stickyBrokenCount += 1;
+      if (m.stickyProtectsSnowball) holoCrackSlots.push(slot);
+      if (c.bounty && !paidPinatas.has(c.id)) {
+        d.fightMetrics.pinatasBroken += 1;
+        notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+        emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
+      }
+      if (c.isWild && m.wildsArriveSticky) {
+        addCoins(d, m.wildsArriveSticky.crackCoins);
+      }
+    } else if (isSticky && c.health === 1 && c.bounty && !paidPinatas.has(c.id)) {
+      d.fightMetrics.pinatasBroken += 1;
+      notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
+    }
+    // Greedy Chest Wipe Treasure: Board Wipes open all Chests at double payout!
+    if (m.chestWipeDoubleAndRespawn && c.chest !== undefined && c.chest > 0) {
+      const chestDmg = dealDamage(d, c.chest * 2 * d._setMultiplier * foeMultiplier(d));
+      emit(d, 'hit', chestDmg, 'Wipe Treasure!', { slots: [slot] });
+      enqueue(d, 'trick', undefined, 'chest');
+    }
+  }
+
+  // Clear stale fire / time-bomb bookkeeping for wiped cards (Synchronous Fire Law)
+  if (d.timeBombIds.length > 0) {
+    d.timeBombIds = d.timeBombIds.filter(id => !wipedIds.has(id));
+  }
+  if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+    const nextMults: Record<string, number> = {};
+    for (const [k, v] of Object.entries(d.burnMults)) {
+      if (!wipedIds.has(k)) nextMults[k] = v;
+    }
+    d.burnMults = nextMults;
+  }
+
+  // Recycle entire wiped board synchronously into a guaranteed-Set fresh board
+  recycle(d, wipedSlots, { skipFoeDrawEffects: false });
+
+  // Apply Holo-on-crack refills if Permafrost Glue Sticky cards cracked in the wipe
+  if (holoCrackSlots.length > 0) {
+    updateCards(d, holoCrackSlots, c => ({ ...c, holo: true }));
+    syncLiveSynergy(d);
+  }
+
+  // Greedy Chest Wipe Treasure: immediately spawn 2 fresh Chests on the new board
+  if (m.chestWipeDoubleAndRespawn) {
+    const floor = Math.max(10, Math.round(m.chestStart ?? 12));
+    const free = d.board
+      .map((c, i) => (touchable(d, i) && isSelectable(c) && c.chest === undefined ? i : -1))
+      .filter(i => i >= 0);
+    const chosen = d._rng.shuffle(free).slice(0, 2);
+    if (chosen.length > 0) {
+      updateCards(d, chosen, c => ({ ...c, chest: floor }));
+    }
+  }
+
+  d.boardWipes = (d.boardWipes ?? 0) + 1;
+  d.fightMetrics.boardWipes += 1;
+  d._turnCardsDestroyed += wipedSlots.length;
+  bumpSynergy(d, 'board_wipe', 1);
+  bumpSynergy(d, 'destruction', wipedSlots.length);
+
+  if (!opts?.noCoinRefund) {
+    addCoins(d, wipedSlots.length);
+  }
+  if (stickyBrokenCount > 0) {
+    d.fightMetrics.stickyBroken += stickyBrokenCount;
+    bumpSynergy(d, 'sticky', stickyBrokenCount);
+    for (let k = 0; k < stickyBrokenCount; k++) enqueue(d, 'stickyBroken');
+  }
+  for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
+  enqueue(d, 'boardWipe');
+  return true;
 };
 
 export const armorCard = (d: Draft, extraHealth: number, bounty: number) => {
@@ -1465,6 +2446,7 @@ export const armorCard = (d: Draft, extraHealth: number, bounty: number) => {
     bounty: (c.bounty ?? 0) + bounty,
   }));
   bumpSynergy(d, 'marks', 1);
+  bumpSynergy(d, 'sticky', 1);
   emit(d, 'pinata', bounty, undefined, { slots: [i] });
 };
 
@@ -1513,13 +2495,14 @@ export const redeal = (d: Draft) => {
 /** One active attribute becomes the same on every card (and on new cards) for a while. */
 export const simplify = (d: Draft, ms: number) => {
   if (ms <= 0) return;
+  const m = mods(d);
   d.fightMetrics.simplifies += 1;
   bumpSynergy(d, 'prism', 1);
   if (d.simplified) {
     d.simplified = { ...d.simplified, remainingMs: Math.max(d.simplified.remainingMs, ms) };
     if (!d.simplified.also) {
       const others = d.attributes.filter(a => a !== d.simplified!.attribute);
-      const twice = mods(d).doubleClarityChance ?? 0;
+      const twice = m.doubleClarityChance ?? 0;
       if (others.length >= 2 && twice > 0 && d._rng.next() * 100 < twice) {
         const second = d._rng.pick(others);
         const also = { attribute: second, value: d._rng.pick(ATTRIBUTE_VALUES[second] as readonly (string | number)[]) };
@@ -1528,14 +2511,17 @@ export const simplify = (d: Draft, ms: number) => {
         emit(d, 'simplified', d.simplified.remainingMs, `${d.simplified.attribute} and ${also.attribute}`);
       }
     }
+    enqueue(d, 'clarity');
     return;
   }
-  const attribute = d._rng.pick(d.attributes);
+  // Clarity Lens All-Same Lens: lock 'number' across the entire board!
+  const attribute: AttributeName =
+    m.clarityLockSameNumber && d.attributes.includes('number') ? 'number' : d._rng.pick(d.attributes);
   const value = d._rng.pick(ATTRIBUTE_VALUES[attribute] as readonly (string | number)[]);
   d.simplified = { attribute, value, remainingMs: ms };
   d.board = d.board.map(c => withAttribute(c, attribute, value));
   const others = d.attributes.filter(a => a !== attribute);
-  const twice = mods(d).doubleClarityChance ?? 0;
+  const twice = m.doubleClarityChance ?? 0;
   if (others.length >= 2 && twice > 0 && d._rng.next() * 100 < twice) {
     const second = d._rng.pick(others);
     const also = { attribute: second, value: d._rng.pick(ATTRIBUTE_VALUES[second] as readonly (string | number)[]) };
@@ -1543,6 +2529,7 @@ export const simplify = (d: Draft, ms: number) => {
     d.board = d.board.map(c => withAttribute(c, also.attribute, also.value));
   }
   emit(d, 'simplified', ms, d.simplified.also ? `${attribute} and ${d.simplified.also.attribute}` : attribute);
+  enqueue(d, 'clarity');
 };
 
 let connSeq = 0;
@@ -1553,10 +2540,20 @@ const makeConnection = (posA: number, posB: number, createdAt: number): BoardCon
   createdAt,
 });
 
+/** Save a destroyed/pruned Link into bounded history for Temporal Rift Parry Rewind (`rewindLink`). */
+export const recordDestroyedLink = (d: Draft, conn: BoardConnection) => {
+  const hist = d.destroyedLinksHistory ? [...d.destroyedLinksHistory] : [];
+  hist.push({ ...conn });
+  if (hist.length > 16) hist.splice(0, hist.length - 16);
+  d.destroyedLinksHistory = hist;
+};
+
 export const addConnection = (d: Draft, posA: number, posB: number) => {
   d.connections = [...d.connections, makeConnection(posA, posB, d.elapsedMs)];
   d.fightMetrics.linksCreated += 1;
   bumpSynergy(d, 'links', 1);
+  d._lastEventSlots = [posA, posB];
+  enqueue(d, 'linkCreated');
 };
 
 /** Board slots of the links added since there were `before` of them. */
@@ -1579,6 +2576,9 @@ export const addRandomConnections = (d: Draft, count: number): number => {
 export const pruneConnections = (d: Draft) => {
   const n = d.board.length;
   if (d.connections.some(c => c.positionA >= n || c.positionB >= n)) {
+    for (const c of d.connections) {
+      if (c.positionA >= n || c.positionB >= n) recordDestroyedLink(d, c);
+    }
     d.connections = d.connections.filter(c => c.positionA < n && c.positionB < n);
   }
 };

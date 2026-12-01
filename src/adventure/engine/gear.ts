@@ -35,10 +35,15 @@
 import type { AttributeName, Card } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import type { FightLogMathItem, GearState } from '../types';
-import type { TrickKind } from '../rules/types';
+import type { Area, TrickKind } from '../rules/types';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
-import { bumpSynergy, dealDamage, emit, enqueue, foeMultiplier, GRID_COLS, hurt, mods, notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards, type Draft } from './fight';
+import {
+  addConnection, addGraces, addHints, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
+  effectiveBanishedColors, emit, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, heal, hurt, mods,
+  notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards, wipeBoard, type Draft,
+} from './fight';
+import { arePositionsConnected } from '@/utils/connectionUtils';
 import { allSets, differingAttributes, hasAnySet, isSelectable } from './sets';
 
 /** Traits the Collector's Album has a page for (background is a board dressing, not a page) */
@@ -92,8 +97,13 @@ const magnetMarks = (d: Draft) => 1 + Math.round(mods(d).magnetMarks ?? 0);
 const placeMagnet = (d: Draft) => {
   const candidates = d.board.map((c, i) => (touchable(d, i) && isSelectable(c) ? i : -1)).filter(i => i >= 0);
   const marked = d.board.map((c, i) => (c.magnet ? i : -1)).filter(i => i >= 0);
+  if (marked.length > 0) d._oldMagnetSlot = marked[0];
   updateCards(d, marked, c => ({ ...c, magnet: false }));
-  if (candidates.length) updateCards(d, d._rng.shuffle(candidates).slice(0, magnetMarks(d)), c => ({ ...c, magnet: true }));
+  if (candidates.length) {
+    const picked = d._rng.shuffle(candidates).slice(0, magnetMarks(d));
+    updateCards(d, picked, c => ({ ...c, magnet: true }));
+    if (picked.length > 0) d._newMagnetSlot = picked[0];
+  }
 };
 
 
@@ -106,7 +116,7 @@ const potatoMs = (d: Draft) => Math.max(TRICK_RULES.potatoMinMs, TRICK_RULES.pot
 /** Sets a card sits through before it turns golden (Rust's growth shortens it). */
 const rustSets = (d: Draft) => Math.max(3, TRICK_RULES.rustSets - Math.round(mods(d).rustSetsLess ?? 0));
 /** The sticky rows: the wave's row and, once the Tar Pit has grown, the rows after it. */
-const tarRows = (d: Draft): number[] => {
+export const tarRows = (d: Draft): number[] => {
   if (d.gear.tarRow === null) return [];
   const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
   const count = Math.min(rows, 1 + Math.round(mods(d).tarRows ?? 0));
@@ -126,7 +136,10 @@ export const repairGlass = (d: Draft, callout = 'Glass Sword reforged!') => {
   d.gear.glassBroken = false;
   d.gear.glassSinceMs = d.elapsedMs;
   d.gear.glassReforgeStreak = 0;
-  if (wasBroken) emit(d, 'rule', undefined, callout);
+  if (wasBroken) {
+    emit(d, 'rule', undefined, callout);
+    enqueue(d, 'glassReforged');
+  }
 };
 
 const shatterGlass = (d: Draft, why: string) => {
@@ -209,6 +222,14 @@ export const gearSetBonus = (
   };
   const ids = new Set(set.matched.map(c => c.id));
 
+  const fs = d.fightScaling;
+  const effMagnetDmg = (m.magnetDamage ?? 0) + (fs?.magnetDamageBonus ?? 0);
+  const effGlassDmg = (m.glassDamage ?? 0) + (fs?.glassDamageBonus ?? 0);
+  const effBargainDmg = (m.missingHeartDamage ?? 0) + (fs?.bargainDamageBonus ?? 0);
+  const effThornDmg = (m.thornDamage ?? 0) + (fs?.thornDamageBonus ?? 0);
+  const effDecoyDmg = (m.decoyDamage ?? 0) + (fs?.decoyDamageBonus ?? 0);
+  const effFuseDmg = (m.fuseDamage ?? 0) + (fs?.fuseDamageBonus ?? 0);
+
   if (set.matched.some(c => c.doubler)) {
     const times = TRICK_RULES.curseMultiplier + (m.curseMultiplierBonus ?? 0);
     multiplier *= times;
@@ -226,6 +247,26 @@ export const gearSetBonus = (
       sourceRef: 'weapon:cursed-idol',
     });
   }
+  // Cursed Idol Blood Curse: matching a still-locked Cursed card by spending 1 heart
+  if (m.matchLockedCursesWithHeart && set.matched.some(c => c.locked && c.cursedUntil !== undefined)) {
+    const mult = m.matchLockedCursesWithHeart.damageMult;
+    multiplier *= mult;
+    emit(d, 'rule', mult, `Blood Curse ×${mult}`);
+    multItems.push({
+      label: 'Blood Curse',
+      amount: mult,
+      note: 'smashed a locked Curse with 1 heart',
+      sourceRef: 'weapon:cursed-idol',
+    });
+    if (d.hearts !== null && d.hearts >= 2) hurt(d, 1, { bypassWaveShield: true });
+    if (m.matchLockedCursesWithHeart.graceOnce && !d.ruleState.__bloodCurseGrace?.fired) {
+      d.ruleState.__bloodCurseGrace = { fired: true };
+      addGraces(d, 1);
+    }
+    bumpSynergy(d, 'hazards', 1);
+    notifyEvoEvent(d, { on: 'hazard', hazardKind: 'curse' });
+    paid(d, 'curse');
+  }
   if (set.matched.some(c => c.isWild)) {
     bumpSynergy(d, 'prism', 1);
     paid(d, 'wild');
@@ -234,13 +275,16 @@ export const gearSetBonus = (
     bumpSynergy(d, 'marks', 1);
     add(m.chainDamage, 'Chain Gang!', 'chain', 'matched linked chain cards', 'weapon:chain-gang');
   }
+  if (m.chainSameNumberLock && d._setCtx?.numberMode === 'same') {
+    add(m.chainSameNumberLock.sameNumberBonus, 'Twin Count Gang!', undefined, 'same-number Chain bonus', 'weapon:chain-gang');
+  }
   if (on(m.thornDamage)) {
     const hits = set.matched.filter(c => c.thornAt !== undefined).length;
     if (hits > 0) {
       bumpSynergy(d, 'hazards', hits);
       for (let k = 0; k < hits; k++) notifyEvoEvent(d, { on: 'hazard', hazardKind: 'thorn' });
     }
-    add(hits * m.thornDamage, 'Thorns', 'thorn', hits === 1 ? 'cleared a thorned card' : `cleared ${hits} thorned cards`, 'weapon:thorn-bush');
+    add(hits * effThornDmg, 'Thorns', 'thorn', hits === 1 ? 'cleared a thorned card' : `cleared ${hits} thorned cards`, 'weapon:thorn-bush');
   }
   if (on(m.rustGold)) {
     // A rusty card can lose what it is worth, never more
@@ -268,7 +312,7 @@ export const gearSetBonus = (
   }
   if (on(m.decoyDamage) && set.matched.some(c => c.decoyOf && ids.has(c.decoyOf))) {
     bumpSynergy(d, 'marks', 1);
-    add(m.decoyDamage, 'Decoy found!', 'decoy', 'matched a decoy with its pair', 'weapon:decoy');
+    add(effDecoyDmg, 'Decoy found!', 'decoy', 'matched a decoy with its pair', 'weapon:decoy');
   }
   if (on(m.fuseDamage)) {
     const hits = set.matched.filter(c => c.fuseHot).length;
@@ -276,7 +320,7 @@ export const gearSetBonus = (
       bumpSynergy(d, 'hazards', hits);
       for (let k = 0; k < hits; k++) notifyEvoEvent(d, { on: 'hazard', hazardKind: 'fuse' });
     }
-    add(hits * m.fuseDamage, 'Short fuse', 'fuse', hits === 1 ? 'beat a hot fuse' : `beat ${hits} hot fuses`, 'weapon:long-fuse');
+    add(hits * effFuseDmg, 'Short fuse', 'fuse', hits === 1 ? 'beat a hot fuse' : `beat ${hits} hot fuses`, 'weapon:long-fuse');
   }
   if (set.matched.some(c => c.thawed)) {
     bumpSynergy(d, 'hazards', 1);
@@ -287,6 +331,10 @@ export const gearSetBonus = (
     const pts = chest.chest ?? 0;
     bumpSynergy(d, 'marks', 1);
     add(pts, 'Greedy Chest!', 'chest', `chest saved +${pts} bonus damage`, 'weapon:greedy-chest');
+    if (m.chestCompactMode && pts < m.chestCompactMode.biteThreshold) {
+      emit(d, 'rule', m.chestCompactMode.biteHearts, 'Mimic bite!');
+      hurt(d, m.chestCompactMode.biteHearts);
+    }
   }
   if (on(m.potatoDamage) && set.matched.some(c => c.hot)) {
     bumpSynergy(d, 'hazards', 1);
@@ -295,7 +343,7 @@ export const gearSetBonus = (
 
   if (on(m.magnetDamage) && set.matched.some(c => c.magnet)) {
     bumpSynergy(d, 'marks', 1);
-    add(m.magnetDamage, 'Magnet!', 'magnet', 'matched the magnetized card', 'weapon:magnet');
+    add(effMagnetDmg, 'Magnet!', 'magnet', 'matched the magnetized card', 'weapon:magnet');
   }
   if (on(m.bountyDamage) && g.bounty) {
     const wanted = set.matched.filter(c => !c.isWild && valueOf(c, g.bounty!.attribute) === g.bounty!.value).length;
@@ -305,20 +353,47 @@ export const gearSetBonus = (
   if (on(m.missingHeartDamage)) {
     // The heart the bargain took counts as missing
     const missing = d.hearts !== null && d.maxHearts !== null ? d.maxHearts - d.hearts : 0;
-    add((missing + 1) * m.missingHeartDamage, "Devil's Bargain", undefined, `${missing + 1} missing heart${missing + 1 === 1 ? '' : 's'}`, 'weapon:devils-bargain');
+    add((missing + 1) * effBargainDmg, "Devil's Bargain", undefined, `${missing + 1} missing heart${missing + 1 === 1 ? '' : 's'}`, 'weapon:devils-bargain');
   }
   if (on(m.snowballStep) && g.snowball > 0) {
     add(g.snowball * m.snowballStep, 'Snowball', undefined, `${g.snowball}-Set clean streak`, 'weapon:snowball');
   }
-  if (set.auto) return { flat: bonus, multiplier, flatItems, multItems };
-
-  if (on(m.mirrorDamage)) {
-    // The mirror remembers your last Set, and further back once it has grown
-    const remembered = [g.lastSetSlots, ...g.mirrorMemory.slice(0, Math.round(m.mirrorDepth ?? 0))].flat();
-    if (set.slots.some(i => remembered.includes(i))) {
-      add(m.mirrorDamage, 'Mirror!', 'mirror', 'reused a slot from a recent Set', 'weapon:mirror-shard');
+  if (m.clarityLockSameNumber && d.simplified?.attribute === 'number' && d._setCtx?.numberMode === 'same') {
+    const mult = m.clarityLockSameNumber.sameNumberMult;
+    multiplier *= mult;
+    multItems.push({
+      label: 'All-Same Lens',
+      amount: mult,
+      note: 'Same-Number Set under Clarity',
+      sourceRef: 'weapon:clarity-lens',
+    });
+  }
+  if (m.banishStampedAlbumColors) {
+    const banishedCount = effectiveBanishedColors(d).length;
+    if (banishedCount > 0) {
+      add(
+        banishedCount * m.banishStampedAlbumColors.damagePerBanished,
+        'Banish the Commons',
+        undefined,
+        `${banishedCount} banished color${banishedCount === 1 ? '' : 's'}`,
+        'weapon:collectors-album'
+      );
     }
-    if (set.slots.filter(i => g.lastSetSlots.includes(i)).length >= 2) feat(d, 'doubleMirror');
+  }
+
+  // Echo Parity: Mirror Shard, Odd One Out, Glass Sword, and Collector's Album all fire on Echo Sets too!
+  if (on(m.mirrorDamage)) {
+    const remembered = [g.lastSetSlots, ...g.mirrorMemory.slice(0, Math.round(m.mirrorDepth ?? 0))].flat();
+    const mirrorOf = (slot: number) => Math.floor(slot / GRID_COLS) * GRID_COLS + (GRID_COLS - 1 - (slot % GRID_COLS));
+    const directHit = set.slots.some(i => remembered.includes(i));
+    const symHit = Boolean(m.mirrorSymmetricAxis && set.slots.some(i => remembered.includes(mirrorOf(i))));
+    if (directHit || symHit) {
+      add(m.mirrorDamage, 'Mirror!', 'mirror', symHit && !directHit ? 'mirrored axis slot' : 'reused a slot from a recent Set', 'weapon:mirror-shard');
+      if (symHit && m.mirrorSymmetricAxis && d._rng.next() * 100 < m.mirrorSymmetricAxis.holoChancePct) {
+        d.refillBias = { bias: { makeHolo: true, count: 2 }, scope: 'matched_slots' };
+      }
+    }
+    if (!set.auto && set.slots.filter(i => g.lastSetSlots.includes(i)).length >= 2) feat(d, 'doubleMirror');
   }
   if (on(m.oddOneOutDamage) && !set.graceUsed) {
     const n = d.attributes.length;
@@ -328,7 +403,7 @@ export const gearSetBonus = (
     }
   }
   if (on(m.glassDamage) && !g.glassBroken) {
-    add(m.glassDamage, 'Glass Sword', undefined, 'unbroken blade bonus', 'weapon:glass-sword');
+    add(effGlassDmg, 'Glass Sword', undefined, 'unbroken blade bonus', 'weapon:glass-sword');
   }
   if (on(m.albumDamage)) {
     const pages = albumPagesFor(d);
@@ -339,22 +414,31 @@ export const gearSetBonus = (
       if (pages.every(a => g.album.includes(a))) {
         g.album = [];
         add(m.albumDamage, 'Album complete!', 'album', 'completed all trait pages', 'weapon:collectors-album');
+        enqueue(d, 'albumComplete');
         feat(d, 'albumDone');
       } else {
         add(ALBUM_PAGE_BONUS, `Album: ${page}`, 'album', `stamped ${page} page`, 'weapon:collectors-album');
       }
     }
   }
-  if (on(m.tightropeDamage)) {
+  if (on(m.tightropeDamage) && !set.auto) {
     // The first Set of a wave starts the rope; after that, stay next to your last Set
     if (g.lastSetSlots.length === 0 || set.slots.some(i => touching(d, g.lastSetSlots).has(i))) {
+      const nextStreak = (d.tightropeStreak ?? 0) + 1;
+      d.tightropeStreak = nextStreak;
+      d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: nextStreak };
       add(m.tightropeDamage, 'Tightrope', 'tightrope', 'stayed on the rope', 'weapon:tightrope');
-    } else if (!m.noOffRopePenalty) {
-      const off = Math.min(1, TRICK_RULES.offRopeMultiplier + (m.offRopeBonus ?? 0));
-      multiplier *= off;
-      if (off < 1) {
-        emit(d, 'rule', off, 'Off the rope');
-        multItems.push({ label: 'Off the rope', amount: off, note: 'missed Tightrope adjacency', sourceRef: 'weapon:tightrope' });
+    } else {
+      // Enqueue offRopeSet BEFORE resetting tightropeStreak (reset happens post-drain so Leap of Faith sees streak)
+      d.ruleState.__resetTightrope = { fired: true };
+      enqueue(d, 'offRopeSet');
+      if (!m.noOffRopePenalty) {
+        const off = Math.min(1, TRICK_RULES.offRopeMultiplier + (m.offRopeBonus ?? 0));
+        multiplier *= off;
+        if (off < 1) {
+          emit(d, 'rule', off, 'Off the rope');
+          multItems.push({ label: 'Off the rope', amount: off, note: 'missed Tightrope adjacency', sourceRef: 'weapon:tightrope' });
+        }
       }
     }
   }
@@ -368,8 +452,18 @@ export const gearSetBonus = (
  */
 export const holdCards = (d: Draft, matched: Card[]) => {
   const ids = new Set(matched.map(c => c.id));
+  const singleChainedPartners: number[] = [];
   const held = d.board
-    .map((c, i) => (ids.has(c.id) && ((c.shackle && !ids.has(c.shackle)) || c.tar === 1) ? i : -1))
+    .map((c, i) => {
+      if (!ids.has(c.id)) return -1;
+      if (c.shackle && !ids.has(c.shackle)) {
+        const partnerIdx = d.board.findIndex(x => x.id === c.shackle);
+        if (partnerIdx >= 0) singleChainedPartners.push(partnerIdx);
+        return i;
+      }
+      if (c.tar === 1) return i;
+      return -1;
+    })
     .filter(i => i >= 0);
   const resetThorn = freshThornAt(d);
   updateCards(d, held, c => ({
@@ -378,16 +472,23 @@ export const holdCards = (d: Draft, matched: Card[]) => {
     ...(c.tar === 1 ? { tar: 2 as const } : {}),
     ...(c.thornAt !== undefined ? { thornAt: resetThorn } : {}),
   }));
+  if (singleChainedPartners.length > 0) {
+    d._lastEventSlots = singleChainedPartners;
+    d._lastTriggerSlot = singleChainedPartners[0];
+    enqueue(d, 'singleChainedMatched');
+  }
 };
 
 /** Twin Seed: a matched card takes its twin with it. Returns nothing; damage is dealt here. */
 export const resolveTwins = (d: Draft, matched: Card[]) => {
   const ids = new Set(matched.map(c => c.id));
   const twins = [...new Set(matched.map(c => c.twinOf).filter((id): id is string => !!id && !ids.has(id)))];
+  const m = mods(d);
   for (const id of twins) {
     const idx = d.board.findIndex(c => c.id === id);
     if (idx < 0 || !touchable(d, idx)) continue;
-    const rawTwin = mods(d).twinDamage ?? 0;
+    const linkBonus = m.twinAutoLink ? d.connections.length * m.twinAutoLink.damagePerLink : 0;
+    const rawTwin = (m.twinDamage ?? 0) + linkBonus;
     d._turnCardsDestroyed += 1;
     bumpSynergy(d, 'destruction', 1);
     emit(d, 'hit', dealDamage(d, rawTwin * d._setMultiplier * foeMultiplier(d)), 'Twin', { slots: [idx], cards: [d.board[idx]] });
@@ -435,20 +536,41 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
       });
     }
   }
-  if (on(m.chestGrowth)) updateCards(d, sitting.filter(i => d.board[i].chest !== undefined), c => ({ ...c, chest: (c.chest ?? 0) + m.chestGrowth! }));
-  if (set.auto) return;
-  // Ice Block: every Set of yours chips at it; thawing grants Holo shine
+  const unopenedChests = sitting.filter(i => d.board[i].chest !== undefined);
+  if (unopenedChests.length > 0) {
+    const growthAmt =
+      m.chestCompactMode && d.board.length < 12
+        ? m.chestCompactMode.growthPerSet
+        : (m.chestGrowth ?? 0);
+    if (growthAmt > 0) {
+      updateCards(d, unopenedChests, c => ({ ...c, chest: (c.chest ?? 0) + growthAmt }));
+    }
+    enqueue(d, 'chestUnopenedSet');
+  }
+  // Ice Block: every Set (including Echo Sets) chips at it; thawing grants Holo shine & unleashes banked Echoes!
+  const effIceDmg = Math.round((m.frozenDamage ?? 0) + (d.fightScaling?.iceDamageBonus ?? 0));
   let thawedCount = 0;
   updateCards(d, d.board.map((c, i) => ((c.frozen ?? 0) > 0 ? i : -1)).filter(i => i >= 0), c => {
     const frozen = (c.frozen ?? 0) - 1;
     if (frozen > 0) return { ...c, frozen };
     thawedCount += 1;
     const { frozen: _f, locked: _l, ...rest } = c;
-    return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + Math.round(m.frozenDamage ?? 0) };
+    return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + effIceDmg };
   });
-  if (thawedCount > 0) syncLiveSynergy(d);
-  g.mirrorMemory = [g.lastSetSlots, ...g.mirrorMemory].filter(slots => slots.length > 0).slice(0, 3);
-  g.lastSetSlots = set.slots;
+  if (thawedCount > 0) {
+    syncLiveSynergy(d);
+    if (m.suppressEchoesWhileFrozen && (d.bankedEchoes ?? 0) > 0) {
+      const releaseCount = Math.min(d.bankedEchoes ?? 0, m.suppressEchoesWhileFrozen.maxBank);
+      d.bankedEchoes = Math.max(0, (d.bankedEchoes ?? 0) - releaseCount);
+      for (let k = 0; k < releaseCount; k++) {
+        d._hooks.autoSet(d, { bypassBank: true });
+      }
+    }
+  }
+  if (!set.auto) {
+    g.mirrorMemory = [g.lastSetSlots, ...g.mirrorMemory].filter(slots => slots.length > 0).slice(0, 3);
+    g.lastSetSlots = set.slots;
+  }
   // Glass Sword: if shattered, landing a Rainbow Set or 3 consecutive clean Sets reforges it!
   if (on(m.glassDamage) && g.glassBroken) {
     if (d._setCtx?.rainbow) {
@@ -471,7 +593,10 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
 
 export const onMistakeGear = (d: Draft) => {
   const m = mods(d);
-  d.gear.snowball = Math.floor(d.gear.snowball / 2);
+  const hasStickyOnBoard = d.board.some((c, i) => touchable(d, i) && ((c.health ?? 1) > 1 || c.tar !== undefined));
+  if (!(m.stickyProtectsSnowball && hasStickyOnBoard)) {
+    d.gear.snowball = Math.floor(d.gear.snowball / 2);
+  }
   d.gear.glassReforgeStreak = 0;
   // Greedy Chest: a mistake loses what the chest grew, never its floor. Hot Potato: a mistake costs more while it is out.
   const floor = chestFloor(d);
@@ -502,26 +627,39 @@ export const tickGear = (d: Draft) => {
   if (on(m.glassDamage) && !d.gear.glassBroken && d.elapsedMs - d.gear.glassSinceMs > glassWindowMsFor(d)) shatterGlass(d, 'too slow');
   const due = d.board.map((c, i) => (c.fogFlipAt !== undefined && d.elapsedMs >= c.fogFlipAt ? i : -1)).filter(i => i >= 0);
   if (due.length) {
+    for (const slot of due) {
+      const cardId = d.board[slot]?.id;
+      if (cardId) d.ruleState[`__fogFlipped:${cardId}`] = { times: [d.elapsedMs] };
+    }
     updateCards(d, due, c => {
       const { fogFlipAt: _at, fogBonus, ...rest } = c;
       return rest.isFaceDown
-        ? { ...rest, isFaceDown: false, bonusPoints: (rest.bonusPoints ?? 0) + Math.round(fogBonus ?? 0), ...(m.fogHolo ? { holo: true } : {}) }
+        ? {
+            ...rest,
+            isFaceDown: false,
+            bonusPoints: (rest.bonusPoints ?? 0) + Math.round(fogBonus ?? 0),
+            ...(m.fogHolo ? { holo: true } : {}),
+            ...(m.fogFlipBlue ? { color: 'green' as const } : {}),
+          }
         : rest;
     });
+    d._lastEventSlots = due;
     bumpSynergy(d, 'hazards', due.length);
     if (m.fogHolo) syncLiveSynergy(d);
     emit(d, 'rule', due.length, 'The fog lifts', { slots: due });
     paid(d, 'fog');
+    enqueue(d, 'fogFlipped');
   }
 
   // Cursed Idol: a curse that runs out leaves a boosted doubler card, or moves to a neighbour
+  const pinkHexActive = d.weaponEvolutions.some(e => e.phase === 'active' && e.evoId === 'cursed-idol:pink-hex');
   for (const id of d.board.filter(c => c.cursedUntil !== undefined && d.elapsedMs >= c.cursedUntil).map(c => c.id)) {
     const i = d.board.findIndex(c => c.id === id);
     const next = getAdjacentIndices(i, d.board.length).filter(j => touchable(d, j) && isSelectable(d.board[j]) && !d.board[j].doubler);
     const spreads = next.length > 0 && d._rng.next() < 0.5;
     updateCards(d, [i], c => {
       const { cursedUntil: _u, locked: _l, ...rest } = c;
-      return spreads ? rest : { ...rest, doubler: true };
+      return spreads ? rest : { ...rest, doubler: true, ...(pinkHexActive ? { color: 'purple' as const } : {}) };
     });
     if (spreads) updateCards(d, [d._rng.pick(next)], c => ({ ...c, locked: true, cursedUntil: d.elapsedMs + TRICK_RULES.curseMs }));
     emit(d, 'rule', undefined, spreads ? 'The curse spreads' : `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: [i] });
@@ -660,10 +798,32 @@ export const syncGear = (d: Draft) => {
       const [a, b] = sets.length ? d._rng.shuffle(d._rng.pick(sets)) : d._rng.shuffle([...free]);
       if (a !== undefined && b !== undefined) {
         const [ida, idb] = [d.board[a].id, d.board[b].id];
+        const sharedNum = m.chainSameNumberLock && d.attributes.includes('number') ? d.board[a].number : undefined;
         updateCards(d, [a], c => ({ ...c, shackle: idb }));
-        updateCards(d, [b], c => ({ ...c, shackle: ida }));
+        updateCards(d, [b], c => ({ ...c, shackle: ida, ...(sharedNum !== undefined ? { number: sharedNum } : {}) }));
       }
     }
+  } else if (m.chainSameNumberLock && d.attributes.includes('number') && chained.length === 2) {
+    const [a, b] = chained;
+    if (d.board[a].number !== d.board[b].number) {
+      updateCards(d, [b], c => ({ ...c, number: d.board[a].number }));
+    }
+  }
+
+  // Twin Links: ensure any live Twin pair on board is Linked
+  if (m.twinAutoLink && d.board.some(c => c.twinOf)) {
+    const seenPairs = new Set<string>();
+    d.board.forEach((c, i) => {
+      if (!c.twinOf) return;
+      const partnerIdx = d.board.findIndex(x => x.id === c.twinOf);
+      if (partnerIdx < 0 || partnerIdx === i) return;
+      const key = `${Math.min(i, partnerIdx)}:${Math.max(i, partnerIdx)}`;
+      if (seenPairs.has(key)) return;
+      seenPairs.add(key);
+      if (!arePositionsConnected(d.connections, i, partnerIdx)) {
+        addConnection(d, i, partnerIdx);
+      }
+    });
   }
 
   // Tar Pit: one sticky row a wave; a card that lands in it is sticky, one that leaves it isn't
@@ -730,18 +890,27 @@ export const advanceTricks = (d: Draft, ms: number) => {
       if (d.elapsedMs >= nextAt) {
         const slot = d.board.indexOf(c);
         if (slot >= 0) liftedFog.push(slot);
+        d.ruleState[`__fogFlipped:${c.id}`] = { times: [d.elapsedMs] };
         const { fogFlipAt: _at, fogBonus, ...rest } = c;
         return rest.isFaceDown
-          ? { ...rest, isFaceDown: false, bonusPoints: (rest.bonusPoints ?? 0) + Math.round(fogBonus ?? 0), ...(m.fogHolo ? { holo: true } : {}) }
+          ? {
+              ...rest,
+              isFaceDown: false,
+              bonusPoints: (rest.bonusPoints ?? 0) + Math.round(fogBonus ?? 0),
+              ...(m.fogHolo ? { holo: true } : {}),
+              ...(m.fogFlipBlue ? { color: 'green' as const } : {}),
+            }
           : rest;
       }
       return { ...c, fogFlipAt: nextAt };
     });
     if (liftedFog.length) {
+      d._lastEventSlots = liftedFog;
       bumpSynergy(d, 'hazards', liftedFog.length);
       if (m.fogHolo) syncLiveSynergy(d);
       emit(d, 'rule', liftedFog.length, 'The fog lifts', { slots: liftedFog });
       paid(d, 'fog');
+      enqueue(d, 'fogFlipped');
     }
   }
 
@@ -833,12 +1002,18 @@ export const stampAlbum = (d: Draft) => {
     const dealt = dealDamage(d, baseDmg * d._setMultiplier * foeMultiplier(d));
     emit(d, 'hit', dealt, 'Album complete!');
     paid(d, 'album');
+    enqueue(d, 'albumComplete');
     feat(d, 'albumDone');
   } else {
     const dealt = dealDamage(d, ALBUM_PAGE_BONUS * d._setMultiplier * foeMultiplier(d));
     emit(d, 'hit', dealt, `Album: ${page}`);
     paid(d, 'album');
   }
+};
+
+/** Reset Collector's Album to start a fresh collection (`resetAlbum`). */
+export const resetAlbum = (d: Draft) => {
+  d.gear.album = [];
 };
 
 /** Place `count` extra Magnet marks on selectable board cards (preferring cards in valid Sets). */
@@ -854,8 +1029,233 @@ export const addMagnet = (d: Draft, count: number) => {
   const chosen = [...d._rng.shuffle(prioritized), ...d._rng.shuffle(fallback)].slice(0, count);
   if (chosen.length === 0) return;
   updateCards(d, chosen, c => ({ ...c, magnet: true }));
+  d._newMagnetSlot = chosen[0];
   bumpSynergy(d, 'marks', chosen.length);
   emit(d, 'rule', chosen.length, 'Magnetized!', { slots: chosen });
+};
+
+/** Spawn `count` fresh Greedy Chests on free board slots (`spawnChests`). */
+export const spawnChests = (d: Draft, count: number): number => {
+  if (count <= 0) return 0;
+  const free = freeSlots(d);
+  const chosen = d._rng.shuffle(free).slice(0, count);
+  if (chosen.length === 0) return 0;
+  const floor = Math.max(10, chestFloor(d) || 12);
+  updateCards(d, chosen, c => ({ ...c, chest: floor }));
+  emit(d, 'rule', chosen.length, 'Chests!', { slots: chosen });
+  return chosen.length;
+};
+
+/** Unlock every locked Cursed card on board immediately for `damageEach` (`unlockAllCurses`). */
+export const unlockAllCurses = (d: Draft, damageEach: number): number => {
+  const locked = d.board
+    .map((c, i) => (touchable(d, i) && c.cursedUntil !== undefined ? i : -1))
+    .filter(i => i >= 0);
+  if (locked.length === 0) return 0;
+  const pinkHexActive = d.weaponEvolutions.some(e => e.phase === 'active' && e.evoId === 'cursed-idol:pink-hex');
+  updateCards(d, locked, c => {
+    const { cursedUntil: _u, locked: _l, ...rest } = c;
+    return { ...rest, doubler: true, ...(pinkHexActive ? { color: 'purple' as const } : {}) };
+  });
+  if (damageEach > 0) {
+    const dealt = dealDamage(d, locked.length * damageEach * d._setMultiplier * foeMultiplier(d));
+    if (dealt > 0) emit(d, 'hit', dealt, 'Hex Unlocked!', { slots: locked });
+  }
+  bumpSynergy(d, 'hazards', locked.length);
+  return locked.length;
+};
+
+/** Sprout `count` new Thorn cards on selectable non-thorned board slots (`sproutThorns`). */
+export const sproutThorns = (d: Draft, count: number, bonusDamage?: number): number => {
+  if (count <= 0) return 0;
+  const candidates = d.board
+    .map((c, i) => (touchable(d, i) && isSelectable(c) && c.thornAt === undefined ? i : -1))
+    .filter(i => i >= 0);
+  const chosen = d._rng.shuffle(candidates).slice(0, count);
+  if (chosen.length === 0) return 0;
+  const thornAt = freshThornAt(d);
+  updateCards(d, chosen, c => ({
+    ...c,
+    thornAt,
+    ...(bonusDamage && bonusDamage > 0 ? { bonusPoints: (c.bonusPoints ?? 0) + bonusDamage } : {}),
+  }));
+  emit(d, 'rule', chosen.length, 'Thorns!', { slots: chosen });
+  return chosen.length;
+};
+
+/** Detonate every live Long Fuse card on board (and optionally trigger a full Board Wipe). */
+export const detonateFuses = (d: Draft, triggerWipe?: boolean): number => {
+  const fused = d.board
+    .map((c, i) => (touchable(d, i) && c.fuseAt !== undefined ? i : -1))
+    .filter(i => i >= 0);
+  if (fused.length === 0) return 0;
+  const m = mods(d);
+  const perFuse = Math.max(10, (m.fuseDamage ?? 12) + (d.fightScaling?.fuseDamageBonus ?? 0));
+  const dealt = dealDamage(d, fused.length * perFuse * d._setMultiplier * foeMultiplier(d));
+  emit(d, 'blast', dealt, String(fused.length), { slots: fused, cards: fused.map(i => d.board[i]) });
+  bumpSynergy(d, 'hazards', fused.length);
+  for (let k = 0; k < fused.length; k++) {
+    notifyEvoEvent(d, { on: 'hazard', hazardKind: 'fuse' });
+    paid(d, 'fuse');
+  }
+  if (triggerWipe) {
+    wipeBoard(d);
+  } else {
+    recycle(d, fused);
+  }
+  return fused.length;
+};
+
+/** Safely defuse all live Long Fuse cards on board (canceling fire, paying heal/hint if >=1 defused). */
+export const defuseFuses = (d: Draft, opts?: { healIfAny?: number; hintIfAny?: number }): number => {
+  const fused = d.board
+    .map((c, i) => (touchable(d, i) && (c.fuseAt !== undefined || c.fuseHot) ? i : -1))
+    .filter(i => i >= 0);
+  if (fused.length === 0) return 0;
+  updateCards(d, fused, c => {
+    const { fuseAt: _a, fuseHot: _h, ...rest } = c;
+    return rest;
+  });
+  bumpSynergy(d, 'hazards', fused.length);
+  for (let k = 0; k < fused.length; k++) notifyEvoEvent(d, { on: 'hazard', hazardKind: 'fuse' });
+  emit(d, 'trap_defused', undefined, 'fuse', { slots: fused });
+  if (opts?.healIfAny && opts.healIfAny > 0) heal(d, opts.healIfAny);
+  if (opts?.hintIfAny && opts.hintIfAny > 0) addHints(d, opts.hintIfAny);
+  return fused.length;
+};
+
+/** Pass Hot Potato automatically for bonus damage and optional permanent slot power. */
+export const passHotPotato = (d: Draft, damage: number, empowerSlot?: number): boolean => {
+  const curIdx = d.board.findIndex(c => c.hot);
+  if (curIdx < 0) return false;
+  const candidates = getAdjacentIndices(curIdx, d.board.length).filter(j => touchable(d, j) && isSelectable(d.board[j]));
+  const fallback = d.board
+    .map((c, i) => (i !== curIdx && touchable(d, i) && isSelectable(c) ? i : -1))
+    .filter(i => i >= 0);
+  const nextPool = candidates.length > 0 ? candidates : fallback;
+  if (nextPool.length > 0) {
+    const dest = d._rng.pick(nextPool);
+    updateCards(d, [curIdx], c => ({ ...c, hot: false }));
+    updateCards(d, [dest], c => ({ ...c, hot: true }));
+    d._lastEventSlots = [dest];
+  }
+  d.gear.potatoAtMs = d.elapsedMs + potatoMs(d);
+  if (damage > 0) {
+    const dealt = dealDamage(d, damage * d._setMultiplier * foeMultiplier(d));
+    if (dealt > 0) emit(d, 'hit', dealt, 'Hot Toss!', { slots: [curIdx] });
+  }
+  if (empowerSlot && empowerSlot > 0) {
+    empowerSlotsByIndices(d, [curIdx], empowerSlot);
+  }
+  paid(d, 'potato');
+  return true;
+};
+
+/** Intentionally shatter Glass Sword for a 1-shot finisher payoff (`shatterGlass`). */
+export const shatterGlassIntentional = (d: Draft, opts?: { nextSetMult?: number; blastArea?: Area }): boolean => {
+  d.gear.glassBroken = true;
+  d.gear.glassReforgeStreak = 0;
+  emit(d, 'rule', undefined, 'Glass Shatter!');
+  if (opts?.nextSetMult && opts.nextSetMult > 1) {
+    d.nextSetMultiplier = Math.min(BASE_RULES.maxNextSetMultiplier, d.nextSetMultiplier + (opts.nextSetMult - 1));
+    emit(d, 'charged', d.nextSetMultiplier);
+  }
+  if (opts?.blastArea) {
+    destroyCards(d, areaIndices(d, opts.blastArea), 'explosion');
+  }
+  return true;
+};
+
+/** Shatter all Rusted / Golden Rusted cards on board (and optionally Wipe with no coin refund). */
+export const shatterRustedCards = (d: Draft, opts?: { triggerWipe?: boolean; noCoinRefund?: boolean }): number => {
+  const rusted = d.board
+    .map((c, i) => (touchable(d, i) && (c.rusted || (c.rust ?? 0) > 0) ? i : -1))
+    .filter(i => i >= 0);
+  if (opts?.triggerWipe) {
+    if (rusted.length > 0) {
+      const m = mods(d);
+      const val = Math.max(4, Math.round(m.rustGold ?? 8));
+      const dealt = dealDamage(d, rusted.length * val * d._setMultiplier * foeMultiplier(d));
+      if (dealt > 0) emit(d, 'hit', dealt, 'Gilded Liquidation!', { slots: rusted });
+    }
+    wipeBoard(d, { noCoinRefund: opts.noCoinRefund });
+    return Math.max(1, rusted.length);
+  }
+  if (rusted.length === 0) return 0;
+  return destroyCards(d, rusted, 'explosion');
+};
+
+/** Make all Golden Rusted cards blast adjacent cards without clearing themselves (`goldenBlastAdjacent`). */
+export const goldenBlastAdjacent = (d: Draft): number => {
+  const golden = d.board
+    .map((c, i) => (touchable(d, i) && c.rusted ? i : -1))
+    .filter(i => i >= 0);
+  if (golden.length === 0) return 0;
+  const goldenSet = new Set(golden);
+  const adj = [...new Set(golden.flatMap(i => getAdjacentIndices(i, d.board.length)))].filter(
+    i => !goldenSet.has(i) && touchable(d, i)
+  );
+  if (adj.length === 0) return 0;
+  return destroyCards(d, adj, 'explosion');
+};
+
+/** Immediately claim all remaining Wanted cards on the board for full Bounty payout (`purgeMarks` with `claimWanted`). */
+export const claimWantedCards = (d: Draft): number => {
+  const g = d.gear;
+  const m = mods(d);
+  if (!g.bounty) return 0;
+  const wantedSlots = d.board
+    .map((c, i) => (touchable(d, i) && !c.isWild && valueOf(c, g.bounty!.attribute) === g.bounty!.value ? i : -1))
+    .filter(i => i >= 0);
+  if (wantedSlots.length === 0) return 0;
+  const perCard = Math.max(8, m.bountyDamage ?? 10);
+  const dealt = dealDamage(d, wantedSlots.length * perCard * d._setMultiplier * foeMultiplier(d));
+  emit(d, 'hit', dealt, 'Dead-Eye Bounty!', { slots: wantedSlots });
+  bumpSynergy(d, 'marks', wantedSlots.length);
+  paid(d, 'bounty');
+  g.bounty = { ...g.bounty, left: g.bounty.left - wantedSlots.length };
+  if (g.bounty.left <= 0) {
+    feat(d, 'posterDone');
+    rollBounty(d);
+  }
+  return wantedSlots.length;
+};
+
+/** Duplicate `count` board cards as Twins (optionally Sticky with `bounty`). */
+export const duplicateBoardCards = (
+  d: Draft,
+  count: number,
+  opts?: { makeSticky?: boolean; bounty?: number }
+): number => {
+  if (count <= 0) return 0;
+  const originals = d.board
+    .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.isWild && !c.twinOf ? i : -1))
+    .filter(i => i >= 0);
+  if (originals.length < 2) return 0;
+  const shuffled = d._rng.shuffle(originals);
+  let duped = 0;
+  for (let k = 0; k < count && k * 2 + 1 < shuffled.length; k++) {
+    const srcIdx = shuffled[k * 2];
+    const dstIdx = shuffled[k * 2 + 1];
+    const src = d.board[srcIdx];
+    const dst = d.board[dstIdx];
+    updateCards(d, [dstIdx], c => ({
+      ...clearCardLocks(c),
+      shape: src.shape,
+      color: src.color,
+      number: src.number,
+      shading: src.shading,
+      background: src.background,
+      twinOf: src.id,
+      ...(opts?.makeSticky ? { health: Math.max(c.health ?? 1, 2) } : {}),
+      ...(opts?.bounty ? { bounty: (c.bounty ?? 0) + opts.bounty } : {}),
+    }));
+    updateCards(d, [srcIdx], c => ({ ...c, twinOf: dst.id }));
+    if (opts?.makeSticky) bumpSynergy(d, 'sticky', 1);
+    duped += 1;
+  }
+  if (duped > 0) emit(d, 'rule', duped, 'Twins!');
+  return duped;
 };
 
 /** Kinds of trick payout a rule can react to (`{ on: 'trick', kind }`). */

@@ -4,7 +4,7 @@
  * it is given, or with a BuildPlan gears up first like a player at the
  * preview (botBuilds.ts: skill nodes for the stars earned, charms, evolutions).
  */
-import { setWouldGrow, cornerSlots } from './growth';
+import { setWouldGrow } from './growth';
 import type { AttributeName, Card, Weapon } from '@/types';
 import { isValidCombination } from '@/utils/gameUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
@@ -13,15 +13,15 @@ import type { AdventureSave, ChallengeDef, LevelDef, RunState } from '../types';
 import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, shopPrice, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
-import { allSets, countDifferentAttributes, differingAttributes, isRainbow, isSelectable } from './sets';
+import { allSets, countDifferentAttributes, isRainbow, isSelectable } from './sets';
 import { albumPageOf } from './gear';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
 import { weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { beltSynergyOverlap } from '../data/synergy';
-import { getWeaponEvolution } from '../data/evolutions';
+import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
-import { GRID_COLS, snareTarget, synergyCtxOf } from './fight';
+import { snareTarget, synergyCtxOf } from './fight';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
 
@@ -121,6 +121,7 @@ const currentModifiers = (s: RunState): Modifiers =>
     synergy: s.synergy,
     synergyCtx: synergyCtxOf(s),
     growth: growthModifiers(s.growth ?? {}),
+    boardLength: s.board.length,
     blankEvolutionRules: s.blankEvolutionRules,
   });
 
@@ -130,103 +131,14 @@ const countChargingEvosAdvanced = (
   set: readonly Card[],
   slots: readonly number[],
   linkedSlots: ReadonlySet<number>,
-  diffCount: number,
-  isRb: boolean
 ): number => {
   if (s.weaponEvolutions.length === 0) return 0;
   let hits = 0;
-  const concrete = set.filter(c => !c.isWild);
-  const sameColor = concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
-  const setColor = sameColor && concrete.length > 0 ? concrete[0].color : null;
-  const sameShape = concrete.length <= 1 || concrete.every(c => c.shape === concrete[0].shape);
-  const setShape = sameShape && concrete.length > 0 ? concrete[0].shape : null;
-  const numVals = concrete.map(c => c.number);
-  const sameNum = concrete.length <= 1 || numVals.every(v => v === numVals[0]);
-  const diffNum = new Set(numVals).size === concrete.length;
-
   for (const t of s.weaponEvolutions) {
     if (t.phase !== 'charging') continue;
-    const def = getWeaponEvolution(t.evoId);
-    if (!def) continue;
-    const cond = def.condition;
-    let ok = false;
-    switch (cond.kind) {
-      case 'color_set':
-        ok = sameColor && (cond.color === 'any_same' || setColor === cond.color);
-        break;
-      case 'shape_set':
-        ok = sameShape && (cond.shape === 'any_same' || setShape === cond.shape);
-        break;
-      case 'number_set':
-        ok = cond.mode === 'same' ? sameNum && (cond.value === undefined || concrete[0]?.number === cond.value) : diffNum;
-        break;
-      case 'exact_diff_traits': {
-        if (diffCount !== cond.diffCount) break;
-        if (cond.onlyDiffAttr) {
-          const diffs = differingAttributes(set as Card[], s.attributes);
-          ok = diffs.length === 1 && diffs[0] === cond.onlyDiffAttr;
-        } else if (cond.onlySameAttr) {
-          const diffs = differingAttributes(set as Card[], s.attributes);
-          const sames = s.attributes.filter(a => !diffs.includes(a));
-          ok = sames.length === 1 && sames[0] === cond.onlySameAttr;
-        } else {
-          ok = true;
-        }
-        break;
-      }
-      case 'rainbow_set':
-        ok = isRb;
-        break;
-      case 'trait_cycle': {
-        const seen = t.seenCycleValues ?? [];
-        const v = cond.attr === 'color' ? (sameColor ? setColor : null) : cond.attr === 'shape' ? (sameShape ? setShape : null) : sameNum ? (concrete[0]?.number ?? null) : null;
-        ok = v !== null && !seen.includes(v);
-        break;
-      }
-      case 'board_geometry': {
-        if (cond.geometry === 'corners') {
-          const corners = cornerSlots(s.board.length);
-          ok = slots.filter(sl => corners.includes(sl)).length >= 2;
-        } else if (cond.geometry === 'same_row') {
-          ok = slots.length === 3 && new Set(slots.map(sl => Math.floor(sl / GRID_COLS))).size === 1;
-        } else if (cond.geometry === 'same_col') {
-          ok = slots.length === 3 && new Set(slots.map(sl => sl % GRID_COLS)).size === 1;
-        } else if (cond.geometry === 'reuse_last_slot') {
-          ok = s.gear.lastSetSlots.length > 0 && slots.some(sl => s.gear.lastSetSlots.includes(sl));
-        } else if (cond.geometry === 'touch_last_set') {
-          ok =
-            s.gear.lastSetSlots.length > 0 &&
-            slots.some(
-              sl =>
-                s.gear.lastSetSlots.includes(sl) ||
-                getAdjacentIndices(sl, s.board.length).some(a => s.gear.lastSetSlots.includes(a))
-            );
-        }
-        break;
-      }
-      case 'special_cards_matched': {
-        const matches = set.filter((c, idx) => {
-          const sl = slots[idx] ?? -1;
-          switch (cond.cardTag) {
-            case 'power': return (c.bonusPoints ?? 0) > 0;
-            case 'gold': return (c.bonusMoney ?? 0) > 0;
-            case 'holo': return !!c.holo;
-            case 'burning': return !!c.onFire;
-            case 'linked': return sl >= 0 && linkedSlots.has(sl);
-            case 'wild': return !!c.isWild;
-            case 'armored': return (c.health ?? 1) > 1 || (c.bounty ?? 0) > 0;
-            case 'marked': return !!c.marked || !!c.magnet || !!c.doubler || !!c.hot || c.chest !== undefined;
-            case 'any_special':
-              return !!c.holo || !!c.marked || !!c.magnet || (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0;
-          }
-        }).length;
-        ok = cond.inSingleSet ? matches >= cond.target : matches > 0;
-        break;
-      }
-      default:
-        break;
+    if (setAdvancesChargingEvo(s, set, slots, linkedSlots, t)) {
+      hits += t.almostReady ? 2 : 1;
     }
-    if (ok) hits += t.almostReady ? 2 : 1;
   }
   return hits;
 };
@@ -267,8 +179,7 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       case 'evolutions':
         return prefer(set => {
           const slots = set.map(c => slotById.get(c.id) ?? -1);
-          const d = countDifferentAttributes(set, s.attributes);
-          return countChargingEvosAdvanced(s, set, slots, linkedSlots, d, rainbow(set)) > 0;
+          return countChargingEvosAdvanced(s, set, slots, linkedSlots) > 0;
         }, focus);
       case 'defuseTraps': return prefer(set => has(set, bombs) || has(set, defusers), focus);
       case 'fullHearts':
@@ -403,6 +314,8 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       if (tarHeld && c.tar !== undefined) hasTar = true;
       if ((c.bonusPoints ?? 0) >= 4) bonusPtsCards += 1;
       if (slot >= 0) {
+        const slotPow = s.slotBonus?.[slot] ?? 0;
+        if (slotPow > 0) score += Math.min(18, slotPow * 1.5);
         if (linkedSlots.has(slot)) linkedCount += 1;
         if (ropeHeld && ropeSlots.has(slot)) touchesRope = true;
         if (mirrorHeld && mirrorSlots.has(slot)) touchesMirror = true;
@@ -425,7 +338,7 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       if (d === 1 || (nAttrs >= 4 && d === nAttrs - 1)) score += 8;
     }
     if (setWouldGrow(s, set, s.attributes)) score += 6;
-    const evoHits = countChargingEvosAdvanced(s, set, slots, linkedSlots, getDiff(), isRb);
+    const evoHits = countChargingEvosAdvanced(s, set, slots, linkedSlots);
     if (evoHits > 0) score += evoHits * 9;
     if (bot.huntsRainbows && hasRainbowPayoff && isRb) {
       score += 11 * surgeMult;
@@ -608,7 +521,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       think *= 0.5;
     }
     let pointed = false;
-    if (!hinted && !uiMods.disableAutoHint && s.stats.autoHintChance > 0) {
+    if (!hinted && !uiMods.disableAutoHint && !runMods.disableAutoHints && s.stats.autoHintChance > 0) {
       const waitSec = Math.max(5, (15000 - (s.stats.autoHintInterval || 0)) / 1000);
       if (think >= waitSec) {
         const checks = 1 + Math.floor((think - waitSec) / 2);
