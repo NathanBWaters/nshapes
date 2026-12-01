@@ -23,7 +23,7 @@ import { BOTS, simulateRun } from '../engine/bot';
 import { fixUnderstudyOrder } from '../engine/botBuilds';
 import { createRng } from '../engine/rng';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
-import { WEAPON_EVOLUTIONS } from '../data/evolutions';
+import { defaultEvolutionForWeapon, WEAPON_EVOLUTIONS } from '../data/evolutions';
 import type { RunOverrides } from '../engine/run';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatLines } from '../data/weaponStats';
 import { weaponLevelsInWorld } from '../weaponLevels';
@@ -326,7 +326,22 @@ export const inBuild = (bench: Bench, id: string, tier: Tier, runs: number, othe
     const rest = fixUnderstudyOrder(rng.shuffle(others.filter(o => o !== id)).slice(0, size - 1));
     // In slot 1 (after rest[0]), so a weapon that copies its neighbour (Understudy) always has a real partner
     const build = [...rest.slice(0, 1), id, ...rest.slice(1)];
-    lifts.push(lift(play(bench, build, tier, runs), play(bench, rest, tier, runs)));
+    // Encore Mask only interacts with active/ending ally evolutions; arm Slot-A partner evolutions in BOTH
+    // `build` and `rest` so `b.late`'s pure-weapon default (`unlockedWeaponEvolutions: []`) doesn't zero it out.
+    let over: Partial<AdventureSave> = {};
+    if (id === 'encore-mask') {
+      const unlocked: string[] = [];
+      const equipped: Record<string, string> = {};
+      for (const w of rest) {
+        const def = defaultEvolutionForWeapon(w);
+        if (def) {
+          unlocked.push(def.id);
+          equipped[w] = def.id;
+        }
+      }
+      over = { unlockedWeaponEvolutions: unlocked, equippedEvolutions: equipped };
+    }
+    lifts.push(lift(play(bench, build, tier, runs, over), play(bench, rest, tier, runs, over)));
   }
   return {
     ratio: mean(lifts.map(l => l.ratio)),
@@ -366,18 +381,26 @@ export const normalizeRecipePair = normalizeWeaponPair;
  * total lift (`evo on ÷ evo off`), incremental bespoke rule lift (`on ÷ blank chassis`),
  * per-fight trigger rate, and dead-rule check.
  *
- * Partner weapons (`understudy`, `encore-mask`) are evaluated beside `blast-powder`
- * (with `blast-powder:cluster-charge` armed in BOTH `on` and `off`), so disabling the
- * candidate evolution never disables `encore-mask`'s base passive.
+ * Partner weapons (`understudy`, `encore-mask`) and partner-gated evolution conditions
+ * (`ally_evolution_started`, `double_triggered`) are evaluated beside `blast-powder`
+ * (with `blast-powder:cluster-charge` armed in BOTH `on` and `off` when ally evolutions
+ * are needed), so solo-bench evaluation doesn't structurally lock them at 0 triggers.
  */
 export const evolutionLifts = (bench: Bench, tier: Tier, runs: number, only?: readonly string[]): EvolutionLift[] => {
   const targets = only ? WEAPON_EVOLUTIONS.filter(e => only.includes(e.id)) : WEAPON_EVOLUTIONS;
   const offCache = new Map<string, Sample>();
 
   return targets.map(evo => {
-    const isPartner = PARTNER_WEAPONS.includes(evo.weaponId);
-    const charms = isPartner ? [PARTNER_ANCHOR_WEAPON, evo.weaponId] : [evo.weaponId];
-    const onSave: Partial<AdventureSave> = isPartner
+    const needsAllyEvo =
+      PARTNER_WEAPONS.includes(evo.weaponId) ||
+      (evo.condition.kind === 'resource_action' && evo.condition.action === 'ally_evolution_started');
+    const needsAllyWeapon =
+      needsAllyEvo ||
+      (evo.condition.kind === 'resource_action' && evo.condition.action === 'double_triggered');
+    const useAnchor = needsAllyWeapon && evo.weaponId !== PARTNER_ANCHOR_WEAPON;
+    const withAnchorEvo = needsAllyEvo && useAnchor;
+    const charms = useAnchor ? [PARTNER_ANCHOR_WEAPON, evo.weaponId] : [evo.weaponId];
+    const onSave: Partial<AdventureSave> = withAnchorEvo
       ? {
           unlockedWeaponEvolutions: [PARTNER_ANCHOR_EVO, evo.id],
           equippedEvolutions: { [PARTNER_ANCHOR_WEAPON]: PARTNER_ANCHOR_EVO, [evo.weaponId]: evo.id },
@@ -386,7 +409,7 @@ export const evolutionLifts = (bench: Bench, tier: Tier, runs: number, only?: re
           unlockedWeaponEvolutions: [evo.id],
           equippedEvolutions: { [evo.weaponId]: evo.id },
         };
-    const offSave: Partial<AdventureSave> = isPartner
+    const offSave: Partial<AdventureSave> = withAnchorEvo
       ? {
           unlockedWeaponEvolutions: [PARTNER_ANCHOR_EVO],
           equippedEvolutions: { [PARTNER_ANCHOR_WEAPON]: PARTNER_ANCHOR_EVO },
@@ -396,7 +419,7 @@ export const evolutionLifts = (bench: Bench, tier: Tier, runs: number, only?: re
           equippedEvolutions: {},
         };
 
-    const offKey = charms.join('|');
+    const offKey = `${charms.join('|')}:${withAnchorEvo ? '1' : '0'}`;
     let off = offCache.get(offKey);
     if (!off) {
       off = play(bench, charms, tier, runs, offSave);

@@ -21,11 +21,12 @@
  */
 import { LEVELS, MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
 import { createMaxedSave } from '@/adventure/progress';
-import { BOTS, simulateRun, starDistribution } from '@/adventure/engine/bot';
+import { BOTS, simulateRun, starDistribution, type BotProfile } from '@/adventure/engine/bot';
 import {
   barePlan,
   campaignSave,
   investedPlan,
+  isTrial,
   PUZZLE_CHARMS,
   starTargets,
   winTargets,
@@ -44,6 +45,78 @@ const RUNS = 60;
 /** How far one level may sit from its target; world means must sit closer (WORLD_TOLERANCE). */
 const LEVEL_TOLERANCE = 0.2;
 const WORLD_TOLERANCE = 0.1;
+
+/**
+ * Promoted from `campaignSuite` (`src/adventure/balance/analytics.ts`): ensures no World 2–5
+ * Boss or non-tutorial Elite/Trial degrades into a trivial invested blowout (2–4 Set stomp or
+ * uninteractive >95% KO / >55–60% clock-left sweep on bosses & non-trial elites).
+ */
+const CAMPAIGN_BLOWOUT_GUARDRAILS = {
+  minKoRate: 0.5,
+  clockBlowoutMinKoRate: 0.95,
+  bossMinAvgWinSets: 7,
+  bossMinWinSets: 5,
+  bossMaxBlowoutTimeLeftShare: 0.6,
+  eliteMinAvgWinSets: 6,
+  eliteMinWinSets: 4,
+  eliteMaxBlowoutTimeLeftShare: 0.55,
+  trialMinAvgWinSets: 5,
+  trialMinWinSets: 4,
+} as const;
+
+interface LevelSample {
+  dist: number[];
+  avgCoins: number;
+  avgSets: number;
+  avgWinSets: number;
+  minWinSets: number;
+  meanTimeLeftShare: number;
+}
+
+const runLevelSample = (
+  level: LevelDef,
+  save: AdventureSave,
+  bot: BotProfile,
+  runs = RUNS,
+  plan?: BuildPlan
+): LevelSample => {
+  const dist = [0, 0, 0, 0];
+  let coins = 0;
+  let setsSum = 0;
+  let wins = 0;
+  let winSetsSum = 0;
+  let minWinSets = Infinity;
+  let timeShareSum = 0;
+
+  for (let i = 0; i < runs; i++) {
+    const r = simulateRun(level, save, bot, 1000 + i * 7919, plan);
+    const s = r.state;
+    dist[r.stars] += 1;
+    coins += r.coins;
+    setsSum += s.matches;
+    if (r.stars >= 2) {
+      wins += 1;
+      winSetsSum += s.matches;
+      if (s.matches < minWinSets) minWinSets = s.matches;
+    }
+    const tShare =
+      level.rules.timer && s.timeLeft !== null
+        ? Math.max(0, s.timeLeft) / level.rules.timer
+        : level.rules.moves && s.movesLeft !== null
+          ? Math.max(0, s.movesLeft) / level.rules.moves
+          : 0;
+    timeShareSum += tShare;
+  }
+
+  return {
+    dist: dist.map(n => n / runs),
+    avgCoins: coins / runs,
+    avgSets: setsSum / runs,
+    avgWinSets: wins > 0 ? winSetsSum / wins : 0,
+    minWinSets: wins > 0 ? minWinSets : 0,
+    meanTimeLeftShare: timeShareSum / runs,
+  };
+};
 
 const withPuzzle = (level: LevelDef, plan: BuildPlan): BuildPlan => ({ ...plan, keepCharms: !!PUZZLE_CHARMS[level.id] });
 
@@ -103,6 +176,7 @@ describe('adventure 3-star balance: ★1+ clear, ★★+ knockout, ★★★ mas
   /** [bareClear, bareKo, invClear, invKo, invStar3] of main non-boss levels by world */
   const byWorld = new Map<number, [number, number, number, number, number][]>();
   const world1ProStar3: number[] = [];
+  const bossEliteSamples = new Map<string, LevelSample>();
 
   afterAll(() => {
     if (process.env.ADVENTURE_BALANCE_REPORT) console.log(report.join('\n'));
@@ -113,12 +187,15 @@ describe('adventure 3-star balance: ★1+ clear, ★★+ knockout, ★★★ mas
     it(`${level.id} ${level.name} (${kind}) hits its ★1 / ★★ / ★★★ funnel targets`, () => {
       const save = campaignSave(level);
       const bare = starDistribution(level, save, BOTS.average, RUNS, withPuzzle(level, barePlan(level)));
-      const inv = starDistribution(level, save, BOTS.average, RUNS, withPuzzle(level, investedPlan(level)));
+      const inv = runLevelSample(level, save, BOTS.average, RUNS, withPuzzle(level, investedPlan(level)));
       const clear = (d: number[]) => d[1] + d[2] + d[3];
       const ko = (d: number[]) => d[2] + d[3];
       const t = winTargets(level);
       const st = starTargets(level);
       const w = worldOf(level);
+      if (w >= 2 && (level.isBoss || !!level.branchOf)) {
+        bossEliteSamples.set(level.id, inv);
+      }
       const needsPro = w === 1 || !!level.isBoss || inv.dist[3] < st.investedStar3Floor;
       const pro = needsPro
         ? starDistribution(level, save, BOTS.expert, w === 1 ? RUNS : Math.max(20, Math.round(RUNS / 3)), withPuzzle(level, investedPlan(level)))
@@ -128,7 +205,7 @@ describe('adventure 3-star balance: ★1+ clear, ★★+ knockout, ★★★ mas
         `${level.id.padEnd(5)} ${level.name.padEnd(18)} bare ★1+${pct(clear(bare.dist))} ★★+${pct(ko(bare.dist))} (${pct(t.bare)}) | ` +
           `inv ★1+${pct(clear(inv.dist))} ★★+${pct(ko(inv.dist))} (${pct(t.invested)}) ★★★${pct(inv.dist[3])}` +
           (pro ? ` | pro★★★${pct(pro.dist[3])}` : '') +
-          ` | coins ${Math.round(inv.avgCoins)}`
+          ` | sets ${inv.avgSets.toFixed(1).padStart(4)} clk ${pct(inv.meanTimeLeftShare)} | coins ${Math.round(inv.avgCoins)}`
       );
       if (level.starRule?.kind === 'accuracy') {
         // The first level can't be lost, and pros 3-star it cleanly
@@ -196,6 +273,58 @@ describe('adventure 3-star balance: ★1+ clear, ★★+ knockout, ★★★ mas
       expect(bare[i]).toBeLessThanOrEqual(bare[i - 1] + 0.02);
       expect(inv[i] + bare[i]).toBeLessThan(inv[i - 1] + bare[i - 1]);
     }
+  });
+
+  it('no World 2–5 boss or non-tutorial elite is an extreme invested blowout', () => {
+    const targets = LEVELS.filter(l => worldOf(l) >= 2 && (l.isBoss || !!l.branchOf));
+    expect(targets.length).toBeGreaterThanOrEqual(16);
+
+    const violations: string[] = [];
+    for (const level of targets) {
+      const sample =
+        bossEliteSamples.get(level.id) ??
+        runLevelSample(level, campaignSave(level), BOTS.average, RUNS, withPuzzle(level, investedPlan(level)));
+      const koRate = sample.dist[2] + sample.dist[3];
+      if (koRate < CAMPAIGN_BLOWOUT_GUARDRAILS.minKoRate) continue;
+
+      const trial = isTrial(level);
+      const minAvg = level.isBoss
+        ? CAMPAIGN_BLOWOUT_GUARDRAILS.bossMinAvgWinSets
+        : trial
+          ? CAMPAIGN_BLOWOUT_GUARDRAILS.trialMinAvgWinSets
+          : CAMPAIGN_BLOWOUT_GUARDRAILS.eliteMinAvgWinSets;
+      const minSingle = level.isBoss
+        ? CAMPAIGN_BLOWOUT_GUARDRAILS.bossMinWinSets
+        : trial
+          ? CAMPAIGN_BLOWOUT_GUARDRAILS.trialMinWinSets
+          : CAMPAIGN_BLOWOUT_GUARDRAILS.eliteMinWinSets;
+
+      if (sample.avgWinSets < minAvg) {
+        violations.push(
+          `${level.id} (${level.name}) invested avgWinSets=${sample.avgWinSets.toFixed(1)} < floor ${minAvg}`
+        );
+      }
+      if (sample.minWinSets < minSingle) {
+        violations.push(
+          `${level.id} (${level.name}) invested minWinSets=${sample.minWinSets} < floor ${minSingle}`
+        );
+      }
+      if (!trial) {
+        const maxClock = level.isBoss
+          ? CAMPAIGN_BLOWOUT_GUARDRAILS.bossMaxBlowoutTimeLeftShare
+          : CAMPAIGN_BLOWOUT_GUARDRAILS.eliteMaxBlowoutTimeLeftShare;
+        if (koRate > CAMPAIGN_BLOWOUT_GUARDRAILS.clockBlowoutMinKoRate && sample.meanTimeLeftShare > maxClock) {
+          violations.push(
+            `${level.id} (${level.name}) clock blowout: KO=${Math.round(koRate * 100)}% with ${Math.round(sample.meanTimeLeftShare * 100)}% clock left (cap ${Math.round(maxClock * 100)}%)`
+          );
+        }
+      }
+    }
+
+    report.push(
+      `World 2-5 boss/elite blowout guardrail (${targets.length} levels): ${violations.length === 0 ? 'PASS' : `FAIL (${violations.join('; ')})`}`
+    );
+    expect(violations).toEqual([]);
   });
 
   it('the level that teaches evolutions shows an invested player their first one', () => {

@@ -50,6 +50,20 @@ export const GAUNTLET_TIER_IDS: readonly GauntletTierId[] = ['T1', 'T2', 'T3', '
 export const GAUNTLET_SPIRE_TIERS: readonly GauntletTierId[] = ['T3', 'T5'];
 export const GAUNTLET_EVO_TIERS: readonly GauntletTierId[] = ['T3', 'T4', 'T5'];
 
+/**
+ * Distinct deterministic benchmark fighter per tier so all 64 weapons and 192 evolutions
+ * are tested across all 6 fighter archetypes (Orange Tabby, Corgi, Emperor Penguin,
+ * Sly Fox, Panda, Axolotl) rather than overfitting to Orange Tabby alone.
+ */
+export const GAUNTLET_TIER_FIGHTERS: Readonly<Record<GauntletTierId, CharacterName>> = {
+  T1: 'Orange Tabby',
+  T2: 'Corgi',
+  T3: 'Emperor Penguin',
+  T4: 'Sly Fox',
+  T5: 'Panda',
+  T6: 'Axolotl',
+};
+
 const PARTNER_ANCHOR_WEAPON = 'blast-powder';
 const PARTNER_ANCHOR_EVO = 'blast-powder:cluster-charge';
 const SLOT_LABELS = ['A', 'B', 'C'] as const;
@@ -61,6 +75,12 @@ export interface EncounterRunMetrics {
   damageRatio: number;
   timeLeftShare: number;
   heartsLeftShare: number;
+  /** Valid Sets completed in the fight (`state.matches`). */
+  avgSets: number;
+  /** 1 if `status === 'won' && foeHp <= 0 && matches <= 3`, else 0 (mean rate across batch). */
+  blowoutRate: number;
+  /** Evolutions ignited on the first `set` log entry (incl. same-timestamp synchronous burn cascades). */
+  set1Evos: number;
 }
 
 export interface TierCounterfactualResult {
@@ -71,12 +91,20 @@ export interface TierCounterfactualResult {
   humanWinDelta: number;
   avgSurvDelta: number;
   humanSurvDelta: number;
+  avgSets: number;
+  humanSets: number;
+  avgBlowoutRate: number;
+  humanBlowoutRate: number;
+  avgSet1Evos: number;
+  humanSet1Evos: number;
 }
 
 export interface GauntletTierSpecSummary {
   id: GauntletTierId;
   name: string;
   mode: 'adventure' | 'spire';
+  benchmarkFighter: CharacterName;
+  baseBelt: string[];
   encounters: { id: string; enemy: string; hp: number; ascension?: number }[];
   weaponLevel: number;
   tuned: boolean;
@@ -115,6 +143,12 @@ export interface GauntletWeaponRow {
   humanWinDelta: number;
   avgSurvDelta: number;
   humanSurvDelta: number;
+  avgSets: number;
+  humanSets: number;
+  avgBlowoutRate: number;
+  humanBlowoutRate: number;
+  avgSet1Evos: number;
+  humanSet1Evos: number;
   byTier: Record<GauntletTierId, TierCounterfactualResult>;
 }
 
@@ -137,6 +171,12 @@ export interface GauntletEvolutionRow {
   humanTriggersPerFight: number;
   avgWinDelta: number;
   humanWinDelta: number;
+  avgSets: number;
+  humanSets: number;
+  avgBlowoutRate: number;
+  humanBlowoutRate: number;
+  avgSet1Evos: number;
+  humanSet1Evos: number;
   byTier: Partial<Record<GauntletTierId, TierCounterfactualResult>>;
 }
 
@@ -159,6 +199,12 @@ export interface GauntletFighterRow {
   humanWinRate: number;
   avgSurvivalRate: number;
   humanSurvivalRate: number;
+  avgSets: number;
+  humanSets: number;
+  avgBlowoutRate: number;
+  humanBlowoutRate: number;
+  avgSet1Evos: number;
+  humanSet1Evos: number;
   byTier: Record<
     GauntletTierId,
     {
@@ -168,6 +214,12 @@ export interface GauntletFighterRow {
       humanWinRate: number;
       avgSurvival: number;
       humanSurvival: number;
+      avgSets: number;
+      humanSets: number;
+      avgBlowoutRate: number;
+      humanBlowoutRate: number;
+      avgSet1Evos: number;
+      humanSet1Evos: number;
     }
   >;
 }
@@ -224,16 +276,16 @@ export interface GauntletOptions {
 
 export const DEFAULT_CALIBRATED_HUMAN_BOT: BotProfile = {
   name: 'calibrated_human',
-  secondsPerAttribute: 0.9,
+  secondsPerAttribute: 1.067,
   baseReactionSec: 0.8,
-  findTimeSigma: 0.75,
+  findTimeSigma: 0.747,
   maxPaceMultiplier: 5.0,
-  mistakeRate: 0.059,
+  mistakeRate: 0.0644,
   huntsRainbows: true,
-  hintEagerness: 0.12,
-  nearMissRate: 0.78,
-  boldness: 0.18,
-  perfectParryWaitChance: 0.06,
+  hintEagerness: 0.143,
+  nearMissRate: 0.722,
+  boldness: 0.193,
+  perfectParryWaitChance: 0.182,
 };
 
 const PARTNER_SET = new Set<string>(PARTNER_WEAPONS);
@@ -255,6 +307,33 @@ const geoMean = (xs: readonly number[]): number => {
 const DEFAULT_EQUIPPED_EVOS: Readonly<Record<string, string>> = Object.fromEntries(
   ALL_ARMORY_WEAPON_IDS.map(id => [id, defaultEvolutionForWeapon(id)?.id ?? '']).filter(([, evo]) => evo.length > 0)
 );
+
+/**
+ * Count evolutions ignited on the first `set` log entry (including any immediate
+ * synchronous `burn` cascade entries resolved on the exact same fight timestamp).
+ */
+export const countSet1Evos = (state: RunState): number => {
+  const log = state.log;
+  if (!Array.isArray(log) || log.length === 0) return 0;
+  const firstSetIdx = log.findIndex(e => e.kind === 'set');
+  if (firstSetIdx === -1) return 0;
+  const firstSet = log[firstSetIdx];
+  let count = 0;
+  for (const line of firstSet.lines ?? []) {
+    if (line.type === 'evolution_start') count += 1;
+  }
+  for (let i = firstSetIdx + 1; i < log.length; i++) {
+    const entry = log[i];
+    if (entry.kind === 'burn' && entry.t === firstSet.t) {
+      for (const line of entry.lines ?? []) {
+        if (line.type === 'evolution_start') count += 1;
+      }
+    } else {
+      break;
+    }
+  }
+  return count;
+};
 
 /**
  * Smooth Encounter Clear Score for a single completed fight:
@@ -281,6 +360,12 @@ export const computeClearScore = (state: RunState, level: LevelDef): EncounterRu
       : 1;
 
   const clearScore = 0.5 * damageRatio + 0.3 * winRate + 0.2 * ((timeLeftShare + heartsLeftShare) / 2);
+  const hasMatches = typeof state.matches === 'number' && Number.isFinite(state.matches);
+  const avgSets = hasMatches ? Math.max(0, state.matches) : 0;
+  const blowoutRate =
+    state.status === 'won' && state.foeHp <= 0 && hasMatches && state.matches <= 3 ? 1 : 0;
+  const set1Evos = countSet1Evos(state);
+
   return {
     clearScore,
     winRate,
@@ -288,6 +373,9 @@ export const computeClearScore = (state: RunState, level: LevelDef): EncounterRu
     damageRatio,
     timeLeftShare,
     heartsLeftShare,
+    avgSets,
+    blowoutRate,
+    set1Evos,
   };
 };
 
@@ -316,6 +404,8 @@ interface TierSpec {
   id: GauntletTierId;
   name: string;
   mode: 'adventure' | 'spire';
+  /** Deterministic benchmark fighter assigned to this tier for weapon & evolution runs. */
+  benchmarkFighter: CharacterName;
   weaponLevel: number;
   tuned: boolean;
   beltSlots: number;
@@ -438,13 +528,14 @@ const makeAdvSubEncounter = (
 const makeSpireSubEncounter = (params: {
   id: string;
   tierId: GauntletTierId;
+  benchmarkFighter: CharacterName;
   act: number;
   ascension: number;
   weaponLevel: number;
   excludeLevelIds: readonly string[];
   upgrades: Record<string, number>;
 }): SubEncounterContext => {
-  const { id, tierId, act, ascension, weaponLevel, excludeLevelIds, upgrades } = params;
+  const { id, tierId, benchmarkFighter, act, ascension, weaponLevel, excludeLevelIds, upgrades } = params;
   const enc = generateSpireEncounter({
     act,
     row: 6,
@@ -454,7 +545,7 @@ const makeSpireSubEncounter = (params: {
     id,
     excludeEnemies: new Set(excludeLevelIds.map(canonicalLevelEnemyName)),
   });
-  const refRun = createSpireRun('Orange Tabby', ascension, 101);
+  const refRun = createSpireRun(benchmarkFighter, ascension, 101);
   const sampleLevel = spireEncounterToLevel({ ...refRun, act, floor: act * 7 }, enc);
 
   return {
@@ -518,6 +609,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
       id: 'T1',
       name: 'Warmup (Adv 1-10 Iron Shell · 3 slots)',
       mode: 'adventure',
+      benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T1,
       weaponLevel: 2,
       tuned: false,
       beltSlots: 3,
@@ -536,13 +628,14 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
       id: 'T2',
       name: 'Board Disruption (Adv 2-5 Greedy Squirrel & 2-6 Junk Rat · 4 slots)',
       mode: 'adventure',
+      benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T2,
       weaponLevel: 2,
       tuned: false,
       beltSlots: 4,
       fighterStars: 32,
-      baseBelt: ['blast-powder', 'mending-charm'],
-      backupWeapons: ['flint-spark', 'echo-stone'],
-      fighterBelt: ['blast-powder', 'mending-charm', 'flint-spark'],
+      baseBelt: ['blast-powder', 'field-stone', 'mending-charm'],
+      backupWeapons: ['growth-seed', 'flint-spark', 'echo-stone'],
+      fighterBelt: ['blast-powder', 'field-stone', 'mending-charm'],
       weaponSeedsPerSub: scaleSeeds(2, s, wOv.T2),
       fighterSeedsPerSub: scaleSeeds(4, s, fOv.T2),
       evoSeedsPerSub: scaleSeeds(0, s, eOv.T2),
@@ -555,13 +648,14 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
       id: 'T3',
       name: 'Clock & Drought Squeeze (Spire Act 2 Boss: Charging Boar A0)',
       mode: 'spire',
+      benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T3,
       weaponLevel: 3,
       tuned: false,
       beltSlots: 4,
       fighterStars: 55,
-      baseBelt: ['flint-spark', 'mending-charm', 'echo-stone'],
-      backupWeapons: ['blast-powder', 'war-drum', 'rally-horn'],
-      fighterBelt: ['flint-spark', 'mending-charm', 'echo-stone'],
+      baseBelt: ['rainbow-charm', 'time-drop', 'mending-charm'],
+      backupWeapons: ['clarity-lens', 'blast-powder', 'war-drum'],
+      fighterBelt: ['rainbow-charm', 'time-drop', 'mending-charm'],
       weaponSeedsPerSub: scaleSeeds(3, s, wOv.T3),
       fighterSeedsPerSub: scaleSeeds(5, s, fOv.T3),
       evoSeedsPerSub: scaleSeeds(2, s, eOv.T3),
@@ -569,6 +663,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
         makeSpireSubEncounter({
           id: 'spire-a2-boar-a0',
           tierId: 'T3',
+          benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T3,
           act: 2,
           ascension: 0,
           weaponLevel: 3,
@@ -581,13 +676,14 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
       id: 'T4',
       name: 'Attrition & Hazard Barrage (Adv 4-6 Ticking Viper & 4-10 Feral Fangs · 5 slots)',
       mode: 'adventure',
+      benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T4,
       weaponLevel: 4,
       tuned: false,
       beltSlots: 5,
       fighterStars: 95,
-      baseBelt: ['blast-powder', 'mending-charm', 'flint-spark', 'echo-stone'],
-      backupWeapons: ['war-drum', 'rally-horn', 'time-drop', 'catalyst-prism'],
-      fighterBelt: ['blast-powder', 'mending-charm', 'flint-spark', 'echo-stone'],
+      baseBelt: ['flint-spark', 'echo-stone', 'seeker-lens', 'mending-charm'],
+      backupWeapons: ['blast-powder', 'crystal-orb', 'war-drum', 'time-drop'],
+      fighterBelt: ['flint-spark', 'echo-stone', 'seeker-lens', 'mending-charm'],
       weaponSeedsPerSub: scaleSeeds(2, s, wOv.T4),
       fighterSeedsPerSub: scaleSeeds(3, s, fOv.T4),
       evoSeedsPerSub: scaleSeeds(1, s, eOv.T4),
@@ -600,13 +696,14 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
       id: 'T5',
       name: 'Summit Apex (Spire Act 3 Boss A0 & A18)',
       mode: 'spire',
+      benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T5,
       weaponLevel: 4,
       tuned: false,
       beltSlots: 6,
       fighterStars: 120,
-      baseBelt: ['blast-powder', 'mending-charm', 'flint-spark', 'echo-stone'],
-      backupWeapons: ['war-drum', 'rally-horn', 'catalyst-prism', 'time-drop'],
-      fighterBelt: ['blast-powder', 'mending-charm', 'flint-spark', 'echo-stone', 'war-drum'],
+      baseBelt: ['blast-powder', 'rainbow-charm', 'web-weaver', 'fortune-token'],
+      backupWeapons: ['field-stone', 'time-drop', 'mending-charm', 'catalyst-prism'],
+      fighterBelt: ['blast-powder', 'rainbow-charm', 'field-stone', 'time-drop', 'mending-charm'],
       weaponSeedsPerSub: scaleSeeds(2, s, wOv.T5),
       fighterSeedsPerSub: scaleSeeds(4, s, fOv.T5),
       evoSeedsPerSub: scaleSeeds(1, s, eOv.T5),
@@ -614,6 +711,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
         makeSpireSubEncounter({
           id: 'spire-a3-boss-a0',
           tierId: 'T5',
+          benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T5,
           act: 3,
           ascension: 0,
           weaponLevel: 4,
@@ -623,6 +721,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
         makeSpireSubEncounter({
           id: 'spire-a3-boss-a18',
           tierId: 'T5',
+          benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T5,
           act: 3,
           ascension: 18,
           weaponLevel: 5,
@@ -635,13 +734,14 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
       id: 'T6',
       name: 'Campaign Finale (Adv 5-5 The Hydra · 6 slots)',
       mode: 'adventure',
+      benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T6,
       weaponLevel: 5,
       tuned: true,
       beltSlots: 6,
       fighterStars: 160,
-      baseBelt: ['blast-powder', 'mending-charm', 'flint-spark', 'echo-stone'],
-      backupWeapons: ['war-drum', 'rally-horn', 'catalyst-prism', 'time-drop'],
-      fighterBelt: ['blast-powder', 'mending-charm', 'flint-spark', 'echo-stone', 'war-drum'],
+      baseBelt: ['blast-powder', 'wisdom-chain', 'echo-stone', 'mending-charm'],
+      backupWeapons: ['field-stone', 'rainbow-charm', 'time-drop', 'catalyst-prism'],
+      fighterBelt: ['blast-powder', 'wisdom-chain', 'echo-stone', 'field-stone', 'mending-charm'],
       weaponSeedsPerSub: scaleSeeds(2, s, wOv.T6),
       fighterSeedsPerSub: scaleSeeds(3, s, fOv.T6),
       evoSeedsPerSub: scaleSeeds(0, s, eOv.T6),
@@ -680,6 +780,9 @@ const runSubEncounterBatch = (
   let dmgSum = 0;
   let timeSum = 0;
   let heartSum = 0;
+  let setsSum = 0;
+  let blowoutSum = 0;
+  let set1EvosSum = 0;
   let evoSum = 0;
   const weaponEvosSum: Record<string, number> = {};
 
@@ -692,6 +795,9 @@ const runSubEncounterBatch = (
     dmgSum += m.damageRatio;
     timeSum += m.timeLeftShare;
     heartSum += m.heartsLeftShare;
+    setsSum += m.avgSets;
+    blowoutSum += m.blowoutRate;
+    set1EvosSum += m.set1Evos;
     evoSum += state.evolutionsTriggered;
     for (const [wId, cnt] of Object.entries(state.fightMetrics?.weaponEvos ?? {})) {
       weaponEvosSum[wId] = (weaponEvosSum[wId] ?? 0) + cnt;
@@ -709,6 +815,9 @@ const runSubEncounterBatch = (
     damageRatio: dmgSum / denom,
     timeLeftShare: timeSum / denom,
     heartsLeftShare: heartSum / denom,
+    avgSets: setsSum / denom,
+    blowoutRate: blowoutSum / denom,
+    set1Evos: set1EvosSum / denom,
     evolutions: evoSum / denom,
     weaponEvos,
   };
@@ -753,8 +862,10 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     ? WEAPON_EVOLUTIONS.filter(e => opts.evolutionIds!.includes(e.id))
     : WEAPON_EVOLUTIONS;
 
-  // ── 1. WEAPONS (All 64 across T1..T6, both bots) ──────────────────────────
-  log(`[gauntlet] Running ${weaponIds.length} weapons across 6 tiers (BOTS.average vs ${humanBot.name})...`);
+  // ── 1. WEAPONS (All 64 across T1..T6, both bots, 6 distinct tier fighters) ──
+  log(
+    `[gauntlet] Running ${weaponIds.length} weapons across 6 tiers (${tiers.map(t => `${t.id}:${t.benchmarkFighter}`).join(', ')}; BOTS.average vs ${humanBot.name})...`
+  );
   const baselineCache = new Map<string, BatchAggregate>();
   const getCachedWeaponBaseline = (
     tier: TierSpec,
@@ -764,15 +875,15 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     belt: readonly string[],
     salt: number
   ): BatchAggregate => {
-    const key = `${tier.id}|${sub.id}|${botKey}|${belt.join(',')}`;
+    const key = `${tier.id}|${tier.benchmarkFighter}|${sub.id}|${botKey}|${belt.join(',')}`;
     const hit = baselineCache.get(key);
     if (hit) return hit;
     const evosUnlocked = tier.id === 'T1' ? [] : ALL_EVOLUTION_IDS;
     const evosEquipped = tier.id === 'T1' ? {} : DEFAULT_EQUIPPED_EVOS;
     const res = runSubEncounterBatch(sub, bot, tier.weaponSeedsPerSub, salt, {
-      fighter: 'Orange Tabby',
+      fighter: tier.benchmarkFighter,
       weapons: belt,
-      skillNodes: getFighterSkillNodes('Orange Tabby', tier.fighterStars),
+      skillNodes: getFighterSkillNodes(tier.benchmarkFighter, tier.fighterStars),
       unlockedWeaponEvolutions: evosUnlocked,
       equippedEvolutions: evosEquipped,
     });
@@ -794,6 +905,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     humanWinDelta: number;
     avgSurvDelta: number;
     humanSurvDelta: number;
+    avgSets: number;
+    humanSets: number;
+    avgBlowoutRate: number;
+    humanBlowoutRate: number;
+    avgSet1Evos: number;
+    humanSet1Evos: number;
     byTier: Record<GauntletTierId, TierCounterfactualResult>;
   }
 
@@ -806,11 +923,18 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     const humWinDeltas: number[] = [];
     const avgSurvDeltas: number[] = [];
     const humSurvDeltas: number[] = [];
+    const avgSetsArr: number[] = [];
+    const humSetsArr: number[] = [];
+    const avgBlowoutsArr: number[] = [];
+    const humBlowoutsArr: number[] = [];
+    const avgSet1EvosArr: number[] = [];
+    const humSet1EvosArr: number[] = [];
 
     for (let ti = 0; ti < tiers.length; ti++) {
       const tier = tiers[ti];
       const { withoutBelt, withBelt } = buildWeaponBelts(tier.baseBelt, tier.backupWeapons, id);
-      const skillNodes = getFighterSkillNodes('Orange Tabby', tier.fighterStars);
+      const fighter = tier.benchmarkFighter;
+      const skillNodes = getFighterSkillNodes(fighter, tier.fighterStars);
       const evosUnlocked = tier.id === 'T1' ? [] : ALL_EVOLUTION_IDS;
       const evosEquipped = tier.id === 'T1' ? {} : DEFAULT_EQUIPPED_EVOS;
 
@@ -820,13 +944,19 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       const subHumWins: number[] = [];
       const subAvgSurvs: number[] = [];
       const subHumSurvs: number[] = [];
+      const subAvgSets: number[] = [];
+      const subHumSets: number[] = [];
+      const subAvgBlowouts: number[] = [];
+      const subHumBlowouts: number[] = [];
+      const subAvgSet1Evos: number[] = [];
+      const subHumSet1Evos: number[] = [];
 
       for (let si = 0; si < tier.subEncounters.length; si++) {
         const sub = tier.subEncounters[si];
         const salt = ti * 10 + si + 1;
         const baseAvg = getCachedWeaponBaseline(tier, sub, 'avg', avgBot, withoutBelt, salt);
         const withAvg = runSubEncounterBatch(sub, avgBot, tier.weaponSeedsPerSub, salt, {
-          fighter: 'Orange Tabby',
+          fighter,
           weapons: withBelt,
           skillNodes,
           unlockedWeaponEvolutions: evosUnlocked,
@@ -834,7 +964,7 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         });
         const baseHum = getCachedWeaponBaseline(tier, sub, 'human', humanBot, withoutBelt, salt);
         const withHum = runSubEncounterBatch(sub, humanBot, tier.weaponSeedsPerSub, salt, {
-          fighter: 'Orange Tabby',
+          fighter,
           weapons: withBelt,
           skillNodes,
           unlockedWeaponEvolutions: evosUnlocked,
@@ -847,6 +977,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         subHumWins.push(withHum.winRate - baseHum.winRate);
         subAvgSurvs.push(withAvg.survivalRate - baseAvg.survivalRate);
         subHumSurvs.push(withHum.survivalRate - baseHum.survivalRate);
+        subAvgSets.push(withAvg.avgSets);
+        subHumSets.push(withHum.avgSets);
+        subAvgBlowouts.push(withAvg.blowoutRate);
+        subHumBlowouts.push(withHum.blowoutRate);
+        subAvgSet1Evos.push(withAvg.set1Evos);
+        subHumSet1Evos.push(withHum.set1Evos);
       }
 
       const avgLift = geoMean(subAvgLifts);
@@ -855,6 +991,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       const humanWinDelta = mean(subHumWins);
       const avgSurvDelta = mean(subAvgSurvs);
       const humanSurvDelta = mean(subHumSurvs);
+      const avgSets = mean(subAvgSets);
+      const humanSets = mean(subHumSets);
+      const avgBlowoutRate = mean(subAvgBlowouts);
+      const humanBlowoutRate = mean(subHumBlowouts);
+      const avgSet1Evos = mean(subAvgSet1Evos);
+      const humanSet1Evos = mean(subHumSet1Evos);
 
       byTier[tier.id] = {
         tierId: tier.id,
@@ -864,6 +1006,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         humanWinDelta: roundN(humanWinDelta, 3),
         avgSurvDelta: roundN(avgSurvDelta, 3),
         humanSurvDelta: roundN(humanSurvDelta, 3),
+        avgSets: roundN(avgSets, 2),
+        humanSets: roundN(humanSets, 2),
+        avgBlowoutRate: roundN(avgBlowoutRate, 3),
+        humanBlowoutRate: roundN(humanBlowoutRate, 3),
+        avgSet1Evos: roundN(avgSet1Evos, 3),
+        humanSet1Evos: roundN(humanSet1Evos, 3),
       };
       avgTierLifts.push(avgLift);
       humTierLifts.push(humanLift);
@@ -871,6 +1019,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       humWinDeltas.push(humanWinDelta);
       avgSurvDeltas.push(avgSurvDelta);
       humSurvDeltas.push(humanSurvDelta);
+      avgSetsArr.push(avgSets);
+      humSetsArr.push(humanSets);
+      avgBlowoutsArr.push(avgBlowoutRate);
+      humBlowoutsArr.push(humanBlowoutRate);
+      avgSet1EvosArr.push(avgSet1Evos);
+      humSet1EvosArr.push(humanSet1Evos);
     }
 
     const avgBotLift = geoMean(avgTierLifts);
@@ -893,6 +1047,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       humanWinDelta: roundN(mean(humWinDeltas), 3),
       avgSurvDelta: roundN(mean(avgSurvDeltas), 3),
       humanSurvDelta: roundN(mean(humSurvDeltas), 3),
+      avgSets: roundN(mean(avgSetsArr), 2),
+      humanSets: roundN(mean(humSetsArr), 2),
+      avgBlowoutRate: roundN(mean(avgBlowoutsArr), 3),
+      humanBlowoutRate: roundN(mean(humBlowoutsArr), 3),
+      avgSet1Evos: roundN(mean(avgSet1EvosArr), 3),
+      humanSet1Evos: roundN(mean(humSet1EvosArr), 3),
       byTier,
     };
   });
@@ -926,6 +1086,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     const humWins: number[] = [];
     const avgSurvs: number[] = [];
     const humSurvs: number[] = [];
+    const avgSetsArr: number[] = [];
+    const humSetsArr: number[] = [];
+    const avgBlowoutsArr: number[] = [];
+    const humBlowoutsArr: number[] = [];
+    const avgSet1EvosArr: number[] = [];
+    const humSet1EvosArr: number[] = [];
 
     for (let ti = 0; ti < tiers.length; ti++) {
       const tier = tiers[ti];
@@ -964,6 +1130,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       const humanWinRate = mean(subHum.map(x => x.winRate));
       const avgSurvival = mean(subAvg.map(x => x.survivalRate));
       const humanSurvival = mean(subHum.map(x => x.survivalRate));
+      const avgSets = mean(subAvg.map(x => x.avgSets));
+      const humanSets = mean(subHum.map(x => x.avgSets));
+      const avgBlowoutRate = mean(subAvg.map(x => x.blowoutRate));
+      const humanBlowoutRate = mean(subHum.map(x => x.blowoutRate));
+      const avgSet1Evos = mean(subAvg.map(x => x.set1Evos));
+      const humanSet1Evos = mean(subHum.map(x => x.set1Evos));
 
       byTier[tier.id] = {
         avgScore: roundN(avgScore, 4),
@@ -972,6 +1144,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         humanWinRate: roundN(humanWinRate, 3),
         avgSurvival: roundN(avgSurvival, 3),
         humanSurvival: roundN(humanSurvival, 3),
+        avgSets: roundN(avgSets, 2),
+        humanSets: roundN(humanSets, 2),
+        avgBlowoutRate: roundN(avgBlowoutRate, 3),
+        humanBlowoutRate: roundN(humanBlowoutRate, 3),
+        avgSet1Evos: roundN(avgSet1Evos, 3),
+        humanSet1Evos: roundN(humanSet1Evos, 3),
       };
       avgScores.push(avgScore);
       humScores.push(humanScore);
@@ -979,6 +1157,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       humWins.push(humanWinRate);
       avgSurvs.push(avgSurvival);
       humSurvs.push(humanSurvival);
+      avgSetsArr.push(avgSets);
+      humSetsArr.push(humanSets);
+      avgBlowoutsArr.push(avgBlowoutRate);
+      humBlowoutsArr.push(humanBlowoutRate);
+      avgSet1EvosArr.push(avgSet1Evos);
+      humSet1EvosArr.push(humanSet1Evos);
     }
 
     const avgBotScore = geoMean(avgScores);
@@ -999,6 +1183,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       humanWinRate: roundN(mean(humWins), 3),
       avgSurvivalRate: roundN(mean(avgSurvs), 3),
       humanSurvivalRate: roundN(mean(humSurvs), 3),
+      avgSets: roundN(mean(avgSetsArr), 2),
+      humanSets: roundN(mean(humSetsArr), 2),
+      avgBlowoutRate: roundN(mean(avgBlowoutsArr), 3),
+      humanBlowoutRate: roundN(mean(humBlowoutsArr), 3),
+      avgSet1Evos: roundN(mean(avgSet1EvosArr), 3),
+      humanSet1Evos: roundN(mean(humSet1EvosArr), 3),
       byTier,
     };
   });
@@ -1029,9 +1219,11 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     { tier: tierById.get('T5')!, sub: tierById.get('T5')!.subEncounters[0], salt: 203 },
   ];
 
-  log(`[gauntlet] Running ${targetEvos.length} per-weapon evolutions across T3 (Boar A0), T4 (4-6 Viper), T5 (Spire A3 Boss A0)...`);
+  log(
+    `[gauntlet] Running ${targetEvos.length} per-weapon evolutions across ${evoTiers.map(e => `${e.tier.id}:${e.tier.benchmarkFighter}`).join(', ')}...`
+  );
 
-  // Cache `off` baselines per (tier, weaponId, bot) since all 3 variants of a weapon share the exact same `off` run!
+  // Cache `off` baselines per (tier, fighter, weaponId, bot) since all 3 variants of a weapon share the exact same `off` run!
   const evoOffCache = new Map<string, BatchAggregate>();
 
   const rawEvos = targetEvos.map(evo => {
@@ -1054,16 +1246,23 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     const humTrigsArr: number[] = [];
     const avgWinsArr: number[] = [];
     const humWinsArr: number[] = [];
+    const avgSetsArr: number[] = [];
+    const humSetsArr: number[] = [];
+    const avgBlowoutsArr: number[] = [];
+    const humBlowoutsArr: number[] = [];
+    const avgSet1EvosArr: number[] = [];
+    const humSet1EvosArr: number[] = [];
 
     for (const { tier, sub, salt } of evoTiers) {
       const runs = Math.max(1, tier.evoSeedsPerSub);
-      const skillNodes = getFighterSkillNodes('Orange Tabby', tier.fighterStars);
+      const fighter = tier.benchmarkFighter;
+      const skillNodes = getFighterSkillNodes(fighter, tier.fighterStars);
 
-      const offKeyAvg = `${tier.id}|${evo.weaponId}|avg`;
+      const offKeyAvg = `${tier.id}|${fighter}|${evo.weaponId}|avg`;
       let offAvg = evoOffCache.get(offKeyAvg);
       if (!offAvg) {
         offAvg = runSubEncounterBatch(sub, avgBot, runs, salt, {
-          fighter: 'Orange Tabby',
+          fighter,
           weapons: belt,
           skillNodes,
           unlockedWeaponEvolutions: offUnlocked,
@@ -1073,11 +1272,11 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         evoOffCache.set(offKeyAvg, offAvg);
       }
 
-      const offKeyHum = `${tier.id}|${evo.weaponId}|hum`;
+      const offKeyHum = `${tier.id}|${fighter}|${evo.weaponId}|hum`;
       let offHum = evoOffCache.get(offKeyHum);
       if (!offHum) {
         offHum = runSubEncounterBatch(sub, humanBot, runs, salt, {
-          fighter: 'Orange Tabby',
+          fighter,
           weapons: belt,
           skillNodes,
           unlockedWeaponEvolutions: offUnlocked,
@@ -1088,7 +1287,7 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       }
 
       const onAvg = runSubEncounterBatch(sub, avgBot, runs, salt, {
-        fighter: 'Orange Tabby',
+        fighter,
         weapons: belt,
         skillNodes,
         unlockedWeaponEvolutions: onUnlocked,
@@ -1096,7 +1295,7 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         extraEvoBonus: true,
       });
       const onHum = runSubEncounterBatch(sub, humanBot, runs, salt, {
-        fighter: 'Orange Tabby',
+        fighter,
         weapons: belt,
         skillNodes,
         unlockedWeaponEvolutions: onUnlocked,
@@ -1114,11 +1313,23 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         humanWinDelta: roundN(onHum.winRate - offHum.winRate, 3),
         avgSurvDelta: roundN(onAvg.survivalRate - offAvg.survivalRate, 3),
         humanSurvDelta: roundN(onHum.survivalRate - offHum.survivalRate, 3),
+        avgSets: roundN(onAvg.avgSets, 2),
+        humanSets: roundN(onHum.avgSets, 2),
+        avgBlowoutRate: roundN(onAvg.blowoutRate, 3),
+        humanBlowoutRate: roundN(onHum.blowoutRate, 3),
+        avgSet1Evos: roundN(onAvg.set1Evos, 3),
+        humanSet1Evos: roundN(onHum.set1Evos, 3),
       };
       avgTrigsArr.push(onAvg.weaponEvos[evo.weaponId] ?? 0);
       humTrigsArr.push(onHum.weaponEvos[evo.weaponId] ?? 0);
       avgWinsArr.push(onAvg.winRate - offAvg.winRate);
       humWinsArr.push(onHum.winRate - offHum.winRate);
+      avgSetsArr.push(onAvg.avgSets);
+      humSetsArr.push(onHum.avgSets);
+      avgBlowoutsArr.push(onAvg.blowoutRate);
+      humBlowoutsArr.push(onHum.blowoutRate);
+      avgSet1EvosArr.push(onAvg.set1Evos);
+      humSet1EvosArr.push(onHum.set1Evos);
     }
 
     const tierEntries = GAUNTLET_EVO_TIERS.map(t => byTier[t]).filter((x): x is TierCounterfactualResult => !!x);
@@ -1144,6 +1355,12 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       humanTriggersPerFight: roundN(mean(humTrigsArr), 2),
       avgWinDelta: roundN(mean(avgWinsArr), 3),
       humanWinDelta: roundN(mean(humWinsArr), 3),
+      avgSets: roundN(mean(avgSetsArr), 2),
+      humanSets: roundN(mean(humSetsArr), 2),
+      avgBlowoutRate: roundN(mean(avgBlowoutsArr), 3),
+      humanBlowoutRate: roundN(mean(humBlowoutsArr), 3),
+      avgSet1Evos: roundN(mean(avgSet1EvosArr), 3),
+      humanSet1Evos: roundN(mean(humSet1EvosArr), 3),
       byTier,
     };
   });
@@ -1216,6 +1433,8 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     id: t.id,
     name: t.name,
     mode: t.mode,
+    benchmarkFighter: t.benchmarkFighter,
+    baseBelt: [...t.baseBelt],
     encounters: t.subEncounters.map(sub => ({
       id: sub.id,
       enemy: sub.enemyName,
@@ -1271,18 +1490,27 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
   );
 
   out.push('## Gauntlet Encounters (Canonical Levels & Spire Overrides)', '');
-  row(['Tier', 'Encounter(s)', 'Mode', 'Gear', 'Slots', 'Fighter ★']);
-  row(['---', '---', '---', '---', '---', '---']);
+  row(['Tier', 'Encounter(s)', 'Mode', 'Bench Fighter', 'Base Belt', 'Gear', 'Slots', 'Fighter ★']);
+  row(['---', '---', '---', '---', '---', '---', '---', '---']);
   for (const t of report.tiers) {
     const encs = t.encounters.map(e => `${e.enemy} (${e.hp} HP${e.ascension !== undefined ? ` A${e.ascension}` : ''})`).join(', ');
-    row([`**${t.id}**`, encs, t.mode, `Lv${t.weaponLevel}${t.tuned ? ' tuned' : ''}`, `${t.beltSlots}`, `${t.fighterStars}★`]);
+    row([
+      `**${t.id}**`,
+      encs,
+      t.mode,
+      t.benchmarkFighter,
+      t.baseBelt.map(id => `\`${id}\``).join(', '),
+      `Lv${t.weaponLevel}${t.tuned ? ' tuned' : ''}`,
+      `${t.beltSlots}`,
+      `${t.fighterStars}★`,
+    ]);
   }
   out.push('');
 
   if (report.fighters.length > 0) {
     out.push('## Fighters (All 6 Tiers, Scaled Skill Trees → 160★ Endgame)', '');
-    row(['#', 'Fighter', 'Human 1.00×', 'Avg 1.00×', 'Spire 1.00×', 'Human/Avg', 'Hum Win%', 'Avg Win%', 'Hum Surv%']);
-    row(['---', '---', '---', '---', '---', '---', '---', '---', '---']);
+    row(['#', 'Fighter', 'Human 1.00×', 'Avg 1.00×', 'Spire 1.00×', 'Human/Avg', 'Hum Win%', 'Avg Win%', 'Hum Surv%', 'Hum Sets', 'Blowout%', 'Set1 Evos']);
+    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---']);
     report.fighters.forEach((f, idx) => {
       row([
         idx + 1,
@@ -1294,6 +1522,9 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
         `${Math.round(f.humanWinRate * 100)}%`,
         `${Math.round(f.avgWinRate * 100)}%`,
         `${Math.round(f.humanSurvivalRate * 100)}%`,
+        f.humanSets.toFixed(1),
+        `${Math.round(f.humanBlowoutRate * 100)}%`,
+        f.humanSet1Evos.toFixed(2),
       ]);
     });
     out.push('');
@@ -1301,8 +1532,8 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
 
   if (report.weapons.length > 0) {
     out.push(`## Weapons (${report.weapons.length} · Top ${top} & Bottom ${bottom} by Calibrated Human Gauntlet)`, '');
-    row(['#', 'Weapon', 'Role', 'Human 1.00×', 'Avg 1.00×', 'Spire 1.00×', 'Hum Lift', 'Avg Lift', 'Hum WinΔ', 'Hum SurvΔ']);
-    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---']);
+    row(['#', 'Weapon', 'Role', 'Human 1.00×', 'Avg 1.00×', 'Spire 1.00×', 'Hum Lift', 'Avg Lift', 'Hum WinΔ', 'Hum SurvΔ', 'Hum Sets', 'Blowout%', 'Set1 Evos']);
+    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---']);
     const head = report.weapons.slice(0, top);
     const tail = report.weapons.length > top ? report.weapons.slice(-Math.min(bottom, report.weapons.length - top)) : [];
     const show = [...head, ...tail];
@@ -1319,6 +1550,9 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
         `×${w.avgBotLift.toFixed(2)}`,
         fdelta(w.humanWinDelta),
         fdelta(w.humanSurvDelta),
+        w.humanSets.toFixed(1),
+        `${Math.round(w.humanBlowoutRate * 100)}%`,
+        w.humanSet1Evos.toFixed(2),
       ]);
     }
     out.push('');
@@ -1326,8 +1560,8 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
 
   if (report.evolutions.length > 0) {
     out.push(`## Per-Weapon Evolutions (${report.evolutions.length} · Top ${top} & Bottom ${bottom} on Live Bosses T3/T4/T5)`, '');
-    row(['#', 'Evolution', 'Weapon (Slot)', 'Trigger', 'Human 1.00×', 'Avg 1.00×', 'Spire 1.00×', 'Hum Lift', 'Avg Lift', 'Hum WinΔ', 'Trigs']);
-    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---']);
+    row(['#', 'Evolution', 'Weapon (Slot)', 'Trigger', 'Human 1.00×', 'Avg 1.00×', 'Spire 1.00×', 'Hum Lift', 'Avg Lift', 'Hum WinΔ', 'Trigs', 'Hum Sets', 'Blowout%', 'Set1 Evos']);
+    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---', '---']);
     const head = report.evolutions.slice(0, top);
     const tail = report.evolutions.length > top ? report.evolutions.slice(-Math.min(bottom, report.evolutions.length - top)) : [];
     for (const e of [...head, ...tail]) {
@@ -1344,6 +1578,9 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
         `×${e.avgBotLift.toFixed(2)}`,
         fdelta(e.humanWinDelta),
         e.humanTriggersPerFight.toFixed(1),
+        e.humanSets.toFixed(1),
+        `${Math.round(e.humanBlowoutRate * 100)}%`,
+        e.humanSet1Evos.toFixed(2),
       ]);
     }
     out.push('');

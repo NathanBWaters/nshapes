@@ -108,6 +108,10 @@ export interface RedTeamShellResult {
   avgSet1Evos: number;
   /** Max evolutions ignited through Set 1 across seeded runs. */
   maxSet1Evos: number;
+  /** Mean evolutions ignited through Set 2 (Turn 0..Set 2 + Set-2 burn cascade). */
+  avgSet2Evos: number;
+  /** Max evolutions ignited through Set 2 across seeded runs. */
+  maxSet2Evos: number;
   /** Mean total per-weapon evolutions ignited over the whole fight. */
   avgTotalEvos: number;
   /** Mean remaining clock share at fight end (0..1; 0 on untimed fights). */
@@ -164,6 +168,7 @@ export interface SearchRunawayResult {
 export type RedTeamViolationRule =
   | 'set0_evo_spike'
   | 'set1_evo_spike'
+  | 'set2_evo_spike'
   | 'starfall_blowout_avg_sets'
   | 'starfall_blowout_min_sets'
   | 'starfall_blowout_clock'
@@ -233,13 +238,43 @@ export const FIVE_TRAIT_ATTRIBUTES: readonly AttributeName[] = [
   'background',
 ];
 
+/** All World 2–5 Campaign Bosses included in the Starfall +2 blowout sweep. */
+export const CAMPAIGN_BOSS_SWEEP_LEVELS = ['2-10', '3-10', '4-11', '5-5'] as const;
+
+/** All World 2–3 Fighter Trials included in the Starfall +2 blowout sweep. */
+export const CAMPAIGN_TRIAL_SWEEP_LEVELS = ['2-5C', '2-8B', '2-9P', '3-5P'] as const;
+
+/** Full Campaign Boss & Trial Starfall +2 sweep in campaign progression order. */
+export const CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS = [
+  '2-5C',
+  '2-8B',
+  '2-9P',
+  '2-10',
+  '3-5P',
+  '3-10',
+  '4-11',
+  '5-5',
+] as const;
+
 export const RED_TEAM_GUARDRAILS = {
   /** Zero evolutions may auto-ignite at Turn 0 (before Set 1 is matched). */
   maxSet0Evos: 0,
-  /** No shell may ignite >= 3 evolutions on Set 1 (catches Turn-1 evo cascades). */
-  maxSet1Evos: 2,
-  /** Mean Set-1 evolutions across seeded runs must stay under 2.0. */
-  maxAvgSet1Evos: 1.8,
+  /**
+   * With `MIN_EVOLUTION_TARGET = 3`, no shell may trigger multi-evolution spikes on Set 1
+   * (zero on World 2–3; at most 1 on Lv4+ tuned synchronous burn cascades like Cinder Trail).
+   */
+  maxSet1Evos: 1,
+  /** Mean Set-1 evolutions across seeded runs must stay <= 1.0. */
+  maxAvgSet1Evos: 1.0,
+  /**
+   * Through Set 2, evolutions remain bounded (`<= 2` on standard 3-trait/Surge campaign levels,
+   * `<= 3` hard cap including 5-trait stress boards; never a 4-evo Turn-2 cascade).
+   */
+  maxSet2Evos: 3,
+  /** Standard campaign (3-trait / Shading Surge) cap on Set-2 evolutions. */
+  maxCampaignSet2Evos: 2,
+  /** Mean Set-2 evolutions across seeded runs must stay <= 2.2. */
+  maxAvgSet2Evos: 2.2,
   /**
    * Minimum average Sets-to-Kill on a Starfall Wager (+2, +50% foe HP) encounter
    * when the shell achieves >= 50% KO rate.
@@ -247,20 +282,20 @@ export const RED_TEAM_GUARDRAILS = {
   minStarfallAvgSets: 4.5,
   /**
    * Minimum single-seed Sets-to-Kill on a Starfall Wager (+2) encounter:
-   * deleting a +50% HP trial/boss in <= 2 Sets is a severe blowout.
+   * deleting a +50% HP trial/boss in < 4 Sets (1–3 Sets) is a blowout.
    */
-  minStarfallMinSets: 3,
+  minStarfallMinSets: 4,
   /**
    * Blowout clock ceiling: winning Starfall +2 in under 25% of the allotted active clock
-   * with > 85% clock remaining and < 5.0 Sets signals an uninteractive insta-delete
-   * (without falsely penalizing Freeze / +time sustain builds that fight 5+ Sets while
-   * pausing `elapsedMs` and preserving the clock).
+   * with > 85% clock remaining and < 4.75 Sets signals an uninteractive insta-delete
+   * (without falsely penalizing Freeze / +time sustain builds like Penguin on 2-8B/2-9P
+   * that fight ~5 Sets while pausing `elapsedMs` and preserving the clock).
    */
   maxStarfallBlowoutTimeLeftShare: 0.85,
   /** Maximum elapsed-to-timer ratio paired with `maxStarfallBlowoutTimeLeftShare`. */
   maxStarfallBlowoutElapsedShare: 0.25,
   /** Blowout average Set threshold paired with `maxStarfallBlowoutTimeLeftShare`. */
-  blowoutClockSetsCeiling: 5.0,
+  blowoutClockSetsCeiling: 4.75,
   /** Minimum KO win rate required before flagging an encounter as a blowout. */
   blowoutMinWinRate: 0.5,
   /**
@@ -618,12 +653,22 @@ export const buildRedTeamSave = (
 
 // ─── Log Inspection Helpers ──────────────────────────────────────────────────
 
-/** Count Turn-0 (pre-Set-1) and Set-1 (through 1st Set + immediate burn cascade) evolution ignitions. */
-const countEarlyEvolutionIgnitions = (state: RunState): { set0Evos: number; set1Evos: number } => {
+/** Count Turn-0 (pre-Set-1), Set-1, and Set-2 cumulative evolution ignitions (including immediate synchronous burn cascades). */
+const countEarlyEvolutionIgnitions = (
+  state: RunState
+): { set0Evos: number; set1Evos: number; set2Evos: number } => {
   const log = state.log;
-  const firstSetIdx = log.findIndex(e => e.kind === 'set');
+  const setIndices: number[] = [];
+  for (let i = 0; i < log.length; i++) {
+    if (log[i].kind === 'set') {
+      setIndices.push(i);
+      if (setIndices.length >= 2) break;
+    }
+  }
+
   let set0Evos = 0;
   let set1Evos = 0;
+  let set2Evos = 0;
 
   const countEvoStarts = (lines: RunState['log'][number]['lines']): number => {
     let n = 0;
@@ -631,35 +676,65 @@ const countEarlyEvolutionIgnitions = (state: RunState): { set0Evos: number; set1
     return n;
   };
 
+  const firstSetIdx = setIndices[0] ?? -1;
   if (firstSetIdx === -1) {
     for (const e of log) {
       const c = countEvoStarts(e.lines);
       set0Evos += c;
       set1Evos += c;
+      set2Evos += c;
     }
-    return { set0Evos, set1Evos };
+    return { set0Evos, set1Evos, set2Evos };
   }
 
   for (let i = 0; i < firstSetIdx; i++) {
     const c = countEvoStarts(log[i].lines);
     set0Evos += c;
     set1Evos += c;
+    set2Evos += c;
   }
 
   const firstSet = log[firstSetIdx];
-  set1Evos += countEvoStarts(firstSet.lines);
+  const firstSetCount = countEvoStarts(firstSet.lines);
+  set1Evos += firstSetCount;
+  set2Evos += firstSetCount;
 
   // Include immediate synchronous burn cascades resolved on the exact same timestamp as Set 1.
-  for (let i = firstSetIdx + 1; i < log.length; i++) {
-    const e = log[i];
+  let afterSet1Idx = firstSetIdx + 1;
+  for (; afterSet1Idx < log.length; afterSet1Idx++) {
+    const e = log[afterSet1Idx];
     if (e.kind === 'burn' && e.t === firstSet.t) {
-      set1Evos += countEvoStarts(e.lines);
+      const c = countEvoStarts(e.lines);
+      set1Evos += c;
+      set2Evos += c;
     } else {
       break;
     }
   }
 
-  return { set0Evos, set1Evos };
+  const secondSetIdx = setIndices[1] ?? -1;
+  if (secondSetIdx === -1) {
+    for (let i = afterSet1Idx; i < log.length; i++) {
+      set2Evos += countEvoStarts(log[i].lines);
+    }
+    return { set0Evos, set1Evos, set2Evos };
+  }
+
+  for (let i = afterSet1Idx; i <= secondSetIdx; i++) {
+    set2Evos += countEvoStarts(log[i].lines);
+  }
+
+  const secondSet = log[secondSetIdx];
+  for (let i = secondSetIdx + 1; i < log.length; i++) {
+    const e = log[i];
+    if (e.kind === 'burn' && e.t === secondSet.t) {
+      set2Evos += countEvoStarts(e.lines);
+    } else {
+      break;
+    }
+  }
+
+  return { set0Evos, set1Evos, set2Evos };
 };
 
 /** Determine whether a shell's result constitutes a blowout under RED_TEAM_GUARDRAILS. */
@@ -726,6 +801,8 @@ export const runRedTeamShell = (
   let maxSet0Evos = 0;
   let set1EvoSum = 0;
   let maxSet1Evos = 0;
+  let set2EvoSum = 0;
+  let maxSet2Evos = 0;
   let totalEvoSum = 0;
   let timeLeftShareSum = 0;
 
@@ -746,11 +823,13 @@ export const runRedTeamShell = (
     peakBaseSum += s.fightMetrics?.maxBaseDamage ?? 0;
     totalEvoSum += s.evolutionsTriggered;
 
-    const { set0Evos, set1Evos } = countEarlyEvolutionIgnitions(s);
+    const { set0Evos, set1Evos, set2Evos } = countEarlyEvolutionIgnitions(s);
     set0EvoSum += set0Evos;
     if (set0Evos > maxSet0Evos) maxSet0Evos = set0Evos;
     set1EvoSum += set1Evos;
     if (set1Evos > maxSet1Evos) maxSet1Evos = set1Evos;
+    set2EvoSum += set2Evos;
+    if (set2Evos > maxSet2Evos) maxSet2Evos = set2Evos;
 
     if (typeof level.rules.timer === 'number' && level.rules.timer > 0) {
       timeLeftShareSum += clamp((s.timeLeft ?? 0) / level.rules.timer, 0, 1);
@@ -776,6 +855,7 @@ export const runRedTeamShell = (
   const meanBaseDamageShare = setDmgTotal > 0 ? baseDmgTotal / setDmgTotal : 1;
   const avgSet0Evos = set0EvoSum / runs;
   const avgSet1Evos = set1EvoSum / runs;
+  const avgSet2Evos = set2EvoSum / runs;
   const avgTotalEvos = totalEvoSum / runs;
   const avgTimeLeftShare = timeLeftShareSum / runs;
   const avgElapsedShare =
@@ -811,6 +891,8 @@ export const runRedTeamShell = (
     maxSet0Evos,
     avgSet1Evos: roundN(avgSet1Evos, 2),
     maxSet1Evos,
+    avgSet2Evos: roundN(avgSet2Evos, 2),
+    maxSet2Evos,
     avgTotalEvos: roundN(avgTotalEvos, 2),
     avgTimeLeftShare: roundN(avgTimeLeftShare, 3),
     avgElapsedShare: roundN(avgElapsedShare, 3),
@@ -1078,6 +1160,22 @@ export const checkRedTeamGuardrails = (r: RedTeamShellResult): RedTeamViolation[
     });
   }
 
+  const set2Cap = r.traits <= 3 ? RED_TEAM_GUARDRAILS.maxCampaignSet2Evos : RED_TEAM_GUARDRAILS.maxSet2Evos;
+  if (r.maxSet2Evos > set2Cap || r.avgSet2Evos > RED_TEAM_GUARDRAILS.maxAvgSet2Evos) {
+    const spikeByMax = r.maxSet2Evos > set2Cap;
+    violations.push({
+      rule: 'set2_evo_spike',
+      severity: 'error',
+      shellId: r.shellId,
+      fighter: r.fighter,
+      levelId: r.levelId,
+      cauldronWager: r.cauldronWager,
+      actual: spikeByMax ? r.maxSet2Evos : r.avgSet2Evos,
+      threshold: spikeByMax ? set2Cap : RED_TEAM_GUARDRAILS.maxAvgSet2Evos,
+      message: `${r.shellId} on ${r.levelId} (+${r.cauldronWager}) spiked Set-2 evos: max=${r.maxSet2Evos} (cap ${set2Cap}), avg=${r.avgSet2Evos} (cap ${RED_TEAM_GUARDRAILS.maxAvgSet2Evos})`,
+    });
+  }
+
   if (r.cauldronWager >= 2 && r.winRate >= RED_TEAM_GUARDRAILS.blowoutMinWinRate) {
     if (r.avgSets < RED_TEAM_GUARDRAILS.minStarfallAvgSets) {
       violations.push({
@@ -1154,7 +1252,7 @@ export const formatRedTeamSummaryTable = (entries: readonly RedTeamAuditEntry[])
     '3★%'.padStart(5),
     'Sets(min)'.padStart(10),
     'Sec'.padStart(6),
-    'S0/S1(max)'.padStart(11),
+    'S0/S1/S2'.padStart(9),
     'Evos'.padStart(5),
     'Base%'.padStart(6),
     'Clk%'.padStart(5),
@@ -1178,7 +1276,7 @@ export const formatRedTeamSummaryTable = (entries: readonly RedTeamAuditEntry[])
       `${Math.round(r.star3Rate * 100)}%`.padStart(5),
       `${r.avgSets.toFixed(1)}(${r.minSets})`.padStart(10),
       r.avgElapsedSec.toFixed(1).padStart(6),
-      `${r.maxSet0Evos}/${r.avgSet1Evos.toFixed(1)}(${r.maxSet1Evos})`.padStart(11),
+      `${r.maxSet0Evos}/${r.maxSet1Evos}/${r.maxSet2Evos}`.padStart(9),
       r.avgTotalEvos.toFixed(1).padStart(5),
       `${Math.round(r.meanBaseDamageShare * 100)}%`.padStart(6),
       `${Math.round(r.avgTimeLeftShare * 100)}%`.padStart(5),
@@ -1186,6 +1284,40 @@ export const formatRedTeamSummaryTable = (entries: readonly RedTeamAuditEntry[])
     ].join(' | ');
   });
   return [header, sep, ...rows].join('\n');
+};
+
+/**
+ * Build the full Campaign Boss & Trial Starfall +2 blowout sweep matrix covering all
+ * World 2–5 Bosses (`2-10`, `3-10`, `4-11`, `5-5`), World 2–3 Fighter Trials
+ * (`2-5C`, `2-8B`, `2-9P`, `3-5P`), and optionally a 5-trait endgame stress case (`4-11(5T)`).
+ */
+export const buildCampaignBossTrialSweepCases = (opts: {
+  shells?: readonly RedTeamShell[];
+  cauldronWager?: CauldronWagerTier;
+  includeFiveTrait?: boolean;
+} = {}): RedTeamAuditCase[] => {
+  const shells = opts.shells ?? ARCHETYPE_SHELLS;
+  const cauldronWager: CauldronWagerTier = opts.cauldronWager ?? 2;
+  const baseCases: RedTeamAuditCase[] = shells.flatMap(shell =>
+    CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS.map(levelId => ({
+      shellId: shell.id,
+      levelId,
+      cauldronWager,
+    }))
+  );
+  if (!opts.includeFiveTrait) return baseCases;
+  return [
+    ...baseCases,
+    ...shells.map(shell => ({
+      shellId: shell.id,
+      levelId: '4-11',
+      cauldronWager,
+      attributes: FIVE_TRAIT_ATTRIBUTES,
+      boardSize: 18,
+      shadingSurge: false,
+      label: '4-11(5T)',
+    })),
+  ];
 };
 
 /**
@@ -1197,7 +1329,7 @@ export const auditRedTeam = (opts: RedTeamAuditOptions = {}): RedTeamAuditReport
   const shellMap = new Map(shells.map(s => [s.id, s]));
   const runs = opts.runs ?? 6;
   const defaultWager: CauldronWagerTier = opts.cauldronWager ?? 2;
-  const defaultLevels = opts.levels ?? ['2-9P', '2-10', '3-10', '4-11'];
+  const defaultLevels = opts.levels ?? CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS;
 
   const cases: RedTeamAuditCase[] =
     opts.cases !== undefined

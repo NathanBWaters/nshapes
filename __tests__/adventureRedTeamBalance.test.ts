@@ -2,21 +2,30 @@
  * Red-Team / Archetype Synergy Balance Stress Suite.
  *
  * Stress-tests deliberate cross-layer builds (Fighter skill tree + 4-weapon Synergy
- * belt + 4 equipped evolutions) across ALL 6 fighters on both 3-trait (2-9P, 2-10, 3-10)
- * and 4/5-trait (4-11 Shading Surge & 5-trait endgame) encounters with Starfall Wager +2.
+ * belt + 4 equipped evolutions) across ALL 6 fighters on:
+ *   - All World 2–5 Bosses (`2-10`, `3-10`, `4-11`, `5-5`)
+ *   - All World 2–3 Fighter Trials (`2-5C`, `2-8B`, `2-9P`, `3-5P`)
+ *   - 5-trait endgame board (`4-11(5T)`)
+ * all under Starfall Wager +2 (+50% foe HP, faster parry wind-up).
  *
  * Enforces hard guardrails against:
- *   - Turn-0 evolution auto-ignition (before Set 1)
- *   - Turn-1 multi-evolution spikes (>= 3 evolutions ignited on Set 1)
- *   - Starfall Wager (+2) boss/trial blowouts (< 4.5 avg Sets or < 3 min Sets)
+ *   - Turn-0 evolution auto-ignition (`maxSet0Evos === 0`)
+ *   - Turn-1 evolution spikes (post-`MIN_EVOLUTION_TARGET = 3`: `maxSet1Evos === 0` across
+ *     all World 2–3 Bosses & Trials and all non-burn-cascade shells; `<= 1` global cap)
+ *   - Turn-2 evolution cascades (`maxSet2Evos <= 2` on campaign bosses/trials, `<= 3` on 5T)
+ *   - Starfall Wager (+2) boss/trial blowouts (`< 4.5` avg Sets or `< 4` min Sets)
  *
  * Set RED_TEAM_REPORT=1 to print the full formatted ASCII audit table.
  */
 import {
   ARCHETYPE_SHELLS,
+  CAMPAIGN_BOSS_SWEEP_LEVELS,
+  CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS,
+  CAMPAIGN_TRIAL_SWEEP_LEVELS,
   FIVE_TRAIT_ATTRIBUTES,
   RED_TEAM_GUARDRAILS,
   auditRedTeam,
+  buildCampaignBossTrialSweepCases,
   buildRedTeamLevel,
   getRedTeamShell,
   resolveAffordableSkillNodes,
@@ -31,8 +40,8 @@ import { resolveParrySpec } from '@/adventure/data/parry';
 import { getCauldronWager } from '@/adventure/data/relief';
 import { levelsBefore } from '@/adventure/engine/botBuilds';
 
-const AUDIT_RUNS = 6;
-const TARGET_LEVELS = ['2-9P', '2-10', '3-10', '4-11'] as const;
+const AUDIT_RUNS = 5;
+const WORLD_2_3_LEVELS = new Set<string>(['2-5C', '2-8B', '2-9P', '2-10', '3-5P', '3-10']);
 
 describe('Red-Team archetype shells — data integrity & progression', () => {
   it('covers all 6 fighters with unique, valid synergy shells', () => {
@@ -167,28 +176,12 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall
   });
 });
 
-describe('Hard Red-Team balance guardrails (Starfall Wager +2, 3-trait & 4/5-trait boards)', () => {
+describe('Hard Red-Team balance guardrails (Campaign Boss & Trial Starfall +2 Blowout Sweep + 5-trait endgame)', () => {
   let report: RedTeamAuditReport;
+  const CASES_PER_SHELL = CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS.length + 1;
 
   beforeAll(() => {
-    const cases = [
-      ...ARCHETYPE_SHELLS.flatMap(shell =>
-        TARGET_LEVELS.map(levelId => ({
-          shellId: shell.id,
-          levelId,
-          cauldronWager: 2 as const,
-        }))
-      ),
-      ...ARCHETYPE_SHELLS.map(shell => ({
-        shellId: shell.id,
-        levelId: '4-11',
-        cauldronWager: 2 as const,
-        attributes: FIVE_TRAIT_ATTRIBUTES,
-        boardSize: 18,
-        shadingSurge: false,
-        label: '4-11(5T)',
-      })),
-    ];
+    const cases = buildCampaignBossTrialSweepCases({ cauldronWager: 2, includeFiveTrait: true });
     report = auditRedTeam({ cases, runs: AUDIT_RUNS });
   });
 
@@ -198,32 +191,86 @@ describe('Hard Red-Team balance guardrails (Starfall Wager +2, 3-trait & 4/5-tra
     }
   });
 
-  it('produces a structured summary table covering all 6 fighters across 3-trait and 5-trait boards', () => {
-    expect(report.entries.length).toBe(ARCHETYPE_SHELLS.length * (TARGET_LEVELS.length + 1));
+  it('covers all 6 fighters across all World 2–5 Bosses (2-10, 3-10, 4-11, 5-5), World 2–3 Trials (2-5C, 2-8B, 2-9P, 3-5P), and 4-11(5T)', () => {
+    expect(CAMPAIGN_BOSS_SWEEP_LEVELS).toEqual(['2-10', '3-10', '4-11', '5-5']);
+    expect(CAMPAIGN_TRIAL_SWEEP_LEVELS).toEqual(['2-5C', '2-8B', '2-9P', '3-5P']);
+    expect(report.entries.length).toBe(ARCHETYPE_SHELLS.length * CASES_PER_SHELL);
     expect(report.summaryTable).toContain('penguin-prism-battery');
+    expect(report.summaryTable).toContain('5-5');
+    expect(report.summaryTable).toContain('2-5C');
+    expect(report.summaryTable).toContain('3-5P');
     expect(report.summaryTable).toContain('4-11(5T)');
+    expect(report.passed).toBe(true);
+  });
+
+  it('Campaign Boss & Trial Starfall +2 Blowout Sweep: zero < 4-Set blowouts, zero Turn-0 evos, zero W2-3 Set-1 evos, bounded Set-2 evos', () => {
+    const campaignEntries = report.entries.filter(e => e.label !== '4-11(5T)');
+    expect(campaignEntries.length).toBe(ARCHETYPE_SHELLS.length * CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS.length);
+
+    for (const entry of campaignEntries) {
+      const r = entry.result;
+      const errors = entry.violations.filter(v => v.severity === 'error');
+      expect({
+        shell: r.shellId,
+        level: entry.label,
+        avgSets: r.avgSets,
+        minSets: r.minSets,
+        s0: r.maxSet0Evos,
+        s1: r.maxSet1Evos,
+        s2: r.maxSet2Evos,
+        errors: errors.map(v => v.message),
+      }).toEqual({
+        shell: r.shellId,
+        level: entry.label,
+        avgSets: r.avgSets,
+        minSets: r.minSets,
+        s0: 0,
+        s1: expect.any(Number),
+        s2: expect.any(Number),
+        errors: [],
+      });
+
+      // Turn-0 / Turn-1 / Turn-2 evolution pacing under MIN_EVOLUTION_TARGET = 3
+      expect(r.maxSet0Evos).toBe(0);
+      if (WORLD_2_3_LEVELS.has(r.levelId) || r.shellId !== 'fox-speed-fire') {
+        expect(r.maxSet1Evos).toBe(0);
+      } else {
+        // Tuned Lv4+ Flint Spark + Amplifier Coil synchronous 4-card burn cascade may ignite Cinder Trail once
+        expect(r.maxSet1Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxSet1Evos);
+      }
+      expect(r.maxSet2Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxCampaignSet2Evos);
+      expect(r.avgSet2Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxAvgSet2Evos);
+
+      // No trivial < 4-Set blowout on any winning Boss or Trial run at Starfall +2
+      expect(r.isBlowout).toBe(false);
+      if (r.winRate >= RED_TEAM_GUARDRAILS.blowoutMinWinRate) {
+        expect(r.avgSets).toBeGreaterThanOrEqual(RED_TEAM_GUARDRAILS.minStarfallAvgSets);
+        expect(r.minSets).toBeGreaterThanOrEqual(RED_TEAM_GUARDRAILS.minStarfallMinSets);
+      }
+    }
   });
 
   it.each(['fox-speed-fire', 'panda-grudge-blast', 'axolotl-hint-oracle'])(
-    'non-charging shell %s satisfies all Turn-0/Turn-1 evo and Starfall +2 blowout guardrails',
+    'non-charging shell %s satisfies all Turn-0/1/2 evo and Starfall +2 blowout guardrails across bosses, trials, and 5-trait',
     shellId => {
       const entries = report.entries.filter(e => e.shell.id === shellId);
-      expect(entries.length).toBe(TARGET_LEVELS.length + 1);
+      expect(entries.length).toBe(CASES_PER_SHELL);
       for (const entry of entries) {
         const errors = entry.violations.filter(v => v.severity === 'error');
         expect({ shellId, level: entry.label, errors }).toEqual({ shellId, level: entry.label, errors: [] });
-        expect(entry.result.maxSet0Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxSet0Evos);
+        expect(entry.result.maxSet0Evos).toBe(0);
         expect(entry.result.maxSet1Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxSet1Evos);
+        expect(entry.result.maxSet2Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxSet2Evos);
         expect(entry.result.isBlowout).toBe(false);
       }
     }
   );
 
   it.each(['corgi-mega-board', 'tabby-heal-encore'])(
-    'external-charge-sensitive shell %s has zero Turn-0 auto-ignitions, < 3 Set-1 evos, and no Starfall +2 blowouts',
+    'external-charge-sensitive shell %s has zero Turn-0/1 auto-ignitions, bounded Set-2 evos, and no Starfall +2 blowouts',
     shellId => {
       const entries = report.entries.filter(e => e.shell.id === shellId);
-      expect(entries.length).toBe(TARGET_LEVELS.length + 1);
+      expect(entries.length).toBe(CASES_PER_SHELL);
       for (const entry of entries) {
         const errors = entry.violations.filter(v => v.severity === 'error');
         expect({
@@ -231,6 +278,7 @@ describe('Hard Red-Team balance guardrails (Starfall Wager +2, 3-trait & 4/5-tra
           level: entry.label,
           maxSet0Evos: entry.result.maxSet0Evos,
           maxSet1Evos: entry.result.maxSet1Evos,
+          maxSet2Evos: entry.result.maxSet2Evos,
           avgSets: entry.result.avgSets,
           minSets: entry.result.minSets,
           errors: errors.map(e => e.message),
@@ -238,24 +286,26 @@ describe('Hard Red-Team balance guardrails (Starfall Wager +2, 3-trait & 4/5-tra
           shellId,
           level: entry.label,
           maxSet0Evos: 0,
-          maxSet1Evos: expect.any(Number),
+          maxSet1Evos: 0,
+          maxSet2Evos: expect.any(Number),
           avgSets: entry.result.avgSets,
           minSets: entry.result.minSets,
           errors: [],
         });
-        expect(entry.result.maxSet1Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxSet1Evos);
+        expect(entry.result.maxSet2Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxCampaignSet2Evos);
         expect(entry.result.isBlowout).toBe(false);
       }
     }
   );
 
-  it('penguin-prism-battery has zero Turn-0 evos, < 3 Set-1 evos, and never blows out 2-9P Starfall +2', () => {
+  it('penguin-prism-battery has zero Turn-0/1/2 evos and never blows out 2-9P or any Boss/Trial on Starfall +2', () => {
     const entries = report.entries.filter(e => e.shell.id === 'penguin-prism-battery');
-    expect(entries.length).toBe(TARGET_LEVELS.length + 1);
+    expect(entries.length).toBe(CASES_PER_SHELL);
 
     const on29P = entries.find(e => e.result.levelId === '2-9P')!;
-    expect(on29P.result.maxSet1Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxSet1Evos);
-    expect(on29P.result.avgSet1Evos).toBeLessThanOrEqual(RED_TEAM_GUARDRAILS.maxAvgSet1Evos);
+    expect(on29P.result.maxSet0Evos).toBe(0);
+    expect(on29P.result.maxSet1Evos).toBe(0);
+    expect(on29P.result.maxSet2Evos).toBe(0);
     expect(on29P.result.avgSets).toBeGreaterThanOrEqual(RED_TEAM_GUARDRAILS.minStarfallAvgSets);
     expect(on29P.result.minSets).toBeGreaterThanOrEqual(RED_TEAM_GUARDRAILS.minStarfallMinSets);
     expect(on29P.result.isBlowout).toBe(false);
@@ -265,12 +315,14 @@ describe('Hard Red-Team balance guardrails (Starfall Wager +2, 3-trait & 4/5-tra
       expect({
         level: entry.label,
         maxSet1Evos: entry.result.maxSet1Evos,
+        maxSet2Evos: entry.result.maxSet2Evos,
         avgSets: entry.result.avgSets,
         minSets: entry.result.minSets,
         errors: errors.map(e => e.message),
       }).toEqual({
         level: entry.label,
-        maxSet1Evos: expect.any(Number),
+        maxSet1Evos: 0,
+        maxSet2Evos: 0,
         avgSets: entry.result.avgSets,
         minSets: entry.result.minSets,
         errors: [],
