@@ -9,6 +9,7 @@ import type { IconName } from '@/components/Icon';
 import type {
   AdventureSave,
   SynergyAttrId,
+  SynergyEdgeRole,
   SynergyRole,
   WeaponEvolutionDef,
   WeaponEvolutionPhase,
@@ -28,7 +29,7 @@ import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID, getWeaponSlotMilestone 
 import { unlockHint, weaponSlotMilestoneHint } from '../data/rewards';
 import { charmSlotsOf } from '../loadout';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
-import { SYNERGY_ATTR_META, SYNERGY_ROLE_META } from './synergyMeta';
+import { SYNERGY_ATTR_META, SYNERGY_EDGE_ROLE_META, SYNERGY_ROLE_META } from './synergyMeta';
 
 export interface SynergyTagVM {
   id: SynergyAttrId;
@@ -37,10 +38,24 @@ export interface SynergyTagVM {
   color: string;
   paleBg: string;
   role: SynergyRole;
-  glyph: '▲' | '◆' | '★';
+  edgeRole: SynergyEdgeRole;
+  glyph: '▲' | '◆' | '⇄' | '★';
   roleLabel: string;
+  shortRoleLabel: string;
   hookText: string;
   beltMatch: boolean;
+}
+
+export interface EvolutionSynergyEdgeVM {
+  id: SynergyAttrId;
+  label: string;
+  icon: IconName;
+  color: string;
+  paleBg: string;
+  edgeRole: SynergyEdgeRole;
+  glyph: '▲' | '◆' | '⇄';
+  roleLabel: string;
+  shortRoleLabel: string;
 }
 
 export interface SynergyHookLineVM {
@@ -76,9 +91,12 @@ export interface WeaponEvolutionVM {
   conditionShort: string;
   conditionFull: string;
   durationSec: number;
+  oneShot: boolean;
+  isWorkhorse: boolean;
   effectText: string;
   shortVerb: string;
   synergyTags: readonly SynergyAttrId[];
+  synergyEdges: readonly EvolutionSynergyEdgeVM[];
   unlockBountyId?: string;
   unlockBountyTitle?: string;
   unlockHintText: string | null;
@@ -105,6 +123,7 @@ export interface EvolutionLiveStateVM {
   conditionShort: string;
   conditionFull: string;
   effectText: string;
+  oneShot?: boolean;
   progress: number;
   target: number;
   almostReady: boolean;
@@ -118,8 +137,8 @@ export type HintSaveContext = Pick<AdventureSave, 'stars'> &
   Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory' | 'bountiesUnlocked'>>;
 
 /**
- * Build the 1–3 concise, deduplicated Synergy tag pills shown on `WeaponExplainer`.
- * Producers come first, then Amplifiers, then Consumers, matching the weapon's hooks.
+ * Build deduplicated 28-node Synergy Graph tag pills (`Enables` / `Payoff` / `Tradeoff`)
+ * shown on `WeaponExplainer`.
  */
 export const buildWeaponSynergyTags = (
   weaponId: string,
@@ -133,33 +152,89 @@ export const buildWeaponSynergyTags = (
     if (!hookByAttr.has(h.attr)) hookByAttr.set(h.attr, h.summary(level));
   }
 
-  const ordered: { attr: SynergyAttrId; role: SynergyRole }[] = [];
+  const antiSet = new Set<SynergyAttrId>(profile.anti ?? []);
+  const ordered: { attr: SynergyAttrId; edgeRole: SynergyEdgeRole }[] = [];
   const seen = new Set<SynergyAttrId>();
-  const push = (attr: SynergyAttrId, role: SynergyRole) => {
+  const push = (attr: SynergyAttrId, edgeRole: SynergyEdgeRole) => {
     if (seen.has(attr)) return;
     seen.add(attr);
-    ordered.push({ attr, role });
+    ordered.push({ attr, edgeRole });
   };
 
-  for (const a of profile.produces) push(a, 'producer');
-  for (const a of profile.amplifies ?? []) push(a, 'amplifier');
-  for (const a of profile.consumes) push(a, 'consumer');
-  for (const h of hooks) push(h.attr, h.role);
+  for (const a of profile.enables ?? profile.produces) {
+    if (!antiSet.has(a)) push(a, 'enabler');
+  }
+  for (const a of profile.payoffs ?? profile.consumes) {
+    if (!antiSet.has(a)) push(a, 'payoff');
+  }
+  for (const a of profile.anti ?? []) {
+    push(a, 'anti');
+  }
+  for (const a of profile.amplifies ?? []) {
+    push(a, 'payoff');
+  }
+  for (const h of hooks) {
+    push(h.attr, h.role === 'producer' ? 'enabler' : 'payoff');
+  }
 
-  return ordered.slice(0, 3).map(({ attr, role }) => {
+  return ordered.map(({ attr, edgeRole }) => {
     const meta = SYNERGY_ATTR_META[attr];
-    const roleMeta = SYNERGY_ROLE_META[role];
+    const edgeMeta = SYNERGY_EDGE_ROLE_META[edgeRole];
+    const legacyRole: SynergyRole = edgeRole === 'enabler' ? 'producer' : 'consumer';
     return {
       id: attr,
       label: meta.label,
       icon: meta.icon,
       color: meta.color,
       paleBg: meta.paleBg,
-      role,
-      glyph: roleMeta.glyph,
-      roleLabel: roleMeta.label,
-      hookText: hookByAttr.get(attr) ?? meta.description,
+      role: legacyRole,
+      edgeRole,
+      glyph: edgeMeta.glyph,
+      roleLabel: edgeMeta.label,
+      shortRoleLabel: edgeMeta.shortLabel,
+      hookText: hookByAttr.get(attr) ?? (edgeRole === 'anti' ? meta.antiDescription : meta.description),
       beltMatch: Boolean(beltSynergyIds?.has(attr)),
+    };
+  });
+};
+
+/** Build color-coded `Enables / Payoff / Tradeoff` synergy edge pills for a single evolution. */
+export const buildEvolutionSynergyEdges = (def: WeaponEvolutionDef): EvolutionSynergyEdgeVM[] => {
+  const antiSet = new Set<SynergyAttrId>(def.anti ?? []);
+  const ordered: { attr: SynergyAttrId; edgeRole: SynergyEdgeRole }[] = [];
+  const seen = new Set<SynergyAttrId>();
+  const push = (attr: SynergyAttrId, edgeRole: SynergyEdgeRole) => {
+    if (seen.has(attr) || !(attr in SYNERGY_ATTR_META)) return;
+    seen.add(attr);
+    ordered.push({ attr, edgeRole });
+  };
+
+  for (const a of def.enables ?? []) {
+    if (!antiSet.has(a)) push(a, 'enabler');
+  }
+  for (const a of def.payoffs ?? []) {
+    if (!antiSet.has(a)) push(a, 'payoff');
+  }
+  for (const a of def.anti ?? []) {
+    push(a, 'anti');
+  }
+  for (const a of def.synergyTags ?? []) {
+    push(a, 'payoff');
+  }
+
+  return ordered.map(({ attr, edgeRole }) => {
+    const meta = SYNERGY_ATTR_META[attr];
+    const edgeMeta = SYNERGY_EDGE_ROLE_META[edgeRole];
+    return {
+      id: attr,
+      label: meta.label,
+      icon: meta.icon,
+      color: meta.color,
+      paleBg: meta.paleBg,
+      edgeRole,
+      glyph: edgeMeta.glyph,
+      roleLabel: edgeMeta.label,
+      shortRoleLabel: edgeMeta.shortLabel,
     };
   });
 };
@@ -200,9 +275,11 @@ export const buildWeaponEvolutionVM = (
   }
 ): WeaponEvolutionVM => {
   const colorblind = Boolean(opts?.colorblind);
-  const labBonusMs = Math.max(0, opts?.labTier ?? 0) * EVOLUTION_CHASSIS.labDurationMsPerTier;
+  const labPerTierMs = EVOLUTION_CHASSIS?.labDurationMsPerTier ?? 2000;
+  const labBonusMs = Math.max(0, opts?.labTier ?? 0) * labPerTierMs;
   const bounty = bountyForEvolution(def.id);
   const hint = unlockHint({ kind: 'evolution', id: def.id }, opts?.save);
+  const synergyEdges = buildEvolutionSynergyEdges(def);
   return {
     id: def.id,
     weaponId: def.weaponId,
@@ -214,9 +291,12 @@ export const buildWeaponEvolutionVM = (
     conditionShort: evolutionConditionShort(def, colorblind),
     conditionFull: evolutionConditionText(def, colorblind),
     durationSec: Math.round((def.durationMs + labBonusMs) / 1000),
+    oneShot: Boolean(def.oneShot),
+    isWorkhorse: Boolean(def.isWorkhorse),
     effectText: def.tagline,
     shortVerb: evolutionShortVerb(def),
-    synergyTags: def.synergyTags,
+    synergyTags: synergyEdges.map(e => e.id),
+    synergyEdges,
     unlockBountyId: bounty?.id,
     unlockBountyTitle: bounty?.name,
     unlockHintText: hint,
@@ -291,6 +371,7 @@ export const buildEvolutionLiveState = (
     conditionShort: evolutionConditionShort(def, colorblind),
     conditionFull: evolutionConditionText(def, colorblind),
     effectText: def.tagline,
+    oneShot: Boolean(def.oneShot),
     progress: runtime.progress,
     target: Math.max(1, runtime.target),
     almostReady: runtime.almostReady,

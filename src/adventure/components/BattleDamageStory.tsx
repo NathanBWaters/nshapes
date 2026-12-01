@@ -103,6 +103,13 @@ const KIND_TAG: Record<DamageSourceKind, string> = {
   bonus: 'BONUS',
 };
 
+const isSlotPowerSource = (src: Pick<DamageSourceSummary, 'id' | 'name'>): boolean =>
+  src.id === 'set:slot_bonus' ||
+  src.id === 'bonus:slot_bonus' ||
+  src.id === 'bonus:slot_power' ||
+  src.id === 'bonus:board_power' ||
+  /board.?slot|slot\s*(power|bonus)/i.test(src.name);
+
 const niceAxisMax = (v: number): number => {
   if (v <= 5) return 5;
   const p = 10 ** Math.floor(Math.log10(v));
@@ -212,6 +219,8 @@ interface Props {
   defaultExpanded?: boolean;
   /** Optional compact top toggle slot (e.g. "Full Climb" vs "Final Fight" on SpireEndScreen) */
   headerRight?: React.ReactNode;
+  /** Optional permanent Board-Slot Power state snapshot (`run.slotBonus`) for breakdown callout */
+  slotBonus?: readonly number[];
   testID?: string;
 }
 
@@ -226,6 +235,7 @@ const BattleDamageStory: React.FC<Props> = ({
   muted = false,
   defaultExpanded = false,
   headerRight,
+  slotBonus,
   testID = 'battle-damage-story',
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -479,6 +489,10 @@ const BattleDamageStory: React.FC<Props> = ({
     selectedSource?.kind === 'weapon' && selectedSource.weaponId && weaponBuilds
       ? weaponBuilds[selectedSource.weaponId]
       : undefined;
+  const slotPowerSource = story.sources.find(isSlotPowerSource) ?? null;
+  const slotBonusTotal = (slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
+  const empoweredSlotCount = (slotBonus ?? []).filter(v => v > 0).length;
+  const showSlotPowerStrip = Boolean(slotPowerSource) || slotBonusTotal > 0;
 
   return (
     <View style={st.panel} testID={testID}>
@@ -694,19 +708,41 @@ const BattleDamageStory: React.FC<Props> = ({
           ))}
       </View>
 
+      {/* Permanent Board-Slot Power Breakdown Callout (clearly distinct from temporary Card Bonuses) */}
+      {showSlotPowerStrip && (
+        <View style={st.slotPowerStrip} testID={`${testID}-slot-power`}>
+          <View style={st.slotPowerIcon}>
+            <Icon name="lorc/anvil-impact" size={14} color="#78350F" noShadow />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={st.slotPowerTitle} numberOfLines={1}>
+              Permanent Board-Slot Power
+              {slotPowerSource ? ` · ${Math.round(slotPowerSource.totalDamage).toLocaleString()} damage` : ''}
+            </Text>
+            <Text style={st.slotPowerSub} numberOfLines={2}>
+              {slotBonusTotal > 0
+                ? `+${Math.round(slotBonusTotal)} permanent damage forged across ${empoweredSlotCount} board ${empoweredSlotCount === 1 ? 'slot' : 'slots'} (persists under new refills).`
+                : `Persisted on board sockets across card refills (${Math.max(1, Math.round((slotPowerSource?.share ?? 0) * 100))}% of fight damage).`}
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Brotato-Style Ranked Cumulative Weapon & Passive Leaderboard */}
       <View style={st.list} testID={`${testID}-rows`}>
         {visibleSources.map((src, idx) => {
           const isMvp = idx === 0 && story.sources.length > 1;
           const isSelected = selectedId === src.id;
           const pct = Math.max(1, Math.round(src.share * 100));
+          const isSlotPower = isSlotPowerSource(src);
           const evoDef = src.kind === 'evolution' && src.id.startsWith('evo:') ? getWeaponEvolution(src.id.slice(4)) : undefined;
           const ownerWeaponId = src.weaponId ?? evoDef?.weaponId;
           const weaponObj = ownerWeaponId ? getArmoryWeapon(ownerWeaponId, weaponBuilds) : undefined;
           const rowDisplayName =
             src.kind === 'evolution' && weaponObj ? `${weaponObj.name} · ${src.name}` : src.name;
-          const kindLabel =
-            src.id === 'bonus:holo'
+          const kindLabel = isSlotPower
+            ? 'SLOT POWER'
+            : src.id === 'bonus:holo'
               ? 'HOLO'
               : src.id === 'bonus:synergy' || src.id.startsWith('synergy:')
                 ? 'SYNERGY'
@@ -720,14 +756,16 @@ const BattleDamageStory: React.FC<Props> = ({
                 sfx('click');
                 setSelectedId(cur => (cur === src.id ? null : src.id));
               }}
-              style={[st.row, isSelected && st.rowSelected]}
+              style={[st.row, isSelected && st.rowSelected, isSlotPower && st.rowSlotPower]}
               accessibilityRole="button"
               accessibilityLabel={`${rowDisplayName}: ${Math.round(src.totalDamage)} damage, ${pct}% of total`}
             >
               {/* Left: Weapon Avatar or Color-Coded Icon Medallion */}
-              <View style={[st.iconBadge, { borderColor: src.color }]}>
+              <View style={[st.iconBadge, { borderColor: isSlotPower ? '#D97706' : src.color }]}>
                 {weaponObj ? (
                   <WeaponAvatar weapon={weaponObj} size={24} />
+                ) : isSlotPower ? (
+                  <Icon name="lorc/anvil-impact" size={16} color="#F59E0B" />
                 ) : (
                   <Icon name={src.icon} size={16} color={src.color} />
                 )}
@@ -736,7 +774,7 @@ const BattleDamageStory: React.FC<Props> = ({
               {/* Center: Name + Kind + MVP + GPU Brotato Bar */}
               <View style={st.rowCenter}>
                 <View style={st.rowLabelLine}>
-                  <View style={[st.dot, { backgroundColor: src.color }]} />
+                  <View style={[st.dot, { backgroundColor: isSlotPower ? '#D97706' : src.color }]} />
                   <Text style={st.rowName} numberOfLines={1}>
                     {rowDisplayName}
                   </Text>
@@ -746,9 +784,24 @@ const BattleDamageStory: React.FC<Props> = ({
                       <Text style={st.mvpText}>Top Hit</Text>
                     </Animated.View>
                   ) : (
-                    <View style={[st.kindPill, src.kind === 'evolution' && st.evoKindPill]}>
+                    <View
+                      style={[
+                        st.kindPill,
+                        src.kind === 'evolution' && st.evoKindPill,
+                        isSlotPower && st.slotPowerKindPill,
+                      ]}
+                    >
                       {src.kind === 'evolution' && <Icon name="lorc/crystal-shine" size={9} color="#6D28D9" />}
-                      <Text style={[st.kindText, src.kind === 'evolution' && st.evoKindText]}>{kindLabel}</Text>
+                      {isSlotPower && <Icon name="lorc/anvil-impact" size={9} color="#92400E" noShadow />}
+                      <Text
+                        style={[
+                          st.kindText,
+                          src.kind === 'evolution' && st.evoKindText,
+                          isSlotPower && st.slotPowerKindText,
+                        ]}
+                      >
+                        {kindLabel}
+                      </Text>
                     </View>
                   )}
                 </View>
@@ -1024,6 +1077,39 @@ const st = StyleSheet.create({
   list: {
     gap: 6,
   },
+  slotPowerStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  slotPowerIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#B45309',
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  slotPowerTitle: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#78350F',
+  },
+  slotPowerSub: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#92400E',
+    lineHeight: 14,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1035,6 +1121,10 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     minWidth: 0,
+  },
+  rowSlotPower: {
+    borderColor: '#D97706',
+    backgroundColor: '#FFFBEB',
   },
   rowSelected: {
     borderColor: INK,
@@ -1105,6 +1195,11 @@ const st = StyleSheet.create({
   evoKindPill: {
     backgroundColor: '#F3E8FF',
   },
+  slotPowerKindPill: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+  },
   kindText: {
     fontSize: 8.5,
     fontWeight: '900',
@@ -1113,6 +1208,9 @@ const st = StyleSheet.create({
   },
   evoKindText: {
     color: '#6D28D9',
+  },
+  slotPowerKindText: {
+    color: '#92400E',
   },
   barTrack: {
     height: 7,

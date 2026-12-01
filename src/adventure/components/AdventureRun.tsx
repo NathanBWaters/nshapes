@@ -456,6 +456,21 @@ const AdventureRun: React.FC<Props> = ({
   const [assistsUsed, setAssistsUsed] = useState(0);
   const assistShownThisMatchRef = useRef(false);
   const [eventBannerNote, setEventBannerNote] = useState<string | null>(null);
+  const [boardCue, setBoardCue] = useState<{
+    seq: number;
+    kind: 'board_wipe' | 'slot_empower' | 'shading_on' | 'shading_quenched';
+    label: string;
+  } | null>(null);
+  const boardCueSeqRef = useRef(0);
+  // Keep stage height monotonic during an attempt so shrinking 12 -> 9 -> 6 cards never jumps the HUD mid-fight
+  const [maxStageBoardRows, setMaxStageBoardRows] = useState(() => Math.max(1, Math.ceil(run.board.length / 3)));
+  useEffect(() => {
+    setMaxStageBoardRows(Math.max(1, Math.ceil(runRef.current.board.length / 3)));
+  }, [attemptKey]);
+  const liveBoardRowsForFloor = Math.max(1, Math.ceil(run.board.length / 3));
+  useEffect(() => {
+    setMaxStageBoardRows(prev => (liveBoardRowsForFloor > prev ? liveBoardRowsForFloor : prev));
+  }, [liveBoardRowsForFloor]);
   const anchors = useAnchors();
   const [tips, setTips] = useState<Tip[]>([]);
   const tip = tips[0] ?? null;
@@ -706,7 +721,7 @@ const AdventureRun: React.FC<Props> = ({
       setLethalLanded(true);
     }
 
-    const shakeKind = combatShakeKindOf(evType, tier);
+    const shakeKind = evType === 'board_wipe' ? 'large' : combatShakeKindOf(evType, tier);
     if (!beat.quiet && shakeKind) {
       triggerCombatShake(shakeKind, stageWidthRef.current);
     }
@@ -717,6 +732,13 @@ const AdventureRun: React.FC<Props> = ({
       conductor.triggerBlock();
     } else if (evType === 'hurt' || evType === 'foe_strike') {
       conductor.triggerReaction('pain', { emotion: 'pain_wince' });
+    } else if (
+      evType === 'slot_empower' ||
+      evType === 'shading_on' ||
+      evType === 'shading_quenched' ||
+      evType === 'board_wipe'
+    ) {
+      conductor.triggerPowerup();
     } else {
       switch (row.fighter) {
         case 'ecstatic': conductor.triggerReaction('ecstatic'); break;
@@ -832,6 +854,25 @@ const AdventureRun: React.FC<Props> = ({
     if (addedDamage > 0) pendingDamageRef.current += addedDamage;
     fx.play(nextScript);
     for (const e of fresh) {
+      if (
+        e.type === 'board_wipe' ||
+        e.type === 'slot_empower' ||
+        e.type === 'shading_on' ||
+        e.type === 'shading_quenched'
+      ) {
+        boardCueSeqRef.current += 1;
+        const seq = boardCueSeqRef.current;
+        const label =
+          e.type === 'board_wipe'
+            ? 'BOARD WIPE!'
+            : e.type === 'slot_empower'
+              ? e.text ?? 'SLOTS EMPOWERED!'
+              : e.type === 'shading_on'
+                ? 'SHADING ON!'
+                : 'SHADING QUENCHED!';
+        setBoardCue({ seq, kind: e.type, label });
+        later(() => setBoardCue(cur => (cur?.seq === seq ? null : cur)), 340);
+      }
       if (e.type === 'evolution_start') {
         const eid = evolutionIdOfEvent(e);
         if (eid) {
@@ -850,7 +891,9 @@ const AdventureRun: React.FC<Props> = ({
           pushTip({
             id: COACH_KEYS.evolution,
             title: `${evoDef?.name ?? 'Evolution'} awakened!`,
-            text: `For ${durSec} seconds: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Every Set also deals +${EVOLUTION_CHASSIS.setFlatDamage} base and +${EVOLUTION_CHASSIS.setAdditiveMult}× mult. Watch the gold timer bar on your weapon belt.`,
+            text: evoDef?.oneShot
+              ? `1-Shot Finisher: ${evoDef.tagline} Watch the gold bar on your weapon belt.`
+              : `For ${durSec} seconds: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Watch the gold timer bar on your weapon belt.`,
             icon: evoDef?.icon ?? 'lorc/crystal-shine',
             anchor: 'top',
             label: 'Evolution',
@@ -1844,19 +1887,21 @@ const AdventureRun: React.FC<Props> = ({
       ? stage.w
       : 375;
 
-  // The stage height is fixed for the fight so the board never jumps while playing.
+  // The stage height is fixed against shrink so shrinking 12 -> 9 -> 6 cards never jumps the HUD mid-fight.
   // [UI-13] Reserve generous >=72px card height on 5-6 row mobile portrait boards.
   const boardRows = Math.max(1, Math.ceil(run.board.length / 3));
-  const compactBoardRows = !isWide && boardRows >= 5;
+  const stageLayoutRows = Math.max(maxStageBoardRows, boardRows);
+  const compactBoardRows = !isWide && stageLayoutRows >= 5;
+  const isCompactGrid = run.board.length <= 9;
   const idealCardH = stage.w > 0 ? (Math.min(stage.w, 560) - 36) / 3 / 0.82 : 140;
   const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDamageHud ? 28 : 0) + (run.parry || run.surge ? 25 : 0);
   const stageH = isWide
     ? isShortLandscape
       ? Math.min(STAGE.wideH, Math.max(68, Math.round(stage.h * 0.195)))
       : STAGE.wideH
-    : boardRows >= 5
+    : stageLayoutRows >= 5
       ? (isShortPhone ? STAGE.minShort : STAGE.min)
-      : boardRows === 4
+      : stageLayoutRows === 4
         ? (isShortPhone ? 60 : STAGE.minMid)
         : stage.h > 0
           ? Math.round(
@@ -1864,7 +1909,7 @@ const AdventureRun: React.FC<Props> = ({
                 76,
                 Math.min(
                   effectiveLevel.id === '1-1' ? STAGE.maxGuide : STAGE.maxSparse,
-                  stage.h - insets.top - chromePx - boardRows * (idealCardH + 5)
+                  stage.h - insets.top - chromePx - stageLayoutRows * (idealCardH + 5)
                 )
               )
             )
@@ -1999,11 +2044,25 @@ const AdventureRun: React.FC<Props> = ({
     hasBeltDock &&
     run.weapons.length > 0 &&
     run.weapons.length <= 3;
+  const selfShadingActive = Boolean(run.shadingOverrideUntilMs && run.shadingOverrideUntilMs > run.elapsedMs);
+  const selfShadingSecs = selfShadingActive
+    ? Math.max(1, Math.ceil((run.shadingOverrideUntilMs! - run.elapsedMs) / 1000))
+    : 0;
+  const totalSlotBonus = useMemo(
+    () => (run.slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0),
+    [run.slotBonus]
+  );
+  const hasAnyNonPinataSticky = useMemo(
+    () => run.board.some(c => !c.bounty && (c.health ?? 1) > 1),
+    [run.board]
+  );
   const hasAnySynergyItems =
     purityLive ||
     Boolean(run.simplified) ||
     run.doubleNext > 0 ||
     run.nextSetMultiplier > 1 ||
+    selfShadingActive ||
+    totalSlotBonus > 0 ||
     hasTrickGearChips(gearMods);
   const hasSynergyChips = !inlineSynergyOnBelt && hasAnySynergyItems;
   // [UI-15] Protect mobile portrait thumb-zone during active Parry wind-ups or card selection
@@ -2043,9 +2102,19 @@ const AdventureRun: React.FC<Props> = ({
   const dualThreat = Boolean(run.parry && run.surge) && !isWide;
   const boardMaxWidth = isWide
     ? isShortLandscape
-      ? Math.min(640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
-      : Math.min(760, Math.max(480, Math.round((stage.h - 20) * 0.94)))
+      ? Math.min(boardRows <= 2 ? 480 : 640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
+      : Math.min(boardRows <= 2 ? 560 : 760, Math.max(460, Math.round((stage.h - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
     : undefined;
+  // Cap vertical stretch on 6-card (2×3) and 9-card (3×3) compact boards so cards stay balanced & centered with zero clipped hitboxes
+  const compactBoardMaxHeight = useMemo(() => {
+    if (!isCompactGrid || stage.w <= 0) return undefined;
+    const availW = isWide
+      ? Math.min(boardMaxWidth ?? 560, Math.max(260, stage.w - hudPanelW - 24))
+      : Math.min(stage.w - 8, 560);
+    const colW = Math.max(72, (availW - 20) / 3);
+    const aspect = boardRows <= 2 ? 1.32 : 1.38;
+    return Math.round(boardRows * (colW * aspect) + Math.max(0, boardRows - 1) * 5 + 10);
+  }, [isCompactGrid, stage.w, isWide, boardMaxWidth, hudPanelW, boardRows]);
   const handleSelectedCount = useCallback((c: number) => {
     setBoardSelectedCount(c);
     setSelectedCount(c);
@@ -2116,6 +2185,26 @@ const AdventureRun: React.FC<Props> = ({
         >
           <Text style={[st.purityChipText, { fontSize: scaleText(11, textScale) }]}>SET ×{run.nextSetMultiplier}</Text>
         </TouchableOpacity>
+      )}
+      {selfShadingActive && (
+        <View testID="run-shading-override-chip" style={st.shadingOverrideChip}>
+          <Icon name="lorc/layered-armor" size={11} color="#5B21B6" noShadow />
+          <Text style={[st.shadingOverrideText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
+            Shading ON · {selfShadingSecs}s
+          </Text>
+        </View>
+      )}
+      {totalSlotBonus > 0 && (
+        <View
+          testID="run-slot-power-chip"
+          style={st.slotPowerHudChip}
+          accessibilityLabel={`Permanent board slot power total plus ${Math.round(totalSlotBonus)}`}
+        >
+          <Icon name="lorc/anvil-impact" size={11} color="#92400E" noShadow />
+          <Text style={[st.slotPowerHudText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
+            Slots +{Math.round(totalSlotBonus)}
+          </Text>
+        </View>
       )}
       {run.simplified && (
         <TouchableOpacity
@@ -2742,7 +2831,7 @@ const AdventureRun: React.FC<Props> = ({
                       ? evoActive
                         ? Math.max(0, Math.min(1, evo.activeRemainingMs / Math.max(1, evo.activeDurationMs)))
                         : evoCooldown
-                          ? Math.max(0, Math.min(1, evo.cooldownRemainingMs / Math.max(1, EVOLUTION_CHASSIS.defaultCooldownMs)))
+                          ? Math.max(0, Math.min(1, evo.cooldownRemainingMs / Math.max(1, EVOLUTION_CHASSIS?.defaultCooldownMs ?? 3000)))
                           : Math.max(0, Math.min(1, evo.progress / Math.max(1, evo.target)))
                       : 0;
                     const evoUrgent = evoActive && evoSecs <= 5;
@@ -2831,16 +2920,28 @@ const AdventureRun: React.FC<Props> = ({
       {/* ── Board ───────────────────────────────────────── */}
       <View
         testID="run-board-wrap"
-        style={[st.boardWrap, isWide && st.boardWrapWide, isShortLandscape && st.boardWrapShortLandscape]}
+        style={[
+          st.boardWrap,
+          isWide && st.boardWrapWide,
+          isShortLandscape && st.boardWrapShortLandscape,
+          isCompactGrid && st.boardWrapCompact,
+        ]}
       >
         <View
           ref={anchors.ref('board')}
           collapsable={false}
-          style={[st.boardInner, !isWide && st.boardInnerPortraitClip, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, isDevBuild && devOverrides.layers.dimBoard && { opacity: 0.35 }]}
+          onLayout={anchors.measure}
+          style={[
+            st.boardInner,
+            !isWide && st.boardInnerPortraitClip,
+            boardMaxWidth ? { maxWidth: boardMaxWidth } : null,
+            compactBoardMaxHeight ? { maxHeight: compactBoardMaxHeight } : null,
+            isDevBuild && devOverrides.layers.dimBoard && { opacity: 0.35 },
+          ]}
         >
-          {/* Evolution pulse: a glow behind the cards, never a card border */}
+          {/* Evolution / Shading pulse: a glow behind the cards, never a card border */}
           {activeEvoCount > 0 && <EvolutionGlow active={playing && appActive} effects={effects} />}
-          {run.surge?.active && <SurgeGlow active={playing && appActive} effects={effects} />}
+          {(run.surge?.active || selfShadingActive) && <SurgeGlow active={playing && appActive} effects={effects} />}
           {run.frozenMs > 0 && (
             <View style={st.frozen} pointerEvents="none">
               <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" />
@@ -2884,6 +2985,26 @@ const AdventureRun: React.FC<Props> = ({
               disableSleepyIdle={practice || isFirstLevel}
             />
           </CardBoardProvider>
+          {/* Pixel-aligned non-interactive board socket & Sticky overlay (zero hitbox impact!) */}
+          {(totalSlotBonus > 0 || hasAnyNonPinataSticky) && (
+            <BoardSlotOverlay
+              board={run.board}
+              slotBonus={run.slotBonus}
+              rows={boardRows}
+              effects={effects}
+              reduced={reducedMotion}
+            />
+          )}
+          {/* Crisp <= 300 ms GPU-only flash for Board Wipe, Slot Empower, Shading ON / Quenched */}
+          {boardCue && (
+            <BoardCueFlash
+              key={boardCue.seq}
+              kind={boardCue.kind}
+              label={boardCue.label}
+              effects={effects}
+              reduced={reducedMotion}
+            />
+          )}
           {coopSession && Boolean(run.caged) && !ended && (
             <CoopCageOverlay
               visible={Boolean(run.caged)}
@@ -3500,6 +3621,171 @@ const PassiveChip: React.FC<{
   );
 };
 
+/** Riveted warm gold/amber Permanent Board-Slot Power badge that pops cleanly when empowered. */
+const SlotPowerBadge: React.FC<{
+  slotIndex: number;
+  bonus: number;
+  effects: boolean;
+  reduced: boolean;
+}> = ({ slotIndex, bonus, effects, reduced }) => {
+  const prevBonus = useRef(bonus);
+  const pop = useSharedValue(1);
+
+  useEffect(() => {
+    if (bonus > prevBonus.current && effects && !reduced) {
+      cancelAnimation(pop);
+      pop.value = withSequence(
+        withTiming(1.24, { duration: MS.feedback, easing: EASE.pop }),
+        withSpring(1, SPRING.snappy)
+      );
+    }
+    prevBonus.current = bonus;
+  }, [bonus, effects, reduced, pop]);
+
+  useEffect(() => () => cancelAnimation(pop), [pop]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.value }],
+  }));
+
+  return (
+    <Animated.View
+      testID={`slot-power-badge-${slotIndex}`}
+      pointerEvents="none"
+      accessibilityLabel={`Permanent slot power plus ${Math.round(bonus)}`}
+      style={[st.slotPowerBadge, animStyle]}
+    >
+      <Icon name="lorc/anvil-impact" size={9.5} color="#78350F" noShadow />
+      <Text style={st.slotPowerBadgeText}>+{Math.round(bonus)}</Text>
+    </Animated.View>
+  );
+};
+
+/**
+ * Pixel-aligned non-interactive grid layered inside `boardInner` (mirrors `GameBoard`'s
+ * exact `padding: 5, gap: 5`, `rows × 3` flex cells) to render:
+ *   1. Permanent Board-Slot Power (`slotBonus[idx] > 0`) gold socket frame + bottom-center anvil badge
+ *      — visually anchored to the board socket itself, distinct from temporary `card.charge` on the card face.
+ *   2. Non-Piñata Sticky Card (`!card.bounty && (card.health ?? 1) > 1`) tactile dashed border + hit-pip pill.
+ */
+const BoardSlotOverlay: React.FC<{
+  board: readonly Card[];
+  slotBonus?: readonly number[];
+  rows: number;
+  effects: boolean;
+  reduced: boolean;
+}> = ({ board, slotBonus, rows, effects, reduced }) => (
+  <View pointerEvents="none" style={st.slotOverlayGrid} testID="board-slot-overlay">
+    {Array.from({ length: rows }).map((_, rowIdx) => (
+      <View key={rowIdx} style={st.slotOverlayRow}>
+        {[0, 1, 2].map(colIdx => {
+          const slotIdx = rowIdx * 3 + colIdx;
+          const card = board[slotIdx];
+          const bonus = slotBonus?.[slotIdx] ?? 0;
+          const isSticky = Boolean(card && !card.bounty && (card.health ?? 1) > 1);
+          const hitsLeft = card?.health ?? 1;
+          return (
+            <View key={slotIdx} style={st.slotOverlayCell}>
+              {bonus > 0 && (
+                <>
+                  <View style={st.slotPowerSocketRim} testID={`slot-power-frame-${slotIdx}`} />
+                  <View style={st.slotPowerBadgeAnchor}>
+                    <SlotPowerBadge slotIndex={slotIdx} bonus={bonus} effects={effects} reduced={reduced} />
+                  </View>
+                </>
+              )}
+              {isSticky && (
+                <>
+                  <View style={st.stickyCardRim} testID={`slot-sticky-frame-${slotIdx}`} />
+                  <View style={st.stickyBadgeAnchor}>
+                    <View
+                      style={st.stickyBadge}
+                      testID={`slot-sticky-badge-${slotIdx}`}
+                      accessibilityLabel={`Sticky card, ${hitsLeft} hits remaining`}
+                    >
+                      <Icon name="delapouite/sticky-boot" size={9} color="#78350F" noShadow />
+                      <Text style={st.stickyBadgeText}>
+                        {hitsLeft <= 4 ? '●'.repeat(hitsLeft) : `${hitsLeft}×`}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+          );
+        })}
+      </View>
+    ))}
+  </View>
+);
+
+const BOARD_CUE_PALETTE = {
+  board_wipe: { bg: 'rgba(220, 38, 38, 0.24)', border: '#DC2626', pillBg: '#991B1B', icon: 'skoll/nuclear-bomb' as IconName },
+  slot_empower: { bg: 'rgba(245, 158, 11, 0.20)', border: '#D97706', pillBg: '#92400E', icon: 'lorc/anvil-impact' as IconName },
+  shading_on: { bg: 'rgba(124, 58, 237, 0.22)', border: '#7C3AED', pillBg: '#5B21B6', icon: 'lorc/layered-armor' as IconName },
+  shading_quenched: { bg: 'rgba(14, 165, 233, 0.20)', border: '#0284C7', pillBg: '#0369A1', icon: 'delapouite/sparkles' as IconName },
+} as const;
+
+/** Crisp <= 300 ms GPU-only one-shot overlay for Board Wipe, Slot Empower, and Shading transitions (zero FX_BUDGET drag). */
+const BoardCueFlash: React.FC<{
+  kind: 'board_wipe' | 'slot_empower' | 'shading_on' | 'shading_quenched';
+  label: string;
+  effects: boolean;
+  reduced: boolean;
+}> = ({ kind, label, effects, reduced }) => {
+  const palette = BOARD_CUE_PALETTE[kind];
+  const opacity = useSharedValue(effects && !reduced ? 0 : 0.9);
+  const scale = useSharedValue(effects && !reduced ? 0.92 : 1);
+
+  useEffect(() => {
+    if (!effects || reduced) {
+      opacity.value = withSequence(
+        withTiming(0.85, { duration: 40, easing: EASE.ui }),
+        withDelay(180, withTiming(0, { duration: 80, easing: EASE.exitSoft }))
+      );
+      scale.value = 1;
+      return () => {
+        cancelAnimation(opacity);
+        cancelAnimation(scale);
+      };
+    }
+    opacity.value = withSequence(
+      withTiming(1, { duration: 70, easing: EASE.enter }),
+      withDelay(110, withTiming(0, { duration: 120, easing: EASE.exitSoft }))
+    );
+    scale.value = withSequence(
+      withTiming(1.03, { duration: 90, easing: EASE.pop }),
+      withTiming(1, { duration: 190, easing: EASE.exitSoft })
+    );
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(scale);
+    };
+  }, [effects, reduced, opacity, scale]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      testID={`board-cue-${kind}`}
+      style={[
+        st.boardCueOverlay,
+        { backgroundColor: palette.bg, borderColor: palette.border },
+        animStyle,
+      ]}
+    >
+      <View style={[st.boardCuePill, { backgroundColor: palette.pillBg }]}>
+        <Icon name={palette.icon} size={13} color={COLORS.actionYellow} noShadow />
+        <Text style={st.boardCueText}>{label}</Text>
+      </View>
+    </Animated.View>
+  );
+};
+
 /** Soft pulsing glow behind the board while an evolution runs ([FX-14] gated on appActive, effects & reducedMotion). */
 const EvolutionGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, effects = true }) => {
   const appActive = useAppActive();
@@ -3917,6 +4203,10 @@ const st = StyleSheet.create({
   purityChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   purityChipHot: { backgroundColor: '#CCFBF1', borderColor: TONE.upside },
   purityChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
+  shadingOverrideChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: '#EDE9FE', borderRadius: 999, borderWidth: 1.5, borderColor: '#6D28D9', paddingHorizontal: 6.5, paddingVertical: 1.5 },
+  shadingOverrideText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95' },
+  slotPowerHudChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#B45309', paddingHorizontal: 6.5, paddingVertical: 1.5 },
+  slotPowerHudText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
   evoChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: TONE.comboPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.violet, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   evoChipReady: { backgroundColor: COLORS.actionYellow, borderColor: INK },
   evoChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
@@ -3959,8 +4249,23 @@ const st = StyleSheet.create({
   boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
   boardWrapWide: { padding: 12, alignItems: 'center', justifyContent: 'center' },
   boardWrapShortLandscape: { padding: 6 },
+  boardWrapCompact: { justifyContent: 'center', alignItems: 'center' },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
   boardInnerPortraitClip: { overflow: 'hidden' },
+  slotOverlayGrid: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, padding: 5, gap: 5, zIndex: 24 },
+  slotOverlayRow: { flex: 1, flexDirection: 'row', gap: 5, minHeight: 0 },
+  slotOverlayCell: { flex: 1, minWidth: 0, minHeight: 0, position: 'relative' },
+  slotPowerSocketRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 12, borderWidth: 2, borderColor: '#D97706', backgroundColor: 'rgba(245, 158, 11, 0.08)' },
+  slotPowerBadgeAnchor: { position: 'absolute', left: 0, right: 0, bottom: -3, alignItems: 'center' },
+  slotPowerBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#B45309', paddingHorizontal: 6, paddingVertical: 1 },
+  slotPowerBadgeText: { fontSize: 10, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
+  stickyCardRim: { position: 'absolute', left: 1, right: 1, top: 1, bottom: 1, borderRadius: 11, borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#B45309' },
+  stickyBadgeAnchor: { position: 'absolute', left: 0, right: 0, top: -4, alignItems: 'center' },
+  stickyBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#92400E', paddingHorizontal: 5.5, paddingVertical: 0.5 },
+  stickyBadgeText: { fontSize: 9, fontWeight: '900', color: '#78350F', letterSpacing: 0.5 },
+  boardCueOverlay: { position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', zIndex: 35 },
+  boardCuePill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 2, borderColor: INK, paddingHorizontal: 12, paddingVertical: 5 },
+  boardCueText: { fontSize: 12.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.8 },
   surgeBar: { flex: 1, minWidth: 0, minHeight: 22, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: TONE.surgePale, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 1, gap: 4 },
   surgeBarCompact: { flex: 1, paddingHorizontal: 6 },
   surgeBarSoon: { borderColor: TONE.surge },

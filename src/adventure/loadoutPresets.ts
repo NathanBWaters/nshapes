@@ -14,20 +14,38 @@ import {
   charmSlotsOf,
   fightCharms,
   filterAndSortArmory,
+  filterAndSortArmoryDetailed,
+  isSynergyGroupActive,
+  matchArmoryWeaponSynergies,
+  selectSynergyGroupAll,
+  toggleSynergyFilterGroup,
+  toggleSynergySubAttr,
+  type ArmoryFilterMatch,
   type ArmoryFilterOptions,
   type ArmoryQuickFilter,
   type ArmorySortMode,
   type AutoBuildResult,
+  type SynergyFilterToken,
+  type SynergyMatchMode,
 } from './loadout';
 import type { AdventureSave } from './types';
 
 export {
   autoBuildLoadout,
   filterAndSortArmory,
+  filterAndSortArmoryDetailed,
+  isSynergyGroupActive,
+  matchArmoryWeaponSynergies,
+  selectSynergyGroupAll,
+  toggleSynergyFilterGroup,
+  toggleSynergySubAttr,
+  type ArmoryFilterMatch,
   type ArmoryFilterOptions,
   type ArmoryQuickFilter,
   type ArmorySortMode,
   type AutoBuildResult,
+  type SynergyFilterToken,
+  type SynergyMatchMode,
 };
 
 export const PRESET_SLOT_COUNT = 3;

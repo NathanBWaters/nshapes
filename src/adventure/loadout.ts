@@ -11,6 +11,7 @@ import type {
   LevelDef,
   PassiveId,
   SynergyAttrId,
+  SynergyFilterGroupId,
 } from './types';
 import type { Modifiers } from './rules/types';
 import { MAIN_LEVELS, mainIndexOf } from './data/levels';
@@ -20,7 +21,13 @@ import { foeDisplay } from './data/foes';
 import { UPGRADES } from './data/upgrades';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon } from './data/armory';
+import { evolutionsForWeapon } from './data/evolutions';
 import { SYNERGY_ATTR_META, beltSynergyOverlap, weaponSynergyAttrs } from './data/synergy';
+import {
+  SYNERGY_FILTER_GROUP_MAP,
+  filterGroupForAttr,
+  matchWeaponToSynergyFilter,
+} from './ui/synergyMeta';
 import { weaponRole, type WeaponRole } from './data/weaponRoles';
 import { weaponBuilds, weaponLevel } from './weaponLevels';
 import { WHOLE_STATS } from './data/weaponStats';
@@ -437,25 +444,123 @@ export const autoBuildLoadout = (save: AdventureSave, level?: LevelDef | null): 
 
 export type ArmoryQuickFilter = 'all' | 'synergy' | 'hasEvo' | 'equipped' | 'lv2plus';
 export type ArmorySortMode = 'shelves' | 'synergy' | 'level' | 'az';
+export type SynergyFilterToken = SynergyFilterGroupId | SynergyAttrId;
+export type SynergyMatchMode = 'all' | 'any';
 
 export interface ArmoryFilterOptions {
   quick: ArmoryQuickFilter;
-  role: WeaponRole | 'all';
+  /** Legacy broad role filter kept optional for backwards compatibility */
+  role?: WeaponRole | 'all';
+  /** Multi-select Armory Synergy filter tokens (23 parent groups and/or 28 granular attrs) */
+  synergyFilters?: readonly SynergyFilterToken[];
+  /** `'all'` (default) spots bridges matching every selected filter; `'any'` matches union */
+  synergyMatchMode?: SynergyMatchMode;
   query: string;
   sort: ArmorySortMode;
 }
 
-/** Shared filter & sort pipeline for all 64 Armory weapons across Camp and LevelPreview. */
-export const filterAndSortArmory = (
+export interface ArmoryFilterMatch {
+  weapon: Weapon;
+  /** True when the base weapon itself satisfies the active synergy filter */
+  baseMatches: boolean;
+  /** Evolution IDs on this weapon that match the active synergy filter */
+  matchingEvoIds: string[];
+}
+
+/** True when a parent filter group (or any of its granular child nodes) is active in `selected`. */
+export const isSynergyGroupActive = (
+  selected: readonly SynergyFilterToken[],
+  groupId: SynergyFilterGroupId
+): boolean => {
+  if (selected.includes(groupId)) return true;
+  const group = SYNERGY_FILTER_GROUP_MAP[groupId];
+  return group ? group.attrs.some(a => selected.includes(a)) : false;
+};
+
+/** Toggle a top-level 23-chip Synergy filter group (collapsing child sub-chips when turned off). */
+export const toggleSynergyFilterGroup = (
+  selected: readonly SynergyFilterToken[],
+  groupId: SynergyFilterGroupId
+): SynergyFilterToken[] => {
+  const group = SYNERGY_FILTER_GROUP_MAP[groupId];
+  if (!group) return [...selected];
+  if (!group.expandable) {
+    return selected.includes(groupId)
+      ? selected.filter(t => t !== groupId)
+      : [...selected, groupId];
+  }
+  const childSet = new Set<SynergyFilterToken>(group.attrs);
+  if (isSynergyGroupActive(selected, groupId)) {
+    return selected.filter(t => t !== groupId && !childSet.has(t));
+  }
+  return [...selected, groupId];
+};
+
+/** Toggle a granular sub-chip (`color_orange`, `shape_bolt`, `number_diff`, …) inside an expandable group. */
+export const toggleSynergySubAttr = (
+  selected: readonly SynergyFilterToken[],
+  attr: SynergyAttrId
+): SynergyFilterToken[] => {
+  const parentGroup = filterGroupForAttr(attr);
+  if (selected.includes(attr)) {
+    return selected.filter(t => t !== attr);
+  }
+  const withoutParent = selected.filter(t => t !== parentGroup);
+  return [...withoutParent, attr];
+};
+
+/** Switch an expandable group back from specific child sub-chips to matching any child of that group. */
+export const selectSynergyGroupAll = (
+  selected: readonly SynergyFilterToken[],
+  groupId: SynergyFilterGroupId
+): SynergyFilterToken[] => {
+  const group = SYNERGY_FILTER_GROUP_MAP[groupId];
+  if (!group) return [...selected];
+  const childSet = new Set<SynergyFilterToken>(group.attrs);
+  const cleaned = selected.filter(t => t !== groupId && !childSet.has(t));
+  return [...cleaned, groupId];
+};
+
+/** Match a single weapon (base + its 3 evolutions) against multi-select Synergy filters (`all` or `any`). */
+export const matchArmoryWeaponSynergies = (
+  weaponId: string,
+  selectedFilters: readonly SynergyFilterToken[],
+  matchMode: SynergyMatchMode = 'all'
+): { matches: boolean; baseMatches: boolean; matchingEvoIds: string[] } => {
+  if (selectedFilters.length === 0) {
+    return { matches: true, baseMatches: true, matchingEvoIds: [] };
+  }
+  const weaponEvos = evolutionsForWeapon(weaponId);
+  if (matchMode === 'all' || selectedFilters.length === 1) {
+    return matchWeaponToSynergyFilter(weaponId, selectedFilters, weaponEvos);
+  }
+  let matches = false;
+  let baseMatches = false;
+  const evoSet = new Set<string>();
+  for (const token of selectedFilters) {
+    const res = matchWeaponToSynergyFilter(weaponId, [token], weaponEvos);
+    if (res.matches) {
+      matches = true;
+      if (res.baseMatches) baseMatches = true;
+      for (const eid of res.matchingEvoIds) evoSet.add(eid);
+    }
+  }
+  return { matches, baseMatches, matchingEvoIds: [...evoSet] };
+};
+
+/** Shared filter & sort pipeline returning weapons plus matching evolution IDs for UI highlighting. */
+export const filterAndSortArmoryDetailed = (
   save: AdventureSave,
   options: ArmoryFilterOptions
-): Weapon[] => {
+): ArmoryFilterMatch[] => {
   const builds = weaponBuilds(save);
   const charms = fightCharms(save);
   const unlockedEvos = save.unlockedWeaponEvolutions ?? [];
   const q = options.query.trim().toLowerCase();
+  const synergyFilters = options.synergyFilters ?? [];
+  const synergyMatchMode: SynergyMatchMode = options.synergyMatchMode ?? 'all';
 
-  const items: Weapon[] = [];
+  const items: ArmoryFilterMatch[] = [];
   for (const id of save.armory) {
     const w = getArmoryWeapon(id, builds);
     if (!w) continue;
@@ -468,7 +573,11 @@ export const filterAndSortArmory = (
     if (options.quick === 'hasEvo' && !hasEvo) continue;
     if (options.quick === 'equipped' && !isEquipped) continue;
     if (options.quick === 'lv2plus' && lvl < 2) continue;
-    if (options.role !== 'all' && weaponRole(id) !== options.role) continue;
+    if (options.role && options.role !== 'all' && weaponRole(id) !== options.role) continue;
+
+    const synMatch = matchArmoryWeaponSynergies(id, synergyFilters, synergyMatchMode);
+    if (!synMatch.matches) continue;
+
     if (q.length > 0) {
       const synergyText = weaponSynergyAttrs(id)
         .map(a => SYNERGY_ATTR_META[a]?.label ?? a)
@@ -476,14 +585,21 @@ export const filterAndSortArmory = (
       const hay = `${w.name} ${w.shortDescription} ${w.description} ${weaponRole(id)} ${synergyText}`.toLowerCase();
       if (!hay.includes(q)) continue;
     }
-    items.push(w);
+
+    items.push({
+      weapon: w,
+      baseMatches: synMatch.baseMatches,
+      matchingEvoIds: synMatch.matchingEvoIds,
+    });
   }
 
   if (options.sort === 'shelves') {
     return items;
   }
 
-  return [...items].sort((a, b) => {
+  return [...items].sort((ma, mb) => {
+    const a = ma.weapon;
+    const b = mb.weapon;
     if (options.sort === 'az') {
       return a.name.localeCompare(b.name);
     }
@@ -505,3 +621,9 @@ export const filterAndSortArmory = (
     return evoB - evoA || lvlB - lvlA || a.name.localeCompare(b.name);
   });
 };
+
+/** Shared filter & sort pipeline for all 64 Armory weapons across Camp and LevelPreview. */
+export const filterAndSortArmory = (
+  save: AdventureSave,
+  options: ArmoryFilterOptions
+): Weapon[] => filterAndSortArmoryDetailed(save, options).map(m => m.weapon);

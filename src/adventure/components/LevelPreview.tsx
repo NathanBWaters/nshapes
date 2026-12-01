@@ -25,7 +25,7 @@ import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName } from '@/types';
-import type { AdventureSave, LevelDef, MechanicDef } from '../types';
+import type { AdventureSave, LevelDef, MechanicDef, SynergyAttrId } from '../types';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
@@ -71,10 +71,21 @@ import {
   weaponLevel,
   weaponBuilds,
 } from '../progress';
-import { reorderCharmSlots } from '../loadoutPresets';
+import {
+  filterAndSortArmoryDetailed,
+  isSynergyGroupActive,
+  reorderCharmSlots,
+  selectSynergyGroupAll,
+  toggleSynergyFilterGroup,
+  toggleSynergySubAttr,
+  type SynergyFilterToken,
+  type SynergyMatchMode,
+} from '../loadoutPresets';
 import { startingLoadout } from '../loadout';
 import { useColorblind } from '@/utils/cardColors';
 import {
+  SYNERGY_ATTR_META,
+  SYNERGY_FILTER_GROUPS,
   beltSynergyAttrSet,
   beltSynergyOverlap,
   getSynergyAttrMeta,
@@ -325,6 +336,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [localTailwind, setLocalTailwind] = useState<boolean>(Boolean(save.tailwindActive));
   const [localWager, setLocalWager] = useState<CauldronWagerTier>(save.cauldronWager ?? 0);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
+  const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
   const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
   const previewScrollRef = useRef<ScrollView | null>(null);
 
@@ -332,6 +345,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     setActiveTab(initialTab);
     setSelectedSlot(null);
     setLockedSlotTip(null);
+    setSelectedSynergies([]);
+    setSynergyMatchMode('all');
     lastCharmTapRef.current = null;
   }, [level.id, initialTab]);
 
@@ -472,6 +487,44 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         .filter((w): w is NonNullable<typeof w> => Boolean(w)),
     [save.armory, builds]
   );
+
+  const filteredArmoryMatches = useMemo(() => {
+    if (selectedSynergies.length === 0) {
+      return armoryWeapons.map(weapon => ({ weapon, baseMatches: true, matchingEvoIds: [] as string[] }));
+    }
+    return filterAndSortArmoryDetailed(save, {
+      quick: 'all',
+      synergyFilters: selectedSynergies,
+      synergyMatchMode,
+      query: '',
+      sort: 'shelves',
+    });
+  }, [armoryWeapons, save, selectedSynergies, synergyMatchMode]);
+
+  const filteredCarouselWeapons = useMemo(
+    () => filteredArmoryMatches.map(m => m.weapon),
+    [filteredArmoryMatches]
+  );
+
+  const matchingEvoIdsByWeapon = useMemo(() => {
+    const map = new Map<string, ReadonlySet<string>>();
+    if (selectedSynergies.length === 0) return map;
+    for (const m of filteredArmoryMatches) {
+      if (m.matchingEvoIds.length > 0) {
+        map.set(m.weapon.id, new Set(m.matchingEvoIds));
+      }
+    }
+    return map;
+  }, [filteredArmoryMatches, selectedSynergies.length]);
+
+  const expandedTraitGroups = useMemo(
+    () => SYNERGY_FILTER_GROUPS.filter(g => g.expandable && isSynergyGroupActive(selectedSynergies, g.id)),
+    [selectedSynergies]
+  );
+
+  const handlePressSynergyTag = (attr: SynergyAttrId) => {
+    setSelectedSynergies([attr]);
+  };
 
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
   const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
@@ -1255,13 +1308,188 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
                 <View style={st.carouselMetaRow}>
                   <Text style={st.carouselCount}>
-                    {armoryWeapons.length} weapon{armoryWeapons.length === 1 ? '' : 's'} unlocked
+                    {selectedSynergies.length > 0
+                      ? `${filteredCarouselWeapons.length} of ${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} match`
+                      : `${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} unlocked`}
                   </Text>
                   <Text style={st.carouselHint} numberOfLines={1}>Tap to view details · 2× tap to equip</Text>
                 </View>
 
+                {/* Compact 23-chip multi-select Synergy Filter Strip (progressive disclosure: 6+ owned weapons) */}
+                {save.armory.length >= 6 && (
+                  <View style={st.synergyFilterWrap} testID="preview-synergy-filters">
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={st.chipStrip}
+                      testID="preview-synergy-filter-bar"
+                    >
+                      {SYNERGY_FILTER_GROUPS.map(group => {
+                        const active = isSynergyGroupActive(selectedSynergies, group.id);
+                        const subCount = group.expandable
+                          ? group.attrs.filter(a => selectedSynergies.includes(a)).length
+                          : 0;
+                        return (
+                          <TouchableOpacity
+                            key={group.id}
+                            testID={`preview-synergy-group-${group.id}`}
+                            onPress={() => {
+                              sfx('click');
+                              setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, group.id));
+                            }}
+                            activeOpacity={0.8}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            accessibilityLabel={`Filter by ${group.label} synergy`}
+                            style={[
+                              st.synergyFilterChip,
+                              active && [
+                                st.synergyFilterChipOn,
+                                { backgroundColor: group.paleBg, borderColor: group.color },
+                              ],
+                            ]}
+                          >
+                            <Icon name={group.icon} size={11} color={active ? group.color : INK} noShadow />
+                            <Text style={[st.synergyFilterChipText, active && st.synergyFilterChipTextOn]} numberOfLines={1}>
+                              {group.label}
+                              {subCount > 0 ? ` (${subCount})` : ''}
+                            </Text>
+                            {group.expandable && (
+                              <Text style={[st.synergyChevron, active && { color: group.color }]}>
+                                {active ? '▴' : '▾'}
+                              </Text>
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {expandedTraitGroups.map(group => {
+                      const anySelected = selectedSynergies.includes(group.id);
+                      return (
+                        <View
+                          key={group.id}
+                          style={st.synergySubRow}
+                          testID={`preview-synergy-subrow-${group.id}`}
+                        >
+                          <Text style={st.synergySubLabel}>{group.label}:</Text>
+                          <TouchableOpacity
+                            testID={`preview-synergy-suball-${group.id}`}
+                            onPress={() => {
+                              sfx('click');
+                              setSelectedSynergies(prev => selectSynergyGroupAll(prev, group.id));
+                            }}
+                            activeOpacity={0.8}
+                            style={[st.synergySubChip, anySelected && st.synergySubChipAllOn]}
+                          >
+                            <Text style={[st.synergySubChipText, anySelected && st.synergySubChipTextAllOn]}>
+                              Any {group.label}
+                            </Text>
+                          </TouchableOpacity>
+                          {group.attrs.map(attr => {
+                            const meta = SYNERGY_ATTR_META[attr];
+                            const on = selectedSynergies.includes(attr);
+                            return (
+                              <TouchableOpacity
+                                key={attr}
+                                testID={`preview-synergy-attr-${attr}`}
+                                onPress={() => {
+                                  sfx('click');
+                                  setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
+                                }}
+                                activeOpacity={0.8}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: on }}
+                                accessibilityLabel={`Filter by ${meta.label}`}
+                                style={[
+                                  st.synergySubChip,
+                                  on && [
+                                    st.synergySubChipOn,
+                                    { backgroundColor: meta.paleBg, borderColor: meta.color },
+                                  ],
+                                ]}
+                              >
+                                <Icon name={meta.icon} size={10} color={on ? meta.color : INK} noShadow />
+                                <Text style={[st.synergySubChipText, on && st.synergySubChipTextOn]}>
+                                  {meta.label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      );
+                    })}
+
+                    {selectedSynergies.length > 0 && (
+                      <View style={st.synergyControlsRow} testID="preview-synergy-controls">
+                        {selectedSynergies.length >= 2 && (
+                          <View style={st.matchModeToggle} testID="preview-synergy-mode-toggle">
+                            <TouchableOpacity
+                              testID="preview-synergy-mode-all"
+                              onPress={() => {
+                                sfx('click');
+                                setSynergyMatchMode('all');
+                              }}
+                              style={[st.matchModeBtn, synergyMatchMode === 'all' && st.matchModeBtnOn]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: synergyMatchMode === 'all' }}
+                            >
+                              <Text style={[st.matchModeText, synergyMatchMode === 'all' && st.matchModeTextOn]}>
+                                Match: All (Bridge)
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              testID="preview-synergy-mode-any"
+                              onPress={() => {
+                                sfx('click');
+                                setSynergyMatchMode('any');
+                              }}
+                              style={[st.matchModeBtn, synergyMatchMode === 'any' && st.matchModeBtnOn]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: synergyMatchMode === 'any' }}
+                            >
+                              <Text style={[st.matchModeText, synergyMatchMode === 'any' && st.matchModeTextOn]}>
+                                Any
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                        <TouchableOpacity
+                          testID="preview-synergy-clear"
+                          onPress={() => {
+                            sfx('click');
+                            setSelectedSynergies([]);
+                          }}
+                          activeOpacity={0.8}
+                          accessibilityRole="button"
+                          accessibilityLabel="Clear synergy filters"
+                          style={st.synergyClearChip}
+                        >
+                          <Text style={st.synergyClearText}>✕ Clear</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                {filteredCarouselWeapons.length === 0 ? (
+                  <View style={st.emptyCarouselBox} testID="preview-synergy-empty">
+                    <Text style={st.emptyCarouselText}>
+                      No owned weapons match all selected Synergies yet.
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        sfx('click');
+                        setSelectedSynergies([]);
+                      }}
+                      style={st.synergyClearChip}
+                    >
+                      <Text style={st.synergyClearText}>Clear Filters</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 6, paddingBottom: 6 }}>
-                  {armoryWeapons.map(w => {
+                  {filteredCarouselWeapons.map(w => {
                     const id = w.id;
                     const slotIdx = charms.indexOf(id);
                     const isEquipped = slotIdx >= 0;
@@ -1270,6 +1498,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     const overlap = !isEquipped && charms.length > 0 ? beltSynergyOverlap(id, charms) : [];
                     const topMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
                     const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
+                    const matchedEvoCount = matchingEvoIdsByWeapon.get(id)?.size ?? 0;
                     return (
                       <TouchableOpacity
                         key={id}
@@ -1302,7 +1531,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                             ))}
                           </View>
                         )}
-                        {topMeta && (
+                        {matchedEvoCount > 0 ? (
+                          <View style={st.evoMatchCarouselTag} testID={`preview-evo-match-${id}`}>
+                            <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
+                            <Text style={st.evoMatchCarouselText} numberOfLines={1}>
+                              {matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evos`}
+                            </Text>
+                          </View>
+                        ) : topMeta ? (
                           <View
                             style={[st.synergyTag, { backgroundColor: topMeta.paleBg, borderColor: topMeta.color }]}
                             testID={`preview-synergy-${id}`}
@@ -1312,7 +1548,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                               {overlap.length > 1 ? `${topMeta.label} +${overlap.length - 1}` : topMeta.label}
                             </Text>
                           </View>
-                        )}
+                        ) : null}
                         {isViewing && (
                           <View style={st.viewingPill} testID={`charm-viewing-${id}`}>
                             <Text style={st.viewingPillText}>DETAILS</Text>
@@ -1322,6 +1558,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     );
                   })}
                 </ScrollView>
+                )}
 
                 {/* Single focused weapon Action Bar + canonical WeaponExplainer */}
                 {singleFocusedWeapon && (
@@ -1426,6 +1663,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
                       unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, singleFocusedWeapon.id)}
                       beltSynergyIds={beltSynergyAttrSet(charms, singleFocusedWeapon.id)}
+                      highlightedEvolutionIds={matchingEvoIdsByWeapon.get(singleFocusedWeapon.id)}
+                      onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
                       evolutionLabTier={save.upgrades.evolution_lab ?? 0}
                       saveContext={save}
                       onSelectEvolution={handleSelectEvolution}
@@ -1699,10 +1938,32 @@ const st = StyleSheet.create({
   sortChipOn: { backgroundColor: COLORS.tealSurface, borderColor: INK },
   sortChipText: { fontSize: 11, fontWeight: '800', color: INK },
   sortChipTextOn: { color: COLORS.canvasWhite },
-  roleChip: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite },
-  roleChipOn: { backgroundColor: INK, borderColor: INK },
-  roleChipText: { fontSize: 11, fontWeight: '700', color: INK },
-  roleChipTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
+  synergyFilterWrap: { gap: 6 },
+  synergyFilterChip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite },
+  synergyFilterChipOn: { borderWidth: 2, borderBottomWidth: 3 },
+  synergyFilterChipText: { flexShrink: 1, fontSize: 10.5, fontWeight: '800', color: INK },
+  synergyFilterChipTextOn: { fontWeight: '900', color: INK },
+  synergyChevron: { fontSize: 9, fontWeight: '900', color: '#78716C' },
+  synergySubRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1, borderColor: '#D6CFC4', paddingHorizontal: 7, paddingVertical: 5 },
+  synergySubLabel: { fontSize: 10, fontWeight: '900', color: '#57534E', letterSpacing: 0.4, textTransform: 'uppercase' },
+  synergySubChip: { flexDirection: 'row', alignItems: 'center', gap: 3.5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite },
+  synergySubChipOn: { borderWidth: 2, borderBottomWidth: 2.5 },
+  synergySubChipAllOn: { backgroundColor: INK, borderColor: INK },
+  synergySubChipText: { fontSize: 10.5, fontWeight: '800', color: INK },
+  synergySubChipTextOn: { fontWeight: '900', color: INK },
+  synergySubChipTextAllOn: { fontWeight: '900', color: COLORS.canvasWhite },
+  synergyControlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  matchModeToggle: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1.5, borderColor: INK, overflow: 'hidden', backgroundColor: COLORS.paperBeige },
+  matchModeBtn: { paddingHorizontal: 8, paddingVertical: 3 },
+  matchModeBtnOn: { backgroundColor: COLORS.logicTeal },
+  matchModeText: { fontSize: 10.5, fontWeight: '800', color: INK },
+  matchModeTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
+  synergyClearChip: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, borderWidth: 1.5, borderColor: '#B91C1C', backgroundColor: '#FEE2E2' },
+  synergyClearText: { fontSize: 10.5, fontWeight: '900', color: '#991B1B' },
+  emptyCarouselBox: { alignItems: 'center', gap: 6, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 12 },
+  emptyCarouselText: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center' },
+  evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 5.5, paddingVertical: 1, maxWidth: '100%' },
+  evoMatchCarouselText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: COLORS.canvasWhite },
   lesson: { gap: 8, padding: 11, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', backgroundColor: '#F9F6EF' },
   lessonNew: { borderColor: '#C9BFA9', backgroundColor: '#FBF8F0' },
   lessonHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },

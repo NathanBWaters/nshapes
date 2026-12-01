@@ -174,7 +174,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
           if (evoFilter === 'discovered' && !item.discovered) return false;
           if (evoFilter === 'locked' && item.unlocked) return false;
           if (q.length > 0) {
-            const hay = `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${item.vm.unlockBountyTitle ?? ''}`.toLowerCase();
+            const synLabels = item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ');
+            const hay = `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${synLabels} ${item.vm.unlockBountyTitle ?? ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -402,7 +403,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                 <Text style={st.howBody}>
                   1. Every Armory weapon has 3 bespoke Evolutions unlocked via Weapon Bounties ({unlockedEvoCount}/{EVOLUTION_COUNT} unlocked · {discoveredEvoCount} triggered).{'\n'}
                   2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
-                  3. Hit that weapon’s in-fight trigger to ignite: +18 burst damage, +8 Set base damage, +0.2× multiplier, and bespoke powers for 15–28s — re-triggerable after a 3s cooldown!
+                  3. Hit that weapon’s in-fight trigger to unleash its rule-bending power — either for a timed window or as a high-focus 1-Shot finisher — re-triggerable after a short cooldown!
                 </Text>
               </View>
 
@@ -495,20 +496,44 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                         <View style={st.evoItemTop}>
                           <Text style={st.evoItemName} numberOfLines={1}>{vm.name}</Text>
-                          <Text style={st.evoItemTag}>
-                            {equipped
-                              ? 'EQUIPPED'
-                              : discovered
-                                ? 'TRIGGERED'
-                                : unlocked
-                                  ? 'UNLOCKED'
-                                  : vm.slotLabel}
-                          </Text>
+                          <View style={st.evoItemBadges}>
+                            {vm.oneShot && (
+                              <View style={st.evoOneShotPill}>
+                                <Text style={st.evoOneShotText}>1-SHOT</Text>
+                              </View>
+                            )}
+                            <Text style={st.evoItemTag}>
+                              {equipped
+                                ? 'EQUIPPED'
+                                : discovered
+                                  ? 'TRIGGERED'
+                                  : unlocked
+                                    ? 'UNLOCKED'
+                                    : vm.slotLabel}
+                            </Text>
+                          </View>
                         </View>
                         <Text style={st.evoItemCond}>
-                          Trigger: {vm.conditionFull} · {vm.durationSec}s
+                          Trigger: {vm.conditionFull} · {vm.oneShot ? '1-Shot finisher' : `${vm.durationSec}s`}
                         </Text>
                         <Text style={st.evoItemDesc}>{vm.effectText}</Text>
+                        {vm.synergyEdges.length > 0 && (
+                          <View style={st.evoSynRow}>
+                            {vm.synergyEdges.map(edge => (
+                              <View
+                                key={`${edge.edgeRole}-${edge.id}`}
+                                style={[
+                                  st.evoSynPill,
+                                  { backgroundColor: edge.paleBg, borderColor: edge.edgeRole === 'anti' ? '#D97706' : edge.color },
+                                  edge.edgeRole === 'anti' && st.evoSynPillAnti,
+                                ]}
+                              >
+                                <Icon name={edge.icon} size={9} color={edge.color} noShadow />
+                                <Text style={st.evoSynText}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        )}
                         {!unlocked && vm.unlockHintText && (
                           <Text style={st.evoItemHint}>Unlock: {vm.unlockHintText}</Text>
                         )}
@@ -586,10 +611,17 @@ const st = StyleSheet.create({
   evoItemLocked: { opacity: 0.82, borderStyle: 'dashed' },
   evoMiniIcon: { width: 28, height: 28, borderRadius: 7, borderWidth: 1.5, borderColor: '#A8A29E', backgroundColor: '#EAE4DA', alignItems: 'center', justifyContent: 'center' },
   evoItemTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  evoItemBadges: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  evoOneShotPill: { backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1, borderColor: '#DC2626', paddingHorizontal: 5, paddingVertical: 0.5 },
+  evoOneShotText: { fontSize: 9, fontWeight: '900', color: '#991B1B', letterSpacing: 0.4 },
   evoItemName: { flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '900', color: INK },
   evoItemTag: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: '#6D28D9' },
   evoItemCond: { fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
   evoItemDesc: { fontSize: 12, color: INK, lineHeight: 16 },
+  evoSynRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  evoSynPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 5.5, paddingVertical: 1 },
+  evoSynPillAnti: { borderStyle: 'dashed' },
+  evoSynText: { fontSize: 9.5, fontWeight: '800', color: INK },
   evoItemHint: { fontSize: 11, fontWeight: '700', color: '#92400E', marginTop: 2 },
 });
 
