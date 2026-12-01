@@ -296,14 +296,20 @@ const AwakeningCard: React.FC<{
           </View>
           <View style={[st.chip, st.chipActive]}>
             <Icon name="lorc/stopwatch" size={11} color={INK} noShadow />
-            <Text style={st.chipText} numberOfLines={1}>{durationSec}s ACTIVE</Text>
+            <Text style={st.chipText} numberOfLines={1}>
+              {evolution.oneShot ? '1-SHOT' : `${durationSec}s ACTIVE`}
+            </Text>
           </View>
-          <View style={[st.chip, st.chipChassis]}>
-            <Text style={st.chipText} numberOfLines={1}>+{EVOLUTION_CHASSIS.setFlatDamage} BASE</Text>
-          </View>
-          <View style={[st.chip, st.chipChassis]}>
-            <Text style={st.chipText} numberOfLines={1}>+{EVOLUTION_CHASSIS.setAdditiveMult}× MULT</Text>
-          </View>
+          {EVOLUTION_CHASSIS.setFlatDamage > 0 && (
+            <View style={[st.chip, st.chipChassis]}>
+              <Text style={st.chipText} numberOfLines={1}>+{EVOLUTION_CHASSIS.setFlatDamage} BASE</Text>
+            </View>
+          )}
+          {EVOLUTION_CHASSIS.setAdditiveMult > 0 && (
+            <View style={[st.chip, st.chipChassis]}>
+              <Text style={st.chipText} numberOfLines={1}>+{EVOLUTION_CHASSIS.setAdditiveMult}× MULT</Text>
+            </View>
+          )}
         </View>
         <Text style={st.what}>{evolution.tagline}</Text>
         {hint && <Text style={st.hint}>{hint}</Text>}
@@ -377,7 +383,9 @@ const ExitingAwakeningCard: React.FC<{
           </View>
           <View style={[st.chip, st.chipActive]}>
             <Icon name="lorc/stopwatch" size={11} color={INK} noShadow />
-            <Text style={st.chipText} numberOfLines={1}>{durationSec}s ACTIVE</Text>
+            <Text style={st.chipText} numberOfLines={1}>
+              {evolution.oneShot ? '1-SHOT' : `${durationSec}s ACTIVE`}
+            </Text>
           </View>
         </View>
         <Text style={st.what}>{evolution.tagline}</Text>

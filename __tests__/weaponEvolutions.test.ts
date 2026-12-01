@@ -450,8 +450,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
   });
 
   it('2. shape_set: triggers on matching same-shape Sets', () => {
-    const evo = findEvoByKind('shape_set');
-    const shape: Shape = evo.condition.shape === 'any_same' ? 'oval' : evo.condition.shape;
+    const evo = findEvoByKind('shape_set', e => e.condition.shape !== 'all_diff' && !e.condition.exclude);
+    const shape: Shape =
+      evo.condition.shape === 'any_same' || evo.condition.shape === 'all_diff' ? 'oval' : evo.condition.shape;
     let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
     for (let k = 0; k < evo.condition.target; k++) {
       s = playForcedSet(s, [

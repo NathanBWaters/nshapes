@@ -1010,7 +1010,7 @@ const st = StyleSheet.create({
   synergyChipTappable: { borderBottomWidth: 2.5 },
   synergyGlyph: { fontSize: 11, fontWeight: '900' },
   synergyChipLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
-  synergyRoleMicro: { fontSize: 9.5, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
+  synergyRoleMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
 
   // Closed 1-line equipped evolution bar
   closedEvoBar: {
@@ -1036,7 +1036,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  filterMatchMiniText: { fontSize: 9, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  filterMatchMiniText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
 
   // 1-of-3 Evolution Selector
   evoSection: {
@@ -1106,7 +1106,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 5.5,
     paddingVertical: 1,
   },
-  evoFilterMatchText: { fontSize: 9, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  evoFilterMatchText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
   evoOneShotPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1118,7 +1118,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 5.5,
     paddingVertical: 1,
   },
-  evoOneShotText: { fontSize: 9.5, fontWeight: '900', color: '#991B1B', letterSpacing: 0.4 },
+  evoOneShotText: { fontSize: 11, fontWeight: '900', color: '#991B1B', letterSpacing: 0.4 },
   evoMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   evoCond: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
   evoTextMuted: { color: '#78716C' },
@@ -1157,8 +1157,8 @@ const st = StyleSheet.create({
   },
   evoSynPillAnti: { borderStyle: 'dashed' },
   evoSynPillTappable: { borderBottomWidth: 2.5 },
-  evoSynRoleTag: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.2 },
-  evoSynText: { flexShrink: 1, fontSize: 10.5, fontWeight: '800' },
+  evoSynRoleTag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.2 },
+  evoSynText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
   bountyJumpPill: {
     flexDirection: 'row',
     alignItems: 'center',
