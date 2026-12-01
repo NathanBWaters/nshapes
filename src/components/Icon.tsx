@@ -390,6 +390,15 @@ import UiBackArrow from '../../assets/icons/ui/back-arrow.svg';
 import DelapouiteUpgrade from '../../assets/icons/delapouite/upgrade.svg';
 import DelapouitePresent from '../../assets/icons/delapouite/present.svg';
 import DelapouitePartyPopper from '../../assets/icons/delapouite/party-popper.svg';
+// 28-Node Synergy Graph & Armory Filter Icons
+import SynNuclearBomb from '../../assets/icons/skoll/nuclear-bomb.svg';
+import SynHeartPlus from '../../assets/icons/zeromancer/heart-plus.svg';
+import SynPlainCircle from '../../assets/icons/delapouite/plain-circle.svg';
+import SynTriangleTarget from '../../assets/icons/delapouite/triangle-target.svg';
+import SynDiceThree from '../../assets/icons/delapouite/dice-six-faces-three.svg';
+import SynCubes from '../../assets/icons/lorc/cubes.svg';
+import SynLayeredArmor from '../../assets/icons/lorc/layered-armor.svg';
+import SynPalette from '../../assets/icons/delapouite/palette.svg';
 
 // Icon registry: maps path (e.g., "delapouite/token") to the imported component
 // NOTE: When adding new icons, also add the import above and the path here.
@@ -778,6 +787,15 @@ const ICON_REGISTRY = {
   'delapouite/upgrade': DelapouiteUpgrade,
   'delapouite/present': DelapouitePresent,
   'delapouite/party-popper': DelapouitePartyPopper,
+  // 28-Node Synergy Graph & Armory Filter Icons
+  'skoll/nuclear-bomb': SynNuclearBomb,
+  'zeromancer/heart-plus': SynHeartPlus,
+  'delapouite/plain-circle': SynPlainCircle,
+  'delapouite/triangle-target': SynTriangleTarget,
+  'delapouite/dice-six-faces-three': SynDiceThree,
+  'lorc/cubes': SynCubes,
+  'lorc/layered-armor': SynLayeredArmor,
+  'delapouite/palette': SynPalette,
 } as const satisfies Record<string, React.FC<SvgProps>>;
 
 // TypeScript union type of all valid icon names - use this for type-safe icon references
