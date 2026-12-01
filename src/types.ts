@@ -139,7 +139,7 @@ export interface CardReward {
 
 export type CharacterName =
   'Orange Tabby' | 'Sly Fox' | 'Corgi' | 'Emperor Penguin' |
-  'Pelican' | 'Badger';
+  'Axolotl' | 'Panda';
 
 export type WeaponRarity = 'common' | 'rare' | 'epic' | 'legendary';
 

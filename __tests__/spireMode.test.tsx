@@ -322,7 +322,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
   });
 
   it('Wandering Alchemist Volatile Elixir trades 1 ♥ for +1 Heavy Hitter tier and a Level 2 weapon draft', () => {
-    let run = createSpireRun('Pelican', 0, 8080);
+    let run = createSpireRun('Axolotl', 0, 8080);
     const evNode = run.map.nodes.find(n => n.kind === 'event')!;
     run = selectSpireNode(
       {
@@ -407,7 +407,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(run.shop!.upgrades.some(u => u.upgradeId === lockedU0 && u.locked)).toBe(true);
 
     // Belt reordering lets players move Understudy beside any chosen weapon
-    let beltRun = createSpireRun('Badger', 0, 777);
+    let beltRun = createSpireRun('Panda', 0, 777);
     beltRun = {
       ...beltRun,
       weapons: ['prismatic-ray', 'life-vessel', 'understudy'],
@@ -473,7 +473,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
   });
 
   it('supports shop buying, rerolling, campfire rest/forge/meditate, treasure, and Endless transition', () => {
-    let run = createSpireRun('Badger', 0, 555);
+    let run = createSpireRun('Panda', 0, 555);
     run = { ...run, coins: 300, hearts: 3 };
     // Enter a shop node
     const shopNode = run.map.nodes.find(n => n.kind === 'shop')!;
@@ -489,11 +489,11 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(run.phase).toBe('map');
 
     // Campfire rest, forge, meditate
-    const campBase = { ...run, phase: 'campfire' as const, campfire: { healAmount: 3, skillOptions: ['badger-0-1'], resolved: false } };
+    const campBase = { ...run, phase: 'campfire' as const, campfire: { healAmount: 3, skillOptions: ['panda-0-1'], resolved: false } };
     const beforeLv = campBase.weaponLevels[run.weapons[0]] ?? 1;
     expect(campfireRest(campBase).hearts).toBe(6);
     expect(campfireForge(campBase, run.weapons[0]).weaponLevels[run.weapons[0]]).toBe(beforeLv + 1);
-    expect(campfireMeditate(campBase, 'badger-0-1').skillNodes).toContain('badger-0-1');
+    expect(campfireMeditate(campBase, 'panda-0-1').skillNodes).toContain('panda-0-1');
 
     // Treasure
     const treasBase = { ...run, phase: 'treasure' as const, treasure: { coins: 80, weaponOffer: { weaponId: 'blast-powder', level: 2 }, claimed: false } };
@@ -572,7 +572,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
 
   it('migrates legacy saved Spire runs with flat upgrade counters, legacy shop offer kind, and removed Arcana fields safely', () => {
     resetSpireStorage();
-    const fresh = createSpireRun('Pelican', 0, 8888);
+    const fresh = createSpireRun('Axolotl', 0, 8888);
     const legacy = {
       ...fresh,
       arcana: ['tempo_surge'],
@@ -755,7 +755,7 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
     }
 
     // Runtime safety guard in selectSpireNode swaps to an unseen event if node.eventId was already seen
-    const guardRun = createSpireRun('Pelican', 0, 5150);
+    const guardRun = createSpireRun('Axolotl', 0, 5150);
     const evNode = guardRun.map.nodes.find(n => n.kind === 'event')!;
     const alreadySeenId = evNode.eventId!;
     const swapped = selectSpireNode(

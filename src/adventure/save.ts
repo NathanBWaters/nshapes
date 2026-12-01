@@ -1,5 +1,6 @@
 /** Storage wrapper for the adventure save (MMKV). Keep I/O out of progress.ts. */
 import { storage } from '@/utils/storage';
+import { isLegacyFighterName, isLegacySkillNodeId } from '@/utils/fighterMigration';
 import type { AdventureSave } from './types';
 import { LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
@@ -51,11 +52,34 @@ const hasLegacyWeapon = (ids: unknown): boolean => {
 const hasLegacyPairEvo = (ids: unknown): boolean =>
   Array.isArray(ids) && ids.some(id => typeof id === 'string' && id.length > 0 && !id.includes(':'));
 
+/** True when any saved roster field still holds a retired fighter name (`Badger` / `Pelican`) or legacy skill node prefix. */
+const hasLegacyFighterData = (stored: Record<string, unknown>): boolean => {
+  if (isLegacyFighterName(stored.selectedFighter)) return true;
+  if (Array.isArray(stored.unlockedFighters) && stored.unlockedFighters.some(isLegacyFighterName)) return true;
+  if (isRecord(stored.claimedMapKeys) && Object.values(stored.claimedMapKeys).some(isLegacyFighterName)) return true;
+  if (isRecord(stored.skillNodes)) {
+    for (const [k, v] of Object.entries(stored.skillNodes)) {
+      if (isLegacyFighterName(k)) return true;
+      if (Array.isArray(v) && v.some(isLegacySkillNodeId)) return true;
+    }
+  }
+  if (isRecord(stored.bountyStats) && isRecord(stored.bountyStats.fighterWins)) {
+    if (Object.keys(stored.bountyStats.fighterWins).some(isLegacyFighterName)) return true;
+  }
+  if (
+    Array.isArray(stored.seenCoachMarks) &&
+    stored.seenCoachMarks.some(k => k === 'passives_Badger' || k === 'passives_Pelican')
+  ) {
+    return true;
+  }
+  return false;
+};
+
 /**
  * A stored save in an older shape: fighter levels, single charm, removed
  * `tarot_deck` upgrade or legacy modifier keys, merged weapon ids, Workshop
  * weapon levels, legacy `charm_belt` tiers 2-3, legacy completed bounty ids,
- * or unmigrated legacy pair evolutions.
+ * legacy fighter names (`Badger`/`Pelican`), or unmigrated legacy pair evolutions.
  */
 const needsMigration = (stored: Record<string, unknown>): boolean =>
   (isRecord(stored.fighterLevels) && Object.keys(stored.fighterLevels).length > 0) ||
@@ -70,6 +94,7 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
   (isRecord(stored.upgrades) && typeof stored.upgrades.charm_belt === 'number' && stored.upgrades.charm_belt > 1) ||
   (Array.isArray(stored.completedBounties) &&
     stored.completedBounties.some(id => typeof id === 'string' && id in LEGACY_BOUNTY_ID_MAP)) ||
+  hasLegacyFighterData(stored) ||
   (!stored.legacyEvoMigrated &&
     (hasLegacyPairEvo(stored.unlockedEvolutions) || hasLegacyPairEvo(stored.discoveredEvolutions)));
 

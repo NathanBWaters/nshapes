@@ -1,6 +1,6 @@
 # skeletal-rig-wardrobe
 
-Pure-code 2D vector skeletal rig (`SkeletalRigRenderer`) for the 6 playable heroes (`Orange Tabby`, `Sly Fox`, `Badger`, `Emperor Penguin`, `Corgi`, `Pelican`), parametric free cosmetics (`38` items across 5 slots), `23` gameplay facial emotions, `8` reusable cross-character emotes, and the 100% FREE `StyleStoreModal`.
+Pure-code 2D vector skeletal rig (`SkeletalRigRenderer`) for the 6 playable Mashimaro/mochi plush heroes (`Orange Tabby`, `Sly Fox`, `Panda`, `Emperor Penguin`, `Corgi`, `Axolotl`), parametric free cosmetics (`50` items across 6 slots including `neck`), `10` swappable doc Eye Styles, `23` gameplay facial emotions, `8` reusable front-facing emotes, and the 100% FREE `StyleStoreModal`.
 
 Shots (`scripts/motion/shots/rig-wardrobe.mjs`):
 - `rig-emote-boogie` — `Victory Boogie` looping emote on fully costumed Orange Tabby (`/dev/rig-studio`, `1024×800`, 90 frames, `loop: { frames: 88 }`).
@@ -15,6 +15,7 @@ Response / Readability / Motion / Staging / Rhythm / Identity / Sync
 |---|---|---|
 | r0 (initial audit) | 8/7/7/6/8/9/8 | Solid `#121212` silhouettes had hollow gradient-filled parts; `victory_boogie` arm-up peak swung held props across the face; face-crop clipped tall hats; desktop store switcher stretched vertically and mobile store cramped grid |
 | verified (post-fixes) | 9/9/9/9/9/9/9 | All 4 visual/motion defects + 3 micro-polishes fixed and verified on frame strips across `1280×800`, `375×667`, and `320×568` |
+| p2 (mochi plush redesign) | 9/9/9/9/9/9/9 | Unified front-facing mochi mannequin (`crown 21.5..21.8`, `eyeY 41..41.5`, `neck 57.5`), Panda/Axolotl roster, `neck` slot + 10 Eye Styles; fixed Panda `darkEyeMask` sclera pupils, reference likenesses, Explorer Vest flare, Sleepy Nightcap pom, Neck thumb zoom, Eyes neutral preview & desktop 6-critter switcher bar |
 
 ## Frame-by-frame Findings
 

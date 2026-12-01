@@ -7,6 +7,7 @@
  *   - Strictly Tier B, sfxRoom space, scale-locked and pitch-folded <= 2,400 Hz so
  *     fighter calls never mask Tier S/A impacts or pierce phone speakers.
  */
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import { foldFreq } from './chip';
 import { getActiveAudioConfig } from './config';
 import { DRUM_IDS, drum, note, type DrumId, type InstrumentId } from './instruments';
@@ -15,20 +16,20 @@ import { degreeToFreq, type ModeName } from './theory';
 export type FighterVoiceId =
   | 'Orange Tabby'
   | 'Sly Fox'
-  | 'Badger'
+  | 'Panda'
   | 'Emperor Penguin'
   | 'Corgi'
-  | 'Pelican';
+  | 'Axolotl';
 
 export type FighterCallKind = 'cheer' | 'hurt' | 'signature';
 
 export const FIGHTER_VOICE_IDS: readonly FighterVoiceId[] = [
   'Orange Tabby',
   'Sly Fox',
-  'Badger',
+  'Panda',
   'Emperor Penguin',
   'Corgi',
-  'Pelican',
+  'Axolotl',
 ];
 
 /** Minimum gap between two vocal calls from the same fighter (ms) so fast chains never spam. */
@@ -60,10 +61,10 @@ export const FIGHTER_VOICE_META: Record<FighterVoiceId, FighterVoiceMeta> = {
     secondary: 'banjo',
     pan: 0.24,
   },
-  Badger: {
-    id: 'Badger',
-    label: 'Badger',
-    summary: 'Gruff low chesty bark (horn + brassStab)',
+  Panda: {
+    id: 'Panda',
+    label: 'Panda',
+    summary: 'Warm low plush grumble (horn + brassStab)',
     primaryInst: 'horn',
     secondary: 'brassStab',
     pan: -0.18,
@@ -84,10 +85,10 @@ export const FIGHTER_VOICE_META: Record<FighterVoiceId, FighterVoiceMeta> = {
     secondary: 'woodblock',
     pan: -0.25,
   },
-  Pelican: {
-    id: 'Pelican',
-    label: 'Pelican',
-    summary: 'Hollow bill-clack + mellow swoop (woodblockLo + vibes)',
+  Axolotl: {
+    id: 'Axolotl',
+    label: 'Axolotl',
+    summary: 'Bubbly pond-pop + dreamy chime glide (woodblockLo + vibes)',
     primaryInst: 'vibes',
     secondary: 'woodblockLo',
     pan: 0.22,
@@ -103,7 +104,7 @@ export interface FighterCallCtx {
 }
 
 export const isFighterVoiceId = (fighter: string): fighter is FighterVoiceId =>
-  fighter in FIGHTER_VOICE_META;
+  normalizeFighterName(fighter) in FIGHTER_VOICE_META;
 
 const semi = (freq: number, semis: number) => foldFreq(freq * Math.pow(2, semis / 12), 2400);
 
@@ -115,10 +116,12 @@ export const playFighterVoice = (
   kind: FighterCallKind,
   c: FighterCallCtx
 ): boolean => {
-  if (!isFighterVoiceId(fighter)) return false;
+  const canonical = normalizeFighterName(fighter);
+  if (!(canonical in FIGHTER_VOICE_META)) return false;
+  const voiceId = canonical as FighterVoiceId;
   const fcfg = getActiveAudioConfig().fighters;
   if (!fcfg.enabled) return false;
-  const voiceCfg = fcfg.voices[fighter];
+  const voiceCfg = fcfg.voices[voiceId];
   if (!voiceCfg || !voiceCfg.enabled || voiceCfg.gain <= 0) return false;
 
   const foldCap = Math.min(2400, getActiveAudioConfig().buses.foldFreqHz);
@@ -130,7 +133,7 @@ export const playFighterVoice = (
   const isHurt = kind === 'hurt';
   const isCheer = kind === 'cheer';
 
-  switch (fighter) {
+  switch (voiceId) {
     case 'Orange Tabby': {
       const base = f(isCheer ? 4 : 2, 5);
       const peak = isHurt ? semi(base, -3) : semi(base, 4);
@@ -148,7 +151,7 @@ export const playFighterVoice = (
       else note(sVoice, f(d2, 5), c.t + step, 0.065, { ...opt, vol: 0.78 * g });
       return true;
     }
-    case 'Badger': {
+    case 'Panda': {
       const rootF = f(0, 2);
       const barkTo = isHurt ? semi(rootF, -2) : f(isCheer ? 4 : 2, 3);
       note(pInst, rootF, c.t, 0.09, { ...opt, vol: 0.8 * g, slideTo: barkTo });
@@ -172,7 +175,7 @@ export const playFighterVoice = (
       note(pInst, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.055, 0.068, { ...opt, vol: 0.82 * g });
       return true;
     }
-    case 'Pelican': {
+    case 'Axolotl': {
       if (isDrumId(sVoice)) drum(sVoice, c.t, 0.65 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
       else note(sVoice, f(isHurt ? 0 : 2, 4), c.t, 0.045, { ...opt, vol: 0.65 * g });
       const hi = f(isCheer ? 7 : 4, 4);

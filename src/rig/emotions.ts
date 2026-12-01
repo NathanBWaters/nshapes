@@ -1,12 +1,131 @@
 import { COLORS } from '@/utils/colors';
 import type { FighterExpression } from '@/utils/fighterAnimations';
 import {
+  CharacterAppearanceDef,
+  EYE_STYLE_IDS,
+  EyeStyleDef,
+  EyeStyleId,
+  EyeStyleSelection,
   RIG_EMOTION_IDS,
   ResolveRigEmotionInput,
   RigEmotionId,
   RigEmotionMeta,
   RigReactionType,
 } from './types';
+
+/* -------------------------------------------------------------------------- */
+/* 10 Swappable Mashimaro / Mochi Eye Styles (100% Free in Style Store!)      */
+/* -------------------------------------------------------------------------- */
+
+export const EYE_STYLES: readonly EyeStyleDef[] = [
+  {
+    id: 'happy_arcs',
+    name: 'Happy Arcs',
+    tagline: 'Cozy smiling ^ ^ crescents (Fox signature)',
+    icon: 'caro-asercion/fox',
+    blinkable: false,
+    free: true,
+  },
+  {
+    id: 'chill_lines',
+    name: 'Chill Lines',
+    tagline: 'Unbothered cozy - - lines (Tabby signature)',
+    icon: 'lorc/cat',
+    blinkable: false,
+    free: true,
+  },
+  {
+    id: 'diamond_gleam',
+    name: 'Diamond Gleam',
+    tagline: 'Bold white sparkle diamonds (Panda signature)',
+    icon: 'lorc/crystal-shine',
+    blinkable: true,
+    free: true,
+  },
+  {
+    id: 'googly_wide',
+    name: 'Googly Wide',
+    tagline: 'Playful wide round peepers (Penguin signature)',
+    icon: 'delapouite/penguin',
+    blinkable: true,
+    free: true,
+  },
+  {
+    id: 'star_eyes',
+    name: 'Star Eyes',
+    tagline: 'Chunky hand-inked stars (Corgi signature)',
+    icon: 'lorc/flat-star',
+    blinkable: true,
+    free: true,
+  },
+  {
+    id: 'spiral_swirl',
+    name: 'Dreamy Swirls',
+    tagline: 'Hypnotic double-loop spirals (Axolotl signature)',
+    icon: 'lorc/star-swirl',
+    blinkable: false,
+    free: true,
+  },
+  {
+    id: 'plus_cross',
+    name: 'Plush Cross',
+    tagline: 'Chunky stitched + + button eyes',
+    icon: 'lorc/cross-mark',
+    blinkable: false,
+    free: true,
+  },
+  {
+    id: 'sleepy_lids',
+    name: 'Sleepy Lids',
+    tagline: 'Cozy heavy half-lidded chill gaze',
+    icon: 'caro-asercion/sloth',
+    blinkable: true,
+    free: true,
+  },
+  {
+    id: 'target_rings',
+    name: 'Target Rings',
+    tagline: 'Quirky wide bullseye frog peepers',
+    icon: 'lorc/frog',
+    blinkable: true,
+    free: true,
+  },
+  {
+    id: 'cozy_dots',
+    name: 'Cozy Dots',
+    tagline: 'Classic plush button eyes with warm glint',
+    icon: 'delapouite/sparkles',
+    blinkable: true,
+    free: true,
+  },
+] as const;
+
+export const EYE_STYLES_BY_ID: Readonly<Record<EyeStyleId, EyeStyleDef>> = EYE_STYLES.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<EyeStyleId, EyeStyleDef>
+);
+
+export function getEyeStyleById(id?: string | null): EyeStyleDef | null {
+  if (!id || id === 'default') return null;
+  return (EYE_STYLES_BY_ID as Record<string, EyeStyleDef | undefined>)[id] ?? null;
+}
+
+export function isValidEyeStyleId(id?: string | null): id is EyeStyleId {
+  return Boolean(id && (EYE_STYLE_IDS as readonly string[]).includes(id));
+}
+
+export function resolveEyeStyle(
+  character: Pick<CharacterAppearanceDef, 'defaultEyeStyle'>,
+  selection?: EyeStyleSelection | null
+): EyeStyleId {
+  if (!selection || selection === 'default') {
+    return character.defaultEyeStyle;
+  }
+  return isValidEyeStyleId(selection) ? selection : character.defaultEyeStyle;
+}
 
 /* -------------------------------------------------------------------------- */
 /* Complete Gameplay Emotion Taxonomy (23 Expressive States)                  */
@@ -18,8 +137,8 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     label: 'Calm & Ready',
     shortLabel: 'Calm',
     category: 'ambient',
-    gameplayTrigger: 'Default living idle between plays',
-    accentColor: COLORS.logicTeal,
+    gameplayTrigger: 'Default living idle showcasing your equipped Eye Style',
+    accentColor: '#4A8E86',
     blinkable: true,
   },
   confident: {
@@ -28,7 +147,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Smug',
     category: 'ambient',
     gameplayTrigger: '2-Set combo momentum or winning position',
-    accentColor: COLORS.impactOrange,
+    accentColor: '#D97B3E',
     blinkable: true,
     poseBias: { headTiltDeg: -4, torsoTiltDeg: -2, earTiltDeg: -4 },
   },
@@ -38,9 +157,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Focus',
     category: 'ambient',
     gameplayTrigger: '1–2 cards selected while lining up a Set',
-    accentColor: COLORS.logicTeal,
+    accentColor: '#4A8E86',
     blinkable: true,
-    poseBias: { headTiltDeg: 5, torsoTiltDeg: 3, earTiltDeg: -9 },
+    poseBias: { headTiltDeg: 4, torsoTiltDeg: 2, earTiltDeg: -8 },
   },
   fired_up: {
     id: 'fired_up',
@@ -48,9 +167,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Streak',
     category: 'combat',
     gameplayTrigger: '3+ consecutive Sets in the zone',
-    accentColor: COLORS.impactOrange,
+    accentColor: '#D96B27',
     blinkable: true,
-    poseBias: { headTiltDeg: 4, torsoTiltDeg: 3, earTiltDeg: -8, squashY: 1.03 },
+    poseBias: { headTiltDeg: 3, torsoTiltDeg: 2, earTiltDeg: -8, squashY: 1.03 },
   },
   urgent_sweat: {
     id: 'urgent_sweat',
@@ -70,7 +189,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     gameplayTrigger: 'Throwing a valid Set at the enemy',
     accentColor: COLORS.orangeSurface,
     blinkable: false,
-    poseBias: { headTiltDeg: 7, torsoTiltDeg: 6, earTiltDeg: -10, squashY: 1.05 },
+    poseBias: { headTiltDeg: 6, torsoTiltDeg: 5, earTiltDeg: -10, squashY: 1.05 },
   },
   counter_parry: {
     id: 'counter_parry',
@@ -78,9 +197,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Parry',
     category: 'combat',
     gameplayTrigger: 'Landing a Counter-Set or golden Perfect Parry',
-    accentColor: COLORS.actionYellow,
+    accentColor: '#E5B234',
     blinkable: false,
-    poseBias: { headTiltDeg: -6, torsoTiltDeg: 5, earTiltDeg: -12, squashY: 1.06 },
+    poseBias: { headTiltDeg: -5, torsoTiltDeg: 4, earTiltDeg: -11, squashY: 1.06 },
   },
   shield_block: {
     id: 'shield_block',
@@ -90,7 +209,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     gameplayTrigger: 'Bracing against an enemy windup or blocking a hit',
     accentColor: COLORS.tealSurface,
     blinkable: false,
-    poseBias: { headTiltDeg: -4, torsoTiltDeg: -5, earTiltDeg: 6, squashY: 0.93 },
+    poseBias: { headTiltDeg: -3, torsoTiltDeg: -4, earTiltDeg: 6, squashY: 0.93 },
   },
   mistake_oops: {
     id: 'mistake_oops',
@@ -98,7 +217,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Oops',
     category: 'feedback',
     gameplayTrigger: 'Invalid Set tap / pattern miss',
-    accentColor: COLORS.impactRed,
+    accentColor: '#D9635B',
     blinkable: false,
     poseBias: { headTiltDeg: -8, torsoTiltDeg: -4, earTiltDeg: 11, squashY: 0.92 },
   },
@@ -108,9 +227,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Phew',
     category: 'feedback',
     gameplayTrigger: 'Near-miss forgiven by a Grace clover',
-    accentColor: COLORS.logicTeal,
+    accentColor: '#4A8E86',
     blinkable: false,
-    poseBias: { headTiltDeg: 8, torsoTiltDeg: -2, earTiltDeg: 4, squashY: 0.98 },
+    poseBias: { headTiltDeg: 7, torsoTiltDeg: -2, earTiltDeg: 4, squashY: 0.98 },
   },
   pain_wince: {
     id: 'pain_wince',
@@ -120,7 +239,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     gameplayTrigger: 'Taking damage from enemy attack, bomb, or thorns',
     accentColor: COLORS.redSurface,
     blinkable: false,
-    poseBias: { headTiltDeg: -12, torsoTiltDeg: -9, earTiltDeg: 14, squashY: 0.86 },
+    poseBias: { headTiltDeg: -11, torsoTiltDeg: -8, earTiltDeg: 14, squashY: 0.87 },
   },
   battered_grit: {
     id: 'battered_grit',
@@ -138,9 +257,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'KO',
     category: 'feedback',
     gameplayTrigger: '0 HP knocked out',
-    accentColor: COLORS.slateCharcoal,
+    accentColor: '#5B4D46',
     blinkable: false,
-    poseBias: { headTiltDeg: -10, torsoTiltDeg: -8, earTiltDeg: 15, squashY: 0.9 },
+    poseBias: { headTiltDeg: -10, torsoTiltDeg: -7, earTiltDeg: 15, squashY: 0.9 },
   },
   heal_bliss: {
     id: 'heal_bliss',
@@ -148,7 +267,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Heal',
     category: 'celebration',
     gameplayTrigger: 'Restoring HP via healing card, weapon, or co-op gift',
-    accentColor: COLORS.logicTeal,
+    accentColor: '#4A8E86',
     blinkable: false,
     poseBias: { headTiltDeg: 5, earTiltDeg: -4, squashY: 1.04 },
   },
@@ -158,9 +277,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Hype',
     category: 'celebration',
     gameplayTrigger: 'Level-up, weapon pickup, or Evolution awakening',
-    accentColor: COLORS.actionYellow,
+    accentColor: '#E5B234',
     blinkable: false,
-    poseBias: { headTiltDeg: -3, earTiltDeg: -12, squashY: 1.07 },
+    poseBias: { headTiltDeg: -3, earTiltDeg: -12, squashY: 1.06 },
   },
   aha_hint: {
     id: 'aha_hint',
@@ -168,9 +287,9 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Aha!',
     category: 'feedback',
     gameplayTrigger: 'Hint spotted a hidden Set on the board',
-    accentColor: COLORS.actionYellow,
+    accentColor: '#E5B234',
     blinkable: true,
-    poseBias: { headTiltDeg: 11, earTiltDeg: -10, squashY: 1.03 },
+    poseBias: { headTiltDeg: 10, earTiltDeg: -10, squashY: 1.03 },
   },
   pet_blush: {
     id: 'pet_blush',
@@ -178,7 +297,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Blush',
     category: 'playful',
     gameplayTrigger: 'Tapped / petted by the player',
-    accentColor: COLORS.impactRed,
+    accentColor: '#DF7A73',
     blinkable: false,
     poseBias: { headTiltDeg: 7, earTiltDeg: -5, squashY: 0.94 },
   },
@@ -188,7 +307,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Joy',
     category: 'celebration',
     gameplayTrigger: 'Valid Set, mega-match cascade, or 5x pet zoomie',
-    accentColor: COLORS.actionYellow,
+    accentColor: '#E5B234',
     blinkable: false,
     poseBias: { headTiltDeg: -4, earTiltDeg: -12, squashY: 1.06 },
   },
@@ -198,7 +317,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Win',
     category: 'celebration',
     gameplayTrigger: 'Round victory or boss defeated',
-    accentColor: COLORS.actionYellow,
+    accentColor: '#E5B234',
     blinkable: false,
     poseBias: { headTiltDeg: -5, torsoTiltDeg: -2, earTiltDeg: -10, squashY: 1.05 },
   },
@@ -208,7 +327,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Sad',
     category: 'feedback',
     gameplayTrigger: 'Time-out defeat or trapped in boss cage',
-    accentColor: '#64748B',
+    accentColor: '#6D7682',
     blinkable: false,
     poseBias: { headTiltDeg: -8, torsoTiltDeg: -6, earTiltDeg: 12, squashY: 0.93 },
   },
@@ -218,7 +337,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Sleepy',
     category: 'ambient',
     gameplayTrigger: 'No board interaction for 8+ seconds',
-    accentColor: '#64748B',
+    accentColor: '#6D7682',
     blinkable: false,
     poseBias: { headTiltDeg: 7, torsoTiltDeg: 3, earTiltDeg: 9, squashY: 0.96 },
   },
@@ -228,7 +347,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Cool',
     category: 'playful',
     gameplayTrigger: 'Cool Shades Flex emote or styling shades in Style Store',
-    accentColor: COLORS.slateCharcoal,
+    accentColor: '#3B312B',
     blinkable: true,
     poseBias: { headTiltDeg: -6, torsoTiltDeg: -3, earTiltDeg: -3 },
   },
@@ -238,7 +357,7 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
     shortLabel: 'Blep',
     category: 'playful',
     gameplayTrigger: 'Playful emote or cheeky Style Store pose',
-    accentColor: COLORS.impactRed,
+    accentColor: '#DF7A73',
     blinkable: true,
     poseBias: { headTiltDeg: 9, earTiltDeg: -6 },
   },
@@ -248,10 +367,6 @@ export const EMOTION_LIST: readonly RigEmotionMeta[] = RIG_EMOTION_IDS.map(
   (id) => EMOTION_META[id]
 );
 
-/**
- * Duration (ms) each extended `RigReactionType` holds its facial expression before
- * smoothly settling back to ambient mood.
- */
 export const RIG_REACTION_HOLD_MS: Readonly<Record<RigReactionType, number>> = {
   joy: 900,
   ecstatic: 1200,
@@ -273,9 +388,6 @@ export const RIG_REACTION_HOLD_MS: Readonly<Record<RigReactionType, number>> = {
   silly: 950,
 };
 
-/**
- * Maps legacy `FighterExpression` values cleanly to our rich 23-state `RigEmotionId` taxonomy.
- */
 export function legacyExpressionToEmotion(expression: FighterExpression): RigEmotionId {
   switch (expression) {
     case 'happy':
@@ -311,17 +423,6 @@ export function legacyExpressionToEmotion(expression: FighterExpression): RigEmo
   }
 }
 
-/**
- * Resolves the exact `RigEmotionId` to render from live gameplay context.
- * Priority order:
- *   1. Explicit override (Style Store / Emote keyframe)
- *   2. Knocked-out (unless actively healing)
- *   3. One-shot gameplay reaction (parry, mistake, block, throw, pain, heal, etc.)
- *   4. Continuous high-priority mood (victory, defeat, urgent, anticipation, sleepy)
- *   5. Live combat tactical state (parry window readiness, streak, curious, confident combo)
- *   6. Battle-wear health expression (battered/critical grit, scuffed focus)
- *   7. Neutral
- */
 export function resolveRigEmotion(input: ResolveRigEmotionInput): RigEmotionId {
   const {
     overrideEmotion,

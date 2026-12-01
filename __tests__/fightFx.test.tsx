@@ -434,7 +434,7 @@ describe('the script: one move as a cascade', () => {
 });
 
 describe('the engine says where things happened', () => {
-  const base = () => startFight({ save: { selectedFighter: 'Pelican' }, features: ['hearts', 'gear'] });
+  const base = () => startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] });
   const noFx = (over: Partial<WeaponEffectResult>): WeaponEffectResult => ({
     explosiveCards: [], laserCards: [], laserCount: 0, fireCards: [], ricochetCards: [], ricochetCount: 0, autoMatchedSets: [],
     bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusGraces: 0, bonusHealing: 0, bonusHints: 0, bonusExperience: 0, bonusCoins: 0,

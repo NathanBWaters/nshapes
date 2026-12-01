@@ -162,7 +162,7 @@ describe('Golden Rescue Keys — data & progression', () => {
     const fresh = createNewSave();
     expect(readyMapKeys(fresh)).toHaveLength(0);
     // Cannot claim an unreached key
-    expect(claimMapKey(fresh, 'key-1', 'Pelican')).toBe(fresh);
+    expect(claimMapKey(fresh, 'key-1', 'Axolotl')).toBe(fresh);
 
     // Clear 1-4 -> key-1 becomes ready! ([GP-14] pulled forward to 1-4 <-> 1-5)
     let save = createSaveBefore('1-5', { leaveKeysReady: true });
@@ -171,10 +171,10 @@ describe('Golden Rescue Keys — data & progression', () => {
     expect(readyMapKeys(save).map(k => k.id)).toEqual(['key-1']);
     expect(lockedFighters(save)).toHaveLength(5);
 
-    // Choose Pelican FIRST (last in roster!) on key-1
-    save = claimMapKey(save, 'key-1', 'Pelican');
-    expect(save.unlockedFighters).toContain('Pelican');
-    expect(save.claimedMapKeys['key-1']).toBe('Pelican');
+    // Choose Axolotl FIRST (last in roster!) on key-1
+    save = claimMapKey(save, 'key-1', 'Axolotl');
+    expect(save.unlockedFighters).toContain('Axolotl');
+    expect(save.claimedMapKeys['key-1']).toBe('Axolotl');
     expect(readyMapKeys(save)).toHaveLength(0);
 
     // Double-claiming the same key is a no-op
@@ -186,10 +186,10 @@ describe('Golden Rescue Keys — data & progression', () => {
       stars: { ...save.stars, '1-9': 1, '2-5': 1, '2-9': 1, '3-5': 1 },
     };
     // Cannot re-claim an already-unlocked friend on key-2
-    expect(claimMapKey(save, 'key-2', 'Pelican')).toBe(save);
+    expect(claimMapKey(save, 'key-2', 'Axolotl')).toBe(save);
 
     save = claimMapKey(save, 'key-2', 'Emperor Penguin');
-    save = claimMapKey(save, 'key-3', 'Badger');
+    save = claimMapKey(save, 'key-3', 'Panda');
     save = claimMapKey(save, 'key-4', 'Corgi');
     save = claimMapKey(save, 'key-5', 'Sly Fox');
 
@@ -252,7 +252,7 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     expect(screen.getByTestId('friend-rescue-modal')).toBeTruthy();
     expect(screen.getByTestId('rescue-option-Sly Fox')).toBeTruthy();
     expect(screen.getByTestId('rescue-option-Corgi')).toBeTruthy();
-    expect(screen.getByTestId('rescue-option-Pelican')).toBeTruthy();
+    expect(screen.getByTestId('rescue-option-Axolotl')).toBeTruthy();
 
     // Deferring once leaves the key unclaimed on the map
     fireEvent.press(screen.getByTestId('rescue-later-btn'));
@@ -312,13 +312,13 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     act(() => { jest.advanceTimersByTime(600); });
     expect(screenNext.getByTestId('friend-rescue-modal')).toBeTruthy();
 
-    // Free Pelican FIRST on key-1!
-    fireEvent.press(screenNext.getByTestId('rescue-option-Pelican'));
+    // Free Axolotl FIRST on key-1!
+    fireEvent.press(screenNext.getByTestId('rescue-option-Axolotl'));
     fireEvent.press(screenNext.getByTestId('rescue-confirm-btn'));
     act(() => { jest.advanceTimersByTime(800); });
     fireEvent.press(screenNext.getByTestId('rescue-use-fighter'));
     expect(screenNext.queryByTestId('friend-rescue-modal')).toBeNull();
-    expect(screenNext.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Pelican');
+    expect(screenNext.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Axolotl');
     screenNext.unmount();
 
     // Path 2: Tapping MAP on 1-4 results also walks onto key-1 automatically!

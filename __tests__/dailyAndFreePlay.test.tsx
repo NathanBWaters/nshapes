@@ -182,15 +182,15 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
 
       const summitCustomUrl = buildSummitShareUrl({
         seed: 4242,
-        fighter: 'Badger',
+        fighter: 'Panda',
         ascension: 7,
       });
-      expect(summitCustomUrl).toContain('?mode=summit&seed=4242&fighter=Badger&asc=7');
+      expect(summitCustomUrl).toContain('?mode=summit&seed=4242&fighter=Panda&asc=7');
       expect(parseShareUrlParams(summitCustomUrl)).toEqual({
         mode: 'summit',
         seedRaw: '4242',
         seedNumeric: 4242,
-        fighter: 'Badger',
+        fighter: 'Panda',
         ascension: 7,
       });
 
@@ -505,17 +505,17 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
       expect(summitDaily.getByTestId('spire-start-daily')).toBeTruthy();
       summitDaily.unmount();
 
-      // 2. ?mode=summit&seed=4242&fighter=Badger&asc=3 → pre-fills Standard Climb with shared banner
+      // 2. ?mode=summit&seed=4242&fighter=Panda&asc=3 → pre-fills Standard Climb with shared banner
       const summitSeed = await renderWrapped(
         <Game
           initialMode="summit"
           initialNumericSeed={4242}
-          initialFighter="Badger"
+          initialFighter="Panda"
           initialAscension={3}
         />
       );
       expect(summitSeed.getByTestId('spire-shared-banner')).toHaveTextContent(
-        'Shared Seed #4242 · Badger · Ascension 3'
+        'Shared Seed #4242 · Panda · Ascension 3'
       );
       expect(summitSeed.getByTestId('spire-asc-value')).toHaveTextContent('ASCENSION 3');
       summitSeed.unmount();

@@ -1,10 +1,11 @@
 /**
- * /dev/rig-studio — Visual Fit-Matrix, 23-Emotion Sheet & Emote/Silhouette Audit Studio.
+ * /dev/rig-studio — Visual Bare Roster, 6x Cosmetic Fit-Matrix, 10 Eye Styles +
+ * 23-Emotion Sheet & Emote/Silhouette Audit Studio.
  *
  * Strictly development-only (guarded by `app/dev/_layout.tsx` + Metro production blockList).
  * Gives developers and automated Playwright QA instant visual inspection across all 6
- * playable fighters × every cosmetic slot × all 23 gameplay emotions × all 8 emotes ×
- * solid-black `#121212` silhouettes!
+ * playable fighters × unified head alignment × all 6 cosmetic slots × all 10 eye styles ×
+ * all 23 gameplay emotions × all 8 emotes × solid-black `#121212` silhouettes!
  */
 import React, { useMemo, useState } from 'react';
 import {
@@ -14,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Icon from '@/components/Icon';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -23,45 +24,170 @@ import {
   EMOTION_LIST,
   SkeletalRigRenderer,
   validateCharacterSockets,
+  type CosmeticColorSet,
   type CosmeticItemDef,
   type CosmeticSlot,
   type RigCharacterId,
 } from '@/rig';
+import { EYE_STYLES, EYE_STYLES_BY_ID } from '@/rig/emotions';
+import { MANNEQUIN, MOCHI_INK } from '@/rig/mannequin';
 import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import {
-  CAPES,
   COSMETICS_BY_ID,
-  EYEWEAR,
-  HATS,
-  OUTFITS,
-  PROPS,
+  COSMETICS_BY_SLOT,
+  resolveCosmeticColors,
 } from '@/rig/cosmetics';
 import { EMOTES } from '@/rig/emotes';
 
-type RigStudioTab = 'fit_matrix' | 'emotions' | 'emotes_silhouette';
+type RigStudioTab = 'bare_roster' | 'fit_matrix' | 'emotions' | 'emotes_silhouette';
 
-const INK = COLORS.slateCharcoal;
+const INK = MOCHI_INK;
 
 const SCRUB_STOPS = [0, 0.25, 0.5, 0.75, 1] as const;
 
-export default function DevRigStudioPage() {
-  const { openStyleStore } = useWardrobe();
-  const [tab, setTab] = useState<RigStudioTab>('fit_matrix');
+const STUDIO_HATS = COSMETICS_BY_SLOT.hat ?? [];
+const STUDIO_EYEWEAR = COSMETICS_BY_SLOT.eyewear ?? [];
+const STUDIO_NECK = COSMETICS_BY_SLOT.neck ?? [];
+const STUDIO_OUTFITS = COSMETICS_BY_SLOT.outfit ?? [];
+const STUDIO_CAPES = COSMETICS_BY_SLOT.cape ?? [];
+const STUDIO_PROPS = COSMETICS_BY_SLOT.prop ?? [];
 
-  // Fit Matrix state — defaults to signature full combo (Sunglasses + Hat + Outfit + Cape)
-  const [hatId, setHatId] = useState<string | null>(HATS[0]?.id ?? null);
-  const [eyewearId, setEyewearId] = useState<string | null>(EYEWEAR[0]?.id ?? null);
-  const [outfitId, setOutfitId] = useState<string | null>(OUTFITS[0]?.id ?? null);
-  const [capeId, setCapeId] = useState<string | null>(CAPES[0]?.id ?? null);
-  const [propId, setPropId] = useState<string | null>(PROPS[0]?.id ?? null);
+function parseInitialTab(raw?: string | string[]): RigStudioTab {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (
+    val === 'bare_roster' ||
+    val === 'fit_matrix' ||
+    val === 'emotions' ||
+    val === 'emotes_silhouette'
+  ) {
+    return val;
+  }
+  return 'fit_matrix';
+}
+
+function findCosmeticByKeywords(
+  items: readonly CosmeticItemDef[],
+  keywords: readonly string[]
+): CosmeticItemDef | null {
+  for (const kw of keywords) {
+    const q = kw.toLowerCase();
+    const byId = items.find((item) => item.id.toLowerCase().includes(q));
+    if (byId) return byId;
+    const byName = items.find((item) => item.name.toLowerCase().includes(q));
+    if (byName) return byName;
+  }
+  return null;
+}
+
+function findSwatchColor(
+  item: CosmeticItemDef | null,
+  keywords: readonly string[]
+): CosmeticColorSet | undefined {
+  if (!item?.swatches?.length) return undefined;
+  for (const kw of keywords) {
+    const q = kw.toLowerCase();
+    const match = item.swatches.find(
+      (s) => s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
+    );
+    if (match) return resolveCosmeticColors(item, match.id);
+  }
+  return undefined;
+}
+
+/**
+ * Builds each character's exact Google Doc reference showcase outfit
+ * (Panda: Explorer Cap + Vest + Neckerchief, Penguin: Propeller Beanie,
+ * Fox: Brown Star Bandana, Tabby: Red Bell Collar, Corgi: Slate-Blue Star Bandana,
+ * Axolotl: Natural Bare).
+ */
+function buildDocReferenceLook(charId: RigCharacterId): {
+  equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
+  colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
+  label: string;
+} {
+  const hats = COSMETICS_BY_SLOT.hat ?? [];
+  const necks = COSMETICS_BY_SLOT.neck ?? [];
+  const outfits = COSMETICS_BY_SLOT.outfit ?? [];
+
+  switch (charId) {
+    case 'sly_fox': {
+      const bandana = findCosmeticByKeywords(necks, ['star_bandana', 'bandana']);
+      const brown = findSwatchColor(bandana, ['brown', 'espresso', 'cocoa', 'leather']);
+      return {
+        equipped: { neck: bandana },
+        colorOverrides: brown ? { neck: brown } : {},
+        label: 'Doc #01 · Star Bandana',
+      };
+    }
+    case 'orange_tabby': {
+      const collar = findCosmeticByKeywords(necks, ['bell_collar', 'collar']);
+      return {
+        equipped: { neck: collar },
+        colorOverrides: {},
+        label: 'Doc #05 · Red Bell Collar',
+      };
+    }
+    case 'panda': {
+      const cap = findCosmeticByKeywords(hats, ['explorer_cap', 'explorer']);
+      const vest = findCosmeticByKeywords(outfits, ['explorer_vest', 'explorer']);
+      const neckerchief = findCosmeticByKeywords(necks, ['explorer_neckerchief', 'neckerchief']);
+      return {
+        equipped: { hat: cap, outfit: vest, neck: neckerchief },
+        colorOverrides: {},
+        label: 'Doc #07 · Explorer Kit',
+      };
+    }
+    case 'emperor_penguin': {
+      const propHat = findCosmeticByKeywords(hats, ['propeller_beanie', 'propeller']);
+      return {
+        equipped: { hat: propHat },
+        colorOverrides: {},
+        label: 'Doc #14 · Propeller Beanie',
+      };
+    }
+    case 'corgi': {
+      const bandana = findCosmeticByKeywords(necks, ['star_bandana', 'bandana']);
+      const blue = findSwatchColor(bandana, ['slate', 'blue', 'denim', 'sky']);
+      return {
+        equipped: { neck: bandana },
+        colorOverrides: blue ? { neck: blue } : {},
+        label: 'Doc #09 · Slate Bandana',
+      };
+    }
+    case 'axolotl':
+    default:
+      return {
+        equipped: {},
+        colorOverrides: {},
+        label: 'Doc #08 · Bare Plush',
+      };
+  }
+}
+
+export default function DevRigStudioPage() {
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const { openStyleStore } = useWardrobe();
+  const [tab, setTab] = useState<RigStudioTab>(() => parseInitialTab(params.tab));
+
+  // Tab 1: Bare Roster & Doc Likeness state
+  const [rosterMode, setRosterMode] = useState<'bare' | 'doc'>('bare');
+  const [showHeadGuides, setShowHeadGuides] = useState(true);
+
+  // Tab 2: Fit Matrix state — defaults to signature full combo across all 6 slots
+  const [hatId, setHatId] = useState<string | null>(STUDIO_HATS[0]?.id ?? null);
+  const [eyewearId, setEyewearId] = useState<string | null>(STUDIO_EYEWEAR[0]?.id ?? null);
+  const [neckId, setNeckId] = useState<string | null>(STUDIO_NECK[0]?.id ?? null);
+  const [outfitId, setOutfitId] = useState<string | null>(STUDIO_OUTFITS[0]?.id ?? null);
+  const [capeId, setCapeId] = useState<string | null>(STUDIO_CAPES[0]?.id ?? null);
+  const [propId, setPropId] = useState<string | null>(STUDIO_PROPS[0]?.id ?? null);
   const [closeup, setCloseup] = useState<'full' | 'face'>('full');
   const [animateMatrix, setAnimateMatrix] = useState(false);
 
-  // Emotion Sheet state
+  // Tab 3: Eyes & Emotions Sheet state
   const [emotionCharId, setEmotionCharId] = useState<RigCharacterId>('orange_tabby');
-  const [emotionWearShades, setEmotionWearShades] = useState(false);
+  const [emotionWearCombo, setEmotionWearCombo] = useState(false);
 
-  // Emote & Silhouette Audit state
+  // Tab 4: Emote & Silhouette Audit state
   const [emoteId, setEmoteId] = useState<string>(EMOTES[0]?.id ?? '');
   const [emoteScrub, setEmoteScrub] = useState<number | null>(0.35);
   const [emotePlayId, setEmotePlayId] = useState(1);
@@ -71,49 +197,99 @@ export default function DevRigStudioPage() {
     () => ({
       hat: hatId ? COSMETICS_BY_ID[hatId] ?? null : null,
       eyewear: eyewearId ? COSMETICS_BY_ID[eyewearId] ?? null : null,
+      neck: neckId ? COSMETICS_BY_ID[neckId] ?? null : null,
       outfit: outfitId ? COSMETICS_BY_ID[outfitId] ?? null : null,
       cape: capeId ? COSMETICS_BY_ID[capeId] ?? null : null,
       prop: propId ? COSMETICS_BY_ID[propId] ?? null : null,
     }),
-    [hatId, eyewearId, outfitId, capeId, propId]
+    [hatId, eyewearId, neckId, outfitId, capeId, propId]
   );
+
+  const alignmentStats = useMemo(() => {
+    let maxCrownDelta = 0;
+    let maxEyeYDelta = 0;
+    let maxCenterXDelta = 0;
+    let allValid = true;
+    for (const char of CHARACTERS) {
+      const check = validateCharacterSockets(char);
+      if (!check.valid) allValid = false;
+      maxCrownDelta = Math.max(
+        maxCrownDelta,
+        Math.abs(char.sockets.hat.y - MANNEQUIN.headCanonical.crownY)
+      );
+      maxEyeYDelta = Math.max(
+        maxEyeYDelta,
+        Math.abs(char.sockets.eyes.y - MANNEQUIN.defaultSockets.eyes.y)
+      );
+      maxCenterXDelta = Math.max(
+        maxCenterXDelta,
+        Math.abs(char.sockets.eyes.x - MANNEQUIN.headCanonical.centerX),
+        Math.abs(char.sockets.hat.x - MANNEQUIN.headCanonical.centerX)
+      );
+    }
+    return {
+      allValid,
+      maxCrownDelta: Math.round(maxCrownDelta * 10) / 10,
+      maxEyeYDelta: Math.round(maxEyeYDelta * 10) / 10,
+      maxCenterXDelta: Math.round(maxCenterXDelta * 10) / 10,
+    };
+  }, []);
 
   const activeEmote = useMemo(
     () => EMOTES.find((e) => e.id === emoteId) ?? EMOTES[0] ?? null,
     [emoteId]
   );
 
-  const emotionCharacter = CHARACTERS_BY_ID[emotionCharId];
+  const emotionCharacter = CHARACTERS_BY_ID[emotionCharId] ?? CHARACTERS[0];
   const emotionEquipped = useMemo<Partial<Record<CosmeticSlot, CosmeticItemDef | null>>>(
     () =>
-      emotionWearShades
+      emotionWearCombo
         ? {
-            hat: HATS[0] ?? null,
-            eyewear: EYEWEAR[0] ?? null,
+            hat: STUDIO_HATS[0] ?? null,
+            eyewear: STUDIO_EYEWEAR[0] ?? null,
+            neck: STUDIO_NECK[0] ?? null,
           }
         : {},
-    [emotionWearShades]
+    [emotionWearCombo]
   );
 
-  const applyPreset = (preset: 'full' | 'shades' | 'hat_shades' | 'bare') => {
+  const applyPreset = (preset: 'full' | 'hat_shades' | 'neck_outfit' | 'shades' | 'bare') => {
     switch (preset) {
       case 'full':
-        setHatId(HATS[0]?.id ?? null);
-        setEyewearId(EYEWEAR[0]?.id ?? null);
-        setOutfitId(OUTFITS[0]?.id ?? null);
-        setCapeId(CAPES[0]?.id ?? null);
-        setPropId(PROPS[0]?.id ?? null);
+        setHatId(STUDIO_HATS[0]?.id ?? null);
+        setEyewearId(STUDIO_EYEWEAR[0]?.id ?? null);
+        setNeckId(STUDIO_NECK[0]?.id ?? null);
+        setOutfitId(STUDIO_OUTFITS[0]?.id ?? null);
+        setCapeId(STUDIO_CAPES[0]?.id ?? null);
+        setPropId(STUDIO_PROPS[0]?.id ?? null);
         break;
-      case 'shades':
-        setHatId(null);
-        setEyewearId(EYEWEAR[0]?.id ?? null);
+      case 'hat_shades':
+        setHatId(STUDIO_HATS[0]?.id ?? null);
+        setEyewearId(STUDIO_EYEWEAR[0]?.id ?? null);
+        setNeckId(null);
         setOutfitId(null);
         setCapeId(null);
         setPropId(null);
         break;
-      case 'hat_shades':
-        setHatId(HATS[0]?.id ?? null);
-        setEyewearId(EYEWEAR[0]?.id ?? null);
+      case 'neck_outfit': {
+        const vest =
+          findCosmeticByKeywords(STUDIO_OUTFITS, ['explorer_vest', 'explorer']) ??
+          STUDIO_OUTFITS[0];
+        const neck =
+          findCosmeticByKeywords(STUDIO_NECK, ['explorer_neckerchief', 'star_bandana']) ??
+          STUDIO_NECK[0];
+        setHatId(null);
+        setEyewearId(null);
+        setNeckId(neck?.id ?? null);
+        setOutfitId(vest?.id ?? null);
+        setCapeId(null);
+        setPropId(null);
+        break;
+      }
+      case 'shades':
+        setHatId(null);
+        setEyewearId(STUDIO_EYEWEAR[0]?.id ?? null);
+        setNeckId(null);
         setOutfitId(null);
         setCapeId(null);
         setPropId(null);
@@ -121,6 +297,7 @@ export default function DevRigStudioPage() {
       case 'bare':
         setHatId(null);
         setEyewearId(null);
+        setNeckId(null);
         setOutfitId(null);
         setCapeId(null);
         setPropId(null);
@@ -143,7 +320,7 @@ export default function DevRigStudioPage() {
         <View style={st.headerTitleCol}>
           <Text style={st.eyebrow}>NSHAPES · /DEV/RIG-STUDIO</Text>
           <Text style={st.title} numberOfLines={1}>
-            SKELETAL RIG &amp; FIT-MATRIX STUDIO
+            MOCHI RIG, EYES &amp; FIT-MATRIX STUDIO
           </Text>
         </View>
         <TouchableOpacity
@@ -156,13 +333,14 @@ export default function DevRigStudioPage() {
         </TouchableOpacity>
       </View>
 
-      {/* Main Section Tabs */}
+      {/* Main 4 Section Tabs */}
       <View style={st.tabRow}>
         {(
           [
-            { id: 'fit_matrix', label: '1. 6x Fit Matrix' },
-            { id: 'emotions', label: `2. Emotions (${EMOTION_LIST.length})` },
-            { id: 'emotes_silhouette', label: '3. Emotes & Silhouettes' },
+            { id: 'bare_roster', label: '1. Bare Roster (6)' },
+            { id: 'fit_matrix', label: '2. 6x Fit Matrix' },
+            { id: 'emotions', label: `3. Eyes (${EYE_STYLES.length}) & Emotions (${EMOTION_LIST.length})` },
+            { id: 'emotes_silhouette', label: '4. Emotes & Silhouettes' },
           ] as const
         ).map((t) => {
           const isOn = tab === t.id;
@@ -173,27 +351,166 @@ export default function DevRigStudioPage() {
               onPress={() => setTab(t.id)}
               style={[st.tabBtn, isOn && st.tabBtnActive]}
             >
-              <Text style={[st.tabBtnText, isOn && st.tabBtnTextActive]}>{t.label}</Text>
+              <Text style={[st.tabBtnText, isOn && st.tabBtnTextActive]} numberOfLines={1}>
+                {t.label}
+              </Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
       <ScrollView contentContainerStyle={st.scrollBody}>
-        {/* TAB 1: 6x COSMETIC FIT MATRIX */}
+        {/* TAB 1: ALL 6 BARE CHARACTERS & DOC LIKENESS / UNIFIED HEAD ALIGNMENT */}
+        {tab === 'bare_roster' && (
+          <>
+            <View style={st.panel}>
+              <View style={st.panelHeadRow}>
+                <Text style={st.panelTitle}>
+                  UNIFIED FRONT-FACING MOCHI ROSTER · HEAD ALIGNMENT &amp; DOC LIKENESS
+                </Text>
+                <View style={st.chipRow}>
+                  <TouchableOpacity
+                    testID="rig-studio-roster-mode-bare"
+                    onPress={() => setRosterMode('bare')}
+                    style={[st.presetBtn, rosterMode === 'bare' && st.presetBtnActive]}
+                  >
+                    <Text
+                      style={[
+                        st.presetBtnText,
+                        rosterMode === 'bare' && st.chipTextActive,
+                      ]}
+                    >
+                      Bare (Natural 6)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="rig-studio-roster-mode-doc"
+                    onPress={() => setRosterMode('doc')}
+                    style={[st.presetBtn, rosterMode === 'doc' && st.presetBtnActive]}
+                  >
+                    <Text
+                      style={[
+                        st.presetBtnText,
+                        rosterMode === 'doc' && st.chipTextActive,
+                      ]}
+                    >
+                      Doc Reference Looks
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="rig-studio-toggle-guides"
+                    onPress={() => setShowHeadGuides((v) => !v)}
+                    style={[st.chip, showHeadGuides && st.chipActive]}
+                  >
+                    <Text style={[st.chipText, showHeadGuides && st.chipTextActive]}>
+                      {showHeadGuides ? 'Alignment Guides ON' : 'Alignment Guides OFF'}
+                    </Text>
+                  </TouchableOpacity>
+                  <View
+                    style={[
+                      st.socketPill,
+                      alignmentStats.allValid ? st.socketPillOk : st.socketPillErr,
+                    ]}
+                  >
+                    <Text style={st.socketPillText}>
+                      {alignmentStats.allValid ? 'ALL 6 ALIGNED' : 'SOCKET ERR'} · Δcrown{' '}
+                      {alignmentStats.maxCrownDelta}u · ΔeyeY {alignmentStats.maxEyeYDelta}u · Δcx{' '}
+                      {alignmentStats.maxCenterXDelta}u
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <View style={st.bareRosterGrid} testID="rig-studio-bare-roster">
+              {CHARACTERS.map((char) => {
+                const check = validateCharacterSockets(char);
+                const docLook = buildDocReferenceLook(char.id);
+                const sigEye = EYE_STYLES_BY_ID[char.defaultEyeStyle]?.name ?? char.defaultEyeStyle;
+                return (
+                  <View
+                    key={char.id}
+                    testID={`rig-studio-bare-${char.id}`}
+                    style={st.bareCard}
+                  >
+                    <View style={st.bareStage}>
+                      <SkeletalRigRenderer
+                        character={char}
+                        equipped={rosterMode === 'doc' ? docLook.equipped : undefined}
+                        colorOverrides={rosterMode === 'doc' ? docLook.colorOverrides : undefined}
+                        eyeStyle="default"
+                        size={148}
+                        animate={false}
+                        blinkStageOverride={0}
+                        showShadow
+                        testID={`rig-studio-bare-rig-${char.id}`}
+                      />
+                      {showHeadGuides && (
+                        <View style={st.guideOverlay} pointerEvents="none">
+                          <View
+                            style={[
+                              st.guideLine,
+                              st.guideCrown,
+                              { top: `${MANNEQUIN.headCanonical.crownY}%` },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              st.guideLine,
+                              st.guideEyes,
+                              { top: `${MANNEQUIN.defaultSockets.eyes.y}%` },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              st.guideLine,
+                              st.guideNeck,
+                              { top: `${MANNEQUIN.neckReference.y}%` },
+                            ]}
+                          />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={st.fitCharName}>{char.name}</Text>
+                    <Text style={st.fitSocketLine}>
+                      {rosterMode === 'doc' ? docLook.label : `Eyes: ${sigEye}`}
+                    </Text>
+                    <Text style={st.fitSocketLine}>
+                      crown({char.sockets.hat.x},{char.sockets.hat.y}) · eyeY({char.sockets.eyes.y}) · neck({char.sockets.neck.y})
+                    </Text>
+                    <View
+                      style={[
+                        st.socketPill,
+                        check.valid ? st.socketPillOk : st.socketPillErr,
+                      ]}
+                    >
+                      <Text style={st.socketPillText}>
+                        {check.valid
+                          ? `OK · w:${char.sockets.hat.bandWidth} · ${char.sockets.hat.earMode}`
+                          : `ERR (${check.errors.length})`}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        )}
+
+        {/* TAB 2: 6x COSMETIC FIT MATRIX (ALL 6 SLOTS) */}
         {tab === 'fit_matrix' && (
           <>
             {/* Preset & Framing Bar */}
             <View style={st.panel}>
               <View style={st.panelHeadRow}>
-                <Text style={st.panelTitle}>FIT-MATRIX PRESETS &amp; CONTROLS</Text>
+                <Text style={st.panelTitle}>6-SLOT FIT-MATRIX PRESETS &amp; CONTROLS</Text>
                 <View style={st.chipRow}>
                   <TouchableOpacity
                     testID="rig-studio-preset-full"
                     onPress={() => applyPreset('full')}
                     style={st.presetBtn}
                   >
-                    <Text style={st.presetBtnText}>Full Outfit</Text>
+                    <Text style={st.presetBtnText}>Full 6-Slot</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     testID="rig-studio-preset-hat-shades"
@@ -201,6 +518,13 @@ export default function DevRigStudioPage() {
                     style={st.presetBtn}
                   >
                     <Text style={st.presetBtnText}>Hat + Shades</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="rig-studio-preset-neck-outfit"
+                    onPress={() => applyPreset('neck_outfit')}
+                    style={st.presetBtn}
+                  >
+                    <Text style={st.presetBtnText}>Neck + Vest</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     testID="rig-studio-preset-shades"
@@ -261,7 +585,7 @@ export default function DevRigStudioPage() {
                     </View>
                     <Text style={st.fitCharName}>{char.name}</Text>
                     <Text style={st.fitSocketLine}>
-                      eyes({char.sockets.eyes.eyeSpan}) · templeX({char.sockets.eyes.templeX}) · hatW({char.sockets.hat.bandWidth})
+                      eyes({char.sockets.eyes.eyeSpan}) · neck({char.sockets.neck.width}) · hatW({char.sockets.hat.bandWidth})
                     </Text>
                     <View
                       style={[
@@ -278,38 +602,45 @@ export default function DevRigStudioPage() {
               })}
             </View>
 
-            {/* Per-Slot Cosmetic Pickers */}
+            {/* All 6 Per-Slot Cosmetic Pickers */}
             <SlotPickerPanel
-              title={`EYEWEAR (${EYEWEAR.length})`}
-              items={EYEWEAR}
-              selectedId={eyewearId}
-              onSelect={setEyewearId}
-              testIdPrefix="rig-studio-pick-eyewear"
-            />
-            <SlotPickerPanel
-              title={`HATS (${HATS.length})`}
-              items={HATS}
+              title={`HATS (${STUDIO_HATS.length})`}
+              items={STUDIO_HATS}
               selectedId={hatId}
               onSelect={setHatId}
               testIdPrefix="rig-studio-pick-hat"
             />
             <SlotPickerPanel
-              title={`OUTFITS (${OUTFITS.length})`}
-              items={OUTFITS}
+              title={`EYEWEAR (${STUDIO_EYEWEAR.length})`}
+              items={STUDIO_EYEWEAR}
+              selectedId={eyewearId}
+              onSelect={setEyewearId}
+              testIdPrefix="rig-studio-pick-eyewear"
+            />
+            <SlotPickerPanel
+              title={`NECKWEAR — BANDANAS, SCARVES & COLLARS (${STUDIO_NECK.length})`}
+              items={STUDIO_NECK}
+              selectedId={neckId}
+              onSelect={setNeckId}
+              testIdPrefix="rig-studio-pick-neck"
+            />
+            <SlotPickerPanel
+              title={`OUTFITS (${STUDIO_OUTFITS.length})`}
+              items={STUDIO_OUTFITS}
               selectedId={outfitId}
               onSelect={setOutfitId}
               testIdPrefix="rig-studio-pick-outfit"
             />
             <SlotPickerPanel
-              title={`CAPES & BACK BLING (${CAPES.length})`}
-              items={CAPES}
+              title={`CAPES & BACK BLING (${STUDIO_CAPES.length})`}
+              items={STUDIO_CAPES}
               selectedId={capeId}
               onSelect={setCapeId}
               testIdPrefix="rig-studio-pick-cape"
             />
             <SlotPickerPanel
-              title={`HANDHELD PROPS (${PROPS.length})`}
-              items={PROPS}
+              title={`HANDHELD PROPS (${STUDIO_PROPS.length})`}
+              items={STUDIO_PROPS}
               selectedId={propId}
               onSelect={setPropId}
               testIdPrefix="rig-studio-pick-prop"
@@ -317,11 +648,13 @@ export default function DevRigStudioPage() {
           </>
         )}
 
-        {/* TAB 2: FULL 23-GAMEPLAY EMOTION SHEET */}
+        {/* TAB 3: ALL 10 SWAPPABLE EYE STYLES + FULL 23-GAMEPLAY EMOTION SHEET */}
         {tab === 'emotions' && (
           <>
             <View style={st.panel}>
-              <Text style={st.panelTitle}>SELECT SPECIES FOR FULL 23-EMOTION SHEET</Text>
+              <Text style={st.panelTitle}>
+                SELECT SPECIES FOR 10 EYE STYLES &amp; 23-EMOTION SHEET
+              </Text>
               <View style={st.chipRow}>
                 {CHARACTERS.map((char) => {
                   const isOn = char.id === emotionCharId;
@@ -338,51 +671,96 @@ export default function DevRigStudioPage() {
                 })}
                 <TouchableOpacity
                   testID="rig-studio-emo-toggle-shades"
-                  onPress={() => setEmotionWearShades((v) => !v)}
-                  style={[st.chip, emotionWearShades && st.chipActive]}
+                  onPress={() => setEmotionWearCombo((v) => !v)}
+                  style={[st.chip, emotionWearCombo && st.chipActive]}
                 >
-                  <Text style={[st.chipText, emotionWearShades && st.chipTextActive]}>
-                    {emotionWearShades ? 'Hat + Shades ON' : 'Test With Hat + Shades'}
+                  <Text style={[st.chipText, emotionWearCombo && st.chipTextActive]}>
+                    {emotionWearCombo ? 'Hat + Shades + Neck ON' : 'Test With Hat + Shades + Neck'}
                   </Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-            <View style={st.emotionSheetGrid} testID="rig-studio-emotion-sheet">
-              {EMOTION_LIST.map((meta) => (
-                <View
-                  key={meta.id}
-                  testID={`rig-studio-emotion-${meta.id}`}
-                  style={st.emotionCell}
-                >
-                  <View style={st.emotionRigBox}>
-                    <SkeletalRigRenderer
-                      character={emotionCharacter}
-                      equipped={emotionEquipped}
-                      size={88}
-                      emotion={meta.id}
-                      animate={false}
-                      blinkStageOverride={0}
-                      showShadow
-                    />
-                  </View>
-                  <View style={st.emotionLabelRow}>
-                    <View style={[st.emoDot, { backgroundColor: meta.accentColor }]} />
-                    <Text style={st.emotionLabel} numberOfLines={1}>
-                      {meta.label}
+            {/* Section 3A: All 10 Swappable Mashimaro Eye Styles */}
+            <View style={st.panel}>
+              <Text style={st.panelTitle}>
+                10 SWAPPABLE EYE STYLES ON {emotionCharacter.name.toUpperCase()} (SIGNATURE:{' '}
+                {(EYE_STYLES_BY_ID[emotionCharacter.defaultEyeStyle]?.name ?? '').toUpperCase()})
+              </Text>
+              <View style={st.emotionSheetGrid} testID="rig-studio-eye-styles">
+                {EYE_STYLES.map((eye) => {
+                  const isSig = emotionCharacter.defaultEyeStyle === eye.id;
+                  return (
+                    <View
+                      key={eye.id}
+                      testID={`rig-studio-eye-${eye.id}`}
+                      style={[st.emotionCell, isSig && st.signatureCell]}
+                    >
+                      <View style={st.emotionRigBox}>
+                        <SkeletalRigRenderer
+                          character={emotionCharacter}
+                          eyeStyle={eye.id}
+                          size={88}
+                          animate={false}
+                          blinkStageOverride={0}
+                          showShadow
+                        />
+                      </View>
+                      <Text style={st.emotionLabel} numberOfLines={1}>
+                        {eye.name}
+                        {isSig ? ' ★' : ''}
+                      </Text>
+                      <Text style={st.emotionIdText}>{eye.id}</Text>
+                      <Text style={st.emotionTriggerText} numberOfLines={2}>
+                        {eye.tagline}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Section 3B: Full 23 Gameplay Emotions */}
+            <View style={st.panel}>
+              <Text style={st.panelTitle}>
+                ALL {EMOTION_LIST.length} GAMEPLAY EMOTIONS ON {emotionCharacter.name.toUpperCase()}
+              </Text>
+              <View style={st.emotionSheetGrid} testID="rig-studio-emotion-sheet">
+                {EMOTION_LIST.map((meta) => (
+                  <View
+                    key={meta.id}
+                    testID={`rig-studio-emotion-${meta.id}`}
+                    style={st.emotionCell}
+                  >
+                    <View style={st.emotionRigBox}>
+                      <SkeletalRigRenderer
+                        character={emotionCharacter}
+                        equipped={emotionEquipped}
+                        size={88}
+                        emotion={meta.id}
+                        animate={false}
+                        blinkStageOverride={0}
+                        showShadow
+                      />
+                    </View>
+                    <View style={st.emotionLabelRow}>
+                      <View style={[st.emoDot, { backgroundColor: meta.accentColor }]} />
+                      <Text style={st.emotionLabel} numberOfLines={1}>
+                        {meta.label}
+                      </Text>
+                    </View>
+                    <Text style={st.emotionIdText}>{meta.id}</Text>
+                    <Text style={st.emotionTriggerText} numberOfLines={2}>
+                      {meta.gameplayTrigger}
                     </Text>
                   </View>
-                  <Text style={st.emotionIdText}>{meta.id}</Text>
-                  <Text style={st.emotionTriggerText} numberOfLines={2}>
-                    {meta.gameplayTrigger}
-                  </Text>
-                </View>
-              ))}
+                ))}
+              </View>
             </View>
           </>
         )}
 
-        {/* TAB 3: EMOTE & SILHOUETTE AUDIT */}
+        {/* TAB 4: EMOTE & SILHOUETTE AUDIT */}
         {tab === 'emotes_silhouette' && (
           <>
             <View style={st.panel}>
@@ -614,17 +992,19 @@ const st = StyleSheet.create({
   },
   tabRow: {
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 8,
     backgroundColor: COLORS.ivoryCard,
     borderBottomWidth: 2,
     borderBottomColor: INK,
   },
   tabBtn: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: 140,
     paddingVertical: 7,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     borderRadius: RADIUS.button,
     borderWidth: 1.5,
     borderColor: INK,
@@ -635,7 +1015,7 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.tealSurface,
   },
   tabBtnText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
     color: INK,
   },
@@ -645,7 +1025,7 @@ const st = StyleSheet.create({
   scrollBody: {
     padding: 14,
     gap: 12,
-    maxWidth: 1120,
+    maxWidth: 1160,
     width: '100%',
     alignSelf: 'center',
   },
@@ -669,6 +1049,7 @@ const st = StyleSheet.create({
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 6,
   },
   chip: {
@@ -707,6 +1088,60 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: INK,
   },
+  bareRosterGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
+  },
+  bareCard: {
+    width: 178,
+    backgroundColor: COLORS.ivoryCard,
+    borderRadius: RADIUS.module,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    padding: 10,
+    alignItems: 'center',
+    gap: 4,
+  },
+  bareStage: {
+    width: 154,
+    height: 154,
+    borderRadius: 10,
+    backgroundColor: '#F3E9D8',
+    borderWidth: 1.5,
+    borderColor: '#D6C8B4',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  guideOverlay: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    width: 148,
+    height: 148,
+  },
+  guideLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    opacity: 0.6,
+  },
+  guideCrown: {
+    borderTopColor: '#D97706',
+  },
+  guideEyes: {
+    borderTopColor: '#0D9488',
+  },
+  guideNeck: {
+    borderTopColor: '#DC2626',
+  },
   fitMatrixGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -714,7 +1149,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   fitCard: {
-    width: 170,
+    width: 172,
     backgroundColor: COLORS.ivoryCard,
     borderRadius: RADIUS.module,
     borderWidth: 2,
@@ -728,9 +1163,9 @@ const st = StyleSheet.create({
     width: 132,
     height: 132,
     borderRadius: 10,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: '#F3E9D8',
     borderWidth: 1,
-    borderColor: '#D6CFC4',
+    borderColor: '#D6C8B4',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -782,11 +1217,15 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
   },
+  signatureCell: {
+    backgroundColor: '#FFFBEB',
+    borderColor: COLORS.tealSurface,
+  },
   emotionRigBox: {
     width: 96,
     height: 96,
     borderRadius: 10,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: '#F3E9D8',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -802,12 +1241,14 @@ const st = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1,
     borderColor: INK,
+    flexShrink: 0,
   },
   emotionLabel: {
     flexShrink: 1,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
+    textAlign: 'center',
   },
   emotionIdText: {
     fontSize: 9.5,
@@ -816,10 +1257,10 @@ const st = StyleSheet.create({
     fontWeight: '700',
   },
   emotionTriggerText: {
-    fontSize: 10,
+    fontSize: 9.5,
     lineHeight: 13,
     color: INK,
-    opacity: 0.74,
+    opacity: 0.72,
     textAlign: 'center',
   },
   silhouetteRow: {
@@ -829,9 +1270,9 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   silhouetteCell: {
-    width: 158,
+    width: 162,
     backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
+    borderRadius: RADIUS.button,
     borderWidth: 1.5,
     borderColor: INK,
     padding: 8,
@@ -841,6 +1282,8 @@ const st = StyleSheet.create({
   silhouettePair: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 92,
   },
 });

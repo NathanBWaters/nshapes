@@ -1,14 +1,12 @@
-import { COLORS } from '@/utils/colors';
-import { computeEyewearFit, EyewearFitMetrics } from '../mannequin';
+import { computeEyewearFit, EyewearFitMetrics, MOCHI_HIGHLIGHT, MOCHI_INK } from '../mannequin';
 import { CosmeticItemDef, RigShapeSpec } from '../types';
 
-const INK = COLORS.slateCharcoal;
+const INK = MOCHI_INK;
 
 function r2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-/** Wraps eyewear shapes in the optional eye-line roll transform. */
 function eyeGroup(fit: EyewearFitMetrics, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
   return [
     {
@@ -19,29 +17,48 @@ function eyeGroup(fit: EyewearFitMetrics, children: readonly RigShapeSpec[]): re
   ];
 }
 
-/** Builds a clean 3/4 left temple arm terminating accurately at `sockets.eyes.templeX`. */
-function templeArmSpec(
+/**
+ * Builds symmetric front-facing LEFT and RIGHT temple ear-arms terminating cleanly
+ * at `sockets.eyes.templeX` (left cheek) and `sockets.eyes.rightTempleX` (right cheek).
+ */
+function symmetricTempleArms(
   fit: EyewearFitMetrics,
   strokeColor: string,
-  width = 2.2,
+  width = 2.1,
   outlineInk?: string
 ): readonly RigShapeSpec[] {
-  const x0 = fit.templeStartX;
-  const x1 = fit.templeEndX;
   const y0 = fit.templeY;
-  const bendX = r2(Math.min(x0 - 1, x1 + 1.3));
   const dropY = fit.templeEarDropY;
-  const d = `M ${x0} ${y0} L ${bendX} ${r2(y0 - 0.3)} Q ${x1} ${r2(y0 - 0.3)} ${r2(x1 - 0.3)} ${dropY}`;
+
+  // Left arm curving outward-left onto templeX
+  const lx0 = fit.templeStartX;
+  const lx1 = fit.templeEndX;
+  const lBendX = r2(Math.min(lx0 - 0.8, lx1 + 1.2));
+  const dLeft = `M ${lx0} ${y0} L ${lBendX} ${r2(y0 - 0.3)} Q ${lx1} ${r2(y0 - 0.3)} ${r2(lx1 - 0.2)} ${dropY}`;
+
+  // Symmetric right arm curving outward-right onto rightTempleX
+  const rx0 = fit.rightTempleStartX;
+  const rx1 = fit.rightTempleEndX;
+  const rBendX = r2(Math.max(rx0 + 0.8, rx1 - 1.2));
+  const dRight = `M ${rx0} ${y0} L ${rBendX} ${r2(y0 - 0.3)} Q ${rx1} ${r2(y0 - 0.3)} ${r2(rx1 + 0.2)} ${dropY}`;
+
+  const out: RigShapeSpec[] = [];
   if (outlineInk && outlineInk !== strokeColor) {
-    return [
-      { kind: 'path', d, fill: 'none', stroke: outlineInk, strokeWidth: r2(width + 1.4) },
-      { kind: 'path', d, fill: 'none', stroke: strokeColor, strokeWidth: width },
-    ];
+    out.push(
+      { kind: 'path', d: dLeft, fill: 'none', stroke: outlineInk, strokeWidth: r2(width + 1.4) },
+      { kind: 'path', d: dLeft, fill: 'none', stroke: strokeColor, strokeWidth: width },
+      { kind: 'path', d: dRight, fill: 'none', stroke: outlineInk, strokeWidth: r2(width + 1.4) },
+      { kind: 'path', d: dRight, fill: 'none', stroke: strokeColor, strokeWidth: width }
+    );
+  } else {
+    out.push(
+      { kind: 'path', d: dLeft, fill: 'none', stroke: strokeColor, strokeWidth: width },
+      { kind: 'path', d: dRight, fill: 'none', stroke: strokeColor, strokeWidth: width }
+    );
   }
-  return [{ kind: 'path', d, fill: 'none', stroke: strokeColor, strokeWidth: width }];
+  return out;
 }
 
-/** Builds a crisp Wayfarer/trapezoid sunglass lens centered at (cx, cy). */
 function wayfarerLensPath(cx: number, cy: number, w: number, h: number): string {
   const hw = w / 2;
   const hh = h / 2;
@@ -50,20 +67,19 @@ function wayfarerLensPath(cx: number, cy: number, w: number, h: number): string 
   const botL = r2(cx - hw * 0.78);
   const botR = r2(cx + hw * 0.78);
   const topY = r2(cy - hh);
-  const midY = r2(cy + hh * 0.15);
+  const midY = r2(cy + hh * 0.16);
   const botY = r2(cy + hh);
   return (
-    `M ${topL} ${r2(topY + 1.1)} ` +
-    `Q ${topL} ${topY} ${r2(topL + 1.4)} ${topY} ` +
-    `L ${r2(topR - 1.4)} ${topY} ` +
-    `Q ${topR} ${topY} ${topR} ${r2(topY + 1.1)} ` +
+    `M ${topL} ${r2(topY + 1.2)} ` +
+    `Q ${topL} ${topY} ${r2(topL + 1.5)} ${topY} ` +
+    `L ${r2(topR - 1.5)} ${topY} ` +
+    `Q ${topR} ${topY} ${topR} ${r2(topY + 1.2)} ` +
     `L ${r2(topR - 0.4)} ${midY} ` +
     `Q ${botR} ${botY} ${r2(cx)} ${botY} ` +
     `Q ${botL} ${botY} ${r2(topL + 0.4)} ${midY} Z`
   );
 }
 
-/** Builds a plump symmetric heart lens centered at (cx, cy). */
 function heartLensPath(cx: number, cy: number, w: number, h: number): string {
   const hw = w * 0.56;
   const hh = h * 0.58;
@@ -77,7 +93,7 @@ function heartLensPath(cx: number, cy: number, w: number, h: number): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 7 Free 9-Slice Parametric Eyewear Items                                    */
+/* 7 Free Front-Facing Symmetric Vintage Eyewear Items                        */
 /* -------------------------------------------------------------------------- */
 
 export const EYEWEAR: readonly CosmeticItemDef[] = [
@@ -86,44 +102,44 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     id: 'cool_shades',
     name: 'Cool Shades',
     slot: 'eyewear',
-    tagline: 'Unbothered by bosses, bombs, or glare.',
+    tagline: 'Unbothered by bosses, bombs, or afternoon sun.',
     category: 'Classics',
     icon: 'lorc/spectacles',
     free: true,
     physics: 'rigid',
     previewEmotion: 'cool_shades',
     defaultColors: {
-      primary: '#1E293B', // Deep onyx frame
-      secondary: '#0F172A', // Smoked dark lenses
-      accent: '#FFFDF5', // Specular sheen & hinge studs
+      primary: '#3B302C', // Warm espresso acetate frame
+      secondary: '#2B2422', // Smoked vintage coffee lenses
+      accent: MOCHI_HIGHLIGHT, // Cream specular sheen
       stroke: INK,
     },
     swatches: [
       {
-        id: 'midnight_onyx',
-        name: 'Midnight Onyx',
-        colors: { primary: '#1E293B', secondary: '#0F172A', accent: '#FFFDF5', stroke: INK },
+        id: 'espresso_wayfarer',
+        name: 'Espresso Classic',
+        colors: { primary: '#3B302C', secondary: '#2B2422', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
-        id: 'sunset_amber',
-        name: 'Sunset Tortoise',
-        colors: { primary: '#B45309', secondary: '#451A03', accent: '#FFDE00', stroke: INK },
+        id: 'vintage_tortoise',
+        name: 'Warm Tortoise',
+        colors: { primary: '#9C5E34', secondary: '#453124', accent: '#F2DE98', stroke: INK },
       },
       {
-        id: 'crimson_pop',
-        name: 'Hollywood Red',
-        colors: { primary: '#DC2626', secondary: '#1E293B', accent: '#FFFDF5', stroke: INK },
+        id: 'terracotta_pop',
+        name: 'Terracotta Retro',
+        colors: { primary: '#B84E41', secondary: '#322929', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
-        id: 'beach_teal',
-        name: 'Boardwalk Teal',
-        colors: { primary: '#16AA98', secondary: '#134E4A', accent: '#FFDE00', stroke: INK },
+        id: 'sage_boardwalk',
+        name: 'Boardwalk Sage',
+        colors: { primary: '#5F8F85', secondary: '#2A403C', accent: '#F4E5B8', stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 10.6,
-        lensHeight: 7.4,
+        lensWidth: 11.4,
+        lensHeight: 8.0,
         bridgeOffsetRatio: -0.24,
         templeOffsetRatio: -0.22,
       });
@@ -133,9 +149,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const hh = lh / 2;
 
       return eyeGroup(fit, [
-        // Left 3/4 temple arm ending cleanly at sockets.eyes.templeX
-        ...templeArmSpec(fit, colors.primary, 2.1, ink),
-        // Dynamic nose bridge arch spanning eyeSpan cleanly
+        ...symmetricTempleArms(fit, colors.primary, 2.0, ink),
         {
           kind: 'path',
           d: `M ${fit.bridgeStartX} ${fit.bridgeY} Q ${fit.centerX} ${r2(fit.bridgeY - 1.3)} ${fit.bridgeEndX} ${fit.bridgeY}`,
@@ -150,84 +164,35 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           stroke: colors.primary,
           strokeWidth: 1.7,
         },
-        // Left & Right Wayfarer frames + dark smoked lenses
-        {
-          kind: 'path',
-          d: wayfarerLensPath(lc.x, lc.y, lw, lh),
-          fill: colors.secondary,
-          stroke: colors.primary,
-          strokeWidth: 2.3,
-        },
-        {
-          kind: 'path',
-          d: wayfarerLensPath(rc.x, rc.y, lw, lh),
-          fill: colors.secondary,
-          stroke: colors.primary,
-          strokeWidth: 2.3,
-        },
-        // Crisp outer ink contour around rims for storybook pop
-        {
-          kind: 'path',
-          d: wayfarerLensPath(lc.x, lc.y, lw + 0.6, lh + 0.5),
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.1,
-        },
-        {
-          kind: 'path',
-          d: wayfarerLensPath(rc.x, rc.y, lw + 0.6, lh + 0.5),
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.1,
-        },
-        // Classic diagonal comic specular reflections on both lenses
+        { kind: 'path', d: wayfarerLensPath(lc.x, lc.y, lw, lh), fill: colors.secondary, stroke: colors.primary, strokeWidth: 2.3 },
+        { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw, lh), fill: colors.secondary, stroke: colors.primary, strokeWidth: 2.3 },
+        { kind: 'path', d: wayfarerLensPath(lc.x, lc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: 1.15 },
+        { kind: 'path', d: wayfarerLensPath(rc.x, rc.y, lw + 0.6, lh + 0.5), fill: 'none', stroke: ink, strokeWidth: 1.15 },
+        // Soft cream comic shine slashes
         {
           kind: 'line',
-          x1: r2(lc.x - hw * 0.45),
-          y1: r2(lc.y + hh * 0.35),
-          x2: r2(lc.x + hw * 0.05),
-          y2: r2(lc.y - hh * 0.48),
+          x1: r2(lc.x - hw * 0.44),
+          y1: r2(lc.y + hh * 0.34),
+          x2: r2(lc.x + hw * 0.04),
+          y2: r2(lc.y - hh * 0.46),
           stroke: colors.accent,
-          strokeWidth: 1.6,
-          opacity: 0.78,
+          strokeWidth: 1.55,
+          opacity: 0.72,
           skipInSilhouette: true,
         },
         {
           kind: 'line',
-          x1: r2(lc.x + hw * 0.1),
-          y1: r2(lc.y + hh * 0.35),
-          x2: r2(lc.x + hw * 0.42),
-          y2: r2(lc.y - hh * 0.2),
+          x1: r2(rc.x - hw * 0.44),
+          y1: r2(rc.y + hh * 0.34),
+          x2: r2(rc.x + hw * 0.04),
+          y2: r2(rc.y - hh * 0.46),
           stroke: colors.accent,
-          strokeWidth: 1.0,
-          opacity: 0.55,
+          strokeWidth: 1.55,
+          opacity: 0.72,
           skipInSilhouette: true,
         },
-        {
-          kind: 'line',
-          x1: r2(rc.x - hw * 0.45),
-          y1: r2(rc.y + hh * 0.35),
-          x2: r2(rc.x + hw * 0.05),
-          y2: r2(rc.y - hh * 0.48),
-          stroke: colors.accent,
-          strokeWidth: 1.6,
-          opacity: 0.78,
-          skipInSilhouette: true,
-        },
-        {
-          kind: 'line',
-          x1: r2(rc.x + hw * 0.1),
-          y1: r2(rc.y + hh * 0.35),
-          x2: r2(rc.x + hw * 0.42),
-          y2: r2(rc.y - hh * 0.2),
-          stroke: colors.accent,
-          strokeWidth: 1.0,
-          opacity: 0.55,
-          skipInSilhouette: true,
-        },
-        // Tiny chrome Wayfarer corner studs
-        { kind: 'circle', cx: r2(lc.x - hw + 1.1), cy: r2(lc.y - hh + 1.2), r: 0.7, fill: colors.accent, skipInSilhouette: true },
-        { kind: 'circle', cx: r2(rc.x + hw - 1.1), cy: r2(rc.y - hh + 1.2), r: 0.7, fill: colors.accent, skipInSilhouette: true },
+        { kind: 'circle', cx: r2(lc.x - hw + 1.2), cy: r2(lc.y - hh + 1.2), r: 0.7, fill: colors.accent, skipInSilhouette: true },
+        { kind: 'circle', cx: r2(rc.x + hw - 1.2), cy: r2(rc.y - hh + 1.2), r: 0.7, fill: colors.accent, skipInSilhouette: true },
       ]);
     },
   },
@@ -237,39 +202,39 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     id: 'starburst_shades',
     name: 'Starburst Shades',
     slot: 'eyewear',
-    tagline: 'Born for the spotlight and encore rounds.',
+    tagline: 'Born for the spotlight and cozy encore rounds.',
     category: 'Glam',
     icon: 'lorc/rainbow-star',
     free: true,
     physics: 'bouncy',
     previewEmotion: 'powerup_hype',
     defaultColors: {
-      primary: COLORS.actionYellow, // Bold golden star frames
-      secondary: '#EC4899', // Glam magenta tinted lenses
-      accent: '#FFFDF5', // Sparkle shine
+      primary: '#EBC454', // Warm butter-gold star rims
+      secondary: '#C96D7C', // Dusty berry tinted star lenses
+      accent: MOCHI_HIGHLIGHT,
       stroke: INK,
     },
     swatches: [
       {
         id: 'rockstar_gold',
-        name: 'Rockstar Gold',
-        colors: { primary: COLORS.actionYellow, secondary: '#EC4899', accent: '#FFFDF5', stroke: INK },
+        name: 'Butter Gold',
+        colors: { primary: '#EBC454', secondary: '#C96D7C', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
-        id: 'disco_cyan',
-        name: 'Disco Prism',
-        colors: { primary: '#38BDF8', secondary: '#7C3AED', accent: '#FFFDF5', stroke: INK },
+        id: 'disco_sky',
+        name: 'Vintage Sky',
+        colors: { primary: '#83B4CE', secondary: '#745E8C', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
-        id: 'solar_tangerine',
-        name: 'Solar Flare',
-        colors: { primary: '#FF9538', secondary: '#DC2626', accent: '#FEF08A', stroke: INK },
+        id: 'solar_apricot',
+        name: 'Apricot Glam',
+        colors: { primary: '#E28E4C', secondary: '#B04A3E', accent: '#F6E6A4', stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 11.2,
-        lensHeight: 10.6,
+        lensWidth: 12.0,
+        lensHeight: 11.4,
         bridgeOffsetRatio: -0.06,
         templeOffsetRatio: -0.08,
       });
@@ -278,27 +243,9 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const innerR = r2(outerR * 0.48);
 
       return eyeGroup(fit, [
-        ...templeArmSpec(fit, colors.primary, 1.9, ink),
-        // Metallic star bridge
-        {
-          kind: 'line',
-          x1: fit.bridgeStartX,
-          y1: fit.bridgeY,
-          x2: fit.bridgeEndX,
-          y2: fit.bridgeY,
-          stroke: ink,
-          strokeWidth: 3.0,
-        },
-        {
-          kind: 'line',
-          x1: fit.bridgeStartX,
-          y1: fit.bridgeY,
-          x2: fit.bridgeEndX,
-          y2: fit.bridgeY,
-          stroke: colors.primary,
-          strokeWidth: 1.5,
-        },
-        // Outer inked star frames
+        ...symmetricTempleArms(fit, colors.primary, 1.9, ink),
+        { kind: 'line', x1: fit.bridgeStartX, y1: fit.bridgeY, x2: fit.bridgeEndX, y2: fit.bridgeY, stroke: ink, strokeWidth: 3.0 },
+        { kind: 'line', x1: fit.bridgeStartX, y1: fit.bridgeY, x2: fit.bridgeEndX, y2: fit.bridgeY, stroke: colors.primary, strokeWidth: 1.5 },
         {
           kind: 'star',
           cx: fit.leftCenter.x,
@@ -308,7 +255,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           tips: 5,
           fill: colors.primary,
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: 1.9,
         },
         {
           kind: 'star',
@@ -319,9 +266,8 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           tips: 5,
           fill: colors.primary,
           stroke: ink,
-          strokeWidth: 1.8,
+          strokeWidth: 1.9,
         },
-        // Glam tinted inner star lenses
         {
           kind: 'star',
           cx: fit.leftCenter.x,
@@ -330,7 +276,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           inner: r2(innerR - 0.3),
           tips: 5,
           fill: colors.secondary,
-          opacity: 0.88,
+          opacity: 0.85,
           skipInSilhouette: true,
         },
         {
@@ -341,26 +287,11 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           inner: r2(innerR - 0.3),
           tips: 5,
           fill: colors.secondary,
-          opacity: 0.88,
+          opacity: 0.85,
           skipInSilhouette: true,
         },
-        // Twinkling glints
-        {
-          kind: 'sparkle',
-          cx: r2(fit.leftCenter.x - outerR * 0.25),
-          cy: r2(fit.leftCenter.y - outerR * 0.2),
-          r: 1.8,
-          fill: colors.accent,
-          skipInSilhouette: true,
-        },
-        {
-          kind: 'sparkle',
-          cx: r2(fit.rightCenter.x - outerR * 0.25),
-          cy: r2(fit.rightCenter.y - outerR * 0.2),
-          r: 1.8,
-          fill: colors.accent,
-          skipInSilhouette: true,
-        },
+        { kind: 'sparkle', cx: r2(fit.leftCenter.x - outerR * 0.24), cy: r2(fit.leftCenter.y - outerR * 0.2), r: 1.8, fill: colors.accent, skipInSilhouette: true },
+        { kind: 'sparkle', cx: r2(fit.rightCenter.x - outerR * 0.24), cy: r2(fit.rightCenter.y - outerR * 0.2), r: 1.8, fill: colors.accent, skipInSilhouette: true },
       ]);
     },
   },
@@ -377,32 +308,32 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     physics: 'bouncy',
     previewEmotion: 'pet_blush',
     defaultColors: {
-      primary: '#F43F5E', // Rosy crimson frame
-      secondary: '#FDA4AF', // Translucent rose tint (eyes stay visible!)
-      accent: '#FFFDF5', // Gloss highlight
+      primary: '#C45963', // Vintage dusty rosewood frame
+      secondary: '#EEB7BC', // Soft translucent rose tint
+      accent: MOCHI_HIGHLIGHT,
       stroke: INK,
     },
     swatches: [
       {
         id: 'berry_love',
         name: 'Sweetheart Rose',
-        colors: { primary: '#F43F5E', secondary: '#FDA4AF', accent: '#FFFDF5', stroke: INK },
+        colors: { primary: '#C45963', secondary: '#EEB7BC', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
         id: 'lavender_crush',
-        name: 'Lavender Dream',
-        colors: { primary: '#9333EA', secondary: '#DDD6FE', accent: '#FFFDF5', stroke: INK },
+        name: 'Lavender Mist',
+        colors: { primary: '#836A9C', secondary: '#DDD4E8', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
         id: 'honey_peach',
-        name: 'Peachy Keen',
-        colors: { primary: '#FF9538', secondary: '#FED7AA', accent: '#FFFDF5', stroke: INK },
+        name: 'Warm Peach',
+        colors: { primary: '#D9814C', secondary: '#F5D3BD', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 10.6,
-        lensHeight: 8.6,
+        lensWidth: 11.4,
+        lensHeight: 9.2,
         bridgeOffsetRatio: -0.14,
         templeOffsetRatio: -0.18,
       });
@@ -410,8 +341,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;
 
       return eyeGroup(fit, [
-        ...templeArmSpec(fit, colors.primary, 1.9, ink),
-        // Curved wire bridge
+        ...symmetricTempleArms(fit, colors.primary, 1.9, ink),
         {
           kind: 'path',
           d: `M ${fit.bridgeStartX} ${fit.bridgeY} Q ${fit.centerX} ${r2(fit.bridgeY - 1.5)} ${fit.bridgeEndX} ${fit.bridgeY}`,
@@ -426,51 +356,12 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           stroke: colors.primary,
           strokeWidth: 1.5,
         },
-        // Semi-translucent heart tint fills (so facial expressions shine right through!)
-        {
-          kind: 'path',
-          d: heartLensPath(lc.x, lc.y, lw, lh),
-          fill: colors.secondary,
-          opacity: 0.44,
-          skipInSilhouette: true,
-        },
-        {
-          kind: 'path',
-          d: heartLensPath(rc.x, rc.y, lw, lh),
-          fill: colors.secondary,
-          opacity: 0.44,
-          skipInSilhouette: true,
-        },
-        // Crisp bold inked heart frames
-        {
-          kind: 'path',
-          d: heartLensPath(lc.x, lc.y, lw, lh),
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 3.1,
-        },
-        {
-          kind: 'path',
-          d: heartLensPath(lc.x, lc.y, lw, lh),
-          fill: 'none',
-          stroke: colors.primary,
-          strokeWidth: 1.7,
-        },
-        {
-          kind: 'path',
-          d: heartLensPath(rc.x, rc.y, lw, lh),
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 3.1,
-        },
-        {
-          kind: 'path',
-          d: heartLensPath(rc.x, rc.y, lw, lh),
-          fill: 'none',
-          stroke: colors.primary,
-          strokeWidth: 1.7,
-        },
-        // Cute top-left glossy highlights on each heart lobe
+        { kind: 'path', d: heartLensPath(lc.x, lc.y, lw, lh), fill: colors.secondary, opacity: 0.42, skipInSilhouette: true },
+        { kind: 'path', d: heartLensPath(rc.x, rc.y, lw, lh), fill: colors.secondary, opacity: 0.42, skipInSilhouette: true },
+        { kind: 'path', d: heartLensPath(lc.x, lc.y, lw, lh), fill: 'none', stroke: ink, strokeWidth: 3.1 },
+        { kind: 'path', d: heartLensPath(lc.x, lc.y, lw, lh), fill: 'none', stroke: colors.primary, strokeWidth: 1.7 },
+        { kind: 'path', d: heartLensPath(rc.x, rc.y, lw, lh), fill: 'none', stroke: ink, strokeWidth: 3.1 },
+        { kind: 'path', d: heartLensPath(rc.x, rc.y, lw, lh), fill: 'none', stroke: colors.primary, strokeWidth: 1.7 },
         { kind: 'circle', cx: r2(lc.x - lw * 0.25), cy: r2(lc.y - lh * 0.18), r: 1.0, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
         { kind: 'circle', cx: r2(rc.x - lw * 0.25), cy: r2(rc.y - lh * 0.18), r: 1.0, fill: colors.accent, opacity: 0.85, skipInSilhouette: true },
       ]);
@@ -489,83 +380,60 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     physics: 'rigid',
     previewEmotion: 'cool_shades',
     defaultColors: {
-      primary: '#121212', // Crisp 8-bit onyx pixels
-      secondary: '#383838', // Inner dark shade
-      accent: '#FFFFFF', // Pure white 2-step meme glints
-      stroke: '#121212',
+      primary: '#231A16', // Warm espresso 8-bit pixels
+      secondary: '#453935',
+      accent: MOCHI_HIGHLIGHT,
+      stroke: INK,
     },
     swatches: [
       {
         id: 'classic_8bit',
         name: 'Deal With It',
-        colors: { primary: '#121212', secondary: '#383838', accent: '#FFFFFF', stroke: '#121212' },
+        colors: { primary: '#231A16', secondary: '#453935', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
         id: 'arcade_gold',
-        name: 'Golden High-Score',
-        colors: { primary: '#D97706', secondary: '#1E293B', accent: '#FEF08A', stroke: INK },
+        name: 'Vintage Gold',
+        colors: { primary: '#B88433', secondary: '#3B302C', accent: '#F7E7A9', stroke: INK },
       },
       {
-        id: 'matrix_teal',
-        name: 'Arcade Teal',
-        colors: { primary: '#0F766E', secondary: '#042F2E', accent: '#5EEAD4', stroke: INK },
+        id: 'arcade_sage',
+        name: 'Retro Sage',
+        colors: { primary: '#3B665F', secondary: '#223C38', accent: '#CBE5DF', stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 10.6,
-        lensHeight: 6.4,
+        lensWidth: 11.4,
+        lensHeight: 6.8,
         bridgeOffsetRatio: -0.35,
         templeOffsetRatio: -0.35,
       });
       const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;
-      const p = r2(Math.max(1.4, Math.min(2.1, lw / 5.4))); // Single crisp pixel unit
+      const p = r2(Math.max(1.5, Math.min(2.2, lw / 5.4)));
       const topY = r2(fit.centerY - lh * 0.45);
-      const templeLen = r2(Math.max(2, fit.templeStartX - fit.templeEndX));
+      const leftTempleLen = r2(Math.max(1.8, fit.templeStartX - fit.templeEndX));
+      const rightTempleLen = r2(Math.max(1.8, fit.rightTempleEndX - fit.rightTempleStartX));
 
       const makePixelLens = (cx: number): readonly RigShapeSpec[] => {
         const lx = r2(cx - p * 2.5);
         return [
-          // Row 1 (full 5 pixels wide)
           { kind: 'rect', x: lx, y: r2(topY + p), width: r2(p * 5), height: p, fill: colors.primary },
-          // Row 2 (stepped 4 pixels wide)
           { kind: 'rect', x: r2(lx + p * 0.5), y: r2(topY + p * 2), width: r2(p * 4), height: p, fill: colors.primary },
-          // Row 3 (stepped bottom 3 pixels wide)
           { kind: 'rect', x: r2(lx + p), y: r2(topY + p * 3), width: r2(p * 3), height: p, fill: colors.primary },
-          // Iconic 8-bit diagonal white glint blocks!
           { kind: 'rect', x: r2(lx + p * 0.8), y: r2(topY + p * 1.15), width: r2(p * 0.9), height: r2(p * 0.85), fill: colors.accent, skipInSilhouette: true },
           { kind: 'rect', x: r2(lx + p * 1.7), y: r2(topY + p * 2.05), width: r2(p * 0.9), height: r2(p * 0.85), fill: colors.accent, skipInSilhouette: true },
         ];
       };
 
       return eyeGroup(fit, [
-        // Stepped 8-bit temple bar ending cleanly at sockets.eyes.templeX
-        {
-          kind: 'rect',
-          x: fit.templeEndX,
-          y: topY,
-          width: r2(templeLen + 0.6),
-          height: p,
-          fill: colors.primary,
-        },
-        // Stepped pixel ear hook at templeX
-        {
-          kind: 'rect',
-          x: fit.templeEndX,
-          y: r2(topY + p),
-          width: p,
-          height: r2(p * 1.1),
-          fill: colors.primary,
-        },
-        // Continuous horizontal 8-bit brow bar spanning both lenses + bridge cleanly!
-        {
-          kind: 'rect',
-          x: r2(fit.frameLeftX - 0.6),
-          y: topY,
-          width: r2(fit.frameWidth + 1.2),
-          height: r2(p * 1.1),
-          fill: colors.primary,
-        },
+        // Symmetric left & right stepped 8-bit temple bars!
+        { kind: 'rect', x: fit.templeEndX, y: topY, width: r2(leftTempleLen + 0.6), height: p, fill: colors.primary },
+        { kind: 'rect', x: fit.templeEndX, y: r2(topY + p), width: p, height: r2(p * 1.0), fill: colors.primary },
+        { kind: 'rect', x: r2(fit.rightTempleStartX - 0.6), y: topY, width: r2(rightTempleLen + 0.6), height: p, fill: colors.primary },
+        { kind: 'rect', x: r2(fit.rightTempleEndX - p), y: r2(topY + p), width: p, height: r2(p * 1.0), fill: colors.primary },
+        // Continuous horizontal 8-bit brow bar
+        { kind: 'rect', x: r2(fit.frameLeftX - 0.6), y: topY, width: r2(fit.frameWidth + 1.2), height: r2(p * 1.1), fill: colors.primary },
         ...makePixelLens(lc.x),
         ...makePixelLens(rc.x),
       ]);
@@ -577,39 +445,39 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     id: 'scholar_glasses',
     name: 'Scholar Glasses',
     slot: 'eyewear',
-    tagline: 'Spots 5-attribute Sets before they deal.',
+    tagline: 'Spots 5-attribute Sets over a warm cup of tea.',
     category: 'Classics',
     icon: 'lorc/open-book',
     free: true,
     physics: 'rigid',
     previewEmotion: 'aha_hint',
     defaultColors: {
-      primary: '#B45309', // Warm brass-gold wireframe
-      secondary: '#E0F2FE', // Crystal-clear pale sky lens tint
-      accent: '#FFFFFF', // Crisp glass reflection arc
+      primary: '#B58038', // Antique warm brass wire
+      secondary: '#DFEEF2', // Soft pale glass tint
+      accent: MOCHI_HIGHLIGHT,
       stroke: INK,
     },
     swatches: [
       {
         id: 'antique_brass',
         name: 'Antique Brass',
-        colors: { primary: '#D97706', secondary: '#E0F2FE', accent: '#FFFFFF', stroke: INK },
+        colors: { primary: '#B58038', secondary: '#DFEEF2', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
         id: 'professor_ink',
-        name: 'Professor Ink',
-        colors: { primary: '#383838', secondary: '#F0FDF4', accent: '#FFFFFF', stroke: INK },
+        name: 'Espresso Wire',
+        colors: { primary: '#493D38', secondary: '#ECF2EB', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
         id: 'rose_wire',
-        name: 'Rose Gold',
-        colors: { primary: '#FB7185', secondary: '#FFF1F2', accent: '#FFFFFF', stroke: INK },
+        name: 'Rose Copper',
+        colors: { primary: '#C97B76', secondary: '#F7ECEA', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 10.2,
-        lensHeight: 9.8,
+        lensWidth: 11.2,
+        lensHeight: 10.6,
         bridgeOffsetRatio: -0.05,
         templeOffsetRatio: -0.05,
       });
@@ -618,8 +486,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const { leftCenter: lc, rightCenter: rc } = fit;
 
       return eyeGroup(fit, [
-        ...templeArmSpec(fit, colors.primary, 1.5, ink),
-        // Delicate arched scholar nose bridge
+        ...symmetricTempleArms(fit, colors.primary, 1.5, ink),
         {
           kind: 'path',
           d: `M ${fit.bridgeStartX} ${fit.bridgeY} Q ${fit.centerX} ${r2(fit.bridgeY - 2.2)} ${fit.bridgeEndX} ${fit.bridgeY}`,
@@ -634,18 +501,15 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
           stroke: colors.primary,
           strokeWidth: 1.3,
         },
-        // Translucent crystal lenses (eyes & expressions stay 100% crisp behind!)
-        { kind: 'circle', cx: lc.x, cy: lc.y, r: rad, fill: colors.secondary, opacity: 0.26, skipInSilhouette: true },
-        { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: colors.secondary, opacity: 0.26, skipInSilhouette: true },
-        // Crisp round wire rims (ink outline + metallic inner stroke)
+        { kind: 'circle', cx: lc.x, cy: lc.y, r: rad, fill: colors.secondary, opacity: 0.24, skipInSilhouette: true },
+        { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: colors.secondary, opacity: 0.24, skipInSilhouette: true },
         { kind: 'circle', cx: lc.x, cy: lc.y, r: rad, fill: 'none', stroke: ink, strokeWidth: 2.8 },
         { kind: 'circle', cx: lc.x, cy: lc.y, r: rad, fill: 'none', stroke: colors.primary, strokeWidth: 1.5 },
         { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: 'none', stroke: ink, strokeWidth: 2.8 },
         { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: 'none', stroke: colors.primary, strokeWidth: 1.5 },
-        // Subtle curved glass glint arcs
         {
           kind: 'path',
-          d: `M ${r2(lc.x - rad * 0.55)} ${r2(lc.y - rad * 0.2)} A ${r2(rad * 0.65)} ${r2(rad * 0.65)} 0 0 1 ${r2(lc.x - rad * 0.1)} ${r2(lc.y - rad * 0.6)}`,
+          d: `M ${r2(lc.x - rad * 0.54)} ${r2(lc.y - rad * 0.2)} A ${r2(rad * 0.62)} ${r2(rad * 0.62)} 0 0 1 ${r2(lc.x - rad * 0.1)} ${r2(lc.y - rad * 0.58)}`,
           fill: 'none',
           stroke: colors.accent,
           strokeWidth: 1.3,
@@ -654,7 +518,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         },
         {
           kind: 'path',
-          d: `M ${r2(rc.x - rad * 0.55)} ${r2(rc.y - rad * 0.2)} A ${r2(rad * 0.65)} ${r2(rad * 0.65)} 0 0 1 ${r2(rc.x - rad * 0.1)} ${r2(rc.y - rad * 0.6)}`,
+          d: `M ${r2(rc.x - rad * 0.54)} ${r2(rc.y - rad * 0.2)} A ${r2(rad * 0.62)} ${r2(rad * 0.62)} 0 0 1 ${r2(rc.x - rad * 0.1)} ${r2(rc.y - rad * 0.58)}`,
           fill: 'none',
           stroke: colors.accent,
           strokeWidth: 1.3,
@@ -670,45 +534,45 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     id: 'cyber_visor',
     name: 'Cyber Visor',
     slot: 'eyewear',
-    tagline: 'Heads-up tactical scanner locked on.',
+    tagline: 'Retro-futuristic tactical scanner locked on.',
     category: 'Sci-Fi',
     icon: 'lorc/third-eye',
     free: true,
     physics: 'rigid',
     previewEmotion: 'focused',
     defaultColors: {
-      primary: '#06B6D4', // Electric cyber cyan shield
-      secondary: '#1E293B', // Matte titanium visor housing
-      accent: '#A5F3FC', // Glowing holographic HUD scanline
+      primary: '#5FA6B5', // Retro cassette-futurism muted teal shield
+      secondary: '#3D3B42', // Warm titanium housing
+      accent: '#D2EEF2', // Soft glowing scanline
       stroke: INK,
     },
     swatches: [
       {
-        id: 'neon_cyan',
-        name: 'Neon Cyan',
-        colors: { primary: '#06B6D4', secondary: '#1E293B', accent: '#A5F3FC', stroke: INK },
+        id: 'retro_cyan',
+        name: 'Cassette Teal',
+        colors: { primary: '#5FA6B5', secondary: '#3D3B42', accent: '#D2EEF2', stroke: INK },
       },
       {
-        id: 'synth_magenta',
-        name: 'Synthwave Pink',
-        colors: { primary: '#EC4899', secondary: '#1E1B4B', accent: '#FBCFE8', stroke: INK },
+        id: 'synth_rose',
+        name: 'Sunset Rose',
+        colors: { primary: '#CE778C', secondary: '#40344A', accent: '#F7D7DF', stroke: INK },
       },
       {
-        id: 'visor_gold',
-        name: 'Starship Gold',
-        colors: { primary: '#F59E0B', secondary: '#1E293B', accent: '#FEF08A', stroke: INK },
+        id: 'visor_amber',
+        name: 'Apollo Amber',
+        colors: { primary: '#DC9A42', secondary: '#3D3633', accent: '#F7E7B5', stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 10.6,
-        lensHeight: 7.8,
+        lensWidth: 11.4,
+        lensHeight: 8.2,
         bridgeOffsetRatio: 0,
         templeOffsetRatio: -0.05,
       });
       const ink = colors.stroke ?? INK;
       const xL = r2(fit.frameLeftX - 1.2);
-      const xR = r2(fit.frameRightX + 1.5);
+      const xR = r2(fit.frameRightX + 1.2);
       const yTop = r2(fit.centerY - fit.lensHeight * 0.56);
       const yBot = r2(fit.centerY + fit.lensHeight * 0.52);
       const noseX = fit.centerX;
@@ -716,7 +580,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
 
       const shieldPath =
         `M ${xL} ${r2(yTop + 1.2)} ` +
-        `Q ${noseX} ${r2(yTop - 1.4)} ${xR} ${r2(yTop + 1.0)} ` +
+        `Q ${noseX} ${r2(yTop - 1.4)} ${xR} ${r2(yTop + 1.2)} ` +
         `L ${r2(xR + 0.5)} ${r2(yBot - 1.5)} ` +
         `L ${r2(xR - 1.6)} ${yBot} ` +
         `L ${r2(noseX + 2.6)} ${yBot} ` +
@@ -726,65 +590,31 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         `L ${r2(xL - 0.5)} ${r2(yBot - 1.5)} Z`;
 
       return eyeGroup(fit, [
-        // Chunky futuristic temple strap + ear receiver pod at templeX
-        {
-          kind: 'path',
-          d: `M ${xL} ${fit.centerY} L ${fit.templeEndX} ${r2(fit.centerY - 0.4)}`,
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 4.4,
-        },
-        {
-          kind: 'path',
-          d: `M ${xL} ${fit.centerY} L ${fit.templeEndX} ${r2(fit.centerY - 0.4)}`,
-          fill: 'none',
-          stroke: colors.secondary,
-          strokeWidth: 2.4,
-        },
-        {
-          kind: 'circle',
-          cx: fit.templeEndX,
-          cy: r2(fit.centerY - 0.3),
-          r: 2.3,
-          fill: colors.secondary,
-          stroke: ink,
-          strokeWidth: 1.6,
-        },
-        {
-          kind: 'circle',
-          cx: fit.templeEndX,
-          cy: r2(fit.centerY - 0.3),
-          r: 0.9,
-          fill: colors.primary,
-          skipInSilhouette: true,
-        },
-        // Continuous translucent neon visor shield
-        {
-          kind: 'path',
-          d: shieldPath,
-          fill: colors.primary,
-          opacity: 0.72,
-          stroke: ink,
-          strokeWidth: 2.1,
-        },
-        // Glowing interior HUD horizontal scanner bar
+        // Symmetric left & right sci-fi temple straps + receiver pods
+        { kind: 'path', d: `M ${xL} ${fit.centerY} L ${fit.templeEndX} ${fit.centerY}`, fill: 'none', stroke: ink, strokeWidth: 4.2 },
+        { kind: 'path', d: `M ${xL} ${fit.centerY} L ${fit.templeEndX} ${fit.centerY}`, fill: 'none', stroke: colors.secondary, strokeWidth: 2.2 },
+        { kind: 'path', d: `M ${xR} ${fit.centerY} L ${fit.rightTempleEndX} ${fit.centerY}`, fill: 'none', stroke: ink, strokeWidth: 4.2 },
+        { kind: 'path', d: `M ${xR} ${fit.centerY} L ${fit.rightTempleEndX} ${fit.centerY}`, fill: 'none', stroke: colors.secondary, strokeWidth: 2.2 },
+        { kind: 'circle', cx: fit.templeEndX, cy: fit.centerY, r: 2.1, fill: colors.secondary, stroke: ink, strokeWidth: 1.6 },
+        { kind: 'circle', cx: fit.rightTempleEndX, cy: fit.centerY, r: 2.1, fill: colors.secondary, stroke: ink, strokeWidth: 1.6 },
+        // Translucent retro-futuristic visor shield
+        { kind: 'path', d: shieldPath, fill: colors.primary, opacity: 0.74, stroke: ink, strokeWidth: 2.2 },
         {
           kind: 'line',
           x1: r2(xL + 2.2),
-          y1: r2(fit.centerY - 0.4),
+          y1: r2(fit.centerY - 0.3),
           x2: r2(xR - 2.2),
-          y2: r2(fit.centerY - 0.4),
+          y2: r2(fit.centerY - 0.3),
           stroke: colors.accent,
-          strokeWidth: 1.5,
-          opacity: 0.92,
+          strokeWidth: 1.45,
+          opacity: 0.9,
           skipInSilhouette: true,
         },
-        // Sleek upper bevel specular highlight
         {
           kind: 'path',
-          d: `M ${r2(xL + 2.8)} ${r2(yTop + 1.7)} Q ${r2(noseX - 2)} ${r2(yTop + 0.5)} ${r2(noseX + 4)} ${r2(yTop + 1.2)}`,
+          d: `M ${r2(xL + 3.0)} ${r2(yTop + 1.7)} Q ${r2(noseX - 2)} ${r2(yTop + 0.6)} ${r2(noseX + 4)} ${r2(yTop + 1.3)}`,
           fill: 'none',
-          stroke: '#FFFFFF',
+          stroke: MOCHI_HIGHLIGHT,
           strokeWidth: 1.3,
           opacity: 0.75,
           skipInSilhouette: true,
@@ -805,32 +635,32 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     physics: 'bouncy',
     previewEmotion: 'confident',
     defaultColors: {
-      primary: '#FBBF24', // Polished Victorian gold
-      secondary: '#E0F2FE', // Clear crystal glass
-      accent: '#FFFDF5', // Specular glint
+      primary: '#E0B54C', // Antique Victorian gold
+      secondary: '#DFEEF2', // Soft glass lens
+      accent: MOCHI_HIGHLIGHT,
       stroke: INK,
     },
     swatches: [
       {
         id: 'victorian_gold',
         name: 'Victorian Gold',
-        colors: { primary: '#FBBF24', secondary: '#E0F2FE', accent: '#FFFDF5', stroke: INK },
+        colors: { primary: '#E0B54C', secondary: '#DFEEF2', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
-        id: 'sterling_silver',
-        name: 'Sterling Silver',
-        colors: { primary: '#CBD5E1', secondary: '#F8FAFC', accent: '#FFFFFF', stroke: INK },
+        id: 'sterling_pewter',
+        name: 'Sterling Pewter',
+        colors: { primary: '#BCC4CC', secondary: '#F2F5F7', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
       {
-        id: 'emerald_aristocrat',
+        id: 'sage_aristocrat',
         name: 'Emerald Lens',
-        colors: { primary: '#F59E0B', secondary: '#6EE7B7', accent: '#FFFDF5', stroke: INK },
+        colors: { primary: '#D8A242', secondary: '#A9D6C3', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
     ],
     renderFront: (sockets, colors) => {
       const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 10.2,
-        lensHeight: 10.2,
+        lensWidth: 11.2,
+        lensHeight: 11.2,
       });
       const ink = colors.stroke ?? INK;
       const rc = fit.rightCenter;
@@ -839,10 +669,9 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       const claspY = r2(rc.y + rad * 0.25);
 
       return eyeGroup(fit, [
-        // Graceful draping golden chain curving neatly down right side of cheek
         {
           kind: 'path',
-          d: `M ${claspX} ${claspY} C ${r2(claspX + 3.2)} ${r2(claspY + 5.2)}, ${r2(claspX + 0.8)} ${r2(claspY + 10.2)}, ${r2(claspX - 3.6)} ${r2(claspY + 13.8)}`,
+          d: `M ${claspX} ${claspY} C ${r2(claspX + 3.0)} ${r2(claspY + 5.2)}, ${r2(claspX + 1.0)} ${r2(claspY + 10.2)}, ${r2(claspX - 3.2)} ${r2(claspY + 13.4)}`,
           fill: 'none',
           stroke: ink,
           strokeWidth: 2.2,
@@ -850,27 +679,23 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         },
         {
           kind: 'path',
-          d: `M ${claspX} ${claspY} C ${r2(claspX + 3.2)} ${r2(claspY + 5.2)}, ${r2(claspX + 0.8)} ${r2(claspY + 10.2)}, ${r2(claspX - 3.6)} ${r2(claspY + 13.8)}`,
+          d: `M ${claspX} ${claspY} C ${r2(claspX + 3.0)} ${r2(claspY + 5.2)}, ${r2(claspX + 1.0)} ${r2(claspY + 10.2)}, ${r2(claspX - 3.2)} ${r2(claspY + 13.4)}`,
           fill: 'none',
           stroke: colors.primary,
           strokeWidth: 1.2,
           dashArray: '1.5 2.0',
         },
-        // Translucent polished lens over lead/right eye
         { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: colors.secondary, opacity: 0.24, skipInSilhouette: true },
-        // Double-ringed gold bezel rim
         { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: 'none', stroke: ink, strokeWidth: 3.1 },
         { kind: 'circle', cx: rc.x, cy: rc.y, r: rad, fill: 'none', stroke: colors.primary, strokeWidth: 1.7 },
-        // Tiny golden lanyard clasp ring
         { kind: 'circle', cx: claspX, cy: claspY, r: 1.5, fill: colors.primary, stroke: ink, strokeWidth: 1.3 },
-        // Crisp curved glass highlight
         {
           kind: 'path',
-          d: `M ${r2(rc.x - rad * 0.56)} ${r2(rc.y - rad * 0.22)} A ${r2(rad * 0.62)} ${r2(rad * 0.62)} 0 0 1 ${r2(rc.x - rad * 0.08)} ${r2(rc.y - rad * 0.62)}`,
+          d: `M ${r2(rc.x - rad * 0.54)} ${r2(rc.y - rad * 0.22)} A ${r2(rad * 0.6)} ${r2(rad * 0.6)} 0 0 1 ${r2(rc.x - rad * 0.08)} ${r2(rc.y - rad * 0.6)}`,
           fill: 'none',
           stroke: colors.accent,
           strokeWidth: 1.4,
-          opacity: 0.88,
+          opacity: 0.85,
           skipInSilhouette: true,
         },
       ]);

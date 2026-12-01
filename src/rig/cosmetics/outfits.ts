@@ -1,5 +1,4 @@
-import { COLORS } from '@/utils/colors';
-import { computeOutfitFit } from '../mannequin';
+import { computeOutfitFit, MOCHI_HIGHLIGHT, MOCHI_INK } from '../mannequin';
 import {
   CharacterSockets,
   CosmeticItemDef,
@@ -8,7 +7,7 @@ import {
 } from '../types';
 
 /* -------------------------------------------------------------------------- */
-/* Storybook 2-Tone Shading & Parametric Sleeve Helpers                       */
+/* Warm Muted Storybook Shading & Symmetric Front-Facing Mochi Sleeve Helpers */
 /* -------------------------------------------------------------------------- */
 
 function parseHex(hex: string): [number, number, number] | null {
@@ -28,135 +27,111 @@ function mixHex(hex: string, target: [number, number, number], ratio: number): s
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
-function makeTone(base: string, lift = 0.26, shade = 0.28): RigToneGradient {
+function makeTone(base: string, lift = 0.14, shade = 0.22): RigToneGradient {
   return {
-    lit: mixHex(base, [255, 253, 245], lift),
+    lit: mixHex(base, [255, 251, 242], lift),
     base,
-    shadow: mixHex(base, [30, 41, 59], shade),
+    shadow: mixHex(base, [35, 26, 22], shade),
   };
+}
+
+function darken(hex: string, ratio = 0.24): string {
+  return mixHex(hex, [35, 26, 22], ratio);
+}
+
+function lighten(hex: string, ratio = 0.18): string {
+  return mixHex(hex, [255, 251, 242], ratio);
 }
 
 function r2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-const INK = COLORS.slateCharcoal;
-const SW = 2.2;
+const INK = MOCHI_INK;
+const SW = 2.4;
 
+/** Maps canonical plump front-facing pear torso (`x=28..72, y=56..87`) onto character's torso. */
 function torsoGroup(sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
   const fit = computeOutfitFit(sockets.torso, sockets.neck);
   return [{ kind: 'group', transform: fit.torsoTransform, children }];
 }
 
+/** Maps canonical neck seam (`x in [-16, 16], y=0`) onto character's neck. */
 function neckGroup(sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] {
   const fit = computeOutfitFit(sockets.torso, sockets.neck);
   return [{ kind: 'group', transform: fit.neckTransform, children }];
 }
 
-interface SleeveOptions {
+interface MochiSleeveOptions {
   baseColor: string;
   cuffColor: string;
   accentColor?: string;
   stroke?: string;
-  /** Shoulder half-width (default 4.0) */
-  shoulderR?: number;
-  /** Wrist cuff half-width (default 3.3, larger for wizard bell sleeves) */
-  cuffR?: number;
-  /** Optional pauldron dome cap over the shoulder (for armor) */
   pauldron?: boolean;
-  /** Optional extra cuff stripe */
   stripe?: boolean;
+  flared?: boolean;
 }
 
 /**
- * Builds a parametric sleeve aligned dynamically along a 2D shoulder -> wrist vector
- * so sleeves move seamlessly with `armBack` & `armFront` bones across all 6 species!
+ * Cozy symmetric shoulder-cap / cuffed mochi sleeve hugging viewer's LEFT (`side=-1`)
+ * or RIGHT (`side=1`) upper arm cleanly while leaving tucked paws & flippers uncovered!
  */
-function buildDirectionalSleeve(
-  sx: number,
-  sy: number,
-  ex: number,
-  ey: number,
-  opts: SleeveOptions
+function makeMochiSleeve(
+  sockets: CharacterSockets,
+  side: -1 | 1,
+  opts: MochiSleeveOptions
 ): readonly RigShapeSpec[] {
+  const fit = computeOutfitFit(sockets.torso, sockets.neck);
   const ink = opts.stroke ?? INK;
-  const vx = ex - sx;
-  const vy = ey - sy;
-  const len = Math.max(4, Math.hypot(vx, vy));
-  const ux = vx / len;
-  const uy = vy / len;
-  // Perpendicular unit vector
-  const nx = -uy;
-  const ny = ux;
+  const sx = r2(side < 0 ? fit.leftX + 5.6 : fit.rightX - 5.6);
+  const sy = r2(fit.topY + 5.8);
+  const flare = opts.flared ? 1.4 : 0;
 
-  const sR = opts.shoulderR ?? 4.0;
-  const cR = opts.cuffR ?? 3.3;
-
-  // Main sleeve corners (shoulder cap tucked slightly inward -> wrist cuff)
-  const p0x = r2(sx + nx * sR);
-  const p0y = r2(sy + ny * sR);
-  const p1x = r2(sx - nx * sR);
-  const p1y = r2(sy - ny * sR);
-  const p2x = r2(ex - nx * cR);
-  const p2y = r2(ey - ny * cR);
-  const p3x = r2(ex + nx * cR);
-  const p3y = r2(ey + ny * cR);
-
-  // Rounded shoulder cap midpoint
-  const capX = r2(sx - ux * 2.4);
-  const capY = r2(sy - uy * 2.4);
-
-  // Cuff band sitting on the final 24% of the sleeve
-  const cuffT = 0.76;
-  const cx0 = r2(sx + vx * cuffT + nx * (cR + 0.35));
-  const cy0 = r2(sy + vy * cuffT + ny * (cR + 0.35));
-  const cx1 = r2(sx + vx * cuffT - nx * (cR + 0.35));
-  const cy1 = r2(sy + vy * cuffT - ny * (cR + 0.35));
-  const cx2 = r2(ex + ux * 0.8 - nx * (cR + 0.35));
-  const cy2 = r2(ey + uy * 0.8 - ny * (cR + 0.35));
-  const cx3 = r2(ex + ux * 0.8 + nx * (cR + 0.35));
-  const cy3 = r2(ey + uy * 0.8 + ny * (cR + 0.35));
+  // Gentle inward-downward plush cap mirroring the front-facing mochi arm angle
+  const outX = r2(sx + side * (5.8 + flare));
+  const inX = r2(sx - side * 3.8);
+  const botOutX = r2(sx + side * (5.2 + flare));
+  const botInX = r2(sx - side * (2.6 + flare * 0.4));
+  const topY = r2(sy - 3.6);
+  const botY = r2(sy + 6.4);
 
   const shapes: RigShapeSpec[] = [
     {
       kind: 'path',
-      d: `M ${p0x} ${p0y} Q ${capX} ${capY} ${p1x} ${p1y} L ${p2x} ${p2y} L ${p3x} ${p3y} Z`,
+      d: `M ${inX} ${r2(topY + 1.0)} Q ${r2(sx + side * 1.4)} ${topY} ${outX} ${r2(sy + 0.4)} Q ${r2(outX + side * 0.6)} ${r2(sy + 3.8)} ${botOutX} ${botY} Q ${r2(sx + side * 1.2)} ${r2(botY + 1.4)} ${botInX} ${r2(botY - 0.6)} Z`,
       gradient: makeTone(opts.baseColor),
       stroke: ink,
-      strokeWidth: 2.0,
+      strokeWidth: 2.1,
+    },
+    // Cozy wrist cuff rim
+    {
+      kind: 'path',
+      d: `M ${botInX} ${r2(botY - 1.6)} Q ${r2(sx + side * 1.2)} ${r2(botY + 0.2)} ${botOutX} ${r2(botY - 1.0)} L ${botOutX} ${r2(botY + 1.2)} Q ${r2(sx + side * 1.2)} ${r2(botY + 2.4)} ${botInX} ${r2(botY + 0.6)} Z`,
+      gradient: makeTone(opts.cuffColor),
+      stroke: ink,
+      strokeWidth: 1.8,
     },
   ];
 
   if (opts.stripe && opts.accentColor) {
-    const midT = 0.45;
-    const mR = r2((sR + cR) * 0.5);
     shapes.push({
-      kind: 'line',
-      x1: r2(sx + vx * midT + nx * (mR - 0.4)),
-      y1: r2(sy + vy * midT + ny * (mR - 0.4)),
-      x2: r2(sx + vx * midT - nx * (mR - 0.4)),
-      y2: r2(sy + vy * midT - ny * (mR - 0.4)),
+      kind: 'path',
+      d: `M ${r2(inX + side * 0.4)} ${r2(sy + 1.6)} Q ${r2(sx + side * 1.2)} ${r2(sy + 2.8)} ${r2(outX - side * 0.2)} ${r2(sy + 2.0)}`,
+      fill: 'none',
       stroke: opts.accentColor,
-      strokeWidth: 2.2,
+      strokeWidth: 2.0,
+      skipInSilhouette: true,
     });
   }
 
-  // Wrist cuff band
-  shapes.push({
-    kind: 'path',
-    d: `M ${cx0} ${cy0} L ${cx1} ${cy1} L ${cx2} ${cy2} L ${cx3} ${cy3} Z`,
-    gradient: makeTone(opts.cuffColor, 0.22, 0.22),
-    stroke: ink,
-    strokeWidth: 1.8,
-  });
-
   if (opts.pauldron) {
     shapes.push({
-      kind: 'circle',
-      cx: r2(sx),
-      cy: r2(sy - 0.6),
-      r: r2(sR + 1.0),
-      gradient: makeTone(opts.cuffColor, 0.34, 0.3),
+      kind: 'ellipse',
+      cx: r2(sx + side * 1.6),
+      cy: r2(sy - 1.4),
+      rx: 5.0,
+      ry: 3.6,
+      gradient: makeTone(opts.cuffColor, 0.24, 0.24),
       stroke: ink,
       strokeWidth: 2.0,
     });
@@ -165,1013 +140,789 @@ function buildDirectionalSleeve(
   return shapes;
 }
 
-function makeBackSleeve(sockets: CharacterSockets, opts: SleeveOptions): readonly RigShapeSpec[] {
-  const fit = computeOutfitFit(sockets.torso, sockets.neck);
-  const sx = r2(fit.leftX + 2.0);
-  const sy = r2(fit.topY + 5.2);
-  const ex = r2(sx - 4.4);
-  const ey = r2(sy + 6.4);
-  return buildDirectionalSleeve(sx, sy, ex, ey, opts);
-}
-
-function makeFrontSleeve(sockets: CharacterSockets, opts: SleeveOptions): readonly RigShapeSpec[] {
-  const fit = computeOutfitFit(sockets.torso, sockets.neck);
-  const sx = r2(fit.rightX - 2.2);
-  const sy = r2(fit.topY + 5.2);
-  const vx = sockets.handR.x - sx;
-  const vy = sockets.handR.y - sy;
-  const rawLen = Math.hypot(vx, vy) || 10;
-  // Cover 64% of the shoulder-to-hand bone so the paw/hand + held props stay clean & visible
-  const sleeveLen = Math.max(5.5, Math.min(10.5, rawLen * 0.64));
-  const ex = r2(sx + (vx / rawLen) * sleeveLen);
-  const ey = r2(sy + (vy / rawLen) * sleeveLen);
-  return buildDirectionalSleeve(sx, sy, ex, ey, opts);
-}
+/* Shared plump front-facing pear torso contour (`x=28..72, y=56.5..86`) */
+const PEAR_TORSO_PATH =
+  'M 33.5 57.5 Q 50 60.2 66.5 57.5 C 72.5 64.5, 73.6 77.0, 68.5 84.5 Q 50 88.2 31.5 84.5 C 26.4 77.0, 27.5 64.5, 33.5 57.5 Z';
 
 /* -------------------------------------------------------------------------- */
-/* 8 Free Multi-Bone Outfits (Canonical Torso Envelope: x 36..64, y 58.5..80.5) */
+/* 9 Free Front-Facing Mochi Outfits (Includes Panda #07 Explorer Vest!)      */
 /* -------------------------------------------------------------------------- */
 
 export const OUTFITS: readonly CosmeticItemDef[] = [
-  /* 1. COZY HOODIE --------------------------------------------------------- */
+  /* 1. EXPLORER VEST (NEW — Matches Ref #07 Panda's Open Saddle Vest!) ----- */
+  {
+    id: 'explorer_vest',
+    name: 'Explorer Vest',
+    slot: 'outfit',
+    tagline: 'Open trailblazer vest — layers cleanly beneath neckerchiefs!',
+    category: 'Storybook Classics',
+    icon: 'lorc/compass',
+    free: true,
+    physics: 'rigid',
+    previewEmotion: 'focused',
+    defaultColors: {
+      primary: '#B47238', // Panda #07 warm honey-saddle canvas/leather (pops cleanly beside dark charcoal arms!)
+      secondary: '#8C5324', // Warm cel-shadow fold
+      accent: '#D8A26A', // Sunlit saddle stitch trim
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'panda_saddle',
+        name: 'Panda Saddle',
+        colors: { primary: '#B47238', secondary: '#8C5324', accent: '#D8A26A', stroke: INK },
+      },
+      {
+        id: 'forest_scout',
+        name: 'Forest Scout',
+        colors: { primary: '#63855F', secondary: '#456142', accent: '#C6BF94', stroke: INK },
+      },
+      {
+        id: 'denim_trail',
+        name: 'Denim Explorer',
+        colors: { primary: '#6987A8', secondary: '#496380', accent: '#E8C87A', stroke: INK },
+      },
+    ],
+    outfitLayers: {
+      // Sleeveless open flared safari vest (matches Panda #07: wide outer flaps flare cleanly past both arms!)
+      torso: (sockets, colors) => {
+        const ink = colors.stroke ?? INK;
+        return torsoGroup(sockets, [
+          // Left flared explorer vest panel (extends cleanly to x=23.6 outside left arm & y=81.2 below arm!)
+          {
+            kind: 'path',
+            d: 'M 31.4 57.4 L 41.2 58.6 L 45.2 66.2 L 43.8 81.2 C 36.2 81.2, 28.4 79.8, 23.6 77.2 C 24.4 69.2, 27.0 61.8, 31.4 57.4 Z',
+            gradient: makeTone(colors.primary, 0.2, 0.2),
+            stroke: ink,
+            strokeWidth: SW,
+          },
+          // Right flared explorer vest panel (extends cleanly to x=76.4 outside right arm & y=81.2 below arm!)
+          {
+            kind: 'path',
+            d: 'M 68.6 57.4 L 58.8 58.6 L 54.8 66.2 L 56.2 81.2 C 63.8 81.2, 71.6 79.8, 76.4 77.2 C 75.6 69.2, 73.0 61.8, 68.6 57.4 Z',
+            gradient: makeTone(colors.primary, 0.2, 0.2),
+            stroke: ink,
+            strokeWidth: SW,
+          },
+          // Warm sunlit outer highlight seams + lower hem fold creases
+          {
+            kind: 'path',
+            d: 'M 26.2 74.8 L 41.4 78.2 M 73.8 74.8 L 58.6 78.2',
+            fill: 'none',
+            stroke: colors.secondary,
+            strokeWidth: 1.5,
+            skipInSilhouette: true,
+          },
+          {
+            kind: 'path',
+            d: 'M 28.4 63.5 C 27.0 67.5, 26.2 71.5, 25.8 75.0 M 71.6 63.5 C 73.0 67.5, 73.8 71.5, 74.2 75.0',
+            fill: 'none',
+            stroke: colors.accent,
+            strokeWidth: 1.5,
+            opacity: 0.78,
+            skipInSilhouette: true,
+          },
+          {
+            kind: 'path',
+            d: 'M 42.4 64.5 L 41.6 79.2 M 57.6 64.5 L 58.4 79.2',
+            fill: 'none',
+            stroke: colors.accent,
+            strokeWidth: 1.25,
+            dashArray: '2.2 2.0',
+            opacity: 0.8,
+            skipInSilhouette: true,
+          },
+        ]);
+      },
+      neck: (sockets, colors) => {
+        const ink = colors.stroke ?? INK;
+        return neckGroup(sockets, [
+          // Small turned collar corners peeking behind dedicated neckwear
+          {
+            kind: 'path',
+            d: 'M -16.2 -1.2 L -11.5 2.6 L -9.2 0.2 L -14.2 -2.6 Z',
+            fill: colors.secondary,
+            stroke: ink,
+            strokeWidth: 1.8,
+          },
+          {
+            kind: 'path',
+            d: 'M 16.2 -1.2 L 11.5 2.6 L 9.2 0.2 L 14.2 -2.6 Z',
+            fill: colors.secondary,
+            stroke: ink,
+            strokeWidth: 1.8,
+          },
+        ]);
+      },
+    },
+  },
+
+  /* 2. COZY HOODIE --------------------------------------------------------- */
   {
     id: 'cozy_hoodie',
     name: 'Cozy Hoodie',
     slot: 'outfit',
-    tagline: 'Plush kangaroo pocket + floppy drawstrings.',
+    tagline: 'Oversized fleece pullover with kangaroo pocket & drawstrings.',
     category: 'Streetwear',
     icon: 'lorc/angel-outfit',
     free: true,
     physics: 'bouncy',
     previewEmotion: 'neutral',
     defaultColors: {
-      primary: '#16AA98', // NShapes signature logic teal
-      secondary: '#FFFDF7', // Cream drawstrings & pocket trim
-      accent: COLORS.actionYellow, // Chest patch emblem
+      primary: '#5E9187', // Warm muted sage-teal fleece
+      secondary: '#F5EDE0', // Cream drawstrings & pocket trim
+      accent: '#E9C358', // Embroidered golden star patch
       stroke: INK,
     },
     swatches: [
       {
-        id: 'teal_cloud',
-        name: 'Tabletop Teal',
-        colors: { primary: '#16AA98', secondary: '#FFFDF7', accent: COLORS.actionYellow, stroke: INK },
+        id: 'sage_fleece',
+        name: 'Sage Fleece',
+        colors: { primary: '#5E9187', secondary: '#F5EDE0', accent: '#E9C358', stroke: INK },
       },
       {
-        id: 'berry_pop',
-        name: 'Berry Jam',
-        colors: { primary: '#EC4899', secondary: '#FFFDF7', accent: '#FDE047', stroke: INK },
+        id: 'berry_jam',
+        name: 'Dusty Berry',
+        colors: { primary: '#BA6674', secondary: '#F8EFE2', accent: '#F0D075', stroke: INK },
       },
       {
-        id: 'campfire_coral',
-        name: 'Campfire Coral',
-        colors: { primary: '#FF7169', secondary: '#FFFDF7', accent: '#16AA98', stroke: INK },
+        id: 'terracotta_cozy',
+        name: 'Campfire Clay',
+        colors: { primary: '#C96B56', secondary: '#F8EFE2', accent: '#699488', stroke: INK },
       },
       {
         id: 'slate_street',
-        name: 'Midnight Street',
-        colors: { primary: '#334155', secondary: '#E2E8F0', accent: '#FF9538', stroke: INK },
+        name: 'Charcoal Street',
+        colors: { primary: '#494F5A', secondary: '#EFE7DA', accent: '#DF8B4E', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Plush rounded hoodie pullover torso
+          { kind: 'path', d: PEAR_TORSO_PATH, gradient: makeTone(colors.primary), stroke: ink, strokeWidth: SW },
+          // Ribbed elastic bottom hem hugging mochi belly
           {
             kind: 'path',
-            d: 'M 36.2 59.5 Q 50 61.5 63.8 59.5 C 66.2 66, 66.0 75.5 63.5 80.5 Q 50 83.2 36.5 80.5 C 34.0 75.5, 33.8 66, 36.2 59.5 Z',
-            gradient: makeTone(colors.primary),
+            d: 'M 32.8 81.2 Q 50 84.8 67.2 81.2 L 66.2 85.0 Q 50 88.2 33.8 85.0 Z',
+            fill: darken(colors.primary, 0.2),
             stroke: ink,
-            strokeWidth: SW,
+            strokeWidth: 1.9,
           },
-          // Ribbed elastic waist hem
+          // Centered cozy front kangaroo pocket
           {
             kind: 'path',
-            d: 'M 36.8 77.6 Q 50 80.2 63.2 77.6 L 62.6 81.0 Q 50 83.4 37.4 81.0 Z',
-            fill: mixHex(colors.primary, [30, 41, 59], 0.18),
+            d: 'M 40.5 72.2 L 59.5 72.2 L 62.0 80.5 Q 50 82.8 38.0 80.5 Z',
+            fill: lighten(colors.primary, 0.14),
             stroke: ink,
-            strokeWidth: 1.8,
+            strokeWidth: 1.9,
           },
-          // Classic front kangaroo hand-warmer pocket (shifted slightly 3/4 right)
-          {
-            kind: 'path',
-            d: 'M 43.2 70.5 L 59.6 70.5 L 61.2 77.4 Q 51.5 79.4 41.6 77.4 Z',
-            fill: mixHex(colors.primary, [255, 253, 245], 0.14),
-            stroke: ink,
-            strokeWidth: 1.8,
-          },
-          // Cute golden patch emblem on chest
-          {
-            kind: 'star',
-            cx: 56.8,
-            cy: 65.8,
-            outer: 2.9,
-            inner: 1.4,
-            tips: 5,
-            fill: colors.accent,
-            stroke: ink,
-            strokeWidth: 1.2,
-          },
-          { kind: 'rim', d: 'M 37.5 63.5 C 36.5 67.5, 36.6 72, 37.8 75.5', strokeWidth: 2.0, opacity: 0.5 },
+          { kind: 'star', cx: 56.5, cy: 66.4, outer: 2.9, inner: 1.3, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.3 },
+          { kind: 'rim', d: 'M 33.8 63.5 C 31.8 68.5, 31.8 74.5, 33.6 79.0', strokeWidth: 2.0, opacity: 0.45 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // Cozy draped hood collar roll around neck
           {
             kind: 'path',
-            d: 'M -11.5 -0.8 C -8 3.6, 8 3.6, 11.5 -0.8 C 12.2 2.4, 9.2 5.4, 0 5.4 C -9.2 5.4, -12.2 2.4, -11.5 -0.8 Z',
-            gradient: makeTone(colors.primary, 0.24, 0.2),
+            d: 'M -15.5 -1.4 C -10.5 3.6, 10.5 3.6, 15.5 -1.4 C 16.0 2.0, 11.8 5.2, 0 5.2 C -11.8 5.2, -16.0 2.0, -15.5 -1.4 Z',
+            gradient: makeTone(colors.primary, 0.18, 0.2),
             stroke: ink,
-            strokeWidth: 2.0,
+            strokeWidth: 2.1,
           },
-          // Dangling twin hoodie drawstrings + aglet beads!
-          { kind: 'path', d: 'M -2.2 4.4 C -3.0 7.6, -2.5 9.8, -1.6 11.4', fill: 'none', stroke: ink, strokeWidth: 3.1 },
-          { kind: 'path', d: 'M -2.2 4.4 C -3.0 7.6, -2.5 9.8, -1.6 11.4', fill: 'none', stroke: colors.secondary, strokeWidth: 1.6 },
-          { kind: 'path', d: 'M 3.2 4.4 C 3.8 7.8, 4.4 9.6, 3.6 11.4', fill: 'none', stroke: ink, strokeWidth: 3.1 },
-          { kind: 'path', d: 'M 3.2 4.4 C 3.8 7.8, 4.4 9.6, 3.6 11.4', fill: 'none', stroke: colors.secondary, strokeWidth: 1.6 },
-          { kind: 'circle', cx: -1.6, cy: 11.6, r: 1.1, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
-          { kind: 'circle', cx: 3.6, cy: 11.6, r: 1.1, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+          { kind: 'path', d: 'M -3.2 4.2 C -4.0 7.6, -3.4 9.8, -2.5 11.4', fill: 'none', stroke: ink, strokeWidth: 3.0 },
+          { kind: 'path', d: 'M -3.2 4.2 C -4.0 7.6, -3.4 9.8, -2.5 11.4', fill: 'none', stroke: colors.secondary, strokeWidth: 1.5 },
+          { kind: 'path', d: 'M 3.2 4.2 C 4.0 7.6, 3.4 9.8, 2.5 11.4', fill: 'none', stroke: ink, strokeWidth: 3.0 },
+          { kind: 'path', d: 'M 3.2 4.2 C 4.0 7.6, 3.4 9.8, 2.5 11.4', fill: 'none', stroke: colors.secondary, strokeWidth: 1.5 },
+          { kind: 'circle', cx: -2.5, cy: 11.6, r: 1.1, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: 2.5, cy: 11.6, r: 1.1, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: mixHex(colors.primary, [30, 41, 59], 0.16),
-          stroke: colors.stroke ?? INK,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: darken(colors.primary, 0.18), stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: mixHex(colors.primary, [30, 41, 59], 0.16),
-          stroke: colors.stroke ?? INK,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: darken(colors.primary, 0.18), stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 2. DAPPER TUXEDO ------------------------------------------------------- */
+  /* 3. DAPPER TUXEDO ------------------------------------------------------- */
   {
     id: 'dapper_tuxedo',
     name: 'Dapper Tuxedo',
     slot: 'outfit',
-    tagline: 'Black-tie formalwear for serious Set connoisseurs.',
+    tagline: 'Formal dinner jacket for distinguished mochi pals.',
     category: 'Dapper',
     icon: 'lorc/fedora',
     free: true,
     physics: 'rigid',
     previewEmotion: 'confident',
     defaultColors: {
-      primary: '#1E293B', // Midnight wool jacket
-      secondary: '#FFFFFF', // Crisp dress shirt
-      accent: '#DC2626', // Crimson silk bow tie & pocket square
+      primary: '#353236', // Warm charcoal tuxedo wool
+      secondary: '#F8F3E8', // Warm ivory dress shirt
+      accent: '#B54B3E', // Vintage crimson pocket square & bow tie
       stroke: INK,
     },
     swatches: [
       {
         id: 'midnight_gala',
-        name: 'Midnight Gala',
-        colors: { primary: '#1E293B', secondary: '#FFFFFF', accent: '#DC2626', stroke: INK },
+        name: 'Warm Charcoal',
+        colors: { primary: '#353236', secondary: '#F8F3E8', accent: '#B54B3E', stroke: INK },
       },
       {
-        id: 'velvet_royal',
-        name: 'Royal Velvet',
-        colors: { primary: '#4C1D95', secondary: '#FFFDF7', accent: COLORS.actionYellow, stroke: INK },
+        id: 'velvet_plum',
+        name: 'Velvet Plum',
+        colors: { primary: '#564366', secondary: '#F8F3E8', accent: '#E9C358', stroke: INK },
       },
       {
         id: 'ivory_banquet',
         name: 'Ivory Banquet',
-        colors: { primary: '#FFFDF7', secondary: '#E2E8F0', accent: '#0F766E', stroke: INK },
+        colors: { primary: '#F3EBDC', secondary: '#E0D6C5', accent: '#527B72', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
-        const lapelTone = mixHex(colors.primary, [255, 253, 245], 0.14);
+        const lapelTone = lighten(colors.primary, 0.12);
         return torsoGroup(sockets, [
-          // Tailored tuxedo jacket shell
           {
             kind: 'path',
-            d: 'M 36.2 59.5 L 63.8 59.5 C 65.8 66, 65.5 76, 63.2 81.2 L 54.0 81.5 L 52.0 78.2 L 50.0 81.5 L 36.8 81.2 C 34.5 76, 34.2 66, 36.2 59.5 Z',
-            gradient: makeTone(colors.primary, 0.22, 0.34),
+            d: 'M 33.5 57.5 Q 50 60.0 66.5 57.5 C 72.5 64.5, 73.4 76.5, 68.5 84.5 L 53.0 85.8 L 50.0 81.8 L 47.0 85.8 L 31.5 84.5 C 26.6 76.5, 27.5 64.5, 33.5 57.5 Z',
+            gradient: makeTone(colors.primary),
             stroke: ink,
             strokeWidth: SW,
           },
-          // Crisp white V-shirtfront shifted 3/4 right
-          {
-            kind: 'polygon',
-            points: '44.5,59.8 59.5,59.8 52.5,73.5',
-            fill: colors.secondary,
-            stroke: ink,
-            strokeWidth: 1.7,
-          },
-          // Satin shawl lapels flanking the V-front
-          {
-            kind: 'polygon',
-            points: '44.5,59.8 40.5,65.5 46.8,71.5 52.5,73.5',
-            fill: lapelTone,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
-          {
-            kind: 'polygon',
-            points: '59.5,59.8 62.6,65.2 57.5,71.2 52.5,73.5',
-            fill: lapelTone,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
-          // Pocket square peek on chest
-          {
-            kind: 'polygon',
-            points: '57.6,68.6 60.5,66.2 61.6,68.8',
-            fill: colors.accent,
-            stroke: ink,
-            strokeWidth: 1.2,
-          },
-          // Brass jacket buttons
-          { kind: 'circle', cx: 52.4, cy: 75.8, r: 1.3, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.0 },
-          { kind: 'circle', cx: 52.4, cy: 79.0, r: 1.3, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.0 },
+          // Symmetric warm cream V-shirtfront
+          { kind: 'polygon', points: '41.5,58.4 58.5,58.4 50.0,75.0', fill: colors.secondary, stroke: ink, strokeWidth: 1.8 },
+          // Symmetric satin lapels
+          { kind: 'polygon', points: '41.5,58.4 36.8,65.6 43.8,72.4 50.0,75.0', fill: lapelTone, stroke: ink, strokeWidth: 1.7 },
+          { kind: 'polygon', points: '58.5,58.4 63.2,65.6 56.2,72.4 50.0,75.0', fill: lapelTone, stroke: ink, strokeWidth: 1.7 },
+          // Pocket square peek
+          { kind: 'polygon', points: '59.2,69.6 62.6,66.8 63.8,69.8', fill: colors.accent, stroke: ink, strokeWidth: 1.3 },
+          // Antique brass buttons
+          { kind: 'circle', cx: 50.0, cy: 77.6, r: 1.35, fill: '#E9C358', stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: 50.0, cy: 81.0, r: 1.35, fill: '#E9C358', stroke: ink, strokeWidth: 1.1 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // Wingtip white shirt collar points
-          {
-            kind: 'polygon',
-            points: '-7.5,-0.5 -2.2,3.4 -0.5,1.2 -5.5,-1.5',
-            fill: colors.secondary,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
-          {
-            kind: 'polygon',
-            points: '8.5,-0.5 3.6,3.4 1.8,1.2 6.5,-1.5',
-            fill: colors.secondary,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
-          // Jaunty silk bow tie right at center-right!
-          {
-            kind: 'polygon',
-            points: '0.8,2.6 -5.2,-0.8 -5.2,6.0',
-            gradient: makeTone(colors.accent),
-            stroke: ink,
-            strokeWidth: 1.8,
-          },
-          {
-            kind: 'polygon',
-            points: '0.8,2.6 6.8,-0.8 6.8,6.0',
-            gradient: makeTone(colors.accent),
-            stroke: ink,
-            strokeWidth: 1.8,
-          },
-          {
-            kind: 'circle',
-            cx: 0.8,
-            cy: 2.6,
-            r: 2.1,
-            fill: colors.accent,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
+          { kind: 'polygon', points: '-8.2,-0.8 -2.2,3.4 -0.4,1.2 -5.8,-2.0', fill: colors.secondary, stroke: ink, strokeWidth: 1.6 },
+          { kind: 'polygon', points: '8.2,-0.8 2.2,3.4 0.4,1.2 5.8,-2.0', fill: colors.secondary, stroke: ink, strokeWidth: 1.6 },
+          { kind: 'polygon', points: '0,2.8 -5.8,-0.4 -5.8,6.0', gradient: makeTone(colors.accent), stroke: ink, strokeWidth: 1.8 },
+          { kind: 'polygon', points: '0,2.8 5.8,-0.4 5.8,6.0', gradient: makeTone(colors.accent), stroke: ink, strokeWidth: 1.8 },
+          { kind: 'circle', cx: 0, cy: 2.8, r: 2.1, fill: colors.accent, stroke: ink, strokeWidth: 1.6 },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: colors.secondary,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 3.8,
-          cuffR: 3.1,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: colors.secondary, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: colors.secondary,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 3.8,
-          cuffR: 3.1,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: colors.secondary, stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 3. KNIGHT TUNIC -------------------------------------------------------- */
+  /* 4. KNIGHT TUNIC -------------------------------------------------------- */
   {
     id: 'knight_tunic',
     name: 'Knight Tunic',
     slot: 'outfit',
-    tagline: 'Shining storybook plate with heroic pauldrons.',
+    tagline: 'Cozy pewter breastplate with heraldic surcoat.',
     category: 'Fantasy',
     icon: 'lorc/checked-shield',
     free: true,
     physics: 'rigid',
     previewEmotion: 'counter_parry',
     defaultColors: {
-      primary: '#94A3B8', // Gleaming silver steel cuirass
-      secondary: '#1D4ED8', // Royal cobalt surcoat
-      accent: '#FBBF24', // Golden crest & trim
+      primary: '#97A2AD', // Weathered storybook pewter plate
+      secondary: '#4E6B94', // Vintage heraldic cobalt surcoat
+      accent: '#E6BC52', // Antique gold crest & buckle
       stroke: INK,
     },
     swatches: [
       {
         id: 'cobalt_paladin',
         name: 'Cobalt Paladin',
-        colors: { primary: '#94A3B8', secondary: '#1D4ED8', accent: '#FBBF24', stroke: INK },
+        colors: { primary: '#97A2AD', secondary: '#4E6B94', accent: '#E6BC52', stroke: INK },
       },
       {
         id: 'crimson_champion',
         name: 'Crimson Vanguard',
-        colors: { primary: '#CBD5E1', secondary: '#DC2626', accent: '#FFDE00', stroke: INK },
+        colors: { primary: '#BCC4CC', secondary: '#AD483D', accent: '#EBC863', stroke: INK },
       },
       {
-        id: 'emerald_warden',
-        name: 'Emerald Warden',
-        colors: { primary: '#E2E8F0', secondary: '#0F766E', accent: '#F59E0B', stroke: INK },
+        id: 'sage_warden',
+        name: 'Meadow Warden',
+        colors: { primary: '#CFD5DC', secondary: '#4F7A6D', accent: '#DFB04C', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Royal cloth surcoat base extending into a crisp heraldic tabard hem
           {
             kind: 'path',
-            d: 'M 36.2 59.5 L 63.8 59.5 C 65.8 66, 65.4 76, 63.2 81.8 L 52.0 84.2 L 36.8 81.8 C 34.6 76, 34.2 66, 36.2 59.5 Z',
+            d: 'M 33.5 57.5 Q 50 60.0 66.5 57.5 C 72.5 64.5, 73.2 76.5, 68.5 84.5 L 50.0 88.0 L 31.5 84.5 C 26.8 76.5, 27.5 64.5, 33.5 57.5 Z',
             gradient: makeTone(colors.secondary),
             stroke: ink,
             strokeWidth: SW,
           },
-          // Sculpted steel breastplate cuirass across upper chest
+          // Sculpted pewter cuirass across plump chest
           {
             kind: 'path',
-            d: 'M 36.4 59.8 Q 50 62 63.6 59.8 L 64.2 72.0 Q 52 75.2 35.8 72.0 Z',
-            gradient: makeTone(colors.primary, 0.36, 0.32),
+            d: 'M 33.2 58.0 Q 50 60.8 66.8 58.0 L 68.8 73.0 Q 50 77.2 31.2 73.0 Z',
+            gradient: makeTone(colors.primary, 0.22, 0.24),
             stroke: ink,
             strokeWidth: SW,
           },
-          // Heraldic golden shield crest at chest center
+          // Centered heraldic gold shield crest
           {
             kind: 'path',
-            d: 'M 48.2 63.4 L 56.2 63.4 L 55.6 68.4 L 52.2 71.2 L 48.8 68.4 Z',
+            d: 'M 45.4 63.0 L 54.6 63.0 L 54.0 69.0 L 50.0 72.2 L 46.0 69.0 Z',
             gradient: makeTone(colors.accent),
             stroke: ink,
-            strokeWidth: 1.5,
+            strokeWidth: 1.7,
           },
-          // Heavy leather waist belt + brass buckle
+          // Saddle leather waist belt + buckle
           {
             kind: 'path',
-            d: 'M 35.6 72.5 Q 50 75.5 64.4 72.5 L 64.0 76.4 Q 50 79.4 36.0 76.4 Z',
-            fill: '#78350F',
+            d: 'M 30.8 74.0 Q 50 77.8 69.2 74.0 L 68.6 78.2 Q 50 82.0 31.4 78.2 Z',
+            fill: '#6E4629',
             stroke: ink,
-            strokeWidth: 1.8,
+            strokeWidth: 1.9,
           },
-          {
-            kind: 'rect',
-            x: 49.4,
-            y: 73.2,
-            width: 5.4,
-            height: 4.5,
-            rx: 0.8,
-            fill: colors.accent,
-            stroke: ink,
-            strokeWidth: 1.5,
-          },
-          { kind: 'rim', d: 'M 38.5 62.5 L 44.5 63.2', strokeWidth: 2.0, opacity: 0.7 },
+          { kind: 'rect', x: 46.8, y: 74.8, width: 6.4, height: 5.0, rx: 1.0, fill: colors.accent, stroke: ink, strokeWidth: 1.7 },
+          { kind: 'rim', d: 'M 36.2 61.8 L 43.2 62.6', strokeWidth: 2.0, opacity: 0.65 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // Riveted steel gorget collar
           {
             kind: 'path',
-            d: 'M -10.8 -0.6 Q 0 4.6 10.8 -0.6 L 10.2 3.2 Q 0 7.6 -10.2 3.2 Z',
-            gradient: makeTone(colors.primary, 0.32, 0.28),
+            d: 'M -15.2 -1.2 Q 0 4.6 15.2 -1.2 L 14.4 2.8 Q 0 7.6 -14.4 2.8 Z',
+            gradient: makeTone(colors.primary, 0.2, 0.24),
             stroke: ink,
-            strokeWidth: 1.9,
+            strokeWidth: 2.0,
           },
-          { kind: 'circle', cx: -6.2, cy: 2.5, r: 0.9, fill: colors.accent },
-          { kind: 'circle', cx: 0.4, cy: 4.0, r: 1.1, fill: colors.accent },
-          { kind: 'circle', cx: 6.5, cy: 2.4, r: 0.9, fill: colors.accent },
+          { kind: 'circle', cx: -8.5, cy: 2.0, r: 1.0, fill: colors.accent },
+          { kind: 'circle', cx: 0, cy: 3.6, r: 1.2, fill: colors.accent },
+          { kind: 'circle', cx: 8.5, cy: 2.0, r: 1.0, fill: colors.accent },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.secondary,
-          cuffColor: colors.primary,
-          stroke: colors.stroke ?? INK,
-          pauldron: true,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.secondary, cuffColor: colors.primary, pauldron: true, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.secondary,
-          cuffColor: colors.primary,
-          stroke: colors.stroke ?? INK,
-          pauldron: true,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.secondary, cuffColor: colors.primary, pauldron: true, stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 4. PIRATE VEST --------------------------------------------------------- */
+  /* 5. PIRATE VEST --------------------------------------------------------- */
   {
     id: 'pirate_vest',
     name: 'Pirate Vest',
     slot: 'outfit',
-    tagline: 'Brocade waistcoat ready to plunder combo gold.',
+    tagline: 'Swashbuckling waistcoat over a billowy cream shirt.',
     category: 'Adventure',
     icon: 'lorc/treasure-map',
     free: true,
     physics: 'flowing',
     previewEmotion: 'confident',
     defaultColors: {
-      primary: '#7C2D12', // Mahogany captain vest
-      secondary: '#FFFDF7', // Billowy cream pirate blouse
-      accent: '#DC2626', // Crimson pirate waist sash & bandana
+      primary: '#7A3E2A', // Mahogany captain vest
+      secondary: '#F8F1E2', // Warm linen pirate shirt
+      accent: '#B34C3E', // Vintage terracotta waist sash
       stroke: INK,
     },
     swatches: [
       {
-        id: 'captain_crimson',
-        name: 'Captain Red',
-        colors: { primary: '#7C2D12', secondary: '#FFFDF7', accent: '#DC2626', stroke: INK },
+        id: 'captain_mahogany',
+        name: 'Captain Mahogany',
+        colors: { primary: '#7A3E2A', secondary: '#F8F1E2', accent: '#B34C3E', stroke: INK },
       },
       {
         id: 'sea_corsair',
-        name: 'Deep Sea Corsair',
-        colors: { primary: '#0F766E', secondary: '#FFFDF7', accent: '#FFDE00', stroke: INK },
+        name: 'Sea Corsair',
+        colors: { primary: '#496E68', secondary: '#F8F1E2', accent: '#E6BC52', stroke: INK },
       },
       {
-        id: 'velvet_buccaneer',
-        name: 'Royal Buccaneer',
-        colors: { primary: '#581C87', secondary: '#FFFDF7', accent: '#F59E0B', stroke: INK },
+        id: 'plum_buccaneer',
+        name: 'Plum Buccaneer',
+        colors: { primary: '#5E4268', secondary: '#F8F1E2', accent: '#DF9D4A', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Cream puffy linen shirt base
+          { kind: 'path', d: PEAR_TORSO_PATH, gradient: makeTone(colors.secondary, 0.08, 0.16), stroke: ink, strokeWidth: SW },
+          // Open left & right brocade waistcoat panels
           {
             kind: 'path',
-            d: 'M 36.2 59.5 L 63.8 59.5 C 65.8 66, 65.5 76, 63.2 80.8 Q 50 83.2 36.8 80.8 C 34.5 76, 34.2 66, 36.2 59.5 Z',
-            gradient: makeTone(colors.secondary, 0.1, 0.16),
-            stroke: ink,
-            strokeWidth: SW,
-          },
-          // Left open brocade vest panel
-          {
-            kind: 'path',
-            d: 'M 36.2 59.5 L 47.6 60.2 L 48.2 76.2 L 36.4 76.5 C 34.4 71.5, 34.2 65.5, 36.2 59.5 Z',
+            d: 'M 33.2 57.5 L 45.2 58.6 L 46.2 78.2 L 30.8 78.5 C 27.5 71.5, 28.5 63.5, 33.2 57.5 Z',
             gradient: makeTone(colors.primary),
+            stroke: ink,
+            strokeWidth: 2.1,
+          },
+          {
+            kind: 'path',
+            d: 'M 66.8 57.5 L 54.8 58.6 L 53.8 78.2 L 69.2 78.5 C 72.5 71.5, 71.5 63.5, 66.8 57.5 Z',
+            gradient: makeTone(colors.primary),
+            stroke: ink,
+            strokeWidth: 2.1,
+          },
+          // Brass waistcoat buttons
+          { kind: 'circle', cx: 42.6, cy: 65.4, r: 1.3, fill: '#E9C358', stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: 43.0, cy: 71.2, r: 1.3, fill: '#E9C358', stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: 57.4, cy: 65.4, r: 1.3, fill: '#E9C358', stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: 57.0, cy: 71.2, r: 1.3, fill: '#E9C358', stroke: ink, strokeWidth: 1.1 },
+          // Crimson sash + antique gold buckle
+          {
+            kind: 'path',
+            d: 'M 30.4 76.6 Q 50 80.6 69.6 76.6 L 68.4 82.6 Q 50 86.2 31.6 82.6 Z',
+            gradient: makeTone(colors.accent),
             stroke: ink,
             strokeWidth: 2.0,
           },
-          // Right open brocade vest panel
-          {
-            kind: 'path',
-            d: 'M 63.8 59.5 L 55.2 60.2 L 55.6 76.2 L 63.6 76.5 C 65.6 71.5, 65.8 65.5, 63.8 59.5 Z',
-            gradient: makeTone(colors.primary),
-            stroke: ink,
-            strokeWidth: 2.0,
-          },
-          // Gold vest trim buttons
-          { kind: 'circle', cx: 45.2, cy: 65.5, r: 1.2, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.0 },
-          { kind: 'circle', cx: 45.4, cy: 70.5, r: 1.2, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.0 },
-          { kind: 'circle', cx: 58.2, cy: 65.5, r: 1.2, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.0 },
-          { kind: 'circle', cx: 58.4, cy: 70.5, r: 1.2, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.0 },
-          // Swashbuckler waist sash + giant gold buckle!
-          {
-            kind: 'path',
-            d: 'M 35.8 74.8 Q 50 78.2 64.2 74.8 L 63.6 79.8 Q 50 82.8 36.4 79.8 Z',
-            gradient: makeTone(colors.accent),
-            stroke: ink,
-            strokeWidth: 1.9,
-          },
-          {
-            kind: 'rect',
-            x: 49.0,
-            y: 75.5,
-            width: 5.8,
-            height: 4.8,
-            rx: 1.0,
-            fill: COLORS.actionYellow,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
-        ]);
-      },
-      neck: (sockets, colors) => {
-        const ink = colors.stroke ?? INK;
-        return neckGroup(sockets, [
-          // Jaunty knotted pirate neckerchief bandana
-          {
-            kind: 'path',
-            d: 'M -10.4 -0.4 Q 0 4.8 10.4 -0.4 L 6.2 6.8 L 1.2 9.2 L -4.2 6.5 Z',
-            gradient: makeTone(colors.accent),
-            stroke: ink,
-            strokeWidth: 1.9,
-          },
-          { kind: 'circle', cx: 1.2, cy: 4.2, r: 2.0, fill: COLORS.actionYellow, stroke: ink, strokeWidth: 1.4 },
+          { kind: 'rect', x: 46.6, y: 77.6, width: 6.8, height: 5.2, rx: 1.1, fill: '#E9C358', stroke: ink, strokeWidth: 1.7 },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.secondary,
-          cuffColor: colors.primary,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 4.4,
-          cuffR: 3.2,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.secondary, cuffColor: colors.primary, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.secondary,
-          cuffColor: colors.primary,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 4.4,
-          cuffR: 3.2,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.secondary, cuffColor: colors.primary, stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 5. ASTRONAUT SUIT ------------------------------------------------------ */
+  /* 6. ASTRONAUT SUIT ------------------------------------------------------ */
   {
     id: 'astronaut_suit',
     name: 'Astronaut Suit',
     slot: 'outfit',
-    tagline: 'Mission control approved for Starfall Summit.',
+    tagline: 'Cozy quilted EVA suit cleared for Starfall Summit.',
     category: 'Sci-Fi',
     icon: 'delapouite/galaxy',
     free: true,
     physics: 'rigid',
     previewEmotion: 'powerup_hype',
     defaultColors: {
-      primary: '#F8FAFC', // Quilted EVA white
-      secondary: '#FF7A1A', // Mission flight orange stripes
-      accent: '#06B6D4', // Telemetry glow display
+      primary: '#F3EFE6', // Warm retro-space ivory
+      secondary: '#D97B40', // Vintage Apollo flight orange
+      accent: '#63A3B0', // Soft telemetry cyan screen
       stroke: INK,
     },
     swatches: [
       {
         id: 'apollo_orange',
         name: 'Apollo Orange',
-        colors: { primary: '#F8FAFC', secondary: '#FF7A1A', accent: '#06B6D4', stroke: INK },
+        colors: { primary: '#F3EFE6', secondary: '#D97B40', accent: '#63A3B0', stroke: INK },
       },
       {
-        id: 'lunar_cobalt',
-        name: 'Lunar Cobalt',
-        colors: { primary: '#F1F5F9', secondary: '#2563EB', accent: '#FFDE00', stroke: INK },
+        id: 'lunar_slate',
+        name: 'Lunar Slate',
+        colors: { primary: '#EFECE6', secondary: '#55789E', accent: '#E9C358', stroke: INK },
       },
       {
-        id: 'nebula_dark',
+        id: 'nebula_charcoal',
         name: 'Deep Space',
-        colors: { primary: '#334155', secondary: '#EC4899', accent: '#22D3EE', stroke: INK },
+        colors: { primary: '#494E5A', secondary: '#C96D7C', accent: '#83BDCA', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Puffy pressurized EVA spacesuit body
+          { kind: 'path', d: PEAR_TORSO_PATH, gradient: makeTone(colors.primary, 0.1, 0.18), stroke: ink, strokeWidth: SW },
+          { kind: 'line', x1: 38.6, y1: 58.6, x2: 39.8, y2: 83.2, stroke: colors.secondary, strokeWidth: 3.0 },
+          { kind: 'line', x1: 61.4, y1: 58.6, x2: 60.2, y2: 83.2, stroke: colors.secondary, strokeWidth: 3.0 },
+          // Centered retro chest telemetry box
+          { kind: 'rect', x: 41.8, y: 65.0, width: 16.4, height: 10.6, rx: 2.4, fill: '#CFD4DA', stroke: ink, strokeWidth: 2.0 },
+          { kind: 'rect', x: 43.8, y: 67.0, width: 7.4, height: 3.4, rx: 0.8, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: 54.8, cy: 68.7, r: 1.4, fill: '#C8564B' },
+          { kind: 'circle', cx: 45.2, cy: 73.0, r: 1.3, fill: '#E9C358' },
+          { kind: 'circle', cx: 49.8, cy: 73.0, r: 1.3, fill: '#6D9B6E' },
+          { kind: 'circle', cx: 54.4, cy: 73.0, r: 1.3, fill: colors.secondary },
+          // Flight utility belt
           {
             kind: 'path',
-            d: 'M 35.6 59.5 Q 50 61.5 64.4 59.5 C 66.8 66, 66.4 76, 63.8 81.0 Q 50 83.6 36.2 81.0 C 33.6 76, 33.2 66, 35.6 59.5 Z',
-            gradient: makeTone(colors.primary, 0.14, 0.18),
-            stroke: ink,
-            strokeWidth: SW,
-          },
-          // Diagonal mission harness straps
-          { kind: 'line', x1: 41.2, y1: 60.4, x2: 43.2, y2: 79.8, stroke: colors.secondary, strokeWidth: 2.8 },
-          { kind: 'line', x1: 60.2, y1: 60.4, x2: 59.2, y2: 79.8, stroke: colors.secondary, strokeWidth: 2.8 },
-          // Chest life-support telemetry control box
-          {
-            kind: 'rect',
-            x: 44.6,
-            y: 64.5,
-            width: 14.0,
-            height: 9.6,
-            rx: 2.2,
-            fill: '#CBD5E1',
-            stroke: ink,
-            strokeWidth: 1.9,
-          },
-          // Telemetry display bar + status LED buttons!
-          { kind: 'rect', x: 46.6, y: 66.4, width: 6.2, height: 3.0, rx: 0.8, fill: colors.accent, stroke: ink, strokeWidth: 1.0 },
-          { kind: 'circle', cx: 55.6, cy: 67.8, r: 1.3, fill: '#EF4444' },
-          { kind: 'circle', cx: 47.8, cy: 71.6, r: 1.2, fill: COLORS.actionYellow },
-          { kind: 'circle', cx: 51.6, cy: 71.6, r: 1.2, fill: '#22C55E' },
-          { kind: 'circle', cx: 55.4, cy: 71.6, r: 1.2, fill: colors.secondary },
-          // Utility waist belt
-          {
-            kind: 'path',
-            d: 'M 35.8 76.2 Q 50 78.8 64.2 76.2 L 63.6 79.6 Q 50 82.2 36.4 79.6 Z',
+            d: 'M 30.8 78.6 Q 50 82.2 69.2 78.6 L 68.2 82.8 Q 50 86.2 31.8 82.8 Z',
             gradient: makeTone(colors.secondary),
             stroke: ink,
-            strokeWidth: 1.8,
+            strokeWidth: 1.9,
           },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // Chunky anodized aluminum helmet docking ring
           {
             kind: 'path',
-            d: 'M -11.4 -0.8 Q 0 4.4 11.4 -0.8 L 11.2 2.8 Q 0 7.6 -11.2 2.8 Z',
-            gradient: makeTone('#94A3B8', 0.32, 0.28),
+            d: 'M -15.8 -1.4 Q 0 4.2 15.8 -1.4 L 15.2 2.4 Q 0 7.6 -15.2 2.4 Z',
+            gradient: makeTone('#9BA4AE', 0.2, 0.24),
             stroke: ink,
             strokeWidth: 2.0,
           },
-          { kind: 'circle', cx: -7.5, cy: 2.0, r: 1.1, fill: colors.secondary },
-          { kind: 'circle', cx: 7.5, cy: 2.0, r: 1.1, fill: colors.secondary },
-          { kind: 'rect', x: -2.2, y: 2.6, width: 4.4, height: 2.4, rx: 0.7, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+          { kind: 'circle', cx: -10.2, cy: 1.6, r: 1.1, fill: colors.secondary },
+          { kind: 'circle', cx: 10.2, cy: 1.6, r: 1.1, fill: colors.secondary },
+          { kind: 'rect', x: -2.4, y: 2.4, width: 4.8, height: 2.6, rx: 0.7, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: '#64748B',
-          accentColor: colors.secondary,
-          stripe: true,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 4.3,
-          cuffR: 3.6,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: '#76808A', accentColor: colors.secondary, stripe: true, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: '#64748B',
-          accentColor: colors.secondary,
-          stripe: true,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 4.3,
-          cuffR: 3.6,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: '#76808A', accentColor: colors.secondary, stripe: true, stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 6. WIZARD ROBE --------------------------------------------------------- */
+  /* 7. WIZARD ROBE --------------------------------------------------------- */
   {
     id: 'wizard_robe',
     name: 'Wizard Robe',
     slot: 'outfit',
-    tagline: 'Star-embroidered arcane vestments with bell sleeves.',
+    tagline: 'Star-embroidered arcane felt robe with cozy bell sleeves.',
     category: 'Fantasy',
     icon: 'lorc/crystal-ball',
     free: true,
     physics: 'flowing',
     previewEmotion: 'aha_hint',
     defaultColors: {
-      primary: '#4338CA', // Astral indigo velvet
-      secondary: '#FBBF24', // Gold astral trim & stars
-      accent: '#16AA98', // Glowing arcane gem
+      primary: '#4E4B78', // Dusty starlight indigo felt
+      secondary: '#E6BC52', // Antique gold stole & stars
+      accent: '#639B8F', // Dusty jade arcane gem
       stroke: INK,
     },
     swatches: [
       {
         id: 'astral_mage',
-        name: 'Astral Indigo',
-        colors: { primary: '#4338CA', secondary: '#FBBF24', accent: '#16AA98', stroke: INK },
+        name: 'Starlight Felt',
+        colors: { primary: '#4E4B78', secondary: '#E6BC52', accent: '#639B8F', stroke: INK },
       },
       {
         id: 'emerald_druid',
-        name: 'Emerald Sage',
-        colors: { primary: '#0F766E', secondary: '#FFDE00', accent: '#FF9538', stroke: INK },
+        name: 'Woodland Sage',
+        colors: { primary: '#4C6B5B', secondary: '#EBC863', accent: '#D8834E', stroke: INK },
       },
       {
         id: 'crimson_sorcerer',
-        name: 'Crimson Mage',
-        colors: { primary: '#991B1B', secondary: '#FDE047', accent: '#38BDF8', stroke: INK },
+        name: 'Bramble Mage',
+        colors: { primary: '#873E3D', secondary: '#EED078', accent: '#80A9BF', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Flowing A-line arcane robe skirt
           {
             kind: 'path',
-            d: 'M 36.2 59.5 L 63.8 59.5 C 66.2 67, 67.2 76.5, 65.5 82.6 Q 50 85.4 34.5 82.6 C 32.8 76.5, 33.8 67, 36.2 59.5 Z',
+            d: 'M 33.0 57.5 Q 50 60.0 67.0 57.5 C 73.2 65.5, 74.8 77.5, 70.6 85.8 Q 50 89.2 29.4 85.8 C 25.2 77.5, 26.8 65.5, 33.0 57.5 Z',
             gradient: makeTone(colors.primary),
             stroke: ink,
             strokeWidth: SW,
           },
-          // Golden vertical arcane stole running down center-right
+          // Centered vertical gold arcane stole
           {
             kind: 'path',
-            d: 'M 49.0 60.0 L 55.2 60.0 L 56.4 83.2 L 47.8 83.2 Z',
+            d: 'M 46.2 58.6 L 53.8 58.6 L 55.2 86.8 L 44.8 86.8 Z',
             gradient: makeTone(colors.secondary),
             stroke: ink,
-            strokeWidth: 1.7,
+            strokeWidth: 1.8,
           },
-          // Golden bottom hem border
           {
             kind: 'path',
-            d: 'M 35.0 79.4 Q 50 82.0 65.0 79.4 L 65.5 82.6 Q 50 85.2 34.5 82.6 Z',
+            d: 'M 30.2 82.4 Q 50 85.8 69.8 82.4 L 70.6 85.8 Q 50 89.2 29.4 85.8 Z',
             fill: colors.secondary,
             stroke: ink,
-            strokeWidth: 1.7,
+            strokeWidth: 1.8,
           },
-          // Tied rope sash belt
-          {
-            kind: 'path',
-            d: 'M 35.4 71.8 Q 50 74.6 64.6 71.8',
-            fill: 'none',
-            stroke: colors.secondary,
-            strokeWidth: 2.8,
-          },
-          // Sparkling arcane stars along robe
-          { kind: 'star', cx: 42.0, cy: 67.0, outer: 2.3, inner: 1.1, tips: 5, fill: colors.secondary, skipInSilhouette: true },
-          { kind: 'sparkle', cx: 60.4, cy: 67.6, r: 2.1, fill: '#FFFDF5', skipInSilhouette: true },
-          { kind: 'star', cx: 52.1, cy: 76.8, outer: 2.4, inner: 1.1, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.0 },
+          { kind: 'path', d: 'M 30.4 73.8 Q 50 77.4 69.6 73.8', fill: 'none', stroke: colors.secondary, strokeWidth: 2.8 },
+          { kind: 'star', cx: 38.0, cy: 68.5, outer: 2.5, inner: 1.1, tips: 5, fill: colors.secondary, skipInSilhouette: true },
+          { kind: 'sparkle', cx: 62.0, cy: 68.8, r: 2.2, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+          { kind: 'star', cx: 50.0, cy: 79.4, outer: 2.6, inner: 1.2, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // High mystic flared cloak collar
           {
             kind: 'path',
-            d: 'M -12.0 -3.2 L -8.2 4.6 Q 0 6.8 8.2 4.6 L 12.0 -3.2 Q 6.5 1.8 0 2.0 Q -6.5 1.8 -12.0 -3.2 Z',
-            gradient: makeTone(colors.primary, 0.24, 0.22),
+            d: 'M -15.6 -3.0 L -10.5 4.2 Q 0 6.8 10.5 4.2 L 15.6 -3.0 Q 8.2 1.8 0 2.0 Q -8.2 1.8 -15.6 -3.0 Z',
+            gradient: makeTone(colors.primary, 0.16, 0.22),
             stroke: ink,
-            strokeWidth: 1.9,
+            strokeWidth: 2.0,
           },
-          // Glowing arcane diamond amulet clasp
-          {
-            kind: 'polygon',
-            points: '0.6,0.8 4.0,4.2 0.6,7.6 -2.8,4.2',
-            fill: colors.accent,
-            stroke: ink,
-            strokeWidth: 1.6,
-          },
+          { kind: 'polygon', points: '0,0.6 3.6,4.2 0,7.8 -3.6,4.2', fill: colors.accent, stroke: ink, strokeWidth: 1.6 },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: colors.secondary,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 3.9,
-          cuffR: 4.8, // Flared mystic bell sleeve!
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: colors.secondary, flared: true, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: colors.secondary,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 3.9,
-          cuffR: 4.8, // Flared mystic bell sleeve!
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: colors.secondary, flared: true, stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 7. NINJA GI ------------------------------------------------------------ */
+  /* 8. NINJA GI ------------------------------------------------------------ */
   {
     id: 'ninja_gi',
     name: 'Ninja Gi',
     slot: 'outfit',
-    tagline: 'Silent footsteps, lightning-fast Set combos.',
+    tagline: 'Soft stealth wrap for silent, lightning-fast Sets.',
     category: 'Stealth',
     icon: 'darkzaitzev/smoke-bomb',
     free: true,
     physics: 'flowing',
     previewEmotion: 'focused',
     defaultColors: {
-      primary: '#1E293B', // Shadow shinobi indigo-slate
-      secondary: '#DC2626', // Crimson obi sash & bracer wraps
-      accent: '#94A3B8', // Shuriken steel star & trim
+      primary: '#353944', // Charcoal shinobi slate
+      secondary: '#B2493D', // Vintage crimson obi sash
+      accent: '#A8B1BC', // Brushed steel shuriken
       stroke: INK,
     },
     swatches: [
       {
         id: 'shadow_crimson',
         name: 'Shadow Crimson',
-        colors: { primary: '#1E293B', secondary: '#DC2626', accent: '#94A3B8', stroke: INK },
+        colors: { primary: '#353944', secondary: '#B2493D', accent: '#A8B1BC', stroke: INK },
       },
       {
         id: 'jade_shinobi',
-        name: 'Jade Shinobi',
-        colors: { primary: '#134E4A', secondary: '#FFDE00', accent: '#E2E8F0', stroke: INK },
+        name: 'Pine Shinobi',
+        colors: { primary: '#314F4B', secondary: '#E6BC52', accent: '#E5E0D5', stroke: INK },
       },
       {
         id: 'snow_kunoichi',
         name: 'Snow Stealth',
-        colors: { primary: '#F1F5F9', secondary: '#7C3AED', accent: '#38BDF8', stroke: INK },
+        colors: { primary: '#EFECE6', secondary: '#6F588A', accent: '#7FAFC4', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Sleek shinobi crossover gi tunic
+          { kind: 'path', d: PEAR_TORSO_PATH, gradient: makeTone(colors.primary), stroke: ink, strokeWidth: SW },
+          // Martial-arts crossover V-lapel trim
+          { kind: 'path', d: 'M 40.2 58.2 L 58.6 74.8 M 59.8 58.2 L 47.6 69.8', fill: 'none', stroke: colors.secondary, strokeWidth: 2.5 },
+          // Wide crimson obi sash
           {
             kind: 'path',
-            d: 'M 36.4 59.5 L 63.6 59.5 C 65.5 66, 65.2 75.5, 63.2 81.2 Q 50 83.6 36.8 81.2 C 34.8 75.5, 34.5 66, 36.4 59.5 Z',
-            gradient: makeTone(colors.primary, 0.2, 0.34),
-            stroke: ink,
-            strokeWidth: SW,
-          },
-          // Diagonal crossed martial-arts lapel wrap
-          {
-            kind: 'path',
-            d: 'M 42.5 59.8 L 58.2 73.5 M 59.5 59.8 L 49.0 69.2',
-            fill: 'none',
-            stroke: colors.secondary,
-            strokeWidth: 2.3,
-          },
-          // Wide crimson obi sash belt + trailing side knot!
-          {
-            kind: 'path',
-            d: 'M 35.6 73.0 Q 50 76.2 64.4 73.0 L 63.8 77.6 Q 50 80.6 36.2 77.6 Z',
+            d: 'M 30.2 74.8 Q 50 78.6 69.8 74.8 L 68.8 80.0 Q 50 83.6 31.2 80.0 Z',
             gradient: makeTone(colors.secondary),
             stroke: ink,
-            strokeWidth: 1.9,
+            strokeWidth: 2.0,
           },
-          // Steel 4-point shuriken badge tucked on obi
-          {
-            kind: 'star',
-            cx: 56.2,
-            cy: 75.8,
-            outer: 3.1,
-            inner: 1.2,
-            tips: 4,
-            fill: colors.accent,
-            stroke: ink,
-            strokeWidth: 1.3,
-          },
-          // Mesh chest insert peeking at V-neck
-          {
-            kind: 'polygon',
-            points: '45.5,59.8 57.5,59.8 51.8,65.5',
-            fill: mixHex(colors.primary, [255, 253, 245], 0.16),
-            stroke: ink,
-            strokeWidth: 1.3,
-          },
+          // Steel 4-point shuriken tucked at hip
+          { kind: 'star', cx: 58.4, cy: 78.0, outer: 3.3, inner: 1.3, tips: 4, fill: colors.accent, stroke: ink, strokeWidth: 1.4 },
+          { kind: 'polygon', points: '43.0,58.2 57.0,58.2 50.0,64.8', fill: lighten(colors.primary, 0.14), stroke: ink, strokeWidth: 1.4 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // High stealth shinobi neck wrap / scarf cowl
           {
             kind: 'path',
-            d: 'M -10.8 -1.2 Q 0 3.6 10.8 -1.2 L 10.4 3.4 Q 0 7.6 -10.4 3.4 Z',
+            d: 'M -15.2 -1.4 Q 0 3.8 15.2 -1.4 L 14.6 3.0 Q 0 7.6 -14.6 3.0 Z',
             gradient: makeTone(colors.secondary),
             stroke: ink,
-            strokeWidth: 1.9,
+            strokeWidth: 2.0,
           },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: colors.secondary,
-          accentColor: colors.accent,
-          stripe: true,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 3.7,
-          cuffR: 3.0,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: colors.secondary, accentColor: colors.accent, stripe: true, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: colors.secondary,
-          accentColor: colors.accent,
-          stripe: true,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 3.7,
-          cuffR: 3.0,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: colors.secondary, accentColor: colors.accent, stripe: true, stroke: colors.stroke ?? INK }),
     },
   },
 
-  /* 8. RAINBOW SWEATER ----------------------------------------------------- */
+  /* 9. RAINBOW SWEATER (Muted Cozy Vintage Knitted Rainbow!) --------------- */
   {
     id: 'rainbow_sweater',
     name: 'Rainbow Sweater',
     slot: 'outfit',
-    tagline: 'Cozy hand-knit stripes radiating pure good vibes.',
+    tagline: 'Cozy hand-knit pastel-vintage stripes full of warmth.',
     category: 'Cozy & Bright',
     icon: 'lorc/rainbow-star',
     free: true,
     physics: 'bouncy',
     previewEmotion: 'ecstatic_joy',
     defaultColors: {
-      primary: '#EF4444', // Top rainbow stripe red
-      secondary: COLORS.actionYellow, // Mid rainbow gold
-      accent: '#16AA98', // Lower rainbow teal
+      primary: '#CE5D4F', // Vintage coral-red top band
+      secondary: '#EBC65A', // Warm butter yellow mid band
+      accent: '#699B8C', // Muted sage-teal lower band
       stroke: INK,
     },
     swatches: [
       {
         id: 'storybook_rainbow',
-        name: 'Storybook Rainbow',
-        colors: { primary: '#EF4444', secondary: COLORS.actionYellow, accent: '#16AA98', stroke: INK },
+        name: 'Vintage Rainbow',
+        colors: { primary: '#CE5D4F', secondary: '#EBC65A', accent: '#699B8C', stroke: INK },
       },
       {
         id: 'pastel_sherbet',
-        name: 'Pastel Sherbet',
-        colors: { primary: '#FB7185', secondary: '#FDE047', accent: '#38BDF8', stroke: INK },
+        name: 'Milk Tea Sherbet',
+        colors: { primary: '#DC8E98', secondary: '#F0D882', accent: '#83B4CE', stroke: INK },
       },
       {
         id: 'autumn_campfire',
-        name: 'Campfire Knit',
-        colors: { primary: '#C2410C', secondary: '#FF9538', accent: '#0F766E', stroke: INK },
+        name: 'Autumn Harvest',
+        colors: { primary: '#B35838', secondary: '#E09752', accent: '#5D8066', stroke: INK },
       },
     ],
     outfitLayers: {
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Chunky knit sweater base silhouette (primary top stripe)
+          { kind: 'path', d: PEAR_TORSO_PATH, gradient: makeTone(colors.primary), stroke: ink, strokeWidth: SW },
           {
             kind: 'path',
-            d: 'M 36.0 59.5 Q 50 61.5 64.0 59.5 C 66.2 66, 66.0 75.5, 63.4 80.8 Q 50 83.4 36.6 80.8 C 34.0 75.5, 33.8 66, 36.0 59.5 Z',
-            gradient: makeTone(colors.primary),
+            d: 'M 31.2 63.0 Q 50 66.2 68.8 63.0 L 70.6 68.6 Q 50 71.8 29.4 68.6 Z',
+            fill: '#E29252',
             stroke: ink,
-            strokeWidth: SW,
+            strokeWidth: 1.3,
           },
-          // Stripe 2: Warm tangerine band
           {
             kind: 'path',
-            d: 'M 35.1 63.6 Q 50 66.0 64.9 63.6 L 65.4 67.6 Q 50 70.0 34.6 67.6 Z',
-            fill: COLORS.impactOrange,
-            stroke: ink,
-            strokeWidth: 1.2,
-          },
-          // Stripe 3: Action yellow band
-          {
-            kind: 'path',
-            d: 'M 34.6 67.6 Q 50 70.0 65.4 67.6 L 65.2 71.8 Q 50 74.2 34.8 71.8 Z',
+            d: 'M 29.4 68.6 Q 50 71.8 70.6 68.6 L 71.0 74.4 Q 50 77.6 29.0 74.4 Z',
             fill: colors.secondary,
             stroke: ink,
-            strokeWidth: 1.2,
+            strokeWidth: 1.3,
           },
-          // Stripe 4: Logic teal band
           {
             kind: 'path',
-            d: 'M 34.8 71.8 Q 50 74.2 65.2 71.8 L 64.4 76.2 Q 50 78.6 35.6 76.2 Z',
+            d: 'M 29.0 74.4 Q 50 77.6 71.0 74.4 L 69.8 80.2 Q 50 83.4 30.2 80.2 Z',
             fill: colors.accent,
             stroke: ink,
-            strokeWidth: 1.2,
+            strokeWidth: 1.3,
           },
-          // Stripe 5: Sky-violet ribbed knit bottom hem
           {
             kind: 'path',
-            d: 'M 35.6 76.2 Q 50 78.6 64.4 76.2 L 63.4 80.8 Q 50 83.4 36.6 80.8 Z',
-            fill: '#6366F1',
+            d: 'M 30.2 80.2 Q 50 83.4 69.8 80.2 L 68.5 84.5 Q 50 88.2 31.5 84.5 Z',
+            fill: '#757FA6',
             stroke: ink,
             strokeWidth: 1.6,
           },
-          // Re-stroke crisp outer sweater contour so stripe seams stay tucked neatly inside!
-          {
-            kind: 'path',
-            d: 'M 36.0 59.5 Q 50 61.5 64.0 59.5 C 66.2 66, 66.0 75.5, 63.4 80.8 Q 50 83.4 36.6 80.8 C 34.0 75.5, 33.8 66, 36.0 59.5 Z',
-            fill: 'none',
-            stroke: ink,
-            strokeWidth: SW,
-          },
-          { kind: 'rim', d: 'M 37.6 62.5 C 36.8 67, 36.8 72, 37.8 76.5', strokeWidth: 2.0, opacity: 0.45 },
+          // Crisp outer ink outline framing all knit stripes cleanly!
+          { kind: 'path', d: PEAR_TORSO_PATH, fill: 'none', stroke: ink, strokeWidth: SW },
+          { kind: 'rim', d: 'M 33.4 62.5 C 31.4 68.0, 31.4 74.5, 33.2 79.8', strokeWidth: 2.0, opacity: 0.42 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
-          // Plush ribbed turtleneck collar
           {
             kind: 'path',
-            d: 'M -10.6 -1.6 Q 0 2.6 10.6 -1.6 L 10.2 3.2 Q 0 7.2 -10.2 3.2 Z',
+            d: 'M -15.0 -1.8 Q 0 2.8 15.0 -1.8 L 14.4 3.2 Q 0 7.4 -14.4 3.2 Z',
             gradient: makeTone(colors.primary),
             stroke: ink,
-            strokeWidth: 2.0,
+            strokeWidth: 2.1,
           },
-          // Knit rib vertical stitch ticks
-          { kind: 'line', x1: -5.5, y1: 0.2, x2: -5.5, y2: 4.0, stroke: ink, strokeWidth: 1.1, opacity: 0.5, skipInSilhouette: true },
-          { kind: 'line', x1: 0, y1: 1.0, x2: 0, y2: 4.8, stroke: ink, strokeWidth: 1.1, opacity: 0.5, skipInSilhouette: true },
-          { kind: 'line', x1: 5.5, y1: 0.2, x2: 5.5, y2: 4.0, stroke: ink, strokeWidth: 1.1, opacity: 0.5, skipInSilhouette: true },
+          { kind: 'line', x1: -8.0, y1: 0.2, x2: -8.0, y2: 4.0, stroke: ink, strokeWidth: 1.2, opacity: 0.5, skipInSilhouette: true },
+          { kind: 'line', x1: 0, y1: 1.2, x2: 0, y2: 5.0, stroke: ink, strokeWidth: 1.2, opacity: 0.5, skipInSilhouette: true },
+          { kind: 'line', x1: 8.0, y1: 0.2, x2: 8.0, y2: 4.0, stroke: ink, strokeWidth: 1.2, opacity: 0.5, skipInSilhouette: true },
         ]);
       },
       armBack: (sockets, colors) =>
-        makeBackSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: '#6366F1',
-          accentColor: colors.secondary,
-          stripe: true,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 4.2,
-          cuffR: 3.4,
-        }),
+        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: '#757FA6', accentColor: colors.secondary, stripe: true, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
-        makeFrontSleeve(sockets, {
-          baseColor: colors.primary,
-          cuffColor: '#6366F1',
-          accentColor: colors.accent,
-          stripe: true,
-          stroke: colors.stroke ?? INK,
-          shoulderR: 4.2,
-          cuffR: 3.4,
-        }),
+        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: '#757FA6', accentColor: colors.accent, stripe: true, stroke: colors.stroke ?? INK }),
     },
   },
 ];

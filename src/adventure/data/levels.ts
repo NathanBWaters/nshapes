@@ -259,7 +259,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '2-8', biome: 'woods', name: 'Near Miss', introduces: 'graces',
-    // Puzzle: near misses save your heart while graces last. Badger makes the first mistake each wave free.
+    // Puzzle: near misses save your heart while graces last. Panda makes the first mistake each wave free.
     rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1, startingGraces: 2 },
     foes: [{ name: 'Whisker Trickster', icon: 'lorc/mouse', hp: 1120, taunt: 'Close enough? Let\'s find out.' }],
     challenge: { kind: 'graceSaves', n: 1 }, coinMultiplier: 1.8, difficulty: 3,
@@ -268,7 +268,7 @@ const RAW_LEVELS: LevelInput[] = [
       star2: {},
       star3: { coins: 160 },
     },
-    recommended: ['Badger'],
+    recommended: ['Panda'],
   },
   {
     id: '2-9', biome: 'woods', name: 'Prism Rush', introduces: 'purity_chain',
@@ -286,7 +286,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Trap Weaver', hp: 1880, taunt: 'Step lightly. Everything here is wired.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.4, difficulty: 4,
     rewards: { star1: { coins: 70, weapons: ['tightrope'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160 } },
-    recommended: ['Emperor Penguin', 'Badger'],
+    recommended: ['Emperor Penguin', 'Panda'],
   },
 
   // ════════════════════ 3 · EMBER CANYON — shading, charms, waves, shop, XP (5 slots!) ════════════════════
@@ -341,7 +341,7 @@ const RAW_LEVELS: LevelInput[] = [
       star2: {},
       star3: { coins: 180 },
     },
-    recommended: ['Pelican'],
+    recommended: ['Axolotl'],
   },
   {
     id: '3-6', biome: 'canyon', name: 'Fortune\'s Wheel', introduces: 'high_stakes',
@@ -371,7 +371,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Shifting Chameleon', hp: 3360, taunt: 'Now you see me…' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.7, difficulty: 4,
     rewards: { star1: { coins: 90, weapons: ['wild-card'] }, star2: { weapons: ['chaos-shard'] }, star3: { coins: 280 } },
-    recommended: ['Pelican', 'Sly Fox'],
+    recommended: ['Axolotl', 'Sly Fox'],
   },
   {
     id: '3-9', biome: 'canyon', name: 'Sticky Talons', introduces: 'time_steal',
@@ -391,7 +391,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Charging Boar', hp: 11600, taunt: 'Stand still and I\'ll flatten you.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.5, difficulty: 5,
     rewards: { star1: { coins: 130, weapons: ['hot-potato'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 300, weapons: ['second-chance'] } },
-    recommended: ['Sly Fox', 'Pelican'],
+    recommended: ['Sly Fox', 'Axolotl'],
   },
 
   // ════════════════════ 4 · FROZEN PEAKS — surge stacking, stacked builds ════════════════════
@@ -402,7 +402,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ name: 'Snow Hare', icon: 'delapouite/rabbit', hp: 9200, taunt: 'Here comes the wave. Can you surf it?' }],
     challenge: { kind: 'bigHit', n: 40 }, coinMultiplier: 3.2, difficulty: 4,
     rewards: { star1: { coins: 120, weapons: ['understudy'] }, star2: { weapons: ['fortune-token'] }, star3: { coins: 260, weapons: ['encore-mask'] } },
-    recommended: ['Pelican'],
+    recommended: ['Axolotl'],
   },
   {
     id: '4-2', biome: 'peaks', name: 'Buzzing', introduces: 'fast_timer',
@@ -435,7 +435,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Punishing Ermine', hp: 9600, taunt: 'Every mistake will be punished.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.7, difficulty: 5,
     rewards: { star1: { coins: 145, weapons: ['fog-lantern'] }, star2: { weapons: ['second-chance'] }, star3: { coins: 310, weapons: ['chrono-shard'] } },
-    recommended: ['Emperor Penguin', 'Pelican'],
+    recommended: ['Emperor Penguin', 'Axolotl'],
   },
   {
     id: '4-6', biome: 'peaks', name: 'Tick Tock', introduces: 'countdown',
@@ -461,7 +461,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Polar Guardian', hp: 36000, taunt: 'The cold forgives nothing.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4, difficulty: 5,
     rewards: { star1: { coins: 160, weapons: ['decoy'] }, star2: { weapons: ['pinata'] }, star3: { coins: 340, weapons: ['connector'] } },
-    recommended: ['Pelican', 'Badger'],
+    recommended: ['Axolotl', 'Panda'],
   },
   {
     id: '4-9', biome: 'peaks', name: 'The Glare', introduces: 'one_eyed',
@@ -470,7 +470,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'One-Eyed Terror', hp: 10000, taunt: 'Meet my gaze — if you dare!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4.1, difficulty: 5,
     rewards: { star1: { coins: 165, weapons: ['long-fuse'] }, star2: { weapons: ['magnet'] }, star3: { coins: 350, weapons: ['chaos-shard'] } },
-    recommended: ['Pelican', 'Emperor Penguin'],
+    recommended: ['Axolotl', 'Emperor Penguin'],
   },
   {
     id: '4-10', biome: 'peaks', name: 'Fang Gully', introduces: 'feral',
@@ -491,7 +491,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Ancient Dragon', hp: 73600, taunt: 'I was old when the mountains were young.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['magnet'] }, star2: { weapons: ['second-chance'] }, star3: { coins: 900, weapons: ['prismatic-ray'] } },
-    recommended: ['Emperor Penguin', 'Pelican'],
+    recommended: ['Emperor Penguin', 'Axolotl'],
   },
 
   // ════════════════════ 5 · STARFALL SUMMIT — crisp 2-pressure gauntlet + 3-head final boss ════════════════════
@@ -537,7 +537,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [{ enemy: 'Merciless Porcupine', hp: 84000, taunt: 'One wrong move. That\'s all I need.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 7.5, difficulty: 5,
     rewards: { star1: { coins: 360, weapons: ['collectors-album', 'long-fuse'] }, star2: { weapons: ['echo-stone', 'scholars-tome'] }, star3: { coins: 1100, weapons: ['hot-potato'] } },
-    recommended: ['Emperor Penguin', 'Pelican'],
+    recommended: ['Emperor Penguin', 'Axolotl'],
   },
   {
     id: '5-5', biome: 'summit', name: 'Starfall', introduces: 'final_boss', isBoss: true,
@@ -616,13 +616,13 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Corgi'],
   },
   {
-    id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Badger\'s Sett', introduces: 'fighter_grace',
+    id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grace',
     // Fighter trial: miss on purpose, stack grudges, release one massive Set. Mending Charm (★★) keeps you standing.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1, startingGraces: 1 },
     foes: [{ name: 'Bully Boar', icon: 'caro-asercion/boar', hp: 880, taunt: 'Go on. Take a swing. Miss.' }],
     challenge: { kind: 'bigHit', n: 18 }, coinMultiplier: 2.1, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['tightrope'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 120, weapons: ['fortune-token'] } },
-    recommended: ['Badger'],
+    recommended: ['Panda'],
   },
   {
     id: '2-9P', branchOf: '2-9', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
@@ -650,16 +650,16 @@ const BRANCHES: LevelInput[] = [
     foes: [{ enemy: 'Venomous Cobra', hp: 6400, taunt: 'Every card a fang. Every fang a fuse.' }],
     challenge: { kind: 'defuseTraps', n: 4 }, coinMultiplier: 4.4, difficulty: 5,
     rewards: { star1: { coins: 170, weapons: ['chain-gang'] }, star2: { weapons: ['blast-powder'] }, star3: { coins: 420, weapons: ['connector'] } },
-    recommended: ['Emperor Penguin', 'Badger'],
+    recommended: ['Emperor Penguin', 'Panda'],
   },
   {
-    id: '3-5P', branchOf: '3-5', biome: 'canyon', name: 'Pelican\'s Wharf', introduces: 'fighter_oracle',
-    // Fighter trial: the crab douses fire builds; Pelican does not need any. Surge + Counter-Parry = 2 pressures.
+    id: '3-5P', branchOf: '3-5', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
+    // Fighter trial: the crab douses fire builds; Axolotl does not need any. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Wet Crab', hp: 3520, taunt: 'Bring fire. I dare you.' }],
     challenge: { kind: 'levelUps', n: 3 }, coinMultiplier: 3, difficulty: 4,
     rewards: { star1: { coins: 100, weapons: ['rust'] }, star2: { weapons: ['seeker-lens'] }, star3: { coins: 220, weapons: ['oracle-eye'] } },
-    recommended: ['Pelican'],
+    recommended: ['Axolotl'],
   },
   {
     id: '3-8E', branchOf: '3-8', biome: 'canyon', name: 'The Deep', introduces: 'deep_dark',
@@ -668,7 +668,7 @@ const BRANCHES: LevelInput[] = [
     foes: [{ enemy: 'Nightmare Squid', hp: 14400, taunt: 'Down here, you see nothing.' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 4.2, difficulty: 5,
     rewards: { star1: { coins: 160, weapons: ['ice-block'] }, star2: { weapons: ['catalyst-prism'] }, star3: { coins: 400, weapons: ['amplifier-coil'] } },
-    recommended: ['Corgi', 'Pelican'],
+    recommended: ['Corgi', 'Axolotl'],
   },
   // World 4
   {
@@ -695,7 +695,7 @@ const BRANCHES: LevelInput[] = [
     foes: [{ enemy: 'Stone Sentinel', hp: 13600, taunt: 'Two shields. Zero weaknesses.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5, difficulty: 5,
     rewards: { star1: { coins: 200, weapons: ['tightrope', 'wild-card'] }, star2: { weapons: ['glass-sword'] }, star3: { coins: 600, weapons: ['tar-pit'] } },
-    recommended: ['Badger', 'Sly Fox'],
+    recommended: ['Panda', 'Sly Fox'],
   },
   {
     id: '4-7E', branchOf: '4-7', biome: 'peaks', name: 'Hoarder\'s Den', introduces: 'elite',
@@ -713,7 +713,7 @@ const BRANCHES: LevelInput[] = [
     foes: [{ enemy: 'Abyssal Octopus', hp: 14400, taunt: 'Eight arms. Zero light.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.8, difficulty: 5,
     rewards: { star1: { coins: 240, weapons: ['understudy', 'encore-mask'] }, star2: { weapons: ['flint-spark', 'war-drum'] }, star3: { coins: 720, weapons: ['mystic-sight', 'connector'] } },
-    recommended: ['Corgi', 'Pelican'],
+    recommended: ['Corgi', 'Axolotl'],
   },
 ];
 

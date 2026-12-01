@@ -278,21 +278,21 @@ describe('Fighter Animation System', () => {
 
     it('progressively adds battle wear-and-tear overlays as health decreases', () => {
       const { queryByTestId, rerender } = render(
-        <FighterAvatar character="Badger" health={4} maxHealth={4} />
+        <FighterAvatar character="Panda" health={4} maxHealth={4} />
       );
       expect(queryByTestId('fighter-damage-pristine')).toBeNull();
       expect(queryByTestId('fighter-damage-scuffed')).toBeNull();
 
-      rerender(<FighterAvatar character="Badger" health={3} maxHealth={4} />);
+      rerender(<FighterAvatar character="Panda" health={3} maxHealth={4} />);
       expect(queryByTestId('fighter-damage-scuffed')).toBeTruthy();
 
-      rerender(<FighterAvatar character="Badger" health={2} maxHealth={4} />);
+      rerender(<FighterAvatar character="Panda" health={2} maxHealth={4} />);
       expect(queryByTestId('fighter-damage-battered')).toBeTruthy();
 
-      rerender(<FighterAvatar character="Badger" health={1} maxHealth={4} />);
+      rerender(<FighterAvatar character="Panda" health={1} maxHealth={4} />);
       expect(queryByTestId('fighter-damage-critical')).toBeTruthy();
 
-      rerender(<FighterAvatar character="Badger" health={0} maxHealth={4} />);
+      rerender(<FighterAvatar character="Panda" health={0} maxHealth={4} />);
       expect(queryByTestId('fighter-damage-knocked_out')).toBeTruthy();
     });
 
@@ -320,7 +320,7 @@ describe('Fighter Animation System', () => {
 
       rerender(
         <FighterAvatar
-          character="Pelican"
+          character="Axolotl"
           framed
           reaction={{ type: 'relief', id: 3 }}
         />

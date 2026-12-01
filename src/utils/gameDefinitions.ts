@@ -103,17 +103,17 @@ export const CHARACTERS: Character[] = [
     baseStats: {}
   },
   {
-    name: 'Pelican',
-    description: 'Spots every pattern from a mile away',
+    name: 'Axolotl',
+    description: 'Dreamy pond pal who drifts in and spots every pattern for you',
     startingWeapons: ['Oracle Eye', 'Oracle Eye'],
-    icon: 'delapouite/eating-pelican',
+    icon: 'caro-asercion/axolotl',
     baseStats: {}
   },
   {
-    name: 'Badger',
-    description: 'Too stubborn to quit - always has another chance',
+    name: 'Panda',
+    description: 'Plush, chill, and way too stubborn to quit - turns every slip into payback',
     startingWeapons: ['Second Chance', 'Fortune Token'],
-    icon: 'caro-asercion/badger',
+    icon: 'delapouite/panda',
     baseStats: {}
   },
 ];

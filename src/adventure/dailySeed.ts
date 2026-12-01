@@ -8,6 +8,7 @@
  */
 import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import { FIGHTERS } from './data/fighters';
 
 export const DEFAULT_SHARE_BASE_URL = 'https://nathanbwaters.github.io/nshapes';
@@ -478,8 +479,8 @@ export interface ParsedShareUrlParams {
 
 const matchFighterName = (raw?: string): CharacterName | undefined => {
   if (!raw) return undefined;
-  const cleaned = raw.trim().toLowerCase();
-  return FIGHTER_ROTATION.find(name => name.toLowerCase() === cleaned);
+  const normalized = normalizeFighterName(raw.trim()).toLowerCase();
+  return FIGHTER_ROTATION.find(name => name.toLowerCase() === normalized);
 };
 
 /** Parse standardized query params (`?mode=summit&seed=<N>&daily=YYYY-MM-DD`, `?mode=adventure&level=<ID>&seed=<N>`, etc.). */

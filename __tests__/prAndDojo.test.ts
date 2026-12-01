@@ -88,7 +88,7 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       expect(html).toContain('#940E65');
 
       // All 6 Critters showcased
-      for (const critter of ['Orange Tabby', 'Sly Fox', 'Badger', 'Emperor Penguin', 'Corgi', 'Pelican']) {
+      for (const critter of ['Orange Tabby', 'Sly Fox', 'Panda', 'Emperor Penguin', 'Corgi', 'Axolotl']) {
         expect(html).toContain(critter);
       }
 

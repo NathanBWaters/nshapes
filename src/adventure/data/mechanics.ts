@@ -763,7 +763,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   one_eyed: {
     id: 'one_eyed', kind: 'threat', title: 'The Glare',
     tagline: 'Gaze Drain countdowns, shifting traits, and weaker hint weapons.',
-    body: ['One-Eyed Terror marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work, and Pelican’s Keen Eye still glows. Land 3 Rainbows for the third star.'],
+    body: ['One-Eyed Terror marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work, and Axolotl’s Keen Eye still glows. Land 3 Rainbows for the third star.'],
     icon: 'lorc/cyclops',
     demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '10s Gaze Drain' }, { icon: 'darkzaitzev/chameleon-glyph', label: '12s Shifts' }] },
   },
@@ -929,17 +929,17 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coachMark: { on: 'combo', text: 'Combo! Keep matching within 4.8 seconds. At max Combo your next Set bursts for +10 & ×1.35.' },
   },
   fighter_grace: {
-    id: 'fighter_grace', kind: 'fighter', title: 'Badger: Grudge & Thick Hide',
+    id: 'fighter_grace', kind: 'fighter', title: 'Panda: Grudge & Thick Hide',
     tagline: 'Guessing is allowed. Even good.',
     body: [
       'Grudge: every mistake stores a grudge, up to 4. Your next Set releases +6 base damage per grudge.',
       'Thick Hide: your first mistake each wave costs no heart.',
-      'Skill tree: turn mistakes into lasers and free Sets, or make them almost free.',
+      'Skill tree: turn mistakes into blasts and free Sets, or tumble right through them unscathed.',
     ],
     fightTips: [
       { title: 'Miss on purpose', text: 'Store grudges with wrong guesses, then release them in one Set of 18+ for the third star.', anchor: 'top' },
     ],
-    icon: 'caro-asercion/badger',
+    icon: 'delapouite/panda',
     demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Mistake' }, { icon: 'lorc/fist', label: '+6 per grudge' }, { icon: 'lorc/turtle-shell', label: '1st one free' }] },
     coachMark: { on: 'grudge', text: 'Grudge stored! Your next Set hits harder.' },
   },
@@ -974,19 +974,19 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coachMark: { on: 'redeal', text: 'Zoomies! A fresh, clean board.' },
   },
   fighter_oracle: {
-    id: 'fighter_oracle', kind: 'fighter', title: 'Pelican: Big Scoop & Keen Eye',
-    tagline: 'Let the board do the work.',
+    id: 'fighter_oracle', kind: 'fighter', title: 'Axolotl: Big Scoop & Keen Eye',
+    tagline: 'Let the board float to you.',
     body: [
-      'Big Scoop: every 6th Set, Pelican scoops a free Set for you, damage and all.',
+      'Big Scoop: every 6th Set, Axolotl scoops a free Set for you, damage and all.',
       'Keen Eye: after 8 seconds without a Set, one card of a Set glows. Free: no hint spent.',
-      'Skill tree: scoop more and more free Sets, or turn every hint into damage.',
+      'Skill tree: scoop more and more free Sets, or turn every hint into glowing damage.',
     ],
     fightTips: [
       { title: 'Free XP', text: 'Scooped Sets fill your XP bar too. Level up 3 times for the third star.', anchor: 'top' },
     ],
-    icon: 'delapouite/eating-pelican',
-    demo: { type: 'icons', items: [{ icon: 'lorc/checked-shield', label: '6th Set' }, { icon: 'delapouite/eating-pelican', label: 'Free Set' }, { icon: 'lorc/light-bulb', label: '8s: a card glows' }] },
-    coachMark: { on: 'scoop', text: 'Big Scoop! Pelican grabbed a Set for you.' },
+    icon: 'caro-asercion/axolotl',
+    demo: { type: 'icons', items: [{ icon: 'lorc/checked-shield', label: '6th Set' }, { icon: 'caro-asercion/axolotl', label: 'Free Set' }, { icon: 'lorc/light-bulb', label: '8s: a card glows' }] },
+    coachMark: { on: 'scoop', text: 'Big Scoop! Axolotl scooped a Set for you.' },
   },
 
   // ── Advanced Systems (Workshop, Purity, Evolutions, Bounties) ──

@@ -236,7 +236,7 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
     expect(guestSnap.snapshot.players[1].role).toBe('guest');
 
     // 3rd climber is rejected with ROOM_FULL
-    const third = await connectClient(code, 'p_third', 'Badger');
+    const third = await connectClient(code, 'p_third', 'Panda');
     const errMsg = await third.nextMessage('ERROR');
     expect(errMsg.code).toBe('ROOM_FULL');
     third.close();

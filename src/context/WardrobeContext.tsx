@@ -1,6 +1,6 @@
 /**
- * WardrobeContext — React provider synchronizing free character cosmetics &
- * global Style Store modal state across NShapes.
+ * WardrobeContext — React provider synchronizing free character cosmetics,
+ * swappable eye styles, and global Style Store modal state across NShapes.
  *
  * Safe outside `<WardrobeProvider>` (e.g. isolated Jest component tests) by
  * falling back cleanly to `WardrobeStorage`.
@@ -21,6 +21,8 @@ import type {
   CosmeticItemDef,
   CosmeticSlot,
   EmoteDef,
+  EyeStyleDef,
+  EyeStyleSelection,
   RigCharacterId,
   WardrobeLoadout,
 } from '@/rig/types';
@@ -54,6 +56,11 @@ export interface WardrobeContextValue {
     slot: CosmeticSlot,
     swatchId: string | null
   ) => void;
+  /** Pick a free swappable eye style (`'default'` restores the fighter's signature eyes) */
+  setEyeStyle: (
+    character: CharacterName | RigCharacterId | string,
+    eyeStyle: EyeStyleSelection | null
+  ) => void;
   /** Set a character's favorite emote */
   setFavoriteEmote: (
     character: CharacterName | RigCharacterId | string,
@@ -70,6 +77,7 @@ export interface WardrobeContextValue {
     catalog: {
       bySlot: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>>;
       emotes?: readonly EmoteDef[];
+      eyeStyles?: readonly EyeStyleDef[];
     },
     rng?: () => number
   ) => WardrobeLoadout;
@@ -100,6 +108,9 @@ const FALLBACK_CONTEXT: WardrobeContextValue = {
   },
   setSwatch: (character, slot, swatchId) => {
     WardrobeStorage.setSwatch(character, slot, swatchId);
+  },
+  setEyeStyle: (character, eyeStyle) => {
+    WardrobeStorage.setEyeStyle(character, eyeStyle);
   },
   setFavoriteEmote: (character, emoteId) => {
     WardrobeStorage.setFavoriteEmote(character, emoteId);
@@ -193,6 +204,17 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
     []
   );
 
+  const setEyeStyle = useCallback(
+    (
+      character: CharacterName | RigCharacterId | string,
+      eyeStyle: EyeStyleSelection | null
+    ) => {
+      const next = WardrobeStorage.setEyeStyle(character, eyeStyle);
+      setLoadouts(next);
+    },
+    []
+  );
+
   const setFavoriteEmote = useCallback(
     (character: CharacterName | RigCharacterId | string, emoteId: string | null) => {
       const next = WardrobeStorage.setFavoriteEmote(character, emoteId);
@@ -215,6 +237,7 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
       catalog: {
         bySlot: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>>;
         emotes?: readonly EmoteDef[];
+        eyeStyles?: readonly EyeStyleDef[];
       },
       rng?: () => number
     ): WardrobeLoadout => {
@@ -269,6 +292,7 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
       equipCosmetic,
       unequipSlot,
       setSwatch,
+      setEyeStyle,
       setFavoriteEmote,
       setLoadout,
       randomizeCharacter,
@@ -287,6 +311,7 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
       equipCosmetic,
       unequipSlot,
       setSwatch,
+      setEyeStyle,
       setFavoriteEmote,
       setLoadout,
       randomizeCharacter,

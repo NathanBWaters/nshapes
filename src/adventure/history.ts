@@ -5,6 +5,7 @@
  */
 import type { CharacterName, Weapon } from '@/types';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
+import { migrateSkillNodeIdList, normalizeFighterName } from '@/utils/fighterMigration';
 import type { FightLogEntry, LevelDef, PassiveId, RunState, RunStatus } from './types';
 import { getArmoryWeapon, resolveLegacyWeapon, understudyOf } from './data/armory';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
@@ -338,10 +339,24 @@ const sanitizeStringMap = (raw: unknown): Record<string, string> | undefined => 
 export const sanitizeBattleRecord = (v: unknown): BattleRecord | null => {
   if (!isCoreRecord(v)) return null;
   const rec = v as BattleRecord;
-  let clean: BattleRecord = rec;
-  if (rec.replay !== undefined && !isFightReplayData(rec.replay)) {
-    const { replay: _drop, ...rest } = rec;
-    clean = rest;
+  let clean: BattleRecord = {
+    ...rec,
+    fighter: normalizeFighterName(rec.fighter) as CharacterName,
+  };
+  if (rec.replay !== undefined) {
+    if (!isFightReplayData(rec.replay)) {
+      const { replay: _drop, ...rest } = clean;
+      clean = rest;
+    } else {
+      clean = {
+        ...clean,
+        replay: {
+          ...rec.replay,
+          fighter: normalizeFighterName(rec.replay.fighter) as CharacterName,
+          skillNodes: migrateSkillNodeIdList(rec.replay.skillNodes),
+        },
+      };
+    }
   }
   const raw = clean as unknown as Record<string, unknown>;
   if (raw.funRating !== undefined && raw.funRating !== 'up' && raw.funRating !== 'down') {

@@ -592,7 +592,7 @@ export const sampleJumpArcY = (t: number, liftPx: number, apexT: number = ARC.ju
 export const SQUASH_TIER = {
   /** Tactile cardstock / buttons / panels: 2–4% deformation prevents dead mechanical feel */
   ui: { squashY: 0.96, stretchY: 1.03, conserve: 0.75, holdMs: 32 },
-  /** Heavy / Boss / Badger mass: deep compression on impact, minimal upward stretch */
+  /** Heavy / Boss / Panda mass: deep compression on impact, minimal upward stretch */
   heavy: { squashY: 0.82, stretchY: 1.09, conserve: 1.0, holdMs: 48 },
   /** Standard creature hops, throws, medium landings */
   lively: { squashY: 0.85, stretchY: 1.15, conserve: 1.0, holdMs: 32 },

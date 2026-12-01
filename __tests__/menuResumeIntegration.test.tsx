@@ -219,7 +219,7 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
   });
 
   it('Starfall Summit: resumes mid-fight Act Boss cleanly and recovers corrupt room state', async () => {
-    const base = createSpireRun('Badger', 0, 505);
+    const base = createSpireRun('Panda', 0, 505);
     const bossNode = base.map.nodes.find(n => n.kind === 'boss')!;
     const bossFightRun: SpireRun = {
       ...base,

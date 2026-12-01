@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "currentEraId": "E21",
-  "currentAppVersion": "0.1.206",
+  "currentAppVersion": "0.1.208",
   "eras": [
     {
       "id": "E0",
@@ -478,10 +478,10 @@
       "src/utils/enemyEffects.ts": "7ff4007deb4b33e2",
       "src/utils/enemyFactory.ts": "9781e2cd1b890975",
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
-      "src/spire/data/encounters.ts": "62db95e2f67aa668",
+      "src/spire/data/encounters.ts": "02c9eebedb6833be",
       "src/spire/data/events.ts": "28d503554b0b6547",
       "src/spire/engine/bridge.ts": "595b4a5966ab4bcc",
-      "src/spire/engine/runState.ts": "f46a889dd0e4b8e0",
+      "src/spire/engine/runState.ts": "3d7d47943dec2175",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {
@@ -746,11 +746,11 @@
         "wisdom-chain:golden-syllabus": "90865fda3a912ad0"
       },
       "fighters": {
-        "Badger": "2fe7ee1ee6c2ea65",
+        "Axolotl": "af216a6f51bdb6b2",
         "Corgi": "51fe4d1d34835d8b",
         "Emperor Penguin": "7e58c61e2c99c663",
         "Orange Tabby": "87b060247f7c5e8a",
-        "Pelican": "8c7ff13e4e9c3e16",
+        "Panda": "bbce9eb969889995",
         "Sly Fox": "572a3c63b551f3d0"
       },
       "levels": {

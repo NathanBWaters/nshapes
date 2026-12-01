@@ -20,6 +20,7 @@
  *    Re-anchored so the weakest blended item === 1.00x.
  */
 import type { CharacterName } from '@/types';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   BALANCE_ERA_MANIFEST,
   compareSemver,
@@ -401,13 +402,20 @@ const extractSignalsMap = (
   if (!posthog) return out;
   const raw = posthog.byCategory?.[category] ?? posthog[category];
   if (!raw) return out;
+  const normalizeKey = (id: string) => (category === 'fighters' ? normalizeFighterName(id) : id);
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      if (item && typeof item.id === 'string') out.set(item.id, item);
+      if (item && typeof item.id === 'string') {
+        const key = normalizeKey(item.id);
+        out.set(key, key === item.id ? item : { ...item, id: key });
+      }
     }
   } else {
     for (const [k, item] of Object.entries(raw)) {
-      if (item) out.set(item.id || k, item);
+      if (item) {
+        const key = normalizeKey(item.id || k);
+        out.set(key, key === item.id ? item : { ...item, id: key });
+      }
     }
   }
   return out;
@@ -1017,18 +1025,24 @@ const buildFighterItems = (
   analytics: FullBalanceAtlasData,
   gauntlet?: GauntletReport | null
 ): RawCategoryItem[] => {
-  const shapByFighter = new Map(analytics.coveringSuite.fighterShapley.map(s => [s.id, s.shapleyMult]));
-  const gauntletByFighter = new Map((gauntlet?.fighters ?? []).map(f => [f.id, f]));
+  const shapByFighter = new Map(
+    analytics.coveringSuite.fighterShapley.map(s => [normalizeFighterName(s.id), s.shapleyMult])
+  );
+  const gauntletByFighter = new Map(
+    (gauntlet?.fighters ?? []).map(f => [normalizeFighterName(f.id), f])
+  );
   const cellsByFighter = new Map<CharacterName, typeof analytics.fighterSuite.cells>();
   for (const cell of analytics.fighterSuite.cells) {
-    const list = cellsByFighter.get(cell.fighter) ?? [];
+    const fighter = normalizeFighterName(cell.fighter) as CharacterName;
+    const list = cellsByFighter.get(fighter) ?? [];
     list.push(cell);
-    cellsByFighter.set(cell.fighter, list);
+    cellsByFighter.set(fighter, list);
   }
 
   return analytics.fighterSuite.curves.map(c => {
-    const shap = clampPos(shapByFighter.get(c.fighter) ?? 1);
-    const cells = cellsByFighter.get(c.fighter) ?? [];
+    const fighter = normalizeFighterName(c.fighter) as CharacterName;
+    const shap = clampPos(shapByFighter.get(fighter) ?? 1);
+    const cells = cellsByFighter.get(fighter) ?? [];
     const withWeapons90 = cells.length ? geoMean(cells.map(x => Math.max(0.1, x.totalLift))) : 1;
     const p160 = clampPos(c.pressure160Stars);
     const p160Surv = clampPos(p160 * (0.65 + 0.35 * Math.min(1, Math.max(0, c.pressureSurvival160))));
@@ -1049,11 +1063,11 @@ const buildFighterItems = (
         totalLift: roundN(x.totalLift, 2),
       }));
 
-    const gRow = gauntletByFighter.get(c.fighter);
+    const gRow = gauntletByFighter.get(fighter);
 
     return {
-      id: c.fighter,
-      name: c.fighter,
+      id: fighter,
+      name: fighter,
       category: 'fighters',
       hasGauntlet: !!gRow,
       lensRaw: {
@@ -1182,6 +1196,18 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
     }
   }
 
+  const normalizeMover = (m: GauntletMover): GauntletMover =>
+    m.category === 'fighters'
+      ? { ...m, id: normalizeFighterName(m.id), name: normalizeFighterName(m.name) }
+      : m;
+  const normalizedGauntletMovers =
+    hasGauntletData && gauntlet?.movers
+      ? {
+          topHumanRisers: (gauntlet.movers.topHumanRisers ?? []).map(normalizeMover),
+          topHumanFallers: (gauntlet.movers.topHumanFallers ?? []).map(normalizeMover),
+        }
+      : null;
+
   return {
     generatedAt: new Date().toISOString(),
     simAnalyticsVersion: input.analytics.version,
@@ -1196,7 +1222,7 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
     medianChassisLift,
     priorK,
     auditLedger: ledger,
-    gauntletMovers: hasGauntletData && gauntlet?.movers ? gauntlet.movers : null,
+    gauntletMovers: normalizedGauntletMovers,
     alerts,
     categories,
   };
@@ -1211,8 +1237,9 @@ export const findItemInReport = (
   query: string,
   category?: PowerCategory
 ): PowerRankEntry | undefined => {
-  const qRaw = query.trim().toLowerCase();
-  const qNorm = normQuery(query);
+  const mappedQuery = normalizeFighterName(query);
+  const qRaw = mappedQuery.trim().toLowerCase();
+  const qNorm = normQuery(mappedQuery);
   const pools: CategoryRanking[] = category ? [report.categories[category]] : Object.values(report.categories);
 
   for (const pool of pools) {

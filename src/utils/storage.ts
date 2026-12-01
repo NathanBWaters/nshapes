@@ -1,5 +1,10 @@
 import { createMMKV } from 'react-native-mmkv';
 import type { PlayerStats, AdventureDifficulty } from '@/types';
+import {
+  migrateFighterList,
+  migrateFighterNumberRecord,
+  normalizeFighterName,
+} from './fighterMigration';
 
 // Create a single MMKV instance for the app
 export const storage = createMMKV({
@@ -36,7 +41,7 @@ export const CharacterWinsStorage = {
     const data = storage.getString(STORAGE_KEYS.CHARACTER_WINS);
     if (!data) return {};
     try {
-      return JSON.parse(data) as CharacterWins;
+      return migrateFighterNumberRecord<CharacterWins>(JSON.parse(data) as CharacterWins, 'sum');
     } catch {
       return {};
     }
@@ -44,12 +49,13 @@ export const CharacterWinsStorage = {
 
   getWinsForCharacter: (characterName: string): number => {
     const wins = CharacterWinsStorage.getWins();
-    return wins[characterName] ?? 0;
+    return wins[normalizeFighterName(characterName)] ?? 0;
   },
 
   recordWin: (characterName: string): void => {
     const wins = CharacterWinsStorage.getWins();
-    wins[characterName] = (wins[characterName] ?? 0) + 1;
+    const key = normalizeFighterName(characterName);
+    wins[key] = (wins[key] ?? 0) + 1;
     storage.set(STORAGE_KEYS.CHARACTER_WINS, JSON.stringify(wins));
   },
 
@@ -64,7 +70,7 @@ export const EndlessHighScoresStorage = {
     const data = storage.getString(STORAGE_KEYS.ENDLESS_HIGH_SCORES);
     if (!data) return {};
     try {
-      return JSON.parse(data) as EndlessHighScores;
+      return migrateFighterNumberRecord<EndlessHighScores>(JSON.parse(data) as EndlessHighScores, 'max');
     } catch {
       return {};
     }
@@ -72,14 +78,15 @@ export const EndlessHighScoresStorage = {
 
   getHighScoreForCharacter: (characterName: string): number => {
     const scores = EndlessHighScoresStorage.getHighScores();
-    return scores[characterName] ?? 0;
+    return scores[normalizeFighterName(characterName)] ?? 0;
   },
 
   recordHighScore: (characterName: string, round: number): void => {
     const scores = EndlessHighScoresStorage.getHighScores();
-    const currentBest = scores[characterName] ?? 0;
+    const key = normalizeFighterName(characterName);
+    const currentBest = scores[key] ?? 0;
     if (round > currentBest) {
-      scores[characterName] = round;
+      scores[key] = round;
       storage.set(STORAGE_KEYS.ENDLESS_HIGH_SCORES, JSON.stringify(scores));
     }
   },
@@ -95,7 +102,7 @@ export const AdventureHighRoundStorage = {
     const data = storage.getString(STORAGE_KEYS.ADVENTURE_HIGH_ROUNDS);
     if (!data) return {};
     try {
-      return JSON.parse(data) as AdventureHighRounds;
+      return migrateFighterNumberRecord<AdventureHighRounds>(JSON.parse(data) as AdventureHighRounds, 'max');
     } catch {
       return {};
     }
@@ -103,14 +110,15 @@ export const AdventureHighRoundStorage = {
 
   getHighRoundForCharacter: (characterName: string): number => {
     const rounds = AdventureHighRoundStorage.getHighRounds();
-    return rounds[characterName] ?? 0;
+    return rounds[normalizeFighterName(characterName)] ?? 0;
   },
 
   recordHighRound: (characterName: string, round: number): void => {
     const rounds = AdventureHighRoundStorage.getHighRounds();
-    const currentBest = rounds[characterName] ?? 0;
+    const key = normalizeFighterName(characterName);
+    const currentBest = rounds[key] ?? 0;
     if (round > currentBest) {
-      rounds[characterName] = round;
+      rounds[key] = round;
       storage.set(STORAGE_KEYS.ADVENTURE_HIGH_ROUNDS, JSON.stringify(rounds));
     }
   },
@@ -213,7 +221,7 @@ export const ColorblindStorage = {
 
 // Character unlock constants
 const DEFAULT_UNLOCKED = ['Orange Tabby', 'Sly Fox', 'Emperor Penguin'];
-const LOCKED_ORDER = ['Corgi', 'Pelican', 'Badger'];
+const LOCKED_ORDER = ['Corgi', 'Axolotl', 'Panda'];
 
 // Character unlock storage helpers
 export const CharacterUnlockStorage = {
@@ -221,7 +229,8 @@ export const CharacterUnlockStorage = {
     const data = storage.getString(STORAGE_KEYS.UNLOCKED_CHARACTERS);
     if (!data) return [...DEFAULT_UNLOCKED];
     try {
-      return JSON.parse(data) as string[];
+      const parsed = JSON.parse(data);
+      return Array.isArray(parsed) ? migrateFighterList(parsed) : [...DEFAULT_UNLOCKED];
     } catch {
       return [...DEFAULT_UNLOCKED];
     }
@@ -229,14 +238,15 @@ export const CharacterUnlockStorage = {
 
   unlockCharacter: (characterName: string): void => {
     const unlocked = CharacterUnlockStorage.getUnlockedCharacters();
-    if (!unlocked.includes(characterName)) {
-      unlocked.push(characterName);
+    const canonical = normalizeFighterName(characterName);
+    if (!unlocked.includes(canonical)) {
+      unlocked.push(canonical);
       storage.set(STORAGE_KEYS.UNLOCKED_CHARACTERS, JSON.stringify(unlocked));
     }
   },
 
   isCharacterUnlocked: (characterName: string): boolean => {
-    return CharacterUnlockStorage.getUnlockedCharacters().includes(characterName);
+    return CharacterUnlockStorage.getUnlockedCharacters().includes(normalizeFighterName(characterName));
   },
 
   getNextLockedCharacter: (): string | null => {
@@ -302,7 +312,10 @@ export const SavedGameStorage = {
         SavedGameStorage.clear();
         return null;
       }
-      return parsed;
+      return {
+        ...parsed,
+        characterName: normalizeFighterName(parsed.characterName),
+      };
     } catch {
       console.warn('Failed to parse saved game, clearing');
       SavedGameStorage.clear();
@@ -360,7 +373,12 @@ export const LevelProgressStorage = {
     const data = storage.getString(STORAGE_KEYS.LEVEL_COMPLETIONS);
     if (!data) return [];
     try {
-      return JSON.parse(data) as LevelCompletionRecord[];
+      const parsed = JSON.parse(data) as LevelCompletionRecord[];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map(c => ({
+        ...c,
+        characterName: normalizeFighterName(c.characterName),
+      }));
     } catch {
       return [];
     }
@@ -372,18 +390,21 @@ export const LevelProgressStorage = {
    */
   getCompletionsForLevel: (levelNumber: number): string[] => {
     const completions = LevelProgressStorage.getAllCompletions();
-    return completions
-      .filter(c => c.levelNumber === levelNumber)
-      .map(c => c.characterName);
+    return [...new Set(
+      completions
+        .filter(c => c.levelNumber === levelNumber)
+        .map(c => c.characterName)
+    )];
   },
 
   /**
    * Check if a character has beaten a specific level.
    */
   hasCharacterBeatenLevel: (levelNumber: number, characterName: string): boolean => {
+    const canonical = normalizeFighterName(characterName);
     const completions = LevelProgressStorage.getAllCompletions();
     return completions.some(
-      c => c.levelNumber === levelNumber && c.characterName === characterName
+      c => c.levelNumber === levelNumber && c.characterName === canonical
     );
   },
 
@@ -392,8 +413,9 @@ export const LevelProgressStorage = {
    * Also unlocks the next level.
    */
   recordCompletion: (levelNumber: number, characterName: string): void => {
+    const canonical = normalizeFighterName(characterName);
     // Check if already recorded
-    if (LevelProgressStorage.hasCharacterBeatenLevel(levelNumber, characterName)) {
+    if (LevelProgressStorage.hasCharacterBeatenLevel(levelNumber, canonical)) {
       // Still unlock next level in case it wasn't unlocked
       LevelProgressStorage.unlockNextLevel(levelNumber);
       return;
@@ -403,7 +425,7 @@ export const LevelProgressStorage = {
     const completions = LevelProgressStorage.getAllCompletions();
     completions.push({
       levelNumber,
-      characterName,
+      characterName: canonical,
       completedAt: Date.now(),
     });
     storage.set(STORAGE_KEYS.LEVEL_COMPLETIONS, JSON.stringify(completions));
@@ -416,9 +438,10 @@ export const LevelProgressStorage = {
    * Get all levels a character has beaten.
    */
   getLevelsBeatenByCharacter: (characterName: string): number[] => {
+    const canonical = normalizeFighterName(characterName);
     const completions = LevelProgressStorage.getAllCompletions();
     return completions
-      .filter(c => c.characterName === characterName)
+      .filter(c => c.characterName === canonical)
       .map(c => c.levelNumber)
       .sort((a, b) => a - b);
   },

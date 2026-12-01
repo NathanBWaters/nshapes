@@ -1490,7 +1490,7 @@ export interface CoopCombatState {
   allyConnected: boolean;
   allyCombo: number;
   /** Optional equipped cosmetic IDs synced for the remote co-op ally */
-  allyWardrobe?: Partial<Record<'hat' | 'eyewear' | 'outfit' | 'cape' | 'prop', string>> | null;
+  allyWardrobe?: Partial<Record<'hat' | 'eyewear' | 'neck' | 'outfit' | 'cape' | 'prop', string>> | null;
   /** Optional quick-gift charge meter (if omitted, AdventureRun tracks local Sets toward gift charge) */
   giftCharge?: number;
   giftChargeMax?: number;

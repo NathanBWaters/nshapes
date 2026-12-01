@@ -153,7 +153,7 @@ describe('loadout', () => {
 
   it('passives come from the fighter', () => {
     expect(startFight({ save: { selectedFighter: 'Sly Fox' } }).passives).toEqual(['combo', 'hot_streak']);
-    expect(startFight({ save: { selectedFighter: 'Pelican' } }).passives).toEqual(['big_scoop', 'keen_eye']);
+    expect(startFight({ save: { selectedFighter: 'Axolotl' } }).passives).toEqual(['big_scoop', 'keen_eye']);
   });
 
   it('owned skill nodes of the fighter are live; other fighters’ nodes are ignored', () => {
@@ -277,8 +277,8 @@ describe('fighter passives', () => {
     expect(s.combo).toBe(0);
   });
 
-  it('Badger — Grudge stores mistakes (+6 each) for the next Set; Thick Hide spares the first heart each wave', () => {
-    let s = fight('Badger', { features: ['hearts', 'gear'] });
+  it('Panda — Grudge stores mistakes (+6 each) for the next Set; Thick Hide spares the first heart each wave', () => {
+    let s = fight('Panda', { features: ['hearts', 'gear'] });
     const hearts = s.hearts!;
     s = miss(s);
     expect(s.hearts).toBe(hearts);
@@ -340,8 +340,8 @@ describe('fighter passives', () => {
     expect(powerOthers(s)).toBe(before + 1);
   });
 
-  it('Pelican — every 6th Set scoops a free Set (no move spent, not counted toward the next scoop)', () => {
-    let s = fight('Pelican', { level: testLevel({ rules: { moves: 30 } }) });
+  it('Axolotl — every 6th Set scoops a free Set (no move spent, not counted toward the next scoop)', () => {
+    let s = fight('Axolotl', { level: testLevel({ rules: { moves: 30 } }) });
     for (let i = 0; i < 5; i++) s = playSet(s);
     expect(s.matches).toBe(5);
     s = playSet(s);
@@ -352,8 +352,8 @@ describe('fighter passives', () => {
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
   });
 
-  it('Pelican — Keen Eye lights a card of a Set after 8s; a skill node makes it 6s', () => {
-    let s = fight('Pelican');
+  it('Axolotl — Keen Eye lights a card of a Set after 8s; a skill node makes it 6s', () => {
+    let s = fight('Axolotl');
     s = tick(s, 7000, 1000);
     expect(s.passive.keenEyeCardId).toBeNull();
     s = tick(s, 1000, 1000);
@@ -362,8 +362,8 @@ describe('fighter passives', () => {
     s = playSet(s);
     expect(s.passive.keenEyeCardId).toBeNull();
 
-    const sharp = SKILL_NODES.find(n => n.fighter === 'Pelican' && n.modifiers?.passiveTuning?.['keenEye.ms'] === -2000)!;
-    let t = fight('Pelican', { save: { skillNodes: { Pelican: [sharp.id] } } });
+    const sharp = SKILL_NODES.find(n => n.fighter === 'Axolotl' && n.modifiers?.passiveTuning?.['keenEye.ms'] === -2000)!;
+    let t = fight('Axolotl', { save: { skillNodes: { Axolotl: [sharp.id] } } });
     t = tick(t, 6000, 1000);
     expect(t.passive.keenEyeCardId).not.toBeNull();
   });

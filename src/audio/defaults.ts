@@ -787,10 +787,10 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
     voices: {
       'Orange Tabby': { enabled: true, gain: 1, pan: -0.22, primaryInst: 'flute', secondary: 'whistle' },
       'Sly Fox': { enabled: true, gain: 1, pan: 0.24, primaryInst: 'clav', secondary: 'banjo' },
-      Badger: { enabled: true, gain: 1, pan: -0.18, primaryInst: 'horn', secondary: 'brassStab' },
+      Panda: { enabled: true, gain: 1, pan: -0.18, primaryInst: 'horn', secondary: 'brassStab' },
       'Emperor Penguin': { enabled: true, gain: 1, pan: 0.2, primaryInst: 'celesta', secondary: 'glass' },
       Corgi: { enabled: true, gain: 1, pan: -0.25, primaryInst: 'marimba', secondary: 'woodblock' },
-      Pelican: { enabled: true, gain: 1, pan: 0.22, primaryInst: 'vibes', secondary: 'woodblockLo' },
+      Axolotl: { enabled: true, gain: 1, pan: 0.22, primaryInst: 'vibes', secondary: 'woodblockLo' },
     },
   },
   instruments: DEFAULT_INSTRUMENT_PATCHES,

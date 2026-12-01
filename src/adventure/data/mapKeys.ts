@@ -35,9 +35,9 @@ export interface MapKeyDef {
 export const MAP_KEYS: readonly MapKeyDef[] = [
   { id: 'key-1', afterLevel: '1-4', beforeLevel: '1-5', defaultFighter: 'Sly Fox', location: 'Sunny Meadow Glade' },
   { id: 'key-2', afterLevel: '1-9', beforeLevel: '1-10', defaultFighter: 'Corgi', location: 'Meadow Overlook' },
-  { id: 'key-3', afterLevel: '2-5', beforeLevel: '2-6', defaultFighter: 'Badger', location: 'Whispering Woods' },
+  { id: 'key-3', afterLevel: '2-5', beforeLevel: '2-6', defaultFighter: 'Panda', location: 'Whispering Woods' },
   { id: 'key-4', afterLevel: '2-9', beforeLevel: '2-10', defaultFighter: 'Emperor Penguin', location: 'Deep Thicket' },
-  { id: 'key-5', afterLevel: '3-5', beforeLevel: '3-6', defaultFighter: 'Pelican', location: 'Ember Canyon' },
+  { id: 'key-5', afterLevel: '3-5', beforeLevel: '3-6', defaultFighter: 'Axolotl', location: 'Ember Canyon' },
 ];
 
 export const getMapKey = (id: string): MapKeyDef | undefined => MAP_KEYS.find(k => k.id === id);

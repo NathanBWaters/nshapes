@@ -62,7 +62,7 @@ describe('every one of the 192 per-weapon evolutions executes cleanly from ignit
       let s = startFight({
         level: dummyLevel,
         save: {
-          selectedFighter: 'Pelican',
+          selectedFighter: 'Axolotl',
           armory: held,
           charms: held,
           unlockedWeaponEvolutions: Object.values(equippedEvolutions),
@@ -100,7 +100,7 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
     let s = startFight({
       level: dummyLevel,
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: charms,
         charms,
         stars: { '1-10': 3, '2-10': 3 },
@@ -131,7 +131,7 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
     let s = startFight({
       level: lowHpLevel,
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['blast-powder'],
         charms: ['blast-powder'],
         unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
@@ -150,7 +150,7 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
     const held = ['blast-powder', 'flint-spark', 'war-drum'];
     const save = {
       ...createMaxedSave(),
-      selectedFighter: 'Pelican' as const,
+      selectedFighter: 'Axolotl' as const,
       armory: held,
       charms: held,
       skillNodes: {},
@@ -202,7 +202,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     let s = startFight({
       level: dummyLevel,
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['catalyst-prism', 'blast-powder'],
         charms: ['catalyst-prism', 'blast-powder'],
         unlockedWeaponEvolutions: ['catalyst-prism:harmonic-convergence', 'blast-powder:napalm-payload'],
@@ -239,7 +239,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     let s = startFight({
       level: dummyLevel,
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['glass-sword'],
         charms: ['glass-sword'],
         unlockedWeaponEvolutions: [evo.id],

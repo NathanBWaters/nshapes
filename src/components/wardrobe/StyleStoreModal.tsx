@@ -2,13 +2,13 @@
  * Free Character Style Store (`StyleStoreModal`) — NShapes Tactile Storybook Locker.
  *
  * Inspired by Fortnite Locker / Brawl Stars / Cult of the Lamb:
- *  - 100% FREE: every character, hat, sunglasses, outfit, cape, prop, colorway,
- *    emote, and gameplay expression is unlocked out of the box (zero paywalls!).
+ *  - 100% FREE: every character, hat, sunglasses, neckwear, outfit, cape, prop,
+ *    colorway, swappable eye style, emote, and gameplay expression is unlocked out of the box!
  *  - Live animated hero stage with tap-to-react, 23-emotion Live Emotion Bar,
  *    8 cross-character Emote triggers, Surprise Me randomizer, and Reset.
  *  - Per-character persisted loadouts via WardrobeContext + MMKV.
  *  - Responsive split-stage desktop layout AND compact mobile portrait layout
- *    with 2+ visible cosmetic card rows on 375×667 and zero text overflow.
+ *    with 2+ visible cosmetic card rows on 375×667 and zero text overflow at 320×568.
  *  - Strict guardrails: registered IconName keys only, zero PostHog calls,
  *    zero raw OS emojis, zero active frame loops when closed.
  */
@@ -57,6 +57,13 @@ import {
   type RigReactionEvent,
   type RigReactionType,
 } from '@/rig';
+import { EYE_STYLES, EYE_STYLES_BY_ID } from '@/rig/emotions';
+import { MOCHI_INK } from '@/rig/mannequin';
+import {
+  COSMETIC_SLOTS,
+  type EyeStyleDef,
+  type EyeStyleSelection,
+} from '@/rig/types';
 import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import {
   COSMETICS_BY_ID,
@@ -65,12 +72,14 @@ import {
 } from '@/rig/cosmetics';
 import { EMOTES, getEmoteById } from '@/rig/emotes';
 import {
+  cleanEyeStyle,
   countEquippedCosmetics,
+  hasCustomWardrobeStyle,
   resolveLoadoutForRenderer,
 } from '@/rig/wardrobeStore';
 import { CosmeticThumb } from './CosmeticThumb';
 
-export type StoreTabId = CosmeticSlot | 'emotes' | 'emotions';
+export type StoreTabId = CosmeticSlot | 'eyes' | 'emotes' | 'emotions';
 
 interface StoreTabMeta {
   id: StoreTabId;
@@ -81,9 +90,11 @@ interface StoreTabMeta {
 const STORE_TABS: readonly StoreTabMeta[] = [
   { id: 'hat', label: 'Hats', icon: 'delapouite/jester-hat' },
   { id: 'eyewear', label: 'Shades', icon: 'lorc/spectacles' },
+  { id: 'neck', label: 'Neck', icon: 'lorc/gem-pendant' },
   { id: 'outfit', label: 'Outfits', icon: 'lorc/angel-outfit' },
   { id: 'cape', label: 'Capes', icon: 'lorc/angel-wings' },
   { id: 'prop', label: 'Props', icon: 'lorc/crystal-wand' },
+  { id: 'eyes', label: 'Eyes', icon: 'delapouite/sparkles' },
   { id: 'emotes', label: 'Emotes', icon: 'delapouite/party-popper' },
   { id: 'emotions', label: 'Faces', icon: 'lorc/drama-masks' },
 ];
@@ -122,7 +133,7 @@ const TAP_REACTIONS: readonly { type: RigReactionType; label: string }[] = [
   { type: 'dizzy_joy', label: '5x Zoomie Spin!' },
 ];
 
-const INK = COLORS.slateCharcoal;
+const INK = MOCHI_INK;
 
 export interface StyleStoreModalProps {
   visible: boolean;
@@ -149,6 +160,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     setStoreCharacter,
     equipCosmetic,
     setSwatch,
+    setEyeStyle,
     setFavoriteEmote,
     randomizeCharacter,
     resetCharacter,
@@ -163,6 +175,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [activeEmote, setActiveEmote] = useState<EmoteDef | null>(null);
   const [emotePlayId, setEmotePlayId] = useState(0);
   const [reaction, setReaction] = useState<RigReactionEvent | null>(null);
+  const [preferNeutralEyes, setPreferNeutralEyes] = useState(false);
   const [stageCaption, setStageCaption] = useState<string>('Tap fighter to react!');
 
   const wasVisibleRef = useRef(false);
@@ -183,6 +196,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setActiveCharId(resolved);
       setSelectedEmotion(null);
       setActiveEmote(null);
+      setReaction(null);
+      setPreferNeutralEyes(false);
       setStageCaption('100% free — tap to try on!');
     }
   }, [visible, initialCharacter, storeCharacter]);
@@ -235,9 +250,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     setReaction({ type, id: reactionSeqRef.current });
   }, []);
 
-  const activeCharacter = CHARACTERS_BY_ID[activeCharId];
+  const activeCharacter = CHARACTERS_BY_ID[activeCharId] ?? CHARACTERS[0];
   const activeLoadout = loadouts[activeCharId];
   const equippedCount = countEquippedCosmetics(activeLoadout);
+  const hasCustomStyle = hasCustomWardrobeStyle(activeLoadout);
+  const activeEyeStyle: EyeStyleSelection = cleanEyeStyle(activeLoadout?.eyeStyle);
 
   const { equipped, colorOverrides } = useMemo(
     () => resolveLoadoutForRenderer(activeLoadout),
@@ -247,13 +264,14 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const isCosmeticSlotTab =
     activeTab === 'hat' ||
     activeTab === 'eyewear' ||
+    activeTab === 'neck' ||
     activeTab === 'outfit' ||
     activeTab === 'cape' ||
     activeTab === 'prop';
 
   const currentSlotItems: readonly CosmeticItemDef[] = useMemo(() => {
     if (!isCosmeticSlotTab) return [];
-    return COSMETICS_BY_SLOT[activeTab];
+    return COSMETICS_BY_SLOT[activeTab] ?? [];
   }, [activeTab, isCosmeticSlotTab]);
 
   const activeSlotEquippedItem = isCosmeticSlotTab
@@ -277,15 +295,23 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setStoreCharacter(charId);
       setActiveEmote(null);
       setSelectedEmotion(null);
-      triggerReaction('entrance');
-      flashCaption(`Styling ${CHARACTERS_BY_ID[charId].name}`);
+      if (activeTab === 'eyes') {
+        setReaction(null);
+        setPreferNeutralEyes(true);
+      } else {
+        setPreferNeutralEyes(false);
+        triggerReaction('entrance');
+      }
+      const target = CHARACTERS_BY_ID[charId];
+      if (target) flashCaption(`Styling ${target.name}`);
     },
-    [setStoreCharacter, triggerReaction, flashCaption]
+    [activeTab, setStoreCharacter, triggerReaction, flashCaption]
   );
 
   const handleEquipItem = useCallback(
     (slot: CosmeticSlot, item: CosmeticItemDef | null) => {
       triggerHaptic('light');
+      setPreferNeutralEyes(false);
       if (!item) {
         sfx('deselect');
         equipCosmetic(activeCharId, slot, null);
@@ -324,10 +350,33 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     [activeCharId, setSwatch, pulseStagePop, flashCaption]
   );
 
+  const handleSelectEyeStyle = useCallback(
+    (selection: EyeStyleSelection, eyeDef?: EyeStyleDef) => {
+      triggerHaptic('light');
+      setActiveEmote(null);
+      setSelectedEmotion(null);
+      setReaction(null);
+      setPreferNeutralEyes(true);
+      if (selection === 'default' || activeEyeStyle === selection) {
+        sfx(selection === 'default' ? 'click' : 'deselect');
+        setEyeStyle(activeCharId, 'default');
+        pulseStagePop();
+        flashCaption(`Signature eyes for ${activeCharacter.name}`);
+        return;
+      }
+      sfx('confirm');
+      setEyeStyle(activeCharId, selection);
+      pulseStagePop();
+      flashCaption(`Eyes: ${eyeDef?.name ?? selection} — FREE!`);
+    },
+    [activeCharId, activeCharacter.name, activeEyeStyle, setEyeStyle, pulseStagePop, flashCaption]
+  );
+
   const handlePlayEmote = useCallback(
     (emote: EmoteDef) => {
       sfx('rainbow');
       triggerHaptic('light');
+      setPreferNeutralEyes(false);
       setSelectedEmotion(null);
       setActiveEmote(emote);
       setEmotePlayId((n) => n + 1);
@@ -355,6 +404,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const handleHeroTap = useCallback(() => {
     sfx('click');
     triggerHaptic('light');
+    setPreferNeutralEyes(false);
     setActiveEmote(null);
     setSelectedEmotion(null);
     const next = TAP_REACTIONS[tapCountRef.current % TAP_REACTIONS.length];
@@ -367,9 +417,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const handleSurpriseMe = useCallback(() => {
     sfx('unlock');
     triggerHaptic('medium');
+    setPreferNeutralEyes(false);
     const rolled = randomizeCharacter(activeCharId, {
       bySlot: COSMETICS_BY_SLOT,
       emotes: EMOTES,
+      eyeStyles: EYE_STYLES,
     });
     setSelectedEmotion(null);
     const rolledEmote = getEmoteById(rolled.favoriteEmoteId);
@@ -387,6 +439,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const handleReset = useCallback(() => {
     sfx('back');
     triggerHaptic('light');
+    setPreferNeutralEyes(false);
     resetCharacter(activeCharId);
     setActiveEmote(null);
     setSelectedEmotion(null);
@@ -396,10 +449,18 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   if (!visible) return null;
 
-  const heroSize = isWide ? 228 : isUltraNarrow ? 88 : 104;
+  const heroSize = isWide ? 228 : isUltraNarrow ? 86 : 102;
   const thumbSize = isWide ? 54 : 44;
+  const eyeThumbSize = isWide ? 64 : 48;
   const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.2%';
   const charPortraitSize = isWide ? 34 : 26;
+  const totalSlots = COSMETIC_SLOTS.length;
+  const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion;
+  const signatureEyeName = EYE_STYLES_BY_ID[activeCharacter.defaultEyeStyle]?.name ?? 'Signature';
+  // On the Eyes tab (or right after picking an eye style), force `'neutral'` so any lingering
+  // equip/preview reaction never hides the chosen eyeStyle behind temporary stars or scowls!
+  const heroEmotion: RigEmotionId | null =
+    selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
 
   const quickEmotionStrip = (
     <ScrollView
@@ -434,6 +495,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             testID={`style-store-quick-emotion-${emoId}`}
             onPress={() => {
               sfx('click');
+              setPreferNeutralEyes(false);
               setActiveEmote(null);
               setSelectedEmotion(isOn ? null : emoId);
             }}
@@ -448,72 +510,82 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     </ScrollView>
   );
 
+  const characterPills = CHARACTERS.map((char) => {
+    const isSelected = char.id === activeCharId;
+    const charLoadout = loadouts[char.id];
+    const charResolved = resolveLoadoutForRenderer(charLoadout);
+    const wornCount = countEquippedCosmetics(charLoadout);
+    return (
+      <TouchableOpacity
+        key={char.id}
+        testID={`style-store-char-${char.id}`}
+        onPress={() => handleSelectCharacter(char.id)}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
+        accessibilityLabel={`Switch to ${char.name}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`}
+        style={[
+          st.charPill,
+          isWide ? st.charPillWide : st.charPillCompact,
+          isSelected && st.charPillSelected,
+        ]}
+      >
+        <View
+          style={[
+            st.charPortraitRing,
+            {
+              width: charPortraitSize,
+              height: charPortraitSize,
+              borderRadius: charPortraitSize / 2,
+            },
+            isSelected && st.charPortraitRingSelected,
+          ]}
+        >
+          <SkeletalRigRenderer
+            character={char}
+            equipped={charResolved.equipped}
+            colorOverrides={charResolved.colorOverrides}
+            eyeStyle={charResolved.eyeStyle}
+            size={charPortraitSize}
+            animate={false}
+            lightweight
+            closeup="face"
+          />
+        </View>
+        <Text
+          style={[
+            st.charPillName,
+            isWide && st.charPillNameWide,
+            isSelected && st.charPillNameSelected,
+          ]}
+          numberOfLines={1}
+        >
+          {char.name.replace('Orange ', '').replace('Emperor ', '')}
+        </Text>
+        {wornCount > 0 && (
+          <View style={st.charWornDot}>
+            <Text style={st.charWornDotText}>{wornCount}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  });
+
   const heroPanel = (
     <View style={[st.heroCol, isWide && st.heroColWide]}>
-      {/* 6-Character Switcher Strip with live wardrobe mini-portraits (fixed height, zero vertical stretch!) */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={st.charRowScroll}
-        contentContainerStyle={st.charRow}
-        testID="style-store-char-switcher"
-      >
-        {CHARACTERS.map((char) => {
-          const isSelected = char.id === activeCharId;
-          const charLoadout = loadouts[char.id];
-          const charResolved = resolveLoadoutForRenderer(charLoadout);
-          const wornCount = countEquippedCosmetics(charLoadout);
-          return (
-            <TouchableOpacity
-              key={char.id}
-              testID={`style-store-char-${char.id}`}
-              onPress={() => handleSelectCharacter(char.id)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              accessibilityLabel={`Switch to ${char.name}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`}
-              style={[
-                st.charPill,
-                !isWide && st.charPillCompact,
-                isSelected && st.charPillSelected,
-              ]}
-            >
-              <View
-                style={[
-                  st.charPortraitRing,
-                  {
-                    width: charPortraitSize,
-                    height: charPortraitSize,
-                    borderRadius: charPortraitSize / 2,
-                  },
-                  isSelected && st.charPortraitRingSelected,
-                ]}
-              >
-                <SkeletalRigRenderer
-                  character={char}
-                  equipped={charResolved.equipped}
-                  colorOverrides={charResolved.colorOverrides}
-                  size={charPortraitSize}
-                  animate={false}
-                  lightweight
-                  closeup="face"
-                />
-              </View>
-              <Text
-                style={[st.charPillName, isSelected && st.charPillNameSelected]}
-                numberOfLines={1}
-              >
-                {char.name.replace('Orange ', '').replace('Emperor ', '')}
-              </Text>
-              {wornCount > 0 && (
-                <View style={st.charWornDot}>
-                  <Text style={st.charWornDotText}>{wornCount}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      {/* On mobile portrait, render compact horizontal character switcher directly above hero stage;
+          on wide desktop, the 6-character strip spans full modal width above wideBody! */}
+      {!isWide && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={st.charRowScroll}
+          contentContainerStyle={st.charRow}
+          testID="style-store-char-switcher"
+        >
+          {characterPills}
+        </ScrollView>
+      )}
 
       {/* Hero Live Animated Showcase Stage (Desktop: tall showcase; Mobile: compact 2-col card so 2 full catalog rows show!) */}
       {isWide ? (
@@ -528,7 +600,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </Text>
             </View>
             <View style={st.stageWornPill}>
-              <Text style={st.stageWornText}>{equippedCount}/5 WORN</Text>
+              <Text style={st.stageWornText}>
+                {equippedCount}/{totalSlots} WORN
+              </Text>
             </View>
           </View>
 
@@ -549,8 +623,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 character={activeCharacter}
                 equipped={equipped}
                 colorOverrides={colorOverrides}
+                eyeStyle={activeEyeStyle}
                 size={heroSize}
-                emotion={selectedEmotion}
+                emotion={heroEmotion}
                 mood="idle"
                 reaction={reaction}
                 emote={activeEmote}
@@ -597,14 +672,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             <TouchableOpacity
               testID="style-store-reset"
               onPress={handleReset}
-              disabled={equippedCount === 0 && !activeEmote && !selectedEmotion}
+              disabled={resetDisabled}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`}
-              style={[
-                st.resetBtn,
-                equippedCount === 0 && !activeEmote && !selectedEmotion && st.resetBtnDisabled,
-              ]}
+              style={[st.resetBtn, resetDisabled && st.resetBtnDisabled]}
             >
               <Icon name="lorc/recycle" size={15} color={INK} noShadow />
               <Text style={st.resetBtnText}>Reset</Text>
@@ -636,8 +708,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   character={activeCharacter}
                   equipped={equipped}
                   colorOverrides={colorOverrides}
+                  eyeStyle={activeEyeStyle}
                   size={heroSize}
-                  emotion={selectedEmotion}
+                  emotion={heroEmotion}
                   mood="idle"
                   reaction={reaction}
                   emote={activeEmote}
@@ -655,7 +728,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   {activeCharacter.name}
                 </Text>
                 <View style={st.stageWornPill}>
-                  <Text style={st.stageWornText}>{equippedCount}/5 WORN</Text>
+                  <Text style={st.stageWornText}>
+                    {equippedCount}/{totalSlots} WORN
+                  </Text>
                 </View>
               </View>
 
@@ -687,7 +762,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 <TouchableOpacity
                   testID="style-store-reset"
                   onPress={handleReset}
-                  disabled={equippedCount === 0 && !activeEmote && !selectedEmotion}
+                  disabled={resetDisabled}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`}
@@ -695,7 +770,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     st.resetBtn,
                     st.resetBtnCompact,
                     isUltraNarrow && st.compactBtnNarrow,
-                    equippedCount === 0 && !activeEmote && !selectedEmotion && st.resetBtnDisabled,
+                    resetDisabled && st.resetBtnDisabled,
                   ]}
                 >
                   <Icon name="lorc/recycle" size={14} color={INK} noShadow />
@@ -723,18 +798,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   const catalogPanel = (
     <View style={[st.catalogCol, isWide && st.catalogColWide]}>
-      {/* Category Tabs */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={st.tabStrip}
-        style={st.tabStripScroll}
+      {/* Wrapped Category Tabs — all 9 tabs visible with ZERO horizontal edge-clipping on 320px/375px/1280px! */}
+      <View
+        style={[st.tabStrip, !isWide && st.tabStripCompact]}
         testID="style-store-tabs"
       >
         {STORE_TABS.map((t) => {
           const isOn = activeTab === t.id;
           const hasEquippedInSlot =
-            t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
+            t.id === 'eyes'
+              ? activeEyeStyle !== 'default'
+              : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
           return (
             <TouchableOpacity
               key={t.id}
@@ -742,24 +816,45 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               onPress={() => {
                 sfx('click');
                 setActiveTab(t.id);
+                if (t.id === 'eyes') {
+                  setSelectedEmotion(null);
+                  setActiveEmote(null);
+                  setReaction(null);
+                  setPreferNeutralEyes(true);
+                } else {
+                  setPreferNeutralEyes(false);
+                }
               }}
               activeOpacity={0.85}
               accessibilityRole="tab"
               accessibilityState={{ selected: isOn }}
-              style={[st.tabBtn, isOn && st.tabBtnActive]}
+              style={[
+                st.tabBtn,
+                !isWide && st.tabBtnCompact,
+                isUltraNarrow && st.tabBtnUltraNarrow,
+                isOn && st.tabBtnActive,
+              ]}
             >
               <Icon
                 name={t.icon}
-                size={14}
+                size={isWide ? 13 : 12}
                 color={isOn ? INK : COLORS.canvasWhite}
                 noShadow
               />
-              <Text style={[st.tabBtnText, isOn && st.tabBtnTextActive]}>{t.label}</Text>
+              <Text
+                style={[
+                  st.tabBtnText,
+                  !isWide && st.tabBtnTextCompact,
+                  isOn && st.tabBtnTextActive,
+                ]}
+              >
+                {t.label}
+              </Text>
               {hasEquippedInSlot && <View style={st.tabEquippedDot} />}
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
 
       {/* Free Colorway Swatch Picker when equipped cosmetic supports swatches */}
       {isCosmeticSlotTab &&
@@ -907,6 +1002,115 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           </View>
         )}
 
+        {/* Swappable Eye Styles Grid (100% Free — live face preview on active species!) */}
+        {activeTab === 'eyes' && (
+          <View style={st.itemGrid} testID="style-store-grid-eyes">
+            {/* Species Default Signature Eyes */}
+            <TouchableOpacity
+              testID="style-store-eye-default"
+              onPress={() => handleSelectEyeStyle('default')}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activeEyeStyle === 'default' }}
+              accessibilityLabel={`Default signature eyes (${signatureEyeName}), free`}
+              style={[
+                st.itemCard,
+                !isWide && st.itemCardCompact,
+                { width: gridCardWidth },
+                activeEyeStyle === 'default' && st.itemCardEquipped,
+              ]}
+            >
+              <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
+                <View style={st.eyeThumbZoom}>
+                  <SkeletalRigRenderer
+                    character={activeCharacter}
+                    eyeStyle={activeCharacter.defaultEyeStyle}
+                    emotion="neutral"
+                    size={eyeThumbSize}
+                    animate={false}
+                    lightweight
+                    closeup="face"
+                    blinkStageOverride={0}
+                  />
+                </View>
+              </View>
+              <Text style={st.itemName} numberOfLines={1}>
+                Default
+              </Text>
+              {isWide && (
+                <Text style={st.itemTagline} numberOfLines={2}>
+                  Signature: {signatureEyeName}
+                </Text>
+              )}
+              <View
+                style={[
+                  st.pricePill,
+                  activeEyeStyle === 'default' && st.equippedPill,
+                ]}
+              >
+                <Text
+                  style={[
+                    st.pricePillText,
+                    activeEyeStyle === 'default' && st.equippedPillText,
+                  ]}
+                >
+                  {activeEyeStyle === 'default' ? '✓ ACTIVE' : 'FREE'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* All 10 Free Mashimaro / Mochi Eye Styles */}
+            {EYE_STYLES.map((eye) => {
+              const isSelected = activeEyeStyle === eye.id;
+              return (
+                <TouchableOpacity
+                  key={eye.id}
+                  testID={`style-store-eye-${eye.id}`}
+                  onPress={() => handleSelectEyeStyle(eye.id, eye)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel={`${eye.name} eyes, free${isSelected ? ', equipped' : ''}`}
+                  style={[
+                    st.itemCard,
+                    !isWide && st.itemCardCompact,
+                    { width: gridCardWidth },
+                    isSelected && st.itemCardEquipped,
+                  ]}
+                >
+                  <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
+                    <View style={st.eyeThumbZoom}>
+                      <SkeletalRigRenderer
+                        character={activeCharacter}
+                        eyeStyle={eye.id}
+                        emotion="neutral"
+                        size={eyeThumbSize}
+                        animate={false}
+                        lightweight
+                        closeup="face"
+                        blinkStageOverride={0}
+                      />
+                    </View>
+                  </View>
+                  <Text style={st.itemName} numberOfLines={1}>
+                    {eye.name}
+                  </Text>
+                  {isWide && (
+                    <Text style={st.itemTagline} numberOfLines={2}>
+                      {eye.tagline}
+                    </Text>
+                  )}
+                  <View style={[st.pricePill, isSelected && st.equippedPill]}>
+                    <Text style={[st.pricePillText, isSelected && st.equippedPillText]}>
+                      {isSelected ? '✓ WORN' : 'FREE'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
         {activeTab === 'emotes' && (
           <View style={st.emoteList} testID="style-store-grid-emotes">
             {EMOTES.map((emote) => {
@@ -997,6 +1201,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     testID={`style-store-emotion-${meta.id}`}
                     onPress={() => {
                       sfx('click');
+                      setPreferNeutralEyes(false);
                       setActiveEmote(null);
                       setSelectedEmotion(isOn ? null : meta.id);
                     }}
@@ -1075,8 +1280,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </View>
               <Text style={st.headerSubtitle}>
                 {isWide
-                  ? 'Every look, hat, shade, outfit, cape & emote unlocked for all 6 critters'
-                  : 'All looks & emotes free for all 6 critters'}
+                  ? 'Every hat, shade, bandana, outfit, cape, eyes & emote unlocked for all 6 critters'
+                  : 'All looks, eyes & emotes free for all 6 critters'}
               </Text>
             </View>
             <TouchableOpacity
@@ -1094,6 +1299,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               <Icon name="lorc/cross-mark" size={isWide ? 16 : 14} color={INK} noShadow />
             </TouchableOpacity>
           </View>
+
+          {/* Full-width 6-Character Switcher Strip on Desktop so all 6 critters show without clipping */}
+          {isWide && (
+            <View style={st.wideCharBar} testID="style-store-char-switcher">
+              {characterPills}
+            </View>
+          )}
 
           {/* Responsive Body: 2-Column Split on Desktop Web, Compact Stacked Locker on Mobile */}
           {isWide ? (
@@ -1128,7 +1340,7 @@ export const StyleStoreHost: React.FC = () => {
 const st = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(18, 18, 18, 0.72)',
+    backgroundColor: 'rgba(24, 18, 14, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 8,
@@ -1195,7 +1407,7 @@ const st = StyleSheet.create({
     letterSpacing: 0.8,
   },
   freeBannerPill: {
-    backgroundColor: COLORS.deepOnyx,
+    backgroundColor: INK,
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -1210,7 +1422,7 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: INK,
-    opacity: 0.82,
+    opacity: 0.84,
   },
   closeBtn: {
     width: 44,
@@ -1229,11 +1441,24 @@ const st = StyleSheet.create({
     height: 34,
     borderRadius: 17,
   },
+  wideCharBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 2,
+    flexShrink: 0,
+  },
   wideBody: {
     flex: 1,
     flexDirection: 'row',
     gap: 12,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    paddingTop: 8,
     minHeight: 0,
   },
   mobileBody: {
@@ -1281,6 +1506,12 @@ const st = StyleSheet.create({
     paddingVertical: 2,
     gap: 4,
   },
+  charPillWide: {
+    paddingLeft: 5,
+    paddingRight: 11,
+    paddingVertical: 3.5,
+    gap: 6,
+  },
   charPillSelected: {
     backgroundColor: COLORS.actionYellow,
     borderColor: INK,
@@ -1303,6 +1534,10 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.ivoryCard,
     maxWidth: 74,
+  },
+  charPillNameWide: {
+    fontSize: 12,
+    maxWidth: undefined,
   },
   charPillNameSelected: {
     color: INK,
@@ -1340,7 +1575,7 @@ const st = StyleSheet.create({
   },
   stageCardCompact: {
     padding: 7,
-    gap: 6,
+    gap: 5,
     borderBottomWidth: 4,
   },
   mobileStageTop: {
@@ -1351,7 +1586,7 @@ const st = StyleSheet.create({
   mobileStageSide: {
     flex: 1,
     minWidth: 0,
-    gap: 5,
+    gap: 4,
   },
   stageHeaderRow: {
     flexDirection: 'row',
@@ -1402,10 +1637,10 @@ const st = StyleSheet.create({
   stageSpotlight: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: '#F3E9D8',
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: '#D6CFC4',
+    borderColor: '#D6C8B4',
     paddingVertical: 6,
     position: 'relative',
     overflow: 'visible',
@@ -1415,14 +1650,14 @@ const st = StyleSheet.create({
     minHeight: 248,
   },
   stageSpotlightMobile: {
-    width: 114,
-    height: 112,
+    width: 110,
+    height: 108,
     paddingVertical: 2,
     flexShrink: 0,
   },
   stageSpotlightUltraNarrow: {
-    width: 94,
-    height: 94,
+    width: 92,
+    height: 92,
     paddingVertical: 2,
     flexShrink: 0,
   },
@@ -1431,14 +1666,14 @@ const st = StyleSheet.create({
     width: 156,
     height: 156,
     borderRadius: 78,
-    backgroundColor: 'rgba(255, 222, 0, 0.16)',
+    backgroundColor: 'rgba(255, 222, 0, 0.14)',
   },
   stageFloorHaloCompact: {
     position: 'absolute',
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    backgroundColor: 'rgba(255, 222, 0, 0.18)',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(255, 222, 0, 0.16)',
   },
   captionRow: {
     flexDirection: 'row',
@@ -1497,7 +1732,7 @@ const st = StyleSheet.create({
     paddingVertical: 6,
   },
   surpriseBtnCompact: {
-    minHeight: 34,
+    minHeight: 32,
     borderBottomWidth: 3,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -1531,7 +1766,7 @@ const st = StyleSheet.create({
     paddingVertical: 6,
   },
   resetBtnCompact: {
-    minHeight: 34,
+    minHeight: 32,
     borderBottomWidth: 3,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -1563,7 +1798,7 @@ const st = StyleSheet.create({
   quickEmotionWrapCompact: {
     borderTopWidth: 1,
     borderTopColor: '#E5DDD1',
-    paddingTop: 5,
+    paddingTop: 4,
   },
   quickEmotionScroll: {
     flexGrow: 0,
@@ -1630,28 +1865,40 @@ const st = StyleSheet.create({
     flex: 1,
     gap: 8,
   },
-  tabStripScroll: {
-    flexGrow: 0,
-    flexShrink: 0,
-  },
   tabStrip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  tabStripCompact: {
     gap: 4,
-    paddingVertical: 1,
   },
   tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
-    minHeight: 34,
+    gap: 4,
+    minHeight: 33,
     backgroundColor: COLORS.walnutSurface,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: COLORS.walnutBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+  },
+  tabBtnCompact: {
+    minHeight: 28,
+    borderRadius: 7,
+    borderBottomWidth: 2.5,
     paddingHorizontal: 6.5,
-    paddingVertical: 5,
+    paddingVertical: 3.5,
+    gap: 3,
+  },
+  tabBtnUltraNarrow: {
+    paddingHorizontal: 5.5,
+    gap: 2.5,
   },
   tabBtnActive: {
     backgroundColor: COLORS.actionYellow,
@@ -1662,14 +1909,17 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.ivoryCard,
   },
+  tabBtnTextCompact: {
+    fontSize: 10.5,
+  },
   tabBtnTextActive: {
     color: INK,
     fontWeight: '900',
   },
   tabEquippedDot: {
-    width: 6.5,
-    height: 6.5,
-    borderRadius: 3.25,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: COLORS.logicTeal,
     borderWidth: 1,
     borderColor: INK,
@@ -1766,6 +2016,18 @@ const st = StyleSheet.create({
     borderColor: COLORS.tealSurface,
     borderWidth: 2.5,
   },
+  eyeThumbFrame: {
+    borderRadius: 10,
+    backgroundColor: '#F3E9D8',
+    borderWidth: 1.5,
+    borderColor: '#D6C8B4',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  eyeThumbZoom: {
+    transform: [{ scale: 1.22 }, { translateY: 2 }],
+  },
   itemName: {
     fontSize: 11.5,
     fontWeight: '900',
@@ -1782,7 +2044,7 @@ const st = StyleSheet.create({
     minHeight: 27,
   },
   pricePill: {
-    backgroundColor: COLORS.deepOnyx,
+    backgroundColor: INK,
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2,

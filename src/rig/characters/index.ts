@@ -1,43 +1,43 @@
-import type { CharacterName } from '@/types';
 import { resolveRigCharacterId } from '../mannequin';
-import type { CharacterAppearanceDef, RigCharacterId } from '../types';
-import { BADGER } from './badger';
+import type { CharacterAppearanceDef, RigCharacterId, RigCharacterName } from '../types';
+import { AXOLOTL } from './axolotl';
 import { CORGI } from './corgi';
 import { EMPEROR_PENGUIN } from './emperorPenguin';
 import { ORANGE_TABBY } from './orangeTabby';
-import { PELICAN } from './pelican';
+import { PANDA } from './panda';
 import { SLY_FOX } from './slyFox';
 
-export { BADGER, CORGI, EMPEROR_PENGUIN, ORANGE_TABBY, PELICAN, SLY_FOX };
+export { AXOLOTL, CORGI, EMPEROR_PENGUIN, ORANGE_TABBY, PANDA, SLY_FOX };
 
 /**
- * All 6 playable NShapes fighters on the shared 100x100 3/4-right chibi mannequin,
- * ordered identically to `FIGHTERS` in `src/adventure/data/fighters.ts`.
+ * All 6 playable NShapes fighters on the unified front-facing 100x100 Mashimaro /
+ * mochi plush mannequin, ordered identically to `FIGHTERS` in `src/adventure/data/fighters.ts`.
  */
 export const CHARACTERS: readonly CharacterAppearanceDef[] = [
   ORANGE_TABBY,
   SLY_FOX,
-  BADGER,
+  PANDA,
   EMPEROR_PENGUIN,
   CORGI,
-  PELICAN,
+  AXOLOTL,
 ] as const;
 
 export const CHARACTERS_BY_ID: Readonly<Record<RigCharacterId, CharacterAppearanceDef>> = {
   orange_tabby: ORANGE_TABBY,
   sly_fox: SLY_FOX,
-  badger: BADGER,
+  panda: PANDA,
   emperor_penguin: EMPEROR_PENGUIN,
   corgi: CORGI,
-  pelican: PELICAN,
+  axolotl: AXOLOTL,
 };
 
 /**
- * Looks up a playable fighter rig definition by `RigCharacterId`, display `CharacterName`,
- * or slug. Returns `null` for enemies or unknown names.
+ * Looks up a playable fighter rig definition by `RigCharacterId`, `RigCharacterName`,
+ * slug, or legacy `'Badger'`/`'Pelican'` name (migrated automatically to Panda/Axolotl).
+ * Returns `null` for enemies or unknown names.
  */
 export function findCharacterAppearance(
-  idOrName?: RigCharacterId | CharacterName | string | null
+  idOrName?: RigCharacterId | RigCharacterName | string | null
 ): CharacterAppearanceDef | null {
   const id = resolveRigCharacterId(idOrName);
   return id ? CHARACTERS_BY_ID[id] : null;
@@ -48,7 +48,7 @@ export function findCharacterAppearance(
  * to `ORANGE_TABBY` when omitted or unknown.
  */
 export function getCharacterAppearance(
-  idOrName?: RigCharacterId | CharacterName | string | null
+  idOrName?: RigCharacterId | RigCharacterName | string | null
 ): CharacterAppearanceDef {
   return findCharacterAppearance(idOrName) ?? ORANGE_TABBY;
 }

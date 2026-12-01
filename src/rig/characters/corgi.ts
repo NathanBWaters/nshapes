@@ -1,206 +1,210 @@
-import { COLORS } from '@/utils/colors';
+import { MANNEQUIN, MOCHI_INK } from '../mannequin';
 import type { CharacterAppearanceDef, RigShapeSpec } from '../types';
 
 /**
- * Corgi — Sunny Zoomies Board Master
+ * Corgi — Sunny Mochi Star-Eyed Zoomies Pup
  *
- * Fluffy golden-fawn puppy with GIANT splayed radar ears, crisp white vertical
- * forehead blaze, adorable cream eyebrow dots, royal fluffy white chest floof,
- * stubby cream paws, and a hyper-wagging round pom-pom nub-tail!
- *
- * Socket highlight: Hats perch snugly BETWEEN those iconic giant radar ears
- * (`earMode: 'between'`) so Corgi stays unmistakably Corgi in every hat!
+ * Front-facing Mashimaro / mochi corgi matching reference #09: warm muted
+ * golden-butterscotch coat, giant tall rounded radar ears with dusty-peach
+ * inner ears & inner fluff notches, crisp white vertical forehead blaze, fluffy
+ * cheek tufts, scalloped white chest floof, crisp white corgi socks, and a
+ * bouncy pom-pom nub-tail (zero default bandana — Star Bandana is free in Style Store!).
  */
 
 /* ========================================================================== */
-/* 1. PALETTE (2-Tone Overhead Storybook Lighting)                            */
+/* 1. PALETTE (Warm Butterscotch Fawn, Soft Cream & Dusty Peach)              */
 /* ========================================================================== */
 
 const PALETTE = {
-  lit: '#FCD34D',             // Sunlit warm golden fawn
-  base: '#F59E0B',            // Classic Corgi amber-fawn
-  shadow: '#B45309',          // Warm honey-ochre shadow
-  secondaryLit: '#FFFFFF',    // Bright sunlit white blaze & chest floof
-  secondary: '#FFFDF7',       // Ivory cream fur
-  secondaryShadow: '#E2D9CC', // Soft warm cream shadow
-  accent: COLORS.logicTeal,   // Playful Logic Teal collar
-  marking: '#FEF3C7',         // Cute cream eyebrow dots
-  cheek: '#FF7169',           // Coral pink inner ears & happy tongue
-  iris: COLORS.slateCharcoal,
-  lidFill: '#F59E0B',
+  lit: '#F3BC74',             // Soft warm butterscotch highlight
+  base: '#E8A85B',            // Cozy muted golden-fawn corgi coat
+  shadow: '#CE893F',          // Warm honey-caramel shadow
+  secondaryLit: '#FFFDF7',    // Soft ivory cream highlight
+  secondary: '#FAF3E6',       // Warm cream forehead blaze, chest & white socks
+  secondaryShadow: '#E7DAC2', // Gentle parchment shadow
+  accent: '#8299B8',          // Muted vintage slate-blue accent
+  marking: '#E6B3A8',         // Soft muted dusty-peach inner ears
+  cheek: '#E48F88',           // Warm dusty rose blush ovals
+  iris: MOCHI_INK,
+  lidFill: '#E8A85B',
   darkEyeMask: false,
-  stroke: COLORS.slateCharcoal,
+  stroke: MOCHI_INK,
 } as const;
 
+const CEL_SHADOW = '#C9833A';
+const CREAM_SHADOW = '#DFCDAE';
+
 /* ========================================================================== */
-/* 2. SOCKETS (Radar-Ear Crown & Fluffy Cheek Calibration)                    */
+/* 2. SOCKETS (Unified Front-Facing Mochi Mannequin Alignment)                */
 /* ========================================================================== */
-// Head outline at eye level (y=42): left edge = 30.2, right edge = 72.3.
-// Crown valley between giant radar ears (y=27.5): spans x=37.5..65.5 (width ~28).
 
 const SOCKETS: CharacterAppearanceDef['sockets'] = {
   eyes: {
-    x: 55.2,
-    y: 42,
-    eyeSpan: 18,        // Left eye ~46.2, right eye ~64.2
-    templeX: 32.5,      // Lands cleanly on Corgi's left head edge (30.2)
-    rightTempleX: 71.5, // Right head edge for visors/goggles
+    x: 50,
+    y: 41.5,
+    eyeSpan: 20,        // Centered cleanly flanking Corgi's white vertical blaze
+    templeX: 28,        // Left cheek silhouette at eye level
+    rightTempleX: 72,   // Right cheek silhouette at eye level
     angle: 0,
-    eyeRadius: 4.2,
+    eyeRadius: 4.5,
   },
   hat: {
-    x: 51.5,
-    y: 27.5,
-    bandWidth: 28,      // Sits snugly between the giant splayed radar ears!
-    angle: -1.5,
+    x: 50,
+    y: 21.5,
+    bandWidth: 30,      // Perches snugly between Corgi's giant tall radar ears!
+    angle: 0,
     earMode: 'between',
   },
   neck: {
-    x: 51,
-    y: 59,
-    width: 21.5,
+    x: 50,
+    y: 57.5,
+    width: 32,
   },
   torso: {
     x: 50,
-    y: 69.5,
-    width: 29,          // Plump royal corgi loaf inside shared clothing envelope
-    height: 21.5,
+    y: 71.5,
+    width: 44,
+    height: 31,
   },
   handR: {
-    x: 71.5,
+    x: 75,
     y: 71,
-    angle: -8,
+    angle: 12,
   },
   back: {
-    x: 37.5,
-    y: 61,
+    x: 50,
+    y: 58,
   },
   mouth: {
-    x: 56.5,
-    y: 52.0,
-    scale: 0.96,
-    kind: 'canine',
+    x: 50,
+    y: 47.8,
+    scale: 0.98,
+    kind: 'canine',     // Joyful curved puppy 'w' smile (ref #09 exact grin!)
   },
 };
 
 /* ========================================================================== */
-/* 3. HEAD & MARKINGS (Iconic White Blaze + Cream Eyebrow Dots)               */
+/* 3. HEAD & MARKINGS (Fluffy Double-Tuft Cheeks + Iconic White Blaze)        */
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Sunny rounded fluffy Corgi head
+  // Plump front-facing corgi head with soft double fluffy cheek tufts (crown y=21.5, chin y=58)
   {
     kind: 'path',
-    d: 'M 30 44 C 30 29.5, 40 26, 51.5 26 C 63 26, 72.5 30, 72.5 44 C 72.5 54, 63.5 58.5, 51.5 58.5 C 39.5 58.5, 30 54, 30 44 Z',
+    d: 'M 50 21.5 C 61.8 21.5, 69.8 28.8, 71.5 38.8 L 75.8 43.2 L 73 45.2 L 75.2 47.5 C 70.2 54.5, 61.2 58, 50 58 C 38.8 58, 29.8 54.5, 24.8 47.5 L 27 45.2 L 24.2 43.2 L 28.5 38.8 C 30.2 28.8, 38.2 21.5, 50 21.5 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 3.2,
+    strokeWidth: 2.9,
     lineJoin: 'round',
   },
-  // Sunlit crown highlight
+  // Warm cream crown highlight rim
   {
     kind: 'rim',
-    d: 'M 36.5 31.8 C 41.5 28, 49 27.4, 55.5 28.4',
-    strokeWidth: 2.3,
-    opacity: 0.6,
+    d: 'M 38.5 25.5 C 42.2 23.4, 47.8 22.8, 53.2 23.4',
+    strokeWidth: 2.0,
+    opacity: 0.45,
   },
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  // Iconic white vertical Corgi forehead blaze widening into fluffy cream muzzle
+  // Iconic white vertical Corgi forehead blaze flaring cleanly into plump cream cheeks!
   {
     kind: 'path',
-    d: 'M 55.5 27.4 C 57.8 32.5, 58.8 38.5, 61.5 44 C 66.5 46, 67.5 56, 55.5 57.5 C 43.5 56, 44.5 46, 49.5 44 C 52.2 38.5, 53.2 32.5, 55.5 27.4 Z',
+    d: 'M 46 22.2 C 47.4 29.2, 47.2 38.2, 43.2 44.5 C 36.8 47.4, 30.2 48, 26 47.5 C 30.5 54, 39.2 57.2, 50 57.2 C 60.8 57.2, 69.5 54, 74 47.5 C 69.8 48, 63.2 47.4, 56.8 44.5 C 52.8 38.2, 52.6 29.2, 54 22.2 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
-  // Adorable cream oval eyebrow pips above both eyes
+  // Cute tiny chin dimple curve right under Corgi's smile (ref #09 signature detail!)
   {
-    kind: 'ellipse',
-    cx: 46.2,
-    cy: 35.2,
-    rx: 2.9,
-    ry: 1.7,
-    fill: 'marking',
+    kind: 'path',
+    d: 'M 47.8 52.8 Q 50 54 52.2 52.8',
+    fill: 'none',
+    stroke: CREAM_SHADOW,
+    strokeWidth: 1.6,
+    lineCap: 'round',
     skipInSilhouette: true,
   },
+  // Subtle cel-shadow crescent along lower chin curve
   {
-    kind: 'ellipse',
-    cx: 64.4,
-    cy: 35.2,
-    rx: 2.9,
-    ry: 1.7,
-    fill: 'marking',
+    kind: 'path',
+    d: 'M 33.5 54 C 39.5 57, 60.5 57, 66.5 54 C 61 55.8, 39 55.8, 33.5 54 Z',
+    fill: CREAM_SHADOW,
+    opacity: 0.65,
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 4. EARS (Signature Giant Splayed Radar Ears!)                              */
+/* 4. EARS (Giant Tall Rounded Radar Ears With Dusty-Peach Inner Hollows)     */
 /* ========================================================================== */
 
 const EAR_BACK: readonly RigShapeSpec[] = [
-  // Oversized rounded radar ear flaring boldly up-left
   {
     kind: 'path',
-    d: 'M 32 37 C 19 22, 19 7, 30 7.5 C 39 8, 43.5 19, 44.5 28 Z',
+    d: 'M 29.5 34.5 C 24 23.5, 24.5 9.2, 29.5 6.8 C 35 5.2, 41.5 14.5, 44.2 23.2 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 3.2,
+    strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Warm coral-pink inner ear hollow
+  // Soft muted dusty-peach inner ear hollow
   {
     kind: 'path',
-    d: 'M 33.5 33 C 25.5 22.5, 25 13, 31 13 C 36.5 13.5, 40 21, 41 28 Z',
-    fill: 'cheek',
-    opacity: 0.85,
+    d: 'M 31.8 29.8 C 28 21.8, 28.4 12.2, 31 10.6 C 34.2 9.8, 38.8 16.5, 40.5 23.5 Z',
+    fill: 'marking',
+    skipInSilhouette: true,
+  },
+  // Signature double jagged inner ear fluff notch (ref #09 detail!)
+  {
+    kind: 'path',
+    d: 'M 33.2 28.2 L 36.2 26.2 L 34.8 24.8 L 38.2 23.8 L 36.8 22.4 L 40.5 22.8',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.5,
+    lineCap: 'round',
+    lineJoin: 'round',
     skipInSilhouette: true,
   },
 ];
 
 const EAR_FRONT: readonly RigShapeSpec[] = [
-  // Oversized rounded radar ear flaring boldly up-right
   {
     kind: 'path',
-    d: 'M 70.5 37 C 83 23, 84 8.5, 73 8.5 C 64 8.5, 59 19.5, 58 28 Z',
+    d: 'M 70.5 34.5 C 76 23.5, 75.5 9.2, 70.5 6.8 C 65 5.2, 58.5 14.5, 55.8 23.2 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 3.2,
+    strokeWidth: 2.8,
     lineJoin: 'round',
   },
-  // Warm coral-pink inner ear hollow
+  // Soft muted dusty-peach inner ear hollow
   {
     kind: 'path',
-    d: 'M 69 33 C 76.5 23, 77.5 14, 71.5 14 C 66 14, 62.5 21.5, 61.5 28 Z',
-    fill: 'cheek',
-    opacity: 0.85,
+    d: 'M 68.2 29.8 C 72 21.8, 71.6 12.2, 69 10.6 C 65.8 9.8, 61.2 16.5, 59.5 23.5 Z',
+    fill: 'marking',
+    skipInSilhouette: true,
+  },
+  // Signature double jagged inner ear fluff notch (ref #09 detail!)
+  {
+    kind: 'path',
+    d: 'M 66.8 28.2 L 63.8 26.2 L 65.2 24.8 L 61.8 23.8 L 63.2 22.4 L 59.5 22.8',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.5,
+    lineCap: 'round',
+    lineJoin: 'round',
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 5. SNOUT & NOSE                                                            */
+/* 5. SNOUT OVERLAY (Plump Rounded Espresso Puppy Nose)                       */
 /* ========================================================================== */
 
 const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
-  // Glossy dark puppy button nose
   {
-    kind: 'ellipse',
-    cx: 56.5,
-    cy: 48.2,
-    rx: 4.0,
-    ry: 2.8,
+    kind: 'path',
+    d: 'M 47.1 44.5 C 47.1 43.3, 52.9 43.3, 52.9 44.5 C 52.9 46.1, 51 47.3, 50 47.3 C 49 47.3, 47.1 46.1, 47.1 44.5 Z',
     fill: 'stroke',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'ellipse',
-    cx: 55.3,
-    cy: 47.4,
-    rx: 1.25,
-    ry: 0.75,
-    fill: '#FFFFFF',
     skipInSilhouette: true,
   },
 ];
@@ -212,149 +216,168 @@ const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
 const TAIL: readonly RigShapeSpec[] = [
   {
     kind: 'circle',
-    cx: 28,
-    cy: 73,
-    r: 7.4,
+    cx: 72.8,
+    cy: 77.5,
+    r: 6.2,
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 3.0,
+    strokeWidth: 2.7,
   },
   {
     kind: 'circle',
-    cx: 26.5,
-    cy: 71.4,
-    r: 3.5,
+    cx: 74,
+    cy: 76.2,
+    r: 2.8,
     fill: 'secondary',
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 7. BODY, ARMS & STUBBY CORGI PAWS                                          */
+/* 7. BODY, WHITE CORGI SOCKS & TUCKED HIND PAWS                              */
 /* ========================================================================== */
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Plump golden Corgi torso fitting cleanly inside x=35.5..64.5, y=58.8..80.2
+  // Plump sitting Corgi pear body (x=28..72, y=56..87.5)
   {
     kind: 'path',
-    d: 'M 38 58.8 C 34.5 64.5, 35 76.5, 40.5 80.2 L 59.8 80.2 C 65 76.5, 65.5 65, 62 58.8 Z',
+    d: 'M 35 56 C 28.8 62.8, 27.2 75.5, 31.8 83 C 35.8 87.5, 42.8 88.2, 50 88.2 C 57.2 88.2, 64.2 87.5, 68.2 83 C 72.8 75.5, 71.2 62.8, 65 56 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 3.1,
+    strokeWidth: 2.9,
     lineJoin: 'round',
   },
-  // Sunlit upper-left loaf back rim
-  {
-    kind: 'rim',
-    d: 'M 37.2 66 C 38.2 62, 40.5 60, 44 59.8',
-    strokeWidth: 2.2,
-    opacity: 0.6,
-  },
-  // Fluffy white royal chest floof on the 3/4-right chest
+  // Warm cel-shadow along sitting outer haunches
   {
     kind: 'path',
-    d: 'M 44 59.5 C 42.5 66, 45 75.5, 51.5 78 C 56.5 79.5, 62 77, 63.8 72 C 65.2 67, 63.8 61.5, 60.5 59.2 Z',
-    fill: 'secondary',
-    stroke: 'stroke',
-    strokeWidth: 2.1,
-    lineJoin: 'round',
+    d: 'M 31.2 70 C 29.2 77.5, 32.5 84.5, 38.5 86.8 C 34.5 82.5, 33 76.5, 33.8 70.5 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.34,
     skipInSilhouette: true,
   },
-  // Playful Logic Teal collar (covered cleanly when wearing outfits)
   {
     kind: 'path',
-    d: 'M 41 59.8 Q 52 63.8 61.5 59.5',
-    fill: 'none',
-    stroke: 'accent',
-    strokeWidth: 3.8,
-    lineCap: 'round',
+    d: 'M 68.8 70 C 70.8 77.5, 67.5 84.5, 61.5 86.8 C 65.5 82.5, 67 76.5, 66.2 70.5 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.34,
+    skipInSilhouette: true,
+  },
+  // Wide fluffy scalloped cream royal chest floof (zero bandana — clean plush fur!)
+  {
+    kind: 'path',
+    d: 'M 36.8 57.2 C 34.5 63.5, 35.8 70, 38.5 72.5 L 39.8 71 C 41.2 78.2, 45.5 83.2, 50 84.8 C 54.5 83.2, 58.8 78.2, 60.2 71 L 61.5 72.5 C 64.2 70, 65.5 63.5, 63.2 57.2 Z',
+    fill: 'secondary',
+    skipInSilhouette: true,
+  },
+  // Soft cream cel-shadow along lower tummy
+  {
+    kind: 'path',
+    d: 'M 42 82.8 C 45.5 85.2, 54.5 85.2, 58 82.8 C 54.5 84, 45.5 84, 42 82.8 Z',
+    fill: CREAM_SHADOW,
+    opacity: 0.65,
     skipInSilhouette: true,
   },
 ];
 
 const ARM_BACK: readonly RigShapeSpec[] = [
+  // Viewer's LEFT sitting golden corgi front leg curving from shoulder (33, 61)
   {
     kind: 'path',
-    d: 'M 39.2 61.8 C 34.2 63, 30.2 67.8, 30.8 72.5 C 31.8 75.5, 36.8 74.8, 40.2 70.2 Z',
+    d: 'M 34.8 60.8 C 31.2 65.5, 32.5 75, 36.2 80.8 C 38.2 83.2, 42.5 82.6, 43.2 79.2 C 43.6 74.5, 41 67, 38.2 61.5 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 2.8,
+    strokeWidth: 2.6,
     lineJoin: 'round',
   },
+  // Iconic crisp white Corgi sock paw
   {
-    kind: 'ellipse',
-    cx: 31.6,
-    cy: 73.2,
-    rx: 4.5,
-    ry: 3.8,
+    kind: 'path',
+    d: 'M 34.2 75.2 C 35.5 78.6, 36.5 81, 38 81.8 C 40.2 82.6, 42.4 81.6, 43 79.2 C 43.2 77.6, 42.8 76, 42.2 74.8 C 39.8 75.6, 36.8 75.6, 34.2 75.2 Z',
     fill: 'secondary',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 38.2 82 L 38.4 79.8 M 40.6 81.8 L 40.5 79.6',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.6,
+    strokeWidth: 1.4,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const ARM_FRONT: readonly RigShapeSpec[] = [
+  // Viewer's RIGHT sitting golden corgi front leg curving from shoulder (67, 61)
   {
     kind: 'path',
-    d: 'M 60 63.2 C 65 63.8, 70 66.2, 71.8 70.2 C 70.8 74, 65.5 74.5, 60 71.5 Z',
+    d: 'M 65.2 60.8 C 68.8 65.5, 67.5 75, 63.8 80.8 C 61.8 83.2, 57.5 82.6, 56.8 79.2 C 56.4 74.5, 59 67, 61.8 61.5 Z',
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 2.8,
+    strokeWidth: 2.6,
     lineJoin: 'round',
   },
+  // Iconic crisp white Corgi sock paw
   {
-    kind: 'ellipse',
-    cx: 71.5,
-    cy: 71,
-    rx: 5.0,
-    ry: 4.2,
+    kind: 'path',
+    d: 'M 65.8 75.2 C 64.5 78.6, 63.5 81, 62 81.8 C 59.8 82.6, 57.6 81.6, 57 79.2 C 56.8 77.6, 57.2 76, 57.8 74.8 C 60.2 75.6, 63.2 75.6, 65.8 75.2 Z',
     fill: 'secondary',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 61.8 82 L 61.6 79.8 M 59.4 81.8 L 59.5 79.6',
+    fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.6,
+    strokeWidth: 1.4,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const LEG_BACK: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 39.5 78.8 L 39 87.5 L 45.8 87.5 L 46.2 78.8 Z',
-    fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.7,
-    lineJoin: 'round',
-  },
-  // Stubby cream corgi paw grounded at y=92
+  // Cute tucked cream corgi hind paw at bottom-left
   {
     kind: 'ellipse',
-    cx: 42.2,
-    cy: 89.2,
-    rx: 6.4,
-    ry: 3.3,
+    cx: 36.2,
+    cy: 88,
+    rx: 6.2,
+    ry: 3.4,
     fill: 'secondary',
     stroke: 'stroke',
-    strokeWidth: 2.7,
+    strokeWidth: 2.6,
+  },
+  {
+    kind: 'path',
+    d: 'M 33.8 89.2 L 34.4 87.2 M 36.6 89.6 L 36.8 87.4',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.4,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 54.2 78.8 L 54.6 87.5 L 61.5 87.5 L 61 78.8 Z',
-    fill: 'primary',
-    stroke: 'stroke',
-    strokeWidth: 2.7,
-    lineJoin: 'round',
-  },
-  // Stubby cream corgi paw grounded at y=92
+  // Cute tucked cream corgi hind paw at bottom-right
   {
     kind: 'ellipse',
-    cx: 58.5,
-    cy: 89.2,
-    rx: 6.6,
-    ry: 3.3,
+    cx: 63.8,
+    cy: 88,
+    rx: 6.2,
+    ry: 3.4,
     fill: 'secondary',
     stroke: 'stroke',
-    strokeWidth: 2.7,
+    strokeWidth: 2.6,
+  },
+  {
+    kind: 'path',
+    d: 'M 66.2 89.2 L 65.6 87.2 M 63.4 89.6 L 63.2 87.4',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 1.4,
+    lineCap: 'round',
+    skipInSilhouette: true,
   },
 ];
 
@@ -365,9 +388,11 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 export const CORGI: CharacterAppearanceDef = {
   id: 'corgi',
   name: 'Corgi',
-  tagline: 'Zoomies-powered fluffball with giant radar ears and a wagging nub',
+  tagline: 'Star-eyed mochi fluffball with giant radar ears and crisp white socks',
   icon: 'delapouite/sitting-dog',
   massClass: 'nimble',
+  defaultEyeStyle: 'star_eyes',
+  cheekStyle: 'oval',
   motion: {
     breathCycleMs: 1650,
     breathIntensity: 0.04,
@@ -380,11 +405,12 @@ export const CORGI: CharacterAppearanceDef = {
   bodyScale: { x: 1, y: 1 },
   sockets: SOCKETS,
   pivots: {
-    earBack: { x: 37, y: 31 },
-    earFront: { x: 65, y: 31 },
-    tail: { x: 34, y: 74 },
+    ...MANNEQUIN.bones,
+    earBack: { x: 35, y: 26 },
+    earFront: { x: 65, y: 26 },
+    tail: { x: 70, y: 78 },
   },
-  faceCrop: { cx: 52, cy: 36, scale: 1.4 },
+  faceCrop: { cx: 50, cy: 36, scale: 1.4 },
   parts: {
     head: HEAD,
     markings: MARKINGS,

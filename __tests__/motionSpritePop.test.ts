@@ -474,7 +474,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
       const out = {};
       for (const id of [
         'fighter-sprite-idle-loop',
-        'fighter-badger-jab',
+        'fighter-panda-jab',
         'fighter-tx-mood-tempo',
         'fighter-tx-throw-full-cycle',
         'fighter-tx-combat-interrupt',
@@ -490,9 +490,9 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
     expect(specs['fighter-sprite-idle-loop'].frames).toBe(68);
     expect(specs['fighter-sprite-idle-loop'].spriteGate?.snapFrames).toEqual([]);
 
-    // Badger 48ms (3f) heavy windup covers its intentional strike snap on f10
-    expect(specs['fighter-badger-jab'].spriteGate?.snapFrames).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(specs['fighter-badger-jab'].spriteGate?.stabilizeStageShake).toBe(true);
+    // Panda 48ms (3f) heavy windup covers its intentional strike snap on f10
+    expect(specs['fighter-panda-jab'].spriteGate?.snapFrames).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(specs['fighter-panda-jab'].spriteGate?.stabilizeStageShake).toBe(true);
 
     expect(specs['fighter-tx-mood-tempo'].frames).toBe(72);
     expect(specs['fighter-tx-mood-tempo'].spriteGate?.snapFrames).toEqual([]);

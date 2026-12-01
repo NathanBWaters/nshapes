@@ -16,6 +16,7 @@ import {
   EMOTES,
   EYEWEAR,
   HATS,
+  NECKWEAR,
   OUTFITS,
   PROPS,
   RIG_CHARACTER_IDS,
@@ -37,6 +38,7 @@ import {
   saveWardrobeMap,
   serializeLoadoutForCoop,
   setCosmeticSwatchInMap,
+  setEyeStyleInMap,
   setFavoriteEmoteInMap,
 } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
@@ -69,7 +71,7 @@ const SAFE_METRICS = {
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
 };
 
-describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
+describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal', () => {
   beforeEach(() => {
     WardrobeStorage.resetAll();
     mockSfx.mockClear();
@@ -79,20 +81,23 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
     WardrobeStorage.resetAll();
   });
 
-  describe('1. Pure Loadout Helpers, Normalization & Co-Op Wire Format', () => {
-    it('normalizes partial/malformed loadouts and strips swatches for empty slots', () => {
+  describe('1. Pure Loadout Helpers, Normalization, Neck/Eyes & Co-Op Wire Format', () => {
+    it('normalizes partial/malformed loadouts (incl. neck & eyeStyle) and strips swatches for empty slots', () => {
       expect(normalizeLoadout(null)).toEqual(createEmptyLoadout());
       expect(normalizeLoadout(['not', 'an', 'object'])).toEqual(createEmptyLoadout());
 
       const cleaned = normalizeLoadout({
         hat: '  royal_crown  ',
         eyewear: '',
+        neck: 'star_bandana',
         outfit: 12345,
         cape: 'hero_cape',
         prop: null,
+        eyeStyle: 'spiral_swirl',
         swatches: {
           hat: 'emerald',
           eyewear: 'stale_swatch_should_be_dropped',
+          neck: 'slate',
           cape: '  gold  ',
         },
         favoriteEmoteId: 'victory_boogie',
@@ -101,28 +106,35 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       expect(cleaned).toEqual({
         hat: 'royal_crown',
         eyewear: null,
+        neck: 'star_bandana',
         outfit: null,
         cape: 'hero_cape',
         prop: null,
+        eyeStyle: 'spiral_swirl',
         swatches: {
           hat: 'emerald',
+          neck: 'slate',
           cape: 'gold',
         },
         favoriteEmoteId: 'victory_boogie',
       });
-      expect(countEquippedCosmetics(cleaned)).toBe(2);
+      expect(countEquippedCosmetics(cleaned)).toBe(3);
+
+      // Invalid eyeStyle falls back to 'default'
+      expect(normalizeLoadout({ eyeStyle: 'not_a_real_eye' }).eyeStyle).toBe('default');
     });
 
-    it('mutates per-character loadouts immutably without cross-contaminating other characters', () => {
+    it('mutates per-character loadouts immutably (incl. neck & eyeStyle) without cross-contaminating other characters', () => {
       const initial = createDefaultWardrobeMap();
       for (const id of RIG_CHARACTER_IDS) {
         expect(countEquippedCosmetics(initial[id])).toBe(0);
+        expect(initial[id].eyeStyle).toBe('default');
       }
 
       const withFoxHat = equipCosmeticInMap(initial, 'sly_fox', 'hat', HATS[0].id, 'alt1');
       expect(withFoxHat.sly_fox.hat).toBe(HATS[0].id);
       expect(withFoxHat.sly_fox.swatches?.hat).toBe('alt1');
-      expect(withFoxHat.badger.hat).toBeNull();
+      expect(withFoxHat.panda.hat).toBeNull();
       expect(initial.sly_fox.hat).toBeNull();
 
       // Switching hat clears stale swatch from previous hat
@@ -130,8 +142,15 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       expect(withNewHat.sly_fox.hat).toBe(HATS[1].id);
       expect(withNewHat.sly_fox.swatches?.hat).toBeUndefined();
 
+      // Neck slot & Eye Style updates
+      const withNeck = equipCosmeticInMap(withNewHat, 'sly_fox', 'neck', NECKWEAR[0].id);
+      expect(withNeck.sly_fox.neck).toBe(NECKWEAR[0].id);
+      const withEyes = setEyeStyleInMap(withNeck, 'sly_fox', 'star_eyes');
+      expect(withEyes.sly_fox.eyeStyle).toBe('star_eyes');
+      expect(withEyes.panda.eyeStyle).toBe('default');
+
       // Swatch update works only when slot is equipped
-      const withSwatch = setCosmeticSwatchInMap(withNewHat, 'sly_fox', 'hat', 'midnight');
+      const withSwatch = setCosmeticSwatchInMap(withEyes, 'sly_fox', 'hat', 'midnight');
       expect(withSwatch.sly_fox.swatches?.hat).toBe('midnight');
       const emptySwatchAttempt = setCosmeticSwatchInMap(withSwatch, 'sly_fox', 'cape', 'midnight');
       expect(emptySwatchAttempt.sly_fox.swatches?.cape).toBeUndefined();
@@ -169,13 +188,15 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       expect(countEquippedCosmetics(fallbackHigh)).toBeGreaterThanOrEqual(2);
     });
 
-    it('round-trips Co-op wire loadouts and resolves renderer props safely', () => {
+    it('round-trips Co-op wire loadouts (incl. neck) and resolves renderer props (incl. eyeStyle) safely', () => {
       const loadout = {
         hat: HATS[0].id,
         eyewear: EYEWEAR[0].id,
+        neck: NECKWEAR[0].id,
         outfit: OUTFITS[0].id,
         cape: CAPES[0].id,
         prop: PROPS[0].id,
+        eyeStyle: 'plus_cross' as const,
         swatches: { hat: HATS[0].swatches?.[1]?.id },
       };
 
@@ -183,14 +204,17 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       expect(wire).toEqual({
         hat: HATS[0].id,
         eyewear: EYEWEAR[0].id,
+        neck: NECKWEAR[0].id,
         outfit: OUTFITS[0].id,
         cape: CAPES[0].id,
         prop: PROPS[0].id,
+        eyeStyle: 'plus_cross',
       });
 
       const parsed = parseCoopLoadout(wire);
       expect(parsed?.hat).toBe(HATS[0].id);
       expect(parsed?.eyewear).toBe(EYEWEAR[0].id);
+      expect(parsed?.neck).toBe(NECKWEAR[0].id);
       expect(parseCoopLoadout({})).toBeNull();
       expect(parseCoopLoadout(null)).toBeNull();
 
@@ -201,6 +225,8 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       });
       expect(rendererProps.equipped.hat).toBeNull();
       expect(rendererProps.equipped.eyewear?.id).toBe(EYEWEAR[0].id);
+      expect(rendererProps.equipped.neck?.id).toBe(NECKWEAR[0].id);
+      expect(rendererProps.eyeStyle).toBe('plus_cross');
 
       // Valid swatch resolves override colors
       const validProps = resolveLoadoutForRenderer(loadout);
@@ -209,24 +235,26 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
     });
   });
 
-  describe('2. MMKV / Storage Persistence & Subscriptions', () => {
-    it('persists per-character loadouts across reloads and notifies subscribers cleanly', () => {
+  describe('2. MMKV / Storage Persistence, Subscriptions & Legacy Migration', () => {
+    it('persists per-character loadouts (incl. neck & eyeStyle) across reloads and notifies subscribers cleanly', () => {
       const listener = jest.fn();
       const unsub = WardrobeStorage.subscribe(listener);
 
       WardrobeStorage.equip('Orange Tabby', 'hat', HATS[0].id);
-      WardrobeStorage.equip('Badger', 'eyewear', EYEWEAR[0].id);
+      WardrobeStorage.equip('Panda', 'neck', NECKWEAR[0].id);
+      WardrobeStorage.setEyeStyle('Panda', 'target_rings');
       WardrobeStorage.setSwatch('Orange Tabby', 'hat', HATS[0].swatches?.[1]?.id ?? null);
-      WardrobeStorage.setFavoriteEmote('Pelican', EMOTES[1].id);
+      WardrobeStorage.setFavoriteEmote('Axolotl', EMOTES[1].id);
 
-      expect(listener).toHaveBeenCalledTimes(4);
+      expect(listener).toHaveBeenCalledTimes(5);
 
       // Simulate fresh reload from persisted storage
       const reloaded = loadWardrobeMap();
       expect(reloaded.orange_tabby.hat).toBe(HATS[0].id);
       expect(reloaded.orange_tabby.swatches?.hat).toBe(HATS[0].swatches?.[1]?.id);
-      expect(reloaded.badger.eyewear).toBe(EYEWEAR[0].id);
-      expect(reloaded.pelican.favoriteEmoteId).toBe(EMOTES[1].id);
+      expect(reloaded.panda.neck).toBe(NECKWEAR[0].id);
+      expect(reloaded.panda.eyeStyle).toBe('target_rings');
+      expect(reloaded.axolotl.favoriteEmoteId).toBe(EMOTES[1].id);
       expect(reloaded.sly_fox.hat).toBeNull();
 
       // Unknown character name is safely ignored
@@ -241,13 +269,41 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       expect(WardrobeStorage.get('Orange Tabby').hat).toBeNull();
 
       // Reset single character preserves others
-      WardrobeStorage.resetCharacter('Badger');
-      expect(WardrobeStorage.get('Badger').eyewear).toBeNull();
-      expect(WardrobeStorage.get('Pelican').favoriteEmoteId).toBe(EMOTES[1].id);
+      WardrobeStorage.resetCharacter('Panda');
+      expect(WardrobeStorage.get('Panda').neck).toBeNull();
+      expect(WardrobeStorage.get('Panda').eyeStyle).toBe('default');
+      expect(WardrobeStorage.get('Axolotl').favoriteEmoteId).toBe(EMOTES[1].id);
 
       // Reset all clears persisted map
       WardrobeStorage.resetAll();
-      expect(WardrobeStorage.get('Pelican').favoriteEmoteId).toBeNull();
+      expect(WardrobeStorage.get('Axolotl').favoriteEmoteId).toBeNull();
+    });
+
+    it('migrates legacy persisted badger -> panda and pelican -> axolotl wardrobe loadouts cleanly', () => {
+      storage.set(
+        WARDROBE_STORAGE_KEY,
+        JSON.stringify({
+          badger: { hat: 'explorer_cap', neck: 'explorer_neckerchief', eyeStyle: 'star_eyes' },
+          pelican: { eyewear: EYEWEAR[0].id, favoriteEmoteId: EMOTES[0].id },
+        })
+      );
+
+      const migrated = loadWardrobeMap();
+      expect(migrated.panda.hat).toBe('explorer_cap');
+      expect(migrated.panda.neck).toBe('explorer_neckerchief');
+      expect(migrated.panda.eyeStyle).toBe('star_eyes');
+      expect(migrated.axolotl.eyewear).toBe(EYEWEAR[0].id);
+      expect(migrated.axolotl.favoriteEmoteId).toBe(EMOTES[0].id);
+
+      // Canonical non-empty panda entry takes precedence over legacy badger entry
+      storage.set(
+        WARDROBE_STORAGE_KEY,
+        JSON.stringify({
+          badger: { hat: 'explorer_cap' },
+          panda: { hat: 'propeller_beanie' },
+        })
+      );
+      expect(loadWardrobeMap().panda.hat).toBe('propeller_beanie');
     });
 
     it('recovers cleanly from corrupted JSON in storage', () => {
@@ -263,7 +319,7 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
   });
 
   describe('3. WardrobeProvider Context & Live FighterAvatar Integration', () => {
-    it('syncs equip/unequip/randomize/reset/modal state via WardrobeProvider and falls back outside provider', () => {
+    it('syncs equip/unequip/eyeStyle/randomize/reset/modal state via WardrobeProvider and falls back outside provider', () => {
       // Safe fallback outside provider
       const bare = renderHook(() => useCharacterLoadout('Sly Fox'));
       expect(bare.result.current.hat).toBeNull();
@@ -285,29 +341,34 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
 
       act(() => {
         result.current.equipCosmetic('Sly Fox', 'eyewear', EYEWEAR[0].id);
-        result.current.equipCosmetic('Badger', 'hat', HATS[2].id);
+        result.current.equipCosmetic('Panda', 'hat', HATS[2].id);
+        result.current.equipCosmetic('Panda', 'neck', NECKWEAR[0].id);
+        result.current.setEyeStyle('Panda', 'sleepy_lids');
       });
       expect(result.current.getLoadout('Sly Fox').eyewear).toBe(EYEWEAR[0].id);
-      expect(result.current.getLoadout('Badger').hat).toBe(HATS[2].id);
+      expect(result.current.getLoadout('Panda').hat).toBe(HATS[2].id);
+      expect(result.current.getLoadout('Panda').neck).toBe(NECKWEAR[0].id);
+      expect(result.current.getLoadout('Panda').eyeStyle).toBe('sleepy_lids');
 
       act(() => {
-        result.current.randomizeCharacter('Pelican', { bySlot: COSMETICS_BY_SLOT, emotes: EMOTES }, () => 0.25);
+        result.current.randomizeCharacter('Axolotl', { bySlot: COSMETICS_BY_SLOT, emotes: EMOTES }, () => 0.25);
       });
-      expect(countEquippedCosmetics(result.current.getLoadout('Pelican'))).toBeGreaterThanOrEqual(2);
+      expect(countEquippedCosmetics(result.current.getLoadout('Axolotl'))).toBeGreaterThanOrEqual(2);
 
       act(() => {
         result.current.unequipSlot('Sly Fox', 'eyewear');
-        result.current.resetCharacter('Pelican');
+        result.current.resetCharacter('Axolotl');
         result.current.closeStyleStore();
       });
       expect(result.current.getLoadout('Sly Fox').eyewear).toBeNull();
-      expect(countEquippedCosmetics(result.current.getLoadout('Pelican'))).toBe(0);
+      expect(countEquippedCosmetics(result.current.getLoadout('Axolotl'))).toBe(0);
       expect(result.current.isStoreOpen).toBe(false);
     });
 
-    it('renders FighterAvatar with WardrobeProvider cosmetics and respects loadoutOverride', () => {
+    it('renders FighterAvatar with WardrobeProvider cosmetics (incl. neck & eyeStyle) and respects loadoutOverride', () => {
       WardrobeStorage.equip('Sly Fox', 'hat', HATS[0].id);
-      WardrobeStorage.equip('Sly Fox', 'eyewear', EYEWEAR[0].id);
+      WardrobeStorage.equip('Sly Fox', 'neck', NECKWEAR[0].id);
+      WardrobeStorage.setEyeStyle('Sly Fox', 'star_eyes');
 
       const view = render(
         <WardrobeProvider>
@@ -334,6 +395,8 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       const bareJson = JSON.stringify(view.toJSON());
       expect(dressedJson).not.toEqual(bareJson);
       expect(WardrobeStorage.get('Sly Fox').hat).toBe(HATS[0].id);
+      expect(WardrobeStorage.get('Sly Fox').neck).toBe(NECKWEAR[0].id);
+      expect(WardrobeStorage.get('Sly Fox').eyeStyle).toBe('star_eyes');
       view.unmount();
     });
 
@@ -391,8 +454,8 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
     });
   });
 
-  describe('4. Free StyleStoreModal UI Flow', () => {
-    it('returns null when hidden and equips/swatches/randomizes/resets/emotes cleanly when visible', () => {
+  describe('4. Free StyleStoreModal UI Flow (incl. Neck & Eyes Tabs)', () => {
+    it('returns null when hidden and equips/swatches/neck/eyes/randomizes/resets/emotes cleanly when visible', () => {
       const onClose = jest.fn();
 
       const hidden = render(
@@ -416,13 +479,13 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       expect(view.getByTestId('style-store-modal')).toBeTruthy();
       expect(view.getByTestId('style-store-free-banner')).toBeTruthy();
       expect(view.getByText('100% FREE')).toBeTruthy();
-      expect(view.getByText('0/5 WORN')).toBeTruthy();
+      expect(view.getByText('0/6 WORN')).toBeTruthy();
 
       // Equip first hat (100% free) -> updates worn counter & opens colorway swatch bar
       const firstHat = HATS[0];
       fireEvent.press(view.getByTestId(`style-store-item-${firstHat.id}`));
       expect(WardrobeStorage.get('orange_tabby').hat).toBe(firstHat.id);
-      expect(view.getByText('1/5 WORN')).toBeTruthy();
+      expect(view.getByText('1/6 WORN')).toBeTruthy();
       expect(view.getByTestId('style-store-swatch-bar')).toBeTruthy();
 
       // Apply alternate free swatch
@@ -432,13 +495,21 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
         expect(WardrobeStorage.get('orange_tabby').swatches?.hat).toBe(altSwatch.id);
       }
 
-      // Switch to Shades tab & equip Cool Shades on Sly Fox independently
-      fireEvent.press(view.getByTestId('style-store-char-sly_fox'));
-      expect(view.getByText('0/5 WORN')).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-tab-eyewear'));
-      fireEvent.press(view.getByTestId(`style-store-item-${EYEWEAR[0].id}`));
-      expect(WardrobeStorage.get('sly_fox').eyewear).toBe(EYEWEAR[0].id);
+      // Switch to Panda independently, equip Neckwear (Star Bandana) & swap Eyes (Spiral Swirl)
+      fireEvent.press(view.getByTestId('style-store-char-panda'));
+      expect(view.getByText('0/6 WORN')).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('style-store-tab-neck'));
+      fireEvent.press(view.getByTestId(`style-store-item-${NECKWEAR[0].id}`));
+      expect(WardrobeStorage.get('panda').neck).toBe(NECKWEAR[0].id);
+      expect(view.getByText('1/6 WORN')).toBeTruthy();
       expect(WardrobeStorage.get('orange_tabby').hat).toBe(firstHat.id);
+
+      fireEvent.press(view.getByTestId('style-store-tab-eyes'));
+      fireEvent.press(view.getByTestId('style-store-eye-spiral_swirl'));
+      expect(WardrobeStorage.get('panda').eyeStyle).toBe('spiral_swirl');
+      fireEvent.press(view.getByTestId('style-store-eye-default'));
+      expect(WardrobeStorage.get('panda').eyeStyle).toBe('default');
 
       // Trigger Live Emotion Bar chip
       fireEvent.press(view.getByTestId('style-store-quick-emotion-mistake_oops'));
@@ -449,7 +520,7 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
       fireEvent.press(view.getByTestId(`style-store-emote-${EMOTES[0].id}`));
       expect(view.getByTestId('style-store-stop-emote')).toBeTruthy();
       fireEvent.press(view.getByTestId(`style-store-emote-fav-${EMOTES[0].id}`));
-      expect(WardrobeStorage.get('sly_fox').favoriteEmoteId).toBe(EMOTES[0].id);
+      expect(WardrobeStorage.get('panda').favoriteEmoteId).toBe(EMOTES[0].id);
       fireEvent.press(view.getByTestId('style-store-stop-emote'));
       expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
 
@@ -458,10 +529,10 @@ describe('Free Wardrobe Store, Persistence & StyleStoreModal', () => {
 
       // Surprise Me randomizer & Reset
       fireEvent.press(view.getByTestId('style-store-surprise'));
-      expect(countEquippedCosmetics(WardrobeStorage.get('sly_fox'))).toBeGreaterThanOrEqual(2);
+      expect(countEquippedCosmetics(WardrobeStorage.get('panda'))).toBeGreaterThanOrEqual(2);
       fireEvent.press(view.getByTestId('style-store-reset'));
-      expect(countEquippedCosmetics(WardrobeStorage.get('sly_fox'))).toBe(0);
-      expect(view.getByText('0/5 WORN')).toBeTruthy();
+      expect(countEquippedCosmetics(WardrobeStorage.get('panda'))).toBe(0);
+      expect(view.getByText('0/6 WORN')).toBeTruthy();
 
       // Close modal
       fireEvent.press(view.getByTestId('style-store-close'));

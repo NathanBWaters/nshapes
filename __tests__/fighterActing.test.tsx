@@ -232,10 +232,10 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
     it('assigns exact Disney-12 mass classes to all 6 fighters', () => {
       expect(getFighterMassClass('Orange Tabby')).toBe('standard');
       expect(getFighterMassClass('Sly Fox')).toBe('nimble');
-      expect(getFighterMassClass('Badger')).toBe('heavy');
+      expect(getFighterMassClass('Panda')).toBe('heavy');
       expect(getFighterMassClass('Corgi')).toBe('nimble');
       expect(getFighterMassClass('Emperor Penguin')).toBe('standard');
-      expect(getFighterMassClass('Pelican')).toBe('standard');
+      expect(getFighterMassClass('Axolotl')).toBe('standard');
       expect(getFighterMassClass('Unknown')).toBe('standard');
     });
 
@@ -268,12 +268,12 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       expect(fox).toContain(80 * THROW.lungeTxRatio * 1.25);
       expect(fox).toContain(18);
 
-      // 3) Badger: heavy rear uppercut cock-back (-12°, 0.80 squash) -> attached haymaker cross jab (+17°, pawTx +0.13*size)
-      const badger = signatures.get('Badger')!;
-      expect(badger).toContain(-12);
-      expect(badger).toContain(17);
-      expect(badger).toContain(0.8);
-      expect(badger).toContain(80 * 0.13);
+      // 3) Panda: heavy rear uppercut cock-back (-12°, 0.80 squash) -> attached haymaker cross jab (+17°, pawTx +0.13*size)
+      const panda = signatures.get('Panda')!;
+      expect(panda).toContain(-12);
+      expect(panda).toContain(17);
+      expect(panda).toContain(0.8);
+      expect(panda).toContain(80 * 0.13);
 
       // 4) Emperor Penguin: tall upright draw-up (`scaleY: 1.06`) + sweeping casting flipper (`-34°` -> `+24°`)
       const penguin = signatures.get('Emperor Penguin')!;
@@ -281,10 +281,10 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       expect(penguin).toContain(24);
       expect(penguin).not.toContain(0.8); // never hunches like heavy brawler
 
-      // 5) Pelican: bill-scoop pullback (-15°) -> forward pouch-heave sling (+14° headRotate)
-      const pelican = signatures.get('Pelican')!;
-      expect(pelican).toContain(-15);
-      expect(pelican).toContain(14);
+      // 5) Axolotl: bill-scoop pullback (-15°) -> forward pouch-heave sling (+14° headRotate)
+      const axolotl = signatures.get('Axolotl')!;
+      expect(axolotl).toContain(-15);
+      expect(axolotl).toContain(14);
 
       // 6) Corgi: exuberant loaf lunge + splayed radar ears (-22° / +22°)
       const corgi = signatures.get('Corgi')!;
@@ -313,12 +313,12 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
         expect(choreo('pain', makeFullChannels(), 80, { chain: 0, intensity: 0 })).toBe(false);
       }
 
-      // Badger cheer stays grounded (low stomp +0.045*size into shadow, heavy squash)
+      // Panda cheer stays grounded (low stomp +0.045*size into shadow, heavy squash)
       mockWithTiming.mockClear();
-      getFighterSpeciesChoreography('Badger')!('ecstatic', makeFullChannels(), 80, { chain: 0, intensity: 1 });
-      const badgerCheerTargets = mockWithTiming.mock.calls.map(([v]) => Number(v));
-      expect(badgerCheerTargets).toContain(SQUASH_TIER.heavy.squashY);
-      expect(badgerCheerTargets).toContain(80 * 0.045);
+      getFighterSpeciesChoreography('Panda')!('ecstatic', makeFullChannels(), 80, { chain: 0, intensity: 1 });
+      const pandaCheerTargets = mockWithTiming.mock.calls.map(([v]) => Number(v));
+      expect(pandaCheerTargets).toContain(SQUASH_TIER.heavy.squashY);
+      expect(pandaCheerTargets).toContain(80 * 0.045);
 
       // Corgi cheer performs playful plush crouch (0.78) + butt-wiggle (-7° / +7°) + frantic nub wag (36° / -36°)
       mockWithTiming.mockClear();
@@ -414,7 +414,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
 
     it('keeps reduced-motion reaction bursts mounted through ACCESSIBLE.fadeMs exit fade (zero POP-OUT)', () => {
       jest.useFakeTimers();
-      const personality = getFighterPersonality('Badger');
+      const personality = getFighterPersonality('Panda');
       const { getByTestId, queryByTestId, rerender } = render(
         <FighterEffectsOverlay
           activeReaction="throw"
@@ -469,10 +469,10 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       expect(FIGHTER_CLIPS.cheer).toEqual({ start: 44, count: 8, fps: 16 });
       expect(FIGHTER_CLIPS.hurt).toEqual({ start: 52, count: 6, fps: 16 });
       expect(FIGHTER_CLIPS.sleepy).toEqual({ start: 58, count: 6, fps: 8 });
-      expect(getFighterThrowWindMs('Badger')).toBe(HIT.snapMs * 3);
+      expect(getFighterThrowWindMs('Panda')).toBe(HIT.snapMs * 3);
       expect(getFighterThrowWindMs('Orange Tabby')).toBe(THROW.windMs);
 
-      for (const hero of ['Orange Tabby', 'Sly Fox', 'Badger', 'Corgi', 'Emperor Penguin', 'Pelican']) {
+      for (const hero of ['Orange Tabby', 'Sly Fox', 'Panda', 'Corgi', 'Emperor Penguin', 'Axolotl']) {
         expect(hasFighterSpriteAtlas(hero)).toBe(true);
         expect(FIGHTER_SPRITE_ATLASES[hero]).toBeDefined();
       }
@@ -770,7 +770,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       rm.unmount();
     });
 
-    it('(d) atlasBakedIdle disables redundant procedural idle breath/fidgets while keeping combat reactions & aligned Badger holds', () => {
+    it('(d) atlasBakedIdle disables redundant procedural idle breath/fidgets while keeping combat reactions & aligned Panda holds', () => {
       jest.useFakeTimers();
       const speciesFidget = jest.fn(() => true);
       const speciesChoreography = jest.fn(() => true);
@@ -778,12 +778,12 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       const hook = renderHook(
         ({ reaction }: { reaction: { type: 'throw' | 'joy' | 'pain'; id: number } | null }) =>
           useCreatureMotion(FIGHTER_MOTION, {
-            name: 'Badger',
+            name: 'Panda',
             size: 80,
             mood: 'victory',
             healthState: 'pristine',
-            personality: getFighterPersonality('Badger'),
-            pivots: getFighterPivots('Badger'),
+            personality: getFighterPersonality('Panda'),
+            pivots: getFighterPivots('Panda'),
             massClass: 'heavy',
             atlasBakedIdle: true,
             speciesChoreography,
@@ -804,7 +804,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       expect(hook.result.current.blinkStage).toBe(0);
       expect(hook.result.current.isBlinking).toBe(false);
 
-      // Combat reaction choreography STILL runs 100%, and heavy Badger's `joy` settles at exact
+      // Combat reaction choreography STILL runs 100%, and heavy Panda's `joy` settles at exact
       // clip completion (`CHEER.releaseMs + 500ms = 740ms`), NOT massTimeMult-inflated `1125ms`!
       act(() => {
         hook.rerender({ reaction: { type: 'joy', id: 1 } });
@@ -866,7 +866,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
       mockWithRepeat.mockClear();
       mockFrameCallbackCalls = [];
       const rmView = render(
-        <FighterAvatar character="Pelican" size={64} mood="idle" lightweight animate={true} />
+        <FighterAvatar character="Axolotl" size={64} mood="idle" lightweight animate={true} />
       );
       expect(rmView.getByTestId('fighter-skeletal-rig')).toBeTruthy();
       expect(mockFrameCallbackCalls.every((active) => active === false)).toBe(true);

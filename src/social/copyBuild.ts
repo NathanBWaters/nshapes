@@ -7,6 +7,7 @@
  * players immediately see "X items/skills not available" + how to unlock them.
  */
 import type { CharacterName } from '@/types';
+import { migrateSkillNodeId, normalizeFighterName } from '@/utils/fighterMigration';
 import type { AdventureSave } from '@/adventure/types';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -51,8 +52,11 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
   let appliedCount = 0;
   let totalRequested = 0;
 
-  // 1. Fighter
-  const requestedFighter = VALID_FIGHTERS.has(build.fighter) ? (build.fighter as CharacterName) : null;
+  // 1. Fighter (migrate legacy Badger -> Panda and Pelican -> Axolotl from older shared builds)
+  const canonicalBuildFighter = normalizeFighterName(build.fighter);
+  const requestedFighter = VALID_FIGHTERS.has(canonicalBuildFighter)
+    ? (canonicalBuildFighter as CharacterName)
+    : null;
   let fighterMatched = false;
   if (requestedFighter) {
     totalRequested += 1;
@@ -144,10 +148,12 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
   }
 
   // 4. Fighter Skill Tree Nodes (only respec & apply when target fighter is unlocked)
-  const targetSkillIds = (build.skillNodes ?? []).filter(id => {
-    const node = SKILL_BY_ID.get(id);
-    return Boolean(node && (!requestedFighter || node.fighter === requestedFighter));
-  });
+  const targetSkillIds = (build.skillNodes ?? [])
+    .map(migrateSkillNodeId)
+    .filter(id => {
+      const node = SKILL_BY_ID.get(id);
+      return Boolean(node && (!requestedFighter || node.fighter === requestedFighter));
+    });
 
   if (targetSkillIds.length > 0) {
     totalRequested += targetSkillIds.length;

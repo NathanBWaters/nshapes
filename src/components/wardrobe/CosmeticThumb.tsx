@@ -21,7 +21,7 @@ import {
   Svg,
 } from 'react-native-svg';
 import Icon from '@/components/Icon';
-import { MANNEQUIN } from '@/rig/mannequin';
+import { MANNEQUIN, MOCHI_INK } from '@/rig/mannequin';
 import type {
   CharacterSockets,
   CosmeticColorSet,
@@ -30,7 +30,6 @@ import type {
   RigCharacterId,
   RigShapeSpec,
 } from '@/rig/types';
-import { COLORS } from '@/utils/colors';
 
 export interface CosmeticThumbProps {
   /** Cosmetic to preview, or null to render the clean "None / Natural" icon */
@@ -50,14 +49,24 @@ export interface CosmeticThumbProps {
 }
 
 const SLOT_VIEWBOX: Readonly<Record<CosmeticSlot, string>> = {
-  hat: '24 -4 54 46',
-  eyewear: '27 21 48 42',
-  outfit: '25 46 50 46',
-  cape: '8 44 54 50',
-  prop: '46 38 54 52',
+  hat: '21 -4 58 44',
+  eyewear: '24 27 52 34',
+  neck: '28 51 44 24',
+  outfit: '21 51 58 44',
+  cape: '14 44 72 52',
+  prop: '54 38 44 46',
 };
 
-const DEFAULT_STROKE = COLORS.slateCharcoal;
+function getItemViewBox(item: CosmeticItemDef): string {
+  // Star Bandana's fluttering right tie knot extends asymmetrically to x=75.5;
+  // center its viewBox around x=53.8 so it fills the thumbnail crisply with zero clip!
+  if (item.id === 'star_bandana') {
+    return '31 51 45.5 24';
+  }
+  return SLOT_VIEWBOX[item.slot] ?? '0 0 100 100';
+}
+
+const DEFAULT_STROKE = MOCHI_INK;
 
 function buildStarPoints(cx: number, cy: number, outer: number, inner: number, tips = 5): string {
   const pts: string[] = [];
@@ -302,7 +311,7 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
     return {
       nodes: layers,
       grads: collectedGrads,
-      viewBox: SLOT_VIEWBOX[item.slot] ?? '0 0 100 100',
+      viewBox: getItemViewBox(item),
     };
   }, [item, effectiveColors, sockets, characterId]);
 

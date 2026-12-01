@@ -604,7 +604,7 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
   });
 
   it('gives every fighter distinct mid-fight combat quips and boss barks, plus Raider/Boss story callbacks', () => {
-    const fighters = ['Orange Tabby', 'Sly Fox', 'Emperor Penguin', 'Badger', 'Corgi', 'Pelican'] as const;
+    const fighters = ['Orange Tabby', 'Sly Fox', 'Emperor Penguin', 'Panda', 'Corgi', 'Axolotl'] as const;
     const halfwaySet = new Set(fighters.map(f => companionVoice(f).halfway));
     expect(halfwaySet.size).toBe(6);
 

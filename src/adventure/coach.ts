@@ -22,6 +22,7 @@
  * the fighter on a small phone (about 60 characters).
  */
 import type { AttributeName, Background, Card, CharacterName, Color, Number as CardNumber, Shading, Shape } from '@/types';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import { cardBgPatternMeta, cardColorLabel } from '@/utils/cardColors';
 import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
 import { isValidCombination } from '@/utils/gameUtils';
@@ -119,18 +120,18 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     streak: 'Brr-illiant flow, friend!',
     lowHeart: 'One Heart left — breathe steady!',
   },
-  Badger: {
-    hello: 'Huff-hah!',
-    cheer: 'Solid hit!',
+  Panda: {
+    hello: 'Roll on!',
+    cheer: 'Big tumble!',
     petName: 'champ',
-    win3: 'Boom! All 3 stars, champ.',
-    win2: 'Tough knockout! One star left to dig out.',
-    win1: 'We muscled through! Next time {foe} goes down.',
-    loss: 'No sweat, champ. Thick hides, remember?',
-    halfway: 'Halfway chewed through — dig in!',
-    wobble: '{foe} is buckling — smash it!',
-    streak: 'Unstoppable momentum, champ!',
-    lowHeart: 'Thick hide holds — one Heart left!',
+    win3: 'Boom! All 3 stars, champ — snack time.',
+    win2: 'Plush knockout! One star left to roll out.',
+    win1: 'We tumbled through! Next time {foe} goes down.',
+    loss: 'No sweat, champ. Plush hides, remember?',
+    halfway: 'Halfway rolled — dig into that bamboo!',
+    wobble: '{foe} is wobbling — big belly slam!',
+    streak: 'Unstoppable tumble, champ!',
+    lowHeart: 'Plush hide holds — one Heart left!',
   },
   Corgi: {
     hello: 'Woof!',
@@ -145,23 +146,25 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     streak: 'Zoomies mode — on a roll!',
     lowHeart: 'One Heart left — eyes sharp, bestie!',
   },
-  Pelican: {
-    hello: 'Ahoy!',
-    cheer: 'Eagle-eyed!',
-    petName: 'matey',
-    win3: 'Ahoy! All 3 stars, smooth sailing.',
-    win2: 'Smooth knockout, matey. One star adrift.',
-    win1: 'Clear skies ahead! {foe} is still standing, though.',
-    loss: 'Breezy does it, matey. The next wind is ours.',
-    halfway: 'Halfway across — wind at our backs!',
-    wobble: '{foe} is listing — swoop in!',
-    streak: 'Smooth sailing — on a roll!',
-    lowHeart: 'One Heart left — steady helm, matey!',
+  Axolotl: {
+    hello: 'Bloop!',
+    cheer: 'Glowing!',
+    petName: 'pal',
+    win3: 'Bloop! All 3 stars, easy as floating.',
+    win2: 'Dreamy knockout, pal. One star drifting by.',
+    win1: 'Calm waters! {foe} is still standing, though.',
+    loss: 'Float it off, pal. The next current is ours.',
+    halfway: 'Halfway across — riding the gentle current!',
+    wobble: '{foe} is bobbing — scoop it up!',
+    streak: 'Smooth ripples — right in the flow!',
+    lowHeart: 'One Heart left — drift steady, pal!',
   },
 };
 
-export const companionVoice = (fighter?: CharacterName): CompanionVoice =>
-  (fighter && COMPANION_VOICES[fighter]) || COMPANION_VOICES['Orange Tabby'];
+export const companionVoice = (fighter?: CharacterName | string): CompanionVoice => {
+  const canonical = fighter ? (normalizeFighterName(fighter) as CharacterName) : undefined;
+  return (canonical && COMPANION_VOICES[canonical]) || COMPANION_VOICES['Orange Tabby'];
+};
 
 const shapeWord = (s: Shape, plural = false): string => formatShapeName(s, plural).toLowerCase();
 

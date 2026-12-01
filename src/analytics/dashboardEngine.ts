@@ -14,6 +14,7 @@ import { WEAPON_EVOLUTIONS, WEAPON_EVOLUTION_MAP, evolutionsForWeapon } from '@/
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import type { BattleOutcome, BattleRecord } from '@/adventure/history';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   CURRENT_BALANCE_ERA,
   CURRENT_BALANCE_ERA_ID,
@@ -409,7 +410,7 @@ export const normalizeBattleRecord = (
     levelName: b.levelName || meta?.name || b.levelId,
     levelOrder: meta?.order ?? 0,
     world: meta?.world ?? (Number(b.levelId.split('-')[0]) || 1),
-    fighter: b.fighter,
+    fighter: normalizeFighterName(b.fighter),
     foe: b.foe,
     outcome: b.outcome,
     stars: b.stars,
@@ -521,7 +522,7 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
         : typeof p.spireNodeKind === 'string'
           ? p.spireNodeKind
           : null,
-    fighter: typeof p.fighter === 'string' ? p.fighter : 'Unknown',
+    fighter: typeof p.fighter === 'string' ? normalizeFighterName(p.fighter) : 'Unknown',
     foe: typeof p.foe === 'string' ? p.foe : 'Unknown',
     outcome,
     stars: num(p.stars, 0),

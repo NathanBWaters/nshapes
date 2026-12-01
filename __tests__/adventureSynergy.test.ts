@@ -134,7 +134,7 @@ describe('15-Node Synergy Graph & 64-Weapon Scaling Hooks', () => {
     // Field Stone starts on a 12-card level with +2 cards (14 total) -> field_size === 2
     let s = startFight({
       save: {
-        selectedFighter: 'Pelican',
+        selectedFighter: 'Axolotl',
         armory: ['blast-powder', 'understudy', 'field-stone'],
         charms: ['blast-powder', 'understudy', 'field-stone'],
       },
@@ -169,7 +169,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
 
     const runWithHolos = (holoCount: 0 | 1 | 2 | 3) => {
       let s = startFight({
-        save: { selectedFighter: 'Pelican', armory: [], charms: [] },
+        save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
         level: testLevel({ foes: [{ name: 'Holo Dummy', hp: 1000 }], rules: { boardSize: 12 } }),
         features: ['hearts', 'gear', 'rainbow'],
       });
@@ -202,7 +202,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
 
     // holoMatched trigger & convert: 'holo' effect work in rules engine
     let sTrig = withWeapons(
-      startFight({ save: { selectedFighter: 'Pelican' }, features: ['hearts', 'gear'] }),
+      startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
       relic([
         { trigger: { on: 'holoMatched' }, effects: [{ do: 'damage', amount: 9 }] },
         { trigger: { on: 'mistake' }, effects: [{ do: 'convert', to: 'holo', count: 1 }] },
@@ -254,7 +254,7 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
 
     // Live Shading Surge verification: (6 base + 12 Surge flat) × 1.8 = 32.4 → 32
     let surged = startFight({
-      save: { selectedFighter: 'Pelican', armory: [], charms: [] },
+      save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
       level: testLevel({ foes: [{ name: 'Surge Dummy', hp: 500 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
       features: ['hearts'],
     });
@@ -269,7 +269,7 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
     expect(fs.existsSync(path.join(REPO_ROOT, 'src/adventure/data/weaponPower.ts'))).toBe(false);
     expect(fs.existsSync(path.join(REPO_ROOT, 'src/adventure/data/evolutionPairs.ts'))).toBe(false);
 
-    const run = playSet(startFight({ save: { selectedFighter: 'Pelican' } }));
+    const run = playSet(startFight({ save: { selectedFighter: 'Axolotl' } }));
     expect('power' in (run as unknown as Record<string, unknown>)).toBe(false);
     const setEntry = run.log.find(e => e.kind === 'set')!;
     expect(setEntry.set).toBeDefined();

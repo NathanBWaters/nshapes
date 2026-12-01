@@ -24,6 +24,7 @@
  */
 import { resolveLegacyWeapon } from '@/adventure/data/armory';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   BALANCE_ERAS,
   CURRENT_BALANCE_ERA,
@@ -488,7 +489,7 @@ export const filterFightEvents = (
           : typeof p.spireNodeKind === 'string'
             ? p.spireNodeKind
             : null,
-      fighter: typeof p.fighter === 'string' ? p.fighter : 'Unknown',
+      fighter: typeof p.fighter === 'string' ? normalizeFighterName(p.fighter) : 'Unknown',
       outcome,
       durationMs: asNum(p.duration_ms ?? p.durationMs, 0),
       damage: asNum(p.damage, 0),

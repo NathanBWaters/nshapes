@@ -9,6 +9,8 @@ import Cat from '../../assets/icons/lorc/cat.svg';
 import Fox from '../../assets/icons/caro-asercion/fox.svg';
 import SittingDog from '../../assets/icons/delapouite/sitting-dog.svg';
 import Penguin from '../../assets/icons/delapouite/penguin.svg';
+import Panda from '../../assets/icons/delapouite/panda.svg';
+import Axolotl from '../../assets/icons/caro-asercion/axolotl.svg';
 import EatingPelican from '../../assets/icons/delapouite/eating-pelican.svg';
 import Badger from '../../assets/icons/caro-asercion/badger.svg';
 import BarnOwl from '../../assets/icons/caro-asercion/barn-owl.svg';
@@ -397,6 +399,8 @@ const ICON_REGISTRY = {
   'caro-asercion/fox': Fox,
   'delapouite/sitting-dog': SittingDog,
   'delapouite/penguin': Penguin,
+  'delapouite/panda': Panda,
+  'caro-asercion/axolotl': Axolotl,
   'delapouite/eating-pelican': EatingPelican,
   'caro-asercion/badger': Badger,
   'caro-asercion/barn-owl': BarnOwl,

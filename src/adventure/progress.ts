@@ -4,6 +4,14 @@
  * No storage I/O here, so it's easy to test and simulate.
  */
 import type { CharacterName } from '@/types';
+import {
+  migrateCharacterName,
+  migrateClaimedMapKeys,
+  migrateCoachMarkList,
+  migrateFighterList,
+  migrateFighterNumberRecord,
+  migrateSkillNodesRecord,
+} from '@/utils/fighterMigration';
 import type {
   AdventureSave,
   BountyDef,
@@ -272,8 +280,9 @@ export const refundFighter = (save: AdventureSave, fighter: CharacterName): Adve
 const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
   // Without tree data (a partial build) leave the save alone rather than wiping it
   if (SKILL_NODES.length === 0) return save;
+  const migrated = migrateSkillNodesRecord(save.skillNodes);
   const skillNodes: Record<string, string[]> = {};
-  for (const [fighter, ids] of Object.entries(save.skillNodes)) {
+  for (const [fighter, ids] of Object.entries(migrated)) {
     const owned = new Set(ids.filter(id => findNode(id)?.fighter === fighter));
     const connected = connectedFromRoots(owned);
     const keep = [...owned].filter(id => connected.has(id));
@@ -477,12 +486,17 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
     equippedArcana?: unknown;
   };
 
+  const unlockedFighters = migrateFighterList(save.unlockedFighters);
   const next: AdventureSave = {
     ...rest,
     coins: save.coins + legacyFighterRefund(save.fighterLevels) + beltRefund + deckRefund,
     upgrades,
     fighterLevels: {},
-    skillNodes: save.skillNodes ?? {},
+    selectedFighter: migrateCharacterName(save.selectedFighter),
+    unlockedFighters: unlockedFighters.length > 0 ? unlockedFighters : [...STARTING_FIGHTERS],
+    skillNodes: migrateSkillNodesRecord(save.skillNodes),
+    claimedMapKeys: migrateClaimedMapKeys(save.claimedMapKeys),
+    seenCoachMarks: migrateCoachMarkList(save.seenCoachMarks),
     charms: save.charms ?? [],
     equippedEvolutions: save.equippedEvolutions ?? {},
     unlockedWeaponEvolutions: save.unlockedWeaponEvolutions ?? [],
@@ -490,6 +504,10 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
     bountyProgress: save.bountyProgress ?? {},
     bountyStats: {
       ...save.bountyStats,
+      fighterWins: migrateFighterNumberRecord<Partial<Record<CharacterName, number>>>(
+        save.bountyStats?.fighterWins,
+        'sum'
+      ),
       parriesLanded: save.bountyStats?.parriesLanded ?? 0,
     },
     charm: null,

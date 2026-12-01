@@ -23,6 +23,7 @@
  */
 import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
+import { migrateSkillNodeId, normalizeFighterName } from '@/utils/fighterMigration';
 import type { PassiveId, SkillNode, TreePos } from '../types';
 import type { Area, Condition, Effect, Modifiers, Rule, Trigger } from '../rules/types';
 import { FIGHTERS } from './fighters';
@@ -76,10 +77,10 @@ export const scaleCosts = (weights: readonly number[], budget: number = TREE_BUD
 const SLUG: Record<CharacterName, string> = {
   'Orange Tabby': 'tabby',
   'Sly Fox': 'fox',
-  Badger: 'badger',
+  Panda: 'panda',
   'Emperor Penguin': 'penguin',
   Corgi: 'corgi',
-  Pelican: 'pelican',
+  Axolotl: 'axolotl',
 };
 
 // ─── Tiny authoring helpers ─────────────────────────────────────────────────
@@ -292,10 +293,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Badger: burrows dug down from the surface. Grudge's tunnel (left) is
+  // Panda: bamboo grove trails running down from the surface. Grudge's path (left) is
   // ammo from mistakes; Thick Hide's (right) makes them cheap and lucky. Two
-  // galleries cross between the tunnels, and both end in a deep den.
-  Badger: {
+  // bridges cross between the paths, and both end in a deep bamboo hollow.
+  Panda: {
     roots: [[1, 0], [5, 0]],
     nodes: {
       '0-2': ['Snarl', 'lorc/bestial-fangs', 'Sets deal +2 damage; releasing Grudge bites the foe for +10 more.', { modifiers: { setDamage: 2 }, rules: [on(T.grudgeRelease, [E.damage(10)], undefined, 'Snarl!')] }, 1, [1, 1]],
@@ -307,7 +308,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '0-8': ['Rage Slam', 'lorc/bright-explosion', 'Releasing Grudge deals +8/stack + 2 blasts; every 4th Set deals +6.', { rules: [on(T.grudgeRelease, [{ do: 'damage', amount: 8, per: 'grudgeReleased' }, E.explode(A.random(2))], undefined, 'Rage Slam!'), on(T.nth(4), [E.damage(6)], undefined, 'Slam!')] }, 4, [1, 6]],
       '0-9': ['Payback', 'lorc/crossed-swords', 'First mistake between Sets deals 8 damage and makes your next Set ×1.3.', rule(T.mistake, [E.times(1.3), E.damage(8)], [C.firstMistakeSinceSet], 'Payback!'), 4, [2, 7]],
       '0-10': [
-        'Badger Rampage',
+        'Panda Rampage',
         'lorc/wolverine-claws',
         'Hold 3 more grudges; Grudge release hits +12, blasts 2×2, and charges ×1.3.',
         { modifiers: { passiveTuning: { 'grudge.max': 3 } }, rules: [on(T.grudgeRelease, [E.explode(A.block(2, 2)), E.times(1.3), E.damage(12)], undefined, 'Rampage!')] },
@@ -316,11 +317,11 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ],
       '0-5': ['Lucky Miss', 'lorc/clover', 'First mistake between Sets has a 50% chance to give a grace.', rule(T.mistake, [E.grace(1)], [C.firstMistakeSinceSet, C.chance(50)]), 2, [2, 4]],
       '1-6': ['Wild Guess', 'lorc/lightning-helix', 'First mistake between Sets has a 50% chance to double your next trigger.', rule(T.mistake, [E.doubleNext], [C.firstMistakeSinceSet, C.chance(50)]), 3, [4, 4]],
-      '1-1': ['Burrow', 'lorc/clover', 'Start every wave with +2 graces and +3 damage on every Set.', { modifiers: { setDamage: 3 }, rules: [on(T.waveStart, [E.grace(2)])] }, 1, [5, 1]],
+      '1-1': ['Bamboo Stance', 'lorc/clover', 'Start every wave with +2 graces and +3 damage on every Set.', { modifiers: { setDamage: 3 }, rules: [on(T.waveStart, [E.grace(2)])] }, 1, [5, 1]],
       '1-3': ['Hunker Down', 'lorc/checked-shield', 'Losing a heart gives a grace and explodes 2 random cards.', rule(T.hurt, [E.grace(1), E.explode(A.random(2))], undefined, 'Hunker!'), 2, [5, 2]],
       '1-2': ['Scavenger', 'lorc/crown-coin', 'First mistake between Sets drops 2 coins.', rule(T.mistake, [E.coins(2)], [C.firstMistakeSinceSet]), 2, [4, 2]],
       '1-4': ['Thicker Hide', 'lorc/turtle-shell', '1 more mistake each wave costs no heart.', tune('thickHide.perWave', 1), 2, [6, 3]],
-      '1-5': ['Lucky Dig', 'lorc/cycle', 'Every 3rd Set grants a grace (50%) and every grace gained deals 10 damage.', { rules: [on(T.nth(3), [E.grace(1)], [C.chance(50)]), on(T.weapon('grace'), [E.damage(10)])] }, 3, [6, 4]],
+      '1-5': ['Lucky Tumble', 'lorc/cycle', 'Every 3rd Set grants a grace (50%) and every grace gained deals 10 damage.', { rules: [on(T.nth(3), [E.grace(1)], [C.chance(50)]), on(T.weapon('grace'), [E.damage(10)])] }, 3, [6, 4]],
       '1-7': ['Armored Hide', 'lorc/turtle', '1 more mistake each wave costs no heart.', tune('thickHide.perWave', 1), 3, [5, 5]],
       '1-8': ['Grace Strike', 'lorc/angel-outfit', 'Every grace save deals 10 shockwave damage and grants 1 mistake shield.', rule(T.graceUsed, [E.damage(10), E.shield(1)], undefined, 'Saved!'), 4, [5, 6]],
       '1-9': [
@@ -334,15 +335,15 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-10': ['Jackpot', 'delapouite/coins-pile', 'Releasing Grudge scoops a free Set + 4 coins; every 5th Set scoops 1.', { rules: [on(T.grudgeRelease, [E.autoSet, E.coins(4)], undefined, 'Jackpot!'), on(T.nth(5), [E.autoSet], undefined, 'Jackpot!')] }, 5, [5, 8]],
       'x-1': [
         'Grudge Match',
-        'caro-asercion/badger',
+        'delapouite/panda',
         'Hold 1 more grudge, and 1 more mistake each wave costs no heart.',
         { modifiers: { passiveTuning: { 'grudge.max': 1, 'thickHide.perWave': 1 } } },
         3,
         [3, 4],
       ],
       'x-2': ['Bite Back', 'lorc/wolverine-claws', 'Grace save or hurt deals +8, charges ×1.3 next Set, and hurt heals 1 (40%).', { rules: [on(T.graceUsed, [E.times(1.3), E.damage(8)], undefined, 'Bite back!'), on(T.hurt, [E.times(1.3), E.damage(8)], undefined, 'Bite back!'), on(T.hurt, [E.heal(1)], [C.chance(40)])] }, 4, [3, 6]],
-      'cap-1': ['Honey Badger', 'lorc/shining-heart', 'Releasing Grudge heals 1 + shield; every 4th Set heals 1 and deals +6.', { rules: [on(T.grudgeRelease, [E.heal(1), E.shield(1)], undefined, 'Tough!'), on(T.nth(4), [E.heal(1), E.damage(6)], undefined, 'Tough!')] }, 5, [3, 8]],
-      'cap-2': ['Deep Sett', 'lorc/stone-block', 'Releasing Grudge caves in a 3×2 block of cards.', rule(T.grudgeRelease, [E.explode(A.block(3, 2))], undefined, 'Sett!'), 6, [3, 9], 'sealed'],
+      'cap-1': ['Iron Panda', 'lorc/shining-heart', 'Releasing Grudge heals 1 + shield; every 4th Set heals 1 and deals +6.', { rules: [on(T.grudgeRelease, [E.heal(1), E.shield(1)], undefined, 'Tough!'), on(T.nth(4), [E.heal(1), E.damage(6)], undefined, 'Tough!')] }, 5, [3, 8]],
+      'cap-2': ['Bamboo Crash', 'lorc/stone-block', 'Releasing Grudge crashes a 3×2 block of cards.', rule(T.grudgeRelease, [E.explode(A.block(3, 2))], undefined, 'Crash!'), 6, [3, 9], 'sealed'],
     },
     paths: [
       ['P1', '0-2', '0-1', '0-3', '0-4', '0-6', '0-8', '0-9', '0-10'],
@@ -481,32 +482,32 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Pelican: two waves braided together. Big Scoop's strand (free Sets)
+  // Axolotl: two pond ripples braided together. Big Scoop's strand (free Sets)
   // starts top left, Keen Eye's (hints) top right; they swap sides at the
   // Riptide crossing, curl back and meet again at High Tide, with the sealed
   // Tidal Wave breaking below.
-  Pelican: {
+  Axolotl: {
     roots: [[1, 0], [5, 0]],
     nodes: {
       '0-2': ['Full Belly', 'lorc/shining-heart', 'Sets at full hearts deal +4, and the first Set of each wave heals 1 heart.', { modifiers: { conditionalDamage: [{ when: [C.heartsFull], amount: 4 }] }, rules: [on(T.firstSetOfWave, [E.heal(1)])] }, 1, [0, 1]],
-      '0-1': ['Deep Pouch', 'delapouite/eating-pelican', 'Big Scoop comes 1 Set sooner.', tune('scoop.every', -1), 2, [0, 2]],
+      '0-1': ['Big Drift', 'caro-asercion/axolotl', 'Big Scoop comes 1 Set sooner.', tune('scoop.every', -1), 2, [0, 2]],
       '0-3': ['Tide Pool', 'lorc/echo-ripples', 'The first Set of each wave scoops a bonus Set.', rule(T.firstSetOfWave, [E.autoSet]), 2, [1, 2]],
       '0-5': ['Splash', 'lorc/crown-coin', 'Every 4th Set turns 2 cards to Gold and has a 50% chance to heal 1.', { rules: [on(T.nth(4), [E.convert('gold', 2)], undefined, 'Splash!'), on(T.nth(4), [E.heal(1)], [C.chance(50)])] }, 2, [1, 3]],
       '0-6': ['Gulp', 'lorc/hourglass', 'Every 6th Set clears all traps and scoops a free Set.', rule(T.nth(6), [E.cleanse, E.autoSet], undefined, 'Gulp!'), 3, [2, 4]],
-      '0-4': ['Bigger Bill', 'lorc/feather', 'Big Scoop comes 1 Set sooner.', tune('scoop.every', -1), 3, [4, 6]],
-      '0-7': ["Fisherman's Luck", 'lorc/rainbow-star', 'Rainbow Strikes scoop a bonus Set.', rule(T.rainbow, [E.autoSet]), 3, [5, 7]],
-      '0-9': ['Pelican Dive', 'lorc/hawk-emblem', '3 Sets within 8s scoop a 4th for free and deal 4 damage.', rule(T.within(3, 8000), [E.autoSet, E.damage(4)], undefined, 'Dive!'), 4, [6, 8]],
+      '0-4': ['Wide Net', 'lorc/feather', 'Big Scoop comes 1 Set sooner.', tune('scoop.every', -1), 3, [4, 6]],
+      '0-7': ['Pond Luck', 'lorc/rainbow-star', 'Rainbow Strikes scoop a bonus Set.', rule(T.rainbow, [E.autoSet]), 3, [5, 7]],
+      '0-9': ['Axolotl Dive', 'lorc/hawk-emblem', '3 Sets within 8s scoop a 4th for free and deal 4 damage.', rule(T.within(3, 8000), [E.autoSet, E.damage(4)], undefined, 'Dive!'), 4, [6, 8]],
       '0-8': ['Feeding Frenzy', 'lorc/crystal-shine', 'Every evolution starts by scooping 2 free Sets.', rule(T.evolutionStart, [E.autoSet, E.autoSet], undefined, 'Frenzy!'), 4, [5, 9]],
-      '0-10': ['Bottomless Pouch', 'lorc/gems', 'Big Scoop Sets trigger every weapon you hold once.', tune('scoop.weaponTriggers', 1), 5, [4, 10]],
-      '1-2': ['Sea Breeze', 'lorc/light-bulb', 'Start every wave with a free hint.', rule(T.waveStart, [E.hint(1)]), 1, [6, 1]],
+      '0-10': ['Bottomless Pond', 'lorc/gems', 'Big Scoop Sets trigger every weapon you hold once.', tune('scoop.weaponTriggers', 1), 5, [4, 10]],
+      '1-2': ['Gentle Ripple', 'lorc/light-bulb', 'Start every wave with a free hint.', rule(T.waveStart, [E.hint(1)]), 1, [6, 1]],
       '1-1': ['Sharp Eye', 'lorc/sheikah-eye', 'Keen Eye glows 2s sooner.', tune('keenEye.ms', -2000), 2, [6, 2]],
       '1-3': ['Spotter', 'lorc/archery-target', 'Every hint you use deals 4 damage and grants a grace.', rule(T.hintUsed, [E.damage(4), E.grace(1)]), 2, [5, 2]],
       '1-5': ['Lighthouse', 'lorc/stopwatch', 'Every hint you use adds +2s to the clock.', rule(T.hintUsed, [E.time(2)]), 2, [5, 3]],
       '1-6': ['Calm Waters', 'lorc/heart-bottle', 'Losing a heart gives a hint and has a 35% chance to heal 1 heart back.', { rules: [on(T.hurt, [E.hint(1)]), on(T.hurt, [E.heal(1)], [C.chance(35)], 'Calm!')] }, 3, [4, 4]],
-      '1-4': ['Eagle Eye', 'lorc/third-eye', 'Keen Eye glows 2s sooner.', tune('keenEye.ms', -2000), 3, [2, 6]],
+      '1-4': ['Gill Sense', 'lorc/third-eye', 'Keen Eye glows 2s sooner.', tune('keenEye.ms', -2000), 3, [2, 6]],
       '1-7': ['Hint Hoard', 'lorc/floating-crystal', 'Every 3rd Set gives you a hint.', rule(T.nth(3), [E.hint(1)]), 3, [1, 7]],
       '1-8': ['Beacon', 'lorc/light-bulb', 'Using a hint has a 50% chance to scoop a free Set and drop 3 coins.', rule(T.hintUsed, [E.autoSet, E.coins(3)], [C.chance(50)], 'Beacon!'), 4, [0, 8]],
-      '1-9': ['Clear Skies', 'lorc/mirror-mirror', 'Every hint you use has a 1-in-3 chance to simplify the board for 8s.', rule(T.hintUsed, [E.simplify(8000)], [C.chance(33)], 'Clear!'), 4, [1, 9]],
+      '1-9': ['Clear Waters', 'lorc/mirror-mirror', 'Every hint you use has a 1-in-3 chance to simplify the board for 8s.', rule(T.hintUsed, [E.simplify(8000)], [C.chance(33)], 'Clear!'), 4, [1, 9]],
       '1-10': ['All-Seeing', 'lorc/brainstorm', 'Every hint you use deals 10 damage and makes your next Set deal ×1.3.', rule(T.hintUsed, [E.times(1.3), E.damage(10)], undefined, 'Seen it!'), 5, [2, 10]],
       'x-1': [
         'Riptide',
@@ -583,23 +584,29 @@ export const SKILL_NODES: SkillNode[] = (Object.keys(TREES) as CharacterName[]).
 
 const BY_ID = new Map(SKILL_NODES.map(n => [n.id, n]));
 
-/** A fighter's nodes, in authoring order. */
-export const skillTreeOf = (fighter: CharacterName): SkillNode[] => SKILL_NODES.filter(n => n.fighter === fighter);
+/** A fighter's nodes, in authoring order (accepts legacy fighter names gracefully). */
+export const skillTreeOf = (fighter: CharacterName | string): SkillNode[] => {
+  const canonical = normalizeFighterName(fighter);
+  return SKILL_NODES.filter(n => n.fighter === canonical);
+};
 
-export const getSkillNode = (id: string): SkillNode | undefined => BY_ID.get(id);
+export const getSkillNode = (id: string): SkillNode | undefined =>
+  BY_ID.get(id) ?? BY_ID.get(migrateSkillNodeId(id));
 
 /** Maximum active stars a fighter can equip at once (capped at 65% of TREE_BUDGET). */
 export const fighterActiveStarCap = (earnedStars: number): number => Math.min(earnedStars, ACTIVE_TREE_CAP);
 
 /** If `nodeId` is mutually exclusive with an already-owned node, returns that conflicting node. */
 export const exclusiveConflictFor = (ownedNodeIds: readonly string[], nodeId: string): SkillNode | undefined => {
-  const node = BY_ID.get(nodeId);
+  const node = getSkillNode(nodeId);
   if (!node?.exclusiveWith) return undefined;
-  return ownedNodeIds.includes(node.exclusiveWith) ? BY_ID.get(node.exclusiveWith) : undefined;
+  const canonicalOwned = ownedNodeIds.map(migrateSkillNodeId);
+  return canonicalOwned.includes(node.exclusiveWith) ? BY_ID.get(node.exclusiveWith) : undefined;
 };
 
 /** Where a fighter's two passive roots sit on its tree map (same order as `passives`). */
 export const skillTreeRoots = (fighter: CharacterName): { passive: PassiveId; pos: TreePos }[] => {
-  const passives = FIGHTERS.find(f => f.name === fighter)!.passives;
-  return TREES[fighter].roots.map(([col, row], i) => ({ passive: passives[i], pos: { col, row } }));
+  const canonical = normalizeFighterName(fighter) as CharacterName;
+  const passives = FIGHTERS.find(f => f.name === canonical)!.passives;
+  return TREES[canonical].roots.map(([col, row], i) => ({ passive: passives[i], pos: { col, row } }));
 };

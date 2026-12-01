@@ -5,6 +5,7 @@
  * whole weapon loadout.
  */
 import type { CharacterName } from '@/types';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import type { FighterDef } from '../types';
 
 /**
@@ -20,10 +21,10 @@ export const ORANGE_TABBY_BASELINE = {
 
 /** Friendly playstyle callout badges for the Friend Rescue modal picker ([GP-14]). */
 export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, string>>> = {
-  Pelican: 'Relaxed & Helpful',
+  Axolotl: 'Relaxed & Helpful',
   Corgi: 'Board Master',
   'Sly Fox': 'Speed Combo',
-  Badger: 'Bold Gambler',
+  Panda: 'Bold Gambler',
   'Emperor Penguin': 'Deliberate Sniper',
 };
 
@@ -43,10 +44,10 @@ export const FIGHTERS: FighterDef[] = [
     passives: ['combo', 'hot_streak'],
   },
   {
-    name: 'Badger',
-    icon: 'caro-asercion/badger',
+    name: 'Panda',
+    icon: 'delapouite/panda',
     signature: 'fighter_grace',
-    blurb: 'Gambler: guess boldly. Every mistake is ammo, and the first one each wave is free.',
+    blurb: 'Bold gambler: plush, unbothered tank. Every mistake turns into grudge ammo, and the first miss each wave is free.',
     passives: ['grudge', 'thick_hide'],
   },
   {
@@ -64,10 +65,10 @@ export const FIGHTERS: FighterDef[] = [
     passives: ['zoomies', 'fetch'],
   },
   {
-    name: 'Pelican',
-    icon: 'delapouite/eating-pelican',
+    name: 'Axolotl',
+    icon: 'caro-asercion/axolotl',
     signature: 'fighter_oracle',
-    blurb: 'Laid-back: free Sets, free glows. The board does half the work for you.',
+    blurb: 'Dreamy helper: scoops free Sets and softly glows the board. Half the puzzle floats right to you.',
     passives: ['big_scoop', 'keen_eye'],
   },
 ];
@@ -75,7 +76,8 @@ export const FIGHTERS: FighterDef[] = [
 export const STARTING_FIGHTERS: CharacterName[] = ['Orange Tabby'];
 
 export const getFighter = (name: string): FighterDef => {
-  const f = FIGHTERS.find(x => x.name === name);
+  const canonical = normalizeFighterName(name);
+  const f = FIGHTERS.find(x => x.name === canonical);
   if (!f) throw new Error(`Unknown fighter ${name}`);
   return f;
 };
