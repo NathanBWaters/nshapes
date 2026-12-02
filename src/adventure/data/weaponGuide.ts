@@ -55,15 +55,15 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'rally-horn': { kind: 'rhythm', tip: 'Triggers automatically on your first Set each wave and every 4th Set! Triggering Rally with an all-Bolt Set permanently adds +8 Rally damage for the fight — save big multipliers for those beats.' },
   pinata: {
     kind: 'hunt',
-    tip: 'Marks a Sticky Piñata card at the start of every round and on Sets! Match it once to crack it, then match it again — or shatter it with a Board Wipe — to burst it open for big multiplied damage.',
-    look: { icon: 'delapouite/pinata', color: '#BE185D', text: 'A pink piñata icon with its bonus damage in the bottom-left corner of a card, plus two dots at the top until you match it once.' },
+    tip: 'Puts a Sticky Piñata Mark on a card at wave start and on Sets! Piñatas count as both Marked and Sticky — match twice (or shatter with a Board Wipe) to burst open for big multiplied damage.',
+    look: { icon: 'delapouite/pinata', color: '#DC2626', text: 'A crimson Piñata Mark chip with its bonus damage, plus a Sticky dashed rim and boot badge until cracked.' },
     events: ['pinata', 'pinata_break'],
   },
   'amplifier-coil': { kind: 'luck', tip: 'Fires automatically to shock the enemy and double whatever weapon triggers next, so pair it beside your heaviest triggers.', events: ['doubled', 'double_ready'] },
 
   // ── Tricks ────────────────────────────────────────────────────────────────
-  magnet: { kind: 'hunt', tip: 'Before each Set, find the marked card and look for a Set through it. The mark moves after you use it.', look: { icon: 'lorc/magnet', color: '#DC2626', text: 'A red magnet in the corner of one card.' }, calls: ['Magnet'] },
-  'bounty-poster': { kind: 'hunt', tip: 'Read the WANTED chip, then favor Sets full of that value. A Set of three wanted cards pays three times.', look: { text: 'The WANTED chip above the board names the value and how many are left.' }, calls: ['Bounty'] },
+  magnet: { kind: 'hunt', tip: 'Always puts a Magnet Mark on one card; the Mark moves after you match it. Magnet, Wanted cards, Piñatas, Chests, Hot Potatoes, and lifted Curses all count as Marks for Mark synergies.', look: { icon: 'lorc/magnet', color: '#DC2626', text: 'A crimson Magnet Mark chip in the corner of one card.' }, calls: ['Magnet'] },
+  'bounty-poster': { kind: 'hunt', tip: 'Marks every card matching the Wanted feature — a Set of three Wanted Marks pays three times, and every Wanted card triggers Mark synergies (like Marked Column, Bounty Atlas, and Resonance Wave).', look: { icon: 'delapouite/wanted-reward', color: '#DC2626', text: 'A crimson Wanted Mark chip on matching cards, plus the WANTED chip above the board showing how many remain.' }, calls: ['Bounty'] },
   'mirror-shard': { kind: 'hunt', tip: 'After a Set, look at the highlighted spots it just refilled: your next Set should use one of them.', calls: ['Mirror'] },
   'odd-one-out': { kind: 'hunt', tip: 'Look for three cards that are nearly identical, with just one thing different.', calls: ['Odd one out'] },
   'collectors-album': { kind: 'hunt', tip: 'Every page you stamp hits for bonus base damage, and finishing the final page unleashes a huge payout and a Holo card — save the last stamp for a Rainbow or Surge.', look: { text: 'The album chip above the board shows which pages are filled.' }, calls: ['Album'] },
@@ -74,18 +74,18 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   understudy: { kind: 'always', tip: 'Put it directly to the right of your best weapon to copy its stats and rules at the higher of both levels. Does nothing in the first slot.' },
 
   // ── Board gambles ─────────────────────────────────────────────────────────
-  'cursed-idol': { kind: 'gamble', tip: 'A cursed card is out of play for 10 seconds. Once lifted, it turns into a boosted reward card — build your biggest Set around it for heavy base damage and a multiplier.', look: { icon: 'lorc/cursed-star', color: '#7E22CE', text: 'A purple wash and star: cursed. A gold star: the boosted reward.' }, calls: ['Curse'] },
-  'chain-gang': { kind: 'gamble', tip: 'The two chained cards are always part of a real Set. Find the third card. Matching only one of them wastes it.', look: { icon: 'lorc/crossed-chains', color: '#475569', text: 'Chains in the corner of two cards.' }, calls: ['Chain Gang'] },
+  'cursed-idol': { kind: 'gamble', tip: 'A cursed card is locked for 10 seconds. Once lifted, it turns into a Marked reward card (triggering all Mark synergies) — build your biggest Set around it for heavy base damage and a multiplier.', look: { icon: 'lorc/cursed-star', color: '#DC2626', text: 'A purple wash and star while locked; once lifted, a crimson ×2 Mark chip.' }, calls: ['Curse'] },
+  'chain-gang': { kind: 'gamble', tip: 'The two chained cards are always part of a real Set. Find the third card. Matching only one of them leaves it Sticky on the board.', look: { icon: 'lorc/crossed-chains', color: '#475569', text: 'Chains in the corner of two cards.' }, calls: ['Chain Gang'] },
   'thorn-bush': { kind: 'gamble', tip: 'A thorn card is on a timer. Drop what you are doing and clear it: the bonus is good and the penalty is a heart.', look: { icon: 'lorc/thorny-vine', color: '#15803D', text: 'A green vine in the corner of a card.' }, calls: ['Thorns'] },
   rust: { kind: 'gamble', tip: 'Old cards get weaker, then the oldest one turns golden. Leave one card alone on purpose and cash it in.', look: { icon: 'delapouite/rusty-sword', color: '#B45309', text: 'A rusty sword with how much damage the card has lost.' } },
-  'tar-pit': { kind: 'gamble', tip: 'Cards in the Sticky row need two matches (or a Board Wipe) to clear, and every Set touching the row pays bonus damage. Keep working that row.', look: { icon: 'delapouite/sticky-boot', color: '#1F2937', text: 'A boot in the corner, with the matches the card still needs.' }, calls: ['Tar Pit'] },
+  'tar-pit': { kind: 'gamble', tip: 'Cards in the Sticky row take two matches (or a Board Wipe) to clear — blasts and lasers chip them down by 1 hit too. Every Set touching the Sticky row pays bonus damage.', look: { icon: 'delapouite/sticky-boot', color: '#1F2937', text: 'A Sticky dashed rim and boot badge showing how many hits the card still needs.' }, calls: ['Tar Pit'] },
   decoy: { kind: 'gamble', tip: 'A secret game: nothing marks a decoy. If two cards look almost the same, one may be a decoy. Match them together.', calls: ['Decoy'] },
   'long-fuse': { kind: 'gamble', tip: 'Wait for the fuse to turn red (its last 5 seconds), then match it. Too early pays nothing, too late leaves a dud.', look: { icon: 'delapouite/time-dynamite', color: '#DC2626', text: 'Dynamite in the corner: grey while it waits, red when it is time.' }, calls: ['Short fuse'] },
   'ice-block': { kind: 'gamble', tip: 'You cannot use the frozen card, so plan around it. After 7 of your Sets it thaws as a Holo card: match it for one of the biggest single bonuses in the game.', look: { icon: 'lorc/ice-cube', color: '#0284C7', text: 'A blue wash and an ice cube with the Sets left until it thaws.' } },
-  'greedy-chest': { kind: 'gamble', tip: 'Starts modest, then climbs fast every Set you pass it by. Let it fatten up for a huge cash-in, but open it before a risky guess resets it to the floor.', look: { icon: 'delapouite/mimic-chest', color: '#B45309', text: 'A chest with the damage inside it right now.' }, calls: ['Greedy Chest'] },
-  'hot-potato': { kind: 'gamble', tip: 'Match the hot card for a bonus. While it is out, mistakes cost double, so do not guess.', look: { icon: 'delapouite/potato', color: '#EA580C', text: 'An orange potato in the corner. It jumps to a neighbor every 10 seconds.' }, calls: ['Hot Potato'] },
+  'greedy-chest': { kind: 'gamble', tip: 'Puts a Chest Mark on one card that climbs every Set you pass it by — counts as a Mark for all Mark synergies. Let it fatten up for a huge cash-in, but open it before a mistake resets it.', look: { icon: 'delapouite/mimic-chest', color: '#DC2626', text: 'A crimson Chest Mark chip showing the bonus damage stored inside right now.' }, calls: ['Greedy Chest'] },
+  'hot-potato': { kind: 'gamble', tip: 'Puts a Hot Potato Mark on one card — counts as a Mark for all Mark synergies and ignites a card when matched. While it is out, mistakes cost +1 extra heart, so do not guess.', look: { icon: 'delapouite/potato', color: '#DC2626', text: 'A crimson Hot Potato Mark chip in the corner; it jumps to a neighbor every 10 seconds.' }, calls: ['Hot Potato'] },
   'twin-seed': { kind: 'gamble', tip: 'Twins can never be in the same Set. Match either one and the other pops for free damage.', look: { icon: 'delapouite/gemini', color: '#7C3AED', text: 'The twins sign in the corner of two identical cards.' }, calls: ['Twin'] },
-  'fog-lantern': { kind: 'gamble', tip: 'A face-down card shrinks your board for 8 seconds. Remember where it is: it flips up as a Charged card (and Holo at Lv 3+) for big base damage.', look: { icon: 'lorc/lantern-flame', color: '#B45309', text: 'A lantern on the back of a face-down card.' }, calls: ['The fog lifts'] },
+  'fog-lantern': { kind: 'gamble', tip: 'A face-down card shrinks your board for 8 seconds. Remember where it is: it flips up as a Power Card (and Holo at Lv 3+) for big base damage.', look: { icon: 'lorc/lantern-flame', color: '#B45309', text: 'A lantern on the back of a face-down card.' }, calls: ['The fog lifts'] },
 
   // ── Board ─────────────────────────────────────────────────────────────────
   'field-stone': { kind: 'always', tip: 'More cards on the board from the first second means more Sets to spot, bigger lasers, and stronger big-board builds.' },
@@ -117,14 +117,14 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Time & evolutions ─────────────────────────────────────────────────────
   'chrono-shard': { kind: 'always', tip: 'Adds extra seconds on the clock and slows time down right from the start. Does nothing on levels that count moves instead.' },
   'time-drop': { kind: 'luck', tip: 'Each drop adds seconds. A fight can gain at most as much time as it started with.', events: ['time_gain'] },
-  'temporal-rift': { kind: 'luck', tip: 'Time gains can echo a free Set. Best beside another time weapon.' },
+  'temporal-rift': { kind: 'luck', tip: 'Time gains can trigger an Echo Set with full on-match effects. Best beside another time weapon.' },
   'catalyst-prism': { kind: 'hunt', tip: 'All-different Sets (every shape, color, and number different) deal heavy base damage, turn a card Holo, and extend active evolutions.', calls: ['Prism', 'Prism Shine'] },
   'encore-mask': { kind: 'reaction', tip: 'Extends every equipped weapon’s evolutions, adds flat base damage while evolved, and ends each evolution with an Encore blast, an opening replay, and a ×1.3 next Set.', calls: ['Curtain Call', 'Encore'] },
 
   // ── Echoes & links ────────────────────────────────────────────────────────
-  'echo-stone': { kind: 'luck', tip: 'An Echo is a free auto-matched Set that triggers every on-match weapon, evolution, and scaling rule as if you matched it yourself.', events: ['echo'] },
-  'chain-reaction': { kind: 'luck', tip: 'Echoes can come in pairs. Best beside another echo weapon.' },
-  'cascade-core': { kind: 'luck', tip: 'Echoes can start fires. Best beside another echo weapon.', look: FIRE },
+  'echo-stone': { kind: 'luck', tip: 'An Echo Set is any auto-matched Set — it triggers every on-match weapon, evolution, and scaling rule just like a manual Set.', events: ['echo'] },
+  'chain-reaction': { kind: 'luck', tip: 'Echo Sets can chain in pairs. Best beside another Echo weapon or Axolotl.' },
+  'cascade-core': { kind: 'luck', tip: 'Every Echo Set (including Axolotl’s Big Scoop) can ignite a card. Best beside another Echo weapon.', look: FIRE },
   connector: { kind: 'luck', tip: 'Active Weaver: links matched spots so blasts, burns, and lasers clear both, and preserves your web between waves at Lv 3+.', look: LINK, events: ['link', 'link_burst'] },
   'web-weaver': { kind: 'always', tip: 'Opening Web: starts every wave pre-wired with links for immediate turn-one chain bursts.', look: LINK },
   'neural-network': { kind: 'luck', tip: 'Branching Mesh: every new link can fork into a chain of linked cards for exponential board clears.', look: LINK },

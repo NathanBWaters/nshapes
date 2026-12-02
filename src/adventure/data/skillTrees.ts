@@ -145,7 +145,7 @@ const C = {
   firstMistakeSinceSet: { kind: 'firstMistakeSinceSet' } as Condition,
   /** True while the clock & foe are frozen (Deep Freeze / Aurora / Icicle) */
   frozen: { kind: 'frozen' } as Condition,
-  /** Restricts rule to manual player Sets (ignores Echo / Scooped Sets) */
+  /** Restricts rule to manual player Sets (ignores Echo Sets) */
   manualOnly: { kind: 'manualSetOnly' } as Condition,
   /** Matched quickly after the prior Set */
   fastSet: (ms: number): Condition => ({ kind: 'timeSinceLastSetAtMost', ms }),
@@ -347,7 +347,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-3': ['Prism Dash', 'lorc/rainbow-star', 'Rainbow Strikes add 1 Combo step and grant 1 grace.', rule(T.rainbow, [E.combo(1), E.grace(1)]), 1, [5, 1]],
       '1-2': ['Blaze', 'lorc/campfire', 'At Combo 4+, every Set ignites a card.', rule(T.set, [E.ignite(1)], [C.combo(4)]), 2, [4, 2]],
       '1-4': ['Scorcher', 'lorc/fireball', "Hot Streak's multiplier +0.10×, and Sets at Combo 2+ deal +4.", { modifiers: { passiveTuning: { 'hotStreak.multiplier': 0.1 }, conditionalDamage: [{ when: [C.combo(2)], amount: 4 }] } }, 3, [5, 3]],
-      '1-6': ['Echo Step', 'lorc/echo-ripples', 'Every echo adds a Combo step.', rule(T.weapon('echo'), [E.combo(1)]), 2, [6, 4]],
+      '1-6': ['Echo Step', 'lorc/echo-ripples', 'Every Echo Set adds a Combo step.', rule(T.weapon('echo'), [E.combo(1)]), 2, [6, 4]],
       '1-5': ['Overdrive', 'lorc/lightning-helix', '3 Sets within 4s: your next weapon trigger fires twice.', rule(T.within(3, 4000), [E.doubleNext], undefined, 'Overdrive!'), 3, [4, 4]],
       '1-9': ['Afterburn', 'lorc/bright-explosion', 'Every explosion has a 50% chance to add a Combo step.', rule(T.weapon('explosion'), [E.combo(1)], [C.chance(50)]), 3, [5, 5]],
       '1-8': ['Flash Fire', 'lorc/fire-ring', 'At Combo 5+, Sets have a 50% chance to double your next trigger.', rule(T.set, [E.doubleNext], [C.combo(5), C.chance(50)]), 4, [6, 6]],
@@ -426,7 +426,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         4,
         [4, 7],
       ],
-      '1-10': ['Jackpot', 'delapouite/coins-pile', 'Releasing Grudge scoops a free Set + 4 coins; every 5th Set scoops 1.', { rules: [on(T.grudgeRelease, [E.autoSet, E.coins(4)], undefined, 'Jackpot!'), on(T.nth(5), [E.autoSet], undefined, 'Jackpot!')] }, 5, [5, 8]],
+      '1-10': ['Jackpot', 'delapouite/coins-pile', 'Releasing Grudge triggers an Echo Set + 4 coins; every 5th Set triggers an Echo Set.', { rules: [on(T.grudgeRelease, [E.autoSet, E.coins(4)], undefined, 'Jackpot!'), on(T.nth(5), [E.autoSet], undefined, 'Jackpot!')] }, 5, [5, 8]],
       'x-1': [
         'Grudge Match',
         'delapouite/panda',
@@ -483,7 +483,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         4,
         [3, 2],
       ],
-      '0-10': ['Absolute Zero', 'delapouite/penguin', 'Patience Sets have a 50% chance to make a free Set for you.', rule(T.set, [E.autoSet], [C.patient, C.chance(50)], 'Absolute Zero!'), 6, [3, 1]],
+      '0-10': ['Absolute Zero', 'delapouite/penguin', 'Patience Sets have a 50% chance to trigger an Echo Set.', rule(T.set, [E.autoSet], [C.patient, C.chance(50)], 'Absolute Zero!'), 6, [3, 1]],
       '0-9': ['Avalanche', 'lorc/crossed-swords', 'Patience Sets have a 60% chance to hit +10 and make your next Set ×1.3.', rule(T.set, [E.times(1.3), E.damage(10)], [C.patient, C.chance(60)], 'Avalanche!'), 5, [2, 1]],
       '1-10': ['Glacier Calving', 'lorc/diamond-hard', 'Rainbows gain +0.10× mult, +4 base damage, and empower board (+1).', { modifiers: { rainbowMultiplierBonus: 0.1, conditionalDamage: [{ when: [C.rainbowSet], amount: 4 }] }, rules: [on(T.rainbow, [E.empower(1)], undefined, 'Calving!')] }, 5, [4, 1]],
       '1-7': ['Ice Mirror', 'lorc/mirror-mirror', 'Rainbow Strikes make your next weapon trigger fire twice.', rule(T.rainbow, [E.doubleNext]), 3, [3, 6]],
@@ -546,7 +546,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         [2, 5],
       ],
       'cap-1': ['Frisbee Frenzy', 'lorc/cracked-ball-dunk', '3 Sets within 5s: deal 8 damage and turn 1 card into a power card.', rule(T.within(3, 5000), [E.damage(8), E.convert('power', 1)], undefined, 'Frisbee!'), 5, [4, 5]],
-      'cap-2': ['Best Friend', 'lorc/shining-heart', 'Every 5th manual Set: Corgi makes a free Set and deals 6 bonus damage.', { rules: [{ trigger: T.manualSet, effects: [E.autoSet, E.damage(6)], everyNth: 5, callout: 'Best Friend!' }] }, 6, [3, 6], 'sealed'],
+      'cap-2': ['Best Friend', 'lorc/shining-heart', 'Every 5th manual Set: Corgi triggers an Echo Set and deals 6 bonus damage.', { rules: [{ trigger: T.manualSet, effects: [E.autoSet, E.damage(6)], everyNth: 5, callout: 'Best Friend!' }] }, 6, [3, 6], 'sealed'],
       '1-7': ['Jackpot Pup', 'lorc/lightning-helix', 'Matching a power or gold card makes your next weapon trigger fire twice.', rule(T.bonusCard, [E.doubleNext]), 3, [3, 7]],
       '1-1': ['Treat', 'lorc/shining-heart', 'Matching a bonus card heals 1 (75%); first Set each wave heals 1.', { rules: [on(T.bonusCard, [E.heal(1)], [C.chance(75)]), on(T.firstSetOfWave, [E.heal(1)])] }, 1, [2, 8]],
       '1-3': ['Shiny!', 'lorc/stopwatch', 'Matching a bonus card adds +1s to the clock (up to +15s/fight).', { rules: [{ trigger: T.bonusCard, effects: [E.time(1)], maxPerFight: 15 }] }, 2, [1, 7]],
@@ -576,7 +576,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Axolotl: two pond ripples braided together. Big Scoop's strand (free Sets)
+  // Axolotl: two pond ripples braided together. Big Scoop's strand (Echo Sets)
   // starts top left, Keen Eye's (hints) top right; they swap sides at the
   // Riptide crossing, curl back and meet again at High Tide, with the sealed
   // Tidal Wave breaking below.
@@ -585,14 +585,14 @@ const TREES: Record<CharacterName, TreeSpec> = {
     nodes: {
       '0-2': ['Full Belly', 'lorc/shining-heart', 'Sets at full hearts deal +4, and the first Set of each wave heals 1 heart.', { modifiers: { conditionalDamage: [{ when: [C.heartsFull], amount: 4 }] }, rules: [on(T.firstSetOfWave, [E.heal(1)])] }, 1, [0, 1]],
       '0-1': ['Big Drift', 'caro-asercion/axolotl', 'Big Scoop comes 1 Set sooner.', tune('scoop.every', -1), 2, [0, 2]],
-      '0-3': ['Tide Pool', 'lorc/echo-ripples', 'The first Set of each wave scoops a bonus Set.', rule(T.firstSetOfWave, [E.autoSet]), 2, [1, 2]],
+      '0-3': ['Tide Pool', 'lorc/echo-ripples', 'The first Set of each wave triggers an Echo Set.', rule(T.firstSetOfWave, [E.autoSet]), 2, [1, 2]],
       '0-5': ['Splash', 'lorc/crown-coin', 'Every 4th Set turns 2 cards to Gold and has a 50% chance to heal 1.', { rules: [on(T.nth(4), [E.convert('gold', 2)], undefined, 'Splash!'), on(T.nth(4), [E.heal(1)], [C.chance(50)])] }, 2, [1, 3]],
       '0-6': ['Gulp', 'lorc/hourglass', 'Every 5th manual Set clears traps, heals 1, and deals 8 damage.', { rules: [{ trigger: T.manualSet, effects: [E.cleanse, E.heal(1), E.damage(8)], everyNth: 5, callout: 'Gulp!' }] }, 3, [2, 4]],
-      '0-4': ['Wide Net', 'lorc/feather', 'Every scooped or echo Set deals +4 bonus damage.', rule(T.echoSet, [E.damage(4)], undefined, 'Wide Net!'), 3, [4, 6]],
+      '0-4': ['Wide Net', 'lorc/feather', 'Every Echo Set deals +4 bonus damage.', rule(T.echoSet, [E.damage(4)], undefined, 'Wide Net!'), 3, [4, 6]],
       '0-7': ['Pond Luck', 'lorc/rainbow-star', 'Manual Rainbow Strikes deal +8 damage and turn 1 card to Gold.', rule(T.rainbow, [E.damage(8), E.convert('gold', 1)], [C.manualOnly], 'Pond Luck!'), 3, [5, 7]],
-      '0-9': ['Axolotl Dive', 'lorc/hawk-emblem', 'A manual Set within 2.5s has a 30% chance to scoop a Set & deal +6.', rule(T.manualSet, [E.autoSet, E.damage(6)], [C.fastSet(2500), C.chance(30)], 'Dive!'), 4, [6, 8]],
-      '0-8': ['Feeding Frenzy', 'lorc/crystal-shine', 'Evolution start scoops 1 free Set (up to 2×/wave).', { rules: [{ trigger: T.evolutionStart, effects: [E.autoSet], maxPerWave: 2, callout: 'Frenzy!' }] }, 4, [5, 9]],
-      '0-10': ['Bottomless Pond', 'lorc/gems', 'Every 2nd scooped or echo Set deals +8 damage and empowers (+1).', { rules: [{ trigger: T.echoSet, effects: [E.damage(8), E.empower(1)], everyNth: 2, callout: 'Bottomless!' }] }, 5, [4, 10]],
+      '0-9': ['Axolotl Dive', 'lorc/hawk-emblem', 'A manual Set within 2.5s has a 30% chance to trigger an Echo Set & deal +6.', rule(T.manualSet, [E.autoSet, E.damage(6)], [C.fastSet(2500), C.chance(30)], 'Dive!'), 4, [6, 8]],
+      '0-8': ['Feeding Frenzy', 'lorc/crystal-shine', 'Evolution start triggers 1 Echo Set (up to 2×/wave).', { rules: [{ trigger: T.evolutionStart, effects: [E.autoSet], maxPerWave: 2, callout: 'Frenzy!' }] }, 4, [5, 9]],
+      '0-10': ['Bottomless Pond', 'lorc/gems', 'Every 2nd Echo Set deals +8 damage and empowers (+1).', { rules: [{ trigger: T.echoSet, effects: [E.damage(8), E.empower(1)], everyNth: 2, callout: 'Bottomless!' }] }, 5, [4, 10]],
       '1-2': ['Gentle Ripple', 'lorc/light-bulb', 'Start every wave with a free hint.', rule(T.waveStart, [E.hint(1)]), 1, [6, 1]],
       '1-1': ['Sharp Eye', 'lorc/sheikah-eye', 'Keen Eye glows 2s sooner, and Sets deal +2 bonus damage.', { modifiers: { setDamage: 2, passiveTuning: { 'keenEye.ms': -2000 } } }, 2, [6, 2]],
       '1-3': ['Spotter', 'lorc/archery-target', 'Every hinted or Keen Eye Set deals +8 damage and grants a grace.', rule(T.set, [E.damage(8), E.grace(1)], [C.hinted]), 2, [5, 2]],
@@ -600,7 +600,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-6': ['Calm Waters', 'lorc/heart-bottle', 'Losing a heart gives a hint and has a 35% chance to heal 1 heart back.', { rules: [on(T.hurt, [E.hint(1)]), on(T.hurt, [E.heal(1)], [C.chance(35)], 'Calm!')] }, 3, [4, 4]],
       '1-4': ['Gill Sense', 'lorc/third-eye', 'Keen Eye glows 2s sooner, and Sets deal +2 bonus damage.', { modifiers: { setDamage: 2, passiveTuning: { 'keenEye.ms': -2000 } } }, 3, [2, 6]],
       '1-7': ['Hint Hoard', 'lorc/floating-crystal', 'Every 3rd Set gives you a hint.', rule(T.nth(3), [E.hint(1)]), 3, [1, 7]],
-      '1-8': ['Beacon', 'lorc/light-bulb', 'Hinted or Keen Eye Sets: 50% chance to scoop a Set & drop 3 coins.', rule(T.set, [E.autoSet, E.coins(3)], [C.hinted, C.chance(50)], 'Beacon!'), 4, [0, 8]],
+      '1-8': ['Beacon', 'lorc/light-bulb', 'Hinted or Keen Eye Sets: 50% chance to trigger an Echo Set & drop 3 coins.', rule(T.set, [E.autoSet, E.coins(3)], [C.hinted, C.chance(50)], 'Beacon!'), 4, [0, 8]],
       '1-9': ['Clear Waters', 'lorc/mirror-mirror', 'Every hint you use has a 1-in-3 chance to simplify the board for 8s.', rule(T.hintUsed, [E.simplify(8000)], [C.chance(33)], 'Clear!'), 4, [1, 9]],
       '1-10': ['All-Seeing', 'lorc/brainstorm', 'Hinted/Keen Eye Sets (+12, ×1.35); every 4th manual Set (+8, ×1.25).', { rules: [on(T.set, [E.times(1.35), E.damage(12)], [C.hinted], 'Seen it!'), { trigger: T.manualSet, effects: [E.times(1.25), E.damage(8)], everyNth: 4, callout: 'Insight!' }] }, 5, [2, 10]],
       'x-1': [
@@ -611,8 +611,8 @@ const TREES: Record<CharacterName, TreeSpec> = {
         4,
         [3, 5],
       ],
-      'x-2': ['High Tide', 'lorc/echo-ripples', 'Hinted or Keen Eye Sets have a 25% chance to scoop a free Set.', rule(T.set, [E.autoSet], [C.hinted, C.chance(25)], 'High Tide!'), 5, [3, 11]],
-      'cap-1': ['Tidal Wave', 'lorc/echo-ripples', 'Every 2nd manual Rainbow scoops a free Set & turns 2 cards Gold.', { rules: [{ trigger: T.rainbow, when: [C.manualOnly], effects: [E.autoSet, E.convert('gold', 2)], everyNth: 2, callout: 'Tidal Wave!' }] }, 6, [3, 12], 'sealed'],
+      'x-2': ['High Tide', 'lorc/echo-ripples', 'Hinted or Keen Eye Sets have a 25% chance to trigger an Echo Set.', rule(T.set, [E.autoSet], [C.hinted, C.chance(25)], 'High Tide!'), 5, [3, 11]],
+      'cap-1': ['Tidal Wave', 'lorc/echo-ripples', 'Every 2nd manual Rainbow triggers an Echo Set & turns 2 cards Gold.', { rules: [{ trigger: T.rainbow, when: [C.manualOnly], effects: [E.autoSet, E.convert('gold', 2)], everyNth: 2, callout: 'Tidal Wave!' }] }, 6, [3, 12], 'sealed'],
     },
     paths: [
       ['P1', '0-2', '0-1', '0-5', '0-6', 'x-1', '0-4', '0-7', '0-9', '0-8', '0-10', 'x-2', 'cap-1'],

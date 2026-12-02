@@ -200,8 +200,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: pinata(d1(v.chance), d1(v.bounty)),
-      description: `Starts each wave with a Piñata mark on 1 card — and each Set has a ${num(v.chance)}% chance to mark another. Match a Piñata card twice to crack it open for +${num(v.bounty)} bonus damage.`,
-      shortDescription: `Marks 1 Piñata card at start (+${num(v.chance)}% per Set) — match it twice for +${num(v.bounty)} damage`,
+      description: `Starts each wave with a Sticky Piñata Mark on 1 card — and each Set has a ${num(v.chance)}% chance to add another. Match a Piñata twice to crack it for +${num(v.bounty)} bonus damage.`,
+      shortDescription: `Sticky Piñata Mark at start (+${num(v.chance)}%/Set) — match twice for +${num(v.bounty)} damage`,
     }),
   },
 
@@ -306,8 +306,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Magnet damage', unit: 'dmg', base: 10, perLevel: 3 } },
     build: v => ({
       modifiers: { magnetDamage: d1(v.damage) },
-      description: `One card on the board is always marked. A Set that includes it deals +${num(v.damage)} base damage, then the mark moves.`,
-      shortDescription: `Sets with the marked card +${num(v.damage)}`,
+      description: `Always puts a Magnet Mark on 1 card. Matching it deals +${num(v.damage)} base damage, then the Mark moves.`,
+      shortDescription: `Magnet Mark on 1 card: matching it deals +${num(v.damage)} base damage`,
     }),
   },
 
@@ -327,8 +327,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Damage per wanted card', unit: 'dmg', base: 3.5, perLevel: 1 } },
     build: v => ({
       modifiers: { bountyDamage: v.damage },
-      description: `One trait value is wanted (say, pink). Every wanted card you match deals +${num(v.damage)} base damage. The poster changes after ${BOUNTY_CARDS} wanted cards.`,
-      shortDescription: `Wanted cards +${num(v.damage)} each`,
+      description: `Marks every card matching the Wanted feature (e.g., pink). Each Wanted Mark you match deals +${num(v.damage)} base damage. Rotates after ${BOUNTY_CARDS} matches.`,
+      shortDescription: `Marks all Wanted cards: +${num(v.damage)} base damage each`,
     }),
   },
 
@@ -614,8 +614,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { curseChance: d1(v.chance), curseFlatDamage: d1(v.damage) },
-      description: `${num(v.chance)}% chance that a new card arrives cursed: locked for ${T.curseMs / 1000}s. When the timer ends, it either lifts as a +${num(v.damage)} base / ×${T.curseMultiplier} card or spreads to a neighbour.`,
-      shortDescription: `${num(v.chance)}% cursed cards: wait ${T.curseMs / 1000}s for +${num(v.damage)} & ×${T.curseMultiplier}`,
+      description: `${num(v.chance)}% chance that a new card arrives cursed: locked for ${T.curseMs / 1000}s. When the timer ends, it either lifts as a Marked +${num(v.damage)} base / ×${T.curseMultiplier} card or spreads to a neighbour.`,
+      shortDescription: `${num(v.chance)}% cursed cards: wait ${T.curseMs / 1000}s for Marked +${num(v.damage)} & ×${T.curseMultiplier}`,
     }),
   },
 
@@ -635,7 +635,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Chain damage', unit: 'dmg', base: 14, perLevel: 3.5 } },
     build: v => ({
       modifiers: { chainDamage: d1(v.damage) },
-      description: `Two cards on the board are chained together. Match both in the same Set for +${num(v.damage)} base damage. A chained card matched alone stays on the board.`,
+      description: `Two cards on the board are chained together. Match both in the same Set for +${num(v.damage)} base damage. A chained card matched alone stays Sticky on the board.`,
       shortDescription: `Match both chained cards together: +${num(v.damage)}`,
     }),
   },
@@ -698,8 +698,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Tar Pit damage', unit: 'dmg', base: 9, perLevel: 2.5 } },
     build: v => ({
       modifiers: { tarDamage: d1(v.damage) },
-      description: `One row of the board is sticky each wave: its cards take two matches to clear. Every Set that uses a card in that row deals +${num(v.damage)} base damage.`,
-      shortDescription: `A sticky row: two matches per card, +${num(v.damage)} per Set there`,
+      description: `Makes one row Sticky each wave (+1 health: cards take two matches to clear). Every Set using a card in that Sticky row deals +${num(v.damage)} base damage.`,
+      shortDescription: `Sticky row (2 hits per card): +${num(v.damage)} base damage per Set there`,
     }),
   },
 
@@ -785,8 +785,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { chestStart: r(v.start), chestGrowth: d1(v.growth) },
-      description: `One card is a chest starting at +${r(v.start)} base damage. It grows by +${num(v.growth)} every Set you leave it, and pays out when you match it. A mistake drops it back to +${r(v.start)}, its floor.`,
-      shortDescription: `Chest card: starts at +${r(v.start)}, grows +${num(v.growth)}/Set; mistakes reset it`,
+      description: `Puts a Chest Mark on 1 card starting at +${r(v.start)} base damage. It grows +${num(v.growth)} every Set you skip it and pays out when matched; a mistake resets it to +${r(v.start)}.`,
+      shortDescription: `Chest Mark: starts at +${r(v.start)}, grows +${num(v.growth)}/Set; mistakes reset it`,
     }),
   },
 
@@ -827,8 +827,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Hot Potato damage', unit: 'dmg', base: 16, perLevel: 4.5 } },
     build: v => ({
       modifiers: { potatoDamage: d1(v.damage) },
-      description: `One card is hot and jumps to a neighbour every ${T.potatoMs / 1000}s. Matching it deals +${num(v.damage)} base damage and ignites a card. Mistakes cost an extra heart while it is in play.`,
-      shortDescription: `Hot card: +${num(v.damage)} & ignite when matched; mistakes cost double`,
+      description: `Puts a Hot Potato Mark on 1 card that jumps every ${T.potatoMs / 1000}s. Matching it deals +${num(v.damage)} base damage and ignites a card; mistakes cost +1 heart while it is out.`,
+      shortDescription: `Hot Potato Mark: +${num(v.damage)} & ignite when matched; mistakes cost +1 heart`,
     }),
   },
 ];

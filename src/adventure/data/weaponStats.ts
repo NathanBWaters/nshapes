@@ -261,11 +261,11 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   }),
   'echo-stone': v => ({
     description: `${pct(v.echoChance)} chance per Set to auto-match an Echo Set — triggering all on-match effects as if you matched it — and hit the foe for +${num(v.strike)}.`,
-    shortDescription: `${pct(v.echoChance)} Echo Set (full on-match triggers), +${num(v.strike)} dmg`,
+    shortDescription: `${pct(v.echoChance)} Echo Set (full on-match triggers), +${num(v.strike)} damage`,
   }),
   'chain-reaction': v => ({
-    description: `${pct(v.echoChance)} chance per Set to echo (match another Set for you). ${pct(v.chainReactionChance)} of echoes match 2 Sets, and every echo hits the foe for +${num(v.strike)}.`,
-    shortDescription: `${pct(v.echoChance)} echo, ${pct(v.chainReactionChance)} double, +${num(v.strike)} each`,
+    description: `${pct(v.echoChance)} chance per Set to trigger an Echo Set. ${pct(v.chainReactionChance)} of Echo Sets chain into a 2nd Echo Set, and every Echo Set hits the foe for +${num(v.strike)}.`,
+    shortDescription: `${pct(v.echoChance)} Echo Set, ${pct(v.chainReactionChance)} double, +${num(v.strike)} each`,
   }),
   connector: v => ({
     description: `Active Weaver: ${pct(v.connectionChance)} chance per Set to link two matched spots. Linked cards are destroyed together${v.persist > 0 ? ' and persist across waves' : ''}.`,
@@ -288,16 +288,16 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.explosionChance)} blast; blasts: ${pct(v.bridgeChance)} grace; saves blast 2×2`,
   }),
   'temporal-rift': v => ({
-    description: `${pct(v.timeGainChance)} chance per Set to add ${num(v.timeGainAmount)}s. Every time gain: ${pct(v.bridgeChance)} chance to echo (match another Set for you).`,
-    shortDescription: `${pct(v.timeGainChance)} +${num(v.timeGainAmount)}s; time gains: ${pct(v.bridgeChance)} echo`,
+    description: `${pct(v.timeGainChance)} chance per Set to add ${num(v.timeGainAmount)}s. Every time gain: ${pct(v.bridgeChance)} chance to trigger an Echo Set.`,
+    shortDescription: `${pct(v.timeGainChance)} +${num(v.timeGainAmount)}s; time gains: ${pct(v.bridgeChance)} Echo Set`,
   }),
   'soul-harvest': v => ({
     description: `${pct(v.ricochetChance)} chance per Set to ricochet into a random card for ${num(2 + v.ricochetDamage)}. Sets that destroy extra cards have a ${pct(v.bridgeChance)} chance to heal 1 heart, and every heal (even at full hearts) hits the foe for +${num(v.strike)}.`,
     shortDescription: `${pct(v.ricochetChance)} ricochet; destroys: ${pct(v.bridgeChance)} heal; heals hit +${num(v.strike)}`,
   }),
   'cascade-core': v => ({
-    description: `${pct(v.echoChance)} chance per Set to echo (match another Set for you). Every echo: ${pct(v.bridgeChance)} chance to set a card on fire. Burned cards deal ${num(2 + v.burnDamage)}.`,
-    shortDescription: `${pct(v.echoChance)} echo; echoes: ${pct(v.bridgeChance)} fire`,
+    description: `${pct(v.echoChance)} chance per Set to trigger an Echo Set. Every Echo Set: ${pct(v.bridgeChance)} chance to set a card on fire. Burned cards deal ${num(2 + v.burnDamage)} damage.`,
+    shortDescription: `${pct(v.echoChance)} Echo Set; Echo Sets: ${pct(v.bridgeChance)} fire`,
   }),
   'fortunes-blessing': v => ({
     description: `Gilded Alchemist: each wave gilds 1 card; matching bonus cards pays +3 extra coins (2× gold) with a ${pct(v.bonusHintChance)} chance for a hint. ${pct(v.coinGainChance)} coin chance; coins have ${pct(v.bridgeChance)} hint chance.`,

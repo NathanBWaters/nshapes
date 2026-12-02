@@ -232,23 +232,23 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'power_cards',
     kind: 'feature',
     enables: 'power',
-    title: 'Charged & Holo Cards',
-    tagline: 'Charged cards (+5) and Holo cards (+4 & ×1.2) hit much harder.',
-    coach: 'Charged (+5) and Holo cards hit huge. Grab them!',
+    title: 'Power & Holo Cards',
+    tagline: 'Power Cards (+5) and Holo Cards (+4 & ×1.2) hit much harder.',
+    coach: 'Power (+5) and Holo cards hit huge. Grab them!',
     body: [
-      'Match a Charged Card (+5 base damage) or a shimmering Holo Card (+4 base damage & ×1.2 multiplier) to supercharge your Set!',
-      'Match 4 Charged, Holo, or Gold cards for the third star.',
+      'Match a Power Card (+5 base damage) or a shimmering Holo Card (+4 base damage & ×1.2 multiplier) to supercharge your Set!',
+      'Match 4 Power, Holo, or Gold cards for the third star.',
     ],
     fightTips: [
-      { title: 'Charged & Holo Cards', text: 'Look for Charged Cards (+5) and shimmering Holo Cards (+4 & ×1.2) in the corner of cards — they make any Set hit way harder.', anchor: 'bottom' },
-      { title: 'Bonus hunter', text: 'Match 4 Charged, Holo, or Gold cards for the third star.', anchor: 'top' },
+      { title: 'Power & Holo Cards', text: 'Look for Power Cards (+5) and shimmering Holo Cards (+4 & ×1.2) in the corner of cards — they make any Set hit way harder.', anchor: 'bottom' },
+      { title: 'Bonus hunter', text: 'Match 4 Power, Holo, or Gold cards for the third star.', anchor: 'top' },
     ],
     icon: 'lorc/fist',
     demo: {
       type: 'set',
       attributes: ['shape', 'color', 'number'],
       valid: true,
-      caption: 'Match with a +5 Charged card: 6 + 5 = 11 base damage',
+      caption: 'Match with a +5 Power Card: 6 + 5 = 11 base damage',
       cards: [
         { shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', modifiers: { bonusPoints: 5 } },
         { shape: 'squiggle', color: 'purple', number: 2, shading: 'solid' },
@@ -905,7 +905,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'fighter_healing', kind: 'fighter', title: 'Orange Tabby: Nine Lives & Scrappy',
     tagline: 'Low health is a weapon.',
     body: [
-      'Nine Lives: start Wave 1 with a 1-hit Pounce Shield, and once per fight a knockout leaves you on 1 heart instead.',
+      'Nine Lives: start Wave 1 with a 1-hit Wave-1 Shield (blocks any 1 hit in Wave 1), and once per fight a knockout leaves you on 1 heart instead.',
       'Scrappy: every Set deals +4 base damage, plus +3 more for each heart you are missing.',
       'Skill tree: a paw print. One side heals into blasts and lasers, the other turns a 1-heart Tabby into a wrecking ball.',
     ],
@@ -934,7 +934,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Grudge: every mistake stores a grudge, up to 4. Your next Set releases +6 base damage per grudge.',
       'Thick Hide: your first mistake each wave costs no heart.',
-      'Skill tree: turn mistakes into blasts and free Sets, or tumble right through them unscathed.',
+      'Skill tree: turn mistakes into blasts and Echo Sets, or tumble right through them unscathed.',
     ],
     fightTips: [
       { title: 'Miss on purpose', text: 'Store grudges with wrong guesses, then release them in one Set of 18+ for the third star.', anchor: 'top' },
@@ -949,7 +949,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Patience: a Set made 2 seconds per trait or more after your last one deals +5 base damage (6s with 3 traits).',
       'Deep Freeze: every Rainbow Strike freezes the clock and the foe for 1.5 seconds.',
-      'Skill tree: make every patient Set a laser or a free Set, or turn Rainbows into Holo cards, longer evolutions, and 3×3 shatters.',
+      'Skill tree: make every patient Set a laser or an Echo Set, or turn Rainbows into Holo cards, longer evolutions, and 3×3 shatters.',
     ],
     fightTips: [
       { title: 'Hunt Rainbows', text: 'The hawk speeds up the clock, and every Rainbow Strike freezes it. Land 4 Rainbows for the third star.', anchor: 'top' },
@@ -963,11 +963,11 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Shape the board.',
     body: [
       'Zoomies: every 5th Set re-deals the board clean. Duds and hidden cards are gone.',
-      'Fetch: matching a Charged, Holo, or Gold card brings a new one onto the board.',
+      'Fetch: matching a Power, Holo, or Gold card brings a new one onto the board.',
       'Skill tree: grow huge boards that explode, or fetch bonus cards that spawn Holo cards and extend active evolutions.',
     ],
     fightTips: [
-      { title: 'Keep fetching', text: 'Every Charged, Holo, or Gold card you match brings another. Match 8 for the third star.', anchor: 'bottom' },
+      { title: 'Keep fetching', text: 'Every Power, Holo, or Gold card you match brings another. Match 8 for the third star.', anchor: 'bottom' },
     ],
     icon: 'delapouite/sitting-dog',
     demo: { type: 'icons', items: [{ icon: 'delapouite/jumping-dog', label: '5th Set: re-deal' }, { icon: 'lorc/fist', label: 'Match a +5…' }, { icon: 'delapouite/sitting-dog', label: '…fetch another' }] },
@@ -977,16 +977,16 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'fighter_oracle', kind: 'fighter', title: 'Axolotl: Big Scoop & Keen Eye',
     tagline: 'Let the board float to you.',
     body: [
-      'Big Scoop: every 6th Set, Axolotl scoops a free Set for you, damage and all.',
+      'Big Scoop: every 6th Set triggers an Echo Set — full Set damage and every on-match effect.',
       'Keen Eye: after 8 seconds without a Set, one card of a Set glows. Free: no hint spent.',
-      'Skill tree: scoop more and more free Sets, or turn every hint into glowing damage.',
+      'Skill tree: trigger more and more Echo Sets, or turn every hint into glowing damage.',
     ],
     fightTips: [
-      { title: 'Free XP', text: 'Scooped Sets fill your XP bar too. Level up 3 times for the third star.', anchor: 'top' },
+      { title: 'Echo XP', text: 'Echo Sets fill your XP bar too. Level up 3 times for the third star.', anchor: 'top' },
     ],
     icon: 'caro-asercion/axolotl',
-    demo: { type: 'icons', items: [{ icon: 'lorc/checked-shield', label: '6th Set' }, { icon: 'caro-asercion/axolotl', label: 'Free Set' }, { icon: 'lorc/light-bulb', label: '8s: a card glows' }] },
-    coachMark: { on: 'scoop', text: 'Big Scoop! Axolotl scooped a Set for you.' },
+    demo: { type: 'icons', items: [{ icon: 'lorc/checked-shield', label: '6th Set' }, { icon: 'caro-asercion/axolotl', label: 'Echo Set' }, { icon: 'lorc/light-bulb', label: '8s: a card glows' }] },
+    coachMark: { on: 'scoop', text: 'Big Scoop! Axolotl triggered an Echo Set.' },
   },
 
   // ── Advanced Systems (Workshop, Purity, Evolutions, Bounties) ──

@@ -371,7 +371,7 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
     case 'parry_feat':
       switch (cond.mode) {
         case 'perfect': return `Land ${cond.target} Perfect Parries`;
-        case 'staggered_set': return `Score ${cond.target} Sets while a foe is Stunned`;
+        case 'staggered_set': return `Score ${cond.target} Sets while a foe is Staggered`;
         case 'full_hearts': return `Land ${cond.target} Parries at full hearts`;
         case 'parry_or_rainbow': return `Land ${cond.target} Parries or Rainbows`;
         default: return `Land ${cond.target} Parries`;
@@ -1177,7 +1177,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['marks', 'streaks'],
     payoffs: ['parries', 'coins'],
     anti: ['parries', 'coins'],
-    tagline: 'Skipping a Parry spends 20 battle coins (if held) to dodge heart loss, mark 3 Wanted cards, and add +2 Speed Combo.',
+    tagline: 'Skipping a Parry spends 20 battle coins (if held) to dodge heart loss, Mark 3 cards, and add +2 Speed Combo.',
     shortVerb: 'Skip Parry: spend 20¢ to dodge, Mark 3 & +2 Combo',
     rules: [
       on(
@@ -3505,7 +3505,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     enables: ['number_diff', 'echoes'],
     payoffs: ['hints', 'number_diff'],
-    tagline: 'Oracle Eye prioritizes glowing 1-2-3 Sets; matching a glowed 1-2-3 Set triggers an Echo and refills balanced 1-2-3 cards.',
+    tagline: 'Oracle Eye prioritizes glowing 1-2-3 Sets; matching a glowed 1-2-3 Set triggers an Echo Set and refills balanced 1-2-3 cards.',
     shortVerb: 'Glow 1-2-3 Sets; glowed 1-2-3 → Echo & 1-2-3 refill',
     modifiers: { oraclePrioritize123: true },
     rules: [
@@ -4246,7 +4246,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Every Echo Set adds +10% Echo chance (capped at +40%) and +6 bonus damage for the rest of this evolution.',
     shortVerb: 'Each Echo: +10% Echo (max +40%) & +6 dmg this evo',
     modifiers: { evoLocalEchoChancePerStack: { pctPerEcho: 10, maxPct: 40, damagePerEcho: 6 } },
-    rules: [on(T.echoSet, [{ do: 'addEvoCounter', key: 'feedbackEchoes', amount: 1 }])],
   }),
   evo({
     id: 'chain-reaction:cascade-beam',
@@ -4320,7 +4319,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     enables: ['burn', 'number_diff'],
     payoffs: ['number_diff', 'echoes'],
-    tagline: 'Every Echo ignites 2 cards synchronously and refills its 3 cleared slots as a balanced 1-2-3 trio.',
+    tagline: 'Every Echo Set ignites 2 cards synchronously and refills its 3 cleared slots as a balanced 1-2-3 trio.',
     shortVerb: 'Echoes ignite 2 cards & refill a balanced 1-2-3 trio',
     modifiers: { echoRefillBias: { balanced123: true } },
     rules: [on(T.echoSet, [E.ignite(2), E.bias({ balanced123: true }, 'echo_slots')], undefined, 'Ember 1-2-3!')],
@@ -4520,7 +4519,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['links', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Shrink the field by 3 (down to 6); Links pulled on <=9-card boards deal 2× damage and trigger a 50% Echo (max 1/turn).',
+    tagline: 'Shrink the field by 3 (down to 6); Links pulled on <=9-card boards deal 2× damage and trigger a 50% Echo Set (max 1/turn).',
     shortVerb: 'Shrink -3; on ≤9 cards Links 2× & 50% Echo (1/turn)',
     openingEffects: [E.shrink(3)],
     modifiers: { conditionalMultiplier: [{ when: [C.boardAtMost(9), C.linksAtLeast(1)], multiplier: 2 }] },
@@ -4577,7 +4576,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shape_circle', 'echoes', 'streaks'],
     payoffs: ['shape_bolt'],
     anti: ['shape_bolt'],
-    tagline: 'When 3+ Bolts sit on board, ground all Bolts into Circles for 1 Echo per 3 discharged (max 2) and +3s clock, then ends.',
+    tagline: 'When 3+ Bolts sit on board, ground all Bolts into Circles for 1 Echo Set per 3 discharged (max 2) and +3s clock, then ends.',
     shortVerb: '1-shot: ground 3+ Bolts → Circles, up to 2 Echo & +3s',
     rules: [
       on(

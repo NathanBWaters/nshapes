@@ -16,7 +16,7 @@ export const PASSIVE_TUNING = {
   deep_freeze: { 'deepFreeze.ms': 1500 },
   zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 1, 'zoomies.shield': 1 },
   fetch: { 'fetch.count': 1 },
-  big_scoop: { 'scoop.every': 6, 'scoop.weaponTriggers': 0 },
+  big_scoop: { 'scoop.every': 6 },
   keen_eye: { 'keenEye.ms': 8000 },
 } as const satisfies Record<PassiveId, Record<string, number>>;
 
@@ -38,7 +38,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   nine_lives: t => {
     const n = t['nineLives.charges'];
     const shield = t['nineLives.waveShield'] ?? 0;
-    const shieldText = shield > 0 ? ` Starts Wave 1 with a ${shield}-hit Pounce Shield.` : '';
+    const shieldText = shield > 0 ? ` Starts Wave 1 with a ${shield}-hit Wave-1 Shield (blocks any ${shield === 1 ? '1 hit' : `${shield} hits`} in Wave 1).` : '';
     return (
       (n === 1
         ? 'Once per fight, a knockout leaves you on 1 heart.'
@@ -80,8 +80,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     return `Matching a power or gold card brings ${n === 1 ? 'a new one' : `${n} new ones`} onto the board.`;
   },
   big_scoop: t =>
-    `Every ${nth(t['scoop.every'])} Set, a free Set is scooped for you.` +
-    (t['scoop.weaponTriggers'] > 0 ? ' Scooped Sets trigger every weapon you hold.' : ''),
+    `Every ${nth(t['scoop.every'])} Set triggers an Echo Set (full Set damage & all on-match effects).`,
   keen_eye: t => `After ${secs(t['keenEye.ms'])} without a Set, one card of a Set glows (free).`,
 };
 

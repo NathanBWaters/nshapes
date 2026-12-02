@@ -126,7 +126,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'delapouite/sticky-boot',
     color: '#854D0E',
     paleBg: '#FEF3C7',
-    description: 'Multi-hit cards (+1 health: Piñata, Tar, Monolith) that pay huge when cracked.',
+    description: 'Multi-hit cards (Piñata, Tar Pit, Monolith, Chained stays) that stay on the board and pay huge when cracked.',
     antiDescription: 'Melt or strip stickiness off cards instantly for speed or burst.',
   },
   marks: {
@@ -137,7 +137,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/archery-target',
     color: '#E11D48',
     paleBg: '#FFE4E6',
-    description: 'Target marks, Wanted cards, Magnets, and Piñatas to hunt.',
+    description: 'All Marked cards — generic Marks, Magnets, Wanted cards, Piñatas, Greedy Chests, Hot Potatoes, and lifted Curses.',
     antiDescription: 'Purge or detonate every Mark on the board at once for an instant payoff.',
   },
   burn: {
@@ -181,7 +181,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/echo-ripples',
     color: '#2563EB',
     paleBg: '#DBEAFE',
-    description: 'Auto-matched Echo Sets (firing all on-match rules) & doubled weapon triggers.',
+    description: 'Every auto-matched Echo Set (including Axolotl’s Big Scoop — firing all on-match rules) & doubled weapon triggers.',
     antiDescription: 'Suppress or bank Echoes into one colossal multiplied manual Set.',
   },
   parries: {

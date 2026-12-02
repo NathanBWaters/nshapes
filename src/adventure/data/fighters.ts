@@ -10,7 +10,7 @@ import type { FighterDef } from '../types';
 
 /**
  * [GP-14] Orange Tabby baseline buff constants — keeps starter punchy at full HP
- * (+4 claw dmg on every Set + free 1-hit Wave-1 Pounce Shield) while sharpening
+ * (+4 claw dmg on every Set + free 1-hit Wave-1 Shield) while sharpening
  * the iconic low-HP comeback (+3 dmg per missing heart).
  */
 export const ORANGE_TABBY_BASELINE = {
@@ -33,7 +33,7 @@ export const FIGHTERS: FighterDef[] = [
     name: 'Orange Tabby',
     icon: 'lorc/cat',
     signature: 'fighter_healing',
-    blurb: 'Scrappy brawler: +4 claw damage on every Set, +3 per missing heart, a Wave-1 pounce shield, and Nine Lives.',
+    blurb: 'Scrappy brawler: +4 claw damage on every Set, +3 per missing heart, a Wave-1 Shield, and Nine Lives.',
     passives: ['nine_lives', 'scrappy'],
   },
   {
@@ -68,7 +68,7 @@ export const FIGHTERS: FighterDef[] = [
     name: 'Axolotl',
     icon: 'caro-asercion/axolotl',
     signature: 'fighter_oracle',
-    blurb: 'Dreamy helper: scoops free Sets and softly glows the board. Half the puzzle floats right to you.',
+    blurb: 'Dreamy helper: triggers Echo Sets and softly glows the board. Half the puzzle floats right to you.',
     passives: ['big_scoop', 'keen_eye'],
   },
 ];
