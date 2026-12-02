@@ -807,36 +807,39 @@ const triggerEffect = (d: Draft, kind: WeaponTriggerKind): Effect | 'autoSet' =>
   }
 };
 
-/** Run a weapon effect's behaviour once, without queuing its trigger. */
-export const runWeaponEffect = (d: Draft, e: Effect) => {
+/**
+ * Run a weapon effect's behaviour once, without queuing its trigger.
+ * Returns `false` when `growBoard` added 0 cards (already at `MAX_BOARD = 21` overflow)
+ * so callers do not fire fake `weapon('growth')` cascades on a capped board.
+ */
+export const runWeaponEffect = (d: Draft, e: Effect): boolean => {
   switch (e.do) {
-    case 'explode': destroyCards(d, areaIndices(d, e.area), 'explosion'); break;
-    case 'laser': destroyCards(d, areaIndices(d, e.area), 'laser', { bonusDamage: e.bonusDamage }); break;
-    case 'ricochet': destroyCards(d, areaIndices(d, { shape: 'random', count: e.count }), 'ricochet'); break;
-    case 'ignite': igniteCards(d, e.count, d._setMultiplier, e.target ?? 'random'); break;
-    case 'heal': heal(d, e.amount); break;
-    case 'coins': addCoins(d, e.amount); break;
-    case 'time': addTime(d, e.seconds); break;
-    case 'hint': addHints(d, e.amount); break;
-    case 'grace': addGraces(d, e.amount); break;
+    case 'explode': destroyCards(d, areaIndices(d, e.area), 'explosion'); return true;
+    case 'laser': destroyCards(d, areaIndices(d, e.area), 'laser', { bonusDamage: e.bonusDamage }); return true;
+    case 'ricochet': destroyCards(d, areaIndices(d, { shape: 'random', count: e.count }), 'ricochet'); return true;
+    case 'ignite': igniteCards(d, e.count, d._setMultiplier, e.target ?? 'random'); return true;
+    case 'heal': heal(d, e.amount); return true;
+    case 'coins': addCoins(d, e.amount); return true;
+    case 'time': addTime(d, e.seconds); return true;
+    case 'hint': addHints(d, e.amount); return true;
+    case 'grace': addGraces(d, e.amount); return true;
     case 'xp': {
       const times = e.per ? scaleCount(d, e.per) : 1;
       addXp(d, e.amount * times);
-      break;
+      return true;
     }
-    case 'growBoard': growBoard(d, e.count); break;
+    case 'growBoard': return growBoard(d, e.count) > 0;
     case 'trigger': {
       const inner = triggerEffect(d, e.kind);
       if (inner === 'autoSet') {
         d.fightMetrics.echoes += 1;
         bumpSynergy(d, 'echoes', 1);
         d._hooks.autoSet(d, { priority: e.priority });
-      } else {
-        runWeaponEffect(d, inner);
+        return true;
       }
-      break;
+      return runWeaponEffect(d, inner);
     }
-    default: break;
+    default: return true;
   }
 };
 
@@ -859,8 +862,8 @@ export const takeDouble = (d: Draft): boolean => {
 export const weaponFired = (d: Draft, kind: WeaponTriggerKind, replay?: Effect) => {
   enqueue(d, 'weapon', kind);
   if (replay && takeDouble(d)) {
-    runWeaponEffect(d, replay);
-    enqueue(d, 'weapon', kind);
+    const replayed = runWeaponEffect(d, replay);
+    if (kind !== 'growth' || replayed) enqueue(d, 'weapon', kind);
   }
 };
 
@@ -937,8 +940,10 @@ const runEffect = (
     const noRift = e.do === 'time' ? Boolean(e.noRiftRetrigger) : false;
     for (let i = 0; i < times; i++) {
       if (e.do === 'xp' && e.per && e.amount * scaleCount(d, e.per, isHighFreq) <= 0) continue;
-      runWeaponEffect(d, e);
-      enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
+      const didTrigger = runWeaponEffect(d, e);
+      if (kind !== 'growth' || didTrigger) {
+        enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
+      }
       ran = true;
     }
     return { didWork: ran, foldedBase: 0 };

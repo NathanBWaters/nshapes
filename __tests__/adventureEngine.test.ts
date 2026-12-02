@@ -239,19 +239,19 @@ describe('fighter passives', () => {
     expect(s.status).toBe('lost');
   });
 
-  it('Orange Tabby — Scrappy adds +2 base claw damage plus +3 per missing heart', () => {
+  it('Orange Tabby — Scrappy adds +4 base claw damage plus +3 per missing heart', () => {
     let s = fight('Orange Tabby', { features: ['hearts', 'gear'] });
     const fullBefore = s.foeHp;
     s = playSet(s);
-    // At full hearts: 6 card base + 2 Scrappy base = 8
-    expect(fullBefore - s.foeHp).toBe(8);
+    // At full hearts: 6 card base + 4 Scrappy base = 10
+    expect(fullBefore - s.foeHp).toBe(10);
     // Consume Wave-1 Pounce Shield, then lose 2 real hearts
     s = miss(miss(miss(s)));
     expect(s.hearts).toBe(s.maxHearts! - 2);
     const before = s.foeHp;
     s = playSet(s);
-    // Scrappy: 6 base + 2 base claw + 2 * 3 missing hearts = 14
-    expect(before - s.foeHp).toBe(6 + 2 + 6);
+    // Scrappy: 6 base + 4 base claw + 2 * 3 missing hearts = 16
+    expect(before - s.foeHp).toBe(6 + 4 + 6);
   });
 
   it('Sly Fox — quick Sets chain a combo (+2/step), a mistake breaks it, max combo arms Hot Streak (+10 & ×1.35)', () => {
@@ -305,7 +305,7 @@ describe('fighter passives', () => {
 
   it('Emperor Penguin — Patience rewards slow Sets (+5); Deep Freeze stops the clock on Rainbows', () => {
     let s = fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear'] });
-    s = tick(s, 2500 * s.attributes.length, 500);
+    s = tick(s, 2000 * s.attributes.length, 500);
     let before = s.foeHp;
     s = playSet(s);
     expect(before - s.foeHp).toBe(6 + 5);
@@ -317,11 +317,11 @@ describe('fighter passives', () => {
     for (let i = 0; i < 40 && !findSet(r, set => isRainbow(set, r.attributes)); i++) r = playSet(r);
     const rainbow = findSet(r, set => isRainbow(set, r.attributes))!;
     r = playSet(r, rainbow);
-    expect(r.frozenMs).toBe(4000);
+    expect(r.frozenMs).toBe(1500);
     const t = r.timeLeft;
-    r = tick(r, 3000, 1000);
+    r = tick(r, 1500, 500);
     expect(r.timeLeft).toBe(t);
-    r = tick(r, 2000, 1000);
+    r = tick(r, 1000, 500);
     expect(r.timeLeft).toBeLessThan(t!);
   });
 

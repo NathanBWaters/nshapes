@@ -222,7 +222,8 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
 describe('[GP-14] Beginner Fighter Buff & Golden Rescue Key #1 Placement', () => {
   it('buffs Orange Tabby baseline tuning and moves key-1 forward to 1-4 <-> 1-5', () => {
     expect(ORANGE_TABBY_BASELINE.wave1PounceShield).toBe(1);
-    expect(PASSIVE_TUNING.scrappy['scrappy.base']).toBe(2);
+    expect(ORANGE_TABBY_BASELINE.scrappyBase).toBe(4);
+    expect(PASSIVE_TUNING.scrappy['scrappy.base']).toBe(4);
     expect(PASSIVE_TUNING.scrappy['scrappy.perHeart']).toBe(3);
     expect(PASSIVE_TUNING.nine_lives['nineLives.waveShield']).toBe(1);
     expect(FIGHTERS.find(f => f.name === 'Orange Tabby')?.blurb.toLowerCase()).toContain('pounce shield');

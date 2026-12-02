@@ -267,7 +267,7 @@ describe('rule interpreter', () => {
     expect(s.board.filter(c => !s.replacing.includes(c.id)).some(c => (c.charge ?? 0) >= 2)).toBe(true);
   });
 
-  it('next-Set multipliers add up and cap at ×2.5; growBoard at MAX_BOARD overflows into empowerBoard and still fires weapon:growth', () => {
+  it('next-Set multipliers add up and cap at ×2.5; growBoard at MAX_BOARD overflows into empowerBoard without firing fake weapon:growth', () => {
     const times = relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'nextSetMultiplier', times: 1.5 }] }]);
     let s = withWeapons(base(), times);
     s = miss(miss(s));
@@ -284,8 +284,9 @@ describe('rule interpreter', () => {
     expect(grown.board.length).toBe(21);
     const full = playSet(grown);
     expect(full.board.length).toBe(21);
+    // Growing up to MAX_BOARD=21 fires weapon:growth once; overflowing at 21 empowers cards without fake growth procs
     expect(eventsOf(grown, 'hit').filter(e => e.text === 'Bonus')).toHaveLength(1);
-    expect(eventsOf(full, 'hit').filter(e => e.text === 'Bonus')).toHaveLength(2);
+    expect(eventsOf(full, 'hit').filter(e => e.text === 'Bonus')).toHaveLength(1);
     expect(eventsOf(full, 'empowered').length).toBeGreaterThanOrEqual(1);
     expect(full.board.some(c => (c.charge ?? 0) >= 1)).toBe(true);
   });
