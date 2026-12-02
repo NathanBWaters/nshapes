@@ -75,7 +75,7 @@ export interface MatchResolution {
   connectedCards: Card[];
 }
 
-export const resolveMatch = (input: {
+export interface ResolveMatchParams {
   board: Card[];
   selected: Card[];
   playerStats: PlayerStats;
@@ -89,12 +89,16 @@ export const resolveMatch = (input: {
   rng?: () => number;
   /** Optional Adventure damped-entropy pity-bag accumulator for low-proc (<= 35%) weapon channels */
   procAccum?: ProcAccumulatorState;
-}): MatchResolution => {
-  const { board, selected, playerStats, weapons, activeAttributes, connections, rng, procAccum } = input;
+  /** When true (Adventure Mode), suppress legacy flat Echo rolls and Echo/TimeGain bridges so `run.ts` handles canonical `autoSet` Echoes */
+  skipEchoRoll?: boolean;
+}
+
+export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
+  const { board, selected, playerStats, weapons, activeAttributes, connections, rng, procAccum, skipEchoRoll } = input;
 
   const selectedRewards = selected.map(c => selectedCardReward(c, rng));
   const weaponEffects = processWeaponEffects(
-    board, selected, playerStats, weapons, activeAttributes, false, input.timeGainContext, input.graceUsed, rng, procAccum
+    board, selected, playerStats, weapons, activeAttributes, false, input.timeGainContext, input.graceUsed, rng, procAccum, Boolean(skipEchoRoll)
   );
   let curProcAccum = weaponEffects.nextProcAccum;
 

@@ -484,6 +484,7 @@ export type Effect =
       bounty?: number;
       holoOnCrack?: boolean;
       asPinata?: boolean;
+      /** @deprecated Piñatas (`bounty > 0`) are automatically Marks via `isCardMarked`; kept optional for backwards-compat */
       alsoMark?: boolean;
     }
   /** Strip Sticky health off cards instantly for speed, damage, or fire spread */

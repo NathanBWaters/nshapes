@@ -36,6 +36,7 @@ import {
 import { activeWeaponEvolutions, EVOLUTION_CHASSIS } from './sources';
 import { applyEffect, fireFinale, fireOpening } from '../rules/engine';
 import { countDifferentAttributes, differingAttributes, isRainbow } from './sets';
+import { isCardMarked, isCardStickyOrCracked, type BountyState } from './cardPredicates';
 
 /** The four corner cards of the 3-column board (the last row may be short). */
 const cornerSlots = (boardLength: number): number[] => {
@@ -573,6 +574,8 @@ export interface SetEvalTelemetry {
   maxHearts: number | null;
   hints: number;
   graces: number;
+  /** Bounty Poster snapshot captured before gear rotation on this match */
+  bounty?: BountyState | null;
 }
 
 const isAdjacentCluster = (slots: readonly number[], boardLength: number): boolean => {
@@ -626,7 +629,8 @@ export const cardHasEvoTag = (
   slot: number,
   tag: Extract<EvolutionCondition, { kind: 'special_cards_matched' }>['cardTag'],
   linkedSlotSet: ReadonlySet<number>,
-  slotBonuses?: readonly number[]
+  slotBonuses?: readonly number[],
+  bounty?: BountyState | null
 ): boolean => {
   switch (tag) {
     case 'power': return (c.bonusPoints ?? 0) > 0;
@@ -635,12 +639,13 @@ export const cardHasEvoTag = (
     case 'burning': return !!c.onFire;
     case 'linked': return slot >= 0 && linkedSlotSet.has(slot);
     case 'wild': return !!c.isWild;
-    case 'armored': return (c.health ?? 1) > 1 || (c.bounty ?? 0) > 0;
-    case 'sticky': return (c.health !== undefined && c.health >= 1) || c.tar !== undefined || (c.bounty ?? 0) > 0;
+    case 'armored':
+    case 'sticky':
+      return isCardStickyOrCracked(c);
     case 'boosted':
       return (c.charge ?? 0) > 0 || (c.bonusPoints ?? 0) > 0 || (slot >= 0 && (slotBonuses?.[slot] ?? 0) > 0);
     case 'chained': return !!c.shackle;
-    case 'marked': return !!c.marked || !!c.magnet || !!c.doubler || !!c.hot || c.chest !== undefined || (c.bounty ?? 0) > 0;
+    case 'marked': return isCardMarked(c, bounty);
     case 'any_special':
       return (
         (c.bonusPoints ?? 0) > 0 ||
@@ -649,13 +654,8 @@ export const cardHasEvoTag = (
         !!c.onFire ||
         (slot >= 0 && linkedSlotSet.has(slot)) ||
         !!c.isWild ||
-        (c.health ?? 1) > 1 ||
-        (c.bounty ?? 0) > 0 ||
-        !!c.marked ||
-        !!c.magnet ||
-        !!c.doubler ||
-        !!c.hot ||
-        c.chest !== undefined ||
+        isCardStickyOrCracked(c) ||
+        isCardMarked(c, bounty) ||
         !!c.shackle
       );
   }
@@ -783,7 +783,7 @@ export const setAdvancesChargingEvo = (
     }
     case 'special_cards_matched': {
       const count = set.filter((c, idx) =>
-        cardHasEvoTag(c, slots[idx] ?? -1, cond.cardTag, linkedSlots, s.slotBonus)
+        cardHasEvoTag(c, slots[idx] ?? -1, cond.cardTag, linkedSlots, s.slotBonus, s.gear.bounty)
       ).length;
       if (cond.exclude) return count === 0;
       return cond.inSingleSet ? count >= cond.target : count > 0;
@@ -792,7 +792,7 @@ export const setAdvancesChargingEvo = (
       return cond.mode === 'parry_or_rainbow' && isRb;
     case 'resource_action':
       if (cond.action === 'non_marked_set') {
-        return !set.some(c => c.marked || c.magnet || c.doubler || c.hot || c.chest !== undefined);
+        return !set.some(c => isCardMarked(c, s.gear.bounty));
       }
       return false;
     default:
@@ -968,7 +968,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
       case 'special_cards_matched': {
         let count = 0;
         for (let k = 0; k < tel.matched.length; k++) {
-          if (cardHasEvoTag(tel.matched[k], tel.slots[k] ?? -1, cond.cardTag, tel.linkedSlotSet, tel.slotBonuses)) {
+          if (cardHasEvoTag(tel.matched[k], tel.slots[k] ?? -1, cond.cardTag, tel.linkedSlotSet, tel.slotBonuses, tel.bounty)) {
             count += 1;
           }
         }
@@ -1018,7 +1018,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           updateTrackerProgress(d, i, t.progress + step, def);
         } else if (
           cond.action === 'non_marked_set' &&
-          !tel.matched.some(c => c.marked || c.magnet || c.doubler || c.hot || c.chest !== undefined)
+          !tel.matched.some(c => isCardMarked(c, tel.bounty))
         ) {
           updateTrackerProgress(d, i, t.progress + step, def);
         } else if (cond.action === 'surge_set') {

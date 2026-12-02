@@ -3,11 +3,13 @@
  * results-screen replay (components/FightReplay.tsx).
  */
 import type { Card } from '@/types';
-import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, RunState } from '../types';
+import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, PassiveId, RunState } from '../types';
+import { PASSIVES } from '../data/passives';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import type { RunAction } from './run';
 import { xpForLevel, type Draft } from './fight';
 import { activeWeaponEvolutions, getSkillNode, getWeaponEvolution } from './sources';
+import { isCardWanted, type BountyState } from './cardPredicates';
 
 /** Clock entries and burns closer together than this become one entry. */
 const MERGE_MS = 1000;
@@ -20,20 +22,23 @@ const append = (d: Draft, entry: FightLogEntry) => {
   d.log = d.level.rules.sandbox && log.length > PRACTICE_LOG_LIMIT ? [log[0], ...log.slice(2)] : log;
 };
 
-const cardTags = (c: Card): string[] => {
+const cardTags = (c: Card, bounty?: BountyState | null): string[] => {
   const tags: string[] = [];
   if (c.holo) tags.push(`Holo +${BASE_RULES.holoCardBonus ?? 4} ×${1 + (BASE_RULES.holoCardMult ?? 0.2)}`);
   if ((c.bonusPoints ?? 0) > 0) tags.push(`Power +${c.bonusPoints}`);
-  if ((c.charge ?? 0) > 0) tags.push(`Charged +${c.charge}`);
+  if ((c.charge ?? 0) > 0) tags.push(`Card Power +${c.charge}`);
   if ((c.bonusMoney ?? 0) > 0) tags.push(`+${c.bonusMoney}¢`);
-  if (c.marked) tags.push('Marked');
-  if (c.magnet) tags.push('Magnet');
-  if (c.chest !== undefined && c.chest > 0) tags.push(`Chest +${c.chest}`);
-  if (c.doubler) tags.push(`Cursed ×${TRICK_RULES.curseMultiplier}`);
-  if (c.hot) tags.push('Hot Potato');
+  if (c.marked) tags.push('Mark');
+  if (c.magnet) tags.push('Mark: Magnet');
+  if ((c.bounty ?? 0) > 0) tags.push(`Mark: Piñata +${c.bounty}`);
+  if (isCardWanted(c, bounty)) tags.push('Mark: Wanted');
+  if (c.chest !== undefined && c.chest > 0) tags.push(`Mark: Chest +${c.chest}`);
+  if (c.doubler) tags.push(`Mark: Cursed ×${TRICK_RULES.curseMultiplier}`);
+  if (c.hot) tags.push('Mark: Hot Potato');
   if (c.isWild) tags.push('Wild');
   if (c.onFire) tags.push('On fire');
   if ((c.health ?? 1) > 1) tags.push(`Sticky ${c.health}`);
+  else if (c.stay) tags.push('Sticky');
   if (c.tar !== undefined) tags.push('Tar');
   if (c.isFaceDown || c.wasOriginallyFaceDown) tags.push('Face-down');
   if (c.hasBomb || c.hasCountdown) tags.push('Fused');
@@ -41,7 +46,7 @@ const cardTags = (c: Card): string[] => {
   return tags;
 };
 
-export const logCard = (c: Card): FightLogCard => {
+export const logCard = (c: Card, bounty?: BountyState | null): FightLogCard => {
   const holoBonus = c.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0;
   const bonusPoints = holoBonus + (c.bonusPoints ?? 0) + (c.charge ?? 0);
   const points = (BASE_RULES.cardBasePoints ?? 2) + bonusPoints;
@@ -53,15 +58,16 @@ export const logCard = (c: Card): FightLogCard => {
     ...(c.background ? { background: c.background } : {}),
     points,
     ...(bonusPoints > 0 ? { bonusPoints } : {}),
-    tags: cardTags(c),
+    tags: cardTags(c, bounty),
   };
 };
 
-/** Rule key (`node:<id>#i`, `w<slot>:<id>#i`, `evo:<evoId>#i`, `weapon:<id>`) → display name. */
+/** Rule key (`node:<id>#i`, `w<slot>:<id>#i`, `evo:<evoId>#i`, `weapon:<id>`, `passive:<id>`) → display name. */
 const sourceName = (d: RunState, key: string): string => {
   const base = key.split('#')[0];
   if (base.startsWith('node:')) return getSkillNode(base.slice(5))?.name ?? base;
   if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.name ?? base;
+  if (base.startsWith('passive:')) return PASSIVES[base.slice(8) as PassiveId]?.name ?? base;
   if (base.startsWith('weapon:')) {
     const wid = base.slice(7);
     return d.weapons.find(w => w.id === wid)?.name ?? wid;
@@ -137,7 +143,7 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
       action.type === 'PICK' ? prev.pickOptions.find(w => w.id === action.weaponId)?.name
       : action.type === 'BUY' ? prev.shopOptions[action.index]?.name
       : undefined;
-    const cards = action.type === 'MATCH' || action.type === 'INVALID' ? action.cards.slice(0, 3).map(logCard) : undefined;
+    const cards = action.type === 'MATCH' || action.type === 'INVALID' ? action.cards.slice(0, 3).map(c => logCard(c, prev.gear.bounty)) : undefined;
     const activeEvos = kind === 'set' ? activeEvoIds(d) : [];
     const entry: FightLogEntry = {
       t: d.elapsedMs, wave: d.wave, kind, ...delta, ...after, lines,

@@ -9,7 +9,6 @@
  * `MAX_CHAIN_OCCURRENCES`, and one action resolves at most `MAX_FIRINGS_PER_ACTION`
  * rule firings while keeping all Fire burn waves 100% synchronous (`drain`).
  */
-import type { Card } from '@/types';
 import type {
   CardInSetTag,
   Condition,
@@ -22,6 +21,13 @@ import type {
   WeaponTriggerKind,
 } from './types';
 import { cleanseBoard } from '../engine/hazards';
+import {
+  cleanseHazardCard,
+  isCardHazard,
+  isCardMarked,
+  isCardSticky,
+  isCardStickyOrCracked,
+} from '../engine/cardPredicates';
 import { hasAnySet, isSelectable } from '../engine/sets';
 import { BASE_RULES } from '../data/rules';
 import { SYNERGY_ATTR_IDS } from '../data/synergy';
@@ -198,20 +204,6 @@ const describeRuleSource = (
 
 const sinceLastSet = (d: Draft) => (d._setCtx ? d._setCtx.sinceLastMs : d.elapsedMs - d.lastMatchAtMs);
 
-const isCardLiveHazard = (c: Card): boolean =>
-  Boolean(
-    c.isDud ||
-      c.isFaceDown ||
-      c.locked ||
-      c.hasBomb ||
-      c.hasCountdown ||
-      c.snare ||
-      c.thornAt !== undefined ||
-      c.fuseAt !== undefined ||
-      c.cursedUntil !== undefined ||
-      (c.frozen ?? 0) > 0
-  );
-
 const traitPredicateHolds = (d: Draft, pred: TraitPredicate): boolean => {
   const ctx = d._setCtx;
   if (!ctx) return false;
@@ -260,13 +252,13 @@ const cardInSetMatches = (d: Draft, tag: CardInSetTag): boolean => {
   const ids = new Set(matched.map(c => c.id));
   switch (tag) {
     case 'marked':
-      return matched.some(c => c.marked || c.magnet || c.doubler || c.hot || c.chest !== undefined);
+      return matched.some(c => isCardMarked(c, ctx.bounty ?? d.gear.bounty));
     case 'pinata':
       return (ctx.pinatasInSet ?? 0) > 0;
     case 'wanted':
       return Boolean(ctx.wantedInSet);
     case 'sticky':
-      return matched.some(c => (c.health !== undefined && c.health >= 1) || c.tar !== undefined || (c.bounty ?? 0) > 0);
+      return matched.some(isCardStickyOrCracked);
     case 'tar_orange': {
       const tRows = ctx.tarRowIndices ?? tarRows(d);
       return matched.some((c, idx) => {
@@ -367,9 +359,9 @@ const holds = (d: Draft, c: Condition): boolean => {
         ).length >= c.n
       );
     case 'stickyOnBoard':
-      return d.board.some((x, i) => touchableIdx(d, i) && ((x.health ?? 1) > 1 || x.tar !== undefined));
+      return d.board.some((x, i) => touchableIdx(d, i) && isCardSticky(x));
     case 'hazardsOnBoard': {
-      const count = d.board.filter((x, i) => touchableIdx(d, i) && isCardLiveHazard(x)).length;
+      const count = d.board.filter((x, i) => touchableIdx(d, i) && isCardHazard(x)).length;
       return c.none ? count === 0 : count >= (c.min ?? 1);
     }
     case 'snowballAtLeast': return d.gear.snowball >= c.n;
@@ -812,7 +804,7 @@ const triggerEffect = (d: Draft, kind: WeaponTriggerKind): Effect | 'autoSet' =>
  * Returns `false` when `growBoard` added 0 cards (already at `MAX_BOARD = 21` overflow)
  * so callers do not fire fake `weapon('growth')` cascades on a capped board.
  */
-export const runWeaponEffect = (d: Draft, e: Effect): boolean => {
+export const runWeaponEffect = (d: Draft, e: Effect, ruleKey?: string): boolean => {
   switch (e.do) {
     case 'explode': destroyCards(d, areaIndices(d, e.area), 'explosion'); return true;
     case 'laser': destroyCards(d, areaIndices(d, e.area), 'laser', { bonusDamage: e.bonusDamage }); return true;
@@ -832,12 +824,9 @@ export const runWeaponEffect = (d: Draft, e: Effect): boolean => {
     case 'trigger': {
       const inner = triggerEffect(d, e.kind);
       if (inner === 'autoSet') {
-        d.fightMetrics.echoes += 1;
-        bumpSynergy(d, 'echoes', 1);
-        d._hooks.autoSet(d, { priority: e.priority });
-        return true;
+        return Boolean(d._hooks.autoSet(d, { source: ruleKey, priority: e.priority }));
       }
-      return runWeaponEffect(d, inner);
+      return runWeaponEffect(d, inner, ruleKey);
     }
     default: return true;
   }
@@ -940,11 +929,16 @@ const runEffect = (
     const noRift = e.do === 'time' ? Boolean(e.noRiftRetrigger) : false;
     for (let i = 0; i < times; i++) {
       if (e.do === 'xp' && e.per && e.amount * scaleCount(d, e.per, isHighFreq) <= 0) continue;
-      const didTrigger = runWeaponEffect(d, e);
-      if (kind !== 'growth' || didTrigger) {
-        enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
+      const didTrigger = runWeaponEffect(d, e, ruleKey);
+      // Canonical `autoSet` (via `applyMatch`) already enqueues `weapon('echo')` + Echo metrics only when a Set fires.
+      if (kind === 'echo') {
+        if (didTrigger) ran = true;
+      } else {
+        if (kind !== 'growth' || didTrigger) {
+          enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
+        }
+        ran = true;
       }
-      ran = true;
     }
     return { didWork: ran, foldedBase: 0 };
   }
@@ -1054,15 +1048,15 @@ const runEffect = (
       }
       if (slots.length === 0) return { didWork: false, foldedBase: 0 };
       const addHp = e.extraHealth ?? 1;
-      const bonusCoins = mods(d).markedCardBonusCoins ?? 0;
       updateCards(d, slots, c => ({
         ...c,
         health: (c.health ?? 1) + addHp,
+        wasSticky: undefined,
         ...(e.bounty ? { bounty: (c.bounty ?? 0) + e.bounty } : {}),
-        ...(e.alsoMark ? { marked: true, ...(bonusCoins > 0 ? { bonusMoney: (c.bonusMoney ?? 0) + bonusCoins } : {}) } : {}),
+        ...(e.alsoMark ? { marked: true } : {}),
       }));
       bumpSynergy(d, 'sticky', slots.length);
-      if (e.alsoMark) bumpSynergy(d, 'marks', slots.length);
+      if (e.alsoMark || e.bounty) bumpSynergy(d, 'marks', slots.length);
       emit(d, e.asPinata ? 'pinata' : 'sticky_applied', slots.length, undefined, { slots });
       return { didWork: true, foldedBase: 0 };
     }
@@ -1071,24 +1065,24 @@ const runEffect = (
       if (e.target === 'tar_row') {
         const rows = tarRows(d);
         slots = d.board
-          .map((c, i) => (touchableIdx(d, i) && rows.includes(Math.floor(i / GRID_COLS)) && ((c.health ?? 1) > 1 || c.tar !== undefined) ? i : -1))
+          .map((c, i) => (touchableIdx(d, i) && rows.includes(Math.floor(i / GRID_COLS)) && (isCardSticky(c) || c.tar !== undefined) ? i : -1))
           .filter(i => i >= 0);
       } else if (e.target === 'linked') {
         const linked = d._lastDestroyedLinkSlots.length > 0
           ? d._lastDestroyedLinkSlots
           : [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
-        slots = linked.filter(i => i >= 0 && i < d.board.length && touchableIdx(d, i) && ((d.board[i].health ?? 1) > 1 || d.board[i].tar !== undefined));
+        slots = linked.filter(i => i >= 0 && i < d.board.length && touchableIdx(d, i) && (isCardSticky(d.board[i]) || d.board[i].tar !== undefined));
       } else if (e.target === 'burned') {
-        slots = d._lastBurnedSlots.filter(i => i >= 0 && i < d.board.length && touchableIdx(d, i) && ((d.board[i].health ?? 1) > 1 || d.board[i].tar !== undefined));
+        slots = d._lastBurnedSlots.filter(i => i >= 0 && i < d.board.length && touchableIdx(d, i) && (isCardSticky(d.board[i]) || d.board[i].tar !== undefined));
       } else {
         slots = d.board
-          .map((c, i) => (touchableIdx(d, i) && ((c.health ?? 1) > 1 || c.tar !== undefined) ? i : -1))
+          .map((c, i) => (touchableIdx(d, i) && (isCardSticky(c) || c.tar !== undefined) ? i : -1))
           .filter(i => i >= 0);
       }
       if (slots.length === 0) return { didWork: false, foldedBase: 0 };
       updateCards(d, slots, c => {
-        const { tar: _t, ...rest } = c;
-        return { ...rest, health: 1 };
+        const { tar: _t, health: _h, ...rest } = c;
+        return { ...rest, health: undefined, tar: undefined, stay: false, wasSticky: false };
       });
       bumpSynergy(d, 'sticky', slots.length);
       emit(d, 'sticky_stripped', slots.length, undefined, { slots });
@@ -1107,10 +1101,10 @@ const runEffect = (
         return { didWork: claimWantedCards(d) > 0, foldedBase: 0 };
       }
       const markedSlots = d.board
-        .map((c, i) => (touchableIdx(d, i) && (c.marked || c.magnet) ? i : -1))
+        .map((c, i) => (touchableIdx(d, i) && isCardMarked(c, d.gear.bounty) ? i : -1))
         .filter(i => i >= 0);
       if (markedSlots.length === 0) return { didWork: false, foldedBase: 0 };
-      updateCards(d, markedSlots, c => ({ ...c, marked: false }));
+      updateCards(d, markedSlots, c => ({ ...c, marked: false, magnet: false }));
       if (e.damageEach && e.damageEach > 0) {
         const dealt = dealDamage(d, markedSlots.length * e.damageEach * d._setMultiplier * foeMultiplier(d));
         if (dealt > 0) emit(d, 'hit', dealt, label ?? 'Purge Marks!', { slots: markedSlots });
@@ -1222,9 +1216,7 @@ const runEffect = (
       d.stats = { ...d.stats, hints: held - spent };
       if (e.echoPerSpent) {
         for (let k = 0; k < spent; k++) {
-          d.fightMetrics.echoes += 1;
-          bumpSynergy(d, 'echoes', 1);
-          d._hooks.autoSet(d);
+          d._hooks.autoSet(d, { source: ruleKey });
         }
       }
       for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
@@ -1265,9 +1257,7 @@ const runEffect = (
         enqueue(d, 'weapon', 'laser');
       }
       if (e.triggerEcho) {
-        d.fightMetrics.echoes += 1;
-        bumpSynergy(d, 'echoes', 1);
-        d._hooks.autoSet(d);
+        d._hooks.autoSet(d, { source: ruleKey });
       }
       return { didWork: true, foldedBase: 0 };
     }
@@ -1310,7 +1300,6 @@ const runEffect = (
         slots = d._rng.shuffle(pool).slice(0, e.count ?? 1);
       }
       if (slots.length === 0) return { didWork: false, foldedBase: 0 };
-      const bonusCoins = mods(d).markedCardBonusCoins ?? 0;
       updateCards(d, slots, c => {
         let next = c;
         if (e.target === 'flipped_fog') {
@@ -1329,7 +1318,6 @@ const runEffect = (
           next = {
             ...next,
             marked: true,
-            ...(bonusCoins > 0 ? { bonusMoney: (next.bonusMoney ?? 0) + bonusCoins } : {}),
           };
         }
         return next;
@@ -1345,9 +1333,7 @@ const runEffect = (
       if (e.echoPerDischarged && e.echoPerDischarged.divisor > 0) {
         const echoes = Math.min(e.echoPerDischarged.maxEchoes, Math.floor(slots.length / e.echoPerDischarged.divisor));
         for (let k = 0; k < echoes; k++) {
-          d.fightMetrics.echoes += 1;
-          bumpSynergy(d, 'echoes', 1);
-          d._hooks.autoSet(d);
+          d._hooks.autoSet(d, { source: ruleKey });
         }
       }
       return { didWork: true, foldedBase: 0 };
@@ -1376,9 +1362,7 @@ const runEffect = (
         wipeBoard(d);
       } else {
         for (let k = 0; k < count; k++) {
-          d.fightMetrics.echoes += 1;
-          bumpSynergy(d, 'echoes', 1);
-          d._hooks.autoSet(d, { bypassBank: true });
+          d._hooks.autoSet(d, { bypassBank: true, source: ruleKey });
         }
       }
       return { didWork: true, foldedBase: 0 };
@@ -1464,27 +1448,24 @@ const runEffect = (
       return { didWork: passHotPotato(d, e.damage, e.empowerSlot), foldedBase: 0 };
     case 'cleanseOneHazard': {
       const hazards = d.board
-        .map((c, i) => (touchableIdx(d, i) && isCardLiveHazard(c) ? i : -1))
+        .map((c, i) => (touchableIdx(d, i) && isCardHazard(c) ? i : -1))
         .filter(i => i >= 0);
       if (hazards.length > 0) {
         const slot = d._rng.pick(hazards);
-        const targetId = d.board[slot].id;
-        updateCards(d, [slot], c => ({
-          ...clearCardLocks(c),
-          frozen: undefined,
-          hasBomb: false,
-          bombTimer: undefined,
-          hasCountdown: false,
-          countdownTimer: undefined,
-          snare: undefined,
-          thornAt: undefined,
-          fuseAt: undefined,
-          fuseHot: false,
-          fuseDud: false,
-        }));
+        const target = d.board[slot];
+        const targetId = target.id;
+        const wasBombOrSnare = Boolean(
+          target.hasBomb || target.hasCountdown || target.snare || d.timeBombIds.includes(targetId)
+        );
+        updateCards(d, [slot], cleanseHazardCard);
         if (d.timeBombIds.includes(targetId)) d.timeBombIds = d.timeBombIds.filter(id => id !== targetId);
         bumpSynergy(d, 'hazards', 1);
         emit(d, 'trap_defused', undefined, 'hazard', { slots: [slot] });
+        if (wasBombOrSnare) {
+          d.trapsDefused += 1;
+          d.fightMetrics.trapsDefused += 1;
+          enqueue(d, 'trapDefused');
+        }
         if (e.empowerLinkedSlot && e.empowerLinkedSlot > 0) {
           empowerSlots(d, e.empowerLinkedSlot, 'single_linked');
         }
@@ -1619,10 +1600,10 @@ const runEffect = (
       return { didWork: true, foldedBase: 0 };
     case 'redeal': redeal(d); return { didWork: true, foldedBase: 0 };
     case 'autoSet':
-      d.fightMetrics.echoes += 1;
-      bumpSynergy(d, 'echoes', 1);
-      d._hooks.autoSet(d, { priority: e.priority, noRiftRetrigger: e.noRiftRetrigger });
-      return { didWork: true, foldedBase: 0 };
+      return {
+        didWork: Boolean(d._hooks.autoSet(d, { source: ruleKey, priority: e.priority, noRiftRetrigger: e.noRiftRetrigger })),
+        foldedBase: 0,
+      };
     case 'comboStep': {
       addComboSteps(d, e.amount);
       const steps = Math.min(4, Math.max(0, Math.round(e.amount)));
