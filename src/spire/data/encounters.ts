@@ -45,29 +45,29 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Orange Tabby': {
     fighter: 'Orange Tabby',
     starterWeapon: 'blast-powder',
-    bonusWeapon: 'mending-charm',
+    bonusWeapon: 'soul-harvest',
     maxHearts: 6,
-    startingCoins: 65,
-    startingHints: 2,
-    startingGraces: 1,
-    tagline: 'Blast & Vitality synergy — detonates clusters and heals into Over-Shields.',
+    startingCoins: 115,
+    startingHints: 3,
+    startingGraces: 2,
+    tagline: 'Blast & Vitality synergy — detonates clusters and turns destruction into healing.',
   },
   'Sly Fox': {
     fighter: 'Sly Fox',
     starterWeapon: 'snowball',
-    bonusWeapon: 'war-drum',
+    bonusWeapon: 'tightrope',
     maxHearts: 6,
-    startingCoins: 85,
+    startingCoins: 70,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Blistering Streaks engine — fast combos ramp Snowball stacks & War Drum slams.',
+    tagline: 'Blistering Streaks engine — fast combos ramp Snowball stacks & agile Tightrope plays.',
   },
   Corgi: {
     fighter: 'Corgi',
     starterWeapon: 'growth-seed',
     bonusWeapon: 'twin-seed',
     maxHearts: 8,
-    startingCoins: 110,
+    startingCoins: 150,
     startingHints: 2,
     startingGraces: 2,
     tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & twin-card blooms.',
@@ -75,19 +75,19 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Panda: {
     fighter: 'Panda',
     starterWeapon: 'prismatic-ray',
-    bonusWeapon: 'life-vessel',
+    bonusWeapon: 'rally-horn',
     maxHearts: 7,
-    startingCoins: 85,
+    startingCoins: 155,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Laser & Vitality tank — deep Heart pool, Grudge payback & cross-board beams.',
+    tagline: 'Laser & Rally tank — deep Heart pool, booming Rally slams & cross-board beams.',
   },
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',
     starterWeapon: 'rainbow-charm',
     bonusWeapon: 'catalyst-prism',
     maxHearts: 5,
-    startingCoins: 70,
+    startingCoins: 60,
     startingHints: 2,
     startingGraces: 1,
     tagline: 'Prism & Holo virtuoso — Rainbow bursts, Deep Freeze locks & extended Evolutions.',
@@ -95,12 +95,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Axolotl: {
     fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
-    bonusWeapon: 'flint-spark',
+    bonusWeapon: 'seeker-lens',
     maxHearts: 6,
-    startingCoins: 75,
+    startingCoins: 85,
     startingHints: 3,
-    startingGraces: 1,
-    tagline: 'Echo & Burn dreamer — free Big Scoops, blazing card spreads & cascading echoes.',
+    startingGraces: 2,
+    tagline: 'Echo & Insight dreamer — free Big Scoops, Keen Eye scaling & cascading echoes.',
   },
 };
 
@@ -187,16 +187,16 @@ export const canonicalLevelEnemyName = (levelId: string): string => {
 
 /**
  * Calibrated base HP curve per Act and row (row 0..5 = floors, row 6 = Boss).
- * Tuned for native Synergy Graph scaling under the 6-weapon belt cap
- * (`MAX_SUMMIT_WEAPONS = 6`): damage climbs from elevated card/weapon bases,
- * upgraded weapons (Lv 2→5), 15-node Synergy hooks, parallel per-weapon timed
- * Evolutions (+8 flat & +0.20× additive each), Holo cards (+4 & ×1.2), Fighter
- * Skill Tree nodes, Set-Parries, and Shading Surge (+12 & ×1.8 in Act 3).
+ * Tuned for the 28-node Synergy Graph & zero-chassis per-weapon timed Evolutions
+ * under the 6-weapon belt cap (`MAX_SUMMIT_WEAPONS = 6`): damage climbs cleanly from
+ * upgraded weapons (Lv 2→5), permanent Board-Slot Power, Board Sculpting, bespoke
+ * 1-sentence Evolutions, Holo cards (+4 & ×1.2), Fighter Skill Tree nodes,
+ * Set-Parries, and Shading Surge (+12 & ×1.8 in Act 3).
  */
 const BASE_ACT_HP: Record<number, { start: number; end: number; eliteMult: number; boss: number; timer: number; skirmishTimer: number }> = {
-  1: { start: 145, end: 760, eliteMult: 1.35, boss: 1950, timer: 100, skirmishTimer: 78 },
-  2: { start: 2800, end: 7200, eliteMult: 1.32, boss: 14000, timer: 110, skirmishTimer: 94 },
-  3: { start: 10500, end: 21500, eliteMult: 1.3, boss: 38000, timer: 112, skirmishTimer: 106 },
+  1: { start: 98, end: 440, eliteMult: 1.26, boss: 920, timer: 100, skirmishTimer: 78 },
+  2: { start: 520, end: 1240, eliteMult: 1.24, boss: 2100, timer: 110, skirmishTimer: 94 },
+  3: { start: 1200, end: 2250, eliteMult: 1.24, boss: 3450, timer: 112, skirmishTimer: 106 },
 };
 
 const actCurve = (act: number) => {

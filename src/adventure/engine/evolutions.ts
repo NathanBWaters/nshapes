@@ -640,7 +640,7 @@ export const cardHasEvoTag = (
     case 'boosted':
       return (c.charge ?? 0) > 0 || (c.bonusPoints ?? 0) > 0 || (slot >= 0 && (slotBonuses?.[slot] ?? 0) > 0);
     case 'chained': return !!c.shackle;
-    case 'marked': return !!c.marked || !!c.magnet || !!c.doubler || !!c.hot || c.chest !== undefined;
+    case 'marked': return !!c.marked || !!c.magnet || !!c.doubler || !!c.hot || c.chest !== undefined || (c.bounty ?? 0) > 0;
     case 'any_special':
       return (
         (c.bonusPoints ?? 0) > 0 ||

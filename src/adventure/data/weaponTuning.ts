@@ -50,15 +50,19 @@ export const WISDOM_COIN_PCT = WEAPON_CADENCE.WISDOM_COIN_PCT;
 export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': {
-    effects: { explosionChance: 20, explosionDamage: 1 },
-    perLevel: { explosionChance: 5, explosionDamage: 0.5 },
+    effects: { explosionChance: 20, explosionDamage: 2 },
+    perLevel: { explosionChance: 5, explosionDamage: 1 },
     byLevel: { explosionChance: [20, 25, 25, 30, 35] },
   },
-  'flint-spark': { effects: { fireSpreadChance: 15, burnDamage: 1 }, perLevel: { fireSpreadChance: 5, burnDamage: 0.4 } },
+  'flint-spark': {
+    effects: { fireSpreadChance: 15, burnDamage: 1 },
+    perLevel: { fireSpreadChance: 5, burnDamage: 0.5 },
+    byLevel: { fireSpreadChance: [15, 15, 20, 20, 25] },
+  },
   'prismatic-ray': {
-    effects: { laserChance: 15, laserDamage: 1.5 },
-    perLevel: { laserChance: 5, laserDamage: 1 },
-    byLevel: { laserChance: [15, 15, 20, 20, 20] },
+    effects: { laserChance: 15, laserDamage: 2.5 },
+    perLevel: { laserChance: 5, laserDamage: 1.5 },
+    byLevel: { laserChance: [15, 20, 25, 30, 35] },
   },
   'chaos-shard': {
     effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 1 },
@@ -336,15 +340,17 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
   // Echo-to-fire bridge
   'cascade-core': {
-    effects: { echoChance: 10, burnDamage: 1.5, bridgeChance: 40 },
-    perLevel: { echoChance: 5, burnDamage: 0.75, bridgeChance: 5 },
-    byLevel: { echoChance: [10, 15, 15, 20, 25] },
+    effects: { echoChance: 15, burnDamage: 3, bridgeChance: 50 },
+    perLevel: { echoChance: 5, burnDamage: 1, bridgeChance: 5 },
+    byLevel: { echoChance: [15, 15, 20, 20, 25] },
   },
-  // Branching Mesh: links fork into chains of 3
+  // Branching Mesh: links fork into chains of 3 and surge on break
   'neural-network': {
     effects: { connectionChance: 15, bonusConnectionChance: 30 },
     perLevel: { connectionChance: 5, bonusConnectionChance: 10 },
     byLevel: { bonusConnectionChance: [30, 40, 45, 55, 65] },
+    extra: { strike: dmg('Link surge damage', 4, 2) },
+    rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike)] }),
   },
   // Chrono-Link Conduit: clean integer starting links [1,2,2,3,4], +0.8s→+2.0s per linked card destroyed
   'echo-chamber': {

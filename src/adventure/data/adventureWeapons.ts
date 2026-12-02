@@ -409,8 +409,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      step: { label: 'Damage per stack', unit: 'dmg', base: 1.5, perLevel: 0.4 },
-      max: { label: 'Most stacks', unit: 'count', base: 4, perLevel: 1, tunable: false },
+      step: { label: 'Damage per stack', unit: 'dmg', base: 2, perLevel: 0.5 },
+      max: { label: 'Most stacks', unit: 'count', base: 8, perLevel: 1, tunable: false },
     },
     build: v => {
       const step = d2(v.step);
@@ -478,7 +478,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/gemini',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Twin chance', unit: '%', base: 15, perLevel: 5 }, damage: { label: 'Twin damage', unit: 'dmg', base: 10, perLevel: 3.5 } },
+    stats: { chance: { label: 'Twin chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Twin damage', unit: 'dmg', base: 14, perLevel: 4 } },
     build: v => ({
       modifiers: { twinChance: d1(v.chance), twinDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance that a new card is an exact twin of a card on the board. Twins can never share a Set, but matching one destroys the other for +${num(v.damage)} damage.`,

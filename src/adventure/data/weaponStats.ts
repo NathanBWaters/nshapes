@@ -280,8 +280,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}, +${num(v.echoTimeBonusPerLink)}s per linked card`,
   }),
   'neural-network': v => ({
-    description: `Branching Mesh: ${pct(v.connectionChance)} chance per Set to link two spots, and ${pct(v.bonusConnectionChance)} chance every new link forks into an extra linked pair.`,
-    shortDescription: `${pct(v.connectionChance)} link, ${pct(v.bonusConnectionChance)} fork chain`,
+    description: `Branching Mesh: ${pct(v.connectionChance)} chance per Set to link two spots, ${pct(v.bonusConnectionChance)} fork chance, and +${num(v.strike)} damage per broken link.`,
+    shortDescription: `${pct(v.connectionChance)} link, ${pct(v.bonusConnectionChance)} fork, +${num(v.strike)}/break`,
   }),
   'chaos-conduit': v => ({
     description: `Blast-to-Grace Bridge: ${pct(v.explosionChance)} blast chance; blasts have a ${pct(v.bridgeChance)} chance to grant a grace, and every grace save blasts a 2×2 block.`,

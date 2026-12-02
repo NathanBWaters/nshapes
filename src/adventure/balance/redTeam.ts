@@ -1456,12 +1456,30 @@ export const validateRedTeamShell = (shell: RedTeamShell): string[] => {
     }
   }
 
-  // Verify realistic slot count sanity & belt has actual Synergy Graph overlap.
+  // Verify realistic slot count sanity & belt has actual Synergy Graph overlap (across base profiles + equipped evolutions).
   const maxSlots = charmSlotsOf({ stars: { '1-10': 3, '2-10': 3 }, upgrades: { charm_belt: 1 } });
   if (shell.charms.length > maxSlots) {
     errors.push(`${shell.id}: ${shell.charms.length} charms exceeds max belt slots (${maxSlots})`);
   }
-  if (shell.charms.length >= 2 && !shell.charms.some(w => beltSynergyOverlap(w, shell.charms).length > 0)) {
+  const attrsWithEvo = (wId: string): Set<SynergyAttrId> => {
+    const out = new Set<SynergyAttrId>(weaponSynergyAttrs(wId));
+    const evoId = shell.equippedEvolutions[wId];
+    const evoDef = evoId ? getWeaponEvolution(evoId) : undefined;
+    if (evoDef) {
+      for (const a of evoDef.enables ?? []) out.add(a);
+      for (const a of evoDef.payoffs ?? []) out.add(a);
+      for (const a of evoDef.anti ?? []) out.add(a);
+      for (const a of evoDef.synergyTags ?? []) out.add(a);
+    }
+    return out;
+  };
+  const hasBeltOverlap =
+    shell.charms.length >= 2 &&
+    shell.charms.some((w, i) => {
+      const a = attrsWithEvo(w);
+      return shell.charms.some((other, j) => j !== i && [...attrsWithEvo(other)].some(attr => a.has(attr)));
+    });
+  if (shell.charms.length >= 2 && !hasBeltOverlap) {
     errors.push(`${shell.id}: belt has zero Synergy Graph overlap across charms`);
   }
 

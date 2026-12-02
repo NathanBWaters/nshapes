@@ -814,7 +814,8 @@ const buildWeaponItems = (
       lensRaw: {
         composite,
         inBuild: p.inBuildBlend,
-        solo: p.soloLate3Tier,
+        // Floor solo RNG noise at 1.00 so pure utility weapons never push partner-only weapons above 1.00×.
+        solo: Math.max(1, p.soloLate3Tier),
         pressure: p.pressVal,
         shapley: p.shapVal,
         gauntlet: gRow ? clampPos(gRow.avgBotLift) : composite,

@@ -80,7 +80,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     { watch: { on: 'hintUsed' }, every: 3, max: 3, stat: { maxHints: 1 }, now: { do: 'hint', amount: 1 }, look: 'hints you use', gives: '+1 hint slot and +1 hint' },
   ],
   'life-vessel': [
-    { watch: { on: 'set', test: 'fullHearts' }, every: 4, max: 3, stat: { maxHealth: 1 }, look: 'Sets at full hearts', gives: '+1 max heart (it arrives empty)' },
+    { watch: { on: 'set', test: 'fullHearts' }, every: 4, max: 3, now: { do: 'emptyHeart', amount: 1 }, look: 'Sets at full hearts', gives: '+1 max heart (it arrives empty)' },
   ],
   'oracle-eye': [
     { watch: { on: 'set', test: 'hinted' }, max: 6, stat: { refund: 0.25 }, look: 'hinted Set', gives: 'hinted Sets refund +0.25s more on the clock' },

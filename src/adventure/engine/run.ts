@@ -1740,8 +1740,10 @@ const autoSet = (d: Draft, sourceOrOpts?: 'scoop' | AutoSetOptions) => {
   const indices = replaceCards(d, ids, false);
   if (indices.length) refill(d, indices, { scope: 'echo_slots' });
 
-  // Echo Parity: Echo Sets advance charging weapon evolutions (powers Buddy Gem & cross-weapon engines!)
-  evaluateWeaponEvolutionsOnSet(d, echoTel);
+  // Echo Parity: first Echo Set per manual turn advances charging weapon evolutions (powers Buddy Gem without chained multi-evo spikes!)
+  if (d._echoesThisAction <= 1) {
+    evaluateWeaponEvolutionsOnSet(d, echoTel);
+  }
 
   if (source === 'scoop') {
     const times = Math.max(0, tuning(d, 'scoop.weaponTriggers'));
@@ -2404,11 +2406,9 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           if (d._echoesThisAction > beforeEchoes) {
             d.fightMetrics.echoes += 1;
             bumpSynergy(d, 'echoes', 1);
-            weaponFired(d, 'echo', {
-              do: 'trigger',
-              kind: 'echo',
-              ...(echoMods.echoPriority ? { priority: echoMods.echoPriority } : {}),
-            });
+            // Queue echo trigger without self-doubling into a chained 2nd Echo in the same turn
+            // (Amplifier Coil still doubles procs inside the Echo Set; Chain Reaction owns double-Echoes).
+            weaponFired(d, 'echo');
             drain(d);
           }
         }
