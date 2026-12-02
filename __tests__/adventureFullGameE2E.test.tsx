@@ -365,7 +365,7 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
     tips: 0,
   };
   const look = () => {
-    log.sawEvolutionBanner ||= !!screen.queryByTestId('evolution-banner');
+    log.sawEvolutionBanner ||= screen.queryAllByTestId('evolution-banner').length > 0;
     log.sawBeltEvoActive ||= screen.queryAllByTestId(/^belt-evo-(active|timer)-/).length > 0;
     log.sawPassiveChip ||= screen.queryAllByTestId(/^run-passive-/).length > 0;
     log.sawTotalDamage ||= !!screen.queryByTestId('run-total-damage');

@@ -520,12 +520,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
       // Tell the parent straight away, so the score counts even if the timer runs out mid-animation.
       // Strictly cosmetic `tutorialGlowCardIds` are deliberately excluded so onboarding never marks `hinted: true`.
-      const hinted = trio.some(
-        c =>
+      const hinted = trio.some(c => {
+        const rawCard = cards.find(rc => rc.id === c.id);
+        return (
           effectiveManualHintIdsRef.current.includes(c.id) ||
-          Boolean(c.isHint) ||
+          Boolean(rawCard?.isHint) ||
           (glowingCardIds?.includes(c.id) ?? false)
-      );
+        );
+      });
       onMatch(affectedCards, rewards, weaponEffects, { hinted });
 
       const rewardTimer = setTimeout(() => {
@@ -551,7 +553,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
     return new Set();
   };
 
-  const handleCardClick = (card: CardType) => {
+  const handleCardClick = (clickedCard: CardType) => {
+    // Always resolve against raw `cards` prop so cosmetic UI decorations (e.g. `tutorialGlowCardIds` visual glow)
+    // never leak `isHint: true` back into `selectedCards`, `affectedCards`, or `onMatch`.
+    const card = cards.find(c => c.id === clickedCard.id) ?? clickedCard;
     const isUnselectable = !isCardSelectable(card, allowLockedCurseMatch);
     if (!isPlayerTurn || (isUnselectable && !allowSelectClogged)) return;
 

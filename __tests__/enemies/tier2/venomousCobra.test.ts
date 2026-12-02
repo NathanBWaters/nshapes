@@ -476,14 +476,14 @@ describe('Venomous Cobra - Bomb Placement Effect', () => {
       expect(result.hasBomb).toBeUndefined();
     });
 
-    it('sets bomb timer to 10000ms', () => {
+    it('sets bomb timer to 10s', () => {
       const enemy = createVenomousCobra();
       const card = createCard();
 
       mockRandom(0.05);
       const result = enemy.onCardDraw(card);
 
-      expect(result.bombTimer).toBe(10000);
+      expect(result.bombTimer).toBe(10);
     });
 
     it('preserves other card properties when placing bomb', () => {
@@ -567,7 +567,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -577,7 +577,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const modification = result.cardModifications.find(
         (m) => m.cardId === 'bomb-card'
       );
-      expect(modification?.changes.bombTimer).toBe(7000);
+      expect(modification?.changes.bombTimer).toBe(7);
     });
 
     it('decrements by small intervals', () => {
@@ -585,7 +585,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -595,7 +595,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const modification = result.cardModifications.find(
         (m) => m.cardId === 'bomb-card'
       );
-      expect(modification?.changes.bombTimer).toBe(9900);
+      expect(modification?.changes.bombTimer).toBe(9.9);
     });
 
     it('handles multiple sequential ticks', () => {
@@ -603,7 +603,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -615,7 +615,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const modification = result.cardModifications.find(
         (m) => m.cardId === 'bomb-card'
       );
-      expect(modification?.changes.bombTimer).toBe(4000);
+      expect(modification?.changes.bombTimer).toBe(4);
     });
 
     it('timer does not go below 0', () => {
@@ -623,7 +623,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -633,7 +633,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const modification = result.cardModifications.find(
         (m) => m.cardId === 'bomb-card'
       );
-      expect(modification?.changes.bombTimer).toBe(500);
+      expect(modification?.changes.bombTimer).toBe(0.5);
     });
 
     it('tracks multiple bomb cards independently', () => {
@@ -641,12 +641,12 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bomb1 = createCard({
         id: 'bomb-1',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const bomb2 = createCard({
         id: 'bomb-2',
         hasBomb: true,
-        bombTimer: 5000,
+        bombTimer: 5,
       });
       const board = [bomb1, bomb2, ...createTestBoard(7)];
 
@@ -656,8 +656,8 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const mod1 = result.cardModifications.find((m) => m.cardId === 'bomb-1');
       const mod2 = result.cardModifications.find((m) => m.cardId === 'bomb-2');
 
-      expect(mod1?.changes.bombTimer).toBe(8000);
-      expect(mod2?.changes.bombTimer).toBe(3000);
+      expect(mod1?.changes.bombTimer).toBe(8);
+      expect(mod2?.changes.bombTimer).toBe(3);
     });
   });
 
@@ -667,7 +667,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -682,7 +682,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -700,7 +700,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -718,7 +718,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bombCard, ...createTestBoard(5)]; // 6 cards total = minimum
 
@@ -733,7 +733,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bombCard, ...createTestBoard(6)]; // 7 cards total > minimum
 
@@ -748,12 +748,12 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bomb1 = createCard({
         id: 'bomb-1',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const bomb2 = createCard({
         id: 'bomb-2',
         hasBomb: true,
-        bombTimer: 1000,
+        bombTimer: 1,
       });
       const board = [bomb1, bomb2, ...createTestBoard(10)]; // 12 cards, plenty of room
 
@@ -771,7 +771,7 @@ describe('Venomous Cobra - Bomb Timer Effect', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1228,7 +1228,7 @@ describe('Venomous Cobra - UI Modifiers', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1244,7 +1244,7 @@ describe('Venomous Cobra - UI Modifiers', () => {
       const bombCard = createCard({
         id: 'my-bomb',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1259,7 +1259,7 @@ describe('Venomous Cobra - UI Modifiers', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1275,12 +1275,12 @@ describe('Venomous Cobra - UI Modifiers', () => {
       const bomb1 = createCard({
         id: 'bomb-1',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const bomb2 = createCard({
         id: 'bomb-2',
         hasBomb: true,
-        bombTimer: 5000,
+        bombTimer: 5,
       });
       const board = [bomb1, bomb2, ...createTestBoard(7)];
 
@@ -1490,7 +1490,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 5000,
+        bombTimer: 5,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1518,7 +1518,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1538,7 +1538,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 20000,
+        bombTimer: 20,
       });
       const board = [bombCard, ...createTestBoard(11)];
       enemy.onRoundStart(board);
@@ -1558,7 +1558,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombTimerMod = result.cardModifications.find(
         (m) => m.cardId === 'bomb-card' && m.changes.bombTimer !== undefined
       );
-      expect(bombTimerMod?.changes.bombTimer).toBe(5000);
+      expect(bombTimerMod?.changes.bombTimer).toBe(5);
     });
   });
 
@@ -1568,7 +1568,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1586,7 +1586,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 10000,
+        bombTimer: 10,
       });
       const board = [bombCard, ...createTestBoard(8)];
 
@@ -1685,7 +1685,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 20000,
+        bombTimer: 20,
         shape: 'oval',
       });
       const board = [bombCard];
@@ -1706,7 +1706,7 @@ describe('Venomous Cobra - Edge Cases', () => {
       const bombCard = createCard({
         id: 'bomb-card',
         hasBomb: true,
-        bombTimer: 20000,
+        bombTimer: 20,
       });
       const board = [bombCard, ...createTestBoard(11)];
       enemy.onRoundStart(board);
@@ -1756,7 +1756,7 @@ describe('Venomous Cobra - Full Round Simulation', () => {
     // Add bomb to board
     const boardWithBomb = [
       ...board,
-      { ...drawnCard, hasBomb: true, bombTimer: 10000 },
+      { ...drawnCard, hasBomb: true, bombTimer: 10 },
     ];
 
     // Tick 10 seconds - no attribute change yet
@@ -1790,7 +1790,7 @@ describe('Venomous Cobra - Full Round Simulation', () => {
     const bombCard = createCard({
       id: 'bomb-card',
       hasBomb: true,
-      bombTimer: 5000,
+      bombTimer: 5,
     });
     const board = [bombCard, ...createTestBoard(11)];
     enemy.onRoundStart(board);
@@ -1897,7 +1897,7 @@ describe('Venomous Cobra - Full Round Simulation', () => {
     // Add bomb to board
     const updatedBoard = [
       ...board.slice(3),
-      { ...newCard1, hasBomb: true, bombTimer: 10000 },
+      { ...newCard1, hasBomb: true, bombTimer: 10 },
       newCard2,
     ];
 

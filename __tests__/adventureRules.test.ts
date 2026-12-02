@@ -291,8 +291,8 @@ describe('rule interpreter', () => {
     expect(after.nextSetMultiplier).toBe(2);
     expect(after.combo).toBe(3); // chain of 1 + 2 steps
     const { next, dmg } = damageOf(after);
-    // Set extends chain to 4 (= 3 steps × +2 per step = +6), so (6 base + 6 combo) × 2 = 24
-    expect(dmg).toBe((6 + 6) * 2);
+    // Set extends chain to 4 (= 3 steps × +3 per step = +9), so (6 base + 9 combo) × 2 = 30
+    expect(dmg).toBe((6 + 9) * 2);
     expect(next.nextSetMultiplier).toBe(1);
   });
 });

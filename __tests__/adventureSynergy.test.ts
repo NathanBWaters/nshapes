@@ -54,11 +54,11 @@ const mkCard = (
   ...extra,
 });
 
-describe('28-Node Synergy Graph & 64-Weapon Profiles', () => {
-  it('defines all 28 granular Synergy nodes with verified icons, distinct labels, 23 Armory filter groups, and dense enabler/payoff/anti edges', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(28);
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(28);
-    expect(SYNERGY_FILTER_GROUPS).toHaveLength(23);
+describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
+  it('defines all 30 granular Synergy nodes with verified icons, distinct labels, 25 Armory filter groups, and dense enabler/payoff/anti edges', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+    expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
 
     const labels = new Set<string>();
     for (const id of SYNERGY_ATTR_IDS) {
@@ -120,7 +120,7 @@ describe('28-Node Synergy Graph & 64-Weapon Profiles', () => {
       coins: 20,
       field_size: 4,
     };
-    expect(Object.keys(syn)).toHaveLength(28);
+    expect(Object.keys(syn)).toHaveLength(30);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       expect(getWeaponSynergyHooks(id)).toEqual([]);
       expect(evaluateWeaponSynergyDamage(id, 1, syn).total).toBe(0);

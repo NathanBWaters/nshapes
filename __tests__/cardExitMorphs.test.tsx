@@ -39,9 +39,9 @@ const BASE_CARD: Card = {
   selected: false,
 };
 
-describe('Disney-style 28-node Synergy Card Exit Morphs', () => {
-  it('defines metadata and renders a valid comic-ink SVG glyph for all 28 SYNERGY_ATTR_IDS', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(28);
+describe('Disney-style 30-node Synergy Card Exit Morphs', () => {
+  it('defines metadata and renders a valid comic-ink SVG glyph for all 30 SYNERGY_ATTR_IDS', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
     for (const id of SYNERGY_ATTR_IDS) {
       const spec = SYNERGY_CARD_MORPHS[id];
       expect(spec).toBeDefined();

@@ -689,7 +689,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'threat',
     title: 'Regeneration',
     tagline: 'The foe heals over time.',
-    body: ['Circling Vulture heals 1 health every 10 seconds. Keep up the pressure!', 'Out-damage the healing with blasts: set off 6 explosions for the third star.'],
+    body: ['Circling Vulture heals 1 health every 10 seconds. Keep up the pressure!', 'Out-damage the healing with blasts: set off 4 explosions for the third star.'],
     icon: 'lorc/vulture',
     demo: { type: 'icons', items: [{ icon: 'lorc/heart-bottle', label: '+1 HP / 10s' }] },
     coachMark: { on: 'regen', text: 'The foe is healing. Keep the pressure on!' },

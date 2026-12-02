@@ -8,7 +8,7 @@ import type { PassiveDef, PassiveId } from '../types';
 export const PASSIVE_TUNING = {
   nine_lives: { 'nineLives.charges': 1, 'nineLives.waveShield': 1 },
   scrappy: { 'scrappy.base': 4, 'scrappy.perHeart': 3 },
-  combo: { 'combo.windowMs': 5000, 'combo.max': 4, 'combo.perStep': 2 },
+  combo: { 'combo.windowMs': 6000, 'combo.max': 3, 'combo.perStep': 3 },
   hot_streak: { 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 },
   grudge: { 'grudge.max': 4, 'grudge.damage': 6 },
   thick_hide: { 'thickHide.perWave': 1 },
@@ -60,8 +60,8 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const dmg = t['hotStreak.damage'] ?? 0;
     const mult = Math.round((t['hotStreak.multiplier'] ?? 1.35) * 100) / 100;
     return dmg > 0
-      ? `Every 4 Combo steps arms your next manual Set for +${dmg} base damage and ×${mult}.`
-      : `Every 4 Combo steps arms your next manual Set for ×${mult}.`;
+      ? `Every 3 Combo steps arms your next manual Set for +${dmg} base damage and ×${mult}.`
+      : `Every 3 Combo steps arms your next manual Set for ×${mult}.`;
   },
   grudge: t =>
     `Losing a heart or blocking a hit with Shield stores 1 Grudge (max ${t['grudge.max']}). Your next Set unleashes +${t['grudge.damage']} damage per Grudge.`,

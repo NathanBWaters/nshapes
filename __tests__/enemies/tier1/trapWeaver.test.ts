@@ -137,14 +137,14 @@ describe('Trap Weaver - Bomb Spawn Effect', () => {
       expect(result.cardModifications[0].changes.hasBomb).toBe(true);
     });
 
-    it('sets bombTimer to 10000ms', () => {
+    it('sets bombTimer to 10s', () => {
       const enemy = createTrapWeaver();
       const board = createTestBoard(6);
       mockRandom(0);
 
       const result = enemy.onRoundStart(board);
 
-      expect(result.cardModifications[0].changes.bombTimer).toBe(10000);
+      expect(result.cardModifications[0].changes.bombTimer).toBe(10);
     });
 
     it('selects first card when random returns 0', () => {
@@ -283,7 +283,7 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
   describe('bomb timer decrement on tick', () => {
     it('decrements bomb timer by deltaMs', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       // Initialize
@@ -293,24 +293,24 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
       const result = enemy.onTick(3000, board);
 
       const modification = result.cardModifications.find((m) => m.cardId === 'bomb-card');
-      expect(modification?.changes.bombTimer).toBe(7000);
+      expect(modification?.changes.bombTimer).toBe(7);
     });
 
     it('decrements by small intervals', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
       const result = enemy.onTick(100, board);
 
       const modification = result.cardModifications.find((m) => m.cardId === 'bomb-card');
-      expect(modification?.changes.bombTimer).toBe(9900);
+      expect(modification?.changes.bombTimer).toBe(9.9);
     });
 
     it('handles multiple sequential ticks', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -319,25 +319,25 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
       const result = enemy.onTick(1000, board);
 
       const modification = result.cardModifications.find((m) => m.cardId === 'bomb-card');
-      expect(modification?.changes.bombTimer).toBe(4000);
+      expect(modification?.changes.bombTimer).toBe(4);
     });
 
     it('timer does not go below 0', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
       const result = enemy.onTick(500, board);
 
       const modification = result.cardModifications.find((m) => m.cardId === 'bomb-card');
-      expect(modification?.changes.bombTimer).toBe(500);
+      expect(modification?.changes.bombTimer).toBe(0.5);
     });
 
     it('tracks multiple bomb cards independently', () => {
       const enemy = createTrapWeaver();
-      const bomb1 = createCard({ id: 'bomb-1', hasBomb: true, bombTimer: 10000 });
-      const bomb2 = createCard({ id: 'bomb-2', hasBomb: true, bombTimer: 5000 });
+      const bomb1 = createCard({ id: 'bomb-1', hasBomb: true, bombTimer: 10 });
+      const bomb2 = createCard({ id: 'bomb-2', hasBomb: true, bombTimer: 5 });
       const board = [bomb1, bomb2, ...createTestBoard(5)];
 
       enemy.onTick(0, board);
@@ -346,15 +346,15 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
       const mod1 = result.cardModifications.find((m) => m.cardId === 'bomb-1');
       const mod2 = result.cardModifications.find((m) => m.cardId === 'bomb-2');
 
-      expect(mod1?.changes.bombTimer).toBe(8000);
-      expect(mod2?.changes.bombTimer).toBe(3000);
+      expect(mod1?.changes.bombTimer).toBe(8);
+      expect(mod2?.changes.bombTimer).toBe(3);
     });
   });
 
   describe('bomb explosion', () => {
     it('explodes when timer reaches 0', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -365,7 +365,7 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
 
     it('emits bomb_exploded event on explosion', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -378,7 +378,7 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
 
     it('explosion event has correct cardId', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -390,7 +390,7 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
 
     it('does not explode if board would go below minimum size (6)', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1 });
       const board = [bombCard, ...createTestBoard(5)]; // 6 cards total = minimum
 
       enemy.onTick(0, board);
@@ -401,7 +401,7 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
 
     it('explodes if board is above minimum size', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 1 });
       const board = [bombCard, ...createTestBoard(6)]; // 7 cards total > minimum
 
       enemy.onTick(0, board);
@@ -412,8 +412,8 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
 
     it('multiple bombs can explode in same tick', () => {
       const enemy = createTrapWeaver();
-      const bomb1 = createCard({ id: 'bomb-1', hasBomb: true, bombTimer: 1000 });
-      const bomb2 = createCard({ id: 'bomb-2', hasBomb: true, bombTimer: 1000 });
+      const bomb1 = createCard({ id: 'bomb-1', hasBomb: true, bombTimer: 1 });
+      const bomb2 = createCard({ id: 'bomb-2', hasBomb: true, bombTimer: 1 });
       const board = [bomb1, bomb2, ...createTestBoard(8)]; // 10 cards, plenty of room
 
       enemy.onTick(0, board);
@@ -427,7 +427,7 @@ describe('Trap Weaver - Bomb Timer Effect', () => {
   describe('bomb tracking cleanup', () => {
     it('removes bomb timer when card is removed from board', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -834,7 +834,7 @@ describe('Trap Weaver - UI Modifiers', () => {
 
     it('shows bomb cards after tick initializes tracking', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(100, board);
@@ -846,7 +846,7 @@ describe('Trap Weaver - UI Modifiers', () => {
 
     it('showBombCards has correct cardId', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'my-bomb', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'my-bomb', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(100, board);
@@ -857,7 +857,7 @@ describe('Trap Weaver - UI Modifiers', () => {
 
     it('showBombCards has correct timeRemaining', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -869,8 +869,8 @@ describe('Trap Weaver - UI Modifiers', () => {
 
     it('tracks multiple bomb cards in UI', () => {
       const enemy = createTrapWeaver();
-      const bomb1 = createCard({ id: 'bomb-1', hasBomb: true, bombTimer: 10000 });
-      const bomb2 = createCard({ id: 'bomb-2', hasBomb: true, bombTimer: 5000 });
+      const bomb1 = createCard({ id: 'bomb-1', hasBomb: true, bombTimer: 10 });
+      const bomb2 = createCard({ id: 'bomb-2', hasBomb: true, bombTimer: 5 });
       const board = [bomb1, bomb2, ...createTestBoard(5)];
 
       enemy.onTick(100, board);
@@ -1058,7 +1058,7 @@ describe('Trap Weaver - Edge Cases', () => {
   describe('timer edge cases', () => {
     it('handles exact timer expiry', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 5000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 5 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -1069,7 +1069,7 @@ describe('Trap Weaver - Edge Cases', () => {
 
     it('handles very small tick intervals', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -1087,7 +1087,7 @@ describe('Trap Weaver - Edge Cases', () => {
   describe('state persistence', () => {
     it('maintains bomb tracking across valid matches', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -1101,7 +1101,7 @@ describe('Trap Weaver - Edge Cases', () => {
 
     it('maintains bomb tracking across invalid matches', () => {
       const enemy = createTrapWeaver();
-      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10000 });
+      const bombCard = createCard({ id: 'bomb-card', hasBomb: true, bombTimer: 10 });
       const board = [bombCard, ...createTestBoard(6)];
 
       enemy.onTick(0, board);
@@ -1168,7 +1168,7 @@ describe('Trap Weaver - Full Round Simulation', () => {
 
     // Apply bomb to board
     const bombedBoard = board.map((c) =>
-      c.id === bombedCardId ? { ...c, hasBomb: true, bombTimer: 10000 } : c
+      c.id === bombedCardId ? { ...c, hasBomb: true, bombTimer: 10 } : c
     );
 
     // Tick 5 seconds
@@ -1177,7 +1177,7 @@ describe('Trap Weaver - Full Round Simulation', () => {
 
     // Bomb should still be ticking (timer at 5000ms)
     const bombMod = tickResult.cardModifications.find((m) => m.cardId === bombedCardId);
-    expect(bombMod?.changes.bombTimer).toBe(5000);
+    expect(bombMod?.changes.bombTimer).toBe(5);
 
     // Player matches the bomb card (defuse)
     const matchedCards = bombedBoard.filter((c) => c.id === bombedCardId);
@@ -1206,7 +1206,7 @@ describe('Trap Weaver - Full Round Simulation', () => {
 
     // Apply bomb
     const bombedBoard = board.map((c) =>
-      c.id === bombedCardId ? { ...c, hasBomb: true, bombTimer: 5000 } : c
+      c.id === bombedCardId ? { ...c, hasBomb: true, bombTimer: 5 } : c
     );
 
     // Initialize and tick to explosion

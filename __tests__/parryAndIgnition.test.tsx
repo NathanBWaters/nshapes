@@ -717,13 +717,16 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
       startFight({ level: dummyLevel, save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
       relic([
         { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }, { do: 'damage', amount: 5 }], callout: 'Rally!' },
-        { trigger: { on: 'everyNthSet', n: 2 }, effects: [{ do: 'damage', amount: 7 }], callout: 'Second!' },
+        // Under V2 Echo contract, everyNthSet counts manual Sets only (so it does NOT fire on the Echo);
+        // echoSet folds its bonus directly into the Echo Set followUp!
+        { trigger: { on: 'everyNthSet', n: 2 }, effects: [{ do: 'damage', amount: 11 }], callout: 'ManualSecond!' },
+        { trigger: { on: 'echoSet' }, effects: [{ do: 'damage', amount: 7 }], callout: 'Second!' },
       ])
     );
     s = playSet(s);
     const bd = buildBalatroBreakdown(s.lastSetIgnition!);
     const plain3 = 3 * BASE_RULES.cardBasePoints;
-    // Primary Set #1 gets plain3 + 5 Rally! BASE; Free Set (match #2: plain3 + 7 Second!) stays in followUps!
+    // Primary Set #1 gets plain3 + 5 Rally! BASE; Free Set (Echo: plain3 + 7 Second!) stays in followUps (ManualSecond! did NOT fire)!
     expect(bd.finalBase).toBe(plain3 + 5);
     expect(bd.finalBonus).toBe(plain3 + 7);
     expect(bd.finalTotal).toBe(plain3 * 2 + 12);

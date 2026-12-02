@@ -188,7 +188,7 @@ describe('loadout', () => {
     // ×1.5 on tunable slam at level 5 (22 * 1.5 = 33)
     expect(drum(5, { slam: 4 })).toEqual([16000, 4, 33]);
     expect(getArmoryWeapon('war-drum', { 'war-drum': { level: 3, tuning: {} } })!.shortDescription)
-      .toBe('3 Sets in 15s: +16 dmg & +3 to current cards');
+      .toBe('3 Sets in 15s: +16 dmg & +3 Card Power to board');
   });
 
   it('every adventure weapon has numbers that grow with level and wording built from them', () => {
@@ -254,7 +254,7 @@ describe('fighter passives', () => {
     expect(before - s.foeHp).toBe(6 + 4 + 6);
   });
 
-  it('Sly Fox — quick Sets chain a combo (+2/step), a mistake breaks it, max combo arms Hot Streak (+10 & ×1.35)', () => {
+  it('Sly Fox — quick Sets chain a combo (+3/step), a mistake breaks it, max combo (3 steps) arms Hot Streak (+10 & ×1.35)', () => {
     let s = fight('Sly Fox', { features: ['hearts', 'gear'] });
     const hit = (st: RunState) => {
       const before = st.foeHp;
@@ -266,17 +266,17 @@ describe('fighter passives', () => {
     expect(r.dmg).toBe(6);
     r = hit(r.next);
     expect(r.next.combo).toBe(2);
-    expect(r.dmg).toBe(8);
-    r = hit(hit(hit(r.next).next).next); // combo 5 = 4 steps = max
-    expect(r.next.combo).toBe(5);
+    expect(r.dmg).toBe(9);
+    r = hit(hit(r.next).next); // combo 4 = 3 steps = max
+    expect(r.next.combo).toBe(4);
     expect(r.next.passive.hotStreak).toBe(true);
     r = hit(r.next);
-    // (6 base + 8 combo + 10 hotStreak flat) × 1.35 = 32.4 → 32
-    expect(r.dmg).toBe(Math.round((6 + 8 + 10) * 1.35));
+    // (6 base + 9 combo + 10 hotStreak flat) × 1.35 = 33.75 → 34
+    expect(r.dmg).toBe(Math.round((6 + 9 + 10) * 1.35));
     s = miss(r.next);
     expect(s.combo).toBe(0);
     expect(s.passive.hotStreak).toBe(false);
-    expect(s.maxCombo).toBe(6);
+    expect(s.maxCombo).toBe(5);
   });
 
   it('every fighter has a combo counter (it just deals no damage)', () => {

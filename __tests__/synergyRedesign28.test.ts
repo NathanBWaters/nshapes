@@ -806,10 +806,10 @@ describe('11. 28-Node Synergy Graph & Evolution Craft Invariants', () => {
     return /[.!?]\s+\S/.test(masked);
   };
 
-  it('enforces all 5 density invariants on EVERY ONE of the 28 Synergy nodes (>=8 bridges, >=6 weapons, >=4 enablers, >=4 payoffs, >=2 anti)', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(28);
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(28);
-    expect(SYNERGY_FILTER_GROUPS).toHaveLength(23);
+  it('enforces all 5 density invariants on EVERY ONE of the 30 Synergy nodes (>=8 bridges, >=6 weapons, >=4 enablers, >=4 payoffs, >=2 anti)', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+    expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
     expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
     expect(WEAPON_EVOLUTIONS).toHaveLength(180);
 

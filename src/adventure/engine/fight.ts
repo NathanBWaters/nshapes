@@ -279,6 +279,8 @@ export interface Draft extends RunState {
   _wipesThisAction: number;
   /** Total Echo Sets inside this reducer action (FX_BUDGET & loop cap) */
   _echoesThisAction: number;
+  /** Whether Temporal Rift already triggered an Echo Set during this action */
+  _riftEchoedThisAction: boolean;
   /** Active nested Echo depth */
   _echoDepth: number;
   /** Per-rule firing count within this single reducer action (for `Rule.maxPerTurn`) */
@@ -400,6 +402,7 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _burnsThisAction: 0,
   _wipesThisAction: 0,
   _echoesThisAction: 0,
+  _riftEchoedThisAction: false,
   _echoDepth: 0,
   _turnRuleFirings: new Map(),
   _turnWeaponsTriggered: new Set(),
@@ -427,7 +430,7 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
   const {
     _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
     _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
-    _wipesThisAction, _echoesThisAction, _echoDepth, _turnRuleFirings, _turnWeaponsTriggered,
+    _wipesThisAction, _echoesThisAction, _riftEchoedThisAction, _echoDepth, _turnRuleFirings, _turnWeaponsTriggered,
     _lastAreaSlots, _lastGrownSlots, _lastBurnedSlots, _lastHitSlots, _lastDrainedHoloSlots,
     _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
     _pendingStrikeSpec, _noRiftRetrigger,
@@ -512,7 +515,10 @@ export const enqueue = (
   d._queue.push({ ev, chain: d._chain, setCtx: d._setCtx });
   growthHook?.(d, ev);
   // Mirror key fight events into per-weapon evolution trackers
-  if (on === 'weapon' && kind) notifyEvoEvent(d, { on: 'weapon', kind });
+  // (Cap echo evolution charging to at most 2 per manual action so chained multi-Echo turns never ignite target-3 evos on Set 1)
+  if (on === 'weapon' && kind && (kind !== 'echo' || d._echoesThisAction <= 2)) {
+    notifyEvoEvent(d, { on: 'weapon', kind });
+  }
   else if (on === 'trick' && trick) {
     d._turnTricksPaid.add(trick);
     d.fightMetrics.trickPayouts[trick] = (d.fightMetrics.trickPayouts[trick] ?? 0) + 1;
@@ -1753,14 +1759,19 @@ export const addTime = (
   const noRift = Boolean((isObj && capOrOpts.noRiftRetrigger) || d._noRiftRetrigger || d._setCtx?.noRiftRetrigger);
 
   const rollTemporalRift = () => {
-    if (noRift || d.status !== 'playing' || d._echoDepth >= 2) return;
+    if (noRift || d._riftEchoedThisAction || d.status !== 'playing' || d._echoDepth >= 2) return;
     for (const bw of rollBridges(d, 'onTimeGain')) {
       if (bw.bridgeEffect?.effect === 'triggerEcho') {
-        d._hooks.autoSet(d, {
-          source: 'weapon:temporal-rift',
-          priority: mods(d).echoPriority,
-          noRiftRetrigger: true,
-        });
+        if (
+          d._hooks.autoSet(d, {
+            source: 'weapon:temporal-rift',
+            priority: mods(d).echoPriority,
+            noRiftRetrigger: true,
+          })
+        ) {
+          d._riftEchoedThisAction = true;
+          break;
+        }
       }
     }
   };
