@@ -705,6 +705,13 @@ const applyMatch = (
       note: parryRes.kind === 'perfect' ? 'golden window parry bonus' : 'countered telegraphed strike',
     });
   }
+  if (parryRes.tidalCounterBonus > 0) {
+    flatItems.push({
+      label: 'Tidal Counter',
+      amount: parryRes.tidalCounterBonus,
+      note: 'counter splash wave',
+    });
+  }
   if (parryRes.staggerFlatBonus > 0) {
     flatItems.push({ label: 'Staggered!', amount: parryRes.staggerFlatBonus, note: 'bonus damage on staggered foe' });
   }
@@ -904,6 +911,7 @@ const applyMatch = (
     slotBonusTotal +
     surgeFlat +
     parryRes.flatBonus +
+    parryRes.tidalCounterBonus +
     parryRes.staggerFlatBonus +
     hotStreak.flat +
     d.fightBaseDamageBonus +
@@ -1368,7 +1376,7 @@ const applyMatch = (
   for (let i = 0; i < connected; i++) enqueue(d, 'linkDestroyed');
   resetIdleRules(d);
 
-  afterSetPassives(d, matched, rainbow, !!opts.auto);
+  afterSetPassives(d, matched, rainbow, !!opts.auto, parryRes.kind === 'parry' || parryRes.kind === 'perfect');
   d._setCtx = prevCtx;
   if (opts.auto) {
     d._setMultiplier = prevSetMult;
@@ -2622,14 +2630,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const available = d.board.filter(c => !d.replacing.includes(c.id));
       const sets = allSets(available, d.attributes, canMatchLockedCurse(d));
       if (sets.length > 0) {
-        const prefer123 = Boolean(mods(d).oraclePrioritize123);
-        const oneTwoThree = prefer123
-          ? sets.filter(set => {
-              const concrete = set.filter(c => !c.isWild);
-              return concrete.length === 3 && new Set(concrete.map(c => c.number)).size === 3;
-            })
-          : [];
-        const picked = oneTwoThree.length > 0 ? oneTwoThree[0] : sets[0];
+        const picked = sets[0];
         const pickedIds = picked.map(c => c.id);
         const pickedSet = new Set(pickedIds);
         d.manualHintCardIds = pickedIds;

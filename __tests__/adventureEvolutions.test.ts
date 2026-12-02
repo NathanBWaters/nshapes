@@ -31,12 +31,12 @@ const dummyLevel = testLevel({
 });
 
 describe('per-weapon evolution roster', () => {
-  it('has 3 bespoke evolutions for each of the 62 Armory weapons (186 total), all with unique IDs/names and live effects', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
-    expect(EVOLUTION_COUNT).toBe(186);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
-    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.id)).size).toBe(186);
-    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.name)).size).toBe(186);
+  it('has 3 bespoke evolutions for each of the 60 Armory weapons (180 total), all with unique IDs/names and live effects', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
+    expect(EVOLUTION_COUNT).toBe(180);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.id)).size).toBe(180);
+    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.name)).size).toBe(180);
 
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const evos = evolutionsForWeapon(wId);

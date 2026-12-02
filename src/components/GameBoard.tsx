@@ -12,8 +12,6 @@ import type { ProcAccumulatorState } from '@/adventure/engine/entropy';
 import { isCardSticky, type BountyState } from '@/adventure/engine/cardPredicates';
 import { isValidCombination } from '@/utils/gameUtils';
 import { findSet, resolveMatch } from '@/utils/matchResolution';
-import { shuffleWithRng } from '@/utils/enemyEffects';
-import { useAutoHint } from '@/hooks/useAutoHint';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
 import { STAGGER } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
@@ -30,10 +28,6 @@ import type { EnemyReactionEvent } from '@/utils/enemyAnimations';
 
 /** How long a matched card's reward stays on screen before the card is replaced. */
 const REWARD_REVEAL_MS = 1500;
-/** How long an auto-hint (Oracle Eye / Mystic Sight) stays lit on the board. */
-const AUTO_HINT_DISPLAY_MS = 4000;
-/** How long a pointed-out auto-hint card still counts as a hinted Set after it flashes. */
-const AUTO_HINT_CREDIT_MS = 12000;
 /** Inactivity threshold before the fighter nods off (25s gives players plenty of reading room). */
 export const BOARD_SLEEPY_IDLE_MS = 25000;
 
@@ -66,8 +60,8 @@ interface GameBoardProps {
   triggerHint?: number;
   triggerClearHint?: number;
   onCardBurn?: (card: CardType) => void; // Called when a card finishes burning (individual card lifecycle)
-  isPaused?: boolean; // When true, pauses auto-hint timer and card burn timers (e.g., when menu is open)
-  lastMatchTime?: number; // Timestamp of last successful match - auto-hint only triggers 15s after this
+  isPaused?: boolean; // When true, pauses card burn timers and idle tracking (e.g., when menu is open)
+  lastMatchTime?: number; // Deprecated optional prop kept for caller compatibility
   autoPlayer?: boolean; // When true, automatically finds and selects valid SETs (for testing/review)
   enemy?: EnemyInstance | null; // Active enemy for current round
   roundStats?: React.MutableRefObject<RoundStats>; // Mutable ref to round stats (from useRoundStats)
@@ -131,7 +125,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
   triggerClearHint,
   onCardBurn,
   isPaused = false,
-  lastMatchTime,
   autoPlayer = false,
   enemy,
   roundStats,
@@ -163,8 +156,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const [hintCards, setHintCards] = useState<string[]>([]);
   const hintCardsRef = useRef<string[]>([]);
   hintCardsRef.current = hintCards;
-  const autoHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const recentAutoHintRef = useRef<{ ids: string[]; shownAt: number }>({ ids: [], shownAt: 0 });
 
   // Get enemy UI modifiers early for hint disable checks
   const enemyUIModifiers = useMemo(() => {
@@ -324,22 +315,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
     if (hintCardsRef.current.length > 0 && !hintCardsRef.current.every(id => cardIds.has(id))) {
       hintCardsRef.current = [];
       setHintCards([]);
-      if (autoHintTimerRef.current) {
-        clearTimeout(autoHintTimerRef.current);
-        autoHintTimerRef.current = null;
-      }
-    }
-    if (recentAutoHintRef.current.ids.length > 0 && !recentAutoHintRef.current.ids.every(id => cardIds.has(id))) {
-      recentAutoHintRef.current = { ids: [], shownAt: 0 };
     }
   }, [cards]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     return () => {
-      if (autoHintTimerRef.current) {
-        clearTimeout(autoHintTimerRef.current);
-        autoHintTimerRef.current = null;
-      }
       if (pendingConfirmRef.current) {
         clearTimeout(pendingConfirmRef.current.timer);
         pendingConfirmRef.current = null;
@@ -432,10 +412,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const clearHint = useCallback(() => {
     hintCardsRef.current = [];
     setHintCards([]);
-    if (autoHintTimerRef.current) {
-      clearTimeout(autoHintTimerRef.current);
-      autoHintTimerRef.current = null;
-    }
   }, []);
 
   // Handle external hint trigger (fires when triggerHint increments)
@@ -451,50 +427,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
       clearHint();
     }
   }, [triggerClearHint]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Auto-hint function - shows hint without consuming player hints
-  // By default shows only 1 card from a valid set; with Mystic Sight weapon, has a chance to show 2
-  // Excludes dud cards and face-down cards from hint calculation
-  const showAutoHint = useCallback(() => {
-    const availableCards = cards.filter(card =>
-      !matchedCardIds.includes(card.id) &&
-      !card.isDud &&
-      !card.isFaceDown &&
-      !card.locked
-    );
-
-    const set = findSet(availableCards, activeAttributes);
-    if (!set) return false;
-
-    // 1 card by default; Mystic Sight's enhancedHintChance can reveal 2
-    const enhancedHintChance = playerStats.enhancedHintChance || 0;
-    const showTwoCards = enhancedHintChance > 0 && nextRand() * 100 < enhancedHintChance;
-    const shuffled = shuffleWithRng(set, nextRand);
-    const ids = shuffled.slice(0, showTwoCards ? 2 : 1).map(c => c.id);
-    hintCardsRef.current = ids;
-    setHintCards(ids);
-    recentAutoHintRef.current = { ids, shownAt: Date.now() };
-    if (autoHintTimerRef.current) clearTimeout(autoHintTimerRef.current);
-    autoHintTimerRef.current = setTimeout(() => {
-      autoHintTimerRef.current = null;
-      hintCardsRef.current = [];
-      setHintCards([]);
-    }, AUTO_HINT_DISPLAY_MS);
-    return true;
-  }, [cards, matchedCardIds, playerStats.enhancedHintChance, activeAttributes, nextRand]);
-
-  // Auto-hint - triggers after period of inactivity
-  // Auto-hint disabled by enemy (e.g., Masked Bandit)
-  const autoHintDisabled = enemyUIModifiers.disableAutoHint === true;
-
-  useAutoHint({
-    autoHintChance: autoHintDisabled ? 0 : (playerStats.autoHintChance || 0),
-    autoHintInterval: autoHintDisabled ? 0 : (playerStats.autoHintInterval || 0),
-    isPaused,
-    hasActiveHint: hintCards.length > 0,
-    lastMatchTime,
-    onTrigger: showAutoHint,
-  });
 
   /**
    * [FX-21] Commits a pending 3-card selection synchronously (used both by the
@@ -520,7 +452,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
         const removedIds = trio.filter(c => !isCardSticky(c)).map(c => c.id);
         setMatchedCardIds(prev => [...prev, ...removedIds]);
         setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
-        recentAutoHintRef.current = { ids: [], shownAt: 0 };
         onGraceSave(trio);
         return new Set(removedIds);
       }
@@ -570,17 +501,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
       setEnemyReaction({ type: weaponsFired ? 'crit_pain' : 'pain', id: enemyReactionSeq.current });
 
       // Tell the parent straight away, so the score counts even if the timer runs out mid-animation
-      const recentAuto =
-        Date.now() - recentAutoHintRef.current.shownAt <= AUTO_HINT_CREDIT_MS
-          ? recentAutoHintRef.current.ids
-          : [];
       const hinted = trio.some(
         c =>
           hintCardsRef.current.includes(c.id) ||
-          recentAuto.includes(c.id) ||
           (glowingCardIds?.includes(c.id) ?? false)
       );
-      recentAutoHintRef.current = { ids: [], shownAt: 0 };
       onMatch(affectedCards, rewards, weaponEffects, { hinted });
 
       const rewardTimer = setTimeout(() => {

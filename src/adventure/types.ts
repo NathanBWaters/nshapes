@@ -595,6 +595,8 @@ export interface ParryState {
   parries: number;
   /** Total Perfect Parries landed this wave */
   perfectParries: number;
+  /** Effective golden Perfect Parry window (ms) including Tidal Counter & Parry window bonuses */
+  effectivePerfectWindowMs?: number;
 }
 
 /** A follow-up damage source triggered by the Set during the same turn (e.g. Rally Horn +11, Free Set +18). */
@@ -835,7 +837,7 @@ export type PassiveId =
   | 'grudge' | 'thick_hide'
   | 'patience' | 'deep_freeze'
   | 'zoomies' | 'fetch'
-  | 'big_scoop' | 'keen_eye';
+  | 'big_scoop' | 'tidal_counter';
 
 export interface PassiveDef {
   id: PassiveId;
@@ -1066,7 +1068,7 @@ export type RunEventType =
   | 'time_gain'
   // fighter passives
   | 'nine_lives' | 'combo' | 'hot_streak' | 'hot_streak_hit' | 'grudge' | 'grudge_release'
-  | 'thick_hide' | 'patience' | 'freeze' | 'redeal' | 'scoop' | 'keen_eye' | 'fetch'
+  | 'thick_hide' | 'patience' | 'freeze' | 'redeal' | 'scoop' | 'tidal_counter' | 'fetch'
   /** A mistake was forgiven by a free-mistake modifier */
   | 'free_mistake'
   // rule effects
@@ -1280,8 +1282,8 @@ export interface PassiveState {
   zoomiesIn: number;
   /** Big Scoop: manual Sets until the next free Set */
   scoopIn: number;
-  /** Keen Eye: the card glowing right now (part of a Set) */
-  keenEyeCardId: string | null;
+  /** Tidal Counter: total counter waves landed this fight */
+  tidalCounters: number;
 }
 
 /** Per-rule bookkeeping (sliding windows, once-only triggers, cadence/caps). Keyed by rule key. */

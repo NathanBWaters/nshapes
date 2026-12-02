@@ -369,7 +369,6 @@ describe('the script: one move as a cascade', () => {
       'countdown',
       'evo_almost',
       'evo_progress',
-      'keen_eye',
       'parry_warn',
       'regen',
     ]);

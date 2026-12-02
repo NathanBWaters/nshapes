@@ -271,7 +271,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/light-bulb',
     color: '#854D0E',
     paleBg: '#FEF9C3',
-    description: 'Hints held, spent, and Keen Eye / Oracle reveals.',
+    description: 'Manual Hints held, gained, and spent.',
     antiDescription: 'Burn/forfeit Hints (or fight unhinted at 0 Hints) for permanent scaling.',
   },
   vitality: {
@@ -688,11 +688,9 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'grace-conduit': profile('grace-conduit', ['graces', 'destruction'], ['graces']),
   'chaos-conduit': profile('chaos-conduit', ['destruction', 'graces'], ['destruction']),
 
-  // ── 6. Insight: Hints & Coins (6) ──
+  // ── 6. Insight: Hints & Coins (4) ──
   'seeker-lens': profile('seeker-lens', ['hints'], ['hints']),
   'crystal-orb': profile('crystal-orb', ['hints'], ['hints']),
-  'oracle-eye': profile('oracle-eye', ['hints'], ['hints', 'streaks'], ['streaks']),
-  'mystic-sight': profile('mystic-sight', ['hints'], ['hints']),
   'fortunes-favor': profile('fortunes-favor', ['coins'], ['coins']),
   'fortunes-blessing': profile('fortunes-blessing', ['coins', 'hints'], ['coins']),
 

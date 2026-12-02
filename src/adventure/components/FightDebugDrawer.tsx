@@ -206,7 +206,7 @@ const FightDebugDrawer: React.FC<FightDebugDrawerProps> = ({
               testID="debug-weapon-search"
               value={weaponQuery}
               onChangeText={setWeaponQuery}
-              placeholder="Search 62 weapons..."
+              placeholder="Search 60 weapons..."
               placeholderTextColor="rgba(255,255,255,0.45)"
               style={st.input}
             />

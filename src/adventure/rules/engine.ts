@@ -44,7 +44,7 @@ import {
 } from '../engine/gear';
 import { endEvolution, extendEvolutions } from '../engine/evolutions';
 import { quenchShading, triggerShading } from '../engine/surge';
-import { addComboSteps, patientWindowMs } from '../engine/passives';
+import { addComboSteps, advanceBigScoop, patientWindowMs } from '../engine/passives';
 import { effectiveWeaponIdAt, getSkillNode, getWeaponEvolution, type KeyedRule } from '../engine/sources';
 import { arePositionsConnected } from '@/utils/connectionUtils';
 
@@ -331,6 +331,7 @@ const holds = (d: Draft, c: Condition): boolean => {
     case 'bankedEchoesAtLeast': return (d.bankedEchoes ?? 0) >= c.n;
     case 'firstMistakeSinceSet': return !d.mistakeRewardUsedThisSet;
     case 'frozen': return d.frozenMs > 0;
+    case 'foeStaggered': return d.parry?.phase === 'staggered';
   }
 };
 
@@ -1212,9 +1213,24 @@ const runEffect = (
     }
     case 'endEvolution':
       return { didWork: endEvolution(d, e.weaponId ?? ownerWeaponId), foldedBase: 0 };
+    case 'upgradeParryToPerfect':
+      d.ruleState.__upgradeNextParryPerfect = { fired: true };
+      return { didWork: true, foldedBase: 0 };
     case 'widenParryWindow':
       d.nextParryWindowBonusPct = (d.nextParryWindowBonusPct ?? 0) + e.pct;
       return { didWork: true, foldedBase: 0 };
+    case 'extendStagger': {
+      if (d.parry?.phase !== 'staggered' || e.ms <= 0) return { didWork: false, foldedBase: 0 };
+      d.parry = {
+        ...d.parry,
+        msLeft: d.parry.msLeft + e.ms,
+        durationMs: d.parry.durationMs + e.ms,
+      };
+      emit(d, 'tidal_counter', Math.round(e.ms / 100) / 10);
+      return { didWork: true, foldedBase: 0 };
+    }
+    case 'advanceScoop':
+      return { didWork: advanceBigScoop(d, e.amount), foldedBase: 0 };
     case 'releaseBankedEchoes': {
       const banked = d.bankedEchoes ?? 0;
       if (banked <= 0) return { didWork: false, foldedBase: 0 };

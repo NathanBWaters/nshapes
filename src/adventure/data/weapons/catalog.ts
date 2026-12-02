@@ -38,12 +38,7 @@ const WEAPON_CADENCE_MAP: Readonly<Record<string, Readonly<Record<string, number
   'rally-horn': { everyNthSet: WEAPON_CADENCE.RALLY_EVERY },
   'revenge-linker': { everyNthSet: WEAPON_CADENCE.REVENGE_EVERY },
   'encore-mask': { extraDurationMs: WEAPON_CADENCE.ENCORE_EXTRA_MS },
-  'oracle-eye': {
-    idleWaitSeconds: WEAPON_CADENCE.ORACLE_WAIT_S,
-    autoHintIntervalMs: WEAPON_CADENCE.ORACLE_INTERVAL_MS,
-  },
   'seeker-lens': { baseDamagePerHint: WEAPON_CADENCE.SEEKER_DAMAGE_PER_HINT },
-  'mystic-sight': { everyNthHintedSet: WEAPON_CADENCE.MYSTIC_EVERY },
   'life-link': { pulseEveryNthSet: WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY },
   'field-stone': {
     overflowBoardThreshold: WEAPON_CADENCE.FIELD_OVERFLOW_BOARD,

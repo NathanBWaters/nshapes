@@ -125,6 +125,9 @@ const T = {
   hintUsed: { on: 'hintUsed' } as Trigger,
   graceUsed: { on: 'graceUsed' } as Trigger,
   grudgeRelease: { on: 'grudgeRelease' } as Trigger,
+  parry: { on: 'parry' } as Trigger,
+  perfectParry: { on: 'parry', perfect: true } as Trigger,
+  parrySkipped: { on: 'parrySkipped' } as Trigger,
   nth: (n: number): Trigger => ({ on: 'everyNthSet', n }),
   within: (count: number, withinMs: number): Trigger => ({ on: 'setsWithin', count, withinMs }),
   idle: (ms: number): Trigger => ({ on: 'idle', ms }),
@@ -145,12 +148,12 @@ const C = {
   firstMistakeSinceSet: { kind: 'firstMistakeSinceSet' } as Condition,
   /** True while the clock & foe are frozen (Deep Freeze / Aurora / Icicle) */
   frozen: { kind: 'frozen' } as Condition,
+  /** True while the foe is Staggered from a Parry */
+  staggered: { kind: 'foeStaggered' } as Condition,
   /** Restricts rule to manual player Sets (ignores Echo Sets) */
   manualOnly: { kind: 'manualSetOnly' } as Condition,
   /** Matched quickly after the prior Set */
   fastSet: (ms: number): Condition => ({ kind: 'timeSinceLastSetAtMost', ms }),
-  /** Matched a Set containing a hinted or Keen Eye glowing card */
-  hinted: { kind: 'hintedSet' } as Condition,
   /** Currently holding at least `n` graces */
   holdingGraces: (n: number): Condition => ({ kind: 'holdingAtLeast', resource: 'graces', n }),
 };
@@ -175,7 +178,7 @@ const E = {
   growBoard: (count: number): Effect => ({ do: 'growBoard', count }),
   empower: (amount: number): Effect => ({ do: 'empowerBoard', amount }),
   convert: (to: 'power' | 'gold' | 'holo', count: number): Effect => ({ do: 'convert', to, count }),
-  shield: (count: number): Effect => ({ do: 'shield', count }),
+  shield: (count: number, scope?: 'fight' | 'wave'): Effect => ({ do: 'shield', count, ...(scope ? { scope } : {}) }),
   cleanse: { do: 'cleanse' } as Effect,
   simplify: (ms: number): Effect => ({ do: 'simplify', ms }),
   freeze: (ms: number): Effect => ({ do: 'freeze', ms }),
@@ -577,15 +580,15 @@ const TREES: Record<CharacterName, TreeSpec> = {
   },
 
   // Axolotl: two pond ripples braided together. Big Scoop's strand (Echo Sets)
-  // starts top left, Keen Eye's (hints) top right; they swap sides at the
-  // Riptide crossing, curl back and meet again at High Tide, with the sealed
-  // Tidal Wave breaking below.
+  // starts top left, Tidal Counter's (Parry & Stagger cascades) top right; they
+  // swap sides at the Riptide crossing, curl back and meet again at High Tide,
+  // with the sealed Tidal Wave breaking below.
   Axolotl: {
     roots: [[1, 0], [5, 0]],
     nodes: {
       '0-2': ['Full Belly', 'lorc/shining-heart', 'Sets at full hearts deal +4, and the first Set of each wave heals 1 heart.', { modifiers: { conditionalDamage: [{ when: [C.heartsFull], amount: 4 }] }, rules: [on(T.firstSetOfWave, [E.heal(1)])] }, 1, [0, 1]],
       '0-1': ['Big Drift', 'caro-asercion/axolotl', 'Big Scoop comes 1 Set sooner.', tune('scoop.every', -1), 2, [0, 2]],
-      '0-3': ['Tide Pool', 'lorc/echo-ripples', 'The first Set of each wave triggers an Echo Set.', rule(T.firstSetOfWave, [E.autoSet]), 2, [1, 2]],
+      '0-3': ['Tide Pool', 'lorc/echo-ripples', 'The first Set of each wave advances Big Scoop +1 and turns 1 card Gold.', rule(T.firstSetOfWave, [{ do: 'advanceScoop', amount: 1 }, E.convert('gold', 1)], undefined, 'Tide Pool!'), 2, [1, 2]],
       '0-5': ['Splash', 'lorc/crown-coin', 'Every 4th Set turns 2 cards to Gold and has a 50% chance to heal 1.', { rules: [on(T.nth(4), [E.convert('gold', 2)], undefined, 'Splash!'), on(T.nth(4), [E.heal(1)], [C.chance(50)])] }, 2, [1, 3]],
       '0-6': ['Gulp', 'lorc/hourglass', 'Every 5th manual Set clears traps, heals 1, and deals 8 damage.', { rules: [{ trigger: T.manualSet, effects: [E.cleanse, E.heal(1), E.damage(8)], everyNth: 5, callout: 'Gulp!' }] }, 3, [2, 4]],
       '0-4': ['Wide Net', 'lorc/feather', 'Every Echo Set deals +4 bonus damage.', rule(T.echoSet, [E.damage(4)], undefined, 'Wide Net!'), 3, [4, 6]],
@@ -593,26 +596,26 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '0-9': ['Axolotl Dive', 'lorc/hawk-emblem', 'A manual Set within 2.5s has a 30% chance to trigger an Echo Set & deal +6.', rule(T.manualSet, [E.autoSet, E.damage(6)], [C.fastSet(2500), C.chance(30)], 'Dive!'), 4, [6, 8]],
       '0-8': ['Feeding Frenzy', 'lorc/crystal-shine', 'Evolution start triggers 1 Echo Set (up to 2×/wave).', { rules: [{ trigger: T.evolutionStart, effects: [E.autoSet], maxPerWave: 2, callout: 'Frenzy!' }] }, 4, [5, 9]],
       '0-10': ['Bottomless Pond', 'lorc/gems', 'Every 2nd Echo Set deals +8 damage and empowers (+1).', { rules: [{ trigger: T.echoSet, effects: [E.damage(8), E.empower(1)], everyNth: 2, callout: 'Bottomless!' }] }, 5, [4, 10]],
-      '1-2': ['Gentle Ripple', 'lorc/light-bulb', 'Start every wave with a free hint.', rule(T.waveStart, [E.hint(1)]), 1, [6, 1]],
-      '1-1': ['Sharp Eye', 'lorc/sheikah-eye', 'Keen Eye glows 2s sooner, and Sets deal +2 bonus damage.', { modifiers: { setDamage: 2, passiveTuning: { 'keenEye.ms': -2000 } } }, 2, [6, 2]],
-      '1-3': ['Spotter', 'lorc/archery-target', 'Every hinted or Keen Eye Set deals +8 damage and grants a grace.', rule(T.set, [E.damage(8), E.grace(1)], [C.hinted]), 2, [5, 2]],
-      '1-5': ['Lighthouse', 'lorc/stopwatch', 'Every hint you use adds +2s to the clock.', rule(T.hintUsed, [E.time(2)]), 2, [5, 3]],
-      '1-6': ['Calm Waters', 'lorc/heart-bottle', 'Losing a heart gives a hint and has a 35% chance to heal 1 heart back.', { rules: [on(T.hurt, [E.hint(1)]), on(T.hurt, [E.heal(1)], [C.chance(35)], 'Calm!')] }, 3, [4, 4]],
-      '1-4': ['Gill Sense', 'lorc/third-eye', 'Keen Eye glows 2s sooner, and Sets deal +2 bonus damage.', { modifiers: { setDamage: 2, passiveTuning: { 'keenEye.ms': -2000 } } }, 3, [2, 6]],
-      '1-7': ['Hint Hoard', 'lorc/floating-crystal', 'Every 3rd Set gives you a hint.', rule(T.nth(3), [E.hint(1)]), 3, [1, 7]],
-      '1-8': ['Beacon', 'lorc/light-bulb', 'Hinted or Keen Eye Sets: 50% chance to trigger an Echo Set & drop 3 coins.', rule(T.set, [E.autoSet, E.coins(3)], [C.hinted, C.chance(50)], 'Beacon!'), 4, [0, 8]],
-      '1-9': ['Clear Waters', 'lorc/mirror-mirror', 'Every hint you use has a 1-in-3 chance to simplify the board for 8s.', rule(T.hintUsed, [E.simplify(8000)], [C.chance(33)], 'Clear!'), 4, [1, 9]],
-      '1-10': ['All-Seeing', 'lorc/brainstorm', 'Hinted/Keen Eye Sets (+12, ×1.35); every 4th manual Set (+8, ×1.25).', { rules: [on(T.set, [E.times(1.35), E.damage(12)], [C.hinted], 'Seen it!'), { trigger: T.manualSet, effects: [E.times(1.25), E.damage(8)], everyNth: 4, callout: 'Insight!' }] }, 5, [2, 10]],
+      '1-2': ['Calm Reflex', 'lorc/big-wave', 'Every Parry deals +6 damage and heals 1 heart; every 5th Set heals 1.', { rules: [on(T.parry, [E.damage(6), E.heal(1)], undefined, 'Calm!'), on(T.nth(5), [E.heal(1)])] }, 1, [6, 1]],
+      '1-1': ['Wide Crest', 'lorc/sword-clash', '+25% Perfect Parry window, and Tidal Counter deals +4 more damage.', { modifiers: { passiveTuning: { 'tidalCounter.windowPct': 25, 'tidalCounter.damage': 4 } } }, 2, [6, 2]],
+      '1-3': ['Undertow', 'lorc/vortex', 'Sets against a Staggered foe deal +6 damage and drop 2 coins.', rule(T.set, [E.damage(6), E.coins(2)], [C.staggered], 'Undertow!'), 2, [5, 2]],
+      '1-5': ['Slippery Gill', 'lorc/checked-shield', 'Every Parry clears traps, adds +2s clock, and grants 1 mistake shield.', rule(T.parry, [E.cleanse, E.time(2), E.shield(1)], undefined, 'Slippery!'), 2, [5, 3]],
+      '1-6': ['Bubble Guard', 'lorc/heart-bottle', 'Unparried strikes: 50% chance to gain 1 wave Shield; taking damage heals 1 (35%).', { rules: [on(T.parrySkipped, [E.shield(1, 'wave')], [C.chance(50)], 'Bubble Guard!'), on(T.hurt, [E.heal(1)], [C.chance(35)], 'Regrow!')] }, 3, [4, 4]],
+      '1-4': ['Surge Timing', 'lorc/stopwatch', '+25% Perfect Parry window; Tidal Counter advances Big Scoop +1 more.', { modifiers: { passiveTuning: { 'tidalCounter.windowPct': 25, 'tidalCounter.scoopAdvance': 1 } } }, 3, [2, 6]],
+      '1-7': ['Riptide Hold', 'lorc/snowflake-1', 'Echo Sets extend Stagger by +1.5s and deal +4 damage.', rule(T.echoSet, [{ do: 'extendStagger', ms: 1500 }, E.damage(4)], [C.staggered], 'Riptide Hold!'), 3, [1, 7]],
+      '1-8': ['Counter Surge', 'lorc/lightning-branches', 'Every Perfect Parry triggers an Echo Set and drops 4 coins.', rule(T.perfectParry, [E.autoSet, E.coins(4)], undefined, 'Counter Surge!'), 4, [0, 8]],
+      '1-9': ['Mirror Current', 'lorc/mirror-mirror', 'Every Parry empowers the board (+2) and doubles your next trigger.', rule(T.parry, [E.empower(2), E.doubleNext], undefined, 'Mirror Current!'), 4, [1, 9]],
+      '1-10': ['Tsunami Riposte', 'lorc/big-wave', 'Staggered Sets (+10, ×1.3); every 4th manual Set upgrades next Parry.', { modifiers: { conditionalDamage: [{ when: [C.staggered], amount: 10 }], conditionalMultiplier: [{ when: [C.staggered], multiplier: 1.3 }] }, rules: [{ trigger: T.manualSet, effects: [{ do: 'upgradeParryToPerfect' }], everyNth: 4, callout: 'Perfect Ready!' }] }, 5, [2, 10]],
       'x-1': [
         'Riptide',
         'lorc/cycle',
-        'Big Scoop comes 1 Set sooner, and Keen Eye glows 1s sooner.',
-        { modifiers: { passiveTuning: { 'scoop.every': -1, 'keenEye.ms': -1000 } } },
+        'Big Scoop comes 1 Set sooner; Tidal Counter deals +6 more damage.',
+        { modifiers: { passiveTuning: { 'scoop.every': -1, 'tidalCounter.damage': 6 } } },
         4,
         [3, 5],
       ],
-      'x-2': ['High Tide', 'lorc/echo-ripples', 'Hinted or Keen Eye Sets have a 25% chance to trigger an Echo Set.', rule(T.set, [E.autoSet], [C.hinted, C.chance(25)], 'High Tide!'), 5, [3, 11]],
-      'cap-1': ['Tidal Wave', 'lorc/echo-ripples', 'Every 2nd manual Rainbow triggers an Echo Set & turns 2 cards Gold.', { rules: [{ trigger: T.rainbow, when: [C.manualOnly], effects: [E.autoSet, E.convert('gold', 2)], everyNth: 2, callout: 'Tidal Wave!' }] }, 6, [3, 12], 'sealed'],
+      'x-2': ['High Tide', 'lorc/echo-ripples', 'Every Parry has a 50% chance to trigger an Echo Set & turns 1 card Holo.', { rules: [on(T.parry, [E.convert('holo', 1)], undefined, 'High Tide!'), on(T.parry, [E.autoSet], [C.chance(50)], 'High Tide Echo!')] }, 5, [3, 11]],
+      'cap-1': ['Tidal Wave', 'lorc/echo-ripples', 'Perfect Parries & every 2nd manual Rainbow trigger an Echo Set & 2 Gold.', { rules: [on(T.perfectParry, [E.autoSet, E.convert('gold', 2)], undefined, 'Tidal Wave!'), { trigger: T.rainbow, when: [C.manualOnly], effects: [E.autoSet, E.convert('gold', 2)], everyNth: 2, callout: 'Tidal Wave!' }] }, 6, [3, 12], 'sealed'],
     },
     paths: [
       ['P1', '0-2', '0-1', '0-5', '0-6', 'x-1', '0-4', '0-7', '0-9', '0-8', '0-10', 'x-2', 'cap-1'],

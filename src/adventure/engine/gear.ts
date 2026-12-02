@@ -486,13 +486,15 @@ export const resolveTwins = (d: Draft, matched: Card[]) => {
   for (const id of twins) {
     const idx = d.board.findIndex(c => c.id === id);
     if (idx < 0 || !touchable(d, idx)) continue;
+    const twinCard = d.board[idx];
     const linkBonus = m.twinAutoLink ? d.connections.length * m.twinAutoLink.damagePerLink : 0;
     const rawTwin = (m.twinDamage ?? 0) + linkBonus;
     d._turnCardsDestroyed += 1;
     bumpSynergy(d, 'destruction', 1);
-    emit(d, 'hit', dealDamage(d, rawTwin * d._setMultiplier * foeMultiplier(d)), 'Twin', { slots: [idx], cards: [d.board[idx]] });
+    emit(d, 'hit', dealDamage(d, rawTwin * d._setMultiplier * foeMultiplier(d)), 'Twin', { slots: [idx], cards: [twinCard] });
     paid(d, 'twin');
-    recycle(d, [idx]);
+    const liveIdx = d.board.findIndex(c => c.id === id);
+    if (liveIdx >= 0 && touchable(d, liveIdx)) recycle(d, [liveIdx]);
   }
 };
 

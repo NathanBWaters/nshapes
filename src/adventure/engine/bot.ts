@@ -536,7 +536,6 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       s = runReducer(s, { type: 'NEXT_WAVE' });
       continue;
     }
-    const glow = s.passive.keenEyeCardId ? 0.5 : 1;
     const fullBoard = s.level.rules.boardSize ?? getBoardSizeForAttributes(s.attributes.length);
     const selectableCount = s.board.filter(isSelectable).length;
     const crowd = boardCrowdFactor(selectableCount, fullBoard);
@@ -555,7 +554,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       bot.baseReactionSec !== undefined && Number.isFinite(bot.baseReactionSec)
         ? Math.max(0, bot.baseReactionSec) + traitScanSec
         : traitScanSec;
-    let think = baseThink * pace * glow * crowd * wild;
+    let think = baseThink * pace * crowd * wild;
     if (bot.cognitiveLoadByWeapon || bot.cognitiveLoadByRole) {
       think *= beltCognitiveLoadFactor(s.weapons, bot);
     }
@@ -570,23 +569,6 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     if (hinted) {
       s = runReducer(s, { type: 'USE_HINT' });
       think *= 0.5;
-    }
-    let pointed = false;
-    if (!hinted && !uiMods.disableAutoHint && !runMods.disableAutoHints && s.stats.autoHintChance > 0) {
-      const waitSec = Math.max(5, (15000 - (s.stats.autoHintInterval || 0)) / 1000);
-      if (think >= waitSec) {
-        const checks = 1 + Math.floor((think - waitSec) / 2);
-        for (let k = 0; k < checks; k++) {
-          if (rng.next() * 100 < s.stats.autoHintChance) {
-            const triggerAt = waitSec + k * 2;
-            const twoCards = (s.stats.enhancedHintChance || 0) > 0 && rng.next() * 100 < s.stats.enhancedHintChance;
-            const postHintSec = Math.max(1, (think - triggerAt) * (twoCards ? 0.3 : 0.55));
-            think = triggerAt + postHintSec;
-            pointed = postHintSec <= 4;
-            break;
-          }
-        }
-      }
     }
     const graces = s.features.has('graces') ? s.stats.graces : 0;
     const bold = !hinted && graces > 0 && goals.includes('graceSaves') && pace > 0.8;
@@ -653,7 +635,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       s = submit(s, near ?? rng.shuffle(selectableCards).slice(0, 3));
       continue;
     }
-    s = submit(s, chooseSet(s, sets, bot, rng, getMods(s)), hinted || pointed);
+    s = submit(s, chooseSet(s, sets, bot, rng, getMods(s)), hinted);
   }
   return { stars: computeStars(s), coins: s.coins, state: s };
 };

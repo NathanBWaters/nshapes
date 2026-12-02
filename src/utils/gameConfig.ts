@@ -23,8 +23,6 @@ export const STARTING_STATS = {
   laserDamage: 0,
   ricochetDamage: 0,
   burnDamage: 0,
-  autoHintChance: 0,
-  autoHintInterval: 0, // ms reduction from 15s base wait (higher = faster hints)
   boardGrowthChance: 0,
   boardGrowthAmount: 1,
   fireSpreadChance: 0,
@@ -39,7 +37,6 @@ export const STARTING_STATS = {
   startingTime: 0, // Additional starting time in seconds
   ricochetChance: 0,
   ricochetChainChance: 0,
-  enhancedHintChance: 0,    // % chance for autohint to show 2 cards instead of 1
   echoChance: 0,            // % chance to auto-match another set on player match
   chainReactionChance: 0,   // % chance for echo to trigger twice (2 additional matches)
 } as const;

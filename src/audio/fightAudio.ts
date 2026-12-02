@@ -59,7 +59,7 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   freeze: 'freeze',
   redeal: 'redeal',
   scoop: 'scoop',
-  keen_eye: 'twinkle',
+  tidal_counter: 'scoop',
   fetch: 'fetch',
   free_mistake: 'phew',
   rule: 'ding',

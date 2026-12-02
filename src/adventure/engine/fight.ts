@@ -1444,8 +1444,10 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
 
 /** Put cards back in the deck and refill their slots. */
 export const recycle = (d: Draft, indices: number[], opts?: RefillOptions) => {
-  returnToDeck(d, indices.map(i => d.board[i]));
-  refill(d, indices, opts);
+  const valid = indices.filter(i => i >= 0 && i < d.board.length && d.board[i] != null);
+  if (valid.length === 0) return;
+  returnToDeck(d, valid.map(i => d.board[i]));
+  refill(d, valid, opts);
 };
 
 export const updateCards = (d: Draft, indices: Iterable<number>, change: (c: Card) => Card) => {

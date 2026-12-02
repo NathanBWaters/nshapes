@@ -15,8 +15,6 @@ import type { AdventureWeapon } from '../types';
 import {
   ADVENTURE_TUNING,
   LIFE_LINK_PULSE_EVERY,
-  MYSTIC_EVERY,
-  ORACLE_WAIT_S,
 } from './weaponTuning';
 import { type LevelBreakpoints, type StatUnit } from './weapons/schema';
 
@@ -83,8 +81,6 @@ const STAT_META: Partial<Record<keyof PlayerStats | 'bridgeChance', { label: str
   healingChance: { label: 'Heal chance', unit: '%' },
   graceGainChance: { label: 'Grace chance', unit: '%' },
   hintGainChance: { label: 'Hint chance', unit: '%' },
-  autoHintChance: { label: 'Auto-hint chance', unit: '%' },
-  enhancedHintChance: { label: 'Two-card hint chance', unit: '%' },
   coinGainChance: { label: 'Coin chance', unit: '%' },
   timeGainChance: { label: 'Time chance', unit: '%' },
   startingTime: { label: 'Extra seconds', unit: 's' },
@@ -103,7 +99,7 @@ const STAT_META: Partial<Record<keyof PlayerStats | 'bridgeChance', { label: str
 };
 
 /** `health` rides along with `maxHealth`, `hints` with `maxHints`; `luck` and timing knobs are not weapon numbers. */
-const HIDDEN_STATS = new Set(['health', 'hints', 'luck', 'autoHintInterval']);
+const HIDDEN_STATS = new Set(['health', 'hints', 'luck']);
 
 /** The numbers of a weapon and how each one levels. */
 export const weaponStatDefs = (w: Weapon): Record<string, WeaponStatDef> => {
@@ -187,14 +183,6 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   'blast-powder': v => ({
     description: `${pct(v.explosionChance)} chance per Set to blast the cards next to it. Each blasted card deals ${num(2 + v.explosionDamage)} damage.`,
     shortDescription: `${pct(v.explosionChance)} blast, ${num(2 + v.explosionDamage)} damage per card`,
-  }),
-  'oracle-eye': v => ({
-    description: `Idle Radar: after ${ORACLE_WAIT_S}s without a Set, ${pct(v.autoHintChance)} chance to point out a card of a Set. Matching a hinted Set refunds +${num(v.refund)}s on the clock.`,
-    shortDescription: `${ORACLE_WAIT_S}s auto-hint (${pct(v.autoHintChance)}); hinted Sets +${num(v.refund)}s`,
-  }),
-  'mystic-sight': v => ({
-    description: `2-Card Precision Sniper: ${pct(v.autoHintChance)} auto-hint chance (${pct(v.enhancedHintChance)} point out 2 cards). Hinted Sets deal +${num(v.snipe)} base damage, and every ${MYSTIC_EVERY}rd hinted Set primes ×1.25 next Set.`,
-    shortDescription: `${pct(v.enhancedHintChance)} 2-card hints; hinted Sets +${num(v.snipe)} & ×1.25`,
   }),
   'field-stone': v => ({
     description: `Start every fight with +${count(v.fieldSize)} extra ${plural(v.fieldSize, 'card')} on the board.`,

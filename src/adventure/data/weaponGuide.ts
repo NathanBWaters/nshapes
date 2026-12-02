@@ -107,8 +107,6 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Hints & coins ─────────────────────────────────────────────────────────
   'seeker-lens': { kind: 'luck', tip: 'Hint Hoarder: hoard your unspent hints! Every hint you keep in reserve adds flat Set damage before multipliers.', events: ['hint'] },
   'crystal-orb': { kind: 'always', tip: 'Active Hint Bank: fills extra hint slots at fight start, and tapping a hint freezes both the clock and foe for tactical breathing room.' },
-  'oracle-eye': { kind: 'hunt', tip: 'Idle Radar: points out a card after 4 quiet seconds and refunds clock time whenever you finish a hinted Set.' },
-  'mystic-sight': { kind: 'rhythm', tip: '2-Card Precision Sniper: auto-hints reveal 2 cards at once, hinted Sets snipe for big base damage, and every 3rd hinted Set primes a ×1.25 next Set.' },
   'fortunes-favor': { kind: 'luck', tip: 'Coin Magnate: boosts every coin source and drops steady windfalls for Camp Workshop upgrades and Summit shops.', events: ['coins'] },
   'fortunes-blessing': { kind: 'hunt', tip: 'Gilded Alchemist: gilds a card each wave, doubles gold-card coin payouts, and turns bonus cards and coins into fresh hints.' },
 

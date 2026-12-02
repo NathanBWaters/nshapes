@@ -80,9 +80,10 @@ const ParryIntentBar: React.FC<Props> = ({
         : Math.max(0, Math.min(1, parry.msLeft / parry.durationMs))
       : 0;
 
+  const perfectWindowMs = parry.effectivePerfectWindowMs ?? parry.spec.perfectWindowMs;
   const perfectMarkerPct =
     windup && parry.durationMs > 0
-      ? Math.max(0, Math.min(96, (1 - parry.spec.perfectWindowMs / parry.durationMs) * 100))
+      ? Math.max(0, Math.min(96, (1 - perfectWindowMs / parry.durationMs) * 100))
       : null;
 
   // [FX-24] 60fps GPU scaleX interpolation over TICK_MS (freezes at exact pixel on pause / reducedMotion)

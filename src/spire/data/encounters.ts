@@ -66,8 +66,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Corgi',
     starterWeapon: 'growth-seed',
     bonusWeapon: 'twin-seed',
-    maxHearts: 8,
-    startingCoins: 150,
+    maxHearts: 9,
+    startingCoins: 175,
     startingHints: 2,
     startingGraces: 2,
     tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & twin-card blooms.',
@@ -95,12 +95,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Axolotl: {
     fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
-    bonusWeapon: 'seeker-lens',
+    bonusWeapon: 'second-chance',
     maxHearts: 6,
     startingCoins: 85,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Echo & Insight dreamer — free Big Scoops, Keen Eye scaling & cascading echoes.',
+    tagline: 'Echo & Tidal Counter — wider Perfect Parries, Big Scoop Echoes & Stagger cascades.',
   },
 };
 

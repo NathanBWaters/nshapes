@@ -40,9 +40,7 @@ const strike = (trigger: Trigger, amount: number, callout?: string): Rule => ({
 const dmg = (label: string, base: number, perLevel: number): WeaponStatDef => ({ label, unit: 'dmg', base, perLevel });
 
 /** Re-exported from `weapons/schema.ts` WEAPON_CADENCE so callers keep stable imports. */
-export const ORACLE_WAIT_S = WEAPON_CADENCE.ORACLE_WAIT_S;
 export const SEEKER_DAMAGE_PER_HINT = 3;
-export const MYSTIC_EVERY = WEAPON_CADENCE.MYSTIC_EVERY;
 export const LIFE_LINK_PULSE_EVERY = WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY;
 
 export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
@@ -219,41 +217,6 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     },
     rider: v => ({
       rules: [{ trigger: { on: 'hintUsed' }, effects: [{ do: 'freeze', ms: Math.round(v.freeze * 1000) }], callout: 'Time Stop!' }],
-    }),
-  },
-  // Idle Radar: fast 4s auto-hint + clock refund on hinted Sets (pure comfort tool, zero raw DPS)
-  'oracle-eye': {
-    effects: { autoHintChance: 30, autoHintInterval: WEAPON_CADENCE.ORACLE_INTERVAL_MS },
-    perLevel: { autoHintChance: 5 },
-    byLevel: { autoHintChance: [30, 35, 35, 40, 45] },
-    extra: {
-      refund: { label: 'Clock refund on hinted Set', unit: 's', base: 1, perLevel: 0.25 },
-    },
-    rider: v => ({
-      rules: [{ trigger: { on: 'set' }, when: [{ kind: 'hintedSet' }], effects: [{ do: 'time', seconds: v.refund }], callout: 'Foreseen!' }],
-    }),
-  },
-  // 2-Card Precision Sniper: 2-card auto-hints + hinted Sets snipe (+10→+22) & every 3rd hinted Set primes ×1.25
-  'mystic-sight': {
-    effects: { enhancedHintChance: 30, autoHintChance: 20, autoHintInterval: 2000 },
-    perLevel: { enhancedHintChance: 5, autoHintChance: 5 },
-    byLevel: { enhancedHintChance: [30, 35, 35, 40, 45] },
-    extra: { snipe: dmg('Hinted Set sniper damage', 10, 3) },
-    rider: v => ({
-      rules: [
-        {
-          trigger: { on: 'set' },
-          when: [{ kind: 'hintedSet' }],
-          effects: [{ do: 'damage', amount: v.snipe }],
-          callout: 'Third Eye!',
-        },
-        {
-          trigger: { on: 'everyNthSet', n: MYSTIC_EVERY },
-          when: [{ kind: 'hintedSet' }],
-          effects: [{ do: 'nextSetMultiplier', times: 1.25 }],
-          callout: 'Precision!',
-        },
-      ],
     }),
   },
 

@@ -350,7 +350,7 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
       switch (cond.action) {
         case 'hint_used_or_gained': return `Use or gain ${cond.target} Hints`;
         case 'unhinted_set': return `Make ${cond.target} unhinted Sets`;
-        case 'hinted_set': return `Match ${cond.target} Hinted or glowed Sets`;
+        case 'hinted_set': return `Match ${cond.target} Hinted Sets`;
         case 'non_marked_set': return `Match ${cond.target} non-Marked Sets`;
         case 'grace_gained': return `Gain ${cond.target} Graces`;
         case 'shield_gained': return `Gain ${cond.target} Shields`;
@@ -3401,135 +3401,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ],
   }),
 
-  // ══ 47. ORACLE EYE ═══════════════════════════════════════════════════════
-  evo({
-    id: 'oracle-eye:sight-lines',
-    weaponId: 'oracle-eye',
-    slotIndex: 0,
-    name: 'Patience Laser',
-    icon: 'lorc/eyeball',
-    condition: { kind: 'patient_sets', minGapMs: 5000, target: 3 },
-    conditionText: 'Make 3 slow Sets (5s+)',
-    conditionShort: '3 slow (5s+)',
-    durationSec: 20,
-    enables: ['destruction', 'hints', 'board_power'],
-    payoffs: ['streaks', 'hints'],
-    anti: ['streaks'],
-    tagline: 'Slow Sets (5s+) reset your Speed Combo to fire a full-row laser, grant +1 Hint, and add +1 permanent damage to that row.',
-    shortVerb: 'Slow Sets (5s+): reset Combo → row laser, +1 Hint & row',
-    rules: [
-      on(
-        T.set,
-        [{ do: 'resetCombo', thenEffects: [E.laser(A.matchedRow), E.hint(1), E.empowerSlots(1, 'matched_row')] }],
-        [C.slow(5000)],
-        'Patience Beam!',
-      ),
-    ],
-  }),
-  evo({
-    id: 'oracle-eye:clairvoyant-care',
-    weaponId: 'oracle-eye',
-    slotIndex: 1,
-    name: 'Oracle Ward',
-    icon: 'lorc/eye-shield',
-    condition: { kind: 'patient_sets', minGapMs: 5000, target: 3 },
-    conditionText: 'Make 3 slow Sets (5s+)',
-    conditionShort: '3 slow (5s+)',
-    durationSec: 20,
-    enables: ['vitality', 'parries'],
-    payoffs: ['hints', 'holo'],
-    anti: ['destruction'],
-    tagline: 'Matching a glowed Set heals +1 heart (every 2nd glow), widens your next Parry by +50%, and shields Holos from blasts.',
-    shortVerb: 'Glowed Sets: +50% Parry, heal/2nd & shield Holos',
-    modifiers: { blastShieldSpec: { protect: 'holos' } },
-    rules: [
-      on(T.set, [{ do: 'widenParryWindow', pct: 50, uses: 1 }], [C.hinted], 'Oracle Ward!'),
-      on(T.set, [E.heal(1)], [C.hinted], { callout: 'Foreseen +1♥!', everyNth: 2 }),
-    ],
-  }),
-  evo({
-    id: 'oracle-eye:grand-prophecy',
-    weaponId: 'oracle-eye',
-    slotIndex: 2,
-    name: '1-2-3 Prophecy',
-    icon: 'delapouite/scroll-quill',
-    condition: { kind: 'number_set', mode: 'diff', target: 3 },
-    conditionText: 'Match 3 1-2-3 Sets',
-    conditionShort: '3× 1-2-3 Sets',
-    durationSec: 20,
-    enables: ['number_diff', 'echoes'],
-    payoffs: ['hints', 'number_diff', 'number_same'],
-    anti: ['number_same'],
-    tagline: 'Forbid Same-Number refills; Oracle Eye glows 1-2-3 Sets, and matching a glowed 1-2-3 Set triggers an Echo Set and refills balanced 1-2-3 cards.',
-    shortVerb: 'No Same-#; glowed 1-2-3 → Echo & 1-2-3 refill',
-    modifiers: { oraclePrioritize123: true, refillBias: { forbidSameNumber: true } },
-    rules: [
-      on(T.set, [E.echo, E.bias({ balanced123: true }, 'matched_slots')], [C.hinted, C.trait({ number: 'diff' })], 'Prophecy!'),
-    ],
-  }),
-
-  // ══ 48. MYSTIC SIGHT ═════════════════════════════════════════════════════
-  evo({
-    id: 'mystic-sight:lens-of-truth',
-    weaponId: 'mystic-sight',
-    slotIndex: 0,
-    name: 'Shading Sight',
-    icon: 'delapouite/eye-target',
-    condition: { kind: 'resource_action', action: 'hinted_set', target: 3 },
-    conditionText: 'Match 3 Hinted or glowed Sets',
-    conditionShort: '3 Hinted Sets',
-    durationSec: 20,
-    enables: ['shading', 'hints'],
-    payoffs: ['shading', 'hints'],
-    tagline: 'Switch Shading ON for 15s; auto-hints glow 2 cards every 3s while Shading is ON and deal +15 bonus damage.',
-    shortVerb: 'Shading 15s; 2-card auto-hints every 3s (+15 dmg)',
-    openingEffects: [E.shading(15000)],
-    modifiers: {
-      shadingAutoHintIntervalMs: 3000,
-      conditionalDamage: [{ when: [C.hinted, C.shadingActive], amount: 15 }],
-    },
-  }),
-  evo({
-    id: 'mystic-sight:magic-mirror',
-    weaponId: 'mystic-sight',
-    slotIndex: 1,
-    name: 'Pink Vision',
-    icon: 'lorc/magic-portal',
-    condition: { kind: 'color_set', color: 'purple', target: 3 },
-    conditionText: 'Match 3 Pink Sets',
-    conditionShort: '3 Pink Sets',
-    durationSec: 20,
-    enables: ['color_pink', 'holo', 'coins'],
-    payoffs: ['hints', 'color_pink'],
-    tagline: 'Every Hinted or glowed Set refills all 3 cards Pink, turns 1 of them Holo, and drops +5 battle coins.',
-    shortVerb: 'Hinted Sets refill Pink, Holo 1 & drop +5¢',
-    rules: [
-      on(T.set, [E.bias({ forceColor: 'purple' }, 'matched_slots'), E.convert('holo', 1), E.coins(5)], [C.hinted], 'Pink Vision!'),
-    ],
-  }),
-  evo({
-    id: 'mystic-sight:sniper-trance',
-    weaponId: 'mystic-sight',
-    slotIndex: 2,
-    name: 'Blindfold Sniper',
-    icon: 'lorc/third-eye',
-    condition: { kind: 'quick_sets', withinMs: 5000, target: 3 },
-    conditionText: 'Make 3 quick Sets (<5s)',
-    conditionShort: '3 quick (<5s)',
-    durationSec: 20,
-    enables: ['streaks'],
-    payoffs: ['hints', 'streaks'],
-    anti: ['hints'],
-    tagline: 'Burn all Hints and disable auto-glows for this evolution; every Set deals 1.5× damage and adds +1 Speed Combo.',
-    shortVerb: 'Burn Hints & no auto-glows; every Set 1.5× & +1 Combo',
-    openingEffects: [{ do: 'forfeitHints', count: 'all' }],
-    modifiers: {
-      disableAutoHints: true,
-      conditionalMultiplier: [{ when: [], multiplier: 1.5 }],
-    },
-    rules: [on(T.set, [E.combo(1)], undefined, 'Blindfold 1.5×!')],
-  }),
-
   // ══ 49. FORTUNE'S FAVOR ══════════════════════════════════════════════════
   evo({
     id: 'fortunes-favor:golden-touch',
@@ -4149,10 +4020,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3× 1-2-3 Sets',
     durationSec: 20,
     enables: ['burn', 'number_diff'],
-    payoffs: ['number_diff', 'echoes'],
-    tagline: 'Every Echo Set ignites 2 cards synchronously and refills its 3 cleared slots as a balanced 1-2-3 trio.',
-    shortVerb: 'Echoes ignite 2 cards & refill a balanced 1-2-3 trio',
-    modifiers: { echoRefillBias: { balanced123: true } },
+    payoffs: ['number_diff', 'number_same', 'echoes'],
+    anti: ['number_same'],
+    tagline: 'Forbid Same-Number refills; every Echo Set ignites 2 cards synchronously and refills its 3 cleared slots as a balanced 1-2-3 trio.',
+    shortVerb: 'No Same-#; Echo Sets ignite 2 & refill 1-2-3 trio',
+    modifiers: { echoRefillBias: { balanced123: true }, refillBias: { forbidSameNumber: true } },
     rules: [on(T.echoSet, [E.ignite(2), E.bias({ balanced123: true }, 'echo_slots')], undefined, 'Ember 1-2-3!')],
   }),
   evo({

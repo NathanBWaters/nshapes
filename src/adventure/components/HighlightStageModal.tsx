@@ -147,7 +147,7 @@ const HighlightStageModal: React.FC<Props> = ({
         grudge: 0,
         zoomiesIn: 0,
         scoopIn: 0,
-        keenEyeCardId: null,
+        tidalCounters: 0,
       },
       gear: {
         bounty: null,

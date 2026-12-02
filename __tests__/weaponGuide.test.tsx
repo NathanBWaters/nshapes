@@ -38,8 +38,8 @@ const armory = save.armory;
 
 describe('the weapon guide covers every weapon', () => {
   it('every Armory weapon has a guide row, a role, a voice, 28-node synergy edges, 3 evolutions, and clean description (zero Catalyst/Power leaks)', () => {
-    expect(armory).toHaveLength(62);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
+    expect(armory).toHaveLength(60);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
     for (const id of armory) {
       const w = getArmoryWeapon(id, weaponBuilds(save));
       const profile = getWeaponSynergyProfile(id);
@@ -263,7 +263,7 @@ describe('what each weapon did in a fight', () => {
   });
 
   it('a real fight log carries a ref for every rule source', () => {
-    let s = withWeapons({ ...startFight(), foeHp: 500, foeMaxHp: 500 }, getArmoryWeapon('war-drum')!, getArmoryWeapon('mystic-sight')!);
+    let s = withWeapons({ ...startFight(), foeHp: 500, foeMaxHp: 500 }, getArmoryWeapon('war-drum')!, getArmoryWeapon('rally-horn')!);
     for (let i = 0; i < 8; i++) s = playSet(s);
     const sourced = s.log.flatMap(e => e.lines).filter(l => l.source);
     expect(sourced.length).toBeGreaterThan(0);

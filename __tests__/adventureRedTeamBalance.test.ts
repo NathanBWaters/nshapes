@@ -100,7 +100,7 @@ describe('Red-Team archetype shells — data integrity & progression', () => {
 
 describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall +2 coverage', () => {
   it('simulates both 3-trait (2-9P, 2-10, 3-10) and 4/5-trait (4-11 Surge & 5-trait) encounters deterministically', () => {
-    const shell = getRedTeamShell('axolotl-hint-oracle')!;
+    const shell = getRedTeamShell('axolotl-tidal-counter')!;
 
     const std29P = runRedTeamShell(shell, '2-9P', { cauldronWager: 0, runs: 3 });
     const sf29P = runRedTeamShell(shell, '2-9P', { cauldronWager: 2, runs: 3 });
@@ -250,7 +250,7 @@ describe('Hard Red-Team balance guardrails (Campaign Boss & Trial Starfall +2 Bl
     }
   });
 
-  it.each(['fox-speed-fire', 'panda-grudge-blast', 'axolotl-hint-oracle'])(
+  it.each(['fox-speed-fire', 'panda-grudge-blast', 'axolotl-tidal-counter'])(
     'non-charging shell %s satisfies all Turn-0/1/2 evo and Starfall +2 blowout guardrails across bosses, trials, and 5-trait',
     shellId => {
       const entries = report.entries.filter(e => e.shell.id === shellId);

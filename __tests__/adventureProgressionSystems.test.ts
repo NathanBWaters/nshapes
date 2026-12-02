@@ -584,15 +584,17 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
       ...createNewSave(),
       coins: 1000,
       armory: ['blast-powder-common', 'blast-powder-rare', 'inferno-charge', 'explosion-mastery', 'war-drum-rare', 'oracle-eye-rare', 'entropy-engine'],
-      charms: ['blast-powder-rare', 'blast-powder-common', 'explosion-mastery'],
+      charms: ['blast-powder-rare', 'blast-powder-common', 'explosion-mastery', 'oracle-eye-rare'],
       weaponUpgrades: { 'blast-powder-common': 1, 'inferno-charge': 2, 'explosion-mastery': 1 },
+      weaponTuning: { 'oracle-eye': { autoHintChance: 1 } },
     };
     const m = migrateSave(old);
-    expect(m.armory).toEqual(['blast-powder', 'war-drum', 'oracle-eye', 'chaos-shard']);
+    expect(m.armory).toEqual(['blast-powder', 'war-drum', 'chaos-shard']);
     expect(m.charms).toEqual(['blast-powder']);
-    expect(m.legacyWeaponTiers).toEqual({ 'blast-powder': 2, 'war-drum': 1, 'oracle-eye': 2, 'chaos-shard': 2 });
+    expect(m.legacyWeaponTiers).toEqual({ 'blast-powder': 2, 'war-drum': 1, 'chaos-shard': 2 });
     expect(m.weaponUpgrades).toEqual({});
-    expect(m.coins).toBe(1000 + 80 + 180 + 380 + 120);
+    expect(m.weaponTuning['oracle-eye']).toBeUndefined();
+    expect(m.coins).toBe(1000 + 80 + 180 + 380 + 120 + 240);
     expect(migrateSave(m)).toEqual(m);
 
     const loaded = reconcileUnlocks(old);
@@ -672,10 +674,10 @@ describe('Rewards & unlocks', () => {
     }
   });
 
-  it('createMaxedSave unlocks everything (62 weapons, 186 evos, 194 bounties), maxes the Workshop and leaves every star unspent', () => {
+  it('createMaxedSave unlocks everything (60 weapons, 180 evos, 188 bounties), maxes the Workshop and leaves every star unspent', () => {
     const maxed = createMaxedSave();
     expect(maxed.unlockedFighters).toHaveLength(FIGHTERS.length);
-    expect(maxed.armory).toHaveLength(62);
+    expect(maxed.armory).toHaveLength(60);
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
     expect(maxed.completedBounties).toHaveLength(BOUNTIES.length);
     expect(maxed.skillNodes).toEqual({});

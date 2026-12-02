@@ -417,7 +417,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Stuck? Tap the bulb. It lights up a Set.',
     body: [
       'You now carry hints. Tap the light bulb to reveal a Set on the board.',
-      'Masked Bandit switches off auto-hints, so this time the bulb is all yours. Use it: the third star wants 2 hints spent.',
+      'Masked Bandit shuts down stuck nudges, so this time the bulb is all yours. Use it: the third star wants 2 hints spent.',
       'Seeker Lens and Crystal Orb keep you stocked.',
     ],
     fightTips: [
@@ -766,7 +766,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   one_eyed: {
     id: 'one_eyed', kind: 'threat', title: 'The Glare',
     tagline: 'Gaze Drain countdowns, shifting traits, and weaker hint weapons.',
-    body: ['One-Eyed Terror marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work, and Axolotl’s Keen Eye still glows. Land 3 Rainbows for the third star.'],
+    body: ['One-Eyed Terror marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work when you need one. Land 3 Rainbows for the third star.'],
     icon: 'lorc/cyclops',
     demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '10s Gaze Drain' }, { icon: 'darkzaitzev/chameleon-glyph', label: '12s Shifts' }] },
   },
@@ -977,18 +977,18 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coachMark: { on: 'redeal', text: 'Zoomies! A fresh, clean board.' },
   },
   fighter_oracle: {
-    id: 'fighter_oracle', kind: 'fighter', title: 'Axolotl: Big Scoop & Keen Eye',
-    tagline: 'Let the board float to you.',
+    id: 'fighter_oracle', kind: 'fighter', title: 'Axolotl: Big Scoop & Tidal Counter',
+    tagline: 'Ride the counter-wave and unleash Echo Sets.',
     body: [
       'Big Scoop: every 6th Set triggers an Echo Set — full Set damage and every on-match effect.',
-      'Keen Eye: after 8 seconds without a Set, one card of a Set glows. Free: no hint spent.',
-      'Skill tree: trigger more and more Echo Sets, or turn every hint into glowing damage.',
+      'Tidal Counter: +35% Perfect Parry window; every Parry deals +8 splash damage and surges Big Scoop 2 Sets closer.',
+      'Skill tree: cascade Echo Sets, or extend Parry Stagger and turn Perfect Parries into instant Echo Sets.',
     ],
     fightTips: [
-      { title: 'Beat the tide', text: 'Big Scoop triggers Echo Sets without spending clock time. Knock out Wet Crab with 18 seconds left for the third star.', anchor: 'top' },
+      { title: 'Ride the tide', text: 'Parry Wet Crab to surge Big Scoop right into Stagger. Knock out Wet Crab with 18 seconds left for the third star.', anchor: 'top' },
     ],
     icon: 'caro-asercion/axolotl',
-    demo: { type: 'icons', items: [{ icon: 'lorc/checked-shield', label: '6th Set' }, { icon: 'caro-asercion/axolotl', label: 'Echo Set' }, { icon: 'lorc/light-bulb', label: '8s: a card glows' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/big-wave', label: '+35% Parry' }, { icon: 'caro-asercion/axolotl', label: 'Surge Scoop' }, { icon: 'lorc/echo-ripples', label: 'Echo Set' }] },
     coachMark: { on: 'scoop', text: 'Big Scoop! Axolotl triggered an Echo Set.' },
   },
 
@@ -1107,7 +1107,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     title: 'Bounty Board',
     tagline: 'Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!',
     body: [
-      'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 194 Bounties total across the campaign.',
+      'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 188 Bounties total across the campaign.',
       'Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!',
     ],
     icon: 'lorc/trophy',
@@ -1115,7 +1115,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       type: 'icons',
       items: [
         { icon: 'lorc/gems', label: 'Try Weapons' },
-        { icon: 'lorc/trophy', label: '194 Bounties' },
+        { icon: 'lorc/trophy', label: '188 Bounties' },
         { icon: 'lorc/crystal-shine', label: 'Win Evos & Gear' },
       ],
     },

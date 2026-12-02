@@ -98,7 +98,7 @@ describe('the growth table', () => {
       expect(WEAPON_GROWTH[id]).toBeUndefined();
       expect(NO_GROWTH[id]).toBeTruthy();
     }
-    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(20);
+    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(19);
     expect(WEAPON_GROWTH['chrono-shard']).toHaveLength(1);
     expect(WEAPON_GROWTH['pinata']).toHaveLength(1);
   });
@@ -156,15 +156,6 @@ describe('weapons grow during a fight', () => {
     for (let i = 0; i < 15; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'chrono-shard')).toBe(5);
     expect(drain(s)).toBeLessThanOrEqual(7.5);
-  });
-
-  it('Oracle Eye: every hinted Set adds +0.25s clock refund (up to 6 stacks)', () => {
-    let s = held(['oracle-eye'], { level: testLevel({ rules: { timer: 120, boardSize: 12 } }) });
-    expect(stacksOf(s, 'oracle-eye')).toBe(0);
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
-    expect(stacksOf(s, 'oracle-eye')).toBe(1);
-    for (let i = 0; i < 8; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
-    expect(stacksOf(s, 'oracle-eye')).toBe(6);
   });
 
   it('Seeker Lens: every unspent hint held adds +3 dmg (passive +1% growth and Synergy hooks pruned)', () => {
@@ -447,19 +438,6 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     expect(s.connections.length).toBeGreaterThanOrEqual(1);
     expect(WEAPON_GROWTH['revenge-linker']).toBeUndefined();
     expect(NO_GROWTH['revenge-linker']).toBeTruthy();
-  });
-
-  it('Oracle Eye is pure insight utility: 4s auto-hint and hinted Sets refund clock time without raw damage riders ([GP-11])', () => {
-    const level = testLevel({ rules: { timer: 120 }, foes: [{ name: 'Dummy', hp: 9999 }] });
-    const plain = matchAt(startFight({ level }), [0, 1, 2], SAME_NUMBER);
-    let s = held(['oracle-eye'], { level });
-    const clean = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(clean.totalDamage).toBe(plain.totalDamage);
-    s = tick(s, 5000, 1000);
-    const timeBefore = s.timeLeft!;
-    const hinted = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
-    expect(hinted.timeLeft!).toBeCloseTo(timeBefore + 1.25);
-    expect(getArmoryWeapon('oracle-eye')!.effects.autoHintInterval).toBe(4000);
   });
 
   it("Fortune's Blessing gilds a wave card and boosts bonus-card coins", () => {

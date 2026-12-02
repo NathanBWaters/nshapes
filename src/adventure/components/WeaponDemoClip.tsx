@@ -296,11 +296,9 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
   'fortune-token': 'sustain',
   'grace-conduit': 'laser',
   'chaos-conduit': 'blast',
-  // Hints & coins (6)
+  // Hints & coins (4)
   'seeker-lens': 'insight',
   'crystal-orb': 'insight',
-  'oracle-eye': 'insight',
-  'mystic-sight': 'insight',
   'fortunes-favor': 'insight',
   'fortunes-blessing': 'insight',
   // Time & evolutions (5)

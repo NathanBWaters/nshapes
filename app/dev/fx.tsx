@@ -101,7 +101,7 @@ const SAMPLE: Partial<Record<RunEventType, Partial<RunEvent>>> = {
   holo_spawn: { slots: [4] },
   marked: { slots: [2, 6] },
   fetch: { amount: 2, slots: [2, 6] },
-  keen_eye: { slots: [4] },
+  tidal_counter: { amount: 8 },
   evo_progress: { amount: 0.66, text: '2/3', source: 'weapon:blast-powder' },
   evo_almost: { text: '1 LEFT!', source: 'weapon:blast-powder' },
   evo_charge: { amount: 1, source: 'w0:blast-powder#0' },
