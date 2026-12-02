@@ -345,7 +345,8 @@ export const processWeaponEffects = (
   },
   isGraceMatch: boolean = false,
   rng?: () => number,
-  procAccum?: ProcAccumulatorState
+  procAccum?: ProcAccumulatorState,
+  skipEchoRoll: boolean = false
 ): WeaponEffectResult => {
   const result: WeaponEffectResult = {
     explosiveCards: [],
@@ -387,8 +388,9 @@ export const processWeaponEffects = (
   ) as Record<EffectCapType, number>;
 
   // Echo effect - MUST be processed FIRST to reserve the echo set before explosions
-  // Only triggers on player matches (not on echoed matches) to prevent infinite loops
-  if (!isEchoMatch && capped.echo > 0 && activeAttributes && rollProc('echo', capped.echo)) {
+  // Only triggers on player matches (not on echoed matches) to prevent infinite loops;
+  // suppressed when `skipEchoRoll` is set (Adventure Mode runs canonical `autoSet` Echoes in `run.ts`).
+  if (!isEchoMatch && !skipEchoRoll && capped.echo > 0 && activeAttributes && rollProc('echo', capped.echo)) {
     // Find a valid set among remaining cards (only excluding matched cards at this point)
     const echoSet = findValidSet(board, matchedCards, activeAttributes);
     if (echoSet) {
@@ -672,7 +674,7 @@ export const processWeaponEffects = (
       }
     }
 
-    if (result.timeGainTriggered && activeAttributes) {
+    if (!skipEchoRoll && result.timeGainTriggered && activeAttributes) {
       for (const b of rollBridgeEffects('onTimeGain', weapons, rng)) {
         if (b.effect === 'triggerEcho') {
           const excluded = [
@@ -691,7 +693,7 @@ export const processWeaponEffects = (
       }
     }
 
-    if (result.autoMatchedSets.length > 0) {
+    if (!skipEchoRoll && result.autoMatchedSets.length > 0) {
       for (const b of rollBridgeEffects('onEcho', weapons, rng)) {
         if (b.effect === 'fireCard') {
           const count = b.amount ?? 1;

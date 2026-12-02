@@ -43,6 +43,7 @@ import {
   effectiveBanishedColors, emit, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, heal, hurt, mods,
   notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards, wipeBoard, type Draft,
 } from './fight';
+import { isCardSticky, isCardWanted } from './cardPredicates';
 import { arePositionsConnected } from '@/utils/connectionUtils';
 import { allSets, differingAttributes, hasAnySet, isSelectable } from './sets';
 
@@ -75,7 +76,6 @@ export const initGear = (): GearState => ({
 });
 
 const on = (n: number | undefined): n is number => (n ?? 0) > 0;
-const valueOf = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 const freshThornAt = (d: Draft): number =>
   d.elapsedMs + TRICK_RULES.thornMs + TRICK_RULES.thornMsPerExtraTrait * Math.max(0, d.attributes.length - 3);
 
@@ -329,7 +329,6 @@ export const gearSetBonus = (
   const chest = set.matched.find(c => c.chest !== undefined);
   if (chest) {
     const pts = chest.chest ?? 0;
-    bumpSynergy(d, 'marks', 1);
     add(pts, 'Greedy Chest!', 'chest', `chest saved +${pts} bonus damage`, 'weapon:greedy-chest');
     if (m.chestCompactMode && pts < m.chestCompactMode.biteThreshold) {
       emit(d, 'rule', m.chestCompactMode.biteHearts, 'Mimic bite!');
@@ -342,12 +341,10 @@ export const gearSetBonus = (
   }
 
   if (on(m.magnetDamage) && set.matched.some(c => c.magnet)) {
-    bumpSynergy(d, 'marks', 1);
     add(effMagnetDmg, 'Magnet!', 'magnet', 'matched the magnetized card', 'weapon:magnet');
   }
   if (on(m.bountyDamage) && g.bounty) {
-    const wanted = set.matched.filter(c => !c.isWild && valueOf(c, g.bounty!.attribute) === g.bounty!.value).length;
-    if (wanted > 0) bumpSynergy(d, 'marks', wanted);
+    const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
     add(wanted * m.bountyDamage, 'Bounty!', 'bounty', `${wanted} wanted card${wanted === 1 ? '' : 's'}`, 'weapon:bounty-poster');
   }
   if (on(m.missingHeartDamage)) {
@@ -461,7 +458,8 @@ export const holdCards = (d: Draft, matched: Card[]) => {
         if (partnerIdx >= 0) singleChainedPartners.push(partnerIdx);
         return i;
       }
-      if (c.tar === 1) return i;
+      // Canonical Tar Pit cards carry `health: 2` and decrement in replaceCards; keep `stay` fallback for bare `tar: 1` cards.
+      if (c.tar === 1 && (c.health ?? 1) <= 1) return i;
       return -1;
     })
     .filter(i => i >= 0);
@@ -502,7 +500,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
   const m = mods(d);
   const g = d.gear;
   if (on(m.bountyDamage) && g.bounty) {
-    const wanted = set.matched.filter(c => !c.isWild && valueOf(c, g.bounty!.attribute) === g.bounty!.value).length;
+    const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
     g.bounty = { ...g.bounty, left: g.bounty.left - wanted };
     if (g.bounty.left <= 0) {
       // Told first, so the next poster is already the bigger one
@@ -563,7 +561,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
       const releaseCount = Math.min(d.bankedEchoes ?? 0, m.suppressEchoesWhileFrozen.maxBank);
       d.bankedEchoes = Math.max(0, (d.bankedEchoes ?? 0) - releaseCount);
       for (let k = 0; k < releaseCount; k++) {
-        d._hooks.autoSet(d, { bypassBank: true });
+        d._hooks.autoSet(d, { bypassBank: true, source: 'weapon:ice-block' });
       }
     }
   }
@@ -593,7 +591,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
 
 export const onMistakeGear = (d: Draft) => {
   const m = mods(d);
-  const hasStickyOnBoard = d.board.some((c, i) => touchable(d, i) && ((c.health ?? 1) > 1 || c.tar !== undefined));
+  const hasStickyOnBoard = d.board.some((c, i) => touchable(d, i) && isCardSticky(c));
   if (!(m.stickyProtectsSnowball && hasStickyOnBoard)) {
     d.gear.snowball = Math.floor(d.gear.snowball / 2);
   }
@@ -832,7 +830,7 @@ export const syncGear = (d: Draft) => {
   const sticky = tarRows(d);
   const inTar = (i: number) => sticky.includes(Math.floor(i / GRID_COLS));
   updateCards(d, d.board.map((c, i) => (inTar(i) !== !!c.tar ? i : -1)).filter(i => i >= 0), (c): Card => {
-    if (!c.tar) return { ...c, tar: 1 };
+    if (!c.tar) return { ...c, tar: 1, health: Math.max(c.health ?? 1, 2), wasSticky: undefined };
     const { tar: _t, ...rest } = c;
     return rest;
   });
@@ -1205,7 +1203,7 @@ export const claimWantedCards = (d: Draft): number => {
   const m = mods(d);
   if (!g.bounty) return 0;
   const wantedSlots = d.board
-    .map((c, i) => (touchable(d, i) && !c.isWild && valueOf(c, g.bounty!.attribute) === g.bounty!.value ? i : -1))
+    .map((c, i) => (touchable(d, i) && isCardWanted(c, g.bounty) ? i : -1))
     .filter(i => i >= 0);
   if (wantedSlots.length === 0) return 0;
   const perCard = Math.max(8, m.bountyDamage ?? 10);
@@ -1247,7 +1245,7 @@ export const duplicateBoardCards = (
       shading: src.shading,
       background: src.background,
       twinOf: src.id,
-      ...(opts?.makeSticky ? { health: Math.max(c.health ?? 1, 2) } : {}),
+      ...(opts?.makeSticky ? { health: Math.max(c.health ?? 1, 2), wasSticky: undefined } : {}),
       ...(opts?.bounty ? { bounty: (c.bounty ?? 0) + opts.bounty } : {}),
     }));
     updateCards(d, [srcIdx], c => ({ ...c, twinOf: dst.id }));

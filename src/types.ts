@@ -46,6 +46,8 @@ export interface Card {
 
   // Field card modifiers
   health?: number; // Default: 1
+  /** True after a Sticky card absorbs its resisting hit(s) and is now on its final breaking hit */
+  wasSticky?: boolean;
   lootBox?: boolean;
   bonusMoney?: number;
   bonusPoints?: number;

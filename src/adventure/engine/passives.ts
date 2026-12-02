@@ -9,7 +9,7 @@ import type { Card } from '@/types';
 import type { FightLogMathItem, PassiveId, PassiveState } from '../types';
 import { BASE_RULES } from '../data/rules';
 import {
-  bumpSynergy, emit, empowerBoard, enqueue, hasPassive, powerCardBonusFor, redeal, syncLiveSynergy,
+  emit, empowerBoard, enqueue, hasPassive, powerCardBonusFor, redeal, syncLiveSynergy,
   touchable, tuning, updateCards, type Draft,
 } from './fight';
 import { allSets } from './sets';
@@ -224,9 +224,7 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
     if (d.passive.scoopIn <= 0) {
       d.passive.scoopIn = Math.max(1, tuning(d, 'scoop.every'));
       emit(d, 'scoop');
-      d.fightMetrics.echoes += 1;
-      bumpSynergy(d, 'echoes', 1);
-      d._hooks.autoSet(d, 'scoop');
+      d._hooks.autoSet(d, { source: 'passive:big_scoop' });
     }
   }
 };

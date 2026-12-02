@@ -49,7 +49,15 @@ import {
   modifiersOf,
   type KeyedRule,
 } from './sources';
+import {
+  isCardCrackedSticky,
+  isCardMarked,
+  isCardSticky,
+  isCardStickyOrCracked,
+  type BountyState,
+} from './cardPredicates';
 
+export * from './cardPredicates';
 export { MIN_BOARD };
 export const MAX_BOARD = 21;
 /** Hard cap on Board Wipes inside a single reducer action (loop safety). */
@@ -174,20 +182,23 @@ export interface SetContext {
   onRallyTrigger?: boolean;
   lockedCurseMatched?: boolean;
   wantedInSet?: boolean;
+  /** Snapshot of Bounty Poster active when this Set was matched (before rotation) */
+  bounty?: BountyState | null;
   tarRowIndices?: readonly number[];
   fogWithin4s?: boolean;
 }
 
 export interface AutoSetOptions {
-  source?: 'scoop';
+  /** Attribution key for fight log & BattleDamageStory (e.g. 'passive:big_scoop', 'weapon:echo-stone', rule key). */
+  source?: string;
   priority?: EchoPriorityMode;
   noRiftRetrigger?: boolean;
   bypassBank?: boolean;
 }
 
 export interface FightHooks {
-  /** Score a Set on the board for the player (with optional smart priority) and replace its cards */
-  autoSet(d: Draft, sourceOrOpts?: 'scoop' | AutoSetOptions): void;
+  /** Score a Set on the board for the player (with optional smart priority) and replace its cards. Returns true if an Echo Set executed. */
+  autoSet(d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean | void;
   /** Synchronously burn all pending `onFire` cards on the board (returning how many burned). */
   burnPending(d: Draft): number;
   /** Run an Effect without introducing a fight.ts -> rules/engine.ts circular import. */
@@ -1331,9 +1342,9 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
           c = {
             ...c,
             health: Math.max(c.health ?? 1, 2),
+            wasSticky: undefined,
             bounty: (c.bounty ?? 0) + m.linkedRefillStickyMarked.bounty,
             marked: true,
-            ...(m.markedCardBonusCoins ? { bonusMoney: (c.bonusMoney ?? 0) + m.markedCardBonusCoins } : {}),
           };
         }
         if (m.linkedRefillSameNumber && d.attributes.includes('number')) {
@@ -1618,19 +1629,23 @@ export const addGraces = (d: Draft, n: number) => {
   enqueue(d, 'graceGained');
 };
 
-/** Place Synergy `marked: true` targets on `count` selectable unmarked board cards. */
+/** Place Synergy `marked: true` targets on `count` selectable board cards (preferring unmarked cards first). */
 export const markCards = (d: Draft, count: number): number => {
   if (count <= 0) return 0;
-  const candidates = d.board
-    .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.marked ? i : -1))
+  const selectable = d.board
+    .map((c, i) => (touchable(d, i) && isSelectable(c) ? i : -1))
     .filter(i => i >= 0);
-  const chosen = d._rng.shuffle(candidates).slice(0, count);
+  const unmarked = selectable.filter(i => !isCardMarked(d.board[i], d.gear.bounty));
+  const chosen = d._rng.shuffle(unmarked).slice(0, count);
+  if (chosen.length < count) {
+    const chosenSet = new Set(chosen);
+    const fallback = selectable.filter(i => !chosenSet.has(i) && !d.board[i].marked);
+    chosen.push(...d._rng.shuffle(fallback).slice(0, count - chosen.length));
+  }
   if (chosen.length === 0) return 0;
-  const bonusCoins = mods(d).markedCardBonusCoins ?? 0;
   updateCards(d, chosen, c => ({
     ...c,
     marked: true,
-    ...(bonusCoins > 0 ? { bonusMoney: (c.bonusMoney ?? 0) + bonusCoins } : {}),
   }));
   bumpSynergy(d, 'marks', chosen.length);
   d._lastEventSlots = chosen;
@@ -1760,12 +1775,10 @@ export const destroyCards = (
 
   // Prismatic Ray — Dull the Beam: lasers mark + empower crossed cards instead of destroying them
   if (kind === 'laser' && m.dullLasers) {
-    const bonusCoins = m.markedCardBonusCoins ?? 0;
     const chargeAdd = m.dullLasers.cardPowerBonus;
     updateCards(d, targets, c => ({
       ...c,
       ...(m.dullLasers!.markCards ? { marked: true } : {}),
-      ...(m.dullLasers!.markCards && bonusCoins > 0 ? { bonusMoney: (c.bonusMoney ?? 0) + bonusCoins } : {}),
       ...(chargeAdd > 0 ? { charge: (c.charge ?? 0) + chargeAdd } : {}),
     }));
     d.roundStats.weaponEffectsTriggered.add('laser');
@@ -1817,7 +1830,7 @@ export const destroyCards = (
         } else if (spec.protect === 'marked_and_holo') {
           const hit = targets.filter(i => {
             const c = d.board[i];
-            return c && (c.marked || c.magnet || c.holo);
+            return c && (isCardMarked(c, d.gear.bounty) || c.holo);
           });
           for (const i of hit) shielded.add(i);
           if (hit.length > 0 && spec.slotBonus && spec.slotBonus > 0) {
@@ -1889,17 +1902,36 @@ export const destroyCards = (
   // Detect Holo cards crossed by a laser (Holo Refraction) BEFORE recycling
   const laserHoloSlots = kind === 'laser' ? targets.filter(i => Boolean(d.board[i]?.holo)) : [];
 
-  const armored = targets.filter(i => (d.board[i].health ?? 1) > 1);
+  const armored = targets.filter(i => isCardSticky(d.board[i]));
   const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
   updateCards(d, armored, c => {
-    const nextHp = (c.health ?? 1) - 1;
+    if ((c.health ?? 1) > 1) {
+      const nextHp = (c.health ?? 1) - 1;
+      if (nextHp <= 1) {
+        return {
+          ...c,
+          health: undefined,
+          wasSticky: true,
+          ...(c.tar === 1 ? { tar: 2 as const } : {}),
+          ...(c.stay ? { stay: false } : {}),
+          ...(snowHoloCrack ? { holo: true } : {}),
+        };
+      }
+      return {
+        ...c,
+        health: nextHp,
+        ...(c.stay ? { stay: false } : {}),
+      };
+    }
     return {
       ...c,
-      health: nextHp,
-      ...(snowHoloCrack && nextHp === 1 ? { holo: true } : {}),
+      stay: false,
+      wasSticky: true,
+      ...(c.tar === 1 ? { tar: 2 as const } : {}),
+      ...(snowHoloCrack ? { holo: true } : {}),
     };
   });
-  const destroyed = targets.filter(i => (d.board[i].health ?? 1) <= 1 && !armored.includes(i));
+  const destroyed = targets.filter(i => !armored.includes(i));
   const visited = new Set(destroyed);
   const linked: number[] = [];
   const triggeredLinkSlots: number[] = [];
@@ -1908,7 +1940,7 @@ export const destroyCards = (
     for (const i of destroyed) {
       if (traversed.has(i)) continue;
       for (const p of getLinkedDestructionPositions(d.connections, i, traversed)) {
-        if (visited.has(p) || !touchable(d, p) || (d.board[p].health ?? 1) > 1) continue;
+        if (visited.has(p) || !touchable(d, p) || isCardSticky(d.board[p])) continue;
         visited.add(p);
         linked.push(p);
         triggeredLinkSlots.push(i, p);
@@ -1953,23 +1985,27 @@ export const destroyCards = (
   let stickyBrokenCount = 0;
   for (const i of gone) {
     const c = d.board[i];
-    const wasSticky = c?.health === 1 || c?.tar !== undefined;
-    if (c?.health === 1) {
+    if (!c) continue;
+    const cracked = isCardCrackedSticky(c);
+    const hasBounty = (c.bounty ?? 0) > 0;
+    if (cracked) {
       d.roundStats.tripleCardsCleared += 1;
       brokenCount += 1;
       stickyBrokenCount += 1;
       d._lastTriggerSlot = i;
-      if (c.bounty) {
-        d.fightMetrics.pinatasBroken += 1;
-        notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-        emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
-      }
       if (c.isWild && m.wildsArriveSticky) {
         addCoins(d, m.wildsArriveSticky.crackCoins);
       }
-    } else if (wasSticky) {
-      stickyBrokenCount += 1;
-      d._lastTriggerSlot = i;
+    }
+    if (hasBounty) {
+      if (!cracked) {
+        d.roundStats.tripleCardsCleared += 1;
+        brokenCount += 1;
+        d._lastTriggerSlot = i;
+      }
+      d.fightMetrics.pinatasBroken += 1;
+      notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
     }
   }
   // Recycle destroyed slots BEFORE addCoins / bumpSynergy can trigger re-entrant evolution openingEffects
@@ -2353,21 +2389,21 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean 
   for (let k = 0; k < wipedSlots.length; k++) {
     const slot = wipedSlots[k];
     const c = wipedCards[k];
-    const isSticky = (c.health ?? 1) > 1 || c.health === 1 || c.tar !== undefined;
-    if ((c.health ?? 1) > 1 || c.tar !== undefined || c.bounty) {
+    const stickyOrCracked = isCardStickyOrCracked(c);
+    if (stickyOrCracked) {
       d.roundStats.tripleCardsCleared += 1;
       brokenCount += 1;
       stickyBrokenCount += 1;
       if (m.stickyProtectsSnowball) holoCrackSlots.push(slot);
-      if (c.bounty && !paidPinatas.has(c.id)) {
-        d.fightMetrics.pinatasBroken += 1;
-        notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-        emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
-      }
       if (c.isWild && m.wildsArriveSticky) {
         addCoins(d, m.wildsArriveSticky.crackCoins);
       }
-    } else if (isSticky && c.health === 1 && c.bounty && !paidPinatas.has(c.id)) {
+    }
+    if (c.bounty && !paidPinatas.has(c.id)) {
+      if (!stickyOrCracked) {
+        d.roundStats.tripleCardsCleared += 1;
+        brokenCount += 1;
+      }
       d.fightMetrics.pinatasBroken += 1;
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
@@ -2437,12 +2473,13 @@ export const armorCard = (d: Draft, extraHealth: number, bounty: number) => {
     .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.snare && !c.hasCountdown && !c.hasBomb ? i : -1))
     .filter(i => i >= 0);
   if (all.length === 0 || extraHealth <= 0) return;
-  const unarmored = all.filter(i => (d.board[i].health ?? 1) <= 1 && !d.board[i].bounty);
+  const unarmored = all.filter(i => !isCardSticky(d.board[i]) && !d.board[i].bounty);
   const candidates = unarmored.length > 0 ? unarmored : all;
   const i = d._rng.pick(candidates);
   updateCards(d, [i], c => ({
     ...c,
     health: unarmored.length > 0 ? (c.health ?? 1) + extraHealth : Math.max(c.health ?? 1, 1 + extraHealth),
+    wasSticky: undefined,
     bounty: (c.bounty ?? 0) + bounty,
   }));
   bumpSynergy(d, 'marks', 1);
@@ -2467,7 +2504,7 @@ export const redeal = (d: Draft) => {
       : c
   );
   const keep = (c: Card) =>
-    (c.health ?? 1) > 1 ||
+    isCardSticky(c) ||
     (c.rust ?? 0) > 0 ||
     !!c.rusted ||
     (c.frozen ?? 0) > 0 ||
@@ -2607,7 +2644,7 @@ export const snareDirections = (d: Draft, index: number): SnareDir[] => {
 const trapEligible = (d: Draft, i: number) => {
   const c = d.board[i];
   return (
-    !!c && isSelectable(c) && (c.health ?? 1) === 1 && !c.hasBomb && !c.hasCountdown && !c.snare && !isReplacing(d, c)
+    !!c && isSelectable(c) && !isCardSticky(c) && !c.hasBomb && !c.hasCountdown && !c.snare && !isReplacing(d, c)
   );
 };
 

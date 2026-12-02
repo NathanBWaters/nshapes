@@ -7,8 +7,9 @@ import type { Card } from '@/types';
 import type { FightLogMathItem } from '../types';
 import {
   bumpSynergy, emit, enqueue, hurt, mods, notifyEvoEvent, placeSnare, placeTimeBomb,
-  recycle, snareTarget, SNARE_DEFUSE_DAMAGE, syncLiveSynergy, updateCards, type Draft,
+  recycle, snareTarget, SNARE_DEFUSE_DAMAGE, updateCards, type Draft,
 } from './fight';
+import { cleanseHazardCard, isCardHazard } from './cardPredicates';
 
 export const BOMB_DEFUSE_BASE_DAMAGE = 8;
 export const BOMB_DEFUSE_HOT_DAMAGE = 14;
@@ -131,41 +132,38 @@ export const placeOpeningTraps = (d: Draft) => {
   if (d.level.rules.hazards?.snares) placeSnare(d, all);
 };
 
-/** Defuse every trap on the board and turn every face-down card up (Cleanse effect). */
+/** Cleanse every Hazard on the board (preserving friendly Fog Lantern `fogFlipAt` cards). */
 export const cleanseBoard = (d: Draft) => {
-  const m = mods(d);
   const bombIds = new Set(d.timeBombIds);
   const idx: number[] = [];
-  let liftedFog = 0;
   let flippedFaceDown = 0;
+  let clearedDuds = 0;
+  let clearedOtherHazards = 0;
   d.board.forEach((c, i) => {
-    if (c.snare || c.isFaceDown || bombIds.has(c.id)) idx.push(i);
-    if (c.isFaceDown && (c.fogBonus ?? 0) > 0) liftedFog += 1;
-    else if (c.isFaceDown) flippedFaceDown += 1;
-  });
-  d.board.forEach((c, i) => {
-    if (c.snare) defused(d, 'snare', undefined, i);
-    if (bombIds.has(c.id)) defused(d, 'bomb', undefined, i);
+    const isBomb = Boolean(c.hasBomb || c.hasCountdown || bombIds.has(c.id));
+    const isSnare = Boolean(c.snare);
+    if (isCardHazard(c) || bombIds.has(c.id)) {
+      idx.push(i);
+      if (isSnare) defused(d, 'snare', undefined, i);
+      if (isBomb) defused(d, 'bomb', undefined, i);
+      if (c.isFaceDown && c.fogFlipAt === undefined) flippedFaceDown += 1;
+      if (c.isDud) clearedDuds += 1;
+      if (!isBomb && !isSnare && !(c.isFaceDown && c.fogFlipAt === undefined) && !c.isDud) {
+        clearedOtherHazards += 1;
+      }
+    }
   });
   d.timeBombIds = [];
-  updateCards(d, idx, c => {
-    const hadFog = c.isFaceDown && (c.fogBonus ?? 0) > 0;
-    const { fogFlipAt: _at, fogBonus, ...rest } = c;
-    return {
-      ...rest,
-      snare: undefined,
-      isFaceDown: false,
-      ...(hadFog ? { bonusPoints: (c.bonusPoints ?? 0) + Math.round(fogBonus ?? 0), ...(m.fogHolo ? { holo: true } : {}) } : {}),
-      ...(bombIds.has(c.id) ? { hasCountdown: false, countdownTimer: undefined } : {}),
-    };
-  });
+  updateCards(d, idx, cleanseHazardCard);
   for (let k = 0; k < flippedFaceDown; k++) {
     bumpSynergy(d, 'hazards', 1);
     notifyEvoEvent(d, { on: 'hazard', hazardKind: 'face_down' });
   }
-  if (liftedFog > 0) {
-    bumpSynergy(d, 'hazards', liftedFog);
-    if (m.fogHolo) syncLiveSynergy(d);
-    enqueue(d, 'trick', undefined, 'fog');
+  for (let k = 0; k < clearedDuds; k++) {
+    bumpSynergy(d, 'hazards', 1);
+    notifyEvoEvent(d, { on: 'hazard', hazardKind: 'dud' });
+  }
+  if (clearedOtherHazards > 0) {
+    bumpSynergy(d, 'hazards', clearedOtherHazards);
   }
 };
