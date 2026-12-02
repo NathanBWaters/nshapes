@@ -119,17 +119,17 @@ export const GearChips: React.FC<{
         'run-bounty-chip',
         [st.chip, st.wanted],
         <>
-          <Icon name="delapouite/wanted-reward" size={12} color={INK} />
+          <Icon name="delapouite/wanted-reward" size={12} color="#991B1B" />
           {g.bounty.attribute === 'color' && (
             <View testID="run-bounty-color-dot" style={[st.dot, { backgroundColor: bountyColorHex }]} />
           )}
-          <Text style={[st.text, scaledText]} numberOfLines={1}>
+          <Text style={[st.text, st.wantedText, scaledText]} numberOfLines={1}>
             {g.bounty.attribute === 'number'
-              ? `#${g.bounty.value} · ${g.bounty.left}`
-              : `${bountyText} · ${g.bounty.left}`}
+              ? `Marked: #${g.bounty.value} · ${g.bounty.left}`
+              : `Marked: ${bountyText} · ${g.bounty.left}`}
           </Text>
         </>,
-        `Wanted: ${bountyText}, ${g.bounty.left} left`
+        `Wanted Marks: ${bountyText}, ${g.bounty.left} left`
       )}
       {(m.snowballStep ?? 0) > 0 && wrap(
         'snowball',
@@ -190,7 +190,8 @@ const NOOP_CHIP_PRESS = () => {};
 const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3.5, minHeight: 22, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   text: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
-  wanted: { backgroundColor: '#FEF3C7' },
+  wanted: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
+  wantedText: { color: '#7F1D1D' },
   cold: { backgroundColor: '#DBEAFE' },
   glass: { backgroundColor: '#E0F2FE' },
   danger: { backgroundColor: '#FECACA' },

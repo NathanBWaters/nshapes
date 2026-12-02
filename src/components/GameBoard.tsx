@@ -9,6 +9,7 @@ import { COLORS } from '@/utils/colors';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { ProcAccumulatorState } from '@/adventure/engine/entropy';
+import { isCardSticky, type BountyState } from '@/adventure/engine/cardPredicates';
 import { isValidCombination } from '@/utils/gameUtils';
 import { findSet, resolveMatch } from '@/utils/matchResolution';
 import { shuffleWithRng } from '@/utils/enemyEffects';
@@ -104,6 +105,10 @@ interface GameBoardProps {
   triggerClearSelection?: number;
   /** Disable drowsy/sleepy board-idle timeout (e.g. Practice Arena or 1-1 onboarding) */
   disableSleepyIdle?: boolean;
+  /** When true (Adventure Mode), suppress legacy flat Echo rolls so `run.ts` handles canonical `autoSet` Echoes */
+  skipEchoRoll?: boolean;
+  /** Active Bounty Poster ("Wanted") target trait so matching cards render the unified Wanted Mark chip */
+  bounty?: BountyState | null;
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({
@@ -146,6 +151,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   triggerCardSlot,
   triggerClearSelection,
   disableSleepyIdle = false,
+  skipEchoRoll = false,
+  bounty = null,
 }) => {
   recordComponentRender('GameBoard');
   const rngRef = useRef<(() => number) | undefined>(rng);
@@ -510,7 +517,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
         onMatchStart?.();
         triggerHaptic('warning');
         playSound('graceUsed');
-        const removedIds = trio.filter(c => c.health === undefined || c.health <= 1).map(c => c.id);
+        const removedIds = trio.filter(c => !isCardSticky(c)).map(c => c.id);
         setMatchedCardIds(prev => [...prev, ...removedIds]);
         setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
         recentAutoHintRef.current = { ids: [], shownAt: 0 };
@@ -537,6 +544,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
         graceUsed,
         rng: nextRand,
         procAccum,
+        skipEchoRoll,
       });
 
       if (weaponEffects.timeGainTriggered) onTimeGainTriggered?.();
@@ -550,8 +558,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
       }
       if (connectedCards.length > 0) playSound('ricochet');
 
-      // Multi-hit cards (health > 1) stay on the board with one less health
-      const removedIds = affectedCards.filter(c => c.health === undefined || c.health <= 1).map(c => c.id);
+      // Sticky cards (health > 1 or stay) remain on the board instead of prematurely animating out
+      const removedIds = affectedCards.filter(c => !isCardSticky(c)).map(c => c.id);
       setMatchedCardIds(prev => [...prev, ...removedIds]);
       setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
       setRevealingRewards(prev => [...prev, ...rewards.map(r => ({ ...r, matchId }))]);
@@ -835,7 +843,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                         // The stage throws a copy of this card at the foe; the card itself steps out from under it
                         <View testID="card-slot-emptied" style={styles.emptiedSlot}>
                           <CardLeaving graceSaved={card.id === graceCardId} effects={effects}>
-                            <Card card={cardWithState} onClick={stableHandleCardClick} disabled isPaused effects={effects} />
+                            <Card card={cardWithState} onClick={stableHandleCardClick} disabled isPaused bounty={bounty} effects={effects} />
                           </CardLeaving>
                         </View>
                       ) : (
@@ -857,6 +865,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                           onBurnComplete={handleCardBurnComplete}
                           isPaused={isPaused}
                           isConnected={isConnected}
+                          bounty={bounty}
                           effects={effects}
                         />
                       </CardMotion>

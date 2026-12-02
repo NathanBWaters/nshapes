@@ -39,6 +39,13 @@ import Svg, { Circle, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 import type { IconName } from '@/components/Icon';
 import type { Card } from '@/types';
 import { getWeaponSynergyProfile, SYNERGY_ATTR_META } from '../data/synergy';
+import {
+  isCardCrackedSticky,
+  isCardHazard,
+  isCardMarked,
+  isCardSticky,
+  type BountyState,
+} from '../engine/cardPredicates';
 import type { RunEvent, SynergyAttrId } from '../types';
 
 const INK = '#161412';
@@ -126,33 +133,23 @@ export function resolveCardExitMorph(
   event: Pick<RunEvent, 'type' | 'text' | 'source'>,
   card?: Card | null,
   sourceWeaponId?: string | null,
+  bounty?: BountyState | null,
 ): SynergyAttrId | null {
   // 1. Explicit event type wins (e.g. fire -> Flame, blast -> Bomb, board_wipe -> Board Wipe)
   const byEvent = EVENT_TYPE_MORPH[event.type];
   if (byEvent) return byEvent;
 
-  // 2. Card state modifiers (burning, holographic, marked/piñata, sticky, gold/coin, linked, trapped/frozen/cursed)
+  // 2. Card state modifiers (burning, holographic, marked, sticky, gold/coin, linked, hazards)
   if (card) {
     if (card.onFire || card.hot) return 'burn';
     if (card.holo) return 'holo';
-    if (card.marked || card.magnet || (card.bounty ?? 0) > 0) return 'marks';
-    if ((card.health ?? 1) > 1 || card.tar) return 'sticky';
-    if ((card.bonusMoney ?? 0) > 0 || (card.chest ?? 0) > 0 || card.rusted) return 'coins';
+    if (isCardMarked(card, bounty)) return 'marks';
+    if (isCardSticky(card) || isCardCrackedSticky(card)) return 'sticky';
+    if ((card.bonusMoney ?? 0) > 0 || card.rusted) return 'coins';
     if (card.shackle) return 'links';
     if (card.clover) return 'graces';
     if (card.healing) return 'vitality';
-    if (
-      (card.frozen ?? 0) > 0 ||
-      card.locked ||
-      card.snare ||
-      card.fuseAt ||
-      card.thornAt ||
-      card.cursedUntil ||
-      card.hasBomb ||
-      card.bomb
-    ) {
-      return 'hazards';
-    }
+    if (isCardHazard(card) || card.bomb) return 'hazards';
   }
 
   // 3. Weapon Synergy Graph primary attribute for weapon-triggered rules/hits

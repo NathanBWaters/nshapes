@@ -350,14 +350,14 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <>
               <Eyebrow text="Amplified" />
               <Text style={titleStyle}>Next Trigger ×2</Text>
-              <Text style={bodyStyle}>Your next weapon trigger (blast, laser, heal, echo, coin, time...) fires twice in a row!</Text>
+              <Text style={bodyStyle}>Your next weapon trigger (blast, laser, heal, Echo Set, coin, time...) fires twice in a row!</Text>
             </>
           );
         }
         if (target.which === 'charged') {
           return (
             <>
-              <Eyebrow text="Charged Set" color="#FFE8CC" />
+              <Eyebrow text="Set Multiplier" color="#FFE8CC" />
               <Text style={titleStyle}>Next Set ×{run.nextSetMultiplier}</Text>
               <Text style={bodyStyle}>Your next Set deals ×{run.nextSetMultiplier} damage! Stacks with Rainbow Strikes and Shading Surges.</Text>
             </>

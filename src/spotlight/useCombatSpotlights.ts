@@ -24,6 +24,7 @@ import type { Card } from '@/types';
 import type { Anchors } from '@/adventure/fx/anchors';
 import type { AnchorName } from '@/adventure/fx/types';
 import type { LevelDef, RunState } from '@/adventure/types';
+import { isCardMarked, type BountyState } from '@/adventure/engine/cardPredicates';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import { useSpotlightOptional } from './SpotlightContext';
 import { useSpotlightTarget } from './SpotlightTarget';
@@ -38,23 +39,16 @@ type AnchorsWithLive = Anchors & {
   measureLive?: (name: AnchorName) => Promise<TargetRect | null>;
 };
 
-/** Friendly marked / bonus-trigger board cards (including Piñata `bounty > 0`). */
-export const isMarkedCard = (c: Card): boolean =>
-  Boolean(
-    c.marked ||
-      c.magnet ||
-      c.doubler ||
-      c.hot ||
-      c.chest !== undefined ||
-      (c.bounty !== undefined && c.bounty > 0)
-  );
+/** Friendly marked / bonus-trigger board cards (canonical `isCardMarked`, including Piñata & Wanted). */
+export const isMarkedCard = (c: Card, bounty?: BountyState | null): boolean =>
+  isCardMarked(c, bounty);
 
 /** Snare trap cards — NEVER match directly; match the neighbor the arrow points at! */
 export const isSnareCard = (c: Card): boolean => Boolean(c.snare);
 
 /**
  * Enemy hazard cards (Bombs, Countdowns, Duds, Enemy Face-Down, Enemy Armor).
- * Excludes friendly Piñata (`bounty > 0`), friendly Flint Spark `onFire`,
+ * Excludes friendly Piñata (`bounty > 0`), friendly Tar Pit (`tar`), friendly Flint Spark `onFire`,
  * friendly Fog Lantern (`isFaceDown` with `fogFlipAt !== undefined`),
  * friendly Thorn Bush (`thornAt !== undefined`), and Snares (which have
  * their own dedicated `combat_snare_card` tour).
@@ -63,6 +57,7 @@ export const isHazardCard = (c: Card): boolean =>
   Boolean(
     !c.snare &&
       !(c.bounty !== undefined && c.bounty > 0) &&
+      c.tar === undefined &&
       (c.isDud ||
         c.hasBomb ||
         c.hasCountdown ||
@@ -70,9 +65,9 @@ export const isHazardCard = (c: Card): boolean =>
         (c.health !== undefined && c.health > 1))
   );
 
-export const isSpecialBonusCard = (c: Card): boolean =>
+export const isSpecialBonusCard = (c: Card, bounty?: BountyState | null): boolean =>
   Boolean(
-    !isMarkedCard(c) &&
+    !isMarkedCard(c, bounty) &&
       !isSnareCard(c) &&
       !isHazardCard(c) &&
       (c.holo ||
@@ -247,9 +242,10 @@ export function useCombatSpotlights({
   );
 
   // Locate live dynamic board slots & weapon slots
+  const bounty = run.gear.bounty;
   const markedSlotIdx = useMemo(
-    () => run.board.findIndex(c => isMarkedCard(c)),
-    [run.board]
+    () => run.board.findIndex(c => isMarkedCard(c, bounty)),
+    [run.board, bounty]
   );
   const snareSlotIdx = useMemo(
     () => run.board.findIndex(c => isSnareCard(c)),
@@ -260,8 +256,8 @@ export function useCombatSpotlights({
     [run.board]
   );
   const specialSlotIdx = useMemo(
-    () => run.board.findIndex(c => isSpecialBonusCard(c)),
-    [run.board]
+    () => run.board.findIndex(c => isSpecialBonusCard(c, bounty)),
+    [run.board, bounty]
   );
 
   const firstWeaponId = run.weapons[0]?.id ?? null;

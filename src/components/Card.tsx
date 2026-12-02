@@ -27,15 +27,23 @@ import {
 } from '@/utils/cardVisuals';
 import { useBurnTimer } from '@/hooks/useBurnTimer';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import {
+  isCardSticky,
+  primaryMarkFlavor,
+  type BountyState,
+  type MarkFlavor,
+} from '@/adventure/engine/cardPredicates';
 import Icon, { type IconName } from './Icon';
 
-/** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute). */
+/** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty). */
 export interface CardBoardOverlay {
   mirrorCardIds?: ReadonlySet<string>;
   tightropeCardIds?: ReadonlySet<string>;
   potatoAtMs?: number;
   /** True when the 5th `background` attribute is active so White/Tinted/Dark codes render consistently in Colorblind Mode. */
   backgroundAttributeActive?: boolean;
+  /** Active Bounty Poster ("Wanted") target trait for unified crimson Wanted Mark chips. */
+  bounty?: BountyState | null;
 }
 
 const DEFAULT_CARD_BOARD_OVERLAY: CardBoardOverlay = {};
@@ -312,9 +320,34 @@ interface CardProps {
   tightropeSlot?: boolean;
   /** Optional direct override indicating the 5th `background` attribute is active */
   showBackgroundCode?: boolean;
+  /** Active Bounty Poster ("Wanted") trait so matching cards display the unified crimson Wanted Mark chip */
+  bounty?: BountyState | null;
+  /** Optional direct Wanted override when rendering a standalone Card without BountyState */
+  isWanted?: boolean;
   /** Adventure's Effects switch: off skips the finger-down scale squish while keeping instant haptics */
   effects?: boolean;
 }
+
+/** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
+const markChipMeta = (flavor: MarkFlavor, card: CardType): { icon: IconName; label?: string } => {
+  switch (flavor) {
+    case 'pinata':
+      return { icon: 'delapouite/pinata', label: `+${Math.round(card.bounty ?? 0)}` };
+    case 'chest':
+      return { icon: 'delapouite/mimic-chest', label: `+${Math.round(card.chest ?? 0)}` };
+    case 'hot':
+      return { icon: 'delapouite/potato' };
+    case 'magnet':
+      return { icon: 'lorc/magnet' };
+    case 'wanted':
+      return { icon: 'delapouite/wanted-reward' };
+    case 'doubler':
+      return { icon: 'lorc/cursed-star', label: '×2' };
+    case 'mark':
+    default:
+      return { icon: 'lorc/archery-target' };
+  }
+};
 
 interface PrioritizedChip {
   key: string;
@@ -334,6 +367,8 @@ const Card: React.FC<CardProps> = ({
   mirrorSlot,
   tightropeSlot,
   showBackgroundCode,
+  bounty,
+  isWanted,
   effects = true,
 }) => {
   const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
@@ -347,6 +382,15 @@ const Card: React.FC<CardProps> = ({
   const isMirrorSlot = (mirrorSlot ?? boardOverlay.mirrorCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
   const isTightropeSlot = (tightropeSlot ?? boardOverlay.tightropeCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
   const resolvedPotatoAtMs = potatoAtMs !== undefined ? potatoAtMs : boardOverlay.potatoAtMs;
+  const resolvedBounty = bounty !== undefined ? bounty : boardOverlay.bounty;
+  const baseMarkFlavor = primaryMarkFlavor(card, resolvedBounty);
+  const markFlavor: MarkFlavor | null =
+    isWanted === true && (baseMarkFlavor === null || baseMarkFlavor === 'mark' || baseMarkFlavor === 'doubler')
+      ? 'wanted'
+      : isWanted === false && baseMarkFlavor === 'wanted'
+        ? (card.doubler ? 'doubler' : card.marked ? 'mark' : null)
+        : baseMarkFlavor;
+  const isSticky = isCardSticky(card);
   const bgAttrActive =
     showBackgroundCode ??
     boardOverlay.backgroundAttributeActive ??
@@ -429,8 +473,6 @@ const Card: React.FC<CardProps> = ({
     setIsHovered(prev => (prev ? false : prev));
   }, []);
 
-  // Multi-hit cards: health > 1 shows badge, health = 1 is regular (no badge), health = 0 means removed
-  const hasHealthBadge = card.health !== undefined && card.health > 1;
   const visible = !isDud && !isFaceDown;
   const cbColorCode = colorblind && visible && !card.isWild ? cardColorCode(color, true) : '';
   const cbShapeColor = cardColorHex(color, card.background, true);
@@ -438,7 +480,7 @@ const Card: React.FC<CardProps> = ({
   const showBgMicroTag = colorblind && visible && bgAttrActive;
   const hasCoinBadge = !!card.bonusMoney && card.bonusMoney > 0 && visible;
   const hasTopLeftBadges = Boolean(cbColorCode || showBgMicroTag || hasCoinBadge);
-  const hasTopCenterBadges = Boolean((hasHealthBadge && visible) || isMirrorSlot || isTightropeSlot);
+  const hasTopCenterBadges = Boolean(isMirrorSlot || isTightropeSlot);
 
   // Get shape component based on shape type
   const getShapeComponent = () => {
@@ -513,8 +555,8 @@ const Card: React.FC<CardProps> = ({
    * Priority:
    *  1. Urgent timers (Bomb / Countdown / Fuse / Thorn / Hot Potato timer)
    *  2. Snare / Curse / Frozen / Fire
-   *  3. Debuffs (Tar / Rust / Shackle / Doubler / Untimed Hot)
-   *  4. Passive marks (Magnet / Bounty / Chest / Twin / Connected)
+   *  3. Unified Sticky (`delapouite/sticky-boot` + `×N` hits) & Debuffs (Rust / Shackle)
+   *  4. Unified crimson Mark chip (all 7 Mark flavors collapsed via `primaryMarkFlavor`) & Twin / Connected
    * Overflow folds cleanly into a compact `+N` pill.
    */
   const renderBottomLeftTray = () => {
@@ -617,9 +659,9 @@ const Card: React.FC<CardProps> = ({
             targetMs={resolvedPotatoAtMs!}
             elapsedMsOverride={elapsedMs}
             urgentAtSec={2}
-            normalColor="#9A3412"
-            normalBg="#FFEDD5"
-            normalBorder="#EA580C"
+            normalColor="#FFFFFF"
+            normalBg={COLORS.redSurface}
+            normalBorder="#991B1B"
           />
         ),
       });
@@ -675,9 +717,20 @@ const Card: React.FC<CardProps> = ({
       pushIconChip('fire', 23, 'lorc/campfire', COLORS.redSurface);
     }
 
-    // Priority 3: Debuffs (Tar / Rust / Shackle / Doubler / Hot untimed)
-    if (card.tar) {
-      pushIconChip('tar', 30, 'delapouite/sticky-boot', '#1F2937', { label: card.tar === 1 ? '2' : '1' });
+    // Priority 3: Unified Sticky (Piñata, Tar Pit, Monolith, Armored, Chain Gang `stay`) & Debuffs (Rust / Shackle)
+    if (isSticky) {
+      const hits = card.health ?? 1;
+      const stickyLabel = hits > 1 ? `×${hits}` : undefined;
+      chips.push({
+        key: 'sticky',
+        priority: 30,
+        node: (
+          <View key="sticky" testID="card-sticky-badge" style={[styles.stateIndicator, styles.stickyChip]}>
+            <Icon name="delapouite/sticky-boot" size={CARD_HAZARD_ICON_SIZE} color="#78350F" noShadow />
+            {stickyLabel && <Text style={styles.stickyChipLabel}>{stickyLabel}</Text>}
+          </View>
+        ),
+      });
     }
     if ((card.rust ?? 0) > 0) {
       pushIconChip('rust', 31, 'delapouite/rusty-sword', '#92400E', { label: `-${card.rust}` });
@@ -685,25 +738,20 @@ const Card: React.FC<CardProps> = ({
     if (card.shackle) {
       pushIconChip('shackle', 32, 'lorc/crossed-chains', '#334155');
     }
-    if (card.doubler) {
-      pushIconChip('doubler', 33, 'lorc/cursed-star', '#92400E', { label: '×2' });
-    }
-    if (card.hot && !hasHotTimer) {
-      pushIconChip('hot', 34, 'delapouite/potato', '#C2410C');
-    }
 
-    // Priority 4: Passive Marks (Marked / Magnet / Bounty / Chest / Twin / Connected)
-    if (card.marked) {
-      pushIconChip('marked', 39, 'lorc/archery-target', '#DC2626', { testID: 'card-marked-badge' });
-    }
-    if (card.magnet) {
-      pushIconChip('magnet', 40, 'lorc/magnet', COLORS.redSurface);
-    }
-    if (card.bounty) {
-      pushIconChip('bounty', 41, 'delapouite/pinata', '#BE185D', { label: `${card.bounty}` });
-    }
-    if (card.chest !== undefined) {
-      pushIconChip('chest', 42, 'delapouite/mimic-chest', '#92400E', { label: `${Math.round(card.chest)}` });
+    // Priority 4: Unified crimson Mark chip (all 7 Mark flavors collapse into 1 slot) + Twin / Connected
+    if (markFlavor && !(markFlavor === 'hot' && hasHotTimer)) {
+      const { icon, label } = markChipMeta(markFlavor, card);
+      chips.push({
+        key: 'mark',
+        priority: 35,
+        node: (
+          <View key="mark" testID="card-marked-badge" style={[styles.stateIndicator, styles.markChip]}>
+            <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color="#FFFFFF" noShadow />
+            {label && <Text style={styles.markChipLabel}>{label}</Text>}
+          </View>
+        ),
+      });
     }
     if (card.twinOf) {
       pushIconChip('twin', 43, 'delapouite/gemini', '#6D28D9');
@@ -772,7 +820,7 @@ const Card: React.FC<CardProps> = ({
     <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
-      accessibilityLabel={`${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}${isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${card.marked && visible ? ', marked' : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
+      accessibilityLabel={`${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}${isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         getCardStyle(),
@@ -846,17 +894,12 @@ const Card: React.FC<CardProps> = ({
         </View>
       )}
 
-      {/* ZONE 2 (Top-Center): Health armor pips (moved off top-right so zero Catalyst collision!) + Mirror/Tightrope badges */}
+      {/* ZONE 2 (Top-Center): Mirror/Tightrope slot badges */}
       {hasTopCenterBadges && (
         <View testID="card-top-center-row" style={styles.topCenterRow} pointerEvents="none">
           {isMirrorSlot && (
             <View testID="card-slot-mirror" style={styles.mirrorSlotBadge}>
               <Icon name="lorc/mirror-mirror" size={10} color="#0369A1" noShadow />
-            </View>
-          )}
-          {hasHealthBadge && visible && (
-            <View testID="card-health-badge" style={styles.healthBadge}>
-              <Text style={styles.badgeText}>{'●'.repeat(card.health ?? 1)}</Text>
             </View>
           )}
           {isTightropeSlot && (
@@ -1136,17 +1179,6 @@ const styles = StyleSheet.create({
     gap: 3,
     zIndex: 10,
   },
-  healthBadge: {
-    borderRadius: RADIUS.button,
-    minWidth: 20,
-    height: 18,
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.redSurface,
-    borderWidth: 1,
-    borderColor: COLORS.deepOnyx,
-  },
   holoLightBg: {
     backgroundColor: '#FAF5FF',
   },
@@ -1368,8 +1400,38 @@ const styles = StyleSheet.create({
     borderColor: COLORS.slateCharcoal,
   },
   stateIndicatorLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+    paddingRight: 1,
+  },
+  markChip: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    backgroundColor: COLORS.redSurface,
+    borderColor: '#991B1B',
+  },
+  markChipLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    paddingRight: 1,
+  },
+  stickyChip: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    backgroundColor: '#FEF3C7',
+    borderColor: '#B45309',
+  },
+  stickyChipLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#78350F',
     fontVariant: ['tabular-nums'],
     paddingRight: 1,
   },
@@ -1507,17 +1569,14 @@ const styles = StyleSheet.create({
     top: 2,
     right: 2,
   },
-  badgeText: {
-    color: COLORS.canvasWhite,
-    fontSize: 10,
-    fontWeight: '700',
-    fontFamily: MONO_FONT,
-  },
   hoveredCard: {
     shadowRadius: 8,
     shadowOpacity: 0.18,
   },
 });
+
+const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>
+  a === b || (Boolean(a && b) && a!.attribute === b!.attribute && a!.value === b!.value);
 
 const areCardsShallowEqual = (a: CardType, b: CardType): boolean => {
   if (a === b) return true;
@@ -1541,6 +1600,8 @@ const areCardPropsEqual = (prev: CardProps, next: CardProps): boolean =>
   prev.mirrorSlot === next.mirrorSlot &&
   prev.tightropeSlot === next.tightropeSlot &&
   prev.showBackgroundCode === next.showBackgroundCode &&
+  prev.isWanted === next.isWanted &&
+  areBountiesEqual(prev.bounty, next.bounty) &&
   prev.effects === next.effects &&
   prev.onClick === next.onClick &&
   prev.onBurnComplete === next.onBurnComplete &&

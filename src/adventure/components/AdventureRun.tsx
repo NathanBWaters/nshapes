@@ -101,6 +101,7 @@ import StageBackdrop from './StageBackdrop';
 import StageBubble from './StageBubble';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
+import { isCardSticky } from '../engine/cardPredicates';
 import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_HOLD_MS, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, useAnchors, useFightFx, type Beat } from '../fx';
 import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
@@ -641,7 +642,10 @@ const AdventureRun: React.FC<Props> = ({
   const fighterMaxHealth = hasHearts ? run.maxHearts! : 3;
   const isParryWindup = run.parry?.phase === 'windup';
   const hasShieldBuffer =
-    run.stats.graces > 0 || run.passive.thickHideLeft > 0 || run.freeMistakesLeft > 0;
+    run.stats.graces > 0 ||
+    run.passive.thickHideLeft > 0 ||
+    run.freeMistakesLeft > 0 ||
+    (run.waveShieldLeft ?? 0) > 0;
   const conductor = useFighterConductor({
     health: fighterHealth,
     maxHealth: fighterMaxHealth,
@@ -832,7 +836,7 @@ const AdventureRun: React.FC<Props> = ({
     const thrownIds = new Set(run.replacing);
     const staged = fresh.map(e =>
       (e.type === 'hit' && !e.text || e.type === 'rainbow' || e.type === 'surge_hit') && e.slots && !e.cards
-        ? { ...e, cards: e.slots.map(i => (run.board[i] && thrownIds.has(run.board[i].id) && (run.board[i].health ?? 1) <= 1 && !run.board[i].stay ? run.board[i] : null)) }
+        ? { ...e, cards: e.slots.map(i => (run.board[i] && thrownIds.has(run.board[i].id) && !isCardSticky(run.board[i]) ? run.board[i] : null)) }
         : e
     );
     const fightEnded = run.status === 'won' || run.status === 'lost';
@@ -1027,13 +1031,14 @@ const AdventureRun: React.FC<Props> = ({
     }
     fireFinaleOnce(won);
   }, [ended]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { cutIn: fxCutIn, dismissCutIn: fxDismissCutIn } = fx;
   useEffect(() => {
     // If a fight ends while an Evolution cut-in is open or queued, dismiss it so victory/defeat flows smoothly
-    if (ended && fx.cutIn) {
+    if (ended && fxCutIn) {
       setEvolutionHint(false);
-      fx.dismissCutIn();
+      fxDismissCutIn();
     }
-  }, [ended, fx.cutIn, fx.dismissCutIn]);
+  }, [ended, fxCutIn, fxDismissCutIn]);
   useEffect(() => {
     // The last cascade plays out first; hand off right as KillCam finishes or trigger 300 ms DefeatFreezeOverlay!
     if (!ended || fx.busy || finishedFiredRef.current) return;
@@ -1318,8 +1323,14 @@ const AdventureRun: React.FC<Props> = ({
       tightropeCardIds,
       potatoAtMs,
       backgroundAttributeActive: hasBackgroundAttribute,
+      bounty: run.gear.bounty,
     }),
-    [mirrorCardIds, tightropeCardIds, potatoAtMs, hasBackgroundAttribute]
+    [mirrorCardIds, tightropeCardIds, potatoAtMs, hasBackgroundAttribute, run.gear.bounty]
+  );
+  // Adventure delegates ALL Echo Sets to `run.ts`'s canonical `autoSet` funnel (live-UI / headless parity).
+  const boardPlayerStats = useMemo(
+    () => (run.stats.echoChance ? { ...run.stats, echoChance: 0 } : run.stats),
+    [run.stats]
   );
   const leavePractice = useCallback(() => {
     music.stop();
@@ -2052,8 +2063,8 @@ const AdventureRun: React.FC<Props> = ({
     () => (run.slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0),
     [run.slotBonus]
   );
-  const hasAnyNonPinataSticky = useMemo(
-    () => run.board.some(c => !c.bounty && (c.health ?? 1) > 1),
+  const hasAnyStickyCard = useMemo(
+    () => run.board.some(c => !c.isDud && !c.isFaceDown && isCardSticky(c)),
     [run.board]
   );
   const hasAnySynergyItems =
@@ -2957,7 +2968,9 @@ const AdventureRun: React.FC<Props> = ({
               onGraceSave={handleGraceSave}
               allowSelectClogged={canSacrifice}
               onInvalidSelection={handleInvalid}
-              playerStats={run.stats}
+              playerStats={boardPlayerStats}
+              skipEchoRoll
+              bounty={run.gear.bounty}
               weapons={run.weapons}
               procAccum={run.procAccum}
               isPlayerTurn={run.status === 'playing' && !run.caged && !halted && !fx.cutIn}
@@ -2986,7 +2999,7 @@ const AdventureRun: React.FC<Props> = ({
             />
           </CardBoardProvider>
           {/* Pixel-aligned non-interactive board socket & Sticky overlay (zero hitbox impact!) */}
-          {(totalSlotBonus > 0 || hasAnyNonPinataSticky) && (
+          {(totalSlotBonus > 0 || hasAnyStickyCard) && (
             <BoardSlotOverlay
               board={run.board}
               slotBonus={run.slotBonus}
@@ -3570,7 +3583,17 @@ const PassiveChip: React.FC<{
   let label = '';
   let lit = false;
   switch (id) {
-    case 'nine_lives': label = p.nineLivesLeft > 0 ? `${p.nineLivesLeft} life` : 'used'; lit = p.nineLivesLeft > 0; break;
+    case 'nine_lives': {
+      const waveShield = run.waveShieldLeft ?? 0;
+      if (waveShield > 0) {
+        label = p.nineLivesLeft > 0 ? `shield · ${p.nineLivesLeft}` : 'shield';
+        lit = true;
+      } else {
+        label = p.nineLivesLeft > 0 ? `${p.nineLivesLeft} life` : 'used';
+        lit = p.nineLivesLeft > 0;
+      }
+      break;
+    }
     case 'scrappy': {
       const missing = run.hearts !== null && run.maxHearts !== null ? run.maxHearts - run.hearts : 0;
       const total = tune('scrappy', 'scrappy.base') + missing * tune('scrappy', 'scrappy.perHeart');
@@ -3666,7 +3689,8 @@ const SlotPowerBadge: React.FC<{
  * exact `padding: 5, gap: 5`, `rows × 3` flex cells) to render:
  *   1. Permanent Board-Slot Power (`slotBonus[idx] > 0`) gold socket frame + bottom-center anvil badge
  *      — visually anchored to the board socket itself, distinct from temporary `card.charge` on the card face.
- *   2. Non-Piñata Sticky Card (`!card.bounty && (card.health ?? 1) > 1`) tactile dashed border + hit-pip pill.
+ *   2. Unified Sticky Card (`isCardSticky(card)`) tactile dashed amber slot rim across Piñata, Tar Pit,
+ *      Monolith, Enemy Armored, and Chain Gang `stay` (paired with the unified Sticky boot chip on `Card`).
  */
 const BoardSlotOverlay: React.FC<{
   board: readonly Card[];
@@ -3682,8 +3706,7 @@ const BoardSlotOverlay: React.FC<{
           const slotIdx = rowIdx * 3 + colIdx;
           const card = board[slotIdx];
           const bonus = slotBonus?.[slotIdx] ?? 0;
-          const isSticky = Boolean(card && !card.bounty && (card.health ?? 1) > 1);
-          const hitsLeft = card?.health ?? 1;
+          const isSticky = Boolean(card && !card.isDud && !card.isFaceDown && isCardSticky(card));
           return (
             <View key={slotIdx} style={st.slotOverlayCell}>
               {bonus > 0 && (
@@ -3695,21 +3718,7 @@ const BoardSlotOverlay: React.FC<{
                 </>
               )}
               {isSticky && (
-                <>
-                  <View style={st.stickyCardRim} testID={`slot-sticky-frame-${slotIdx}`} />
-                  <View style={st.stickyBadgeAnchor}>
-                    <View
-                      style={st.stickyBadge}
-                      testID={`slot-sticky-badge-${slotIdx}`}
-                      accessibilityLabel={`Sticky card, ${hitsLeft} hits remaining`}
-                    >
-                      <Icon name="delapouite/sticky-boot" size={9} color="#78350F" noShadow />
-                      <Text style={st.stickyBadgeText}>
-                        {hitsLeft <= 4 ? '●'.repeat(hitsLeft) : `${hitsLeft}×`}
-                      </Text>
-                    </View>
-                  </View>
-                </>
+                <View style={st.stickyCardRim} testID={`slot-sticky-frame-${slotIdx}`} />
               )}
             </View>
           );
@@ -4260,9 +4269,6 @@ const st = StyleSheet.create({
   slotPowerBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#B45309', paddingHorizontal: 6, paddingVertical: 1 },
   slotPowerBadgeText: { fontSize: 10, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
   stickyCardRim: { position: 'absolute', left: 1, right: 1, top: 1, bottom: 1, borderRadius: 11, borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#B45309' },
-  stickyBadgeAnchor: { position: 'absolute', left: 0, right: 0, top: -4, alignItems: 'center' },
-  stickyBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#92400E', paddingHorizontal: 5.5, paddingVertical: 0.5 },
-  stickyBadgeText: { fontSize: 9, fontWeight: '900', color: '#78350F', letterSpacing: 0.5 },
   boardCueOverlay: { position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', zIndex: 35 },
   boardCuePill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 2, borderColor: INK, paddingHorizontal: 12, paddingVertical: 5 },
   boardCueText: { fontSize: 12.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.8 },
