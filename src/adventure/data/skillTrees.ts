@@ -25,7 +25,7 @@ import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { migrateSkillNodeId, normalizeFighterName } from '@/utils/fighterMigration';
 import type { PassiveId, SkillNode, TreePos } from '../types';
-import type { Area, Condition, Effect, Modifiers, Rule, Trigger } from '../rules/types';
+import type { Area, Condition, Effect, Modifiers, Rule, SlotPowerTarget, Trigger } from '../rules/types';
 import { FIGHTERS } from './fighters';
 import { LEVELS } from './levels';
 import { getBiome } from './biomes';
@@ -117,13 +117,17 @@ const T = {
   rainbow: { on: 'rainbow' } as Trigger,
   mistake: { on: 'mistake' } as Trigger,
   healed: { on: 'healed' } as Trigger,
+  overheal: { on: 'overheal' } as Trigger,
   hurt: { on: 'hurt' } as Trigger,
+  shieldBlocked: { on: 'shieldBlocked' } as Trigger,
   fightStart: { on: 'fightStart' } as Trigger,
   waveStart: { on: 'waveStart' } as Trigger,
   evolutionStart: { on: 'evolutionStart' } as Trigger,
   bonusCard: { on: 'bonusCardMatched' } as Trigger,
+  markedMatched: { on: 'markedMatched' } as Trigger,
   hintUsed: { on: 'hintUsed' } as Trigger,
   graceUsed: { on: 'graceUsed' } as Trigger,
+  graceGained: { on: 'graceGained' } as Trigger,
   grudgeRelease: { on: 'grudgeRelease' } as Trigger,
   parry: { on: 'parry' } as Trigger,
   perfectParry: { on: 'parry', perfect: true } as Trigger,
@@ -137,12 +141,18 @@ const T = {
 const C = {
   chance: (pct: number): Condition => ({ kind: 'chance', pct }),
   heartsAtMost: (n: number): Condition => ({ kind: 'heartsAtMost', n }),
+  heartsAbove: (n: number): Condition => ({ kind: 'heartsAbove', n }),
+  missingHearts: (n: number): Condition => ({ kind: 'missingHeartsAtLeast', n }),
   heartsFull: { kind: 'heartsFull' } as Condition,
+  hasShield: { kind: 'hasShield' } as Condition,
+  fullHpAndShield: { kind: 'fullHpAndShield' } as Condition,
   combo: (n: number): Condition => ({ kind: 'comboAtLeast', n }),
   rainbowSet: { kind: 'rainbowSet' } as Condition,
+  shadingActive: { kind: 'shadingActive' } as Condition,
+  boltSet: { kind: 'traitMatch', match: { shape: 'squiggle' } } as Condition,
   evolutionActive: { kind: 'evolutionActive' } as Condition,
   board: (n: number): Condition => ({ kind: 'boardAtLeast', n }),
-  /** A Patience Set (Emperor Penguin's window, which grows with the trait count) */
+  /** A Patience Set (unified 5s real-time window, shortened by Emperor Penguin skills) */
   patient: { kind: 'patient' } as Condition,
   /** Caps mistake-setup nodes to at most once between valid Sets ([GP-06]) */
   firstMistakeSinceSet: { kind: 'firstMistakeSinceSet' } as Condition,
@@ -171,14 +181,29 @@ const E = {
   laser: (area: Area): Effect => ({ do: 'laser', area }),
   ignite: (count: number): Effect => ({ do: 'ignite', count }),
   heal: (amount: number): Effect => ({ do: 'heal', amount }),
+  emptyHeart: (amount: number, fill = false, maxPerFight?: number): Effect => ({
+    do: 'emptyHeart',
+    amount,
+    fill,
+    ...(maxPerFight !== undefined ? { maxPerFight } : {}),
+  }),
   coins: (amount: number): Effect => ({ do: 'coins', amount }),
   time: (seconds: number): Effect => ({ do: 'time', seconds }),
   hint: (amount: number): Effect => ({ do: 'hint', amount }),
   grace: (amount: number): Effect => ({ do: 'grace', amount }),
   growBoard: (count: number): Effect => ({ do: 'growBoard', count }),
   empower: (amount: number): Effect => ({ do: 'empowerBoard', amount }),
+  empowerSlots: (amount: number, target: SlotPowerTarget): Effect => ({ do: 'empowerSlots', amount, target }),
+  mark: (count: number): Effect => ({ do: 'markCard', count }),
+  link: (count: number): Effect => ({ do: 'link', count }),
+  makeSticky: (count: number, opts?: { alsoMark?: boolean; bounty?: number }): Effect => ({
+    do: 'makeSticky',
+    target: 'random',
+    count,
+    ...(opts ?? {}),
+  }),
   convert: (to: 'power' | 'gold' | 'holo', count: number): Effect => ({ do: 'convert', to, count }),
-  shield: (count: number, scope?: 'fight' | 'wave'): Effect => ({ do: 'shield', count, ...(scope ? { scope } : {}) }),
+  shield: (amount: number, scope?: 'fight' | 'wave'): Effect => ({ do: 'shield', amount, ...(scope ? { scope } : {}) }),
   cleanse: { do: 'cleanse' } as Effect,
   simplify: (ms: number): Effect => ({ do: 'simplify', ms }),
   freeze: (ms: number): Effect => ({ do: 'freeze', ms }),
@@ -206,12 +231,24 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '0-1': ['Purr Punch', 'lorc/fist', 'Every heal also deals 8 damage to the foe.', rule(T.healed, [E.damage(8)]), 1, [1, 6]],
       '0-3': ['Spare Life', 'lorc/cat', 'Nine Lives works 1 more time per fight.', tune('nineLives.charges', 1), 2, [2, 7]],
       '1-2': ['Lick Wounds', 'lorc/heart-inside', 'Every 3rd Set heals 1 heart.', rule(T.nth(3), [E.heal(1)]), 2, [1, 7]],
-      '0-7': ['Extra Life', 'lorc/heart-bottle', 'Nine Lives gains 1 more charge per fight.', tune('nineLives.charges', 1), 3, [2, 8]],
+      '0-7': [
+        'Cat Reflexes',
+        'lorc/heart-bottle',
+        'Parries grant 1 Shield & +1 Max ♥ (1×/fight); overheal adds +1 empty Max ♥ (1×).',
+        {
+          rules: [
+            on(T.parry, [E.shield(1), E.emptyHeart(1, true, 1)], undefined, 'Cat Reflexes!'),
+            { trigger: T.overheal, effects: [E.emptyHeart(1, false, 1)], maxPerFight: 1, callout: 'Nine Hearts!' },
+          ],
+        },
+        3,
+        [2, 8],
+      ],
       '0-5': ['Catnip', 'lorc/clover', 'Every explosion has a 25% chance to heal 1 heart.', rule(T.weapon('explosion'), [E.heal(1)], [C.chance(25)]), 2, [0, 4]],
-      '0-9': ['Sunbeam', 'lorc/shining-heart', 'Every heal empowers the board (+3) and grants 1 mistake shield.', rule(T.healed, [E.empower(3), E.shield(1)], undefined, 'Sunbeam!'), 4, [0, 3]],
+      '0-9': ['Sunbeam', 'lorc/shining-heart', 'Every heal adds +3 Card Power to board and grants 1 Shield.', rule(T.healed, [E.empower(3), E.shield(1)], undefined, 'Sunbeam!'), 4, [0, 3]],
       '1-5': ['Rebound', 'lorc/bright-explosion', 'Every heal explodes 2 random cards.', rule(T.healed, [E.explode(A.random(2))]), 3, [2, 2]],
       '1-6': ['Second Helping', 'lorc/crossed-swords', 'Every heal: 75% chance to hit +10 and charge ×1.35 next Set.', rule(T.healed, [E.times(1.35), E.damage(10)], [C.chance(75)]), 3, [2, 1]],
-      '1-3': ['Hot-Blooded', 'lorc/campfire', 'Every mistake sets 2 cards on fire.', rule(T.mistake, [E.ignite(2)]), 2, [3, 5]],
+      '1-3': ['Hot-Blooded', 'lorc/campfire', 'First mistake between Sets sets 2 cards on fire.', rule(T.mistake, [E.ignite(2)], [C.firstMistakeSinceSet]), 2, [3, 5]],
       'x-1': [
         'Ninth Life Scrap',
         'lorc/chained-heart',
@@ -220,7 +257,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         4,
         [3, 6],
       ],
-      '0-6': ['Last Breath', 'lorc/snowflake-1', 'Dropping to 1 heart freezes the clock and the foe for 3s.', rule(T.hurt, [E.freeze(3000)], [C.heartsAtMost(1)]), 3, [3, 7]],
+      '0-6': ['Last Breath', 'lorc/snowflake-1', 'Taking a hit while missing 2+ hearts freezes clock & foe 3s.', rule(T.hurt, [E.freeze(3000)], [C.missingHearts(2)], 'Last Breath!'), 3, [3, 7]],
       'x-2': ['Shake It Off', 'lorc/broken-heart-zone', 'Losing a heart has a 25% chance to heal it right back.', rule(T.hurt, [E.heal(1)], [C.chance(25)], 'Shake it off!'), 3, [3, 8]],
       'cap-2': ['Purrfect Storm', 'lorc/comet-spark', 'Every heal makes your next weapon trigger fire twice.', rule(T.healed, [E.doubleNext], undefined, 'Purrfect!'), 5, [3, 9]],
       '1-1': ['Scuffle', 'lorc/claw-slashes', 'Losing a heart deals 8 damage; every 3rd Set scratches for 6.', { rules: [on(T.hurt, [E.damage(8)]), on(T.nth(3), [E.damage(6)], undefined, 'Scuffle!')] }, 1, [5, 6]],
@@ -229,15 +266,15 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-9': [
         'Cornered',
         'lorc/broken-heart',
-        'At ≤2 hearts: +8 & ×1.2; at full hearts: +5 & ×1.15 on every Set.',
+        'Missing 1+ heart: +8 & ×1.2; at full hearts: +5 & ×1.15 per Set.',
         {
           modifiers: {
             conditionalDamage: [
-              { when: [C.heartsAtMost(2)], amount: 8 },
+              { when: [C.missingHearts(1)], amount: 8 },
               { when: [C.heartsFull], amount: 5 },
             ],
             conditionalMultiplier: [
-              { when: [C.heartsAtMost(2)], multiplier: 1.2 },
+              { when: [C.missingHearts(1)], multiplier: 1.2 },
               { when: [C.heartsFull], multiplier: 1.15 },
             ],
           },
@@ -245,15 +282,27 @@ const TREES: Record<CharacterName, TreeSpec> = {
         4,
         [5, 7],
       ],
-      '1-7': ['Alley Cat', 'lorc/wolverine-claws', 'Scrappy deals +2 more base damage and +1 more per missing heart.', { modifiers: { passiveTuning: { 'scrappy.base': 2, 'scrappy.perHeart': 1 } } }, 3, [4, 8]],
+      '1-7': [
+        'Territory Mark',
+        'lorc/wolverine-claws',
+        'Every 3rd Set Marks 1 card. Matching a Mark adds +1 Board Slot Power & +6 dmg.',
+        {
+          rules: [
+            on(T.nth(3), [E.mark(1)], undefined, 'Marked!'),
+            on(T.markedMatched, [E.empowerSlots(1, 'matched_one'), E.damage(6)], undefined, 'Territory!'),
+          ],
+        },
+        3,
+        [4, 8],
+      ],
       '1-8': [
         'Blood Rage',
         'lorc/wolverine-claws',
-        'Hurt: +12 & empower +2; every 3rd Set: +8 & empower +2.',
+        'Hurt: +12 & +1 Board Slot Power to a row. Every 3rd Set: +8 & +1 Slot Power.',
         {
           rules: [
-            on(T.hurt, [E.damage(12), E.empower(2)], undefined, 'Blood Rage!'),
-            on(T.nth(3), [E.damage(8), E.empower(2)], undefined, 'Feral!'),
+            on(T.hurt, [E.damage(12), E.empowerSlots(1, 'matched_row')], undefined, 'Blood Rage!'),
+            on(T.nth(3), [E.damage(8), E.empowerSlots(1, 'matched_one')], undefined, 'Feral!'),
           ],
         },
         4,
@@ -275,11 +324,11 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '0-8': [
         'Kamikaze Kitty',
         'lorc/bright-explosion',
-        'At ≤2 hearts every Set (else every 5th Set) blasts a 2×2 block.',
+        'Missing 1+ heart: every Set blasts 2×2 (full HP: every 5th Set).',
         {
           rules: [
-            on(T.set, [E.explode(A.block(2, 2))], [C.heartsAtMost(2)], 'Kamikaze!'),
-            on(T.nth(5), [E.explode(A.block(2, 2))], undefined, 'Pounce!'),
+            on(T.set, [E.explode(A.block(2, 2))], [C.missingHearts(1)], 'Kamikaze!'),
+            on(T.nth(5), [E.explode(A.block(2, 2))], [C.heartsFull], 'Pounce!'),
           ],
         },
         4,
@@ -288,11 +337,11 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-10': [
         'Feral Frenzy',
         'lorc/lightning-helix',
-        'At ≤2 hearts every Set (else every 4th Set) doubles next trigger.',
+        'Missing 1+ heart: every Set doubles trigger (full HP: every 4th).',
         {
           rules: [
-            on(T.set, [E.doubleNext], [C.heartsAtMost(2)], 'Frenzy!'),
-            on(T.nth(4), [E.doubleNext], undefined, 'Frenzy!'),
+            on(T.set, [E.doubleNext], [C.missingHearts(1)], 'Frenzy!'),
+            on(T.nth(4), [E.doubleNext], [C.heartsFull], 'Frenzy!'),
           ],
         },
         5,
@@ -301,10 +350,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'cap-1': [
         'Nine Claws',
         'lorc/time-bomb',
-        'Hit 1 heart: blast 3×3. Every 5th Set: claw 2×2 & +10 damage.',
+        'Hurt while down 2+ hearts: blast 3×3. Every 5th Set: 2×2 & +10.',
         {
           rules: [
-            on(T.hurt, [E.explode(A.block(3, 3))], [C.heartsAtMost(1)], 'Nine Claws!'),
+            on(T.hurt, [E.explode(A.block(3, 3))], [C.missingHearts(2)], 'Nine Claws!'),
             on(T.nth(5), [E.explode(A.block(2, 2)), E.damage(10)], undefined, 'Nine Claws!'),
           ],
         },
@@ -341,16 +390,40 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '0-2': ['Tailwind', 'lorc/hourglass', 'Every Set at Combo 2+ adds +1s to the clock (up to +15s/fight).', { rules: [{ trigger: T.set, when: [C.combo(2)], effects: [E.time(1)], maxPerFight: 15 }] }, 2, [2, 2]],
       '0-4': ['Long Tail', 'lorc/lightning-branches', 'Combo deals +1 more damage per step.', tune('combo.perStep', 1), 3, [1, 3]],
       '0-5': ['Coin Trick', 'lorc/crown-coin', 'Every Set at Combo 3+ drops a coin; every 8th Set heals 1 heart.', { rules: [on(T.set, [E.coins(1)], [C.combo(3)]), on(T.nth(8), [E.heal(1)])] }, 2, [0, 4]],
-      '0-7': ['Fleet Foot', 'lorc/feather', 'Combo window +1s.', tune('combo.windowMs', 1000), 3, [2, 4]],
-      '0-9': ['Fox Trot', 'lorc/stopwatch', '3 Sets within 6s add +3s to the clock and +2 Combo steps.', rule(T.within(3, 6000), [E.time(3), E.combo(2)], undefined, 'Fox Trot!'), 4, [1, 5]],
+      '0-7': [
+        'Volt Link',
+        'lorc/lightning-branches',
+        'All-Bolt Sets Link 2 cards & deal +6; fast Sets (<3.5s) Link 2 cards.',
+        {
+          rules: [
+            on(T.set, [E.link(1), E.damage(6)], [C.boltSet], 'Volt Link!'),
+            on(T.manualSet, [E.link(1)], [C.fastSet(3500)], 'Quick Link!'),
+          ],
+        },
+        3,
+        [2, 4],
+      ],
+      '0-9': [
+        'Fox Trot',
+        'lorc/stopwatch',
+        '3 Sets in 6s: +2 Combo steps & +3s clock (up to +15s/fight).',
+        {
+          rules: [
+            on(T.within(3, 6000), [E.combo(2)], undefined, 'Fox Trot!'),
+            { trigger: T.within(3, 6000), effects: [E.time(3)], maxPerFight: 5 },
+          ],
+        },
+        4,
+        [1, 5],
+      ],
       '0-6': ['Spark Step', 'lorc/campfire', 'Every fire has a 50% chance to add a Combo step.', rule(T.weapon('fire'), [E.combo(1)], [C.chance(50)]), 2, [0, 6]],
       '0-8': ['Chain Lightning', 'lorc/lightning-branches', 'At Combo 4+, Sets ricochet 1 card & +1s (up to +12s/fight).', { rules: [on(T.set, [E.ricochet(1)], [C.combo(4)], 'Zap!'), { trigger: T.set, when: [C.combo(4)], effects: [E.time(1)], maxPerFight: 12 }] }, 4, [2, 6]],
       '0-10': ['Foxfire', 'lorc/fireball', 'At Combo 4+, every Set ignites 1 card and deals +6 damage.', rule(T.set, [E.ignite(1), E.damage(6)], [C.combo(4)], 'Foxfire!'), 5, [1, 7]],
-      '1-1': ['Warm Up', 'lorc/sword-clash', 'First Set of each wave adds 2 Combo steps, +6 dmg & 1 shield.', rule(T.firstSetOfWave, [E.combo(2), E.shield(1), E.damage(6)]), 1, [5, 0]],
+      '1-1': ['Warm Up', 'lorc/sword-clash', 'First Set of each wave adds 2 Combo steps, +6 dmg & 1 Shield.', rule(T.firstSetOfWave, [E.combo(2), E.shield(1), E.damage(6)]), 1, [5, 0]],
       '1-3': ['Prism Dash', 'lorc/rainbow-star', 'Rainbow Strikes add 1 Combo step and grant 1 grace.', rule(T.rainbow, [E.combo(1), E.grace(1)]), 1, [5, 1]],
       '1-2': ['Blaze', 'lorc/campfire', 'At Combo 4+, every Set ignites a card.', rule(T.set, [E.ignite(1)], [C.combo(4)]), 2, [4, 2]],
       '1-4': ['Scorcher', 'lorc/fireball', "Hot Streak's multiplier +0.10×, and Sets at Combo 2+ deal +4.", { modifiers: { passiveTuning: { 'hotStreak.multiplier': 0.1 }, conditionalDamage: [{ when: [C.combo(2)], amount: 4 }] } }, 3, [5, 3]],
-      '1-6': ['Echo Step', 'lorc/echo-ripples', 'Every Echo Set adds a Combo step.', rule(T.weapon('echo'), [E.combo(1)]), 2, [6, 4]],
+      '1-6': ['Echo Step', 'lorc/echo-ripples', 'Echo Sets advance Speed Combo by +1 step.', rule(T.echoSet, [E.combo(1)], undefined, 'Echo Step!'), 2, [6, 4]],
       '1-5': ['Overdrive', 'lorc/lightning-helix', '3 Sets within 4s: your next weapon trigger fires twice.', rule(T.within(3, 4000), [E.doubleNext], undefined, 'Overdrive!'), 3, [4, 4]],
       '1-9': ['Afterburn', 'lorc/bright-explosion', 'Every explosion has a 50% chance to add a Combo step.', rule(T.weapon('explosion'), [E.combo(1)], [C.chance(50)]), 3, [5, 5]],
       '1-8': ['Flash Fire', 'lorc/fire-ring', 'At Combo 5+, Sets have a 50% chance to double your next trigger.', rule(T.set, [E.doubleNext], [C.combo(5), C.chance(50)]), 4, [6, 6]],
@@ -359,14 +432,27 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'x-1': [
         'Hot Pursuit',
         'lorc/comet-spark',
-        "Hot Streak gains +0.10× multiplier and +4 base damage.",
-        { modifiers: { passiveTuning: { 'hotStreak.multiplier': 0.1, 'hotStreak.damage': 4 } } },
+        'Every 2nd Set at Combo 3+ ignites 2 & +1.5s evos; Fires add +1s (max +10s).',
+        {
+          rules: [
+            { trigger: T.set, when: [C.combo(3)], effects: [E.ignite(2), E.extend(1500)], everyNth: 2, callout: 'Hot Pursuit!' },
+            { trigger: T.weapon('fire'), effects: [E.time(1)], maxPerFight: 10 },
+          ],
+        },
         3,
         [3, 3],
       ],
       'x-2': ['Double Time', 'lorc/cycle', 'Every Set has a 25% chance to add an extra Combo step.', rule(T.set, [E.combo(1)], [C.chance(25)]), 4, [3, 5]],
       'cap-1': ['Kitsune', 'caro-asercion/fox', 'At Combo 4+, Rainbows deal +8, ignite 2 cards, and charge ×1.2 next Set.', rule(T.rainbow, [E.times(1.2), E.ignite(2), E.damage(8)], [C.combo(4)], 'Kitsune!'), 5, [3, 8]],
-      'cap-2': ['Nine-Tailed Storm', 'lorc/chained-arrow-heads', 'At Combo 4+, every Set ricochets into a card.', rule(T.set, [E.ricochet(1)], [C.combo(4)], 'Storm!'), 6, [3, 9], 'sealed'],
+      'cap-2': [
+        'Nine-Tailed Storm',
+        'lorc/chained-arrow-heads',
+        'At Combo 4+, Sets fire 2 ricochets, Link 2 cards & add +1 Board Slot Power.',
+        rule(T.set, [E.ricochet(2), E.link(1), E.empowerSlots(1, 'matched_one')], [C.combo(4)], 'Storm!'),
+        6,
+        [3, 9],
+        'sealed',
+      ],
     },
     paths: [
       ['P1', '0-3', '0-1', 'P1'],
@@ -385,23 +471,37 @@ const TREES: Record<CharacterName, TreeSpec> = {
   },
 
   // Panda: bamboo grove trails running down from the surface. Grudge's path (left) is
-  // ammo from mistakes; Thick Hide's (right) makes them cheap and lucky. Two
-  // bridges cross between the paths, and both end in a deep bamboo hollow.
+  // retaliation from lost hearts & blocked hits; Thick Hide's (right) stacks Overshields,
+  // Graces, and Sticky counter-blasts. Two bridges cross between the paths, and both end
+  // in a deep bamboo hollow.
   Panda: {
     roots: [[1, 0], [5, 0]],
     nodes: {
-      '0-2': ['Snarl', 'lorc/bestial-fangs', 'Sets deal +4 damage; releasing Grudge bites the foe for +10 more.', { modifiers: { setDamage: 4 }, rules: [on(T.grudgeRelease, [E.damage(10)], undefined, 'Snarl!')] }, 1, [1, 1]],
-      '0-1': ['Bad Temper', 'lorc/fist', 'Sets deal +2; each grudge releases +2 more damage.', { modifiers: { setDamage: 2, passiveTuning: { 'grudge.damage': 2 } } }, 2, [1, 2]],
+      '0-2': ['Snarl', 'lorc/bestial-fangs', 'While holding Shield: Sets deal +5; releasing Grudge hits +10.', { modifiers: { conditionalDamage: [{ when: [C.hasShield], amount: 5 }] }, rules: [on(T.grudgeRelease, [E.damage(10)], undefined, 'Snarl!')] }, 1, [1, 1]],
+      '0-1': ['Bad Temper', 'lorc/fist', 'Sets deal +2 per Shield held; each Grudge releases +2 more.', { modifiers: { setDamagePerScale: [{ scale: 'shields', amount: 2 }], passiveTuning: { 'grudge.damage': 2 } } }, 2, [1, 2]],
       '0-7': ['Hard Lesson', 'lorc/light-bulb', 'Your first mistake between Sets gives you a hint.', rule(T.mistake, [E.hint(1)], [C.firstMistakeSinceSet]), 2, [2, 2]],
-      '0-3': ['Seething', 'lorc/skull-crack', 'Hold 1 more grudge.', tune('grudge.max', 1), 2, [0, 3]],
+      '0-3': ['Seething', 'lorc/skull-crack', 'Hold 1 more Grudge.', tune('grudge.max', 1), 2, [0, 3]],
       '0-4': ['Lash Out', 'lorc/bright-explosion', 'Releasing Grudge explodes 3 random cards; every 3rd Set explodes 2.', { rules: [on(T.grudgeRelease, [E.explode(A.random(3))], undefined, 'Lash Out!'), on(T.nth(3), [E.explode(A.random(2))], undefined, 'Lash Out!')] }, 3, [0, 4]],
-      '0-6': ['Vendetta', 'lorc/claw-slashes', 'Sets deal +3; each grudge releases +2 more damage.', { modifiers: { setDamage: 3, passiveTuning: { 'grudge.damage': 2 } } }, 3, [1, 5]],
-      '0-8': ['Rage Slam', 'lorc/bright-explosion', 'Grudge release: +8/stack & 2 blasts; every 3rd Set: +10 & +1 power.', { rules: [on(T.grudgeRelease, [{ do: 'damage', amount: 8, per: 'grudgeReleased' }, E.explode(A.random(2))], undefined, 'Rage Slam!'), on(T.nth(3), [E.damage(10), E.empower(1)], undefined, 'Slam!')] }, 4, [1, 6]],
+      '0-6': [
+        'Vendetta',
+        'lorc/claw-slashes',
+        'Grudge +3/stack; Shield blocks hit +10, Sets down HP deal +4.',
+        {
+          modifiers: {
+            passiveTuning: { 'grudge.damage': 3 },
+            conditionalDamage: [{ when: [C.missingHearts(1)], amount: 4 }],
+          },
+          rules: [on(T.shieldBlocked, [E.damage(10)], undefined, 'Vendetta!')],
+        },
+        3,
+        [1, 5],
+      ],
+      '0-8': ['Rage Slam', 'lorc/bright-explosion', 'Grudge release: +8/stack & 2 blasts; every 3rd Set: +10 & +1 Card Power.', { rules: [on(T.grudgeRelease, [{ do: 'damage', amount: 8, per: 'grudgeReleased' }, E.explode(A.random(2))], undefined, 'Rage Slam!'), on(T.nth(3), [E.damage(10), E.empower(1)], undefined, 'Slam!')] }, 4, [1, 6]],
       '0-9': ['Payback', 'lorc/crossed-swords', 'First miss between Sets (+8, ×1.3) or every 4th Set (+8, ×1.25).', { rules: [on(T.mistake, [E.times(1.3), E.damage(8)], [C.firstMistakeSinceSet], 'Payback!'), on(T.nth(4), [E.times(1.25), E.damage(8)], undefined, 'Payback!')] }, 4, [2, 7]],
       '0-10': [
         'Panda Rampage',
         'lorc/wolverine-claws',
-        'Hold +3 grudges; release hits +12/2×2/×1.3. Every 3rd Set: +12 & ×1.3.',
+        'Hold +3 Grudges; release hits +12/2×2/×1.3. Every 3rd Set: +12 & ×1.3.',
         {
           modifiers: { passiveTuning: { 'grudge.max': 3 } },
           rules: [
@@ -412,20 +512,32 @@ const TREES: Record<CharacterName, TreeSpec> = {
         5,
         [1, 8],
       ],
-      '0-5': ['Lucky Miss', 'lorc/clover', 'First mistake between Sets has a 50% chance to give a grace.', rule(T.mistake, [E.grace(1)], [C.firstMistakeSinceSet, C.chance(50)]), 2, [2, 4]],
+      '0-5': ['Lucky Miss', 'lorc/clover', 'First mistake between Sets has a 50% chance to give a Grace.', rule(T.mistake, [E.grace(1)], [C.firstMistakeSinceSet, C.chance(50)]), 2, [2, 4]],
       '1-6': ['Wild Guess', 'lorc/lightning-helix', 'First mistake between Sets has a 50% chance to double your next trigger.', rule(T.mistake, [E.doubleNext], [C.firstMistakeSinceSet, C.chance(50)]), 3, [4, 4]],
-      '1-1': ['Bamboo Stance', 'lorc/clover', 'Start every wave with +2 graces and +5 damage on every Set.', { modifiers: { setDamage: 5 }, rules: [on(T.waveStart, [E.grace(2)])] }, 1, [5, 1]],
-      '1-3': ['Hunker Down', 'lorc/checked-shield', 'Losing a heart gives a grace and explodes 2 random cards.', rule(T.hurt, [E.grace(1), E.explode(A.random(2))], undefined, 'Hunker!'), 2, [5, 2]],
+      '1-1': ['Bamboo Stance', 'lorc/clover', 'Start each wave with +2 Graces; at full HP + Shield, Sets deal +6.', { modifiers: { conditionalDamage: [{ when: [C.fullHpAndShield], amount: 6 }] }, rules: [on(T.waveStart, [E.grace(2)])] }, 1, [5, 1]],
+      '1-3': ['Hunker Down', 'lorc/checked-shield', 'Losing a heart gives a Grace and explodes 2 random cards.', rule(T.hurt, [E.grace(1), E.explode(A.random(2))], undefined, 'Hunker!'), 2, [5, 2]],
       '1-2': ['Scavenger', 'lorc/crown-coin', 'First mistake between Sets drops 2 coins.', rule(T.mistake, [E.coins(2)], [C.firstMistakeSinceSet]), 2, [4, 2]],
-      '1-4': ['Thicker Hide', 'lorc/turtle-shell', '1 more mistake each wave costs no heart.', tune('thickHide.perWave', 1), 2, [6, 3]],
-      '1-5': ['Lucky Tumble', 'lorc/cycle', 'Every 3rd Set grants a grace (50%) and every grace gained deals 10 damage.', { rules: [on(T.nth(3), [E.grace(1)], [C.chance(50)]), on(T.weapon('grace'), [E.damage(10)])] }, 3, [6, 4]],
-      '1-7': ['Armored Hide', 'lorc/turtle', '1 more mistake each wave costs no heart.', tune('thickHide.perWave', 1), 3, [5, 5]],
-      '1-8': ['Grace Strike', 'lorc/angel-outfit', 'Grace save hits +10 & +1 shield; Sets deal +4 while holding grace.', { modifiers: { conditionalDamage: [{ when: [C.holdingGraces(1)], amount: 4 }] }, rules: [on(T.graceUsed, [E.damage(10), E.shield(1)], undefined, 'Saved!')] }, 4, [5, 6]],
+      '1-4': ['Thicker Hide', 'lorc/turtle-shell', 'Start each wave with +1 extra Overshield.', tune('thickHide.perWave', 1), 2, [6, 3]],
+      '1-5': ['Lucky Tumble', 'lorc/cycle', 'Every 3rd Set: 50% +1 Grace. Each Grace gained deals 10 damage.', { rules: [on(T.nth(3), [E.grace(1)], [C.chance(50)]), on(T.graceGained, [E.damage(10)], undefined, 'Tumble!')] }, 3, [6, 4]],
+      '1-7': [
+        'Bamboo Bastion',
+        'lorc/turtle',
+        'Shield block or Parry: blast 2 cards and make 2 cards Marked & Sticky.',
+        {
+          rules: [
+            on(T.shieldBlocked, [E.explode(A.random(2)), E.makeSticky(2, { alsoMark: true })], undefined, 'Bastion!'),
+            on(T.parry, [E.explode(A.random(2)), E.makeSticky(2, { alsoMark: true })], undefined, 'Bastion!'),
+          ],
+        },
+        3,
+        [5, 5],
+      ],
+      '1-8': ['Grace Strike', 'lorc/angel-outfit', 'Grace save hits +10 & +1 Shield; Sets deal +4 while holding Grace.', { modifiers: { conditionalDamage: [{ when: [C.holdingGraces(1)], amount: 4 }] }, rules: [on(T.graceUsed, [E.damage(10), E.shield(1, 'fight')], undefined, 'Saved!')] }, 4, [5, 6]],
       '1-9': [
         'Stubborn',
         'lorc/diamond-hard',
-        '2 more mistakes per fight cost no heart, and Sets deal +2 per grace held.',
-        { modifiers: { freeMistakes: 2 }, rules: [on(T.set, [{ do: 'damage', amount: 2, per: 'grace' }])] },
+        'Start each fight with +2 Shields; Sets deal +2 per Grace held.',
+        { modifiers: { startingShields: 2 }, rules: [on(T.set, [{ do: 'damage', amount: 2, per: 'grace' }])] },
         4,
         [4, 7],
       ],
@@ -433,13 +545,19 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'x-1': [
         'Grudge Match',
         'delapouite/panda',
-        'Sets deal +3; hold 1 more grudge & +1 free miss per wave.',
-        { modifiers: { setDamage: 3, passiveTuning: { 'grudge.max': 1, 'thickHide.perWave': 1 } } },
+        '+1 max Grudge & +1 wave Shield; Shield blocks prime ×1.2, Parries +1 wave Shield.',
+        {
+          modifiers: { passiveTuning: { 'grudge.max': 1, 'thickHide.perWave': 1 } },
+          rules: [
+            on(T.shieldBlocked, [E.times(1.2)], undefined, 'Grudge Match!'),
+            on(T.parry, [E.shield(1, 'wave')], undefined, 'Thick Parry!'),
+          ],
+        },
         3,
         [3, 4],
       ],
       'x-2': ['Bite Back', 'lorc/wolverine-claws', 'Grace save or hurt deals +8, charges ×1.3 next Set, and hurt heals 1 (40%).', { rules: [on(T.graceUsed, [E.times(1.3), E.damage(8)], undefined, 'Bite back!'), on(T.hurt, [E.times(1.3), E.damage(8)], undefined, 'Bite back!'), on(T.hurt, [E.heal(1)], [C.chance(40)])] }, 4, [3, 6]],
-      'cap-1': ['Iron Panda', 'lorc/shining-heart', 'Grudge release heals 1 + shield; every 3rd Set heals 1, +10 & ×1.25.', { rules: [on(T.grudgeRelease, [E.heal(1), E.shield(1)], undefined, 'Tough!'), on(T.nth(3), [E.heal(1), E.times(1.25), E.damage(10)], undefined, 'Tough!')] }, 5, [3, 8]],
+      'cap-1': ['Iron Panda', 'lorc/shining-heart', 'Grudge release: heal 1 & +1 Shield. Every 3rd Set: heal 1, +10 & ×1.25.', { rules: [on(T.grudgeRelease, [E.heal(1), E.shield(1, 'fight')], undefined, 'Tough!'), on(T.nth(3), [E.heal(1), E.times(1.25), E.damage(10)], undefined, 'Tough!')] }, 5, [3, 8]],
       'cap-2': ['Bamboo Crash', 'lorc/stone-block', 'Grudge release crashes a 3×2 block; every 5th Set crashes 2×2 & +8.', { rules: [on(T.grudgeRelease, [E.explode(A.block(3, 2))], undefined, 'Crash!'), on(T.nth(5), [E.explode(A.block(2, 2)), E.damage(8)], undefined, 'Crash!')] }, 6, [3, 9], 'sealed'],
     },
     paths: [
@@ -449,7 +567,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ['P2', '1-1', '1-3', '1-4', '1-5', '1-7', '1-8', '1-9', '1-10'],
       ['1-3', '1-2', '1-6'],
       ['0-8', 'x-2', '1-8'],
+      ['0-8', '0-10'],
+      ['1-8', '1-10'],
       ['0-9', 'cap-1', '1-9'],
+      ['0-10', 'cap-1', '1-10'],
       ['cap-1', 'cap-2'],
     ],
     exclusivePairs: [
@@ -466,17 +587,30 @@ const TREES: Record<CharacterName, TreeSpec> = {
   'Emperor Penguin': {
     roots: [[2, 4], [4, 4]],
     nodes: {
-      '0-1': ['Cold Focus', 'lorc/snowflake-1', 'Patience triggers 0.2s/trait sooner and Patience Sets deal +2 more.', { modifiers: { passiveTuning: { 'patience.msPerTrait': -200, 'patience.damage': 2 } } }, 1, [1, 4]],
+      '0-1': ['Cold Focus', 'lorc/snowflake-1', 'Patience triggers 0.8s sooner and Patience Sets deal +2 more.', { modifiers: { passiveTuning: { 'patience.windowMs': -800, 'patience.damage': 2 } } }, 1, [1, 4]],
       '0-6': ['Glacier', 'lorc/stone-block', 'Patience Sets deal +4 more.', tune('patience.damage', 4), 3, [0, 4]],
       '0-2': ['Ice Fishing', 'lorc/crown-coin', 'Patience Sets drop 2 coins.', rule(T.set, [E.coins(2)], [C.patient]), 1, [1, 3]],
       '0-4': ['Icicle', 'lorc/snowflake-1', 'Patience Sets pierce the foe for +10 bonus sniper damage.', rule(T.set, [E.damage(10)], [C.patient], 'Icicle!'), 3, [0, 2]],
-      '0-3': ['Thaw', 'lorc/hourglass', 'Patience Sets add +1s to the clock and heal 1 heart (50% chance).', { rules: [on(T.set, [E.time(1)], [C.patient]), on(T.set, [E.heal(1)], [C.patient, C.chance(50)])] }, 1, [1, 5]],
+      '0-3': ['Thaw', 'lorc/hourglass', 'Patience Sets add +1s (max +12s) and have 50% chance to heal 1.', { rules: [{ trigger: T.set, when: [C.patient], effects: [E.time(1)], maxPerFight: 12 }, on(T.set, [E.heal(1)], [C.patient, C.chance(50)])] }, 1, [1, 5]],
       '0-7': ['Cold Read', 'lorc/light-bulb', 'Patience Sets give you a hint.', rule(T.set, [E.hint(1)], [C.patient]), 2, [0, 6]],
-      '1-1': ['Frostbite', 'lorc/snowflake-1', 'Deep Freeze lasts 0.25s longer.', tune('deepFreeze.ms', 250), 1, [5, 4]],
-      '1-6': ['Long Winter', 'lorc/hourglass', 'Deep Freeze lasts 0.25s longer.', tune('deepFreeze.ms', 250), 3, [6, 4]],
+      '1-1': ['Frostbite', 'lorc/snowflake-1', 'Deep Freeze lasts +0.5s longer.', tune('deepFreeze.ms', 500), 1, [5, 4]],
+      '1-6': [
+        'Long Winter',
+        'lorc/hourglass',
+        'Patience Sets Mark 2, freeze 1s & +2s (max 12s); Shading Sets +8.',
+        {
+          modifiers: { conditionalDamage: [{ when: [C.shadingActive], amount: 8 }] },
+          rules: [
+            on(T.set, [E.mark(2), E.freeze(1000)], [C.patient], 'Long Winter!'),
+            { trigger: T.set, when: [C.patient], effects: [E.time(2)], maxPerFight: 6 },
+          ],
+        },
+        3,
+        [6, 4],
+      ],
       '1-2': ['Prism Eye', 'lorc/light-bulb', 'Rainbow Strikes give you a hint.', rule(T.rainbow, [E.hint(1)]), 1, [5, 3]],
-      '1-5': ['Hailstorm', 'lorc/snowflake-1', 'Sets during Deep Freeze deal ×1.12; Rainbow Strikes deal +5.', { modifiers: { conditionalMultiplier: [{ when: [C.frozen], multiplier: 1.12 }] }, rules: [on(T.rainbow, [E.damage(5)], undefined, 'Hail!')] }, 3, [6, 2]],
-      '1-3': ['Cold Snap', 'lorc/stopwatch', 'Rainbows clear all board traps and add +1s (up to +8s/fight).', { rules: [on(T.rainbow, [E.cleanse], undefined, 'Cold Snap!'), { trigger: T.rainbow, effects: [E.time(1)], maxPerFight: 8 }] }, 1, [5, 5]],
+      '1-5': ['Hailstorm', 'lorc/snowflake-1', 'Sets during Deep Freeze deal ×1.15; Rainbow Strikes deal +5.', { modifiers: { conditionalMultiplier: [{ when: [C.frozen], multiplier: 1.15 }] }, rules: [on(T.rainbow, [E.damage(5)], undefined, 'Hail!')] }, 3, [6, 2]],
+      '1-3': ['Cold Snap', 'lorc/stopwatch', 'Rainbows trigger a clean Board Wipe and add +1s (up to +8s/fight).', { rules: [on(T.rainbow, [E.cleanse], undefined, 'Cold Snap!'), { trigger: T.rainbow, effects: [E.time(1)], maxPerFight: 8 }] }, 1, [5, 5]],
       '1-4': ['Rainbow Hunter', 'lorc/rainbow-star', 'All-different Sets gain +0.10× multiplier and +3 base damage.', { modifiers: { rainbowMultiplierBonus: 0.1, conditionalDamage: [{ when: [C.rainbowSet], amount: 3 }] } }, 3, [6, 6]],
       '0-8': [
         'Perfect Strike',
@@ -488,7 +622,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ],
       '0-10': ['Absolute Zero', 'delapouite/penguin', 'Patience Sets have a 50% chance to trigger an Echo Set.', rule(T.set, [E.autoSet], [C.patient, C.chance(50)], 'Absolute Zero!'), 6, [3, 1]],
       '0-9': ['Avalanche', 'lorc/crossed-swords', 'Patience Sets have a 60% chance to hit +10 and make your next Set ×1.3.', rule(T.set, [E.times(1.3), E.damage(10)], [C.patient, C.chance(60)], 'Avalanche!'), 5, [2, 1]],
-      '1-10': ['Glacier Calving', 'lorc/diamond-hard', 'Rainbows gain +0.10× mult, +4 base damage, and empower board (+1).', { modifiers: { rainbowMultiplierBonus: 0.1, conditionalDamage: [{ when: [C.rainbowSet], amount: 4 }] }, rules: [on(T.rainbow, [E.empower(1)], undefined, 'Calving!')] }, 5, [4, 1]],
+      '1-10': ['Glacier Calving', 'lorc/diamond-hard', 'Rainbows gain +0.10× mult, +4 base dmg, and +1 Card Power to board.', { modifiers: { rainbowMultiplierBonus: 0.1, conditionalDamage: [{ when: [C.rainbowSet], amount: 4 }] }, rules: [on(T.rainbow, [E.empower(1)], undefined, 'Calving!')] }, 5, [4, 1]],
       '1-7': ['Ice Mirror', 'lorc/mirror-mirror', 'Rainbow Strikes make your next weapon trigger fire twice.', rule(T.rainbow, [E.doubleNext]), 3, [3, 6]],
       '1-8': ['Frozen Prism', 'lorc/crystal-shine', 'Rainbows deal +4 prism damage and 50% chance to turn 1 card Holo.', { rules: [on(T.rainbow, [E.damage(4)], undefined, 'Frozen Prism!'), on(T.rainbow, [E.convert('holo', 1)], [C.chance(50)])] }, 4, [3, 7]],
       '0-5': ['Ice Shelf', 'lorc/lightning-helix', 'Patience Sets make your next weapon trigger fire twice.', rule(T.set, [E.doubleNext], [C.patient]), 3, [2, 7]],
@@ -496,12 +630,12 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'x-1': [
         'Still Waters',
         'lorc/floating-crystal',
-        'Patience triggers 0.2s/trait sooner and deals +3 more damage.',
-        { modifiers: { passiveTuning: { 'patience.msPerTrait': -200, 'patience.damage': 3 } } },
+        'Patience triggers 0.8s sooner (+3 dmg) and Deep Freeze +0.5s.',
+        { modifiers: { passiveTuning: { 'patience.windowMs': -800, 'patience.damage': 3, 'deepFreeze.ms': 500 } } },
         3,
         [3, 3],
       ],
-      'x-2': ['Huddle', 'lorc/heart-inside', 'Every Rainbow Strike hits +4, charges ×1.15 next Set, and +1 shield.', rule(T.rainbow, [E.times(1.15), E.shield(1), E.damage(4)], undefined, 'Huddle!'), 3, [3, 5]],
+      'x-2': ['Huddle', 'lorc/heart-inside', 'Every Rainbow hits +4, primes ×1.15 next manual Set, and +1 Shield.', rule(T.rainbow, [E.times(1.15), E.shield(1), E.damage(4)], undefined, 'Huddle!'), 3, [3, 5]],
       'cap-1': ["Emperor's Crown", 'lorc/trophy', 'Patience Sets deal +10 more and ×1.2.', { modifiers: { conditionalDamage: [{ when: [C.patient], amount: 10 }], conditionalMultiplier: [{ when: [C.patient], multiplier: 1.2 }] } }, 6, [3, 0], 'sealed'],
       'cap-2': ['Aurora', 'delapouite/falling-star', 'Evolution start freezes clock & foe 2s (up to 4×/fight).', { rules: [{ trigger: T.evolutionStart, effects: [E.freeze(2000)], maxPerFight: 4, callout: 'Aurora!' }] }, 5, [3, 8]],
     },
@@ -530,16 +664,16 @@ const TREES: Record<CharacterName, TreeSpec> = {
     nodes: {
       '0-2': ['Big Yard', 'lorc/field', 'Every fight starts with 3 extra cards on the board.', rule(T.fightStart, [E.growBoard(3)]), 1, [2, 1]],
       '0-4': ['Wide Run', 'delapouite/card-exchange', 'While the board has 15+ cards, every Set deals +4.', { modifiers: { conditionalDamage: [{ when: [C.board(15)], amount: 4 }] } }, 2, [1, 0]],
-      '0-7': ['Muddy Paws', 'lorc/fist', 'Board growth or every 4th manual Set at 18+ cards empowers (+1).', { rules: [on(T.weapon('growth'), [E.empower(1)]), { trigger: T.manualSet, when: [C.board(18)], effects: [E.empower(1)], everyNth: 4 }] }, 3, [1, 2]],
-      '0-9': ['Stampede', 'caro-asercion/boar', 'While the board has 18+ cards, every Set deals +5 base damage and ×1.16.', { modifiers: { conditionalMultiplier: [{ when: [C.board(18)], multiplier: 1.16 }], conditionalDamage: [{ when: [C.board(18)], amount: 5 }] } }, 5, [0, 1]],
-      '0-1': ['Eager', 'delapouite/jumping-dog', 'Zoomies come 1 Set sooner; Sets deal +2 & wave opener +1 shield.', { modifiers: { setDamage: 2, passiveTuning: { 'zoomies.every': -1 } }, rules: [on(T.firstSetOfWave, [E.shield(1)])] }, 1, [4, 1]],
+      '0-7': ['Muddy Paws', 'lorc/fist', 'Board growth or every 4th Set at 18+ cards adds +1 Card Power.', { rules: [on(T.weapon('growth'), [E.empower(1)]), { trigger: T.manualSet, when: [C.board(18)], effects: [E.empower(1)], everyNth: 4 }] }, 3, [1, 2]],
+      '0-9': ['Stampede', 'caro-asercion/boar', 'While the board has 18+ cards, every Set deals +5 base damage and ×1.15.', { modifiers: { conditionalMultiplier: [{ when: [C.board(18)], multiplier: 1.15 }], conditionalDamage: [{ when: [C.board(18)], amount: 5 }] } }, 5, [0, 1]],
+      '0-1': ['Eager', 'delapouite/jumping-dog', 'Zoomies come 1 Set sooner; Sets deal +2 & wave opener +1 Shield.', { modifiers: { setDamage: 2, passiveTuning: { 'zoomies.every': -1 } }, rules: [on(T.firstSetOfWave, [E.shield(1)])] }, 1, [4, 1]],
       '0-3': ['Dig', 'caro-asercion/mole', '10s without a Set: Corgi re-deals & turns 2 cards into Power.', rule(T.idle(10000), [E.redeal, E.convert('power', 2)], undefined, 'Dig!'), 2, [5, 0]],
       '0-5': ['Speedy', 'lorc/feather', 'Zoomies come 1 Set sooner, and every Set deals +3 bonus damage.', { modifiers: { setDamage: 3, passiveTuning: { 'zoomies.every': -1 } } }, 3, [5, 2]],
-      '0-6': ['Tail Chase', 'lorc/cycle', '3 Sets within 5s: re-deal clean, deal +10 damage & empower +1.', rule(T.within(3, 5000), [E.redeal, E.damage(10), E.empower(1)], undefined, 'Zoom!'), 4, [6, 1]],
+      '0-6': ['Tail Chase', 'lorc/cycle', '3 Sets in 5s: re-deal clean, deal +10 & add +1 Card Power to board.', rule(T.within(3, 5000), [E.redeal, E.damage(10), E.empower(1)], undefined, 'Zoom!'), 4, [6, 1]],
       '0-8': ['Puppy Power', 'lorc/flat-star', 'Zoomies spawns +2 more Power cards; Sets deal +3 bonus damage.', { modifiers: { setDamage: 3, passiveTuning: { 'zoomies.powerCards': 2 } } }, 4, [3, 2]],
       '0-10': ['Top Dog', 'lorc/trophy', 'Board growth (50%) or every 4th manual Set at 18+ cards: +8 & ×1.2.', { rules: [on(T.weapon('growth'), [E.times(1.2), E.damage(8)], [C.chance(50)], 'Top Dog!'), { trigger: T.manualSet, when: [C.board(18)], effects: [E.times(1.2), E.damage(8)], everyNth: 4, callout: 'Top Dog!' }] }, 4, [2, 3]],
-      '1-8': ['Power Fetch', 'lorc/fist', 'Matching a power or gold card: 25% chance every card deals +1 more when matched.', rule(T.bonusCard, [E.empower(1)], [C.chance(25)], 'Power!'), 4, [4, 3]],
-      'x-1': ['Good Boy', 'delapouite/sitting-dog', 'Matching a power or gold card grows the board by 1 card.', rule(T.bonusCard, [E.growBoard(1)]), 3, [3, 4]],
+      '1-8': ['Power Fetch', 'lorc/fist', 'Card Power, Gold, or Holo match: 40% +1 Board Slot Power to matched slots.', rule(T.bonusCard, [E.empowerSlots(1, 'matched')], [C.chance(40)], 'Slot Power!'), 4, [4, 3]],
+      'x-1': ['Good Boy', 'delapouite/sitting-dog', 'Matching a Card Power, Gold, or Holo card grows the board by 1.', rule(T.bonusCard, [E.growBoard(1)]), 3, [3, 4]],
       'x-2': [
         'Herding',
         'lorc/crossed-swords',
@@ -548,17 +682,34 @@ const TREES: Record<CharacterName, TreeSpec> = {
         3,
         [2, 5],
       ],
-      'cap-1': ['Frisbee Frenzy', 'lorc/cracked-ball-dunk', '3 Sets within 5s: deal 8 damage and turn 1 card into a power card.', rule(T.within(3, 5000), [E.damage(8), E.convert('power', 1)], undefined, 'Frisbee!'), 5, [4, 5]],
+      'cap-1': [
+        'Frisbee Frenzy',
+        'lorc/cracked-ball-dunk',
+        '3 Sets in 5s: +10 dmg, +1 Board Slot Power to slots, 1 Holo & 1 Mark.',
+        rule(T.within(3, 5000), [E.empowerSlots(1, 'matched'), E.convert('holo', 1), E.mark(1), E.damage(10)], undefined, 'Frisbee!'),
+        5,
+        [4, 5],
+      ],
       'cap-2': ['Best Friend', 'lorc/shining-heart', 'Every 5th manual Set: Corgi triggers an Echo Set and deals 6 bonus damage.', { rules: [{ trigger: T.manualSet, effects: [E.autoSet, E.damage(6)], everyNth: 5, callout: 'Best Friend!' }] }, 6, [3, 6], 'sealed'],
-      '1-7': ['Jackpot Pup', 'lorc/lightning-helix', 'Matching a power or gold card makes your next weapon trigger fire twice.', rule(T.bonusCard, [E.doubleNext]), 3, [3, 7]],
+      '1-7': ['Jackpot Pup', 'lorc/lightning-helix', 'Matching a Card Power, Gold, or Holo card doubles your next trigger.', rule(T.bonusCard, [E.doubleNext]), 3, [3, 7]],
       '1-1': ['Treat', 'lorc/shining-heart', 'Matching a bonus card heals 1 (75%); first Set each wave heals 1.', { rules: [on(T.bonusCard, [E.heal(1)], [C.chance(75)]), on(T.firstSetOfWave, [E.heal(1)])] }, 1, [2, 8]],
       '1-3': ['Shiny!', 'lorc/stopwatch', 'Matching a bonus card adds +1s to the clock (up to +15s/fight).', { rules: [{ trigger: T.bonusCard, effects: [E.time(1)], maxPerFight: 15 }] }, 2, [1, 7]],
-      '1-4': ['Good Nose', 'lorc/light-bulb', 'Matching a power or gold card gives you a hint.', rule(T.bonusCard, [E.hint(1)]), 2, [1, 9]],
+      '1-4': ['Good Nose', 'lorc/light-bulb', 'Matching a Card Power, Gold, or Holo card gives you 1 Hint.', rule(T.bonusCard, [E.hint(1)]), 2, [1, 9]],
       '1-9': ['Lucky Find', 'lorc/crystal-shine', 'Matching a bonus card: 35% chance to turn 1 card Holo & extend active evos +2s.', rule(T.bonusCard, [E.convert('holo', 1), E.extend(2000)], [C.chance(35)], 'Lucky Holo!'), 4, [0, 8]],
       '1-2': ['Fetch Two', 'delapouite/sitting-dog', 'Fetch brings +1 bonus card; bonus matches +3 dmg, wave opener +2 Power.', { modifiers: { passiveTuning: { 'fetch.count': 1 } }, rules: [on(T.bonusCard, [E.damage(3)]), on(T.firstSetOfWave, [E.convert('power', 2)])] }, 2, [4, 8]],
       '1-5': ['Dig Up', 'lorc/crown-coin', 'Matching a bonus card turns 2 cards into Power and drops 2 coins.', rule(T.bonusCard, [E.convert('power', 2), E.coins(2)], undefined, 'Dig Up!'), 2, [5, 9]],
-      '1-6': ['Fetch Three', 'delapouite/token', 'Fetch brings 1 more bonus card.', tune('fetch.count', 1), 3, [5, 7]],
-      '1-10': ['Best in Show', 'lorc/trophy', 'Matching a bonus card empowers the board (+2) and spawns 2 Power cards.', rule(T.bonusCard, [E.empower(2), E.convert('power', 2)], undefined, 'Best in Show!'), 5, [6, 8]],
+      '1-6': [
+        'Buried Bone',
+        'delapouite/token',
+        'Fetch +1 card; bonus matches stamp +1 Board Slot Power & deal +4.',
+        {
+          modifiers: { passiveTuning: { 'fetch.count': 1 } },
+          rules: [on(T.bonusCard, [E.empowerSlots(1, 'matched_one'), E.damage(4)], undefined, 'Buried Bone!')],
+        },
+        3,
+        [5, 7],
+      ],
+      '1-10': ['Best in Show', 'lorc/trophy', 'Bonus match adds +1 Board Slot Power to matched slots & spawns 2 Power.', rule(T.bonusCard, [E.empowerSlots(1, 'matched'), E.convert('power', 2)], undefined, 'Best in Show!'), 5, [6, 8]],
     },
     paths: [
       ['P1', '0-2', '0-4', '0-9', '0-7', '0-2'],
