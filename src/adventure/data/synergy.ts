@@ -568,7 +568,6 @@ export const createInitialFightMetrics = (boardSize = 12): FightMetrics => ({
   timeGainedSec: 0,
   xpGained: 0,
   levelUps: 0,
-  shopBuys: 0,
   doubledTriggers: 0,
   simplifies: 0,
   freezes: 0,

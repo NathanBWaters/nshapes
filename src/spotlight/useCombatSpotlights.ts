@@ -342,7 +342,7 @@ export function useCombatSpotlights({
       specialSlotIdx >= 0 ? measureAnchor(`slot:${specialSlotIdx}`) : Promise.resolve(null),
   });
 
-  // Mid-fight Modal spotlights (XP Level-Up weapon draft & Between-Wave Shop)
+  // Mid-fight Modal spotlight (XP Level-Up weapon draft)
   const canTriggerModalOverlay =
     Boolean(spotlight) &&
     !autoPlayer &&
@@ -365,14 +365,7 @@ export function useCombatSpotlights({
       }, 280);
       return () => clearTimeout(t);
     }
-
-    if (run.status === 'intermission' && run.features.has('shop') && !seen('combat_midfight_shop')) {
-      const t = setTimeout(() => {
-        triggerTour('combat_midfight_shop', { speaker: run.fighter });
-      }, 280);
-      return () => clearTimeout(t);
-    }
-  }, [canTriggerModalOverlay, spotlight, triggerTour, run.status, run.features, run.fighter]);
+  }, [canTriggerModalOverlay, spotlight, triggerTour, run.status, run.fighter]);
 
   // Just-in-time Clair Obscur combat triggers (priority ordered)
   const canTrigger = canTriggerModalOverlay && run.status === 'playing';

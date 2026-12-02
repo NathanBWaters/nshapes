@@ -44,7 +44,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'canyon',
     name: 'Ember Canyon',
-    subtitle: 'Waves, shops & shading surges',
+    subtitle: 'Waves, shading surges & XP',
     starGate: 24,
     colors: {
       sky: '#FBE6D2',

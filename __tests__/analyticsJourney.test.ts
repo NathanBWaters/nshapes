@@ -54,7 +54,7 @@ const makeWonRun = () => {
 };
 
 const makeTape = (
-  choices = { offered: ['clarity-lens', 'war-drum'], picked: ['clarity-lens'], bought: [], rerolls: 1 }
+  choices = { offered: ['clarity-lens', 'war-drum'], picked: ['clarity-lens'], bought: [], rerolls: 0 }
 ): FightTape => ({
   recording: new FightRecorder(4242).toJSON(),
   choices,
@@ -165,7 +165,7 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
     expect(ev.properties.commit_reason).toBe('next_level');
     expect(ev.properties.weapons_offered).toEqual(['clarity-lens', 'war-drum']);
     expect(ev.properties.weapons_picked).toEqual(['clarity-lens']);
-    expect(ev.properties.shop_rerolls).toBe(1);
+    expect(ev.properties.shop_rerolls).toBe(0);
     expect(ev.properties.session_fight_index).toBe(1);
     expect(ev.properties.journey_stage).toBe('early_adventure');
 
@@ -315,7 +315,7 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
     expect(idEvent?.properties.$anon_distinct_id).toBe(anon);
   });
 
-  it('records shop/pick offers, picks, buys, and rerolls inside FightRecorder.choicesJSON()', () => {
+  it('records level-up pick offers and picks inside FightRecorder.choicesJSON()', () => {
     const recorder = new FightRecorder(777);
     const lens = getArmoryWeapon('clarity-lens')!;
     const drum = getArmoryWeapon('war-drum')!;
@@ -325,19 +325,15 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
       { elapsedMs: 1000, board: [], deck: [], pickOptions: [lens, drum] }
     );
     recorder.record(
-      { type: 'REROLL' },
-      { elapsedMs: 2000, board: [], deck: [], shopOptions: [lens] }
-    );
-    recorder.record(
-      { type: 'BUY', index: 0 },
-      { elapsedMs: 2500, board: [], deck: [], shopOptions: [drum] }
+      { type: 'PICK', weaponId: null },
+      { elapsedMs: 2000, board: [], deck: [], pickOptions: [drum] }
     );
 
     expect(recorder.choicesJSON()).toEqual({
-      offered: ['clarity-lens', 'war-drum', 'clarity-lens', 'war-drum'],
+      offered: ['clarity-lens', 'war-drum', 'war-drum'],
       picked: ['clarity-lens'],
-      bought: ['war-drum'],
-      rerolls: 1,
+      bought: [],
+      rerolls: 0,
     });
   });
 

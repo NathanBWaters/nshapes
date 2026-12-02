@@ -96,7 +96,6 @@ const KIND: Partial<Record<RunAction['type'], FightLogKind>> = {
   INVALID: 'mistake',
   USE_HINT: 'hint',
   PICK: 'pick',
-  BUY: 'buy',
   NEXT_WAVE: 'wave',
 };
 
@@ -135,7 +134,6 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
     if (action.type === 'PICK' && !action.weaponId) return;
     const label =
       action.type === 'PICK' ? prev.pickOptions.find(w => w.id === action.weaponId)?.name
-      : action.type === 'BUY' ? prev.shopOptions[action.index]?.name
       : undefined;
     const cards = action.type === 'MATCH' || action.type === 'INVALID' ? action.cards.slice(0, 3).map(logCard) : undefined;
     const activeEvos = kind === 'set' ? activeEvoIds(d) : [];

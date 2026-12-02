@@ -240,7 +240,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.xpGainChance)} XP + steady study${v.extraPicks > 0 ? ` (+${count(v.extraPicks)} pick choice)` : ''}`,
   }),
   'fortunes-favor': v => ({
-    description: `Shop & Coin Magnate: ${pct(v.coinGainChance)} chance per Set for +1 coin, +2 coins every 3rd Set, and +${pct(v.coinBonus)} coins from all sources.`,
+    description: `Coin Magnate: ${pct(v.coinGainChance)} chance per Set for +1 coin, +2 coins every 3rd Set, and +${pct(v.coinBonus)} coins from all sources.`,
     shortDescription: `${pct(v.coinGainChance)} coin + +${pct(v.coinBonus)} total coins`,
   }),
   'chrono-shard': v => ({

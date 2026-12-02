@@ -425,7 +425,7 @@ export interface BuildPlan {
   maxTuningTier?: number;
   /** Legacy flag (strictly gated on `save.workshopUnlocked`; prefers `coinBudgetFrac` when set). */
   workshop?: boolean;
-  /** Level-up picks and shop buys prefer weapons overlapping the belt's Synergy Graph (default true) */
+  /** Level-up picks prefer weapons overlapping the belt's Synergy Graph (default true) */
   chaseRecipes?: boolean;
 }
 

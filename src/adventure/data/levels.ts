@@ -289,7 +289,7 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Emperor Penguin', 'Panda'],
   },
 
-  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves, shop, XP (5 slots!) ════════════════════
+  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves, XP (5 slots!) ════════════════════
   {
     id: '3-1', biome: 'canyon', name: 'Fourth Dimension', introduces: 'attr_shading',
     // Puzzle: shading switches on for 15s and every Set gets +12 base & ×1.8. Surge + Counter-Parry = 2 pressures.
@@ -319,7 +319,7 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: { star1: { coins: 70, weapons: ['collectors-album'] }, star2: { weapons: ['rally-horn'] }, star3: { coins: 150, weapons: ['life-vessel'] } },
   },
   {
-    id: '3-4', biome: 'canyon', name: 'Market Day', introduces: 'shop',
+    id: '3-4', biome: 'canyon', name: 'Market Day', introduces: 'coin_rush',
     // [GP-18] Breather / recovery node: generous timer (105s), lighter HP, high coin payout!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [
@@ -327,7 +327,7 @@ const RAW_LEVELS: LevelInput[] = [
       { name: 'Haggling Hyena', icon: 'caro-asercion/hyena-head', hp: 247 },
       { name: 'Hyena Boss', icon: 'caro-asercion/hyena-head', hp: 299, taunt: 'Everything has a price!' },
     ],
-    challenge: { kind: 'shopBuys', n: 2 }, coinMultiplier: 2.6, difficulty: 3,
+    challenge: { kind: 'timeLeft', n: 25 }, coinMultiplier: 2.6, difficulty: 3,
     rewards: { star1: { coins: 80, weapons: ['twin-seed'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 170 } },
   },
   {

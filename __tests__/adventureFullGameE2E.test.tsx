@@ -7,7 +7,7 @@
  *      fighter side branch), unlock reveals, charms filling their slots, the first
  *      skill-tree node, the first evolution (banner + countdown ring), Time Bombs,
  *      the Workshop and the Bounty Board.
- *   2. Later worlds: snares on the board, waves and the shop, Charm Belt
+ *   2. Later worlds: snares on the board, multi-wave auto-advance, Charm Belt
  *      slots on the preview, chained side branches on the map, the Starfall
  *      Summit finale and a full-completion reload.
  *   3. A v1 save (fighter levels, one charm, legacy Tarot Deck) migrating on load.
@@ -314,12 +314,12 @@ interface FightLog {
   sawTotalDamage: boolean;
   sawDamageEquation: boolean;
   pickedLevelUp: boolean;
-  boughtInShop: boolean;
+  sawMidWaveShop: boolean;
   tips: number;
 }
 
 /** Play a fight to the results screen by tapping rendered cards. */
-function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: boolean; maxSteps?: number } = {}): FightLog {
+function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: number } = {}): FightLog {
   const log: FightLog = {
     sawEvolutionBanner: false,
     sawBeltEvoActive: false,
@@ -329,7 +329,7 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: b
     sawTotalDamage: false,
     sawDamageEquation: false,
     pickedLevelUp: false,
-    boughtInShop: false,
+    sawMidWaveShop: false,
     tips: 0,
   };
   const look = () => {
@@ -361,15 +361,14 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: b
       fireEvent.press(screen.getByTestId('pick-0'));
       tips();
     }
-    if (screen.queryByTestId('next-wave')) {
-      if (opts.buyInShop && screen.queryByTestId('shop-buy-0')) {
-        log.boughtInShop = true;
-        fireEvent.press(screen.getByTestId('shop-buy-0'));
-      }
-      fireEvent.press(screen.getByTestId('next-wave'));
+    if (screen.queryByTestId('shop-buy-0') || screen.queryByTestId('next-wave')) {
+      log.sawMidWaveShop = true;
+    }
+    if (screen.queryByTestId('run-wave-banner')) {
+      advanceMs(800);
       tips();
     }
-    if (atResults(screen)) break;
+    if (atResults(screen) || screen.queryByTestId('defeat-breakdown')) break;
     const board = readLiveBoard(screen);
     expect(screen.queryAllByTestId('card-evolution-catalyst').length).toBe(0);
     log.sawSnare ||= board.some(s => s.snare);
@@ -384,9 +383,12 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: b
     tapSet(best);
     look();
     tips();
-    if (atResults(screen)) break;
+    if (atResults(screen) || screen.queryByTestId('defeat-breakdown')) break;
   }
-  if (!atResults(screen)) advanceMs(2000);
+  if (!atResults(screen) && !screen.queryByTestId('defeat-breakdown')) advanceMs(2000);
+  if (!atResults(screen) && screen.queryByTestId('defeat-breakdown')) {
+    fireEvent.press(screen.getByTestId('defeat-breakdown'));
+  }
   expect(screen.getByTestId('results-map')).toBeTruthy();
   return log;
 }
@@ -414,20 +416,20 @@ function stepThroughReveals(screen: Screen, opts: { stayOnResults?: boolean } = 
 }
 
 /** Open a level from the map, sit through its lessons and play it (retrying a loss). Ends on results. */
-function playLevelFromMap(screen: Screen, level: LevelDef, opts: { buyInShop?: boolean; stayOnResults?: boolean } = {}) {
+function playLevelFromMap(screen: Screen, level: LevelDef, opts: { stayOnResults?: boolean } = {}) {
   fireEvent.press(screen.getByTestId(`map-node-${level.id}`));
   return playOpenPreview(screen, level, opts);
 }
 
-function playOpenPreview(screen: Screen, level: LevelDef, opts: { buyInShop?: boolean; stayOnResults?: boolean } = {}) {
+function playOpenPreview(screen: Screen, level: LevelDef, opts: { stayOnResults?: boolean } = {}) {
   fireEvent.press(screen.getByTestId('preview-play'));
   const lessons = completeLessons(screen, level.rules.attributes);
-  let fight = playFight(screen, level.rules.attributes, opts);
+  let fight = playFight(screen, level.rules.attributes);
   let reveals = stepThroughReveals(screen, opts);
   for (let attempt = 0; attempt < 3 && (loadAdventureSave().stars[level.id] ?? 0) === 0; attempt++) {
     fireEvent.press(screen.getByTestId('results-retry'));
     completeLessons(screen, level.rules.attributes);
-    fight = playFight(screen, level.rules.attributes, opts);
+    fight = playFight(screen, level.rules.attributes);
     reveals = [...reveals, ...stepThroughReveals(screen, opts)];
   }
   expect(loadAdventureSave().stars[level.id] ?? 0).toBeGreaterThan(0);
@@ -682,7 +684,7 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByLabelText('Back to map'));
   });
 
-  it('plays World 2–5 landmarks: first Evolution on 2-2, snares, waves and the shop, bigger loadouts, chained branches and the Summit finale, then reloads a completed campaign', () => {
+  it('plays World 2–5 landmarks: first Evolution on 2-2, snares, shopless multi-wave auto-advance, bigger loadouts, chained branches and the Summit finale, then reloads a completed campaign', () => {
     // Everything before a level: 3★ on every earlier main level and the branches hanging off them
     const rootOf = (l: LevelDef): LevelDef => (l.branchOf ? rootOf(getLevel(l.branchOf)) : l);
     const saveBefore = (target: LevelDef, extra: Partial<AdventureSave> = {}): AdventureSave => {
@@ -719,11 +721,11 @@ describe('Adventure Mode full-game E2E', () => {
     expect(snareRun.fight.sawSnare).toBe(true);
     screen.unmount();
 
-    // ── Waves and the shop ───────────────────────────────────────────────
-    const shopLevel = MAIN_LEVELS.find(l => l.introduces === 'shop') ?? MAIN_LEVELS.find(l => l.foes.length > 1)!;
-    screen = render(wrap(<AdventureMode initialSave={saveBefore(shopLevel, { coins: 2000 })} onExit={() => {}} />));
-    const shopRun = playLevelFromMap(screen, shopLevel, { buyInShop: true });
-    if (shopLevel.foes.length > 1 && shopLevel.introduces === 'shop') expect(shopRun.fight.boughtInShop).toBe(true);
+    // ── Multi-wave Coin Rush (auto-advances waves without a mid-wave shop) ──
+    const waveLevel = MAIN_LEVELS.find(l => l.id === '3-4') ?? MAIN_LEVELS.find(l => l.foes.length > 1)!;
+    screen = render(wrap(<AdventureMode initialSave={saveBefore(waveLevel, { coins: 2000 })} onExit={() => {}} />));
+    const waveRun = playLevelFromMap(screen, waveLevel);
+    expect(waveRun.fight.sawMidWaveShop).toBe(false);
     screen.unmount();
 
     // ── W1/W2 Bosses grant 4th & 5th slots; Workshop Charm Belt grows to optional 6th slot ─

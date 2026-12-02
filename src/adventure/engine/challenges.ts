@@ -26,7 +26,6 @@ export const describeChallenge = (level: LevelDef): string => {
     case 'explosions': return `Set off ${plural(c.n, 'explosion')}`;
     case 'purityChain': return `Climb a ${c.n}-step Purity chain`;
     case 'levelUps': return `Level up ${c.n === 1 ? 'once' : `${c.n} times`}`;
-    case 'shopBuys': return `Buy ${plural(c.n, 'weapon')} in the shop`;
     case 'bigHit': return `Deal ${c.n}+ damage in one Set`;
     case 'surgeSets': return c.n === 1 ? 'Make a Set during a Shading Surge' : `Make ${c.n} Sets during Shading Surges`;
     case 'colorSets': return `Make ${plural(c.n, `all-${formatColorName(c.color).toLowerCase()} Set`)}`;
@@ -64,7 +63,6 @@ export const challengeCount = (run: RunState, c: ChallengeDef): number | null =>
     case 'explosions': return run.explosionsTriggered;
     case 'purityChain': return run.maxPurityChain;
     case 'levelUps': return run.levelUpsTaken;
-    case 'shopBuys': return run.shopBuys;
     case 'bigHit': return run.biggestHit;
     case 'surgeSets': return run.surge?.sets ?? 0;
     case 'colorSets': return run.colorSets[c.color];

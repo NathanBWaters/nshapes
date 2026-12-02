@@ -11,7 +11,7 @@ import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import type { AdventureSave, ChallengeDef, LevelDef, RunReliefOptions, RunState } from '../types';
 import { createRng, type Rng } from './rng';
-import { computeStars, createRun, runReducer, shopPrice, type RunOverrides } from './run';
+import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
 import { allSets, countDifferentAttributes, isRainbow, isSelectable } from './sets';
 import { albumPageOf } from './gear';
@@ -454,7 +454,7 @@ const nearMiss = (cards: Card[], attrs: AttributeName[], rng: Rng): Card[] | nul
 };
 
 export interface SimOptions {
-  /** Pass on every level-up pick and shop offer, so the fight measures only what was brought in */
+  /** Pass on every level-up pick, so the fight measures only what was brought in */
   skipPicks?: boolean;
   /** Optional CreateRun overrides (used by Starfall Summit & lab counterfactuals) */
   overrides?: RunOverrides;
@@ -521,17 +521,6 @@ const preferred = (s: RunState, options: Weapon[], rng: Rng, chase = true): numb
   return bestIndices.length > 0 ? rng.pick(bestIndices) : Math.floor(rng.next() * options.length);
 };
 
-const shop = (s: RunState, rng: Rng, chase: boolean): RunState => {
-  for (let guard = 0; guard < 3 && s.shopOptions.length; guard++) {
-    const affordable = s.shopOptions.filter(w => shopPrice(w) <= s.coins);
-    if (!affordable.length) break;
-    const pick = affordable[preferred(s, affordable, rng, chase)];
-    s = runReducer(s, { type: 'BUY', index: s.shopOptions.indexOf(pick) });
-    if (!chasing(s).includes('shopBuys')) break;
-  }
-  return s;
-};
-
 const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: number, chase: boolean, opts: SimOptions = {}) => {
   const rng = createRng(seed ^ 0x9e3779b9);
   let s = createRun(level, save, {
@@ -572,7 +561,6 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       continue;
     }
     if (s.status === 'intermission') {
-      if (!opts.skipPicks) s = shop(s, rng, chase);
       s = runReducer(s, { type: 'NEXT_WAVE' });
       continue;
     }

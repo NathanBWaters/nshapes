@@ -103,9 +103,10 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 38 Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(38);
+    it('covers all 37 Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(37);
       const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
+      expect(ids.has('combat_midfight_shop')).toBe(false);
       for (const required of [
         'combat_first_battle',
         'combat_hearts_and_goals',
@@ -125,7 +126,6 @@ describe('Spotlight Coach System', () => {
         'combat_graces',
         'combat_sacrifice_redraw',
         'combat_midfight_levelup',
-        'combat_midfight_shop',
         'combat_passives_hud',
         'adv_map_intro',
         'adv_camp_nudge',

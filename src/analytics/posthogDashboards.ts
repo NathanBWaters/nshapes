@@ -359,9 +359,9 @@ ORDER BY adj_ko_delta_pct DESC`
       ),
       hogqlTile(
         'balance-offer-pick-rate',
-        `Weapon Offer-vs-Pick & Shop Buy Rate (v${WEAPONS_MIN_VERSION}+)`,
+        `Weapon Offer-vs-Pick Rate (v${WEAPONS_MIN_VERSION}+)`,
         'balance',
-        `True player desire in ${CURRENT_BALANCE_ERA_ID}: how often offered weapons are picked on level-up or bought in shops (prod, Adventure).`,
+        `True player desire in ${CURRENT_BALANCE_ERA_ID}: how often offered weapons are picked on level-up (prod, Adventure).`,
         `
 WITH offers AS (
   SELECT trim(BOTH '"' FROM w) AS weapon_id, count() AS offered

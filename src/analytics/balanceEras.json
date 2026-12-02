@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E25",
-  "currentAppVersion": "0.1.221",
+  "currentEraId": "E26",
+  "currentAppVersion": "0.1.222",
   "eras": [
     {
       "id": "E0",
@@ -530,12 +530,33 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E26",
+      "minVersion": "0.1.222",
+      "date": "2026-12-02",
+      "commit": "cf58c635",
+      "summary": "Drop mid-wave shops in Adventure mode; auto-advance all waves and convert 3-4 Market Day to Coin Rush",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "58139ff05ab1ec6e",
-      "src/adventure/engine/run.ts": "10df7de16c296c51",
+      "src/adventure/engine/run.ts": "2f346a38d3e7e760",
       "src/adventure/engine/fight.ts": "2cdcd82a7bc0694c",
       "src/adventure/engine/gear.ts": "700e522870a60840",
       "src/adventure/engine/evolutions.ts": "77a937c00cb6a7de",
@@ -552,7 +573,7 @@
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "83662ebea77d39a1",
       "src/adventure/data/parry.ts": "75cb363995a89523",
-      "src/adventure/data/weaponStats.ts": "61f733b7124bc7e7",
+      "src/adventure/data/weaponStats.ts": "38e81c1ea34c158d",
       "src/adventure/data/upgrades.ts": "8ea9abbb5348e905",
       "src/adventure/data/armory.ts": "e6b2b20c3a2ab57c",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
@@ -868,7 +889,7 @@
         "3-3": "1fd14501440ef739",
         "3-3E": "6ee3fc8a4538d488",
         "3-3E2": "6f603476c0b8da1b",
-        "3-4": "bead2dbf3a96fe93",
+        "3-4": "f0b3ac3af5d0b0c5",
         "3-5": "fafbcfe9cf81a059",
         "3-5P": "0fad3d0e24480d2b",
         "3-6": "5f31e282300906c6",

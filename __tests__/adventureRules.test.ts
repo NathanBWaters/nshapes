@@ -476,7 +476,6 @@ describe('challenges', () => {
     [{ kind: 'explosions', n: 2 }, { explosionsTriggered: 2 }],
     [{ kind: 'purityChain', n: 3 }, { maxPurityChain: 3 }],
     [{ kind: 'levelUps', n: 2 }, { levelUpsTaken: 2 }],
-    [{ kind: 'shopBuys', n: 1 }, { shopBuys: 1 }],
     [{ kind: 'bigHit', n: 20 }, { biggestHit: 25 }],
   ];
 

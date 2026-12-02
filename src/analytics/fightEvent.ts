@@ -257,7 +257,7 @@ export const fightEventProps = (
     weapons_offered: tape.choices?.offered ?? [],
     weapons_picked: tape.choices?.picked ?? [],
     weapons_bought: tape.choices?.bought ?? [],
-    shop_rerolls: tape.choices?.rerolls ?? run.rerolls,
+    shop_rerolls: tape.choices?.rerolls ?? 0,
     charms: tape.save.charms,
     skill_nodes: run.skillNodes.length,
     fun_rating: funRating,

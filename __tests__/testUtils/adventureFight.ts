@@ -10,7 +10,7 @@ import { createNewSave } from '@/adventure/progress';
 import { createRun, runReducer } from '@/adventure/engine/run';
 import { allSets } from '@/adventure/engine/sets';
 
-export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'xp', 'evolutions', 'shop'];
+export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'xp', 'evolutions'];
 
 export const testLevel = (over: Partial<Omit<LevelDef, 'rules'>> & { rules?: Partial<LevelRules> } = {}): LevelDef => {
   const { rules, ...rest } = over;

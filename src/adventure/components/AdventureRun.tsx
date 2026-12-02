@@ -2,7 +2,7 @@
  * One fight. Wraps the shared GameBoard with the adventure HUD:
  * foe HP bar with running damage / combo / biggest-hit counters, hearts,
  * moves/clock, coins, XP, live passive chips, the weapon belt, evolution
- * rings, challenge ticker, coach marks, level-up picks and the between-wave shop.
+ * rings, challenge ticker, coach marks, and level-up picks.
  *
  * What happens in the fight is SHOWN by the effects stage (src/adventure/fx):
  * every fresh event becomes a beat of a cascade that plays over the HUD and
@@ -60,7 +60,7 @@ import type {
   SynergyCounters,
 } from '../types';
 import type { WeaponBuilds } from '../data/weaponStats';
-import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, runReducer, shopPrice, rerollCost, xpForLevel, type RunAction, type RunOverrides } from '../engine/run';
+import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, runReducer, xpForLevel, type RunAction, type RunOverrides } from '../engine/run';
 import { boardHasCounterSet } from '../engine/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
@@ -156,7 +156,7 @@ const REPLACE_INVALID_DELAY_MS = 340;
 const FOE_TAUNT_MS = 2400;
 /** [OB-15] Capped taunt length on mechanic-intro levels so opening coaching shows quickly */
 const INTRO_TAUNT_MS = 900;
-/** [OB-16] Non-blocking banner hold before auto-advancing shopless waves (e.g. 3-3) */
+/** [OB-16] Non-blocking banner hold before auto-advancing between waves */
 const AUTO_WAVE_MS = 650;
 
 /** Defeat metadata recorded once by AdventureMode when DefeatOverlay mounts ([OB-13]). */
@@ -1151,14 +1151,14 @@ const AdventureRun: React.FC<Props> = ({
     [onDefeatRetryStart, save, activeRelief, level, featuresOverride, runOverrides]
   );
 
-  // [OB-16] Auto-advance shopless waves (e.g. 3-3) with a non-blocking banner instead of an empty modal
-  const autoWaveIntermission = run.status === 'intermission' && !fx.busy && !run.features.has('shop');
+  // [OB-16] Auto-advance waves with a non-blocking banner instead of an intermission modal
+  const autoWaveIntermission = run.status === 'intermission' && !fx.busy;
   useEffect(() => {
-    if (!autoWaveIntermission) return;
+    if (!autoWaveIntermission || paused) return;
     band.cue('wave');
     const t = setTimeout(() => dispatch({ type: 'NEXT_WAVE' }), AUTO_WAVE_MS);
     return () => clearTimeout(t);
-  }, [autoWaveIntermission, dispatch]);
+  }, [autoWaveIntermission, paused, dispatch]);
 
   const markSurgeGuidedProgress = useCallback(() => {
     if (!seenCoach.current.has(COACH_KEYS.surgeGuided1)) {
@@ -1752,7 +1752,7 @@ const AdventureRun: React.FC<Props> = ({
 
   // [UI-23] Desktop web keyboard controls on the shared z-priority stack:
   // SettingsSheet (MODAL, mounted last) > Pause / HUD inspectors (MODAL) > board (SCREEN).
-  // Board keys never fire beneath Pause, inspectors, tips, evolution picks, level-up/shop, cut-ins or defeat.
+  // Board keys never fire beneath Pause, inspectors, tips, evolution picks, level-up, cut-ins or defeat.
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect);
   const keyboardBoardBlocked =
     ended ||
@@ -3058,7 +3058,7 @@ const AdventureRun: React.FC<Props> = ({
           <Banner rect={anchors.rect('board')!} text={level.isBoss ? 'BOSS FIGHT!' : 'FIGHT!'} color={level.isBoss ? '#9F1239' : COLORS.deepOnyx} delay={120} />
         </View>
       )}
-      {/* Non-blocking wave transition banner for shopless waves (e.g. 3-3) ([OB-16]) */}
+      {/* Non-blocking wave transition banner between waves ([OB-16]) */}
       {autoWaveIntermission && anchors.rect('board') && (
         <View style={st.openingLayer} pointerEvents="none" testID="run-wave-banner">
           <Banner rect={anchors.rect('board')!} text={`WAVE ${run.wave + 2}!`} color={COLORS.deepOnyx} delay={0} />
@@ -3172,7 +3172,7 @@ const AdventureRun: React.FC<Props> = ({
         );
       })()}
 
-      {/* Level-up and shop wait for the cascade that earned them */}
+      {/* Level-up waits for the cascade that earned it */}
       {run.status === 'pick' && !fx.busy && (
         <WeaponPick
           title="LEVEL UP!"
@@ -3182,11 +3182,6 @@ const AdventureRun: React.FC<Props> = ({
           onPick={w => { band.cue('weaponGet'); band.fire(w.id, 4); conductor.triggerPowerup(); dispatch({ type: 'PICK', weaponId: w.id }); }}
           onSkip={() => dispatch({ type: 'PICK', weaponId: null })}
         />
-      )}
-
-      {/* Between waves (only shown as a modal when Shop is unlocked; shopless waves auto-advance per [OB-16]) */}
-      {run.status === 'intermission' && !fx.busy && run.features.has('shop') && (
-        <Intermission run={run} dispatch={dispatch} onPurchase={() => conductor.triggerPowerup()} />
       )}
 
       {/* [OB-13] In-place Defeat Overlay for `<250ms` instant retry without ScreenTransition */}
@@ -4025,73 +4020,6 @@ const WeaponPick: React.FC<{ title: string; subtitle: string; options: Weapon[];
             })}
           </ScrollView>
           <Btn label="Skip" variant="ghost" small onPress={onSkip} />
-        </PopIn>
-        </SpotlightTarget>
-      </View>
-      <SpotlightPortalHost />
-    </MotionModal>
-  );
-};
-
-const Intermission: React.FC<{ run: RunState; dispatch: (a: RunAction) => void; onPurchase?: () => void }> = ({ run, dispatch, onPurchase }) => {
-  const hasShop = run.features.has('shop');
-  const next = run.level.foes[run.wave + 1];
-  const nextDisplay = next ? foeDisplay(next) : null;
-  const [tapTriggers, setTapTriggers] = useState<Record<number, number>>({});
-  const { height: windowH } = useWindowDimensions();
-  const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
-  const advanceNextWave = () => {
-    band.cue('tap');
-    dispatch({ type: 'NEXT_WAVE' });
-  };
-  return (
-    <MotionModal visible interactive transparent onRequestClose={advanceNextWave}>
-      <View style={st.overlay}>
-        <SpotlightTarget id="combat:midfight-shop" enabled={hasShop} style={st.modalTargetWrap}>
-        <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
-          <Eyebrow text={`Wave ${run.wave + 1} cleared!`} color="#9BE3D8" />
-          <Text style={st.panelTitle}>{hasShop ? 'SHOP' : 'Catch your breath'}</Text>
-          {hasShop && (
-            <>
-              <Text style={st.panelSub}>Buy gear for this fight, or bank every coin for Camp.</Text>
-              <CoinPill coins={run.coins} style={{ alignSelf: 'center' }} />
-              <ScrollView style={st.panelScroll} contentContainerStyle={{ gap: 8 }} bounces={false} showsVerticalScrollIndicator={false}>
-                {run.shopOptions.map((w, i) => {
-                  const price = shopPrice(w);
-                  const afford = run.coins >= price;
-                  return (
-                    <WeaponOfferRow
-                      key={`${w.id}-${i}`}
-                      testID={`shop-buy-${i}`}
-                      weapon={w}
-                      level={run.weaponBuilds[w.id]?.level ?? 1}
-                      dimmed={!afford}
-                      triggerKey={tapTriggers[i]}
-                      right={<CoinPill coins={price} />}
-                      onPress={() => {
-                        setTapTriggers(prev => ({ ...prev, [i]: (prev[i] ?? 0) + 1 }));
-                        if (afford) {
-                          band.cue('register');
-                          band.fire(w.id, 4);
-                          onPurchase?.();
-                          dispatch({ type: 'BUY', index: i });
-                        }
-                      }}
-                    />
-                  );
-                })}
-                {run.shopOptions.length === 0 && <Text style={st.panelSub}>Sold out!</Text>}
-              </ScrollView>
-              <Btn small variant="secondary" label={`Reroll (${rerollCost(run)}¢)`} disabled={run.coins < rerollCost(run)} onPress={() => { band.cue('reelSpin'); dispatch({ type: 'REROLL' }); }} />
-            </>
-          )}
-          {next && nextDisplay && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              <EnemyAvatar enemy={nextDisplay} size={30} mood="menacing" lightweight />
-              <Text style={st.panelSub}>Next: {nextDisplay.name} · {next.hp} HP</Text>
-            </View>
-          )}
-          <Btn testID="next-wave" label="Next wave" icon="lorc/crossed-swords" onPress={advanceNextWave} />
         </PopIn>
         </SpotlightTarget>
       </View>

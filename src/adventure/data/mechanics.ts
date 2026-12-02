@@ -637,19 +637,24 @@ export const MECHANICS: Record<string, MechanicDef> = {
     demo: { type: 'icons', items: [{ icon: 'delapouite/ant', label: 'Wave 1' }, { icon: 'delapouite/ant', label: 'Wave 2' }, { icon: 'delapouite/ant', label: 'Wave 3' }] },
     coachMark: { on: 'wave', text: 'Next wave incoming!' },
   },
-  shop: {
-    id: 'shop',
-    kind: 'feature',
-    enables: 'shop',
-    title: 'Shop',
-    tagline: 'Spend coins between waves.',
+  coin_rush: {
+    id: 'coin_rush',
+    kind: 'rule',
+    title: 'Coin Rush',
+    tagline: 'Three waves, extra coins for Camp.',
     body: [
-      'Between waves, a shop opens. Spend coins on weapons for the rest of this level.',
-      'Or skip it and bank every coin for Camp. Grow stronger now or save for later. It\'s your call.',
-      'This time, shop: buy 2 weapons for the third star.',
+      'The hyena pack hits in three fast waves — beat one and the next leaps straight in, with extra coins on every Set and star for your Camp Workshop.',
+      'Beat all three hyenas with 25+ seconds left on the clock for the third star.',
     ],
-    icon: 'lorc/cash',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cash', label: 'Buy now' }, { icon: 'delapouite/coins-pile', label: 'or bank it' }] },
+    icon: 'delapouite/coins-pile',
+    demo: {
+      type: 'icons',
+      items: [
+        { icon: 'caro-asercion/hyena-head', label: '3 Waves' },
+        { icon: 'delapouite/coins-pile', label: 'Extra coins' },
+        { icon: 'lorc/stopwatch', label: '25s+ left' },
+      ],
+    },
   },
   card_removal: {
     id: 'card_removal',

@@ -218,7 +218,7 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({ cfg, selectedWorld, onSele
       {/* Evolution Grooves & Lounge Drums */}
       <SectionCard
         title="Evolution Drum Grooves & Lounge Drums"
-        subtitle="16-step percussion patterns swapped in during weapon evolutions or shop/pick lounge"
+        subtitle="16-step percussion patterns swapped in during weapon evolutions or pick/wave lounge"
         icon="delapouite/drum"
         collapsible
         defaultExpanded={false}
@@ -243,7 +243,7 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({ cfg, selectedWorld, onSele
           />
         ))}
         <StepGrid16
-          label="Shop / Pick Lounge Drums"
+          label="Pick / Wave Lounge Drums"
           pattern={cfg.musicLayers.loungeDrums}
           tokens={DRUM_TOKENS}
           onChange={(p) => AudioConfigStore.update((d) => { d.musicLayers.loungeDrums = p; })}

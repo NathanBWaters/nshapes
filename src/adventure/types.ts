@@ -418,7 +418,6 @@ export interface FightMetrics {
   timeGainedSec: number;
   xpGained: number;
   levelUps: number;
-  shopBuys: number;
   doubledTriggers: number;
   simplifies: number;
   freezes: number;
@@ -454,8 +453,7 @@ export type FeatureFlag =
   | 'hints'       // hint button
   | 'graces'      // near-miss forgiveness
   | 'xp'          // in-level level-ups: pick a weapon
-  | 'evolutions'  // per-weapon timed evolutions triggered by micro-objectives
-  | 'shop';       // shop between waves
+  | 'evolutions'; // per-weapon timed evolutions triggered by micro-objectives
 
 export interface MechanicDef {
   id: string;
@@ -698,7 +696,6 @@ export type ChallengeDef =
   | { kind: 'explosions'; n: number }
   | { kind: 'purityChain'; n: number }
   | { kind: 'levelUps'; n: number }
-  | { kind: 'shopBuys'; n: number }
   /** A single Set dealing at least n damage */
   | { kind: 'bigHit'; n: number }
   /** Sets made during Shading Surges */
@@ -982,7 +979,7 @@ export type BountyMetricKey =
   | 'stickyBroken' | 'boardWipes' | 'wipesCancelled' | 'coinsSpent'
   | 'shadingTriggered' | 'shadingQuenched' | 'evosEndedEarly' | 'parriesSkipped' | 'slotPowerAdded'
   | 'trapsDefused' | 'parries' | 'perfectParries' | 'timeGainedSec'
-  | 'xpGained' | 'levelUps' | 'shopBuys' | 'doubledTriggers' | 'simplifies' | 'freezes'
+  | 'xpGained' | 'levelUps' | 'doubledTriggers' | 'simplifies' | 'freezes'
   | 'evolutionsTriggered' | 'maxSimultaneousEvos' | 'distinctWeaponsEvolved'
   // ── Synergy peak / end-of-fight metrics (mirrored from FightMetrics.synergy / synergyPeak) ──
   | `synergy_${SynergyAttrId}` | 'synergy_field_size_max' | 'synergy_streaks_max'
@@ -1539,9 +1536,7 @@ export interface RunState {
   log: FightLogEntry[];
   bonusDamagePerMatch: number;
   coinBonusPercent: number;
-  shopOptions: Weapon[];
-  rerolls: number;
-  /** Weapon ids that can appear in level-up picks and shops */
+  /** Weapon ids that can appear in level-up picks */
   armory: string[];
   /** Level and tuning of each Armory weapon during this run */
   weaponBuilds: WeaponBuilds;
@@ -1610,7 +1605,6 @@ export interface RunState {
   explosionsTriggered: number;
   bonusCardsMatched: number;
   levelUpsTaken: number;
-  shopBuys: number;
   /** Full single-fight metrics snapshot read by the 200-Bounty evaluator & analytics */
   fightMetrics: FightMetrics;
 

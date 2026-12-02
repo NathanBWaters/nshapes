@@ -186,8 +186,6 @@ export type RunAction =
   | { type: 'TICK'; ms: number }
   | { type: 'USE_HINT' }
   | { type: 'PICK'; weaponId: string | null }
-  | { type: 'BUY'; index: number }
-  | { type: 'REROLL' }
   | { type: 'NEXT_WAVE' }
   | { type: 'CLEAR_EVENTS'; upTo: number }
   /** Pure dev/sandbox actions for FightDebugDrawer ([TP-11]) & TrainingLabBar ([TP-12]); gated off in production non-sandbox fights */
@@ -313,7 +311,7 @@ const rollPickOptions = (d: Draft, count = 3): Weapon[] => {
     .filter(id => !d.weapons.some(w => w.id === id))
     .map(id => getArmoryWeapon(id, d.weaponBuilds))
     .filter((w): w is Weapon => !!w && canObtainWeapon(w, d.weapons));
-  const offers = createRng((d._rng.state ^ 0x51ed270b) + d.levelUpsTaken * 7919 + d.rerolls * 104729 + d.wave * 1299709);
+  const offers = createRng((d._rng.state ^ 0x51ed270b) + d.levelUpsTaken * 7919 + d.wave * 1299709);
   return offers.shuffle(weapons).slice(0, count);
 };
 
@@ -349,7 +347,6 @@ const resolve = (d: Draft) => {
     if (d.wave < d.level.foes.length - 1) {
       emit(d, 'foe_defeated');
       d.status = 'intermission';
-      if (d.features.has('shop')) d.shopOptions = rollPickOptions(d, 3);
       return;
     }
     const replacing = new Set(d.replacing);
@@ -2081,8 +2078,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     log: [],
     bonusDamagePerMatch,
     coinBonusPercent,
-    shopOptions: [],
-    rerolls: 0,
     armory: save.armory,
     weaponBuilds: ov?.weaponBuilds ?? weaponBuilds(save),
     passives: gear ? loadout.passives : [],
@@ -2122,7 +2117,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     explosionsTriggered: 0,
     bonusCardsMatched: 0,
     levelUpsTaken: 0,
-    shopBuys: 0,
     fightMetrics: initialMetrics,
     parry: initParryState(level, level.foes[0], relief?.parryWindupScale ?? 1),
     parriesLanded: 0,
@@ -2664,28 +2658,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       break;
     }
 
-    case 'BUY': {
-      if (d.status !== 'intermission') return state;
-      const w = d.shopOptions[action.index];
-      if (!w || d.coins < shopPrice(w)) return state;
-      d.coins -= shopPrice(w);
-      d.shopBuys += 1;
-      d.fightMetrics.shopBuys += 1;
-      acquireWeapon(d, w);
-      d.shopOptions = d.shopOptions.filter((_, i) => i !== action.index);
-      break;
-    }
-
-    case 'REROLL': {
-      if (d.status !== 'intermission') return state;
-      const cost = rerollCost(d);
-      if (d.coins < cost) return state;
-      d.coins -= cost;
-      d.rerolls += 1;
-      d.shopOptions = rollPickOptions(d, 3);
-      break;
-    }
-
     case 'NEXT_WAVE': {
       if (d.status !== 'intermission') return state;
       d.foe.onRoundEnd();
@@ -2698,7 +2670,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.foeIcon = next.icon;
       d.foeHp = hp;
       d.foeMaxHp = hp;
-      d.shopOptions = [];
       d.hintUsedThisSet = false;
       d.mistakeRewardUsedThisSet = false;
       d.sacrificeUsedThisWave = false;
@@ -3240,9 +3211,6 @@ const tickClock = (d: Draft, ms: number) => {
     recycle(d, [...stuck, ...open].slice(0, count));
   }
 };
-
-export const shopPrice = (w: Weapon): number => Math.round(w.price * 2);
-export const rerollCost = (s: RunState): number => 5 + s.rerolls * 5;
 
 /** ★ = survived, ★★ = every foe defeated, ★★★ = defeated + challenge (capped by relief.starCap when Tailwind is active). */
 export const computeStars = (s: RunState): number => {
