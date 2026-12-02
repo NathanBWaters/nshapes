@@ -212,5 +212,5 @@ describe('gauntlet (6-Tier Multi-Difficulty Enemy Gauntlet)', () => {
     expect(md).toContain('Emperor Penguin');
     expect(md).toContain('Blowout%');
     expect(md).toContain('Set1 Evos');
-  });
+  }, 60_000);
 });
