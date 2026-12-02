@@ -6,18 +6,24 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Card } from '@/types';
-import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
+import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import {
   SYNERGY_ATTR_IDS,
   SYNERGY_ATTR_META,
+  SYNERGY_FILTER_GROUPS,
   WEAPON_SYNERGY_PROFILES,
   beltSynergyOverlap,
   createInitialSynergyCounters,
   evaluateWeaponSynergyDamage,
   evaluateWeaponSynergyModifiers,
+  expandFilterGroups,
+  filterGroupForAttr,
   getWeaponSynergyHooks,
   getWeaponSynergyProfile,
 } from '@/adventure/data/synergy';
+import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
+import { weaponStatDefs } from '@/adventure/data/weaponStats';
 import { BASE_RULES, SURGE_RULES, TRICK_RULES } from '@/adventure/data/rules';
 import { PARRY_RULES } from '@/adventure/data/parry';
 import { PASSIVE_TUNING } from '@/adventure/data/passives';
@@ -48,10 +54,11 @@ const mkCard = (
   ...extra,
 });
 
-describe('15-Node Synergy Graph & 64-Weapon Scaling Hooks', () => {
-  it('defines all 15 Synergy attributes with verified icons, distinct labels, and dense producer/consumer edges', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(15);
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(15);
+describe('28-Node Synergy Graph & 64-Weapon Profiles', () => {
+  it('defines all 28 granular Synergy nodes with verified icons, distinct labels, 23 Armory filter groups, and dense enabler/payoff/anti edges', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(28);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(28);
+    expect(SYNERGY_FILTER_GROUPS).toHaveLength(23);
 
     const labels = new Set<string>();
     for (const id of SYNERGY_ATTR_IDS) {
@@ -61,48 +68,50 @@ describe('15-Node Synergy Graph & 64-Weapon Scaling Hooks', () => {
       expect(meta.description.length).toBeGreaterThan(10);
       expect(labels.has(meta.label)).toBe(false);
       labels.add(meta.label);
+      const group = filterGroupForAttr(id);
+      expect(expandFilterGroups([group])).toContain(id);
     }
 
-    const producers = new Map<SynergyAttrId, number>();
-    const consumers = new Map<SynergyAttrId, number>();
+    const enablers = new Map<SynergyAttrId, number>();
+    const payoffs = new Map<SynergyAttrId, number>();
+    const antis = new Map<SynergyAttrId, number>();
     for (const id of SYNERGY_ATTR_IDS) {
-      producers.set(id, 0);
-      consumers.set(id, 0);
+      enablers.set(id, 0);
+      payoffs.set(id, 0);
+      antis.set(id, 0);
     }
 
     expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(64);
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const profile = getWeaponSynergyProfile(weaponId);
       expect(profile.weaponId).toBe(weaponId);
-      const hooks = getWeaponSynergyHooks(weaponId);
-      expect(hooks.length).toBeGreaterThanOrEqual(1);
-      expect(hooks.length).toBeLessThanOrEqual(3);
+      // All noisy passive "+0.5/stack" filler hooks are pruned
+      expect(getWeaponSynergyHooks(weaponId)).toEqual([]);
+      expect(profile.enables.length + profile.payoffs.length + profile.anti.length).toBeGreaterThanOrEqual(1);
 
-      for (const a of profile.produces) producers.set(a, (producers.get(a) ?? 0) + 1);
-      for (const a of profile.consumes) consumers.set(a, (consumers.get(a) ?? 0) + 1);
-
-      for (const h of hooks) {
-        expect(SYNERGY_ATTR_IDS).toContain(h.attr);
-        expect(h.summary(1).length).toBeGreaterThan(5);
-        expect(h.summary(5).length).toBeGreaterThan(5);
-      }
+      for (const a of profile.enables) enablers.set(a, (enablers.get(a) ?? 0) + 1);
+      for (const a of profile.payoffs) payoffs.set(a, (payoffs.get(a) ?? 0) + 1);
+      for (const a of profile.anti) antis.set(a, (antis.get(a) ?? 0) + 1);
+    }
+    for (const evo of WEAPON_EVOLUTIONS) {
+      for (const a of evo.enables ?? []) enablers.set(a, (enablers.get(a) ?? 0) + 1);
+      for (const a of evo.payoffs ?? []) payoffs.set(a, (payoffs.get(a) ?? 0) + 1);
+      for (const a of evo.anti ?? []) antis.set(a, (antis.get(a) ?? 0) + 1);
     }
 
-    // Every single one of the 15 Synergy nodes has at least 2 producers and 2 consumers
+    // Every single one of the 28 Synergy nodes meets >=4 enablers, >=4 payoffs, >=2 anti edges across weapons + evolutions
     for (const id of SYNERGY_ATTR_IDS) {
-      expect({ attr: id, producers: producers.get(id) }).toEqual(
-        expect.objectContaining({ producers: expect.any(Number) })
-      );
-      expect(producers.get(id)!).toBeGreaterThanOrEqual(2);
-      expect(consumers.get(id)!).toBeGreaterThanOrEqual(2);
+      expect(enablers.get(id)!).toBeGreaterThanOrEqual(4);
+      expect(payoffs.get(id)!).toBeGreaterThanOrEqual(4);
+      expect(antis.get(id)!).toBeGreaterThanOrEqual(2);
     }
 
     // Belt synergy overlap detects shared nodes between paired weapons
-    const overlap = beltSynergyOverlap('blast-powder', ['flint-spark']);
-    expect(overlap).toEqual(expect.arrayContaining(['destruction', 'burn']));
+    const overlap = beltSynergyOverlap('blast-powder', ['prismatic-ray']);
+    expect(overlap).toContain('destruction');
   });
 
-  it('evaluates base-damage & modifier Synergy hooks accurately and scales them with weapon level', () => {
+  it('prunes all noisy passive base-weapon Synergy filler hooks (evaluateWeaponSynergyDamage/Modifiers stay clean zero)', () => {
     const syn = {
       ...createInitialSynergyCounters(15),
       destruction: 10,
@@ -111,27 +120,17 @@ describe('15-Node Synergy Graph & 64-Weapon Scaling Hooks', () => {
       coins: 20,
       field_size: 4,
     };
-    const bpLv1 = evaluateWeaponSynergyDamage('blast-powder', 1, syn);
-    const bpLv5 = evaluateWeaponSynergyDamage('blast-powder', 5, syn);
-    expect(bpLv1.total).toBeGreaterThan(0);
-    expect(bpLv5.total).toBeGreaterThan(bpLv1.total);
-
-    const fsLv1 = evaluateWeaponSynergyDamage('flint-spark', 1, syn);
-    expect(fsLv1.total).toBeGreaterThan(0);
-
-    // Check at least one weapon grants standing modPerStep modifiers when its Synergy counter rises
-    const modWeapons = ALL_ARMORY_WEAPON_IDS.filter(id =>
-      getWeaponSynergyHooks(id).some(h => h.modPerStep !== undefined)
-    );
-    expect(modWeapons.length).toBeGreaterThan(0);
-    const sampleModId = modWeapons[0];
-    const modSyn = Object.fromEntries(SYNERGY_ATTR_IDS.map(a => [a, 12])) as unknown as ReturnType<typeof createInitialSynergyCounters>;
-    const modsOut = evaluateWeaponSynergyModifiers(sampleModId, 3, modSyn, { hearts: 3, maxHearts: 5, timeLeft: 60, liveLinks: 4 });
-    expect(Object.keys(modsOut).length).toBeGreaterThan(0);
+    expect(Object.keys(syn)).toHaveLength(28);
+    for (const id of ALL_ARMORY_WEAPON_IDS) {
+      expect(getWeaponSynergyHooks(id)).toEqual([]);
+      expect(evaluateWeaponSynergyDamage(id, 1, syn).total).toBe(0);
+      expect(evaluateWeaponSynergyDamage(id, 5, syn).total).toBe(0);
+      expect(evaluateWeaponSynergyModifiers(id, 3, syn, { hearts: 3, maxHearts: 5, timeLeft: 60, liveLinks: 4 })).toEqual({});
+    }
   });
 
-  it('tracks live Synergy counters in combat and feeds Synergy hook damage (including Understudy left-copy) into Set math', () => {
-    // Field Stone starts on a 12-card level with +2 cards (14 total) -> field_size === 2
+  it('tracks live 28-node Synergy counters in combat and feeds setDamagePerScale rules (including Understudy left-copy) into Set math', () => {
+    const fieldStoneLv1 = ADVENTURE_TUNING['field-stone'].effects!.fieldSize!;
     let s = startFight({
       save: {
         selectedFighter: 'Axolotl',
@@ -141,21 +140,22 @@ describe('15-Node Synergy Graph & 64-Weapon Scaling Hooks', () => {
       level: testLevel({ foes: [{ name: 'Synergy Dummy', hp: 2000 }], rules: { boardSize: 12, timer: 120 } }),
       features: ['hearts', 'gear', 'coins', 'hints', 'graces', 'rainbow', 'purity'],
     });
-    expect(s.board.length).toBe(14);
-    expect(s.synergy.field_size).toBe(2);
+    expect(s.board.length).toBe(12 + fieldStoneLv1);
+    expect(s.synergy.field_size).toBe(fieldStoneLv1);
 
-    // Raise destruction to 10 -> both Blast Powder AND Understudy (copying Blast Powder) evaluate Blast Powder's destruction hook!
-    s = { ...s, synergy: { ...s.synergy, destruction: 10 } };
-    const singleBp = evaluateWeaponSynergyDamage('blast-powder', 1, s.synergy).total;
-    expect(singleBp).toBeGreaterThan(0);
+    // Attach a rule consuming live `destruction` synergy -> scales Set math directly when `destruction` rises
+    s = withWeapons(
+      { ...s, synergy: { ...s.synergy, destruction: 10 } },
+      relic([], { setDamagePerScale: [{ scale: 'destruction', amount: 1 }] }, 'syn-scale-test')
+    );
 
     const set = findSet(s)!;
     const hpBefore = s.foeHp;
     const after = runReducer(s, { type: 'MATCH', cards: set, rewards: set.map(baseCardReward) });
     const entry = after.log[after.log.length - 1];
-    // Both Blast Powder and Understudy contributed Synergy damage to the Set!
-    expect(entry.set?.synergyBonus).toBeGreaterThanOrEqual(singleBp * 2);
-    expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual(Math.round(6 + singleBp * 2));
+    expect(entry.set?.synergyBonus ?? 0).toBe(0);
+    // Normalized destruction synergy (10 -> 4 steps via SYNERGY_RULE_DIVISOR) adds > 0 on top of base 6
+    expect(hpBefore - after.foeHp).toBeGreaterThan(6);
     // Clean Set incremented streaks counter
     expect(after.synergy.streaks).toBeGreaterThanOrEqual(1);
   });
@@ -278,7 +278,9 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     expect(s.synergy.holo).toBe(1 + livePostReplace);
   });
 
-  it('Catalyst Prism fires Prism Shine! on holoMatched (no duplicate Rainbow rule) and extends active evolutions', () => {
+  it('Catalyst Prism fires Prism! on Rainbow Sets (zero legacy passive hook) to spawn Holo and extend active evolutions', () => {
+    const prismStats = weaponStatDefs(armoryBaseWeapon('catalyst-prism')!);
+    const expectedExtendMs = Math.round(prismStats.extend.base * 1000);
     let s = startFight({
       save: {
         selectedFighter: 'Axolotl',
@@ -293,17 +295,17 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     const remBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs;
 
-    // Match a non-Rainbow Set with 1 Holo card -> triggers Prism Shine! (+4 dmg & +1.5s evo extension)
+    // Match an all-different Rainbow Set -> triggers Prism! (+strike dmg, Holo 1 & +extend ms)
     const cards: [Card, Card, Card] = [
-      mkCard('ps-1', 'oval', 'red', 1, { holo: true }),
-      mkCard('ps-2', 'oval', 'red', 2, { holo: false }),
-      mkCard('ps-3', 'oval', 'red', 3, { holo: false }),
+      mkCard('ps-1', 'oval', 'red', 1, { holo: false }),
+      mkCard('ps-2', 'diamond', 'green', 2, { holo: false }),
+      mkCard('ps-3', 'squiggle', 'purple', 3, { holo: false }),
     ];
     s = { ...s, board: [cards[0], cards[1], cards[2], ...s.board.slice(3)] };
     s = runReducer(s, { type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
-    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBe(remBefore + 1500);
-    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism Shine!')).toBe(true);
-    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism Charge!')).toBe(false);
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBe(remBefore + expectedExtendMs);
+    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism!')).toBe(true);
+    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism Shine!')).toBe(false);
   });
 
   it('tracks burn synergy 1:1 with cards burned out without 2x double-counting ignite + burn-out', () => {

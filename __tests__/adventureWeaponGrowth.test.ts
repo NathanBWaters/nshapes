@@ -94,29 +94,29 @@ describe('the growth table', () => {
     }
   });
 
-  it('the board-size weapons that already snowball are left alone, while Blast Powder has modest growth', () => {
-    for (const id of ['field-stone', 'growth-seed']) expect(WEAPON_GROWTH[id]).toBeUndefined();
-    expect(WEAPON_GROWTH['blast-powder']).toHaveLength(1);
-    expect(WEAPON_GROWTH['blast-powder'][0]).toMatchObject({ every: 3, max: 4, stat: { explosionDamage: 0.5 } });
+  it('prunes noisy +1%/+2% filler growth while keeping iconic tempo and trick growth tracks', () => {
+    for (const id of ['field-stone', 'growth-seed', 'blast-powder', 'mending-charm', 'echo-stone', 'chaos-shard', 'rally-horn']) {
+      expect(WEAPON_GROWTH[id]).toBeUndefined();
+      expect(NO_GROWTH[id]).toBeTruthy();
+    }
+    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(20);
+    expect(WEAPON_GROWTH['chrono-shard']).toHaveLength(1);
+    expect(WEAPON_GROWTH['pinata']).toHaveLength(1);
   });
 });
 
 describe('weapons grow during a fight', () => {
-  it('Mending Charm: every 4 Sets at full hearts adds +1% heal chance and 1 Over-Shield (pure survival, no raw DPS rider)', () => {
+  it('Mending Charm: pruned passive growth (in NO_GROWTH); full-hearts heal shield fires cleanly via base rule', () => {
+    expect(WEAPON_GROWTH['mending-charm']).toBeUndefined();
+    expect(NO_GROWTH['mending-charm']).toBeTruthy();
     let s = held(['mending-charm']);
     const beforeChance = s.stats.healingChance;
-    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(stacksOf(s, 'mending-charm')).toBe(0);
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(stacksOf(s, 'mending-charm')).toBe(1);
-    expect(s.stats.healingChance).toBe(beforeChance + 1);
-    expect(s.freeMistakesLeft).toBeGreaterThanOrEqual(1);
-    expect(eventsOf(s, 'power_up')).toHaveLength(1);
-    expect(eventsOf(s, 'power_up')[0].source).toMatch(/^w0:mending-charm/);
-    // Not at full hearts: no progress
-    s = { ...s, hearts: s.maxHearts! - 1 };
     for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(stacksOf(s, 'mending-charm')).toBe(1);
+    expect(stacksOf(s, 'mending-charm')).toBe(0);
+    expect(s.stats.healingChance).toBe(beforeChance);
+    // Healing proc while at full hearts still grants +1 Shield
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { bonusHealing: 1 });
+    expect(s.freeMistakesLeft).toBeGreaterThanOrEqual(1);
   });
 
   it('Life Vessel: every 4 Sets at full hearts adds an empty max heart ([GP-09])', () => {
@@ -129,17 +129,18 @@ describe('weapons grow during a fight', () => {
     expect(s.hearts).toBe(max);
   });
 
-  it('Echo Stone: every 2 echoes adds +2% echo chance and +2 echo damage ([GP-09])', () => {
+  it('Echo Stone & Chaos Shard: noisy passive growth pruned (in NO_GROWTH); base mechanics run cleanly', () => {
+    expect(WEAPON_GROWTH['echo-stone']).toBeUndefined();
+    expect(NO_GROWTH['echo-stone']).toBeTruthy();
+    expect(WEAPON_GROWTH['chaos-shard']).toBeUndefined();
+    expect(NO_GROWTH['chaos-shard']).toBeTruthy();
+
     let s = held(['echo-stone']);
     const chance = s.stats.echoChance;
-    const w = weapon(s, 'echo-stone');
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { autoMatchedSets: [s.board.slice(3, 6)] });
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { autoMatchedSets: [s.board.slice(3, 6)] });
     expect(stacksOf(s, 'echo-stone')).toBe(0);
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { autoMatchedSets: [s.board.slice(3, 6)] });
-    expect(stacksOf(s, 'echo-stone')).toBe(1);
-    expect(s.stats.echoChance).toBe(chance + 2);
-    expect(weapon(s, 'echo-stone').description).not.toBe(w.description);
-    expect(weapon(s, 'echo-stone').description).toContain('hits the foe for +8');
+    expect(s.stats.echoChance).toBe(chance);
   });
 
   it('Chrono Shard: starts at 5% clock slow and slows by 5% every 3 Sets, up to 5 stacks ([GP-09], [GP-11])', () => {
@@ -158,36 +159,38 @@ describe('weapons grow during a fight', () => {
     expect(drain(s)).toBeLessThanOrEqual(7.5);
   });
 
-  it('Chaos Shard: every 3 ricochets adds +3% ricochet chance, +0.5 dmg, and +3% ricochet heal chance ([GP-09])', () => {
-    let s = held(['chaos-shard'], { level: testLevel({ rules: { hearts: 30 } }) });
-    const chance = s.stats.ricochetChance;
-    for (let i = 0; i < 3; i++) {
-      s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { ricochetCards: [s.board[3]], ricochetCount: 1 });
-    }
-    expect(stacksOf(s, 'chaos-shard')).toBe(1);
-    expect(s.stats.ricochetChance).toBe(chance + 3);
+  it('Oracle Eye: every hinted Set adds +0.25s clock refund (up to 6 stacks)', () => {
+    let s = held(['oracle-eye'], { level: testLevel({ rules: { timer: 120, boardSize: 12 } }) });
+    expect(stacksOf(s, 'oracle-eye')).toBe(0);
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
+    expect(stacksOf(s, 'oracle-eye')).toBe(1);
+    for (let i = 0; i < 8; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
+    expect(stacksOf(s, 'oracle-eye')).toBe(6);
   });
 
-  it('Seeker Lens: every hint held adds +3 dmg (+ hints Synergy hook), and a Set made on a hint adds 1% hint chance ([GP-11])', () => {
+  it('Seeker Lens: every unspent hint held adds +3 dmg (passive +1% growth and Synergy hooks pruned)', () => {
+    expect(WEAPON_GROWTH['seeker-lens']).toBeUndefined();
+    expect(NO_GROWTH['seeker-lens']).toBeTruthy();
     const level = testLevel({ rules: { startingHints: 3 }, foes: [{ name: 'Dummy', hp: 9999 }] });
     const plain = matchAt(startFight({ level }), [0, 1, 2], SAME_NUMBER);
     let s = held(['seeker-lens'], { level });
     const chance = s.stats.hintGainChance;
     const hints = s.stats.hints;
     const synBonus = evaluateWeaponSynergyDamage('seeker-lens', 1, s.synergy).total;
+    expect(synBonus).toBe(0);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT + synBonus));
+    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT));
     expect(s.stats.hintGainChance).toBe(chance);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
-    expect(s.stats.hintGainChance).toBe(chance + 1);
+    expect(s.stats.hintGainChance).toBe(chance);
   });
 
-  it('Second Chance: every Set adds luck, which lifts every weapon chance held', () => {
-    let s = held(['second-chance', 'blast-powder']);
-    const chance = s.stats.explosionChance;
-    for (let i = 0; i < 10; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(stacksOf(s, 'second-chance')).toBe(10);
-    expect(s.stats.explosionChance).toBeGreaterThanOrEqual(Math.round(chance * 1.2));
+  it('Second Chance: passive luck growth pruned (in NO_GROWTH); starting Graces still grant cushion', () => {
+    expect(WEAPON_GROWTH['second-chance']).toBeUndefined();
+    expect(NO_GROWTH['second-chance']).toBeTruthy();
+    const s = held(['second-chance']);
+    expect(s.stats.graces).toBeGreaterThanOrEqual(2);
+    expect(stacksOf(s, 'second-chance')).toBe(0);
   });
 
   it('Magnet: more marked cards once it has grown', () => {
@@ -198,20 +201,29 @@ describe('weapons grow during a fight', () => {
     expect(s.board.filter(c => c.magnet)).toHaveLength(3);
   });
 
-  it('Rally Horn: each payout makes the next one bigger (+2)', () => {
+  it('Rally Horn: passive +2 growth pruned in favor of permanent +8 all-Bolt Rally scaling', () => {
+    expect(WEAPON_GROWTH['rally-horn']).toBeUndefined();
+    expect(NO_GROWTH['rally-horn']).toBeTruthy();
     let s = held(['rally-horn']);
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER); // wave opener is a Rally (+12 -> grows to +14)
-    expect(stacksOf(s, 'rally-horn')).toBe(1);
-    expect(weapon(s, 'rally-horn').shortDescription).toContain('+14');
+    // All-Bolt Set on wave-opener Rally permanently adds +8 Rally damage via fightScaling
+    const ALL_BOLTS: Traits[] = [
+      { shape: 'squiggle', color: 'red', number: 1 },
+      { shape: 'squiggle', color: 'green', number: 2 },
+      { shape: 'squiggle', color: 'purple', number: 3 },
+    ];
+    s = matchAt(s, [0, 1, 2], ALL_BOLTS);
+    expect(stacksOf(s, 'rally-horn')).toBe(0);
+    expect(s.fightScaling?.rallyDamageBonus).toBe(8);
   });
 
   it('a stack is announced once, on the weapon that grew, and shows on its belt count', () => {
-    let s = held(['rally-horn', 'mending-charm']);
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    let s = held(['chrono-shard', 'mending-charm']);
+    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     const ups = eventsOf(s, 'power_up');
     expect(ups).toHaveLength(1);
-    expect(ups[0]).toMatchObject({ amount: 1, text: 'Rally hits +2 harder' });
-    expect(growthStacks(s.growth, 'rally-horn')).toBe(1);
+    expect(ups[0]).toMatchObject({ amount: 1, text: 'the clock runs 5% slower' });
+    expect(ups[0].source).toMatch(/^w0:chrono-shard/);
+    expect(growthStacks(s.growth, 'chrono-shard')).toBe(1);
     expect(growthStacks(s.growth, 'mending-charm')).toBe(0);
   });
 });
@@ -225,7 +237,7 @@ describe('every trick weapon changes its own game as it grows', () => {
   it('no two weapons share a scaling line', () => {
     const lines = Object.values(WEAPON_GROWTH).flat().map(def => def.gives);
     const repeats = lines.filter((line, i) => lines.indexOf(line) !== i);
-    expect(repeats).toEqual(['+1 max heart (it arrives empty)']);
+    expect(repeats).toEqual([]);
   });
 
   it('Wild Card: more wild cards may be on the board at once', () => {
@@ -296,21 +308,21 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(next.gear.bounty!.left).toBe(5);
   });
 
-  it('a stack that makes something more likely: Grace Conduit\'s spent graces start coming back', () => {
-    const level = testLevel({ rules: { startingGraces: 1 }, foes: [{ name: 'Dummy', hp: 1e6 }] });
-    let back = 0;
-    for (let seed = 1; seed <= 40; seed++) {
-      let s = held(['grace-conduit'], { level, seed });
-      s = { ...s, growth: { [growthKey('grace-conduit', 0)]: { stacks: 4, progress: 0 } } };
-      const before = s.stats.graces;
-      const board = s.board.map((c, i) => (i < 3 ? { ...c, ...[RED[0], RED[1], { ...RED[2], color: 'green' as const }][i], shading: 'solid' as const } : c));
-      const cards = board.slice(0, 3);
-      const rewards = plainRewards(cards).map((r, i) => (i === 0 ? { ...r, effectType: 'grace' as const } : r));
-      s = runReducer({ ...s, board }, { type: 'MATCH', cards, rewards });
-      if (s.stats.graces >= before) back += 1;
+  it('Crystal Orb: every 3 hints used grants +1 max hint slot and +1 hint (Grace Conduit passive growth pruned)', () => {
+    expect(WEAPON_GROWTH['grace-conduit']).toBeUndefined();
+    expect(NO_GROWTH['grace-conduit']).toBeTruthy();
+
+    let s = held(['crystal-orb'], {
+      level: testLevel({ rules: { startingHints: 4 } }),
+      features: ['hearts', 'gear', 'hints'],
+    });
+    const beforeMax = s.stats.maxHints;
+    for (let i = 0; i < 3; i++) {
+      s = runReducer(s, { type: 'USE_HINT' });
+      s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
     }
-    expect(back).toBeGreaterThan(12);
-    expect(back).toBeLessThan(36);
+    expect(stacksOf(s, 'crystal-orb')).toBe(1);
+    expect(s.stats.maxHints).toBe(beforeMax + 1);
   });
 });
 
@@ -335,32 +347,27 @@ describe('growth and per-weapon evolutions', () => {
     expect(stacksOf(s, 'chrono-shard')).toBe(5);
   });
 
-  it('Catalyst Prism grows on every 2 Rainbow Sets (adds +2s evo duration + 1 Holo card, max 3) and Encore Mask caps at 3', () => {
+  it('Catalyst Prism & Encore Mask passive growth tracks are pruned; base Rainbow extension & Encore duration remain active', () => {
+    expect(WEAPON_GROWTH['catalyst-prism']).toBeUndefined();
+    expect(NO_GROWTH['catalyst-prism']).toBeTruthy();
+    expect(WEAPON_GROWTH['encore-mask']).toBeUndefined();
+    expect(NO_GROWTH['encore-mask']).toBeTruthy();
+
     const bpEvo = getWeaponEvolution('blast-powder:cluster-charge')!;
-    let s = held(['catalyst-prism', 'blast-powder'], {
+    let s = held(['catalyst-prism', 'encore-mask', 'blast-powder'], {
       save: {
         unlockedWeaponEvolutions: [bpEvo.id],
         equippedEvolutions: { 'blast-powder': bpEvo.id },
       },
     });
-    // Baseline duration before any Catalyst Prism growth stacks
-    const baseTrigger = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    const baseDuration = baseTrigger.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.durationMs;
-
-    // 2 Rainbow Sets grant 1 Catalyst Prism growth stack (+2000ms evolutionDurationMs + Holo card)
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const bpActive = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
+    // Encore Mask base +4000ms extends Blast Powder evolution cleanly
+    expect(bpActive.durationMs).toBeGreaterThan(bpEvo.durationMs);
+    const remBefore = bpActive.activeRemainingMs;
     s = matchAt(s, [0, 1, 2], RAINBOW);
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBeGreaterThan(remBefore);
     expect(stacksOf(s, 'catalyst-prism')).toBe(0);
-    s = matchAt(s, [0, 1, 2], RAINBOW);
-    expect(stacksOf(s, 'catalyst-prism')).toBe(1);
-    // Blast Powder remains charging (no external evo charging from Catalyst Prism) and inherits Catalyst Prism's +2s duration growth
-    const bpTracker = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
-    expect(bpTracker.phase).toBe('charging');
-    const grown = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    expect(grown.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.durationMs).toBeGreaterThanOrEqual(baseDuration + 2000);
-    expect(WEAPON_GROWTH['catalyst-prism'][0].max).toBe(3);
-    expect(WEAPON_GROWTH['encore-mask'][0].max).toBe(3);
-    expect(WEAPON_GROWTH['encore-mask'][0].mods?.evolutionDurationMs).toBe(1000);
-    expect(WEAPON_GROWTH['encore-mask'][0].now).toBeUndefined();
   });
 });
 
@@ -434,12 +441,13 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     expect(eventsOf(s, 'rule').some(e => e.text === 'Life Pulse!')).toBe(true);
   });
 
-  it('Revenge Linker fires active Tripwire on every 4th Set even on clean play, and caps hurt growth at 2', () => {
+  it('Revenge Linker fires active Tripwire on every 4th Set even on clean play (hurt growth pruned)', () => {
     let s = held(['revenge-linker'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
     for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(eventsOf(s, 'rule').some(e => e.text === 'Tripwire!')).toBe(true);
     expect(s.connections.length).toBeGreaterThanOrEqual(1);
-    expect(WEAPON_GROWTH['revenge-linker'].find(d => d.watch.on === 'hurt')?.max).toBe(2);
+    expect(WEAPON_GROWTH['revenge-linker']).toBeUndefined();
+    expect(NO_GROWTH['revenge-linker']).toBeTruthy();
   });
 
   it('Oracle Eye is pure insight utility: 4s auto-hint and hinted Sets refund clock time without raw damage riders ([GP-11])', () => {

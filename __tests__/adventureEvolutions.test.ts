@@ -80,7 +80,8 @@ describe('every one of the 192 per-weapon evolutions executes cleanly from ignit
 
       s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: evo.weaponId });
       const active = s.weaponEvolutions.find(t => t.weaponId === evo.weaponId)!;
-      expect(active.phase).toBe('active');
+      const endsImmediatelyOnOpen = (evo.openingEffects ?? []).some(e => e.do === 'endEvolution');
+      expect(active.phase).toBe(endsImmediatelyOnOpen ? 'cooldown' : 'active');
       expect(s.forgedEvolutions).toContain(evo.id);
 
       for (let i = 0; i < 3 && s.status === 'playing'; i++) s = playSet(tick(s, 1500, 500));
@@ -129,12 +130,17 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
     expect(s.board.some(c => c.hasEvolutionItem)).toBe(false);
   });
 
-  it('wins cleanly when an evolution ignition burst (+18) KOs the final foe', () => {
+  it('enforces zero universal ignition burst (EVOLUTION_CHASSIS.ignitionBurstDamage === 0) and KOs cleanly when bespoke openingEffects deal lethal damage', () => {
+    expect(EVOLUTION_CHASSIS.ignitionBurstDamage).toBe(0);
+    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
+    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
+
     const lowHpLevel = testLevel({
-      rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 },
+      rules: { attributes: ['shape', 'color', 'number'], boardSize: 12, hearts: 4 },
       foes: [{ name: 'Wounded Imp', icon: 'lorc/imp', hp: 15 }],
     });
-    let s = startFight({
+    // 1. Evolution with no opening damage does NOT deal universal stat-stick burst
+    let sNoBurst = startFight({
       level: lowHpLevel,
       save: {
         selectedFighter: 'Axolotl',
@@ -145,7 +151,24 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
       },
       features: ['hearts', 'gear', 'evolutions'],
     });
-    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    sNoBurst = runReducer(sNoBurst, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    expect(sNoBurst.status).toBe('playing');
+    expect(sNoBurst.foeHp).toBe(15);
+    expect(sNoBurst.evolutionsTriggered).toBe(1);
+
+    // 2. Evolution whose bespoke openingEffects deal damage (Crack the Vessel: -1 Max Heart → +25/remaining Max Heart) cleanly KOs the final foe
+    let s = startFight({
+      level: lowHpLevel,
+      save: {
+        selectedFighter: 'Axolotl',
+        armory: ['life-vessel'],
+        charms: ['life-vessel'],
+        unlockedWeaponEvolutions: ['life-vessel:titans-pulse'],
+        equippedEvolutions: { 'life-vessel': 'life-vessel:titans-pulse' },
+      },
+      features: ['hearts', 'gear', 'evolutions'],
+    });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'life-vessel' });
     expect(s.status).toBe('won');
     expect(s.endReason).toBe('defeated');
     expect(s.foeHp).toBe(0);
@@ -345,7 +368,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     expect(pandaRun.weaponEvolutions[0].progress).toBe(0);
   });
 
-  it('Glass Sword evolutions repair a shattered Glass Sword on ignition', () => {
+  it('Kintsugi Blade (glass-sword:tempered-edge) scales permanent Glass damage and spawns Holo when Glass Sword reforges', () => {
     const evo = getWeaponEvolution('glass-sword:tempered-edge')!;
     let s = startFight({
       level: dummyLevel,
@@ -361,6 +384,12 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     s = { ...s, gear: { ...s.gear, glassBroken: true } };
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'glass-sword' });
     expect(s.weaponEvolutions.find(t => t.weaponId === 'glass-sword')!.phase).toBe('active');
+    // Match clean Sets until Glass Sword reforges -> Kintsugi Blade adds +5 permanent Glass damage & turns 2 cards Holo
+    for (let i = 0; i < 4 && s.gear.glassBroken; i++) {
+      s = playSet(s);
+    }
     expect(s.gear.glassBroken).toBe(false);
+    expect(s.fightScaling?.glassDamageBonus).toBe(5);
+    expect(eventsOf(s, 'holo_spawn').length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -29,24 +29,20 @@ import { findSet, miss, plainRewards, playSet, relic, startFight, testLevel, tic
 const ICON_SRC = fs.readFileSync(path.resolve(__dirname, '../src/components/Icon.tsx'), 'utf8');
 const VALID_ICONS = new Set([...ICON_SRC.slice(ICON_SRC.indexOf('const ICON_REGISTRY')).matchAll(/^\s*'([^']+)':/gm)].map(m => m[1]));
 
-const ALL_26_CONDITION_KINDS: readonly EvolutionCondition['kind'][] = [
+const ACTIVE_22_CONDITION_KINDS: readonly EvolutionCondition['kind'][] = [
   'color_set',
   'shape_set',
   'number_set',
   'exact_diff_traits',
   'rainbow_set',
-  'purity_step',
   'board_geometry',
   'trait_cycle',
-  'base_damage_hit',
-  'total_damage_hit',
-  'multiplied_hit',
-  'cards_destroyed_single_set',
   'quick_sets',
-  'sets_in_window',
   'clean_streak',
   'patient_sets',
   'combo_reach',
+  'snowball_reach',
+  'sets_or_proc',
   'special_cards_matched',
   'trick_payout',
   'weapon_proc',
@@ -195,22 +191,29 @@ describe('Per-Weapon Timed Evolutions — Catalog Integrity (64 × 3 = 192)', ()
         expect(evolutionConditionText(evo, false).length).toBeGreaterThan(0);
         expect(evolutionConditionText(evo, true).length).toBeGreaterThan(0);
         expect(evo.tagline.length).toBeGreaterThan(0);
+        expect(evo.tagline.length).toBeLessThanOrEqual(155);
 
         // Zero Catalyst or global Power references in new per-weapon evolutions
         expect(evo.tagline).not.toMatch(/\bcatalyst card\b|\bPOWER ×/i);
         expect(shortVerb).not.toMatch(/\bcatalyst card\b|\bPOWER ×/i);
 
-        expect(evo.synergyTags.length).toBeGreaterThanOrEqual(1);
-        for (const attr of evo.synergyTags) coveredSynergies.add(attr);
+        const allTags: SynergyAttrId[] = [
+          ...(evo.enables ?? []),
+          ...(evo.payoffs ?? []),
+          ...(evo.anti ?? []),
+          ...evo.synergyTags,
+        ];
+        expect(allTags.length).toBeGreaterThanOrEqual(1);
+        for (const attr of allTags) coveredSynergies.add(attr);
         coveredKinds.add(evo.condition.kind);
       }
     }
 
-    // All 15 Synergy Graph nodes and all 26 EvolutionCondition kinds are covered
+    // All 28 granular Synergy Graph nodes and all 22 active EvolutionCondition kinds are covered
     for (const attr of SYNERGY_ATTR_IDS) {
       expect(coveredSynergies.has(attr)).toBe(true);
     }
-    for (const kind of ALL_26_CONDITION_KINDS) {
+    for (const kind of ACTIVE_22_CONDITION_KINDS) {
       expect(coveredKinds.has(kind)).toBe(true);
     }
   });
@@ -249,29 +252,27 @@ describe('Per-Weapon Timed Evolutions — Catalog Integrity (64 × 3 = 192)', ()
     expect(conditionTarget({ kind: 'combo_reach', minCombo: 3, setsRequired: 1 })).toBe(3);
     expect(conditionTarget({ kind: 'board_state', check: 'hearts_at_most', threshold: 2, setsRequired: 1 })).toBe(3);
     expect(conditionTarget({ kind: 'resource_action', action: 'hint_used', target: 2 })).toBe(3);
+    expect(conditionTarget({ kind: 'snowball_reach', target: 2 })).toBe(3);
+    expect(conditionTarget({ kind: 'sets_or_proc', procKind: 'time', target: 2, altSetsTarget: 5 })).toBe(3);
 
-    // understudy_mirror: copy_condition resolves to >= 3 both solo (fallback) and with any left neighbor
+    // understudy_mirror: left_weapon_proc resolves to >= 3 both solo and paired
     const soloCopy = startEvoFight(['understudy'], { understudy: 'understudy:body-double' });
     expect(trackerOf(soloCopy, 'understudy').target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
 
     const pairedCopy = startEvoFight(
-      ['rainbow-charm', 'understudy'],
-      { 'rainbow-charm': 'rainbow-charm:spectrum-flare', understudy: 'understudy:body-double' }
+      ['blast-powder', 'understudy'],
+      { 'blast-powder': 'blast-powder:cluster-charge', understudy: 'understudy:dress-rehearsal' }
     );
     expect(trackerOf(pairedCopy, 'understudy').target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
-    expect(trackerOf(pairedCopy, 'understudy').target).toBe(trackerOf(pairedCopy, 'rainbow-charm').target);
-
-    // understudy_mirror: ignite_with_left only mirrors left neighbor, whose target is always >= 3
-    const pairedIgnite = startEvoFight(
-      ['flint-spark', 'understudy'],
-      { 'flint-spark': 'flint-spark:hellfire-corona', understudy: 'understudy:dress-rehearsal' }
-    );
-    expect(trackerOf(pairedIgnite, 'flint-spark').target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
   });
 });
 
-describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore Mask', () => {
-  it('deals +18 ignition burst, adds +8 flat & +0.20× ADDITIVE mult per active evo, respects 3s cooldown & re-triggers with no cap', () => {
+describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Cooldown & Encore Mask', () => {
+  it('enforces zero universal stat-stick chassis (0 burst / 0 flat / 0× mult), respects 3s cooldown & re-triggers with no cap', () => {
+    expect(EVOLUTION_CHASSIS.ignitionBurstDamage).toBe(0);
+    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
+    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
+
     const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
     const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
     let s = startEvoFight(
@@ -280,22 +281,22 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     );
     s = { ...s, blankEvolutionRules: true };
 
-    // Ignition burst (+18) when evoA triggers
+    // Zero universal ignition burst when evoA triggers
     const hp0 = s.foeHp;
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     expect(trackerOf(s, 'blast-powder').phase).toBe('active');
-    expect(hp0 - s.foeHp).toBe(EVOLUTION_CHASSIS.ignitionBurstDamage);
+    expect(hp0 - s.foeHp).toBe(0);
     expect(s.evolutionsTriggered).toBe(1);
     expect(s.forgedEvolutions).toContain(evoA.id);
 
-    // 1 active evo chassis (with blankEvolutionRules): (6 base + 8 flat) × 1.20 = 16.8 → 17
+    // 1 active evo (with blankEvolutionRules): pure 6 base × 1.00 = 6 (zero stat-stick padding)
     const hp1 = s.foeHp;
     const set1 = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: set1, rewards: plainRewards(set1) });
     s = runReducer(s, { type: 'REPLACE', ids: set1.map(c => c.id) });
-    expect(hp1 - s.foeHp).toBe(Math.round((6 + EVOLUTION_CHASSIS.setFlatDamage) * (1 + EVOLUTION_CHASSIS.setAdditiveMult)));
+    expect(hp1 - s.foeHp).toBe(6);
 
-    // Ignite 2nd evo simultaneously -> ADDITIVE ×1.40 (NOT multiplicative ×2.25!)
+    // Ignite 2nd evo simultaneously -> still zero global chassis padding
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
     expect(s.fightMetrics.maxSimultaneousEvos).toBe(2);
     expect(s.fightMetrics.distinctWeaponsEvolved).toBe(2);
@@ -303,9 +304,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     const set2 = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: set2, rewards: plainRewards(set2) });
     s = runReducer(s, { type: 'REPLACE', ids: set2.map(c => c.id) });
-    expect(hp2 - s.foeHp).toBe(
-      Math.round((6 + EVOLUTION_CHASSIS.setFlatDamage * 2) * (1 + EVOLUTION_CHASSIS.setAdditiveMult * 2))
-    );
+    expect(hp2 - s.foeHp).toBe(6);
 
     // Expire evoA -> enters 3s cooldown (cannot be re-advanced while on cooldown)
     const remA = trackerOf(s, 'blast-powder').activeRemainingMs;
@@ -322,9 +321,14 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     expect(trackerOf(s, 'blast-powder').triggersCount).toBe(2);
   });
 
-  it('runs openingEffects on ignition, finaleEffects on expiry, Evolution Lab +2s/tier, and Encore Mask replay with clean 0-progress reset', () => {
-    // Find an evolution that has both openingEffects and finaleEffects
-    const evo = WEAPON_EVOLUTIONS.find(e => (e.openingEffects?.length ?? 0) > 0 && (e.finaleEffects?.length ?? 0) > 0)!;
+  it('runs openingEffects on ignition, Evolution Lab +2s/tier, and Encore Mask replay with clean 0-progress reset', () => {
+    // Pick a non-immediate-1-shot evolution that has openingEffects
+    const evo = WEAPON_EVOLUTIONS.find(
+      e =>
+        (e.openingEffects?.length ?? 0) > 0 &&
+        !(e.openingEffects ?? []).some(ef => ef.do === 'endEvolution') &&
+        e.weaponId !== 'encore-mask'
+    )!;
     expect(evo).toBeDefined();
 
     // Evolution Lab tier 2 adds +4000ms; Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call (no head-start tick)
@@ -355,7 +359,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
 
   it('strictly ignores evolutionChargeBonus / extraEvolutionChargeBonus and honors extendEvolutions target "other"', () => {
     // 1. Even if a synthetic modifier or level rule supplies evolutionChargeBonus / extraEvolutionChargeBonus, progress advances strictly +1 per challenge tick
-    const evo = getWeaponEvolution('blast-powder:napalm-payload')!; // 3 consecutive Red Sets
+    const evo = getWeaponEvolution('blast-powder:napalm-payload')!; // 3 Orange Sets
     let s = startEvoFight(
       ['blast-powder'],
       { 'blast-powder': evo.id },
@@ -371,17 +375,26 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     expect(tAfter1.phase).toBe('charging');
     expect(tAfter1.progress).toBe(1);
 
-    // 2. openingEffects with E.extend(4000, 'other') (catalyst-prism:ignition-catalyst) extends OTHER active evos by +4s without extending SELF
+    // 2. Holo Siphon (catalyst-prism:ignition-catalyst) uses E.extend(2000, 'other') on Set when a Holo card is on board -> extends OTHER active evo without extending SELF
     const catEvo = getWeaponEvolution('catalyst-prism:ignition-catalyst')!;
     let s2 = startEvoFight(
       ['blast-powder', 'catalyst-prism'],
       { 'blast-powder': evo.id, 'catalyst-prism': catEvo.id }
     );
     s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    const bpBefore = trackerOf(s2, 'blast-powder').activeRemainingMs;
     s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
-    expect(trackerOf(s2, 'blast-powder').activeRemainingMs).toBe(bpBefore + 4000);
-    expect(trackerOf(s2, 'catalyst-prism').activeRemainingMs).toBe(catEvo.durationMs);
+    // Place a Holo card on slot 5 (outside matched slots [0,1,2]) so Holo Siphon triggers on a non-Rainbow Set
+    const board2 = s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false }));
+    s2 = { ...s2, board: board2 };
+    const bpBefore = trackerOf(s2, 'blast-powder').activeRemainingMs;
+    const catBefore = trackerOf(s2, 'catalyst-prism').activeRemainingMs;
+    s2 = playForcedSet(s2, [
+      mkCard('hs1', 'oval', 'green', 1),
+      mkCard('hs2', 'oval', 'green', 2),
+      mkCard('hs3', 'oval', 'green', 3),
+    ]);
+    expect(trackerOf(s2, 'blast-powder').activeRemainingMs).toBe(bpBefore + 2000);
+    expect(trackerOf(s2, 'catalyst-prism').activeRemainingMs).toBe(catBefore);
 
     // 3. Repeated extendEvolutions caps activeRemainingMs at min(35_000, 2 * initialDurationMs) and never shrinks an already-long evo
     let s3 = startEvoFight(['blast-powder'], { 'blast-powder': evo.id });
@@ -392,12 +405,12 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
     expect(trackerOf(s3, 'blast-powder').activeRemainingMs).toBe(expectedCap);
 
     // Already-long evo (> 35s) is never shrunk by extendEvolutions
-    const longEvo = getWeaponEvolution('catalyst-prism:harmonic-convergence')!; // 26s base
+    const longEvo = getWeaponEvolution('catalyst-prism:harmonic-convergence')!; // 20s base
     let s4 = startEvoFight(
       ['catalyst-prism', 'encore-mask'],
       { 'catalyst-prism': longEvo.id, 'encore-mask': 'encore-mask:standing-ovation' },
-      { upgrades: { evolution_lab: 3 }, rules: { extraEvolutionDurationMs: 4000 } }
-    ); // 26s + 6s Lab + 4s Encore + 4s rule = 40s (> 35s)
+      { upgrades: { evolution_lab: 3 }, rules: { extraEvolutionDurationMs: 6000 } }
+    ); // 20s + 6s Lab + 4s Encore + 6s rule = 36s (> 35s)
     s4 = withWeapons(s4, relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'extendEvolutions', ms: 5000 }] }]));
     s4 = runReducer(s4, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
     const longBefore = trackerOf(s4, 'catalyst-prism').activeRemainingMs;
@@ -416,21 +429,13 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Chassis, Cooldown & Encore 
   });
 });
 
-describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 EvolutionCondition Kinds', () => {
-  it('1. color_set (consecutive): 3 Red/Orange matches in a row (blast-powder:napalm-payload)', () => {
+describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Active EvolutionCondition Kinds', () => {
+  it('1. color_set (standard & exclude): Orange Sets (blast-powder:napalm-payload) and non-Orange Sets (odd-one-out:outlier-surge)', () => {
     const evo = getWeaponEvolution('blast-powder:napalm-payload')!;
-    expect(evo.condition).toEqual({ kind: 'color_set', color: 'red', target: 3, consecutive: true });
+    expect(evo.condition).toEqual({ kind: 'color_set', color: 'red', target: 3 });
     let s = startEvoFight(['blast-powder'], { 'blast-powder': evo.id });
 
-    // 1st Red Set -> progress 1/3
-    s = playForcedSet(s, [
-      mkCard('r1', 'oval', 'red', 1),
-      mkCard('r2', 'diamond', 'red', 2),
-      mkCard('r3', 'squiggle', 'red', 3),
-    ]);
-    expect(trackerOf(s, 'blast-powder').progress).toBe(1);
-
-    // Non-red Set resets consecutive streak back to 0!
+    // Non-Orange Set does not advance Orange condition
     s = playForcedSet(s, [
       mkCard('g1', 'oval', 'green', 1),
       mkCard('g2', 'diamond', 'green', 2),
@@ -438,7 +443,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     ]);
     expect(trackerOf(s, 'blast-powder').progress).toBe(0);
 
-    // 3 consecutive Red Sets -> ignites!
+    // 3 Orange Sets -> ignites!
     for (let k = 0; k < 3; k++) {
       s = playForcedSet(s, [
         mkCard(`rr${k}a`, 'oval', 'red', 1),
@@ -447,9 +452,28 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
       ]);
     }
     expect(trackerOf(s, 'blast-powder').phase).toBe('active');
+
+    // Exclude variant: non-Orange Sets advance odd-one-out:outlier-surge
+    const exclEvo = getWeaponEvolution('odd-one-out:outlier-surge')!;
+    expect(exclEvo.condition).toEqual({ kind: 'color_set', color: 'red', exclude: true, target: 3 });
+    let sEx = startEvoFight(['odd-one-out'], { 'odd-one-out': exclEvo.id });
+    sEx = playForcedSet(sEx, [
+      mkCard('xr1', 'oval', 'red', 1),
+      mkCard('xr2', 'diamond', 'red', 2),
+      mkCard('xr3', 'squiggle', 'red', 3),
+    ]);
+    expect(trackerOf(sEx, 'odd-one-out').progress).toBe(0);
+    for (let k = 0; k < 3; k++) {
+      sEx = playForcedSet(sEx, [
+        mkCard(`xg${k}a`, 'oval', 'green', 1),
+        mkCard(`xg${k}b`, 'diamond', 'green', 2),
+        mkCard(`xg${k}c`, 'squiggle', 'green', 3),
+      ]);
+    }
+    expect(trackerOf(sEx, 'odd-one-out').phase).toBe('active');
   });
 
-  it('2. shape_set: triggers on matching same-shape Sets', () => {
+  it('2. shape_set: triggers on matching same-shape, all_diff, and exclude shape Sets', () => {
     const evo = findEvoByKind('shape_set', e => e.condition.shape !== 'all_diff' && !e.condition.exclude);
     const shape: Shape =
       evo.condition.shape === 'any_same' || evo.condition.shape === 'all_diff' ? 'oval' : evo.condition.shape;
@@ -462,6 +486,23 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
       ]);
     }
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
+
+    // Verify `all_diff` shape_set variant if present
+    const allDiffEvo = WEAPON_EVOLUTIONS.find(
+      (e): e is WeaponEvolutionDef & { condition: Extract<EvolutionCondition, { kind: 'shape_set' }> } =>
+        e.condition.kind === 'shape_set' && e.condition.shape === 'all_diff'
+    );
+    if (allDiffEvo) {
+      let sDiff = startEvoFight([allDiffEvo.weaponId], { [allDiffEvo.weaponId]: allDiffEvo.id });
+      for (let k = 0; k < allDiffEvo.condition.target; k++) {
+        sDiff = playForcedSet(sDiff, [
+          mkCard(`sd${k}a`, 'oval', 'red', 1),
+          mkCard(`sd${k}b`, 'diamond', 'red', 2),
+          mkCard(`sd${k}c`, 'squiggle', 'red', 3),
+        ]);
+      }
+      expect(trackerOf(sDiff, allDiffEvo.weaponId).phase).toBe('active');
+    }
   });
 
   it('3. number_set: triggers on same-number or 1-2-3 number triad Sets', () => {
@@ -481,20 +522,20 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('4. exact_diff_traits: 3 matches where ONLY the number differs (rally-horn:brass-apocalypse)', () => {
-    const evo = getWeaponEvolution('rally-horn:brass-apocalypse')!;
-    expect(evo.condition).toEqual({ kind: 'exact_diff_traits', diffCount: 1, onlyDiffAttr: 'number', target: 3 });
-    let s = startEvoFight(['rally-horn'], { 'rally-horn': evo.id });
+  it('4. exact_diff_traits: 3 matches where only 1 feature differs (odd-one-out:spot-the-difference)', () => {
+    const evo = getWeaponEvolution('odd-one-out:spot-the-difference')!;
+    expect(evo.condition).toEqual({ kind: 'exact_diff_traits', diffCount: 1, target: 3 });
+    let s = startEvoFight(['odd-one-out'], { 'odd-one-out': evo.id });
 
-    // A color-only-diff Set must NOT advance `onlyDiffAttr: 'number'`
+    // A 3-diff Rainbow Set must NOT advance diffCount: 1
     s = playForcedSet(s, [
       mkCard('co1', 'oval', 'red', 1),
-      mkCard('co2', 'oval', 'green', 1),
-      mkCard('co3', 'oval', 'purple', 1),
+      mkCard('co2', 'diamond', 'green', 2),
+      mkCard('co3', 'squiggle', 'purple', 3),
     ]);
-    expect(trackerOf(s, 'rally-horn').progress).toBe(0);
+    expect(trackerOf(s, 'odd-one-out').progress).toBe(0);
 
-    // 3 Sets where ONLY number differs -> ignites!
+    // 3 Sets where ONLY 1 trait differs -> ignites!
     for (let k = 0; k < 3; k++) {
       s = playForcedSet(s, [
         mkCard(`no${k}a`, 'oval', 'red', 1),
@@ -502,24 +543,15 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
         mkCard(`no${k}c`, 'oval', 'red', 3),
       ]);
     }
-    expect(trackerOf(s, 'rally-horn').phase).toBe('active');
+    expect(trackerOf(s, 'odd-one-out').phase).toBe('active');
   });
 
-  it('5. rainbow_set (consecutive): 5 back-to-back all-different matches (rainbow-charm:prismatic-apotheosis)', () => {
-    const evo = getWeaponEvolution('rainbow-charm:prismatic-apotheosis')!;
-    expect(evo.condition).toEqual({ kind: 'rainbow_set', target: 5, consecutive: true });
+  it('5. rainbow_set: 3 all-different matches ignite rainbow-charm:spectrum-flare', () => {
+    const evo = getWeaponEvolution('rainbow-charm:spectrum-flare')!;
+    expect(evo.condition).toEqual({ kind: 'rainbow_set', target: 3 });
     let s = startEvoFight(['rainbow-charm'], { 'rainbow-charm': evo.id });
 
-    // 2 Rainbows -> 2/5, then non-Rainbow resets to 0!
-    for (let k = 0; k < 2; k++) {
-      s = playForcedSet(s, [
-        mkCard(`rb0_${k}a`, 'oval', 'red', 1),
-        mkCard(`rb0_${k}b`, 'diamond', 'green', 2),
-        mkCard(`rb0_${k}c`, 'squiggle', 'purple', 3),
-      ]);
-    }
-    expect(trackerOf(s, 'rainbow-charm').progress).toBe(2);
-
+    // Non-Rainbow does not advance
     s = playForcedSet(s, [
       mkCard('nr1', 'oval', 'red', 1),
       mkCard('nr2', 'oval', 'red', 2),
@@ -527,8 +559,8 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     ]);
     expect(trackerOf(s, 'rainbow-charm').progress).toBe(0);
 
-    // 5 consecutive Rainbows -> ignites!
-    for (let k = 0; k < 5; k++) {
+    // 3 Rainbows -> ignites!
+    for (let k = 0; k < 3; k++) {
       s = playForcedSet(s, [
         mkCard(`rb${k}a`, 'oval', 'red', 1),
         mkCard(`rb${k}b`, 'diamond', 'green', 2),
@@ -538,32 +570,15 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s, 'rainbow-charm').phase).toBe('active');
   });
 
-  it('6. purity_step: ascending diff-count Purity chains advance and ignite', () => {
-    const evo = findEvoByKind('purity_step');
-    const minChain = evo.condition.minChain ?? 2;
-    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
-
-    for (let k = 0; k < evo.condition.target; k++) {
-      // Break prior chain with 3-diff or start at 1-diff -> 2-diff (-> 3-diff if minChain >= 3)
-      s = playForcedSet(s, [
-        mkCard(`p1_${k}a`, 'oval', 'red', 1),
-        mkCard(`p1_${k}b`, 'oval', 'red', 2),
-        mkCard(`p1_${k}c`, 'oval', 'red', 3),
-      ]);
-      s = playForcedSet(s, [
-        mkCard(`p2_${k}a`, 'oval', 'red', 1),
-        mkCard(`p2_${k}b`, 'diamond', 'red', 2),
-        mkCard(`p2_${k}c`, 'squiggle', 'red', 3),
-      ]);
-      if (minChain >= 3) {
-        s = playForcedSet(s, [
-          mkCard(`p3_${k}a`, 'oval', 'red', 1),
-          mkCard(`p3_${k}b`, 'diamond', 'green', 2),
-          mkCard(`p3_${k}c`, 'squiggle', 'purple', 3),
-        ]);
-      }
+  it('6. snowball_reach: reaching target Snowball stacks ignites snowball:avalanche-roll', () => {
+    const evo = getWeaponEvolution('snowball:avalanche-roll')!;
+    expect(evo.condition.kind).toBe('snowball_reach');
+    const target = conditionTarget(evo.condition);
+    let s = startEvoFight(['snowball'], { snowball: evo.id });
+    for (let k = 0; k < target + 2 && trackerOf(s, 'snowball').phase !== 'active'; k++) {
+      s = playSet(s);
     }
-    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
+    expect(trackerOf(s, 'snowball').phase).toBe('active');
   });
 
   it('7. board_geometry: same_row, same_col, corners, adjacent_cluster, reuse_last_slot, touch_last_set all work', () => {
@@ -631,85 +646,28 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('9. base_damage_hit: hitting a base damage threshold (e.g. 15+) ignores plain 6-dmg Sets and ignites on boosted Sets', () => {
-    const evo = findEvoByKind('base_damage_hit');
-    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
+  it('9. sets_or_proc: ignites via either procKind target OR altSetsTarget (time-drop:broken-hourglass)', () => {
+    const evo = getWeaponEvolution('time-drop:broken-hourglass')!;
+    expect(evo.condition.kind).toBe('sets_or_proc');
+    if (evo.condition.kind !== 'sets_or_proc') return;
 
-    // Plain 6-dmg Set does not meet base_damage_hit threshold (≥ 14+)
-    s = playForcedSet(s, [
-      mkCard('bd_low1', 'oval', 'red', 1),
-      mkCard('bd_low2', 'diamond', 'green', 2),
-      mkCard('bd_low3', 'squiggle', 'purple', 3),
-    ]);
-    expect(trackerOf(s, evo.weaponId).progress).toBe(0);
-
-    // Boosted cards pushing base damage comfortably above threshold -> ignites!
-    const target = conditionTarget(evo.condition);
-    for (let k = 0; k < target; k++) {
-      s = playForcedSet(
-        s,
-        [
-          mkCard(`bd_hi${k}a`, 'oval', 'red', 1, { bonusPoints: evo.condition.threshold }),
-          mkCard(`bd_hi${k}b`, 'diamond', 'green', 2, { bonusPoints: 10 }),
-          mkCard(`bd_hi${k}c`, 'squiggle', 'purple', 3),
-        ],
-        { useBaseRewards: true }
-      );
+    // Path A: trigger 3 time gains
+    let sProc = startEvoFight(['time-drop'], { 'time-drop': evo.id });
+    sProc = withWeapons(sProc, relic([{ trigger: { on: 'set' }, effects: [{ do: 'time', seconds: 1 }] }], undefined, 'td-tap'));
+    for (let k = 0; k < evo.condition.target && trackerOf(sProc, 'time-drop').phase !== 'active'; k++) {
+      sProc = playSet(sProc);
     }
-    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
+    expect(trackerOf(sProc, 'time-drop').phase).toBe('active');
+
+    // Path B: play altSetsTarget Sets with zero time procs
+    let sAlt = startEvoFight(['time-drop'], { 'time-drop': evo.id });
+    for (let k = 0; k < evo.condition.altSetsTarget && trackerOf(sAlt, 'time-drop').phase !== 'active'; k++) {
+      sAlt = playSet(sAlt);
+    }
+    expect(trackerOf(sAlt, 'time-drop').phase).toBe('active');
   });
 
-  it('10. total_damage_hit: ignites when a Set hit reaches the total damage threshold', () => {
-    const evo = findEvoByKind('total_damage_hit');
-    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
-    const target = conditionTarget(evo.condition);
-    for (let k = 0; k < target; k++) {
-      s = playForcedSet(
-        s,
-        [
-          mkCard(`td${k}a`, 'oval', 'red', 1, { bonusPoints: evo.condition.threshold + 10 }),
-          mkCard(`td${k}b`, 'diamond', 'green', 2),
-          mkCard(`td${k}c`, 'squiggle', 'purple', 3),
-        ],
-        { useBaseRewards: true }
-      );
-    }
-    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
-  });
-
-  it('11. multiplied_hit: ignites when a Set combined multiplier reaches threshold', () => {
-    const evo = findEvoByKind('multiplied_hit');
-    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
-    const target = conditionTarget(evo.condition);
-    for (let k = 0; k < target; k++) {
-      // Prime nextSetMultiplier + 3 Holo cards so combined multiplier exceeds any threshold
-      s = { ...s, nextSetMultiplier: 2.0 };
-      s = playForcedSet(
-        s,
-        [
-          mkCard(`mh${k}a`, 'oval', 'red', 1, { holo: true }),
-          mkCard(`mh${k}b`, 'diamond', 'green', 2, { holo: true }),
-          mkCard(`mh${k}c`, 'squiggle', 'purple', 3, { holo: true }),
-        ],
-        { useBaseRewards: true }
-      );
-    }
-    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
-  });
-
-  it('12. cards_destroyed_single_set: ignites when 1 Set + collateral blasts destroy >= threshold cards', () => {
-    const evo = findEvoByKind('cards_destroyed_single_set');
-    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
-    // Attach a relic that fires a big 3×3 explosion on every Set so >= 6 cards are destroyed in one turn
-    s = withWeapons(s, relic([{ trigger: { on: 'set' }, effects: [{ do: 'explode', area: { shape: 'block', cols: 3, rows: 3 } }] }], undefined, 'test-nuke'));
-    const target = conditionTarget(evo.condition);
-    for (let k = 0; k < target; k++) {
-      s = playSet(s);
-    }
-    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
-  });
-
-  it('13. quick_sets: ignites on fast Sets within withinMs', () => {
+  it('10. quick_sets: ignites on fast Sets within withinMs', () => {
     const evo = findEvoByKind('quick_sets');
     let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
     for (let k = 0; k < evo.condition.target; k++) {
@@ -719,24 +677,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('14. sets_in_window: prunes expired timestamps and ignites when N Sets land inside windowMs', () => {
-    const evo = findEvoByKind('sets_in_window');
-    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
-
-    // Score 1 Set, then wait longer than windowMs so it falls out of the window
-    s = playSet(s);
-    expect(trackerOf(s, evo.weaponId).progress).toBe(1);
-    s = tick(s, evo.condition.windowMs + 2000, 1000);
-
-    // Now score target Sets rapidly inside windowMs -> ignites!
-    for (let k = 0; k < evo.condition.target; k++) {
-      s = tick(s, 500, 500);
-      s = playSet(s);
-    }
-    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
-  });
-
-  it('15. clean_streak: resets on mistake and ignites after N clean Sets', () => {
+  it('11. clean_streak: resets on mistake and ignites after N clean Sets', () => {
     const evo = findEvoByKind('clean_streak');
     let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
     s = playSet(s);
@@ -774,40 +715,39 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('18. special_cards_matched: matches tagged special cards (holo, power, gold, burning, marked, wild, linked, armored)', () => {
-    const evo = findEvoByKind('special_cards_matched');
+  it('14. special_cards_matched: matches tagged special cards (marked/holo/boosted incl. 1-shot immediate opener)', () => {
+    // Non-1-shot special_cards_matched (e.g. catalyst-prism:ignition-catalyst watching `holo`)
+    const evo = findEvoByKind('special_cards_matched', e => !e.oneShot && e.condition.cardTag === 'holo');
     let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
-    const tag = evo.condition.cardTag;
-    const tagExtra: Partial<Card> =
-      tag === 'power'
-        ? { bonusPoints: 5 }
-        : tag === 'gold'
-          ? { bonusMoney: 3 }
-          : tag === 'holo'
-            ? { holo: true }
-            : tag === 'burning'
-              ? { onFire: true }
-              : tag === 'wild'
-                ? { isWild: true }
-                : tag === 'armored'
-                  ? { health: 2, bounty: 10 }
-                  : { marked: true, bonusPoints: 5, holo: true };
-
     for (let k = 0; k < evo.condition.target && trackerOf(s, evo.weaponId).phase !== 'active'; k++) {
-      if (tag === 'linked') {
-        s = { ...s, connections: [{ id: `lk-${k}`, positionA: 0, positionB: 1, createdAt: 0 }] };
-      }
       s = playForcedSet(
         s,
         [
-          mkCard(`sp${k}a`, 'oval', 'red', 1, tagExtra),
-          mkCard(`sp${k}b`, 'diamond', 'green', 2, tagExtra),
-          mkCard(`sp${k}c`, 'squiggle', 'purple', 3, tagExtra),
+          mkCard(`sp${k}a`, 'oval', 'red', 1, { holo: true }),
+          mkCard(`sp${k}b`, 'diamond', 'green', 2),
+          mkCard(`sp${k}c`, 'squiggle', 'purple', 3),
         ],
         { useBaseRewards: true }
       );
     }
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
+
+    // Immediate 1-shot boosted opener (war-drum:warpath-crescendo) fires openingEffects & immediately enters cooldown
+    const oneShotBoost = getWeaponEvolution('war-drum:warpath-crescendo')!;
+    let sBoost = startEvoFight(['war-drum'], { 'war-drum': oneShotBoost.id });
+    for (let k = 0; k < 3; k++) {
+      sBoost = playForcedSet(
+        sBoost,
+        [
+          mkCard(`bs${k}a`, 'oval', 'red', 1, { bonusPoints: 5 }),
+          mkCard(`bs${k}b`, 'diamond', 'green', 2),
+          mkCard(`bs${k}c`, 'squiggle', 'purple', 3),
+        ],
+        { useBaseRewards: true }
+      );
+    }
+    expect(trackerOf(sBoost, 'war-drum').phase).toBe('cooldown');
+    expect(trackerOf(sBoost, 'war-drum').triggersCount).toBe(1);
   });
 
   it('19. trick_payout: Magnet trick payouts advance and ignite Magnet evolution', () => {
@@ -905,27 +845,22 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('24. hazard_feat: defusing Time Bombs / Snares advances and ignites hazard_feat evolutions', () => {
-    const evo = findEvoByKind('hazard_feat', e => e.condition.hazardKind === 'any' || e.condition.hazardKind === 'bomb');
-    let s = startEvoFight(
-      [evo.weaponId],
-      { [evo.weaponId]: evo.id },
-      { rules: { hazards: { timeBombs: { every: 99, seconds: 20 } } } }
-    );
+  it('20. hazard_feat: clearing Thorn hazard cards advances and ignites hazard_feat evolutions', () => {
+    const evo = findEvoByKind('hazard_feat', e => e.condition.hazardKind === 'thorn');
+    let s = startEvoFight([evo.weaponId], { [evo.weaponId]: evo.id });
     for (let k = 0; k < evo.condition.target && trackerOf(s, evo.weaponId).phase !== 'active'; k++) {
-      const bombCard = mkCard(`hb${k}a`, 'oval', 'red', 1, { hasCountdown: true, countdownTimer: 10 });
-      s = { ...s, timeBombIds: [bombCard.id] };
+      const thornCard = mkCard(`th${k}a`, 'oval', 'red', 1, { thornAt: 1000 });
       s = playForcedSet(s, [
-        bombCard,
-        mkCard(`hb${k}b`, 'diamond', 'green', 2),
-        mkCard(`hb${k}c`, 'squiggle', 'purple', 3),
+        thornCard,
+        mkCard(`th${k}b`, 'diamond', 'green', 2),
+        mkCard(`th${k}c`, 'squiggle', 'purple', 3),
       ]);
     }
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('25. resource_action: hinted_set, surge_set (incl. non-Surge Rainbow fallback), and ally_evolution_started all work', () => {
-    // 25a: hinted_set
+  it('21. resource_action: hinted_set, unhinted_set, non_marked_set, and any_evolution_started all work', () => {
+    // 21a: hinted_set
     const evoHint = findEvoByKind('resource_action', e => e.condition.action === 'hinted_set');
     let sH = startEvoFight([evoHint.weaponId], { [evoHint.weaponId]: evoHint.id });
     for (let k = 0; k < evoHint.condition.target; k++) {
@@ -934,196 +869,165 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 26 Evo
     }
     expect(trackerOf(sH, evoHint.weaponId).phase).toBe('active');
 
-    // 25b: surge_set Rainbow fallback on a non-Surge level (never soft-locks!)
-    const evoSurge = findEvoByKind('resource_action', e => e.condition.action === 'surge_set');
-    let sS = startEvoFight([evoSurge.weaponId], { [evoSurge.weaponId]: evoSurge.id });
-    expect(sS.surge).toBeNull();
-    for (let k = 0; k < evoSurge.condition.target; k++) {
-      sS = playForcedSet(sS, [
-        mkCard(`sf${k}a`, 'oval', 'red', 1),
-        mkCard(`sf${k}b`, 'diamond', 'green', 2),
-        mkCard(`sf${k}c`, 'squiggle', 'purple', 3),
-      ]);
+    // 21b: unhinted_set
+    const evoUnhint = findEvoByKind('resource_action', e => e.condition.action === 'unhinted_set');
+    let sU = startEvoFight([evoUnhint.weaponId], { [evoUnhint.weaponId]: evoUnhint.id });
+    for (let k = 0; k < evoUnhint.condition.target; k++) {
+      const set = findSet(sU)!;
+      sU = playForcedSet(sU, [set[0], set[1], set[2]], { hinted: false });
     }
-    expect(trackerOf(sS, evoSurge.weaponId).phase).toBe('active');
+    expect(trackerOf(sU, evoUnhint.weaponId).phase).toBe('active');
 
-    // 25c: ally_evolution_started
-    const evoAlly = findEvoByKind('resource_action', e => e.condition.action === 'ally_evolution_started');
-    const allyWeapon = evoAlly.weaponId === 'blast-powder' ? 'flint-spark' : 'blast-powder';
+    // 21c: any_evolution_started
+    const evoAny = findEvoByKind('resource_action', e => e.condition.action === 'any_evolution_started');
+    const allyWeapon = evoAny.weaponId === 'blast-powder' ? 'flint-spark' : 'blast-powder';
     const allyEvo = evolutionsForWeapon(allyWeapon)[0].id;
     let sA = startEvoFight(
-      [allyWeapon, evoAlly.weaponId],
-      { [allyWeapon]: allyEvo, [evoAlly.weaponId]: evoAlly.id }
+      [allyWeapon, evoAny.weaponId],
+      { [allyWeapon]: allyEvo, [evoAny.weaponId]: evoAny.id }
     );
-    for (let k = 0; k < evoAlly.condition.target && trackerOf(sA, evoAlly.weaponId).phase !== 'active'; k++) {
+    for (let k = 0; k < evoAny.condition.target && trackerOf(sA, evoAny.weaponId).phase !== 'active'; k++) {
       sA = runReducer(sA, { type: 'DEV_TRIGGER_EVO', weaponId: allyWeapon });
-      // Expire + cool down ally so it can trigger again if target > 1
-      if (trackerOf(sA, evoAlly.weaponId).phase !== 'active') {
+      if (trackerOf(sA, evoAny.weaponId).phase !== 'active') {
         sA = tick(sA, trackerOf(sA, allyWeapon).activeRemainingMs + EVOLUTION_CHASSIS.defaultCooldownMs + 500, 500);
       }
     }
-    expect(trackerOf(sA, evoAlly.weaponId).phase).toBe('active');
+    expect(trackerOf(sA, evoAny.weaponId).phase).toBe('active');
   });
 
-  it('26. understudy_mirror: supports BOTH ignite_with_left AND copy_condition seamlessly', () => {
-    const mirrorIgnite = findEvoByKind('understudy_mirror', e => e.condition.mode === 'ignite_with_left');
-    const mirrorCopy = findEvoByKind('understudy_mirror', e => e.condition.mode === 'copy_condition');
-
-    // 26a: ignite_with_left -> Understudy auto-ignites the instant left neighbor (Flint Spark) ignites
-    let s1 = startEvoFight(
-      ['flint-spark', 'understudy'],
-      { 'flint-spark': 'flint-spark:cinder-trail', understudy: mirrorIgnite.id }
-    );
-    expect(trackerOf(s1, 'understudy').phase).toBe('charging');
-    s1 = runReducer(s1, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
-    expect(trackerOf(s1, 'flint-spark').phase).toBe('active');
-    expect(trackerOf(s1, 'understudy').phase).toBe('active');
-
-    // 26b: copy_condition -> Understudy copies Blast Powder's 3-Red-in-a-row condition and tracks independently
-    let s2 = startEvoFight(
+  it('22. understudy_mirror: left_weapon_proc charges and ignites when the immediate left weapon procs', () => {
+    const mirrorEvo = findEvoByKind('understudy_mirror', e => e.condition.mode === 'left_weapon_proc');
+    const target = conditionTarget(mirrorEvo.condition);
+    let s = startEvoFight(
       ['blast-powder', 'understudy'],
-      { 'blast-powder': 'blast-powder:napalm-payload', understudy: mirrorCopy.id }
+      { 'blast-powder': 'blast-powder:cluster-charge', understudy: mirrorEvo.id }
     );
-    expect(trackerOf(s2, 'understudy').target).toBe(3);
-    for (let k = 0; k < 3; k++) {
-      s2 = playForcedSet(s2, [
-        mkCard(`uc${k}a`, 'oval', 'red', 1),
-        mkCard(`uc${k}b`, 'diamond', 'red', 2),
-        mkCard(`uc${k}c`, 'squiggle', 'red', 3),
-      ]);
+    s = withWeapons(
+      s,
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'explode', area: { shape: 'random', count: 1 } }] }], undefined, 'us-boom')
+    );
+    expect(trackerOf(s, 'understudy').phase).toBe('charging');
+    for (let k = 0; k < target + 1 && trackerOf(s, 'understudy').phase !== 'active'; k++) {
+      s = playSet(s);
     }
-    expect(trackerOf(s2, 'blast-powder').phase).toBe('active');
-    expect(trackerOf(s2, 'understudy').phase).toBe('active');
+    expect(trackerOf(s, 'understudy').phase).toBe('active');
   });
 
-  it('burned_in_cascade_at_least: Hellfire Corona (3×) and Solar Flare Loop (3×) ignite via synchronous burn cascades and scale off Burn synergy', () => {
-    // 1. Hellfire Corona (flint-spark:hellfire-corona): Burn 4+ cards in a single cascade 3 times
+  it('Wildfire Melt (flint-spark:hellfire-corona) and Vent the Core (cascade-core:solar-flare-loop) ignite cleanly with synchronous fire', () => {
+    // 1. Wildfire Melt (flint-spark:hellfire-corona): Ignite 3 fires -> burning a Sticky card melts extra HP synchronously
     let s1 = startEvoFight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' });
     s1 = withWeapons(
       s1,
-      relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 4 }] }], undefined, 'test-ignite-4')
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 2 }] }], undefined, 'test-ignite-2')
     );
-    s1 = playSet(s1);
-    expect(trackerOf(s1, 'flint-spark').phase).toBe('charging');
-    expect(trackerOf(s1, 'flint-spark').progress).toBe(1);
-    s1 = playSet(s1);
-    expect(trackerOf(s1, 'flint-spark').phase).toBe('charging');
-    expect(trackerOf(s1, 'flint-spark').progress).toBe(2);
-    expect(trackerOf(s1, 'flint-spark').almostReady).toBe(true);
-    s1 = playSet(s1);
+    for (let k = 0; k < 3; k++) s1 = playSet(s1);
     expect(trackerOf(s1, 'flint-spark').phase).toBe('active');
     expect(s1.board.some(c => c.onFire)).toBe(false);
-    // Opening E.ignite(4) also burned synchronously and left zero cards onFire
-    expect(s1.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(16);
-    // Active Hellfire Corona adds +2 base dmg per Burn synergy on subsequent Sets (not live board flames)
-    const beforeFollowup = s1.foeHp;
-    const s1Follow = playSet(s1);
-    expect(s1Follow.board.some(c => c.onFire)).toBe(false);
-    expect(beforeFollowup - s1Follow.foeHp).toBeGreaterThan(20);
+    expect(s1.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(6);
 
-    // 2. Solar Flare Loop (cascade-core:solar-flare-loop): Burn 4+ cards in a single cascade 3 times
+    // 2. Vent the Core (cascade-core:solar-flare-loop): Trigger 3 Echoes
     let s2 = startEvoFight(['cascade-core'], { 'cascade-core': 'cascade-core:solar-flare-loop' });
     s2 = withWeapons(
       s2,
-      relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 4 }] }], undefined, 'test-ignite-4b')
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'trigger', kind: 'echo' }] }], undefined, 'test-echo-tap')
     );
-    s2 = playSet(s2);
-    expect(trackerOf(s2, 'cascade-core').phase).toBe('charging');
-    expect(trackerOf(s2, 'cascade-core').progress).toBe(1);
-    s2 = playSet(s2);
-    expect(trackerOf(s2, 'cascade-core').phase).toBe('charging');
-    expect(trackerOf(s2, 'cascade-core').progress).toBe(2);
-    expect(trackerOf(s2, 'cascade-core').almostReady).toBe(true);
-    s2 = playSet(s2);
+    for (let k = 0; k < 3 && trackerOf(s2, 'cascade-core').phase !== 'active'; k++) {
+      s2 = playSet(s2);
+    }
     expect(trackerOf(s2, 'cascade-core').phase).toBe('active');
     expect(s2.board.some(c => c.onFire)).toBe(false);
   });
 
-  it('reworked 3-charge edge-case evolutions advance and ignite cleanly without suicidal or impossible triggers', () => {
-    // devils-bargain:brimstone-contract: 3 Sets at <= 2 hearts
+  it('redesigned 3-charge evolutions advance and ignite cleanly without suicidal or impossible triggers', () => {
+    // devils-bargain:brimstone-contract (Brimstone Pact): 3 Orange Sets
     let sBrim = startEvoFight(
       ['devils-bargain'],
       { 'devils-bargain': 'devils-bargain:brimstone-contract' },
       { rules: { hearts: 3 } }
     );
-    sBrim = { ...sBrim, hearts: 2 };
-    for (let k = 0; k < 2; k++) {
-      sBrim = playSet(sBrim);
-      expect(trackerOf(sBrim, 'devils-bargain').phase).toBe('charging');
+    for (let k = 0; k < 3; k++) {
+      sBrim = playForcedSet(sBrim, [
+        mkCard(`br${k}a`, 'oval', 'red', 1),
+        mkCard(`br${k}b`, 'diamond', 'red', 2),
+        mkCard(`br${k}c`, 'squiggle', 'red', 3),
+      ]);
     }
-    sBrim = playSet(sBrim);
     expect(trackerOf(sBrim, 'devils-bargain').phase).toBe('active');
 
-    // long-fuse:demolition-clock & mystic-sight:sniper-trance: 3 Sets while foe is Staggered
-    for (const [wId, evoId] of [
-      ['long-fuse', 'long-fuse:demolition-clock'],
-      ['mystic-sight', 'mystic-sight:sniper-trance'],
-    ] as const) {
-      let sStag = startEvoFight([wId], { [wId]: evoId }, {
-        foeParry: [{
-          name: 'Stagger Dummy',
-          hp: 5000,
-          parry: {
-            attackName: 'Slash',
-            icon: 'lorc/sword-clash',
-            counter: { kind: 'any' },
-            cooldownMs: 2000,
-            windupMs: 6000,
-            perfectWindowMs: 3000,
-            penalty: 'heart',
-          },
-        }],
-      });
-      sStag = tick(sStag, 3000, 500);
-      while (sStag.parry && sStag.parry.phase !== 'windup') sStag = tick(sStag, 500, 500);
-      sStag = playSet(sStag); // parry -> staggered
-      expect(sStag.parry?.phase).toBe('staggered');
-      for (let k = 0; k < 3; k++) {
-        if (sStag.parry?.phase !== 'staggered') {
-          while (sStag.parry && sStag.parry.phase !== 'windup') sStag = tick(sStag, 500, 500);
-          sStag = playSet(sStag);
-        }
-        sStag = playSet(sStag);
-      }
-      expect(trackerOf(sStag, wId).phase).toBe('active');
+    // long-fuse:demolition-clock (Grand Finale Fuse): 4 hot Fuse payouts
+    let sFuse = startEvoFight(['long-fuse'], { 'long-fuse': 'long-fuse:demolition-clock' });
+    for (let k = 0; k < 4; k++) {
+      sFuse = playForcedSet(sFuse, [
+        mkCard(`fu${k}a`, 'oval', 'red', 1, { fuseHot: true }),
+        mkCard(`fu${k}b`, 'diamond', 'green', 2),
+        mkCard(`fu${k}c`, 'squiggle', 'purple', 3),
+      ]);
     }
+    expect(trackerOf(sFuse, 'long-fuse').phase).toBe('active');
 
-    // magnet:shrapnel-magnet: Match 3 marked cards across Sets (no inSingleSet)
+    // mystic-sight:sniper-trance (Blindfold Sniper): 3 quick Sets (<5s)
+    let sQuick = startEvoFight(['mystic-sight'], { 'mystic-sight': 'mystic-sight:sniper-trance' });
+    for (let k = 0; k < 3; k++) {
+      sQuick = tick(sQuick, 500, 500);
+      sQuick = playSet(sQuick);
+    }
+    expect(trackerOf(sQuick, 'mystic-sight').phase).toBe('active');
+
+    // magnet:shrapnel-magnet (Repel Field): 3 Sets without any Marked cards
     let sMag = startEvoFight(['magnet'], { magnet: 'magnet:shrapnel-magnet' });
     for (let k = 0; k < 3; k++) {
       sMag = playForcedSet(sMag, [
-        mkCard(`sm${k}a`, 'oval', 'red', 1, { marked: true }),
+        mkCard(`sm${k}a`, 'oval', 'red', 1),
         mkCard(`sm${k}b`, 'diamond', 'green', 2),
         mkCard(`sm${k}c`, 'squiggle', 'purple', 3),
       ]);
     }
     expect(trackerOf(sMag, 'magnet').phase).toBe('active');
 
-    // second-chance:iron-will: 3 Sets while holding 2+ Graces
-    let sIron = startEvoFight(
-      ['second-chance'],
-      { 'second-chance': 'second-chance:iron-will' },
-      { rules: { startingGraces: 2 } }
-    );
+    // second-chance:iron-will (No Safety Net): 3 clean Sets
+    let sIron = startEvoFight(['second-chance'], { 'second-chance': 'second-chance:iron-will' });
     for (let k = 0; k < 3; k++) sIron = playSet(sIron);
     expect(trackerOf(sIron, 'second-chance').phase).toBe('active');
 
-    // grace-conduit:judgement-beam: Gain or spend 3 Graces
+    // grace-conduit:judgement-beam (Judgement Beam): 3 Triangle Sets
     let sJudge = startEvoFight(['grace-conduit'], { 'grace-conduit': 'grace-conduit:judgement-beam' });
-    sJudge = withWeapons(sJudge, relic([{ trigger: { on: 'set' }, effects: [{ do: 'grace', amount: 1 }] }], undefined, 'grace-tap'));
-    for (let k = 0; k < 3; k++) sJudge = playSet(sJudge);
+    for (let k = 0; k < 3; k++) {
+      sJudge = playForcedSet(sJudge, [
+        mkCard(`jb${k}a`, 'diamond', 'red', 1),
+        mkCard(`jb${k}b`, 'diamond', 'green', 2),
+        mkCard(`jb${k}c`, 'diamond', 'purple', 3),
+      ]);
+    }
     expect(trackerOf(sJudge, 'grace-conduit').phase).toBe('active');
 
-    // temporal-rift:rewind-ward: Trigger 3 time gains
-    let sRewind = startEvoFight(['temporal-rift'], { 'temporal-rift': 'temporal-rift:rewind-ward' });
-    sRewind = withWeapons(sRewind, relic([{ trigger: { on: 'set' }, effects: [{ do: 'time', seconds: 1 }] }], undefined, 'time-tap'));
-    for (let k = 0; k < 3; k++) sRewind = playSet(sRewind);
+    // temporal-rift:rewind-ward (Parry Rewind): 3 Parries
+    let sRewind = startEvoFight(['temporal-rift'], { 'temporal-rift': 'temporal-rift:rewind-ward' }, {
+      foeParry: [{
+        name: 'Parry Dummy',
+        hp: 5000,
+        parry: {
+          attackName: 'Slash',
+          icon: 'lorc/sword-clash',
+          counter: { kind: 'any' },
+          cooldownMs: 2000,
+          windupMs: 6000,
+          perfectWindowMs: 3000,
+          penalty: 'heart',
+        },
+      }],
+    });
+    for (let k = 0; k < 3 && trackerOf(sRewind, 'temporal-rift').phase !== 'active'; k++) {
+      while (sRewind.parry && sRewind.parry.phase !== 'windup') sRewind = tick(sRewind, 500, 500);
+      sRewind = playSet(sRewind);
+    }
     expect(trackerOf(sRewind, 'temporal-rift').phase).toBe('active');
 
-    // life-link:martyrs-retort: Gain 3 Vitality (heals, shields, or max ♥)
+    // life-link:martyrs-retort (Crimson Buffer): create or destroy 4 links
     let sMartyr = startEvoFight(['life-link'], { 'life-link': 'life-link:martyrs-retort' });
-    sMartyr = withWeapons(sMartyr, relic([{ trigger: { on: 'set' }, effects: [{ do: 'shield', count: 1 }] }], undefined, 'vit-tap'));
-    for (let k = 0; k < 3; k++) sMartyr = playSet(sMartyr);
+    sMartyr = withWeapons(sMartyr, relic([{ trigger: { on: 'set' }, effects: [{ do: 'link', count: 2 }] }], undefined, 'link-tap'));
+    for (let k = 0; k < 3 && trackerOf(sMartyr, 'life-link').phase !== 'active'; k++) {
+      sMartyr = playSet(sMartyr);
+    }
     expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 

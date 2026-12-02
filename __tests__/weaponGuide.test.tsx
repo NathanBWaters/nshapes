@@ -13,6 +13,7 @@ import { WEAPON_EVOLUTIONS, evolutionsForWeapon, evolutionShortVerb } from '@/ad
 import { getWeaponSynergyProfile } from '@/adventure/data/synergy';
 import { describeLines, fightSummary, gearStatText, gearStats, weaponOfLine } from '@/adventure/components/fightReplayText';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
 import { WEAPON_GUIDE, WEAPON_KINDS, hasWeaponGuide, ownerOfEvent, weaponGuide } from '@/adventure/data/weaponGuide';
 import { hasWeaponRole } from '@/adventure/data/weaponRoles';
 import { hasWeaponVoice } from '@/audio/voices';
@@ -36,7 +37,7 @@ const save = createMaxedSave();
 const armory = save.armory;
 
 describe('the weapon guide covers every weapon', () => {
-  it('every Armory weapon has a guide row, a role, a voice, synergy hooks, 3 evolutions, and clean description (zero Catalyst/Power leaks)', () => {
+  it('every Armory weapon has a guide row, a role, a voice, 28-node synergy edges, 3 evolutions, and clean description (zero Catalyst/Power leaks)', () => {
     expect(armory).toHaveLength(64);
     expect(WEAPON_EVOLUTIONS).toHaveLength(192);
     for (const id of armory) {
@@ -48,14 +49,16 @@ describe('the weapon guide covers every weapon', () => {
         guide: hasWeaponGuide(id),
         role: hasWeaponRole(id),
         voice: hasWeaponVoice(id),
-        synergyHooks: profile.hooks.length >= 1,
+        synergyEdges: profile.enables.length + profile.payoffs.length + profile.anti.length >= 1,
+        prunedPassiveHooks: profile.hooks.length === 0,
         evoCount: evos.length,
       }).toEqual({
         id,
         guide: true,
         role: true,
         voice: true,
-        synergyHooks: true,
+        synergyEdges: true,
+        prunedPassiveHooks: true,
         evoCount: 3,
       });
       const desc = w?.description ?? '';
@@ -138,13 +141,15 @@ describe('the explainer card', () => {
     expect(view.getByText('T2')).toBeTruthy();
   });
 
-  it('[TP-10] displays clean [Parameter] stats alongside Synergy Scaling hooks (zero Power scaling text)', () => {
+  it('[TP-10] displays clean 5%-interval [Parameter] stats and omits pruned SYNERGY SCALING filler (zero Power scaling text)', () => {
     const build = { level: 3, tuning: {} };
+    const expectedLv3Chance = ADVENTURE_TUNING['blast-powder'].byLevel!.explosionChance![2];
+    expect(expectedLv3Chance % 5).toBe(0);
     const w = getArmoryWeapon('blast-powder', { 'blast-powder': build })!;
     const view = render(<WeaponExplainer weapon={w} build={build} defaultOpen />);
-    expect(view.getByLabelText('[Blast chance] 28%')).toBeTruthy();
-    expect(view.getByTestId('weapon-explainer-scaling-blast-powder')).toBeTruthy();
-    expect(view.getByText('SYNERGY SCALING')).toBeTruthy();
+    expect(view.getByLabelText(`[Blast chance] ${expectedLv3Chance}%`)).toBeTruthy();
+    expect(view.queryByTestId('weapon-explainer-scaling-blast-powder')).toBeNull();
+    expect(view.queryByText('SYNERGY SCALING')).toBeNull();
     expect(view.queryByText(/Power \(Lv/i)).toBeNull();
   });
 

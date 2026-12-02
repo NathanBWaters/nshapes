@@ -455,13 +455,32 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(79);
+    expect(Object.keys(EVENT_CUE).length).toBe(93);
     expect('catalyst_spawn' in EVENT_CUE).toBe(false);
     expect(EVENT_CUE.evo_almost).toBe('evoAlmost');
     expect(EVENT_CUE.evo_progress).toBe('evoProgress');
     expect(EVENT_CUE.evo_charge).toBe('evoCharge');
     expect(EVENT_CUE.holo_spawn).toBe('twinkle');
     expect(EVENT_CUE.marked).toBe('armed');
+    // New 28-node redesign RunEventType cues
+    for (const evType of [
+      'parry_skipped',
+      'board_wipe',
+      'wipe_cancelled',
+      'shrink',
+      'slot_empower',
+      'slot_drain',
+      'sticky_applied',
+      'sticky_stripped',
+      'links_snapped',
+      'holo_drained',
+      'coins_spent',
+      'shading_on',
+      'shading_quenched',
+      'evo_ended_early',
+    ] as const) {
+      expect(evType in EVENT_CUE).toBe(true);
+    }
   });
 
   it('rate-limits Tier C evo_progress to max 1 per Set, mutes it on evo_almost/evolution_start, and avoids stray weapon stings', () => {

@@ -20,7 +20,7 @@ import { getSkillNode } from '@/adventure/data/skillTrees';
 import { simulateRun, BOTS } from '@/adventure/engine/bot';
 import { getLevel } from '@/adventure/data/levels';
 import { applyLevelResult, createMaxedSave, createNewSave } from '@/adventure/progress';
-import { computeStars } from '@/adventure/engine/run';
+import { computeStars, createRun, runReducer } from '@/adventure/engine/run';
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import FightReplay from '@/adventure/components/FightReplay';
 import LevelResults from '@/adventure/components/LevelResults';
@@ -234,10 +234,24 @@ describe('damageStory attribution & timeline engine', () => {
     const story = buildDamageStory(sim.state);
     expect(story.sources.find(s => s.id === 'power:scale')).toBeUndefined();
     expect(story.sources.find(s => s.name === 'Active Evolution')).toBeUndefined();
-    if (sim.state.forgedEvolutions.length > 0) {
-      const evos = story.sources.filter(s => s.kind === 'evolution');
-      expect(evos.length).toBeGreaterThan(0);
-    }
+
+    // Direct-damage evolutions (e.g. Crack the Vessel) are credited under canonical name & `kind: 'evolution'` (even with zero universal chassis)
+    const evoDef = getWeaponEvolution('life-vessel:titans-pulse')!;
+    const evoSave = {
+      ...createMaxedSave(),
+      selectedFighter: 'Axolotl' as const,
+      armory: ['life-vessel'],
+      charms: ['life-vessel'],
+      unlockedWeaponEvolutions: [evoDef.id],
+      equippedEvolutions: { 'life-vessel': evoDef.id },
+    };
+    let evoRun = createRun(getLevel('2-4'), evoSave, { seed: 42 });
+    evoRun = runReducer(evoRun, { type: 'DEV_TRIGGER_EVO', weaponId: 'life-vessel' });
+    const evoStory = buildDamageStory(evoRun);
+    const evoRow = evoStory.sources.find(s => s.kind === 'evolution' && s.id === `evo:${evoDef.id}`);
+    expect(evoRow).toBeDefined();
+    expect(evoRow!.name).toBe(evoDef.name);
+    expect(evoRow!.totalDamage).toBeGreaterThan(0);
   });
 });
 
@@ -447,14 +461,15 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('weapon-explainer-blast-powder')).toBeTruthy();
     expect(view.queryByTestId('damage-source-explainer-weapon:blast-powder')).toBeNull();
 
-    // 2. Per-Weapon Timed Evolution
+    // 2. Per-Weapon Timed Evolution (zero universal +0 opening/+0 flat/+0% boilerplate)
     const clusterSecs = Math.round(cluster.durationMs / 1000);
     fireEvent.press(view.getByTestId('battle-damage-story-row-1'));
     expect(view.getByTestId(`damage-source-explainer-evo:${cluster.id}`)).toBeTruthy();
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(cluster.tagline, { exact: false });
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(
-      new RegExp(`Lasts ${clusterSecs}s.*\\+18 opening burst.*\\+8 flat base damage.*\\+20% Set multiplier`)
+      new RegExp(`Lasts ${clusterSecs}s\\.`)
     );
+    expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).not.toHaveTextContent(/\+0 opening burst|\+0 flat base|\+0% Set multiplier/);
     expect(view.getByTestId(`damage-source-result-evo:${cluster.id}`)).toHaveTextContent(/THIS BATTLE.*180 total damage/);
     fireEvent.press(view.getByTestId(`damage-source-toggle-evo:${cluster.id}`));
     expect(view.getByTestId(`damage-source-more-evo:${cluster.id}`)).toHaveTextContent(cluster.conditionText, { exact: false });
