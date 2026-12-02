@@ -10,11 +10,11 @@
 import type { Color, Shape } from '@/types';
 
 /**
- * 28 first-class granular Synergy Graph nodes (18 Core Mechanics + 10 Card Traits),
+ * 30 first-class granular Synergy Graph nodes (20 Core Mechanics + 10 Card Traits),
  * locked across combat, content, UI, bounties, and `npm run validate:synergies`.
  */
 export type SynergyAttrId =
-  // ── 18 Core Mechanic Nodes ──
+  // ── 20 Core Mechanic Nodes ──
   | 'destruction'
   | 'board_wipe'
   | 'field_size'
@@ -27,9 +27,11 @@ export type SynergyAttrId =
   | 'echoes'
   | 'parries'
   | 'streaks'
+  | 'time'
   | 'hazards'
   | 'coins'
   | 'graces'
+  | 'shields'
   | 'hints'
   | 'vitality'
   | 'max_hearts'
@@ -46,7 +48,7 @@ export type SynergyAttrId =
   | 'shading';
 
 /**
- * 23 compact Armory filter groups: 18 core chips + 5 trait chips
+ * 25 compact Armory filter groups: 20 core chips + 5 trait chips
  * (`color`, `shape`, `number` expand inline sub-chips for their granular nodes).
  */
 export type SynergyFilterGroupId =
@@ -62,9 +64,11 @@ export type SynergyFilterGroupId =
   | 'echoes'
   | 'parries'
   | 'streaks'
+  | 'time'
   | 'hazards'
   | 'coins'
   | 'graces'
+  | 'shields'
   | 'hints'
   | 'vitality'
   | 'max_hearts'
@@ -104,16 +108,12 @@ export interface RefillBiasSpec {
   triColorHolo?: boolean;
   /** Refilled cards also arrive Holographic */
   makeHolo?: boolean;
-  /** Refilled cards also arrive Sticky (+1 health) */
-  makeSticky?: boolean;
   /** Limit how many cards in the refill receive the forced trait (default: all) */
   count?: number;
   /** Banish these colors from dealt refills */
   banishColors?: readonly Color[];
   /** Banish these shapes from dealt refills */
   banishShapes?: readonly Shape[];
-  /** Banish these numbers from dealt refills */
-  banishNumbers?: readonly (1 | 2 | 3)[];
   /** Forbid 1-2-3 number spreads on refills (bias toward matching existing numbers) */
   forbid123?: boolean;
   /** Forbid Same-Number repeats on refills (bias toward 1-2-3 spreads) */
@@ -129,8 +129,6 @@ export type TraitPredicate =
   | { allDiffShape: true }
   | { number: 'same' | 'diff' }
   | { sameColor: true }
-  | { shaded: true }
-  | { allDiffShading: true }
   | { fourFeatureRainbow: true };
 
 /** Per-evolution or fight-scoped internal counter keys. */
@@ -161,8 +159,7 @@ export type FightScalingKey =
   | 'linkDamageMult'
   | 'maxHints'
   | 'hintBridgeChance'
-  | 'cascadeEchoDamage'
-  | 'setBaseDamage';
+  | 'cascadeEchoDamage';
 
 export type Trigger =
   /** A Set was scored (player manual Set OR Echo Set, after damage is dealt) */
@@ -173,12 +170,10 @@ export type Trigger =
   | { on: 'echoSet' }
   /** The first Set of each wave */
   | { on: 'firstSetOfWave' }
-  /** Every Nth Set this fight (counted from the start of the fight) */
+  /** Every Nth manual Set this fight (counted from the start of the fight) */
   | { on: 'everyNthSet'; n: number }
   /** N Sets inside a sliding window of `withinMs` (fires once, then the window restarts) */
   | { on: 'setsWithin'; count: number; withinMs: number }
-  /** A Set whose 3 cards all sit in the same horizontal row */
-  | { on: 'rowSet' }
   | { on: 'rainbow' }
   | { on: 'mistake' }
   /** The player regained hearts */
@@ -189,10 +184,14 @@ export type Trigger =
   | { on: 'healBlocked' }
   /** The player lost or spent hearts */
   | { on: 'hurt' }
+  /** An Overshield absorbed a hit (mistake, trap, bomb, thorn, Hot Potato, or foe strike) */
+  | { on: 'shieldBlocked' }
+  /** The player gained 1+ Overshield */
+  | { on: 'shieldGained' }
+  /** Orange Tabby's Nine Lives triggered at 0 hearts */
+  | { on: 'nineLives' }
   /** A weapon effect fired (from a weapon, a rule, or an evolution) */
   | { on: 'weapon'; kind: WeaponTriggerKind }
-  /** A specific weapon (or the rule's own weapon when omitted) triggered */
-  | { on: 'weaponProc'; weaponId?: string }
   /** A trick weapon paid out (the marked card matched, the chest opened…) */
   | { on: 'trick'; kind: TrickKind }
   /** No Set for this long (fires once per idle stretch) */
@@ -203,31 +202,19 @@ export type Trigger =
   | { on: 'evolutionStart'; otherOnly?: boolean }
   /** Any weapon evolution expired (`otherOnly: true` ignores the rule's own weapon) */
   | { on: 'evolutionEnd'; otherOnly?: boolean }
-  /** A weapon evolution ended early via `endEvolution` (1-shot payoff finisher) */
-  | { on: 'evolutionEndedEarly'; weaponId?: string; otherOnly?: boolean }
-  /** Specific (or any) weapon evolution ignited */
-  | { on: 'weaponEvolutionStart'; weaponId?: string }
-  /** Specific (or any) weapon evolution expired */
-  | { on: 'weaponEvolutionEnd'; weaponId?: string }
   | { on: 'trapDefused' }
   /** A Set included a power, gold, or holo card */
   | { on: 'bonusCardMatched' }
-  /** A Set included at least one Holo card */
-  | { on: 'holoMatched' }
   /** A Set included at least one marked card (generic mark or magnet/bounty/chain/etc.) */
   | { on: 'markedMatched' }
   /** A Parry (or specifically a Perfect Parry when `perfect: true`) landed */
   | { on: 'parry'; perfect?: boolean }
   /** A foe's telegraphed attack finished unparried (skipped parry) */
   | { on: 'parrySkipped' }
-  /** A multi-hit card was broken */
-  | { on: 'cardBroken' }
-  /** A Sticky (+1 health) card cracked */
-  | { on: 'stickyBroken' }
+  /** A Sticky (+1 health) card cracked or broke (`bountyOnly: true` restricts to Piñatas) */
+  | { on: 'stickyBroken'; bountyOnly?: boolean }
   /** A fire cascade hit a Sticky card */
   | { on: 'stickyBurned' }
-  /** Foe HP fell below this fraction of its max (fires once per foe) */
-  | { on: 'foeBelow'; fraction: number }
   /** The player spent a hint (button or auto-hint) */
   | { on: 'hintUsed' }
   /** The player gained a hint */
@@ -248,16 +235,8 @@ export type Trigger =
   | { on: 'boardWipe' }
   /** The board grew by 1+ cards */
   | { on: 'fieldGrew' }
-  /** The board shrank by 1+ cards */
-  | { on: 'fieldShrank' }
-  /** Battle coins were spent mid-fight via `spendCoins` */
-  | { on: 'coinSpent' }
   /** Fires every time cumulative battle coins earned crosses a multiple of `every` */
   | { on: 'coinsEarnedMilestone'; every: number }
-  /** Shading switched ON (via Shading Surge or `triggerShading`) */
-  | { on: 'shadingStarted' }
-  /** Shading was flattened/quenched back to Solid */
-  | { on: 'shadingQuenched' }
   /** Rally Horn fired its Rally hit */
   | { on: 'rally' }
   /** Clarity Lens simplified the board */
@@ -278,8 +257,6 @@ export type Trigger =
   | { on: 'chestUnopenedSet' }
   /** Speed Combo gained 1+ steps */
   | { on: 'comboStep' }
-  /** This evolution's timed window ran out (only an evolution's own rules hear it) */
-  | { on: 'finale' }
   /** Panda landed a valid Set while holding 1+ Grudges (detonating stored Grudges) */
   | { on: 'grudgeRelease' };
 
@@ -287,18 +264,11 @@ export type CardInSetTag =
   | 'marked'
   | 'pinata'
   | 'wanted'
-  | 'sticky'
   | 'tar_orange'
-  | 'wild'
   | 'link_triangle'
   | 'hot_fuse_final_2s'
   | 'thorn_final_3s'
-  | 'hot_potato'
-  | 'locked_curse'
-  | 'fog_within_4s'
-  | 'unlocked_curse'
-  | 'decoy_pair'
-  | 'thawed_ice';
+  | 'fog_within_4s';
 
 export type Condition =
   | {
@@ -309,34 +279,27 @@ export type Condition =
     }
   | { kind: 'heartsAtMost'; n: number }
   | { kind: 'heartsAtLeast'; n: number }
+  | { kind: 'heartsAbove'; n: number }
+  | { kind: 'missingHeartsAtLeast'; n: number }
   | { kind: 'heartsFull' }
-  | { kind: 'maxHeartsAtLeast'; n: number }
+  | { kind: 'hasShield' }
+  | { kind: 'fullHpAndShield' }
   | { kind: 'comboAtLeast'; n: number }
-  /** Panda released at least `n` stored Grudges on this Set */
-  | { kind: 'grudgeAtLeast'; n: number }
   /** First mistake since the last valid Set (caps repeatable mistake-reward farming) */
   | { kind: 'firstMistakeSinceSet' }
   /** Clock & foe are currently frozen (Deep Freeze / Freeze) */
   | { kind: 'frozen' }
   /** The Set being scored has exactly this many all-different attributes */
   | { kind: 'diffCount'; n: number }
-  /** The Set being scored has at most this many all-different attributes */
-  | { kind: 'diffCountAtMost'; n: number }
-  /** The Set being scored has at least this many all-different attributes */
-  | { kind: 'diffCountAtLeast'; n: number }
   | { kind: 'rainbowSet' }
-  /** Granular card-trait predicate on the matched Set (Orange/Blue/Pink, Circles/Triangles/Bolts, 1-2-3, Same-Number, Shading, exclusions) */
+  /** Granular card-trait predicate on the matched Set (Orange/Blue/Pink, Circles/Triangles/Bolts, 1-2-3, Same-Number, exclusions) */
   | { kind: 'traitMatch'; match: TraitPredicate }
   /** The Set being scored used a pointed-out card (hint, auto-hint or Keen Eye) */
   | { kind: 'hintedSet' }
-  | { kind: 'noMistakesThisFight' }
   | { kind: 'evolutionActive' }
-  | { kind: 'activeEvosAtLeast'; n: number }
-  | { kind: 'weaponEvolved'; weaponId?: string }
-  | { kind: 'synergyAtLeast'; attr: SynergyAttrId; n: number }
-  | { kind: 'holoInSet'; min?: number }
-  | { kind: 'timeSinceLastSetAtLeast'; ms: number }
-  /** A Patience Set: Emperor Penguin's per-trait window (engine/passives.ts patienceMs) has passed since the last Set */
+  /** Real elapsed time since last Set >= `ms` (or `patientWindowMs(d)` when `usePatientWindow: true`) */
+  | { kind: 'timeSinceLastSetAtLeast'; ms: number; usePatientWindow?: boolean }
+  /** A Patience Set: real elapsed gap >= `patientWindowMs(d)` (5000ms base, shortened by Penguin skills) */
   | { kind: 'patient' }
   | { kind: 'timeSinceLastSetAtMost'; ms: number }
   | { kind: 'boardAtLeast'; n: number }
@@ -346,14 +309,12 @@ export type Condition =
   | { kind: 'holdingZero'; resource: 'graces' | 'hints' }
   /** Player currently holds at least `n` Graces, Hints, or battle Coins */
   | { kind: 'holdingAtLeast'; resource: 'graces' | 'hints' | 'coins'; n: number }
-  /** Matched Set contains 2+ Piñata cards (Piñata Powder Keg) */
-  | { kind: 'twoPinatasInSet' }
   /** All 3 matched cards lie in the same horizontal row */
   | { kind: 'setInSingleRow' }
   /** All 3 matched cards lie inside the Sticky Tar Pit row */
   | { kind: 'setInTarRow' }
-  /** Matched Set includes (or excludes when `exclude: true`) a card carrying `tag` */
-  | { kind: 'cardInSet'; tag: CardInSetTag; exclude?: boolean }
+  /** Matched Set includes at least `min` (default 1) — or excludes (`exclude: true`) — card(s) carrying `tag` */
+  | { kind: 'cardInSet'; tag: CardInSetTag; min?: number; exclude?: boolean }
   /** Current Set is a Rally Horn trigger Set (wave opener or every Nth Set) */
   | { kind: 'onRallyTrigger' }
   /** Shading is currently ON (via Surge or `triggerShading`) */
@@ -368,10 +329,6 @@ export type Condition =
   | { kind: 'holoOnBoardAtLeast'; n: number }
   /** At least `n` cards matching `shape`/`color` currently sit on the board */
   | { kind: 'traitOnBoardAtLeast'; shape?: Shape; color?: Color; n: number }
-  /** At least 1 Sticky card currently sits on the board */
-  | { kind: 'stickyOnBoard' }
-  /** Check count of live Hazards on the board (`none: true` requires 0 Hazards) */
-  | { kind: 'hazardsOnBoard'; min?: number; none?: boolean }
   /** Snowball stacks >= `n` */
   | { kind: 'snowballAtLeast'; n: number }
   /** Consecutive Tightrope on-rope Sets >= `n` */
@@ -380,26 +337,24 @@ export type Condition =
   | { kind: 'hotFusesOnBoardAtLeast'; n: number }
   /** At least 1 Ice Block is currently frozen on the board */
   | { kind: 'frozenIceOnBoard' }
-  /** At least 1 Greedy Chest is currently on the board */
-  | { kind: 'chestOnBoard' }
   /** A specific weapon fired on this Set (e.g. Amplifier Coil Overvolt Arc) */
   | { kind: 'weaponTriggeredThisSet'; weaponId: string }
   /** At least `n` suppressed Echoes are banked */
-  | { kind: 'bankedEchoesAtLeast'; n: number }
-  /** At least `n` Overheal Souls are banked */
-  | { kind: 'soulsAtLeast'; n: number }
-  /** The foe is below this fraction of its max HP */
-  | { kind: 'foeHpBelow'; fraction: number };
+  | { kind: 'bankedEchoesAtLeast'; n: number };
 
-/** What a scaling effect counts (damage `per` one of these). Supports all 28 Synergy attributes plus live counters. */
+/** What a scaling effect counts (damage `per` one of these). */
 export type Scale =
-  | SynergyAttrId
-  | 'activeEvos'
-  | 'boardCard' | 'missingHeart' | 'hint' | 'grace' | 'link' | 'combo'
-  | 'bonusCard' | 'burning' | 'evolution' | 'heart' | 'grudgeReleased'
-  | 'cardsAbove12' | 'slotsBelow12' | 'maxHearts' | 'coinsDiv5'
-  | 'orangeOnBoard' | 'banishedColors' | 'slotPowerTotal'
-  | 'holosOnBoard' | 'boltsOnBoard' | 'tightropeStreak' | 'snowballStacks' | 'evoCounter';
+  | 'grace'
+  | 'grudgeReleased'
+  | 'missingHeart'
+  | 'shields'
+  | 'cardsAbove12'
+  | 'slotsBelow12'
+  | 'maxHearts'
+  | 'coinsDiv5'
+  | 'orangeOnBoard'
+  | 'banishedColors'
+  | 'tightropeStreak';
 
 /** Board shapes for area effects. Positions follow the 3-column grid. */
 export type Area =
@@ -418,7 +373,6 @@ export type SlotPowerTarget =
   | 'matched'
   | 'matched_one'
   | 'block3x3'
-  | 'row'
   | 'matched_row'
   | 'bottom_row'
   | 'tar_row'
@@ -427,34 +381,30 @@ export type SlotPowerTarget =
   | 'linked'
   | 'single_linked'
   | 'reused_slots'
-  | 'adjacent'
   | 'last_hit'
-  | 'last_holo'
   | 'last_burned'
   | 'last_slot';
 
 export type Effect =
   /** Hit the foe; with `per`, the amount is multiplied by that count (optional `cap` clamps the total) */
   | { do: 'damage'; amount: number; per?: Scale; cap?: number; evoCounterKey?: FightCounterKey }
-  /** Spend every hint or grace you hold: `damageEach` per one spent */
-  | { do: 'cashIn'; resource: 'hints' | 'graces'; damageEach: number }
   /** Turn random (or `area`) plain cards into Power (+5 dmg), Gold (+3¢), or Holo (+4 dmg & ×1.2) cards */
   | { do: 'convert'; to: 'power' | 'gold' | 'holo'; count: number; area?: Area }
   /** Place generic Synergy marks on `count` selectable board cards (feeds `marks`) */
   | { do: 'markCard'; count: number }
-  /** Advance equipped weapons' timed evolution progress by `amount` ticks */
-  | { do: 'chargeEvolution'; target: 'all' | 'other' | 'self'; amount: number }
-  /** Permanently add `amount` flat base damage to every Set for the rest of the fight */
-  | { do: 'addFightBaseDamage'; amount: number }
-  /** The next `count` mistakes cost no heart */
-  | { do: 'shield'; count: number }
-  /** Defuse every trap and turn every face-down card up */
+  /** Grant Overshield(s) blocking ANY 1 heart loss (`scope: 'wave'` clears on NEXT_WAVE, default `'fight'` caps at MAX_SHIELDS=5) */
+  | { do: 'shield'; amount?: number; count?: number; scope?: 'fight' | 'wave' }
+  /** Spend/shatter `amount` (default 1) of your Overshield(s) to run `thenEffects` (anti-Shield burst) */
+  | { do: 'forfeitShield'; amount?: number; thenEffects?: Effect[] }
+  /** Spend `seconds` from the fight clock (or deal self-tempo cost on untimed levels) to run `thenEffects` (anti-Time burst) */
+  | { do: 'spendTime'; seconds: number; thenEffects?: Effect[] }
+  /** Full clean Board Wipe (destroys every card including locked, defuses bombs/snares) */
   | { do: 'cleanse' }
   /** Destroy cards (they pay their normal collateral reward) */
   | { do: 'explode'; area: Area }
   | { do: 'laser'; area: Area; bonusDamage?: number }
   | { do: 'ignite'; count: number; target?: 'random' | 'neighbors' | 'row' }
-  | { do: 'heal'; amount: number | 'full' }
+  | { do: 'heal'; amount: number | 'full'; maxPerEvo?: number }
   | { do: 'coins'; amount: number }
   | { do: 'time'; seconds: number; noRiftRetrigger?: boolean }
   | { do: 'hint'; amount: number }
@@ -463,7 +413,7 @@ export type Effect =
   | { do: 'growBoard'; count: number }
   /** Shrink the board down to MIN_BOARD = 6 (2×3); optional `damagePerPruned` deals burst per removed card */
   | { do: 'shrinkBoard'; count: number; damagePerPruned?: number }
-  /** Temporary Card Power: every card currently on the board gains `+amount` damage (lost when matched) */
+  /** Temporary Card Power: every card currently on the board gains `+amount` canonical `bonusPoints` */
   | { do: 'empowerBoard'; amount: number }
   /** Permanent Board-Slot Power: permanently adds `+amount` damage to `RunState.slotBonus[pos]` (persists across refills) */
   | { do: 'empowerSlots'; amount: number; target: SlotPowerTarget }
@@ -471,8 +421,6 @@ export type Effect =
   | { do: 'drainSlotPower'; mode: 'next_set_mult_damage' | 'coins_and_base'; damageMult?: number; coinMult?: number; baseDamagePerTen?: number }
   /** Shatter EVERY non-locked card on board (including Sticky cards, paying all bounties synchronously), emit `boardWipe`, and deal fresh */
   | { do: 'wipeBoard'; noCoinRefund?: boolean }
-  /** Arm an anti-wipe cancel shield (consumes next Board Wipe and runs `onCancelEffects`) */
-  | { do: 'cancelNextWipe'; onCancelEffects?: Effect[]; keepLinked?: boolean }
   /** Apply Sticky (+1 health) to cards (Piñata, Monolith, Phoenix Pyre, Permafrost Glue, Hint Bounties) */
   | {
       do: 'makeSticky';
@@ -489,19 +437,18 @@ export type Effect =
   | { do: 'stripSticky'; target: 'tar_row' | 'linked' | 'all' | 'burned'; damageEach?: number; igniteRow?: boolean }
   /** Claim/purge all Marks or remaining Wanted cards on the board at once */
   | { do: 'purgeMarks'; damageEach?: number; claimWanted?: boolean }
-  /** Quench/cancel pending or next Fire cascade cleanly (obeys Synchronous Fire Law) */
-  | { do: 'quenchFires'; bonusDamage?: number; healAmount?: number; hintAmount?: number; graceAmount?: number }
+  /** Quench/cancel pending or next Fire cascade cleanly (obeys Synchronous Fire Law) and run `thenEffects` */
+  | { do: 'quenchFires'; thenEffects?: Effect[] }
   /** Sever every active Link at once for `+damagePerLink`; triggers Board Wipe if >= `wipeAtCount` snapped */
   | { do: 'snapAllLinks'; damagePerLink: number; wipeAtCount?: number }
-  /** Drain Holo status from board card(s) into damage, slot power, perpendicular lasers, or left-weapon refires */
+  /** Drain Holo status from board card(s) into damage, slot power, perpendicular laser, and composable `thenEffects` */
   | {
       do: 'drainHolo';
       count: number | 'all';
       damageEach?: number;
       slotBonusEach?: number;
       firePerpLaser?: boolean;
-      permanentLaserBonus?: number;
-      refireLeftCount?: number;
+      thenEffects?: Effect[];
     }
   /** Spend battle coins mid-fight (gated on holding >= `amount` when `requireHeld` is true) to run `thenEffects` */
   | { do: 'spendCoins'; amount: number; requireHeld?: boolean; thenEffects?: Effect[] }
@@ -515,18 +462,18 @@ export type Effect =
   | { do: 'sacrificeHeart'; amount: number; minRemaining?: number; thenEffects?: Effect[] }
   /** Activate Shading ON for `ms` on any 3+ trait board */
   | { do: 'triggerShading'; ms: number }
-  /** Flatten/quench Shading back to Solid immediately for relief burst/utility */
-  | { do: 'quenchShading'; bonusDamage?: number; hintAmount?: number; healAmount?: number; triggerLaser?: boolean; triggerEcho?: boolean }
+  /** Flatten/quench Shading back to Solid immediately and run `thenEffects` */
+  | { do: 'quenchShading'; thenEffects?: Effect[] }
   /** Queue or update trait refill sculpting/banishment bias */
   | {
       do: 'setRefillBias';
       bias: RefillBiasSpec;
-      scope?: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots' | 'evolution';
+      scope?: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots';
     }
   /** Rewrite traits or statuses on live board cards (row to Triangles, Bolts to Circles, 4 Wilds, reveal Fog/Decoys, etc.) */
   | {
       do: 'transformBoardCards';
-      target: 'random_row' | 'matched_row' | 'all_of_shape' | 'random' | 'flipped_fog' | 'decoy_pairs' | 'new_magnet';
+      target: 'random_row' | 'matched_row' | 'all_of_shape' | 'random' | 'flipped_fog' | 'last_event_slots' | 'decoy_pairs' | 'new_magnet';
       count?: number;
       fromShape?: Shape;
       toShape?: Shape;
@@ -537,28 +484,19 @@ export type Effect =
       echoPerDischarged?: { divisor: number; maxEchoes: number };
       bonusSeconds?: number;
     }
-  /** Immediately end the owning (or specified) evolution early and emit `evolutionEndedEarly` */
+  /** Immediately end the owning (or specified) evolution early */
   | { do: 'endEvolution'; weaponId?: string }
-  /** Upgrade Parries to Perfect Parries */
-  | { do: 'upgradeParryToPerfect' }
   /** Widen the next Parry window by `pct`% (e.g. +50%) */
   | { do: 'widenParryWindow'; pct: number; uses?: number }
-  /** Suppress the next Echo Set and bank it (up to `bankMax`) */
-  | { do: 'suppressNextEcho'; bankMax?: number }
   /** Release all banked Echoes at once (capped at `max`, or triggers Board Wipe at `wipeAtCount`) */
   | { do: 'releaseBankedEchoes'; max?: number; wipeAtCount?: number }
   /** Permanently scale a weapon or global combat stat for the rest of the fight */
   | { do: 'addFightScaling'; stat: FightScalingKey; amount?: number; multiply?: number; cap?: number; oncePerFight?: boolean }
-  /** Reset universal Speed Combo to 0 and cash in per-step payoffs */
+  /** Reset universal Speed Combo to 0 and cash in `damagePerStep` + composable `thenEffects` */
   | {
       do: 'resetCombo';
       damagePerStep?: number;
-      empowerAllSlots?: number;
-      laserRow?: boolean;
-      addHint?: number;
-      addSeconds?: number;
-      healAmount?: number;
-      maxHealPerEvo?: number;
+      thenEffects?: Effect[];
     }
   /** Reset Snowball stacks to 0 for burst damage and optional Board Wipe */
   | { do: 'resetSnowball'; damagePerStack: number; triggerWipe?: boolean }
@@ -588,8 +526,8 @@ export type Effect =
   | { do: 'cleanseOneHazard'; empowerLinkedSlot?: number; fallbackLinks?: number }
   /** Rewind `count` destroyed Link(s) back onto the board (creating new ones if `fallbackCreate`) */
   | { do: 'rewindLink'; count: number; fallbackCreate?: boolean }
-  /** Dodge heart loss from a skipped Parry (optionally sacrificing a live Decoy and blasting its row) */
-  | { do: 'dodgeFoeStrike'; sacrificeDecoy?: boolean; blastDecoyRowDamage?: number }
+  /** Sacrifice a live Decoy card, optionally blast its row once for `blastRowDamage`, and run `thenEffects` */
+  | { do: 'sacrificeDecoy'; blastRowDamage?: number; thenEffects?: Effect[] }
   /** Make all Golden Rusted cards blast adjacent cards without clearing themselves */
   | { do: 'goldenBlastAdjacent' }
   /** Bank 1 Overheal Soul; at `triggerAt` Souls grant +1 Max Heart (once per fight) and `burstDamage` */
@@ -602,8 +540,6 @@ export type Effect =
   | { do: 'refireLeftWeapon'; times: number }
   /** Reset Collector's Album to start a fresh 6-page collection */
   | { do: 'resetAlbum' }
-  /** A random card gains extra hits; breaking it deals `bounty` bonus damage */
-  | { do: 'armorCard'; extraHealth: number; bounty: number }
   /** One active attribute becomes the same on every card for a while (the board gets easier) */
   | { do: 'simplify'; ms: number }
   /** The next weapon trigger happens twice */
@@ -612,33 +548,22 @@ export type Effect =
   | { do: 'freeze'; ms: number }
   /** Re-deal every card that isn't armored; the foe's draw effects don't apply */
   | { do: 'redeal' }
-  /** Match a Set for the player (with optional smart priority targeting) */
+  /** Match an Echo Set for the player (respects `takeDouble`, with optional smart priority targeting) */
   | { do: 'autoSet'; priority?: EchoPriorityMode; noRiftRetrigger?: boolean }
   /** Add universal Speed Combo steps (grants +1 base Set dmg per step for all fighters) */
   | { do: 'comboStep'; amount: number }
   /** Extend active weapon evolutions by `ms` (`target: 'self'` extends self only, `'other'` extends allies only) */
   | { do: 'extendEvolutions'; ms: number; target?: 'all' | 'self' | 'other' }
-  /** Next Set deals this many times damage (stacks additively, capped at BASE_RULES.maxNextSetMultiplier) */
+  /** Next manual Set deals this many times damage (stacks additively, capped at BASE_RULES.maxNextSetMultiplier) */
   | { do: 'nextSetMultiplier'; times: number }
-  /** Fire a weapon trigger of this kind as if a weapon had rolled it (heals 1, coins 1, etc.) */
-  | { do: 'trigger'; kind: WeaponTriggerKind; priority?: EchoPriorityMode }
   /** Destroy random cards, collateral damage each (emits a ricochet trigger) */
   | { do: 'ricochet'; count: number }
   /** Link random pairs of board positions (a destroyed linked card takes its partner with it) */
   | { do: 'link'; count: number }
   /** Raise max hearts (`fill: true` also heals it; `maxPerFight` caps total gains from this source) */
   | { do: 'emptyHeart'; amount: number; fill?: boolean; maxPerFight?: number }
-  // ── Trick-state mutation verbs ──
-  /** Repair a shattered Glass Sword and reset its timer */
-  | { do: 'repairGlass' }
-  /** Add `amount` directly to Greedy Chest's stored payout (or queue for the next chest) */
-  | { do: 'feedChest'; amount: number }
   /** Fast-forward beneficial trick timers (Ice thaw, Rust aging, Fog lift, Curse→reward, Fuse→hot) without penalizing lethal timers */
-  | { do: 'advanceTricks'; ms: number }
-  /** Fill 1 random unfilled Collector's Album page (triggering page bonus or Album completion) */
-  | { do: 'stampAlbum' }
-  /** Place `count` extra Magnet marks on selectable board cards */
-  | { do: 'addMagnet'; count: number };
+  | { do: 'advanceTricks'; ms: number };
 
 export interface Rule {
   trigger: Trigger;
@@ -672,8 +597,6 @@ export interface Modifiers {
   /** Extra multiplier on Sets meeting a condition (e.g. Corgi Stampede ×1.25 at 18+ board) */
   conditionalMultiplier?: { when: Condition[]; multiplier: number }[];
   rainbowMultiplierBonus?: number;
-  /** Scales a weapon effect's chance to fire */
-  weaponChanceScale?: Partial<Record<WeaponTriggerKind, number>>;
   /** Extra % chance that a dealt card arrives as a Holo card (+4 base & ×1.2 mult) */
   holoChance?: number;
   /** Extra duration (ms) added to weapon evolutions when they ignite */
@@ -682,27 +605,14 @@ export interface Modifiers {
   otherEvoDurationScale?: number;
   /** Extra battle coins granted whenever Encore Mask's finale triggers */
   encoreFinaleCoins?: number;
-  /** Extra progress ticks added whenever any equipped weapon advances its evolution condition */
-  evolutionChargeBonus?: number;
-  /** Extra additive multiplier per active weapon evolution (0 by default — universal stat chassis removed) */
-  evoAdditiveMultBonus?: number;
   maxHearts?: number;
-  startingHints?: number;
-  startingGraces?: number;
-  startingSeconds?: number;
   coinPercent?: number;
-  /** Mistakes cost no heart while this many remain (per fight) */
+  /** Starting persistent Overshields for this fight (capped at MAX_SHIELDS = 5) */
+  startingShields?: number;
+  /** Legacy alias for starting persistent Overshields (kept for skill-tree compatibility) */
   freeMistakes?: number;
-  /** Traps: matching the trapped card itself does no harm */
-  trapImmunity?: boolean;
-  /** Tightrope: remove off-rope penalty while active */
-  noOffRopePenalty?: boolean;
   /** Glass Sword: cannot shatter while active */
   unbreakableGlass?: boolean;
-  /** Extra flat damage added to every burning card that burns out */
-  burnBonusDamage?: number;
-  /** Multiplier applied to burn damage */
-  burnDamageScale?: number;
   /** Tuning for the fighter's own passives, keyed by tuning name (see data/passives.ts) */
   passiveTuning?: Record<string, number>;
 
@@ -745,8 +655,6 @@ export interface Modifiers {
   stickyProtectsSnowball?: boolean;
   /** Glass Sword Razor Sacrifice: upgrade every Parry into a Perfect Parry */
   upgradeParryToPerfect?: boolean;
-  /** Standing Parry window bonus percentage */
-  parryWindowBonusPct?: number;
   /** Devil's Bargain Hollow Vessel: block all healing while active (fires `healBlocked`) */
   blockHealing?: boolean;
   /** Understudy Tight Stage: copy both left and right weapons while board < 12 */
@@ -755,6 +663,10 @@ export interface Modifiers {
   understudyDoubleLeftInShading?: boolean;
   /** Cursed Idol Blood Curse: allow matching still-locked Cursed cards by spending 1 heart */
   matchLockedCursesWithHeart?: { damageMult: number; graceOnce: boolean };
+  /** Cursed Idol Pink Hex: cursed cards flip Pink on unlock */
+  curseFlipPink?: boolean;
+  /** Wild Card Joker's Shading: matching a Wild card counts as a Rainbow Set */
+  wildCountsAsRainbow?: boolean;
   /** Chain Gang Twin Count Gang: Chained pairs always share the same Number */
   chainSameNumberLock?: { sameNumberBonus: number };
   /** Clarity Lens All-Same Lens: Clarity locks every board card to the same Number */
@@ -789,18 +701,10 @@ export interface Modifiers {
   // ── Reached through weapon growth (data/weaponGrowth.ts) ──
   /** The fight clock runs this % slower (capped at CLOCK_SLOW_CAP) */
   clockSlowPct?: number;
-  /** Every weapon chance, and every rule's chance roll, is this % more likely */
-  luckPct?: number;
   /** Set damage per hint held */
   hintHeldDamage?: number;
-  /** Damage for a Set made on a hint (a pointed-out card) */
-  hintedSetDamage?: number;
   /** % chance a simplify unifies a second trait as well */
   doubleClarityChance?: number;
-  /** % chance the cards that replace a laser's cards hold a Set among themselves */
-  laserSetChance?: number;
-  /** % chance a ricochet heals a heart */
-  ricochetHealChance?: number;
   /** Magnet: extra marked cards on the board */
   magnetMarks?: number;
   /** Above zero: links stay on the board when a new wave starts */
@@ -861,8 +765,6 @@ export interface Modifiers {
   fogHolo?: number;
   /** Encore Mask: damage when an evolution ends (its opening rules also fire again) */
   encoreDamage?: number;
-  /** Encore Mask: head-start charge ticks granted when an evolution finishes cooldown */
-  encoreHeadStart?: number;
   /** Cursed Idol: % chance a dealt card is cursed (unmatchable for a while; then lifted bonus or curse spreads) */
   curseChance?: number;
   /** Chain Gang: damage for matching both chained cards in one Set */

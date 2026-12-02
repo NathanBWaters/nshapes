@@ -227,10 +227,10 @@ describe('fighter passives', () => {
 
   it('Orange Tabby — Nine Lives grants a Wave-1 Pounce Shield and survives one knockout', () => {
     let s = fight('Orange Tabby', { level: testLevel({ rules: { hearts: 3 } }) });
-    expect(s.waveShieldLeft).toBe(1);
+    expect(s.waveShields).toBe(1);
     s = miss(s);
     expect(s.hearts).toBe(3);
-    expect(s.waveShieldLeft).toBe(0);
+    expect(s.waveShields).toBe(0);
     for (let i = 0; i < 3; i++) s = miss(s);
     expect(s.status).toBe('playing');
     expect(s.hearts).toBe(1);
@@ -288,12 +288,14 @@ describe('fighter passives', () => {
     expect(s.combo).toBe(0);
   });
 
-  it('Panda — Grudge stores mistakes (+6 each) for the next Set; Thick Hide spares the first heart each wave', () => {
+  it('Panda — Grudge stores heart losses & Shield-blocked hits (+6 each) for the next Set; Thick Hide grants a Wave Shield', () => {
     let s = fight('Panda', { features: ['hearts', 'gear'] });
     const hearts = s.hearts!;
+    expect(s.waveShields).toBe(1);
     s = miss(s);
     expect(s.hearts).toBe(hearts);
-    expect(eventsOf(s, 'thick_hide')).toHaveLength(1);
+    expect(s.waveShields).toBe(0);
+    expect(eventsOf(s, 'shield_blocked')).toHaveLength(1);
     s = miss(s);
     expect(s.hearts).toBe(hearts - 1);
     expect(s.passive.grudge).toBe(2);

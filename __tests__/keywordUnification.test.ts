@@ -45,7 +45,6 @@ import {
   startFight,
   testLevel,
   testSave,
-  tick,
   withWeapons,
 } from './testUtils/adventureFight';
 
@@ -356,9 +355,9 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
       expect(after.coins - coinsBefore).toBeGreaterThanOrEqual(5);
 
       // 4) `synergy.marks` bumped ONCE for the single matched Mark — NEVER double-counted!
-      //    (Note: Marked Column's blast doesn't place marks; only check match-time bump = 1,
-      //    allowing at most +0 extra match-time bumps.)
-      expect(after.synergy.marks).toBe(1);
+      //    (Bounty Atlas may legitimately place new Marks via `hintGained -> E.mark(2)`, so subtract rule-placed Marks.)
+      const marksPlacedByRules = eventsOf(after, 'marked').reduce((sum, e) => sum + (e.amount ?? 0), 0);
+      expect(after.synergy.marks - marksPlacedByRules).toBe(1);
 
       // 5) Active Repel Field (`cardInSet('marked', true)`) MUST NOT fire Repel Beam on this Marked Set,
       //    and MUST fire Repel Beam on a truly unmarked Set!
@@ -472,14 +471,19 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
     s = { ...s, board, gear: { ...s.gear, bounty } };
     const after = placeAndMatchSet(s, [board[0], board[1], board[2]], { slots: [0, 1, 2] });
 
-    // Purge Marks hit all 7 marked cards (7 × 10 = 70 damage)
+    // Purge Marks hits all 7 marked cards (7 × 10 = 70 base + 15 Piñata bounty + 10 Greedy Chest cashout = 95)
     const purgeHit = after.events.find(e => e.type === 'hit' && e.text === 'Purge Marks!');
     expect(purgeHit).toBeDefined();
     expect(purgeHit!.slots).toHaveLength(7);
-    expect(purgeHit!.amount).toBe(70);
-    // Generic `marked` and `magnet` flags cleared cleanly
+    expect(purgeHit!.amount).toBe(95);
+    // All 7 unified Mark flavors cleared / rotated cleanly
     expect(after.board[3].marked).toBe(false);
     expect(after.board[4].magnet).toBe(false);
+    expect(after.board[5].bounty).toBeUndefined();
+    expect(after.board[7].chest).toBeUndefined();
+    expect(after.board[8].hot).toBe(false);
+    expect(after.board[9].doubler).toBe(false);
+    expect(after.gear.bounty).not.toEqual(bounty);
   });
 });
 
@@ -788,10 +792,10 @@ describe('3. Unified Sticky (wasSticky, stripSticky, Tar Pit, Piñata, burn/wipe
     );
 
     const board = cleanBoard();
-    // Place all 4 Sticky states on slots 3..6
+    // Place Sticky states on slots 3..6
     board[3] = mkCard('st-hp', 'diamond', 'green', 1, { health: 2 });
     board[4] = mkCard('st-tar', 'diamond', 'green', 2, { health: 2, tar: 1 });
-    board[5] = mkCard('st-stay', 'diamond', 'green', 3, { stay: true });
+    board[5] = mkCard('st-hp3', 'diamond', 'green', 3, { health: 3 });
     board[6] = mkCard('st-cracked', 'squiggle', 'green', 1, { wasSticky: true, tar: 2 });
     s = { ...s, board };
 
@@ -801,7 +805,6 @@ describe('3. Unified Sticky (wasSticky, stripSticky, Tar Pit, Piñata, burn/wipe
       const c = afterStrip.board[idx];
       expect(c.health).toBeUndefined();
       expect(c.tar).toBeUndefined();
-      expect(c.stay).toBe(false);
       expect(c.wasSticky).toBe(false);
       expect(isCardSticky(c)).toBe(false);
       expect(isCardCrackedSticky(c)).toBe(false);
@@ -935,7 +938,7 @@ describe('3. Unified Sticky (wasSticky, stripSticky, Tar Pit, Piñata, burn/wipe
 // ─── 4. Unified Hazards & Cleanse ────────────────────────────────────────────
 
 describe('4. Unified Hazards & Cleanse', () => {
-  it('cleanseBoard clears all enemy hazard types, emits trapDefused for bombs/snares, and preserves Fog Lantern fogFlipAt', () => {
+  it('cleanseHazardCard preserves Fog Lantern fogFlipAt, while cleanseBoard executes a clean full Board Wipe with bomb/snare defusals', () => {
     const friendlyFog = mkCard('fog-card', 'oval', 'green', 1, { isFaceDown: true, fogFlipAt: 9000, fogBonus: 8 });
     expect(isCardHazard(friendlyFog)).toBe(false);
     expect(cleanseHazardCard(friendlyFog).isFaceDown).toBe(true);
@@ -972,48 +975,28 @@ describe('4. Unified Hazards & Cleanse', () => {
     s = { ...s, board, timeBombIds: ['h-bomb'] };
     const after = placeAndMatchSet(s, [board[0], board[1], board[2]], { slots: [0, 1, 2] });
 
-    // Every enemy hazard on slots 3..10 is cleanly stripped
-    expect(after.board[3].isDud).toBe(false);
-    expect(after.board[4].hasBomb).toBe(false);
-    expect(after.board[5].locked).toBe(false);
-    expect(after.board[6].frozen).toBeUndefined();
-    expect(after.board[7].cursedUntil).toBeUndefined();
-    expect(after.board[8].thornAt).toBeUndefined();
-    expect(after.board[8].fuseAt).toBeUndefined();
-    expect(after.board[9].snare).toBeUndefined();
-    expect(after.board[10].isFaceDown).toBe(false);
+    // Full Board Wipe replaced every card on board cleanly and bumped board_wipe synergy
+    expect(after.fightMetrics.boardWipes).toBe(1);
+    expect(after.synergy.board_wipe).toBeGreaterThanOrEqual(1);
+    expect(after.board.every(c => !isCardHazard(c))).toBe(true);
     expect(after.timeBombIds).toEqual([]);
 
-    // Cleansed bomb + snare emitted `trapDefused` (2 defusals)
+    // Wiped bomb + snare emitted `trapDefused` (2 defusals)
     expect(after.trapsDefused).toBe(2);
     expect(after.events.filter(e => e.type === 'rule' && e.text === 'CleanseDefuse!').length).toBe(2);
-
-    // Friendly Fog Lantern card on slot 11 preserved UNTOUCHED!
-    const keptFog = after.board[11];
-    expect(keptFog.id).toBe('fog-card');
-    expect(keptFog.isFaceDown).toBe(true);
-    expect(keptFog.fogFlipAt).toBe(9000);
-    expect(keptFog.fogBonus).toBe(8);
-
-    // Advancing clock past fogFlipAt still awards its +8 Power!
-    const afterTick = tick(after, 9500, 500);
-    const flipped = afterTick.board.find(c => c.id === 'fog-card')!;
-    expect(flipped.isFaceDown).toBe(false);
-    expect(flipped.bonusPoints).toBeGreaterThanOrEqual(8);
   });
 });
 
 // ─── 5. Wave-1 Shield HUD ────────────────────────────────────────────────────
 
-describe('5. Wave-1 Shield HUD (waveShieldLeft > 0)', () => {
-  it('Orange Tabby starts Wave 1 with waveShieldLeft > 0 and AdventureRun passes hasShield=true + renders shield chip', () => {
+describe('5. Wave-1 Shield HUD (waveShields > 0)', () => {
+  it('Orange Tabby starts Wave 1 with waveShields > 0 and AdventureRun passes hasShield=true + renders shield chip', () => {
     const level = getLevel('1-7');
     const tabbySave = testSave({ selectedFighter: 'Orange Tabby', charms: [], armory: [] });
     const tabbyRun = createRun(level, tabbySave, { seed: 5 });
-    expect(tabbyRun.waveShieldLeft).toBe(1);
+    expect(tabbyRun.waveShields).toBe(1);
     expect(tabbyRun.stats.graces).toBe(0);
-    expect(tabbyRun.freeMistakesLeft).toBe(0);
-    expect(tabbyRun.passive.thickHideLeft).toBe(0);
+    expect(tabbyRun.shields).toBe(0);
 
     const view = render(
       React.createElement(
@@ -1036,10 +1019,10 @@ describe('5. Wave-1 Shield HUD (waveShieldLeft > 0)', () => {
     expect(view.getByTestId('run-passive-nine_lives')).toHaveTextContent(/shield/i);
     view.unmount();
 
-    // Contrast: Sly Fox starts with 0 graces, 0 freeMistakes, 0 thickHide, 0 waveShield → hasShield=false
+    // Contrast: Sly Fox starts with 0 graces, 0 shields, 0 waveShields → hasShield=false
     const foxSave = testSave({ selectedFighter: 'Sly Fox', charms: [], armory: [] });
     const foxRun = createRun(level, foxSave, { seed: 5 });
-    expect(foxRun.waveShieldLeft ?? 0).toBe(0);
+    expect(foxRun.waveShields).toBe(0);
 
     const foxView = render(
       React.createElement(

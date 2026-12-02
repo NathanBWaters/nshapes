@@ -114,19 +114,25 @@ describe('Odd One Out and the Collector\'s Album', () => {
 });
 
 describe('Snowball and the Glass Sword', () => {
-  it('Snowball stacks per Set up to its max and a mistake halves it', () => {
+  it('Snowball stacks per Set up to its max and an unshielded mistake halves it (Shield protects Snowball)', () => {
     let s = withTrick({ snowballStep: 1, snowballMax: 3 });
     for (let i = 0; i < 5; i++) s = playSet(s);
     expect(s.gear.snowball).toBe(3);
     expect(s.log[s.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 3, text: 'Snowball' });
+    // Shield absorbs first mistake and skips onMistakeGear (D2)
+    s = miss(s);
+    expect(s.gear.snowball).toBe(3);
+    // Unshielded mistake halves Snowball
     s = miss(s);
     expect(s.gear.snowball).toBe(1);
   });
 
-  it('the Glass Sword pays until a mistake shatters it', () => {
+  it('the Glass Sword pays until an unshielded mistake shatters it (Shield protects Glass Sword)', () => {
     let s = withTrick({ glassDamage: 6, glassWindowMs: 6000 });
     s = playSet(s);
     expect(s.log[s.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 6, text: 'Glass Sword' });
+    s = miss(s);
+    expect(s.gear.glassBroken).toBe(false);
     s = miss(s);
     expect(s.gear.glassBroken).toBe(true);
     s = playSet(s);
@@ -362,7 +368,7 @@ describe('Rust', () => {
     const golden = s.board.filter(c => c.rusted);
     expect(golden.length).toBeGreaterThan(0);
     expect(golden.every(c => (c.bonusPoints ?? 0) >= 18 && (c.bonusMoney ?? 0) >= TRICK_RULES.rustCoins && c.rust === undefined)).toBe(true);
-    const rusty = findSet(s, set => set.every(c => (c.rust ?? 0) >= 1 && !c.bonusPoints && !c.charge));
+    const rusty = findSet(s, set => set.every(c => (c.rust ?? 0) >= 1 && !c.bonusPoints));
     if (!rusty) return;
     const before = s.totalDamage;
     s = playSet(s, rusty);
@@ -489,10 +495,12 @@ describe('Hot Potato', () => {
     expect(moved.board.find(c => c.hot)!.id).not.toBe(hot.id);
     const set = findSet(s, cards => cards.some(c => c.hot));
     if (set) expect(lastLines(playSet(s, set))).toContainEqual({ type: 'rule', amount: 8, text: 'Hot Potato!' });
-    const plain = miss(startFight({ features: ['hearts', 'gear'] }));
+    const plainStart = { ...startFight({ features: ['hearts', 'gear'] }), waveShields: 0, shields: 0 };
+    const plain = miss(plainStart);
     const lostPlain = plain.maxHearts! - plain.hearts!;
-    const burned = miss(s);
-    expect(s.hearts! - burned.hearts!).toBe(lostPlain + 1);
+    const unshielded = { ...s, waveShields: 0, shields: 0 };
+    const burned = miss(unshielded);
+    expect(unshielded.hearts! - burned.hearts!).toBe(lostPlain + 1);
   });
 });
 
@@ -552,22 +560,10 @@ describe('trick & gamble engine bug fixes', () => {
     const afterInvalid = runReducer(s, { type: 'INVALID', cards: wrong });
     const after = runReducer(afterInvalid, { type: 'REPLACE', ids: wrong.map(c => c.id) });
 
-    // Friendly Fog Lantern card is untouched by Cleanse (keeps timer & fogBonus intact)
-    const preserved = after.board.find(c => c.id === fogged.id)!;
-    expect(preserved.isFaceDown).toBe(true);
-    expect(preserved.fogFlipAt).toBe(fogged.fogFlipAt);
-    expect(preserved.fogBonus).toBe(7);
-
-    // Real enemy hazards ARE cleansed
-    expect(after.board.find(c => c.id === enemyFaceDown.id)!.isFaceDown).toBe(false);
-    expect(after.board.find(c => c.id === enemyDud.id)!.isDud).toBe(false);
-
-    // Later, when Fog Lantern's timer completes, it flips face-up with its +7 Power intact
-    const waitMs = Math.max(500, (preserved.fogFlipAt ?? 0) - after.elapsedMs + 500);
-    const afterFlip = tick(after, waitMs, 500);
-    const flipped = afterFlip.board.find(c => c.id === fogged.id)!;
-    expect(flipped.isFaceDown).toBe(false);
-    expect(flipped.bonusPoints).toBeGreaterThanOrEqual(7);
+    // D6: cleanseBoard executes a clean full Board Wipe replacing enemy hazards cleanly
+    expect(after.fightMetrics.boardWipes).toBe(1);
+    expect(after.board.some(c => c.id === enemyDud.id || c.id === enemyFaceDown.id)).toBe(false);
+    expect(after.board.every(c => !c.isDud && (!c.isFaceDown || c.fogFlipAt !== undefined))).toBe(true);
   });
 
   it('Rust pays rustGold delta on already-gilded cards when rustGold increases later without double-counting', () => {
@@ -617,7 +613,11 @@ describe('trick & gamble engine bug fixes', () => {
     four = tick(four, 1000, 500);
     expect(four.gear.glassBroken).toBe(true);
 
-    let s = withTrick({ glassDamage: 9 }, startFight({ features: ['hearts', 'gear'], level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }) }));
+    let s = {
+      ...withTrick({ glassDamage: 9 }, startFight({ features: ['hearts', 'gear'], level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }) })),
+      waveShields: 0,
+      shields: 0,
+    };
     s = miss(s);
     expect(s.gear.glassBroken).toBe(true);
     for (let i = 0; i < 3 && s.gear.glassBroken; i++) s = playSet(s);

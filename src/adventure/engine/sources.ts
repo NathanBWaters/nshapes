@@ -6,18 +6,17 @@
  */
 import type { Weapon } from '@/types';
 import type { SynergyCounters, WeaponEvolutionRuntime } from '../types';
-import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource, WeaponTriggerKind } from '../rules/types';
+import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource } from '../rules/types';
 import type { WeaponBuilds } from '../data/weaponStats';
-import { getSkillNode } from '../data/skillTrees';
+import { getSkillNode, SKILL_NODES } from '../data/skillTrees';
 import { getWeaponEvolution } from '../data/evolutions';
 import { weaponRuleSource } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import {
-  evaluateWeaponSynergyModifiers,
-  weaponSynergyRules,
-  type SynergyEvalContext,
-} from '../data/synergy';
+import type { SynergyEvalContext } from '../data/synergy';
 import { mergeRefillBias } from './dealer';
+
+/** Canonical deterministic ordering of skill tree nodes (independent of player unlock order). */
+const SKILL_NODE_ORDER = new Map<string, number>(SKILL_NODES.map((n, i) => [n.id, i]));
 
 /**
  * Evolved-Weapon timing metadata (28-Node Redesign: ZERO universal stat-stick chassis).
@@ -107,7 +106,10 @@ export interface SourceInputs {
 /** Every live rule source with a stable key prefix. */
 export const liveSources = (s: SourceInputs): { key: string; source: RuleSource }[] => {
   const out: { key: string; source: RuleSource }[] = [];
-  for (const id of s.skillNodes) {
+  const orderedNodes = [...s.skillNodes].sort(
+    (a, b) => (SKILL_NODE_ORDER.get(a) ?? Number.MAX_SAFE_INTEGER) - (SKILL_NODE_ORDER.get(b) ?? Number.MAX_SAFE_INTEGER)
+  );
+  for (const id of orderedNodes) {
     const n = getSkillNode(id);
     if (n) out.push({ key: `node:${id}`, source: n });
   }
@@ -125,18 +127,8 @@ export const liveSources = (s: SourceInputs): { key: string; source: RuleSource 
 
   s.weapons.forEach((w, i) => {
     const baseSrc = weaponRuleSource(w);
-    const effId = effectiveWeaponIdAt(s.weapons, i);
-    const effLv = effectiveWeaponLevelAt(s.weapons, i, s.weaponBuilds);
-    const synRules: Rule[] =
-      w.id === UNDERSTUDY_ID && effId !== UNDERSTUDY_ID
-        ? [...weaponSynergyRules(UNDERSTUDY_ID), ...weaponSynergyRules(effId)]
-        : weaponSynergyRules(w.id);
-    const synMods = s.synergy
-      ? evaluateWeaponSynergyModifiers(effId, effLv, s.synergy, s.synergyCtx)
-      : undefined;
-    const hasSynMods = synMods && Object.keys(synMods).length > 0;
-    const rules = synRules.length > 0 ? [...(baseSrc.rules ?? []), ...synRules] : baseSrc.rules;
-    const modifiers = hasSynMods ? combineModifiers([baseSrc.modifiers, synMods]) : baseSrc.modifiers;
+    const rules = baseSrc.rules;
+    const modifiers = baseSrc.modifiers;
     if (rules?.length || (modifiers && Object.keys(modifiers).length > 0)) {
       out.push({
         key: `w${i}:${w.id}`,
@@ -204,6 +196,12 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
       } else if (k === 'rallyEveryN') {
         const val = v as number;
         out.rallyEveryN = out.rallyEveryN !== undefined ? Math.min(out.rallyEveryN, val) : val;
+      } else if (k === 'glassWindowMs') {
+        const val = v as number;
+        out.glassWindowMs = out.glassWindowMs !== undefined ? Math.max(out.glassWindowMs, val) : val;
+      } else if (k === 'snowballMax') {
+        const val = v as number;
+        out.snowballMax = out.snowballMax !== undefined ? Math.max(out.snowballMax, val) : val;
       } else if (k === 'shadingAutoHintIntervalMs') {
         const val = v as number;
         out.shadingAutoHintIntervalMs =
@@ -224,12 +222,6 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
           ...(out.setDamagePerScale ?? []),
           ...(v as NonNullable<Modifiers['setDamagePerScale']>),
         ];
-      } else if (k === 'weaponChanceScale') {
-        const scale = { ...(out.weaponChanceScale ?? {}) };
-        for (const [kind, f] of Object.entries(v as Record<WeaponTriggerKind, number>)) {
-          scale[kind as WeaponTriggerKind] = (scale[kind as WeaponTriggerKind] ?? 1) * f;
-        }
-        out.weaponChanceScale = scale;
       } else if (k === 'passiveTuning') {
         const t = { ...(out.passiveTuning ?? {}) };
         for (const [key, d] of Object.entries(v as Record<string, number>)) t[key] = (t[key] ?? 0) + d;

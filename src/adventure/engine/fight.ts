@@ -37,6 +37,7 @@ import type {
 } from '../rules/types';
 import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
+import { understudyRightCopies } from '../data/armory';
 import { createRng, type Rng } from './rng';
 import { allSets, countDifferentAttributes, hasAnySet, isRainbow, isSelectable } from './sets';
 import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
@@ -44,7 +45,6 @@ import { growthModifiers } from '../data/weaponGrowth';
 import {
   activeBlastShields,
   activeWipeInterceptors,
-  getWeaponEvolution,
   liveRules,
   modifiersOf,
   type KeyedRule,
@@ -60,14 +60,15 @@ import {
 export * from './cardPredicates';
 export { MIN_BOARD };
 export const MAX_BOARD = 21;
+/** Maximum persistent Overshield stacks (`d.shields`) and wave-expiring Overshield stacks (`d.waveShields`). */
+export const MAX_SHIELDS = 5;
 /** Hard cap on Board Wipes inside a single reducer action (loop safety). */
 export const MAX_WIPES_PER_ACTION = 2;
 /** Hard cap on Echo Sets inside a single reducer action (FX_BUDGET & loop safety). */
 export const MAX_ECHOES_PER_ACTION = 5;
 /** Hard cap on cards burned across synchronous Fire cascade waves inside one reducer action. */
 export const MAX_BURNS_PER_ACTION = 24;
-/** Most that luck can add to a chance, and the most the clock can be slowed (weapon growth) */
-export const LUCK_CAP_PCT = 60;
+/** Most the fight clock can be slowed (weapon growth / Chrono Shard) */
 export const CLOCK_SLOW_CAP_PCT = 50;
 export const GRID_COLS = 3;
 export const MAX_TRAPS_PER_KIND = 2;
@@ -79,21 +80,20 @@ export const TIME_HEADROOM = 15;
 // ─── Fight events ───────────────────────────────────────────────────────────
 
 export type FightEventKind =
-  | 'set' | 'manualSet' | 'echoSet' | 'rowSet'
+  | 'set' | 'manualSet' | 'echoSet'
   | 'rainbow' | 'mistake' | 'healed' | 'overheal' | 'healBlocked' | 'hurt'
-  | 'weapon' | 'weaponProc'
+  | 'shieldBlocked' | 'shieldGained' | 'nineLives'
+  | 'weapon'
   | 'fightStart' | 'waveStart'
-  | 'evolutionStart' | 'evolutionEnd' | 'evolutionEndedEarly'
-  | 'weaponEvolutionStart' | 'weaponEvolutionEnd'
+  | 'evolutionStart' | 'evolutionEnd'
   | 'trapDefused'
-  | 'bonusCardMatched' | 'holoMatched' | 'markedMatched'
+  | 'bonusCardMatched' | 'markedMatched'
   | 'parry' | 'parrySkipped'
-  | 'cardBroken' | 'stickyBroken' | 'stickyBurned'
+  | 'stickyBroken' | 'stickyBurned'
   | 'hintUsed' | 'hintGained' | 'graceUsed' | 'graceGained' | 'graceForfeited'
   | 'cardBurned' | 'linkCreated' | 'linkDestroyed' | 'trick'
-  | 'boardWipe' | 'fieldGrew' | 'fieldShrank'
-  | 'coinSpent' | 'coinsEarnedMilestone'
-  | 'shadingStarted' | 'shadingQuenched'
+  | 'boardWipe' | 'fieldGrew'
+  | 'coinsEarnedMilestone'
   | 'rally' | 'clarity' | 'glassReforged' | 'fogFlipped' | 'albumComplete' | 'laserHitHolo'
   | 'offRopeSet' | 'singleChainedMatched' | 'chestUnopenedSet' | 'comboStep'
   | 'grudgeRelease';
@@ -107,6 +107,7 @@ export interface FightEvent {
   prevCoins?: number;
   nextCoins?: number;
   noRiftRetrigger?: boolean;
+  bountyOnly?: boolean;
 }
 
 /** Non-Set evolution tracker notifications dispatched from primitives/rules without circular imports. */
@@ -119,16 +120,13 @@ export type EvoHookEvent =
   | {
       on: 'resource';
       action:
-        | 'hint_used'
         | 'hint_used_or_gained'
-        | 'grace_save'
         | 'grace_gained'
         | 'healed'
-        | 'overhealed'
         | 'hurt'
         | 'heart_lost_or_spent'
-        | 'mistake_forgiven'
-        | 'ally_evolution_started'
+        | 'shield_gained'
+        | 'shield_blocked'
         | 'any_evolution_started'
         | 'link_created'
         | 'link_destroyed'
@@ -144,16 +142,24 @@ export type EvoHookEvent =
 export interface SetContext {
   diffCount: number;
   rainbow: boolean;
-  /** Time since the previous Set (or the fight start) */
+  /** Fight-clock time since the previous Set (or the fight start) */
   sinceLastMs: number;
+  /** Real elapsed time since the previous Set (advances even while Deep Freeze is active) */
+  sinceLastRealMs: number;
   firstOfWave: boolean;
-  /** This Set's number in the fight (1 = first) */
+  /** This Set's number in the fight (1 = first, including Echoes) */
   matchNo: number;
+  /** Manual-only Set counter (1 = first manual Set; Echoes leave this unchanged) */
+  manualMatchNo: number;
+  /** Non-foe multiplier of this specific Set (isolated per manual vs Echo Set) */
+  nonFoeMult: number;
+  /** Damage fold accumulator belonging directly to this Set (manual OR Echo) */
+  fold?: SetDamageFold | null;
   /** Whether the Set used a pointed-out card (hint, auto-hint or Keen Eye) */
   hinted?: boolean;
   /** Number of Holo cards matched in this Set */
   holoInSet?: number;
-  /** Badger Grudge stacks released by this Set (for `grudgeRelease` skill nodes) */
+  /** Panda Grudge stacks released by this Set (for `grudgeRelease` skill nodes) */
   grudgeReleased?: number;
   /** True when this Set was scored by an Echo / autoSet */
   isEcho?: boolean;
@@ -205,34 +211,38 @@ export interface FightHooks {
   applyEffect?(d: Draft, eff: Effect, label?: string, ownerWeaponId?: string): boolean;
   /** End an active evolution early (1-shot finisher). */
   endEvolution?(d: Draft, weaponId?: string): boolean;
+  /** Extend active evolutions (used by untimed-level Time fallback). */
+  extendEvolutions?(d: Draft, ms: number, scope?: 'all' | 'other', ownerWeaponId?: string): boolean;
   /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
   refireLeftWeapon?(d: Draft, times: number): boolean;
 }
 
 /**
- * Active primary-Set damage fold during a synchronous `MATCH` turn.
+ * Active Set damage fold during a synchronous `MATCH` or Echo turn.
  * Synchronous Set-triggered flat damage rules fold their pre-multiplier base damage
- * straight into `BASE` (`_logSet.flatItems`) so `SUM(additions) × PRODUCT(multipliers) = TOTAL`
- * holds exactly in both combat math and HUD.
+ * straight into `BASE` so `SUM(additions) × PRODUCT(multipliers) = TOTAL` holds
+ * cleanly for both manual Sets (`isPrimary: true`) and Echo Sets (`isPrimary: false`).
  */
 export interface SetDamageFold {
-  /** Exact `SetContext` object of the primary player Set (isolates nested `autoSet`s) */
+  /** Exact `SetContext` object of this Set */
   setCtx: SetContext;
+  /** True for the primary player Set (updates `_logSet`); false for Echo Sets */
+  isPrimary: boolean;
   /** Current pre-multiplier flat base total (cards + collateral + flatItems) */
   baseFlat: number;
   /** Full Set multiplier (including enemy multiplier) */
   totalMult: number;
   /** Total unified damage applied to foeHp / totalDamage so far for this Set */
   dealtSoFar: number;
-  /** Foe HP right before the primary Set hit (for exact overkill calculation) */
+  /** Foe HP right before this Set hit (for exact overkill calculation) */
   hpBeforeSet: number;
   /** Overkill already credited on this Set strike */
   overkillCredited: number;
-  /** True while inside a nested `autoSet` so Free Sets remain separate follow-up hits */
+  /** True while inside a nested `autoSet` (primary fold guard) */
   inAutoSet: boolean;
-  /** Event sequence ID of the primary Set hit/rainbow/surge_hit event */
+  /** Event sequence ID of this Set's hit/rainbow/surge_hit event */
   primaryEventId: number;
-  /** Index in `d._lines` of the primary Set hit/rainbow/surge_hit line */
+  /** Index in `d._lines` of this Set's hit/rainbow/surge_hit line */
   primaryLineIdx: number;
 }
 
@@ -284,11 +294,11 @@ export interface Draft extends RunState {
   _lastDestroyedLinkSlots: number[];
   _lastEventSlots: number[];
   _lastTriggerSlot: number | null;
+  _lastLaserAxis: 'row' | 'col' | null;
   _oldMagnetSlot: number | null;
   _newMagnetSlot: number | null;
-  /** Deferred unparried foe strike so `parrySkipped` rules (`dodgeFoeStrike`) can absorb it BEFORE `hurt` */
+  /** Deferred unparried foe strike so `parrySkipped` rules can grant wave Shield BEFORE `hurt` */
   _pendingStrikeSpec: ParrySpec | null;
-  _pendingStrikeDodged: boolean;
   /** Suppress re-triggering Temporal Rift when adding time from Déjà Vu Trio */
   _noRiftRetrigger: boolean;
   /** Tricks that paid out during the current synchronous player Set turn */
@@ -348,7 +358,6 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   ...(s.destroyedLinksHistory ? { destroyedLinksHistory: [...s.destroyedLinksHistory] } : {}),
   weaponEvolutions: s.weaponEvolutions.map(e => ({
     ...e,
-    ...(e.windowTimes ? { windowTimes: [...e.windowTimes] } : {}),
     ...(e.seenCycleValues ? { seenCycleValues: [...e.seenCycleValues] } : {}),
   })),
   fightMetrics: {
@@ -402,10 +411,10 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _lastDestroyedLinkSlots: [],
   _lastEventSlots: [],
   _lastTriggerSlot: null,
+  _lastLaserAxis: null,
   _oldMagnetSlot: null,
   _newMagnetSlot: null,
   _pendingStrikeSpec: null,
-  _pendingStrikeDodged: false,
   _noRiftRetrigger: false,
   _turnTricksPaid: new Set(),
   _hooks: hooks,
@@ -420,8 +429,8 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
     _wipesThisAction, _echoesThisAction, _echoDepth, _turnRuleFirings, _turnWeaponsTriggered,
     _lastAreaSlots, _lastGrownSlots, _lastBurnedSlots, _lastHitSlots, _lastDrainedHoloSlots,
-    _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _oldMagnetSlot, _newMagnetSlot,
-    _pendingStrikeSpec, _pendingStrikeDodged, _noRiftRetrigger,
+    _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
+    _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
     _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, ...rest
   } = d;
@@ -487,7 +496,7 @@ export const enqueue = (
   on: FightEventKind,
   kind?: WeaponTriggerKind,
   trick?: TrickKind,
-  extra?: { perfect?: boolean; weaponId?: string; prevCoins?: number; nextCoins?: number; noRiftRetrigger?: boolean }
+  extra?: { perfect?: boolean; weaponId?: string; prevCoins?: number; nextCoins?: number; noRiftRetrigger?: boolean; bountyOnly?: boolean }
 ) => {
   const ev: FightEvent = {
     on,
@@ -498,6 +507,7 @@ export const enqueue = (
     ...(extra?.prevCoins !== undefined ? { prevCoins: extra.prevCoins } : {}),
     ...(extra?.nextCoins !== undefined ? { nextCoins: extra.nextCoins } : {}),
     ...(extra?.noRiftRetrigger ? { noRiftRetrigger: true } : {}),
+    ...(extra?.bountyOnly ? { bountyOnly: true } : {}),
   };
   d._queue.push({ ev, chain: d._chain, setCtx: d._setCtx });
   growthHook?.(d, ev);
@@ -510,10 +520,11 @@ export const enqueue = (
   } else if (on === 'hurt') {
     notifyEvoEvent(d, { on: 'resource', action: 'hurt' });
     notifyEvoEvent(d, { on: 'resource', action: 'heart_lost_or_spent' });
-  } else if (on === 'hintUsed') {
-    notifyEvoEvent(d, { on: 'resource', action: 'hint_used' });
-    notifyEvoEvent(d, { on: 'resource', action: 'hint_used_or_gained' });
-  } else if (on === 'hintGained') {
+  } else if (on === 'shieldGained') {
+    notifyEvoEvent(d, { on: 'resource', action: 'shield_gained' });
+  } else if (on === 'shieldBlocked') {
+    notifyEvoEvent(d, { on: 'resource', action: 'shield_blocked' });
+  } else if (on === 'hintUsed' || on === 'hintGained') {
     notifyEvoEvent(d, { on: 'resource', action: 'hint_used_or_gained' });
   } else if (on === 'graceGained') {
     notifyEvoEvent(d, { on: 'resource', action: 'grace_gained' });
@@ -589,9 +600,6 @@ export const syncLiveSynergy = (d: Draft) => {
   }
   if (d.board.length < d.fightMetrics.minBoardSize) {
     d.fightMetrics.minBoardSize = d.board.length;
-  }
-  if (d.minBoardSizeReached === undefined || d.board.length < d.minBoardSizeReached) {
-    d.minBoardSizeReached = d.board.length;
   }
   setSynergy(d, 'streaks', d.cleanStreak + Math.max(0, d.combo - 1));
   const replacing = d.replacing.length > 0 ? new Set(d.replacing) : null;
@@ -685,14 +693,9 @@ export const activeEnemyCounters = (
 
 /** Re-apply live enemy weapon counters (e.g. Kraken's Tentacle Lock) without rebuilding rules/modifiers. */
 export const syncEnemyCounters = (d: Draft) => {
-  const m = mods(d);
-  const scale = m.weaponChanceScale ?? {};
-  // Luck (Second Chance's growth & Synergy hooks) lifts every weapon chance
-  const luck = 1 + Math.min(LUCK_CAP_PCT, m.luckPct ?? 0) / 100;
   const uncountered: PlayerStats = { ...d.stats };
-  for (const [kind, key] of Object.entries(CHANCE_STATS) as [WeaponTriggerKind, keyof PlayerStats][]) {
-    const base = d.baseChances[key] ?? 0;
-    (uncountered as unknown as Record<string, number>)[key] = Math.round(base * (scale[kind] ?? 1) * luck);
+  for (const key of Object.values(CHANCE_STATS)) {
+    (uncountered as unknown as Record<string, number>)[key] = Math.round(d.baseChances[key] ?? 0);
   }
   // Wire enemy weapon counters (Wet Crab, Kraken's Grasp, Goblin Saboteur, Polar Guardian, etc.)
   const effective = applyEnemyStatModifiers(uncountered, d.foe);
@@ -761,6 +764,7 @@ const dealTricks = (d: Draft, card: Card): Card => {
     return {
       ...card,
       isWild: true,
+      holo: true,
       ...(m.wildsArriveSticky ? { health: Math.max(card.health ?? 1, 2) } : {}),
     };
   }
@@ -901,7 +905,17 @@ export const effectiveBanishedColors = (d: Draft): Color[] => {
   return [...out];
 };
 
-const resolveActiveRefillBias = (d: Draft, opts?: RefillOptions): { bias: RefillBiasSpec | null; consumeQueued: boolean } => {
+const resolveActiveRefillBias = (
+  d: Draft,
+  indices: readonly number[],
+  linkedSlotSet: ReadonlySet<number>,
+  opts?: RefillOptions
+): {
+  bias: RefillBiasSpec | null;
+  targetedBias: RefillBiasSpec | null;
+  targetedPositions: Set<number>;
+  consumeQueued: boolean;
+} => {
   const m = mods(d);
   const scope = opts?.scope ?? 'general';
   let bias: RefillBiasSpec | null = m.refillBias ? { ...m.refillBias } : null;
@@ -919,16 +933,37 @@ const resolveActiveRefillBias = (d: Draft, opts?: RefillOptions): { bias: Refill
   }
 
   let consumeQueued = false;
+  let targetedBias: RefillBiasSpec | null = null;
+  const targetedPositions = new Set<number>();
   const q = d.refillBias;
   if (q) {
-    const matches =
-      q.scope === 'next_refill' ||
-      q.scope === 'evolution' ||
-      (q.scope === 'matched_slots' && (scope === 'matched_slots' || scope === 'general')) ||
-      q.scope === scope;
-    if (matches) {
-      bias = mergeRefillBias(bias, q.bias);
-      if (q.scope !== 'evolution') consumeQueued = true;
+    if (q.scope === 'reused_slots') {
+      const reused = new Set<number>(d._lastReusedSlots ?? []);
+      indices.forEach((slot, pos) => {
+        if (reused.has(slot)) targetedPositions.add(pos);
+      });
+      if (targetedPositions.size > 0) {
+        targetedBias = q.bias;
+        consumeQueued = true;
+      }
+    } else if (q.scope === 'linked_slots') {
+      const destroyedLinks = new Set<number>(d._lastDestroyedLinkSlots ?? []);
+      indices.forEach((slot, pos) => {
+        if (linkedSlotSet.has(slot) || destroyedLinks.has(slot)) targetedPositions.add(pos);
+      });
+      if (targetedPositions.size > 0) {
+        targetedBias = q.bias;
+        consumeQueued = true;
+      }
+    } else {
+      const matches =
+        q.scope === 'next_refill' ||
+        (q.scope === 'matched_slots' && (scope === 'matched_slots' || scope === 'general')) ||
+        q.scope === scope;
+      if (matches) {
+        bias = mergeRefillBias(bias, q.bias);
+        consumeQueued = true;
+      }
     }
   }
 
@@ -936,7 +971,7 @@ const resolveActiveRefillBias = (d: Draft, opts?: RefillOptions): { bias: Refill
     bias = mergeRefillBias(bias, opts.extraBias);
   }
 
-  return { bias, consumeQueued };
+  return { bias, targetedBias, targetedPositions, consumeQueued };
 };
 
 const attrValue = (c: Card, attr: AttributeName): string | number =>
@@ -1321,18 +1356,31 @@ const ensureParryCounterOnRefill = (
  */
 export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
   if (indices.length === 0) return;
-  const { bias, consumeQueued } = resolveActiveRefillBias(d, opts);
   const m = mods(d);
   const linkedSlotSet = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
-  const matchedNumber = d._setCtx?.numberValue ?? null;
+  const { bias, targetedBias, targetedPositions, consumeQueued } = resolveActiveRefillBias(d, indices, linkedSlotSet, opts);
+  const matchedNumber = d._setCtx?.numberValue ?? d._lastMatchedNumber ?? null;
 
   let candidate: Card[] = d.board;
   for (let attempt = 0; attempt < 12; attempt++) {
     const picks = attempt === 0 && deckCopies(d.level) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes, bias) : null;
     const rawDrawn = picks ? takeFromDeck(d, picks).map(base => dress(d, base, opts)) : indices.map(() => drawCard(d, opts));
-    const sculpted = bias
+    let sculpted = bias
       ? sculptRefillCards(rawDrawn, bias, { matchedNumber, attributes: d.attributes, rng: () => d._rng.next() })
       : rawDrawn;
+    if (targetedBias && targetedPositions.size > 0) {
+      const posList = [...targetedPositions];
+      const subCards = posList.map(p => sculpted[p]);
+      const sculptedSub = sculptRefillCards(subCards, targetedBias, {
+        matchedNumber,
+        attributes: d.attributes,
+        rng: () => d._rng.next(),
+      });
+      sculpted = [...sculpted];
+      posList.forEach((p, idx) => {
+        sculpted[p] = sculptedSub[idx];
+      });
+    }
     candidate = [...d.board];
     indices.forEach((idx, i) => {
       let c = sculpted[i];
@@ -1437,11 +1485,16 @@ export const dealDamage = (d: Draft, amount: number): number => {
 
 /**
  * Fold a synchronous Set-triggered flat damage bonus (`rawBase` BEFORE multipliers)
- * directly into the active primary Set's `BASE` bucket, applying only the exact
- * incremental damage delta so `Math.round(newBaseFlat * totalMult)` is exact.
+ * directly into the active Set's `BASE` bucket (primary manual Set OR Echo Set),
+ * applying only the exact incremental damage delta so `Math.round(newBaseFlat * totalMult)` is exact.
  */
-export const foldSetRuleDamage = (d: Draft, rawBase: number, item: FoldedRuleItem): number => {
-  const fold = d._setFold;
+export const foldSetRuleDamage = (
+  d: Draft,
+  rawBase: number,
+  item: FoldedRuleItem,
+  targetFold?: SetDamageFold | null
+): number => {
+  const fold = targetFold ?? d._setCtx?.fold ?? d._setFold;
   if (!fold || rawBase <= 0) return 0;
   const nextBaseFlat = fold.baseFlat + rawBase;
   const nextTotal = Math.max(0, Math.round(nextBaseFlat * fold.totalMult));
@@ -1473,7 +1526,7 @@ export const foldSetRuleDamage = (d: Draft, rawBase: number, item: FoldedRuleIte
   const primaryLine = d._lines[fold.primaryLineIdx];
   if (primaryLine) primaryLine.amount = nextTotal;
 
-  if (d._logSet) {
+  if (fold.isPrimary && d._logSet) {
     const flatItems = d._logSet.flatItems ? [...d._logSet.flatItems] : [];
     const rounded = Math.round(rawBase * 10) / 10;
     flatItems.push({
@@ -1502,6 +1555,15 @@ export const addCoins = (d: Draft, base: number) => {
   bumpSynergy(d, 'coins', amount);
   emit(d, 'coins', amount);
   enqueue(d, 'coinsEarnedMilestone', undefined, undefined, { prevCoins: prevEarned, nextCoins: nextEarned });
+  if (d.features.has('hints')) {
+    for (const bw of rollBridges(d, 'onCoinGain')) {
+      if (bw.bridgeEffect?.effect === 'gainHint') {
+        addHints(d, bw.bridgeEffect.amount ?? 1);
+        d.roundStats.weaponEffectsTriggered.add('hint');
+        enqueue(d, 'weapon', 'hint');
+      }
+    }
+  }
 };
 
 /** Cap overheal-sourced `healed` events per action so full-HP heal→destroy loops can't snowball unboundedly. */
@@ -1536,37 +1598,130 @@ export const heal = (d: Draft, rawAmount: number | 'full'): boolean => {
     enqueue(d, 'healed');
     enqueue(d, 'overheal');
     notifyEvoEvent(d, { on: 'resource', action: 'healed' });
-    notifyEvoEvent(d, { on: 'resource', action: 'overhealed' });
     return true;
   }
   return false;
 };
 
+/** Effective weapons for bridge rolling (includes Understudy right-neighbor copy under Tight Stage). */
+const bridgeWeaponsOf = (d: Draft): readonly Weapon[] => {
+  if (mods(d).understudyCopyBothWhenCompact && d.board.length < 12) {
+    const extras = understudyRightCopies(d.weapons, d.weaponBuilds);
+    if (extras.length > 0) return [...d.weapons, ...extras];
+  }
+  return d.weapons;
+};
+
 export const rollBridges = (d: Draft, trigger: BridgeTriggerType): Weapon[] => {
   const hintBonus = trigger === 'onCoinGain' ? (d.fightScaling?.hintBridgeChanceBonus ?? 0) : 0;
-  return d.weapons.filter(w => {
+  return bridgeWeaponsOf(d).filter(w => {
     if (w.specialEffect !== 'bridge' || w.bridgeEffect?.trigger !== trigger) return false;
     const chance = w.bridgeEffect.chance + (w.bridgeEffect.effect === 'gainHint' ? hintBonus : 0);
     return d._rng.next() * 100 < chance;
   });
 };
 
-export const hurt = (d: Draft, amount: number, opts?: { bypassWaveShield?: boolean }) => {
-  if (d.hearts === null || amount <= 0) return;
-  if (!opts?.bypassWaveShield && (d.waveShieldLeft ?? 0) > 0) {
-    d.waveShieldLeft = Math.max(0, (d.waveShieldLeft ?? 0) - 1);
-    emit(d, 'free_mistake', d.waveShieldLeft);
-    return;
+// ─── Unified Overshield (D2) & Panda Grudge (D9) ────────────────────────────
+
+export const totalShields = (d: Pick<RunState, 'shields' | 'waveShields'>): number =>
+  Math.max(0, d.shields ?? 0) + Math.max(0, d.waveShields ?? 0);
+
+/** Panda Grudge: build 1 Grudge stack on any actual Heart loss OR Shield-blocked hit (up to `grudge.max`). */
+export const chargeGrudge = (d: Draft) => {
+  if (!hasPassive(d, 'grudge')) return;
+  const max = Math.max(1, tuning(d, 'grudge.max'));
+  if (d.passive.grudge < max) {
+    d.passive.grudge += 1;
+    emit(d, 'grudge', d.passive.grudge);
   }
-  d.hearts = Math.max(0, d.hearts - amount);
-  d.roundStats.damageReceived += amount;
-  d.fightMetrics.heartsLost += amount;
-  emit(d, 'hurt', amount);
+};
+
+/** Grant persistent (`fight`, capped at MAX_SHIELDS = 5) or wave-expiring (`wave`) Overshield(s). */
+export const addShields = (d: Draft, amount: number, scope: 'fight' | 'wave' = 'fight'): number => {
+  const count = Math.round(amount);
+  if (count <= 0) return 0;
+  let added = 0;
+  if (scope === 'wave') {
+    const cur = Math.max(0, d.waveShields ?? 0);
+    const next = Math.min(MAX_SHIELDS, cur + count);
+    added = next - cur;
+    d.waveShields = next;
+  } else {
+    const cur = Math.max(0, d.shields ?? 0);
+    const next = Math.min(MAX_SHIELDS, cur + count);
+    added = next - cur;
+    d.shields = next;
+  }
+  if (added <= 0) return 0;
+  bumpSynergy(d, 'shields', added);
+  emit(d, 'shield_gained', added);
+  for (let k = 0; k < added; k++) enqueue(d, 'shieldGained');
+  return added;
+};
+
+/** Spend/shatter `amount` Overshields voluntarily (`forfeitShield` anti-Shield tradeoff). Consumes `waveShields` first. */
+export const forfeitShields = (d: Draft, amount: number): number => {
+  let need = Math.round(amount);
+  if (need <= 0) return 0;
+  let taken = 0;
+  if ((d.waveShields ?? 0) > 0 && need > 0) {
+    const useWave = Math.min(d.waveShields, need);
+    d.waveShields -= useWave;
+    need -= useWave;
+    taken += useWave;
+  }
+  if ((d.shields ?? 0) > 0 && need > 0) {
+    const usePerm = Math.min(d.shields, need);
+    d.shields -= usePerm;
+    need -= usePerm;
+    taken += usePerm;
+  }
+  if (taken > 0) {
+    emit(d, 'shield_blocked', totalShields(d), 'Shield Spent!');
+  }
+  return taken;
+};
+
+/** Absorb 1 incoming heart loss with an Overshield (`waveShields` BEFORE persistent `shields`). */
+export const consumeShieldHit = (d: Draft): boolean => {
+  if ((d.waveShields ?? 0) > 0) {
+    d.waveShields -= 1;
+  } else if ((d.shields ?? 0) > 0) {
+    d.shields -= 1;
+  } else {
+    return false;
+  }
+  bumpSynergy(d, 'shields', 1);
+  emit(d, 'shield_blocked', totalShields(d));
+  enqueue(d, 'shieldBlocked');
+  chargeGrudge(d);
+  return true;
+};
+
+export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }) => {
+  if (d.hearts === null || amount <= 0) return;
+  let remaining = amount;
+  if (!opts?.bypassShield) {
+    while (remaining > 0 && totalShields(d) > 0) {
+      consumeShieldHit(d);
+      remaining -= 1;
+    }
+  }
+  if (remaining <= 0) return;
+  const prevHearts = d.hearts;
+  d.hearts = Math.max(0, d.hearts - remaining);
+  const lost = Math.max(0, prevHearts - d.hearts);
+  d.roundStats.damageReceived += remaining;
+  d.fightMetrics.heartsLost += remaining;
+  emit(d, 'hurt', remaining);
   enqueue(d, 'hurt');
+  for (let k = 0; k < Math.max(1, lost); k++) chargeGrudge(d);
   if (d.hearts === 0 && d.passive.nineLivesLeft > 0) {
     d.passive.nineLivesLeft -= 1;
     d.hearts = 1;
+    bumpSynergy(d, 'vitality', 1);
     emit(d, 'nine_lives', d.passive.nineLivesLeft);
+    enqueue(d, 'nineLives');
   }
   if (d.hearts === 1) signalGrowth(d, { on: 'feat', name: 'lastHeart' });
   if (d.hearts > 0) {
@@ -1579,9 +1734,53 @@ export const hurt = (d: Draft, amount: number, opts?: { bypassWaveShield?: boole
   }
 };
 
-/** Add seconds to the clock (timed fights only), up to `timeCap` and what is left in the fight's `timeBank`. */
-export const addTime = (d: Draft, seconds: number, cap: number | null = d.timeCap): number => {
-  if (d.timeLeft === null || seconds === 0) return 0;
+/**
+ * Add seconds to the clock (timed fights up to `timeCap` & `timeBank`), OR on untimed
+ * move-limited fights (`d.timeLeft === null`) convert time gained into active evolution
+ * extension (`+sec * 500ms`) + bonus base damage (`+round(sec * 2)`). Always bumps `synergy.time`
+ * and rolls Temporal Rift (`onTimeGain`) canonically unless `noRiftRetrigger` is set.
+ */
+export const addTime = (
+  d: Draft,
+  seconds: number,
+  capOrOpts?: number | null | { cap?: number | null; noRiftRetrigger?: boolean }
+): number => {
+  if (seconds === 0) return 0;
+  const isObj = typeof capOrOpts === 'object' && capOrOpts !== null;
+  const cap = isObj ? (capOrOpts.cap !== undefined ? capOrOpts.cap : d.timeCap) : (capOrOpts !== undefined ? capOrOpts : d.timeCap);
+  const noRift = Boolean((isObj && capOrOpts.noRiftRetrigger) || d._noRiftRetrigger || d._setCtx?.noRiftRetrigger);
+
+  const rollTemporalRift = () => {
+    if (noRift || d.status !== 'playing' || d._echoDepth >= 2) return;
+    for (const bw of rollBridges(d, 'onTimeGain')) {
+      if (bw.bridgeEffect?.effect === 'triggerEcho') {
+        d._hooks.autoSet(d, {
+          source: 'weapon:temporal-rift',
+          priority: mods(d).echoPriority,
+          noRiftRetrigger: true,
+        });
+      }
+    }
+  };
+
+  if (d.timeLeft === null) {
+    if (seconds <= 0) return 0;
+    const extMs = Math.round(seconds * 500);
+    const dmgBonus = Math.round(seconds * 2);
+    bumpSynergy(d, 'time', Math.max(1, Math.round(seconds)));
+    if (extMs > 0) d._hooks.extendEvolutions?.(d, extMs, 'all');
+    if (dmgBonus > 0) {
+      if (d._setCtx?.fold) {
+        foldSetRuleDamage(d, dmgBonus, { label: 'Time Surge', note: 'untimed Time conversion' }, d._setCtx.fold);
+      } else {
+        d.nextSetBonusDamage = (d.nextSetBonusDamage ?? 0) + dmgBonus;
+      }
+    }
+    emit(d, 'time_gain', Math.round(seconds * 10) / 10, 'Time Surge');
+    rollTemporalRift();
+    return seconds;
+  }
+
   const before = d.timeLeft;
   const banked = typeof d.timeBank === 'number';
   const allowed = seconds > 0 && banked ? Math.min(seconds, d.timeBank!) : seconds;
@@ -1590,7 +1789,11 @@ export const addTime = (d: Draft, seconds: number, cap: number | null = d.timeCa
   if (gained > 0) {
     if (banked) d.timeBank = Math.max(0, d.timeBank! - gained);
     d.fightMetrics.timeGainedSec = Math.round((d.fightMetrics.timeGainedSec + gained) * 10) / 10;
+    bumpSynergy(d, 'time', Math.max(1, Math.round(gained)));
     emit(d, 'time_gain', Math.round(gained * 10) / 10);
+    rollTemporalRift();
+  } else if (seconds < 0 && d.timeLeft < before) {
+    bumpSynergy(d, 'time', Math.max(1, Math.round(before - d.timeLeft)));
   }
   return Math.max(0, gained);
 };
@@ -1606,10 +1809,52 @@ export const addHints = (d: Draft, n: number) => {
 
 export const addGraces = (d: Draft, n: number) => {
   if (!d.features.has('graces') || n <= 0) return;
-  const graces = d.stats.graces + n;
+  const added = Math.round(n);
+  if (added <= 0) return;
+  const graces = d.stats.graces + added;
   d.stats = { ...d.stats, graces, maxGraces: Math.max(d.stats.maxGraces, graces) };
-  bumpSynergy(d, 'graces', n);
-  enqueue(d, 'graceGained');
+  bumpSynergy(d, 'graces', added);
+  for (let k = 0; k < added; k++) enqueue(d, 'graceGained');
+};
+
+/**
+ * Shared Fog Lantern lift helper (`tickGear`, `advanceTricks`, `redeal`, `smoke-bomb`):
+ * reveals face-down Fog cards while preserving `fogBonus`, `fogHolo`, and `fogFlipBlue`,
+ * records `_lastEventSlots`, bumps `hazards`, and emits `fogFlipped` unless `silent`.
+ */
+export const liftFogSlots = (
+  d: Draft,
+  rawSlots: readonly number[],
+  opts?: { silent?: boolean }
+): number[] => {
+  const slots = [...new Set(rawSlots)].filter(i => i >= 0 && i < d.board.length && d.board[i]?.isFaceDown);
+  if (slots.length === 0) return [];
+  const m = mods(d);
+  for (const slot of slots) {
+    const cardId = d.board[slot]?.id;
+    if (cardId) d.ruleState[`__fogFlipped:${cardId}`] = { times: [d.elapsedMs] };
+  }
+  updateCards(d, slots, c => {
+    const { fogFlipAt: _at, fogBonus, ...rest } = c;
+    const bonus = Math.round(fogBonus ?? 0);
+    return {
+      ...rest,
+      isFaceDown: false,
+      ...(bonus > 0 ? { bonusPoints: (rest.bonusPoints ?? 0) + bonus } : {}),
+      ...(m.fogHolo ? { holo: true } : {}),
+      ...(m.fogFlipBlue ? { color: 'green' as const } : {}),
+    };
+  });
+  d._lastEventSlots = slots;
+  d._lastTriggerSlot = slots[0];
+  bumpSynergy(d, 'hazards', slots.length);
+  if (m.fogHolo) syncLiveSynergy(d);
+  if (!opts?.silent) {
+    emit(d, 'rule', slots.length, 'The fog lifts', { slots });
+    enqueue(d, 'trick', undefined, 'fog');
+    enqueue(d, 'fogFlipped');
+  }
+  return slots;
 };
 
 /** Place Synergy `marked: true` targets on `count` selectable board cards (preferring unmarked cards first). */
@@ -1748,26 +1993,37 @@ export const destroyCards = (
   d: Draft,
   indices: number[],
   kind: DestroyKind,
-  opts?: { bonusDamage?: number }
+  opts?: { bonusDamage?: number; laserAxis?: 'row' | 'col' }
 ): number => {
   const m = mods(d);
   let targets = [...new Set(indices)].filter(i => touchable(d, i));
   if (targets.length === 0) return 0;
   d._lastAreaSlots = targets;
   d._lastHitSlots = targets;
+  if (kind === 'laser') {
+    if (opts?.laserAxis) {
+      d._lastLaserAxis = opts.laserAxis;
+    } else if (targets.length >= 2) {
+      const sameRow = targets.every(i => Math.floor(i / GRID_COLS) === Math.floor(targets[0] / GRID_COLS));
+      const sameCol = targets.every(i => i % GRID_COLS === targets[0] % GRID_COLS);
+      d._lastLaserAxis = sameCol && !sameRow ? 'col' : 'row';
+    } else {
+      d._lastLaserAxis = 'row';
+    }
+  }
 
-  // Prismatic Ray — Dull the Beam: lasers mark + empower crossed cards instead of destroying them
+  // Prismatic Ray — Dull the Beam: lasers mark + empower crossed cards (canonical bonusPoints) instead of destroying them
   if (kind === 'laser' && m.dullLasers) {
-    const chargeAdd = m.dullLasers.cardPowerBonus;
+    const powerAdd = m.dullLasers.cardPowerBonus;
     updateCards(d, targets, c => ({
       ...c,
       ...(m.dullLasers!.markCards ? { marked: true } : {}),
-      ...(chargeAdd > 0 ? { charge: (c.charge ?? 0) + chargeAdd } : {}),
+      ...(powerAdd > 0 ? { bonusPoints: (c.bonusPoints ?? 0) + powerAdd } : {}),
     }));
     d.roundStats.weaponEffectsTriggered.add('laser');
     d.fightMetrics.lasers += 1;
     if (m.dullLasers.markCards) bumpSynergy(d, 'marks', targets.length);
-    if (chargeAdd > 0) bumpSynergy(d, 'board_power', chargeAdd * targets.length);
+    if (powerAdd > 0) bumpSynergy(d, 'board_power', powerAdd * targets.length);
     emit(d, 'laser', 0, String(targets.length), { slots: targets, cards: targets.map(() => null) });
     return targets.length;
   }
@@ -1888,30 +2144,19 @@ export const destroyCards = (
   const armored = targets.filter(i => isCardSticky(d.board[i]));
   const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
   updateCards(d, armored, c => {
-    if ((c.health ?? 1) > 1) {
-      const nextHp = (c.health ?? 1) - 1;
-      if (nextHp <= 1) {
-        return {
-          ...c,
-          health: undefined,
-          wasSticky: true,
-          ...(c.tar === 1 ? { tar: 2 as const } : {}),
-          ...(c.stay ? { stay: false } : {}),
-          ...(snowHoloCrack ? { holo: true } : {}),
-        };
-      }
+    const nextHp = (c.health ?? 1) - 1;
+    if (nextHp <= 1) {
       return {
         ...c,
-        health: nextHp,
-        ...(c.stay ? { stay: false } : {}),
+        health: undefined,
+        wasSticky: true,
+        ...(c.tar === 1 ? { tar: 2 as const } : {}),
+        ...(snowHoloCrack ? { holo: true } : {}),
       };
     }
     return {
       ...c,
-      stay: false,
-      wasSticky: true,
-      ...(c.tar === 1 ? { tar: 2 as const } : {}),
-      ...(snowHoloCrack ? { holo: true } : {}),
+      health: nextHp,
     };
   });
   const destroyed = targets.filter(i => !armored.includes(i));
@@ -1964,17 +2209,16 @@ export const destroyCards = (
     slots: [...gone, ...armored],
     cards: [...gone.map(i => d.board[i] ?? null), ...armored.map(() => null)],
   });
-  let brokenCount = 0;
-  let stickyBrokenCount = 0;
+  const paidPinatas = new Set(d.paidPinataIds ?? []);
+  const stickyBrokenEvents: boolean[] = [];
   for (const i of gone) {
     const c = d.board[i];
     if (!c) continue;
     const cracked = isCardCrackedSticky(c);
-    const hasBounty = (c.bounty ?? 0) > 0;
+    const hasBounty = (c.bounty ?? 0) > 0 && !paidPinatas.has(c.id);
     if (cracked) {
       d.roundStats.tripleCardsCleared += 1;
-      brokenCount += 1;
-      stickyBrokenCount += 1;
+      stickyBrokenEvents.push(hasBounty);
       d._lastTriggerSlot = i;
       if (c.isWild && m.wildsArriveSticky) {
         addCoins(d, m.wildsArriveSticky.crackCoins);
@@ -1983,7 +2227,7 @@ export const destroyCards = (
     if (hasBounty) {
       if (!cracked) {
         d.roundStats.tripleCardsCleared += 1;
-        brokenCount += 1;
+        stickyBrokenEvents.push(true);
         d._lastTriggerSlot = i;
       }
       d.fightMetrics.pinatasBroken += 1;
@@ -1991,10 +2235,13 @@ export const destroyCards = (
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
     }
   }
+  if (linked.length > 0) {
+    d._lastDestroyedLinkSlots = [...new Set(triggeredLinkSlots)];
+  }
   // Recycle destroyed slots BEFORE addCoins / bumpSynergy can trigger re-entrant evolution openingEffects
   if (gone.length) {
     recycle(d, gone, {
-      scope: linked.length > 0 && destroyed.length === 0 ? 'linked_slots' : 'general',
+      scope: linked.length > 0 ? 'linked_slots' : 'general',
       extraBias: extraRicochetBias,
     });
   }
@@ -2007,20 +2254,28 @@ export const destroyCards = (
     bumpSynergy(d, 'destruction', gone.length);
   }
   if (linked.length > 0) {
-    d._lastDestroyedLinkSlots = [...new Set(triggeredLinkSlots)];
     d.fightMetrics.linksDestroyed += linked.length;
     bumpSynergy(d, 'links', linked.length);
   }
-  if (stickyBrokenCount > 0) {
-    d.fightMetrics.stickyBroken += stickyBrokenCount;
-    bumpSynergy(d, 'sticky', stickyBrokenCount);
-    for (let k = 0; k < stickyBrokenCount; k++) enqueue(d, 'stickyBroken');
+  if (stickyBrokenEvents.length > 0) {
+    d.fightMetrics.stickyBroken += stickyBrokenEvents.length;
+    bumpSynergy(d, 'sticky', stickyBrokenEvents.length);
+    for (const hasBounty of stickyBrokenEvents) {
+      enqueue(d, 'stickyBroken', undefined, undefined, hasBounty ? { bountyOnly: true } : undefined);
+    }
   }
-  for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
   if (laserHoloSlots.length > 0) {
     d._lastTriggerSlot = laserHoloSlots[0];
     d._lastDrainedHoloSlots = laserHoloSlots;
     enqueue(d, 'laserHitHolo');
+  }
+  if (kind === 'explosion' && gone.length > 0 && d.features.has('graces')) {
+    for (const bw of rollBridges(d, 'onExplosion')) {
+      if (bw.bridgeEffect?.effect === 'gainGrace') {
+        addGraces(d, bw.bridgeEffect.amount ?? 1);
+        enqueue(d, 'weapon', 'grace');
+      }
+    }
   }
   for (let k = 0; k < gone.length; k++) {
     for (const bw of rollBridges(d, 'onDestruction')) {
@@ -2033,6 +2288,49 @@ export const destroyCards = (
   return gone.length;
 };
 
+/**
+ * Shared Fire ignition gateway used by BOTH `igniteCards` and base `Flint Spark` (`run.ts`).
+ * Honors `suppressFire` AND armed `quenchFires` (`__quenchNextFire` + `pendingQuenchEffects`).
+ */
+export const igniteCardSlots = (
+  d: Draft,
+  rawSlots: readonly number[],
+  burnMult: number = d._setMultiplier
+): number => {
+  // Flint Spark Steam Quench: suppress all Fire ignitions while active
+  if (mods(d).suppressFire) return 0;
+
+  // Time Drop Patient Dew / armed quenchFires: cancel the next Fire ignition cleanly for its composable payoff
+  if (d.ruleState.__quenchNextFire?.fired) {
+    d.ruleState.__quenchNextFire = { ...d.ruleState.__quenchNextFire, fired: false };
+    const queued = d.pendingQuenchEffects;
+    d.pendingQuenchEffects = undefined;
+    if (queued && queued.length > 0 && d._hooks.applyEffect) {
+      for (const eff of queued) d._hooks.applyEffect(d, eff, 'Steam Quench');
+    } else {
+      const bonus = d.ruleState.__quenchNextFire.matchCount ?? 0;
+      if (bonus > 0) {
+        const dealt = dealDamage(d, bonus * d._setMultiplier * foeMultiplier(d));
+        if (dealt > 0) emit(d, 'hit', dealt, 'Steam Quench');
+      }
+    }
+    return 0;
+  }
+
+  const chosen = [...new Set(rawSlots)].filter(i => touchable(d, i) && !d.board[i]?.onFire);
+  if (chosen.length === 0) return 0;
+  d.roundStats.weaponEffectsTriggered.add('fire');
+  const stamp = d.elapsedMs + 1;
+  if (burnMult !== 1) {
+    const nextMults = { ...(d.burnMults ?? {}) };
+    for (const i of chosen) nextMults[d.board[i].id] = burnMult;
+    d.burnMults = nextMults;
+  }
+  updateCards(d, chosen, c => ({ ...c, onFire: true, fireStartTime: stamp }));
+  emit(d, 'fire', chosen.length, undefined, { slots: chosen });
+  return chosen.length;
+};
+
 /** Set cards on fire. Resolved synchronously inside `drain` before the action returns. */
 export const igniteCards = (
   d: Draft,
@@ -2040,18 +2338,9 @@ export const igniteCards = (
   burnMult: number = d._setMultiplier,
   target: 'random' | 'neighbors' | 'row' = 'random'
 ): number => {
-  // Flint Spark Steam Quench: suppress all Fire ignitions while active
   if (mods(d).suppressFire) return 0;
-
-  // Time Drop Patient Dew: armed quench cancels the next Fire cascade cleanly for its payoff
   if (d.ruleState.__quenchNextFire?.fired) {
-    d.ruleState.__quenchNextFire = { ...d.ruleState.__quenchNextFire, fired: false };
-    const bonus = d.ruleState.__quenchNextFire.matchCount ?? 25;
-    if (bonus > 0) {
-      const dealt = dealDamage(d, bonus * d._setMultiplier * foeMultiplier(d));
-      if (dealt > 0) emit(d, 'hit', dealt, 'Steam Quench');
-    }
-    return 0;
+    return igniteCardSlots(d, [], burnMult);
   }
 
   let pool: number[];
@@ -2079,17 +2368,7 @@ export const igniteCards = (
   }
 
   const chosen = target === 'row' ? pool.slice(0, Math.max(count, GRID_COLS)) : d._rng.shuffle(pool).slice(0, count);
-  if (chosen.length === 0) return 0;
-  d.roundStats.weaponEffectsTriggered.add('fire');
-  const stamp = d.elapsedMs + 1;
-  if (burnMult !== 1) {
-    const nextMults = { ...(d.burnMults ?? {}) };
-    for (const i of chosen) nextMults[d.board[i].id] = burnMult;
-    d.burnMults = nextMults;
-  }
-  updateCards(d, chosen, c => ({ ...c, onFire: true, fireStartTime: stamp }));
-  emit(d, 'fire', chosen.length, undefined, { slots: chosen });
-  return chosen.length;
+  return igniteCardSlots(d, chosen, burnMult);
 };
 
 export const growBoard = (d: Draft, count: number): number => {
@@ -2157,13 +2436,20 @@ export const shrinkBoard = (d: Draft, count: number, damagePerPruned = 0): numbe
 
   syncLiveSynergy(d);
   emit(d, 'shrink', removable, undefined, { slots: removedSlots, cards: removed });
-  enqueue(d, 'fieldShrank');
   return removable;
 };
 
+/** Temporary Card Power: adds `+amount` directly to canonical `card.bonusPoints` on surviving board cards. */
 export const empowerBoard = (d: Draft, amount: number) => {
   if (amount <= 0 || d.board.length === 0) return;
-  d.board = d.board.map(c => ({ ...c, charge: (c.charge ?? 0) + amount }));
+  const replacing = d.replacing.length > 0 ? new Set(d.replacing) : null;
+  let buffed = 0;
+  d.board = d.board.map(c => {
+    if (replacing?.has(c.id)) return c;
+    buffed += 1;
+    return { ...c, bonusPoints: (c.bonusPoints ?? 0) + amount };
+  });
+  if (buffed === 0) return;
   bumpSynergy(d, 'board_power', amount);
   emit(d, 'empowered', amount);
 };
@@ -2205,9 +2491,6 @@ export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget):
     case 'block3x3':
       slots = areaIndices(d, { shape: 'block', cols: 3, rows: 3 });
       break;
-    case 'row':
-      slots = d._lastAreaSlots.length > 0 ? d._lastAreaSlots : areaIndices(d, { shape: 'row' });
-      break;
     case 'matched_row':
       slots = matched.length > 0 ? rowOf(matched[0]) : areaIndices(d, { shape: 'row' });
       break;
@@ -2242,20 +2525,16 @@ export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget):
       break;
     }
     case 'reused_slots': {
-      const prev = d._setCtx?.prevSetSlots ?? d.gear.lastSetSlots;
-      slots = matched.filter(s => prev.includes(s));
-      break;
-    }
-    case 'adjacent': {
-      const anchors = d._lastAreaSlots.length > 0 ? d._lastAreaSlots : matched;
-      slots = [...new Set(anchors.flatMap(i => getAdjacentIndices(i, n)))];
+      if (d._lastReusedSlots && d._lastReusedSlots.length > 0) {
+        slots = d._lastReusedSlots.filter(s => s >= 0 && s < n);
+      } else {
+        const prev = d._setCtx?.prevSetSlots ?? d.gear.lastSetSlots;
+        slots = matched.filter(s => prev.includes(s));
+      }
       break;
     }
     case 'last_hit':
       slots = d._lastHitSlots.length > 0 ? d._lastHitSlots : d._lastAreaSlots;
-      break;
-    case 'last_holo':
-      slots = d._lastDrainedHoloSlots;
       break;
     case 'last_burned':
       slots = d._lastBurnedSlots;
@@ -2274,75 +2553,47 @@ export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget):
 
 /**
  * Synchronous Board Wipe:
- * 1. Honors `pendingWipeCancels` and `interceptBoardWipe` modifiers first (canceling wipe for payoff).
- * 2. Destroys EVERY non-locked card on the board — INCLUDING Sticky cards (`health > 1` and Tar) —
- *    paying out all Piñata/Sticky/Wild/Chest-Wipe bounties immediately, firing `stickyBroken` + `boardWipe`,
- *    and refilling a fresh guaranteed-Set board synchronously inside the same reducer action.
+ * 1. Honors ONE canonical anti-wipe interceptor (`interceptBoardWipe` modifier, once per evo activation).
+ * 2. Destroys EVERY touchable card on the board (non-locked by default, OR ALL cards when `includeLocked: true`
+ *    via `cleanseBoard`) — INCLUDING Sticky cards (`health > 1` and Tar) — paying out Piñata/Sticky/Wild/Chest-Wipe
+ *    bounties, defusing any swept bombs/snares (`trapDefused`), firing `stickyBroken` + `boardWipe`, and refilling
+ *    a fresh guaranteed-Set board synchronously inside the same reducer action.
  */
-export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean => {
+export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLocked?: boolean }): boolean => {
   if (d._wipesThisAction >= MAX_WIPES_PER_ACTION) return false;
 
-  // 1. Check anti-wipe cancel shields (`pendingWipeCancels`) or standing `interceptBoardWipe` modifiers
+  // 1. Single canonical anti-wipe interceptor (`interceptBoardWipe`, once per active evolution)
   const interceptors = wipeInterceptorsOf(d).filter(it => !d.ruleState[`__wipeIntercepted:${it.key}`]?.fired);
-  const hasCancelShield = (d.pendingWipeCancels ?? 0) > 0;
-  if (hasCancelShield || interceptors.length > 0) {
-    if (hasCancelShield) {
-      d.pendingWipeCancels = Math.max(0, (d.pendingWipeCancels ?? 0) - 1);
-    }
-    d.wipesCancelled = (d.wipesCancelled ?? 0) + 1;
+  if (interceptors.length > 0) {
+    const chosen = interceptors[0];
+    d.ruleState[`__wipeIntercepted:${chosen.key}`] = { fired: true };
     d.fightMetrics.wipesCancelled += 1;
     emit(d, 'wipe_cancelled', 1, 'Wipe Cancelled!');
 
-    // Run any cancelNextWipe `onCancelEffects` from active evolutions
-    if (hasCancelShield && d._hooks.applyEffect) {
-      for (const evo of d.weaponEvolutions) {
-        if (evo.phase !== 'active') continue;
-        const def = getWeaponEvolution(evo.evoId);
-        if (!def) continue;
-        const cancelEffs = [
-          ...(def.openingEffects ?? []),
-          ...(def.source.rules ?? []).flatMap(r => r.effects),
-        ].filter((e): e is Extract<Effect, { do: 'cancelNextWipe' }> => e.do === 'cancelNextWipe');
-        for (const ce of cancelEffs) {
-          for (const inner of ce.onCancelEffects ?? []) {
-            d._hooks.applyEffect(d, inner, def.name, evo.weaponId);
-          }
-          if (ce.keepLinked) {
-            const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
-            if (linked.length > 0) empowerSlotsByIndices(d, linked, 2);
-          }
-        }
+    const mode = chosen.spec.mode;
+    if (mode === 'ricochet_storm') {
+      const hitSlots = areaIndices(d, { shape: 'random', count: 8 });
+      destroyCards(d, hitSlots, 'ricochet');
+      empowerSlotsByIndices(d, hitSlots, 1);
+    } else if (mode === 'anchor_links') {
+      const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
+      if (linked.length > 0) empowerSlotsByIndices(d, linked, 2);
+    } else if (mode === 'wild_anchor') {
+      const candidates = d.board
+        .map((c, i) => (touchable(d, i) && !c.isWild ? i : -1))
+        .filter(i => i >= 0);
+      const picks = d._rng.shuffle(candidates).slice(0, 4);
+      if (picks.length > 0) {
+        updateCards(d, picks, c => ({ ...clearCardLocks(c), isWild: true, holo: true }));
       }
-    }
-
-    // Run first unconsumed `interceptBoardWipe` modifier
-    if (interceptors.length > 0) {
-      const chosen = interceptors[0];
-      d.ruleState[`__wipeIntercepted:${chosen.key}`] = { fired: true };
-      const mode = chosen.spec.mode;
-      if (mode === 'ricochet_storm') {
-        const hitSlots = areaIndices(d, { shape: 'random', count: 8 });
-        destroyCards(d, hitSlots, 'ricochet');
-        empowerSlotsByIndices(d, hitSlots, 1);
-      } else if (mode === 'anchor_links') {
-        const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
-        if (linked.length > 0) empowerSlotsByIndices(d, linked, 2);
-      } else if (mode === 'wild_anchor') {
-        const candidates = d.board
-          .map((c, i) => (touchable(d, i) && !c.isWild ? i : -1))
-          .filter(i => i >= 0);
-        const picks = d._rng.shuffle(candidates).slice(0, 4);
-        if (picks.length > 0) {
-          updateCards(d, picks, c => ({ ...clearCardLocks(c), isWild: true }));
-        }
-        empowerBoard(d, 15);
-      } else if (mode === 'time_anchor') {
-        d.frozenMs = Math.max(d.frozenMs, 6000);
-        d.fightMetrics.freezes += 1;
-        emit(d, 'freeze', 6000);
-        const dealt = dealDamage(d, 40 * d._setMultiplier * foeMultiplier(d));
-        if (dealt > 0) emit(d, 'hit', dealt, 'Anchor Time!');
-      }
+      empowerBoard(d, 15);
+    } else if (mode === 'time_anchor') {
+      d.frozenMs = Math.max(d.frozenMs, 6000);
+      d.fightMetrics.freezes += 1;
+      bumpSynergy(d, 'time', 6);
+      emit(d, 'freeze', 6000);
+      const dealt = dealDamage(d, 40 * d._setMultiplier * foeMultiplier(d));
+      if (dealt > 0) emit(d, 'hit', dealt, 'Anchor Time!');
     }
     return false;
   }
@@ -2350,7 +2601,7 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean 
   d._wipesThisAction += 1;
   const m = mods(d);
   const wipedSlots = d.board
-    .map((c, i) => (touchable(d, i) && !c.locked ? i : -1))
+    .map((c, i) => (touchable(d, i) && (opts?.includeLocked || !c.locked) ? i : -1))
     .filter(i => i >= 0);
   if (wipedSlots.length === 0) return false;
 
@@ -2364,32 +2615,48 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean 
     cards: wipedCards,
   });
 
-  // Shatter EVERY Sticky card unconditionally and pay all Piñata/Sticky/Wild/Chest-Wipe bounties synchronously
+  // Shatter EVERY Sticky card unconditionally, defuse bombs/snares, and pay all Piñata/Sticky/Wild/Chest-Wipe bounties synchronously
   const paidPinatas = new Set(d.paidPinataIds ?? []);
-  let stickyBrokenCount = 0;
-  let brokenCount = 0;
+  const stickyBrokenEvents: boolean[] = [];
   const holoCrackSlots: number[] = [];
   for (let k = 0; k < wipedSlots.length; k++) {
     const slot = wipedSlots[k];
     const c = wipedCards[k];
+    // Defuse any swept bombs or snares (important for cleanseBoard & full Board Wipes!)
+    if (c.hasCountdown || c.hasBomb || d.timeBombIds.includes(c.id)) {
+      d.trapsDefused += 1;
+      d.fightMetrics.trapsDefused += 1;
+      bumpSynergy(d, 'hazards', 1);
+      notifyEvoEvent(d, { on: 'hazard', hazardKind: 'bomb' });
+      emit(d, 'trap_defused', undefined, 'bomb', { slots: [slot] });
+      enqueue(d, 'trapDefused');
+    }
+    if (c.snare) {
+      d.trapsDefused += 1;
+      d.fightMetrics.trapsDefused += 1;
+      bumpSynergy(d, 'hazards', 1);
+      notifyEvoEvent(d, { on: 'hazard', hazardKind: 'snare' });
+      emit(d, 'trap_defused', undefined, 'snare', { slots: [slot] });
+      enqueue(d, 'trapDefused');
+    }
     const stickyOrCracked = isCardStickyOrCracked(c);
+    const hasBounty = Boolean(c.bounty && !paidPinatas.has(c.id));
     if (stickyOrCracked) {
       d.roundStats.tripleCardsCleared += 1;
-      brokenCount += 1;
-      stickyBrokenCount += 1;
+      stickyBrokenEvents.push(hasBounty);
       if (m.stickyProtectsSnowball) holoCrackSlots.push(slot);
       if (c.isWild && m.wildsArriveSticky) {
         addCoins(d, m.wildsArriveSticky.crackCoins);
       }
     }
-    if (c.bounty && !paidPinatas.has(c.id)) {
+    if (hasBounty) {
       if (!stickyOrCracked) {
         d.roundStats.tripleCardsCleared += 1;
-        brokenCount += 1;
+        stickyBrokenEvents.push(true);
       }
       d.fightMetrics.pinatasBroken += 1;
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
+      emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
     }
     // Greedy Chest Wipe Treasure: Board Wipes open all Chests at double payout!
     if (m.chestWipeDoubleAndRespawn && c.chest !== undefined && c.chest > 0) {
@@ -2412,7 +2679,7 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean 
   }
 
   // Recycle entire wiped board synchronously into a guaranteed-Set fresh board
-  recycle(d, wipedSlots, { skipFoeDrawEffects: false });
+  recycle(d, wipedSlots, { skipFoeDrawEffects: Boolean(opts?.includeLocked) });
 
   // Apply Holo-on-crack refills if Permafrost Glue Sticky cards cracked in the wipe
   if (holoCrackSlots.length > 0) {
@@ -2432,7 +2699,6 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean 
     }
   }
 
-  d.boardWipes = (d.boardWipes ?? 0) + 1;
   d.fightMetrics.boardWipes += 1;
   d._turnCardsDestroyed += wipedSlots.length;
   bumpSynergy(d, 'board_wipe', 1);
@@ -2441,51 +2707,26 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean }): boolean 
   if (!opts?.noCoinRefund) {
     addCoins(d, wipedSlots.length);
   }
-  if (stickyBrokenCount > 0) {
-    d.fightMetrics.stickyBroken += stickyBrokenCount;
-    bumpSynergy(d, 'sticky', stickyBrokenCount);
-    for (let k = 0; k < stickyBrokenCount; k++) enqueue(d, 'stickyBroken');
+  if (stickyBrokenEvents.length > 0) {
+    d.fightMetrics.stickyBroken += stickyBrokenEvents.length;
+    bumpSynergy(d, 'sticky', stickyBrokenEvents.length);
+    for (const hasBounty of stickyBrokenEvents) {
+      enqueue(d, 'stickyBroken', undefined, undefined, hasBounty ? { bountyOnly: true } : undefined);
+    }
   }
-  for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
   enqueue(d, 'boardWipe');
   return true;
 };
 
-export const armorCard = (d: Draft, extraHealth: number, bounty: number) => {
-  const all = d.board
-    .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.snare && !c.hasCountdown && !c.hasBomb ? i : -1))
-    .filter(i => i >= 0);
-  if (all.length === 0 || extraHealth <= 0) return;
-  const unarmored = all.filter(i => !isCardSticky(d.board[i]) && !d.board[i].bounty);
-  const candidates = unarmored.length > 0 ? unarmored : all;
-  const i = d._rng.pick(candidates);
-  updateCards(d, [i], c => ({
-    ...c,
-    health: unarmored.length > 0 ? (c.health ?? 1) + extraHealth : Math.max(c.health ?? 1, 1 + extraHealth),
-    wasSticky: undefined,
-    bounty: (c.bounty ?? 0) + bounty,
-  }));
-  bumpSynergy(d, 'marks', 1);
-  bumpSynergy(d, 'sticky', 1);
-  emit(d, 'pinata', bounty, undefined, { slots: [i] });
-};
-
-/** Re-deal every card that isn't armored, mid-trick or on its way out; the foe's draw effects don't apply. */
+/** Re-deal every card that isn't armored, mid-trick or on its way out; lifts Fog cards via shared `liftFogSlots`. */
 export const redeal = (d: Draft) => {
-  const m = mods(d);
   let clearedDuds = 0;
-  d.board = d.board.map(c =>
-    c.isFaceDown && (c.fogBonus ?? 0) > 0
-      ? {
-          ...c,
-          isFaceDown: false,
-          bonusPoints: (c.bonusPoints ?? 0) + (c.fogBonus ?? 0),
-          ...(m.fogHolo ? { holo: true } : {}),
-          fogFlipAt: undefined,
-          fogBonus: undefined,
-        }
-      : c
-  );
+  const fogSlots = d.board
+    .map((c, i) => (c.isFaceDown && (c.fogFlipAt !== undefined || (c.fogBonus ?? 0) > 0) ? i : -1))
+    .filter(i => i >= 0);
+  if (fogSlots.length > 0) {
+    liftFogSlots(d, fogSlots);
+  }
   const keep = (c: Card) =>
     isCardSticky(c) ||
     (c.rust ?? 0) > 0 ||

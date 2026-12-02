@@ -115,7 +115,7 @@ describe('weapons grow during a fight', () => {
     expect(s.stats.healingChance).toBe(beforeChance);
     // Healing proc while at full hearts still grants +1 Shield
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { bonusHealing: 1 });
-    expect(s.freeMistakesLeft).toBeGreaterThanOrEqual(1);
+    expect(s.shields).toBeGreaterThanOrEqual(1);
   });
 
   it('Life Vessel: every 4 Sets at full hearts adds an empty max heart ([GP-09])', () => {
@@ -264,7 +264,7 @@ describe('every trick weapon changes its own game as it grows', () => {
     s = matchAt(s, away, SAME_NUMBER);
     expect(s.board[chestSlot()].chest).toBeGreaterThan(floor + 6);
     const cards = away.map(i => s.board[i]);
-    s = runReducer(s, { type: 'INVALID', cards });
+    s = runReducer({ ...s, waveShields: 0, shields: 0 }, { type: 'INVALID', cards });
     expect(s.board[chestSlot()].chest).toBe(floor + 6);
   });
 
@@ -275,7 +275,7 @@ describe('every trick weapon changes its own game as it grows', () => {
   });
 
   it('Glass Sword: a reforged sword survives a shatter, once per stack', () => {
-    let s = grown('glass-sword', 1, { level: testLevel({ rules: { hearts: 30 } }) });
+    let s = { ...grown('glass-sword', 1, { level: testLevel({ rules: { hearts: 30 } }) }), waveShields: 0, shields: 0 };
     s = missWith(s, [RED[0], RED[0], GREEN[1]]);
     expect(s.gear.glassBroken).toBe(false);
     expect(s.gear.glassSparesUsed).toBe(1);
@@ -435,7 +435,7 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     const lv5 = getArmoryWeapon('life-link', { 'life-link': { level: 5, tuning: {} } })!;
     expect(lv5.effects.maxHealth).toBeGreaterThan(lv1.effects.maxHealth!);
     let s = held(['life-link'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
-    expect(s.freeMistakesLeft).toBeGreaterThanOrEqual(1);
+    expect(s.waveShields).toBeGreaterThanOrEqual(1);
     for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(eventsOf(s, 'rule').some(e => e.text === 'Life Pulse!')).toBe(true);
   });

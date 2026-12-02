@@ -35,8 +35,8 @@ const amplifier = (pct: number, amount: number): Rule[] => [
   { trigger: { on: 'set' }, when: [{ kind: 'chance', pct }], effects: [{ do: 'damage', amount }, { do: 'doubleNext' }], callout: 'Amplified!' },
 ];
 const pinata = (pct: number, bounty: number): Rule[] => [
-  { trigger: { on: 'waveStart' }, effects: [{ do: 'armorCard', extraHealth: 1, bounty }], callout: 'Piñata!' },
-  { trigger: { on: 'set' }, when: [{ kind: 'chance', pct }], effects: [{ do: 'armorCard', extraHealth: 1, bounty }], callout: 'Piñata!' },
+  { trigger: { on: 'waveStart' }, effects: [{ do: 'makeSticky', target: 'random', count: 1, extraHealth: 1, bounty, asPinata: true }], callout: 'Piñata!' },
+  { trigger: { on: 'set' }, when: [{ kind: 'chance', pct }], effects: [{ do: 'makeSticky', target: 'random', count: 1, extraHealth: 1, bounty, asPinata: true }], callout: 'Piñata!' },
 ];
 const rallyHorn = (amount: number): Rule[] => [
   { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'damage', amount }], callout: 'Rally!' },

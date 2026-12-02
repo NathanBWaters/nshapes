@@ -15,7 +15,7 @@ import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
 import { applyEffect } from '../rules/engine';
 import type { RunState } from '../types';
-import { GRID_COLS, emit, heal, mods, refreshSources, setGrowthHook, type Draft, type FightEventKind } from './fight';
+import { GRID_COLS, emit, refreshSources, setGrowthHook, type Draft, type FightEventKind } from './fight';
 
 /** Something a weapon may be watching for. */
 export type GrowthEvent =
@@ -167,25 +167,21 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
     procDepth -= 1;
   }
 
-  // What growth changes about the events themselves
-  if (ev.on === 'weapon' && ev.kind === 'ricochet') {
-    const pct = mods(d).ricochetHealChance ?? 0;
-    if (pct > 0 && d._rng.next() * 100 < pct) heal(d, 1);
-  }
-  if (ev.on === 'weapon' && ev.kind === 'laser') {
-    const pct = mods(d).laserSetChance ?? 0;
-    if (pct > 0 && d._rng.next() * 100 < pct) d.growthMemo = { ...d.growthMemo, plantSet: true };
-  }
   if (ev.on === 'hintUsed') d.growthMemo = { ...d.growthMemo, lastHintAtMs: d.elapsedMs };
   if (ev.on === 'set') {
     const color = ev.cards[0]?.color;
-    d.growthMemo = { ...d.growthMemo, lastSetColor: color && ev.cards.every(c => c.color === color) ? color : null };
+    d.growthMemo = {
+      ...d.growthMemo,
+      lastSetColor: color && ev.cards.every(c => c.color === color) ? color : null,
+      // Clear sticky manual-hint timer immediately once a hinted Set is consumed
+      ...(ev.hinted ? { lastHintAtMs: null } : {}),
+    };
   }
 };
 
-/** A Set counts as made on a hint when the board said so, or a hint was spent moments ago. */
+/** A Set counts as made on a hint when the board said so, or a manual hint was spent moments ago. */
 export const isHintedSet = (d: Draft, flagged: boolean | undefined): boolean =>
-  !!flagged || (d.growthMemo.lastHintAtMs >= 0 && d.elapsedMs - d.growthMemo.lastHintAtMs <= HINTED_SET_MS);
+  !!flagged || (d.growthMemo.lastHintAtMs !== null && d.elapsedMs - d.growthMemo.lastHintAtMs <= HINTED_SET_MS);
 
 /** Graces a fight starts with count toward what watches graces being gained (Fortune Token). */
 export const seedGrowth = (d: Draft) => {
@@ -200,7 +196,7 @@ export const seedGrowth = (d: Draft) => {
 
 const SIMPLE: Partial<Record<FightEventKind, GrowthEvent['on']>> = {
   healed: 'healed', hurt: 'hurt', hintUsed: 'hintUsed', graceUsed: 'graceUsed', cardBurned: 'cardBurned',
-  linkDestroyed: 'linkDestroyed', cardBroken: 'cardBroken', evolutionEnd: 'evolutionEnd',
+  linkDestroyed: 'linkDestroyed', stickyBroken: 'cardBroken', evolutionEnd: 'evolutionEnd',
 };
 
 // Every queued fight event passes through here (fight.ts `enqueue`); Sets and mistakes are told with their cards by run.ts

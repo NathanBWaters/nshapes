@@ -143,10 +143,10 @@ describe('28-Node Synergy Graph & 64-Weapon Profiles', () => {
     expect(s.board.length).toBe(12 + fieldStoneLv1);
     expect(s.synergy.field_size).toBe(fieldStoneLv1);
 
-    // Attach a rule consuming live `destruction` synergy -> scales Set math directly when `destruction` rises
+    // Attach a rule consuming live `cardsAbove12` scale -> scales Set math directly when Field Stone grows the board
     s = withWeapons(
-      { ...s, synergy: { ...s.synergy, destruction: 10 } },
-      relic([], { setDamagePerScale: [{ scale: 'destruction', amount: 1 }] }, 'syn-scale-test')
+      s,
+      relic([], { setDamagePerScale: [{ scale: 'cardsAbove12', amount: 1 }] }, 'syn-scale-test')
     );
 
     const set = findSet(s)!;
@@ -154,7 +154,7 @@ describe('28-Node Synergy Graph & 64-Weapon Profiles', () => {
     const after = runReducer(s, { type: 'MATCH', cards: set, rewards: set.map(baseCardReward) });
     const entry = after.log[after.log.length - 1];
     expect(entry.set?.synergyBonus ?? 0).toBe(0);
-    // Normalized destruction synergy (10 -> 4 steps via SYNERGY_RULE_DIVISOR) adds > 0 on top of base 6
+    // Live cardsAbove12 scale adds > 0 on top of base 6
     expect(hpBefore - after.foeHp).toBeGreaterThan(6);
     // Clean Set incremented streaks counter
     expect(after.synergy.streaks).toBeGreaterThanOrEqual(1);
@@ -200,11 +200,11 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     // 3 Holo: (6 + 12) × 1.6 = 28.8 → 29
     expect(runWithHolos(3).dmg).toBe(Math.round(18 * 1.6));
 
-    // holoMatched trigger & convert: 'holo' effect work in rules engine
+    // bonusCardMatched trigger & convert: 'holo' effect work in rules engine
     let sTrig = withWeapons(
       startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
       relic([
-        { trigger: { on: 'holoMatched' }, effects: [{ do: 'damage', amount: 9 }] },
+        { trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'damage', amount: 9 }] },
         { trigger: { on: 'mistake' }, effects: [{ do: 'convert', to: 'holo', count: 1 }] },
       ])
     );
@@ -216,7 +216,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     sTrig = { ...sTrig, board: [cards[0], cards[1], cards[2], ...sTrig.board.slice(3)] };
     const hpBefore = sTrig.foeHp;
     sTrig = runReducer(sTrig, { type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
-    // (6 + 4) × 1.2 = 12 Set hit + synchronous holoMatched rule (9 × 1.2 = 10.8 -> 11) = 23
+    // (6 + 4) × 1.2 = 12 Set hit + synchronous bonusCardMatched rule (9 × 1.2 = 10.8 -> 11) = 23
     expect(hpBefore - sTrig.foeHp).toBe(12 + Math.round(9 * 1.2));
 
     // Mistake converts 1 board card into Holo

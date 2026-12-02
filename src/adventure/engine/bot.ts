@@ -13,7 +13,7 @@ import type { AdventureSave, ChallengeDef, LevelDef, RunReliefOptions, RunState 
 import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
-import { allSets, countDifferentAttributes, isRainbow, isSelectable } from './sets';
+import { allSets, canMatchLockedCurse, countDifferentAttributes, isCardSelectable, isRainbow, isSelectable } from './sets';
 import { albumPageOf } from './gear';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
@@ -640,12 +640,13 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     for (let i = 0; i < ticks && s.status === 'playing'; i++) s = runReducer(s, { type: 'TICK', ms: 1000 });
     if (s.status !== 'playing') continue;
 
-    const selectableCards = s.board.filter(isSelectable);
+    const allowCurse = canMatchLockedCurse(s);
+    const selectableCards = s.board.filter(c => isCardSelectable(c, allowCurse));
     if (selectableCards.length < 3) {
       s = runReducer(s, { type: 'TICK', ms: 1000 });
       continue;
     }
-    const sets = allSets(s.board, s.attributes);
+    const sets = allSets(s.board, s.attributes, allowCurse);
     const slip = rng.next() < bot.mistakeRate * (hinted ? 0.5 : 1) * (rushed ? 2 : 1);
     if (bold || !sets.length || slip) {
       const near = bold || rng.next() < bot.nearMissRate ? nearMiss(selectableCards, s.attributes, rng) : null;

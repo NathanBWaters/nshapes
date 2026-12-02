@@ -643,7 +643,7 @@ export const processWeaponEffects = (
       }
     }
 
-    if (result.explosiveCards.length > 0) {
+    if (!skipEchoRoll && result.explosiveCards.length > 0) {
       for (const b of rollBridgeEffects('onExplosion', weapons, rng)) {
         if (b.effect === 'gainGrace') {
           const amt = b.amount ?? 1;
@@ -698,10 +698,11 @@ export const processWeaponEffects = (
       }
     }
 
-    // Soul Harvest (onDestruction): roll once PER destroyed card (matching description!)
+    // Soul Harvest (onDestruction): in Free Play (`!skipEchoRoll`), roll once PER destroyed card.
+    // In Adventure Mode (`skipEchoRoll`), `fight.ts:destroyCards` and `run.ts` own all `onDestruction` bridge rolls.
     const destroyedCount =
       result.explosiveCards.length + result.laserCards.length + result.ricochetCards.length;
-    if (destroyedCount > 0) {
+    if (!skipEchoRoll && destroyedCount > 0) {
       let totalHeal = 0;
       let lastWeaponName = '';
       for (let i = 0; i < destroyedCount; i++) {
@@ -718,7 +719,8 @@ export const processWeaponEffects = (
       }
     }
 
-    if (result.bonusCoins > 0) {
+    // Fortune's Blessing (onCoinGain): in Adventure Mode (`skipEchoRoll`), `fight.ts:addCoins` owns all `onCoinGain` rolls.
+    if (!skipEchoRoll && result.bonusCoins > 0) {
       for (const b of rollBridgeEffects('onCoinGain', weapons, rng)) {
         if (b.effect === 'gainHint') {
           const amt = b.amount ?? 1;

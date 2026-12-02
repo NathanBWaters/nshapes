@@ -9,16 +9,15 @@ import type { Card } from '@/types';
 import type { FightLogMathItem, PassiveId, PassiveState } from '../types';
 import { BASE_RULES } from '../data/rules';
 import {
-  emit, empowerBoard, enqueue, hasPassive, powerCardBonusFor, redeal, syncLiveSynergy,
-  touchable, tuning, updateCards, type Draft,
+  addShields, bumpSynergy, emit, empowerBoard, enqueue, hasPassive, mods, powerCardBonusFor,
+  redeal, syncLiveSynergy, touchable, tuning, updateCards, type Draft,
 } from './fight';
-import { allSets } from './sets';
+import { allSets, isSelectable } from './sets';
 
 export const restingPassiveState = (): PassiveState => ({
   nineLivesLeft: 0,
   hotStreak: false,
   grudge: 0,
-  thickHideLeft: 0,
   zoomiesIn: 0,
   scoopIn: 0,
   keenEyeCardId: null,
@@ -30,28 +29,36 @@ export const initPassives = (d: Draft) => {
   d.passive = {
     ...restingPassiveState(),
     nineLivesLeft: has('nine_lives') ? Math.max(0, tuning(d, 'nineLives.charges')) : 0,
-    thickHideLeft: has('thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0,
     zoomiesIn: has('zoomies') ? Math.max(1, tuning(d, 'zoomies.every')) : 0,
     scoopIn: has('big_scoop') ? Math.max(1, tuning(d, 'scoop.every')) : 0,
   };
-  d.waveShieldLeft = has('nine_lives') ? Math.max(0, tuning(d, 'nineLives.waveShield')) : 0;
+  // Wave-expiring Overshields (Panda Thick Hide per-wave Shield + Tabby Wave-1 Shield)
+  const waveShields =
+    (has('thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0) +
+    (has('nine_lives') ? Math.max(0, tuning(d, 'nineLives.waveShield')) : 0);
+  d.waveShields = waveShields;
 };
 
 export const onWaveStartPassives = (d: Draft) => {
-  d.waveShieldLeft = 0;
-  if (hasPassive(d, 'thick_hide')) d.passive.thickHideLeft = Math.max(0, tuning(d, 'thickHide.perWave'));
+  d.waveShields = hasPassive(d, 'thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0;
 };
 
 // ─── Combo & Hot Streak ─────────────────────────────────────────────────────
 
 const comboSteps = (d: Draft) => Math.max(0, d.combo - 1);
 
-const noteCombo = (d: Draft) => {
+const noteCombo = (d: Draft, prevSteps: number) => {
   d.maxCombo = Math.max(d.maxCombo, d.combo);
   d.fightMetrics.maxCombo = Math.max(d.fightMetrics.maxCombo, d.combo);
   syncLiveSynergy(d);
   if (d.combo > 1) emit(d, 'combo', d.combo);
-  if (hasPassive(d, 'hot_streak') && !d.passive.hotStreak && comboSteps(d) >= tuning(d, 'combo.max')) {
+  const maxSteps = Math.max(1, tuning(d, 'combo.max'));
+  const curSteps = comboSteps(d);
+  if (
+    hasPassive(d, 'hot_streak') &&
+    !d.passive.hotStreak &&
+    Math.floor(curSteps / maxSteps) > Math.floor(prevSteps / maxSteps)
+  ) {
     d.passive.hotStreak = true;
     emit(d, 'hot_streak');
   }
@@ -61,15 +68,17 @@ export const comboWindowMs = (d: Draft) => comboWindowFor(tuning(d, 'combo.windo
 
 /** A Set extends the chain if it lands inside the window, else starts a new one. */
 export const advanceCombo = (d: Draft) => {
+  const prevSteps = comboSteps(d);
   d.combo = d.combo > 0 && d.elapsedMs - d.lastMatchAtMs <= comboWindowMs(d) ? d.combo + 1 : 1;
-  noteCombo(d);
+  noteCombo(d, d.combo === 1 ? 0 : prevSteps);
 };
 
 export const addComboSteps = (d: Draft, n: number) => {
   if (n <= 0) return;
+  const prevSteps = comboSteps(d);
   d.combo = Math.max(1, d.combo) + n;
   d.bonusCombo = (d.bonusCombo ?? 0) + n;
-  noteCombo(d);
+  noteCombo(d, prevSteps);
 };
 
 export const decayCombo = (d: Draft) => {
@@ -80,7 +89,7 @@ export const decayCombo = (d: Draft) => {
   }
 };
 
-/** Hot Streak: returns the flat base bonus (+10/+16) AND multiplier (×1.35) for this Set, and disarms it. */
+/** Hot Streak: returns the flat base bonus (+10/+16) AND multiplier (×1.35) for this manual Set, and disarms it. */
 export const consumeHotStreak = (d: Draft): { mult: number; flat: number } => {
   if (!d.passive.hotStreak) return { mult: 1, flat: 0 };
   d.passive.hotStreak = false;
@@ -92,11 +101,22 @@ export const consumeHotStreak = (d: Draft): { mult: number; flat: number } => {
 
 // ─── Set scoring ────────────────────────────────────────────────────────────
 
+export const BASE_PATIENCE_MS = 5000;
+export const MIN_PATIENCE_MS = 2500;
+
 /**
- * Emperor Penguin's Patience window: a fixed time per active trait, so about
- * the same share of Sets count as "patient" at 2 traits as at 5.
+ * Unified Patience / Slow-Set window (5000ms base, shortened by Penguin skills, floor 2500ms).
+ * Shared across `C.patient`, `timeSinceLastSetAtLeast`, `patient_sets`, and `fightMetrics.patientSets`.
  */
-export const patienceMs = (d: Draft): number => tuning(d, 'patience.msPerTrait') * d.attributes.length;
+export const patientWindowMs = (d: Draft): number => {
+  const pt = mods(d).passiveTuning;
+  const directDelta = pt?.['patience.windowMs'] ?? 0;
+  const legacyPerTraitDelta = pt?.['patience.msPerTrait'] ?? 0;
+  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * d.attributes.length);
+};
+
+/** Alias retained for callers importing `patienceMs`. */
+export const patienceMs = patientWindowMs;
 
 /** Flat damage the passives add to the Set being scored (Scrappy, Combo, Grudge, Patience). */
 export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonus: number; items: FightLogMathItem[] } => {
@@ -145,7 +165,7 @@ export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonu
       items.push({ label: 'Grudge release', amount: release, note: `${count} stored mistake${count === 1 ? '' : 's'}` });
     }
   }
-  if (hasPassive(d, 'patience') && sinceLastMs >= patienceMs(d)) {
+  if (hasPassive(d, 'patience') && sinceLastMs >= patientWindowMs(d)) {
     const p = tuning(d, 'patience.damage');
     emit(d, 'patience', p);
     bonus += p;
@@ -162,11 +182,13 @@ const isPower = (c: Card) => (c.bonusPoints ?? 0) > 0;
 const isGold = (c: Card) => (c.bonusMoney ?? 0) > 0;
 const isHolo = (c: Card) => !!c.holo;
 
-/** Turn up to `n` ordinary cards (not in `skip`) into Power, Gold, or Holo cards. Returns the slots that changed. */
+/** Turn up to `n` selectable non-snare ordinary cards (not in `skip`) into Power, Gold, or Holo cards. Returns the slots that changed. */
 const grantBonusCards = (d: Draft, n: number, kind: 'power' | 'gold' | 'holo', skip: Set<string>): number[] => {
   if (n <= 0) return [];
   const has = kind === 'power' ? isPower : kind === 'gold' ? isGold : isHolo;
-  const slots = d.board.map((c, i) => (touchable(d, i) && !skip.has(c.id) && !has(c) ? i : -1)).filter(i => i >= 0);
+  const slots = d.board
+    .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.snare && !skip.has(c.id) && !has(c) ? i : -1))
+    .filter(i => i >= 0);
   const chosen = d._rng.shuffle(slots).slice(0, n);
   const powerBonus = powerCardBonusFor(d);
   updateCards(d, chosen, c =>
@@ -192,8 +214,8 @@ const fetchBonusCards = (d: Draft, matched: Card[]) => {
 };
 
 /**
- * After a Set is scored: Deep Freeze on Rainbows, Fetch, Zoomies and Big Scoop.
- * `auto` Sets (scooped or echoed) don't count toward the next scoop.
+ * After a Set is scored: Deep Freeze on Rainbows, Zoomies (before Fetch!), Fetch, and Big Scoop.
+ * `auto` Sets (scooped or echoed) don't count toward Zoomies or Big Scoop.
  */
 export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, auto: boolean) => {
   d.passive.keenEyeCardId = null;
@@ -201,10 +223,11 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
     const ms = tuning(d, 'deepFreeze.ms');
     d.frozenMs = Math.max(d.frozenMs, ms);
     d.fightMetrics.freezes += 1;
+    bumpSynergy(d, 'time', Math.max(1, Math.round(ms / 1000)));
     emit(d, 'freeze', ms);
   }
-  if (hasPassive(d, 'fetch')) fetchBonusCards(d, matched);
-  if (hasPassive(d, 'zoomies')) {
+  // Safe ordering bugfix: run Zoomies redeal BEFORE Fetch so newly Fetched bonus cards are never wiped
+  if (hasPassive(d, 'zoomies') && !auto) {
     d.passive.zoomiesIn -= 1;
     if (d.passive.zoomiesIn <= 0) {
       d.passive.zoomiesIn = Math.max(1, tuning(d, 'zoomies.every'));
@@ -213,12 +236,10 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
       const zoomEmpower = Math.max(0, tuning(d, 'zoomies.empower'));
       if (zoomEmpower > 0) empowerBoard(d, zoomEmpower);
       const zoomShield = Math.max(0, tuning(d, 'zoomies.shield'));
-      if (zoomShield > 0) {
-        d.freeMistakesLeft += zoomShield;
-        emit(d, 'free_mistake', d.freeMistakesLeft);
-      }
+      if (zoomShield > 0) addShields(d, zoomShield, 'fight');
     }
   }
+  if (hasPassive(d, 'fetch')) fetchBonusCards(d, matched);
   if (hasPassive(d, 'big_scoop') && !auto) {
     d.passive.scoopIn -= 1;
     if (d.passive.scoopIn <= 0) {
@@ -231,22 +252,12 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
 
 // ─── Mistakes & time ────────────────────────────────────────────────────────
 
-/** Grudge stores, the combo breaks. Returns true when Thick Hide spares the heart. */
-export const onMistakePassives = (d: Draft): boolean => {
+/** The combo and Hot Streak break on a mistake. Shield & Grudge handling run canonically via Overshield / `hurt`. */
+export const onMistakePassives = (d: Draft): void => {
   d.combo = 0;
   d.bonusCombo = 0;
   d.passive.hotStreak = false;
   syncLiveSynergy(d);
-  if (hasPassive(d, 'grudge') && d.passive.grudge < tuning(d, 'grudge.max')) {
-    d.passive.grudge += 1;
-    emit(d, 'grudge', d.passive.grudge);
-  }
-  if (d.passive.thickHideLeft > 0) {
-    d.passive.thickHideLeft -= 1;
-    emit(d, 'thick_hide', d.passive.thickHideLeft);
-    return true;
-  }
-  return false;
 };
 
 /** Keen Eye: after a quiet stretch, one card of a Set glows. */

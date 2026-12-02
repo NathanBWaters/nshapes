@@ -197,7 +197,6 @@ export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] 
       cooldownMs: evo.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs,
       source: evo.source,
       openingEffects: evo.openingEffects ?? [],
-      finaleEffects: evo.finaleEffects ?? [],
       synergyTags: [...evo.synergyTags].sort(),
     });
   }

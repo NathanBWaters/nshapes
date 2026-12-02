@@ -6,10 +6,9 @@
 import type { Card } from '@/types';
 import type { FightLogMathItem } from '../types';
 import {
-  bumpSynergy, emit, enqueue, hurt, mods, notifyEvoEvent, placeSnare, placeTimeBomb,
-  recycle, snareTarget, SNARE_DEFUSE_DAMAGE, updateCards, type Draft,
+  bumpSynergy, emit, enqueue, hurt, notifyEvoEvent, placeSnare, placeTimeBomb,
+  recycle, snareTarget, SNARE_DEFUSE_DAMAGE, updateCards, wipeBoard, type Draft,
 } from './fight';
-import { cleanseHazardCard, isCardHazard } from './cardPredicates';
 
 export const BOMB_DEFUSE_BASE_DAMAGE = 8;
 export const BOMB_DEFUSE_HOT_DAMAGE = 14;
@@ -95,10 +94,8 @@ export const resolveTrapsOnSet = (
 /** Sprung snares bite after the Set has landed (so the lost heart doesn't feed this Set). */
 export const springSnares = (d: Draft, n: number) => {
   for (let k = 0; k < n; k++) {
-    d.trapsSprung += 1;
-    const immune = !!mods(d).trapImmunity;
-    emit(d, 'trap_sprung', immune ? 0 : 1, 'snare');
-    if (!immune) hurt(d, 1);
+    emit(d, 'trap_sprung', 1, 'snare');
+    hurt(d, 1);
   }
 };
 
@@ -118,7 +115,6 @@ export const tickTimeBombs = (d: Draft, ms: number) => {
   d.timeBombIds = d.timeBombIds.filter(id => !gone.has(id));
   updateCards(d, expired, c => ({ ...c, hasCountdown: false, countdownTimer: undefined }));
   expired.forEach(i => {
-    d.trapsSprung += 1;
     emit(d, 'trap_sprung', 1, 'bomb', { slots: [i], cards: [d.board[i]] });
     hurt(d, 1);
   });
@@ -132,38 +128,7 @@ export const placeOpeningTraps = (d: Draft) => {
   if (d.level.rules.hazards?.snares) placeSnare(d, all);
 };
 
-/** Cleanse every Hazard on the board (preserving friendly Fog Lantern `fogFlipAt` cards). */
+/** Cleanse executes a full clean Board Wipe (destroying every card including locked, defusing all bombs/snares). */
 export const cleanseBoard = (d: Draft) => {
-  const bombIds = new Set(d.timeBombIds);
-  const idx: number[] = [];
-  let flippedFaceDown = 0;
-  let clearedDuds = 0;
-  let clearedOtherHazards = 0;
-  d.board.forEach((c, i) => {
-    const isBomb = Boolean(c.hasBomb || c.hasCountdown || bombIds.has(c.id));
-    const isSnare = Boolean(c.snare);
-    if (isCardHazard(c) || bombIds.has(c.id)) {
-      idx.push(i);
-      if (isSnare) defused(d, 'snare', undefined, i);
-      if (isBomb) defused(d, 'bomb', undefined, i);
-      if (c.isFaceDown && c.fogFlipAt === undefined) flippedFaceDown += 1;
-      if (c.isDud) clearedDuds += 1;
-      if (!isBomb && !isSnare && !(c.isFaceDown && c.fogFlipAt === undefined) && !c.isDud) {
-        clearedOtherHazards += 1;
-      }
-    }
-  });
-  d.timeBombIds = [];
-  updateCards(d, idx, cleanseHazardCard);
-  for (let k = 0; k < flippedFaceDown; k++) {
-    bumpSynergy(d, 'hazards', 1);
-    notifyEvoEvent(d, { on: 'hazard', hazardKind: 'face_down' });
-  }
-  for (let k = 0; k < clearedDuds; k++) {
-    bumpSynergy(d, 'hazards', 1);
-    notifyEvoEvent(d, { on: 'hazard', hazardKind: 'dud' });
-  }
-  if (clearedOtherHazards > 0) {
-    bumpSynergy(d, 'hazards', clearedOtherHazards);
-  }
+  wipeBoard(d, { includeLocked: true });
 };

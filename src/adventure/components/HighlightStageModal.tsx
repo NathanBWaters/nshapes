@@ -145,7 +145,6 @@ const HighlightStageModal: React.FC<Props> = ({
         nineLivesLeft: 0,
         hotStreak: false,
         grudge: 0,
-        thickHideLeft: 0,
         zoomiesIn: 0,
         scoopIn: 0,
         keenEyeCardId: null,

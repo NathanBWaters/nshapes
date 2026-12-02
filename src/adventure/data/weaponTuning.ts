@@ -114,7 +114,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
         {
           trigger: { on: 'weapon', kind: 'heal' },
           when: [{ kind: 'heartsFull' }],
-          effects: [{ do: 'shield', count: 1 }],
+          effects: [{ do: 'shield', amount: 1 }],
           callout: 'Shield!',
         },
       ],
@@ -147,7 +147,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     extra: { strike: dmg('Full-heart pulse damage', 10, 4) },
     rider: v => ({
       rules: [
-        { trigger: { on: 'waveStart' }, effects: [{ do: 'shield', count: 1 }], callout: 'Life Ward!' },
+        { trigger: { on: 'waveStart' }, effects: [{ do: 'shield', amount: 1, scope: 'wave' }], callout: 'Life Ward!' },
         {
           trigger: { on: 'everyNthSet', n: LIFE_LINK_PULSE_EVERY },
           when: [{ kind: 'heartsFull' }],
@@ -265,7 +265,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     extra: { coinBonus: { label: 'All coin gains', unit: '%', base: 20, perLevel: 5 } },
     rider: v => ({
       modifiers: { coinPercent: v.coinBonus },
-      rules: [{ trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'coins', amount: 2 }], callout: 'Windfall!' }],
+      rules: [{ trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'coins', amount: 2 }, { do: 'convert', to: 'gold', count: 1 }], callout: 'Windfall!' }],
     }),
   },
   // Gilded Board Alchemist: gilds cards; bonus cards pay 2× coins & can spawn a hint (zero raw DPS)

@@ -45,8 +45,7 @@ describe('per-weapon evolution roster', () => {
         const hasPayload =
           (e.source?.rules?.length ?? 0) +
             Object.keys(e.source?.modifiers ?? {}).length +
-            (e.openingEffects?.length ?? 0) +
-            (e.finaleEffects?.length ?? 0) >
+            (e.openingEffects?.length ?? 0) >
           0;
         expect({ id: e.id, hasPayload }).toEqual({ id: e.id, hasPayload: true });
         expect(evolutionShortVerb(e).length).toBeGreaterThanOrEqual(8);
@@ -127,7 +126,6 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
     expect(s.fightMetrics.maxSimultaneousEvos).toBe(5);
     expect(s.fightMetrics.distinctWeaponsEvolved).toBe(5);
     expect(s.evolutionsTriggered).toBe(5);
-    expect(s.board.some(c => c.hasEvolutionItem)).toBe(false);
   });
 
   it('enforces zero universal ignition burst (EVOLUTION_CHASSIS.ignitionBurstDamage === 0) and KOs cleanly when bespoke openingEffects deal lethal damage', () => {
@@ -270,23 +268,16 @@ describe('evolution system invariants & cross-weapon synergy', () => {
 
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const w = getArmoryWeapon(id, { [id]: { level: 5, tuning: {} } }) as AdventureWeapon;
-      expect(w.modifiers?.evolutionChargeBonus ?? 0).toBe(0);
-      expect(w.modifiers?.encoreHeadStart ?? 0).toBe(0);
       for (const r of w.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
     }
 
     for (const evo of WEAPON_EVOLUTIONS) {
-      expect(evo.source.modifiers?.evolutionChargeBonus ?? 0).toBe(0);
-      expect(evo.source.modifiers?.encoreHeadStart ?? 0).toBe(0);
       expect(hasChargeEffect(evo.openingEffects)).toBe(false);
-      expect(hasChargeEffect(evo.finaleEffects)).toBe(false);
       for (const r of evo.source.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
     }
 
     for (const fighter of FIGHTERS) {
       for (const node of skillTreeOf(fighter.name)) {
-        expect(node.modifiers?.evolutionChargeBonus ?? 0).toBe(0);
-        expect(node.modifiers?.encoreHeadStart ?? 0).toBe(0);
         for (const r of node.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
       }
     }
@@ -294,8 +285,6 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     for (const profile of Object.values(WEAPON_SYNERGY_PROFILES)) {
       for (const hook of profile.hooks) {
         expect(hasChargeEffect(hook.crossEdgeRule?.effects)).toBe(false);
-        expect(hook.modPerStep?.key).not.toBe('evolutionChargeBonus');
-        expect(hook.modPerStep?.key).not.toBe('encoreHeadStart');
       }
     }
 
@@ -303,8 +292,6 @@ describe('evolution system invariants & cross-weapon synergy', () => {
       for (const track of tracks) {
         expect(track.now?.do).not.toBe('chargeEvolution');
         expect(track.proc?.effect.do).not.toBe('chargeEvolution');
-        expect(track.mods?.evolutionChargeBonus ?? 0).toBe(0);
-        expect(track.mods?.encoreHeadStart ?? 0).toBe(0);
       }
     }
 

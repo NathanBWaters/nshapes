@@ -401,20 +401,17 @@ const ordinal = (n: number): string => {
 
 const scaleCountForState = (run: RunState, per: Scale): number => {
   switch (per) {
-    case 'boardCard': return run.board.length;
     case 'missingHeart': return run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
-    case 'heart': return run.hearts ?? 0;
-    case 'hint': return run.stats.hints;
+    case 'maxHearts': return run.maxHearts ?? 0;
+    case 'shields': return (run.shields ?? 0) + (run.waveShields ?? 0);
     case 'grace': return run.stats.graces;
-    case 'link': return run.connections.length;
-    case 'combo': return run.combo;
-    case 'bonusCard': return run.board.filter(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || !!c.holo).length;
-    case 'burning': return run.board.filter(c => c.onFire).length;
-    case 'evolution':
-    case 'activeEvos': return activeWeaponEvolutions(run.weaponEvolutions ?? []).length;
     case 'grudgeReleased': return run.passive.grudge;
-    default:
-      return run.synergy ? (run.synergy[per as keyof typeof run.synergy] ?? 0) : 0;
+    case 'tightropeStreak': return run.tightropeStreak ?? 0;
+    case 'cardsAbove12': return Math.max(0, run.board.length - 12);
+    case 'slotsBelow12': return Math.max(0, 12 - run.board.length);
+    case 'coinsDiv5': return Math.floor((run.coins ?? 0) / 5);
+    case 'orangeOnBoard': return run.board.filter(c => c.color === 'red').length;
+    case 'banishedColors': return 0;
   }
 };
 
@@ -424,22 +421,25 @@ const primedConditionsHold = (run: RunState, when: Condition[] | undefined): boo
   return when.every(c => {
     switch (c.kind) {
       case 'heartsAtMost': return run.hearts !== null && run.hearts <= c.n;
+      case 'heartsAtLeast': return run.hearts !== null && run.hearts >= c.n;
+      case 'heartsAbove': return run.hearts !== null && run.hearts > c.n;
+      case 'missingHeartsAtLeast':
+        return run.hearts !== null && run.maxHearts !== null && run.maxHearts - run.hearts >= c.n;
       case 'heartsFull': return run.hearts !== null && run.maxHearts !== null && run.hearts >= run.maxHearts;
+      case 'hasShield': return (run.shields ?? 0) + (run.waveShields ?? 0) > 0;
+      case 'fullHpAndShield':
+        return (
+          run.hearts !== null &&
+          run.maxHearts !== null &&
+          run.hearts >= run.maxHearts &&
+          (run.shields ?? 0) + (run.waveShields ?? 0) > 0
+        );
       case 'comboAtLeast': return run.combo >= c.n;
-      case 'noMistakesThisFight': return run.mistakes === 0;
       case 'evolutionActive': return activeEvos.length > 0;
-      case 'activeEvosAtLeast': return activeEvos.length >= c.n;
-      case 'weaponEvolved':
-        return c.weaponId
-          ? activeEvos.some(e => e.weaponId === c.weaponId)
-          : activeEvos.length > 0;
-      case 'synergyAtLeast':
-        return (run.synergy?.[c.attr] ?? 0) >= c.n;
       case 'boardAtLeast': return run.board.length >= c.n;
-      case 'foeHpBelow': return run.foeMaxHp > 0 && run.foeHp > 0 && run.foeHp / run.foeMaxHp < c.fraction;
-      case 'grudgeAtLeast': return run.passive.grudge >= c.n;
+      case 'boardAtMost': return run.board.length <= c.n;
       case 'frozen': return run.frozenMs > 0;
-      // Chance, Rainbow, Hinted, HoloInSet, diffCount, and timing depend on the exact Set played — don't promise them in NEXT
+      // Chance, Rainbow, Hinted, and timing depend on the exact Set played — don't promise them in NEXT
       default: return false;
     }
   });
@@ -609,9 +609,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       if (e.do === 'damage' && e.amount > 0) {
         const times = e.per ? scaleCountForState(run, e.per) : 1;
         if (times > 0) ruleFlat += e.amount * times;
-      } else if (e.do === 'cashIn') {
-        const held = e.resource === 'hints' ? run.stats.hints : run.stats.graces;
-        if (held > 0) ruleFlat += held * e.damageEach;
       }
     }
     if (ruleFlat > 0) {
@@ -648,8 +645,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   }
   // Active per-weapon Evolution additive multiplier (+0.2× per active evolution)
   if (activeEvos.length > 0) {
-    const extraPerEvo = sources.reduce((s, x) => s + (x.source.modifiers?.evoAdditiveMultBonus ?? 0), 0);
-    const perEvoStep = EVOLUTION_CHASSIS.setAdditiveMult + extraPerEvo;
+    const perEvoStep = EVOLUTION_CHASSIS.setAdditiveMult;
     const evoMult = Math.round((1 + activeEvos.length * perEvoStep) * 100) / 100;
     if (evoMult > 1.005) {
       mult *= evoMult;

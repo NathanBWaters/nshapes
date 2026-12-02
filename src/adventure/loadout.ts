@@ -208,9 +208,9 @@ export const startingLoadout = (
     coinBonusPercent += u.coinBonusPercent?.(tier) ?? 0;
   }
   // Features gate whole systems: no hints/graces before they're taught
-  stats.hints = features.has('hints') ? stats.hints + (level.rules.startingHints ?? 0) + (modifiers.startingHints ?? 0) : 0;
+  stats.hints = features.has('hints') ? stats.hints + (level.rules.startingHints ?? 0) : 0;
   stats.maxHints = Math.max(stats.maxHints, stats.hints);
-  stats.graces = features.has('graces') ? stats.graces + (level.rules.startingGraces ?? 0) + (modifiers.startingGraces ?? 0) : 0;
+  stats.graces = features.has('graces') ? stats.graces + (level.rules.startingGraces ?? 0) : 0;
   if (!features.has('graces')) stats.graceGainChance = 0;
   if (!features.has('hints')) stats.hintGainChance = 0;
   stats.maxGraces = Math.max(stats.maxGraces, stats.graces);
@@ -218,7 +218,7 @@ export const startingLoadout = (
   const heartBonus = stats.maxHealth - DEFAULT_PLAYER_STATS.maxHealth + (modifiers.maxHearts ?? 0);
   const maxHearts = features.has('hearts') ? Math.max(1, level.rules.hearts + heartBonus) : null;
 
-  const timer = level.rules.timer ? level.rules.timer + stats.startingTime + (modifiers.startingSeconds ?? 0) : null;
+  const timer = level.rules.timer ? level.rules.timer + stats.startingTime : null;
   const evolutionLabTier = save.upgrades.evolution_lab ?? 0;
   const evolutionsOn = features.has('evolutions');
 

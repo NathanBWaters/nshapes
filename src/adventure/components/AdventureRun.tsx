@@ -641,9 +641,8 @@ const AdventureRun: React.FC<Props> = ({
   const isParryWindup = run.parry?.phase === 'windup';
   const hasShieldBuffer =
     run.stats.graces > 0 ||
-    run.passive.thickHideLeft > 0 ||
-    run.freeMistakesLeft > 0 ||
-    (run.waveShieldLeft ?? 0) > 0;
+    run.shields > 0 ||
+    run.waveShields > 0;
   const conductor = useFighterConductor({
     health: fighterHealth,
     maxHealth: fighterMaxHealth,
@@ -3544,7 +3543,7 @@ const PassiveChip: React.FC<{
   let lit = false;
   switch (id) {
     case 'nine_lives': {
-      const waveShield = run.waveShieldLeft ?? 0;
+      const waveShield = run.waveShields ?? 0;
       if (waveShield > 0) {
         label = p.nineLivesLeft > 0 ? `shield · ${p.nineLivesLeft}` : 'shield';
         lit = true;
@@ -3565,7 +3564,12 @@ const PassiveChip: React.FC<{
     }
     case 'hot_streak': label = p.hotStreak ? '×2 ready' : 'streak'; lit = p.hotStreak; break;
     case 'grudge': label = p.grudge > 0 ? `+${p.grudge * tune('grudge', 'grudge.damage')}` : 'calm'; lit = p.grudge > 0; break;
-    case 'thick_hide': label = p.thickHideLeft > 0 ? `${p.thickHideLeft} free` : 'spent'; lit = p.thickHideLeft > 0; break;
+    case 'thick_hide': {
+      const sh = (run.waveShields ?? 0) + (run.shields ?? 0);
+      label = sh > 0 ? `${sh} shield` : 'spent';
+      lit = sh > 0;
+      break;
+    }
     case 'patience': {
       const wait = tune('patience', 'patience.msPerTrait') * run.attributes.length - sinceSet;
       label = run.matches === 0 || wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;

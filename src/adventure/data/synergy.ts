@@ -37,9 +37,9 @@ export type {
   WeaponSynergyProfile,
 };
 
-/** Canonical ordered list of all 28 Granular Synergy Graph nodes (18 Core + 10 Card Traits). */
+/** Canonical ordered list of all 30 Granular Synergy Graph nodes (20 Core + 10 Card Traits). */
 export const SYNERGY_ATTR_IDS: readonly SynergyAttrId[] = [
-  // ── 18 Core Mechanic Nodes ──
+  // ── 20 Core Mechanic Nodes ──
   'destruction',
   'board_wipe',
   'field_size',
@@ -52,9 +52,11 @@ export const SYNERGY_ATTR_IDS: readonly SynergyAttrId[] = [
   'echoes',
   'parries',
   'streaks',
+  'time',
   'hazards',
   'coins',
   'graces',
+  'shields',
   'hints',
   'vitality',
   'max_hearts',
@@ -206,6 +208,17 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     description: 'Fast Sets, clean streaks, and universal Speed Combo steps.',
     antiDescription: 'Reset your Combo/streak or play slowly (Patience) to cash in huge bursts.',
   },
+  time: {
+    id: 'time',
+    label: 'Time',
+    filterGroup: 'time',
+    filterLabel: 'Time',
+    icon: 'lorc/hourglass',
+    color: '#0284C7',
+    paleBg: '#E0F2FE',
+    description: 'Time gains, clock slow, freeze, and Patience windows (converts to evo extension + damage on untimed levels).',
+    antiDescription: 'Spend seconds off the clock to buy massive burst damage, wipes, or echoes.',
+  },
   hazards: {
     id: 'hazards',
     label: 'Hazards',
@@ -236,8 +249,19 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/clover',
     color: '#047857',
     paleBg: '#D1FAE5',
-    description: 'Grace saves and lucky Clover cards.',
+    description: 'Grace 1-trait near-miss saves.',
     antiDescription: 'Burn/forfeit Graces (or fight at 0 Graces) for huge risk-reward power.',
+  },
+  shields: {
+    id: 'shields',
+    label: 'Shields',
+    filterGroup: 'shields',
+    filterLabel: 'Shields',
+    icon: 'lorc/checked-shield',
+    color: '#2563EB',
+    paleBg: '#DBEAFE',
+    description: 'Overshields that block any 1 heart loss (mistakes, traps, bombs, thorns, foe strikes).',
+    antiDescription: 'Shatter/spend your own Overshields to unleash massive retaliatory bursts.',
   },
   hints: {
     id: 'hints',
@@ -403,7 +427,7 @@ const coreGroup = (attr: SynergyAttrId): SynergyFilterGroupDef => {
  * Tapping `Color`, `Shape`, or `Number` expands inline granular sub-chips in the Armory bar.
  */
 export const SYNERGY_FILTER_GROUPS: readonly SynergyFilterGroupDef[] = [
-  // 18 Core Mechanic Filter Chips
+  // 20 Core Mechanic Filter Chips
   coreGroup('destruction'),
   coreGroup('board_wipe'),
   coreGroup('field_size'),
@@ -416,9 +440,11 @@ export const SYNERGY_FILTER_GROUPS: readonly SynergyFilterGroupDef[] = [
   coreGroup('echoes'),
   coreGroup('parries'),
   coreGroup('streaks'),
+  coreGroup('time'),
   coreGroup('hazards'),
   coreGroup('coins'),
   coreGroup('graces'),
+  coreGroup('shields'),
   coreGroup('hints'),
   coreGroup('vitality'),
   coreGroup('max_hearts'),
@@ -489,9 +515,11 @@ export const createInitialSynergyCounters = (boardSize = 12): SynergyCounters =>
   echoes: 0,
   parries: 0,
   streaks: 0,
+  time: 0,
   hazards: 0,
   coins: 0,
   graces: 0,
+  shields: 0,
   hints: 0,
   vitality: 0,
   max_hearts: 0,

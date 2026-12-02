@@ -73,6 +73,8 @@ export const SYNERGY_CARD_MORPHS: Readonly<Record<SynergyAttrId, CardMorphSpec>>
   vitality: { id: 'vitality', label: 'Heart', icon: 'lorc/shining-heart', accent: '#BE123C', bgTint: '#FFE4E6' },
   max_hearts: { id: 'max_hearts', label: 'Max Heart', icon: 'zeromancer/heart-plus', accent: '#9F1239', bgTint: '#FFE4E6' },
   streaks: { id: 'streaks', label: 'Surge Bolt', icon: 'lorc/power-lightning', accent: '#2563EB', bgTint: '#DBEAFE' },
+  time: { id: 'time', label: 'Clock & Time', icon: 'lorc/hourglass', accent: '#0284C7', bgTint: '#E0F2FE' },
+  shields: { id: 'shields', label: 'Overshield', icon: 'lorc/checked-shield', accent: '#0EA5E9', bgTint: '#E0F2FE' },
   hazards: { id: 'hazards', label: 'Trap Break', icon: 'lorc/time-bomb', accent: '#991B1B', bgTint: '#FEE2E2' },
   parries: { id: 'parries', label: 'Parry Shield', icon: 'lorc/shield-reflect', accent: '#0284C7', bgTint: '#E0F2FE' },
   prism: { id: 'prism', label: 'Rainbow Star', icon: 'lorc/rainbow-star', accent: '#9333EA', bgTint: '#F3E8FF' },
@@ -147,9 +149,7 @@ export function resolveCardExitMorph(
     if (isCardSticky(card) || isCardCrackedSticky(card)) return 'sticky';
     if ((card.bonusMoney ?? 0) > 0 || card.rusted) return 'coins';
     if (card.shackle) return 'links';
-    if (card.clover) return 'graces';
-    if (card.healing) return 'vitality';
-    if (isCardHazard(card) || card.bomb) return 'hazards';
+    if (isCardHazard(card)) return 'hazards';
   }
 
   // 3. Weapon Synergy Graph primary attribute for weapon-triggered rules/hits

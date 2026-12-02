@@ -42,11 +42,9 @@ const collateralReward = (card: Card, effectType: CollateralEffect, stats?: Play
 export const selectedCardReward = (card: Card, rng?: () => number): CardReward => {
   const reward: CardReward = {
     cardId: card.id,
-    points: MATCH_REWARDS.basePoints + (card.bonusPoints ?? 0) + (card.charge ?? 0),
+    points: MATCH_REWARDS.basePoints + (card.bonusPoints ?? 0),
     money: MATCH_REWARDS.baseMoney + (card.bonusMoney ?? 0),
   };
-  if (card.healing) reward.healing = 1;
-  if (card.lootBox) reward.lootBox = true;
   if ((rng ? rng() : Math.random()) < MATCH_REWARDS.hintDropChance) reward.hint = 1;
   return reward;
 };
@@ -113,10 +111,13 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
 
   const connectedCards: Card[] = [];
   const reservedEchoIds = new Set(weaponEffects.autoMatchedSets.flat().map(c => c.id));
+  const selectedIds = new Set(selected.map(c => c.id));
   const collectLinks = (sourceCards: readonly Card[], excludeIds: Set<string>) => {
     if (connections.length === 0) return;
     const destroyed = new Set<number>();
     for (const card of sourceCards) {
+      // A Chained card matched alone stays on board (Sticky); do not pull its shackled partner as destroyed
+      if (card.shackle && !selectedIds.has(card.shackle)) continue;
       const idx = board.findIndex(c => c.id === card.id);
       if (idx !== -1) destroyed.add(idx);
     }
@@ -152,7 +153,7 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
       cards.push(c);
       rewards.push({
         cardId: c.id,
-        points: MATCH_REWARDS.basePoints + (c.bonusPoints ?? 0) + (c.charge ?? 0),
+        points: MATCH_REWARDS.basePoints + (c.bonusPoints ?? 0),
         money: MATCH_REWARDS.baseMoney + (c.bonusMoney ?? 0),
       });
     }
@@ -189,8 +190,9 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
     weaponEffects.notifications.push(...echoEffects.notifications);
   }
 
-  // Soul Harvest (onDestruction): also roll once per destroyed linked card!
-  if (connectedCards.length > 0 && weapons && weapons.some(w => w.specialEffect === 'bridge')) {
+  // Soul Harvest (onDestruction): in Free Play (`!skipEchoRoll`), also roll once per destroyed linked card!
+  // In Adventure Mode (`skipEchoRoll`), `run.ts` + `fight.ts:destroyCards` own all `onDestruction` rolls so nothing double-rolls.
+  if (!skipEchoRoll && connectedCards.length > 0 && weapons && weapons.some(w => w.specialEffect === 'bridge')) {
     let linkHeal = 0;
     let lastName = '';
     for (let i = 0; i < connectedCards.length; i++) {

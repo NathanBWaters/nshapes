@@ -10,7 +10,7 @@ import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { SURGE_RULES } from '../data/rules';
 import type { SurgeState } from '../types';
 import { allSets, hasAnySet, isSelectable } from './sets';
-import { bumpSynergy, emit, enqueue, type Draft } from './fight';
+import { bumpSynergy, emit, type Draft } from './fight';
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
 
@@ -46,7 +46,6 @@ const startSurge = (d: Draft, surge: SurgeState) => {
   d.fightMetrics.shadingTriggered += 1;
   bumpSynergy(d, 'shading', 1);
   emit(d, 'surge_start', SURGE_RULES.multiplier);
-  enqueue(d, 'shadingStarted');
 };
 
 const endSurge = (d: Draft, surge: SurgeState) => {
@@ -80,19 +79,20 @@ export const triggerShading = (d: Draft, ms: number): boolean => {
   d.fightMetrics.shadingTriggered += 1;
   bumpSynergy(d, 'shading', 1);
   emit(d, 'shading_on', ms);
-  enqueue(d, 'shadingStarted');
   return true;
 };
 
 /**
  * Flatten/quench Shading back to Solid immediately (`{ do: 'quenchShading' }`),
- * emitting `shading_quenched` and queuing `shadingQuenched`.
+ * emitting `shading_quenched`. On native 4-trait boards with no active Surge/override,
+ * requires at least one non-Solid card on board so an already-flattened board cannot be farmed.
  */
 export const quenchShading = (d: Draft): boolean => {
+  const hasNonSolid = d.board.some(c => c.shading !== SOLID);
   const isActive =
     Boolean(d.surge?.active) ||
     (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
-    d.attributes.includes('shading');
+    (d.attributes.includes('shading') && hasNonSolid);
   if (!isActive) return false;
 
   d.shadingOverrideUntilMs = undefined;
@@ -107,7 +107,6 @@ export const quenchShading = (d: Draft): boolean => {
   d.fightMetrics.shadingQuenched += 1;
   bumpSynergy(d, 'shading', 1);
   emit(d, 'shading_quenched');
-  enqueue(d, 'shadingQuenched');
   return true;
 };
 

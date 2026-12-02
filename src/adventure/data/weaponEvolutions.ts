@@ -68,7 +68,6 @@ const T = {
   set: { on: 'set' } as Trigger,
   manualSet: { on: 'manualSet' } as Trigger,
   echoSet: { on: 'echoSet' } as Trigger,
-  rowSet: { on: 'rowSet' } as Trigger,
   firstOfWave: { on: 'firstSetOfWave' } as Trigger,
   evoStart: (otherOnly?: boolean): Trigger => (otherOnly ? { on: 'evolutionStart', otherOnly: true } : { on: 'evolutionStart' }),
   evoEnd: (otherOnly?: boolean): Trigger => (otherOnly ? { on: 'evolutionEnd', otherOnly: true } : { on: 'evolutionEnd' }),
@@ -78,12 +77,12 @@ const T = {
   overheal: { on: 'overheal' } as Trigger,
   healBlocked: { on: 'healBlocked' } as Trigger,
   hurt: { on: 'hurt' } as Trigger,
+  shieldBlocked: { on: 'shieldBlocked' } as Trigger,
+  shieldGained: { on: 'shieldGained' } as Trigger,
   bonusCard: { on: 'bonusCardMatched' } as Trigger,
-  holoMatched: { on: 'holoMatched' } as Trigger,
   markedMatched: { on: 'markedMatched' } as Trigger,
   parry: (perfect?: boolean): Trigger => (perfect ? { on: 'parry', perfect: true } : { on: 'parry' }),
   parrySkipped: { on: 'parrySkipped' } as Trigger,
-  broken: { on: 'cardBroken' } as Trigger,
   stickyBroken: { on: 'stickyBroken' } as Trigger,
   stickyBurned: { on: 'stickyBurned' } as Trigger,
   hintUsed: { on: 'hintUsed' } as Trigger,
@@ -96,7 +95,6 @@ const T = {
   linkGone: { on: 'linkDestroyed' } as Trigger,
   boardWipe: { on: 'boardWipe' } as Trigger,
   fieldGrew: { on: 'fieldGrew' } as Trigger,
-  fieldShrank: { on: 'fieldShrank' } as Trigger,
   coinsMilestone: (every: number): Trigger => ({ on: 'coinsEarnedMilestone', every }),
   defused: { on: 'trapDefused' } as Trigger,
   rally: { on: 'rally' } as Trigger,
@@ -119,7 +117,8 @@ const C = {
   heartsAtMost: (n: number): Condition => ({ kind: 'heartsAtMost', n }),
   heartsAtLeast: (n: number): Condition => ({ kind: 'heartsAtLeast', n }),
   heartsFull: { kind: 'heartsFull' } as Condition,
-  maxHeartsAtLeast: (n: number): Condition => ({ kind: 'maxHeartsAtLeast', n }),
+  hasShield: { kind: 'hasShield' } as Condition,
+  fullHpAndShield: { kind: 'fullHpAndShield' } as Condition,
   board: (n: number): Condition => ({ kind: 'boardAtLeast', n }),
   boardAtMost: (n: number): Condition => ({ kind: 'boardAtMost', n }),
   rainbow: { kind: 'rainbowSet' } as Condition,
@@ -128,7 +127,6 @@ const C = {
   slow: (ms: number): Condition => ({ kind: 'timeSinceLastSetAtLeast', ms }),
   diff: (n: number): Condition => ({ kind: 'diffCount', n }),
   hinted: { kind: 'hintedSet' } as Condition,
-  holoInSet: { kind: 'holoInSet' } as Condition,
   holdingZero: (resource: 'graces' | 'hints'): Condition => ({ kind: 'holdingZero', resource }),
   holdingAtLeast: (resource: 'graces' | 'hints' | 'coins', n: number): Condition => ({ kind: 'holdingAtLeast', resource, n }),
   cardInSet: (tag: CardInSetTag, exclude?: boolean): Condition => (exclude ? { kind: 'cardInSet', tag, exclude: true } : { kind: 'cardInSet', tag }),
@@ -165,7 +163,8 @@ const E = {
   ricochet: (count: number): Effect => ({ do: 'ricochet', count }),
   ignite: (count: number, target?: 'random' | 'neighbors' | 'row'): Effect =>
     target ? { do: 'ignite', count, target } : { do: 'ignite', count },
-  heal: (amount: number | 'full'): Effect => ({ do: 'heal', amount }),
+  heal: (amount: number | 'full', maxPerEvo?: number): Effect =>
+    maxPerEvo !== undefined ? { do: 'heal', amount, maxPerEvo } : { do: 'heal', amount },
   coins: (amount: number): Effect => ({ do: 'coins', amount }),
   time: (seconds: number, noRiftRetrigger?: boolean): Effect =>
     noRiftRetrigger ? { do: 'time', seconds, noRiftRetrigger: true } : { do: 'time', seconds },
@@ -186,7 +185,8 @@ const E = {
   convert: (to: 'power' | 'gold' | 'holo', count: number, area?: Area): Effect =>
     area ? { do: 'convert', to, count, area } : { do: 'convert', to, count },
   mark: (count: number): Effect => ({ do: 'markCard', count }),
-  shield: (count: number): Effect => ({ do: 'shield', count }),
+  shield: (amount: number, scope?: 'fight' | 'wave'): Effect =>
+    scope ? { do: 'shield', amount, scope } : { do: 'shield', amount },
   emptyHeart: (amount: number, opts?: { fill?: boolean; maxPerFight?: number }): Effect => ({
     do: 'emptyHeart',
     amount,
@@ -196,14 +196,14 @@ const E = {
   shading: (ms: number): Effect => ({ do: 'triggerShading', ms }),
   bias: (
     bias: RefillBiasSpec,
-    scope: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots' | 'evolution' = 'matched_slots',
+    scope: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots' = 'matched_slots',
   ): Effect => ({ do: 'setRefillBias', bias, scope }),
   scale: (stat: FightScalingKey, opts: { amount?: number; multiply?: number; cap?: number; oncePerFight?: boolean }): Effect => ({
     do: 'addFightScaling',
     stat,
     ...opts,
   }),
-  echo: { do: 'trigger', kind: 'echo' } as Effect,
+  echo: { do: 'autoSet' } as Effect,
   doubleNext: { do: 'doubleNext' } as Effect,
   endEvo: { do: 'endEvolution' } as Effect,
 };
@@ -280,19 +280,8 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
       return cond.consecutive
         ? `Match ${cond.target} consecutive Rainbow Sets`
         : `Match ${cond.target} Rainbow Sets`;
-    case 'purity_step':
-      return (cond.minChain ?? 2) >= 3
-        ? `Complete ${cond.target} 3-step Escalating Purity chains`
-        : `Trigger ${cond.target} Escalating Purity chains`;
     case 'board_geometry':
-      switch (cond.geometry) {
-        case 'corners': return `Score ${cond.target} Sets using 2+ corner cards`;
-        case 'same_row': return `Match ${cond.target} Sets in a single row`;
-        case 'same_col': return `Match ${cond.target} Sets in a single column`;
-        case 'adjacent_cluster': return `Score ${cond.target} adjacent-cluster Sets`;
-        case 'reuse_last_slot': return `Reuse a slot from your last Set ${cond.target} times${cond.consecutive ? ' in a row' : ''}`;
-        case 'touch_last_set': return `Make ${cond.target}${cond.consecutive ? ' consecutive' : ''} Sets touching your last Set`;
-      }
+      return `Match ${cond.target} Sets in a single row`;
     case 'trait_cycle':
       if (cond.attr === 'color') {
         return `Match an ${colorText('red', colorblind)}, ${colorText('green', colorblind)}, and ${colorText('purple', colorblind)} Set`;
@@ -301,18 +290,8 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         return `Match an all-${shapeSingular('oval')}, all-${shapeSingular('diamond')}, and all-${shapeSingular('squiggle')} Set`;
       }
       return 'Match an all-1s, all-2s, and all-3s Set';
-    case 'base_damage_hit':
-      return `Hit a Set base damage of ${cond.threshold}+ ${cond.target ?? 3} times`;
-    case 'total_damage_hit':
-      return `Deal ${cond.threshold}+ damage in one Set turn ${cond.target ?? 3} times`;
-    case 'multiplied_hit':
-      return `Land ${cond.target ?? 3} Sets with a ≥${cond.threshold}× multiplier`;
-    case 'cards_destroyed_single_set':
-      return `Destroy ${cond.threshold}+ cards in one Set turn ${cond.target ?? 3} times`;
     case 'quick_sets':
       return `Make ${cond.target} quick Sets (<${cond.withinMs / 1000}s)`;
-    case 'sets_in_window':
-      return `Score ${cond.target} Sets within ${cond.windowMs / 1000}s`;
     case 'clean_streak':
       return `Make ${cond.target} clean Sets`;
     case 'patient_sets':
@@ -323,21 +302,17 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
       return `Reach ${cond.target} Snowball stacks`;
     case 'special_cards_matched': {
       const label =
-        cond.cardTag === 'any_special'
-          ? 'special'
-          : cond.cardTag === 'boosted'
-            ? 'boosted slots/cards'
-            : cond.cardTag === 'holo'
-              ? 'Holo'
-              : cond.cardTag === 'wild'
-                ? 'Wild'
-                : cond.cardTag === 'marked'
-                  ? 'Marked'
-                  : cond.cardTag === 'sticky'
-                    ? 'Sticky'
-                    : cond.cardTag === 'chained'
-                      ? 'Chained'
-                      : cond.cardTag;
+        cond.cardTag === 'boosted'
+          ? 'boosted slots/cards'
+          : cond.cardTag === 'holo'
+            ? 'Holo'
+            : cond.cardTag === 'wild'
+              ? 'Wild'
+              : cond.cardTag === 'marked'
+                ? 'Marked'
+                : cond.cardTag === 'chained'
+                  ? 'Chained'
+                  : cond.cardTag;
       if (cond.exclude) return `Match ${cond.target} non-${label} Sets`;
       if (cond.perSet) return `Make ${cond.target} Sets on ${label}`;
       return cond.inSingleSet
@@ -358,25 +333,19 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         case 'board_at_least': return `Score ${n} Sets on a ${cond.threshold}+ card field`;
         case 'board_at_most': return `Score ${n} Sets on a ≤${cond.threshold}-card field`;
         case 'hearts_full': return `Match ${n} Sets at full hearts`;
-        case 'hearts_at_most': return `Score ${n} Sets at ≤${cond.threshold} hearts`;
         case 'graces_held_at_least': return `Match ${n} Sets while holding ${cond.threshold}+ Grace`;
-        case 'hints_held_at_least': return `Match ${n} Sets while holding ${cond.threshold}+ Hints`;
-        case 'links_at_least': return `Score ${n} Sets with ${cond.threshold}+ active Links`;
-        case 'holo_on_board_at_least': return `Score ${n} Sets with ${cond.threshold}+ Holo cards on board`;
-        case 'burned_in_cascade_at_least': return `Burn ${cond.threshold}+ cards in one cascade ${n} times`;
+        case 'has_shield': return `Match ${n} Sets while shielded`;
       }
       return `Score ${n} Sets meeting board state`;
     }
     case 'parry_feat':
       switch (cond.mode) {
-        case 'perfect': return `Land ${cond.target} Perfect Parries`;
-        case 'staggered_set': return `Score ${cond.target} Sets while a foe is Staggered`;
         case 'full_hearts': return `Land ${cond.target} Parries at full hearts`;
         case 'parry_or_rainbow': return `Land ${cond.target} Parries or Rainbows`;
         default: return `Land ${cond.target} Parries`;
       }
     case 'hazard_feat':
-      return `Defuse ${cond.target} ${cond.hazardKind === 'any' ? 'hazards' : `${cap(cond.hazardKind)} cards`}`;
+      return `Defuse ${cond.target} ${cap(cond.hazardKind)} cards`;
     case 'resource_action':
       switch (cond.action) {
         case 'hint_used_or_gained': return `Use or gain ${cond.target} Hints`;
@@ -384,6 +353,8 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         case 'hinted_set': return `Match ${cond.target} Hinted or glowed Sets`;
         case 'non_marked_set': return `Match ${cond.target} non-Marked Sets`;
         case 'grace_gained': return `Gain ${cond.target} Graces`;
+        case 'shield_gained': return `Gain ${cond.target} Shields`;
+        case 'shield_blocked': return `Block ${cond.target} hits with Shields`;
         case 'heart_lost_or_spent': return `Lose or spend ${cond.target} hearts`;
         case 'hurt': return `Lose ${cond.target} hearts`;
         case 'healed': return `Trigger ${cond.target} heals`;
@@ -394,15 +365,9 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         case 'sticky_broken': return `Crack ${cond.target} Sticky cards`;
         case 'pinata_broken': return `Crack ${cond.target} Piñatas`;
         case 'double_triggered': return `Double ${cond.target} weapon triggers`;
-        default: return `Complete ${cond.target} ${cond.action.replace(/_/g, ' ')}`;
       }
     case 'understudy_mirror':
-      if (cond.mode === 'left_weapon_proc') {
-        return `Trigger left weapon ${cond.target ?? 3} times`;
-      }
-      return cond.mode === 'ignite_with_left'
-        ? 'Ignite automatically whenever your left neighbor weapon evolves'
-        : 'Complete your left neighbor weapon’s evolution objective';
+      return `Trigger left weapon ${cond.target ?? 3} times`;
   }
 };
 
@@ -457,7 +422,6 @@ interface EvoSpec {
   rules?: Rule[];
   modifiers?: Modifiers;
   openingEffects?: Effect[];
-  finaleEffects?: Effect[];
 }
 
 const evo = (spec: EvoSpec): WeaponEvolutionDef => {
@@ -488,11 +452,10 @@ const evo = (spec: EvoSpec): WeaponEvolutionDef => {
       ...(spec.modifiers ? { modifiers: spec.modifiers } : {}),
     },
     ...(spec.openingEffects && spec.openingEffects.length > 0 ? { openingEffects: spec.openingEffects } : {}),
-    ...(spec.finaleEffects && spec.finaleEffects.length > 0 ? { finaleEffects: spec.finaleEffects } : {}),
   };
 };
 
-// ─── ALL 192 CURATED PER-WEAPON EVOLUTIONS (64 Armory Weapons × 3) ──────────
+// ─── ALL 186 CURATED PER-WEAPON EVOLUTIONS (62 Armory Weapons × 3) ──────────
 
 export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
   // ══ 1. BLAST POWDER (Anchor) ═════════════════════════════════════════════
@@ -733,7 +696,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.laserHitHolo,
-        [{ do: 'drainHolo', count: 1, firePerpLaser: true, permanentLaserBonus: 3 }],
+        [{ do: 'drainHolo', count: 1, firePerpLaser: true, thenEffects: [E.scale('laserDamage', { amount: 3 })] }],
         undefined,
         'Refracted!',
       ),
@@ -813,9 +776,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Cancel the next Board Wipe to instead launch 8 ricochets that each add +1 permanent damage to hit board slots.',
     shortVerb: 'Cancel next Wipe → 8 ricochets & +1 perm slots',
     modifiers: { interceptBoardWipe: { mode: 'ricochet_storm' } },
-    openingEffects: [
-      { do: 'cancelNextWipe', onCancelEffects: [E.ricochet(8), E.empowerSlots(1, 'last_hit')] },
-    ],
   }),
 
   // ══ 6. WAR DRUM (Anchor) ═════════════════════════════════════════════════
@@ -870,7 +830,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     anti: ['streaks'],
     tagline: 'Reset your Speed Combo to deal +15 damage per step lost and add +2 permanent damage to all board slots.',
     shortVerb: '1-shot: reset Combo (+15/step) & +2 perm all slots',
-    openingEffects: [{ do: 'resetCombo', damagePerStep: 15, empowerAllSlots: 2 }, E.endEvo],
+    openingEffects: [{ do: 'resetCombo', damagePerStep: 15, thenEffects: [E.empowerSlots(2, 'all')] }, E.endEvo],
   }),
 
   // ══ 7. RALLY HORN (Anchor) ═══════════════════════════════════════════════
@@ -970,7 +930,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     payoffs: ['sticky', 'marks'],
     tagline: 'Matching a Set containing 2+ Piñatas Wipes the entire Board.',
     shortVerb: 'Set with 2+ Piñatas → full Board Wipe',
-    rules: [on(T.set, [E.wipe()], [{ kind: 'twoPinatasInSet' }], 'Powder Keg!')],
+    rules: [on(T.set, [E.wipe()], [{ kind: 'cardInSet', tag: 'pinata', min: 2 }], 'Powder Keg!')],
   }),
   evo({
     id: 'pinata:gilded-jackpot',
@@ -986,7 +946,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     payoffs: ['sticky', 'marks'],
     tagline: 'Cracking a Piñata turns the 3×3 area around it Holographic.',
     shortVerb: 'Cracking a Piñata Holos the 3×3 around it',
-    rules: [on(T.broken, [E.convert('holo', 9, A.around(3, 3))], undefined, 'Holo Jackpot!')],
+    rules: [on({ on: 'stickyBroken', bountyOnly: true }, [E.convert('holo', 9, A.around(3, 3))], undefined, 'Holo Jackpot!')],
   }),
 
   // ══ 9. AMPLIFIER COIL (Anchor) ═══════════════════════════════════════════
@@ -1181,7 +1141,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.parrySkipped,
-        [{ do: 'spendCoins', amount: 20, requireHeld: true, thenEffects: [{ do: 'dodgeFoeStrike' }, E.mark(3), E.combo(2)] }],
+        [{ do: 'spendCoins', amount: 20, requireHeld: true, thenEffects: [E.shield(1, 'wave'), E.mark(3), E.combo(2)] }],
         [C.holdingAtLeast('coins', 20)],
         'Bribed!',
       ),
@@ -1274,7 +1234,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.set,
-        [{ do: 'quenchShading', bonusDamage: 35, hintAmount: 1 }],
+        [{ do: 'quenchShading', thenEffects: [E.damage(35), E.hint(1)] }],
         [C.diff(1), C.shadingActive],
         'Flattened!',
       ),
@@ -1382,7 +1342,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Stamped Colors are banished from refills (up to 2 at once) until the Album finishes, dealing +15 damage per banished Color.',
     shortVerb: 'Banish stamped Colors (max 2); +15/banished Color',
     modifiers: {
-      banishStampedAlbumColors: { maxBanished: 2, damagePerBanished: 15 },
+      banishStampedAlbumColors: { maxBanished: 2, damagePerBanished: 0 },
       setDamagePerScale: [{ scale: 'banishedColors', amount: 15, cap: 30 }],
     },
   }),
@@ -1714,7 +1674,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.manualSet,
-        [{ do: 'drainHolo', count: 1, slotBonusEach: 1, refireLeftCount: 2 }],
+        [{ do: 'drainHolo', count: 1, slotBonusEach: 1, thenEffects: [{ do: 'refireLeftWeapon', times: 2 }] }],
         [C.holoOnBoardAtLeast(1)],
         'Holo Encore!',
       ),
@@ -1760,6 +1720,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     anti: ['hazards'],
     tagline: 'Cursed cards flip Pink on unlock; all-Pink Sets unlock every locked Curse immediately for +12 damage each.',
     shortVerb: 'Curses flip Pink; Pink Sets unlock all Curses (+12 ea)',
+    modifiers: { curseFlipPink: true },
     rules: [
       on(T.set, [{ do: 'unlockAllCurses', damageEach: 12 }], [C.trait({ color: 'purple' })], 'Pink Hex!'),
       on(T.trick('curse'), [E.bias({ forceColor: 'purple', count: 1 }, 'matched_slots')]),
@@ -1824,7 +1785,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Cancel the next Board Wipe to instead keep Chained & Linked cards intact and add +2 permanent damage to Linked slots.',
     shortVerb: 'Cancel Wipe → keep Links & +2 perm Linked slots',
     modifiers: { interceptBoardWipe: { mode: 'anchor_links' } },
-    openingEffects: [{ do: 'cancelNextWipe', keepLinked: true, onCancelEffects: [E.empowerSlots(2, 'linked')] }],
   }),
   evo({
     id: 'chain-gang:iron-brotherhood',
@@ -2090,7 +2050,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.parrySkipped,
-        [{ do: 'dodgeFoeStrike', sacrificeDecoy: true, blastDecoyRowDamage: 25 }],
+        [{ do: 'sacrificeDecoy', blastRowDamage: 25, thenEffects: [E.shield(1, 'wave')] }],
         undefined,
         'Decoy Trap!',
       ),
@@ -2376,7 +2336,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.trick('potato'),
-        [{ do: 'quenchFires', healAmount: 1, graceAmount: 1 }],
+        [{ do: 'quenchFires', thenEffects: [E.heal(1), E.grace(1)] }],
         [C.trait({ color: 'green' })],
         { callout: 'Cooled Off!', maxPerEvo: 1 },
       ),
@@ -2440,7 +2400,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Popping a Twin triggers a 50% Echo Set that prioritizes Same-Number Sets.',
     shortVerb: 'Twin pops: 50% Same-# Echo Set',
     rules: [
-      on(T.trick('twin'), [{ do: 'trigger', kind: 'echo', priority: 'same_number' }], [C.chance(50)], 'Twin Echo!'),
+      on(T.trick('twin'), [{ do: 'autoSet', priority: 'same_number' }], [C.chance(50)], 'Twin Echo!'),
     ],
   }),
 
@@ -2503,7 +2463,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.fogFlipped,
-        [E.shading(8000), { do: 'transformBoardCards', target: 'flipped_fog', makeHolo: true }, E.empowerSlots(1, 'last_slot')],
+        [E.shading(8000), { do: 'transformBoardCards', target: 'last_event_slots', makeHolo: true }, E.empowerSlots(1, 'last_slot')],
         undefined,
         'Shading Mist!',
       ),
@@ -2543,7 +2503,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     payoffs: ['board_power'],
     tagline: 'Matching a Set all inside one horizontal row grows the field by +3.',
     shortVerb: 'Same-row Sets grow the field by +3',
-    rules: [on(T.rowSet, [E.grow(3)], undefined, 'Row +3!')],
+    rules: [on(T.set, [E.grow(3)], [{ kind: 'setInSingleRow' }], 'Row +3!')],
   }),
   evo({
     id: 'field-stone:horizon-monolith',
@@ -2635,7 +2595,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     anti: ['shading'],
     tagline: 'If Shading is ON when Clarity activates, flatten Shading back to Solid immediately for +35 damage and +1 Hint.',
     shortVerb: 'Clarity during Shading → flatten for +35 & +1 Hint',
-    rules: [on(T.clarity, [{ do: 'quenchShading', bonusDamage: 35, hintAmount: 1 }], [C.shadingActive], 'Quenched!')],
+    rules: [on(T.clarity, [{ do: 'quenchShading', thenEffects: [E.damage(35), E.hint(1)] }], [C.shadingActive], 'Quenched!')],
   }),
   evo({
     id: 'clarity-lens:prism-optics',
@@ -2695,6 +2655,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     payoffs: ['holo', 'prism', 'shading'],
     tagline: 'Matching a Wild card switches Shading ON for 10s, counts as a Rainbow Set, and adds +5% permanent Wild odds (max +20%).',
     shortVerb: 'Wilds: Shading 10s, Rainbow & +5% perm Wild odds',
+    modifiers: { wildCountsAsRainbow: true },
     rules: [
       on(T.trick('wild'), [E.shading(10000), E.scale('wildChance', { amount: 5, cap: 20 })], undefined, "Joker's Shading!"),
     ],
@@ -2731,12 +2692,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Cancel the next Board Wipe to instead turn 4 board cards Wild and add +15 damage to current board cards.',
     shortVerb: 'Cancel Wipe → 4 Wilds & +15 current board cards',
     modifiers: { interceptBoardWipe: { mode: 'wild_anchor' } },
-    openingEffects: [
-      {
-        do: 'cancelNextWipe',
-        onCancelEffects: [{ do: 'transformBoardCards', target: 'random', count: 4, makeWild: true }, E.empowerCards(15)],
-      },
-    ],
   }),
 
   // ══ 36. MENDING CHARM (Anchor) ═══════════════════════════════════════════
@@ -3237,8 +3192,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     shortVerb: 'Shading 20s; spend Grace → flatten (+40 & laser)',
     openingEffects: [E.shading(20000)],
     rules: [
-      on(T.graceUsed, [{ do: 'quenchShading', bonusDamage: 40, triggerLaser: true }], [C.shadingActive], 'Hymn Beam!'),
-      on(T.graceForfeited, [{ do: 'quenchShading', bonusDamage: 40, triggerLaser: true }], [C.shadingActive], 'Hymn Beam!'),
+      on(T.graceUsed, [{ do: 'quenchShading', thenEffects: [E.damage(40), E.laser(A.row)] }], [C.shadingActive], 'Hymn Beam!'),
+      on(T.graceForfeited, [{ do: 'quenchShading', thenEffects: [E.damage(40), E.laser(A.row)] }], [C.shadingActive], 'Hymn Beam!'),
     ],
   }),
   evo({
@@ -3465,7 +3420,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.set,
-        [{ do: 'resetCombo', laserRow: true, addHint: 1 }, E.empowerSlots(1, 'matched_row')],
+        [{ do: 'resetCombo', thenEffects: [E.laser(A.matchedRow), E.hint(1), E.empowerSlots(1, 'matched_row')] }],
         [C.slow(5000)],
         'Patience Beam!',
       ),
@@ -3757,7 +3712,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Cancel the next Board Wipe while active to instead freeze the foe clock 6s and deal +40 damage.',
     shortVerb: 'Cancel next Wipe → freeze foe 6s & deal +40 dmg',
     modifiers: { interceptBoardWipe: { mode: 'time_anchor' } },
-    openingEffects: [{ do: 'cancelNextWipe', onCancelEffects: [E.freeze(6000), E.damage(40)] }],
   }),
   evo({
     id: 'chrono-shard:chronosphere',
@@ -3802,7 +3756,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.set,
-        [{ do: 'resetCombo', addSeconds: 4, healAmount: 1, maxHealPerEvo: 2 }, { do: 'quenchFires', bonusDamage: 25 }],
+        [{ do: 'resetCombo', thenEffects: [E.time(4), E.heal(1, 2)] }, { do: 'quenchFires', thenEffects: [E.damage(25)] }],
         [C.slow(5000)],
         'Patient Dew!',
       ),
@@ -3842,7 +3796,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     shortVerb: 'Shading 15s; Time gain flattens → +1♥ & Echo Set',
     openingEffects: [E.shading(15000)],
     rules: [
-      on(T.w('time'), [{ do: 'quenchShading', healAmount: 1, triggerEcho: true }], [C.shadingActive], 'Shading Dew!'),
+      on(T.w('time'), [{ do: 'quenchShading', thenEffects: [E.heal(1), E.echo] }], [C.shadingActive], 'Shading Dew!'),
     ],
   }),
 
@@ -3929,7 +3883,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.set,
-        [{ do: 'drainHolo', count: 1 }, E.empowerSlots(1, 'matched'), E.extend(2000, 'other')],
+        [{ do: 'drainHolo', count: 1, thenEffects: [E.empowerSlots(1, 'matched'), E.extend(2000, 'other')] }],
         [C.holoOnBoardAtLeast(1)],
         'Holo Siphon!',
       ),
@@ -4008,7 +3962,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [
       on(
         T.evoEnd(true),
-        [E.echo, E.bias({ forceColor: 'purple', count: 2 }, 'echo_slots')],
+        [E.bias({ forceColor: 'purple', count: 2 }, 'echo_slots'), E.echo],
         undefined,
         { callout: 'Encore Echo!', maxPerTurn: 1 },
       ),
@@ -4379,8 +4333,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     shortVerb: 'Shading 15s; Shaded Sets Link 2 & +1 Hint/2nd',
     openingEffects: [E.shading(15000)],
     rules: [
-      on(T.set, [E.link(2)], [C.trait({ shaded: true })], 'Neural Link!'),
-      on(T.set, [E.hint(1)], [C.trait({ shaded: true })], { callout: '+1 Hint!', everyNth: 2 }),
+      on(T.set, [E.link(2)], [C.shadingActive], 'Neural Link!'),
+      on(T.set, [E.hint(1)], [C.shadingActive], { callout: '+1 Hint!', everyNth: 2 }),
     ],
   }),
   evo({

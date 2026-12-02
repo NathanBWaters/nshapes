@@ -260,8 +260,8 @@ export const median = (xs: readonly number[]) => {
 /** True when a rule's trigger or conditions cannot realistically fire on a calm, infinite-HP, no-hitback dummy. */
 export const isDummyUnreachableRule = (rule: Rule): boolean => {
   const on = rule.trigger.on;
-  if (on === 'hurt' || on === 'trapDefused' || on === 'foeBelow' || on === 'parry') return true;
-  if (rule.when?.some(c => c.kind === 'heartsAtMost' || c.kind === 'foeHpBelow')) return true;
+  if (on === 'hurt' || on === 'trapDefused' || on === 'parry') return true;
+  if (rule.when?.some(c => c.kind === 'heartsAtMost')) return true;
   return false;
 };
 
@@ -393,7 +393,7 @@ export const evolutionLifts = (bench: Bench, tier: Tier, runs: number, only?: re
   return targets.map(evo => {
     const needsAllyEvo =
       PARTNER_WEAPONS.includes(evo.weaponId) ||
-      (evo.condition.kind === 'resource_action' && evo.condition.action === 'ally_evolution_started');
+      (evo.condition.kind === 'resource_action' && evo.condition.action === 'any_evolution_started');
     const needsAllyWeapon =
       needsAllyEvo ||
       (evo.condition.kind === 'resource_action' && evo.condition.action === 'double_triggered');

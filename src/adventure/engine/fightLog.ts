@@ -26,7 +26,6 @@ const cardTags = (c: Card, bounty?: BountyState | null): string[] => {
   const tags: string[] = [];
   if (c.holo) tags.push(`Holo +${BASE_RULES.holoCardBonus ?? 4} ×${1 + (BASE_RULES.holoCardMult ?? 0.2)}`);
   if ((c.bonusPoints ?? 0) > 0) tags.push(`Power +${c.bonusPoints}`);
-  if ((c.charge ?? 0) > 0) tags.push(`Card Power +${c.charge}`);
   if ((c.bonusMoney ?? 0) > 0) tags.push(`+${c.bonusMoney}¢`);
   if (c.marked) tags.push('Mark');
   if (c.magnet) tags.push('Mark: Magnet');
@@ -38,7 +37,6 @@ const cardTags = (c: Card, bounty?: BountyState | null): string[] => {
   if (c.isWild) tags.push('Wild');
   if (c.onFire) tags.push('On fire');
   if ((c.health ?? 1) > 1) tags.push(`Sticky ${c.health}`);
-  else if (c.stay) tags.push('Sticky');
   if (c.tar !== undefined) tags.push('Tar');
   if (c.isFaceDown || c.wasOriginallyFaceDown) tags.push('Face-down');
   if (c.hasBomb || c.hasCountdown) tags.push('Fused');
@@ -48,7 +46,7 @@ const cardTags = (c: Card, bounty?: BountyState | null): string[] => {
 
 export const logCard = (c: Card, bounty?: BountyState | null): FightLogCard => {
   const holoBonus = c.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0;
-  const bonusPoints = holoBonus + (c.bonusPoints ?? 0) + (c.charge ?? 0);
+  const bonusPoints = holoBonus + (c.bonusPoints ?? 0);
   const points = (BASE_RULES.cardBasePoints ?? 2) + bonusPoints;
   return {
     shape: c.shape,

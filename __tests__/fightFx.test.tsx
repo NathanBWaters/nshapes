@@ -449,18 +449,18 @@ describe('the engine says where things happened', () => {
     expect(hit.slots).toEqual(set.map(c => s.board.findIndex(b => b.id === c.id)));
   });
 
-  it("a blast the board rolled is told with its cards and no damage of its own (it is inside the Set's hit)", () => {
+  it('a blast the board rolled routes through canonical destroyCards with its cards and exact collateral damage (nothing dealt twice)', () => {
     const s = base();
     const set = findSet(s)!;
     const collateral = s.board.filter(c => !set.includes(c)).slice(0, 2);
     const cards = [...set, ...collateral];
     const next = runReducer(s, { type: 'MATCH', cards, rewards: cards.map(c => ({ cardId: c.id, points: 1 })), effects: noFx({ explosiveCards: collateral }) });
     const [blast] = eventsOf(next, 'blast');
-    expect(blast.amount).toBeUndefined();
+    expect(blast.amount).toBe(4);
     expect(blast.slots).toEqual(collateral.map(c => s.board.findIndex(b => b.id === c.id)));
     expect(blast.cards).toEqual(collateral);
-    // nothing is dealt twice: the foe lost exactly the Set's hit
-    expect(s.foeHp - next.foeHp).toBe(eventsOf(next, 'hit')[0].amount);
+    // nothing is dealt twice: the foe lost exactly Set hit (6) + blast damage (4) = 10
+    expect(s.foeHp - next.foeHp).toBe((eventsOf(next, 'hit')[0].amount ?? 0) + (blast.amount ?? 0));
   });
 
   it('a blast from a rule names the cards it destroyed and the damage it dealt', () => {
@@ -488,7 +488,7 @@ describe('the engine says where things happened', () => {
 
   it('fire, growth, armor and links say which cards', () => {
     const rules = [
-      { trigger: { on: 'set' as const }, effects: [{ do: 'ignite' as const, count: 1 }, { do: 'growBoard' as const, count: 1 }, { do: 'armorCard' as const, extraHealth: 1, bounty: 3 }, { do: 'link' as const, count: 1 }] },
+      { trigger: { on: 'set' as const }, effects: [{ do: 'ignite' as const, count: 1 }, { do: 'growBoard' as const, count: 1 }, { do: 'makeSticky' as const, target: 'random' as const, count: 1, extraHealth: 1, bounty: 3, asPinata: true }, { do: 'link' as const, count: 1 }] },
     ];
     const s = withWeapons(base(), relic(rules));
     const set = findSet(s)!;

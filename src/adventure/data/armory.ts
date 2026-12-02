@@ -1,6 +1,6 @@
 /**
  * Looks up any weapon the adventure can hand out (the 32 shared weapons and the
- * 32 adventure-only ones = 64 Armory weapons) at its build: level found in the
+ * 30 adventure-only ones = 62 Armory weapons) at its build: level found in the
  * world and Workshop tuning (data/weaponStats.ts, weaponLevels.ts).
  *
  * Zero duplicate IDs and zero silent shadowing ([TP-10]): Free-Play-only
@@ -35,7 +35,7 @@ const tuned = (w: Weapon): Weapon => {
 const TUNED_SHARED: readonly Weapon[] = SHARED_WEAPONS.map(tuned);
 
 /**
- * Canonical flat lookup across all 64 Armory weapons with zero silent shadowing.
+ * Canonical flat lookup across all 62 Armory weapons with zero silent shadowing.
  * Throws immediately on duplicate weapon IDs so collisions cannot hide.
  */
 const ARMORY_BASE_MAP: ReadonlyMap<string, Weapon> = (() => {
@@ -49,7 +49,7 @@ const ARMORY_BASE_MAP: ReadonlyMap<string, Weapon> = (() => {
   return map;
 })();
 
-/** Single source of truth for every valid Armory weapon id across Adventure Mode and Starfall Spire (64 weapons). */
+/** Single source of truth for every valid Armory weapon id across Adventure Mode and Starfall Spire (62 weapons). */
 export const ALL_ARMORY_WEAPON_IDS: readonly string[] = [...ARMORY_BASE_MAP.keys()];
 
 /** The authored weapon at level 1 (direct canonical lookup, zero silent shadowing). */
@@ -94,6 +94,26 @@ export const charmWeapons = (ids: readonly string[], builds?: WeaponBuilds): Wea
       return w && id === UNDERSTUDY_ID ? understudyOf(w, ids[i - 1], builds) : w;
     })
     .filter((w): w is Weapon => !!w);
+
+/**
+ * Extra right-neighbor weapon copies synthesized while `understudy:dress-rehearsal`
+ * (*Tight Stage*) is active on a compact board (`board.length < 12`), so right-neighbor
+ * `effects` and `bridgeEffect` apply identically to `rules` and `modifiers`.
+ */
+export const understudyRightCopies = (weapons: readonly Weapon[], builds?: WeaponBuilds): Weapon[] => {
+  const extras: Weapon[] = [];
+  for (let i = 0; i < weapons.length; i++) {
+    if (weapons[i].id !== UNDERSTUDY_ID) continue;
+    const right = weapons[i + 1];
+    if (!right || right.id === UNDERSTUDY_ID) continue;
+    const understudyLevel = builds?.[UNDERSTUDY_ID]?.level ?? weapons[i].level ?? 1;
+    const rightLevel = builds?.[right.id]?.level ?? right.level ?? 1;
+    const level = Math.max(understudyLevel, rightLevel);
+    const copy = getArmoryWeapon(right.id, { [right.id]: { level, tuning: {} } });
+    if (copy) extras.push(copy);
+  }
+  return extras;
+};
 
 /** The rules a held weapon brings into a fight (plain Free Play weapons bring none). */
 export const weaponRuleSource = (w: Weapon): RuleSource => {

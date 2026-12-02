@@ -922,11 +922,11 @@ const Card: React.FC<CardProps> = ({
         </Animated.View>
       )}
 
-      {/* ZONE 5 (Bottom-Right): Power / Charge bonus damage badge */}
-      {((card.bonusPoints ?? 0) > 0 || (card.charge ?? 0) > 0) && visible && (
+      {/* ZONE 5 (Bottom-Right): Canonical Card Power bonus damage badge */}
+      {(card.bonusPoints ?? 0) > 0 && visible && (
         <View style={[styles.badge, styles.powerBadge]} pointerEvents="none">
-          <Text style={[styles.powerBadgeText, !(card.bonusPoints ?? 0) && styles.chargeBadgeText]}>
-            +{(card.bonusPoints ?? 0) + (card.charge ?? 0)}
+          <Text style={styles.powerBadgeText}>
+            +{card.bonusPoints}
           </Text>
         </View>
       )}

@@ -189,20 +189,20 @@ describe('2. Permanent Board-Slot Power (slotBonus) vs. temporary Card Power (ca
     expect(s.slotBonus?.[2]).toBe(3);
     expect(s.fightMetrics.slotPowerAdded).toBeGreaterThanOrEqual(9);
     expect(eventsOf(s, 'slot_empower').length).toBeGreaterThanOrEqual(1);
-    // Refilled cards in slots [0,1,2] arrived clean (zero carried card.charge), while surviving cards in [3..11] hold temporary charge
-    expect(s.board[0].charge ?? 0).toBe(0);
-    expect(s.board[3].charge ?? 0).toBe(4);
+    // Refilled cards in slots [0,1,2] arrived clean (zero carried bonusPoints), while surviving cards in [3..11] hold temporary Card Power
+    expect(s.board[0].bonusPoints ?? 0).toBe(0);
+    expect(s.board[3].bonusPoints ?? 0).toBe(4);
 
-    // Match slots [3, 4, 5] (which have temporary card.charge = 4, slotBonus = 0) -> temporary charge clears on refill!
+    // Match slots [3, 4, 5] (which have temporary card.bonusPoints = 4, slotBonus = 0) -> temporary Card Power clears on refill!
     const chargedSet: [Card, Card, Card] = [
       { ...s.board[3], shape: 'diamond', color: 'green', number: 1, shading: 'solid' },
       { ...s.board[4], shape: 'diamond', color: 'green', number: 2, shading: 'solid' },
       { ...s.board[5], shape: 'diamond', color: 'green', number: 3, shading: 'solid' },
     ];
     s = placeAndMatchSet(s, chargedSet, { slots: [3, 4, 5], useBaseRewards: true });
-    expect(s.board[3].charge ?? 0).toBe(0);
-    expect(s.board[4].charge ?? 0).toBe(0);
-    expect(s.board[5].charge ?? 0).toBe(0);
+    expect(s.board[3].bonusPoints ?? 0).toBe(0);
+    expect(s.board[4].bonusPoints ?? 0).toBe(0);
+    expect(s.board[5].bonusPoints ?? 0).toBe(0);
 
     // Match fresh cards on empowered slots [0, 1, 2] -> folds +9 permanent slotBonus into Set damage AND still persists after refill!
     const hpBefore = s.foeHp;
@@ -274,7 +274,6 @@ describe('3. Synchronous Board Wipe shatters Sticky cards & pays Piñata bountie
       ],
       { slots: [0, 1, 2] }
     );
-    expect(sWipe.boardWipes).toBe(1);
     expect(sWipe.fightMetrics.boardWipes).toBe(1);
     expect(sWipe.synergy.board_wipe).toBeGreaterThanOrEqual(1);
     expect(sWipe.fightMetrics.stickyBroken).toBeGreaterThanOrEqual(2);
@@ -285,11 +284,10 @@ describe('3. Synchronous Board Wipe shatters Sticky cards & pays Piñata bountie
     expect(hasAnySet(sWipe.board, sWipe.attributes)).toBe(true);
   });
 
-  it('honors cancelNextWipe (Wipe Catcher / Wild Anchor) by keeping board intact, firing onCancelEffects, and emitting wipe_cancelled', () => {
-    const evo = getWeaponEvolution('wild-card:chaos-royal')!; // Wild Anchor: cancelNextWipe -> 4 Wilds + empowerBoard 15
+  it('honors interceptBoardWipe (Wipe Catcher / Wild Anchor) by keeping board intact, firing onCancelEffects, and emitting wipe_cancelled', () => {
+    const evo = getWeaponEvolution('wild-card:chaos-royal')!; // Wild Anchor: interceptBoardWipe -> 4 Wilds + empowerBoard 15
     let s = startRedesignFight(['wild-card'], { 'wild-card': evo.id });
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'wild-card' });
-    expect(s.pendingWipeCancels).toBeGreaterThanOrEqual(1);
 
     // Attach a relic that attempts a Board Wipe on Set
     s = withWeapons(s, relic([{ trigger: { on: 'set' }, effects: [{ do: 'wipeBoard' }] }], undefined, 'try-wipe'));
@@ -303,9 +301,8 @@ describe('3. Synchronous Board Wipe shatters Sticky cards & pays Piñata bountie
       ],
       { slots: [0, 1, 2] }
     );
-    expect(s.wipesCancelled).toBe(1);
     expect(s.fightMetrics.wipesCancelled).toBe(1);
-    expect(s.boardWipes ?? 0).toBe(0);
+    expect(s.fightMetrics.boardWipes).toBe(0);
     expect(eventsOf(s, 'wipe_cancelled').length).toBeGreaterThanOrEqual(1);
     // Board was NOT wiped (slot 11 preserved) and Wild Anchor's onCancelEffects spawned Wild cards
     expect(s.board[11].id).toBe(untouchedSlotId);
@@ -326,7 +323,6 @@ describe('4. Field Shrink down to MIN_BOARD = 6 (2×3) with guaranteed valid Set
       relic(
         [
           { trigger: { on: 'set' }, effects: [{ do: 'shrinkBoard', count: 6, damagePerPruned: 10 }], callout: 'Prune!' },
-          { trigger: { on: 'fieldShrank' }, effects: [{ do: 'coins', amount: 7 }], callout: 'Shrank!' },
         ],
         undefined,
         'shrink-test'
@@ -334,16 +330,13 @@ describe('4. Field Shrink down to MIN_BOARD = 6 (2×3) with guaranteed valid Set
     );
     expect(s.board).toHaveLength(12);
 
-    // First shrink: 12 -> 6 cards (+60 pruned damage, guaranteed valid Set, fieldShrank rule fires +7 coins)
+    // First shrink: 12 -> 6 cards (+60 pruned damage, guaranteed valid Set)
     const hp0 = s.foeHp;
-    const coins0 = s.coins;
     s = playSet(s);
     expect(s.board).toHaveLength(MIN_BOARD);
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
-    expect(s.minBoardSizeReached).toBe(MIN_BOARD);
     expect(s.fightMetrics.minBoardSize).toBe(MIN_BOARD);
     expect(hp0 - s.foeHp).toBeGreaterThanOrEqual(6 + 6 * 10);
-    expect(s.coins).toBeGreaterThanOrEqual(coins0 + 7);
     shrankFired = eventsOf(s, 'shrink').length >= 1;
     expect(shrankFired).toBe(true);
 
@@ -380,7 +373,11 @@ describe('5. Self-triggered Shading (triggerShading) and quenchShading on 3-trai
 
     // Activate Flat World and play a 1-diff Set -> quenches Shading back to 3-trait Solid, deals bonus damage & +1 hint!
     const quenchEff = flatEvo.source.rules?.[0]?.effects.find(e => e.do === 'quenchShading');
-    const expectedQuenchBonus = quenchEff && quenchEff.do === 'quenchShading' ? (quenchEff.bonusDamage ?? 0) : 0;
+    const quenchDmgEff =
+      quenchEff && quenchEff.do === 'quenchShading'
+        ? quenchEff.thenEffects?.find(e => e.do === 'damage')
+        : undefined;
+    const expectedQuenchBonus = quenchDmgEff && quenchDmgEff.do === 'damage' ? quenchDmgEff.amount : 0;
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'odd-one-out' });
     const hpBefore = s.foeHp;
     const hintsBefore = s.stats.hints;
@@ -412,7 +409,7 @@ describe('6. Echo full on-match trigger parity + smart targeting (hazards_marks_
       s,
       relic(
         [
-          { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'trigger', kind: 'echo' }] },
+          { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] },
           { trigger: { on: 'echoSet' }, effects: [{ do: 'coins', amount: 9 }], callout: 'Echo Parity!' },
         ],
         undefined,
@@ -459,7 +456,7 @@ describe('6. Echo full on-match trigger parity + smart targeting (hazards_marks_
     // 6a. `hazards_marks_holo` (Resonance Wave): picks Set B with Holo/Marked card over plain Set A
     let sHmh = startRedesignFight(['echo-stone'], { 'echo-stone': 'echo-stone:resonance-wave' });
     sHmh = runReducer(sHmh, { type: 'DEV_TRIGGER_EVO', weaponId: 'echo-stone' });
-    sHmh = withWeapons(sHmh, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'trigger', kind: 'echo' }] }]));
+    sHmh = withWeapons(sHmh, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
     const bHmh = buildTwoSetBoard({ holo: true, marked: true });
     sHmh = placeAndMatchSet({ ...sHmh, board: bHmh }, [bHmh[0], bHmh[1], bHmh[2]], { slots: [0, 1, 2] });
     expect(sHmh.fightMetrics.holoCards).toBeGreaterThanOrEqual(1);
@@ -469,7 +466,7 @@ describe('6. Echo full on-match trigger parity + smart targeting (hazards_marks_
     let sSame = startRedesignFight([]);
     sSame = withWeapons(
       sSame,
-      relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'trigger', kind: 'echo', priority: 'same_number' }] }])
+      relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet', priority: 'same_number' }] }])
     );
     const bSame = buildTwoSetBoard({});
     sSame = placeAndMatchSet({ ...sSame, board: bSame }, [bSame[0], bSame[1], bSame[2]], { slots: [0, 1, 2] });
@@ -482,7 +479,7 @@ describe('6. Echo full on-match trigger parity + smart targeting (hazards_marks_
       { 'echo-stone': 'echo-stone:lullaby-chime', 'blast-powder': 'blast-powder:napalm-payload' }
     );
     sEvo = runReducer(sEvo, { type: 'DEV_TRIGGER_EVO', weaponId: 'echo-stone' });
-    sEvo = withWeapons(sEvo, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'trigger', kind: 'echo' }] }]));
+    sEvo = withWeapons(sEvo, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
     const bEvo = buildTwoSetBoard({});
     sEvo = placeAndMatchSet({ ...sEvo, board: bEvo }, [bEvo[0], bEvo[1], bEvo[2]], { slots: [0, 1, 2] });
     expect(trackerOf(sEvo, 'blast-powder').progress).toBeGreaterThanOrEqual(1);
@@ -493,31 +490,21 @@ describe('6. Echo full on-match trigger parity + smart targeting (hazards_marks_
 // ─── 7 & 9. 1-Shot Early-Ending Evos + Rally Horn +8 Bolt & Counter Fanfare ──
 
 describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanfare) & Rally Horn permanent scaling', () => {
-  it('Harmonic Overload (1-shot) applies 3× multiplier, ends early into cooldown, and fires evolutionEndedEarly', () => {
+  it('Harmonic Overload (1-shot) applies 3× multiplier, ends early into cooldown, and records evo_ended_early', () => {
     const evo = getWeaponEvolution('amplifier-coil:harmonic-overload')!;
     expect(evo.oneShot).toBe(true);
     let s = startRedesignFight(['amplifier-coil'], { 'amplifier-coil': evo.id });
-    s = withWeapons(
-      s,
-      relic(
-        [{ trigger: { on: 'evolutionEndedEarly' }, effects: [{ do: 'coins', amount: 11 }], callout: 'Early End!' }],
-        undefined,
-        'early-end-watcher'
-      )
-    );
 
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'amplifier-coil' });
     expect(trackerOf(s, 'amplifier-coil').phase).toBe('active');
     expect(s.nextSetMultiplier).toBeGreaterThanOrEqual(BASE_RULES.maxNextSetMultiplier);
 
-    const coinsBefore = s.coins;
     const hpBefore = s.foeHp;
     s = playSet(s);
     expect(hpBefore - s.foeHp).toBeGreaterThanOrEqual(Math.round(BASE_RULES.cardBasePoints * 3 * BASE_RULES.maxNextSetMultiplier));
     expect(trackerOf(s, 'amplifier-coil').phase).toBe('cooldown');
     expect(s.fightMetrics.evosEndedEarly).toBeGreaterThanOrEqual(1);
     expect(eventsOf(s, 'evo_ended_early').length).toBeGreaterThanOrEqual(1);
-    expect(s.coins).toBeGreaterThanOrEqual(coinsBefore + 11);
   });
 
   it('Rally Horn permanently gains +8 on all-Bolt Rally Sets and Counter Fanfare doubles Rally base & ends early on Perfect Parry', () => {
@@ -546,11 +533,6 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
         ],
       }
     );
-    s = withWeapons(
-      s,
-      relic([{ trigger: { on: 'evolutionEndedEarly' }, effects: [{ do: 'coins', amount: 13 }] }], undefined, 'cf-watcher')
-    );
-
     // Set #1 (Wave-1 Rally opener) with ALL-BOLTS (squiggle) -> deals rallyBase + permanently adds +8 Rally damage!
     const hp0 = s.foeHp;
     s = placeAndMatchSet(
@@ -576,7 +558,6 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     if (s.parry && s.parry.msLeft > s.parry.spec.perfectWindowMs) {
       s = tick(s, s.parry.msLeft - s.parry.spec.perfectWindowMs + 250, 250);
     }
-    const coinsBefore = s.coins;
     s = placeAndMatchSet(
       s,
       [
@@ -589,11 +570,11 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     expect(s.fightScaling?.rallyDamageMult).toBe(2);
     expect(trackerOf(s, 'rally-horn').phase).toBe('cooldown');
     expect(eventsOf(s, 'evo_ended_early').length).toBeGreaterThanOrEqual(1);
-    expect(s.coins).toBeGreaterThanOrEqual(coinsBefore + 13);
 
-    // Advance to next Rally (Sets #5, #6 -> Set #7 without stagger/parry) and confirm doubled Rally damage = (rallyBase + 8) × 2!
+    // Advance to next Rally (manual Sets #5, #6, #7 -> Set #8 without stagger/parry; Big Scoop autoSet does not count toward everyNthSet!)
     s = tick(s, 15000, 1000); // expire stagger
     while (s.parry?.phase === 'windup') s = tick(s, 1000, 1000); // avoid another parry
+    s = playSet(s);
     s = playSet(s);
     s = playSet(s);
     if (s.parry?.phase === 'windup' || s.parry?.phase === 'staggered') {
@@ -637,7 +618,7 @@ describe('8. Trait sculpting & banishment (Overvolt Arc, Red Rum, Banish Orange)
     const evo = getWeaponEvolution('echo-stone:echo-bomb-chorus')!;
     let s = startRedesignFight(['echo-stone'], { 'echo-stone': evo.id });
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'echo-stone' });
-    s = withWeapons(s, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'trigger', kind: 'echo' }] }]));
+    s = withWeapons(s, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
     // Start with all-Blue/Pink board (0 Orange) so any Orange card after Echo proves Red Rum sculpted the Echo refill!
     const noOrangeBoard: Card[] = [
       mkCard('rr0', 'oval', 'green', 1),

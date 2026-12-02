@@ -237,8 +237,7 @@ describe('[GP-11] Role sharpening & utility purity', () => {
         const hasRawDamageMod =
           (mods.setDamage ?? 0) > 0 ||
           (mods.conditionalDamage?.length ?? 0) > 0 ||
-          (mods.hintHeldDamage ?? 0) > 0 ||
-          (mods.hintedSetDamage ?? 0) > 0;
+          (mods.hintHeldDamage ?? 0) > 0;
         expect({ id, level, hasRawDamageRule, hasRawDamageMod }).toEqual({
           id,
           level,

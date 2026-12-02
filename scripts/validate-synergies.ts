@@ -84,11 +84,6 @@ const conditionTargetOf = (cond: EvolutionCondition): number | null => {
   switch (cond.kind) {
     case 'trait_cycle':
       return 3;
-    case 'base_damage_hit':
-    case 'total_damage_hit':
-    case 'multiplied_hit':
-    case 'cards_destroyed_single_set':
-      return cond.target ?? 3;
     case 'combo_reach':
     case 'board_state':
       return cond.setsRequired ?? 3;
@@ -113,10 +108,7 @@ const readRegisteredIconKeys = (): Set<string> => {
 const PCT_MODIFIER_KEYS: readonly (keyof Modifiers)[] = [
   'holoChance',
   'clockSlowPct',
-  'luckPct',
   'doubleClarityChance',
-  'laserSetChance',
-  'ricochetHealChance',
   'wildChance',
   'twinChance',
   'fogChance',
@@ -124,7 +116,6 @@ const PCT_MODIFIER_KEYS: readonly (keyof Modifiers)[] = [
   'thornChance',
   'decoyChance',
   'fuseChance',
-  'parryWindowBonusPct',
   'coinPercent',
 ];
 

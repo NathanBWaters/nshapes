@@ -115,6 +115,8 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   shading_on: 'charged',
   shading_quenched: 'clarityEnd',
   evo_ended_early: 'evoEnd',
+  shield_gained: 'shield',
+  shield_blocked: 'shield',
 };
 
 /** Events whose `amount` is damage to the foe: together they size the hit */

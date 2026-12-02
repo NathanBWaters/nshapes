@@ -10,10 +10,9 @@
  * the live rules (rules/engine.ts `drain`), per-weapon timed evolutions are
  * evaluated, then `resolve` decides what's next.
  */
-import type { Card, CardReward, CharacterName, Color, Shape, Weapon } from '@/types';
+import type { Card, CardReward, CharacterName, Color, PlayerStats, Shape, Weapon } from '@/types';
 import type { EnemyEvent } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
-import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { MATCH_REWARDS, getBoardSizeForAttributes } from '@/utils/gameConfig';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { resolveMatch } from '@/utils/matchResolution';
@@ -41,16 +40,15 @@ import type {
 import type { Effect, WeaponTriggerKind } from '../rules/types';
 import { createRng } from './rng';
 import { seedProcAccumulator } from './entropy';
-import { allSets, countDifferentAttributes, differingAttributes, hasAnySet, isRainbow, isSelectable } from './sets';
+import { allSets, canMatchLockedCurse, countDifferentAttributes, differingAttributes, hasAnySet, isRainbow, isSelectable } from './sets';
 import { boardVariety, buildDeck, deckCopies, kindsOfSet } from './dealer';
 import { applyWeaponToStats, fighterPassives, resolveWholeStats, startingLoadout, type LoadoutOptions } from '../loadout';
-import { getArmoryWeapon, understudyOf } from '../data/armory';
+import { getArmoryWeapon, understudyOf, understudyRightCopies } from '../data/armory';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import {
   createInitialFightMetrics,
   createInitialSynergyCounters,
-  evaluateWeaponSynergyDamage,
 } from '../data/synergy';
 import { weaponBuilds } from '../weaponLevels';
 import { createFoe } from '../data/foes';
@@ -60,13 +58,14 @@ import { PARRY_RULES } from '../data/parry';
 import { challengeProgress } from './challenges';
 import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } from './parry';
 import {
-  addCoins, addConnection, addRandomConnections, addTime, begin, bumpSynergy, chanceStatsOf,
-  clearCardLocks, COLLATERAL_DAMAGE, dealDamage, drawCard, emit, empowerBoard, enqueue, ensureBoardHasSet,
-  ensureSlotBonus, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt, isShadingActiveNow,
-  MAX_ECHOES_PER_ACTION, mods, newLinkSlots, notifyEvoEvent, pruneConnections, recordDestroyedLink,
-  recycle, refill, refreshSources, returnToDeck, rollBridges, setSynergy, syncEnemyCounters,
-  syncLiveSynergy, syncTraps, synergyCtxOf, toDeckCard, touchable, updateCards,
-  MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, TIME_HEADROOM, CLOCK_SLOW_CAP_PCT,
+  addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
+  chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
+  empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
+  igniteCardSlots, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyEvoEvent,
+  pruneConnections, recordDestroyedLink, recycle, refill, refreshSources, returnToDeck, rollBridges, setSynergy,
+  syncEnemyCounters, syncLiveSynergy, syncTraps, synergyCtxOf, toDeckCard, totalShields, touchable, updateCards,
+  MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type SetDamageFold, TIME_HEADROOM,
+  CLOCK_SLOW_CAP_PCT,
 } from './fight';
 import {
   cleanseHazardCard,
@@ -80,7 +79,6 @@ import {
 import {
   activeWeaponEvolutions,
   effectiveWeaponIdAt,
-  effectiveWeaponLevelAt,
   EVOLUTION_CHASSIS,
   getSkillNode,
   getWeaponEvolution,
@@ -92,6 +90,7 @@ import {
   chargeWeaponEvolutions,
   endEvolution,
   evaluateWeaponEvolutionsOnSet,
+  extendEvolutions,
   igniteWeaponEvolution,
   initWeaponEvolutions,
   setAdvancesChargingEvo,
@@ -105,22 +104,34 @@ import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } fro
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import {
   advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, initPassives, onMistakePassives,
-  onWaveStartPassives, passiveSetDamageBreakdown, restingPassiveState, tickPassives,
+  onWaveStartPassives, passiveSetDamageBreakdown, patientWindowMs, restingPassiveState, tickPassives,
 } from './passives';
-import { applyEffect, checkIdle, conditionsHold, drain, resetFoeBelowRules, resetIdleRules, resetWaveRuleCaps, scaleCount, weaponFired } from '../rules/engine';
+import { applyEffect, checkIdle, conditionsHold, drain, resetIdleRules, resetWaveRuleCaps, scaleCount, weaponFired } from '../rules/engine';
 
 export { passiveTuningOf, activeEnemyCounters, type ActiveWeaponCounter } from './fight';
 
 const FREE_PLAY_COLLATERAL = { explosion: 1, laser: 2, ricochet: 1, connected: 1 } as const;
 
-/** What one matched card is worth in Adventure Mode (base 2 + Holo +4 + Power + Charge). */
+/** Effective stats & weapons for combat rolls (includes Understudy right-neighbor copies under Tight Stage). */
+const effectiveCombatLoadout = (d: Draft): { stats: PlayerStats; weapons: Weapon[] } => {
+  if (mods(d).understudyCopyBothWhenCompact && d.board.length < 12) {
+    const extras = understudyRightCopies(d.weapons, d.weaponBuilds);
+    if (extras.length > 0) {
+      let stats = d.stats;
+      for (const ex of extras) stats = applyWeaponToStats(stats, ex);
+      return { stats, weapons: [...d.weapons, ...extras] };
+    }
+  }
+  return { stats: d.stats, weapons: d.weapons };
+};
+
+/** What one matched card is worth in Adventure Mode (base 2 + Holo +4 + canonical Card Power). */
 export const baseCardReward = (c: Card): CardReward => ({
   cardId: c.id,
   points:
     (BASE_RULES.cardBasePoints ?? 2) +
     (c.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0) +
-    (c.bonusPoints ?? 0) +
-    (c.charge ?? 0),
+    (c.bonusPoints ?? 0),
   money: MATCH_REWARDS.baseMoney + (c.bonusMoney ?? 0),
 });
 
@@ -140,7 +151,7 @@ const normalizeAdventureRewards = (
       if (!live) return { ...r, points: Math.max(cardBase, r.points ?? cardBase) };
       return {
         ...r,
-        points: cardBase + (live.holo ? holoBonus : 0) + (live.bonusPoints ?? 0) + (live.charge ?? 0),
+        points: cardBase + (live.holo ? holoBonus : 0) + (live.bonusPoints ?? 0),
       };
     }
     if (r.effectType in COLLATERAL_DAMAGE) {
@@ -395,26 +406,27 @@ const emitBoardWeapons = (d: Draft, rewards: CardReward[], fx: WeaponEffectResul
     const on = cards.map(c => ({ c, i: d.board.findIndex(b => b.id === c.id) })).filter(x => x.i >= 0);
     return { slots: on.map(x => x.i), cards: on.map(x => (isCardSticky(x.c) ? null : d.board[x.i])) };
   };
-  const tell = (type: 'blast' | 'laser' | 'ricochet' | 'link_burst' | 'echo', cards: readonly Card[]) => {
+  const tell = (type: 'link_burst' | 'echo', cards: readonly Card[]) => {
     const at = place(cards);
     if (at.slots.length) emit(d, type, undefined, String(at.slots.length), type === 'echo' ? { slots: at.slots } : at);
   };
   if (fx) {
-    tell('blast', fx.explosiveCards);
-    tell('laser', fx.laserCards);
-    tell('ricochet', fx.ricochetCards);
     fx.autoMatchedSets.forEach(set => tell('echo', set));
   }
   const linked = new Set(rewards.filter(r => r.effectType === 'connected').map(r => r.cardId));
   if (linked.size) tell('link_burst', d.board.filter(c => linked.has(c.id)));
 };
 
-const fireBoardWeapons = (d: Draft, fx: WeaponEffectResult) => {
+const fireBoardWeapons = (
+  d: Draft,
+  fx: WeaponEffectResult,
+  routed: { expHit: number; laserHit: number; ricHit: number; fireHit: number }
+) => {
   const fired: [boolean, Parameters<typeof weaponFired>[1], Effect][] = [
-    [fx.explosiveCards.length > 0, 'explosion', { do: 'explode', area: { shape: 'random', count: fx.explosiveCards.length } }],
-    [fx.laserCards.length > 0, 'laser', { do: 'laser', area: { shape: 'random', count: fx.laserCards.length } }],
-    [fx.fireCards.length > 0, 'fire', { do: 'ignite', count: fx.fireCards.length }],
-    [fx.ricochetCards.length > 0, 'ricochet', { do: 'ricochet', count: fx.ricochetCards.length }],
+    [routed.expHit > 0, 'explosion', { do: 'explode', area: { shape: 'random', count: fx.explosiveCards.length } }],
+    [routed.laserHit > 0, 'laser', { do: 'laser', area: { shape: 'random', count: fx.laserCards.length } }],
+    [routed.fireHit > 0, 'fire', { do: 'ignite', count: fx.fireCards.length }],
+    [routed.ricHit > 0, 'ricochet', { do: 'ricochet', count: fx.ricochetCards.length }],
     [fx.bonusHealing > 0, 'heal', { do: 'heal', amount: fx.bonusHealing }],
     [fx.bonusCoins > 0, 'coin', { do: 'coins', amount: fx.bonusCoins }],
     [fx.bonusTime > 0, 'time', { do: 'time', seconds: fx.bonusTime }],
@@ -424,7 +436,7 @@ const fireBoardWeapons = (d: Draft, fx: WeaponEffectResult) => {
   ];
   for (const [on, kind, replay] of fired) if (on) weaponFired(d, kind, replay);
   for (let i = 0; i < fx.autoMatchedSets.length; i++) {
-    weaponFired(d, 'echo', { do: 'trigger', kind: 'echo' });
+    weaponFired(d, 'echo', { do: 'autoSet' });
   }
 };
 
@@ -449,45 +461,66 @@ const applyMatch = (
   fx: WeaponEffectResult | undefined,
   opts: MatchOptions = {}
 ): SetEvalTelemetry => {
-  const rewards = normalizeAdventureRewards(d, cards, rawRewards);
+  const allRewards = normalizeAdventureRewards(d, cards, rawRewards);
   const matched = cards.slice(0, 3).map(c => d.board.find(b => b.id === c.id) ?? c);
   const matchedIds = new Set(matched.map(c => c.id));
   const matchedSlots = matched.map(mc => d.board.findIndex(bc => bc.id === mc.id)).filter(i => i >= 0);
 
+  // D10: Separate weapon blast/laser/ricochet collateral so Adventure routes them through canonical `destroyCards`
+  // (honoring dullLasers, blastShieldSpec, ricochetCircleBonus, ricochetCompactRebounce, Chaos Conduit, Soul Harvest!)
+  const routedCollateralIds = new Set<string>();
+  if (fx) {
+    for (const c of fx.explosiveCards) if (!matchedIds.has(c.id)) routedCollateralIds.add(c.id);
+    for (const c of fx.laserCards) if (!matchedIds.has(c.id)) routedCollateralIds.add(c.id);
+    for (const c of fx.ricochetCards) if (!matchedIds.has(c.id)) routedCollateralIds.add(c.id);
+  }
+  const primaryCards = cards.filter(c => !routedCollateralIds.has(c.id));
+  const rewards = allRewards.filter(r => matchedIds.has(r.cardId) || !routedCollateralIds.has(r.cardId));
+
   // Snapshot board & resource state BEFORE Set mutations for `board_state`, `board_geometry`, and `boosted` conditions
   const prevSetSlots = [...d.gear.lastSetSlots];
   const boardLengthSnap = d.board.length;
-  const activeLinksSnap = d.connections.length;
   const linkedSlotSetSnap = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
   const slotBonusSnap = d.slotBonus ? [...d.slotBonus] : [];
-  const holoOnBoardSnap = d.board.filter(c => c.holo).length;
   const heartsSnap = d.hearts;
   const maxHeartsSnap = d.maxHearts;
-  const hintsSnap = d.stats.hints;
   const gracesSnap = d.stats.graces;
+  const shieldsSnap = totalShields(d);
 
   const prevCtx = d._setCtx;
   const prevSetMult = d._setMultiplier;
   const prevInAutoSet = d._setFold?.inAutoSet ?? false;
   if (opts.auto && d._setFold) d._setFold.inAutoSet = true;
   const graceUsed = rewards.some(r => r.effectType === 'grace');
+
+  // D3: Check manual-hint membership BEFORE clearing manualHintCardIds / isHint
+  const matchedManualHint = matched.some(c => c.isHint || d.manualHintCardIds.includes(c.id));
+  const hinted = !opts.auto && (isHintedSet(d, opts.hinted) || matchedManualHint);
   if (!opts.auto) {
     d.hintUsedThisSet = false;
     d.mistakeRewardUsedThisSet = false;
+    if (d.manualHintCardIds.length > 0) d.manualHintCardIds = [];
     if (d.board.some(c => c.isHint)) {
       d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
     }
+    if (hinted && d.growthMemo.lastHintAtMs !== null) {
+      d.growthMemo = { ...d.growthMemo, lastHintAtMs: null };
+    }
   }
-  d.replacing = [...new Set([...d.replacing, ...cards.map(c => c.id)])];
+  d.replacing = [...new Set([...d.replacing, ...primaryCards.map(c => c.id)])];
+  d._turnCardsDestroyed += primaryCards.length;
 
   const simplifiedAttrs = d.simplified
     ? [d.simplified.attribute, ...(d.simplified.also ? [d.simplified.also.attribute] : [])]
     : undefined;
   const diffAttrs = !graceUsed ? differingAttributes(matched, d.attributes) : [];
   const diffCount = !graceUsed ? countDifferentAttributes(matched, d.attributes) : 0;
-  const rainbow = !graceUsed && isRainbow(matched, d.attributes, simplifiedAttrs);
+  const rainbow =
+    !graceUsed &&
+    (isRainbow(matched, d.attributes, simplifiedAttrs) ||
+      (Boolean(mods(d).wildCountsAsRainbow) && matched.some(c => c.isWild)));
   const sinceLastMs = d.elapsedMs - d.lastMatchAtMs;
-  const hinted = !opts.auto && isHintedSet(d, opts.hinted);
+  const sinceLastRealMs = d.realElapsedMs - d.lastMatchRealMs;
 
   const concrete = matched.filter(c => !c.isWild);
   const sameColor = !graceUsed && (concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color));
@@ -504,6 +537,7 @@ const applyMatch = (
         ? 'diff'
         : 'none';
   const numberValue: 1 | 2 | 3 | null = numberMode === 'same' && concrete.length > 0 ? concrete[0].number : null;
+  if (!opts.auto) d._lastMatchedNumber = numberValue;
 
   const shadingActive = isShadingActiveNow(d);
   const allDiffShading =
@@ -529,19 +563,25 @@ const applyMatch = (
   const markedSlot = markedIdx >= 0 ? matchedSlots[markedIdx] : undefined;
   const rallyCadence = mods(d).rallyEveryN ?? 4;
   const nextMatchNo = d.matches + 1;
+  const nextManualMatchNo = opts.auto ? d.manualMatches : d.manualMatches + 1;
   const onRallyTrigger =
-    d.weapons.some(w => w.id === 'rally-horn') &&
-    (d.setsThisWave === 0 || (rallyCadence > 0 && nextMatchNo % rallyCadence === 0));
+    !opts.isEcho &&
+    d.weapons.some((_, idx) => effectiveWeaponIdAt(d.weapons, idx) === 'rally-horn') &&
+    (d.setsThisWave === 0 || (rallyCadence > 0 && nextManualMatchNo % rallyCadence === 0));
 
   const holoInSet = matched.filter(c => c.holo).length;
   const markedInSet = matched.filter(c => isCardMarked(c, bountyBeforeMatch)).length;
 
-  d._setCtx = {
+  const setCtx = {
     diffCount,
     rainbow,
     sinceLastMs,
+    sinceLastRealMs,
     firstOfWave: d.setsThisWave === 0,
     matchNo: nextMatchNo,
+    manualMatchNo: nextManualMatchNo,
+    nonFoeMult: 1,
+    fold: null as SetDamageFold | null,
     hinted,
     holoInSet,
     isEcho: !!opts.isEcho,
@@ -570,8 +610,9 @@ const applyMatch = (
     tarRowIndices: currentTarRows,
     fogWithin4s,
   };
+  d._setCtx = setCtx;
 
-  // Update clean streak & live 28-node Synergy counters before Synergy hooks evaluate
+  // Update clean streak & live 30-node Synergy counters before Synergy hooks evaluate
   if (!opts.auto) {
     if (!graceUsed) {
       d.cleanStreak += 1;
@@ -612,11 +653,14 @@ const applyMatch = (
   // Unified Balatro-style damage pipeline: SUM(all additions) × PRODUCT(tight multipliers)
   const parryRes = resolveParryOnSet(d, matched, graceUsed, !!opts.auto);
   if (parryRes.wasStaggered && !opts.auto) bumpSynergy(d, 'parries', 1);
-  const hotStreak = consumeHotStreak(d);
-  const prevCombo = d.combo;
-  advanceCombo(d);
-  if (d.combo > prevCombo && d.combo > 1) {
-    enqueue(d, 'comboStep');
+  // D4: Hot Streak & Speed Combo belong to manual Sets so Echoes never steal primed bursts
+  const hotStreak = opts.auto ? { mult: 1, flat: 0 } : consumeHotStreak(d);
+  if (!opts.auto) {
+    const prevCombo = d.combo;
+    advanceCombo(d);
+    if (d.combo > prevCombo && d.combo > 1) {
+      enqueue(d, 'comboStep');
+    }
   }
   const m = mods(d);
   const rawPoints = rewards.reduce((sum, r) => sum + (r.points ?? 0), 0);
@@ -670,12 +714,17 @@ const applyMatch = (
   if (d.fightBaseDamageBonus !== 0) {
     flatItems.push({ label: 'Battle Scaling', amount: d.fightBaseDamageBonus, note: 'fight-long base damage' });
   }
+  const queuedTimeSurgeBonus = !opts.auto ? (d.nextSetBonusDamage ?? 0) : 0;
+  if (queuedTimeSurgeBonus > 0) {
+    d.nextSetBonusDamage = 0;
+    flatItems.push({ label: 'Time Surge', amount: queuedTimeSurgeBonus, note: 'untimed Time conversion bonus' });
+  }
 
-  // Fold Piñata break bounties for cards breaking on this Set into flat BEFORE multipliers
+  // Fold Piñata break bounties for primary cards breaking on this Set into flat BEFORE multipliers
   let pinataBounty = 0;
   const breakingPinataIds: string[] = [];
   const seenCards = new Set<string>();
-  for (const c of cards) {
+  for (const c of primaryCards) {
     if (seenCards.has(c.id)) continue;
     seenCards.add(c.id);
     const live = d.board.find(b => b.id === c.id) ?? c;
@@ -719,26 +768,6 @@ const applyMatch = (
     boardLength: d.board.length,
     blankEvolutionRules: d.blankEvolutionRules,
   });
-
-  // Evaluate native per-weapon Synergy Graph base-damage scaling hooks (supports Understudy left-copy)
-  let synergyDamageTotal = 0;
-  d.weapons.forEach((w, slotIdx) => {
-    const effId = effectiveWeaponIdAt(d.weapons, slotIdx);
-    const effLv = effectiveWeaponLevelAt(d.weapons, slotIdx, d.weaponBuilds);
-    const syn = evaluateWeaponSynergyDamage(effId, effLv, d.synergy, synCtx);
-    if (syn.total > 0) {
-      synergyDamageTotal += syn.total;
-      for (const line of syn.items) {
-        flatItems.push({
-          label: w.name,
-          amount: line.amount,
-          note: line.note,
-          sourceRef: `weapon:${w.id}`,
-        });
-      }
-    }
-  });
-  synergyDamageTotal = Math.round(synergyDamageTotal * 100) / 100;
 
   let conditional = 0;
   for (const { key, source } of sources) {
@@ -842,23 +871,19 @@ const applyMatch = (
     auto: !!opts.auto,
   };
   const tricks = gearSetBonus(d, gearSet);
-  const passives = passiveSetDamageBreakdown(d, sinceLastMs);
-  const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints + (hinted ? m.hintedSetDamage ?? 0 : 0);
+  const passives = passiveSetDamageBreakdown(d, sinceLastRealMs);
+  const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints;
   for (const { key, source } of sources) {
     if (key === 'growth') continue;
     const hh = (source.modifiers?.hintHeldDamage ?? 0) * d.stats.hints;
-    const hs = hinted ? source.modifiers?.hintedSetDamage ?? 0 : 0;
-    if (hh !== 0 || hs !== 0) {
+    if (hh !== 0) {
       const info = describeSource(key);
-      if (hh !== 0) flatItems.push({ label: info.label, amount: hh, note: `${d.stats.hints} hint${d.stats.hints === 1 ? '' : 's'} held`, ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}) });
-      if (hs !== 0) flatItems.push({ label: info.label, amount: hs, note: 'matched pointed-out card', ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}) });
+      flatItems.push({ label: info.label, amount: hh, note: `${d.stats.hints} hint${d.stats.hints === 1 ? '' : 's'} held`, ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}) });
     }
   }
   for (const g of growthEntries) {
     const hh = (g.mods.hintHeldDamage ?? 0) * g.stacks * d.stats.hints;
     if (hh !== 0) flatItems.push({ label: g.wName, amount: hh, note: `${d.stats.hints} hint${d.stats.hints === 1 ? '' : 's'} held`, sourceRef: `weapon:${g.wId}` });
-    const hs = hinted ? (g.mods.hintedSetDamage ?? 0) * g.stacks : 0;
-    if (hs !== 0) flatItems.push({ label: g.wName, amount: hs, note: 'matched pointed-out card', sourceRef: `weapon:${g.wId}` });
   }
   flatItems.push(...passives.items, ...tricks.flatItems);
 
@@ -874,7 +899,7 @@ const applyMatch = (
     }
   }
 
-  const unclampedFlat =
+  const preSlowFlat =
     points +
     slotBonusTotal +
     surgeFlat +
@@ -882,11 +907,11 @@ const applyMatch = (
     parryRes.staggerFlatBonus +
     hotStreak.flat +
     d.fightBaseDamageBonus +
+    queuedTimeSurgeBonus +
     pinataBounty +
     purity.damage +
     traps.bonus +
     d.bonusDamagePerMatch +
-    synergyDamageTotal +
     (m.setDamage ?? 0) +
     conditional +
     fightScalingSetFlat +
@@ -894,22 +919,34 @@ const applyMatch = (
     tricks.flat +
     growthDamage +
     activeEvos.length * EVOLUTION_CHASSIS.setFlatDamage;
+
+  // D8 Untimed-level fallback: clock slow converts into +10% base damage per 10% slow
+  let untimedSlowBonus = 0;
+  if (d.timeLeft === null && (m.clockSlowPct ?? 0) > 0 && preSlowFlat > 0) {
+    const slowPct = Math.min(CLOCK_SLOW_CAP_PCT, m.clockSlowPct!);
+    untimedSlowBonus = Math.max(1, Math.round(preSlowFlat * (slowPct / 100)));
+    flatItems.push({ label: 'Clock Slow', amount: untimedSlowBonus, note: `+${slowPct}% untimed slow bonus` });
+  }
+
+  const unclampedFlat = preSlowFlat + untimedSlowBonus;
   const flat = Math.max(0, unclampedFlat);
   if (unclampedFlat < 0) {
     flatItems.push({ label: 'Minimum damage floor', amount: -unclampedFlat, note: 'Set damage cannot drop below 0' });
   }
 
-  // Tight, readable multipliers (nerfed from ~2.0× toward ~1.2–1.35×; Evolutions & Holo stack ADDITIVELY)
+  // Tight, readable multipliers (Evolutions & Holo stack ADDITIVELY)
   const rainbowBaseMult = rainbow ? Math.max(0.1, 1 + (m.rainbowMultiplierBonus ?? 0)) : 1;
   const rainbowBoosted = rainbow && rainbowBaseMult > 1;
 
-  const perEvoAdd = EVOLUTION_CHASSIS.setAdditiveMult + (m.evoAdditiveMultBonus ?? 0);
+  const perEvoAdd = EVOLUTION_CHASSIS.setAdditiveMult;
   const activeEvoMult = activeEvos.length > 0 ? Math.max(1, 1 + activeEvos.length * perEvoAdd) : 1;
   const holoMult = holoInSet > 0 ? 1 + holoInSet * (BASE_RULES.holoCardMult ?? 0.2) : 1;
   const enemyMult = (enemyResult.pointsMultiplier || 1) * (statMods.pointsMultiplier || 1);
-  const preTricksSetMult = Math.min(BASE_RULES.maxNextSetMultiplier, d.nextSetMultiplier * hotStreak.mult);
+  // D4: Reserve primed nextSetMultiplier for manual Sets only so Echoes never steal it!
+  const usedNextSetMult = opts.auto ? 1 : d.nextSetMultiplier;
+  const preTricksSetMult = Math.min(BASE_RULES.maxNextSetMultiplier, usedNextSetMult * hotStreak.mult);
   const setMult = preTricksSetMult * tricks.multiplier;
-  d.nextSetMultiplier = 1;
+  if (!opts.auto) d.nextSetMultiplier = 1;
 
   const multItems: FightLogMathItem[] = [];
   if (surgeMult !== 1) {
@@ -1009,7 +1046,9 @@ const applyMatch = (
     setMult *
     parryMult *
     staggerMult;
-  d._setMultiplier = enemyMult !== 0 ? totalMult / enemyMult : totalMult;
+  const nonFoeMult = enemyMult !== 0 ? totalMult / enemyMult : totalMult;
+  d._setMultiplier = nonFoeMult;
+  setCtx.nonFoeMult = nonFoeMult;
 
   const dmg = flat * totalMult;
   const hpBeforeSet = d.foeHp;
@@ -1022,6 +1061,20 @@ const applyMatch = (
     d.fightMetrics.surgeSets += 1;
   }
   if (!opts.auto) emitBoardWeapons(d, rewards, fx);
+  const ownFold: SetDamageFold = {
+    setCtx,
+    isPrimary: !opts.auto,
+    baseFlat: flat,
+    totalMult,
+    dealtSoFar: hit,
+    hpBeforeSet,
+    overkillCredited: hpBeforeSet > 0 && hit > hpBeforeSet ? hit - hpBeforeSet : 0,
+    inAutoSet: false,
+    primaryEventId,
+    primaryLineIdx,
+  };
+  setCtx.fold = ownFold;
+
   if (opts.auto) {
     const line = d._lines[d._lines.length - 1];
     line.text = 'Echo Set';
@@ -1042,16 +1095,14 @@ const applyMatch = (
     const cardBonus = Math.max(0, matchedPts - baseCards);
     const holoPts = holoInSet * (BASE_RULES.holoCardBonus ?? 4);
     const powerBonus = matched.reduce((sum, c) => sum + (c.bonusPoints ?? 0), 0);
-    const chargeBonus = matched.reduce((sum, c) => sum + (c.charge ?? 0), 0);
     const cardBonusParts: string[] = [];
     if (holoPts > 0) cardBonusParts.push(`${holoInSet} Holo card${holoInSet === 1 ? '' : 's'} (+${holoPts})`);
     if (powerBonus > 0) {
       const cnt = matched.filter(c => (c.bonusPoints ?? 0) > 0).length;
       cardBonusParts.push(`${cnt} Power card${cnt === 1 ? '' : 's'} (+${powerBonus})`);
     }
-    if (chargeBonus > 0) cardBonusParts.push(`charged cards (+${chargeBonus})`);
-    if (cardBonus > holoPts + powerBonus + chargeBonus) {
-      cardBonusParts.push(`extra card points (+${cardBonus - holoPts - powerBonus - chargeBonus})`);
+    if (cardBonus > holoPts + powerBonus) {
+      cardBonusParts.push(`extra card points (+${cardBonus - holoPts - powerBonus})`);
     }
     d._logSet = {
       cards: matchedPts,
@@ -1061,7 +1112,6 @@ const applyMatch = (
       ...(slotBonusTotal > 0 ? { slotBonus: slotBonusTotal } : {}),
       ...(cardBonusParts.length > 0 ? { cardBonusNote: cardBonusParts.join(', ') } : {}),
       baseDamageBeforeMult: Math.round(flat * 10) / 10,
-      ...(synergyDamageTotal > 0 ? { synergyBonus: Math.round(synergyDamageTotal * 10) / 10 } : {}),
       ...(surgeMult !== 1 ? { surgeMultiplier: surgeMult } : {}),
       ...(holoMult !== 1 ? { holoMultiplier: Math.round(holoMult * 1000) / 1000 } : {}),
       ...(activeEvoMult !== 1 ? { activeEvoMultiplier: Math.round(activeEvoMult * 1000) / 1000 } : {}),
@@ -1087,17 +1137,7 @@ const applyMatch = (
       isBossOrElite: !!(d.level.isBoss || d.level.isElite || d.level.branchOf),
       foeName: d.foeName,
     };
-    d._setFold = {
-      setCtx: d._setCtx,
-      baseFlat: flat,
-      totalMult,
-      dealtSoFar: hit,
-      hpBeforeSet,
-      overkillCredited: hpBeforeSet > 0 && hit > hpBeforeSet ? hit - hpBeforeSet : 0,
-      inAutoSet: false,
-      primaryEventId,
-      primaryLineIdx,
-    };
+    d._setFold = ownFold;
   }
   if (hotStreak.mult > 1 || hotStreak.flat > 0) emit(d, 'hot_streak_hit', hotStreak.mult);
   resolveTwins(d, matched);
@@ -1105,8 +1145,9 @@ const applyMatch = (
   afterSetGear(d, gearSet);
   springSnares(d, traps.sprung);
 
-  // Bookkeeping & stats for defeat conditions and 200 Bounties (`fightMetrics`)
+  // Bookkeeping & stats for defeat conditions and Bounties (`fightMetrics`)
   d.matches += 1;
+  if (!opts.auto) d.manualMatches += 1;
   d.setsThisWave += 1;
   d.fightMetrics.sets += 1;
   if (d.movesLeft !== null && !opts.auto) d.movesLeft -= 1;
@@ -1117,6 +1158,7 @@ const applyMatch = (
   s.matchTimes.push(sinceLastMs);
   s.consecutiveInvalidMatches = 0;
   d.lastMatchAtMs = d.elapsedMs;
+  d.lastMatchRealMs = d.realElapsedMs;
   for (const c of matched) {
     s.shapesMatched.add(c.shape);
     s.colorsMatched.add(c.color);
@@ -1161,7 +1203,7 @@ const applyMatch = (
     d.fightMetrics.numberTriadSets += 1;
   }
   if (!opts.auto && !graceUsed && sinceLastMs <= 4500) d.fightMetrics.quickSets += 1;
-  if (!opts.auto && !graceUsed && sinceLastMs >= 6000) d.fightMetrics.patientSets += 1;
+  if (!opts.auto && !graceUsed && sinceLastRealMs >= patientWindowMs(d)) d.fightMetrics.patientSets += 1;
   if (hinted) d.fightMetrics.hintedSets += 1;
   if (matched.some(c => c.shape === 'squiggle')) s.squiggleMatches += 1;
 
@@ -1181,6 +1223,7 @@ const applyMatch = (
   d.fightMetrics.powerCards += powerCards;
   d.fightMetrics.goldCards += goldCards;
   d.fightMetrics.bonusCardsMatched += bonusCards;
+  if (powerCards > 0) bumpSynergy(d, 'board_power', powerCards);
 
   if (graceUsed) {
     d.stats = { ...d.stats, graces: Math.max(0, d.stats.graces - 1) };
@@ -1189,9 +1232,18 @@ const applyMatch = (
     emit(d, 'grace');
   }
 
-  // Destruction synergy from collateral/linked cards in resolveMatch
-  const collateralCount = Math.max(0, cards.length - matched.length);
-  if (collateralCount > 0) bumpSynergy(d, 'destruction', collateralCount);
+  // Destruction synergy & Soul Harvest bridge for direct connected cards (weapon blasts/lasers/ricochets go via destroyCards)
+  const directCollateralCount = Math.max(0, primaryCards.length - matched.length);
+  if (directCollateralCount > 0) {
+    bumpSynergy(d, 'destruction', directCollateralCount);
+    for (let k = 0; k < directCollateralCount; k++) {
+      for (const bw of rollBridges(d, 'onDestruction')) {
+        if (bw.bridgeEffect?.effect === 'heal') {
+          if (heal(d, bw.bridgeEffect.amount ?? 1)) enqueue(d, 'weapon', 'heal');
+        }
+      }
+    }
+  }
 
   // Rewards (including dynamic Bounty Atlas `markedCardBonusCoins` across ALL Mark flavors)
   const markedBonusCoins = markedInSet > 0 ? markedInSet * (m.markedCardBonusCoins ?? 0) : 0;
@@ -1200,24 +1252,9 @@ const applyMatch = (
   addCoins(d, money);
   heal(d, rewards.reduce((sum, r) => sum + (r.healing ?? 0), 0) + (fx?.bonusHealing ?? 0));
   const baseHints = rewards.reduce((sum, r) => sum + (r.hint ?? 0), 0) + (fx?.bonusHints ?? 0);
-  let bridgeHints = 0;
-  if (d.features.has('coins') && money > 0 && !(fx && fx.bonusCoins > 0)) {
-    for (const bw of rollBridges(d, 'onCoinGain')) {
-      if (bw.bridgeEffect?.effect === 'gainHint') bridgeHints += bw.bridgeEffect.amount ?? 1;
-    }
-  }
-  const hints = baseHints + bridgeHints;
-  if (hints > 0 && d.features.has('hints')) {
-    d.stats = { ...d.stats, hints: Math.min(d.stats.maxHints, d.stats.hints + hints) };
-    bumpSynergy(d, 'hints', hints);
-    emit(d, 'hint', hints);
-    enqueue(d, 'hintGained');
-  }
-  if (fx?.bonusGraces && d.features.has('graces')) {
-    d.stats = { ...d.stats, graces: Math.min(d.stats.maxGraces, d.stats.graces + fx.bonusGraces) };
-    bumpSynergy(d, 'graces', fx.bonusGraces);
-    enqueue(d, 'graceGained');
-  }
+  if (baseHints > 0) addHints(d, baseHints);
+  if (fx?.bonusGraces) addGraces(d, fx.bonusGraces);
+
   const connected = rewards.filter(r => r.effectType === 'connected').length;
   if (connected > 0) {
     d.fightMetrics.linksDestroyed += connected;
@@ -1230,25 +1267,21 @@ const applyMatch = (
   }
   const linkTimeBonus = connected * (d.stats.echoTimeBonusPerLink || 0);
   const timeGained = addTime(d, (fx?.bonusTime ?? 0) + (enemyResult.timeDelta ?? 0) + linkTimeBonus);
-  if (bridgeHints > 0 && d.features.has('hints')) s.weaponEffectsTriggered.add('hint');
+
+  // D10: Route base weapon blasts, lasers, ricochets, and fire ignitions through canonical `destroyCards` & `igniteCardSlots`!
+  let routedExpHit = 0;
+  let routedLaserHit = 0;
+  let routedRicHit = 0;
+  let routedFireHit = 0;
   if (fx) {
-    if (fx.explosiveCards.length) {
-      s.weaponEffectsTriggered.add('explosion');
-      d.explosionsTriggered += 1;
-      d.fightMetrics.blasts += 1;
+    if (fx.explosiveCards.length > 0) {
+      routedExpHit = destroyCards(d, slotsOf(d, fx.explosiveCards.map(c => c.id)), 'explosion');
     }
-    if (fx.laserCards.length) {
-      s.weaponEffectsTriggered.add('laser');
-      d.fightMetrics.lasers += 1;
-      const laserHolo = fx.laserCards.find(c => c.holo);
-      if (laserHolo) {
-        const hSlot = d.board.findIndex(c => c.id === laserHolo.id);
-        if (hSlot >= 0) {
-          d._lastTriggerSlot = hSlot;
-          d._lastDrainedHoloSlots = [hSlot];
-          enqueue(d, 'laserHitHolo');
-        }
-      }
+    if (fx.laserCards.length > 0) {
+      routedLaserHit = destroyCards(d, slotsOf(d, fx.laserCards.map(c => c.id)), 'laser');
+    }
+    if (fx.ricochetCards.length > 0) {
+      routedRicHit = destroyCards(d, slotsOf(d, fx.ricochetCards.map(c => c.id)), 'ricochet');
     }
     const support: [number, string][] = [
       [fx.bonusHealing, 'heal'], [fx.bonusHints, 'hint'], [fx.bonusTime, 'time'], [fx.bonusGraces, 'grace'],
@@ -1260,27 +1293,8 @@ const applyMatch = (
       if (fx.autoMatchedSets.length >= 2) d.fightMetrics.doubleEchoes += 1;
       bumpSynergy(d, 'echoes', fx.autoMatchedSets.length);
     }
-    if (fx.ricochetCards.length) {
-      s.weaponEffectsTriggered.add('ricochet');
-      d.fightMetrics.ricochets += fx.ricochetCards.length;
-      d.fightMetrics.maxRicochetChain = Math.max(d.fightMetrics.maxRicochetChain, fx.ricochetCards.length);
-    }
-    if (fx.fireCards.length && !m.suppressFire) {
-      const replacing = new Set(d.replacing);
-      const ids = new Set(fx.fireCards.map(c => c.id));
-      const ignited = d.board.filter(c => ids.has(c.id) && !c.onFire && !replacing.has(c.id));
-      if (ignited.length > 0) {
-        s.weaponEffectsTriggered.add('fire');
-        const ignitedIds = new Set(ignited.map(c => c.id));
-        const stamp = d.elapsedMs + 1;
-        if (d._setMultiplier !== 1) {
-          const nextMults = { ...(d.burnMults ?? {}) };
-          for (const c of ignited) nextMults[c.id] = d._setMultiplier;
-          d.burnMults = nextMults;
-        }
-        d.board = d.board.map(c => (ignitedIds.has(c.id) ? { ...c, onFire: true, fireStartTime: stamp } : c));
-        emit(d, 'fire', ignited.length, undefined, { slots: slotsOf(d, [...ignitedIds]) });
-      }
+    if (fx.fireCards.length > 0) {
+      routedFireHit = igniteCardSlots(d, slotsOf(d, fx.fireCards.map(c => c.id)), d._setMultiplier);
     }
   }
 
@@ -1291,7 +1305,7 @@ const applyMatch = (
   }
   if (enemyResult.cardsToRemove.length) {
     const rm = new Set(enemyResult.cardsToRemove);
-    const keep = new Set(cards.map(c => c.id));
+    const keep = new Set(primaryCards.map(c => c.id));
     const keepMask = d.board.map(c => !rm.has(c.id) || keep.has(c.id));
     d.board = d.board.filter((_, i) => keepMask[i]);
     if (d.slotBonus) d.slotBonus = d.slotBonus.filter((_, i) => keepMask[i]);
@@ -1302,14 +1316,15 @@ const applyMatch = (
   const growthFired = fx?.boardGrowth ?? 0;
   if (growthFired > 0) growBoard(d, growthFired);
 
-  // Connector weapons
-  if (d.stats.connectionChance > 0 && d._rng.next() * 100 < d.stats.connectionChance) {
+  // Connector weapons (using effective stats for Tight Stage right-copy!)
+  const effLoadout = effectiveCombatLoadout(d);
+  if (effLoadout.stats.connectionChance > 0 && d._rng.next() * 100 < effLoadout.stats.connectionChance) {
     const positions = matched.map(mc => d.board.findIndex(bc => bc.id === mc.id)).filter(p => p >= 0);
     const pair = selectPositionsToConnect(positions, d.connections);
     if (pair) {
       const before = d.connections.length;
       addConnection(d, pair[0], pair[1]);
-      if (d.stats.bonusConnectionChance > 0 && d._rng.next() * 100 < d.stats.bonusConnectionChance) addRandomConnections(d, 1);
+      if (effLoadout.stats.bonusConnectionChance > 0 && d._rng.next() * 100 < effLoadout.stats.bonusConnectionChance) addRandomConnections(d, 1);
       emit(d, 'link', d.connections.length - before, undefined, { slots: newLinkSlots(d, before) });
     }
   }
@@ -1319,12 +1334,15 @@ const applyMatch = (
     refireLeftWeapon(d, 1);
   }
 
-  if (!opts.auto) noteGrowth(d, { on: 'set', cards: matched, slots: gearSet.slots, rainbow, hinted, sinceLastMs });
+  if (!opts.auto) noteGrowth(d, { on: 'set', cards: matched, slots: gearSet.slots, rainbow, hinted, sinceLastMs: sinceLastRealMs });
 
   // Rule triggers (resolved by drain at the end of the action)
-  if (fx) fireBoardWeapons(d, { ...fx, boardGrowth: growthFired });
-  if (bridgeHints > 0 && d.features.has('hints') && !(fx && fx.bonusHints > 0)) {
-    weaponFired(d, 'hint', { do: 'hint', amount: bridgeHints });
+  if (fx) {
+    fireBoardWeapons(
+      d,
+      { ...fx, boardGrowth: growthFired },
+      { expHit: routedExpHit, laserHit: routedLaserHit, ricHit: routedRicHit, fireHit: routedFireHit }
+    );
   }
   if (linkTimeBonus > 0 && timeGained > 0 && !(fx && fx.bonusTime > 0)) {
     weaponFired(d, 'time', { do: 'time', seconds: linkTimeBonus });
@@ -1335,9 +1353,7 @@ const applyMatch = (
     enqueue(d, 'echoSet');
     enqueue(d, 'weapon', 'echo');
     if (opts.echoSource?.startsWith('weapon:')) {
-      const wid = opts.echoSource.slice(7);
-      d._turnWeaponsTriggered.add(wid);
-      enqueue(d, 'weaponProc', undefined, undefined, { weaponId: wid });
+      d._turnWeaponsTriggered.add(opts.echoSource.slice(7));
     }
   } else if (!opts.auto) {
     enqueue(d, 'manualSet');
@@ -1345,10 +1361,8 @@ const applyMatch = (
   if (!opts.isEcho && fx?.autoMatchedSets?.length) {
     for (let i = 0; i < fx.autoMatchedSets.length; i++) enqueue(d, 'echoSet');
   }
-  if (inSingleRow) enqueue(d, 'rowSet');
   if (rainbow) enqueue(d, 'rainbow');
   if (bonusCards > 0) enqueue(d, 'bonusCardMatched');
-  if (holoInSet > 0) enqueue(d, 'holoMatched');
   if (markedInSet > 0) enqueue(d, 'markedMatched');
   if (graceUsed) enqueue(d, 'graceUsed');
   for (let i = 0; i < connected; i++) enqueue(d, 'linkDestroyed');
@@ -1375,29 +1389,20 @@ const applyMatch = (
     numberMode,
     numberValue,
     rainbow,
-    purityChain: purity.chain,
-    baseDamage: flat,
-    totalDamage: hit,
-    combinedMultiplier: totalMult,
-    cardsDestroyedInSet: cards.length,
     sinceLastMs,
+    sinceLastRealMs,
     combo: d.combo,
     cleanStreak: d.cleanStreak,
     graceUsed,
     hinted,
-    surgeSet: surgeMult > 1,
     parryKind: parryRes.kind,
-    wasStaggered: parryRes.wasStaggered,
     tricksPaid: d._turnTricksPaid,
     boardLength: boardLengthSnap,
-    activeLinks: activeLinksSnap,
     linkedSlotSet: linkedSlotSetSnap,
     slotBonuses: slotBonusSnap,
-    cardsBurnedInSet: d._turnCardsBurned,
-    holoOnBoard: holoOnBoardSnap,
     hearts: heartsSnap,
     maxHearts: maxHeartsSnap,
-    hints: hintsSnap,
+    shields: shieldsSnap,
     graces: gracesSnap,
     bounty: bountyBeforeMatch,
   };
@@ -1405,8 +1410,7 @@ const applyMatch = (
 
 const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
   const indices: number[] = [];
-  const broken: number[] = [];
-  const stickyBrokenSlots: number[] = [];
+  const stickyBroken: { slot: number; hasBounty: boolean }[] = [];
   const paidSet = new Set(d.paidPinataIds ?? []);
   const m = mods(d);
   const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
@@ -1415,56 +1419,40 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
   d.board = d.board.map((c, i) => {
     if (!ids.has(c.id)) return c;
     if (isCardSticky(c)) {
-      if ((c.health ?? 1) > 1) {
-        const nextHp = (c.health ?? 1) - 1;
-        if (nextHp <= 1) {
-          return {
-            ...c,
-            health: undefined,
-            wasSticky: true,
-            ...(c.tar === 1 ? { tar: 2 as const } : {}),
-            ...(c.stay ? { stay: false } : {}),
-            selected: false,
-            ...(snowHoloCrack ? { holo: true } : {}),
-            ...(c.thornAt !== undefined ? { thornAt: resetThorn } : {}),
-          };
-        }
+      const nextHp = (c.health ?? 1) - 1;
+      if (nextHp <= 1) {
         return {
           ...c,
-          health: nextHp,
-          ...(c.stay ? { stay: false } : {}),
+          health: undefined,
+          wasSticky: true,
+          ...(c.tar === 1 ? { tar: 2 as const } : {}),
           selected: false,
+          ...(snowHoloCrack ? { holo: true } : {}),
           ...(c.thornAt !== undefined ? { thornAt: resetThorn } : {}),
         };
       }
       return {
         ...c,
-        stay: false,
-        wasSticky: true,
+        health: nextHp,
         selected: false,
-        ...(snowHoloCrack ? { holo: true } : {}),
         ...(c.thornAt !== undefined ? { thornAt: resetThorn } : {}),
       };
     }
     const cracked = isCardCrackedSticky(c);
     const hasBounty = (c.bounty ?? 0) > 0;
-    if (cracked) {
-      broken.push(i);
-      stickyBrokenSlots.push(i);
-    } else if (hasBounty) {
-      broken.push(i);
+    if (cracked || hasBounty) {
+      stickyBroken.push({ slot: i, hasBounty });
     }
     indices.push(i);
     return c;
   });
   returnToDeck(d, indices.map(i => d.board[i]));
-  for (const i of broken) {
+  for (const { slot: i, hasBounty } of stickyBroken) {
     const c = d.board[i];
     d.roundStats.tripleCardsCleared += 1;
     if (ended) continue;
     d._lastTriggerSlot = i;
-    enqueue(d, 'cardBroken');
-    if (c.bounty) {
+    if (hasBounty && c.bounty) {
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       if (paidSet.has(c.id)) {
         emit(d, 'pinata_break', undefined, undefined, { slots: [i] });
@@ -1477,10 +1465,12 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
       addCoins(d, m.wildsArriveSticky.crackCoins);
     }
   }
-  if (!ended && stickyBrokenSlots.length > 0) {
-    d.fightMetrics.stickyBroken += stickyBrokenSlots.length;
-    bumpSynergy(d, 'sticky', stickyBrokenSlots.length);
-    for (let k = 0; k < stickyBrokenSlots.length; k++) enqueue(d, 'stickyBroken');
+  if (!ended && stickyBroken.length > 0) {
+    d.fightMetrics.stickyBroken += stickyBroken.length;
+    bumpSynergy(d, 'sticky', stickyBroken.length);
+    for (const { hasBounty } of stickyBroken) {
+      enqueue(d, 'stickyBroken', undefined, undefined, hasBounty ? { bountyOnly: true } : undefined);
+    }
   }
   if (d.paidPinataIds?.length) {
     d.paidPinataIds = d.paidPinataIds.filter(id => !ids.has(id));
@@ -1493,23 +1483,6 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
     d.burnMults = nextMults;
   }
   return indices;
-};
-
-const plantSet = (d: Draft, indices: number[]) => {
-  const plain = indices.filter(i => {
-    const c = d.board[i];
-    return !!c && isSelectable(c) && !c.isWild && !c.twinOf && !c.decoyOf && !d.replacing.includes(c.id);
-  });
-  if (plain.length < 3) return;
-  const [a, b, c] = plain.slice(0, 3).map(i => d.board[i]);
-  let third = c;
-  for (const attribute of d.attributes) {
-    const va = attribute === 'background' ? a.background ?? 'white' : a[attribute];
-    const vb = attribute === 'background' ? b.background ?? 'white' : b[attribute];
-    const value = va === vb ? va : (ATTRIBUTE_VALUES[attribute] as readonly (string | number)[]).find(v => v !== va && v !== vb)!;
-    third = { ...third, [attribute]: value } as Card;
-  }
-  updateCards(d, [plain[2]], () => third);
 };
 
 const WEAPON_TRIGGER: Partial<Record<NonNullable<Weapon['specialEffect']>, WeaponTriggerKind>> = {
@@ -1575,6 +1548,22 @@ const selectEchoSet = (
   return bestScore > 0 && bestSets.length > 0 ? d._rng.pick(bestSets) : d._rng.pick(sets);
 };
 
+const triggerEffectFor = (kind: WeaponTriggerKind): Effect => {
+  switch (kind) {
+    case 'explosion': return { do: 'explode', area: { shape: 'random', count: 4 } };
+    case 'laser': return { do: 'laser', area: { shape: 'row' } };
+    case 'fire': return { do: 'ignite', count: 1 };
+    case 'ricochet': return { do: 'ricochet', count: 2 };
+    case 'echo': return { do: 'autoSet' };
+    case 'heal': return { do: 'heal', amount: 1 };
+    case 'coin': return { do: 'coins', amount: 2 };
+    case 'time': return { do: 'time', seconds: 3 };
+    case 'hint': return { do: 'hint', amount: 1 };
+    case 'grace': return { do: 'grace', amount: 1 };
+    case 'growth': return { do: 'growBoard', count: 1 };
+  }
+};
+
 /** Re-fire Understudy's left neighbor weapon (`refireLeftWeapon` / `understudyDoubleLeftInShading`). */
 const refireLeftWeapon = (d: Draft, times: number): boolean => {
   if (times <= 0) return false;
@@ -1586,7 +1575,7 @@ const refireLeftWeapon = (d: Draft, times: number): boolean => {
   const trigKind = left.specialEffect ? WEAPON_TRIGGER[left.specialEffect] : undefined;
   for (let t = 0; t < times; t++) {
     if (trigKind) {
-      applyEffect(d, { do: 'trigger', kind: trigKind }, left.name, left.id);
+      applyEffect(d, triggerEffectFor(trigKind), left.name, left.id);
       firedAny = true;
     } else {
       const adv = left as AdventureWeapon;
@@ -1615,7 +1604,7 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
   if (d._echoesThisAction >= MAX_ECHOES_PER_ACTION || d._echoDepth >= 2) return false;
 
   const m = mods(d);
-  // Unified Echo suppression / banking (Ice Block Frozen Echo Bank, Temporal Rift Echo Bank, suppressNextEcho)
+  // Unified Echo suppression / banking (Ice Block Frozen Echo Bank, Temporal Rift Echo Bank)
   if (!opts.bypassBank) {
     if (m.suppressEchoesWhileFrozen && d.board.some((c, i) => touchable(d, i) && (c.frozen ?? 0) > 0)) {
       const nextBank = Math.min(m.suppressEchoesWhileFrozen.maxBank, (d.bankedEchoes ?? 0) + 1);
@@ -1624,7 +1613,7 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
       emit(d, 'rule', nextBank, 'Echo Frozen!');
       return false;
     }
-    const suppressCap = m.suppressEchoBankCount ?? (d.ruleState.__suppressNextEcho?.fired ? (d.ruleState.__suppressNextEcho.matchCount ?? 1) : 0);
+    const suppressCap = m.suppressEchoBankCount ?? 0;
     if (suppressCap > 0 && (d.bankedEchoes ?? 0) < suppressCap) {
       const nextBank = (d.bankedEchoes ?? 0) + 1;
       d.bankedEchoes = nextBank;
@@ -1650,12 +1639,13 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
     const set = selectEchoSet(d, sets, priority);
     const setSlots = set.map(c => d.board.findIndex(b => b.id === c.id)).filter(i => i >= 0);
 
-    // Full-Trigger Parity: roll board weapons for this Echo Set (with skipEchoRoll: true so recursion stays bounded)
+    // Full-Trigger Parity: roll board weapons for this Echo Set (using Tight Stage right-neighbor copies if active!)
+    const combatLoadout = effectiveCombatLoadout(d);
     const resolved = resolveMatch({
       board: availableBoard,
       selected: set,
-      playerStats: { ...d.stats, echoChance: 0 },
-      weapons: d.weapons,
+      playerStats: { ...combatLoadout.stats, echoChance: 0 },
+      weapons: combatLoadout.weapons,
       activeAttributes: d.attributes,
       connections: d.connections,
       graceUsed: false,
@@ -1670,14 +1660,14 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
     const echoFx = { ...resolved.weaponEffects, fireCards: [...resolved.weaponEffects.fireCards] };
 
     // Cascade Core (`onEcho → fireCard`): roll directly inside canonical autoSet BEFORE Vent the Core!
-    if (d.weapons.some(w => w.specialEffect === 'bridge')) {
+    if (combatLoadout.weapons.some(w => w.specialEffect === 'bridge')) {
       const busyIds = new Set<string>([
         ...d.replacing,
         ...resolved.cards.map(c => c.id),
         ...echoFx.fireCards.map(c => c.id),
       ]);
       const candidates = d.board.filter(c => !c.onFire && !busyIds.has(c.id));
-      for (const b of rollBridgeEffects('onEcho', d.weapons, d._weaponRng.next)) {
+      for (const b of rollBridgeEffects('onEcho', combatLoadout.weapons, d._weaponRng.next)) {
         if (b.effect === 'fireCard') {
           const count = b.amount ?? 1;
           for (let i = 0; i < count && candidates.length > 0; i++) {
@@ -1708,7 +1698,6 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
 
     const allCards = resolved.cards;
     const allRewards = resolved.rewards;
-    d._turnCardsDestroyed += allCards.length;
     emit(d, 'echo', undefined, String(set.length), { slots: setSlots });
     const echoTel = applyMatch(d, allCards, allRewards, echoFx, {
       auto: true,
@@ -1717,7 +1706,9 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
       echoSource: opts.source,
     });
 
-    const ids = new Set(allCards.map(c => c.id));
+    // Only replace primary Echo cards that actually remain in d.replacing (routed blast/laser/ricochet were handled by destroyCards!)
+    const replacingSet = new Set(d.replacing);
+    const ids = new Set(allCards.map(c => c.id).filter(id => replacingSet.has(id)));
     d.replacing = d.replacing.filter(id => !ids.has(id));
     const indices = replaceCards(d, ids, false);
     if (indices.length) refill(d, indices, { scope: 'echo_slots' });
@@ -1725,21 +1716,6 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
     // Echo Parity: first Echo Set per manual turn advances charging weapon evolutions (powers Buddy Gem without chained multi-evo spikes!)
     if (d._echoesThisAction <= 1) {
       evaluateWeaponEvolutionsOnSet(d, echoTel);
-    }
-
-    // Temporal Rift (`onTimeGain → triggerEcho`) bridge on Echo Sets, strictly bounded by depth < 2 and noRiftRetrigger
-    if (
-      !opts.noRiftRetrigger &&
-      echoFx.timeGainTriggered &&
-      d.status === 'playing' &&
-      d._echoDepth < 2 &&
-      d.weapons.some(w => w.specialEffect === 'bridge')
-    ) {
-      for (const b of rollBridgeEffects('onTimeGain', d.weapons, d._weaponRng.next)) {
-        if (b.effect === 'triggerEcho') {
-          autoSet(d, { source: 'weapon:temporal-rift', priority: mods(d).echoPriority, noRiftRetrigger: true });
-        }
-      }
     }
 
     return true;
@@ -1802,11 +1778,10 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
   d._lastBurnedSlots = burned;
   const fallbackPrimaryMult = d.burnMults?.[d.board[primarySlots[0]]?.id] ?? 1;
   const m = mods(d);
-  const burnPerCard = 2 + (d.stats.burnDamage ?? 0) + (m.burnBonusDamage ?? 0) + (d.fightScaling?.burnDamageBonus ?? 0);
-  const burnScale = Math.max(0.1, 1 + (m.burnDamageScale ?? 0));
+  const burnPerCard = 2 + (d.stats.burnDamage ?? 0) + (d.fightScaling?.burnDamageBonus ?? 0);
   const rawBurn = burnedCards.reduce((sum, { card }) => {
     const cMult = d.burnMults?.[card.id] ?? fallbackPrimaryMult;
-    return sum + burnPerCard * burnScale * cMult;
+    return sum + burnPerCard * cMult;
   }, 0);
   emit(d, 'hit', dealDamage(d, rawBurn * foeMultiplier(d)), 'Burn', {
     slots: burned,
@@ -1841,24 +1816,23 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
   }
 
   const paidPinatas = new Set(d.paidPinataIds ?? []);
-  let brokenCount = 0;
-  let stickyBurnedCount = 0;
+  const stickyBurnedEvents: boolean[] = [];
   for (const { slot, card: c } of burnedCards) {
     const stickyOrCracked = isCardStickyOrCracked(c);
+    const hasBounty = Boolean(c.bounty && !paidPinatas.has(c.id));
     if (stickyOrCracked) {
-      stickyBurnedCount += 1;
+      stickyBurnedEvents.push(hasBounty);
       d.roundStats.tripleCardsCleared += 1;
-      brokenCount += 1;
     }
-    if (c.bounty && !paidPinatas.has(c.id)) {
+    if (hasBounty) {
       if (!stickyOrCracked) {
+        stickyBurnedEvents.push(true);
         d.roundStats.tripleCardsCleared += 1;
-        brokenCount += 1;
       }
       const bMult = d.burnMults?.[c.id] ?? fallbackPrimaryMult;
       d.fightMetrics.pinatasBroken += 1;
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      emit(d, 'pinata_break', dealDamage(d, c.bounty * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
+      emit(d, 'pinata_break', dealDamage(d, c.bounty! * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
     }
   }
   if (d.burnMults && Object.keys(d.burnMults).length > 0) {
@@ -1885,15 +1859,14 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
     d.fightMetrics.linksDestroyed += linked.length;
     bumpSynergy(d, 'links', linked.length);
   }
-  if (stickyBurnedCount > 0) {
-    d.fightMetrics.stickyBroken += stickyBurnedCount;
-    bumpSynergy(d, 'sticky', stickyBurnedCount);
-    for (let k = 0; k < stickyBurnedCount; k++) {
+  if (stickyBurnedEvents.length > 0) {
+    d.fightMetrics.stickyBroken += stickyBurnedEvents.length;
+    bumpSynergy(d, 'sticky', stickyBurnedEvents.length);
+    for (const hasBounty of stickyBurnedEvents) {
       enqueue(d, 'stickyBurned');
-      enqueue(d, 'stickyBroken');
+      enqueue(d, 'stickyBroken', undefined, undefined, hasBounty ? { bountyOnly: true } : undefined);
     }
   }
-  for (let k = 0; k < brokenCount; k++) enqueue(d, 'cardBroken');
   for (let k = 0; k < burnedCount; k++) {
     for (const bw of rollBridges(d, 'onDestruction')) {
       if (bw.bridgeEffect?.effect === 'heal') {
@@ -1911,6 +1884,7 @@ const HOOKS: FightHooks = {
   burnPending: burnPendingCards,
   applyEffect,
   endEvolution,
+  extendEvolutions,
   refireLeftWeapon,
 };
 
@@ -1979,6 +1953,10 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   const startingExtraHearts = features.has('hearts') && maxHearts !== null ? Math.max(0, maxHearts - 3) : 0;
   initialSynergy.vitality = startingExtraHearts;
   initialSynergy.max_hearts = startingExtraHearts;
+  const startingShields = gear
+    ? Math.min(MAX_SHIELDS, (loadout.modifiers.startingShields ?? 0) + (loadout.modifiers.freeMistakes ?? 0))
+    : 0;
+  initialSynergy.shields = startingShields;
   const initialMetrics = createInitialFightMetrics(boardSize);
   initialMetrics.synergy = { ...initialSynergy };
   initialMetrics.synergyPeak = { ...initialSynergy };
@@ -1997,9 +1975,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     slotBonus: Array(boardSize).fill(0),
     refillBias: null,
     fightScaling: {},
-    boardWipes: 0,
-    wipesCancelled: 0,
-    pendingWipeCancels: 0,
     bankedEchoes: 0,
     suppressedEchoIgnitionsLeft: 0,
     bankedSouls: 0,
@@ -2007,9 +1982,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     tightropeStreak: 0,
     evoCounters: {},
     destroyedLinksHistory: [],
-    minBoardSizeReached: boardSize,
     coinsEarnedThisFight: 0,
-    coinsSpentThisFight: 0,
     stats,
     baseChances: chanceStatsOf(stats),
     weapons: gear ? weapons : [],
@@ -2024,6 +1997,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     totalDamage: 0,
     biggestHit: 0,
     matches: 0,
+    manualMatches: 0,
     mistakes: 0,
     cleanStreak: 0,
     maxCleanStreak: 0,
@@ -2036,6 +2010,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     synergy: initialSynergy,
     synergyPeak: { ...initialSynergy },
     fightBaseDamageBonus: 0,
+    nextSetBonusDamage: 0,
     ...(ov?.blankEvolutionRules ? { blankEvolutionRules: true } : {}),
     ...(ov?.isCoop ? { isCoop: true, caged: false } : {}),
     ...(opts.trackRuleFirings ? { ruleFirings: {}, ruleZeroOps: {} } : {}),
@@ -2047,13 +2022,16 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     ...(relief?.cauldronWager
       ? { cauldronWager: typeof relief.cauldronWager === 'number' ? relief.cauldronWager : 1 }
       : {}),
-    growthMemo: { lastSetColor: null, lastHintAtMs: -1, plantSet: false },
+    growthMemo: { lastSetColor: null, lastHintAtMs: null },
     elapsedMs: 0,
     lastMatchAtMs: 0,
+    realElapsedMs: 0,
+    lastMatchRealMs: 0,
     replacing: [],
     paidPinataIds: [],
     burnMults: {},
     hintUsedThisSet: false,
+    manualHintCardIds: [],
     bonusCombo: 0,
     coins: 0,
     status: 'playing',
@@ -2079,7 +2057,8 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     combo: 0,
     maxCombo: 0,
     setsThisWave: 0,
-    freeMistakesLeft: gear ? loadout.modifiers.freeMistakes ?? 0 : 0,
+    shields: startingShields,
+    waveShields: 0,
     overkillDamage: 0,
     procAccum: seedProcAccumulator(createRng((opts.seed ^ 0x6c8e9cf5) >>> 0).next),
     purityChain: 0,
@@ -2100,7 +2079,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     shapeSetStreak: { diamond: 0, oval: 0, squiggle: 0 },
     maxShapeSetStreak: { diamond: 0, oval: 0, squiggle: 0 },
     trapsDefused: 0,
-    trapsSprung: 0,
     explosionsTriggered: 0,
     bonusCardsMatched: 0,
     fightMetrics: initialMetrics,
@@ -2108,11 +2086,13 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     parriesLanded: 0,
     perfectParriesLanded: 0,
     lastSetIgnition: null,
+    _lastMatchedNumber: null,
   };
 
   const d = begin(state, HOOKS);
   refreshSources(d);
   initPassives(d);
+  if (d.waveShields > 0) bumpSynergy(d, 'shields', d.waveShields);
   const varied = deckCopies(level) > 1;
   for (let attempt = 0; attempt < 30; attempt++) {
     d.deck.push(...d.board.map(toDeckCard));
@@ -2314,7 +2294,13 @@ const applyGraceSave = (d: Draft, cards: Card[]) => {
   syncLiveSynergy(d);
   emit(d, 'grace');
   enqueue(d, 'graceUsed');
-  notifyEvoEvent(d, { on: 'resource', action: 'grace_save' });
+  // D10: Grace Conduit (`onGraceUse → triggerLaser`) canonical Adventure bridge!
+  for (const bw of rollBridges(d, 'onGraceUse')) {
+    if (bw.bridgeEffect?.effect === 'triggerLaser') {
+      const hit = destroyCards(d, areaIndices(d, { shape: 'row' }), 'laser');
+      if (hit > 0) enqueue(d, 'weapon', 'laser');
+    }
+  }
 };
 
 // ─── Reducer ────────────────────────────────────────────────────────────────
@@ -2345,14 +2331,15 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       let matchCards = action.cards;
       let matchRewards = action.rewards;
       let matchEffects = action.effects;
+      const combatLoadout = effectiveCombatLoadout(d);
       const runEngineWeapons = Boolean(action.resolveWeapons || !matchRewards);
       if (runEngineWeapons) {
         const resolved = resolveMatch({
           board: d.board,
           selected: action.cards.slice(0, 3),
           // Adventure runs full-trigger-parity Echoes directly via `autoSet` below
-          playerStats: { ...d.stats, echoChance: 0 },
-          weapons: d.weapons,
+          playerStats: { ...combatLoadout.stats, echoChance: 0 },
+          weapons: combatLoadout.weapons,
           activeAttributes: d.attributes,
           connections: d.connections,
           graceUsed: false,
@@ -2367,7 +2354,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (matchEffects?.nextProcAccum) {
         d.procAccum = matchEffects.nextProcAccum;
       }
-      d._turnCardsDestroyed = matchCards.length;
+      d._turnCardsDestroyed = 0;
       d._turnCardsBurned = 0;
       d._turnTricksPaid = new Set();
       const setTel = applyMatch(d, matchCards, matchRewards ?? [], matchEffects, { hinted: action.hinted });
@@ -2376,8 +2363,9 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       // Adventure full-trigger-parity Echo roll (ALWAYS runs in both live UI and headless whenever no legacy autoMatchedSets were provided)
       if (d.status === 'playing' && !(matchEffects?.autoMatchedSets?.length)) {
         const echoMods = mods(d);
+        const postLoadout = effectiveCombatLoadout(d);
         let anyEchoFired = false;
-        let effEchoChance = (d.stats.echoChance ?? 0) + (d.fightScaling?.echoChanceBonus ?? 0);
+        let effEchoChance = (postLoadout.stats.echoChance ?? 0) + (d.fightScaling?.echoChanceBonus ?? 0);
         if (echoMods.evoLocalEchoChancePerStack) {
           const stacks = d.evoCounters?.feedbackEchoes ?? 0;
           effEchoChance += Math.min(
@@ -2391,18 +2379,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           if (fired) {
             anyEchoFired = true;
             // Chain Reaction follow-up Echo (works identically in live UI and headless!)
-            if ((d.stats.chainReactionChance ?? 0) > 0 && d._weaponRng.next() * 100 < d.stats.chainReactionChance) {
+            if ((postLoadout.stats.chainReactionChance ?? 0) > 0 && d._weaponRng.next() * 100 < postLoadout.stats.chainReactionChance) {
               if (autoSet(d, { source: 'weapon:chain-reaction', priority: echoMods.echoPriority })) {
-                anyEchoFired = true;
-              }
-            }
-          }
-        }
-        // Temporal Rift (`onTimeGain → triggerEcho`) bridge
-        if (matchEffects?.timeGainTriggered && d.status === 'playing' && d.weapons.some(w => w.specialEffect === 'bridge')) {
-          for (const b of rollBridgeEffects('onTimeGain', d.weapons, d._weaponRng.next)) {
-            if (b.effect === 'triggerEcho') {
-              if (autoSet(d, { source: 'weapon:temporal-rift', priority: echoMods.echoPriority, noRiftRetrigger: true })) {
                 anyEchoFired = true;
               }
             }
@@ -2412,14 +2390,12 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       }
 
       // Finalize exact Set-turn metrics AFTER synchronous folds, weapon procs, Echoes & burn waves, then evaluate per-weapon evolutions!
-      setTel.baseDamage = d._setFold?.baseFlat ?? setTel.baseDamage;
-      setTel.totalDamage = Math.max(0, Math.round(d.totalDamage - before));
-      setTel.cardsDestroyedInSet = d._turnCardsDestroyed;
-      setTel.cardsBurnedInSet = d._turnCardsBurned;
+      const turnBaseDamage = d._setFold?.baseFlat ?? 0;
+      const turnTotalDamage = Math.max(0, Math.round(d.totalDamage - before));
       setTel.tricksPaid = d._turnTricksPaid;
-      d.fightMetrics.maxBaseDamage = Math.max(d.fightMetrics.maxBaseDamage, Math.round(setTel.baseDamage));
-      d.fightMetrics.maxSingleHit = Math.max(d.fightMetrics.maxSingleHit, setTel.totalDamage);
-      d.fightMetrics.maxCardsDestroyedInSet = Math.max(d.fightMetrics.maxCardsDestroyedInSet, setTel.cardsDestroyedInSet);
+      d.fightMetrics.maxBaseDamage = Math.max(d.fightMetrics.maxBaseDamage, Math.round(turnBaseDamage));
+      d.fightMetrics.maxSingleHit = Math.max(d.fightMetrics.maxSingleHit, turnTotalDamage);
+      d.fightMetrics.maxCardsDestroyedInSet = Math.max(d.fightMetrics.maxCardsDestroyedInSet, d._turnCardsDestroyed);
 
       evaluateWeaponEvolutionsOnSet(d, setTel);
       if (d._queue.length > 0 || d.board.some(c => c.onFire)) drain(d);
@@ -2489,17 +2465,33 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       }
       if (chosenIndices.length === 0) return state;
 
-      hurt(d, 1, { bypassWaveShield: true });
+      hurt(d, 1, { bypassShield: true });
 
       const sweptCards = chosenIndices.map(i => d.board[i]);
       const shockDmg = dealDamage(d, SACRIFICE_BASE_DAMAGE * foeMultiplier(d));
       emit(d, 'hit', shockDmg, 'Sacrifice!', { slots: chosenIndices, cards: sweptCards });
       bumpSynergy(d, 'destruction', sweptCards.length);
-      for (const c of sweptCards) {
+      for (let k = 0; k < sweptCards.length; k++) {
+        const c = sweptCards[k];
+        const slot = chosenIndices[k];
         if (c.isDud) { bumpSynergy(d, 'hazards', 1); notifyEvoEvent(d, { on: 'hazard', hazardKind: 'dud' }); }
         if (c.isFaceDown) { bumpSynergy(d, 'hazards', 1); notifyEvoEvent(d, { on: 'hazard', hazardKind: 'face_down' }); }
-        if (c.hasCountdown || c.hasBomb) { bumpSynergy(d, 'hazards', 1); notifyEvoEvent(d, { on: 'hazard', hazardKind: 'bomb' }); }
-        if (c.snare) { bumpSynergy(d, 'hazards', 1); notifyEvoEvent(d, { on: 'hazard', hazardKind: 'snare' }); }
+        if (c.hasCountdown || c.hasBomb || d.timeBombIds.includes(c.id)) {
+          d.trapsDefused += 1;
+          d.fightMetrics.trapsDefused += 1;
+          bumpSynergy(d, 'hazards', 1);
+          notifyEvoEvent(d, { on: 'hazard', hazardKind: 'bomb' });
+          emit(d, 'trap_defused', undefined, 'bomb', { slots: [slot] });
+          enqueue(d, 'trapDefused');
+        }
+        if (c.snare) {
+          d.trapsDefused += 1;
+          d.fightMetrics.trapsDefused += 1;
+          bumpSynergy(d, 'hazards', 1);
+          notifyEvoEvent(d, { on: 'hazard', hazardKind: 'snare' });
+          emit(d, 'trap_defused', undefined, 'snare', { slots: [slot] });
+          enqueue(d, 'trapDefused');
+        }
       }
 
       const sweptIds = new Set(sweptCards.map(c => c.id));
@@ -2537,16 +2529,12 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       s.invalidMatches += 1;
       s.currentStreak = 0;
       s.consecutiveInvalidMatches += 1;
-      if (onMistakePassives(d)) {
-        notifyEvoEvent(d, { on: 'resource', action: 'mistake_forgiven' });
-      } else if (d.freeMistakesLeft > 0) {
-        d.freeMistakesLeft -= 1;
-        emit(d, 'free_mistake', d.freeMistakesLeft);
-        notifyEvoEvent(d, { on: 'resource', action: 'mistake_forgiven' });
-      } else {
-        hurt(d, Math.floor(1 * (d.foe.getStatModifiers().damageMultiplier || 1)));
+      onMistakePassives(d);
+      const shieldedMistake = consumeShieldHit(d);
+      if (!shieldedMistake) {
+        hurt(d, Math.floor(1 * (d.foe.getStatModifiers().damageMultiplier || 1)), { bypassShield: true });
+        onMistakeGear(d);
       }
-      onMistakeGear(d);
       noteGrowth(d, { on: 'mistake', cards: action.cards });
       notifyEvoEvent(d, { on: 'mistake' });
       emit(d, 'mistake');
@@ -2569,18 +2557,19 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     }
 
     case 'REPLACE': {
-      const ids = new Set(action.ids);
+      // Strictly filter by `d.replacing` so delayed UI collateral REPLACE never destroys shielded/dulled cards!
+      const replacingSet = new Set(d.replacing);
+      const ids = new Set(action.ids.filter(id => replacingSet.has(id)));
+      if (ids.size === 0) return state;
       d.replacing = d.replacing.filter(id => !ids.has(id));
       const indices = replaceCards(d, ids, ended);
       if (ended) {
         return finish(d, state);
       }
       refill(d, indices, { scope: 'matched_slots' });
+      d._lastMatchedNumber = null;
+      d._lastReusedSlots = undefined;
       syncLiveSynergy(d);
-      if (d.growthMemo.plantSet) {
-        d.growthMemo = { ...d.growthMemo, plantSet: false };
-        plantSet(d, indices);
-      }
       drain(d);
       break;
     }
@@ -2596,6 +2585,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (d.status !== 'playing') return state;
       if (d.devClockFrozen) return state;
       d._clock = true;
+      // D5: Real elapsed time always advances even while Deep Freeze pauses the fight clock!
+      d.realElapsedMs += action.ms;
       const frozenUsed = d.frozenMs > 0 ? Math.min(d.frozenMs, action.ms) : 0;
       if (frozenUsed > 0) d.frozenMs = Math.max(0, d.frozenMs - frozenUsed);
       const activeMs = action.ms - frozenUsed;
@@ -2611,10 +2602,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       drain(d);
       if (d._pendingStrikeSpec) {
         const pendingSpec = d._pendingStrikeSpec;
-        const dodged = d._pendingStrikeDodged;
         d._pendingStrikeSpec = null;
-        d._pendingStrikeDodged = false;
-        if (!dodged && d.status === 'playing') {
+        if (d.status === 'playing') {
           applyUnparriedStrike(d, pendingSpec);
           drain(d);
         }
@@ -2629,21 +2618,24 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.stats = { ...d.stats, hints: Math.max(0, d.stats.hints - 1) };
       d.roundStats.hintsUsed += 1;
       d.fightMetrics.hintsUsed += 1;
-      // Stamp `isHint` on a valid Set's cards so Hint Bounties / Oracle's Eye can target them deterministically
-      if (!d.board.some(c => c.isHint)) {
-        const sets = allSets(d.board.filter(c => !d.replacing.includes(c.id)), d.attributes);
-        if (sets.length > 0) {
-          const prefer123 = Boolean(mods(d).oraclePrioritize123);
-          const oneTwoThree = prefer123
-            ? sets.filter(set => {
-                const concrete = set.filter(c => !c.isWild);
-                return concrete.length === 3 && new Set(concrete.map(c => c.number)).size === 3;
-              })
-            : [];
-          const picked = oneTwoThree.length > 0 ? oneTwoThree[0] : sets[0];
-          const pickedIds = new Set(picked.map(c => c.id));
-          d.board = d.board.map(c => (pickedIds.has(c.id) ? { ...c, isHint: true } : c));
-        }
+      // D3: Engine picks the manual hint Set once, stores its IDs in `manualHintCardIds`, and stamps `isHint`
+      const available = d.board.filter(c => !d.replacing.includes(c.id));
+      const sets = allSets(available, d.attributes, canMatchLockedCurse(d));
+      if (sets.length > 0) {
+        const prefer123 = Boolean(mods(d).oraclePrioritize123);
+        const oneTwoThree = prefer123
+          ? sets.filter(set => {
+              const concrete = set.filter(c => !c.isWild);
+              return concrete.length === 3 && new Set(concrete.map(c => c.number)).size === 3;
+            })
+          : [];
+        const picked = oneTwoThree.length > 0 ? oneTwoThree[0] : sets[0];
+        const pickedIds = picked.map(c => c.id);
+        const pickedSet = new Set(pickedIds);
+        d.manualHintCardIds = pickedIds;
+        d.board = d.board.map(c => ({ ...c, isHint: pickedSet.has(c.id) }));
+      } else {
+        d.manualHintCardIds = [];
       }
       bumpSynergy(d, 'hints', 1);
       enqueue(d, 'hintUsed');
@@ -2664,13 +2656,27 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.foeHp = hp;
       d.foeMaxHp = hp;
       d.hintUsedThisSet = false;
+      d.manualHintCardIds = [];
       d.mistakeRewardUsedThisSet = false;
       d.sacrificeUsedThisWave = false;
       d.paidPinataIds = [];
       d.burnMults = {};
+      d.pendingQuenchEffects = undefined;
+      d.nextSetBonusDamage = 0;
+      d._lastMatchedNumber = null;
+      d._lastReusedSlots = undefined;
+      // Clear stale hint flags and orphaned previous-wave enemy bombs (`hasBomb`/`bombTimer`)
+      if (d.board.some(c => c.isHint || c.hasBomb || c.bombTimer !== undefined)) {
+        d.board = d.board.map(c => {
+          if (!c.isHint && !c.hasBomb && c.bombTimer === undefined) return c;
+          const { hasBomb: _hb, bombTimer: _bt, ...rest } = c;
+          return { ...rest, isHint: false };
+        });
+      }
       if (!(mods(d).keepLinks ?? 0)) d.connections = [];
       d.setsThisWave = 0;
       d.tightropeStreak = 0;
+      d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: 0 };
       if (d.shadingOverrideUntilMs !== undefined) {
         d.shadingOverrideUntilMs = undefined;
         if (!d.surge?.active) {
@@ -2686,7 +2692,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       refreshSources(d);
       onWaveStartPassives(d);
       onWaveStartGear(d);
-      resetFoeBelowRules(d);
       resetWaveRuleCaps(d);
       emit(d, 'wave', d.wave + 1);
       startFoe(d);
@@ -2860,6 +2865,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.totalDamage = 0;
       d.biggestHit = 0;
       d.matches = 0;
+      d.manualMatches = 0;
       d.mistakes = 0;
       d.cleanStreak = 0;
       d.maxCleanStreak = 0;
@@ -2867,12 +2873,12 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.maxCombo = 0;
       d.bonusCombo = 0;
       d.fightBaseDamageBonus = 0;
+      d.nextSetBonusDamage = 0;
+      d.pendingQuenchEffects = undefined;
+      d.manualHintCardIds = [];
       d.slotBonus = Array(d.board.length).fill(0);
       d.refillBias = null;
       d.fightScaling = {};
-      d.boardWipes = 0;
-      d.wipesCancelled = 0;
-      d.pendingWipeCancels = 0;
       d.bankedEchoes = 0;
       d.suppressedEchoIgnitionsLeft = 0;
       d.bankedSouls = 0;
@@ -2880,14 +2886,14 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.tightropeStreak = 0;
       d.evoCounters = {};
       d.destroyedLinksHistory = [];
-      d.minBoardSizeReached = d.board.length;
       d.coinsEarnedThisFight = 0;
-      d.coinsSpentThisFight = 0;
       d.shadingOverrideUntilMs = undefined;
       d.purityChain = 0;
       d.lastDiffCount = 0;
       d.elapsedMs = 0;
       d.lastMatchAtMs = 0;
+      d.realElapsedMs = 0;
+      d.lastMatchRealMs = 0;
       d.foeHp = d.foeMaxHp;
       d.lastSetIgnition = null;
       const freshSyn = createInitialSynergyCounters(d.board.length);
@@ -3142,6 +3148,16 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
   syncTraps(d);
   syncGear(d);
+  // Keep `manualHintCardIds` consistent with live board (clear if any hinted card left the board via wipe/redeal/sacrifice)
+  if (d.manualHintCardIds.length > 0) {
+    const liveIds = new Set(d.board.map(c => c.id));
+    if (d.manualHintCardIds.some(id => !liveIds.has(id))) {
+      d.manualHintCardIds = [];
+      if (d.board.some(c => c.isHint)) {
+        d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
+      }
+    }
+  }
   resolve(d);
   recordLog(d, state, loggedAction);
   return finish(d, state);

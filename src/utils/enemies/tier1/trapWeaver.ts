@@ -32,7 +32,7 @@ const SpawnBombEffect: EffectBehavior = {
       cardModifications: [
         {
           cardId: randomCard.id,
-          changes: { hasBomb: true, bombTimer: bombTimerMs },
+          changes: { hasBomb: true, bombTimer: Math.max(0, bombTimerMs / 1000) },
         },
       ],
       events: [],

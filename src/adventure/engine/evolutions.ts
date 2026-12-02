@@ -1,5 +1,5 @@
 /**
- * Per-Weapon Timed Evolutions runtime engine (28-Node Synergy Graph & 192-Evolution Redesign).
+ * Per-Weapon Timed Evolutions runtime engine (30-Node Synergy Graph & 186-Evolution System).
  *
  * Every equipped Armory weapon with an equipped evolution runs its own parallel
  * `WeaponEvolutionRuntime` (`charging` → `active` → `cooldown` → `charging`).
@@ -8,7 +8,6 @@
  * deterministic `EvolutionCondition` kinds.
  */
 import type { AttributeName, Card, Color, Shape, Weapon } from '@/types';
-import { getAdjacentIndices } from '@/utils/weaponEffects';
 import type {
   EvolutionCondition,
   RunState,
@@ -34,31 +33,18 @@ import {
   type EvoHookEvent,
 } from './fight';
 import { activeWeaponEvolutions, EVOLUTION_CHASSIS } from './sources';
-import { applyEffect, fireFinale, fireOpening } from '../rules/engine';
+import { applyEffect, fireOpening } from '../rules/engine';
 import { countDifferentAttributes, differingAttributes, isRainbow } from './sets';
-import { isCardMarked, isCardStickyOrCracked, type BountyState } from './cardPredicates';
-
-/** The four corner cards of the 3-column board (the last row may be short). */
-const cornerSlots = (boardLength: number): number[] => {
-  if (boardLength <= 0) return [];
-  const lastRow = Math.floor((boardLength - 1) / GRID_COLS) * GRID_COLS;
-  return [...new Set([0, Math.min(GRID_COLS - 1, boardLength - 1), lastRow, boardLength - 1])];
-};
+import { isCardMarked, type BountyState } from './cardPredicates';
+import { patientWindowMs } from './passives';
 
 /** Minimum required charge steps across all authored weapon evolutions. */
 export const MIN_EVOLUTION_TARGET = 3;
-
-const UNDERSTUDY_FALLBACK_CONDITION: EvolutionCondition = { kind: 'clean_streak', target: MIN_EVOLUTION_TARGET };
 
 /** Numeric progress goal for any `EvolutionCondition`. */
 export const conditionTarget = (cond: EvolutionCondition): number => {
   switch (cond.kind) {
     case 'trait_cycle': return Math.max(MIN_EVOLUTION_TARGET, 3);
-    case 'base_damage_hit':
-    case 'total_damage_hit':
-    case 'multiplied_hit':
-    case 'cards_destroyed_single_set':
-      return Math.max(MIN_EVOLUTION_TARGET, cond.target ?? MIN_EVOLUTION_TARGET);
     case 'combo_reach':
     case 'board_state':
       return Math.max(MIN_EVOLUTION_TARGET, cond.setsRequired ?? MIN_EVOLUTION_TARGET);
@@ -67,7 +53,7 @@ export const conditionTarget = (cond: EvolutionCondition): number => {
     case 'sets_or_proc':
       return Math.max(MIN_EVOLUTION_TARGET, cond.target);
     case 'understudy_mirror':
-      return cond.mode === 'left_weapon_proc' ? Math.max(MIN_EVOLUTION_TARGET, cond.target ?? MIN_EVOLUTION_TARGET) : 1;
+      return Math.max(MIN_EVOLUTION_TARGET, cond.target ?? MIN_EVOLUTION_TARGET);
     default:
       return Math.max(MIN_EVOLUTION_TARGET, cond.target);
   }
@@ -90,23 +76,6 @@ export const resolveEquippedEvoId = (
   const forW = evolutionsForWeapon(weaponId);
   const firstUnlocked = forW.find(e => unlockedSet.has(e.id));
   return firstUnlocked?.id ?? null;
-};
-
-/** Find the immediate left neighbor weapon's active condition (for Understudy `copy_condition`). */
-const leftNeighborDef = (
-  weapons: readonly Weapon[],
-  trackers: readonly WeaponEvolutionRuntime[],
-  weaponId: string
-): { weaponId: string; def: WeaponEvolutionDef } | null => {
-  const slot = weapons.findIndex(w => w.id === weaponId);
-  if (slot <= 0) return null;
-  const left = weapons[slot - 1];
-  if (!left || left.id === UNDERSTUDY_ID) return null;
-  const leftTracker = trackers.find(t => t.weaponId === left.id);
-  if (!leftTracker) return null;
-  const def = getWeaponEvolution(leftTracker.evoId);
-  if (!def || def.condition.kind === 'understudy_mirror') return null;
-  return { weaponId: left.id, def };
 };
 
 const leftNeighborWeapon = (weapons: readonly Weapon[], weaponId: string): Weapon | null => {
@@ -152,20 +121,6 @@ const TRICK_BY_WEAPON_ID: Partial<Record<string, TrickKind>> = {
   'wild-card': 'wild',
 };
 
-const effectiveConditionFor = (
-  weapons: readonly Weapon[],
-  trackers: readonly WeaponEvolutionRuntime[],
-  tracker: WeaponEvolutionRuntime,
-  def: WeaponEvolutionDef
-): { cond: EvolutionCondition; ownerWeaponId: string } => {
-  if (def.condition.kind === 'understudy_mirror' && def.condition.mode === 'copy_condition') {
-    const left = leftNeighborDef(weapons, trackers, tracker.weaponId);
-    if (left) return { cond: left.def.condition, ownerWeaponId: left.weaponId };
-    return { cond: UNDERSTUDY_FALLBACK_CONDITION, ownerWeaponId: tracker.weaponId };
-  }
-  return { cond: def.condition, ownerWeaponId: tracker.weaponId };
-};
-
 const isAlmostReady = (progress: number, target: number): boolean =>
   target > 1 ? progress >= target - 1 || progress / target >= 0.75 : false;
 
@@ -173,21 +128,20 @@ const makeTracker = (
   weaponId: string,
   evoId: string,
   def: WeaponEvolutionDef,
-  synergy: SynergyCounters,
-  effCond: EvolutionCondition
+  synergy: SynergyCounters
 ): WeaponEvolutionRuntime => ({
   weaponId,
   evoId,
   phase: 'charging',
   progress: 0,
-  target: conditionTarget(effCond),
+  target: conditionTarget(def.condition),
   almostReady: false,
   activeRemainingMs: 0,
   durationMs: def.durationMs,
   cooldownRemainingMs: 0,
   triggersCount: 0,
-  ...(effCond.kind === 'synergy_delta' ? { synergyBaseline: synergy[effCond.attr] ?? 0 } : {}),
-  ...(effCond.kind === 'sets_or_proc' ? { altSetsProgress: 0 } : {}),
+  ...(def.condition.kind === 'synergy_delta' ? { synergyBaseline: synergy[def.condition.attr] ?? 0 } : {}),
+  ...(def.condition.kind === 'sets_or_proc' ? { altSetsProgress: 0 } : {}),
 });
 
 /** Build initial per-weapon evolution trackers at fight start. */
@@ -199,7 +153,7 @@ export const initWeaponEvolutions = (
   enabled: boolean
 ): WeaponEvolutionRuntime[] => {
   if (!enabled) return [];
-  const raw: { weaponId: string; evoId: string; def: WeaponEvolutionDef }[] = [];
+  const trackers: WeaponEvolutionRuntime[] = [];
   const seen = new Set<string>();
   for (const w of weapons) {
     if (seen.has(w.id)) continue;
@@ -208,14 +162,9 @@ export const initWeaponEvolutions = (
     if (!evoId) continue;
     const def = getWeaponEvolution(evoId);
     if (!def) continue;
-    raw.push({ weaponId: w.id, evoId, def });
+    trackers.push(makeTracker(w.id, evoId, def, synergy));
   }
-  // Two-pass so Understudy `copy_condition` can read its left neighbor's tracker target
-  const trackers: WeaponEvolutionRuntime[] = raw.map(r => makeTracker(r.weaponId, r.evoId, r.def, synergy, r.def.condition));
-  return trackers.map((t, i) => {
-    const { cond } = effectiveConditionFor(weapons, trackers, t, raw[i].def);
-    return makeTracker(t.weaponId, t.evoId, raw[i].def, synergy, cond);
-  });
+  return trackers;
 };
 
 /** Synchronize `d.weaponEvolutions` after acquiring/swapping weapons mid-fight (preserves existing trackers). */
@@ -238,29 +187,11 @@ export const syncWeaponEvolutions = (d: Draft) => {
     if (existing && existing.evoId === evoId) {
       next.push(existing);
     } else {
-      next.push(makeTracker(w.id, evoId, def, d.synergy, def.condition));
+      next.push(makeTracker(w.id, evoId, def, d.synergy));
     }
   }
-  // Refresh Understudy `copy_condition` target if its left neighbor changed
-  d.weaponEvolutions = next.map(t => {
-    const def = getWeaponEvolution(t.evoId);
-    if (!def || def.condition.kind !== 'understudy_mirror' || def.condition.mode !== 'copy_condition') return t;
-    const { cond } = effectiveConditionFor(d.weapons, next, t, def);
-    const target = conditionTarget(cond);
-    return t.target === target
-      ? t
-      : {
-          ...t,
-          target,
-          ...(cond.kind === 'synergy_delta' && t.synergyBaseline === undefined
-            ? { synergyBaseline: d.synergy[cond.attr] ?? 0 }
-            : {}),
-        };
-  });
+  d.weaponEvolutions = next;
 };
-
-/** External/bonus evolution charge ticks are disabled; evolutions charge strictly via authored challenges (+1 step). */
-const evolutionChargeBonusFor = (_d: Draft): number => 0;
 
 /** Compute total active duration (ms) for an igniting weapon evolution (honors Encore Mask `otherEvoDurationScale`). */
 const effectiveDurationMsFor = (d: Draft, def: WeaponEvolutionDef): number => {
@@ -318,14 +249,17 @@ const resetEvoScopedRuleCounters = (d: Draft, evoId: string) => {
     }
   }
   delete d.ruleState[`__wipeIntercepted:evo:${evoId}`];
-  if (evoId === 'cursed-idol:blood-curse') delete d.ruleState.__bloodCurseGrace;
+  delete d.ruleState[`__evoHeal:${evoId}`];
+  if (getWeaponEvolution(evoId)?.source.modifiers?.matchLockedCursesWithHeart) {
+    delete d.ruleState.__bloodCurseGrace;
+  }
 };
 
-/** Immediately ignite the weapon evolution at `index` (zero universal stat-stick burst; runs openingEffects & Understudy mirror). */
+/** Immediately ignite the weapon evolution at `index` (zero universal stat-stick burst; runs evolutionStart BEFORE openingEffects). */
 export const igniteWeaponEvolution = (
   d: Draft,
   index: number,
-  opts?: { fromMirror?: boolean; extraOpeningEffects?: readonly import('../rules/types').Effect[] }
+  opts?: { extraOpeningEffects?: readonly import('../rules/types').Effect[] }
 ) => {
   const t = d.weaponEvolutions[index];
   if (!t || t.phase === 'active') return;
@@ -346,7 +280,6 @@ export const igniteWeaponEvolution = (
     durationMs,
     cooldownRemainingMs: 0,
     triggersCount,
-    windowTimes: undefined,
     seenCycleValues: undefined,
     altSetsProgress: 0,
   };
@@ -381,45 +314,22 @@ export const igniteWeaponEvolution = (
   d._chain = [...prevChain, `evo:${def.id}`];
   emit(d, 'evolution_start', durationMs, def.name);
 
-  // Zero universal stat-stick burst: only fires if EVOLUTION_CHASSIS.ignitionBurstDamage > 0 (now 0)
-  if (EVOLUTION_CHASSIS.ignitionBurstDamage > 0) {
-    const dealt = dealDamage(d, EVOLUTION_CHASSIS.ignitionBurstDamage * d._setMultiplier * foeMultiplier(d));
-    if (dealt > 0) emit(d, 'hit', dealt, def.name);
-  }
+  // Queue evolutionStart & notify any_evolution_started BEFORE running openingEffects so instant 1-shot `endEvolution`
+  // finishers preserve strict start -> end chronological event order!
+  enqueue(d, 'evolutionStart', undefined, undefined, { weaponId: t.weaponId });
+  notifyEvoEvent(d, { on: 'resource', action: 'any_evolution_started', sourceWeaponId: t.weaponId });
 
-  // Run declarative openingEffects (and any mirrored openingEffects for Understudy)
+  // Run declarative openingEffects
   if (!d.blankEvolutionRules) {
     for (const eff of def.openingEffects ?? []) applyEffect(d, eff, def.name, t.weaponId);
     for (const eff of opts?.extraOpeningEffects ?? []) applyEffect(d, eff, def.name, t.weaponId);
   }
   d._chain = prevChain;
-
-  enqueue(d, 'evolutionStart', undefined, undefined, { weaponId: t.weaponId });
-  enqueue(d, 'weaponEvolutionStart', undefined, undefined, { weaponId: t.weaponId });
-
-  // Notify ally weapons watching `ally_evolution_started` and `any_evolution_started`
-  notifyEvoEvent(d, { on: 'resource', action: 'ally_evolution_started', sourceWeaponId: t.weaponId });
-  notifyEvoEvent(d, { on: 'resource', action: 'any_evolution_started', sourceWeaponId: t.weaponId });
-
-  // Understudy `ignite_with_left`: if the weapon immediately to the right is Understudy with `ignite_with_left`, ignite it too!
-  if (!opts?.fromMirror) {
-    const slot = d.weapons.findIndex(w => w.id === t.weaponId);
-    const right = slot >= 0 ? d.weapons[slot + 1] : undefined;
-    if (right?.id === UNDERSTUDY_ID) {
-      const usIdx = d.weaponEvolutions.findIndex(x => x.weaponId === UNDERSTUDY_ID);
-      if (usIdx >= 0 && d.weaponEvolutions[usIdx].phase !== 'active') {
-        const usDef = getWeaponEvolution(d.weaponEvolutions[usIdx].evoId);
-        if (usDef?.condition.kind === 'understudy_mirror' && usDef.condition.mode === 'ignite_with_left') {
-          igniteWeaponEvolution(d, usIdx, { fromMirror: true, extraOpeningEffects: def.openingEffects });
-        }
-      }
-    }
-  }
 };
 
 /**
  * Immediately end an active 1-shot evolution early (`{ do: 'endEvolution' }`),
- * transition it into recharge cooldown, run finale/Encore hooks, and emit `evo_ended_early` + `evolutionEndedEarly`.
+ * transition it into recharge cooldown, run Encore hooks, and emit `evo_ended_early` + `evolutionEnd`.
  */
 export const endEvolution = (d: Draft, weaponId?: string): boolean => {
   const index = weaponId
@@ -448,16 +358,12 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
         }
       : e
   );
-  if (d.refillBias?.scope === 'evolution') {
-    d.refillBias = null;
-  }
   d.fightMetrics.evosEndedEarly += 1;
   refreshSources(d);
   if (!mods(d).evoLocalEchoChancePerStack && d.evoCounters?.feedbackEchoes) {
     d.evoCounters = { ...d.evoCounters, feedbackEchoes: 0 };
   }
 
-  fireFinale(d, t.evoId);
   if (encoreDamage > 0) {
     emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
     if (encoreCoins > 0) addCoins(d, encoreCoins);
@@ -465,9 +371,7 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
   }
   emit(d, 'evo_ended_early', undefined, def?.name ?? t.evoId);
   emit(d, 'evolution_end', undefined, def?.name ?? t.evoId);
-  enqueue(d, 'evolutionEndedEarly', undefined, undefined, { weaponId: t.weaponId });
   enqueue(d, 'evolutionEnd', undefined, undefined, { weaponId: t.weaponId });
-  enqueue(d, 'weaponEvolutionEnd', undefined, undefined, { weaponId: t.weaponId });
   return true;
 };
 
@@ -514,14 +418,9 @@ export const chargeWeaponEvolutions = (
     if (target === 'other' && sourceWeaponId && t.weaponId === sourceWeaponId) continue;
     const def = getWeaponEvolution(t.evoId);
     if (!def) continue;
-    const { cond } = effectiveConditionFor(d.weapons, d.weaponEvolutions, t, def);
     chargedAny = true;
-    if (cond.kind === 'sets_in_window') {
-      const times = [...(t.windowTimes ?? [])];
-      for (let k = 0; k < amount; k++) times.push(d.elapsedMs);
-      d.weaponEvolutions[i] = { ...t, windowTimes: times };
-    } else if (cond.kind === 'synergy_delta') {
-      const base = (t.synergyBaseline ?? d.synergy[cond.attr] ?? 0) - amount;
+    if (def.condition.kind === 'synergy_delta') {
+      const base = (t.synergyBaseline ?? d.synergy[def.condition.attr] ?? 0) - amount;
       d.weaponEvolutions[i] = { ...t, synergyBaseline: base };
     }
     const prevChain = d._chain;
@@ -548,115 +447,42 @@ export interface SetEvalTelemetry {
   numberMode: 'same' | 'diff' | 'none';
   numberValue: 1 | 2 | 3 | null;
   rainbow: boolean;
-  purityChain: number;
-  baseDamage: number;
-  totalDamage: number;
-  combinedMultiplier: number;
-  cardsDestroyedInSet: number;
   sinceLastMs: number;
+  /** Real wall-clock ms since last Set (advances even while Deep Freeze / `frozenMs > 0`) */
+  sinceLastRealMs: number;
   combo: number;
   cleanStreak: number;
   graceUsed: boolean;
   hinted: boolean;
-  surgeSet: boolean;
   parryKind: 'parry' | 'perfect' | 'stalled' | null;
-  wasStaggered: boolean;
   tricksPaid: ReadonlySet<TrickKind>;
   /** Board & resource snapshots captured BEFORE the Set leaves the board */
   boardLength: number;
-  activeLinks: number;
   linkedSlotSet: ReadonlySet<number>;
   slotBonuses?: readonly number[];
-  cardsBurnedInSet: number;
-  holoOnBoard: number;
   hearts: number | null;
   maxHearts: number | null;
-  hints: number;
+  shields: number;
   graces: number;
   /** Bounty Poster snapshot captured before gear rotation on this match */
   bounty?: BountyState | null;
 }
 
-const isAdjacentCluster = (slots: readonly number[], boardLength: number): boolean => {
-  if (slots.length < 3) return false;
-  const set = new Set(slots);
-  const visited = new Set<number>([slots[0]]);
-  const queue = [slots[0]];
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    for (const adj of getAdjacentIndices(cur, boardLength)) {
-      if (set.has(adj) && !visited.has(adj)) {
-        visited.add(adj);
-        queue.push(adj);
-      }
-    }
-  }
-  return visited.size === slots.length;
-};
-
-const matchesBoardGeometry = (
-  geometry: Extract<EvolutionCondition, { kind: 'board_geometry' }>['geometry'],
-  tel: SetEvalTelemetry
-): boolean => {
-  switch (geometry) {
-    case 'corners': {
-      const corners = cornerSlots(tel.boardLength);
-      return tel.slots.filter(s => corners.includes(s)).length >= 2;
-    }
-    case 'same_row':
-      return tel.slots.length === 3 && new Set(tel.slots.map(s => Math.floor(s / GRID_COLS))).size === 1;
-    case 'same_col':
-      return tel.slots.length === 3 && new Set(tel.slots.map(s => s % GRID_COLS)).size === 1;
-    case 'adjacent_cluster':
-      return isAdjacentCluster(tel.slots, tel.boardLength);
-    case 'reuse_last_slot':
-      return tel.prevSetSlots.length > 0 && tel.slots.some(s => tel.prevSetSlots.includes(s));
-    case 'touch_last_set':
-      return (
-        tel.prevSetSlots.length > 0 &&
-        tel.slots.some(
-          s =>
-            tel.prevSetSlots.includes(s) ||
-            getAdjacentIndices(s, tel.boardLength).some(adj => tel.prevSetSlots.includes(adj))
-        )
-      );
-  }
-};
-
 export const cardHasEvoTag = (
   c: Card,
   slot: number,
   tag: Extract<EvolutionCondition, { kind: 'special_cards_matched' }>['cardTag'],
-  linkedSlotSet: ReadonlySet<number>,
+  _linkedSlotSet: ReadonlySet<number>,
   slotBonuses?: readonly number[],
   bounty?: BountyState | null
 ): boolean => {
   switch (tag) {
-    case 'power': return (c.bonusPoints ?? 0) > 0;
-    case 'gold': return (c.bonusMoney ?? 0) > 0;
     case 'holo': return !!c.holo;
-    case 'burning': return !!c.onFire;
-    case 'linked': return slot >= 0 && linkedSlotSet.has(slot);
     case 'wild': return !!c.isWild;
-    case 'armored':
-    case 'sticky':
-      return isCardStickyOrCracked(c);
     case 'boosted':
-      return (c.charge ?? 0) > 0 || (c.bonusPoints ?? 0) > 0 || (slot >= 0 && (slotBonuses?.[slot] ?? 0) > 0);
+      return (c.bonusPoints ?? 0) > 0 || (slot >= 0 && (slotBonuses?.[slot] ?? 0) > 0);
     case 'chained': return !!c.shackle;
     case 'marked': return isCardMarked(c, bounty);
-    case 'any_special':
-      return (
-        (c.bonusPoints ?? 0) > 0 ||
-        (c.bonusMoney ?? 0) > 0 ||
-        !!c.holo ||
-        !!c.onFire ||
-        (slot >= 0 && linkedSlotSet.has(slot)) ||
-        !!c.isWild ||
-        isCardStickyOrCracked(c) ||
-        isCardMarked(c, bounty) ||
-        !!c.shackle
-      );
   }
 };
 
@@ -667,13 +493,9 @@ const boardStateHolds = (
   switch (cond.check) {
     case 'board_at_least': return tel.boardLength >= cond.threshold;
     case 'board_at_most': return tel.boardLength <= cond.threshold;
-    case 'links_at_least': return tel.activeLinks >= cond.threshold;
-    case 'burned_in_cascade_at_least': return tel.cardsBurnedInSet >= cond.threshold;
-    case 'holo_on_board_at_least': return tel.holoOnBoard >= cond.threshold;
-    case 'hints_held_at_least': return tel.hints >= cond.threshold;
     case 'graces_held_at_least': return tel.graces >= cond.threshold;
     case 'hearts_full': return tel.hearts !== null && tel.maxHearts !== null && tel.hearts >= tel.maxHearts;
-    case 'hearts_at_most': return tel.hearts !== null && tel.hearts <= cond.threshold;
+    case 'has_shield': return tel.shields > 0;
   }
 };
 
@@ -691,7 +513,7 @@ export const setAdvancesChargingEvo = (
   if (tracker.phase !== 'charging') return false;
   const def = getWeaponEvolution(tracker.evoId);
   if (!def) return false;
-  const { cond } = effectiveConditionFor(s.weapons, s.weaponEvolutions, tracker, def);
+  const cond = def.condition;
   const concrete = set.filter(c => !c.isWild);
   const sameColor = concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
   const setColor = sameColor && concrete.length > 0 ? concrete[0].color : null;
@@ -751,35 +573,8 @@ export const setAdvancesChargingEvo = (
               : null;
       return v !== null && !seen.includes(v);
     }
-    case 'board_geometry': {
-      if (cond.geometry === 'corners') {
-        const corners = cornerSlots(s.board.length);
-        return slots.filter(sl => corners.includes(sl)).length >= 2;
-      }
-      if (cond.geometry === 'same_row') {
-        return slots.length === 3 && new Set(slots.map(sl => Math.floor(sl / GRID_COLS))).size === 1;
-      }
-      if (cond.geometry === 'same_col') {
-        return slots.length === 3 && new Set(slots.map(sl => sl % GRID_COLS)).size === 1;
-      }
-      if (cond.geometry === 'adjacent_cluster') {
-        return isAdjacentCluster(slots, s.board.length);
-      }
-      if (cond.geometry === 'reuse_last_slot') {
-        return s.gear.lastSetSlots.length > 0 && slots.some(sl => s.gear.lastSetSlots.includes(sl));
-      }
-      if (cond.geometry === 'touch_last_set') {
-        return (
-          s.gear.lastSetSlots.length > 0 &&
-          slots.some(
-            sl =>
-              s.gear.lastSetSlots.includes(sl) ||
-              getAdjacentIndices(sl, s.board.length).some(a => s.gear.lastSetSlots.includes(a))
-          )
-        );
-      }
-      return false;
-    }
+    case 'board_geometry':
+      return slots.length === 3 && new Set(slots.map(sl => Math.floor(sl / GRID_COLS))).size === 1;
     case 'special_cards_matched': {
       const count = set.filter((c, idx) =>
         cardHasEvoTag(c, slots[idx] ?? -1, cond.cardTag, linkedSlots, s.slotBonus, s.gear.bounty)
@@ -802,8 +597,7 @@ export const setAdvancesChargingEvo = (
 /** Evaluate every charging per-weapon evolution after a Set (manual or Echo) finishes resolving. */
 export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) => {
   if (!d.features.has('evolutions') || d.weaponEvolutions.length === 0) return;
-  const chargeBonus = evolutionChargeBonusFor(d);
-  const step = 1 + chargeBonus;
+  const step = 1;
   const allDiffShape =
     tel.allDiffShape ??
     (() => {
@@ -816,7 +610,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
     if (t.phase !== 'charging') continue;
     const def = getWeaponEvolution(t.evoId);
     if (!def) continue;
-    const { cond } = effectiveConditionFor(d.weapons, d.weaponEvolutions, t, def);
+    const cond = def.condition;
 
     switch (cond.kind) {
       case 'color_set': {
@@ -875,17 +669,8 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
-      case 'purity_step': {
-        const minChain = cond.minChain ?? 2;
-        const hit = !tel.graceUsed && tel.purityChain >= minChain;
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
-        break;
-      }
       case 'board_geometry': {
-        const needsPrev = cond.geometry === 'reuse_last_slot' || cond.geometry === 'touch_last_set';
-        if (needsPrev && tel.prevSetSlots.length === 0) break;
-        const hit = matchesBoardGeometry(cond.geometry, tel);
+        const hit = tel.slots.length === 3 && new Set(tel.slots.map(s => Math.floor(s / GRID_COLS))).size === 1;
         if (hit) updateTrackerProgress(d, i, t.progress + step, def);
         else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -906,33 +691,10 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         }
         break;
       }
-      case 'base_damage_hit': {
-        if (tel.baseDamage >= cond.threshold) updateTrackerProgress(d, i, t.progress + step, def);
-        break;
-      }
-      case 'total_damage_hit': {
-        if (tel.totalDamage >= cond.threshold) updateTrackerProgress(d, i, t.progress + step, def);
-        break;
-      }
-      case 'multiplied_hit': {
-        if (tel.combinedMultiplier >= cond.threshold - 1e-6) updateTrackerProgress(d, i, t.progress + step, def);
-        break;
-      }
-      case 'cards_destroyed_single_set': {
-        if (tel.cardsDestroyedInSet >= cond.threshold) updateTrackerProgress(d, i, t.progress + step, def);
-        break;
-      }
       case 'quick_sets': {
         const hit = !tel.graceUsed && tel.sinceLastMs <= cond.withinMs;
         if (hit) updateTrackerProgress(d, i, t.progress + step, def);
         else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
-        break;
-      }
-      case 'sets_in_window': {
-        const nextTimes = [...(t.windowTimes ?? []), d.elapsedMs].filter(ts => d.elapsedMs - ts <= cond.windowMs);
-        for (let k = 0; k < chargeBonus; k++) nextTimes.push(d.elapsedMs);
-        d.weaponEvolutions[i] = { ...t, windowTimes: nextTimes };
-        updateTrackerProgress(d, i, nextTimes.length, def);
         break;
       }
       case 'clean_streak': {
@@ -941,7 +703,8 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         break;
       }
       case 'patient_sets': {
-        const hit = !tel.graceUsed && tel.sinceLastMs >= cond.minGapMs;
+        const windowMs = Math.min(cond.minGapMs, patientWindowMs(d));
+        const hit = !tel.graceUsed && tel.sinceLastRealMs >= windowMs;
         if (hit) updateTrackerProgress(d, i, t.progress + step, def);
         else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -981,7 +744,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           if (count > 0) updateTrackerProgress(d, i, t.progress + step, def);
           else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
         } else {
-          if (count > 0) updateTrackerProgress(d, i, t.progress + count + chargeBonus, def);
+          if (count > 0) updateTrackerProgress(d, i, t.progress + count, def);
           else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
         }
         break;
@@ -1003,8 +766,6 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         const isFullHearts = tel.hearts !== null && tel.maxHearts !== null && tel.hearts >= tel.maxHearts;
         const hit =
           (cond.mode === 'any' && isParry) ||
-          (cond.mode === 'perfect' && tel.parryKind === 'perfect') ||
-          (cond.mode === 'staggered_set' && tel.wasStaggered) ||
           (cond.mode === 'full_hearts' && isParry && isFullHearts) ||
           (cond.mode === 'parry_or_rainbow' && (isParry || (!tel.graceUsed && tel.rainbow)));
         if (hit) updateTrackerProgress(d, i, t.progress + step, def);
@@ -1020,10 +781,6 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           !tel.matched.some(c => isCardMarked(c, tel.bounty))
         ) {
           updateTrackerProgress(d, i, t.progress + step, def);
-        } else if (cond.action === 'surge_set') {
-          // On non-Surge levels, Rainbows serve as clean fallback progress so Surge conditions never soft-lock
-          const hit = d.surge ? tel.surgeSet : !tel.graceUsed && tel.rainbow;
-          if (hit) updateTrackerProgress(d, i, t.progress + step, def);
         }
         break;
       }
@@ -1031,18 +788,6 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         const base = t.synergyBaseline ?? 0;
         const delta = Math.max(0, (d.synergy[cond.attr] ?? 0) - base);
         if (delta > t.progress) updateTrackerProgress(d, i, delta, def);
-        break;
-      }
-      case 'understudy_mirror': {
-        if (cond.mode === 'ignite_with_left') {
-          const slot = d.weapons.findIndex(w => w.id === t.weaponId);
-          const left = slot > 0 ? d.weapons[slot - 1] : undefined;
-          const leftTracker = left ? d.weaponEvolutions.find(x => x.weaponId === left.id) : undefined;
-          if (leftTracker && leftTracker.phase === 'charging') {
-            const nextAlmost = leftTracker.almostReady;
-            if (t.almostReady !== nextAlmost) d.weaponEvolutions[i] = { ...t, almostReady: nextAlmost };
-          }
-        }
         break;
       }
       default:
@@ -1055,15 +800,14 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
 export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
   if (!d.features.has('evolutions') || d.weaponEvolutions.length === 0) return;
   if (d.status !== 'playing' && d.status !== 'intermission') return;
-  const chargeBonus = evolutionChargeBonusFor(d);
-  const step = 1 + chargeBonus;
+  const step = 1;
 
   for (let i = 0; i < d.weaponEvolutions.length; i++) {
     const t = d.weaponEvolutions[i];
     if (t.phase !== 'charging') continue;
     const def = getWeaponEvolution(t.evoId);
     if (!def) continue;
-    const { cond, ownerWeaponId } = effectiveConditionFor(d.weapons, d.weaponEvolutions, t, def);
+    const cond = def.condition;
 
     if (ev.on === 'mistake') {
       if (
@@ -1087,7 +831,7 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
         updateTrackerProgress(d, i, t.progress + step, def);
         continue;
       }
-      if (cond.kind === 'understudy_mirror' && cond.mode === 'left_weapon_proc') {
+      if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
         if (left && left.specialEffect && WEAPON_SPECIAL_TO_PROC[left.specialEffect] === ev.kind) {
           updateTrackerProgress(d, i, t.progress + step, def);
@@ -1098,12 +842,12 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
 
     if (ev.on === 'own') {
       if (cond.kind === 'weapon_proc' && cond.procKind === 'own') {
-        if (ev.weaponId === t.weaponId || ev.weaponId === ownerWeaponId) {
+        if (ev.weaponId === t.weaponId) {
           updateTrackerProgress(d, i, t.progress + step, def);
         }
         continue;
       }
-      if (cond.kind === 'understudy_mirror' && cond.mode === 'left_weapon_proc') {
+      if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
         if (left && ev.weaponId === left.id) {
           updateTrackerProgress(d, i, t.progress + step, def);
@@ -1119,7 +863,7 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
         }
         continue;
       }
-      if (cond.kind === 'understudy_mirror' && cond.mode === 'left_weapon_proc') {
+      if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
         if (left && TRICK_BY_WEAPON_ID[left.id] === ev.kind) {
           updateTrackerProgress(d, i, t.progress + step, def);
@@ -1136,14 +880,13 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
     }
 
     if (ev.on === 'hazard' && cond.kind === 'hazard_feat') {
-      if (cond.hazardKind === 'any' || cond.hazardKind === ev.hazardKind) {
+      if (cond.hazardKind === ev.hazardKind) {
         updateTrackerProgress(d, i, t.progress + step, def);
       }
       continue;
     }
 
     if (ev.on === 'resource' && cond.kind === 'resource_action' && cond.action === ev.action) {
-      if (ev.action === 'ally_evolution_started' && ev.sourceWeaponId === t.weaponId) continue;
       updateTrackerProgress(d, i, t.progress + step, def);
       continue;
     }
@@ -1182,18 +925,15 @@ export const tickEvolutions = (d: Draft, ms: number) => {
       const rem = e.cooldownRemainingMs - ms;
       if (rem > 0) return { ...e, cooldownRemainingMs: rem };
       const def = getWeaponEvolution(e.evoId);
-      const effCond = def ? effectiveConditionFor(d.weapons, d.weaponEvolutions, e, def).cond : undefined;
       return {
         ...e,
         phase: 'charging' as const,
         cooldownRemainingMs: 0,
         progress: 0,
         almostReady: false,
-        windowTimes: undefined,
         seenCycleValues: undefined,
         altSetsProgress: 0,
-        pendingHeadStart: 0,
-        ...(effCond?.kind === 'synergy_delta' ? { synergyBaseline: d.synergy[effCond.attr] ?? 0 } : {}),
+        ...(def?.condition.kind === 'synergy_delta' ? { synergyBaseline: d.synergy[def.condition.attr] ?? 0 } : {}),
       };
     }
     return e;
@@ -1211,7 +951,6 @@ export const tickEvolutions = (d: Draft, ms: number) => {
 
   d.weaponEvolutions = next;
   if (sourcesDirty) {
-    if (d.refillBias?.scope === 'evolution') d.refillBias = null;
     refreshSources(d);
     if (!mods(d).evoLocalEchoChancePerStack && d.evoCounters?.feedbackEchoes) {
       d.evoCounters = { ...d.evoCounters, feedbackEchoes: 0 };
@@ -1219,7 +958,6 @@ export const tickEvolutions = (d: Draft, ms: number) => {
   }
 
   for (const ex of expired) {
-    fireFinale(d, ex.evoId);
     if (encoreDamage > 0) {
       emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
       if (encoreCoins > 0) addCoins(d, encoreCoins);
@@ -1227,6 +965,5 @@ export const tickEvolutions = (d: Draft, ms: number) => {
     }
     emit(d, 'evolution_end', undefined, ex.def?.name ?? ex.evoId);
     enqueue(d, 'evolutionEnd', undefined, undefined, { weaponId: ex.weaponId });
-    enqueue(d, 'weaponEvolutionEnd', undefined, undefined, { weaponId: ex.weaponId });
   }
 };

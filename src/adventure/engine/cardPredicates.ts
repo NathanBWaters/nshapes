@@ -67,7 +67,7 @@ export function primaryMarkFlavor(c: Card, bounty?: BountyState | null): MarkFla
 
 /** True if the card will resist clearing and stay on the board when hit or matched right now. */
 export function isCardSticky(c: Card): boolean {
-  return Boolean((c.health ?? 1) > 1 || c.stay);
+  return Boolean((c.health ?? 1) > 1);
 }
 
 /** True if the card is on its final breaking hit after previously sticking. */

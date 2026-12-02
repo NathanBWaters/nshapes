@@ -78,7 +78,6 @@ export const mergeRefillBias = (
   if (!b) return { ...a };
   const banishColors = [...new Set([...(a.banishColors ?? []), ...(b.banishColors ?? [])])];
   const banishShapes = [...new Set([...(a.banishShapes ?? []), ...(b.banishShapes ?? [])])];
-  const banishNumbers = [...new Set([...(a.banishNumbers ?? []), ...(b.banishNumbers ?? [])])];
   return {
     ...(a.forceColor || b.forceColor ? { forceColor: b.forceColor ?? a.forceColor } : {}),
     ...(a.forceShape || b.forceShape ? { forceShape: b.forceShape ?? a.forceShape } : {}),
@@ -88,11 +87,9 @@ export const mergeRefillBias = (
     ...(a.balanced123 || b.balanced123 ? { balanced123: true } : {}),
     ...(a.triColorHolo || b.triColorHolo ? { triColorHolo: true } : {}),
     ...(a.makeHolo || b.makeHolo ? { makeHolo: true } : {}),
-    ...(a.makeSticky || b.makeSticky ? { makeSticky: true } : {}),
     ...(b.count !== undefined ? { count: b.count } : a.count !== undefined ? { count: a.count } : {}),
     ...(banishColors.length > 0 ? { banishColors } : {}),
     ...(banishShapes.length > 0 ? { banishShapes } : {}),
-    ...(banishNumbers.length > 0 ? { banishNumbers } : {}),
     ...(a.forbid123 || b.forbid123 ? { forbid123: true } : {}),
     ...(a.forbidSameNumber || b.forbidSameNumber ? { forbidSameNumber: true } : {}),
   };
@@ -114,13 +111,8 @@ export const allowedShapesForBias = (bias?: RefillBiasSpec | null): readonly Sha
   return kept.length > 0 ? kept : ALL_SHAPES;
 };
 
-/** Allowed numbers after applying `banishNumbers` (always keeps >= 1 number). */
-export const allowedNumbersForBias = (bias?: RefillBiasSpec | null): readonly (1 | 2 | 3)[] => {
-  if (!bias?.banishNumbers?.length) return ALL_NUMBERS;
-  const banned = new Set(bias.banishNumbers);
-  const kept = ALL_NUMBERS.filter(n => !banned.has(n));
-  return kept.length > 0 ? kept : ALL_NUMBERS;
-};
+/** Allowed numbers (always 1, 2, 3). */
+export const allowedNumbersForBias = (_bias?: RefillBiasSpec | null): readonly (1 | 2 | 3)[] => ALL_NUMBERS;
 
 /** True when `card` violates no banishment list in `bias`. */
 export const cardRespectsBanishment = (card: Card, bias?: RefillBiasSpec | null): boolean => {
@@ -132,10 +124,6 @@ export const cardRespectsBanishment = (card: Card, bias?: RefillBiasSpec | null)
   if (bias.banishShapes?.length) {
     const allowed = allowedShapesForBias(bias);
     if (!allowed.includes(card.shape)) return false;
-  }
-  if (bias.banishNumbers?.length) {
-    const allowed = allowedNumbersForBias(bias);
-    if (!allowed.includes(card.number)) return false;
   }
   return true;
 };
@@ -230,9 +218,6 @@ export const sculptRefillCards = (
       if (bias.makeHolo && !c.holo) {
         c = { ...c, holo: true };
       }
-      if (bias.makeSticky && (c.health ?? 1) <= 1) {
-        c = { ...c, health: (c.health ?? 1) + 1 };
-      }
     }
 
     return c;
@@ -269,7 +254,6 @@ export const variedDeal = (
       bias.triColorHolo ||
       bias.banishColors?.length ||
       bias.banishShapes?.length ||
-      bias.banishNumbers?.length ||
       bias.forbid123 ||
       bias.forbidSameNumber)
   ) {

@@ -36,13 +36,13 @@ export type {
 };
 
 // ---------------------------------------------------------------------------
-// 28-Node Synergy Graph (18 Core Mechanics + 10 Granular Card Traits)
+// 30-Node Synergy Graph (20 Core Mechanics + 10 Granular Card Traits)
 // ---------------------------------------------------------------------------
 
 /** Legacy hook role tag retained for backwards compatibility with existing UI/tests. */
 export type SynergyRole = 'producer' | 'consumer' | 'amplifier';
 
-/** Canonical 28-node Synergy Graph edge direction (`enables` / `payoffs` / `anti`). */
+/** Canonical 30-node Synergy Graph edge direction (`enables` / `payoffs` / `anti`). */
 export type SynergyEdgeRole = 'enabler' | 'payoff' | 'anti';
 
 export interface SynergyAttrDef {
@@ -50,7 +50,7 @@ export interface SynergyAttrDef {
   label: string;
   /** Parent Armory filter group chip (`color`, `shape`, `number`, or 1:1 core group) */
   filterGroup: SynergyFilterGroupId;
-  /** Compact Armory filter button label (e.g. `'Field'`, `'Speed'`, `'Color'`) */
+  /** Compact Armory filter button label (e.g. `'Field'`, `'Speed'`, `'Time'`, `'Shield'`, `'Color'`) */
   filterLabel: string;
   icon: IconName;
   /** High-contrast accent hex (WCAG AA on paper/white) */
@@ -62,7 +62,7 @@ export interface SynergyAttrDef {
   antiDescription: string;
 }
 
-/** Tight Armory filter group button definition (23 total; `color`, `shape`, `number` expand sub-chips). */
+/** Tight Armory filter group button definition (25 total; `color`, `shape`, `number` expand sub-chips). */
 export interface SynergyFilterGroupDef {
   id: SynergyFilterGroupId;
   label: string;
@@ -75,9 +75,9 @@ export interface SynergyFilterGroupDef {
   expandable?: boolean;
 }
 
-/** Live 28-node Synergy Graph state stored on `RunState.synergy`. */
+/** Live 30-node Synergy Graph state stored on `RunState.synergy`. */
 export interface SynergyCounters {
-  // 18 Core Mechanic Nodes
+  // 20 Core Mechanic Nodes
   destruction: number;
   board_wipe: number;
   field_size: number;
@@ -90,9 +90,11 @@ export interface SynergyCounters {
   echoes: number;
   parries: number;
   streaks: number;
+  time: number;
   hazards: number;
   coins: number;
   graces: number;
+  shields: number;
   hints: number;
   vitality: number;
   max_hearts: number;
@@ -149,12 +151,12 @@ export interface WeaponSynergyProfile {
 }
 
 // ---------------------------------------------------------------------------
-// Per-Weapon Timed Evolutions (64 Armory weapons × 3 evolutions = 192 total)
+// Per-Weapon Timed Evolutions (62 Armory weapons × 3 evolutions = 186 total)
 // ---------------------------------------------------------------------------
 
 /**
- * 26 deterministic micro-objective conditions evaluated purely on RunState + Set context.
- * Shared 100% verbatim across combat engine, 192 evolutions, UI, and tests.
+ * Deterministic micro-objective conditions evaluated purely on RunState + Set context.
+ * Shared 100% verbatim across combat engine, 186 evolutions, UI, and tests.
  */
 export type EvolutionCondition =
   // ── SET Trait Patterns ──
@@ -171,29 +173,17 @@ export type EvolutionCondition =
       consecutive?: boolean;
     }
   | { kind: 'rainbow_set'; target: number; consecutive?: boolean }
-  | { kind: 'purity_step'; minChain?: 2 | 3; target: number; consecutive?: boolean }
   | {
       kind: 'board_geometry';
-      geometry: 'corners' | 'same_row' | 'same_col' | 'adjacent_cluster' | 'reuse_last_slot' | 'touch_last_set';
+      geometry: 'same_row';
       target: number;
       consecutive?: boolean;
     }
   /** Match 1 all-same Set for each of the 3 values of `attr` (e.g. Orange + Blue + Pink Sets, or 1s + 2s + 3s) */
   | { kind: 'trait_cycle'; attr: 'color' | 'shape' | 'number' }
 
-  // ── Math & Output Thresholds ──
-  /** Pre-multiplier additive base damage (`PreMultBase`) >= threshold (e.g. "hit a base damage of 15") */
-  | { kind: 'base_damage_hit'; threshold: number; target?: number }
-  /** Final post-multiplier Set turn total damage >= threshold */
-  | { kind: 'total_damage_hit'; threshold: number; target?: number }
-  /** Set landed with combined multiplier >= threshold (e.g. 1.5×) */
-  | { kind: 'multiplied_hit'; threshold: number; target?: number }
-  /** Destroy >= threshold total cards (matched + collateral) in a single Set turn */
-  | { kind: 'cards_destroyed_single_set'; threshold: number; target?: number }
-
   // ── Tempo & Discipline ──
   | { kind: 'quick_sets'; withinMs: number; target: number; consecutive?: boolean }
-  | { kind: 'sets_in_window'; windowMs: number; target: number }
   | { kind: 'clean_streak'; target: number }
   | { kind: 'patient_sets'; minGapMs: number; target: number; consecutive?: boolean }
   | { kind: 'combo_reach'; minCombo: number; setsRequired?: number }
@@ -204,18 +194,11 @@ export type EvolutionCondition =
   | {
       kind: 'special_cards_matched';
       cardTag:
-        | 'power'
-        | 'gold'
         | 'holo'
-        | 'burning'
-        | 'linked'
         | 'wild'
-        | 'armored'
         | 'marked'
-        | 'sticky'
         | 'boosted'
-        | 'chained'
-        | 'any_special';
+        | 'chained';
       target: number;
       inSingleSet?: boolean;
       /** Count +1 per Set containing a matching card/slot rather than per card */
@@ -237,47 +220,39 @@ export type EvolutionCondition =
       check:
         | 'board_at_least'
         | 'board_at_most'
-        | 'links_at_least'
-        | 'burned_in_cascade_at_least'
-        | 'holo_on_board_at_least'
-        | 'hints_held_at_least'
         | 'graces_held_at_least'
         | 'hearts_full'
-        | 'hearts_at_most';
+        | 'has_shield';
       threshold: number;
       /** Number of Sets made while this board state holds (default 3) */
       setsRequired?: number;
     }
-  | { kind: 'parry_feat'; mode: 'any' | 'perfect' | 'staggered_set' | 'full_hearts' | 'parry_or_rainbow'; target: number }
-  | { kind: 'hazard_feat'; hazardKind: 'any' | 'bomb' | 'snare' | 'dud' | 'face_down' | 'thorn' | 'fuse' | 'curse'; target: number }
+  | { kind: 'parry_feat'; mode: 'any' | 'full_hearts' | 'parry_or_rainbow'; target: number }
+  | { kind: 'hazard_feat'; hazardKind: 'thorn'; target: number }
   | {
       kind: 'resource_action';
       action:
-        | 'hint_used'
         | 'hint_used_or_gained'
         | 'hinted_set'
         | 'unhinted_set'
         | 'non_marked_set'
-        | 'grace_save'
         | 'grace_gained'
+        | 'shield_gained'
+        | 'shield_blocked'
         | 'healed'
-        | 'overhealed'
         | 'hurt'
         | 'heart_lost_or_spent'
-        | 'mistake_forgiven'
-        | 'ally_evolution_started'
         | 'any_evolution_started'
         | 'link_created'
         | 'link_destroyed'
         | 'link_created_or_destroyed'
         | 'sticky_broken'
         | 'pinata_broken'
-        | 'surge_set'
         | 'double_triggered';
       target: number;
     }
-  /** Understudy-exclusive: mirror left neighbor condition, ignite with left, or count left neighbor procs */
-  | { kind: 'understudy_mirror'; mode: 'copy_condition' | 'ignite_with_left' | 'left_weapon_proc'; target?: number };
+  /** Understudy-exclusive: count left neighbor procs */
+  | { kind: 'understudy_mirror'; mode: 'left_weapon_proc'; target?: number };
 
 export interface WeaponEvolutionDef {
   /** Stable unique ID, e.g. `'blast-powder:cluster-charge'` */
@@ -305,9 +280,9 @@ export interface WeaponEvolutionDef {
   cooldownMs?: number;
   /** True for high-focus 1-shot finishers that end immediately via `endEvolution` upon firing their payoff */
   oneShot?: boolean;
-  /** True for rare straightforward stat workhorse evolutions (strictly <= 10 across all 192) */
+  /** True for rare straightforward stat workhorse evolutions (strictly <= 10 across all 186) */
   isWorkhorse?: boolean;
-  /** Structured 28-node Synergy Graph edges owned by this evolution */
+  /** Structured 30-node Synergy Graph edges owned by this evolution */
   enables?: readonly SynergyAttrId[];
   payoffs?: readonly SynergyAttrId[];
   anti?: readonly SynergyAttrId[];
@@ -317,8 +292,6 @@ export interface WeaponEvolutionDef {
   source: RuleSource;
   /** Optional one-shot opening effects fired on ignition (replayed by Encore Mask) */
   openingEffects?: readonly Effect[];
-  /** Optional one-shot finale effects fired on expiry */
-  finaleEffects?: readonly Effect[];
 }
 
 export type WeaponEvolutionPhase = 'charging' | 'active' | 'cooldown';
@@ -342,16 +315,12 @@ export interface WeaponEvolutionRuntime {
   cooldownRemainingMs: number;
   /** How many times this weapon has evolved in this fight (re-triggerable, zero global cap) */
   triggersCount: number;
-  /** Internal sliding timestamps for `sets_in_window` conditions */
-  windowTimes?: number[];
   /** Internal seen trait values for `trait_cycle` conditions */
   seenCycleValues?: (string | number)[];
   /** Baseline synergy counter snapshot when entering `'charging'` (for `synergy_delta`) */
   synergyBaseline?: number;
   /** Secondary Set counter for `sets_or_proc` conditions */
   altSetsProgress?: number;
-  /** Pending head-start ticks (e.g. Encore Mask) applied once cooldown finishes */
-  pendingHeadStart?: number;
 }
 
 /** Complete single-fight metrics snapshot evaluated at fight end for 200 Bounties & telemetry. */
@@ -1135,10 +1104,11 @@ export type RunEventType =
   | 'power_up'
   /** Set-Parry: foe entering golden Perfect Parry window, Counter Parry, Perfect Parry (Stagger), or unparried strike */
   | 'parry_warn' | 'parry' | 'perfect_parry' | 'foe_strike' | 'parry_skipped'
-  /** 28-Node combat primitives: Board Wipes, Compact Shrink, Permanent Slot Power, Sticky, Shading, 1-Shot Early End */
+  /** 30-Node combat primitives: Board Wipes, Compact Shrink, Permanent Slot Power, Sticky, Shading, 1-Shot Early End, Overshield */
   | 'board_wipe' | 'wipe_cancelled' | 'shrink' | 'slot_empower' | 'slot_drain'
   | 'sticky_applied' | 'sticky_stripped' | 'links_snapped' | 'holo_drained'
-  | 'coins_spent' | 'shading_on' | 'shading_quenched' | 'evo_ended_early';
+  | 'coins_spent' | 'shading_on' | 'shading_quenched' | 'evo_ended_early'
+  | 'shield_gained' | 'shield_blocked';
 
 export interface RunEvent {
   id: number;
@@ -1302,15 +1272,13 @@ export interface FightLogEntry {
 export interface PassiveState {
   /** Nine Lives: knockouts it can still absorb this fight */
   nineLivesLeft: number;
-  /** Hot Streak: the next Set is multiplied */
+  /** Hot Streak: the next manual Set is multiplied */
   hotStreak: boolean;
   /** Grudge: stored grudges */
   grudge: number;
-  /** Thick Hide: free mistakes left this wave */
-  thickHideLeft: number;
-  /** Zoomies: Sets until the next re-deal */
+  /** Zoomies: manual Sets until the next re-deal */
   zoomiesIn: number;
-  /** Big Scoop: Sets until the next free Set */
+  /** Big Scoop: manual Sets until the next free Set */
   scoopIn: number;
   /** Keen Eye: the card glowing right now (part of a Set) */
   keenEyeCardId: string | null;
@@ -1401,8 +1369,6 @@ export interface GearState {
   glassSparesUsed: number;
   /** Rust: rustGold already stamped onto each gilded card (cardId -> stamped bonusPoints), so later rustGold buffs still pay the delta */
   rustGoldStamped?: Record<string, number>;
-  /** Greedy Chest: bonus queued by feedChest when no chest card was live on the board */
-  pendingChestBonus?: number;
 }
 
 export interface RunState {
@@ -1421,25 +1387,19 @@ export interface RunState {
   /**
    * Permanent Board-Slot Power indexed by board position (`0..board.length - 1`).
    * Persists on board positions underneath refills (just like `connections`),
-   * strictly distinct from temporary Card Power (`card.charge`).
+   * strictly distinct from temporary Card Power (`card.bonusPoints`).
    */
   slotBonus?: number[];
   /** Active one-shot or scoped trait refill override queued by `setRefillBias` */
   refillBias?: {
     bias: RefillBiasSpec;
-    scope: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots' | 'evolution';
+    scope: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots';
     slots?: number[];
   } | null;
   /** Fight-clock timestamp (`elapsedMs`) until which self-triggered Shading stays ON (works on any 3+ trait fight) */
   shadingOverrideUntilMs?: number;
   /** Permanent fight-long scaling accrued by weapons/evolutions (`addFightScaling`) */
   fightScaling?: FightScalingState;
-  /** Count of Board Wipes executed this fight */
-  boardWipes?: number;
-  /** Count of Board Wipes cancelled/intercepted by anti-wipe anchors this fight */
-  wipesCancelled?: number;
-  /** Queued anti-wipe shields armed via `cancelNextWipe` */
-  pendingWipeCancels?: number;
   /** Echo Sets suppressed and banked (Ice Block Frozen Echo Bank / Temporal Rift Echo Bank) */
   bankedEchoes?: number;
   /** Remaining Echo ignitions to cancel (Cascade Core Vent the Core) */
@@ -1454,17 +1414,18 @@ export interface RunState {
   evoCounters?: Partial<Record<FightCounterKey, number>>;
   /** Recently destroyed board Links available for Temporal Rift Parry Rewind */
   destroyedLinksHistory?: BoardConnection[];
-  /** Lowest board size reached this fight (for compact-board telemetry, floor = 6) */
-  minBoardSizeReached?: number;
-  /** Cumulative battle coins earned & spent mid-fight */
+  /** Cumulative battle coins earned mid-fight (for `coinsEarnedMilestone`) */
   coinsEarnedThisFight?: number;
-  coinsSpentThisFight?: number;
-  stats: PlayerStats;           // baked totals (base + gear + upgrades), chances scaled by modifiers
-  /** Weapon chance stats before `weaponChanceScale` modifiers */
+  stats: PlayerStats;           // baked totals (base + gear + upgrades)
+  /** Base weapon chance stats before foe counters */
   baseChances: Record<string, number>;
   weapons: Weapon[];            // charms + picks + buys (for laser rolls, rules & inventory)
   hearts: number | null;        // null = infinite (very first level)
   maxHearts: number | null;
+  /** Persistent Overshields blocking ANY 1 heart loss (capped at MAX_SHIELDS = 5) */
+  shields: number;
+  /** Wave-expiring Overshields (consumed BEFORE `shields`, cleared on NEXT_WAVE) */
+  waveShields: number;
   wave: number;
   foe: EnemyInstance;
   foeName: string;
@@ -1475,6 +1436,8 @@ export interface RunState {
   /** Most damage dealt by one action (a Set and everything it set off) */
   biggestHit: number;
   matches: number;
+  /** Manual player-matched Sets only (excludes auto-matched Echo Sets; drives `everyNthSet` & passives) */
+  manualMatches: number;
   mistakes: number;
   /** Current unbroken valid Set streak (resets on mistake) */
   cleanStreak: number;
@@ -1489,22 +1452,35 @@ export interface RunState {
   gear: GearState;
   /** How far each held weapon has grown this fight (data/weaponGrowth.ts) */
   growth: GrowthState;
-  /** Live 15-node Synergy Graph counters */
+  /** Live 30-node Synergy Graph counters */
   synergy: SynergyCounters;
   /** Peak values reached on each Synergy Graph node this fight */
   synergyPeak: SynergyCounters;
   /** Permanent fight-long base damage bonus added by Time Drop, evolutions, etc. */
   fightBaseDamageBonus: number;
+  /** One-shot bonus base damage queued for the next Set (e.g. untimed-level Time Gain conversion) */
+  nextSetBonusDamage?: number;
+  /** Pending composable `thenEffects` armed by `quenchFires` for the next fire ignition */
+  pendingQuenchEffects?: Effect[];
   /** Lab-only override: omit each active Evolution's bespoke rules/modifiers while keeping the universal chassis */
   blankEvolutionRules?: boolean;
   /** Opt-in lab telemetry: total firings per rule key (undefined in normal gameplay for zero overhead) */
   ruleFirings?: Record<string, number>;
   /** Opt-in lab telemetry: firings where every effect resolved to a no-op / 0-damage result */
   ruleZeroOps?: Record<string, number>;
-  /** What weapon growth remembers between Sets */
-  growthMemo: { lastSetColor: string | null; lastHintAtMs: number; plantSet: boolean };
+  /** What weapon growth remembers between Sets (`lastHintAtMs: null` once hinted Set is matched) */
+  growthMemo: { lastSetColor: string | null; lastHintAtMs: number | null };
+  /** Engine-owned card IDs highlighted by the active manual Hint (`USE_HINT`); cleared when matched or replaced */
+  manualHintCardIds: string[];
   elapsedMs: number;
   lastMatchAtMs: number;
+  /** Real wall-clock fight time (advances even during Deep Freeze / `frozenMs > 0` so Patience never stalls) */
+  realElapsedMs: number;
+  lastMatchRealMs: number;
+  /** Persisted shared number of the last matched Set (for `forceNumber: 'same_as_matched'` across `MATCH`→`REPLACE`) */
+  _lastMatchedNumber?: 1 | 2 | 3 | null;
+  /** Persisted reused slots from the last matched Set (for `reused_slots` refill bias across `MATCH`→`REPLACE`) */
+  _lastReusedSlots?: number[];
   /** Cards scored or missed that the UI will REPLACE shortly; nothing else touches them meanwhile */
   replacing: string[];
   /** Piñata cards whose break bounty was already folded into the Set's flat damage before multipliers (skip re-dealing on REPLACE) */
@@ -1540,7 +1516,7 @@ export interface RunState {
   ruleState: Record<string, RuleRuntime>;
   /** Weapon triggers still to be doubled */
   doubleNext: number;
-  /** The next Set's damage is multiplied by this (1 = normal) */
+  /** The next manual Set's damage is multiplied by this (1 = normal) */
   nextSetMultiplier: number;
   /** Clock, foe, fuses and evolutions stand still */
   frozenMs: number;
@@ -1551,7 +1527,6 @@ export interface RunState {
   combo: number;
   maxCombo: number;
   setsThisWave: number;
-  freeMistakesLeft: number;
 
   overkillDamage: number;
   /** Damped entropy pity-bag accumulator for low-proc (<= 35%) weapon channels ([GP-19]) */
@@ -1591,7 +1566,6 @@ export interface RunState {
   /** Best unbroken streak of matching a specific shape this fight */
   maxShapeSetStreak?: Record<Card['shape'], number>;
   trapsDefused: number;
-  trapsSprung: number;
   explosionsTriggered: number;
   bonusCardsMatched: number;
   /** Full single-fight metrics snapshot read by the 194-Bounty evaluator & analytics */
@@ -1612,8 +1586,6 @@ export interface RunState {
   sacrificeUsedThisWave?: boolean;
   /** True once a mistake reward fired since the last valid Set (caps repeatable mistake-reward farming) */
   mistakeRewardUsedThisSet?: boolean;
-  /** Free 1-hit Wave-1 Pounce Shield charges (Orange Tabby Nine Lives baseline buff) */
-  waveShieldLeft?: number;
   /** Optional relief / wager options active for this run */
   relief?: RunReliefOptions;
   /** Convenience flags mirrored from `relief` for telemetry & results */

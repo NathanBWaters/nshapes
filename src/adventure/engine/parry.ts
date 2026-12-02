@@ -89,9 +89,9 @@ const effectiveCooldownMs = (d: Draft, spec: ParrySpec): number => {
   return spec.cooldownMs;
 };
 
-/** Effective Perfect Parry window (ms) including standing `parryWindowBonusPct` and queued `widenParryWindow`. */
+/** Effective Perfect Parry window (ms) including queued `widenParryWindow`. */
 export const effectivePerfectWindowMs = (d: Draft, spec: ParrySpec): number => {
-  const bonusPct = (mods(d).parryWindowBonusPct ?? 0) + (d.nextParryWindowBonusPct ?? 0);
+  const bonusPct = d.nextParryWindowBonusPct ?? 0;
   if (bonusPct <= 0) return spec.perfectWindowMs;
   return Math.min(spec.windupMs, Math.round(spec.perfectWindowMs * (1 + bonusPct / 100)));
 };
@@ -163,9 +163,8 @@ export const tickParry = (d: Draft, ms: number): void => {
     d.nextParryWindowBonusPct = 0;
     d.fightMetrics.parriesSkipped += 1;
     emit(d, 'parry_skipped', 1, p.spec.attackName);
-    // Defer the actual strike penalty until after `parrySkipped` rules drain so `dodgeFoeStrike` can absorb it cleanly
+    // Defer the actual strike penalty until after `parrySkipped` rules drain so wave Shields / sacrificeDecoy absorb it in `hurt`
     d._pendingStrikeSpec = p.spec;
-    d._pendingStrikeDodged = false;
     enqueue(d, 'parrySkipped');
     const cd = effectiveCooldownMs(d, p.spec);
     d.parry = {
@@ -237,12 +236,8 @@ export const resolveParryOnSet = (
   }
 
   const m = mods(d);
-  const queuedPerfect = Boolean(d.ruleState.__upgradeNextParryPerfect?.fired);
-  if (queuedPerfect) {
-    d.ruleState.__upgradeNextParryPerfect = { ...d.ruleState.__upgradeNextParryPerfect, fired: false };
-  }
   const perfectMs = effectivePerfectWindowMs(d, p.spec);
-  const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || p.msLeft <= perfectMs);
+  const perfect = Boolean(m.upgradeParryToPerfect || p.msLeft <= perfectMs);
   d.nextParryWindowBonusPct = 0;
 
   const isSpecific = p.spec.counter.kind !== 'any';

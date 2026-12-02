@@ -45,23 +45,18 @@ export interface Card {
   isHint?: boolean;
 
   // Field card modifiers
-  health?: number; // Default: 1
+  health?: number; // Default: 1; > 1 means Sticky (survives match and decrements)
   /** True after a Sticky card absorbs its resisting hit(s) and is now on its final breaking hit */
   wasSticky?: boolean;
-  lootBox?: boolean;
   bonusMoney?: number;
+  /** Canonical Card Power (temporary bonus damage on this card, cleared when matched/destroyed) */
   bonusPoints?: number;
-  /** Extra damage from a board-wide boost (War Drum, Corgi). Not a power card: power-card effects ignore it. */
-  charge?: number;
   /** Adventure Holographic card: +4 base damage & +0.20× additive mult when matched, feeds `holo` Synergy node */
   holo?: boolean;
   /** Generic Synergy mark placed by weapons, evolutions, or rules (feeds `marks` Synergy node) */
   marked?: boolean;
-  bomb?: boolean;
+  /** Seconds remaining on bomb (unified with `countdownTimer`, always in seconds) */
   bombTimer?: number;
-  healing?: boolean;
-  spikes?: boolean;
-  clover?: boolean;
 
   // New weapon effect states
   onFire?: boolean;         // Card is burning
@@ -75,9 +70,6 @@ export interface Card {
   countdownTimer?: number;  // Seconds remaining on countdown
   hasBomb?: boolean;        // Card has bomb that explodes if not matched in time
 
-  // Adventure Mode weapon evolution catalyst (at most 1 on screen at a time)
-  hasEvolutionItem?: boolean; // Hidden evolution catalyst tucked behind this card
-  evolutionReady?: boolean;   // Whether a weapon evolution recipe is currently primed
   /** Adventure snare trap: matching this card hurts; matching the neighbour it points at defuses it */
   snare?: 'up' | 'down' | 'left' | 'right';
   /** Bonus damage dealt when this armored card is finally broken (Piñata) */
@@ -99,8 +91,6 @@ export interface Card {
   doubler?: boolean;
   /** Chain Gang: id of the card this one is chained to */
   shackle?: string;
-  /** Leaves the board only on its next match (a chained card matched alone, a fresh Tar Pit card) */
-  stay?: boolean;
   /** Thorn Bush: fight time (ms) at which the thorns cost a heart */
   thornAt?: number;
   /** Rust: Sets this card has sat through (each takes 1 damage off it); `rusted` once it has turned golden */
@@ -146,14 +136,12 @@ export type WeaponRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 // Bridge effect trigger types - when X happens, there's a chance to trigger Y
 export type BridgeTriggerType =
-  | 'onHeal'           // When player heals
   | 'onExplosion'      // When explosion destroys cards
   | 'onTimeGain'       // When time is gained
   | 'onDestruction'    // When any card is destroyed (fire, laser, explosion)
   | 'onEcho'           // When echo triggers
   | 'onCoinGain'       // When coins are gained
   | 'onGraceUse'       // When grace prevents health loss
-  | 'onHintUse'        // When hint is used
   | 'onHealthLoss';    // When player loses health
 
 // Bridge effect result types - what happens when triggered
@@ -209,27 +197,15 @@ export interface PlayerStats {
   level: number;
   money: number;
   luck: number;
-  scavengingPercent: number;
   health: number;
   maxHealth: number;
   fieldSize: number;
   freeRerolls: number;
-  drawIncrease: number;
   explosion: number;
   damage: number;
-  damagePercent: number;
-  maxTimeIncrease: number;
-  timeWarpPercent: number;
-  matchHints: number;
-  matchPossibilityHints: number;
-  matchIntervalHintPercent: number;
-  dodgeAttackBackPercent: number;
-  dodgeAttackBackAmount: number;
   graces: number;
   maxGraces: number; // Maximum graces player can hold
   bombTimer: number;
-  additionalPoints: number;
-  timeFreezePercent: number;
   hints: number; // Number of hints available for finding valid sets
   maxHints: number; // Maximum hints player can hold
 

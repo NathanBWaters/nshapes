@@ -245,13 +245,9 @@ describe('Per-Weapon Timed Evolutions — Catalog Integrity (62 × 3 = 186)', ()
 
     // Engine floor clamps synthetic < 3 conditions to MIN_EVOLUTION_TARGET = 3
     expect(conditionTarget({ kind: 'rainbow_set', target: 1 })).toBe(3);
-    expect(conditionTarget({ kind: 'base_damage_hit', threshold: 18, target: 1 })).toBe(3);
-    expect(conditionTarget({ kind: 'total_damage_hit', threshold: 60 })).toBe(3);
-    expect(conditionTarget({ kind: 'multiplied_hit', threshold: 1.5, target: 2 })).toBe(3);
-    expect(conditionTarget({ kind: 'cards_destroyed_single_set', threshold: 6, target: 1 })).toBe(3);
     expect(conditionTarget({ kind: 'combo_reach', minCombo: 3, setsRequired: 1 })).toBe(3);
-    expect(conditionTarget({ kind: 'board_state', check: 'hearts_at_most', threshold: 2, setsRequired: 1 })).toBe(3);
-    expect(conditionTarget({ kind: 'resource_action', action: 'hint_used', target: 2 })).toBe(3);
+    expect(conditionTarget({ kind: 'board_state', check: 'board_at_least', threshold: 15, setsRequired: 1 })).toBe(3);
+    expect(conditionTarget({ kind: 'resource_action', action: 'shield_blocked', target: 2 })).toBe(3);
     expect(conditionTarget({ kind: 'snowball_reach', target: 2 })).toBe(3);
     expect(conditionTarget({ kind: 'sets_or_proc', procKind: 'time', target: 2, altSetsTarget: 5 })).toBe(3);
 
@@ -358,14 +354,13 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
   });
 
   it('strictly ignores evolutionChargeBonus / extraEvolutionChargeBonus and honors extendEvolutions target "other"', () => {
-    // 1. Even if a synthetic modifier or level rule supplies evolutionChargeBonus / extraEvolutionChargeBonus, progress advances strictly +1 per challenge tick
+    // 1. Even if a level rule supplies extraEvolutionChargeBonus, progress advances strictly +1 per challenge tick
     const evo = getWeaponEvolution('blast-powder:napalm-payload')!; // 3 Orange Sets
     let s = startEvoFight(
       ['blast-powder'],
       { 'blast-powder': evo.id },
       { rules: { extraEvolutionChargeBonus: 3 } }
     );
-    s = withWeapons(s, relic([], { evolutionChargeBonus: 2 }));
     s = playForcedSet(s, [
       mkCard('ec1', 'oval', 'red', 1),
       mkCard('ec2', 'diamond', 'red', 2),
@@ -581,18 +576,13 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(s, 'snowball').phase).toBe('active');
   });
 
-  it('7. board_geometry: same_row, same_col, corners, adjacent_cluster, reuse_last_slot, touch_last_set all work', () => {
+  it('7. board_geometry: same_row works', () => {
     const geometries: [
       Extract<EvolutionCondition, { kind: 'board_geometry' }>['geometry'],
       [number, number, number],
       [number, number, number]?
     ][] = [
       ['same_row', [0, 1, 2]],
-      ['same_col', [0, 3, 6]],
-      ['corners', [0, 2, 9]],
-      ['adjacent_cluster', [0, 1, 3]],
-      ['reuse_last_slot', [0, 1, 2], [2, 4, 5]],
-      ['touch_last_set', [0, 1, 2], [3, 4, 5]],
     ];
 
     for (const [geometry, firstSlots, followSlots] of geometries) {
@@ -831,16 +821,10 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
       }
     );
     for (let k = 0; k < evo.condition.target && trackerOf(s, evo.weaponId).phase !== 'active'; k++) {
-      // Tick into the golden perfect window (works for 'any', 'perfect', and puts foe in 'staggered')
+      // Tick into the golden perfect window
       s = tick(s, 6000, 500);
       while (s.parry && s.parry.phase !== 'windup') s = tick(s, 500, 500);
-      if (s.parry && evo.condition.mode === 'perfect' && s.parry.msLeft > s.parry.spec.perfectWindowMs) {
-        s = tick(s, s.parry.msLeft - s.parry.spec.perfectWindowMs + 250, 250);
-      }
       s = playSet(s);
-      if (evo.condition.mode === 'staggered_set' && s.parry?.phase === 'staggered') {
-        s = playSet(s);
-      }
     }
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
@@ -929,7 +913,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     let s2 = startEvoFight(['cascade-core'], { 'cascade-core': 'cascade-core:solar-flare-loop' });
     s2 = withWeapons(
       s2,
-      relic([{ trigger: { on: 'set' }, effects: [{ do: 'trigger', kind: 'echo' }] }], undefined, 'test-echo-tap')
+      relic([{ trigger: { on: 'set' }, effects: [{ do: 'autoSet' }] }], undefined, 'test-echo-tap')
     );
     for (let k = 0; k < 3 && trackerOf(s2, 'cascade-core').phase !== 'active'; k++) {
       s2 = playSet(s2);

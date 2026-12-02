@@ -553,7 +553,7 @@ export const BombEffect: EffectBehavior = {
       minBoardSize: number;
     };
     if (nextRandom(rng) * 100 < bombChance) {
-      return { ...card, hasBomb: true, bombTimer: bombTimerMs };
+      return { ...card, hasBomb: true, bombTimer: Math.max(0, bombTimerMs / 1000) };
     }
     return card;
   },
@@ -564,20 +564,22 @@ export const BombEffect: EffectBehavior = {
     internalState: Record<string, unknown>,
     config: unknown
   ): Partial<EnemyTickResult> => {
-    const { minBoardSize } = config as {
+    const { minBoardSize, bombTimerMs } = config as {
       bombChance: number;
       bombTimerMs: number;
       minBoardSize: number;
     };
 
-    // Track bomb timers in internal state
+    // Track bomb timers in internal state (in milliseconds; Card.bombTimer is canonical seconds)
     const bombTimers = (internalState.bombTimers as Record<string, number>) || {};
     internalState.bombTimers = bombTimers;
 
     // Initialize timers for new bomb cards
+    const fallbackSec = (bombTimerMs ?? 10000) / 1000;
     for (const card of board) {
       if (card.hasBomb && bombTimers[card.id] === undefined) {
-        bombTimers[card.id] = card.bombTimer ?? 10000;
+        const rawSec = card.bombTimer ?? fallbackSec;
+        bombTimers[card.id] = rawSec * 1000;
       }
     }
 
@@ -592,16 +594,16 @@ export const BombEffect: EffectBehavior = {
     const events: EnemyEvent[] = [];
     const cardModifications: Array<{ cardId: string; changes: Partial<Card> }> = [];
 
-    // Decrement bomb timers
+    // Decrement bomb timers and write remaining seconds to Card.bombTimer
     for (const cardId of Object.keys(bombTimers)) {
       bombTimers[cardId] -= deltaMs;
 
-      // Update card's bomb timer for UI display
+      // Update card's bomb timer (in seconds) for UI display & audio alerts
       const card = board.find((c) => c.id === cardId);
       if (card) {
         cardModifications.push({
           cardId,
-          changes: { bombTimer: Math.max(0, bombTimers[cardId]) },
+          changes: { bombTimer: Math.max(0, bombTimers[cardId] / 1000) },
         });
       }
 

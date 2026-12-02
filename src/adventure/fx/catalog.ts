@@ -232,4 +232,6 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   shading_on: { color: C.surge, sweep: 'surge', fighter: 'powerup', label: () => 'SHADING ON!' },
   shading_quenched: { color: C.purity, sweep: 'teal', fighter: 'ecstatic', label: () => 'SHADING QUENCHED!' },
   evo_ended_early: { color: C.evo, aura: true, fighter: 'ecstatic', label: e => `${e.text ?? 'FINISHER'}!` },
+  shield_gained: { color: C.shield, aura: true, fighter: 'powerup', label: e => `+${n(e) || 1} SHIELD` },
+  shield_blocked: { color: C.shield, aura: true, bump: ['hearts'], fighter: 'powerup', label: e => (e.text ? e.text.toUpperCase() : 'SHIELDED!') },
 };
