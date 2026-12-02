@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E25",
-  "currentAppVersion": "0.1.221",
+  "currentEraId": "E26",
+  "currentAppVersion": "0.1.222",
   "eras": [
     {
       "id": "E0",
@@ -530,34 +530,55 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E26",
+      "minVersion": "0.1.222",
+      "date": "2026-12-02",
+      "commit": "5fe0ef93",
+      "summary": "Unify Marks, Echo Sets (incl. Big Scoop), Sticky, Hazards & live/headless Echo parity",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "58139ff05ab1ec6e",
-      "src/adventure/engine/run.ts": "10df7de16c296c51",
-      "src/adventure/engine/fight.ts": "2cdcd82a7bc0694c",
-      "src/adventure/engine/gear.ts": "700e522870a60840",
-      "src/adventure/engine/evolutions.ts": "77a937c00cb6a7de",
+      "src/adventure/engine/run.ts": "9ca47b33f3bd800e",
+      "src/adventure/engine/fight.ts": "0ac3a24204344608",
+      "src/adventure/engine/gear.ts": "ddee54f2fd3e8966",
+      "src/adventure/engine/evolutions.ts": "caf607150e40a633",
       "src/adventure/engine/growth.ts": "ac5c9db666145f63",
-      "src/adventure/engine/hazards.ts": "3b25cb9900dd884b",
+      "src/adventure/engine/hazards.ts": "f8c442029891051e",
       "src/adventure/engine/parry.ts": "3f058f2418f4257c",
-      "src/adventure/engine/passives.ts": "93e3115fc5041fc5",
+      "src/adventure/engine/passives.ts": "7b9ae7d0517cc109",
       "src/adventure/engine/sets.ts": "3d49a110a633b5f1",
       "src/adventure/engine/sources.ts": "e3b65ec59d2dd0bf",
       "src/adventure/engine/dealer.ts": "aa456cc244912eb9",
       "src/adventure/engine/surge.ts": "56932e8d0f80650d",
-      "src/adventure/rules/engine.ts": "f64995bc916b7fc9",
+      "src/adventure/rules/engine.ts": "c2868c37989a328f",
       "src/adventure/loadout.ts": "df857a28ed145396",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "83662ebea77d39a1",
       "src/adventure/data/parry.ts": "75cb363995a89523",
-      "src/adventure/data/weaponStats.ts": "61f733b7124bc7e7",
+      "src/adventure/data/weaponStats.ts": "9f05beea38b282f3",
       "src/adventure/data/upgrades.ts": "8ea9abbb5348e905",
       "src/adventure/data/armory.ts": "e6b2b20c3a2ab57c",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
-      "src/utils/weaponEffects.ts": "24db417dfe9ac8db",
-      "src/utils/matchResolution.ts": "4f9b66258dde7a76",
+      "src/utils/weaponEffects.ts": "4a1f37ea2eeaa9f9",
+      "src/utils/matchResolution.ts": "e4817c31d7fd6594",
       "src/utils/gameConfig.ts": "43b8c7671a538aca",
       "src/utils/enemyEffects.ts": "7ff4007deb4b33e2",
       "src/utils/enemyFactory.ts": "9781e2cd1b890975",
@@ -656,7 +677,7 @@
         "chain-gang:shackle-line": "6818ef079102a1af",
         "chain-reaction:cascade-beam": "9eb624e754b970fd",
         "chain-reaction:crystal-choir": "fa0308d21abd7fa9",
-        "chain-reaction:feedback-loop": "25839a53501384ed",
+        "chain-reaction:feedback-loop": "1544eb88302b6221",
         "chaos-conduit:short-fuse-mercy": "5be6494fdf1a1fc0",
         "chaos-conduit:static-discharge": "82256af9d9ee86aa",
         "chaos-conduit:stormglass-core": "f722677d47809cb1",
@@ -830,7 +851,7 @@
         "wisdom-chain:golden-syllabus": "8d2b771aea6e4527"
       },
       "fighters": {
-        "Axolotl": "0b1cfc9f48b135bb",
+        "Axolotl": "22103f6c87200b3f",
         "Corgi": "45b4982e829db1a4",
         "Emperor Penguin": "fbf305a9a4e47221",
         "Orange Tabby": "e0adbaada74049e5",
@@ -850,11 +871,11 @@
         "1-8": "ea0e0b507085a59e",
         "1-9": "3d593e9f7138724b",
         "2-1": "a9cf18d87d613036",
-        "2-10": "fbd2ec42ed486635",
-        "2-2": "31c5d504be713ccb",
+        "2-10": "a28bfe67842bd636",
+        "2-2": "8ce8694dc6043298",
         "2-3": "fb6f82fd3f46faa7",
         "2-4": "3dc18bdaea48d06c",
-        "2-5": "5cea3a8faf6c9f9a",
+        "2-5": "2ede22b122ca7ad7",
         "2-5C": "afa2f5a6e24d2a25",
         "2-6": "6a6ad3282288092b",
         "2-7": "c5ecdf0d761cedd0",

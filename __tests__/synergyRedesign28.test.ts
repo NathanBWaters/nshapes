@@ -251,8 +251,8 @@ describe('3. Synchronous Board Wipe shatters Sticky cards & pays Piñata bountie
       ],
       { slots: [0, 1, 2] }
     );
-    // Chipped cards dropped from 2 HP -> 1 HP without breaking Sticky or paying Piñata bounty
-    expect(sBlast.board.some(c => c.health === 1 && c.bounty === 20)).toBe(true);
+    // Chipped cards dropped from 2 HP -> cracked Sticky (wasSticky: true, health: undefined) without breaking Sticky or paying Piñata bounty
+    expect(sBlast.board.some(c => c.wasSticky === true && c.health === undefined && c.bounty === 20)).toBe(true);
     expect(sBlast.fightMetrics.stickyBroken).toBe(0);
 
     // 3b. Full Board Wipe shatters every Sticky Piñata synchronously, pays bounties, and refills a valid board

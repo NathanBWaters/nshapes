@@ -15,7 +15,7 @@ import type { FightLogCard, FightLogLine, FightLogSetMath, RunState } from '@/ad
 import { ALL_FEATURES, findSet, miss, playSet, relic, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
 
 const sum = (s: RunState) => s.log.reduce((a, e) => a + e.damage, 0);
-const freeSets = (s: RunState) => s.log.flatMap(e => e.lines).filter(l => l.text === 'Free Set').length;
+const freeSets = (s: RunState) => s.log.flatMap(e => e.lines).filter(l => l.text === 'Echo Set').length;
 
 describe('fight log', () => {
   it('opens with the fight start and records each Set with its cards and math', () => {
@@ -174,7 +174,7 @@ describe('fight log', () => {
     expect(entry.kind).toBe('set');
     expect(entry.cards?.map(loggedCardPoints)).toEqual([4, 4, 2]);
     expect(entry.cards?.[0].tags).toContain('Power +2');
-    expect(entry.cards?.[2].tags).toContain('Magnet');
+    expect(entry.cards?.[2].tags).toContain('Mark: Magnet');
     expect(entry.set?.cardCount).toBe(3);
     expect(entry.set?.baseCards).toBe(6);
     expect(entry.set?.cardBonus).toBe(4);

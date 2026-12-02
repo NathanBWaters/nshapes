@@ -200,7 +200,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-2', biome: 'woods', name: 'Evolution Rising', introduces: 'evolutions',
     // Timed round gives per-weapon timed evolutions room to shine! Equip Blast Powder (Cluster Charge)
     // and trigger ONE Evolution for ★★★ (never penalizing fast play!).
-    rules: { attributes: A3, timer: 68, hearts: 3, extraEvolutionDurationMs: 4000 },
+    rules: { attributes: A3, timer: 70, hearts: 3, extraEvolutionDurationMs: 4000 },
     foes: [{ name: 'Cinder Toad', icon: 'lorc/frog', hp: 308, taunt: 'Ribbit. I was born in a bonfire.' }],
     challenge: { kind: 'evolutions', n: 1 }, coinMultiplier: 1.5, difficulty: 2,
     rewards: {
@@ -233,7 +233,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-5', biome: 'woods', name: 'Power Up', introduces: 'power_cards',
     // Puzzle: the squirrel hoards refills and the board shrinks. Corgi (★★) fetches new power cards
     // and Zoomies re-deals a full board.
-    rules: { attributes: A3, timer: 74, hearts: 3, startingHints: 1 },
+    rules: { attributes: A3, timer: 70, hearts: 3, startingHints: 1 },
     foes: [{ enemy: 'Greedy Squirrel', hp: 508, taunt: 'Two cards for you. The rest? Mine.' }],
     challenge: { kind: 'bonusCards', n: 4 }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 35, weapons: ['war-drum'] }, star2: {}, star3: { coins: 80, weapons: ['chain-gang'] } },
@@ -281,9 +281,9 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '2-10', biome: 'woods', name: 'The Web', introduces: 'bombs', isBoss: true,
-    // World 2 Boss (1,100 runtime HP, 135s timer): Trap Weaver bombs + Counter-Parry (≤2 pressures cleanly!). ★1 unlocks the 5th Weapon Slot!
-    rules: { attributes: A3, timer: 108, hearts: 5, startingHints: 1, startingGraces: 1 },
-    foes: [{ enemy: 'Trap Weaver', hp: 880, taunt: 'Step lightly. Everything here is wired.' }],
+    // World 2 Boss (750 runtime HP, 90s timer): Trap Weaver bombs + Counter-Parry (≤2 pressures cleanly!). ★1 unlocks the 5th Weapon Slot!
+    rules: { attributes: A3, timer: 72, hearts: 5, startingHints: 1, startingGraces: 1 },
+    foes: [{ enemy: 'Trap Weaver', hp: 600, taunt: 'Step lightly. Everything here is wired.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.4, difficulty: 4,
     rewards: { star1: { coins: 70, weapons: ['tightrope'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160 } },
     recommended: ['Emperor Penguin', 'Panda'],

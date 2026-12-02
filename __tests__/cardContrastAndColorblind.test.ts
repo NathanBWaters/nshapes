@@ -426,7 +426,7 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
     };
     const mods = gearModifiers(runWithBlueBounty);
     const chips = render(React.createElement(GearChips, { run: runWithBlueBounty, mods }));
-    expect(chips.getByTestId('run-bounty-chip')).toHaveTextContent('blue (B) · 2');
+    expect(chips.getByTestId('run-bounty-chip')).toHaveTextContent('Marked: blue (B) · 2');
     const dotStyle = StyleSheet.flatten(chips.getByTestId('run-bounty-color-dot').props.style);
     expect(dotStyle.backgroundColor).toBe('#007ED9');
     chips.unmount();
@@ -529,11 +529,8 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     expect(StyleSheet.flatten(holoRoot.props.style).backgroundColor).toBe('#FAF5FF');
     expect(view.getByTestId('card-holo-sheen')).toBeTruthy();
 
-    // Health badge sits in top-center (NOT top-right) with WCAG redSurface background
-    const health = view.getByTestId('card-health-badge');
-    const healthStyle = StyleSheet.flatten(health.props.style);
-    expect(healthStyle.backgroundColor).toBe(COLORS.redSurface);
-    expect(healthStyle.right).toBeUndefined();
+    // Legacy top-center card-health-badge is replaced by the unified bottom-left card-sticky-badge
+    expect(view.queryByTestId('card-health-badge')).toBeNull();
 
     // HOLO badge stays cleanly in top-right (zero Catalyst legacy testID)
     expect(view.queryByTestId('card-evolution-catalyst')).toBeNull();
@@ -544,14 +541,25 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     expect(holoStyle.backgroundColor).toBe('#7C3AED');
     expect(holoBadge).toHaveTextContent('HOLO');
 
-    // Bottom-left tray shows top 2 priority hazards (bomb + snare) + '+3' overflow pill
+    // Bottom-left tray shows top 2 priority hazards (bomb + snare) + '+4' overflow pill (fire, sticky ×3, mark, twin)
     expect(view.getByTestId('card-timer-bomb')).toBeTruthy();
-    expect(view.getByTestId('card-state-overflow')).toHaveTextContent('+3');
+    expect(view.getByTestId('card-state-overflow')).toHaveTextContent('+4');
 
     // Snare arrow icon size is >= 14px
     const snareIcon = view.getByTestId('mock-icon-delapouite/plain-arrow');
     expect(snareIcon.props.iconSize).toBeGreaterThanOrEqual(14);
     view.unmount();
+
+    // Unified Sticky badge renders in bottom-left with amber styling & hit multiplier (×3), separate from top-right HOLO
+    const stickyHoloView = render(
+      React.createElement(Card, { card: mkCard({ health: 3, holo: true }), onClick: () => {} })
+    );
+    expect(stickyHoloView.queryByTestId('card-health-badge')).toBeNull();
+    const stickyBadge = stickyHoloView.getByTestId('card-sticky-badge');
+    expect(stickyBadge).toHaveTextContent('×3');
+    expect(stickyHoloView.getByTestId('mock-icon-delapouite/sticky-boot').props.iconSize).toBeGreaterThanOrEqual(14);
+    expect(stickyHoloView.getByTestId('card-holo-badge')).toHaveTextContent('HOLO');
+    stickyHoloView.unmount();
 
     // Marked + Holo on Blueprint Mist / Charcoal preserves 5th-attribute stock background & border rule
     const markedMist = render(

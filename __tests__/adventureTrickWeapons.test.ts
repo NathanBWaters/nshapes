@@ -527,18 +527,45 @@ describe('trick & gamble engine bug fixes', () => {
     }
   });
 
-  it('Fog Lantern preserves fogBonus when cleanseBoard flips face-down cards', () => {
+  it('Fog Lantern friendly fogFlipAt cards are preserved untouched by cleanseBoard while enemy hazards are cleansed', () => {
     let s = withWeapons(
       startFight({ features: ['hearts', 'gear'] }),
       { ...relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'cleanse' }] }]), modifiers: { fogChance: 100, fogBonus: 7 } } as AdventureWeapon
     );
     s = playSet(s);
-    const fogged = s.board.find(c => c.isFaceDown && (c.fogBonus ?? 0) > 0)!;
+    const fogged = s.board.find(c => c.isFaceDown && c.fogFlipAt !== undefined && (c.fogBonus ?? 0) > 0)!;
     expect(fogged).toBeDefined();
-    const wrong = s.board.filter(c => c.id !== fogged.id).slice(0, 3);
+    // Place an enemy face-down card (no fogFlipAt) and an enemy dud on other slots
+    const enemyFaceDown = s.board.find(c => c.id !== fogged.id && !c.isFaceDown)!;
+    const enemyDud = s.board.find(c => c.id !== fogged.id && c.id !== enemyFaceDown.id && !c.isFaceDown)!;
+    s = {
+      ...s,
+      board: s.board.map(c =>
+        c.id === enemyFaceDown.id
+          ? { ...c, isFaceDown: true }
+          : c.id === enemyDud.id
+            ? { ...c, isDud: true }
+            : c
+      ),
+    };
+    const wrong = s.board.filter(c => c.id !== fogged.id && c.id !== enemyFaceDown.id && c.id !== enemyDud.id).slice(0, 3);
     const afterInvalid = runReducer(s, { type: 'INVALID', cards: wrong });
     const after = runReducer(afterInvalid, { type: 'REPLACE', ids: wrong.map(c => c.id) });
-    const flipped = after.board.find(c => c.id === fogged.id)!;
+
+    // Friendly Fog Lantern card is untouched by Cleanse (keeps timer & fogBonus intact)
+    const preserved = after.board.find(c => c.id === fogged.id)!;
+    expect(preserved.isFaceDown).toBe(true);
+    expect(preserved.fogFlipAt).toBe(fogged.fogFlipAt);
+    expect(preserved.fogBonus).toBe(7);
+
+    // Real enemy hazards ARE cleansed
+    expect(after.board.find(c => c.id === enemyFaceDown.id)!.isFaceDown).toBe(false);
+    expect(after.board.find(c => c.id === enemyDud.id)!.isDud).toBe(false);
+
+    // Later, when Fog Lantern's timer completes, it flips face-up with its +7 Power intact
+    const waitMs = Math.max(500, (preserved.fogFlipAt ?? 0) - after.elapsedMs + 500);
+    const afterFlip = tick(after, waitMs, 500);
+    const flipped = afterFlip.board.find(c => c.id === fogged.id)!;
     expect(flipped.isFaceDown).toBe(false);
     expect(flipped.bonusPoints).toBeGreaterThanOrEqual(7);
   });

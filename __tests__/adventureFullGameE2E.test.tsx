@@ -318,6 +318,38 @@ interface FightLog {
   tips: number;
 }
 
+const ALL_TRAITS: readonly AttributeName[] = ['color', 'shape', 'number', 'shading', 'background'];
+const TRAIT_LABEL_TOKEN: Record<AttributeName, string> = {
+  color: 'colors',
+  shape: 'shapes',
+  number: 'numbers',
+  shading: 'shading',
+  background: 'card colors',
+};
+
+/** Read live active attributes from HUD (`run-trait-checks` + `Shading ON` / Surge indicators), like a real player. */
+function readLiveAttributes(screen: Screen, fallback: AttributeName[]): AttributeName[] {
+  let active: AttributeName[] = [...fallback];
+  const strip = screen.queryByTestId('run-trait-checks');
+  if (strip) {
+    const label = String(strip.props?.accessibilityLabel ?? '').toLowerCase();
+    const cellTraits = ALL_TRAITS.filter(a => Boolean(screen.queryByTestId(`coach-trait-${a}`)));
+    if (cellTraits.length > 0) {
+      active = cellTraits;
+    } else if (label.startsWith('set rule for ')) {
+      const parsed = ALL_TRAITS.filter(a => label.includes(TRAIT_LABEL_TOKEN[a]));
+      if (parsed.length > 0) active = parsed;
+    }
+  }
+  const shadingOn =
+    Boolean(screen.queryByTestId('run-shading-override-chip')) ||
+    Boolean(screen.queryByTestId('surge-glow'));
+  if (shadingOn && !active.includes('shading')) {
+    active = [...active, 'shading'];
+  }
+  return active;
+}
+
 /** Play a fight to the results screen by tapping rendered cards. */
 function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: boolean; maxSteps?: number } = {}): FightLog {
   const log: FightLog = {
@@ -374,13 +406,14 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { buyInShop?: b
     expect(screen.queryAllByTestId('card-evolution-catalyst').length).toBe(0);
     log.sawSnare ||= board.some(s => s.snare);
     log.sawBomb ||= board.some(s => s.bomb);
-    const sets = findValidSets(board, attrs);
+    const liveAttrs = readLiveAttributes(screen, attrs);
+    const sets = findValidSets(board, liveAttrs);
     if (board.length === 0 || sets.length === 0) {
       advanceMs(1000);
       continue;
     }
     const targets = snareTargets(board);
-    const best = [...sets].sort((a, b) => scoreSet(b, attrs, targets) - scoreSet(a, attrs, targets))[0];
+    const best = [...sets].sort((a, b) => scoreSet(b, liveAttrs, targets) - scoreSet(a, liveAttrs, targets))[0];
     tapSet(best);
     look();
     tips();

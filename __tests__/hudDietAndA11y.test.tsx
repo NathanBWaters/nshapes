@@ -439,7 +439,7 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
 
   it('[UI-19] scrubs jargon across Mechanics, GearChips, HudInspector & LevelPreview without legacy Power/Catalyst strings', () => {
     // Mechanics copy
-    expect(MECHANICS.power_cards.title).toBe('Charged & Holo Cards');
+    expect(MECHANICS.power_cards.title).toBe('Power & Holo Cards');
     expect(MECHANICS.charm.title).toBe('Weapon Belt');
     expect(MECHANICS.charm_slots.title).toBe('Weapon Slots');
 
