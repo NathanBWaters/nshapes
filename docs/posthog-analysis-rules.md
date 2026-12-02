@@ -78,6 +78,7 @@ Applied identically in `filterFightEvents()` (`src/analytics/posthogRules.ts`) a
 | **Engagement Floor** | `sets >= 3` and `duration_ms >= 10_000` | Filters instant retreats/restarts that carry zero weapon/fighter signal. (`outcome = 'left'` excluded from win% denominator, tracked separately as abandon rate.) |
 | **Tutorial & Coaching Filter** | Exclude Adventure `level_id = '1-1'` and runs where `helped_sets / sets > 0.50` | `1-1` cannot be lost; heavy auto-hint/companion clears inflate early starter gear. |
 | **Legacy ID Resolution** | Map via `resolveLegacyWeapon(id)` (drop `null` removed IDs) | Normalizes historical rare/common weapon suffixes to current Armory IDs. |
+| **KO vs 1★ Timeout Split** | `koRate`: `outcome = 'won'` (`2★+` KO) vs `timeoutRate`: `outcome = 'survived'` (`1★` timeout) vs `clearRate`: `outcome IN ('won', 'survived')` | **Never** counts `1★` timeouts (`survived`) as KO wins in Empirical Bayes live lift or Ridge regression, preventing false `BOT_BLIND_SLEEPER` alerts on timeout walls. |
 | **Audit Transparency** | Always report `PostHogAuditLedger` (`totalRaw`, `kept`, and exact drop counts per rule) | Ensures zero silent filtering. |
 
 ---
@@ -109,7 +110,7 @@ Applied identically in `filterFightEvents()` (`src/analytics/posthogRules.ts`) a
 | `emerging` | `15 <= effectiveN < 50` and `uniquePlayers >= 5` | Blended Sim + Live (`0.33 <= w_live < 0.62`) with 95% CI. |
 | `credible` | `effectiveN >= 50` and `uniquePlayers >= 10` | Live-dominant (`w_live >= 0.62`) + Ridge co-occurrence debiasing. |
 
-Composite live signal `liveLogLift` combines level-adjusted/Ridge win delta (`60%`, scaled `×1.6` to natural-log power units) and level-adjusted/Ridge `ln(dpm)` delta (`40%`), clamped to `[-0.8, +0.8]`. Downstream power rankings (`npm run balance:power`) blend in log-space:
+Composite live signal `liveLogLift` combines level-adjusted/Ridge **KO** delta (`outcome === 'won'` only, excluding `1★` `'survived'` timeouts; `60%` weight, scaled `×1.6` to natural-log power units) and level-adjusted/Ridge `ln(dpm)` delta (`40%`), clamped to `[-0.8, +0.8]`. `clearRate` (`won` + `survived`) and `timeoutRate` (`survived` only) are tracked as separate diagnostic columns in `LiveItemSignal` and all PostHog balance HogQL dashboards. Downstream power rankings (`npm run balance:power`) blend in log-space:
 $$P_{\text{blend}} = P_{\text{sim}} \cdot \exp(w_{\text{live}} \cdot \text{liveLogLift}), \quad w_{\text{live}} = \frac{\text{effectiveN}}{\text{effectiveN} + 30}$$
 
 ### Solo-Tester Low-Sample Mode (`--solo-tester` / `soloTester: true`)
@@ -126,10 +127,11 @@ During pre-launch iteration when a single playtester generates most `prod` telem
 2. **Keyset pagination only (never `OFFSET`):** PostHog rejects `OFFSET` on HogQL queries authenticated with a Personal API Key (`phx_...`). Paginate via `(timestamp, uuid)` keyset cursors (`parseDateTime64BestEffort`).
 3. **No `toBool()`, `LEFT JOIN` before `ARRAY JOIN`, no cyclic `ARRAY JOIN` aliases, guard `log(greatest(..., 1))` inside `avgIf()`.**
 
-### Sim-vs-Live Diagnostic Alerts
-- **`BOT_BLIND_SLEEPER` (`live >> sim`):** Real players outperform headless bots (e.g., hurt-reactive items like `life-link`/`revenge-linker`, or clever human combo setups).
+### Sim-vs-Live & Absolute Power Diagnostic Alerts
+- **`BOT_BLIND_SLEEPER` (`live >> sim`):** Real players outperform headless bots on true `2★+` KOs & DPM (e.g., hurt-reactive items like `life-link`/`revenge-linker`, or clever human combo setups). Never triggered by `1★` timeouts (`survived`).
 - **`BOT_FAVORED_TRAP` (`sim >> live`):** Headless bots dominate with it, but real players struggle (e.g., high cognitive-load board gambles that hurt human scanning speed / `median_find_ms`).
-- **`FUN_POWER_GAP`:** Strong win/DPM with poor `fun_rate` ("frustrating meta pick"), or modest power with high `fun_rate` + high `pick_rate` ("beloved crowd pleaser").
+- **`FUN_POWER_GAP`:** Strong KO/DPM with poor `fun_rate` ("frustrating meta pick"), or modest power with high `fun_rate` + high `pick_rate` ("beloved crowd pleaser").
+- **`ABSOLUTE_COLLAPSE`:** Category-level warning whenever the weakest item drops below raw `0.95×` (actively hurting combat output) OR median evolution/weapon raw composite lift drops below `1.05×`, ensuring dead `1.00×` items never hide behind a `< 1.00×` weakest anchor.
 
 ---
 

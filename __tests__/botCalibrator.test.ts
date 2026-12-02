@@ -5,7 +5,14 @@ import {
   renderCalibrationMarkdown,
 } from '@/adventure/balance/botCalibrator';
 import { getLevel } from '@/adventure/data/levels';
-import { BOTS, simulateRun, type BotProfile } from '@/adventure/engine/bot';
+import {
+  beltCognitiveLoadFactor,
+  boardCrowdFactor,
+  BOTS,
+  simulateRun,
+  type BotProfile,
+} from '@/adventure/engine/bot';
+import { getArmoryWeapon } from '@/adventure/data/armory';
 import { createMaxedSave } from '@/adventure/progress';
 
 const makeRecording = (intervalsMs: readonly number[], hintedIdx: number[] = []) => {
@@ -142,15 +149,26 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
     expect(res.profile.findTimeSigma).toBeLessThan(1.2);
     expect(res.profile.perfectParryWaitChance).toBeCloseTo(1 / 30, 2);
 
-    // Stratified EB cognitive load: rainbow-charm slowed down (>1), echo-stone sped up (<1), shrunk toward 1.00
+    // Stratified EB cognitive load: rainbow-charm slowed down (>1) & shrunk toward 1.00;
+    // echo-stone (<1 raw) is strictly clamped >= 1.00 so adding weapons NEVER speeds up the bot!
     const rc = res.cognitiveLoad.byWeapon.find(w => w.weaponId === 'rainbow-charm')!;
     const es = res.cognitiveLoad.byWeapon.find(w => w.weaponId === 'echo-stone')!;
     expect(rc.rawMult).toBeGreaterThan(1.05);
     expect(rc.shrunkMult).toBeGreaterThan(1.0);
     expect(rc.shrunkMult).toBeLessThan(rc.rawMult);
     expect(es.rawMult).toBeLessThan(0.95);
-    expect(es.shrunkMult).toBeLessThan(1.0);
-    expect(es.shrunkMult).toBeGreaterThan(es.rawMult);
+    expect(es.shrunkMult).toBe(1.0);
+    expect(es.applied).toBe(false);
+    // Every emitted weapon & role cognitive-load multiplier must be strictly >= 1.00
+    for (const v of Object.values(res.profile.cognitiveLoadByWeapon ?? {})) {
+      expect(v).toBeGreaterThanOrEqual(1.0);
+    }
+    for (const v of Object.values(res.profile.cognitiveLoadByRole ?? {})) {
+      expect(v).toBeGreaterThanOrEqual(1.0);
+    }
+    // Empty 4T/5T samples are explicitly detected and guarded
+    expect(res.empirical.missingHighTraits).toEqual([4, 5]);
+    expect(res.profile.highTraitSecondsPerAttribute).toBeGreaterThanOrEqual(1.55);
 
     // When includeDev: true, Playwright E2E bot signature is still dropped into droppedByE2eBot
     const withDev = calibrateBotFromPostHog(events, { includeDev: true });
@@ -222,5 +240,34 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
     const hSlow = simulateRun(level, save, slowHuman, 12345, undefined, { skipPicks: true });
     // Higher cognitive load produces fewer matches or longer elapsed fight
     expect(hFast1.state.matches >= hSlow.state.matches || hFast1.state.elapsedMs <= hSlow.state.elapsedMs).toBe(true);
+  });
+
+  it('enforces >= 1.00 belt cognitive load floor and >12-card board scan scaling in engine/bot.ts', () => {
+    const bp = getArmoryWeapon('blast-powder')!;
+    const fs = getArmoryWeapon('flint-spark')!;
+    const rc = getArmoryWeapon('rainbow-charm')!;
+    // Even if a profile passes < 1.0 multipliers, beltCognitiveLoadFactor never speeds up the bot (< 1.0)
+    const speedHackBot: BotProfile = {
+      ...BOTS.average,
+      cognitiveLoadByWeapon: { 'blast-powder': 0.75, 'flint-spark': 0.8 },
+      cognitiveLoadByRole: { damage: 0.7 },
+    };
+    expect(beltCognitiveLoadFactor([bp, fs], speedHackBot)).toBe(1.0);
+    // Genuine cognitive overhead (>1.0) still applies and caps cleanly at 1.45
+    const heavyBot: BotProfile = {
+      ...BOTS.average,
+      cognitiveLoadByWeapon: { 'blast-powder': 1.25, 'flint-spark': 1.25, 'rainbow-charm': 1.25 },
+    };
+    expect(beltCognitiveLoadFactor([rc], heavyBot)).toBeCloseTo(1.25, 3);
+    expect(beltCognitiveLoadFactor([bp, fs, rc], heavyBot)).toBeCloseTo(1.45, 3);
+
+    // Board-size scan scaling: 9/12 full boards stay 1.00x; 15/18/21 boards scale smoothly upward
+    expect(boardCrowdFactor(9, 9)).toBeCloseTo(1.0, 4);
+    expect(boardCrowdFactor(12, 12)).toBeCloseTo(1.0, 4);
+    expect(boardCrowdFactor(15, 15)).toBeCloseTo(Math.pow(15 / 12, 0.35), 4);
+    expect(boardCrowdFactor(18, 18)).toBeCloseTo(Math.pow(18 / 12, 0.35), 4);
+    expect(boardCrowdFactor(21, 21)).toBeCloseTo(Math.pow(21 / 12, 0.35), 4);
+    expect(boardCrowdFactor(18, 18)).toBeGreaterThan(boardCrowdFactor(15, 15));
+    expect(boardCrowdFactor(21, 21)).toBeGreaterThan(boardCrowdFactor(18, 18));
   });
 });

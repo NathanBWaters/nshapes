@@ -100,6 +100,15 @@ export const HUMAN_DROUGHT_GAP_THRESHOLDS = {
   fighterLogGap: 0.10,
 } as const;
 
+export const ABSOLUTE_COLLAPSE_THRESHOLDS = {
+  /** Any lift-based category whose weakest item drops below 0.95× raw actively hurts the player */
+  minRawFloor: 0.95,
+  /** Median evolution raw composite lift below 1.05× flags dead/collapsed evolutions */
+  evolutionMedianFloor: 1.05,
+  /** Median weapon raw composite lift below 1.05× flags collapsed weapon power */
+  weaponMedianFloor: 1.05,
+} as const;
+
 // ─── Categories, Lenses & Shared Live-Telemetry Contract ─────────────────────
 
 export type PowerCategory = 'weapons' | 'evolutions' | 'fighters';
@@ -144,9 +153,24 @@ export const CATEGORY_LENSES: Record<PowerCategory, readonly string[]> = {
  */
 export type LiveItemSignalLike = Omit<
   LiveItemSignal,
-  'category' | 'ridgeWinDelta' | 'logDpmDelta' | 'ridgeLogDpmDelta'
+  | 'category'
+  | 'koRate'
+  | 'expectedKoRate'
+  | 'adjustedKoDelta'
+  | 'ridgeKoDelta'
+  | 'clearRate'
+  | 'timeoutRate'
+  | 'ridgeWinDelta'
+  | 'logDpmDelta'
+  | 'ridgeLogDpmDelta'
 > & {
   category: string;
+  koRate?: number | null;
+  expectedKoRate?: number | null;
+  adjustedKoDelta?: number | null;
+  ridgeKoDelta?: number | null;
+  clearRate?: number | null;
+  timeoutRate?: number | null;
   ridgeWinDelta?: number | null;
   logDpmDelta?: number | null;
   ridgeLogDpmDelta?: number | null;
@@ -174,6 +198,7 @@ export type DivergenceKind =
   | 'BOT_FAVORED_TRAP'
   | 'FUN_POWER_GAP'
   | 'HUMAN_DROUGHT_GAP'
+  | 'ABSOLUTE_COLLAPSE'
   | 'STALE_DATA';
 
 export interface DivergenceAlert {
@@ -273,6 +298,9 @@ export interface PowerRankEntry {
   effectiveN: number;
   uniquePlayers: number;
   winRate: number | null;
+  koRate?: number | null;
+  clearRate?: number | null;
+  timeoutRate?: number | null;
   adjustedWinDelta: number | null;
   pickRate: number | null;
   funRate: number | null;
@@ -306,6 +334,14 @@ export interface CategoryRanking {
   maxRawSim: number;
   minRawBlended: number;
   maxRawBlended: number;
+  /** Un-normalized absolute raw floor (`min(P_i)` before dividing by `P_min`). */
+  rawMinIndex: number;
+  /** Un-normalized absolute raw median (`median(P_i)` before dividing by `P_min`). */
+  rawMedianIndex: number;
+  /** Un-normalized absolute raw P90 (`p90(P_i)` before dividing by `P_min`). */
+  rawP90Index: number;
+  /** Un-normalized absolute raw ceiling (`max(P_i)` before dividing by `P_min`). */
+  rawMaxIndex: number;
   medianMult: number;
   p90Mult: number;
   maxMult: number;
@@ -569,6 +605,7 @@ const buildCategoryRanking = (
 
   const minRawBlended = Math.min(...preliminary.map(p => p.rawBlended));
   const maxRawBlended = Math.max(...preliminary.map(p => p.rawBlended));
+  const observedLiveCount = preliminary.filter(p => p.fights > 0).length;
 
   // Precompute blended powerMults so FUN_POWER_GAP can inspect p25/p75
   const allPowerMults = preliminary.map(p => p.rawBlended / minRawBlended);
@@ -607,12 +644,23 @@ const buildCategoryRanking = (
       ciHigh = roundN(powerMult * Math.exp(1.96 * postSE), 4);
     }
 
-    // Divergence alerts
+    // Divergence alerts (require >= 2 observed peer items + non-zero directional live lift,
+    // and never emit BOT_BLIND_SLEEPER on 0%-KO timeout runs where liveLogLift === 0!)
     const alerts: DivergenceAlert[] = [];
     const simLogRel = Math.log(p.rawSim / gmSim);
-    if (p.sig && p.effectiveN >= divThresholds.minEffectiveN && Number.isFinite(p.sig.liveLogLift)) {
+    const effectiveKoRate = p.sig?.koRate ?? p.sig?.winRate ?? null;
+    if (
+      p.sig &&
+      observedLiveCount >= 2 &&
+      p.effectiveN >= divThresholds.minEffectiveN &&
+      Number.isFinite(p.sig.liveLogLift)
+    ) {
       const residualGap = p.liveLogLift - simLogRel;
-      if (residualGap >= divThresholds.logResidualGap) {
+      if (
+        residualGap >= divThresholds.logResidualGap &&
+        p.liveLogLift > 0.02 &&
+        (effectiveKoRate === null || effectiveKoRate > 0)
+      ) {
         const pctAhead = Math.round((Math.exp(residualGap) - 1) * 100);
         alerts.push({
           kind: 'BOT_BLIND_SLEEPER',
@@ -622,7 +670,7 @@ const buildCategoryRanking = (
           severity: 'warn',
           detail: `Live players outperform simulation by +${pctAhead}% vs peers (n=${p.fights}, n_eff=${p.effectiveN.toFixed(1)}, sim=${simMult.toFixed(2)}×, live=${liveMult?.toFixed(2) ?? '—'}×)`,
         });
-      } else if (residualGap <= -divThresholds.logResidualGap) {
+      } else if (residualGap <= -divThresholds.logResidualGap && p.liveLogLift < -0.02) {
         const pctBehind = Math.round((1 - Math.exp(residualGap)) * 100);
         alerts.push({
           kind: 'BOT_FAVORED_TRAP',
@@ -711,8 +759,11 @@ const buildCategoryRanking = (
       fights: p.fights,
       effectiveN: roundN(p.effectiveN, 2),
       uniquePlayers: p.sig?.uniquePlayers ?? 0,
-      winRate: p.sig?.winRate ?? null,
-      adjustedWinDelta: p.sig?.adjustedWinDelta ?? null,
+      winRate: p.sig?.koRate ?? p.sig?.winRate ?? null,
+      ...(p.sig?.koRate !== undefined ? { koRate: p.sig.koRate } : {}),
+      ...(p.sig?.clearRate !== undefined ? { clearRate: p.sig.clearRate } : {}),
+      ...(p.sig?.timeoutRate !== undefined ? { timeoutRate: p.sig.timeoutRate } : {}),
+      adjustedWinDelta: p.sig?.adjustedKoDelta ?? p.sig?.adjustedWinDelta ?? null,
       pickRate: p.sig?.pickRate ?? null,
       funRate: p.sig?.funRate ?? null,
       funCount: p.sig?.funCount ?? 0,
@@ -724,6 +775,7 @@ const buildCategoryRanking = (
   const weakest = entries[entries.length - 1];
   const strongest = entries[0];
   const mults = entries.map(e => e.powerMult);
+  const rawBlendedVals = preliminary.map(p => p.rawBlended);
 
   return {
     category,
@@ -737,6 +789,10 @@ const buildCategoryRanking = (
     maxRawSim: roundN(maxRawSim, 4),
     minRawBlended: roundN(minRawBlended, 4),
     maxRawBlended: roundN(maxRawBlended, 4),
+    rawMinIndex: roundN(minRawBlended, 4),
+    rawMedianIndex: roundN(quantile(rawBlendedVals, 0.5), 4),
+    rawP90Index: roundN(quantile(rawBlendedVals, 0.9), 4),
+    rawMaxIndex: roundN(maxRawBlended, 4),
     medianMult: roundN(quantile(mults, 0.5), 4),
     p90Mult: roundN(quantile(mults, 0.9), 4),
     maxMult: strongest?.powerMult ?? 1,
@@ -974,10 +1030,11 @@ const buildEvolutionItems = (
       sRule !== undefined
         ? Math.pow(clampPos(sRule), 0.7) * Math.pow(clampPos(e.ruleLift), 0.3)
         : clampPos(e.ruleLift);
+    const ratioVal = e.ratio > 0 ? clampPos(e.ratio) : 1;
     const cleanTotal =
       sTot !== undefined
-        ? Math.pow(clampPos(sTot), 0.7) * Math.pow(Math.max(1.01, e.ratio), 0.3)
-        : Math.max(1.01, e.ratio);
+        ? Math.pow(clampPos(sTot), 0.7) * Math.pow(ratioVal, 0.3)
+        : ratioVal;
     const weaponOutputLift = clampPos(e.weaponOutputLift);
 
     const composite =
@@ -1262,6 +1319,39 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
     }
   }
 
+  // Absolute power floor & median collapse guardrails (so dead 1.00× items never hide behind a <1.00× anchor!)
+  const meanCenteredLenses = new Set(['shapley', 'fullBuild']);
+  for (const cat of ['weapons', 'evolutions', 'fighters'] as const) {
+    const cr = categories[cat];
+    if (meanCenteredLenses.has(cr.lens)) continue;
+    if (cr.rawMinIndex < ABSOLUTE_COLLAPSE_THRESHOLDS.minRawFloor) {
+      alerts.push({
+        kind: 'ABSOLUTE_COLLAPSE',
+        category: cat,
+        itemId: cr.weakestId,
+        itemName: cr.weakestName,
+        severity: 'warn',
+        detail: `Weakest ${cat.slice(0, -1)} (${cr.weakestName}) dropped to raw ×${cr.rawMinIndex.toFixed(2)} (< ${ABSOLUTE_COLLAPSE_THRESHOLDS.minRawFloor.toFixed(2)}× — actively hurts output and inflates 1.00×-anchored peers; raw median ×${cr.rawMedianIndex.toFixed(2)}).`,
+      });
+    }
+    if (cat === 'evolutions' && cr.rawMedianIndex < ABSOLUTE_COLLAPSE_THRESHOLDS.evolutionMedianFloor) {
+      alerts.push({
+        kind: 'ABSOLUTE_COLLAPSE',
+        category: 'evolutions',
+        severity: 'warn',
+        detail: `Median evolution raw lift collapsed to ×${cr.rawMedianIndex.toFixed(2)} (< ${ABSOLUTE_COLLAPSE_THRESHOLDS.evolutionMedianFloor.toFixed(2)}× floor; raw floor ×${cr.rawMinIndex.toFixed(2)}, anchored median ${cr.medianMult.toFixed(2)}×).`,
+      });
+    }
+    if (cat === 'weapons' && cr.rawMedianIndex < ABSOLUTE_COLLAPSE_THRESHOLDS.weaponMedianFloor) {
+      alerts.push({
+        kind: 'ABSOLUTE_COLLAPSE',
+        category: 'weapons',
+        severity: 'warn',
+        detail: `Median weapon raw lift collapsed to ×${cr.rawMedianIndex.toFixed(2)} (< ${ABSOLUTE_COLLAPSE_THRESHOLDS.weaponMedianFloor.toFixed(2)}× floor; raw floor ×${cr.rawMinIndex.toFixed(2)}, anchored median ${cr.medianMult.toFixed(2)}×).`,
+      });
+    }
+  }
+
   for (const cat of Object.values(categories)) {
     for (const entry of cat.entries) {
       for (const a of entry.alerts) alerts.push(a);
@@ -1493,8 +1583,8 @@ export const renderPowerRankMarkdown = (
 
   // Executive Summary
   out.push('## Executive Summary', '');
-  row(['Category', 'Items', 'Active Lens', 'Weakest (`1.00×`)', 'Median', 'P90', 'Strongest', 'Added-Power Span']);
-  row(['---', '---', '---', '---', '---', '---', '---', '---']);
+  row(['Category', 'Items', 'Active Lens', 'Weakest (`1.00×`)', 'Raw Floor', 'Median', 'Raw Median', 'P90', 'Strongest', 'Added-Power Span']);
+  row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---']);
   for (const c of cats) {
     const cr = report.categories[c];
     row([
@@ -1502,7 +1592,9 @@ export const renderPowerRankMarkdown = (
       cr.count,
       `\`${cr.lens}\``,
       `${cr.weakestName} (\`1.00×\`)`,
+      `×${cr.rawMinIndex.toFixed(2)}`,
       fx(cr.medianMult),
+      `×${cr.rawMedianIndex.toFixed(2)}`,
       fx(cr.p90Mult),
       `${cr.strongestName} (**${fx(cr.maxMult)}**)`,
       cr.maxAddedMult !== null ? `1.00× – ${fx(cr.maxAddedMult)}` : '—',
@@ -1592,7 +1684,7 @@ export const renderPowerRankMarkdown = (
       : cr.entries;
     const { shown } = sliceEntries(filtered, opts.top, opts.bottom);
 
-    out.push(`## Weapons (${filtered.length}${opts.role ? ` in role \`${opts.role}\`` : ''} · Lens: \`${cr.lens}\`)`, '');
+    out.push(`## Weapons (${filtered.length}${opts.role ? ` in role \`${opts.role}\`` : ''} · Lens: \`${cr.lens}\` · raw floor ×${cr.rawMinIndex.toFixed(2)}, raw median ×${cr.rawMedianIndex.toFixed(2)})`, '');
     out.push(
       `Composite index \`W8\` = \`inBuild^0.55 · soloLate3T^0.15 · pressure^0.15 · campaign^0.05 · shapley^0.10\` (partner-safe for \`understudy\` & \`encore-mask\`). Weakest = **${cr.weakestName} (\`1.00×\`)**, Strongest = **${cr.strongestName} (${fx(cr.maxMult)})**.`,
       ''
@@ -1635,7 +1727,7 @@ export const renderPowerRankMarkdown = (
   if (cats.includes('evolutions')) {
     const cr = report.categories.evolutions;
     const slotLabels = ['A', 'B', 'C'] as const;
-    out.push(`## Evolutions (${cr.count} · Lens: \`${cr.lens}\`)`, '');
+    out.push(`## Evolutions (${cr.count} · Lens: \`${cr.lens}\` · raw floor ×${cr.rawMinIndex.toFixed(2)}, raw median ×${cr.rawMedianIndex.toFixed(2)})`, '');
     out.push(
       `Default lens \`composite\` (\`E7\`) measures **Pure Evolution Upgrade Power** = \`cleanTotal^0.55 · ruleLift^0.45\` across all 64 Armory weapons × 3 timed evolutions (median chassis lift \`×${report.medianChassisLift.toFixed(3)}\`). **Build-Around (\`E8\`)** adds 25% weight on total evolved-weapon combat output (\`weaponOutputLift\`).`,
       ''
@@ -1709,7 +1801,7 @@ export const renderPowerRankMarkdown = (
   if (cats.includes('fighters')) {
     const cr = report.categories.fighters;
     const { shown } = sliceEntries(cr.entries, opts.top, opts.bottom);
-    out.push(`## Fighters (${cr.count} · Lens: \`${cr.lens}\`)`, '');
+    out.push(`## Fighters (${cr.count} · Lens: \`${cr.lens}\` · raw floor ×${cr.rawMinIndex.toFixed(2)}, raw median ×${cr.rawMedianIndex.toFixed(2)})`, '');
     out.push(
       `Composite index \`F7\` = \`fullBuildShapley^0.30 · withWeapons90^0.25 · (pressure160 · (0.65 + 0.35·surv))^0.25 · dummy160^0.20\`. Weakest = **${cr.weakestName} (\`1.00×\`)**, Strongest = **${cr.strongestName} (${fx(cr.maxMult)})**.`,
       ''
@@ -1776,8 +1868,8 @@ export const renderPowerRankCompact = (
   lines.push(
     `${soloBanner}NShapes Power Rankings (era=${report.currentEraId ?? 'n/a'}, minVer=${report.currentEraMinVersion ?? 'n/a'}, simVer=${report.simAnalyticsVersion || 'n/a'}, live=${report.hasLiveData ? 'blended' : 'sim-only'}, k=${report.priorK}${report.hasGauntletData ? ', gauntlet=on' : ''})`
   );
-  for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA')) {
-    lines.push(`WARN [STALE_DATA] ${a.detail}`);
+  for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA' || x.kind === 'ABSOLUTE_COLLAPSE')) {
+    lines.push(`WARN [${a.kind}] ${a.detail}`);
   }
   for (const c of cats) {
     const cr = report.categories[c];
@@ -1786,7 +1878,9 @@ export const renderPowerRankCompact = (
         ? cr.entries.filter(e => e.meta.kind === 'weapons' && e.meta.role === opts.role)
         : cr.entries;
     const idWidth = c === 'evolutions' ? 36 : 24;
-    lines.push(`\n[${c.toUpperCase()} | lens=${cr.lens} | n=${pool.length} | span 1.00x .. ${cr.maxMult.toFixed(2)}x]`);
+    lines.push(
+      `\n[${c.toUpperCase()} | lens=${cr.lens} | n=${pool.length} | span 1.00x .. ${cr.maxMult.toFixed(2)}x | raw floor ×${cr.rawMinIndex.toFixed(2)} med ×${cr.rawMedianIndex.toFixed(2)}]`
+    );
     const head = pool.slice(0, Math.min(topN, pool.length));
     for (const e of head) {
       const add = e.addedMult !== null ? ` (added ${e.addedMult.toFixed(2)}x)` : '';

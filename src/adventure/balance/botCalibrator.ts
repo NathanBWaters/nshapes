@@ -146,6 +146,8 @@ export interface CalibrationResult {
     allClean: CohortSummaryStats;
     timed: CohortSummaryStats | null;
     byTraitCount: TraitBucketStats[];
+    /** High trait counts (`4`, `5`) with `< 3` empirical fights — guarded via conservative `highTraitSecondsPerAttribute`. */
+    missingHighTraits: number[];
     unforgivenMistakeRate: number;
     totalSlipRate: number;
     nearMissRate: number;
@@ -385,6 +387,8 @@ export const extractRecordingFindTimes = (rawRecording: unknown): ExtractedRecor
 
 interface NormalizedCalibrationFight {
   fightId: string;
+  /** Internal-only player key for within-player cognitive-load centering; NEVER serialized. */
+  playerKey: string;
   mode: 'adventure' | 'spire' | 'classic' | 'free_play';
   levelId: string;
   traits: number;
@@ -589,7 +593,7 @@ export const calibrateBotFromPostHog = (
   };
 
   // 1. Deduplicate by fight_id (preferring rows with recording attached)
-  const byFightId = new Map<string, Record<string, unknown>>();
+  const byFightId = new Map<string, { props: Record<string, unknown>; playerKey: string }>();
   let anonIdx = 0;
   for (const raw of rawEvents) {
     if (!raw || typeof raw !== 'object') continue;
@@ -602,19 +606,20 @@ export const calibrateBotFromPostHog = (
       raw.properties && typeof raw.properties === 'object' && !Array.isArray(raw.properties)
         ? (raw.properties as Record<string, unknown>)
         : raw;
+    const playerKey = asStr(raw.distinct_id) ?? asStr(props.distinct_id) ?? 'anon';
     const fightId = asStr(props.fight_id) ?? `anon-${++anonIdx}`;
     const prev = byFightId.get(fightId);
     if (prev) {
       audit.deduped += 1;
-      if (!prev.recording && props.recording) byFightId.set(fightId, props);
+      if (!prev.props.recording && props.recording) byFightId.set(fightId, { props, playerKey });
     } else {
-      byFightId.set(fightId, props);
+      byFightId.set(fightId, { props, playerKey });
     }
   }
 
   // 2. Hygiene filtering (strictly era-independent human behavioral filter)
   const keptFights: NormalizedCalibrationFight[] = [];
-  for (const [fightId, p] of byFightId.entries()) {
+  for (const [fightId, { props: p, playerKey }] of byFightId.entries()) {
     const env = (asStr(p.env) ?? 'prod').toLowerCase();
     if (!includeDev && env !== 'prod') {
       audit.droppedByEnv += 1;
@@ -683,6 +688,7 @@ export const calibrateBotFromPostHog = (
 
     keptFights.push({
       fightId,
+      playerKey,
       mode,
       levelId,
       traits,
@@ -796,6 +802,11 @@ export const calibrateBotFromPostHog = (
     regressionMethod = 'floor-anchor';
   }
 
+  // Guard against empty 4T/5T calibration samples (never extrapolate 2T/3T slopes blindly onto 4T/5T boards)
+  const missingHighTraits = [4, 5].filter(t => (byTraitsMap.get(t)?.fights.length ?? 0) < 3);
+  const highTraitSecondsPerAttribute =
+    missingHighTraits.length > 0 ? roundN(Math.max(secondsPerAttribute * 1.35, 1.55), 3) : undefined;
+
   // 4. Fit Lognormal findTimeSigma: exact within-trait-bucket residuals from recordings, else order statistic
   const paceRecordingLogResiduals: number[] = [];
   const traitLogMeans = new Map<number, number>();
@@ -867,18 +878,21 @@ export const calibrateBotFromPostHog = (
   // Boldness conservatively scaled to slip rate
   const boldness = keptFights.length > 0 ? clamp(totalSlipRate * 3.0, 0.12, 0.35) : 0.2;
 
-  // Parries across all fights that tracked parries
+  // Parries across all fights that tracked parries (require >= 15 parries before trusting empirical wait share)
   const totalParries = keptFights.reduce((s, f) => s + f.parries, 0);
   const totalPerfectParries = keptFights.reduce((s, f) => s + f.perfectParries, 0);
   const perfectParryShare = totalParries > 0 ? totalPerfectParries / totalParries : null;
   const perfectParryWaitChance =
-    totalParries >= 5 && perfectParryShare !== null ? clamp(perfectParryShare, 0.02, 0.45) : 0.08;
+    totalParries >= 15 && perfectParryShare !== null ? clamp(perfectParryShare, 0.02, 0.35) : 0.05;
 
   // 6. Stratified Empirical-Bayes Cognitive Load by Weapon & Role (`mode x traitBucket`, prior m = 10)
+  // Uses within-player stratum centering when a player has >= 5 fights in that stratum so experienced
+  // sessions equipping late-game weapons never confound cognitive load below 1.00x.
   const fightFindMs = new Map<string, number>();
   const fightMistakeRate = new Map<string, number>();
   const fightDroughtRatio = new Map<string, number>();
   const stratumLogFinds = new Map<string, number[]>();
+  const playerStratumLogFinds = new Map<string, number[]>();
   const stratumMistakes = new Map<string, number[]>();
 
   for (const f of keptFights) {
@@ -891,9 +905,14 @@ export const calibrateBotFromPostHog = (
       fightDroughtRatio.set(f.fightId, f.maxDroughtMs / medMs);
     }
     const key = `${f.mode}:${f.traits}T`;
+    const logMed = Math.log(medMs);
     const lf = stratumLogFinds.get(key) ?? [];
-    lf.push(Math.log(medMs));
+    lf.push(logMed);
     stratumLogFinds.set(key, lf);
+    const pKey = `${f.playerKey}|${key}`;
+    const plf = playerStratumLogFinds.get(pKey) ?? [];
+    plf.push(logMed);
+    playerStratumLogFinds.set(pKey, plf);
     const sm = stratumMistakes.get(key) ?? [];
     sm.push(misRate);
     stratumMistakes.set(key, sm);
@@ -901,6 +920,10 @@ export const calibrateBotFromPostHog = (
 
   const stratumBaseLogFind = new Map<string, number>();
   for (const [k, vals] of stratumLogFinds.entries()) stratumBaseLogFind.set(k, mean(vals));
+  const playerStratumBaseLogFind = new Map<string, number>();
+  for (const [k, vals] of playerStratumLogFinds.entries()) {
+    if (vals.length >= 5) playerStratumBaseLogFind.set(k, mean(vals));
+  }
   const stratumBaseMistake = new Map<string, number>();
   for (const [k, vals] of stratumMistakes.entries()) stratumBaseMistake.set(k, mean(vals));
 
@@ -918,7 +941,8 @@ export const calibrateBotFromPostHog = (
     const medMs = fightFindMs.get(f.fightId);
     if (medMs === undefined) continue;
     const key = `${f.mode}:${f.traits}T`;
-    const baseLog = stratumBaseLogFind.get(key);
+    const pKey = `${f.playerKey}|${key}`;
+    const baseLog = playerStratumBaseLogFind.get(pKey) ?? stratumBaseLogFind.get(key);
     if (baseLog === undefined) continue;
     const logRatio = Math.log(medMs) - baseLog;
     const misDelta = (fightMistakeRate.get(f.fightId) ?? 0) - (stratumBaseMistake.get(key) ?? 0);
@@ -954,8 +978,9 @@ export const calibrateBotFromPostHog = (
     const rawLog = mean(acc.logRatios);
     const rawMult = Math.exp(rawLog);
     const shrinkWeight = acc.fights / (acc.fights + priorM);
-    const shrunkMult = clamp(Math.exp(shrinkWeight * rawLog), 0.75, 1.35);
-    const applied = acc.fights >= minWeaponFights && Math.abs(shrunkMult - 1) >= 0.01;
+    // Floor strictly at 1.00: weapons can add cognitive overhead (>1.0) or be neutral (1.0), never speed up the bot
+    const shrunkMult = clamp(Math.exp(shrinkWeight * rawLog), 1.0, 1.35);
+    const applied = acc.fights >= minWeaponFights && shrunkMult >= 1.01;
     if (applied) {
       cognitiveLoadByWeapon[weaponId] = roundN(shrunkMult, 3);
     }
@@ -981,8 +1006,9 @@ export const calibrateBotFromPostHog = (
     const rawLog = mean(acc.logRatios);
     const rawMult = Math.exp(rawLog);
     const shrinkWeight = acc.fights / (acc.fights + priorM);
-    const shrunkMult = clamp(Math.exp(shrinkWeight * rawLog), 0.75, 1.35);
-    if (acc.fights >= minWeaponFights && Math.abs(shrunkMult - 1) >= 0.005) {
+    // Floor strictly at 1.00: roles never speed up the bot
+    const shrunkMult = clamp(Math.exp(shrinkWeight * rawLog), 1.0, 1.35);
+    if (acc.fights >= minWeaponFights && shrunkMult >= 1.005) {
       cognitiveLoadByRole[roleDef.id] = roundN(shrunkMult, 3);
     }
     byRole.push({
@@ -1001,6 +1027,7 @@ export const calibrateBotFromPostHog = (
     name: 'calibrated_human',
     secondsPerAttribute: roundN(secondsPerAttribute, 3),
     baseReactionSec: roundN(baseReactionSec, 3),
+    ...(highTraitSecondsPerAttribute !== undefined ? { highTraitSecondsPerAttribute } : {}),
     findTimeSigma: roundN(findTimeSigma, 3),
     maxPaceMultiplier: 5.0,
     mistakeRate: roundN(clamp(totalSlipRate, 0.015, 0.25), 4),
@@ -1009,6 +1036,8 @@ export const calibrateBotFromPostHog = (
     nearMissRate: roundN(nearMissRate, 3),
     boldness: roundN(boldness, 3),
     perfectParryWaitChance: roundN(perfectParryWaitChance, 3),
+    searchCare: 0.35,
+    parryFocus: 0.7,
     ...(Object.keys(cognitiveLoadByWeapon).length > 0 ? { cognitiveLoadByWeapon } : {}),
     ...(Object.keys(cognitiveLoadByRole).length > 0 ? { cognitiveLoadByRole } : {}),
   };
@@ -1034,6 +1063,7 @@ export const calibrateBotFromPostHog = (
       allClean: allCleanSummary,
       timed: timedSummary,
       byTraitCount,
+      missingHighTraits,
       unforgivenMistakeRate: roundN(unforgivenMistakeRate, 4),
       totalSlipRate: roundN(totalSlipRate, 4),
       nearMissRate: roundN(nearMissRate, 3),
@@ -1069,10 +1099,10 @@ export const renderCalibrationMarkdown = (res: CalibrationResult): string => {
       `(dropped: ${a.droppedByEnv} dev-env, ${a.droppedByE2eBot} E2E-bot, ${a.droppedByTutorial} tutorial-1-1, ` +
       `${a.droppedByShort} short, ${a.droppedByCoached} coached, ${a.droppedByPractice} practice, ${a.droppedByBug} bug; ` +
       `${a.deduped} deduped; ${a.recordingsParsed} recordings parsed, ${a.unhintedSetsExtracted} unhinted Sets, ${a.afkGapsTrimmed} >30s AFK gaps trimmed)`,
-    `- **Fit Methods:** think-time=\`${e.regressionMethod}\` (\`${p.baseReactionSec ?? 0}s + ${p.secondsPerAttribute}s × traits\`), ` +
+    `- **Fit Methods:** think-time=\`${e.regressionMethod}\` (\`${p.baseReactionSec ?? 0}s + ${p.secondsPerAttribute}s × traits\`${p.highTraitSecondsPerAttribute ? `, 4T/5T guard \`+${p.highTraitSecondsPerAttribute}s/extra-trait\` for missing ${e.missingHighTraits.map(t => `${t}T`).join('/')} samples` : ''}), ` +
       `volatility=\`${e.sigmaMethod}\` (\`σ = ${p.findTimeSigma ?? 0}\`), ` +
       `slipRate=\`${(e.totalSlipRate * 100).toFixed(1)}%\` (unforgiven \`${(e.unforgivenMistakeRate * 100).toFixed(1)}%\`, nearMiss \`${Math.round(e.nearMissRate * 100)}%\`), ` +
-      `perfectParryWait=\`${Math.round((p.perfectParryWaitChance ?? 0) * 100)}%\` (${e.perfectParries}/${e.parries} parries)`,
+      `perfectParryWait=\`${Math.round((p.perfectParryWaitChance ?? 0) * 100)}%\` (${e.perfectParries}/${e.parries} parries), cognitiveLoad floor \`>= 1.00×\``,
     ''
   );
 

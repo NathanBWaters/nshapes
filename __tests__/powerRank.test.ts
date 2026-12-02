@@ -716,4 +716,112 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(md).toContain('Bot-vs-Human Gauntlet Delta Highlights');
     expect(md).toContain('Gauntlet (Hum)');
   });
+
+  it('surfaces Raw Floor & Raw Median alongside 1.00x multipliers and emits ABSOLUTE_COLLAPSE warnings when raw lift collapses', () => {
+    const collapsedEvos = WEAPON_EVOLUTIONS.slice(0, 9).map((e, i) => ({
+      id: e.id,
+      name: e.name,
+      weaponId: e.weaponId,
+      variantIndex: e.slotIndex,
+      conditionType: e.condition.kind,
+      // Weakest hurts player (0.70x), median is dead (1.00x) -> anchored 1.00x median looks like 1.43x!
+      ratio: i === 0 ? 0.7 : 1.0 + (i % 3) * 0.01,
+      dead: 0,
+      swing: 0.1,
+      events: 10,
+      survival: 1,
+      ruleLift: i === 0 ? 0.7 : 1.0,
+      ruleFirings: 3,
+      deadRules: [],
+      baseDamageShare: 0.7,
+      triggersPerFight: 1.5,
+      weaponOutputLift: 1.2,
+      withinWeaponRank: ((i % 3) + 1) as 1 | 2 | 3,
+    }));
+    const collapsedSnap: Snapshot = Object.fromEntries([
+      ...Object.entries(SNAPSHOT).filter(([k]) => k.startsWith('weapon:')),
+      ...collapsedEvos.flatMap(e => [
+        [`evo:${e.id}`, e.ratio],
+        [`evo:${e.id}:ruleLift`, e.ruleLift],
+      ]),
+    ]);
+    const collapsedAtlas: FullBalanceAtlasData = {
+      ...ANALYTICS,
+      version: CURRENT_BALANCE_ERA.minVersion,
+      pairSuite: { ...ANALYTICS.pairSuite, evolutions: collapsedEvos },
+    };
+
+    const collapsedReport = computePowerRankings({ snapshot: collapsedSnap, analytics: collapsedAtlas });
+    const evoCat = collapsedReport.categories.evolutions;
+    expect(evoCat.rawMinIndex).toBeLessThan(0.95);
+    expect(evoCat.rawMedianIndex).toBeLessThan(1.05);
+    expect(evoCat.rawP90Index).toBeGreaterThanOrEqual(evoCat.rawMedianIndex);
+    expect(evoCat.rawMaxIndex).toBeGreaterThanOrEqual(evoCat.rawP90Index);
+
+    const collapseAlerts = collapsedReport.alerts.filter(
+      a => a.kind === 'ABSOLUTE_COLLAPSE' && a.category === 'evolutions'
+    );
+    expect(collapseAlerts.length).toBeGreaterThanOrEqual(2); // both floor < 0.95 AND median < 1.05!
+    expect(collapseAlerts.every(a => a.severity === 'warn')).toBe(true);
+
+    const md = renderPowerRankMarkdown(collapsedReport);
+    expect(md).toContain('Raw Floor');
+    expect(md).toContain('Raw Median');
+    expect(md).toContain('ABSOLUTE_COLLAPSE');
+    const compact = renderPowerRankCompact(collapsedReport, { top: 3, bottom: 2 });
+    expect(compact).toContain('WARN [ABSOLUTE_COLLAPSE]');
+    expect(compact).toContain('raw floor ×');
+
+    // Healthy evolutions (all >= 1.15x raw) must emit ZERO evolution ABSOLUTE_COLLAPSE alerts
+    const healthyEvos = collapsedEvos.map((e, i) => ({ ...e, ratio: 1.18 + i * 0.04, ruleLift: 1.12 + i * 0.03 }));
+    const healthySnap: Snapshot = Object.fromEntries([
+      ...Object.entries(SNAPSHOT).filter(([k]) => k.startsWith('weapon:')),
+      ...healthyEvos.flatMap(e => [
+        [`evo:${e.id}`, e.ratio],
+        [`evo:${e.id}:ruleLift`, e.ruleLift],
+      ]),
+    ]);
+    const healthyReport = computePowerRankings({
+      snapshot: healthySnap,
+      analytics: { ...collapsedAtlas, pairSuite: { ...collapsedAtlas.pairSuite, evolutions: healthyEvos } },
+    });
+    expect(healthyReport.categories.evolutions.rawMinIndex).toBeGreaterThanOrEqual(1.1);
+    expect(healthyReport.categories.evolutions.rawMedianIndex).toBeGreaterThanOrEqual(1.2);
+    expect(
+      healthyReport.alerts.filter(a => a.kind === 'ABSOLUTE_COLLAPSE' && a.category === 'evolutions')
+    ).toEqual([]);
+  });
+
+  it('never triggers false BOT_BLIND_SLEEPER alerts on 5 consecutive 1★ timeout ("survived") runs in solo-tester mode', () => {
+    const curVer = BALANCE_ERA_MANIFEST.currentAppVersion;
+    const timeoutEvents = Array.from({ length: 5 }, (_, i) => ({
+      event: 'fight_ended',
+      distinct_id: 'solo-player',
+      timestamp: `2026-12-01T12:0${i}:00Z`,
+      properties: {
+        fight_id: `to-e24-${i}`,
+        app_version: curVer,
+        env: 'prod',
+        mode: 'adventure',
+        level_id: i < 3 ? '3-2' : '3-3',
+        world: 3,
+        fighter: 'Orange Tabby',
+        outcome: 'survived',
+        sets: 15,
+        duration_ms: 105_000,
+        dpm: 450,
+        weapons: ['mending-charm', 'blast-powder', 'flint-spark'],
+      },
+    }));
+    const sig = analyzePostHogForBalance(timeoutEvents, { mode: 'adventure', soloTester: true });
+    expect(sig.weapons['mending-charm'].koRate).toBe(0);
+    expect(sig.weapons['mending-charm'].timeoutRate).toBe(1);
+    const report = computePowerRankings({
+      snapshot: SNAPSHOT,
+      analytics: ANALYTICS,
+      posthog: sig,
+      soloTester: true,
+    });
+    expect(report.alerts.filter(a => a.kind === 'BOT_BLIND_SLEEPER')).toEqual([]);
+  });
 });

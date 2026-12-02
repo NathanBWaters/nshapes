@@ -597,6 +597,86 @@ describe('posthogRules filtering, hygiene & audit ledger', () => {
     expect(ridgeSig.weapons['chrono-shard'].winRate).toBe(1);
     expect(ridgeSig.weapons['chrono-shard'].ridgeWinDelta!).toBeGreaterThan(0.15);
   });
+
+  it('splits outcome="won" (koRate) from outcome="survived" (1★ timeoutRate) so 1★ timeouts NEVER inflate live lift or trigger false BOT_BLIND_SLEEPER', () => {
+    // 1. 5 consecutive 1★ timeouts (exact E24 PostHog bug scenario): koRate=0, clearRate=1, timeoutRate=1, adjustedKoDelta=0
+    const timeoutEvents = Array.from({ length: 5 }, (_, i) =>
+      makeEvent(
+        {
+          fight_id: `to-${i}`,
+          level_id: '3-2',
+          world: 3,
+          outcome: 'survived',
+          dpm: 500,
+          weapons: ['blast-powder', 'flint-spark'],
+        },
+        { distinct_id: 'solo-user' }
+      )
+    );
+    const toSig = analyzePostHogForBalance(timeoutEvents, { mode: 'adventure', soloTester: true });
+    const bp = toSig.weapons['blast-powder'];
+    expect(bp.fights).toBe(5);
+    expect(bp.koRate).toBe(0);
+    expect(bp.winRate).toBe(0);
+    expect(bp.clearRate).toBe(1);
+    expect(bp.timeoutRate).toBe(1);
+    expect(bp.adjustedKoDelta).toBe(0);
+    expect(bp.adjustedWinDelta).toBe(0);
+    expect(bp.liveLogLift).toBeCloseTo(0, 3);
+
+    // 2. Mixed won / survived / lost fights: only 'won' counts as KO; 'survived' drags KO delta below peers who actually KO!
+    const mixed: Record<string, unknown>[] = [];
+    for (let i = 0; i < 12; i++) {
+      // Carry weapon gets real 2★+ KOs ('won')
+      mixed.push(
+        makeEvent(
+          {
+            fight_id: `mix-ko-${i}`,
+            level_id: '3-3',
+            world: 3,
+            outcome: 'won',
+            dpm: 900,
+            weapons: ['blast-powder'],
+          },
+          { distinct_id: `p-${i % 6}` }
+        )
+      );
+      // Timeout weapon only survives to 1★ timeout ('survived') — must NOT score like a KO win!
+      mixed.push(
+        makeEvent(
+          {
+            fight_id: `mix-surv-${i}`,
+            level_id: '3-3',
+            world: 3,
+            outcome: 'survived',
+            dpm: 450,
+            weapons: ['mending-charm'],
+          },
+          { distinct_id: `p-${(i + 3) % 6}` }
+        )
+      );
+    }
+    const mixSig = analyzePostHogForBalance(mixed, { mode: 'adventure' });
+    expect(mixSig.weapons['blast-powder'].koRate).toBe(1);
+    expect(mixSig.weapons['blast-powder'].timeoutRate).toBe(0);
+    expect(mixSig.weapons['blast-powder'].adjustedKoDelta!).toBeGreaterThan(0.4);
+    expect(mixSig.weapons['mending-charm'].koRate).toBe(0);
+    expect(mixSig.weapons['mending-charm'].clearRate).toBe(1);
+    expect(mixSig.weapons['mending-charm'].timeoutRate).toBe(1);
+    expect(mixSig.weapons['mending-charm'].adjustedKoDelta!).toBeLessThan(-0.4);
+    expect(mixSig.weapons['mending-charm'].liveLogLift).toBeLessThan(0);
+
+    // 3. Balance dashboard HogQL tiles separate ko_pct (outcome = 'won') from timeout_1star_pct (outcome = 'survived')
+    const balanceDash = POSTHOG_DASHBOARDS.find(d => d.id === 'nshapes-meta-balance')!;
+    for (const tileId of ['balance-weapon-simpson', 'balance-fighter-parity', 'balance-evolutions']) {
+      const tile = balanceDash.tiles.find(t => t.id === tileId)!;
+      expect(tile.hogql).toContain("properties.outcome = 'won'");
+      expect(tile.hogql).toContain("properties.outcome = 'survived'");
+      expect(tile.hogql).toContain('timeout_1star_pct');
+      expect(tile.hogql).toContain('adj_ko_delta_pct');
+      expect(tile.hogql).not.toContain('lvl_win_rate');
+    }
+  });
 });
 
 describe('dashboardEngine parser & filter upgrades', () => {

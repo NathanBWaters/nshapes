@@ -129,13 +129,15 @@ export const POSTHOG_DASHBOARDS: PostHogDashboardSpec[] = [
         'exec-daily-pulse',
         'Daily Active Players, Fights & Fun Rate (30d)',
         'overview',
-        'Top-line prod DAU, fight_ended count, decided win rate, abandon rate, and thumbs-up enjoyment rate.',
+        'Top-line prod DAU, fight_ended count, decided KO win rate (2★+), 1★ timeout survival rate, clear rate, abandon rate, and thumbs-up enjoyment rate.',
         `
 SELECT
   toDate(timestamp) AS day,
   uniqExact(distinct_id) AS dau,
   count() AS fights,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS win_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS clear_pct,
   round(countIf(properties.outcome = 'left') / count() * 100, 1) AS abandon_pct,
   round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct
 FROM events
@@ -234,16 +236,19 @@ ORDER BY sessions DESC`
         'funnel-level-progression',
         `Adventure Campaign Progression Funnel (v${ADVENTURE_MIN_VERSION}+)`,
         'funnel',
-        `Prod players reached vs cleared, win rate, abandon rate, and enjoyment per campaign level since ${CURRENT_BALANCE_ERA_ID} (v${ADVENTURE_MIN_VERSION}+).`,
+        `Prod players reached vs cleared vs KO, 2★+ KO rate, 1★ timeout rate, abandon rate, and enjoyment per campaign level since ${CURRENT_BALANCE_ERA_ID} (v${ADVENTURE_MIN_VERSION}+).`,
         `
 SELECT
   toIntOrZero(toString(properties.level_order)) AS level_order,
   toString(properties.level_id) AS level_id,
   any(toString(properties.level_name)) AS level_name,
   uniqExact(distinct_id) AS players_reached,
+  uniqExactIf(distinct_id, properties.outcome = 'won') AS players_ko,
   uniqExactIf(distinct_id, properties.outcome IN ('won', 'survived')) AS players_cleared,
   count() AS attempts,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS win_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS clear_pct,
   round(countIf(properties.outcome = 'left') / count() * 100, 1) AS abandon_pct,
   round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct
 FROM events
@@ -281,7 +286,9 @@ ORDER BY abandons DESC, losses DESC`
 SELECT
   least(toIntOrZero(toString(properties.attempt)), 5) AS attempt_bucket,
   count() AS fights,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS win_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS clear_pct,
   round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct
 FROM events
 WHERE ${ADV_FUNNEL_WHERE}
@@ -316,14 +323,14 @@ ORDER BY world ASC`
     tiles: [
       hogqlTile(
         'balance-weapon-simpson',
-        `Weapon Balance · Level-Adjusted Win Delta & Fun (v${WEAPONS_MIN_VERSION}+)`,
+        `Weapon Balance · Level-Adjusted KO Delta & 1★ Timeout Rate (v${WEAPONS_MIN_VERSION}+)`,
         'balance',
-        `Adventure prod balance (v${WEAPONS_MIN_VERSION}+, >=3 sets, >=10s, non-practice, non-tutorial, <=50% coached) controlling for each level’s baseline win rate.`,
+        `Adventure prod balance (v${WEAPONS_MIN_VERSION}+, >=3 sets, >=10s, non-practice, non-tutorial, <=50% coached) controlling for each level’s baseline 2★+ KO rate (separate from 1★ timeouts).`,
         `
 WITH level_baselines AS (
   SELECT
     toString(properties.level_id) AS lvl,
-    countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) AS lvl_win_rate,
+    countIf(properties.outcome = 'won') / nullIf(count(), 0) AS lvl_ko_rate,
     avgIf(${SAFE_LOG_DPM}, toFloat64OrZero(toString(properties.dpm)) > 0) AS lvl_log_dpm
   FROM events
   WHERE ${ADV_WEAPON_BALANCE_WHERE}
@@ -333,8 +340,10 @@ SELECT
   trim(BOTH '"' FROM raw_weapon_id) AS weapon_id,
   count() AS fights_held,
   uniqExact(distinct_id) AS players,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_win_pct,
-  round(avg(if(properties.outcome IN ('won', 'survived'), 1.0, 0.0) - lb.lvl_win_rate) * 100, 1) AS adj_win_delta_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(count(), 0) * 100, 1) AS raw_ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(count(), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_clear_pct,
+  round(avg(if(properties.outcome = 'won', 1.0, 0.0) - lb.lvl_ko_rate) * 100, 1) AS adj_ko_delta_pct,
   round(avgIf(${SAFE_LOG_DPM} - lb.lvl_log_dpm, toFloat64OrZero(toString(properties.dpm)) > 0), 3) AS adj_log_dpm_delta,
   round(avg(toFloat64OrZero(toString(properties.dpm))), 0) AS avg_dpm,
   round(avg(toFloat64OrZero(toString(properties.peak_base_damage))), 1) AS avg_peak_base,
@@ -346,7 +355,7 @@ ARRAY JOIN JSONExtractArrayRaw(coalesce(toString(properties.weapons), '[]')) AS 
 WHERE ${ADV_WEAPON_BALANCE_WHERE}
 GROUP BY weapon_id
 HAVING fights_held >= 5
-ORDER BY adj_win_delta_pct DESC`
+ORDER BY adj_ko_delta_pct DESC`
       ),
       hogqlTile(
         'balance-offer-pick-rate',
@@ -383,14 +392,14 @@ ORDER BY pick_rate_pct DESC`
       ),
       hogqlTile(
         'balance-fighter-parity',
-        `Fighter Parity · Level-Adjusted Win Delta & Fun (v${FIGHTERS_MIN_VERSION}+)`,
+        `Fighter Parity · Level-Adjusted KO Delta & 1★ Timeout Rate (v${FIGHTERS_MIN_VERSION}+)`,
         'balance',
-        `Simpson’s-Paradox-adjusted Fighter comparison (prod, Adventure, v${FIGHTERS_MIN_VERSION}+): win delta, DPM, mistakes, unique players, and enjoyment.`,
+        `Simpson’s-Paradox-adjusted Fighter comparison (prod, Adventure, v${FIGHTERS_MIN_VERSION}+): 2★+ KO delta, 1★ timeout rate, DPM, mistakes, unique players, and enjoyment.`,
         `
 WITH level_baselines AS (
   SELECT
     toString(properties.level_id) AS lvl,
-    countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) AS lvl_win_rate,
+    countIf(properties.outcome = 'won') / nullIf(count(), 0) AS lvl_ko_rate,
     avgIf(${SAFE_LOG_DPM}, toFloat64OrZero(toString(properties.dpm)) > 0) AS lvl_log_dpm
   FROM events
   WHERE ${ADV_FIGHTER_BALANCE_WHERE}
@@ -400,8 +409,10 @@ SELECT
   toString(properties.fighter) AS fighter,
   count() AS fights,
   uniqExact(distinct_id) AS players,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_win_pct,
-  round(avg(if(properties.outcome IN ('won', 'survived'), 1.0, 0.0) - lb.lvl_win_rate) * 100, 1) AS adj_win_delta_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(count(), 0) * 100, 1) AS raw_ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(count(), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_clear_pct,
+  round(avg(if(properties.outcome = 'won', 1.0, 0.0) - lb.lvl_ko_rate) * 100, 1) AS adj_ko_delta_pct,
   round(avgIf(${SAFE_LOG_DPM} - lb.lvl_log_dpm, toFloat64OrZero(toString(properties.dpm)) > 0), 3) AS adj_log_dpm_delta,
   round(avg(toFloat64OrZero(toString(properties.dpm))), 0) AS avg_dpm,
   round(avg(toFloat64OrZero(toString(properties.mistakes))), 2) AS avg_mistakes,
@@ -411,18 +422,18 @@ LEFT JOIN level_baselines lb ON toString(properties.level_id) = lb.lvl
 WHERE ${ADV_FIGHTER_BALANCE_WHERE}
   AND properties.fighter IS NOT NULL
 GROUP BY fighter
-ORDER BY adj_win_delta_pct DESC`
+ORDER BY adj_ko_delta_pct DESC`
       ),
       hogqlTile(
         'balance-evolutions',
-        `Evolutions · Per-Weapon Timed Evolution Impact (v${EVOLUTIONS_MIN_VERSION}+)`,
+        `Evolutions · Per-Weapon Timed Evolution KO Impact (v${EVOLUTIONS_MIN_VERSION}+)`,
         'balance',
-        `Survivorship-controlled per-weapon evolution impact (Evo A / B / C benchmarked strictly against fights that triggered >=1 evolution) in ${CURRENT_BALANCE_ERA_ID} (v${EVOLUTIONS_MIN_VERSION}+).`,
+        `Survivorship-controlled per-weapon evolution impact (Evo A / B / C benchmarked strictly against fights that triggered >=1 evolution using true 2★+ KO rate) in ${CURRENT_BALANCE_ERA_ID} (v${EVOLUTIONS_MIN_VERSION}+).`,
         `
 WITH evo_level_baselines AS (
   SELECT
     toString(properties.level_id) AS lvl,
-    countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) AS lvl_win_rate,
+    countIf(properties.outcome = 'won') / nullIf(count(), 0) AS lvl_ko_rate,
     avgIf(${SAFE_LOG_DPM}, toFloat64OrZero(toString(properties.dpm)) > 0) AS lvl_log_dpm
   FROM events
   WHERE ${ADV_EVO_BALANCE_WHERE}
@@ -434,8 +445,10 @@ SELECT
   trim(BOTH '"' FROM raw_evo_id) AS evolution_id,
   count() AS times_triggered,
   uniqExact(distinct_id) AS players,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_win_pct,
-  round(avg(if(properties.outcome IN ('won', 'survived'), 1.0, 0.0) - lb.lvl_win_rate) * 100, 1) AS adj_win_delta_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(count(), 0) * 100, 1) AS raw_ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(count(), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(count(), 0) * 100, 1) AS raw_clear_pct,
+  round(avg(if(properties.outcome = 'won', 1.0, 0.0) - lb.lvl_ko_rate) * 100, 1) AS adj_ko_delta_pct,
   round(avgIf(${SAFE_LOG_DPM} - lb.lvl_log_dpm, toFloat64OrZero(toString(properties.dpm)) > 0), 3) AS adj_log_dpm_delta,
   round(avg(toFloat64OrZero(toString(properties.dpm))), 0) AS avg_dpm,
   round(avg(toFloat64OrZero(toString(properties.peak_base_damage))), 1) AS avg_peak_base,
@@ -446,7 +459,7 @@ ARRAY JOIN JSONExtractArrayRaw(coalesce(toString(properties.evolutions_forged), 
 WHERE ${ADV_EVO_BALANCE_WHERE}
   AND toIntOrZero(toString(properties.evolutions)) > 0
 GROUP BY weapon_id, evolution_id
-ORDER BY weapon_id ASC, adj_win_delta_pct DESC`
+ORDER BY weapon_id ASC, adj_ko_delta_pct DESC`
       ),
     ],
   },
@@ -467,9 +480,10 @@ SELECT
   multiIf(
     properties.outcome = 'left', 'Abandoned (Left)',
     properties.outcome = 'lost', 'Defeat',
-    lower(coalesce(toString(properties.close_call), 'false')) IN ('true', '1'), 'Close Call Victory (<=1 heart)',
-    toFloat64OrZero(toString(properties.max_drought_ms)) > 18000, 'Slow Victory (>18s drought)',
-    'Clean Victory'
+    properties.outcome = 'survived', '1-Star Timeout (Survived)',
+    lower(coalesce(toString(properties.close_call), 'false')) IN ('true', '1'), 'Close Call KO (<=1 heart)',
+    toFloat64OrZero(toString(properties.max_drought_ms)) > 18000, 'Slow KO (>18s drought)',
+    'Clean KO Victory'
   ) AS experience_bucket,
   countIf(properties.fun_rating IN ('up', 'down')) AS rated_fights,
   countIf(properties.fun_rating = 'up') AS thumbs_up,
@@ -510,7 +524,9 @@ ORDER BY count DESC`
 SELECT
   toString(properties.foe) AS foe,
   count() AS fights,
-  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS win_pct,
+  round(countIf(properties.outcome = 'won') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome IN ('won', 'survived')) / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS clear_pct,
   round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct,
   round(avg(toFloat64OrZero(toString(properties.mistakes))), 2) AS avg_mistakes
 FROM events

@@ -326,15 +326,23 @@ const formatSingleItemDetail = (entry: PowerRankEntry): string => {
   const lines: string[] = [];
   lines.push(`# ${entry.name} (\`${entry.id}\`) — ${entry.category.toUpperCase()} #${entry.rank}`);
   lines.push('');
-  lines.push(`- **Primary Power Multiplier:** **${entry.powerMult.toFixed(2)}×** (weakest in category = 1.00×)`);
+  lines.push(`- **Primary Power Multiplier:** **${entry.powerMult.toFixed(2)}×** (weakest in category = 1.00×; raw blended index \`×${entry.rawBlendedIndex.toFixed(3)}\`)`);
   if (entry.addedMult !== null) {
     lines.push(`- **Added-Power Multiplier:** **${entry.addedMult.toFixed(2)}×** (marginal log-lift over bare baseline)`);
   }
-  lines.push(`- **Simulation Multiplier:** ${entry.simMult.toFixed(2)}× (raw composite index \`${entry.rawSimIndex.toFixed(3)}\`)`);
+  lines.push(`- **Simulation Multiplier:** ${entry.simMult.toFixed(2)}× (raw composite index \`×${entry.rawSimIndex.toFixed(3)}\`)`);
   if (entry.fights > 0) {
     const ci = entry.ciLow !== null && entry.ciHigh !== null ? ` (95% CI: ${entry.ciLow.toFixed(2)}–${entry.ciHigh.toFixed(2)}×)` : '';
+    const koPart =
+      entry.koRate !== null && entry.koRate !== undefined
+        ? ` | ko=${Math.round(entry.koRate * 100)}%`
+        : '';
+    const toPart =
+      entry.timeoutRate !== null && entry.timeoutRate !== undefined
+        ? ` | 1★timeout=${Math.round(entry.timeoutRate * 100)}%`
+        : '';
     lines.push(
-      `- **PostHog Live Telemetry:** live=${entry.liveMult?.toFixed(2) ?? '—'}×${ci} | weight=${Math.round(entry.liveWeight * 100)}% | fights=${entry.fights} (n_eff=${entry.effectiveN}, players=${entry.uniquePlayers}, tier=\`${entry.credibility}\`, validSince=\`v${entry.validSince ?? 'n/a'}\`)`
+      `- **PostHog Live Telemetry:** live=${entry.liveMult?.toFixed(2) ?? '—'}×${ci} | weight=${Math.round(entry.liveWeight * 100)}%${koPart}${toPart} | fights=${entry.fights} (n_eff=${entry.effectiveN}, players=${entry.uniquePlayers}, tier=\`${entry.credibility}\`, validSince=\`v${entry.validSince ?? 'n/a'}\`)`
     );
   } else {
     lines.push(`- **PostHog Live Telemetry:** sim-only (validSince \`v${entry.validSince ?? 'n/a'}\`)`);
@@ -692,8 +700,8 @@ async function main() {
       process.exit(1);
     }
     if (args.format !== 'json') {
-      for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA')) {
-        console.error(`[balance:power] STALE_DATA: ${a.detail}`);
+      for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA' || x.kind === 'ABSOLUTE_COLLAPSE')) {
+        console.error(`[balance:power] ${a.kind}: ${a.detail}`);
       }
     }
     console.log(args.format === 'json' ? JSON.stringify(found, null, 2) : formatSingleItemDetail(found));

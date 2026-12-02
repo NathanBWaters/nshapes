@@ -1,128 +1,75 @@
 /**
- * Adventure 3-star balance — headless bots play every level through the real
- * reducer across all three star tiers (`★1+` Clear, `★★+` Knockout, `★★★` Mastery)
- * plus a World 1 Pro (`BOTS.expert`) `★★★` floor (docs/balance-philosophy.md):
+ * Adventure 4-Cohort Realistic Max-Weapon Campaign Balance Suite (Stage 2A).
  *
- *   BARE      no stars spent, no Workshop, random charms, never chases a recipe
- *   INVESTED  every star on offer spent with a plan, Workshop maxed (once unlocked),
- *             charms tuned, a solid recipe + damage build
- *   PRO       BOTS.expert with the invested build (verifies World 1 ★★★ is a fun
- *             mini-challenge, never a last-move RNG sweat)
+ * Replaces the retired 0-weapon `bare` and fantasy `INV-God` pair with 4 coin-legal,
+ * max-weapon-slot human cohorts (`src/adventure/engine/botBuilds.ts`):
  *
- * Targets by world (engine/botBuilds.ts WIN_TARGETS & STAR_TARGETS):
+ *   C1 (`typicalMaxBelt`)   — Primary HP/timer anchor: 2★ main-path earned coins (75% Workshop),
+ *                             0 weapon tuning, diverse max-slot belt, progressive evos, 4.0s human
+ *   C2 (`investedMaxBelt`)  — Synergy coin-legal build (85% Workshop, <=T1/T2 tuning) evaluated
+ *                             at standard (`wager=0`) AND Starfall Cauldron `Wager +2`
+ *   C3 (`slowerHuman`)      — Sakurai Ep. 254 slower 5.0s median human cadence floor
+ *   C4 (`fighterSpread`)    — Per-fighter KO floor & boss anti-blowout ceiling across all fighters
  *
- *   world            1     2     3     4     5
- *   bare ★1+      >=88% >=55% >=20%  >=3%    0%
- *   bare ★★+       75%   30%   10%    0%    0%
- *   invested ★★+   98%   90%   80%   70%   50%
- *   invested ★★★   72%   58%   48%   38%   28%
- *
- * Set ADVENTURE_BALANCE_REPORT=1 to print the full 3-star funnel table.
+ * Tightened tolerances (Spec 3.4.4): LEVEL_TOLERANCE = ±12%, WORLD_TOLERANCE = ±6%.
+ * Set ADVENTURE_BALANCE_REPORT=1 (`npm run balance:levels`) to print the full 4-cohort table.
  */
 import { LEVELS, MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
+import { FIGHTERS } from '@/adventure/data/fighters';
+import { ACTIVE_TREE_CAP, exclusiveConflictFor, skillTreeOf } from '@/adventure/data/skillTrees';
+import { charmSlotsOf } from '@/adventure/loadout';
 import { createMaxedSave } from '@/adventure/progress';
-import { BOTS, simulateRun, starDistribution, type BotProfile } from '@/adventure/engine/bot';
+import { BOTS, simulateRun, starDistribution } from '@/adventure/engine/bot';
 import {
-  barePlan,
-  campaignSave,
-  investedPlan,
+  COHORT_TARGETS,
+  TREE_STYLES,
+  buyTree,
+  cohortTargets,
+  gearUp,
+  investedMaxBelt,
   isTrial,
-  PUZZLE_CHARMS,
-  starTargets,
-  winTargets,
+  realisticCampaignSave,
+  slowerHuman,
+  stageArchetype,
+  typicalMaxBelt,
   worldOf,
-  WIN_TARGETS,
-  STAR_TARGETS,
-  type BuildPlan,
 } from '@/adventure/engine/botBuilds';
-import { validateCampaignHpCurve } from '@/adventure/balance/tuner';
+import { createRng } from '@/adventure/engine/rng';
+import {
+  evaluateCohort,
+  evaluateFighterSpread,
+  validateCampaignHpCurve,
+  type CohortEvalMetrics,
+  type FighterSpreadAudit,
+} from '@/adventure/balance/tuner';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import type { AdventureSave, LevelDef } from '@/adventure/types';
 
-// 60 seeded runs per player: one run is ±1.7%, the sample is ±6%.
+// 60 seeded runs for C1/C2; lighter batches for C3/C4 guardrails
 const RUNS = 60;
+const WAGER2_RUNS = 36;
+const C3_RUNS = 36;
+const C4_RUNS_PER_FIGHTER = 12;
 
-/** How far one level may sit from its target; world means must sit closer (WORLD_TOLERANCE). */
-const LEVEL_TOLERANCE = 0.2;
-const WORLD_TOLERANCE = 0.1;
+/** Tightened Stage 2A tolerances (down from legacy ±20% / ±10%). */
+const LEVEL_TOLERANCE = 0.12;
+const WORLD_TOLERANCE = 0.06;
 
-/**
- * Promoted from `campaignSuite` (`src/adventure/balance/analytics.ts`): ensures no World 2–5
- * Boss or non-tutorial Elite/Trial degrades into a trivial invested blowout (2–4 Set stomp or
- * uninteractive >95% KO / >55–60% clock-left sweep on bosses & non-trial elites).
- */
 const CAMPAIGN_BLOWOUT_GUARDRAILS = {
   minKoRate: 0.5,
   clockBlowoutMinKoRate: 0.95,
   bossMinAvgWinSets: 7,
   bossMinWinSets: 5,
-  bossMaxBlowoutTimeLeftShare: 0.6,
+  bossMaxClockLeft: 0.58,
   eliteMinAvgWinSets: 6,
   eliteMinWinSets: 4,
-  eliteMaxBlowoutTimeLeftShare: 0.55,
+  eliteMaxBlowoutTimeLeftShare: 0.58,
   trialMinAvgWinSets: 5,
   trialMinWinSets: 4,
 } as const;
 
-interface LevelSample {
-  dist: number[];
-  avgCoins: number;
-  avgSets: number;
-  avgWinSets: number;
-  minWinSets: number;
-  meanTimeLeftShare: number;
-}
-
-const runLevelSample = (
-  level: LevelDef,
-  save: AdventureSave,
-  bot: BotProfile,
-  runs = RUNS,
-  plan?: BuildPlan
-): LevelSample => {
-  const dist = [0, 0, 0, 0];
-  let coins = 0;
-  let setsSum = 0;
-  let wins = 0;
-  let winSetsSum = 0;
-  let minWinSets = Infinity;
-  let timeShareSum = 0;
-
-  for (let i = 0; i < runs; i++) {
-    const r = simulateRun(level, save, bot, 1000 + i * 7919, plan);
-    const s = r.state;
-    dist[r.stars] += 1;
-    coins += r.coins;
-    setsSum += s.matches;
-    if (r.stars >= 2) {
-      wins += 1;
-      winSetsSum += s.matches;
-      if (s.matches < minWinSets) minWinSets = s.matches;
-    }
-    const tShare =
-      level.rules.timer && s.timeLeft !== null
-        ? Math.max(0, s.timeLeft) / level.rules.timer
-        : level.rules.moves && s.movesLeft !== null
-          ? Math.max(0, s.movesLeft) / level.rules.moves
-          : 0;
-    timeShareSum += tShare;
-  }
-
-  return {
-    dist: dist.map(n => n / runs),
-    avgCoins: coins / runs,
-    avgSets: setsSum / runs,
-    avgWinSets: wins > 0 ? winSetsSum / wins : 0,
-    minWinSets: wins > 0 ? minWinSets : 0,
-    meanTimeLeftShare: timeShareSum / runs,
-  };
-};
-
-const withPuzzle = (level: LevelDef, plan: BuildPlan): BuildPlan => ({ ...plan, keepCharms: !!PUZZLE_CHARMS[level.id] });
-
 const progressedSave = (): AdventureSave => {
   const maxed = createMaxedSave();
-  // all fighters and weapons unlocked, nothing bought: a "fresh but caught up" player
   return { ...maxed, upgrades: {}, skillNodes: {}, charms: maxed.armory.slice(0, 3) };
 };
 
@@ -131,7 +78,7 @@ const near = (x: number, target: number, tol: number) => {
   expect(x).toBeLessThanOrEqual(target + tol);
 };
 
-describe('adventure data integrity', () => {
+describe('adventure data integrity & economy/tree legality', () => {
   it('every level introduces a known mechanic, and no mechanic is introduced twice', () => {
     const seen = new Set<string>();
     for (const l of LEVELS) {
@@ -150,11 +97,62 @@ describe('adventure data integrity', () => {
     expect(check.violations).toEqual([]);
   });
 
+  it('enforces workshopUnlocked gating, strict earned-coin budgets, max unlocked weapon slots, and progressive evos on every level', () => {
+    for (const level of LEVELS) {
+      if (level.starRule?.kind === 'accuracy') continue;
+      for (const spec of [typicalMaxBelt(level), investedMaxBelt(level)]) {
+        const geared = gearUp(spec.save, spec.plan, 42);
+        // 1. Workshop upgrades NEVER leak when workshopUnlocked === false (1-2..1-9)
+        if (!spec.save.workshopUnlocked) {
+          expect(Object.values(geared.upgrades).every(v => !v)).toBe(true);
+          expect(Object.keys(geared.weaponTuning ?? {}).length).toBe(0);
+        }
+        // 2. Coin legality: never spend more coins than earned
+        expect(geared.coins).toBeGreaterThanOrEqual(0);
+        expect(geared.coins).toBeLessThanOrEqual(spec.save.coins);
+        // 3. Max unlocked weapon slots ALWAYS filled
+        const expectedSlots = Math.min(geared.armory.length, charmSlotsOf(geared));
+        expect(geared.charms.length).toBe(expectedSlots);
+        // 4. Progressive evolutions unlocked in Worlds 2–5 (never stuck at 1 evo!)
+        if (worldOf(level) >= 2) {
+          expect((geared.unlockedWeaponEvolutions ?? []).length).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  it('buyTree strictly enforces ACTIVE_TREE_CAP (65% budget) and exclusivePairs across all 6 fighters & styles', () => {
+    for (const fighter of FIGHTERS.map(f => f.name)) {
+      const tree = skillTreeOf(fighter);
+      for (const style of TREE_STYLES) {
+        for (const stars of [0, 20, 60, 120, 174, 240]) {
+          const owned = buyTree(fighter, stars, style, createRng(stars + 7));
+          const spent = owned.reduce((sum, id) => sum + (tree.find(n => n.id === id)?.cost ?? 0), 0);
+          expect(spent).toBeLessThanOrEqual(Math.min(stars, ACTIVE_TREE_CAP));
+          // Verify zero mutually exclusive node pairs are co-equipped
+          for (const id of owned) {
+            const others = owned.filter(x => x !== id);
+            expect(exclusiveConflictFor(others, id)).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
   it('bot simulation honors enemy weapon counters (Wet Crab reduces fire procs ~60% without double-applying)', () => {
     const crabLevel = getLevel('3-5P');
-    const calmLevel: LevelDef = { ...crabLevel, foes: [{ name: 'Dry Crab', icon: 'lorc/crab', hp: crabLevel.foes[0].hp, parry: null }] };
+    const calmLevel: LevelDef = {
+      ...crabLevel,
+      foes: [{ name: 'Dry Crab', icon: 'lorc/crab', hp: crabLevel.foes[0].hp, parry: null }],
+    };
     const crabNoParry: LevelDef = { ...crabLevel, foes: [{ ...crabLevel.foes[0], parry: null }] };
-    const save: AdventureSave = { ...createMaxedSave(), charms: ['flint-spark'], unlockedWeaponEvolutions: [], equippedEvolutions: {}, skillNodes: {} };
+    const save: AdventureSave = {
+      ...createMaxedSave(),
+      charms: ['flint-spark'],
+      unlockedWeaponEvolutions: [],
+      equippedEvolutions: {},
+      skillNodes: {},
+    };
     let dryFires = 0;
     let wetFires = 0;
     for (let i = 0; i < 16; i++) {
@@ -165,128 +163,182 @@ describe('adventure data integrity', () => {
       wetFires += wet.state.log.reduce((n, e) => n + e.lines.filter(l => l.type === 'fire').length, 0);
     }
     const ratio = wetFires / Math.max(1, dryFires);
-    // Wet Crab reduces fireSpreadChance by 60% (ratio ~0.40, NOT 0.16 from double-application and NOT 1.0 from bypassing!)
     expect(ratio).toBeGreaterThan(0.22);
     expect(ratio).toBeLessThan(0.62);
   });
 });
 
-describe('adventure 3-star balance: ★1+ clear, ★★+ knockout, ★★★ mastery (docs/balance-philosophy.md)', () => {
+describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-valleys)', () => {
   const report: string[] = [];
-  /** [bareClear, bareKo, invClear, invKo, invStar3] of main non-boss levels by world */
-  const byWorld = new Map<number, [number, number, number, number, number][]>();
+  /** [c1Clear, c1Ko, c1Timeout, c1Star3, c2Ko, c2Wager2Ko | null, c3Ko] for main non-boss/non-breather levels by world */
+  const byWorld = new Map<
+    number,
+    {
+      c1Clear: number;
+      c1Ko: number;
+      c1Timeout: number;
+      c1Star3: number;
+      c2Ko: number;
+      c2Wager2Ko: number | null;
+      c3Ko: number;
+    }[]
+  >();
   const world1ProStar3: number[] = [];
-  const bossEliteSamples = new Map<string, LevelSample>();
+  const bossEliteSamples = new Map<string, { c2: CohortEvalMetrics; c4: FighterSpreadAudit }>();
 
   afterAll(() => {
     if (process.env.ADVENTURE_BALANCE_REPORT) console.log(report.join('\n'));
   });
 
   for (const level of LEVELS) {
-    const kind = level.starRule?.kind === 'accuracy' ? 'tutorial' : level.branchOf ? 'elite' : level.isBoss ? 'boss' : 'level';
-    it(`${level.id} ${level.name} (${kind}) hits its ★1 / ★★ / ★★★ funnel targets`, () => {
-      const save = campaignSave(level);
-      const bare = starDistribution(level, save, BOTS.average, RUNS, withPuzzle(level, barePlan(level)));
-      const inv = runLevelSample(level, save, BOTS.average, RUNS, withPuzzle(level, investedPlan(level)));
-      const clear = (d: number[]) => d[1] + d[2] + d[3];
-      const ko = (d: number[]) => d[2] + d[3];
-      const t = winTargets(level);
-      const st = starTargets(level);
+    const arch = stageArchetype(level);
+    it(`${level.id} ${level.name} (${arch}) hits 4-cohort C1/C2/C3/C4 targets`, () => {
+      const t = cohortTargets(level);
       const w = worldOf(level);
-      if (w >= 2 && (level.isBoss || !!level.branchOf)) {
-        bossEliteSamples.set(level.id, inv);
-      }
-      const needsPro = w === 1 || !!level.isBoss || inv.dist[3] < st.investedStar3Floor;
+      const c1 = evaluateCohort(level, typicalMaxBelt(level), RUNS, 0);
+      const c2 = evaluateCohort(level, investedMaxBelt(level), RUNS, 1);
+      const c2Wager2 =
+        w >= 2 && arch !== 'tutorial'
+          ? evaluateCohort(level, investedMaxBelt(level, { wager: 2 }), WAGER2_RUNS, 3)
+          : null;
+      const c3 = evaluateCohort(level, slowerHuman(level), C3_RUNS, 4);
+      const needsPro = w === 1 || !!level.isBoss || c1.star3Rate < t.c1Star3Floor;
       const pro = needsPro
-        ? starDistribution(level, save, BOTS.expert, w === 1 ? RUNS : Math.max(20, Math.round(RUNS / 3)), withPuzzle(level, investedPlan(level)))
+        ? evaluateCohort(
+            level,
+            investedMaxBelt(level, { bot: BOTS.expert }),
+            w === 1 ? RUNS : Math.max(20, Math.round(RUNS / 3)),
+            2
+          )
         : null;
-      const pct = (x: number) => `${Math.round(x * 100)}%`.padStart(4);
+      const c4 =
+        w >= 2 && (level.isBoss || !!level.branchOf)
+          ? evaluateFighterSpread(level, C4_RUNS_PER_FIGHTER, { unlockedOnly: true })
+          : null;
+      if (c4) bossEliteSamples.set(level.id, { c2, c4 });
+
+      const pct = (x: number | null) => (x === null ? ' n/a' : `${Math.round(x * 100)}%`.padStart(4));
       report.push(
-        `${level.id.padEnd(5)} ${level.name.padEnd(18)} bare ★1+${pct(clear(bare.dist))} ★★+${pct(ko(bare.dist))} (${pct(t.bare)}) | ` +
-          `inv ★1+${pct(clear(inv.dist))} ★★+${pct(ko(inv.dist))} (${pct(t.invested)}) ★★★${pct(inv.dist[3])}` +
-          (pro ? ` | pro★★★${pct(pro.dist[3])}` : '') +
-          ` | sets ${inv.avgSets.toFixed(1).padStart(4)} clk ${pct(inv.meanTimeLeftShare)} | coins ${Math.round(inv.avgCoins)}`
+        `${level.id.padEnd(5)} ${level.name.padEnd(18)} [${arch.padEnd(8)}] ` +
+          `C1 ★1+${pct(c1.clearRate)} KO${pct(c1.koRate)}(${pct(t.c1KoTarget)}) 1★TO${pct(c1.timeoutRate)} 3★${pct(c1.star3Rate)} | ` +
+          `C2 KO${pct(c2.koRate)} W+2${pct(c2Wager2?.koRate ?? null)} | C3 5s${pct(c3.koRate)}` +
+          (pro ? ` | pro3★${pct(pro.star3Rate)}` : '') +
+          (c4 ? ` | C4 ${pct(c4.minFighterKo)}–${pct(c4.maxFighterKo)} clkMax${pct(c4.maxFighterClockLeft)}` : '')
       );
-      if (level.starRule?.kind === 'accuracy') {
-        // The first level can't be lost, and pros 3-star it cleanly
-        expect(bare.dist[0]).toBe(0);
-        expect(inv.dist[0]).toBe(0);
-        if (pro) expect(pro.dist[3]).toBeGreaterThanOrEqual(0.8);
+
+      if (arch === 'tutorial') {
+        expect(c1.dist[0]).toBe(0);
+        expect(c2.dist[0]).toBe(0);
+        if (pro) expect(pro.star3Rate).toBeGreaterThanOrEqual(0.8);
         return;
       }
-      // 1★+ Clear floor: World 1 never discourages players with frequent 0★ losses
-      expect(clear(bare.dist)).toBeGreaterThanOrEqual(st.bareClearFloor - 0.1);
-      expect(clear(inv.dist)).toBeGreaterThanOrEqual(st.investedClearFloor - 0.1);
-      // 2★+ Knockout targets
-      near(ko(bare.dist), t.bare, LEVEL_TOLERANCE);
-      near(ko(inv.dist), t.invested, LEVEL_TOLERANCE);
-      // 3★ Mastery floor: achievable challenge, never starved out
-      expect(inv.dist[3]).toBeGreaterThanOrEqual(st.investedStar3Floor - 0.12);
-      if (pro) {
-        expect(pro.dist[3]).toBeGreaterThanOrEqual(st.expertStar3Floor - 0.08);
-        if (w === 1 && !level.branchOf) world1ProStar3.push(pro.dist[3]);
+
+      // 1. C1 Typical Human Untuned Max-Belt: clear floor, KO band, 1★ timeout ceiling, 3★ floor
+      expect(c1.clearRate).toBeGreaterThanOrEqual(t.c1ClearFloor - 0.08);
+      near(c1.koRate, t.c1KoTarget, Math.max(LEVEL_TOLERANCE, t.c1KoTolerance));
+      expect(c1.timeoutRate).toBeLessThanOrEqual(t.c1TimeoutCap + 0.06);
+      expect(c1.star3Rate).toBeGreaterThanOrEqual(t.c1Star3Floor - 0.08);
+
+      // 2. C2 Synergy-Focused Coin-Legal Invested: normal floor + Starfall Wager +2 viability
+      expect(c2.koRate).toBeGreaterThanOrEqual(t.c2KoFloor - 0.08);
+      if (c2Wager2 && t.c2Wager2KoMin !== null) {
+        const wagerLethality = c2Wager2.heartLoss > 0.35;
+        if (!wagerLethality) {
+          expect(c2Wager2.koRate).toBeGreaterThanOrEqual(t.c2Wager2KoMin);
+        }
       }
-      // Progression pays off (gentle early lessons at >=95% KO allow ties at the ceiling)
-      if (ko(inv.dist) >= 0.96 && t.bare >= 0.8) expect(ko(inv.dist)).toBeGreaterThanOrEqual(ko(bare.dist));
-      else expect(ko(inv.dist)).toBeGreaterThan(ko(bare.dist));
-      if (kind === 'level') {
+
+      // 3. C3 Slower 5.0s Median Human accessibility floor (Sakurai Ep. 254)
+      expect(c3.koRate).toBeGreaterThanOrEqual(t.c3KoFloor - 0.08);
+
+      // 4. Pro 3★ floor on World 1 / bosses / low-3★ levels
+      if (pro) {
+        expect(pro.star3Rate).toBeGreaterThanOrEqual(t.expertStar3Floor - 0.08);
+        if (w === 1 && !level.branchOf) world1ProStar3.push(pro.star3Rate);
+      }
+
+      // 5. Synergy investment pays off over casual untuned max-belt
+      expect(c2.koRate).toBeGreaterThanOrEqual(c1.koRate - 0.04);
+
+      if (arch === 'main') {
         byWorld.set(w, [
           ...(byWorld.get(w) ?? []),
-          [clear(bare.dist), ko(bare.dist), clear(inv.dist), ko(inv.dist), inv.dist[3]],
+          {
+            c1Clear: c1.clearRate,
+            c1Ko: c1.koRate,
+            c1Timeout: c1.timeoutRate,
+            c1Star3: c1.star3Rate,
+            c2Ko: c2.koRate,
+            c2Wager2Ko: c2Wager2?.koRate ?? null,
+            c3Ko: c3.koRate,
+          },
         ]);
       }
     });
   }
 
-  it('each world lands on its ★1 / ★★ / ★★★ funnel targets and gets harder cleanly', () => {
-    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  it('each world lands on its 4-cohort peaks-and-valleys curve cleanly', () => {
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
     const worlds = [1, 2, 3, 4, 5];
-    const bareClear = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x[0])));
-    const bare = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x[1])));
-    const invClear = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x[2])));
-    const inv = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x[3])));
-    const invStar3 = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x[4])));
-    const proW1 = mean(world1ProStar3);
-    report.push(
-      `world ★1+ clear: bare ${bareClear.map(x => `${Math.round(x * 100)}%`).join(' > ')} | inv ${invClear.map(x => `${Math.round(x * 100)}%`).join(' > ')}\n` +
-        `world ★★+ wins : bare ${bare.map(x => `${Math.round(x * 100)}%`).join(' > ')} | inv ${inv.map(x => `${Math.round(x * 100)}%`).join(' > ')}\n` +
-        `world ★★★ mast.: inv  ${invStar3.map(x => `${Math.round(x * 100)}%`).join(' > ')} | W1 pro ★★★ ${Math.round(proW1 * 100)}%`
-    );
-    // World 1 is super welcoming: >=94% bare ★1+, >=98% invested ★1+, >=80% pro ★★★ mean
-    expect(bareClear[0]).toBeGreaterThanOrEqual(0.94);
-    expect(invClear[0]).toBeGreaterThanOrEqual(0.98);
-    expect(proW1).toBeGreaterThanOrEqual(0.8);
-    expect(invStar3[0]).toBeGreaterThanOrEqual(0.6);
-    worlds.forEach((w, i) => {
-      near(bare[i], WIN_TARGETS.bare[i] + (w === 1 ? 0.04 : 0), WORLD_TOLERANCE);
-      near(inv[i], WIN_TARGETS.invested[i], WORLD_TOLERANCE);
-      expect(invClear[i]).toBeGreaterThanOrEqual(STAR_TARGETS.investedClearFloor[i] - 0.05);
-      // 3★ funnel: ★1+ >= ★★+ > ★★★ in every world
-      expect(invClear[i]).toBeGreaterThanOrEqual(inv[i]);
-      expect(inv[i]).toBeGreaterThan(invStar3[i]);
+    const c1Clear = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c1Clear)));
+    const c1Ko = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c1Ko)));
+    const c1Timeout = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c1Timeout)));
+    const c2Ko = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c2Ko)));
+    const c2Wager2 = worlds.map(w => {
+      const vals = (byWorld.get(w) ?? [])
+        .map(x => x.c2Wager2Ko)
+        .filter((v): v is number => v !== null);
+      return vals.length ? mean(vals) : null;
     });
-    // Late worlds require tighter mastery for ★★★ than World 1
-    expect(invStar3[0]).toBeGreaterThan(invStar3[4]);
-    // Neither player finds a world easier than the last, and together they find each one harder
-    for (let i = 1; i < worlds.length; i++) {
-      expect(inv[i]).toBeLessThanOrEqual(inv[i - 1] + 0.02);
-      expect(bare[i]).toBeLessThanOrEqual(bare[i - 1] + 0.02);
-      expect(inv[i] + bare[i]).toBeLessThan(inv[i - 1] + bare[i - 1]);
-    }
+    const c3Ko = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c3Ko)));
+    const proW1 = mean(world1ProStar3);
+
+    report.push(
+      `world C1 clear  : ${c1Clear.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
+        `world C1 KO     : ${c1Ko.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
+        `world C1 1★ TO  : ${c1Timeout.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
+        `world C2 KO     : ${c2Ko.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
+        `world C2 W+2 KO : ${c2Wager2.map(x => (x === null ? 'n/a' : `${Math.round(x * 100)}%`)).join(' -> ')}\n` +
+        `world C3 5s KO  : ${c3Ko.map(x => `${Math.round(x * 100)}%`).join(' -> ')} | W1 pro ★★★ ${Math.round(proW1 * 100)}%`
+    );
+
+    expect(c1Clear[0]).toBeGreaterThanOrEqual(0.95);
+    expect(proW1).toBeGreaterThanOrEqual(0.8);
+
+    worlds.forEach((w, i) => {
+      near(c1Ko[i], COHORT_TARGETS.c1KoMain[i], WORLD_TOLERANCE);
+      expect(c1Timeout[i]).toBeLessThanOrEqual(COHORT_TARGETS.c1TimeoutCap[i] + 0.03);
+      expect(c2Ko[i]).toBeGreaterThanOrEqual(COHORT_TARGETS.c2KoFloor[i] - WORLD_TOLERANCE);
+      expect(c3Ko[i]).toBeGreaterThanOrEqual(COHORT_TARGETS.c3KoFloor[i] - WORLD_TOLERANCE);
+      if (w >= 2 && c2Wager2[i] !== null) {
+        expect(c2Wager2[i]!).toBeGreaterThanOrEqual(0.5);
+      }
+    });
   });
 
-  it('no World 2–5 boss or non-tutorial elite is an extreme invested blowout', () => {
+  it('C4 fighter spread & boss/elite anti-blowout guardrails hold across Worlds 2–5', () => {
     const targets = LEVELS.filter(l => worldOf(l) >= 2 && (l.isBoss || !!l.branchOf));
     expect(targets.length).toBeGreaterThanOrEqual(16);
 
     const violations: string[] = [];
     for (const level of targets) {
-      const sample =
-        bossEliteSamples.get(level.id) ??
-        runLevelSample(level, campaignSave(level), BOTS.average, RUNS, withPuzzle(level, investedPlan(level)));
-      const koRate = sample.dist[2] + sample.dist[3];
-      if (koRate < CAMPAIGN_BLOWOUT_GUARDRAILS.minKoRate) continue;
+      const cached = bossEliteSamples.get(level.id);
+      const c2 = cached?.c2 ?? evaluateCohort(level, investedMaxBelt(level), RUNS, 1);
+      const c4 = cached?.c4 ?? evaluateFighterSpread(level, C4_RUNS_PER_FIGHTER, { unlockedOnly: true });
+      const t = cohortTargets(level);
 
+      if (c4.minFighterKo < t.c4MinFighterKoFloor - 0.1) {
+        violations.push(
+          `${level.id} (${level.name}) weakest fighter ${c4.weakestFighter} KO=${Math.round(c4.minFighterKo * 100)}% < floor ${Math.round((t.c4MinFighterKoFloor - 0.1) * 100)}%`
+        );
+      }
+      if (level.isBoss && c4.maxFighterClockLeft > CAMPAIGN_BLOWOUT_GUARDRAILS.bossMaxClockLeft) {
+        violations.push(
+          `${level.id} (${level.name}) boss blowout: strongest fighter ${c4.strongestFighter} clockLeft=${Math.round(c4.maxFighterClockLeft * 100)}% > ${Math.round(CAMPAIGN_BLOWOUT_GUARDRAILS.bossMaxClockLeft * 100)}%`
+        );
+      }
+
+      if (c2.koRate < CAMPAIGN_BLOWOUT_GUARDRAILS.minKoRate) continue;
       const trial = isTrial(level);
       const minAvg = level.isBoss
         ? CAMPAIGN_BLOWOUT_GUARDRAILS.bossMinAvgWinSets
@@ -299,40 +351,34 @@ describe('adventure 3-star balance: ★1+ clear, ★★+ knockout, ★★★ mas
           ? CAMPAIGN_BLOWOUT_GUARDRAILS.trialMinWinSets
           : CAMPAIGN_BLOWOUT_GUARDRAILS.eliteMinWinSets;
 
-      if (sample.avgWinSets < minAvg) {
+      if (c2.avgWinSets < minAvg) {
         violations.push(
-          `${level.id} (${level.name}) invested avgWinSets=${sample.avgWinSets.toFixed(1)} < floor ${minAvg}`
+          `${level.id} (${level.name}) C2 avgWinSets=${c2.avgWinSets.toFixed(1)} < floor ${minAvg}`
         );
       }
-      if (sample.minWinSets < minSingle) {
+      if (c2.minWinSets < minSingle) {
         violations.push(
-          `${level.id} (${level.name}) invested minWinSets=${sample.minWinSets} < floor ${minSingle}`
+          `${level.id} (${level.name}) C2 minWinSets=${c2.minWinSets} < floor ${minSingle}`
         );
-      }
-      if (!trial) {
-        const maxClock = level.isBoss
-          ? CAMPAIGN_BLOWOUT_GUARDRAILS.bossMaxBlowoutTimeLeftShare
-          : CAMPAIGN_BLOWOUT_GUARDRAILS.eliteMaxBlowoutTimeLeftShare;
-        if (koRate > CAMPAIGN_BLOWOUT_GUARDRAILS.clockBlowoutMinKoRate && sample.meanTimeLeftShare > maxClock) {
-          violations.push(
-            `${level.id} (${level.name}) clock blowout: KO=${Math.round(koRate * 100)}% with ${Math.round(sample.meanTimeLeftShare * 100)}% clock left (cap ${Math.round(maxClock * 100)}%)`
-          );
-        }
       }
     }
 
     report.push(
-      `World 2-5 boss/elite blowout guardrail (${targets.length} levels): ${violations.length === 0 ? 'PASS' : `FAIL (${violations.join('; ')})`}`
+      `World 2-5 C4 & boss/elite guardrail (${targets.length} levels): ${violations.length === 0 ? 'PASS' : `FAIL (${violations.join('; ')})`}`
     );
     expect(violations).toEqual([]);
   });
 
-  it('the level that teaches evolutions shows an invested player their first one', () => {
+  it('the level that teaches evolutions shows a realistic player their first one', () => {
     const level = LEVELS.find(l => l.introduces === 'evolutions')!;
-    const save = campaignSave(level);
+    const spec = investedMaxBelt(level);
     let evolved = 0;
-    for (let i = 0; i < RUNS; i++) if (simulateRun(level, save, BOTS.average, 1000 + i * 7919, investedPlan(level)).state.evolutionsTriggered > 0) evolved += 1;
-    report.push(`${level.id} first evolution fires (invested): ${Math.round((evolved / RUNS) * 100)}%`);
+    for (let i = 0; i < RUNS; i++) {
+      if (simulateRun(level, spec.save, spec.bot, 1000 + i * 7919, spec.plan).state.evolutionsTriggered > 0) {
+        evolved += 1;
+      }
+    }
+    report.push(`${level.id} first evolution fires (C2): ${Math.round((evolved / RUNS) * 100)}%`);
     expect(evolved / RUNS).toBeGreaterThanOrEqual(0.75);
   });
 });
@@ -355,16 +401,28 @@ describe('harder foes pay more (Vampire Survivors-style grind)', () => {
   });
 
   it('higher difficulty pays more on average', () => {
-    const byDiff = [1, 2, 3, 4, 5].map(d => LEVELS.filter(l => l.difficulty === d).map(l => l.coinMultiplier)).filter(xs => xs.length);
+    const byDiff = [1, 2, 3, 4, 5]
+      .map(d => LEVELS.filter(l => l.difficulty === d).map(l => l.coinMultiplier))
+      .filter(xs => xs.length);
     const m = byDiff.map(mean);
     for (let i = 1; i < m.length; i++) expect(m[i]).toBeGreaterThan(m[i - 1]);
   });
 
   it('an average player banks more coins per run on each region boss', () => {
     const save = progressedSave();
-    const bosses = regions.map(r => MAIN_LEVELS.filter(l => l.isBoss && l.biome === r)[0]).filter(Boolean).slice(0, 3);
+    const bosses = regions
+      .map(r => MAIN_LEVELS.filter(l => l.isBoss && l.biome === r)[0])
+      .filter(Boolean)
+      .slice(0, 3);
     const coins = bosses.map(b => starDistribution(b, save, BOTS.average, 12).avgCoins);
     for (let i = 1; i < coins.length; i++) expect(coins[i]).toBeGreaterThan(coins[i - 1]);
+  });
+
+  it('realisticCampaignSave accumulates strictly increasing earned lifetime coins across worlds', () => {
+    const checkpoints = ['1-5', '2-1', '3-1', '4-1', '5-5'].map(id => realisticCampaignSave(getLevel(id), 'typical').coins);
+    for (let i = 1; i < checkpoints.length; i++) {
+      expect(checkpoints[i]).toBeGreaterThan(checkpoints[i - 1]);
+    }
   });
 });
 

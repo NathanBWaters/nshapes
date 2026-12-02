@@ -149,13 +149,29 @@ export interface LiveItemSignal {
   fights: number;
   effectiveN: number;
   uniquePlayers: number;
+  /** True knockout rate (`outcome === 'won'`, 2★+ KO — excludes 1★ `'survived'` timeouts). */
+  koRate: number | null;
+  /** Stratum-expected leave-one-out knockout rate (`outcome === 'won'`). */
+  expectedKoRate: number | null;
+  /** Leave-one-out Simpson-adjusted KO delta (`koRate - expectedKoRate`). */
+  adjustedKoDelta: number | null;
+  /** L2 Ridge co-occurrence-debiased KO delta (preferred over `adjustedKoDelta` when N supports it). */
+  ridgeKoDelta: number | null;
+  /** Clear rate including 1★ timeouts (`outcome IN ('won', 'survived')`). */
+  clearRate: number | null;
+  /** 1★ timeout survival rate (`outcome === 'survived'`). */
+  timeoutRate: number | null;
+  /** Backwards-compatible alias for `koRate` (`outcome === 'won'` only; never counts 1★ timeouts as wins). */
   winRate: number | null;
+  /** Backwards-compatible alias for `expectedKoRate`. */
   expectedWinRate: number | null;
+  /** Backwards-compatible alias for `adjustedKoDelta`. */
   adjustedWinDelta: number | null;
+  /** Backwards-compatible alias for `ridgeKoDelta`. */
   ridgeWinDelta: number | null;
   logDpmDelta: number | null;
   ridgeLogDpmDelta: number | null;
-  /** Composite log-scale residual centered at 0, combining adjusted/ridge win + log-DPM. */
+  /** Composite log-scale residual centered at 0, combining adjusted/ridge KO + log-DPM. */
   liveLogLift: number;
   liveLogLiftSE: number | null;
   pickRate: number | null;
@@ -302,7 +318,9 @@ const normalizeOutcome = (raw: unknown): ValidatedFightRecord['outcome'] => {
   return 'left';
 };
 
-const isWin = (o: ValidatedFightRecord['outcome']): boolean => o === 'won' || o === 'survived';
+const isKo = (o: ValidatedFightRecord['outcome']): boolean => o === 'won';
+const isClear = (o: ValidatedFightRecord['outcome']): boolean => o === 'won' || o === 'survived';
+const isTimeout = (o: ValidatedFightRecord['outcome']): boolean => o === 'survived';
 const isDecided = (o: ValidatedFightRecord['outcome']): boolean =>
   o === 'won' || o === 'survived' || o === 'lost';
 
@@ -624,7 +642,9 @@ const fallbackStratumKeyOf = (r: ValidatedFightRecord): string => {
 
 interface StratumStats {
   decided: number;
-  wins: number;
+  kos: number;
+  clears: number;
+  timeouts: number;
   dpmCount: number;
   logDpmSum: number;
 }
@@ -632,17 +652,19 @@ interface StratumStats {
 const buildStratumStats = (fights: readonly ValidatedFightRecord[]) => {
   const fine = new Map<string, StratumStats>();
   const coarse = new Map<string, StratumStats>();
-  const global: StratumStats = { decided: 0, wins: 0, dpmCount: 0, logDpmSum: 0 };
+  const global: StratumStats = { decided: 0, kos: 0, clears: 0, timeouts: 0, dpmCount: 0, logDpmSum: 0 };
 
   const add = (map: Map<string, StratumStats>, key: string, r: ValidatedFightRecord) => {
     let s = map.get(key);
     if (!s) {
-      s = { decided: 0, wins: 0, dpmCount: 0, logDpmSum: 0 };
+      s = { decided: 0, kos: 0, clears: 0, timeouts: 0, dpmCount: 0, logDpmSum: 0 };
       map.set(key, s);
     }
     if (isDecided(r.outcome)) {
       s.decided += 1;
-      if (isWin(r.outcome)) s.wins += 1;
+      if (isKo(r.outcome)) s.kos += 1;
+      if (isClear(r.outcome)) s.clears += 1;
+      if (isTimeout(r.outcome)) s.timeouts += 1;
     }
     if (r.dpm > 0) {
       s.dpmCount += 1;
@@ -655,7 +677,9 @@ const buildStratumStats = (fights: readonly ValidatedFightRecord[]) => {
     add(coarse, fallbackStratumKeyOf(r), r);
     if (isDecided(r.outcome)) {
       global.decided += 1;
-      if (isWin(r.outcome)) global.wins += 1;
+      if (isKo(r.outcome)) global.kos += 1;
+      if (isClear(r.outcome)) global.clears += 1;
+      if (isTimeout(r.outcome)) global.timeouts += 1;
     }
     if (r.dpm > 0) {
       global.dpmCount += 1;
@@ -663,13 +687,13 @@ const buildStratumStats = (fights: readonly ValidatedFightRecord[]) => {
     }
   }
 
-  const expectedWinFor = (r: ValidatedFightRecord, leaveOneOut: boolean): number | null => {
+  const expectedKoFor = (r: ValidatedFightRecord, leaveOneOut: boolean): number | null => {
     const pick = (s: StratumStats | undefined, minN: number): number | null => {
       if (!s || s.decided < minN) return null;
       if (leaveOneOut && isDecided(r.outcome) && s.decided > 1) {
-        return (s.wins - (isWin(r.outcome) ? 1 : 0)) / (s.decided - 1);
+        return (s.kos - (isKo(r.outcome) ? 1 : 0)) / (s.decided - 1);
       }
-      return s.wins / s.decided;
+      return s.kos / s.decided;
     };
     return (
       pick(fine.get(stratumKeyOf(r)), 5) ??
@@ -693,7 +717,7 @@ const buildStratumStats = (fights: readonly ValidatedFightRecord[]) => {
     );
   };
 
-  return { expectedWinFor, expectedLogDpmFor };
+  return { expectedKoFor, expectedWinFor: expectedKoFor, expectedLogDpmFor };
 };
 
 // ─── L2 Ridge Regression (Cholesky SPD Solver) ─────────────────────────────
@@ -1040,8 +1064,8 @@ export const analyzePostHogForBalance = (
     decidedFights,
     extractMainRidgeFeatures,
     r => {
-      const exp = mainStrata.expectedWinFor(r, true);
-      return exp === null ? null : (isWin(r.outcome) ? 1 : 0) - exp;
+      const exp = mainStrata.expectedKoFor(r, true);
+      return exp === null ? null : (isKo(r.outcome) ? 1 : 0) - exp;
     },
     80,
     8
@@ -1067,8 +1091,8 @@ export const analyzePostHogForBalance = (
     evoDecided,
     extractEvoRidgeFeatures,
     r => {
-      const exp = evoStrata.expectedWinFor(r, true);
-      return exp === null ? null : (isWin(r.outcome) ? 1 : 0) - exp;
+      const exp = evoStrata.expectedKoFor(r, true);
+      return exp === null ? null : (isKo(r.outcome) ? 1 : 0) - exp;
     },
     40,
     6
@@ -1126,8 +1150,10 @@ export const analyzePostHogForBalance = (
         : computePlayerCappedWeights(itemFights, maxPlayerWeightShare);
 
       let wDecided = 0;
-      let wWins = 0;
-      let wExpectedWin = 0;
+      let wKos = 0;
+      let wClears = 0;
+      let wTimeouts = 0;
+      let wExpectedKo = 0;
       let wDpm = 0;
       let wLogDpmDelta = 0;
       let wLogDpmDeltaSq = 0;
@@ -1138,11 +1164,13 @@ export const analyzePostHogForBalance = (
         const r = itemFights[i];
         const w = weights[i];
         if (isDecided(r.outcome)) {
-          const expW = strata.expectedWinFor(r, true);
-          if (expW !== null) {
+          const expKo = strata.expectedKoFor(r, true);
+          if (expKo !== null) {
             wDecided += w;
-            if (isWin(r.outcome)) wWins += w;
-            wExpectedWin += w * expW;
+            if (isKo(r.outcome)) wKos += w;
+            if (isClear(r.outcome)) wClears += w;
+            if (isTimeout(r.outcome)) wTimeouts += w;
+            wExpectedKo += w * expKo;
           }
         }
         if (r.dpm > 0) {
@@ -1160,34 +1188,36 @@ export const analyzePostHogForBalance = (
         }
       }
 
-      const winRate = wDecided > 0 ? round4(wWins / wDecided) : null;
-      const expectedWinRate = wDecided > 0 ? round4(wExpectedWin / wDecided) : null;
-      const adjustedWinDelta =
-        winRate !== null && expectedWinRate !== null ? round4(winRate - expectedWinRate) : null;
+      const koRate = wDecided > 0 ? round4(wKos / wDecided) : null;
+      const clearRate = wDecided > 0 ? round4(wClears / wDecided) : null;
+      const timeoutRate = wDecided > 0 ? round4(wTimeouts / wDecided) : null;
+      const expectedKoRate = wDecided > 0 ? round4(wExpectedKo / wDecided) : null;
+      const adjustedKoDelta =
+        koRate !== null && expectedKoRate !== null ? round4(koRate - expectedKoRate) : null;
       const logDpmDelta = wDpm > 0 ? round4(wLogDpmDelta / wDpm) : null;
 
       const featKey = `${category}:${id}`;
-      const rawRidgeWin = ridgeWinMap.get(featKey);
+      const rawRidgeKo = ridgeWinMap.get(featKey);
       const rawRidgeDpm = ridgeDpmMap.get(featKey);
-      const ridgeWinDelta =
-        rawRidgeWin !== undefined && itemFights.length >= 10 ? round4(rawRidgeWin) : null;
+      const ridgeKoDelta =
+        rawRidgeKo !== undefined && itemFights.length >= 10 ? round4(rawRidgeKo) : null;
       const ridgeLogDpmDelta =
         rawRidgeDpm !== undefined && itemFights.length >= 10 ? round4(rawRidgeDpm) : null;
 
-      // Prefer Ridge co-occurrence-debiased estimates when sample supports them
-      const bestWinDelta = ridgeWinDelta ?? adjustedWinDelta;
+      // Prefer Ridge co-occurrence-debiased KO estimates when sample supports them
+      const bestKoDelta = ridgeKoDelta ?? adjustedKoDelta;
       const bestDpmDelta = ridgeLogDpmDelta ?? logDpmDelta;
 
       const liftBound = soloTester && itemFights.length < 10 ? 0.5 : 0.8;
       let liveLogLift = 0;
-      if (bestWinDelta !== null && bestDpmDelta !== null) {
+      if (bestKoDelta !== null && bestDpmDelta !== null) {
         liveLogLift = clamp(
-          0.6 * (WIN_TO_LOG_LIFT_SCALE * bestWinDelta) + 0.4 * clamp(bestDpmDelta, -0.75, 0.75),
+          0.6 * (WIN_TO_LOG_LIFT_SCALE * bestKoDelta) + 0.4 * clamp(bestDpmDelta, -0.75, 0.75),
           -liftBound,
           liftBound
         );
-      } else if (bestWinDelta !== null) {
-        liveLogLift = clamp(WIN_TO_LOG_LIFT_SCALE * bestWinDelta, -liftBound, liftBound);
+      } else if (bestKoDelta !== null) {
+        liveLogLift = clamp(WIN_TO_LOG_LIFT_SCALE * bestKoDelta, -liftBound, liftBound);
       } else if (bestDpmDelta !== null) {
         liveLogLift = clamp(0.65 * clamp(bestDpmDelta, -0.75, 0.75), -liftBound, liftBound);
       }
@@ -1195,7 +1225,7 @@ export const analyzePostHogForBalance = (
       // Compute standard error on natural-log scale for 95% CI reporting
       let liveLogLiftSE: number | null = null;
       if (effectiveN > 0) {
-        const pHat = winRate ?? 0.5;
+        const pHat = koRate ?? 0.5;
         const winSE =
           wDecided > 0
             ? WIN_TO_LOG_LIFT_SCALE * Math.sqrt(Math.max(0.04, pHat * (1 - pHat)) / Math.max(1, effectiveN))
@@ -1230,10 +1260,17 @@ export const analyzePostHogForBalance = (
         fights: itemFights.length,
         effectiveN,
         uniquePlayers,
-        winRate,
-        expectedWinRate,
-        adjustedWinDelta,
-        ridgeWinDelta,
+        koRate,
+        expectedKoRate,
+        adjustedKoDelta,
+        ridgeKoDelta,
+        clearRate,
+        timeoutRate,
+        // Backwards-compatible aliases — strictly KO-based (`outcome === 'won'`), never counting 1★ timeouts as wins
+        winRate: koRate,
+        expectedWinRate: expectedKoRate,
+        adjustedWinDelta: adjustedKoDelta,
+        ridgeWinDelta: ridgeKoDelta,
         logDpmDelta,
         ridgeLogDpmDelta,
         liveLogLift: round4(liveLogLift),
