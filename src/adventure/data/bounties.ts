@@ -1,12 +1,12 @@
 /**
- * Cross-run Bounties — 200-Bounty Weapon-Linked Progression Web
- * (192 weapon-linked bounties across all 64 Armory weapons + 8 General bounties).
+ * Cross-run Bounties — 188-Bounty Weapon-Linked Progression Web
+ * (180 weapon-linked bounties across all 60 Armory weapons + 8 General bounties).
  *
  * Once the Bounty Board unlocks on World 1 Boss (1-10):
  *  - Every owned Armory weapon opens its 3 handcrafted bounties (Tier 1 Quick
  *    On-Ramp, Tier 2 Single-Fight Cross-Weapon Feat, Tier 3 Synergy Mastery).
- *  - All 192 per-weapon evolutions unlock 1:1 (1 starter on 1-10 ★1 + 191 via
- *    weapon-linked bounties), alongside 16 Bounty-Exclusive weapons (14 Layer-1
+ *  - All 180 per-weapon evolutions unlock 1:1 (1 starter on 1-10 ★1 + 179 via
+ *    weapon-linked bounties), alongside 15 Bounty-Exclusive weapons (13 Layer-1
  *    + 2 Layer-2) and 14 early-access Campaign weapons in a deadlock-free DAG.
  */
 import type { Color } from '@/types';
@@ -47,7 +47,7 @@ export const BOUNTY_EXCLUSIVE_L2: readonly string[] = [
   "chain-reaction"
 ];
 
-/** All 16 Bounty-Exclusive Armory weapon IDs (level Lv 1 -> 5 via own 3 bounties + 5-5 clear). */
+/** All 15 Bounty-Exclusive Armory weapon IDs (level Lv 1 -> 5 via own 3 bounties + 5-5 clear). */
 export const BOUNTY_EXCLUSIVE_WEAPON_IDS: readonly string[] = [
   ...BOUNTY_EXCLUSIVE_L1,
   ...BOUNTY_EXCLUSIVE_L2,
@@ -275,14 +275,14 @@ const RAW_BOUNTIES: readonly RawBounty[] = [
   { id: "bounty_wild_card_2", category: "weapon_feat", requiresWeapon: "wild-card", tier: 2, name: "Joker’s Optics", description: "Match 3+ Wild Cards in a single fight.", icon: "delapouite/jester-hat", scope: "single_fight", metric: "trick:wild", target: 3, reward: { coins: 160, evolution: "clarity-lens:prism-optics" } },
   { id: "bounty_wild_card_3", category: "weapon_mastery", requiresWeapon: "wild-card", tier: 3, name: "Mirage Flush", description: "Match 8+ special or bonus cards in one fight with Wild Card.", icon: "lorc/poker-hand", scope: "single_fight", metric: "bonusCardsMatched", target: 8, reward: { coins: 225, evolution: "decoy:master-counterfeit" } },
   { id: "bounty_mending_charm_1", category: "weapon_intro", requiresWeapon: "mending-charm", tier: 1, name: "Sanctuary Mend", description: "Trigger 5 heals across fights with Mending Charm equipped.", icon: "lorc/shining-heart", scope: "cumulative", metric: "heals", target: 5, reward: { coins: 90, evolution: "mending-charm:sanctuary-pulse" } },
-  { id: "bounty_mending_charm_2", category: "weapon_feat", requiresWeapon: "mending-charm", tier: 2, name: "Ashen Grace", description: "Trigger 5+ heals or full-Heart Shields in one fight with Mending Charm.", icon: "lorc/fireball", scope: "single_fight", metric: "heals", target: 5, reward: { coins: 150, weapons: ["soul-harvest"], evolution: "soul-harvest:pyre-of-souls" } },
-  { id: "bounty_mending_charm_3", category: "weapon_mastery", requiresWeapon: "mending-charm", tier: 3, name: "Vessel Ward", description: "Trigger 4+ full-Heart Shields in a single fight with Mending Charm.", icon: "lorc/heart-bottle", scope: "single_fight", metric: "overheals", target: 4, reward: { coins: 210, evolution: "life-vessel:titans-pulse" } },
+  { id: "bounty_mending_charm_2", category: "weapon_feat", requiresWeapon: "mending-charm", tier: 2, name: "Ashen Grace", description: "Trigger 5+ heals or full-Heart Overshields in one fight with Mending Charm.", icon: "lorc/fireball", scope: "single_fight", metric: "heals", target: 5, reward: { coins: 150, weapons: ["soul-harvest"], evolution: "soul-harvest:pyre-of-souls" } },
+  { id: "bounty_mending_charm_3", category: "weapon_mastery", requiresWeapon: "mending-charm", tier: 3, name: "Vessel Ward", description: "Trigger 4+ full-Heart Overshields in a single fight with Mending Charm.", icon: "lorc/heart-bottle", scope: "single_fight", metric: "overheals", target: 4, reward: { coins: 210, evolution: "life-vessel:titans-pulse" } },
   { id: "bounty_life_vessel_1", category: "weapon_intro", requiresWeapon: "life-vessel", tier: 1, name: "Pristine Vitality", description: "Trigger 6 heals across fights with Life Vessel equipped.", icon: "lorc/heart-inside", scope: "cumulative", metric: "heals", target: 6, reward: { coins: 95, evolution: "life-vessel:vital-bastion" } },
-  { id: "bounty_life_vessel_2", category: "weapon_feat", requiresWeapon: "life-vessel", tier: 2, name: "Phoenix Heart", description: "Heal or gain full-Heart Shields 6+ times in one fight with Life Vessel.", icon: "skoll/hearts", scope: "single_fight", metric: "synergy_vitality", target: 6, reward: { coins: 155, weapons: ["life-link"], evolution: "mending-charm:phoenix-pyre" } },
+  { id: "bounty_life_vessel_2", category: "weapon_feat", requiresWeapon: "life-vessel", tier: 2, name: "Phoenix Heart", description: "Trigger 6+ Healing or overheal synergies in one fight with Life Vessel.", icon: "skoll/hearts", scope: "single_fight", metric: "synergy_vitality", target: 6, reward: { coins: 155, weapons: ["life-link"], evolution: "mending-charm:phoenix-pyre" } },
   { id: "bounty_life_vessel_3", category: "weapon_mastery", requiresWeapon: "life-vessel", tier: 3, name: "Heartline Vessel", description: "Score 16+ Sets in one fight with Life Vessel equipped.", icon: "lorc/heart-organ", scope: "single_fight", metric: "sets", target: 16, reward: { coins: 215, evolution: "life-link:crimson-superpulse" } },
   { id: "bounty_life_link_1", category: "weapon_intro", requiresWeapon: "life-link", tier: 1, name: "Grudge Pulse", description: "Trigger 8 explosions across fights with Life Link equipped.", icon: "lorc/broken-heart", scope: "cumulative", metric: "blasts", target: 8, reward: { coins: 105, evolution: "life-link:heartblast-ward" } },
   { id: "bounty_life_link_2", category: "weapon_feat", requiresWeapon: "life-link", tier: 2, name: "Heartline Blast", description: "Trigger 6+ explosions in a single fight with Life Link equipped.", icon: "lorc/bleeding-heart", scope: "single_fight", metric: "blasts", target: 6, reward: { coins: 165, evolution: "life-vessel:bloodline-beam" } },
-  { id: "bounty_life_link_3", category: "weapon_mastery", requiresWeapon: "life-link", tier: 3, name: "Resurgent Pulse", description: "Heal or gain full-Heart Shields 8+ times in one fight with Life Link.", icon: "lorc/burning-passion", scope: "single_fight", metric: "synergy_vitality", target: 8, reward: { coins: 225, evolution: "soul-harvest:spectral-choir" } },
+  { id: "bounty_life_link_3", category: "weapon_mastery", requiresWeapon: "life-link", tier: 3, name: "Resurgent Pulse", description: "Trigger 8+ Healing or overheal synergies in one fight with Life Link.", icon: "lorc/burning-passion", scope: "single_fight", metric: "synergy_vitality", target: 8, reward: { coins: 225, evolution: "soul-harvest:spectral-choir" } },
   { id: "bounty_soul_harvest_1", category: "weapon_intro", requiresWeapon: "soul-harvest", tier: 1, name: "Reap the Board", description: "Destroy 20 cards across fights with Soul Harvest equipped.", icon: "lorc/death-note", scope: "cumulative", metric: "synergy_destruction", target: 20, reward: { coins: 105, evolution: "soul-harvest:reapers-toll" } },
   { id: "bounty_soul_harvest_2", category: "weapon_feat", requiresWeapon: "soul-harvest", tier: 2, name: "Soul Snare", description: "Heal 5+ times in a single fight with Soul Harvest equipped.", icon: "lorc/scythe", scope: "single_fight", metric: "heals", target: 5, reward: { coins: 165, evolution: "revenge-linker:trap-counter" } },
   { id: "bounty_soul_harvest_3", category: "weapon_mastery", requiresWeapon: "soul-harvest", tier: 3, name: "Immortal Scythe", description: "Destroy 20+ cards in a single fight with Soul Harvest equipped.", icon: "lorc/ghost", scope: "single_fight", metric: "synergy_destruction", target: 20, reward: { coins: 230, evolution: "mending-charm:immortal-bloom" } },
@@ -359,10 +359,10 @@ const RAW_BOUNTIES: readonly RawBounty[] = [
   { id: "bounty_gen_purity", category: "mastery", tier: 0, name: "Ascending Mind", description: "Trigger 10 Escalating Purity chains across Adventure fights.", icon: "lorc/lightning-branches", scope: "cumulative", metric: "purityChains", target: 10, reward: { coins: 160, weapons: ["odd-one-out"] } },
 ];
 
-/** All 200 Adventure Bounties (192 weapon-linked + 8 general). */
+/** All 188 Adventure Bounties (180 weapon-linked + 8 general). */
 export const BOUNTIES: BountyDef[] = RAW_BOUNTIES.map(buildBounty);
 
-/** The 192 weapon-linked bounties (3 per Armory weapon). */
+/** The 180 weapon-linked bounties (3 per Armory weapon). */
 export const WEAPON_BOUNTIES: readonly BountyDef[] = BOUNTIES.filter(b => Boolean(b.requiresWeapon));
 
 /** The 8 general campaign/combat bounties (no weapon prerequisite). */

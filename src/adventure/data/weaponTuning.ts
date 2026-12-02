@@ -1,12 +1,12 @@
 /**
- * Adventure's numbers for the 32 weapons it shares with Free Play
+ * Adventure's numbers for the 28 weapons it shares with Free Play
  * (utils/gameDefinitions.ts SHARED_WEAPONS), and each weapon's sharp role job.
  *
  * Design principles ([GP-11] & [GP-19]):
  *  1. Role purity: pure utility, survival, board, hint, and economy weapons
  *     amplify their real utility instead of bolting on homogenizing raw DPS riders.
- *  2. Crisp differentiation: every overlapping cluster (4 Hints, 4 Graces,
- *     4 Economy, 5 Links, 3 Echoes, 3 Time) has a non-overlapping one-sentence job.
+ *  2. Crisp differentiation: every overlapping cluster (2 Hints, 4 Graces,
+ *     2 Economy, 5 Links, 3 Echoes, 3 Time) has a non-overlapping one-sentence job.
  *  3. Clean integer whole stats: every `WHOLE_STATS` field uses explicit Lv 1–5
  *     integer breakpoints (`byLevel`), with zero fight-start fractional coin flips.
  *  4. Every chance stays at or below `EFFECT_CAPS` at Lv 5 + T4 + max growth.
@@ -40,7 +40,7 @@ const strike = (trigger: Trigger, amount: number, callout?: string): Rule => ({
 const dmg = (label: string, base: number, perLevel: number): WeaponStatDef => ({ label, unit: 'dmg', base, perLevel });
 
 /** Re-exported from `weapons/schema.ts` WEAPON_CADENCE so callers keep stable imports. */
-export const SEEKER_DAMAGE_PER_HINT = 3;
+export const SEEKER_DAMAGE_PER_HINT = WEAPON_CADENCE.SEEKER_DAMAGE_PER_HINT;
 export const LIFE_LINK_PULSE_EVERY = WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY;
 
 export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
@@ -101,8 +101,8 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     byLevel: { fieldSize: [3, 4, 5, 6, 7] },
   },
 
-  // ── Hearts (Survival) ─────────────────────────────────────────────────────
-  // Pure survival: clean 5% heal steps; at full hearts grants +1 Shield that blocks your next mistake
+  // ── Hearts & Overshields (Survival) ───────────────────────────────────────
+  // Pure survival: clean 5% heal steps; at full hearts grants +1 persistent Overshield (blocks any 1 heart loss)
   'mending-charm': {
     effects: { healingChance: 15 },
     perLevel: { healingChance: 5 },

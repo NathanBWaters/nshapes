@@ -1,13 +1,13 @@
 /**
- * Per-Weapon Timed Evolutions: ALL 192 curated evolutions across all 64 Armory weapons
- * (64 × 3: Slot 0, Slot 1, Slot 2) powering the 28-Node Granular Synergy Graph.
+ * Per-Weapon Timed Evolutions: ALL 180 curated evolutions across all 60 Armory weapons
+ * (60 × 3: Slot 0, Slot 1, Slot 2) powering the 30-Node Granular Synergy Graph.
  *
  * Design laws enforced by `npm run validate:synergies` (`docs/build-and-evolution-philosophy.md`):
  *  - Zero universal stat-stick chassis (`+18/+8/+0.2×` removed): every evolution's twist IS its reward.
  *  - Strict 1-sentence clarity (`<= 155` chars), clean 5% intervals, CVD-safe Orange/Blue/Pink & Circle/Triangle/Bolt.
- *  - Rare straightforward workhorses (`isWorkhorse: true`, strictly <= 10 of 192).
- *  - 23 high-focus 1-shot finishers (`oneShot: true`, ending immediately via `endEvolution`).
- *  - All 192 canonical IDs preserved 1-to-1 with `bounties.ts` and persisted saves.
+ *  - Rare straightforward workhorses (`isWorkhorse: true`, strictly <= 10 of 180).
+ *  - High-focus 1-shot finishers (`oneShot: true`, ending immediately via `endEvolution`).
+ *  - All 180 canonical IDs preserved 1-to-1 with `bounties.ts` and persisted saves.
  */
 import type { Color, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
@@ -187,6 +187,16 @@ const E = {
   mark: (count: number): Effect => ({ do: 'markCard', count }),
   shield: (amount: number, scope?: 'fight' | 'wave'): Effect =>
     scope ? { do: 'shield', amount, scope } : { do: 'shield', amount },
+  forfeitShield: (amount: number, thenEffects?: Effect[]): Effect => ({
+    do: 'forfeitShield',
+    amount,
+    ...(thenEffects ? { thenEffects } : {}),
+  }),
+  spendTime: (seconds: number, thenEffects?: Effect[]): Effect => ({
+    do: 'spendTime',
+    seconds,
+    ...(thenEffects ? { thenEffects } : {}),
+  }),
   emptyHeart: (amount: number, opts?: { fill?: boolean; maxPerFight?: number }): Effect => ({
     do: 'emptyHeart',
     amount,
@@ -455,7 +465,7 @@ const evo = (spec: EvoSpec): WeaponEvolutionDef => {
   };
 };
 
-// ─── ALL 186 CURATED PER-WEAPON EVOLUTIONS (62 Armory Weapons × 3) ──────────
+// ─── ALL 180 CURATED PER-WEAPON EVOLUTIONS (60 Armory Weapons × 3) ──────────
 
 export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
   // ══ 1. BLAST POWDER (Anchor) ═════════════════════════════════════════════
@@ -486,7 +496,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Orange Sets',
     durationSec: 20,
     enables: ['burn'],
-    payoffs: ['destruction'],
+    payoffs: ['destruction', 'color_orange'],
     tagline: 'Explosions have a 50% chance to ignite surviving neighbors.',
     shortVerb: 'Explosions: 50% ignite surviving neighbors',
     rules: [on(T.w('explosion'), [E.ignite(1, 'neighbors')], [C.chance(50)], 'Napalm!')],
@@ -548,8 +558,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     enables: ['holo', 'color_orange', 'color_blue', 'color_pink'],
     payoffs: ['prism', 'parries'],
-    tagline: 'Parrying with a Rainbow Set deals 2× damage and refills its 3 slots as one Orange, one Blue, and one Pink Holo card.',
-    shortVerb: 'Rainbow Parry: 2× & refill O/B/P Holos',
+    tagline: 'Parrying with a Rainbow Set refills its 3 slots as Orange, Blue, and Pink Holo cards and primes your next manual Set for 2× damage.',
+    shortVerb: 'Rainbow Parry: refill O/B/P Holos & next Set 2×',
     rules: [
       on(T.parry(), [E.times(2), E.bias({ triColorHolo: true }, 'matched_slots')], [C.rainbow], 'Refraction!'),
     ],
@@ -689,7 +699,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Rainbow Sets',
     durationSec: 20,
     enables: ['destruction'],
-    payoffs: ['holo', 'destruction'],
+    payoffs: ['holo', 'destruction', 'prism'],
     anti: ['holo'],
     tagline: 'Firing a laser through a Holo card drains its Holo to fire a perpendicular laser and permanently add +3 laser damage.',
     shortVerb: 'Laser hits Holo: drain Holo → cross laser & +3 perm',
@@ -805,13 +815,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Reach 3× Speed Combo 3 times',
     conditionShort: '3× at 3× Combo',
     durationSec: 20,
-    enables: ['board_power', 'streaks'],
+    enables: ['board_power', 'streaks', 'parries'],
     payoffs: ['streaks', 'parries'],
-    tagline: 'Every Speed Combo step adds +10 damage to current board cards, and Parries add +2 Speed Combo.',
-    shortVerb: 'Combo steps: +10 current cards; Parries +2 Combo',
+    tagline: 'Every Speed Combo step adds +10 temporary Card Power to current cards, and Parries add +2 Speed Combo and +1.5s Stagger.',
+    shortVerb: 'Combo: +10 current cards; Parries +2 Combo & +1.5s Stagger',
     rules: [
       on(T.comboStep, [E.empowerCards(10)], undefined, 'Anthem +10!'),
-      on(T.parry(), [E.combo(2)], undefined, 'Combo +2!'),
+      on(T.parry(), [E.combo(2), { do: 'extendStagger', ms: 1500 }], undefined, 'Combo +2!'),
     ],
   }),
   evo({
@@ -826,7 +836,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     oneShot: true,
     enables: ['board_power'],
-    payoffs: ['streaks'],
+    payoffs: ['streaks', 'board_power'],
     anti: ['streaks'],
     tagline: 'Reset your Speed Combo to deal +15 damage per step lost and add +2 permanent damage to all board slots.',
     shortVerb: '1-shot: reset Combo (+15/step) & +2 perm all slots',
@@ -905,7 +915,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     enables: ['sticky', 'marks'],
     payoffs: ['parries', 'sticky'],
-    tagline: 'Parrying while cracking a Piñata hangs Piñatas across the entire right column.',
+    tagline: 'Parrying with a Piñata in your Set hangs Piñatas across the entire right column.',
     shortVerb: 'Parry + Piñata: hang Piñatas on right column',
     rules: [
       on(
@@ -927,7 +937,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Circle Sets',
     durationSec: 20,
     enables: ['board_wipe'],
-    payoffs: ['sticky', 'marks'],
+    payoffs: ['sticky', 'marks', 'shape_circle'],
     tagline: 'Matching a Set containing 2+ Piñatas Wipes the entire Board.',
     shortVerb: 'Set with 2+ Piñatas → full Board Wipe',
     rules: [on(T.set, [E.wipe()], [{ kind: 'cardInSet', tag: 'pinata', min: 2 }], 'Powder Keg!')],
@@ -1001,12 +1011,12 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: 'Trigger 3 Evos',
     durationSec: 20,
     oneShot: true,
-    enables: ['streaks'],
-    payoffs: ['echoes'],
-    anti: ['echoes'],
-    tagline: 'Your next Set deals 3× damage, then this evolution ends immediately.',
-    shortVerb: '1-shot: next Set deals 3× damage',
-    openingEffects: [E.times(3)],
+    enables: ['echoes'],
+    payoffs: ['echoes', 'time'],
+    anti: ['time'],
+    tagline: 'Spend 5s off the clock to prime your next manual Set for 3× damage and double your next weapon trigger, then this evolution ends.',
+    shortVerb: '1-shot: spend 5s → next Set 3× & double next trigger',
+    openingEffects: [E.times(3), E.doubleNext, E.spendTime(5)],
     rules: [on(T.set, [E.endEvo], undefined, 'Overload 3×!')],
   }),
 
@@ -1115,10 +1125,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Land 3 Parries',
     conditionShort: 'Land 3 Parries',
     durationSec: 20,
-    enables: ['coins', 'marks'],
+    enables: ['coins'],
     payoffs: ['parries', 'marks'],
-    tagline: 'Parrying while matching a Wanted card immediately claims all remaining Wanted cards on the board for full payout.',
-    shortVerb: 'Wanted Parry claims every Wanted card on board',
+    anti: ['marks'],
+    tagline: 'Parrying while matching a Wanted card immediately claims all remaining Wanted cards on board for full damage and +2 coins each.',
+    shortVerb: 'Wanted Parry claims all Wanted cards (dmg & +2¢ ea)',
     rules: [
       on(T.parry(), [{ do: 'purgeMarks', claimWanted: true }], [C.cardInSet('wanted')], 'Dead-Eye!'),
     ],
@@ -1133,11 +1144,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Earn 30 battle coins',
     conditionShort: 'Earn 30¢',
     durationSec: 20,
-    enables: ['marks', 'streaks'],
+    enables: ['shields', 'marks', 'streaks'],
     payoffs: ['parries', 'coins'],
     anti: ['parries', 'coins'],
-    tagline: 'Skipping a Parry spends 20 battle coins (if held) to dodge heart loss, Mark 3 cards, and add +2 Speed Combo.',
-    shortVerb: 'Skip Parry: spend 20¢ to dodge, Mark 3 & +2 Combo',
+    tagline: 'Skipping a Parry spends 20 battle coins (if held) for a wave Overshield (blocking the hit), 3 Marks, and +2 Speed Combo.',
+    shortVerb: 'Skip Parry: spend 20¢ → wave Shield, Mark 3 & +2 Combo',
     rules: [
       on(
         T.parrySkipped,
@@ -1203,12 +1214,12 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['streaks'],
     payoffs: ['board_power'],
     anti: ['board_power'],
-    tagline: 'When board slots hold 6+ permanent damage, drain it all into your next Set as 2.5× bonus damage, then ends.',
-    shortVerb: '1-shot: drain 6+ perm slot power into 2.5× Set',
+    tagline: 'When board slots hold 6+ permanent damage, drain it all into your next Set as 2.5× bonus damage and +2 Speed Combo, then ends.',
+    shortVerb: '1-shot: drain 6+ perm slots → 2.5× Set & +2 Combo',
     rules: [
       on(
         T.set,
-        [{ do: 'drainSlotPower', mode: 'next_set_mult_damage', damageMult: 2.5 }, E.endEvo],
+        [{ do: 'drainSlotPower', mode: 'next_set_mult_damage', damageMult: 2.5 }, E.combo(2), E.endEvo],
         [C.slotPowerAtLeast(6)],
         'Shattered!',
       ),
@@ -1303,8 +1314,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     oneShot: true,
     enables: ['board_wipe', 'prism'],
     payoffs: ['prism'],
-    tagline: 'Finish all 6 Album pages to trigger a full Board Wipe and start a fresh Album, then this evolution ends.',
-    shortVerb: '1-shot: finish 6 Album pages → Board Wipe & reset',
+    tagline: 'Finish all Album pages to trigger a full Board Wipe and start a fresh Album, then this evolution ends.',
+    shortVerb: '1-shot: finish Album → Board Wipe & reset',
     rules: [on(T.albumComplete, [E.wipe(), { do: 'resetAlbum' }, E.endEvo], undefined, 'Collection Wipe!')],
   }),
   evo({
@@ -1436,10 +1447,15 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 22,
     enables: ['holo', 'parries'],
     payoffs: ['parries', 'prism'],
-    tagline: 'Every time Glass Sword reforges from shattered, it permanently gains +5 damage (max +30) and turns 2 cards Holo.',
-    shortVerb: 'Reforging Glass adds +5 perm (max +30) & Holo 2',
+    tagline: 'Every time Glass Sword reforges, it adds +5 permanent damage (max +30), Holos 2 cards, and widens your next Parry window +50%.',
+    shortVerb: 'Reforge: +5 perm (max +30), Holo 2 & +50% Parry window',
     rules: [
-      on(T.glassReforged, [E.scale('glassDamage', { amount: 5, cap: 30 }), E.convert('holo', 2)], undefined, 'Kintsugi +5!'),
+      on(
+        T.glassReforged,
+        [E.scale('glassDamage', { amount: 5, cap: 30 }), E.convert('holo', 2), { do: 'widenParryWindow', pct: 50, uses: 1 }],
+        undefined,
+        'Kintsugi +5!',
+      ),
     ],
   }),
   evo({
@@ -1452,13 +1468,14 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Land 3 Parries',
     conditionShort: 'Land 3 Parries',
     durationSec: 20,
-    enables: ['parries'],
+    enables: ['parries', 'shields'],
     payoffs: ['parries', 'max_hearts'],
     anti: ['max_hearts'],
-    tagline: 'Sacrifice 1 Max Heart (requires >=2) on start to make Glass Sword unbreakable and upgrade every Parry to a Perfect Parry.',
-    shortVerb: '-1 Max Heart → Unbreakable Glass & Perfect Parries',
+    tagline: 'Cut 1 Max Heart (requires >=2) on start for unbreakable Glass, Perfect Parries, and +1 Overshield on every Perfect Parry.',
+    shortVerb: '-1 Max♥ → Unbreakable, Perfect Parries & +1 Shield',
     openingEffects: [{ do: 'cutMaxHearts', amount: 1, minRemaining: 1 }],
     modifiers: { unbreakableGlass: true, upgradeParryToPerfect: true },
+    rules: [on(T.parry(true), [E.shield(1)], undefined, 'Parry Shield!')],
   }),
   evo({
     id: 'glass-sword:diamond-cleave',
@@ -1474,10 +1491,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction'],
     payoffs: ['streaks'],
     anti: ['streaks'],
-    tagline: 'Intentionally shatter Glass Sword on your next Set to deal 2.5× damage and blast a 3×3 block, then this evolution ends.',
+    tagline: 'Intentionally shatter Glass Sword on your next manual Set to deal 2.5× damage and blast a 3×3 block, then this evolution ends.',
     shortVerb: '1-shot: shatter Glass for 2.5× & 3×3 blast',
+    modifiers: { conditionalMultiplier: [{ when: [C.manualOnly], multiplier: 2.5 }] },
     rules: [
-      on(T.set, [{ do: 'shatterGlass', nextSetMult: 2.5, blastArea: A.block(3, 3) }, E.endEvo], undefined, 'Shatter 2.5×!'),
+      on(T.manualSet, [{ do: 'shatterGlass', blastArea: A.block(3, 3) }, E.endEvo], undefined, 'Shatter 2.5×!'),
     ],
   }),
 
@@ -1493,16 +1511,22 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: 'Lose/spend 3♥',
     durationSec: 20,
     enables: ['destruction'],
-    payoffs: ['parries', 'vitality'],
-    anti: ['parries', 'vitality'],
-    tagline: 'Intentionally skipping a Parry deals +30 grudge damage, blasts a 2×2 area, and permanently adds +4 Bargain damage.',
-    shortVerb: 'Skip Parry: +30 dmg, 2×2 blast & +4 perm Bargain',
+    payoffs: ['parries', 'vitality', 'shields'],
+    anti: ['parries', 'vitality', 'shields'],
+    tagline: 'Skipping a Parry or shattering 1 Overshield on a manual Set deals +30, blasts 2×2, and adds +4 permanent Bargain damage.',
+    shortVerb: 'Skip Parry / shatter Shield: +30, 2×2 & +4 perm Bargain',
     rules: [
       on(
         T.parrySkipped,
         [E.damage(30), E.explode(A.block(2, 2)), E.scale('bargainDamage', { amount: 4 })],
         undefined,
         'Grudge +30!',
+      ),
+      on(
+        T.manualSet,
+        [E.forfeitShield(1, [E.damage(30), E.explode(A.block(2, 2)), E.scale('bargainDamage', { amount: 4 })])],
+        [C.hasShield],
+        { callout: 'Shattered Ward!', maxPerTurn: 1 },
       ),
     ],
   }),
@@ -1799,7 +1823,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['number_same', 'links'],
     payoffs: ['number_same', 'number_diff'],
     anti: ['number_diff'],
-    tagline: 'Forbid 1-2-3 refills on Chained slots; Chained pairs always share the exact same Number and pay +15 on Same-Number Sets.',
+    tagline: 'Forbid 1-2-3 refills; Chained pairs always share the exact same Number and all Same-Number Sets deal +15 damage.',
     shortVerb: 'Chained share exact #; Same-# Sets +15 (no 1-2-3)',
     modifiers: { chainSameNumberLock: { sameNumberBonus: 15 }, refillBias: { forbid123: true } },
   }),
@@ -1866,13 +1890,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Thorn cards',
     durationSec: 20,
     enables: ['destruction'],
-    payoffs: ['parries', 'vitality', 'hazards'],
-    anti: ['parries', 'vitality'],
-    tagline: 'Taking a Thorn prick or skipping a Parry blasts a full row and permanently adds +6 damage to Thorn Bush.',
-    shortVerb: 'Thorn hit or skipped Parry: row blast & +6 perm Thorn',
+    payoffs: ['shields', 'vitality', 'hazards'],
+    anti: ['vitality'],
+    tagline: 'Losing a heart or blocking a hit with an Overshield blasts a full row and permanently adds +6 damage to Thorn Bush (1/turn).',
+    shortVerb: 'Heart loss or Shield block: row blast & +6 perm Thorn',
     rules: [
-      on(T.hurt, [E.explode(A.row), E.scale('thornDamage', { amount: 6 })], undefined, 'Martyr Blast!'),
-      on(T.parrySkipped, [E.explode(A.row), E.scale('thornDamage', { amount: 6 })], undefined, 'Martyr Blast!'),
+      on(T.hurt, [E.explode(A.row), E.scale('thornDamage', { amount: 6 })], undefined, { callout: 'Martyr Blast!', maxPerTurn: 1 }),
+      on(T.shieldBlocked, [E.explode(A.row), E.scale('thornDamage', { amount: 6 })], undefined, { callout: 'Thorn Retort!', maxPerTurn: 1 }),
     ],
   }),
 
@@ -2019,7 +2043,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Decoy pairs',
     durationSec: 20,
     enables: ['marks', 'holo'],
-    payoffs: ['hints', 'hazards'],
+    payoffs: ['hints'],
     anti: ['hints'],
     tagline: 'Spending a Hint reveals every Decoy pair as Marked Holo cards and permanently adds +5 damage to Decoy.',
     shortVerb: 'Hints reveal Decoys Marked+Holo & +5 perm Decoy',
@@ -2042,11 +2066,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Decoy pairs',
     conditionShort: '3 Decoy pairs',
     durationSec: 20,
-    enables: ['destruction'],
-    payoffs: ['parries', 'marks', 'hazards'],
-    anti: ['parries', 'marks'],
-    tagline: "Skipping a Parry sacrifices a live Decoy to absorb the hit (0 hearts lost) and blasts that Decoy's row for +25 damage.",
-    shortVerb: 'Skip Parry: sacrifice Decoy to block & blast row +25',
+    enables: ['shields', 'destruction'],
+    payoffs: ['parries', 'shields'],
+    anti: ['parries'],
+    tagline: "Skipping a Parry sacrifices a live Decoy for a wave Overshield (blocking the hit) and blasts that Decoy's row for +25 damage.",
+    shortVerb: 'Skip Parry: sacrifice Decoy → wave Shield & row +25',
     rules: [
       on(
         T.parrySkipped,
@@ -2067,7 +2091,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3× 1-diff Sets',
     durationSec: 20,
     enables: ['shading', 'echoes', 'holo'],
-    payoffs: ['shading', 'hazards'],
+    payoffs: ['shading', 'prism'],
+    anti: ['prism'],
     tagline: 'Switch Shading ON for 12s; catching a Decoy pair during Shading triggers an Echo Set and turns 2 cards Holo.',
     shortVerb: 'Shading 12s; Decoy pairs Echo & turn 2 cards Holo',
     openingEffects: [E.shading(12000)],
@@ -2154,8 +2179,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Blue Sets',
     conditionShort: '3 Blue Sets',
     durationSec: 20,
-    enables: ['color_blue', 'holo'],
-    payoffs: ['color_blue', 'sticky'],
+    enables: ['color_blue', 'time'],
+    payoffs: ['color_blue', 'hazards', 'time'],
     tagline: 'Matching a thawed Ice Block refills all 3 slots Blue, freezes the foe clock 3s, and permanently adds +4 Ice Block damage.',
     shortVerb: 'Thawed Ice: refill Blue, freeze 3s & +4 perm Ice',
     rules: [
@@ -2178,8 +2203,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: 'Thaw 3 Ice',
     durationSec: 20,
     enables: ['holo', 'destruction'],
-    payoffs: ['burn', 'sticky'],
-    anti: ['sticky', 'burn'],
+    payoffs: ['burn', 'hazards'],
+    anti: ['hazards', 'burn'],
     tagline: 'Whenever a fire cascade or blast hits an Ice Block, quench the fire to thaw it instantly into a 2×2 Holo blast.',
     shortVerb: 'Fire/blast on Ice quenches → instant thaw & 2×2 Holo',
     rules: [
@@ -2208,7 +2233,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: 'Thaw 3 Ice',
     durationSec: 20,
     enables: ['echoes'],
-    payoffs: ['echoes', 'sticky'],
+    payoffs: ['echoes', 'hazards'],
     anti: ['echoes'],
     tagline: 'Suppress Echoes while any Ice Block is frozen; when an Ice Block thaws, unleash all banked Echoes at once (max 3).',
     shortVerb: 'Bank Echoes while frozen → unleash all on thaw (max 3)',
@@ -2229,7 +2254,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     enables: ['field_size', 'coins'],
     payoffs: ['marks', 'coins'],
-    tagline: 'Every Set you leave a Chest unopened grows the field by +1 (up to 21) and stuffs +4 battle coins inside it.',
+    tagline: 'Every Set you leave a Chest unopened grows the field by +1 (up to 21) and pays +4 battle coins immediately.',
     shortVerb: 'Leave Chest closed: grow +1 & +4¢ each Set',
     rules: [on(T.chestUnopened, [E.grow(1), E.coins(4)], undefined, 'Gilded +1!')],
   }),
@@ -2243,7 +2268,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Earn 25 battle coins',
     conditionShort: 'Earn 25¢',
     durationSec: 20,
-    enables: ['marks', 'coins'],
+    enables: ['coins'],
     payoffs: ['marks', 'field_size', 'vitality'],
     anti: ['field_size', 'vitality'],
     tagline: 'Shrink the field by 3 (down to 6); the Chest grows +10 per Set on <12 cards, but bites for 1 heart if opened below 24.',
@@ -2457,7 +2482,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 slow (5s+)',
     durationSec: 20,
     enables: ['shading', 'holo', 'board_power'],
-    payoffs: ['hazards', 'shading'],
+    payoffs: ['hazards', 'shading', 'time'],
+    anti: ['streaks'],
     tagline: 'Flipping a Fog card switches Shading ON for 8s, turns the flipped card Holo, and adds +1 permanent damage to its slot.',
     shortVerb: 'Fog flips: Shading 8s, Holo card & +1 perm slot',
     rules: [
@@ -2499,11 +2525,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Sets inside a single row',
     conditionShort: '3 same-row Sets',
     durationSec: 20,
-    enables: ['field_size'],
-    payoffs: ['board_power'],
-    tagline: 'Matching a Set all inside one horizontal row grows the field by +3.',
-    shortVerb: 'Same-row Sets grow the field by +3',
-    rules: [on(T.set, [E.grow(3)], [{ kind: 'setInSingleRow' }], 'Row +3!')],
+    enables: ['field_size', 'board_power'],
+    payoffs: ['field_size', 'board_power'],
+    tagline: "Matching a Set all inside one horizontal row grows the field by +3 and adds +1 permanent damage to that row's board slots.",
+    shortVerb: 'Same-row Sets: grow +3 & +1 perm damage to row slots',
+    rules: [on(T.set, [E.grow(3), E.empowerSlots(1, 'matched_row')], [{ kind: 'setInSingleRow' }], 'Row +3!')],
   }),
   evo({
     id: 'field-stone:horizon-monolith',
@@ -2590,12 +2616,12 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Trigger Clarity 3 times',
     conditionShort: '3 Clarity procs',
     durationSec: 20,
-    enables: ['hints'],
+    enables: ['shields', 'holo'],
     payoffs: ['prism', 'shading'],
     anti: ['shading'],
-    tagline: 'If Shading is ON when Clarity activates, flatten Shading back to Solid immediately for +35 damage and +1 Hint.',
-    shortVerb: 'Clarity during Shading → flatten for +35 & +1 Hint',
-    rules: [on(T.clarity, [{ do: 'quenchShading', thenEffects: [E.damage(35), E.hint(1)] }], [C.shadingActive], 'Quenched!')],
+    tagline: 'If Shading is ON when Clarity activates, flatten Shading back to Solid to grant +1 Overshield and turn 2 board cards Holo.',
+    shortVerb: 'Clarity during Shading → flatten for +1 Shield & Holo 2',
+    rules: [on(T.clarity, [{ do: 'quenchShading', thenEffects: [E.shield(1), E.convert('holo', 2)] }], [C.shadingActive], 'Clear Shield!')],
   }),
   evo({
     id: 'clarity-lens:prism-optics',
@@ -2628,7 +2654,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['hints', 'prism'],
     anti: ['hints'],
-    tagline: 'Activating Clarity while holding 3+ Hints burns 3 Hints to trigger a full Board Wipe on your next Set, then ends.',
+    tagline: 'Activating Clarity while holding 3+ Hints burns 3 Hints to trigger an immediate full Board Wipe, then ends.',
     shortVerb: '1-shot: Clarity w/ 3+ Hints burns 3 → Board Wipe',
     rules: [
       on(
@@ -2751,10 +2777,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['max_hearts'],
     payoffs: ['prism', 'color_orange'],
     anti: ['field_size'],
-    tagline: 'All-different-shape Sets have a 30% chance to add +1 Max Heart; all-Orange Sets shrink the field by 1.',
-    shortVerb: 'Diff-shape: 30% +1 Max♥; Orange Sets shrink -1',
+    tagline: 'All-different-shape Sets have a 30% chance to add +1 Max Heart (max +2 per fight); all-Orange Sets shrink the field by 1.',
+    shortVerb: 'Diff-shape: 30% +1 Max♥ (max +2); Orange shrinks -1',
     rules: [
-      on(T.set, [E.emptyHeart(1, { fill: true })], [C.trait({ allDiffShape: true }), C.chance(30)], 'Bloom +1 Max♥!'),
+      on(T.set, [E.emptyHeart(1, { fill: true, maxPerFight: 2 })], [C.trait({ allDiffShape: true }), C.chance(30)], 'Bloom +1 Max♥!'),
       on(T.set, [E.shrink(1)], [C.trait({ color: 'red' })], 'Wither -1!'),
     ],
   }),
@@ -2770,11 +2796,14 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Sets at full hearts',
     conditionShort: '3 full-HP Sets',
     durationSec: 20,
-    enables: ['vitality', 'max_hearts'],
-    payoffs: ['max_hearts', 'vitality'],
-    tagline: 'While at full hearts, every Set deals +4 damage per Max Heart; taking even 1 hit disables this until healed back to full.',
-    shortVerb: 'At full hearts: every Set +4 dmg per Max Heart',
-    modifiers: { setDamagePerScale: [{ scale: 'maxHearts', amount: 4, when: [C.heartsFull] }] },
+    enables: [],
+    payoffs: ['max_hearts', 'vitality', 'shields'],
+    tagline: 'At full hearts, Sets deal +4 damage per Max Heart, plus +12 extra damage while holding an Overshield.',
+    shortVerb: 'Full HP: +4/Max♥ (+12 extra while Shielded)',
+    modifiers: {
+      setDamagePerScale: [{ scale: 'maxHearts', amount: 4, when: [C.heartsFull] }],
+      conditionalDamage: [{ when: [C.fullHpAndShield], amount: 12 }],
+    },
   }),
   evo({
     id: 'life-vessel:bloodline-beam',
@@ -2828,12 +2857,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: 'Lose/spend 3♥',
     durationSec: 20,
     enables: ['destruction', 'links'],
-    payoffs: ['parries', 'vitality'],
-    anti: ['parries', 'vitality'],
-    tagline: "Intentionally skipping a Parry triggers Life Link's blast at 100% odds, Links 2 pairs, and permanently adds +5 blast damage.",
-    shortVerb: 'Skip Parry: 100% blast, Link 2 & +5 perm blast dmg',
+    payoffs: ['parries', 'vitality', 'shields'],
+    anti: ['parries', 'vitality', 'shields'],
+    tagline: 'Skipping a Parry or shattering 1 Overshield on a manual Set blasts 4 cards, Links 2 pairs, and adds +5 permanent blast damage.',
+    shortVerb: 'Skip Parry / shatter Shield: blast 4, Link 2 & +5 perm',
     rules: [
       on(T.parrySkipped, [E.explode(A.random(4)), E.link(2), E.scale('blastDamage', { amount: 5 })], undefined, 'Grudge Blast!'),
+      on(
+        T.manualSet,
+        [E.forfeitShield(1, [E.explode(A.random(4)), E.link(2), E.scale('blastDamage', { amount: 5 })])],
+        [C.hasShield],
+        { callout: 'Shield Shatter!', maxPerTurn: 1 },
+      ),
     ],
   }),
   evo({
@@ -2846,11 +2881,14 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Create or destroy 4 Links',
     conditionShort: '4 Link events',
     durationSec: 20,
-    enables: ['board_power', 'vitality'],
-    payoffs: ['links'],
-    tagline: 'Destroying a Link shields your next mistake from heart loss and permanently adds +1 damage to both linked slots.',
-    shortVerb: 'Link kills grant mistake Shield & +1 perm slots',
-    rules: [on(T.linkGone, [E.shield(1), E.empowerSlots(1, 'linked')], undefined, 'Crimson Ward!')],
+    enables: ['shields', 'board_power', 'destruction', 'links'],
+    payoffs: ['links', 'shields'],
+    tagline: 'Destroying a Link grants +1 Overshield and +1 permanent slot damage; blocking a hit with a Shield blasts 3 cards and Links 1 pair.',
+    shortVerb: 'Link kills: +1 Shield & +1 slot; Shield block blasts 3',
+    rules: [
+      on(T.linkGone, [E.shield(1), E.empowerSlots(1, 'linked')], undefined, 'Crimson Ward!'),
+      on(T.shieldBlocked, [E.explode(A.random(3)), E.link(1)], undefined, 'Shield Retort!'),
+    ],
   }),
   evo({
     id: 'life-link:crimson-superpulse',
@@ -2953,7 +2991,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     durationSec: 20,
     enables: ['links', 'shape_triangle'],
     payoffs: ['links', 'hazards'],
-    anti: ['hazards'],
     tagline: 'Every 4th Set or Hazard defusal Links 2 pairs and replaces 2 matched cards with Triangles.',
     shortVerb: 'Every 4th Set/defuse: Link 2 & refill 2 Triangles',
     rules: [
@@ -2971,13 +3008,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Land 3 Parries',
     conditionShort: 'Land 3 Parries',
     durationSec: 20,
-    enables: ['board_power', 'links'],
+    enables: ['shields', 'board_power', 'links'],
     payoffs: ['parries', 'hazards', 'links'],
     anti: ['hazards'],
-    tagline: 'Every Parry cleanses 1 Hazard to add +2 permanent damage to a Linked slot, or Links 2 pairs if no Hazards exist.',
-    shortVerb: 'Parry cleanses 1 Hazard (+2 perm Link) or Links 2',
+    tagline: 'Every Parry grants a wave Overshield and cleanses 1 Hazard (+2 permanent damage to a Linked slot), or Links 2 pairs if none exist.',
+    shortVerb: 'Parry: wave Shield & cleanse Hazard (+2 Link) / Link 2',
     rules: [
-      on(T.parry(), [{ do: 'cleanseOneHazard', empowerLinkedSlot: 2, fallbackLinks: 2 }], undefined, 'Counter Snare!'),
+      on(T.parry(), [{ do: 'cleanseOneHazard', empowerLinkedSlot: 2, fallbackLinks: 2 }, E.shield(1, 'wave')], undefined, 'Counter Snare!'),
     ],
   }),
   evo({
@@ -3036,11 +3073,11 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 clean Sets',
     durationSec: 22,
     enables: ['vitality'],
-    payoffs: ['graces', 'parries'],
-    anti: ['graces'],
-    tagline: 'Burn all Graces on start; while holding 0 Graces, every Set deals +20 damage and every Parry heals +1 heart.',
-    shortVerb: 'Burn all Graces; at 0 Graces: +20/Set & Parry heals',
-    openingEffects: [{ do: 'forfeitGrace', count: 'all' }],
+    payoffs: ['graces', 'parries', 'shields'],
+    anti: ['graces', 'shields'],
+    tagline: 'Burn all Graces and shatter 1 Overshield (+30 burst) on start; at 0 Graces, Sets deal +20 and Parries heal +1 heart.',
+    shortVerb: 'Burn Graces & 1 Shield (+30); 0 Grace: +20 & Parry +1♥',
+    openingEffects: [{ do: 'forfeitGrace', count: 'all' }, E.forfeitShield(1, [E.damage(30)])],
     modifiers: { conditionalDamage: [{ when: [C.holdingZero('graces')], amount: 20 }] },
     rules: [on(T.parry(), [E.heal(1)], [C.holdingZero('graces')], 'Iron Heal!')],
   }),
@@ -3206,13 +3243,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Land 3 Parries',
     conditionShort: 'Land 3 Parries',
     durationSec: 20,
-    enables: ['graces', 'board_power'],
+    enables: ['graces', 'shields', 'board_power'],
     payoffs: ['parries', 'destruction'],
     anti: ['destruction'],
-    tagline: 'Every Parry grants +1 Grace and shields Marked and Holo cards from blasts, adding +1 permanent slot damage per shield.',
-    shortVerb: 'Parries +1 Grace; shield Marked/Holos (+1 perm slot)',
+    tagline: 'Every Parry grants +1 Grace and a wave Overshield, and blasts shield Marked/Holo cards (+1 permanent slot damage each).',
+    shortVerb: 'Parries: +1 Grace & wave Shield; shield Marks/Holos',
     modifiers: { blastShieldSpec: { protect: 'marked_and_holo', slotBonus: 1 } },
-    rules: [on(T.parry(), [E.grace(1)], undefined, 'Seraph +1!')],
+    rules: [on(T.parry(), [E.grace(1), E.shield(1, 'wave')], undefined, 'Seraph Ward!')],
   }),
 
   // ══ 44. CHAOS CONDUIT ════════════════════════════════════════════════════
@@ -3368,7 +3405,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Use or gain 3 Hints',
     conditionShort: '3 Hint actions',
     durationSec: 20,
-    enables: ['hints'],
+    enables: [],
     payoffs: ['hints', 'field_size'],
     anti: ['hints', 'field_size'],
     tagline: 'Using a Hint shrinks the field by 1 (down to 6) and deals +10 damage per missing slot below 12.',
@@ -3552,8 +3589,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Blue Sets',
     conditionShort: '3 Blue Sets',
     durationSec: 20,
-    enables: ['color_blue', 'streaks'],
-    payoffs: ['color_blue', 'color_orange', 'streaks'],
+    enables: ['color_blue', 'time', 'streaks'],
+    payoffs: ['color_blue', 'color_orange', 'time'],
     anti: ['color_orange'],
     tagline: 'Banish Orange from refills; all-Blue Sets freeze the foe clock for 3s, refill 2 Blue cards, and add +1 Speed Combo.',
     shortVerb: 'Banish Orange; Blue Sets freeze 3s, 2 Blue & +1 Combo',
@@ -3577,8 +3614,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Make 3 quick Sets (<5s)',
     conditionShort: '3 quick (<5s)',
     durationSec: 20,
-    enables: ['parries', 'streaks'],
-    payoffs: ['board_wipe', 'streaks'],
+    enables: ['time'],
+    payoffs: ['board_wipe', 'time'],
     anti: ['board_wipe'],
     tagline: 'Cancel the next Board Wipe while active to instead freeze the foe clock 6s and deal +40 damage.',
     shortVerb: 'Cancel next Wipe → freeze foe 6s & deal +40 dmg',
@@ -3594,14 +3631,14 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Bolt Sets',
     conditionShort: '3 Bolt Sets',
     durationSec: 20,
-    enables: ['shape_bolt', 'streaks'],
-    payoffs: ['shape_bolt', 'streaks'],
-    tagline: 'Every all-Bolt Set adds +2 Speed Combo, refills 1 Bolt card, and extends every other active evolution by +2s.',
-    shortVerb: 'Bolt Sets: +2 Combo, 1 Bolt & extend other evos +2s',
+    enables: ['shape_bolt', 'streaks', 'time'],
+    payoffs: ['shape_bolt', 'time'],
+    tagline: 'Every all-Bolt Set adds +2 Speed Combo, refills 1 Bolt, adds +2s clock, and extends other active evos by +2s.',
+    shortVerb: 'Bolts: +2 Combo, 1 Bolt, +2s clock & +2s other evos',
     rules: [
       on(
         T.set,
-        [E.combo(2), E.bias({ forceShape: 'squiggle', count: 1 }, 'matched_slots'), E.extend(2000, 'other')],
+        [E.combo(2), E.bias({ forceShape: 'squiggle', count: 1 }, 'matched_slots'), E.time(2), E.extend(2000, 'other')],
         [C.trait({ shape: 'squiggle' })],
         'Overclock!',
       ),
@@ -3619,8 +3656,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Make 3 slow Sets (5s+)',
     conditionShort: '3 slow (5s+)',
     durationSec: 20,
-    enables: ['vitality', 'streaks'],
-    payoffs: ['streaks', 'burn'],
+    enables: ['vitality', 'time'],
+    payoffs: ['time', 'streaks', 'burn'],
     anti: ['streaks', 'burn'],
     tagline: 'Slow Sets (5s+) reset Speed Combo for +4s and +1 heart (max 2/evo), and quench your next Fire cascade for +25 damage.',
     shortVerb: 'Slow Sets reset Combo → +4s, +1♥ & quench fire (+25)',
@@ -3644,11 +3681,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '5 Sets / 3 Time',
     durationSec: 20,
     enables: ['holo'],
-    payoffs: ['field_size', 'streaks'],
-    anti: ['field_size'],
-    tagline: 'Every Time gain shrinks the field by 1 (down to 6) and turns 1 random card Holographic.',
-    shortVerb: 'Time gains shrink field -1 & turn 1 card Holo',
-    rules: [on(T.w('time'), [E.shrink(1), E.convert('holo', 1)], undefined, 'Sand Shrink!')],
+    payoffs: ['field_size', 'time'],
+    anti: ['field_size', 'time'],
+    tagline: 'Every 2nd Set spends 5s off the clock (or 1 move) to shrink the field by 1, turn 1 card Holo, and deal +25 damage.',
+    shortVerb: 'Every 2nd Set: spend 5s → shrink -1, Holo 1 & +25 dmg',
+    rules: [
+      on(
+        T.set,
+        [E.spendTime(5, [E.shrink(1), E.convert('holo', 1), E.damage(25)])],
+        undefined,
+        { callout: 'Sand Shrink!', everyNth: 2 },
+      ),
+    ],
   }),
   evo({
     id: 'time-drop:second-spring',
@@ -3661,7 +3705,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Blue Sets',
     durationSec: 20,
     enables: ['shading', 'vitality', 'echoes'],
-    payoffs: ['shading', 'color_blue', 'streaks'],
+    payoffs: ['shading', 'color_blue', 'time'],
     anti: ['shading'],
     tagline: 'Switch Shading ON for 15s; gaining time during Shading flattens Shading back to Solid to heal +1 heart and fire an Echo Set.',
     shortVerb: 'Shading 15s; Time gain flattens → +1♥ & Echo Set',
@@ -3682,12 +3726,12 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Trigger 3 Echoes',
     conditionShort: 'Trigger 3 Echoes',
     durationSec: 20,
-    enables: ['number_diff', 'streaks', 'echoes'],
-    payoffs: ['echoes', 'streaks'],
+    enables: ['number_diff', 'time', 'echoes'],
+    payoffs: ['echoes', 'time'],
     tagline: 'Every Echo Set adds +2s to the clock (without re-triggering Rift) and refills its 3 cleared slots as a 1-2-3 trio.',
     shortVerb: 'Echo Sets add +2s clock & refill a 1-2-3 trio',
     modifiers: { echoRefillBias: { balanced123: true } },
-    rules: [on(T.echoSet, [E.time(2, true), E.bias({ balanced123: true }, 'echo_slots')], undefined, 'Déjà Vu +2s!')],
+    rules: [on(T.echoSet, [E.time(2, true)], undefined, 'Déjà Vu +2s!')],
   }),
   evo({
     id: 'temporal-rift:rewind-ward',
@@ -3699,12 +3743,12 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Land 3 Parries',
     conditionShort: 'Land 3 Parries',
     durationSec: 20,
-    enables: ['links', 'echoes'],
+    enables: ['links', 'echoes', 'parries', 'time'],
     payoffs: ['parries', 'links'],
-    tagline: 'Parrying rewinds 1 destroyed Link back onto the board (or creates 1 Link) and triggers a 50% Echo Set.',
-    shortVerb: 'Parries rewind/create 1 Link & 50% Echo Set',
+    tagline: 'Parrying extends enemy Stagger by +2s, rewinds 1 destroyed Link (or Links 1 pair), and triggers a 50% Echo Set.',
+    shortVerb: 'Parries: +2s Stagger, rewind/create Link & 50% Echo',
     rules: [
-      on(T.parry(), [{ do: 'rewindLink', count: 1, fallbackCreate: true }], undefined, 'Rewind!'),
+      on(T.parry(), [{ do: 'extendStagger', ms: 2000 }, { do: 'rewindLink', count: 1, fallbackCreate: true }], undefined, 'Rewind!'),
       on(T.parry(), [E.echo], [C.chance(50)], 'Parry Echo!'),
     ],
   }),
@@ -3746,7 +3790,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Sets with a Holo card',
     conditionShort: '3 Holo Sets',
     durationSec: 20,
-    enables: ['board_power', 'streaks'],
+    enables: ['board_power', 'time'],
     payoffs: ['holo'],
     anti: ['holo'],
     tagline: 'Drain 1 Holo card from the board on Set to add +1 permanent damage to all 3 matched slots and extend other evos +2s.',
@@ -3827,7 +3871,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: 'Trigger 3 Evos',
     durationSec: 20,
     enables: ['echoes', 'color_pink'],
-    payoffs: ['streaks', 'echoes'],
+    payoffs: ['echoes'],
     tagline: "Whenever another weapon's evolution ends, fire 1 Echo Set (max 1 per turn) and replace 2 cleared cards with Pink cards.",
     shortVerb: 'Ally evo ends → Echo Set (max 1/turn) & 2 Pink refills',
     rules: [
@@ -3849,12 +3893,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Make 3 quick Sets (<5s)',
     conditionShort: '3 quick (<5s)',
     durationSec: 20,
-    enables: ['coins', 'streaks'],
-    payoffs: ['streaks'],
-    anti: ['streaks'],
-    tagline: "Cut other evolutions' duration in half so Encore Mask's +20 & ×1.3 finale triggers twice as often and pays +10 battle coins.",
-    shortVerb: 'Halve ally evo duration → 2× finales & +10¢ each',
+    enables: ['coins'],
+    payoffs: ['time', 'streaks'],
+    anti: ['time'],
+    tagline: "Halve ally evo durations so Encore Mask's +24 & ×1.3 finale pays +10 coins twice as fast, spending 3s clock on ally end for +20.",
+    shortVerb: 'Halve ally evos (+10¢ finale); ally end spends 3s → +20',
     modifiers: { otherEvoDurationScale: 0.5, encoreFinaleCoins: 10 },
+    rules: [on(T.evoEnd(true), [E.spendTime(3, [E.damage(20)])], undefined, 'Quick Curtain!')],
   }),
   evo({
     id: 'encore-mask:standing-ovation',
@@ -3867,7 +3912,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Pink Sets',
     durationSec: 20,
     enables: ['vitality', 'max_hearts'],
-    payoffs: ['color_pink', 'streaks'],
+    payoffs: ['color_pink'],
     tagline: 'Whenever another evolution ignites, heal +1 heart (max 2 per wave) and permanently add +1 Max Heart (once per fight).',
     shortVerb: 'Ally evo starts → heal +1♥ (2/wave) & +1 Max♥ (once)',
     rules: [
@@ -3907,12 +3952,12 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Trigger 3 Echoes',
     conditionShort: 'Trigger 3 Echoes',
     durationSec: 22,
-    enables: ['echoes', 'streaks'],
+    enables: ['echoes'],
     payoffs: ['echoes'],
-    tagline: 'Echoes seek Sets that charge your other evolutions; each evolution triggered adds +10% Echo chance.',
-    shortVerb: 'Echoes charge ally evos; each evo +10% perm Echo',
+    tagline: 'Echoes seek Sets that charge ally evolutions; each other evolution triggered adds +10% permanent Echo chance (max +50%).',
+    shortVerb: 'Echoes charge ally evos; ally evo +10% Echo (max +50%)',
     modifiers: { echoPriority: 'evo_charge' },
-    rules: [on(T.evoStart(), [E.scale('echoChance', { amount: 10 })], undefined, 'Buddy +10%!')],
+    rules: [on(T.evoStart(true), [E.scale('echoChance', { amount: 10, cap: 50 })], undefined, 'Buddy +10%!')],
   }),
   evo({
     id: 'echo-stone:echo-bomb-chorus',
@@ -3999,14 +4044,15 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Match 3 Orange Sets',
     conditionShort: '3 Orange Sets',
     durationSec: 20,
-    enables: ['color_orange', 'board_power', 'burn'],
-    payoffs: ['burn', 'color_blue'],
+    enables: ['color_orange', 'echoes', 'burn'],
+    payoffs: ['color_orange', 'echoes', 'burn', 'color_blue'],
     anti: ['color_blue'],
-    tagline: 'Banish Blue from refills; every burned card refills Orange and permanently adds +1 damage to its board slot.',
-    shortVerb: 'Banish Blue; burned cards refill Orange & +1 perm slot',
-    modifiers: { refillBias: { banishColors: ['green'] } },
+    tagline: 'Banish Blue from refills; manual all-Orange Sets have a 50% chance to fire an Echo Set, and Echo Sets refill Orange and ignite 2 cards.',
+    shortVerb: 'Banish Blue; Orange 50% Echo; Echoes ignite 2 & Orange',
+    modifiers: { refillBias: { banishColors: ['green'] }, echoRefillBias: { forceColor: 'red' } },
     rules: [
-      on(T.burned, [E.bias({ forceColor: 'red' }, 'burned_slots'), E.empowerSlots(1, 'last_burned')], undefined, 'Wildfire +1!'),
+      on(T.manualSet, [E.echo], [C.trait({ color: 'red' }), C.chance(50)], 'Wildfire Echo!'),
+      on(T.echoSet, [E.ignite(2)], undefined, 'Wildfire Burn!'),
     ],
   }),
   evo({
@@ -4025,7 +4071,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     tagline: 'Forbid Same-Number refills; every Echo Set ignites 2 cards synchronously and refills its 3 cleared slots as a balanced 1-2-3 trio.',
     shortVerb: 'No Same-#; Echo Sets ignite 2 & refill 1-2-3 trio',
     modifiers: { echoRefillBias: { balanced123: true }, refillBias: { forbidSameNumber: true } },
-    rules: [on(T.echoSet, [E.ignite(2), E.bias({ balanced123: true }, 'echo_slots')], undefined, 'Ember 1-2-3!')],
+    rules: [on(T.echoSet, [E.ignite(2)], undefined, 'Ember 1-2-3!')],
   }),
   evo({
     id: 'cascade-core:solar-flare-loop',
@@ -4222,8 +4268,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['links', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Shrink the field by 3 (down to 6); Links pulled on <=9-card boards deal 2× damage and trigger a 50% Echo Set (max 1/turn).',
-    shortVerb: 'Shrink -3; on ≤9 cards Links 2× & 50% Echo (1/turn)',
+    tagline: 'Shrink the field by 3 (down to 6); on <=9-card boards with active Links, Sets deal 2× damage and broken Links 50% Echo (1/turn).',
+    shortVerb: 'Shrink -3; on ≤9 cards w/ Links: 2× & 50% Echo (1/turn)',
     openingEffects: [E.shrink(3)],
     modifiers: { conditionalMultiplier: [{ when: [C.boardAtMost(9), C.linksAtLeast(1)], multiplier: 2 }] },
     rules: [
@@ -4258,7 +4304,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionText: 'Destroy 4 Links',
     conditionShort: 'Destroy 4 Links',
     durationSec: 20,
-    enables: ['board_power', 'streaks'],
+    enables: ['board_power', 'time'],
     payoffs: ['destruction', 'links'],
     anti: ['destruction'],
     tagline: 'Prevent blasts from destroying Linked cards; instead, blasts add +1 permanent damage to hit Linked slots and +2s clock (1/Set).',
@@ -4276,7 +4322,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Bolt Sets',
     durationSec: 20,
     oneShot: true,
-    enables: ['shape_circle', 'echoes', 'streaks'],
+    enables: ['shape_circle', 'echoes', 'time'],
     payoffs: ['shape_bolt'],
     anti: ['shape_bolt'],
     tagline: 'When 3+ Bolts sit on board, ground all Bolts into Circles for 1 Echo Set per 3 discharged (max 2) and +3s clock, then ends.',
@@ -4321,10 +4367,10 @@ const EVOLUTIONS_BY_WEAPON: ReadonlyMap<string, readonly WeaponEvolutionDef[]> =
   return map;
 })();
 
-/** Total count of authored per-weapon evolutions (192). */
+/** Total count of authored per-weapon evolutions (180). */
 export const EVOLUTION_COUNT = WEAPON_EVOLUTIONS.length;
 
-/** Total count of Armory weapons with authored evolutions (64). */
+/** Total count of Armory weapons with authored evolutions (60). */
 export const EVOLUTION_WEAPON_COUNT = EVOLUTIONS_BY_WEAPON.size;
 
 /** Return the 3 evolutions (`slotIndex: 0 | 1 | 2`) for an Armory weapon, in slot order. */
@@ -4339,7 +4385,7 @@ export const defaultEvolutionForWeapon = (weaponId: string): WeaponEvolutionDef 
 export const getWeaponEvolution = (evoId: string): WeaponEvolutionDef | undefined =>
   WEAPON_EVOLUTION_MAP.get(evoId);
 
-/** True when `id` is one of the 192 canonical per-weapon evolution IDs. */
+/** True when `id` is one of the 180 canonical per-weapon evolution IDs. */
 export const isWeaponEvolutionId = (id: string): boolean => WEAPON_EVOLUTION_MAP.has(id);
 
 /** Ultra-concise HUD verb (<= 58 chars) with safe fallback to `tagline`. */

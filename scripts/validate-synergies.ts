@@ -1,17 +1,17 @@
 #!/usr/bin/env npx tsx
 /**
- * 28-Node Synergy Graph & Evolution Craft Guardrail (`npm run validate:synergies`).
+ * 30-Node Synergy Graph & Evolution Craft Guardrail (`npm run validate:synergies`).
  *
  * Enforces every structural & copy invariant locked in `docs/build-and-evolution-philosophy.md`:
- *   1. All 28 granular Synergy Graph nodes (`SYNERGY_ATTR_IDS`):
+ *   1. All 30 granular Synergy Graph nodes (`SYNERGY_ATTR_IDS`: 20 Core + 10 Card Traits):
  *      - >= 8 distinct bridging weapons/evolutions (touching this node + >= 1 other node)
  *      - >= 6 distinct base weapons represented across those bridges
  *      - >= 4 enablers (`enables`)
  *      - >= 4 payoffs (`payoffs`)
  *      - >= 2 Brotato anti / tradeoff edges (`anti`)
  *   2. Weapon & Evolution completeness:
- *      - All 64 Armory weapons present in `WEAPON_SYNERGY_PROFILES`
- *      - 192 evolutions (3 per weapon), 0 duplicate evolution IDs, valid parent weapon IDs
+ *      - All 60 Armory weapons present in `WEAPON_SYNERGY_PROFILES`
+ *      - 180 evolutions (3 per weapon), 0 duplicate evolution IDs, valid parent weapon IDs
  *      - All `enables`, `payoffs`, `anti`, and `synergyTags` belong to `SYNERGY_ATTR_IDS`
  *      - Every icon in `SYNERGY_ATTR_META` and `SYNERGY_FILTER_GROUPS` exists in `ICON_REGISTRY`
  *   3. Evolution craft & readability:
@@ -40,7 +40,7 @@ import type { EvolutionCondition, SynergyAttrId } from '../src/adventure/types';
 import type { Condition, Modifiers, Rule } from '../src/adventure/rules/types';
 
 export const SYNERGY_LINT_LIMITS = {
-  expectedNodes: 28,
+  expectedNodes: 30,
   minBridges: 8,
   minDistinctWeapons: 6,
   minEnablers: 4,
@@ -148,7 +148,7 @@ interface NodeScore {
 function main() {
   const errors: string[] = [];
 
-  // 1. Validate 28-node registry & ICON_REGISTRY alignment
+  // 1. Validate 30-node registry & ICON_REGISTRY alignment
   if (SYNERGY_ATTR_IDS.length !== SYNERGY_LINT_LIMITS.expectedNodes) {
     errors.push(
       `[registry] Expected ${SYNERGY_LINT_LIMITS.expectedNodes} granular Synergy nodes, found ${SYNERGY_ATTR_IDS.length}`
@@ -171,7 +171,7 @@ function main() {
     }
   }
 
-  // 2. Validate 64 base weapons in WEAPON_SYNERGY_PROFILES + base 5% interval compliance
+  // 2. Validate 60 base weapons in WEAPON_SYNERGY_PROFILES + base 5% interval compliance
   for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
     const profile = WEAPON_SYNERGY_PROFILES[weaponId];
     if (!profile) {
@@ -212,7 +212,7 @@ function main() {
     }
   }
 
-  // 3. Validate all 192 evolutions (uniqueness, copy clarity, 5% intervals, workhorse cap, targets)
+  // 3. Validate all 180 evolutions (uniqueness, copy clarity, 5% intervals, workhorse cap, targets)
   const seenEvoIds = new Set<string>();
   const evosPerWeapon = new Map<string, number>();
   let workhorseCount = 0;
@@ -288,7 +288,7 @@ function main() {
     );
   }
 
-  // 4. Score all 28 granular nodes across WEAPON_SYNERGY_PROFILES + WEAPON_EVOLUTIONS
+  // 4. Score all 30 granular nodes across WEAPON_SYNERGY_PROFILES + WEAPON_EVOLUTIONS
   const scores = new Map<SynergyAttrId, NodeScore>();
   for (const id of SYNERGY_ATTR_IDS) {
     scores.set(id, {
@@ -336,7 +336,7 @@ function main() {
   }
 
   // Print clean per-node scorecard table
-  console.log('\n28-Node Synergy Graph Scorecard:');
+  console.log('\n30-Node Synergy Graph Scorecard:');
   console.log(
     `${'Node'.padEnd(18)} ${'Bridges(>=8)'.padStart(12)} ${'Weapons(>=6)'.padStart(12)} ${'Enab(>=4)'.padStart(10)} ${'Pay(>=4)'.padStart(9)} ${'Anti(>=2)'.padStart(10)} ${'Conn'.padStart(5)}  Status`
   );
@@ -383,7 +383,7 @@ function main() {
     process.exit(1);
   }
 
-  console.log('✓ All 28 granular Synergy Graph nodes & craft guardrails passed!');
+  console.log('✓ All 30 granular Synergy Graph nodes & craft guardrails passed!');
 }
 
 main();

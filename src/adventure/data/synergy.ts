@@ -1,10 +1,11 @@
 /**
- * The 28-Node Granular Synergy Graph & Armory Filter Metadata for all 64 Armory Weapons.
+ * The 30-Node Granular Synergy Graph & Armory Filter Metadata for all 60 Armory Weapons.
  *
  * Replaces the legacy 15-node passive `+0.5 dmg per stack` filler hooks with a dense,
- * build-defining 28-node graph (18 Core Mechanic nodes + 10 Granular Card Trait nodes)
- * where every weapon & evolution declares explicit `enables`, `payoffs`, and Brotato
- * `anti` (tradeoff) edges. See `docs/build-and-evolution-philosophy.md`.
+ * build-defining 30-node graph (20 Core Mechanic nodes + 10 Granular Card Trait nodes,
+ * promoting `time` and `shields` alongside `streaks` and `vitality`) where every weapon
+ * & evolution declares explicit, 100% mechanically honest `enables`, `payoffs`, and
+ * Brotato `anti` (tradeoff) edges. See `docs/build-and-evolution-philosophy.md`.
  *
  * Single source of truth consumed by:
  *  - Combat engine (`engine/run.ts`, `engine/fight.ts`, `rules/engine.ts`)
@@ -73,9 +74,9 @@ export const SYNERGY_ATTR_IDS: readonly SynergyAttrId[] = [
   'shading',
 ] as const;
 
-/** Canonical visual & copy metadata for all 28 Synergy Graph nodes (28/28 verified ICON_REGISTRY keys). */
+/** Canonical visual & copy metadata for all 30 Synergy Graph nodes (30/30 verified ICON_REGISTRY keys). */
 export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> = {
-  // ── 18 Core Mechanic Nodes ──
+  // ── 20 Core Mechanic Nodes ──
   destruction: {
     id: 'destruction',
     label: 'Blast',
@@ -117,7 +118,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/anvil-impact',
     color: '#A16207',
     paleBg: '#FEF9C3',
-    description: 'Permanent board-slot damage (+1 to a 3×3/row) vs. temporary card power.',
+    description: 'Temporary Card Power (+N on current cards) vs. permanent Board-Slot Power (+1 on board sockets).',
     antiDescription: 'Drain all board & card power at once to unleash a single burst or heal.',
   },
   sticky: {
@@ -210,14 +211,14 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
   },
   time: {
     id: 'time',
-    label: 'Time',
+    label: 'Time / Clock',
     filterGroup: 'time',
     filterLabel: 'Time',
     icon: 'lorc/hourglass',
     color: '#0284C7',
     paleBg: '#E0F2FE',
-    description: 'Time gains, clock slow, freeze, and Patience windows (converts to evo extension + damage on untimed levels).',
-    antiDescription: 'Spend seconds off the clock to buy massive burst damage, wipes, or echoes.',
+    description: 'Time gains, clock slow, freeze, and Patience windows (converts to evo extension & damage on untimed levels).',
+    antiDescription: 'Spend seconds off the fight clock (or moves on untimed levels) for massive bursts, wipes, or echoes.',
   },
   hazards: {
     id: 'hazards',
@@ -249,19 +250,19 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/clover',
     color: '#047857',
     paleBg: '#D1FAE5',
-    description: 'Grace 1-trait near-miss saves.',
+    description: 'Grace 1-trait near-miss forgiveness saves (distinct from Overshield).',
     antiDescription: 'Burn/forfeit Graces (or fight at 0 Graces) for huge risk-reward power.',
   },
   shields: {
     id: 'shields',
-    label: 'Shields',
+    label: 'Overshield',
     filterGroup: 'shields',
-    filterLabel: 'Shields',
+    filterLabel: 'Overshield',
     icon: 'lorc/checked-shield',
     color: '#2563EB',
     paleBg: '#DBEAFE',
-    description: 'Overshields that block any 1 heart loss (mistakes, traps, bombs, thorns, foe strikes).',
-    antiDescription: 'Shatter/spend your own Overshields to unleash massive retaliatory bursts.',
+    description: 'Overshields (persistent or wave) that block any 1 heart loss — mistakes, traps, bombs, thorns, or foe strikes.',
+    antiDescription: 'Shatter or spend your own Overshields to unleash massive retaliatory bursts.',
   },
   hints: {
     id: 'hints',
@@ -282,7 +283,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/shining-heart',
     color: '#BE123C',
     paleBg: '#FFE4E6',
-    description: 'Healing hearts, full-heart triggers, and shields.',
+    description: 'Healing hearts, overheals, and full-heart triggers.',
     antiDescription: 'Sacrifice current Hearts for field growth, massive bursts, or echoes.',
   },
   max_hearts: {
@@ -423,7 +424,7 @@ const coreGroup = (attr: SynergyAttrId): SynergyFilterGroupDef => {
 };
 
 /**
- * 23 compact Armory filter group chips (18 Core + Prism + Color + Shape + Number + Shading).
+ * 25 compact Armory filter group chips (20 Core + Prism + Color + Shape + Number + Shading).
  * Tapping `Color`, `Shape`, or `Number` expands inline granular sub-chips in the Armory bar.
  */
 export const SYNERGY_FILTER_GROUPS: readonly SynergyFilterGroupDef[] = [
@@ -605,7 +606,7 @@ export const createInitialFightMetrics = (boardSize = 12): FightMetrics => ({
   ownTriggers: {},
 });
 
-// ─── Structured 28-Node Profiles for all 64 Armory Weapons ───────────────────
+// ─── Structured 30-Node Profiles for all 60 Armory Weapons ───────────────────
 
 const profile = (
   weaponId: string,
@@ -624,14 +625,15 @@ const profile = (
 });
 
 /**
- * Base-level 28-Node Synergy Graph profiles covering ALL 64 Armory weapons.
- * Noisy passive `+0.5 dmg per stack` filler hooks are pruned (`hooks: []`);
- * genuine playstyle-defining weapon mechanics live directly in weapon data
- * (`adventureWeapons.ts` / `weaponTuning.ts`) and 1-sentence evolutions (`weaponEvolutions.ts`).
+ * Base-level 30-Node Synergy Graph profiles covering ALL 60 Armory weapons.
+ * Every tag is 100% mechanically honest to the weapon's base runtime behavior;
+ * noisy passive `+0.5 dmg per stack` filler hooks are pruned (`hooks: []`), and
+ * playstyle-defining mechanics live directly in weapon data (`adventureWeapons.ts` /
+ * `weaponTuning.ts`) and 1-sentence evolutions (`weaponEvolutions.ts`).
  */
 export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfile>> = {
   // ── 1. Damage (9) ──
-  'blast-powder': profile('blast-powder', ['destruction', 'coins'], ['destruction']),
+  'blast-powder': profile('blast-powder', ['destruction'], ['destruction']),
   'rainbow-charm': profile('rainbow-charm', ['prism'], ['prism']),
   'flint-spark': profile('flint-spark', ['burn'], ['burn']),
   'prismatic-ray': profile('prismatic-ray', ['destruction'], ['destruction']),
@@ -643,63 +645,59 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
 
   // ── 2. Tricks (10) ──
   magnet: profile('magnet', ['marks'], ['marks']),
-  'bounty-poster': profile('bounty-poster', ['marks', 'coins'], ['marks']),
+  'bounty-poster': profile('bounty-poster', ['marks'], ['marks']),
   'mirror-shard': profile('mirror-shard', ['board_power'], ['board_power']),
-  'odd-one-out': profile('odd-one-out', ['number_same'], ['prism'], ['prism']),
-  'collectors-album': profile(
-    'collectors-album',
-    ['prism', 'color_orange', 'color_blue', 'color_pink'],
-    ['prism', 'shape_circle', 'shape_triangle', 'shape_bolt']
-  ),
+  'odd-one-out': profile('odd-one-out', [], ['prism'], ['prism']),
+  'collectors-album': profile('collectors-album', ['prism'], ['prism']),
   snowball: profile('snowball', ['streaks'], ['streaks']),
-  'glass-sword': profile('glass-sword', ['parries', 'prism'], ['parries', 'prism']),
-  'devils-bargain': profile('devils-bargain', ['vitality'], ['max_hearts', 'vitality'], ['max_hearts', 'vitality']),
-  tightrope: profile('tightrope', ['board_power', 'streaks'], ['board_power', 'streaks']),
+  'glass-sword': profile('glass-sword', ['streaks'], ['streaks', 'parries', 'prism']),
+  'devils-bargain': profile('devils-bargain', [], ['max_hearts', 'vitality'], ['max_hearts', 'vitality']),
+  tightrope: profile('tightrope', ['streaks'], ['streaks']),
   understudy: profile('understudy', ['echoes'], ['echoes']),
 
   // ── 3. Board Gambles (12) ──
-  'cursed-idol': profile('cursed-idol', ['hazards'], ['hazards']),
-  'chain-gang': profile('chain-gang', ['sticky', 'links', 'hazards'], ['sticky', 'links']),
+  'cursed-idol': profile('cursed-idol', ['hazards', 'marks'], ['hazards', 'marks']),
+  'chain-gang': profile('chain-gang', ['sticky', 'links'], ['sticky', 'links']),
   'thorn-bush': profile('thorn-bush', ['hazards'], ['hazards', 'vitality'], ['vitality']),
-  rust: profile('rust', ['coins', 'hazards'], ['coins']),
-  'tar-pit': profile('tar-pit', ['sticky', 'hazards'], ['sticky']),
-  decoy: profile('decoy', ['marks', 'hazards'], ['marks', 'hazards']),
+  rust: profile('rust', ['coins', 'hazards', 'board_power'], ['coins', 'hazards']),
+  'tar-pit': profile('tar-pit', ['sticky', 'hazards'], ['sticky', 'hazards']),
+  decoy: profile('decoy', [], ['prism'], ['prism']),
   'long-fuse': profile('long-fuse', ['burn', 'hazards'], ['burn', 'hazards']),
-  'ice-block': profile('ice-block', ['sticky', 'holo', 'hazards'], ['sticky', 'holo']),
+  'ice-block': profile('ice-block', ['holo', 'hazards', 'board_power', 'time'], ['holo', 'hazards']),
   'greedy-chest': profile('greedy-chest', ['marks', 'coins'], ['marks', 'coins']),
   'hot-potato': profile('hot-potato', ['marks', 'burn'], ['marks', 'burn']),
-  'twin-seed': profile('twin-seed', ['destruction', 'number_same'], ['destruction']),
-  'fog-lantern': profile('fog-lantern', ['hazards', 'board_power'], ['hazards']),
+  'twin-seed': profile('twin-seed', ['destruction'], ['destruction']),
+  'fog-lantern': profile('fog-lantern', ['hazards', 'board_power', 'holo'], ['hazards']),
 
   // ── 4. Board (4) ──
   'field-stone': profile('field-stone', ['field_size'], ['field_size']),
-  'growth-seed': profile('growth-seed', ['field_size'], ['field_size']),
+  'growth-seed': profile('growth-seed', ['field_size', 'board_power'], ['field_size']),
   'clarity-lens': profile('clarity-lens', ['prism'], ['prism']),
   'wild-card': profile('wild-card', ['holo', 'prism', 'board_power'], ['holo', 'prism']),
 
-  // ── 5. Survival: Hearts & Graces (9) ──
-  'mending-charm': profile('mending-charm', ['vitality'], ['vitality']),
+  // ── 5. Survival: Hearts, Overshields & Graces (9) ──
+  'mending-charm': profile('mending-charm', ['vitality', 'shields'], ['vitality', 'shields']),
   'life-vessel': profile('life-vessel', ['max_hearts', 'vitality'], ['max_hearts']),
-  'life-link': profile('life-link', ['max_hearts', 'destruction', 'links'], ['vitality', 'parries'], ['vitality']),
-  'soul-harvest': profile('soul-harvest', ['vitality'], ['destruction']),
+  'life-link': profile('life-link', ['max_hearts', 'shields', 'destruction'], ['vitality', 'shields'], ['vitality']),
+  'soul-harvest': profile('soul-harvest', ['vitality', 'destruction'], ['destruction', 'vitality']),
   'revenge-linker': profile('revenge-linker', ['links', 'destruction'], ['hazards', 'vitality'], ['vitality']),
   'second-chance': profile('second-chance', ['graces'], ['graces']),
   'fortune-token': profile('fortune-token', ['graces'], ['graces']),
   'grace-conduit': profile('grace-conduit', ['graces', 'destruction'], ['graces']),
-  'chaos-conduit': profile('chaos-conduit', ['destruction', 'graces'], ['destruction']),
+  'chaos-conduit': profile('chaos-conduit', ['destruction', 'graces'], ['destruction', 'graces']),
 
   // ── 6. Insight: Hints & Coins (4) ──
   'seeker-lens': profile('seeker-lens', ['hints'], ['hints']),
-  'crystal-orb': profile('crystal-orb', ['hints'], ['hints']),
+  'crystal-orb': profile('crystal-orb', ['hints', 'time'], ['hints']),
   'fortunes-favor': profile('fortunes-favor', ['coins'], ['coins']),
   'fortunes-blessing': profile('fortunes-blessing', ['coins', 'hints'], ['coins']),
 
   // ── 7. Tempo: Time & Evolutions (5) ──
-  'chrono-shard': profile('chrono-shard', ['streaks'], ['streaks']),
-  'time-drop': profile('time-drop', ['streaks'], ['streaks']),
-  'temporal-rift': profile('temporal-rift', ['echoes'], ['echoes', 'streaks']),
+  'chrono-shard': profile('chrono-shard', ['time'], ['time']),
+  'time-drop': profile('time-drop', ['time'], ['time']),
+  'temporal-rift': profile('temporal-rift', ['time', 'echoes'], ['time', 'echoes']),
   'catalyst-prism': profile('catalyst-prism', ['holo', 'prism'], ['prism', 'holo']),
-  'encore-mask': profile('encore-mask', ['streaks'], ['streaks']),
+  'encore-mask': profile('encore-mask', ['echoes', 'time'], ['echoes']),
 
   // ── 8. Chains: Echoes & Links (7) ──
   'echo-stone': profile('echo-stone', ['echoes'], ['echoes']),
@@ -708,10 +706,10 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   connector: profile('connector', ['links'], ['links']),
   'web-weaver': profile('web-weaver', ['links'], ['links']),
   'neural-network': profile('neural-network', ['links'], ['links']),
-  'echo-chamber': profile('echo-chamber', ['links', 'streaks'], ['links']),
+  'echo-chamber': profile('echo-chamber', ['links', 'time'], ['links']),
 };
 
-/** Flat lookup of `SynergyHook[]` per Armory weapon ID (all 64 weapons). */
+/** Flat lookup of `SynergyHook[]` per Armory weapon ID (all 60 weapons). */
 export const WEAPON_SYNERGY_HOOKS: Readonly<Record<string, readonly SynergyHook[]>> = Object.fromEntries(
   Object.entries(WEAPON_SYNERGY_PROFILES).map(([id, p]) => [id, p.hooks])
 );
@@ -724,10 +722,25 @@ export const getWeaponSynergyProfile = (weaponId: string): WeaponSynergyProfile 
 export const getWeaponSynergyHooks = (weaponId: string): readonly SynergyHook[] =>
   WEAPON_SYNERGY_HOOKS[weaponId] ?? [];
 
-/** All distinct Synergy attributes a weapon touches (`enables ∪ payoffs ∪ anti ∪ amplifies`). */
-export const weaponSynergyAttrs = (weaponId: string): SynergyAttrId[] => {
+/**
+ * All distinct Synergy attributes a weapon touches (`enables ∪ payoffs ∪ anti ∪ amplifies`).
+ * When `beltWeaponIds` is provided and `weaponId === 'understudy'`, dynamically mirrors
+ * Understudy's left neighbor's Synergy attributes in belt order.
+ */
+export const weaponSynergyAttrs = (
+  weaponId: string,
+  beltWeaponIds?: readonly string[]
+): SynergyAttrId[] => {
   const p = getWeaponSynergyProfile(weaponId);
-  return [...new Set<SynergyAttrId>([...p.enables, ...p.payoffs, ...p.anti, ...(p.amplifies ?? [])])];
+  const out = new Set<SynergyAttrId>([...p.enables, ...p.payoffs, ...p.anti, ...(p.amplifies ?? [])]);
+  if (weaponId === 'understudy' && beltWeaponIds && beltWeaponIds.length > 1) {
+    const idx = beltWeaponIds.indexOf('understudy');
+    const leftId = idx > 0 ? beltWeaponIds[idx - 1] : undefined;
+    if (leftId && leftId !== 'understudy') {
+      for (const a of weaponSynergyAttrs(leftId)) out.add(a);
+    }
+  }
+  return [...out];
 };
 
 /**
@@ -738,11 +751,11 @@ export const beltSynergyOverlap = (
   candidateWeaponId: string,
   otherWeaponIds: readonly string[]
 ): SynergyAttrId[] => {
-  const candSet = new Set<SynergyAttrId>(weaponSynergyAttrs(candidateWeaponId));
+  const candSet = new Set<SynergyAttrId>(weaponSynergyAttrs(candidateWeaponId, otherWeaponIds));
   const shared = new Set<SynergyAttrId>();
   for (const oid of otherWeaponIds) {
     if (oid === candidateWeaponId) continue;
-    for (const a of weaponSynergyAttrs(oid)) {
+    for (const a of weaponSynergyAttrs(oid, otherWeaponIds)) {
       if (candSet.has(a)) shared.add(a);
     }
   }

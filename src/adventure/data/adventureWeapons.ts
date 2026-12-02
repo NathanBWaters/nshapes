@@ -148,8 +148,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const slam = d1(v.slam);
       return {
         rules: warDrum(r(v.window * 1000), power, slam),
-        description: `${DRUM_SETS} Sets within ${num(v.window)}s: hit the enemy for +${num(slam)} and add +${num(power)} damage to current board cards (temporary card power, lost when matched).`,
-        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} dmg & +${num(power)} to current cards`,
+        description: `${DRUM_SETS} Sets within ${num(v.window)}s: hit the enemy for +${num(slam)} and add +${num(power)} temporary Card Power to current board cards (lost when matched).`,
+        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} dmg & +${num(power)} Card Power to board`,
       };
     },
   },
@@ -347,8 +347,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Mirror damage', unit: 'dmg', base: 7, perLevel: 2 } },
     build: v => ({
       modifiers: { mirrorDamage: d1(v.damage) },
-      description: `A Set that uses a spot from your last Set deals +${num(v.damage)} base damage.`,
-      shortDescription: `Reuse a spot from your last Set: +${num(v.damage)}`,
+      description: `A Set that reuses a spot from your last Set deals +${num(v.damage)} base damage and permanently adds +1 Board-Slot Power to each reused slot.`,
+      shortDescription: `Reuse a last-Set spot: +${num(v.damage)} & +1 perm slot power`,
     }),
   },
 
@@ -459,8 +459,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { chance: { label: 'Wild card chance', unit: '%', base: 15, perLevel: 5 } },
     build: v => ({
       modifiers: { wildChance: d1(v.chance) },
-      description: `${num(v.chance)}% chance that a new card is a wild card: it completes any Set, counts as Holo (+4 base & ×1.2), and buffs current board cards when matched. One on the board at a time.`,
-      shortDescription: `${num(v.chance)}% of new cards are wild (Holo + current card power)`,
+      description: `${num(v.chance)}% chance that a new card is a Wild Card: it completes any Set, arrives Holo (+4 base & ×1.2), and adds +2 temporary Card Power to current board cards when matched. One on the board at a time.`,
+      shortDescription: `${num(v.chance)}% Wild Cards (Holo + +2 Card Power to board on match)`,
     }),
   },
 
@@ -557,8 +557,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { level: { label: 'Minimum copy level', unit: 'count', base: 1, perLevel: 1, tunable: false } },
     build: v => ({
       modifiers: {},
-      description: `Copies the weapon to its left — its stats, rules, and Synergy scaling hooks — at that weapon's level (at least level ${r(v.level)}), untuned. Does nothing in the first slot.`,
-      shortDescription: `Copies left weapon & Synergy hooks (min Lv ${r(v.level)})`,
+      description: `Copies the weapon to its left — its stats, rules, and Synergy profile — at that weapon's level (at least level ${r(v.level)}), untuned. Does nothing in the first slot.`,
+      shortDescription: `Copies left weapon & Synergy profile (min Lv ${r(v.level)})`,
     }),
   },
 
@@ -587,8 +587,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         evolutionDurationMs: r(v.duration * 1000),
         conditionalDamage: [{ when: [{ kind: 'evolutionActive' }], amount: d1(v.bonus) }],
       },
-      description: `Evolutions last +${num(v.duration)}s and add +${num(v.bonus)} base damage to every Set while active. When an evolution ends, it blasts for +${r(v.damage)}, replays its opening effect, and makes your next Set ×1.3.`,
-      shortDescription: `Evos +${num(v.duration)}s & +${num(v.bonus)}/Set; end: +${r(v.damage)} & ×1.3`,
+      description: `Evolutions last +${num(v.duration)}s and add +${num(v.bonus)} base damage to every Set while active. When an evolution ends, it blasts for +${r(v.damage)}, replays its opening effect, and primes your next manual Set for ×1.3.`,
+      shortDescription: `Evos +${num(v.duration)}s & +${num(v.bonus)}/Set; end: +${r(v.damage)} & next Set ×1.3`,
     }),
   },
 
@@ -634,8 +634,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Chain damage', unit: 'dmg', base: 14, perLevel: 3.5 } },
     build: v => ({
       modifiers: { chainDamage: d1(v.damage) },
-      description: `Two cards on the board are chained together. Match both in the same Set for +${num(v.damage)} base damage. A chained card matched alone stays Sticky on the board.`,
-      shortDescription: `Match both chained cards together: +${num(v.damage)}`,
+      description: `Links and chains two cards together on the board. Match both in the same Set for +${num(v.damage)} base damage; a chained card matched alone stays Sticky on the board.`,
+      shortDescription: `Links 2 chained cards; match both: +${num(v.damage)} (alone stays Sticky)`,
     }),
   },
 
@@ -784,8 +784,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { chestStart: r(v.start), chestGrowth: d1(v.growth) },
-      description: `Puts a Chest Mark on 1 card starting at +${r(v.start)} base damage. It grows +${num(v.growth)} every Set you skip it and pays out when matched; a mistake resets it to +${r(v.start)}.`,
-      shortDescription: `Chest Mark: starts at +${r(v.start)}, grows +${num(v.growth)}/Set; mistakes reset it`,
+      description: `Puts a Chest Mark on 1 card starting at +${r(v.start)} base damage and +2 battle coins. Every Set you skip it adds +${num(v.growth)} damage and +1 coin; a mistake resets it to +${r(v.start)}.`,
+      shortDescription: `Chest Mark: +${r(v.start)} & +2¢ (+${num(v.growth)} & +1¢/Set); mistakes reset`,
     }),
   },
 

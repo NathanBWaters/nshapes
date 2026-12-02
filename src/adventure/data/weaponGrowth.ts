@@ -100,7 +100,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     { watch: { on: 'feat', name: 'fullSnowball' }, max: 2, stat: { max: 1 }, look: 'time Snowball maxes out', gives: '+1 max stack' },
   ],
   'collectors-album': [
-    { watch: { on: 'feat', name: 'albumDone' }, stat: { damage: 6 }, now: { do: 'empowerBoard', amount: 1 }, look: 'Album you complete', gives: 'current board cards +1 and next Album +6' },
+    { watch: { on: 'feat', name: 'albumDone' }, stat: { damage: 6 }, now: { do: 'empowerBoard', amount: 1 }, look: 'Album you complete', gives: 'current board cards +1 Card Power and next Album +6' },
   ],
   'wild-card': [
     { watch: trickOn('wild'), every: 5, max: 1, mods: { wildMax: 1 }, look: 'Wild cards you match', gives: 'up to 2 Wild cards on the board at once' },
@@ -158,8 +158,8 @@ export const NO_GROWTH: Record<string, string> = {
   'amplifier-coil': 'Doubled triggers scale with your whole belt.',
   'catalyst-prism': 'Evolution bursts and Holo loops carry its power.',
   'encore-mask': 'Extended evolutions scale with your whole belt.',
-  'mending-charm': 'Heals, full-Heart Shields, and evolutions carry its identity.',
-  'life-link': 'Heal-to-blast chains and evolutions carry its power.',
+  'mending-charm': 'Heals, full-Heart Overshields, and evolutions carry its identity.',
+  'life-link': 'Wave Overshields, full-Heart pulses, and evolutions carry its power.',
   'soul-harvest': 'Destruction heals scale with every blast on the belt.',
   'second-chance': 'Starting Graces and evolutions carry its identity.',
   'fortune-token': 'Grace generation and evolutions carry its identity.',

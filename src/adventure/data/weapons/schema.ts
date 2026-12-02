@@ -31,15 +31,15 @@ export const WEAPON_CADENCE = {
   RALLY_EVERY: 4,
   /** Revenge Linker: wires a Tripwire on every Nth Set */
   REVENGE_EVERY: 4,
-  /** Encore Mask: milliseconds added to every active evolution */
-  ENCORE_EXTRA_MS: 5000,
+  /** Encore Mask: Lv-1 milliseconds added to every active evolution */
+  ENCORE_EXTRA_MS: 4000,
   /** Seeker Lens: base Level-1 Set damage per unspent hint held */
-  SEEKER_DAMAGE_PER_HINT: 1.5,
+  SEEKER_DAMAGE_PER_HINT: 3,
   /** Life Link: every Nth Set at full hearts unleashes a Life Pulse */
   LIFE_LINK_PULSE_EVERY: 4,
-  /** Field Stone: board size threshold for overflow Power-card spawning */
+  /** @deprecated Legacy Field Stone overflow threshold (retained for catalog compatibility) */
   FIELD_OVERFLOW_BOARD: 18,
-  /** Field Stone: overflow Power-card conversion cadence */
+  /** @deprecated Legacy Field Stone overflow cadence (retained for catalog compatibility) */
   FIELD_OVERFLOW_EVERY: 5,
 } as const;
 

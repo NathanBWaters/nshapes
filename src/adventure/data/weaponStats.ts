@@ -189,8 +189,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${count(v.fieldSize)} starting field size`,
   }),
   'growth-seed': v => ({
-    description: `${pct(v.boardGrowthChance)} chance per Set to add a card to the board (or buff current board cards at max size). Each time it fires, every current board card deals +2 more when matched.`,
-    shortDescription: `${pct(v.boardGrowthChance)} growth, current cards +2 each time`,
+    description: `${pct(v.boardGrowthChance)} chance per Set to add a card to the board (or buff current cards at max size). Each time it fires, every current board card gains +2 temporary Card Power.`,
+    shortDescription: `${pct(v.boardGrowthChance)} growth, +2 Card Power to current cards`,
   }),
   'flint-spark': v => ({
     description: `${pct(v.fireSpreadChance)} chance per Set to ignite adjacent cards. Each burned card deals ${num(2 + v.burnDamage)} damage (carrying your Set's multipliers) and may spread fire.`,
@@ -209,8 +209,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'Heart')}, heal +${count(v.waveHeal)} each wave`,
   }),
   'mending-charm': v => ({
-    description: `${pct(v.healingChance)} chance per match to heal 1 Heart. At full Hearts, grants a Shield that blocks your next mistake.`,
-    shortDescription: `${pct(v.healingChance)} heal; at full Hearts, grants a Shield`,
+    description: `${pct(v.healingChance)} chance per Set to heal 1 Heart. At full Hearts, grants +1 Overshield that blocks any 1 heart loss.`,
+    shortDescription: `${pct(v.healingChance)} heal; at full Hearts, grants +1 Overshield`,
   }),
   'crystal-orb': v => ({
     description: `Active Hint Bank: +${count(v.maxHints)} filled hint ${plural(v.maxHints, 'slot')} at fight start. Spending a hint freezes the clock and foe for ${num(v.freeze)}s.`,
@@ -221,16 +221,16 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.hintGainChance)} hint; +${num(v.perHint)} damage per unspent hint held`,
   }),
   'fortunes-favor': v => ({
-    description: `Coin Magnate: ${pct(v.coinGainChance)} chance per Set for +1 coin, +2 coins every 3rd Set, and +${pct(v.coinBonus)} coins from all sources.`,
-    shortDescription: `${pct(v.coinGainChance)} coin + +${pct(v.coinBonus)} total coins`,
+    description: `Coin Magnate: ${pct(v.coinGainChance)} chance per Set for +1 coin, +2 coins and 1 Gold Card every 3rd Set, and +${pct(v.coinBonus)} coins from all sources.`,
+    shortDescription: `${pct(v.coinGainChance)} coin, Gold Card every 3rd Set & +${pct(v.coinBonus)} coins`,
   }),
   'chrono-shard': v => ({
-    description: `+${num(v.startingTime)}s on the clock in timed fights and slows the fight clock by ${pct(v.slow)}.`,
-    shortDescription: `+${num(v.startingTime)}s clock, ${pct(v.slow)} slower clock`,
+    description: `+${num(v.startingTime)}s on the clock in timed fights and slows the fight clock by ${pct(v.slow)} (converts to +${pct(v.slow)} base damage on untimed levels).`,
+    shortDescription: `+${num(v.startingTime)}s clock, ${pct(v.slow)} slower clock (+dmg if untimed)`,
   }),
   'time-drop': v => ({
-    description: `${pct(v.timeGainChance)} chance per Set to add ${num(v.timeGainAmount)}s to the clock.`,
-    shortDescription: `${pct(v.timeGainChance)} chance of +${num(v.timeGainAmount)}s`,
+    description: `${pct(v.timeGainChance)} chance per Set to add ${num(v.timeGainAmount)}s to the clock (or extend active evolutions and add bonus base damage on untimed levels).`,
+    shortDescription: `${pct(v.timeGainChance)} chance of +${num(v.timeGainAmount)}s (evo time + dmg if untimed)`,
   }),
   'prismatic-ray': v => ({
     description: `${pct(v.laserChance)} chance per Set to fire a laser through a row or column. Each card hit deals ${num(4 + v.laserDamage)} damage.`,
@@ -257,7 +257,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${count(v.startingConnections)} opening wave ${plural(v.startingConnections, 'link')}`,
   }),
   'echo-chamber': v => ({
-    description: `Chrono-Link Conduit: start every fight with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}, and gain +${num(v.echoTimeBonusPerLink)}s on the clock per linked card destroyed.`,
+    description: `Chrono-Link Conduit: start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}, and gain +${num(v.echoTimeBonusPerLink)}s on the clock per linked card destroyed.`,
     shortDescription: `+${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}, +${num(v.echoTimeBonusPerLink)}s per linked card`,
   }),
   'neural-network': v => ({
@@ -289,8 +289,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${count(v.graces)} ${plural(v.graces, 'grace')}; saves: ${pct(v.bridgeChance)} laser`,
   }),
   'life-link': v => ({
-    description: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, 1 mistake shield each wave, and ${pct(v.explosionChance)} blast chance per Set. Every ${LIFE_LINK_PULSE_EVERY}th Set at full hearts deals +${num(v.strike)} and blasts 2 cards. Losing a heart: ${pct(v.bridgeChance)} chance to blast 4 cards.`,
-    shortDescription: `+${count(v.maxHealth)} ${plural(v.maxHealth, 'heart')}, wave shield, full-heart pulse +${num(v.strike)}; hurt: ${pct(v.bridgeChance)} blast`,
+    description: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, 1 wave Overshield each wave (blocks any 1 heart loss), and ${pct(v.explosionChance)} blast chance per Set. Every ${LIFE_LINK_PULSE_EVERY}th Set at full hearts deals +${num(v.strike)} and blasts 2 cards. Losing a heart: ${pct(v.bridgeChance)} chance to blast 4 cards.`,
+    shortDescription: `+${count(v.maxHealth)} ${plural(v.maxHealth, 'heart')}, wave Overshield, full-HP pulse +${num(v.strike)}; hurt: ${pct(v.bridgeChance)} blast`,
   }),
 };
 
