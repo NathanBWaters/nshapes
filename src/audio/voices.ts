@@ -96,15 +96,13 @@ const ROWS: Record<string, Row> = {
   'grace-conduit': ['harp', 5, '7.4.2.0.........', 'A harp falling like a held breath let go.'],
   'chaos-conduit': ['steel', 4, '0..2..4..9..7...', 'Steel drums stumbling into a blast.'],
 
-  // ── Hints, coins & XP: glass, coins and books ─────────────────────────────
+  // ── Hints & coins: glass and coins ────────────────────────────────────────
   'seeker-lens': ['pluck', 4, '0...4...0...7...', 'A plucked question: is it here? Or here?'],
   'crystal-orb': ['glass', 5, '4-----------7---', 'A crystal bowl ringing.'],
   'oracle-eye': ['flute', 4, '0-----2-----4---', 'A patient flute: wait, and it tells you.'],
   'mystic-sight': ['celesta', 4, '0.4.9.....0.4.9.', 'Three notes, the third one the surprise.'],
   'fortunes-favor': ['glock', 6, '4.7.4.7.........', 'Two coins clinking.'],
   'fortunes-blessing': ['bell', 6, '0...2...4...7...', 'Bells counting out a small fortune.'],
-  'scholars-tome': ['organ', 4, '0-2-4-2-0-2-4-7-', 'A patient study in thirds.'],
-  'wisdom-chain': ['marimba', 5, '0.2.0.4.0.7.0.9.', 'Each answer reaches one step further.'],
 
   // ── Time & evolutions: clocks and curtain calls ───────────────────────────
   'chrono-shard': ['bell', 4, '0-------........', 'A clock tower and the tick-tock under it.', { beat: 'x...o...x...o...', drum: 'woodblock', drum2: 'woodblockLo' }],

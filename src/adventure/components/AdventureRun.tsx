@@ -59,8 +59,7 @@ import type {
   SynergyAttrId,
   SynergyCounters,
 } from '../types';
-import type { WeaponBuilds } from '../data/weaponStats';
-import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, runReducer, xpForLevel, type RunAction, type RunOverrides } from '../engine/run';
+import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, runReducer, type RunAction, type RunOverrides } from '../engine/run';
 import { boardHasCounterSet } from '../engine/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
@@ -119,11 +118,10 @@ import HudInspector, { type HudInspectTarget } from './HudInspector';
 import ParryIntentBar from './ParryIntentBar';
 import CoopAllyHud from './CoopAllyHud';
 import CoopCageOverlay from './CoopCageOverlay';
-import { WeaponOfferRow } from './SharedCards';
 import { getDevOverrides, subscribeDevOverrides, type DevOverrides } from '../engine/devOverrides';
 import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
-import { SpotlightPortalHost, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
@@ -1262,7 +1260,6 @@ const AdventureRun: React.FC<Props> = ({
   const shownHp = Math.min(run.foeMaxHp, Math.round(run.foeHp + fx.pendingDamage + incoming));
   const challenge = challengeProgress(run);
   const gearMods = gearModifiers(run);
-  const xpNeed = xpForLevel(run.xpLevel);
   const comboLive = run.elapsedMs - run.lastMatchAtMs <= comboWindowMs(run);
   const purityLive = run.features.has('purity') && run.purityChain > 0 && run.lastDiffCount < run.attributes.length;
   const enemyCounters = useMemo(
@@ -1752,7 +1749,7 @@ const AdventureRun: React.FC<Props> = ({
 
   // [UI-23] Desktop web keyboard controls on the shared z-priority stack:
   // SettingsSheet (MODAL, mounted last) > Pause / HUD inspectors (MODAL) > board (SCREEN).
-  // Board keys never fire beneath Pause, inspectors, tips, evolution picks, level-up, cut-ins or defeat.
+  // Board keys never fire beneath Pause, inspectors, tips, cut-ins, wave intermission or defeat.
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect);
   const keyboardBoardBlocked =
     ended ||
@@ -1762,7 +1759,6 @@ const AdventureRun: React.FC<Props> = ({
     defeatFreezeActive ||
     Boolean(tip) ||
     Boolean(fx.cutIn) ||
-    run.status === 'pick' ||
     run.status === 'intermission';
   useKeyboardNav({
     enabled: !keyboardBoardBlocked && !paused && !inspectorOpen,
@@ -2395,8 +2391,8 @@ const AdventureRun: React.FC<Props> = ({
           </SpotlightTarget>
         </View>
 
-        {/* Battle stage (painted paper-cut tabletop diorama backdrop + embedded XP progress rim) */}
-        <View testID="run-stage" style={[st.stage, compactStage && st.stageCompact, run.features.has('xp') && st.stageWithXp, { height: stageH, backgroundColor: biome.colors.sky }]}>
+        {/* Battle stage (painted paper-cut tabletop diorama backdrop) */}
+        <View testID="run-stage" style={[st.stage, compactStage && st.stageCompact, { height: stageH, backgroundColor: biome.colors.sky }]}>
           <View pointerEvents="none" style={st.stageClip}>
             <StageBackdrop
               biomeId={effectiveLevel.biome}
@@ -2405,26 +2401,7 @@ const AdventureRun: React.FC<Props> = ({
               inkColor={biome.colors.ink}
               compact={compactStage}
             />
-            {run.features.has('xp') && (
-              <View style={st.xpRimTrack}>
-                <View
-                  style={[
-                    st.xpRimFill,
-                    { transform: [{ scaleX: Math.max(0.04, Math.min(1, run.xp / Math.max(1, xpNeed))) }] },
-                  ]}
-                />
-              </View>
-            )}
           </View>
-          {run.features.has('xp') && !(compactStage && coachBubble) && (
-            <View style={st.xpBadgeWrap} pointerEvents="none">
-              <Anchor name="xp">
-                <View style={st.xpBadge}>
-                  <Text style={st.xpBadgeText}>LV {run.xpLevel + 1}</Text>
-                </View>
-              </Anchor>
-            </View>
-          )}
           {/* Co-Op inbound callout toast anchored cleanly at top-center edge below Boss HP bar */}
           {coopToast && !ended && (
             <View pointerEvents="none" style={st.coopToastWrap} testID="coop-callout-toast">
@@ -3171,18 +3148,6 @@ const AdventureRun: React.FC<Props> = ({
           </>
         );
       })()}
-
-      {/* Level-up waits for the cascade that earned it */}
-      {run.status === 'pick' && !fx.busy && (
-        <WeaponPick
-          title="LEVEL UP!"
-          subtitle="Pick one for this fight"
-          options={run.pickOptions}
-          weaponBuilds={run.weaponBuilds}
-          onPick={w => { band.cue('weaponGet'); band.fire(w.id, 4); conductor.triggerPowerup(); dispatch({ type: 'PICK', weaponId: w.id }); }}
-          onSkip={() => dispatch({ type: 'PICK', weaponId: null })}
-        />
-      )}
 
       {/* [OB-13] In-place Defeat Overlay for `<250ms` instant retry without ScreenTransition */}
       {defeatOverlay && (
@@ -3981,53 +3946,6 @@ const Hearts: React.FC<{
   );
 };
 
-const WeaponPick: React.FC<{ title: string; subtitle: string; options: Weapon[]; weaponBuilds?: WeaponBuilds; onPick: (w: Weapon) => void; onSkip: () => void }> = ({ title, subtitle, options, weaponBuilds, onPick, onSkip }) => {
-  // [AU-13] Fire staggered slot-reel clunks right as the level-up options mount on screen
-  useEffect(() => {
-    const b = band as typeof band & { playWeaponPickReelStop?: () => void };
-    if (typeof b.playWeaponPickReelStop === 'function') {
-      b.playWeaponPickReelStop();
-      return;
-    }
-    if (!band?.inFight && typeof band?.cue === 'function') {
-      const ts = [0, 75, 150].map((ms, slot) => setTimeout(() => band.cue('reelStop', { slot }), ms));
-      return () => ts.forEach(clearTimeout);
-    }
-  }, []);
-
-  const { height: windowH } = useWindowDimensions();
-  const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
-
-  return (
-    <MotionModal visible interactive transparent onRequestClose={onSkip}>
-      <View style={st.overlay}>
-        <SpotlightTarget id="combat:levelup-modal" style={st.modalTargetWrap}>
-        <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
-          <Eyebrow text={title} />
-          <Text style={st.panelSub}>{subtitle}</Text>
-          <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
-            {options.map((w, i) => {
-              const level = weaponBuilds?.[w.id]?.level ?? 1;
-              return (
-                <WeaponOfferRow
-                  key={`${w.id}-${i}`}
-                  testID={`pick-${i}`}
-                  weapon={w}
-                  level={level}
-                  onPress={() => onPick(w)}
-                />
-              );
-            })}
-          </ScrollView>
-          <Btn label="Skip" variant="ghost" small onPress={onSkip} />
-        </PopIn>
-        </SpotlightTarget>
-      </View>
-      <SpotlightPortalHost />
-    </MotionModal>
-  );
-};
-
 const st = StyleSheet.create({
   root: { flex: 1 },
   rootWide: { flexDirection: 'row' },
@@ -4051,14 +3969,8 @@ const st = StyleSheet.create({
   // The battle stage: a strip of the world the fight happens in
   stage: { borderRadius: 12, borderWidth: 2, borderColor: INK, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 3, overflow: 'visible' },
   stageCompact: { borderRadius: 10, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 2 },
-  stageWithXp: { paddingBottom: 6 },
-  // (the sky gradient, horizon silhouette, ground and embedded XP rim are clipped cleanly to the stage's rounded corners)
+  // (the sky gradient, horizon silhouette, and ground are clipped cleanly to the stage's rounded corners)
   stageClip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, overflow: 'hidden' },
-  xpRimTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 5, backgroundColor: 'rgba(241, 233, 224, 0.85)', borderTopWidth: 1, borderTopColor: 'rgba(56, 56, 56, 0.35)', overflow: 'hidden' },
-  xpRimFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#5EB8FF', transformOrigin: 'left center' },
-  xpBadgeWrap: { position: 'absolute', bottom: 1, left: 0, right: 0, alignItems: 'center', zIndex: 8 },
-  xpBadge: { backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1, borderColor: INK, paddingHorizontal: 6, paddingVertical: 0.5 },
-  xpBadgeText: { fontSize: 11, lineHeight: 13, fontWeight: '900', color: INK, letterSpacing: 0.2 },
   stageSpeechOverlay: { position: 'absolute', top: 4, left: 8, right: 8, zIndex: 20 },
   coopToastWrap: { position: 'absolute', top: -10, left: 10, right: 10, alignItems: 'center', zIndex: 40 },
   coopToastPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F0FDFA', borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 1.5, maxWidth: '84%' },

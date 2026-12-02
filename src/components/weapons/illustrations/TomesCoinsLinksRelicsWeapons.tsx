@@ -5,51 +5,6 @@ import { COLORS } from '@/utils/colors';
 import { WeaponRelic } from '../types';
 
 export const TOMES_COINS_LINKS_RELICS_WEAPON_RELICS: Record<string, WeaponRelic> = {
-  "Scholar's Tome": {
-    tapStyle: 'tome',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Path
-        d="M 11 32 L 46 39 L 54 39 L 89 32 L 86 78 L 54 84 L 46 84 L 14 78 Z"
-        fill="#1D4ED8"
-        stroke={STROKE}
-        strokeWidth={3.3}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 16 26 C 28 22, 41 25, 50 33 C 59 25, 72 22, 84 26 L 81 71 C 70 67, 59 70, 50 77 C 41 70, 30 67, 19 71 Z"
-        fill="#FFF7ED"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      <Line x1={50} y1={33} x2={50} y2={77} stroke={STROKE} strokeWidth={2.6} />
-      {/* Scholar rune lines on left page */}
-      <G stroke="#64748B" strokeWidth={2.4} strokeLinecap="round">
-        <Line x1={25} y1={38} x2={42} y2={41} />
-        <Line x1={25} y1={47} x2={42} y2={50} />
-        <Line x1={25} y1={56} x2={38} y2={58} />
-      </G>
-      <Polygon
-        points="46,76 54,76 55,92 50,87 45,92"
-        fill="#E11D48"
-        stroke={STROKE}
-        strokeWidth={2.5}
-        strokeLinejoin="round"
-      />
-      {/* Golden feather quill poised over right page */}
-      <Path
-        d="M 56 56 C 60 36, 73 19, 88 14 C 86 31, 76 46, 61 52 Z"
-        fill={COLORS.actionYellow}
-        stroke={STROKE}
-        strokeWidth={2.9}
-        strokeLinejoin="round"
-      />
-      <Line x1={53} y1={60} x2={82} y2={21} stroke={STROKE} strokeWidth={2.4} strokeLinecap="round" />
-    </Svg>
-    ),
-  },
-
   'Arcane Codex': {
     tapStyle: 'tome',
     art: () => (
@@ -82,41 +37,6 @@ export const TOMES_COINS_LINKS_RELICS_WEAPON_RELICS: Record<string, WeaponRelic>
         strokeLinejoin="round"
       />
       <Circle cx={50} cy={29} r={4} fill="#FFFFFF" />
-    </Svg>
-    ),
-  },
-
-  'Wisdom Chain': {
-    tapStyle: 'connector',
-    art: (trim) => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={24} cy={21} r={7.5} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.6} />
-      <Circle cx={50} cy={15} r={8.5} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.6} />
-      <Circle cx={76} cy={21} r={7.5} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.6} />
-      {/* Closed royal tome bound in golden chains */}
-      <Rect
-        x={20}
-        y={34}
-        width={60}
-        height={50}
-        rx={6}
-        fill="#1E3A8A"
-        stroke={STROKE}
-        strokeWidth={3.4}
-      />
-      <Rect x={20} y={34} width={11} height={50} rx={4} fill="#172554" stroke={STROKE} strokeWidth={3} />
-      <G stroke={STROKE} strokeWidth={7.5} strokeLinecap="round">
-        <Line x1={22} y1={42} x2={78} y2={76} />
-        <Line x1={78} y1={42} x2={22} y2={76} />
-      </G>
-      <G stroke={COLORS.actionYellow} strokeWidth={3.6} strokeLinecap="round" strokeDasharray="6 4">
-        <Line x1={22} y1={42} x2={78} y2={76} />
-        <Line x1={78} y1={42} x2={22} y2={76} />
-      </G>
-      {/* Central lock medallion & glowing bookmarklet */}
-      <Circle cx={50} cy={59} r={10} fill="#F59E0B" stroke={STROKE} strokeWidth={3} />
-      <Circle cx={50} cy={59} r={4.5} fill={trim.gem} stroke={STROKE} strokeWidth={2} />
-      <Polygon points="62,84 70,84 71,95 66,91 61,95" fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={2.4} />
     </Svg>
     ),
   },

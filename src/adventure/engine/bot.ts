@@ -18,7 +18,6 @@ import { albumPageOf } from './gear';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
 import { weaponRole, type WeaponRole } from '../data/weaponRoles';
-import { beltSynergyOverlap } from '../data/synergy';
 import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
 import { snareTarget, synergyCtxOf } from './fight';
@@ -499,29 +498,7 @@ const submit = (s: RunState, picked: Card[], hinted = false): RunState => {
   return next;
 };
 
-/**
- * A weapon a player would grab: one with the highest Synergy Graph overlap
- * with the current belt first, otherwise any.
- */
-const preferred = (s: RunState, options: Weapon[], rng: Rng, chase = true): number => {
-  if (!options.length) return -1;
-  if (!chase) return Math.floor(rng.next() * options.length);
-  const heldIds = s.weapons.map(w => w.id);
-  let bestOverlap = 0;
-  let bestIndices: number[] = [];
-  options.forEach((w, i) => {
-    const overlap = beltSynergyOverlap(w.id, heldIds).length;
-    if (overlap > bestOverlap) {
-      bestOverlap = overlap;
-      bestIndices = [i];
-    } else if (overlap === bestOverlap && overlap > 0) {
-      bestIndices.push(i);
-    }
-  });
-  return bestIndices.length > 0 ? rng.pick(bestIndices) : Math.floor(rng.next() * options.length);
-};
-
-const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: number, chase: boolean, opts: SimOptions = {}) => {
+const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: number, _chase: boolean, opts: SimOptions = {}) => {
   const rng = createRng(seed ^ 0x9e3779b9);
   let s = createRun(level, save, {
     seed,
@@ -554,12 +531,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     cachedModsKey = { weapons: st.weapons, evos: st.weaponEvolutions, synergy: st.synergy, growth: st.growth, nodes: st.skillNodes, mods: m };
     return m;
   };
-  while ((s.status === 'playing' || s.status === 'pick' || s.status === 'intermission') && guard++ < 2000) {
-    if (s.status === 'pick') {
-      const pick = opts.skipPicks ? null : s.pickOptions[preferred(s, s.pickOptions, rng, chase)]?.id ?? null;
-      s = runReducer(s, { type: 'PICK', weaponId: pick });
-      continue;
-    }
+  while ((s.status === 'playing' || s.status === 'intermission') && guard++ < 2000) {
     if (s.status === 'intermission') {
       s = runReducer(s, { type: 'NEXT_WAVE' });
       continue;

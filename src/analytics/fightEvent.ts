@@ -252,7 +252,7 @@ export const fightEventProps = (
     equipped_evolutions: equippedEvolutions,
     weapon_evos_triggered: weaponEvosTriggered,
     waves_reached: run.wave,
-    xp_level: run.xpLevel,
+    xp_level: 0,
     weapons: record.weapons,
     weapons_offered: tape.choices?.offered ?? [],
     weapons_picked: tape.choices?.picked ?? [],

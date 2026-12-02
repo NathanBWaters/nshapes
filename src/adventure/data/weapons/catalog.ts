@@ -45,11 +45,6 @@ const WEAPON_CADENCE_MAP: Readonly<Record<string, Readonly<Record<string, number
   'seeker-lens': { baseDamagePerHint: WEAPON_CADENCE.SEEKER_DAMAGE_PER_HINT },
   'mystic-sight': { everyNthHintedSet: WEAPON_CADENCE.MYSTIC_EVERY },
   'life-link': { pulseEveryNthSet: WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY },
-  'scholars-tome': { studyXpEveryNthSet: WEAPON_CADENCE.SCHOLAR_XP_EVERY },
-  'wisdom-chain': {
-    xpEveryNthSet: WEAPON_CADENCE.WISDOM_XP_EVERY,
-    standingCoinPct: WEAPON_CADENCE.WISDOM_COIN_PCT,
-  },
   'field-stone': {
     overflowBoardThreshold: WEAPON_CADENCE.FIELD_OVERFLOW_BOARD,
     overflowEveryNthSet: WEAPON_CADENCE.FIELD_OVERFLOW_EVERY,

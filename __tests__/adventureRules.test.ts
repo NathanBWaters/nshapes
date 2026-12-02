@@ -99,7 +99,7 @@ describe('rule interpreter', () => {
   it('weapons GameBoard rolled on a Set queue their triggers; a waiting double replays one', () => {
     const fx = (cards: Card[]): WeaponEffectResult => ({
       explosiveCards: cards, laserCards: [], laserCount: 0, fireCards: [], ricochetCards: [], ricochetCount: 0, autoMatchedSets: [],
-      bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusGraces: 0, bonusHealing: 0, bonusHints: 0, bonusExperience: 0, bonusCoins: 0,
+      bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusGraces: 0, bonusHealing: 0, bonusHints: 0, bonusCoins: 0,
       boardGrowth: 0, notifications: [], timeGainTriggered: false,
     });
     const s = withWeapons(base(), relic([{ trigger: { on: 'weapon', kind: 'explosion' }, effects: [{ do: 'damage', amount: 5 }] }]));
@@ -475,7 +475,6 @@ describe('challenges', () => {
     [{ kind: 'bonusCards', n: 3 }, { bonusCardsMatched: 3 }],
     [{ kind: 'explosions', n: 2 }, { explosionsTriggered: 2 }],
     [{ kind: 'purityChain', n: 3 }, { maxPurityChain: 3 }],
-    [{ kind: 'levelUps', n: 2 }, { levelUpsTaken: 2 }],
     [{ kind: 'bigHit', n: 20 }, { biggestHit: 25 }],
   ];
 
@@ -842,7 +841,7 @@ describe('Wave 2 rule verbs & conditions', () => {
       expect(after.board.find(c => (c.frozen ?? 0) > 0)?.frozen).toBe(iceBefore - 1);
     }
 
-    // xp with per: 'evolution' works, while external chargeEvolution is strictly a no-op
+    // damage with per: 'evolution' works, while external chargeEvolution is strictly a no-op
     const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
     const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
     let s2 = startFight({
@@ -853,7 +852,7 @@ describe('Wave 2 rule verbs & conditions', () => {
         unlockedWeaponEvolutions: [evoA.id, evoB.id],
         equippedEvolutions: { 'blast-powder': evoA.id, 'flint-spark': evoB.id },
       },
-      features: ['hearts', 'gear', 'xp', 'evolutions'],
+      features: ['hearts', 'gear', 'evolutions'],
     });
     s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     s2 = withWeapons(
@@ -862,16 +861,16 @@ describe('Wave 2 rule verbs & conditions', () => {
         {
           trigger: { on: 'mistake' },
           effects: [
-            { do: 'xp', amount: 5, per: 'evolution' },
+            { do: 'damage', amount: 5, per: 'evolution' },
             { do: 'chargeEvolution', target: 'all', amount: 1 },
           ],
         },
       ])
     );
-    const xpBefore = s2.xp;
+    const dmgBefore = s2.totalDamage;
     const fsBefore = s2.weaponEvolutions.find(t => t.weaponId === 'flint-spark')!.progress;
     const after2 = miss(s2);
-    expect(after2.xp - xpBefore).toBe(5);
+    expect(after2.totalDamage - dmgBefore).toBe(5);
     const fsAfter = after2.weaponEvolutions.find(t => t.weaponId === 'flint-spark')!;
     expect(fsAfter.progress).toBe(fsBefore);
     expect(fsAfter.phase).toBe('charging');

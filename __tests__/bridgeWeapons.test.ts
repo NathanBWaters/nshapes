@@ -6,8 +6,8 @@ describe('Bridge Weapons', () => {
   const bridgeWeapons = WEAPONS.filter(w => w.specialEffect === 'bridge');
 
   describe('Weapon Definitions', () => {
-    it('should have 8 bridge weapons', () => {
-      expect(bridgeWeapons.length).toBe(8);
+    it('should have 7 bridge weapons', () => {
+      expect(bridgeWeapons.length).toBe(7);
     });
 
     it('all bridge weapons should be legendary rarity', () => {
@@ -54,7 +54,6 @@ describe('Bridge Weapons', () => {
       'onDestruction',
       'onEcho',
       'onCoinGain',
-      'onXPGain',
       'onGraceUse',
       'onHealthLoss'
     ];
@@ -90,10 +89,6 @@ describe('Bridge Weapons', () => {
       expect(usedEffects).toContain('gainHint');
     });
 
-    it('should have coin effects', () => {
-      expect(usedEffects).toContain('gainCoin');
-    });
-
     it('should have laser effects', () => {
       expect(usedEffects).toContain('triggerLaser');
     });
@@ -126,7 +121,6 @@ describe('Bridge Weapons', () => {
     testBridgeWeapon('Soul Harvest', 'onDestruction', 'heal', 10, 3);
     testBridgeWeapon('Cascade Core', 'onEcho', 'fireCard', 20, 2);
     testBridgeWeapon("Fortune's Blessing", 'onCoinGain', 'gainHint', 20, 3);
-    testBridgeWeapon('Wisdom Chain', 'onXPGain', 'gainCoin', 20, 3);
     testBridgeWeapon('Grace Conduit', 'onGraceUse', 'triggerLaser', 30, 2);
     testBridgeWeapon('Life Link', 'onHealthLoss', 'explosion', 30, 2);
   });
@@ -149,11 +143,6 @@ describe('Bridge Weapons', () => {
 
     it("Fortune's Blessing should give 1 hint", () => {
       const weapon = WEAPONS.find(w => w.name === "Fortune's Blessing");
-      expect(weapon?.bridgeEffect?.amount).toBe(1);
-    });
-
-    it('Wisdom Chain should give 1 coin', () => {
-      const weapon = WEAPONS.find(w => w.name === 'Wisdom Chain');
       expect(weapon?.bridgeEffect?.amount).toBe(1);
     });
   });

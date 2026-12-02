@@ -401,9 +401,9 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
     expect(charmSlotsOf({ ...freshSave, stars: { '1-10': 1, '2-10': 1 } })).toBe(5);
     expect(charmSlotsOf({ ...freshSave, stars: { '1-10': 1, '2-10': 1 }, upgrades: { charm_belt: 1 } })).toBe(6);
 
-    // 200 weapon-linked bounties copy & waves pause copy
-    expect(BOUNTIES).toHaveLength(200);
-    expect(MECHANICS.bounty_board.body.join(' ')).toContain('200 Bounties');
+    // 194 weapon-linked bounties copy & waves pause copy
+    expect(BOUNTIES).toHaveLength(194);
+    expect(MECHANICS.bounty_board.body.join(' ')).toContain('194 Bounties');
     expect(MECHANICS.bounty_board.body.join(' ')).not.toContain('Bounty Board on the map');
     expect(MECHANICS.waves.fightTips?.[0]?.text).toContain('clock pauses briefly');
     expect(MECHANICS.waves.fightTips?.[0]?.text).not.toContain('clock keeps running');

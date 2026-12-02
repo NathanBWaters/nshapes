@@ -270,7 +270,7 @@ interface SavedGameState {
   // Character
   characterName: string;
 
-  // Player stats (experience, money, level, health, graces, hints, etc.)
+  // Player stats (money, level, health, graces, hints, etc.)
   playerStats: PlayerStats;
 
   // Weapons by ID (not full objects - enables resilience to weapon changes)

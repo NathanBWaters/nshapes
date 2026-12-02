@@ -27,7 +27,6 @@ const UNCAPPED_EFFECT_CAPS: EffectCaps = {
   ricochet: 100,
   boardGrowth: 100,
   coinGain: 100,
-  xpGain: 100,
 };
 
 // Helper to create a mock laser weapon
@@ -1453,7 +1452,6 @@ describe('Prismatic Ray scaling, geometric aiming, Soul Harvest per-card rolls &
       ...DEFAULT_PLAYER_STATS,
       echoChance: 100,
       fireSpreadChance: 100,
-      xpGainChance: 100,
       coinGainChance: 100,
       effectCaps: UNCAPPED_EFFECT_CAPS,
     };
@@ -1470,8 +1468,7 @@ describe('Prismatic Ray scaling, geometric aiming, Soul Harvest per-card rolls &
     });
     expect(res.weaponEffects.autoMatchedSets.length).toBe(1);
     expect(res.weaponEffects.fireCards.length).toBeGreaterThan(0);
-    // Original match + echo match both triggered XP & Coins -> >= 2 each
-    expect(res.weaponEffects.bonusExperience).toBeGreaterThanOrEqual(2);
+    // Original match + echo match both triggered Coins -> >= 2
     expect(res.weaponEffects.bonusCoins).toBeGreaterThanOrEqual(2);
     // Echo broke the linked partner at slot 6
     expect(res.cards.some(c => c.id === 'link-target')).toBe(true);

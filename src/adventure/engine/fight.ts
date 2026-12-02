@@ -632,7 +632,6 @@ const CHANCE_STATS: Record<WeaponTriggerKind, keyof PlayerStats> = {
   time: 'timeGainChance',
   hint: 'hintGainChance',
   grace: 'graceGainChance',
-  xp: 'xpGainChance',
   growth: 'boardGrowthChance',
 };
 
@@ -1492,22 +1491,6 @@ export const addCoins = (d: Draft, base: number) => {
   bumpSynergy(d, 'coins', amount);
   emit(d, 'coins', amount);
   enqueue(d, 'coinsEarnedMilestone', undefined, undefined, { prevCoins: prevEarned, nextCoins: nextEarned });
-};
-
-export const xpForLevel = (lvl: number): number => 6 + lvl * 5;
-
-export const addXp = (d: Draft, amount: number) => {
-  if (!d.features.has('xp') || amount <= 0) return;
-  d.xp += amount;
-  d.fightMetrics.xpGained += amount;
-  while (d.xp >= xpForLevel(d.xpLevel)) {
-    d.xp -= xpForLevel(d.xpLevel);
-    d.xpLevel += 1;
-    d.levelUpsTaken += 1;
-    d.fightMetrics.levelUps += 1;
-    d.pendingPicks += 1;
-    emit(d, 'levelup');
-  }
 };
 
 /** Cap overheal-sourced `healed` events per action so full-HP heal→destroy loops can't snowball unboundedly. */

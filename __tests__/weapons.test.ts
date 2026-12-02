@@ -13,13 +13,13 @@ import { createRng } from '@/adventure/engine/rng';
 
 describe('Weapon Definitions', () => {
   describe('WEAPONS array', () => {
-    it('should have exactly 33 weapons (32 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => {
-      expect(WEAPONS.length).toBe(33);
+    it('should have exactly 31 weapons (30 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => {
+      expect(WEAPONS.length).toBe(31);
     });
 
-    it('should have 21 common weapons', () => {
+    it('should have 20 common weapons', () => {
       const commons = WEAPONS.filter(w => w.rarity === 'common');
-      expect(commons.length).toBe(21);
+      expect(commons.length).toBe(20);
     });
 
     it('should have 1 rare weapon (Sympathetic Flames, Free Play only)', () => {
@@ -32,9 +32,9 @@ describe('Weapon Definitions', () => {
       expect(epics.length).toBe(0);
     });
 
-    it('should have 11 legendary weapons (bridges, connector specials, Mystic Sight, Chain Reaction)', () => {
+    it('should have 10 legendary weapons (bridges, connector specials, Mystic Sight, Chain Reaction)', () => {
       const legendaries = WEAPONS.filter(w => w.rarity === 'legendary');
-      expect(legendaries.length).toBe(11);
+      expect(legendaries.length).toBe(10);
     });
 
     it('has unique ids and no cap-increase (Mastery) weapons', () => {
@@ -57,7 +57,6 @@ describe('Weapon Definitions', () => {
         'Mending Charm',
         'Crystal Orb',
         'Seeker Lens',
-        'Scholar\'s Tome',
         'Fortune\'s Favor',
         'Chrono Shard',
         'Time Drop',

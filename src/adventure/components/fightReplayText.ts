@@ -29,7 +29,6 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   heal: l => `+${plural(l.amount, 'heart')}`,
   hurt: l => `−${plural(l.amount, 'heart')}`,
   grace: () => 'Grace saved a heart',
-  levelup: () => 'Level up!',
   foe_defeated: () => 'Foe knocked out',
   wave: l => `Wave ${l.amount}`,
   regen: l => `Foe healed ${l.amount}`,

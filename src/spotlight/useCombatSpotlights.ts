@@ -342,8 +342,8 @@ export function useCombatSpotlights({
       specialSlotIdx >= 0 ? measureAnchor(`slot:${specialSlotIdx}`) : Promise.resolve(null),
   });
 
-  // Mid-fight Modal spotlight (XP Level-Up weapon draft)
-  const canTriggerModalOverlay =
+  // Just-in-time Clair Obscur combat triggers (priority ordered)
+  const canTrigger =
     Boolean(spotlight) &&
     !autoPlayer &&
     !isCoop &&
@@ -353,22 +353,8 @@ export function useCombatSpotlights({
     !fxBusy &&
     !blockedByModal &&
     !evolutionCutInActive &&
-    !spotlight?.isActive;
-
-  useEffect(() => {
-    if (!canTriggerModalOverlay || !spotlight || !triggerTour) return;
-    const seen = (id: string) => spotlight.persisted.seenIds.includes(id);
-
-    if (run.status === 'pick' && !seen('combat_midfight_levelup')) {
-      const t = setTimeout(() => {
-        triggerTour('combat_midfight_levelup', { speaker: run.fighter });
-      }, 280);
-      return () => clearTimeout(t);
-    }
-  }, [canTriggerModalOverlay, spotlight, triggerTour, run.status, run.fighter]);
-
-  // Just-in-time Clair Obscur combat triggers (priority ordered)
-  const canTrigger = canTriggerModalOverlay && run.status === 'playing';
+    !spotlight?.isActive &&
+    run.status === 'playing';
 
   useEffect(() => {
     if (!canTrigger || !spotlight || !triggerTour) return;

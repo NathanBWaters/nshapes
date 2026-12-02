@@ -467,8 +467,8 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(compact).toContain('[SOLO-TESTER]');
   });
 
-  it('consumes the full 192-evolution schema across snapshot, analytics, and gauntlet with full-ID, short-slug, and display-name lookup', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
+  it('consumes the full 186-evolution schema across snapshot, analytics, and gauntlet with full-ID, short-slug, and display-name lookup', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
 
     const freshSnapshot: Snapshot = {};
     for (const [k, v] of Object.entries(SNAPSHOT)) {
@@ -546,7 +546,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
       gauntlet: freshGauntlet,
     });
 
-    expect(report.categories.evolutions.count).toBe(192);
+    expect(report.categories.evolutions.count).toBe(186);
     expect(report.hasGauntletData).toBe(true);
     expect(report.alerts.filter(a => a.kind === 'STALE_DATA')).toEqual([]);
 
@@ -599,8 +599,8 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
         gauntlet: freshGauntlet,
         lenses: { evolutions: lens },
       });
-      expect(gr.categories.evolutions.count).toBe(192);
-      expect(gr.categories.evolutions.entries[191].powerMult).toBeCloseTo(1.0, 4);
+      expect(gr.categories.evolutions.count).toBe(186);
+      expect(gr.categories.evolutions.entries[185].powerMult).toBeCloseTo(1.0, 4);
       expect(gr.categories.evolutions.entries[0].powerMult).toBeGreaterThan(1.0);
     }
   });

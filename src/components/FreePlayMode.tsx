@@ -35,7 +35,7 @@ import { formatShapeName } from '@/utils/cardVisuals';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { FreePlayRecordsStorage, type FreePlayRecords } from '@/utils/freePlayStorage';
-import { ATTRIBUTE_SCALING, getAdjustedLevelFromXP } from '@/utils/gameConfig';
+import { ATTRIBUTE_SCALING } from '@/utils/gameConfig';
 import { calculatePlayerTotalStats, initializePlayer } from '@/utils/gameDefinitions';
 import {
   createDeck,
@@ -633,16 +633,13 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       const isGraceMatch = rewards.length > 0 && rewards[0].effectType === 'grace';
 
       let totalPoints = 0;
-      let totalExperience = 0;
       let totalHints = 0;
       rewards.forEach(r => {
         totalPoints += r.points || 0;
-        totalExperience += r.experience || 0;
         totalHints += r.hint || 0;
       });
       if (weaponEffects) {
         totalHints += weaponEffects.bonusHints;
-        totalExperience += weaponEffects.bonusExperience;
         if (weaponEffects.bonusHints > 0) playSound('gainHint');
       }
 
@@ -686,8 +683,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 
       setState(prevState => {
         const playerTotalStats = calculatePlayerTotalStats(prevState.player);
-        const newExperience = (prevState.player.stats.experience || 0) + totalExperience;
-        const newLevel = getAdjustedLevelFromXP(newExperience);
         return {
           ...prevState,
           score: prevState.score + totalPoints,
@@ -696,8 +691,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             ...prevState.player,
             stats: {
               ...prevState.player.stats,
-              experience: newExperience,
-              level: newLevel,
               hints: Math.min(prevState.player.stats.hints + totalHints, playerTotalStats.maxHints),
             },
           },

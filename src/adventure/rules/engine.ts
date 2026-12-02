@@ -26,7 +26,7 @@ import { hasAnySet, isSelectable } from '../engine/sets';
 import { BASE_RULES } from '../data/rules';
 import { SYNERGY_ATTR_IDS } from '../data/synergy';
 import {
-  addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, addXp, areaIndices, armorCard,
+  addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, armorCard,
   bumpSynergy, clearCardLocks, dealDamage, destroyCards, effectiveBanishedColors, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
   GRID_COLS, growBoard, heal, hurt, igniteCards, isShadingActiveNow, liveRulesOf, markCards,
@@ -785,7 +785,6 @@ const WEAPON_KIND: Partial<Record<Effect['do'], WeaponTriggerKind>> = {
   time: 'time',
   hint: 'hint',
   grace: 'grace',
-  xp: 'xp',
   growBoard: 'growth',
 };
 
@@ -802,7 +801,6 @@ const triggerEffect = (d: Draft, kind: WeaponTriggerKind): Effect | 'autoSet' =>
     case 'time': return { do: 'time', seconds: d.stats.timeGainAmount || 3 };
     case 'hint': return { do: 'hint', amount: 1 };
     case 'grace': return { do: 'grace', amount: 1 };
-    case 'xp': return { do: 'xp', amount: 1 };
     case 'growth': return { do: 'growBoard', count: 1 };
   }
 };
@@ -823,11 +821,6 @@ export const runWeaponEffect = (d: Draft, e: Effect): boolean => {
     case 'time': addTime(d, e.seconds); return true;
     case 'hint': addHints(d, e.amount); return true;
     case 'grace': addGraces(d, e.amount); return true;
-    case 'xp': {
-      const times = e.per ? scaleCount(d, e.per) : 1;
-      addXp(d, e.amount * times);
-      return true;
-    }
     case 'growBoard': return growBoard(d, e.count) > 0;
     case 'trigger': {
       const inner = triggerEffect(d, e.kind);
@@ -912,7 +905,6 @@ const applyFightScaling = (d: Draft, e: Extract<Effect, { do: 'addFightScaling' 
       break;
     }
     case 'hintBridgeChance': fs.hintBridgeChanceBonus = applyDelta(fs.hintBridgeChanceBonus ?? 0); break;
-    case 'tomeDamage': fs.tomeDamageBonus = applyDelta(fs.tomeDamageBonus ?? 0); break;
     case 'cascadeEchoDamage': fs.cascadeEchoDamageBonus = applyDelta(fs.cascadeEchoDamageBonus ?? 0); break;
     case 'setBaseDamage':
       if (e.amount) d.fightBaseDamageBonus += e.amount;
@@ -939,7 +931,6 @@ const runEffect = (
     let ran = false;
     const noRift = e.do === 'time' ? Boolean(e.noRiftRetrigger) : false;
     for (let i = 0; i < times; i++) {
-      if (e.do === 'xp' && e.per && e.amount * scaleCount(d, e.per, isHighFreq) <= 0) continue;
       const didTrigger = runWeaponEffect(d, e);
       if (kind !== 'growth' || didTrigger) {
         enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
@@ -955,11 +946,9 @@ const runEffect = (
       const times = e.per ? scaleCount(d, e.per, isHighFreq, e.evoCounterKey) : 1;
       if (times <= 0 || e.amount <= 0) return { didWork: false, foldedBase: 0 };
       let baseAmt = e.amount;
-      // Apply permanent fight-long weapon scaling for Rally Horn & Scholar's Tome
+      // Apply permanent fight-long weapon scaling for Rally Horn
       if (ownerWeaponId === 'rally-horn' && ruleKey && !ruleKey.startsWith('evo:')) {
         baseAmt = (baseAmt + (d.fightScaling?.rallyDamageBonus ?? 0)) * (d.fightScaling?.rallyDamageMult ?? 1);
-      } else if (ownerWeaponId === 'scholars-tome' && ruleKey && !ruleKey.startsWith('evo:')) {
-        baseAmt += d.fightScaling?.tomeDamageBonus ?? 0;
       }
       let rawBase = baseAmt * times;
       if (isSynergyScaled) {

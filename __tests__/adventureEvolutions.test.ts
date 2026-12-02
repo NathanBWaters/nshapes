@@ -31,12 +31,12 @@ const dummyLevel = testLevel({
 });
 
 describe('per-weapon evolution roster', () => {
-  it('has 3 bespoke evolutions for each of the 64 Armory weapons (192 total), all with unique IDs/names and live effects', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(64);
-    expect(EVOLUTION_COUNT).toBe(192);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
-    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.id)).size).toBe(192);
-    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.name)).size).toBe(192);
+  it('has 3 bespoke evolutions for each of the 62 Armory weapons (186 total), all with unique IDs/names and live effects', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
+    expect(EVOLUTION_COUNT).toBe(186);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
+    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.id)).size).toBe(186);
+    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.name)).size).toBe(186);
 
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const evos = evolutionsForWeapon(wId);
@@ -74,7 +74,7 @@ describe('every one of the 192 per-weapon evolutions executes cleanly from ignit
           unlockedWeaponEvolutions: Object.values(equippedEvolutions),
           equippedEvolutions,
         },
-        features: ['hearts', 'gear', 'hints', 'graces', 'xp', 'coins', 'rainbow', 'purity', 'evolutions'],
+        features: ['hearts', 'gear', 'hints', 'graces', 'coins', 'rainbow', 'purity', 'evolutions'],
       });
       expect(s.weaponEvolutions.some(t => t.evoId === evo.id)).toBe(true);
 

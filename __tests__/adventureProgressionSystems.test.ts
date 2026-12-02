@@ -527,7 +527,7 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
         expect(n).toBeLessThanOrEqual(5);
       }
     }
-    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(16);
+    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(15);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       expect(counts.get(id)).toBeGreaterThanOrEqual(1);
     }
@@ -672,10 +672,10 @@ describe('Rewards & unlocks', () => {
     }
   });
 
-  it('createMaxedSave unlocks everything (64 weapons, 192 evos, 200 bounties), maxes the Workshop and leaves every star unspent', () => {
+  it('createMaxedSave unlocks everything (62 weapons, 186 evos, 194 bounties), maxes the Workshop and leaves every star unspent', () => {
     const maxed = createMaxedSave();
     expect(maxed.unlockedFighters).toHaveLength(FIGHTERS.length);
-    expect(maxed.armory).toHaveLength(64);
+    expect(maxed.armory).toHaveLength(62);
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
     expect(maxed.completedBounties).toHaveLength(BOUNTIES.length);
     expect(maxed.skillNodes).toEqual({});
@@ -696,6 +696,39 @@ describe('Rewards & unlocks', () => {
     }
     expect(reconciled.coins).toBe(save.coins);
     expect(reconcileUnlocks(reconciled)).toEqual(reconciled);
+  });
+
+  it('migrates saves holding removed XP weapons (scholars-tome, wisdom-chain) by pruning gear/evos/bounties and refunding tuning coins', () => {
+    const legacy: AdventureSave = {
+      ...createNewSave(),
+      coins: 100,
+      armory: ['blast-powder', 'scholars-tome', 'wisdom-chain'],
+      charms: ['blast-powder', 'scholars-tome', 'wisdom-chain'],
+      weaponTuning: {
+        'scholars-tome': { xpGainChance: 2 }, // 240 + 600 = 840
+        'wisdom-chain': { bridgeChance: 1 },  // 240
+      },
+      unlockedWeaponEvolutions: ['blast-powder:cluster-charge', 'scholars-tome:speed-reading', 'wisdom-chain:deans-list'],
+      equippedEvolutions: {
+        'blast-powder': 'blast-powder:cluster-charge',
+        'scholars-tome': 'scholars-tome:speed-reading',
+        'wisdom-chain': 'wisdom-chain:deans-list',
+      },
+      completedBounties: ['bounty_scholars_tome_1', 'bounty_wisdom_chain_2', 'bounty_gen_coins'],
+    };
+    const migrated = reconcileUnlocks(legacy);
+    expect(migrated.armory).toContain('blast-powder');
+    expect(migrated.armory).not.toContain('scholars-tome');
+    expect(migrated.armory).not.toContain('wisdom-chain');
+    expect(migrated.charms).toEqual(['blast-powder']);
+    expect(migrated.weaponTuning['scholars-tome']).toBeUndefined();
+    expect(migrated.weaponTuning['wisdom-chain']).toBeUndefined();
+    expect(migrated.coins).toBe(100 + 240 + 600 + 240);
+    expect(migrated.unlockedWeaponEvolutions).toEqual(['blast-powder:cluster-charge']);
+    expect(migrated.equippedEvolutions).toEqual({ 'blast-powder': 'blast-powder:cluster-charge' });
+    expect(migrated.completedBounties).toEqual(['bounty_gen_coins']);
+    // Idempotent: re-reconciling never double-refunds
+    expect(reconcileUnlocks(migrated)).toEqual(migrated);
   });
 });
 

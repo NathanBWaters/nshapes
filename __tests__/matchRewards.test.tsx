@@ -278,7 +278,6 @@ describe('Match Rewards Display', () => {
       cardId: expect.any(String),
       points: expect.any(Number),
       money: expect.any(Number),
-      experience: expect.any(Number),
     });
   });
 });

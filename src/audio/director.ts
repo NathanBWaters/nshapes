@@ -78,7 +78,7 @@ export interface FightMood {
   /** The world's arrangement (title, story, camp, map, meadow, woods, canyon, peaks, summit, boss) */
   arrangement: string;
   boss: boolean;
-  status: 'playing' | 'pick' | 'intermission' | 'won' | 'lost';
+  status: 'playing' | 'intermission' | 'won' | 'lost';
   paused: boolean;
   /** null = this level has no hearts */
   hearts: number | null;
@@ -254,7 +254,7 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
   const st = cfg.statuses;
   const home = worldTone(m.arrangement);
   const playing = m.status === 'playing' && !m.paused;
-  const between = st.lounge && (m.status === 'pick' || m.status === 'intermission');
+  const between = st.lounge && m.status === 'intermission';
   const activeEvos = cfg.evolutions.enabled
     ? m.evolutions.filter(id => cfg.evolutions.overrides[id]?.enabled !== false)
     : [];

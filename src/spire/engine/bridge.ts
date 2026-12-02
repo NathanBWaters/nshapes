@@ -35,7 +35,7 @@ export const scaleFoeHpForParty = (
   coopPartySize: SpireCoopPartySize = 1
 ): number => (coopPartySize === 2 ? Math.max(1, Math.round(hp * COOP_DUO_HP_MULTIPLIER)) : hp);
 
-/** All core combat features enabled inside Starfall Summit fights (no mid-fight wave shop/xp popups — progression lives on the Summit map!). */
+/** All core combat features enabled inside Starfall Summit fights (progression lives on the Summit map!). */
 export const SPIRE_FIGHT_FEATURES: ReadonlySet<FeatureFlag> = new Set<FeatureFlag>([
   'hearts',
   'gear',

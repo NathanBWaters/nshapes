@@ -172,8 +172,6 @@ export const NO_GROWTH: Record<string, string> = {
   'mystic-sight': 'Hinted snipes and evolutions carry its power.',
   'fortunes-favor': 'Gold cards and coin evolutions carry its power.',
   'fortunes-blessing': 'Gilded hints and coin evolutions carry its power.',
-  'scholars-tome': 'XP boosts and evolutions carry its identity.',
-  'wisdom-chain': 'XP-to-coin loops and evolutions carry its identity.',
   'time-drop': 'Clock refills and evolutions carry its identity.',
   'odd-one-out': 'Single-difference Sets and evolutions carry its identity.',
   'devils-bargain': 'High-risk damage multipliers carry its identity.',

@@ -38,8 +38,8 @@ const armory = save.armory;
 
 describe('the weapon guide covers every weapon', () => {
   it('every Armory weapon has a guide row, a role, a voice, 28-node synergy edges, 3 evolutions, and clean description (zero Catalyst/Power leaks)', () => {
-    expect(armory).toHaveLength(64);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
+    expect(armory).toHaveLength(62);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
     for (const id of armory) {
       const w = getArmoryWeapon(id, weaponBuilds(save));
       const profile = getWeaponSynergyProfile(id);
@@ -222,7 +222,7 @@ describe('the explainer card', () => {
 describe('what each weapon did in a fight', () => {
   const line = (over: Partial<FightLogLine>): FightLogLine => ({ type: 'rule', ...over });
   const entry = (lines: FightLogLine[]): FightLogEntry =>
-    ({ t: 0, wave: 0, kind: 'set', damage: 0, setDamage: 0, coins: 0, xp: 0, hearts: 3, heartsDelta: 0, foeHp: 1, foeMaxHp: 1, lines });
+    ({ t: 0, wave: 0, kind: 'set', damage: 0, setDamage: 0, coins: 0, hearts: 3, heartsDelta: 0, foeHp: 1, foeMaxHp: 1, lines });
 
   it('credits a line to the rule that caused it, or to the held weapon that owns that kind of event', () => {
     const held = ['blast-powder', 'magnet'];

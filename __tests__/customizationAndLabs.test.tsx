@@ -177,8 +177,8 @@ beforeEach(() => {
 });
 
 describe('[GP-20] WeaponDemoClip inside WeaponExplainer', () => {
-  it('maps every single one of the 64 Armory weapons to an explicit visual demo archetype', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(64);
+  it('maps every single one of the 62 Armory weapons to an explicit visual demo archetype', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       expect(WEAPON_DEMO_ARCHETYPE[id]).toBeDefined();
       const spec = getWeaponDemoSpec(id);

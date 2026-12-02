@@ -160,9 +160,9 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     }
   });
 
-  it('every fighter has a valid Level 2 starter kit with armed per-weapon Evolutions across the 192-evolution pool', () => {
-    expect(ALL_EVOLUTION_IDS).toHaveLength(192);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
+  it('every fighter has a valid Level 2 starter kit with armed per-weapon Evolutions across the 186-evolution pool', () => {
+    expect(ALL_EVOLUTION_IDS).toHaveLength(186);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
     for (const f of FIGHTERS) {
       const kit = STARTER_KITS[f.name];
       expect(kit).toBeDefined();
@@ -209,9 +209,8 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(afterWin.stats.evolutionsForged).toBeGreaterThanOrEqual(1);
     expect(afterWin.stats.forgedRecipeIds).toContain(sampleEvoId);
 
-    // Drafts exclude dead XP-only items (scholars-tome + wisdom-chain) and include upgrade offers for held weapons
-    expect(SPIRE_EXCLUDED_WEAPONS.has('scholars-tome')).toBe(true);
-    expect(SPIRE_EXCLUDED_WEAPONS.has('wisdom-chain')).toBe(true);
+    // Removed XP weapons are never offered, and drafts include upgrade offers for held weapons
+    expect(SPIRE_EXCLUDED_WEAPONS.size).toBe(0);
     const rng = createRng(12345);
     let sawUpgrade = false;
     for (let i = 0; i < 40; i++) {
@@ -1911,8 +1910,8 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
   });
 
   it('uses invisible Brotato-style mostly-even weighting with subtle belt synergy & fighter-tag lift across all 62 Summit weapons', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(64);
-    expect(SPIRE_WEAPON_POOL).toHaveLength(64);
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
+    expect(SPIRE_WEAPON_POOL).toHaveLength(62);
 
     // Every fighter has canonical invisible wanted tags (5% Brotato rule)
     for (const fighter of FIGHTERS) {

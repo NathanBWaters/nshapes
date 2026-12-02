@@ -11,7 +11,7 @@ export const WEAPON_ROLES: { id: WeaponRole; label: string; blurb: string }[] = 
   { id: 'gambles', label: 'Board gambles', blurb: 'They make your board harder. Pull it off and they pay the most.' },
   { id: 'board', label: 'Board', blurb: 'Bigger, stranger, stronger boards.' },
   { id: 'survival', label: 'Hearts & graces', blurb: 'Stay alive with shields, hearts, graces, and defensive retaliation.' },
-  { id: 'insight', label: 'Hints, coins & XP', blurb: 'See more, earn more, level faster.' },
+  { id: 'insight', label: 'Hints & coins', blurb: 'See more, earn more.' },
   { id: 'tempo', label: 'Time & evolutions', blurb: 'More clock, faster evolutions, longer surges.' },
   { id: 'chains', label: 'Echoes & links', blurb: 'Free Sets and cards that fall together.' },
 ];
@@ -22,7 +22,7 @@ const BY_ROLE: Record<WeaponRole, string[]> = {
   gambles: ['cursed-idol', 'chain-gang', 'thorn-bush', 'rust', 'tar-pit', 'decoy', 'long-fuse', 'ice-block', 'greedy-chest', 'hot-potato', 'twin-seed', 'fog-lantern'],
   board: ['field-stone', 'growth-seed', 'clarity-lens', 'wild-card'],
   survival: ['mending-charm', 'life-vessel', 'life-link', 'soul-harvest', 'revenge-linker', 'second-chance', 'fortune-token', 'grace-conduit', 'chaos-conduit'],
-  insight: ['seeker-lens', 'crystal-orb', 'oracle-eye', 'mystic-sight', 'fortunes-favor', 'fortunes-blessing', 'scholars-tome', 'wisdom-chain'],
+  insight: ['seeker-lens', 'crystal-orb', 'oracle-eye', 'mystic-sight', 'fortunes-favor', 'fortunes-blessing'],
   tempo: ['chrono-shard', 'time-drop', 'temporal-rift', 'catalyst-prism', 'encore-mask'],
   chains: ['echo-stone', 'chain-reaction', 'cascade-core', 'connector', 'web-weaver', 'neural-network', 'echo-chamber'],
 };

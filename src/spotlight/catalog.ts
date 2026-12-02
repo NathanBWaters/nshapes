@@ -508,31 +508,6 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   },
 
   {
-    id: 'combat_midfight_levelup',
-    category: 'combat',
-    modes: ['adventure'],
-    label: 'Mid-Fight Level Up',
-    summary: 'Explains filling the blue XP bar to draft temporary bonus weapons for the current battle.',
-    speakerPosition: 'combat-top-left',
-    priority: 93,
-    steps: [
-      {
-        stepId: 'levelup-panel',
-        targetId: 'combat:levelup-modal',
-        badge: 'LEVEL UP!',
-        icon: 'lorc/open-book',
-        title: 'You Leveled Up Mid-Battle!',
-        body: 'Your Sets filled the XP bar! Pick 1 of these bonus weapons for the rest of this battle — time stays safely frozen while you choose.',
-        mood: 'victory',
-        interaction: 'pause',
-        ctaLabel: 'Let me pick!',
-        cutout: { shape: 'rounded', padding: 6, radius: 14 },
-        allowFloatingFallback: true,
-      },
-    ],
-  },
-
-  {
     id: 'combat_passives_hud',
     category: 'combat',
     modes: ['adventure', 'spire'],

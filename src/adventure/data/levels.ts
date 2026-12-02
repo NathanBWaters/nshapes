@@ -289,7 +289,7 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Emperor Penguin', 'Panda'],
   },
 
-  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves, XP (5 slots!) ════════════════════
+  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves (5 slots!) ════════════════════
   {
     id: '3-1', biome: 'canyon', name: 'Fourth Dimension', introduces: 'attr_shading',
     // Puzzle: shading switches on for 15s and every Set gets +12 base & ×1.8. Surge + Counter-Parry = 2 pressures.
@@ -331,13 +331,13 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: { star1: { coins: 80, weapons: ['twin-seed'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 170 } },
   },
   {
-    id: '3-5', biome: 'canyon', name: 'Level Up!', introduces: 'xp',
-    // Puzzle: every Set is XP; level thrice for ★★★. Surge + Counter-Parry = 2 pressures.
+    id: '3-5', biome: 'canyon', name: 'Dam Breaker', introduces: 'dam_breaker',
+    // Puzzle: sturdy canyon wall; score 2 Sets during Shading Surges for ★★★. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ name: 'Busy Beaver', icon: 'delapouite/beaver', hp: 932, taunt: 'I\'ve been training all season.' }],
-    challenge: { kind: 'levelUps', n: 3 }, coinMultiplier: 2.5, difficulty: 3,
+    foes: [{ name: 'Busy Beaver', icon: 'delapouite/beaver', hp: 786, taunt: 'I\'ve been training all season.' }],
+    challenge: { kind: 'surgeSets', n: 2 }, coinMultiplier: 2.5, difficulty: 3,
     rewards: {
-      star1: { coins: 80, weapons: ['scholars-tome'] },
+      star1: { coins: 80, weapons: ['seeker-lens'] },
       star2: {},
       star3: { coins: 180 },
     },
@@ -536,32 +536,32 @@ const RAW_LEVELS: LevelInput[] = [
     },
     foes: [{ enemy: 'Merciless Porcupine', hp: 7530, taunt: 'One wrong move. That\'s all I need.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 7.5, difficulty: 5,
-    rewards: { star1: { coins: 360, weapons: ['collectors-album', 'long-fuse'] }, star2: { weapons: ['echo-stone', 'scholars-tome'] }, star3: { coins: 1100, weapons: ['hot-potato'] } },
+    rewards: { star1: { coins: 360, weapons: ['collectors-album', 'long-fuse'] }, star2: { weapons: ['echo-stone'] }, star3: { coins: 1100, weapons: ['hot-potato'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
   },
   {
     id: '5-5', biome: 'summit', name: 'Starfall', introduces: 'final_boss', isBoss: true,
-    // [GP-16] & [GP-17] The Finale (6,700 total runtime HP across 3 Phased Hydra Heads; 195s timer):
-    //   Head I  (1,675 HP): Shifting Scales + Countdowns
-    //   Head II (2,150 HP): Bombs + Rapid Parry
-    //   Head III (2,875 HP): Shading Surge + Rainbow Counter + telegraphed Heavy Slam (−2♥)
+    // [GP-16] & [GP-17] The Finale (5,125 total runtime HP across 3 Phased Hydra Heads; 220s timer):
+    //   Head I  (1,275 HP): Shifting Scales + Countdowns
+    //   Head II (1,650 HP): Bombs + Rapid Parry
+    //   Head III (2,200 HP): Shading Surge + Rainbow Counter + telegraphed Heavy Slam (−2♥)
     // Only stage allowed 3 external pressures (Surge + Counter-Parry + Phased Hydra).
     rules: {
-      attributes: A3, shadingSurge: true, boardSize: 18, timer: 156, hearts: 14, startingHints: 5, startingGraces: 3,
+      attributes: A3, shadingSurge: true, boardSize: 15, timer: 176, hearts: 14, startingHints: 5, startingGraces: 3,
     },
     foes: [
       {
         enemy: 'The Hydra',
         hydraPhase: 1,
         name: 'The Hydra',
-        hp: 1340,
+        hp: 1020,
         taunt: 'Head I rises — shifting scales and ticking countdowns!',
       },
       {
         enemy: 'The Hydra',
         hydraPhase: 2,
         name: 'The Hydra',
-        hp: 1720,
+        hp: 1320,
         parry: {
           attackName: 'Hydra Snap',
           icon: 'lorc/hydra',
@@ -578,7 +578,7 @@ const RAW_LEVELS: LevelInput[] = [
         enemy: 'The Hydra',
         hydraPhase: 3,
         name: 'The Hydra',
-        hp: 2300,
+        hp: 1760,
         taunt: 'Cut one head off, another rises. Everything you learned, all at once!',
       },
     ],
@@ -656,8 +656,8 @@ const BRANCHES: LevelInput[] = [
     id: '3-5P', branchOf: '3-5', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
     // Fighter trial: the crab douses fire builds; Axolotl does not need any. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Wet Crab', hp: 955, taunt: 'Bring fire. I dare you.' }],
-    challenge: { kind: 'levelUps', n: 3 }, coinMultiplier: 3, difficulty: 4,
+    foes: [{ enemy: 'Wet Crab', hp: 840, taunt: 'Bring fire. I dare you.' }],
+    challenge: { kind: 'timeLeft', n: 18 }, coinMultiplier: 3, difficulty: 4,
     rewards: { star1: { coins: 100, weapons: ['rust'] }, star2: { weapons: ['seeker-lens'] }, star3: { coins: 220, weapons: ['oracle-eye'] } },
     recommended: ['Axolotl'],
   },
@@ -703,7 +703,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 84, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Hoarding Beaver', hp: 2396, taunt: 'Mine. Mine. Also mine.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.2, difficulty: 5,
-    rewards: { star1: { coins: 210 }, star2: { weapons: ['scholars-tome', 'decoy'] }, star3: { coins: 620, weapons: ['mystic-sight'] } },
+    rewards: { star1: { coins: 210 }, star2: { weapons: ['decoy'] }, star3: { coins: 620, weapons: ['mystic-sight'] } },
     recommended: ['Corgi'],
   },
   {

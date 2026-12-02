@@ -412,7 +412,6 @@ export default function FxStudio() {
                 </Anchor>
               )}
             </View>
-            <Anchor name="xp"><View style={st.xp} /></Anchor>
             <GearBelt
               weapons={weapons}
               evolutions={beltEvolutions}
@@ -559,7 +558,6 @@ const st = StyleSheet.create({
   statHeld: { backgroundColor: '#D4F4EE', borderColor: COLORS.logicTeal },
   statText: { fontWeight: '900', color: INK, fontSize: 13 },
   passive: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  xp: { height: 10, borderRadius: 3, borderWidth: 1.5, borderColor: INK, backgroundColor: '#7AC8FF' },
   board: { paddingVertical: 8, paddingHorizontal: 44, gap: 6 },
   cardRow: { flexDirection: 'row', gap: 6 },
   slot: { flex: 1, aspectRatio: 0.95 },

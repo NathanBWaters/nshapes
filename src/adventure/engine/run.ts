@@ -18,7 +18,7 @@ import { MATCH_REWARDS, getBoardSizeForAttributes } from '@/utils/gameConfig';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { resolveMatch } from '@/utils/matchResolution';
 import { getLinkedDestructionPositions, selectPositionsToConnect } from '@/utils/connectionUtils';
-import { DEFAULT_PLAYER_STATS, canObtainWeapon } from '@/utils/gameDefinitions';
+import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import { createInitialRoundStats } from '@/game/roundStats';
 import type {
   AdventureSave,
@@ -58,7 +58,7 @@ import { PARRY_RULES } from '../data/parry';
 import { challengeProgress } from './challenges';
 import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } from './parry';
 import {
-  addCoins, addConnection, addRandomConnections, addTime, addXp, begin, bumpSynergy, chanceStatsOf,
+  addCoins, addConnection, addRandomConnections, addTime, begin, bumpSynergy, chanceStatsOf,
   clearCardLocks, COLLATERAL_DAMAGE, dealDamage, drawCard, emit, empowerBoard, enqueue, ensureBoardHasSet,
   ensureSlotBonus, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt, isShadingActiveNow,
   MAX_ECHOES_PER_ACTION, mods, newLinkSlots, notifyEvoEvent, pruneConnections, recordDestroyedLink,
@@ -98,7 +98,7 @@ import {
 } from './passives';
 import { applyEffect, checkIdle, conditionsHold, drain, resetFoeBelowRules, resetIdleRules, resetWaveRuleCaps, scaleCount, weaponFired } from '../rules/engine';
 
-export { xpForLevel, passiveTuningOf, activeEnemyCounters, type ActiveWeaponCounter } from './fight';
+export { passiveTuningOf, activeEnemyCounters, type ActiveWeaponCounter } from './fight';
 
 const FREE_PLAY_COLLATERAL = { explosion: 1, laser: 2, ricochet: 1, connected: 1 } as const;
 
@@ -111,7 +111,6 @@ export const baseCardReward = (c: Card): CardReward => ({
     (c.bonusPoints ?? 0) +
     (c.charge ?? 0),
   money: MATCH_REWARDS.baseMoney + (c.bonusMoney ?? 0),
-  experience: MATCH_REWARDS.baseExperience,
 });
 
 /** Normalize Free Play `resolveMatch` rewards to Adventure's elevated card base (2) & collateral (2/4/2/2) values. */
@@ -185,7 +184,6 @@ export type RunAction =
   | { type: 'BURN'; card: Card }
   | { type: 'TICK'; ms: number }
   | { type: 'USE_HINT' }
-  | { type: 'PICK'; weaponId: string | null }
   | { type: 'NEXT_WAVE' }
   | { type: 'CLEAR_EVENTS'; upTo: number }
   /** Pure dev/sandbox actions for FightDebugDrawer ([TP-11]) & TrainingLabBar ([TP-12]); gated off in production non-sandbox fights */
@@ -306,37 +304,6 @@ const syncStats = (d: Draft) => {
   s.currentScore = d.totalDamage;
 };
 
-const rollPickOptions = (d: Draft, count = 3): Weapon[] => {
-  const weapons = d.armory
-    .filter(id => !d.weapons.some(w => w.id === id))
-    .map(id => getArmoryWeapon(id, d.weaponBuilds))
-    .filter((w): w is Weapon => !!w && canObtainWeapon(w, d.weapons));
-  const offers = createRng((d._rng.state ^ 0x51ed270b) + d.levelUpsTaken * 7919 + d.wave * 1299709);
-  return offers.shuffle(weapons).slice(0, count);
-};
-
-const acquireWeapon = (d: Draft, picked: Weapon) => {
-  const built = picked.id === UNDERSTUDY_ID ? understudyOf(picked, d.weapons[d.weapons.length - 1]?.id, d.weaponBuilds) : picked;
-  const weapon: Weapon = { ...built, effects: resolveWholeStats(built.effects, () => d._rng.next()) };
-  d.weapons = [...d.weapons, weapon];
-  d.stats = applyWeaponToStats(d.stats, weapon);
-  const base = { ...d.baseChances };
-  for (const k of Object.keys(base)) {
-    const v = (weapon.effects as Record<string, number | undefined>)[k];
-    if (typeof v === 'number') base[k] += v;
-  }
-  d.baseChances = base;
-  const m = (weapon as AdventureWeapon).modifiers;
-  const extraHearts = (weapon.effects.maxHealth ?? 0) + (m?.maxHearts ?? 0);
-  if (extraHearts && d.hearts !== null && d.maxHearts !== null) {
-    d.maxHearts = Math.max(1, d.maxHearts + extraHearts);
-    d.hearts = Math.min(d.maxHearts, d.hearts + Math.max(0, (weapon.effects.health ?? 0) + (m?.maxHearts ?? 0)));
-  }
-  if (m?.coinPercent) d.coinBonusPercent += m.coinPercent;
-  syncWeaponEvolutions(d);
-  refreshSources(d);
-};
-
 /** Decide what happens next after any state change. Order matters. */
 const resolve = (d: Draft) => {
   if (d.status === 'won' || d.status === 'lost') return;
@@ -398,11 +365,6 @@ const resolve = (d: Draft) => {
     d.endReason = 'survived';
     emit(d, 'time_up');
     return;
-  }
-  if (d.pendingPicks > 0) {
-    d.pickOptions = rollPickOptions(d, BASE_RULES.pickOptions + (mods(d).pickOptions ?? 0));
-    if (d.pickOptions.length === 0) d.pendingPicks = 0;
-    else d.status = 'pick';
   }
 };
 
@@ -476,7 +438,6 @@ const fireBoardWeapons = (d: Draft, fx: WeaponEffectResult) => {
     [fx.bonusTime > 0, 'time', { do: 'time', seconds: fx.bonusTime }],
     [fx.bonusHints > 0, 'hint', { do: 'hint', amount: fx.bonusHints }],
     [fx.bonusGraces > 0, 'grace', { do: 'grace', amount: fx.bonusGraces }],
-    [fx.bonusExperience > 0, 'xp', { do: 'xp', amount: fx.bonusExperience }],
     [fx.boardGrowth > 0, 'growth', { do: 'growBoard', count: fx.boardGrowth }],
   ];
   for (const [on, kind, replay] of fired) if (on) weaponFired(d, kind, replay);
@@ -1253,24 +1214,12 @@ const applyMatch = (
   const rewardMoney = rewards.reduce((sum, r) => sum + (r.money ?? 0), 0);
   const money = rewardMoney + (fx?.bonusCoins ?? 0) + purity.coins;
   addCoins(d, money);
-  const xp = rewards.reduce((sum, r) => sum + (r.experience ?? 0), 0) + (fx?.bonusExperience ?? 0);
-  addXp(d, xp);
   heal(d, rewards.reduce((sum, r) => sum + (r.healing ?? 0), 0) + (fx?.bonusHealing ?? 0));
   const baseHints = rewards.reduce((sum, r) => sum + (r.hint ?? 0), 0) + (fx?.bonusHints ?? 0);
   let bridgeHints = 0;
-  let bridgeCoins = 0;
   if (d.features.has('coins') && money > 0 && !(fx && fx.bonusCoins > 0)) {
     for (const bw of rollBridges(d, 'onCoinGain')) {
       if (bw.bridgeEffect?.effect === 'gainHint') bridgeHints += bw.bridgeEffect.amount ?? 1;
-    }
-  }
-  if (d.features.has('xp') && xp > 0 && !(fx && fx.bonusExperience > 0)) {
-    for (const bw of rollBridges(d, 'onXPGain')) {
-      if (bw.bridgeEffect?.effect === 'gainCoin') {
-        const amt = bw.bridgeEffect.amount ?? 1;
-        bridgeCoins += amt;
-        addCoins(d, amt);
-      }
     }
   }
   const hints = baseHints + bridgeHints;
@@ -1298,7 +1247,6 @@ const applyMatch = (
   const linkTimeBonus = connected * (d.stats.echoTimeBonusPerLink || 0);
   const timeGained = addTime(d, (fx?.bonusTime ?? 0) + (enemyResult.timeDelta ?? 0) + linkTimeBonus);
   if (bridgeHints > 0 && d.features.has('hints')) s.weaponEffectsTriggered.add('hint');
-  if (bridgeCoins > 0 && d.features.has('coins')) s.weaponEffectsTriggered.add('coin');
   if (fx) {
     if (fx.explosiveCards.length) {
       s.weaponEffectsTriggered.add('explosion');
@@ -1320,7 +1268,7 @@ const applyMatch = (
     }
     const support: [number, string][] = [
       [fx.bonusHealing, 'heal'], [fx.bonusHints, 'hint'], [fx.bonusTime, 'time'], [fx.bonusGraces, 'grace'],
-      [fx.bonusCoins, 'coin'], [fx.bonusExperience, 'xp'], [fx.boardGrowth, 'growth'], [fx.autoMatchedSets.length, 'echo'],
+      [fx.bonusCoins, 'coin'], [fx.boardGrowth, 'growth'], [fx.autoMatchedSets.length, 'echo'],
     ];
     for (const [amount, kind] of support) if (amount > 0) s.weaponEffectsTriggered.add(kind);
     if (fx.autoMatchedSets.length > 0) {
@@ -1393,9 +1341,6 @@ const applyMatch = (
   if (fx) fireBoardWeapons(d, { ...fx, boardGrowth: growthFired });
   if (bridgeHints > 0 && d.features.has('hints') && !(fx && fx.bonusHints > 0)) {
     weaponFired(d, 'hint', { do: 'hint', amount: bridgeHints });
-  }
-  if (bridgeCoins > 0 && d.features.has('coins') && !(fx && fx.bonusCoins > 0)) {
-    weaponFired(d, 'coin', { do: 'coins', amount: bridgeCoins });
   }
   if (linkTimeBonus > 0 && timeGained > 0 && !(fx && fx.bonusTime > 0)) {
     weaponFired(d, 'time', { do: 'time', seconds: linkTimeBonus });
@@ -1566,7 +1511,6 @@ const WEAPON_TRIGGER: Partial<Record<NonNullable<Weapon['specialEffect']>, Weapo
   timeGain: 'time',
   hintGain: 'hint',
   graceGain: 'grace',
-  xpGain: 'xp',
   boardGrowth: 'growth',
 };
 
@@ -2065,10 +2009,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     hintUsedThisSet: false,
     bonusCombo: 0,
     coins: 0,
-    xp: 0,
-    xpLevel: 0,
-    pickOptions: [],
-    pendingPicks: 0,
     status: 'playing',
     endReason: null,
     challengeMet: false,
@@ -2116,7 +2056,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     trapsSprung: 0,
     explosionsTriggered: 0,
     bonusCardsMatched: 0,
-    levelUpsTaken: 0,
     fightMetrics: initialMetrics,
     parry: initParryState(level, level.foes[0], relief?.parryWindupScale ?? 1),
     parriesLanded: 0,
@@ -2645,16 +2584,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       bumpSynergy(d, 'hints', 1);
       enqueue(d, 'hintUsed');
       drain(d);
-      break;
-    }
-
-    case 'PICK': {
-      if (d.status !== 'pick') return state;
-      const w = action.weaponId ? d.pickOptions.find(x => x.id === action.weaponId) : undefined;
-      if (w) acquireWeapon(d, w);
-      d.pendingPicks = Math.max(0, d.pendingPicks - 1);
-      d.pickOptions = [];
-      d.status = 'playing';
       break;
     }
 

@@ -81,7 +81,7 @@ describe('28-Node Synergy Graph & 64-Weapon Profiles', () => {
       antis.set(id, 0);
     }
 
-    expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(64);
+    expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(62);
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const profile = getWeaponSynergyProfile(weaponId);
       expect(profile.weaponId).toBe(weaponId);

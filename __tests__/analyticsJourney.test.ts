@@ -315,23 +315,13 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
     expect(idEvent?.properties.$anon_distinct_id).toBe(anon);
   });
 
-  it('records level-up pick offers and picks inside FightRecorder.choicesJSON()', () => {
+  it('returns empty choice lists in FightRecorder.choicesJSON() when no mid-fight offers occur', () => {
     const recorder = new FightRecorder(777);
-    const lens = getArmoryWeapon('clarity-lens')!;
-    const drum = getArmoryWeapon('war-drum')!;
-
-    recorder.record(
-      { type: 'PICK', weaponId: 'clarity-lens' },
-      { elapsedMs: 1000, board: [], deck: [], pickOptions: [lens, drum] }
-    );
-    recorder.record(
-      { type: 'PICK', weaponId: null },
-      { elapsedMs: 2000, board: [], deck: [], pickOptions: [drum] }
-    );
+    recorder.record({ type: 'USE_HINT' }, { elapsedMs: 1000, board: [], deck: [] });
 
     expect(recorder.choicesJSON()).toEqual({
-      offered: ['clarity-lens', 'war-drum', 'war-drum'],
-      picked: ['clarity-lens'],
+      offered: [],
+      picked: [],
       bought: [],
       rerolls: 0,
     });

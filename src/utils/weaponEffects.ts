@@ -313,7 +313,6 @@ export interface WeaponEffectResult {
   bonusGraces: number;
   bonusHealing: number;
   bonusHints: number;
-  bonusExperience: number;
   bonusCoins: number;
   boardGrowth: number;
   notifications: string[];
@@ -361,7 +360,6 @@ export const processWeaponEffects = (
     bonusGraces: 0,
     bonusHealing: 0,
     bonusHints: 0,
-    bonusExperience: 0,
     bonusCoins: 0,
     boardGrowth: 0,
     notifications: [],
@@ -596,25 +594,6 @@ export const processWeaponEffects = (
     result.notifications.push('+1 Grace');
   }
 
-  // XP gain chance - handles stacking above 100% (XP has no cap by default)
-  if (capped.xpGain > 0) {
-    const totalChance = capped.xpGain;
-    const guaranteedXP = Math.floor(totalChance / 100);
-    const remainingChance = totalChance % 100;
-
-    // Add guaranteed XP
-    result.bonusExperience += guaranteedXP;
-
-    // Roll for the remaining chance
-    if (remainingChance > 0 && nextRandom(rng) * 100 < remainingChance) {
-      result.bonusExperience += 1;
-    }
-
-    if (result.bonusExperience > 0) {
-      result.notifications.push(`+${result.bonusExperience} XP`);
-    }
-  }
-
   // Coin gain chance - handles stacking above 100%
   if (capped.coinGain > 0) {
     const totalChance = capped.coinGain;
@@ -743,16 +722,6 @@ export const processWeaponEffects = (
           const amt = b.amount ?? 1;
           result.bonusHints += amt;
           result.notifications.push(`${b.weaponName}: +${amt} Hint`);
-        }
-      }
-    }
-
-    if (result.bonusExperience > 0) {
-      for (const b of rollBridgeEffects('onXPGain', weapons, rng)) {
-        if (b.effect === 'gainCoin') {
-          const amt = b.amount ?? 1;
-          result.bonusCoins += amt;
-          result.notifications.push(`${b.weaponName}: +${amt} Coin`);
         }
       }
     }

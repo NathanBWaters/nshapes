@@ -416,8 +416,6 @@ export interface FightMetrics {
   parries: number;
   perfectParries: number;
   timeGainedSec: number;
-  xpGained: number;
-  levelUps: number;
   doubledTriggers: number;
   simplifies: number;
   freezes: number;
@@ -452,7 +450,6 @@ export type FeatureFlag =
   | 'coins'       // coins drop & bank to your purse
   | 'hints'       // hint button
   | 'graces'      // near-miss forgiveness
-  | 'xp'          // in-level level-ups: pick a weapon
   | 'evolutions'; // per-weapon timed evolutions triggered by micro-objectives
 
 export interface MechanicDef {
@@ -695,7 +692,6 @@ export type ChallengeDef =
   | { kind: 'bonusCards'; n: number }
   | { kind: 'explosions'; n: number }
   | { kind: 'purityChain'; n: number }
-  | { kind: 'levelUps'; n: number }
   /** A single Set dealing at least n damage */
   | { kind: 'bigHit'; n: number }
   /** Sets made during Shading Surges */
@@ -979,7 +975,7 @@ export type BountyMetricKey =
   | 'stickyBroken' | 'boardWipes' | 'wipesCancelled' | 'coinsSpent'
   | 'shadingTriggered' | 'shadingQuenched' | 'evosEndedEarly' | 'parriesSkipped' | 'slotPowerAdded'
   | 'trapsDefused' | 'parries' | 'perfectParries' | 'timeGainedSec'
-  | 'xpGained' | 'levelUps' | 'doubledTriggers' | 'simplifies' | 'freezes'
+  | 'doubledTriggers' | 'simplifies' | 'freezes'
   | 'evolutionsTriggered' | 'maxSimultaneousEvos' | 'distinctWeaponsEvolved'
   // ── Synergy peak / end-of-fight metrics (mirrored from FightMetrics.synergy / synergyPeak) ──
   | `synergy_${SynergyAttrId}` | 'synergy_field_size_max' | 'synergy_streaks_max'
@@ -1085,7 +1081,7 @@ export interface AdventureSave {
 // Run (one attempt at a level)
 // ---------------------------------------------------------------------------
 
-export type RunStatus = 'playing' | 'pick' | 'intermission' | 'won' | 'lost';
+export type RunStatus = 'playing' | 'intermission' | 'won' | 'lost';
 
 /**
  * Things that happen in a fight, for floaters, sounds and coach marks.
@@ -1093,7 +1089,7 @@ export type RunStatus = 'playing' | 'pick' | 'intermission' | 'won' | 'lost';
  */
 export type RunEventType =
   /** Damage to the foe. A Set's own hit has no text; other sources name themselves in `text`. */
-  | 'hit' | 'rainbow' | 'heal' | 'hurt' | 'grace' | 'coins' | 'levelup'
+  | 'hit' | 'rainbow' | 'heal' | 'hurt' | 'grace' | 'coins'
   | 'foe_defeated' | 'wave' | 'regen' | 'dud' | 'face_down' | 'countdown'
   | 'bomb' | 'triple' | 'shuffle' | 'attr_shift' | 'card_removed' | 'time_stolen'
   | 'inactivity' | 'fire' | 'hint' | 'mistake' | 'time_up' | 'moves_out'
@@ -1284,7 +1280,6 @@ export interface FightLogEntry {
   /** Damage from the Set's own hit; the rest of `damage` was triggered by something */
   setDamage: number;
   coins: number;
-  xp: number;
   /** Hearts after the entry (null = infinite) */
   hearts: number | null;
   heartsDelta: number;
@@ -1355,7 +1350,6 @@ export interface FightScalingState {
   linkDamageMult?: number;
   maxHintsBonus?: number;
   hintBridgeChanceBonus?: number;
-  tomeDamageBonus?: number;
   cascadeEchoDamageBonus?: number;
   /** Tracks once-per-fight scaling guards keyed by rule/evo ID */
   onceGuards?: Record<string, boolean>;
@@ -1499,7 +1493,7 @@ export interface RunState {
   synergy: SynergyCounters;
   /** Peak values reached on each Synergy Graph node this fight */
   synergyPeak: SynergyCounters;
-  /** Permanent fight-long base damage bonus added by Scholar's Tome, Time Drop, etc. */
+  /** Permanent fight-long base damage bonus added by Time Drop, evolutions, etc. */
   fightBaseDamageBonus: number;
   /** Lab-only override: omit each active Evolution's bespoke rules/modifiers while keeping the universal chassis */
   blankEvolutionRules?: boolean;
@@ -1522,10 +1516,6 @@ export interface RunState {
   /** Combo steps granted by rules/evolutions (E.combo), giving +1 Set dmg per step for non-Sly-Fox fighters */
   bonusCombo?: number;
   coins: number;
-  xp: number;
-  xpLevel: number;
-  pickOptions: Weapon[];
-  pendingPicks: number;
   status: RunStatus;
   endReason: 'defeated' | 'survived' | 'hearts' | null;
   challengeMet: boolean;
@@ -1604,8 +1594,7 @@ export interface RunState {
   trapsSprung: number;
   explosionsTriggered: number;
   bonusCardsMatched: number;
-  levelUpsTaken: number;
-  /** Full single-fight metrics snapshot read by the 200-Bounty evaluator & analytics */
+  /** Full single-fight metrics snapshot read by the 194-Bounty evaluator & analytics */
   fightMetrics: FightMetrics;
 
   // Set-Parrying & Live Multiplier Ignition / Kill-Cam

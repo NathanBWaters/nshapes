@@ -69,7 +69,6 @@ const IMPACT_FIELDS = [
   'cardsDestroyed',
   'moneyEarned',
   'heartsEarned',
-  'xpEarned',
   'timeGained',
   'gracesEarned',
   'hintsEarned',
@@ -96,7 +95,6 @@ export function addWeaponImpact(
       cardsDestroyed: 0,
       moneyEarned: 0,
       heartsEarned: 0,
-      xpEarned: 0,
       timeGained: 0,
       gracesEarned: 0,
       hintsEarned: 0,
@@ -108,7 +106,6 @@ export function addWeaponImpact(
   }
 }
 
-// XP is deliberately not part of the ranking.
 const impactValue = (i: WeaponImpact): number =>
   i.pointsEarned +
   i.cardsDestroyed * 2 +

@@ -2,7 +2,7 @@
 import { storage } from '@/utils/storage';
 import { isLegacyFighterName, isLegacySkillNodeId } from '@/utils/fighterMigration';
 import type { AdventureSave } from './types';
-import { LEGACY_BOUNTY_ID_MAP } from './data/bounties';
+import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
 import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
 import type { CauldronWagerTier } from './data/relief';
@@ -160,7 +160,7 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
   hasRemovedWeaponTuning(stored.weaponTuning) ||
   (isRecord(stored.upgrades) && typeof stored.upgrades.charm_belt === 'number' && stored.upgrades.charm_belt > 1) ||
   (Array.isArray(stored.completedBounties) &&
-    stored.completedBounties.some(id => typeof id === 'string' && id in LEGACY_BOUNTY_ID_MAP)) ||
+    stored.completedBounties.some(id => typeof id === 'string' && (id in LEGACY_BOUNTY_ID_MAP || !getBounty(id)))) ||
   hasLegacyFighterData(stored) ||
   hasLegacyEvolutionOrSynergyData(stored) ||
   (!stored.legacyEvoMigrated &&

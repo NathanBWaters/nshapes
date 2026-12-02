@@ -2,7 +2,7 @@
  * Acquiring weapons and paying for rerolls in the legacy round-based run.
  */
 import type { Weapon } from '@/types';
-import { calculatePlayerTotalStats, getRandomShopWeapon } from '@/utils/gameDefinitions';
+import { calculatePlayerTotalStats } from '@/utils/gameDefinitions';
 import { RerollPricing, getNextRerollCost } from '@/utils/gameConfig';
 import type { Player } from './types';
 
@@ -35,16 +35,6 @@ export const grantWeapon = (player: Player, weapon: Weapon): Player => {
       health: Math.min(stats.health + healthBonus, newTotalStats.maxHealth),
     },
   };
-};
-
-/** Weapon choices offered on level up. */
-export const generateLevelUpOptions = (drawIncrease: number): Weapon[] => {
-  const options: Weapon[] = [];
-  const count = 4 + drawIncrease;
-  for (let i = 0; i < count; i++) {
-    options.push(getRandomShopWeapon());
-  }
-  return options;
 };
 
 export interface RerollWallet {

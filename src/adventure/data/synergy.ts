@@ -566,8 +566,6 @@ export const createInitialFightMetrics = (boardSize = 12): FightMetrics => ({
   parries: 0,
   perfectParries: 0,
   timeGainedSec: 0,
-  xpGained: 0,
-  levelUps: 0,
   doubledTriggers: 0,
   simplifies: 0,
   freezes: 0,
@@ -662,15 +660,13 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'grace-conduit': profile('grace-conduit', ['graces', 'destruction'], ['graces']),
   'chaos-conduit': profile('chaos-conduit', ['destruction', 'graces'], ['destruction']),
 
-  // ── 6. Insight: Hints, Coins & XP (8) ──
+  // ── 6. Insight: Hints & Coins (6) ──
   'seeker-lens': profile('seeker-lens', ['hints'], ['hints']),
   'crystal-orb': profile('crystal-orb', ['hints'], ['hints']),
   'oracle-eye': profile('oracle-eye', ['hints'], ['hints', 'streaks'], ['streaks']),
   'mystic-sight': profile('mystic-sight', ['hints'], ['hints']),
   'fortunes-favor': profile('fortunes-favor', ['coins'], ['coins']),
   'fortunes-blessing': profile('fortunes-blessing', ['coins', 'hints'], ['coins']),
-  'scholars-tome': profile('scholars-tome', ['number_diff'], ['number_diff']),
-  'wisdom-chain': profile('wisdom-chain', ['coins', 'number_diff'], ['coins']),
 
   // ── 7. Tempo: Time & Evolutions (5) ──
   'chrono-shard': profile('chrono-shard', ['streaks'], ['streaks']),

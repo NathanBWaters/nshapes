@@ -67,10 +67,10 @@ describe('[TP-10] Canonical 64-Weapon Parameter Registry & zero shadowing', () =
     expect(FREE_PLAY_ONLY_WEAPONS).toContain('sympathetic-flames');
   });
 
-  it('preserves all 64 Armory weapons in WEAPON_CATALOG with 100% Lv 1–5 equivalence', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(64);
-    expect(WEAPON_CATALOG_LIST).toHaveLength(64);
-    expect(Object.keys(WEAPON_CATALOG)).toHaveLength(64);
+  it('preserves all 62 Armory weapons in WEAPON_CATALOG with 100% Lv 1–5 equivalence', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
+    expect(WEAPON_CATALOG_LIST).toHaveLength(62);
+    expect(Object.keys(WEAPON_CATALOG)).toHaveLength(62);
 
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const entry = getWeaponCatalogEntry(id);
@@ -94,11 +94,11 @@ describe('[TP-10] Canonical 64-Weapon Parameter Registry & zero shadowing', () =
     }
   });
 
-  it('exports a non-empty flat parameter spreadsheet table with all 64 weapons represented', () => {
+  it('exports a non-empty flat parameter spreadsheet table with all 62 weapons represented', () => {
     const rows = exportWeaponParameterTable();
-    expect(rows.length).toBeGreaterThanOrEqual(64);
+    expect(rows.length).toBeGreaterThanOrEqual(62);
     const coveredIds = new Set(rows.map(r => r.id));
-    expect(coveredIds.size).toBe(64);
+    expect(coveredIds.size).toBe(62);
     for (const row of rows) {
       expect(row.bracketLabel).toMatch(/^\[.+\]$/);
       expect(Number.isFinite(row.lv1)).toBe(true);
@@ -217,7 +217,6 @@ describe('[GP-11] Role sharpening & utility purity', () => {
     'life-vessel',
     'field-stone',
     'fortunes-favor',
-    'scholars-tome',
     'crystal-orb',
     'oracle-eye',
     'second-chance',

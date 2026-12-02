@@ -51,7 +51,6 @@ export const createInitialGameState = ({
     roundCompleted: false,
     player,
     shopWeapons: [],
-    levelUpOptions: [],
     rerollCost: ECONOMY.baseRerollCost,
     currentEnemies: [],
     activeEnemyInstance: null,

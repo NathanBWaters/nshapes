@@ -43,12 +43,6 @@ export const WEAPON_CADENCE = {
   MYSTIC_EVERY: 3,
   /** Life Link: every Nth Set at full hearts unleashes a Life Pulse */
   LIFE_LINK_PULSE_EVERY: 4,
-  /** Scholar's Tome: steady extra XP cadence */
-  SCHOLAR_XP_EVERY: 3,
-  /** Wisdom Chain: every Nth Set grants bonus XP */
-  WISDOM_XP_EVERY: 5,
-  /** Wisdom Chain: standing % coin bonus */
-  WISDOM_COIN_PCT: 15,
   /** Field Stone: board size threshold for overflow Power-card spawning */
   FIELD_OVERFLOW_BOARD: 18,
   /** Field Stone: overflow Power-card conversion cadence */

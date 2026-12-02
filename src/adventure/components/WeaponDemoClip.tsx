@@ -237,8 +237,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'insight',
     accent: '#7C3AED',
     badge: 'INSIGHT',
-    caption: 'Boosts hints, coins, XP, clock tempo, or partner triggers.',
-    schematicNote: 'Feeds hints, coins, XP, clock, or copies your left weapon',
+    caption: 'Boosts hints, coins, clock tempo, or partner triggers.',
+    schematicNote: 'Feeds hints, coins, clock, or copies your left weapon',
     icon: 'lorc/third-eye',
     matchSlots: [0, 4, 8],
     effectSlots: [1, 4, 7],
@@ -296,15 +296,13 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
   'fortune-token': 'sustain',
   'grace-conduit': 'laser',
   'chaos-conduit': 'blast',
-  // Hints, coins & XP (8)
+  // Hints & coins (6)
   'seeker-lens': 'insight',
   'crystal-orb': 'insight',
   'oracle-eye': 'insight',
   'mystic-sight': 'insight',
   'fortunes-favor': 'insight',
   'fortunes-blessing': 'insight',
-  'scholars-tome': 'insight',
-  'wisdom-chain': 'insight',
   // Time & evolutions (5)
   'chrono-shard': 'insight',
   'time-drop': 'insight',

@@ -231,7 +231,6 @@ export interface WeaponImpact {
   cardsDestroyed: number;
   moneyEarned: number;
   heartsEarned: number;
-  xpEarned: number;
   timeGained: number;
   gracesEarned: number;
   hintsEarned: number;

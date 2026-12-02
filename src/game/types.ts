@@ -31,7 +31,6 @@ export interface GameState {
 
   // Shop and upgrades
   shopWeapons: (Weapon | null)[]; // null = sold slot
-  levelUpOptions: Weapon[];
   rerollCost: number;
 
   // Enemy
