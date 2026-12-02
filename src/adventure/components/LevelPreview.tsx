@@ -81,16 +81,18 @@ import {
   type SynergyFilterToken,
   type SynergyMatchMode,
 } from '../loadoutPresets';
-import { startingLoadout } from '../loadout';
+import {
+  beltSynergyAttrSetWithOrder,
+  beltSynergyOverlapWithOrder,
+  startingLoadout,
+  summarizeBeltSynergiesWithOrder,
+} from '../loadout';
 import { useColorblind } from '@/utils/cardColors';
 import {
   SYNERGY_ATTR_META,
   SYNERGY_FILTER_GROUPS,
-  beltSynergyAttrSet,
-  beltSynergyOverlap,
   expandFilterGroups,
   getSynergyAttrMeta,
-  summarizeBeltSynergies,
 } from '../ui/synergyMeta';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
@@ -416,7 +418,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const slots = charmSlots(save);
   const builds = weaponBuilds(save);
   const beltSlots = useMemo(() => buildBeltSlotDescriptors(save), [save]);
-  const beltSynergyLinks = useMemo(() => summarizeBeltSynergies(charms), [charms]);
+  const beltSynergyLinks = useMemo(() => summarizeBeltSynergiesWithOrder(charms), [charms]);
   const evolutionsOn = gearOn && loadout.features.has('evolutions');
   const armedWeaponEvos = useMemo(
     () =>
@@ -1322,7 +1324,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   <Text style={st.carouselHint} numberOfLines={1}>Tap to view details · 2× tap to equip</Text>
                 </View>
 
-                {/* Compact 23-chip multi-select Synergy Filter Strip (progressive disclosure: 6+ owned weapons) */}
+                {/* Compact 25-chip (30-node) multi-select Synergy Filter Strip including Time & Shields */}
                 {save.armory.length >= 6 && (
                   <View style={st.synergyFilterWrap} testID="preview-synergy-filters">
                     <ScrollView
@@ -1502,7 +1504,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     const isEquipped = slotIdx >= 0;
                     const isViewing = singleFocusedId === id;
                     const wLevel = weaponLevel(save, id);
-                    const overlap = !isEquipped && charms.length > 0 ? beltSynergyOverlap(id, charms) : [];
+                    const overlap = !isEquipped && charms.length > 0 ? beltSynergyOverlapWithOrder(id, charms) : [];
                     const topMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
                     const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
                     const matchedEvoCount = filterMatchByWeapon.get(id)?.matchingEvoIds.size ?? 0;
@@ -1669,7 +1671,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       showEvolutionsWhenClosed
                       equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
                       unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, singleFocusedWeapon.id)}
-                      beltSynergyIds={beltSynergyAttrSet(charms, singleFocusedWeapon.id)}
+                      beltSynergyIds={beltSynergyAttrSetWithOrder(charms, singleFocusedWeapon.id)}
+                      mirroredWeapon={singleFocusedWeapon.id === UNDERSTUDY_ID && focusedIsEquipped ? understudyTarget : undefined}
                       highlightBaseMatch={Boolean(filterMatchByWeapon.get(singleFocusedWeapon.id)?.baseMatches)}
                       highlightedEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingEvoIds}
                       activeFilterAttrs={activeFilterAttrs}

@@ -277,6 +277,9 @@ export const playSounds = (sounds: readonly FightSound[], stride = 1): number | 
 /** Warnings last this long before the thing happens */
 export const ALERT_MS = { potato: 2500, thorn: 5000, glass: 2500, bombSeconds: 5 } as const;
 
+const timerSecondsOf = (raw?: number): number =>
+  raw === undefined ? Infinity : raw > 120 ? raw / 1000 : raw;
+
 export const alertsOf = (run: RunState, glassWindowMs = 0): FightAlerts => {
   const now = run.elapsedMs;
   return {
@@ -285,8 +288,11 @@ export const alertsOf = (run: RunState, glassWindowMs = 0): FightAlerts => {
     fuseHot: run.board.filter(c => c.fuseHot).length,
     thornSoon: run.board.some(c => c.thornAt !== undefined && c.thornAt - now <= ALERT_MS.thorn),
     glassLow: glassWindowMs > 0 && !run.gear.glassBroken && now - run.gear.glassSinceMs >= glassWindowMs - ALERT_MS.glass,
-    bombSoon: run.board.some(c =>
-      (c.hasBomb && (c.bombTimer ?? Infinity) <= ALERT_MS.bombSeconds) || (c.hasCountdown && (c.countdownTimer ?? Infinity) <= ALERT_MS.bombSeconds)),
+    bombSoon: run.board.some(
+      c =>
+        (c.hasBomb && timerSecondsOf(c.bombTimer) <= ALERT_MS.bombSeconds) ||
+        (c.hasCountdown && timerSecondsOf(c.countdownTimer) <= ALERT_MS.bombSeconds)
+    ),
   };
 };
 

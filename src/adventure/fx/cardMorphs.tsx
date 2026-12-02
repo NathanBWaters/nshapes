@@ -1,5 +1,5 @@
 /**
- * Disney-Style Card Exit Shape Morphs across ALL 28 Synergy Graph Nodes (`SYNERGY_ATTR_IDS`).
+ * Disney-Style Card Exit Shape Morphs across ALL 30 Synergy Graph Nodes (`SYNERGY_ATTR_IDS`).
  *
  * Right as a card leaves the board (inside existing `GHOST_BREAK_MS` — adding 0 ms
  * to `FX_BUDGET`), its geometric shapes squash and briefly morph into an
@@ -15,10 +15,12 @@
  *   links          → Glowing Linked Chain Rings
  *   holo           → Prismatic Holographic Diamond Sparkle
  *   graces         → Emerald 4-Leaf Lucky Clover
+ *   shields        → Radiant Sky-Blue Overshield Crest
  *   hints          → Radiant Glowing Lightbulb
  *   vitality       → Glossy Beating Heart
  *   max_hearts     → Crimson Heart with Golden Plus Crest
  *   streaks        → Surging Electric Lightning Bolt
+ *   time           → Gleaming Sand Hourglass
  *   hazards        → Shattering Fuse / Trap Seal
  *   parries        → Golden Reflecting Heraldic Shield
  *   prism          → Refracting Rainbow Star
@@ -111,9 +113,14 @@ const EVENT_TYPE_MORPH: Partial<Record<RunEvent['type'], SynergyAttrId>> = {
   links_snapped: 'links',
   holo_drained: 'holo',
   grace: 'graces',
+  shield_gained: 'shields',
+  shield_blocked: 'shields',
   hint: 'hints',
   heal: 'vitality',
   hot_streak_hit: 'streaks',
+  time_gain: 'time',
+  freeze: 'time',
+  patience: 'time',
   trap_sprung: 'hazards',
   trap_defused: 'hazards',
   parry: 'parries',
@@ -130,7 +137,7 @@ const EVENT_TYPE_MORPH: Partial<Record<RunEvent['type'], SynergyAttrId>> = {
   shrink: 'field_size',
 };
 
-/** Resolve which of the 28 Synergy Graph morphs a departing card should briefly transform into. */
+/** Resolve which of the 30 Synergy Graph morphs a departing card should briefly transform into. */
 export function resolveCardExitMorph(
   event: Pick<RunEvent, 'type' | 'text' | 'source'>,
   card?: Card | null,
@@ -186,8 +193,10 @@ export function resolveCardExitMorph(
   if (text.includes('link') || text.includes('chain')) return 'links';
   if (text.includes('holo')) return 'holo';
   if (text.includes('grace')) return 'graces';
+  if (text.includes('shield') || text.includes('overshield')) return 'shields';
+  if (text.includes('time') || text.includes('clock') || text.includes('freeze') || text.includes('patience')) return 'time';
   if (text.includes('hint')) return 'hints';
-  if (text.includes('heal') || text.includes('shield')) return 'vitality';
+  if (text.includes('heal')) return 'vitality';
   if (text.includes('parry')) return 'parries';
   if (text.includes('echo')) return 'echoes';
   if (text.includes('prism') || text.includes('rainbow')) return 'prism';
@@ -365,6 +374,41 @@ export const CardMorphGlyph: React.FC<{
             strokeLinejoin="round"
           />
           <Polygon points="44,15 26,40 40,40 36,61 54,38 41,38" fill="#FFE033" />
+        </Svg>
+      );
+
+    case 'time':
+      // Gleaming Comic-Inked Sand Hourglass
+      return (
+        <Svg width={size} height={size} viewBox="0 0 80 80">
+          <Rect x="16" y="8" width="48" height="8" rx="4" fill="#0284C7" stroke={INK} strokeWidth="4" />
+          <Rect x="16" y="64" width="48" height="8" rx="4" fill="#0284C7" stroke={INK} strokeWidth="4" />
+          <Path
+            d="M22 16 L58 16 C58 30 46 36 44 40 C46 44 58 50 58 64 L22 64 C22 50 34 44 36 40 C34 36 22 30 22 16 Z"
+            fill="#E0F2FE"
+            stroke={INK}
+            strokeWidth="4.5"
+            strokeLinejoin="round"
+          />
+          <Polygon points="28,22 52,22 40,35" fill="#FACC15" />
+          <Polygon points="28,59 52,59 40,47" fill="#F59E0B" />
+          <Line x1="40" y1="36" x2="40" y2="48" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
+        </Svg>
+      );
+
+    case 'shields':
+      // Radiant Sky-Blue Overshield Crest with Checkmark
+      return (
+        <Svg width={size} height={size} viewBox="0 0 80 80">
+          <Path
+            d="M40 8 L66 18 L63 45 C61 59 51 67 40 73 C29 67 19 59 17 45 L14 18 Z"
+            fill="#38BDF8"
+            stroke={INK}
+            strokeWidth="4.5"
+            strokeLinejoin="round"
+          />
+          <Path d="M40 16 L58 23 L56 44 C54 53 47 60 40 65 C33 60 26 53 24 44 L22 23 Z" fill="#0284C7" />
+          <Path d="M28 40 L36 48 L53 31" fill="none" stroke="#FFFDF5" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       );
 

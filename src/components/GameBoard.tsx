@@ -10,6 +10,7 @@ import { recordComponentRender } from '@/utils/perfWatchdog';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { ProcAccumulatorState } from '@/adventure/engine/entropy';
 import { isCardSticky, type BountyState } from '@/adventure/engine/cardPredicates';
+import { isCardSelectable } from '@/adventure/engine/sets';
 import { isValidCombination } from '@/utils/gameUtils';
 import { findSet, resolveMatch } from '@/utils/matchResolution';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
@@ -73,8 +74,14 @@ interface GameBoardProps {
   onTimeGainTriggered?: () => void; // Called when time gain triggers (for tracking)
   connections?: BoardConnection[]; // Active connections between board positions
   hideEnemyOverlay?: boolean; // Adventure mode renders its own foe HUD
-  /** Cards the parent wants lit as hints (e.g. a free hint from a fighter passive or guided match) */
+  /** Cards the parent wants lit as gameplay hints (counts as `hinted: true` when matched) */
   glowingCardIds?: string[];
+  /** Engine-owned manual hint card IDs (controlled mode: GameBoard highlights these exact cards and delegates `USE_HINT` to parent) */
+  manualHintCardIds?: string[];
+  /** Strictly cosmetic onboarding/tutorial glow IDs — visually glows cards WITHOUT setting `hinted: true` in `onMatch` */
+  tutorialGlowCardIds?: string[];
+  /** True when `Blood Curse` (`matchLockedCursesWithHeart` + >= 2 hearts) allows tapping and matching locked Cursed cards */
+  allowLockedCurseMatch?: boolean;
   /** Non-highlighted cards dimmed gently during guided onboarding (still tappable) */
   dimmedCardIds?: string[];
   dimmedOpacity?: number;
@@ -133,6 +140,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
   connections = [],
   hideEnemyOverlay = false,
   glowingCardIds,
+  manualHintCardIds,
+  tutorialGlowCardIds,
+  allowLockedCurseMatch = false,
   dimmedCardIds,
   dimmedOpacity = 0.4,
   slotRef,
@@ -156,6 +166,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const [hintCards, setHintCards] = useState<string[]>([]);
   const hintCardsRef = useRef<string[]>([]);
   hintCardsRef.current = hintCards;
+  const isControlledHint = manualHintCardIds !== undefined;
+  const effectiveManualHintIds = isControlledHint ? manualHintCardIds : hintCards;
+  const effectiveManualHintIdsRef = useRef<string[]>(effectiveManualHintIds);
+  effectiveManualHintIdsRef.current = effectiveManualHintIds;
 
   // Get enemy UI modifiers early for hint disable checks
   const enemyUIModifiers = useMemo(() => {
@@ -350,8 +364,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   // Report hint state changes to parent
   useEffect(() => {
-    onHintStateChange?.(hintCards.length > 0);
-  }, [hintCards.length, onHintStateChange]);
+    onHintStateChange?.(effectiveManualHintIds.length > 0);
+  }, [effectiveManualHintIds.length, onHintStateChange]);
 
   // Handle card burn completion - called by individual Card components when they finish burning
   const handleCardBurnComplete = useCallback((card: CardType) => {
@@ -387,27 +401,31 @@ const GameBoard: React.FC<GameBoardProps> = ({
     if (enemyUIModifiers.disableManualHint === true) return;
 
     // Block clicking Hint while a hint is already highlighted on the board (closes off-board Hint-spam exploit)
-    if (hintCardsRef.current.length > 0) return;
+    if (effectiveManualHintIdsRef.current.length > 0) return;
 
     // Use ref to get current hints value without causing re-renders
     const hintsAvailable = hintsRef.current !== undefined && hintsRef.current > 0;
     if (!hintsAvailable) return;
 
-    // Exclude matched, dud, and face-down cards from hint calculation
-    const availableCards = cards.filter(card =>
-      !matchedCardIds.includes(card.id) &&
-      !card.isDud &&
-      !card.isFaceDown &&
-      !card.locked
+    // Controlled mode: engine owns `manualHintCardIds` (eliminates UI-vs-engine Set desync)
+    if (isControlledHint) {
+      onUseHint?.();
+      return;
+    }
+
+    // Exclude matched and unselectable cards from standalone hint calculation
+    const availableCards = cards.filter(
+      card => !matchedCardIds.includes(card.id) && isCardSelectable(card, allowLockedCurseMatch)
     );
 
     const set = findSet(availableCards, activeAttributes);
     if (!set) return;
     const ids = set.map(c => c.id);
     hintCardsRef.current = ids;
+    effectiveManualHintIdsRef.current = ids;
     setHintCards(ids);
     onUseHint?.();
-  }, [cards, matchedCardIds, onUseHint, enemyUIModifiers.disableManualHint, activeAttributes]);
+  }, [cards, matchedCardIds, onUseHint, enemyUIModifiers.disableManualHint, activeAttributes, isControlledHint, allowLockedCurseMatch]);
 
   const clearHint = useCallback(() => {
     hintCardsRef.current = [];
@@ -500,10 +518,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
       enemyReactionSeq.current += 1;
       setEnemyReaction({ type: weaponsFired ? 'crit_pain' : 'pain', id: enemyReactionSeq.current });
 
-      // Tell the parent straight away, so the score counts even if the timer runs out mid-animation
+      // Tell the parent straight away, so the score counts even if the timer runs out mid-animation.
+      // Strictly cosmetic `tutorialGlowCardIds` are deliberately excluded so onboarding never marks `hinted: true`.
       const hinted = trio.some(
         c =>
-          hintCardsRef.current.includes(c.id) ||
+          effectiveManualHintIdsRef.current.includes(c.id) ||
+          Boolean(c.isHint) ||
           (glowingCardIds?.includes(c.id) ?? false)
       );
       onMatch(affectedCards, rewards, weaponEffects, { hinted });
@@ -532,8 +552,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   };
 
   const handleCardClick = (card: CardType) => {
-    const isClogged = Boolean(card.isDud || card.isFaceDown || card.locked);
-    if (!isPlayerTurn || (isClogged && !allowSelectClogged)) return;
+    const isUnselectable = !isCardSelectable(card, allowLockedCurseMatch);
+    if (!isPlayerTurn || (isUnselectable && !allowSelectClogged)) return;
 
     // Don't allow clicking on cards that are currently being revealed as rewards
     if (revealingRewards.some(r => r.cardId === card.id)) return;
@@ -583,8 +603,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     setSelectedCards(newSelectedCards);
 
-    // If any selected card is clogged (dud/locked/face-down), keep them selected for tactical Sacrifice instead of auto-judging
-    if (newSelectedCards.some(c => c.isDud || c.isFaceDown || c.locked)) return;
+    // If any selected card is clogged (not normally selectable), keep them selected for tactical Sacrifice instead of auto-judging
+    if (newSelectedCards.some(c => !isCardSelectable(c, allowLockedCurseMatch))) return;
 
     // If we have 3 cards selected, schedule confirmation at pop peak (stored in pendingConfirmRef for 4th-tap flush)
     if (newSelectedCards.length === 3) {
@@ -733,7 +753,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
               {row.map((card, colIndex) => {
                 const isSelected = selectedCards.some(c => c.id === card.id);
                 const isMatched = matchedCardIds.includes(card.id);
-                const isHint = hintCards.includes(card.id) || (glowingCardIds?.includes(card.id) ?? false);
+                const isHint =
+                  effectiveManualHintIds.includes(card.id) ||
+                  Boolean(card.isHint) ||
+                  (glowingCardIds?.includes(card.id) ?? false) ||
+                  (tutorialGlowCardIds?.includes(card.id) ?? false);
                 const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
                 const reward = rewardsByCardId.get(card.id);
 
@@ -792,6 +816,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                           isConnected={isConnected}
                           bounty={bounty}
                           effects={effects}
+                          allowLockedCurseMatch={allowLockedCurseMatch}
                         />
                       </CardMotion>
                     )}

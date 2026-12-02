@@ -33,6 +33,7 @@ import { COLORS } from '@/utils/colors';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { SynergyAttrId, SynergyEdgeRole } from '../types';
+import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
 import { WEAPON_KINDS, weaponGuide } from '../data/weaponGuide';
 import { WEAPON_GROWTH, growthKey, growthText, type GrowthState } from '../data/weaponGrowth';
@@ -104,6 +105,8 @@ export interface WeaponExplainerProps {
   activeFilterAttrs?: ReadonlySet<SynergyAttrId>;
   /** Synergy attributes active on OTHER belt weapons so matching tags glow teal */
   beltSynergyIds?: ReadonlySet<SynergyAttrId>;
+  /** When inspecting an equipped Understudy, its left-neighbor weapon so Synergy tags dynamically mirror it (`null` when in slot 1) */
+  mirroredWeapon?: Weapon | null;
   /** Render the 1-of-3 evolution picker immediately even while "more" details are collapsed */
   showEvolutionsWhenClosed?: boolean;
   /** Workshop Evolution Lab tier (+2s per tier shown on duration chips) */
@@ -140,6 +143,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   highlightedEvolutionIds,
   activeFilterAttrs,
   beltSynergyIds,
+  mirroredWeapon,
   showEvolutionsWhenClosed = false,
   evolutionLabTier = 0,
   saveContext,
@@ -161,14 +165,21 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const voice = weaponVoice(weapon.id);
   const grows = WEAPON_GROWTH[weapon.id] ?? [];
 
+  const mirrorTarget =
+    weapon.id === UNDERSTUDY_ID && mirroredWeapon && mirroredWeapon.id !== UNDERSTUDY_ID
+      ? mirroredWeapon
+      : null;
+  const isUnlinkedUnderstudy = weapon.id === UNDERSTUDY_ID && mirroredWeapon === null;
+  const synergySourceId = mirrorTarget ? mirrorTarget.id : weapon.id;
+
   const synergyTags = useMemo(
-    () => buildWeaponSynergyTags(weapon.id, build.level, beltSynergyIds),
-    [weapon.id, build.level, beltSynergyIds]
+    () => (isUnlinkedUnderstudy ? [] : buildWeaponSynergyTags(synergySourceId, build.level, beltSynergyIds)),
+    [isUnlinkedUnderstudy, synergySourceId, build.level, beltSynergyIds]
   );
 
   const synergyHooks = useMemo(
-    () => buildWeaponSynergyHookLines(weapon.id, build.level, beltSynergyIds),
-    [weapon.id, build.level, beltSynergyIds]
+    () => (isUnlinkedUnderstudy ? [] : buildWeaponSynergyHookLines(synergySourceId, build.level, beltSynergyIds)),
+    [isUnlinkedUnderstudy, synergySourceId, build.level, beltSynergyIds]
   );
 
   const evoSummary = useMemo(
@@ -327,9 +338,25 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         )}
       </TouchableOpacity>
 
-      {/* Color-Coded 28-Node Synergy Tag Chips (tappable to filter Armory when `onPressSynergyTag` is wired) */}
-      {synergyTags.length > 0 && (
+      {/* Color-Coded 30-Node Synergy Tag Chips (tappable to filter Armory when `onPressSynergyTag` is wired) */}
+      {(synergyTags.length > 0 || mirrorTarget || isUnlinkedUnderstudy) && (
         <View style={st.synergyStrip} testID={`weapon-explainer-synergy-${weapon.id}`}>
+          {mirrorTarget && (
+            <View style={st.mirrorSourceChip} testID="weapon-understudy-mirror-chip">
+              <Icon name="lorc/two-shadows" size={11} color="#0F766E" noShadow />
+              <Text style={st.mirrorSourceText} numberOfLines={1}>
+                Mirrors {mirrorTarget.name}
+              </Text>
+            </View>
+          )}
+          {isUnlinkedUnderstudy && (
+            <View style={st.mirrorWarnChip} testID="weapon-understudy-unlinked-chip">
+              <Icon name="lorc/two-shadows" size={11} color="#92400E" noShadow />
+              <Text style={st.mirrorWarnText} numberOfLines={1}>
+                Slot 1 · Move right to copy a partner
+              </Text>
+            </View>
+          )}
           {synergyTags.map(tag => {
             const roleStyle = EDGE_ROLE_COLORS[tag.edgeRole];
             const isFilterMatch = Boolean(activeFilterAttrs?.has(tag.id));
@@ -1101,6 +1128,32 @@ const st = StyleSheet.create({
   synergyGlyph: { fontSize: 11, fontWeight: '900' },
   synergyChipLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
   synergyRoleMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
+  mirrorSourceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    backgroundColor: '#CCFBF1',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    maxWidth: '100%',
+  },
+  mirrorSourceText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#0F766E' },
+  mirrorWarnChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    maxWidth: '100%',
+  },
+  mirrorWarnText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E' },
 
   // Closed 1-line equipped evolution bar
   closedEvoBar: {
