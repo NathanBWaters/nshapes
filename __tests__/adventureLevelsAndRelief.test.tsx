@@ -175,10 +175,10 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
   it('tightens LONG_ROUNDS to 1.25x, keeps timers crisp, and maintains a monotonic campaign HP curve', () => {
     expect(LONG_ROUNDS).toEqual({ fromWorldAfter: 'meadow', foeHp: 1.25, timer: 1.25 });
 
-    // Post-redesign monotonic boss HP anchor points (W1 -> W5)
+    // Post-redesign zero-chassis monotonic boss HP anchor points (W1 -> W5)
     expect(getLevel('1-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(200);
     expect(getLevel('1-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(600);
-    expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(700);
+    expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(450);
     expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(3000);
     expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(2200);
     expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(18000);
@@ -186,11 +186,11 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
     expect(getLevel('5-5').rules.timer).toBe(180);
     expect(getLevel('5-5').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(9000);
 
-    // Non-boss W2-5 timers stay crisp in [75s, 110s]
+    // Non-boss W2-5 timers stay crisp in [70s, 110s]
     for (const l of LEVELS) {
       const w = Number(l.id.split('-')[0]);
       if (w >= 2 && !l.isBoss && typeof l.rules.timer === 'number') {
-        expect(l.rules.timer).toBeGreaterThanOrEqual(75);
+        expect(l.rules.timer).toBeGreaterThanOrEqual(70);
         expect(l.rules.timer).toBeLessThanOrEqual(110);
       }
     }

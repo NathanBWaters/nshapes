@@ -62,7 +62,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   'prismatic-ray': {
     effects: { laserChance: 15, laserDamage: 2.5 },
     perLevel: { laserChance: 5, laserDamage: 1.5 },
-    byLevel: { laserChance: [15, 20, 25, 30, 35] },
+    byLevel: { laserChance: [15, 15, 20, 20, 20] },
   },
   'chaos-shard': {
     effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 1 },
@@ -342,7 +342,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   'cascade-core': {
     effects: { echoChance: 15, burnDamage: 3, bridgeChance: 50 },
     perLevel: { echoChance: 5, burnDamage: 1, bridgeChance: 5 },
-    byLevel: { echoChance: [15, 15, 20, 20, 25] },
+    byLevel: { echoChance: [15, 15, 20, 20, 25], bridgeChance: [50, 50, 55, 55, 60] },
   },
   // Branching Mesh: links fork into chains of 3 and surge on break
   'neural-network': {

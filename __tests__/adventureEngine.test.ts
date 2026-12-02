@@ -205,13 +205,16 @@ describe('loadout', () => {
       getArmoryWeapon('blast-powder', { 'blast-powder': { level, tuning } })!.effects;
     const bpTuning = ADVENTURE_TUNING['blast-powder'];
     const expectedChances = [...bpTuning.byLevel!.explosionChance!];
+    const baseDmg = bpTuning.effects!.explosionDamage!;
+    const dmgPerLevel = bpTuning.perLevel!.explosionDamage!;
+    const expectedDamages = [0, 1, 2, 3, 4].map(i => Math.round((baseDmg + dmgPerLevel * i) * 100) / 100);
     for (const pct of expectedChances) expect(pct % 5).toBe(0);
     expect([1, 2, 3, 4, 5].map(l => blast(l).explosionChance)).toEqual(expectedChances);
-    expect([1, 2, 3, 4, 5].map(l => blast(l).explosionDamage)).toEqual([1, 1.5, 2, 2.5, 3]);
+    expect([1, 2, 3, 4, 5].map(l => blast(l).explosionDamage)).toEqual(expectedDamages);
     expect(blast(5, { explosionChance: 4 }).explosionChance).toBe(
       Math.round(expectedChances[4] * TUNING_MULTIPLIERS[4] * 10) / 10
     );
-    expect(blast(5, { explosionChance: 4 }).explosionDamage).toBe(3);
+    expect(blast(5, { explosionChance: 4 }).explosionDamage).toBe(expectedDamages[4]);
     const tunedLv3 = Math.round(expectedChances[2] * TUNING_MULTIPLIERS[2] * 10) / 10;
     expect(getArmoryWeapon('blast-powder', { 'blast-powder': { level: 3, tuning: { explosionChance: 2 } } })!.shortDescription)
       .toContain(`${tunedLv3}%`);

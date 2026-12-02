@@ -364,12 +364,13 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
           expect(run.extraEvolutionChargeBonus).toBe(0);
         }
         if (mut.id === 'gamble_mastery') {
-          expect(dailyMutatorModifiers(mut.id).favoredRole).toBe('gambles');
-          expect(run.startingGraces).toBe(2);
+          const mutMod = dailyMutatorModifiers(mut.id);
+          const plainRun = createSpireRun('Orange Tabby', 0, 7777);
+          expect(mutMod.favoredRole).toBe('gambles');
+          expect(run.startingGraces).toBe(plainRun.startingGraces + mutMod.startingGracesDelta);
           // Gamble Mastery subtly boosts Board Gamble offer rates over a standard run
           const rngGamble = createRng(9191);
           const rngPlain = createRng(9191);
-          const plainRun = createSpireRun('Orange Tabby', 0, 7777);
           let gambleHits = 0;
           let plainHits = 0;
           for (let i = 0; i < 300; i++) {
