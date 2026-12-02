@@ -906,27 +906,27 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Low health is a weapon.',
     body: [
       'Nine Lives: start Wave 1 with a 1-hit Pounce Shield, and once per fight a knockout leaves you on 1 heart instead.',
-      'Scrappy: every Set deals +2 base damage, plus +3 more for each heart you are missing.',
+      'Scrappy: every Set deals +4 base damage, plus +3 more for each heart you are missing.',
       'Skill tree: a paw print. One side heals into blasts and lasers, the other turns a 1-heart Tabby into a wrecking ball.',
     ],
     icon: 'lorc/cat',
-    demo: { type: 'icons', items: [{ icon: 'lorc/broken-heart', label: '2 hearts down…' }, { icon: 'lorc/fist', label: '…+8 per Set' }, { icon: 'lorc/cat', label: 'Nine Lives' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/broken-heart', label: '2 hearts down…' }, { icon: 'lorc/fist', label: '…+10 per Set' }, { icon: 'lorc/cat', label: 'Nine Lives' }] },
     coachMark: { on: 'nine_lives', text: 'Nine Lives! Tabby landed on its feet with 1 heart, and Scrappy makes every Set hit harder now.' },
   },
   fighter_fire: {
     id: 'fighter_fire', kind: 'fighter', title: 'Sly Fox: Combo & Hot Streak',
     tagline: 'Never stop moving.',
     body: [
-      'Combo: a Set within 4.8 seconds of your last one adds a step, +2 base damage each, up to +8. A mistake breaks it.',
+      'Combo: a Set within 5 seconds of your last one adds a step, +2 base damage each, up to +8. A mistake breaks it.',
       'Hot Streak: at max Combo, your next Set deals +10 base damage and ×1.35.',
       'Skill tree: stretch the window and turn Combo into lasers and blasts, or supercharge Hot Streak bursts.',
     ],
     fightTips: [
-      { title: 'Reach Combo 2', text: 'Make 2 Sets within 4.8 seconds of each other. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
+      { title: 'Reach Combo 2', text: 'Make 2 Sets within 5 seconds of each other. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
     ],
     icon: 'caro-asercion/fox',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 4.8s' }, { icon: 'lorc/lightning-branches', label: 'Combo bonus' }, { icon: 'lorc/fireball', label: 'Streak burst' }] },
-    coachMark: { on: 'combo', text: 'Combo! Keep matching within 4.8 seconds. At max Combo your next Set bursts for +10 & ×1.35.' },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 5s' }, { icon: 'lorc/lightning-branches', label: 'Combo bonus' }, { icon: 'lorc/fireball', label: 'Streak burst' }] },
+    coachMark: { on: 'combo', text: 'Combo! Keep matching within 5 seconds. At max Combo your next Set bursts for +10 & ×1.35.' },
   },
   fighter_grace: {
     id: 'fighter_grace', kind: 'fighter', title: 'Panda: Grudge & Thick Hide',
@@ -947,15 +947,15 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'fighter_foresight', kind: 'fighter', title: 'Emperor Penguin: Patience & Deep Freeze',
     tagline: 'Slow, deliberate, deadly.',
     body: [
-      'Patience: a Set made 2.5 seconds per trait or more after your last one deals +5 base damage (7.5s with 3 traits).',
-      'Deep Freeze: every Rainbow Strike freezes the clock and the foe for 4 seconds.',
+      'Patience: a Set made 2 seconds per trait or more after your last one deals +5 base damage (6s with 3 traits).',
+      'Deep Freeze: every Rainbow Strike freezes the clock and the foe for 1.5 seconds.',
       'Skill tree: make every patient Set a laser or a free Set, or turn Rainbows into Holo cards, longer evolutions, and 3×3 shatters.',
     ],
     fightTips: [
       { title: 'Hunt Rainbows', text: 'The hawk speeds up the clock, and every Rainbow Strike freezes it. Land 4 Rainbows for the third star.', anchor: 'top' },
     ],
     icon: 'delapouite/penguin',
-    demo: { type: 'icons', items: [{ icon: 'lorc/hourglass', label: 'Slow Set: +5' }, { icon: 'lorc/rainbow-star', label: 'Rainbow' }, { icon: 'lorc/snowflake-1', label: 'Freeze 4s' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/hourglass', label: 'Slow Set: +5' }, { icon: 'lorc/rainbow-star', label: 'Rainbow' }, { icon: 'lorc/snowflake-1', label: 'Freeze 1.5s' }] },
     coachMark: { on: 'freeze', text: 'Deep Freeze! The clock and the foe stand still. Take your time.' },
   },
   fighter_growth: {

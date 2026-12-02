@@ -194,9 +194,9 @@ export const canonicalLevelEnemyName = (levelId: string): string => {
  * Set-Parries, and Shading Surge (+12 & ×1.8 in Act 3).
  */
 const BASE_ACT_HP: Record<number, { start: number; end: number; eliteMult: number; boss: number; timer: number; skirmishTimer: number }> = {
-  1: { start: 98, end: 440, eliteMult: 1.26, boss: 920, timer: 100, skirmishTimer: 78 },
-  2: { start: 520, end: 1240, eliteMult: 1.24, boss: 2100, timer: 110, skirmishTimer: 94 },
-  3: { start: 1200, end: 2250, eliteMult: 1.24, boss: 3450, timer: 112, skirmishTimer: 106 },
+  1: { start: 94, end: 405, eliteMult: 1.22, boss: 690, timer: 108, skirmishTimer: 81 },
+  2: { start: 455, end: 1120, eliteMult: 1.22, boss: 1680, timer: 118, skirmishTimer: 100 },
+  3: { start: 1120, end: 2080, eliteMult: 1.22, boss: 2950, timer: 120, skirmishTimer: 108 },
 };
 
 const actCurve = (act: number) => {
