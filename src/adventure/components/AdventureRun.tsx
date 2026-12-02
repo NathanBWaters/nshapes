@@ -59,7 +59,8 @@ import type {
   SynergyAttrId,
   SynergyCounters,
 } from '../types';
-import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, runReducer, type RunAction, type RunOverrides } from '../engine/run';
+import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, passiveTuningOf, runReducer, type RunAction, type RunOverrides } from '../engine/run';
+import { BASE_PATIENCE_MS, MIN_PATIENCE_MS } from '../engine/passives';
 import { boardHasCounterSet } from '../engine/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
@@ -69,11 +70,11 @@ import { growthStacks } from '../data/weaponGrowth';
 import { MECHANICS } from '../data/mechanics';
 import { getBiome } from '../data/biomes';
 import { FIGHTERS } from '../data/fighters';
-import { foeDisplay } from '../data/foes';
 import { MAIN_LEVELS } from '../data/levels';
 import { STORY_RAIDER_TAUNTS } from '../data/story';
 import { formatBattleTitle, formatVsFoe } from '../battleLabels';
-import { comboWindowFor, getPassive, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
+import { comboWindowFor, getPassive, DEFAULT_COMBO_WINDOW_MS } from '../data/passives';
+import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getWeaponEvolution } from '../data/evolutions';
 import { SURGE_RULES } from '../data/rules';
 import { weaponLevelSuffix } from '../data/armory';
@@ -108,9 +109,9 @@ import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS, resolveKillCamMode } 
 import { evolutionIdOfEvent, flightFor } from '../fx/script';
 import { counterForWeapon } from '../fx/GearBelt';
 import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
-import { beltSynergyAttrSet } from '../ui/synergyMeta';
+import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
-import { Btn, CoinPill, DARK, Eyebrow, Heart, INK, PopIn, TONE } from './ui';
+import { Btn, CoinPill, DARK, Heart, INK, PopIn, TONE } from './ui';
 import { EvolutionBanner, MegaFlash, type EvolutionBannerEntry } from './RunFx';
 import DefeatFreezeOverlay, { resolveFatalSource } from './DefeatFreezeOverlay';
 import DefeatOverlay from './DefeatOverlay';
@@ -639,10 +640,8 @@ const AdventureRun: React.FC<Props> = ({
   const fighterHealth = hasHearts ? run.hearts! : (run.status === 'lost' ? 0 : 3);
   const fighterMaxHealth = hasHearts ? run.maxHearts! : 3;
   const isParryWindup = run.parry?.phase === 'windup';
-  const hasShieldBuffer =
-    run.stats.graces > 0 ||
-    run.shields > 0 ||
-    run.waveShields > 0;
+  const totalOvershields = (run.shields ?? 0) + (run.waveShields ?? 0);
+  const hasShieldBuffer = run.stats.graces > 0 || totalOvershields > 0;
   const conductor = useFighterConductor({
     health: fighterHealth,
     maxHealth: fighterMaxHealth,
@@ -729,7 +728,7 @@ const AdventureRun: React.FC<Props> = ({
     if (tier === 3 && effects && !reducedMotion && runRef.current.status === 'playing') setMegaFlash(f => f + 1);
     if (evType === 'parry' || evType === 'perfect_parry') {
       conductor.triggerParry(evType === 'perfect_parry');
-    } else if (evType === 'thick_hide' || evType === 'free_mistake') {
+    } else if (evType === 'thick_hide' || evType === 'free_mistake' || evType === 'shield_blocked') {
       conductor.triggerBlock();
     } else if (evType === 'hurt' || evType === 'foe_strike') {
       conductor.triggerReaction('pain', { emotion: 'pain_wince' });
@@ -1246,6 +1245,7 @@ const AdventureRun: React.FC<Props> = ({
 
   const handleBurn = useCallback((card: Card) => dispatch({ type: 'BURN', card }), [dispatch]);
   const handleUseHint = useCallback(() => {
+    if (runRef.current.manualHintCardIds.length > 0 || runRef.current.stats.hints <= 0) return;
     triggerHint();
     dispatch({ type: 'USE_HINT' });
     band.cue('hint');
@@ -1271,8 +1271,13 @@ const AdventureRun: React.FC<Props> = ({
     [run.foe, run.stats, run.baseChances]
   );
 
+  const allowLockedCurseMatch =
+    !run.blankEvolutionRules &&
+    Boolean(gearMods.matchLockedCursesWithHeart) &&
+    (run.hearts === null || run.hearts >= 2);
   const mirrorActive = (gearMods.mirrorDamage ?? 0) > 0;
   const mirrorDepth = Math.round(gearMods.mirrorDepth ?? 0);
+  const mirrorSymmetricAxis = Boolean(gearMods.mirrorSymmetricAxis);
   const tightropeActive = (gearMods.tightropeDamage ?? 0) > 0;
   const mirrorCardIds = useMemo(() => {
     if (!mirrorActive || run.gear.lastSetSlots.length === 0) return undefined;
@@ -1281,9 +1286,14 @@ const AdventureRun: React.FC<Props> = ({
     for (const idx of slots) {
       const id = run.board[idx]?.id;
       if (id) ids.add(id);
+      if (mirrorSymmetricAxis) {
+        const symIdx = Math.floor(idx / 3) * 3 + (2 - (idx % 3));
+        const symId = run.board[symIdx]?.id;
+        if (symId) ids.add(symId);
+      }
     }
     return ids.size > 0 ? ids : undefined;
-  }, [mirrorActive, mirrorDepth, run.board, run.gear.lastSetSlots, run.gear.mirrorMemory]);
+  }, [mirrorActive, mirrorDepth, mirrorSymmetricAxis, run.board, run.gear.lastSetSlots, run.gear.mirrorMemory]);
   const tightropeCardIds = useMemo(() => {
     if (!tightropeActive || run.gear.lastSetSlots.length === 0) return undefined;
     const ids = new Set<string>();
@@ -1775,7 +1785,9 @@ const AdventureRun: React.FC<Props> = ({
     onCancel: () => setPaused(true),
     onHint: run.features.has('hints')
       ? () => {
-          if (playing && run.stats.hints > 0 && !ui.disableManualHint) setHintTrigger(t => t + 1);
+          if (playing && run.stats.hints > 0 && !ui.disableManualHint && run.manualHintCardIds.length === 0) {
+            setHintTrigger(t => t + 1);
+          }
         }
       : undefined,
     // `S` is Sacrifice wherever Sacrifice exists; elsewhere it stays a card-slot key
@@ -2032,6 +2044,7 @@ const AdventureRun: React.FC<Props> = ({
   const hasRichResources =
     (showPassivesHud && run.passives.length > 0) ||
     run.features.has('graces') ||
+    totalOvershields > 0 ||
     run.features.has('coins') ||
     run.features.has('hints') ||
     sacrificeUnlocked;
@@ -2658,6 +2671,22 @@ const AdventureRun: React.FC<Props> = ({
                       </TouchableOpacity>
                     </Anchor>
                   )}
+                  {totalOvershields > 0 && (
+                    <TouchableOpacity
+                      testID="run-shields-chip"
+                      style={[st.stat, st.shieldChip]}
+                      onPress={thumbZoneGuarded ? NOOP : () => openHudInspect({ kind: 'buff', which: 'shields' })}
+                      onLongPress={thumbZoneGuarded ? () => openHudInspect({ kind: 'buff', which: 'shields' }) : undefined}
+                      delayLongPress={250}
+                      hitSlop={hitSlopFor(38, 24, !isWide)}
+                      activeOpacity={thumbZoneGuarded ? 1 : 0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${totalOvershields} Overshield${totalOvershields === 1 ? '' : 's'} (blocks any 1 heart loss)`}
+                    >
+                      <Icon name="lorc/checked-shield" size={13} color="#1D4ED8" />
+                      <Text style={[st.statText, st.shieldChipText]}>{totalOvershields}</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
                 <View style={[st.resourceRight, isShortLandscape && st.resourceRightWrap]}>
                   {run.features.has('coins') && <Anchor name="coins"><CoinPill coins={run.coins} compact /></Anchor>}
@@ -2700,9 +2729,9 @@ const AdventureRun: React.FC<Props> = ({
                     <Anchor name="hint">
                       <TouchableOpacity
                         testID="run-hint"
-                        onPress={() => run.stats.hints > 0 && !ui.disableManualHint && setHintTrigger(t => t + 1)}
+                        onPress={() => run.stats.hints > 0 && !ui.disableManualHint && run.manualHintCardIds.length === 0 && setHintTrigger(t => t + 1)}
                         hitSlop={hitSlopFor(44, 30, !isWide)}
-                        style={[st.hintBtn, (run.stats.hints <= 0 || ui.disableManualHint) && { opacity: 0.4 }]}
+                        style={[st.hintBtn, (run.stats.hints <= 0 || ui.disableManualHint || run.manualHintCardIds.length > 0) && { opacity: 0.4 }]}
                         accessibilityRole="button"
                         accessibilityLabel="Use hint"
                       >
@@ -2942,6 +2971,7 @@ const AdventureRun: React.FC<Props> = ({
               onMatch={handleMatch}
               onGraceSave={handleGraceSave}
               allowSelectClogged={canSacrifice}
+              allowLockedCurseMatch={allowLockedCurseMatch}
               onInvalidSelection={handleInvalid}
               playerStats={boardPlayerStats}
               skipEchoRoll
@@ -2952,13 +2982,14 @@ const AdventureRun: React.FC<Props> = ({
               activeAttributes={run.attributes}
               onUseHint={handleUseHint}
               triggerHint={hintTrigger}
+              manualHintCardIds={run.manualHintCardIds}
               onCardBurn={handleBurn}
               isPaused={!ticking}
               lastMatchTime={lastMatchTime}
               autoPlayer={autoPlayer}
               enemy={run.foe}
               hideEnemyOverlay
-              glowingCardIds={activeGlowIds}
+              tutorialGlowCardIds={activeGlowIds}
               dimmedCardIds={activeDimIds}
               dimmedOpacity={liveGuidance?.dimOpacity}
               onSelectedCountChange={handleSelectedCount}
@@ -3305,7 +3336,14 @@ const AdventureRun: React.FC<Props> = ({
           <PopIn style={[st.panel, { padding: 12, maxHeight: modalMaxH }]}>
             <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
               {inspect && (() => {
-                const liveWeapon = run.weapons.find(w => w.id === inspect.id) ?? inspect;
+                const liveIdx = run.weapons.findIndex(w => w.id === inspect.id);
+                const liveWeapon = liveIdx >= 0 ? run.weapons[liveIdx] : inspect;
+                const inspectMirrorTarget =
+                  liveWeapon.id === UNDERSTUDY_ID
+                    ? liveIdx > 0 && run.weapons[liveIdx - 1]?.id !== UNDERSTUDY_ID
+                      ? run.weapons[liveIdx - 1]
+                      : null
+                    : undefined;
                 return (
                   <WeaponExplainer
                     weapon={liveWeapon}
@@ -3316,7 +3354,8 @@ const AdventureRun: React.FC<Props> = ({
                     liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
                     equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
                     unlockedEvolutionIds={run.unlockedWeaponEvolutions}
-                    beltSynergyIds={beltSynergyAttrSet(beltWeaponIds, liveWeapon.id)}
+                    beltSynergyIds={beltSynergyAttrSetWithOrder(beltWeaponIds, liveWeapon.id)}
+                    mirroredWeapon={inspectMirrorTarget}
                     evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}
                     defaultOpen
                   />
@@ -3519,11 +3558,20 @@ const ChallengeStrip: React.FC<{
   );
 };
 
-/** Base tuning for a passive number (skill nodes can move it; the chips are a guide, the engine decides). */
-const tune = (id: PassiveId, key: string): number => (PASSIVE_TUNING[id] as Record<string, number>)[key] ?? 0;
-
+/** Live tuned Combo window matching engine `comboWindowMs`. */
 const comboWindowMs = (run: RunState): number =>
-  comboWindowFor(run.passives.includes('combo') ? tune('combo', 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS, run.attributes.length);
+  comboWindowFor(
+    run.passives.includes('combo') ? passiveTuningOf(run, 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
+    run.attributes.length
+  );
+
+/** Unified live Patience window matching engine `patientWindowMs` (5000ms base, floor 2500ms). */
+const patientWindowMsOf = (run: RunState): number => {
+  const pt = gearModifiers(run).passiveTuning;
+  const directDelta = pt?.['patience.windowMs'] ?? 0;
+  const legacyPerTraitDelta = pt?.['patience.msPerTrait'] ?? 0;
+  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * run.attributes.length);
+};
 
 /** One passive's live state. Lit when primed/active; collapses idle state into a compact dim indicator on portrait ([UI-13]). */
 const PassiveChip: React.FC<{
@@ -3538,6 +3586,7 @@ const PassiveChip: React.FC<{
   const def = getPassive(id);
   const p = run.passive;
   const sinceSet = run.elapsedMs - run.lastMatchAtMs;
+  const sinceRealSet = (run.realElapsedMs ?? run.elapsedMs) - (run.lastMatchRealMs ?? run.lastMatchAtMs);
   let label = '';
   let lit = false;
   switch (id) {
@@ -3553,16 +3602,30 @@ const PassiveChip: React.FC<{
       break;
     }
     case 'scrappy': {
-      const missing = run.hearts !== null && run.maxHearts !== null ? run.maxHearts - run.hearts : 0;
-      const total = tune('scrappy', 'scrappy.base') + missing * tune('scrappy', 'scrappy.perHeart');
-      label = `+${total}`; lit = missing > 0; break;
+      const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
+      const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
+      label = `+${total}`;
+      lit = missing > 0;
+      break;
     }
     case 'combo': {
       const live = run.combo > 0 && sinceSet <= comboWindowMs(run);
-      label = live ? `×${run.combo}` : 'combo'; lit = live; break;
+      label = live ? `×${run.combo}` : 'combo';
+      lit = live;
+      break;
     }
-    case 'hot_streak': label = p.hotStreak ? '×2 ready' : 'streak'; lit = p.hotStreak; break;
-    case 'grudge': label = p.grudge > 0 ? `+${p.grudge * tune('grudge', 'grudge.damage')}` : 'calm'; lit = p.grudge > 0; break;
+    case 'hot_streak': {
+      const mult = Math.round(Math.max(1, passiveTuningOf(run, 'hotStreak.multiplier') || 1.35) * 100) / 100;
+      label = p.hotStreak ? `×${mult} ready` : 'streak';
+      lit = p.hotStreak;
+      break;
+    }
+    case 'grudge': {
+      const dmg = p.grudge * passiveTuningOf(run, 'grudge.damage');
+      label = p.grudge > 0 ? `+${dmg}` : 'calm';
+      lit = p.grudge > 0;
+      break;
+    }
     case 'thick_hide': {
       const sh = (run.waveShields ?? 0) + (run.shields ?? 0);
       label = sh > 0 ? `${sh} shield` : 'spent';
@@ -3570,9 +3633,9 @@ const PassiveChip: React.FC<{
       break;
     }
     case 'patience': {
-      const wait = tune('patience', 'patience.msPerTrait') * run.attributes.length - sinceSet;
-      label = run.matches === 0 || wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
-      lit = run.matches > 0 && wait <= 2000;
+      const wait = patientWindowMsOf(run) - sinceRealSet;
+      label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
+      lit = wait <= 2000;
       break;
     }
     case 'deep_freeze': label = run.frozenMs > 0 ? `${Math.ceil(run.frozenMs / 1000)}s` : 'rainbow'; lit = run.frozenMs > 0; break;
@@ -3662,9 +3725,9 @@ const SlotPowerBadge: React.FC<{
  * Pixel-aligned non-interactive grid layered inside `boardInner` (mirrors `GameBoard`'s
  * exact `padding: 5, gap: 5`, `rows × 3` flex cells) to render:
  *   1. Permanent Board-Slot Power (`slotBonus[idx] > 0`) gold socket frame + bottom-center anvil badge
- *      — visually anchored to the board socket itself, distinct from temporary `card.charge` on the card face.
+ *      — visually anchored to the board socket itself, distinct from temporary `card.bonusPoints` Card Power on the card face.
  *   2. Unified Sticky Card (`isCardSticky(card)`) tactile dashed amber slot rim across Piñata, Tar Pit,
- *      Monolith, Enemy Armored, and Chain Gang `stay` (paired with the unified Sticky boot chip on `Card`).
+ *      Monolith, Enemy Armored, and Chain Gang (paired with the unified Sticky boot chip on `Card`).
  */
 const BoardSlotOverlay: React.FC<{
   board: readonly Card[];
@@ -4057,6 +4120,8 @@ const st = StyleSheet.create({
   passiveIdlePip: { width: 24, height: 24, paddingHorizontal: 0, justifyContent: 'center', opacity: 0.45, flexShrink: 0 },
   statWarn: { backgroundColor: '#FFE1DE', borderColor: COLORS.impactRed },
   statHeld: { backgroundColor: '#D4F4EE', borderColor: COLORS.logicTeal },
+  shieldChip: { backgroundColor: '#DBEAFE', borderColor: '#1D4ED8' },
+  shieldChipText: { color: '#1E3A8A' },
   statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   hintBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: INK, backgroundColor: COLORS.actionYellow },
   sacrificeBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#991B1B', backgroundColor: '#FEE2E2' },
@@ -4121,7 +4186,7 @@ const st = StyleSheet.create({
   slotPowerSocketRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 12, borderWidth: 2, borderColor: '#D97706', backgroundColor: 'rgba(245, 158, 11, 0.08)' },
   slotPowerBadgeAnchor: { position: 'absolute', left: 0, right: 0, bottom: -3, alignItems: 'center' },
   slotPowerBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#B45309', paddingHorizontal: 6, paddingVertical: 1 },
-  slotPowerBadgeText: { fontSize: 10, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
+  slotPowerBadgeText: { fontSize: 11, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
   stickyCardRim: { position: 'absolute', left: 1, right: 1, top: 1, bottom: 1, borderRadius: 11, borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#B45309' },
   boardCueOverlay: { position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', zIndex: 35 },
   boardCuePill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 2, borderColor: INK, paddingHorizontal: 12, paddingVertical: 5 },

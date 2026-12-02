@@ -106,12 +106,14 @@ import {
 import {
   SYNERGY_ATTR_META,
   SYNERGY_FILTER_GROUPS,
-  beltSynergyAttrSet,
-  beltSynergyOverlap,
   expandFilterGroups,
   getSynergyAttrMeta,
-  summarizeBeltSynergies,
 } from '../ui/synergyMeta';
+import {
+  beltSynergyAttrSetWithOrder,
+  beltSynergyOverlapWithOrder,
+  summarizeBeltSynergiesWithOrder,
+} from '../loadout';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import SkillTree, { StarPool } from './SkillTree';
 import BattleHistory from './BattleHistory';
@@ -413,7 +415,7 @@ const Camp: React.FC<Props> = ({
   };
 
   const beltSlots = useMemo(() => buildBeltSlotDescriptors(save), [save]);
-  const beltSynergyLinks = useMemo(() => summarizeBeltSynergies(charms), [charms]);
+  const beltSynergyLinks = useMemo(() => summarizeBeltSynergiesWithOrder(charms), [charms]);
 
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
   const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
@@ -589,7 +591,7 @@ const Camp: React.FC<Props> = ({
     const isViewing = armoryFocus === w.id;
     const wLevel = weaponLevel(save, w.id);
     const shown = equipped ? charmWeapons(charms, builds)[slot] : getArmoryWeapon(w.id, builds);
-    const overlap = !equipped && charms.length > 0 ? beltSynergyOverlap(w.id, charms) : [];
+    const overlap = !equipped && charms.length > 0 ? beltSynergyOverlapWithOrder(w.id, charms) : [];
     const topOverlapMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
     const unlockedEvoCount = unlockedEvolutionsForWeapon(save, w.id).length;
     const matchedEvoCount = filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0;
@@ -1506,7 +1508,7 @@ const Camp: React.FC<Props> = ({
                   )}
                 </ScrollView>
 
-                {/* Row 2: 23-chip Multi-Select Synergy Graph Filter Bar (replaces legacy Role buttons) */}
+                {/* Row 2: 25-chip (30-node) Multi-Select Synergy Graph Filter Bar including Time & Shields */}
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -1831,7 +1833,8 @@ const Camp: React.FC<Props> = ({
                   showEvolutionsWhenClosed
                   equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)}
                   unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, armoryFocus)}
-                  beltSynergyIds={beltSynergyAttrSet(charms, armoryFocus)}
+                  beltSynergyIds={beltSynergyAttrSetWithOrder(charms, armoryFocus)}
+                  mirroredWeapon={armoryFocus === UNDERSTUDY_ID && focusEquipped ? understudyTarget : undefined}
                   highlightBaseMatch={Boolean(filterMatchByWeapon.get(armoryFocus)?.baseMatches)}
                   highlightedEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingEvoIds}
                   activeFilterAttrs={activeFilterAttrs}
@@ -2091,13 +2094,13 @@ const st = StyleSheet.create({
   slotMilestoneBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
   slotMilestoneBtnText: { fontSize: 11, fontWeight: '900', color: INK },
   beltSynergyBar: { backgroundColor: COLORS.walnutSurface, borderRadius: 8, borderWidth: 1, borderColor: COLORS.walnutBorder, paddingHorizontal: 8, paddingVertical: 6, gap: 4 },
-  beltSynergyEyebrow: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1.2, color: COLORS.actionYellow },
+  beltSynergyEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: COLORS.actionYellow },
   tileMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   evoPipDot: { width: 5.5, height: 5.5, borderRadius: 2.75, backgroundColor: '#DDD6CA', borderWidth: 1, borderColor: '#A8A29E' },
   evoPipDotOn: { backgroundColor: '#7C3AED', borderColor: INK },
   synergyMatchBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
-  synergyMatchText: { flexShrink: 1, fontSize: 9.5, fontWeight: '900', color: INK },
+  synergyMatchText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
   evoFilterTileBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
   evoFilterTileText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   slotEmpty: { color: COLORS.walnutBorder, fontWeight: '900', fontSize: 18 },

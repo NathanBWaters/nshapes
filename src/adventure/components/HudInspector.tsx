@@ -18,8 +18,9 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
-import { getPassive } from '../data/passives';
+import { describePassive, getPassive } from '../data/passives';
 import { starGoals, type ChallengeProgress } from '../engine/challenges';
+import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
 import ParryPreviewCard from './ParryPreviewCard';
@@ -33,7 +34,7 @@ export type HudInspectTarget =
   | { kind: 'challenge' }
   | { kind: 'evolutions' }
   | { kind: 'score' }
-  | { kind: 'buff'; which: 'purity' | 'double' | 'charged' | 'simplified' | 'graces' };
+  | { kind: 'buff'; which: 'purity' | 'double' | 'charged' | 'simplified' | 'graces' | 'shields' };
 
 interface Props {
   target: HudInspectTarget | null;
@@ -109,6 +110,10 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             {ordered.map(pid => {
               const p = getPassive(pid);
               const focused = pid === target.id;
+              const liveTuning = Object.fromEntries(
+                Object.keys(p.tuning).map(k => [k, passiveTuningOf(run, k)])
+              );
+              const liveText = describePassive(pid, liveTuning);
               return (
                 <View key={pid} style={[st.passiveCard, focused && st.passiveFocus]}>
                   <View style={st.rowCenter}>
@@ -116,7 +121,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                     <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]}>{p.name}</Text>
                     <Text style={st.tag}>ALWAYS ON</Text>
                   </View>
-                  <Text style={cardTextStyle}>{p.text}</Text>
+                  <Text style={cardTextStyle}>{liveText}</Text>
                 </View>
               );
             })}
@@ -316,7 +321,11 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               ))}
             </View>
 
-            <Text style={noteStyle}>Match Holo cards (+4 base, ×1.2), link belt Synergies, and awaken Weapon Evolutions (+8 base, +0.2×) to multiply every Set!</Text>
+            <Text style={noteStyle}>
+              {EVOLUTION_CHASSIS.setFlatDamage > 0 || EVOLUTION_CHASSIS.setAdditiveMult > 0
+                ? `Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions (+${EVOLUTION_CHASSIS.setFlatDamage} base, +${EVOLUTION_CHASSIS.setAdditiveMult}×) to multiply every Set!`
+                : 'Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions to multiply every Set!'}
+            </Text>
           </>
         );
       }
@@ -342,6 +351,33 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                 </View>
               </View>
               <Text style={bodyStyle}>Off by 1 trait (shape, color, or number)? A Grace forgives a 1-trait near-miss, spares your heart, and refreshes those 3 cards (no Set damage unless a Grace weapon strikes back).</Text>
+              <Text style={noteStyle}>Distinct from Overshield, which blocks ANY 1 heart loss (invalid Set mistakes, traps, bombs, thorns, or foe strikes).</Text>
+            </>
+          );
+        }
+        if (target.which === 'shields') {
+          const totalShields = (run.shields ?? 0) + (run.waveShields ?? 0);
+          const breakdown: string[] = [];
+          if ((run.waveShields ?? 0) > 0) breakdown.push(`${run.waveShields} this wave`);
+          if ((run.shields ?? 0) > 0) breakdown.push(`${run.shields} persistent`);
+          return (
+            <>
+              <View style={st.headerRow}>
+                <View style={[st.iconBadge, { backgroundColor: '#DBEAFE' }]}>
+                  <Icon name="lorc/checked-shield" size={26} color="#1D4ED8" />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Eyebrow text="Heart Protection" color="#DBEAFE" />
+                  <Text style={titleStyle}>Overshield ({totalShields})</Text>
+                  {breakdown.length > 0 && <Text style={metaStyle}>{breakdown.join(' · ')}</Text>}
+                </View>
+              </View>
+              <Text style={bodyStyle}>
+                Each Overshield blocks ANY 1 heart loss — invalid Set mistakes, traps, bombs, thorns, Hot Potato, or unparried foe strikes — without triggering mistake penalties.
+              </Text>
+              <Text style={noteStyle}>
+                Distinct from Graces, which forgive a 1-trait near-miss and cycle those 3 cards.
+              </Text>
             </>
           );
         }

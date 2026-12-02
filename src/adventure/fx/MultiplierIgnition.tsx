@@ -45,7 +45,8 @@ import {
   liveRules,
   liveSources,
 } from '../engine/sources';
-import { PASSIVE_TUNING } from '../data/passives';
+import { BASE_PATIENCE_MS, MIN_PATIENCE_MS } from '../engine/passives';
+import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import type { Condition, Scale, Trigger } from '../rules/types';
 import type { RunState, SetIgnition } from '../types';
 import { INK } from '../components/ui';
@@ -415,9 +416,36 @@ const scaleCountForState = (run: RunState, per: Scale): number => {
   }
 };
 
-const primedConditionsHold = (run: RunState, when: Condition[] | undefined): boolean => {
+const tunedPassiveFromSources = (
+  sources: ReturnType<typeof liveSources>,
+  id: keyof typeof PASSIVE_TUNING,
+  key: string
+): number => {
+  const baseVal = (PASSIVE_TUNING[id] as Record<string, number>)[key] ?? 0;
+  return baseVal + sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.[key] ?? 0), 0);
+};
+
+const patientWindowMsFromSources = (
+  run: RunState,
+  sources: ReturnType<typeof liveSources>
+): number => {
+  const attrCount = run.attributes?.length ?? 3;
+  const directDelta = sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['patience.windowMs'] ?? 0), 0);
+  const legacyPerTraitDelta = sources.reduce(
+    (s, x) => s + (x.source.modifiers?.passiveTuning?.['patience.msPerTrait'] ?? 0),
+    0
+  );
+  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * attrCount);
+};
+
+const primedConditionsHold = (
+  run: RunState,
+  when: Condition[] | undefined,
+  patienceWinMs = BASE_PATIENCE_MS
+): boolean => {
   if (!when?.length) return true;
   const activeEvos = activeWeaponEvolutions(run.weaponEvolutions ?? []);
+  const sinceReal = (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0);
   return when.every(c => {
     switch (c.kind) {
       case 'heartsAtMost': return run.hearts !== null && run.hearts <= c.n;
@@ -439,6 +467,13 @@ const primedConditionsHold = (run: RunState, when: Condition[] | undefined): boo
       case 'boardAtLeast': return run.board.length >= c.n;
       case 'boardAtMost': return run.board.length <= c.n;
       case 'frozen': return run.frozenMs > 0;
+      case 'patient': return sinceReal >= patienceWinMs;
+      case 'shadingActive':
+        return (
+          Boolean(run.attributes?.includes('shading')) ||
+          Boolean(run.surge?.active) ||
+          Boolean(run.shadingOverrideUntilMs && run.shadingOverrideUntilMs > (run.elapsedMs ?? 0))
+        );
       // Chance, Rainbow, Hinted, and timing depend on the exact Set played — don't promise them in NEXT
       default: return false;
     }
@@ -545,28 +580,66 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     }
   }
 
-  // Missing-heart / baseline Scrappy passive (Orange Tabby) & stored Grudge (Panda)
+  // Fighter passive flat bonuses: Scrappy (Tabby), Combo & Hot Streak (Fox), Grudge (Panda), Patience (Penguin)
   if (run.passives.includes('scrappy') && run.hearts !== null && run.maxHearts !== null) {
     const missing = Math.max(0, run.maxHearts - run.hearts);
-    const scrappyTuning = PASSIVE_TUNING.scrappy as Record<string, number>;
-    const scrappyBase = (scrappyTuning['scrappy.base'] ?? 0) +
-      sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['scrappy.base'] ?? 0), 0);
-    const perHeart = (scrappyTuning['scrappy.perHeart'] ?? 0) +
-      sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['scrappy.perHeart'] ?? 0), 0);
+    const scrappyBase = tunedPassiveFromSources(sources, 'scrappy', 'scrappy.base');
+    const perHeart = tunedPassiveFromSources(sources, 'scrappy', 'scrappy.perHeart');
     const scrappyDmg = scrappyBase + missing * perHeart;
     if (scrappyDmg > 0) {
       base += scrappyDmg;
       items.push({ label: 'Scrappy', value: `+${fmt(scrappyDmg)}`, kind: 'base', note: missing > 0 ? `${missing} missing ♥` : 'baseline bonus' });
     }
   }
+  const attrCount = run.attributes?.length ?? 3;
+  const comboWinMs = comboWindowFor(
+    run.passives.includes('combo') ? tunedPassiveFromSources(sources, 'combo', 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
+    attrCount
+  );
+  const comboLive = run.combo > 0 && (run.elapsedMs ?? 0) - (run.lastMatchAtMs ?? 0) <= comboWinMs;
+  const comboMax = Math.max(1, tunedPassiveFromSources(sources, 'combo', 'combo.max'));
+  if (run.passives.includes('combo') && comboLive) {
+    const nextSteps = Math.min(run.combo, comboMax);
+    const perStep = tunedPassiveFromSources(sources, 'combo', 'combo.perStep');
+    const comboDmg = nextSteps * perStep;
+    if (comboDmg > 0) {
+      base += comboDmg;
+      items.push({ label: 'Combo', value: `+${fmt(comboDmg)}`, kind: 'base', note: `${nextSteps}-Set speed streak` });
+    }
+  } else if (!run.passives.includes('combo') && (run.bonusCombo ?? 0) > 0 && comboLive) {
+    const steps = Math.min(run.bonusCombo!, comboMax);
+    if (steps > 0) {
+      base += steps;
+      items.push({ label: 'Combo', value: `+${fmt(steps)}`, kind: 'base', note: `${steps} bonus Combo step${steps === 1 ? '' : 's'}` });
+    }
+  }
+  if (run.passive.hotStreak) {
+    const hotFlat = Math.max(0, tunedPassiveFromSources(sources, 'hot_streak', 'hotStreak.damage'));
+    if (hotFlat > 0) {
+      base += hotFlat;
+      items.push({ label: 'Hot Streak', value: `+${fmt(hotFlat)}`, kind: 'base', note: 'Max Combo flat bonus' });
+    }
+  }
   if (run.passives.includes('grudge') && run.passive.grudge > 0) {
-    const perGrudge = PASSIVE_TUNING.grudge['grudge.damage'] +
-      sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['grudge.damage'] ?? 0), 0);
+    const perGrudge = tunedPassiveFromSources(sources, 'grudge', 'grudge.damage');
     const grudgeDmg = run.passive.grudge * perGrudge;
     if (grudgeDmg > 0) {
       base += grudgeDmg;
-      items.push({ label: 'Grudge', value: `+${fmt(grudgeDmg)}`, kind: 'base', note: `${run.passive.grudge} stored mistake${run.passive.grudge === 1 ? '' : 's'}` });
+      items.push({ label: 'Grudge', value: `+${fmt(grudgeDmg)}`, kind: 'base', note: `${run.passive.grudge} stored stack${run.passive.grudge === 1 ? '' : 's'}` });
     }
+  }
+  const patienceWinMs = patientWindowMsFromSources(run, sources);
+  const sinceLastRealMs = (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0);
+  if (run.passives.includes('patience') && sinceLastRealMs >= patienceWinMs) {
+    const patienceDmg = Math.max(0, tunedPassiveFromSources(sources, 'patience', 'patience.damage'));
+    if (patienceDmg > 0) {
+      base += patienceDmg;
+      items.push({ label: 'Patience', value: `+${fmt(patienceDmg)}`, kind: 'base', note: 'Slow careful Set bonus' });
+    }
+  }
+  if ((run.nextSetBonusDamage ?? 0) > 0) {
+    base += run.nextSetBonusDamage!;
+    items.push({ label: 'Time Surge', value: `+${fmt(run.nextSetBonusDamage!)}`, kind: 'base', note: 'Untimed Time conversion bonus' });
   }
 
   // Snowball & Glass Sword standing bonuses
@@ -603,7 +676,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   // Primed deterministic Set-triggered flat damage rules (Rally Horn, Clarity Lens, Revenge Linker, War Drum, etc.)
   for (const kr of liveRules(sourceInput)) {
     const note = primedTriggerNote(run, kr.key, kr.rule.trigger);
-    if (!note || !primedConditionsHold(run, kr.rule.when)) continue;
+    if (!note || !primedConditionsHold(run, kr.rule.when, patienceWinMs)) continue;
     let ruleFlat = 0;
     for (const e of kr.rule.effects) {
       if (e.do === 'damage' && e.amount > 0) {
@@ -663,7 +736,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   }
   for (const { key, source } of sources) {
     for (const cm of source.modifiers?.conditionalMultiplier ?? []) {
-      if (primedConditionsHold(run, cm.when) && cm.multiplier !== 1) {
+      if (primedConditionsHold(run, cm.when, patienceWinMs) && cm.multiplier !== 1) {
         mult *= cm.multiplier;
         items.push({
           label: primedRuleLabel(run, key),

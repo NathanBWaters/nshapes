@@ -33,6 +33,7 @@ import {
   type BountyState,
   type MarkFlavor,
 } from '@/adventure/engine/cardPredicates';
+import { isCardSelectable } from '@/adventure/engine/sets';
 import Icon, { type IconName } from './Icon';
 
 /** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty). */
@@ -326,6 +327,8 @@ interface CardProps {
   isWanted?: boolean;
   /** Adventure's Effects switch: off skips the finger-down scale squish while keeping instant haptics */
   effects?: boolean;
+  /** True when `Blood Curse` (`matchLockedCursesWithHeart` + >= 2 hearts) lets players tap and match locked Cursed cards */
+  allowLockedCurseMatch?: boolean;
 }
 
 /** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
@@ -370,14 +373,15 @@ const Card: React.FC<CardProps> = ({
   bounty,
   isWanted,
   effects = true,
+  allowLockedCurseMatch = false,
 }) => {
   const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
   const boardOverlay = useContext(CardBoardContext);
   const colorblind = useColorblind();
   const reducedMotion = useReducedMotion();
 
-  // Cards that cannot be selected (dud, face-down, or locked)
-  const isUnselectable = isDud || isFaceDown || !!card.locked;
+  // Cards that cannot be selected (dud, face-down, or locked — except locked Curses while Blood Curse is active)
+  const isUnselectable = !isCardSelectable(card, allowLockedCurseMatch);
   const isClickDisabled = disabled || isUnselectable;
   const isMirrorSlot = (mirrorSlot ?? boardOverlay.mirrorCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
   const isTightropeSlot = (tightropeSlot ?? boardOverlay.tightropeCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
@@ -565,7 +569,8 @@ const Card: React.FC<CardProps> = ({
 
     // Priority 1: Active Bomb / Countdown / Timed Gambles
     if (hasBomb) {
-      const timer = bombTimer ?? 10;
+      const rawTimer = bombTimer ?? 10;
+      const timer = rawTimer > 120 ? rawTimer / 1000 : rawTimer;
       const isUrgent = timer <= 5;
       chips.push({
         key: 'bomb',
@@ -717,7 +722,7 @@ const Card: React.FC<CardProps> = ({
       pushIconChip('fire', 23, 'lorc/campfire', COLORS.redSurface);
     }
 
-    // Priority 3: Unified Sticky (Piñata, Tar Pit, Monolith, Armored, Chain Gang `stay`) & Debuffs (Rust / Shackle)
+    // Priority 3: Unified Sticky (Piñata, Tar Pit, Monolith, Armored, Chain Gang) & Debuffs (Rust / Shackle)
     if (isSticky) {
       const hits = card.health ?? 1;
       const stickyLabel = hits > 1 ? `×${hits}` : undefined;
@@ -809,7 +814,7 @@ const Card: React.FC<CardProps> = ({
 
   // Web cursor style - applied separately to avoid TypeScript issues with reanimated
   const webCursorStyle = Platform.OS === 'web'
-    ? { cursor: disabled ? 'default' : 'pointer' } as any
+    ? { cursor: isClickDisabled ? 'default' : 'pointer' } as any
     : undefined;
 
   const spokenColor = cardColorLabel(color, colorblind);
@@ -924,7 +929,7 @@ const Card: React.FC<CardProps> = ({
 
       {/* ZONE 5 (Bottom-Right): Canonical Card Power bonus damage badge */}
       {(card.bonusPoints ?? 0) > 0 && visible && (
-        <View style={[styles.badge, styles.powerBadge]} pointerEvents="none">
+        <View testID="card-power-badge" style={[styles.badge, styles.powerBadge]} pointerEvents="none">
           <Text style={styles.powerBadgeText}>
             +{card.bonusPoints}
           </Text>
@@ -1111,9 +1116,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900',
     color: '#FFDE00',
-  },
-  chargeBadgeText: {
-    color: '#FFFFFF',
   },
   topLeftRow: {
     position: 'absolute',

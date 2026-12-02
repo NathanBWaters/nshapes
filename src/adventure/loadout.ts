@@ -22,11 +22,13 @@ import { UPGRADES } from './data/upgrades';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon } from './data/armory';
 import { evolutionsForWeapon } from './data/evolutions';
-import { SYNERGY_ATTR_META, beltSynergyOverlap, weaponSynergyAttrs } from './data/synergy';
+import { SYNERGY_ATTR_IDS, SYNERGY_ATTR_META, weaponSynergyAttrs } from './data/synergy';
 import {
   SYNERGY_FILTER_GROUP_MAP,
+  evolutionSynergyAttrs,
   filterGroupForAttr,
   matchWeaponToSynergyFilter,
+  type SynergyBeltLink,
 } from './ui/synergyMeta';
 import { weaponRole, type WeaponRole } from './data/weaponRoles';
 import { weaponBuilds, weaponLevel } from './weaponLevels';
@@ -257,6 +259,120 @@ export const startingLoadout = (
   };
 };
 
+// ─── Belt-Order-Aware Understudy Synergy Mirroring ──────────────────────────
+
+/**
+ * Left-neighbor weapon ID that `Understudy` mirrors on an ordered belt (`beltIds`).
+ * Returns `null` when Understudy is absent, stranded in slot 0, or directly right of another Understudy.
+ */
+export const understudyMirrorTargetId = (
+  beltIds: readonly string[],
+  slotIndex?: number
+): string | null => {
+  const idx = slotIndex !== undefined ? slotIndex : beltIds.indexOf(UNDERSTUDY_ID);
+  if (idx > 0 && beltIds[idx] === UNDERSTUDY_ID) {
+    const left = beltIds[idx - 1];
+    if (left && left !== UNDERSTUDY_ID) return left;
+  }
+  return null;
+};
+
+/**
+ * Effective Synergy Graph attributes for a weapon when belt order is known.
+ * `Understudy` dynamically mirrors its immediate left neighbor's Synergy attributes
+ * instead of static `['echoes']` (and mirrors nothing while stranded in slot 0).
+ */
+export const effectiveWeaponSynergyAttrs = (
+  weaponId: string,
+  beltIds?: readonly string[]
+): SynergyAttrId[] => {
+  if (weaponId === UNDERSTUDY_ID && beltIds) {
+    const idx = beltIds.indexOf(UNDERSTUDY_ID);
+    if (idx > 0) {
+      const left = beltIds[idx - 1];
+      if (left && left !== UNDERSTUDY_ID) return weaponSynergyAttrs(left);
+    }
+    if (idx === 0) return [];
+  }
+  return weaponSynergyAttrs(weaponId);
+};
+
+/**
+ * Belt-order-aware Synergy overlap between `candidateWeaponId` and `beltWeaponIds`.
+ * Equipped `Understudy` mirrors its left neighbor; unequipped `Understudy` previews mirroring the rightmost belt partner.
+ */
+export const beltSynergyOverlapWithOrder = (
+  candidateWeaponId: string,
+  beltWeaponIds: readonly string[]
+): SynergyAttrId[] => {
+  const candAttrs =
+    candidateWeaponId === UNDERSTUDY_ID &&
+    !beltWeaponIds.includes(UNDERSTUDY_ID) &&
+    beltWeaponIds.length > 0
+      ? effectiveWeaponSynergyAttrs(beltWeaponIds[beltWeaponIds.length - 1], beltWeaponIds)
+      : effectiveWeaponSynergyAttrs(candidateWeaponId, beltWeaponIds);
+  const candSet = new Set<SynergyAttrId>(candAttrs);
+  const shared = new Set<SynergyAttrId>();
+  for (const oid of beltWeaponIds) {
+    if (oid === candidateWeaponId) continue;
+    for (const a of effectiveWeaponSynergyAttrs(oid, beltWeaponIds)) {
+      if (candSet.has(a)) shared.add(a);
+    }
+  }
+  return [...shared];
+};
+
+/**
+ * Belt-order-aware set of Synergy attributes touched by OTHER equipped belt weapons
+ * (with `Understudy` dynamically mirroring its immediate left neighbor).
+ */
+export const beltSynergyAttrSetWithOrder = (
+  beltWeaponIds: readonly string[],
+  excludeWeaponId?: string
+): ReadonlySet<SynergyAttrId> => {
+  const out = new Set<SynergyAttrId>();
+  for (const wId of beltWeaponIds) {
+    if (excludeWeaponId && wId === excludeWeaponId) continue;
+    for (const a of effectiveWeaponSynergyAttrs(wId, beltWeaponIds)) out.add(a);
+  }
+  return out;
+};
+
+/**
+ * Belt-order-aware Synergy link summary across an equipped belt (with `Understudy`
+ * dynamically mirroring its immediate left neighbor's Synergy attributes).
+ */
+export const summarizeBeltSynergiesWithOrder = (
+  beltWeaponIds: readonly string[],
+  minCount = 2
+): SynergyBeltLink[] => {
+  const byAttr = new Map<SynergyAttrId, string[]>();
+  const uniqueIds = [...new Set(beltWeaponIds)];
+  for (const wId of uniqueIds) {
+    for (const attr of effectiveWeaponSynergyAttrs(wId, beltWeaponIds)) {
+      const list = byAttr.get(attr);
+      if (list) list.push(wId);
+      else byAttr.set(attr, [wId]);
+    }
+  }
+  const orderIndex = new Map<SynergyAttrId, number>(SYNERGY_ATTR_IDS.map((id, i) => [id, i]));
+  const links: SynergyBeltLink[] = [];
+  for (const [attr, ids] of byAttr.entries()) {
+    if (ids.length < minCount) continue;
+    links.push({
+      attr,
+      meta: SYNERGY_ATTR_META[attr],
+      count: ids.length,
+      weaponIds: ids,
+    });
+  }
+  return links.sort(
+    (a, b) =>
+      b.count - a.count ||
+      (orderIndex.get(a.attr) ?? 99) - (orderIndex.get(b.attr) ?? 99)
+  );
+};
+
 // ─── Synergy-Graph Auto-Builder & Armory Filter/Sort Pipeline ───────────────
 
 /** Severe Gamble/Board anti-synergies avoided by Auto-Equip (mirrors Spire clash warnings). */
@@ -282,7 +398,8 @@ const clashesWithSelected = (selected: readonly string[], candidate: string): bo
       (pair.b === candidate && selected.includes(pair.a))
   );
 
-const TIME_ONLY_WEAPONS = new Set(['chrono-shard', 'time-drop', 'temporal-rift', 'echo-chamber']);
+// Untimed levels convert Time gains into evolution extension + bonus damage (D8), so Time weapons only take a gentle tiebreaker.
+const TIME_FOCUSED_WEAPONS = new Set(['chrono-shard', 'time-drop', 'temporal-rift']);
 const BLAST_CLEAR_WEAPONS = new Set(['blast-powder', 'prismatic-ray', 'flint-spark', 'chaos-shard', 'echo-stone']);
 const SURVIVAL_WEAPONS = new Set(['mending-charm', 'life-vessel', 'life-link', 'second-chance', 'fortune-token']);
 
@@ -337,7 +454,7 @@ export const autoBuildLoadout = (save: AdventureSave, level?: LevelDef | null): 
     else if (role === 'gambles') score += 2;
 
     if (unlockedEvosFor(unlockedEvos, id).length > 0) score += 15;
-    if (untimed && TIME_ONLY_WEAPONS.has(id)) score -= 25;
+    if (untimed && TIME_FOCUSED_WEAPONS.has(id)) score -= 4;
     if (wantsBoardClear && BLAST_CLEAR_WEAPONS.has(id)) score += 10;
     if (highPressure && SURVIVAL_WEAPONS.has(id)) score += 7;
     if (foeTexts.includes('fire') && foeTexts.includes('reduce') && id === 'flint-spark') score -= 18;
@@ -358,7 +475,7 @@ export const autoBuildLoadout = (save: AdventureSave, level?: LevelDef | null): 
       if (chosen.includes(id)) continue;
       if (id === UNDERSTUDY_ID && chosen.length === 0) continue;
       if (clashesWithSelected(chosen, id)) continue;
-      const synergyBonus = chosen.length > 0 ? beltSynergyOverlap(id, chosen).length * 10 : 0;
+      const synergyBonus = chosen.length > 0 ? beltSynergyOverlapWithOrder(id, chosen).length * 10 : 0;
       const total = weaponScore(id) + synergyBonus;
       if (total > bestTotal) {
         bestTotal = total;
@@ -410,10 +527,10 @@ export const autoBuildLoadout = (save: AdventureSave, level?: LevelDef | null): 
     }
   }
 
-  // Summarize shared Synergy Graph links across the chosen belt
+  // Summarize shared Synergy Graph links across the chosen belt (with Understudy mirroring its left neighbor)
   const attrCounts = new Map<SynergyAttrId, number>();
   for (const wId of finalBelt) {
-    for (const attr of weaponSynergyAttrs(wId)) {
+    for (const attr of effectiveWeaponSynergyAttrs(wId, finalBelt)) {
       attrCounts.set(attr, (attrCounts.get(attr) ?? 0) + 1);
     }
   }
@@ -451,7 +568,7 @@ export interface ArmoryFilterOptions {
   quick: ArmoryQuickFilter;
   /** Legacy broad role filter kept optional for backwards compatibility */
   role?: WeaponRole | 'all';
-  /** Multi-select Armory Synergy filter tokens (23 parent groups and/or 28 granular attrs) */
+  /** Multi-select Armory Synergy filter tokens (25 parent groups and/or 30 granular attrs) */
   synergyFilters?: readonly SynergyFilterToken[];
   /** `'all'` (default) spots bridges matching every selected filter; `'any'` matches union */
   synergyMatchMode?: SynergyMatchMode;
@@ -477,7 +594,7 @@ export const isSynergyGroupActive = (
   return group ? group.attrs.some(a => selected.includes(a)) : false;
 };
 
-/** Toggle a top-level 23-chip Synergy filter group (collapsing child sub-chips when turned off). */
+/** Toggle a top-level 25-chip (30-node) Synergy filter group (collapsing child sub-chips when turned off). */
 export const toggleSynergyFilterGroup = (
   selected: readonly SynergyFilterToken[],
   groupId: SynergyFilterGroupId
@@ -521,12 +638,40 @@ export const selectSynergyGroupAll = (
   return [...cleaned, groupId];
 };
 
+const matchBaseAttrsAndEvos = (
+  baseAttrsList: readonly SynergyAttrId[],
+  selectedFilters: readonly SynergyFilterToken[],
+  weaponEvos: ReturnType<typeof evolutionsForWeapon>
+): { matches: boolean; baseMatches: boolean; matchingEvoIds: string[] } => {
+  const requiredBuckets: readonly SynergyAttrId[][] = selectedFilters.map(token =>
+    token in SYNERGY_FILTER_GROUP_MAP
+      ? [...SYNERGY_FILTER_GROUP_MAP[token as SynergyFilterGroupId].attrs]
+      : [token as SynergyAttrId]
+  );
+  const baseAttrs = new Set<SynergyAttrId>(baseAttrsList);
+  const evoAttrSets = weaponEvos.map(e => ({ id: e.id, attrs: new Set<SynergyAttrId>(evolutionSynergyAttrs(e)) }));
+  const combinedAttrs = new Set<SynergyAttrId>(baseAttrs);
+  for (const e of evoAttrSets) {
+    for (const a of e.attrs) combinedAttrs.add(a);
+  }
+  const satisfiesAll = (attrSet: ReadonlySet<SynergyAttrId>): boolean =>
+    requiredBuckets.every(bucket => bucket.some(a => attrSet.has(a)));
+  const baseMatches = satisfiesAll(baseAttrs);
+  const matches = satisfiesAll(combinedAttrs);
+  if (!matches) return { matches: false, baseMatches: false, matchingEvoIds: [] };
+  const matchingEvoIds = evoAttrSets
+    .filter(e => requiredBuckets.some(bucket => bucket.some(a => e.attrs.has(a))))
+    .map(e => e.id);
+  return { matches: true, baseMatches, matchingEvoIds };
+};
+
 /** Match a single weapon (base + its unlocked evolutions) against multi-select Synergy filters (`all` or `any`). */
 export const matchArmoryWeaponSynergies = (
   weaponId: string,
   selectedFilters: readonly SynergyFilterToken[],
   matchMode: SynergyMatchMode = 'all',
-  unlockedEvoIds?: ReadonlySet<string> | readonly string[]
+  unlockedEvoIds?: ReadonlySet<string> | readonly string[],
+  beltIds?: readonly string[]
 ): { matches: boolean; baseMatches: boolean; matchingEvoIds: string[] } => {
   if (selectedFilters.length === 0) {
     return { matches: true, baseMatches: true, matchingEvoIds: [] };
@@ -539,14 +684,21 @@ export const matchArmoryWeaponSynergies = (
         : (unlockedEvoIds as ReadonlySet<string>);
   const allWeaponEvos = evolutionsForWeapon(weaponId);
   const weaponEvos = unlockedSet ? allWeaponEvos.filter(e => unlockedSet.has(e.id)) : allWeaponEvos;
+  const useBeltAwareBase = weaponId === UNDERSTUDY_ID && beltIds !== undefined && beltIds.includes(UNDERSTUDY_ID);
+  const dynamicBaseAttrs = useBeltAwareBase ? effectiveWeaponSynergyAttrs(weaponId, beltIds) : null;
+  const evalTokens = (tokens: readonly SynergyFilterToken[]) =>
+    dynamicBaseAttrs !== null
+      ? matchBaseAttrsAndEvos(dynamicBaseAttrs, tokens, weaponEvos)
+      : matchWeaponToSynergyFilter(weaponId, tokens, weaponEvos);
+
   if (matchMode === 'all' || selectedFilters.length === 1) {
-    return matchWeaponToSynergyFilter(weaponId, selectedFilters, weaponEvos);
+    return evalTokens(selectedFilters);
   }
   let matches = false;
   let baseMatches = false;
   const evoSet = new Set<string>();
   for (const token of selectedFilters) {
-    const res = matchWeaponToSynergyFilter(weaponId, [token], weaponEvos);
+    const res = evalTokens([token]);
     if (res.matches) {
       matches = true;
       if (res.baseMatches) baseMatches = true;
@@ -575,7 +727,7 @@ export const filterAndSortArmoryDetailed = (
     if (!w) continue;
     const isEquipped = charms.includes(id);
     const lvl = weaponLevel(save, id);
-    const hasSynergyMatch = !isEquipped && charms.length > 0 && beltSynergyOverlap(id, charms).length > 0;
+    const hasSynergyMatch = !isEquipped && charms.length > 0 && beltSynergyOverlapWithOrder(id, charms).length > 0;
     const unlockedWeaponEvos = evolutionsForWeapon(id).filter(e => unlockedEvoSet.has(e.id));
     const hasEvo = unlockedWeaponEvos.length > 0;
 
@@ -585,11 +737,11 @@ export const filterAndSortArmoryDetailed = (
     if (options.quick === 'lv2plus' && lvl < 2) continue;
     if (options.role && options.role !== 'all' && weaponRole(id) !== options.role) continue;
 
-    const synMatch = matchArmoryWeaponSynergies(id, synergyFilters, synergyMatchMode, unlockedEvoSet);
+    const synMatch = matchArmoryWeaponSynergies(id, synergyFilters, synergyMatchMode, unlockedEvoSet, charms);
     if (!synMatch.matches) continue;
 
     if (q.length > 0) {
-      const synergyText = weaponSynergyAttrs(id)
+      const synergyText = effectiveWeaponSynergyAttrs(id, charms)
         .map(a => SYNERGY_ATTR_META[a]?.label ?? a)
         .join(' ');
       const unlockedEvoText = unlockedWeaponEvos
@@ -624,8 +776,8 @@ export const filterAndSortArmoryDetailed = (
     // 'synergy': highest unequipped Synergy Graph overlap first, then equipped, then hasEvo, then level, then A-Z
     const eqA = charms.includes(a.id);
     const eqB = charms.includes(b.id);
-    const synA = !eqA ? beltSynergyOverlap(a.id, charms).length : 0;
-    const synB = !eqB ? beltSynergyOverlap(b.id, charms).length : 0;
+    const synA = !eqA ? beltSynergyOverlapWithOrder(a.id, charms).length : 0;
+    const synB = !eqB ? beltSynergyOverlapWithOrder(b.id, charms).length : 0;
     const rankA = synA > 0 ? 100 + synA : eqA ? 50 : 0;
     const rankB = synB > 0 ? 100 + synB : eqB ? 50 : 0;
     if (rankB !== rankA) return rankB - rankA;
@@ -635,7 +787,7 @@ export const filterAndSortArmoryDetailed = (
   });
 };
 
-/** Shared filter & sort pipeline for all 64 Armory weapons across Camp and LevelPreview. */
+/** Shared filter & sort pipeline for all 60 Armory weapons across Camp and LevelPreview. */
 export const filterAndSortArmory = (
   save: AdventureSave,
   options: ArmoryFilterOptions
