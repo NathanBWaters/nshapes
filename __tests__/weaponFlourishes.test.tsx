@@ -38,7 +38,7 @@ describe('Lane 3: Bespoke 8-Category Weapon Flourishes, Diorama Backdrops & HUD 
     chrono: 'chrono-shard',
     vitality: 'mending-charm',
     laser: 'prismatic-ray',
-    tome: 'scholars-tome',
+    tome: 'collectors-album',
     coin: 'fortunes-favor',
     connector: 'connector',
     arcane: 'rainbow-charm',

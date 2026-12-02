@@ -85,7 +85,6 @@ export const FX_COLOR = {
   time: '#3B82F6',
   hint: '#D9A400',
   grace: '#16A34A',
-  xp: '#3B9BE8',
   frost: '#3B82F6',
   combo: '#F97316',
   purity: '#0D9488',
@@ -133,7 +132,6 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   time_gain: { color: C.time, orb: 'time', from: 'set', to: 'clock', label: e => `+${fmt(n(e))}s` },
   hint: { color: C.hint, orb: 'hint', from: 'set', to: 'hint', labelColor: C.coinText, label: e => `+${n(e) || 1} hint` },
   grace: { color: C.grace, aura: true, bump: ['graces'], label: () => 'GRACE!' },
-  levelup: { color: C.xp, orb: 'xp', from: 'set', to: 'xp', fighter: 'powerup', label: () => 'LEVEL UP!' },
   grow: { color: C.grace, board: 'sparkle', label: e => `+${n(e)} ${n(e) === 1 ? 'card' : 'cards'}` },
 
   // ── Getting hurt, and what saves you ─────────────────────────────────────

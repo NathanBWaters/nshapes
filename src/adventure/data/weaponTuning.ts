@@ -44,8 +44,6 @@ export const ORACLE_WAIT_S = WEAPON_CADENCE.ORACLE_WAIT_S;
 export const SEEKER_DAMAGE_PER_HINT = 3;
 export const MYSTIC_EVERY = WEAPON_CADENCE.MYSTIC_EVERY;
 export const LIFE_LINK_PULSE_EVERY = WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY;
-export const WISDOM_XP_EVERY = WEAPON_CADENCE.WISDOM_XP_EVERY;
-export const WISDOM_COIN_PCT = WEAPON_CADENCE.WISDOM_COIN_PCT;
 
 export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Damage ────────────────────────────────────────────────────────────────
@@ -280,31 +278,6 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
         { trigger: { on: 'waveStart' }, effects: [{ do: 'convert', to: 'gold', count: 1 }], callout: 'Gilded!' },
         { trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'coins', amount: 3 }], callout: 'Gilded!' },
         { trigger: { on: 'bonusCardMatched' }, when: [{ kind: 'chance', pct: v.bonusHintChance }], effects: [{ do: 'hint', amount: 1 }] },
-      ],
-    }),
-  },
-  // Rapid Level-Up Engine: 20%→40% XP + steady study XP + +1 level-up pick choice at Lv 3+ (zero raw DPS)
-  'scholars-tome': {
-    effects: { xpGainChance: 20 },
-    perLevel: { xpGainChance: 5 },
-    extra: {
-      extraPicks: { label: 'Extra level-up choices (Lv 3+)', unit: 'count', base: 0, perLevel: 0.25, byLevel: [0, 0, 1, 1, 1], tunable: false },
-    },
-    rider: v => ({
-      ...(v.extraPicks > 0 ? { modifiers: { pickOptions: v.extraPicks } } : {}),
-      rules: [{ trigger: { on: 'everyNthSet', n: WEAPON_CADENCE.SCHOLAR_XP_EVERY }, effects: [{ do: 'xp', amount: 2 }], callout: 'Study!' }],
-    }),
-  },
-  // XP-to-Gold Dividend Loop: XP spawns coins, wave openers deal +8 base & prime ×1.15→×1.25 Set multiplier
-  'wisdom-chain': {
-    effects: { xpGainChance: 20, bridgeChance: 30 },
-    perLevel: { xpGainChance: 5, bridgeChance: 5 },
-    extra: { openerMult: { label: 'Wave opener boost', unit: '×', base: 1.15, perLevel: 0.025, tunable: false } },
-    rider: v => ({
-      modifiers: { coinPercent: WISDOM_COIN_PCT },
-      rules: [
-        { trigger: { on: 'everyNthSet', n: WISDOM_XP_EVERY }, effects: [{ do: 'xp', amount: 2 }], callout: 'Insight!' },
-        { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'damage', amount: 8 }, { do: 'nextSetMultiplier', times: v.openerMult }], callout: 'Dividend!' },
       ],
     }),
   },

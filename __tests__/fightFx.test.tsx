@@ -146,7 +146,7 @@ describe('the catalog: what every event looks like', () => {
   });
 
   it('aims only at places the fight HUD has', () => {
-    const fixed = new Set(['foe', 'fighter', 'hearts', 'clock', 'coins', 'hint', 'graces', 'xp', 'combo', 'board']);
+    const fixed = new Set(['foe', 'fighter', 'hearts', 'clock', 'coins', 'hint', 'graces', 'combo', 'board']);
     for (const name of catalogAnchors()) {
       const ok = fixed.has(name) || (name.startsWith('passive:') && name.slice(8) in PASSIVES);
       expect({ name, ok }).toEqual({ name, ok: true });
@@ -437,7 +437,7 @@ describe('the engine says where things happened', () => {
   const base = () => startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] });
   const noFx = (over: Partial<WeaponEffectResult>): WeaponEffectResult => ({
     explosiveCards: [], laserCards: [], laserCount: 0, fireCards: [], ricochetCards: [], ricochetCount: 0, autoMatchedSets: [],
-    bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusGraces: 0, bonusHealing: 0, bonusHints: 0, bonusExperience: 0, bonusCoins: 0,
+    bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusGraces: 0, bonusHealing: 0, bonusHints: 0, bonusCoins: 0,
     boardGrowth: 0, notifications: [], timeGainTriggered: false, ...over,
   });
 

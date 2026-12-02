@@ -44,7 +44,6 @@ export const selectedCardReward = (card: Card, rng?: () => number): CardReward =
     cardId: card.id,
     points: MATCH_REWARDS.basePoints + (card.bonusPoints ?? 0) + (card.charge ?? 0),
     money: MATCH_REWARDS.baseMoney + (card.bonusMoney ?? 0),
-    experience: MATCH_REWARDS.baseExperience,
   };
   if (card.healing) reward.healing = 1;
   if (card.lootBox) reward.lootBox = true;
@@ -140,7 +139,7 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
   collectLinks(cards, primaryExclude);
 
   // Echo: each auto-matched Set scores like a picked Set, rolls its own weapon effects (never another echo),
-  // preserves fireCards/bonusExperience/bonusCoins, and breaks linked partners!
+  // preserves fireCards/bonusCoins, and breaks linked partners!
   const alreadyHitIds = new Set<string>(cards.map(c => c.id));
   for (let ei = 0; ei < weaponEffects.autoMatchedSets.length; ei++) {
     const echoSet = weaponEffects.autoMatchedSets[ei];
@@ -155,7 +154,6 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
         cardId: c.id,
         points: MATCH_REWARDS.basePoints + (c.bonusPoints ?? 0) + (c.charge ?? 0),
         money: MATCH_REWARDS.baseMoney + (c.bonusMoney ?? 0),
-        experience: MATCH_REWARDS.baseExperience,
       });
     }
     const echoEffects = processWeaponEffects(board, echoSet, playerStats, weapons, activeAttributes, true, undefined, false, rng, curProcAccum);
@@ -186,7 +184,6 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
     weaponEffects.bonusGraces += echoEffects.bonusGraces;
     weaponEffects.bonusPoints += echoEffects.bonusPoints;
     weaponEffects.bonusMoney += echoEffects.bonusMoney;
-    weaponEffects.bonusExperience += echoEffects.bonusExperience;
     weaponEffects.bonusCoins += echoEffects.bonusCoins;
     weaponEffects.boardGrowth += echoEffects.boardGrowth;
     weaponEffects.notifications.push(...echoEffects.notifications);

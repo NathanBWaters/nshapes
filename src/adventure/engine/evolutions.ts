@@ -127,7 +127,6 @@ const WEAPON_SPECIAL_TO_PROC: Partial<Record<NonNullable<Weapon['specialEffect']
   timeGain: 'time',
   hintGain: 'hint',
   graceGain: 'grace',
-  xpGain: 'xp',
   boardGrowth: 'growth',
 };
 
@@ -1055,7 +1054,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
 /** Evaluate event-driven evolution conditions (procs, tricks, synergy deltas, hazards, resources, mistake resets). */
 export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
   if (!d.features.has('evolutions') || d.weaponEvolutions.length === 0) return;
-  if (d.status !== 'playing' && d.status !== 'pick' && d.status !== 'intermission') return;
+  if (d.status !== 'playing' && d.status !== 'intermission') return;
   const chargeBonus = evolutionChargeBonusFor(d);
   const step = 1 + chargeBonus;
 

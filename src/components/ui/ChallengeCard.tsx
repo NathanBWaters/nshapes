@@ -146,7 +146,7 @@ export const EnemyChallengeCard: React.FC<EnemyChallengeCardProps> = ({
           ) : (
             <Text style={[styles.rewardText, { opacity: enemyDefeated ? 1 : 0.6, fontWeight: enemyDefeated ? '700' : '600' }]}>
               {enemyDefeated
-                ? `You'll get an extra ${tierLabel} weapon at the next Level Up screen!`
+                ? `You'll get an extra ${tierLabel} weapon reward!`
                 : `Would have earned an extra ${tierLabel} weapon`
               }
             </Text>

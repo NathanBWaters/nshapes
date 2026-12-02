@@ -31,7 +31,6 @@ export const STARTING_STATS = {
   graceGainChance: 0,
   healingChance: 0,
   hintGainChance: 0,
-  xpGainChance: 0,
   coinGainChance: 0,
   timeGainChance: 0,
   timeGainAmount: 10, // 10 seconds default when triggered
@@ -164,13 +163,7 @@ export const getCapInfoForStat = (statKey: string, playerCaps?: Record<string, n
 export const MATCH_REWARDS = {
   basePoints: 1,
   baseMoney: 1,
-  baseExperience: 1,
   hintDropChance: 0.01, // 1% chance per card
-} as const;
-
-export const LEVEL_UP = {
-  /** XP for a level is level * level * xpMultiplier / LEVEL_SYSTEM.xpMultiplierReduction. */
-  xpMultiplier: 10,
 } as const;
 
 export const ALL_ATTRIBUTES: readonly AttributeName[] = ['shape', 'color', 'number', 'shading', 'background'];
@@ -240,7 +233,6 @@ export const getBoardSizeForAttributes = (attributeCount: number): number => {
 
 export const LEVEL_SYSTEM = {
   roundsPerLevel: 5,
-  xpMultiplierReduction: 3, // XP requirements reduced to 1/3
 } as const;
 
 /**
@@ -294,18 +286,3 @@ export const LEVEL_ROUND_REQUIREMENTS: readonly { roundInLevel: number; targetSc
   { roundInLevel: 4, targetScore: 25, time: 120 },
   { roundInLevel: 5, targetScore: 35, time: 120 },
 ];
-
-/**
- * Total XP at which the player reaches `level`: the exact inverse of
- * getAdjustedLevelFromXP, so progress bars and levelling agree.
- */
-export const getAdjustedXPForLevel = (level: number): number => {
-  return Math.ceil((level * level * LEVEL_UP.xpMultiplier) / LEVEL_SYSTEM.xpMultiplierReduction);
-};
-
-/**
- * Get level from total XP: floor(sqrt(xp * 3 / 10)), i.e. 3x faster than the original curve.
- */
-export const getAdjustedLevelFromXP = (experience: number): number => {
-  return Math.floor(Math.sqrt((experience * LEVEL_SYSTEM.xpMultiplierReduction) / LEVEL_UP.xpMultiplier));
-};

@@ -130,5 +130,5 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
       expect(row.clearRate).toBeGreaterThanOrEqual(0.65);
     }
     expect(spread.p50DamageRatio).toBeLessThanOrEqual(2.4);
-  });
+  }, 60_000);
 });

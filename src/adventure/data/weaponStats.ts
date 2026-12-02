@@ -17,10 +17,8 @@ import {
   LIFE_LINK_PULSE_EVERY,
   MYSTIC_EVERY,
   ORACLE_WAIT_S,
-  WISDOM_COIN_PCT,
-  WISDOM_XP_EVERY,
 } from './weaponTuning';
-import { WEAPON_CADENCE, type LevelBreakpoints, type StatUnit } from './weapons/schema';
+import { type LevelBreakpoints, type StatUnit } from './weapons/schema';
 
 export const MAX_WEAPON_LEVEL = 5;
 /** Workshop tuning multipliers by tier (tier 0 = untuned) */
@@ -87,7 +85,6 @@ const STAT_META: Partial<Record<keyof PlayerStats | 'bridgeChance', { label: str
   hintGainChance: { label: 'Hint chance', unit: '%' },
   autoHintChance: { label: 'Auto-hint chance', unit: '%' },
   enhancedHintChance: { label: 'Two-card hint chance', unit: '%' },
-  xpGainChance: { label: 'XP chance', unit: '%' },
   coinGainChance: { label: 'Coin chance', unit: '%' },
   timeGainChance: { label: 'Time chance', unit: '%' },
   startingTime: { label: 'Extra seconds', unit: 's' },
@@ -235,12 +232,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     description: `Hint Hoarder: ${pct(v.hintGainChance)} chance per Set to gain a hint. Every unspent hint you hold adds +${num(v.perHint)} base damage to every Set.`,
     shortDescription: `${pct(v.hintGainChance)} hint; +${num(v.perHint)} damage per unspent hint held`,
   }),
-  'scholars-tome': v => ({
-    description: `Rapid Level-Up Engine: ${pct(v.xpGainChance)} chance per Set for +1 XP and +2 XP every ${WEAPON_CADENCE.SCHOLAR_XP_EVERY}rd Set${v.extraPicks > 0 ? `, plus +${count(v.extraPicks)} extra level-up choice` : ''}.`,
-    shortDescription: `${pct(v.xpGainChance)} XP + steady study${v.extraPicks > 0 ? ` (+${count(v.extraPicks)} pick choice)` : ''}`,
-  }),
   'fortunes-favor': v => ({
-    description: `Shop & Coin Magnate: ${pct(v.coinGainChance)} chance per Set for +1 coin, +2 coins every 3rd Set, and +${pct(v.coinBonus)} coins from all sources.`,
+    description: `Coin Magnate: ${pct(v.coinGainChance)} chance per Set for +1 coin, +2 coins every 3rd Set, and +${pct(v.coinBonus)} coins from all sources.`,
     shortDescription: `${pct(v.coinGainChance)} coin + +${pct(v.coinBonus)} total coins`,
   }),
   'chrono-shard': v => ({
@@ -302,10 +295,6 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   'fortunes-blessing': v => ({
     description: `Gilded Alchemist: each wave gilds 1 card; matching bonus cards pays +3 extra coins (2× gold) with a ${pct(v.bonusHintChance)} chance for a hint. ${pct(v.coinGainChance)} coin chance; coins have ${pct(v.bridgeChance)} hint chance.`,
     shortDescription: `Wave gold card; 2× gold + ${pct(v.bonusHintChance)} hint; coins: ${pct(v.bridgeChance)} hint`,
-  }),
-  'wisdom-chain': v => ({
-    description: `Dividend Loop: +${WISDOM_COIN_PCT}% coins, ${pct(v.xpGainChance)} XP chance (+2 XP every ${WISDOM_XP_EVERY}th Set), XP has ${pct(v.bridgeChance)} coin chance, and wave openers deal +8 base & prime ×${num2(v.openerMult)} next Set.`,
-    shortDescription: `+${WISDOM_COIN_PCT}% coins, XP→${pct(v.bridgeChance)} coin, wave openers +8 & ×${num2(v.openerMult)}`,
   }),
   'grace-conduit': v => ({
     description: `Defensive Retaliator: +${count(v.graces)} starting ${plural(v.graces, 'grace')}. Every grace save has a ${pct(v.bridgeChance)} chance to fire a laser (${num(4 + v.laserDamage)} damage per card).`,

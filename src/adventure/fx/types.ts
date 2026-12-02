@@ -11,7 +11,7 @@ import type { RunEvent } from '../types';
 
 /** A place on the fight screen the effects can aim at. HUD parts register under these names. */
 export type AnchorName =
-  | 'foe' | 'fighter' | 'hearts' | 'clock' | 'coins' | 'hint' | 'graces' | 'xp' | 'combo' | 'board'
+  | 'foe' | 'fighter' | 'hearts' | 'clock' | 'coins' | 'hint' | 'graces' | 'combo' | 'board'
   | `weapon:${string}` | `passive:${string}` | `evo:${string}` | `slot:${number}`;
 
 /** In the stage's own coordinates (its top-left corner is 0,0) */
@@ -36,7 +36,7 @@ export type BoardFx =
   | 'ring';
 
 /** What flies from where it happened to the part of the HUD it pays into */
-export type OrbKind = 'damage' | 'rainbow' | 'coin' | 'heart' | 'time' | 'hint' | 'grace' | 'xp' | 'dark' | 'spark';
+export type OrbKind = 'damage' | 'rainbow' | 'coin' | 'heart' | 'time' | 'hint' | 'grace' | 'dark' | 'spark';
 
 /** A wash across the whole board */
 export type SweepKind = 'frost' | 'gold' | 'teal' | 'whirl' | 'dark' | 'rainbow' | 'surge';

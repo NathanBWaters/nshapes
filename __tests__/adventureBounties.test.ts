@@ -41,14 +41,14 @@ const ICON_REGISTRY_BLOCK = ICON_SRC.slice(ICON_SRC.indexOf('const ICON_REGISTRY
 const VALID_ICONS = new Set([...ICON_REGISTRY_BLOCK.matchAll(/^\s*'([^']+)':/gm)].map(m => m[1]));
 
 describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
-  it('contains exactly 200 unique bounties (192 weapon-linked [64 × 3] + 8 general) with valid icons & targets', () => {
-    expect(BOUNTIES).toHaveLength(200);
-    expect(BOUNTY_BY_ID.size).toBe(200);
-    expect(WEAPON_BOUNTIES).toHaveLength(192);
+  it('contains exactly 194 unique bounties (186 weapon-linked [62 × 3] + 8 general) with valid icons & targets', () => {
+    expect(BOUNTIES).toHaveLength(194);
+    expect(BOUNTY_BY_ID.size).toBe(194);
+    expect(WEAPON_BOUNTIES).toHaveLength(186);
     expect(GENERAL_BOUNTIES).toHaveLength(8);
-    expect(BOUNTY_EXCLUSIVE_L1).toHaveLength(14);
+    expect(BOUNTY_EXCLUSIVE_L1).toHaveLength(13);
     expect(BOUNTY_EXCLUSIVE_L2).toHaveLength(2);
-    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(16);
+    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(15);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -100,19 +100,19 @@ describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
       expect(bountyForEvolution(b.reward.evolution)?.id).toBe(b.id);
     }
 
-    expect(bountyEvoCount).toBe(191);
-    expect(unlockedEvos.size).toBe(192);
+    expect(bountyEvoCount).toBe(185);
+    expect(unlockedEvos.size).toBe(186);
     for (const evo of WEAPON_EVOLUTIONS) {
       expect(unlockedEvos.has(evo.id)).toBe(true);
     }
   });
 
   it('proves via formal BFS DAG reachability that 64/64 weapons, 192/192 evos & 200/200 bounties are reachable with 0 cycles & 0 deadlocks', () => {
-    // Layer 0: All weapons granted by Campaign star rewards (48) + starter evolution on 1-10
+    // Layer 0: All weapons granted by Campaign star rewards (47) + starter evolution on 1-10
     const campaignWeapons = new Set<string>(
       LEVELS.flatMap(l => starRewards(l).flatMap(r => r.weapons ?? []))
     );
-    expect(campaignWeapons.size).toBe(48);
+    expect(campaignWeapons.size).toBe(47);
 
     // Every Bounty-Exclusive weapon must NOT appear in campaign star rewards
     for (const exId of BOUNTY_EXCLUSIVE_WEAPON_IDS) {
@@ -152,11 +152,11 @@ describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
       expect(wave).toBeLessThanOrEqual(5); // Bounded DAG depth, never infinite
     }
 
-    // 100% reachability: 64/64 weapons, 192/192 evolutions, 200/200 bounties!
-    expect(ownedWeapons.size).toBe(64);
+    // 100% reachability: 62/62 weapons, 186/186 evolutions, 194/194 bounties!
+    expect(ownedWeapons.size).toBe(62);
     for (const id of ALL_ARMORY_WEAPON_IDS) expect(ownedWeapons.has(id)).toBe(true);
-    expect(ownedEvos.size).toBe(192);
-    expect(completed.size).toBe(200);
+    expect(ownedEvos.size).toBe(186);
+    expect(completed.size).toBe(194);
 
     // Strict layered DAG verification: L1 exclusives at layer 1, L2 capstones at layer 2 (0 cycles!)
     for (const wId of BOUNTY_EXCLUSIVE_L1) {

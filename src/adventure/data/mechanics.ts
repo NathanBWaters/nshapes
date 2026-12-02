@@ -488,22 +488,20 @@ export const MECHANICS: Record<string, MechanicDef> = {
     },
     coachMark: { on: 'grace', text: 'Grace save! Heart spared and those 3 cards refreshed.' },
   },
-  xp: {
-    id: 'xp',
+  dam_breaker: {
+    id: 'dam_breaker',
     kind: 'feature',
-    enables: 'xp',
-    title: 'Level Up',
-    tagline: 'Fill the XP bar, then pick new gear mid-fight.',
+    title: 'Surge Mastery',
+    tagline: 'Ride Shading Surges to crack tougher canyon foes.',
     body: [
-      'Matches fill your XP bar. When it fills, the action pauses and you pick 1 of 3 weapons from your Armory.',
-      'Weapons you pick last for this level only. Winning more stars unlocks more weapons for the Armory.',
+      'Busy Beaver brings a sturdy health bar to Ember Canyon — match through Shading Surges for +12 flat damage and ×1.8 per Set.',
+      'Stack your 5-weapon belt, Evolutions, and Tactical Parries, and land 2 Sets during Shading Surges for the third star.',
     ],
     fightTips: [
-      { title: 'Level up', text: 'The blue bar fills as you match. When it is full, the fight pauses and you pick a weapon. Level up three times for the third star.', anchor: 'top' },
+      { title: 'Ride the Surge', text: 'Wait for Shading Surge (+12 & ×1.8) and score 2 Surge Sets to break through Busy Beaver for the third star!', anchor: 'top' },
     ],
-    icon: 'lorc/open-book',
-    demo: { type: 'icons', items: [{ icon: 'lorc/flat-star', label: 'Fill XP' }, { icon: 'lorc/gems', label: 'Pick 1 of 3' }] },
-    coachMark: { on: 'levelup', text: 'Level up! Pick a weapon for this fight.' },
+    icon: 'delapouite/beaver',
+    demo: { type: 'icons', items: [{ icon: 'lorc/spark-spirit', label: 'Shading Surge' }, { icon: 'lorc/flat-star', label: '2 Surge Sets' }] },
   },
   high_stakes: {
     id: 'high_stakes',
@@ -637,19 +635,24 @@ export const MECHANICS: Record<string, MechanicDef> = {
     demo: { type: 'icons', items: [{ icon: 'delapouite/ant', label: 'Wave 1' }, { icon: 'delapouite/ant', label: 'Wave 2' }, { icon: 'delapouite/ant', label: 'Wave 3' }] },
     coachMark: { on: 'wave', text: 'Next wave incoming!' },
   },
-  shop: {
-    id: 'shop',
-    kind: 'feature',
-    enables: 'shop',
-    title: 'Shop',
-    tagline: 'Spend coins between waves.',
+  coin_rush: {
+    id: 'coin_rush',
+    kind: 'rule',
+    title: 'Coin Rush',
+    tagline: 'Three waves, extra coins for Camp.',
     body: [
-      'Between waves, a shop opens. Spend coins on weapons for the rest of this level.',
-      'Or skip it and bank every coin for Camp. Grow stronger now or save for later. It\'s your call.',
-      'This time, shop: buy 2 weapons for the third star.',
+      'The hyena pack hits in three fast waves — beat one and the next leaps straight in, with extra coins on every Set and star for your Camp Workshop.',
+      'Beat all three hyenas with 25+ seconds left on the clock for the third star.',
     ],
-    icon: 'lorc/cash',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cash', label: 'Buy now' }, { icon: 'delapouite/coins-pile', label: 'or bank it' }] },
+    icon: 'delapouite/coins-pile',
+    demo: {
+      type: 'icons',
+      items: [
+        { icon: 'caro-asercion/hyena-head', label: '3 Waves' },
+        { icon: 'delapouite/coins-pile', label: 'Extra coins' },
+        { icon: 'lorc/stopwatch', label: '25s+ left' },
+      ],
+    },
   },
   card_removal: {
     id: 'card_removal',
@@ -982,7 +985,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Skill tree: trigger more and more Echo Sets, or turn every hint into glowing damage.',
     ],
     fightTips: [
-      { title: 'Echo XP', text: 'Echo Sets fill your XP bar too. Level up 3 times for the third star.', anchor: 'top' },
+      { title: 'Beat the tide', text: 'Big Scoop triggers Echo Sets without spending clock time. Knock out Wet Crab with 18 seconds left for the third star.', anchor: 'top' },
     ],
     icon: 'caro-asercion/axolotl',
     demo: { type: 'icons', items: [{ icon: 'lorc/checked-shield', label: '6th Set' }, { icon: 'caro-asercion/axolotl', label: 'Echo Set' }, { icon: 'lorc/light-bulb', label: '8s: a card glows' }] },
@@ -1104,7 +1107,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     title: 'Bounty Board',
     tagline: 'Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!',
     body: [
-      'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 200 Bounties total across the campaign.',
+      'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 194 Bounties total across the campaign.',
       'Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!',
     ],
     icon: 'lorc/trophy',
@@ -1112,7 +1115,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       type: 'icons',
       items: [
         { icon: 'lorc/gems', label: 'Try Weapons' },
-        { icon: 'lorc/trophy', label: '200 Bounties' },
+        { icon: 'lorc/trophy', label: '194 Bounties' },
         { icon: 'lorc/crystal-shine', label: 'Win Evos & Gear' },
       ],
     },

@@ -32,7 +32,7 @@ import { FIGHTERS, STARTING_FIGHTERS } from './data/fighters';
 import { MAP_KEYS, getMapKey, isMapKeyClaimed, isMapKeyReached } from './data/mapKeys';
 import { UPGRADES, getUpgrade, LEGACY_WEAPON_LEVEL_COSTS } from './data/upgrades';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
-import { MAX_WEAPON_LEVEL } from './data/weaponStats';
+import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS } from './data/weaponStats';
 import { LEGACY_WEAPON_RARITY, WEAPONS } from '@/utils/gameDefinitions';
 import { SKILL_NODES, skillTreeOf, CAMPAIGN_STARS } from './data/skillTrees';
 import {
@@ -447,17 +447,26 @@ export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
   const weaponTuning: Record<string, Record<string, number>> = {};
   for (const [old, tuning] of Object.entries(save.weaponTuning ?? {})) {
     const to = resolveLegacyWeapon(old);
-    if (to) weaponTuning[to.id] = { ...(weaponTuning[to.id] ?? {}), ...tuning };
+    if (to) {
+      weaponTuning[to.id] = { ...(weaponTuning[to.id] ?? {}), ...tuning };
+    } else if (tuning && typeof tuning === 'object') {
+      for (const val of Object.values(tuning)) {
+        if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+          const tier = Math.min(MAX_TUNING_TIER, Math.floor(val));
+          refund += TUNING_COSTS.slice(0, tier).reduce((a, b) => a + b, 0);
+        }
+      }
+    }
   }
   return { ...save, coins: save.coins + refund, armory, charms, weaponUpgrades: {}, weaponTuning, legacyWeaponTiers };
 };
 
-/** Map legacy completed bounty IDs to their successor General Bounties without dropping earned weapons. */
+/** Map legacy completed bounty IDs to their successor General Bounties and prune removed bounties. */
 const migrateCompletedBounties = (completed: readonly string[] | undefined): string[] => {
   const out: string[] = [];
   for (const id of completed ?? []) {
     const mapped = LEGACY_BOUNTY_ID_MAP[id] ?? id;
-    if (!out.includes(mapped)) out.push(mapped);
+    if (getBounty(mapped) && !out.includes(mapped)) out.push(mapped);
   }
   return out;
 };

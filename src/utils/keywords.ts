@@ -25,7 +25,7 @@ export const KEYWORDS: Record<string, KeywordDefinition> = {
   match: {
     terms: ['match', 'matching', 'matched'],
     brief: 'Successfully selecting 3 cards that form a valid SET.',
-    detailed: 'When you tap 3 cards that form a valid SET, they are removed from the board and you earn points, coins, and XP. Many weapon effects trigger "on match" - meaning they have a chance to activate each time you successfully match.',
+    detailed: 'When you tap 3 cards that form a valid SET, they are removed from the board and you earn points and coins. Many weapon effects trigger "on match" - meaning they have a chance to activate each time you successfully match.',
   },
 
   health: {
@@ -104,12 +104,6 @@ export const KEYWORDS: Record<string, KeywordDefinition> = {
     terms: ['coin', 'coins', 'money'],
     brief: 'Currency used to buy weapons in the shop.',
     detailed: 'Earn coins from matches (1 per card) and destroyed cards. Spend coins in the weapon shop between rounds. Some weapons increase your coin drop rate.',
-  },
-
-  xp: {
-    terms: ['XP', 'experience'],
-    brief: 'Earn enough to level up and get a free weapon.',
-    detailed: 'Gain XP from matches (1 per card by default). When you level up, you get to choose a free weapon. XP required increases each level. Some weapons boost your XP gain rate.',
   },
 
   time: {

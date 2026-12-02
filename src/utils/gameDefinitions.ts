@@ -7,8 +7,6 @@ export { DEFAULT_EFFECT_CAPS };
 export const DEFAULT_PLAYER_STATS: PlayerStats = {
   level: 0,
   money: STARTING_STATS.money,
-  experience: 0,
-  experienceGainPercent: 100,
   luck: 0,
   scavengingPercent: 0,
   health: STARTING_STATS.health,
@@ -48,7 +46,6 @@ export const DEFAULT_PLAYER_STATS: PlayerStats = {
   graceGainChance: STARTING_STATS.graceGainChance,
   healingChance: STARTING_STATS.healingChance,
   hintGainChance: STARTING_STATS.hintGainChance,
-  xpGainChance: STARTING_STATS.xpGainChance,
   coinGainChance: STARTING_STATS.coinGainChance,
   timeGainChance: STARTING_STATS.timeGainChance,
   timeGainAmount: STARTING_STATS.timeGainAmount,
@@ -310,22 +307,6 @@ export const SHARED_WEAPONS: Weapon[] = [
     perLevel: { hintGainChance: 5 }
   },
 
-  // 12. SCHOLAR'S TOME - XP gain on match
-  {
-    id: 'scholars-tome',
-    name: 'Scholar\'s Tome',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '20% chance to gain +1 XP on match.',
-    shortDescription: 'Gain XP on match',
-    flavorText: 'Ancient wisdom grants bonus experience. Multiple tomes stack their chances - over 100% guarantees rewards with a chance for more.',
-    icon: 'lorc/open-book',
-    specialEffect: 'xpGain',
-    effects: { xpGainChance: 20 },
-    perLevel: { xpGainChance: 10 }
-  },
-
   // 13. FORTUNE'S FAVOR - Coin gain on match
   {
     id: 'fortunes-favor',
@@ -528,24 +509,6 @@ export const SHARED_WEAPONS: Weapon[] = [
     maxCount: 3,
   },
 
-  // Wisdom Chain: On XP gain → coin
-  {
-    id: 'wisdom-chain',
-    name: 'Wisdom Chain',
-    rarity: 'legendary',
-    level: 1,
-    price: 10,
-    description: 'On XP gain: 20% chance to gain +1 coin.',
-    shortDescription: 'XP yields coins',
-    flavorText: 'Knowledge has always been worth its weight in gold.',
-    icon: 'lorc/bookmarklet',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onXPGain', chance: 20, effect: 'gainCoin', amount: 1 },
-    maxCount: 3,
-  },
-
   // Grace Conduit: On grace use → laser
   {
     id: 'grace-conduit',
@@ -712,8 +675,10 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'crystal-orb-rare': { id: 'crystal-orb', tier: 1 },
   'seeker-lens-common': { id: 'seeker-lens', tier: 0 },
   'seeker-lens-rare': { id: 'seeker-lens', tier: 2 },
-  'scholars-tome-common': { id: 'scholars-tome', tier: 0 },
-  'scholars-tome-rare': { id: 'scholars-tome', tier: 2 },
+  'scholars-tome': null,
+  'scholars-tome-common': null,
+  'scholars-tome-rare': null,
+  'wisdom-chain': null,
   'fortunes-favor-common': { id: 'fortunes-favor', tier: 0 },
   'fortunes-favor-rare': { id: 'fortunes-favor', tier: 2 },
   'golden-touch': { id: 'fortunes-favor', tier: 1 },
@@ -749,7 +714,7 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'terra-foundation': { id: 'field-stone', tier: 2 },
   'fortunes-shield': { id: 'second-chance', tier: 3 },
   'clairvoyant-sphere': { id: 'crystal-orb', tier: 3 },
-  'arcane-codex': { id: 'scholars-tome', tier: 1 },
+  'arcane-codex': null,
   'temporal-core': { id: 'chrono-shard', tier: 3 },
   'vital-core': { id: 'life-vessel', tier: 3 },
   'prophets-vision': { id: 'oracle-eye', tier: 1 },
@@ -767,6 +732,7 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
 /** What an old weapon's rarity was, so a refund of its Workshop tiers uses the price it was bought at. */
 export const LEGACY_WEAPON_RARITY: Readonly<Record<string, WeaponRarity>> = {
   'revenge-linker': 'legendary',
+  'scholars-tome': 'common', 'wisdom-chain': 'legendary',
   'inferno-charge': 'epic', 'ember-heart': 'epic', 'lucky-charm': 'epic', 'restoration-aura': 'epic',
   'spectrum-annihilator': 'epic', 'resonance-crystal': 'epic', 'golden-touch': 'epic',
   'connector-legendary': 'legendary',

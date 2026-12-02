@@ -14,7 +14,7 @@ First time only:  Story (3 beats) ─▶ Fight 1-1   (no map, no preview, no les
 Map ─tap foe─▶ Preview (foe, skulls, the lesson: NEW mechanic with its picture,
      ▲                  hazards, ★ goals + rewards, fighter pick, charm slots, Arcana slots)
      │                 ▼
-     │               Fight (one foe, or waves + intermission shop)
+     │               Fight (one foe, or multi-wave gauntlet)
      │                 ▼
      │               Results (stars pop, coins bank, unlocks revealed, damage / min;
      │                 │      Next · Retry · Map · Camp pinned under the screen)
@@ -79,7 +79,7 @@ Show, then say (`coach.ts`). The board lights the cards; the words are one short
 |---|---|---|---|---|---|---|
 | 1 Sunny Meadow | `meadow` | 0 | 8 | 1 | basics, first evolution, Time Bombs (no clock) | `meadow` |
 | 2 Whispering Woods | `woods` | 12 | 9 | 3 | the clock, foe tricks, snares, hints, graces | `woods` |
-| 3 Ember Canyon | `canyon` | 30 | 10 | 4 | Shading Surge, charm slots, waves, shop, XP, Arcana | `canyon` |
+| 3 Ember Canyon | `canyon` | 30 | 10 | 4 | Shading Surge, charm slots, waves, Coin Rush, XP | `canyon` |
 | 4 Frozen Peaks | `peaks` | 56 | 11 | 5 | riding the surge, stacked builds | `peaks` |
 | 5 Starfall Summit | `summit` | 90 | 5 | 0 | the gauntlet: every system at once | `boss` |
 | **Total** | | | **43** | **13** | 56 levels, **168** stars max | |
@@ -105,7 +105,7 @@ Show, then say (`coach.ts`). The board lights the cards; the words are one short
 |---|---|---|
 | 1 | 1-1 The Set (2 traits, no gear) · 1-2 Hearts · 1-3 Number trait · 1-4 Evolutions · 1-5 Skill tree · 1-6 Rainbow Strike · 1-7 Time Bombs · 1-8 **Boss** Iron Shell (armored card) | 1-3F Fox Den (Sly Fox) |
 | 2 | 2-1 The clock · 2-2 Snares · 2-3 Hints · 2-4 Power cards · 2-5 Duds · 2-6 Face-down · 2-7 Graces · 2-8 Escalating Purity · 2-9 **Boss** Trap Weaver (bombs) | 2-4C Corgi's Yard · 2-7B Badger's Sett · 2-8P Ice Floe (Penguin) |
-| 3 | 3-1 Shading Surge · 3-2 Charm slots (Goblin Saboteur) · 3-3 Waves · 3-4 Shop · 3-5 XP level-ups · 3-6 Arcana slots · 3-7 Burrowing · 3-8 Trait shift · 3-9 Time theft · 3-10 **Boss** Charging Boar (inactivity) | 3-3E Ant Hill → 3-3E2 Viper Pit · 3-5P Pelican's Wharf · 3-8E The Deep |
+| 3 | 3-1 Shading Surge · 3-2 Charm slots (Goblin Saboteur) · 3-3 Waves · 3-4 Coin Rush · 3-5 XP level-ups · 3-6 Double or Nothing · 3-7 Burrowing · 3-8 Trait shift · 3-9 Time theft · 3-10 **Boss** Charging Boar (inactivity) | 3-3E Ant Hill → 3-3E2 Viper Pit · 3-5P Axolotl's Lagoon · 3-8E The Deep |
 | 4 | 4-1 Ride the Wave (stack multipliers into the surge) · 4-2 Fast clock · 4-3 Regeneration · 4-4 Glass cannon · 4-5 Punishment · 4-6 Countdown · 4-7 Shuffle · 4-8 Polar Guardian · 4-9 One-Eyed Terror · 4-10 Feral Fangs · 4-11 **Boss** Ancient Dragon | 4-2E Bear Country → 4-2E2 Claw Ridge · 4-5E Sentinel Ruins · 4-7E Hoarder's Den → 4-7E2 Ink Grotto |
 | 5 | 5-1 Kraken (weapons at half) · 5-2 World Eater · 5-3 The Reaper · 5-4 Merciless Porcupine · 5-5 **Final boss** The Hydra (★★★ = a 50+ hit) | — |
 
@@ -425,7 +425,6 @@ Defined in `ChallengeDef` (`types.ts`). Text, progress and checks live in `engin
 | `explosions n` | explosion events (weapon or rule) | 2-5, 4-3 |
 | `purityChain n` | best Escalating Purity climb | 2-8 |
 | `levelUps n` | in-fight level-ups | 3-5, 3-5P |
-| `shopBuys n` | shop purchases | 3-4 |
 | `bigHit n` | one action (a Set and everything it set off) dealing ≥ n | 1-2, 1-5, 3-3, 3-6, 2-7B, 5-5 |
 
 The older kinds remain: `noMistakes`, `fullHearts`, `movesLeft`, `timeLeft`, `rainbows`, `streak`, `noGrace`, `hintsLeft`, and `enemy`, which uses the foe's own defeat condition.
@@ -469,8 +468,7 @@ Every fight is recorded as data in `RunState.log` (`engine/fightLog.ts`), and Re
 ## Money
 
 - **Coins drop** from every matched card and every destroyed card, and from purity steps and coin weapons. Each drop is scaled by the level's `coinMultiplier` and by Lucky Purse and `coinPercent`.
-- **Coins bank even when you lose.** They only drop once Coin Drops is unlocked (1-1 ★).
-- **Mid-run shop** (taught at 3-4): opens between waves. Price is 2× the weapon's base price; a reroll costs 5 + 5 per reroll. Purchases last for that fight.
+- **Coins bank even when you lose.** They only drop once Coin Drops is unlocked (1-8 ★).
 - **Camp spending:**
   - Workshop items and Armory weapon tuning.
   - Every coin spent there is **100% refundable**, one item at a time or all at once.

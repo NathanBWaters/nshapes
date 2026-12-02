@@ -37,7 +37,6 @@ const makeFx = (over: Partial<WeaponEffectResult>): WeaponEffectResult => ({
   bonusGraces: 0,
   bonusHealing: 0,
   bonusHints: 0,
-  bonusExperience: 0,
   bonusCoins: 0,
   boardGrowth: 0,
   notifications: [],
@@ -463,14 +462,9 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     expect(getArmoryWeapon('oracle-eye')!.effects.autoHintInterval).toBe(4000);
   });
 
-  it("Fortune's Blessing gilds a wave card and strikes on bonus cards; Wisdom Chain boosts coins and grants 5th-Set XP", () => {
-    let fb = held(['fortunes-blessing'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+  it("Fortune's Blessing gilds a wave card and boosts bonus-card coins", () => {
+    const fb = held(['fortunes-blessing'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
     expect(fb.board.some(c => (c.bonusMoney ?? 0) > 0)).toBe(true);
-
-    let wc = held(['wisdom-chain'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
-    expect(wc.coinBonusPercent).toBeGreaterThanOrEqual(15);
-    for (let i = 0; i < 5; i++) wc = matchAt(wc, [0, 1, 2], SAME_NUMBER);
-    expect(eventsOf(wc, 'rule').some(e => e.text === 'Insight!')).toBe(true);
   });
 
   it('Piñata guarantees 1 piñata at wave start, Greedy Chest starts at +6 and grows +5/Set, and Soul Harvest / Seeker Lens copy is accurate', () => {

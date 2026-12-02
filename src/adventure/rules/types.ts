@@ -77,7 +77,7 @@ export type SynergyFilterGroupId =
 /** Weapon effects the board can produce. Rules can listen for them or cause them. */
 export type WeaponTriggerKind =
   | 'explosion' | 'laser' | 'fire' | 'ricochet' | 'echo'
-  | 'heal' | 'coin' | 'time' | 'hint' | 'grace' | 'xp' | 'growth';
+  | 'heal' | 'coin' | 'time' | 'hint' | 'grace' | 'growth';
 
 /** Payouts of the trick weapons (engine/gear.ts) that rules can react to. */
 export type TrickKind =
@@ -161,7 +161,6 @@ export type FightScalingKey =
   | 'linkDamageMult'
   | 'maxHints'
   | 'hintBridgeChance'
-  | 'tomeDamage'
   | 'cascadeEchoDamage'
   | 'setBaseDamage';
 
@@ -460,7 +459,6 @@ export type Effect =
   | { do: 'time'; seconds: number; noRiftRetrigger?: boolean }
   | { do: 'hint'; amount: number }
   | { do: 'grace'; amount: number }
-  | { do: 'xp'; amount: number; per?: Scale }
   /** Add cards to the board (capped at MAX_BOARD = 21) */
   | { do: 'growBoard'; count: number }
   /** Shrink the board down to MIN_BOARD = 6 (2×3); optional `damagePerPruned` deals burst per removed card */
@@ -693,7 +691,6 @@ export interface Modifiers {
   startingGraces?: number;
   startingSeconds?: number;
   coinPercent?: number;
-  pickOptions?: number;
   /** Mistakes cost no heart while this many remain (per fight) */
   freeMistakes?: number;
   /** Traps: matching the trapped card itself does no harm */

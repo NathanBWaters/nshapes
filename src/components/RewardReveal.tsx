@@ -120,14 +120,6 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
     });
   }
 
-  if (reward.experience && reward.experience > 0) {
-    rewardItems.push({
-      icon: '+',
-      value: `${reward.experience}XP`,
-      color: isSpecialEffect ? '#FFFFFF' : COLORS.impactOrange,
-    });
-  }
-
   if (reward.healing && reward.healing > 0) {
     rewardItems.push({
       icon: '+',

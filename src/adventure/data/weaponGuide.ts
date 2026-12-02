@@ -104,15 +104,13 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'grace-conduit': { kind: 'reaction', tip: 'Defensive Retaliator: turns near-miss grace saves into high-chance row or column laser counter-punches.' },
   'chaos-conduit': { kind: 'luck', tip: 'Blast-to-Grace Bridge: explosions mint new graces, and spending a grace detonates a 2×2 blast right back.' },
 
-  // ── Hints, coins & XP ─────────────────────────────────────────────────────
+  // ── Hints & coins ─────────────────────────────────────────────────────────
   'seeker-lens': { kind: 'luck', tip: 'Hint Hoarder: hoard your unspent hints! Every hint you keep in reserve adds flat Set damage before multipliers.', events: ['hint'] },
   'crystal-orb': { kind: 'always', tip: 'Active Hint Bank: fills extra hint slots at fight start, and tapping a hint freezes both the clock and foe for tactical breathing room.' },
   'oracle-eye': { kind: 'hunt', tip: 'Idle Radar: points out a card after 4 quiet seconds and refunds clock time whenever you finish a hinted Set.' },
   'mystic-sight': { kind: 'rhythm', tip: '2-Card Precision Sniper: auto-hints reveal 2 cards at once, hinted Sets snipe for big base damage, and every 3rd hinted Set primes a ×1.25 next Set.' },
-  'fortunes-favor': { kind: 'luck', tip: 'Shop & Coin Magnate: boosts every coin source and drops steady windfalls for intermission shops and Camp upgrades.', events: ['coins'] },
+  'fortunes-favor': { kind: 'luck', tip: 'Coin Magnate: boosts every coin source and drops steady windfalls for Camp Workshop upgrades and Summit shops.', events: ['coins'] },
   'fortunes-blessing': { kind: 'hunt', tip: 'Gilded Alchemist: gilds a card each wave, doubles gold-card coin payouts, and turns bonus cards and coins into fresh hints.' },
-  'scholars-tome': { kind: 'luck', tip: 'Rapid Level-Up Engine: accelerates XP gains and unlocks an extra pick choice at Lv 3+ so you draft your mid-fight build faster.' },
-  'wisdom-chain': { kind: 'rhythm', tip: 'Dividend Loop: boosts coins, surges XP every 5th Set, turns XP into coins, and charges every wave opener with a Set multiplier.' },
 
   // ── Time & evolutions ─────────────────────────────────────────────────────
   'chrono-shard': { kind: 'always', tip: 'Adds extra seconds on the clock and slows time down right from the start. Does nothing on levels that count moves instead.' },

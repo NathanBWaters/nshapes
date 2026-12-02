@@ -268,7 +268,7 @@ export interface OfferBadge {
 
 /**
  * Shared weapon offer / pick / shop / forge row used across Adventure Mode's
- * in-fight Level-Up & Intermission Shop AND Starfall Spire's Drafts, Shops,
+ * in-fight Level-Up picks AND Starfall Spire's Drafts, Shops,
  * Campfire Forging, Vaults, and Events.
  */
 export const WeaponOfferRow: React.FC<{

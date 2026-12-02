@@ -114,9 +114,6 @@ export class FightRecorder {
   private actions: RecordedAction[] = [];
   private offeredIds: string[] = [];
   private pickedIds: string[] = [];
-  private boughtIds: string[] = [];
-  private rerollCount = 0;
-  private shopSlateRecorded = false;
 
   constructor(seed: number) {
     this.seed = seed;
@@ -125,7 +122,7 @@ export class FightRecorder {
   /** Call with the state the action is applied to (for the fight clock). */
   record(
     action: RunAction,
-    before: Pick<RunState, 'elapsedMs' | 'board' | 'deck'> & Partial<Pick<RunState, 'pickOptions' | 'shopOptions'>>
+    before: Pick<RunState, 'elapsedMs' | 'board' | 'deck'>
   ) {
     if (action.type === 'CLEAR_EVENTS') return;
     if (action.type === 'TICK') {
@@ -133,31 +130,6 @@ export class FightRecorder {
       if (last && 'type' in last && last.ms === action.ms) last.n += 1;
       else this.actions.push({ type: 'TICK', ms: action.ms, n: 1 });
       return;
-    }
-
-    if (action.type === 'PICK') {
-      if (before.pickOptions?.length) {
-        for (const w of before.pickOptions) this.offeredIds.push(w.id);
-      }
-      if (action.weaponId) this.pickedIds.push(action.weaponId);
-    } else if (action.type === 'BUY') {
-      if (!this.shopSlateRecorded && before.shopOptions?.length) {
-        for (const w of before.shopOptions) this.offeredIds.push(w.id);
-        this.shopSlateRecorded = true;
-      }
-      const chosen = before.shopOptions?.[action.index];
-      if (chosen?.id) this.boughtIds.push(chosen.id);
-    } else if (action.type === 'REROLL') {
-      if (!this.shopSlateRecorded && before.shopOptions?.length) {
-        for (const w of before.shopOptions) this.offeredIds.push(w.id);
-      }
-      this.shopSlateRecorded = false;
-      this.rerollCount += 1;
-    } else if (action.type === 'NEXT_WAVE') {
-      if (!this.shopSlateRecorded && before.shopOptions?.length) {
-        for (const w of before.shopOptions) this.offeredIds.push(w.id);
-      }
-      this.shopSlateRecorded = false;
     }
 
     this.actions.push({ at: before.elapsedMs, a: squeeze(action, before, placesOf(before)) as Record<string, unknown> });
@@ -171,8 +143,8 @@ export class FightRecorder {
     return {
       offered: [...this.offeredIds],
       picked: [...this.pickedIds],
-      bought: [...this.boughtIds],
-      rerolls: this.rerollCount,
+      bought: [],
+      rerolls: 0,
     };
   }
 

@@ -128,7 +128,6 @@ export interface CardReward {
   cardId: string;
   points?: number;
   money?: number;
-  experience?: number;
   healing?: number;
   hint?: number;
   lootBox?: boolean;
@@ -153,7 +152,6 @@ export type BridgeTriggerType =
   | 'onDestruction'    // When any card is destroyed (fire, laser, explosion)
   | 'onEcho'           // When echo triggers
   | 'onCoinGain'       // When coins are gained
-  | 'onXPGain'         // When XP is gained
   | 'onGraceUse'       // When grace prevents health loss
   | 'onHintUse'        // When hint is used
   | 'onHealthLoss';    // When player loses health
@@ -186,7 +184,7 @@ export interface Weapon {
   flavorText?: string; // Longer fun description for weapon guide
   price: number;
   effects: Partial<PlayerStats>;
-  specialEffect?: 'explosive' | 'autoHint' | 'enhancedHint' | 'boardGrowth' | 'fire' | 'graceGain' | 'healing' | 'hintGain' | 'xpGain' | 'coinGain' | 'timeGain' | 'laser' | 'ricochet' | 'echo' | 'chainReaction' | 'bridge' | 'challengeLegendary' | 'connector' | 'revengeLinker' | 'webWeaver' | 'echoChamber' | 'sympatheticFlames' | 'neuralNetwork';
+  specialEffect?: 'explosive' | 'autoHint' | 'enhancedHint' | 'boardGrowth' | 'fire' | 'graceGain' | 'healing' | 'hintGain' | 'coinGain' | 'timeGain' | 'laser' | 'ricochet' | 'echo' | 'chainReaction' | 'bridge' | 'challengeLegendary' | 'connector' | 'revengeLinker' | 'webWeaver' | 'echoChamber' | 'sympatheticFlames' | 'neuralNetwork';
   /**
    * Flat gain per level above 1 for each number in `effects` (Adventure: levels
    * are found as star and bounty rewards). `bridgeChance` raises
@@ -210,8 +208,6 @@ export interface Character {
 export interface PlayerStats {
   level: number;
   money: number;
-  experience: number; // Total accumulated experience points
-  experienceGainPercent: number;
   luck: number;
   scavengingPercent: number;
   health: number;
@@ -252,7 +248,6 @@ export interface PlayerStats {
   graceGainChance: number;      // % to gain grace on match
   healingChance: number;        // % to heal on match
   hintGainChance: number;       // % to gain hint on match
-  xpGainChance: number;         // % to gain +1 XP on match
   coinGainChance: number;       // % to gain +1 coin on match
   timeGainChance: number;       // % to gain time on match
   timeGainAmount: number;       // seconds gained when timeGain triggers

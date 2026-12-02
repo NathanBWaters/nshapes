@@ -120,7 +120,7 @@ export const setGrowthEnabled = (on: boolean) => {
 /** Tell every held weapon that something happened. */
 export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
   if (!enabled) return;
-  if (d.status !== 'playing' && d.status !== 'pick' && d.status !== 'intermission') return;
+  if (d.status !== 'playing' && d.status !== 'intermission') return;
 
   // Per-weapon in-fight growth tracks (data/weaponGrowth.ts)
   const seen = new Set<string>();

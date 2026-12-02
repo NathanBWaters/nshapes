@@ -49,8 +49,8 @@ const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T })
   return { ...res.run, rngState: rng.state };
 };
 
-/** Pure mid-fight XP items are excluded from Summit offers (progression lives on the Summit map). */
-export const SPIRE_EXCLUDED_WEAPONS: ReadonlySet<string> = new Set(['scholars-tome', 'wisdom-chain']);
+/** Reserved set of Armory weapon IDs excluded from Summit draft/shop offers (currently empty). */
+export const SPIRE_EXCLUDED_WEAPONS: ReadonlySet<string> = new Set();
 const ENGINE_ROLES: ReadonlySet<string> = new Set(['damage', 'tricks', 'gambles', 'chains']);
 
 const recordSeenEnemy = (seenEnemies: readonly string[] | undefined, name?: string | null): string[] => {

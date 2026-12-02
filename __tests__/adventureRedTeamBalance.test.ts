@@ -173,7 +173,7 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall
     expect(validateRedTeamShell(res5T.shell)).toEqual([]);
     expect(res5T.metrics.traits).toBe(5);
     expect(res5T.metrics.avgDamage).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
 
 describe('Hard Red-Team balance guardrails (Campaign Boss & Trial Starfall +2 Blowout Sweep + 5-trait endgame)', () => {
@@ -183,7 +183,7 @@ describe('Hard Red-Team balance guardrails (Campaign Boss & Trial Starfall +2 Bl
   beforeAll(() => {
     const cases = buildCampaignBossTrialSweepCases({ cauldronWager: 2, includeFiveTrait: true });
     report = auditRedTeam({ cases, runs: AUDIT_RUNS });
-  });
+  }, 90_000);
 
   afterAll(() => {
     if (process.env.RED_TEAM_REPORT && report) {

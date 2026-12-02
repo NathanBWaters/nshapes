@@ -138,8 +138,8 @@ describe('BountyBoard (200 Weapon-Linked Progression Web UI)', () => {
     jest.clearAllMocks();
   });
 
-  it('renders all 6 filter tabs with exact counts, total progress out of 200, and pinned Hero Rail on Open', () => {
-    expect(BOUNTIES).toHaveLength(200);
+  it('renders all 6 filter tabs with exact counts, total progress out of 194, and pinned Hero Rail on Open', () => {
+    expect(BOUNTIES).toHaveLength(194);
     const save = makeRichSave();
     const openCount = BOUNTIES.filter(
       b => !save.completedBounties.includes(b.id) && isBountyWeaponOwned(save, b)

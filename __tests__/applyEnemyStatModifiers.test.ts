@@ -21,8 +21,6 @@ const createMockEnemyWithModifiers = (modifiers: Partial<EnemyStatModifiers>): E
 const createBaseStats = (overrides: Partial<PlayerStats> = {}): PlayerStats => ({
   level: 1,
   money: 0,
-  experience: 0,
-  experienceGainPercent: 0,
   luck: 0,
   scavengingPercent: 0,
   health: 3,
@@ -60,7 +58,6 @@ const createBaseStats = (overrides: Partial<PlayerStats> = {}): PlayerStats => (
   graceGainChance: 0,
   healingChance: 0,
   hintGainChance: 0,
-  xpGainChance: 0,
   coinGainChance: 0,
   timeGainChance: 0,
   timeGainAmount: 0,

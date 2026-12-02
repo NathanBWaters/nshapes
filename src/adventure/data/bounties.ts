@@ -24,7 +24,7 @@ import type {
 import type { TrickKind } from '../rules/types';
 import { LEVELS } from './levels';
 
-/** 14 Layer-1 Bounty-Exclusive Armory weapons unlocked by Layer-0 Campaign weapons. */
+/** 13 Layer-1 Bounty-Exclusive Armory weapons unlocked by Layer-0 Campaign weapons. */
 export const BOUNTY_EXCLUSIVE_L1: readonly string[] = [
   "chaos-conduit",
   "soul-harvest",
@@ -38,8 +38,7 @@ export const BOUNTY_EXCLUSIVE_L1: readonly string[] = [
   "web-weaver",
   "temporal-rift",
   "echo-chamber",
-  "fortunes-blessing",
-  "wisdom-chain"
+  "fortunes-blessing"
 ];
 
 /** 2 Layer-2 Bounty-Exclusive Capstone Armory weapons unlocked by Layer-1 exclusive weapons. */
@@ -316,16 +315,10 @@ const RAW_BOUNTIES: readonly RawBounty[] = [
   { id: "bounty_mystic_sight_3", category: "weapon_mastery", requiresWeapon: "mystic-sight", tier: 3, name: "Astral Oracle", description: "Deal 70+ damage in one Set turn with Mystic Sight equipped.", icon: "lorc/magic-portal", scope: "single_fight", metric: "maxSingleHit", target: 70, reward: { coins: 235, evolution: "crystal-orb:astral-archive" } },
   { id: "bounty_fortunes_favor_1", category: "weapon_intro", requiresWeapon: "fortunes-favor", tier: 1, name: "Pocket Change", description: "Collect 40 fight coins across runs with Fortune’s Favor.", icon: "lorc/crown-coin", scope: "cumulative", metric: "synergy_coins", target: 40, reward: { coins: 100, evolution: "fortunes-favor:golden-touch" } },
   { id: "bounty_fortunes_favor_2", category: "weapon_feat", requiresWeapon: "fortunes-favor", tier: 2, name: "Coin Baron", description: "Collect 26+ coins in a single fight with Fortune’s Favor.", icon: "willdabeast/gold-bar", scope: "single_fight", metric: "synergy_coins", target: 26, reward: { coins: 160, weapons: ["fortunes-blessing"], evolution: "fortunes-blessing:treasure-map" } },
-  { id: "bounty_fortunes_favor_3", category: "weapon_mastery", requiresWeapon: "fortunes-favor", tier: 3, name: "Gilded Scholar", description: "Match 6+ Gold cards in a single fight with Fortune’s Favor.", icon: "lorc/gold-scarab", scope: "single_fight", metric: "goldCards", target: 6, reward: { coins: 225, evolution: "scholars-tome:forbidden-thesis" } },
+  { id: "bounty_fortunes_favor_3", category: "weapon_mastery", requiresWeapon: "fortunes-favor", tier: 3, name: "Midas Cascade", description: "Match 6+ Gold cards in a single fight with Fortune’s Favor.", icon: "lorc/gold-scarab", scope: "single_fight", metric: "goldCards", target: 6, reward: { coins: 225, evolution: "fortunes-favor:midas-cascade" } },
   { id: "bounty_fortunes_blessing_1", category: "weapon_intro", requiresWeapon: "fortunes-blessing", tier: 1, name: "Alchemist’s Purse", description: "Match 6 Gold cards across fights with Fortune’s Blessing.", icon: "delapouite/two-coins", scope: "cumulative", metric: "goldCards", target: 6, reward: { coins: 110, evolution: "fortunes-blessing:gilded-oracle" } },
   { id: "bounty_fortunes_blessing_2", category: "weapon_feat", requiresWeapon: "fortunes-blessing", tier: 2, name: "Detonator’s Mint", description: "Collect 30+ coins in a single fight with Fortune’s Blessing.", icon: "lorc/treasure-map", scope: "single_fight", metric: "synergy_coins", target: 30, reward: { coins: 170, evolution: "rust:old-powder" } },
-  { id: "bounty_fortunes_blessing_3", category: "weapon_mastery", requiresWeapon: "fortunes-blessing", tier: 3, name: "Sovereign Insight", description: "Gain or use 7+ Hints in a single fight with Fortune’s Blessing.", icon: "lorc/gems", scope: "single_fight", metric: "synergy_hints", target: 7, reward: { coins: 235, evolution: "wisdom-chain:golden-syllabus" } },
-  { id: "bounty_scholars_tome_1", category: "weapon_intro", requiresWeapon: "scholars-tome", tier: 1, name: "Quick Study", description: "Earn 25 XP across fights with Scholar’s Tome equipped.", icon: "lorc/open-book", scope: "cumulative", metric: "xpGained", target: 25, reward: { coins: 100, evolution: "scholars-tome:speed-reading" } },
-  { id: "bounty_scholars_tome_2", category: "weapon_feat", requiresWeapon: "scholars-tome", tier: 2, name: "Honor Roll", description: "Level up 3+ times in a single fight with Scholar’s Tome.", icon: "lorc/book-cover", scope: "single_fight", metric: "levelUps", target: 3, reward: { coins: 160, weapons: ["wisdom-chain"], evolution: "wisdom-chain:deans-list" } },
-  { id: "bounty_scholars_tome_3", category: "weapon_mastery", requiresWeapon: "scholars-tome", tier: 3, name: "Golden Dissertation", description: "Earn 24+ XP in a single fight with Scholar’s Tome equipped.", icon: "lorc/burning-book", scope: "single_fight", metric: "xpGained", target: 24, reward: { coins: 220, evolution: "fortunes-favor:midas-cascade" } },
-  { id: "bounty_wisdom_chain_1", category: "weapon_intro", requiresWeapon: "wisdom-chain", tier: 1, name: "First Dividend", description: "Earn 25 XP across fights with Wisdom Chain equipped.", icon: "lorc/bookmarklet", scope: "cumulative", metric: "xpGained", target: 25, reward: { coins: 110, evolution: "wisdom-chain:compound-dividend" } },
-  { id: "bounty_wisdom_chain_2", category: "weapon_feat", requiresWeapon: "wisdom-chain", tier: 2, name: "Compound Wisdom", description: "Collect 28+ coins in a single fight with Wisdom Chain equipped.", icon: "delapouite/graduate-cap", scope: "single_fight", metric: "synergy_coins", target: 28, reward: { coins: 170, evolution: "scholars-tome:lecture-hall" } },
-  { id: "bounty_wisdom_chain_3", category: "weapon_mastery", requiresWeapon: "wisdom-chain", tier: 3, name: "Mint Laureate", description: "Level up 4+ times in a single fight with Wisdom Chain.", icon: "delapouite/book-pile", scope: "single_fight", metric: "levelUps", target: 4, reward: { coins: 235, evolution: "fortunes-blessing:sovereign-mint" } },
+  { id: "bounty_fortunes_blessing_3", category: "weapon_mastery", requiresWeapon: "fortunes-blessing", tier: 3, name: "Sovereign Mint", description: "Gain or use 7+ Hints in a single fight with Fortune’s Blessing.", icon: "lorc/gems", scope: "single_fight", metric: "synergy_hints", target: 7, reward: { coins: 235, evolution: "fortunes-blessing:sovereign-mint" } },
   { id: "bounty_chrono_shard_1", category: "weapon_intro", requiresWeapon: "chrono-shard", tier: 1, name: "Borrowed Time", description: "Land 10 quick Sets across fights with Chrono Shard.", icon: "lorc/hourglass", scope: "cumulative", metric: "quickSets", target: 10, reward: { coins: 95, evolution: "chrono-shard:tempo-lock" } },
   { id: "bounty_chrono_shard_2", category: "weapon_feat", requiresWeapon: "chrono-shard", tier: 2, name: "Steam Tempo", description: "Reach a 5× Speed Combo in a single fight with Chrono Shard.", icon: "delapouite/metronome", scope: "single_fight", metric: "maxCombo", target: 5, reward: { coins: 155, evolution: "ice-block:cryo-prism" } },
   { id: "bounty_chrono_shard_3", category: "weapon_mastery", requiresWeapon: "chrono-shard", tier: 3, name: "Timeless Duel", description: "Score 18+ Sets in a single timed fight with Chrono Shard.", icon: "lorc/sands-of-time", scope: "single_fight", metric: "sets", target: 18, reward: { coins: 215, evolution: "time-drop:second-spring" } },

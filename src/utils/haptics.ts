@@ -48,12 +48,35 @@ export const __setHapticsModuleForTests = (mod: HapticsModuleLike | null): void 
 
 export type HapticType = 'light' | 'medium' | 'heavy' | 'success' | 'error' | 'warning';
 
+const safePlatformOs = (): string | undefined => {
+  try {
+    return Platform?.OS;
+  } catch {
+    return undefined;
+  }
+};
+
+const scheduleFollowUpSuccessHaptic = (haptics: HapticsModuleLike, delayMs: number): void => {
+  const timer = setTimeout(() => {
+    if (!HapticsStorage.get()) return;
+    try {
+      void haptics.notificationAsync(haptics.NotificationFeedbackType.Success);
+    } catch {
+      // Silently fail if haptics unavailable
+    }
+  }, delayMs);
+  if (typeof timer === 'object' && timer !== null && 'unref' in timer && typeof (timer as { unref?: () => void }).unref === 'function') {
+    (timer as { unref: () => void }).unref();
+  }
+};
+
 /**
  * Trigger haptic feedback on supported native devices when HapticsStorage is enabled.
  * No-op on web, when disabled in settings, or on devices without haptic support.
  */
 export const triggerHaptic = async (type: HapticType = 'light'): Promise<void> => {
-  if (!Platform || Platform.OS === 'web' || !HapticsStorage.get()) {
+  const os = safePlatformOs();
+  if (!os || os === 'web' || !HapticsStorage.get()) {
     return;
   }
   const Haptics = getHaptics();
@@ -135,10 +158,10 @@ export const triggerHurtHaptic = (): Promise<void> => triggerHaptic('error');
  */
 export const triggerKoHaptic = async (isBoss = false): Promise<void> => {
   await triggerHaptic('heavy');
-  if (isBoss && Platform?.OS !== 'web' && HapticsStorage.get() && getHaptics()) {
-    setTimeout(() => {
-      void triggerHaptic('success');
-    }, 95);
+  const os = safePlatformOs();
+  const haptics = getHaptics();
+  if (isBoss && os && os !== 'web' && HapticsStorage.get() && haptics) {
+    scheduleFollowUpSuccessHaptic(haptics, 95);
   }
 };
 
@@ -150,10 +173,10 @@ export const triggerKoHaptic = async (isBoss = false): Promise<void> => {
 export const triggerStarStampHaptic = async (starIndex: number): Promise<void> => {
   if (starIndex >= 2) {
     await triggerHaptic('heavy');
-    if (Platform?.OS !== 'web' && HapticsStorage.get() && getHaptics()) {
-      setTimeout(() => {
-        void triggerHaptic('success');
-      }, 70);
+    const os = safePlatformOs();
+    const haptics = getHaptics();
+    if (os && os !== 'web' && HapticsStorage.get() && haptics) {
+      scheduleFollowUpSuccessHaptic(haptics, 70);
     }
     return;
   }

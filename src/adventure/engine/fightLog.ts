@@ -7,7 +7,7 @@ import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, PassiveId
 import { PASSIVES } from '../data/passives';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import type { RunAction } from './run';
-import { xpForLevel, type Draft } from './fight';
+import type { Draft } from './fight';
 import { activeWeaponEvolutions, getSkillNode, getWeaponEvolution } from './sources';
 import { isCardWanted, type BountyState } from './cardPredicates';
 
@@ -77,13 +77,6 @@ const sourceName = (d: RunState, key: string): string => {
   return base;
 };
 
-/** XP earned so far this fight (level-ups spend `xp`, so count the levels too). */
-const totalXp = (s: RunState): number => {
-  let sum = s.xp;
-  for (let l = 0; l < s.xpLevel; l++) sum += xpForLevel(l);
-  return sum;
-};
-
 /** Rule key → "weapon:<id>" | "node:<id>" | "evo:<evoId>", for looking the source up after the fight. */
 const sourceRef = (d: RunState, key: string): string => {
   const base = key.split('#')[0];
@@ -101,8 +94,6 @@ const KIND: Partial<Record<RunAction['type'], FightLogKind>> = {
   MATCH: 'set',
   INVALID: 'mistake',
   USE_HINT: 'hint',
-  PICK: 'pick',
-  BUY: 'buy',
   NEXT_WAVE: 'wave',
 };
 
@@ -114,7 +105,7 @@ const activeEvoIds = (s: RunState): string[] =>
 /** The fight's opening (start-of-fight rules, the first foe's setup) as entry 0. */
 export const recordFightStart = (d: Draft) => {
   d.log = [{
-    t: 0, wave: 0, kind: 'wave', damage: d.totalDamage, setDamage: 0, coins: d.coins, xp: totalXp(d),
+    t: 0, wave: 0, kind: 'wave', damage: d.totalDamage, setDamage: 0, coins: d.coins,
     hearts: d.hearts, heartsDelta: 0, foeHp: d.foeHp, foeMaxHp: d.foeMaxHp,
     boardSize: d.board.length,
     ...(d.frozenMs > 0 ? { frozenMs: Math.round(d.frozenMs) } : {}),
@@ -129,7 +120,6 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
   const delta = {
     damage: d.totalDamage - prev.totalDamage,
     coins: d.coins - prev.coins,
-    xp: totalXp(d) - totalXp(prev),
     heartsDelta: (d.hearts ?? 0) - (prev.hearts ?? 0),
   };
   const after = { hearts: d.hearts, foeHp: d.foeHp, foeMaxHp: d.foeMaxHp };
@@ -138,11 +128,6 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
 
   const kind = KIND[action.type];
   if (kind) {
-    if (action.type === 'PICK' && !action.weaponId) return;
-    const label =
-      action.type === 'PICK' ? prev.pickOptions.find(w => w.id === action.weaponId)?.name
-      : action.type === 'BUY' ? prev.shopOptions[action.index]?.name
-      : undefined;
     const cards = action.type === 'MATCH' || action.type === 'INVALID' ? action.cards.slice(0, 3).map(c => logCard(c, prev.gear.bounty)) : undefined;
     const activeEvos = kind === 'set' ? activeEvoIds(d) : [];
     const entry: FightLogEntry = {
@@ -150,7 +135,6 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
       setDamage: setMath?.hit ?? 0,
       ...(cards ? { cards } : {}),
       ...(setMath ? { set: setMath } : {}),
-      ...(label ? { label } : {}),
       ...(kind === 'wave' || kind === 'set' ? { boardSize: d.board.length } : {}),
       ...(kind === 'set' && prev.frozenMs > 0 ? { wasFrozen: true } : {}),
       ...(d.frozenMs > 0 ? { frozenMs: Math.round(d.frozenMs) } : {}),
@@ -178,7 +162,6 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
         : {}),
       damage: last.damage + delta.damage,
       coins: last.coins + delta.coins,
-      xp: last.xp + delta.xp,
       heartsDelta: last.heartsDelta + delta.heartsDelta,
       lines: [...last.lines, ...lines],
     };

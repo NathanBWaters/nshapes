@@ -225,7 +225,7 @@ const explainRef = (
   return { name: '', text: '', kind: '' };
 };
 
-type ChipKind = 'damage' | 'set' | 'triggered' | 'coins' | 'xp' | 'hearts' | 'foeHp';
+type ChipKind = 'damage' | 'set' | 'triggered' | 'coins' | 'hearts' | 'foeHp';
 
 const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvolutionsUnlocked = false, visible, onClose }) => {
   const insets = useSafeAreaInsets();
@@ -468,8 +468,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
         return <Text style={st.explainText}>Extra damage from weapons, skills, or evolutions that fired right after you matched this Set.</Text>;
       case 'coins':
         return <Text style={st.explainText}>Coins banked on this move from matching cards, Gold cards (+¢), or weapon effects.</Text>;
-      case 'xp':
-        return <Text style={st.explainText}>Experience earned on this move toward your next in-fight level-up weapon pick.</Text>;
       case 'hearts':
         return <Text style={st.explainText}>{entry.heartsDelta > 0 ? `Healed ${entry.heartsDelta} heart${entry.heartsDelta === 1 ? '' : 's'} on this move.` : `Lost ${Math.abs(entry.heartsDelta)} heart${entry.heartsDelta === -1 ? '' : 's'} on this move.`}</Text>;
       case 'foeHp':
@@ -937,14 +935,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                     value={`${entry.coins > 0 ? '+' : ''}${entry.coins}¢`}
                     active={openChip === 'coins'}
                     onPress={() => { sfx('click'); setOpenChip(openChip === 'coins' ? null : 'coins'); }}
-                  />
-                )}
-                {entry.xp > 0 && (
-                  <Chip
-                    label="XP"
-                    value={`+${Math.round(entry.xp * 10) / 10}`}
-                    active={openChip === 'xp'}
-                    onPress={() => { sfx('click'); setOpenChip(openChip === 'xp' ? null : 'xp'); }}
                   />
                 )}
                 {entry.heartsDelta !== 0 && (

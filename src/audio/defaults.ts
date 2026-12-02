@@ -397,15 +397,13 @@ const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   'fortune-token': ['musicbox', 6, '7...4...9...7...', 'A lucky charm on a music box.'],
   'grace-conduit': ['harp', 5, '7.4.2.0.........', 'A harp falling like a held breath let go.'],
   'chaos-conduit': ['steel', 4, '0..2..4..9..7...', 'Steel drums stumbling into a blast.'],
-  // Hints, coins & XP
+  // Hints & coins
   'seeker-lens': ['pluck', 4, '0...4...0...7...', 'A plucked question: is it here? Or here?'],
   'crystal-orb': ['glass', 5, '4-----------7---', 'A crystal bowl ringing.'],
   'oracle-eye': ['flute', 4, '0-----2-----4---', 'A patient flute: wait, and it tells you.'],
   'mystic-sight': ['celesta', 4, '0.4.9.....0.4.9.', 'Three notes, the third one the surprise.'],
   'fortunes-favor': ['glock', 6, '4.7.4.7.........', 'Two coins clinking.'],
   'fortunes-blessing': ['bell', 6, '0...2...4...7...', 'Bells counting out a small fortune.'],
-  'scholars-tome': ['organ', 4, '0-2-4-2-0-2-4-7-', 'A patient study in thirds.'],
-  'wisdom-chain': ['marimba', 5, '0.2.0.4.0.7.0.9.', 'Each answer reaches one step further.'],
   // Time & evolutions
   'chrono-shard': ['bell', 4, '0-------........', 'A clock tower and the tick-tock under it.', { beat: 'x...o...x...o...', drum: 'woodblock', drum2: 'woodblockLo' }],
   'time-drop': ['toy', 4, '7.....4.....7...', 'Drops of time landing in a tin cup.', { beat: '..x...x...x...x.', drum: 'woodblockLo' }],
@@ -436,7 +434,7 @@ const WEAPON_CALIBRATED_GAINS: Record<string, number> = {
   'life-vessel': 1.65, 'life-link': 1.11, 'soul-harvest': 0.74, 'revenge-linker': 1.49,
   'second-chance': 1.3, 'fortune-token': 1.48, 'grace-conduit': 1.24, 'chaos-conduit': 1.44,
   'seeker-lens': 1.65, 'crystal-orb': 1.14, 'oracle-eye': 0.68, 'mystic-sight': 1.64,
-  'fortunes-favor': 1.15, 'fortunes-blessing': 1.26, 'scholars-tome': 0.84, 'wisdom-chain': 0.99,
+  'fortunes-favor': 1.15, 'fortunes-blessing': 1.26,
   'chrono-shard': 1.0, 'time-drop': 1.11, 'temporal-rift': 1.63, 'catalyst-prism': 1.22,
   'encore-mask': 1.47, 'echo-stone': 1.65, 'chain-reaction': 1.65, 'cascade-core': 1.18,
   connector: 1.27, 'web-weaver': 1.29, 'neural-network': 1.3, 'echo-chamber': 0.71,

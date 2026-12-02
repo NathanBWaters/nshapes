@@ -10,7 +10,7 @@ import { createNewSave } from '@/adventure/progress';
 import { createRun, runReducer } from '@/adventure/engine/run';
 import { allSets } from '@/adventure/engine/sets';
 
-export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'xp', 'evolutions', 'shop'];
+export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'];
 
 export const testLevel = (over: Partial<Omit<LevelDef, 'rules'>> & { rules?: Partial<LevelRules> } = {}): LevelDef => {
   const { rules, ...rest } = over;
@@ -58,7 +58,7 @@ export const relic = (rules: Rule[], modifiers?: Modifiers, id = 'test-relic'): 
 
 export const withWeapons = (s: RunState, ...weapons: Weapon[]): RunState => ({ ...s, weapons: [...s.weapons, ...weapons] });
 
-export const plainRewards = (cards: Card[]): CardReward[] => cards.map(c => ({ cardId: c.id, points: 1, money: 1, experience: 1 }));
+export const plainRewards = (cards: Card[]): CardReward[] => cards.map(c => ({ cardId: c.id, points: 1, money: 1 }));
 
 /** Any Set on the board that `ok` accepts (default: the first one). */
 export const findSet = (s: RunState, ok: (set: Card[]) => boolean = () => true): Card[] | undefined =>

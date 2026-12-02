@@ -12,7 +12,6 @@ export const BASE_RULES = {
   holoCardMult: 0.2,
   /** Baseline probability (4%) that a dealt card arrives Holo once power/holo cards are enabled */
   holoCardChance: 0.04,
-  pickOptions: 3,
   /**
    * "Your next Set deals ×N" effects add up rather than multiply (×1.3 and ×1.3
    * make ×1.6), and the combined single-Set multiplier (with Hot Streak) tops out

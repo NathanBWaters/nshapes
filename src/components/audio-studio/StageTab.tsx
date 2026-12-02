@@ -151,7 +151,7 @@ export const StageTab: React.FC<StageTabProps> = ({
             onPress={() => applyScenario({ arrangement: 'peaks', frozen: true, hearts: 3, foeHp: 0.5 })}
           />
           <StudioChip
-            label="Shop / Lounge"
+            label="Wave / Lounge"
             onPress={() => applyScenario({ arrangement: 'woods', status: 'intermission' })}
           />
           <StudioChip
@@ -228,13 +228,7 @@ export const StageTab: React.FC<StageTabProps> = ({
         <View style={st.wrap}>
           <StudioChip label="Paused" small active={mood.paused} onPress={() => onPatchMood({ paused: !mood.paused })} />
           <StudioChip
-            label="Level-Up Pick"
-            small
-            active={mood.status === 'pick'}
-            onPress={() => onPatchMood({ status: mood.status === 'pick' ? 'playing' : 'pick' })}
-          />
-          <StudioChip
-            label="Shop / Lounge"
+            label="Wave / Lounge"
             small
             active={mood.status === 'intermission'}
             onPress={() => onPatchMood({ status: mood.status === 'intermission' ? 'playing' : 'intermission' })}
@@ -414,8 +408,8 @@ export const StageTab: React.FC<StageTabProps> = ({
           onChange={(on) => AudioConfigStore.update((d) => { d.statuses.idleFade = on; })}
         />
         <ToggleRow
-          label="Pick / Shop Lounge Mode"
-          subtitle="Mellow vibes & slower groove between waves"
+          label="Wave Lounge Mode"
+          subtitle="Mellow vibes & slower groove on wave breaks"
           value={cfg.statuses.lounge}
           modified={cfg.statuses.lounge !== FACTORY_AUDIO_CONFIG.statuses.lounge}
           onChange={(on) => AudioConfigStore.update((d) => { d.statuses.lounge = on; })}

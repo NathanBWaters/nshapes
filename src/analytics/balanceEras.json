@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E26",
-  "currentAppVersion": "0.1.222",
+  "currentEraId": "E28",
+  "currentAppVersion": "0.1.226",
   "eras": [
     {
       "id": "E0",
@@ -535,7 +535,49 @@
       "id": "E26",
       "minVersion": "0.1.222",
       "date": "2026-12-02",
-      "commit": "5fe0ef93",
+      "commit": "cf58c635",
+      "summary": "Drop mid-wave shops in Adventure mode; auto-advance all waves and convert 3-4 Market Day to Coin Rush",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
+    },
+    {
+      "id": "E27",
+      "minVersion": "0.1.224",
+      "date": "2026-12-02",
+      "commit": "9b5679fe",
+      "summary": "Remove XP, mid-fight level-up picks, onXPGain bridge, and XP weapons (Scholar's Tome & Wisdom Chain) across all modes; retune 3-5, 3-5P, and 5-5",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
+    },
+    {
+      "id": "E28",
+      "minVersion": "0.1.226",
+      "date": "2026-12-02",
+      "commit": "f9ddaec8",
       "summary": "Unify Marks, Echo Sets (incl. Big Scoop), Sticky, Hazards & live/headless Echo parity",
       "scope": "global",
       "invalidated": {
@@ -555,12 +597,12 @@
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "58139ff05ab1ec6e",
-      "src/adventure/engine/run.ts": "9ca47b33f3bd800e",
-      "src/adventure/engine/fight.ts": "0ac3a24204344608",
+      "virtual:globalConstants": "08473bd0af07a5d9",
+      "src/adventure/engine/run.ts": "2c95366f519f3550",
+      "src/adventure/engine/fight.ts": "7b8787f1625732db",
       "src/adventure/engine/gear.ts": "ddee54f2fd3e8966",
-      "src/adventure/engine/evolutions.ts": "caf607150e40a633",
-      "src/adventure/engine/growth.ts": "ac5c9db666145f63",
+      "src/adventure/engine/evolutions.ts": "df447d8e49304194",
+      "src/adventure/engine/growth.ts": "b98ec8865d169aed",
       "src/adventure/engine/hazards.ts": "f8c442029891051e",
       "src/adventure/engine/parry.ts": "3f058f2418f4257c",
       "src/adventure/engine/passives.ts": "7b9ae7d0517cc109",
@@ -568,25 +610,25 @@
       "src/adventure/engine/sources.ts": "e3b65ec59d2dd0bf",
       "src/adventure/engine/dealer.ts": "aa456cc244912eb9",
       "src/adventure/engine/surge.ts": "56932e8d0f80650d",
-      "src/adventure/rules/engine.ts": "c2868c37989a328f",
+      "src/adventure/rules/engine.ts": "047be9e646e5674d",
       "src/adventure/loadout.ts": "df857a28ed145396",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
-      "src/adventure/data/rules.ts": "83662ebea77d39a1",
+      "src/adventure/data/rules.ts": "9f479231540ddf46",
       "src/adventure/data/parry.ts": "75cb363995a89523",
-      "src/adventure/data/weaponStats.ts": "9f05beea38b282f3",
+      "src/adventure/data/weaponStats.ts": "c36766bd97100206",
       "src/adventure/data/upgrades.ts": "8ea9abbb5348e905",
       "src/adventure/data/armory.ts": "e6b2b20c3a2ab57c",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
-      "src/utils/weaponEffects.ts": "4a1f37ea2eeaa9f9",
-      "src/utils/matchResolution.ts": "e4817c31d7fd6594",
-      "src/utils/gameConfig.ts": "43b8c7671a538aca",
+      "src/utils/weaponEffects.ts": "73c6cf62546dafc1",
+      "src/utils/matchResolution.ts": "6fe409e70a7689d7",
+      "src/utils/gameConfig.ts": "36d5a0e8d6691cd0",
       "src/utils/enemyEffects.ts": "7ff4007deb4b33e2",
       "src/utils/enemyFactory.ts": "9781e2cd1b890975",
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
       "src/spire/data/encounters.ts": "2c140de905636063",
       "src/spire/data/events.ts": "5a0ba56a6272c1dd",
-      "src/spire/engine/bridge.ts": "595b4a5966ab4bcc",
-      "src/spire/engine/runState.ts": "5c7ba7f0cb5c1f58",
+      "src/spire/engine/bridge.ts": "29cc0c4368878f14",
+      "src/spire/engine/runState.ts": "597f1640a64887e6",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {
@@ -639,7 +681,6 @@
         "rally-horn": "bd2cb33fbb446993",
         "revenge-linker": "18ff9ed2822bc142",
         "rust": "bb8bf4cedfe83a7a",
-        "scholars-tome": "df5e415247875e5b",
         "second-chance": "3bdf7e33997ad181",
         "seeker-lens": "4849b2f168cab294",
         "snowball": "db853549a27c1c2d",
@@ -653,8 +694,7 @@
         "understudy": "e519c6ae9aac938f",
         "war-drum": "3b8933fad672d891",
         "web-weaver": "b846e284954e6c9b",
-        "wild-card": "c078a0837c684fb1",
-        "wisdom-chain": "3e11634dc30110dd"
+        "wild-card": "c078a0837c684fb1"
       },
       "evolutions": {
         "amplifier-coil:harmonic-overload": "2940a60cbdd72742",
@@ -733,7 +773,7 @@
         "fortunes-blessing:sovereign-mint": "c9441527114605fe",
         "fortunes-blessing:treasure-map": "c57aa9bfbe00e713",
         "fortunes-favor:gold-rush-blast": "a6cffc9e9ce8bb93",
-        "fortunes-favor:golden-touch": "447f307d0105136d",
+        "fortunes-favor:golden-touch": "9abd7b1a839300d4",
         "fortunes-favor:midas-cascade": "acb68a1b225be445",
         "glass-sword:diamond-cleave": "e952b46733979c83",
         "glass-sword:knife-edge-parry": "b72cc58de6cc004e",
@@ -781,7 +821,7 @@
         "odd-one-out:purity-conductor": "439aedc9f099f1f4",
         "odd-one-out:spot-the-difference": "87161d3fe07447aa",
         "oracle-eye:clairvoyant-care": "4af78f6c5aa6f19a",
-        "oracle-eye:grand-prophecy": "d873a7de510d6a07",
+        "oracle-eye:grand-prophecy": "475b8668264760b2",
         "oracle-eye:sight-lines": "11a5acbb41753ca9",
         "pinata:candy-barrage": "0c50c2b9e6947b0f",
         "pinata:gilded-jackpot": "4de1ce4af4cd8e7a",
@@ -801,9 +841,6 @@
         "rust:alchemical-gold": "66b78cb7cfa504b5",
         "rust:old-powder": "a18da28002d442f2",
         "rust:patina-polish": "4634e65d74d84ea0",
-        "scholars-tome:forbidden-thesis": "07ff2bcadf506920",
-        "scholars-tome:lecture-hall": "01021886228c2696",
-        "scholars-tome:speed-reading": "a80afe17ec5f61ae",
         "second-chance:clover-miracle": "22f3d0883b214b2e",
         "second-chance:iron-will": "fa54bbf5612032ee",
         "second-chance:steady-hands": "8fa8ce63948e2a76",
@@ -845,10 +882,7 @@
         "web-weaver:web-of-echoes": "d7a6b8b4520757f6",
         "wild-card:chaos-royal": "7f5a88e0b03f0b2f",
         "wild-card:jokers-rainbow": "50a2d72a001e6088",
-        "wild-card:stacked-deck": "672313dc1822c305",
-        "wisdom-chain:compound-dividend": "82de2474788a6552",
-        "wisdom-chain:deans-list": "07e9257f41969291",
-        "wisdom-chain:golden-syllabus": "8d2b771aea6e4527"
+        "wild-card:stacked-deck": "672313dc1822c305"
       },
       "fighters": {
         "Axolotl": "22103f6c87200b3f",
@@ -889,9 +923,9 @@
         "3-3": "1fd14501440ef739",
         "3-3E": "6ee3fc8a4538d488",
         "3-3E2": "6f603476c0b8da1b",
-        "3-4": "bead2dbf3a96fe93",
-        "3-5": "fafbcfe9cf81a059",
-        "3-5P": "0fad3d0e24480d2b",
+        "3-4": "f0b3ac3af5d0b0c5",
+        "3-5": "62f8301d63051a11",
+        "3-5P": "6c92eec16d47c55b",
         "3-6": "5f31e282300906c6",
         "3-7": "8afec98eb413a96f",
         "3-8": "f9bcf0975080130a",
@@ -917,7 +951,7 @@
         "5-2": "93b4b1d67138f486",
         "5-3": "70a44365020bad28",
         "5-4": "a4710f14e1b5dcee",
-        "5-5": "26586131c4f39bf9"
+        "5-5": "f6a64b8b16b111ec"
       }
     }
   }

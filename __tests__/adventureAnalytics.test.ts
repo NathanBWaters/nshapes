@@ -87,7 +87,7 @@ describe('analytics primitives & pressure bench', () => {
       'echo-stone:resonance-wave',
       'encore-mask:second-act',
       'understudy:dress-rehearsal',
-      'wisdom-chain:compound-dividend',
+      'fortunes-favor:golden-touch',
     ]);
     expect(rows).toHaveLength(8);
     for (const r of rows) {

@@ -401,9 +401,9 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
     expect(charmSlotsOf({ ...freshSave, stars: { '1-10': 1, '2-10': 1 } })).toBe(5);
     expect(charmSlotsOf({ ...freshSave, stars: { '1-10': 1, '2-10': 1 }, upgrades: { charm_belt: 1 } })).toBe(6);
 
-    // 200 weapon-linked bounties copy & waves pause copy
-    expect(BOUNTIES).toHaveLength(200);
-    expect(MECHANICS.bounty_board.body.join(' ')).toContain('200 Bounties');
+    // 194 weapon-linked bounties copy & waves pause copy
+    expect(BOUNTIES).toHaveLength(194);
+    expect(MECHANICS.bounty_board.body.join(' ')).toContain('194 Bounties');
     expect(MECHANICS.bounty_board.body.join(' ')).not.toContain('Bounty Board on the map');
     expect(MECHANICS.waves.fightTips?.[0]?.text).toContain('clock pauses briefly');
     expect(MECHANICS.waves.fightTips?.[0]?.text).not.toContain('clock keeps running');
@@ -621,7 +621,7 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     expect(STORY_BOSS_CALLBACKS['5-5']).toContain('Hydra');
   });
 
-  it('caps mechanic-intro opening taunt at 900ms on 1-2 and auto-advances shopless 3-3 waves', () => {
+  it('caps mechanic-intro opening taunt at 900ms on 1-2 and auto-advances waves without a mid-wave shop modal', () => {
     const save12 = createSaveBefore('1-2');
     const screen12 = render(wrap(
       <AdventureRun
@@ -639,12 +639,13 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     expect(screen12.queryByTestId('run-foe-taunt')).toBeNull();
     screen12.unmount();
 
-    // 3-3 has 3 waves and no shop: clearing wave 1 enters intermission and auto-advances without blocking modal
-    const save33 = createSaveBefore('3-3');
-    const run33 = createRun(getLevel('3-3'), save33, { seed: 33 });
-    expect(run33.features.has('shop')).toBe(false);
-    const clearedWave = runReducer({ ...run33, foeHp: 0 }, { type: 'TICK', ms: 250 });
-    expect(clearedWave.status).toBe('intermission');
+    // Multi-wave levels (3-3 and 3-4) have no mid-wave shop: clearing wave 1 enters intermission and auto-advances
+    for (const id of ['3-3', '3-4'] as const) {
+      const saveW = createSaveBefore(id);
+      const runW = createRun(getLevel(id), saveW, { seed: 33 });
+      const clearedWave = runReducer({ ...runW, foeHp: 0 }, { type: 'TICK', ms: 250 });
+      expect(clearedWave.status).toBe('intermission');
+    }
   });
 
   it('renders 5-5 StoryEndingModal through all 3 beats (Star Restored, Reunion, Credits + Summit torch-pass)', () => {

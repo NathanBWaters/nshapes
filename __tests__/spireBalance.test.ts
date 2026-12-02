@@ -31,20 +31,15 @@ const REPORT = !!process.env.SPIRE_BALANCE_REPORT;
 const RUNS = REPORT ? 36 : 24;
 
 describe('Starfall Summit — invariants, economy & dead-item gates', () => {
-  it('excludes XP-only weapons and ensures every Summit-eligible weapon impacts Act 1 combat', () => {
+  it('ensures every Summit-eligible Armory weapon is valid and impacts Act 1 combat', () => {
     const eligible = SPIRE_WEAPON_POOL.filter(id => !SPIRE_EXCLUDED_WEAPONS.has(id));
-    expect(SPIRE_EXCLUDED_WEAPONS.has('scholars-tome')).toBe(true);
-    expect(SPIRE_EXCLUDED_WEAPONS.has('wisdom-chain')).toBe(true);
+    expect(getArmoryWeapon('scholars-tome')).toBeUndefined();
+    expect(getArmoryWeapon('wisdom-chain')).toBeUndefined();
 
-    // Static check: no Spire-eligible weapon relies solely on excluded features (`xp` / `shop`)
+    // Static check: every Spire-eligible weapon resolves in the Armory
     for (const id of eligible) {
       const w = getArmoryWeapon(id)!;
       expect(w).toBeDefined();
-      const onlyXp =
-        w.specialEffect === 'xpGain' &&
-        !((w as { rules?: unknown[] }).rules?.length) &&
-        !((w as { modifiers?: Record<string, unknown> }).modifiers && Object.keys((w as { modifiers?: Record<string, unknown> }).modifiers!).length);
-      expect({ id, onlyXp }).toEqual({ id, onlyXp: false });
     }
 
     // Fast runtime check: every non-partner eligible weapon changes damage, log events, or rule firings in Spire combat

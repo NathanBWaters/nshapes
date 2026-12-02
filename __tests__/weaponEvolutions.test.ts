@@ -131,7 +131,7 @@ const startEvoFight = (
       foes: opts?.foeParry ?? [{ name: 'Evo Dummy', hp: 5000 }],
       rules: { timer: 300, boardSize: 12, hearts: 5, startingHints: 4, startingGraces: 3, ...opts?.rules },
     }),
-    features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'xp', 'evolutions'],
+    features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'],
   });
 };
 
@@ -150,13 +150,13 @@ const findEvoByKind = <K extends EvolutionCondition['kind']>(
   return found;
 };
 
-describe('Per-Weapon Timed Evolutions — Catalog Integrity (64 × 3 = 192)', () => {
-  it('defines exactly 192 unique evolutions (3 per each of the 64 Armory weapons) with valid icons, durations & copy', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(64);
-    expect(EVOLUTION_WEAPON_COUNT).toBe(64);
-    expect(EVOLUTION_COUNT).toBe(192);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
-    expect(WEAPON_EVOLUTION_MAP.size).toBe(192);
+describe('Per-Weapon Timed Evolutions — Catalog Integrity (62 × 3 = 186)', () => {
+  it('defines exactly 186 unique evolutions (3 per each of the 62 Armory weapons) with valid icons, durations & copy', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
+    expect(EVOLUTION_WEAPON_COUNT).toBe(62);
+    expect(EVOLUTION_COUNT).toBe(186);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
+    expect(WEAPON_EVOLUTION_MAP.size).toBe(186);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -1031,9 +1031,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 
-  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 64 Armory weapons', () => {
+  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 62 Armory weapons', () => {
     const maxed = createMaxedSave();
-    expect(maxed.unlockedWeaponEvolutions).toHaveLength(192);
+    expect(maxed.unlockedWeaponEvolutions).toHaveLength(186);
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const equipped = maxed.equippedEvolutions[wId];
       expect(equipped).toBeDefined();

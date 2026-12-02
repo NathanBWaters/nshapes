@@ -27,7 +27,6 @@ export const EFFECT_CAPS = {
   ricochet: { defaultCap: 75, stats: ['ricochetChance'] }, // Chaos Shard
   boardGrowth: { defaultCap: 60, stats: ['boardGrowthChance'] }, // Growth Seed
   coinGain: { defaultCap: 75, stats: ['coinGainChance'] }, // Fortune's Favor
-  xpGain: { defaultCap: 100, stats: ['xpGainChance'] }, // Scholar's Tome
 } as const satisfies Record<string, EffectCapConfig>;
 
 export type EffectCapType = keyof typeof EFFECT_CAPS;

@@ -261,9 +261,9 @@ describe('weapon voices', () => {
 });
 
 describe('evolution themes', () => {
-  it('every one of the 192 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(192);
-    expect(EVOLUTION_IDS).toHaveLength(192);
+  it('every one of the 186 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
+    expect(EVOLUTION_IDS).toHaveLength(186);
     expect(RECIPE_IDS).toEqual(EVOLUTION_IDS);
     for (const evo of WEAPON_EVOLUTIONS) {
       const t = themeOf(evo.id);
@@ -416,19 +416,19 @@ describe('the director', () => {
     expect(direct(mood({ wave: 3, waves: 4 })).lift).toBe(2);
   });
 
-  it('picks, the shop and pause slow and muffle the music; the warnings stop', () => {
+  it('intermissions and pause slow and muffle the music; the warnings stop', () => {
     const alerts = { ...NO_ALERTS, cursed: 2, potatoSoon: true };
     const playing = direct(mood({ alerts, weapons: ['magnet'] }));
-    const pick = direct(mood({ status: 'pick', alerts, weapons: ['magnet'], timeLeft: 3, hearts: 1 }));
+    const intermission = direct(mood({ status: 'intermission', alerts, weapons: ['magnet'], timeLeft: 3, hearts: 1 }));
     const paused = direct(mood({ paused: true, alerts, weapons: ['magnet'] }));
     expect(playing.alerts.cursed).toBe(2);
-    expect(pick.lounge).toBe(true);
-    expect(pick.tempo).toBeLessThan(1);
-    expect(pick.filterHz).toBeLessThan(playing.filterHz);
-    expect(pick.clock).toBe(0);
-    expect(pick.heartbeat).toBe(false);
-    expect(pick.alerts).toEqual(NO_ALERTS);
-    expect(paused.filterHz).toBeLessThan(pick.filterHz);
+    expect(intermission.lounge).toBe(true);
+    expect(intermission.tempo).toBeLessThan(1);
+    expect(intermission.filterHz).toBeLessThan(playing.filterHz);
+    expect(intermission.clock).toBe(0);
+    expect(intermission.heartbeat).toBe(false);
+    expect(intermission.alerts).toEqual(NO_ALERTS);
+    expect(paused.filterHz).toBeLessThan(intermission.filterHz);
     expect(paused.level).toBeLessThan(1);
     expect(paused.drums).toBe(0);
   });
@@ -455,7 +455,7 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(93);
+    expect(Object.keys(EVENT_CUE).length).toBe(92);
     expect('catalyst_spawn' in EVENT_CUE).toBe(false);
     expect(EVENT_CUE.evo_almost).toBe('evoAlmost');
     expect(EVENT_CUE.evo_progress).toBe('evoProgress');
@@ -1566,7 +1566,7 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
       const evolveSpy = jest.spyOn(band, 'evolve');
       const cueSpy = jest.spyOn(band, 'cue');
       band.setMood(mood());
-      band.setMood(mood({ evolutions: [WEAPON_EVOLUTIONS[0].id], status: 'pick' }));
+      band.setMood(mood({ evolutions: [WEAPON_EVOLUTIONS[0].id], status: 'intermission' }));
       expect(evolveSpy).not.toHaveBeenCalled();
       expect(cueSpy).not.toHaveBeenCalledWith('reelStop', expect.anything());
 
