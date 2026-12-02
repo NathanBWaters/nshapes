@@ -9,7 +9,7 @@ import type { Card } from '@/types';
 import type { FightLogMathItem, PassiveId, PassiveState } from '../types';
 import { BASE_RULES } from '../data/rules';
 import {
-  bumpSynergy, emit, enqueue, hasPassive, powerCardBonusFor, redeal, syncLiveSynergy,
+  bumpSynergy, emit, empowerBoard, enqueue, hasPassive, powerCardBonusFor, redeal, syncLiveSynergy,
   touchable, tuning, updateCards, type Draft,
 } from './fight';
 import { allSets } from './sets';
@@ -210,6 +210,13 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
       d.passive.zoomiesIn = Math.max(1, tuning(d, 'zoomies.every'));
       redeal(d);
       grantBonusCards(d, tuning(d, 'zoomies.powerCards'), 'power', new Set());
+      const zoomEmpower = Math.max(0, tuning(d, 'zoomies.empower'));
+      if (zoomEmpower > 0) empowerBoard(d, zoomEmpower);
+      const zoomShield = Math.max(0, tuning(d, 'zoomies.shield'));
+      if (zoomShield > 0) {
+        d.freeMistakesLeft += zoomShield;
+        emit(d, 'free_mistake', d.freeMistakesLeft);
+      }
     }
   }
   if (hasPassive(d, 'big_scoop') && !auto) {

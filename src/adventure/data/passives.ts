@@ -7,14 +7,14 @@ import type { PassiveDef, PassiveId } from '../types';
 
 export const PASSIVE_TUNING = {
   nine_lives: { 'nineLives.charges': 1, 'nineLives.waveShield': 1 },
-  scrappy: { 'scrappy.base': 2, 'scrappy.perHeart': 3 },
-  combo: { 'combo.windowMs': 4800, 'combo.max': 4, 'combo.perStep': 2 },
+  scrappy: { 'scrappy.base': 4, 'scrappy.perHeart': 3 },
+  combo: { 'combo.windowMs': 5000, 'combo.max': 4, 'combo.perStep': 2 },
   hot_streak: { 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 },
   grudge: { 'grudge.max': 4, 'grudge.damage': 6 },
   thick_hide: { 'thickHide.perWave': 1 },
-  patience: { 'patience.msPerTrait': 2500, 'patience.damage': 5 },
-  deep_freeze: { 'deepFreeze.ms': 4000 },
-  zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 0 },
+  patience: { 'patience.msPerTrait': 2000, 'patience.damage': 5 },
+  deep_freeze: { 'deepFreeze.ms': 1500 },
+  zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 1, 'zoomies.shield': 1 },
   fetch: { 'fetch.count': 1 },
   big_scoop: { 'scoop.every': 6, 'scoop.weaponTriggers': 0 },
   keen_eye: { 'keenEye.ms': 8000 },
@@ -72,7 +72,9 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   deep_freeze: t => `Every Rainbow Strike freezes the clock and the foe for ${secs(t['deepFreeze.ms'])}.`,
   zoomies: t =>
     `Every ${nth(t['zoomies.every'])} Set re-deals the board clean (duds and hidden cards gone).` +
-    (t['zoomies.powerCards'] > 0 ? ` Each re-deal turns ${t['zoomies.powerCards']} card${s(t['zoomies.powerCards'])} into power cards.` : ''),
+    (t['zoomies.powerCards'] > 0 ? ` Turns ${t['zoomies.powerCards']} card${s(t['zoomies.powerCards'])} into power cards` : '') +
+    ((t['zoomies.empower'] ?? 0) > 0 ? `, empowers (+${t['zoomies.empower']})` : '') +
+    ((t['zoomies.shield'] ?? 0) > 0 ? `, and grants ${t['zoomies.shield']} mistake shield.` : '.'),
   fetch: t => {
     const n = t['fetch.count'];
     return `Matching a power or gold card brings ${n === 1 ? 'a new one' : `${n} new ones`} onto the board.`;
