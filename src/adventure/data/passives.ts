@@ -12,7 +12,7 @@ export const PASSIVE_TUNING = {
   hot_streak: { 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 },
   grudge: { 'grudge.max': 4, 'grudge.damage': 6 },
   thick_hide: { 'thickHide.perWave': 1 },
-  patience: { 'patience.msPerTrait': 2000, 'patience.damage': 5 },
+  patience: { 'patience.windowMs': 5000, 'patience.damage': 5 },
   deep_freeze: { 'deepFreeze.ms': 1500 },
   zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 1, 'zoomies.shield': 1 },
   fetch: { 'fetch.count': 1 },
@@ -38,7 +38,9 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   nine_lives: t => {
     const n = t['nineLives.charges'];
     const shield = t['nineLives.waveShield'] ?? 0;
-    const shieldText = shield > 0 ? ` Starts Wave 1 with a ${shield}-hit Wave-1 Shield (blocks any ${shield === 1 ? '1 hit' : `${shield} hits`} in Wave 1).` : '';
+    const shieldText = shield > 0
+      ? ` Starts Wave 1 with ${shield} Overshield${s(shield)} (blocks any ${shield === 1 ? '1 hit' : `${shield} hits`} in Wave 1).`
+      : '';
     return (
       (n === 1
         ? 'Once per fight, a knockout leaves you on 1 heart.'
@@ -53,31 +55,36 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
       : `+${perHeart} damage per missing heart on every Set.`;
   },
   combo: t =>
-    `Sets within ${secs(t['combo.windowMs'])} chain (a little longer with 4 or 5 traits): +${t['combo.perStep']} damage per step (max +${t['combo.max'] * t['combo.perStep']}). A mistake breaks it.`,
+    `Manual Sets within ${secs(t['combo.windowMs'])} chain (a little longer with 4 or 5 traits): +${t['combo.perStep']} damage per step (max +${t['combo.max'] * t['combo.perStep']}). A mistake breaks it.`,
   hot_streak: t => {
     const dmg = t['hotStreak.damage'] ?? 0;
     const mult = Math.round((t['hotStreak.multiplier'] ?? 1.35) * 100) / 100;
     return dmg > 0
-      ? `At max Combo, your next Set deals +${dmg} base damage and ×${mult}.`
-      : `At max Combo, your next Set deals ×${mult}.`;
+      ? `Every 4 Combo steps arms your next manual Set for +${dmg} base damage and ×${mult}.`
+      : `Every 4 Combo steps arms your next manual Set for ×${mult}.`;
   },
   grudge: t =>
-    `Each mistake stores a grudge (max ${t['grudge.max']}). Your next Set releases +${t['grudge.damage']} damage per grudge.`,
+    `Losing a heart or blocking a hit with Shield stores 1 Grudge (max ${t['grudge.max']}). Your next Set unleashes +${t['grudge.damage']} damage per Grudge.`,
   thick_hide: t => {
     const n = t['thickHide.perWave'];
-    return n === 1 ? 'Your first mistake each wave costs no heart.' : `Your first ${n} mistakes each wave cost no heart.`;
+    return n === 1
+      ? 'Start each wave with 1 Overshield (blocks any 1 heart loss and feeds Grudge).'
+      : `Start each wave with ${n} Overshields (each blocks any 1 heart loss and feeds Grudge).`;
   },
-  patience: t =>
-    `A Set made ${secs(t['patience.msPerTrait'])}+ per trait after the last one deals +${t['patience.damage']} (${secs(t['patience.msPerTrait'] * 4)}+ with 4 traits).`,
-  deep_freeze: t => `Every Rainbow Strike freezes the clock and the foe for ${secs(t['deepFreeze.ms'])}.`,
+  patience: t => {
+    const ms = Math.max(2500, t['patience.windowMs'] ?? 5000);
+    return `A Set made ${secs(ms)}+ after the last one deals +${t['patience.damage']} damage (keeps ticking during Deep Freeze).`;
+  },
+  deep_freeze: t =>
+    `Every Rainbow Strike freezes the clock and foe for ${secs(t['deepFreeze.ms'])} while Patience keeps ticking.`,
   zoomies: t =>
-    `Every ${nth(t['zoomies.every'])} Set re-deals the board clean (duds and hidden cards gone).` +
-    (t['zoomies.powerCards'] > 0 ? ` Turns ${t['zoomies.powerCards']} card${s(t['zoomies.powerCards'])} into power cards` : '') +
-    ((t['zoomies.empower'] ?? 0) > 0 ? `, empowers (+${t['zoomies.empower']})` : '') +
-    ((t['zoomies.shield'] ?? 0) > 0 ? `, and grants ${t['zoomies.shield']} mistake shield.` : '.'),
+    `Every ${nth(t['zoomies.every'])} manual Set re-deals the board clean (duds and hidden cards gone).` +
+    (t['zoomies.powerCards'] > 0 ? ` Turns ${t['zoomies.powerCards']} card${s(t['zoomies.powerCards'])} into Power cards` : '') +
+    ((t['zoomies.empower'] ?? 0) > 0 ? `, adds +${t['zoomies.empower']} Card Power` : '') +
+    ((t['zoomies.shield'] ?? 0) > 0 ? `, and grants ${t['zoomies.shield']} Shield (blocks any 1 hit).` : '.'),
   fetch: t => {
     const n = t['fetch.count'];
-    return `Matching a power or gold card brings ${n === 1 ? 'a new one' : `${n} new ones`} onto the board.`;
+    return `Matching a Card Power, Gold, or Holo card brings ${n === 1 ? 'a new one' : `${n} new ones`} onto the board.`;
   },
   big_scoop: t =>
     `Every ${nth(t['scoop.every'])} Set triggers an Echo Set (full Set damage & all on-match effects).`,
