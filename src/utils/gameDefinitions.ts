@@ -38,8 +38,6 @@ export const DEFAULT_PLAYER_STATS: PlayerStats = {
   laserDamage: STARTING_STATS.laserDamage,
   ricochetDamage: STARTING_STATS.ricochetDamage,
   burnDamage: STARTING_STATS.burnDamage,
-  autoHintChance: STARTING_STATS.autoHintChance,
-  autoHintInterval: STARTING_STATS.autoHintInterval,
   boardGrowthChance: STARTING_STATS.boardGrowthChance,
   boardGrowthAmount: STARTING_STATS.boardGrowthAmount,
   fireSpreadChance: STARTING_STATS.fireSpreadChance,
@@ -54,7 +52,6 @@ export const DEFAULT_PLAYER_STATS: PlayerStats = {
   startingTime: STARTING_STATS.startingTime,
   ricochetChance: STARTING_STATS.ricochetChance,
   ricochetChainChance: STARTING_STATS.ricochetChainChance,
-  enhancedHintChance: STARTING_STATS.enhancedHintChance,
   echoChance: STARTING_STATS.echoChance,
   chainReactionChance: STARTING_STATS.chainReactionChance,
 
@@ -101,8 +98,8 @@ export const CHARACTERS: Character[] = [
   },
   {
     name: 'Axolotl',
-    description: 'Dreamy pond pal who drifts in and spots every pattern for you',
-    startingWeapons: ['Oracle Eye', 'Oracle Eye'],
+    description: 'Slippery tide-rider who scoops Echo Sets and turns every Parry into a splash',
+    startingWeapons: ['Echo Stone', 'Time Drop'],
     icon: 'caro-asercion/axolotl',
     baseStats: {}
   },
@@ -133,38 +130,6 @@ export const SHARED_WEAPONS: Weapon[] = [
     specialEffect: 'explosive',
     effects: { explosionChance: 10, explosionDamage: 0.25 },
     perLevel: { explosionChance: 5, explosionDamage: 0.25 }
-  },
-
-  // 2. ORACLE EYE - Auto-hint system
-  {
-    id: 'oracle-eye',
-    name: 'Oracle Eye',
-    rarity: 'common',
-    level: 1,
-    price: 6,
-    description: '15% chance to reveal 1 card from a valid set after a pause.',
-    shortDescription: 'Hint when stuck',
-    flavorText: 'After 15 seconds without a match, has a chance to highlight one card guaranteed to be part of a valid set. You still need to find the other two!',
-    icon: 'lorc/sheikah-eye',
-    specialEffect: 'autoHint',
-    effects: { autoHintChance: 15 },
-    perLevel: { autoHintChance: 5 }
-  },
-  // 2.5. MYSTIC SIGHT - Enhanced autohint reveals (legendary only)
-  {
-    id: 'mystic-sight',
-    name: 'Mystic Sight',
-    rarity: 'legendary',
-    level: 1,
-    price: 11,
-    description: '35% chance for autohint to reveal 2 cards from a valid set instead of 1.',
-    shortDescription: 'Autohint may show extra card',
-    flavorText: 'Occasionally grants deeper insight during auto-hints, revealing a second card guaranteed to be part of the valid set. Makes finding matches easier!',
-    icon: 'lorc/third-eye',
-    specialEffect: 'enhancedHint',
-    effects: { enhancedHintChance: 35 },
-    perLevel: { enhancedHintChance: 10 },
-    maxCount: 1  // Unique - only one can be owned
   },
 
   // 3. FIELD STONE - Starting board size
@@ -707,9 +672,11 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'growth-mastery': null,
   'coin-mastery': null,
   'time-trigger-mastery': null,
-  'oracle-eye-common': { id: 'oracle-eye', tier: 0 },
-  'oracle-eye-rare': { id: 'oracle-eye', tier: 2 },
-  'mystic-sight-legendary': { id: 'mystic-sight', tier: 0 },
+  'oracle-eye': null,
+  'mystic-sight': null,
+  'oracle-eye-common': null,
+  'oracle-eye-rare': null,
+  'mystic-sight-legendary': null,
   'chain-reaction-legendary': { id: 'chain-reaction', tier: 0 },
   'terra-foundation': { id: 'field-stone', tier: 2 },
   'fortunes-shield': { id: 'second-chance', tier: 3 },
@@ -717,7 +684,7 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'arcane-codex': null,
   'temporal-core': { id: 'chrono-shard', tier: 3 },
   'vital-core': { id: 'life-vessel', tier: 3 },
-  'prophets-vision': { id: 'oracle-eye', tier: 1 },
+  'prophets-vision': null,
   'life-bloom': { id: 'growth-seed', tier: 3 },
   'enlightened-eye': { id: 'seeker-lens', tier: 3 },
   'hourglass-of-ages': { id: 'time-drop', tier: 3 },
@@ -732,7 +699,7 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
 /** What an old weapon's rarity was, so a refund of its Workshop tiers uses the price it was bought at. */
 export const LEGACY_WEAPON_RARITY: Readonly<Record<string, WeaponRarity>> = {
   'revenge-linker': 'legendary',
-  'scholars-tome': 'common', 'wisdom-chain': 'legendary',
+  'scholars-tome': 'common', 'wisdom-chain': 'legendary', 'oracle-eye': 'common', 'mystic-sight': 'legendary',
   'inferno-charge': 'epic', 'ember-heart': 'epic', 'lucky-charm': 'epic', 'restoration-aura': 'epic',
   'spectrum-annihilator': 'epic', 'resonance-crystal': 'epic', 'golden-touch': 'epic',
   'connector-legendary': 'legendary',

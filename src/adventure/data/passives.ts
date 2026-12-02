@@ -17,7 +17,7 @@ export const PASSIVE_TUNING = {
   zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 1, 'zoomies.shield': 1 },
   fetch: { 'fetch.count': 1 },
   big_scoop: { 'scoop.every': 6 },
-  keen_eye: { 'keenEye.ms': 8000 },
+  tidal_counter: { 'tidalCounter.windowPct': 35, 'tidalCounter.scoopAdvance': 2, 'tidalCounter.damage': 8 },
 } as const satisfies Record<PassiveId, Record<string, number>>;
 
 /** The combo window every fighter's combo counter uses when Sly Fox's tuning doesn't apply. */
@@ -81,7 +81,8 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   },
   big_scoop: t =>
     `Every ${nth(t['scoop.every'])} Set triggers an Echo Set (full Set damage & all on-match effects).`,
-  keen_eye: t => `After ${secs(t['keenEye.ms'])} without a Set, one card of a Set glows (free).`,
+  tidal_counter: t =>
+    `+${t['tidalCounter.windowPct']}% Perfect Parry window. Parries deal +${t['tidalCounter.damage']} damage and advance Big Scoop by ${t['tidalCounter.scoopAdvance']}.`,
 };
 
 const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
@@ -96,7 +97,7 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   zoomies: { name: 'Zoomies', icon: 'delapouite/jumping-dog' },
   fetch: { name: 'Fetch', icon: 'delapouite/sitting-dog' },
   big_scoop: { name: 'Big Scoop', icon: 'caro-asercion/axolotl' },
-  keen_eye: { name: 'Keen Eye', icon: 'lorc/light-bulb' },
+  tidal_counter: { name: 'Tidal Counter', icon: 'lorc/big-wave' },
 };
 
 /** Player-facing text for a passive with (possibly node-adjusted) tuning. */

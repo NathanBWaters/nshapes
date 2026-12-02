@@ -194,8 +194,8 @@ describe('Custom Enemy Rigs & Procedural Animation Engine', () => {
 describe('Custom Weapon Relics & Single-Tap Animation', () => {
   const uniqueWeaponNames = Array.from(new Set(WEAPONS.map((w) => w.name)));
 
-  it('explicitly covers all 31 unique shared/Free-Play weapons in ALL_CUSTOM_WEAPON_NAMES', () => {
-    expect(uniqueWeaponNames.length).toBe(31);
+  it('explicitly covers all 29 unique shared/Free-Play weapons in ALL_CUSTOM_WEAPON_NAMES', () => {
+    expect(uniqueWeaponNames.length).toBe(29);
     const customSet = new Set(ALL_CUSTOM_WEAPON_NAMES);
     const missing = uniqueWeaponNames.filter((name) => !customSet.has(name));
     expect(missing).toEqual([]);
@@ -214,7 +214,7 @@ describe('Custom Weapon Relics & Single-Tap Animation', () => {
     expect(getWeaponTapStyle("Collector's Album")).toBe('tome');
     expect(getWeaponTapStyle("Fortune's Favor")).toBe('coin');
     expect(getWeaponTapStyle('Link Stone')).toBe('connector');
-    expect(getWeaponTapStyle('Oracle Eye')).toBe('arcane');
+    expect(getWeaponTapStyle('Crystal Orb')).toBe('arcane');
   });
 
   it('renders every weapon relic cleanly across all rarities and fires single tap animation on press or triggerKey', () => {

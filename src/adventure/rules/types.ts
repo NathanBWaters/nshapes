@@ -318,6 +318,8 @@ export type Condition =
   | { kind: 'firstMistakeSinceSet' }
   /** Clock & foe are currently frozen (Deep Freeze / Freeze) */
   | { kind: 'frozen' }
+  /** Foe is currently Staggered after a Parry */
+  | { kind: 'foeStaggered' }
   /** The Set being scored has exactly this many all-different attributes */
   | { kind: 'diffCount'; n: number }
   /** The Set being scored has at most this many all-different attributes */
@@ -327,7 +329,7 @@ export type Condition =
   | { kind: 'rainbowSet' }
   /** Granular card-trait predicate on the matched Set (Orange/Blue/Pink, Circles/Triangles/Bolts, 1-2-3, Same-Number, Shading, exclusions) */
   | { kind: 'traitMatch'; match: TraitPredicate }
-  /** The Set being scored used a pointed-out card (hint, auto-hint or Keen Eye) */
+  /** The Set being scored used a hinted card (manual Hint button) */
   | { kind: 'hintedSet' }
   | { kind: 'noMistakesThisFight' }
   | { kind: 'evolutionActive' }
@@ -543,6 +545,10 @@ export type Effect =
   | { do: 'upgradeParryToPerfect' }
   /** Widen the next Parry window by `pct`% (e.g. +50%) */
   | { do: 'widenParryWindow'; pct: number; uses?: number }
+  /** Extend the active Parry Stagger duration by `ms` (when foe is currently Staggered) */
+  | { do: 'extendStagger'; ms: number }
+  /** Advance Axolotl's Big Scoop countdown by `amount` (fires Big Scoop immediately if it hits 0) */
+  | { do: 'advanceScoop'; amount: number }
   /** Suppress the next Echo Set and bank it (up to `bankMax`) */
   | { do: 'suppressNextEcho'; bankMax?: number }
   /** Release all banked Echoes at once (capped at `max`, or triggers Board Wipe at `wipeAtCount`) */
@@ -769,12 +775,6 @@ export interface Modifiers {
   twinAutoLink?: { damagePerLink: number };
   /** Fog Lantern Lighthouse Sweep: Fog-revealed cards flip up Blue */
   fogFlipBlue?: boolean;
-  /** Oracle Eye 1-2-3 Prophecy: auto-hints prioritize glowing 1-2-3 Sets */
-  oraclePrioritize123?: boolean;
-  /** Mystic Sight Blindfold Sniper: disable auto-glows while active */
-  disableAutoHints?: boolean;
-  /** Mystic Sight Shading Sight: auto-hints glow 2 cards every `ms` while Shading is ON */
-  shadingAutoHintIntervalMs?: number;
   /** Web Spinner Sticky Web: newly dealt cards in Linked positions arrive Sticky & Marked */
   linkedRefillStickyMarked?: { bounty: number };
   /** Echo Chamber Same-Number Chamber: linked refills keep same Number and gain slot power */

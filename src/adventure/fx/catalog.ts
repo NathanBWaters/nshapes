@@ -180,7 +180,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   freeze: { color: C.frost, sweep: 'frost', bump: ['passive:deep_freeze', 'clock'], fighter: 'ecstatic', label: () => 'FROZEN!' },
   redeal: { color: C.combo, sweep: 'whirl', bump: ['passive:zoomies'], fighter: 'ecstatic', label: () => 'ZOOMIES!' },
   scoop: { color: C.heal, aura: true, bump: ['passive:big_scoop'], fighter: 'ecstatic', enemy: 'criticalHit', label: () => 'BIG SCOOP!' },
-  keen_eye: { color: C.hint, board: 'sparkle', bump: ['passive:keen_eye'], ambient: true },
+  tidal_counter: { color: C.frost, orb: 'spark', from: 'passive:tidal_counter', to: 'foe', bump: ['passive:tidal_counter'], fighter: 'ecstatic', enemy: 'hit', label: e => (n(e) ? `TIDAL COUNTER +${fmt(n(e))}` : 'TIDAL COUNTER!') },
   fetch: { color: C.coin, board: 'sparkle', bump: ['passive:fetch'], label: () => 'FETCH!' },
 
   // ── Shading Surge: a wash over the board as shading switches on and off ──

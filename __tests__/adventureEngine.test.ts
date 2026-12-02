@@ -2,7 +2,7 @@ import { getLevel, LEVELS, MAIN_LEVELS } from '@/adventure/data/levels';
 import { createNewSave, applyLevelResult, getLockReason, isLevelUnlocked, totalStars } from '@/adventure/progress';
 import { getFeaturesForLevel, startingLoadout } from '@/adventure/loadout';
 import { createRun, runReducer, computeStars } from '@/adventure/engine/run';
-import { allSets, hasAnySet, isRainbow } from '@/adventure/engine/sets';
+import { hasAnySet, isRainbow } from '@/adventure/engine/sets';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
 import { TUNING_MULTIPLIERS } from '@/adventure/data/weaponStats';
@@ -155,7 +155,7 @@ describe('loadout', () => {
 
   it('passives come from the fighter', () => {
     expect(startFight({ save: { selectedFighter: 'Sly Fox' } }).passives).toEqual(['combo', 'hot_streak']);
-    expect(startFight({ save: { selectedFighter: 'Axolotl' } }).passives).toEqual(['big_scoop', 'keen_eye']);
+    expect(startFight({ save: { selectedFighter: 'Axolotl' } }).passives).toEqual(['big_scoop', 'tidal_counter']);
   });
 
   it('owned skill nodes of the fighter are live; other fighters’ nodes are ignored', () => {
@@ -363,20 +363,52 @@ describe('fighter passives', () => {
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
   });
 
-  it('Axolotl — Keen Eye lights a card of a Set after 8s; a skill node makes it 6s', () => {
-    let s = fight('Axolotl');
-    s = tick(s, 7000, 1000);
-    expect(s.passive.keenEyeCardId).toBeNull();
-    s = tick(s, 1000, 1000);
-    const id = s.passive.keenEyeCardId!;
-    expect(allSets(s.board, s.attributes).some(set => set.some(c => c.id === id))).toBe(true);
-    s = playSet(s);
-    expect(s.passive.keenEyeCardId).toBeNull();
+  it('Axolotl — Tidal Counter widens Perfect Parry, adds splash damage, and surges Big Scoop into Stagger', () => {
+    const parryLevel = testLevel({
+      foes: [{
+        name: 'Tidal Dummy',
+        hp: 2000,
+        parry: {
+          attackName: 'Wave Test',
+          icon: 'lorc/sword-clash',
+          counter: { kind: 'any' },
+          cooldownMs: 5000,
+          windupMs: 12000,
+          perfectWindowMs: 3000,
+          penalty: 'heart',
+        },
+      }],
+    });
+    let s = fight('Axolotl', { level: parryLevel });
+    // Advance past calm into windup -> effectivePerfectWindowMs is widened +35% (3000 -> 4050ms)
+    s = tick(s, 5000, 500);
+    expect(s.parry?.phase).toBe('windup');
+    expect(s.parry?.effectivePerfectWindowMs).toBe(4050);
 
-    const sharp = SKILL_NODES.find(n => n.fighter === 'Axolotl' && n.modifiers?.passiveTuning?.['keenEye.ms'] === -2000)!;
-    let t = fight('Axolotl', { save: { skillNodes: { Axolotl: [sharp.id] } } });
-    t = tick(t, 6000, 1000);
-    expect(t.passive.keenEyeCardId).not.toBeNull();
+    // Play 3 manual Sets while windup is NOT yet triggered? Wait: we're in windup now!
+    // Force scoopIn = 3 so a single Parry advances 1 (Set) + 2 (Tidal Counter) = 3 -> instant Big Scoop into Stagger!
+    s = { ...s, passive: { ...s.passive, scoopIn: 3 } };
+    const matchesBefore = s.matches;
+    s = playSet(s);
+    expect(s.parry?.phase).toBe('staggered');
+    expect(s.passive.tidalCounters).toBe(1);
+    expect(eventsOf(s, 'tidal_counter').length).toBeGreaterThanOrEqual(1);
+    expect(eventsOf(s, 'scoop')).toHaveLength(1);
+    // 1 manual Parry Set + 1 immediate Big Scoop Set = +2 matches!
+    expect(s.matches).toBe(matchesBefore + 2);
+    expect(s.log.some(e => e.set?.flatItems?.some(i => i.label === 'Tidal Counter' && i.amount === 8))).toBe(true);
+
+    // Wide Crest (+25% Perfect Parry window, +4 Tidal Counter damage) widens 3000ms -> 4800ms (+60%)
+    const crest = SKILL_NODES.find(n => n.id === 'axolotl-1-1')!;
+    const hold = SKILL_NODES.find(n => n.id === 'axolotl-1-7')!;
+    let t = fight('Axolotl', { level: parryLevel, save: { skillNodes: { Axolotl: [crest.id, hold.id] } } });
+    t = tick(t, 5000, 500);
+    expect(t.parry?.effectivePerfectWindowMs).toBe(4800);
+    // Riptide Hold extends Stagger by +1500ms when Big Scoop triggers during Stagger
+    t = { ...t, passive: { ...t.passive, scoopIn: 3 } };
+    t = playSet(t);
+    expect(t.parry?.phase).toBe('staggered');
+    expect(t.parry!.msLeft).toBeGreaterThan(2500);
   });
 });
 

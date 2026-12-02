@@ -204,10 +204,6 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
       } else if (k === 'rallyEveryN') {
         const val = v as number;
         out.rallyEveryN = out.rallyEveryN !== undefined ? Math.min(out.rallyEveryN, val) : val;
-      } else if (k === 'shadingAutoHintIntervalMs') {
-        const val = v as number;
-        out.shadingAutoHintIntervalMs =
-          out.shadingAutoHintIntervalMs !== undefined ? Math.min(out.shadingAutoHintIntervalMs, val) : val;
       } else if (typeof v === 'number') {
         num[k] = ((num[k] as number | undefined) ?? 0) + v;
       } else if (typeof v === 'boolean') {

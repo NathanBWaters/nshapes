@@ -82,9 +82,6 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'life-vessel': [
     { watch: { on: 'set', test: 'fullHearts' }, every: 4, max: 3, now: { do: 'emptyHeart', amount: 1 }, look: 'Sets at full hearts', gives: '+1 max heart (it arrives empty)' },
   ],
-  'oracle-eye': [
-    { watch: { on: 'set', test: 'hinted' }, max: 6, stat: { refund: 0.25 }, look: 'hinted Set', gives: 'hinted Sets refund +0.25s more on the clock' },
-  ],
   pinata: [
     { watch: { on: 'cardBroken' }, max: 8, stat: { bounty: 4 }, look: 'Piñata you break', gives: 'later Piñatas pay +4 more' },
   ],
@@ -169,7 +166,6 @@ export const NO_GROWTH: Record<string, string> = {
   'grace-conduit': 'Grace-to-laser bursts and evolutions carry its power.',
   'chaos-conduit': 'Grace explosions and evolutions carry its power.',
   'seeker-lens': 'Unspent Hint scaling and evolutions carry its power.',
-  'mystic-sight': 'Hinted snipes and evolutions carry its power.',
   'fortunes-favor': 'Gold cards and coin evolutions carry its power.',
   'fortunes-blessing': 'Gilded hints and coin evolutions carry its power.',
   'time-drop': 'Clock refills and evolutions carry its identity.',

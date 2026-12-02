@@ -268,7 +268,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
           {beat.scene === 'credits' && (
             <Animated.View testID="ending-credits-card" style={[st.creditsCard, beatCopyStyle]}>
               <Text style={st.creditsTitle}>NSHAPES · STARFALL VALLEY</Text>
-              <Text style={st.creditsLine}>59 Campaign Levels · 62 Armory Weapons · 6 Rescued Friends</Text>
+              <Text style={st.creditsLine}>59 Campaign Levels · 60 Armory Weapons · 6 Rescued Friends</Text>
               <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Sets.</Text>
             </Animated.View>
           )}

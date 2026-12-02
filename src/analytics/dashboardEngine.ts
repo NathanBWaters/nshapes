@@ -1330,7 +1330,7 @@ export const generateSimulatedCohort = (
   const rows: NormalizedFightRow[] = [];
   const startEpoch = Date.UTC(2026, 9, 25, 16, 0, 0);
   const fighterNames = FIGHTERS.map(f => f.name);
-  const earlyWeapons = ['blast-powder', 'flint-spark', 'mending-charm', 'fortunes-favor', 'oracle-eye', 'chrono-shard'];
+  const earlyWeapons = ['blast-powder', 'flint-spark', 'mending-charm', 'fortunes-favor', 'seeker-lens', 'chrono-shard'];
   const lateWeapons = ['chain-reaction', 'chaos-shard', 'soul-harvest', 'prismatic-ray', 'grace-conduit', 'echo-stone'];
   const simWeaponEvos = new Map<string, string[]>(
     [...earlyWeapons, ...lateWeapons].map(wId => [wId, evolutionsForWeapon(wId).map(e => e.id)])

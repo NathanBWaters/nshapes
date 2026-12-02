@@ -22,7 +22,7 @@ const BY_ROLE: Record<WeaponRole, string[]> = {
   gambles: ['cursed-idol', 'chain-gang', 'thorn-bush', 'rust', 'tar-pit', 'decoy', 'long-fuse', 'ice-block', 'greedy-chest', 'hot-potato', 'twin-seed', 'fog-lantern'],
   board: ['field-stone', 'growth-seed', 'clarity-lens', 'wild-card'],
   survival: ['mending-charm', 'life-vessel', 'life-link', 'soul-harvest', 'revenge-linker', 'second-chance', 'fortune-token', 'grace-conduit', 'chaos-conduit'],
-  insight: ['seeker-lens', 'crystal-orb', 'oracle-eye', 'mystic-sight', 'fortunes-favor', 'fortunes-blessing'],
+  insight: ['seeker-lens', 'crystal-orb', 'fortunes-favor', 'fortunes-blessing'],
   tempo: ['chrono-shard', 'time-drop', 'temporal-rift', 'catalyst-prism', 'encore-mask'],
   chains: ['echo-stone', 'chain-reaction', 'cascade-core', 'connector', 'web-weaver', 'neural-network', 'echo-chamber'],
 };

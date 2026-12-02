@@ -99,8 +99,6 @@ const ROWS: Record<string, Row> = {
   // ── Hints & coins: glass and coins ────────────────────────────────────────
   'seeker-lens': ['pluck', 4, '0...4...0...7...', 'A plucked question: is it here? Or here?'],
   'crystal-orb': ['glass', 5, '4-----------7---', 'A crystal bowl ringing.'],
-  'oracle-eye': ['flute', 4, '0-----2-----4---', 'A patient flute: wait, and it tells you.'],
-  'mystic-sight': ['celesta', 4, '0.4.9.....0.4.9.', 'Three notes, the third one the surprise.'],
   'fortunes-favor': ['glock', 6, '4.7.4.7.........', 'Two coins clinking.'],
   'fortunes-blessing': ['bell', 6, '0...2...4...7...', 'Bells counting out a small fortune.'],
 

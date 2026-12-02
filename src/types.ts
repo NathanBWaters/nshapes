@@ -184,7 +184,7 @@ export interface Weapon {
   flavorText?: string; // Longer fun description for weapon guide
   price: number;
   effects: Partial<PlayerStats>;
-  specialEffect?: 'explosive' | 'autoHint' | 'enhancedHint' | 'boardGrowth' | 'fire' | 'graceGain' | 'healing' | 'hintGain' | 'coinGain' | 'timeGain' | 'laser' | 'ricochet' | 'echo' | 'chainReaction' | 'bridge' | 'challengeLegendary' | 'connector' | 'revengeLinker' | 'webWeaver' | 'echoChamber' | 'sympatheticFlames' | 'neuralNetwork';
+  specialEffect?: 'explosive' | 'boardGrowth' | 'fire' | 'graceGain' | 'healing' | 'hintGain' | 'coinGain' | 'timeGain' | 'laser' | 'ricochet' | 'echo' | 'chainReaction' | 'bridge' | 'challengeLegendary' | 'connector' | 'revengeLinker' | 'webWeaver' | 'echoChamber' | 'sympatheticFlames' | 'neuralNetwork';
   /**
    * Flat gain per level above 1 for each number in `effects` (Adventure: levels
    * are found as star and bounty rewards). `bridgeChance` raises
@@ -240,8 +240,6 @@ export interface PlayerStats {
   laserDamage: number;
   ricochetDamage: number;
   burnDamage: number;
-  autoHintChance: number;       // % for auto-hint to trigger each interval
-  autoHintInterval: number;     // ms between auto-hint checks (default 10000)
   boardGrowthChance: number;    // % for board to grow on match
   boardGrowthAmount: number;    // how many cards to add when board grows
   fireSpreadChance: number;     // % for fire to start on adjacent cards
@@ -256,7 +254,6 @@ export interface PlayerStats {
   startingTime: number;         // additional starting time in seconds
   ricochetChance: number;       // % for initial ricochet on match
   ricochetChainChance: number;  // % for each ricochet to chain again
-  enhancedHintChance: number;   // % chance for autohint to show 2 cards instead of 1
   echoChance: number;           // % chance to auto-match another set on player match
   chainReactionChance: number;  // % chance for echo to trigger twice (2 additional matches)
 

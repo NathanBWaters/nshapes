@@ -20,7 +20,7 @@ export const EFFECT_CAPS = {
   laser: { defaultCap: 30, stats: ['laserChance'] }, // Prismatic Ray
   graceGain: { defaultCap: 40, stats: ['graceGainChance'] }, // Fortune Token
   explosion: { defaultCap: 55, stats: ['explosionChance'] }, // Blast Powder
-  hint: { defaultCap: 70, stats: ['hintGainChance', 'autoHintChance', 'enhancedHintChance'] }, // Oracle Eye, Seeker Lens
+  hint: { defaultCap: 70, stats: ['hintGainChance'] }, // Seeker Lens
   timeGain: { defaultCap: 40, stats: ['timeGainChance'] }, // Time Drop
   healing: { defaultCap: 50, stats: ['healingChance'] }, // Mending Charm
   fire: { defaultCap: 55, stats: ['fireSpreadChance'] }, // Flint Spark

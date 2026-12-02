@@ -150,13 +150,13 @@ const findEvoByKind = <K extends EvolutionCondition['kind']>(
   return found;
 };
 
-describe('Per-Weapon Timed Evolutions — Catalog Integrity (62 × 3 = 186)', () => {
-  it('defines exactly 186 unique evolutions (3 per each of the 62 Armory weapons) with valid icons, durations & copy', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
-    expect(EVOLUTION_WEAPON_COUNT).toBe(62);
-    expect(EVOLUTION_COUNT).toBe(186);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
-    expect(WEAPON_EVOLUTION_MAP.size).toBe(186);
+describe('Per-Weapon Timed Evolutions — Catalog Integrity (60 × 3 = 180)', () => {
+  it('defines exactly 180 unique evolutions (3 per each of the 60 Armory weapons) with valid icons, durations & copy', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
+    expect(EVOLUTION_WEAPON_COUNT).toBe(60);
+    expect(EVOLUTION_COUNT).toBe(180);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+    expect(WEAPON_EVOLUTION_MAP.size).toBe(180);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -859,13 +859,13 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('21. resource_action: hinted_set, unhinted_set, non_marked_set, and any_evolution_started all work', () => {
-    // 21a: hinted_set
-    const evoHint = findEvoByKind('resource_action', e => e.condition.action === 'hinted_set');
-    let sH = startEvoFight([evoHint.weaponId], { [evoHint.weaponId]: evoHint.id });
+  it('21. resource_action: hint_used_or_gained, unhinted_set, non_marked_set, and any_evolution_started all work', () => {
+    // 21a: hint_used_or_gained
+    const evoHint = findEvoByKind('resource_action', e => e.condition.action === 'hint_used_or_gained');
+    let sH = startEvoFight([evoHint.weaponId], { [evoHint.weaponId]: evoHint.id }, { rules: { startingHints: 5 } });
     for (let k = 0; k < evoHint.condition.target; k++) {
-      const set = findSet(sH)!;
-      sH = playForcedSet(sH, [set[0], set[1], set[2]], { hinted: true });
+      sH = runReducer(sH, { type: 'USE_HINT' });
+      sH = playSet(sH);
     }
     expect(trackerOf(sH, evoHint.weaponId).phase).toBe('active');
 
@@ -965,13 +965,14 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     }
     expect(trackerOf(sFuse, 'long-fuse').phase).toBe('active');
 
-    // mystic-sight:sniper-trance (Blindfold Sniper): 3 quick Sets (<5s)
-    let sQuick = startEvoFight(['mystic-sight'], { 'mystic-sight': 'mystic-sight:sniper-trance' });
-    for (let k = 0; k < 3; k++) {
+    // chrono-shard:tempo-lock: 3 quick Sets (<5s)
+    const quickEvo = findEvoByKind('quick_sets');
+    let sQuick = startEvoFight([quickEvo.weaponId], { [quickEvo.weaponId]: quickEvo.id });
+    for (let k = 0; k < quickEvo.condition.target; k++) {
       sQuick = tick(sQuick, 500, 500);
       sQuick = playSet(sQuick);
     }
-    expect(trackerOf(sQuick, 'mystic-sight').phase).toBe('active');
+    expect(trackerOf(sQuick, quickEvo.weaponId).phase).toBe('active');
 
     // magnet:shrapnel-magnet (Repel Field): 3 Sets without any Marked cards
     let sMag = startEvoFight(['magnet'], { magnet: 'magnet:shrapnel-magnet' });
@@ -1031,9 +1032,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 
-  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 62 Armory weapons', () => {
+  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 60 Armory weapons', () => {
     const maxed = createMaxedSave();
-    expect(maxed.unlockedWeaponEvolutions).toHaveLength(186);
+    expect(maxed.unlockedWeaponEvolutions).toHaveLength(180);
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const equipped = maxed.equippedEvolutions[wId];
       expect(equipped).toBeDefined();

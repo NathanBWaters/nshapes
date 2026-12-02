@@ -648,8 +648,8 @@ describe('Adventure Mode full-game E2E', () => {
     expect(save.coinsUnlocked).toBe(true);
     expect(save.workshopUnlocked).toBe(true);
     expect(save.bountiesUnlocked).toBe(!!CAMPAIGN_FEATURES.bounties.clearLevel && (save.stars[CAMPAIGN_FEATURES.bounties.clearLevel] ?? 0) > 0);
-    // Bounties live at Camp now (194 total bounties), not on the map's dock
-    expect(BOUNTIES).toHaveLength(194);
+    // Bounties live at Camp now (188 total bounties), not on the map's dock
+    expect(BOUNTIES).toHaveLength(188);
     expect(screen.queryByTestId('map-dock-bounties')).toBeNull();
     fireEvent.press(screen.getByTestId('map-dock-camp'));
     expect(screen.getByTestId('camp-tab-bounties').props.accessibilityState?.disabled).toBe(!save.bountiesUnlocked);

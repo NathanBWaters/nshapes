@@ -250,11 +250,11 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '2-7', biome: 'woods', name: 'Lights Out', introduces: 'face_down',
-    // Puzzle: make Sets to flip hidden cards, then use one. Oracle Eye (★★) points the way.
+    // Puzzle: make Sets to flip hidden cards, then use one. Chrono Shard (★★) buys breathing room.
     rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
     foes: [{ enemy: 'Night Owl', hp: 438, taunt: 'Whooo can see in the dark?' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 1.7, difficulty: 3,
-    rewards: { star1: { coins: 40, weapons: ['odd-one-out'] }, star2: { weapons: ['oracle-eye'] }, star3: { coins: 90, weapons: ['time-drop'] } },
+    rewards: { star1: { coins: 40, weapons: ['odd-one-out'] }, star2: { weapons: ['chrono-shard'] }, star3: { coins: 90, weapons: ['time-drop'] } },
     recommended: ['Corgi'],
   },
   {
@@ -441,7 +441,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-6', biome: 'peaks', name: 'Tick Tock', introduces: 'countdown',
     // [GP-09] Drop Surge & redundant timeBombs so Ticking Viper's countdown + Counter-Parry = 2 clean pressures!
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 10, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Ticking Viper', hp: 1040, taunt: 'Tick… tock… hisss.' }],
+    foes: [{ enemy: 'Ticking Viper', hp: 960, taunt: 'Tick… tock… hisss.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.8, difficulty: 5,
     rewards: { star1: { coins: 150, weapons: ['rust'] }, star2: { weapons: ['field-stone'] }, star3: { coins: 320, weapons: ['seeker-lens'] } },
     recommended: ['Emperor Penguin'],
@@ -503,7 +503,7 @@ const RAW_LEVELS: LevelInput[] = [
     },
     foes: [{ enemy: 'Kraken\'s Grasp', hp: 1724, taunt: 'Snap my tentacles — if you can!' }],
     challenge: { kind: 'evolutions', n: 3 }, coinMultiplier: 6, difficulty: 5,
-    rewards: { star1: { coins: 300, weapons: ['snowball'] }, star2: { weapons: ['oracle-eye'] }, star3: { coins: 900, weapons: ['blast-powder'] } },
+    rewards: { star1: { coins: 300, weapons: ['snowball'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 900, weapons: ['blast-powder'] } },
     recommended: ['Emperor Penguin', 'Corgi'],
   },
   {
@@ -583,7 +583,7 @@ const RAW_LEVELS: LevelInput[] = [
       },
     ],
     challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
-    rewards: { star1: { coins: 400, weapons: ['glass-sword', 'rust'] }, star2: { weapons: ['ice-block'] }, star3: { coins: 1500, weapons: ['mystic-sight'] } },
+    rewards: { star1: { coins: 400, weapons: ['glass-sword', 'rust'] }, star2: { weapons: ['ice-block'] }, star3: { coins: 1500, weapons: ['catalyst-prism'] } },
     recommended: ['Emperor Penguin', 'Orange Tabby', 'Sly Fox'],
   },
 ];
@@ -658,7 +658,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Wet Crab', hp: 840, taunt: 'Bring fire. I dare you.' }],
     challenge: { kind: 'timeLeft', n: 18 }, coinMultiplier: 3, difficulty: 4,
-    rewards: { star1: { coins: 100, weapons: ['rust'] }, star2: { weapons: ['seeker-lens'] }, star3: { coins: 220, weapons: ['oracle-eye'] } },
+    rewards: { star1: { coins: 100, weapons: ['rust'] }, star2: { weapons: ['seeker-lens'] }, star3: { coins: 220, weapons: ['time-drop'] } },
     recommended: ['Axolotl'],
   },
   {
@@ -703,7 +703,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 84, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Hoarding Beaver', hp: 2396, taunt: 'Mine. Mine. Also mine.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.2, difficulty: 5,
-    rewards: { star1: { coins: 210 }, star2: { weapons: ['decoy'] }, star3: { coins: 620, weapons: ['mystic-sight'] } },
+    rewards: { star1: { coins: 210 }, star2: { weapons: ['decoy'] }, star3: { coins: 620, weapons: ['understudy'] } },
     recommended: ['Corgi'],
   },
   {
@@ -712,7 +712,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 94, hearts: 15, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Abyssal Octopus', hp: 1843, taunt: 'Eight arms. Zero light.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.8, difficulty: 5,
-    rewards: { star1: { coins: 240, weapons: ['understudy', 'encore-mask'] }, star2: { weapons: ['flint-spark', 'war-drum'] }, star3: { coins: 720, weapons: ['mystic-sight', 'connector'] } },
+    rewards: { star1: { coins: 240, weapons: ['understudy', 'encore-mask'] }, star2: { weapons: ['flint-spark', 'war-drum'] }, star3: { coins: 720, weapons: ['encore-mask', 'connector'] } },
     recommended: ['Corgi', 'Axolotl'],
   },
 ];

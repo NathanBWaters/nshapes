@@ -13,13 +13,13 @@ import { createRng } from '@/adventure/engine/rng';
 
 describe('Weapon Definitions', () => {
   describe('WEAPONS array', () => {
-    it('should have exactly 31 weapons (30 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => {
-      expect(WEAPONS.length).toBe(31);
+    it('should have exactly 29 weapons (28 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => {
+      expect(WEAPONS.length).toBe(29);
     });
 
-    it('should have 20 common weapons', () => {
+    it('should have 19 common weapons', () => {
       const commons = WEAPONS.filter(w => w.rarity === 'common');
-      expect(commons.length).toBe(20);
+      expect(commons.length).toBe(19);
     });
 
     it('should have 1 rare weapon (Sympathetic Flames, Free Play only)', () => {
@@ -32,9 +32,9 @@ describe('Weapon Definitions', () => {
       expect(epics.length).toBe(0);
     });
 
-    it('should have 10 legendary weapons (bridges, connector specials, Mystic Sight, Chain Reaction)', () => {
+    it('should have 9 legendary weapons (bridges, connector specials, Chain Reaction)', () => {
       const legendaries = WEAPONS.filter(w => w.rarity === 'legendary');
-      expect(legendaries.length).toBe(10);
+      expect(legendaries.length).toBe(9);
     });
 
     it('has unique ids and no cap-increase (Mastery) weapons', () => {
@@ -46,8 +46,6 @@ describe('Weapon Definitions', () => {
       const weaponNames = new Set(WEAPONS.map(w => w.name));
       const expectedTypes: string[] = [
         'Blast Powder',
-        'Oracle Eye',
-        'Mystic Sight',  // Legendary only
         'Field Stone',
         'Growth Seed',
         'Flint Spark',
@@ -116,14 +114,6 @@ describe('Weapon Definitions', () => {
       });
     });
 
-    it('Oracle Eye should have autoHintChance effect', () => {
-      const oracleEyes = WEAPONS.filter(w => w.name === 'Oracle Eye');
-      oracleEyes.forEach(weapon => {
-        expect(weapon.effects).toHaveProperty('autoHintChance');
-        expect(weapon.effects.autoHintChance).toBeGreaterThan(0);
-      });
-    });
-
     it('Field Stone should have fieldSize effect', () => {
       const fieldStones = WEAPONS.filter(w => w.name === 'Field Stone');
       fieldStones.forEach(weapon => {
@@ -182,7 +172,7 @@ describe('Weapon Definitions', () => {
 
     it('every number a weapon has grows by a flat amount per level (perLevel)', () => {
       const levelled = WEAPONS.filter(w => w.perLevel);
-      expect(levelled.length).toBeGreaterThanOrEqual(30);
+      expect(levelled.length).toBeGreaterThanOrEqual(28);
       for (const w of levelled) {
         for (const [key, gain] of Object.entries(w.perLevel!)) {
           expect(gain).toBeGreaterThan(0);
@@ -200,22 +190,9 @@ describe('Weapon Definitions', () => {
       }
     });
 
-    it('Mystic Sight should have enhancedHintChance effect', () => {
-      const mysticSight = WEAPONS.find(w => w.name === 'Mystic Sight');
-      expect(mysticSight).toBeDefined();
-      expect(mysticSight?.effects).toHaveProperty('enhancedHintChance');
-      expect(mysticSight?.effects.enhancedHintChance).toBe(35);
-    });
-
-    it('Mystic Sight should be legendary only', () => {
-      const mysticSights = WEAPONS.filter(w => w.name === 'Mystic Sight');
-      expect(mysticSights.length).toBe(1);
-      expect(mysticSights[0].rarity).toBe('legendary');
-    });
-
-    it('Mystic Sight should have maxCount of 1', () => {
-      const mysticSight = WEAPONS.find(w => w.name === 'Mystic Sight');
-      expect(mysticSight?.maxCount).toBe(1);
+    it('removed auto-hint weapons Oracle Eye and Mystic Sight are absent from WEAPONS', () => {
+      expect(WEAPONS.find(w => w.id === 'oracle-eye')).toBeUndefined();
+      expect(WEAPONS.find(w => w.id === 'mystic-sight')).toBeUndefined();
     });
   });
 
@@ -287,14 +264,14 @@ describe('Weapon Definitions', () => {
     });
 
     it('should not return weapons at maxCount when player weapons provided', () => {
-      // Get Mystic Sight (maxCount: 1)
-      const mysticSight = WEAPONS.find(w => w.name === 'Mystic Sight')!;
-      const playerWeapons = [mysticSight]; // Player already has it
+      // Get Chain Reaction (maxCount: 1)
+      const chainReaction = WEAPONS.find(w => w.name === 'Chain Reaction')!;
+      const playerWeapons = [chainReaction]; // Player already has it
 
-      // Generate many weapons and verify Mystic Sight never appears
+      // Generate many weapons and verify Chain Reaction never appears
       for (let i = 0; i < 100; i++) {
         const weapon = getRandomShopWeapon(playerWeapons);
-        expect(weapon.name).not.toBe('Mystic Sight');
+        expect(weapon.name).not.toBe('Chain Reaction');
       }
     });
   });
@@ -308,23 +285,23 @@ describe('Weapon Definitions', () => {
     });
 
     it('should return false when player has maxCount of weapon', () => {
-      const mysticSight = WEAPONS.find(w => w.name === 'Mystic Sight')!;
-      const playerWeapons: Weapon[] = [mysticSight];
+      const chainReaction = WEAPONS.find(w => w.name === 'Chain Reaction')!;
+      const playerWeapons: Weapon[] = [chainReaction];
 
-      expect(canObtainWeapon(mysticSight, playerWeapons)).toBe(false);
+      expect(canObtainWeapon(chainReaction, playerWeapons)).toBe(false);
     });
 
     it('should return true when player has less than maxCount', () => {
-      const mysticSight = WEAPONS.find(w => w.name === 'Mystic Sight')!;
+      const chainReaction = WEAPONS.find(w => w.name === 'Chain Reaction')!;
       const playerWeapons: Weapon[] = [];
 
-      expect(canObtainWeapon(mysticSight, playerWeapons)).toBe(true);
+      expect(canObtainWeapon(chainReaction, playerWeapons)).toBe(true);
     });
   });
 
   describe('getPlayerWeaponCount', () => {
     it('should return 0 for empty weapon list', () => {
-      expect(getPlayerWeaponCount('Mystic Sight', [])).toBe(0);
+      expect(getPlayerWeaponCount('Chain Reaction', [])).toBe(0);
     });
 
     it('should count weapons by name', () => {
@@ -336,11 +313,11 @@ describe('Weapon Definitions', () => {
 
     it('should only count weapons with matching name', () => {
       const blastPowder = WEAPONS.find(w => w.name === 'Blast Powder')!;
-      const oracleEye = WEAPONS.find(w => w.name === 'Oracle Eye')!;
-      const playerWeapons = [blastPowder, oracleEye, blastPowder];
+      const seekerLens = WEAPONS.find(w => w.name === 'Seeker Lens')!;
+      const playerWeapons = [blastPowder, seekerLens, blastPowder];
 
       expect(getPlayerWeaponCount('Blast Powder', playerWeapons)).toBe(2);
-      expect(getPlayerWeaponCount('Oracle Eye', playerWeapons)).toBe(1);
+      expect(getPlayerWeaponCount('Seeker Lens', playerWeapons)).toBe(1);
     });
   });
 });

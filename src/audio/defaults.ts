@@ -400,8 +400,6 @@ const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   // Hints & coins
   'seeker-lens': ['pluck', 4, '0...4...0...7...', 'A plucked question: is it here? Or here?'],
   'crystal-orb': ['glass', 5, '4-----------7---', 'A crystal bowl ringing.'],
-  'oracle-eye': ['flute', 4, '0-----2-----4---', 'A patient flute: wait, and it tells you.'],
-  'mystic-sight': ['celesta', 4, '0.4.9.....0.4.9.', 'Three notes, the third one the surprise.'],
   'fortunes-favor': ['glock', 6, '4.7.4.7.........', 'Two coins clinking.'],
   'fortunes-blessing': ['bell', 6, '0...2...4...7...', 'Bells counting out a small fortune.'],
   // Time & evolutions
@@ -433,7 +431,7 @@ const WEAPON_CALIBRATED_GAINS: Record<string, number> = {
   'growth-seed': 1.15, 'clarity-lens': 1.42, 'wild-card': 0.71, 'mending-charm': 1.23,
   'life-vessel': 1.65, 'life-link': 1.11, 'soul-harvest': 0.74, 'revenge-linker': 1.49,
   'second-chance': 1.3, 'fortune-token': 1.48, 'grace-conduit': 1.24, 'chaos-conduit': 1.44,
-  'seeker-lens': 1.65, 'crystal-orb': 1.14, 'oracle-eye': 0.68, 'mystic-sight': 1.64,
+  'seeker-lens': 1.65, 'crystal-orb': 1.14,
   'fortunes-favor': 1.15, 'fortunes-blessing': 1.26,
   'chrono-shard': 1.0, 'time-drop': 1.11, 'temporal-rift': 1.63, 'catalyst-prism': 1.22,
   'encore-mask': 1.47, 'echo-stone': 1.65, 'chain-reaction': 1.65, 'cascade-core': 1.18,

@@ -50,7 +50,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   freeze: l => `Frozen ${Math.round((l.amount ?? 0) / 100) / 10}s`,
   redeal: () => 'Zoomies re-dealt the board',
   scoop: () => 'Big Scoop',
-  keen_eye: () => 'Keen Eye spotted a Set',
+  tidal_counter: l => (l.amount ? `Tidal Counter (+${l.amount})` : 'Tidal Counter wave'),
   fetch: l => (l.text ? `Fetched ${l.amount} → ${l.text}` : `Fetched ${l.amount}`),
   free_mistake: () => 'Mistake forgiven',
   rule: l => l.text ?? 'Rule fired',

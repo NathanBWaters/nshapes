@@ -100,7 +100,6 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     shortDescription: '',
     flavorText: 'Squint through it and half the noise just... goes away.',
     icon: 'lorc/magnifying-glass',
-    specialEffect: 'enhancedHint',
     effects: {},
     maxCount: 1,
     stats: {

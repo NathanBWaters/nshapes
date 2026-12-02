@@ -13,7 +13,6 @@ import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
-import { useAutoHint } from '@/hooks/useAutoHint';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
 import { useBurnTimer } from '@/hooks/useBurnTimer';
 import { useGameTimer } from '@/hooks/useGameTimer';
@@ -66,19 +65,6 @@ jest.mock('@/hooks/useBurnTimer', () => {
     useBurnTimer: (...args: unknown[]) => {
       mockUseBurnTimer(...args);
       return actual.useBurnTimer(...args);
-    },
-  };
-});
-
-const mockUseAutoHint = jest.fn();
-jest.mock('@/hooks/useAutoHint', () => {
-  const actual = jest.requireActual('@/hooks/useAutoHint');
-  return {
-    __esModule: true,
-    ...actual,
-    useAutoHint: (...args: unknown[]) => {
-      mockUseAutoHint(...args);
-      return actual.useAutoHint(...args);
     },
   };
 });
@@ -202,7 +188,6 @@ beforeEach(() => {
   mockUseFrameCallback.mockClear();
   mockSetActive.mockClear();
   mockUseBurnTimer.mockClear();
-  mockUseAutoHint.mockClear();
   resetPerfViolations();
 });
 
@@ -211,7 +196,6 @@ afterEach(() => {
   mockUseFrameCallback.mockClear();
   mockSetActive.mockClear();
   mockUseBurnTimer.mockClear();
-  mockUseAutoHint.mockClear();
   resetPerfViolations();
   jest.useRealTimers();
   jest.restoreAllMocks();
@@ -628,7 +612,6 @@ describe('Performance, Battery, and Background Lifecycle', () => {
 
       const initialClock = getByTestId('run-clock').props.accessibilityLabel;
       commits = 0;
-      mockUseAutoHint.mockClear();
       mockUseBurnTimer.mockClear();
 
       for (let i = 0; i < 10; i++) {
@@ -639,7 +622,6 @@ describe('Performance, Battery, and Background Lifecycle', () => {
 
       expect(commits).toBeGreaterThanOrEqual(8);
       expect(getByTestId('run-clock').props.accessibilityLabel).not.toBe(initialClock);
-      expect(mockUseAutoHint).toHaveBeenCalledTimes(0);
       expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
     });
 
@@ -736,14 +718,6 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       const TimerHarness: React.FC = () => {
         useGameTimer(true, onTick);
         useBurnTimer({ isOnFire: true, fireStartTime: 1000, isPaused: false });
-        useAutoHint({
-          autoHintChance: 50,
-          autoHintInterval: 0,
-          isPaused: false,
-          hasActiveHint: false,
-          lastMatchTime: 1000,
-          onTrigger,
-        });
         useAutoPlayer({
           isActive: true,
           isPaused: false,
@@ -760,9 +734,9 @@ describe('Performance, Battery, and Background Lifecycle', () => {
         render(<TimerHarness />);
 
         const fgSnap = getPerfSnapshot();
-        // [FX-25] useBurnTimer replaced its 100ms setInterval with a one-shot setTimeout + Reanimated withTiming,
-        // leaving 3 active foreground intervals (useGameTimer, useAutoHint, useAutoPlayer).
-        expect(fgSnap.activeIntervals).toBeGreaterThanOrEqual(3);
+        // [FX-25] useBurnTimer uses a one-shot setTimeout + Reanimated withTiming,
+        // leaving 2 active foreground intervals (useGameTimer, useAutoPlayer).
+        expect(fgSnap.activeIntervals).toBeGreaterThanOrEqual(2);
         expect(fgSnap.activeFrameLoops).toBeGreaterThan(0);
 
         act(() => {

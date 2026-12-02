@@ -661,6 +661,13 @@ const applyMatch = (
       note: parryRes.kind === 'perfect' ? 'golden window parry bonus' : 'countered telegraphed strike',
     });
   }
+  if (parryRes.tidalCounterBonus > 0) {
+    flatItems.push({
+      label: 'Tidal Counter',
+      amount: parryRes.tidalCounterBonus,
+      note: 'counter splash wave',
+    });
+  }
   if (parryRes.staggerFlatBonus > 0) {
     flatItems.push({ label: 'Staggered!', amount: parryRes.staggerFlatBonus, note: 'bonus damage on staggered foe' });
   }
@@ -1354,7 +1361,7 @@ const applyMatch = (
   for (let i = 0; i < connected; i++) enqueue(d, 'linkDestroyed');
   resetIdleRules(d);
 
-  afterSetPassives(d, matched, rainbow, !!opts.auto);
+  afterSetPassives(d, matched, rainbow, !!opts.auto, parryRes.kind === 'parry' || parryRes.kind === 'perfect');
   d._setCtx = prevCtx;
   if (opts.auto) {
     d._setMultiplier = prevSetMult;
@@ -2629,18 +2636,11 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.stats = { ...d.stats, hints: Math.max(0, d.stats.hints - 1) };
       d.roundStats.hintsUsed += 1;
       d.fightMetrics.hintsUsed += 1;
-      // Stamp `isHint` on a valid Set's cards so Hint Bounties / Oracle's Eye can target them deterministically
+      // Stamp `isHint` on a valid Set's cards so Hint Bounties & hint rules can target them deterministically
       if (!d.board.some(c => c.isHint)) {
         const sets = allSets(d.board.filter(c => !d.replacing.includes(c.id)), d.attributes);
         if (sets.length > 0) {
-          const prefer123 = Boolean(mods(d).oraclePrioritize123);
-          const oneTwoThree = prefer123
-            ? sets.filter(set => {
-                const concrete = set.filter(c => !c.isWild);
-                return concrete.length === 3 && new Set(concrete.map(c => c.number)).size === 3;
-              })
-            : [];
-          const picked = oneTwoThree.length > 0 ? oneTwoThree[0] : sets[0];
+          const picked = sets[0];
           const pickedIds = new Set(picked.map(c => c.id));
           d.board = d.board.map(c => (pickedIds.has(c.id) ? { ...c, isHint: true } : c));
         }

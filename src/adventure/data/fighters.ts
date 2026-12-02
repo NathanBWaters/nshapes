@@ -21,7 +21,7 @@ export const ORANGE_TABBY_BASELINE = {
 
 /** Friendly playstyle callout badges for the Friend Rescue modal picker ([GP-14]). */
 export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, string>>> = {
-  Axolotl: 'Relaxed & Helpful',
+  Axolotl: 'Tidal Counter',
   Corgi: 'Board Master',
   'Sly Fox': 'Speed Combo',
   Panda: 'Bold Gambler',
@@ -68,8 +68,8 @@ export const FIGHTERS: FighterDef[] = [
     name: 'Axolotl',
     icon: 'caro-asercion/axolotl',
     signature: 'fighter_oracle',
-    blurb: 'Dreamy helper: triggers Echo Sets and softly glows the board. Half the puzzle floats right to you.',
-    passives: ['big_scoop', 'keen_eye'],
+    blurb: 'Tide counter-striker: widens Perfect Parries, splashes counter waves that surge Big Scoop, and triggers Echo Sets.',
+    passives: ['big_scoop', 'tidal_counter'],
   },
 ];
 

@@ -279,6 +279,7 @@ export const resolveDamageSourceMeta = (
   if (low.includes('patience')) return { id: 'passive:patience', name: PASSIVES.patience.name, kind: 'passive', icon: PASSIVES.patience.icon };
   if (low.includes('combo')) return { id: 'passive:combo', name: PASSIVES.combo.name, kind: 'passive', icon: PASSIVES.combo.icon };
   if (low.includes('big scoop')) return { id: 'passive:big_scoop', name: PASSIVES.big_scoop.name, kind: 'passive', icon: PASSIVES.big_scoop.icon };
+  if (low.includes('tidal counter')) return { id: 'passive:tidal_counter', name: PASSIVES.tidal_counter.name, kind: 'passive', icon: PASSIVES.tidal_counter.icon };
   if (low.includes('purity')) return { id: 'bonus:purity', name: 'Purity Chain', kind: 'bonus', icon: 'lorc/crystal-shine' };
   if (low.includes('trap')) return { id: 'bonus:traps', name: 'Trap Defusal', kind: 'bonus', icon: 'lorc/checked-shield' };
   if (low.includes('heavy hitter')) {

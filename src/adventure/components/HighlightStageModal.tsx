@@ -148,7 +148,7 @@ const HighlightStageModal: React.FC<Props> = ({
         thickHideLeft: 0,
         zoomiesIn: 0,
         scoopIn: 0,
-        keenEyeCardId: null,
+        tidalCounters: 0,
       },
       gear: {
         bounty: null,

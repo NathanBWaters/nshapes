@@ -400,10 +400,10 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       expect(adv.getByTestId('run-stage')).toBeTruthy();
     });
 
-    it('preserves all 59 campaign levels (+ practice) and all 62 Armory weapons while purging dead Classic files', () => {
+    it('preserves all 59 campaign levels (+ practice) and all 60 Armory weapons while purging dead Classic files', () => {
       expect(LEVELS).toHaveLength(59);
       expect(PRACTICE_LEVELS.length).toBeGreaterThanOrEqual(1);
-      expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(62);
+      expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
 
       const repoRoot = path.resolve(__dirname, '..');
       const deletedPaths = [

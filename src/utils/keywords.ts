@@ -46,12 +46,6 @@ export const KEYWORDS: Record<string, KeywordDefinition> = {
     detailed: 'Tap the hint button to highlight 3 cards that form a valid SET. You earn hints from weapon effects during matches. Your hint capacity is limited by max hints.',
   },
 
-  autohint: {
-    terms: ['autohint', 'auto-hint', 'auto hint'],
-    brief: 'Automatically reveals 1 card from a valid SET after idle time.',
-    detailed: 'When you haven\'t matched for a while (default 15 seconds), autohint may activate and highlight one card that\'s part of a valid SET. You still need to find the other two cards yourself!',
-  },
-
   attribute: {
     terms: ['attribute', 'attributes'],
     brief: 'A property of cards: shape, color, number, shading, or background.',

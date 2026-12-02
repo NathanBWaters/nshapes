@@ -261,9 +261,9 @@ describe('weapon voices', () => {
 });
 
 describe('evolution themes', () => {
-  it('every one of the 186 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(186);
-    expect(EVOLUTION_IDS).toHaveLength(186);
+  it('every one of the 180 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+    expect(EVOLUTION_IDS).toHaveLength(180);
     expect(RECIPE_IDS).toEqual(EVOLUTION_IDS);
     for (const evo of WEAPON_EVOLUTIONS) {
       const t = themeOf(evo.id);
@@ -547,10 +547,10 @@ describe('fight events → sounds', () => {
 
   it('a weapon speaks for itself: a rule from a weapon plays its sting, once per move', () => {
     const sounds = soundsFor(
-      [ev('hit', 4), ev('rule', 3, 'Third Eye!', 'w1:mystic-sight#0'), ev('hit', 3, 'Echo', 'w1:mystic-sight#0'), ev('rule', 5, 'Magnet!')],
-      { weapons: ['mystic-sight', 'magnet'], combo: 1 }
+      [ev('hit', 4), ev('rule', 3, 'Rally!', 'w1:rally-horn#0'), ev('hit', 3, 'Echo', 'w1:rally-horn#0'), ev('rule', 5, 'Magnet!')],
+      { weapons: ['rally-horn', 'magnet'], combo: 1 }
     );
-    expect(names(sounds)).toEqual(['payout:0', 'sting:mystic-sight', 'sting:magnet']);
+    expect(names(sounds)).toEqual(['payout:0', 'sting:rally-horn', 'sting:magnet']);
   });
 
   it('a blast with Blast Powder held is the boom and then the weapon', () => {

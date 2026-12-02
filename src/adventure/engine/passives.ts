@@ -12,7 +12,6 @@ import {
   emit, empowerBoard, enqueue, hasPassive, powerCardBonusFor, redeal, syncLiveSynergy,
   touchable, tuning, updateCards, type Draft,
 } from './fight';
-import { allSets } from './sets';
 
 export const restingPassiveState = (): PassiveState => ({
   nineLivesLeft: 0,
@@ -21,7 +20,7 @@ export const restingPassiveState = (): PassiveState => ({
   thickHideLeft: 0,
   zoomiesIn: 0,
   scoopIn: 0,
-  keenEyeCardId: null,
+  tidalCounters: 0,
 });
 
 /** Fresh state for the start of a fight (call once the run's sources are known). */
@@ -191,12 +190,24 @@ const fetchBonusCards = (d: Draft, matched: Card[]) => {
   if (fetched.length > 0) emit(d, 'fetch', fetched.length, undefined, { slots: fetched });
 };
 
+/** Advance Axolotl's Big Scoop countdown by `steps` (triggers an Echo Set immediately on reaching 0). */
+export const advanceBigScoop = (d: Draft, steps: number): boolean => {
+  if (!hasPassive(d, 'big_scoop') || steps <= 0) return false;
+  d.passive.scoopIn -= steps;
+  if (d.passive.scoopIn <= 0) {
+    d.passive.scoopIn = Math.max(1, tuning(d, 'scoop.every'));
+    emit(d, 'scoop');
+    d._hooks.autoSet(d, { source: 'passive:big_scoop' });
+    return true;
+  }
+  return false;
+};
+
 /**
- * After a Set is scored: Deep Freeze on Rainbows, Fetch, Zoomies and Big Scoop.
+ * After a Set is scored: Deep Freeze on Rainbows, Fetch, Zoomies, Big Scoop, and Tidal Counter.
  * `auto` Sets (scooped or echoed) don't count toward the next scoop.
  */
-export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, auto: boolean) => {
-  d.passive.keenEyeCardId = null;
+export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, auto: boolean, parried = false) => {
   if (rainbow && hasPassive(d, 'deep_freeze')) {
     const ms = tuning(d, 'deepFreeze.ms');
     d.frozenMs = Math.max(d.frozenMs, ms);
@@ -219,13 +230,15 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
       }
     }
   }
+  if (parried && !auto && hasPassive(d, 'tidal_counter')) {
+    d.passive.tidalCounters += 1;
+    emit(d, 'tidal_counter', Math.max(0, tuning(d, 'tidalCounter.damage')));
+  }
   if (hasPassive(d, 'big_scoop') && !auto) {
-    d.passive.scoopIn -= 1;
-    if (d.passive.scoopIn <= 0) {
-      d.passive.scoopIn = Math.max(1, tuning(d, 'scoop.every'));
-      emit(d, 'scoop');
-      d._hooks.autoSet(d, { source: 'passive:big_scoop' });
-    }
+    const counterBoost = parried && hasPassive(d, 'tidal_counter')
+      ? Math.max(0, tuning(d, 'tidalCounter.scoopAdvance'))
+      : 0;
+    advanceBigScoop(d, 1 + counterBoost);
   }
 };
 
@@ -249,16 +262,7 @@ export const onMistakePassives = (d: Draft): boolean => {
   return false;
 };
 
-/** Keen Eye: after a quiet stretch, one card of a Set glows. */
-export const tickPassives = (d: Draft) => {
-  if (!hasPassive(d, 'keen_eye')) return;
-  const glowing = d.passive.keenEyeCardId;
-  if (glowing && d.board.some(c => c.id === glowing && !d.replacing.includes(c.id))) return;
-  d.passive.keenEyeCardId = null;
-  if (d.elapsedMs - d.lastMatchAtMs < tuning(d, 'keenEye.ms')) return;
-  const sets = allSets(d.board.filter(c => !d.replacing.includes(c.id)), d.attributes);
-  if (sets.length === 0) return;
-  const card = d._rng.pick(d._rng.pick(sets));
-  d.passive.keenEyeCardId = card.id;
-  emit(d, 'keen_eye', undefined, undefined, { slots: [d.board.findIndex(c => c.id === card.id)] });
+/** Tick hook for time-based fighter passives (currently all fighter passives are action/event-driven). */
+export const tickPassives = (_d: Draft) => {
+  // No-op: auto-hint Keen Eye removed; Tidal Counter resolves on Parry timing & events.
 };

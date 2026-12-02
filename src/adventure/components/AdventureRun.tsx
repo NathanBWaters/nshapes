@@ -1392,7 +1392,6 @@ const AdventureRun: React.FC<Props> = ({
       </Text>
     </View>
   );
-  const keenEyeIds = useMemo(() => (run.passive.keenEyeCardId ? [run.passive.keenEyeCardId] : undefined), [run.passive.keenEyeCardId]);
   const showDamageHud = chrome?.alwaysShowHudStats ? true : shouldShowDamageNumbers(level, startSave);
   const showPassivesHud = chrome?.alwaysShowHudStats ? true : shouldShowPassiveHud(level, startSave);
   const { replayRelevantCombatGuide } = useCombatSpotlights({
@@ -1830,10 +1829,10 @@ const AdventureRun: React.FC<Props> = ({
       assistShownThisMatchRef.current = true;
     }
   }, [liveGuidance?.kind, run.matches]);
-  const activeGlowIds = useMemo(() => {
-    const merged = [...(keenEyeIds ?? []), ...(liveGuidance?.glowIds ?? [])];
-    return merged.length > 0 ? [...new Set(merged)] : undefined;
-  }, [keenEyeIds, liveGuidance]);
+  const activeGlowIds = useMemo(
+    () => (liveGuidance && liveGuidance.glowIds.length > 0 ? liveGuidance.glowIds : undefined),
+    [liveGuidance]
+  );
   const activeDimIds = useMemo(
     () => (liveGuidance && liveGuidance.dimIds.length > 0 ? liveGuidance.dimIds : undefined),
     [liveGuidance]
@@ -3576,7 +3575,18 @@ const PassiveChip: React.FC<{
     case 'zoomies': label = `in ${p.zoomiesIn}`; lit = p.zoomiesIn <= 2; break;
     case 'fetch': label = 'fetch'; lit = false; break;
     case 'big_scoop': label = `in ${p.scoopIn}`; lit = p.scoopIn <= 2; break;
-    case 'keen_eye': label = p.keenEyeCardId ? 'look!' : 'eye'; lit = !!p.keenEyeCardId; break;
+    case 'tidal_counter':
+      if (run.parry?.phase === 'staggered') {
+        label = 'stagger!';
+        lit = true;
+      } else if (run.parry?.phase === 'windup') {
+        label = 'counter!';
+        lit = true;
+      } else {
+        label = p.tidalCounters > 0 ? `${p.tidalCounters}× wave` : 'ready';
+        lit = false;
+      }
+      break;
   }
   const compactIdle = collapseIdle && !lit;
   return (

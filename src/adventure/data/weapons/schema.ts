@@ -33,14 +33,8 @@ export const WEAPON_CADENCE = {
   REVENGE_EVERY: 4,
   /** Encore Mask: milliseconds added to every active evolution */
   ENCORE_EXTRA_MS: 5000,
-  /** Oracle Eye: auto-hint idle wait in seconds (BASE_WAIT_TIME 8s − autoHintInterval 4s = 4s) */
-  ORACLE_WAIT_S: 4,
-  /** Oracle Eye: autoHintInterval reduction (ms) */
-  ORACLE_INTERVAL_MS: 4000,
   /** Seeker Lens: base Level-1 Set damage per unspent hint held */
   SEEKER_DAMAGE_PER_HINT: 1.5,
-  /** Mystic Sight: every Nth hinted Set multiplier cadence */
-  MYSTIC_EVERY: 3,
   /** Life Link: every Nth Set at full hearts unleashes a Life Pulse */
   LIFE_LINK_PULSE_EVERY: 4,
   /** Field Stone: board size threshold for overflow Power-card spawning */
