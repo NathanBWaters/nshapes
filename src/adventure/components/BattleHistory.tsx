@@ -12,6 +12,7 @@ import { WeaponAvatar } from '@/components/weapons';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS } from '@/utils/colors';
 import { sfx } from '@/audio';
+import type { AdventureSave } from '../types';
 import { FIGHTERS } from '../data/fighters';
 import {
   buildReplayWeapons,
@@ -59,12 +60,14 @@ const keyOf = (b: BattleRecord, chronologicalIndex: number) => `${b.at}-${chrono
 
 interface Props {
   history: readonly BattleRecord[];
+  /** Optional Adventure save so legacy gear & replay cards only show unlocked evolutions */
+  save?: AdventureSave;
   /** "Now", for the dates (injectable so they can be tested) */
   now?: number;
   onRateBattle?: (battle: BattleRecord, rating: FunRating | null, tags: FunTag[]) => void;
 }
 
-const BattleHistory: React.FC<Props> = ({ history, now, onRateBattle }) => {
+const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) => {
   const { width } = useWindowDimensions();
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
@@ -324,6 +327,7 @@ const BattleHistory: React.FC<Props> = ({ history, now, onRateBattle }) => {
                           weapon={w}
                           evolutionMode="preview"
                           equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null}
+                          unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
                           beltSynergyIds={beltSynergyAttrSet(b.weapons, w.id)}
                         />
                       ))}
@@ -347,7 +351,7 @@ const BattleHistory: React.FC<Props> = ({ history, now, onRateBattle }) => {
         />
       )}
 
-      <FightReplay replay={replay ?? undefined} visible={replay !== null} onClose={() => setReplay(null)} />
+      <FightReplay replay={replay ?? undefined} save={save} visible={replay !== null} onClose={() => setReplay(null)} />
     </>
   );
 };

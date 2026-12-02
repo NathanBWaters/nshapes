@@ -810,6 +810,49 @@ describe('Camp', () => {
     expect(view.queryByTestId('fight-replay')).toBeNull();
   });
 
+  it('hides locked evolutions in Camp Armory, filters by unlocked evolutions only, and highlights base or evo filter matches in detail view', () => {
+    const baseArmory = ['blast-powder', 'flint-spark', 'prismatic-ray', 'mending-charm', 'magnet', 'war-drum'];
+    const lockedSave: AdventureSave = {
+      ...createNewSave(),
+      armory: baseArmory,
+      charms: ['blast-powder', 'flint-spark'],
+      unlockedWeaponEvolutions: [],
+      equippedEvolutions: {},
+    };
+
+    // 1. With 0 unlocked evolutions: filtering by `marks` hides blast-powder (cluster-charge is locked)
+    const lockedView = campOf(lockedSave, [], { initialTab: 'armory' });
+    fireEvent.press(lockedView.getByTestId('camp-synergy-group-marks'));
+    expect(lockedView.queryByTestId('camp-armory-blast-powder')).toBeNull();
+
+    // Filtering by `destruction` matches base blast-powder -> inspecting highlights base weapon box & hides evo section
+    fireEvent.press(lockedView.getByTestId('camp-synergy-clear'));
+    fireEvent.press(lockedView.getByTestId('camp-synergy-group-destruction'));
+    expect(lockedView.getByTestId('camp-armory-blast-powder')).toBeTruthy();
+    fireEvent.press(lockedView.getByTestId('camp-armory-blast-powder'));
+    expect(lockedView.getByTestId('weapon-explainer-base-match-blast-powder')).toBeTruthy();
+    expect(lockedView.getByTestId('weapon-base-filter-match-blast-powder')).toBeTruthy();
+    expect(lockedView.queryByTestId('weapon-explainer-evo-selector-blast-powder')).toBeNull();
+    expect(lockedView.queryByTestId('weapon-explainer-evo-summary-blast-powder')).toBeNull();
+    lockedView.unmount();
+
+    // 2. With blast-powder:cluster-charge unlocked: filtering by `marks` shows blast-powder and highlights ONLY that unlocked evo
+    const unlockedSave: AdventureSave = {
+      ...lockedSave,
+      unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
+      equippedEvolutions: { 'blast-powder': 'blast-powder:cluster-charge' },
+    };
+    const unlockedView = campOf(unlockedSave, [], { initialTab: 'armory' });
+    fireEvent.press(unlockedView.getByTestId('camp-synergy-group-marks'));
+    expect(unlockedView.getByTestId('camp-armory-blast-powder')).toBeTruthy();
+    expect(unlockedView.getByTestId('camp-armory-evo-match-blast-powder')).toBeTruthy();
+    fireEvent.press(unlockedView.getByTestId('camp-armory-blast-powder'));
+    expect(unlockedView.queryByTestId('weapon-explainer-base-match-blast-powder')).toBeNull();
+    expect(unlockedView.getByTestId('evo-filter-match-blast-powder:cluster-charge')).toBeTruthy();
+    expect(unlockedView.queryByTestId('evo-option-blast-powder:napalm-payload')).toBeNull();
+    unlockedView.unmount();
+  });
+
   it('explains cards, itemized Set math, and Peak base / Evolutions across BattleHistory, FightReplay, and LevelResults (zero Power meter)', () => {
     const level = testLevel({ id: '1-4D', name: 'The Back Field', foes: [{ name: 'Training Dummy', hp: 999 }], rules: { sandbox: true, hearts: 7 } });
     let run = startFight({ level, save: { upgrades: { heavy_hitter: 1 } }, features: ALL_FEATURES });

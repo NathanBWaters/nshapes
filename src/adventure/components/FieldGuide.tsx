@@ -29,7 +29,7 @@ import { LEVELS, PRACTICE_LEVELS, isPathHidden } from '../data/levels';
 import { FIGHTERS } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import { MECHANICS } from '../data/mechanics';
-import { EVOLUTION_COUNT, evolutionsForWeapon } from '../data/evolutions';
+import { evolutionsForWeapon } from '../data/evolutions';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { unlockHint, unlockSource } from '../data/rewards';
 import { buildAdaptiveEvolutionMechanic, evolutionsMechanicId } from '../lessons';
@@ -61,7 +61,7 @@ interface Props {
 }
 
 type GuideTab = 'mechanics' | 'fighters' | 'evolutions' | 'critters';
-type EvoFilter = 'all' | 'unlocked' | 'discovered' | 'locked';
+type EvoFilter = 'all' | 'discovered';
 
 const TAB_META: Record<GuideTab, { icon: React.ComponentProps<typeof Icon>['name']; title: string }> = {
   mechanics: { icon: 'lorc/open-book', title: 'FIELD GUIDE' },
@@ -157,25 +157,21 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const w = armoryBaseWeapon(weaponId);
       if (!w) continue;
-      const defs = evolutionsForWeapon(weaponId);
-      if (defs.length === 0) continue;
+      const unlockedDefs = evolutionsForWeapon(weaponId).filter(d => unlockedEvoSet.has(d.id));
+      if (unlockedDefs.length === 0) continue;
       const equippedId = equippedEvolutionOf(save, weaponId);
-      let unlockedInWeapon = 0;
-      const items = defs
+      const unlockedInWeapon = unlockedDefs.length;
+      const items = unlockedDefs
         .map(d => {
-          const unlocked = unlockedEvoSet.has(d.id);
           const discovered = discoveredEvoSet.has(d.id);
-          if (unlocked) unlockedInWeapon++;
           const vm = buildWeaponEvolutionVM(d, { colorblind, save, labTier });
-          return { vm, unlocked, discovered, equipped: equippedId === d.id };
+          return { vm, unlocked: true, discovered, equipped: equippedId === d.id };
         })
         .filter(item => {
-          if (evoFilter === 'unlocked' && !item.unlocked) return false;
           if (evoFilter === 'discovered' && !item.discovered) return false;
-          if (evoFilter === 'locked' && item.unlocked) return false;
           if (q.length > 0) {
             const synLabels = item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ');
-            const hay = `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${synLabels} ${item.vm.unlockBountyTitle ?? ''}`.toLowerCase();
+            const hay = `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${synLabels}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -214,7 +210,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               ? `${save.unlockedFighters.length}/${FIGHTERS.length}`
               : tab === 'critters'
                 ? `${discoveredCritters}/${totalCritters}`
-                : `${unlockedEvoCount}/${EVOLUTION_COUNT}`}
+                : `${unlockedEvoCount} unlocked`}
         </Text>
       </View>
 
@@ -398,10 +394,10 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               <View style={st.howCard} testID="guide-evolutions-how">
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Icon name="lorc/crystal-shine" size={20} color={TONE.combo} />
-                  <Text style={st.howTitle}>Per-Weapon Timed Evolutions ({EVOLUTION_COUNT})</Text>
+                  <Text style={st.howTitle}>Unlocked Evolutions ({unlockedEvoCount})</Text>
                 </View>
                 <Text style={st.howBody}>
-                  1. Every Armory weapon has 3 bespoke Evolutions unlocked via Weapon Bounties ({unlockedEvoCount}/{EVOLUTION_COUNT} unlocked · {discoveredEvoCount} triggered).{'\n'}
+                  1. Unlock Weapon Evolutions through Weapon Bounties ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
                   2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
                   3. Hit that weapon’s in-fight trigger to unleash its rule-bending power — either for a timed window or as a high-focus 1-Shot finisher — re-triggerable after a short cooldown!
                 </Text>
@@ -428,10 +424,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                 <View style={st.filterRow}>
                   {(
                     [
-                      { id: 'all', label: 'All (192)' },
-                      { id: 'unlocked', label: `Unlocked (${unlockedEvoCount})` },
+                      { id: 'all', label: `Unlocked (${unlockedEvoCount})` },
                       { id: 'discovered', label: `Triggered (${discoveredEvoCount})` },
-                      { id: 'locked', label: 'Locked' },
                     ] as const
                   ).map(f => (
                     <TouchableOpacity
@@ -461,35 +455,34 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.weaponGroupName} numberOfLines={1}>{group.weaponName}</Text>
                     <Text style={st.weaponGroupSub}>
-                      {group.ownedWeapon ? 'In Armory' : 'Locked weapon'} · {group.unlockedCount}/3 unlocked
+                      {group.ownedWeapon ? 'In Armory' : 'Armory weapon'} · {group.unlockedCount} unlocked
                     </Text>
                   </View>
                   <View style={st.pipsRow}>
-                    {[0, 1, 2].map(idx => (
+                    {Array.from({ length: group.unlockedCount }, (_, idx) => (
                       <View
                         key={idx}
-                        style={[st.evoPip, idx < group.unlockedCount && st.evoPipOn]}
+                        style={[st.evoPip, st.evoPipOn]}
                       />
                     ))}
                   </View>
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  {group.items.map(({ vm, unlocked, discovered, equipped }) => (
+                  {group.items.map(({ vm, discovered, equipped }) => (
                     <View
                       key={vm.id}
                       testID={`guide-evo-${vm.id}`}
                       style={[
                         st.evoItemRow,
                         equipped && st.evoItemEquipped,
-                        !unlocked && st.evoItemLocked,
                       ]}
                     >
-                      <View style={[st.evoMiniIcon, unlocked && { backgroundColor: '#F3E8FF', borderColor: INK }]}>
+                      <View style={[st.evoMiniIcon, { backgroundColor: '#F3E8FF', borderColor: INK }]}>
                         <Icon
-                          name={unlocked ? vm.icon : 'lorc/padlock'}
+                          name={vm.icon}
                           size={15}
-                          color={unlocked ? INK : '#78716C'}
+                          color={INK}
                           noShadow
                         />
                       </View>
@@ -507,9 +500,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                                 ? 'EQUIPPED'
                                 : discovered
                                   ? 'TRIGGERED'
-                                  : unlocked
-                                    ? 'UNLOCKED'
-                                    : vm.slotLabel}
+                                  : 'UNLOCKED'}
                             </Text>
                           </View>
                         </View>
@@ -533,9 +524,6 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                               </View>
                             ))}
                           </View>
-                        )}
-                        {!unlocked && vm.unlockHintText && (
-                          <Text style={st.evoItemHint}>Unlock: {vm.unlockHintText}</Text>
                         )}
                       </View>
                     </View>

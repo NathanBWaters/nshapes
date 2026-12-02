@@ -456,6 +456,7 @@ const SpireEndScreen: React.FC<Props> = ({
             story={activeStory}
             title={activeStory === climbStory ? 'FULL CLIMB DAMAGE' : 'FINAL FIGHT DAMAGE'}
             weaponBuilds={activeStory === finalFightStory && lastFight ? lastFight.builds : builds}
+            allEvolutionsUnlocked
             startDelayMs={380}
             reduced={reduced}
             testID="spire-end-damage-story"
@@ -575,6 +576,7 @@ const SpireEndScreen: React.FC<Props> = ({
         <FightReplay
           visible={replayOpen}
           run={lastFight.run}
+          allEvolutionsUnlocked
           onClose={() => setReplayOpen(false)}
         />
       )}

@@ -180,6 +180,8 @@ interface Props {
   /** Optional deterministic action tape & save for exact board reconstruction in Highlight Replay ([TP-13]) */
   recording?: FightRecording;
   save?: AdventureSave;
+  /** Treat all evolutions as unlocked (Starfall Summit replays) */
+  allEvolutionsUnlocked?: boolean;
   visible: boolean;
   onClose: () => void;
 }
@@ -225,7 +227,7 @@ const explainRef = (
 
 type ChipKind = 'damage' | 'set' | 'triggered' | 'coins' | 'xp' | 'hearts' | 'foeHp';
 
-const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, onClose }) => {
+const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvolutionsUnlocked = false, visible, onClose }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const data = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
@@ -1089,6 +1091,8 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, visible, o
                     growth={data.growth}
                     evolutionMode="preview"
                     equippedEvolutionId={data.equippedEvolutions?.[g.id] ?? null}
+                    unlockedEvolutionIds={allEvolutionsUnlocked ? undefined : (save?.unlockedWeaponEvolutions ?? run?.unlockedWeaponEvolutions)}
+                    allEvolutionsUnlocked={allEvolutionsUnlocked}
                     beltSynergyIds={beltSynergyAttrSet(data.weapons, g.id)}
                     result={{
                       text: gearStatText(g.stat, data.totalDamage, weaponGuide(g.id).kind === 'always' ? 'always' : 'other'),

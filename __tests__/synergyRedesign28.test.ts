@@ -750,6 +750,67 @@ describe('10. Multi-select Armory Synergy Filter (base + 3 evos, all vs any, Col
     expect(diffNum.length).toBeGreaterThanOrEqual(6);
     expect(allNumber.length).toBeGreaterThanOrEqual(Math.max(sameNum.length, diffNum.length));
   });
+
+  it('restricts Armory Synergy & text filtering strictly to UNLOCKED evolutions (locked evos never match or highlight)', () => {
+    const lockedSave = { ...maxedSave, unlockedWeaponEvolutions: [] };
+    const clusterEvo = evolutionsForWeapon('blast-powder').find(e => e.id === 'blast-powder:cluster-charge')!;
+    const napalmEvo = evolutionsForWeapon('blast-powder').find(e => e.id === 'blast-powder:napalm-payload')!;
+    expect(clusterEvo).toBeDefined();
+    expect(napalmEvo).toBeDefined();
+
+    // 1. Filtering by `marks` does NOT match `blast-powder` while `blast-powder:cluster-charge` is locked
+    const lockedMarks = filterAndSortArmoryDetailed(lockedSave, {
+      ...baseOpts,
+      synergyFilters: ['marks'],
+      synergyMatchMode: 'all',
+    });
+    expect(lockedMarks.some(m => m.weapon.id === 'blast-powder')).toBe(false);
+    expect(lockedMarks.every(m => m.matchingEvoIds.length === 0)).toBe(true);
+
+    // Unlocking `blast-powder:cluster-charge` immediately makes `blast-powder` match `marks` and highlights ONLY that evo
+    const unlockedClusterSave = { ...lockedSave, unlockedWeaponEvolutions: [clusterEvo.id] };
+    const unlockedMarks = filterAndSortArmoryDetailed(unlockedClusterSave, {
+      ...baseOpts,
+      synergyFilters: ['marks'],
+      synergyMatchMode: 'all',
+    });
+    const bpMarks = unlockedMarks.find(m => m.weapon.id === 'blast-powder');
+    expect(bpMarks).toBeDefined();
+    expect(bpMarks!.baseMatches).toBe(false);
+    expect(bpMarks!.matchingEvoIds).toEqual([clusterEvo.id]);
+
+    // 2. Multi-select bridge `destruction + burn` excludes `blast-powder` while Napalm Payload is locked, includes once unlocked
+    expect(
+      filterAndSortArmory(lockedSave, { ...baseOpts, synergyFilters: ['destruction', 'burn'], synergyMatchMode: 'all' })
+        .some(w => w.id === 'blast-powder')
+    ).toBe(false);
+    const unlockedNapalmSave = { ...lockedSave, unlockedWeaponEvolutions: [napalmEvo.id] };
+    const bpBridge = filterAndSortArmoryDetailed(unlockedNapalmSave, {
+      ...baseOpts,
+      synergyFilters: ['destruction', 'burn'],
+      synergyMatchMode: 'all',
+    }).find(m => m.weapon.id === 'blast-powder');
+    expect(bpBridge).toBeDefined();
+    expect(bpBridge!.matchingEvoIds).toEqual([napalmEvo.id]);
+
+    // 3. Direct helper `matchArmoryWeaponSynergies` honors explicit `unlockedEvoIds`
+    expect(matchArmoryWeaponSynergies('blast-powder', ['marks'], 'all', new Set())).toEqual({
+      matches: false,
+      baseMatches: false,
+      matchingEvoIds: [],
+    });
+    expect(matchArmoryWeaponSynergies('blast-powder', ['marks'], 'all', [clusterEvo.id])).toEqual({
+      matches: true,
+      baseMatches: false,
+      matchingEvoIds: [clusterEvo.id],
+    });
+
+    // 4. Text search matches unlocked evolution names/taglines and NEVER matches locked evolutions
+    const lockedSearch = filterAndSortArmory(lockedSave, { ...baseOpts, query: clusterEvo.name });
+    expect(lockedSearch.some(w => w.id === 'blast-powder')).toBe(false);
+    const unlockedSearch = filterAndSortArmory(unlockedClusterSave, { ...baseOpts, query: clusterEvo.name });
+    expect(unlockedSearch.some(w => w.id === 'blast-powder')).toBe(true);
+  });
 });
 
 // ─── 11. 28-Node Synergy Graph & Evolution Craft Invariants ──────────────────

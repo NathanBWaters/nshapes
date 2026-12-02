@@ -327,7 +327,11 @@ export const buildWeaponEvolutionsForWeapon = (
 
   const unlockedIds = opts?.allUnlocked
     ? defs.map(d => d.id)
-    : (opts?.unlockedEvolutionIds ?? []).filter(id => defs.some(d => d.id === id));
+    : opts?.unlockedEvolutionIds !== undefined
+      ? opts.unlockedEvolutionIds.filter(id => defs.some(d => d.id === id))
+      : opts?.equippedEvolutionId && defs.some(d => d.id === opts.equippedEvolutionId)
+        ? [opts.equippedEvolutionId]
+        : [];
   const unlockedSet = new Set(unlockedIds);
   const discoveredSet = new Set(opts?.discoveredEvolutionIds ?? []);
 

@@ -108,6 +108,7 @@ import {
   SYNERGY_FILTER_GROUPS,
   beltSynergyAttrSet,
   beltSynergyOverlap,
+  expandFilterGroups,
   getSynergyAttrMeta,
   summarizeBeltSynergies,
 } from '../ui/synergyMeta';
@@ -373,13 +374,19 @@ const Camp: React.FC<Props> = ({
     [filteredArmoryMatches]
   );
 
-  const matchingEvoIdsByWeapon = useMemo(() => {
-    const map = new Map<string, ReadonlySet<string>>();
+  const activeFilterAttrs = useMemo<ReadonlySet<SynergyAttrId> | undefined>(
+    () => (selectedSynergies.length > 0 ? new Set(expandFilterGroups(selectedSynergies)) : undefined),
+    [selectedSynergies]
+  );
+
+  const filterMatchByWeapon = useMemo(() => {
+    const map = new Map<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string> }>();
     if (selectedSynergies.length === 0) return map;
     for (const m of filteredArmoryMatches) {
-      if (m.matchingEvoIds.length > 0) {
-        map.set(m.weapon.id, new Set(m.matchingEvoIds));
-      }
+      map.set(m.weapon.id, {
+        baseMatches: m.baseMatches,
+        matchingEvoIds: new Set(m.matchingEvoIds),
+      });
     }
     return map;
   }, [filteredArmoryMatches, selectedSynergies.length]);
@@ -585,7 +592,7 @@ const Camp: React.FC<Props> = ({
     const overlap = !equipped && charms.length > 0 ? beltSynergyOverlap(w.id, charms) : [];
     const topOverlapMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
     const unlockedEvoCount = unlockedEvolutionsForWeapon(save, w.id).length;
-    const matchedEvoCount = matchingEvoIdsByWeapon.get(w.id)?.size ?? 0;
+    const matchedEvoCount = filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0;
     const isSpotlightArmoryWeapon = w.id === firstArmoryWeaponId;
     return (
       <PopIn key={w.id} delay={staggerDelay(idx, Math.max(1, count), STAGGER.card)}>
@@ -635,10 +642,13 @@ const Camp: React.FC<Props> = ({
           <Text style={st.armoryName} numberOfLines={1}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
           <View style={st.tileMetaRow}>
             <Text style={[st.armoryRarity, { color: TONE.spent }]}>{equipped ? `slot ${slot + 1}` : `Level ${wLevel}`}</Text>
-            {(unlockedEvoCount > 0 || (save.unlockedWeaponEvolutions?.length ?? 0) > 0) && (
-              <View style={st.evoPips} accessibilityLabel={`${unlockedEvoCount} of 3 evolutions unlocked`}>
-                {[0, 1, 2].map(pip => (
-                  <View key={pip} style={[st.evoPipDot, pip < unlockedEvoCount && st.evoPipDotOn]} />
+            {unlockedEvoCount > 0 && (
+              <View
+                style={st.evoPips}
+                accessibilityLabel={`${unlockedEvoCount} evolution${unlockedEvoCount === 1 ? '' : 's'} unlocked`}
+              >
+                {Array.from({ length: unlockedEvoCount }, (_, pip) => (
+                  <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
                 ))}
               </View>
             )}
@@ -931,7 +941,7 @@ const Camp: React.FC<Props> = ({
           </>
         )}
 
-        {tab === 'history' && <BattleHistory history={history} onRateBattle={onRateBattle} />}
+        {tab === 'history' && <BattleHistory history={history} save={save} onRateBattle={onRateBattle} />}
 
         {tab === 'fighters' && treeFighter && (
           <SkillTree save={save} fighter={treeFighter} onChange={onChange} onBack={closeSkillTree} scrollRef={campScrollRef} />
@@ -1807,7 +1817,11 @@ const Camp: React.FC<Props> = ({
                   </View>
                 )}
               </View>
-              <SpotlightTarget id="armory:evolutions" enabled={hasAnyUnlockedEvo} scrollRef={dockScrollRef}>
+              <SpotlightTarget
+                id="armory:evolutions"
+                enabled={hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, armoryFocus).length > 0}
+                scrollRef={dockScrollRef}
+              >
                 <WeaponExplainer
                   key={armoryFocus}
                   weapon={w}
@@ -1818,7 +1832,9 @@ const Camp: React.FC<Props> = ({
                   equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)}
                   unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, armoryFocus)}
                   beltSynergyIds={beltSynergyAttrSet(charms, armoryFocus)}
-                  highlightedEvolutionIds={matchingEvoIdsByWeapon.get(armoryFocus)}
+                  highlightBaseMatch={Boolean(filterMatchByWeapon.get(armoryFocus)?.baseMatches)}
+                  highlightedEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingEvoIds}
+                  activeFilterAttrs={activeFilterAttrs}
                   onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
                   evolutionLabTier={save.upgrades.evolution_lab ?? 0}
                   saveContext={save}

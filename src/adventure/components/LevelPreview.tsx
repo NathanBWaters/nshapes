@@ -88,6 +88,7 @@ import {
   SYNERGY_FILTER_GROUPS,
   beltSynergyAttrSet,
   beltSynergyOverlap,
+  expandFilterGroups,
   getSynergyAttrMeta,
   summarizeBeltSynergies,
 } from '../ui/synergyMeta';
@@ -506,13 +507,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     [filteredArmoryMatches]
   );
 
-  const matchingEvoIdsByWeapon = useMemo(() => {
-    const map = new Map<string, ReadonlySet<string>>();
+  const activeFilterAttrs = useMemo<ReadonlySet<SynergyAttrId> | undefined>(
+    () => (selectedSynergies.length > 0 ? new Set(expandFilterGroups(selectedSynergies)) : undefined),
+    [selectedSynergies]
+  );
+
+  const filterMatchByWeapon = useMemo(() => {
+    const map = new Map<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string> }>();
     if (selectedSynergies.length === 0) return map;
     for (const m of filteredArmoryMatches) {
-      if (m.matchingEvoIds.length > 0) {
-        map.set(m.weapon.id, new Set(m.matchingEvoIds));
-      }
+      map.set(m.weapon.id, {
+        baseMatches: m.baseMatches,
+        matchingEvoIds: new Set(m.matchingEvoIds),
+      });
     }
     return map;
   }, [filteredArmoryMatches, selectedSynergies.length]);
@@ -1498,7 +1505,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     const overlap = !isEquipped && charms.length > 0 ? beltSynergyOverlap(id, charms) : [];
                     const topMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
                     const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
-                    const matchedEvoCount = matchingEvoIdsByWeapon.get(id)?.size ?? 0;
+                    const matchedEvoCount = filterMatchByWeapon.get(id)?.matchingEvoIds.size ?? 0;
                     return (
                       <TouchableOpacity
                         key={id}
@@ -1526,8 +1533,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                         </View>
                         {evoUnlockedCount > 0 && (
                           <View style={st.evoPips}>
-                            {[0, 1, 2].map(pip => (
-                              <View key={pip} style={[st.evoPipDot, pip < evoUnlockedCount && st.evoPipDotOn]} />
+                            {Array.from({ length: evoUnlockedCount }, (_, pip) => (
+                              <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
                             ))}
                           </View>
                         )}
@@ -1663,7 +1670,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
                       unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, singleFocusedWeapon.id)}
                       beltSynergyIds={beltSynergyAttrSet(charms, singleFocusedWeapon.id)}
-                      highlightedEvolutionIds={matchingEvoIdsByWeapon.get(singleFocusedWeapon.id)}
+                      highlightBaseMatch={Boolean(filterMatchByWeapon.get(singleFocusedWeapon.id)?.baseMatches)}
+                      highlightedEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingEvoIds}
+                      activeFilterAttrs={activeFilterAttrs}
                       onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
                       evolutionLabTier={save.upgrades.evolution_lab ?? 0}
                       saveContext={save}

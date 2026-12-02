@@ -275,6 +275,7 @@ const SpireRewardScreen: React.FC<Props> = ({
             story={damageStory}
             title={lastFight ? `FLOOR ${run.floor} DAMAGE` : 'CLIMB DAMAGE REPORT'}
             weaponBuilds={storyBuilds}
+            allEvolutionsUnlocked
             startDelayMs={260}
             reduced={reduced}
             testID="spire-reward-damage-story"
@@ -645,6 +646,7 @@ const SpireRewardScreen: React.FC<Props> = ({
         <FightReplay
           visible={replayOpen}
           run={lastFight.run}
+          allEvolutionsUnlocked
           onClose={() => setReplayOpen(false)}
         />
       )}

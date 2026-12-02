@@ -104,10 +104,10 @@ describe('the weapon guide covers every weapon', () => {
 });
 
 describe('the explainer card', () => {
-  it('renders for every weapon in the game, closed and open, with Synergy chips and Evolutions', () => {
+  it('renders for every weapon in the game, closed and open, with Synergy chips and unlocked Evolutions', () => {
     for (const id of armory) {
       const w = getArmoryWeapon(id, weaponBuilds(save))!;
-      const view = render(<WeaponExplainer weapon={w} build={weaponBuilds(save)[id]} />);
+      const view = render(<WeaponExplainer weapon={w} build={weaponBuilds(save)[id]} allEvolutionsUnlocked />);
       expect(view.getByTestId(`weapon-explainer-what-${id}`).props.children).toBe(w.description);
       expect(view.getByTestId(`weapon-explainer-synergy-${id}`)).toBeTruthy();
       expect(view.getByTestId(`weapon-explainer-evo-summary-${id}`)).toBeTruthy();
@@ -153,14 +153,13 @@ describe('the explainer card', () => {
     expect(view.queryByText(/Power \(Lv/i)).toBeNull();
   });
 
-  it('supports 1-of-3 Evolution selection (1-tap equip, audition motif, locked bounty jump) and read-only live inspect', () => {
+  it('supports unlocked Evolution selection (1-tap equip, audition motif, hidden locked evos) and read-only live inspect', () => {
     const { band } = jest.requireMock('@/audio');
     band.auditionEvolution.mockClear();
 
     const w = getArmoryWeapon('blast-powder')!;
     const [evoA, evoB, evoC] = evolutionsForWeapon('blast-powder');
     const onSelectEvolution = jest.fn();
-    const onJumpToBounty = jest.fn();
 
     // Every evolution shortVerb fits compact HUD copy budget
     for (const evo of WEAPON_EVOLUTIONS) {
@@ -175,7 +174,6 @@ describe('the explainer card', () => {
         equippedEvolutionId={evoA.id}
         unlockedEvolutionIds={[evoA.id, evoB.id]}
         onSelectEvolution={onSelectEvolution}
-        onJumpToBounty={onJumpToBounty}
       />
     );
     expect(selectView.getByTestId('weapon-explainer-evo-selector-blast-powder')).toBeTruthy();
@@ -184,8 +182,9 @@ describe('the explainer card', () => {
     expect(onSelectEvolution).toHaveBeenCalledWith('blast-powder', evoB.id);
     expect(band.auditionEvolution).toHaveBeenCalledWith(evoB.id);
 
-    fireEvent.press(selectView.getByTestId(`evo-bounty-jump-${evoC.id}`));
-    expect(onJumpToBounty).toHaveBeenCalledTimes(1);
+    // Locked 3rd evolution stays completely hidden until unlocked
+    expect(selectView.queryByTestId(`evo-option-${evoC.id}`)).toBeNull();
+    expect(selectView.queryByTestId(`evo-bounty-jump-${evoC.id}`)).toBeNull();
     selectView.unmount();
 
     // Read-only live inspect mode shows live progress without interactive switcher

@@ -521,16 +521,24 @@ export const selectSynergyGroupAll = (
   return [...cleaned, groupId];
 };
 
-/** Match a single weapon (base + its 3 evolutions) against multi-select Synergy filters (`all` or `any`). */
+/** Match a single weapon (base + its unlocked evolutions) against multi-select Synergy filters (`all` or `any`). */
 export const matchArmoryWeaponSynergies = (
   weaponId: string,
   selectedFilters: readonly SynergyFilterToken[],
-  matchMode: SynergyMatchMode = 'all'
+  matchMode: SynergyMatchMode = 'all',
+  unlockedEvoIds?: ReadonlySet<string> | readonly string[]
 ): { matches: boolean; baseMatches: boolean; matchingEvoIds: string[] } => {
   if (selectedFilters.length === 0) {
     return { matches: true, baseMatches: true, matchingEvoIds: [] };
   }
-  const weaponEvos = evolutionsForWeapon(weaponId);
+  const unlockedSet: ReadonlySet<string> | null =
+    unlockedEvoIds === undefined
+      ? null
+      : Array.isArray(unlockedEvoIds)
+        ? new Set(unlockedEvoIds)
+        : (unlockedEvoIds as ReadonlySet<string>);
+  const allWeaponEvos = evolutionsForWeapon(weaponId);
+  const weaponEvos = unlockedSet ? allWeaponEvos.filter(e => unlockedSet.has(e.id)) : allWeaponEvos;
   if (matchMode === 'all' || selectedFilters.length === 1) {
     return matchWeaponToSynergyFilter(weaponId, selectedFilters, weaponEvos);
   }
@@ -548,7 +556,7 @@ export const matchArmoryWeaponSynergies = (
   return { matches, baseMatches, matchingEvoIds: [...evoSet] };
 };
 
-/** Shared filter & sort pipeline returning weapons plus matching evolution IDs for UI highlighting. */
+/** Shared filter & sort pipeline returning weapons plus unlocked matching evolution IDs for UI highlighting. */
 export const filterAndSortArmoryDetailed = (
   save: AdventureSave,
   options: ArmoryFilterOptions
@@ -556,6 +564,7 @@ export const filterAndSortArmoryDetailed = (
   const builds = weaponBuilds(save);
   const charms = fightCharms(save);
   const unlockedEvos = save.unlockedWeaponEvolutions ?? [];
+  const unlockedEvoSet = new Set(unlockedEvos);
   const q = options.query.trim().toLowerCase();
   const synergyFilters = options.synergyFilters ?? [];
   const synergyMatchMode: SynergyMatchMode = options.synergyMatchMode ?? 'all';
@@ -567,7 +576,8 @@ export const filterAndSortArmoryDetailed = (
     const isEquipped = charms.includes(id);
     const lvl = weaponLevel(save, id);
     const hasSynergyMatch = !isEquipped && charms.length > 0 && beltSynergyOverlap(id, charms).length > 0;
-    const hasEvo = unlockedEvosFor(unlockedEvos, id).length > 0;
+    const unlockedWeaponEvos = evolutionsForWeapon(id).filter(e => unlockedEvoSet.has(e.id));
+    const hasEvo = unlockedWeaponEvos.length > 0;
 
     if (options.quick === 'synergy' && !hasSynergyMatch) continue;
     if (options.quick === 'hasEvo' && !hasEvo) continue;
@@ -575,14 +585,17 @@ export const filterAndSortArmoryDetailed = (
     if (options.quick === 'lv2plus' && lvl < 2) continue;
     if (options.role && options.role !== 'all' && weaponRole(id) !== options.role) continue;
 
-    const synMatch = matchArmoryWeaponSynergies(id, synergyFilters, synergyMatchMode);
+    const synMatch = matchArmoryWeaponSynergies(id, synergyFilters, synergyMatchMode, unlockedEvoSet);
     if (!synMatch.matches) continue;
 
     if (q.length > 0) {
       const synergyText = weaponSynergyAttrs(id)
         .map(a => SYNERGY_ATTR_META[a]?.label ?? a)
         .join(' ');
-      const hay = `${w.name} ${w.shortDescription} ${w.description} ${weaponRole(id)} ${synergyText}`.toLowerCase();
+      const unlockedEvoText = unlockedWeaponEvos
+        .map(e => `${e.name} ${e.tagline}`)
+        .join(' ');
+      const hay = `${w.name} ${w.shortDescription} ${w.description} ${weaponRole(id)} ${synergyText} ${unlockedEvoText}`.toLowerCase();
       if (!hay.includes(q)) continue;
     }
 

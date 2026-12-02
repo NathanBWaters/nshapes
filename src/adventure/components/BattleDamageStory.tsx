@@ -207,6 +207,10 @@ interface Props {
   weaponBuilds?: WeaponBuilds;
   /** Equipped per-weapon evolutions during this fight (`weaponId -> evoId`) */
   equippedEvolutions?: Record<string, string>;
+  /** Unlocked evolution IDs for Adventure Mode so locked evolutions stay hidden */
+  unlockedEvolutionIds?: readonly string[];
+  /** Treat all evolutions as unlocked (Starfall Summit) */
+  allEvolutionsUnlocked?: boolean;
   /** Delay before auto-playing the 3-second crescendo (e.g. wait for Adventure stars to land) */
   startDelayMs?: number;
   /** Whether the screen is currently visible / not covered by an unlock modal */
@@ -229,6 +233,8 @@ const BattleDamageStory: React.FC<Props> = ({
   title,
   weaponBuilds,
   equippedEvolutions,
+  unlockedEvolutionIds,
+  allEvolutionsUnlocked = false,
   startDelayMs = 260,
   active = true,
   reduced = false,
@@ -850,6 +856,8 @@ const BattleDamageStory: React.FC<Props> = ({
               build={selectedBuild}
               evolutionMode="preview"
               equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
+              unlockedEvolutionIds={unlockedEvolutionIds}
+              allEvolutionsUnlocked={allEvolutionsUnlocked}
               beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
               badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.round(selectedSource.share * 100)}% Damage`}
               result={{

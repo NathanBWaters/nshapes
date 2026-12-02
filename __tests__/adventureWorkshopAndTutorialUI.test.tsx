@@ -307,7 +307,7 @@ describe('Level preview loadout', () => {
 });
 
 describe('Field Guide', () => {
-  it('Evolutions Guide (`guide-tab-evolutions`) shows locked, unlocked, equipped, and forged per-weapon evolutions with filter tabs', () => {
+  it('Evolutions Guide (`guide-tab-evolutions`) hides locked evolutions and shows only unlocked / equipped / triggered evolutions', () => {
     const [armedEvo, forgedEvo, lockedEvo] = evolutionsForWeapon('blast-powder');
     const save: AdventureSave = {
       ...createNewSave(),
@@ -321,9 +321,10 @@ describe('Field Guide', () => {
     fireEvent.press(view.getByTestId('guide-tab-evolutions'));
     expect(view.getByTestId('guide-evolutions-how')).toBeTruthy();
     expect(view.getByTestId('guide-tab-evolutions')).toHaveTextContent('EVOLUTIONS', { exact: false });
+    expect(view.getByText('2 unlocked')).toBeTruthy();
+    expect(view.queryByTestId('guide-evo-filter-locked')).toBeNull();
 
-    // Filter to Unlocked: shows equipped + triggered evos and hides the locked 3rd evolution
-    fireEvent.press(view.getByTestId('guide-evo-filter-unlocked'));
+    // Default view shows equipped + triggered unlocked evolutions and NEVER shows the locked 3rd evolution
     expect(view.getByTestId('guide-evo-weapon-blast-powder')).toBeTruthy();
     expect(view.getByTestId(`guide-evo-${armedEvo.id}`)).toBeTruthy();
     expect(view.getByText(armedEvo.name)).toBeTruthy();
@@ -333,10 +334,18 @@ describe('Field Guide', () => {
     expect(view.getByText('TRIGGERED')).toBeTruthy();
     expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
 
-    // Switch to All + search "Blast Powder": all 3 evolutions (including the locked 3rd with unlock hint) render
-    fireEvent.press(view.getByTestId('guide-evo-filter-all'));
+    // Even searching "Blast Powder" or the locked evo's name NEVER reveals the locked evolution
     fireEvent.changeText(view.getByTestId('guide-evo-search'), 'Blast Powder');
-    expect(view.getByTestId(`guide-evo-${lockedEvo.id}`)).toBeTruthy();
+    expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
+    fireEvent.changeText(view.getByTestId('guide-evo-search'), lockedEvo.name);
+    expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
+
+    // Triggered filter narrows cleanly to discovered evolutions only
+    fireEvent.changeText(view.getByTestId('guide-evo-search'), '');
+    fireEvent.press(view.getByTestId('guide-evo-filter-discovered'));
+    expect(view.getByTestId(`guide-evo-${forgedEvo.id}`)).toBeTruthy();
+    expect(view.queryByTestId(`guide-evo-${armedEvo.id}`)).toBeNull();
+    expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
   });
 
   it('Fighters page explains passives and skill trees', () => {

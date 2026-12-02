@@ -710,6 +710,7 @@ const LevelResults: React.FC<Props> = ({
               story={damageStory}
               weaponBuilds={run.weaponBuilds}
               equippedEvolutions={run.equippedEvolutions}
+              unlockedEvolutionIds={result.save.unlockedWeaponEvolutions}
               startDelayMs={storyStartDelayMs}
               active={unlocksRevealed}
               reduced={reduced}

@@ -96,8 +96,12 @@ export interface WeaponExplainerProps {
   onJumpToBounty?: (bountyId: string) => void;
   /** Called when tapping any Synergy tag chip (base or evolution) to filter the Armory to that node */
   onPressSynergyTag?: (attr: SynergyAttrId) => void;
+  /** True when an active Armory Synergy filter matches this base weapon itself */
+  highlightBaseMatch?: boolean;
   /** Evolution IDs matching the active Armory Synergy filter so bridging evolutions pop visually */
   highlightedEvolutionIds?: ReadonlySet<string>;
+  /** Expanded set of active Armory Synergy filter nodes so matching base & evolution chips pop visually */
+  activeFilterAttrs?: ReadonlySet<SynergyAttrId>;
   /** Synergy attributes active on OTHER belt weapons so matching tags glow teal */
   beltSynergyIds?: ReadonlySet<SynergyAttrId>;
   /** Render the 1-of-3 evolution picker immediately even while "more" details are collapsed */
@@ -130,9 +134,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   allEvolutionsUnlocked = false,
   liveEvolution,
   onSelectEvolution,
-  onJumpToBounty,
+  onJumpToBounty: _onJumpToBounty,
   onPressSynergyTag,
+  highlightBaseMatch = false,
   highlightedEvolutionIds,
+  activeFilterAttrs,
   beltSynergyIds,
   showEvolutionsWhenClosed = false,
   evolutionLabTier = 0,
@@ -172,7 +178,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         : buildWeaponEvolutionsForWeapon(weapon.id, {
             equippedEvolutionId,
             unlockedEvolutionIds,
-            allUnlocked: allEvolutionsUnlocked || (evolutionMode === 'preview' && unlockedEvolutionIds === undefined),
+            allUnlocked: allEvolutionsUnlocked,
             colorblind,
             save: saveContext,
             labTier: evolutionLabTier,
@@ -189,7 +195,21 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     ]
   );
 
-  const hasEvolutions = Boolean(evoSummary && evoSummary.options.length > 0);
+  const visibleOptions = useMemo(
+    () => (evoSummary ? evoSummary.options.filter(o => evoSummary.unlockedSet.has(o.id)) : []),
+    [evoSummary]
+  );
+
+  const visibleHighlightedEvoIds = useMemo(() => {
+    if (!highlightedEvolutionIds || visibleOptions.length === 0) return undefined;
+    const next = new Set<string>();
+    for (const opt of visibleOptions) {
+      if (highlightedEvolutionIds.has(opt.id)) next.add(opt.id);
+    }
+    return next.size > 0 ? next : undefined;
+  }, [highlightedEvolutionIds, visibleOptions]);
+
+  const hasEvolutions = visibleOptions.length > 0;
   const showFullSelect = evolutionMode === 'select' && hasEvolutions && (open || showEvolutionsWhenClosed);
   const showLivePanel = evolutionMode === 'live' && Boolean(liveEvolution);
   const showClosedEvoBar =
@@ -197,7 +217,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     hasEvolutions &&
     !showFullSelect &&
     !showLivePanel &&
-    (Boolean(evoSummary?.equipped) || Boolean(saveContext?.bountiesUnlocked));
+    Boolean(evoSummary?.equipped);
 
   const handleEquipEvolution = (evo: WeaponEvolutionVM) => {
     sfx('confirm');
@@ -239,21 +259,51 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           <Text style={st.caret}>{open ? '▲' : '▼'}</Text>
         </View>
 
-        <Text
-          style={[
-            st.what,
-            {
-              fontSize: scaleText(15, textScale),
-              lineHeight: Math.round(scaleText(15, textScale) * 1.4),
-            },
-          ]}
-          testID={`weapon-explainer-what-${weapon.id}`}
-        >
-          {weapon.description}
-        </Text>
-        <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
-          Triggers automatically when you match
-        </Text>
+        {highlightBaseMatch ? (
+          <View style={st.baseMatchBox} testID={`weapon-explainer-base-match-${weapon.id}`}>
+            <View style={st.baseMatchHead}>
+              <View style={st.baseFilterMatchPill} testID={`weapon-base-filter-match-${weapon.id}`}>
+                <Icon name="lorc/linked-rings" size={9} color={COLORS.canvasWhite} noShadow />
+                <Text style={st.baseFilterMatchText}>FILTER MATCH</Text>
+              </View>
+              <Text style={st.baseMatchLabel} numberOfLines={1}>Base weapon</Text>
+            </View>
+            <Text
+              style={[
+                st.what,
+                st.whatInMatchBox,
+                {
+                  fontSize: scaleText(15, textScale),
+                  lineHeight: Math.round(scaleText(15, textScale) * 1.4),
+                },
+              ]}
+              testID={`weapon-explainer-what-${weapon.id}`}
+            >
+              {weapon.description}
+            </Text>
+            <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
+              Triggers automatically when you match
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text
+              style={[
+                st.what,
+                {
+                  fontSize: scaleText(15, textScale),
+                  lineHeight: Math.round(scaleText(15, textScale) * 1.4),
+                },
+              ]}
+              testID={`weapon-explainer-what-${weapon.id}`}
+            >
+              {weapon.description}
+            </Text>
+            <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
+              Triggers automatically when you match
+            </Text>
+          </>
+        )}
 
         {counter && (
           <View style={st.counterAlert} testID={`weapon-explainer-counter-${weapon.id}`}>
@@ -282,34 +332,50 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         <View style={st.synergyStrip} testID={`weapon-explainer-synergy-${weapon.id}`}>
           {synergyTags.map(tag => {
             const roleStyle = EDGE_ROLE_COLORS[tag.edgeRole];
+            const isFilterMatch = Boolean(activeFilterAttrs?.has(tag.id));
             const chipStyle = [
               st.synergyChip,
               {
-                backgroundColor: tag.paleBg,
-                borderColor: tag.beltMatch ? COLORS.logicTeal : tag.edgeRole === 'anti' ? roleStyle.border : tag.color,
+                backgroundColor: isFilterMatch ? '#CCFBF1' : tag.paleBg,
+                borderColor: isFilterMatch
+                  ? COLORS.tealSurface
+                  : tag.beltMatch
+                    ? COLORS.logicTeal
+                    : tag.edgeRole === 'anti'
+                      ? roleStyle.border
+                      : tag.color,
               },
-              tag.edgeRole === 'anti' && !tag.beltMatch && st.synergyChipAnti,
+              tag.edgeRole === 'anti' && !tag.beltMatch && !isFilterMatch && st.synergyChipAnti,
               tag.beltMatch && st.synergyChipMatch,
+              isFilterMatch && st.synergyChipFilterMatch,
               onPressSynergyTag && st.synergyChipTappable,
             ];
             const inner = (
               <>
-                <Text style={[st.synergyGlyph, { color: tag.edgeRole === 'anti' ? roleStyle.text : tag.color }]}>
+                <Text
+                  style={[
+                    st.synergyGlyph,
+                    { color: isFilterMatch ? COLORS.tealSurface : tag.edgeRole === 'anti' ? roleStyle.text : tag.color },
+                  ]}
+                >
                   {tag.glyph}
                 </Text>
-                <Icon name={tag.icon} size={11} color={tag.color} noShadow />
+                <Icon name={tag.icon} size={11} color={isFilterMatch ? COLORS.tealSurface : tag.color} noShadow />
                 <Text style={[st.synergyChipLabel, { color: INK }]} numberOfLines={1}>
                   {tag.label}
                 </Text>
                 {tag.edgeRole === 'anti' && (
                   <Text style={st.synergyRoleMicro}>Tradeoff</Text>
                 )}
+                {isFilterMatch && (
+                  <Icon name="lorc/linked-rings" size={10} color={COLORS.tealSurface} noShadow />
+                )}
                 {tag.beltMatch && (
                   <Icon name="delapouite/sparkles" size={10} color={COLORS.logicTeal} noShadow />
                 )}
               </>
             );
-            const a11yLabel = `${tag.roleLabel} ${tag.label}${tag.beltMatch ? ', matches your belt' : ''}`;
+            const a11yLabel = `${tag.roleLabel} ${tag.label}${isFilterMatch ? ', matches filter' : ''}${tag.beltMatch ? ', matches your belt' : ''}`;
             return onPressSynergyTag ? (
               <TouchableOpacity
                 key={tag.id}
@@ -340,10 +406,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         </View>
       )}
 
-      {/* Closed 1-line Equipped Evolution summary bar */}
-      {showClosedEvoBar && evoSummary && (() => {
-        const matchedClosedEvo = highlightedEvolutionIds
-          ? evoSummary.options.find(o => highlightedEvolutionIds.has(o.id))
+      {/* Closed 1-line Equipped Evolution summary bar (hidden completely until at least 1 evolution is unlocked) */}
+      {showClosedEvoBar && evoSummary && evoSummary.equipped && (() => {
+        const equippedEvo = evoSummary.equipped;
+        const matchedClosedEvo = visibleHighlightedEvoIds
+          ? visibleOptions.find(o => visibleHighlightedEvoIds.has(o.id))
           : undefined;
         const closedBar = (
           <TouchableOpacity
@@ -351,35 +418,30 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             activeOpacity={0.85}
             style={[
               st.closedEvoBar,
-              evoSummary.equipped ? st.closedEvoBarArmed : st.closedEvoBarLocked,
+              st.closedEvoBarArmed,
               matchedClosedEvo && st.closedEvoBarFilterMatch,
             ]}
             testID={`weapon-explainer-evo-summary-${weapon.id}`}
           >
             <Icon
-              name={evoSummary.equipped ? 'lorc/crystal-shine' : 'lorc/padlock'}
+              name="lorc/crystal-shine"
               size={13}
-              color={evoSummary.equipped ? '#7C3AED' : '#78716C'}
+              color="#7C3AED"
               noShadow
             />
-            {evoSummary.equipped ? (
-              <Text style={st.closedEvoText} numberOfLines={2}>
-                <Text style={st.closedEvoName}>Evolution: {evoSummary.equipped.name}</Text>
-                {` · ${evoSummary.equipped.conditionShort} · ${evoSummary.equipped.oneShot ? '1-SHOT' : `${evoSummary.equipped.durationSec}s`}`}
-              </Text>
-            ) : (
-              <Text style={st.closedEvoLockedText} numberOfLines={2}>
-                0/3 Evolutions — Unlock via Bounties
-              </Text>
-            )}
+            <Text style={st.closedEvoText} numberOfLines={2}>
+              <Text style={st.closedEvoName}>Evolution: {equippedEvo.name}</Text>
+              {` · ${equippedEvo.conditionShort} · ${equippedEvo.oneShot ? '1-SHOT' : `${equippedEvo.durationSec}s`}`}
+              {matchedClosedEvo && matchedClosedEvo.id !== equippedEvo.id ? ` · Match: ${matchedClosedEvo.name}` : ''}
+            </Text>
             {matchedClosedEvo && (
-              <View style={st.filterMatchMini}>
-                <Text style={st.filterMatchMiniText}>MATCH</Text>
+              <View style={st.filterMatchMini} testID={`weapon-evo-summary-filter-match-${weapon.id}`}>
+                <Text style={st.filterMatchMiniText}>FILTER MATCH</Text>
               </View>
             )}
-            {evolutionMode === 'select' && (
+            {evolutionMode === 'select' && visibleOptions.length > 1 && (
               <Text style={st.closedEvoSwitch}>
-                {evoSummary.unlockedCount > 0 ? `Switch (${evoSummary.unlockedCount}/3)` : 'View 3'}
+                Switch ({visibleOptions.length})
               </Text>
             )}
           </TouchableOpacity>
@@ -398,45 +460,36 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         <LiveEvolutionCard live={liveEvolution} textScale={textScale} />
       )}
 
-      {/* Interactive 1-of-3 Evolution Radio Selector (Camp Armory / LevelPreview / SpireBuildModal) */}
+      {/* Interactive Unlocked Evolution Radio Selector (Camp Armory / LevelPreview / SpireBuildModal) */}
       {showFullSelect && evoSummary && (() => {
         const renderEvoOption = (opt: WeaponEvolutionVM) => {
-          const isUnlocked = evoSummary.unlockedSet.has(opt.id);
           const isEquipped = evoSummary.equippedId === opt.id;
-          const isHighlighted = Boolean(highlightedEvolutionIds?.has(opt.id));
+          const isHighlighted = Boolean(visibleHighlightedEvoIds?.has(opt.id));
           return (
             <EvoOptionCard
               key={opt.id}
               option={opt}
-              unlocked={isUnlocked}
+              unlocked
               equipped={isEquipped}
               highlighted={isHighlighted}
+              activeFilterAttrs={activeFilterAttrs}
               interactive={Boolean(onSelectEvolution)}
               reduced={reducedMotion}
               textScale={textScale}
               onSelect={() => handleEquipEvolution(opt)}
               onPressSynergyTag={onPressSynergyTag}
-              onJumpToBounty={
-                opt.unlockBountyId && onJumpToBounty
-                  ? () => {
-                      sfx('click');
-                      onJumpToBounty(opt.unlockBountyId!);
-                    }
-                  : undefined
-              }
             />
           );
         };
-        const firstOpt = evoSummary.options[0];
-        const restOpts = evoSummary.options.slice(1);
+        const firstOpt = visibleOptions[0];
+        const restOpts = visibleOptions.slice(1);
         const evoSpotlightHead = (
           <View style={st.evoSpotlightGroup}>
             <View style={st.evoSectionHead}>
               <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
-              <Text style={st.evoSectionTitle} numberOfLines={1}>EVOLUTION (1 OF 3)</Text>
-              <View style={st.evoCountPill}>
-                <Text style={st.evoCountText}>{evoSummary.unlockedCount}/3</Text>
-              </View>
+              <Text style={st.evoSectionTitle} numberOfLines={1}>
+                {visibleOptions.length === 1 ? 'EVOLUTION' : `EVOLUTIONS (${visibleOptions.length})`}
+              </Text>
             </View>
             {firstOpt && renderEvoOption(firstOpt)}
           </View>
@@ -462,22 +515,23 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       {open && (
         <View style={st.more} testID={`weapon-explainer-more-${weapon.id}`}>
           {/* Read-only Evolution preview inside expanded details (Spire offers / FightReplay / History) */}
-          {evolutionMode === 'preview' && evoSummary && evoSummary.options.length > 0 && (
+          {evolutionMode === 'preview' && evoSummary && visibleOptions.length > 0 && (
             <View style={st.evoSection} testID={`weapon-explainer-evo-preview-${weapon.id}`}>
               <View style={st.evoSectionHead}>
                 <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
                 <Text style={st.evoSectionTitle} numberOfLines={1}>
-                  EVOLUTIONS ({evoSummary.options.length})
+                  {visibleOptions.length === 1 ? 'EVOLUTION' : `EVOLUTIONS (${visibleOptions.length})`}
                 </Text>
               </View>
               <View style={st.evoOptionList}>
-                {evoSummary.options.map(opt => (
+                {visibleOptions.map(opt => (
                   <EvoOptionCard
                     key={opt.id}
                     option={opt}
-                    unlocked={evoSummary.unlockedSet.has(opt.id)}
+                    unlocked
                     equipped={evoSummary.equippedId === opt.id}
-                    highlighted={Boolean(highlightedEvolutionIds?.has(opt.id))}
+                    highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
+                    activeFilterAttrs={activeFilterAttrs}
                     interactive={false}
                     reduced={reducedMotion}
                     textScale={textScale}
@@ -628,12 +682,13 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   );
 };
 
-/** One of the 3 radio-selectable Evolution cards inside `WeaponExplainer`. */
+/** One radio-selectable Evolution card inside `WeaponExplainer`. */
 const EvoOptionCard: React.FC<{
   option: WeaponEvolutionVM;
   unlocked: boolean;
   equipped: boolean;
   highlighted?: boolean;
+  activeFilterAttrs?: ReadonlySet<SynergyAttrId>;
   interactive: boolean;
   reduced: boolean;
   textScale: number;
@@ -645,6 +700,7 @@ const EvoOptionCard: React.FC<{
   unlocked,
   equipped,
   highlighted = false,
+  activeFilterAttrs,
   interactive,
   reduced,
   textScale,
@@ -702,7 +758,7 @@ const EvoOptionCard: React.FC<{
             {highlighted && (
               <View style={st.evoFilterMatchPill} testID={`evo-filter-match-${option.id}`}>
                 <Icon name="lorc/linked-rings" size={9} color={COLORS.canvasWhite} noShadow />
-                <Text style={st.evoFilterMatchText}>MATCH</Text>
+                <Text style={st.evoFilterMatchText}>FILTER MATCH</Text>
               </View>
             )}
           </View>
@@ -780,26 +836,36 @@ const EvoOptionCard: React.FC<{
         <View style={st.evoSynergyRow}>
           {option.synergyEdges.map(edge => {
             const roleColors = EDGE_ROLE_COLORS[edge.edgeRole];
+            const isFilterMatch = Boolean(activeFilterAttrs?.has(edge.id));
             const pillStyle = [
               st.evoSynPill,
               {
-                backgroundColor: edge.paleBg,
-                borderColor: edge.edgeRole === 'anti' ? roleColors.border : edge.color,
+                backgroundColor: isFilterMatch ? '#CCFBF1' : edge.paleBg,
+                borderColor: isFilterMatch
+                  ? COLORS.tealSurface
+                  : edge.edgeRole === 'anti'
+                    ? roleColors.border
+                    : edge.color,
               },
-              edge.edgeRole === 'anti' && st.evoSynPillAnti,
+              edge.edgeRole === 'anti' && !isFilterMatch && st.evoSynPillAnti,
+              isFilterMatch && st.evoSynPillFilterMatch,
               onPressSynergyTag && st.evoSynPillTappable,
             ];
             const pillInner = (
               <>
-                <Text style={[st.evoSynRoleTag, { color: roleColors.text }]}>
+                <Text style={[st.evoSynRoleTag, { color: isFilterMatch ? COLORS.tealSurface : roleColors.text }]}>
                   {edge.glyph} {edge.shortRoleLabel}
                 </Text>
-                <Icon name={edge.icon} size={9} color={edge.color} noShadow />
+                <Icon name={edge.icon} size={9} color={isFilterMatch ? COLORS.tealSurface : edge.color} noShadow />
                 <Text style={[st.evoSynText, { color: INK }]} numberOfLines={1}>
                   {edge.label}
                 </Text>
+                {isFilterMatch && (
+                  <Icon name="lorc/linked-rings" size={9} color={COLORS.tealSurface} noShadow />
+                )}
               </>
             );
+            const edgeA11yLabel = `${edge.roleLabel} ${edge.label}${isFilterMatch ? ', matches filter' : ''}`;
             return onPressSynergyTag ? (
               <TouchableOpacity
                 key={`${edge.edgeRole}-${edge.id}`}
@@ -810,7 +876,7 @@ const EvoOptionCard: React.FC<{
                 }}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={`${edge.roleLabel} ${edge.label}`}
+                accessibilityLabel={edgeA11yLabel}
                 accessibilityHint="Filter Armory by this Synergy"
                 style={pillStyle}
               >
@@ -820,7 +886,7 @@ const EvoOptionCard: React.FC<{
               <View
                 key={`${edge.edgeRole}-${edge.id}`}
                 testID={`evo-synergy-chip-${option.id}-${edge.id}`}
-                accessibilityLabel={`${edge.roleLabel} ${edge.label}`}
+                accessibilityLabel={edgeA11yLabel}
                 style={pillStyle}
               >
                 {pillInner}
@@ -993,6 +1059,29 @@ const st = StyleSheet.create({
   role: { flexShrink: 1, fontSize: 11, fontWeight: '600', color: INK, opacity: 0.65 },
   caret: { fontSize: 12, color: INK, opacity: 0.6, paddingHorizontal: 4 },
   what: { fontSize: 15, lineHeight: 21, color: INK, marginTop: 6 },
+  whatInMatchBox: { marginTop: 0 },
+  baseMatchBox: {
+    marginTop: 6,
+    backgroundColor: '#F0FDFA',
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: COLORS.logicTeal,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    gap: 4,
+  },
+  baseMatchHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  baseFilterMatchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.tealSurface,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  baseFilterMatchText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  baseMatchLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: COLORS.tealSurface },
 
   // Synergy tag chips
   synergyStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
@@ -1007,6 +1096,7 @@ const st = StyleSheet.create({
   },
   synergyChipAnti: { borderStyle: 'dashed' },
   synergyChipMatch: { borderWidth: 2 },
+  synergyChipFilterMatch: { borderWidth: 2 },
   synergyChipTappable: { borderBottomWidth: 2.5 },
   synergyGlyph: { fontSize: 11, fontWeight: '900' },
   synergyChipLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
@@ -1031,10 +1121,10 @@ const st = StyleSheet.create({
   closedEvoLockedText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: '#78716C' },
   closedEvoSwitch: { fontSize: 11, fontWeight: '900', color: '#6D28D9' },
   filterMatchMini: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
     borderRadius: 999,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
   filterMatchMiniText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
 
@@ -1101,10 +1191,10 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2.5,
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
     borderRadius: 999,
-    paddingHorizontal: 5.5,
-    paddingVertical: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
   evoFilterMatchText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
   evoOneShotPill: {
@@ -1156,6 +1246,7 @@ const st = StyleSheet.create({
     paddingVertical: 2,
   },
   evoSynPillAnti: { borderStyle: 'dashed' },
+  evoSynPillFilterMatch: { borderWidth: 2 },
   evoSynPillTappable: { borderBottomWidth: 2.5 },
   evoSynRoleTag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.2 },
   evoSynText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
