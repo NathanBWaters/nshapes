@@ -289,10 +289,21 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('battle-damage-story-rows')).toBeTruthy();
     expect(view.queryByTestId('battle-damage-story-replay-btn')).toBeNull();
 
-    // Tap a row (weapon if in top 4, else row 0) to isolate its curve & open inline inspector
+    // Tap a row (weapon if in top 4, else row 0) to isolate its curve & expand inspector directly under that row
     const tapIdx = weaponIdx >= 0 ? weaponIdx : 0;
     fireEvent.press(view.getByTestId(`battle-damage-story-row-${tapIdx}`));
-    expect(view.getByTestId('battle-damage-story-inspector')).toBeTruthy();
+    const inspector = view.getByTestId('battle-damage-story-inspector');
+    expect(inspector).toBeTruthy();
+    const tappedItem = view.getByTestId(`battle-damage-story-item-${tapIdx}`);
+    // Verify the inspector is rendered inline inside the tapped row's container (not at the bottom of the list)
+    expect(tappedItem.findByProps({ testID: 'battle-damage-story-inspector' })).toBeTruthy();
+    if (story.sources.length > 1) {
+      const otherIdx = tapIdx === 0 ? 1 : 0;
+      fireEvent.press(view.getByTestId(`battle-damage-story-row-${otherIdx}`));
+      expect(
+        view.getByTestId(`battle-damage-story-item-${otherIdx}`).findByProps({ testID: 'battle-damage-story-inspector' })
+      ).toBeTruthy();
+    }
   });
 
   it('respects reduced motion, starts collapsed with summary total, and shows final total immediately when expanded', () => {

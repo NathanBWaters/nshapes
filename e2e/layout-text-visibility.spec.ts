@@ -390,9 +390,16 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await assertAllTextVisible(page, 'In-Game HudInspector Match Breakdown Dropdown (375x667)');
     await page.getByTestId('hud-inspector-close').click();
 
-    // 2. End-screen FightReplay unified MatchBreakdownReceipt (3 clickable cards + expandable item dropdowns)
+    // 2. End-screen BattleDamageStory inline row expansion + FightReplay unified MatchBreakdownReceipt
     await page.goto('/dev/adventure?save=maxed&level=1-4&weapons=blast-powder,flint-spark,war-drum&intro=false&autoplay=true');
     await expect(page.getByTestId('results-replay')).toBeVisible({ timeout: 45000 });
+    await page.getByTestId('battle-damage-story-toggle').click();
+    await expect(page.getByTestId('battle-damage-story-row-0')).toBeVisible({ timeout: 5000 });
+    await page.getByTestId('battle-damage-story-row-0').click();
+    await expect(page.getByTestId('battle-damage-story-item-0').getByTestId('battle-damage-story-inspector')).toBeVisible();
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'End-Screen BattleDamageStory Inline Row Expansion (375x667)');
+
     await page.getByTestId('results-replay').click();
     await expect(page.getByTestId('replay-match-receipt')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('replay-card-0').click();

@@ -754,79 +754,128 @@ const BattleDamageStory: React.FC<Props> = ({
                 ? 'SYNERGY'
                 : (KIND_TAG[src.kind] ?? 'BONUS');
           return (
-            <TouchableOpacity
-              key={src.id}
-              testID={`${testID}-row-${idx}`}
-              activeOpacity={0.8}
-              onPress={() => {
-                sfx('click');
-                setSelectedId(cur => (cur === src.id ? null : src.id));
-              }}
-              style={[st.row, isSelected && st.rowSelected, isSlotPower && st.rowSlotPower]}
-              accessibilityRole="button"
-              accessibilityLabel={`${rowDisplayName}: ${Math.round(src.totalDamage)} damage, ${pct}% of total`}
-            >
-              {/* Left: Weapon Avatar or Color-Coded Icon Medallion */}
-              <View style={[st.iconBadge, { borderColor: isSlotPower ? '#D97706' : src.color }]}>
-                {weaponObj ? (
-                  <WeaponAvatar weapon={weaponObj} size={24} />
-                ) : isSlotPower ? (
-                  <Icon name="lorc/anvil-impact" size={16} color="#F59E0B" />
-                ) : (
-                  <Icon name={src.icon} size={16} color={src.color} />
-                )}
-              </View>
-
-              {/* Center: Name + Kind + MVP + GPU Brotato Bar */}
-              <View style={st.rowCenter}>
-                <View style={st.rowLabelLine}>
-                  <View style={[st.dot, { backgroundColor: isSlotPower ? '#D97706' : src.color }]} />
-                  <Text style={st.rowName} numberOfLines={1}>
-                    {rowDisplayName}
-                  </Text>
-                  {isMvp ? (
-                    <Animated.View style={[st.mvpBadge, mvpStyle]}>
-                      <Icon name="lorc/crown" size={10} color={INK} />
-                      <Text style={st.mvpText}>Top Hit</Text>
-                    </Animated.View>
+            <View key={src.id} style={st.rowBlock} testID={`${testID}-item-${idx}`}>
+              <TouchableOpacity
+                testID={`${testID}-row-${idx}`}
+                activeOpacity={0.8}
+                onPress={() => {
+                  sfx('click');
+                  setSelectedId(cur => (cur === src.id ? null : src.id));
+                }}
+                style={[st.row, isSelected && st.rowSelected, isSlotPower && st.rowSlotPower]}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isSelected }}
+                accessibilityLabel={`${rowDisplayName}: ${Math.round(src.totalDamage)} damage, ${pct}% of total`}
+              >
+                {/* Left: Weapon Avatar or Color-Coded Icon Medallion */}
+                <View style={[st.iconBadge, { borderColor: isSlotPower ? '#D97706' : src.color }]}>
+                  {weaponObj ? (
+                    <WeaponAvatar weapon={weaponObj} size={24} />
+                  ) : isSlotPower ? (
+                    <Icon name="lorc/anvil-impact" size={16} color="#F59E0B" />
                   ) : (
-                    <View
-                      style={[
-                        st.kindPill,
-                        src.kind === 'evolution' && st.evoKindPill,
-                        isSlotPower && st.slotPowerKindPill,
-                      ]}
-                    >
-                      {src.kind === 'evolution' && <Icon name="lorc/crystal-shine" size={9} color="#6D28D9" />}
-                      {isSlotPower && <Icon name="lorc/anvil-impact" size={9} color="#92400E" noShadow />}
-                      <Text
-                        style={[
-                          st.kindText,
-                          src.kind === 'evolution' && st.evoKindText,
-                          isSlotPower && st.slotPowerKindText,
-                        ]}
-                      >
-                        {kindLabel}
-                      </Text>
-                    </View>
+                    <Icon name={src.icon} size={16} color={src.color} />
                   )}
                 </View>
-                <BrotatoBar
-                  ratio={src.totalDamage / topSourceDmg}
-                  color={src.color}
-                  barProgress={sweep}
-                  reduced={reduced}
-                />
-              </View>
 
-              {/* Right: Cumulative Damage + Share & Hits */}
-              <View style={st.rowMetrics}>
-                <Text style={st.rowDmg}>{Math.round(src.totalDamage).toLocaleString()}</Text>
-                <Text style={st.rowSub}>
-                  {pct}% · {src.hits}×
-                </Text>
-              </View>
-            </TouchableOpacity>
+                {/* Center: Name + Kind + MVP + GPU Brotato Bar */}
+                <View style={st.rowCenter}>
+                  <View style={st.rowLabelLine}>
+                    <View style={[st.dot, { backgroundColor: isSlotPower ? '#D97706' : src.color }]} />
+                    <Text style={st.rowName} numberOfLines={1}>
+                      {rowDisplayName}
+                    </Text>
+                    {isMvp ? (
+                      <Animated.View style={[st.mvpBadge, mvpStyle]}>
+                        <Icon name="lorc/crown" size={10} color={INK} />
+                        <Text style={st.mvpText}>Top Hit</Text>
+                      </Animated.View>
+                    ) : (
+                      <View
+                        style={[
+                          st.kindPill,
+                          src.kind === 'evolution' && st.evoKindPill,
+                          isSlotPower && st.slotPowerKindPill,
+                        ]}
+                      >
+                        {src.kind === 'evolution' && <Icon name="lorc/crystal-shine" size={9} color="#6D28D9" />}
+                        {isSlotPower && <Icon name="lorc/anvil-impact" size={9} color="#92400E" noShadow />}
+                        <Text
+                          style={[
+                            st.kindText,
+                            src.kind === 'evolution' && st.evoKindText,
+                            isSlotPower && st.slotPowerKindText,
+                          ]}
+                        >
+                          {kindLabel}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <BrotatoBar
+                    ratio={src.totalDamage / topSourceDmg}
+                    color={src.color}
+                    barProgress={sweep}
+                    reduced={reduced}
+                  />
+                </View>
+
+                {/* Right: Cumulative Damage + Share & Hits + Expand Chevron */}
+                <View style={st.rowMetrics}>
+                  <Text style={st.rowDmg}>{Math.round(src.totalDamage).toLocaleString()}</Text>
+                  <Text style={st.rowSub}>
+                    {pct}% · {src.hits}×
+                  </Text>
+                </View>
+                <View style={[st.rowCaret, isSelected && st.rowCaretOpen]}>
+                  <Text style={[st.rowCaretText, isSelected && st.rowCaretTextOpen]}>
+                    {isSelected ? '▲' : '▼'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Inline Accordion Inspector directly below the selected row */}
+              {isSelected && selectedSource && (
+                <View style={st.inspector} testID={`${testID}-inspector`}>
+                  {selectedWeapon ? (
+                    <WeaponExplainer
+                      key={selectedWeapon.id}
+                      weapon={selectedWeapon}
+                      build={selectedBuild}
+                      evolutionMode="preview"
+                      equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
+                      unlockedEvolutionIds={unlockedEvolutionIds}
+                      allEvolutionsUnlocked={allEvolutionsUnlocked}
+                      beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
+                      badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.round(selectedSource.share * 100)}% Damage`}
+                      result={{
+                        text: `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${Math.round(selectedSource.share * 100)}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.`,
+                        share: selectedSource.share,
+                      }}
+                    />
+                  ) : (
+                    <DamageSourceExplainer
+                      key={selectedSource.id}
+                      sourceId={selectedSource.id}
+                      name={selectedSource.name}
+                      kind={selectedSource.kind}
+                      icon={selectedSource.icon}
+                      accentColor={selectedSource.color}
+                      scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
+                      badge={
+                        selectedSource === story.sources[0]
+                          ? 'Top Hit'
+                          : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`
+                      }
+                      result={{
+                        text: `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${Math.max(1, Math.round(selectedSource.share * 100))}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.`,
+                        share: selectedSource.share,
+                      }}
+                    />
+                  )}
+                </View>
+              )}
+            </View>
           );
         })}
 
@@ -845,48 +894,6 @@ const BattleDamageStory: React.FC<Props> = ({
           </TouchableOpacity>
         )}
       </View>
-
-      {/* Interactive Inline Inspector (reuses canonical WeaponExplainer for weapons, DamageSourceExplainer for all non-weapon sources!) */}
-      {selectedSource && (
-        <View style={st.inspector} testID={`${testID}-inspector`}>
-          {selectedWeapon ? (
-            <WeaponExplainer
-              key={selectedWeapon.id}
-              weapon={selectedWeapon}
-              build={selectedBuild}
-              evolutionMode="preview"
-              equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
-              unlockedEvolutionIds={unlockedEvolutionIds}
-              allEvolutionsUnlocked={allEvolutionsUnlocked}
-              beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
-              badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.round(selectedSource.share * 100)}% Damage`}
-              result={{
-                text: `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${Math.round(selectedSource.share * 100)}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.`,
-                share: selectedSource.share,
-              }}
-            />
-          ) : (
-            <DamageSourceExplainer
-              key={selectedSource.id}
-              sourceId={selectedSource.id}
-              name={selectedSource.name}
-              kind={selectedSource.kind}
-              icon={selectedSource.icon}
-              accentColor={selectedSource.color}
-              scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
-              badge={
-                selectedSource === story.sources[0]
-                  ? 'Top Hit'
-                  : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`
-              }
-              result={{
-                text: `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${Math.max(1, Math.round(selectedSource.share * 100))}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.`,
-                share: selectedSource.share,
-              }}
-            />
-          )}
-        </View>
-      )}
         </>
       )}
     </View>
@@ -1235,10 +1242,35 @@ const st = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     borderRadius: 999,
   },
+  rowBlock: {
+    gap: 6,
+  },
   rowMetrics: {
     alignItems: 'flex-end',
-    minWidth: 50,
+    minWidth: 46,
     flexShrink: 0,
+  },
+  rowCaret: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    backgroundColor: 'rgba(18, 18, 18, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rowCaretOpen: {
+    backgroundColor: INK,
+  },
+  rowCaretText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: INK,
+    opacity: 0.72,
+  },
+  rowCaretTextOpen: {
+    color: COLORS.canvasWhite,
+    opacity: 1,
   },
   rowDmg: {
     fontSize: 14,
@@ -1266,7 +1298,7 @@ const st = StyleSheet.create({
     color: INK,
   },
   inspector: {
-    marginTop: 2,
+    paddingLeft: 4,
   },
 });
 
