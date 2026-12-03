@@ -31,7 +31,8 @@ import {
   addCoins, addConnection, addGraces, addHints, addRandomConnections, addShields, addTime, areaIndices,
   bumpSynergy, clearCardLocks, dealDamage, destroyCards, effectiveBanishedColors, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
-  forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isShadingActiveNow, liftFogSlots,
+  forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
+  kindleEmberSlots, liftFogSlots,
   liveRulesOf, markCards, MAX_BURNS_PER_ACTION, newLinkSlots, notifyEvoEvent, powerCardBonusFor,
   recordDestroyedLink, recordRuleFiring, recordRuleZeroOp, redeal, shrinkBoard, simplify, syncLiveSynergy,
   totalShields, touchable as touchableIdx, updateCards, wipeBoard, mods, signalGrowth,
@@ -44,9 +45,14 @@ import {
 } from '../engine/gear';
 import { endEvolution, extendEvolutions } from '../engine/evolutions';
 import { quenchShading, triggerShading } from '../engine/surge';
-import { addComboSteps, advanceBigScoop, patientWindowMs } from '../engine/passives';
+import {
+  addComboSteps, addHareHarmony, advanceBigScoop, chiselAllCairns, extendActiveStorm,
+  extendActiveViperChain, freezeAllEmbers, isCardSpecialForMimic, isCardWhiteHotEmber,
+  patientWindowMs, revealAllShells,
+} from '../engine/passives';
 import { effectiveWeaponIdAt, getSkillNode, getWeaponEvolution, type KeyedRule } from '../engine/sources';
 import { arePositionsConnected } from '@/utils/connectionUtils';
+import { getAdjacentIndices } from '@/utils/weaponEffects';
 
 export const MAX_FIRINGS_PER_ACTION = 32;
 /** Max times a single rule key may fire within one synchronous chain (allows 1 bounce for Pinball / Powder Keg). */
@@ -96,6 +102,15 @@ const DIRECT_SET_TRIGGERS = new Set<Trigger['on']>([
   'singleChainedMatched',
   'chestUnopenedSet',
   'grudgeRelease',
+  'cairnChiseled',
+  'cairnShattered',
+  'emberDevoured',
+  'ladderClimb',
+  'contrabandSet',
+  'blindShellMatched',
+  'stormChanged',
+  'viperStrike',
+  'onBeat',
 ]);
 
 const ordinal = (n: number): string => {
@@ -173,7 +188,25 @@ const describeRuleSource = (
                           ? cleanCallout || 'trick payout'
                           : trigger.on === 'grudgeRelease'
                             ? 'Grudge release'
-                            : cleanCallout || 'Set trigger';
+                            : trigger.on === 'cairnChiseled'
+                              ? 'Cairn chiseled'
+                              : trigger.on === 'cairnShattered'
+                                ? 'Cairn shattered'
+                                : trigger.on === 'emberDevoured'
+                                  ? 'Ember devoured'
+                                  : trigger.on === 'ladderClimb'
+                                    ? 'Chromatic climb'
+                                    : trigger.on === 'contrabandSet'
+                                      ? 'Contraband heist'
+                                      : trigger.on === 'blindShellMatched'
+                                        ? 'Blind Shell match'
+                                        : trigger.on === 'stormChanged'
+                                          ? 'Voltaic Storm'
+                                          : trigger.on === 'viperStrike'
+                                            ? 'Fang Chain strike'
+                                            : trigger.on === 'onBeat'
+                                              ? 'On-Beat Harmony'
+                                              : cleanCallout || 'Set trigger';
   return { label, note, ...(sourceRef ? { sourceRef } : {}) };
 };
 
@@ -332,6 +365,45 @@ const holds = (d: Draft, c: Condition): boolean => {
     case 'firstMistakeSinceSet': return !d.mistakeRewardUsedThisSet;
     case 'frozen': return d.frozenMs > 0;
     case 'foeStaggered': return d.parry?.phase === 'staggered';
+    case 'cairnInSet': {
+      if (c.shatteredOnly) return Boolean(d._setCtx?.cairnShatteredInSet);
+      const count = d._setCtx?.cairnsInSet ?? (d._setCtx?.matchedCards ?? []).filter(x => (x.cairnTier ?? 0) > 0).length;
+      return c.exclude ? count === 0 : count >= (c.min ?? 1);
+    }
+    case 'emberInSet': {
+      const matched = d._setCtx?.matchedCards ?? [];
+      const count = c.whiteHotOnly
+        ? (d._setCtx?.whiteHotEmbersInSet ?? matched.filter(x => isCardWhiteHotEmber(x, d)).length)
+        : (d._setCtx?.embersInSet ?? matched.filter(isCardEmber).length);
+      return count >= (c.min ?? 1);
+    }
+    case 'ladderRungAtLeast':
+      return (d._setCtx?.ladderRung ?? d.passive.prismRung) >= c.n;
+    case 'contrabandSet':
+      return Boolean(d._setCtx?.contraband);
+    case 'focalCardTagged': {
+      const focals = d._setCtx?.focalCards ?? (d._setCtx?.matchedCards?.[2] ? [d._setCtx.matchedCards[2]] : []);
+      if (focals.length === 0) return false;
+      const bounty = d._setCtx?.bounty ?? d.gear.bounty;
+      switch (c.tag) {
+        case 'any_special': return focals.some(fc => isCardSpecialForMimic(fc, bounty));
+        case 'holo': return focals.some(fc => Boolean(fc.holo));
+        case 'marked': return focals.some(fc => isCardMarked(fc, bounty));
+        case 'sticky': return focals.some(fc => isCardSticky(fc));
+        case 'hazard': return focals.some(fc => isCardHazard(fc));
+        case 'veiled': return focals.some(fc => Boolean(fc.veiled));
+      }
+    }
+    case 'stormTierAtLeast':
+      return Math.max(d.passive.stormTier, d._lastEndedStormTier) >= c.n;
+    case 'viperCoilAtLeast':
+      return Math.max(d.passive.viperCoilMult, d._setCtx?.viperCoilUsed ?? 1) >= c.mult;
+    case 'viperStep':
+      return d._setCtx?.viperStep === c.step;
+    case 'harmonyAtLeast':
+      return (d._setCtx?.harmonyAfter ?? d.passive.hareHarmony) >= c.n;
+    case 'pureColorOrShapeSet':
+      return Boolean((d._setCtx?.sameColor || d._setCtx?.sameShape) && (!c.onRepeatOnly || d._setCtx?.ladderRepeat));
   }
 };
 
@@ -384,6 +456,18 @@ const triggerMatches = (d: Draft, key: string, t: Trigger, ev: FightEvent): bool
       const next = ev.nextCoins ?? 0;
       return Math.floor(next / t.every) > Math.floor(prev / t.every);
     }
+    case 'emberDevoured':
+      return ev.on === 'emberDevoured' && (!t.whiteHotOnly || !!ev.whiteHot);
+    case 'ladderClimb':
+      return ev.on === 'ladderClimb' && (ev.rung ?? 0) >= (t.minRung ?? 2);
+    case 'blindShellMatched':
+      return ev.on === 'blindShellMatched' && (!t.focalOnly || !!ev.focal);
+    case 'stormChanged':
+      return ev.on === 'stormChanged' && ev.stormPhase === t.phase;
+    case 'viperStrike':
+      return ev.on === 'viperStrike' && ev.viperStep === t.step;
+    case 'onBeat':
+      return ev.on === 'onBeat' && (ev.harmony ?? 0) >= (t.minHarmony ?? 1);
     case 'idle':
       return false;
     default: return ev.on === t.on;
@@ -538,6 +622,7 @@ export const drain = (d: Draft) => {
       d.burnMults = {};
     }
   }
+  d._lastEndedStormTier = 0;
 };
 
 /** Encore Mask: an evolution's opening effects (excluding `endEvolution`) & `evolutionStart` rules fire once more as it ends. */
@@ -603,24 +688,57 @@ export const scaleCount = (d: Draft, per: Scale): number => {
     case 'tightropeStreak': return d.tightropeStreak ?? 0;
     case 'grace': return d.stats.graces;
     case 'grudgeReleased': return d._setCtx?.grudgeReleased ?? 0;
+    case 'cairnTier': {
+      const inSet = d._setCtx?.cairnMaxTierInSet ?? 0;
+      if (inSet > 0) return inSet;
+      return d.board.reduce((mx, c, i) => (touchableIdx(d, i) ? Math.max(mx, c.cairnTier ?? 0) : mx), 0);
+    }
+    case 'harmony':
+      return d._setCtx?.harmonyAfter ?? d.passive.hareHarmony;
+    case 'heldHints':
+      return d.stats.hints;
     default: return 0;
   }
 };
 
-/** Turn random (or `area`) plain cards into Power, Gold, or Holo cards. */
-const convertCards = (d: Draft, to: 'power' | 'gold' | 'holo', count: number, area?: Extract<Effect, { do: 'convert' }>['area']) => {
-  const pool = area
-    ? areaIndices(d, area).filter(i => touchableIdx(d, i) && isSelectable(d.board[i]) && !d.board[i].snare)
-    : d.board
-        .map((c, i) => {
-          if (!touchableIdx(d, i) || !isSelectable(c) || c.snare) return -1;
-          if (to === 'holo') return c.holo ? -1 : i;
-          return !c.bonusPoints && !c.bonusMoney ? i : -1;
-        })
-        .filter(i => i >= 0);
-  const chosen = area
-    ? d._rng.shuffle(pool).slice(0, Math.min(count, pool.length))
-    : d._rng.shuffle(pool).slice(0, count);
+/** Turn random (or `area` / `'cairn'`) plain cards into Power, Gold, or Holo cards. */
+const convertCards = (
+  d: Draft,
+  to: 'power' | 'gold' | 'holo',
+  count: number,
+  area?: Extract<Effect, { do: 'convert' }>['area'],
+  target?: 'cairn'
+) => {
+  const normalPool = () =>
+    d.board
+      .map((c, i) => {
+        if (!touchableIdx(d, i) || !isSelectable(c) || c.snare) return -1;
+        if (to === 'holo') return c.holo ? -1 : i;
+        return !c.bonusPoints && !c.bonusMoney ? i : -1;
+      })
+      .filter(i => i >= 0);
+
+  let chosen: number[];
+  if (target === 'cairn') {
+    const cairnSlots = d.board
+      .map((c, i) => {
+        if (!touchableIdx(d, i) || !(c.cairnTier ?? 0)) return -1;
+        if (to === 'holo' && c.holo) return -1;
+        return i;
+      })
+      .filter(i => i >= 0);
+    chosen = d._rng.shuffle(cairnSlots).slice(0, count);
+    if (chosen.length < count) {
+      const taken = new Set(chosen);
+      const rest = normalPool().filter(i => !taken.has(i));
+      chosen.push(...d._rng.shuffle(rest).slice(0, count - chosen.length));
+    }
+  } else if (area) {
+    const pool = areaIndices(d, area).filter(i => touchableIdx(d, i) && isSelectable(d.board[i]) && !d.board[i].snare);
+    chosen = d._rng.shuffle(pool).slice(0, Math.min(count, pool.length));
+  } else {
+    chosen = d._rng.shuffle(normalPool()).slice(0, count);
+  }
   if (!chosen.length) return;
   const set = new Set(chosen);
   const powerBonus = powerCardBonusFor(d);
@@ -685,7 +803,15 @@ export const runWeaponEffect = (d: Draft, e: Effect, ruleKey?: string): boolean 
       heal(d, e.amount);
       return true;
     }
-    case 'coins': addCoins(d, e.amount); return true;
+    case 'coins': {
+      const times = e.per ? scaleCount(d, e.per) : 1;
+      if (times <= 0 || e.amount <= 0) return false;
+      let total = e.amount * times;
+      if (e.cap !== undefined) total = Math.min(e.cap, total);
+      if (total <= 0) return false;
+      addCoins(d, Math.round(total));
+      return true;
+    }
     case 'time': addTime(d, e.seconds, { noRiftRetrigger: e.noRiftRetrigger }); return true;
     case 'hint': addHints(d, e.amount); return true;
     case 'grace': addGraces(d, e.amount); return true;
@@ -791,7 +917,7 @@ const runEffect = (
       if (kind === 'echo') {
         if (didTrigger) ran = true;
       } else {
-        if ((kind !== 'growth' && kind !== 'heal') || didTrigger) {
+        if ((kind !== 'growth' && kind !== 'heal' && kind !== 'coin') || didTrigger) {
           enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
         }
         if (didTrigger) ran = true;
@@ -822,7 +948,7 @@ const runEffect = (
       if (dealt > 0) emit(d, 'hit', dealt, label ?? 'Bonus');
       return { didWork: dealt > 0, foldedBase: 0 };
     }
-    case 'convert': convertCards(d, e.to, e.count, e.area); return { didWork: true, foldedBase: 0 };
+    case 'convert': convertCards(d, e.to, e.count, e.area, e.target); return { didWork: true, foldedBase: 0 };
     case 'markCard': return { didWork: markCards(d, e.count) > 0, foldedBase: 0 };
     case 'shield': {
       const amt = e.amount ?? e.count ?? 1;
@@ -1485,6 +1611,50 @@ const runEffect = (
       return { didWork: false, foldedBase: 0 };
     }
     case 'advanceTricks': advanceTricks(d, e.ms); return { didWork: true, foldedBase: 0 };
+    case 'chiselCairns':
+      return { didWork: chiselAllCairns(d, e.amount, e.resetErosion), foldedBase: 0 };
+    case 'igniteEmbers': {
+      let pool: number[] = [];
+      if (e.target === 'row') {
+        pool = areaIndices(d, { shape: 'matched_row' }).filter(i => touchableIdx(d, i) && isSelectable(d.board[i]));
+      } else if (e.target === 'neighbors') {
+        const baseSlots = d._setCtx?.slots ?? (d._lastTriggerSlot !== null ? [d._lastTriggerSlot] : []);
+        pool = [...new Set(baseSlots.flatMap(s => getAdjacentIndices(s, d.board.length)))].filter(
+          i => touchableIdx(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i])
+        );
+      }
+      if (pool.length === 0) {
+        pool = d.board
+          .map((c, i) => (touchableIdx(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
+          .filter(i => i >= 0);
+      }
+      const chosen = d._rng.shuffle(pool).slice(0, Math.max(0, e.count));
+      const hit = kindleEmberSlots(d, chosen, { whiteHot: e.whiteHot, ignoreCap: true });
+      if (hit > 0) enqueue(d, 'weapon', 'fire');
+      return { didWork: hit > 0, foldedBase: 0 };
+    }
+    case 'freezeEmbers':
+      return { didWork: freezeAllEmbers(d, e.ms), foldedBase: 0 };
+    case 'chargeEvolutions': {
+      if (e.amount <= 0) return { didWork: false, foldedBase: 0 };
+      d._hooks.chargeEvolutions?.(d, e.amount);
+      return { didWork: true, foldedBase: 0 };
+    }
+    case 'revealShells':
+      return { didWork: revealAllShells(d, e.ms, e.bonusPower), foldedBase: 0 };
+    case 'extendStorm':
+      return { didWork: extendActiveStorm(d, e.ms, e.satisfy), foldedBase: 0 };
+    case 'extendViperChain':
+      return { didWork: extendActiveViperChain(d, e.ms), foldedBase: 0 };
+    case 'addHarmony':
+      return { didWork: addHareHarmony(d, e.amount), foldedBase: 0 };
+    case 'rechargeStamp': {
+      if (d.passive.stampReady) return { didWork: false, foldedBase: 0 };
+      d.passive.stampReady = true;
+      d.passive.stampProgress = 0;
+      emit(d, 'stamp_ready', undefined, 'Stamp Ready!');
+      return { didWork: true, foldedBase: 0 };
+    }
     default: return { didWork: false, foldedBase: 0 };
   }
 };

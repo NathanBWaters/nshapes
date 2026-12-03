@@ -45,6 +45,8 @@ interface GameBoardProps {
   onMatch: (cards: CardType[], rewards: CardReward[], weaponEffects?: WeaponEffectResult, info?: { hinted: boolean }) => void;
   /** Defensive Grace Save ([GP-04]): skips offensive resolveMatch rolls and hands the 3 cards to the parent */
   onGraceSave?: (cards: CardType[]) => void;
+  /** Bandit Raccoon Forgery Stamp: allows 1-trait near-misses to route to `onGraceSave` even when `graces === 0` */
+  canForgeNearMiss?: boolean;
   /** Allow selecting clogged cards (dud, locked, face-down) to target them for Sacrifice ([GP-05]) */
   allowSelectClogged?: boolean;
   onMatchStart?: () => void; // Called immediately when a valid match is detected (before animations)
@@ -116,6 +118,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   cards,
   onMatch,
   onGraceSave,
+  canForgeNearMiss = false,
   allowSelectClogged = false,
   onMatchStart,
   onInvalidSelection,
@@ -454,9 +457,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
    */
   const commitThreeCards = (trio: CardType[]): Set<string> => {
     const trioIds = new Set(trio.map(c => c.id));
-    // A selection that is exactly one attribute off still counts if a grace can cover it
+    // A selection that is exactly one attribute off still counts if a grace (or Bandit Raccoon's Forgery Stamp) can cover it
     const validation = isValidCombination(trio, activeAttributes);
-    const graceUsed = !validation.isValid && validation.invalidAttributes.length === 1 && playerStats.graces > 0;
+    const graceUsed =
+      !validation.isValid &&
+      validation.invalidAttributes.length === 1 &&
+      (playerStats.graces > 0 || Boolean(canForgeNearMiss));
 
     if (validation.isValid || graceUsed) {
       if (graceUsed && trio[2]) {

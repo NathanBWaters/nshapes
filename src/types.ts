@@ -111,6 +111,22 @@ export interface Card {
   chest?: number;
   /** Hot Potato: the hot card */
   hot?: boolean;
+  /** Cairn Turtle: statue tier (1–4; Tiers 1–2 stay Sticky health=2, Capstone T3/T4 health=1 wasSticky=true) */
+  cairnTier?: 1 | 2 | 3 | 4;
+  /** Cairn Turtle: remaining manual Sets without matching this Cairn before it crumbles */
+  cairnErosion?: number;
+  /** Cinder Drake: fight elapsedMs timestamp when live Ember expires into Ash Dud (never leaves onFire=true!) */
+  emberUntil?: number;
+  /** Cinder Drake: untimed/move-limited parity (2 = Smoldering, 1 = White-Hot, 0 = Ash) */
+  emberSetsLeft?: number;
+  /** Temporary Ash/Rubble Dud remaining manual Sets before clearing (capped at 2 live duds) */
+  ashSetsLeft?: number;
+  /** Fight elapsedMs timestamp at which a temporary Ash/Rubble Dud auto-clears */
+  ashUntil?: number;
+  /** Mimic Octopus: selectable blind-memory shell (stays selectable, unlike enemy isFaceDown!) */
+  veiled?: boolean;
+  /** Mimic Octopus: fight elapsedMs until a newly dealt preview flips veiled, or an X-ray peek hides again */
+  veiledFlashUntilMs?: number;
 }
 
 // Rewards revealed when a card is matched
@@ -129,8 +145,10 @@ export interface CardReward {
 }
 
 export type CharacterName =
-  'Orange Tabby' | 'Sly Fox' | 'Corgi' | 'Emperor Penguin' |
-  'Axolotl' | 'Panda';
+  | 'Orange Tabby' | 'Sly Fox' | 'Corgi' | 'Emperor Penguin'
+  | 'Axolotl' | 'Panda'
+  | 'Cairn Turtle' | 'Cinder Drake' | 'Prism Frog' | 'Bandit Raccoon'
+  | 'Mimic Octopus' | 'Storm Jellyfish' | 'Snap Viper' | 'March Hare';
 
 export type WeaponRarity = 'common' | 'rare' | 'epic' | 'legendary';
 

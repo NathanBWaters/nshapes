@@ -223,7 +223,25 @@ export type Trigger =
   /** Speed Combo gained 1+ steps */
   | { on: 'comboStep' }
   /** Panda landed a valid Set while holding 1+ Grudges (detonating stored Grudges) */
-  | { on: 'grudgeRelease' };
+  | { on: 'grudgeRelease' }
+  /** Cairn Turtle: a Sticky Cairn was chiseled up a Tier */
+  | { on: 'cairnChiseled' }
+  /** Cairn Turtle: a Cairn shattered (Capstone or Monolith Crash or Board Wipe) */
+  | { on: 'cairnShattered' }
+  /** Cinder Drake: 1+ live Embers were devoured in a Set */
+  | { on: 'emberDevoured'; whiteHotOnly?: boolean }
+  /** Prism Frog: climbed to a higher Chromatic Ladder rung */
+  | { on: 'ladderClimb'; minRung?: 2 | 3 | 4 }
+  /** Bandit Raccoon: forged an exact 1-trait near-miss into a full Contraband Set */
+  | { on: 'contrabandSet' }
+  /** Mimic Octopus: matched 1+ Veiled blind-memory shells */
+  | { on: 'blindShellMatched'; focalOnly?: boolean }
+  /** Storm Jellyfish: Voltaic Storm phase transition */
+  | { on: 'stormChanged'; phase: 'start' | 'escalate' | 'satisfied' | 'end' }
+  /** Snap Viper: Coiled Ambush / Fang Chain strike step */
+  | { on: 'viperStrike'; step: 1 | 2 | 3 | 4 }
+  /** March Hare: landed a Set On-Beat inside the 4/4 Pocket */
+  | { on: 'onBeat'; minHarmony?: number };
 
 export type CardInSetTag =
   | 'marked'
@@ -307,9 +325,29 @@ export type Condition =
   /** A specific weapon fired on this Set (e.g. Amplifier Coil Overvolt Arc) */
   | { kind: 'weaponTriggeredThisSet'; weaponId: string }
   /** At least `n` suppressed Echoes are banked */
-  | { kind: 'bankedEchoesAtLeast'; n: number };
+  | { kind: 'bankedEchoesAtLeast'; n: number }
+  /** Cairn Turtle: Set includes (or excludes) live/shattered Cairn card(s) */
+  | { kind: 'cairnInSet'; min?: number; exclude?: boolean; shatteredOnly?: boolean }
+  /** Cinder Drake: Set includes at least `min` live Ember card(s) */
+  | { kind: 'emberInSet'; min?: number; whiteHotOnly?: boolean }
+  /** Prism Frog: current Chromatic Ladder rung >= `n` */
+  | { kind: 'ladderRungAtLeast'; n: number }
+  /** Bandit Raccoon: current Set is a Contraband Set */
+  | { kind: 'contrabandSet' }
+  /** Mimic Octopus: focal 3rd-tapped (or 1st with Kraken Finale) card carries `tag` */
+  | { kind: 'focalCardTagged'; tag: 'any_special' | 'holo' | 'marked' | 'sticky' | 'hazard' | 'veiled' }
+  /** Storm Jellyfish: active (or just-ended) Storm tier >= `n` */
+  | { kind: 'stormTierAtLeast'; n: 1 | 2 }
+  /** Snap Viper: current or just-spent Coil multiplier >= `mult` */
+  | { kind: 'viperCoilAtLeast'; mult: number }
+  /** Snap Viper: current Set is Fang Chain strike step `step` */
+  | { kind: 'viperStep'; step: 1 | 2 | 3 | 4 }
+  /** March Hare: current Harmony stacks >= `n` */
+  | { kind: 'harmonyAtLeast'; n: number }
+  /** All 3 matched cards share the same color OR all 3 share the same shape */
+  | { kind: 'pureColorOrShapeSet'; onRepeatOnly?: boolean };
 
-/** What a scaling effect counts (damage `per` one of these). */
+/** What a scaling effect counts (damage/coins `per` one of these). */
 export type Scale =
   | 'grace'
   | 'grudgeReleased'
@@ -321,7 +359,10 @@ export type Scale =
   | 'coinsDiv5'
   | 'orangeOnBoard'
   | 'banishedColors'
-  | 'tightropeStreak';
+  | 'tightropeStreak'
+  | 'cairnTier'
+  | 'harmony'
+  | 'heldHints';
 
 /** Board shapes for area effects. Positions follow the 3-column grid. */
 export type Area =
@@ -355,8 +396,8 @@ export type SlotPowerTarget =
 export type Effect =
   /** Hit the foe; with `per`, the amount is multiplied by that count (optional `cap` clamps the total) */
   | { do: 'damage'; amount: number; per?: Scale; cap?: number; evoCounterKey?: FightCounterKey }
-  /** Turn random (or `area`) plain cards into Power (+5 dmg), Gold (+3¢), or Holo (+4 dmg & ×1.2) cards */
-  | { do: 'convert'; to: 'power' | 'gold' | 'holo'; count: number; area?: Area }
+  /** Turn random (or `area` / `'cairn'`) plain cards into Power (+5 dmg), Gold (+3¢), or Holo (+4 dmg & ×1.2) cards */
+  | { do: 'convert'; to: 'power' | 'gold' | 'holo'; count: number; area?: Area; target?: 'cairn' }
   /** Place generic Synergy marks on `count` selectable board cards (feeds `marks`) */
   | { do: 'markCard'; count: number }
   /** Grant Overshield(s) blocking ANY 1 heart loss (`scope: 'wave'` clears on NEXT_WAVE, default `'fight'` caps at MAX_SHIELDS=5) */
@@ -372,7 +413,7 @@ export type Effect =
   | { do: 'laser'; area: Area; bonusDamage?: number }
   | { do: 'ignite'; count: number; target?: 'random' | 'neighbors' | 'row' }
   | { do: 'heal'; amount: number | 'full'; maxPerEvo?: number }
-  | { do: 'coins'; amount: number }
+  | { do: 'coins'; amount: number; per?: Scale; cap?: number }
   | { do: 'time'; seconds: number; noRiftRetrigger?: boolean }
   | { do: 'hint'; amount: number }
   | { do: 'grace'; amount: number }
@@ -536,7 +577,25 @@ export type Effect =
   /** Raise max hearts (`fill: true` also heals it; `maxPerFight` caps total gains from this source) */
   | { do: 'emptyHeart'; amount: number; fill?: boolean; maxPerFight?: number }
   /** Fast-forward beneficial trick timers (Ice thaw, Rust aging, Fog lift, Curse→reward, Fuse→hot) without penalizing lethal timers */
-  | { do: 'advanceTricks'; ms: number };
+  | { do: 'advanceTricks'; ms: number }
+  /** Cairn Turtle: chisel all live Cairns up by `amount` Tier(s) and optionally reset Erosion */
+  | { do: 'chiselCairns'; amount: number; resetErosion?: boolean }
+  /** Cinder Drake: kindle `count` live Embers (never leaves onFire=true) */
+  | { do: 'igniteEmbers'; count: number; target?: 'random' | 'neighbors' | 'row'; whiteHot?: boolean }
+  /** Cinder Drake: freeze/extend all live Ember timers by `ms` */
+  | { do: 'freezeEmbers'; ms: number }
+  /** Advance all charging weapon evolutions by `amount` tick(s) */
+  | { do: 'chargeEvolutions'; amount: number }
+  /** Mimic Octopus: X-ray all Veiled shells for `ms` (optional `+bonusPower`) without breaking blind bonus */
+  | { do: 'revealShells'; ms: number; bonusPower?: number }
+  /** Storm Jellyfish: extend active Storm timer by `ms` (optionally satisfying the survival check) */
+  | { do: 'extendStorm'; ms: number; satisfy?: boolean }
+  /** Snap Viper: extend active 3s Fang Chain window by `ms` */
+  | { do: 'extendViperChain'; ms: number }
+  /** March Hare: add `amount` Harmony stacks (up to maxStacks) */
+  | { do: 'addHarmony'; amount: number }
+  /** Bandit Raccoon: immediately re-arm Forgery Stamp */
+  | { do: 'rechargeStamp' };
 
 export interface Rule {
   trigger: Trigger;

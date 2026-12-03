@@ -18,6 +18,92 @@ export const PASSIVE_TUNING = {
   fetch: { 'fetch.count': 1 },
   big_scoop: { 'scoop.every': 6 },
   tidal_counter: { 'tidalCounter.windowPct': 35, 'tidalCounter.scoopAdvance': 2, 'tidalCounter.damage': 8 },
+  living_monument: {
+    'cairn.maxCount': 2,
+    'cairn.baseBounty': 14,
+    'cairn.stepBounty': 16,
+    'cairn.stepPower': 4,
+    'cairn.erosionSets': 2,
+    'cairn.unanchoredMult': 0.80,
+    'cairn.maxTier': 3,
+    'cairn.waveStartCenter': 0,
+  },
+  crucible_blaze: {
+    'ember.durationMs': 7000,
+    'ember.whiteHotMs': 2500,
+    'ember.smolderFlat': 6,
+    'ember.whiteHotFlat': 14,
+    'ember.perCardMult': 0.20,
+    'ember.coldBiteMult': 0.75,
+    'ember.passiveCap': 4,
+  },
+  chromatic_ladder: {
+    'ladder.rung2Flat': 8,
+    'ladder.rung2Mult': 1.25,
+    'ladder.rung3Flat': 18,
+    'ladder.rung3Mult': 1.60,
+    'ladder.rung4Flat': 30,
+    'ladder.rung4Mult': 2.00,
+    'ladder.repeatMult': 0.75,
+    'ladder.apexEvoTicks': 1,
+    'ladder.vaultSkip': 0,
+    'ladder.reverseOctave': 0,
+  },
+  counterfeit_stamp: {
+    'contraband.startGraces': 2,
+    'contraband.stampEvery': 3,
+    'contraband.flat': 11,
+    'contraband.mult': 1.30,
+    'contraband.honestFlatTax': -2,
+    'contraband.honestMult': 0.90,
+    'contraband.felonyHearts': 2,
+    'contraband.bailBondCoins': 0,
+  },
+  three_shell_finale: {
+    'mimic.shellMax': 3,
+    'mimic.flashMs': 2500,
+    'mimic.blindFlat': 14,
+    'mimic.blindMult': 1.30,
+    'mimic.plainTellMult': 0.80,
+    'mimic.focalMult': 2,
+    'mimic.doubleFirstAndThird': 0,
+    'mimic.fogAsShell': 0,
+    'mimic.focalInstaCrack': 0,
+  },
+  voltaic_storm: {
+    'storm.durationMs': 10000,
+    'storm.maxTimerMs': 20000,
+    'storm.tier1Flat': 12,
+    'storm.tier1Mult': 1.60,
+    'storm.tier2Flat': 24,
+    'storm.tier2Mult': 2.10,
+    'storm.calmMult': 0.85,
+    'storm.boltBiasPct': 10,
+    'storm.holoSatisfiesHinted': 0,
+  },
+  coiled_ambush: {
+    'viper.coilMaxMult': 1.50,
+    'viper.coilChargeMs': 6000,
+    'viper.chainWindowMs': 3000,
+    'viper.secondStrikeMult': 1.15,
+    'viper.thirdStrikeMult': 2.00,
+    'viper.fourthStrikeMult': 0,
+    'viper.echoSatisfiesChain': 0,
+    'viper.windupDoubleCoil': 0,
+    'viper.shieldFullCoil': 0,
+  },
+  four_four_pocket: {
+    'beat.minMs': 2200,
+    'beat.maxMs': 4400,
+    'beat.flatPerStack': 4,
+    'beat.multPerStack': 0.10,
+    'beat.maxStacks': 5,
+    'beat.offBeatMult': 0.75,
+    'beat.halfBeatEnabled': 0,
+    'beat.anyParryOnBeat': 0,
+    'beat.everyPeakDoubles': 0,
+    'beat.rainbowFermata': 0,
+  },
 } as const satisfies Record<PassiveId, Record<string, number>>;
 
 /** The combo window every fighter's combo counter uses when Sly Fox's tuning doesn't apply. */
@@ -90,6 +176,72 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     `Every ${nth(t['scoop.every'])} Set triggers an Echo Set (full Set damage & all on-match effects).`,
   tidal_counter: t =>
     `+${t['tidalCounter.windowPct']}% Perfect Parry window. Parries deal +${t['tidalCounter.damage']} damage and advance Big Scoop by ${t['tidalCounter.scoopAdvance']}.`,
+  living_monument: t => {
+    const base = Math.round(t['cairn.baseBounty']);
+    const maxTier = Math.max(2, Math.round(t['cairn.maxTier']));
+    const topBounty = base + Math.round(t['cairn.stepBounty']) * (maxTier - 1);
+    const unanchored = Math.round(Math.min(1, t['cairn.unanchoredMult']) * 100) / 100;
+    const erosion = Math.max(1, Math.round(t['cairn.erosionSets']));
+    return `+ Match without a Cairn to petrify the center card (Sticky Mark, +${base}→+${topBounty} bounty + 2×2 shatter at T${maxTier}). − Unanchored Sets ×${unanchored}; skip a Cairn ${erosion} Sets and it crumbles.`;
+  },
+  crucible_blaze: t => {
+    const dur = secs(t['ember.durationMs']);
+    const wh = secs(t['ember.whiteHotMs']);
+    const sm = Math.round(t['ember.smolderFlat']);
+    const wf = Math.round(t['ember.whiteHotFlat']);
+    const mult = Math.round((1 + t['ember.perCardMult']) * 100) / 100;
+    const cold = Math.round(Math.min(1, t['ember.coldBiteMult']) * 100) / 100;
+    return `+ Fires become ${dur} live Embers (last ${wh} White-Hot); every Set kindles 1. Devour for +${sm}/+${wf} & ×${mult}/card. − Cold Sets ×${cold}; burnt Embers leave Ash Duds.`;
+  },
+  chromatic_ladder: t => {
+    const f2 = Math.round(t['ladder.rung2Flat']);
+    const m2 = Math.round(t['ladder.rung2Mult'] * 100) / 100;
+    const f3 = Math.round(t['ladder.rung3Flat']);
+    const m3 = Math.round(t['ladder.rung3Mult'] * 100) / 100;
+    const rep = Math.round(Math.min(1, t['ladder.repeatMult']) * 100) / 100;
+    return `+ Climbing strictly higher diffCount scales +${f2}/×${m2} → +${f3}/×${m3} (+${Math.max(1, Math.round(t['ladder.apexEvoTicks']))} evo tick at Apex). − Matching the SAME diffCount back-to-back deals ×${rep} & resets!`;
+  },
+  counterfeit_stamp: t => {
+    const graces = Math.max(1, Math.round(t['contraband.startGraces']));
+    const every = Math.max(1, Math.round(t['contraband.stampEvery']));
+    const flat = Math.round(t['contraband.flat']);
+    const mult = Math.round(t['contraband.mult'] * 100) / 100;
+    const tax = Math.round(t['contraband.honestFlatTax']);
+    const hMult = Math.round(Math.min(1, t['contraband.honestMult']) * 100) / 100;
+    const felony = Math.max(1, Math.round(t['contraband.felonyHearts']));
+    return `+ Start +${graces} Graces & 1 Stamp (recharges/${every} Sets). 1-trait misses hit as full +${flat} & ×${mult} Sets! − Honest Sets ${tax} & ×${hMult}; 2+-trait misses cost ${felony}♥ & 1 Grace.`;
+  },
+  three_shell_finale: t => {
+    const blind = Math.round(t['mimic.blindFlat']);
+    const bMult = Math.round(t['mimic.blindMult'] * 100) / 100;
+    const plain = Math.round(Math.min(1, t['mimic.plainTellMult']) * 100) / 100;
+    return `+ 3rd tapped card doubles (×${Math.round(t['mimic.focalMult'])}) its Card Power, Holo, Gold & trick bonuses; 1 new card/Set flips Veiled (+${blind} & ×${bMult} blind). − Plain 3rd tap ×${plain}; Veiled miss −3s.`;
+  },
+  voltaic_storm: t => {
+    const dur = secs(t['storm.durationMs']);
+    const f1 = Math.round(t['storm.tier1Flat']);
+    const m1 = Math.round(t['storm.tier1Mult'] * 100) / 100;
+    const f2 = Math.round(t['storm.tier2Flat']);
+    const m2 = Math.round(t['storm.tier2Mult'] * 100) / 100;
+    const calm = Math.round(Math.min(1, t['storm.calmMult']) * 100) / 100;
+    return `+ All-Bolt Set flips +1 trait (+${f1} & ×${m1}, ${dur}); All-Bolt again → +2 traits (+${f2} & ×${m2}, +${dur}). − Fail an unhinted Set in ${dur} → −1♥; Calm Sets ×${calm}.`;
+  },
+  coiled_ambush: t => {
+    const coil = Math.round(t['viper.coilMaxMult'] * 100) / 100;
+    const win = secs(t['viper.chainWindowMs']);
+    const s2 = Math.round(t['viper.secondStrikeMult'] * 100) / 100;
+    const s3 = Math.round(t['viper.thirdStrikeMult'] * 100) / 100;
+    return `+ Waiting ramps attack up to ×${coil}; 2nd Set in ${win} hits ×${s2}; 3rd Set in ${win} hits ×${s3}! − After Set 1, fail to land Set 2 within ${win} → lose 1♥!`;
+  },
+  four_four_pocket: t => {
+    const lo = secs(t['beat.minMs']);
+    const hi = secs(t['beat.maxMs']);
+    const flat = Math.round(t['beat.flatPerStack']);
+    const mult = Math.round(t['beat.multPerStack'] * 100) / 100;
+    const max = Math.max(1, Math.round(t['beat.maxStacks']));
+    const off = Math.round(Math.min(1, t['beat.offBeatMult']) * 100) / 100;
+    return `+ Match inside the beat pocket (${lo}–${hi}; Perfect Parries always On-Beat) → Harmony (+${flat} & +${mult}×/stack, max ${max}) & Peak ×2 triggers. − Rush OR drag → ×${off} & reset!`;
+  },
 };
 
 const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
@@ -105,6 +257,14 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   fetch: { name: 'Fetch', icon: 'delapouite/sitting-dog' },
   big_scoop: { name: 'Big Scoop', icon: 'caro-asercion/axolotl' },
   tidal_counter: { name: 'Tidal Counter', icon: 'lorc/big-wave' },
+  living_monument: { name: 'Living Monument', icon: 'lorc/turtle-shell' },
+  crucible_blaze: { name: 'Crucible Blaze', icon: 'lorc/fireball' },
+  chromatic_ladder: { name: 'Chromatic Ladder', icon: 'lorc/rainbow-star' },
+  counterfeit_stamp: { name: 'Counterfeit Stamp', icon: 'delapouite/post-stamp' },
+  three_shell_finale: { name: 'Three-Shell Finale', icon: 'lorc/drama-masks' },
+  voltaic_storm: { name: 'Voltaic Storm', icon: 'sbed/electric' },
+  coiled_ambush: { name: 'Coiled Ambush', icon: 'lorc/snake' },
+  four_four_pocket: { name: 'The 4/4 Pocket', icon: 'delapouite/metronome' },
 };
 
 /** Player-facing text for a passive with (possibly node-adjusted) tuning. */

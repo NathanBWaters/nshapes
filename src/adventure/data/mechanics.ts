@@ -991,6 +991,94 @@ export const MECHANICS: Record<string, MechanicDef> = {
     demo: { type: 'icons', items: [{ icon: 'lorc/big-wave', label: '+35% Parry' }, { icon: 'caro-asercion/axolotl', label: 'Surge Scoop' }, { icon: 'lorc/echo-ripples', label: 'Echo Set' }] },
     coachMark: { on: 'scoop', text: 'Big Scoop! Axolotl triggered an Echo Set.' },
   },
+  fighter_cairn: {
+    id: 'fighter_cairn', kind: 'fighter', title: 'Cairn Turtle: Living Monument',
+    tagline: 'Sculpt a Sticky Cairn across Sets, then shatter it for a 2×2 blast.',
+    body: [
+      '+ Matching without a Cairn petrifies the center-most card into a Tier-1 Sticky Cairn (+14 bounty). Match it to chisel Tier 1→3 (+46 bounty & Card Power), then shatter it (or crash 2 Cairns together!) for huge damage and a 2×2 blast.',
+      '− Unanchored Sets without a Cairn deal ×0.80, and skipping a Cairn for 2 Sets crumbles it into a 1-Set rubble dud.',
+    ],
+    icon: 'lorc/turtle',
+    demo: { type: 'icons', items: [{ icon: 'lorc/stone-block', label: 'Petrify Center' }, { icon: 'lorc/turtle-shell', label: 'Chisel T1→T3' }, { icon: 'lorc/bright-explosion', label: '+46 & 2×2 Blast' }] },
+    coachMark: { on: 'cairn_petrify', text: 'Cairn sculpted! Keep matching it to chisel Tier 3, or match two Cairns together for a Monolith Crash!' },
+  },
+  fighter_drake: {
+    id: 'fighter_drake', kind: 'fighter', title: 'Cinder Drake: Crucible Blaze',
+    tagline: 'Devour live White-Hot Embers right before they burn to ash.',
+    body: [
+      '+ All fires become 7s live Embers (last 2.5s White-Hot), and every Set kindles 1 neighbor. Devouring Embers adds +6 (+14 White-Hot) & ×1.20 per card and jumps a fresh Ember.',
+      '− Cold Sets while Embers are lit deal ×0.75, and unharvested Embers expire into Ash Duds (overflow costs 1♥).',
+    ],
+    icon: 'lorc/dragon-head',
+    demo: { type: 'icons', items: [{ icon: 'lorc/campfire', label: '7s Live Ember' }, { icon: 'lorc/fireball', label: 'White-Hot +14' }, { icon: 'lorc/dragon-head', label: '×1.20 / Ember' }] },
+    coachMark: { on: 'ember_kindle', text: 'Live Ember kindled! Match it right as it turns White-Hot for +14 & ×1.20!' },
+  },
+  fighter_prism: {
+    id: 'fighter_prism', kind: 'fighter', title: 'Prism Frog: Chromatic Ladder',
+    tagline: 'Climb strictly higher differing-trait counts — never repeat back-to-back.',
+    body: [
+      '+ Climbing strictly higher diffCount (1→2→3→4) scales +8/×1.25 → +18/×1.60 (+1 evo tick) → +30/×2.00!',
+      '− Matching the exact same diffCount back-to-back hits ×0.75 and resets the ladder (dropping lower resets cleanly at ×1.00).',
+    ],
+    icon: 'lorc/frog',
+    demo: { type: 'icons', items: [{ icon: 'delapouite/prism', label: 'Climb 1→2→3' }, { icon: 'lorc/rainbow-star', label: '+18 & ×1.60' }, { icon: 'lorc/frog', label: 'No Repeats!' }] },
+    coachMark: { on: 'ladder_climb', text: 'Chromatic Ladder! Climb higher diffCounts for soaring multipliers, and avoid repeating the exact same diffCount back-to-back.' },
+  },
+  fighter_raccoon: {
+    id: 'fighter_raccoon', kind: 'fighter', title: 'Bandit Raccoon: Counterfeit Stamp',
+    tagline: 'Turn exact 1-trait near-misses into explosive Contraband Sets.',
+    body: [
+      '+ Start with +2 Graces and a Forgery Stamp (recharges every 3 honest Sets). Any 1-trait-off near-miss fires as a full +11 & ×1.30 Contraband Set with all card & Grace procs!',
+      '− Honest Sets pay −2 & ×0.90 tax, and sloppy 2+-trait misses trigger a Felony Bust (−2♥ & lose 1 Grace).',
+    ],
+    icon: 'delapouite/raccoon-head',
+    demo: { type: 'icons', items: [{ icon: 'delapouite/post-stamp', label: '1-Trait Forge' }, { icon: 'lorc/clover', label: '+11 & ×1.30' }, { icon: 'lorc/broken-heart', label: '2+-Off = −2♥' }] },
+    coachMark: { on: 'contraband', text: 'Contraband Set! Exact 1-trait near-misses hit for full +11 & ×1.30 while keeping your streaks alive.' },
+  },
+  fighter_octopus: {
+    id: 'fighter_octopus', kind: 'fighter', title: 'Mimic Octopus: Three-Shell Finale',
+    tagline: 'Double your 3rd-tapped card and cash in selectable blind shells.',
+    body: [
+      '+ Your 3rd tapped card doubles (×2) its Card Power, Holo, Gold, and trick bonuses! Newly dealt cards flash, then flip Veiled (+14 & ×1.30 matched blind — +28 tapped 3rd!).',
+      '− Plain 3rd taps with no shell deal ×0.80, and a mistake on a Veiled card snaps −3s. Tap Peek anytime for a free face-up flip.',
+    ],
+    icon: 'lorc/octopus',
+    demo: { type: 'icons', items: [{ icon: 'delapouite/sparkles', label: '3rd Tap ×2' }, { icon: 'lorc/drama-masks', label: 'Veiled +14' }, { icon: 'lorc/eyeball', label: 'Free Peek' }] },
+    coachMark: { on: 'shell_veil', text: 'Mimic Shell! Remember it before it flips Veiled, then tap it 3rd for +28 & ×1.30 — or tap Peek anytime.' },
+  },
+  fighter_storm: {
+    id: 'fighter_storm', kind: 'fighter', title: 'Storm Jellyfish: Voltaic Storm',
+    tagline: 'Match All-Bolt Sets to flip ON extra traits and ride a 10s lightning dare.',
+    body: [
+      '+ An All-Bolt Set flips ON +1 extra trait (+12 & ×1.60) and starts a 10s Storm countdown. Match All-Bolt again during Storm to escalate to +2 traits (+24 & ×2.10) & +10s!',
+      '− Fail to land an unhinted Set before the 10s Storm expires → lose 1♥. Calm Sets deal ×0.85.',
+    ],
+    icon: 'lorc/jellyfish',
+    demo: { type: 'icons', items: [{ icon: 'sbed/electric', label: 'All-Bolt +1 Trait' }, { icon: 'lorc/stopwatch', label: '10s Unhinted' }, { icon: 'lorc/lightning-branches', label: 'T2: +24 ×2.1' }] },
+    coachMark: { on: 'storm_start', text: 'Voltaic Storm! Score an unhinted Set within 10s to ride +12 & ×1.60 safely — or hit All-Bolt again for Tier 2!' },
+  },
+  fighter_viper: {
+    id: 'fighter_viper', kind: 'fighter', title: 'Snap Viper: Coiled Ambush',
+    tagline: 'Coil patiently up to ×1.50, then strike 2–3 Sets inside a 3s chain!',
+    body: [
+      '+ Waiting ramps attack power up to ×1.50. After Set 1, land Set 2 within 3s (×1.15) to stay safe, and land Set 3 within 3s for a ×2.00 Deathstrike!',
+      '− After Set 1, failing to land Set 2 inside the 3.0s window costs 1♥!',
+    ],
+    icon: 'lorc/snake',
+    demo: { type: 'icons', items: [{ icon: 'lorc/hourglass', label: 'Coil → ×1.50' }, { icon: 'lorc/stopwatch', label: '3s Mandatory #2' }, { icon: 'lorc/claw-slashes', label: '3rd = ×2.00' }] },
+    coachMark: { on: 'viper_strike', text: 'Ambush Strike! Land Set 2 within 3 seconds to avoid recoil, then chain Set 3 for ×2.00!' },
+  },
+  fighter_hare: {
+    id: 'fighter_hare', kind: 'fighter', title: 'March Hare: The 4/4 Pocket',
+    tagline: 'Hit the pulsing emerald beat pocket — never rush, never drag.',
+    body: [
+      '+ Match inside the 2.2s–4.4s Beat Pocket (Perfect Parries always count On-Beat) to climb Harmony (+4 & +0.10× per stack, max 5) and double weapon triggers at Peak!',
+      '− Rushing too early OR dragging too late hits ×0.75 and resets Harmony.',
+    ],
+    icon: 'delapouite/rabbit',
+    demo: { type: 'icons', items: [{ icon: 'delapouite/metronome', label: '2.2–4.4s Pocket' }, { icon: 'lorc/echo-ripples', label: 'Peak ×2 Procs' }, { icon: 'delapouite/rabbit', label: 'No Rush/Drag' }] },
+    coachMark: { on: 'beat_hit', text: 'On-Beat! Stay inside the emerald beat pocket to climb Harmony up to +20 & ×1.50.' },
+  },
 
   // ── Advanced Systems (Workshop, Purity, Evolutions, Bounties) ──
   workshop: {

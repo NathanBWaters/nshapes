@@ -20,7 +20,8 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
-import { snareTarget } from './fight';
+import { isCardEmber, snareTarget } from './fight';
+import { isCardMarked } from './cardPredicates';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
 
@@ -222,6 +223,34 @@ const countChargingEvosAdvanced = (
   return hits;
 };
 
+/** Mimic Octopus: reorder `[c0, c1, c2]` so the highest-value special/veiled card is tapped 3rd. */
+const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
+  if (!s.passives.includes('three_shell_finale') || set.length !== 3) return set;
+  const rank = (c: Card): number => {
+    let r = 0;
+    if (c.veiled) r += 30;
+    if (c.holo) r += 20;
+    if ((c.bounty ?? 0) > 0) r += 16;
+    if ((c.chest ?? 0) > 0) r += 14;
+    if ((c.bonusPoints ?? 0) > 0) r += 10 + (c.bonusPoints ?? 0);
+    if ((c.bonusMoney ?? 0) > 0) r += 8;
+    if (isCardMarked(c, s.gear.bounty)) r += 8;
+    if (c.isWild) r += 6;
+    return r;
+  };
+  const ranked = [...set].sort((a, b) => rank(a) - rank(b));
+  return ranked;
+};
+
+/** March Hare beat pocket bounds mirrored for bot pacing. */
+const botBeatPocketMs = (s: RunState): { minMs: number; maxMs: number } => {
+  const traits = s.attributes.length;
+  if (traits <= 2) return { minMs: 1800, maxMs: 4000 };
+  if (traits === 3) return { minMs: 2200, maxMs: 4400 };
+  if (traits === 4) return { minMs: 2600, maxMs: 5300 };
+  return { minMs: 3000, maxMs: 6200 };
+};
+
 /**
  * Which Set a player who can see the board picks:
  *  1. Urgent survival (`focus`): Counter-Parry during wind-up, imminent thorns,
@@ -303,7 +332,15 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
   picked ??= prefer(set => set.some(c => c.thornAt !== undefined && c.thornAt - s.elapsedMs <= 8000), focus);
   for (const goal of chasing(s)) picked ??= goalPick(goal);
   picked ??= prefer(set => has(set, bombs) || has(set, defusers), focus);
-  if (picked) return picked;
+  if (picked) return orderSetForFighter(s, picked);
+
+  const hasCairnPassive = s.passives.includes('living_monument');
+  const hasCairnOnBoard = hasCairnPassive && s.board.some(c => (c.cairnTier ?? 0) > 0);
+  const hasEmberPassive = s.passives.includes('crucible_blaze');
+  const hasEmberOnBoard = hasEmberPassive && s.board.some(isCardEmber);
+  const hasLadderPassive = s.passives.includes('chromatic_ladder');
+  const hasMimicPassive = s.passives.includes('three_shell_finale');
+  const hasStormPassive = s.passives.includes('voltaic_storm');
 
   const mirrorHeld = (m.mirrorDamage ?? 0) > 0;
   const mirrorSlots = new Set<number>();
@@ -423,6 +460,65 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       score += 11 * surgeMult;
     }
 
+    // 8 Brotato fighters: passive-aware Set scoring
+    if (hasCairnPassive) {
+      const cairns = set.filter(c => (c.cairnTier ?? 0) > 0);
+      if (cairns.length >= 2) score += 42;
+      else if (cairns.some(c => (c.cairnTier ?? 0) >= 3)) score += 36;
+      else if (cairns.length === 1) score += 24 + (cairns[0].cairnErosion === 1 ? 10 : 0);
+      else if (hasCairnOnBoard) score -= 10;
+    }
+    if (hasEmberPassive) {
+      let emberHits = 0;
+      for (const c of set) {
+        if (c.emberUntil !== undefined) {
+          emberHits += 1;
+          score += c.emberUntil - s.elapsedMs <= 2500 ? 30 : 18;
+        } else if (c.emberSetsLeft !== undefined) {
+          emberHits += 1;
+          score += c.emberSetsLeft <= 1 ? 30 : 18;
+        }
+      }
+      if (emberHits === 0 && hasEmberOnBoard) score -= 12;
+    }
+    if (hasLadderPassive) {
+      const diff = getDiff();
+      const prev = s.passive.prismPrevDiff;
+      if (prev > 0 && diff > prev) {
+        score += diff === prev + 1 ? 26 : 20;
+      } else if (prev > 0 && diff === prev && !s.passive.prismFreeNote) {
+        score -= 32;
+      } else if ((prev === 0 || prev >= nAttrs) && diff === 1) {
+        score += 14;
+      }
+    }
+    if (hasMimicPassive) {
+      let specialCount = 0;
+      for (const c of set) {
+        if (c.veiled) {
+          specialCount += 1;
+          score += 24;
+        } else if (
+          c.holo ||
+          (c.bonusPoints ?? 0) > 0 ||
+          (c.bonusMoney ?? 0) > 0 ||
+          (c.bounty ?? 0) > 0 ||
+          isCardMarked(c, s.gear.bounty) ||
+          c.isWild
+        ) {
+          specialCount += 1;
+          score += 12;
+        }
+      }
+      if (specialCount === 0) score -= 10;
+    }
+    if (hasStormPassive) {
+      const isAllBolt = set.every(c => c.isWild || c.shape === 'squiggle');
+      if (isAllBolt) {
+        score += s.passive.stormTier === 0 ? 32 : s.passive.stormTier === 1 ? 26 : 16;
+      }
+    }
+
     if (score > bestScore + 1) {
       bestScore = score;
       bestSets = [set];
@@ -431,11 +527,16 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
     }
   }
 
-  const pickChance = ropeHeld ? Math.max(care, 0.8) : care;
+  const passiveAware = hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasStormPassive;
+  const pickChance = ropeHeld
+    ? Math.max(care, 0.8)
+    : passiveAware
+      ? Math.max(care, bot.huntsRainbows ? 0.78 : 0.55)
+      : care;
   if (bestScore > 0 && bestSets.length > 0 && rng.next() < pickChance) {
-    return rng.pick(bestSets);
+    return orderSetForFighter(s, rng.pick(bestSets));
   }
-  return prefer(set => !has(set, snared)) ?? rng.pick(sets);
+  return orderSetForFighter(s, prefer(set => !has(set, snared)) ?? rng.pick(sets));
 };
 
 const nearMiss = (cards: Card[], attrs: AttributeName[], rng: Rng): Card[] | null => {
@@ -472,7 +573,8 @@ const inactivityLimit = (s: RunState): number | null => {
 
 const submit = (s: RunState, picked: Card[], hinted = false): RunState => {
   const v = isValidCombination(picked, s.attributes);
-  const graceUsed = !v.isValid && v.invalidAttributes.length === 1 && s.stats.graces > 0;
+  const canStampForge = s.passives.includes('counterfeit_stamp') && s.passive.stampReady;
+  const graceUsed = !v.isValid && v.invalidAttributes.length === 1 && (s.stats.graces > 0 || canStampForge);
   let next: RunState;
   if (v.isValid) {
     next = runReducer(s, { type: 'MATCH', cards: picked, graceUsed: false, hinted, resolveWeapons: true });
@@ -566,7 +668,9 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     const goals = chasing(s);
     const uiMods = s.foe.getUIModifiers();
     const runMods = getMods(s);
-    const canHint = s.features.has('hints') && s.stats.hints > 0 && !uiMods.disableManualHint;
+    const stormNeedsUnhinted =
+      s.passives.includes('voltaic_storm') && s.passive.stormTier >= 1 && !s.passive.stormSatisfied;
+    const canHint = s.features.has('hints') && s.stats.hints > 0 && !uiMods.disableManualHint && !stormNeedsUnhinted;
     const conserveHints = s.level.challenge.kind === 'hintsLeft' && s.stats.hints <= s.level.challenge.n;
     const hintEagerness = (runMods.hintHeldDamage ?? 0) > 0 && !goals.includes('useHints') ? bot.hintEagerness * 0.5 : bot.hintEagerness;
     let hinted = canHint && (goals.includes('useHints') || (!conserveHints && slow && rng.next() < hintEagerness));
@@ -575,8 +679,12 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       think *= 0.5;
     }
     const graces = s.features.has('graces') ? s.stats.graces : 0;
-    const bold = !hinted && graces > 0 && goals.includes('graceSaves') && pace > 0.8;
-    if (bold) think *= 0.5;
+    const canContraband =
+      s.passives.includes('counterfeit_stamp') && (s.passive.stampReady || graces > 0);
+    const forgeContraband =
+      !hinted && canContraband && rng.next() < (bot.name === 'novice' ? 0.5 : 0.75);
+    const bold = forgeContraband || (!hinted && graces > 0 && goals.includes('graceSaves') && pace > 0.8);
+    if (bold) think *= forgeContraband ? 0.78 : 0.5;
     let rushed = false;
     const limit = inactivityLimit(s);
     if (limit !== null) {
@@ -592,6 +700,50 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       }
     }
     const focus = bot.parryFocus ?? (bot.name === 'expert' ? 0.96 : bot.huntsRainbows ? 0.85 : 0.6);
+    // Storm Jellyfish: rush think inside the 10s Storm survival window without using Hints
+    if (stormNeedsUnhinted) {
+      const stormSecLeft = Math.max(1, s.passive.stormMsLeft / 1000 - 1.5);
+      if (think > stormSecLeft && rng.next() < Math.max(focus, 0.78)) {
+        think = Math.max(1, stormSecLeft);
+        rushed = true;
+      }
+    }
+    // Snap Viper: invest realistic pre-spot / Coil scan time before Set #1, then snap Set #2 / #3 inside 3s
+    if (s.passives.includes('coiled_ambush')) {
+      if (s.passive.viperFlurryStep === 0) {
+        if (!s.parry || s.parry.phase !== 'windup') {
+          const curSets = allSets(s.board, s.attributes, canMatchLockedCurse(s));
+          if (curSets.length >= 2) {
+            think += 1.8;
+            if (think < 4.5 && rng.next() < 0.45) {
+              think = 4.5 + rng.next() * 1.5;
+            }
+          }
+        }
+      } else if (s.passive.viperFlurryStep === 1) {
+        const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
+        const preSpotChance = bot.name === 'novice' ? 0.6 : bot.name === 'expert' ? 0.92 : 0.84;
+        if (think > chainSec && rng.next() < preSpotChance) {
+          think = Math.max(1, Math.min(2, chainSec));
+        }
+      } else if (s.passive.viperFlurryStep === 2) {
+        const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
+        const tripleChance = bot.name === 'novice' ? 0.2 : bot.name === 'expert' ? 0.65 : 0.35;
+        if (think > chainSec && rng.next() < tripleChance) {
+          think = Math.max(1, Math.min(2, chainSec));
+        }
+      }
+    }
+    // March Hare: rhythm-align think toward the 4/4 Beat Pocket when within reach
+    if (s.passives.includes('four_four_pocket') && s.setsThisWave > 0 && (!s.parry || s.parry.phase !== 'windup')) {
+      const { minMs, maxMs } = botBeatPocketMs(s);
+      const minNeed = Math.max(1, Math.ceil((minMs - s.passive.hareBeatElapsedMs) / 1000));
+      const maxNeed = Math.max(minNeed, Math.floor((maxMs - s.passive.hareBeatElapsedMs) / 1000));
+      const rhythmSkill = bot.name === 'expert' ? 0.85 : bot.name === 'novice' ? 0.5 : 0.72;
+      if (Math.abs(think - (minNeed + maxNeed) / 2) <= 2.5 && rng.next() < rhythmSkill) {
+        think = minNeed + (maxNeed > minNeed && rng.next() < 0.5 ? 1 : 0);
+      }
+    }
     const parryWaitChance =
       bot.perfectParryWaitChance !== undefined
         ? bot.perfectParryWaitChance
@@ -632,7 +784,20 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       s = runReducer(s, { type: 'TICK', ms: 1000 });
       continue;
     }
-    const sets = allSets(s.board, s.attributes, allowCurse);
+    let sets = allSets(s.board, s.attributes, allowCurse);
+    // Mimic Octopus: model realistic human short-term memory on Veiled shells (avoid oracle memory)
+    if (s.passives.includes('three_shell_finale') && s.board.some(c => c.veiled)) {
+      const shellMemory = bot.name === 'expert' ? 0.78 : bot.name === 'novice' ? 0.35 : 0.52;
+      if (rng.next() >= shellMemory) {
+        const faceUpSets = sets.filter(set => set.every(c => !c.veiled));
+        if (faceUpSets.length > 0) {
+          sets = faceUpSets;
+        } else {
+          const veiled = s.board.find(c => c.veiled);
+          if (veiled) s = runReducer(s, { type: 'PEEK_SHELL', cardId: veiled.id });
+        }
+      }
+    }
     const slip = rng.next() < bot.mistakeRate * (hinted ? 0.5 : 1) * (rushed ? 2 : 1);
     if (bold || !sets.length || slip) {
       const near = bold || rng.next() < bot.nearMissRate ? nearMiss(selectableCards, s.attributes, rng) : null;

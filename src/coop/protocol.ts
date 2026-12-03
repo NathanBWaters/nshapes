@@ -59,6 +59,14 @@ export const COOP_FIGHTER_NAMES = [
   'Emperor Penguin',
   'Axolotl',
   'Panda',
+  'Cairn Turtle',
+  'Cinder Drake',
+  'Prism Frog',
+  'Bandit Raccoon',
+  'Mimic Octopus',
+  'Storm Jellyfish',
+  'Snap Viper',
+  'March Hare',
 ] as const;
 
 export type CoopFighterName = (typeof COOP_FIGHTER_NAMES)[number];

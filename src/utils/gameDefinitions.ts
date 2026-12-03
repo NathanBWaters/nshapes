@@ -98,6 +98,62 @@ export const CHARACTERS: Character[] = [
     icon: 'delapouite/panda',
     baseStats: {}
   },
+  {
+    name: 'Cairn Turtle',
+    description: 'Granite sculptor who petrifies and chisels living Cairns into colossal shatters',
+    startingWeapons: ['Link Stone', 'Blast Powder'],
+    icon: 'lorc/turtle',
+    baseStats: {}
+  },
+  {
+    name: 'Cinder Drake',
+    description: 'Ember-eating dragon who devours live White-Hot flames right before they ash',
+    startingWeapons: ['Flint Spark', 'Echo Stone'],
+    icon: 'lorc/dragon-head',
+    baseStats: {}
+  },
+  {
+    name: 'Prism Frog',
+    description: 'Chromatic virtuoso leaping up ascending differing-trait rungs without ever repeating',
+    startingWeapons: ['Crystal Orb', 'Chrono Shard'],
+    icon: 'lorc/frog',
+    baseStats: {}
+  },
+  {
+    name: 'Bandit Raccoon',
+    description: 'Masked forger who turns exact 1-trait near-misses into explosive Contraband heists',
+    startingWeapons: ['Second Chance', "Fortune's Favor"],
+    icon: 'delapouite/raccoon-head',
+    baseStats: {}
+  },
+  {
+    name: 'Mimic Octopus',
+    description: 'Three-shell illusionist who doubles the 3rd-tapped card and cashes in blind shells',
+    startingWeapons: ['Echo Stone', "Fortune's Favor"],
+    icon: 'lorc/octopus',
+    baseStats: {}
+  },
+  {
+    name: 'Storm Jellyfish',
+    description: 'Voltaic stormcaller who escalates All-Bolt Sets into extra-trait lightning storms',
+    startingWeapons: ['Prismatic Ray', 'Seeker Lens'],
+    icon: 'lorc/jellyfish',
+    baseStats: {}
+  },
+  {
+    name: 'Snap Viper',
+    description: 'Coiled ambush predator ramping patience into lethal 3-second fang chains',
+    startingWeapons: ['Time Drop', 'Chaos Shard'],
+    icon: 'lorc/snake',
+    baseStats: {}
+  },
+  {
+    name: 'March Hare',
+    description: 'Beat-window conductor climbing Harmony inside the pulsing emerald pocket',
+    startingWeapons: ['Chrono Shard', 'Echo Stone'],
+    icon: 'delapouite/rabbit',
+    baseStats: {}
+  },
 ];
 
 // Shared weapon definitions (32 weapons shared between Free Play and Adventure Armory).

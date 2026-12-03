@@ -29,6 +29,7 @@ import {
   useFightFx,
 } from '../fx';
 import type { MoveSnapshot } from '../engine/replay';
+import { restingPassiveState } from '../engine/passives';
 import type { RunState } from '../types';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import { INK } from './ui';
@@ -141,14 +142,7 @@ const HighlightStageModal: React.FC<Props> = ({
       growth: {},
       stats: { ...DEFAULT_PLAYER_STATS },
       passives: [],
-      passive: {
-        nineLivesLeft: 0,
-        hotStreak: false,
-        grudge: 0,
-        zoomiesIn: 0,
-        scoopIn: 0,
-        tidalCounters: 0,
-      },
+      passive: restingPassiveState(),
       gear: {
         bounty: null,
         lastSetSlots: [],

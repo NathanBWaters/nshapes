@@ -770,8 +770,8 @@ export interface FighterDef {
   signature: string; // mechanic id
   /** One line on the playstyle */
   blurb: string;
-  /** The fighter's two passives, in branch order (branch 0 grows from the first) */
-  passives: [PassiveId, PassiveId];
+  /** The fighter's passive(s): 2 for original dual-branch fighters, 1 Brotato +/- core passive for single-root radial webs */
+  passives: readonly [PassiveId] | readonly [PassiveId, PassiveId];
 }
 
 export type PassiveId =
@@ -780,7 +780,15 @@ export type PassiveId =
   | 'grudge' | 'thick_hide'
   | 'patience' | 'deep_freeze'
   | 'zoomies' | 'fetch'
-  | 'big_scoop' | 'tidal_counter';
+  | 'big_scoop' | 'tidal_counter'
+  | 'living_monument'
+  | 'crucible_blaze'
+  | 'chromatic_ladder'
+  | 'counterfeit_stamp'
+  | 'three_shell_finale'
+  | 'voltaic_storm'
+  | 'coiled_ambush'
+  | 'four_four_pocket';
 
 export interface PassiveDef {
   id: PassiveId;
@@ -1012,6 +1020,14 @@ export type RunEventType =
   // fighter passives
   | 'nine_lives' | 'combo' | 'hot_streak' | 'hot_streak_hit' | 'grudge' | 'grudge_release'
   | 'thick_hide' | 'patience' | 'freeze' | 'redeal' | 'scoop' | 'tidal_counter' | 'fetch'
+  | 'cairn_petrify' | 'cairn_chisel' | 'cairn_shatter' | 'cairn_crumble'
+  | 'ember_kindle' | 'ember_devour' | 'ember_ash'
+  | 'ladder_climb' | 'ladder_repeat'
+  | 'contraband' | 'stamp_ready' | 'felony_bust'
+  | 'shell_veil' | 'shell_match' | 'shell_peek' | 'shell_snap'
+  | 'storm_start' | 'storm_escalate' | 'storm_satisfied' | 'storm_end' | 'storm_backlash'
+  | 'viper_strike' | 'viper_overextend'
+  | 'beat_hit' | 'beat_miss'
   /** A mistake was forgiven by a free-mistake modifier */
   | 'free_mistake'
   // rule effects
@@ -1213,7 +1229,7 @@ export interface FightLogEntry {
   lines: FightLogLine[];
 }
 
-/** Live state of the fighter's two passives (fields of passives the fighter lacks stay at rest). */
+/** Live state of the fighter's passives (fields of passives the fighter lacks stay at rest). */
 export interface PassiveState {
   /** Nine Lives: knockouts it can still absorb this fight */
   nineLivesLeft: number;
@@ -1227,6 +1243,42 @@ export interface PassiveState {
   scoopIn: number;
   /** Tidal Counter: total counter waves landed this fight */
   tidalCounters: number;
+  /** Cairn Turtle: total Cairns shattered this fight */
+  cairnShatteredCount: number;
+  /** Prism Frog: previous manual Set diffCount (0 = none yet) */
+  prismPrevDiff: number;
+  /** Prism Frog: current Chromatic Ladder rung (0..4) */
+  prismRung: number;
+  /** Prism Frog: true when the board has zero non-repeating Sets (waives ×0.75 tax) */
+  prismFreeNote: boolean;
+  /** Bandit Raccoon: rechargeable Forgery Stamp ready */
+  stampReady: boolean;
+  /** Bandit Raccoon: honest manual Sets toward next Forgery Stamp recharge */
+  stampProgress: number;
+  /** Storm Jellyfish: 0 = Calm, 1 = +1 extra trait, 2 = +2 extra traits */
+  stormTier: 0 | 1 | 2;
+  /** Storm Jellyfish: ms remaining in active Storm survival countdown */
+  stormMsLeft: number;
+  /** Storm Jellyfish: true once an unhinted manual Set satisfied the current Storm tier */
+  stormSatisfied: boolean;
+  /** Storm Jellyfish: extra traits injected by active Storm (restored cleanly on end / wave) */
+  stormAddedAttrs: AttributeName[];
+  /** Storm Jellyfish: untimed/move-limited parity counter */
+  stormSetsLeft: number;
+  /** Snap Viper: current coiled attack multiplier (1.00 .. coilMaxMult) */
+  viperCoilMult: number;
+  /** Snap Viper: active flurry step (0 = Coiling, 1 = 3s mandatory Set 2, 2 = 3s optional ×2.0 Set 3, 3 = optional ×2.5 Set 4) */
+  viperFlurryStep: 0 | 1 | 2 | 3;
+  /** Snap Viper: ms remaining in the 3.0s Fang Chain window */
+  viperChainMsLeft: number;
+  /** March Hare: current On-Beat Harmony stacks (0..maxStacks) */
+  hareHarmony: number;
+  /** March Hare: activeMs elapsed since last manual Set (drives Beat Pocket pendulum) */
+  hareBeatElapsedMs: number;
+  /** March Hare: Fermata Shield armed (waives 1 Off-Beat Harmony reset) */
+  hareFermataShield: boolean;
+  /** March Hare: toggles every 2nd Peak Harmony On-Beat to deterministically queue doubleNext */
+  harePeakToggle: boolean;
 }
 
 /** Per-rule bookkeeping (sliding windows, once-only triggers, cadence/caps). Keyed by rule key. */

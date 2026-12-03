@@ -409,6 +409,9 @@ const scaleCountForState = (run: RunState, per: Scale): number => {
     case 'coinsDiv5': return Math.floor((run.coins ?? 0) / 5);
     case 'orangeOnBoard': return run.board.filter(c => c.color === 'red').length;
     case 'banishedColors': return 0;
+    case 'cairnTier': return run.board.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
+    case 'harmony': return run.passive.hareHarmony ?? 0;
+    case 'heldHints': return run.stats.hints;
   }
 };
 

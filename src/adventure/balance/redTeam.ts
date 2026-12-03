@@ -909,6 +909,14 @@ const FIGHTER_SIGNATURE_SYNERGIES: Readonly<Record<CharacterName, readonly Syner
   'Emperor Penguin': ['prism', 'holo', 'field_size'],
   Corgi: ['field_size', 'holo', 'destruction'],
   Axolotl: ['hints', 'prism', 'holo'],
+  'Cairn Turtle': ['sticky', 'marks', 'destruction'],
+  'Cinder Drake': ['burn', 'destruction', 'echoes'],
+  'Prism Frog': ['prism', 'shading', 'holo'],
+  'Bandit Raccoon': ['graces', 'coins', 'destruction'],
+  'Mimic Octopus': ['holo', 'marks', 'board_power'],
+  'Storm Jellyfish': ['shape_bolt', 'shading', 'prism'],
+  'Snap Viper': ['streaks', 'time', 'parries'],
+  'March Hare': ['time', 'echoes', 'parries'],
 };
 
 /** Pick the evolution for `weaponId` whose synergy tags best align with `targetSynergies` (falling back to Slot A). */

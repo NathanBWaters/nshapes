@@ -221,7 +221,19 @@ export const ColorblindStorage = {
 
 // Character unlock constants
 const DEFAULT_UNLOCKED = ['Orange Tabby', 'Sly Fox', 'Emperor Penguin'];
-const LOCKED_ORDER = ['Corgi', 'Axolotl', 'Panda'];
+const LOCKED_ORDER = [
+  'Corgi',
+  'Axolotl',
+  'Panda',
+  'Cairn Turtle',
+  'Cinder Drake',
+  'Prism Frog',
+  'Bandit Raccoon',
+  'Mimic Octopus',
+  'Storm Jellyfish',
+  'Snap Viper',
+  'March Hare',
+];
 
 // Character unlock storage helpers
 export const CharacterUnlockStorage = {

@@ -96,7 +96,15 @@ export type FightEventKind =
   | 'coinsEarnedMilestone'
   | 'rally' | 'clarity' | 'glassReforged' | 'fogFlipped' | 'albumComplete' | 'laserHitHolo'
   | 'offRopeSet' | 'singleChainedMatched' | 'chestUnopenedSet' | 'comboStep'
-  | 'grudgeRelease';
+  | 'grudgeRelease'
+  | 'cairnChiseled' | 'cairnShattered'
+  | 'emberDevoured'
+  | 'ladderClimb'
+  | 'contrabandSet'
+  | 'blindShellMatched'
+  | 'stormChanged'
+  | 'viperStrike'
+  | 'onBeat';
 
 export interface FightEvent {
   on: FightEventKind;
@@ -108,6 +116,12 @@ export interface FightEvent {
   nextCoins?: number;
   noRiftRetrigger?: boolean;
   bountyOnly?: boolean;
+  whiteHot?: boolean;
+  rung?: number;
+  focal?: boolean;
+  stormPhase?: 'start' | 'escalate' | 'satisfied' | 'end';
+  viperStep?: 1 | 2 | 3 | 4;
+  harmony?: number;
 }
 
 /** Non-Set evolution tracker notifications dispatched from primitives/rules without circular imports. */
@@ -192,6 +206,29 @@ export interface SetContext {
   bounty?: BountyState | null;
   tarRowIndices?: readonly number[];
   fogWithin4s?: boolean;
+  /** Cairn Turtle: number of Cairns matched in this Set */
+  cairnsInSet?: number;
+  /** Cairn Turtle: true when this Set shattered 1+ Cairn(s) */
+  cairnShatteredInSet?: boolean;
+  /** Cairn Turtle: highest Cairn tier present in this Set */
+  cairnMaxTierInSet?: number;
+  /** Cinder Drake: count of live Embers (and White-Hot subset) devoured in this Set */
+  embersInSet?: number;
+  whiteHotEmbersInSet?: number;
+  /** Prism Frog: Chromatic Ladder rung achieved & whether this Set was a repeat */
+  ladderRung?: number;
+  ladderRepeat?: boolean;
+  /** Bandit Raccoon: true when this Set was forged from a 1-trait near-miss */
+  contraband?: boolean;
+  /** Mimic Octopus: focal card(s) (3rd tap, plus 1st with Kraken Finale) & 3rd slot */
+  focalCards?: readonly Card[];
+  focalSlot?: number;
+  veiledInSet?: number;
+  /** Snap Viper: Coil multiplier spent & Fang Chain strike step on this Set */
+  viperCoilUsed?: number;
+  viperStep?: 1 | 2 | 3 | 4;
+  /** March Hare: Harmony stack count after evaluating this Set */
+  harmonyAfter?: number;
 }
 
 export interface AutoSetOptions {
@@ -213,6 +250,8 @@ export interface FightHooks {
   endEvolution?(d: Draft, weaponId?: string): boolean;
   /** Extend active evolutions (used by untimed-level Time fallback). */
   extendEvolutions?(d: Draft, ms: number, scope?: 'all' | 'other', ownerWeaponId?: string): boolean;
+  /** Advance all charging weapon evolutions by `amount` ticks (Prism Frog Apex / `chargeEvolutions` rule effect). */
+  chargeEvolutions?(d: Draft, amount: number): boolean;
   /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
   refireLeftWeapon?(d: Draft, times: number): boolean;
 }
@@ -315,6 +354,8 @@ export interface Draft extends RunState {
   /** Lazy copy-on-write flags so empty TICKs never clone telemetry maps */
   _ruleFiringsCloned?: boolean;
   _ruleZeroOpsCloned?: boolean;
+  /** Storm Jellyfish: tier of the Storm that just ended this drain (so `stormChanged('end')` rules can check `stormTierAtLeast(2)`) */
+  _lastEndedStormTier: 0 | 1 | 2;
 }
 
 export const recordRuleFiring = (d: Draft, key: string) => {
@@ -342,7 +383,7 @@ export const recordRuleZeroOp = (d: Draft, key: string) => {
  */
 export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   ...s,
-  passive: { ...s.passive },
+  passive: { ...s.passive, stormAddedAttrs: [...(s.passive.stormAddedAttrs ?? [])] },
   gear: { ...s.gear },
   ruleState: { ...s.ruleState },
   synergy: { ...s.synergy },
@@ -424,6 +465,7 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _clock: false,
   _lines: [],
   _logSet: null,
+  _lastEndedStormTier: 0,
 });
 
 export const finish = (d: Draft, prev?: RunState): RunState => {
@@ -435,7 +477,7 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
     _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
-    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, ...rest
+    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, ...rest
   } = d;
   const connections =
     prev &&
@@ -499,7 +541,20 @@ export const enqueue = (
   on: FightEventKind,
   kind?: WeaponTriggerKind,
   trick?: TrickKind,
-  extra?: { perfect?: boolean; weaponId?: string; prevCoins?: number; nextCoins?: number; noRiftRetrigger?: boolean; bountyOnly?: boolean }
+  extra?: {
+    perfect?: boolean;
+    weaponId?: string;
+    prevCoins?: number;
+    nextCoins?: number;
+    noRiftRetrigger?: boolean;
+    bountyOnly?: boolean;
+    whiteHot?: boolean;
+    rung?: number;
+    focal?: boolean;
+    stormPhase?: 'start' | 'escalate' | 'satisfied' | 'end';
+    viperStep?: 1 | 2 | 3 | 4;
+    harmony?: number;
+  }
 ) => {
   const ev: FightEvent = {
     on,
@@ -511,6 +566,12 @@ export const enqueue = (
     ...(extra?.nextCoins !== undefined ? { nextCoins: extra.nextCoins } : {}),
     ...(extra?.noRiftRetrigger ? { noRiftRetrigger: true } : {}),
     ...(extra?.bountyOnly ? { bountyOnly: true } : {}),
+    ...(extra?.whiteHot !== undefined ? { whiteHot: extra.whiteHot } : {}),
+    ...(extra?.rung !== undefined ? { rung: extra.rung } : {}),
+    ...(extra?.focal !== undefined ? { focal: extra.focal } : {}),
+    ...(extra?.stormPhase ? { stormPhase: extra.stormPhase } : {}),
+    ...(extra?.viperStep !== undefined ? { viperStep: extra.viperStep } : {}),
+    ...(extra?.harmony !== undefined ? { harmony: extra.harmony } : {}),
   };
   d._queue.push({ ev, chain: d._chain, setCtx: d._setCtx });
   growthHook?.(d, ev);
@@ -842,14 +903,31 @@ export const drawCard = (d: Draft, opts?: DrawOptions): Card => dress(d, takeFro
 const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
   let card = freshCard(base);
   const overrideShading = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
-  if (d.surge || overrideShading) {
-    card.shading = d.surge?.active || overrideShading ? d._rng.pick(ATTRIBUTE_VALUES.shading) : ATTRIBUTE_VALUES.shading[0];
+  const stormAdded = d.passive.stormAddedAttrs ?? [];
+  if (stormAdded.includes('number')) {
+    card.number = d._rng.pick(ATTRIBUTE_VALUES.number);
+  }
+  if (d.surge || overrideShading || stormAdded.includes('shading')) {
+    card.shading =
+      d.surge?.active || overrideShading || stormAdded.includes('shading')
+        ? d._rng.pick(ATTRIBUTE_VALUES.shading)
+        : ATTRIBUTE_VALUES.shading[0];
   } else if (!d.attributes.includes('shading') && !d.level.rules.attributes.includes('shading')) {
     card.shading = ATTRIBUTE_VALUES.shading[0];
+  }
+  if (stormAdded.includes('background') || (d.attributes.includes('background') && !card.background)) {
+    card.background = d._rng.pick(ATTRIBUTE_VALUES.background);
   }
   if (d.simplified) {
     card = withAttribute(card, d.simplified.attribute, d.simplified.value);
     if (d.simplified.also) card = withAttribute(card, d.simplified.also.attribute, d.simplified.also.value);
+  }
+  // Storm Jellyfish: gentle Bolt draw bias while Calm so All-Bolt Sets appear reliably across all board sizes
+  if (hasPassive(d, 'voltaic_storm') && d.passive.stormTier === 0 && card.shape !== 'squiggle') {
+    const boltPct = Math.max(0, tuning(d, 'storm.boltBiasPct'));
+    if (boltPct > 0 && d._rng.next() * 100 < boltPct) {
+      card = { ...card, shape: 'squiggle' };
+    }
   }
   if (d.features.has('coins') && d._rng.next() < BASE_RULES.coinCardChance) card.bonusMoney = BASE_RULES.coinCardValue;
   if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance) card.bonusPoints = powerCardBonusFor(d);
@@ -858,6 +936,15 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
     card.holo = true;
   }
   card = dealTricks(d, card);
+  // Mimic Octopus Fog Diver: friendly Fog Lantern cards become selectable Veiled shells
+  if (
+    hasPassive(d, 'three_shell_finale') &&
+    card.isFaceDown &&
+    card.fogFlipAt !== undefined &&
+    tuning(d, 'mimic.fogAsShell') > 0
+  ) {
+    card = { ...card, isFaceDown: false, fogFlipAt: undefined, veiled: true };
+  }
   if (opts?.skipFoeDrawEffects) return card;
   return d.foe.onCardDraw(card, d._foeRng.next);
 };
@@ -1690,6 +1777,9 @@ export const consumeShieldHit = (d: Draft): boolean => {
   emit(d, 'shield_blocked', totalShields(d));
   enqueue(d, 'shieldBlocked');
   chargeGrudge(d);
+  if (hasPassive(d, 'coiled_ambush') && tuning(d, 'viper.shieldFullCoil') > 0) {
+    d.passive.viperCoilMult = Math.max(1.1, tuning(d, 'viper.coilMaxMult'));
+  }
   return true;
 };
 
@@ -2288,9 +2378,54 @@ export const destroyCards = (
   return gone.length;
 };
 
+/** Cinder Drake: check whether a card currently carries a live Ember (timed or untimed). */
+export const isCardEmber = (c: Card): boolean => c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0;
+
+/** Cinder Drake: live Ember duration scaled slightly for 4/5-trait boards. */
+export const emberDurationFor = (d: Draft): number =>
+  Math.max(2500, tuning(d, 'ember.durationMs') || 7000) + 1500 * Math.max(0, d.attributes.length - 3);
+
+/**
+ * Cinder Drake: kindle live Embers onto `rawSlots` (NEVER sets `card.onFire = true`,
+ * preserving the synchronous Fire guardrail 100%).
+ */
+export const kindleEmberSlots = (
+  d: Draft,
+  rawSlots: readonly number[],
+  opts?: { whiteHot?: boolean; ignoreCap?: boolean }
+): number => {
+  const cap = Math.max(1, Math.round(tuning(d, 'ember.passiveCap') || 4));
+  const currentEmbers = d.board.filter((c, i) => touchable(d, i) && isCardEmber(c)).length;
+  const budget = opts?.ignoreCap ? rawSlots.length : Math.max(0, cap - currentEmbers);
+  if (budget <= 0) return 0;
+  const chosen = [...new Set(rawSlots)]
+    .filter(i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i]))
+    .slice(0, budget);
+  if (chosen.length === 0) return 0;
+  const whiteHotMs = Math.max(1000, tuning(d, 'ember.whiteHotMs') || 2500);
+  const fullMs = emberDurationFor(d);
+  const timed = d.timeLeft !== null;
+  updateCards(d, chosen, c => ({
+    ...c,
+    emberUntil: timed ? d.elapsedMs + (opts?.whiteHot ? whiteHotMs : fullMs) : undefined,
+    emberSetsLeft: timed ? undefined : (opts?.whiteHot ? 1 : 2),
+  }));
+  d.roundStats.weaponEffectsTriggered.add('fire');
+  emit(d, 'ember_kindle', chosen.length, opts?.whiteHot ? 'White-Hot!' : undefined, { slots: chosen });
+  return chosen.length;
+};
+
+/** Mimic Octopus: reflash any currently Veiled shells face-up for `ms` whenever traits mutate. */
+export const reflashVeiledShells = (d: Draft, ms = 1500): void => {
+  if (!d.board.some(c => c.veiled)) return;
+  const until = d.elapsedMs + ms;
+  d.board = d.board.map(c => (c.veiled ? { ...c, veiled: false, veiledFlashUntilMs: until } : c));
+};
+
 /**
  * Shared Fire ignition gateway used by BOTH `igniteCards` and base `Flint Spark` (`run.ts`).
- * Honors `suppressFire` AND armed `quenchFires` (`__quenchNextFire` + `pendingQuenchEffects`).
+ * Honors `suppressFire`, armed `quenchFires` (`__quenchNextFire` + `pendingQuenchEffects`),
+ * and Cinder Drake's `crucible_blaze` live-Ember rewrite (keeping `onFire` strictly synchronous).
  */
 export const igniteCardSlots = (
   d: Draft,
@@ -2315,6 +2450,11 @@ export const igniteCardSlots = (
       }
     }
     return 0;
+  }
+
+  // Cinder Drake: all fire ignitions become live Embers instead of instant burn waves (zero lingering onFire!)
+  if (hasPassive(d, 'crucible_blaze')) {
+    return kindleEmberSlots(d, rawSlots, { ignoreCap: true });
   }
 
   const chosen = [...new Set(rawSlots)].filter(i => touchable(d, i) && !d.board[i]?.onFire);
@@ -2543,9 +2683,11 @@ export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget):
       slots =
         d._lastEventSlots.length > 0
           ? d._lastEventSlots
-          : d._lastTriggerSlot !== null
-            ? [d._lastTriggerSlot]
-            : matched.slice(0, 1);
+          : d._setCtx?.focalSlot !== undefined
+            ? [d._setCtx.focalSlot]
+            : d._lastTriggerSlot !== null
+              ? [d._lastTriggerSlot]
+              : matched.slice(0, 1);
       break;
   }
   return empowerSlotsByIndices(d, slots, amount);
@@ -2658,6 +2800,12 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
     }
+    if ((c.cairnTier ?? 0) > 0) {
+      d.passive.cairnShatteredCount += 1;
+      d._lastTriggerSlot = slot;
+      emit(d, 'cairn_shatter', c.cairnTier, `T${c.cairnTier} Shatter!`, { slots: [slot] });
+      enqueue(d, 'cairnShattered');
+    }
     // Greedy Chest Wipe Treasure: Board Wipes open all Chests at double payout!
     if (m.chestWipeDoubleAndRespawn && c.chest !== undefined && c.chest > 0) {
       const chestDmg = dealDamage(d, c.chest * 2 * d._setMultiplier * foeMultiplier(d));
@@ -2729,6 +2877,7 @@ export const redeal = (d: Draft) => {
   }
   const keep = (c: Card) =>
     isCardSticky(c) ||
+    (c.cairnTier ?? 0) > 0 ||
     (c.rust ?? 0) > 0 ||
     !!c.rusted ||
     (c.frozen ?? 0) > 0 ||
@@ -2790,6 +2939,7 @@ export const simplify = (d: Draft, ms: number) => {
     d.board = d.board.map(c => withAttribute(c, also.attribute, also.value));
   }
   emit(d, 'simplified', ms, d.simplified.also ? `${attribute} and ${d.simplified.also.attribute}` : attribute);
+  reflashVeiledShells(d, 1500);
   enqueue(d, 'clarity');
 };
 

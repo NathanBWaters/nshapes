@@ -199,6 +199,16 @@ const addScale = (out: Set<SynergyAttrId>, scale: Scale) => {
       out.add('vitality');
       out.add('shields');
       break;
+    case 'cairnTier':
+      out.add('sticky');
+      out.add('marks');
+      break;
+    case 'harmony':
+      out.add('streaks');
+      break;
+    case 'heldHints':
+      out.add('hints');
+      break;
   }
 };
 
@@ -343,6 +353,35 @@ const addTrigger = (out: Set<SynergyAttrId>, t: Trigger) => {
       out.add('vitality');
       out.add('shields');
       break;
+    case 'cairnChiseled':
+    case 'cairnShattered':
+      out.add('sticky');
+      out.add('marks');
+      break;
+    case 'emberDevoured':
+      out.add('burn');
+      break;
+    case 'ladderClimb':
+      out.add('prism');
+      break;
+    case 'contrabandSet':
+      out.add('graces');
+      break;
+    case 'blindShellMatched':
+      out.add('holo');
+      out.add('board_power');
+      break;
+    case 'stormChanged':
+      out.add('shape_bolt');
+      out.add('shading');
+      break;
+    case 'viperStrike':
+      out.add('streaks');
+      break;
+    case 'onBeat':
+      out.add('streaks');
+      out.add('time');
+      break;
     case 'evolutionStart':
     case 'evolutionEnd':
       out.add('time');
@@ -473,6 +512,39 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
     case 'evolutionActive':
       out.add('time');
       break;
+    case 'cairnInSet':
+      out.add('sticky');
+      out.add('marks');
+      break;
+    case 'emberInSet':
+      out.add('burn');
+      break;
+    case 'ladderRungAtLeast':
+    case 'pureColorOrShapeSet':
+      out.add('prism');
+      break;
+    case 'contrabandSet':
+      out.add('graces');
+      break;
+    case 'focalCardTagged':
+      if (c.tag === 'holo') out.add('holo');
+      else if (c.tag === 'marked') out.add('marks');
+      else if (c.tag === 'sticky') out.add('sticky');
+      else if (c.tag === 'hazard') out.add('hazards');
+      else out.add('board_power');
+      break;
+    case 'stormTierAtLeast':
+      out.add('shape_bolt');
+      out.add('shading');
+      break;
+    case 'viperCoilAtLeast':
+    case 'viperStep':
+      out.add('streaks');
+      break;
+    case 'harmonyAtLeast':
+      out.add('streaks');
+      out.add('time');
+      break;
     case 'firstMistakeSinceSet':
     case 'setInSingleRow':
     case 'manualSetOnly':
@@ -531,6 +603,7 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       break;
     case 'coins':
       out.add('coins');
+      if (e.per) addScale(out, e.per);
       break;
     case 'time':
     case 'freeze':
@@ -821,7 +894,38 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       out.add('hazards');
       break;
     case 'endEvolution':
+    case 'chargeEvolutions':
       out.add('time');
+      break;
+    case 'chiselCairns':
+      out.add('sticky');
+      out.add('marks');
+      break;
+    case 'igniteEmbers':
+      out.add('burn');
+      break;
+    case 'freezeEmbers':
+      out.add('burn');
+      out.add('time');
+      break;
+    case 'revealShells':
+      out.add('hints');
+      out.add('board_power');
+      break;
+    case 'extendStorm':
+      out.add('shape_bolt');
+      out.add('time');
+      break;
+    case 'extendViperChain':
+      out.add('streaks');
+      out.add('time');
+      break;
+    case 'addHarmony':
+      out.add('streaks');
+      out.add('time');
+      break;
+    case 'rechargeStamp':
+      out.add('graces');
       break;
     case 'advanceScoop':
     case 'nextSetMultiplier':

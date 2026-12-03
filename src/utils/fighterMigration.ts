@@ -29,6 +29,14 @@ const CANONICAL_FIGHTER_NAMES: ReadonlySet<string> = new Set<CharacterName>([
   'Emperor Penguin',
   'Axolotl',
   'Panda',
+  'Cairn Turtle',
+  'Cinder Drake',
+  'Prism Frog',
+  'Bandit Raccoon',
+  'Mimic Octopus',
+  'Storm Jellyfish',
+  'Snap Viper',
+  'March Hare',
 ]);
 
 /**

@@ -61,7 +61,8 @@ export const fightCharms = (save: AdventureSave, uncapped = false): string[] => 
   return uncapped ? unique : unique.slice(0, charmSlotsOf(save));
 };
 
-export const fighterPassives = (fighter: string): [PassiveId, PassiveId] => getFighter(fighter).passives;
+export const fighterPassives = (fighter: string): readonly [PassiveId] | readonly [PassiveId, PassiveId] =>
+  getFighter(fighter).passives;
 
 /** Owned skill nodes of this fighter that exist in the tree data. */
 export const fightSkillNodes = (save: AdventureSave, fighter: string): string[] =>

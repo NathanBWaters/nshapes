@@ -26,6 +26,14 @@ export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, strin
   'Sly Fox': 'Speed Combo',
   Panda: 'Shield Bruiser',
   'Emperor Penguin': 'Deliberate Sniper',
+  'Cairn Turtle': 'Living Monument',
+  'Cinder Drake': 'Ember Harvester',
+  'Prism Frog': 'Chromatic Climber',
+  'Bandit Raccoon': 'Contraband Forger',
+  'Mimic Octopus': 'Three-Shell Illusionist',
+  'Storm Jellyfish': 'Voltaic Stormcaller',
+  'Snap Viper': 'Coiled Ambush',
+  'March Hare': 'Beat Conductor',
 };
 
 export const FIGHTERS: FighterDef[] = [
@@ -70,6 +78,62 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_oracle',
     blurb: 'Tide counter-striker: widens Perfect Parries, splashes counter waves that surge Big Scoop, and triggers Echo Sets.',
     passives: ['big_scoop', 'tidal_counter'],
+  },
+  {
+    name: 'Cairn Turtle',
+    icon: 'lorc/turtle',
+    signature: 'fighter_cairn',
+    blurb: 'Granite sculptor: petrifies 1 card into a Sticky Cairn to chisel across Sets for huge shatters, but unanchored Sets deal ×0.80 and neglected Cairns crumble.',
+    passives: ['living_monument'],
+  },
+  {
+    name: 'Cinder Drake',
+    icon: 'lorc/dragon-head',
+    signature: 'fighter_drake',
+    blurb: 'Ember eater: turns fires into 7s live Embers to devour right before ash (+14 White-Hot & ×1.20/card), but cold Sets hit ×0.75 and expired Embers scorch slots.',
+    passives: ['crucible_blaze'],
+  },
+  {
+    name: 'Prism Frog',
+    icon: 'lorc/frog',
+    signature: 'fighter_prism',
+    blurb: 'Chromatic virtuoso: climb higher differing-trait counts (1→2→3) for soaring multipliers and evo charges, but repeating the exact same diff count hits ×0.75.',
+    passives: ['chromatic_ladder'],
+  },
+  {
+    name: 'Bandit Raccoon',
+    icon: 'delapouite/raccoon-head',
+    signature: 'fighter_raccoon',
+    blurb: 'Masked forger: hijacks Graces and a rechargeable Stamp so exact 1-trait-off near-misses hit as full +11 & ×1.30 Contraband Sets, but honest Sets pay tax and 2+-trait misses bust for 2♥!',
+    passives: ['counterfeit_stamp'],
+  },
+  {
+    name: 'Mimic Octopus',
+    icon: 'lorc/octopus',
+    signature: 'fighter_octopus',
+    blurb: 'Sleight-of-hand cephalopod: your 3rd tapped card doubles all bonuses (×2) and newly dealt Mimic Shells flip blind (+14 & ×1.30, +28 tapped 3rd!), but plain 3rd taps hit ×0.80.',
+    passives: ['three_shell_finale'],
+  },
+  {
+    name: 'Storm Jellyfish',
+    icon: 'lorc/jellyfish',
+    signature: 'fighter_storm',
+    blurb: 'Voltaic stormcaller: match All-Bolt cards to switch ON +1 extra trait (+12 & ×1.60) and a 10s storm timer — match unhinted before 10s or lose 1♥! All-Bolt again escalates to +2 traits (+24 & ×2.10) & +10s!',
+    passives: ['voltaic_storm'],
+  },
+  {
+    name: 'Snap Viper',
+    icon: 'lorc/snake',
+    signature: 'fighter_viper',
+    blurb: 'Coiled ambush predator: waiting ramps attack power up to ×1.50, but after Set 1 you MUST land Set 2 within 3s or lose 1♥ — and a 3rd Set inside the 3s chain unleashes ×2.00!',
+    passives: ['coiled_ambush'],
+  },
+  {
+    name: 'March Hare',
+    icon: 'delapouite/rabbit',
+    signature: 'fighter_hare',
+    blurb: 'Beat-window conductor: match inside the pulsing emerald beat pocket (2.2s–4.4s) to climb Harmony (up to +20 & ×1.50) and double triggers, but rushing OR dragging hits ×0.75!',
+    passives: ['four_four_pocket'],
   },
 ];
 

@@ -10,7 +10,7 @@ import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { SURGE_RULES } from '../data/rules';
 import type { SurgeState } from '../types';
 import { allSets, hasAnySet, isSelectable } from './sets';
-import { bumpSynergy, emit, type Draft } from './fight';
+import { bumpSynergy, emit, reflashVeiledShells, type Draft } from './fight';
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
 
@@ -39,10 +39,11 @@ export const shadeBoard = (d: Draft) => {
 const startSurge = (d: Draft, surge: SurgeState) => {
   const wasShadingOn = d.attributes.includes('shading');
   d.surge = { ...surge, active: true, msLeft: SURGE_RULES.surgeMs, count: surge.count + 1 };
-  d.attributes = d.level.rules.attributes.includes('shading')
-    ? [...d.level.rules.attributes]
-    : [...d.level.rules.attributes, 'shading'];
+  if (!d.attributes.includes('shading')) {
+    d.attributes = [...d.attributes, 'shading'];
+  }
   if (!wasShadingOn) shadeBoard(d);
+  reflashVeiledShells(d, 1500);
   d.fightMetrics.shadingTriggered += 1;
   bumpSynergy(d, 'shading', 1);
   emit(d, 'surge_start', SURGE_RULES.multiplier);
@@ -51,10 +52,14 @@ const startSurge = (d: Draft, surge: SurgeState) => {
 const endSurge = (d: Draft, surge: SurgeState) => {
   d.surge = { ...surge, active: false, msLeft: SURGE_RULES.calmMs };
   const overrideStillOn = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
-  if (!overrideStillOn) {
-    d.attributes = [...d.level.rules.attributes];
-    d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
-    if (d.simplified?.attribute === 'shading') d.simplified = null;
+  const stormKeepsShading = d.passive.stormAddedAttrs.includes('shading');
+  if (!overrideStillOn && !stormKeepsShading) {
+    if (!d.level.rules.attributes.includes('shading')) {
+      d.attributes = d.attributes.filter(a => a !== 'shading');
+      d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
+      if (d.simplified?.attribute === 'shading') d.simplified = null;
+      reflashVeiledShells(d, 1500);
+    }
   }
   emit(d, 'surge_end');
 };
@@ -75,6 +80,7 @@ export const triggerShading = (d: Draft, ms: number): boolean => {
   }
   if (!wasActive) {
     shadeBoard(d);
+    reflashVeiledShells(d, 1500);
   }
   d.fightMetrics.shadingTriggered += 1;
   bumpSynergy(d, 'shading', 1);
@@ -99,11 +105,12 @@ export const quenchShading = (d: Draft): boolean => {
   if (d.surge?.active) {
     d.surge = { ...d.surge, active: false, msLeft: SURGE_RULES.calmMs };
   }
-  if (!d.level.rules.attributes.includes('shading')) {
-    d.attributes = [...d.level.rules.attributes];
+  if (!d.level.rules.attributes.includes('shading') && !d.passive.stormAddedAttrs.includes('shading')) {
+    d.attributes = d.attributes.filter(a => a !== 'shading');
   }
   d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
   if (d.simplified?.attribute === 'shading') d.simplified = null;
+  reflashVeiledShells(d, 1500);
   d.fightMetrics.shadingQuenched += 1;
   bumpSynergy(d, 'shading', 1);
   emit(d, 'shading_quenched');
@@ -124,10 +131,15 @@ export const setSurgeActive = (d: Draft, active: boolean) => {
 export const tickSurge = (d: Draft, ms: number) => {
   if (d.shadingOverrideUntilMs !== undefined && d.elapsedMs >= d.shadingOverrideUntilMs) {
     d.shadingOverrideUntilMs = undefined;
-    if (!d.surge?.active && !d.level.rules.attributes.includes('shading')) {
-      d.attributes = [...d.level.rules.attributes];
+    if (
+      !d.surge?.active &&
+      !d.level.rules.attributes.includes('shading') &&
+      !d.passive.stormAddedAttrs.includes('shading')
+    ) {
+      d.attributes = d.attributes.filter(a => a !== 'shading');
       d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
       if (d.simplified?.attribute === 'shading') d.simplified = null;
+      reflashVeiledShells(d, 1500);
       emit(d, 'surge_end');
     }
   }

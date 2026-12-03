@@ -61,13 +61,25 @@ export const STORY_RAIDER_LEVELS = ['2-4', '1-10'] as const;
 /** Alias kept for any caller referencing the story's enemy levels */
 export const STORY_CRITTER_LEVELS = STORY_RAIDER_LEVELS;
 
-/** All 5 caged friends shown in Beat 1 (matching the 5 Golden Rescue Keys 1-to-1) */
+/** Early 5 caged friends shown in Beat 1's meadow abduction diorama. */
 export const STORY_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Sly Fox',
   'Corgi',
   'Panda',
   'Emperor Penguin',
   'Axolotl',
+] as const;
+
+/** Later-campaign caged friends rescued via Golden Keys across Worlds 3–5 (`key-6..key-13`). */
+export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
+  'Cairn Turtle',
+  'Cinder Drake',
+  'Prism Frog',
+  'Bandit Raccoon',
+  'Mimic Octopus',
+  'Storm Jellyfish',
+  'Snap Viper',
+  'March Hare',
 ] as const;
 
 /** Raider story callbacks acknowledging the cold-open abduction & stolen Golden Keys ([OB-19]). */
