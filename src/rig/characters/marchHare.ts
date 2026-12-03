@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * March Hare — Warm Toasted-Caramel & Cream Meadow Hare (Phase 4 Articulated Studio Rig)
@@ -749,8 +743,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const MARCH_HARE_RIG: CharacterAppearanceDef = {
-  id: 'march_hare' as RigCharacterId,
-  name: 'March Hare' as RigCharacterName,
+  id: 'march_hare',
+  name: 'March Hare',
   tagline: 'Warm toasted-caramel meadow hare with cocoa-tipped upright ears and cotton pom-pom tail',
   icon: 'delapouite/rabbit',
   massClass: 'nimble',
@@ -769,7 +763,7 @@ export const MARCH_HARE_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.15,
     secondaryStiffness: 1.14,
     secondaryDamping: 0.85,
-    idleQuirk: 'corgi_double_bounce',
+    idleQuirk: 'hare_ear_beat_bob',
     defaultAdditiveTilt: 1.2,
   },
   palette: PALETTE,

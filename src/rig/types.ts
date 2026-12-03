@@ -5,7 +5,7 @@ import type { FighterAmbientMood, FighterReactionType } from '@/utils/fighterAni
 import type { HitTier, MassClass } from '@/utils/motion';
 
 /* -------------------------------------------------------------------------- */
-/* Canonical Playable Fighter IDs (Phase 2 Roster: Panda & Axolotl)           */
+/* Canonical Playable Fighter IDs (14 Playable Fighters)                      */
 /* -------------------------------------------------------------------------- */
 
 export const RIG_CHARACTER_IDS = [
@@ -15,6 +15,14 @@ export const RIG_CHARACTER_IDS = [
   'emperor_penguin',
   'corgi',
   'axolotl',
+  'cairn_turtle',
+  'cinder_drake',
+  'prism_frog',
+  'bandit_raccoon',
+  'mimic_octopus',
+  'storm_jellyfish',
+  'snap_viper',
+  'march_hare',
 ] as const;
 
 export type RigCharacterId = (typeof RIG_CHARACTER_IDS)[number];
@@ -25,7 +33,15 @@ export type RigCharacterName =
   | 'Panda'
   | 'Emperor Penguin'
   | 'Corgi'
-  | 'Axolotl';
+  | 'Axolotl'
+  | 'Cairn Turtle'
+  | 'Cinder Drake'
+  | 'Prism Frog'
+  | 'Bandit Raccoon'
+  | 'Mimic Octopus'
+  | 'Storm Jellyfish'
+  | 'Snap Viper'
+  | 'March Hare';
 
 export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigCharacterId>> = {
   'Orange Tabby': 'orange_tabby',
@@ -34,6 +50,14 @@ export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigChar
   'Emperor Penguin': 'emperor_penguin',
   Corgi: 'corgi',
   Axolotl: 'axolotl',
+  'Cairn Turtle': 'cairn_turtle',
+  'Cinder Drake': 'cinder_drake',
+  'Prism Frog': 'prism_frog',
+  'Bandit Raccoon': 'bandit_raccoon',
+  'Mimic Octopus': 'mimic_octopus',
+  'Storm Jellyfish': 'storm_jellyfish',
+  'Snap Viper': 'snap_viper',
+  'March Hare': 'march_hare',
 };
 
 export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharacterName>> = {
@@ -43,6 +67,14 @@ export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharac
   emperor_penguin: 'Emperor Penguin',
   corgi: 'Corgi',
   axolotl: 'Axolotl',
+  cairn_turtle: 'Cairn Turtle',
+  cinder_drake: 'Cinder Drake',
+  prism_frog: 'Prism Frog',
+  bandit_raccoon: 'Bandit Raccoon',
+  mimic_octopus: 'Mimic Octopus',
+  storm_jellyfish: 'Storm Jellyfish',
+  snap_viper: 'Snap Viper',
+  march_hare: 'March Hare',
 };
 
 /* -------------------------------------------------------------------------- */
@@ -497,7 +529,15 @@ export type IdleQuirkKind =
   | 'panda_belly_rock'
   | 'penguin_waddle_flap'
   | 'corgi_double_bounce'
-  | 'axolotl_gill_float';
+  | 'axolotl_gill_float'
+  | 'turtle_shell_hunker'
+  | 'drake_ember_puff'
+  | 'frog_croak_hop'
+  | 'raccoon_sneaky_sniff'
+  | 'octopus_tentacle_wave'
+  | 'jellyfish_bell_pulse'
+  | 'viper_coil_rattle'
+  | 'hare_ear_beat_bob';
 
 /** Per-species retargeting multipliers so one shared animation library feels uniquely alive per animal! */
 export interface PersonalityProfile {

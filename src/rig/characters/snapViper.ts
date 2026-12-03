@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Snap Viper — Emerald-Sage & Buttercream Mochi Plush Viper (Phase 4 Articulated Studio Rig)
@@ -815,8 +809,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const SNAP_VIPER_RIG: CharacterAppearanceDef = {
-  id: 'snap_viper' as RigCharacterId,
-  name: 'Snap Viper' as RigCharacterName,
+  id: 'snap_viper',
+  name: 'Snap Viper',
   tagline: 'Plump emerald-sage plush viper with golden scales, ribbed belly, and coiled rattle tail',
   icon: 'lorc/snake',
   massClass: 'nimble',
@@ -835,7 +829,7 @@ export const SNAP_VIPER_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.08,
     secondaryStiffness: 1.16,
     secondaryDamping: 0.9,
-    idleQuirk: 'fox_alert_flick',
+    idleQuirk: 'viper_coil_rattle',
     defaultAdditiveTilt: 1.8,
   },
   palette: PALETTE,

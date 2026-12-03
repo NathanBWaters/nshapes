@@ -895,6 +895,14 @@ const SPECIES_CODE: Readonly<Record<RigCharacterId, number>> = {
   emperor_penguin: 3,
   corgi: 4,
   axolotl: 5,
+  cairn_turtle: 6,
+  cinder_drake: 7,
+  prism_frog: 8,
+  bandit_raccoon: 9,
+  mimic_octopus: 10,
+  storm_jellyfish: 11,
+  snap_viper: 12,
+  march_hare: 13,
 };
 
 function resolveSpringParams(
@@ -2540,6 +2548,73 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   idleBodyTy = -3.2 * env;
                   idleEarLBonus += Math.sin(u * TAU * 2) * 14;
                   idleEarRBonus -= Math.sin(u * TAU * 2 - 1.1) * 14;
+                } else if (speciesCode === 6) {
+                  // Cairn Turtle zen stone-cairn hunker & calm settle!
+                  idleBodySy = 1 - 0.09 * env;
+                  idleBodyTy = 1.6 * env;
+                  idleHeadPitch = 0.22 * env;
+                  idleArmLRot = -14 * env;
+                  idleArmRRot = 14 * env;
+                } else if (speciesCode === 7) {
+                  // Cinder Drake proud ember chest puff & wing flutter!
+                  idleBodySy = 1 + 0.08 * env;
+                  idleHeadPitch = -0.24 * env;
+                  idleMouthOpen = Math.max(0, Math.sin(u * Math.PI) * 0.55);
+                  idleArmLRot = 36 * env;
+                  idleArmRRot = -36 * env;
+                  idleEarLBonus -= 6 * env;
+                  idleEarRBonus += 6 * env;
+                } else if (speciesCode === 8) {
+                  // Prism Frog springy croak double-hop!
+                  const fHop = Math.abs(Math.sin(u * TAU));
+                  idleBodyTy = -3.8 * fHop;
+                  idleBodySy = 1 + (fHop - 0.35) * 0.12;
+                  idleCheekLift = 1.4 * env;
+                  idleArmLRot = 34 * fHop;
+                  idleArmRRot = -34 * fHop;
+                } else if (speciesCode === 9) {
+                  // Bandit Raccoon sneaky heist glance & mischievous paw-rub!
+                  idleHeadYaw = Math.sin(u * TAU) * 0.34;
+                  idleArmLRot = -22 * env;
+                  idleForeLRot = 24 * Math.sin(u * TAU * 2) * env;
+                  idleArmRRot = 22 * env;
+                  idleForeRRot = -24 * Math.sin(u * TAU * 2) * env;
+                  idleEarLBonus += Math.sin(u * TAU * 2) * 14;
+                } else if (speciesCode === 10) {
+                  // Mimic Octopus three-shell sleight-of-hand tentacle flourish!
+                  const wL = Math.sin(u * TAU * 2);
+                  const wR = Math.sin(u * TAU * 2 - 1.2);
+                  idleArmLRot = 38 * wL * env;
+                  idleForeLRot = -26 * wR * env;
+                  idleArmRRot = -38 * wR * env;
+                  idleForeRRot = 26 * wL * env;
+                  idleBodyYaw = Math.sin(u * TAU) * 0.25;
+                  idleEarLBonus += wL * 14 * env;
+                  idleEarRBonus -= wR * 14 * env;
+                } else if (speciesCode === 11) {
+                  // Storm Jellyfish bioluminescent bell hover-pulse!
+                  const pulse = Math.sin(u * TAU);
+                  idleBodyTy = -3.8 * env + pulse * 0.9;
+                  idleBodySy = 1 - pulse * 0.09 * env;
+                  idleEarLBonus += Math.sin(u * TAU * 2) * 15 * env;
+                  idleEarRBonus -= Math.sin(u * TAU * 2 - 0.9) * 15 * env;
+                  idleArmLRot = 28 * env;
+                  idleArmRRot = -28 * env;
+                } else if (speciesCode === 12) {
+                  // Snap Viper coiled ambush S-sway!
+                  idleBodySy = 1 - 0.07 * env;
+                  idleBodyTx = Math.sin(u * TAU * 1.5) * 2.2 * env;
+                  idleHeadRot = -Math.sin(u * TAU * 1.5) * 5.5 * env;
+                  idleHeadYaw = Math.sin(u * TAU) * 0.28;
+                } else if (speciesCode === 13) {
+                  // March Hare 4/4 beat-pocket bounce & tall-ear conductor bob!
+                  const beat = Math.abs(Math.sin(u * TAU * 1.5));
+                  idleBodyTy = -3.2 * beat;
+                  idleBodySy = 1 + (beat - 0.35) * 0.09;
+                  idleEarLBonus += Math.sin(u * TAU * 3) * 16 * env;
+                  idleEarRBonus -= Math.sin(u * TAU * 3 + 0.7) * 16 * env;
+                  idleLegLTy = -2.2 * Math.max(0, Math.sin(u * TAU * 1.5));
+                  idleLegRTy = -2.2 * Math.max(0, -Math.sin(u * TAU * 1.5));
                 } else {
                   // Tabby crisp ear twitch + happy stretch!
                   idleEarLBonus += Math.sin(u * TAU * 2) * 18 * (u < 0.5 ? 1 : 0);
@@ -2703,6 +2778,59 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             buf[54] *= 1 + gillL * 0.045 * idleScale;
             buf[57] += -gillR * 9.5 * idleScale;
             buf[59] *= 1 + gillR * 0.045 * idleScale;
+          } else if (speciesCode === 6) {
+            // Cairn Turtle: grounded steady sway & zen stone-shell breathing settle
+            const shellBreath = 1 + Math.sin(bPhase * 0.75) * 0.012 * idleScale;
+            buf[7] += swaySin * 1.4 * idleScale;
+            buf[4] *= shellBreath;
+            buf[3] /= shellBreath;
+            buf[47] += Math.sin(wPhase * 0.8) * 5.5 * idleScale;
+          } else if (speciesCode === 7) {
+            // Cinder Drake: lively crackling flame-tail flicker & feisty chest bob
+            buf[47] += (Math.sin(wPhase * 1.35) * 10.5 + Math.sin(2.6 * wPhase) * 5.0) * idleScale;
+            buf[1] += -Math.abs(Math.sin(bPhase)) * 0.65 * idleScale;
+          } else if (speciesCode === 8) {
+            // Prism Frog: bouncy throat-sac squash & eager lilypad readiness
+            const croakSy = 1 + Math.sin(bPhase * 1.4) * 0.024 * idleScale;
+            buf[4] *= croakSy;
+            buf[3] /= croakSy;
+            buf[1] += -Math.abs(Math.sin(bPhase)) * 0.85 * idleScale;
+          } else if (speciesCode === 9) {
+            // Bandit Raccoon: bouncy ringed-tail swish & curious ear micro-twitches
+            buf[47] += (Math.sin(wPhase * 1.25) * 11.0 + Math.sin(2 * wPhase - 0.6) * 5.5) * idleScale;
+            buf[52] += Math.sin(bPhase * 1.6) * 4.5 * idleScale;
+            buf[57] -= Math.sin(bPhase * 1.6 + 0.8) * 4.5 * idleScale;
+          } else if (speciesCode === 10) {
+            // Mimic Octopus: fluid undulating mantle flaps & curling tentacle wave
+            const waveL = Math.sin(bPhase * 1.3);
+            const waveR = Math.sin(bPhase * 1.3 - 1.15);
+            buf[52] += waveL * 8.5 * idleScale;
+            buf[57] -= waveR * 8.5 * idleScale;
+            buf[17] += waveL * 6.5 * idleScale;
+            buf[27] -= waveR * 6.5 * idleScale;
+            buf[47] += Math.sin(wPhase * 1.2) * 11.5 * idleScale;
+          } else if (speciesCode === 11) {
+            // Storm Jellyfish: weightless bell-propulsion hover & rippling frills
+            const jPulse = Math.sin(bPhase * 1.2);
+            const jSy = 1 - jPulse * 0.025 * idleScale;
+            buf[1] += (-1.3 + Math.sin(bPhase * 1.2 - 0.5) * 1.9) * idleScale;
+            buf[4] *= jSy;
+            buf[3] /= jSy;
+            buf[52] += Math.sin(bPhase * 1.4) * 10.0 * idleScale;
+            buf[57] -= Math.sin(bPhase * 1.4 - 1.0) * 10.0 * idleScale;
+            buf[47] += Math.sin(wPhase * 1.3) * 13.0 * idleScale;
+          } else if (speciesCode === 12) {
+            // Snap Viper: hypnotic coiled counter-sway & rapid amber-rattle buzz
+            buf[7] += Math.sin(bPhase * 1.1) * 2.4 * idleScale;
+            buf[12] -= Math.sin(bPhase * 1.1 - 0.4) * 2.8 * idleScale;
+            buf[47] += (Math.sin(wPhase * 2.6) * 12.5 + Math.sin(wPhase * 5.2) * 4.5) * idleScale;
+          } else if (speciesCode === 13) {
+            // March Hare: crisp 4/4 tempo ear bob & lively cotton-tail twitch
+            const hBeat = Math.abs(Math.sin(bPhase * 1.25));
+            buf[1] += -hBeat * 1.15 * idleScale;
+            buf[52] += Math.sin(bPhase * 2.5) * 7.5 * idleScale;
+            buf[57] -= Math.sin(bPhase * 2.5 + 0.65) * 7.5 * idleScale;
+            buf[47] += Math.sin(wPhase * 1.8) * 16.0 * idleScale;
           }
 
           // ---- Single-Authority 2nd-Order Damped Secondary Springs ----

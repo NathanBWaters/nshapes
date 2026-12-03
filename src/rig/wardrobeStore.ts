@@ -58,14 +58,11 @@ export function createEmptyLoadout(): WardrobeLoadout {
 }
 
 export function createDefaultWardrobeMap(): CharacterWardrobeMap {
-  return {
-    orange_tabby: createEmptyLoadout(),
-    sly_fox: createEmptyLoadout(),
-    panda: createEmptyLoadout(),
-    emperor_penguin: createEmptyLoadout(),
-    corgi: createEmptyLoadout(),
-    axolotl: createEmptyLoadout(),
-  };
+  const map = {} as CharacterWardrobeMap;
+  for (const id of RIG_CHARACTER_IDS) {
+    map[id] = createEmptyLoadout();
+  }
+  return map;
 }
 
 function cleanId(raw: unknown): string | null {

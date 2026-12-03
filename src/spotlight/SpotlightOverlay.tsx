@@ -76,6 +76,14 @@ const SHORT_SPEAKER_NAME: Record<string, string> = {
   'Emperor Penguin': 'Penguin',
   'Corgi': 'Corgi',
   'Axolotl': 'Axolotl',
+  'Cairn Turtle': 'Cairn',
+  'Cinder Drake': 'Drake',
+  'Prism Frog': 'Prism',
+  'Bandit Raccoon': 'Bandit',
+  'Mimic Octopus': 'Mimic',
+  'Storm Jellyfish': 'Storm',
+  'Snap Viper': 'Viper',
+  'March Hare': 'Hare',
 };
 
 /**

@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Cinder Drake — Plump Coral-Crimson Ember Wyrmling (Phase 4 Articulated Studio Rig)
@@ -839,8 +833,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const CINDER_DRAKE_RIG: CharacterAppearanceDef = {
-  id: 'cinder_drake' as RigCharacterId,
-  name: 'Cinder Drake' as RigCharacterName,
+  id: 'cinder_drake',
+  name: 'Cinder Drake',
   tagline: 'Warm coral-crimson mochi wyrmling with bronze horns, tiny ember wings, and a flame tail',
   icon: 'lorc/dragon-head',
   massClass: 'standard',
@@ -859,7 +853,7 @@ export const CINDER_DRAKE_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.12,
     secondaryStiffness: 1.14,
     secondaryDamping: 0.88,
-    idleQuirk: 'fox_alert_flick',
+    idleQuirk: 'drake_ember_puff',
     defaultAdditiveTilt: 1.2,
   },
   palette: PALETTE,

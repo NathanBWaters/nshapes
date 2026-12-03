@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_BLUSH, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Prism Frog — Glass-Bellied Opalescent Mint-Teal & Soft-Lavender Mochi Treefrog (Phase 4 Studio Rig)
@@ -743,8 +737,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const PRISM_FROG_RIG: CharacterAppearanceDef = {
-  id: 'prism_frog' as RigCharacterId,
-  name: 'Prism Frog' as RigCharacterName,
+  id: 'prism_frog',
+  name: 'Prism Frog',
   tagline: 'Glass-bellied mint-teal and lavender mochi treefrog with prism facets and sticky-pad paws',
   icon: 'lorc/frog',
   massClass: 'nimble',
@@ -763,7 +757,7 @@ export const PRISM_FROG_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.28,
     secondaryStiffness: 0.96,
     secondaryDamping: 0.84,
-    idleQuirk: 'corgi_double_bounce',
+    idleQuirk: 'frog_croak_hop',
     defaultAdditiveTilt: 0.6,
   },
   palette: PALETTE,

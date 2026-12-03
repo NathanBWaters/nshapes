@@ -118,10 +118,8 @@ function findSwatchColor(
 }
 
 /**
- * Builds each character's exact Google Doc reference showcase outfit
- * (Panda: Explorer Cap + Vest + Neckerchief, Penguin: Propeller Beanie,
- * Fox: Brown Star Bandana, Tabby: Red Bell Collar, Corgi: Slate-Blue Star Bandana,
- * Axolotl: Natural Bare).
+ * Builds each character's reference showcase outfit across all 14 fighters
+ * (original 6 Google Doc looks + thematic Wave-2 showcase kits).
  */
 function buildDocReferenceLook(charId: RigCharacterId): {
   equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
@@ -129,8 +127,10 @@ function buildDocReferenceLook(charId: RigCharacterId): {
   label: string;
 } {
   const hats = COSMETICS_BY_SLOT.hat ?? [];
+  const eyewear = COSMETICS_BY_SLOT.eyewear ?? [];
   const necks = COSMETICS_BY_SLOT.neck ?? [];
   const outfits = COSMETICS_BY_SLOT.outfit ?? [];
+  const capes = COSMETICS_BY_SLOT.cape ?? [];
 
   switch (charId) {
     case 'sly_fox': {
@@ -175,6 +175,94 @@ function buildDocReferenceLook(charId: RigCharacterId): {
         equipped: { neck: bandana },
         colorOverrides: blue ? { neck: blue } : {},
         label: 'Doc #09 · Slate Bandana',
+      };
+    }
+    case 'cairn_turtle': {
+      const sprout = findCosmeticByKeywords(hats, ['sprout_leaf', 'sprout']);
+      const muffler = findCosmeticByKeywords(necks, ['chunky_knit_muffler', 'muffler']);
+      const sage = findSwatchColor(muffler, ['sage']);
+      return {
+        equipped: { hat: sprout, neck: muffler },
+        colorOverrides: sage ? { neck: sage } : {},
+        label: 'Wave 2 · Sprout & Muffler',
+      };
+    }
+    case 'cinder_drake': {
+      const scarf = findCosmeticByKeywords(necks, ['striped_fringe_scarf', 'scarf']);
+      const cape = findCosmeticByKeywords(capes, ['hero_cape', 'cape']);
+      const crimson = findSwatchColor(scarf, ['cranberry', 'crimson']);
+      return {
+        equipped: { neck: scarf, cape },
+        colorOverrides: crimson ? { neck: crimson } : {},
+        label: 'Wave 2 · Ember Scarf',
+      };
+    }
+    case 'prism_frog': {
+      const shades = findCosmeticByKeywords(eyewear, ['starburst_shades', 'starburst']);
+      const sweater = findCosmeticByKeywords(outfits, ['rainbow_sweater', 'rainbow']);
+      const sky = findSwatchColor(shades, ['disco_sky', 'sky']);
+      const sherbet = findSwatchColor(sweater, ['pastel_sherbet', 'pastel']);
+      return {
+        equipped: { eyewear: shades, outfit: sweater },
+        colorOverrides: {
+          ...(sky ? { eyewear: sky } : {}),
+          ...(sherbet ? { outfit: sherbet } : {}),
+        },
+        label: 'Wave 2 · Prism Shades',
+      };
+    }
+    case 'bandit_raccoon': {
+      const fedora = findCosmeticByKeywords(hats, ['tiny_green_fedora', 'fedora']);
+      const bandana = findCosmeticByKeywords(necks, ['star_bandana', 'bandana']);
+      const umber = findSwatchColor(fedora, ['detective_umber', 'umber']);
+      const red = findSwatchColor(bandana, ['terracotta_red', 'red']);
+      return {
+        equipped: { hat: fedora, neck: bandana },
+        colorOverrides: {
+          ...(umber ? { hat: umber } : {}),
+          ...(red ? { neck: red } : {}),
+        },
+        label: 'Wave 2 · Bandit Fedora',
+      };
+    }
+    case 'mimic_octopus': {
+      const topHat = findCosmeticByKeywords(hats, ['tiny_top_hat', 'top_hat']);
+      const bowtie = findCosmeticByKeywords(necks, ['dapper_bowtie', 'bowtie']);
+      const plum = findSwatchColor(topHat, ['plum_magician', 'plum']);
+      return {
+        equipped: { hat: topHat, neck: bowtie },
+        colorOverrides: plum ? { hat: plum } : {},
+        label: 'Wave 2 · Stage Magician',
+      };
+    }
+    case 'storm_jellyfish': {
+      const visor = findCosmeticByKeywords(eyewear, ['cyber_visor', 'visor']);
+      const halo = findCosmeticByKeywords(hats, ['golden_halo', 'halo']);
+      const misty = findSwatchColor(halo, ['misty_sky', 'sky']);
+      return {
+        equipped: { hat: halo, eyewear: visor },
+        colorOverrides: misty ? { hat: misty } : {},
+        label: 'Wave 2 · Voltaic Visor',
+      };
+    }
+    case 'snap_viper': {
+      const shades = findCosmeticByKeywords(eyewear, ['cool_shades', 'shades']);
+      const gi = findCosmeticByKeywords(outfits, ['ninja_gi', 'ninja']);
+      const jade = findSwatchColor(gi, ['jade_shinobi', 'jade']);
+      return {
+        equipped: { eyewear: shades, outfit: gi },
+        colorOverrides: jade ? { outfit: jade } : {},
+        label: 'Wave 2 · Ambush Shades',
+      };
+    }
+    case 'march_hare': {
+      const beanie = findCosmeticByKeywords(hats, ['ribbed_knit_beanie', 'beanie']);
+      const bowtie = findCosmeticByKeywords(necks, ['dapper_bowtie', 'bowtie']);
+      const mustard = findSwatchColor(bowtie, ['mustard_dandy', 'mustard']);
+      return {
+        equipped: { hat: beanie, neck: bowtie },
+        colorOverrides: mustard ? { neck: mustard } : {},
+        label: 'Wave 2 · Conductor Bowtie',
       };
     }
     case 'axolotl':
@@ -717,8 +805,8 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
       <View style={st.tabRow}>
         {(
           [
-            { id: 'bare_roster', label: '1. Bare Roster (6)' },
-            { id: 'fit_matrix', label: '2. 6x Fit Matrix' },
+            { id: 'bare_roster', label: `1. Bare Roster (${CHARACTERS.length})` },
+            { id: 'fit_matrix', label: `2. ${CHARACTERS.length}x Fit Matrix` },
             { id: 'emotions', label: `3. Eyes (${EYE_STYLES.length}) & Emotions (${EMOTION_LIST.length})` },
             { id: 'emotes_silhouette', label: '4. Motion, Emotes & Silhouettes' },
           ] as const
@@ -760,7 +848,7 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
                         rosterMode === 'bare' && st.chipTextActive,
                       ]}
                     >
-                      Bare (Natural 6)
+                      Bare (Natural {CHARACTERS.length})
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -774,7 +862,7 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
                         rosterMode === 'doc' && st.chipTextActive,
                       ]}
                     >
-                      Doc Reference Looks
+                      Showcase Looks
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -802,7 +890,7 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
                     ]}
                   >
                     <Text style={st.socketPillText}>
-                      {alignmentStats.allValid ? 'ALL 6 ALIGNED' : 'SOCKET ERR'} · Δcrown{' '}
+                      {alignmentStats.allValid ? `ALL ${CHARACTERS.length} ALIGNED` : 'SOCKET ERR'} · Δcrown{' '}
                       {alignmentStats.maxCrownDelta}u · ΔeyeY {alignmentStats.maxEyeYDelta}u · Δcx{' '}
                       {alignmentStats.maxCenterXDelta}u
                     </Text>
@@ -829,7 +917,7 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
                           equipped={rosterMode === 'doc' ? docLook.equipped : undefined}
                           colorOverrides={rosterMode === 'doc' ? docLook.colorOverrides : undefined}
                           eyeStyle="default"
-                          size={148}
+                          size={132}
                           animate={animateBareRoster}
                           blinkStageOverride={animateBareRoster ? undefined : 0}
                           showShadow
@@ -1291,7 +1379,7 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
                   style={[st.chip, motionCharScope === 'all' && st.chipActive]}
                 >
                   <Text style={[st.chipText, motionCharScope === 'all' && st.chipTextActive]}>
-                    All 6 Species
+                    All {CHARACTERS.length} Species
                   </Text>
                 </TouchableOpacity>
                 {CHARACTERS.map((char) => {
@@ -1629,7 +1717,7 @@ const st = StyleSheet.create({
   scrollBody: {
     padding: 14,
     gap: 12,
-    maxWidth: 1160,
+    maxWidth: 1220,
     width: '100%',
     alignSelf: 'center',
   },
@@ -1699,20 +1787,20 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   bareCard: {
-    width: 178,
+    width: 160,
     backgroundColor: COLORS.ivoryCard,
     borderRadius: RADIUS.module,
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: INK,
-    padding: 10,
+    padding: 8,
     alignItems: 'center',
     gap: 4,
   },
   bareStage: {
-    width: 162,
-    height: 166,
-    paddingTop: 8,
+    width: 142,
+    height: 148,
+    paddingTop: 6,
     borderRadius: 10,
     backgroundColor: '#F3E9D8',
     borderWidth: 1.5,
@@ -1723,8 +1811,8 @@ const st = StyleSheet.create({
     overflow: 'visible',
   },
   bareRigFrame: {
-    width: 148,
-    height: 148,
+    width: 132,
+    height: 132,
     position: 'relative',
     overflow: 'visible',
   },
@@ -1732,8 +1820,8 @@ const st = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: 0,
-    width: 148,
-    height: 148,
+    width: 132,
+    height: 132,
   },
   guideLine: {
     position: 'absolute',
@@ -1760,20 +1848,20 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   fitCard: {
-    width: 172,
+    width: 160,
     backgroundColor: COLORS.ivoryCard,
     borderRadius: RADIUS.module,
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: INK,
-    padding: 10,
+    padding: 8,
     alignItems: 'center',
     gap: 4,
   },
   fitStage: {
-    width: 142,
-    height: 144,
-    paddingTop: 8,
+    width: 138,
+    height: 140,
+    paddingTop: 6,
     borderRadius: 10,
     backgroundColor: '#F3E9D8',
     borderWidth: 1,
@@ -1891,7 +1979,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   silhouetteCell: {
-    width: 162,
+    width: 160,
     backgroundColor: COLORS.paperBeige,
     borderRadius: RADIUS.button,
     borderWidth: 1.5,

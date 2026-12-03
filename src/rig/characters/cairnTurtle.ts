@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_BLUSH, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Cairn Turtle — Plump Sage-Jade Stone-Cairn Mochi Tortoise (Phase 4 Articulated Studio Rig)
@@ -800,8 +794,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const CAIRN_TURTLE_RIG: CharacterAppearanceDef = {
-  id: 'cairn_turtle' as RigCharacterId,
-  name: 'Cairn Turtle' as RigCharacterName,
+  id: 'cairn_turtle',
+  name: 'Cairn Turtle',
   tagline: 'Sturdy sage-jade mochi tortoise with a mossy granite cairn shell and zen poise',
   icon: 'lorc/turtle',
   massClass: 'heavy',
@@ -820,7 +814,7 @@ export const CAIRN_TURTLE_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.12,
     secondaryStiffness: 0.82,
     secondaryDamping: 0.96,
-    idleQuirk: 'panda_belly_rock',
+    idleQuirk: 'turtle_shell_hunker',
     defaultAdditiveTilt: -0.6,
   },
   palette: PALETTE,

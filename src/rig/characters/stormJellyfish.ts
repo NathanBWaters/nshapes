@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Storm Jellyfish — Glowing Sky-Cyan & Periwinkle Mochi Stormcaller (Phase 4 Articulated Studio Rig)
@@ -806,8 +800,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const STORM_JELLYFISH_RIG: CharacterAppearanceDef = {
-  id: 'storm_jellyfish' as RigCharacterId,
-  name: 'Storm Jellyfish' as RigCharacterName,
+  id: 'storm_jellyfish',
+  name: 'Storm Jellyfish',
   tagline: 'Glowing sky-cyan & periwinkle bell sprite with spark freckles and floating ribbons',
   icon: 'lorc/jellyfish',
   massClass: 'nimble',
@@ -826,7 +820,7 @@ export const STORM_JELLYFISH_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.3,
     secondaryStiffness: 0.74,
     secondaryDamping: 0.8,
-    idleQuirk: 'axolotl_gill_float',
+    idleQuirk: 'jellyfish_bell_pulse',
     defaultAdditiveTilt: -0.6,
   },
   palette: PALETTE,

@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Mimic Octopus — Berry-Coral & Warm Cream Mochi Shell Trickster (Phase 4 Articulated Studio Rig)
@@ -835,8 +829,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const MIMIC_OCTOPUS_RIG: CharacterAppearanceDef = {
-  id: 'mimic_octopus' as RigCharacterId,
-  name: 'Mimic Octopus' as RigCharacterName,
+  id: 'mimic_octopus',
+  name: 'Mimic Octopus',
   tagline: 'Berry-coral mochi shell trickster with plum mimic spots and curling sucker tentacles',
   icon: 'lorc/octopus',
   massClass: 'standard',
@@ -855,7 +849,7 @@ export const MIMIC_OCTOPUS_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.24,
     secondaryStiffness: 0.82,
     secondaryDamping: 0.84,
-    idleQuirk: 'axolotl_gill_float',
+    idleQuirk: 'octopus_tentacle_wave',
     defaultAdditiveTilt: 0.8,
   },
   palette: PALETTE,

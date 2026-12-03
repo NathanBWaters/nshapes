@@ -1,11 +1,5 @@
 import { MANNEQUIN, MOCHI_BLUSH, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type {
-  CharacterAppearanceDef,
-  PawGestureId,
-  RigCharacterId,
-  RigCharacterName,
-  RigShapeSpec,
-} from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
 
 /**
  * Bandit Raccoon — Fluffy Silver-Gray & Cream Mochi Trash-Panda (Phase 4 Articulated Studio Rig)
@@ -741,8 +735,8 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 export const BANDIT_RACCOON_RIG: CharacterAppearanceDef = {
-  id: 'bandit_raccoon' as RigCharacterId,
-  name: 'Bandit Raccoon' as RigCharacterName,
+  id: 'bandit_raccoon',
+  name: 'Bandit Raccoon',
   tagline: 'Fluffy silver-gray mochi trash-panda with a charcoal bandit mask and bouncy ringed tail',
   icon: 'delapouite/raccoon-head',
   massClass: 'nimble',
@@ -761,7 +755,7 @@ export const BANDIT_RACCOON_RIG: CharacterAppearanceDef = {
     squashElasticity: 1.08,
     secondaryStiffness: 1.14,
     secondaryDamping: 0.88,
-    idleQuirk: 'tabby_purr_twitch',
+    idleQuirk: 'raccoon_sneaky_sniff',
     defaultAdditiveTilt: 1.4,
   },
   palette: PALETTE,
