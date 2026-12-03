@@ -541,6 +541,18 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
+  if (sourceId === 'fx:board_wipe') {
+    return {
+      title: name ?? 'Board Wipe',
+      icon: icon ?? 'lorc/bright-explosion',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.parry,
+      subtitle: subtitle ?? 'Board Effect',
+      what: 'Sweeping every card on the board deals massive bonus damage and feeds Board Wipe synergy hooks across your belt.',
+      details: [],
+    };
+  }
+
   if (sourceId === 'fx:triggered') {
     return {
       title: name ?? 'Triggered Effects',
@@ -554,6 +566,73 @@ export const resolveDamageSourceCopy = (opts: {
   }
 
   // 9. Named generic combat bonuses & clean fallback
+  if (sourceId === 'bonus:board_power') {
+    return {
+      title: name ?? 'Board-Slot Power',
+      icon: icon ?? 'lorc/anvil-impact',
+      categoryLabel: 'SLOT POWER',
+      categoryColor: '#B45309',
+      subtitle: subtitle ?? 'Permanent Board Slot Bonus',
+      what: 'Permanent base damage forged directly onto specific board positions. Unlike temporary Card Power, Board-Slot Power persists across card refills all fight long and gets multiplied by every Set multiplier.',
+      details: [
+        {
+          icon: 'lorc/anvil-impact',
+          title: 'How to grow it',
+          color: '#B45309',
+          text: 'Match Sets across glowing forged slots repeatedly to cash in their permanent bonus every time new cards deal into them.',
+        },
+      ],
+    };
+  }
+
+  if (sourceId === 'bonus:battle_scaling') {
+    return {
+      title: name ?? 'Battle Scaling',
+      icon: icon ?? 'lorc/anvil-impact',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.cardBonus,
+      subtitle: subtitle ?? 'Fight-Long Scaling',
+      what: 'Permanent flat base damage forged into your Sets for the remainder of this battle. Stacks into BASE before multipliers apply.',
+      details: [],
+    };
+  }
+
+  if (sourceId === 'bonus:time_surge') {
+    return {
+      title: name ?? 'Time Surge',
+      icon: icon ?? 'lorc/stopwatch',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.skill,
+      subtitle: subtitle ?? 'Untimed Conversion',
+      what: 'On untimed levels, bonus time effects convert cleanly into flat base damage on your next Set so Time weapons stay strong everywhere.',
+      details: [],
+    };
+  }
+
+  if (sourceId === 'bonus:clock_slow') {
+    return {
+      title: name ?? 'Clock Slow',
+      icon: icon ?? 'lorc/stopwatch',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.skill,
+      subtitle: subtitle ?? 'Untimed Conversion',
+      what: 'On untimed levels, clock-slow modifiers convert into bonus base damage (+10% per 10% slow) folded into your Set before multipliers.',
+      details: [],
+    };
+  }
+
+  if (sourceId === 'bonus:number_lock') {
+    return {
+      title: name ?? 'Number Lock',
+      icon: icon ?? 'lorc/crystal-shine',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.synergy,
+      subtitle: subtitle ?? 'Fight-Long Scaling',
+      what: 'Permanent bonus base damage applied whenever all three matched cards share the same number.',
+      details: [],
+    };
+  }
+
   if (sourceId === 'bonus:flat') {
     return {
       title: name ?? 'Set Bonuses',

@@ -905,17 +905,19 @@ describe('Camp', () => {
     expect(view.queryByTestId('replay-power-banner')).toBeNull();
     expect(view.queryByTestId('replay-inspector-power')).toBeNull();
     expect(view.queryByText('Set / triggered')).toBeNull();
-    expect(view.getByText('3 matched cards (2 damage each)')).toBeTruthy();
-    expect(view.getByText('Bonus on those cards')).toBeTruthy();
-    expect(view.getByText('Base damage subtotal')).toBeTruthy();
+    expect(view.getByTestId('replay-match-receipt')).toBeTruthy();
+    expect(view.getByTestId('replay-match-receipt-equation')).toBeTruthy();
+    expect(view.getByText('HOW THE SET HIT')).toBeTruthy();
+    expect(view.getByText('Cards 6 (+9)')).toBeTruthy();
 
     // Tap card 0 to explain its score & modifiers
     fireEvent.press(view.getByTestId('replay-card-0'));
     expect(view.getByTestId('replay-card-detail-0')).toBeTruthy();
 
-    // Tap math row 0 to inspect breakdown explanation
+    // Tap math row 0 (Cards) to inspect its DamageSourceExplainer dropdown
     fireEvent.press(view.getByTestId('replay-math-0'));
     expect(view.getByTestId('replay-math-detail-0')).toBeTruthy();
+    expect(view.getByText('Charged & Holo Cards')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('fight-replay-close'));
     expect(view.queryByTestId('fight-replay')).toBeNull();

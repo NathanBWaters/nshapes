@@ -50,10 +50,10 @@ import {
   fmtClock,
   gearStats,
   gearStatText,
-  loggedCardPoints,
-  setMathRows,
 } from './fightReplayText';
+import { FOLLOW_UP_DAMAGE_LINE_TYPES, ignitionFromLogEntry } from '../fx/MultiplierIgnition';
 import DamageSourceExplainer from './DamageSourceExplainer';
+import MatchBreakdownReceipt, { MatchSourceDropdown, type MatchBreakdownContext } from './MatchBreakdownReceipt';
 import WeaponExplainer from './WeaponExplainer';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
 
@@ -422,7 +422,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
   const [selected, setSelected] = useState(biggest);
   const [openLine, setOpenLine] = useState<number | null>(null);
   const [openCard, setOpenCard] = useState<number | null>(null);
-  const [openMath, setOpenMath] = useState<number | null>(null);
   const [openChip, setOpenChip] = useState<ChipKind | null>(null);
   const [openSeries, setOpenSeries] = useState<Series | null>(null);
   const [highlightIndex, setHighlightIndex] = useState<number | null>(null);
@@ -453,7 +452,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
     setSelected(biggest);
     setOpenLine(null);
     setOpenCard(null);
-    setOpenMath(null);
     setOpenChip(null);
     setOpenSeries(null);
     setCopied(false);
@@ -555,7 +553,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
     sfx('click');
     setOpenLine(null);
     setOpenCard(null);
-    setOpenMath(null);
     setOpenChip(null);
     setSelected(i);
     if (scroll) scrollRef.current?.scrollTo({ y: Math.max(0, inspectorY.current - 8), animated: true });
@@ -629,14 +626,29 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
   }, [log, heldWeapons]);
 
   if (!modal.rendered || !data || !entry) return null;
+  const moveIgnition = entry.kind === 'set' ? ignitionFromLogEntry(entry, heldIds, data.foeName) : null;
+  const otherRawLines = moveIgnition
+    ? entry.lines.filter(l => !(FOLLOW_UP_DAMAGE_LINE_TYPES.has(l.type) && (l.amount ?? 0) > 0))
+    : entry.lines;
   const lines = describeLines(
-    entry.lines,
+    otherRawLines,
     heldIds,
     entry.kind === 'set' ? { excludeSetMathRules: true } : undefined
   );
   const s = split(entry);
-  const mathRows = entry.set ? setMathRows(entry.set, { lines: entry.lines, cards: entry.cards, held: heldIds }) : [];
   const moveEvoStarts = evolutionTimeline.filter(item => item.moveIndex === sel);
+  const matchContext: MatchBreakdownContext = {
+    heldWeapons,
+    weaponBuilds: data.weaponBuilds,
+    growth: data.growth,
+    equippedEvolutions: data.equippedEvolutions,
+    unlockedEvolutionIds: save?.unlockedWeaponEvolutions,
+    allEvolutionsUnlocked,
+    evolutionLabTier: save?.upgrades?.evolution_lab ?? 0,
+    saveContext: save ?? undefined,
+    mode: 'preview',
+    scopeKey: sel,
+  };
 
   const chipHelp = (chip: ChipKind): React.ReactNode => {
     switch (chip) {
@@ -752,7 +764,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                         accessibilityRole="button"
                       >
                         <Icon name="lorc/crystal-shine" size={12} color="#7C3AED" />
-                        <Text style={st.evoChipText} numberOfLines={1}>
+                        <Text style={st.evoChipText}>
                           {item.label}{item.durationSec ? ` (${item.durationSec}s)` : ''}
                         </Text>
                       </TouchableOpacity>
@@ -1031,12 +1043,34 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                 </TouchableOpacity>
               )}
 
-              {/* Clickable matched cards with per-card damage & tags */}
-              {entry.cards && (
+              {moveEvoStarts.length > 0 && (
+                <View style={st.evoChipRow} testID="replay-move-evos">
+                  {moveEvoStarts.map((item, idx) => (
+                    <View key={idx} style={st.evoChip}>
+                      <Icon name="lorc/crystal-shine" size={12} color="#7C3AED" />
+                      <Text style={st.evoChipText}>
+                        Evolution Triggered: {item.label}{item.durationSec ? ` (${item.durationSec}s)` : ''}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Unified Match Breakdown (shared with in-game HudInspector): 3 matched cards + Balatro equation + clickable rich dropdowns */}
+              {moveIgnition ? (
+                <MatchBreakdownReceipt
+                  testID="replay-match-receipt"
+                  title="HOW THE SET HIT"
+                  ignition={moveIgnition}
+                  cards={entry.cards}
+                  context={matchContext}
+                  cardTestIdPrefix="replay-card"
+                  rowTestIdPrefix="replay-math"
+                />
+              ) : entry.cards ? (
                 <View style={{ gap: 6 }}>
                   <View style={st.cards}>
                     {entry.cards.map((c, i) => {
-                      const cardPts = loggedCardPoints(c);
                       const isCardOpen = openCard === i;
                       return (
                         <TouchableOpacity
@@ -1048,9 +1082,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                           style={[st.cardPick, isCardOpen && st.cardPickActive]}
                         >
                           <View style={st.cardSlot}><Card card={toCard(c, i)} onClick={() => {}} disabled isPaused /></View>
-                          {entry.kind === 'set' && (
-                            <Text style={[st.cardDmg, cardPts > 1 && st.cardDmgHot]} numberOfLines={1}>{cardPts} damage</Text>
-                          )}
                           {c.tags.map(tag => (
                             <View key={tag} style={st.cardTagPill}>
                               <Text style={st.cardTag}>{tag}</Text>
@@ -1061,7 +1092,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                     })}
                   </View>
                   <Text style={st.tapHint}>
-                    {openCard !== null ? 'Tap card again to hide details' : 'Tap any card to see why it scored that damage'}
+                    {openCard !== null ? 'Tap card again to hide details' : 'Tap any card to see its details'}
                   </Text>
                   {openCard !== null && entry.cards[openCard] && (() => {
                     const info = explainLogCard(entry.cards[openCard]);
@@ -1076,20 +1107,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                     );
                   })()}
                 </View>
-              )}
-
-              {moveEvoStarts.length > 0 && (
-                <View style={st.evoChipRow} testID="replay-move-evos">
-                  {moveEvoStarts.map((item, idx) => (
-                    <View key={idx} style={st.evoChip}>
-                      <Icon name="lorc/crystal-shine" size={12} color="#7C3AED" />
-                      <Text style={st.evoChipText} numberOfLines={1}>
-                        Evolution Triggered: {item.label}{item.durationSec ? ` (${item.durationSec}s)` : ''}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
+              ) : null}
 
               {/* Clickable outcome chips (replaces ambiguous "Set / triggered") */}
               <View style={st.chips}>
@@ -1144,62 +1162,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
 
               {openChip && <ReplayReveal revealKey={`${sel}-chip-${openChip}`} style={st.chipDetail}>{chipHelp(openChip)}</ReplayReveal>}
 
-              {/* Itemized clickable Set math receipt */}
-              {entry.set && (
-                <View style={st.section}>
-                  <View style={st.sectionHead}>
-                    <Text style={st.sectionTitle}>HOW THE SET HIT</Text>
-                    <Text style={st.sectionHint}>tap any row for details</Text>
-                  </View>
-                  {mathRows.map((r, i) => {
-                    const interactive = !r.total && (!!r.explain || !!r.sourceRef);
-                    const isOpen = openMath === i;
-                    const about = r.sourceRef ? explainRef(r.sourceRef, heldWeapons, data.weaponBuilds) : null;
-                    return (
-                      <View key={i}>
-                        <TouchableOpacity
-                          testID={r.total ? undefined : `replay-math-${i}`}
-                          disabled={!interactive}
-                          activeOpacity={0.75}
-                          accessibilityRole={interactive ? 'button' : undefined}
-                          onPress={() => { sfx('click'); setOpenMath(isOpen ? null : i); }}
-                          style={[
-                            st.row,
-                            r.subtotal && st.subtotalRow,
-                            r.total && st.totalRow,
-                            isOpen && st.rowOpen,
-                          ]}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <View style={st.rowTitleLine}>
-                              <Text style={[st.rowLabel, (r.total || r.subtotal) && st.bold]}>
-                                {r.label}
-                              </Text>
-                              {interactive && (
-                                <Text style={st.rowCaret}>{isOpen ? '▲' : '?'}</Text>
-                              )}
-                            </View>
-                            {r.sub && <Text style={st.rowSub}>{r.sub}</Text>}
-                          </View>
-                          <Text style={[st.rowValue, (r.total || r.subtotal) && st.bold]}>{r.value}</Text>
-                        </TouchableOpacity>
-                        {isOpen && (
-                          <ReplayReveal revealKey={`${sel}-math-${i}`} style={st.mathDetail} testID={`replay-math-detail-${i}`}>
-                            {r.explain && <Text style={st.explainText}>{r.explain}</Text>}
-                            {about && about.text ? (
-                              <View style={st.about}>
-                                {about.icon && <Icon name={about.icon} size={18} color={INK} />}
-                                <Text style={st.aboutText}><Text style={st.bold}>{about.name} ({about.kind}): </Text>{about.text}</Text>
-                              </View>
-                            ) : null}
-                          </ReplayReveal>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-
               {/* Post-Set / non-Set events without redundant rule amounts */}
               <View style={st.section}>
                 <Text style={st.sectionTitle}>{entry.kind === 'set' ? 'OTHER EFFECTS ON THIS MOVE' : 'WHAT HAPPENED'}</Text>
@@ -1209,29 +1171,36 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                   lines.map((l, i) => {
                     const about = l.sourceRef ? explainRef(l.sourceRef, heldWeapons, data.weaponBuilds) : null;
                     const from = l.source ?? about?.name;
-                    const isOpen = openLine === i && !!about?.text;
+                    const canExpand = Boolean(l.sourceRef || l.source);
+                    const isOpen = openLine === i && canExpand;
                     return (
                       <TouchableOpacity
                         key={i}
                         testID={`replay-line-${i}`}
-                        disabled={!about?.text}
+                        disabled={!canExpand}
                         onPress={() => { sfx('click'); setOpenLine(isOpen ? null : i); }}
                         activeOpacity={0.8}
-                        accessibilityRole={about?.text ? 'button' : undefined}
-                        accessibilityState={about?.text ? { expanded: isOpen } : undefined}
+                        accessibilityRole={canExpand ? 'button' : undefined}
+                        accessibilityState={canExpand ? { expanded: isOpen } : undefined}
                         style={st.lineBlock}
                       >
                         <View style={st.row}>
-                          <View style={{ flex: 1 }}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={st.rowLabel}>{l.label}{l.count > 1 ? ` ×${l.count}` : ''}</Text>
-                            {from && <Text style={st.source}>from {from}{about?.text ? (isOpen ? '  ▲' : '  ▼ what is that?') : ''}</Text>}
+                            {from && <Text style={st.source}>from {from}{canExpand ? (isOpen ? '  ▲' : '  ▼ what is that?') : ''}</Text>}
                           </View>
                           {l.damage !== undefined && <Text style={st.rowValue}>{l.damage} damage</Text>}
                         </View>
-                        {isOpen && about && (
-                          <ReplayReveal revealKey={`${sel}-line-${i}`} style={st.about} testID={`replay-line-about-${i}`}>
-                            {about.icon && <Icon name={about.icon} size={18} color={INK} />}
-                            <Text style={st.aboutText}><Text style={st.bold}>{about.name} ({about.kind}): </Text>{about.text}</Text>
+                        {isOpen && (
+                          <ReplayReveal revealKey={`${sel}-line-${i}`} style={st.lineDropdown} testID={`replay-line-about-${i}`}>
+                            <MatchSourceDropdown
+                              sourceRef={l.sourceRef}
+                              label={from ?? l.label}
+                              badge={l.damage !== undefined ? `${l.damage} dmg` : l.count > 1 ? `×${l.count}` : undefined}
+                              resultText={`${l.label}${l.count > 1 ? ` ×${l.count}` : ''}${l.damage !== undefined ? ` · ${l.damage} damage` : ''}.`}
+                              scopeLabel="THIS MOVE"
+                              context={matchContext}
+                            />
                           </ReplayReveal>
                         )}
                       </TouchableOpacity>
@@ -1334,9 +1303,9 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                 return (
                   <TouchableOpacity key={i} testID={`replay-row-${i}`} onPress={() => select(i, true)} style={[st.listRow, i === sel && { backgroundColor: TONE.selected }]}>
                     <Text style={st.listTime}>{fmtClock(e.t)}</Text>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[st.listTitle, e.kind === 'mistake' && { color: CRITICAL }]} numberOfLines={1}>{entryTitle(e, setNos[i])}</Text>
-                      {!!moveSummary && <Text style={st.source} numberOfLines={1}>{moveSummary}</Text>}
+                      {!!moveSummary && <Text style={st.source}>{moveSummary}</Text>}
                     </View>
                     <Text style={st.listDmg}>{e.damage > 0 ? e.damage : '–'}</Text>
                   </TouchableOpacity>
@@ -1394,6 +1363,7 @@ const st = StyleSheet.create({
   gearTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 2, color: INK },
   gearHint: { fontSize: 11, fontWeight: '600', letterSpacing: 0, opacity: 0.7 },
   lineBlock: { gap: 4 },
+  lineDropdown: { paddingTop: 2, paddingBottom: 4 },
   about: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, padding: 8, marginTop: 4 },
   aboutText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: INK, fontVariant: ['tabular-nums'] },
   root: { flex: 1, backgroundColor: COLORS.paperBeige },
@@ -1507,17 +1477,17 @@ const st = StyleSheet.create({
   explainTitle: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   explainText: { fontSize: 12, lineHeight: 17, color: INK, fontVariant: ['tabular-nums'] },
   explainBullet: { fontSize: 11.5, lineHeight: 16, color: INK, opacity: 0.88, fontVariant: ['tabular-nums'] },
-  source: { fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
+  source: { flexShrink: 1, fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
   empty: { fontSize: 12, color: MUTED, fontStyle: 'italic' },
   srcRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   srcName: { width: 120, fontSize: 12, fontWeight: '700', color: INK },
   srcTrack: { flex: 1, height: 10, justifyContent: 'center' },
   srcBar: { height: 10, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   srcValue: { width: 40, textAlign: 'right', fontSize: 12, color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 6 },
-  listTime: { width: 44, fontSize: 12, color: MUTED, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
-  listTitle: { fontSize: 13, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
-  listDmg: { width: 38, textAlign: 'right', fontSize: 13, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 6, minWidth: 0 },
+  listTime: { width: 44, flexShrink: 0, fontSize: 12, color: MUTED, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
+  listTitle: { flexShrink: 1, fontSize: 13, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
+  listDmg: { width: 38, flexShrink: 0, textAlign: 'right', fontSize: 13, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
   splitTrack: { flexDirection: 'row', borderRadius: 5, overflow: 'hidden', backgroundColor: '#EAE5DD' },
   splitLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   splitItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },

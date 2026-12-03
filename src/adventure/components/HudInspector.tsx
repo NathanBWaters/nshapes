@@ -23,10 +23,16 @@ import { describePassive, getPassive } from '../data/passives';
 import { starGoals, type ChallengeProgress } from '../engine/challenges';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
-import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
+import { buildAllLiveEvolutions, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
+import MatchBreakdownReceipt, {
+  MatchBreakdownRowList,
+  MatchEquationBar,
+  type BreakdownRowItem,
+  type MatchBreakdownContext,
+} from './MatchBreakdownReceipt';
 import ParryPreviewCard from './ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices } from './SharedCards';
-import { buildBalatroBreakdown, computePrimedEquation } from '../fx/MultiplierIgnition';
+import { computePrimedEquation } from '../fx/MultiplierIgnition';
 import { Btn, Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
 
 export type HudInspectTarget =
@@ -284,12 +290,42 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
       }
 
       case 'score': {
-        const last = run.lastSetIgnition ? buildBalatroBreakdown(run.lastSetIgnition) : null;
         const primed = computePrimedEquation(run);
-        const fmtN = (n: number) => {
-          const r = Math.round(n * 10) / 10;
-          return Number.isInteger(r) ? r.toLocaleString() : r.toFixed(1);
+        const lastSetCards = (() => {
+          if (!run.lastSetIgnition) return undefined;
+          for (let i = run.log.length - 1; i >= 0; i--) {
+            const entry = run.log[i];
+            if (entry.kind === 'set' && entry.cards && entry.cards.length > 0) {
+              return entry.cards;
+            }
+          }
+          return undefined;
+        })();
+        const liveEvolutionsByWeapon = new Map<string, EvolutionLiveStateVM>();
+        for (const evo of buildAllLiveEvolutions(run.weaponEvolutions ?? [], { colorblind })) {
+          liveEvolutionsByWeapon.set(evo.weaponId, evo);
+        }
+        const breakdownContext: MatchBreakdownContext = {
+          heldWeapons: run.weapons,
+          weaponBuilds: run.weaponBuilds,
+          growth: run.growth,
+          liveEvolutionsByWeapon,
+          equippedEvolutions: run.equippedEvolutions,
+          unlockedEvolutionIds: run.unlockedWeaponEvolutions,
+          allEvolutionsUnlocked: isSpire,
+          mode: 'live',
+          scopeKey: run.lastSetIgnition?.id ?? run.matches,
         };
+        const primedRows: BreakdownRowItem[] = primed.items.map((item, i) => ({
+          key: `primed-${i}-${item.sourceRef ?? item.label}`,
+          label: item.label,
+          rawLabel: item.rawLabel,
+          value: item.value,
+          kind: item.kind,
+          note: item.note,
+          sourceRef: item.sourceRef,
+          explain: item.explain,
+        }));
         return (
           <>
             <View style={st.headerRow}>
@@ -303,41 +339,36 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               </View>
             </View>
 
-            {last && (
-              <View style={{ gap: 6 }}>
-                <Text style={st.section}>LAST SET RECEIPT ({fmtN(last.finalBase)} × {fmtN(last.finalMult)}×{last.finalBonus > 0 ? ` + ${fmtN(last.finalBonus)}` : ''} = {fmtN(last.finalTotal)} damage)</Text>
-                {last.steps.map(step => (
-                  <View key={step.key} style={st.scoreRow}>
-                    <View
-                      style={[
-                        st.scoreChip,
-                        step.kind === 'base' ? st.scoreChipBase : step.kind === 'mult' ? st.scoreChipMult : st.scoreChipBonus,
-                      ]}
-                    >
-                      <Text style={st.scoreChipText}>{step.value}</Text>
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[st.scoreLabel, { fontSize: scaleText(13, textScale) }]}>{step.label}</Text>
-                      {step.note && <Text style={metaStyle}>{step.note}</Text>}
-                    </View>
-                  </View>
-                ))}
-              </View>
+            {run.lastSetIgnition && (
+              <MatchBreakdownReceipt
+                testID="hud-score-last-receipt"
+                title="LAST SET RECEIPT"
+                ignition={run.lastSetIgnition}
+                cards={lastSetCards}
+                compactCards
+                context={breakdownContext}
+                cardTestIdPrefix="hud-score-card"
+                rowTestIdPrefix="hud-score-last"
+              />
             )}
 
-            <View style={{ gap: 6 }}>
-              <Text style={st.section}>NEXT SET PRIMED ({fmtN(primed.base)} × {fmtN(primed.mult)}× = {fmtN(primed.total)} damage)</Text>
-              {primed.items.map((item, i) => (
-                <View key={i} style={st.scoreRow}>
-                  <View style={[st.scoreChip, item.kind === 'base' ? st.scoreChipBase : st.scoreChipMult]}>
-                    <Text style={st.scoreChipText}>{item.value}</Text>
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={[st.scoreLabel, { fontSize: scaleText(13, textScale) }]}>{item.label}</Text>
-                    {item.note && <Text style={metaStyle}>{item.note}</Text>}
-                  </View>
-                </View>
-              ))}
+            <View style={{ gap: 6 }} testID="hud-score-primed-section">
+              <View style={st.primedHeadRow}>
+                <Text style={st.section} numberOfLines={1}>NEXT SET PRIMED</Text>
+                <Text style={st.primedHint} numberOfLines={1}>tap any item for details</Text>
+              </View>
+              <MatchEquationBar
+                base={primed.base}
+                mult={primed.mult}
+                total={primed.total}
+                testID="hud-score-primed-equation"
+              />
+              <MatchBreakdownRowList
+                items={primedRows}
+                context={breakdownContext}
+                scopeLabel="NEXT MATCH"
+                rowTestIdPrefix="hud-score-primed"
+              />
             </View>
 
             <Text style={noteStyle}>
@@ -463,7 +494,7 @@ const st = StyleSheet.create({
   iconBadge: { width: 46, height: 46, borderRadius: INNER_CARD_RADIUS, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
   title: { flexShrink: 1, fontSize: 19, fontWeight: '900', color: INK },
   meta: { flexShrink: 1, fontSize: 12, fontWeight: '700', color: INK, opacity: 0.75 },
-  section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: INK, opacity: 0.7 },
+  section: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: INK, opacity: 0.7 },
   body: { fontSize: 14, lineHeight: 20, color: INK },
   bold: { fontWeight: '900' },
   note: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.75, fontStyle: 'italic' },
@@ -503,13 +534,8 @@ const st = StyleSheet.create({
   goalMet: { backgroundColor: '#D4F4EE', borderColor: COLORS.tealSurface },
   goalMissed: { backgroundColor: '#FFF1F0', borderColor: COLORS.redSurface },
   goalStars: { width: 34, fontSize: 12, fontWeight: '900', color: '#E0A800' },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, paddingHorizontal: 8, paddingVertical: 6 },
-  scoreChip: { minWidth: 46, borderRadius: INNER_CHIP_RADIUS, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center' },
-  scoreChipBase: { backgroundColor: '#0E7490' },
-  scoreChipMult: { backgroundColor: COLORS.redSurface },
-  scoreChipBonus: { backgroundColor: COLORS.orangeSurface },
-  scoreChipText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-  scoreLabel: { fontSize: 13, fontWeight: '900', color: INK },
+  primedHeadRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, minWidth: 0 },
+  primedHint: { flexShrink: 1, fontSize: 10.5, fontWeight: '700', color: INK, opacity: 0.62 },
   guardTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
   guardTipText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
 });

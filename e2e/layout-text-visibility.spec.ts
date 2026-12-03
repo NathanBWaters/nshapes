@@ -373,4 +373,33 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await page.waitForTimeout(250);
     await assertAllTextVisible(page, 'Camp Bounty Board Deep-Link from FieldGuide (375x667)');
   });
+
+  test('Unified MatchBreakdownReceipt dropdowns fit cleanly in both in-game HudInspector and end-screen FightReplay on 375px mobile', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    // 1. In-game Damage Breakdown modal (tapping Score bar ? -> expandable NEXT SET PRIMED dropdowns)
+    await page.goto('/dev/adventure?save=maxed&level=2-4&weapons=blast-powder,flint-spark,war-drum&intro=false');
+    await expect(page.getByTestId('score-info-dot')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('score-info-dot').click();
+    await expect(page.getByTestId('hud-inspector-modal')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('hud-score-primed-equation')).toBeVisible();
+    await page.getByTestId('hud-score-primed-0').click();
+    await expect(page.getByTestId('hud-score-primed-detail-0')).toBeVisible();
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'In-Game HudInspector Match Breakdown Dropdown (375x667)');
+    await page.getByTestId('hud-inspector-close').click();
+
+    // 2. End-screen FightReplay unified MatchBreakdownReceipt (3 clickable cards + expandable item dropdowns)
+    await page.goto('/dev/adventure?save=maxed&level=1-4&weapons=blast-powder,flint-spark,war-drum&intro=false&autoplay=true');
+    await expect(page.getByTestId('results-replay')).toBeVisible({ timeout: 45000 });
+    await page.getByTestId('results-replay').click();
+    await expect(page.getByTestId('replay-match-receipt')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('replay-card-0').click();
+    await expect(page.getByTestId('replay-card-detail-0')).toBeVisible();
+    await page.getByTestId('replay-math-0').click();
+    await expect(page.getByTestId('replay-math-detail-0')).toBeVisible();
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'End-Screen FightReplay MatchBreakdownReceipt Dropdown (375x667)');
+  });
 });
