@@ -8,6 +8,7 @@
 import type { IconName } from '@/components/Icon';
 import type {
   AdventureSave,
+  BountyDef,
   SynergyAttrId,
   SynergyEdgeRole,
   SynergyRole,
@@ -26,7 +27,7 @@ import {
 } from '../data/evolutions';
 import { bountyForEvolution } from '../data/bounties';
 import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID, getWeaponSlotMilestone } from '../data/features';
-import { unlockHint, weaponSlotMilestoneHint } from '../data/rewards';
+import { unlockHint, unlockSource, weaponSlotMilestoneHint, type UnlockSource } from '../data/rewards';
 import { charmSlotsOf } from '../loadout';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import { SYNERGY_ATTR_META, SYNERGY_EDGE_ROLE_META } from './synergyMeta';
@@ -83,8 +84,10 @@ export interface WeaponEvolutionVM {
   shortVerb: string;
   synergyTags: readonly SynergyAttrId[];
   synergyEdges: readonly EvolutionSynergyEdgeVM[];
+  unlockBounty?: BountyDef;
   unlockBountyId?: string;
   unlockBountyTitle?: string;
+  unlockSource?: UnlockSource | null;
   unlockHintText: string | null;
 }
 
@@ -120,7 +123,7 @@ export interface EvolutionLiveStateVM {
 }
 
 export type HintSaveContext = Pick<AdventureSave, 'stars'> &
-  Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory' | 'bountiesUnlocked'>>;
+  Partial<Omit<AdventureSave, 'stars'>>;
 
 /**
  * Build deduplicated 30-node Synergy Graph tag pills (`Enables` / `Payoff` / `Tradeoff`)
@@ -230,6 +233,7 @@ export const buildWeaponEvolutionVM = (
   const labPerTierMs = EVOLUTION_CHASSIS?.labDurationMsPerTier ?? 2000;
   const labBonusMs = Math.max(0, opts?.labTier ?? 0) * labPerTierMs;
   const bounty = bountyForEvolution(def.id);
+  const source = unlockSource({ kind: 'evolution', id: def.id });
   const hint = unlockHint({ kind: 'evolution', id: def.id }, opts?.save);
   const synergyEdges = buildEvolutionSynergyEdges(def);
   return {
@@ -249,8 +253,10 @@ export const buildWeaponEvolutionVM = (
     shortVerb: evolutionShortVerb(def),
     synergyTags: synergyEdges.map(e => e.id),
     synergyEdges,
+    unlockBounty: bounty,
     unlockBountyId: bounty?.id,
     unlockBountyTitle: bounty?.name,
+    unlockSource: source,
     unlockHintText: hint,
   };
 };

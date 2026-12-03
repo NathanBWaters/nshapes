@@ -1270,6 +1270,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                     equippedEvolutionId={data.equippedEvolutions?.[g.id] ?? null}
                     unlockedEvolutionIds={allEvolutionsUnlocked ? undefined : (save?.unlockedWeaponEvolutions ?? run?.unlockedWeaponEvolutions)}
                     allEvolutionsUnlocked={allEvolutionsUnlocked}
+                    saveContext={save ?? undefined}
                     beltSynergyIds={beltSynergyAttrSet(data.weapons, g.id)}
                     result={{
                       text: gearStatText(g.stat, data.totalDamage, weaponGuide(g.id).kind === 'always' ? 'always' : 'other'),

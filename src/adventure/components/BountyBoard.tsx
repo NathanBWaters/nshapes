@@ -21,13 +21,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS, STAGGER, staggerDelay } from '@/utils/motion';
+import { STAGGER, staggerDelay } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { AdventureSave, BountyDef } from '../types';
 import { getArmoryWeapon } from '../data/armory';
@@ -40,6 +39,7 @@ import {
 import { getWeaponEvolution } from '../data/evolutions';
 import { unlockHint } from '../data/rewards';
 import { charmSlots, equippedCharms, weaponBuilds } from '../progress';
+import BountyCard from './BountyCard';
 import { CoinPill, INK, PopIn, TONE } from './ui';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
@@ -168,9 +168,14 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
     [hiddenByLockedWeapon]
   );
 
-  // Pinned "Try Next / Almost Done" Hero Rail (at most 3 cards on Open tab with empty search)
+  const focusedBounty = useMemo(
+    () => (focusedId && cleanQuery.length === 0 ? getBounty(focusedId) : undefined),
+    [focusedId, cleanQuery]
+  );
+
+  // Pinned "Try Next / Almost Done" Hero Rail (at most 3 cards on Open tab with empty search & no deep-link focus)
   const heroBounties = useMemo(() => {
-    if (tab !== 'open' || cleanQuery.length > 0) return [];
+    if (tab !== 'open' || cleanQuery.length > 0 || focusedBounty) return [];
     const picks: BountyDef[] = [];
     const seen = new Set<string>();
 
@@ -201,7 +206,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       picks.push(ownedOpenBounties[0]);
     }
     return picks;
-  }, [tab, cleanQuery, save, doneSet, ownedOpenBounties]);
+  }, [tab, cleanQuery, focusedBounty, save, doneSet, ownedOpenBounties]);
 
   const listItems = useMemo(() => {
     if (tab === 'by_weapon') return [];
@@ -218,7 +223,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       pool = ownedOpenBounties;
     }
 
-    const filtered = cleanQuery ? pool.filter(b => matchesQuery(b, cleanQuery)) : pool;
+    const filtered = cleanQuery
+      ? pool.filter(b => matchesQuery(b, cleanQuery))
+      : focusedBounty
+        ? pool.filter(b => b.id !== focusedBounty.id)
+        : pool;
 
     return [...filtered].sort((a, b) => {
       if (focusedId) {
@@ -234,7 +243,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       if (bHeld !== aHeld) return bHeld - aHeld;
       return a.tier - b.tier || a.name.localeCompare(b.name);
     });
-  }, [tab, doneSet, ownedOpenBounties, beltSet, cleanQuery, focusedId, save]);
+  }, [tab, doneSet, ownedOpenBounties, beltSet, cleanQuery, focusedId, focusedBounty, save]);
 
   // Scroll to highlighted bounty when present in the active list
   useEffect(() => {
@@ -309,159 +318,19 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 
   const renderBountyCard = useCallback(
     (b: BountyDef, index: number, cardKey: string, isHero = false) => {
-      const done = doneSet.has(b.id);
-      const raw = b.progress(save);
-      const cur = done ? b.target : Math.min(b.target, raw);
-      const pct = Math.min(1, cur / b.target);
-      const reqW = b.requiresWeapon ? getArmoryWeapon(b.requiresWeapon, builds) : undefined;
-      const isOnBelt = Boolean(b.requiresWeapon && beltSet.has(b.requiresWeapon));
-      const isFocused = focusedId === b.id;
-      const isSwapping = swappingKey === cardKey;
-
-      const rewardW = b.rewardWeaponId ? getArmoryWeapon(b.rewardWeaponId) : undefined;
-      const rewardWOwned = Boolean(b.rewardWeaponId && save.armory.includes(b.rewardWeaponId));
-      const rewardEvo = b.rewardEvolutionId ? getWeaponEvolution(b.rewardEvolutionId) : undefined;
-      const rewardEvoParent = rewardEvo ? getArmoryWeapon(rewardEvo.weaponId) : undefined;
-
-      const canEquipCta = Boolean(!done && b.requiresWeapon && !isOnBelt && (onEquipWeapon || onSwapWeapon || onJumpToArmory));
-      const scopeLabel = b.scope === 'single_fight' ? 'IN ONE BATTLE' : 'OVER TIME';
-      const barLabel = b.scope === 'single_fight' && !done && cur > 0 ? `Best ${cur} / ${b.target}` : `${cur} / ${b.target}`;
-
+      const canEquipCta = Boolean(b.requiresWeapon && (onEquipWeapon || onSwapWeapon || onJumpToArmory));
       const cardContent = (
-        <View
-          testID={`bounty-card-${b.id}`}
-          style={[
-            st.card,
-            done && st.cardDone,
-            isHero && st.cardHero,
-            isFocused && st.cardFocused,
-          ]}
-        >
-          {/* Top Requirement Bridge: WITH <Weapon> + [ON BELT ✓] / [EQUIP] */}
-          <View style={st.bridgeRow}>
-            {reqW ? (
-              <View style={st.reqLeft}>
-                <WeaponAvatar weapon={reqW} size={22} />
-                <Text style={st.reqText} numberOfLines={1}>
-                  WITH: {reqW.name.toUpperCase()}
-                </Text>
-              </View>
-            ) : (
-              <View style={st.reqLeft}>
-                <Icon name="lorc/trophy" size={14} color="#B45309" />
-                <Text style={st.reqText} numberOfLines={1}>
-                  GENERAL BOUNTY
-                </Text>
-              </View>
-            )}
-
-            <View style={st.bridgeRight}>
-              <View style={st.scopePill}>
-                <Text style={st.scopeText}>{scopeLabel}</Text>
-              </View>
-              {!done && b.requiresWeapon && isOnBelt && (
-                <View style={st.onBeltPill}>
-                  <Text style={st.onBeltText}>ON BELT ✓</Text>
-                </View>
-              )}
-              {canEquipCta && b.requiresWeapon && (
-                <TouchableOpacity
-                  testID={`bounty-equip-${b.id}`}
-                  onPress={() => handleEquipTap(cardKey, b.requiresWeapon!)}
-                  style={st.equipBtn}
-                  activeOpacity={0.82}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Equip ${reqW?.name ?? b.requiresWeapon}`}
-                >
-                  <Text style={st.equipBtnText}>{isSwapping ? 'CANCEL' : 'EQUIP'}</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-
-          {/* Inline 1-tap swap bar when belt is full */}
-          {isSwapping && b.requiresWeapon && onSwapWeapon && (
-            <View style={st.swapStrip} testID={`bounty-swap-${b.id}`}>
-              <Text style={st.swapPrompt}>Belt full — swap out:</Text>
-              <View style={st.swapBtns}>
-                {belt.map(eqId => {
-                  const eqW = getArmoryWeapon(eqId, builds);
-                  if (!eqW) return null;
-                  return (
-                    <TouchableOpacity
-                      key={eqId}
-                      onPress={() => {
-                        sfx('confirm');
-                        onSwapWeapon(eqId, b.requiresWeapon!);
-                        setSwappingKey(null);
-                      }}
-                      style={st.swapChip}
-                      activeOpacity={0.82}
-                      accessibilityRole="button"
-                    >
-                      <WeaponAvatar weapon={eqW} size={18} />
-                      <Text style={st.swapChipText} numberOfLines={1}>{eqW.name}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-          )}
-
-          {/* Objective Head */}
-          <View style={st.head}>
-            <View style={[st.iconBox, done && { backgroundColor: COLORS.actionYellow }]}>
-              <Icon name={b.icon} size={22} color={INK} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={st.nameRow}>
-                <Text style={st.name} numberOfLines={1}>{b.name}</Text>
-                {done ? (
-                  <View style={st.claimedTag}>
-                    <Text style={st.claimedText}>CLAIMED ✓</Text>
-                  </View>
-                ) : b.tier > 0 ? (
-                  <View style={st.tierTag}>
-                    <Text style={st.tierText}>Tier {b.tier}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={st.desc}>{b.description}</Text>
-            </View>
-          </View>
-
-          <BountyProgressBar
-            ratio={pct}
-            color={done ? COLORS.logicTeal : COLORS.actionYellow}
-            label={barLabel}
-            reduced={reduced}
-          />
-
-          {/* Color-coded Reward Strip: REWARD -> Unlocks Weapon / Evo + Coins */}
-          <View style={st.rewardsRow}>
-            {rewardW && (
-              <View style={[st.rewardStrip, st.rewardStripWeapon, done && st.chipDone]}>
-                <WeaponAvatar weapon={rewardW} size={20} />
-                <Text style={[st.rewardStripText, done && { color: TONE.spent }]} numberOfLines={1}>
-                  {rewardWOwned ? `Level Up: ${rewardW.name}` : `Unlocks Weapon: ${rewardW.name}`}
-                </Text>
-              </View>
-            )}
-            {rewardEvo && (
-              <View style={[st.rewardStrip, st.rewardStripEvo, done && st.chipDone]}>
-                {rewardEvoParent && <WeaponAvatar weapon={rewardEvoParent} size={20} />}
-                <Icon name="lorc/crystal-shine" size={12} color={done ? TONE.spent : '#6D28D9'} />
-                <Text style={[st.rewardStripTextEvo, done && { color: TONE.spent }]} numberOfLines={1}>
-                  {rewardEvoParent ? `${rewardEvoParent.name}: ${rewardEvo.name}` : rewardEvo.name}
-                </Text>
-              </View>
-            )}
-            <View style={[st.coinChip, done && st.chipDone]}>
-              <Icon name="lorc/crown-coin" size={12} color={done ? TONE.spent : TONE.coin} />
-              <Text style={[st.coinText, done && { color: TONE.spent }]}>+{b.reward.coins}¢</Text>
-            </View>
-          </View>
-        </View>
+        <BountyCard
+          bounty={b}
+          save={save}
+          builds={builds}
+          isHero={isHero}
+          isFocused={focusedId === b.id}
+          isSwapping={swappingKey === cardKey}
+          onEquipPress={canEquipCta && b.requiresWeapon ? () => handleEquipTap(cardKey, b.requiresWeapon!) : undefined}
+          onSwapWeapon={onSwapWeapon}
+          onCloseSwap={() => setSwappingKey(null)}
+        />
       );
 
       // Cap stagger animation to first 8 cards so 200-bounty lists stay silky 60fps
@@ -475,22 +344,43 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       return cardContent;
     },
     [
-      doneSet,
       save,
       builds,
-      beltSet,
       focusedId,
       swappingKey,
       onEquipWeapon,
       onSwapWeapon,
       onJumpToArmory,
-      reduced,
       handleEquipTap,
-      belt,
     ]
   );
 
   const listHeader = useMemo(() => {
+    if (focusedBounty) {
+      return (
+        <View style={st.heroRail} testID="bounty-focused-rail">
+          <View style={st.focusedRailHead}>
+            <View style={st.heroRailHead}>
+              <Icon name="lorc/trophy" size={13} color={COLORS.actionYellow} />
+              <Text style={st.heroRailTitle}>LINKED BOUNTY</Text>
+            </View>
+            <TouchableOpacity
+              testID="bounty-focused-clear"
+              onPress={() => {
+                sfx('click');
+                setFocusedId(null);
+              }}
+              style={st.focusedClearBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Clear linked bounty"
+            >
+              <Icon name="lorc/cross-mark" size={10} color={TONE.onDusk} noShadow />
+            </TouchableOpacity>
+          </View>
+          {renderBountyCard(focusedBounty, 0, `focused-${focusedBounty.id}`, true)}
+        </View>
+      );
+    }
     if (heroBounties.length === 0) return null;
     return (
       <View style={st.heroRail} testID="bounty-hero-rail">
@@ -510,7 +400,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
         ))}
       </View>
     );
-  }, [heroBounties, renderBountyCard]);
+  }, [focusedBounty, heroBounties, renderBountyCard]);
 
   const listFooter = useMemo(() => {
     if (tab === 'done' || hiddenCount === 0) return null;
@@ -777,36 +667,6 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   );
 };
 
-/** GPU-only scaleX bounty progress bar. */
-const BountyProgressBar: React.FC<{ ratio: number; color: string; label: string; reduced: boolean }> = ({
-  ratio,
-  color,
-  label,
-  reduced,
-}) => {
-  const clamped = Math.max(0, Math.min(1, ratio));
-  const fill = useSharedValue(reduced ? clamped : 0);
-  useEffect(() => {
-    if (reduced) {
-      fill.value = clamped;
-      return;
-    }
-    fill.value = withTiming(clamped, { duration: MS.move, easing: EASE.enterSoft });
-    return () => cancelAnimation(fill);
-  }, [clamped, reduced, fill]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleX: fill.value }],
-  }));
-
-  return (
-    <View style={st.barTrack}>
-      <Animated.View style={[st.barFill, { backgroundColor: color }, fillStyle]} />
-      <Text style={st.barText}>{label}</Text>
-    </View>
-  );
-};
-
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.walnutFrame },
   top: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
@@ -872,33 +732,15 @@ const st = StyleSheet.create({
   },
   heroRailHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heroRailTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: INK,
-    padding: 11,
-    gap: 8,
-  },
-  cardHero: { backgroundColor: '#FFFDF5', borderColor: '#B45309' },
-  cardFocused: { backgroundColor: '#FFFBEB', borderColor: COLORS.actionYellow, borderWidth: 3 },
-  cardDone: { backgroundColor: '#F4F1EC', borderColor: '#ABA397' },
-  bridgeRow: {
-    flexDirection: 'row',
+  focusedRailHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  focusedClearBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-    paddingBottom: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E6DFD5',
-    minWidth: 0,
+    justifyContent: 'center',
   },
-  reqLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
-  reqText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: INK },
-  bridgeRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
-  scopePill: { backgroundColor: COLORS.paperBeige, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
-  scopeText: { fontSize: 8.5, fontWeight: '900', color: TONE.spent, letterSpacing: 0.5 },
   onBeltPill: { backgroundColor: '#CCFBF1', borderRadius: 4, borderWidth: 1, borderColor: COLORS.tealSurface, paddingHorizontal: 6, paddingVertical: 2 },
   onBeltText: { fontSize: 9, fontWeight: '900', color: '#0F766E', letterSpacing: 0.5 },
   equipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 5, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 2 },
@@ -926,37 +768,6 @@ const st = StyleSheet.create({
     maxWidth: '100%',
   },
   swapChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  iconBox: { width: 40, height: 40, borderRadius: 9, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0 },
-  name: { flex: 1, flexShrink: 1, fontWeight: '900', fontSize: 14.5, color: INK },
-  desc: { fontSize: 12, color: INK, opacity: 0.82 },
-  claimedTag: { backgroundColor: COLORS.logicTeal, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 },
-  claimedText: { fontSize: 9, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.8 },
-  tierTag: { backgroundColor: COLORS.deepOnyx, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2, flexShrink: 0 },
-  tierText: { fontSize: 9, fontWeight: '900', color: COLORS.actionYellow, letterSpacing: 0.6 },
-  barTrack: { height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.paperBeige, overflow: 'hidden', justifyContent: 'center' },
-  barFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center' },
-  barText: { textAlign: 'center', fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  rewardsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  rewardStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    paddingLeft: 5,
-    paddingRight: 9,
-    paddingVertical: 2,
-    maxWidth: '100%',
-  },
-  rewardStripWeapon: { backgroundColor: '#FEF9C3', borderColor: '#D97706' },
-  rewardStripEvo: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },
-  rewardStripText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E' },
-  rewardStripTextEvo: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5B21B6' },
-  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.coin, paddingHorizontal: 8, paddingVertical: 2 },
-  coinText: { fontSize: 11.5, fontWeight: '900', color: '#7A5600', fontVariant: ['tabular-nums'] },
-  chipDone: { backgroundColor: '#EAE5DD', borderColor: TONE.spentEdge },
   groupCard: {
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 12,

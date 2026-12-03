@@ -327,4 +327,50 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await page.waitForTimeout(350);
     await assertAllTextVisible(page, 'Maxed Adventure Map (iPad 768x1024)');
   });
+
+  test('Locked evolution cards (Achievement + embedded BountyCard) show spoiler-free requirements with zero clipping on 375px mobile', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    // Before 1-10: Blast Powder has 0/3 evolutions unlocked — 1 Achievement-gated + 2 Bounty-gated
+    await page.goto('/dev/adventure?save=before:1-10&intro=false');
+    await expect(page.getByTestId('map-dock-camp')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-dock-camp').click();
+    await expect(page.getByTestId('camp-tab-armory')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('camp-tab-armory').click();
+    await expect(page.getByTestId('camp-armory-blast-powder')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('camp-armory-blast-powder').click();
+
+    // Verify padlock, Achievement card, and embedded BountyCard render with zero spoilers
+    await expect(page.getByTestId('weapon-explainer-evo-selector-blast-powder')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('evo-lock-icon-blast-powder:cluster-charge')).toBeVisible();
+    await expect(page.getByTestId('evo-achievement-blast-powder:cluster-charge')).toBeVisible();
+    await expect(page.getByTestId('evo-bounty-card-blast-powder:supernova-core')).toBeVisible();
+    await expect(page.getByTestId('evo-bounty-card-blast-powder:napalm-payload')).toBeVisible();
+    await expect(page.getByText('Cluster Charge')).toHaveCount(0);
+    await expect(page.getByText('Supernova Core')).toHaveCount(0);
+    await expect(page.getByText('Napalm Payload')).toHaveCount(0);
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'Camp Armory Locked Evolutions (375x667)');
+
+    // Before 2-1: Bounties are unlocked; verify FieldGuide Evolutions Locked tab + Bounty Board jump
+    await page.goto('/dev/adventure?save=before:2-1&intro=false');
+    await expect(page.getByTestId('map-dock-guide')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-dock-guide').click();
+    await expect(page.getByTestId('guide-tab-evolutions')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('guide-tab-evolutions').click();
+    await expect(page.getByTestId('guide-evo-filter-locked')).toBeVisible({ timeout: 5000 });
+    await page.getByTestId('guide-evo-filter-locked').click();
+    await expect(page.getByTestId('evo-bounty-card-blast-powder:supernova-core')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Supernova Core')).toHaveCount(0);
+    await expect(page.getByText('Napalm Payload')).toHaveCount(0);
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'FieldGuide Locked Evolutions (375x667)');
+
+    // Deep-link straight from the locked evolution's BountyCard to the Camp Bounty Board
+    await page.getByTestId('evo-bounty-jump-blast-powder:supernova-core').click();
+    await expect(page.getByTestId('bounty-card-bounty_flint_spark_3')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'Camp Bounty Board Deep-Link from FieldGuide (375x667)');
+  });
 });

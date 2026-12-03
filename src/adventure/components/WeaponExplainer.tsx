@@ -49,6 +49,7 @@ import {
   type WeaponEvolutionVM,
 } from '../ui/evolutionViewModel';
 import { SpotlightTarget } from '@/spotlight';
+import LockedEvolutionCard from './LockedEvolutionCard';
 import { INK } from './ui';
 import WeaponDemoClip from './WeaponDemoClip';
 
@@ -136,7 +137,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   allEvolutionsUnlocked = false,
   liveEvolution,
   onSelectEvolution,
-  onJumpToBounty: _onJumpToBounty,
+  onJumpToBounty,
   onPressSynergyTag,
   highlightBaseMatch = false,
   highlightedEvolutionIds,
@@ -200,29 +201,44 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     ]
   );
 
-  const visibleOptions = useMemo(
+  const unlockedOptions = useMemo(
     () => (evoSummary ? evoSummary.options.filter(o => evoSummary.unlockedSet.has(o.id)) : []),
     [evoSummary]
   );
 
+  const lockedOptions = useMemo(
+    () => (evoSummary ? evoSummary.options.filter(o => !evoSummary.unlockedSet.has(o.id)) : []),
+    [evoSummary]
+  );
+
+  const orderedOptions = useMemo(
+    () => [...unlockedOptions, ...lockedOptions],
+    [unlockedOptions, lockedOptions]
+  );
+
   const visibleHighlightedEvoIds = useMemo(() => {
-    if (!highlightedEvolutionIds || visibleOptions.length === 0) return undefined;
+    if (!highlightedEvolutionIds || unlockedOptions.length === 0) return undefined;
     const next = new Set<string>();
-    for (const opt of visibleOptions) {
+    for (const opt of unlockedOptions) {
       if (highlightedEvolutionIds.has(opt.id)) next.add(opt.id);
     }
     return next.size > 0 ? next : undefined;
-  }, [highlightedEvolutionIds, visibleOptions]);
+  }, [highlightedEvolutionIds, unlockedOptions]);
 
-  const hasEvolutions = visibleOptions.length > 0;
+  const hasEvolutions = orderedOptions.length > 0;
+  const evoSectionTitle =
+    lockedOptions.length > 0
+      ? `EVOLUTIONS (${unlockedOptions.length}/${orderedOptions.length})`
+      : orderedOptions.length === 1
+        ? 'EVOLUTION'
+        : `EVOLUTIONS (${orderedOptions.length})`;
   const showFullSelect = evolutionMode === 'select' && hasEvolutions && (open || showEvolutionsWhenClosed);
   const showLivePanel = evolutionMode === 'live' && Boolean(liveEvolution);
   const showClosedEvoBar =
     evolutionMode !== 'none' &&
     hasEvolutions &&
     !showFullSelect &&
-    !showLivePanel &&
-    Boolean(evoSummary?.equipped);
+    !showLivePanel;
 
   const handleEquipEvolution = (evo: WeaponEvolutionVM) => {
     sfx('confirm');
@@ -427,13 +443,13 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         </View>
       )}
 
-      {/* Closed 1-line Equipped Evolution summary bar (hidden completely until at least 1 evolution is unlocked) */}
-      {showClosedEvoBar && evoSummary && evoSummary.equipped && (() => {
+      {/* Closed 1-line Evolution summary bar (equipped summary or locked unlock teaser) */}
+      {showClosedEvoBar && evoSummary && (() => {
         const equippedEvo = evoSummary.equipped;
         const matchedClosedEvo = visibleHighlightedEvoIds
-          ? visibleOptions.find(o => visibleHighlightedEvoIds.has(o.id))
+          ? unlockedOptions.find(o => visibleHighlightedEvoIds.has(o.id))
           : undefined;
-        const closedBar = (
+        const closedBar = equippedEvo ? (
           <TouchableOpacity
             onPress={() => setOpen(o => !o)}
             activeOpacity={0.85}
@@ -460,14 +476,30 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                 <Text style={st.filterMatchMiniText}>FILTER MATCH</Text>
               </View>
             )}
-            {evolutionMode === 'select' && visibleOptions.length > 1 && (
+            {evolutionMode === 'select' && unlockedOptions.length > 1 ? (
               <Text style={st.closedEvoSwitch}>
-                Switch ({visibleOptions.length})
+                Switch ({unlockedOptions.length})
               </Text>
-            )}
+            ) : lockedOptions.length > 0 ? (
+              <Text style={st.closedEvoSwitch}>
+                {unlockedOptions.length}/{orderedOptions.length}
+              </Text>
+            ) : null}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            onPress={() => setOpen(o => !o)}
+            activeOpacity={0.85}
+            style={[st.closedEvoBar, st.closedEvoBarLocked]}
+            testID={`weapon-explainer-evo-summary-${weapon.id}`}
+          >
+            <Icon name="lorc/padlock" size={13} color="#78716C" noShadow />
+            <Text style={st.closedEvoLockedText} numberOfLines={2}>
+              Evolutions: 0/{orderedOptions.length} unlocked · Tap to view unlock requirements
+            </Text>
           </TouchableOpacity>
         );
-        return evolutionSpotlightId ? (
+        return evolutionSpotlightId && equippedEvo ? (
           <SpotlightTarget id={evolutionSpotlightId} scrollRef={evolutionScrollRef}>
             {closedBar}
           </SpotlightTarget>
@@ -481,9 +513,20 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         <LiveEvolutionCard live={liveEvolution} textScale={textScale} />
       )}
 
-      {/* Interactive Unlocked Evolution Radio Selector (Camp Armory / LevelPreview / SpireBuildModal) */}
+      {/* Interactive 1-of-3 Evolution Selector (unlocked radio options + spoiler-free locked requirements) */}
       {showFullSelect && evoSummary && (() => {
         const renderEvoOption = (opt: WeaponEvolutionVM) => {
+          const isUnlocked = evoSummary.unlockedSet.has(opt.id);
+          if (!isUnlocked) {
+            return (
+              <LockedEvolutionCard
+                key={opt.id}
+                option={opt}
+                saveContext={saveContext}
+                onJumpToBounty={onJumpToBounty}
+              />
+            );
+          }
           const isEquipped = evoSummary.equippedId === opt.id;
           const isHighlighted = Boolean(visibleHighlightedEvoIds?.has(opt.id));
           return (
@@ -502,14 +545,14 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             />
           );
         };
-        const firstOpt = visibleOptions[0];
-        const restOpts = visibleOptions.slice(1);
+        const firstOpt = orderedOptions[0];
+        const restOpts = orderedOptions.slice(1);
         const evoSpotlightHead = (
           <View style={st.evoSpotlightGroup}>
             <View style={st.evoSectionHead}>
               <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
               <Text style={st.evoSectionTitle} numberOfLines={1}>
-                {visibleOptions.length === 1 ? 'EVOLUTION' : `EVOLUTIONS (${visibleOptions.length})`}
+                {evoSectionTitle}
               </Text>
             </View>
             {firstOpt && renderEvoOption(firstOpt)}
@@ -536,29 +579,38 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       {open && (
         <View style={st.more} testID={`weapon-explainer-more-${weapon.id}`}>
           {/* Read-only Evolution preview inside expanded details (Spire offers / FightReplay / History) */}
-          {evolutionMode === 'preview' && evoSummary && visibleOptions.length > 0 && (
+          {evolutionMode === 'preview' && evoSummary && orderedOptions.length > 0 && (
             <View style={st.evoSection} testID={`weapon-explainer-evo-preview-${weapon.id}`}>
               <View style={st.evoSectionHead}>
                 <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
                 <Text style={st.evoSectionTitle} numberOfLines={1}>
-                  {visibleOptions.length === 1 ? 'EVOLUTION' : `EVOLUTIONS (${visibleOptions.length})`}
+                  {evoSectionTitle}
                 </Text>
               </View>
               <View style={st.evoOptionList}>
-                {visibleOptions.map(opt => (
-                  <EvoOptionCard
-                    key={opt.id}
-                    option={opt}
-                    unlocked
-                    equipped={evoSummary.equippedId === opt.id}
-                    highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
-                    activeFilterAttrs={activeFilterAttrs}
-                    interactive={false}
-                    reduced={reducedMotion}
-                    textScale={textScale}
-                    onPressSynergyTag={onPressSynergyTag}
-                  />
-                ))}
+                {orderedOptions.map(opt =>
+                  evoSummary.unlockedSet.has(opt.id) ? (
+                    <EvoOptionCard
+                      key={opt.id}
+                      option={opt}
+                      unlocked
+                      equipped={evoSummary.equippedId === opt.id}
+                      highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
+                      activeFilterAttrs={activeFilterAttrs}
+                      interactive={false}
+                      reduced={reducedMotion}
+                      textScale={textScale}
+                      onPressSynergyTag={onPressSynergyTag}
+                    />
+                  ) : (
+                    <LockedEvolutionCard
+                      key={opt.id}
+                      option={opt}
+                      saveContext={saveContext}
+                      onJumpToBounty={onJumpToBounty}
+                    />
+                  )
+                )}
               </View>
             </View>
           )}

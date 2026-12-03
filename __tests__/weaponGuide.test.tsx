@@ -180,9 +180,13 @@ describe('the explainer card', () => {
     expect(onSelectEvolution).toHaveBeenCalledWith('blast-powder', evoB.id);
     expect(band.auditionEvolution).toHaveBeenCalledWith(evoB.id);
 
-    // Locked 3rd evolution stays completely hidden until unlocked
-    expect(selectView.queryByTestId(`evo-option-${evoC.id}`)).toBeNull();
-    expect(selectView.queryByTestId(`evo-bounty-jump-${evoC.id}`)).toBeNull();
+    // Locked 3rd evolution renders a lock icon + reusable BountyCard requirement without spoiling what the evolution does
+    expect(selectView.getByTestId(`evo-option-${evoC.id}`)).toBeTruthy();
+    expect(selectView.getByTestId(`evo-lock-icon-${evoC.id}`)).toBeTruthy();
+    expect(selectView.getByTestId(`evo-locked-${evoC.id}`)).toBeTruthy();
+    expect(selectView.getByTestId(`evo-bounty-card-${evoC.id}`)).toBeTruthy();
+    expect(selectView.queryByText(evoC.name)).toBeNull();
+    expect(selectView.queryByText(evoC.tagline)).toBeNull();
     selectView.unmount();
 
     // Read-only live inspect mode shows live progress without interactive switcher

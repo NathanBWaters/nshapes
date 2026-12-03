@@ -934,6 +934,11 @@ const AdventureMode: React.FC<Props> = ({
       <FieldGuide
         save={save}
         onReplayWalkthrough={() => startRun(MAIN_LEVELS[0])}
+        onJumpToBounty={
+          save.bountiesUnlocked
+            ? bountyId => setScreen({ kind: 'camp', tab: 'bounties', highlightBountyId: bountyId })
+            : undefined
+        }
         onClose={() => setScreen({ kind: 'map' })}
       />
     );

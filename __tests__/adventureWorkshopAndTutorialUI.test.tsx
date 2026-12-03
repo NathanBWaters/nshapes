@@ -14,6 +14,7 @@ import AdventureMode from '@/adventure/AdventureMode';
 import { createNewSave, equippedCharms, toggleCharm } from '@/adventure/progress';
 import { LEVELS, MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
 import {
+  WEAPON_EVOLUTIONS,
   evolutionConditionText,
   evolutionsForWeapon,
   getWeaponEvolution,
@@ -306,7 +307,7 @@ describe('Level preview loadout', () => {
 });
 
 describe('Field Guide', () => {
-  it('Evolutions Guide (`guide-tab-evolutions`) hides locked evolutions and shows only unlocked / equipped / triggered evolutions', () => {
+  it('Evolutions Guide (`guide-tab-evolutions`) shows unlocked evolutions and spoiler-free locked requirement cards (reusing BountyCard)', () => {
     const [armedEvo, forgedEvo, lockedEvo] = evolutionsForWeapon('blast-powder');
     const save: AdventureSave = {
       ...createNewSave(),
@@ -320,10 +321,10 @@ describe('Field Guide', () => {
     fireEvent.press(view.getByTestId('guide-tab-evolutions'));
     expect(view.getByTestId('guide-evolutions-how')).toBeTruthy();
     expect(view.getByTestId('guide-tab-evolutions')).toHaveTextContent('EVOLUTIONS', { exact: false });
-    expect(view.getByText('2 unlocked')).toBeTruthy();
-    expect(view.queryByTestId('guide-evo-filter-locked')).toBeNull();
+    expect(view.getByText(`2/${WEAPON_EVOLUTIONS.length}`)).toBeTruthy();
+    expect(view.getByTestId('guide-evo-filter-locked')).toBeTruthy();
 
-    // Default view shows equipped + triggered unlocked evolutions and NEVER shows the locked 3rd evolution
+    // Default view shows unlocked evolutions + spoiler-free locked 3rd evolution with lock icon & reused BountyCard
     expect(view.getByTestId('guide-evo-weapon-blast-powder')).toBeTruthy();
     expect(view.getByTestId(`guide-evo-${armedEvo.id}`)).toBeTruthy();
     expect(view.getByText(armedEvo.name)).toBeTruthy();
@@ -331,13 +332,24 @@ describe('Field Guide', () => {
     expect(view.getByTestId(`guide-evo-${forgedEvo.id}`)).toBeTruthy();
     expect(view.getByText(forgedEvo.name)).toBeTruthy();
     expect(view.getByText('TRIGGERED')).toBeTruthy();
-    expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
+    expect(view.getByTestId(`guide-evo-${lockedEvo.id}`)).toBeTruthy();
+    expect(view.getByTestId(`evo-lock-icon-${lockedEvo.id}`)).toBeTruthy();
+    expect(view.getByTestId(`evo-bounty-card-${lockedEvo.id}`)).toBeTruthy();
+    expect(view.queryByText(lockedEvo.name)).toBeNull();
+    expect(view.queryByText(lockedEvo.tagline)).toBeNull();
 
-    // Even searching "Blast Powder" or the locked evo's name NEVER reveals the locked evolution
+    // Searching "Blast Powder" shows the locked evolution requirement card, while searching the locked evo's hidden name does NOT spoil or match it
     fireEvent.changeText(view.getByTestId('guide-evo-search'), 'Blast Powder');
-    expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
+    expect(view.getByTestId(`guide-evo-${lockedEvo.id}`)).toBeTruthy();
     fireEvent.changeText(view.getByTestId('guide-evo-search'), lockedEvo.name);
     expect(view.queryByTestId(`guide-evo-${lockedEvo.id}`)).toBeNull();
+
+    // Locked filter isolates locked requirement cards cleanly
+    fireEvent.changeText(view.getByTestId('guide-evo-search'), 'Blast Powder');
+    fireEvent.press(view.getByTestId('guide-evo-filter-locked'));
+    expect(view.getByTestId(`guide-evo-${lockedEvo.id}`)).toBeTruthy();
+    expect(view.queryByTestId(`guide-evo-${armedEvo.id}`)).toBeNull();
+    expect(view.queryByTestId(`guide-evo-${forgedEvo.id}`)).toBeNull();
 
     // Triggered filter narrows cleanly to discovered evolutions only
     fireEvent.changeText(view.getByTestId('guide-evo-search'), '');

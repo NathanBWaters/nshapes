@@ -328,6 +328,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                           evolutionMode="preview"
                           equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null}
                           unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
+                          saveContext={save ?? undefined}
                           beltSynergyIds={beltSynergyAttrSet(b.weapons, w.id)}
                         />
                       ))}

@@ -808,7 +808,7 @@ describe('Camp', () => {
     expect(view.queryByTestId('fight-replay')).toBeNull();
   });
 
-  it('hides locked evolutions in Camp Armory, filters by unlocked evolutions only, and highlights base or evo filter matches in detail view', () => {
+  it('keeps Synergy filters spoiler-free while showing locked evolution unlock requirements in Camp Armory detail view', () => {
     const baseArmory = ['blast-powder', 'flint-spark', 'prismatic-ray', 'mending-charm', 'magnet', 'war-drum'];
     const lockedSave: AdventureSave = {
       ...createNewSave(),
@@ -823,15 +823,19 @@ describe('Camp', () => {
     fireEvent.press(lockedView.getByTestId('camp-synergy-group-marks'));
     expect(lockedView.queryByTestId('camp-armory-blast-powder')).toBeNull();
 
-    // Filtering by `destruction` matches base blast-powder -> inspecting highlights base weapon box & hides evo section
+    // Filtering by `destruction` matches base blast-powder -> inspecting highlights base weapon box & shows spoiler-free locked requirements
     fireEvent.press(lockedView.getByTestId('camp-synergy-clear'));
     fireEvent.press(lockedView.getByTestId('camp-synergy-group-destruction'));
     expect(lockedView.getByTestId('camp-armory-blast-powder')).toBeTruthy();
     fireEvent.press(lockedView.getByTestId('camp-armory-blast-powder'));
     expect(lockedView.getByTestId('weapon-explainer-base-match-blast-powder')).toBeTruthy();
     expect(lockedView.getByTestId('weapon-base-filter-match-blast-powder')).toBeTruthy();
-    expect(lockedView.queryByTestId('weapon-explainer-evo-selector-blast-powder')).toBeNull();
-    expect(lockedView.queryByTestId('weapon-explainer-evo-summary-blast-powder')).toBeNull();
+    expect(lockedView.getByTestId('weapon-explainer-evo-selector-blast-powder')).toBeTruthy();
+    expect(lockedView.getByTestId('evo-locked-blast-powder:cluster-charge')).toBeTruthy();
+    expect(lockedView.getByTestId('evo-achievement-blast-powder:cluster-charge')).toBeTruthy();
+    expect(lockedView.getByTestId('evo-bounty-card-blast-powder:napalm-payload')).toBeTruthy();
+    expect(lockedView.queryByText('Cluster Charge')).toBeNull();
+    expect(lockedView.queryByText('Napalm Payload')).toBeNull();
     lockedView.unmount();
 
     // 2. With blast-powder:cluster-charge unlocked: filtering by `marks` shows blast-powder and highlights ONLY that unlocked evo
@@ -847,7 +851,8 @@ describe('Camp', () => {
     fireEvent.press(unlockedView.getByTestId('camp-armory-blast-powder'));
     expect(unlockedView.queryByTestId('weapon-explainer-base-match-blast-powder')).toBeNull();
     expect(unlockedView.getByTestId('evo-filter-match-blast-powder:cluster-charge')).toBeTruthy();
-    expect(unlockedView.queryByTestId('evo-option-blast-powder:napalm-payload')).toBeNull();
+    expect(unlockedView.getByTestId('evo-locked-blast-powder:napalm-payload')).toBeTruthy();
+    expect(unlockedView.queryByTestId('evo-filter-match-blast-powder:napalm-payload')).toBeNull();
     unlockedView.unmount();
   });
 

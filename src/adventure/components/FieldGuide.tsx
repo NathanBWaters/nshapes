@@ -2,7 +2,7 @@
  * Field Guide & Per-Weapon Evolution Codex.
  *   Rules:      every mechanic you've met, in campaign order, plus level hazards.
  *   Fighters:   each fighter's two passives and how skill trees work.
- *   Evolutions: all 192 per-weapon timed evolutions (60 Armory weapons × 3),
+ *   Evolutions: all 180 per-weapon timed evolutions (60 Armory weapons × 3),
  *               searchable & filterable by Unlocked / Triggered / Locked.
  *   Critters:   discovered fighters and defeated foes.
  */
@@ -29,13 +29,14 @@ import { LEVELS, PRACTICE_LEVELS, isPathHidden } from '../data/levels';
 import { FIGHTERS } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import { MECHANICS } from '../data/mechanics';
-import { evolutionsForWeapon } from '../data/evolutions';
+import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '../data/evolutions';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { unlockHint, unlockSource } from '../data/rewards';
 import { buildAdaptiveEvolutionMechanic, evolutionsMechanicId } from '../lessons';
 import { equippedEvolutionOf, isMechanicKnown } from '../progress';
 import { buildWeaponEvolutionVM, type WeaponEvolutionVM } from '../ui/evolutionViewModel';
 import CritterGallery, { collectGalleryFoes } from './CritterGallery';
+import LockedEvolutionCard from './LockedEvolutionCard';
 import MechanicIntro from './MechanicIntro';
 import { Silhouette } from './rewards';
 import { INK, TONE } from './ui';
@@ -58,10 +59,12 @@ interface Props {
   onClose: () => void;
   /** Launch 1-1 (First Light) with guided hints to review how Sets work */
   onReplayWalkthrough?: () => void;
+  /** Optional deep-link from a locked evolution's BountyCard straight to the Camp Bounty Board */
+  onJumpToBounty?: (bountyId: string) => void;
 }
 
 type GuideTab = 'mechanics' | 'fighters' | 'evolutions' | 'critters';
-type EvoFilter = 'all' | 'discovered';
+type EvoFilter = 'all' | 'unlocked' | 'discovered' | 'locked';
 
 const TAB_META: Record<GuideTab, { icon: React.ComponentProps<typeof Icon>['name']; title: string }> = {
   mechanics: { icon: 'lorc/open-book', title: 'FIELD GUIDE' },
@@ -76,6 +79,7 @@ interface WeaponEvoGroup {
   ownedWeapon: boolean;
   equippedEvoId: string | null;
   unlockedCount: number;
+  totalCount: number;
   items: {
     vm: WeaponEvolutionVM;
     unlocked: boolean;
@@ -84,7 +88,7 @@ interface WeaponEvoGroup {
   }[];
 }
 
-const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => {
+const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJumpToBounty }) => {
   const insets = useSafeAreaInsets();
   const colorblind = useColorblind();
   const [tab, setTab] = useState<GuideTab>('mechanics');
@@ -141,7 +145,9 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
     entries.push(e.m.id === evoId ? { ...e, m: buildAdaptiveEvolutionMechanic(save), known: e.known || evoKnown } : e);
   }
   const known = entries.filter(e => e.known).length;
+  const totalEvoCount = WEAPON_EVOLUTIONS.length;
   const unlockedEvoCount = unlockedEvoSet.size;
+  const lockedEvoCount = Math.max(0, totalEvoCount - unlockedEvoCount);
   const discoveredEvoCount = discoveredEvoSet.size;
   const galleryFoes = collectGalleryFoes(save);
   const discoveredCritters = save.unlockedFighters.length + galleryFoes.filter(f => f.defeated).length;
@@ -157,22 +163,38 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const w = armoryBaseWeapon(weaponId);
       if (!w) continue;
-      const unlockedDefs = evolutionsForWeapon(weaponId).filter(d => unlockedEvoSet.has(d.id));
-      if (unlockedDefs.length === 0) continue;
+      const allDefs = evolutionsForWeapon(weaponId);
+      if (allDefs.length === 0) continue;
       const equippedId = equippedEvolutionOf(save, weaponId);
-      const unlockedInWeapon = unlockedDefs.length;
-      const items = unlockedDefs
+      const unlockedInWeapon = allDefs.filter(d => unlockedEvoSet.has(d.id)).length;
+      const orderedDefs = [
+        ...allDefs.filter(d => unlockedEvoSet.has(d.id)),
+        ...allDefs.filter(d => !unlockedEvoSet.has(d.id)),
+      ];
+      const items = orderedDefs
         .map(d => {
-          const discovered = discoveredEvoSet.has(d.id);
+          const unlocked = unlockedEvoSet.has(d.id);
+          const discovered = unlocked && discoveredEvoSet.has(d.id);
           const vm = buildWeaponEvolutionVM(d, { colorblind, save, labTier });
-          return { vm, unlocked: true, discovered, equipped: equippedId === d.id };
+          return { vm, unlocked, discovered, equipped: unlocked && equippedId === d.id };
         })
         .filter(item => {
+          if (evoFilter === 'unlocked' && !item.unlocked) return false;
+          if (evoFilter === 'locked' && item.unlocked) return false;
           if (evoFilter === 'discovered' && !item.discovered) return false;
           if (q.length > 0) {
-            const synLabels = item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ');
-            const hay = `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${synLabels}`.toLowerCase();
-            if (!hay.includes(q)) return false;
+            if (item.unlocked) {
+              const synLabels = item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ');
+              const hay = `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${synLabels}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            } else {
+              // Locked evolutions match ONLY non-spoiler requirement metadata (never name/trigger/effect/synergy)
+              const reqWeaponName = item.vm.unlockBounty?.requiresWeapon
+                ? armoryBaseWeapon(item.vm.unlockBounty.requiresWeapon)?.name ?? ''
+                : '';
+              const hay = `${w.name} locked ${item.vm.unlockBounty?.name ?? ''} ${item.vm.unlockBounty?.description ?? ''} ${reqWeaponName} ${item.vm.unlockHintText ?? ''}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
           }
           return true;
         });
@@ -183,13 +205,14 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
         ownedWeapon: ownedWeaponSet.has(weaponId),
         equippedEvoId: equippedId,
         unlockedCount: unlockedInWeapon,
+        totalCount: allDefs.length,
         items,
       });
     }
     // Owned weapons with unlocked evolutions rise to the top for instant relevance
     return out.sort((a, b) => {
-      if (a.unlockedCount !== b.unlockedCount) return b.unlockedCount - a.unlockedCount;
       if (a.ownedWeapon !== b.ownedWeapon) return a.ownedWeapon ? -1 : 1;
+      if (a.unlockedCount !== b.unlockedCount) return b.unlockedCount - a.unlockedCount;
       return a.weaponName.localeCompare(b.weaponName);
     });
   }, [evoQuery, evoFilter, save, unlockedEvoSet, discoveredEvoSet, ownedWeaponSet, colorblind, labTier]);
@@ -210,7 +233,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               ? `${save.unlockedFighters.length}/${FIGHTERS.length}`
               : tab === 'critters'
                 ? `${discoveredCritters}/${totalCritters}`
-                : `${unlockedEvoCount} unlocked`}
+                : `${unlockedEvoCount}/${totalEvoCount}`}
         </Text>
       </View>
 
@@ -394,10 +417,10 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
               <View style={st.howCard} testID="guide-evolutions-how">
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Icon name="lorc/crystal-shine" size={20} color={TONE.combo} />
-                  <Text style={st.howTitle}>Unlocked Evolutions ({unlockedEvoCount})</Text>
+                  <Text style={st.howTitle}>Weapon Evolutions ({unlockedEvoCount}/{totalEvoCount})</Text>
                 </View>
                 <Text style={st.howBody}>
-                  1. Unlock Weapon Evolutions through Weapon Bounties ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
+                  1. Unlock Weapon Evolutions through Weapon Bounties &amp; milestones ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
                   2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
                   3. Hit that weapon’s in-fight trigger to unleash its rule-bending power — either for a timed window or as a high-focus 1-Shot finisher — re-triggerable after a short cooldown!
                 </Text>
@@ -410,7 +433,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                     testID="guide-evo-search"
                     value={evoQuery}
                     onChangeText={setEvoQuery}
-                    placeholder="Search weapon, evolution, or trigger..."
+                    placeholder="Search weapon, evolution, or bounty..."
                     placeholderTextColor="rgba(56,56,56,0.5)"
                     style={st.searchInput}
                     accessibilityLabel="Search Evolutions"
@@ -424,8 +447,10 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                 <View style={st.filterRow}>
                   {(
                     [
-                      { id: 'all', label: `Unlocked (${unlockedEvoCount})` },
+                      { id: 'all', label: `All (${totalEvoCount})` },
+                      { id: 'unlocked', label: `Unlocked (${unlockedEvoCount})` },
                       { id: 'discovered', label: `Triggered (${discoveredEvoCount})` },
+                      { id: 'locked', label: `Locked (${lockedEvoCount})` },
                     ] as const
                   ).map(f => (
                     <TouchableOpacity
@@ -455,79 +480,89 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough }) => 
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.weaponGroupName} numberOfLines={1}>{group.weaponName}</Text>
                     <Text style={st.weaponGroupSub}>
-                      {group.ownedWeapon ? 'In Armory' : 'Armory weapon'} · {group.unlockedCount} unlocked
+                      {group.ownedWeapon ? 'In Armory' : 'Armory weapon'} · {group.unlockedCount}/{group.totalCount} unlocked
                     </Text>
                   </View>
                   <View style={st.pipsRow}>
-                    {Array.from({ length: group.unlockedCount }, (_, idx) => (
+                    {Array.from({ length: group.totalCount }, (_, idx) => (
                       <View
                         key={idx}
-                        style={[st.evoPip, st.evoPipOn]}
+                        style={[st.evoPip, idx < group.unlockedCount && st.evoPipOn]}
                       />
                     ))}
                   </View>
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  {group.items.map(({ vm, discovered, equipped }) => (
-                    <View
-                      key={vm.id}
-                      testID={`guide-evo-${vm.id}`}
-                      style={[
-                        st.evoItemRow,
-                        equipped && st.evoItemEquipped,
-                      ]}
-                    >
-                      <View style={[st.evoMiniIcon, { backgroundColor: '#F3E8FF', borderColor: INK }]}>
-                        <Icon
-                          name={vm.icon}
-                          size={15}
-                          color={INK}
-                          noShadow
-                        />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                        <View style={st.evoItemTop}>
-                          <Text style={st.evoItemName} numberOfLines={1}>{vm.name}</Text>
-                          <View style={st.evoItemBadges}>
-                            {vm.oneShot && (
-                              <View style={st.evoOneShotPill}>
-                                <Text style={st.evoOneShotText}>1-SHOT</Text>
-                              </View>
-                            )}
-                            <Text style={st.evoItemTag}>
-                              {equipped
-                                ? 'EQUIPPED'
-                                : discovered
-                                  ? 'TRIGGERED'
-                                  : 'UNLOCKED'}
-                            </Text>
-                          </View>
+                  {group.items.map(({ vm, unlocked, discovered, equipped }) =>
+                    unlocked ? (
+                      <View
+                        key={vm.id}
+                        testID={`guide-evo-${vm.id}`}
+                        style={[
+                          st.evoItemRow,
+                          equipped && st.evoItemEquipped,
+                        ]}
+                      >
+                        <View style={[st.evoMiniIcon, { backgroundColor: '#F3E8FF', borderColor: INK }]}>
+                          <Icon
+                            name={vm.icon}
+                            size={15}
+                            color={INK}
+                            noShadow
+                          />
                         </View>
-                        <Text style={st.evoItemCond}>
-                          Trigger: {vm.conditionFull} · {vm.oneShot ? '1-Shot finisher' : `${vm.durationSec}s`}
-                        </Text>
-                        <Text style={st.evoItemDesc}>{vm.effectText}</Text>
-                        {vm.synergyEdges.length > 0 && (
-                          <View style={st.evoSynRow}>
-                            {vm.synergyEdges.map(edge => (
-                              <View
-                                key={`${edge.edgeRole}-${edge.id}`}
-                                style={[
-                                  st.evoSynPill,
-                                  { backgroundColor: edge.paleBg, borderColor: edge.edgeRole === 'anti' ? '#D97706' : edge.color },
-                                  edge.edgeRole === 'anti' && st.evoSynPillAnti,
-                                ]}
-                              >
-                                <Icon name={edge.icon} size={9} color={edge.color} noShadow />
-                                <Text style={st.evoSynText}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
-                              </View>
-                            ))}
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                          <View style={st.evoItemTop}>
+                            <Text style={st.evoItemName} numberOfLines={1}>{vm.name}</Text>
+                            <View style={st.evoItemBadges}>
+                              {vm.oneShot && (
+                                <View style={st.evoOneShotPill}>
+                                  <Text style={st.evoOneShotText}>1-SHOT</Text>
+                                </View>
+                              )}
+                              <Text style={st.evoItemTag}>
+                                {equipped
+                                  ? 'EQUIPPED'
+                                  : discovered
+                                    ? 'TRIGGERED'
+                                    : 'UNLOCKED'}
+                              </Text>
+                            </View>
                           </View>
-                        )}
+                          <Text style={st.evoItemCond}>
+                            Trigger: {vm.conditionFull} · {vm.oneShot ? '1-Shot finisher' : `${vm.durationSec}s`}
+                          </Text>
+                          <Text style={st.evoItemDesc}>{vm.effectText}</Text>
+                          {vm.synergyEdges.length > 0 && (
+                            <View style={st.evoSynRow}>
+                              {vm.synergyEdges.map(edge => (
+                                <View
+                                  key={`${edge.edgeRole}-${edge.id}`}
+                                  style={[
+                                    st.evoSynPill,
+                                    { backgroundColor: edge.paleBg, borderColor: edge.edgeRole === 'anti' ? '#D97706' : edge.color },
+                                    edge.edgeRole === 'anti' && st.evoSynPillAnti,
+                                  ]}
+                                >
+                                  <Icon name={edge.icon} size={9} color={edge.color} noShadow />
+                                  <Text style={st.evoSynText}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          )}
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    ) : (
+                      <LockedEvolutionCard
+                        key={vm.id}
+                        option={vm}
+                        saveContext={save}
+                        onJumpToBounty={save.bountiesUnlocked ? onJumpToBounty : undefined}
+                        testID={`guide-evo-${vm.id}`}
+                      />
+                    )
+                  )}
                 </View>
               </View>
             );

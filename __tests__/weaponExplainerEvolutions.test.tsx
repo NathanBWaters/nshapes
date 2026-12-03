@@ -17,8 +17,10 @@ import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { bountyForEvolution } from '@/adventure/data/bounties';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { weaponSynergyAttrs } from '@/adventure/data/synergy';
+import { createNewSave } from '@/adventure/progress';
 import { buildEvolutionLiveState } from '@/adventure/ui/evolutionViewModel';
 import type { WeaponEvolutionRuntime } from '@/adventure/types';
 import { COLORS } from '@/utils/colors';
@@ -89,16 +91,28 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     mockAuditionEvolution.mockClear();
   });
 
-  it('hides locked evolutions until unlocked (0 -> hidden, 1 -> single, 2 -> radio equip, allEvolutionsUnlocked -> all 3)', () => {
+  it('shows spoiler-free lock + BountyCard / Achievement requirements for locked evolutions and radio equip for unlocked ones', () => {
     const weapon = getArmoryWeapon('flint-spark')!;
     const [evoA, evoB, evoC] = evolutionsForWeapon('flint-spark');
     expect(evoA).toBeDefined();
     expect(evoB).toBeDefined();
     expect(evoC).toBeDefined();
+    const bountyA = bountyForEvolution(evoA.id)!;
+    const bountyC = bountyForEvolution(evoC.id)!;
+    expect(bountyA).toBeDefined();
+    expect(bountyC).toBeDefined();
 
     const onSelectEvolution = jest.fn();
+    const onJumpToBounty = jest.fn();
+    const saveWithProgress = {
+      ...createNewSave(),
+      armory: ['flint-spark', 'blast-powder'],
+      charms: ['flint-spark'],
+      bountiesUnlocked: true,
+      bountyProgress: { [bountyA.id]: 1 },
+    };
 
-    // 0 unlocked evolutions: hides closed bar, selector, and preview completely
+    // 0 unlocked evolutions (select mode): shows EVOLUTIONS (0/3) with lock icon + reused BountyCard, NEVER spoiling what evos do
     const zeroView = render(
       <WeaponExplainer
         weapon={weapon}
@@ -106,16 +120,51 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
         showEvolutionsWhenClosed
         defaultOpen
         unlockedEvolutionIds={[]}
+        saveContext={saveWithProgress}
+        onSelectEvolution={onSelectEvolution}
+        onJumpToBounty={onJumpToBounty}
+      />
+    );
+    expect(zeroView.getByTestId('weapon-explainer-evo-selector-flint-spark')).toBeTruthy();
+    expect(zeroView.getByText('EVOLUTIONS (0/3)')).toBeTruthy();
+    expect(zeroView.getByTestId(`evo-lock-icon-${evoA.id}`)).toBeTruthy();
+    expect(zeroView.getByTestId(`evo-locked-${evoA.id}`)).toBeTruthy();
+    expect(zeroView.getByTestId(`evo-bounty-card-${evoA.id}`)).toBeTruthy();
+    expect(zeroView.getByText(bountyA.name)).toBeTruthy();
+    expect(zeroView.getByText(bountyA.description)).toBeTruthy();
+    const zeroText = collectAllText(zeroView.toJSON()).join(' ');
+    expect(zeroText).not.toContain(evoA.name);
+    expect(zeroText).not.toContain(evoA.tagline);
+    expect(zeroText).not.toContain(evoC.name);
+    expect(zeroText).not.toContain(evoC.tagline);
+    fireEvent.press(zeroView.getByTestId(`evo-bounty-jump-${evoA.id}`));
+    expect(onJumpToBounty).toHaveBeenCalledWith(bountyA.id);
+    zeroView.unmount();
+
+    // 0 unlocked evolutions on Blast Powder: slot 0 shows Achievement milestone (1-10 ★), slots 1-2 show BountyCards, zero spoilers
+    const blastWeapon = getArmoryWeapon('blast-powder')!;
+    const [bpStarter, bpNapalm] = evolutionsForWeapon('blast-powder');
+    const bpView = render(
+      <WeaponExplainer
+        weapon={blastWeapon}
+        evolutionMode="select"
+        showEvolutionsWhenClosed
+        unlockedEvolutionIds={[]}
+        saveContext={saveWithProgress}
         onSelectEvolution={onSelectEvolution}
       />
     );
-    expect(zeroView.queryByTestId('weapon-explainer-evo-summary-flint-spark')).toBeNull();
-    expect(zeroView.queryByTestId('weapon-explainer-evo-selector-flint-spark')).toBeNull();
-    expect(zeroView.queryByTestId('weapon-explainer-evo-preview-flint-spark')).toBeNull();
-    expect(zeroView.queryByText(/0\/3|View 3|LOCKED/i)).toBeNull();
-    zeroView.unmount();
+    expect(bpView.getByTestId(`evo-achievement-${bpStarter.id}`)).toBeTruthy();
+    expect(bpView.getByText(/1-10 Shell Shock/)).toBeTruthy();
+    expect(bpView.getByTestId(`evo-bounty-card-${bpNapalm.id}`)).toBeTruthy();
+    const bpText = collectAllText(bpView.toJSON()).join(' ');
+    expect(bpText).not.toContain(bpStarter.name);
+    expect(bpText).not.toContain(bpStarter.tagline);
+    expect(bpText).not.toContain(bpNapalm.name);
+    expect(bpText).not.toContain(bpNapalm.tagline);
+    bpView.unmount();
 
-    // 0 unlocked in preview mode: completely hidden too
+    // 0 unlocked in preview mode: shows locked summary bar when collapsed & locked requirement cards when expanded
     const zeroPreview = render(
       <WeaponExplainer
         weapon={weapon}
@@ -124,11 +173,12 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
         unlockedEvolutionIds={[]}
       />
     );
-    expect(zeroPreview.queryByTestId('weapon-explainer-evo-summary-flint-spark')).toBeNull();
-    expect(zeroPreview.queryByTestId('weapon-explainer-evo-preview-flint-spark')).toBeNull();
+    expect(zeroPreview.getByTestId('weapon-explainer-evo-summary-flint-spark')).toBeTruthy();
+    expect(zeroPreview.getByTestId('weapon-explainer-evo-preview-flint-spark')).toBeTruthy();
+    expect(zeroPreview.getByTestId(`evo-bounty-card-${evoA.id}`)).toBeTruthy();
     zeroPreview.unmount();
 
-    // 1 unlocked evolution: shows only that 1 card (header "EVOLUTION", no "/3", no Switch in collapsed bar)
+    // 1 unlocked evolution collapsed: shows equipped summary bar + 1/3 progress indicator (no Switch until 2+ unlocked)
     const oneCollapsed = render(
       <WeaponExplainer
         weapon={weapon}
@@ -140,10 +190,11 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     );
     expect(oneCollapsed.getByTestId('weapon-explainer-evo-summary-flint-spark')).toBeTruthy();
     expect(oneCollapsed.queryByText(/Switch/i)).toBeNull();
-    expect(oneCollapsed.queryByText(/\/3/)).toBeNull();
+    expect(oneCollapsed.getByText('1/3')).toBeTruthy();
     oneCollapsed.unmount();
 
-    // 2 unlocked evolutions: shows ONLY those 2, never leaks locked 3rd evo or "/3"
+    // 2 unlocked evolutions: shows EVOLUTIONS (2/3) — unlocked A & B selectable, locked C shows padlock + BountyCard + jump without spoiling C
+    onJumpToBounty.mockClear();
     const view = render(
       <WeaponExplainer
         weapon={weapon}
@@ -151,21 +202,27 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
         showEvolutionsWhenClosed
         equippedEvolutionId={evoA.id}
         unlockedEvolutionIds={[evoA.id, evoB.id]}
+        saveContext={saveWithProgress}
         onSelectEvolution={onSelectEvolution}
+        onJumpToBounty={onJumpToBounty}
       />
     );
 
     expect(view.getByTestId('weapon-explainer-evo-selector-flint-spark')).toBeTruthy();
-    expect(view.getByText('EVOLUTIONS (2)')).toBeTruthy();
-    expect(view.queryByText(/1 OF 3|\/3|LOCKED/i)).toBeNull();
+    expect(view.getByText('EVOLUTIONS (2/3)')).toBeTruthy();
 
-    // Evo A is equipped (ACTIVE + checked), Evo B is unlocked (EQUIP), locked Evo C is completely hidden
+    // Evo A is equipped (ACTIVE + checked), Evo B is unlocked (EQUIP), Evo C is locked with BountyCard + jump
     expect(view.getByTestId(`evo-active-${evoA.id}`)).toBeTruthy();
     expect(view.getByTestId(`evo-option-${evoA.id}`).props.accessibilityState?.checked).toBe(true);
     expect(view.getByTestId(`evo-option-${evoB.id}`).props.accessibilityState?.checked).toBe(false);
     expect(view.queryByTestId(`evo-active-${evoB.id}`)).toBeNull();
-    expect(view.queryByTestId(`evo-option-${evoC.id}`)).toBeNull();
-    expect(view.queryByTestId(`evo-bounty-jump-${evoC.id}`)).toBeNull();
+    expect(view.getByTestId(`evo-option-${evoC.id}`)).toBeTruthy();
+    expect(view.getByTestId(`evo-locked-${evoC.id}`)).toBeTruthy();
+    expect(view.getByTestId(`evo-bounty-card-${evoC.id}`)).toBeTruthy();
+    expect(view.getByText(bountyC.description)).toBeTruthy();
+
+    fireEvent.press(view.getByTestId(`evo-bounty-jump-${evoC.id}`));
+    expect(onJumpToBounty).toHaveBeenCalledWith(bountyC.id);
 
     // 1-tap equip on Evo B triggers callback + motif audition
     fireEvent.press(view.getByTestId(`evo-option-${evoB.id}`));
@@ -173,13 +230,15 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     expect(onSelectEvolution).toHaveBeenCalledWith('flint-spark', evoB.id);
     expect(mockAuditionEvolution).toHaveBeenCalledWith(evoB.id);
 
-    // Zero legacy Power / Catalyst copy anywhere
+    // Locked Evo C's name & effect tagline are never leaked; zero legacy Power / Catalyst copy
     const copy = collectAllText(view.toJSON()).join(' ');
+    expect(copy).not.toContain(evoC.name);
+    expect(copy).not.toContain(evoC.tagline);
     expect(copy).not.toMatch(/\bCatalyst\b/i);
     expect(copy).not.toMatch(/Power scaling|Weapon Power/i);
     view.unmount();
 
-    // Starfall Summit (`allEvolutionsUnlocked={true}`) shows all 3 evolutions seamlessly
+    // Starfall Summit (`allEvolutionsUnlocked={true}`) shows all 3 unlocked evolutions seamlessly
     const summitView = render(
       <WeaponExplainer
         weapon={weapon}
@@ -194,6 +253,7 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     expect(summitView.getByTestId(`evo-option-${evoA.id}`)).toBeTruthy();
     expect(summitView.getByTestId(`evo-option-${evoB.id}`)).toBeTruthy();
     expect(summitView.getByTestId(`evo-option-${evoC.id}`)).toBeTruthy();
+    expect(summitView.queryByTestId(`evo-locked-${evoC.id}`)).toBeNull();
     summitView.unmount();
   });
 
@@ -241,10 +301,11 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     const evoMarksChip = evoView.getByTestId(`evo-synergy-chip-${evoCluster.id}-marks`);
     expect(StyleSheet.flatten(evoMarksChip.props.style).borderColor).toBe(COLORS.tealSurface);
     expect(evoMarksChip.props.accessibilityLabel).toMatch(/matches filter/);
-    // Locked Napalm & 3rd evo never render even if present in highlightedEvolutionIds
-    expect(evoView.queryByTestId(`evo-option-${evoNapalm.id}`)).toBeNull();
+    // Locked Napalm & 3rd evo render as spoiler-free locked requirement cards without filter-match highlights or synergy chips
+    expect(evoView.getByTestId(`evo-locked-${evoNapalm.id}`)).toBeTruthy();
     expect(evoView.queryByTestId(`evo-filter-match-${evoNapalm.id}`)).toBeNull();
-    expect(evoView.queryByTestId(`evo-option-${evoThird.id}`)).toBeNull();
+    expect(evoView.getByTestId(`evo-locked-${evoThird.id}`)).toBeTruthy();
+    expect(evoView.queryByTestId(`evo-filter-match-${evoThird.id}`)).toBeNull();
     evoView.unmount();
 
     // 3. Collapsed summary bar also highlights when an unlocked evolution matches
