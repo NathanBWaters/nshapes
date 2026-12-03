@@ -1,5 +1,5 @@
 /**
- * [GP-16] Golden Mole - Tier 1 World 1 Flair Enemy (Level 1-8)
+ * Golden Mole - Tier 1 World 1 Flair Enemy (Level 1-8)
  *
  * Playful 1-rule flair reinforcing 1-8's Coin Drops reveal: gleams over 1 random
  * board card as a Gold card that tosses +2¢ when matched.

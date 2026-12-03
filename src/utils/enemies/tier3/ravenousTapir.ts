@@ -1,7 +1,7 @@
 /**
  * Ravenous Tapir - Tier 3 Enemy
  *
- * [GP-16]: Rewrote legacy Classic "Beat target" defeat condition into a native Adventure challenge.
+ * Rewrote legacy Classic "Beat target" defeat condition into a native Adventure challenge.
  * Effects: +1 card removed per match, removes 1 card every 15s (card economy pressure)
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

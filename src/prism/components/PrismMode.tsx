@@ -57,7 +57,7 @@ import PrismResults from './PrismResults';
 import PrismSetup from './PrismSetup';
 import PrismShop from './PrismShop';
 import PrismTutorial from './PrismTutorial';
-import { PRISM_COLORS, playPrismSfx } from './prismTheme';
+import { PRISM_THEME, playPrismSfx } from './prismTheme';
 
 export interface PrismModeProps {
   onExit: () => void;
@@ -486,7 +486,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
     <View style={styles.root}>
       {storageWarning && (
         <View style={styles.floatingWarning}>
-          <Icon name="lorc/laser-warning" size={16} color={PRISM_COLORS.gold} />
+          <Icon name="lorc/laser-warning" size={16} color={PRISM_THEME.gold} />
           <Text style={styles.floatingWarningText}>
             Storage unavailable ({storageWarning}). Progress may not persist on reload.
           </Text>
@@ -580,7 +580,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
           >
             <View style={styles.pauseHeader}>
               <View style={styles.pauseTitleRow}>
-                <Icon name="lorc/crystal-shine" size={isCompactPauseHeight ? 18 : 20} color={PRISM_COLORS.gold} />
+                <Icon name="lorc/crystal-shine" size={isCompactPauseHeight ? 18 : 20} color={PRISM_THEME.gold} />
                 <Text style={[styles.pauseTitle, isCompactPauseHeight && styles.pauseTitleCompact]}>
                   PAUSED
                 </Text>
@@ -616,7 +616,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
                     musicOn && styles.toggleRowOn,
                   ]}
                 >
-                  <Icon name="delapouite/harp" size={16} color={musicOn ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Icon name="delapouite/harp" size={16} color={musicOn ? PRISM_THEME.gold : PRISM_THEME.textMuted} />
                   <Text style={styles.toggleLabel} numberOfLines={1}>Music</Text>
                   <Text style={[styles.toggleState, musicOn && styles.toggleStateOn]}>
                     {musicOn ? 'ON' : 'OFF'}
@@ -633,7 +633,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
                     sfxOn && styles.toggleRowOn,
                   ]}
                 >
-                  <Icon name="delapouite/sound-on" size={16} color={sfxOn ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Icon name="delapouite/sound-on" size={16} color={sfxOn ? PRISM_THEME.gold : PRISM_THEME.textMuted} />
                   <Text style={styles.toggleLabel} numberOfLines={1}>Sound FX</Text>
                   <Text style={[styles.toggleState, sfxOn && styles.toggleStateOn]}>
                     {sfxOn ? 'ON' : 'OFF'}
@@ -650,7 +650,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
                     colorblind && styles.toggleRowOn,
                   ]}
                 >
-                  <Icon name="lorc/third-eye" size={16} color={colorblind ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Icon name="lorc/third-eye" size={16} color={colorblind ? PRISM_THEME.gold : PRISM_THEME.textMuted} />
                   <Text style={styles.toggleLabel} numberOfLines={1}>Colorblind</Text>
                   <Text style={[styles.toggleState, colorblind && styles.toggleStateOn]}>
                     {colorblind ? 'ON' : 'OFF'}
@@ -667,7 +667,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
                     blueprintAssist && styles.toggleRowOn,
                   ]}
                 >
-                  <Icon name="lorc/light-bulb" size={16} color={blueprintAssist ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} />
+                  <Icon name="lorc/light-bulb" size={16} color={blueprintAssist ? PRISM_THEME.gold : PRISM_THEME.textMuted} />
                   <Text style={styles.toggleLabel} numberOfLines={1}>Blueprint Aid</Text>
                   <Text style={[styles.toggleState, blueprintAssist && styles.toggleStateOn]}>
                     {blueprintAssist ? 'ON' : 'OFF'}
@@ -780,7 +780,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
   },
   floatingWarning: {
     flexDirection: 'row',
@@ -790,24 +790,24 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: 'rgba(242, 201, 76, 0.16)',
     borderBottomWidth: 1,
-    borderBottomColor: PRISM_COLORS.gold,
+    borderBottomColor: PRISM_THEME.gold,
   },
   floatingWarningText: {
     flex: 1,
     fontSize: 12,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   floatingWarningClose: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
   },
   floatingWarningCloseText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   pauseBackdrop: {
     flex: 1,
@@ -819,10 +819,10 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     maxHeight: '92%',
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 18,
     borderWidth: 2,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     padding: 18,
     gap: 14,
     overflow: 'hidden',
@@ -858,14 +858,14 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '900',
     letterSpacing: 1.4,
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   pauseTitleCompact: {
     fontSize: 17,
   },
   pauseMeta: {
     fontSize: 12,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     textAlign: 'center',
   },
   togglesGrid: {
@@ -885,8 +885,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltBg,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltBg,
   },
   toggleRowCompact: {
     minHeight: 40,
@@ -897,22 +897,22 @@ const styles = StyleSheet.create({
     width: '48.8%',
   },
   toggleRowOn: {
-    borderColor: PRISM_COLORS.goldDark,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    borderColor: PRISM_THEME.goldDark,
+    backgroundColor: PRISM_THEME.feltElevated,
   },
   toggleLabel: {
     flex: 1,
     fontSize: 13,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   toggleState: {
     fontSize: 12,
     fontWeight: '900',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   toggleStateOn: {
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   pauseBtnStack: {
     gap: 8,
@@ -935,7 +935,7 @@ const styles = StyleSheet.create({
   pausePrimaryBtn: {
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderWidth: 2,
     borderColor: '#FFF3C4',
     alignItems: 'center',
@@ -948,35 +948,35 @@ const styles = StyleSheet.create({
   pausePrimaryText: {
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_COLORS.feltBg,
+    color: PRISM_THEME.feltBg,
   },
   pauseSecondaryBtn: {
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pauseSecondaryText: {
     fontSize: 14,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   pauseSubtleBtn: {
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltBg,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pauseSubtleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   confirmRow: {
     flexDirection: 'row',
@@ -987,8 +987,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltBg,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -996,7 +996,7 @@ const styles = StyleSheet.create({
     flex: 1.5,
     minHeight: 44,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.danger,
+    backgroundColor: PRISM_THEME.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },

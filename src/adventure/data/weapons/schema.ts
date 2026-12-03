@@ -6,15 +6,13 @@
  * spreadsheets, in-fight live tuning, explainers, and tests read one truth.
  */
 import type { IconName } from '@/components/Icon';
-import type { WeaponVoice } from '@/audio/voices';
+import type { WeaponVoice } from '@/audio/types';
+import type { LevelBreakpoints, StatUnit } from '../../types';
 import type { GrowthDef } from '../weaponGrowth';
 import type { WeaponGuide } from '../weaponGuide';
 import type { WeaponRole } from '../weaponRoles';
 
-export type StatUnit = '%' | 's' | 'count' | 'dmg' | '×';
-
-/** Explicit 5-element tuple of weapon values at Levels 1, 2, 3, 4, and 5. */
-export type LevelBreakpoints = readonly [number, number, number, number, number];
+export type { LevelBreakpoints, StatUnit };
 
 /**
  * Previously file-local magic cadence constants consolidated into one table
@@ -37,10 +35,6 @@ export const WEAPON_CADENCE = {
   SEEKER_DAMAGE_PER_HINT: 3,
   /** Life Link: every Nth Set at full hearts unleashes a Life Pulse */
   LIFE_LINK_PULSE_EVERY: 4,
-  /** @deprecated Legacy Field Stone overflow threshold (retained for catalog compatibility) */
-  FIELD_OVERFLOW_BOARD: 18,
-  /** @deprecated Legacy Field Stone overflow cadence (retained for catalog compatibility) */
-  FIELD_OVERFLOW_EVERY: 5,
 } as const;
 
 /** Plain-English `[Parameter]` binding per Sakurai Ep. #068. */

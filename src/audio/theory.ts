@@ -7,7 +7,10 @@
  * with the music, whatever state the fight is in.
  */
 
-export type ModeName = 'lydian' | 'ionian' | 'mixolydian' | 'dorian' | 'aeolian';
+import { fnv1a32 } from '@/utils/prng';
+import type { ModeName } from './types';
+
+export type { ModeName };
 
 /** Semitones of each scale degree above the tonic */
 export const MODES: Record<ModeName, number[]> = {
@@ -99,11 +102,4 @@ export const nextGridTime = (earliest: number, origin: number, gridDur: number):
 };
 
 /** A small, stable hash of a string (FNV-1a): the same weapon always gets the same voice. */
-export const hashOf = (text: string): number => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-};
+export const hashOf = fnv1a32;

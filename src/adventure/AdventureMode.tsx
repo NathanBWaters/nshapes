@@ -4,7 +4,7 @@
  * Field Guide, and the 5-5 Hydra ending ceremony. Owns the save and the battle
  * history and persists every change.
  *
- * [TP-17] Uses a single discriminated-union `ActiveOverlay` state machine +
+ * Uses a single discriminated-union `ActiveOverlay` state machine +
  * monotonic `navEpochRef` so overlapping modals and stale `starsLandedMs` timer
  * races are impossible by construction.
  */
@@ -14,7 +14,8 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useScreenTransition, type ScreenDirection } from '@/components/ScreenTransition';
 import Icon from '@/components/Icon';
-import { FightEffectsStorage, SettingsSheet } from '@/components/SettingsSheet';
+import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
+import { SettingsSheet } from '@/components/SettingsSheet';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
@@ -124,7 +125,7 @@ interface Teaching {
 }
 
 /**
- * [TP-17] Single discriminated-union overlay mutex: concurrent overlapping
+ * Single discriminated-union overlay mutex: concurrent overlapping
  * modals (preview + lesson + unlocks + rescue + ending) are impossible by construction.
  */
 type ActiveOverlay =
@@ -226,7 +227,7 @@ const AdventureMode: React.FC<Props> = ({
   const isShortLandscape = winH > 0 && winH < 500;
   const reducedMotion = useReducedMotion();
 
-  // [TP-17] Single overlay state machine + monotonic navEpochRef guarding all delayed callbacks
+  // Single overlay state machine + monotonic navEpochRef guarding all delayed callbacks
   const [overlay, setOverlay] = useState<ActiveOverlay>(() =>
     devRescueKeyId ? { kind: 'rescue', keyId: devRescueKeyId } : { kind: 'none' }
   );
@@ -338,39 +339,26 @@ const AdventureMode: React.FC<Props> = ({
     if (typeof MusicStorage?.hasValue === 'function' && MusicStorage.hasValue()) {
       return MusicStorage.get();
     }
-    const stored = typeof MusicStorage?.get === 'function' ? MusicStorage.get() : true;
-    return save.musicOn && stored;
+    return typeof MusicStorage?.get === 'function' ? MusicStorage.get() : save.musicOn;
   });
   const [sfxPref, setSfxPref] = useState<boolean>(() =>
     typeof SoundStorage?.get === 'function' ? SoundStorage.get() : save.musicOn
   );
-  const prevSaveMusicOn = useRef(save.musicOn);
 
   useEffect(() => {
-    // Music toggled anywhere (Settings, Pause pills, Camp) stays mirrored into the legacy `save.musicOn`
     const unsubMusic = typeof MusicStorage?.subscribe === 'function'
-      ? MusicStorage.subscribe(enabled => {
-          setMusicPref(enabled);
-          prevSaveMusicOn.current = enabled;
-          setSave(s => (s.musicOn === enabled ? s : { ...s, musicOn: enabled }));
-        })
+      ? MusicStorage.subscribe(setMusicPref)
       : undefined;
     const unsubSfx = typeof SoundStorage?.subscribe === 'function' ? SoundStorage.subscribe(setSfxPref) : undefined;
+    const unsubEffects = FightEffectsStorage.subscribe(enabled => {
+      setSave(s => (s.effectsOn === enabled ? s : { ...s, effectsOn: enabled }));
+    });
     return () => {
       unsubMusic?.();
       unsubSfx?.();
+      unsubEffects();
     };
   }, [setSave]);
-
-  useEffect(() => {
-    if (save.musicOn !== prevSaveMusicOn.current) {
-      prevSaveMusicOn.current = save.musicOn;
-      setMusicPref(save.musicOn);
-      if (typeof MusicStorage?.set === 'function') {
-        MusicStorage.set(save.musicOn);
-      }
-    }
-  }, [save.musicOn]);
 
   useEffect(() => {
     setMusicEnabled(musicPref);
@@ -382,7 +370,7 @@ const AdventureMode: React.FC<Props> = ({
 
   useEffect(() => () => setSfxOverride(null), []);
 
-  // Map / Field Guide music (StoryIntro plays 'story' and Camp plays 'camp' via [AU-20])
+  // Map / Field Guide music (StoryIntro plays 'story' and Camp plays 'camp' via )
   useEffect(() => {
     if (screen.kind === 'map' || screen.kind === 'guide') {
       if (typeof band?.playScreenMusic === 'function') band.playScreenMusic('map');
@@ -544,7 +532,7 @@ const AdventureMode: React.FC<Props> = ({
     }
   };
 
-  /** [OB-13] Record a defeat once when DefeatOverlay mounts over the paused board (1 wide fight_ended event!). */
+  /** Record a defeat once when DefeatOverlay mounts over the paused board (1 wide fight_ended event!). */
   const handleDefeatRecorded = useCallback((level: LevelDef, run: RunState, tape: FightTape): RecordedDefeat => {
     const before = saveRef.current;
     const result = applyLevelResult(before, level, 0, run.coins, run);
@@ -563,7 +551,7 @@ const AdventureMode: React.FC<Props> = ({
     return { result, bestDpm, fightId, recordAt: at };
   }, [setSave, remember]);
 
-  /** [OB-13] Commit staged defeat telemetry and return fresh save/relief for `<250ms` in-place retry. */
+  /** Commit staged defeat telemetry and return fresh save/relief for `<250ms` in-place retry. */
   const handleDefeatRetryStart = useCallback((level: LevelDef) => {
     commitAdventureFight('defeat_retry');
     const nextSave = saveRef.current;
@@ -633,7 +621,7 @@ const AdventureMode: React.FC<Props> = ({
     return key;
   };
 
-  // [UI-23] Unified web keyboard navigation across Map, Preview, Reference, Camp, FieldGuide & Results
+  // Unified web keyboard navigation across Map, Preview, Reference, Camp, FieldGuide & Results
   useKeyboardNav({
     enabled: screen.kind === 'map' && overlay.kind === 'none',
     priority: KEY_PRIORITY.SCREEN,
@@ -811,8 +799,15 @@ const AdventureMode: React.FC<Props> = ({
         }}
         onToggleTailwind={active => setSave(s => setTailwindActive(s, active))}
         effects={save.effectsOn && !reducedMotion}
-        // A device that asks for reduced motion keeps effects off
-        onToggleEffects={reducedMotion ? undefined : () => setSave(s => ({ ...s, effectsOn: !s.effectsOn }))}
+        onToggleEffects={
+          reducedMotion
+            ? undefined
+            : () => {
+                const next = !save.effectsOn;
+                FightEffectsStorage.set(next);
+                setSave(s => ({ ...s, effectsOn: next }));
+              }
+        }
         challengeRival={challengeRival}
       />
     );
@@ -863,7 +858,7 @@ const AdventureMode: React.FC<Props> = ({
           if (key) {
             setScreen({ kind: 'map', highlight: level.id }, () => setWalkingKeyId(key.id));
           } else if (next) {
-            // [OB-16] Keep LevelPreview for NEW mechanics, bosses, or unspent loadout/stars; fast-launch already-seen repeat levels!
+            // Keep LevelPreview for NEW mechanics, bosses, or unspent loadout/stars; fast-launch already-seen repeat levels!
             const nextIsNew = !save.seenMechanics.includes(next.introduces);
             if (!nextIsNew && !next.isBoss && !hasUnspentStars(save)) {
               startRun(next);
@@ -903,7 +898,7 @@ const AdventureMode: React.FC<Props> = ({
         returnLevel={returnLevel}
         onReturnToLevel={lvl => {
           sfx('confirm');
-          // [OB-16] Skip the Map + LevelPreview detour when the level's mechanic is already seen!
+          // Skip the Map + LevelPreview detour when the level's mechanic is already seen!
           const extraLessons = lessonsDueBefore(lvl, save).filter(p => !taughtOnPreview(p, lvl));
           if (extraLessons.length === 0 && save.seenMechanics.includes(lvl.introduces)) {
             startRun(lvl);
@@ -1028,13 +1023,18 @@ const AdventureMode: React.FC<Props> = ({
           }
         />
       )}
-      {activeUnlocks.length > 0 && (() => {
-        const unlockExtraProps = {
-          onEquipEvolution: (weaponId: string, evoId: string) => {
+      {activeUnlocks.length > 0 && (
+        <UnlockReveal
+          unlocks={activeUnlocks}
+          save={save}
+          onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
+          onEquipCharm={id => setSave(s => equipCharm(s, id))}
+          onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
+          onEquipEvolution={(weaponId: string, evoId: string) => {
             sfx('confirm');
             setSave(s => equipWeaponEvolution(s, weaponId, evoId));
-          },
-          onOpenArmory: () => {
+          }}
+          onOpenArmory={() => {
             commitAdventureFight('unlock_armory');
             let returnLevelId: string | undefined;
             if (screen.kind === 'results') {
@@ -1043,47 +1043,31 @@ const AdventureMode: React.FC<Props> = ({
               returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
             }
             setScreen({ kind: 'camp', tab: 'armory', returnLevelId });
-          },
-        } as Record<string, unknown>;
-        return (
-          <UnlockReveal
-            unlocks={activeUnlocks}
-            save={save}
-            onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
-            onEquipCharm={id => setSave(s => equipCharm(s, id))}
-            onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
-            onOpenFeature={feature => {
-              const open = CAMPAIGN_FEATURES[feature].open;
-              if (open) {
-                commitAdventureFight('unlock_feature');
-                let returnLevelId: string | undefined;
-                if (screen.kind === 'results') {
-                  const lvl = getLevel(screen.levelId);
-                  const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
-                  returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
-                }
-                setScreen(screenFor(open.destination, returnLevelId));
+          }}
+          onOpenFeature={feature => {
+            const open = CAMPAIGN_FEATURES[feature].open;
+            if (open) {
+              commitAdventureFight('unlock_feature');
+              let returnLevelId: string | undefined;
+              if (screen.kind === 'results') {
+                const lvl = getLevel(screen.levelId);
+                const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
+                returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
               }
-            }}
-            onShowPath={id => {
-              commitAdventureFight('unlock_path');
-              setScreen({ kind: 'map', highlight: id });
-            }}
-            onOpenSummit={onOpenSummit ? () => {
-              commitAdventureFight('unlock_summit');
-              clearPendingTimers();
-              music.stop();
-              onOpenSummit();
-            } : undefined}
-            onDone={() => {
-              const openEndingNext = overlay.kind === 'unlocks' && Boolean(overlay.pendingEnding);
-              setUnlocksRevealed(true);
-              setOverlay(openEndingNext ? { kind: 'ending' } : { kind: 'none' });
-            }}
-            {...unlockExtraProps}
-          />
-        );
-      })()}
+              setScreen(screenFor(open.destination, returnLevelId));
+            }
+          }}
+          onShowPath={id => {
+            commitAdventureFight('unlock_path');
+            setScreen({ kind: 'map', highlight: id });
+          }}
+          onDone={() => {
+            const openEndingNext = overlay.kind === 'unlocks' && Boolean(overlay.pendingEnding);
+            setUnlocksRevealed(true);
+            setOverlay(openEndingNext ? { kind: 'ending' } : { kind: 'none' });
+          }}
+        />
+      )}
       <FriendRescueModal
         keyDef={activeRescueKeyId ? getMapKey(activeRescueKeyId) ?? null : null}
         save={save}
@@ -1186,7 +1170,6 @@ const AdventureMode: React.FC<Props> = ({
           setSave(s => ({ ...s, effectsOn: next }));
         }}
         onMusicChange={enabled => {
-          prevSaveMusicOn.current = enabled;
           setSave(s => (s.musicOn === enabled ? s : { ...s, musicOn: enabled }));
         }}
         onReplayWalkthrough={() => {

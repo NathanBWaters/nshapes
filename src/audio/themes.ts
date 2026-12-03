@@ -31,5 +31,3 @@ export const themeOf = (evoId: string): EvolutionTheme => {
 };
 
 export const EVOLUTION_IDS: string[] = WEAPON_EVOLUTIONS.map(e => e.id);
-/** Back-compat alias kept for console debug helpers (`src/audio/index.ts`). */
-export const RECIPE_IDS: string[] = EVOLUTION_IDS;

@@ -65,7 +65,7 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
   // Build reward items to display
   const rewardItems: { icon?: string; iconName?: IconName; value: string; color: string }[] = [];
 
-  // For weapon effects, show effect name prominently using registered vector icons ([UI-03])
+  // For weapon effects, show effect name prominently using registered vector icons
   if (isExplosion) {
     rewardItems.push({
       iconName: 'lorc/bright-explosion',

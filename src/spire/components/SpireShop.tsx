@@ -34,7 +34,8 @@ import {
 } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, Heart, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import {
   buildSpireWeaponBuilds,
   clashesWithBelt,
@@ -156,21 +157,13 @@ const SpireShop: React.FC<Props> = ({
   };
 
   const shopScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
-
-  useEffect(() => {
-    if (!triggerTour || coopShop) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_shop_intro', { speaker: run.fighter });
-    }, 420);
-    return () => clearTimeout(t);
-  }, [triggerTour, coopShop, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
+  useAutoSpotlight({
+    tourId: 'spire_shop_intro',
+    speaker: run.fighter,
+    enabled: !coopShop,
+    delayMs: 420,
+    dismissOnUnmount: true,
+  });
 
   return (
     <View style={st.root} testID="spire-shop">

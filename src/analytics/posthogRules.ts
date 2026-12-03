@@ -22,7 +22,6 @@
  *  7. Credibility gates (`sim_only`, `exploratory`, `emerging`, `credible`) and
  *     natural-log-calibrated `liveLogLift` + `liveLogLiftSE` for Empirical Bayes blending.
  */
-import { resolveLegacyWeapon } from '@/adventure/data/armory';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
@@ -39,6 +38,19 @@ import {
   type BalanceEra,
   type FightModeFilter,
 } from './balanceEras';
+import {
+  asBool,
+  asNum,
+  asOptNum,
+  asStringArray,
+  asStringRecord,
+  flattenEventProps,
+  normalizeMode,
+  normalizeOutcome,
+  normalizeWeaponBag,
+  normalizeWeaponIds,
+  round3,
+} from './normalizers';
 
 export type CredibilityTier = 'sim_only' | 'exploratory' | 'emerging' | 'credible';
 
@@ -216,121 +228,13 @@ const MAIN_LEVEL_META = new Map(
 );
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-const round3 = (v: number): number => Math.round(v * 1000) / 1000;
 const round4 = (v: number): number => Math.round(v * 10000) / 10000;
-
-const asNum = (v: unknown, fallback = 0): number => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
-  return Number.isFinite(n) ? n : fallback;
-};
-
-const asOptNum = (v: unknown): number | null => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
-  return Number.isFinite(n) ? n : null;
-};
-
-const asBool = (v: unknown): boolean => {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'number') return v !== 0;
-  if (typeof v === 'string') return v.toLowerCase() === 'true' || v === '1';
-  return false;
-};
-
-const asStringArray = (val: unknown): string[] => {
-  if (Array.isArray(val)) return val.filter((x): x is string => typeof x === 'string');
-  if (typeof val === 'string' && val.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(val);
-      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-};
-
-const asStringRecord = (val: unknown): Record<string, string> => {
-  const out: Record<string, string> = {};
-  let obj: unknown = val;
-  if (typeof val === 'string' && (val.trim().startsWith('{') || val.trim().startsWith('['))) {
-    try {
-      obj = JSON.parse(val);
-    } catch {
-      return out;
-    }
-  }
-  if (Array.isArray(obj)) {
-    for (const item of obj) {
-      if (typeof item === 'string' && item.includes(':')) {
-        const wId = item.slice(0, item.indexOf(':'));
-        if (wId) out[wId] = item;
-      }
-    }
-    return out;
-  }
-  if (obj && typeof obj === 'object') {
-    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-      if (typeof k === 'string' && k.length > 0 && typeof v === 'string' && v.length > 0) {
-        out[k] = v;
-      }
-    }
-  }
-  return out;
-};
-
-const normalizeWeaponIds = (ids: readonly string[]): string[] => {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const rawId of ids) {
-    const resolved = resolveLegacyWeapon(rawId);
-    if (!resolved) continue;
-    if (!seen.has(resolved.id)) {
-      seen.add(resolved.id);
-      out.push(resolved.id);
-    }
-  }
-  return out;
-};
-
-const normalizeWeaponBag = (ids: readonly string[]): string[] => {
-  const out: string[] = [];
-  for (const rawId of ids) {
-    const resolved = resolveLegacyWeapon(rawId);
-    if (resolved) out.push(resolved.id);
-  }
-  return out;
-};
-
-const normalizeMode = (rawMode: unknown, levelId: string): FightModeFilter => {
-  if (rawMode === 'adventure' || rawMode === 'spire' || rawMode === 'free_play' || rawMode === 'classic') {
-    return rawMode;
-  }
-  if (levelId.startsWith('spire-')) return 'spire';
-  if (levelId.startsWith('freeplay')) return 'free_play';
-  if (levelId.startsWith('classic')) return 'classic';
-  return 'adventure';
-};
-
-const normalizeOutcome = (raw: unknown): ValidatedFightRecord['outcome'] => {
-  if (raw === 'won' || raw === 'survived' || raw === 'lost' || raw === 'practice' || raw === 'left') {
-    return raw;
-  }
-  return 'left';
-};
 
 const isKo = (o: ValidatedFightRecord['outcome']): boolean => o === 'won';
 const isClear = (o: ValidatedFightRecord['outcome']): boolean => o === 'won' || o === 'survived';
 const isTimeout = (o: ValidatedFightRecord['outcome']): boolean => o === 'survived';
 const isDecided = (o: ValidatedFightRecord['outcome']): boolean =>
   o === 'won' || o === 'survived' || o === 'lost';
-
-const flattenEventProps = (raw: Record<string, unknown>): Record<string, unknown> => {
-  const props =
-    raw.properties && typeof raw.properties === 'object' && !Array.isArray(raw.properties)
-      ? (raw.properties as Record<string, unknown>)
-      : null;
-  return props ? { ...raw, ...props } : raw;
-};
 
 const resolveActiveMinVersion = (
   options: PostHogFilterOptions,

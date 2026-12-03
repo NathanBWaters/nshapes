@@ -1,5 +1,5 @@
 /**
- * Canonical 64-Weapon Parameter Registry ([TP-10], Sakurai Ep. #046 & #068).
+ * Canonical 60-Weapon Parameter Registry (Sakurai Ep. #046 & #068).
  *
  * Unifies every Armory weapon's identity, role, icon, voice, Lv 1–5 parameter
  * specs (with plain-English `[Parameter]` bracket labels), cadence constants,
@@ -40,10 +40,6 @@ const WEAPON_CADENCE_MAP: Readonly<Record<string, Readonly<Record<string, number
   'encore-mask': { extraDurationMs: WEAPON_CADENCE.ENCORE_EXTRA_MS },
   'seeker-lens': { baseDamagePerHint: WEAPON_CADENCE.SEEKER_DAMAGE_PER_HINT },
   'life-link': { pulseEveryNthSet: WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY },
-  'field-stone': {
-    overflowBoardThreshold: WEAPON_CADENCE.FIELD_OVERFLOW_BOARD,
-    overflowEveryNthSet: WEAPON_CADENCE.FIELD_OVERFLOW_EVERY,
-  },
 };
 
 const buildCatalogEntry = (id: string): WeaponCatalogEntry => {
@@ -101,10 +97,10 @@ const buildCatalogEntry = (id: string): WeaponCatalogEntry => {
   };
 };
 
-/** Ordered list of all 64 Armory weapons in the canonical registry. */
+/** Ordered list of all 60 Armory weapons in the canonical registry. */
 export const WEAPON_CATALOG_LIST: readonly WeaponCatalogEntry[] = ALL_ARMORY_WEAPON_IDS.map(buildCatalogEntry);
 
-/** Direct O(1) lookup across all 64 Armory weapons. */
+/** Direct O(1) lookup across all 60 Armory weapons. */
 export const WEAPON_CATALOG: Readonly<Record<string, WeaponCatalogEntry>> = Object.fromEntries(
   WEAPON_CATALOG_LIST.map(entry => [entry.id, entry])
 );

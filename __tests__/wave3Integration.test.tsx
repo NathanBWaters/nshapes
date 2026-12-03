@@ -3,6 +3,20 @@ import { Platform } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { band } from '@/audio';
+import AdventureMode from '@/adventure/AdventureMode';
+import AdventureRun from '@/adventure/components/AdventureRun';
+import Camp from '@/adventure/components/Camp';
+import LevelResults from '@/adventure/components/LevelResults';
+import StoryIntro from '@/adventure/components/StoryIntro';
+import { getBiome } from '@/adventure/data/biomes';
+import { getLevel } from '@/adventure/data/levels';
+import { createRun, runReducer } from '@/adventure/engine/run';
+import { applyLevelResult, createMaxedSave } from '@/adventure/progress';
+import FreePlayMode from '@/components/FreePlayMode';
+import MainMenu from '@/components/MainMenu';
+import { __setHapticsModuleForTests, HapticsStorage } from '@/utils/haptics';
+
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
@@ -126,20 +140,6 @@ jest.mock('@/components/weapons', () => {
 jest.mock('expo-clipboard', () => ({
   setStringAsync: jest.fn(() => Promise.resolve()),
 }));
-
-import { band } from '@/audio';
-import AdventureMode from '@/adventure/AdventureMode';
-import AdventureRun from '@/adventure/components/AdventureRun';
-import Camp from '@/adventure/components/Camp';
-import LevelResults from '@/adventure/components/LevelResults';
-import StoryIntro from '@/adventure/components/StoryIntro';
-import { getBiome } from '@/adventure/data/biomes';
-import { getLevel } from '@/adventure/data/levels';
-import { createRun, runReducer } from '@/adventure/engine/run';
-import { applyLevelResult, createMaxedSave } from '@/adventure/progress';
-import FreePlayMode from '@/components/FreePlayMode';
-import MainMenu from '@/components/MainMenu';
-import { __setHapticsModuleForTests, HapticsStorage } from '@/utils/haptics';
 
 const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },

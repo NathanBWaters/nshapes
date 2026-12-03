@@ -1,5 +1,5 @@
 /**
- * [UI-21] Unified Global Settings Sheet & 1-Tap `<PauseAudioPills>`.
+ * Unified Global Settings Sheet & 1-Tap `<PauseAudioPills>`.
  *
  * Consolidates every player preference into one truthful, accessible sheet:
  * - Audio & Haptics: independent Music (`MusicStorage`), Sound Effects (`SoundStorage`),
@@ -11,7 +11,7 @@
  *   Blueprint Mist (`#E2ECF7`), and Charcoal (`#383838`) using real `<Card>` components
  * - Text Size (`Normal` / `Large`, persisted in MMKV with live sample preview)
  * - Controls & Guides: Keyboard Controls launcher (`KeybindingSheet`), Replay 1-1 Walkthrough
- * - Save Backup Code export & checksummed restore (`src/adventure/saveShare.ts` [TP-18])
+ * - Save Backup Code export & checksummed restore (`src/adventure/saveShare.ts` )
  * - Data & Store Compliance: Gameplay Analytics opt-out, Player ID copy, Privacy Policy,
  *   Support & FAQ, guarded Reset Game, and version caption
  *
@@ -21,7 +21,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Linking,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,9 +30,9 @@ import {
 } from 'react-native';
 import type { Card as CardType } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { copyToClipboard } from '@/utils/clipboard';
 import { MONO_FONT } from '@/utils/fonts';
 import { PRIVACY_POLICY_URL, STORE_VERSION, SUPPORT_URL } from '@/utils/storeUrls';
-import { useSoundSetting } from '@/hooks/useSoundSetting';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { setMusicEnabled, setSfxOverride } from '@/audio';
@@ -41,7 +40,12 @@ import { AudioConfigStore, FACTORY_AUDIO_CONFIG, useAudioConfig } from '@/audio/
 import { setAudioEnabled } from '@/utils/sounds';
 import { triggerHaptic } from '@/utils/haptics';
 import { HapticsStorage } from '@/utils/hapticsStorage';
-import { ScreenFlashStorage, ScreenShakeStorage } from '@/utils/fxSettingsStorage';
+import {
+  FIGHT_EFFECTS_STORAGE_KEY,
+  FightEffectsStorage,
+  ScreenFlashStorage,
+  ScreenShakeStorage,
+} from '@/utils/fxSettingsStorage';
 import {
   TEXT_SIZE_SCALES,
   TextSizeStorage,
@@ -51,12 +55,10 @@ import {
 import {
   ColorblindStorage,
   MusicStorage,
-  resetAllClassicStorage,
   SoundStorage,
-  storage,
 } from '@/utils/storage';
 import { analyticsOptedOut, playerCode, setAnalyticsEnabled } from '@/analytics/posthog';
-import { loadAdventureSave, resetAdventureSave, writeAdventureSave } from '@/adventure/save';
+import { resetAdventureSave } from '@/adventure/save';
 import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
 import { resetSpireStorage } from '@/spire/save';
 import { resetPrismStorage } from '@/prism/save';
@@ -69,92 +71,15 @@ import Animated from 'react-native-reanimated';
 import Card, { CardBoardProvider } from './Card';
 import Icon from './Icon';
 import KeybindingSheet from './KeybindingSheet';
-import { MotionModal, useModalMotion } from './ScreenTransition';
+import { MotionModal } from './MotionModal';
+import { useModalMotion } from './ScreenTransition';
 import { AudioSlider, AudioStudioSheet } from './audio-studio';
 
 /** True whenever `react-native-svg` default export is a valid React element type (always true at runtime; guards legacy Jest mocks). */
 const CAN_RENDER_LIVE_SVG_CARD =
   typeof SvgDefault === 'function' || typeof SvgDefault === 'string';
 
-// ─── Global Fight Effects MMKV Store (zero storage.ts edits) ────────────────
-// Text Size lives in ONE place: `src/utils/textSizeStorage.ts` ([UI-16]).
-
-export const FIGHT_EFFECTS_STORAGE_KEY = 'fight_effects_enabled';
-export { TEXT_SIZE_STORAGE_KEY } from '@/utils/textSizeStorage';
-
-export type TextSizeSetting = TextSizeMode;
-
-type BoolListener = (v: boolean) => void;
-
-const fightEffectsListeners = new Set<BoolListener>();
-
-let fightEffectsFallback = true;
-
-const hasMmkv = (): boolean =>
-  Boolean(
-    storage &&
-      typeof storage.getBoolean === 'function' &&
-      typeof storage.getString === 'function' &&
-      typeof storage.set === 'function'
-  );
-
-/** Reactive MMKV store for Fight Effects synced cleanly with Adventure `save.effectsOn`. */
-export const FightEffectsStorage = {
-  get: (): boolean => {
-    if (hasMmkv()) {
-      const stored = storage.getBoolean(FIGHT_EFFECTS_STORAGE_KEY);
-      if (stored !== undefined) return stored;
-    }
-    try {
-      return loadAdventureSave().effectsOn;
-    } catch {
-      return fightEffectsFallback;
-    }
-  },
-
-  set: (enabled: boolean): void => {
-    fightEffectsFallback = enabled;
-    if (hasMmkv()) {
-      storage.set(FIGHT_EFFECTS_STORAGE_KEY, enabled);
-    }
-    try {
-      const current = loadAdventureSave();
-      if (current.effectsOn !== enabled) {
-        writeAdventureSave({ ...current, effectsOn: enabled });
-      }
-    } catch {
-      // ignore save errors in isolated tests
-    }
-    fightEffectsListeners.forEach(fn => {
-      try {
-        fn(enabled);
-      } catch {
-        // ignore subscriber errors
-      }
-    });
-  },
-
-  subscribe: (listener: BoolListener): (() => void) => {
-    fightEffectsListeners.add(listener);
-    return () => {
-      fightEffectsListeners.delete(listener);
-    };
-  },
-};
-
-/**
- * Backward-compatible alias of the single reactive `TextSizeStorage` ([UI-16] + [UI-21]).
- * Not a second store: every read/write/subscription goes through `src/utils/textSizeStorage.ts`,
- * so `useTextScale()` consumers (AdventureRun, GearBelt, HudInspector, LevelPreview,
- * WeaponExplainer) re-render the instant Text Size changes here.
- */
-export const SettingsTextSizeStorage = {
-  get: (): TextSizeSetting => TextSizeStorage.get(),
-  set: (size: TextSizeSetting): void => TextSizeStorage.set(size),
-  scaleOf: (size: TextSizeSetting): number => TEXT_SIZE_SCALES[size],
-  subscribe: (listener: (size: TextSizeSetting) => void): (() => void) =>
-    TextSizeStorage.subscribe(listener),
-};
+export { FIGHT_EFFECTS_STORAGE_KEY, FightEffectsStorage };
 
 // ─── Live 3-Card Preview Fixtures (White / Blueprint Mist / Charcoal) ───────
 
@@ -215,23 +140,6 @@ const PREVIEW_CARDS: readonly {
 const PREVIEW_BOARD_OVERLAY = { backgroundAttributeActive: true } as const;
 const NOOP = () => {};
 
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    // clipboard may be blocked in unsecure context
-  }
-  return false;
-}
-
 // ─── Shared SettingsSheet Component ─────────────────────────────────────────
 
 export interface SettingsSheetProps {
@@ -283,7 +191,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const osReducedMotion = useReducedMotion();
 
   // Audio & Haptics
-  const [soundEnabled, toggleSoundSetting] = useSoundSetting(visible);
+  const [soundEnabled, setSoundEnabledState] = useState(readSoundPref);
   const [musicEnabled, setMusicEnabledState] = useState(readMusicPref);
   const [hapticsEnabled, setHapticsEnabledState] = useState(() => HapticsStorage.get());
 
@@ -327,6 +235,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
       setShowAudioStudio(false);
       return;
     }
+    setSoundEnabledState(readSoundPref());
     setMusicEnabledState(readMusicPref());
     setHapticsEnabledState(HapticsStorage.get());
     setLocalEffectsOn(FightEffectsStorage.get());
@@ -349,6 +258,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   useEffect(() => {
     if (!visible) return;
     const unsubs = [
+      typeof SoundStorage?.subscribe === 'function' ? SoundStorage.subscribe(setSoundEnabledState) : undefined,
       typeof MusicStorage?.subscribe === 'function' ? MusicStorage.subscribe(setMusicEnabledState) : undefined,
       HapticsStorage.subscribe(setHapticsEnabledState),
       FightEffectsStorage.subscribe(setLocalEffectsOn),
@@ -383,7 +293,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
       MusicStorage.set(musicEnabled);
     }
     const next = !soundEnabled;
-    toggleSoundSetting();
+    setSoundEnabledState(next);
+    if (typeof setAudioEnabled === 'function') {
+      setAudioEnabled(next);
+    }
+    SoundStorage.set(next);
     if (typeof setSfxOverride === 'function') {
       setSfxOverride(next);
     }
@@ -423,7 +337,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     ColorblindStorage.set(next);
   };
 
-  const handleSelectTextSize = (size: TextSizeSetting) => {
+  const handleSelectTextSize = (size: TextSizeMode) => {
     TextSizeStorage.set(size);
   };
 
@@ -438,7 +352,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setBackupCode(exported);
     setRestoreError(null);
     setRestoreSuccess(false);
-    const copied = await copyTextToClipboard(exported);
+    const copied = await copyToClipboard(exported);
     setBackupCopied(copied);
   };
 
@@ -460,18 +374,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     resetAdventureSave();
     resetSpireStorage();
     resetPrismStorage();
-    resetAllClassicStorage();
     SpotlightStorage.resetAll();
-    try {
-      const tutorialMod = require('@/context/TutorialContext') as {
-        resetTutorialStorage?: () => Promise<void>;
-      };
-      if (typeof tutorialMod?.resetTutorialStorage === 'function') {
-        void tutorialMod.resetTutorialStorage();
-      }
-    } catch {
-      // AsyncStorage may be unavailable in isolated native-less unit test environments
-    }
     setConfirmingReset(false);
     setResetDone(true);
     onResetGame?.();
@@ -486,7 +389,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const code = playerCode();
 
   const handleCopyCode = async () => {
-    const copied = await copyTextToClipboard(code);
+    const copied = await copyToClipboard(code);
     if (copied) setCopiedCode(true);
   };
 
@@ -1032,7 +935,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </View>
               )}
 
-              {/* ─── Save Backup Code ([TP-18]) ─── */}
+              {/* ─── Save Backup Code ─── */}
               <Text style={styles.groupHeading}>SAVE BACKUP CODE</Text>
 
               <View style={styles.backupBox} testID="settings-save-backup">

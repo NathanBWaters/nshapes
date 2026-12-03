@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { WEB_POINTER } from '@/utils/webStyle';
 import { MONO_FONT } from '@/utils/fonts';
 import { DISCORD_URL } from '@/utils/storeUrls';
 import { triggerHaptic } from '@/utils/haptics';
@@ -181,7 +182,7 @@ function ModeCard({
       style={[
         styles.menuButton,
         v.button,
-        Platform.OS === 'web' && !disabled && { cursor: 'pointer' as any },
+        !disabled && WEB_POINTER,
         pressStyle,
       ]}
     >
@@ -325,7 +326,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     mascotRingO,
   ]);
 
-  // [AU-20]: Warm drumless title theme on Main Menu; stop cleanly on unmount if still playing title
+  // Warm drumless title theme on Main Menu; stop cleanly on unmount if still playing title
   React.useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') {
       band.playScreenMusic('title');
@@ -411,7 +412,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     }
   }, [mascotIndex, mascotSwapProgress, mascotRingS, mascotRingO, reducedMotion]);
 
-  // [UI-23]: Web mash-to-play (`Enter` / `Space` launches Hero Adventure CTA when no modal is open)
+  // Web mash-to-play (`Enter` / `Space` launches Hero Adventure CTA when no modal is open)
   useKeyboardNav({
     enabled: true,
     priority: KEY_PRIORITY.SCREEN,
@@ -672,7 +673,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   styles.utilityPill,
                   styles.ranksUtilityPill,
                   pressed && styles.menuButtonPressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
               >
                 <Icon name="lorc/trophy" size={15} color={COLORS.slateCharcoal} noShadow />
@@ -688,7 +689,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 style={({ pressed }) => [
                   styles.utilityPill,
                   pressed && styles.menuButtonPressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
               >
                 <Icon name="lorc/open-book" size={15} color={COLORS.slateCharcoal} noShadow />
@@ -711,7 +712,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 styles.utilityPill,
                 styles.styleUtilityPill,
                 pressed && styles.menuButtonPressed,
-                Platform.OS === 'web' && { cursor: 'pointer' as any },
+                WEB_POINTER,
               ]}
             >
               <Icon name="delapouite/jester-hat" size={16} color={COLORS.slateCharcoal} noShadow />
@@ -736,7 +737,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 styles.utilityPill,
                 styles.settingsUtilityPill,
                 pressed && styles.menuButtonPressed,
-                Platform.OS === 'web' && { cursor: 'pointer' as any },
+                WEB_POINTER,
               ]}
             >
               <Icon name="lorc/gear-hammer" size={17} color={COLORS.slateCharcoal} noShadow />
@@ -767,7 +768,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 style={[
                   styles.startHereWrap,
                   !reducedMotion && styles.startHereTilted,
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
               >
                 <View style={styles.startHereBubble}>
@@ -791,7 +792,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityLabel={`Cheer ${mascotCharacter.name} and preview next companion`}
                 style={[
                   styles.heroAvatarBadge,
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
               >
                 <Animated.View
@@ -845,7 +846,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityLabel={`Next: ${formatBattleShort(adventure.frontierLevel.id)} ${formatVsFoe(adventure.frontierFoe.name, Boolean(adventure.frontierLevel.rules.sandbox))}`}
                 style={[
                   styles.heroStageRight,
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
               >
                 <View style={styles.heroVsCrest}>
@@ -877,7 +878,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
               testID="menu-adventure"
               style={[
                 styles.heroBody,
-                Platform.OS === 'web' && { cursor: 'pointer' as any },
+                WEB_POINTER,
               ]}
             >
               <View style={styles.heroTitleRow}>
@@ -955,7 +956,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 style={({ pressed }) => [
                   styles.leaderboardButtonSmall,
                   pressed && styles.menuButtonPressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
                 accessibilityLabel="Leaderboards and Friends"
                 accessibilityRole="button"
@@ -976,7 +977,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
               style={({ pressed }) => [
                 styles.discordButtonSmall,
                 pressed && styles.discordButtonPressed,
-                Platform.OS === 'web' && { cursor: 'pointer' as any },
+                WEB_POINTER,
               ]}
               accessibilityLabel="Join Discord"
               accessibilityRole="link"
@@ -994,7 +995,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 style={({ pressed }) => [
                   styles.quietGuideLink,
                   pressed && { opacity: 0.7 },
-                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                  WEB_POINTER,
                 ]}
               >
                 <Icon name="lorc/open-book" size={13} color={COLORS.slateCharcoal} noShadow />

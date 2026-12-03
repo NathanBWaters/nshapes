@@ -6,9 +6,9 @@
  * every anchor against the stage (so the numbers hold on any screen size) and
  * lets the stage make one jump ("bump") when something lands on it.
  *
- * [FX-01] / [FX-14]: `name === 'foe'` skips `Anchor.jump` by default so
+ * `name === 'foe'` skips `Anchor.jump` by default so
  * `EnemyAvatar` is the single transform owner of hitstop squash/recoil, and
- * every anchor respects `useReducedMotion()`, `quiet`, and `fxClock.slow`.
+ * every anchor respects `useReducedMotion`, `quiet`, and `fxClock.slow`.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -201,9 +201,9 @@ const AnchorsConfigContext = createContext<AnchorsConfig>(DEFAULT_ANCHORS_CONFIG
 
 export interface AnchorsProviderProps {
   value: Anchors | null;
-  /** Suppresses HUD anchor jump animations when Effects are off ([FX-14]). */
+  /** Suppresses HUD anchor jump animations when Effects are off. */
   quiet?: boolean;
-  /** Skip `Anchor.jump` on `name === 'foe'` so `EnemyAvatar` owns hitstop ([FX-01]). Defaults true. */
+  /** Skip `Anchor.jump` on `name === 'foe'` so `EnemyAvatar` owns hitstop. Defaults true. */
   skipFoeJump?: boolean;
   children?: React.ReactNode;
 }
@@ -232,7 +232,7 @@ export const useBump = (name: AnchorName, fn: () => void) => {
   useEffect(() => anchors?.onBump(name, () => latest.current()), [anchors, name]);
 };
 
-/** Pure predicate for whether an anchor should skip its scale jump ([FX-01]/[FX-14]). */
+/** Pure predicate for whether an anchor should skip its scale jump. */
 export const shouldSkipAnchorJump = (
   name: AnchorName,
   opts: { skipFoeJump?: boolean; quiet?: boolean; reducedMotion?: boolean } = {}
@@ -251,9 +251,9 @@ export const Anchor: React.FC<{
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
   testID?: string;
-  /** Skip scale jump on `name === 'foe'` so EnemyAvatar owns hitstop ([FX-01]). Defaults true. */
+  /** Skip scale jump on `name === 'foe'` so EnemyAvatar owns hitstop. Defaults true. */
   skipFoeJump?: boolean;
-  /** Suppress scale jump when Effects are off ([FX-14]). */
+  /** Suppress scale jump when Effects are off. */
   quiet?: boolean;
 }> = ({ name, style, children, testID, skipFoeJump, quiet }) => {
   const anchors = useAnchorsContext();

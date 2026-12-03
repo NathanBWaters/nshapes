@@ -2,6 +2,28 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import RoundFunPrompt from '@/components/RoundFunPrompt';
+import LevelResults from '@/adventure/components/LevelResults';
+import BattleHistory from '@/adventure/components/BattleHistory';
+import Camp from '@/adventure/components/Camp';
+import { getArmoryWeapon } from '@/adventure/data/armory';
+import { getLevel } from '@/adventure/data/levels';
+import { FightRecorder } from '@/adventure/engine/replay';
+import { battleRecord, type BattleRecord } from '@/adventure/history';
+import { applyLevelResult, createNewSave } from '@/adventure/progress';
+import type { RunState } from '@/adventure/types';
+import {
+  FIGHT_EVENT,
+  NEGATIVE_FUN_TAGS,
+  commitAdventureFight,
+  rateFight,
+  stageAdventureFight,
+  type FunRating,
+  type FunTag,
+} from '@/analytics/fightEvent';
+import { __enableAnalyticsForTests, __resetAnalyticsForTests, analyticsOptedOut, flush } from '@/analytics/posthog';
+import { playSet, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
+
 const mockMap = new Map<string, string>();
 jest.mock('@/utils/storage', () => ({
   storage: {
@@ -85,28 +107,6 @@ jest.mock('@/components/Icon', () => {
     );
   };
 });
-
-import RoundFunPrompt from '@/components/RoundFunPrompt';
-import LevelResults from '@/adventure/components/LevelResults';
-import BattleHistory from '@/adventure/components/BattleHistory';
-import Camp from '@/adventure/components/Camp';
-import { getArmoryWeapon } from '@/adventure/data/armory';
-import { getLevel } from '@/adventure/data/levels';
-import { FightRecorder } from '@/adventure/engine/replay';
-import { battleRecord, type BattleRecord } from '@/adventure/history';
-import { applyLevelResult, createNewSave } from '@/adventure/progress';
-import type { RunState } from '@/adventure/types';
-import {
-  FIGHT_EVENT,
-  NEGATIVE_FUN_TAGS,
-  commitAdventureFight,
-  rateFight,
-  stageAdventureFight,
-  type FunRating,
-  type FunTag,
-} from '@/analytics/fightEvent';
-import { __enableAnalyticsForTests, __resetAnalyticsForTests, analyticsOptedOut, flush } from '@/analytics/posthog';
-import { playSet, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
 
 const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 1024, height: 768 },

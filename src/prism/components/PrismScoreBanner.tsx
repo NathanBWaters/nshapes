@@ -12,7 +12,7 @@ import { BOSS_BLIND_BY_ID } from '../data/blinds';
 import { PATTERN_HAND_BY_ID } from '../data/cards';
 import type { PrismRun, ScoreStep, SelectionPreview } from '../types';
 import {
-  PRISM_COLORS,
+  PRISM_THEME,
   formatMult,
   formatScore,
 } from './prismTheme';
@@ -45,12 +45,12 @@ const formatStepDelta = (step: ScoreStep): string => {
 };
 
 const getStepAccent = (step: ScoreStep): string => {
-  if (step.debuffed) return PRISM_COLORS.danger;
-  if (step.kind === 'synergy') return PRISM_COLORS.gold;
-  if (step.xMult && step.xMult > 1) return PRISM_COLORS.xMultPurple;
-  if (step.multDelta > 0) return PRISM_COLORS.multRed;
-  if (step.goldDelta && step.goldDelta > 0) return PRISM_COLORS.econGreen;
-  return PRISM_COLORS.chipsBlue;
+  if (step.debuffed) return PRISM_THEME.danger;
+  if (step.kind === 'synergy') return PRISM_THEME.gold;
+  if (step.xMult && step.xMult > 1) return PRISM_THEME.xMultPurple;
+  if (step.multDelta > 0) return PRISM_THEME.multRed;
+  if (step.goldDelta && step.goldDelta > 0) return PRISM_THEME.econGreen;
+  return PRISM_THEME.chipsBlue;
 };
 
 const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
@@ -165,10 +165,140 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
       ? lastResult.finalScore
       : 0;
 
+  const lastHitBadge = showIgnition && lastResult && run.handsPlayedThisBlind > 0 ? (
+    <Animated.View
+      testID="prism-last-hit-badge"
+      style={[compact ? styles.lastHitBadgeCompact : styles.lastHitBadge, hitBadgeStyle]}
+    >
+      <Text style={styles.lastHitBadgeText}>+{formatScore(lastResult.finalScore)}</Text>
+    </Animated.View>
+  ) : null;
+
+  const progressBar = (
+    <View testID="prism-score-bar" style={compact ? styles.progressTrackCompact : styles.progressTrack}>
+      {previewRatio > currentRatio && (
+        <View style={[styles.progressPreviewFill, { width: `${Math.round(previewRatio * 100)}%` }]} />
+      )}
+      <View
+        style={[
+          styles.progressFill,
+          {
+            width: `${Math.round(currentRatio * 100)}%`,
+            backgroundColor: currentRatio >= 1 ? PRISM_THEME.econGreen : PRISM_THEME.gold,
+          },
+        ]}
+      />
+    </View>
+  );
+
+  const bossRuleBanner = bossDef ? (
+    <View testID="prism-boss-rule" style={compact ? styles.bossRuleBannerCompact : styles.bossRuleBanner}>
+      <Icon name={bossDef.icon} size={compact ? 12 : 14} color="#FDA4AF" noShadow />
+      <Text style={styles.bossRuleText} numberOfLines={compact ? 1 : vertical ? 3 : 1}>
+        <Text style={styles.bossRuleLead}>{compact ? 'BOSS: ' : 'BOSS RULE: '}</Text>
+        {!compact && vertical ? bossDef.description : bossDef.shortRule}
+      </Text>
+    </View>
+  ) : null;
+
+  const traitDiagPills = (
+    <View style={styles.diagPillRow}>
+      {preview.traitChecks.map(tc => {
+        const ok = tc.status !== 'mismatch';
+        return (
+          <View
+            key={tc.trait}
+            style={[compact ? styles.diagPillCompact : styles.diagPill, ok ? styles.diagPillOk : styles.diagPillBad]}
+          >
+            <Text style={[styles.diagPillText, ok ? styles.diagTextOk : styles.diagTextBad]}>
+              {TRAIT_DISPLAY[tc.trait]} {ok ? '✓' : '✗'}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  const receiptStepsScroll = lastResult ? (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.receiptStepsRow}
+    >
+      {lastResult.steps.slice(0, Math.max(1, revealCount)).map((step, idx) => {
+        const delta = formatStepDelta(step);
+        const accent = getStepAccent(step);
+        return (
+          <View
+            key={`${step.kind}-${idx}`}
+            style={[compact ? styles.stepChipCompact : styles.stepChip, { borderColor: accent }]}
+          >
+            <Text style={compact ? styles.stepLabelCompact : styles.stepLabel} numberOfLines={1}>
+              {step.label}
+            </Text>
+            {delta.length > 0 && (
+              <Text style={[compact ? styles.stepDeltaCompact : styles.stepDelta, { color: accent }]}>{delta}</Text>
+            )}
+          </View>
+        );
+      })}
+      {!compact && revealCount > lastResult.steps.length && (
+        <View style={styles.stepTotalChip}>
+          <Text style={styles.stepTotalText}>TOTAL {formatScore(lastResult.finalScore)}</Text>
+        </View>
+      )}
+    </ScrollView>
+  ) : null;
+
+  const statsStrip = (
+    <View style={compact ? styles.compactStatsBar : styles.statsRow}>
+      <Animated.View
+        style={[
+          compact ? styles.compactStatItem : styles.statWell,
+          run.handsLeft <= 1 && (compact ? styles.compactStatUrgent : styles.statWellUrgent),
+          handsPopStyle,
+        ]}
+      >
+        <Text style={compact ? styles.compactStatLabel : styles.statLabel}>HANDS</Text>
+        <Text
+          testID="prism-hands-left"
+          style={[
+            compact ? styles.compactStatValue : styles.statValue,
+            { color: run.handsLeft <= 1 ? PRISM_THEME.danger : PRISM_THEME.chipsBlue },
+          ]}
+        >
+          {run.handsLeft}
+        </Text>
+      </Animated.View>
+
+      <View style={compact ? styles.compactStatItem : styles.statWell}>
+        <Text style={compact ? styles.compactStatLabel : styles.statLabel}>DISCARDS</Text>
+        <Text
+          testID="prism-discards-left"
+          style={[
+            compact ? styles.compactStatValue : styles.statValue,
+            { color: run.discardsLeft > 0 ? PRISM_THEME.multRed : PRISM_THEME.textMuted },
+          ]}
+        >
+          {run.discardsLeft}
+        </Text>
+      </View>
+
+      <View style={compact ? styles.compactStatItem : styles.statWell}>
+        <Text style={compact ? styles.compactStatLabel : styles.statLabel}>GOLD</Text>
+        <Text
+          testID="prism-gold-value"
+          style={[compact ? styles.compactStatValue : styles.statValue, { color: PRISM_THEME.gold }]}
+        >
+          ${run.gold}
+        </Text>
+      </View>
+    </View>
+  );
+
   if (compact) {
     return (
       <View style={[styles.container, styles.containerCompact]}>
-        {/* Compact Row 1: Ante + Blind + Score / Target (zero duplicate gold pill) */}
         <View style={styles.compactTopRow}>
           <View style={styles.anteBadgeCompact}>
             <Text style={styles.anteBadgeText}>
@@ -177,7 +307,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
             </Text>
           </View>
           <View style={styles.blindTitleWrap}>
-            {bossDef && <Icon name={bossDef.icon} size={13} color={PRISM_COLORS.gold} noShadow />}
+            {bossDef && <Icon name={bossDef.icon} size={13} color={PRISM_THEME.gold} noShadow />}
             <Text style={styles.blindTitleCompact} numberOfLines={1} ellipsizeMode="tail">
               {blindLabel}
             </Text>
@@ -189,11 +319,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
             </View>
           ) : (
             <View style={styles.compactScoreRight}>
-              {showIgnition && lastResult && run.handsPlayedThisBlind > 0 && (
-                <Animated.View testID="prism-last-hit-badge" style={[styles.lastHitBadgeCompact, hitBadgeStyle]}>
-                  <Text style={styles.lastHitBadgeText}>+{formatScore(lastResult.finalScore)}</Text>
-                </Animated.View>
-              )}
+              {lastHitBadge}
               <Text style={styles.compactScoreInline}>
                 {formatScore(run.blindScore)}
                 <Text style={styles.compactScoreTarget}> / {formatScore(run.blindTarget)}</Text>
@@ -202,40 +328,9 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
           )}
         </View>
 
-        {/* Compact Progress Bar */}
-        <View testID="prism-score-bar" style={styles.progressTrackCompact}>
-          {previewRatio > currentRatio && (
-            <View
-              style={[
-                styles.progressPreviewFill,
-                { width: `${Math.round(previewRatio * 100)}%` },
-              ]}
-            />
-          )}
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${Math.round(currentRatio * 100)}%`,
-                backgroundColor:
-                  currentRatio >= 1 ? PRISM_COLORS.econGreen : PRISM_COLORS.gold,
-              },
-            ]}
-          />
-        </View>
+        {progressBar}
+        {bossRuleBanner}
 
-        {/* Boss Blind Rule Banner (1 compact line when active) */}
-        {bossDef && (
-          <View testID="prism-boss-rule" style={styles.bossRuleBannerCompact}>
-            <Icon name={bossDef.icon} size={12} color="#FDA4AF" noShadow />
-            <Text style={styles.bossRuleText} numberOfLines={1}>
-              <Text style={styles.bossRuleLead}>BOSS: </Text>
-              {bossDef.shortRule}
-            </Text>
-          </View>
-        )}
-
-        {/* Sleek 1-line Equation / Diagnostic / Blueprint / Receipt Box */}
         <Animated.View
           style={[
             styles.equationBoxCompact,
@@ -247,21 +342,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         >
           {showingInvalidDiag ? (
             <View testID="prism-invalid-diagnostic" style={styles.diagBlockCompact}>
-              <View style={styles.diagPillRow}>
-                {preview.traitChecks.map(tc => {
-                  const ok = tc.status !== 'mismatch';
-                  return (
-                    <View
-                      key={tc.trait}
-                      style={[styles.diagPillCompact, ok ? styles.diagPillOk : styles.diagPillBad]}
-                    >
-                      <Text style={[styles.diagPillText, ok ? styles.diagTextOk : styles.diagTextBad]}>
-                        {TRAIT_DISPLAY[tc.trait]} {ok ? '✓' : '✗'}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
+              {traitDiagPills}
               {preview.mismatchReason && (
                 <Text style={styles.diagReason} numberOfLines={1}>
                   {preview.mismatchReason}
@@ -270,7 +351,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
             </View>
           ) : showingBlueprint && preview.blueprintNeed ? (
             <View testID="prism-blueprint-pill" style={styles.blueprintRowCompact}>
-              <Icon name="lorc/light-bulb" size={14} color={PRISM_COLORS.gold} noShadow />
+              <Icon name="lorc/light-bulb" size={14} color={PRISM_THEME.gold} noShadow />
               <Text style={styles.blueprintTitleCompact} numberOfLines={1}>
                 Need: {preview.blueprintNeed.summary} (
                 {preview.blueprintNeed.matchingBoardIndices.length > 0
@@ -286,7 +367,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
                   <View
                     style={[
                       styles.handNamePillCompact,
-                      { backgroundColor: patternDef?.accentColor ?? PRISM_COLORS.xMultPurple },
+                      { backgroundColor: patternDef?.accentColor ?? PRISM_THEME.xMultPurple },
                     ]}
                   >
                     <Text style={styles.handNameTextCompact} numberOfLines={1}>
@@ -311,31 +392,12 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
 
               {showingReceipt && lastResult && (
                 <View testID="prism-score-receipt" style={styles.compactReceiptRow}>
-                  <View style={[styles.handNamePillCompact, { backgroundColor: PRISM_COLORS.goldDark }]}>
+                  <View style={[styles.handNamePillCompact, { backgroundColor: PRISM_THEME.goldDark }]}>
                     <Text style={styles.handNameTextCompact} numberOfLines={1}>
                       {lastResult.patternHandName}
                     </Text>
                   </View>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.receiptStepsRow}
-                  >
-                    {lastResult.steps.slice(0, Math.max(1, revealCount)).map((step, idx) => {
-                      const delta = formatStepDelta(step);
-                      const accent = getStepAccent(step);
-                      return (
-                        <View key={`${step.kind}-${idx}`} style={[styles.stepChipCompact, { borderColor: accent }]}>
-                          <Text style={styles.stepLabelCompact} numberOfLines={1}>
-                            {step.label}
-                          </Text>
-                          {delta.length > 0 && (
-                            <Text style={[styles.stepDeltaCompact, { color: accent }]}>{delta}</Text>
-                          )}
-                        </View>
-                      );
-                    })}
-                  </ScrollView>
+                  {receiptStepsScroll}
                 </View>
               )}
 
@@ -368,54 +430,13 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
           )}
         </Animated.View>
 
-        {/* Single Combined Compact Hands · Discards · Gold Strip */}
-        <View style={styles.compactStatsBar}>
-          <Animated.View
-            style={[
-              styles.compactStatItem,
-              run.handsLeft <= 1 && styles.compactStatUrgent,
-              handsPopStyle,
-            ]}
-          >
-            <Text style={styles.compactStatLabel}>HANDS</Text>
-            <Text
-              testID="prism-hands-left"
-              style={[
-                styles.compactStatValue,
-                { color: run.handsLeft <= 1 ? PRISM_COLORS.danger : PRISM_COLORS.chipsBlue },
-              ]}
-            >
-              {run.handsLeft}
-            </Text>
-          </Animated.View>
-
-          <View style={styles.compactStatItem}>
-            <Text style={styles.compactStatLabel}>DISCARDS</Text>
-            <Text
-              testID="prism-discards-left"
-              style={[
-                styles.compactStatValue,
-                { color: run.discardsLeft > 0 ? PRISM_COLORS.multRed : PRISM_COLORS.textMuted },
-              ]}
-            >
-              {run.discardsLeft}
-            </Text>
-          </View>
-
-          <View style={styles.compactStatItem}>
-            <Text style={styles.compactStatLabel}>GOLD</Text>
-            <Text testID="prism-gold-value" style={[styles.compactStatValue, { color: PRISM_COLORS.gold }]}>
-              ${run.gold}
-            </Text>
-          </View>
-        </View>
+        {statsStrip}
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      {/* Blind Header Row */}
       <View style={styles.blindHeader}>
         <View style={styles.anteBadge}>
           <Text style={styles.anteBadgeText}>
@@ -425,25 +446,15 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         </View>
 
         <View style={styles.blindTitleWrap}>
-          {bossDef && <Icon name={bossDef.icon} size={16} color={PRISM_COLORS.gold} noShadow />}
+          {bossDef && <Icon name={bossDef.icon} size={16} color={PRISM_THEME.gold} noShadow />}
           <Text style={styles.blindTitle} numberOfLines={1} ellipsizeMode="tail">
             {blindLabel}
           </Text>
         </View>
       </View>
 
-      {/* Boss Blind Rule Banner */}
-      {bossDef && (
-        <View testID="prism-boss-rule" style={styles.bossRuleBanner}>
-          <Icon name={bossDef.icon} size={14} color="#FDA4AF" noShadow />
-          <Text style={styles.bossRuleText} numberOfLines={vertical ? 3 : 1}>
-            <Text style={styles.bossRuleLead}>BOSS RULE: </Text>
-            {vertical ? bossDef.description : bossDef.shortRule}
-          </Text>
-        </View>
-      )}
+      {bossRuleBanner}
 
-      {/* Score vs Target Progress Bar */}
       <View style={styles.progressSection}>
         <View style={styles.scoreNumbersRow}>
           <View style={styles.scoreLabelGroup}>
@@ -461,11 +472,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
             </View>
           ) : (
             <View style={styles.desktopScoreRight}>
-              {showIgnition && lastResult && run.handsPlayedThisBlind > 0 && (
-                <Animated.View testID="prism-last-hit-badge" style={[styles.lastHitBadge, hitBadgeStyle]}>
-                  <Text style={styles.lastHitBadgeText}>+{formatScore(lastResult.finalScore)}</Text>
-                </Animated.View>
-              )}
+              {lastHitBadge}
               <Text style={styles.remainingText}>
                 {run.blindScore >= run.blindTarget
                   ? 'Cleared!'
@@ -475,29 +482,9 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
           )}
         </View>
 
-        <View testID="prism-score-bar" style={styles.progressTrack}>
-          {previewRatio > currentRatio && (
-            <View
-              style={[
-                styles.progressPreviewFill,
-                { width: `${Math.round(previewRatio * 100)}%` },
-              ]}
-            />
-          )}
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${Math.round(currentRatio * 100)}%`,
-                backgroundColor:
-                  currentRatio >= 1 ? PRISM_COLORS.econGreen : PRISM_COLORS.gold,
-              },
-            ]}
-          />
-        </View>
+        {progressBar}
       </View>
 
-      {/* Iconic Balatro [CHIPS] × [MULT] Scoreboard Box */}
       <Animated.View
         style={[
           styles.equationBox,
@@ -507,13 +494,12 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
           igniteStyle,
         ]}
       >
-        {/* Top line: Pattern Hand / Blueprint / Invalid Diagnostic / Ready */}
         {showingValidPreview && (
           <View style={styles.handBannerRow}>
             <View
               style={[
                 styles.handNamePill,
-                { backgroundColor: patternDef?.accentColor ?? PRISM_COLORS.xMultPurple },
+                { backgroundColor: patternDef?.accentColor ?? PRISM_THEME.xMultPurple },
               ]}
             >
               <Text style={styles.handNameText} numberOfLines={1}>
@@ -543,21 +529,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
 
         {showingInvalidDiag && (
           <View testID="prism-invalid-diagnostic" style={styles.diagBlock}>
-            <View style={styles.diagPillRow}>
-              {preview.traitChecks.map(tc => {
-                const ok = tc.status !== 'mismatch';
-                return (
-                  <View
-                    key={tc.trait}
-                    style={[styles.diagPill, ok ? styles.diagPillOk : styles.diagPillBad]}
-                  >
-                    <Text style={[styles.diagPillText, ok ? styles.diagTextOk : styles.diagTextBad]}>
-                      {TRAIT_DISPLAY[tc.trait]} {ok ? '✓' : '✗'}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
+            {traitDiagPills}
             {preview.mismatchReason && (
               <Text style={styles.diagReason} numberOfLines={2}>
                 {preview.mismatchReason}
@@ -568,7 +540,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
 
         {showingBlueprint && preview.blueprintNeed && (
           <View testID="prism-blueprint-pill" style={styles.blueprintBanner}>
-            <Icon name="lorc/light-bulb" size={15} color={PRISM_COLORS.gold} noShadow />
+            <Icon name="lorc/light-bulb" size={15} color={PRISM_THEME.gold} noShadow />
             <View style={styles.blueprintCopy}>
               <Text style={styles.blueprintTitle} numberOfLines={2}>
                 Blueprint Need: {preview.blueprintNeed.summary}
@@ -585,7 +557,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         {showingReceipt && lastResult && (
           <View testID="prism-score-receipt" style={styles.receiptBlock}>
             <View style={styles.handBannerRow}>
-              <View style={[styles.handNamePill, { backgroundColor: PRISM_COLORS.goldDark }]}>
+              <View style={[styles.handNamePill, { backgroundColor: PRISM_THEME.goldDark }]}>
                 <Text style={styles.handNameText} numberOfLines={1}>
                   LAST: {lastResult.patternHandName}
                 </Text>
@@ -596,37 +568,10 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
               <Text style={styles.receiptTotalTag}>+{formatScore(lastResult.finalScore)}!</Text>
             </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.receiptStepsRow}
-            >
-              {lastResult.steps.slice(0, Math.max(1, revealCount)).map((step, idx) => {
-                const delta = formatStepDelta(step);
-                const accent = getStepAccent(step);
-                return (
-                  <View key={`${step.kind}-${idx}`} style={[styles.stepChip, { borderColor: accent }]}>
-                    <Text style={styles.stepLabel} numberOfLines={1}>
-                      {step.label}
-                    </Text>
-                    {delta.length > 0 && (
-                      <Text style={[styles.stepDelta, { color: accent }]}>{delta}</Text>
-                    )}
-                  </View>
-                );
-              })}
-              {revealCount > lastResult.steps.length && (
-                <View style={styles.stepTotalChip}>
-                  <Text style={styles.stepTotalText}>
-                    TOTAL {formatScore(lastResult.finalScore)}
-                  </Text>
-                </View>
-              )}
-            </ScrollView>
+            {receiptStepsScroll}
           </View>
         )}
 
-        {/* [CHIPS] × [MULT] = TOTAL core Balatro readout */}
         {!showingInvalidDiag && !showingBlueprint && (
           <View style={styles.mathRow}>
             <View style={styles.chipsBox}>
@@ -687,57 +632,17 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         )}
       </Animated.View>
 
-      {/* Hands / Discards / Gold Counter Strip */}
-      <View style={styles.statsRow}>
-        <Animated.View
-          style={[
-            styles.statWell,
-            run.handsLeft <= 1 && styles.statWellUrgent,
-            handsPopStyle,
-          ]}
-        >
-          <Text style={styles.statLabel}>HANDS</Text>
-          <Text
-            testID="prism-hands-left"
-            style={[
-              styles.statValue,
-              { color: run.handsLeft <= 1 ? PRISM_COLORS.danger : PRISM_COLORS.chipsBlue },
-            ]}
-          >
-            {run.handsLeft}
-          </Text>
-        </Animated.View>
-
-        <View style={styles.statWell}>
-          <Text style={styles.statLabel}>DISCARDS</Text>
-          <Text
-            testID="prism-discards-left"
-            style={[
-              styles.statValue,
-              { color: run.discardsLeft > 0 ? PRISM_COLORS.multRed : PRISM_COLORS.textMuted },
-            ]}
-          >
-            {run.discardsLeft}
-          </Text>
-        </View>
-
-        <View style={styles.statWell}>
-          <Text style={styles.statLabel}>GOLD</Text>
-          <Text testID="prism-gold-value" style={[styles.statValue, { color: PRISM_COLORS.gold }]}>
-            ${run.gold}
-          </Text>
-        </View>
-      </View>
+      {statsStrip}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 12,
     gap: 10,
   },
@@ -753,7 +658,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   anteBadgeCompact: {
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
@@ -762,23 +667,23 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   compactScoreInline: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   compactScoreTarget: {
     fontSize: 11,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   clearsBadgeCompact: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -786,9 +691,9 @@ const styles = StyleSheet.create({
   progressTrackCompact: {
     height: 6,
     borderRadius: 999,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -796,18 +701,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: PRISM_COLORS.bossBg,
+    backgroundColor: PRISM_THEME.bossBg,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.bossBorder,
+    borderColor: PRISM_THEME.bossBorder,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
   equationBoxCompact: {
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 7,
     paddingVertical: 4,
   },
@@ -833,9 +738,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   levelBadgeCompact: {
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     borderRadius: 5,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -843,7 +748,7 @@ const styles = StyleSheet.create({
   goldDeltaInline: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
   },
   shatterRiskInline: {
     fontSize: 11,
@@ -859,7 +764,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderWidth: 1,
     borderRadius: 5,
     paddingHorizontal: 5,
@@ -869,7 +774,7 @@ const styles = StyleSheet.create({
   stepLabelCompact: {
     fontSize: 10,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
   stepDeltaCompact: {
@@ -884,9 +789,9 @@ const styles = StyleSheet.create({
   },
   chipsPillCompact: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.chipsBg,
+    backgroundColor: PRISM_THEME.chipsBg,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.chipsBlue,
+    borderColor: PRISM_THEME.chipsBlue,
     borderRadius: 6,
     paddingVertical: 2,
     paddingHorizontal: 5,
@@ -894,9 +799,9 @@ const styles = StyleSheet.create({
   },
   multPillCompact: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.multBg,
+    backgroundColor: PRISM_THEME.multBg,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.multRed,
+    borderColor: PRISM_THEME.multRed,
     borderRadius: 6,
     paddingVertical: 2,
     paddingHorizontal: 5,
@@ -906,7 +811,7 @@ const styles = StyleSheet.create({
     flex: 1.15,
     backgroundColor: 'rgba(242, 201, 76, 0.14)',
     borderWidth: 1,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     borderRadius: 6,
     paddingVertical: 2,
     paddingHorizontal: 5,
@@ -915,27 +820,27 @@ const styles = StyleSheet.create({
   chipsValueCompact: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.chipsBlue,
+    color: PRISM_THEME.chipsBlue,
   },
   multValueCompact: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.multRed,
+    color: PRISM_THEME.multRed,
   },
   totalValueCompact: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   timesGlyphCompact: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.multRed,
+    color: PRISM_THEME.multRed,
   },
   equalsGlyphCompact: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   diagBlockCompact: {
     gap: 3,
@@ -958,7 +863,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.brassLight,
+    color: PRISM_THEME.brassLight,
   },
   compactStatsBar: {
     flexDirection: 'row',
@@ -971,21 +876,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 7,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingVertical: 3,
     paddingHorizontal: 6,
   },
   compactStatUrgent: {
-    borderColor: PRISM_COLORS.danger,
+    borderColor: PRISM_THEME.danger,
     backgroundColor: '#2C1219',
   },
   compactStatLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     letterSpacing: 0.4,
   },
   compactStatValue: {
@@ -998,7 +903,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   anteBadge: {
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1019,15 +924,15 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   bossRuleBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: PRISM_COLORS.bossBg,
+    backgroundColor: PRISM_THEME.bossBg,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.bossBorder,
+    borderColor: PRISM_THEME.bossBorder,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 6,
@@ -1057,29 +962,29 @@ const styles = StyleSheet.create({
   scoreCaption: {
     fontSize: 10,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     letterSpacing: 0.9,
   },
   scoreValue: {
     fontSize: 17,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   scoreTarget: {
     fontSize: 13,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   remainingText: {
     fontSize: 11,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   clearsBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 999,
     paddingHorizontal: 9,
     paddingVertical: 3,
@@ -1093,9 +998,9 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 10,
     borderRadius: 999,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -1112,23 +1017,23 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   equationBox: {
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 9,
     gap: 7,
   },
   equationBoxArmed: {
-    borderColor: PRISM_COLORS.chipsBlue,
+    borderColor: PRISM_THEME.chipsBlue,
     backgroundColor: '#0A2229',
   },
   equationBoxClear: {
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     backgroundColor: '#1B2816',
   },
   equationBoxInvalid: {
-    borderColor: PRISM_COLORS.danger,
+    borderColor: PRISM_THEME.danger,
     backgroundColor: '#2B1218',
   },
   handBannerRow: {
@@ -1150,9 +1055,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   levelBadge: {
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1160,10 +1065,10 @@ const styles = StyleSheet.create({
   levelBadgeText: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   goldDeltaPill: {
-    backgroundColor: PRISM_COLORS.econBg,
+    backgroundColor: PRISM_THEME.econBg,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1171,7 +1076,7 @@ const styles = StyleSheet.create({
   goldDeltaText: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
   },
   shatterRiskPill: {
     flexDirection: 'row',
@@ -1195,9 +1100,9 @@ const styles = StyleSheet.create({
   },
   chipsBox: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.chipsBg,
+    backgroundColor: PRISM_THEME.chipsBg,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.chipsBlue,
+    borderColor: PRISM_THEME.chipsBlue,
     borderRadius: 9,
     paddingVertical: 5,
     paddingHorizontal: 6,
@@ -1205,9 +1110,9 @@ const styles = StyleSheet.create({
   },
   multBox: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.multBg,
+    backgroundColor: PRISM_THEME.multBg,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.multRed,
+    borderColor: PRISM_THEME.multRed,
     borderRadius: 9,
     paddingVertical: 5,
     paddingHorizontal: 6,
@@ -1217,7 +1122,7 @@ const styles = StyleSheet.create({
     flex: 1.15,
     backgroundColor: 'rgba(242, 201, 76, 0.12)',
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     borderRadius: 9,
     paddingVertical: 5,
     paddingHorizontal: 6,
@@ -1226,36 +1131,36 @@ const styles = StyleSheet.create({
   mathMicroLabel: {
     fontSize: 9,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     letterSpacing: 0.7,
   },
   chipsValue: {
     fontSize: 17,
     fontWeight: '900',
-    color: PRISM_COLORS.chipsBlue,
+    color: PRISM_THEME.chipsBlue,
   },
   multValue: {
     fontSize: 17,
     fontWeight: '900',
-    color: PRISM_COLORS.multRed,
+    color: PRISM_THEME.multRed,
   },
   totalValue: {
     fontSize: 17,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   totalValueClear: {
-    color: PRISM_COLORS.brassLight,
+    color: PRISM_THEME.brassLight,
   },
   timesGlyph: {
     fontSize: 18,
     fontWeight: '900',
-    color: PRISM_COLORS.multRed,
+    color: PRISM_THEME.multRed,
   },
   equalsGlyph: {
     fontSize: 16,
     fontWeight: '900',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   diagBlock: {
     gap: 6,
@@ -1275,18 +1180,18 @@ const styles = StyleSheet.create({
   },
   diagPillOk: {
     backgroundColor: 'rgba(52, 211, 153, 0.14)',
-    borderColor: PRISM_COLORS.econGreen,
+    borderColor: PRISM_THEME.econGreen,
   },
   diagPillBad: {
     backgroundColor: 'rgba(239, 68, 68, 0.18)',
-    borderColor: PRISM_COLORS.danger,
+    borderColor: PRISM_THEME.danger,
   },
   diagPillText: {
     fontSize: 11,
     fontWeight: '900',
   },
   diagTextOk: {
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
   },
   diagTextBad: {
     color: '#FCA5A5',
@@ -1310,12 +1215,12 @@ const styles = StyleSheet.create({
   blueprintTitle: {
     fontSize: 12,
     fontWeight: '900',
-    color: PRISM_COLORS.brassLight,
+    color: PRISM_THEME.brassLight,
   },
   blueprintSub: {
     fontSize: 11,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   receiptBlock: {
     gap: 6,
@@ -1323,7 +1228,7 @@ const styles = StyleSheet.create({
   receiptTotalTag: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     marginLeft: 'auto',
   },
   receiptStepsRow: {
@@ -1336,7 +1241,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 7,
@@ -1346,7 +1251,7 @@ const styles = StyleSheet.create({
   stepLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
   stepDelta: {
@@ -1354,7 +1259,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   stepTotalChip: {
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1367,7 +1272,7 @@ const styles = StyleSheet.create({
   idlePrompt: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     textAlign: 'center',
   },
   statsRow: {
@@ -1377,22 +1282,22 @@ const styles = StyleSheet.create({
   },
   statWell: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingVertical: 6,
     paddingHorizontal: 8,
     alignItems: 'center',
   },
   statWellUrgent: {
-    borderColor: PRISM_COLORS.danger,
+    borderColor: PRISM_THEME.danger,
     backgroundColor: '#2C1219',
   },
   statLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     letterSpacing: 0.8,
   },
   statValue: {
@@ -1412,7 +1317,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(52, 211, 153, 0.2)',
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.econGreen,
+    borderColor: PRISM_THEME.econGreen,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
@@ -1420,14 +1325,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(52, 211, 153, 0.22)',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.econGreen,
+    borderColor: PRISM_THEME.econGreen,
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
   lastHitBadgeText: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
     fontVariant: ['tabular-nums'],
   },
 });

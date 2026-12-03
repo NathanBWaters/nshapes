@@ -1,10 +1,10 @@
 /**
- * Expedition 33–inspired Clair-Obscur Slow-Mo Defeat Finisher ([FX-08] + [FX-23]).
+ * Expedition 33–inspired Clair-Obscur Slow-Mo Defeat Finisher.
  *
  * Stakes-split victory cinema:
  * - `full` mode (Bosses, Elites / `level.branchOf`, First-Time Clears, New 3★):
  *   Synced directly to the lethal beat's `onLand` (`triggerNow`), playing Wave 3's
- *   `band.playKillCamRiser()` during lethal flight, engaging `band.slowMoDefeat()`
+ *   `band.playKillCamRiser` during lethal flight, engaging `band.slowMoDefeat`
  *   + `band.playKillCamShatter(48)` on Boss/Elite/Perfect KO impact, scaling
  *   shard radii by viewport width, elevating Boss KOs with a `+200 ms` hold +
  *   crossed double golden slash + 6 extra gold/crimson shards (20 total <= 24 cap),
@@ -31,7 +31,7 @@ import Animated, {
 import Svg, { Polygon } from 'react-native-svg';
 import { band } from '@/audio';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS, exitMs } from '@/utils/motion';
+import { EASE, MS, exitMs, viewportShakeScale } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { fxMs } from './clock';
 import type { RunState, SetIgnition } from '../types';
@@ -41,7 +41,7 @@ import { resolveVictoryCallout } from '../victoryCallout';
 export const SLOWMO_IMPACT_DELAY_MS = 290;
 /** How long the suspended Clair-Obscur slow-mo breath holds before releasing into Results */
 export const SLOWMO_HOLD_MS = 780;
-/** Extra ceremonial hold granted to Boss KOs ([FX-08]: 780 -> 980 ms) */
+/** Extra ceremonial hold granted to Boss KOs (: 780 -> 980 ms) */
 export const SLOWMO_BOSS_EXTRA_HOLD_MS = 200;
 /** Smooth release back to color as the victory fanfare swells and hands off */
 export const SLOWMO_RELEASE_MS = 240;
@@ -51,9 +51,9 @@ export const SLOWMO_SETTLE_PAD_MS = 64;
 export const SLOWMO_TOTAL_MS = SLOWMO_IMPACT_DELAY_MS + SLOWMO_HOLD_MS + SLOWMO_RELEASE_MS + SLOWMO_SETTLE_PAD_MS;
 /** Crisp reduced-motion / effects-off victory hold before Results mounts */
 export const SLOWMO_REDUCED_TOTAL_MS = 620;
-/** Brisk routine-clear slash + banner stamp duration ([FX-08]) */
+/** Brisk routine-clear slash + banner stamp duration */
 export const SLOWMO_BRISK_TOTAL_MS = 350;
-/** Accidental-tap guard before tap / Enter / Space skip unlocks on full KillCam ([FX-08]) */
+/** Accidental-tap guard before tap / Enter / Space skip unlocks on full KillCam */
 export const SLOWMO_SKIP_GUARD_MS = 250;
 /** Subtle bottom-right "Tap to continue" whisper reveal time */
 export const SLOWMO_SKIP_HINT_MS = 350;
@@ -61,7 +61,7 @@ export const SLOWMO_SKIP_HINT_MS = 350;
 export type KillCamMode = 'full' | 'brisk';
 
 /**
- * [FX-08] Stakes-split KillCam policy:
+ * Stakes-split KillCam policy:
  * Full slow-mo cinema plays ONLY on Bosses, Elites (`branchOf` / Summit elite),
  * First-Time Clears (`previousBestStars === 0`), or New 3★ Clears.
  * Routine repeat clears play the crisp `350 ms` brisk slash.
@@ -78,10 +78,6 @@ export const resolveKillCamMode = (opts: {
   if (opts.stars === 3 && prev < 3) return 'full';
   return 'brisk';
 };
-
-/** [FX-08] Viewport-scaled travel/shake multiplier (`0.75..1.5`, baseline 375 px phone width). */
-export const viewportShakeScale = (stageW: number): number =>
-  Math.max(0.75, Math.min(1.5, (stageW > 0 ? stageW : 375) / 375));
 
 interface Props {
   ignition: SetIgnition | null;
@@ -107,11 +103,11 @@ interface Props {
   flawless?: boolean;
   /** Override impact wait (0 for instant / burn kills; defaults to SLOWMO_IMPACT_DELAY_MS) */
   impactDelayMs?: number;
-  /** [FX-08] 'full' ceremonial cinema vs 'brisk' 350 ms routine slash (default 'full') */
+  /** 'full' ceremonial cinema vs 'brisk' 350 ms routine slash (default 'full') */
   cinemaMode?: KillCamMode;
-  /** [FX-23] When provided, starts on exact lethal `Beat.onLand` instead of wall-clock guess */
+  /** When provided, starts on exact lethal `Beat.onLand` instead of wall-clock guess */
   triggerNow?: boolean;
-  /** [FX-08] Invoked when the player taps or presses Enter/Space after 250 ms to skip straight to Results */
+  /** Invoked when the player taps or presses Enter/Space after 250 ms to skip straight to Results */
   onSkip?: () => void;
   /** Optional callback fired on the exact impact frame (lets AdventureRun sync zoom & shake) */
   onImpact?: () => void;
@@ -145,7 +141,7 @@ const CHROMA_SHARDS = [
   { deg: 128, dist: 168, lift: 44, size: 15, color: '#FFE84D', delay: 16, spin: -95 },
 ] as const;
 
-/** 6 deterministic outer gold-and-crimson Boss KO shards (total 20 shards <= 24 particle cap [FX-08]) */
+/** 6 deterministic outer gold-and-crimson Boss KO shards (total 20 shards <= 24 particle cap ) */
 const BOSS_EXTRA_SHARDS = [
   { deg: -174, dist: 182, lift: -24, size: 19, color: '#DC2626', delay: 12, spin: -140 },
   { deg: -118, dist: 166, lift: -48, size: 18, color: '#FFE84D', delay: 20, spin: 130 },
@@ -347,7 +343,7 @@ const KillCamOverlay: React.FC<Props> = ({
     }
   }, [victory]);
 
-  // [AU-06]: Fire Wave 3's Kill-Cam anticipation riser as soon as lethal cards launch in full cinema
+  // Fire Wave 3's Kill-Cam anticipation riser as soon as lethal cards launch in full cinema
   useEffect(() => {
     if (!triggerKey || !isFullCinema || !ignition?.lethal) return;
     if (triggerNow === true) return;
@@ -425,7 +421,7 @@ const KillCamOverlay: React.FC<Props> = ({
       }
 
       if (cinemaMode === 'brisk') {
-        // [FX-08] Routine clear: brisk 350 ms golden slash + compact banner stamp (saves >1.0 s)
+        // Routine clear: brisk 350 ms golden slash + compact banner stamp (saves >1.0 s)
         noirOp.value = 0;
         barIn.value = 0;
         slash2Op.value = 0;
@@ -456,7 +452,7 @@ const KillCamOverlay: React.FC<Props> = ({
         boss: effectiveBoss || isElite,
         perfectParry: ignition?.parryKind === 'perfect',
       });
-      // [AU-06]: Layer Wave 3's golden slash shatter (+48 ms) on Boss, Elite, or Perfect Parry KOs
+      // Layer Wave 3's golden slash shatter (+48 ms) on Boss, Elite, or Perfect Parry KOs
       if ((effectiveBoss || isElite || ignition?.parryKind === 'perfect') && typeof band?.playKillCamShatter === 'function') {
         band.playKillCamShatter(48);
       }
@@ -488,7 +484,7 @@ const KillCamOverlay: React.FC<Props> = ({
         withDelay(fxMs(220), withTiming(0, { duration: fxMs(260), easing: EASE.exitSoft }))
       );
 
-      // 3b. [FX-08] Boss KO elevation: crossed secondary golden slash (+16 deg at +72 ms)
+      // 3b. Boss KO elevation: crossed secondary golden slash (+16 deg at +72 ms)
       if (effectiveBoss && knockedOut) {
         slash2Scale.value = 0.08;
         slash2Scale.value = withDelay(fxMs(72), withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter }));
@@ -532,7 +528,7 @@ const KillCamOverlay: React.FC<Props> = ({
     };
 
     if (waitingForLand) {
-      // [FX-23] Safety fallback if a lethal blow has no flying beat
+      // Safety fallback if a lethal blow has no flying beat
       timers.current.push(setTimeout(start, fxMs(impactDelayMs + 150)));
     } else if (triggerNow === undefined && ignition?.lethal && fxMs(impactDelayMs) > 0) {
       timers.current.push(setTimeout(start, fxMs(impactDelayMs)));
@@ -619,7 +615,7 @@ const KillCamOverlay: React.FC<Props> = ({
         </Animated.View>
       )}
 
-      {/* [FX-08] Boss KO elevation: secondary crossed golden chiaroscuro slash */}
+      {/* Boss KO elevation: secondary crossed golden chiaroscuro slash */}
       {isFullCinema && showSlash && effectiveBoss && (
         <Animated.View
           testID="kill-cam-boss-slash-2"

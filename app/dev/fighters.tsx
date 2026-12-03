@@ -1,5 +1,5 @@
 /**
- * [TP-14] Dev Critter & Relic Studio (/dev/fighters) — thin unlocked-all
+ * Dev Critter & Relic Studio (/dev/fighters) — thin unlocked-all
  * wrapper around the shared `CritterGallery` component.
  */
 import React from 'react';

@@ -3,10 +3,9 @@
  * results-screen replay (components/FightReplay.tsx).
  */
 import type { Card } from '@/types';
-import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, PassiveId, RunState } from '../types';
+import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, PassiveId, RunAction, RunState } from '../types';
 import { PASSIVES } from '../data/passives';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
-import type { RunAction } from './run';
 import type { Draft } from './fight';
 import { activeWeaponEvolutions, getSkillNode, getWeaponEvolution } from './sources';
 import { isCardWanted, type BountyState } from './cardPredicates';

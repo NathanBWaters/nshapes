@@ -30,7 +30,7 @@ import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { getFighter } from '../data/fighters';
-import { isFighterTrial, starRewards, unlockablesOf } from '../data/rewards';
+import { starRewards, unlockablesOf } from '../data/rewards';
 import { freshPaths, hasUnspentStars, getFrontierLevel, getLockReason, isMechanicKnown, maxStars, openPaths, refundableCoins, totalStars, isBiomeOpen } from '../progress';
 import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';

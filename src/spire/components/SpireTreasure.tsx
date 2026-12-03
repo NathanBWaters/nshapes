@@ -26,7 +26,8 @@ import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { clashesWithBelt, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun, SpireTreasureState } from '../types';
@@ -51,21 +52,13 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
   const [swapping, setSwapping] = useState(false);
   const [doubledCoins, setDoubledCoins] = useState(false);
   const treasureScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
-
-  useEffect(() => {
-    if (!triggerTour || treasure.claimed) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_treasure_vault', { speaker: run.fighter });
-    }, 420);
-    return () => clearTimeout(t);
-  }, [triggerTour, treasure.claimed, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
+  useAutoSpotlight({
+    tourId: 'spire_treasure_vault',
+    speaker: run.fighter,
+    enabled: !treasure.claimed,
+    delayMs: 420,
+    dismissOnUnmount: true,
+  });
 
   // Chest reveal choreography: anticipation crouch → pop-open leap → playful spring settle + open-center gold ring
   const chestScaleX = useSharedValue(1);

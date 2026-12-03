@@ -10,7 +10,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
 import Svg, { Rect, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
-import * as Clipboard from 'expo-clipboard';
+import { copyToClipboard } from '@/utils/clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
@@ -177,7 +177,7 @@ const toCard = (c: FightLogCard, i: number): CardType => ({
 interface Props {
   run?: RunState;
   replay?: FightReplayData;
-  /** Optional deterministic action tape & save for exact board reconstruction in Highlight Replay ([TP-13]) */
+  /** Optional deterministic action tape & save for exact board reconstruction in Highlight Replay */
   recording?: FightRecording;
   save?: AdventureSave;
   /** Treat all evolutions as unlocked (Starfall Summit replays) */
@@ -417,13 +417,10 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
   const copyJson = async () => {
     if (!data) return;
     const payload = buildFightDebugJson(data, heldWeapons, save);
-    try {
-      await Clipboard.setStringAsync(JSON.stringify(payload, null, 1));
+    if (await copyToClipboard(JSON.stringify(payload, null, 1))) {
       setCopied(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard unavailable: nothing to do
     }
   };
 
@@ -827,7 +824,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                 </TouchableOpacity>
               </View>
 
-              {/* [TP-13] Slow-motion visual highlight shortcut on any inspected Set / damage move */}
+              {/* Slow-motion visual highlight shortcut on any inspected Set / damage move */}
               {(entry.kind === 'set' || entry.damage > 0) && (
                 <TouchableOpacity
                   testID="replay-watch-selected"

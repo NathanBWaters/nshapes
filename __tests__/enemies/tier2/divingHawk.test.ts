@@ -25,7 +25,6 @@ import {
   createTripleCard,
   resetCardIdCounter,
 } from '../../testUtils';
-import type { RoundStats } from '@/types/enemy';
 import type { Card } from '@/types';
 
 describe('Diving Hawk', () => {

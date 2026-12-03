@@ -1,5 +1,5 @@
 /**
- * [TP-11] /dev Studio Index Hub.
+ * /dev Studio Index Hub.
  *
  * Links cleanly to all 7 live studios with 1-click preset shortcuts:
  *   /dev/adventure, /dev/summit, /dev/fx, /dev/sound, /dev/fighters,

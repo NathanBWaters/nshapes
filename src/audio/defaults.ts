@@ -5,14 +5,22 @@
  * audio module can reference types/defaults without circular dependencies,
  * and pasted JSON from the Audio Studio can drop directly in as new defaults.
  */
-import type { AmbienceBiome, AmbienceKind } from './ambience';
-import type { CueName } from './band';
-import type { Duty, Patch, SfxTier, Space } from './chip';
-import type { FighterVoiceId } from './fighterVoices';
-import type { DrumId, InstrumentId } from './instruments';
-import type { ArrangementStyle } from './songs';
-import { hashOf, type ModeName } from './theory';
-import type { EvolutionGroove } from './voices';
+import { hashOf } from './theory';
+import type {
+  AmbienceBiome,
+  AmbienceKind,
+  ArrangementStyle,
+  CueName,
+  DrumId,
+  Duty,
+  EvolutionGroove,
+  FighterVoiceId,
+  InstrumentId,
+  ModeName,
+  Patch,
+  SfxTier,
+  Space,
+} from './types';
 
 export const AUDIO_CONFIG_SCHEMA_VERSION = 1 as const;
 
@@ -418,7 +426,7 @@ const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   'echo-chamber': ['flute', 6, '4-------....4...', 'A flute in a very large room.'],
 };
 
-/** ITU-R BS.1770 K-weighted LUFS calibrated sting gains across all 64 Armory weapons (-31.5 LUFS target). */
+/** ITU-R BS.1770 K-weighted LUFS calibrated sting gains across all 60 Armory weapons (-31.5 LUFS target). */
 const WEAPON_CALIBRATED_GAINS: Record<string, number> = {
   'blast-powder': 0.45, 'rainbow-charm': 1.62, 'flint-spark': 1.65, 'prismatic-ray': 1.65,
   'chaos-shard': 1.27, 'war-drum': 0.45, 'rally-horn': 0.82, pinata: 1.44,
@@ -459,7 +467,7 @@ const DEFAULT_WEAPONS: Record<string, WeaponVoiceConfig> = Object.fromEntries(
   ])
 );
 
-const DEFAULT_CUE_TIERS: Record<CueName, SfxTier> = {
+export const DEFAULT_CUE_TIERS: Record<CueName, SfxTier> = {
   slowMoDefeat: 'S', foeDefeated: 'S', perfectParry: 'S', hurt: 'S', foeStrike: 'S',
   parryWarn: 'S', killCamRiser: 'S', killCamShatter: 'S',
   parry: 'A', evoAlmost: 'A', blast: 'A', mistake: 'A', levelUp: 'A', star: 'A',
@@ -475,7 +483,7 @@ const DEFAULT_CUE_TIERS: Record<CueName, SfxTier> = {
   tap: 'C', back: 'C', armed: 'C', twinkle: 'C', evoProgress: 'C', evoEnd: 'C', reelSpin: 'C', reelStop: 'C',
 };
 
-const DEFAULT_IMMEDIATE_CUE_SET = new Set<CueName>([
+export const DEFAULT_IMMEDIATE_CUE_SET: ReadonlySet<CueName> = new Set<CueName>([
   'tap', 'back', 'slowMoDefeat', 'star', 'starSwoosh', 'rankSeal', 'storyClimax', 'keyFound', 'friendRescued',
   'mistake', 'hurt', 'parryWarn', 'parry', 'perfectParry', 'foeStrike', 'hint',
   'multStep', 'multSlam', 'register', 'weaponGet', 'reelSpin', 'reelStop',

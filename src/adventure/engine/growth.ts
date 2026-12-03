@@ -15,7 +15,7 @@ import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
 import { applyEffect } from '../rules/engine';
 import type { RunState } from '../types';
-import { GRID_COLS, emit, refreshSources, setGrowthHook, type Draft, type FightEventKind } from './fight';
+import { GRID_COLS, emit, refreshSources, type Draft, type FightEventKind, type GrowthSignal } from './fight';
 
 /** Something a weapon may be watching for. */
 export type GrowthEvent =
@@ -108,18 +108,8 @@ const gain = (d: Draft, weaponId: string, slot: number, index: number, def: Grow
   d._chain = prev;
 };
 
-/** How deep growth is inside its own effects (a proc's effect can cause the event that procs it) */
-let procDepth = 0;
-
-/** The balance lab plays fights with growth off, to measure what it adds. */
-let enabled = true;
-export const setGrowthEnabled = (on: boolean) => {
-  enabled = on;
-};
-
 /** Tell every held weapon that something happened. */
 export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
-  if (!enabled) return;
   if (d.status !== 'playing' && d.status !== 'intermission') return;
 
   // Per-weapon in-fight growth tracks (data/weaponGrowth.ts)
@@ -147,24 +137,27 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
   });
 
   // Stacks that make something more likely: each one adds its % that this event brings the effect too
-  if (procDepth < 2) {
-    procDepth += 1;
-    const rolled = new Set<string>();
-    d.weapons.forEach((w, slot) => {
-      if (w.id === UNDERSTUDY_ID || rolled.has(w.id)) return;
-      rolled.add(w.id);
-      (WEAPON_GROWTH[w.id] ?? []).forEach((def, index) => {
-        const stacks = d.growth[growthKey(w.id, index)]?.stacks ?? 0;
-        if (!def.proc || stacks <= 0) return;
-        if (counts(d, { ...def, watch: def.proc.on }, w.id, ev) !== true) return;
-        if (d._rng.next() * 100 >= def.proc.pct * stacks) return;
-        const prev = d._chain;
-        d._chain = [...prev, `w${slot}:${w.id}#grow`];
-        applyEffect(d, def.proc.effect);
-        d._chain = prev;
+  if (d._growthProcDepth < 2) {
+    d._growthProcDepth += 1;
+    try {
+      const rolled = new Set<string>();
+      d.weapons.forEach((w, slot) => {
+        if (w.id === UNDERSTUDY_ID || rolled.has(w.id)) return;
+        rolled.add(w.id);
+        (WEAPON_GROWTH[w.id] ?? []).forEach((def, index) => {
+          const stacks = d.growth[growthKey(w.id, index)]?.stacks ?? 0;
+          if (!def.proc || stacks <= 0) return;
+          if (counts(d, { ...def, watch: def.proc.on }, w.id, ev) !== true) return;
+          if (d._rng.next() * 100 >= def.proc.pct * stacks) return;
+          const prev = d._chain;
+          d._chain = [...prev, `w${slot}:${w.id}#grow`];
+          applyEffect(d, def.proc.effect);
+          d._chain = prev;
+        });
       });
-    });
-    procDepth -= 1;
+    } finally {
+      d._growthProcDepth -= 1;
+    }
   }
 
   if (ev.on === 'hintUsed') d.growthMemo = { ...d.growthMemo, lastHintAtMs: d.elapsedMs };
@@ -199,14 +192,14 @@ const SIMPLE: Partial<Record<FightEventKind, GrowthEvent['on']>> = {
   linkDestroyed: 'linkDestroyed', stickyBroken: 'cardBroken', evolutionEnd: 'evolutionEnd',
 };
 
-// Every queued fight event passes through here (fight.ts `enqueue`); Sets and mistakes are told with their cards by run.ts
-setGrowthHook((d, ev) => {
+/** Route queued fight growth signals into `noteGrowth` (wired via `FightHooks.onGrowth`). */
+export const handleGrowthSignal = (d: Draft, ev: GrowthSignal) => {
   if (ev.on === 'own' || ev.on === 'feat') noteGrowth(d, ev);
   else if (ev.on === 'doubled') noteGrowth(d, { on: 'doubled' });
   else if (ev.on === 'weapon' && ev.kind) noteGrowth(d, { on: 'weapon', kind: ev.kind });
   else if (ev.on === 'trick' && ev.trick) noteGrowth(d, { on: 'trick', kind: ev.trick });
   else if (SIMPLE[ev.on]) noteGrowth(d, { on: SIMPLE[ev.on] } as GrowthEvent);
-});
+};
 
 /**
  * Would matching these cards grow a held weapon through the shape of the Set

@@ -5,7 +5,7 @@
  * preview (botBuilds.ts: skill nodes for the stars earned, charms, evolutions).
  */
 import { setWouldGrow } from './growth';
-import type { AttributeName, Card, Weapon } from '@/types';
+import type { AttributeName, Card } from '@/types';
 import { isValidCombination } from '@/utils/gameUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
@@ -17,143 +17,34 @@ import { allSets, canMatchLockedCurse, countDifferentAttributes, isCardSelectabl
 import { albumPageOf } from './gear';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
-import { weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
 import { isCardEmber, snareTarget } from './fight';
 import { isCardMarked } from './cardPredicates';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
+import {
+  BOTS,
+  CALIBRATED_HUMAN_CLEAN,
+  HUMAN_5S_MEDIAN,
+  beltCognitiveLoadFactor,
+  boardCrowdFactor,
+  type BotProfile,
+} from './botProfiles';
 
-export interface BotProfile {
-  name: string;
-  /** Seconds to find a Set, per active attribute */
-  secondsPerAttribute: number;
-  /** Chance a "found" Set is actually a mistake */
-  mistakeRate: number;
-  /** Prefers rainbow Sets when one exists */
-  huntsRainbows: boolean;
-  /** Chance to press the hint bulb when a search is running slow */
-  hintEagerness: number;
-  /** Share of mistakes that are near misses (one trait off): what graces forgive */
-  nearMissRate: number;
-  /** Chance to guess boldly on a slow search while a grace would cover a near miss */
-  boldness: number;
-  findTimeSigma?: number;
-  maxPaceMultiplier?: number;
-  baseReactionSec?: number;
-  cognitiveLoadByWeapon?: Readonly<Record<string, number>>;
-  cognitiveLoadByRole?: Readonly<Partial<Record<WeaponRole, number>>>;
-  perfectParryWaitChance?: number;
-  /** Probability of choosing the highest-scoring payoff Set over a natural valid Set (default: huntsRainbows ? 0.6 : 0.3) */
-  searchCare?: number;
-  /** Probability of prioritizing urgent survival/parry/goal Sets (default: expert ? 0.96 : huntsRainbows ? 0.85 : 0.6) */
-  parryFocus?: number;
-  /** Seconds per attribute beyond 3 traits (guards empty 4T/5T calibration samples during Shading Surge / 5T boards) */
-  highTraitSecondsPerAttribute?: number;
-}
+export {
+  BOTS,
+  CALIBRATED_HUMAN_CLEAN,
+  HUMAN_5S_MEDIAN,
+  beltCognitiveLoadFactor,
+  boardCrowdFactor,
+  type BotProfile,
+};
 
 const sampleStandardNormal = (rng: Rng): number => {
   const u1 = Math.max(1e-12, rng.next());
   const u2 = rng.next();
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-};
-
-/**
- * Cognitive-load multiplier across equipped weapons. Clamped strictly to `>= 1.00`
- * per weapon (`[1.0, 1.35]`) and `[1.0, 1.45]` total so equipping more weapons can
- * add scanning overhead or be neutral, never artificially speeding up the bot.
- */
-export const beltCognitiveLoadFactor = (weapons: readonly Weapon[], bot: BotProfile): number => {
-  const byWeapon = bot.cognitiveLoadByWeapon;
-  const byRole = bot.cognitiveLoadByRole;
-  if (!byWeapon && !byRole) return 1;
-  let factor = 1;
-  for (const w of weapons) {
-    const raw = byWeapon?.[w.id] ?? byRole?.[weaponRole(w.id)];
-    if (raw !== undefined && Number.isFinite(raw) && raw > 0) {
-      factor *= Math.min(1.35, Math.max(1.0, raw));
-    }
-  }
-  return Math.min(1.45, Math.max(1.0, factor));
-};
-
-/**
- * Board-density scan multiplier referenced to a 12-card board:
- *  - `<= 12` cards: scales down smoothly when fewer cards are selectable (`sqrt(selectable / fullBoard)`).
- *  - `> 12` cards: adds realistic visual-search overflow `(selectable / 12)^0.35`
- *    (`15 -> 1.08×`, `18 -> 1.15×`, `21 -> 1.22×`).
- */
-export const boardCrowdFactor = (selectableCount: number, fullBoard: number): number => {
-  const baseCrowd = Math.sqrt(Math.min(1, Math.max(0.25, selectableCount / Math.max(1, fullBoard))));
-  const overflowScan = selectableCount > 12 ? Math.pow(selectableCount / 12, 0.35) : 1;
-  return baseCrowd * overflowScan;
-};
-
-export const BOTS: Record<'novice' | 'average' | 'expert', BotProfile> = {
-  novice: { name: 'novice', secondsPerAttribute: 3.2, mistakeRate: 0.18, huntsRainbows: false, hintEagerness: 0.75, nearMissRate: 0.6, boldness: 0.4 },
-  average: { name: 'average', secondsPerAttribute: 2.2, mistakeRate: 0.1, huntsRainbows: true, hintEagerness: 0.5, nearMissRate: 0.7, boldness: 0.3 },
-  expert: { name: 'expert', secondsPerAttribute: 1.4, mistakeRate: 0.04, huntsRainbows: true, hintEagerness: 0.3, nearMissRate: 0.8, boldness: 0.2 },
-};
-
-/**
- * Clean PostHog-calibrated human profile (`4.0s` 3T median, Lognormal `σ=0.75`,
- * cognitive load strictly `>= 1.0`, realistic `searchCare=0.35`, `parryFocus=0.70`,
- * `perfectParryWaitChance=0.05`, and conservative 4T/5T overflow slope).
- * Primary anchor for C1 (`typicalMaxBelt`), C2 (`investedMaxBelt`), and C4 (`fighterSpread`).
- */
-export const CALIBRATED_HUMAN_CLEAN: BotProfile = {
-  name: 'calibrated_human_clean',
-  baseReactionSec: 0.8,
-  secondsPerAttribute: 1.067,
-  highTraitSecondsPerAttribute: 1.55,
-  findTimeSigma: 0.75,
-  maxPaceMultiplier: 5.0,
-  mistakeRate: 0.064,
-  huntsRainbows: true,
-  hintEagerness: 0.143,
-  nearMissRate: 0.722,
-  boldness: 0.193,
-  perfectParryWaitChance: 0.05,
-  searchCare: 0.35,
-  parryFocus: 0.7,
-  cognitiveLoadByWeapon: {
-    'rainbow-charm': 1.121,
-    pinata: 1.047,
-    'rally-horn': 1.043,
-    'amplifier-coil': 1.039,
-    'echo-stone': 1.036,
-    'chrono-shard': 1.035,
-    'field-stone': 1.032,
-    'blast-powder': 1.023,
-  },
-  cognitiveLoadByRole: {
-    chains: 1.023,
-    insight: 1.019,
-  },
-};
-
-/**
- * Sakurai Ep. 254 slower median human profile (`5.0s` 3T median, Lognormal `σ=0.75`).
- * Used by cohort C3 (`slowerHuman`) to enforce accessibility floors across Worlds 1–5.
- */
-export const HUMAN_5S_MEDIAN: BotProfile = {
-  name: 'human_5s_median',
-  baseReactionSec: 1.0,
-  secondsPerAttribute: 1.333,
-  highTraitSecondsPerAttribute: 1.85,
-  findTimeSigma: 0.75,
-  maxPaceMultiplier: 5.0,
-  mistakeRate: 0.08,
-  huntsRainbows: true,
-  hintEagerness: 0.18,
-  nearMissRate: 0.7,
-  boldness: 0.18,
-  perfectParryWaitChance: 0.03,
-  searchCare: 0.25,
-  parryFocus: 0.65,
-  cognitiveLoadByWeapon: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByWeapon,
-  cognitiveLoadByRole: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByRole,
 };
 
 const trapCards = (s: RunState) => {

@@ -33,7 +33,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
-import { MotionModal } from '@/components/ScreenTransition';
+import { MotionModal } from '@/components/MotionModal';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -41,6 +41,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { WEB_POINTER } from '@/utils/webStyle';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SPRING } from '@/utils/motion';
 import {
@@ -671,7 +672,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   : isUltraNarrow
                     ? st.stageSpotlightUltraNarrow
                     : st.stageSpotlightMobile,
-              Platform.OS === 'web' && { cursor: 'pointer' as any },
+              WEB_POINTER,
             ]}
           >
             <View

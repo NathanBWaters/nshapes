@@ -26,7 +26,8 @@ import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
@@ -112,21 +113,13 @@ const SpireCampfire: React.FC<Props> = ({
 
   const swapKey = campfire.resolved ? 'resolved' : subMode;
   const campfireScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
-
-  useEffect(() => {
-    if (!triggerTour || campfire.resolved || subMode !== 'main' || coopCampfire) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_campfire_intro', { speaker: run.fighter });
-    }, 420);
-    return () => clearTimeout(t);
-  }, [triggerTour, campfire.resolved, subMode, coopCampfire, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
+  useAutoSpotlight({
+    tourId: 'spire_campfire_intro',
+    speaker: run.fighter,
+    enabled: !campfire.resolved && subMode === 'main' && !coopCampfire,
+    delayMs: 420,
+    dismissOnUnmount: true,
+  });
 
   return (
     <View style={st.root} testID="spire-campfire">

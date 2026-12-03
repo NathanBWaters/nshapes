@@ -59,7 +59,6 @@ import {
   resolvePracticeFeatures,
   resolvePracticeLevel,
   shouldShowDamageNumbers,
-  THIRD_WORLD_INTRO_ASSIST_STEPS,
   WEAPON_SLOT_UNLOCK_COACH_KEY,
   weaponSlotUnlockCoachLine,
 } from '@/adventure/coach';
@@ -267,7 +266,6 @@ describe('Wave 3B: [OB-06] UnlockReveal immediate CTA responsiveness & Claim All
           { kind: 'evolution', id: STARTER_EVOLUTION_ID, weaponId: 'blast-powder', star: 1, firstEvolution: true },
           { kind: 'weapon_slot', slotNumber: 4, levelId: '1-10', star: 1 },
           { kind: 'weapon', id: 'war-drum', star: 2, firstWeapon: false },
-          { kind: 'summit', star: 1 },
         ]}
         save={save}
         onUseFighter={() => {}}
@@ -277,7 +275,7 @@ describe('Wave 3B: [OB-06] UnlockReveal immediate CTA responsiveness & Claim All
     ));
 
     const claimAll = screen.getByTestId('unlock-claim-all');
-    expect(screen.getByText('Claim All (4)')).toBeTruthy();
+    expect(screen.getByText('Claim All (3)')).toBeTruthy();
     fireEvent.press(claimAll);
     expect(onDone).toHaveBeenCalledTimes(1);
   });

@@ -5,7 +5,6 @@
  * Effect: One card has 15s countdown timer; match or lose 1HP
  * Defeat Condition: Match the countdown card in time
  */
-import type { Card } from '@/types';
 import { createTickingViper } from '@/utils/enemies/tier1/tickingViper';
 import {
   createRoundStats,

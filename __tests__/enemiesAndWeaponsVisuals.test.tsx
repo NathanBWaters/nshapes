@@ -3,8 +3,7 @@ import { fireEvent, render, renderHook, act } from '@testing-library/react-nativ
 import { LEVELS } from '@/adventure/data/levels';
 import { foeDisplay } from '@/adventure/data/foes';
 import { EnemyAvatar } from '@/components/enemies';
-import { ALL_CUSTOM_ENEMY_RIG_NAMES } from '@/components/enemies/rigs';
-import { hasEnemyCreature } from '@/components/enemies/enemyRegistry';
+import { ALL_CUSTOM_ENEMY_RIG_NAMES, hasEnemyCreature } from '@/components/enemies/enemyRegistry';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
 import { WeaponAvatar, ALL_CUSTOM_WEAPON_NAMES, getWeaponTapStyle } from '@/components/weapons';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';

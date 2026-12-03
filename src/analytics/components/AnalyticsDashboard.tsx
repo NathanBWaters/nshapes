@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { copyToClipboard } from '@/utils/clipboard';
 import { sfx } from '@/audio';
 import { loadBattleHistory } from '@/adventure/save';
 import {
@@ -79,24 +80,6 @@ const fmtDur = (ms: number): string => {
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return m > 0 ? `${m}m ${rem}s` : `${rem}s`;
-};
-
-const copyToClipboard = async (text: string): Promise<boolean> => {
-  try {
-    if (
-      Platform.OS === 'web' &&
-      typeof navigator !== 'undefined' &&
-      navigator.clipboard?.writeText
-    ) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    await Clipboard.setStringAsync(text);
-    return true;
-  } catch {
-    return false;
-  }
 };
 
 function KpiCard({

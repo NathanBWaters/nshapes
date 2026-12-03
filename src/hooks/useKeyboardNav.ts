@@ -1,5 +1,5 @@
 /**
- * [UI-23] Unified Web Keyboard Navigation Hook with Global Modal Z-Priority Stack.
+ * Unified Web Keyboard Navigation Hook with Global Modal Z-Priority Stack.
  *
  * Guarantees:
  * - Single shared `window` `keydown` listener (mounted only while at least one consumer is active).

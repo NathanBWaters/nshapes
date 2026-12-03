@@ -9,9 +9,7 @@
 import type { Card, Shape, Color, AttributeName, Weapon } from '../types';
 import type { IconName } from '../components/Icon';
 
-// ============================================================================
 // ENEMY OPTION (for selection screen with pre-determined rewards)
-// ============================================================================
 
 /**
  * An enemy paired with its pre-determined stretch goal reward.
@@ -23,9 +21,7 @@ export interface EnemyOption {
   stretchGoalMoney: number;
 }
 
-// ============================================================================
 // CORE ENEMY INTERFACE
-// ============================================================================
 
 /**
  * Core interface for all enemies.
@@ -101,15 +97,13 @@ export interface EnemyInstance {
   getStatModifiers(): EnemyStatModifiers;
 }
 
-// ============================================================================
 // DELTA-BASED RESULT TYPES
-// ============================================================================
 
 /**
  * Result from onRoundStart - initial board modifications
  */
 export interface EnemyStartResult {
-  cardModifications: Array<{ cardId: string; changes: Partial<Card> }>;
+  cardModifications: { cardId: string; changes: Partial<Card> }[];
   events: EnemyEvent[];
 }
 
@@ -125,7 +119,7 @@ export interface EnemyTickResult {
 
   // Card changes
   cardsToRemove: string[];  // Card IDs to remove (Burrowing Mole)
-  cardModifications: Array<{ cardId: string; changes: Partial<Card> }>;
+  cardModifications: { cardId: string; changes: Partial<Card> }[];
   cardsToFlip: string[];  // Face-down cards to flip up
 
   // Events for UI/sound
@@ -152,9 +146,7 @@ export interface EnemyMatchResult {
   events: EnemyEvent[];
 }
 
-// ============================================================================
 // UI AND STAT MODIFIERS
-// ============================================================================
 
 /**
  * UI modifiers returned by getUIModifiers()
@@ -170,9 +162,9 @@ export interface EnemyUIModifiers {
   timerSpeedMultiplier?: number;  // 1.2 = 20% faster (affects actual tick rate)
   disableAutoHint?: boolean;
   disableManualHint?: boolean;
-  showCountdownCards?: Array<{ cardId: string; timeRemaining: number }>;
-  showBombCards?: Array<{ cardId: string; timeRemaining: number }>;
-  weaponCounters?: Array<{ type: string; reduction: number }>;
+  showCountdownCards?: { cardId: string; timeRemaining: number }[];
+  showBombCards?: { cardId: string; timeRemaining: number }[];
+  weaponCounters?: { type: string; reduction: number }[];
 }
 
 /**
@@ -194,9 +186,7 @@ export interface EnemyStatModifiers {
   pointsMultiplier?: number;  // 2.0 = earn 2x points
 }
 
-// ============================================================================
 // EVENT TYPES
-// ============================================================================
 
 /**
  * Events emitted by enemies for UI/sound effects
@@ -216,9 +206,7 @@ export type EnemyEvent =
   | { type: 'bomb_exploded'; cardId: string }
   | { type: 'time_stolen'; amount: number };
 
-// ============================================================================
 // WEAPON IMPACT TRACKING
-// ============================================================================
 
 /**
  * Impact stats tracked per weapon during a round
@@ -236,9 +224,7 @@ export interface WeaponImpact {
   hintsEarned: number;
 }
 
-// ============================================================================
 // ROUND STATS - For Defeat Conditions
-// ============================================================================
 
 /**
  * Statistics tracked during a round for defeat condition checking
@@ -294,9 +280,7 @@ export interface RoundStats {
   weaponImpacts?: Map<string, WeaponImpact>;
 }
 
-// ============================================================================
 // EFFECT BEHAVIOR INTERFACE (for composition)
-// ============================================================================
 
 /**
  * Interface for reusable effect behaviors used in enemy composition

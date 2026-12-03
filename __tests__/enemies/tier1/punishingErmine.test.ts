@@ -1000,7 +1000,7 @@ describe('Punishing Ermine', () => {
     it('emits correct number of events across multiple invalid matches', () => {
       const enemy = createPunishingErmine();
 
-      const allEvents: Array<{ type: string }> = [];
+      const allEvents: { type: string }[] = [];
       for (let i = 0; i < 5; i++) {
         const board = createTestBoard(12);
         const result = enemy.onInvalidMatch([], board);

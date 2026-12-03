@@ -3,10 +3,10 @@
  *
  * Constant height so the board never shifts when the foe transitions between
  * calm → windup → golden Perfect Parry window → Staggered ×2.
- * [FX-24] Fill glides at 60fps via GPU-composited `transform: [{ scaleX }]`
+ * Fill glides at 60fps via GPU-composited `transform: [{ scaleX }]`
  * interpolated smoothly over `TICK_MS` (250 ms) with zero layout `width` thrash.
- * [FX-14] All animations are gated on `useAppActive()`, `effects`, and
- * `useReducedMotion()` with `cancelAnimation(...)` cleanup.
+ * All animations are gated on `useAppActive`, `effects`, and
+ * `useReducedMotion` with `cancelAnimation(...)` cleanup.
  *
  * Lane 3 polish:
  * - Zero text scaling jitter: bar text stays rock-steady at scale 1 with `tabular-nums`,
@@ -37,7 +37,7 @@ import { PARRY_RULES } from '../data/parry';
 import { isInPerfectWindow } from '../engine/parry';
 import { INK } from './ui';
 
-/** Matches AdventureRun's 250 ms simulation tick for seamless 60fps GPU interpolation ([FX-24]) */
+/** Matches AdventureRun's 250 ms simulation tick for seamless 60fps GPU interpolation */
 const PARRY_TICK_MS = 250;
 
 type VisualPhase = 'calm' | 'windup' | 'perfect' | 'staggered';
@@ -49,7 +49,7 @@ interface Props {
   counterAvailable?: boolean;
   /** Compact side-by-side mode when paired with Shading Surge in the shared Dual Threat Rail */
   compact?: boolean;
-  /** Adventure's Effects switch: off stops infinite pulse & tick glide cleanly ([FX-14]) */
+  /** Adventure's Effects switch: off stops infinite pulse & tick glide cleanly */
   effects?: boolean;
   onPress?: () => void;
 }
@@ -86,7 +86,7 @@ const ParryIntentBar: React.FC<Props> = ({
       ? Math.max(0, Math.min(96, (1 - perfectWindowMs / parry.durationMs) * 100))
       : null;
 
-  // [FX-24] 60fps GPU scaleX interpolation over TICK_MS (freezes at exact pixel on pause / reducedMotion)
+  // 60fps GPU scaleX interpolation over TICK_MS (freezes at exact pixel on pause / reducedMotion)
   const fillSv = useSharedValue(progress);
   const prevPhaseRef = useRef(parry.phase);
   const glideActive = active && appActive && effects && !reducedMotion && (windup || staggered) && parry.durationMs > 0;

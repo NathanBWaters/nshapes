@@ -2,124 +2,70 @@
  * A tiny Game Boy–style sound chip on top of Web Audio.
  *
  *   pulse1, pulse2 — square waves with selectable duty (12.5 / 25 / 50 / 75 %)
- *   wave           — 32-step, 4-bit wavetable voice (bass)
- *   noise          — LFSR noise (long = hiss/snare, short = metallic hat)
+ *   wave — 32-step, 4-bit wavetable voice (bass)
+ *   noise — LFSR noise (long = hiss/snare, short = metallic hat)
  *
  * No audio files: every note and effect is synthesized live, following
  * poteto's approach. On platforms without Web Audio, everything is a no-op.
  *
  * Mastering & Routing:
- *   - 4-Tier SFX priority bus (S / A / B / C) with SFX-to-SFX ducking ([AU-04])
- *   - Priority voice-stealing at MAX_VOICES (56) so Tier S/A cues never drop ([AU-04])
- *   - Plucked (s === 0) envelopes honor o.dur ([AU-09])
+ *   - 4-Tier SFX priority bus (S / A / B / C) with SFX-to-SFX ducking
+ *   - Priority voice-stealing at MAX_VOICES (56) so Tier S/A cues never drop
+ *   - Plucked (s === 0) envelopes honor o.dur
  *   - Dedicated 0.35 s SFX room split from a single shared 1.7 s hall convolver;
- *     zero echo delay bus on SFX ([AU-10])
- *   - Octave pitch folding & FM Nyquist guard ([AU-14])
- *   - Phone-speaker-safe master bus + studio monitor simulation ([AU-15], [AU-16])
+ *     zero echo delay bus on SFX
+ *   - Octave pitch folding & FM Nyquist guard
+ *   - Phone-speaker-safe master bus + studio monitor simulation
  */
 
 import { Platform } from 'react-native';
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { getActiveAudioConfig, registerAudioEngineSync, type AudioConfig } from './config';
+import { FACTORY_AUDIO_CONFIG } from './defaults';
+import type { Bus, Duty, MonitorMode, Patch, SfxTier, Space, Voice, VoicePriority } from './types';
 
-export type Duty = 0.125 | 0.25 | 0.5 | 0.75;
-export type Voice = 'pulse1' | 'pulse2' | 'wave' | 'noise';
-export type Bus = 'music' | 'sfx';
-/** How much room a sound sits in: dry, a small room, a tight 0.35 s SFX room, a hall, or a tempo echo */
-export type Space = 'dry' | 'room' | 'sfxRoom' | 'hall' | 'echo';
-/** Sakurai Ep. #032 SFX priority hierarchy: S (KO/parry/hurt) > A (hits/parry/blast) > B (stings/coins) > C (UI taps) */
-export type SfxTier = 'S' | 'A' | 'B' | 'C';
-/** Voice-stealing priority: 0 = soft/Tier C, 1 = music/Tier B, 2 = Tier A, 3 = Tier S */
-export type VoicePriority = 0 | 1 | 2 | 3;
-/** Audition-only studio monitor mode ([AU-16]): production always runs 'flat'. */
-export type MonitorMode = 'flat' | 'phone' | 'lowVol';
-
-/**
- * An instrument, as data (src/audio/instruments.ts). Every patch is a few
- * oscillators through an envelope: the chip grew up, but it is still all
- * synthesis and no files.
- */
-export interface Patch {
-  osc: 'sine' | 'triangle' | 'sawtooth' | 'square' | 'pulse' | 'wave';
-  duty?: Duty;
-  /** A second oscillator this many cents away (chorus / unison) */
-  detune?: number;
-  /** Extra sine partials: [frequency ratio, gain] */
-  partials?: [number, number][];
-  /** FM bell tone: modulator ratio, depth (× carrier frequency) and how fast the depth fades (s) */
-  fm?: { ratio: number; index: number; decay: number };
-  /** Attack (s), decay (s), sustain (0..1) and release (s). Sustain 0 = plucked note whose decay honors `min(p.d, o.dur)`. */
-  a: number;
-  d: number;
-  s: number;
-  r: number;
-  /** Low-pass: cutoff in Hz, or in multiples of the note with `track`; `env` opens it by that factor on the attack */
-  lp?: { hz: number; track?: boolean; env?: number; decay?: number; q?: number };
-  vibrato?: number;
-  vol: number;
-  space?: Space;
-}
+export type { Bus, Duty, MonitorMode, Patch, SfxTier, Space, Voice, VoicePriority };
 
 const MUSIC_SPACES: Space[] = ['dry', 'room', 'hall', 'echo'];
 const SFX_TIERS: SfxTier[] = ['S', 'A', 'B', 'C'];
 /** [reverb send, echo send] per space on the music bus */
 const MUSIC_SENDS: Record<Space, [number, number]> = {
-  dry: [0, 0],
-  room: [0.16, 0],
-  sfxRoom: [0.16, 0],
-  hall: [0.42, 0.06],
-  echo: [0.2, 0.34],
+  ...FACTORY_AUDIO_CONFIG.space.musicSends,
+  sfxRoom: FACTORY_AUDIO_CONFIG.space.musicSends.room,
 };
 /** More voices than this at once and lower-priority voices are stolen cleanly (phones) */
-export const MAX_VOICES = 56;
+export const MAX_VOICES = FACTORY_AUDIO_CONFIG.buses.maxVoices;
 
-/** 4-Tier SFX bus linear gains (ITU-R BS.1770 K-weighted balanced hierarchy: S > A > B > C) ([AU-04]). */
-export const SFX_BUS_GAIN = 0.6;
-export const SFX_TIER_GAINS: Record<SfxTier, number> = {
-  S: 1.0,
-  A: 0.82,
-  B: 0.68,
-  C: 0.48,
-};
+/** 4-Tier SFX bus linear gains (ITU-R BS.1770 K-weighted balanced hierarchy: S > A > B > C). */
+export const SFX_BUS_GAIN = FACTORY_AUDIO_CONFIG.buses.sfxBusGain;
+export const SFX_TIER_GAINS: Record<SfxTier, number> = FACTORY_AUDIO_CONFIG.buses.sfxTierGains;
 export const SFX_TIER_PRIORITY: Record<SfxTier, VoicePriority> = {
   S: 3,
   A: 2,
   B: 1,
   C: 0,
 };
-/** Reverb impulse lengths (s): tight 0.35 s SFX room vs single shared 1.7 s hall ([AU-10]). */
+/** Reverb impulse lengths (s): tight 0.35 s SFX room vs single shared 1.7 s hall. */
 export const REVERB_SECONDS = {
-  hall: 1.7,
-  sfxRoom: 0.35,
+  hall: FACTORY_AUDIO_CONFIG.space.hallSeconds,
+  sfxRoom: FACTORY_AUDIO_CONFIG.space.sfxRoomSeconds,
 } as const;
-/** Low-priority biome ambience base gain (-20 dB) ([AU-20]). */
-export const AMBIENCE_BUS_GAIN = 0.1;
+/** Low-priority biome ambience base gain (-20 dB). */
+export const AMBIENCE_BUS_GAIN = FACTORY_AUDIO_CONFIG.buses.ambienceBusGain;
 
 /** Emergency ceiling for raw oscillator pitch (Hz) — prevents aliasing and shrieks. */
-export const MAX_OSC_FREQ_HZ = 4200;
+export const MAX_OSC_FREQ_HZ = FACTORY_AUDIO_CONFIG.buses.maxOscFreqHz;
 /** Soft-clipper output ceiling (-0.3 dBFS ≈ 0.966). */
 export const SOFT_CLIP_CEILING = Math.pow(10, -0.3 / 20);
-/** Phone-speaker-safe master bus mastering parameters ([AU-15]). */
+/** Phone-speaker-safe master bus mastering parameters. */
 export const MASTER_BUS = {
-  gain: 0.88,
-  hpfHz: 70,
-  hpfQ: 0.707,
-  presenceHz: 4000,
-  presenceQ: 0.9,
-  presenceGainDb: -3,
-  lpfHz: 10500,
-  limiterThreshold: -6,
-  limiterKnee: 2,
-  limiterRatio: 20,
-  limiterAttack: 0.001,
-  limiterRelease: 0.09,
-  softClipDrive: 1.15,
+  ...FACTORY_AUDIO_CONFIG.master,
   softClipSamples: 4096,
 } as const;
 
 /**
  * Octave-fold frequencies above `maxHz` down into a phone-friendly register
- * while preserving exact pitch class and harmonic consonance ([AU-14]).
+ * while preserving exact pitch class and harmonic consonance.
  */
 export const foldFreq = (freq: number, maxHz = 2600): number => {
   if (!Number.isFinite(freq) || freq <= 0 || maxHz <= 0) return freq;
@@ -128,7 +74,7 @@ export const foldFreq = (freq: number, maxHz = 2600): number => {
   return f;
 };
 
-/** Smooth odd-symmetric tanh soft-clipper curve capped at -0.3 dBFS ([AU-15]). */
+/** Smooth odd-symmetric tanh soft-clipper curve capped at -0.3 dBFS. */
 export const makeSoftClipCurve = (
   samples: number = MASTER_BUS.softClipSamples,
   drive: number = MASTER_BUS.softClipDrive
@@ -261,11 +207,11 @@ export class Chip {
   master: GainNode | null = null;
   musicBus: GainNode | null = null;
   sfxBus: GainNode | null = null;
-  /** Low-priority biome ambience bus (-20 dB base, ducked -12 dB under Tier S/A SFX) ([AU-20]). */
+  /** Low-priority biome ambience bus (-20 dB base, ducked -12 dB under Tier S/A SFX). */
   ambienceBus: GainNode | null = null;
-  /** 4 priority sub-buses feeding sfxBus (S/A direct, B/C via sfxDuckGain) ([AU-04]). */
+  /** 4 priority sub-buses feeding sfxBus (S/A direct, B/C via sfxDuckGain). */
   sfxTiers: Partial<Record<SfxTier, GainNode>> = {};
-  /** GainNode sitting in front of Tier B & C SFX for SFX-to-SFX ducking ([AU-04]). */
+  /** GainNode sitting in front of Tier B & C SFX for SFX-to-SFX ducking. */
   sfxDuckGain: GainNode | null = null;
   private ambienceDuckGain: GainNode | null = null;
   private pulseWaves = new Map<Duty, PeriodicWave>();
@@ -311,7 +257,7 @@ export class Chip {
   };
   /** Voices started since the context was wired (for tests and the sound studio) */
   voiceCount = 0;
-  /** Lower-priority voices cleanly stolen under heavy load ([AU-04]) */
+  /** Lower-priority voices cleanly stolen under heavy load */
   stolenVoices = 0;
   /** Convolver impulse lengths wired on the current context (for diagnostics & tests) */
   reverbConfig: { hallSeconds: number; sfxRoomSeconds: number; sfxEchoEnabled: boolean } = {
@@ -333,7 +279,7 @@ export class Chip {
     return this._monitorMode;
   }
 
-  /** Audition-only studio monitor mode ('flat' | 'phone' | 'lowVol') ([AU-16]). */
+  /** Audition-only studio monitor mode ('flat' | 'phone' | 'lowVol'). */
   setMonitorMode(mode: MonitorMode): void {
     this._monitorMode = mode;
     this.applyMonitorMode();
@@ -379,7 +325,7 @@ export class Chip {
     }
   }
 
-  /** Live studio diagnostics: polyphony, stolen voices, tier activity & real-time RMS/peak ([AU-16]). */
+  /** Live studio diagnostics: polyphony, stolen voices, tier activity & real-time RMS/peak. */
   getDiagnostics(): ChipDiagnostics {
     const now = this.now;
     let rms = 0;
@@ -573,7 +519,7 @@ export class Chip {
     };
     this.master = ctx.createGain();
     this.master.gain.value = cfg.master.gain * cfg.volumes.master;
-    // Phone-speaker-safe master bus ([AU-15]):
+    // Phone-speaker-safe master bus:
     // 70 Hz HPF → 4 kHz -3 dB presence shelf → 10.5 kHz LPF → 20:1 / 1 ms limiter → tanh -0.3 dBFS soft-clipper
     const hpf = ctx.createBiquadFilter();
     hpf.type = 'highpass';
@@ -636,7 +582,7 @@ export class Chip {
       postMaster = postEq;
     }
 
-    // Studio monitor simulation stage (unity/allpass bypass in 'flat' mode) ([AU-16])
+    // Studio monitor simulation stage (unity/allpass bypass in 'flat' mode)
     this.monitorHp = ctx.createBiquadFilter();
     this.monitorLp = ctx.createBiquadFilter();
     this.monitorGain = ctx.createGain();
@@ -674,7 +620,7 @@ export class Chip {
     this.duckGain = ctx.createGain();
     this.musicBus.connect(this.musicFilter).connect(this.musicPocket).connect(this.duckGain).connect(this.master);
 
-    // 4-Tier SFX priority bus ([AU-04]): S (0 dB) & A (-1 dB) direct to sfxBus; B (-5 dB) & C (-8 dB) through sfxDuckGain
+    // 4-Tier SFX priority bus: S (0 dB) & A (-1 dB) direct to sfxBus; B (-5 dB) & C (-8 dB) through sfxDuckGain
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = cfg.buses.sfxBusGain * cfg.volumes.sfx;
     this.sfxBus.connect(this.master);
@@ -689,14 +635,14 @@ export class Chip {
       this.sfxTiers[tier] = tg;
     }
 
-    // Ambience bus (-20 dB base, ducked -12 dB under Tier S/A SFX) ([AU-20])
+    // Ambience bus (-20 dB base, ducked -12 dB under Tier S/A SFX)
     this.ambienceBus = ctx.createGain();
     this.ambienceBus.gain.value = cfg.buses.ambienceBusGain * cfg.volumes.ambience;
     this.ambienceDuckGain = ctx.createGain();
     this.ambienceDuckGain.gain.value = 1;
     this.ambienceBus.connect(this.ambienceDuckGain).connect(this.master);
 
-    // Space split ([AU-10]):
+    // Space split:
     //   1. Single shared hall convolver (music pads + rare ceremonial explicit-hall SFX)
     //   2. Dedicated tight SFX room convolver (faster HF damping)
     //   3. Tempo echo delay exclusively on musicBus (zero echo loop on SFX)
@@ -937,7 +883,7 @@ export class Chip {
   }
 
   /**
-   * Reserve a voice slot at `at..end` with priority voice-stealing ([AU-04]).
+   * Reserve a voice slot at `at..end` with priority voice-stealing.
    * When active >= MAX_VOICES (56), steals the oldest lowest-priority voice
    * (3 ms ramp down + stop at +4 ms) instead of dropping Tier S/A cues.
    */
@@ -1043,7 +989,7 @@ export class Chip {
   }
 
   /**
-   * Dip Tier B & C SFX (plus low-priority biome ambience -12 dB) under Tier S / A hits ([AU-04], [AU-20]).
+   * Dip Tier B & C SFX (plus low-priority biome ambience -12 dB) under Tier S / A hits.
    * Tier S passes depth ~0.65 (-9 dB on B/C); Tier A passes depth ~0.37 (-4 dB on B/C).
    */
   duckSfx(depth: number, at: number, release = 0.35) {
@@ -1240,7 +1186,7 @@ export class Chip {
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
     const freq = Math.min(o.freq, maxOscHz);
     const plucked = p.s === 0;
-    // [AU-09]: honor o.dur for plucked (s === 0) notes so short taps/coins end crisply without smearing chains
+    // honor o.dur for plucked (s === 0) notes so short taps/coins end crisply without smearing chains
     const decay = plucked ? (o.dur > 0 ? Math.min(p.d, o.dur) : p.d) : p.d;
     const hold = plucked ? decay : Math.max(p.a, o.dur);
     const releaseAt = o.at + hold;
@@ -1283,7 +1229,7 @@ export class Chip {
     const maxPartialHz = Math.min(9000, ctx.sampleRate * 0.42);
     for (const [ratio, gain] of p.partials ?? []) if (freq * ratio < maxPartialHz) add(freq * ratio, gain, 0, true);
     if (p.fm) {
-      // Nyquist FM safety guard ([AU-14]): taper modulation index cleanly as modFreq approaches 0.35*sr,
+      // Nyquist FM safety guard: taper modulation index cleanly as modFreq approaches 0.35*sr,
       // and skip creating the FM modulator entirely whenever modFreq >= 0.42*sr to eliminate aliasing.
       const modFreq = freq * p.fm.ratio;
       const nyqHard = ctx.sampleRate * 0.42;

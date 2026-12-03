@@ -34,8 +34,6 @@ import {
   rollEntropyBatch,
   rollEntropyProc,
 } from '@/adventure/engine/entropy';
-import { createMaxedSave } from '@/adventure/progress';
-import { testLevel } from './testUtils/adventureFight';
 
 const mulberry32 = (seed: number) => {
   let a = seed >>> 0;

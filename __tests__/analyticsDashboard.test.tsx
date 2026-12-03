@@ -2,6 +2,17 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import AnalyticsDashboard from '@/analytics/components/AnalyticsDashboard';
+import {
+  analyzeFights,
+  generateSimulatedCohort,
+  parseAnalyticsImportJson,
+  wilsonCI,
+  type NormalizedFightRow,
+} from '@/analytics/dashboardEngine';
+import { POSTHOG_DASHBOARDS, buildPostHogExportBundle } from '@/analytics/posthogDashboards';
+import { __enableAnalyticsForTests, __resetAnalyticsForTests } from '@/analytics/posthog';
+
 const mockMap = new Map<string, string>();
 jest.mock('@/utils/storage', () => ({
   storage: {
@@ -46,17 +57,6 @@ jest.mock('@/components/Icon', () => {
     );
   };
 });
-
-import AnalyticsDashboard from '@/analytics/components/AnalyticsDashboard';
-import {
-  analyzeFights,
-  generateSimulatedCohort,
-  parseAnalyticsImportJson,
-  wilsonCI,
-  type NormalizedFightRow,
-} from '@/analytics/dashboardEngine';
-import { POSTHOG_DASHBOARDS, buildPostHogExportBundle } from '@/analytics/posthogDashboards';
-import { __enableAnalyticsForTests, __resetAnalyticsForTests } from '@/analytics/posthog';
 
 const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 1024, height: 768 },

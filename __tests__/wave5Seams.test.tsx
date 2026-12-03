@@ -12,7 +12,7 @@ import React from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { FightEffectsStorage, SettingsSheet, SettingsTextSizeStorage } from '@/components/SettingsSheet';
+import { FightEffectsStorage, SettingsSheet } from '@/components/SettingsSheet';
 import AdventureRun from '@/adventure/components/AdventureRun';
 import Camp from '@/adventure/components/Camp';
 import { MAIN_LEVELS, PRACTICE_LEVELS } from '@/adventure/data/levels';
@@ -206,7 +206,6 @@ describe('Seam 1 — SettingsSheet Text Size drives the single global TextSizeSt
 
     fireEvent.press(view.getByTestId('options-text-size-large'));
     expect(TextSizeStorage.get()).toBe('large');
-    expect(SettingsTextSizeStorage.get()).toBe('large');
     expect(view.getByTestId('scale-probe')).toHaveTextContent('1.15');
     expect(view.getByTestId('options-text-size-large').props.accessibilityState?.selected).toBe(true);
 
@@ -214,11 +213,6 @@ describe('Seam 1 — SettingsSheet Text Size drives the single global TextSizeSt
     act(() => TextSizeStorage.set('normal'));
     expect(view.getByTestId('scale-probe')).toHaveTextContent('1');
     expect(view.getByTestId('options-text-size-normal').props.accessibilityState?.selected).toBe(true);
-
-    // The legacy alias is a pass-through, not a second store
-    act(() => SettingsTextSizeStorage.set('large'));
-    expect(TextSizeStorage.get()).toBe('large');
-    expect(view.getByTestId('scale-probe')).toHaveTextContent('1.15');
   });
 
   it('scales live AdventureRun HUD text when Text Size is Large', () => {

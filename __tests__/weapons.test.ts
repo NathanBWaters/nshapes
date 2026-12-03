@@ -2,13 +2,13 @@ import {
   WEAPONS,
   generateShopWeapons,
   getRandomShopWeapon,
+  getWeaponsByRarity,
   calculatePlayerTotalStats,
   initializePlayer,
-  DEFAULT_PLAYER_STATS,
   canObtainWeapon,
   getPlayerWeaponCount,
 } from '@/utils/gameDefinitions';
-import { Weapon, Player } from '@/types';
+import { Weapon, WeaponRarity } from '@/types';
 import { createRng } from '@/adventure/engine/rng';
 
 describe('Weapon Definitions', () => {
@@ -441,6 +441,19 @@ describe('Stats Calculation', () => {
       const totalStats = calculatePlayerTotalStats(player);
 
       expect(totalStats.startingTime).toBe(15); // Common is +15s
+    });
+  });
+
+  describe('getWeaponsByRarity', () => {
+    it('returns all weapons matching the requested rarity', () => {
+      const rarities: WeaponRarity[] = ['common', 'rare', 'epic', 'legendary'];
+      for (const rarity of rarities) {
+        const result = getWeaponsByRarity(rarity);
+        expect(result.length).toBe(WEAPONS.filter(w => w.rarity === rarity).length);
+        for (const weapon of result) {
+          expect(weapon.rarity).toBe(rarity);
+        }
+      }
     });
   });
 });

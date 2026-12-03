@@ -117,7 +117,7 @@ export const quenchShading = (d: Draft): boolean => {
   return true;
 };
 
-/** Dev/sandbox helper ([TP-11]/[TP-12]): explicitly engage or end Shading Surge on demand. */
+/** Dev/sandbox helper: explicitly engage or end Shading Surge on demand. */
 export const setSurgeActive = (d: Draft, active: boolean) => {
   const cur = d.surge ?? initialSurge();
   if (active) {

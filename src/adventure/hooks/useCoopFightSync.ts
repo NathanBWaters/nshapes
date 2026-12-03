@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
+import { triggerHealHaptic } from '@/utils/haptics';
+import { sfx } from '@/audio';
+import type {
+  CoopCombatGiftKind,
+  CoopCombatSession,
+  RunAction,
+  RunState,
+  SynergyAttrId,
+  SynergyCounters,
+} from '../types';
+
+export const COOP_GIFT_CHARGE_MAX = 3;
+
+const COOP_EMOTE_LABELS: Readonly<Record<string, string>> = {
+  cheer: 'cheers you on!',
+  nice: 'says NICE SET!',
+  parry: 'calls PARRY READY!',
+  help: 'needs backup!',
+  gift: 'sent a gift!',
+  ready: 'is ready!',
+};
+
+const shortCoopName = (raw?: string): string => {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return 'Ally';
+  if (trimmed.length <= 8) return trimmed;
+  const parts = trimmed.split(/\s+/);
+  const last = parts[parts.length - 1];
+  return last && last.length <= 9 ? last : trimmed.slice(0, 8);
+};
+
+export interface UseCoopFightSyncOptions {
+  coopSession: CoopCombatSession | undefined;
+  run: RunState;
+  runRef: React.MutableRefObject<RunState>;
+  ended: boolean;
+  isVictory: boolean;
+  inParryWindup: boolean;
+  parryCounterAvailable: boolean;
+  dispatch: (action: RunAction) => void;
+  later: (fn: () => void, ms: number) => void;
+  onClearTaunting: () => void;
+  conductor: {
+    triggerHeal: () => void;
+    triggerPowerup: () => void;
+  };
+}
+
+/**
+ * Bidirectional 2P Co-Op combat synchronization for `AdventureRun`
+ * (damage/gift charge, parries, synergy counters, HP/cage state, and inbound boss/event reconciliation).
+ */
+export const useCoopFightSync = ({
+  coopSession,
+  run,
+  runRef,
+  ended,
+  isVictory,
+  inParryWindup,
+  parryCounterAvailable,
+  dispatch,
+  later,
+  onClearTaunting,
+  conductor,
+}: UseCoopFightSyncOptions) => {
+  const [localGiftSets, setLocalGiftSets] = useState(0);
+  const [allyReaction, setAllyReaction] = useState<FighterAvatarReactionEvent | null>(null);
+  const [coopToast, setCoopToast] = useState<string | null>(null);
+  const [coopOutboundTick, setCoopOutboundTick] = useState(0);
+
+  const pendingCoopParryRef = useRef<{ perfect: boolean; staggerMs: number } | null>(null);
+  const pendingCoopSynergyRef = useRef<Partial<SynergyCounters>>({});
+  const allyReactionSeqRef = useRef(0);
+  const seenInboundEventIdsRef = useRef<Set<string>>(new Set());
+  const lastSyncedBossHpRef = useRef<number | null>(null);
+  const lastSyncedBossMaxHpRef = useRef<number | null>(null);
+  const lastSyncedParryKeyRef = useRef<string | null>(null);
+  const prevPropLocalCagedRef = useRef<boolean>(Boolean(coopSession?.state.localCaged));
+  const lastReportedDmgRef = useRef(run.totalDamage);
+  const unackedLocalDmgRef = useRef(0);
+  const lastReportedMatchesRef = useRef(run.matches);
+  const lastReportedHeartRef = useRef<{ hearts: number; maxHearts: number; caged: boolean } | null>(null);
+  const lastReportedCounterRef = useRef<boolean | null>(null);
+  const coopOutcomeReportedRef = useRef(false);
+
+  const coopSessionRef = useRef(coopSession);
+  coopSessionRef.current = coopSession;
+
+  const notifyCoopOutbound = useCallback(
+    (action: RunAction, before: RunState, next: RunState) => {
+      if (!coopSessionRef.current) return;
+      let queuedOutbound = false;
+      if (action.type === 'MATCH' && next.parriesLanded > before.parriesLanded) {
+        const perfect = next.perfectParriesLanded > before.perfectParriesLanded;
+        const staggerMs = next.parry?.phase === 'staggered' ? next.parry.msLeft : 0;
+        pendingCoopParryRef.current = { perfect, staggerMs };
+        queuedOutbound = true;
+      }
+      if (action.type !== 'COOP_SYNC_SYNERGY' && action.type !== 'COOP_SYNC_BOSS') {
+        for (const key of Object.keys(next.synergy) as SynergyAttrId[]) {
+          const delta = next.synergy[key] - before.synergy[key];
+          if (delta > 0) {
+            pendingCoopSynergyRef.current[key] = (pendingCoopSynergyRef.current[key] ?? 0) + delta;
+            queuedOutbound = true;
+          }
+        }
+      }
+      if (queuedOutbound) setCoopOutboundTick(t => t + 1);
+    },
+    []
+  );
+
+  const pulseAllyReaction = useCallback((type: FighterAvatarReactionEvent['type']) => {
+    allyReactionSeqRef.current += 1;
+    setAllyReaction({ type, id: allyReactionSeqRef.current });
+  }, []);
+
+  const showCoopCallout = useCallback(
+    (msg: string) => {
+      setCoopToast(msg);
+      later(() => setCoopToast(cur => (cur === msg ? null : cur)), 3000);
+    },
+    [later]
+  );
+
+  // Outbound: local damage & local gift charge meter
+  useEffect(() => {
+    if (!coopSession) return;
+    const dmgDelta = Math.round(run.totalDamage - lastReportedDmgRef.current);
+    const matchDelta = run.matches - lastReportedMatchesRef.current;
+    if (matchDelta > 0) {
+      lastReportedMatchesRef.current = run.matches;
+      const cap = coopSession.state.giftChargeMax ?? COOP_GIFT_CHARGE_MAX;
+      setLocalGiftSets(c => Math.min(cap, c + matchDelta));
+    }
+    if (dmgDelta > 0) {
+      lastReportedDmgRef.current = run.totalDamage;
+      unackedLocalDmgRef.current += dmgDelta;
+      coopSession.callbacks.onDealDamage({
+        amount: dmgDelta,
+        combo: run.combo,
+        isRainbow: Boolean(matchDelta > 0 && run.lastSetIgnition?.math.rainbow),
+        isSet: matchDelta > 0,
+      });
+    }
+  }, [coopSession, run.totalDamage, run.matches, run.combo, run.lastSetIgnition]);
+
+  // Outbound: local Parry / Perfect Parry and Synergy counter increments
+  useEffect(() => {
+    if (!coopSession) return;
+    const parryOut = pendingCoopParryRef.current;
+    if (parryOut) {
+      pendingCoopParryRef.current = null;
+      coopSession.callbacks.onParryLanded(parryOut);
+    }
+    const synOut = pendingCoopSynergyRef.current;
+    if (Object.keys(synOut).length > 0) {
+      pendingCoopSynergyRef.current = {};
+      coopSession.callbacks.onSynergyDelta(synOut);
+    }
+  }, [coopSession, coopOutboundTick]);
+
+  // Outbound: local hearts & Golden Cage state transitions
+  useEffect(() => {
+    if (!coopSession || run.hearts === null || run.maxHearts === null) return;
+    const cur = {
+      hearts: run.hearts,
+      maxHearts: run.maxHearts,
+      caged: Boolean(run.caged),
+    };
+    const prev = lastReportedHeartRef.current;
+    if (prev && prev.hearts === cur.hearts && prev.maxHearts === cur.maxHearts && prev.caged === cur.caged) {
+      return;
+    }
+    lastReportedHeartRef.current = cur;
+    if (prev !== null) {
+      coopSession.callbacks.onHeartStateChange(cur);
+    }
+  }, [coopSession, run.hearts, run.maxHearts, run.caged]);
+
+  // Outbound: board counter availability during Parry wind-up
+  useEffect(() => {
+    if (!coopSession) return;
+    if (!inParryWindup) {
+      lastReportedCounterRef.current = null;
+      return;
+    }
+    if (lastReportedCounterRef.current !== parryCounterAvailable) {
+      lastReportedCounterRef.current = parryCounterAvailable;
+      coopSession.callbacks.onBoardCounterStatus(parryCounterAvailable);
+    }
+  }, [coopSession, inParryWindup, parryCounterAvailable]);
+
+  // Outbound: notify co-op session once when fight settles
+  useEffect(() => {
+    if (!coopSession || !ended || coopOutcomeReportedRef.current) return;
+    coopOutcomeReportedRef.current = true;
+    coopSession.callbacks.onCoopFightOutcome?.(isVictory ? 'won' : 'lost', run);
+  }, [coopSession, ended, isVictory, run]);
+
+  // Inbound: consume authoritative event pulses, boss HP, parry state, shared synergy, cage & outcome
+  useEffect(() => {
+    if (!coopSession) return;
+    const cs = coopSession.state;
+
+    let syncedBossInPulse = false;
+    for (const ev of cs.inboundEvents) {
+      if (seenInboundEventIdsRef.current.has(ev.id)) continue;
+      seenInboundEventIdsRef.current.add(ev.id);
+      if (seenInboundEventIdsRef.current.size > 240) {
+        const first = seenInboundEventIdsRef.current.values().next().value;
+        if (first !== undefined) seenInboundEventIdsRef.current.delete(first);
+      }
+
+      if (ev.kind === 'ally_hit') {
+        const who = shortCoopName(ev.allyName ?? cs.allyName);
+        const dmg = Math.max(1, Math.round(ev.amount));
+        syncedBossInPulse = true;
+        lastSyncedBossHpRef.current = cs.sharedBossHp;
+        lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+        onClearTaunting();
+        dispatch({
+          type: 'COOP_SYNC_BOSS',
+          foeHp: cs.sharedBossHp,
+          foeMaxHp: cs.sharedBossMaxHp,
+          allyHit: { amount: dmg, allyName: who, isRainbow: ev.isRainbow },
+        });
+        pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw');
+        showCoopCallout(ev.isRainbow ? `${who} RAINBOW +${dmg}!` : `${who} landed +${dmg}!`);
+      } else if (ev.kind === 'cross_parry') {
+        const who = shortCoopName(ev.allyName ?? cs.allyName);
+        syncedBossInPulse = true;
+        lastSyncedBossHpRef.current = cs.sharedBossHp;
+        lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+        onClearTaunting();
+        dispatch({
+          type: 'COOP_SYNC_BOSS',
+          foeHp: cs.sharedBossHp,
+          foeMaxHp: cs.sharedBossMaxHp,
+          parry: {
+            phase: 'staggered',
+            msLeft: ev.staggerMs ?? cs.sharedParryMsLeft,
+            durationMs: ev.staggerMs ?? cs.sharedParryDurationMs,
+            crossParry: { perfect: ev.perfect, allyName: who },
+          },
+        });
+        pulseAllyReaction('ecstatic');
+        showCoopCallout(ev.perfect ? `${who} PERFECT CROSS-PARRY!` : `${who} CROSS-PARRIED!`);
+      } else if (ev.kind === 'gift_received') {
+        const who = shortCoopName(ev.fromName ?? cs.allyName);
+        dispatch({ type: 'COOP_RECEIVE_GIFT', gift: ev.gift, fromName: who });
+        pulseAllyReaction('joy');
+        if (ev.gift === 'heal') {
+          conductor.triggerHeal();
+          void triggerHealHaptic();
+          showCoopCallout(`${who} sent +1 ♥ HEAL!`);
+        } else if (ev.gift === 'wild_card') {
+          conductor.triggerPowerup();
+          showCoopCallout(`${who} sent a WILD CARD!`);
+        } else {
+          conductor.triggerPowerup();
+          showCoopCallout(`${who} CLEANSED your board!`);
+        }
+      } else if (ev.kind === 'ally_rescued') {
+        const who = shortCoopName(ev.rescuedName ?? cs.allyName);
+        if (ev.isLocal) {
+          dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: shortCoopName(cs.allyName) });
+          conductor.triggerHeal();
+          void triggerHealHaptic();
+          showCoopCallout(`${shortCoopName(cs.allyName)} broke your cage! +2 ♥`);
+        } else {
+          pulseAllyReaction('ecstatic');
+          showCoopCallout(`${who} broke free!`);
+        }
+      } else if (ev.kind === 'ally_emote') {
+        const who = shortCoopName(ev.fromName ?? cs.allyName);
+        const phrase = COOP_EMOTE_LABELS[ev.emote] ?? `says "${ev.emote}"`;
+        pulseAllyReaction('joy');
+        showCoopCallout(`${who} ${phrase}`);
+      }
+    }
+
+    const hpChangedFromServer =
+      lastSyncedBossHpRef.current !== cs.sharedBossHp ||
+      lastSyncedBossMaxHpRef.current !== cs.sharedBossMaxHp;
+    const parryKey = cs.sharedParryPhase
+      ? `${cs.sharedParryPhase}:${Math.round((cs.sharedParryMsLeft ?? 0) / 500)}`
+      : null;
+    const parryChangedFromServer = parryKey !== null && lastSyncedParryKeyRef.current !== parryKey;
+
+    if (!syncedBossInPulse && (hpChangedFromServer || parryChangedFromServer)) {
+      const prevServerHp = lastSyncedBossHpRef.current;
+      const isInitialSync = prevServerHp === null;
+      if (prevServerHp !== null && cs.sharedBossHp < prevServerHp) {
+        unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - (prevServerHp - cs.sharedBossHp));
+      }
+      lastSyncedBossHpRef.current = cs.sharedBossHp;
+      lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+      if (parryKey !== null) lastSyncedParryKeyRef.current = parryKey;
+      const upwardGap = cs.sharedBossHp - runRef.current.foeHp;
+      const shouldApplyHp =
+        cs.sharedBossHp === 0 ||
+        cs.sharedBossMaxHp !== runRef.current.foeMaxHp ||
+        cs.sharedBossHp < runRef.current.foeHp ||
+        (!isInitialSync && hpChangedFromServer && upwardGap > unackedLocalDmgRef.current);
+      if (shouldApplyHp || parryChangedFromServer) {
+        dispatch({
+          type: 'COOP_SYNC_BOSS',
+          foeHp: shouldApplyHp ? cs.sharedBossHp : runRef.current.foeHp,
+          foeMaxHp: cs.sharedBossMaxHp,
+          ...(parryChangedFromServer && cs.sharedParryPhase
+            ? {
+                parry: {
+                  phase: cs.sharedParryPhase,
+                  msLeft: cs.sharedParryMsLeft,
+                  durationMs: cs.sharedParryDurationMs,
+                },
+              }
+            : {}),
+        });
+      }
+    }
+
+    if (cs.sharedSynergy) {
+      const hasIncrease = (Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]).some(
+        ([k, v]) => typeof v === 'number' && v > (runRef.current.synergy[k] ?? 0)
+      );
+      if (hasIncrease) {
+        dispatch({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
+      }
+    }
+
+    const prevPropCaged = prevPropLocalCagedRef.current;
+    prevPropLocalCagedRef.current = cs.localCaged;
+    if (cs.localCaged && !runRef.current.caged) {
+      dispatch({ type: 'COOP_SET_CAGED', caged: true });
+    } else if (prevPropCaged && !cs.localCaged && runRef.current.caged) {
+      dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: cs.allyName });
+      conductor.triggerHeal();
+      void triggerHealHaptic();
+      showCoopCallout(`${cs.allyName} broke your cage! +2 ♥`);
+    }
+
+    if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {
+      dispatch({ type: 'COOP_FORCE_DEFEAT', reason: cs.sharedDefeatReason ?? 'both_caged' });
+    } else if (cs.sharedOutcome === 'won' && runRef.current.status === 'playing') {
+      dispatch({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
+    }
+  }, [coopSession, dispatch, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef]);
+
+  const handleSendCoopGift = useCallback(
+    (gift: CoopCombatGiftKind) => {
+      const cs = coopSessionRef.current;
+      if (!cs) return;
+      setLocalGiftSets(0);
+      sfx('click');
+      conductor.triggerPowerup();
+      cs.callbacks.onSendGift(gift);
+      const who = shortCoopName(cs.state.allyName);
+      showCoopCallout(
+        gift === 'heal'
+          ? `Sent +1 ♥ Heal to ${who}!`
+          : gift === 'wild_card'
+            ? `Sent WILD CARD to ${who}!`
+            : `Cleansed ${who}'s board!`
+      );
+    },
+    [conductor, showCoopCallout]
+  );
+
+  const handleCageCheer = useCallback((emote: string) => {
+    sfx('click');
+    coopSessionRef.current?.callbacks.onSendEmote?.(emote);
+  }, []);
+
+  return {
+    localGiftSets,
+    allyReaction,
+    coopToast,
+    notifyCoopOutbound,
+    handleSendCoopGift,
+    handleCageCheer,
+  };
+};

@@ -52,7 +52,6 @@ describe('fight replay tool', () => {
       const seen = { damage: f.damage, sets: f.sets, mistakes: f.mistakes, duration_ms: f.duration_ms };
       const replayed = { damage: s.totalDamage, sets: s.matches, mistakes: s.mistakes, duration_ms: s.elapsedMs };
       const matches = JSON.stringify(seen) === JSON.stringify(replayed);
-      // eslint-disable-next-line no-console
       console.log(`${f.level_id} ${f.outcome ?? ''} v${f.app_version ?? '?'} ${matches ? 'replays exactly' : `DIFFERS (seen ${JSON.stringify(seen)}, replayed ${JSON.stringify(replayed)})`}`);
       return { level_id: f.level_id, app_version: f.app_version, matches, seen, replayed, status: s.status, endReason: s.endReason, log: s.log };
     });

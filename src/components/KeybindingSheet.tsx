@@ -1,5 +1,5 @@
 /**
- * [UI-23] Visual Desktop Keyboard & Keybinding Configuration Sheet (Sakurai Ep. #195).
+ * Visual Desktop Keyboard & Keybinding Configuration Sheet (Sakurai Ep. #195).
  *
  * Features:
  * - Interactive 3x4 visual card-board diagram + action keycaps bar (tap any cell/row to rebind)
@@ -11,7 +11,6 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { WEB_POINTER } from '@/utils/webStyle';
 import { MONO_FONT } from '@/utils/fonts';
 import { playSound } from '@/utils/sounds';
 import { triggerHaptic } from '@/utils/haptics';
@@ -37,7 +37,8 @@ import {
 import Animated from 'react-native-reanimated';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import Icon from './Icon';
-import { MotionModal, useModalMotion } from './ScreenTransition';
+import { MotionModal } from './MotionModal';
+import { useModalMotion } from './ScreenTransition';
 
 export interface KeybindingSheetProps {
   visible: boolean;
@@ -257,7 +258,7 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
                         active && styles.diagramCellListening,
                         shared && !active && styles.diagramCellShared,
                         pressed && styles.pressed,
-                        Platform.OS === 'web' && { cursor: 'pointer' as any },
+                        WEB_POINTER,
                       ]}
                     >
                       <Text style={styles.diagramSlotNum}>#{idx + 1}</Text>

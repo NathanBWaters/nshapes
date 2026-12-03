@@ -6,6 +6,7 @@
  */
 import { Platform, Share } from 'react-native';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { copyToClipboard } from '@/utils/clipboard';
 import {
   buildFriendInviteUrl,
   buildReplayShareUrl,
@@ -31,23 +32,6 @@ export interface ShareOutcome {
   ok: boolean;
   channel: 'native_share' | 'web_share_file' | 'web_share' | 'clipboard' | 'cancelled' | 'failed';
   message: string;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    // Clipboard unavailable
-  }
-  return false;
 }
 
 export function formatRunShareText(payload: ShareRunPayload): string {
@@ -228,22 +212,6 @@ export async function renderShareCardPngBlob(payload: ShareRunPayload): Promise<
   }
 }
 
-/** Download the rendered PNG Build & Score card directly on Web. */
-export async function downloadShareCardPng(payload: ShareRunPayload): Promise<boolean> {
-  if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof URL === 'undefined') return false;
-  const blob = await renderShareCardPngBlob(payload);
-  if (!blob) return false;
-  const objUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = objUrl;
-  a.download = `nshapes-${payload.replayId ?? payload.build.levelId ?? 'run'}.png`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
-  return true;
-}
-
 /** Open the OS Share Sheet (with PNG card when supported) or fall back to clipboard copy. */
 export async function shareRunResult(payload: ShareRunPayload): Promise<ShareOutcome> {
   const text = formatRunShareText(payload);
@@ -271,7 +239,7 @@ export async function shareRunResult(payload: ShareRunPayload): Promise<ShareOut
         }
       }
     }
-    const copied = await copyText(text);
+    const copied = await copyToClipboard(text);
     return copied
       ? { ok: true, channel: 'clipboard', message: 'Copied share card & replay link!' }
       : { ok: false, channel: 'failed', message: 'Could not copy share link.' };
@@ -288,7 +256,7 @@ export async function shareRunResult(payload: ShareRunPayload): Promise<ShareOut
     }
     return { ok: true, channel: 'native_share', message: 'Shared!' };
   } catch {
-    const copied = await copyText(text);
+    const copied = await copyToClipboard(text);
     return copied
       ? { ok: true, channel: 'clipboard', message: 'Copied share card & replay link!' }
       : { ok: false, channel: 'failed', message: 'Could not share right now.' };
@@ -316,7 +284,7 @@ export async function shareFriendInvite(params: {
         }
       }
     }
-    const copied = await copyText(text);
+    const copied = await copyToClipboard(text);
     return copied
       ? { ok: true, channel: 'clipboard', message: `Copied invite link (${prettyCode})!` }
       : { ok: false, channel: 'failed', message: 'Could not copy invite link.' };
@@ -333,7 +301,7 @@ export async function shareFriendInvite(params: {
     }
     return { ok: true, channel: 'native_share', message: 'Invite sent!' };
   } catch {
-    const copied = await copyText(text);
+    const copied = await copyToClipboard(text);
     return copied
       ? { ok: true, channel: 'clipboard', message: `Copied invite link (${prettyCode})!` }
       : { ok: false, channel: 'failed', message: 'Could not share invite.' };

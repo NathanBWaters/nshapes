@@ -9,11 +9,12 @@
  * - Simpson's-Paradox-adjusted weapon, fighter & evolution balance tables
  * - Deterministic 60-player cohort generator for sandboxed inspection
  */
-import { armoryBaseWeapon, resolveLegacyWeapon } from '@/adventure/data/armory';
+import { armoryBaseWeapon } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, WEAPON_EVOLUTION_MAP, evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import type { BattleOutcome, BattleRecord } from '@/adventure/history';
+import { createMulberry32 } from '@/utils/prng';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   CURRENT_BALANCE_ERA,
@@ -23,7 +24,20 @@ import {
   getMinValidVersion,
   isVersionAtLeast,
   semverToNumeric,
+  type FightModeFilter,
 } from './balanceEras';
+import {
+  asBool,
+  asNum as num,
+  asOptNum as optNum,
+  asStringArray,
+  asStringRecord,
+  flattenEventProps,
+  normalizeMode,
+  normalizeOutcome,
+  normalizeWeaponBag,
+  normalizeWeaponIds,
+} from './normalizers';
 import {
   FUN_TAG_LABELS,
   NEGATIVE_FUN_TAGS,
@@ -33,7 +47,7 @@ import {
 } from './fightEvent';
 import type { JourneyStage, LocalAnalyticsEvent } from './posthog';
 
-export type FightMode = 'adventure' | 'spire' | 'free_play' | 'classic';
+export type FightMode = FightModeFilter;
 
 export interface AnalyzeFightsOptions {
   /** Filter rows by Balance Era (`'all'` default for backwards compat, `'current'` for active era, or era id `'E8'`). */
@@ -150,13 +164,13 @@ export interface FunnelRow {
   churnWallScore: number;
 }
 
-export type BalanceCategory = 'weapon' | 'fighter' | 'evolution';
+export type DashboardBalanceEntity = 'weapon' | 'fighter' | 'evolution';
 export type BalanceStatus = 'overpowered' | 'undertuned' | 'frustrating' | 'crowd_pleaser' | 'balanced' | 'low_sample';
 
 export interface BalanceRow {
   id: string;
   name: string;
-  category: BalanceCategory;
+  category: DashboardBalanceEntity;
   /** Owning Armory weapon ID for per-weapon evolution rows (`category === 'evolution'`). */
   weaponId?: string;
   /** Owning Armory weapon display name for per-weapon evolution rows. */
@@ -283,48 +297,6 @@ const resolveWeaponName = (id: string): string => {
 
 const toDayKey = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-const asStringArray = (val: unknown): string[] => {
-  if (Array.isArray(val)) return val.filter((x): x is string => typeof x === 'string');
-  if (typeof val === 'string' && val.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(val);
-      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-};
-
-const asStringRecord = (val: unknown): Record<string, string> => {
-  const out: Record<string, string> = {};
-  let obj: unknown = val;
-  if (typeof val === 'string' && (val.trim().startsWith('{') || val.trim().startsWith('['))) {
-    try {
-      obj = JSON.parse(val);
-    } catch {
-      return out;
-    }
-  }
-  if (Array.isArray(obj)) {
-    for (const item of obj) {
-      if (typeof item === 'string' && item.includes(':')) {
-        const wId = item.slice(0, item.indexOf(':'));
-        if (wId) out[wId] = item;
-      }
-    }
-    return out;
-  }
-  if (obj && typeof obj === 'object') {
-    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-      if (typeof k === 'string' && k.length > 0 && typeof v === 'string' && v.length > 0) {
-        out[k] = v;
-      }
-    }
-  }
-  return out;
-};
-
 const isWinOutcome = (outcome: BattleOutcome): boolean => outcome === 'won' || outcome === 'survived';
 const isDecidedOutcome = (outcome: BattleOutcome): boolean =>
   outcome === 'won' || outcome === 'survived' || outcome === 'lost';
@@ -342,59 +314,6 @@ export const wilsonCI = (successes: number, total: number): [number, number] | n
     Math.max(0, Math.round((center - half) * 1000) / 1000),
     Math.min(1, Math.round((center + half) * 1000) / 1000),
   ];
-};
-
-const num = (v: unknown, fallback = 0): number => {
-  const parsed = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
-const optNum = (v: unknown): number | null => {
-  const parsed = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? Number(v) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const asBool = (v: unknown): boolean => {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'number') return v !== 0;
-  if (typeof v === 'string') return v.toLowerCase() === 'true' || v === '1';
-  return false;
-};
-
-const normalizeOutcome = (v: unknown): BattleOutcome => {
-  if (v === 'won' || v === 'survived' || v === 'lost' || v === 'practice' || v === 'left') return v;
-  return 'left';
-};
-
-const normalizeMode = (v: unknown, levelId: string): FightMode => {
-  if (v === 'free_play' || v === 'classic' || v === 'adventure' || v === 'spire') return v;
-  if (levelId.startsWith('spire-')) return 'spire';
-  if (levelId.startsWith('freeplay')) return 'free_play';
-  if (levelId.startsWith('classic')) return 'classic';
-  return 'adventure';
-};
-
-const normalizeWeaponIds = (ids: readonly string[]): string[] => {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const rawId of ids) {
-    const resolved = resolveLegacyWeapon(rawId);
-    if (!resolved) continue;
-    if (!seen.has(resolved.id)) {
-      seen.add(resolved.id);
-      out.push(resolved.id);
-    }
-  }
-  return out;
-};
-
-const normalizeWeaponBag = (ids: readonly string[]): string[] => {
-  const out: string[] = [];
-  for (const rawId of ids) {
-    const resolved = resolveLegacyWeapon(rawId);
-    if (resolved) out.push(resolved.id);
-  }
-  return out;
 };
 
 export const normalizeBattleRecord = (
@@ -456,11 +375,7 @@ export const normalizeBattleRecord = (
 };
 
 export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): NormalizedFightRow | null => {
-  const nested =
-    raw.properties && typeof raw.properties === 'object' && !Array.isArray(raw.properties)
-      ? (raw.properties as Record<string, unknown>)
-      : null;
-  const p = nested ? { ...raw, ...nested } : raw;
+  const p = flattenEventProps(raw);
 
   const eventName = typeof raw.event === 'string' ? raw.event : 'fight_ended';
   if (eventName !== 'fight_ended') return null;
@@ -1072,7 +987,7 @@ export const analyzeFights = (
 
   // --- Simpson's Paradox-Adjusted Balance Tables ---
   const buildBalanceTable = (
-    category: BalanceCategory,
+    category: DashboardBalanceEntity,
     extractIds: (r: NormalizedFightRow) => string[],
     nameOf: (id: string) => string
   ): BalanceRow[] => {
@@ -1304,15 +1219,7 @@ export const analyzeFights = (
 };
 
 // --- Deterministic Cohort Simulator (for sandboxed analytics exploration) ---
-const mulberry32 = (seed: number) => {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
+const mulberry32 = createMulberry32;
 
 const pickOne = <T>(arr: readonly T[], rng: () => number): T =>
   arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];

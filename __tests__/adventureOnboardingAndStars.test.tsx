@@ -22,7 +22,6 @@ import {
   predictThirdCard,
   shouldShowDamageNumbers,
   shouldShowPassiveHud,
-  THIRD_WORLD_INTRO_ASSIST_STEPS,
 } from '@/adventure/coach';
 import { ASSIST_RULES } from '@/adventure/data/rules';
 import { MECHANICS } from '@/adventure/data/mechanics';

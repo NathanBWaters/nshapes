@@ -5,7 +5,6 @@
  * Effect: One card needs 3 matches to clear (triple health)
  * Defeat Condition: Clear the triple-health card
  */
-import type { Card } from '@/types';
 import { createIronShell } from '@/utils/enemies/tier1/ironShell';
 import {
   createRoundStats,
@@ -20,16 +19,6 @@ import {
 // Mock Math.random for deterministic tests
 const mockRandom = (value: number) => {
   jest.spyOn(Math, 'random').mockReturnValue(value);
-};
-
-// Mock Math.random to return sequence of values
-const mockRandomSequence = (values: number[]) => {
-  let index = 0;
-  jest.spyOn(Math, 'random').mockImplementation(() => {
-    const value = values[index % values.length];
-    index++;
-    return value;
-  });
 };
 
 beforeEach(() => {

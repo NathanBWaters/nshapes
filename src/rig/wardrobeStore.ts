@@ -13,6 +13,7 @@
  */
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
+import { safeStorageRemove } from '@/utils/storageHelpers';
 import { getCosmeticById, resolveCosmeticColors } from './cosmetics';
 import { isValidEyeStyleId } from './emotions';
 import { resolveRigCharacterId } from './mannequin';
@@ -163,13 +164,7 @@ function writeRawStorage(serialized: string): void {
 }
 
 function clearRawStorage(): void {
-  try {
-    const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-    if (typeof s.remove === 'function') s.remove(WARDROBE_STORAGE_KEY);
-    else if (typeof s.delete === 'function') s.delete(WARDROBE_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
+  safeStorageRemove(storage, WARDROBE_STORAGE_KEY);
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.removeItem(WARDROBE_STORAGE_KEY);

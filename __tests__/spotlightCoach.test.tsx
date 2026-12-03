@@ -18,9 +18,9 @@ import {
   useSpotlightTarget,
   type SpotlightContextValue,
 } from '@/spotlight';
+import { isCardMarked } from '@/adventure/engine/cardPredicates';
 import {
   isHazardCard,
-  isMarkedCard,
   isSnareCard,
   isSpecialBonusCard,
   pickRelevantCombatTour,
@@ -186,7 +186,7 @@ describe('Spotlight Coach System', () => {
       };
       // Friendly Piñata (has health: 2 AND bounty: 3) must trigger Marked, NEVER Hazard!
       const pinata: Card = { ...baseCard, health: 2, bounty: 3 };
-      expect(isMarkedCard(pinata)).toBe(true);
+      expect(isCardMarked(pinata)).toBe(true);
       expect(isHazardCard(pinata)).toBe(false);
 
       // Snare trap has its own dedicated warning (never match directly!) and is NOT lumped into hazards

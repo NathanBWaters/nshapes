@@ -49,7 +49,7 @@ export const gearModifiers = (run: RunState): Modifiers =>
     boardLength: run.board.length,
   });
 
-/** Readable trait icons & names for Collector's Album replacing opaque [Shp][Col][Num][Shd] ([UI-19]). */
+/** Readable trait icons & names for Collector's Album replacing opaque [Shp][Col][Num][Shd]. */
 const ALBUM_TRAIT_META: Record<AttributeName, { icon: IconName; label: string }> = {
   shape: { icon: 'lorc/diamond-hard', label: 'Shape' },
   color: { icon: 'lorc/crystal-shine', label: 'Color' },
@@ -71,9 +71,9 @@ export const hasGearChips = (m: Modifiers): boolean => hasTrickGearChips(m);
 export const GearChips: React.FC<{
   run: RunState;
   mods: Modifiers;
-  /** [UI-15] Require long-press during active Parry wind-up or card selection on mobile portrait */
+  /** Require long-press during active Parry wind-up or card selection on mobile portrait */
   guardPress?: boolean;
-  /** [UI-15]/[UI-17] Keep hitSlop.bottom = 0 on portrait so chips never bleed into row-0 cards */
+  /** Keep hitSlop.bottom = 0 on portrait so chips never bleed into row-0 cards */
   noBottomBleed?: boolean;
   onInspectWeapon?: (weaponId: string) => void;
 }> = ({ run, mods: m, guardPress = false, noBottomBleed = false, onInspectWeapon }) => {

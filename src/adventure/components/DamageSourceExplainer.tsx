@@ -106,16 +106,9 @@ export const resolveDamageSourceCopy = (opts: {
     const evo = getWeaponEvolution(rawId);
     const parentWeapon = evo ? getArmoryWeapon(evo.weaponId) : undefined;
     const secs = evo ? Math.round(evo.durationMs / 1000) : 18;
-    const hasChassis =
-      EVOLUTION_CHASSIS.ignitionBurstDamage > 0 ||
-      EVOLUTION_CHASSIS.setFlatDamage > 0 ||
-      EVOLUTION_CHASSIS.setAdditiveMult > 0;
-    const multPct = Math.round(EVOLUTION_CHASSIS.setAdditiveMult * 100);
-    const universalNote = hasChassis
-      ? `Lasts ${secs}s on top of +${EVOLUTION_CHASSIS.ignitionBurstDamage} opening burst, +${EVOLUTION_CHASSIS.setFlatDamage} flat base damage, and +${multPct}% Set multiplier (stacks across active Evolutions).`
-      : evo?.oneShot
-        ? `1-shot finisher (ends on trigger, up to ${secs}s).`
-        : `Lasts ${secs}s.`;
+    const universalNote = evo?.oneShot
+      ? `1-shot finisher (ends on trigger, up to ${secs}s).`
+      : `Lasts ${secs}s.`;
     const details: DamageSourceDetailRow[] = [];
     if (parentWeapon) {
       details.push({

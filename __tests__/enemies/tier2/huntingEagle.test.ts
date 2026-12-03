@@ -20,7 +20,6 @@ import {
   createRoundStats,
   createTestBoard,
   createCard,
-  createTripleCard,
   createVariedBoard,
   resetCardIdCounter,
 } from '../../testUtils';
@@ -122,13 +121,6 @@ describe('Hunting Eagle', () => {
       });
 
       it('picks a random card each time', () => {
-        const enemy1 = createHuntingEagle();
-        const enemy2 = createHuntingEagle();
-        resetCardIdCounter();
-        const board1 = createTestBoard();
-        resetCardIdCounter();
-        const board2 = createTestBoard();
-
         // Run multiple times to check randomness (probabilistic test)
         const cardIds: string[] = [];
         for (let i = 0; i < 10; i++) {

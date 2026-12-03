@@ -117,12 +117,12 @@ const trackerOf = (s: RunState, weaponId: string) =>
 // ─── 1. Zero Universal Evolution Stat Chassis ────────────────────────────────
 
 describe('1. Zero universal evolution stat-stick chassis', () => {
-  it('sets EVOLUTION_CHASSIS flat, burst, and mult bonuses strictly to 0 and omits +0 UI pills/copy', () => {
-    expect(EVOLUTION_CHASSIS.ignitionBurstDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
-    expect(EVOLUTION_CHASSIS.activeFlatDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.activeMultBonus).toBe(0);
+  it('omits universal flat, burst, and mult chassis fields on EVOLUTION_CHASSIS and omits +0 UI pills/copy', () => {
+    expect('ignitionBurstDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setFlatDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setAdditiveMult' in EVOLUTION_CHASSIS).toBe(false);
+    expect('activeFlatDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('activeMultBonus' in EVOLUTION_CHASSIS).toBe(false);
 
     const evo = getWeaponEvolution('blast-powder:cluster-charge')!;
     let s = startRedesignFight(['blast-powder'], { 'blast-powder': evo.id });

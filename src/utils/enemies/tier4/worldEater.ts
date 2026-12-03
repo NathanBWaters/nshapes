@@ -1,7 +1,7 @@
 /**
  * World Eater - Tier 4 Boss
  *
- * [GP-16] & [GP-17]: Replaced 25s instantDeath with telegraphed −2 ♥ Heavy Slam
+ * Replaced 25s instantDeath with telegraphed −2 ♥ Heavy Slam
  * and rewrote Classic target-score defeat check natively for Adventure.
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

@@ -39,7 +39,7 @@ interface FighterEffectsOverlayProps {
   stillBurst?: boolean;
   /** 0..1 how big the moment is (a streak): a big one adds extra burst arcs */
   intensity?: number;
-  /** Optional dynamic release delay (ms) syncing `'joy'` celebration marks to card landing (`[FX-23]`) */
+  /** Optional dynamic release delay (ms) syncing `'joy'` celebration marks to card landing */
   cheerReleaseMs?: number;
 }
 

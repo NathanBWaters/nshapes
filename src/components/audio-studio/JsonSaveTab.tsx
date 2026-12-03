@@ -5,9 +5,10 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AudioConfigStore, type AudioConfigSnapshot } from '@/audio/config';
+import { copyToClipboard } from '@/utils/clipboard';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
-import { STUDIO_COLORS, SectionCard, StudioChip, copyAudioTextToClipboard } from './AudioControls';
+import { STUDIO_COLORS, SectionCard, StudioChip } from './AudioControls';
 
 export interface JsonSaveTabProps {
   snap: AudioConfigSnapshot;
@@ -45,7 +46,7 @@ export const JsonSaveTab: React.FC<JsonSaveTabProps> = ({ snap }) => {
   };
 
   const handleCopyJson = async () => {
-    const ok = await copyAudioTextToClipboard(fullJson);
+    const ok = await copyToClipboard(fullJson);
     setCopied(true);
     setShowJsonPreview(true);
     setSaveFeedback(

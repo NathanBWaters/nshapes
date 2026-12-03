@@ -16,19 +16,9 @@ import { mergeRefillBias } from './dealer';
 const SKILL_NODE_ORDER = new Map<string, number>(SKILL_NODES.map((n, i) => [n.id, i]));
 
 /**
- * Evolved-Weapon timing metadata (30-Node Redesign: ZERO universal stat-stick chassis).
- * An evolution's bespoke twist is its reward — no global +18 burst / +8 base / +0.2× padding.
+ * Evolved-Weapon timing metadata (zero universal stat-stick chassis).
  */
 export const EVOLUTION_CHASSIS = {
-  /** Zero flat base damage padding per active evolved weapon */
-  setFlatDamage: 0,
-  /** Zero additive Set multiplier padding per active evolved weapon */
-  setAdditiveMult: 0,
-  /** Zero global ignition burst damage */
-  ignitionBurstDamage: 0,
-  /** Alias kept at 0 for callers checking activeFlatDamage / activeMultBonus */
-  activeFlatDamage: 0,
-  activeMultBonus: 0,
   /** Default recharge cooldown (ms) after an evolution expires before charging resumes */
   defaultCooldownMs: 3000,
   /** Extra active duration (ms) per Workshop Evolution Lab tier */

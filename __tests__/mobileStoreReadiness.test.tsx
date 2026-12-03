@@ -1,8 +1,8 @@
 import React from 'react';
 import { Linking, Platform, Text } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
-import AppErrorBoundary from '@/components/AppErrorBoundary';
-import OptionsMenu from '@/components/OptionsMenu';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { SettingsSheet } from '@/components/SettingsSheet';
 import { Chip } from '@/audio/chip';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { SettingsStorage, storage } from '@/utils/storage';
@@ -68,10 +68,10 @@ describe('Mobile Store Readiness', () => {
     });
   });
 
-  describe('OptionsMenu store compliance', () => {
+  describe('SettingsSheet store compliance', () => {
     it('opens Privacy Policy and Support URLs and displays store + build version', () => {
       const openUrlSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      const view = render(<OptionsMenu visible onClose={() => {}} />);
+      const view = render(<SettingsSheet visible onClose={() => {}} />);
 
       fireEvent.press(view.getByTestId('options-privacy-link'));
       expect(openUrlSpy).toHaveBeenCalledWith(PRIVACY_POLICY_URL);
@@ -94,7 +94,7 @@ describe('Mobile Store Readiness', () => {
       expect(loadPrismRun()).not.toBeNull();
       expect(loadPrismMeta().totalRuns).toBe(5);
 
-      const view = render(<OptionsMenu visible onClose={() => {}} />);
+      const view = render(<SettingsSheet visible onClose={() => {}} />);
       fireEvent.press(view.getByTestId('options-reset-game'));
       fireEvent.press(view.getByTestId('options-reset-confirm'));
 

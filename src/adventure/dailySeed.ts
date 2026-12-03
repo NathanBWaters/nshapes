@@ -8,7 +8,9 @@
  */
 import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
+import { COOP_CODE_LENGTH, normalizeRoomCode } from '@/coop/protocol';
 import { normalizeFighterName } from '@/utils/fighterMigration';
+import { fnv1a32 } from '@/utils/prng';
 import { FIGHTERS } from './data/fighters';
 
 export const DEFAULT_SHARE_BASE_URL = 'https://nathanbwaters.github.io/nshapes';
@@ -56,12 +58,7 @@ export const diffUtcDays = (dateA: string, dateB: string): number =>
 
 /** FNV-1a 32-bit hash returning a strictly positive 31-bit integer seed (`1..2^31-1`). */
 export const hashSeedString = (input: string): number => {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  const positive = (hash >>> 0) & 0x7fffffff;
+  const positive = fnv1a32(input) & 0x7fffffff;
   return positive === 0 ? 0x6d2b79f5 & 0x7fffffff : positive;
 };
 
@@ -440,7 +437,8 @@ export const buildFreePlayShareUrl = (options: {
 export const normalizeCoopRoomCode = (raw?: string | null): string | undefined => {
   if (!raw || typeof raw !== 'string') return undefined;
   const cleaned = raw.trim().toUpperCase();
-  return /^[A-Z0-9]{4}$/.test(cleaned) ? cleaned : undefined;
+  if (cleaned.length !== COOP_CODE_LENGTH) return undefined;
+  return normalizeRoomCode(cleaned) ?? undefined;
 };
 
 /** Build a shareable Starfall Summit 2P Co-Op invite URL (`?mode=summit&coop=FOX7[&coopServer=...]`). */

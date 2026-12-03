@@ -21,6 +21,7 @@ import { beltSynergyOverlap, weaponSynergyAttrs } from '../data/synergy';
 import { weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatLines } from '../data/weaponStats';
 import { BOTS, simulateRun, type BotProfile } from '../engine/bot';
+import { PARTNER_WEAPON_IDS } from './targets';
 import { buyTree, fixUnderstudyOrder, levelsBefore, worldOf } from '../engine/botBuilds';
 import { createRng } from '../engine/rng';
 import { charmSlotsOf } from '../loadout';
@@ -149,7 +150,7 @@ export interface SearchRunawayOptions {
   tuned?: boolean;
   /** Optional Evolution Lab tier override. */
   evolutionLabTier?: number;
-  /** Optional subset of weapon IDs to search over (default all 64 Armory weapons). */
+  /** Optional subset of weapon IDs to search over (default all 60 Armory weapons). */
   candidateWeapons?: readonly string[];
 }
 
@@ -703,7 +704,7 @@ export const getRedTeamShell = (id: string): RedTeamShell | undefined =>
 
 // ─── Progression & Level Scaling Helpers ─────────────────────────────────────
 
-const PARTNER_SET = new Set<string>(['understudy', 'encore-mask']);
+const PARTNER_SET = PARTNER_WEAPON_IDS;
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 const roundN = (x: number, digits = 3): number => {
   const f = 10 ** digits;

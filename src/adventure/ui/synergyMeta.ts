@@ -14,7 +14,6 @@ import type {
   SynergyFilterGroupDef,
   SynergyFilterGroupId,
   SynergyRole,
-  WeaponEvolutionDef,
 } from '../types';
 import {
   SYNERGY_ATTR_IDS,
@@ -22,15 +21,19 @@ import {
   SYNERGY_FILTER_GROUPS,
   SYNERGY_FILTER_GROUP_MAP,
   beltSynergyOverlap,
+  evolutionSynergyAttrs,
   expandFilterGroups,
   filterGroupForAttr,
   getWeaponSynergyProfile,
+  matchWeaponToSynergyFilter,
   weaponSynergyAttrs,
+  type SynergyBeltLink,
 } from '../data/synergy';
 
 export type {
   SynergyAttrDef,
   SynergyAttrId,
+  SynergyBeltLink,
   SynergyEdgeRole,
   SynergyFilterGroupDef,
   SynergyFilterGroupId,
@@ -42,9 +45,11 @@ export {
   SYNERGY_FILTER_GROUPS,
   SYNERGY_FILTER_GROUP_MAP,
   beltSynergyOverlap,
+  evolutionSynergyAttrs,
   expandFilterGroups,
   filterGroupForAttr,
   getWeaponSynergyProfile,
+  matchWeaponToSynergyFilter,
   weaponSynergyAttrs,
 };
 
@@ -82,65 +87,6 @@ export const getSynergyAttrMeta = (attr: SynergyAttrId): SynergyAttrDef => SYNER
 /** Safe lookup for any Armory filter group chip metadata. */
 export const getSynergyFilterGroupMeta = (groupId: SynergyFilterGroupId): SynergyFilterGroupDef =>
   SYNERGY_FILTER_GROUP_MAP[groupId];
-
-/** All granular nodes touched by a single evolution (`enables ∪ payoffs ∪ anti ∪ synergyTags`). */
-export const evolutionSynergyAttrs = (evo: WeaponEvolutionDef): SynergyAttrId[] => [
-  ...new Set<SynergyAttrId>([
-    ...(evo.enables ?? []),
-    ...(evo.payoffs ?? []),
-    ...(evo.anti ?? []),
-    ...evo.synergyTags,
-  ]),
-];
-
-/**
- * Determine whether a weapon (base OR any of its evolutions) matches ALL currently
- * selected Armory filter groups/nodes, and return which evolutions match so the
- * Armory card can highlight the bridging evolution(s).
- */
-export const matchWeaponToSynergyFilter = (
-  weaponId: string,
-  selectedFilters: readonly (SynergyFilterGroupId | SynergyAttrId)[],
-  weaponEvos: readonly WeaponEvolutionDef[]
-): { matches: boolean; baseMatches: boolean; matchingEvoIds: string[] } => {
-  if (selectedFilters.length === 0) {
-    return { matches: true, baseMatches: true, matchingEvoIds: [] };
-  }
-  // Each selected filter token acts as an AND requirement; expandable group tokens match any of their child attrs (OR).
-  const requiredBuckets: readonly SynergyAttrId[][] = selectedFilters.map(token =>
-    token in SYNERGY_FILTER_GROUP_MAP
-      ? [...SYNERGY_FILTER_GROUP_MAP[token as SynergyFilterGroupId].attrs]
-      : [token as SynergyAttrId]
-  );
-
-  const baseAttrs = new Set<SynergyAttrId>(weaponSynergyAttrs(weaponId));
-  const evoAttrSets = weaponEvos.map(e => ({ id: e.id, attrs: new Set<SynergyAttrId>(evolutionSynergyAttrs(e)) }));
-  const combinedAttrs = new Set<SynergyAttrId>(baseAttrs);
-  for (const e of evoAttrSets) {
-    for (const a of e.attrs) combinedAttrs.add(a);
-  }
-
-  const satisfiesAll = (attrSet: ReadonlySet<SynergyAttrId>): boolean =>
-    requiredBuckets.every(bucket => bucket.some(a => attrSet.has(a)));
-
-  const baseMatches = satisfiesAll(baseAttrs);
-  const matches = satisfiesAll(combinedAttrs);
-  if (!matches) return { matches: false, baseMatches: false, matchingEvoIds: [] };
-
-  // Highlight any evolution touching at least one selected filter bucket
-  const matchingEvoIds = evoAttrSets
-    .filter(e => requiredBuckets.some(bucket => bucket.some(a => e.attrs.has(a))))
-    .map(e => e.id);
-
-  return { matches: true, baseMatches, matchingEvoIds };
-};
-
-export interface SynergyBeltLink {
-  attr: SynergyAttrId;
-  meta: SynergyAttrDef;
-  count: number;
-  weaponIds: string[];
-}
 
 /**
  * Summarize shared Synergy Graph links across an equipped weapon belt

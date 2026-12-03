@@ -5,7 +5,7 @@
  */
 import { version as APP_VERSION } from '../../package.json';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
-import type { FunRating, FunTag } from '@/analytics/fightEvent';
+import type { FunRating, FunTag } from '@/analytics/ratingTypes';
 import { migrateSkillNodeIdList, normalizeFighterName } from '@/utils/fighterMigration';
 import type {
   AdventureSave,

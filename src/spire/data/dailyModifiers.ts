@@ -1,5 +1,5 @@
 /**
- * Starfall Summit — Daily Climb Mutator Modifiers (`[TP-19]`).
+ * Starfall Summit — Daily Climb Mutator Modifiers.
  *
  * Bridges the canonical rotating Daily Mutator catalog in
  * `src/adventure/dailySeed.ts` to concrete, pure Summit run modifiers.

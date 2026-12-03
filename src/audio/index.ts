@@ -11,10 +11,7 @@ import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
 import {
-  AUTO_BALANCE_PROFILE_IDS,
   AUTO_BALANCE_PROFILES,
-  applyAutoBalanceDspPreset,
-  measureAudioLoudness,
   runAutoBalance,
 } from './autoBalance';
 import { band, CUE_NAMES } from './band';
@@ -30,7 +27,6 @@ import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, type FighterCallKind, type Fight
 import { note, type InstrumentId } from './instruments';
 import { audioFlags } from './settings';
 import { ARRANGEMENTS } from './songs';
-import { RECIPE_IDS } from './themes';
 import { WEAPON_VOICES } from './voices';
 
 export const audioSupported = (): boolean => chip.available;
@@ -125,7 +121,7 @@ const installGestureUnlock = () => {
   // keep Web Audio DSP or Band sequencers running (even on iOS 'playback' audioSession).
   subscribeAppActive((active) => {
     if (!active) {
-      band.halt(true);
+      band.halt();
       ambience.sync();
       chip.suspend();
       setAudioSessionType('ambient');
@@ -237,7 +233,7 @@ export const sfx = (name: SfxName) => {
       T(180, t, 0.25, { duty: 0.5, slideTo: 60, vol: 0.6, tier: 'S', space: 'dry' });
       N({ at: t, dur: 0.2, vol: 0.4, filter: 500, bus: 'sfx', tier: 'S', space: 'dry' });
       break;
-    // [AU-17]: Legacy jingles consolidated into canonical band cues & finales
+    // Legacy jingles consolidated into canonical band cues & finales
     case 'levelup': band.cue('levelUp'); break;
     case 'star1': I('bell', 'E6', 0, 0.6, 0.9, 'A'); break;
     case 'star2': I('bell', 'G6', 0, 0.6, 0.9, 'A'); break;
@@ -347,7 +343,6 @@ if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') 
     audioFlags,
     CUE_NAMES,
     WEAPON_VOICES,
-    RECIPE_IDS,
     FIGHTER_VOICE_IDS,
   };
 }

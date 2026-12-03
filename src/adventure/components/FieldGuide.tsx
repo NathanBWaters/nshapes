@@ -2,7 +2,7 @@
  * Field Guide & Per-Weapon Evolution Codex.
  *   Rules:      every mechanic you've met, in campaign order, plus level hazards.
  *   Fighters:   each fighter's two passives and how skill trees work.
- *   Evolutions: all 192 per-weapon timed evolutions (64 Armory weapons × 3),
+ *   Evolutions: all 192 per-weapon timed evolutions (60 Armory weapons × 3),
  *               searchable & filterable by Unlocked / Triggered / Locked.
  *   Critters:   discovered fighters and defeated foes.
  */

@@ -17,6 +17,7 @@ import { resolveEquippedEvoId } from '@/adventure/engine/evolutions';
 import type { BattleRecord } from '@/adventure/history';
 import type { FightTape } from '@/adventure/engine/replay';
 import type { AdventureSave, LevelDef, RunState } from '@/adventure/types';
+import { round3 } from './normalizers';
 import {
   capture,
   commitStagedEvent,
@@ -24,23 +25,12 @@ import {
   updateFightFeedbackInAnalytics,
   type FightProfileUpdate,
 } from './posthog';
+import type { FunRating, FunTag } from './ratingTypes';
 
 export const FIGHT_EVENT = 'fight_ended';
 export const FIGHT_RATED_EVENT = 'fight_rated';
 
-export type FunRating = 'up' | 'down';
-
-export type FunTag =
-  | 'great_build'
-  | 'close_call'
-  | 'satisfying_combos'
-  | 'fair_challenge'
-  | 'unfair_rng'
-  | 'too_hard'
-  | 'too_easy'
-  | 'too_slow'
-  | 'confusing'
-  | 'bug_in_game';
+export type { FunRating, FunTag };
 
 export const POSITIVE_FUN_TAGS: readonly { id: FunTag; label: string }[] = [
   { id: 'great_build', label: 'Great build' },
@@ -70,8 +60,6 @@ export const FUN_TAG_LABELS: Record<FunTag, string> = {
   confusing: 'Confusing',
   bug_in_game: 'Bug in game',
 };
-
-const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 const medianOf = (values: number[]): number | null => {
   if (values.length === 0) return null;
@@ -428,63 +416,6 @@ export const trackFreePlayFight = (p: FreePlayFightPayload) => {
       profileDelta: {
         mode: 'free_play',
         outcome: 'left',
-        durationMs: p.durationMs,
-        fighter: p.fighter,
-        weapons: p.weapons,
-        funRating: p.funRating,
-      },
-    }
-  );
-};
-
-export interface ClassicRoundPayload {
-  fightId: string;
-  outcome: 'won' | 'lost' | 'left';
-  difficulty: string;
-  round: number;
-  foe?: string;
-  fighter: string;
-  weapons: string[];
-  sets: number;
-  mistakes: number;
-  score: number;
-  targetScore: number;
-  durationMs: number;
-  funRating: FunRating | null;
-  funTags?: FunTag[];
-}
-
-/** Emits a single wide `fight_ended` event when a Classic run finishes or exits. */
-export const trackClassicRound = (p: ClassicRoundPayload) => {
-  const funScore = p.funRating === 'up' ? 1 : p.funRating === 'down' ? 0 : null;
-  const accuracy = p.sets + p.mistakes > 0 ? round3(p.sets / (p.sets + p.mistakes)) : null;
-  capture(
-    FIGHT_EVENT,
-    {
-      fight_id: p.fightId,
-      mode: 'classic',
-      level_id: `classic-r${p.round}`,
-      level_name: `Classic Round ${p.round}`,
-      difficulty: p.difficulty,
-      outcome: p.outcome,
-      waves_reached: p.round,
-      foe: p.foe ?? null,
-      fighter: p.fighter,
-      weapons: p.weapons,
-      sets: p.sets,
-      mistakes: p.mistakes,
-      accuracy,
-      damage: p.score,
-      foe_max_hp: p.targetScore,
-      duration_ms: Math.max(0, Math.round(p.durationMs)),
-      fun_rating: p.funRating,
-      fun_score: funScore,
-      fun_tags: p.funTags ?? [],
-    },
-    {
-      profileDelta: {
-        mode: 'classic',
-        outcome: p.outcome,
         durationMs: p.durationMs,
         fighter: p.fighter,
         weapons: p.weapons,

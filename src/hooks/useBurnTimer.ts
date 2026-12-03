@@ -18,7 +18,7 @@ interface UseBurnTimerOptions {
 }
 
 /**
- * [FX-25] Manages a 0.25s card burn lifecycle with ZERO `setInterval` polling
+ * Manages a 0.25s card burn lifecycle with ZERO `setInterval` polling
  * and ZERO React re-renders during the burn:
  *  - One pause-aware `setTimeout` triggers `onComplete` exactly once.
  *  - A Reanimated `SharedValue<number>` drives the 60fps GPU burn overlay opacity

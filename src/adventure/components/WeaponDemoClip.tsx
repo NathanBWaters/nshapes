@@ -1,11 +1,11 @@
 /**
- * [GP-20] 2.2-second looping mini-board visual preview (and crisp static
+ * 2.2-second looping mini-board visual preview (and crisp static
  * reduced-motion schematic) embedded inside canonical `WeaponExplainer.tsx`.
  *
  * Uses NShapes' v0.1.173 visual identity (Circle / Triangle / Bolt ×
  * Orange / Blue / Pink from `cardVisuals.ts`) and drives all motion strictly
- * on GPU-composited `transform` and `opacity`, gated on `useAppActive()` and
- * `useReducedMotion()` with full `cancelAnimation` cleanup.
+ * on GPU-composited `transform` and `opacity`, gated on `useAppActive` and
+ * `useReducedMotion` with full `cancelAnimation` cleanup.
  */
 import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -245,7 +245,7 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
   },
 };
 
-/** Explicit mapping for all 64 Armory weapons so none fall through unmapped. */
+/** Explicit mapping for all 60 Armory weapons so none fall through unmapped. */
 export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
   // Damage (9)
   'blast-powder': 'blast',

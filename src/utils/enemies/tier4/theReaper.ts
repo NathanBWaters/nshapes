@@ -1,7 +1,7 @@
 /**
  * The Reaper - Tier 4 Boss
  *
- * [GP-16]: Rewrote legacy Classic "Achieve minimum" defeat condition into a native Adventure challenge.
+ * Rewrote legacy Classic "Achieve minimum" defeat condition into a native Adventure challenge.
  * Effects: Sneaky Mouse (-60%) + Lazy Sloth (-60%) + Stinging Scorpion + score drain (1pt/3s) + Masked Bandit
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

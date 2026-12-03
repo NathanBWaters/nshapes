@@ -1,31 +1,33 @@
 /**
- * Unified deterministic, viewport-scaled, pattern-varied combat screen shake ([FX-18]).
+ * Unified deterministic, viewport-scaled, pattern-varied combat screen shake.
  *
  * Sakurai Ep. #103 (Screen Shake) & Ep. #047 (Spec #5 & #8):
- *   - Small  (tier 1 / hurt / foe_strike): vertical-only thump (±3 px Y, 0 X, 0° roll, 110 ms)
- *   - Medium (tier 2 / blast / parry):     diagonal X+Y kick (±6 px X, ±4 px Y, 0° roll, 180 ms)
- *   - Large  (tier 3 / perfect parry / KO): multi-axis punch + roll (±10 px X, ±6 px Y, ±0.7°, 260 ms)
+ *   - Small (tier 1 / hurt / foe_strike): vertical-only thump (±3 px Y, 0 X, 0° roll, 110 ms)
+ *   - Medium (tier 2 / blast / parry): diagonal X+Y kick (±6 px X, ±4 px Y, 0° roll, 180 ms)
+ *   - Large (tier 3 / perfect parry / KO): multi-axis punch + roll (±10 px X, ±6 px Y, ±0.7°, 260 ms)
  *
- * Uses monotonic ×0.7 geometric decay, alternating deterministic parity (zero `Math.random()`),
+ * Uses monotonic ×0.7 geometric decay, alternating deterministic parity (zero `Math.random`),
  * GPU-only `transform`, `fxMs` slow-motion scaling, and strict `ScreenShakeStorage` +
- * `useReducedMotion()` gating with `cancelAnimation` cleanup.
+ * `useReducedMotion` gating with `cancelAnimation` cleanup.
  */
 import { useCallback, useEffect, useRef } from 'react';
 import {
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { fxMs } from '@/adventure/fx/clock';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { ScreenShakeStorage, useScreenShakeEnabled } from '@/utils/fxSettingsStorage';
-import { EASE } from '@/utils/motion';
+import { EASE, geometricShakeKeyframes, viewportShakeScale } from '@/utils/motion';
+
+export { viewportShakeScale };
 
 export type CombatShakeKind = 'small' | 'medium' | 'large';
 
-/** Monotonic geometric amplitude decay per oscillation leg ([FX-05]/[FX-18]). */
+/** Monotonic geometric amplitude decay per oscillation leg. */
 export const COMBAT_SHAKE_DECAY = 0.7;
 
 export interface CombatShakeSpec {
@@ -42,14 +44,6 @@ export const COMBAT_SHAKE_SPECS: Record<CombatShakeKind, CombatShakeSpec> = {
   large: { ampX: 10, ampY: 6, rollDeg: 0.7, legs: 6, totalMs: 260 },
 };
 
-/** Viewport amplitude scale anchored at 375 px phone width, clamped to [0.75, 1.5]. */
-export function viewportShakeScale(stageW: number): number {
-  if (!Number.isFinite(stageW) || stageW <= 0) return 1;
-  return Math.max(0.75, Math.min(1.5, stageW / 375));
-}
-
-const round2 = (n: number): number => Math.round(n * 100) / 100;
-
 /**
  * Deterministic monotonic geometric-decay sequence ending at 0.
  * Example: `geometricShakeSequence(10, 5, 0.7, -1)` => `[-10, 7, -4.9, 3.43, -2.4, 0]`.
@@ -60,16 +54,7 @@ export function geometricShakeSequence(
   decay: number = COMBAT_SHAKE_DECAY,
   sign: 1 | -1 = 1
 ): number[] {
-  if (!Number.isFinite(amp) || amp === 0 || legs <= 0) return [0];
-  const out: number[] = [];
-  let cur = Math.abs(amp);
-  for (let i = 0; i < legs; i++) {
-    const dir = i % 2 === 0 ? sign : -sign;
-    out.push(round2(dir * cur));
-    cur *= decay;
-  }
-  out.push(0);
-  return out;
+  return geometricShakeKeyframes(amp, legs, decay, sign);
 }
 
 export interface CombatShakePlan {

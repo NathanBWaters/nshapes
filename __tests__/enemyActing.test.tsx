@@ -32,16 +32,7 @@ import {
   PHASE,
   SPRING,
 } from '@/utils/motion';
-import {
-  DefeatProgress,
-  EnemyPortrait,
-  InactivityBar,
-  ScoreDecayIndicator,
-  TimerSpeedBadge,
-  WeaponCounterBadge,
-} from '@/components/enemy-ui';
 import type { ReactionChannels } from '@/components/creatures/types';
-import type { EnemyInstance, RoundStats } from '@/types/enemy';
 
 const mockWithTiming = jest.fn();
 const mockWithSpring = jest.fn();
@@ -109,55 +100,6 @@ const UPGRADED_BOSSES = [
   'Dusty Mammoth',
   'Stone Sentinel',
 ] as const;
-
-const createMockEnemy = (name: string, tier: 1 | 2 | 3 | 4 = 1): EnemyInstance => ({
-  name,
-  icon: 'lorc/dragon-head',
-  tier,
-  description: 'Test enemy',
-  defeatConditionText: 'Complete 4 matches',
-  onRoundStart: jest.fn(() => ({ cardModifications: [], events: [] })),
-  onTick: jest.fn(() => ({ scoreDelta: 0, healthDelta: 0, timeDelta: 0, cardsToRemove: [], cardModifications: [], cardsToFlip: [], events: [], instantDeath: false })),
-  onValidMatch: jest.fn(() => ({ timeDelta: 0, pointsMultiplier: 1, cardsToRemove: [], cardsToFlip: [], events: [] })),
-  onInvalidMatch: jest.fn(() => ({ timeDelta: 0, pointsMultiplier: 1, cardsToRemove: [], cardsToFlip: [], events: [] })),
-  onCardDraw: jest.fn(card => card),
-  checkDefeatCondition: jest.fn((stats: RoundStats) => stats.totalMatches >= 4),
-  onRoundEnd: jest.fn(),
-  getUIModifiers: jest.fn(() => ({})),
-  getStatModifiers: jest.fn(() => ({})),
-});
-
-const createMockStats = (overrides: Partial<RoundStats> = {}): RoundStats => ({
-  totalMatches: 2,
-  currentStreak: 2,
-  maxStreak: 2,
-  invalidMatches: 0,
-  matchTimes: [1500, 1400],
-  timeRemaining: 30,
-  cardsRemaining: 12,
-  tripleCardsCleared: 0,
-  faceDownCardsMatched: 0,
-  bombsDefused: 0,
-  countdownCardsMatched: 0,
-  shapesMatched: new Set(['oval']),
-  colorsMatched: new Set(['red']),
-  colorMatchCounts: new Map([['red', 2]]),
-  allDifferentMatches: 0,
-  allSameColorMatches: 0,
-  squiggleMatches: 0,
-  gracesUsed: 0,
-  hintsUsed: 0,
-  hintsRemaining: 2,
-  gracesRemaining: 1,
-  damageReceived: 0,
-  weaponEffectsTriggered: new Set<string>(),
-  currentScore: 100,
-  targetScore: 300,
-  timeGainTriggersThisRound: 0,
-  timeGainTriggerCapBonus: 0,
-  consecutiveInvalidMatches: 0,
-  ...overrides,
-} as RoundStats);
 
 describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, species acting & 3/4 boss craft', () => {
   beforeEach(() => {
@@ -544,39 +486,6 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
         ).length
       ).toBeGreaterThanOrEqual(1);
       svgFoe.unmount();
-    });
-  });
-
-  describe('5. Enemy UI micro-feedback badges & GPU-only progress bars', () => {
-    it('renders all enemy-ui components cleanly with tabular-nums and GPU-only bar fills', () => {
-      const enemy = createMockEnemy('Ancient Dragon', 4);
-      const stats = createMockStats({ totalMatches: 2 });
-
-      const wc = render(<WeaponCounterBadge type="fire" reduction={20} />);
-      expect(wc.getByText('-20%')).toBeTruthy();
-
-      const ts = render(<TimerSpeedBadge multiplier={1.4} />);
-      expect(ts.getByText('1.4x')).toBeTruthy();
-      const tsIdle = render(<TimerSpeedBadge multiplier={1.0} />);
-      expect(tsIdle.toJSON()).toBeNull();
-
-      const dp = render(<DefeatProgress enemy={enemy} stats={stats} />);
-      expect(dp.getByText('Matches: 2/4')).toBeTruthy();
-      // Confirm no layout percentage width like "50%" on progress bar fill
-      expect(JSON.stringify(dp.toJSON())).not.toContain('"width":"50%"');
-
-      const dpDone = render(<DefeatProgress enemy={enemy} stats={createMockStats({ totalMatches: 4 })} />);
-      expect(dpDone.getByText('Defeated!')).toBeTruthy();
-
-      const ib = render(<InactivityBar current={9500} max={10000} penalty="death" />);
-      expect(ib.getByText('1s')).toBeTruthy();
-      expect(JSON.stringify(ib.toJSON())).not.toContain('"width":"95%"');
-
-      const sd = render(<ScoreDecayIndicator rate={5} />);
-      expect(sd.getByText('-5/s')).toBeTruthy();
-
-      const portrait = render(<EnemyPortrait enemy={enemy} hp={75} maxHp={100} />);
-      expect(portrait.toJSON()).toBeTruthy();
     });
   });
 });

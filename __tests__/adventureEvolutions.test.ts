@@ -127,10 +127,10 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
     expect(s.evolutionsTriggered).toBe(5);
   });
 
-  it('enforces zero universal ignition burst (EVOLUTION_CHASSIS.ignitionBurstDamage === 0) and KOs cleanly when bespoke openingEffects deal lethal damage', () => {
-    expect(EVOLUTION_CHASSIS.ignitionBurstDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
+  it('enforces zero universal ignition burst and KOs cleanly when bespoke openingEffects deal lethal damage', () => {
+    expect('ignitionBurstDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setFlatDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setAdditiveMult' in EVOLUTION_CHASSIS).toBe(false);
 
     const lowHpLevel = testLevel({
       rules: { attributes: ['shape', 'color', 'number'], boardSize: 12, hearts: 4 },

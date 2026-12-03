@@ -53,7 +53,7 @@ export const TREE_SLACK = 8;
 /** What one fighter's whole tree costs (160 with 168 campaign stars). */
 export const TREE_BUDGET = CAMPAIGN_STARS - TREE_SLACK;
 /**
- * Active Star Capacity ([GP-13]): each fighter may equip at most 65% of their
+ * Active Star Capacity: each fighter may equip at most 65% of their
  * tree's total star cost at once (free respecs let you swap builds anytime).
  */
 export const ACTIVE_TREE_CAP_RATIO = 0.65;
@@ -106,7 +106,7 @@ interface TreeSpec {
   nodes: Record<string, Row>;
   /** Paths through the tree; consecutive keys are linked. `P1` (and `P2` on dual-root trees) are the passives. */
   paths: string[][];
-  /** Mutually exclusive capstone choice pairs (`[keyA, keyB]`) for build identity ([GP-13]). */
+  /** Mutually exclusive capstone choice pairs (`[keyA, keyB]`) for build identity. */
   exclusivePairs?: readonly (readonly [string, string])[];
 }
 
@@ -183,7 +183,7 @@ const C = {
   board: (n: number): Condition => ({ kind: 'boardAtLeast', n }),
   /** A Patience Set (unified 5s real-time window, shortened by Emperor Penguin skills) */
   patient: { kind: 'patient' } as Condition,
-  /** Caps mistake-setup nodes to at most once between valid Sets ([GP-06]) */
+  /** Caps mistake-setup nodes to at most once between valid Sets */
   firstMistakeSinceSet: { kind: 'firstMistakeSinceSet' } as Condition,
   /** True while the clock & foe are frozen (Deep Freeze / Aurora / Icicle) */
   frozen: { kind: 'frozen' } as Condition,

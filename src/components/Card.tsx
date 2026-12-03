@@ -7,6 +7,7 @@ import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
 import { EASE, MS, SCALE } from '@/utils/motion';
+import { WEB_POINTER, webHoverProps } from '@/utils/webStyle';
 import {
   cardBgPatternMeta,
   cardColorCode,
@@ -75,7 +76,7 @@ const computeCountdownSec = (targetMs: number | undefined, elapsedMs: number | n
 /** Max simultaneous bottom-left hazard/state chips before folding overflow into a `+N` pill. */
 export const MAX_VISIBLE_STATE_CHIPS = 2;
 
-/** Minimum hazard/state icon size (px) for mobile readability ([UI-12]). */
+/** Minimum hazard/state icon size (px) for mobile readability. */
 export const CARD_HAZARD_ICON_SIZE = 14;
 
 interface GambleTimerBadgeProps {
@@ -695,7 +696,7 @@ const Card: React.FC<CardProps> = ({
     onComplete: handleBurnComplete,
   });
 
-  // [FX-20]: Frame-1 finger-down tactile press (`SCALE.press = 0.96` in 32ms) + immediate selection haptic
+  // Frame-1 finger-down tactile press (`SCALE.press = 0.96` in 32ms) + immediate selection haptic
   const pressScale = useSharedValue(1);
   const allowPressMotion = effects && !reducedMotion;
 
@@ -724,7 +725,7 @@ const Card: React.FC<CardProps> = ({
     transform: [{ scale: pressScale.value }],
   }));
 
-  // [FX-25]: 60fps GPU burn progress overlay opacity driven directly by Reanimated SharedValue
+  // 60fps GPU burn progress overlay opacity driven directly by Reanimated SharedValue
   const fireOverlayStyle = useAnimatedStyle(() => ({
     opacity: burnProgress.value * 0.3,
   }));
@@ -779,11 +780,11 @@ const Card: React.FC<CardProps> = ({
   const getShapeComponent = () => {
     switch (shape) {
       case 'oval':
-        return <Oval color={color} shading={shading} background={card.background} colorblind={colorblind} />;
+        return <Oval color={color} shading={shading} background={card.background} />;
       case 'squiggle':
-        return <Squiggle color={color} shading={shading} background={card.background} colorblind={colorblind} />;
+        return <Squiggle color={color} shading={shading} background={card.background} />;
       case 'diamond':
-        return <Diamond color={color} shading={shading} background={card.background} colorblind={colorblind} />;
+        return <Diamond color={color} shading={shading} background={card.background} />;
       default:
         return null;
     }
@@ -1146,10 +1147,7 @@ const Card: React.FC<CardProps> = ({
     );
   };
 
-  // Web cursor style - applied separately to avoid TypeScript issues with reanimated
-  const webCursorStyle = Platform.OS === 'web'
-    ? { cursor: isClickDisabled ? 'default' : 'pointer' } as any
-    : undefined;
+  const webCursorStyle = !isClickDisabled ? WEB_POINTER : undefined;
 
   const spokenColor = cardColorLabel(color, colorblind);
   const spokenShape = formatShapeName(shape).toLowerCase();
@@ -1194,9 +1192,7 @@ const Card: React.FC<CardProps> = ({
       delayLongPress={260}
       disabled={isClickDisabled}
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-      // @ts-ignore - onHoverIn/Out are web-only props
-      onHoverIn={handleHoverIn}
-      onHoverOut={handleHoverOut}
+      {...webHoverProps(handleHoverIn, handleHoverOut)}
     >
       {/* Blueprint Mist (#E2ECF7) built-in perimeter dot pattern */}
       {card.background === 'beige' && faceVisible && <MistPerimeterPattern />}
@@ -1393,11 +1389,9 @@ interface ShapeProps {
   color: string;
   shading: string;
   background?: Background;
-  colorblind?: boolean;
 }
 
-// Get the appropriate universal CVD-safe shape color based on card stock
-const getShapeColor = (color: string, background?: Background, _colorblind = false) =>
+const getShapeColor = (color: string, background?: Background) =>
   getCardShapeColor(color, background);
 
 const getCardBackgroundColor = (background?: Background) => getCardStockBackground(background);
@@ -1420,15 +1414,15 @@ const StripesPattern: React.FC<{ id: string; color: string }> = memo(function St
   );
 });
 
-const getFill = (color: string, shading: string, patternId: string, background?: Background, colorblind = false) => {
-  if (shading === 'solid') return getShapeColor(color, background, colorblind);
+const getFill = (color: string, shading: string, patternId: string, background?: Background) => {
+  if (shading === 'solid') return getShapeColor(color, background);
   if (shading === 'striped') return `url(#${patternId})`;
   return 'transparent';
 };
 
 // Slot 'oval' → Circle (smooth symmetric convex archetype)
-const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, background, colorblind = false }) {
-  const strokeColor = getShapeColor(color, background, colorblind);
+const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, background }) {
+  const strokeColor = getShapeColor(color, background);
   const patternId = `stripes-circle-${color}-${background || 'white'}`;
   const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
   return (
@@ -1445,15 +1439,15 @@ const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, backgrou
         r={r}
         stroke={strokeColor}
         strokeWidth={STROKE_WIDTH}
-        fill={getFill(color, shading, patternId, background, colorblind)}
+        fill={getFill(color, shading, patternId, background)}
       />
     </Svg>
   );
 });
 
 // Slot 'diamond' → Triangle (sharp straight-edge convex archetype)
-const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, background, colorblind = false }) {
-  const strokeColor = getShapeColor(color, background, colorblind);
+const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, background }) {
+  const strokeColor = getShapeColor(color, background);
   const patternId = `stripes-triangle-${color}-${background || 'white'}`;
   return (
     <Svg
@@ -1469,15 +1463,15 @@ const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, ba
         strokeWidth={STROKE_WIDTH}
         strokeLinejoin="round"
         strokeLinecap="round"
-        fill={getFill(color, shading, patternId, background, colorblind)}
+        fill={getFill(color, shading, patternId, background)}
       />
     </Svg>
   );
 });
 
 // Slot 'squiggle' → Pointed 6-vertex Bolt (angled zigzag silhouette, crisp hatch/open interior, zero clip)
-const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, background, colorblind = false }) {
-  const strokeColor = getShapeColor(color, background, colorblind);
+const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, background }) {
+  const strokeColor = getShapeColor(color, background);
   const patternId = `stripes-bolt-${color}-${background || 'white'}`;
   return (
     <Svg
@@ -1493,7 +1487,7 @@ const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, 
         strokeWidth={STROKE_WIDTH}
         strokeLinejoin="round"
         strokeLinecap="round"
-        fill={getFill(color, shading, patternId, background, colorblind)}
+        fill={getFill(color, shading, patternId, background)}
       />
     </Svg>
   );

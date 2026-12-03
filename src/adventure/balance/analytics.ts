@@ -27,18 +27,18 @@ import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { PARRY_RULES } from '../data/parry';
 import { SYNERGY_ATTR_IDS, beltSynergyOverlap, getWeaponSynergyProfile } from '../data/synergy';
 import { SPIRE_CLASH_PAIRS } from '@/spire/engine/bridge';
-import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatLines } from '../data/weaponStats';
+import { MAX_WEAPON_LEVEL } from '../data/weaponStats';
 import { WEAPON_GROWTH } from '../data/weaponGrowth';
 import { createMaxedSave } from '../progress';
 import { BOTS, simulateRun } from '../engine/bot';
 import {
-  barePlan,
   buyTree,
   campaignSave,
-  investedPlan,
+  investedMaxBeltPlan,
   isTrial,
   PUZZLE_CHARMS,
   starTargets,
+  typicalMaxBeltPlan,
   winTargets,
   worldOf,
   type BuildPlan,
@@ -57,31 +57,13 @@ import {
   type Bench,
   type EvolutionLift,
 } from './lab';
+import { gearAt } from './lab';
 import { BALANCE_TARGETS, PARTNER_WEAPONS, TIERS, type Tier } from './targets';
 import pkg from '../../../package.json';
 
 const seedOf = (i: number) => 1000 + i * 7919;
 
-const maxGearFields = (): Pick<
-  AdventureSave,
-  'armory' | 'stars' | 'completedBounties' | 'legacyWeaponTiers' | 'weaponTuning' | 'upgrades'
-> => {
-  const armory = [...ALL_ARMORY_WEAPON_IDS];
-  return {
-    armory,
-    // World 1 & World 2 boss clears unlock 4th & 5th weapon slots; charm_belt: 1 adds optional 6th slot
-    stars: { '1-10': 1, '2-10': 1 },
-    completedBounties: [],
-    upgrades: { charm_belt: 1 },
-    legacyWeaponTiers: Object.fromEntries(armory.map(id => [id, MAX_WEAPON_LEVEL - 1])),
-    weaponTuning: Object.fromEntries(
-      armory.map(id => {
-        const lines = weaponStatLines(getArmoryWeapon(id)!, { level: MAX_WEAPON_LEVEL, tuning: {} });
-        return [id, Object.fromEntries(lines.filter(l => l.tunable).map(l => [l.key, MAX_TUNING_TIER]))];
-      })
-    ),
-  };
-};
+const maxGearFields = () => gearAt(MAX_WEAPON_LEVEL, true, 6);
 
 const BASE_TRAITS: AttributeName[] = ['shape', 'color', 'number'];
 
@@ -622,7 +604,7 @@ export const measureWeaponsExtended = (runs = 10, buildCount = 10): WeaponExtend
   };
 };
 
-// ─── 2. Complete C(64,2) Synergy Graph Pair Matrix & 192-Evolution Suite ────
+// ─── 2. Complete C(64,2) Synergy Graph Pair Matrix & 180-Evolution Suite ────
 
 export interface PairSynergyEntry {
   a: string;
@@ -732,7 +714,7 @@ export const measurePairSynergyMatrix = (pairRuns = 3, evoRuns = 8): PairSynergy
     }
   }
 
-  // Per-Weapon 3-Evolution Suite (all 192 evolutions: Evo A / B / C per weapon)
+  // Per-Weapon 3-Evolution Suite (all 180 evolutions: Evo A / B / C per weapon)
   const evoNameById = Object.fromEntries(WEAPON_EVOLUTIONS.map(e => [e.id, e.name]));
   const rawEvos = evolutionLifts(bench, 'average', evoRuns);
 
@@ -1273,8 +1255,8 @@ export const measureCampaignSuspense = (runs = 20): CampaignSuspenseSuite => {
   const rows: CampaignLevelRow[] = LEVELS.map(l => {
     const targets = winTargets(l);
     const st = starTargets(l);
-    const bare = evalPlan(l, barePlan(l));
-    const inv = evalPlan(l, investedPlan(l));
+    const bare = evalPlan(l, typicalMaxBeltPlan(l));
+    const inv = evalPlan(l, investedMaxBeltPlan(l));
     // Outcome uncertainty 4*p*(1-p) + close-finish tension when winning with <35% clock or <60% hearts
     const outcomeEntropy = 4 * inv.winRate * (1 - inv.winRate);
     const finishTension = Math.max(0, 1 - inv.meanTimeLeftShare * 1.4) * 0.6 + Math.max(0, 1 - inv.meanHeartsLeftShare) * 0.4;
@@ -1372,7 +1354,7 @@ const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 /**
  * Render a self-contained, offline-ready interactive HTML Balance Atlas from a
  * `FullBalanceAtlasData` payload (64 weapons, 15-node Synergy Graph, 2,016 pairs,
- * 192 per-weapon evolutions, 6 canonical fighters, MAP-Elites, and 59 campaign levels).
+ * 180 per-weapon evolutions, 6 canonical fighters, MAP-Elites, and 59 campaign levels).
  */
 export const renderBalanceAtlasHtml = (atlas: FullBalanceAtlasData): string => {
   const roleOrder = new Map<string, number>(atlas.roles.map((r, i) => [r.id, i]));
@@ -2660,7 +2642,7 @@ export const renderBalanceAtlasHtml = (atlas: FullBalanceAtlasData): string => {
         });
       }
 
-      // ─── TAB 3: 2,016 PAIRS & 192 EVOLUTIONS ──────────────────────────────
+      // ─── TAB 3: 2,016 PAIRS & 180 evolutions ──────────────────────────────
       let matrixGeom = null;
       const pairLookup = new Map();
       DATA.pairs.forEach(function (p) {

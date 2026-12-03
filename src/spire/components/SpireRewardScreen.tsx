@@ -39,7 +39,8 @@ import {
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { Weapon } from '@/types';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import {
   buildSpireWeaponBuilds,
   clashesWithBelt,
@@ -169,21 +170,13 @@ const SpireRewardScreen: React.FC<Props> = ({
   const unclaimedSkill = !reward.skillClaimed && availSkills.length > 0;
   const allDone = !unclaimedWeapon && !unclaimedSkill;
   const rewardScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
-
-  useEffect(() => {
-    if (!triggerTour || !unclaimedWeapon) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_reward_draft', { speaker: run.fighter });
-    }, 420);
-    return () => clearTimeout(t);
-  }, [triggerTour, unclaimedWeapon, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
+  const spotlight = useAutoSpotlight({
+    tourId: 'spire_reward_draft',
+    speaker: run.fighter,
+    enabled: unclaimedWeapon,
+    delayMs: 420,
+    dismissOnUnmount: true,
+  });
 
   useEffect(() => {
     setConfirmSkip(false);

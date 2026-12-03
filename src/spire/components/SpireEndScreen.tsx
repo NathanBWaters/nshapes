@@ -4,7 +4,7 @@
  * Reuses `FighterAvatar`, `WeaponAvatar`, `FightReplay`, and shared `ui.tsx`.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -43,23 +43,7 @@ import type { SubmitRunResponse } from '@/social/protocol';
 import { shareRunResult } from '@/social/share';
 import { captureHighlightVideo, isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
-
-const copyToClipboard = async (text: string): Promise<boolean> => {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    // Clipboard unavailable
-  }
-  return false;
-};
+import { copyToClipboard } from '@/utils/clipboard';
 
 interface Props {
   run: SpireRun;
@@ -409,7 +393,7 @@ const SpireEndScreen: React.FC<Props> = ({
           />
         )}
 
-        {/* Beat 3: Summit Rating & GPU Percentile Bar (`[TP-19]`) */}
+        {/* Beat 3: Summit Rating & GPU Percentile Bar */}
         <SpireStaggerItem index={0} count={4} baseDelayMs={MS.quick} gapMs={STAGGER.item}>
           <View style={st.ratingCard} testID="spire-end-rating">
             <View style={st.ratingTop}>
@@ -517,7 +501,7 @@ const SpireEndScreen: React.FC<Props> = ({
           </View>
         </SpireStaggerItem>
 
-        {/* Spoiler-Free Share Card + Seed URL (`[TP-19]`) */}
+        {/* Spoiler-Free Share Card + Seed URL */}
         <SpireStaggerItem index={2} count={4} baseDelayMs={MS.move} gapMs={STAGGER.item}>
           <View style={st.statsCard} testID="spire-end-share-card">
             <Text style={st.sec}>SPOILER-FREE SHARE CARD</Text>

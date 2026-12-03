@@ -6,6 +6,7 @@
  * persisted locally alongside displayName, critter badge, and 6-char friendCode.
  */
 import { storage } from '@/utils/storage';
+import { safeStorageRemove } from '@/utils/storageHelpers';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
   sanitizeDisplayName,
@@ -102,18 +103,8 @@ export const SocialProfileStorage = {
   },
 
   clear(): void {
-    try {
-      const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-      if (typeof s.remove === 'function') {
-        s.remove(PROFILE_KEY);
-        s.remove(FRIENDS_KEY);
-      } else if (typeof s.delete === 'function') {
-        s.delete(PROFILE_KEY);
-        s.delete(FRIENDS_KEY);
-      }
-    } catch {
-      // non-fatal
-    }
+    safeStorageRemove(storage, PROFILE_KEY);
+    safeStorageRemove(storage, FRIENDS_KEY);
     notify(null);
   },
 

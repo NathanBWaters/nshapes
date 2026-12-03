@@ -1,7 +1,7 @@
 /**
  * Wicked Imp - Tier 3 Enemy
  *
- * [GP-16]: Rewrote legacy Classic "Achieve minimum" defeat condition into a native Adventure challenge.
+ * Rewrote legacy Classic "Achieve minimum" defeat condition into a native Adventure challenge.
  * Effects: Stinging Scorpion (2x) + Sneaky Mouse (-55%) + Lazy Sloth (-55%)
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

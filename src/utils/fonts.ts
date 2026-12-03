@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { Platform, type TextStyle } from 'react-native';
 
 /**
- * [UI-02] Semantic Tactile Tabletop Storybook Typography Stack.
+ * Semantic Tactile Tabletop Storybook Typography Stack.
  *
  * Harmonizes with iOS/Android/Web native store readiness:
  * - Never emits invalid `'monospace'` on iOS (maps cleanly to `'Menlo'`).
  * - Exposes `DISPLAY_FONT`, `BODY_FONT`, `MONO_FONT`, `FONT`, and `TEXT_STYLE`
  *   tokens so every screen shares one cohesive tabletop hierarchy.
  * - Loads web Google Fonts (`Inter`, `Plus Jakarta Sans`, `JetBrains Mono`)
- *   non-blockingly via `useAppFonts()` with instant, zero-flash system fallbacks
+ *   non-blockingly via `useAppFonts` with instant, zero-flash system fallbacks
  *   for offline/native/Jest environments.
  */
 

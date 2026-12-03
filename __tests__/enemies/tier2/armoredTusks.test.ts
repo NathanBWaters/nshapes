@@ -27,7 +27,6 @@ import {
   resetCardIdCounter,
 } from '../../testUtils';
 import type { Card } from '@/types';
-import type { RoundStats } from '@/types/enemy';
 
 describe('Armored Tusks', () => {
   beforeEach(() => {

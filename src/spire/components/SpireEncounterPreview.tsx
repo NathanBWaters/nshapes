@@ -21,7 +21,8 @@ import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import ParryPreviewCard from '@/adventure/components/ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices, ShadingSurgeNotice, SynergySummaryChips } from '@/adventure/components/SharedCards';
 import { Btn, CoinPill, Eyebrow, Heart, INK, Skulls, TONE } from '@/adventure/components/ui';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { scaleFoeHpForParty, spireEncounterLoadout } from '../engine/bridge';
 import type { SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
@@ -56,10 +57,14 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const reducedMotion = useReducedMotion();
   const [foeReactionId, setFoeReactionId] = useState(0);
   const previewScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
-  const seenIds = spotlight?.persisted.seenIds;
+  const spotlight = useAutoSpotlight({
+    tourId: 'spire_encounter_preview',
+    speaker: run.fighter,
+    enabled: run.floor <= 1,
+    requireSeenTourId: 'spire_map_intro',
+    delayMs: 380,
+    dismissOnUnmount: true,
+  });
   const biome = getBiome(encounter.biome);
   const foeDef = encounter.foes[0];
   const foe = foeDisplay(foeDef);
@@ -74,19 +79,6 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const counterMeta = isFirstSpecificCounter
     ? formatParryCounterMeta(encounter.parry.counter, colorblind)
     : null;
-
-  // Trigger Summit Battle Briefing spotlight on Floor 1 after the Map intro (never ambushes mid-run resumes!)
-  useEffect(() => {
-    if (!triggerTour || !seenIds || run.floor > 1 || !seenIds.includes('spire_map_intro')) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_encounter_preview', { speaker: run.fighter });
-    }, 380);
-    return () => clearTimeout(t);
-  }, [triggerTour, seenIds, run.floor, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
 
   // Stage foe entrance slightly behind card settle so card arrival and foe roar don't compete (Disney #3 Staging)
   useEffect(() => {
@@ -155,7 +147,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               </SpotlightTarget>
             </SpireStaggerItem>
 
-            {/* First-time Specific Counter-Parry 1-Line Callout (`[GP-25]`) */}
+            {/* First-time Specific Counter-Parry 1-Line Callout */}
             {counterMeta && (
               <SpireStaggerItem index={1} count={4} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
                 <View style={st.firstCounterCallout} testID="spire-first-counter-callout">

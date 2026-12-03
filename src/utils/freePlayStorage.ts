@@ -1,4 +1,5 @@
 import { storage } from '@/utils/storage';
+import { safeStorageRemove } from '@/utils/storageHelpers';
 import { loadAdventureSave } from '@/adventure/save';
 import {
   diffUtcDays,
@@ -24,16 +25,6 @@ const isValidMedal = (value: unknown): value is FreePlayMedal =>
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const removeKey = (key: string): void => {
-  const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-  try {
-    if (typeof s.remove === 'function') s.remove(key);
-    else if (typeof s.delete === 'function') s.delete(key);
-  } catch {
-    // ignore storage errors
-  }
-};
-
 /**
  * Remembers the player's last chosen Free Play difficulty.
  * Newcomers with 0 stars (or before clearing 1-5 Number) default to `'easy'` (2 traits);
@@ -58,7 +49,7 @@ export const FreePlayDifficultyStorage = {
   },
 
   clear: (): void => {
-    removeKey(FREE_PLAY_DIFFICULTY_KEY);
+    safeStorageRemove(storage, FREE_PLAY_DIFFICULTY_KEY);
   },
 
   getDefault: (stars?: Record<string, number>): FreePlayDifficulty => {
@@ -95,13 +86,13 @@ export const LabsStorage = {
   },
 
   clear: (): void => {
-    removeKey(EXPERIMENTAL_LABS_KEY);
+    safeStorageRemove(storage, EXPERIMENTAL_LABS_KEY);
   },
 
   isEnabled: (urlLabsParam?: boolean): boolean => Boolean(urlLabsParam) || LabsStorage.get(),
 };
 
-// ─── Free Play Zen Endless & Daily 3-Min Score Attack Persistence ([GP-24]) ──
+// ─── Free Play Zen Endless & Daily 3-Min Score Attack Persistence ──
 
 export interface FreePlayZenRecords {
   totalSets: number;
@@ -198,7 +189,7 @@ export const FreePlayRecordsStorage = {
   },
 
   clear: (): void => {
-    removeKey(FREE_PLAY_RECORDS_KEY);
+    safeStorageRemove(storage, FREE_PLAY_RECORDS_KEY);
   },
 
   /** Persist a Zen Endless Set find, updating Total Sets, Best Streak & Fastest 10-Set Sprint. */

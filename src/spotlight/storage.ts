@@ -8,8 +8,8 @@
  * Uses the exact same reactive listener pattern as `ColorblindStorage` and `FightEffectsStorage`
  * so SettingsSheet, AdventureMode, SpireMode, and SpotlightProvider stay instantly in sync.
  */
-import type { TourStorage } from 'guideway';
 import { storage } from '@/utils/storage';
+import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
 import type { SpotlightPersistedState } from './types';
 
 export const SPOTLIGHT_STORAGE_KEY = 'spotlight_guides_v1';
@@ -25,13 +25,6 @@ const defaultState = (): SpotlightPersistedState => ({
 });
 
 let memoryFallback: SpotlightPersistedState = defaultState();
-
-const hasMmkv = (): boolean =>
-  Boolean(
-    storage &&
-      typeof storage.getString === 'function' &&
-      typeof storage.set === 'function'
-  );
 
 const sanitize = (raw: unknown): SpotlightPersistedState => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaultState();
@@ -63,7 +56,7 @@ const emit = (next: SpotlightPersistedState): void => {
 
 const write = (next: SpotlightPersistedState): SpotlightPersistedState => {
   memoryFallback = next;
-  if (hasMmkv()) {
+  if (hasMmkv(storage, 'string')) {
     try {
       storage.set(SPOTLIGHT_STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -75,7 +68,7 @@ const write = (next: SpotlightPersistedState): SpotlightPersistedState => {
 };
 
 const read = (): SpotlightPersistedState => {
-  if (hasMmkv()) {
+  if (hasMmkv(storage, 'string')) {
     try {
       const raw = storage.getString(SPOTLIGHT_STORAGE_KEY);
       if (!raw) return defaultState();
@@ -122,14 +115,8 @@ export const SpotlightStorage = {
   },
 
   resetAll: (): SpotlightPersistedState => {
-    if (hasMmkv()) {
-      try {
-        const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-        if (typeof s.remove === 'function') s.remove(SPOTLIGHT_STORAGE_KEY);
-        else if (typeof s.delete === 'function') s.delete(SPOTLIGHT_STORAGE_KEY);
-      } catch {
-        // ignore removal errors
-      }
+    if (hasMmkv(storage, 'string')) {
+      safeStorageRemove(storage, SPOTLIGHT_STORAGE_KEY);
     }
     return write(defaultState());
   },
@@ -139,37 +126,5 @@ export const SpotlightStorage = {
     return () => {
       listeners.delete(listener);
     };
-  },
-};
-
-/**
- * `guideway` `TourStorage` adapter backed by `SpotlightStorage` / MMKV.
- */
-export const guidewayMmkvStorage: TourStorage = {
-  getItem: (key: string): string | null => {
-    if (!hasMmkv()) return null;
-    try {
-      return storage.getString(key) ?? null;
-    } catch {
-      return null;
-    }
-  },
-  setItem: (key: string, value: string): void => {
-    if (!hasMmkv()) return;
-    try {
-      storage.set(key, value);
-    } catch {
-      // ignore storage errors
-    }
-  },
-  removeItem: (key: string): void => {
-    if (!hasMmkv()) return;
-    try {
-      const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-      if (typeof s.remove === 'function') s.remove(key);
-      else if (typeof s.delete === 'function') s.delete(key);
-    } catch {
-      // ignore storage errors
-    }
   },
 };

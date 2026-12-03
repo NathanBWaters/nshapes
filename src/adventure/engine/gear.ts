@@ -754,8 +754,6 @@ export const syncGear = (d: Draft) => {
   const marked = d.board.filter(c => c.magnet).length;
   if (on(m.magnetDamage) && marked < Math.min(magnetMarks(d), d.board.length)) {
     placeMagnet(d);
-  } else if (!on(m.magnetDamage) && marked > 0 && d.weapons.every(w => w.id !== 'magnet')) {
-    // Only clear if Magnet isn't held and no addMagnet effect placed marks (keep rule-placed marks alive)
   }
   // Twins point at each other, and a twin whose partner left is an ordinary card again
   if (d.board.some(c => c.twinOf)) {

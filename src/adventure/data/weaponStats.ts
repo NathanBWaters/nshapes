@@ -4,19 +4,21 @@
  *  - LEVEL (1-5) is found in the world. The first star or bounty reward that
  *    names a weapon unlocks it; every later one is +1 level. Continuous stats
  *    add `perLevel`; whole-unit stats (`WHOLE_STATS`) use clean integer Lv 1–5
- *    breakpoints (`byLevel`) with zero fractional gambling ([GP-19]).
+ *    breakpoints (`byLevel`) with zero fractional gambling.
  *  - TUNING is bought at the Camp Workshop with coins, one track per number:
  *    continuous stats multiply by ×1.1, ×1.2, ×1.35, ×1.5; tunable whole-unit
  *    stats grant a guaranteed +1 whole unit at Tier 2 (×1.2) and +2 whole units
  *    at Tier 4 (×1.5) — zero random fight-start rounding.
  */
 import type { PlayerStats, Weapon, WeaponRarity } from '@/types';
-import type { AdventureWeapon } from '../types';
+import type { AdventureWeapon, WeaponBuild, WeaponBuilds, WeaponStatDef } from '../types';
 import {
   ADVENTURE_TUNING,
   LIFE_LINK_PULSE_EVERY,
 } from './weaponTuning';
-import { type LevelBreakpoints, type StatUnit } from './weapons/schema';
+import { type StatUnit } from './weapons/schema';
+
+export type { WeaponBuild, WeaponBuilds, WeaponStatDef };
 
 export const MAX_WEAPON_LEVEL = 5;
 /** Workshop tuning multipliers by tier (tier 0 = untuned) */
@@ -25,29 +27,9 @@ export const MAX_TUNING_TIER = TUNING_MULTIPLIERS.length - 1;
 /** Coins for tuning tier 1, 2, 3, 4 of one number */
 export const TUNING_COSTS = [240, 600, 1280, 2400] as const;
 
-/** How far one Armory weapon has grown: its level and its tuning tier per number. */
-export interface WeaponBuild {
-  level: number;
-  tuning: Readonly<Record<string, number>>;
-}
-export type WeaponBuilds = Readonly<Record<string, WeaponBuild>>;
 export const BASE_BUILD: WeaponBuild = { level: 1, tuning: {} };
 
 type Unit = StatUnit;
-
-/** One number of a weapon (a stat for plain weapons, a rule parameter for rule weapons). */
-export interface WeaponStatDef {
-  label: string;
-  unit: Unit;
-  base: number;
-  perLevel: number;
-  /** Explicit integer/stepped Lv 1–5 breakpoints (overrides `base + perLevel * (lvl - 1)`) */
-  byLevel?: LevelBreakpoints;
-  /** True when the stat resolves strictly to whole integer units */
-  whole?: boolean;
-  /** false: levels raise it but the Workshop can't tune it */
-  tunable?: boolean;
-}
 
 /** A weapon number at a build: base → levelled → tuned. */
 export interface StatLine extends WeaponStatDef {

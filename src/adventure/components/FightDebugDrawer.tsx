@@ -1,5 +1,5 @@
 /**
- * [TP-11] Dev-only collapsible in-fight live tuning drawer (`FightDebugDrawer`).
+ * Dev-only collapsible in-fight live tuning drawer (`FightDebugDrawer`).
  *
  * Mounts cleanly into `AdventureRun` (benefiting both Adventure Mode & Starfall
  * Summit) and renders strictly in `__DEV__`:
@@ -13,8 +13,8 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import Icon from '@/components/Icon';
+import { copyToClipboard } from '@/utils/clipboard';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
@@ -128,12 +128,11 @@ const FightDebugDrawer: React.FC<FightDebugDrawerProps> = ({
 
   const handleCopyDiff = async () => {
     const diff = buildDevOverridesDiff(overrides);
-    try {
-      await Clipboard.setStringAsync(diff);
+    if (await copyToClipboard(diff)) {
       setCopied(true);
       setJsonStatus('Copied diff to clipboard.');
       setTimeout(() => setCopied(false), 1500);
-    } catch {
+    } else {
       setJsonStatus(diff);
     }
   };

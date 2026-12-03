@@ -19,10 +19,10 @@
  *    Fighter trials hang off the level whose ★★ recruits that fighter.
  *  - Practice levels (`rules.sandbox`) are secret paths too, but earn nothing:
  *    they live in PRACTICE_LEVELS, outside the campaign's LEVELS.
- *  - [GP-09] Non-boss & standard levels enforce a ≤2 simultaneous external
+ *  - Non-boss & standard levels enforce a ≤2 simultaneous external
  *    pressure budget (Shading Surge, Specific Counter-Parry, Board Hazards,
  *    Active Foe Board-Disruption Tick), reserving 3 exclusively for `5-5`.
- *  - [GP-01] & [GP-17] Campaign HPs are calibrated for elevated base damage,
+ *  - Campaign HPs are calibrated for elevated base damage,
  *    the 15-node Synergy Graph, per-weapon timed evolutions, and
  *    `LONG_ROUNDS = { foeHp: 1.25, timer: 1.25 }` (75–110s W2–5 fights;
  *    160s `4-11`, 180s `5-5`).
@@ -104,7 +104,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-4', biome: 'meadow', name: 'Boom Practice', introduces: 'charm',
-    // [GP-16] Sunny Gecko playful sight gag: hops onto 1 card every 3 Sets; making any Set flips it back over.
+    // Sunny Gecko playful sight gag: hops onto 1 card every 3 Sets; making any Set flips it back over.
     // Tuned so 7 normal moves + Blast Powder comfortably defeat Sunny Gecko; ★★ unlocks Mending Charm (4th weapon → Weapon Belt choice!).
     // Note: 2-trait deck refills (`DECK_RULES.maxReturning = 1`) make back-to-back all-Bolt Sets nearly impossible (>90%), and with Blast Powder + Rainbow Charm + Piñata equipped, Sunny Gecko falls comfortably within ~5–6 Sets, so ★★★ asks for 1 all-Bolt Set.
     rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
@@ -147,7 +147,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-8', biome: 'meadow', name: 'Shiny Loot', introduces: 'coins',
-    // [GP-16] Golden Mole playful 1-rule flair: gleams over 1 random card as a +2¢ Gold card!
+    // Golden Mole playful 1-rule flair: gleams over 1 random card as a +2¢ Gold card!
     // Introduces Coin Drops and bursts open any pre-1-8 hidden purse!
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
     foes: [{ enemy: 'Golden Mole', hp: 235, taunt: 'Hands off my shiny stash!' }],
@@ -320,7 +320,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '3-4', biome: 'canyon', name: 'Market Day', introduces: 'coin_rush',
-    // [GP-18] Breather / recovery node: generous timer (105s), lighter HP, high coin payout!
+    // Breather / recovery node: generous timer (105s), lighter HP, high coin payout!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [
       { name: 'Pickpocket Hyena', icon: 'caro-asercion/hyena-head', hp: 195 },
@@ -357,7 +357,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '3-7', biome: 'canyon', name: 'Mole Hole', introduces: 'card_removal',
-    // [GP-09] & [GP-18] Breather showcase: drop Surge so Burrowing Mole + Counter-Parry = 2 clean pressures.
+    // Breather showcase: drop Surge so Burrowing Mole + Counter-Parry = 2 clean pressures.
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Burrowing Mole', hp: 741, taunt: 'Dig, dig, dig… gone!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.7, difficulty: 4,
@@ -366,7 +366,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '3-8', biome: 'canyon', name: 'Color Me Gone', introduces: 'attr_shift',
-    // [GP-09] Drop Surge so Shifting Chameleon + Counter-Parry = 2 clean pressures.
+    // Drop Surge so Shifting Chameleon + Counter-Parry = 2 clean pressures.
     rules: { attributes: A3, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Shifting Chameleon', hp: 822, taunt: 'Now you see me…' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.7, difficulty: 4,
@@ -384,7 +384,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '3-10', biome: 'canyon', name: 'Stampede', introduces: 'inactivity', isBoss: true,
-    // World 3 Boss (1,900 runtime HP, 135s timer): [GP-09] Counter-Parry + Charging Boar Inactivity = 2 sharp pressures!
+    // World 3 Boss (1,900 runtime HP, 135s timer): Counter-Parry + Charging Boar Inactivity = 2 sharp pressures!
     rules: {
       attributes: A3, boardSize: 15, timer: 108, hearts: 8, startingHints: 2, startingGraces: 1,
     },
@@ -414,7 +414,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-3', biome: 'peaks', name: 'Circling', introduces: 'regen',
-    // [GP-18] Breather / recovery node: generous timer (105s), lighter HP, high coins; 6 explosions for ★★★.
+    // Breather / recovery node: generous timer (105s), lighter HP, high coins; 6 explosions for ★★★.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Circling Vulture', hp: 1159, taunt: 'I can wait. I always wait.' }],
     challenge: { kind: 'explosions', n: 4 }, coinMultiplier: 3.6, difficulty: 4,
@@ -439,7 +439,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-6', biome: 'peaks', name: 'Tick Tock', introduces: 'countdown',
-    // [GP-09] Drop Surge & redundant timeBombs so Ticking Viper's countdown + Counter-Parry = 2 clean pressures!
+    // Drop Surge & redundant timeBombs so Ticking Viper's countdown + Counter-Parry = 2 clean pressures!
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 10, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Ticking Viper', hp: 960, taunt: 'Tick… tock… hisss.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.8, difficulty: 5,
@@ -448,7 +448,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-7', biome: 'peaks', name: 'Wild Goose Chase', introduces: 'shuffle',
-    // [GP-09] & [GP-18] Breather / recovery node: drop Surge, generous 110s timer, lighter HP!
+    // Breather / recovery node: drop Surge, generous 110s timer, lighter HP!
     rules: { attributes: A3, boardSize: 15, timer: 88, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Wild Goose', hp: 1124, taunt: 'HONK! Where\'d your Set go?' }],
     challenge: { kind: 'streak', n: 6 }, coinMultiplier: 4.0, difficulty: 5,
@@ -465,7 +465,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-9', biome: 'peaks', name: 'The Glare', introduces: 'one_eyed',
-    // [GP-09] & [GP-16] Drop Surge & redundant timeBombs; One-Eyed Terror's Gaze Drain + Counter-Parry = 2 pressures (manual hints open!).
+    // Drop Surge & redundant timeBombs; One-Eyed Terror's Gaze Drain + Counter-Parry = 2 pressures (manual hints open!).
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 7, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'One-Eyed Terror', hp: 1280, taunt: 'Meet my gaze — if you dare!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4.1, difficulty: 5,
@@ -474,7 +474,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-10', biome: 'peaks', name: 'Fang Gully', introduces: 'feral',
-    // [GP-09] Drop Surge & redundant snares so Feral Fangs + Counter-Parry = 2 pressures!
+    // Drop Surge & redundant snares so Feral Fangs + Counter-Parry = 2 pressures!
     rules: { attributes: A3, boardSize: 18, timer: 84, hearts: 8, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Feral Fangs', hp: 1800, taunt: 'Duds, armor, and teeth. Pick one.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4.2, difficulty: 5,
@@ -484,7 +484,7 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '4-11', biome: 'peaks', name: 'Dragon\'s Roost', introduces: 'dragon', isBoss: true,
     // World 4 Boss (10,135 runtime HP, 2× pts → effHp 5,068; 170s timer):
-    // [GP-16] Focused Ancient Dragon (2 Dragon Scales + 1.35× clock + Dragonfire Surge) + Rainbow Counter-Parry!
+    // Focused Ancient Dragon (2 Dragon Scales + 1.35× clock + Dragonfire Surge) + Rainbow Counter-Parry!
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 18, timer: 136, hearts: 7, startingHints: 5, startingGraces: 2,
     },
@@ -497,7 +497,7 @@ const RAW_LEVELS: LevelInput[] = [
   // ════════════════════ 5 · STARFALL SUMMIT — crisp 2-pressure gauntlet + 3-head final boss ════════════════════
   {
     id: '5-1', biome: 'summit', name: 'Drowned Gear', introduces: 'kraken',
-    // [GP-09] & [GP-16] Kraken Tentacle Lock + Counter-Parry = 2 sharp pressures (zero blanket -50% negation!).
+    // Kraken Tentacle Lock + Counter-Parry = 2 sharp pressures (zero blanket -50% negation!).
     rules: {
       attributes: A3, boardSize: 15, timer: 84, hearts: 11, startingHints: 3, startingGraces: 2,
     },
@@ -508,7 +508,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '5-2', biome: 'summit', name: 'The Devourer', introduces: 'world_eater',
-    // [GP-09] & [GP-18] Breather valley: World Eater (25s Heavy Slam −2♥) + Void Rift Counter-Parry = 2 pressures (no extra Time Bombs).
+    // Breather valley: World Eater (25s Heavy Slam −2♥) + Void Rift Counter-Parry = 2 pressures (no extra Time Bombs).
     rules: {
       attributes: A3, boardSize: 18, timer: 80, hearts: 10, startingHints: 3, startingGraces: 2,
     },
@@ -519,7 +519,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '5-3', biome: 'summit', name: 'Last Light', introduces: 'no_mercy',
-    // [GP-09] & [GP-16] Shading Surge + Counter-Parry = 2 pressures; native Adventure timeLeft challenge! (Reaper 2× pts → effHp 4100)
+    // Shading Surge + Counter-Parry = 2 pressures; native Adventure timeLeft challenge! (Reaper 2× pts → effHp 4100)
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 5, startingGraces: 4,
     },
@@ -530,7 +530,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '5-4', biome: 'summit', name: 'Needle Ridge', introduces: 'porcupine',
-    // [GP-09] & [GP-17] Counter-Parry + Merciless Porcupine (Heavy Slam −2♥) = 2 sharp pressures. (2× pts → effHp 4600)
+    // Counter-Parry + Merciless Porcupine (Heavy Slam −2♥) = 2 sharp pressures. (2× pts → effHp 4600)
     rules: {
       attributes: A3, boardSize: 15, timer: 88, hearts: 11, startingHints: 3, startingGraces: 4,
     },
@@ -541,7 +541,7 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '5-5', biome: 'summit', name: 'Starfall', introduces: 'final_boss', isBoss: true,
-    // [GP-16] & [GP-17] The Finale (5,125 total runtime HP across 3 Phased Hydra Heads; 220s timer):
+    // The Finale (5,125 total runtime HP across 3 Phased Hydra Heads; 220s timer):
     //   Head I  (1,275 HP): Shifting Scales + Countdowns
     //   Head II (1,650 HP): Bombs + Rapid Parry
     //   Head III (2,200 HP): Shading Surge + Rainbow Counter + telegraphed Heavy Slam (−2♥)
@@ -636,7 +636,7 @@ const BRANCHES: LevelInput[] = [
   // World 3
   {
     id: '3-3E', branchOf: '3-3', biome: 'canyon', name: 'The Ant Hill', introduces: 'bomb_swarm',
-    // [GP-09] Drop Surge so Swarming Ants + Counter-Parry = 2 pressures.
+    // Drop Surge so Swarming Ants + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Swarming Ants', hp: 1040, taunt: 'Tick. Tick. Tick. Tick.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4, difficulty: 5,
@@ -645,7 +645,7 @@ const BRANCHES: LevelInput[] = [
   },
   {
     id: '3-3E2', branchOf: '3-3E', biome: 'canyon', name: 'Viper Pit', introduces: 'cobra',
-    // [GP-09] Chained elite: snares + Venomous Cobra (any-parry Stalker) = 2 pressures; defuse 4 traps.
+    // Chained elite: snares + Venomous Cobra (any-parry Stalker) = 2 pressures; defuse 4 traps.
     rules: { attributes: A3, boardSize: 15, timer: 92, hearts: 8, startingHints: 2, startingGraces: 1, hazards: { snares: { every: 5 } } },
     foes: [{ enemy: 'Venomous Cobra', hp: 1100, taunt: 'Every card a fang. Every fang a fuse.' }],
     challenge: { kind: 'defuseTraps', n: 4 }, coinMultiplier: 4.4, difficulty: 5,
@@ -663,7 +663,7 @@ const BRANCHES: LevelInput[] = [
   },
   {
     id: '3-8E', branchOf: '3-8', biome: 'canyon', name: 'The Deep', introduces: 'deep_dark',
-    // [GP-09] Drop Surge so Nightmare Squid + Counter-Parry = 2 pressures.
+    // Drop Surge so Nightmare Squid + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 86, hearts: 4, startingHints: 2, startingGraces: 1 },
     foes: [{ enemy: 'Nightmare Squid', hp: 1160, taunt: 'Down here, you see nothing.' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 4.2, difficulty: 5,
@@ -673,7 +673,7 @@ const BRANCHES: LevelInput[] = [
   // World 4
   {
     id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Bear Country', introduces: 'instant_death',
-    // [GP-09] & [GP-17] Drop Surge; Raging Bear Heavy Slam (−2♥) + Counter-Parry = 2 pressures! (2× pts → effHp 9500)
+    // Drop Surge; Raging Bear Heavy Slam (−2♥) + Counter-Parry = 2 pressures! (2× pts → effHp 9500)
     rules: { attributes: A3, boardSize: 15, moves: 13, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Raging Bear', hp: 2820, taunt: 'Stop moving and feel my heavy slam!' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 5, difficulty: 5,
@@ -682,7 +682,7 @@ const BRANCHES: LevelInput[] = [
   },
   {
     id: '4-2E2', branchOf: '4-2E', biome: 'peaks', name: 'Claw Ridge', introduces: 'savage',
-    // [GP-09] Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
+    // Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 140, hearts: 8, startingHints: 3, startingGraces: 2, hazards: { timeBombs: { every: 12, seconds: 16 } } },
     foes: [{ enemy: 'Savage Claws', hp: 900, taunt: 'Faster. FASTER. Still too slow.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.5, difficulty: 5,
@@ -699,7 +699,7 @@ const BRANCHES: LevelInput[] = [
   },
   {
     id: '4-7E', branchOf: '4-7', biome: 'peaks', name: 'Hoarder\'s Den', introduces: 'elite',
-    // [GP-09] Drop Surge so Hoarding Beaver + Counter-Parry = 2 pressures.
+    // Drop Surge so Hoarding Beaver + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 84, hearts: 4, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Hoarding Beaver', hp: 2275, taunt: 'Mine. Mine. Also mine.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.2, difficulty: 5,
@@ -708,7 +708,7 @@ const BRANCHES: LevelInput[] = [
   },
   {
     id: '4-7E2', branchOf: '4-7E', biome: 'peaks', name: 'Ink Grotto', introduces: 'abyss',
-    // [GP-09] Chained elite: drop Surge & redundant snares so Abyssal Octopus + Counter-Parry = 2 pressures.
+    // Chained elite: drop Surge & redundant snares so Abyssal Octopus + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 94, hearts: 15, startingHints: 3, startingGraces: 2 },
     foes: [{ enemy: 'Abyssal Octopus', hp: 1720, taunt: 'Eight arms. Zero light.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.8, difficulty: 5,
@@ -718,7 +718,7 @@ const BRANCHES: LevelInput[] = [
 ];
 
 /**
- * [GP-17] From World 2 on, rounds scale gently (`1.25×` foe HP and `1.25×` timer)
+ * From World 2 on, rounds scale gently (`1.25×` foe HP and `1.25×` timer)
  * instead of `2×`, keeping World 2–5 mobile fights crisp at 75–110s (bosses 160–180s).
  */
 export const LONG_ROUNDS = { fromWorldAfter: 'meadow' as const, foeHp: 1.25, timer: 1.25 } as const;
@@ -800,7 +800,7 @@ export const mainIndexOf = (level: LevelDef): number => {
   return MAIN_LEVELS.findIndex(l => l.id === root.id);
 };
 
-// ─── [GP-09] Simultaneous External Pressure Budget Audit Helper ──────────────
+// ─── Simultaneous External Pressure Budget Audit Helper ──────────────
 
 /** Maximum simultaneous external fight pressures allowed outside the 5-5 finale. */
 export const MAX_EXTERNAL_PRESSURES = 2;

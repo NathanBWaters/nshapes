@@ -6,13 +6,10 @@
  */
 
 import type { PlayerStats } from '@/types';
-import type {
-  EnemyInstance,
-  EnemyOption } from '@/types/enemy';
+import type { EnemyInstance } from '@/types/enemy';
 import { shuffleArray } from './gameUtils';
 import { createDummyEnemy, WEAPON_COUNTERS, applyWeaponCounter } from './enemyEffects';
 import { ENEMY_CREATORS } from './enemies';
-import { generateChallengeBonus, getChallengeBonusMoney } from './rewardUtils';
 
 const ENEMY_REGISTRY: Record<string, { create: (rng?: () => number) => EnemyInstance; tier: EnemyInstance['tier'] }> = {};
 for (const create of ENEMY_CREATORS) {
@@ -82,30 +79,6 @@ export function getRandomEnemies(tier: 1 | 2 | 3 | 4, count: number = 3, exclude
 
   // Create fresh instances
   return selectedNames.map(name => createEnemy(name));
-}
-
-/**
- * Get random enemy options for selection screen with pre-determined rewards.
- * Returns fresh instances with their stretch goal rewards already generated.
- *
- * @param tier - Which tier to pull from
- * @param count - How many to return (default 3)
- * @param excludeEnemies - Enemy names to exclude from selection (e.g., already defeated enemies)
- * @param excludeWeaponIds - Weapon IDs to exclude from rewards (e.g., already awarded weapons)
- * @returns Array of EnemyOption objects (enemy + pre-determined reward)
- */
-export function getRandomEnemyOptions(
-  tier: 1 | 2 | 3 | 4,
-  count: number = 3,
-  excludeEnemies: string[] = [],
-  excludeWeaponIds: string[] = []
-): EnemyOption[] {
-  const enemies = getRandomEnemies(tier, count, excludeEnemies);
-  return enemies.map(enemy => ({
-    enemy,
-    stretchGoalReward: generateChallengeBonus(enemy.tier, excludeWeaponIds),
-    stretchGoalMoney: getChallengeBonusMoney(enemy.tier),
-  }));
 }
 
 /**

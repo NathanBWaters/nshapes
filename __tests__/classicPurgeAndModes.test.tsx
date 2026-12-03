@@ -1,17 +1,15 @@
 import React from 'react';
 import * as fs from 'fs';
 import * as path from 'path';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import MainMenu from '@/components/MainMenu';
 import DifficultySelection from '@/components/DifficultySelection';
 import FreePlayMode from '@/components/FreePlayMode';
 import PrismSetup from '@/prism/components/PrismSetup';
 import FieldGuide from '@/adventure/components/FieldGuide';
-import UnlockReveal from '@/adventure/components/UnlockReveal';
 import AdventureMode from '@/adventure/AdventureMode';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
-import { SUMMIT_UNLOCK_LEVEL_ID, isSummitUnlocked } from '@/adventure/data/features';
 import { LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
 import { applyLevelResult, createNewSave } from '@/adventure/progress';
 import { writeAdventureSave } from '@/adventure/save';
@@ -19,8 +17,7 @@ import { createInitialPrismMeta } from '@/prism/save';
 import { createInitialSpireMeta, resetSpireStorage, writeSpireMeta, writeSpireRun } from '@/spire/save';
 import { createSpireRun } from '@/spire/engine/runState';
 import { FreePlayDifficultyStorage, LabsStorage } from '@/utils/freePlayStorage';
-import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
-import { SavedGameStorage, storage } from '@/utils/storage';
+import { storage } from '@/utils/storage';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
@@ -160,15 +157,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
   });
 
   describe('[TP-01] Starfall Summit immediate availability & brand-new Start Here callout', () => {
-    it('keeps Starfall Summit immediately unlocked from first launch with zero campaign gate', () => {
-      expect(SUMMIT_UNLOCK_LEVEL_ID).toBe('1-10');
-      expect(isSummitUnlocked({ stars: {} }, { totalRuns: 0 }, false)).toBe(true);
-      expect(isSummitUnlocked({ stars: { '1-9': 3 } }, { totalRuns: 0 }, false)).toBe(true);
-      expect(isSummitUnlocked({ stars: { '1-10': 1 } }, { totalRuns: 0 }, false)).toBe(true);
-      expect(isSummitUnlocked({ stars: {} }, { totalRuns: 1 }, false)).toBe(true);
-      expect(isSummitUnlocked({ stars: {} }, { totalRuns: 0 }, true)).toBe(true);
-    });
-
     it('opens Starfall Summit immediately on fresh MainMenu and shows the cute Start Here callout only for brand-new players', () => {
       const onSelectAdventure = jest.fn();
       const onSelectSpire = jest.fn();
@@ -264,35 +252,10 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       expect(playedFreePlay.queryByTestId('menu-start-here')).toBeNull();
     });
 
-    it('does not emit a redundant summit unlock on 1-10 clear (while UnlockReveal still handles summit reveals safely)', () => {
-      jest.useFakeTimers();
+    it('does not emit a summit unlock on 1-10 clear', () => {
       const boss = getLevel('1-10');
       const res = applyLevelResult(createNewSave(), boss, 1, 0);
-      expect(res.unlocks.some(u => u.kind === 'summit')).toBe(false);
-
-      const onOpenSummit = jest.fn();
-      const onDone = jest.fn();
-      const view = render(
-        wrap(
-          <UnlockReveal
-            unlocks={[{ kind: 'summit', star: 1 }]}
-            save={res.save}
-            onUseFighter={() => {}}
-            onEquipCharm={() => {}}
-            onOpenSummit={onOpenSummit}
-            onDone={onDone}
-          />
-        )
-      );
-      expect(view.getByText('Starfall Summit Unlocked!')).toBeTruthy();
-      fireEvent.press(view.getByTestId('unlock-reveal'));
-      act(() => {
-        jest.advanceTimersByTime(1000);
-      });
-      expect(view.getByText('Starfall Summit Unlocked — climb where the star fell!')).toBeTruthy();
-      fireEvent.press(view.getByTestId('unlock-primary'));
-      expect(onDone).toHaveBeenCalledTimes(1);
-      expect(onOpenSummit).toHaveBeenCalledTimes(1);
+      expect(res.unlocks.some(u => u.kind === 'weapon_slot')).toBe(true);
     });
   });
 
@@ -377,18 +340,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
 
   describe('[TP-04] & [TP-05] Classic UI purge, Replay 1-1 Walkthrough & content preservation', () => {
     it('never renders legacy Classic Tutorial or Resume Game buttons on MainMenu', () => {
-      // Even if a legacy Classic save exists in storage, MainMenu never shows Classic Resume Game
-      SavedGameStorage.save({
-        characterName: 'Orange Tabby',
-        playerStats: DEFAULT_PLAYER_STATS,
-        weaponIds: [],
-        round: 3,
-        adventureDifficulty: 'medium',
-        defeatedEnemies: [],
-        awardedStretchGoalWeapons: [],
-        gamePhase: 'enemy_select',
-      });
-
       const menu = render(
         wrap(
           <MainMenu

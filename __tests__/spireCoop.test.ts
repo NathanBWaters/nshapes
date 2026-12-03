@@ -54,6 +54,7 @@ import {
   useCoopSummit,
   type UseCoopSummitResult,
 } from '@/spire/hooks/useCoopSummit';
+import { createEmptySynergyCounters } from '@/coop/protocol';
 import type {
   CoopClientLike,
   CoopConnectionStatus,
@@ -163,7 +164,7 @@ const createMockCoopClient = (playerId = 'p1'): MockCoopHarness => {
   const snapCbs = new Set<(s: CoopRoomSnapshot) => void>();
   const msgCbs = new Set<(m: CoopServerMessage) => void>();
   const statusCbs = new Set<(s: CoopConnectionStatus) => void>();
-  const errCbs = new Set<(e: Error | { message: string }) => void>();
+  const errCbs = new Set<(e: { code: string; message: string }) => void>();
 
   const client: CoopClientLike = {
     createAndJoin: jest.fn(async () => {
@@ -221,6 +222,7 @@ const createMockCoopClient = (playerId = 'p1'): MockCoopHarness => {
     sendEmote: jest.fn(() => true),
     setPhase: jest.fn(() => true),
     requestSnapshot: jest.fn(() => true),
+    send: jest.fn(() => true),
   };
 
   return {
@@ -631,7 +633,7 @@ describe('Starfall Summit 2P Co-Op', () => {
           parryStallsUsed: 0,
           boardHasCounter: {},
           fairnessStalled: false,
-          synergy: {},
+          synergy: createEmptySynergyCounters(),
           damageByPlayer: {},
           setsByPlayer: {},
           totalParries: 0,

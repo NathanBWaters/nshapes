@@ -167,7 +167,7 @@ export const replayFight = (level: LevelDef, save: AdventureSave, rec: FightReco
   return s;
 };
 
-/** Reconstructed board, emitted events, and score equation snapshot for a single fight move ([TP-13]). */
+/** Reconstructed board, emitted events, and score equation snapshot for a single fight move. */
 export interface MoveSnapshot {
   moveIndex: number;
   entry: FightLogEntry;
@@ -185,7 +185,7 @@ export interface MoveSnapshot {
 }
 
 /**
- * [TP-13] Replay a deterministic `FightRecording` up to `moveIndex` (0-based
+ * Replay a deterministic `FightRecording` up to `moveIndex` (0-based
  * index into `run.log`) and capture the exact pre-move board, emitted
  * `RunEvent[]`, and `SetIgnition` for slow-motion visual highlight playback.
  */

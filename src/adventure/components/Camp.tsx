@@ -21,7 +21,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { useScreenTransition } from '@/components/ScreenTransition';
-import { FightEffectsStorage, SettingsSheet } from '@/components/SettingsSheet';
+import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
+import { SettingsSheet } from '@/components/SettingsSheet';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { WeaponAvatar } from '@/components/weapons';
@@ -104,7 +105,6 @@ import {
   type SynergyMatchMode,
 } from '../loadoutPresets';
 import {
-  SYNERGY_ATTR_META,
   SYNERGY_FILTER_GROUPS,
   expandFilterGroups,
   getSynergyAttrMeta,
@@ -117,6 +117,9 @@ import {
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import SkillTree, { StarPool } from './SkillTree';
 import BattleHistory from './BattleHistory';
+import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
+import { SynergyFilterBar } from './armory/SynergyFilterBar';
+import { WeaponBeltBanners } from './armory/WeaponBeltStrip';
 import WeaponExplainer from './WeaponExplainer';
 import BountyBoard from './BountyBoard';
 import CompanionBubble from './CompanionBubble';
@@ -165,11 +168,11 @@ interface Props {
   /** Level to jump back into from Camp when arriving from a preview/result */
   returnLevel?: LevelDef | null;
   onReturnToLevel?: (level: LevelDef) => void;
-  /** [TP-12] 1-tap jump into 1-4D Training Lab sandbox with current build */
+  /** 1-tap jump into 1-4D Training Lab sandbox with current build */
   onTestLoadout?: (activeTab?: CampTab | null) => void;
-  /** [UI-21] Reload the save after a Backup Code restore from the Camp Settings sheet */
+  /** Reload the save after a Backup Code restore from the Camp Settings sheet */
   onSaveRestored?: () => void;
-  /** [UI-21] Replay the 1-1 walkthrough from the Camp Settings sheet */
+  /** Replay the 1-1 walkthrough from the Camp Settings sheet */
   onReplayWalkthrough?: () => void;
 }
 
@@ -222,7 +225,7 @@ const Camp: React.FC<Props> = ({
   const [highlightBountyId, setHighlightBountyId] = useState<string | null>(initialBountyId ?? null);
   /** Inline tooltip shown when tapping a dashed W1 / W2 / SHOP locked belt slot */
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
-  /** [UI-21] Global SettingsSheet (Music, SFX, Haptics, visuals, Text Size, keys, backup…) */
+  /** Global SettingsSheet (Music, SFX, Haptics, visuals, Text Size, keys, backup…) */
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [treeFighter, setTreeFighter] = useState<CharacterName | null>(null);
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
@@ -231,7 +234,7 @@ const Camp: React.FC<Props> = ({
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
   /** The Armory weapon tapped last: explained in full under the slots */
   const [armoryFocus, setArmoryFocus] = useState<string | null>(null);
-  /** [GP-21] Armory filter, search, sort, belt swap selection, Auto-Equip undo, and 3 Presets */
+  /** Armory filter, search, sort, belt swap selection, Auto-Equip undo, and 3 Presets */
   const [quickFilter, setQuickFilter] = useState<ArmoryQuickFilter>('all');
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
@@ -304,7 +307,7 @@ const Camp: React.FC<Props> = ({
     setHighlightBountyId(initialBountyId ?? null);
   }, [initialBountyId]);
 
-  // [AU-20]: Cozy campfire vibes + harp + pizz in Camp; stop cleanly on unmount if still on camp
+  // Cozy campfire vibes + harp + pizz in Camp; stop cleanly on unmount if still on camp
   useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') {
       band.playScreenMusic('camp');
@@ -420,7 +423,7 @@ const Camp: React.FC<Props> = ({
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
   const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
 
-  /** [UI-20] Concise 1-line "Next goal" callout on the Camp hub. */
+  /** Concise 1-line "Next goal" callout on the Camp hub. */
   const nextGoal = useMemo(() => {
     if (readyMapKeys(save).length > 0) {
       return 'Next goal: Tap the Golden Key on the map to rescue a new fighter!';
@@ -824,7 +827,7 @@ const Camp: React.FC<Props> = ({
       <ScrollView ref={campScrollRef} contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 24 }]}>
         {tab === null && (
           <>
-            {/* [UI-20] Subtle 1-line "Next goal" callout on Camp hub */}
+            {/* Subtle 1-line "Next goal" callout on Camp hub */}
             <View style={st.nextGoalBanner} testID="camp-next-goal">
               <Icon name="lorc/compass" size={16} color={COLORS.actionYellow} />
               <Text style={st.nextGoalText} numberOfLines={2}>{nextGoal}</Text>
@@ -1303,48 +1306,24 @@ const Camp: React.FC<Props> = ({
               <Text style={st.slotCount}>{charms.length}/{slots}</Text>
             </Animated.View>
 
-            {lockedSlotTip && (
-              <View style={st.slotMilestoneTip} testID="camp-slot-milestone-tip">
-                <Icon
-                  name={lockedSlotTip.lockKind === 'shop' ? 'lorc/gear-hammer' : 'lorc/belt-buckles'}
-                  size={15}
-                  color={INK}
-                  noShadow
-                />
-                <Text style={st.slotMilestoneText}>{lockedSlotTip.tooltip}</Text>
-                {lockedSlotTip.lockKind === 'shop' && save.workshopUnlocked && (
-                  <TouchableOpacity
-                    testID="camp-slot-open-workshop"
-                    onPress={() => { sfx('click'); open('workshop'); }}
-                    style={st.slotMilestoneBtn}
-                  >
-                    <Text style={st.slotMilestoneBtnText}>Workshop ›</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-
-            {beltSynergyLinks.length > 0 && (
-              <SpotlightTarget id="armory:synergy" scrollRef={campScrollRef}>
-                <View style={st.beltSynergyBar} testID="camp-belt-synergy">
-                  <Text style={st.beltSynergyEyebrow}>BELT SYNERGY</Text>
-                  <SynergySummaryChips links={beltSynergyLinks} />
-                </View>
-              </SpotlightTarget>
-            )}
-
-            {understudyIdx === 0 && (
-              <View style={st.understudyWarn} testID="camp-understudy-warning">
-                <Icon name="lorc/two-shadows" size={14} color="#92400E" />
-                <Text style={st.understudyWarnText}>Understudy is in Slot 1 — tap it and press ▶ Move right to copy a partner!</Text>
-              </View>
-            )}
-            {understudyIdx > 0 && understudyTarget && (
-              <View style={st.understudyLink} testID="camp-understudy-link">
-                <Icon name="lorc/two-shadows" size={14} color="#0F766E" />
-                <Text style={st.understudyLinkText}>Slot {understudyIdx + 1} Understudy ← COPIES {understudyTarget.name}</Text>
-              </View>
-            )}
+            <WeaponBeltBanners
+              testIdPrefix="camp"
+              lockedSlotTip={lockedSlotTip}
+              workshopUnlocked={Boolean(save.workshopUnlocked)}
+              onOpenWorkshop={() => open('workshop')}
+              beltSynergySlot={
+                beltSynergyLinks.length > 0 ? (
+                  <SpotlightTarget id="armory:synergy" scrollRef={campScrollRef}>
+                    <View style={st.beltSynergyBar} testID="camp-belt-synergy">
+                      <Text style={st.beltSynergyEyebrow}>BELT SYNERGY</Text>
+                      <SynergySummaryChips links={beltSynergyLinks} />
+                    </View>
+                  </SpotlightTarget>
+                ) : undefined
+              }
+              understudyIdx={understudyIdx}
+              understudyTargetName={understudyTarget?.name}
+            />
 
             {slotsFullNote === 'charms' && (
               <Animated.View style={slotsShakeStyle}>
@@ -1362,7 +1341,7 @@ const Camp: React.FC<Props> = ({
             </View>
             </SpotlightTarget>
 
-            {/* [GP-21] Auto-Equip + 3 Named Loadout Presets (progressive disclosure: once inventory exceeds belt slots) */}
+            {/* Auto-Equip + 3 Named Loadout Presets (progressive disclosure: once inventory exceeds belt slots) */}
             {save.armory.length > slots && (
               <View style={st.loadoutTools}>
                 <View style={st.toolRow}>
@@ -1432,7 +1411,7 @@ const Camp: React.FC<Props> = ({
               </View>
             )}
 
-            {/* [GP-21] Sticky Filter, Search & Sort Strip (progressive disclosure: once player owns 6+ weapons) */}
+            {/* Sticky Filter, Search & Sort Strip (progressive disclosure: once player owns 6+ weapons) */}
             {save.armory.length >= 6 && (
               <View style={st.filterPanel} testID="camp-armory-filters">
                 <View style={st.searchRow}>
@@ -1508,174 +1487,30 @@ const Camp: React.FC<Props> = ({
                   )}
                 </ScrollView>
 
-                {/* Row 2: 25-chip (30-node) Multi-Select Synergy Graph Filter Bar including Time & Shields */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={st.chipStrip}
-                  testID="camp-synergy-filter-bar"
-                >
-                  {SYNERGY_FILTER_GROUPS.map(group => {
-                    const active = isSynergyGroupActive(selectedSynergies, group.id);
-                    const subSelectedCount = group.expandable
-                      ? group.attrs.filter(a => selectedSynergies.includes(a)).length
-                      : 0;
-                    return (
-                      <TouchableOpacity
-                        key={group.id}
-                        testID={`camp-synergy-group-${group.id}`}
-                        onPress={() => {
-                          sfx('click');
-                          setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, group.id));
-                          refreshSortOrder();
-                        }}
-                        activeOpacity={0.8}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        accessibilityLabel={`Filter by ${group.label} synergy`}
-                        style={[
-                          st.synergyFilterChip,
-                          active && [
-                            st.synergyFilterChipOn,
-                            { backgroundColor: group.paleBg, borderColor: group.color },
-                          ],
-                        ]}
-                      >
-                        <Icon name={group.icon} size={11} color={active ? group.color : INK} noShadow />
-                        <Text style={[st.synergyFilterChipText, active && st.synergyFilterChipTextOn]} numberOfLines={1}>
-                          {group.label}
-                          {subSelectedCount > 0 ? ` (${subSelectedCount})` : ''}
-                        </Text>
-                        {group.expandable && (
-                          <Text style={[st.synergyChevron, active && { color: group.color }]}>
-                            {active ? '▴' : '▾'}
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                {/* Inline granular sub-chips directly underneath when Color, Shape, or Number is selected */}
-                {expandedTraitGroups.map(group => {
-                  const anySelected = selectedSynergies.includes(group.id);
-                  return (
-                    <View
-                      key={group.id}
-                      style={st.synergySubRow}
-                      testID={`camp-synergy-subrow-${group.id}`}
-                    >
-                      <Text style={st.synergySubLabel}>{group.label}:</Text>
-                      <TouchableOpacity
-                        testID={`camp-synergy-suball-${group.id}`}
-                        onPress={() => {
-                          sfx('click');
-                          setSelectedSynergies(prev => selectSynergyGroupAll(prev, group.id));
-                          refreshSortOrder();
-                        }}
-                        activeOpacity={0.8}
-                        style={[st.synergySubChip, anySelected && st.synergySubChipAllOn]}
-                      >
-                        <Text style={[st.synergySubChipText, anySelected && st.synergySubChipTextAllOn]}>
-                          Any {group.label}
-                        </Text>
-                      </TouchableOpacity>
-                      {group.attrs.map(attr => {
-                        const meta = SYNERGY_ATTR_META[attr];
-                        const on = selectedSynergies.includes(attr);
-                        return (
-                          <TouchableOpacity
-                            key={attr}
-                            testID={`camp-synergy-attr-${attr}`}
-                            onPress={() => {
-                              sfx('click');
-                              setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
-                              refreshSortOrder();
-                            }}
-                            activeOpacity={0.8}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: on }}
-                            accessibilityLabel={`Filter by ${meta.label}`}
-                            style={[
-                              st.synergySubChip,
-                              on && [
-                                st.synergySubChipOn,
-                                { backgroundColor: meta.paleBg, borderColor: meta.color },
-                              ],
-                            ]}
-                          >
-                            <Icon name={meta.icon} size={10} color={on ? meta.color : INK} noShadow />
-                            <Text style={[st.synergySubChipText, on && st.synergySubChipTextOn]}>
-                              {meta.label}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  );
-                })}
-
-                {/* Active Synergy controls: match count, All (Bridge) / Any toggle when 2+, and Clear chip */}
-                {selectedSynergies.length > 0 && (
-                  <View style={st.synergyControlsRow} testID="camp-synergy-controls">
-                    <Text style={st.synergyControlsCount} numberOfLines={1}>
-                      {filteredArmory.length}{' '}
-                      {selectedSynergies.length >= 2 && synergyMatchMode === 'all'
-                        ? filteredArmory.length === 1
-                          ? 'bridge'
-                          : 'bridges'
-                        : filteredArmory.length === 1
-                          ? 'weapon'
-                          : 'weapons'}
-                    </Text>
-                    {selectedSynergies.length >= 2 && (
-                      <View style={st.matchModeToggle} testID="camp-synergy-mode-toggle">
-                        <TouchableOpacity
-                          testID="camp-synergy-mode-all"
-                          onPress={() => {
-                            sfx('click');
-                            setSynergyMatchMode('all');
-                          }}
-                          style={[st.matchModeBtn, synergyMatchMode === 'all' && st.matchModeBtnOn]}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: synergyMatchMode === 'all' }}
-                        >
-                          <Text style={[st.matchModeText, synergyMatchMode === 'all' && st.matchModeTextOn]}>
-                            Match: All (Bridge)
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          testID="camp-synergy-mode-any"
-                          onPress={() => {
-                            sfx('click');
-                            setSynergyMatchMode('any');
-                          }}
-                          style={[st.matchModeBtn, synergyMatchMode === 'any' && st.matchModeBtnOn]}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: synergyMatchMode === 'any' }}
-                        >
-                          <Text style={[st.matchModeText, synergyMatchMode === 'any' && st.matchModeTextOn]}>
-                            Any
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                    <TouchableOpacity
-                      testID="camp-synergy-clear"
-                      onPress={() => {
-                        sfx('click');
-                        setSelectedSynergies([]);
-                        refreshSortOrder();
-                      }}
-                      activeOpacity={0.8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Clear synergy filters"
-                      style={st.synergyClearChip}
-                    >
-                      <Text style={st.synergyClearText}>✕ Clear</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                <SynergyFilterBar
+                  testIdPrefix="camp"
+                  selectedSynergies={selectedSynergies}
+                  expandedTraitGroups={expandedTraitGroups}
+                  synergyMatchMode={synergyMatchMode}
+                  resultCount={filteredArmory.length}
+                  onToggleGroup={groupId => {
+                    setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId));
+                    refreshSortOrder();
+                  }}
+                  onSelectGroupAll={groupId => {
+                    setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId));
+                    refreshSortOrder();
+                  }}
+                  onToggleSubAttr={attr => {
+                    setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
+                    refreshSortOrder();
+                  }}
+                  onChangeMatchMode={setSynergyMatchMode}
+                  onClear={() => {
+                    setSelectedSynergies([]);
+                    refreshSortOrder();
+                  }}
+                />
               </View>
             )}
 
@@ -1743,82 +1578,18 @@ const Camp: React.FC<Props> = ({
               <Text style={st.dockCloseText}>✕</Text>
             </TouchableOpacity>
             <ScrollView ref={dockScrollRef} style={{ maxHeight: 380 }} contentContainerStyle={[st.dockBody, { gap: 6 }]}>
-              <View style={st.dockActionBar} testID="camp-weapon-action-bar">
-                {focusEquipped ? (
-                  <View style={st.dockActionRow}>
-                    <View style={st.dockEquippedPill}>
-                      <Text style={st.dockEquippedPillText}>✓ SLOT {focusSlotIdx + 1}</Text>
-                    </View>
-                    <TouchableOpacity
-                      testID="camp-equip-btn"
-                      onPress={() => handleToggleEquipArmory(armoryFocus)}
-                      style={st.dockUnequipBtn}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Unequip ${w.name}`}
-                    >
-                      <Text style={st.dockUnequipText}>Unequip</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : !beltFull ? (
-                  <View style={st.dockActionRow}>
-                    <Text style={st.dockActionStatus} numberOfLines={1}>
-                      Not equipped · {charms.length}/{slots} slots
-                    </Text>
-                    <TouchableOpacity
-                      testID="camp-equip-btn"
-                      onPress={() => handleToggleEquipArmory(armoryFocus)}
-                      style={st.dockEquipBtn}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Equip ${w.name}`}
-                    >
-                      <Icon name="lorc/crossed-swords" size={14} color={INK} noShadow />
-                      <Text style={st.dockEquipText}>Equip</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={st.dockSwapWrap}>
-                    <View style={st.dockActionRow}>
-                      <Text style={st.dockSwapTitle}>
-                        Belt full ({charms.length}/{slots}) — swap in {w.name}:
-                      </Text>
-                      <TouchableOpacity
-                        testID="camp-equip-btn"
-                        onPress={() => handleToggleEquipArmory(armoryFocus)}
-                        style={st.dockFullBadgeBtn}
-                        activeOpacity={0.85}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Belt full, choose a slot to swap in ${w.name}`}
-                      >
-                        <Text style={st.dockFullBadgeText}>Belt Full</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <View style={st.dockSwapChipRow}>
-                      {charms.map((eqId, idx) => {
-                        const eqW = getArmoryWeapon(eqId, builds);
-                        if (!eqW) return null;
-                        return (
-                          <TouchableOpacity
-                            key={eqId}
-                            testID={`camp-swap-slot-${idx}`}
-                            onPress={() => handleSwapIntoSlot(idx, armoryFocus)}
-                            style={st.dockSwapChip}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Swap ${w.name} into slot ${idx + 1}, replacing ${eqW.name}`}
-                          >
-                            <WeaponAvatar weapon={eqW} size={18} />
-                            <Text style={st.dockSwapChipText} numberOfLines={1}>
-                              #{idx + 1} {eqW.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-              </View>
+              <FocusedWeaponBar
+                testIdPrefix="camp"
+                weapon={w}
+                charms={charms}
+                slots={slots}
+                builds={builds}
+                focusedSlotIdx={focusSlotIdx}
+                focusedIsEquipped={focusEquipped}
+                onToggleEquip={handleToggleEquipArmory}
+                onSwapIntoSlot={handleSwapIntoSlot}
+                showFullBadgeBtn
+              />
               <SpotlightTarget
                 id="armory:evolutions"
                 enabled={hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, armoryFocus).length > 0}
@@ -1870,7 +1641,7 @@ const Camp: React.FC<Props> = ({
         </View>
       )}
 
-      {/* [UI-21] Global SettingsSheet kept mounted so `useModalMotion` plays clean enter & exit transitions */}
+      {/* Global SettingsSheet kept mounted so `useModalMotion` plays clean enter & exit transitions */}
       <SettingsSheet
         visible={settingsOpen}
         onClose={() => setSettingsOpen(false)}

@@ -239,19 +239,21 @@ export const consumeHotStreak = (d: Draft): { mult: number; flat: number } => {
 export const BASE_PATIENCE_MS = 5000;
 export const MIN_PATIENCE_MS = 2500;
 
+/** Shared pure Patience window computation (5000ms base, floor 2500ms). */
+export const patientWindowMsForMods = (
+  pt: Readonly<Partial<Record<string, number>>> | undefined,
+  traits: number
+): number => {
+  const directDelta = pt?.['patience.windowMs'] ?? 0;
+  const legacyPerTraitDelta = pt?.['patience.msPerTrait'] ?? 0;
+  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * traits);
+};
+
 /**
  * Unified Patience / Slow-Set window (5000ms base, shortened by Penguin skills, floor 2500ms).
  * Shared across `C.patient`, `timeSinceLastSetAtLeast`, `patient_sets`, and `fightMetrics.patientSets`.
  */
-export const patientWindowMs = (d: Draft): number => {
-  const pt = mods(d).passiveTuning;
-  const directDelta = pt?.['patience.windowMs'] ?? 0;
-  const legacyPerTraitDelta = pt?.['patience.msPerTrait'] ?? 0;
-  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * d.attributes.length);
-};
-
-/** Alias retained for callers importing `patienceMs`. */
-export const patienceMs = patientWindowMs;
+export const patientWindowMs = (d: Draft): number => patientWindowMsForMods(mods(d).passiveTuning, d.attributes.length);
 
 /** Flat damage the original passives add to the Set being scored (Scrappy, Combo, Grudge, Patience). */
 export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonus: number; items: FightLogMathItem[] } => {
@@ -690,16 +692,21 @@ export const extendActiveViperChain = (d: Draft, ms: number): boolean => {
   return true;
 };
 
-/** March Hare: trait-scaled `[minMs, maxMs]` Beat Pocket window. */
-export const beatPocketFor = (d: Draft): { minMs: number; maxMs: number } => {
-  const traits = d.attributes.length;
-  const baseMin = tuning(d, 'beat.minMs') || 2200;
-  const baseMax = tuning(d, 'beat.maxMs') || 4400;
+/** Pure March Hare trait-scaled `[minMs, maxMs]` Beat Pocket window computation. */
+export const beatPocketForValues = (
+  baseMin: number,
+  baseMax: number,
+  traits: number
+): { minMs: number; maxMs: number } => {
   if (traits <= 2) return { minMs: Math.max(1000, baseMin - 400), maxMs: Math.max(2500, baseMax - 400) };
   if (traits === 3) return { minMs: Math.max(1200, baseMin), maxMs: Math.max(2800, baseMax) };
   if (traits === 4) return { minMs: Math.max(1400, baseMin + 400), maxMs: Math.max(3200, baseMax + 900) };
   return { minMs: Math.max(1600, baseMin + 800), maxMs: Math.max(3600, baseMax + 1800) };
 };
+
+/** March Hare: trait-scaled `[minMs, maxMs]` Beat Pocket window. */
+export const beatPocketFor = (d: Draft): { minMs: number; maxMs: number } =>
+  beatPocketForValues(tuning(d, 'beat.minMs') || 2200, tuning(d, 'beat.maxMs') || 4400, d.attributes.length);
 
 /** Rule effect `addHarmony(amount)`. */
 export const addHareHarmony = (d: Draft, amount: number): boolean => {

@@ -29,7 +29,7 @@ import PrismDeckModal from './PrismDeckModal';
 import PrismJokerBelt from './PrismJokerBelt';
 import PrismScoreBanner from './PrismScoreBanner';
 import PrismSpellPocket from './PrismSpellPocket';
-import { PRISM_COLORS, formatScore, playPrismSfx } from './prismTheme';
+import { PRISM_THEME, formatScore, playPrismSfx } from './prismTheme';
 
 export interface PrismPlayScreenProps {
   run: PrismRun;
@@ -421,7 +421,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/light-bulb"
           size={compactHeader ? 12 : 14}
-          color={blueprintAssist ? '#121212' : PRISM_COLORS.textMuted}
+          color={blueprintAssist ? '#121212' : PRISM_THEME.textMuted}
           noShadow
         />
         <Text
@@ -451,7 +451,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/third-eye"
           size={compactHeader ? 12 : 14}
-          color={colorblind ? '#121212' : PRISM_COLORS.textMuted}
+          color={colorblind ? '#121212' : PRISM_THEME.textMuted}
           noShadow
         />
         <Text
@@ -478,7 +478,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="delapouite/sound-on"
           size={compactHeader ? 12 : 14}
-          color={audioState === 'muted' ? PRISM_COLORS.textMuted : PRISM_COLORS.gold}
+          color={audioState === 'muted' ? PRISM_THEME.textMuted : PRISM_THEME.gold}
           noShadow
         />
         <Text style={styles.headerToggleText} numberOfLines={1}>
@@ -504,7 +504,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/gear-hammer"
           size={compactHeader ? 12 : 14}
-          color={PRISM_COLORS.textPrimary}
+          color={PRISM_THEME.textPrimary}
           noShadow
         />
         <Text style={styles.headerToggleText} numberOfLines={1}>
@@ -607,7 +607,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/bright-explosion"
           size={isShortLandscape ? 15 : 17}
-          color={canPlay ? '#121212' : PRISM_COLORS.textMuted}
+          color={canPlay ? '#121212' : PRISM_THEME.textMuted}
           noShadow
         />
         <Text
@@ -642,7 +642,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/recycle"
           size={isShortLandscape ? 14 : 15}
-          color={canDiscard ? '#FFFFFF' : PRISM_COLORS.textMuted}
+          color={canDiscard ? '#FFFFFF' : PRISM_THEME.textMuted}
           noShadow
         />
         <Text
@@ -689,7 +689,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         onPress={() => setDismissedToast(visibleToast)}
         style={styles.toastBanner}
       >
-        <Icon name="delapouite/sparkles" size={14} color={PRISM_COLORS.gold} noShadow />
+        <Icon name="delapouite/sparkles" size={14} color={PRISM_THEME.gold} noShadow />
         <Text style={styles.toastText} numberOfLines={2}>
           {visibleToast}
         </Text>
@@ -739,7 +739,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           {isTallDesktop && (
             <View style={styles.railBrandBar}>
               <View style={styles.brandTitleWrap}>
-                <Icon name="delapouite/prism" size={18} color={PRISM_COLORS.gold} noShadow />
+                <Icon name="delapouite/prism" size={18} color={PRISM_THEME.gold} noShadow />
                 <Text style={styles.brandTitle} numberOfLines={1}>
                   PRISM DECK
                 </Text>
@@ -781,7 +781,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                     webCursor,
                   ]}
                 >
-                  <Icon name="delapouite/stack" size={12} color={PRISM_COLORS.gold} noShadow />
+                  <Icon name="delapouite/stack" size={12} color={PRISM_THEME.gold} noShadow />
                   <Text style={styles.mobileDeckBtnText} numberOfLines={1}>
                     {isShortLandscape ? `Deck (${run.drawPile.length}/${run.deck.length})` : 'Deck'}
                   </Text>
@@ -801,7 +801,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                     webCursor,
                   ]}
                 >
-                  <Icon name="lorc/poker-hand" size={12} color={PRISM_COLORS.chipsBlue} noShadow />
+                  <Icon name="lorc/poker-hand" size={12} color={PRISM_THEME.chipsBlue} noShadow />
                   <Text style={styles.mobileDeckBtnText} numberOfLines={1}>
                     Hands
                   </Text>
@@ -836,7 +836,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                 }}
                 style={[styles.secondaryModalBtn, webCursor]}
               >
-                <Icon name="delapouite/stack" size={15} color={PRISM_COLORS.gold} noShadow />
+                <Icon name="delapouite/stack" size={15} color={PRISM_THEME.gold} noShadow />
                 <Text style={styles.secondaryModalBtnText}>
                   Deck ({run.drawPile.length}/{run.deck.length})
                 </Text>
@@ -852,7 +852,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                 }}
                 style={[styles.secondaryModalBtn, webCursor]}
               >
-                <Icon name="lorc/poker-hand" size={15} color={PRISM_COLORS.chipsBlue} noShadow />
+                <Icon name="lorc/poker-hand" size={15} color={PRISM_THEME.chipsBlue} noShadow />
                 <Text style={styles.secondaryModalBtnText}>Hands</Text>
               </TouchableOpacity>
             </View>
@@ -939,7 +939,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
   },
   layoutShell: {
     flex: 1,
@@ -1006,10 +1006,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -1023,13 +1023,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     letterSpacing: 1.4,
   },
   seedBadge: {
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -1037,7 +1037,7 @@ const styles = StyleSheet.create({
   seedBadgeText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     letterSpacing: 0.6,
   },
   togglesRow: {
@@ -1064,9 +1064,9 @@ const styles = StyleSheet.create({
     minHeight: 38,
     paddingHorizontal: 7,
     borderRadius: 8,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
   },
   headerToggleBtnMobile: {
     minHeight: 32,
@@ -1081,16 +1081,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   headerToggleBtnActive: {
-    backgroundColor: PRISM_COLORS.gold,
-    borderColor: PRISM_COLORS.brassLight,
+    backgroundColor: PRISM_THEME.gold,
+    borderColor: PRISM_THEME.brassLight,
   },
   headerToggleBtnWarm: {
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
   },
   headerToggleText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
   headerToggleTextActive: {
@@ -1105,9 +1105,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1117,10 +1117,10 @@ const styles = StyleSheet.create({
   secondaryModalBtnText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   hotkeyLegend: {
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(44, 89, 75, 0.7)',
@@ -1131,12 +1131,12 @@ const styles = StyleSheet.create({
   hotkeyLegendTitle: {
     fontSize: 10,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     letterSpacing: 0.9,
   },
   hotkeyLegendText: {
     fontSize: 11,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     lineHeight: 16,
   },
   stagePane: {
@@ -1207,7 +1207,7 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: '#1E3C30',
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -1216,12 +1216,12 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.brassLight,
+    color: PRISM_THEME.brassLight,
   },
   toastDismiss: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   actionFooter: {
     flexShrink: 0,
@@ -1256,9 +1256,9 @@ const styles = StyleSheet.create({
     flex: 2,
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 2,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1266,10 +1266,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   playBtnArmed: {
-    backgroundColor: PRISM_COLORS.gold,
-    borderColor: PRISM_COLORS.brassLight,
+    backgroundColor: PRISM_THEME.gold,
+    borderColor: PRISM_THEME.brassLight,
     borderBottomWidth: 4,
-    borderBottomColor: PRISM_COLORS.goldDark,
+    borderBottomColor: PRISM_THEME.goldDark,
   },
   playBtnClear: {
     backgroundColor: '#FDE047',
@@ -1287,7 +1287,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   playBtnTextDisabled: {
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   discardBtn: {
     flex: 1.15,
@@ -1317,9 +1317,9 @@ const styles = StyleSheet.create({
     minWidth: 62,
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 10,
@@ -1333,16 +1333,16 @@ const styles = StyleSheet.create({
   clearBtnText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   btnDisabled: {
     opacity: 0.42,
-    backgroundColor: PRISM_COLORS.feltSurface,
-    borderColor: PRISM_COLORS.feltBorder,
+    backgroundColor: PRISM_THEME.feltSurface,
+    borderColor: PRISM_THEME.feltBorder,
     borderBottomWidth: 2,
   },
   btnTextDisabled: {
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   mobileHeader: {
     flexDirection: 'row',
@@ -1352,9 +1352,9 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 4,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderBottomWidth: 1,
-    borderBottomColor: PRISM_COLORS.feltBorder,
+    borderBottomColor: PRISM_THEME.feltBorder,
   },
   mobileHeaderLeft: {
     flexDirection: 'row',
@@ -1369,23 +1369,23 @@ const styles = StyleSheet.create({
     minHeight: 32,
     paddingHorizontal: 5,
     borderRadius: 7,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     flexShrink: 1,
   },
   mobileDeckBtnText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
   mobileActionFooter: {
     paddingHorizontal: 8,
     paddingTop: 6,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderTopWidth: 1.5,
-    borderTopColor: PRISM_COLORS.feltBorder,
+    borderTopColor: PRISM_THEME.feltBorder,
   },
 });
 

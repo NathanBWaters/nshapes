@@ -7,8 +7,6 @@
 import React from 'react';
 import { act, fireEvent, render, cleanup } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { TutorialProvider } from '@/context/TutorialContext';
-import { KeywordProvider } from '@/context/KeywordContext';
 import Game from '@/components/Game';
 import FreePlayMode, { dealDeterministicFreePlayBoard, formatSprintTime } from '@/components/FreePlayMode';
 import {
@@ -119,11 +117,7 @@ const SAFE_METRICS = {
 
 const renderWrapped = async (ui: React.ReactElement) => {
   const screen = render(
-    <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-      <KeywordProvider>
-        <TutorialProvider>{ui}</TutorialProvider>
-      </KeywordProvider>
-    </SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={SAFE_METRICS}>{ui}</SafeAreaProvider>
   );
   await act(async () => {
     await Promise.resolve();

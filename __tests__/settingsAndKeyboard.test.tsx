@@ -19,9 +19,8 @@ import {
   FightEffectsStorage,
   PauseAudioPills,
   SettingsSheet,
-  SettingsTextSizeStorage,
 } from '@/components/SettingsSheet';
-import OptionsMenu from '@/components/OptionsMenu';
+import { TextSizeStorage } from '@/utils/textSizeStorage';
 import KeybindingSheet from '@/components/KeybindingSheet';
 import MainMenu, { UNIFIED_ELEVATOR_PITCH } from '@/components/MainMenu';
 import AdventureMode from '@/adventure/AdventureMode';
@@ -255,7 +254,7 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
     writeAdventureSave(createNewSave());
     KeybindingsStorage.reset();
     FightEffectsStorage.set(true);
-    SettingsTextSizeStorage.set('normal');
+    TextSizeStorage.set('normal');
     HapticsStorage.set(true);
     ScreenShakeStorage.set(true);
     ScreenFlashStorage.set(true);
@@ -278,7 +277,7 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       const onClose = jest.fn();
       const view = render(
         wrap(
-          <OptionsMenu
+          <SettingsSheet
             visible
             onClose={onClose}
             onReplayWalkthrough={onReplay}
@@ -305,7 +304,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       // Visual Comfort
       fireEvent.press(view.getByTestId('options-effects-toggle'));
       expect(FightEffectsStorage.get()).toBe(false);
-      expect(loadAdventureSave().effectsOn).toBe(false);
 
       fireEvent.press(view.getByTestId('options-shake-toggle'));
       expect(ScreenShakeStorage.get()).toBe(false);
@@ -315,7 +313,7 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
 
       // Text Size
       fireEvent.press(view.getByTestId('options-text-size-large'));
-      expect(SettingsTextSizeStorage.get()).toBe('large');
+      expect(TextSizeStorage.get()).toBe('large');
       expect(view.getByTestId('options-text-size-large').props.accessibilityState?.selected).toBe(true);
 
       // Replay 1-1 Walkthrough
@@ -633,7 +631,7 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
               onSelectFreeplay={() => {}}
               onSelectOptions={() => {}}
             />
-            <OptionsMenu visible={optionsOpen} onClose={() => {}} />
+            <SettingsSheet visible={optionsOpen} onClose={() => {}} />
           </>
         );
 

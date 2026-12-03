@@ -1,10 +1,10 @@
 /**
- * [GP-23] Lightweight worn-build visual aura & Evolution flair SVG overlay for
+ * Lightweight worn-build visual aura & Evolution flair SVG overlay for
  * `FighterAvatar` (Customization Pillar 5: "Make it look cool").
  *
  * Exported standalone so combat (`AdventureRun.tsx`), Camp, and `FighterAvatar`
  * can mount it cleanly without extra SVG gradients or heavy particle systems.
- * Honors `useReducedMotion()`, `useAppActive()`, and `quiet`, animating strictly
+ * Honors `useReducedMotion`, `useAppActive`, and `quiet`, animating strictly
  * GPU-composited `transform` and `opacity` with `cancelAnimation` cleanup.
  */
 import React, { useEffect } from 'react';

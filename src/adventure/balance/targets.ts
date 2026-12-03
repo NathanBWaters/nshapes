@@ -43,7 +43,7 @@ export const BALANCE_TARGETS = {
     damage: [1.3, 8.0],
     tricks: [1.1, 7.5],
     gambles: [1.1, 9.0],
-    // Pure utility/support roles (board, survival, insight, tempo) don't need solo dummy DPS ([GP-11]):
+    // Pure utility/support roles (board, survival, insight, tempo) don't need solo dummy DPS:
     // gate them instead on in-build synergy (`inBuild`) and Human Gauntlet survival/clear lift.
     board: [0.95, 7.0],
     survival: [0.95, 7.0],
@@ -59,13 +59,13 @@ export const BALANCE_TARGETS = {
    * Held in a real five-weapon build vs the same build without it (restricted
    * play). The honest measure: what the slot is worth next to other weapons.
    */
-  // Utility weapons prove their keep via inBuild & Human Gauntlet clear lift ([GP-11])
+  // Utility weapons prove their keep via inBuild & Human Gauntlet clear lift
   inBuild: [1.06, 4.6] as Band,
   /** A per-weapon timed evolution vs the same weapon with evolutions switched off */
   evoLift: [1.04, 2.2] as Band,
   /** A per-weapon evolution's bespoke rules vs a blank evolution chassis (+18 burst / +8 base / +0.20× additive) */
   evoRuleLift: [1.05, 1.85] as Band,
-  /** Median per-weapon evolution lift across all 192 evolutions */
+  /** Median per-weapon evolution lift across all 180 evolutions */
   evoLiftMedian: 1.15,
   /** A weapon's equipped evolution triggers at least this often per fight */
   evoTriggersPerFight: 0.35,
@@ -93,3 +93,5 @@ export const BALANCE_TARGETS = {
 
 /** Weapons that only work beside something else: judged in a build, never alone. */
 export const PARTNER_WEAPONS: readonly string[] = ['understudy', 'encore-mask'];
+export const PARTNER_WEAPON_IDS: ReadonlySet<string> = new Set(PARTNER_WEAPONS);
+export const isPartnerWeapon = (id: string): boolean => PARTNER_WEAPON_IDS.has(id);

@@ -80,13 +80,13 @@ import {
 } from './enemyRegistry';
 
 export interface EnemyAvatarReactionEvent extends EnemyReactionEvent {
-  /** Optional damage tier (`0..3`) scaling hitstop & recoil (`[FX-06]`) */
+  /** Optional damage tier (`0..3`) scaling hitstop & recoil */
   tier?: HitTier;
   hitTier?: HitTier;
-  /** Optional damage-pose variant (`[FX-12]`) */
+  /** Optional damage-pose variant */
   hitKind?: HitKind;
   hitStyle?: HitKind;
-  /** Optional move kind for per-move hitstop multiplier (`[FX-06]`) */
+  /** Optional move kind for per-move hitstop multiplier */
   moveKind?: string;
 }
 
@@ -103,16 +103,16 @@ export interface EnemyAvatarProps {
   mood?: EnemyAmbientMood;
   /** Discrete one-shot reaction event ({ type, id, tier?, hitKind?, moveKind? }) */
   reaction?: EnemyAvatarReactionEvent | null;
-  /** Optional damage tier (`0..3`) scaling hitstop duration & impact depth (`[FX-06]`) */
+  /** Optional damage tier (`0..3`) scaling hitstop duration & impact depth */
   hitTier?: HitTier;
-  /** Optional damage-pose silhouette variant (`'throw' | 'blast' | 'zap'`, `[FX-12]`) */
+  /** Optional damage-pose silhouette variant (`'throw' | 'blast' | 'zap'`) */
   hitKind?: HitKind;
-  /** Suppress built-in pain/crit impact stars when FxStage renders edge sparks (`[FX-15]`) */
+  /** Suppress built-in pain/crit impact stars when FxStage renders edge sparks */
   hideImpactStars?: boolean;
   /**
    * Lightweight mode for dense lists/maps (e.g. 37+ nodes on AdventureMap):
    * renders the custom illustrated rig + gentle GPU-only breath while skipping
-   * UI-thread frame loops, JS blink/saccade timers, and overlay layers (`[FX-13]`).
+   * UI-thread frame loops, JS blink/saccade timers, and overlay layers.
    */
   lightweight?: boolean;
   /** Whether continuous idle/mood animation should run (default true) */
@@ -128,11 +128,11 @@ export interface EnemyAvatarProps {
   onPoke?: (reactionType: 'poke' | 'rage_spin') => void;
   /** Render inside a tactile NShapes portrait frame badge */
   framed?: boolean;
-  /** [UI-06] Scale mass tier (`'boss'` scales grounding shadow & atmospheric rim halo) */
+  /** Scale mass tier (`'boss'` scales grounding shadow & atmospheric rim halo) */
   scaleTier?: CreatureScaleTier;
-  /** [UI-07] Combat facing posture (`'left'` on battle stage, `'front'` for centered portraits) */
+  /** Combat facing posture (`'left'` on battle stage, `'front'` for centered portraits) */
   facing?: 'front' | 'left';
-  /** [UI-07] Render the rig in solid-black `#121212` Silhouette Audit mode */
+  /** Render the rig in solid-black `#121212` Silhouette Audit mode */
   silhouette?: boolean;
   /** Optional testID */
   testID?: string;
@@ -140,7 +140,7 @@ export interface EnemyAvatarProps {
 
 /**
  * Builds a 1-frame snap to `center`, decaying 1-frame micro-vibration across `holdMs`
- * (`[FX-02]`/`[FX-05]` monotonic `×0.7`), and recovery to `rest` on `spring`.
+ * (monotonic `×0.7`), and recovery to `rest` on `spring`.
  */
 function buildHitstopVibration(
   center: number,
@@ -624,7 +624,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
           massClass === 'boss'
             ? Math.min(HIT.maxHoldMs, Math.round(baseHold * 1.15))
             : baseHold;
-        // Release expression cleanly right as tier-scaled hitstop + spring recoil settle (`[FX-12]`)
+        // Release expression cleanly right as tier-scaled hitstop + spring recoil settle
         return HIT.painHoldMs + Math.max(0, hold - HIT.holdMs);
       }
       const base = ENEMY_REACTION_HOLD_MS[type] ?? 850;
@@ -668,7 +668,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
   resolveGaze: ({ mood, healthState, activeReaction, idleGaze }) => {
     if (healthState === 'knocked_out' || mood === 'sleepy') return { x: 0, y: 0 };
     if (activeReaction === 'attack' || mood === 'menacing' || mood === 'enraged') {
-      // Subtle 3/4 combat gaze bias facing left toward the fighter (`[FX-09]`)
+      // Subtle 3/4 combat gaze bias facing left toward the fighter
       return {
         x: Math.max(-1, Math.min(1, idleGaze.x * 0.45 + CREATURE_ACTING.enemyCombatGazeX)),
         y: 0.08,
@@ -781,7 +781,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
     switch (type) {
       case 'pain':
       case 'crit_pain': {
-        // [FX-02][FX-04][FX-06][FX-12]: 1-frame snap into variant damage pose (`throw` / `blast` / `zap`),
+        // 1-frame snap into variant damage pose (`throw` / `blast` / `zap`),
         // tier & mass-scaled hitstop hold with decaying micro-vibration, then mass-appropriate spring recovery.
         const tier: HitTier = context.hitTier ?? (type === 'crit_pain' ? 1 : 0);
         const hitKind: HitKind = context.hitKind ?? 'throw';
@@ -853,7 +853,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
           ch.leftEarExtra.value = strike(-HIT.zapEarSpikeDeg, 0, SPRING.loose);
           ch.rightEarExtra.value = strike(HIT.zapEarSpikeDeg, 0, SPRING.loose);
         } else {
-          // Grounded `'throw'` hit: horizontal-only recoil (`bodyTy = 0`), feet stay flush on ground shadow (`[FX-04]`)
+          // Grounded `'throw'` hit: horizontal-only recoil (`bodyTy = 0`), feet stay flush on ground shadow
           cancelAnimation(ch.bodyTy);
           ch.bodyTy.value = 0;
           const squashTarget = Math.max(
@@ -921,7 +921,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
       }
 
       case 'attack': {
-        // [FX-10] Mass-scaled anticipation -> coiled telegraph (moving-hold dread shiver for bosses!) ->
+        // Mass-scaled anticipation -> coiled telegraph (moving-hold dread shiver for bosses!) ->
         // 2f strike snap with velocity smear & paw jab -> apex hold -> spring follow-through!
         const { windMs, coilHoldMs, strikeMs, apexHoldMs, strikeStartMs } = getEnemyAttackTimings(massClass);
         const wind = { duration: windMs, easing: EASE.enter };
@@ -991,7 +991,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
       }
 
       case 'regen': {
-        // [FX-10] Mass-scaled anticipation dip -> hold -> buoyant swell -> apex hold -> gentle settle!
+        // Mass-scaled anticipation dip -> hold -> buoyant swell -> apex hold -> gentle settle!
         const tm = mass.timeMult;
         const dip = { duration: Math.round(ENEMY_REGEN.dipMs * tm), easing: EASE.enter };
         const dipHold = Math.round(ENEMY_REGEN.dipHoldMs * tm);
@@ -1248,7 +1248,7 @@ export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar
     speciesFidget,
   });
 
-  // [FX-13] Restore gentle GPU-only breathing on lightweight rigs without spawning frame loops or JS timers
+  // Restore gentle GPU-only breathing on lightweight rigs without spawning frame loops or JS timers
   const lightweightBreath = useSharedValue(0);
   useEffect(() => {
     if (!shouldLightweightBreathe) {

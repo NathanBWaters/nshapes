@@ -25,7 +25,7 @@ import {
 import type { BlindOffer, PrismRun } from '@/prism';
 import PrismDeckModal from './PrismDeckModal';
 import PrismJokerBelt from './PrismJokerBelt';
-import { PRISM_COLORS, formatScore, playPrismSfx } from './prismTheme';
+import { PRISM_THEME, formatScore, playPrismSfx } from './prismTheme';
 
 export interface PrismBlindSelectProps {
   run: PrismRun;
@@ -93,18 +93,18 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
         ? 'lorc/crown-coin'
         : 'delapouite/token';
     const accent = isBoss
-      ? bossDef?.accentColor ?? PRISM_COLORS.multRed
+      ? bossDef?.accentColor ?? PRISM_THEME.multRed
       : offer.kind === 'big'
-        ? PRISM_COLORS.gold
-        : PRISM_COLORS.chipsBlue;
+        ? PRISM_THEME.gold
+        : PRISM_THEME.chipsBlue;
 
     const statusBadge = isCurrent
-      ? { text: 'UP NEXT', bg: PRISM_COLORS.gold, color: PRISM_COLORS.feltBg }
+      ? { text: 'UP NEXT', bg: PRISM_THEME.gold, color: PRISM_THEME.feltBg }
       : isCleared
-        ? { text: 'CLEARED ✓', bg: 'rgba(52, 211, 153, 0.22)', color: PRISM_COLORS.econGreen }
+        ? { text: 'CLEARED ✓', bg: 'rgba(52, 211, 153, 0.22)', color: PRISM_THEME.econGreen }
         : isSkipped
-          ? { text: 'SKIPPED', bg: 'rgba(242, 201, 76, 0.16)', color: PRISM_COLORS.gold }
-          : { text: 'UPCOMING', bg: PRISM_COLORS.feltBg, color: PRISM_COLORS.textMuted };
+          ? { text: 'SKIPPED', bg: 'rgba(242, 201, 76, 0.16)', color: PRISM_THEME.gold }
+          : { text: 'UPCOMING', bg: PRISM_THEME.feltBg, color: PRISM_THEME.textMuted };
 
     return (
       <View
@@ -155,7 +155,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
           <View style={[styles.bossRuleBox, { borderColor: bossDef.accentColor }]}>
             <View style={styles.bossRuleHeader}>
               <Icon name="lorc/laser-warning" size={15} color={bossDef.accentColor} />
-              <Text style={[styles.bossRuleShort, { color: PRISM_COLORS.textPrimary }]}>
+              <Text style={[styles.bossRuleShort, { color: PRISM_THEME.textPrimary }]}>
                 {bossDef.shortRule}
               </Text>
             </View>
@@ -202,7 +202,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
                   Platform.OS === 'web' && { cursor: 'pointer' as never },
                 ]}
               >
-                <Icon name={tagDef.icon} size={16} color={PRISM_COLORS.gold} />
+                <Icon name={tagDef.icon} size={16} color={PRISM_THEME.gold} />
                 <Text style={styles.skipBlindText}>Skip for {tagDef.name}</Text>
               </Pressable>
             )}
@@ -221,7 +221,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
             <Icon
               name={run.isEndless ? 'various-artists/infinity' : 'delapouite/prism'}
               size={16}
-              color={run.isEndless ? PRISM_COLORS.xMultPurple : PRISM_COLORS.gold}
+              color={run.isEndless ? PRISM_THEME.xMultPurple : PRISM_THEME.gold}
             />
             <Text style={styles.antePillText}>
               {run.isEndless ? `Endless Ante ${run.ante}` : `Ante ${run.ante} / ${VICTORY_ANTE}`}
@@ -250,7 +250,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
               Platform.OS === 'web' && { cursor: 'pointer' as never },
             ]}
           >
-            <Icon name="delapouite/stack" size={16} color={PRISM_COLORS.textPrimary} />
+            <Icon name="delapouite/stack" size={16} color={PRISM_THEME.textPrimary} />
             <Text style={styles.hudBtnText}>Deck ({run.deck.length})</Text>
           </Pressable>
 
@@ -263,7 +263,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
               Platform.OS === 'web' && { cursor: 'pointer' as never },
             ]}
           >
-            <Icon name="lorc/poker-hand" size={16} color={PRISM_COLORS.gold} />
+            <Icon name="lorc/poker-hand" size={16} color={PRISM_THEME.gold} />
             <Text style={styles.hudBtnText}>Hands</Text>
           </Pressable>
 
@@ -280,7 +280,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
               Platform.OS === 'web' && { cursor: 'pointer' as never },
             ]}
           >
-            <Icon name="lorc/gear-hammer" size={18} color={PRISM_COLORS.textPrimary} />
+            <Icon name="lorc/gear-hammer" size={18} color={PRISM_THEME.textPrimary} />
           </Pressable>
         </View>
       </View>
@@ -304,7 +304,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
           {/* Toast & Pending Tag Effects */}
           {run.lastToast && (
             <View style={styles.toastBar}>
-              <Icon name="delapouite/sparkles" size={15} color={PRISM_COLORS.gold} />
+              <Icon name="delapouite/sparkles" size={15} color={PRISM_THEME.gold} />
               <Text style={styles.toastText}>{run.lastToast}</Text>
             </View>
           )}
@@ -349,7 +349,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
   },
   headerBar: {
     flexDirection: 'row',
@@ -359,9 +359,9 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderBottomWidth: 1,
-    borderBottomColor: PRISM_COLORS.feltBorder,
+    borderBottomColor: PRISM_THEME.feltBorder,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -381,17 +381,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
   },
   antePillEndless: {
-    borderColor: PRISM_COLORS.xMultPurple,
+    borderColor: PRISM_THEME.xMultPurple,
   },
   antePillText: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   moneyPill: {
     paddingHorizontal: 12,
@@ -399,12 +399,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(242, 201, 76, 0.16)',
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
   },
   moneyPillText: {
     fontSize: 14,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   mutatorChip: {
     flexDirection: 'row',
@@ -413,14 +413,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
   },
   mutatorChipText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   hudBtn: {
     flexDirection: 'row',
@@ -429,22 +429,22 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: 11,
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
   },
   hudBtnText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   iconOnlyBtn: {
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -470,13 +470,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(242, 201, 76, 0.14)',
     borderWidth: 1,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
   },
   toastText: {
     flex: 1,
     fontSize: 13,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   pendingRow: {
     flexDirection: 'row',
@@ -489,12 +489,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: 'rgba(56, 189, 248, 0.14)',
     borderWidth: 1,
-    borderColor: PRISM_COLORS.chipsBlue,
+    borderColor: PRISM_THEME.chipsBlue,
   },
   pendingChipText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.chipsBlue,
+    color: PRISM_THEME.chipsBlue,
   },
   stageHeader: {
     gap: 3,
@@ -503,11 +503,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.1,
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   stageHint: {
     fontSize: 12,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   blindsWrap: {
     gap: 12,
@@ -517,10 +517,10 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   blindCard: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 14,
     gap: 12,
   },
@@ -529,8 +529,8 @@ const styles = StyleSheet.create({
   },
   blindCardActive: {
     borderWidth: 2,
-    borderColor: PRISM_COLORS.gold,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    borderColor: PRISM_THEME.gold,
+    backgroundColor: PRISM_THEME.feltElevated,
   },
   blindCardDone: {
     opacity: 0.58,
@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     borderWidth: 1.5,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -580,22 +580,22 @@ const styles = StyleSheet.create({
   blindName: {
     fontSize: 18,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   blindRewardText: {
     fontSize: 12,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     marginTop: 2,
   },
   goldText: {
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     fontWeight: '900',
   },
   scoreTargetBox: {
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -604,16 +604,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.9,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   scoreTargetVal: {
     fontSize: 24,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     marginTop: 2,
   },
   scoreTargetBoss: {
-    color: PRISM_COLORS.multRed,
+    color: PRISM_THEME.multRed,
   },
   bossRuleBox: {
     borderRadius: 12,
@@ -634,13 +634,13 @@ const styles = StyleSheet.create({
   bossRuleDesc: {
     fontSize: 12,
     lineHeight: 17,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   skipTagBox: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltBg,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltBg,
     padding: 10,
     gap: 4,
   },
@@ -652,13 +652,13 @@ const styles = StyleSheet.create({
   skipTagTitle: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     flex: 1,
   },
   skipTagDesc: {
     fontSize: 12,
     lineHeight: 17,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   blindBtnStack: {
     marginTop: 'auto',
@@ -667,7 +667,7 @@ const styles = StyleSheet.create({
   playBlindBtn: {
     minHeight: 46,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderWidth: 2,
     borderColor: '#FFF3C4',
     alignItems: 'center',
@@ -677,14 +677,14 @@ const styles = StyleSheet.create({
   playBlindText: {
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_COLORS.feltBg,
+    color: PRISM_THEME.feltBg,
   },
   skipBlindBtn: {
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    borderColor: PRISM_THEME.goldDark,
+    backgroundColor: PRISM_THEME.feltSurface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
   skipBlindText: {
     fontSize: 13,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   pressed: {
     opacity: 0.85,

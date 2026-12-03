@@ -43,7 +43,6 @@ import {
   goldenBlastAdjacent, passHotPotato, resetAlbum, rollBounty, shatterGlassIntentional,
   shatterRustedCards, spawnChests, sproutThorns, tarRows, unlockAllCurses,
 } from '../engine/gear';
-import { endEvolution, extendEvolutions } from '../engine/evolutions';
 import { quenchShading, triggerShading } from '../engine/surge';
 import {
   addComboSteps, addHareHarmony, advanceBigScoop, chiselAllCairns, extendActiveStorm,
@@ -1338,7 +1337,7 @@ const runEffect = (
       return { didWork: true, foldedBase: 0 };
     }
     case 'endEvolution':
-      return { didWork: endEvolution(d, e.weaponId ?? ownerWeaponId), foldedBase: 0 };
+      return { didWork: Boolean(d._hooks.endEvolution?.(d, e.weaponId ?? ownerWeaponId)), foldedBase: 0 };
     case 'upgradeParryToPerfect':
       d.ruleState.__upgradeNextParryPerfect = { fired: true };
       return { didWork: true, foldedBase: 0 };
@@ -1586,7 +1585,7 @@ const runEffect = (
       return { didWork: steps > 0, foldedBase: 0 };
     }
     case 'extendEvolutions':
-      return { didWork: extendEvolutions(d, e.ms, e.target ?? 'all', ownerWeaponId), foldedBase: 0 };
+      return { didWork: Boolean(d._hooks.extendEvolutions?.(d, e.ms, e.target ?? 'all', ownerWeaponId)), foldedBase: 0 };
     case 'nextSetMultiplier':
       d.nextSetMultiplier = Math.min(BASE_RULES.maxNextSetMultiplier, d.nextSetMultiplier + (e.times - 1));
       emit(d, 'charged', d.nextSetMultiplier);

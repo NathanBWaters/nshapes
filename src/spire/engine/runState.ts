@@ -49,8 +49,6 @@ const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T })
   return { ...res.run, rngState: rng.state };
 };
 
-/** Reserved set of Armory weapon IDs excluded from Summit draft/shop offers (currently empty). */
-export const SPIRE_EXCLUDED_WEAPONS: ReadonlySet<string> = new Set();
 const ENGINE_ROLES: ReadonlySet<string> = new Set(['damage', 'tricks', 'gambles', 'chains']);
 
 const recordSeenEnemy = (seenEnemies: readonly string[] | undefined, name?: string | null): string[] => {
@@ -149,7 +147,7 @@ export const rollSynergyWeapons = (
   if (count <= 0) return [];
   const excluded = opts?.excludeIds;
   const unheld = SPIRE_WEAPON_POOL.filter(
-    id => !run.weapons.includes(id) && !SPIRE_EXCLUDED_WEAPONS.has(id) && !excluded?.has(id)
+    id => !run.weapons.includes(id) && !excluded?.has(id)
   );
   const upgradeable = run.weapons.filter(
     id => (run.weaponLevels[id] ?? 1) < MAX_WEAPON_LEVEL && !excluded?.has(id)
@@ -479,7 +477,6 @@ const buildShopState = (
     if (
       lockBudget <= 0 ||
       lw.sold ||
-      SPIRE_EXCLUDED_WEAPONS.has(lw.weaponId) ||
       keptWeapons.some(w => w.weaponId === lw.weaponId)
     ) {
       continue;

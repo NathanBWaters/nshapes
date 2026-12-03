@@ -6,19 +6,16 @@
  * reads these tables; screens render them.
  */
 
-import type { WeaponBuilds, WeaponStatDef } from './data/weaponStats';
-import type { SynergyCounters } from './data/synergyIds';
 import type { AttributeName, BoardConnection, CharacterName, Card, CardReward, Color, Shape, Weapon, PlayerStats } from '@/types';
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
+import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { IconName } from '@/components/Icon';
 import type {
   EchoPriorityMode,
   Effect,
   FightCounterKey,
   FightScalingKey,
-  Modifiers,
   RefillBiasSpec,
-  Rule,
   RuleSource,
   SynergyAttrId,
   SynergyFilterGroupId,
@@ -26,6 +23,7 @@ import type {
   WeaponTriggerKind,
 } from './rules/types';
 import type { GrowthState } from './data/weaponGrowth';
+import type { SynergyCounters } from './data/synergyIds';
 
 export type {
   EchoPriorityMode,
@@ -37,9 +35,34 @@ export type {
   SynergyFilterGroupId,
 };
 
-// ---------------------------------------------------------------------------
+export type StatUnit = '%' | 's' | 'count' | 'dmg' | '×';
+
+/** Explicit 5-element tuple of weapon values at Levels 1, 2, 3, 4, and 5. */
+export type LevelBreakpoints = readonly [number, number, number, number, number];
+
+/** How far one Armory weapon has grown: its level and its tuning tier per number. */
+export interface WeaponBuild {
+  level: number;
+  tuning: Readonly<Record<string, number>>;
+}
+
+export type WeaponBuilds = Readonly<Record<string, WeaponBuild>>;
+
+/** One number of a weapon (a stat for plain weapons, a rule parameter for rule weapons). */
+export interface WeaponStatDef {
+  label: string;
+  unit: StatUnit;
+  base: number;
+  perLevel: number;
+  /** Explicit integer/stepped Lv 1–5 breakpoints (overrides `base + perLevel * (lvl - 1)`) */
+  byLevel?: LevelBreakpoints;
+  /** True when the stat resolves strictly to whole integer units */
+  whole?: boolean;
+  /** false: levels raise it but the Workshop can't tune it */
+  tunable?: boolean;
+}
+
 // 30-Node Synergy Graph (20 Core Mechanics + 10 Granular Card Traits)
-// ---------------------------------------------------------------------------
 
 /** Legacy hook role tag retained for backwards compatibility with existing UI/tests. */
 export type SynergyRole = 'producer' | 'consumer' | 'amplifier';
@@ -93,9 +116,7 @@ export interface WeaponSynergyProfile {
   amplifies?: readonly SynergyAttrId[];
 }
 
-// ---------------------------------------------------------------------------
 // Per-Weapon Timed Evolutions (60 Armory weapons × 3 evolutions = 180 total)
-// ---------------------------------------------------------------------------
 
 /**
  * Deterministic micro-objective conditions evaluated purely on RunState + Set context.
@@ -235,6 +256,8 @@ export interface WeaponEvolutionDef {
   source: RuleSource;
   /** Optional one-shot opening effects fired on ignition (replayed by Encore Mask) */
   openingEffects?: readonly Effect[];
+  /** Optional `d.evoCounters` keys zeroed each time this evolution ignites */
+  resetCounters?: readonly FightCounterKey[];
 }
 
 export type WeaponEvolutionPhase = 'charging' | 'active' | 'cooldown';
@@ -342,9 +365,7 @@ export interface FightMetrics {
   ownTriggers: Record<string, number>;
 }
 
-// ---------------------------------------------------------------------------
 // Mechanics (the "tutorial is the game" backbone)
-// ---------------------------------------------------------------------------
 
 /**
  * Feature mechanics stay ON once introduced (they accumulate along the map).
@@ -417,7 +438,7 @@ export interface QuizQuestion {
 
 export type MechanicDemo =
   | { type: 'set'; attributes: AttributeName[]; valid: boolean; cards: DemoCard[]; caption: string }
-  | { type: 'icons'; items: Array<{ icon: IconName; label: string; color?: string }> };
+  | { type: 'icons'; items: { icon: IconName; label: string; color?: string }[] };
 
 export interface DemoCard {
   shape: Card['shape'];
@@ -428,9 +449,7 @@ export interface DemoCard {
   modifiers?: Partial<Pick<Card, 'isDud' | 'isFaceDown' | 'health' | 'hasCountdown' | 'countdownTimer' | 'hasBomb' | 'bombTimer' | 'onFire' | 'bonusMoney' | 'bonusPoints' | 'holo' | 'marked'>>;
 }
 
-// ---------------------------------------------------------------------------
 // Levels
-// ---------------------------------------------------------------------------
 
 export type BiomeId = 'meadow' | 'woods' | 'canyon' | 'peaks' | 'summit';
 
@@ -446,7 +465,7 @@ export interface BiomeDef {
     path: string;
     accent: string;
     ink: string;
-    /** [UI-05] Atmospheric sky-to-horizon & ridge gradient tones */
+    /** Atmospheric sky-to-horizon & ridge gradient tones */
     skyTop?: string;
     skyHorizon?: string;
     hillFar?: string;
@@ -685,9 +704,7 @@ export type UnlockReveal =
   | { kind: 'weapon_slot'; slotNumber: 4 | 5; levelId: string; star: number }
   | { kind: 'feature'; feature: UnlockableFeature; star: number }
   /** A secret side path opened on the map (`star` = the stars on its parent that opened it) */
-  | { kind: 'path'; levelId: string; star: number }
-  /** Starfall Summit roguelike mode unlocked upon clearing SUMMIT_UNLOCK_LEVEL_ID */
-  | { kind: 'summit'; star: number };
+  | { kind: 'path'; levelId: string; star: number };
 
 /** Canonical alias for `UnlockReveal` (backwards-compatible with progress.ts callers). */
 export type Unlock = UnlockReveal;
@@ -759,12 +776,11 @@ export interface LevelDef {
   recommended?: CharacterName[];
 }
 
-// ---------------------------------------------------------------------------
 // Fighters (characters) and permanent upgrades
-// ---------------------------------------------------------------------------
 
 export interface FighterDef {
   name: CharacterName;
+  shortName: string;
   icon: IconName;
   /** Mechanic this fighter introduces when unlocked */
   signature: string; // mechanic id
@@ -854,9 +870,7 @@ export interface UpgradeDef {
   coinBonusPercent?: (tier: number) => number;
 }
 
-// ---------------------------------------------------------------------------
 // Cross-run Bounties (200 total: 192 weapon-linked + 8 general) & Save data
-// ---------------------------------------------------------------------------
 
 export interface BountyStats {
   totalSets: number;
@@ -993,9 +1007,9 @@ export interface AdventureSave {
   cauldronWager?: 0 | 1 | 2;
   /** Whether Friendly Tailwind relief is currently toggled on */
   tailwindActive?: boolean;
-  /** Lowest foe HP fraction (0..1) reached on each level — powers pre-1-8 "Closest Yet!" progress bar ([OB-13]) */
+  /** Lowest foe HP fraction (0..1) reached on each level — powers pre-1-8 "Closest Yet!" progress bar */
   bestFoeHpPct?: Record<string, number>;
-  /** True once the 5-5 Starfall Summit ending ceremony & crew reunion has played ([OB-20]) */
+  /** True once the 5-5 Starfall Summit ending ceremony & crew reunion has played */
   endingSeen?: boolean;
 }
 
@@ -1526,7 +1540,7 @@ export interface RunState {
   setsThisWave: number;
 
   overkillDamage: number;
-  /** Damped entropy pity-bag accumulator for low-proc (<= 35%) weapon channels ([GP-19]) */
+  /** Damped entropy pity-bag accumulator for low-proc (<= 35%) weapon channels */
   procAccum?: Readonly<Partial<Record<string, number>>>;
 
   // Escalating Purity
@@ -1588,7 +1602,7 @@ export interface RunState {
   /** Convenience flags mirrored from `relief` for telemetry & results */
   tailwindActive?: boolean;
   cauldronWager?: 0 | 1 | 2;
-  /** Dev/sandbox-only manual clock freeze toggled from FightDebugDrawer ([TP-11]) */
+  /** Dev/sandbox-only manual clock freeze toggled from FightDebugDrawer */
   devClockFrozen?: boolean;
   /** True when running inside a 2P Co-Op fight (enables Golden Cage & co-op reducer actions; undefined in solo) */
   isCoop?: boolean;
@@ -1704,3 +1718,76 @@ export interface CoopCombatSession {
   state: CoopCombatState;
   callbacks: CoopCombatCallbacks;
 }
+
+export type RunAction =
+  | {
+      type: 'MATCH';
+      cards: Card[];
+      rewards?: CardReward[];
+      effects?: WeaponEffectResult;
+      hinted?: boolean;
+      graceUsed?: boolean;
+      resolveWeapons?: boolean;
+    }
+  /** Consumes 1 Grace, spares heart, resets chains, cycles 3 cards, 0 base damage */
+  | { type: 'GRACE_SAVE'; cards: Card[] }
+  /** Tactical Sacrifice / Redraw: costs 1 heart, sweeps up to 3 cards, deals 18 shockwave */
+  | { type: 'SACRIFICE'; cardIds: string[] }
+  | { type: 'INVALID'; cards: Card[] }
+  | { type: 'REPLACE'; ids: string[] }
+  | { type: 'BURN'; card: Card }
+  | { type: 'TICK'; ms: number }
+  | { type: 'USE_HINT' }
+  /** Mimic Octopus free peek: flips a Veiled blind shell face-up cleanly (forfeiting its blind-match bonus). */
+  | { type: 'PEEK_SHELL'; cardId: string }
+  | { type: 'NEXT_WAVE' }
+  | { type: 'CLEAR_EVENTS'; upTo: number }
+  /** Dev/sandbox actions for FightDebugDrawer & TrainingLabBar; gated off in production non-sandbox fights */
+  | { type: 'DEV_SET_FOE_HP'; hp: number }
+  | { type: 'DEV_FREEZE_CLOCK'; frozen?: boolean }
+  | { type: 'DEV_TRIGGER_EVO'; weaponId?: string }
+  | { type: 'DEV_ADVANCE_EVO'; weaponId?: string; amount?: number }
+  | { type: 'DEV_TRIGGER_PARRY'; window?: 'windup' | 'perfect'; counter?: ParryRequirement; clear?: boolean }
+  | { type: 'DEV_TOGGLE_SURGE'; active?: boolean }
+  | {
+      type: 'DEV_SWAP_LOADOUT';
+      fighter?: CharacterName;
+      weaponId?: string;
+      weaponLevel?: number;
+      toggleWeaponId?: string;
+    }
+  | { type: 'DEV_SET_HEARTS'; hearts: number }
+  | { type: 'DEV_RESET_DUMMY' }
+  /** Deterministic 2P Co-Op reducer actions (inert in solo mode where `isCoop` is falsy). */
+  | {
+      type: 'COOP_SYNC_BOSS';
+      foeHp: number;
+      foeMaxHp?: number;
+      allyHit?: { amount: number; allyName?: string; isRainbow?: boolean };
+      parry?: {
+        phase: 'calm' | 'windup' | 'staggered';
+        msLeft?: number;
+        durationMs?: number;
+        crossParry?: { perfect: boolean; allyName?: string };
+      };
+    }
+  | {
+      type: 'COOP_SYNC_SYNERGY';
+      counters?: Partial<SynergyCounters>;
+      deltas?: Partial<SynergyCounters>;
+    }
+  | {
+      type: 'COOP_RECEIVE_GIFT';
+      gift: CoopCombatGiftKind;
+      fromName?: string;
+    }
+  | {
+      type: 'COOP_SET_CAGED';
+      caged: boolean;
+      reviveHearts?: number;
+      rescuedByName?: string;
+    }
+  | {
+      type: 'COOP_FORCE_DEFEAT';
+      reason?: 'hearts' | 'time_up' | 'both_caged' | 'retreat';
+    };

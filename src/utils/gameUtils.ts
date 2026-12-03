@@ -106,11 +106,6 @@ export const generateGameBoard = (
   return deck.slice(0, size);
 };
 
-// Format time in seconds
-export const formatTime = (seconds: number): string => {
-  return Math.floor(seconds).toString();
-};
-
 export interface NShapesValidationResult {
   isValid: boolean;
   invalidAttributes: string[];

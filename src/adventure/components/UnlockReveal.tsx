@@ -15,7 +15,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, withDelay, withSpring, Easing, cancelAnimation, runOnJS, ReduceMotion } from 'react-native-reanimated';
-import { MotionModal } from '@/components/ScreenTransition';
+import { MotionModal } from '@/components/MotionModal';
 import { EASE, exitMs, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
@@ -55,7 +55,7 @@ import { REVEAL_EXIT_MS } from './ResultsMotion';
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
-/** [UI-23] Dedicated keyboard controller mounted while UnlockReveal is active (React Compiler safe). */
+/** Dedicated keyboard controller mounted while UnlockReveal is active (React Compiler safe). */
 const UnlockRevealKeyHandler: React.FC<{
   enabled: boolean;
   onConfirm: () => void;
@@ -197,8 +197,6 @@ export interface UnlockRevealProps {
   onOpenFeature?: (feature: UnlockableFeature) => void;
   /** Go and look at a secret path on the map (offered on the last reveal only) */
   onShowPath?: (levelId: string) => void;
-  /** Jump straight into Starfall Summit when unlocked (offered on the last reveal only) */
-  onOpenSummit?: () => void;
   onDone: () => void;
 }
 
@@ -212,7 +210,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   onOpenArmory,
   onOpenFeature,
   onShowPath,
-  onOpenSummit,
   onDone,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
@@ -313,7 +310,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const slotUnlock = u.kind === 'weapon_slot' ? u : null;
   const feature = u.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
   const path = u.kind === 'path' ? getLevel(u.levelId) : null;
-  const isSummit = u.kind === 'summit';
   const last = i + 1 >= unlocks.length;
   const openFeature = feature?.open && last && onOpenFeature ? feature.open : null;
   const trial = fighter && !save.seenMechanics.includes(fighter.signature)
@@ -466,13 +462,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const evoAlreadyEquipped = Boolean(evo && evoWeapon && equippedEvolutionOf(save, evoWeapon.id) === evo.id);
   const sourceLabel = path
     ? 'Secret'
-    : isSummit
-      ? 'New mode'
-      : slotUnlock
-        ? `Boss milestone · ${slotUnlock.levelId}`
-        : u.star === 0
-          ? 'Bounty reward'
-          : `${'★'.repeat(u.star)} reward`;
+    : slotUnlock
+      ? `Boss milestone · ${slotUnlock.levelId}`
+      : u.star === 0
+        ? 'Bounty reward'
+        : `${'★'.repeat(u.star)} reward`;
 
   const handleEquipEvoAction = () => {
     if (!evo || !evoWeapon) return;
@@ -520,11 +514,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     if (path && last && onShowPath) {
       onDone();
       onShowPath(path.id);
-      return;
-    }
-    if (isSummit && last && onOpenSummit) {
-      onDone();
-      onOpenSummit();
       return;
     }
     advance();
@@ -654,11 +643,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         : `${companionVoice(save.selectedFighter).cheer} 5th weapon slot unlocked — unleash a full-belt engine!`
                       : evo && evoWeapon
                         ? `${companionVoice(save.selectedFighter).cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-                        : isSummit
-                          ? `${companionVoice(save.selectedFighter).cheer} Starfall Summit is open — climb where the star fell!`
-                          : u.kind === 'weapon' && u.firstWeapon
-                            ? `${companionVoice(save.selectedFighter).cheer} Our first weapon! I clipped it on. It fires by itself.`
-                            : `${companionVoice(save.selectedFighter).cheer} Look what we won!`
+                        : u.kind === 'weapon' && u.firstWeapon
+                          ? `${companionVoice(save.selectedFighter).cheer} Our first weapon! I clipped it on. It fires by itself.`
+                          : `${companionVoice(save.selectedFighter).cheer} Look what we won!`
                 }
                 style={{ alignSelf: 'stretch' }}
               />
@@ -818,17 +805,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                   <Text style={[st.rowBody, { color: '#FCD34D', fontWeight: '800' }]}>
                     Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!
                   </Text>
-                )}
-                {isSummit && (
-                  <>
-                    <Text style={[st.rowBody, { color: '#5EEAD4', fontWeight: '800' }]}>
-                      Starfall Summit Unlocked — climb where the star fell!
-                    </Text>
-                    <Text style={st.rowBody}>
-                      Draft Armory weapons, awaken all 192 Weapon Evolutions, parry bosses, and push into Endless across a 3-Act roguelike climb.
-                    </Text>
-                    <Text style={st.note}>Now unlocked on the Main Menu whenever you want a fresh run.</Text>
-                  </>
                 )}
               </View>
               </Rise>
@@ -990,27 +966,6 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           ) : (
             <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
               <Text style={st.ctaText}>Continue</Text>
-            </TouchableOpacity>
-          )
-        )}
-        {isSummit && (
-          last && onOpenSummit ? (
-            <>
-              <TouchableOpacity
-                testID="unlock-primary"
-                onPress={() => { sfx('confirm'); onDone(); onOpenSummit(); }}
-                style={st.cta}
-                activeOpacity={0.85}
-              >
-                <Text style={st.ctaText}>Climb Starfall Summit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Stay on results</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
-              <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
             </TouchableOpacity>
           )
         )}

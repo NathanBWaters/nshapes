@@ -19,7 +19,6 @@ import { SPIRE_FIGHT_FEATURES, spireEncounterToLevel, spireRunOverrides, spireRu
 import {
   createSpireRun,
   MAX_SUMMIT_WEAPONS,
-  SPIRE_EXCLUDED_WEAPONS,
   spireWeaponSellValue,
   standaloneWeaponShopPrice,
 } from '@/spire/engine/runState';
@@ -32,7 +31,7 @@ const RUNS = REPORT ? FIGHTERS.length * 6 : FIGHTERS.length * 4;
 
 describe('Starfall Summit — invariants, economy & dead-item gates', () => {
   it('ensures every Summit-eligible Armory weapon is valid and impacts Act 1 combat', () => {
-    const eligible = SPIRE_WEAPON_POOL.filter(id => !SPIRE_EXCLUDED_WEAPONS.has(id));
+    const eligible = SPIRE_WEAPON_POOL;
     expect(getArmoryWeapon('scholars-tome')).toBeUndefined();
     expect(getArmoryWeapon('wisdom-chain')).toBeUndefined();
 

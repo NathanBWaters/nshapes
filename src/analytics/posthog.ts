@@ -15,7 +15,9 @@
  *    `@/utils/appLifecycle` to respect battery and single-gateway guardrails.
  */
 import { Platform } from 'react-native';
+import { fnv1a32 } from '@/utils/prng';
 import { storage } from '@/utils/storage';
+import { safeStorageRemove } from '@/utils/storageHelpers';
 import { subscribeAppActive } from '@/utils/appLifecycle';
 import { version as APP_VERSION } from '../../package.json';
 import { CURRENT_BALANCE_ERA_ID } from './balanceEras';
@@ -187,15 +189,7 @@ const writeKey = (key: string, val: string) => {
   }
 };
 
-const removeKey = (key: string) => {
-  try {
-    const maybeStorage = storage as { remove?: (k: string) => void; set: (k: string, v: string) => void };
-    if (typeof maybeStorage.remove === 'function') maybeStorage.remove(key);
-    else maybeStorage.set(key, '');
-  } catch {
-    /* ignore */
-  }
-};
+const removeKey = (key: string) => safeStorageRemove(storage, key, true);
 
 /** RFC 4122 v4 UUID; prefers CSPRNG so global `Math.random` overrides in tests are never perturbed. */
 const uuid = (): string => {
@@ -209,14 +203,8 @@ const uuid = (): string => {
   });
 };
 
-const fnv1aHex = (input: string): string => {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).toUpperCase().padStart(8, '0');
-};
+const fnv1aHex = (input: string): string =>
+  fnv1a32(input).toString(16).toUpperCase().padStart(8, '0');
 
 /** Anonymous install UUID (stored persistently, no personal information). */
 export const installId = (): string => {

@@ -14,7 +14,7 @@ import {
 } from '../data/charms';
 import type { CharmDef, CharmRarity, OwnedCharm, PrismRun } from '../types';
 import {
-  PRISM_COLORS,
+  PRISM_THEME,
   playPrismSfx,
   roleBadgeLabel,
   roleColor,
@@ -289,7 +289,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
     return (
       <View style={styles.compactEmptyContainer}>
         <View style={styles.headerLeft}>
-          <Icon name="lorc/belt-buckles" size={13} color={PRISM_COLORS.gold} noShadow />
+          <Icon name="lorc/belt-buckles" size={13} color={PRISM_THEME.gold} noShadow />
           <Text style={styles.headerTitle}>CHARMS</Text>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>0/{run.maxCharms}</Text>
@@ -306,7 +306,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
       {(!compact || activeSynergies.length > 0) && (
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
-            <Icon name="lorc/belt-buckles" size={14} color={PRISM_COLORS.gold} noShadow />
+            <Icon name="lorc/belt-buckles" size={14} color={PRISM_THEME.gold} noShadow />
             <Text style={styles.headerTitle}>CHARMS</Text>
             <View style={styles.countPill}>
               <Text style={styles.countPillText}>
@@ -338,7 +338,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
                       isOpen && styles.synergyPillActive,
                     ]}
                   >
-                    <Icon name={syn.icon} size={12} color={PRISM_COLORS.gold} noShadow />
+                    <Icon name={syn.icon} size={12} color={PRISM_THEME.gold} noShadow />
                     <Text style={styles.synergyPillText} numberOfLines={1}>
                       {syn.name}
                     </Text>
@@ -354,7 +354,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
       {inspectedSynergyDetail && (
         <View style={styles.synergyDetailBox}>
           <View style={styles.synergyDetailHeader}>
-            <Icon name={inspectedSynergyDetail.icon} size={15} color={PRISM_COLORS.gold} noShadow />
+            <Icon name={inspectedSynergyDetail.icon} size={15} color={PRISM_THEME.gold} noShadow />
             <Text style={styles.synergyDetailTitle} numberOfLines={1}>
               Synergy Active: {inspectedSynergyDetail.name}
             </Text>
@@ -377,7 +377,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
       >
         {compact && activeSynergies.length === 0 && (
           <View style={styles.compactInlineBadge}>
-            <Icon name="lorc/belt-buckles" size={12} color={PRISM_COLORS.gold} noShadow />
+            <Icon name="lorc/belt-buckles" size={12} color={PRISM_THEME.gold} noShadow />
             <Text style={styles.compactInlineCount}>
               {run.charms.length}/{run.maxCharms}
             </Text>
@@ -480,7 +480,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
                     key={syn.id}
                     style={[styles.synergyHintRow, isPairActive && styles.synergyHintRowActive]}
                   >
-                    <Icon name={syn.icon} size={13} color={isPairActive ? PRISM_COLORS.gold : PRISM_COLORS.textMuted} noShadow />
+                    <Icon name={syn.icon} size={13} color={isPairActive ? PRISM_THEME.gold : PRISM_THEME.textMuted} noShadow />
                     <Text style={styles.synergyHintText}>
                       <Text style={styles.synergyHintBold}>
                         {isPairActive ? `✓ ${syn.name}` : `Synergy (${syn.name})`}
@@ -554,10 +554,10 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 6,
@@ -569,10 +569,10 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   compactEmptyContainer: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 9,
     paddingVertical: 5,
     minHeight: 30,
@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
   compactEmptyHint: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   beltScrollCompact: {
     alignItems: 'center',
@@ -595,9 +595,9 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: 7,
     borderRadius: 8,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -605,16 +605,16 @@ const styles = StyleSheet.create({
   compactInlineCount: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   slotCardCompactRow: {
     height: 44,
     minWidth: 126,
     maxWidth: 164,
     borderRadius: 9,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 6,
     paddingVertical: 4,
     flexDirection: 'row',
@@ -633,7 +633,7 @@ const styles = StyleSheet.create({
   compactStatusText: {
     fontSize: 10,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     flexShrink: 1,
   },
   compactEclipsedText: {
@@ -657,26 +657,26 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     letterSpacing: 1.2,
   },
   countPill: {
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
   },
   countPillText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   orderHint: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   synergyRow: {
     flexDirection: 'row',
@@ -701,14 +701,14 @@ const styles = StyleSheet.create({
   synergyPillText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.brassLight,
+    color: PRISM_THEME.brassLight,
     flexShrink: 1,
   },
   synergyDetailBox: {
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     padding: 8,
     gap: 4,
   },
@@ -721,11 +721,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   synergyDetailDesc: {
     fontSize: 12,
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     lineHeight: 16,
   },
   beltScroll: {
@@ -736,9 +736,9 @@ const styles = StyleSheet.create({
   },
   slotCard: {
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 6,
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -754,17 +754,17 @@ const styles = StyleSheet.create({
     padding: 5,
   },
   slotCardTriggered: {
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     borderWidth: 2,
     backgroundColor: '#25473A',
-    shadowColor: PRISM_COLORS.gold,
+    shadowColor: PRISM_THEME.gold,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.5,
     shadowRadius: 8,
     elevation: 5,
   },
   slotCardSelected: {
-    borderColor: PRISM_COLORS.brassLight,
+    borderColor: PRISM_THEME.brassLight,
     borderWidth: 2,
     backgroundColor: '#214A3D',
   },
@@ -782,7 +782,7 @@ const styles = StyleSheet.create({
   slotIndexText: {
     fontSize: 10,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   rolePill: {
     paddingHorizontal: 5,
@@ -817,7 +817,7 @@ const styles = StyleSheet.create({
   charmName: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     textAlign: 'center',
     width: '100%',
     lineHeight: 13,
@@ -826,17 +826,17 @@ const styles = StyleSheet.create({
   charmNameCompact: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   statusText: {
     fontSize: 10,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     textAlign: 'center',
     width: '100%',
   },
   statusTextTriggered: {
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   statusTextDisabled: {
     color: '#A5B4FC',
@@ -887,10 +887,10 @@ const styles = StyleSheet.create({
     color: 'rgba(159, 184, 174, 0.45)',
   },
   inspector: {
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     padding: 10,
     gap: 8,
   },
@@ -903,9 +903,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 4,
@@ -923,7 +923,7 @@ const styles = StyleSheet.create({
   inspectorName: {
     fontSize: 14,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
   rarityPill: {
@@ -939,7 +939,7 @@ const styles = StyleSheet.create({
   },
   inspectorDesc: {
     fontSize: 12,
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     lineHeight: 17,
   },
   inspectorStatusRow: {
@@ -949,7 +949,7 @@ const styles = StyleSheet.create({
   inspectorStatus: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   inspectorCloseBtn: {
     minWidth: 32,
@@ -960,7 +960,7 @@ const styles = StyleSheet.create({
   closeX: {
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   synergyHintList: {
     gap: 4,
@@ -977,17 +977,17 @@ const styles = StyleSheet.create({
   synergyHintRowActive: {
     backgroundColor: 'rgba(242, 201, 76, 0.14)',
     borderWidth: 1,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
   },
   synergyHintText: {
     flex: 1,
     fontSize: 11,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     lineHeight: 16,
   },
   synergyHintBold: {
     fontWeight: '800',
-    color: PRISM_COLORS.brassLight,
+    color: PRISM_THEME.brassLight,
   },
   inspectorActions: {
     flexDirection: 'row',
@@ -1007,9 +1007,9 @@ const styles = StyleSheet.create({
   reorderBtn: {
     flex: 1,
     minWidth: 88,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
   },
   sellBtn: {
     flex: 1,
@@ -1024,7 +1024,7 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   sellBtnText: {
     fontSize: 12,

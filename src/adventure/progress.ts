@@ -50,7 +50,7 @@ import {
   getWeaponEvolution,
   isWeaponEvolutionId,
 } from './data/weaponEvolutions';
-import { CAMPAIGN_FEATURES, FEATURES, SUMMIT_UNLOCK_LEVEL_ID, isSummitUnlocked } from './data/features';
+import { CAMPAIGN_FEATURES, FEATURES } from './data/features';
 import { starRewards, unlockablesOf } from './data/rewards';
 import {
   applyTailwindStarCap,
@@ -65,14 +65,12 @@ import {
 import {
   SLOT_4_UNLOCK_LEVEL,
   SLOT_5_UNLOCK_LEVEL,
-  bossUnlockedCharmSlots,
   charmSlotsOf,
   fightCharms,
 } from './loadout';
 import { tuningSpent, weaponLevel } from './weaponLevels';
 
 export type { Unlock, UnlockReveal };
-export { SUMMIT_UNLOCK_LEVEL_ID, isSummitUnlocked };
 export { getBounty, getWeaponBounties, isBountyUnlocked, isBountyWeaponOwned };
 
 /** Starter evolution granted on World 1 Boss (1-10 ★1). */
@@ -623,7 +621,7 @@ export interface ResultApplication {
   hiddenPurseBurst?: number;
   /** Previous lowest foe HP fraction (0..1) on this level before this attempt (null if first attempt) */
   prevBestFoeHpPct?: number | null;
-  /** True on a defeat when this attempt brought the foe closer to KO than ever before ([OB-13]) */
+  /** True on a defeat when this attempt brought the foe closer to KO than ever before */
   isClosestYet?: boolean;
 }
 
@@ -650,7 +648,7 @@ export const setCauldronWager = (save: AdventureSave, tier: CauldronWagerTier): 
 };
 
 /**
- * [GP-18] Retreat coin retention: quitting a fight after >=5 Sets retains 50% of
+ * Retreat coin retention: quitting a fight after >=5 Sets retains 50% of
  * earned fight coins so mid-fight retreats never feel completely wasted.
  */
 export const applyRetreatResult = (
@@ -846,7 +844,7 @@ export const applyLevelResult = (
     nextHiddenPurse += hiddenPurseDeposited;
   }
 
-  // Track closest foe-HP-remaining personal best per level for pre-1-8 "Closest Yet!" feedback ([OB-13])
+  // Track closest foe-HP-remaining personal best per level for pre-1-8 "Closest Yet!" feedback
   const prevBestFoeHpPct = save.bestFoeHpPct?.[level.id] ?? null;
   let nextBestFoeHpPct = save.bestFoeHpPct ?? {};
   let isClosestYet = false;
@@ -1296,13 +1294,13 @@ export const COACH_KEYS = {
   weaponGrowth: 'weapon_growth_first',
   /** The first time a boss expands the weapon belt (4th / 5th slot) */
   weaponSlotUnlock: 'weapon_slot_unlock_first',
-  /** First-ever Timing Parry wind-up callout ([OB-10]) */
+  /** First-ever Timing Parry wind-up callout */
   parryFirstWindup: 'parry_first_windup',
-  /** First-ever golden Perfect Parry window callout ([OB-10]) */
+  /** First-ever golden Perfect Parry window callout */
   parryFirstPerfect: 'parry_first_perfect',
-  /** First-ever specific Counter-Parry wind-up callout ([OB-10]) */
+  /** First-ever specific Counter-Parry wind-up callout */
   counterParryFirst: 'counter_parry_first',
-  /** First two Shading Surge 5s onboarding nudges ([OB-11]) */
+  /** First two Shading Surge 5s onboarding nudges */
   surgeGuided1: 'surge_guided_1',
   surgeGuided2: 'surge_guided_2',
 } as const;
@@ -1313,7 +1311,7 @@ export const markMechanicSeen = (save: AdventureSave, key: string): AdventureSav
 export const markCoachMarkSeen = (save: AdventureSave, key: string): AdventureSave =>
   save.seenCoachMarks.includes(key) ? save : { ...save, seenCoachMarks: [...save.seenCoachMarks, key] };
 
-/** Record that the 5-5 campaign ending ceremony has been watched or skipped ([OB-20]). */
+/** Record that the 5-5 campaign ending ceremony has been watched or skipped. */
 export const markEndingSeen = (save: AdventureSave): AdventureSave =>
   save.endingSeen ? save : { ...save, endingSeen: true };
 

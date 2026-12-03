@@ -399,7 +399,7 @@ export interface EnemySpriteRigProps {
   lightweight?: boolean;
   /** Keep sprite pose static when in-game Effects switch is off */
   quiet?: boolean;
-  /** Solid `#121212` silhouette audit mode (`[UI-07]`) */
+  /** Solid `#121212` silhouette audit mode */
   silhouette?: boolean;
 }
 

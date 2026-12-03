@@ -1,6 +1,6 @@
 /**
- * HUD pieces of a fight: the chiaroscuro flash for MEGA hits ([FX-17]), the
- * evolution countdown rings, and the non-blocking evolution banner ([FX-14]).
+ * HUD pieces of a fight: the chiaroscuro flash for MEGA hits, the
+ * evolution countdown rings, and the non-blocking evolution banner.
  * The numbers and everything that moves are the effects stage's (src/adventure/fx).
  */
 import React, { useEffect, useRef } from 'react';
@@ -9,7 +9,6 @@ import Animated, {
   cancelAnimation,
   useSharedValue,
   useAnimatedStyle,
-  useReducedMotion,
   withRepeat,
   withSequence,
   withTiming,
@@ -19,132 +18,31 @@ import { Svg, Circle } from 'react-native-svg';
 import Icon, { IconName } from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { band } from '@/audio';
-import { ScreenFlashStorage, useScreenFlashEnabled } from '@/utils/fxSettingsStorage';
 import { ACCESSIBLE, EASE, MS, STAYS, exitMs } from '@/utils/motion';
+import {
+  ChiaroscuroFlash,
+  CHIAROSCURO_FLASH_MS,
+  chiaroscuroDistanceScale,
+  type ChiaroscuroFlashProps,
+} from '../fx/ChiaroscuroFlash';
 import { fxMs } from '../fx/clock';
 import { DARK, INK, TONE } from './ui';
 
 export { HIT_TIERS, hitTier } from '../fx/script';
 export type { HitTier } from '../fx/types';
-
-/** Sakurai Ep. #221 2-frame chiaroscuro contrast flash timings (112 ms total, [FX-17]). */
-export const CHIAROSCURO_FLASH_MS = {
-  darkMs: 16,
-  brightMs: 16,
-  decayMs: 80,
-  totalMs: 112,
-} as const;
-
-/** Dial intensity down slightly on compact close-view screens (<420 px) per Ep. #221. */
-export const chiaroscuroDistanceScale = (stageW?: number): number =>
-  stageW != null && Number.isFinite(stageW) && stageW > 0 && stageW < 420 ? 0.78 : 1.0;
-
-export interface ChiaroscuroFlashProps {
-  /** Changing to a value > 0 fires the 112 ms dark-then-bright contrast flash. */
-  trigger: number;
-  /** Optional delay before the flash starts (ms, scaled by `fxMs`). */
-  delayMs?: number;
-  /** Whether fight effects are enabled (default true). */
-  enabled?: boolean;
-  /** Stage width in px for close-screen intensity scaling. */
-  stageW?: number;
-  /** Accent rim color for frame 2 (defaults to golden-cream `#FFE84D`). */
-  accentColor?: string;
-  testID?: string;
-}
-
-/**
- * 2-frame chiaroscuro perimeter flash ([FX-17]):
- *   Frame 1 (`0–16 ms`):  deep `#161412` dark contrast vignette frame (`opacity: 0.52 × scale`)
- *   Frame 2 (`16–32 ms`): crisp `#FFE84D` + `#FFFDF5` rim highlight (`opacity: 0.36 × scale`, transparent center)
- *   Decay (`32–112 ms`):  clean `80 ms` `EASE.exitSoft` fade back to 0.
- *
- * Strictly gated on `ScreenFlashStorage.get() && enabled && !useReducedMotion()`,
- * leaving center cards fully legible with zero pure-white washout.
- */
-export const ChiaroscuroFlash: React.FC<ChiaroscuroFlashProps> = ({
-  trigger,
-  delayMs = 0,
-  enabled = true,
-  stageW,
-  accentColor = '#FFE84D',
-  testID = 'chiaroscuro-flash',
-}) => {
-  const reducedMotion = useReducedMotion();
-  const flashPref = useScreenFlashEnabled();
-  const darkOp = useSharedValue(0);
-  const brightOp = useSharedValue(0);
-
-  const allowed = flashPref && ScreenFlashStorage.get() && enabled && !reducedMotion;
-
-  useEffect(() => {
-    if (!allowed) {
-      cancelAnimation(darkOp);
-      cancelAnimation(brightOp);
-      darkOp.value = 0;
-      brightOp.value = 0;
-      return;
-    }
-    if (trigger <= 0) return;
-
-    const scale = chiaroscuroDistanceScale(stageW);
-    const startDelay = fxMs(delayMs);
-    const darkMs = fxMs(CHIAROSCURO_FLASH_MS.darkMs);
-    const brightMs = fxMs(CHIAROSCURO_FLASH_MS.brightMs);
-    const decayMs = fxMs(CHIAROSCURO_FLASH_MS.decayMs);
-
-    cancelAnimation(darkOp);
-    cancelAnimation(brightOp);
-    darkOp.value = 0;
-    brightOp.value = 0;
-
-    darkOp.value = withDelay(
-      startDelay,
-      withSequence(
-        withTiming(0.52 * scale, { duration: darkMs, easing: EASE.enter }),
-        withTiming(0, { duration: brightMs, easing: EASE.exitSoft })
-      )
-    );
-
-    brightOp.value = withDelay(
-      startDelay + darkMs,
-      withSequence(
-        withTiming(0.36 * scale, { duration: brightMs, easing: EASE.enter }),
-        withTiming(0, { duration: decayMs, easing: EASE.exitSoft })
-      )
-    );
-
-    return () => {
-      cancelAnimation(darkOp);
-      cancelAnimation(brightOp);
-    };
-  }, [trigger, delayMs, allowed, stageW, darkOp, brightOp]);
-
-  const darkStyle = useAnimatedStyle(() => ({ opacity: darkOp.value }));
-  const brightStyle = useAnimatedStyle(() => ({ opacity: brightOp.value }));
-
-  if (!allowed) return null;
-
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, st.flashRoot]} testID={testID}>
-      <Animated.View pointerEvents="none" testID={`${testID}-dark`} style={[StyleSheet.absoluteFill, st.flashDarkFrame, darkStyle]} />
-      <Animated.View
-        pointerEvents="none"
-        testID={`${testID}-bright`}
-        style={[StyleSheet.absoluteFill, st.flashBrightFrame, { borderColor: accentColor }, brightStyle]}
-      >
-        <View pointerEvents="none" style={st.flashInnerRim} />
-      </Animated.View>
-    </View>
-  );
+export {
+  ChiaroscuroFlash,
+  CHIAROSCURO_FLASH_MS,
+  chiaroscuroDistanceScale,
+  type ChiaroscuroFlashProps,
 };
 
 /**
- * MEGA-hit contrast flash: backward-compatible wrapper backed by the 112 ms
- * `ScreenFlashStorage`-gated `ChiaroscuroFlash` ([FX-17]).
+ * MEGA-hit contrast flash backed by `ScreenFlashStorage`-gated `ChiaroscuroFlash`.
  */
 export const MegaFlash: React.FC<{ trigger: number; enabled?: boolean; stageW?: number }> = ({
   trigger,
@@ -152,7 +50,7 @@ export const MegaFlash: React.FC<{ trigger: number; enabled?: boolean; stageW?: 
   stageW,
 }) => <ChiaroscuroFlash trigger={trigger} enabled={enabled} stageW={stageW} testID="mega-flash" />;
 
-/** Non-blocking EvolutionBanner timings ([FX-14]: exit strictly faster than enter). */
+/** Non-blocking EvolutionBanner timings (: exit strictly faster than enter). */
 export const EVOLUTION_BANNER_TIMING = {
   enterMs: MS.quick,
   holdMs: 2000,
@@ -221,7 +119,7 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
     const exitDuration = fxMs(EVOLUTION_BANNER_TIMING.exitMs);
 
     o.value = 0;
-    // [FX-14]: Zero horizontal slide; exit (120 ms) is faster than enter (180 ms) and STAYS preserves hold under Reduced Motion
+    // Zero horizontal slide; exit (120 ms) is faster than enter (180 ms) and STAYS preserves hold under Reduced Motion
     o.value = withSequence(
       STAYS.reduceMotion,
       withTiming<number>(1, { duration: enterDuration, easing: EASE.enter, ...STAYS }),

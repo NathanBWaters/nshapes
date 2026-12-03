@@ -1,5 +1,5 @@
 /**
- * [OB-13] + [OB-17] In-Place Defeat Overlay for `<250ms` Instant Retry.
+ * In-Place Defeat Overlay for `<250ms` Instant Retry.
  *
  * Mounts directly over the paused board (zero ScreenTransition unmount!) so
  * tapping `RETRY` (or pressing `Enter`/`Space`/`R` on Web) puts fresh live
@@ -96,7 +96,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
     onRetry();
   }, [onRetry]);
 
-  // [UI-23] Unified web keyboard shortcuts (`Enter`/`Space` confirm, `R` instant retry, `Esc` back to map)
+  // Unified web keyboard shortcuts (`Enter`/`Space` confirm, `R` instant retry, `Esc` back to map)
   useKeyboardNav({
     enabled: true,
     priority: KEY_PRIORITY.OVERLAY,
@@ -184,7 +184,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             )}
           </View>
 
-          {/* Pre-1-8 visible progress so early defeats feel forward-moving ([OB-13]) */}
+          {/* Pre-1-8 visible progress so early defeats feel forward-moving */}
           {showPreCoinsProgress && (
             <View testID="defeat-closest-bar" style={st.progressBox}>
               <View style={st.progressHead}>
@@ -209,7 +209,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             </View>
           )}
 
-          {/* Context-aware diagnostic tip & 1-tap fix ([OB-17]) */}
+          {/* Context-aware diagnostic tip & 1-tap fix */}
           {diagnostic && (
             <View style={st.tipBlock}>
               <CompanionBubble
@@ -246,7 +246,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             </View>
           )}
 
-          {/* Optional Friendly Tailwind relief after 2 consecutive losses ([GP-18]) */}
+          {/* Optional Friendly Tailwind relief after 2 consecutive losses */}
           {offerTailwind && onToggleTailwind && (
             <TouchableOpacity
               testID="defeat-tailwind-toggle"

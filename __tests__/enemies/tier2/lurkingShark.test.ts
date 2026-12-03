@@ -19,7 +19,6 @@ import {
   createFaceDownCard,
   createRevealedFaceDownCard,
   createTestBoard,
-  createVariedBoard,
   resetCardIdCounter,
 } from '../../testUtils';
 import type { Card } from '@/types';

@@ -1,6 +1,6 @@
 /**
  * Starfall Summit — Summit Rating, GSP-Style Percentile Framing &
- * Spoiler-Free Share Card helpers (`[TP-19]`).
+ * Spoiler-Free Share Card helpers.
  */
 import {
   buildSummitShareUrl,

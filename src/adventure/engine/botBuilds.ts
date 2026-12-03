@@ -44,7 +44,8 @@ import {
   isCauldronAvailable,
   resolveRunReliefOptions,
 } from '../data/relief';
-import { CALIBRATED_HUMAN_CLEAN, HUMAN_5S_MEDIAN, type BotProfile } from './bot';
+import { CALIBRATED_HUMAN_CLEAN, HUMAN_5S_MEDIAN, type BotProfile } from './botProfiles';
+import { PARTNER_WEAPON_IDS } from '../balance/targets';
 import { createRng, type Rng } from './rng';
 
 // ─── Stars & Campaign Progression ───────────────────────────────────────────
@@ -175,7 +176,7 @@ export const buyTree = (
 /** Chance a player builds around a synergistic anchor weapon in mixed mode. */
 export const SYNERGY_CHARM_CHANCE = 0.65;
 
-const PARTNER_IDS = new Set(['understudy', 'encore-mask']);
+const PARTNER_IDS = PARTNER_WEAPON_IDS;
 
 /** Never leave Understudy in slot 0 (where it copies nothing): put it right after a strong non-partner weapon. */
 export const fixUnderstudyOrder = (charms: readonly string[]): string[] => {
@@ -380,7 +381,7 @@ export const spendCoinBudget = (
  * Legacy helper — now strictly gated on `save.workshopUnlocked` so pre-1-9 levels NEVER receive
  * Workshop upgrades before the Workshop unlocks!
  */
-export const maxedWorkshop = (save: AdventureSave): AdventureSave['upgrades'] => {
+const maxedWorkshop = (save: AdventureSave): AdventureSave['upgrades'] => {
   if (!save.workshopUnlocked) return { ...save.upgrades };
   return {
     ...save.upgrades,
@@ -391,7 +392,7 @@ export const maxedWorkshop = (save: AdventureSave): AdventureSave['upgrades'] =>
 /**
  * Legacy helper — strictly gated on `save.workshopUnlocked`.
  */
-export const maxedTuning = (
+const maxedTuning = (
   save: AdventureSave,
   ids: readonly string[]
 ): AdventureSave['weaponTuning'] => {
@@ -962,16 +963,4 @@ export const fighterSpread = (
   });
 };
 
-// ─── Backwards-Compatible Plan Aliases (Now Realistic & Coin-Legal!) ────────
 
-/**
- * Backwards-compatible alias for `typicalMaxBeltPlan` (retires the old 0-star / 0-weapon `bare`
- * anchor; always uses max unlocked weapon slots and realistic earned-coin progression).
- */
-export const barePlan = (level: LevelDef): BuildPlan => typicalMaxBeltPlan(level);
-
-/**
- * Backwards-compatible alias for `investedMaxBeltPlan` (retires fantasy `INV-God`; strictly
- * coin-legal Workshop + capped tuning and legal `ACTIVE_TREE_CAP` skill trees).
- */
-export const investedPlan = (level: LevelDef): BuildPlan => investedMaxBeltPlan(level);

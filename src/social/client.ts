@@ -43,12 +43,6 @@ export function buildReplayShareUrl(replayId: string, serverBaseUrl?: string | n
   return `${base}/r/${encodeURIComponent(clean)}`;
 }
 
-/** Build a direct in-app replay deep link (`?replay=<replayId>`). */
-export function buildDirectReplayAppUrl(replayId: string, appBaseUrl: string = DEFAULT_SHARE_BASE_URL): string {
-  const clean = normalizeReplayId(replayId) ?? replayId.trim().toUpperCase();
-  return `${appBaseUrl.replace(/\/+$/, '')}/?replay=${encodeURIComponent(clean)}`;
-}
-
 /** Build a 1-tap Mutual Friend Invite URL (`?friend=<CODE>`). */
 export function buildFriendInviteUrl(friendCode: string, appBaseUrl: string = DEFAULT_SHARE_BASE_URL): string {
   const clean = normalizeFriendCode(friendCode) ?? friendCode.trim().toUpperCase();

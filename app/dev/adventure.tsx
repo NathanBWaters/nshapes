@@ -10,6 +10,7 @@ import { LEVELS } from '@/adventure/data/levels';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { createMaxedSave, createNewSave, createSaveBefore } from '@/adventure/progress';
 import type { AdventureSave } from '@/adventure/types';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 
 /**
  * Dev Adventure Page (/dev/adventure)
@@ -71,7 +72,8 @@ export default function DevAdventure() {
   if (initialSave && (params.weapons !== undefined || params.fighter)) {
     const next: AdventureSave = { ...initialSave };
     if (params.fighter) {
-      const match = FIGHTERS.find(f => f.name === params.fighter);
+      const normalized = normalizeFighterName(params.fighter.trim());
+      const match = FIGHTERS.find(f => f.name.toLowerCase() === normalized.toLowerCase());
       if (match) {
         next.selectedFighter = match.name as CharacterName;
         if (!next.unlockedFighters.includes(match.name)) {

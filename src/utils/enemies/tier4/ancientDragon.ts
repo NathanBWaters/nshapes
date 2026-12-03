@@ -1,5 +1,5 @@
 /**
- * [GP-16] Ancient Dragon - Tier 4 Boss
+ * Ancient Dragon - Tier 4 Boss
  *
  * Focused iconic dragon kit (removed passive ScoreDecayEffect & AttributeChangeEffect noise):
  *   - 2 armored Dragon Scale triple-cards

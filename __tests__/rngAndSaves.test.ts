@@ -51,10 +51,9 @@ import {
   mergeDiscoveredEvolutions,
   writeAdventureSave,
 } from '@/adventure/save';
+import { decodeBase64Url, encodeBase64Url } from '@/utils/codec';
 import {
-  decodeBase64Url,
   decodeFullSaveBackup,
-  encodeBase64Url,
   encodeFullSaveBackup,
   exportFullSaveBackup,
   importFullSaveBackup,

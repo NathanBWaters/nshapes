@@ -18,16 +18,9 @@ import {
   WAVE1_ENEMY_SPRITE_SLUGS,
 } from '@/components/enemies/enemySpriteRegistry';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
-import {
-  FIGHTER_ATLAS_COLS,
-  FIGHTER_ATLAS_MAX_INDEX,
-  FIGHTER_ATLAS_ROWS,
-  FIGHTER_IDLE_FRAME_COUNT,
-  FIGHTER_SPRITE_ATLASES,
-} from '@/components/fighters/FighterSpriteRig';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import RewardReveal from '@/components/RewardReveal';
-import { PRISM_COLORS } from '@/prism/components/prismTheme';
+import { PRISM_THEME } from '@/prism/components/prismTheme';
 import { COLORS } from '@/utils/colors';
 import {
   BODY_FONT,
@@ -72,17 +65,7 @@ function walkJson(node: JsonNode | JsonNode[] | string | null | undefined, visit
 }
 
 describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', () => {
-  describe('[UI-01] Tactile Tabletop Storybook North Star & style_guide.md', () => {
-    it('replaces the unedited LLM prompt with the single Tactile Tabletop Storybook north star', () => {
-      const guide = fs.readFileSync(path.join(ROOT, 'style_guide.md'), 'utf8');
-      expect(guide).toContain('Tactile Tabletop Storybook');
-      expect(guide).toContain('Circle');
-      expect(guide).toContain('Triangle');
-      expect(guide).toContain('Bolt');
-      expect(guide).toContain('#E2ECF7');
-      expect(guide).not.toContain('Would you like me to create specific variations');
-    });
-
+  describe('[UI-01] Tactile Tabletop Storybook Tokens', () => {
     it('exposes harmonized Storybook color tokens without breaking existing COLORS', () => {
       expect(COLORS.ivoryCard).toBe('#FFFDF7');
       expect(COLORS.walnutFrame).toBe('#322E2B');
@@ -124,7 +107,6 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       'src/adventure/components/BattleHistory.tsx',
       'src/adventure/components/FightReplay.tsx',
       'src/components/RewardReveal.tsx',
-      'src/components/ui/ChallengeCard.tsx',
       'src/prism/components/PrismTutorial.tsx',
       'src/spire/components/SpireHeader.tsx',
       'src/spire/components/SpireEvent.tsx',
@@ -199,31 +181,14 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       expect(campSrc).toContain('COLORS.walnutFrame');
       expect(bountySrc).not.toContain('#231D18');
       expect(bountySrc).toContain('COLORS.walnutFrame');
-      expect(PRISM_COLORS.cardWhite).toBe('#FFFDF7');
-      expect(PRISM_COLORS.cardBorder).toBe('#383838');
-      expect(PRISM_COLORS.gold).toBe(COLORS.actionYellow);
+      expect(PRISM_THEME.cardWhite).toBe('#FFFDF7');
+      expect(PRISM_THEME.cardBorder).toBe('#383838');
+      expect(PRISM_THEME.gold).toBe(COLORS.actionYellow);
     });
   });
 
   describe('[UI-05] + [UI-06] + [UI-07] 14 Fighter 3/4 Silhouettes, Overhead Lighting & Boss Shadows', () => {
-    it('renders all 14 fighters via the 2-tone vector SkeletalRigRenderer while preserving legacy-6 atlas assets', () => {
-      expect(FIGHTER_ATLAS_COLS).toBe(8);
-      expect(FIGHTER_ATLAS_ROWS).toBe(8);
-      expect(FIGHTER_IDLE_FRAME_COUNT).toBe(32);
-      expect(FIGHTER_ATLAS_MAX_INDEX).toBe(63);
-
-      const LEGACY_ATLAS_FIGHTERS = new Set([
-        'Orange Tabby',
-        'Sly Fox',
-        'Panda',
-        'Emperor Penguin',
-        'Corgi',
-        'Axolotl',
-      ]);
-      for (const name of LEGACY_ATLAS_FIGHTERS) {
-        expect(FIGHTER_SPRITE_ATLASES[name as keyof typeof FIGHTER_SPRITE_ATLASES]).toBeDefined();
-      }
-
+    it('renders all 14 fighters via the 2-tone vector SkeletalRigRenderer', () => {
       const rigSignatures = new Set<string>();
 
       for (const char of CHARACTERS) {
@@ -255,9 +220,6 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       // Every one of the 14 fighters renders a unique vector silhouette & geometry tree
       expect(CHARACTERS).toHaveLength(14);
       expect(rigSignatures.size).toBe(CHARACTERS.length);
-      for (const slug of ['orange-tabby', 'sly-fox', 'badger', 'corgi', 'emperor-penguin', 'pelican']) {
-        expect(fs.existsSync(path.join(ROOT, 'assets', 'fighters', `${slug}.webp`))).toBe(true);
-      }
     });
 
     it('flattens all 14 fighters to solid #121212 silhouette mode cleanly', () => {

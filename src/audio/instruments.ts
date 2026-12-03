@@ -8,11 +8,9 @@
  */
 import { chip, type Bus, type Patch, type SfxTier, type Space } from './chip';
 import { getActiveAudioConfig, type DrumConfig } from './config';
+import type { DrumId, InstrumentId } from './types';
 
-export type InstrumentId =
-  | 'chip' | 'chipSoft' | 'bell' | 'glock' | 'celesta' | 'musicbox' | 'kalimba' | 'marimba' | 'vibes' | 'steel'
-  | 'pluck' | 'harp' | 'pizz' | 'banjo' | 'clav' | 'brass' | 'brassStab' | 'horn' | 'strings' | 'choir' | 'organ'
-  | 'glass' | 'flute' | 'whistle' | 'accordion' | 'saw' | 'theremin' | 'sub' | 'toy';
+export type { DrumId, InstrumentId };
 
 export const INSTRUMENTS: Record<InstrumentId, Patch> = {
   // The Game Boy voices the tune was born on
@@ -36,7 +34,7 @@ export const INSTRUMENTS: Record<InstrumentId, Patch> = {
   banjo: { osc: 'pulse', duty: 0.25, lp: { hz: 3, track: true, env: 4, decay: 0.07 }, a: 0.001, d: 0.3, s: 0, r: 0.05, vol: 0.17, space: 'room' },
   clav: { osc: 'pulse', duty: 0.125, lp: { hz: 4, track: true, env: 3, decay: 0.05, q: 2 }, a: 0.001, d: 0.15, s: 0, r: 0.03, vol: 0.18 },
 
-  // The orchestra: brass, fast hit-stab brass ([AU-09]), strings, voices
+  // The orchestra: brass, fast hit-stab brass, strings, voices
   brass: { osc: 'sawtooth', detune: 9, lp: { hz: 2.5, track: true, env: 2.2, decay: 0.18 }, a: 0.03, d: 0.2, s: 0.75, r: 0.09, vol: 0.14, space: 'room' },
   brassStab: { osc: 'sawtooth', detune: 7, lp: { hz: 3.2, track: true, env: 2.8, decay: 0.09 }, a: 0.005, d: 0.14, s: 0.55, r: 0.06, vol: 0.16, space: 'sfxRoom' },
   horn: { osc: 'triangle', partials: [[2, 0.35], [3, 0.12]], lp: { hz: 1500 }, a: 0.05, d: 0.2, s: 0.8, r: 0.12, vol: 0.2, space: 'hall' },
@@ -87,11 +85,6 @@ export const note = (inst: InstrumentId, freq: number, at: number, dur: number, 
 
 // ─── Drum kit ───────────────────────────────────────────────────────────────
 
-export type DrumId =
-  | 'kick' | 'snare' | 'hat' | 'openHat' | 'clap' | 'shaker' | 'tamb' | 'cowbell' | 'woodblock' | 'woodblockLo'
-  | 'rim' | 'sleigh' | 'tick' | 'crash' | 'ride' | 'timpani' | 'taiko' | 'tom' | 'crackle' | 'thud' | 'chain' | 'anvil'
-  | 'impactCrack' | 'impactPunch';
-
 export const DRUM_IDS: readonly DrumId[] = [
   'kick', 'snare', 'hat', 'openHat', 'clap', 'shaker', 'tamb', 'cowbell', 'woodblock', 'woodblockLo',
   'rim', 'sleigh', 'tick', 'crash', 'ride', 'timpani', 'taiko', 'tom', 'crackle', 'thud', 'chain', 'anvil',
@@ -101,11 +94,11 @@ export const DRUM_IDS: readonly DrumId[] = [
 type Hit = (at: number, vol: number, bus: Bus, pan?: number, soft?: boolean, tier?: SfxTier, space?: Space) => void;
 
 const SINE: Patch = { osc: 'sine', a: 0.001, d: 0.2, s: 0, r: 0.02, vol: 1 };
-/** Warm low-end body with 2nd & 3rd harmonics so phone speakers hear kicks/drops via missing-fundamental ([AU-15]). */
+/** Warm low-end body with 2nd & 3rd harmonics so phone speakers hear kicks/drops via missing-fundamental. */
 const WARM_BASS: Patch = { osc: 'sine', partials: [[2, 0.32], [3, 0.14]], lp: { hz: 520 }, a: 0.001, d: 0.2, s: 0, r: 0.02, vol: 1 };
-/** Dry sub-2ms transient slap for Sakurai Ep. #165 hitstop onset ([AU-08]). */
+/** Dry sub-2ms transient slap for Sakurai Ep. #165 hitstop onset. */
 const CRACK_SLAP: Patch = { osc: 'triangle', a: 0.0005, d: 0.022, s: 0, r: 0.005, vol: 0.9, space: 'dry' };
-/** Dry tight punch body (42-58 ms) with 2nd harmonic for phone clarity inside hitstop ([AU-08]). */
+/** Dry tight punch body (42-58 ms) with 2nd harmonic for phone clarity inside hitstop. */
 const PUNCH_BODY: Patch = { osc: 'triangle', partials: [[2, 0.35]], lp: { hz: 920 }, a: 0.001, d: 0.05, s: 0, r: 0.008, vol: 0.95, space: 'dry' };
 
 const resolveDrumSpace = (dc: DrumConfig, explicitSpace: Space | undefined, fallbackSpace?: Space): Space | undefined => {
@@ -154,7 +147,7 @@ const playFmSine = (
   );
 };
 
-/** Dry <2 ms transient crack + tight 30-58 ms hitstop punch helper ([AU-08]). */
+/** Dry <2 ms transient crack + tight 30-58 ms hitstop punch helper. */
 export const impactPunch = (
   at: number,
   vol = 1,

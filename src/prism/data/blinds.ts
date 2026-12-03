@@ -12,9 +12,7 @@ import type {
   VoucherId,
 } from '../types';
 
-// =============================================================================
 // ANTE SCORE CURVE (ANTES 1-8 + ENDLESS 9+)
-// =============================================================================
 
 /**
  * Small Blind base target for Antes 1-8.
@@ -76,9 +74,7 @@ export const BLIND_REWARD_GOLD: Record<'small' | 'big' | 'boss', number> = {
   boss: 5,
 };
 
-// =============================================================================
 // 10 DISTINCT RULE-TWISTING BOSS BLINDS
-// =============================================================================
 
 export const BOSS_BLINDS: readonly BossBlindDef[] = [
   {
@@ -180,9 +176,7 @@ export const BOSS_BLIND_BY_ID: Record<BossBlindId, BossBlindDef> = Object.fromEn
   BOSS_BLINDS.map(b => [b.id, b])
 ) as Record<BossBlindId, BossBlindDef>;
 
-// =============================================================================
 // 8 SKIP-BLIND REWARD TAGS
-// =============================================================================
 
 export const SKIP_TAGS: readonly SkipTagDef[] = [
   {
@@ -247,9 +241,7 @@ export const SKIP_TAG_BY_ID: Record<SkipTagId, SkipTagDef> = Object.fromEntries(
   SKIP_TAGS.map(t => [t.id, t])
 ) as Record<SkipTagId, SkipTagDef>;
 
-// =============================================================================
 // 6 ANTE VOUCHERS
-// =============================================================================
 
 export const VOUCHERS: readonly VoucherDef[] = [
   {
@@ -306,9 +298,7 @@ export const VOUCHER_BY_ID: Record<VoucherId, VoucherDef> = Object.fromEntries(
   VOUCHERS.map(v => [v.id, v])
 ) as Record<VoucherId, VoucherDef>;
 
-// =============================================================================
 // 5 STARTER DECKS WITH UNLOCK MILESTONES
-// =============================================================================
 
 export const STARTER_DECKS: readonly StarterDeckDef[] = [
   {
@@ -405,9 +395,7 @@ export const computeUnlockedDecks = (meta: PrismMeta): StarterDeckId[] => {
 export const isDeckUnlocked = (deckId: StarterDeckId, meta: PrismMeta): boolean =>
   computeUnlockedDecks(meta).includes(deckId);
 
-// =============================================================================
 // 7 ROTATING DAILY MUTATORS
-// =============================================================================
 
 export const DAILY_MUTATORS: readonly DailyMutatorDef[] = [
   {

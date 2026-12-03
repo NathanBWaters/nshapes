@@ -1,7 +1,6 @@
 import React, { memo, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, Shape, Color, BoardConnection } from '@/types';
-import type { EnemyInstance, RoundStats } from '@/types/enemy';
+import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, BoardConnection } from '@/types';
 import Card from './Card';
 import CardMotion, { CARD_MOTION, CardLeaving } from './CardMotion';
 import RewardReveal from './RewardReveal';
@@ -17,15 +16,6 @@ import { useAutoPlayer } from '@/hooks/useAutoPlayer';
 import { STAGGER } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
 import { playSelect, playSound } from '@/utils/sounds';
-import {
-  InactivityBar,
-  ScoreDecayIndicator,
-  TimerSpeedBadge,
-  WeaponCounterBadge,
-  EnemyPortrait,
-  DefeatProgress,
-} from './enemy-ui';
-import type { EnemyReactionEvent } from '@/utils/enemyAnimations';
 
 /** How long a matched card's reward stays on screen before the card is replaced. */
 const REWARD_REVEAL_MS = 1500;
@@ -33,21 +23,16 @@ const REWARD_REVEAL_MS = 1500;
 export const BOARD_SLEEPY_IDLE_MS = 25000;
 
 const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shading'];
-const EMPTY_SHAPES_SET = new Set<Shape>();
-const EMPTY_COLORS_SET = new Set<Color>();
-const EMPTY_COLOR_COUNTS = new Map<Color, number>();
-const EMPTY_WEAPONS_TRIGGERED = new Set<string>();
-const EMPTY_MATCH_TIMES: number[] = [];
 
 interface GameBoardProps {
   cards: CardType[];
   /** `info.hinted`: one of the picked cards was being pointed out (a hint, an auto-hint or a glow) */
   onMatch: (cards: CardType[], rewards: CardReward[], weaponEffects?: WeaponEffectResult, info?: { hinted: boolean }) => void;
-  /** Defensive Grace Save ([GP-04]): skips offensive resolveMatch rolls and hands the 3 cards to the parent */
+  /** Defensive Grace Save: skips offensive resolveMatch rolls and hands the 3 cards to the parent */
   onGraceSave?: (cards: CardType[]) => void;
   /** Bandit Raccoon Forgery Stamp: allows 1-trait near-misses to route to `onGraceSave` even when `graces === 0` */
   canForgeNearMiss?: boolean;
-  /** Allow selecting clogged cards (dud, locked, face-down) to target them for Sacrifice ([GP-05]) */
+  /** Allow selecting clogged cards (dud, locked, face-down) to target them for Sacrifice */
   allowSelectClogged?: boolean;
   onMatchStart?: () => void; // Called immediately when a valid match is detected (before animations)
   onInvalidSelection: (cards: CardType[]) => void;
@@ -64,18 +49,9 @@ interface GameBoardProps {
   triggerClearHint?: number;
   onCardBurn?: (card: CardType) => void; // Called when a card finishes burning (individual card lifecycle)
   isPaused?: boolean; // When true, pauses card burn timers and idle tracking (e.g., when menu is open)
-  lastMatchTime?: number; // Deprecated optional prop kept for caller compatibility
   autoPlayer?: boolean; // When true, automatically finds and selects valid SETs (for testing/review)
-  enemy?: EnemyInstance | null; // Active enemy for current round
-  roundStats?: React.MutableRefObject<RoundStats>; // Mutable ref to round stats (from useRoundStats)
-  // Time gain trigger cap system
-  timeGainContext?: {
-    triggersThisRound: number;
-    effectiveCap: number;
-  };
-  onTimeGainTriggered?: () => void; // Called when time gain triggers (for tracking)
+  disableManualHint?: boolean;
   connections?: BoardConnection[]; // Active connections between board positions
-  hideEnemyOverlay?: boolean; // Adventure mode renders its own foe HUD
   /** Cards the parent wants lit as gameplay hints (counts as `hinted: true` when matched) */
   glowingCardIds?: string[];
   /** Engine-owned manual hint card IDs (controlled mode: GameBoard highlights these exact cards and delegates `USE_HINT` to parent) */
@@ -102,9 +78,9 @@ interface GameBoardProps {
   rng?: () => number;
   /** Optional Adventure damped-entropy pity-bag accumulator for low-proc (<= 35%) weapon channels */
   procAccum?: ProcAccumulatorState;
-  /** [UI-23] Keyboard card-slot hotkey: toggles the card at `index` each time `seq` changes */
+  /** Keyboard card-slot hotkey: toggles the card at `index` each time `seq` changes */
   triggerCardSlot?: { index: number; seq: number } | null;
-  /** [UI-23] Keyboard Clear Selection (Backspace): deselects every picked card when it increments */
+  /** Keyboard Clear Selection (Backspace): deselects every picked card when it increments */
   triggerClearSelection?: number;
   /** Disable drowsy/sleepy board-idle timeout (e.g. Practice Arena or 1-1 onboarding) */
   disableSleepyIdle?: boolean;
@@ -136,12 +112,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   onCardBurn,
   isPaused = false,
   autoPlayer = false,
-  enemy,
-  roundStats,
-  timeGainContext,
-  onTimeGainTriggered,
+  disableManualHint = false,
   connections = [],
-  hideEnemyOverlay = false,
   glowingCardIds,
   manualHintCardIds,
   tutorialGlowCardIds,
@@ -173,14 +145,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const effectiveManualHintIds = isControlledHint ? manualHintCardIds : hintCards;
   const effectiveManualHintIdsRef = useRef<string[]>(effectiveManualHintIds);
   effectiveManualHintIdsRef.current = effectiveManualHintIds;
-
-  // Get enemy UI modifiers early for hint disable checks
-  const enemyUIModifiers = useMemo(() => {
-    return enemy?.getUIModifiers() ?? {};
-  }, [enemy]);
-
-  const [enemyReaction, setEnemyReaction] = useState<EnemyReactionEvent | null>(null);
-  const enemyReactionSeq = useRef(0);
 
   // Idle detection for the fighter's sleepy state
   const [isSleepyIdle, setIsSleepyIdle] = useState(false);
@@ -255,7 +219,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
     }, CARD_MOTION.missHoldMs);
   }, []);
 
-  // [FX-22] Track the 3rd (forgiven) card on a Grace save so CardMotion renders the emerald clover badge
+  // Track the 3rd (forgiven) card on a Grace save so CardMotion renders the emerald clover badge
   const [graceCardId, setGraceCardId] = useState<string | null>(null);
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const markGraceSaved = useCallback((cardId: string) => {
@@ -267,7 +231,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
     }, CARD_MOTION.graceHoldMs);
   }, []);
 
-  // [FX-21] Pending 80 ms Set-confirmation timer handle so a rapid 4th tap flushes cleanly instead of colliding
+  // Pending 80 ms Set-confirmation timer handle so a rapid 4th tap flushes cleanly instead of colliding
   const pendingConfirmRef = useRef<{ timer: ReturnType<typeof setTimeout>; cards: CardType[] } | null>(null);
   const invalidDeselectTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const rewardTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -392,16 +356,16 @@ const GameBoard: React.FC<GameBoardProps> = ({
     onCardBurnRef.current?.(card);
 
     // Clear this card's reward after 1.5s (independent of other cards)
-    setTimeout(() => {
+    const burnRewardTimer = setTimeout(() => {
       setRevealingRewards(prev => prev.filter(r => r.matchId !== burnMatchId));
     }, REWARD_REVEAL_MS);
+    rewardTimersRef.current.push(burnRewardTimer);
   }, []);
 
   // Find a hint (a valid set on the board)
   // Excludes dud cards and face-down cards from hint calculation
   const findHint = useCallback(() => {
-    // Check if manual hints are disabled by enemy (e.g., Creeping Shadow)
-    if (enemyUIModifiers.disableManualHint === true) return;
+    if (disableManualHint) return;
 
     // Block clicking Hint while a hint is already highlighted on the board (closes off-board Hint-spam exploit)
     if (effectiveManualHintIdsRef.current.length > 0) return;
@@ -428,7 +392,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
     effectiveManualHintIdsRef.current = ids;
     setHintCards(ids);
     onUseHint?.();
-  }, [cards, matchedCardIds, onUseHint, enemyUIModifiers.disableManualHint, activeAttributes, isControlledHint, allowLockedCurseMatch]);
+  }, [cards, matchedCardIds, onUseHint, disableManualHint, activeAttributes, isControlledHint, allowLockedCurseMatch]);
 
   const clearHint = useCallback(() => {
     hintCardsRef.current = [];
@@ -450,7 +414,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   }, [triggerClearHint]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
-   * [FX-21] Commits a pending 3-card selection synchronously (used both by the
+   * Commits a pending 3-card selection synchronously (used both by the
    * `CARD_MOTION.confirmMs` timer AND immediately when a fast 4th tap arrives
    * inside the 80 ms confirmation window). Returns the set of card IDs consumed
    * by the match/grace so a 4th tap never selects a card destroyed by collateral.
@@ -466,7 +430,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     if (validation.isValid || graceUsed) {
       if (graceUsed && trio[2]) {
-        // [FX-22] Pop emerald clover shimmer directly on the forgiven 3rd card
+        // Pop emerald clover shimmer directly on the forgiven 3rd card
         markGraceSaved(trio[2].id);
       }
       if (graceUsed && onGraceSave) {
@@ -481,7 +445,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       }
       onMatchStart?.();
       // No board flash: the Set's cards themselves are the answer (thrown in Adventure, revealed elsewhere)
-      // [AU-21]: In Adventure/Summit (`quietRewards`), impact haptics fire on `onLand(beat)` instead of 80ms early
+      // In Adventure/Summit (`quietRewards`), impact haptics fire on `onLand(beat)` instead of 80ms early
       if (!quietRewards || graceUsed) {
         triggerHaptic(graceUsed ? 'warning' : 'success');
       }
@@ -495,16 +459,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
         weapons,
         activeAttributes,
         connections,
-        timeGainContext,
         graceUsed,
         rng: nextRand,
         procAccum,
         skipEchoRoll,
       });
 
-      if (weaponEffects.timeGainTriggered) onTimeGainTriggered?.();
-
-      // [FX-16]: Explosions and combat screen shake are rendered by FxStage and AdventureRun on beat land.
       // A grace save is announced by its own sound, so the weapon sounds stay quiet
       if (!graceUsed) {
         if (weaponEffects.explosiveCards.length > 0) playSound('explosion');
@@ -518,11 +478,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
       setMatchedCardIds(prev => [...prev, ...removedIds]);
       setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
       setRevealingRewards(prev => [...prev, ...rewards.map(r => ({ ...r, matchId }))]);
-
-      const weaponsFired =
-        weaponEffects.explosiveCards.length > 0 || weaponEffects.laserCount > 0 || weaponEffects.ricochetCards.length > 0;
-      enemyReactionSeq.current += 1;
-      setEnemyReaction({ type: weaponsFired ? 'crit_pain' : 'pain', id: enemyReactionSeq.current });
 
       // Tell the parent straight away, so the score counts even if the timer runs out mid-animation.
       // Strictly cosmetic `tutorialGlowCardIds` are deliberately excluded so onboarding never marks `hinted: true`.
@@ -548,8 +503,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
     triggerHaptic('error');
     playSound('matchInvalid');
 
-    enemyReactionSeq.current += 1;
-    setEnemyReaction({ type: 'taunt', id: enemyReactionSeq.current });
     onInvalidSelection(trio);
 
     const deselectTimer = setTimeout(() => {
@@ -571,7 +524,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     markBoardInteraction();
 
-    // [FX-21] Fast tap while a 3-card Set is awaiting its 80 ms confirmMs peak:
+    // Fast tap while a 3-card Set is awaiting its 80 ms confirmMs peak:
     if (pendingConfirmRef.current) {
       const pending = pendingConfirmRef.current;
       clearTimeout(pending.timer);
@@ -595,7 +548,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       return;
     }
 
-    // If card is already selected, deselect it (finger-down haptic already fired in Card.onPressIn [FX-20])
+    // If card is already selected, deselect it (finger-down haptic already fired in Card.onPressIn )
     if (selectedCards.some(c => c.id === card.id)) {
       setSelectedCards(selectedCards.filter(c => c.id !== card.id));
       playSelect(0);
@@ -636,14 +589,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
     handleCardClickRef.current(card);
   }, []);
 
-  // [UI-23] Keyboard card-slot hotkeys run through the exact same tap path (all guards included)
+  // Keyboard card-slot hotkeys run through the exact same tap path (all guards included)
   useEffect(() => {
     if (!triggerCardSlot) return;
     const card = cards[triggerCardSlot.index];
     if (card) handleCardClickRef.current(card);
   }, [triggerCardSlot]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // [UI-23] Backspace clears the current pick (and cancels a not-yet-confirmed 3-card Set)
+  // Backspace clears the current pick (and cancels a not-yet-confirmed 3-card Set)
   useEffect(() => {
     if (!triggerClearSelection) return;
     if (pendingConfirmRef.current) {
@@ -664,96 +617,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
     onSelectCard: stableHandleCardClick,
   });
 
-  // Get current round stats for defeat progress display
-  const currentRoundStats: RoundStats = roundStats?.current ?? {
-    totalMatches: 0,
-    currentStreak: 0,
-    maxStreak: 0,
-    invalidMatches: 0,
-    matchTimes: EMPTY_MATCH_TIMES,
-    timeRemaining: 0,
-    cardsRemaining: cards.length,
-    tripleCardsCleared: 0,
-    faceDownCardsMatched: 0,
-    bombsDefused: 0,
-    countdownCardsMatched: 0,
-    shapesMatched: EMPTY_SHAPES_SET,
-    colorsMatched: EMPTY_COLORS_SET,
-    colorMatchCounts: EMPTY_COLOR_COUNTS,
-    allDifferentMatches: 0,
-    allSameColorMatches: 0,
-    squiggleMatches: 0,
-    gracesUsed: 0,
-    hintsUsed: 0,
-    hintsRemaining: playerStats.hints ?? 0,
-    gracesRemaining: playerStats.graces ?? 0,
-    damageReceived: 0,
-    weaponEffectsTriggered: EMPTY_WEAPONS_TRIGGERED,
-    currentScore: 0,
-    targetScore: 0,
-    timeGainTriggersThisRound: 0,
-    timeGainTriggerCapBonus: 0,
-    consecutiveInvalidMatches: 0,
-    prismaticPerfectionTriggered: false,
-    tabulaRasaTriggered: false,
-  };
-
   return (
     <View testID="game-board" nativeID="gameboard-container" style={styles.container}>
-
-      {/* Enemy UI Overlay - Shows enemy info and status effects */}
-      {enemy && enemy.name !== 'Dummy' && !hideEnemyOverlay && (
-        <View style={styles.enemyOverlay} pointerEvents="box-none">
-          {/* Top row: Enemy portrait and defeat progress */}
-          <View style={styles.enemyTopRow}>
-            {(() => {
-              const stretchDefeated =
-                currentRoundStats && typeof enemy.checkDefeatCondition === 'function'
-                  ? enemy.checkDefeatCondition(currentRoundStats)
-                  : false;
-              const matchWear = Math.min(3, Math.floor((currentRoundStats?.totalMatches ?? 0) / 2));
-              return (
-                <EnemyPortrait
-                  enemy={enemy}
-                  hp={stretchDefeated ? 0 : Math.max(1, 4 - matchWear)}
-                  maxHp={4}
-                  mood={enemy.tier >= 4 ? 'enraged' : 'menacing'}
-                  reaction={enemyReaction}
-                />
-              );
-            })()}
-            <DefeatProgress enemy={enemy} stats={currentRoundStats} />
-          </View>
-
-          {/* Status effects row: Inactivity bar, score decay, timer speed, weapon counters */}
-          <View style={styles.enemyStatusRow}>
-            {enemyUIModifiers.showInactivityBar && (
-              <InactivityBar
-                current={enemyUIModifiers.showInactivityBar.current}
-                max={enemyUIModifiers.showInactivityBar.max}
-                penalty={enemyUIModifiers.showInactivityBar.penalty}
-              />
-            )}
-
-            {enemyUIModifiers.showScoreDecay && (
-              <ScoreDecayIndicator rate={enemyUIModifiers.showScoreDecay.rate} />
-            )}
-
-            {enemyUIModifiers.timerSpeedMultiplier && enemyUIModifiers.timerSpeedMultiplier !== 1 && (
-              <TimerSpeedBadge multiplier={enemyUIModifiers.timerSpeedMultiplier} />
-            )}
-
-            {enemyUIModifiers.weaponCounters?.map((counter, index) => (
-              <WeaponCounterBadge
-                key={`${counter.type}-${index}`}
-                type={counter.type}
-                reduction={counter.reduction}
-              />
-            ))}
-          </View>
-        </View>
-      )}
-
       <View nativeID="gameboard-grid" style={styles.board}>
         {rows.map((row, rowIndex) => {
           // Calculate how many empty slots we need to fill out the row

@@ -1,7 +1,7 @@
 /**
- * Damped Entropy / Pity-Bag Accumulator PRNG for weapon procs ([GP-19]).
+ * Damped Entropy / Pity-Bag Accumulator PRNG for weapon procs.
  *
- * Replaces pure independent Bernoulli rolls (`rng() * 100 < pct`, which allow
+ * Replaces pure independent Bernoulli rolls (`rng * 100 < pct`, which allow
  * frustrating 10–15 Set dry streaks at 14–18%) with a bounded-variance entropy
  * accumulator:
  *   - Each Set adds `effectivePct + uniform(-pct * jitter, +pct * jitter)` to
@@ -22,7 +22,7 @@ import type { WeaponTriggerKind } from '../rules/types';
 /** Default symmetric jitter half-width (±25% of effectivePct). */
 export const ENTROPY_JITTER_FRACTION = 0.25;
 
-/** Maximum per-channel proc percentage routed through the damped-entropy pity bag ([GP-19]). */
+/** Maximum per-channel proc percentage routed through the damped-entropy pity bag. */
 export const ENTROPY_MAX_PCT = 35;
 
 /** Board-proc weapon channels routed through the damped-entropy pity bag. */

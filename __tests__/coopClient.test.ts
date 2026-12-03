@@ -1,23 +1,24 @@
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { getPerfSnapshot, resetPerfViolations } from '@/utils/perfWatchdog';
 import {
-  COOP_CODE_ALPHABET,
-  COOP_MAX_SINGLE_HIT_DAMAGE,
   CoopClient,
-  buildCoopWsUrl,
   checkCoopServerHealth,
   createCoopRoom,
+  type CoopWebSocketLike,
+} from '@/coop/client';
+import { buildCoopWsUrl, resolveCoopServerConfig } from '@/coop/config';
+import {
+  COOP_CODE_ALPHABET,
+  COOP_MAX_SINGLE_HIT_DAMAGE,
   createEmptySynergyCounters,
   generateRoomCode,
   isStrictRoomCode,
   normalizeRoomCode,
   parseClientMessage,
   parseServerMessage,
-  resolveCoopServerConfig,
   type CoopRoomSnapshot,
   type CoopServerMessage,
-  type CoopWebSocketLike,
-} from '@/coop';
+} from '@/coop/protocol';
 
 class MockWebSocket implements CoopWebSocketLike {
   static instances: MockWebSocket[] = [];

@@ -8,15 +8,12 @@
 import { normalizeRoomCode, type CoopFighterName } from './protocol';
 
 export const DEFAULT_PROD_COOP_SERVER = 'https://nshapes-coop-room.nshapes-coop-room.workers.dev';
-export const DEFAULT_LOCAL_COOP_SERVER = 'http://127.0.0.1:8787';
 
 export type CoopServerConfigSource =
   | 'explicit'
   | 'query'
   | 'env'
-  | 'default'
-  | 'local-dev'
-  | 'unconfigured';
+  | 'default';
 
 export interface CoopServerConfig {
   /** Base HTTP(S) origin with no trailing slash (used for `POST /room` & `GET /health`). */

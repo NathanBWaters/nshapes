@@ -1,5 +1,5 @@
 /**
- * [GP-17] Telegraphed Heavy Slam Inactivity Effect.
+ * Telegraphed Heavy Slam Inactivity Effect.
  *
  * Replaces unfair `instantDeath` inactivity timers with a tense, survivable
  * telegraphed Heavy Slam (`-2 ♥` by default) preceded by a 5-second warning pulse

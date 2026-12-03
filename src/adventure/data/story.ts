@@ -82,13 +82,13 @@ export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'March Hare',
 ] as const;
 
-/** Raider story callbacks acknowledging the cold-open abduction & stolen Golden Keys ([OB-19]). */
+/** Raider story callbacks acknowledging the cold-open abduction & stolen Golden Keys. */
 export const STORY_RAIDER_TAUNTS: Readonly<Record<string, string>> = {
   '1-10': 'Still hunting our Golden Keys? Nothing cracks this shell.',
   '2-4': 'Hey, those keys were ours—no free peeks in my woods!',
 };
 
-/** Boss-defeat narrative callbacks as you climb toward the shattered star at Starfall Summit ([OB-19]). */
+/** Boss-defeat narrative callbacks as you climb toward the shattered star at Starfall Summit. */
 export const STORY_BOSS_CALLBACKS: Readonly<Record<string, string>> = {
   '1-10': 'Iron Shell cracked! The raiders’ Golden Keys trail deeper into Whispering Woods.',
   '2-10': 'Venom’s web is torn! Warm Stars glow ahead in Ember Canyon.',
@@ -97,7 +97,7 @@ export const STORY_BOSS_CALLBACKS: Readonly<Record<string, string>> = {
   '5-5': 'The Hydra falls and the shattered star shines whole over the valley again!',
 };
 
-/** Three-beat campaign finale after clearing 5-5 The Hydra ([OB-20]). */
+/** Three-beat campaign finale after clearing 5-5 The Hydra. */
 export type EndingScene = 'star_restored' | 'reunion' | 'credits';
 
 export interface EndingBeat {

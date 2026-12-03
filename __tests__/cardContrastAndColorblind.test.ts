@@ -12,7 +12,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import Card, { CARD_HAZARD_ICON_SIZE, CardBoardProvider, MAX_VISIBLE_STATE_CHIPS } from '@/components/Card';
-import OptionsMenu from '@/components/OptionsMenu';
+import { SettingsSheet } from '@/components/SettingsSheet';
 import { GearChips, gearModifiers, wantedLabel } from '@/adventure/components/GearChips';
 import HudInspector from '@/adventure/components/HudInspector';
 import { parryCounterMeta } from '@/adventure/data/parry';
@@ -577,8 +577,8 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     markedMist.unmount();
   });
 
-  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P colorblind copy in OptionsMenu', () => {
-    const view = render(React.createElement(OptionsMenu, { visible: true, onClose: () => {} }));
+  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P colorblind copy in SettingsSheet', () => {
+    const view = render(React.createElement(SettingsSheet, { visible: true, onClose: () => {} }));
     expect(view.getByText('Adds letter labels (O/B/P) on cards to tell colors apart')).toBeTruthy();
 
     // Verify header and ON toggles use tealSurface (#0F766E)

@@ -1,6 +1,16 @@
 /**
  * Analytics client (src/analytics/posthog.ts) and the per-fight event.
  */
+ 
+import { storage } from '@/utils/storage';
+import { __enableAnalyticsForTests, capture, flush, installId, setAnalyticsEnabled } from '@/analytics/posthog';
+import { fightEventProps } from '@/analytics/fightEvent';
+import { battleRecord } from '@/adventure/history';
+import { getLevel } from '@/adventure/data/levels';
+import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
+import { FightRecorder, replayFight } from '@/adventure/engine/replay';
+import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
+
 jest.mock('@/utils/storage', () => {
   const mem = new Map<string, string>();
   return {
@@ -11,16 +21,6 @@ jest.mock('@/utils/storage', () => {
     },
   };
 });
-
-// eslint-disable-next-line import/first
-import { storage } from '@/utils/storage';
-import { __enableAnalyticsForTests, capture, flush, installId, setAnalyticsEnabled } from '@/analytics/posthog';
-import { fightEventProps } from '@/analytics/fightEvent';
-import { battleRecord } from '@/adventure/history';
-import { getLevel } from '@/adventure/data/levels';
-import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
-import { FightRecorder, replayFight } from '@/adventure/engine/replay';
-import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
 
 const queue = () => JSON.parse(storage.getString('analytics_queue') ?? '[]');
 const fetchMock = jest.fn();

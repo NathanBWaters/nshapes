@@ -1,7 +1,7 @@
 /**
  * Nightmare Squid - Tier 3 Enemy
  *
- * [GP-16]: Rewrote legacy Classic "Score 200% of target" defeat condition into a native Adventure challenge.
+ * Rewrote legacy Classic "Score 200% of target" defeat condition into a native Adventure challenge.
  * Effects: Night Owl (35% face-down, 50% flip) + Wild Goose (15s) + score drain (1pt/5s)
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

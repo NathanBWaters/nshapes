@@ -23,7 +23,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import GameBoard from '@/components/GameBoard';
-import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
+import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
 import { exclusiveConflictFor, getSkillNode, skillTreeOf } from '@/adventure/data/skillTrees';
 import {
@@ -35,7 +35,7 @@ import {
 import { isCardMarked, isCardSticky } from '@/adventure/engine/cardPredicates';
 import { buildBalatroBreakdown } from '@/adventure/fx/MultiplierIgnition';
 import { BASE_PATIENCE_MS, MIN_PATIENCE_MS, patientWindowMs } from '@/adventure/engine/passives';
-import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
+import { createRun, runReducer } from '@/adventure/engine/run';
 import { canSelectCard, isCardSelectable } from '@/adventure/engine/sets';
 import {
   beltSynergyOverlapWithOrder,
@@ -50,10 +50,7 @@ import { createVenomousCobra } from '@/utils/enemies/tier2/venomousCobra';
 import {
   ALL_FEATURES,
   eventsOf,
-  findSet,
-  playSet,
   relic,
-  startFight,
   testLevel,
   testSave,
   withWeapons,

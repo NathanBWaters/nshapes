@@ -9,20 +9,21 @@
  *
  * Every effect ("cue") is music too, prioritized across 4 tiers (S / A / B / C):
  *   - Reactive, parry, hurt, tally & UI cues fire immediately (4 ms lookahead)
- *     while staying 100% scale-locked to the active bar ([AU-11]).
- *   - Rhythmic Set cascades align to the 32nd-note grid inside band.stretch().
+ *     while staying 100% scale-locked to the active bar.
+ *   - Rhythmic Set cascades align to the 32nd-note grid inside band.stretch.
  *   - Hit cues open with dry <2 ms impactCrack + tight 40-58 ms impactPunch
- *     finishing inside visual hitstop ([AU-08], [AU-09], [AU-10]).
+ *     finishing inside visual hitstop.
  *
  * With music switched off the sequencer stops, cues still play (in the world's
  * home key), and quiet procedural biome ambience stays alive until SFX is also
- * muted or the app backgrounds ([AU-20]).
+ * muted or the app backgrounds.
  */
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
 import { chip, foldFreq, type SfxTier, type Space } from './chip';
 import { getActiveAudioConfig, registerAudioEngineSync, type CueConfig } from './config';
+import { DEFAULT_CUE_TIERS, DEFAULT_IMMEDIATE_CUE_SET, FACTORY_AUDIO_CONFIG } from './defaults';
 import { direct, restingMix, worldTone, type FightMood, type Mix } from './director';
 import { playFighterVoice, type FighterCallKind } from './fighterVoices';
 import {
@@ -37,12 +38,14 @@ import {
   type DrumId,
   type InstrumentId,
 } from './instruments';
-import { nativeBridge } from './nativeBridge';
 import { audioFlags } from './settings';
 import { ARRANGEMENTS, INTRO_PICKUP, getActiveArrangement, getActiveMelody, type Arrangement } from './songs';
 import { themeOf } from './themes';
 import { chordRoot, degreeToFreq, isMinor, ladderDegree, ladderRung, nextGridTime, parseNote, type ModeName } from './theory';
 import { activeWeaponVoice, riffNotes, stingOf, type EvolutionGroove, type WeaponVoice } from './voices';
+import type { CueName } from './types';
+
+export type { CueName };
 
 /** The instrument that doubles the tune in each world once the band fills in */
 const WORLD_COLOUR: Record<string, InstrumentId> = {
@@ -61,15 +64,10 @@ const WORLD_COLOUR: Record<string, InstrumentId> = {
 const BASS_STEP: Record<string, number> = { R: 0, '3': 2, '5': 4, '7': 6, '8': 7 };
 
 /** Drum bars an evolution plays instead of the world's own: k kick · s snare · h hat · o open hat · c clap */
-const GROOVES: Record<EvolutionGroove, string> = {
-  fourFloor: 'k.h.kcohk.h.kcoh',
-  gallop: 'k.hkk.hks.hkk.hk',
-  breakbeat: 'k.h.s.hk.kh.s.hh',
-  march: 'k.ssk.s.k.ssksss',
-};
-const LOUNGE_DRUMS = 'k...h..hs...h..h';
+const GROOVES: Record<EvolutionGroove, string> = FACTORY_AUDIO_CONFIG.musicLayers.evolutionGrooves;
+const LOUNGE_DRUMS = FACTORY_AUDIO_CONFIG.musicLayers.loungeDrums;
 
-/** Monotonic gain scaling for Set payout tiers 0..3 (-5 dB, -2 dB, 0 dB, +1 dB) ([AU-04]). */
+/** Monotonic gain scaling for Set payout tiers 0..3 (-5 dB, -2 dB, 0 dB, +1 dB). */
 export const PAYOUT_TIER_GAIN = [0.56, 0.79, 1.0, 1.12] as const;
 
 /** Dev builds only: when each fight sound will be heard, on the page's own clock. The motion capture times sound against the picture with it. */
@@ -83,122 +81,11 @@ const logCue = (name: string, at: number, now: number): void => {
   if (log.length > CUE_LOG_MAX) log.splice(0, log.length - CUE_LOG_MAX);
 };
 
-export type CueName =
-  | 'heal' | 'hurt' | 'mistake' | 'graceSave' | 'coins' | 'levelUp' | 'foeDefeated' | 'wave' | 'foeRegen'
-  | 'foeMove' | 'foeDud' | 'foeHide' | 'foeFuse' | 'foeShuffle' | 'foeSteal' | 'foeGrowl'
-  | 'fire' | 'hint' | 'toll' | 'timeGain' | 'nineLives' | 'hotStreak' | 'bigHit' | 'grudge' | 'shield' | 'patience'
-  | 'freeze' | 'redeal' | 'scoop' | 'twinkle' | 'fetch' | 'phew' | 'ding' | 'blast' | 'laser' | 'ricochet'
-  | 'doubled' | 'armed' | 'charged' | 'warDrum' | 'clarity' | 'clarityEnd' | 'pinata' | 'pinataBreak' | 'link'
-  | 'purity' | 'rainbow' | 'boonGain' | 'catalyst' | 'evoAlmost' | 'evoProgress' | 'evoCharge' | 'evoEnd'
-  | 'trapSet' | 'trapDefused' | 'trapSprung' | 'burn' | 'overkill'
-  | 'streakLost' | 'sour' | 'reelStop' | 'register' | 'reelSpin' | 'star' | 'starSwoosh' | 'rankSeal' | 'coinRoll' | 'weaponGet' | 'tap' | 'back'
-  | 'parryWarn' | 'parry' | 'perfectParry' | 'foeStrike' | 'multStep' | 'multSlam' | 'killCamRiser' | 'killCamShatter' | 'slowMoDefeat' | 'storyClimax'
-  | 'keyFound' | 'friendRescued';
+/** Immediate reactive, parry, tally, kill-cam & UI cues (4 ms lookahead, scale-locked). */
+export const IMMEDIATE_CUES: ReadonlySet<CueName> = DEFAULT_IMMEDIATE_CUE_SET;
 
-/**
- * 24 immediate reactive, parry, tally, kill-cam & UI cues ([AU-11]).
- * Fire with 4 ms lookahead instead of waiting for a 32nd-note grid boundary,
- * while staying 100% scale-locked to the active chord & mode.
- */
-export const IMMEDIATE_CUES: ReadonlySet<CueName> = new Set<CueName>([
-  'tap', 'back', 'slowMoDefeat', 'star', 'starSwoosh', 'rankSeal', 'storyClimax', 'keyFound', 'friendRescued',
-  'mistake', 'hurt', 'parryWarn', 'parry', 'perfectParry', 'foeStrike', 'hint',
-  'multStep', 'multSlam', 'register', 'weaponGet', 'reelSpin', 'reelStop',
-  'killCamRiser', 'killCamShatter',
-]);
-
-/** Explicit 4-tier priority assignment for every cue ([AU-04]). */
-export const CUE_TIER: Record<CueName, SfxTier> = {
-  // Tier S (0 dB, ducks Tier B/C -9 dB & music -8 dB)
-  slowMoDefeat: 'S',
-  foeDefeated: 'S',
-  perfectParry: 'S',
-  hurt: 'S',
-  foeStrike: 'S',
-  parryWarn: 'S',
-  killCamRiser: 'S',
-  killCamShatter: 'S',
-
-  // Tier A (-1 dB, ducks Tier B/C -4 dB & music -3 to -7 dB)
-  parry: 'A',
-  evoAlmost: 'A',
-  blast: 'A',
-  mistake: 'A',
-  levelUp: 'A',
-  star: 'A',
-  rankSeal: 'A',
-  friendRescued: 'A',
-  bigHit: 'A',
-  wave: 'A',
-  toll: 'A',
-  trapSprung: 'A',
-  storyClimax: 'A',
-
-  // Tier B (-5 dB, never ducks higher tiers)
-  heal: 'B',
-  graceSave: 'B',
-  coins: 'B',
-  foeRegen: 'B',
-  foeMove: 'B',
-  foeDud: 'B',
-  foeHide: 'B',
-  foeFuse: 'B',
-  foeShuffle: 'B',
-  foeSteal: 'B',
-  foeGrowl: 'B',
-  fire: 'B',
-  hint: 'B',
-  timeGain: 'B',
-  nineLives: 'B',
-  hotStreak: 'B',
-  grudge: 'B',
-  shield: 'B',
-  patience: 'B',
-  freeze: 'B',
-  redeal: 'B',
-  scoop: 'B',
-  fetch: 'B',
-  phew: 'B',
-  ding: 'B',
-  laser: 'B',
-  ricochet: 'B',
-  doubled: 'B',
-  charged: 'B',
-  warDrum: 'B',
-  clarity: 'B',
-  clarityEnd: 'B',
-  pinata: 'B',
-  pinataBreak: 'B',
-  link: 'B',
-  purity: 'B',
-  rainbow: 'B',
-  boonGain: 'B',
-  catalyst: 'B',
-  evoCharge: 'B',
-  trapSet: 'B',
-  trapDefused: 'B',
-  burn: 'B',
-  overkill: 'B',
-  streakLost: 'B',
-  sour: 'B',
-  register: 'B',
-  starSwoosh: 'B',
-  coinRoll: 'B',
-  weaponGet: 'B',
-  multStep: 'B',
-  multSlam: 'B',
-  keyFound: 'B',
-
-  // Tier C (-8 dB, dry, stolen first)
-  tap: 'C',
-  back: 'C',
-  armed: 'C',
-  twinkle: 'C',
-  evoProgress: 'C',
-  evoEnd: 'C',
-  reelSpin: 'C',
-  reelStop: 'C',
-};
+/** Explicit 4-tier priority assignment for every cue. */
+export const CUE_TIER: Record<CueName, SfxTier> = DEFAULT_CUE_TIERS;
 
 export interface CueOpts {
   /** How big the thing is (damage, coins, a count): scales the cue */
@@ -267,11 +154,6 @@ class Band {
     return this.mood !== null;
   }
 
-  /** True on native iOS/Android where Web Audio is absent and no offline context is attached. */
-  private get useNative(): boolean {
-    return !chip.ctx && !chip.available;
-  }
-
   private get now(): number {
     return this.clockOverride ?? chip.now;
   }
@@ -296,14 +178,8 @@ class Band {
     this.clearSlowMo();
     if (known !== 'story') this.storyHeroMode = false;
     if (!this.mood) this.mix = restingMix(known);
-    if (this.useNative) {
-      if (!audioFlags.music) return;
-      nativeBridge.setMusicLevel(this.mix.level);
-      nativeBridge.playMusic(known);
-      return;
-    }
     if (!audioFlags.music) {
-      // [AU-20]: Even when Music is OFF, keep quiet biome ambience alive if SFX is ON
+      // Even when Music is OFF, keep quiet biome ambience alive if SFX is ON
       if (audioFlags.sfx && chip.ensure()) ambience.setBiome(known);
       else ambience.stop();
       return;
@@ -327,7 +203,7 @@ class Band {
   }
 
   /**
-   * Semantic helper for non-battle screens ([AU-20]):
+   * Semantic helper for non-battle screens:
    *   - title: warm drumless kalimba/strings/vibes (96 BPM)
    *   - freeplay: gentle lounge continuation of title (level 0.65, 4.2 kHz filter)
    *   - story: dusk Aeolian strings + celesta + timpani (88 BPM)
@@ -355,7 +231,7 @@ class Band {
     this.play(screen);
   }
 
-  /** Brighten the StoryIntro arrangement from dusk Aeolian to triumphant Ionian on Beat 3 ([AU-20]). */
+  /** Brighten the StoryIntro arrangement from dusk Aeolian to triumphant Ionian on Beat 3. */
   setStoryHeroMode(hero: boolean) {
     this.storyHeroMode = hero;
     if (this.current === 'story' && !this.mood) {
@@ -369,7 +245,6 @@ class Band {
   stop() {
     this.halt();
     ambience.stop();
-    if (this.useNative) nativeBridge.stopMusic();
     this.current = null;
     this.mood = null;
     this.storyHeroMode = false;
@@ -378,9 +253,8 @@ class Band {
   }
 
   /** Silence playback but remember the song (music toggled off, autoplay blocked). */
-  halt(keepNativeHandle = false) {
+  halt() {
     this.clearSlowMo();
-    if (this.useNative && !keepNativeHandle) nativeBridge.haltMusic();
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.stopIntervalTrack?.();
@@ -504,7 +378,7 @@ class Band {
     this.step += 1;
   }
 
-  /** Crisp 1-bar INTRO_PICKUP launching fresh battle entries straight into Bar 0 ([AU-17]). */
+  /** Crisp 1-bar INTRO_PICKUP launching fresh battle entries straight into Bar 0. */
   private playIntroPickupStep(a: Arrangement, s16: number, t: number) {
     const cfg = getActiveAudioConfig();
     const layers = cfg.musicLayers.layers;
@@ -533,7 +407,7 @@ class Band {
 
   // ─── The fight ────────────────────────────────────────────────────────────
 
-  /** Start following a fight. Plays a crisp 1-bar INTRO_PICKUP once before Bar 0 ([AU-17]). */
+  /** Start following a fight. Plays a crisp 1-bar INTRO_PICKUP once before Bar 0. */
   enterFight(mood: FightMood) {
     this.mood = null;
     this.heat.clear();
@@ -564,7 +438,7 @@ class Band {
     const cooling = !mood.paused && this.applied.filterHz > 0 && (this.mix.filterHz < this.applied.filterHz || this.mix.level < this.applied.level);
     this.applyMixToChip(cooling ? 1.8 : 0.35);
     if (!prev) return;
-    // [AU-13]: Do NOT fire evolve() or reelStop prematurely during React render in setMood();
+    // Do NOT fire evolve or reelStop prematurely during React render in setMood;
     // EvolutionCutIn calls band.playCutInEvolve(id) and WeaponPick calls band.playWeaponPickReelStop() on mount!
     for (const id of prev.evolutions) if (!mood.evolutions.includes(id)) this.devolve();
     if (prev.combo >= 3 && mood.combo === 0 && mood.status === 'playing') this.cue('streakLost');
@@ -577,10 +451,6 @@ class Band {
 
   private applied = { filterHz: -1, level: -1, echo: -1 };
   private applyMixToChip(glide: number) {
-    if (this.useNative) {
-      nativeBridge.setMusicLevel(this.mix.level);
-      return;
-    }
     const a = this.applied;
     const echoSteps = getActiveAudioConfig().space.musicEchoSteps;
     const echo = Math.round(this.stepDur() * echoSteps * 100) / 100;
@@ -593,10 +463,6 @@ class Band {
   /** A weapon fired: play its Tier B sting and bring its riff forward for the next bars. */
   fire(weaponId: string, slot = 0, afterMs = 0) {
     this.heat.set(weaponId, Math.min(1, (this.heat.get(weaponId) ?? 0) + 0.5));
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.fireWeapon(weaponId, slot, afterMs);
-      return;
-    }
     const v = activeWeaponVoice(weaponId);
     if (!v.enabled || !v.stingEnabled || v.gain <= 0) return;
     const c = this.cueCtx(slot, false, afterMs, 'B');
@@ -616,7 +482,7 @@ class Band {
   private playSting(v: WeaponVoice, c: CueCtx, vol: number, drumEnabled = true) {
     const foldHz = getActiveAudioConfig().buses.foldFreqHz;
     const octave = Math.min(6, v.octave + (v.octave <= 3 ? 1 : 0));
-    // [AU-04]: Weapon stings live in Tier B (0.55 voice / 0.48 drum) so they accent without masking Tier S/A impacts
+    // Weapon stings live in Tier B (0.55 voice / 0.48 drum) so they accent without masking Tier S/A impacts
     stingOf(v).forEach((s, i) =>
       note(v.inst, foldFreq(degreeToFreq(c.mode, c.key, c.root + s, octave), foldHz), c.t + i * c.g, c.g * 3, {
         vol: 0.55 * vol,
@@ -629,22 +495,14 @@ class Band {
   }
 
   /**
-   * Play a fighter's short (60-130 ms) scale-locked Tier B signature voice ([AU-07]).
+   * Play a fighter's short (60-130 ms) scale-locked Tier B signature voice.
    * Enforces per-fighter cooldown so rapid chains never spam vocal cues.
-   */
+ */
   fighterCall(fighter: string, kind: FighterCallKind = 'signature', opts: { bypassCooldown?: boolean } = {}): boolean {
     if (!audioFlags.sfx) return false;
     const fcfg = getActiveAudioConfig().fighters;
     if (!fcfg.enabled) return false;
     const cooldownMs = fcfg.cooldownMs;
-    if (this.useNative) {
-      const nowMs = Date.now();
-      const prevMs = this.lastFighterCallAt.get(fighter) ?? -Infinity;
-      if (!opts.bypassCooldown && nowMs - prevMs < cooldownMs) return false;
-      this.lastFighterCallAt.set(fighter, nowMs);
-      nativeBridge.fighterCall(fighter, kind);
-      return true;
-    }
     const c = this.cueCtx(0, true, 0, 'B');
     if (!c) return false;
     const prevSec = this.lastFighterCallAt.get(fighter) ?? -Infinity;
@@ -691,7 +549,7 @@ class Band {
 
     if (s16 === 0) this.startBar(bar);
 
-    // Lead: 16-bar A-B form ([AU-17]); canonical Ionian signature hook preserved across bright/neutral worlds ([AU-19])
+    // Lead: 16-bar A-B form; canonical Ionian signature hook preserved across bright/neutral worlds
     const inB = Boolean(a.useB && bar % 16 >= 8);
     const section = inB
       ? getActiveMelody(a.sectionB === 'battle' ? 'themeBattleB' : 'themeB')
@@ -790,12 +648,12 @@ class Band {
       }
     }
 
-    // Story low timpani swell on phrase downbeats ([AU-20])
+    // Story low timpani swell on phrase downbeats
     if (a.style === 'story' && s16 === 0 && bar % 4 === 0 && !mix.frozen && layers.drums.enabled && layers.drums.gain > 0) {
       drum('timpani', t, 0.52 * layers.drums.gain, 'music', 0, true);
     }
 
-    // Camp gentle harp roll ([AU-20])
+    // Camp gentle harp roll
     if (a.style === 'camp' && s16 % 4 === 0 && !mix.frozen && layers.arp.enabled && layers.arp.gain > 0) {
       const harpStep = [0, 2, 4, 7][(s16 / 4) % 4];
       note('harp', f(root + harpStep, 4), t, sd * 3.5, { vol: 0.42 * layers.arp.gain, pan: s16 % 8 === 0 ? -0.3 : 0.3, soft: true });
@@ -824,7 +682,7 @@ class Band {
       this.playDrums(a, s16, bar, t, evoGroove, layers.drums.gain, cfg.musicLayers.loungeDrums);
     }
 
-    // What the fight is telling you (alerts capped by director.ts [AU-05])
+    // What the fight is telling you (alerts capped by director.ts)
     if (mix.heartbeat && st.heartbeat.enabled && st.heartbeat.gain > 0 && (s16 === 0 || s16 === 3 || s16 === 8 || s16 === 11)) {
       drum('thud', t, (s16 % 8 === 0 ? 0.9 : 0.55) * st.heartbeat.gain);
     }
@@ -1005,7 +863,7 @@ class Band {
     const sd = running && this.bpm ? this.stepDur() : 60 / 120 / 4;
     const speedScale = cueCfg?.speedScale ?? 1;
     const g = sd / 2 / Math.max(0.25, speedScale);
-    // [AU-11]: 4 ms lookahead for immediate cues (down from 12 ms), 12 ms for rhythmic grid cascades
+    // 4 ms lookahead for immediate cues (down from 12 ms), 12 ms for rhythmic grid cascades
     const earliest = this.now + (immediate ? 0.004 : 0.012);
     // Inside a stretch of beats (`stretch`), every non-immediate cue counts from the note its pictures land on
     const t0 = !immediate && this.stretchT0 !== null ? this.stretchT0 : running && !immediate ? nextGridTime(earliest, this.nextTime, sd / 2) : earliest;
@@ -1047,7 +905,7 @@ class Band {
     const g = (running && this.bpm ? this.stepDur() : 60 / 120 / 4) / 2;
     const now = this.now;
     const earliest = now + 0.012;
-    // [FX-23]: Subdivide to 64th-note grid when a 32nd exceeds 32 ms and cap slip t0 - now <= 0.032 s
+    // Subdivide to 64th-note grid when a 32nd exceeds 32 ms and cap slip t0 - now <= 0.032 s
     const snap = g > 0.032 ? g / 2 : g;
     const snapped = running ? nextGridTime(earliest, this.nextTime, snap) : earliest;
     const t0 = Math.min(snapped, now + 0.032);
@@ -1060,12 +918,8 @@ class Band {
     return (t0 - now) * 1000;
   }
 
-  /** A card was tapped: dry Tier C root/third/fifth of the current chord ([AU-04], [AU-10]). */
+  /** A card was tapped: dry Tier C root/third/fifth of the current chord. */
   select(count: number) {
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.select(count);
-      return;
-    }
     const c = this.cueCtx(0, true, 0, 'C');
     if (!c) return;
     const i = Math.max(0, Math.min(2, count - 1));
@@ -1074,10 +928,6 @@ class Band {
   }
 
   deselect() {
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.deselect();
-      return;
-    }
     const c = this.cueCtx(0, true, 0, 'C');
     if (!c) return;
     note('kalimba', foldFreq(degreeToFreq(c.mode, c.key, c.root, 4), 2600), c.t, 0.12, { vol: 0.35, bus: SFX, tier: 'C', space: 'dry' });
@@ -1086,15 +936,11 @@ class Band {
   /**
    * A Set landed (Tier A, monotonic T0..T3 gain, <=18 voices even on MEGA+Rainbow).
    * Opens with dry <2 ms impactCrack + tight 38-58 ms impactPunch finishing inside
-   * hitstop, then blooms into tucked musical chimes & fast-attack brassStab ([AU-04], [AU-08], [AU-09]).
-   */
+   * hitstop, then blooms into tucked musical chimes & fast-attack brassStab.
+ */
   payout(o: { combo: number; tier: number; rainbow?: boolean; afterMs?: number }) {
     const payoutsCfg = getActiveAudioConfig().payouts;
     if (!payoutsCfg.enabled) return;
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.payout(o);
-      return;
-    }
     const tier = Math.max(0, Math.min(3, Math.round(o.tier)));
     const scale = payoutsCfg.tierGains[tier] ?? PAYOUT_TIER_GAIN[tier];
     if (scale <= 0) return;
@@ -1175,15 +1021,11 @@ class Band {
   cue(name: CueName, o: CueOpts = {}) {
     const cueCfg = getActiveAudioConfig().cues[name];
     if (cueCfg && (!cueCfg.enabled || cueCfg.gain <= 0)) return;
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.cue(name, o);
-      return;
-    }
     const immediate = cueCfg ? cueCfg.immediate : IMMEDIATE_CUES.has(name);
     const tier = cueCfg ? cueCfg.tier : CUE_TIER[name];
     const c = this.cueCtx(o.slot ?? 0, immediate, o.afterMs, tier, cueCfg);
     if (!c) return;
-    // [AU-11]: Key multStep dedupe by step amount with 10 ms floor so rapid Balatro tallies never drop;
+    // Key multStep dedupe by step amount with 10 ms floor so rapid Balatro tallies never drop;
     // rate-limit Tier C evoProgress to at most one crisp pip per Set burst (80 ms window)
     const dedupeKey = name === 'multStep' ? `${name}:${Math.round(o.amount ?? 0)}` : name;
     const dedupeWindow = name === 'multStep' ? 0.01 : name === 'evoProgress' ? 0.08 : 0.02;
@@ -1205,18 +1047,14 @@ class Band {
   /**
    * An evolution begins (Tier S): a riser into the weapon evolution's own fanfare.
    * Pass `{ immediate: true, leadMs: 90 }` from EvolutionCutIn mount so the riser fills
-   * 0-90 ms and crash + subDrop + weapon-anchored fanfare hit the exact 90 ms slash-flash frame ([AU-13]).
-   */
+   * 0-90 ms and crash + subDrop + weapon-anchored fanfare hit the exact 90 ms slash-flash frame.
+ */
   evolve(evoId: string, opts: { immediate?: boolean; leadMs?: number } = {}) {
     const cfg = getActiveAudioConfig();
     const evCfg = cfg.evolutions;
     const ov = evCfg.overrides[evoId];
     const evoGain = evCfg.fanfareGain * (ov?.gain ?? 1);
     if (!evCfg.enabled || ov?.enabled === false || evoGain <= 0) return;
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.evolve();
-      return;
-    }
     const c = this.cueCtx(0, Boolean(opts.immediate), 0, 'S');
     if (!c) return;
     const foldHz = cfg.buses.foldFreqHz;
@@ -1261,13 +1099,13 @@ class Band {
     });
   }
 
-  /** Mount-synced EvolutionCutIn fanfare: 90 ms riser into slash-flash (0 ms when reducedMotion) ([AU-13]). */
+  /** Mount-synced EvolutionCutIn fanfare: 90 ms riser into slash-flash (0 ms when reducedMotion). */
   playCutInEvolve(evoId: string, opts: { reducedMotion?: boolean; leadMs?: number } = {}) {
     const leadMs = opts.leadMs ?? (opts.reducedMotion ? 0 : 90);
     this.evolve(evoId, { immediate: true, leadMs });
   }
 
-  /** Mount-synced WeaponPick slot-reel stops at 0 / 75 / 150 ms ([AU-13]). */
+  /** Mount-synced WeaponPick slot-reel stops at 0 / 75 / 150 ms. */
   playWeaponPickReelStop(count = 3, staggerMs = 75) {
     const n = Math.max(1, Math.min(6, Math.round(count)));
     for (let i = 0; i < n; i++) {
@@ -1275,12 +1113,12 @@ class Band {
     }
   }
 
-  /** Kill-Cam anticipation riser for lethal card flight (Tier S, immediate) ([AU-06]). */
+  /** Kill-Cam anticipation riser for lethal card flight (Tier S, immediate). */
   playKillCamRiser(afterMs = 0) {
     this.cue('killCamRiser', { afterMs });
   }
 
-  /** Kill-Cam golden slash shatter (+48 ms into boss/elite/perfect KO impact) (Tier S, immediate) ([AU-06]). */
+  /** Kill-Cam golden slash shatter (+48 ms into boss/elite/perfect KO impact) (Tier S, immediate). */
   playKillCamShatter(afterMs = 0) {
     this.cue('killCamShatter', { afterMs });
   }
@@ -1292,10 +1130,6 @@ class Band {
 
   /** Audition a weapon outside a fight (Armory, unlock screen, Audio Studio): its riff for one bar. */
   audition(weaponId: string) {
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.fireWeapon(weaponId);
-      return;
-    }
     const v = activeWeaponVoice(weaponId);
     if (!v.enabled || v.gain <= 0) return;
     const c = this.cueCtx(0, true, 0, 'B');
@@ -1330,13 +1164,6 @@ class Band {
    * the scale and gaining energy as the cumulative damage graph races toward its climax.
    */
   storyBeat(opts: { weaponId?: string; step: number; totalSteps: number }) {
-    if (this.useNative) {
-      if (audioFlags.sfx) {
-        if (opts.weaponId) nativeBridge.fireWeapon(opts.weaponId);
-        else nativeBridge.select(Math.min(3, (opts.step % 3) + 1));
-      }
-      return;
-    }
     const c = this.cueCtx(0, true, 0, 'B');
     if (!c) return;
     const total = Math.max(1, opts.totalSteps);
@@ -1383,10 +1210,6 @@ class Band {
    */
   slowMoDefeat(opts: { boss?: boolean; perfectParry?: boolean } = {}) {
     this.clearSlowMo();
-    if (this.useNative) {
-      if (audioFlags.sfx) nativeBridge.slowMoDefeat();
-      return;
-    }
     this.slowMo = 0.36;
     chip.setMusicFilter(320, 0.34);
     chip.setMusicLevel(0.32, 0.3);
@@ -1402,13 +1225,6 @@ class Band {
 
   /** The fight is over (Tier S ceremonial hall opt-in): the band stops on a cadence (won) or falls apart (lost). */
   finale(won: boolean) {
-    if (this.useNative) {
-      this.halt();
-      this.mood = null;
-      this.heat.clear();
-      if (audioFlags.sfx) nativeBridge.finale(won);
-      return;
-    }
     const c = this.cueCtx(0, true, 0, 'S');
     this.halt();
     this.mood = null;
@@ -1423,7 +1239,7 @@ class Band {
     const f = (degree: number, octave: number) => foldFreq(degreeToFreq(won ? c.mode : 'aeolian', c.key, degree, octave), 2600);
     const beat = c.g * 8;
     if (won) {
-      // V … I, then the top of the chord: "ta-da-daaa" (explicit ceremonial 'hall' opt-in [AU-10])
+      // V … I, then the top of the chord: "ta-da-daaa" (explicit ceremonial 'hall' opt-in)
       drum('crash', c.t, 0.9, SFX, undefined, false, 'S', 'hall');
       drum('timpani', c.t, 1, SFX, undefined, false, 'S', 'hall');
       for (const d of [4, 6, 8]) note('brass', f(d, 3), c.t, beat * 0.45, { vol: 1, bus: SFX, tier: 'S', space: 'hall' });
@@ -1678,7 +1494,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     N(c, 'steel', 4, 5, 0, 0.32, 0.82);
   },
 
-  // Money (Tier B: controlled gain so coins never mask hits [AU-04])
+  // Money (Tier B: controlled gain so coins never mask hits)
   coins: c => {
     const n = Math.max(1, Math.min(6, Math.ceil(c.amount / 2)));
     for (let i = 0; i < n; i++) rung(c, c.slot + i, 6, i * c.g, 0.18, 0.58, i % 2 ? 0.5 : -0.5);
@@ -1770,7 +1586,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
       runUp(c, 'celesta', [2, 4, 7], 6, 0.65, 0.32, 0.62);
       D(c, 'tamb', dtS(c, 0.02), 0.48);
     } else {
-      // Ceremonial 3★ climax explicitly opts into 1.7 s hall ([AU-10])
+      // Ceremonial 3★ climax explicitly opts into 1.7 s hall
       subDrop(c.t, 0.9 * c.gainScale, SFX, c.tier);
       D(c, 'crash', 0, 0.78, undefined, 'hall');
       D(c, 'timpani', dtS(c, 0.01), 0.9, undefined, 'hall');
@@ -1850,7 +1666,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     noteC(c, 'bell', fq(c, 0, 2), 0, 1.1, { vol: 0.9, space: 'sfxRoom' });
   },
 
-  // Fighters (Tier B calibrated per [AU-04])
+  // Fighters (Tier B calibrated per)
   hotStreak: c => {
     runUp(c, 'brassStab', [0, 2, 4], 4, 2, c.g * 2.6, 0.9);
     for (let i = 0; i < 5; i++) D(c, 'shaker', i * c.g, 0.5 + i * 0.08);
@@ -1887,7 +1703,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'woodblock', c.g * 2, 0.7);
   },
   ding: c => rung(c, c.slot, 6, 0, 0.22, 0.55),
-  // [AU-09]: 2-stage detonation — dry flash-onset crack+punch at t=0, brassStab + tight low-mid rumble at +14 ms
+  // 2-stage detonation — dry flash-onset crack+punch at t=0, brassStab + tight low-mid rumble at +14 ms
   blast: c => {
     D(c, 'impactCrack', 0, 1, undefined, 'dry');
     impactPunch(c.t, 0.95 * c.gainScale, { durMs: 55, bus: SFX, tier: c.tier });
@@ -1896,7 +1712,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     duckM(c, 0.35, 0.4);
     duckS(c, 0.37, 0.32);
   },
-  // [AU-04] & [AU-10]: laser calibrated to 0.85 Tier B and routed to sfxRoom (zero echo bounce!)
+  // laser calibrated to 0.85 Tier B and routed to sfxRoom (zero echo bounce!)
   laser: c => {
     noteC(c, 'saw', fq(c, c.root + 7, 5), 0, 0.22, { vol: 0.85, space: 'sfxRoom', slideTo: fq(c, c.root, 3) });
     noiseC(c, { dur: 0.1, vol: 0.2, short: true, filter: 7000, space: 'dry' });
@@ -2019,7 +1835,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'rim', 0, 0.48);
   },
 
-  // Set-Parrying (Tier S warn / perfectParry / foeStrike; Tier A parry [AU-04], [AU-08], [AU-11])
+  // Set-Parrying (Tier S warn / perfectParry / foeStrike; Tier A parry)
   parryWarn: c => {
     D(c, 'rim', 0, 0.82, undefined, 'dry');
     N(c, 'steel', 7, 5, 0, 0.16, 0.82);
@@ -2156,7 +1972,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     duckS(c, 0.37, 0.65);
   },
 
-  // Menus (Tier C, dry, low-level UI feedback [AU-04], [AU-10])
+  // Menus (Tier C, dry, low-level UI feedback)
   tap: c => noteC(c, 'kalimba', fq(c, 4, 5), 0, 0.1, { vol: 0.42, space: 'dry' }),
   back: c => {
     noteC(c, 'kalimba', fq(c, 4, 5), 0, 0.1, { vol: 0.42, space: 'dry' });

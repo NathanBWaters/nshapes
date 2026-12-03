@@ -33,7 +33,7 @@ import { FX_BUDGET } from './script';
 import type { HitTier, Point, Rect, SweepKind } from './types';
 
 const INK = COLORS.slateCharcoal;
-/** High-contrast dark ink outline for hit sparks, shockwaves & 4-stage explosions ([FX-15]/[FX-16]). */
+/** High-contrast dark ink outline for hit sparks, shockwaves & 4-stage explosions. */
 const CHARCOAL_INK = '#161412';
 const WHITE = COLORS.canvasWhite;
 
@@ -105,7 +105,7 @@ export const Comet: React.FC<{ from: Point; to: Point; delay?: number; ms: numbe
 // ─── Things that land ───────────────────────────────────────────────────────
 
 /**
- * Hollow dark-outlined shockwave ring ([FX-15]): keeps the center 100% open
+ * Hollow dark-outlined shockwave ring: keeps the center 100% open
  * so the foe's hitstop expression stays unobstructed while popping against
  * both bright skies and dark panels.
  */
@@ -148,7 +148,7 @@ export interface TickRaySpec {
 }
 
 /**
- * Deterministic asymmetric ink-outlined ray tables keyed by damage tier ([FX-15]):
+ * Deterministic asymmetric ink-outlined ray tables keyed by damage tier:
  * 5 rays at tier 0 · 6 rays at tier 1–2 · 7 long+short jagged rays at tier 3.
  */
 export const TICK_RAYS: Record<HitTier, readonly TickRaySpec[]> = {
@@ -187,7 +187,7 @@ export const TICK_RAYS: Record<HitTier, readonly TickRaySpec[]> = {
 };
 
 /**
- * Deterministic asymmetric comic-book impact sparks outlined in `#161412` ink ([FX-15]).
+ * Deterministic asymmetric comic-book impact sparks outlined in `#161412` ink.
  * Expands continuously across hitstop with an open center.
  */
 export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; tier?: HitTier; testID?: string }> = ({
@@ -261,11 +261,11 @@ const starPoints = (spikes: number, outer: number, inner: number, c: number): st
   return pts.join(' ');
 };
 
-/** Default dissipation time for comic impact Starburst ([FX-15]: fast 220 ms contraction). */
+/** Default dissipation time for comic impact Starburst (fast 220 ms contraction). */
 export const STARBURST_DEFAULT_MS = 220;
 
 /**
- * Fast contracting comic impact burst ([FX-15]): crisp full-opacity peak over
+ * Fast contracting comic impact burst: crisp full-opacity peak over
  * 0..48% (~105 ms), then fades while contracting `1.12 → 0.72` so the foe's
  * hitstop expression reads clearly right after impact.
  */
@@ -304,7 +304,7 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
   );
 };
 
-// ─── 4-Stage Explosion ([FX-16]) ────────────────────────────────────────────
+// ─── 4-Stage Explosion ────────────────────────────────────────────
 
 /** Global simultaneous smoke + ember particle ceiling across multi-card blasts (Ep. #242). */
 export const MAX_EXPLOSION_EMBERS = 24;
@@ -537,7 +537,7 @@ const ExplosionReduced: React.FC<{ at: Point; size: number; color: string; delay
 };
 
 /**
- * Deterministic 4-stage Sakurai explosion ([FX-16], Ep. #056 & #242):
+ * Deterministic 4-stage Sakurai explosion (Ep. #056 & #242):
  *   1. Flash (`0–32 ms`): ink-rimmed cream flash (`#FFF6C2` + `#161412`)
  *   2. Fireball (`16–130 ms`): expanding orange/yellow polygon burst
  *   3. Black Smoke (`85–320 ms`): billowing dark charcoal/ink clouds rolling upward
@@ -603,9 +603,9 @@ export const Explosion: React.FC<{
   );
 };
 
-// ─── Lines ([FX-19]) ────────────────────────────────────────────────────────
+// ─── Lines ────────────────────────────────────────────────────────
 
-/** 2-frame snap laser timings, smooth 4-frame zap chain shoot-out, & 30 Hz core flicker ([FX-19]). */
+/** 2-frame snap laser timings, smooth 4-frame zap chain shoot-out, & 30 Hz core flicker. */
 export const BEAM_TIMING = {
   growMs: 28,
   zapGrowMs: 64,
@@ -618,7 +618,7 @@ export const BEAM_TIMING = {
 } as const;
 
 /**
- * A beam drawn from one point to another ([FX-19]): lasers (`core: true`) snap
+ * A beam drawn from one point to another: lasers (`core: true`) snap
  * across the span in 2 frames (`28 ms`) and crackle at 30 Hz; ricochet zap bolts
  * (`core: false`) shoot out over 4 eased frames (`64 ms`) so chains visibly arc
  * card-to-card without teleporting.
@@ -1049,12 +1049,12 @@ export const Tag: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, t
   );
 };
 
-// ─── A card that is no longer there ([FX-11]) ───────────────────────────────
+// ─── A card that is no longer there ───────────────────────────────
 
 /** How a card leaves: 'throw' is the Set's own cards, flung at whatever the Set hits */
 export type GhostBreak = 'shatter' | 'vaporise' | 'throw';
 
-/** Exaggerated throw physics for Set cards ([FX-11]: velocity stretch, bolder pullback/bank & wobble). */
+/** Exaggerated throw physics for Set cards (velocity stretch, bolder pullback/bank & wobble). */
 export const THROW_PHYSICS = {
   /** Share of the flight spent coiling back before launch */
   pickUp: 0.16,
@@ -1096,7 +1096,7 @@ const MOVE_HOLD_MULT: Record<string, number> = {
   perfect_parry: 1.35,
 };
 
-/** Impact freeze duration (ms) matching Sakurai's tier-scaled hitstop table ([FX-06]/[FX-11]). */
+/** Impact freeze duration (ms) matching Sakurai's tier-scaled hitstop table. */
 export const ghostHitstopHoldMs = (tier: HitTier, moveKind?: string): number =>
   Math.min(145, Math.round(TIER_HOLD_MS[tier] * ((moveKind && MOVE_HOLD_MULT[moveKind]) || 1)));
 
@@ -1123,9 +1123,9 @@ const subCurvePath = (p0: Point, ctrl: Point, p2: Point, t0: number, t1: number)
 };
 
 /**
- * Curved color-matched swish ribbon trailing a thrown `Ghost` card ([FX-11], Ep. #177).
+ * Curved color-matched swish ribbon trailing a thrown `Ghost` card (Ep. #177).
  * Three width-tapered quadratic Bézier segments with `#161412` ink outer stroke;
- * strictly GPU `opacity` animated and skipped under `useReducedMotion()`.
+ * strictly GPU `opacity` animated and skipped under `useReducedMotion`.
  */
 export const SwishRibbon: React.FC<{
   from: Point;
@@ -1297,7 +1297,7 @@ export const CardMorphPop: React.FC<{
  * The card that was in a slot before something removed it. The engine swaps
  * in the next card at once; an unbroken covering ghost sits on top until its
  * beat arrives, while flying thrown cards and breaking ghosts use
- * `pointerEvents="none"` ([FX-11]) so freshly dealt cards underneath stay
+ * `pointerEvents="none"` so freshly dealt cards underneath stay
  * immediately tappable.
  */
 export const Ghost: React.FC<{
@@ -1309,7 +1309,7 @@ export const Ghost: React.FC<{
   to?: Point | null;
   order?: number;
   ms?: number;
-  /** Optional hitstop freeze hold on arrival before unmount ([FX-11]). */
+  /** Optional hitstop freeze hold on arrival before unmount. */
   holdMs?: number;
   /** Optional 15-node Synergy Graph Disney morph glyph shown right inside `totalDuration`. */
   morphSynergy?: SynergyAttrId | null;
@@ -1450,7 +1450,7 @@ export const Ghost: React.FC<{
   });
 
   return (
-    // Only unbroken covering ghosts intercept taps; thrown cards and breaking ghosts never swallow taps on fresh dealt cards ([FX-11]).
+    // Only unbroken covering ghosts intercept taps; thrown cards and breaking ghosts never swallow taps on fresh dealt cards.
     <Animated.View
       pointerEvents={thrown || broken ? 'none' : 'auto'}
       style={[

@@ -1,10 +1,10 @@
 /**
- * [TP-13] Slow-motion visual highlight playback modal (`HighlightStageModal`).
+ * Slow-motion visual highlight playback modal (`HighlightStageModal`).
  *
  * Reconstructs any logged Set move on a compact `FxStage` + `MultiplierIgnition`
  * stage driven by `fxClock` at `0.5×` slow-motion (with `0.5×` / `1×` toggle
  * and 1-tap Replay button, strictly restoring `fxClock.slow` on unmount/close
- * and honoring `useReducedMotion()`).
+ * and honoring `useReducedMotion`).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -14,7 +14,8 @@ import Card from '@/components/Card';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { MotionModal, useModalMotion } from '@/components/ScreenTransition';
+import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import {

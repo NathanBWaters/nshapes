@@ -1,5 +1,5 @@
 /**
- * [GP-16] One-Eyed Terror - Tier 3 Enemy
+ * One-Eyed Terror - Tier 3 Enemy
  *
  * Replaced hard manual-hint ban (`disableManual: true`) with counterable Gaze Drain:
  * marks a watched card every 16s (clear it to blind the Cyclops!) & shifts traits every 12s.

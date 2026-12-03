@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, ScrollView } from 'react-native';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { copyToClipboard } from '@/utils/clipboard';
 import { MONO_FONT } from '@/utils/fonts';
 
 interface State {
@@ -64,18 +65,8 @@ export class AppErrorBoundary extends React.Component<Props, State> {
 
   private handleCopy = async () => {
     const details = this.state.errorMessage || 'Unknown error';
-    try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(details);
-      } else {
-        const Clipboard = await import('expo-clipboard');
-        if (Clipboard?.setStringAsync) {
-          await Clipboard.setStringAsync(details);
-        }
-      }
+    if (await copyToClipboard(details)) {
       this.setState({ copied: true });
-    } catch {
-      /* ignore clipboard errors */
     }
   };
 

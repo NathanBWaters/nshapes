@@ -18,7 +18,7 @@ import { INK, TONE } from './ui';
 interface Props {
   spec: ParrySpec;
   compact?: boolean;
-  /** True on a player's first-ever Timing Parry or specific Counter-Parry fight ([OB-10]) */
+  /** True on a player's first-ever Timing Parry or specific Counter-Parry fight */
   isNew?: boolean;
   testID?: string;
 }

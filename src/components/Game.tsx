@@ -9,7 +9,6 @@ import PrismMode from '@/prism/components/PrismMode';
 import { resetPrismStorage } from '@/prism/save';
 import type { StarterDeckId } from '@/prism/types';
 import type { CharacterName } from '@/types';
-import { useTutorial } from '@/context/TutorialContext';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
@@ -36,7 +35,7 @@ import {
 } from '@/social/protocol';
 import MainMenu from './MainMenu';
 import FreePlayMode from './FreePlayMode';
-import OptionsMenu from './OptionsMenu';
+import { SettingsSheet } from './SettingsSheet';
 import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
 
 export interface ActiveChallengeRival {
@@ -181,8 +180,6 @@ const Game: React.FC<GameProps> = ({
   );
   // Crisp vertical route transition (0px horizontal viewport drift even under heavy CI CPU throttling)
   const transition = useScreenTransition({ enterOnMount: false, axis: 'y', durationMs: MS.quick });
-
-  const { resetTutorial } = useTutorial();
 
   const showToast = useCallback((msg: string) => {
     setSocialToast(msg);
@@ -379,13 +376,12 @@ const Game: React.FC<GameProps> = ({
   }, [goPhase]);
 
   const handleResetGame = useCallback(() => {
-    resetTutorial();
     resetPrismStorage();
     FreePlayDifficultyStorage.clear();
     FreePlayRecordsStorage.clear();
     LabsStorage.clear();
     setResetRevision(r => r + 1);
-  }, [resetTutorial]);
+  }, []);
 
   const renderPhase = () => {
     switch (phase) {
@@ -410,7 +406,7 @@ const Game: React.FC<GameProps> = ({
               onSelectOptions={() => setShowOptionsModal(true)}
               onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), 'friends', 'dpm', { lockScope: false })}
             />
-            <OptionsMenu
+            <SettingsSheet
               visible={showOptionsModal}
               onClose={() => setShowOptionsModal(false)}
               onResetGame={handleResetGame}

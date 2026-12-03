@@ -10,6 +10,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from '@/components/Icon';
+import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
@@ -51,23 +52,6 @@ export interface SpireCoopLobbyProps {
   onToggleReady: () => void;
   onStartClimb: () => void;
 }
-
-const copyInviteText = async (text: string): Promise<boolean> => {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    // Clipboard unavailable
-  }
-  return false;
-};
 
 const resolveInviteBaseUrl = (): string => {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
@@ -148,7 +132,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
 
   const handleCopyInvite = async () => {
     if (!inviteUrl) return;
-    await copyInviteText(inviteUrl);
+    await copyToClipboard(inviteUrl);
     sfx('click');
     setCopiedInvite(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);

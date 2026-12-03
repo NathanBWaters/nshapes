@@ -20,9 +20,7 @@
 import type { SpotlightTourSpec } from './types';
 
 export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
-  // ═══════════════════════════════════════════════════════════════════════════
   // A. COMBAT GUIDES (Board visible → Fighter stays TOP-LEFT, pauses fight!)
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'combat_first_battle',
     category: 'combat',
@@ -531,9 +529,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
     ],
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
   // B. ADVENTURE MENU GUIDES (Menu open → Fighter in BOTTOM-RIGHT!)
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'adv_map_intro',
     category: 'adventure_menu',
@@ -929,9 +925,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
     ],
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
   // C. STARFALL SUMMIT ("ROGUELIKE MODE") GUIDES (Fighter in BOTTOM-RIGHT!)
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'spire_setup_intro',
     category: 'spire_menu',

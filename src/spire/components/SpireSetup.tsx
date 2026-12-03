@@ -2,12 +2,12 @@
  * Starfall Summit — Run Launch, Ascension & Daily Climb Hub.
  *
  * Lets the player resume an active climb, choose between Standard Climb (pick any
- * of the 6 Fighters, tune Ascension 0..20, inspect Career Stats, or share/roll a
+ * Fighter, tune Ascension 0..20, inspect Career Stats, or share/roll a
  * deterministic seed) and Daily Climb (today's UTC deterministic seed, featured
  * climber, rotating Daily Mutator spotlight, and streak tracking).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -40,7 +41,8 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { dailyMutatorModifiers } from '../data/dailyModifiers';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { STARTER_KITS } from '../data/encounters';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
 import type { SpireMeta, SpireRun } from '../types';
 import {
@@ -89,23 +91,6 @@ export interface SpireSetupProps {
   onAbandonActive: () => void;
   onExit: () => void;
 }
-
-const copyToClipboard = async (text: string): Promise<boolean> => {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    // Clipboard unavailable
-  }
-  return false;
-};
 
 const SpireSetup: React.FC<SpireSetupProps> = ({
   activeRun,
@@ -209,22 +194,14 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   };
 
   const setupScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerSpotlight = spotlight?.triggerTour;
-  const dismissSpotlight = spotlight?.dismissTransient;
   const showSetupHelp = climbMode === 'solo' && tab === 'standard';
-
-  useEffect(() => {
-    if (!showSetupHelp) {
-      dismissSpotlight?.();
-      return;
-    }
-    if (!triggerSpotlight || activeRun) return;
-    const t = setTimeout(() => {
-      triggerSpotlight('spire_setup_intro', { speaker: fighter });
-    }, 340);
-    return () => clearTimeout(t);
-  }, [triggerSpotlight, dismissSpotlight, showSetupHelp, fighter, activeRun]);
+  const spotlight = useAutoSpotlight({
+    tourId: 'spire_setup_intro',
+    speaker: fighter,
+    enabled: showSetupHelp && !activeRun,
+    delayMs: 340,
+    dismissWhenDisabled: !showSetupHelp,
+  });
 
   return (
     <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} testID="spire-setup">
@@ -232,7 +209,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         <SpireTactilePressable
           testID="spire-setup-back"
           small
-          onPress={() => { sfx('click'); dismissSpotlight?.(); onExit(); }}
+          onPress={() => { sfx('click'); spotlight?.dismissTransient(); onExit(); }}
           style={st.backBtn}
           accessibilityLabel="Back to main menu"
         >
@@ -401,7 +378,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           </PopIn>
         )}
 
-        {/* Mode Switcher: Standard Climb | Daily Climb (`[TP-19]`) */}
+        {/* Mode Switcher: Standard Climb | Daily Climb */}
         <View style={st.tabRow}>
           <SpireTactilePressable
             testID="spire-tab-standard"
@@ -600,7 +577,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               </View>
             </View>
           ) : (
-            /* DAILY CLIMB TAB (`[TP-19]`) */
+            /* DAILY CLIMB TAB */
             <View style={st.dailyStack} testID="spire-daily-panel">
               <View style={st.dailyHeroCard}>
                 <View style={st.dailyTopRow}>

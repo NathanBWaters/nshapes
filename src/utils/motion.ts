@@ -209,7 +209,7 @@ export const SQUASH = {
 /** Damage intensity tier (`0`: plain Set, `1`: big/crit, `2`: huge/blast, `3`: MEGA/Perfect Parry). */
 export type HitTier = 0 | 1 | 2 | 3;
 
-/** Damage-pose silhouette variant (`[FX-12]`): grounded knockback, airborne blast pop, or electric shock buzz. */
+/** Damage-pose silhouette variant: grounded knockback, airborne blast pop, or electric shock buzz. */
 export type HitKind = 'throw' | 'blast' | 'zap';
 
 /**
@@ -226,9 +226,9 @@ export const HIT = {
   holdMs: 48,
   /** Tier-1 / critical hit holds a frame longer (4 frames) */
   critHoldMs: 64,
-  /** Tier-scaled hit-stop durations (ms): 3f / 4f / 6f / 8.5f (`[FX-06]`) */
+  /** Tier-scaled hit-stop durations (ms): 3f / 4f / 6f / 8.5f */
   tierHoldMs: [48, 64, 96, 136] as const,
-  /** Per-move hitstop multipliers (`[FX-06]`, Sakurai Ep. #047 Spec #6) */
+  /** Per-move hitstop multipliers (Sakurai Ep. #047 Spec #6) */
   moveMult: {
     hit: 1.0,
     rainbow: 1.15,
@@ -252,39 +252,39 @@ export const HIT = {
   chainMax: 2,
   /** Impact stars: on at full size on the impact frame, drift up, gone in about 20 frames */
   starsMs: 320,
-  /** Hitstop defender micro-vibration cadence: 1 frame per half-cycle (`[FX-02]`) */
+  /** Hitstop defender micro-vibration cadence: 1 frame per half-cycle */
   vibStepMs: 16,
   /** Monotonic geometric amplitude decay per micro-vibration step (`×0.7`) */
   vibDecay: 0.7,
   /** Defender micro-vibration share of `recoilPx`, scaled across tiers `0..3` */
   defenderVibRatio: 0.22,
   defenderVibTierScale: [0.85, 1.0, 1.2, 1.45] as const,
-  /** Light attacker kickback share of `recoilPx` on Set launch (`1–2` frames, `[FX-02]`) */
+  /** Light attacker kickback share of `recoilPx` on Set launch (`1–2` frames) */
   attackerRecoilRatio: 0.28,
-  /** Smooth tier-scaled impact pose depths (`[FX-06]`) */
+  /** Smooth tier-scaled impact pose depths */
   tierSquash: [0.84, 0.8, 0.75, 0.7] as const,
   tierRecoilMult: [1.0, 1.18, 1.36, 1.55] as const,
   tierRotateDeg: [12, 16, 20, 24] as const,
   tierHeadRotateDeg: [13, 17, 21, 25] as const,
   tierEarSplayDeg: [18, 22, 26, 28] as const,
-  /** Airborne `'blast'` damage-pose variant (`[FX-04]`, `[FX-12]`) */
+  /** Airborne `'blast'` damage-pose variant */
   blastLiftMult: 0.45,
   blastVibYRatio: 0.16,
   blastRotateMinDeg: 24,
   blastRotateMaxDeg: 28,
   blastEarSplayDeg: 28,
-  /** Electric `'zap'` damage-pose variant (`[FX-12]`) */
+  /** Electric `'zap'` damage-pose variant */
   zapStretchY: 1.12,
   zapBuzzRatio: 0.5,
   zapTiltDeg: 4,
   zapEarSpikeDeg: 24,
-  /** Fighter taking damage: crisp left-directed impact pose (`[FX-07]`) */
+  /** Fighter taking damage: crisp left-directed impact pose */
   fighterPainSquash: 0.78,
   fighterPainRecoilMult: 1.15,
   fighterPainRotateDeg: -15,
   fighterPainHeadRotateDeg: -17,
   fighterPainEarDeg: 20,
-  /** Tightened enemy `pain` expression hold so wince releases right as recoil settles (`[FX-12]`) */
+  /** Tightened enemy `pain` expression hold so wince releases right as recoil settles */
   painHoldMs: 540,
 } as const;
 
@@ -309,7 +309,7 @@ export const hitstopHoldMs = (
   return Math.min(HIT.maxHoldMs, Math.round(base * mult));
 };
 
-/** Shared monotonic geometric-decay shake tokens (`[FX-05]`, Sakurai Ep. #047 Spec #5 & #103). */
+/** Shared monotonic geometric-decay shake tokens (Sakurai Ep. #047 Spec #5 & #103). */
 export const SHAKE = {
   /** Per-leg geometric amplitude decay ratio (`×0.7`) */
   decay: 0.7,
@@ -347,15 +347,17 @@ export const geometricShakeKeyframes = (
   return keyframes;
 };
 
-/** Alias matching the `[FX-05]` plan helper name. */
+/** Alias matching the plan helper name. */
 export const geometricShake = geometricShakeKeyframes;
 
 /**
- * Viewport-scaled shake amplitude multiplier (`[FX-08]`, Sakurai Ep. #047 Spec #8):
+ * Viewport-scaled shake amplitude multiplier:
  * clamps cleanly between `0.75×` (compact phones) and `1.5×` (wide desktop stages).
  */
-export const viewportShakeScale = (stageW: number): number =>
-  Math.max(0.75, Math.min(1.5, stageW / 375));
+export const viewportShakeScale = (stageW: number): number => {
+  if (!Number.isFinite(stageW) || stageW <= 0) return 1;
+  return Math.max(0.75, Math.min(1.5, stageW / 375));
+};
 
 /**
  * The fighter cheering a Set it made: a small crouch answers the tap at once,
@@ -391,7 +393,7 @@ export const CHEER = {
 } as const;
 
 /**
- * Dedicated asymmetric fighter Set-launch throw pose (`[FX-09]` & `[FX-02]`):
+ * Dedicated asymmetric fighter Set-launch throw pose:
  * 2f coil wind-up → 2f centerline-crossing lunge → 2f light launch recoil inside
  * a 96 ms lingering follow-through → smooth spring recovery (startup 64 ms / ~420 ms ≈ 15%).
  */
@@ -421,7 +423,7 @@ export const THROW = {
 } as const;
 
 /**
- * Enemy ability attack choreography (`[FX-10]`, Sakurai Ep. #036/#049/#077/#148):
+ * Enemy ability attack choreography (Sakurai Ep. #036/#049/#077/#148):
  * 2f snap coil wind-up → 4f coiled telegraph → 2f strike snap → 3f apex impact hold
  * → slow spring follow-through (startup 128 ms / ~456 ms = 28% ≤ 1/3).
  */
@@ -441,11 +443,11 @@ export const ENEMY_ATTACK = {
   strikeHeadRotateDeg: -12,
 } as const;
 
-/** Alias matching the `[FX-10]` plan token name. */
+/** Alias matching the plan token name. */
 export const FOE_ATTACK = ENEMY_ATTACK;
 
 /**
- * Enemy regeneration choreography (`[FX-10]`): crisp anticipation dip → hold →
+ * Enemy regeneration choreography: crisp anticipation dip → hold →
  * buoyant swell → apex hold → gentle settle.
  */
 export const ENEMY_REGEN = {
@@ -459,10 +461,10 @@ export const ENEMY_REGEN = {
   swellScaleY: 1.13,
 } as const;
 
-/** Alias matching the `[FX-10]` plan token name. */
+/** Alias matching the plan token name. */
 export const FOE_REGEN = ENEMY_REGEN;
 
-/** Smooth 3-step eyelid blink travel (`[FX-12]`): close 2f → hold 3f → open 3f. */
+/** Smooth 3-step eyelid blink travel: close 2f → hold 3f → open 3f. */
 export const BLINK = {
   closeMs: 32,
   holdMs: 48,
@@ -470,9 +472,9 @@ export const BLINK = {
   doubleGapMs: 90,
 } as const;
 
-/** Creature combat posture & small-screen facial acting tokens (`[FX-09]`, `[FX-12]`). */
+/** Creature combat posture & small-screen facial acting tokens. */
 export const CREATURE_ACTING = {
-  /** Compact avatar size threshold (px) triggering small-screen exaggeration (`[FX-12]`) */
+  /** Compact avatar size threshold (px) triggering small-screen exaggeration */
   compactSizePx: 52,
   /** +25% body/head rotation amplification on compact stages (`size <= 52`) */
   compactRotateBoost: 1.25,
@@ -482,10 +484,10 @@ export const CREATURE_ACTING = {
   compactHeadBoostScale: 1.12,
   /** Soft head vertical compression during eyelid blink travel */
   blinkHeadSquash: 0.045,
-  /** Subtle 3/4 combat gaze bias keeping both eyes open to camera (`[FX-09]`) */
+  /** Subtle 3/4 combat gaze bias keeping both eyes open to camera */
   fighterCombatGazeX: 0.25,
   enemyCombatGazeX: -0.25,
-  /** Asymmetric 3/4 resting stance offsets (`[FX-09]`) */
+  /** Asymmetric 3/4 resting stance offsets */
   fighterCombatLeanX: 0.025,
   fighterCombatTiltDeg: 4.5,
   enemyCombatLeanX: -0.025,

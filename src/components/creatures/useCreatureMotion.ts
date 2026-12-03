@@ -66,15 +66,15 @@ export interface ReactionContext {
   chain: number;
   /** 0..1: how big the moment is (a fighter's streak); 0 when the creature has no say */
   intensity: number;
-  /** Damage tier (`0..3`) scaling hitstop duration and recoil depth (`[FX-06]`) */
+  /** Damage tier (`0..3`) scaling hitstop duration and recoil depth */
   hitTier?: HitTier;
-  /** Damage-pose variant: grounded `'throw'`, airborne `'blast'`, or electric `'zap'` (`[FX-12]`) */
+  /** Damage-pose variant: grounded `'throw'`, airborne `'blast'`, or electric `'zap'` */
   hitKind?: HitKind;
-  /** Optional move identifier (e.g. `'blast'`, `'perfect_parry'`) for per-move hitstop multiplier (`[FX-06]`) */
+  /** Optional move identifier (e.g. `'blast'`, `'perfect_parry'`) for per-move hitstop multiplier */
   moveKind?: string;
-  /** Dynamic cheer release delay (ms) synced to Set flight time (`[FX-23]`) */
+  /** Dynamic cheer release delay (ms) synced to Set flight time */
   cheerReleaseMs?: number;
-  /** Small-screen acting boost when avatar `size <= CREATURE_ACTING.compactSizePx` (`[FX-12]`) */
+  /** Small-screen acting boost when avatar `size <= CREATURE_ACTING.compactSizePx` */
   compact?: boolean;
   /** Physical inertia class (`nimble` | `standard` | `heavy` | `boss`) */
   massClass?: CreatureMassClass;
@@ -106,7 +106,7 @@ export interface CreatureMotionConfig<Mood extends string, Reaction extends stri
   reactionHoldMs: Record<Reaction, number>;
   /**
    * Optional dynamic reaction expression hold resolver (e.g. aligning enemy `pain`
-   * expression release to tier-scaled hitstop + recoil settle, `[FX-12]`).
+   * expression release to tier-scaled hitstop + recoil settle).
    */
   resolveReactionHoldMs?: (type: Reaction, context: ReactionContext) => number;
   /**
@@ -268,7 +268,7 @@ interface CreatureMotion<Reaction extends string> {
   isBlinking: boolean;
   /** 3-step blink lid travel (`0` open, `1` closing/opening, `2` closed) */
   blinkStage: BlinkStage;
-  /** Smooth 0..1 UI-thread eyelid closure shared value (`[FX-12]`) */
+  /** Smooth 0..1 UI-thread eyelid closure shared value */
   lidClose: SharedValue<number>;
   gaze: GazeOffset;
   handlePress: () => void;

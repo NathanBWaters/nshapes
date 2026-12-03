@@ -64,7 +64,7 @@ export const PARRY_RULES = {
   bossEnrageHpThreshold: 0.5,
 } as const;
 
-/** 5 distinct foe Parry cadence archetypes matching creature personalities ([GP-07]). */
+/** 5 distinct foe Parry cadence archetypes matching creature personalities. */
 export type ParryArchetype = 'heavy' | 'swarm' | 'stalker' | 'tactical' | 'boss_enrage';
 
 export interface CounterMeta {

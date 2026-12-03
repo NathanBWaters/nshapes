@@ -1,5 +1,5 @@
 /**
- * [TP-14] Interactive Critter Gallery & Animation Studio (`CritterGallery`).
+ * Interactive Critter Gallery & Animation Studio (`CritterGallery`).
  *
  * Powers BOTH:
  *  - `mode="gallery"` inside `FieldGuide.tsx`'s "Critters" tab: unlocked Fighters
@@ -13,7 +13,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { EnemyAvatar } from '@/components/enemies';
-import { ALL_CUSTOM_ENEMY_RIG_NAMES } from '@/components/enemies/rigs';
+import { ALL_CUSTOM_ENEMY_RIG_NAMES } from '@/components/enemies/enemyRegistry';
 import { FighterAvatar } from '@/components/fighters';
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';

@@ -39,10 +39,6 @@ type AnchorsWithLive = Anchors & {
   measureLive?: (name: AnchorName) => Promise<TargetRect | null>;
 };
 
-/** Friendly marked / bonus-trigger board cards (canonical `isCardMarked`, including Piñata & Wanted). */
-export const isMarkedCard = (c: Card, bounty?: BountyState | null): boolean =>
-  isCardMarked(c, bounty);
-
 /** Snare trap cards — NEVER match directly; match the neighbor the arrow points at! */
 export const isSnareCard = (c: Card): boolean => Boolean(c.snare);
 
@@ -67,7 +63,7 @@ export const isHazardCard = (c: Card): boolean =>
 
 export const isSpecialBonusCard = (c: Card, bounty?: BountyState | null): boolean =>
   Boolean(
-    !isMarkedCard(c, bounty) &&
+    !isCardMarked(c, bounty) &&
       !isSnareCard(c) &&
       !isHazardCard(c) &&
       (c.holo ||
@@ -244,7 +240,7 @@ export function useCombatSpotlights({
   // Locate live dynamic board slots & weapon slots
   const bounty = run.gear.bounty;
   const markedSlotIdx = useMemo(
-    () => run.board.findIndex(c => isMarkedCard(c, bounty)),
+    () => run.board.findIndex(c => isCardMarked(c, bounty)),
     [run.board, bounty]
   );
   const snareSlotIdx = useMemo(

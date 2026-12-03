@@ -5,7 +5,7 @@ import { COLORS } from '@/utils/colors';
 /** Outline ink shared by every hand-drawn creature, weapon and effect. */
 export const STROKE = COLORS.slateCharcoal;
 
-/** Solid-black fill used by the [UI-07] Silhouette Audit mode. */
+/** Solid-black fill used by the Silhouette Audit mode. */
 export const SILHOUETTE_INK = COLORS.deepOnyx;
 
 export interface OverheadShadeDefsProps {
@@ -18,7 +18,7 @@ export interface OverheadShadeDefsProps {
 }
 
 /**
- * [UI-05] Reusable 2-tone overhead directional lighting gradient `<Defs>`:
+ * Reusable 2-tone overhead directional lighting gradient `<Defs>`:
  * warm sunlit top-left illumination (`#FFFDF5`) transitioning into a cool
  * bottom-right bounce shadow (`#1E293B`). Static SVG `<Defs>` — zero frame cost.
  */
@@ -50,7 +50,7 @@ export interface TwoToneGradientProps {
 }
 
 /**
- * [UI-05] Three-stop directional coat/shell `<LinearGradient>` anchored to NShapes'
+ * Three-stop directional coat/shell `<LinearGradient>` anchored to NShapes'
  * upper-left overhead light source (`0.15, 0.05` → `0.85, 0.95`).
  */
 export function TwoToneGradient({ id, lit, base, shadow }: TwoToneGradientProps) {
@@ -180,7 +180,7 @@ function elementTypeName(type: unknown): string {
 }
 
 /**
- * [UI-07] Pure recursive SVG tree transformer for cross-platform solid-black
+ * Pure recursive SVG tree transformer for cross-platform solid-black
  * Silhouette Audit (`#121212`). Flattens every opaque shape fill & stroke into
  * solid ink while stripping translucent lighting washes so character silhouettes
  * can be verified cleanly on iOS, Android, Web, and Jest.
@@ -223,7 +223,7 @@ export function toSilhouetteTree(node: React.ReactNode): React.ReactNode {
 const SHADABLE_SHAPES = new Set(['Path', 'Ellipse', 'Circle', 'Polygon', 'Rect']);
 
 /**
- * [UI-05] & [UI-06] Pure recursive SVG transformer that overlays a matching-geometry
+ * Pure recursive SVG transformer that overlays a matching-geometry
  * 2-tone overhead directional light/shadow gradient onto primary outlined shapes
  * (shapes that have both a solid fill and an ink outline stroke) without ever
  * bleeding outside the creature contour or requiring SVG `<Mask>`.

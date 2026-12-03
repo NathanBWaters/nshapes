@@ -1,5 +1,5 @@
 /**
- * [UI-04] Prism Deck shared evening tabletop ink-teal & Storybook brass theme,
+ * Prism Deck shared evening tabletop ink-teal & Storybook brass theme,
  * number formatters, Charm/Edition visual metadata, Colorblind shape palette,
  * and SFX gateway. Harmonized with NShapes' Tactile Tabletop Storybook ink
  * (`#383838`), ivory cardstock (`#FFFDF7`), and warm Action Yellow brass.
@@ -8,10 +8,11 @@ import { COLOR_BADGE_LETTER, getCardShapeColor } from '@/utils/cardVisuals';
 import { COLORS } from '@/utils/colors';
 import { playSound, type SoundCategory } from '@/utils/sounds';
 import { selectionHaptic, triggerHaptic, type HapticType } from '@/utils/haptics';
-import { SoundStorage, MusicStorage } from '@/utils/storage';
+import { SoundStorage } from '@/utils/storage';
+import { EDITIONS } from '../data/cards';
 import type { CardEdition, CharmRole, PrismColor } from '../types';
 
-export const PRISM_COLORS = {
+export const PRISM_THEME = {
   // Core contract palette — harmonized evening Storybook ink-teal tabletop
   feltBg: '#102B26',
   feltSurface: '#163A36',
@@ -84,16 +85,16 @@ export const formatMult = (m: number): string => {
 export const roleColor = (role: CharmRole): string => {
   switch (role) {
     case 'chips':
-      return PRISM_COLORS.chipsBlue;
+      return PRISM_THEME.chipsBlue;
     case 'mult':
-      return PRISM_COLORS.multRed;
+      return PRISM_THEME.multRed;
     case 'xmult':
-      return PRISM_COLORS.xMultPurple;
+      return PRISM_THEME.xMultPurple;
     case 'econ':
-      return PRISM_COLORS.econGreen;
+      return PRISM_THEME.econGreen;
     case 'utility':
     default:
-      return PRISM_COLORS.gold;
+      return PRISM_THEME.gold;
   }
 };
 
@@ -121,66 +122,26 @@ export interface EditionVisualMeta {
   desc: string;
 }
 
+const EDITION_DARK_SURFACE: Record<CardEdition, { color: string; bg: string }> = {
+  foil: { color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.2)' },
+  holo: { color: '#F472B6', bg: 'rgba(244, 114, 182, 0.2)' },
+  poly: { color: '#C084FC', bg: 'rgba(192, 132, 252, 0.22)' },
+  glass: { color: '#22D3EE', bg: 'rgba(34, 211, 238, 0.2)' },
+  gold: { color: '#F2C94C', bg: 'rgba(242, 201, 76, 0.22)' },
+  wild: { color: '#2DD4BF', bg: 'rgba(45, 212, 191, 0.22)' },
+  none: { color: PRISM_THEME.textMuted, bg: 'rgba(159, 184, 174, 0.14)' },
+};
+
 export const editionMeta = (ed: CardEdition): EditionVisualMeta => {
-  switch (ed) {
-    case 'foil':
-      return {
-        label: 'Foil',
-        short: 'FOIL',
-        color: '#38BDF8',
-        bg: 'rgba(56, 189, 248, 0.2)',
-        desc: '+50 Chips when scored.',
-      };
-    case 'holo':
-      return {
-        label: 'Holographic',
-        short: 'HOLO',
-        color: '#F472B6',
-        bg: 'rgba(244, 114, 182, 0.2)',
-        desc: '+10 Mult when scored.',
-      };
-    case 'poly':
-      return {
-        label: 'Polychrome',
-        short: 'POLY',
-        color: '#C084FC',
-        bg: 'rgba(192, 132, 252, 0.22)',
-        desc: '×1.5 Mult when scored.',
-      };
-    case 'glass':
-      return {
-        label: 'Glass',
-        short: 'GLASS',
-        color: '#22D3EE',
-        bg: 'rgba(34, 211, 238, 0.2)',
-        desc: '×2 Mult when scored. 1-in-4 chance to shatter.',
-      };
-    case 'gold':
-      return {
-        label: 'Gold',
-        short: 'GOLD',
-        color: '#F2C94C',
-        bg: 'rgba(242, 201, 76, 0.22)',
-        desc: '+$3 Gold and +15 Chips when scored.',
-      };
-    case 'wild':
-      return {
-        label: 'Wild',
-        short: 'WILD',
-        color: '#2DD4BF',
-        bg: 'rgba(45, 212, 191, 0.22)',
-        desc: 'Matches any Color, Shape, and Number (+20 Chips).',
-      };
-    case 'none':
-    default:
-      return {
-        label: 'Standard',
-        short: '',
-        color: PRISM_COLORS.textMuted,
-        bg: 'rgba(159, 184, 174, 0.14)',
-        desc: 'Standard card (Number × 10 Chips).',
-      };
-  }
+  const def = EDITIONS[ed] ?? EDITIONS.none;
+  const surface = EDITION_DARK_SURFACE[ed] ?? EDITION_DARK_SURFACE.none;
+  return {
+    label: def.name,
+    short: def.shortLabel,
+    color: surface.color,
+    bg: surface.bg,
+    desc: def.description,
+  };
 };
 
 export type PrismSfxKind =
@@ -218,12 +179,7 @@ const SFX_MAP: Record<PrismSfxKind, { sound: SoundCategory; haptic: HapticType |
 
 const isSfxAllowed = (): boolean => {
   try {
-    const sfxOn = typeof SoundStorage?.get === 'function' ? SoundStorage.get() : true;
-    // Also read MusicStorage safely if audio state needs awareness without throwing in tests
-    if (typeof MusicStorage?.get === 'function') {
-      void MusicStorage.get();
-    }
-    return sfxOn;
+    return typeof SoundStorage?.get === 'function' ? SoundStorage.get() : true;
   } catch {
     return false;
   }

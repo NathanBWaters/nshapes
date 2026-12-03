@@ -4,10 +4,7 @@
  * and either `unlockFeature` on a star reward in levels.ts or a `clearLevel`.
  * Grants, reveals, the preview chip and the Field Guide all read this table.
  */
-import type { AdventureSave, CampaignFeatureDef, UnlockableFeature } from '../types';
-
-/** Legacy campaign milestone constant retained for compatibility (Starfall Summit is open immediately). */
-export const SUMMIT_UNLOCK_LEVEL_ID = '1-10';
+import type { CampaignFeatureDef, UnlockableFeature } from '../types';
 
 /** World boss clears that expand the player's Weapon Belt from 3 -> 4 -> 5 slots. */
 export const SLOT_4_UNLOCK_LEVEL_ID = '1-10';
@@ -44,16 +41,6 @@ export const WEAPON_SLOT_MILESTONES: readonly WeaponSlotMilestoneDef[] = [
 /** Look up milestone copy for the 4th or 5th weapon slot unlock reveal. */
 export const getWeaponSlotMilestone = (slotNumber: 4 | 5): WeaponSlotMilestoneDef =>
   WEAPON_SLOT_MILESTONES[slotNumber === 4 ? 0 : 1];
-
-/**
- * Starfall Summit (Roguelike Mode) is immediately available from first launch —
- * zero campaign gate required.
- */
-export const isSummitUnlocked = (
-  _save?: Pick<AdventureSave, 'stars'> | null,
-  _spireMeta?: { totalRuns?: number } | null,
-  _hasActiveRun?: boolean,
-): boolean => true;
 
 export const CAMPAIGN_FEATURES: Record<UnlockableFeature, CampaignFeatureDef> = {
   coins: {

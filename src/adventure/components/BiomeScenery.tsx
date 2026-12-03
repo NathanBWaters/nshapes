@@ -1,15 +1,15 @@
 /**
- * [UI-04] & [UI-05] Hand-crafted 2-tone Storybook SVG Biome Scenery.
+ * Hand-crafted 2-tone Storybook SVG Biome Scenery.
  *
  * Replaces raw monochrome `lorc/` icon stamping on `AdventureMap.tsx` with
  * cohesive, desaturated (~35-45% quieter than foreground road nodes per Sakurai
  * Ep. #030 & #129), overhead-lit vector diorama props and smooth vertical
  * sky-to-horizon atmospheric gradients for all 5 campaign biomes:
- *   1. Sunny Meadow     — wildflower tufts, wooden signposts, clipped garden hedges, sunlit paper-cut sun
+ *   1. Sunny Meadow — wildflower tufts, wooden signposts, clipped garden hedges, sunlit paper-cut sun
  *   2. Whispering Woods — layered forest pines, mossy logs, warm lantern posts, drifting mist clouds
- *   3. Ember Canyon     — mesa silhouettes, sandstone arches, glowing ember cracks, warm canyon sun
- *   4. Frozen Peaks     — snow-capped alpine ridges, frost pines, faceted ice shards, winter clouds
- *   5. Starfall Summit  — floating star-stones, stone observatory arches, golden nebula wisps & comet
+ *   3. Ember Canyon — mesa silhouettes, sandstone arches, glowing ember cracks, warm canyon sun
+ *   4. Frozen Peaks — snow-capped alpine ridges, frost pines, faceted ice shards, winter clouds
+ *   5. Starfall Summit — floating star-stones, stone observatory arches, golden nebula wisps & comet
  *
  * Completely static SVG layers (zero frame loops, zero runtime battery cost).
  */
@@ -387,7 +387,7 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
           </LinearGradient>
         </Defs>
 
-        {/* Smooth vertical atmospheric sky wash ([UI-05]) */}
+        {/* Smooth vertical atmospheric sky wash */}
         <Rect x={0} y={0} width={safeW} height={safeH} fill={`url(#${skyGradId})`} />
 
         {/* Soft layered atmospheric storybook hill ridges */}

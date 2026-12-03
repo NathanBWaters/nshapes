@@ -5,7 +5,6 @@
  * Effect: 2x damage taken, 2x points earned
  * Defeat Condition: Make no invalid matches (must have at least 1 valid match)
  */
-import type { Card } from '@/types';
 import { createStingingScorpion } from '@/utils/enemies/tier1/stingingScorpion';
 import {
   createRoundStats,

@@ -7,7 +7,10 @@
  * the board (fx/anchors.tsx).
  */
 import type { Card } from '@/types';
+import type { HitTier } from '@/utils/motion';
 import type { RunEvent } from '../types';
+
+export type { HitTier };
 
 /** A place on the fight screen the effects can aim at. HUD parts register under these names. */
 export type AnchorName =
@@ -80,9 +83,6 @@ export interface FxRow {
   fighter?: FighterReaction;
   enemy?: EnemyReaction;
 }
-
-/** 0 normal · 1 big (≥10) · 2 huge (≥25, screen shake) · 3 MEGA (≥50, flash) */
-export type HitTier = 0 | 1 | 2 | 3;
 
 /** Who caused a beat: a held weapon, an active evolution, or one of the fighter's skills */
 export interface BeatSource {

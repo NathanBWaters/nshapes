@@ -1,5 +1,5 @@
 /**
- * [TP-12] Player-facing Training Lab sandbox bar for `1-4D` (The Back Field).
+ * Player-facing Training Lab sandbox bar for `1-4D` (The Back Field).
  *
  * Graduates dev tools into an effortless customization sandbox (Sakurai Ep. #180
  * Pillar 4 & #193 Debug Mode):

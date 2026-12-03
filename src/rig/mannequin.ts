@@ -213,7 +213,7 @@ export const ALL_RIG_BONES: readonly RigBoneName[] = [
   'prop',
 ];
 
-export const NEUTRAL_BONE_POSE: Readonly<SampledBonePose> = {
+const NEUTRAL_BONE_POSE: Readonly<SampledBonePose> = {
   tx: 0,
   ty: 0,
   rot: 0,
@@ -221,28 +221,7 @@ export const NEUTRAL_BONE_POSE: Readonly<SampledBonePose> = {
   scaleY: 1,
 };
 
-export const NEUTRAL_VOLUMETRIC_STATE: Readonly<SampledVolumetricState> = {
-  headYaw: 0,
-  headPitch: 0,
-  bodyYaw: 0,
-};
-
-export const NEUTRAL_FACE_STATE: Readonly<SampledFaceState> = {
-  blink: 0,
-  gazeX: 0,
-  gazeY: 0,
-  pupilScale: 1,
-  browLTy: 0,
-  browLRot: 0,
-  browRTy: 0,
-  browRRot: 0,
-  mouthOpen: 0,
-  mouthWidth: 1,
-  cheekLift: 0,
-  eyewearPeek: 0,
-};
-
-export const DEFAULT_PERSONALITIES: Readonly<Record<RigCharacterId, PersonalityProfile>> = {
+const DEFAULT_PERSONALITIES: Readonly<Record<RigCharacterId, PersonalityProfile>> = {
   orange_tabby: {
     tempoScale: 1.02,
     squashElasticity: 1.05,

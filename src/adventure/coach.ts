@@ -73,7 +73,7 @@ export interface CompanionVoice {
   win2: string;
   win1: string;
   loss: string;
-  /** Mid-fight character-voiced combat quips ([OB-15]) */
+  /** Mid-fight character-voiced combat quips */
   halfway: string;
   wobble: string;
   streak: string;
@@ -476,7 +476,7 @@ export const explainInvalidPick = (
 
 // ─── Stuck help ─────────────────────────────────────────────────────────────
 
-/** [OB-11] Retained export for legacy callers; automatic stuck-hints stop after 1-4. */
+/** Retained export for legacy callers; automatic stuck-hints stop after 1-4. */
 export const THIRD_WORLD_INTRO_ASSIST_STEPS: readonly number[] = [28];
 
 /** Maximum automatic stuck-hints allowed on Battle 4 (1-4). */
@@ -646,7 +646,7 @@ export const computeLiveGuidance = (
     colorblind?: boolean;
     /** Consecutive losses on this level */
     consecutiveLosses?: number;
-    /** Number of Shading Surges already guided (0 or 1 enables 5s 1-card Surge nudge per [OB-11]) */
+    /** Number of Shading Surges already guided (0 or 1 enables 5s 1-card Surge nudge per) */
     surgeGuidedCount?: number;
     /** Automatic stuck-hints already shown during this fight (caps 1-4 at 2 assists) */
     assistsUsed?: number;
@@ -832,7 +832,7 @@ export const computeLiveGuidance = (
     if (pair) return pair;
   }
 
-  // ── [OB-11] First 2 Shading Surges ever: glow 1 card of a 4-trait Set after 5s of Surge silence ──
+  // ── First 2 Shading Surges ever: glow 1 card of a 4-trait Set after 5s of Surge silence ──
   if (run.surge?.active && !noAssist && surgeGuidedCount < 2 && sets.length > 0) {
     const surgeElapsedMs = SURGE_RULES.surgeMs - run.surge.msLeft;
     if (surgeElapsedMs >= 5000 && quietMs >= 5000) {
@@ -928,7 +928,7 @@ export const fightRemarks = (run: RunState, challengeMet: boolean): { key: strin
   return out;
 };
 
-/** [OB-15] Short mid-fight foe bark on Bosses & Tier 3+ Elites at 50% HP or Staggered. */
+/** Short mid-fight foe bark on Bosses & Tier 3+ Elites at 50% HP or Staggered. */
 export const foeMidFightBark = (run: RunState): { key: string; text: string } | null => {
   if (run.status !== 'playing' || run.level.rules.sandbox) return null;
   if (!run.level.isBoss && run.foe.tier < 3) return null;
@@ -946,7 +946,7 @@ export const foeMidFightBark = (run: RunState): { key: string; text: string } | 
 };
 
 /**
- * [OB-10] First-ever live Set-Parry & Counter-Parry StageBubble callout.
+ * First-ever live Set-Parry & Counter-Parry StageBubble callout.
  * Fires in both Adventure Mode and Starfall Summit on a player's first wind-up,
  * first golden Perfect window, and first specific Counter-Parry (colorblind-aware).
  */
@@ -1025,7 +1025,7 @@ export const weaponSlotUnlockCoachLine = (
   return { key: `${WEAPON_SLOT_UNLOCK_COACH_KEY}_${slotNumber}`, text };
 };
 
-// ─── Context-aware defeat & 1★ build diagnostics ([OB-17]) ──────────────────
+// ─── Context-aware defeat & 1★ build diagnostics ──────────────────
 
 export interface ResultTipAction {
   label: string;
@@ -1168,7 +1168,7 @@ export const diagnoseResultTip = (
   return null;
 };
 
-// ─── Dynamic 1-4D Back Field practice rules ([OB-11]) ───────────────────────
+// ─── Dynamic 1-4D Back Field practice rules ───────────────────────
 
 /**
  * Resolve `1-4D` (The Back Field) so it only exposes traits and features the

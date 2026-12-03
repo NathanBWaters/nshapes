@@ -1,5 +1,5 @@
 /**
- * [GP-21] Armory Loadout Presets & Reordering:
+ * Armory Loadout Presets & Reordering:
  *  - 3 persistent named Loadout Presets (Burst / Survival / Farm) stored in MMKV
  *    independently of `save.ts`, with backwards-compatible per-weapon
  *    `equippedEvolutions` snapshot/restore.

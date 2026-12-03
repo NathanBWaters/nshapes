@@ -1310,12 +1310,6 @@ describe('Echo Stone and Chain Reaction', () => {
     expect(set2Count).toBe(3); // Echo match
     expect(row1Count).toBeGreaterThan(0); // Explosions from original
     expect(row4Count).toBeGreaterThan(0); // Explosions from echo
-
-    console.log(`Destroyed: ${uniqueDestroyed.size}/12 cards`);
-    console.log(`  Row 1 (exploded): ${row1Count}`);
-    console.log(`  Set 1 (matched): ${set1Count}`);
-    console.log(`  Set 2 (echo): ${set2Count}`);
-    console.log(`  Row 4 (exploded from echo): ${row4Count}`);
   });
 
   it('should not trigger echo when echoChance is 0', () => {

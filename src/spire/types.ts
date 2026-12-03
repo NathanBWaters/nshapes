@@ -253,9 +253,9 @@ export interface SpireRun {
   stats: SpireRunStats;
   /** Name of the foe that ended the run (on defeat) */
   defeatedBy?: string;
-  /** True once the player has entered at least one fight with a specific Counter-Parry (`[GP-25]`) */
+  /** True once the player has entered at least one fight with a specific Counter-Parry */
   seenSpecificCounter?: boolean;
-  /** True for Daily Starfall Summit Climbs seeded deterministically from UTC date (`[TP-19]`) */
+  /** True for Daily Starfall Summit Climbs seeded deterministically from UTC date */
   isDaily?: boolean;
   /** UTC `YYYY-MM-DD` date key when `isDaily` is true */
   dailyDate?: string;
@@ -348,7 +348,7 @@ export interface SpireMeta {
   bestBiggestHit: number;
   bestDpm: number;
   fighterWins: Partial<Record<CharacterName, number>>;
-  /** Highest Summit Rating achieved across all climbs (`[TP-19]`) */
+  /** Highest Summit Rating achieved across all climbs */
   bestSummitRating?: number;
   /** Consecutive UTC days with a Daily Summit Victory */
   dailyStreak?: number;

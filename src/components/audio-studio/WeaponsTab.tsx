@@ -1,5 +1,5 @@
 /**
- * Tab 4: All 64 Armory Weapon Voices & 192 Weapon Evolutions (64 × 3 variants A/B/C).
+ * Tab 4: all 60 Armory Weapon Voices & 192 Weapon Evolutions (64 × 3 variants A/B/C).
  * Audition Sting / 1-Bar Riff / Add to Live Band Spotlight / Solo / Mute,
  * edit Riff/Sting/Drum switches, instrument, octave, pan, gain, 16-step riff & beat grids,
  * and customize each weapon's 3 evolution fanfares & active music themes.

@@ -21,7 +21,7 @@ const AMBIENT_GAP_MS = 900;
 const BANNER_MS = 2700;
 /** One frame of the screen */
 const FRAME_MS = 16;
-/** The longest the stage waits for the band's next note ([FX-23] band caps at 32 ms) */
+/** The longest the stage waits for the band's next note ( band caps at 32 ms) */
 const MAX_SLIP_MS = 60;
 
 export interface LiveGhost {

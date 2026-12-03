@@ -1,9 +1,7 @@
 import type { IconName } from '@/components/Icon';
 import type { Color, Number as CardNumber, Shape } from '@/types';
 
-// =============================================================================
 // CORE CARD, TRAIT & EDITION TYPES
-// =============================================================================
 
 export type PrismColor = Color; // 'red' | 'green' | 'purple'
 export type PrismShape = Shape; // 'oval' | 'squiggle' | 'diamond'
@@ -36,9 +34,7 @@ export interface EditionDef {
   shatterChance: number;
 }
 
-// =============================================================================
 // PATTERN HANDS
-// =============================================================================
 
 export type PatternHandId =
   | 'simple_triad'
@@ -63,9 +59,7 @@ export interface PatternHandDef {
 
 export type PatternHandLevels = Record<PatternHandId, number>;
 
-// =============================================================================
 // SET VALIDATION & DIAGNOSTICS
-// =============================================================================
 
 export type TraitCheckStatus = 'all_same' | 'all_diff' | 'mismatch';
 
@@ -106,9 +100,7 @@ export interface SetEvaluation {
   classification: PatternClassification | null;
 }
 
-// =============================================================================
 // CHARMS (JOKERS) & SYNERGY PAIRS
-// =============================================================================
 
 export type CharmRole = 'chips' | 'mult' | 'xmult' | 'econ' | 'utility';
 export type CharmRarity = 'common' | 'uncommon' | 'rare';
@@ -160,9 +152,7 @@ export interface SynergyPairDef {
   accentColor: string;
 }
 
-// =============================================================================
 // SPELLS
-// =============================================================================
 
 export type SpellId =
   | 'repaint'
@@ -191,9 +181,7 @@ export interface OwnedSpell {
   spellId: SpellId;
 }
 
-// =============================================================================
 // BLINDS, BOSSES, SKIP TAGS, VOUCHERS, DECKS, DAILY MUTATORS
-// =============================================================================
 
 export type BlindKind = 'small' | 'big' | 'boss';
 
@@ -305,9 +293,7 @@ export interface BlindOffer {
   status: 'upcoming' | 'active' | 'cleared' | 'skipped' | 'failed';
 }
 
-// =============================================================================
 // SCORING PIPELINE & LIVE PREVIEW
-// =============================================================================
 
 export type ScoreStepKind = 'hand' | 'card' | 'edition' | 'charm' | 'synergy' | 'boss' | 'debuff';
 
@@ -368,9 +354,7 @@ export interface SelectionPreview {
   wouldClearBlind: boolean;
 }
 
-// =============================================================================
 // SHOP & PAYOUT
-// =============================================================================
 
 export interface ShopCharmOffer {
   charmId: string;
@@ -425,9 +409,7 @@ export interface AnteRecord {
   bossId: BossBlindId;
 }
 
-// =============================================================================
 // COMPLETE RUN & META PERSISTENCE STATE
-// =============================================================================
 
 export type PrismPhase = 'blind_select' | 'playing' | 'cash_out' | 'shop' | 'victory' | 'defeat';
 

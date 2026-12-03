@@ -3,7 +3,7 @@
  *
  * Reuses shared `WeaponOfferRow` and `SkillNodeRow` for inline rewards.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
@@ -14,7 +14,8 @@ import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
 import { getSpireEvent } from '../data/events';
 import { clashesWithBelt, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
@@ -46,23 +47,15 @@ const SpireEvent: React.FC<Props> = ({
 }) => {
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const eventScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
   const def = formatSpireEventDisplay(getSpireEvent(eventState.eventId));
   const formattedOutcomeText = formatSpireEventOutcomeText(eventState.eventId, eventState.outcomeText);
-
-  useEffect(() => {
-    if (!triggerTour || eventState.resolved) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_mystery_event', { speaker: run.fighter });
-    }, 380);
-    return () => clearTimeout(t);
-  }, [triggerTour, eventState.resolved, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
+  useAutoSpotlight({
+    tourId: 'spire_mystery_event',
+    speaker: run.fighter,
+    enabled: !eventState.resolved,
+    delayMs: 380,
+    dismissOnUnmount: true,
+  });
   const held = spireHeldWeapons(run);
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);

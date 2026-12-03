@@ -44,9 +44,9 @@ interface EnemyEffectsOverlayProps {
   animate?: boolean;
   /** Bursts show still (the Effects switch is off); ambient life still runs */
   stillBurst?: boolean;
-  /** Suppress built-in pain/crit impact stars when FxStage renders edge hit sparks (`[FX-15]`) */
+  /** Suppress built-in pain/crit impact stars when FxStage renders edge hit sparks */
   hideImpactStars?: boolean;
-  /** Optional damage-pose variant so `'zap'` renders a crisp electric rim highlight (`[FX-12]`) */
+  /** Optional damage-pose variant so `'zap'` renders a crisp electric rim highlight */
   hitKind?: HitKind;
   /** Strike launch offset (ms) so `attack` slash arcs fire on the exact lunge frame (zero premature VFX) */
   attackStrikeDelayMs?: number;

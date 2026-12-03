@@ -5,20 +5,16 @@ import { useLocalSearchParams } from "expo-router";
 import Game from "@/components/Game";
 import { useWardrobe } from "@/context/WardrobeContext";
 import { COLORS } from "@/utils/colors";
-import { FIGHTERS } from "@/adventure/data/fighters";
 import { LEVELS } from "@/adventure/data/levels";
-import { isValidDateKey, normalizeCoopRoomCode, parseNumericSeed } from "@/adventure/dailySeed";
-import { normalizeFriendCode, normalizeReplayId } from "@/social/protocol";
-import { STARTER_DECK_BY_ID, normalizeSeed } from "@/prism";
+import { parseShareUrlParams } from "@/adventure/dailySeed";
+import { STARTER_DECK_BY_ID } from "@/prism";
 import type { StarterDeckId } from "@/prism";
-import type { CharacterName } from "@/types";
 import { LabsStorage } from "@/utils/freePlayStorage";
 
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
 
 const VALID_LEVEL_IDS = new Set(LEVELS.map(l => l.id));
-const FIGHTER_NAMES: readonly CharacterName[] = FIGHTERS.map(f => f.name);
 
 export default function Home() {
   const params = useLocalSearchParams<{
@@ -50,57 +46,27 @@ export default function Home() {
     openStyleStore(rawStyle === '1' || rawStyle.toLowerCase() === 'true' ? undefined : rawStyle);
   }, [rawStyle, openStyleStore]);
 
+  const queryParts: string[] = [];
+  for (const key of ['mode', 'seed', 'daily', 'deck', 'level', 'fighter', 'asc', 'coop', 'coopServer', 'coopserver', 'friend', 'replay', 'r'] as const) {
+    const val = firstParam(params[key]);
+    if (val !== undefined) queryParts.push(`${encodeURIComponent(key)}=${encodeURIComponent(val)}`);
+  }
+  const parsed = parseShareUrlParams(queryParts.join('&'));
+
   const isAutoPlayer = firstParam(params.autoplayer) === 'true';
   const rawLabs = firstParam(params.labs)?.toLowerCase();
-  const urlLabsEnabled = rawLabs === '1' || rawLabs === 'true';
-  const labsEnabled = LabsStorage.isEnabled(urlLabsEnabled);
+  const labsEnabled = LabsStorage.isEnabled(rawLabs === '1' || rawLabs === 'true');
 
-  const initialCoopCode = normalizeCoopRoomCode(firstParam(params.coop));
-  const initialCoopServer = (
-    firstParam(params.coopServer) ?? firstParam(params.coopserver)
-  )?.trim() || undefined;
-  const initialFriendCode = normalizeFriendCode(firstParam(params.friend));
-  const initialReplayId = normalizeReplayId(firstParam(params.replay) ?? firstParam(params.r));
-
-  const rawMode = firstParam(params.mode)?.toLowerCase();
   const initialMode =
-    rawMode === 'prism' && labsEnabled
-      ? ('prism' as const)
-      : rawMode === 'summit' || rawMode === 'spire' || (!rawMode && Boolean(initialCoopCode))
-        ? ('summit' as const)
-        : rawMode === 'adventure'
-          ? ('adventure' as const)
-          : rawMode === 'freeplay' || rawMode === 'free_play'
-            ? ('freeplay' as const)
-            : undefined;
-
-  const rawSeed = firstParam(params.seed);
-  const initialSeed = rawSeed ? normalizeSeed(rawSeed) || undefined : undefined;
-  const initialNumericSeed = parseNumericSeed(rawSeed);
-
-  const rawDaily = firstParam(params.daily);
-  const initialDaily = Boolean(
-    rawDaily && rawDaily !== '0' && rawDaily.toLowerCase() !== 'false'
-  );
-  const initialDailyDate =
-    rawDaily && isValidDateKey(rawDaily) ? rawDaily.trim() : undefined;
-
-  const rawDeck = firstParam(params.deck) as StarterDeckId | undefined;
-  const initialDeckId = rawDeck && rawDeck in STARTER_DECK_BY_ID ? rawDeck : undefined;
-
-  const rawLevel = firstParam(params.level)?.trim();
-  const initialLevelId = rawLevel && VALID_LEVEL_IDS.has(rawLevel) ? rawLevel : undefined;
-
-  const rawFighter = firstParam(params.fighter)?.trim().toLowerCase();
-  const initialFighter = rawFighter
-    ? FIGHTER_NAMES.find(n => n.toLowerCase() === rawFighter)
-    : undefined;
-
-  const rawAsc = firstParam(params.asc)?.trim();
-  const initialAscension =
-    rawAsc && /^\d+$/.test(rawAsc)
-      ? Math.max(0, Math.min(20, Number.parseInt(rawAsc, 10)))
+    parsed.mode === 'prism' && !labsEnabled
+      ? undefined
+      : parsed.mode ?? (parsed.coop ? 'summit' : undefined);
+  const initialDeckId =
+    parsed.deckId && parsed.deckId in STARTER_DECK_BY_ID
+      ? (parsed.deckId as StarterDeckId)
       : undefined;
+  const initialLevelId =
+    parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;
 
   return (
     <SafeAreaView className="flex-1" style={{ backgroundColor: COLORS.paperBeige }}>
@@ -109,18 +75,18 @@ export default function Home() {
           autoPlayer={isAutoPlayer}
           labsEnabled={labsEnabled}
           initialMode={initialMode}
-          initialSeed={initialSeed}
-          initialNumericSeed={initialNumericSeed}
-          initialDaily={initialDaily}
-          initialDailyDate={initialDailyDate}
+          initialSeed={parsed.seedRaw}
+          initialNumericSeed={parsed.seedNumeric}
+          initialDaily={Boolean(parsed.daily)}
+          initialDailyDate={parsed.dailyDate}
           initialDeckId={initialDeckId}
           initialLevelId={initialLevelId}
-          initialFighter={initialFighter}
-          initialAscension={initialAscension}
-          initialCoopCode={initialCoopCode}
-          initialCoopServer={initialCoopServer}
-          initialFriendCode={initialFriendCode}
-          initialReplayId={initialReplayId}
+          initialFighter={parsed.fighter}
+          initialAscension={parsed.ascension}
+          initialCoopCode={parsed.coop}
+          initialCoopServer={parsed.coopServer}
+          initialFriendCode={parsed.friend}
+          initialReplayId={parsed.replay}
         />
       </View>
     </SafeAreaView>

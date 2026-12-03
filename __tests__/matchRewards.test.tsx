@@ -1,7 +1,7 @@
 import React from 'react';
-import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
+import { render, fireEvent, act } from '@testing-library/react-native';
 import GameBoard from '@/components/GameBoard';
-import { Card as CardType, PlayerStats, CardReward } from '@/types';
+import { Card as CardType, PlayerStats } from '@/types';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 
 // Mock the Card component to simplify testing

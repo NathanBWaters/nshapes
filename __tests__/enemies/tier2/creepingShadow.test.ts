@@ -16,7 +16,7 @@ import {
   createFaceDownCard,
   resetCardIdCounter,
 } from '../../testUtils';
-import type { Card, Color } from '@/types';
+import type { Card } from '@/types';
 import type { EnemyInstance } from '@/types/enemy';
 
 describe('Creeping Shadow', () => {

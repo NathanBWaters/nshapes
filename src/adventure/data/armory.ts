@@ -1,9 +1,9 @@
 /**
- * Looks up any weapon the adventure can hand out (the 32 shared weapons and the
- * 30 adventure-only ones = 62 Armory weapons) at its build: level found in the
+ * Looks up any weapon the adventure can hand out (shared weapons plus
+ * adventure-only Armory weapons) at its build: level found in the
  * world and Workshop tuning (data/weaponStats.ts, weaponLevels.ts).
  *
- * Zero duplicate IDs and zero silent shadowing ([TP-10]): Free-Play-only
+ * Zero duplicate IDs and zero silent shadowing: Free-Play-only
  * definitions stay cleanly isolated in `FREE_PLAY_ONLY_DEFINITIONS`.
  */
 import type { Weapon } from '@/types';

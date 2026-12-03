@@ -66,7 +66,7 @@ interface Props {
   onNext: () => void;
   onMap: () => void;
   onCamp: (tab?: 'fighters' | 'workshop' | 'armory' | 'bounties') => void;
-  /** Optional replay trigger for the 5-5 Hydra ending ceremony ([OB-20]) */
+  /** Optional replay trigger for the 5-5 Hydra ending ceremony */
   onWatchEnding?: () => void;
   /** Optional SocialHub submission response (replayId, ranks, Rival Head-to-Head). */
   socialResult?: SubmitRunResponse | null;

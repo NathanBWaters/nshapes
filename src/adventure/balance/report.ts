@@ -84,7 +84,7 @@ export interface ReportOptions {
   /** Random builds per weapon for the in-build value, and their size */
   builds: number;
   buildSize: number;
-  /** Measure all 192 per-weapon evolutions too (the slowest part) */
+  /** Measure all 180 per-weapon evolutions too (the slowest part) */
   evolutions?: boolean;
   /** Legacy alias for `evolutions` */
   recipes?: boolean;

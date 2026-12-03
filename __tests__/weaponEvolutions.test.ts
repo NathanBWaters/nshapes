@@ -264,10 +264,10 @@ describe('Per-Weapon Timed Evolutions — Catalog Integrity (60 × 3 = 180)', ()
 });
 
 describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Cooldown & Encore Mask', () => {
-  it('enforces zero universal stat-stick chassis (0 burst / 0 flat / 0× mult), respects 3s cooldown & re-triggers with no cap', () => {
-    expect(EVOLUTION_CHASSIS.ignitionBurstDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
+  it('enforces zero universal stat-stick chassis (no burst / flat / mult padding), respects 3s cooldown & re-triggers with no cap', () => {
+    expect('ignitionBurstDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setFlatDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setAdditiveMult' in EVOLUTION_CHASSIS).toBe(false);
 
     const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
     const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
@@ -639,7 +639,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
   it('9. sets_or_proc: ignites via either procKind target OR altSetsTarget (time-drop:broken-hourglass)', () => {
     const evo = getWeaponEvolution('time-drop:broken-hourglass')!;
     expect(evo.condition.kind).toBe('sets_or_proc');
-    if (evo.condition.kind !== 'sets_or_proc') return;
+    if (evo.condition.kind !== 'sets_or_proc') throw new Error('Expected sets_or_proc');
 
     // Path A: trigger 3 time gains
     let sProc = startEvoFight(['time-drop'], { 'time-drop': evo.id });

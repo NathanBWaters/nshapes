@@ -539,7 +539,7 @@ describe('Thieving Raven', () => {
       const board = createTestBoard(12);
       const matchedCards = [board[0], board[1], board[2]];
 
-      const allEvents: Array<{ type: string; amount?: number }> = [];
+      const allEvents: { type: string; amount?: number }[] = [];
       for (let i = 0; i < 5; i++) {
         const result = enemy.onValidMatch(matchedCards, board);
         allEvents.push(...result.events);

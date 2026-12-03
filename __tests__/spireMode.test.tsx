@@ -28,7 +28,6 @@ import {
   FIGHTER_WANTED_TAGS,
   MAX_SHOP_LOCKS,
   MAX_SUMMIT_WEAPONS,
-  SPIRE_EXCLUDED_WEAPONS,
   SPIRE_SHOP_UPGRADE_IDS,
   advanceToNextAct,
   brotatoRelatedPoolChance,
@@ -210,7 +209,6 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(afterWin.stats.forgedRecipeIds).toContain(sampleEvoId);
 
     // Removed XP weapons are never offered, and drafts include upgrade offers for held weapons
-    expect(SPIRE_EXCLUDED_WEAPONS.size).toBe(0);
     const rng = createRng(12345);
     let sawUpgrade = false;
     for (let i = 0; i < 40; i++) {
@@ -1929,7 +1927,7 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
     expect(brotatoRelatedPoolChance(6)).toBe(0.15);
     expect(brotatoRelatedPoolChance(14)).toBe(0.15);
 
-    const validSummitIds = new Set(SPIRE_WEAPON_POOL.filter(id => !SPIRE_EXCLUDED_WEAPONS.has(id)));
+    const validSummitIds = new Set(SPIRE_WEAPON_POOL);
     const baseRun = createSpireRun('Emperor Penguin', 0, 2026);
     const floor6Run = { ...baseRun, floor: 6 };
     const unheld = [...validSummitIds].filter(id => !baseRun.weapons.includes(id));

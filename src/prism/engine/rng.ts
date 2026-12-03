@@ -3,6 +3,7 @@
  * All Prism Deck randomness flows through an explicit integer `rngState` so
  * runs are 100% reproducible across platforms and save/reload cycles.
  */
+import { fnv1a32, mulberry32Step, UNAMBIGUOUS_CODE_ALPHABET } from '@/utils/prng';
 import type { DailyMutatorId } from '../types';
 
 export const DAILY_MUTATOR_ROTATION: readonly DailyMutatorId[] = [
@@ -28,7 +29,7 @@ export const normalizeSeed = (raw?: string | null): string => {
 
 /** Generate a readable random 8-char seed when none is supplied. */
 export const generateRandomSeed = (entropy: number = Date.now()): string => {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const alphabet = UNAMBIGUOUS_CODE_ALPHABET;
   let state = hashStringToSeed(`PRISM-${entropy}-${Math.floor(Math.random() * 0x7fffffff)}`);
   let out = '';
   for (let i = 0; i < 8; i++) {
@@ -41,23 +42,12 @@ export const generateRandomSeed = (entropy: number = Date.now()): string => {
 
 /** FNV-1a 32-bit string hash producing a non-zero initial Mulberry32 state. */
 export const hashStringToSeed = (input: string): number => {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  const u = hash >>> 0;
+  const u = fnv1a32(input);
   return u === 0 ? 0x6d2b79f5 : u;
 };
 
 /** Single pure Mulberry32 step returning `[0, 2^32 - 1]` and the next state. */
-export const nextUint32 = (state: number): { value: number; state: number } => {
-  const nextState = (state + 0x6d2b79f5) >>> 0;
-  let t = Math.imul(nextState ^ (nextState >>> 15), 1 | nextState);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  const value = (t ^ (t >>> 14)) >>> 0;
-  return { value, state: nextState };
-};
+export const nextUint32 = mulberry32Step;
 
 /** Pure float in `[0, 1)`. */
 export const nextFloat = (state: number): { value: number; state: number } => {

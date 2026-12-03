@@ -17,9 +17,7 @@ import {
   type SynergyCounters,
 } from '../adventure/data/synergyIds';
 
-// ---------------------------------------------------------------------------
 // Constants & Room Codes
-// ---------------------------------------------------------------------------
 
 /** Unambiguous 32-character uppercase alphabet (excludes I, O, 0, 1). */
 export const COOP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -48,9 +46,7 @@ export const COOP_DEFAULT_MAX_HEARTS = 5;
 export const COOP_DEFAULT_PARRY_STAGGER_MS = 4500;
 export const COOP_PERFECT_PARRY_STAGGER_MS = 6500;
 
-// ---------------------------------------------------------------------------
 // Domain Unions (structurally identical to NShapes core types)
-// ---------------------------------------------------------------------------
 
 export const COOP_FIGHTER_NAMES = [
   'Orange Tabby',
@@ -144,9 +140,7 @@ export type CoopErrorCode =
   | 'GRACE_EXPIRED'
   | 'INTERNAL_ERROR';
 
-// ---------------------------------------------------------------------------
 // Authoritative Room & Fight Snapshots
-// ---------------------------------------------------------------------------
 
 export interface CoopShopGiftPayload {
   giftType: 'heal' | 'weapon' | 'forge';
@@ -222,18 +216,14 @@ export interface CoopRoomSnapshot {
   seq: number;
 }
 
-// ---------------------------------------------------------------------------
 // HTTP Room Creation Response
-// ---------------------------------------------------------------------------
 
 export interface CoopCreateRoomResponse {
   code: string;
   wsPath: string;
 }
 
-// ---------------------------------------------------------------------------
 // Client -> Server Wire Messages
-// ---------------------------------------------------------------------------
 
 export type CoopClientMessage =
   | {
@@ -345,9 +335,7 @@ export type CoopClientMessage =
       type: 'REQUEST_SNAPSHOT';
     };
 
-// ---------------------------------------------------------------------------
 // Server -> Client Wire Messages
-// ---------------------------------------------------------------------------
 
 export type CoopServerMessage =
   | {
@@ -480,9 +468,7 @@ export type CoopServerMessage =
       message: string;
     };
 
-// ---------------------------------------------------------------------------
 // Pure Helpers & Runtime Validators
-// ---------------------------------------------------------------------------
 
 const FIGHTER_SET: ReadonlySet<string> = new Set(COOP_FIGHTER_NAMES);
 const THEME_PACK_SET: ReadonlySet<string> = new Set(COOP_THEME_PACK_IDS);

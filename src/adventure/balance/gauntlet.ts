@@ -1,7 +1,7 @@
 /**
  * 6-Encounter Multi-Difficulty Enemy Gauntlet Balance Bench.
  *
- * Tests all 64 Armory weapons, 6 Fighters, and 192 Per-Weapon Timed Evolutions
+ * Tests all 60 Armory weapons, 6 Fighters, and 192 Per-Weapon Timed Evolutions
  * against REAL finite-HP enemies across 6 escalating combat tiers (reusing
  * canonical `getLevel`, `generateSpireEncounter`, `spireEncounterToLevel`, and
  * `spireRunOverrides` — ZERO duplicated foe specs!) under BOTH:
@@ -51,7 +51,7 @@ export const GAUNTLET_SPIRE_TIERS: readonly GauntletTierId[] = ['T3', 'T5'];
 export const GAUNTLET_EVO_TIERS: readonly GauntletTierId[] = ['T3', 'T4', 'T5'];
 
 /**
- * Distinct deterministic benchmark fighter per tier so all 64 weapons and 192 evolutions
+ * Distinct deterministic benchmark fighter per tier so all 64 weapons and 180 evolutions
  * are tested across all 6 fighter archetypes (Orange Tabby, Corgi, Emperor Penguin,
  * Sly Fox, Panda, Axolotl) rather than overfitting to Orange Tabby alone.
  */

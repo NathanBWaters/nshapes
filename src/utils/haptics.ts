@@ -1,5 +1,5 @@
 /**
- * Haptic feedback utility for mobile devices ([AU-21]).
+ * Haptic feedback utility for mobile devices.
  *
  * All haptic triggers are gated by `HapticsStorage` (persisted in MMKV) and
  * no-op cleanly on web or unsupported devices. Priority-scaled semantic
@@ -129,12 +129,12 @@ export const selectionHaptic = (): Promise<void> => {
   }
 };
 
-// ─── Priority-scaled combat & reward haptics ([AU-21]) ──────────────────────
+// ─── Priority-scaled combat & reward haptics ──────────────────────
 
 /**
- * Tier-scaled impact haptic synced to `onLand(beat)` ([AU-21]):
- *   tier 0 (tap)        -> 'light'
- *   tier 1 (thump)      -> 'medium'
+ * Tier-scaled impact haptic synced to `onLand(beat)`:
+ *   tier 0 (tap) -> 'light'
+ *   tier 1 (thump) -> 'medium'
  *   tier 2-3 (slam/MEGA)-> 'heavy'
  */
 export const triggerImpactHaptic = (tier: number): Promise<void> => {

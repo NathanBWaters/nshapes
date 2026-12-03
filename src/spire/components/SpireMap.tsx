@@ -26,7 +26,8 @@ import { reachableNodeIds } from '../engine/mapGen';
 import type { SpireCoopMapVotes, SpireNode, SpireNodeKind, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import { SpireModalShell, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
-import { SpotlightHelpButton, useSpotlightOptional, useSpotlightTarget } from '@/spotlight';
+import { SpotlightHelpButton, useSpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 
 interface Props {
   run: SpireRun;
@@ -101,26 +102,18 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
     () => (bossModalOpen && bossEncounter ? spireEncounterLoadout(run, bossEncounter) : null),
     [bossModalOpen, bossEncounter, run]
   );
-  const spotlight = useSpotlightOptional();
-  const triggerSpotlight = spotlight?.triggerTour;
-  const dismissSpotlight = spotlight?.dismissTransient;
+  const spotlight = useAutoSpotlight({
+    tourId: 'spire_map_intro',
+    speaker: run.fighter,
+    enabled: !coopVotes && !bossModalOpen && run.floor <= 0,
+    delayMs: 420,
+    dismissWhenDisabled: bossModalOpen,
+  });
   const spotlightActive = Boolean(spotlight?.isActive);
   const firstReachableNodeId = useMemo(
     () => map.nodes.find(n => reachable.has(n.id))?.id ?? null,
     [map.nodes, reachable]
   );
-
-  useEffect(() => {
-    if (bossModalOpen) dismissSpotlight?.();
-  }, [bossModalOpen, dismissSpotlight]);
-
-  useEffect(() => {
-    if (!triggerSpotlight || coopVotes || bossModalOpen || run.floor > 0) return;
-    const t = setTimeout(() => {
-      triggerSpotlight('spire_map_intro', { speaker: run.fighter });
-    }, 420);
-    return () => clearTimeout(t);
-  }, [triggerSpotlight, coopVotes, bossModalOpen, run.floor, run.fighter]);
 
   return (
     <View style={[st.root, { backgroundColor: biome.colors.sky }]} testID="spire-map">

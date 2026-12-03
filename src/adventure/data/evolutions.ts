@@ -2,7 +2,7 @@
  * Per-Weapon Timed Evolutions barrel & convenience helpers.
  *
  * Replaces legacy 2-weapon pair recipes (`evolutionPairs.ts`) with 192 bespoke
- * per-weapon timed evolutions (64 Armory weapons × 3 evolutions each).
+ * per-weapon timed evolutions (60 Armory weapons × 3 evolutions each).
  */
 import type { WeaponEvolutionDef } from '../types';
 import {
@@ -37,21 +37,6 @@ export {
   isWeaponEvolutionId,
 };
 
-/** Look up a weapon evolution by ID, throwing if unknown. */
-export const requireWeaponEvolution = (evoId: string): WeaponEvolutionDef => {
-  const def = WEAPON_EVOLUTION_MAP.get(evoId);
-  if (!def) throw new Error(`Unknown weapon evolution: ${evoId}`);
-  return def;
-};
-
-/** Owning Armory weapon ID for an evolution ID (or undefined if unknown). */
-export const evolutionWeaponId = (evoId: string): string | undefined =>
-  WEAPON_EVOLUTION_MAP.get(evoId)?.weaponId;
-
-/** Variant slot index (`0 | 1 | 2`) for audio themes & UI ordering (defaults to `0`). */
-export const weaponEvolutionVariantIndex = (evoId: string): 0 | 1 | 2 =>
-  WEAPON_EVOLUTION_MAP.get(evoId)?.slotIndex ?? 0;
-
 /**
  * Resolve the active evolution definition for `weaponId` given an equipped map and
  * optional unlocked list. In Adventure Mode, only unlocked evolutions may arm;
@@ -61,10 +46,13 @@ export const resolvedEquippedEvolution = (
   weaponId: string,
   equipped?: Readonly<Record<string, string>>,
   unlocked?: readonly string[],
+  opts?: { allowExplicitWhenEmptyUnlocked?: boolean }
 ): WeaponEvolutionDef | undefined => {
   const unlockedSet = unlocked ? new Set(unlocked) : null;
   const isAllowed = (def: WeaponEvolutionDef | undefined): def is WeaponEvolutionDef =>
-    !!def && def.weaponId === weaponId && (!unlockedSet || unlockedSet.has(def.id));
+    !!def &&
+    def.weaponId === weaponId &&
+    (!unlockedSet || (opts?.allowExplicitWhenEmptyUnlocked && unlockedSet.size === 0) || unlockedSet.has(def.id));
 
   const pickedId = equipped?.[weaponId];
   if (pickedId) {

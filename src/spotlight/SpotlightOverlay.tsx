@@ -41,6 +41,7 @@ import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import { companionVoice } from '@/adventure/coach';
+import { FIGHTERS } from '@/adventure/data/fighters';
 import { sfx } from '@/audio';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -69,22 +70,9 @@ const TEXT_BODY = '#F3EDE2';
 const TEXT_MUTED = '#B5ADA1';
 const TEXT_EXIT = '#E3DACB';
 
-const SHORT_SPEAKER_NAME: Record<string, string> = {
-  'Orange Tabby': 'Tabby',
-  'Sly Fox': 'Sly Fox',
-  'Panda': 'Panda',
-  'Emperor Penguin': 'Penguin',
-  'Corgi': 'Corgi',
-  'Axolotl': 'Axolotl',
-  'Cairn Turtle': 'Cairn',
-  'Cinder Drake': 'Drake',
-  'Prism Frog': 'Prism',
-  'Bandit Raccoon': 'Bandit',
-  'Mimic Octopus': 'Mimic',
-  'Storm Jellyfish': 'Storm',
-  'Snap Viper': 'Viper',
-  'March Hare': 'Hare',
-};
+const SHORT_SPEAKER_NAME: Record<string, string> = Object.fromEntries(
+  FIGHTERS.map(f => [f.name, f.shortName])
+);
 
 /**
  * Isolated GPU-only pulsing golden rim around the spotlight hole.

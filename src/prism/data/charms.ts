@@ -391,9 +391,7 @@ export const CHARM_BY_ID: Record<string, CharmDef> = Object.fromEntries(
   CHARMS.map(c => [c.id, c])
 );
 
-// =============================================================================
 // 6 TELEGRAPHED SYNERGY PAIRS
-// =============================================================================
 
 export const SYNERGY_PAIRS: readonly SynergyPairDef[] = [
   {

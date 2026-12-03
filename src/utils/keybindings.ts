@@ -1,5 +1,5 @@
 /**
- * [UI-23] Customizable Desktop Keyboard Keybindings (MMKV-persisted per profile).
+ * Customizable Desktop Keyboard Keybindings (MMKV-persisted per profile).
  *
  * Supports:
  * - Full 18-card board grid defaults (`1-9 / 0 / - / =` + `QWE / ASD / ZXC` spatial keys)
@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { storage } from '@/utils/storage';
+import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
 
 export const KEYBINDINGS_STORAGE_PREFIX = 'nshapes_keybindings_v1';
 
@@ -391,9 +392,6 @@ type KeybindingsListener = (map: KeybindingsMap) => void;
 const listenersByProfile = new Map<string, Set<KeybindingsListener>>();
 const memoryFallbackByProfile = new Map<string, KeybindingsMap>();
 
-const hasMmkv = (): boolean =>
-  Boolean(storage && typeof storage.getString === 'function' && typeof storage.set === 'function');
-
 const notifyProfileListeners = (profileId: string, map: KeybindingsMap) => {
   const set = listenersByProfile.get(profileId);
   if (!set) return;
@@ -468,7 +466,7 @@ export const getDuplicateKeyMap = (
 export const KeybindingsStorage = {
   get: (profileId = 'default'): KeybindingsMap => {
     const key = storageKeyForProfile(profileId);
-    if (hasMmkv()) {
+    if (hasMmkv(storage, 'string')) {
       const raw = storage.getString(key);
       if (!raw) return cloneKeybindings(DEFAULT_KEYBINDINGS);
       try {
@@ -484,7 +482,7 @@ export const KeybindingsStorage = {
   set: (map: Readonly<KeybindingsMap>, profileId = 'default'): KeybindingsMap => {
     const clean = hydrateKeybindings(map);
     memoryFallbackByProfile.set(profileId, clean);
-    if (hasMmkv()) {
+    if (hasMmkv(storage, 'string')) {
       storage.set(storageKeyForProfile(profileId), JSON.stringify(clean));
     }
     notifyProfileListeners(profileId, clean);
@@ -544,11 +542,8 @@ export const KeybindingsStorage = {
   reset: (profileId = 'default'): KeybindingsMap => {
     const defaults = cloneKeybindings(DEFAULT_KEYBINDINGS);
     memoryFallbackByProfile.delete(profileId);
-    if (hasMmkv()) {
-      const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-      const key = storageKeyForProfile(profileId);
-      if (typeof s.remove === 'function') s.remove(key);
-      else if (typeof s.delete === 'function') s.delete(key);
+    if (hasMmkv(storage, 'string')) {
+      safeStorageRemove(storage, storageKeyForProfile(profileId));
     }
     notifyProfileListeners(profileId, defaults);
     return defaults;

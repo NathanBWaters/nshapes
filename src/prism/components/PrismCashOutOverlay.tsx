@@ -26,7 +26,7 @@ import Icon from '@/components/Icon';
 import { SPRING } from '@/utils/motion';
 import { BOSS_BLIND_BY_ID } from '../data/blinds';
 import type { PrismRun } from '../types';
-import { PRISM_COLORS, formatMult, formatScore, playPrismSfx } from './prismTheme';
+import { PRISM_THEME, formatMult, formatScore, playPrismSfx } from './prismTheme';
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -131,7 +131,7 @@ const PrismCashOutOverlay: React.FC<PrismCashOutOverlayProps> = ({
           {/* Winning Set & Hands Summary */}
           <View style={[styles.summaryCol, isCompactHeight && styles.summaryColCompact]}>
             <View style={styles.summaryPill}>
-              <Icon name="lorc/poker-hand" size={13} color={PRISM_COLORS.chipsBlue} noShadow />
+              <Icon name="lorc/poker-hand" size={13} color={PRISM_THEME.chipsBlue} noShadow />
               <Text style={styles.summaryPillText}>
                 Cleared in {handsUsed} Hand{handsUsed === 1 ? '' : 's'}
               </Text>
@@ -250,10 +250,10 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     maxHeight: '92%',
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 18,
     borderWidth: 2,
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     padding: 18,
     gap: 14,
     overflow: 'hidden',
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -299,35 +299,35 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.4,
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
   },
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   titleCompact: {
     fontSize: 17,
   },
   scoreChip: {
     alignItems: 'flex-end',
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   scoreChipValue: {
     fontSize: 16,
     fontWeight: '900',
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
     fontVariant: ['tabular-nums'],
   },
   scoreChipSub: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     fontVariant: ['tabular-nums'],
   },
   summaryCol: {
@@ -340,17 +340,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
   summaryPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   winningSetPill: {
     justifyContent: 'space-between',
@@ -359,21 +359,21 @@ const styles = StyleSheet.create({
   winningSetName: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     flexShrink: 1,
   },
   winningSetMath: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     fontVariant: ['tabular-nums'],
     flexShrink: 1,
   },
   ledger: {
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 14,
     gap: 9,
   },
@@ -390,40 +390,40 @@ const styles = StyleSheet.create({
   ledgerLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     flexShrink: 1,
   },
   ledgerValue: {
     fontSize: 14,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     fontVariant: ['tabular-nums'],
   },
   ledgerValueMuted: {
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     opacity: 0.65,
   },
   ledgerDivider: {
     height: 1,
-    backgroundColor: PRISM_COLORS.feltBorder,
+    backgroundColor: PRISM_THEME.feltBorder,
     marginVertical: 2,
   },
   totalLabel: {
     fontSize: 13,
     fontWeight: '900',
     letterSpacing: 1,
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   bankSubtext: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     marginTop: 1,
   },
   totalValue: {
     fontSize: 22,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     fontVariant: ['tabular-nums'],
   },
   totalValueCompact: {
@@ -435,10 +435,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     paddingHorizontal: 18,
     paddingVertical: 12,
   },

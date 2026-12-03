@@ -7,7 +7,6 @@
  */
 
 import type { Card } from '@/types';
-import type { RoundStats } from '@/types/enemy';
 import { createWetCrab } from '@/utils/enemies/tier1/wetCrab';
 import {
   createRoundStats,

@@ -11,12 +11,12 @@
  * evolution's ring), which the script works out from the event's source.
  */
 import { COLORS } from '@/utils/colors';
+import type { HitKind } from '@/utils/motion';
 import type { CombatShakeKind } from '@/hooks/useCombatShake';
 import type { RunEvent, RunEventType } from '../types';
 import type { FxRow, HitTier } from './types';
 
-/** Enemy damage-pose style associated with an attacking beat ([FX-12]). */
-export type HitKind = 'throw' | 'blast' | 'zap';
+export type { HitKind };
 
 /** Semantic hit-style lookup keyed by event type (without mutating shared `FxRow`). */
 export const EVENT_HIT_KIND: Partial<Record<RunEventType, HitKind>> = {
@@ -60,7 +60,7 @@ export const hitKindOf = (typeOrRow: RunEventType | Pick<FxRow, 'board'>): HitKi
   return 'throw';
 };
 
-/** Map an event + damage tier to its pattern-varied `useCombatShake` tier ([FX-03]/[FX-18]). */
+/** Map an event + damage tier to its pattern-varied `useCombatShake` tier. */
 export const combatShakeKindOf = (type: RunEventType, tier: HitTier): CombatShakeKind | null => {
   if (type === 'foe_defeated' || type === 'perfect_parry' || type === 'board_wipe' || tier >= 3) return 'large';
   if (type === 'blast' || type === 'pinata_break' || type === 'parry' || type === 'links_snapped' || tier === 2) return 'medium';
@@ -214,7 +214,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   parry_warn: { color: C.buff, from: 'foe', bump: ['foe'], ambient: true, label: () => 'PARRY NOW!' },
   parry: { color: C.shield, aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'hit', label: e => `PARRY! ×${fmt(n(e) || 1.25)}` },
   perfect_parry: { color: C.coin, sweep: 'gold', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: () => 'PERFECT PARRY! STAGGER ×1.35' },
-  // [FX-03]: Attacking foe lunges cleanly (`enemy: 'attack'`) without self-shake or `foe` anchor jump
+  // Attacking foe lunges cleanly (`enemy: 'attack'`) without self-shake or `foe` anchor jump
   foe_strike: { color: C.sour, orb: 'dark', from: 'foe', to: 'hearts', bump: ['hearts'], fighter: 'pain', enemy: 'attack', labelColor: C.sour, label: e => `${(e.text ?? 'STRIKE').toUpperCase()}!` },
   parry_skipped: { color: C.foe, from: 'foe', bump: ['foe'], labelColor: C.sour, label: () => 'PARRY SKIPPED' },
 

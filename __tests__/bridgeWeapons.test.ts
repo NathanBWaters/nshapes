@@ -151,7 +151,6 @@ describe('Bridge Weapons', () => {
     // Create test weapons for resolution testing
     const soulHarvest = WEAPONS.find(w => w.name === 'Soul Harvest')!;
     const chaosConduit = WEAPONS.find(w => w.name === 'Chaos Conduit')!;
-    const temporalRift = WEAPONS.find(w => w.name === 'Temporal Rift')!;
 
     describe('getBridgeWeaponsForTrigger', () => {
       it('should return empty array when no bridge weapons', () => {

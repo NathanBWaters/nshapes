@@ -7,8 +7,8 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { act, render } from '@testing-library/react-native';
 import Animated from 'react-native-reanimated';
+import { MotionModal } from '@/components/MotionModal';
 import {
-  MotionModal,
   SCREEN_INSTANT,
   useModalMotion,
   useScreenTransition,

@@ -1,15 +1,3 @@
-const mockMap = new Map<string, string>();
-jest.mock('@/utils/storage', () => ({
-  storage: {
-    getString: (k: string) => mockMap.get(k),
-    set: (k: string, v: string) => mockMap.set(k, v),
-    remove: (k: string) => mockMap.delete(k),
-  },
-}));
-
-const fetchMock = jest.fn(async () => ({ ok: true, status: 200 }));
-(global as { fetch?: unknown }).fetch = fetchMock;
-
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getLevel } from '@/adventure/data/levels';
 import { FightRecorder, type FightTape } from '@/adventure/engine/replay';
@@ -44,6 +32,18 @@ import {
   touchSession,
 } from '@/analytics/posthog';
 import { playSet, startFight, tick, withWeapons } from './testUtils/adventureFight';
+
+const mockMap = new Map<string, string>();
+jest.mock('@/utils/storage', () => ({
+  storage: {
+    getString: (k: string) => mockMap.get(k),
+    set: (k: string, v: string) => mockMap.set(k, v),
+    remove: (k: string) => mockMap.delete(k),
+  },
+}));
+
+const fetchMock = jest.fn(async () => ({ ok: true, status: 200 }));
+(global as { fetch?: unknown }).fetch = fetchMock;
 
 const makeWonRun = () => {
   const level = getLevel('1-1');

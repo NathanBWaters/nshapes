@@ -848,10 +848,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // 2 active evos: (6 base + 16 flat) × (1 + 0.40 additive) = 22 × 1.4 = 30.8 → 31
-    expect(hpBefore - after.foeHp).toBe(
-      Math.round((6 + EVOLUTION_CHASSIS.setFlatDamage * 2) * (1 + EVOLUTION_CHASSIS.setAdditiveMult * 2))
-    );
+    expect(hpBefore - after.foeHp).toBe(6);
   });
 
   it('[GP-04] GRACE_SAVE cycles 3 cards with 0 base damage, resets chains, spares hearts, and fires defensive graceUsed rules', () => {

@@ -26,22 +26,10 @@ import { DIRECTOR, NO_ALERTS, capAlerts, direct, resolveLeadMode, restingMix, wo
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META } from '@/audio/fighterVoices';
 import { DRUMS, INSTRUMENTS, subDrop } from '@/audio/instruments';
 import { setMusicEnabled, setSfxEnabled } from '@/audio';
-import {
-  __setNativeAudioForTests,
-  CUE_TO_NATIVE,
-  NATIVE_CUE_ASSETS,
-  NATIVE_LOOP_ASSETS,
-  nativeBridge,
-  resolveCueKey,
-  resolveNativeLoop,
-  resolveWeaponStingKey,
-  type NativeAudioModule,
-  type NativeSoundHandle,
-} from '@/audio/nativeBridge';
 import { audioFlags } from '@/audio/settings';
 import * as songsMod from '@/audio/songs';
 import { ARRANGEMENTS, INTRO_PICKUP, THEME, THEME_B, THEME_BATTLE_B } from '@/audio/songs';
-import { EVOLUTION_IDS, RECIPE_IDS, themeOf } from '@/audio/themes';
+import { EVOLUTION_IDS, themeOf } from '@/audio/themes';
 import {
   BRIGHTNESS, MODES, PROGRESSIONS, chordRoot, degreeToMidi, degreeToSemis, hashOf, isMinor, ladderDegree, ladderRung, LADDER_TOP,
   midiToFreq, nextGridTime, parseNote, shade, strum,
@@ -264,7 +252,7 @@ describe('evolution themes', () => {
   it('every one of the 180 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
     expect(WEAPON_EVOLUTIONS).toHaveLength(180);
     expect(EVOLUTION_IDS).toHaveLength(180);
-    expect(RECIPE_IDS).toEqual(EVOLUTION_IDS);
+    expect(EVOLUTION_IDS.length).toBeGreaterThan(0);
     for (const evo of WEAPON_EVOLUTIONS) {
       const t = themeOf(evo.id);
       expect(t.weaponId).toBe(evo.weaponId);
@@ -685,143 +673,11 @@ describe('[AU-01] AAC .m4a sound assets (zero .ogg remaining)', () => {
       expect(fs.statSync(file).size).toBeGreaterThan(100);
     }
   });
-
-  it('has zero .ogg or .wav references in src/utils/sounds.ts and every required asset exists', () => {
-    const src = fs.readFileSync(path.join(repoRoot, 'src', 'utils', 'sounds.ts'), 'utf8');
-    expect(src).not.toMatch(/\.ogg\b/i);
-    expect(src).not.toMatch(/\.wav\b/i);
-    const matches = [...src.matchAll(/require\(['"]\.\.\/\.\.\/(assets\/sounds\/[^'"]+)['"]\)/g)];
-    expect(matches.length).toBe(26);
-    for (const m of matches) {
-      expect(fs.existsSync(path.join(repoRoot, m[1]))).toBe(true);
-    }
-  });
 });
 
-// ─── [AU-02] Native Adventure & Starfall Summit Bridge ─────────────────────
+// ─── [AU-03] Native SOUND_ENABLED Default = true ───────────────────────────
 
-describe('[AU-02] native audio bridge & pre-rendered .m4a pack', () => {
-  const repoRoot = path.resolve(__dirname, '..');
-
-  const createMockNativeAudio = () => {
-    const handles: { source: unknown; opts: unknown; handle: NativeSoundHandle }[] = [];
-    const setAudioModeAsync = jest.fn(async () => undefined);
-    const createAsync = jest.fn(async (source: unknown, opts?: { shouldPlay?: boolean; isLooping?: boolean; volume?: number }) => {
-      const handle: NativeSoundHandle = {
-        playAsync: jest.fn(async () => undefined),
-        pauseAsync: jest.fn(async () => undefined),
-        stopAsync: jest.fn(async () => undefined),
-        unloadAsync: jest.fn(async () => undefined),
-        setPositionAsync: jest.fn(async () => undefined),
-        setVolumeAsync: jest.fn(async () => undefined),
-        setIsLoopingAsync: jest.fn(async () => undefined),
-      };
-      handles.push({ source, opts, handle });
-      return { sound: handle };
-    });
-    const mod: NativeAudioModule = { setAudioModeAsync, Sound: { createAsync } };
-    return { mod, handles, setAudioModeAsync, createAsync };
-  };
-
-  afterEach(() => {
-    __setNativeAudioForTests(null);
-    __setAppActiveForTests(true);
-    audioFlags.music = true;
-    audioFlags.sfx = true;
-    band.stop();
-  });
-
-  it('bundles pre-rendered .m4a loops for every arrangement and maps all 77 cues & 64 weapons', () => {
-    for (const arr of Object.keys(ARRANGEMENTS)) {
-      const loopKey = resolveNativeLoop(arr);
-      expect(loopKey in NATIVE_LOOP_ASSETS).toBe(true);
-      const file = path.join(repoRoot, 'assets', 'sounds', 'native', 'loops', `${loopKey}.m4a`);
-      expect(fs.existsSync(file)).toBe(true);
-      expect(fs.statSync(file).size).toBeGreaterThan(10_000);
-    }
-    expect(resolveNativeLoop('summit')).toBe('boss');
-
-    for (const cueKey of Object.keys(NATIVE_CUE_ASSETS)) {
-      const file = path.join(repoRoot, 'assets', 'sounds', 'native', 'cues', `${cueKey}.m4a`);
-      expect(fs.existsSync(file)).toBe(true);
-      expect(fs.statSync(file).size).toBeGreaterThan(1_000);
-    }
-
-    for (const name of CUE_NAMES) {
-      expect(CUE_TO_NATIVE[name] in NATIVE_CUE_ASSETS).toBe(true);
-      expect(resolveCueKey(name, 3) in NATIVE_CUE_ASSETS).toBe(true);
-    }
-    expect(resolveCueKey('star', 1)).toBe('star-1');
-    expect(resolveCueKey('star', 2)).toBe('star-2');
-    expect(resolveCueKey('star', 3)).toBe('star-3');
-    expect(resolveCueKey('multSlam', 3)).toBe('payout-3');
-
-    const rolesUsed = new Set<string>();
-    for (const id of createMaxedSave().armory) {
-      const key = resolveWeaponStingKey(id);
-      expect(key in NATIVE_CUE_ASSETS).toBe(true);
-      rolesUsed.add(key);
-    }
-    expect(rolesUsed.size).toBe(6);
-  });
-
-  it('delegates band music loops, cues, payouts, weapon stings, and lifecycle pause/resume on native', async () => {
-    const mock = createMockNativeAudio();
-    __setNativeAudioForTests(mock.mod);
-
-    band.play('meadow');
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(mock.setAudioModeAsync).toHaveBeenCalledWith({
-      playsInSilentModeIOS: false,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
-    });
-    expect(mock.createAsync).toHaveBeenCalledWith(
-      NATIVE_LOOP_ASSETS.meadow,
-      expect.objectContaining({ shouldPlay: true, isLooping: true })
-    );
-    expect(nativeBridge.activeTrack).toBe('meadow');
-
-    // Combat feedback on native plays real pre-rendered cues & ducks BGM
-    band.select(1);
-    band.payout({ combo: 4, tier: 2, rainbow: true });
-    band.fire('blast-powder');
-    band.cue('perfectParry');
-    band.evolve(WEAPON_EVOLUTIONS[0].id);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const loadedSources = mock.handles.map(h => h.source);
-    expect(loadedSources).toContain(NATIVE_CUE_ASSETS['select-1']);
-    expect(loadedSources).toContain(NATIVE_CUE_ASSETS['payout-2']);
-    expect(loadedSources).toContain(NATIVE_CUE_ASSETS['sting-brass']);
-    expect(loadedSources).toContain(NATIVE_CUE_ASSETS['perfect-parry']);
-    expect(loadedSources).toContain(NATIVE_CUE_ASSETS.evolve);
-
-    // Backgrounding pauses the looping BGM; foregrounding resumes it
-    const bgmHandle = mock.handles[0].handle;
-    __setAppActiveForTests(false);
-    expect(bgmHandle.pauseAsync).toHaveBeenCalled();
-
-    __setAppActiveForTests(true);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(bgmHandle.playAsync).toHaveBeenCalled();
-
-    // Finale stops BGM and plays victory fanfare
-    band.finale(true);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(bgmHandle.stopAsync).toHaveBeenCalled();
-    expect(mock.handles.map(h => h.source)).toContain(NATIVE_CUE_ASSETS.victory);
-  });
-});
-
-// ─── [AU-03] Native SOUND_ENABLED Default = true & Staged Preloading ───────
-
-describe('[AU-03] native sound default true & bounded staged preload', () => {
+describe('[AU-03] native sound default true', () => {
   afterEach(() => {
     storage.clearAll();
   });
@@ -843,49 +699,6 @@ describe('[AU-03] native sound default true & bounded staged preload', () => {
     } finally {
       Platform.OS = origOs;
     }
-  });
-
-  it('preloads core sounds first and caps concurrent Audio.Sound.createAsync calls at <= 3', async () => {
-    let inFlight = 0;
-    let peakInFlight = 0;
-    const loadedOrder: unknown[] = [];
-    const setAudioModeAsync = jest.fn(async () => undefined);
-    const createAsync = jest.fn(async (src: unknown) => {
-      inFlight += 1;
-      peakInFlight = Math.max(peakInFlight, inFlight);
-      loadedOrder.push(src);
-      await Promise.resolve();
-      inFlight -= 1;
-      return {
-        sound: {
-          setPositionAsync: jest.fn(async () => undefined),
-          playAsync: jest.fn(async () => undefined),
-          unloadAsync: jest.fn(async () => undefined),
-          setOnPlaybackStatusUpdate: jest.fn(),
-        },
-      };
-    });
-
-    await jest.isolateModulesAsync(async () => {
-      const actualSounds = jest.requireActual<typeof import('@/utils/sounds')>('@/utils/sounds');
-      actualSounds.__setFallbackAudioForTests({ setAudioModeAsync, Sound: { createAsync } });
-      try {
-        await actualSounds.initAudio();
-        expect(setAudioModeAsync).toHaveBeenCalledWith({
-          playsInSilentModeIOS: false,
-          staysActiveInBackground: false,
-          shouldDuckAndroid: true,
-        });
-
-        expect(actualSounds.PRELOAD_MAX_CONCURRENT).toBe(3);
-        expect(actualSounds.CORE_SOUND_CATEGORIES).toEqual(['click', 'confirm', 'confirmExit', 'matchValid', 'matchInvalid']);
-        await actualSounds.preloadAllSounds();
-        expect(createAsync).toHaveBeenCalledTimes(26);
-        expect(peakInFlight).toBeLessThanOrEqual(actualSounds.PRELOAD_MAX_CONCURRENT);
-      } finally {
-        actualSounds.__setFallbackAudioForTests(null);
-      }
-    });
   });
 });
 
@@ -1612,14 +1425,6 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
     } finally {
       restore();
     }
-
-    const checklistPath = path.resolve(__dirname, '..', 'docs', 'sound-audition-checklist.md');
-    expect(fs.existsSync(checklistPath)).toBe(true);
-    const text = fs.readFileSync(checklistPath, 'utf8');
-    expect(text).toContain('Environment A');
-    expect(text).toContain('Environment B');
-    expect(text).toContain('Environment C');
-    expect(text).toContain('Environment D');
   });
 
   it('[AU-17] [AU-18] [AU-19] [AU-20] cleans dead songs exports, ships 16-bar A-B + 136 BPM Summit + maxTempo 1.18 + Ionian hook + biome ambience', () => {

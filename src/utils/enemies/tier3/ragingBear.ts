@@ -1,7 +1,7 @@
 /**
  * Raging Bear - Tier 3 Enemy
  *
- * [GP-17]: Replaced 30s instantDeath with telegraphed −2 ♥ Heavy Slam.
+ * Replaced 30s instantDeath with telegraphed −2 ♥ Heavy Slam.
  * Effects: 30s inactivity → −2 ♥ Heavy Slam + Stinging Scorpion (2x) + score drain (1pt/5s)
  * Defeat Condition: 7-match streak with no invalid matches
  */

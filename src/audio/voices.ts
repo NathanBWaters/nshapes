@@ -16,28 +16,12 @@
  * Pure data and pure functions. __tests__/audioScore.test.ts checks every
  * Armory weapon has a voice and no two weapons or evolutions sound the same.
  */
-import type { DrumId, InstrumentId } from './instruments';
+import type { InstrumentId } from './instruments';
 import { getActiveAudioConfig, type WeaponVoiceConfig } from './config';
-import { hashOf, type ModeName } from './theory';
+import { hashOf } from './theory';
+import type { EvolutionGroove, EvolutionVariantIndex, WeaponVoice } from './types';
 
-export interface WeaponVoice {
-  inst: InstrumentId;
-  /**
-   * 16 steps of one bar. A digit is a note that many scale steps above the
-   * chord root, `-` holds it, `.` rests.
-   */
-  riff: string;
-  /** Octave of the riff's root (4 = around middle C) */
-  octave: number;
-  /** A drum figure the weapon adds: 16 steps, `x` hits `drum`, `o` hits `drum2` */
-  beat?: string;
-  drum?: DrumId;
-  drum2?: DrumId;
-  /** Where it sits between the left (-1) and right (1) speaker */
-  pan: number;
-  /** One line for the sound studio and the Armory: why it sounds like this */
-  why: string;
-}
+export type { EvolutionGroove, EvolutionVariantIndex, WeaponVoice };
 
 type Row = [inst: InstrumentId, octave: number, riff: string, why: string, extra?: Partial<WeaponVoice>];
 
@@ -225,9 +209,6 @@ export const voiceSignature = (v: WeaponVoice): string => `${v.inst}|${v.octave}
 
 // ─── Evolutions ─────────────────────────────────────────────────────────────
 
-export type EvolutionGroove = 'fourFloor' | 'gallop' | 'breakbeat' | 'march';
-export type EvolutionVariantIndex = 0 | 1 | 2;
-
 export interface EvolutionTheme {
   /** Owning Armory weapon whose voice anchors this evolution's lead & riff */
   weaponId: string;
@@ -349,7 +330,3 @@ export const evolutionTheme = (
 
 export const themeSignature = (t: EvolutionTheme): string =>
   `${t.fanfare.join(',')}|${t.lift}|${t.brighten}|${t.groove}|${t.insts.join('+')}`;
-
-/** How an evolution re-colours the mode it lands on. */
-export const brightened = (mode: ModeName, theme: EvolutionTheme, shadeFn: (m: ModeName, steps: number) => ModeName): ModeName =>
-  shadeFn(mode, -theme.brighten);

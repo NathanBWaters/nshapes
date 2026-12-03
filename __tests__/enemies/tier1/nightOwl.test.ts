@@ -5,7 +5,6 @@
  * Effect: 20% of cards are face-down; matching flips with 70% chance
  * Defeat Condition: Match a set with a revealed card (previously face-down)
  */
-import type { Card } from '@/types';
 import { createNightOwl } from '@/utils/enemies/tier1/nightOwl';
 import {
   createRoundStats,

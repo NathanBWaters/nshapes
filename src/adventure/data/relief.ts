@@ -1,5 +1,5 @@
 /**
- * [GP-18] Difficulty Relief ("Friendly Tailwind"), World 3–5 Loss-Streak Stuck Nudge,
+ * Difficulty Relief ("Friendly Tailwind"), World 3–5 Loss-Streak Stuck Nudge,
  * Pre-1-8 Hidden Purse, Retreat Coin Retention & "Starfall Cauldron" Upward Wager.
  *
  * Pure data & helper functions consumed by progress.ts, save.ts, LevelPreview.tsx,

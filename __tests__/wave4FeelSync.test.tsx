@@ -36,8 +36,8 @@ import KillCamOverlay, {
   SLOWMO_SKIP_GUARD_MS,
   SLOWMO_SKIP_HINT_MS,
   resolveKillCamMode,
-  viewportShakeScale,
 } from '@/adventure/fx/KillCamOverlay';
+import { viewportShakeScale } from '@/utils/motion';
 import MultiplierIgnition from '@/adventure/fx/MultiplierIgnition';
 import { fxClock } from '@/adventure/fx/clock';
 import type { Anchors } from '@/adventure/fx/anchors';
@@ -148,29 +148,6 @@ afterEach(() => {
   resetPerfViolations();
   jest.useRealTimers();
   jest.restoreAllMocks();
-});
-
-describe('Wave 4C [FX-01] & [FX-16]: Transform collision & legacy GameBoard FX removal', () => {
-  it('deletes colliding foeShake/foeScale from AdventureRun and legacy useParticles/useScreenShake from GameBoard', () => {
-    const runSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/adventure/components/AdventureRun.tsx'), 'utf8');
-    const boardSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/GameBoard.tsx'), 'utf8');
-
-    expect(runSrc).not.toMatch(/\bfoeShake\b/);
-    expect(runSrc).not.toMatch(/\bfoeScale\b/);
-    expect(runSrc).not.toMatch(/\bfoeStyle\b/);
-
-    expect(boardSrc).not.toMatch(/useParticles/);
-    expect(boardSrc).not.toMatch(/useScreenShake/);
-    expect(boardSrc).not.toMatch(/centerX\s*=\s*150/);
-    expect(fs.existsSync(path.join(REPO_ROOT, 'src/hooks/useScreenShake.ts'))).toBe(false);
-  });
-
-  it('uses tightened FX-21 REPLACE_DELAY_MS split constants inside the <= 450 ms board-settle budget', () => {
-    const runSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/adventure/components/AdventureRun.tsx'), 'utf8');
-    expect(runSrc).toMatch(/REPLACE_DELAY_MS\s*=\s*220/);
-    expect(runSrc).toMatch(/REPLACE_COLLATERAL_DELAY_MS\s*=\s*280/);
-    expect(runSrc).toMatch(/REPLACE_INVALID_DELAY_MS\s*=\s*340/);
-  });
 });
 
 describe('Wave 4C [FX-20]: Frame-1 Pressable onPressIn tactile press & immediate haptic', () => {

@@ -280,12 +280,6 @@ export const backupSpireStorageBeforeOverwrite = (): void => {
   }
 };
 
-export const hasActiveSpireRun = (): boolean => {
-  const r = loadSpireRun();
-  return !!r && r.phase !== 'defeat' && r.phase !== 'victory';
-};
-
-/** Record a finished (or victorious) Summit run into career meta stats. */
 export const recordSpireRunEnd = (run: SpireRun, victory: boolean): SpireMeta => {
   const prev = loadSpireMeta();
   const nextWins = { ...prev.fighterWins };

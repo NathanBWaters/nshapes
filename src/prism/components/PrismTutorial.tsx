@@ -29,7 +29,7 @@ import {
 } from '@/prism';
 import type { PrismCard, PrismColor, TraitCheck } from '@/prism';
 import PrismCardTile from './PrismCardTile';
-import { PRISM_COLORS, formatScore, getPrismShapeColor, playPrismSfx } from './prismTheme';
+import { PRISM_THEME, formatScore, getPrismShapeColor, playPrismSfx } from './prismTheme';
 
 export interface PrismTutorialProps {
   onComplete: () => void;
@@ -428,7 +428,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                   <Icon
                     name="lorc/flowers"
                     size={20}
-                    color={repaintAvailable ? PRISM_COLORS.gold : PRISM_COLORS.textMuted}
+                    color={repaintAvailable ? PRISM_THEME.gold : PRISM_THEME.textMuted}
                   />
                   <View style={styles.spellBtnTextWrap}>
                     <Text style={styles.spellBtnTitle}>
@@ -541,7 +541,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                 <Text style={styles.previewHandLabel}>{previewMath.handName}</Text>
                 {previewMath.rainbowTriggered && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                    <Icon name="lorc/crystal-shine" size={12} color={PRISM_COLORS.gold} noShadow />
+                    <Icon name="lorc/crystal-shine" size={12} color={PRISM_THEME.gold} noShadow />
                     <Text style={styles.previewHandLabel}>Rainbow Charm ×2!</Text>
                   </View>
                 )}
@@ -564,7 +564,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
 
           {hintBanner && !stepCleared && (
             <View style={styles.hintBar}>
-              <Icon name="lorc/light-bulb" size={16} color={PRISM_COLORS.gold} />
+              <Icon name="lorc/light-bulb" size={16} color={PRISM_THEME.gold} />
               <Text style={styles.hintText}>{hintBanner}</Text>
             </View>
           )}
@@ -576,7 +576,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                 <Icon
                   name={step === 3 ? 'lorc/crown' : 'delapouite/sparkles'}
                   size={24}
-                  color={PRISM_COLORS.gold}
+                  color={PRISM_THEME.gold}
                 />
                 <Text style={styles.celebrationTitle}>
                   {step === 1
@@ -598,7 +598,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                 </View>
                 {receipt.rainbowTriggered && (
                   <View style={[styles.receiptChip, styles.receiptChipRainbow]}>
-                    <Text style={[styles.receiptChipText, { color: PRISM_COLORS.xMultPurple }]}>
+                    <Text style={[styles.receiptChipText, { color: PRISM_THEME.xMultPurple }]}>
                       Rainbow Charm: ×2 Mult
                     </Text>
                   </View>
@@ -687,7 +687,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
   },
   topBar: {
     flexDirection: 'row',
@@ -696,8 +696,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    borderBottomColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltSurface,
   },
   stepPills: {
     flexDirection: 'row',
@@ -709,31 +709,31 @@ const styles = StyleSheet.create({
     height: 26,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltBg,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepPillActive: {
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     backgroundColor: 'rgba(242, 201, 76, 0.16)',
   },
   stepPillDone: {
-    borderColor: PRISM_COLORS.econGreen,
+    borderColor: PRISM_THEME.econGreen,
     backgroundColor: 'rgba(52, 211, 153, 0.2)',
   },
   stepPillText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   stepPillTextActive: {
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   topLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     letterSpacing: 0.5,
     marginLeft: 4,
   },
@@ -743,14 +743,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltElevated,
     justifyContent: 'center',
   },
   skipBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   scroll: {
     flex: 1,
@@ -766,10 +766,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   promptCard: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 14,
     gap: 4,
   },
@@ -777,12 +777,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1.1,
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   titleCompact: {
     fontSize: 18,
@@ -790,16 +790,16 @@ const styles = StyleSheet.create({
   promptBody: {
     fontSize: 13,
     lineHeight: 19,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   step3MetaRow: {
     gap: 10,
   },
   targetCard: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 12,
     gap: 8,
   },
@@ -812,22 +812,22 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   targetValue: {
     fontSize: 15,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   progressTrack: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: PRISM_COLORS.feltBg,
+    backgroundColor: PRISM_THEME.feltBg,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderRadius: 4,
   },
   charmSpellRow: {
@@ -844,18 +844,18 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltSurface,
   },
   charmMiniCardActive: {
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     backgroundColor: 'rgba(242, 201, 76, 0.12)',
   },
   charmArtWrap: {
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
   charmName: {
     fontSize: 13,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   xMultTag: {
     backgroundColor: 'rgba(192, 132, 252, 0.2)',
@@ -884,11 +884,11 @@ const styles = StyleSheet.create({
   xMultTagText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_COLORS.xMultPurple,
+    color: PRISM_THEME.xMultPurple,
   },
   charmDesc: {
     fontSize: 11,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
     marginTop: 2,
   },
   spellBtn: {
@@ -900,15 +900,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    borderColor: PRISM_THEME.goldDark,
+    backgroundColor: PRISM_THEME.feltElevated,
   },
   spellBtnActive: {
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     backgroundColor: 'rgba(242, 201, 76, 0.2)',
   },
   spellBtnUsed: {
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     opacity: 0.55,
   },
   spellBtnTextWrap: {
@@ -917,11 +917,11 @@ const styles = StyleSheet.create({
   spellBtnTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   spellBtnSub: {
     fontSize: 11,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   colorPickerRow: {
     flexDirection: 'row',
@@ -930,14 +930,14 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
   },
   colorPickerLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     marginRight: 4,
   },
   colorChoiceBtn: {
@@ -949,7 +949,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1.5,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
   },
   colorDot: {
     width: 12,
@@ -959,13 +959,13 @@ const styles = StyleSheet.create({
   colorChoiceText: {
     fontSize: 13,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   feltTable: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     padding: 12,
   },
   cardGrid: {
@@ -990,14 +990,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239, 68, 68, 0.12)',
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.danger,
+    borderColor: PRISM_THEME.danger,
     padding: 12,
     gap: 8,
   },
   diagnosticTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   traitPillRow: {
     flexDirection: 'row',
@@ -1012,18 +1012,18 @@ const styles = StyleSheet.create({
   },
   traitPillOk: {
     backgroundColor: 'rgba(52, 211, 153, 0.16)',
-    borderColor: PRISM_COLORS.econGreen,
+    borderColor: PRISM_THEME.econGreen,
   },
   traitPillBad: {
     backgroundColor: 'rgba(239, 68, 68, 0.22)',
-    borderColor: PRISM_COLORS.danger,
+    borderColor: PRISM_THEME.danger,
   },
   traitPillText: {
     fontSize: 12,
     fontWeight: '800',
   },
   traitPillTextOk: {
-    color: PRISM_COLORS.econGreen,
+    color: PRISM_THEME.econGreen,
   },
   traitPillTextBad: {
     color: '#FCA5A5',
@@ -1033,10 +1033,10 @@ const styles = StyleSheet.create({
     color: '#FECACA',
   },
   previewScoreCard: {
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     padding: 12,
     alignItems: 'center',
     gap: 8,
@@ -1044,7 +1044,7 @@ const styles = StyleSheet.create({
   previewHandLabel: {
     fontSize: 13,
     fontWeight: '800',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     textAlign: 'center',
   },
   mathRow: {
@@ -1061,13 +1061,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(56, 189, 248, 0.18)',
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.chipsBlue,
+    borderColor: PRISM_THEME.chipsBlue,
     alignItems: 'center',
   },
   chipsText: {
     fontSize: 18,
     fontWeight: '900',
-    color: PRISM_COLORS.chipsBlue,
+    color: PRISM_THEME.chipsBlue,
   },
   multBox: {
     minWidth: 60,
@@ -1076,34 +1076,34 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(244, 63, 94, 0.18)',
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.multRed,
+    borderColor: PRISM_THEME.multRed,
     alignItems: 'center',
   },
   multText: {
     fontSize: 18,
     fontWeight: '900',
-    color: PRISM_COLORS.multRed,
+    color: PRISM_THEME.multRed,
   },
   boxSubLabel: {
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.8,
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   timesSign: {
     fontSize: 18,
     fontWeight: '900',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   totalPreviewText: {
     fontSize: 22,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   totalWinText: {
     fontSize: 24,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   hintBar: {
     flexDirection: 'row',
@@ -1111,21 +1111,21 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: 10,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
   },
   hintText: {
     flex: 1,
     fontSize: 12,
     lineHeight: 17,
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   celebrationCard: {
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderRadius: 16,
     borderWidth: 2,
-    borderColor: PRISM_COLORS.gold,
+    borderColor: PRISM_THEME.gold,
     padding: 16,
     gap: 12,
     alignItems: 'center',
@@ -1138,7 +1138,7 @@ const styles = StyleSheet.create({
   celebrationTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
     textAlign: 'center',
   },
   receiptStepsRow: {
@@ -1148,21 +1148,21 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   receiptChip: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   receiptChipRainbow: {
-    borderColor: PRISM_COLORS.xMultPurple,
+    borderColor: PRISM_THEME.xMultPurple,
     backgroundColor: 'rgba(192, 132, 252, 0.14)',
   },
   receiptChipText: {
     fontSize: 12,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   actionRow: {
     flexDirection: 'row',
@@ -1173,15 +1173,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltSurface,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   clearBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   playBtn: {
     flex: 1,
@@ -1189,26 +1189,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: PRISM_COLORS.feltBorder,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: PRISM_THEME.feltElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   playBtnReady: {
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderColor: '#FFF3C4',
   },
   playBtnText: {
     fontSize: 15,
     fontWeight: '900',
     letterSpacing: 0.6,
-    color: PRISM_COLORS.feltBg,
+    color: PRISM_THEME.feltBg,
   },
   primaryBtn: {
     width: '100%',
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     borderWidth: 2,
     borderColor: '#FFF3C4',
     alignItems: 'center',
@@ -1218,7 +1218,7 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_COLORS.feltBg,
+    color: PRISM_THEME.feltBg,
     letterSpacing: 0.4,
   },
   btnDisabled: {

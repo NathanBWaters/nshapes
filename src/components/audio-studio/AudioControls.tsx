@@ -5,7 +5,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
-  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -32,23 +31,6 @@ export const STUDIO_COLORS = {
   trackBg: '#E6DFD5',
   borderSoft: '#D4CCC0',
 } as const;
-
-export async function copyAudioTextToClipboard(text: string): Promise<boolean> {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    /* ignore clipboard permission failures */
-  }
-  return false;
-}
 
 // ─── Tactile Cross-Platform Slider ──────────────────────────────────────────
 

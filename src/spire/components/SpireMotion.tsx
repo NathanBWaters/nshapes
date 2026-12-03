@@ -28,7 +28,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { MotionModal } from '@/components/ScreenTransition';
+import { MotionModal } from '@/components/MotionModal';
 import { SpotlightPortalHost } from '@/spotlight';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';

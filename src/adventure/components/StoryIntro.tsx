@@ -5,7 +5,7 @@
  * micro-Set (Orange Triangle, Orange Circle, Orange Bolt) visibly below the
  * words that launches 1-1!
  *
- * [OB-05] Two-stage tap (early body tap snaps current beat to settled; second
+ * Two-stage tap (early body tap snaps current beat to settled; second
  * tap advances; explicit Next / Let's go! CTA advances immediately), live
  * tappable Beat-3 micro-Set, top-left Pause (`II` / `Esc`), and always-visible
  * `Skip`. Every animation runs once (nothing loops), uses `src/utils/motion.ts`
@@ -133,7 +133,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
     });
   }, [heroSetCompleted, paused]);
 
-  // [AU-20]: Dusk story music on mount, brightening to Ionian on Beat 3 Hero reveal
+  // Dusk story music on mount, brightening to Ionian on Beat 3 Hero reveal
   useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') {
       band.playScreenMusic('story');

@@ -1,5 +1,5 @@
 /**
- * [GP-16] Sunny Gecko - Tier 1 World 1 Flair Enemy (Level 1-4)
+ * Sunny Gecko - Tier 1 World 1 Flair Enemy (Level 1-4)
  *
  * Playful visual mechanic: every 3 Sets, hops onto 1 random card and flips it
  * face-down. Making any valid Set flips the hidden card right back over!

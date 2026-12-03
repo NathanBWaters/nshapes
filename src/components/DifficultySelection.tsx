@@ -3,6 +3,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-n
 import { PopIn } from '@/adventure/components/ui';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { WEB_POINTER } from '@/utils/webStyle';
 import { FreePlayDifficultyStorage } from '@/utils/freePlayStorage';
 import { triggerHaptic } from '@/utils/haptics';
 import { SCALE, STAGGER, staggerDelay } from '@/utils/motion';
@@ -78,7 +79,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
             style={({ pressed }) => [
               styles.backButton,
               pressed && styles.cardPressed,
-              Platform.OS === 'web' && { cursor: 'pointer' as any },
+              WEB_POINTER,
             ]}
           >
             <Icon name="ui/back-arrow" size={18} color={COLORS.deepOnyx} noShadow />
@@ -129,7 +130,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
                     styles.difficultyCard,
                     isHighlighted && styles.difficultyCardHighlighted,
                     pressed && styles.cardPressed,
-                    Platform.OS === 'web' && { cursor: 'pointer' as any },
+                    WEB_POINTER,
                   ]}
                 >
                   {badgeLabel && (

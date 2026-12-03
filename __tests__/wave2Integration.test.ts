@@ -9,15 +9,14 @@ import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getLevel } from '@/adventure/data/levels';
 import { getParryArchetype, PARRY_RULES } from '@/adventure/data/parry';
 import {
-  LOSS_STREAK_ASSIST_STEPS,
   resolveRunReliefOptions,
   STUCK_NUDGE_LOSS_THRESHOLD,
 } from '@/adventure/data/relief';
 import { assistCardsFor, assistStepsFor, computeLiveGuidance } from '@/adventure/coach';
-import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
+import { createRun, runReducer } from '@/adventure/engine/run';
 import { applyLevelResult, createMaxedSave, createNewSave, setCauldronWager } from '@/adventure/progress';
-import type { LevelDef, RunState } from '@/adventure/types';
-import { findSet, plainRewards, playSet, startFight, testLevel, tick } from './testUtils/adventureFight';
+import type { RunState } from '@/adventure/types';
+import { findSet, plainRewards, playSet, testLevel, tick } from './testUtils/adventureFight';
 
 const matchCards = (s: RunState, cards: Card[], resolveWeapons = false): RunState => {
   const next = runReducer(

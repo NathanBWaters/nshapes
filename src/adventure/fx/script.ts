@@ -68,7 +68,7 @@ export interface ScriptContext {
   reduced?: boolean;
   /** Fight already ended (won/lost): never pause the victory/defeat transition for an Evolution cut-in */
   skipCutIn?: boolean;
-  /** Evolutions already seen before: show non-blocking EvolutionBanner instead of pausing ([OB-08]) */
+  /** Evolutions already seen before: show non-blocking EvolutionBanner instead of pausing */
   bannerOnlyEvolutions?: ReadonlySet<string>;
   /** Back-compat alias for `bannerOnlyEvolutions` */
   bannerOnlyRecipes?: ReadonlySet<string>;
@@ -287,7 +287,7 @@ export const scriptFor = (events: readonly RunEvent[], ctx: ScriptContext): Scri
     const isBanner =
       ctx.forceBanner || (id !== null && (ctx.bannerOnlyEvolutions?.has(id) || ctx.bannerOnlyRecipes?.has(id)));
     if (isBanner) {
-      // [OB-08] Non-blocking banner evolutions never split or double-hold a cascade
+      // Non-blocking banner evolutions never split or double-hold a cascade
       chunk.push({ ...e, clock: true });
       if (id && !pendingBanners.includes(id)) pendingBanners.push(id);
       continue;

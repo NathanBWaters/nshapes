@@ -27,7 +27,6 @@ import { WEAPON_VOICES } from '@/audio/voices';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { AudioStudio } from '@/components/audio-studio';
-import { resetAllClassicStorage } from '@/utils/storage';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
@@ -183,10 +182,9 @@ describe('AudioConfigStore & live engine integration', () => {
     AudioConfigStore.setComparingFactory(false);
     expect(AudioConfigStore.getActive().arrangements.boss.bpm).toBe(162);
 
-    // Save persists to MMKV and survives reload + resetAllClassicStorage
+    // Save persists to MMKV and survives reload
     AudioConfigStore.save();
     expect(AudioConfigStore.isDirty()).toBe(false);
-    resetAllClassicStorage();
     AudioConfigStore.reload();
     expect(AudioConfigStore.getActive().volumes.music).toBe(0.55);
     expect(AudioConfigStore.getActive().arrangements.boss.bpm).toBe(162);

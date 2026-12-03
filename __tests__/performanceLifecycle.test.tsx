@@ -15,7 +15,6 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
 import { useBurnTimer } from '@/hooks/useBurnTimer';
-import { useGameTimer } from '@/hooks/useGameTimer';
 import type { Card as CardType } from '@/types';
 import { __setAppActiveForTests, getIsAppActive } from '@/utils/appLifecycle';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
@@ -711,12 +710,9 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       jest.useFakeTimers();
       const stopWatchdog = installPerfWatchdog();
       const cards = makeBoardCards();
-      const onTick = jest.fn();
-      const onTrigger = jest.fn();
       const onSelectCard = jest.fn();
 
       const TimerHarness: React.FC = () => {
-        useGameTimer(true, onTick);
         useBurnTimer({ isOnFire: true, fireStartTime: 1000, isPaused: false });
         useAutoPlayer({
           isActive: true,
@@ -734,9 +730,7 @@ describe('Performance, Battery, and Background Lifecycle', () => {
         render(<TimerHarness />);
 
         const fgSnap = getPerfSnapshot();
-        // [FX-25] useBurnTimer uses a one-shot setTimeout + Reanimated withTiming,
-        // leaving 2 active foreground intervals (useGameTimer, useAutoPlayer).
-        expect(fgSnap.activeIntervals).toBeGreaterThanOrEqual(2);
+        expect(fgSnap.activeIntervals).toBeGreaterThanOrEqual(1);
         expect(fgSnap.activeFrameLoops).toBeGreaterThan(0);
 
         act(() => {

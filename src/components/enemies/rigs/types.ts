@@ -17,10 +17,10 @@ export interface EnemyRigProps<V extends string = never> extends CreaturePartSty
   blinkStage?: BlinkStage;
   /** Eye gaze offset (-1..1) with corneal parallax */
   gazeOffset?: GazeOffset;
-  /** [UI-07] Combat posture orientation (`'left'` squares off against the fighter; `'front'` for portraits) */
+  /** Combat posture orientation (`'left'` squares off against the fighter; `'front'` for portraits) */
   facing?: 'front' | 'left';
-  /** [UI-06] Scale tier for boss outline vs internal line-weight density */
+  /** Scale tier for boss outline vs internal line-weight density */
   scaleTier?: CreatureScaleTier;
-  /** [UI-07] Solid-black Silhouette Audit mode */
+  /** Solid-black Silhouette Audit mode */
   silhouette?: boolean;
 }

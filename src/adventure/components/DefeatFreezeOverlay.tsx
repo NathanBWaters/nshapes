@@ -1,5 +1,5 @@
 /**
- * [FX-08] 300 ms Defeat Freeze-Frame + Fatal-Source Chiaroscuro Highlight.
+ * 300 ms Defeat Freeze-Frame + Fatal-Source Chiaroscuro Highlight.
  *
  * Sakurai Ep. #003 ("Pause for Effect!"): Before presenting DefeatOverlay,
  * briefly freeze the battlefield for 300 ms (180 ms under reduced motion /

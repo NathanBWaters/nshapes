@@ -1,11 +1,11 @@
 /**
- * [GP-16] & [GP-17] The Hydra - Tier 4 Phased Final Boss (3-Head Phases)
+ * The Hydra - Tier 4 Phased Final Boss (3-Head Phases)
  *
  * Refactored from 5-modifier punishment soup (instantDeath + -4s/match + 40% face-down)
  * into 3 distinct, counterable Boss Heads:
  *   - Head 1: Shifting Chameleon (10s) + Countdowns (14s)
  *   - Head 2: Bombs (18%, 12s fuse) + Rapid Parry (paired via levels.ts wave 2 parry)
- *   - Head 3 (and canonical standalone `createTheHydra()`): Shifting Scales (12s) +
+ *   - Head 3 (and canonical standalone `createTheHydra`): Shifting Scales (12s) +
  *     Countdowns (12s) + telegraphed 30s Heavy Slam (−2 ♥, zero instantDeath, zero -4s steal)
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

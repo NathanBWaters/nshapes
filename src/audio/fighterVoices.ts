@@ -1,5 +1,5 @@
 /**
- * Short, distinct procedural vocal timbre signatures for all 14 animal fighters ([AU-07]).
+ * Short, distinct procedural vocal timbre signatures for all 14 animal fighters.
  *
  * Sakurai Ep. #107 ("Voice Recording"):
  *   - Short (60-130 ms), infrequent (1.8 s per-fighter cooldown) character calls
@@ -12,24 +12,9 @@ import { foldFreq } from './chip';
 import { getActiveAudioConfig } from './config';
 import { DRUM_IDS, drum, note, type DrumId, type InstrumentId } from './instruments';
 import { degreeToFreq, type ModeName } from './theory';
+import type { FighterCallKind, FighterVoiceId } from './types';
 
-export type FighterVoiceId =
-  | 'Orange Tabby'
-  | 'Sly Fox'
-  | 'Panda'
-  | 'Emperor Penguin'
-  | 'Corgi'
-  | 'Axolotl'
-  | 'Cairn Turtle'
-  | 'Cinder Drake'
-  | 'Prism Frog'
-  | 'Bandit Raccoon'
-  | 'Mimic Octopus'
-  | 'Storm Jellyfish'
-  | 'Snap Viper'
-  | 'March Hare';
-
-export type FighterCallKind = 'cheer' | 'hurt' | 'signature';
+export type { FighterCallKind, FighterVoiceId };
 
 export const FIGHTER_VOICE_IDS: readonly FighterVoiceId[] = [
   'Orange Tabby',

@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
+import { CoopClient } from '@/coop/client';
 import { randomSeed } from '@/adventure/engine/rng';
 import { spireEncounterToLevel } from '../engine/bridge';
 import {
@@ -131,12 +132,7 @@ const clearStoredSession = (code?: string | null): void => {
   }
 };
 
-const loadDefaultCoopClient = (opts: CoopClientOptions): CoopClientLike => {
-  const mod = require('@/coop/client') as {
-    CoopClient: new (options?: CoopClientOptions) => CoopClientLike;
-  };
-  return new mod.CoopClient(opts);
-};
+const loadDefaultCoopClient = (opts: CoopClientOptions): CoopClientLike => new CoopClient(opts);
 
 const mapConnectionStatus = (
   status: CoopConnectionStatus,
@@ -378,47 +374,17 @@ export const useCoopSummit = ({
 
       switch (msg.type) {
         case 'PLAYER_PRESENCE': {
-          setSnapshot(prev => {
-            if (!prev) return prev;
-            if (Array.isArray(msg.players)) {
-              return { ...prev, players: msg.players };
-            }
-            if (msg.playerId !== undefined && typeof msg.connected === 'boolean') {
-              return {
-                ...prev,
-                players: prev.players.map(p =>
-                  p.playerId === msg.playerId ? { ...p, connected: msg.connected! } : p
-                ),
-              };
-            }
-            return prev;
-          });
+          setSnapshot(prev => (prev ? { ...prev, players: msg.players } : prev));
           break;
         }
 
         case 'VOTE_UPDATED': {
-          setSnapshot(prev => {
-            if (!prev) return prev;
-            const mapVotes = msg.mapVotes
-              ? { ...msg.mapVotes }
-              : msg.playerId !== undefined
-                ? { ...prev.mapVotes, [msg.playerId]: msg.nodeId ?? null }
-                : prev.mapVotes;
-            return { ...prev, mapVotes };
-          });
+          setSnapshot(prev => (prev ? { ...prev, mapVotes: { ...msg.mapVotes } } : prev));
           break;
         }
 
         case 'PHASE_READY_UPDATED': {
-          setSnapshot(prev => {
-            if (!prev) return prev;
-            const phaseReady = msg.phaseReady
-              ? { ...msg.phaseReady }
-              : msg.playerId !== undefined
-                ? { ...prev.phaseReady, [msg.playerId]: Boolean(msg.ready) }
-                : prev.phaseReady;
-            return { ...prev, phaseReady };
-          });
+          setSnapshot(prev => (prev ? { ...prev, phaseReady: { ...msg.phaseReady } } : prev));
           break;
         }
 

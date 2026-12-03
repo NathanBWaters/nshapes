@@ -11,7 +11,7 @@
  *   benches      four stages of the game (early, mid, late, campaign Surge Lv1-2), on a foe that can't fall
  *   solo         a weapon alone vs no weapon, per stage and skill tier
  *   inBuild      a weapon in random real builds vs those builds without it
- *   evolutions   each of the 192 per-weapon evolutions vs evolutions off AND vs blank chassis (`ruleLift`)
+ *   evolutions   each of the 180 per-weapon evolutions vs evolutions off AND vs blank chassis (`ruleLift`)
  *   pair         two weapons together vs what they add separately (Synergy Graph epistasis)
  */
 import type { AttributeName } from '@/types';
@@ -24,10 +24,11 @@ import { fixUnderstudyOrder } from '../engine/botBuilds';
 import { createRng } from '../engine/rng';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { defaultEvolutionForWeapon, WEAPON_EVOLUTIONS } from '../data/evolutions';
+import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID } from '../data/features';
 import type { RunOverrides } from '../engine/run';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatLines } from '../data/weaponStats';
 import { weaponLevelsInWorld } from '../weaponLevels';
-import { PARTNER_WEAPONS, type Tier } from './targets';
+import { isPartnerWeapon, PARTNER_WEAPONS, type Tier } from './targets';
 
 export type BenchId = 'early' | 'mid' | 'late' | 'campaign';
 
@@ -79,7 +80,7 @@ const dummy = (
  * Clearing `1-10` ★1 & `2-10` ★1 grants 0 extra weapon level steps (`rewardsEarned <= 1`), so
  * `legacyWeaponTiers` controls weapon levels cleanly.
  */
-const gearAt = (
+export const gearAt = (
   levelFor: number | ((id: string) => number),
   tuned: boolean,
   allowSlots = 6
@@ -87,8 +88,8 @@ const gearAt = (
   const armory = [...ALL_ARMORY_WEAPON_IDS];
   const lvOf = typeof levelFor === 'function' ? levelFor : () => levelFor;
   const stars: Record<string, number> = {};
-  if (allowSlots >= 4) stars['1-10'] = 1;
-  if (allowSlots >= 5) stars['2-10'] = 1;
+  if (allowSlots >= 4) stars[SLOT_4_UNLOCK_LEVEL_ID] = 1;
+  if (allowSlots >= 5) stars[SLOT_5_UNLOCK_LEVEL_ID] = 1;
   const upgrades: Record<string, number> = allowSlots >= 6 ? { charm_belt: 1 } : {};
   return {
     armory,
@@ -371,10 +372,7 @@ export interface EvolutionLift extends Lift {
 
 /** Normalize a weapon pair so partner-only weapons (`understudy`, `encore-mask`) always sit in slot 1. */
 export const normalizeWeaponPair = (a: string, b: string): [string, string] =>
-  a === 'understudy' || a === 'encore-mask' ? [b, a] : [a, b];
-
-/** Backwards-compatible alias for `normalizeWeaponPair`. */
-export const normalizeRecipePair = normalizeWeaponPair;
+  isPartnerWeapon(a) ? [b, a] : [a, b];
 
 /**
  * Evaluate every per-weapon timed evolution (192 total: 64 weapons × 3 variants):

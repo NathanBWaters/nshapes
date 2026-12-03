@@ -1,5 +1,5 @@
 /**
- * [TP-11] Dev-only live parameter override store for in-fight tuning with zero
+ * Dev-only live parameter override store for in-fight tuning with zero
  * Metro reloads (Sakurai Ep. #046 Systems That Make Tuning Easy, #193 Debug Mode,
  * #215 Transparency Toggle).
  *
@@ -8,7 +8,6 @@
  */
 import { PARRY_RULES } from '../data/parry';
 import { SURGE_RULES } from '../data/rules';
-import { fxClock } from '../fx/clock';
 
 export type DevSlowMoRate = 0.25 | 0.5 | 1;
 
@@ -100,7 +99,6 @@ export const setDevSlowMo = (rate: DevSlowMoRate): void => {
   if (!isDevAllowed()) return;
   const clamped: DevSlowMoRate = rate === 0.25 || rate === 0.5 ? rate : 1;
   state = { ...state, slowMoRate: clamped };
-  fxClock.slow = Math.round(1 / clamped);
   emit();
 };
 
@@ -207,7 +205,6 @@ export const applyDevOverridesJson = (
 
 export const resetDevOverrides = (): void => {
   state = createEmptyOverrides();
-  fxClock.slow = 1;
   emit();
 };
 

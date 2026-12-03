@@ -1,5 +1,5 @@
 /**
- * [GP-16] Kraken's Grasp - Tier 4 Boss
+ * Kraken's Grasp - Tier 4 Boss
  *
  * Replaced blanket -50% negation on all 7 weapon types with counterable Tentacle Lock:
  * every 18s wraps 1 weapon type and marks a Kraken tentacle card on the board.

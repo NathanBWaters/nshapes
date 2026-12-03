@@ -7,7 +7,7 @@
  *  - Strict 1-sentence clarity (`<= 155` chars), clean 5% intervals, CVD-safe Orange/Blue/Pink & Circle/Triangle/Bolt.
  *  - Rare straightforward workhorses (`isWorkhorse: true`, strictly <= 10 of 180).
  *  - High-focus 1-shot finishers (`oneShot: true`, ending immediately via `endEvolution`).
- *  - All 180 canonical IDs preserved 1-to-1 with `bounties.ts` and persisted saves.
+ *  - All 192 canonical IDs preserved 1-to-1 with `bounties.ts` and persisted saves.
  */
 import type { Color, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
@@ -19,6 +19,7 @@ import type {
   CardInSetTag,
   Condition,
   Effect,
+  FightCounterKey,
   FightScalingKey,
   Modifiers,
   RefillBiasSpec,
@@ -432,6 +433,7 @@ interface EvoSpec {
   rules?: Rule[];
   modifiers?: Modifiers;
   openingEffects?: Effect[];
+  resetCounters?: readonly FightCounterKey[];
 }
 
 const evo = (spec: EvoSpec): WeaponEvolutionDef => {
@@ -462,6 +464,7 @@ const evo = (spec: EvoSpec): WeaponEvolutionDef => {
       ...(spec.modifiers ? { modifiers: spec.modifiers } : {}),
     },
     ...(spec.openingEffects && spec.openingEffects.length > 0 ? { openingEffects: spec.openingEffects } : {}),
+    ...(spec.resetCounters && spec.resetCounters.length > 0 ? { resetCounters: spec.resetCounters } : {}),
   };
 };
 
@@ -515,6 +518,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     payoffs: ['destruction', 'number_diff'],
     tagline: 'Explosions have a 5% chance to Wipe the Board (+10% per 1-2-3 Set during this evolution).',
     shortVerb: 'Blasts: 5% Board Wipe (+10%/1-2-3 Set)',
+    resetCounters: ['supernova123'],
     rules: [
       on(T.set, [{ do: 'addEvoCounter', key: 'supernova123', amount: 1 }], [C.trait({ number: 'diff' })]),
       on(
@@ -3992,6 +3996,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     payoffs: ['echoes'],
     tagline: 'Every Echo Set adds +10% Echo chance (capped at +40%) and +6 bonus damage for the rest of this evolution.',
     shortVerb: 'Each Echo: +10% Echo (max +40%) & +6 dmg this evo',
+    resetCounters: ['feedbackEchoes'],
     modifiers: { evoLocalEchoChancePerStack: { pctPerEcho: 10, maxPct: 40, damagePerEcho: 6 } },
   }),
   evo({

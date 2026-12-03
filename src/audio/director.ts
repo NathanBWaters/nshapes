@@ -37,7 +37,7 @@ export interface FightAlerts {
 export const NO_ALERTS: FightAlerts = { cursed: 0, potatoSoon: false, fuseHot: 0, thornSoon: false, glassLow: false, bombSoon: false };
 
 /**
- * Cap concurrent board alert layers to the top `max` most lethal threats ([AU-05]).
+ * Cap concurrent board alert layers to the top `max` most lethal threats.
  * Strict lethality priority:
  *   1. bombSoon -> 2. fuseHot -> 3. potatoSoon -> 4. thornSoon -> 5. glassLow -> 6. cursed
  */
@@ -110,7 +110,7 @@ export interface Mix {
   /** Harmonic mode used by chords, bass, arpeggio, counter-melody and cues */
   mode: ModeName;
   /**
-   * Mode used by the THEME signature lead hook ([AU-19]):
+   * Mode used by the THEME signature lead hook:
    * stays canonical 'ionian' across bright/neutral worlds so the hook stays
    * hummable, applying modal lead-flattening strictly in deliberate dark states
    * (woods Dorian, boss Aeolian, story abduction, or lastHeart danger).
@@ -176,10 +176,7 @@ export const worldTone = (arrangement: string) => {
   return WORLD_TONE[arrangement] ?? WORLD_TONE.map;
 };
 
-/** Arrangements where deliberate dark modal lead-flattening is part of the drama ([AU-19]). */
-export const DARK_LEAD_ARRANGEMENTS: ReadonlySet<string> = new Set(['woods', 'boss', 'story']);
-
-/** Resolve the mode for the THEME lead hook ([AU-19]). */
+/** Resolve the mode for the THEME lead hook. */
 export const resolveLeadMode = (arrangement: string, harmonicMode: ModeName, lastHeart: boolean): ModeName => {
   const cfg = getActiveAudioConfig();
   const darkLead = cfg.director.darkLeadArrangements.includes(arrangement);
@@ -195,7 +192,7 @@ export const DIRECTOR = {
   racingSeconds: 8,
   /** Foe HP share under which the drum roll starts */
   finisherHp: 0.2,
-  /** Idle ([AU-18]): gentle fade during deep scanning, never going silent or underwater */
+  /** Idle: gentle fade during deep scanning, never going silent or underwater */
   idleStartMs: 10000,
   idleThinMs: 16000,
   idleQuietMs: 34000,
@@ -206,7 +203,7 @@ export const DIRECTOR = {
   /** Tempo: each Set of a streak adds this, up to `comboTempoCap` */
   comboTempo: 0.02,
   comboTempoCap: 0.1,
-  /** [AU-18]: 1.18 caps 148 BPM boss at ~175 BPM & 136 BPM summit at ~160 BPM */
+  /** 1.18 caps 148 BPM boss at ~175 BPM & 136 BPM summit at ~160 BPM */
   maxTempo: 1.18,
 } as const;
 
@@ -294,7 +291,7 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
   if (effectiveFrozen && playing) tempo = 0.6;
 
   // Intensity: the foe falling, the fight going on, the streak, the evolution.
-  // [AU-18]: Idle eases gently from idleStartMs -> idleQuietMs, preserving warm lead & filter floor.
+  // Idle eases gently from idleStartMs -> idleQuietMs, preserving warm lead & filter floor.
   const idleActive = st.idleFade && playing && activeEvos.length === 0;
   const idleFade = idleActive
     ? clamp01((m.idleMs - dir.idleStartMs) / Math.max(1, dir.idleQuietMs - dir.idleStartMs))
@@ -323,7 +320,7 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
   const level = m.paused && st.pauseMuffle ? 0.55 : between ? 0.8 : Math.round((1 - idleFade * 0.12) * 100) / 100;
   const leadGain = effectiveFrozen ? 0 : Math.round((1 - idleLeadFade * (1 - dir.idleLeadFloor)) * 100) / 100;
 
-  // [AU-05]: Filter disabled alerts before capping to top N urgent threats
+  // Filter disabled alerts before capping to top N urgent threats
   const filteredAlerts: FightAlerts = {
     bombSoon: st.alerts.bombSoon.enabled && m.alerts.bombSoon,
     fuseHot: st.alerts.fuseHot.enabled ? m.alerts.fuseHot : 0,

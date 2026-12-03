@@ -53,7 +53,8 @@ describe('Magnet', () => {
     const marked = s.board.filter(c => c.magnet);
     expect(marked).toHaveLength(1);
     const withMark = findSet(s, set => set.some(c => c.magnet));
-    if (!withMark) return;
+    expect(withMark).toBeDefined();
+    if (!withMark) throw new Error('missing Magnet Set');
     const next = playSet(s, withMark);
     expect(next.log[next.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 6, text: 'Magnet!' });
     expect(next.board.filter(c => c.magnet)).toHaveLength(1);
@@ -85,7 +86,8 @@ describe('Mirror Shard', () => {
     s = playSet(s, first);
     expect(s.gear.lastSetSlots.sort()).toEqual(slots.sort());
     const reuse = findSet(s, set => slotsOf(s, set).some(i => slots.includes(i)));
-    if (!reuse) return;
+    expect(reuse).toBeDefined();
+    if (!reuse) throw new Error('missing reuse Set');
     s = playSet(s, reuse);
     expect(s.log[s.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 5, text: 'Mirror!' });
   });
@@ -95,7 +97,8 @@ describe('Odd One Out and the Collector\'s Album', () => {
   it('Odd One Out pays Sets with exactly one trait different', () => {
     const s = withTrick({ oddOneOutDamage: 4 });
     const one = findSet(s, set => countDifferentAttributes(set, s.attributes) === 1);
-    if (!one) return;
+    expect(one).toBeDefined();
+    if (!one) throw new Error('missing 1-diff Set');
     const after = playSet(s, one);
     expect(after.log[after.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 4, text: 'Odd one out!' });
   });
@@ -188,7 +191,8 @@ describe('Twin Seed', () => {
     expect(twins.length).toBeGreaterThanOrEqual(2);
     for (const t of twins) expect(s.board.find(c => c.id === t.twinOf)?.twinOf).toBe(t.id);
     const set = findSet(s, cards => cards.some(c => c.twinOf));
-    if (!set) return;
+    expect(set).toBeDefined();
+    if (!set) throw new Error('missing Twin Set');
     const partnerIds = set.map(c => c.twinOf).filter(Boolean);
     s = playSet(s, set);
     expect(s.log[s.log.length - 1].lines).toContainEqual({ type: 'hit', amount: 5, text: 'Twin' });
@@ -314,7 +318,8 @@ describe('Cursed Idol', () => {
       if (now) expect(!!now.doubler || !now.locked).toBe(true);
     }
     const doubled = findSet(s, set => set.some(c => c.doubler));
-    if (!doubled) return;
+    expect(doubled).toBeDefined();
+    if (!doubled) throw new Error('missing doubler Set');
     s = playSet(s, doubled);
     expect(lastLines(s)).toContainEqual({
       type: 'rule',
@@ -337,7 +342,8 @@ describe('Chain Gang', () => {
       expect(after.board.some(c => c.id === kept.id)).toBe(true);
     }
     const both = findSet(s, set => set.filter(c => c.shackle).length === 2);
-    if (!both) return;
+    expect(both).toBeDefined();
+    if (!both) throw new Error('missing Chain Gang both Set');
     s = playSet(s, both);
     expect(lastLines(s)).toContainEqual({ type: 'rule', amount: 12, text: 'Chain Gang!' });
     expect(s.board.filter(c => c.shackle)).toHaveLength(2);
@@ -368,12 +374,21 @@ describe('Rust', () => {
     const golden = s.board.filter(c => c.rusted);
     expect(golden.length).toBeGreaterThan(0);
     expect(golden.every(c => (c.bonusPoints ?? 0) >= 18 && (c.bonusMoney ?? 0) >= TRICK_RULES.rustCoins && c.rust === undefined)).toBe(true);
-    const rusty = findSet(s, set => set.every(c => (c.rust ?? 0) >= 1 && !c.bonusPoints));
-    if (!rusty) return;
-    const before = s.totalDamage;
-    s = playSet(s, rusty);
-    expect(s.totalDamage).toBeGreaterThanOrEqual(before);
-    expect(s.log[s.log.length - 1].setDamage).toBeGreaterThanOrEqual(0);
+    let rustyState = s;
+    let rusty = findSet(rustyState, set => set.every(c => (c.rust ?? 0) >= 1 && !c.bonusPoints));
+    for (let seed = 1; !rusty && seed <= 20; seed++) {
+      rustyState = withTrick({ rustGold: 18 }, startFight({ seed }));
+      for (let step = 0; !rusty && step < 8; step++) {
+        rustyState = playSet(rustyState);
+        rusty = findSet(rustyState, set => set.every(c => (c.rust ?? 0) >= 1 && !c.bonusPoints));
+      }
+    }
+    expect(rusty).toBeDefined();
+    if (!rusty) throw new Error('missing rusty Set');
+    const before = rustyState.totalDamage;
+    rustyState = playSet(rustyState, rusty);
+    expect(rustyState.totalDamage).toBeGreaterThanOrEqual(before);
+    expect(rustyState.log[rustyState.log.length - 1].setDamage).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -386,7 +401,8 @@ describe('Tar Pit', () => {
     expect(inRow.every(c => c.tar === 1)).toBe(true);
     expect(s.board.filter((_, i) => Math.floor(i / 3) !== row).some(c => c.tar)).toBe(false);
     const set = findSet(s, cards => cards.some(c => c.tar));
-    if (!set) return;
+    expect(set).toBeDefined();
+    if (!set) throw new Error('missing Tar Pit Set');
     const sticky = set.filter(c => c.tar);
     s = playSet(s, set);
     expect(lastLines(s)).toContainEqual({ type: 'rule', amount: 5, text: 'Tar Pit' });
@@ -404,8 +420,16 @@ describe('Decoy', () => {
       const original = s.board.find(o => o.id === dcy.decoyOf)!;
       expect(s.attributes.filter(a => (dcy as unknown as Record<string, unknown>)[a] !== (original as unknown as Record<string, unknown>)[a])).toHaveLength(1);
     }
-    const pair = findSet(s, set => set.some(c => c.decoyOf && set.some(o => o.id === c.decoyOf)));
-    if (!pair) return;
+    let pair = findSet(s, set => set.some(c => c.decoyOf && set.some(o => o.id === c.decoyOf)));
+    for (let seed = 1; !pair && seed <= 25; seed++) {
+      s = withTrick({ decoyChance: 100, decoyDamage: 10 }, startFight({ seed }));
+      for (let step = 0; !pair && step < 10; step++) {
+        s = playSet(s);
+        pair = findSet(s, set => set.some(c => c.decoyOf && set.some(o => o.id === c.decoyOf)));
+      }
+    }
+    expect(pair).toBeDefined();
+    if (!pair) throw new Error('missing Decoy pair Set');
     s = playSet(s, pair);
     expect(lastLines(s)).toContainEqual({ type: 'rule', amount: 10, text: 'Decoy found!' });
   });
@@ -436,13 +460,15 @@ describe('Ice Block', () => {
     expect(ice).toMatchObject({ frozen: 7, locked: true });
     for (let i = 0; i < 7; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
     const thawed = s.board.find(c => c.id === ice.id);
-    if (!thawed) return;
+    expect(thawed).toBeDefined();
+    if (!thawed) throw new Error('missing thawed card');
     expect(thawed).toMatchObject({ thawed: true });
     expect(thawed.locked).toBeFalsy();
     expect(thawed.bonusPoints).toBeGreaterThanOrEqual(25);
     expect(s.board.filter(c => (c.frozen ?? 0) > 0)).toHaveLength(0);
     const set = findSet(s, cards => cards.some(c => c.id === ice.id));
-    if (!set) return;
+    expect(set).toBeDefined();
+    if (!set) throw new Error('missing thawed Set');
     s = playSet(s, set);
     expect(s.board.filter(c => (c.frozen ?? 0) > 0)).toHaveLength(1);
   });

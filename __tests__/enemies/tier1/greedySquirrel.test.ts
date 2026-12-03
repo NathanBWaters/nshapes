@@ -25,16 +25,6 @@ const mockRandom = (value: number) => {
   jest.spyOn(Math, 'random').mockReturnValue(value);
 };
 
-// Helper to mock Math.random with a sequence of values
-const mockRandomSequence = (values: number[]) => {
-  let index = 0;
-  jest.spyOn(Math, 'random').mockImplementation(() => {
-    const value = values[index % values.length];
-    index++;
-    return value;
-  });
-};
-
 beforeEach(() => {
   resetCardIdCounter();
 });

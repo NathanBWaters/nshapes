@@ -1,5 +1,5 @@
 /**
- * Effects studio (/dev/fx): watch everything the fight can show ([FX-26]).
+ * Effects studio (/dev/fx): watch everything the fight can show.
  *
  * A live stand-in fight screen (fighter on the left, foe on the right, HUD
  * chips, weapon belt with 5-state evolution HUD, twelve cards, live HP drop,

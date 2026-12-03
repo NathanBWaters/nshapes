@@ -17,7 +17,7 @@ import type {
 } from '../types';
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import { evolutionsForWeapon, getWeaponEvolution } from '../data/evolutions';
+import { getWeaponEvolution, resolvedEquippedEvolution } from '../data/evolutions';
 import {
   addCoins,
   dealDamage,
@@ -28,7 +28,6 @@ import {
   mods,
   notifyEvoEvent,
   refreshSources,
-  setEvoEventHook,
   type Draft,
   type EvoHookEvent,
 } from './fight';
@@ -64,19 +63,10 @@ export const resolveEquippedEvoId = (
   weaponId: string,
   equippedEvolutions: Readonly<Record<string, string>>,
   unlockedWeaponEvolutions: readonly string[]
-): string | null => {
-  const chosen = equippedEvolutions[weaponId];
-  if (chosen) {
-    const def = getWeaponEvolution(chosen);
-    if (def && def.weaponId === weaponId && (unlockedWeaponEvolutions.length === 0 || unlockedWeaponEvolutions.includes(chosen))) {
-      return chosen;
-    }
-  }
-  const unlockedSet = new Set(unlockedWeaponEvolutions);
-  const forW = evolutionsForWeapon(weaponId);
-  const firstUnlocked = forW.find(e => unlockedSet.has(e.id));
-  return firstUnlocked?.id ?? null;
-};
+): string | null =>
+  resolvedEquippedEvolution(weaponId, equippedEvolutions, unlockedWeaponEvolutions, {
+    allowExplicitWhenEmptyUnlocked: true,
+  })?.id ?? null;
 
 const leftNeighborWeapon = (weapons: readonly Weapon[], weaponId: string): Weapon | null => {
   const slot = weapons.findIndex(w => w.id === weaponId);
@@ -286,11 +276,12 @@ export const igniteWeaponEvolution = (
 
   resetEvoScopedRuleCounters(d, def.id);
 
-  // Reset per-evolution counters for evos that track stacks within one activation
-  if (def.id === 'blast-powder:supernova-core') {
-    d.evoCounters = { ...(d.evoCounters ?? {}), supernova123: 0 };
-  } else if (def.id === 'chain-reaction:feedback-loop') {
-    d.evoCounters = { ...(d.evoCounters ?? {}), feedbackEchoes: 0 };
+  if (def.resetCounters && def.resetCounters.length > 0) {
+    const nextCounters = { ...(d.evoCounters ?? {}) };
+    for (const counter of def.resetCounters) {
+      nextCounters[counter] = 0;
+    }
+    d.evoCounters = nextCounters;
   }
   if (def.source.modifiers?.cancelEchoIgnitions) {
     d.suppressedEchoIgnitionsLeft = def.source.modifiers.cancelEchoIgnitions.count;
@@ -892,9 +883,6 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
     }
   }
 };
-
-// Register non-Set evolution listener with fight.ts
-setEvoEventHook(evaluateWeaponEvolutionsOnEvent);
 
 /** Advance active evolution timers and post-expiry recharge cooldowns on every fight clock tick. */
 export const tickEvolutions = (d: Draft, ms: number) => {

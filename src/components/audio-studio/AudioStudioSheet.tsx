@@ -6,7 +6,8 @@ import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
-import { MotionModal, useModalMotion } from '../ScreenTransition';
+import { MotionModal } from '../MotionModal';
+import { useModalMotion } from '../ScreenTransition';
 import { AudioStudio, type StudioTabId } from './AudioStudio';
 
 export interface AudioStudioSheetProps {

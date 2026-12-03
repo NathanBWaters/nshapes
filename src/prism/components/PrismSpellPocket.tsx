@@ -13,7 +13,7 @@ import { SPELL_BY_ID } from '../data/spells';
 import type { PrismCard, PrismColor, PrismNumber, PrismRun, PrismShape } from '../types';
 import {
   PRISM_COLORBLIND_LETTER,
-  PRISM_COLORS,
+  PRISM_THEME,
   getPrismShapeColor,
   playPrismSfx,
 } from './prismTheme';
@@ -53,7 +53,7 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
       {activeDef && (
         <View testID="prism-spell-targeting-bar" style={styles.targetBanner}>
           <View style={styles.targetHeaderRow}>
-            <Icon name={activeDef.icon} size={16} color={PRISM_COLORS.gold} noShadow />
+            <Icon name={activeDef.icon} size={16} color={PRISM_THEME.gold} noShadow />
             <Text style={styles.targetTitle} numberOfLines={2}>
               {pendingTargetCard
                 ? `${activeDef.name} on ${formatCardLabel(pendingTargetCard)} — pick new value:`
@@ -160,7 +160,7 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
       {compact && run.spells.length === 0 && !activeDef ? (
         <View style={styles.compactEmptyBar}>
           <View style={styles.pocketLabelWrap}>
-            <Icon name="lorc/crystal-wand" size={13} color={PRISM_COLORS.utilityTeal} noShadow />
+            <Icon name="lorc/crystal-wand" size={13} color={PRISM_THEME.utilityTeal} noShadow />
             <Text style={styles.pocketLabel}>
               SPELLS 0/{run.maxSpells}
             </Text>
@@ -171,7 +171,7 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
         /* Spell Slots Row */
         <View style={styles.pocketRow}>
           <View style={styles.pocketLabelWrap}>
-            <Icon name="lorc/crystal-wand" size={14} color={PRISM_COLORS.utilityTeal} noShadow />
+            <Icon name="lorc/crystal-wand" size={14} color={PRISM_THEME.utilityTeal} noShadow />
             <Text style={styles.pocketLabel}>
               SPELLS {run.spells.length}/{run.maxSpells}
             </Text>
@@ -201,7 +201,7 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
                   style={[
                     styles.spellBtn,
                     compact && styles.spellBtnCompact,
-                    { borderColor: isActive ? PRISM_COLORS.gold : def.accentColor },
+                    { borderColor: isActive ? PRISM_THEME.gold : def.accentColor },
                     isActive && styles.spellBtnActive,
                     webCursor,
                   ]}
@@ -209,7 +209,7 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
                   <Icon
                     name={def.icon}
                     size={compact ? 14 : 16}
-                    color={isActive ? PRISM_COLORS.gold : def.accentColor}
+                    color={isActive ? PRISM_THEME.gold : def.accentColor}
                     noShadow
                   />
                   <View style={styles.spellCopy}>
@@ -241,10 +241,10 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: PRISM_COLORS.feltSurface,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     paddingHorizontal: 10,
     paddingVertical: 7,
     gap: 8,
@@ -264,13 +264,13 @@ const styles = StyleSheet.create({
   compactEmptyHint: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   targetBanner: {
     backgroundColor: '#0E332B',
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.utilityTeal,
+    borderColor: PRISM_THEME.utilityTeal,
     padding: 8,
     gap: 8,
   },
@@ -283,23 +283,23 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
     lineHeight: 16,
   },
   cancelBtn: {
     minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelBtnText: {
     fontSize: 12,
     fontWeight: '800',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   valuePickerRow: {
     flexDirection: 'row',
@@ -310,9 +310,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 8,
-    backgroundColor: PRISM_COLORS.feltDeep,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.feltBorder,
+    borderColor: PRISM_THEME.feltBorder,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   valueChoiceText: {
     fontSize: 12,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   pocketRow: {
     flexDirection: 'row',
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   pocketLabel: {
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_COLORS.utilityTeal,
+    color: PRISM_THEME.utilityTeal,
     letterSpacing: 0.8,
   },
   slotsRow: {
@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 9,
-    backgroundColor: PRISM_COLORS.feltElevated,
+    backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
     paddingHorizontal: 9,
     paddingVertical: 5,
@@ -383,12 +383,12 @@ const styles = StyleSheet.create({
   spellName: {
     fontSize: 12,
     fontWeight: '900',
-    color: PRISM_COLORS.textPrimary,
+    color: PRISM_THEME.textPrimary,
   },
   spellSub: {
     fontSize: 11,
     fontWeight: '600',
-    color: PRISM_COLORS.textMuted,
+    color: PRISM_THEME.textMuted,
   },
   emptySpellSlot: {
     flex: 1,

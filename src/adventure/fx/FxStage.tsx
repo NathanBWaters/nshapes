@@ -7,8 +7,8 @@
  */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Anchors } from './anchors';
 import { FX_COLOR } from './catalog';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
@@ -52,7 +52,7 @@ const aligned = (rects: Rect[], axis: 'x' | 'y'): boolean =>
   rects.length >= 2 && rects.every(r => Math.abs(r[axis] - rects[0][axis]) < (axis === 'x' ? r.w : r.h) / 2);
 
 /**
- * Contact edge where thrown Set cards hit the foe ([FX-15]): keeps impact sparks
+ * Contact edge where thrown Set cards hit the foe: keeps impact sparks
  * at the true hitbox/hurtbox intersection so the foe's face stays unobstructed.
  */
 export const impactEdgeOf = (r: Rect): Point => ({
@@ -61,7 +61,7 @@ export const impactEdgeOf = (r: Rect): Point => ({
 });
 
 /**
- * Proportional lead starburst diameter clamped to `[34..128]` px ([FX-15]):
+ * Proportional lead starburst diameter clamped to `[34..128]` px:
  * scales with target width so compact foes are never engulfed by an oversized blob.
  */
 export const leadStarburstSize = (targetRect: Rect, tier: HitTier): number =>
@@ -195,7 +195,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
         const key = `${beat.key}-${i}`;
         switch (boardFx) {
           case 'burst': {
-            // [FX-16]: 4-stage Flash → Fireball → Black Smoke → Embers capped <= 24 particles across all slots
+            // 4-stage Flash → Fireball → Black Smoke → Embers capped <= 24 particles across all slots
             const { cloudBudget, emberBudget } = explosionSlotBudgets(places.length, i);
             return (
               <Explosion
@@ -246,7 +246,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
             core={laser}
             hold={laser ? BEAM_TIMING.defaultHoldMs : BEAM_TIMING.zapHoldMs}
           />
-          {/* [FX-19]: Crisp ink-outlined endpoint contact sparks synced to beam/zap arrival */}
+          {/* Crisp ink-outlined endpoint contact sparks synced to beam/zap arrival */}
           <Ticks
             at={l.to}
             size={Math.max(24, thickness * 2.8)}
@@ -281,7 +281,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
       ))}
       {lands && beat.landed && impactAt && (
         <>
-          {/* [FX-15]: Proportional contracting Starburst on the foe's impact edge so the face stays clear */}
+          {/* Proportional contracting Starburst on the foe's impact edge so the face stays clear */}
           {beat.lead && beat.damage > 0 && targetRect && (
             <Starburst
               at={impactAt}
@@ -343,7 +343,7 @@ export const FxStage: React.FC<{
 
   return (
     <View style={st.stage} pointerEvents="box-none" testID="fx-stage">
-      {/* [FX-11]: Curved color-matched swish ribbons behind flying thrown cards */}
+      {/* Curved color-matched swish ribbons behind flying thrown cards */}
       {showSwishes && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           {fx.ghosts.map(g => {
@@ -369,7 +369,7 @@ export const FxStage: React.FC<{
       )}
       {fx.ghosts.map(g => {
         const rect = anchors.rect(`slot:${g.slot}`);
-        // A thrown card flies at the foe's left impact edge ([FX-11]/[FX-15])
+        // A thrown card flies at the foe's left impact edge
         const foe = g.how === 'throw' ? anchors.rect('foe') : null;
         return rect ? (
           <Ghost

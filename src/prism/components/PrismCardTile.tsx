@@ -13,11 +13,12 @@ import {
 } from '@/utils/cardVisuals';
 import { ColorblindStorage } from '@/utils/storage';
 import { SPRING } from '@/utils/motion';
+import { webHoverProps } from '@/utils/webStyle';
 import { isCardWild } from '../data/cards';
 import type { CardEdition, PrismCard, PrismColor, PrismShape } from '../types';
 import {
   PRISM_COLORBLIND_LETTER,
-  PRISM_COLORS,
+  PRISM_THEME,
   editionMeta,
   getPrismShapeColor,
 } from './prismTheme';
@@ -144,7 +145,7 @@ const getEditionCardSurface = (edition: CardEdition, tempWild?: boolean): {
       return { bg: '#FFFBEB', border: '#B45309', stripe: ['#E05A04', '#007870', '#1E229E', '#F2C94C'] };
     case 'none':
     default:
-      return { bg: PRISM_COLORS.cardWhite, border: PRISM_COLORS.cardBorder, stripe: null };
+      return { bg: PRISM_THEME.cardWhite, border: PRISM_THEME.cardBorder, stripe: null };
   }
 };
 
@@ -229,13 +230,13 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
       : undefined;
 
   const borderColor = selected
-    ? PRISM_COLORS.gold
+    ? PRISM_THEME.gold
     : highlightTarget
-      ? PRISM_COLORS.utilityTeal
+      ? PRISM_THEME.utilityTeal
       : isBlueprintMatch
-        ? PRISM_COLORS.gold
+        ? PRISM_THEME.gold
         : debuffed
-          ? PRISM_COLORS.danger
+          ? PRISM_THEME.danger
           : surface.border;
 
   const a11yLabel = hidden
@@ -256,16 +257,17 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
         activeOpacity={0.92}
         disabled={disabled || !onPress}
         onPress={onPress}
-        // @ts-ignore - web hover callbacks
-        onHoverIn={() => {
-          if (canHoverWeb() && !disabled && onPress) setHovered(true);
-        }}
-        onHoverOut={() => setHovered(false)}
+        {...webHoverProps(
+          () => {
+            if (canHoverWeb() && !disabled && onPress) setHovered(true);
+          },
+          () => setHovered(false)
+        )}
         style={[
           styles.card,
           compact ? styles.cardCompact : dense ? styles.cardDense : styles.cardNormal,
           {
-            backgroundColor: hidden ? PRISM_COLORS.feltElevated : surface.bg,
+            backgroundColor: hidden ? PRISM_THEME.feltElevated : surface.bg,
             borderColor,
             borderWidth: selected || highlightTarget ? 3 : 2,
           },
@@ -279,7 +281,7 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
         {hidden ? (
           <View style={styles.hiddenBack}>
             <View style={styles.hiddenInnerFrame}>
-              <Icon name="delapouite/prism" size={compact ? 22 : 30} color={PRISM_COLORS.gold} noShadow />
+              <Icon name="delapouite/prism" size={compact ? 22 : 30} color={PRISM_THEME.gold} noShadow />
               <Text style={[styles.hiddenQuestion, compact && styles.hiddenQuestionCompact]}>?</Text>
             </View>
           </View>
@@ -470,14 +472,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
   },
   cardSelectedShadow: {
-    shadowColor: PRISM_COLORS.gold,
+    shadowColor: PRISM_THEME.gold,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.45,
     shadowRadius: 10,
     elevation: 6,
   },
   cardTargetShadow: {
-    shadowColor: PRISM_COLORS.utilityTeal,
+    shadowColor: PRISM_THEME.utilityTeal,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 8,
@@ -542,7 +544,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hotkeyBadgeSelected: {
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
   },
   hotkeyText: {
     fontSize: 10,
@@ -564,7 +566,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -683,7 +685,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    backgroundColor: PRISM_COLORS.gold,
+    backgroundColor: PRISM_THEME.gold,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
     borderRadius: 5,
@@ -730,7 +732,7 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: PRISM_COLORS.goldDark,
+    borderColor: PRISM_THEME.goldDark,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
@@ -739,7 +741,7 @@ const styles = StyleSheet.create({
   hiddenQuestion: {
     fontSize: 13,
     fontWeight: '900',
-    color: PRISM_COLORS.gold,
+    color: PRISM_THEME.gold,
   },
   hiddenQuestionCompact: {
     fontSize: 11,

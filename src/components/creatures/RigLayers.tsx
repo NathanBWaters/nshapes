@@ -29,9 +29,9 @@ const DEFAULT_RIG_VISUAL: RigVisualContextValue = {
 const RigVisualContext = createContext<RigVisualContextValue>(DEFAULT_RIG_VISUAL);
 
 /**
- * Provides cross-rig visual directives (solid-black Silhouette Audit `[UI-07]`,
- * directional 3/4 facing `[UI-07]`, 2-tone overhead lighting `[UI-05]`, and
- * boss scale tier `[UI-06]`) to every nested `RigLayer` inside a creature.
+ * Provides cross-rig visual directives (solid-black Silhouette Audit ,
+ * directional 3/4 facing , 2-tone overhead lighting , and
+ * boss scale tier ) to every nested `RigLayer` inside a creature.
  */
 export const RigVisualProvider: React.FC<
   Partial<RigVisualContextValue> & { children: React.ReactNode }

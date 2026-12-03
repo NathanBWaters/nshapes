@@ -42,7 +42,7 @@ interface Props {
   shownHp: number;
   challenge: ChallengeProgress;
   knownEvolutions?: ReadonlySet<string>;
-  /** [UI-15] Show a 1-time subtle tip teaching hold-to-inspect mid-Set */
+  /** Show a 1-time subtle tip teaching hold-to-inspect mid-Set */
   showGuardTip?: boolean;
   onClose: () => void;
 }
@@ -255,11 +255,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               </View>
             )}
             <Text style={noteStyle}>
-              {EVOLUTION_CHASSIS.ignitionBurstDamage > 0 ||
-              EVOLUTION_CHASSIS.setFlatDamage > 0 ||
-              EVOLUTION_CHASSIS.setAdditiveMult > 0
-                ? `Every active Evolution deals an ${EVOLUTION_CHASSIS.ignitionBurstDamage}-damage Ignition Burst and adds +${EVOLUTION_CHASSIS.setFlatDamage} base & +${EVOLUTION_CHASSIS.setAdditiveMult}× multiplier per Set. Evolutions can re-trigger after a ${cdSec}s cooldown.`
-                : `Each Evolution bends the rules with its own build-defining twist (1-shot finishers end immediately on trigger). Evolutions can re-trigger after a ${cdSec}s cooldown.`}
+              {`Each Evolution bends the rules with its own build-defining twist (1-shot finishers end immediately on trigger). Evolutions can re-trigger after a ${cdSec}s cooldown.`}
             </Text>
           </>
         );
@@ -323,9 +319,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             </View>
 
             <Text style={noteStyle}>
-              {EVOLUTION_CHASSIS.setFlatDamage > 0 || EVOLUTION_CHASSIS.setAdditiveMult > 0
-                ? `Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions (+${EVOLUTION_CHASSIS.setFlatDamage} base, +${EVOLUTION_CHASSIS.setAdditiveMult}×) to multiply every Set!`
-                : 'Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions to multiply every Set!'}
+              Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions to multiply every Set!
             </Text>
           </>
         );

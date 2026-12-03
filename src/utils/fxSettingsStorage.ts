@@ -1,84 +1,23 @@
 /**
- * MMKV-backed reactive preference stores for screen shake ([FX-18]) and
- * screen flashes ([FX-17]). Uses the shared MMKV instance from `@/utils/storage`
- * without editing `storage.ts`.
+ * MMKV-backed reactive preference stores for screen shake, screen flashes,
+ * and global fight effects.
  */
 import { useEffect, useState } from 'react';
 import { storage } from '@/utils/storage';
+import { createBoolPref } from '@/utils/storageHelpers';
 
 export const SCREEN_SHAKE_STORAGE_KEY = 'screen_shake_enabled';
 export const SCREEN_FLASH_STORAGE_KEY = 'screen_flash_enabled';
+export const FIGHT_EFFECTS_STORAGE_KEY = 'fight_effects_enabled';
 
-type BoolListener = (enabled: boolean) => void;
+/** Screen shake preference helper (default ON; gates `useCombatShake`). */
+export const ScreenShakeStorage = createBoolPref(storage, SCREEN_SHAKE_STORAGE_KEY, true);
 
-const shakeListeners = new Set<BoolListener>();
-const flashListeners = new Set<BoolListener>();
+/** Screen flash preference helper (default ON; gates `ChiaroscuroFlash`). */
+export const ScreenFlashStorage = createBoolPref(storage, SCREEN_FLASH_STORAGE_KEY, true);
 
-const notify = (listeners: Set<BoolListener>, value: boolean) => {
-  listeners.forEach(fn => {
-    try {
-      fn(value);
-    } catch {
-      // ignore subscriber errors
-    }
-  });
-};
-
-let shakeMemoryFallback = true;
-let flashMemoryFallback = true;
-
-const hasMmkv = (): boolean =>
-  Boolean(storage && typeof storage.getBoolean === 'function' && typeof storage.set === 'function');
-
-/** Screen shake preference helper (default ON; gates `useCombatShake` per [FX-18]). */
-export const ScreenShakeStorage = {
-  get: (): boolean => {
-    if (hasMmkv()) {
-      return storage.getBoolean(SCREEN_SHAKE_STORAGE_KEY) ?? true;
-    }
-    return shakeMemoryFallback;
-  },
-
-  set: (enabled: boolean): void => {
-    shakeMemoryFallback = enabled;
-    if (hasMmkv()) {
-      storage.set(SCREEN_SHAKE_STORAGE_KEY, enabled);
-    }
-    notify(shakeListeners, enabled);
-  },
-
-  subscribe: (listener: BoolListener): (() => void) => {
-    shakeListeners.add(listener);
-    return () => {
-      shakeListeners.delete(listener);
-    };
-  },
-};
-
-/** Screen flash preference helper (default ON; gates `ChiaroscuroFlash` per [FX-17]). */
-export const ScreenFlashStorage = {
-  get: (): boolean => {
-    if (hasMmkv()) {
-      return storage.getBoolean(SCREEN_FLASH_STORAGE_KEY) ?? true;
-    }
-    return flashMemoryFallback;
-  },
-
-  set: (enabled: boolean): void => {
-    flashMemoryFallback = enabled;
-    if (hasMmkv()) {
-      storage.set(SCREEN_FLASH_STORAGE_KEY, enabled);
-    }
-    notify(flashListeners, enabled);
-  },
-
-  subscribe: (listener: BoolListener): (() => void) => {
-    flashListeners.add(listener);
-    return () => {
-      flashListeners.delete(listener);
-    };
-  },
-};
+/** Global Fight Effects MMKV store (default ON). */
+export const FightEffectsStorage = createBoolPref(storage, FIGHT_EFFECTS_STORAGE_KEY, true);
 
 /** Reactive hook for the Screen Shake user preference. */
 export const useScreenShakeEnabled = (): boolean => {

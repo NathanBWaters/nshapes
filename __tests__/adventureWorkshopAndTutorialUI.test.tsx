@@ -14,7 +14,6 @@ import AdventureMode from '@/adventure/AdventureMode';
 import { createNewSave, equippedCharms, toggleCharm } from '@/adventure/progress';
 import { LEVELS, MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
 import {
-  WEAPON_EVOLUTIONS,
   evolutionConditionText,
   evolutionsForWeapon,
   getWeaponEvolution,
@@ -298,7 +297,7 @@ describe('Level preview loadout', () => {
 
   it('lists a level hazard', () => {
     const level = LEVELS.find(l => l.rules.hazards?.snares || l.rules.hazards?.timeBombs);
-    if (!level) return;
+    if (!level) throw new Error('Expected a level with snares or timeBombs');
     const view = render(wrap(
       <LevelPreview level={level} save={createNewSave()} onClose={() => {}} onPlay={() => {}} onSelectFighter={() => {}} onSelectCharm={() => {}} onShowMechanic={() => {}} />
     ));

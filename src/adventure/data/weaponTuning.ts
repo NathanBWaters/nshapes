@@ -2,7 +2,7 @@
  * Adventure's numbers for the 28 weapons it shares with Free Play
  * (utils/gameDefinitions.ts SHARED_WEAPONS), and each weapon's sharp role job.
  *
- * Design principles ([GP-11] & [GP-19]):
+ * Design principles:
  *  1. Role purity: pure utility, survival, board, hint, and economy weapons
  *     amplify their real utility instead of bolting on homogenizing raw DPS riders.
  *  2. Crisp differentiation: every overlapping cluster (2 Hints, 4 Graces,
@@ -12,8 +12,8 @@
  *  4. Every chance stays at or below `EFFECT_CAPS` at Lv 5 + T4 + max growth.
  */
 import type { Rule, RuleSource, Trigger } from '../rules/types';
-import type { WeaponStatDef } from './weaponStats';
-import { WEAPON_CADENCE, type LevelBreakpoints } from './weapons/schema';
+import type { LevelBreakpoints, WeaponStatDef } from '../types';
+import { WEAPON_CADENCE } from './weapons/schema';
 
 type V = Record<string, number>;
 

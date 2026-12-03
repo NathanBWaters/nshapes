@@ -1,7 +1,7 @@
 /**
  * How a card moves in its slot: it is dealt in, it lifts when picked, it
  * keeps hopping while it is being pointed out ("tap me"), and when a Grace
- * forgives a 1-trait near-miss ([FX-22]) an emerald shimmer + centered
+ * forgives a 1-trait near-miss an emerald shimmer + centered
  * ink-outlined clover badge pops directly on the forgiven card.
  *
  * Only transforms and opacity move; the hop stops when the app is in the
@@ -88,7 +88,7 @@ export const CARD_MOTION = {
   missReturnAtMs: 700,
   /** GameBoard keeps a card marked as missed this long (past its return) */
   missHoldMs: 900,
-  /** [FX-22] Emerald clover shimmer on the forgiven 3rd card during a Grace save */
+  /** Emerald clover shimmer on the forgiven 3rd card during a Grace save */
   graceWashColor: '#16A34A',
   graceWashOpacity: 0.28,
   graceFadeMs: MS.feedback,
@@ -97,7 +97,7 @@ export const CARD_MOTION = {
 } as const;
 
 /**
- * [FX-22] Crisp emerald shimmer wash + centered ink-outlined `lorc/clover` badge
+ * Crisp emerald shimmer wash + centered ink-outlined `lorc/clover` badge
  * rendered directly over the forgiven 3rd card during a Grace save (zero card border).
  */
 export const GraceSaveOverlay: React.FC<{ effects?: boolean }> = ({ effects = true }) => {
@@ -161,7 +161,7 @@ interface Props {
   dealDelayMs: number;
   /** This card was one of three that are not a Set: it shakes, washes red and steps out */
   missed?: boolean;
-  /** [FX-22] This card was forgiven by a Grace save: pop emerald clover shimmer directly on it */
+  /** This card was forgiven by a Grace save: pop emerald clover shimmer directly on it */
   graceSaved?: boolean;
   /** Adventure's Effects switch: off keeps the colour and the fades, drops the shake and the scale */
   effects?: boolean;

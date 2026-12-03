@@ -1,7 +1,7 @@
 /**
  * Hoarding Beaver - Tier 2 Enemy
  *
- * [GP-16]: Rewrote legacy Classic "Achieve minimum" defeat condition into a native Adventure challenge.
+ * Rewrote legacy Classic "Achieve minimum" defeat condition into a native Adventure challenge.
  * Effects: Greedy Squirrel (1 card per match) + Burrowing Mole (18s removal)
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';

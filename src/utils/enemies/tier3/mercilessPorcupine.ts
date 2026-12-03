@@ -1,7 +1,7 @@
 /**
  * Merciless Porcupine - Tier 3 Enemy
  *
- * [GP-17]: Replaced 35s instantDeath with telegraphed −2 ♥ Heavy Slam.
+ * Replaced 35s instantDeath with telegraphed −2 ♥ Heavy Slam.
  * Effects: Punishing Ermine (3 cards per invalid) + Stinging Scorpion (2x) + 35s Heavy Slam (−2 ♥)
  * Defeat Condition: Make no invalid matches
  */

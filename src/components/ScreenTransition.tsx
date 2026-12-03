@@ -24,7 +24,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE, MODAL_MOTION, MS, OVERLAP, STAYS, exitMs, reducedMs } from '@/utils/motion';
-export { MotionModal, type MotionModalProps } from './MotionModal';
 
 /** Which way a change goes: 1 deeper (the new screen comes from the right), -1 back */
 export type ScreenDirection = 1 | -1;

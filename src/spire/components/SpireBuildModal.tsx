@@ -6,7 +6,7 @@
  * `SynergySummaryChips`, `SkillNodeRow`) and Adventure's
  * `UPGRADES` table.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
 import { useColorblind } from '@/utils/cardColors';
@@ -26,7 +26,8 @@ import {
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import Icon from '@/components/Icon';
 import { sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { getSummitDailyMutator } from '../data/dailyModifiers';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
@@ -76,25 +77,14 @@ const SpireBuildModal: React.FC<Props> = ({
   const bonusDmg = heavyTier > 0 ? (getUpgrade('heavy_hitter').bonusDamage?.(heavyTier) ?? heavyTier) : 0;
   const bonusClock = (run.upgrades?.hourglass ?? 0) * 8;
   const buildScrollRef = useRef<ScrollView | null>(null);
-  const spotlight = useSpotlightOptional();
-  const triggerTour = spotlight?.triggerTour;
-  const dismissTransient = spotlight?.dismissTransient;
-
-  useEffect(() => {
-    if (!visible) {
-      dismissTransient?.();
-      return;
-    }
-    if (!triggerTour) return;
-    const t = setTimeout(() => {
-      triggerTour('spire_build_evolutions', { speaker: run.fighter });
-    }, 360);
-    return () => clearTimeout(t);
-  }, [triggerTour, dismissTransient, visible, run.fighter]);
-
-  useEffect(() => () => {
-    dismissTransient?.();
-  }, [dismissTransient]);
+  useAutoSpotlight({
+    tourId: 'spire_build_evolutions',
+    speaker: run.fighter,
+    enabled: visible,
+    delayMs: 360,
+    dismissWhenDisabled: true,
+    dismissOnUnmount: true,
+  });
 
   return (
     <SpireModalShell

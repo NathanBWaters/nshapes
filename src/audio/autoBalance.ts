@@ -610,7 +610,7 @@ export interface AutoBalanceOptions {
   profile?: AutoBalanceProfileId;
   /** Starting configuration to calibrate (defaults to active draft). */
   baseConfig?: AudioConfig;
-  /** 'mix' calibrates worlds + stems + SFX tiers (~1.5s); 'full' also calibrates all 64 Armory weapons (~3.5s). */
+  /** 'mix' calibrates worlds + stems + SFX tiers (~1.5s); 'full' also calibrates all 60 Armory weapons (~3.5s). */
   scope?: 'mix' | 'full';
   /** Optional progress callback for Studio UI meter. */
   onProgress?: (p: AutoBalanceProgress) => void;

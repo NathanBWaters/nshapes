@@ -22,14 +22,17 @@ import { UPGRADES } from './data/upgrades';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon } from './data/armory';
 import { evolutionsForWeapon } from './data/evolutions';
-import { SYNERGY_ATTR_IDS, SYNERGY_ATTR_META, weaponSynergyAttrs } from './data/synergy';
+import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID } from './data/features';
 import {
+  SYNERGY_ATTR_IDS,
+  SYNERGY_ATTR_META,
   SYNERGY_FILTER_GROUP_MAP,
   evolutionSynergyAttrs,
   filterGroupForAttr,
   matchWeaponToSynergyFilter,
+  weaponSynergyAttrs,
   type SynergyBeltLink,
-} from './ui/synergyMeta';
+} from './data/synergy';
 import { weaponRole, type WeaponRole } from './data/weaponRoles';
 import { weaponBuilds, weaponLevel } from './weaponLevels';
 import { WHOLE_STATS } from './data/weaponStats';
@@ -37,8 +40,8 @@ import { getSkillNode, modifiersOf } from './engine/sources';
 
 export const BASE_CHARM_SLOTS = 3;
 export const MAX_CHARM_SLOTS = 6;
-export const SLOT_4_UNLOCK_LEVEL = '1-10';
-export const SLOT_5_UNLOCK_LEVEL = '2-10';
+export const SLOT_4_UNLOCK_LEVEL = SLOT_4_UNLOCK_LEVEL_ID;
+export const SLOT_5_UNLOCK_LEVEL = SLOT_5_UNLOCK_LEVEL_ID;
 
 /** Extra weapon belt slots earned from clearing World 1 Boss (1-10 -> 4th) and World 2 Boss (2-10 -> 5th). */
 export const bossUnlockedCharmSlots = (save: Pick<AdventureSave, 'stars'>): number =>
@@ -100,8 +103,8 @@ export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<F
 };
 
 /**
- * Whole-number stats (hearts, graces, board cards, hints, links) now use clean
- * integer Lv 1-5 breakpoints and whole-unit Workshop tiers ([GP-19]). This
+ * Whole-number stats (hearts, graces, board cards, hints, links) use clean
+ * integer Lv 1-5 breakpoints and whole-unit Workshop tiers. This
  * helper guarantees clean integer values deterministically with zero random
  * fight-start rounding (`_rand` is retained for call-site compatibility).
  */

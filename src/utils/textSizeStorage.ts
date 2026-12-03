@@ -1,5 +1,5 @@
 /**
- * MMKV-backed reactive preference store for user text-size accessibility scaling ([UI-16]).
+ * MMKV-backed reactive preference store for user text-size accessibility scaling.
  * Uses the app's shared MMKV instance from `@/utils/storage` without modifying `storage.ts`,
  * with a safe in-memory fallback for Node CLI scripts and partial test mocks.
  */
@@ -14,7 +14,7 @@ export const TEXT_SIZE_SCALES: Readonly<Record<TextSizeMode, number>> = {
   large: 1.15,
 };
 
-/** Hard typography readability floor (px) across readable HUD/modal text ([UI-16]). */
+/** Hard typography readability floor (px) across readable HUD/modal text. */
 export const MIN_READABLE_FONT_PX = 11;
 
 interface StorageLike {

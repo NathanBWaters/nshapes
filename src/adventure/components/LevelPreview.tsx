@@ -1,7 +1,7 @@
 /**
  * Level preview sheet — "what am I up against?"
  *
- * [UI-20] Clean 2-tab segmented switcher (`Briefing` | `Loadout`) above the
+ * Clean 2-tab segmented switcher (`Briefing` | `Loadout`) above the
  * persistent sticky `Fight!` / `Test Loadout` footer:
  *   - Briefing (default): Foe header, Lesson, Rules, Foe Ability + Parry + Hazards,
  *     Rewards, Friendly Tailwind / Starfall Cauldron, plus a compact 1-row Loadout
@@ -89,7 +89,6 @@ import {
 } from '../loadout';
 import { useColorblind } from '@/utils/cardColors';
 import {
-  SYNERGY_ATTR_META,
   SYNERGY_FILTER_GROUPS,
   expandFilterGroups,
   getSynergyAttrMeta,
@@ -103,6 +102,9 @@ import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatBattleTitle, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
+import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
+import { SynergyFilterBar } from './armory/SynergyFilterBar';
+import { WeaponBeltBanners } from './armory/WeaponBeltStrip';
 import {
   adventureLeaderboardScope,
   type SocialAudience,
@@ -136,15 +138,15 @@ interface Props {
   onShowMechanic: (id: string) => void;
   /** Leave for Camp (a lesson that is used there, like skill trees, offers it) */
   onOpenCamp?: (tab: NonNullable<MechanicDef['camp']>['tab']) => void;
-  /** [GP-18] Toggle Friendly Tailwind loss-streak relief on/off */
+  /** Toggle Friendly Tailwind loss-streak relief on/off */
   onToggleTailwind?: (active: boolean) => void;
-  /** [GP-18] Choose a Starfall Cauldron upward coin wager tier (0 | 1 | 2) */
+  /** Choose a Starfall Cauldron upward coin wager tier (0 | 1 | 2) */
   onSelectWager?: (tier: CauldronWagerTier) => void;
-  /** [GP-21] Optional full-save updater for Auto-Equip, Presets, and belt slot reorder */
+  /** Optional full-save updater for Auto-Equip, Presets, and belt slot reorder */
   onApplyLoadout?: (nextSave: AdventureSave) => void;
-  /** [GP-21] Optional dedicated slot reorder callback */
+  /** Optional dedicated slot reorder callback */
   onReorderCharm?: (fromIndex: number, toIndex: number) => void;
-  /** [TP-12] 1-tap launch into 1-4D Training Lab sandbox alongside FIGHT */
+  /** 1-tap launch into 1-4D Training Lab sandbox alongside FIGHT */
   onTestLoadout?: () => void;
   /** Optional player's local best DPM on this level */
   localBestDpm?: number | null;
@@ -961,7 +963,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               />
             )}
 
-            {/* [GP-18] Friendly Tailwind — warm, zero-shame relief after 2+ consecutive losses */}
+            {/* Friendly Tailwind — warm, zero-shame relief after 2+ consecutive losses */}
             {tailwindOffered && (
               <View style={[st.reliefCard, tailwindOn && st.reliefCardOn]} testID="preview-tailwind-card">
                 <View style={st.reliefHeader}>
@@ -1000,7 +1002,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               </View>
             )}
 
-            {/* [GP-18] Starfall Cauldron — optional World 2+ upward coin wager */}
+            {/* Starfall Cauldron — optional World 2+ upward coin wager */}
             {cauldronAvailable && !tailwindOn && (
               <SpotlightTarget id="preview:cauldron" scrollRef={previewScrollRef}>
               <View style={st.cauldronBox} testID="preview-cauldron">
@@ -1281,39 +1283,16 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   })}
                 </View>
 
-                {lockedSlotTip && (
-                  <View style={st.slotMilestoneTip} testID="preview-slot-milestone-tip">
-                    <Icon
-                      name={lockedSlotTip.lockKind === 'shop' ? 'lorc/gear-hammer' : 'lorc/belt-buckles'}
-                      size={14}
-                      color={INK}
-                      noShadow
-                    />
-                    <Text style={st.slotMilestoneText}>{lockedSlotTip.tooltip}</Text>
-                    {lockedSlotTip.lockKind === 'shop' && save.workshopUnlocked && onOpenCamp && (
-                      <TouchableOpacity
-                        testID="preview-slot-open-workshop"
-                        onPress={() => onOpenCamp('workshop')}
-                        style={st.slotMilestoneBtn}
-                      >
-                        <Text style={st.slotMilestoneBtnText}>Workshop ›</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                )}
-
-                {understudyIdx === 0 && (
-                  <View style={st.understudyWarn} testID="preview-understudy-warning">
-                    <Icon name="lorc/two-shadows" size={14} color="#92400E" />
-                    <Text style={st.understudyWarnText}>Understudy is first on your belt — tap it and press ▶ below to move right and copy!</Text>
-                  </View>
-                )}
-                {understudyIdx > 0 && understudyTarget && (
-                  <View style={st.understudyLink} testID="preview-understudy-link">
-                    <Icon name="lorc/two-shadows" size={14} color="#0F766E" />
-                    <Text style={st.understudyLinkText}>Understudy ← copies {understudyTarget.name}</Text>
-                  </View>
-                )}
+                <WeaponBeltBanners
+                  testIdPrefix="preview"
+                  lockedSlotTip={lockedSlotTip}
+                  workshopUnlocked={Boolean(save.workshopUnlocked)}
+                  onOpenWorkshop={onOpenCamp ? () => onOpenCamp('workshop') : undefined}
+                  understudyIdx={understudyIdx}
+                  understudyTargetName={understudyTarget?.name}
+                  understudyWarningText="Understudy is first on your belt — tap it and press ▶ below to move right and copy!"
+                  understudyLinkText={understudyTarget ? `Understudy ← copies ${understudyTarget.name}` : undefined}
+                />
 
                 <View style={st.carouselMetaRow}>
                   <Text style={st.carouselCount}>
@@ -1324,160 +1303,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   <Text style={st.carouselHint} numberOfLines={1}>Tap to view details · 2× tap to equip</Text>
                 </View>
 
-                {/* Compact 25-chip (30-node) multi-select Synergy Filter Strip including Time & Shields */}
                 {save.armory.length >= 6 && (
                   <View style={st.synergyFilterWrap} testID="preview-synergy-filters">
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={st.chipStrip}
-                      testID="preview-synergy-filter-bar"
-                    >
-                      {SYNERGY_FILTER_GROUPS.map(group => {
-                        const active = isSynergyGroupActive(selectedSynergies, group.id);
-                        const subCount = group.expandable
-                          ? group.attrs.filter(a => selectedSynergies.includes(a)).length
-                          : 0;
-                        return (
-                          <TouchableOpacity
-                            key={group.id}
-                            testID={`preview-synergy-group-${group.id}`}
-                            onPress={() => {
-                              sfx('click');
-                              setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, group.id));
-                            }}
-                            activeOpacity={0.8}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: active }}
-                            accessibilityLabel={`Filter by ${group.label} synergy`}
-                            style={[
-                              st.synergyFilterChip,
-                              active && [
-                                st.synergyFilterChipOn,
-                                { backgroundColor: group.paleBg, borderColor: group.color },
-                              ],
-                            ]}
-                          >
-                            <Icon name={group.icon} size={11} color={active ? group.color : INK} noShadow />
-                            <Text style={[st.synergyFilterChipText, active && st.synergyFilterChipTextOn]} numberOfLines={1}>
-                              {group.label}
-                              {subCount > 0 ? ` (${subCount})` : ''}
-                            </Text>
-                            {group.expandable && (
-                              <Text style={[st.synergyChevron, active && { color: group.color }]}>
-                                {active ? '▴' : '▾'}
-                              </Text>
-                            )}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-
-                    {expandedTraitGroups.map(group => {
-                      const anySelected = selectedSynergies.includes(group.id);
-                      return (
-                        <View
-                          key={group.id}
-                          style={st.synergySubRow}
-                          testID={`preview-synergy-subrow-${group.id}`}
-                        >
-                          <Text style={st.synergySubLabel}>{group.label}:</Text>
-                          <TouchableOpacity
-                            testID={`preview-synergy-suball-${group.id}`}
-                            onPress={() => {
-                              sfx('click');
-                              setSelectedSynergies(prev => selectSynergyGroupAll(prev, group.id));
-                            }}
-                            activeOpacity={0.8}
-                            style={[st.synergySubChip, anySelected && st.synergySubChipAllOn]}
-                          >
-                            <Text style={[st.synergySubChipText, anySelected && st.synergySubChipTextAllOn]}>
-                              Any {group.label}
-                            </Text>
-                          </TouchableOpacity>
-                          {group.attrs.map(attr => {
-                            const meta = SYNERGY_ATTR_META[attr];
-                            const on = selectedSynergies.includes(attr);
-                            return (
-                              <TouchableOpacity
-                                key={attr}
-                                testID={`preview-synergy-attr-${attr}`}
-                                onPress={() => {
-                                  sfx('click');
-                                  setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
-                                }}
-                                activeOpacity={0.8}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: on }}
-                                accessibilityLabel={`Filter by ${meta.label}`}
-                                style={[
-                                  st.synergySubChip,
-                                  on && [
-                                    st.synergySubChipOn,
-                                    { backgroundColor: meta.paleBg, borderColor: meta.color },
-                                  ],
-                                ]}
-                              >
-                                <Icon name={meta.icon} size={10} color={on ? meta.color : INK} noShadow />
-                                <Text style={[st.synergySubChipText, on && st.synergySubChipTextOn]}>
-                                  {meta.label}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                      );
-                    })}
-
-                    {selectedSynergies.length > 0 && (
-                      <View style={st.synergyControlsRow} testID="preview-synergy-controls">
-                        {selectedSynergies.length >= 2 && (
-                          <View style={st.matchModeToggle} testID="preview-synergy-mode-toggle">
-                            <TouchableOpacity
-                              testID="preview-synergy-mode-all"
-                              onPress={() => {
-                                sfx('click');
-                                setSynergyMatchMode('all');
-                              }}
-                              style={[st.matchModeBtn, synergyMatchMode === 'all' && st.matchModeBtnOn]}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: synergyMatchMode === 'all' }}
-                            >
-                              <Text style={[st.matchModeText, synergyMatchMode === 'all' && st.matchModeTextOn]}>
-                                Match: All (Bridge)
-                              </Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              testID="preview-synergy-mode-any"
-                              onPress={() => {
-                                sfx('click');
-                                setSynergyMatchMode('any');
-                              }}
-                              style={[st.matchModeBtn, synergyMatchMode === 'any' && st.matchModeBtnOn]}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: synergyMatchMode === 'any' }}
-                            >
-                              <Text style={[st.matchModeText, synergyMatchMode === 'any' && st.matchModeTextOn]}>
-                                Any
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        )}
-                        <TouchableOpacity
-                          testID="preview-synergy-clear"
-                          onPress={() => {
-                            sfx('click');
-                            setSelectedSynergies([]);
-                          }}
-                          activeOpacity={0.8}
-                          accessibilityRole="button"
-                          accessibilityLabel="Clear synergy filters"
-                          style={st.synergyClearChip}
-                        >
-                          <Text style={st.synergyClearText}>✕ Clear</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
+                    <SynergyFilterBar
+                      testIdPrefix="preview"
+                      selectedSynergies={selectedSynergies}
+                      expandedTraitGroups={expandedTraitGroups}
+                      synergyMatchMode={synergyMatchMode}
+                      onToggleGroup={groupId => setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId))}
+                      onSelectGroupAll={groupId => setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId))}
+                      onToggleSubAttr={attr => setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr))}
+                      onChangeMatchMode={setSynergyMatchMode}
+                      onClear={() => setSelectedSynergies([])}
+                    />
                   </View>
                 )}
 
@@ -1572,96 +1410,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 {/* Single focused weapon Action Bar + canonical WeaponExplainer */}
                 {singleFocusedWeapon && (
                   <View style={st.focusedWeaponShell} testID="preview-charm-guide">
-                    <View style={st.weaponActionBar} testID="preview-weapon-action-bar">
-                      {focusedIsEquipped ? (
-                        <View style={st.actionBarRow}>
-                          <View style={st.actionStatusGroup}>
-                            <View style={st.actionEquippedPill}>
-                              <Text style={st.actionEquippedPillText}>Equipped ✓</Text>
-                            </View>
-                            {charms.length > 1 && (onApplyLoadout || onReorderCharm) && (
-                              <View style={st.nudgeRow}>
-                                <TouchableOpacity
-                                  testID={`preview-slot-left-${focusedSlotIdx}`}
-                                  disabled={focusedSlotIdx === 0}
-                                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                                  onPress={() => handleReorder(focusedSlotIdx, focusedSlotIdx - 1)}
-                                  style={[st.nudgeBtn, focusedSlotIdx === 0 && st.nudgeBtnDisabled]}
-                                  accessibilityLabel={`Move ${singleFocusedWeapon.name} left`}
-                                >
-                                  <Text style={st.nudgeText}>◀</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                  testID={`preview-slot-right-${focusedSlotIdx}`}
-                                  disabled={focusedSlotIdx >= charms.length - 1}
-                                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                                  onPress={() => handleReorder(focusedSlotIdx, focusedSlotIdx + 1)}
-                                  style={[st.nudgeBtn, focusedSlotIdx >= charms.length - 1 && st.nudgeBtnDisabled]}
-                                  accessibilityLabel={`Move ${singleFocusedWeapon.name} right`}
-                                >
-                                  <Text style={st.nudgeText}>▶</Text>
-                                </TouchableOpacity>
-                              </View>
-                            )}
-                          </View>
-                          <TouchableOpacity
-                            testID="preview-equip-btn"
-                            onPress={() => handleToggleEquipFocused(singleFocusedWeapon.id)}
-                            style={st.unequipBtn}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Unequip ${singleFocusedWeapon.name}`}
-                          >
-                            <Text style={st.unequipBtnText}>Unequip</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : !charmsFull ? (
-                        <View style={st.actionBarRow}>
-                          <Text style={st.actionStatusText} numberOfLines={1}>
-                            Not equipped · {charms.length}/{slots} equipped
-                          </Text>
-                          <TouchableOpacity
-                            testID="preview-equip-btn"
-                            onPress={() => handleToggleEquipFocused(singleFocusedWeapon.id)}
-                            style={st.equipBtn}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Equip ${singleFocusedWeapon.name}`}
-                          >
-                            <Icon name="lorc/crossed-swords" size={14} color={INK} noShadow />
-                            <Text style={st.equipBtnText}>Equip</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : (
-                        <View style={st.swapBarWrap}>
-                          <Text style={st.swapBarTitle} testID="preview-belt-full-note">
-                            Belt full ({charms.length}/{slots}) — tap a weapon to swap in {singleFocusedWeapon.name}:
-                          </Text>
-                          <View style={st.swapChipRow}>
-                            {charms.map((eqId, idx) => {
-                              const eqW = getArmoryWeapon(eqId, builds);
-                              if (!eqW) return null;
-                              return (
-                                <TouchableOpacity
-                                  key={eqId}
-                                  testID={`preview-swap-slot-${idx}`}
-                                  onPress={() => handleSwapIntoSlot(idx, singleFocusedWeapon.id)}
-                                  style={st.swapChip}
-                                  activeOpacity={0.85}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`Swap ${singleFocusedWeapon.name} in, replacing ${eqW.name}`}
-                                >
-                                  <WeaponAvatar weapon={eqW} size={18} />
-                                  <Text style={st.swapChipText} numberOfLines={1}>
-                                    {eqW.name}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      )}
-                    </View>
+                    <FocusedWeaponBar
+                      testIdPrefix="preview"
+                      weapon={singleFocusedWeapon}
+                      charms={charms}
+                      slots={slots}
+                      builds={builds}
+                      focusedSlotIdx={focusedSlotIdx}
+                      focusedIsEquipped={focusedIsEquipped}
+                      onToggleEquip={handleToggleEquipFocused}
+                      onSwapIntoSlot={handleSwapIntoSlot}
+                      onReorderSlot={charms.length > 1 && (onApplyLoadout || onReorderCharm) ? handleReorder : undefined}
+                      beltFullNoteTestId="preview-belt-full-note"
+                    />
                     <WeaponExplainer
                       key={singleFocusedWeapon.id}
                       weapon={singleFocusedWeapon}

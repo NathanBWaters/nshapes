@@ -27,7 +27,7 @@ interface CreatureStageProps {
     /** Optional live vertical squash (`<1` squashed, `>1` stretched) for direct contact-shadow coupling */
     squashY?: SharedValue<number>;
   };
-  /** [UI-06] Relative mass tier controlling grounding shadow footprint & boss atmospheric rim */
+  /** Relative mass tier controlling grounding shadow footprint & boss atmospheric rim */
   scaleTier?: CreatureScaleTier;
   /** Whole-rig transform (breath, posture, squash & stretch) */
   rigRootStyle: PartStyle;
@@ -67,7 +67,7 @@ const SHADOW_SCALE: Record<
 /**
  * The stage every animated creature stands on: optional portrait frame,
  * dual-layer Omnimattes grounding shadow (core contact + directional outer penumbra
- * coupled to vertical lift & squash, scaled by `scaleTier` `[UI-06]`), subtle boss
+ * coupled to vertical lift & squash, scaled by `scaleTier` ), subtle boss
  * atmospheric horizon halo, the moving rig root, overlays, and tap handling.
  */
 export const CreatureStage: React.FC<CreatureStageProps> = ({
@@ -154,7 +154,7 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
       accessibilityRole={interactive ? 'button' : 'image'}
       accessibilityLabel={accessibilityLabel}
     >
-      {/* [UI-06] Cool atmospheric separation halo behind massive bosses (Sakurai Ep. #063 & #172) */}
+      {/* Cool atmospheric separation halo behind massive bosses (Sakurai Ep. #063 & #172) */}
       {scaleTier === 'boss' && !frame && (
         <View
           pointerEvents="none"

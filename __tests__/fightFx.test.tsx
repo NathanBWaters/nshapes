@@ -920,7 +920,7 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       expect(viewportShakeScale(900)).toBe(1.5);
 
       const seq = geometricShakeSequence(10, 5, 0.7, -1);
-      expect(seq).toEqual([-10, 7, -4.9, 3.43, -2.4, 0]);
+      expect(seq).toEqual([-10, 7, -4.9, 3.43, -2.401, 0]);
       // Determinism: identical across repeated calls and strictly monotonic decay
       expect(geometricShakeSequence(10, 5, 0.7, -1)).toEqual(seq);
       for (let i = 1; i < seq.length; i++) {

@@ -41,13 +41,10 @@ import { COLORS } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/utils/motion';
 import { band } from '@/audio';
 import { evolutionConditionShort } from '../data/evolutions';
-import { EVOLUTION_CHASSIS } from '../engine/sources';
 import type { WeaponEvolutionDef } from '../types';
-import { ChiaroscuroFlash } from '../components/RunFx';
-import { DARK } from '../components/ui';
+import { DARK, INK } from '../ui/theme';
+import { ChiaroscuroFlash } from './ChiaroscuroFlash';
 import { fxMs } from './clock';
-
-const INK = COLORS.slateCharcoal;
 /** The cut rises to the right by this much */
 const SLANT_DEG = -9;
 /** Always skippable on tap after 220ms so the Set-completing tap cannot dismiss it accidentally */
@@ -300,16 +297,6 @@ const AwakeningCard: React.FC<{
               {evolution.oneShot ? '1-SHOT' : `${durationSec}s ACTIVE`}
             </Text>
           </View>
-          {EVOLUTION_CHASSIS.setFlatDamage > 0 && (
-            <View style={[st.chip, st.chipChassis]}>
-              <Text style={st.chipText} numberOfLines={1}>+{EVOLUTION_CHASSIS.setFlatDamage} BASE</Text>
-            </View>
-          )}
-          {EVOLUTION_CHASSIS.setAdditiveMult > 0 && (
-            <View style={[st.chip, st.chipChassis]}>
-              <Text style={st.chipText} numberOfLines={1}>+{EVOLUTION_CHASSIS.setAdditiveMult}× MULT</Text>
-            </View>
-          )}
         </View>
         <Text style={st.what}>{evolution.tagline}</Text>
         {hint && <Text style={st.hint}>{hint}</Text>}
@@ -470,7 +457,7 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({
     };
   }, [evolutions.length, reducedMotion, slash, open, reducedIn, contentOut, out, finishClose]);
 
-  // [AU-13] Sync weapon-anchored evolution motif to mount / queue advance
+  // Sync weapon-anchored evolution motif to mount / queue advance
   const currentEvoId = current?.evolution.id;
   useEffect(() => {
     if (!currentEvoId) return;
@@ -642,7 +629,7 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({
         </Animated.View>
         <Animated.View style={[st.slash, slashStyle]} />
       </View>
-      {/* [FX-17]: 112 ms chiaroscuro perimeter flash synced to 90 ms slash-riser peak */}
+      {/* 112 ms chiaroscuro perimeter flash synced to 90 ms slash-riser peak */}
       <ChiaroscuroFlash trigger={clampedIdx + 1} delayMs={90} stageW={size.w} testID="evolution-cutin-flash" />
       <Animated.View style={[st.prompt, promptStyle]} pointerEvents="none">
         <Text style={st.promptText}>
@@ -771,9 +758,6 @@ const st = StyleSheet.create({
   },
   chipActive: {
     backgroundColor: COLORS.actionYellow,
-  },
-  chipChassis: {
-    backgroundColor: COLORS.canvasWhite,
   },
   chipText: {
     flexShrink: 1,

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
+import { copyToClipboard } from '@/utils/clipboard';
+import { WEB_POINTER } from '@/utils/webStyle';
 import { trackFreePlayFight, type FunRating } from '@/analytics/fightEvent';
 import {
   dailySeedFor,
@@ -180,23 +181,6 @@ export const dealDeterministicFreePlayBoard = (
   return { ...ensured, rng };
 };
 
-const copyToClipboard = async (text: string): Promise<boolean> => {
-  try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-    const Clipboard = await import('expo-clipboard');
-    if (Clipboard?.setStringAsync) {
-      await Clipboard.setStringAsync(text);
-      return true;
-    }
-  } catch {
-    // Clipboard blocked or unavailable
-  }
-  return false;
-};
-
 const createEmptyFreePlayState = (characterName: string): GameState => {
   const activeAttributes: AttributeName[] = [...ATTRIBUTE_SCALING.difficultyPresets.easy];
   return createInitialGameState({
@@ -206,7 +190,7 @@ const createEmptyFreePlayState = (characterName: string): GameState => {
 };
 
 /**
- * Goal-driven Free Play mode (`[GP-24]`):
+ * Goal-driven Free Play mode:
  *  1. Zen Endless — 1-tap launch from DifficultySelection, persists Personal Best
  *     Streak, Fastest 10-Set Sprint & Total Sets Found with milestone chimes at
  *     10 / 25 / 50 Sets.
@@ -251,7 +235,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   const [hasActiveHint, setHasActiveHint] = useState(false);
   const [hintTrigger, setHintTrigger] = useState(0);
   const [clearHintTrigger, setClearHintTrigger] = useState(0);
-  const [lastMatchTime, setLastMatchTime] = useState<number>(() => Date.now());
   const [funRating, setFunRating] = useState<FunRating | null>(null);
   const [notification, setNotification] = useState<{
     message: string;
@@ -276,7 +259,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 
   useEffect(() => clearPendingTimers, [clearPendingTimers]);
 
-  // [AU-20]: Gentle lounge continuation of title theme in Free Play
+  // Gentle lounge continuation of title theme in Free Play
   useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') {
       band.playScreenMusic('freeplay');
@@ -307,7 +290,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     }
   }, [isPlayingBoard]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // [UI-23] Web keyboard shortcuts on the shared z-priority stack (any SettingsSheet/modal preempts them):
+  // Web keyboard shortcuts on the shared z-priority stack (any SettingsSheet/modal preempts them):
   // H toggles a hint, card-slot keys pick cards, Backspace clears the pick
   const [keyCardSlot, setKeyCardSlot] = useState<{ index: number; seq: number } | null>(null);
   const [clearSelectionTrigger, setClearSelectionTrigger] = useState(0);
@@ -359,7 +342,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       setHintTrigger(0);
       setClearHintTrigger(0);
       const now = Date.now();
-      setLastMatchTime(now);
       sprintStartRef.current = now;
       setFunRating(null);
       setNotification(null);
@@ -410,7 +392,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       setHintTrigger(0);
       setClearHintTrigger(0);
       const now = Date.now();
-      setLastMatchTime(now);
       sprintStartRef.current = now;
       setFunRating(null);
       setNotification({
@@ -629,7 +610,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   const handleValidMatch = useCallback(
     (cards: Card[], rewards: CardReward[], weaponEffects?: WeaponEffectResult) => {
       const now = Date.now();
-      setLastMatchTime(now);
       const isGraceMatch = rewards.length > 0 && rewards[0].effectType === 'grace';
 
       let totalPoints = 0;
@@ -788,7 +768,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             style={({ pressed }) => [
               styles.dailyCard,
               pressed && styles.pressed,
-              Platform.OS === 'web' && { cursor: 'pointer' as never },
+              WEB_POINTER,
             ]}
           >
             <View style={styles.dailyIconBox}>
@@ -1035,7 +1015,6 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           triggerHint={hintTrigger > 0 ? hintTrigger : undefined}
           triggerClearHint={clearHintTrigger > 0 ? clearHintTrigger : undefined}
           isPaused={!appActive}
-          lastMatchTime={lastMatchTime}
           autoPlayer={autoPlayer}
           connections={state.connections}
           triggerCardSlot={keyCardSlot}

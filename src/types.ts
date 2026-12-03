@@ -18,9 +18,7 @@ export type AdventureDifficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'adventure' | 'free_play';
 export type FreePlayDifficulty = 'easy' | 'medium' | 'hard' | 'omega';
 
-// =============================================================================
 // CONNECTOR WEAPON SYSTEM
-// =============================================================================
 
 /**
  * Connection between two board positions.

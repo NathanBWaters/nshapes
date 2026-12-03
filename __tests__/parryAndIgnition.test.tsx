@@ -494,8 +494,8 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     const boosted = computePrimedEquation(runWithHoloAndEvo);
     expect(boosted.items).toContainEqual(expect.objectContaining({ label: 'Holo card', value: '+4', kind: 'base' }));
     expect(boosted.items).toContainEqual(expect.objectContaining({ label: 'Holo', value: '×1.2', kind: 'mult' }));
-    expect(EVOLUTION_CHASSIS.setFlatDamage).toBe(0);
-    expect(EVOLUTION_CHASSIS.setAdditiveMult).toBe(0);
+    expect('setFlatDamage' in EVOLUTION_CHASSIS).toBe(false);
+    expect('setAdditiveMult' in EVOLUTION_CHASSIS).toBe(false);
     expect(boosted.items.some(i => i.label === evoDef.name)).toBe(false);
     expect(boosted.items.some(i => i.value === '+0')).toBe(false);
 

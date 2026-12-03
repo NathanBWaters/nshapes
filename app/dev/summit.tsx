@@ -5,6 +5,7 @@ import type { CharacterName } from '@/types';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import SpireMode from '@/spire/components/SpireMode';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import { SPIRE_WEAPON_POOL } from '@/spire/data/encounters';
 import { generateActMap } from '@/spire/engine/mapGen';
 import { createSpireRun, MAX_SUMMIT_WEAPONS, selectSpireNode, startSpireEncounter } from '@/spire/engine/runState';
@@ -60,7 +61,11 @@ export default function DevSummit() {
     };
   }, [setSpotlightAuto, dismissSpotlight, devGuidesOn]);
 
-  const fighter = (FIGHTERS.find(f => f.name === params.fighter)?.name ?? 'Orange Tabby') as CharacterName;
+  const rawFighter = params.fighter ? normalizeFighterName(params.fighter.trim()) : undefined;
+  const fighter = (
+    (rawFighter && FIGHTERS.find(f => f.name.toLowerCase() === rawFighter.toLowerCase())?.name) ??
+    'Orange Tabby'
+  ) as CharacterName;
   const ascension = Number.isFinite(Number(params.ascension)) ? Math.max(0, Number(params.ascension)) : 0;
   const seed = Number.isFinite(Number(params.seed)) ? Number(params.seed) : 4242;
   const actNum = Number.isFinite(Number(params.act)) ? Math.max(1, Math.min(3, Math.round(Number(params.act)))) : 1;

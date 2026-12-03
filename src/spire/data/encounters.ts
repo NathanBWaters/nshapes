@@ -15,7 +15,6 @@ import type { BiomeId, LevelHazards, ParryRequirement, ParrySpec } from '@/adven
 import { getBiome } from '@/adventure/data/biomes';
 import { getLevel } from '@/adventure/data/levels';
 import { PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
-import { WEAPON_ROLES, weaponRole } from '@/adventure/data/weaponRoles';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import type { Rng } from '@/adventure/engine/rng';
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
@@ -358,7 +357,7 @@ export const generateSpireEncounter = (o: {
         : curve.skirmishTimer + (act === 1 ? row * 3 : 0);
   const timer = Math.max(60, Math.round(timerBase * asc.timerScale));
 
-  // Smooth Summit Parry Onboarding (`[GP-25]`):
+  // Smooth Summit Parry Onboarding:
   // - Act 1 Skirmishes rows 0..2: pure timing `{ kind: 'any' }` (unless Ascension 5+)
   // - Act 1 Skirmishes rows 3..5: simple single-trait `{ kind: 'color' | 'shape' }` counters (unless Ascension 5+)
   // - Act 1 Elites, Act 1 Boss, and Act 2+: full canonical trait-count/number/Rainbow counters
@@ -430,10 +429,4 @@ export const generateSpireEncounter = (o: {
     difficulty,
     parry,
   };
-};
-
-/** Helper to check if a weapon belongs to a given role shelf (useful for Summit draft diversity). */
-export const spireRoleLabel = (weaponId: string): string => {
-  const role = weaponRole(weaponId);
-  return WEAPON_ROLES.find(r => r.id === role)?.label ?? 'Damage';
 };

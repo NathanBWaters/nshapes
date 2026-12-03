@@ -33,7 +33,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { band, sfx } from '@/audio';
 import { FighterAvatar } from '@/components/fighters';
-import { MotionModal, useModalMotion } from '@/components/ScreenTransition';
+import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
@@ -190,9 +191,7 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   );
 };
 
-// ---------------------------------------------------------------------------
 // Phase 1: Choose ANY Caged Friend to Free
-// ---------------------------------------------------------------------------
 
 /** Tactile storybook press button matching `BTN_PRESS` tokens. */
 const TactileGoldButton: React.FC<{
@@ -348,7 +347,7 @@ const RescuePicker: React.FC<{
 }> = ({ keyDef, caged, selected, reduced, onSelect, onConfirm, onLater }) => {
   const chosen = caged.find(f => f.name === selected) ?? caged[0];
 
-  // [UI-23]: Web keyboard controls for Friend Rescue picker (Arrow cycle, Enter/Space confirm, Esc defer)
+  // Web keyboard controls for Friend Rescue picker (Arrow cycle, Enter/Space confirm, Esc defer)
   useKeyboardNav({
     enabled: caged.length > 0,
     priority: KEY_PRIORITY.OVERLAY,
@@ -444,7 +443,7 @@ const RescueCelebration: React.FC<{
   const [freed, setFreed] = useState(reduced);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  // [UI-23]: Web keyboard controls on celebration screen (Enter/Space play as rescued friend, Esc keep current)
+  // Web keyboard controls on celebration screen (Enter/Space play as rescued friend, Esc keep current)
   useKeyboardNav({
     enabled: true,
     priority: KEY_PRIORITY.OVERLAY,

@@ -5,8 +5,7 @@
  * Effect: Laser effects reduced by 20%
  * Defeat Condition: Get an all-different match
  */
-import type { Card, Shape, Color, Number as CardNumber, Shading } from '@/types';
-import type { RoundStats, EnemyStatModifiers } from '@/types/enemy';
+import type { Shape, Color } from '@/types';
 import { createShadowBat } from '@/utils/enemies/tier1/shadowBat';
 import {
   createRoundStats,

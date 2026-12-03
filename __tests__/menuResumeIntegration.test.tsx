@@ -17,8 +17,14 @@
 import React from 'react';
 import { act, render, fireEvent, cleanup } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { TutorialProvider } from '@/context/TutorialContext';
-import { KeywordProvider } from '@/context/KeywordContext';
+import Game from '@/components/Game';
+import { createNewSave } from '@/adventure/progress';
+import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
+import { MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
+import { createSpireRun, selectSpireNode, startSpireEncounter } from '@/spire/engine/runState';
+import { reachableNodeIds } from '@/spire/engine/mapGen';
+import { loadSpireRun, resetSpireStorage, writeSpireRun } from '@/spire/save';
+import type { SpireRun } from '@/spire/types';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
@@ -84,14 +90,6 @@ jest.mock('@/components/weapons', () => {
       ReactActual.createElement(View, { testID, accessibilityLabel: `weapon-avatar-${weapon?.name ?? 'weapon'}` }),
   };
 });
-import Game from '@/components/Game';
-import { createNewSave } from '@/adventure/progress';
-import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
-import { MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
-import { createSpireRun, selectSpireNode, startSpireEncounter } from '@/spire/engine/runState';
-import { reachableNodeIds } from '@/spire/engine/mapGen';
-import { loadSpireRun, resetSpireStorage, writeSpireRun } from '@/spire/save';
-import type { SpireRun } from '@/spire/types';
 
 const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 375, height: 667 },
@@ -101,11 +99,7 @@ const SAFE_METRICS = {
 const renderApp = async () => {
   const screen = render(
     <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-      <KeywordProvider>
-        <TutorialProvider>
-          <Game />
-        </TutorialProvider>
-      </KeywordProvider>
+      <Game />
     </SafeAreaProvider>
   );
   await act(async () => {

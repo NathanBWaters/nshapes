@@ -122,7 +122,7 @@ const BeltItem: React.FC<BeltItemProps> = ({
   const motionOn = effects && !reduced && !sysReduced;
   const liveLoopsOn = active && appActive && motionOn;
 
-  // [UI-16] Badge text follows Settings → Text Size (1.0× / 1.15×) above the 11px floor
+  // Badge text follows Settings → Text Size (1.0× / 1.15×) above the 11px floor
   const badgeFont = { fontSize: scaleText(11, textScale), lineHeight: scaleText(13, textScale) };
   const pillFont = { fontSize: scaleText(10, textScale), lineHeight: scaleText(12, textScale) };
 
@@ -348,7 +348,7 @@ const BeltItem: React.FC<BeltItemProps> = ({
     }
   }
 
-  // [UI-17] Guarantee >=44x44px touch target via hitSlop; [UI-15] keep bottom: 0 on portrait so it never bleeds into row-0 cards.
+  // Guarantee >=44x44px touch target via hitSlop; keep bottom: 0 on portrait so it never bleeds into row-0 cards.
   const dx = Math.max(0, Math.ceil((44 - boxSize) / 2));
   const needY = Math.max(0, 44 - boxSize);
   const slotHitSlop = noBottomBleed
@@ -556,9 +556,9 @@ export interface GearBeltProps {
   width: number;
   /** Optional horizontal pixels reserved on the same row for docked HUD pills */
   reservedRightPx?: number;
-  /** [UI-15] Require long-press during active Parry wind-up or card selection on mobile portrait */
+  /** Require long-press during active Parry wind-up or card selection on mobile portrait */
   guardPress?: boolean;
-  /** [UI-15]/[UI-17] Keep hitSlop.bottom = 0 on portrait so touch target never encroaches row-0 cards */
+  /** Keep hitSlop.bottom = 0 on portrait so touch target never encroaches row-0 cards */
   noBottomBleed?: boolean;
   onInspect: (w: Weapon) => void;
 }

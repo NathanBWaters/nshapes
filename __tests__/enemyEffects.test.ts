@@ -3,7 +3,6 @@
  * Tests each effect in isolation with deterministic random mocking.
  */
 import type { Card } from '@/types';
-import type { EnemyTickResult, EnemyMatchResult, EnemyStatModifiers, EnemyUIModifiers } from '@/types/enemy';
 import {
   DudCardEffect,
   InactivityEffect,

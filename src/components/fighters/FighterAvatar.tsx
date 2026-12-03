@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -13,7 +13,6 @@ import Animated, {
 import { CreatureDamageOverlay } from '@/components/creatures/CreatureDamageOverlay';
 import { CreatureStage } from '@/components/creatures/CreatureStage';
 import { RigVisualProvider } from '@/components/creatures/RigLayers';
-import type { BlinkStage } from '@/components/creatures/types';
 import {
   CreatureMotionConfig,
   useCreatureMotion,
@@ -48,10 +47,8 @@ import {
   FIGHTER_MOOD_MOTION,
   FIGHTER_REACTION_HOLD_MS,
   FighterAmbientMood,
-  FighterExpression,
   FighterReactionEvent,
   getFighterHealthState,
-  resolveFighterExpression,
 } from '@/utils/fighterAnimations';
 import { RIG_REACTION_HOLD_MS } from '@/rig/emotions';
 import {
@@ -72,29 +69,19 @@ import type {
 import { FallbackFighterRig } from './creatures/FallbackFighterRig';
 import { FighterEffectsOverlay, FighterOverlayReactionType } from './FighterEffectsOverlay';
 import {
-  FIGHTER_CLIP_DURATION_MS,
-  FighterSpriteRig,
-  getFighterSvgFaceCrop,
-  getSpriteMoodTempo,
-  hasFighterSpriteAtlas,
-} from './FighterSpriteRig';
-import {
-  getFighterCreature,
   getFighterMassClass,
   getFighterPersonality,
   getFighterPivots,
-  getFighterSpeciesChoreography,
-  getFighterSpeciesFidget,
 } from './fighterRegistry';
 
 export type FighterAvatarReactionType = RigReactionType;
 
 export interface FighterAvatarReactionEvent extends Omit<FighterReactionEvent, 'type'> {
   type: FighterAvatarReactionType;
-  /** Optional damage tier (`0..3`) for heavier `pain` hitstop (`[FX-07]`) */
+  /** Optional damage tier (`0..3`) for heavier `pain` hitstop */
   tier?: HitTier;
   hitTier?: HitTier;
-  /** Optional dynamic cheer release delay (ms) synced to Set flight time (`[FX-23]`) */
+  /** Optional dynamic cheer release delay (ms) synced to Set flight time */
   releaseMs?: number;
   /** Optional explicit gameplay emotion override for this reaction beat */
   emotion?: RigEmotionId;
@@ -153,7 +140,7 @@ export interface FighterAvatarProps {
   emote?: EmoteDef | null;
   /** Incrementing nonce to re-trigger a non-looping emote */
   emotePlayId?: number;
-  /** Optional dynamic release delay (ms) syncing `'joy'`/`'ecstatic'` celebration hops (`[FX-23]`) */
+  /** Optional dynamic release delay (ms) syncing `'joy'`/`'ecstatic'` celebration hops */
   cheerReleaseMs?: number;
   /** Whether continuous idle/reaction animations run (default true) */
   animate?: boolean;
@@ -176,24 +163,15 @@ export interface FighterAvatarProps {
   framed?: boolean;
   /** Framing mode: `'full'` renders the whole hero; `'face'` zooms tightly onto the hero's face for portrait badges. */
   closeup?: 'full' | 'face';
-  /** [UI-07] Render the rig in solid-black `#121212` Silhouette Audit mode */
+  /** Render the rig in solid-black `#121212` Silhouette Audit mode */
   silhouette?: boolean;
   /** Optional testID */
   testID?: string;
 }
 
-const BLINKABLE_EXPRESSIONS: ReadonlySet<FighterExpression> = new Set([
-  'normal',
-  'determined',
-  'eager',
-  'aha',
-  'bruised_grit',
-  'blink',
-]);
-
 /**
  * Builds a 1-frame snap to `center`, decaying 1-frame micro-vibration across `holdMs`
- * (`[FX-02]`/`[FX-05]`/`[FX-07]`), and clean critically-damped recovery to `rest`.
+ *, and clean critically-damped recovery to `rest`.
  */
 function buildHitstopVibration(
   center: number,
@@ -222,14 +200,6 @@ function buildHitstopVibration(
   return withSequence(withTiming(center, snap), ...vibSteps, withSpring(rest, spring));
 }
 
-/**
- * Species throw wind-up duration (ms) aligned 1:1 with `fighterRegistry.tsx`:
- * Heavyweight Panda (legacy Badger) uses a 3-frame (`48ms`) rear uppercut cock-back; all other heroes use `THROW.windMs` (`32ms`).
- */
-export function getFighterThrowWindMs(characterName?: string | null): number {
-  return characterName === 'Panda' || characterName === 'Badger' ? HIT.snapMs * 3 : THROW.windMs;
-}
-
 /** How fighters move: bouncy, affectionate, Disney-style anticipation and Sakurai-crisp combat acting. */
 export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAvatarReactionType> = {
   moodMotion: FIGHTER_MOOD_MOTION,
@@ -239,55 +209,17 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
     throw: THROW.expressionHoldMs,
   },
   resolveReactionHoldMs: (type, context) => {
-    if (!context.atlasBakedIdle) {
-      const base =
-        type === 'throw'
-          ? THROW.expressionHoldMs
-          : (RIG_REACTION_HOLD_MS[type] ?? 850);
-      const mult = MASS_CLASS[context.massClass ?? 'standard'].timeMult;
-      return mult === 1 ? base : Math.round(base * mult);
-    }
-    // Option B 8×8 sprite-atlas heroes: align reaction holds 1:1 with clip completion
-    // (never inflate Panda's cheer hold by heavy `massTimeMult`!)
-    switch (type) {
-      case 'throw':
-        return getFighterThrowWindMs(context.name) + FIGHTER_CLIP_DURATION_MS.attack;
-      case 'joy': {
-        const releaseMs = Math.max(CHEER.windMs, context.cheerReleaseMs ?? CHEER.releaseMs);
-        return releaseMs + FIGHTER_CLIP_DURATION_MS.cheer;
-      }
-      case 'dizzy_joy':
-        return CREATURE_FX.pokeStepMs + CREATURE_FX.spinMs;
-      case 'ecstatic':
-      case 'pet':
-      case 'powerup':
-      case 'heal':
-      case 'entrance':
-      case 'parry':
-      case 'perfect_parry':
-      case 'confident':
-      case 'cool':
-      case 'silly':
-        return FIGHTER_CLIP_DURATION_MS.cheer;
-      case 'pain':
-      case 'mistake':
-        return (
-          hitstopHoldMs(context.hitTier ?? 0, context.moveKind, context.chain) +
-          FIGHTER_CLIP_DURATION_MS.hurtRecovery
-        );
-      case 'relief':
-      case 'block':
-        return 380;
-      case 'hint':
-        return 480;
-      default:
-        return FIGHTER_CLIP_DURATION_MS.cheer;
-    }
+    const base =
+      type === 'throw'
+        ? THROW.expressionHoldMs
+        : (RIG_REACTION_HOLD_MS[type] ?? 850);
+    const mult = MASS_CLASS[context.massClass ?? 'standard'].timeMult;
+    return mult === 1 ? base : Math.round(base * mult);
   },
   tapReaction: 'pet',
   tapStreakReaction: 'dizzy_joy',
 
-  // "Eyes lead, head follows" via the posture springs, with subtle combat gaze bias facing right (`[FX-09]`)
+  // "Eyes lead, head follows" via the posture springs, with subtle combat gaze bias facing right
   resolveGaze: ({ mood, healthState, activeReaction, idleGaze }) => {
     if (healthState === 'knocked_out' || mood === 'sleepy') {
       return { x: 0, y: 0 };
@@ -437,7 +369,7 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
 
     switch (type) {
       case 'throw': {
-        // [FX-09] & [FX-02]: Dedicated asymmetric Set-launch lunge with light launch recoil:
+        // Dedicated asymmetric Set-launch lunge with light launch recoil:
         // 1) 2f snap coil back (0-32ms) -> 2) 2f centerline-crossing lunge (32-64ms)
         // -> 3) 2f light launch recoil inside 96ms lingering follow-through -> 4) smooth spring recovery.
         const wind = { duration: THROW.windMs, easing: EASE.enter };
@@ -513,7 +445,7 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
         const toLanding = Math.max(0, CHEER.riseMs + CHEER.fallMs - stretchMs - apexMs);
         const followDelay = (now ? CHEER.ecstaticWindMs : releaseMs) + CHEER.followLagMs;
 
-        // [FX-02] Crisp 2-frame light attacker kickback synced to Set launch
+        // Crisp 2-frame light attacker kickback synced to Set launch
         if (!now) {
           ch.bodyTx.value = withSequence(
             withTiming(-recoilPx * HIT.attackerRecoilRatio, { duration: HIT.snapMs, easing: EASE.enter }),
@@ -604,7 +536,7 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
       }
 
       case 'pain': {
-        // [FX-07] Sakurai HIT grammar mirrored left (away from right-hand foe):
+        // Sakurai HIT grammar mirrored left (away from right-hand foe):
         // 1-frame snap into clear damage pose + hitstop hold with decaying micro-vibration
         // + grounded feet (`bodyTy = 0`) + 1f lagged head whiplash + single directional recovery!
         const tier: HitTier = context.hitTier ?? 0;
@@ -888,9 +820,6 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
     [usesSkeletalRig, activeLoadout]
   );
 
-  const usesSpriteAtlas = !usesSkeletalRig && hasFighterSpriteAtlas(characterName);
-  const throwWindMs = getFighterThrowWindMs(characterName);
-  const spriteTempo = getSpriteMoodTempo(mood);
   const shouldAnimate = animate && !lightweight && !reducedMotion && appActive;
   const shouldLightweightBreathe =
     animate &&
@@ -898,26 +827,11 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
     !reducedMotion &&
     appActive &&
     !quiet &&
-    !usesSpriteAtlas &&
     !usesSkeletalRig;
 
   const personality = useMemo(() => getFighterPersonality(characterName), [characterName]);
   const pivots = getFighterPivots(characterName);
   const massClass = getFighterMassClass(characterName);
-  const speciesChoreography = useMemo(() => {
-    const raw = getFighterSpeciesChoreography(characterName);
-    if (!raw) return undefined;
-    return (
-      type: FighterAvatarReactionType,
-      channels: Parameters<typeof raw>[1],
-      s: number,
-      ctx: Parameters<typeof raw>[3]
-    ) => {
-      const mapped = toOverlayReactionType(type);
-      return mapped ? raw(mapped, channels, s, ctx) : false;
-    };
-  }, [characterName]);
-  const speciesFidget = getFighterSpeciesFidget(characterName);
   const healthState = useMemo(
     () => getFighterHealthState(health, maxHealth),
     [health, maxHealth]
@@ -933,10 +847,6 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
     personality,
     pivots,
     massClass,
-    speciesChoreography,
-    speciesFidget,
-    atlasBakedIdle: usesSpriteAtlas,
-    spriteTempo,
     reaction,
     cheerReleaseMs: effectiveCheerReleaseMs,
     // SkeletalRigRenderer runs its own single UI-thread frame loop & bone motion;
@@ -1018,43 +928,6 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   });
 
   const overlayReaction = toOverlayReactionType(motion.activeReaction);
-
-  const expression = useMemo(() => {
-    if (motion.activeReaction === 'throw' && healthState !== 'knocked_out') {
-      return 'eager';
-    }
-    return resolveFighterExpression({
-      healthState,
-      mood,
-      activeReaction: overlayReaction === 'throw' ? null : overlayReaction,
-      isBlinking: motion.blinkStage === 2,
-    });
-  }, [healthState, mood, motion.activeReaction, overlayReaction, motion.blinkStage]);
-
-  // Preserve full 3-step organic upper-eyelid sweep (`0` open -> `1` half-lid -> `2` full shut)
-  // while NEVER letting idle blinks make a fighter look drowsy mid-throw or mid-combat reaction!
-  const effectiveBlinkStage: BlinkStage =
-    expression === 'blink'
-      ? 2
-      : !motion.activeReaction && BLINKABLE_EXPRESSIONS.has(expression)
-        ? motion.blinkStage
-        : 0;
-
-  const rigProps = {
-    size,
-    expression,
-    healthState,
-    blinkStage: effectiveBlinkStage,
-    lidClose: motion.lidClose,
-    gazeOffset: motion.gaze,
-    headStyle: motion.headStyle,
-    leftEarStyle: motion.leftEarStyle,
-    rightEarStyle: motion.rightEarStyle,
-    tailStyle: motion.tailStyle,
-    pawStyle: motion.pawStyle,
-    silhouette,
-  };
-  const Rig = getFighterCreature(characterName)?.Rig;
 
   const isCriticalFrame = healthState === 'critical' || healthState === 'knocked_out';
   const isStreakFrame = streak >= 3 || mood === 'streak' || mood === 'victory';
@@ -1239,8 +1112,6 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   }));
 
   const frameRadius = Math.max(10, Math.round(size * 0.24));
-  const svgFaceCrop =
-    !usesSpriteAtlas && closeup === 'face' ? getFighterSvgFaceCrop(characterName) : null;
 
   return (
     <CreatureStage
@@ -1300,54 +1171,13 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
               showShadow={false}
               testID="fighter-skeletal-rig"
             />
-          ) : usesSpriteAtlas ? (
-            <FighterSpriteRig
-              characterName={characterName}
-              size={size}
-              mood={mood}
-              healthState={healthState}
-              activeReaction={overlayReaction}
-              reactionKey={motion.reactionKey}
-              cheerReleaseMs={effectiveCheerReleaseMs}
-              throwWindMs={throwWindMs}
-              painHitstopMs={motion.reactionHitstopMs}
-              spriteClockMs={motion.spriteClockMs}
-              spriteIdleSec={motion.spriteIdleSec}
-              blinkStage={effectiveBlinkStage}
-              animate={animate}
-              lightweight={lightweight}
-              quiet={quiet}
-              silhouette={silhouette}
-              closeup={closeup}
-            />
-          ) : svgFaceCrop ? (
-            <View
-              testID="fighter-svg-face-crop"
-              style={{ width: size, height: size, overflow: 'hidden' }}
-            >
-              <View
-                style={{
-                  width: size,
-                  height: size,
-                  transform: [
-                    { scale: svgFaceCrop.scale },
-                    { translateX: (0.5 - svgFaceCrop.cx) * size },
-                    { translateY: (0.5 - svgFaceCrop.cy) * size },
-                  ],
-                }}
-              >
-                {Rig ? <Rig {...rigProps} /> : <FallbackFighterRig {...rigProps} icon={characterIcon} />}
-              </View>
-            </View>
-          ) : Rig ? (
-            <Rig {...rigProps} />
           ) : (
-            <FallbackFighterRig {...rigProps} icon={characterIcon} />
+            <FallbackFighterRig size={size} headStyle={motion.headStyle} icon={characterIcon} />
           )}
           {!silhouette && (
             <CreatureDamageOverlay
               healthState={healthState}
-              headStyle={usesSkeletalRig || usesSpriteAtlas ? undefined : motion.headStyle}
+              headStyle={usesSkeletalRig ? undefined : motion.headStyle}
               animate={shouldAnimate}
             />
           )}

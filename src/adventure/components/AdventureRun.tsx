@@ -10,7 +10,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
-import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
@@ -19,7 +19,6 @@ import { MotionModal } from '@/components/MotionModal';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -38,7 +37,7 @@ import {
   triggerParryHaptic,
 } from '@/utils/haptics';
 import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorblind } from '@/utils/cardColors';
-import { ACCESSIBLE, EASE, MS, OVERLAP, SPRING, STAYS } from '@/utils/motion';
+import { EASE, MS, OVERLAP, SPRING } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { Card, CardReward, CharacterName, Weapon } from '@/types';
@@ -47,20 +46,18 @@ import { band, music, sfx } from '@/audio';
 import { moodOf, playSounds, soundsFor } from '@/audio/fightAudio';
 import type {
   AdventureSave,
-  CoopCombatGiftKind,
   CoopCombatSession,
   FeatureFlag,
   LevelDef,
   ParryRequirement,
-  PassiveId,
   RunEventType,
   RunReliefOptions,
   RunState,
-  SynergyAttrId,
-  SynergyCounters,
 } from '../types';
 import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, passiveTuningOf, runReducer, type RunAction, type RunOverrides } from '../engine/run';
-import { BASE_PATIENCE_MS, MIN_PATIENCE_MS } from '../engine/passives';
+import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
+import { PassiveChip, comboWindowMs, hitSlopFor, NOOP } from './PassiveChips';
+import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
 import { boardHasCounterSet } from '../engine/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
@@ -73,10 +70,8 @@ import { FIGHTERS } from '../data/fighters';
 import { MAIN_LEVELS } from '../data/levels';
 import { STORY_RAIDER_TAUNTS } from '../data/story';
 import { formatBattleTitle, formatVsFoe } from '../battleLabels';
-import { comboWindowFor, getPassive, DEFAULT_COMBO_WINDOW_MS } from '../data/passives';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getWeaponEvolution } from '../data/evolutions';
-import { SURGE_RULES } from '../data/rules';
 import { weaponLevelSuffix } from '../data/armory';
 import { consecutiveLossesFor } from '../data/relief';
 import { COACH_KEYS, type ResultApplication } from '../progress';
@@ -128,38 +123,21 @@ import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
 const TICK_MS = 250;
-const COOP_GIFT_CHARGE_MAX = 3;
-const shortCoopName = (raw?: string): string => {
-  const trimmed = (raw ?? '').trim();
-  if (!trimmed) return 'Ally';
-  if (trimmed.length <= 8) return trimmed;
-  const parts = trimmed.split(/\s+/);
-  const last = parts[parts.length - 1];
-  return last && last.length <= 9 ? last : trimmed.slice(0, 8);
-};
-const COOP_EMOTE_LABELS: Readonly<Record<string, string>> = {
-  cheer: 'cheers you on!',
-  nice: 'says NICE SET!',
-  parry: 'calls PARRY READY!',
-  help: 'needs backup!',
-  gift: 'sent a gift!',
-  ready: 'is ready!',
-};
-/** [FX-21] Picked Set cards refill right after thrown flight clears slots */
+/** Picked Set cards refill right after thrown flight clears slots */
 const REPLACE_DELAY_MS = 220;
-/** [FX-21] Collateral weapon-destroyed cards refill inside the <= 450 ms board-settle budget */
+/** Collateral weapon-destroyed cards refill inside the <= 450 ms board-settle budget */
 const REPLACE_COLLATERAL_DELAY_MS = 280;
-/** [FX-21] Invalid-pick refill delay right after CardMotion's 300 ms miss-leave fade */
+/** Invalid-pick refill delay right after CardMotion's 300 ms miss-leave fade */
 const REPLACE_INVALID_DELAY_MS = 340;
 
 /** How long the foe's taunt is up as a fight (or a wave) opens, before your fighter speaks */
 const FOE_TAUNT_MS = 2400;
-/** [OB-15] Capped taunt length on mechanic-intro levels so opening coaching shows quickly */
+/** Capped taunt length on mechanic-intro levels so opening coaching shows quickly */
 const INTRO_TAUNT_MS = 900;
-/** [OB-16] Non-blocking banner hold before auto-advancing between waves */
+/** Non-blocking banner hold before auto-advancing between waves */
 const AUTO_WAVE_MS = 650;
 
-/** Defeat metadata recorded once by AdventureMode when DefeatOverlay mounts ([OB-13]). */
+/** Defeat metadata recorded once by AdventureMode when DefeatOverlay mounts. */
 export interface RecordedDefeat {
   result: ResultApplication;
   bestDpm: number | null;
@@ -195,18 +173,8 @@ const STAGE = {
   speechPx: 38,
 } as const;
 
-/** [UI-17]/[UI-15] Compute >=44x44px touch target hitSlop; portrait lower-rail uses bottom: 0 to protect row-0 cards. */
-const hitSlopFor = (w: number, h: number, noBottomBleed = false) => {
-  const dx = Math.max(0, Math.ceil((44 - w) / 2));
-  const needY = Math.max(0, 44 - h);
-  if (noBottomBleed) return { top: needY, bottom: 0, left: dx, right: dx };
-  const dy = Math.ceil(needY / 2);
-  return { top: dy, bottom: dy, left: dx, right: dx };
-};
-
-/** 1-time session flag for the unobtrusive hold-to-inspect mid-Set tooltip ([UI-15]). */
+/** Compute >=44x44px touch target hitSlop, then 1-time session flag for hold-to-inspect tip. */
 let hudInspectTipShown = false;
-const NOOP = () => {};
 
 export const resetHudInspectTipForTest = () => {
   hudInspectTipShown = false;
@@ -247,27 +215,27 @@ interface Props {
   onToggleEffects?: () => void;
   /** Optional engine overrides (persistent HP, uncapped loadout, custom weapon builds) */
   runOverrides?: RunOverrides;
-  /** Optional relief / Tailwind / Cauldron Wager run options ([GP-10] / [GP-16]) */
+  /** Optional relief / Tailwind / Cauldron Wager run options */
   relief?: RunReliefOptions;
   /** Optional explicit feature set (defaults to campaign progression for `level`) */
   featuresOverride?: Set<FeatureFlag>;
   /** Optional mode-agnostic HUD & pause chrome overrides */
   chrome?: FightChromeOptions;
-  /** [OB-13] Record a defeat once and display DefeatOverlay in-place over the paused board */
+  /** Record a defeat once and display DefeatOverlay in-place over the paused board */
   onDefeatRecorded?: (run: RunState, tape: FightTape) => RecordedDefeat;
-  /** [OB-13] Open full LevelResults breakdown from DefeatOverlay without re-recording telemetry */
+  /** Open full LevelResults breakdown from DefeatOverlay without re-recording telemetry */
   onShowDefeatBreakdown?: (run: RunState, recorded: RecordedDefeat) => void;
-  /** [OB-13] Commit staged defeat telemetry and return fresh save/relief for `<250ms` in-place retry */
+  /** Commit staged defeat telemetry and return fresh save/relief for `<250ms` in-place retry */
   onDefeatRetryStart?: () => { save: AdventureSave; relief: RunReliefOptions };
-  /** [OB-13] Jump from DefeatOverlay directly into Camp (optionally to Skill Tree, Workshop, Armory, or Bounties) */
+  /** Jump from DefeatOverlay directly into Camp (optionally to Skill Tree, Workshop, Armory, or Bounties) */
   onDefeatCamp?: (tab?: 'fighters' | 'workshop' | 'armory' | 'bounties') => void;
-  /** [OB-13] Return to the World Map from DefeatOverlay */
+  /** Return to the World Map from DefeatOverlay */
   onDefeatMap?: () => void;
-  /** [OB-13] Toggle Friendly Tailwind directly from DefeatOverlay */
+  /** Toggle Friendly Tailwind directly from DefeatOverlay */
   onToggleTailwind?: (active: boolean) => void;
   /** True when mounted as a quick retry (skips opening FIGHT! banner & foe taunt) */
   initialIsRetry?: boolean;
-  /** [TP-12] Optional label & direct return handler when 1-4D Training Lab was launched from Camp or LevelPreview */
+  /** Optional label & direct return handler when 1-4D Training Lab was launched from Camp or LevelPreview */
   sandboxReturnLabel?: string;
   onSandboxReturn?: () => void;
   /** Optional decoupled 2P Co-Op session (Starfall Summit Duo; zero WebSocket dependency) */
@@ -343,8 +311,6 @@ const AdventureRun: React.FC<Props> = ({
 }) => {
   recordComponentRender('AdventureRun');
   const isCoop = Boolean(coopSession || runOverrides?.isCoop);
-  const coopSessionRef = useRef(coopSession);
-  coopSessionRef.current = coopSession;
   const insets = useSafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -363,12 +329,12 @@ const AdventureRun: React.FC<Props> = ({
   const finishedFiredRef = useRef(false);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finaleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // [FX-23] Unified Beat.onLand sync bus state for MultiplierIgnition & KillCamOverlay
+  // Unified Beat.onLand sync bus state for MultiplierIgnition & KillCamOverlay
   const [leadLandSeq, setLeadLandSeq] = useState(0);
   const [leadImpactMs, setLeadImpactMs] = useState<number>(FX_TIMING.flightMs);
   const [lethalLanded, setLethalLanded] = useState(false);
   const pendingDamageRef = useRef(0);
-  // [OB-11] Dynamic 1-4D Back Field resolves only traits & features unlocked in save
+  // Dynamic 1-4D Back Field resolves only traits & features unlocked in save
   const effectiveLevel = useMemo(() => resolvePracticeLevel(level, startSave), [level, startSave]);
   const effectiveOverrides = useMemo<RunOverrides | undefined>(() => {
     if (!runOverrides && !isCoop) return undefined;
@@ -387,9 +353,7 @@ const AdventureRun: React.FC<Props> = ({
   const runRef = useRef(run);
   runRef.current = run;
   const recorder = useRef(new FightRecorder(seed));
-  const pendingCoopParryRef = useRef<{ perfect: boolean; staggerMs: number } | null>(null);
-  const pendingCoopSynergyRef = useRef<Partial<SynergyCounters>>({});
-  const [coopOutboundTick, setCoopOutboundTick] = useState(0);
+  const notifyCoopOutboundRef = useRef<((action: RunAction, before: RunState, next: RunState) => void) | null>(null);
   // Reduce here, synchronously, so each recorded action is paired with exactly the state it was applied to
   const dispatch = useCallback((a: RunAction) => {
     const before = runRef.current;
@@ -397,25 +361,7 @@ const AdventureRun: React.FC<Props> = ({
     const next = runReducer(before, a);
     runRef.current = next;
     if (next !== before) {
-      if (coopSessionRef.current) {
-        let queuedOutbound = false;
-        if (a.type === 'MATCH' && next.parriesLanded > before.parriesLanded) {
-          const perfect = next.perfectParriesLanded > before.perfectParriesLanded;
-          const staggerMs = next.parry?.phase === 'staggered' ? next.parry.msLeft : 0;
-          pendingCoopParryRef.current = { perfect, staggerMs };
-          queuedOutbound = true;
-        }
-        if (a.type !== 'COOP_SYNC_SYNERGY' && a.type !== 'COOP_SYNC_BOSS') {
-          for (const key of Object.keys(next.synergy) as SynergyAttrId[]) {
-            const delta = next.synergy[key] - before.synergy[key];
-            if (delta > 0) {
-              pendingCoopSynergyRef.current[key] = (pendingCoopSynergyRef.current[key] ?? 0) + delta;
-              queuedOutbound = true;
-            }
-          }
-        }
-        if (queuedOutbound) setCoopOutboundTick(t => t + 1);
-      }
+      notifyCoopOutboundRef.current?.(a, before, next);
       setRun(next);
     }
   }, []);
@@ -425,14 +371,13 @@ const AdventureRun: React.FC<Props> = ({
     choices: recorder.current.choicesJSON(),
   }), [startSave]);
   const [paused, setPaused] = useState(false);
-  /** [UI-21] Global SettingsSheet opened from Pause → "All Settings" (the fight stays paused underneath) */
+  /** Global SettingsSheet opened from Pause → "All Settings" (the fight stays paused underneath) */
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** [UI-23] Keyboard card-slot hotkey + Backspace clear, handed to GameBoard's tap path */
+  /** Keyboard card-slot hotkey + Backspace clear, handed to GameBoard's tap path */
   const [keyCardSlot, setKeyCardSlot] = useState<{ index: number; seq: number } | null>(null);
   const [clearSelectionTrigger, setClearSelectionTrigger] = useState(0);
   const [hudHeight, setHudHeight] = useState(150);
   const [hintTrigger, setHintTrigger] = useState(0);
-  const [lastMatchTime, setLastMatchTime] = useState(Date.now());
   const [megaFlash, setMegaFlash] = useState(0);
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const stageWidthRef = useRef(375);
@@ -441,7 +386,7 @@ const AdventureRun: React.FC<Props> = ({
   const [inspect, setInspect] = useState<Weapon | null>(null);
   /** Another HUD chip/bar/goal was tapped to inspect (the fight waits) */
   const [hudInspect, setHudInspect] = useState<HudInspectTarget | null>(null);
-  /** [UI-15] 1-time subtle tip teaching hold-to-inspect mid-Set on portrait touchscreens */
+  /** 1-time subtle tip teaching hold-to-inspect mid-Set on portrait touchscreens */
   const [showInspectGuardTip, setShowInspectGuardTip] = useState(false);
   /** The first evolution ever: its cut-in also points at the belt timer */
   const [evolutionHint, setEvolutionHint] = useState(false);
@@ -476,7 +421,7 @@ const AdventureRun: React.FC<Props> = ({
   const tip = tips[0] ?? null;
   const pushTip = useCallback((t: Tip) => setTips(q => (q.some(x => x.id === t.id) ? q : [...q, t])), []);
   const seenCoach = useRef(new Set(save.seenCoachMarks));
-  /** [OB-08] Evolutions that already showed their cut-in once (repeat awakenings use non-blocking banner) */
+  /** Evolutions that already showed their cut-in once (repeat awakenings use non-blocking banner) */
   const seenCutInEvosRef = useRef<Set<string>>(new Set(save.discoveredEvolutions));
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
   const biome = getBiome(effectiveLevel.biome);
@@ -507,7 +452,7 @@ const AdventureRun: React.FC<Props> = ({
 
   useEffect(() => () => timeouts.current.forEach(clearTimeout), []);
 
-  // [OB-15] + [OB-19]: Coaching-first opening! Suppress taunt on 1-1 & retries; cap at 900ms on mechanic-intro levels.
+  // Coaching-first opening! Suppress taunt on 1-1 & retries; cap at 900ms on mechanic-intro levels.
   const isFirstLevel = effectiveLevel.id === MAIN_LEVELS[0].id;
   const isMechanicIntroLevel = !startSave.seenMechanics.includes(effectiveLevel.introduces);
   const rawTaunt = effectiveLevel.rules.sandbox
@@ -529,7 +474,7 @@ const AdventureRun: React.FC<Props> = ({
     }
   }, [taunting, boardSelectedCount, run.matches]);
 
-  // The bell: a banner across the board as the fight opens (skipped on instant retries per [OB-13])
+  // The bell: a banner across the board as the fight opens (skipped on instant retries per )
   const [opening, setOpening] = useState(!initialIsRetry);
   const openingBellFiredRef = useRef(false);
   useEffect(() => {
@@ -684,8 +629,8 @@ const AdventureRun: React.FC<Props> = ({
     return () => clearTimeout(t);
   }, [triggerEntrance, triggerEnemyReaction, attemptKey]);
 
-  // [FX-01] Foe impact transform collision removed: EnemyAvatar is the single transform owner.
-  // [FX-18] Unified deterministic, viewport-scaled, ScreenShakeStorage- & ReducedMotion-gated combat shake + victory push-in.
+  // Foe impact transform collision removed: EnemyAvatar is the single transform owner.
+  // Unified deterministic, viewport-scaled, ScreenShakeStorage- & ReducedMotion-gated combat shake + victory push-in.
   const { triggerCombatShake, cancelCombatShake, shakeValues } = useCombatShake({
     enabled: effects,
     reduced: reducedMotion,
@@ -702,7 +647,7 @@ const AdventureRun: React.FC<Props> = ({
     if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
   }, [cancelCombatShake, victoryZoom, victoryPanY]);
 
-  // [FX-23] Unified Beat.onLand sync bus: coordinates MultiplierIgnition slam, KillCamOverlay,
+  // Unified Beat.onLand sync bus: coordinates MultiplierIgnition slam, KillCamOverlay,
   // viewport-scaled combat shake, creature reactions, fighter vocal calls, and impact haptics.
   const onLand = (beat: Beat) => {
     const { row, tier } = beat;
@@ -760,7 +705,7 @@ const AdventureRun: React.FC<Props> = ({
       case 'regen': triggerEnemyReaction('regen'); break;
       case 'entrance': triggerEnemyReaction('entrance'); break;
     }
-    // [AU-07]: Short scale-locked fighter vocal calls (1.8s per-fighter cooldown enforced in band)
+    // Short scale-locked fighter vocal calls (1.8s per-fighter cooldown enforced in band)
     if (typeof band?.fighterCall === 'function') {
       if (evType === 'parry' || evType === 'perfect_parry') {
         band.fighterCall(runRef.current.fighter, 'signature');
@@ -770,7 +715,7 @@ const AdventureRun: React.FC<Props> = ({
         band.fighterCall(runRef.current.fighter, 'cheer');
       }
     }
-    // [AU-21]: Impact-synced priority-scaled combat haptics aligned to exact beat landing frame
+    // Impact-synced priority-scaled combat haptics aligned to exact beat landing frame
     if (evType === 'perfect_parry') {
       void triggerParryHaptic(true);
     } else if (evType === 'parry') {
@@ -836,7 +781,7 @@ const AdventureRun: React.FC<Props> = ({
         : e
     );
     const fightEnded = run.status === 'won' || run.status === 'lost';
-    // [OB-08] Repeat awakenings use non-blocking EvolutionBanner (first awakening plays full Cut-In)
+    // Repeat awakenings use non-blocking EvolutionBanner (first awakening plays full Cut-In)
     const bannerOnlyEvolutions = new Set(seenCutInEvosRef.current);
     const nextScript = scriptFor(staged, {
       weapons: run.weapons,
@@ -927,7 +872,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight]);
   const slotRef = useCallback((index: number) => anchors.ref(`slot:${index}`), [anchors]);
 
-  // End of run → [FX-08] Stakes-split KillCamOverlay (victory) or 300 ms DefeatFreezeOverlay → DefeatOverlay (defeat)
+  // End of run → Stakes-split KillCamOverlay (victory) or 300 ms DefeatFreezeOverlay → DefeatOverlay (defeat)
   const endedAtRef = useRef<number | null>(null);
   const slowMoCinema = effects && !reducedMotion && !practice;
   const victoryImpactDelay = run.lastSetIgnition?.lethal ? SLOWMO_IMPACT_DELAY_MS : 0;
@@ -1086,7 +1031,7 @@ const AdventureRun: React.FC<Props> = ({
     );
   }, [save.tailwindActive]);
 
-  // [OB-13] `<250ms` in-place retry: fresh seed, fresh recorder, skips ScreenTransition, FIGHT! banner, and foe taunt
+  // `<250ms` in-place retry: fresh seed, fresh recorder, skips ScreenTransition, FIGHT! banner, and foe taunt
   const handleInstantRetry = useCallback(
     () => {
       const refreshed = onDefeatRetryStart?.();
@@ -1145,14 +1090,13 @@ const AdventureRun: React.FC<Props> = ({
       setFoeBark(null);
       setBoardSelectedCount(0);
       setBoardSelectedCards([]);
-      setLastMatchTime(Date.now());
       band.enterFight(moodNow(nextRun, false));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [onDefeatRetryStart, save, activeRelief, level, featuresOverride, runOverrides]
   );
 
-  // [OB-16] Auto-advance waves with a non-blocking banner instead of an intermission modal
+  // Auto-advance waves with a non-blocking banner instead of an intermission modal
   const autoWaveIntermission = run.status === 'intermission' && !fx.busy;
   useEffect(() => {
     if (!autoWaveIntermission || paused) return;
@@ -1181,7 +1125,6 @@ const AdventureRun: React.FC<Props> = ({
   }, [run.surge?.active, markSurgeGuidedProgress]);
 
   const handleMatch = useCallback((cards: Card[], rewards: CardReward[], effects?: WeaponEffectResult, info?: { hinted: boolean }) => {
-    setLastMatchTime(Date.now());
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
@@ -1204,7 +1147,7 @@ const AdventureRun: React.FC<Props> = ({
       useThrow: !graceUsed && !didHeal && !isMegaMatch,
     });
     dispatch({ type: 'MATCH', cards, rewards, effects, hinted: info?.hinted });
-    // [FX-21] Picked Set cards refill right after thrown flight (260 ms); collateral weapon blasts refill at 460 ms
+    // Picked Set cards refill right after thrown flight (260 ms); collateral weapon blasts refill at 460 ms
     const picked = cards.slice(0, 3);
     const pickedIds = picked.map(c => c.id);
     const collateralIds = cards.slice(3).map(c => c.id);
@@ -1216,9 +1159,8 @@ const AdventureRun: React.FC<Props> = ({
     later(() => setLastSet(cur => (cur === picked ? null : cur)), LAST_SET_MS);
   }, [dispatch, triggerMatch, later, markSurgeGuidedProgress]);
 
-  // Defensive Grace Save ([GP-04]): consumes 1 Grace, spares heart, cycles 3 cards, 0 base Set damage
+  // Defensive Grace Save: consumes 1 Grace, spares heart, cycles 3 cards, 0 base Set damage
   const handleGraceSave = useCallback((cards: Card[]) => {
-    setLastMatchTime(Date.now());
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
@@ -1456,293 +1398,31 @@ const AdventureRun: React.FC<Props> = ({
     return boardHasCounterSet(run.board, run.attributes, run.parry.spec.counter);
   }, [run.parry, run.board, run.attributes]);
 
-  // ── Starfall Summit 2P Co-Op Combat Synchronization (zero WebSocket coupling) ──
-  const [localGiftSets, setLocalGiftSets] = useState(0);
-  const [allyReaction, setAllyReaction] = useState<FighterAvatarReactionEvent | null>(null);
-  const [coopToast, setCoopToast] = useState<string | null>(null);
-  const allyReactionSeqRef = useRef(0);
-  const seenInboundEventIdsRef = useRef<Set<string>>(new Set());
-  const lastSyncedBossHpRef = useRef<number | null>(null);
-  const lastSyncedBossMaxHpRef = useRef<number | null>(null);
-  const lastSyncedParryKeyRef = useRef<string | null>(null);
-  const prevPropLocalCagedRef = useRef<boolean>(Boolean(coopSession?.state.localCaged));
-  const lastReportedDmgRef = useRef(run.totalDamage);
-  const unackedLocalDmgRef = useRef(0);
-  const lastReportedMatchesRef = useRef(run.matches);
-  const lastReportedHeartRef = useRef<{ hearts: number; maxHearts: number; caged: boolean } | null>(null);
-  const lastReportedCounterRef = useRef<boolean | null>(null);
-  const coopOutcomeReportedRef = useRef(false);
-
-  const pulseAllyReaction = useCallback((type: FighterAvatarReactionEvent['type']) => {
-    allyReactionSeqRef.current += 1;
-    setAllyReaction({ type, id: allyReactionSeqRef.current });
-  }, []);
-
-  const showCoopCallout = useCallback(
-    (msg: string) => {
-      setCoopToast(msg);
-      later(() => setCoopToast(cur => (cur === msg ? null : cur)), 3000);
-    },
-    [later]
-  );
-
-  // Outbound: local damage & local gift charge meter
-  useEffect(() => {
-    if (!coopSession) return;
-    const dmgDelta = Math.round(run.totalDamage - lastReportedDmgRef.current);
-    const matchDelta = run.matches - lastReportedMatchesRef.current;
-    if (matchDelta > 0) {
-      lastReportedMatchesRef.current = run.matches;
-      const cap = coopSession.state.giftChargeMax ?? COOP_GIFT_CHARGE_MAX;
-      setLocalGiftSets(c => Math.min(cap, c + matchDelta));
-    }
-    if (dmgDelta > 0) {
-      lastReportedDmgRef.current = run.totalDamage;
-      unackedLocalDmgRef.current += dmgDelta;
-      coopSession.callbacks.onDealDamage({
-        amount: dmgDelta,
-        combo: run.combo,
-        isRainbow: Boolean(matchDelta > 0 && run.lastSetIgnition?.math.rainbow),
-        isSet: matchDelta > 0,
-      });
-    }
-  }, [coopSession, run.totalDamage, run.matches, run.combo, run.lastSetIgnition]);
-
-  // Outbound: local Parry / Perfect Parry and Synergy counter increments (never echoes remote syncs)
-  useEffect(() => {
-    if (!coopSession) return;
-    const parryOut = pendingCoopParryRef.current;
-    if (parryOut) {
-      pendingCoopParryRef.current = null;
-      coopSession.callbacks.onParryLanded(parryOut);
-    }
-    const synOut = pendingCoopSynergyRef.current;
-    if (Object.keys(synOut).length > 0) {
-      pendingCoopSynergyRef.current = {};
-      coopSession.callbacks.onSynergyDelta(synOut);
-    }
-  }, [coopSession, coopOutboundTick]);
-
-  // Outbound: local hearts & Golden Cage state transitions
-  useEffect(() => {
-    if (!coopSession || run.hearts === null || run.maxHearts === null) return;
-    const cur = {
-      hearts: run.hearts,
-      maxHearts: run.maxHearts,
-      caged: Boolean(run.caged),
-    };
-    const prev = lastReportedHeartRef.current;
-    if (prev && prev.hearts === cur.hearts && prev.maxHearts === cur.maxHearts && prev.caged === cur.caged) {
-      return;
-    }
-    lastReportedHeartRef.current = cur;
-    if (prev !== null) {
-      coopSession.callbacks.onHeartStateChange(cur);
-    }
-  }, [coopSession, run.hearts, run.maxHearts, run.caged]);
-
-  // Outbound: board counter availability during Parry wind-up (for duo fairness stall)
   const inParryWindup = run.parry?.phase === 'windup';
-  useEffect(() => {
-    if (!coopSession) return;
-    if (!inParryWindup) {
-      lastReportedCounterRef.current = null;
-      return;
-    }
-    if (lastReportedCounterRef.current !== parryCounterAvailable) {
-      lastReportedCounterRef.current = parryCounterAvailable;
-      coopSession.callbacks.onBoardCounterStatus(parryCounterAvailable);
-    }
-  }, [coopSession, inParryWindup, parryCounterAvailable]);
+  const clearTaunting = useCallback(() => setTaunting(false), []);
+  const {
+    localGiftSets,
+    allyReaction,
+    coopToast,
+    notifyCoopOutbound,
+    handleSendCoopGift,
+    handleCageCheer,
+  } = useCoopFightSync({
+    coopSession,
+    run,
+    runRef,
+    ended,
+    isVictory: fightVictory,
+    inParryWindup,
+    parryCounterAvailable,
+    dispatch,
+    later,
+    onClearTaunting: clearTaunting,
+    conductor,
+  });
+  notifyCoopOutboundRef.current = notifyCoopOutbound;
 
-  // Outbound: notify co-op session once when fight settles
-  useEffect(() => {
-    if (!coopSession || !ended || coopOutcomeReportedRef.current) return;
-    coopOutcomeReportedRef.current = true;
-    coopSession.callbacks.onCoopFightOutcome?.(isVictoryRun(run) ? 'won' : 'lost', run);
-  }, [coopSession, ended, run]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Inbound: consume authoritative event pulses, boss HP, parry state, shared synergy, cage & outcome
-  useEffect(() => {
-    if (!coopSession) return;
-    const cs = coopSession.state;
-
-    // 1. Consume deduplicated inbound event pulses first (so ally_hit pairs atomically with boss HP drop)
-    let syncedBossInPulse = false;
-    for (const ev of cs.inboundEvents) {
-      if (seenInboundEventIdsRef.current.has(ev.id)) continue;
-      seenInboundEventIdsRef.current.add(ev.id);
-      if (seenInboundEventIdsRef.current.size > 240) {
-        const first = seenInboundEventIdsRef.current.values().next().value;
-        if (first !== undefined) seenInboundEventIdsRef.current.delete(first);
-      }
-
-      if (ev.kind === 'ally_hit') {
-        const who = shortCoopName(ev.allyName ?? cs.allyName);
-        const dmg = Math.max(1, Math.round(ev.amount));
-        syncedBossInPulse = true;
-        lastSyncedBossHpRef.current = cs.sharedBossHp;
-        lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
-        setTaunting(false);
-        dispatch({
-          type: 'COOP_SYNC_BOSS',
-          foeHp: cs.sharedBossHp,
-          foeMaxHp: cs.sharedBossMaxHp,
-          allyHit: { amount: dmg, allyName: who, isRainbow: ev.isRainbow },
-        });
-        pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw');
-        showCoopCallout(ev.isRainbow ? `${who} RAINBOW +${dmg}!` : `${who} landed +${dmg}!`);
-      } else if (ev.kind === 'cross_parry') {
-        const who = shortCoopName(ev.allyName ?? cs.allyName);
-        syncedBossInPulse = true;
-        lastSyncedBossHpRef.current = cs.sharedBossHp;
-        lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
-        setTaunting(false);
-        dispatch({
-          type: 'COOP_SYNC_BOSS',
-          foeHp: cs.sharedBossHp,
-          foeMaxHp: cs.sharedBossMaxHp,
-          parry: {
-            phase: 'staggered',
-            msLeft: ev.staggerMs ?? cs.sharedParryMsLeft,
-            durationMs: ev.staggerMs ?? cs.sharedParryDurationMs,
-            crossParry: { perfect: ev.perfect, allyName: who },
-          },
-        });
-        pulseAllyReaction('ecstatic');
-        showCoopCallout(ev.perfect ? `${who} PERFECT CROSS-PARRY!` : `${who} CROSS-PARRIED!`);
-      } else if (ev.kind === 'gift_received') {
-        const who = shortCoopName(ev.fromName ?? cs.allyName);
-        dispatch({ type: 'COOP_RECEIVE_GIFT', gift: ev.gift, fromName: who });
-        pulseAllyReaction('joy');
-        if (ev.gift === 'heal') {
-          conductor.triggerHeal();
-          void triggerHealHaptic();
-          showCoopCallout(`${who} sent +1 ♥ HEAL!`);
-        } else if (ev.gift === 'wild_card') {
-          conductor.triggerPowerup();
-          showCoopCallout(`${who} sent a WILD CARD!`);
-        } else {
-          conductor.triggerPowerup();
-          showCoopCallout(`${who} CLEANSED your board!`);
-        }
-      } else if (ev.kind === 'ally_rescued') {
-        const who = shortCoopName(ev.rescuedName ?? cs.allyName);
-        if (ev.isLocal) {
-          dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: shortCoopName(cs.allyName) });
-          conductor.triggerHeal();
-          void triggerHealHaptic();
-          showCoopCallout(`${shortCoopName(cs.allyName)} broke your cage! +2 ♥`);
-        } else {
-          pulseAllyReaction('ecstatic');
-          showCoopCallout(`${who} broke free!`);
-        }
-      } else if (ev.kind === 'ally_emote') {
-        const who = shortCoopName(ev.fromName ?? cs.allyName);
-        const phrase = COOP_EMOTE_LABELS[ev.emote] ?? `says "${ev.emote}"`;
-        pulseAllyReaction('joy');
-        showCoopCallout(`${who} ${phrase}`);
-      }
-    }
-
-    // 2. Reconcile authoritative shared Boss HP & Parry state (e.g. reconnect SNAPSHOT or server updates)
-    const hpChangedFromServer =
-      lastSyncedBossHpRef.current !== cs.sharedBossHp ||
-      lastSyncedBossMaxHpRef.current !== cs.sharedBossMaxHp;
-    const parryKey = cs.sharedParryPhase
-      ? `${cs.sharedParryPhase}:${Math.round((cs.sharedParryMsLeft ?? 0) / 500)}`
-      : null;
-    const parryChangedFromServer = parryKey !== null && lastSyncedParryKeyRef.current !== parryKey;
-
-    if (!syncedBossInPulse && (hpChangedFromServer || parryChangedFromServer)) {
-      const prevServerHp = lastSyncedBossHpRef.current;
-      const isInitialSync = prevServerHp === null;
-      if (prevServerHp !== null && cs.sharedBossHp < prevServerHp) {
-        unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - (prevServerHp - cs.sharedBossHp));
-      }
-      lastSyncedBossHpRef.current = cs.sharedBossHp;
-      lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
-      if (parryKey !== null) lastSyncedParryKeyRef.current = parryKey;
-      const upwardGap = cs.sharedBossHp - runRef.current.foeHp;
-      const shouldApplyHp =
-        cs.sharedBossHp === 0 ||
-        cs.sharedBossMaxHp !== runRef.current.foeMaxHp ||
-        cs.sharedBossHp < runRef.current.foeHp ||
-        (!isInitialSync && hpChangedFromServer && upwardGap > unackedLocalDmgRef.current);
-      if (shouldApplyHp || parryChangedFromServer) {
-        dispatch({
-          type: 'COOP_SYNC_BOSS',
-          foeHp: shouldApplyHp ? cs.sharedBossHp : runRef.current.foeHp,
-          foeMaxHp: cs.sharedBossMaxHp,
-          ...(parryChangedFromServer && cs.sharedParryPhase
-            ? {
-                parry: {
-                  phase: cs.sharedParryPhase,
-                  msLeft: cs.sharedParryMsLeft,
-                  durationMs: cs.sharedParryDurationMs,
-                },
-              }
-            : {}),
-        });
-      }
-    }
-
-    // 3. Reconcile party-wide Synergy Graph counters
-    if (cs.sharedSynergy) {
-      const hasIncrease = (Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]).some(
-        ([k, v]) => typeof v === 'number' && v > (runRef.current.synergy[k] ?? 0)
-      );
-      if (hasIncrease) {
-        dispatch({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
-      }
-    }
-
-    // 4. Reconcile authoritative local Golden Cage state (transitions only — never overrides optimistic cage)
-    const prevPropCaged = prevPropLocalCagedRef.current;
-    prevPropLocalCagedRef.current = cs.localCaged;
-    if (cs.localCaged && !runRef.current.caged) {
-      dispatch({ type: 'COOP_SET_CAGED', caged: true });
-    } else if (prevPropCaged && !cs.localCaged && runRef.current.caged) {
-      dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: cs.allyName });
-      conductor.triggerHeal();
-      void triggerHealHaptic();
-      showCoopCallout(`${cs.allyName} broke your cage! +2 ♥`);
-    }
-
-    // 5. Reconcile authoritative room fight outcome (both caged, shared timeout, or authoritative KO)
-    if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {
-      dispatch({ type: 'COOP_FORCE_DEFEAT', reason: cs.sharedDefeatReason ?? 'both_caged' });
-    } else if (cs.sharedOutcome === 'won' && runRef.current.status === 'playing') {
-      dispatch({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
-    }
-  }, [coopSession, dispatch, pulseAllyReaction, showCoopCallout, conductor]);
-
-  const handleSendCoopGift = useCallback(
-    (gift: CoopCombatGiftKind) => {
-      const cs = coopSessionRef.current;
-      if (!cs) return;
-      setLocalGiftSets(0);
-      sfx('click');
-      conductor.triggerPowerup();
-      cs.callbacks.onSendGift(gift);
-      const who = shortCoopName(cs.state.allyName);
-      showCoopCallout(
-        gift === 'heal'
-          ? `Sent +1 ♥ Heal to ${who}!`
-          : gift === 'wild_card'
-            ? `Sent WILD CARD to ${who}!`
-            : `Cleansed ${who}'s board!`
-      );
-    },
-    [conductor, showCoopCallout]
-  );
-
-  const handleCageCheer = useCallback((emote: string) => {
-    sfx('click');
-    coopSessionRef.current?.callbacks.onSendEmote?.(emote);
-  }, []);
-
-  // [OB-10] Live Set-Parry & Counter-Parry onboarding StageBubble callout on first wind-up / golden window / counter
+  // Live Set-Parry & Counter-Parry onboarding StageBubble callout on first wind-up / golden window / counter
   useEffect(() => {
     if (ended || practice) return;
     const callout = parryOnboardingCallout(run.parry, {
@@ -1773,7 +1453,7 @@ const AdventureRun: React.FC<Props> = ({
     later(() => setEventBannerNote(prev => (prev === callout.text ? null : prev)), 4500);
   }, [hasAlmostReadyEvo, ended, practice, colorblind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Tactical Sacrifice / Redraw ([GP-05]): unlocked from 2-6 onward (and practice) when hearts > 1
+  // Tactical Sacrifice / Redraw: unlocked from 2-6 onward (and practice) when hearts > 1
   const sacrificeUnlocked = isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null;
   const sacrificeTimed = run.timeLeft !== null;
   const sacrificeCdSec = Math.ceil((run.sacrificeCooldownMs ?? 0) / 1000);
@@ -1795,7 +1475,7 @@ const AdventureRun: React.FC<Props> = ({
     dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCards.map(c => c.id) });
   }, [canSacrifice, dispatch, triggerMistake, boardSelectedCards]);
 
-  // [UI-23] Desktop web keyboard controls on the shared z-priority stack:
+  // Desktop web keyboard controls on the shared z-priority stack:
   // SettingsSheet (MODAL, mounted last) > Pause / HUD inspectors (MODAL) > board (SCREEN).
   // Board keys never fire beneath Pause, inspectors, tips, cut-ins, wave intermission or defeat.
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect);
@@ -1881,7 +1561,7 @@ const AdventureRun: React.FC<Props> = ({
   useEffect(() => {
     if (__DEV__ && Platform.OS === 'web') (window as unknown as { __nshapesLit?: string[] }).__nshapesLit = activeGlowIds ?? [];
   }, [activeGlowIds]);
-  // [OB-15] Passing remarks from your fighter: queued cleanly and auto-dismiss timer ONLY ticks while actually visible!
+  // Passing remarks from your fighter: queued cleanly and auto-dismiss timer ONLY ticks while actually visible!
   const [remark, setRemark] = useState<string | null>(null);
   const saidRemarks = useRef(new Set<string>());
   const remarks = fightRemarks(run, challenge.met);
@@ -1892,7 +1572,7 @@ const AdventureRun: React.FC<Props> = ({
     setRemark(nextRemark.text);
   }, [nextRemark?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // [OB-15] Short Boss/Elite mid-fight reaction bark at 50% HP or Staggered
+  // Short Boss/Elite mid-fight reaction bark at 50% HP or Staggered
   const [foeBark, setFoeBark] = useState<string | null>(null);
   const saidFoeBarks = useRef(new Set<string>());
   const nextFoeBark = foeMidFightBark(run);
@@ -1934,7 +1614,7 @@ const AdventureRun: React.FC<Props> = ({
       : 375;
 
   // The stage height is fixed against shrink so shrinking 12 -> 9 -> 6 cards never jumps the HUD mid-fight.
-  // [UI-13] Reserve generous >=72px card height on 5-6 row mobile portrait boards.
+  // Reserve generous >=72px card height on 5-6 row mobile portrait boards.
   const boardRows = Math.max(1, Math.ceil(run.board.length / 3));
   const stageLayoutRows = Math.max(maxStageBoardRows, boardRows);
   const compactBoardRows = !isWide && stageLayoutRows >= 5;
@@ -1975,7 +1655,7 @@ const AdventureRun: React.FC<Props> = ({
     : isShortLandscape
       ? Math.round(Math.max(36, Math.min(44, stageH - (run.hearts !== null ? 24 : 10))))
       : Math.round(Math.max(40, Math.min(effectiveLevel.isBoss ? 44 : 50, stageH - 6)));
-  // [UI-06] Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x).
+  // Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x).
   const baseFoeSize = roomyStage
     ? Math.round(Math.min(isWide ? 108 : 74, stageH - 18))
     : isShortLandscape
@@ -2001,7 +1681,7 @@ const AdventureRun: React.FC<Props> = ({
     coachKind !== 'lesson' &&
     coachKind !== 'rescue';
 
-  // [OB-15] Visibility-gated remark & foe-bark timers so compact-phone cascades never starve passing quips!
+  // Visibility-gated remark & foe-bark timers so compact-phone cascades never starve passing quips!
   const remarkVisible = appActive && remark !== null && coachText === remark && !ended && !halted && !holdTransientBubble && (isWide || !foeTalking);
   useEffect(() => {
     if (!remarkVisible || !remark) return;
@@ -2057,7 +1737,7 @@ const AdventureRun: React.FC<Props> = ({
     />
   ) : null;
 
-  // [OB-15] On roomy wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
+  // On roomy wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
   // On narrow short-landscape rails, show one bubble at a time so speech never squishes into a tall column.
   // Suppress StageBubble while a Spotlight Coach overlay is open to prevent stacked double-popups.
   const coachBubble = spotlightFrozen
@@ -2112,7 +1792,7 @@ const AdventureRun: React.FC<Props> = ({
     totalSlotBonus > 0 ||
     hasTrickGearChips(gearMods);
   const hasSynergyChips = !inlineSynergyOnBelt && hasAnySynergyItems;
-  // [UI-15] Protect mobile portrait thumb-zone during active Parry wind-ups or card selection
+  // Protect mobile portrait thumb-zone during active Parry wind-ups or card selection
   const thumbZoneGuarded = !isWide && (run.parry?.phase === 'windup' || boardSelectedCount > 0);
   const openHudInspect = useCallback(
     (target: HudInspectTarget) => {
@@ -2140,7 +1820,7 @@ const AdventureRun: React.FC<Props> = ({
     },
     [isWide]
   );
-  // [UI-13] Collapse ChallengeStrip into top-bar star badge once met/failed on 5-6 row portrait boards
+  // Collapse ChallengeStrip into top-bar star badge once met/failed on 5-6 row portrait boards
   const collapseChallengeToTopBar =
     !practice && !chrome?.statusBanner && level.id !== '1-1' && compactBoardRows && (challenge.met || challenge.failed);
 
@@ -3016,10 +2696,8 @@ const AdventureRun: React.FC<Props> = ({
               manualHintCardIds={run.manualHintCardIds}
               onCardBurn={handleBurn}
               isPaused={!ticking}
-              lastMatchTime={lastMatchTime}
               autoPlayer={autoPlayer}
-              enemy={run.foe}
-              hideEnemyOverlay
+              disableManualHint={Boolean(ui.disableManualHint)}
               tutorialGlowCardIds={activeGlowIds}
               dimmedCardIds={activeDimIds}
               dimmedOpacity={liveGuidance?.dimOpacity}
@@ -3093,7 +2771,7 @@ const AdventureRun: React.FC<Props> = ({
         enabled={effects && !practice}
         reduced={reducedMotion}
       />
-      {/* [FX-08] 300 ms Defeat Freeze-Frame + crimson fatal-source ring handing off at 0 ms into DefeatOverlay */}
+      {/* 300 ms Defeat Freeze-Frame + crimson fatal-source ring handing off at 0 ms into DefeatOverlay */}
       <DefeatFreezeOverlay
         active={defeatFreezeActive}
         fatal={fatalSource}
@@ -3108,7 +2786,7 @@ const AdventureRun: React.FC<Props> = ({
           <Banner rect={anchors.rect('board')!} text={level.isBoss ? 'BOSS FIGHT!' : 'FIGHT!'} color={level.isBoss ? '#9F1239' : COLORS.deepOnyx} delay={120} />
         </View>
       )}
-      {/* Non-blocking wave transition banner between waves ([OB-16]) */}
+      {/* Non-blocking wave transition banner between waves */}
       {autoWaveIntermission && anchors.rect('board') && (
         <View style={st.openingLayer} pointerEvents="none" testID="run-wave-banner">
           <Banner rect={anchors.rect('board')!} text={`WAVE ${run.wave + 2}!`} color={COLORS.deepOnyx} delay={0} />
@@ -3137,7 +2815,7 @@ const AdventureRun: React.FC<Props> = ({
           />
         );
       })()}
-      {/* Repeat or effects-off awakenings get a crisp non-blocking banner ([OB-08] + [AU-13]) */}
+      {/* Repeat or effects-off awakenings get a crisp non-blocking banner */}
       {!ended && fx.banner && (() => {
         const entries: EvolutionBannerEntry[] = [];
         for (const id of fx.banner.recipes) {
@@ -3222,7 +2900,7 @@ const AdventureRun: React.FC<Props> = ({
         );
       })()}
 
-      {/* [OB-13] In-place Defeat Overlay for `<250ms` instant retry without ScreenTransition */}
+      {/* In-place Defeat Overlay for `<250ms` instant retry without ScreenTransition */}
       {defeatOverlay && (
         <DefeatOverlay
           level={effectiveLevel}
@@ -3260,7 +2938,7 @@ const AdventureRun: React.FC<Props> = ({
               {chrome?.pauseSubtitle ?? `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`}
             </Text>
             <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
-              {/* [UI-13]/[UI-03] Fight stats moved out of active play into Pause summary with registered Icon */}
+              {/* Fight stats moved out of active play into Pause summary with registered Icon */}
               {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
                 <View style={st.pauseStatsRow} testID="pause-battle-summary">
                   <View style={st.pauseStatPill} testID="pause-total-damage">
@@ -3308,7 +2986,7 @@ const AdventureRun: React.FC<Props> = ({
                   replayRelevantCombatGuide();
                 }}
               />
-              {/* [UI-21] 1-tap Music / SFX / Haptics + All Settings without leaving the fight */}
+              {/* 1-tap Music / SFX / Haptics + All Settings without leaving the fight */}
               <PauseAudioPills onOpenAllSettings={() => setSettingsOpen(true)} />
               {onToggleEffects && (
                 <Btn
@@ -3349,7 +3027,7 @@ const AdventureRun: React.FC<Props> = ({
         </View>
       </MotionModal>
 
-      {/* [UI-21] Global SettingsSheet from Pause → All Settings; closing it returns to Pause (the fight waits) */}
+      {/* Global SettingsSheet from Pause → All Settings; closing it returns to Pause (the fight waits) */}
       {settingsOpen && (
         <SettingsSheet
           visible
@@ -3360,7 +3038,7 @@ const AdventureRun: React.FC<Props> = ({
         />
       )}
 
-      {/* A weapon from the belt, explained (the fight waits; 1-tap dimmed backdrop dismiss per [UI-15]) */}
+      {/* A weapon from the belt, explained (the fight waits; 1-tap dimmed backdrop dismiss per) */}
       <MotionModal visible={!!inspect} interactive={!!inspect} transparent onRequestClose={() => setInspect(null)}>
         <View style={st.overlay} testID="weapon-inspect-modal">
           <TouchableOpacity testID="inspect-backdrop" style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setInspect(null)} accessibilityLabel="Close weapon details" />
@@ -3404,7 +3082,7 @@ const AdventureRun: React.FC<Props> = ({
         </View>
       </MotionModal>
 
-      {/* [TP-11] Dev-only live fight tuning drawer */}
+      {/* Dev-only live fight tuning drawer */}
       {isDevBuild && (
         <FightDebugDrawer
           run={run}
@@ -3429,7 +3107,7 @@ const AdventureRun: React.FC<Props> = ({
 };
 
 /**
- * The foe's HP: [FX-24] GPU-composited `scaleX` bar + non-resetting pale damage trail
+ * The foe's HP: GPU-composited `scaleX` bar + non-resetting pale damage trail
  * (zero per-frame Yoga/CSS layout `width` recalculation). A practice dummy's bar reads ∞.
  */
 const HpBar: React.FC<{
@@ -3589,785 +3267,6 @@ const ChallengeStrip: React.FC<{
   );
 };
 
-/** Live tuned Combo window matching engine `comboWindowMs`. */
-const comboWindowMs = (run: RunState): number =>
-  comboWindowFor(
-    run.passives.includes('combo') ? passiveTuningOf(run, 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
-    run.attributes.length
-  );
-
-/** Unified live Patience window matching engine `patientWindowMs` (5000ms base, floor 2500ms). */
-const patientWindowMsOf = (run: RunState): number => {
-  const pt = gearModifiers(run).passiveTuning;
-  const directDelta = pt?.['patience.windowMs'] ?? 0;
-  const legacyPerTraitDelta = pt?.['patience.msPerTrait'] ?? 0;
-  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * run.attributes.length);
-};
-
-/** March Hare trait-scaled `[minMs, maxMs]` Beat Pocket window matching engine `beatPocketFor`. */
-const beatPocketWindowOf = (run: RunState): { minMs: number; maxMs: number } => {
-  const traits = run.attributes.length;
-  const baseMin = passiveTuningOf(run, 'beat.minMs') || 2200;
-  const baseMax = passiveTuningOf(run, 'beat.maxMs') || 4400;
-  if (traits <= 2) return { minMs: Math.max(1000, baseMin - 400), maxMs: Math.max(2500, baseMax - 400) };
-  if (traits === 3) return { minMs: Math.max(1200, baseMin), maxMs: Math.max(2800, baseMax) };
-  if (traits === 4) return { minMs: Math.max(1400, baseMin + 400), maxMs: Math.max(3200, baseMax + 900) };
-  return { minMs: Math.max(1600, baseMin + 800), maxMs: Math.max(3600, baseMax + 1800) };
-};
-
-type PassiveChipTone = 'default' | 'lit' | 'hot' | 'safe' | 'warn' | 'danger';
-
-/**
- * March Hare live pulsing Beat Pocket meter (`RUSH / ON BEAT / DRAG` + Harmony 0–5).
- * Driven strictly off `run.passive.hareBeatElapsedMs` (zero Date.now(), zero useFrameCallback)
- * with GPU-composited `transform`/`opacity` pulse gated on `useAppActive()`.
- */
-const HareBeatChip: React.FC<{
-  run: RunState;
-  active: boolean;
-  effects: boolean;
-  guardPress?: boolean;
-  noBottomBleed?: boolean;
-  onPress?: () => void;
-}> = ({ run, active, effects, guardPress = false, noBottomBleed = false, onPress }) => {
-  const appActive = useAppActive();
-  const reducedMotion = useReducedMotion();
-  const textScale = useTextScale();
-  const def = getPassive('four_four_pocket');
-  const p = run.passive;
-  const { minMs, maxMs } = beatPocketWindowOf(run);
-  const elapsed = p.hareBeatElapsedMs;
-  const maxStacks = Math.max(1, Math.round(passiveTuningOf(run, 'beat.maxStacks') || 5));
-  const isWaveOpener = run.setsThisWave === 0;
-  const isHalfBeat =
-    !isWaveOpener &&
-    passiveTuningOf(run, 'beat.halfBeatEnabled') > 0 &&
-    elapsed >= 900 &&
-    elapsed <= 1300;
-  const zone: 'RUSH' | 'ON BEAT' | 'DRAG' =
-    isWaveOpener || isHalfBeat || (elapsed >= minMs && elapsed <= maxMs)
-      ? 'ON BEAT'
-      : elapsed < minMs
-        ? 'RUSH'
-        : 'DRAG';
-
-  const spanMs = Math.max(maxMs + 900, 1000);
-  const progress = isWaveOpener
-    ? (minMs + maxMs) / (2 * spanMs)
-    : Math.max(0.03, Math.min(1, elapsed / spanMs));
-  const pocketStartPct = Math.round((minMs / spanMs) * 100);
-  const pocketWidthPct = Math.max(12, Math.round(((maxMs - minMs) / spanMs) * 100));
-
-  const pulseScale = useSharedValue(1);
-  const pulseOpacity = useSharedValue(1);
-  const shouldPulse = active && appActive && effects && !reducedMotion && zone === 'ON BEAT';
-
-  useEffect(() => {
-    cancelAnimation(pulseScale);
-    cancelAnimation(pulseOpacity);
-    if (!shouldPulse) {
-      pulseScale.value = 1;
-      pulseOpacity.value = 1;
-      return () => {
-        cancelAnimation(pulseScale);
-        cancelAnimation(pulseOpacity);
-      };
-    }
-    pulseScale.value = withRepeat(
-      withSequence(
-        withTiming(1.26, { duration: 240, easing: EASE.pop }),
-        withTiming(0.94, { duration: 240, easing: EASE.drift })
-      ),
-      -1,
-      false
-    );
-    pulseOpacity.value = withRepeat(
-      withTiming(0.62, { duration: 240, easing: EASE.drift }),
-      -1,
-      true
-    );
-    return () => {
-      cancelAnimation(pulseScale);
-      cancelAnimation(pulseOpacity);
-    };
-  }, [shouldPulse, pulseScale, pulseOpacity]);
-
-  const beatPipStyle = useAnimatedStyle(() => ({
-    opacity: pulseOpacity.value,
-    transform: [{ scale: pulseScale.value }],
-  }));
-
-  const chipStyle =
-    zone === 'ON BEAT'
-      ? st.passiveToneSafe
-      : zone === 'DRAG'
-        ? st.passiveToneWarn
-        : st.passiveToneLit;
-  const pipColor =
-    zone === 'ON BEAT' ? '#059669' : zone === 'DRAG' ? '#DC2626' : '#D97706';
-  const textColor =
-    zone === 'ON BEAT' ? '#065F46' : zone === 'DRAG' ? '#991B1B' : INK;
-  const label = `${zone} · H${p.hareHarmony}/${maxStacks}`;
-
-  return (
-    <TouchableOpacity
-      testID="run-passive-four_four_pocket"
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
-      hitSlop={hitSlopFor(92, 24, noBottomBleed)}
-      disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={{ expanded: true }}
-      style={[st.stat, st.hareBeatChip, chipStyle]}
-      accessibilityLabel={`${def.name}: ${zone}, Harmony ${p.hareHarmony} of ${maxStacks}${p.hareFermataShield ? ', Fermata shield ready' : ''}`}
-    >
-      <Animated.View
-        testID="run-hare-beat-pip"
-        style={[st.hareBeatPip, { backgroundColor: pipColor }, beatPipStyle]}
-      />
-      <Icon name={def.icon} size={13} color={textColor} />
-      <View style={st.hareBeatCol}>
-        <Text style={[st.statText, { fontSize: scaleText(11, textScale), color: textColor }]} numberOfLines={1}>
-          {label}
-        </Text>
-        <View style={st.harePocketTrack} pointerEvents="none">
-          <View
-            style={[
-              st.harePocketZone,
-              { left: `${pocketStartPct}%`, width: `${pocketWidthPct}%` },
-            ]}
-          />
-          <View
-            style={[
-              st.harePocketFill,
-              { backgroundColor: pipColor, transform: [{ scaleX: progress }] },
-            ]}
-          />
-        </View>
-      </View>
-      {p.hareFermataShield && (
-        <Icon name="lorc/checked-shield" size={11} color="#0F766E" noShadow />
-      )}
-    </TouchableOpacity>
-  );
-};
-
-/** One passive's live state. Lit when primed/active; collapses idle state into a compact dim indicator on portrait ([UI-13]). */
-const PassiveChip: React.FC<{
-  id: PassiveId;
-  run: RunState;
-  active?: boolean;
-  effects?: boolean;
-  collapseIdle?: boolean;
-  guardPress?: boolean;
-  noBottomBleed?: boolean;
-  onPress?: () => void;
-}> = ({ id, run, active = true, effects = true, collapseIdle = false, guardPress = false, noBottomBleed = false, onPress }) => {
-  const textScale = useTextScale();
-  if (id === 'four_four_pocket') {
-    return (
-      <HareBeatChip
-        run={run}
-        active={active}
-        effects={effects}
-        guardPress={guardPress}
-        noBottomBleed={noBottomBleed}
-        onPress={onPress}
-      />
-    );
-  }
-  const def = getPassive(id);
-  const p = run.passive;
-  const sinceSet = run.elapsedMs - run.lastMatchAtMs;
-  const sinceRealSet = (run.realElapsedMs ?? run.elapsedMs) - (run.lastMatchRealMs ?? run.lastMatchAtMs);
-  let label = '';
-  let lit = false;
-  let alwaysExpanded = false;
-  let tone: PassiveChipTone = 'default';
-  switch (id) {
-    case 'nine_lives': {
-      const waveShield = run.waveShields ?? 0;
-      if (waveShield > 0) {
-        label = p.nineLivesLeft > 0 ? `shield · ${p.nineLivesLeft}` : 'shield';
-        lit = true;
-      } else {
-        label = p.nineLivesLeft > 0 ? `${p.nineLivesLeft} life` : 'used';
-        lit = p.nineLivesLeft > 0;
-      }
-      break;
-    }
-    case 'scrappy': {
-      const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
-      const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
-      label = `+${total}`;
-      lit = missing > 0;
-      break;
-    }
-    case 'combo': {
-      const live = run.combo > 0 && sinceSet <= comboWindowMs(run);
-      label = live ? `×${run.combo}` : 'combo';
-      lit = live;
-      break;
-    }
-    case 'hot_streak': {
-      const mult = Math.round(Math.max(1, passiveTuningOf(run, 'hotStreak.multiplier') || 1.35) * 100) / 100;
-      label = p.hotStreak ? `×${mult} ready` : 'streak';
-      lit = p.hotStreak;
-      break;
-    }
-    case 'grudge': {
-      const dmg = p.grudge * passiveTuningOf(run, 'grudge.damage');
-      label = p.grudge > 0 ? `+${dmg}` : 'calm';
-      lit = p.grudge > 0;
-      break;
-    }
-    case 'thick_hide': {
-      const sh = (run.waveShields ?? 0) + (run.shields ?? 0);
-      label = sh > 0 ? `${sh} shield` : 'spent';
-      lit = sh > 0;
-      break;
-    }
-    case 'patience': {
-      const wait = patientWindowMsOf(run) - sinceRealSet;
-      label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
-      lit = wait <= 2000;
-      break;
-    }
-    case 'deep_freeze': label = run.frozenMs > 0 ? `${Math.ceil(run.frozenMs / 1000)}s` : 'rainbow'; lit = run.frozenMs > 0; break;
-    case 'zoomies': label = `in ${p.zoomiesIn}`; lit = p.zoomiesIn <= 2; break;
-    case 'fetch': label = 'fetch'; lit = false; break;
-    case 'big_scoop': label = `in ${p.scoopIn}`; lit = p.scoopIn <= 2; break;
-    case 'tidal_counter':
-      if (run.parry?.phase === 'staggered') {
-        label = 'stagger!';
-        lit = true;
-      } else if (run.parry?.phase === 'windup') {
-        label = 'counter!';
-        lit = true;
-      } else {
-        label = p.tidalCounters > 0 ? `${p.tidalCounters}× wave` : 'ready';
-        lit = false;
-      }
-      break;
-    case 'living_monument': {
-      alwaysExpanded = true;
-      const cairns = run.board.filter(c => !c.isDud && (c.cairnTier ?? 0) > 0);
-      const count = cairns.length;
-      const topTier = cairns.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
-      const minErosion = cairns.reduce((mn, c) => Math.min(mn, c.cairnErosion ?? 99), 99);
-      const maxTier = Math.min(4, Math.max(2, Math.round(passiveTuningOf(run, 'cairn.maxTier') || 3)));
-      if (count > 0) {
-        const readyShatter = topTier >= maxTier || count >= 2;
-        label = `${count} Cairn${count === 1 ? '' : 's'} · T${topTier}${readyShatter ? '★' : ''}`;
-        lit = true;
-        tone = readyShatter ? 'hot' : minErosion <= 1 ? 'warn' : 'lit';
-      } else {
-        label = '0 Cairns';
-        lit = false;
-      }
-      break;
-    }
-    case 'crucible_blaze': {
-      alwaysExpanded = true;
-      const whMs = Math.max(1000, passiveTuningOf(run, 'ember.whiteHotMs') || 2500);
-      const embers = run.board.filter(
-        c => !c.isDud && (c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0)
-      );
-      const whiteHot = embers.filter(c =>
-        c.emberUntil !== undefined ? c.emberUntil - run.elapsedMs <= whMs : c.emberSetsLeft === 1
-      ).length;
-      const ashDuds = run.board.filter(
-        c => c.isDud && (c.ashSetsLeft !== undefined || c.ashUntil !== undefined)
-      ).length;
-      if (whiteHot > 0) {
-        label = ashDuds > 0 ? `${embers.length} HOT! · ${ashDuds} Ash` : `${embers.length} HOT!`;
-        lit = true;
-        tone = 'hot';
-      } else if (embers.length > 0) {
-        label =
-          ashDuds > 0
-            ? `${embers.length} Ember · ${ashDuds} Ash`
-            : `${embers.length} Ember${embers.length === 1 ? '' : 's'}`;
-        lit = true;
-        tone = 'lit';
-      } else if (ashDuds > 0) {
-        label = `${ashDuds} Ash Dud`;
-        lit = true;
-        tone = 'warn';
-      } else {
-        label = '0 Embers';
-        lit = false;
-      }
-      break;
-    }
-    case 'chromatic_ladder': {
-      alwaysExpanded = true;
-      const rung = p.prismRung;
-      const prevDiff = p.prismPrevDiff;
-      const rungBadge = rung >= 3 ? `R${rung}★` : rung > 0 ? `R${rung}` : '1→2→3★';
-      if (p.prismFreeNote) {
-        label = `${rungBadge} · FREE`;
-        lit = true;
-        tone = 'safe';
-      } else if (prevDiff > 0) {
-        label = `${rungBadge} · ≠${prevDiff}`;
-        lit = true;
-        tone = rung >= 3 ? 'hot' : 'lit';
-      } else {
-        label = '1→2→3★';
-        lit = false;
-      }
-      break;
-    }
-    case 'counterfeit_stamp': {
-      alwaysExpanded = true;
-      const every = Math.max(1, Math.round(passiveTuningOf(run, 'contraband.stampEvery') || 3));
-      const graces = run.stats.graces;
-      if (p.stampReady) {
-        label = `STAMP READY · ${graces}G`;
-        lit = true;
-        tone = 'safe';
-      } else {
-        label = `Stamp ${p.stampProgress}/${every} · ${graces}G`;
-        lit = graces > 0 || p.stampProgress > 0;
-        tone = lit ? 'lit' : 'default';
-      }
-      break;
-    }
-    case 'three_shell_finale': {
-      alwaysExpanded = true;
-      const veiledCount = run.board.filter(c => !c.isDud && c.veiled).length;
-      const previewCount = run.board.filter(
-        c => !c.isDud && !c.veiled && c.veiledFlashUntilMs !== undefined
-      ).length;
-      if (veiledCount > 0) {
-        label = `3rd ×2 · ${veiledCount} Shell${veiledCount === 1 ? '' : 's'}`;
-        lit = true;
-        tone = 'hot';
-      } else if (previewCount > 0) {
-        label = `3rd ×2 · ${previewCount} Flash`;
-        lit = true;
-        tone = 'lit';
-      } else {
-        label = '3rd Tap ×2';
-        lit = false;
-      }
-      break;
-    }
-    case 'voltaic_storm': {
-      alwaysExpanded = true;
-      if (p.stormTier === 0) {
-        label = 'CALM · Bolt';
-        lit = false;
-      } else {
-        const tierLabel = p.stormTier === 2 ? 'SUPERCELL +2' : 'STORM +1';
-        const countdown =
-          run.timeLeft !== null || p.stormMsLeft > 0
-            ? `${Math.max(0, Math.ceil(p.stormMsLeft / 1000))}s`
-            : `${p.stormSetsLeft}S`;
-        label = p.stormSatisfied ? `${tierLabel} · ${countdown} ✓` : `${tierLabel} · ${countdown}!`;
-        lit = true;
-        tone = p.stormSatisfied ? 'safe' : 'warn';
-      }
-      break;
-    }
-    case 'coiled_ambush': {
-      alwaysExpanded = true;
-      const step = p.viperFlurryStep;
-      if (step === 0) {
-        const maxCoil = Math.max(1.1, passiveTuningOf(run, 'viper.coilMaxMult') || 1.5);
-        const full = p.viperCoilMult >= maxCoil - 0.01;
-        label = full ? `COIL ${p.viperCoilMult.toFixed(2)}×!` : `Coil ${p.viperCoilMult.toFixed(2)}×`;
-        lit = p.viperCoilMult > 1.05;
-        tone = full ? 'hot' : lit ? 'lit' : 'default';
-      } else {
-        const secs = (Math.max(0, p.viperChainMsLeft) / 1000).toFixed(1);
-        if (step === 1) {
-          label = `SET 2 NOW! ${secs}s`;
-          lit = true;
-          tone = 'danger';
-        } else if (step === 2) {
-          const m3 = Math.round((passiveTuningOf(run, 'viper.thirdStrikeMult') || 2.0) * 10) / 10;
-          label = `SET 3: ${m3}× · ${secs}s`;
-          lit = true;
-          tone = 'hot';
-        } else {
-          const m4 = Math.round((passiveTuningOf(run, 'viper.fourthStrikeMult') || 2.5) * 10) / 10;
-          label = `SET 4: ${m4}× · ${secs}s`;
-          lit = true;
-          tone = 'hot';
-        }
-      }
-      break;
-    }
-  }
-  const compactIdle = collapseIdle && !lit && !alwaysExpanded;
-  const toneStyle =
-    tone === 'danger'
-      ? st.passiveToneDanger
-      : tone === 'warn'
-        ? st.passiveToneWarn
-        : tone === 'hot'
-          ? st.passiveToneHot
-          : tone === 'safe'
-            ? st.passiveToneSafe
-            : lit
-              ? st.passiveToneLit
-              : null;
-  const iconAndTextColor =
-    tone === 'danger'
-      ? '#FFFFFF'
-      : tone === 'warn'
-        ? '#991B1B'
-        : tone === 'safe'
-          ? '#065F46'
-          : INK;
-  return (
-    <TouchableOpacity
-      testID={`run-passive-${id}`}
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
-      hitSlop={hitSlopFor(compactIdle ? 24 : 44, 24, noBottomBleed)}
-      disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={{ expanded: !compactIdle }}
-      style={[
-        st.stat,
-        toneStyle,
-        compactIdle && st.passiveIdlePip,
-        !lit && !compactIdle && { opacity: alwaysExpanded ? 0.88 : 0.6 },
-      ]}
-      accessibilityLabel={`${def.name}: ${label}`}
-    >
-      <Icon name={def.icon} size={13} color={iconAndTextColor} />
-      {!compactIdle && (
-        <Text
-          style={[st.statText, { fontSize: scaleText(11, textScale), color: iconAndTextColor }]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-      )}
-    </TouchableOpacity>
-  );
-};
-
-/** Riveted warm gold/amber Permanent Board-Slot Power badge that pops cleanly when empowered. */
-const SlotPowerBadge: React.FC<{
-  slotIndex: number;
-  bonus: number;
-  effects: boolean;
-  reduced: boolean;
-}> = ({ slotIndex, bonus, effects, reduced }) => {
-  const prevBonus = useRef(bonus);
-  const pop = useSharedValue(1);
-
-  useEffect(() => {
-    if (bonus > prevBonus.current && effects && !reduced) {
-      cancelAnimation(pop);
-      pop.value = withSequence(
-        withTiming(1.24, { duration: MS.feedback, easing: EASE.pop }),
-        withSpring(1, SPRING.snappy)
-      );
-    }
-    prevBonus.current = bonus;
-  }, [bonus, effects, reduced, pop]);
-
-  useEffect(() => () => cancelAnimation(pop), [pop]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pop.value }],
-  }));
-
-  return (
-    <Animated.View
-      testID={`slot-power-badge-${slotIndex}`}
-      pointerEvents="none"
-      accessibilityLabel={`Permanent slot power plus ${Math.round(bonus)}`}
-      style={[st.slotPowerBadge, animStyle]}
-    >
-      <Icon name="lorc/anvil-impact" size={9.5} color="#78350F" noShadow />
-      <Text style={st.slotPowerBadgeText}>+{Math.round(bonus)}</Text>
-    </Animated.View>
-  );
-};
-
-/**
- * Pixel-aligned non-interactive grid layered inside `boardInner` (mirrors `GameBoard`'s
- * exact `padding: 5, gap: 5`, `rows × 3` flex cells) to render:
- *   1. Permanent Board-Slot Power (`slotBonus[idx] > 0`) gold socket frame + bottom-center anvil badge
- *      — visually anchored to the board socket itself, distinct from temporary `card.bonusPoints` Card Power on the card face.
- *   2. Unified Sticky Card (`isCardSticky(card)`) tactile dashed amber slot rim across Piñata, Tar Pit,
- *      Monolith, Enemy Armored, and Chain Gang (paired with the unified Sticky boot chip on `Card`).
- */
-const BoardSlotOverlay: React.FC<{
-  board: readonly Card[];
-  slotBonus?: readonly number[];
-  rows: number;
-  effects: boolean;
-  reduced: boolean;
-}> = ({ board, slotBonus, rows, effects, reduced }) => (
-  <View pointerEvents="none" style={st.slotOverlayGrid} testID="board-slot-overlay">
-    {Array.from({ length: rows }).map((_, rowIdx) => (
-      <View key={rowIdx} style={st.slotOverlayRow}>
-        {[0, 1, 2].map(colIdx => {
-          const slotIdx = rowIdx * 3 + colIdx;
-          const card = board[slotIdx];
-          const bonus = slotBonus?.[slotIdx] ?? 0;
-          const isSticky = Boolean(card && !card.isDud && !card.isFaceDown && isCardSticky(card));
-          return (
-            <View key={slotIdx} style={st.slotOverlayCell}>
-              {bonus > 0 && (
-                <>
-                  <View style={st.slotPowerSocketRim} testID={`slot-power-frame-${slotIdx}`} />
-                  <View style={st.slotPowerBadgeAnchor}>
-                    <SlotPowerBadge slotIndex={slotIdx} bonus={bonus} effects={effects} reduced={reduced} />
-                  </View>
-                </>
-              )}
-              {isSticky && (
-                <View style={st.stickyCardRim} testID={`slot-sticky-frame-${slotIdx}`} />
-              )}
-            </View>
-          );
-        })}
-      </View>
-    ))}
-  </View>
-);
-
-const BOARD_CUE_PALETTE = {
-  board_wipe: { bg: 'rgba(220, 38, 38, 0.24)', border: '#DC2626', pillBg: '#991B1B', icon: 'skoll/nuclear-bomb' as IconName },
-  slot_empower: { bg: 'rgba(245, 158, 11, 0.20)', border: '#D97706', pillBg: '#92400E', icon: 'lorc/anvil-impact' as IconName },
-  shading_on: { bg: 'rgba(124, 58, 237, 0.22)', border: '#7C3AED', pillBg: '#5B21B6', icon: 'lorc/layered-armor' as IconName },
-  shading_quenched: { bg: 'rgba(14, 165, 233, 0.20)', border: '#0284C7', pillBg: '#0369A1', icon: 'delapouite/sparkles' as IconName },
-} as const;
-
-/** Crisp <= 300 ms GPU-only one-shot overlay for Board Wipe, Slot Empower, and Shading transitions (zero FX_BUDGET drag). */
-const BoardCueFlash: React.FC<{
-  kind: 'board_wipe' | 'slot_empower' | 'shading_on' | 'shading_quenched';
-  label: string;
-  effects: boolean;
-  reduced: boolean;
-}> = ({ kind, label, effects, reduced }) => {
-  const palette = BOARD_CUE_PALETTE[kind];
-  const opacity = useSharedValue(effects && !reduced ? 0 : 0.9);
-  const scale = useSharedValue(effects && !reduced ? 0.92 : 1);
-
-  useEffect(() => {
-    if (!effects || reduced) {
-      opacity.value = withSequence(
-        withTiming(0.85, { duration: 40, easing: EASE.ui }),
-        withDelay(180, withTiming(0, { duration: 80, easing: EASE.exitSoft }))
-      );
-      scale.value = 1;
-      return () => {
-        cancelAnimation(opacity);
-        cancelAnimation(scale);
-      };
-    }
-    opacity.value = withSequence(
-      withTiming(1, { duration: 70, easing: EASE.enter }),
-      withDelay(110, withTiming(0, { duration: 120, easing: EASE.exitSoft }))
-    );
-    scale.value = withSequence(
-      withTiming(1.03, { duration: 90, easing: EASE.pop }),
-      withTiming(1, { duration: 190, easing: EASE.exitSoft })
-    );
-    return () => {
-      cancelAnimation(opacity);
-      cancelAnimation(scale);
-    };
-  }, [effects, reduced, opacity, scale]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <Animated.View
-      pointerEvents="none"
-      testID={`board-cue-${kind}`}
-      style={[
-        st.boardCueOverlay,
-        { backgroundColor: palette.bg, borderColor: palette.border },
-        animStyle,
-      ]}
-    >
-      <View style={[st.boardCuePill, { backgroundColor: palette.pillBg }]}>
-        <Icon name={palette.icon} size={13} color={COLORS.actionYellow} noShadow />
-        <Text style={st.boardCueText}>{label}</Text>
-      </View>
-    </Animated.View>
-  );
-};
-
-/** Soft pulsing glow behind the board while an evolution runs ([FX-14] gated on appActive, effects & reducedMotion). */
-const EvolutionGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, effects = true }) => {
-  const appActive = useAppActive();
-  const reducedMotion = useReducedMotion();
-  const shouldPulse = active && appActive && effects && !reducedMotion;
-  const o = useSharedValue(0);
-  useEffect(() => {
-    cancelAnimation(o);
-    if (!shouldPulse) {
-      if (!appActive) {
-        o.value = 0.32;
-      } else {
-        o.value = withTiming(0.32, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
-      }
-      return () => cancelAnimation(o);
-    }
-    o.value = withSequence(
-      withTiming(0.24, { duration: MS.quick, easing: EASE.ui }),
-      withRepeat(withTiming(0.54, { duration: 680, easing: EASE.drift }), -1, true)
-    );
-    return () => cancelAnimation(o);
-  }, [shouldPulse, appActive, o]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.View testID="evolution-glow" pointerEvents="none" style={[st.glow, style]} />;
-};
-
-/**
- * Shading Surge meter: [FX-24] 60fps GPU `scaleX` fill interpolated over `TICK_MS`,
- * plus [FX-14] border-accent rim pulse gated strictly on `active && appActive && effects && !reducedMotion`
- * (zero text scaling jitter).
- */
-const SurgeBar: React.FC<{
-  surge: NonNullable<RunState['surge']>;
-  active: boolean;
-  compact?: boolean;
-  effects?: boolean;
-}> = ({
-  surge,
-  active,
-  compact = false,
-  effects = true,
-}) => {
-  const appActive = useAppActive();
-  const reducedMotion = useReducedMotion();
-  const secs = Math.ceil(surge.msLeft / 1000);
-  const durationMs = surge.active ? SURGE_RULES.surgeMs : SURGE_RULES.calmMs;
-  const fill = Math.max(0, Math.min(1, surge.active ? surge.msLeft / SURGE_RULES.surgeMs : 1 - surge.msLeft / SURGE_RULES.calmMs));
-  const imminent = !surge.active && surge.msLeft <= SURGE_RULES.warnMs;
-
-  const fillSv = useSharedValue(fill);
-  const prevSurgeActiveRef = useRef(surge.active);
-  const glideActive = active && appActive && effects && !reducedMotion && durationMs > 0;
-
-  useEffect(() => {
-    const phaseChanged = prevSurgeActiveRef.current !== surge.active;
-    prevSurgeActiveRef.current = surge.active;
-
-    if (!glideActive) {
-      cancelAnimation(fillSv);
-      fillSv.value = fill;
-      return;
-    }
-
-    if (phaseChanged || Math.abs(fillSv.value - fill) > 0.14) {
-      cancelAnimation(fillSv);
-      fillSv.value = fill;
-    }
-
-    const delta = TICK_MS / durationMs;
-    const nextFill = surge.active ? Math.max(0, fill - delta) : Math.min(1, fill + delta);
-    fillSv.value = withTiming(nextFill, { duration: TICK_MS, easing: EASE.linear });
-
-    return () => cancelAnimation(fillSv);
-  }, [fill, surge.active, durationMs, glideActive, fillSv]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    opacity: fillSv.value <= 0.001 ? 0 : 1,
-    transform: [{ scaleX: Math.max(0.0001, fillSv.value) }],
-  }));
-
-  // Border-accent pulse overlay (GPU opacity only — never scales bar text!)
-  const rimPulse = useSharedValue(0);
-  const shouldPulse = active && appActive && effects && !reducedMotion && (imminent || surge.active);
-  useEffect(() => {
-    if (!shouldPulse) {
-      cancelAnimation(rimPulse);
-      rimPulse.value = imminent || surge.active ? 0.45 : 0;
-      return;
-    }
-    rimPulse.value = 0.2;
-    rimPulse.value = withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), -1, true);
-    return () => cancelAnimation(rimPulse);
-  }, [shouldPulse, imminent, surge.active, rimPulse]);
-  const rimStyle = useAnimatedStyle(() => ({ opacity: rimPulse.value }));
-
-  const fullLabel = surge.active
-    ? `SHADING SURGE · SETS ×${SURGE_RULES.multiplier} · ${secs}s`
-    : imminent
-      ? `SURGE IN ${secs}s · GET READY`
-      : `Shading surge in ${secs}s`;
-  const label = compact
-    ? surge.active
-      ? `×${SURGE_RULES.multiplier} SURGE ${secs}s`
-      : imminent
-        ? `SURGE ${secs}s!`
-        : `Surge ${secs}s`
-    : fullLabel;
-  return (
-    <View
-      testID="run-surge-bar"
-      accessibilityLabel={fullLabel}
-      style={[
-        st.surgeBar,
-        compact && st.surgeBarCompact,
-        surge.active && st.surgeBarLive,
-        imminent && st.surgeBarSoon,
-      ]}
-    >
-      <Animated.View
-        testID="surge-bar-fill"
-        pointerEvents="none"
-        style={[st.surgeFill, surge.active && st.surgeFillLive, fillStyle]}
-      />
-      {(imminent || surge.active) && (
-        <Animated.View
-          pointerEvents="none"
-          testID="surge-bar-pulse-ring"
-          style={[st.surgePulseRing, surge.active && st.surgePulseRingLive, rimStyle]}
-        />
-      )}
-      <Icon name="lorc/stone-block" size={compact ? 11 : 13} color={surge.active ? '#FFFFFF' : TONE.surge} />
-      <Text style={[st.surgeText, compact && st.surgeTextCompact, surge.active && { color: '#FFFFFF' }]} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-};
-
-const SurgeGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, effects = true }) => {
-  const appActive = useAppActive();
-  const reducedMotion = useReducedMotion();
-  const shouldPulse = active && appActive && effects && !reducedMotion;
-  const o = useSharedValue(0);
-  useEffect(() => {
-    cancelAnimation(o);
-    if (!shouldPulse) {
-      if (!appActive) {
-        o.value = 0.28;
-      } else {
-        o.value = withTiming(0.28, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
-      }
-      return () => cancelAnimation(o);
-    }
-    o.value = withSequence(
-      withTiming(0.2, { duration: MS.quick, easing: EASE.ui }),
-      withRepeat(withTiming(0.48, { duration: 540, easing: EASE.drift }), -1, true)
-    );
-    return () => cancelAnimation(o);
-  }, [shouldPulse, appActive, o]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.View testID="surge-glow" pointerEvents="none" style={[st.glow, { backgroundColor: TONE.surge }, style]} />;
-};
-
 /** Your hearts, under your fighter on a roomy stage or beside them on a compact stage. */
 const Hearts: React.FC<{
   hearts: number;
@@ -4492,18 +3391,6 @@ const st = StyleSheet.create({
   inlineSynergyDock: { flex: 1, minWidth: 120, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 3.5 },
   rightDock: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3.5, flexShrink: 0 },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 24, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, flexShrink: 1 },
-  passiveIdlePip: { width: 24, height: 24, paddingHorizontal: 0, justifyContent: 'center', opacity: 0.45, flexShrink: 0 },
-  passiveToneLit: { backgroundColor: '#FFF1C7', borderColor: INK },
-  passiveToneHot: { backgroundColor: '#FEF08A', borderColor: '#B45309' },
-  passiveToneSafe: { backgroundColor: '#D1FAE5', borderColor: '#047857' },
-  passiveToneWarn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
-  passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D' },
-  hareBeatChip: { gap: 4, paddingHorizontal: 7, paddingVertical: 2 },
-  hareBeatPip: { width: 7, height: 7, borderRadius: 3.5, flexShrink: 0 },
-  hareBeatCol: { flexShrink: 1, minWidth: 0, gap: 1.5 },
-  harePocketTrack: { height: 3.5, borderRadius: 2, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden', position: 'relative' },
-  harePocketZone: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(5, 150, 105, 0.36)' },
-  harePocketFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, transformOrigin: 'left center' },
   statWarn: { backgroundColor: '#FFE1DE', borderColor: COLORS.impactRed },
   statHeld: { backgroundColor: '#D4F4EE', borderColor: COLORS.logicTeal },
   shieldChip: { backgroundColor: '#DBEAFE', borderColor: '#1D4ED8' },
@@ -4559,34 +3446,13 @@ const st = StyleSheet.create({
   wideEvoTextCooldown: { color: '#4B5563' },
   wideEvoTrack: { height: 3, borderRadius: 1.5, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden' },
   wideEvoFill: { width: '100%', height: '100%', borderRadius: 1.5, transformOrigin: 'left center' },
-  // [UI-15] 8px non-interactive dead-zone buffer below st.hud on mobile portrait + top clip on boardInner
+  // 8px non-interactive dead-zone buffer below st.hud on mobile portrait + top clip on boardInner
   boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
   boardWrapWide: { padding: 12, alignItems: 'center', justifyContent: 'center' },
   boardWrapShortLandscape: { padding: 6 },
   boardWrapCompact: { justifyContent: 'center', alignItems: 'center' },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
   boardInnerPortraitClip: { overflow: 'hidden' },
-  slotOverlayGrid: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, padding: 5, gap: 5, zIndex: 24 },
-  slotOverlayRow: { flex: 1, flexDirection: 'row', gap: 5, minHeight: 0 },
-  slotOverlayCell: { flex: 1, minWidth: 0, minHeight: 0, position: 'relative' },
-  slotPowerSocketRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 12, borderWidth: 2, borderColor: '#D97706', backgroundColor: 'rgba(245, 158, 11, 0.08)' },
-  slotPowerBadgeAnchor: { position: 'absolute', left: 0, right: 0, bottom: -3, alignItems: 'center' },
-  slotPowerBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#B45309', paddingHorizontal: 6, paddingVertical: 1 },
-  slotPowerBadgeText: { fontSize: 11, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
-  stickyCardRim: { position: 'absolute', left: 1, right: 1, top: 1, bottom: 1, borderRadius: 11, borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#B45309' },
-  boardCueOverlay: { position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', zIndex: 35 },
-  boardCuePill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 2, borderColor: INK, paddingHorizontal: 12, paddingVertical: 5 },
-  boardCueText: { fontSize: 12.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.8 },
-  surgeBar: { flex: 1, minWidth: 0, minHeight: 22, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: TONE.surgePale, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 1, gap: 4 },
-  surgeBarCompact: { flex: 1, paddingHorizontal: 6 },
-  surgeBarSoon: { borderColor: TONE.surge },
-  surgeBarLive: { borderColor: TONE.surge, backgroundColor: '#9D174D' },
-  surgeFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#FBCFE8', transformOrigin: 'left center' },
-  surgeFillLive: { backgroundColor: TONE.surge },
-  surgePulseRing: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 2, borderColor: TONE.surge },
-  surgePulseRingLive: { borderColor: '#FFFDF5' },
-  surgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
-  surgeTextCompact: { fontSize: 11, letterSpacing: 0.1 },
   tipDim: { position: 'absolute', left: 0, right: 0, zIndex: 299, backgroundColor: 'rgba(10,10,10,0.5)' },
   tipWrap: { position: 'absolute', left: 0, right: 0, zIndex: 300, alignItems: 'center', paddingHorizontal: 12 },
   tipArrow: { width: 18, height: 18, backgroundColor: COLORS.actionYellow, transform: [{ rotate: '45deg' }], marginBottom: -11, alignSelf: 'flex-start', marginLeft: 70 },

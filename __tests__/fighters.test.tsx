@@ -7,6 +7,31 @@ import { getEnemyPersonality, getEnemyRigPivots } from '@/components/enemies/ene
 import { ReactionChannels, useCreatureMotion } from '@/components/creatures/useCreatureMotion';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
 import { BLINK, CREATURE_ACTING, ENEMY_ATTACK, HIT, THROW, hitstopHoldMs } from '@/utils/motion';
+import { CHARACTERS } from '@/utils/gameDefinitions';
+import {
+  getFighterHealthState,
+  FIGHTER_MOOD_MOTION,
+  resolveFighterAmbientMood,
+  resolveFighterExpression,
+} from '@/utils/fighterAnimations';
+import {
+  TAU,
+  advancePhase,
+  computeVolumePreservedScale,
+  createSecondOrderState,
+  sampleOrganicBreath,
+  sampleOverlappingWave,
+  stepSecondOrder,
+} from '@/utils/proceduralMotion';
+import { getFighterPersonality } from '@/components/fighters/fighterRegistry';
+import { computeMoodLoopRates, computeMoodPoseTargets } from '@/utils/creatureAnimations';
+import { createNewSave } from '@/adventure/progress';
+import { getLevel } from '@/adventure/data/levels';
+import AdventureRun from '@/adventure/components/AdventureRun';
+import Camp from '@/adventure/components/Camp';
+import UnlockReveal from '@/adventure/components/UnlockReveal';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
 
 const mockWithTiming = jest.fn();
 const mockWithDelay = jest.fn();
@@ -43,31 +68,6 @@ jest.mock('react-native-reanimated', () => {
     }),
   };
 });
-import { CHARACTERS } from '@/utils/gameDefinitions';
-import {
-  getFighterHealthState,
-  FIGHTER_MOOD_MOTION,
-  resolveFighterAmbientMood,
-  resolveFighterExpression,
-} from '@/utils/fighterAnimations';
-import {
-  TAU,
-  advancePhase,
-  computeVolumePreservedScale,
-  createSecondOrderState,
-  sampleOrganicBreath,
-  sampleOverlappingWave,
-  stepSecondOrder,
-} from '@/utils/proceduralMotion';
-import { getFighterPersonality } from '@/components/fighters/fighterRegistry';
-import { computeMoodLoopRates, computeMoodPoseTargets } from '@/utils/creatureAnimations';
-import { createNewSave } from '@/adventure/progress';
-import { getLevel } from '@/adventure/data/levels';
-import AdventureRun from '@/adventure/components/AdventureRun';
-import Camp from '@/adventure/components/Camp';
-import UnlockReveal from '@/adventure/components/UnlockReveal';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Text, View } from 'react-native';
 
 jest.mock('@/components/Icon', () => {
   const { View: RNView, Text: RNText } = require('react-native');

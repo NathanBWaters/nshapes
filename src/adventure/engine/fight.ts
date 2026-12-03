@@ -248,12 +248,16 @@ export interface FightHooks {
   applyEffect?(d: Draft, eff: Effect, label?: string, ownerWeaponId?: string): boolean;
   /** End an active evolution early (1-shot finisher). */
   endEvolution?(d: Draft, weaponId?: string): boolean;
-  /** Extend active evolutions (used by untimed-level Time fallback). */
-  extendEvolutions?(d: Draft, ms: number, scope?: 'all' | 'other', ownerWeaponId?: string): boolean;
+  /** Extend active evolutions (used by untimed-level Time fallback and evolution rules). */
+  extendEvolutions?(d: Draft, ms: number, scope?: 'all' | 'self' | 'other', ownerWeaponId?: string): boolean;
   /** Advance all charging weapon evolutions by `amount` ticks (Prism Frog Apex / `chargeEvolutions` rule effect). */
   chargeEvolutions?(d: Draft, amount: number): boolean;
   /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
   refireLeftWeapon?(d: Draft, times: number): boolean;
+  /** Route queued growth signals without a fight.ts -> growth.ts cycle. */
+  onGrowth?(d: Draft, ev: GrowthSignal): void;
+  /** Route non-Set evolution events without a fight.ts -> evolutions.ts cycle. */
+  onEvoEvent?(d: Draft, ev: EvoHookEvent): void;
 }
 
 /**
@@ -356,6 +360,8 @@ export interface Draft extends RunState {
   _ruleZeroOpsCloned?: boolean;
   /** Storm Jellyfish: tier of the Storm that just ended this drain (so `stormChanged('end')` rules can check `stormTierAtLeast(2)`) */
   _lastEndedStormTier: 0 | 1 | 2;
+  /** Recursion depth guard while growth procs trigger follow-up effects */
+  _growthProcDepth: number;
 }
 
 export const recordRuleFiring = (d: Draft, key: string) => {
@@ -466,6 +472,7 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _lines: [],
   _logSet: null,
   _lastEndedStormTier: 0,
+  _growthProcDepth: 0,
 });
 
 export const finish = (d: Draft, prev?: RunState): RunState => {
@@ -477,7 +484,7 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
     _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
-    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, ...rest
+    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, _growthProcDepth, ...rest
   } = d;
   const connections =
     prev &&
@@ -522,19 +529,8 @@ export const emit = (d: Draft, type: RunEventType, amount?: number, text?: strin
 
 /** Things weapon growth watches that are not queued fight events */
 export type GrowthSignal = FightEvent | { on: 'own'; weaponId: string } | { on: 'doubled' } | { on: 'feat'; name: string };
-/** engine/growth.ts listens to every queued event and signal (set from there, so this file does not depend on it) */
-let growthHook: ((d: Draft, ev: GrowthSignal) => void) | null = null;
-export const setGrowthHook = (hook: (d: Draft, ev: GrowthSignal) => void) => {
-  growthHook = hook;
-};
-export const signalGrowth = (d: Draft, signal: GrowthSignal) => growthHook?.(d, signal);
-
-/** engine/evolutions.ts listens for non-Set events without introducing a circular module dependency */
-let evoEventHook: ((d: Draft, ev: EvoHookEvent) => void) | null = null;
-export const setEvoEventHook = (hook: (d: Draft, ev: EvoHookEvent) => void) => {
-  evoEventHook = hook;
-};
-export const notifyEvoEvent = (d: Draft, ev: EvoHookEvent) => evoEventHook?.(d, ev);
+export const signalGrowth = (d: Draft, signal: GrowthSignal) => d._hooks.onGrowth?.(d, signal);
+export const notifyEvoEvent = (d: Draft, ev: EvoHookEvent) => d._hooks.onEvoEvent?.(d, ev);
 
 export const enqueue = (
   d: Draft,
@@ -574,7 +570,7 @@ export const enqueue = (
     ...(extra?.harmony !== undefined ? { harmony: extra.harmony } : {}),
   };
   d._queue.push({ ev, chain: d._chain, setCtx: d._setCtx });
-  growthHook?.(d, ev);
+  signalGrowth(d, ev);
   // Mirror key fight events into per-weapon evolution trackers
   // (Cap echo evolution charging to at most 2 per manual action so chained multi-Echo turns never ignite target-3 evos on Set 1)
   if (on === 'weapon' && kind && (kind !== 'echo' || d._echoesThisAction <= 2)) {

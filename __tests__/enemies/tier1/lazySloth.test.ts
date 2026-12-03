@@ -8,7 +8,6 @@
  * Known Bug: Time sync issues - these tests verify the defeat condition
  * boundary behavior with various time values including floating point edge cases.
  */
-import type { RoundStats, EnemyStartResult, EnemyTickResult, EnemyMatchResult } from '@/types/enemy';
 import { createLazySloth } from '@/utils/enemies/tier1/lazySloth';
 import { createRoundStats, createCard, createTestBoard, resetCardIdCounter } from '../../testUtils';
 

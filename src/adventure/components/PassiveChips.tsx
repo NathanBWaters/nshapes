@@ -1,0 +1,517 @@
+import React, { useEffect } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import Icon from '@/components/Icon';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { COLORS } from '@/utils/colors';
+import { EASE } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive } from '../data/passives';
+import { passiveTuningOf } from '../engine/run';
+import { beatPocketForValues, patientWindowMsForMods } from '../engine/passives';
+import type { PassiveId, RunState } from '../types';
+import { gearModifiers } from './GearChips';
+import { INK } from './ui';
+
+export const NOOP = () => {};
+
+/** Compute >= 44x44px touch target hitSlop; portrait lower-rail uses bottom: 0 to protect row-0 cards. */
+export const hitSlopFor = (w: number, h: number, noBottomBleed = false) => {
+  const dx = Math.max(0, Math.ceil((44 - w) / 2));
+  const needY = Math.max(0, 44 - h);
+  if (noBottomBleed) return { top: needY, bottom: 0, left: dx, right: dx };
+  const dy = Math.ceil(needY / 2);
+  return { top: dy, bottom: dy, left: dx, right: dx };
+};
+
+/** Live tuned Combo window matching engine `comboWindowMs`. */
+export const comboWindowMs = (run: RunState): number =>
+  comboWindowFor(
+    run.passives.includes('combo') ? passiveTuningOf(run, 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
+    run.attributes.length
+  );
+
+/** Unified live Patience window matching engine `patientWindowMs` (5000ms base, floor 2500ms). */
+export const patientWindowMsOf = (run: RunState): number =>
+  patientWindowMsForMods(gearModifiers(run).passiveTuning, run.attributes.length);
+
+/** March Hare trait-scaled `[minMs, maxMs]` Beat Pocket window matching engine `beatPocketFor`. */
+export const beatPocketWindowOf = (run: RunState): { minMs: number; maxMs: number } =>
+  beatPocketForValues(passiveTuningOf(run, 'beat.minMs') || 2200, passiveTuningOf(run, 'beat.maxMs') || 4400, run.attributes.length);
+
+type PassiveChipTone = 'default' | 'lit' | 'hot' | 'safe' | 'warn' | 'danger';
+
+/**
+ * March Hare live pulsing Beat Pocket meter (`RUSH / ON BEAT / DRAG` + Harmony 0–5).
+ * Driven strictly off `run.passive.hareBeatElapsedMs` with GPU-composited pulse gated on `useAppActive()`.
+ */
+export const HareBeatChip: React.FC<{
+  run: RunState;
+  active: boolean;
+  effects: boolean;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  onPress?: () => void;
+}> = ({ run, active, effects, guardPress = false, noBottomBleed = false, onPress }) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const textScale = useTextScale();
+  const def = getPassive('four_four_pocket');
+  const p = run.passive;
+  const { minMs, maxMs } = beatPocketWindowOf(run);
+  const elapsed = p.hareBeatElapsedMs;
+  const maxStacks = Math.max(1, Math.round(passiveTuningOf(run, 'beat.maxStacks') || 5));
+  const isWaveOpener = run.setsThisWave === 0;
+  const isHalfBeat =
+    !isWaveOpener &&
+    passiveTuningOf(run, 'beat.halfBeatEnabled') > 0 &&
+    elapsed >= 900 &&
+    elapsed <= 1300;
+  const zone: 'RUSH' | 'ON BEAT' | 'DRAG' =
+    isWaveOpener || isHalfBeat || (elapsed >= minMs && elapsed <= maxMs)
+      ? 'ON BEAT'
+      : elapsed < minMs
+        ? 'RUSH'
+        : 'DRAG';
+
+  const spanMs = Math.max(maxMs + 900, 1000);
+  const progress = isWaveOpener
+    ? (minMs + maxMs) / (2 * spanMs)
+    : Math.max(0.03, Math.min(1, elapsed / spanMs));
+  const pocketStartPct = Math.round((minMs / spanMs) * 100);
+  const pocketWidthPct = Math.max(12, Math.round(((maxMs - minMs) / spanMs) * 100));
+
+  const pulseScale = useSharedValue(1);
+  const pulseOpacity = useSharedValue(1);
+  const shouldPulse = active && appActive && effects && !reducedMotion && zone === 'ON BEAT';
+
+  useEffect(() => {
+    cancelAnimation(pulseScale);
+    cancelAnimation(pulseOpacity);
+    if (!shouldPulse) {
+      pulseScale.value = 1;
+      pulseOpacity.value = 1;
+      return () => {
+        cancelAnimation(pulseScale);
+        cancelAnimation(pulseOpacity);
+      };
+    }
+    pulseScale.value = withRepeat(
+      withSequence(
+        withTiming(1.26, { duration: 240, easing: EASE.pop }),
+        withTiming(0.94, { duration: 240, easing: EASE.drift })
+      ),
+      -1,
+      false
+    );
+    pulseOpacity.value = withRepeat(
+      withTiming(0.62, { duration: 240, easing: EASE.drift }),
+      -1,
+      true
+    );
+    return () => {
+      cancelAnimation(pulseScale);
+      cancelAnimation(pulseOpacity);
+    };
+  }, [shouldPulse, pulseScale, pulseOpacity]);
+
+  const beatPipStyle = useAnimatedStyle(() => ({
+    opacity: pulseOpacity.value,
+    transform: [{ scale: pulseScale.value }],
+  }));
+
+  const chipStyle =
+    zone === 'ON BEAT'
+      ? st.passiveToneSafe
+      : zone === 'DRAG'
+        ? st.passiveToneWarn
+        : st.passiveToneLit;
+  const pipColor =
+    zone === 'ON BEAT' ? '#059669' : zone === 'DRAG' ? '#DC2626' : '#D97706';
+  const textColor =
+    zone === 'ON BEAT' ? '#065F46' : zone === 'DRAG' ? '#991B1B' : INK;
+  const label = `${zone} · H${p.hareHarmony}/${maxStacks}`;
+
+  return (
+    <TouchableOpacity
+      testID="run-passive-four_four_pocket"
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(92, 24, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={{ expanded: true }}
+      style={[st.stat, st.hareBeatChip, chipStyle]}
+      accessibilityLabel={`${def.name}: ${zone}, Harmony ${p.hareHarmony} of ${maxStacks}${p.hareFermataShield ? ', Fermata shield ready' : ''}`}
+    >
+      <Animated.View
+        testID="run-hare-beat-pip"
+        style={[st.hareBeatPip, { backgroundColor: pipColor }, beatPipStyle]}
+      />
+      <Icon name={def.icon} size={13} color={textColor} />
+      <View style={st.hareBeatCol}>
+        <Text style={[st.statText, { fontSize: scaleText(11, textScale), color: textColor }]} numberOfLines={1}>
+          {label}
+        </Text>
+        <View style={st.harePocketTrack} pointerEvents="none">
+          <View
+            style={[
+              st.harePocketZone,
+              { left: `${pocketStartPct}%`, width: `${pocketWidthPct}%` },
+            ]}
+          />
+          <View
+            style={[
+              st.harePocketFill,
+              { backgroundColor: pipColor, transform: [{ scaleX: progress }] },
+            ]}
+          />
+        </View>
+      </View>
+      {p.hareFermataShield && (
+        <Icon name="lorc/checked-shield" size={11} color="#0F766E" noShadow />
+      )}
+    </TouchableOpacity>
+  );
+};
+
+/** One passive's live state; collapses idle state into a compact dim pip on portrait. */
+export const PassiveChip: React.FC<{
+  id: PassiveId;
+  run: RunState;
+  active?: boolean;
+  effects?: boolean;
+  collapseIdle?: boolean;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  onPress?: () => void;
+}> = ({ id, run, active = true, effects = true, collapseIdle = false, guardPress = false, noBottomBleed = false, onPress }) => {
+  const textScale = useTextScale();
+  if (id === 'four_four_pocket') {
+    return (
+      <HareBeatChip
+        run={run}
+        active={active}
+        effects={effects}
+        guardPress={guardPress}
+        noBottomBleed={noBottomBleed}
+        onPress={onPress}
+      />
+    );
+  }
+  const def = getPassive(id);
+  const p = run.passive;
+  const sinceSet = run.elapsedMs - run.lastMatchAtMs;
+  const sinceRealSet = (run.realElapsedMs ?? run.elapsedMs) - (run.lastMatchRealMs ?? run.lastMatchAtMs);
+  let label = '';
+  let lit = false;
+  let alwaysExpanded = false;
+  let tone: PassiveChipTone = 'default';
+  switch (id) {
+    case 'nine_lives': {
+      const waveShield = run.waveShields ?? 0;
+      if (waveShield > 0) {
+        label = p.nineLivesLeft > 0 ? `shield · ${p.nineLivesLeft}` : 'shield';
+        lit = true;
+      } else {
+        label = p.nineLivesLeft > 0 ? `${p.nineLivesLeft} life` : 'used';
+        lit = p.nineLivesLeft > 0;
+      }
+      break;
+    }
+    case 'scrappy': {
+      const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
+      const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
+      label = `+${total}`;
+      lit = missing > 0;
+      break;
+    }
+    case 'combo': {
+      const live = run.combo > 0 && sinceSet <= comboWindowMs(run);
+      label = live ? `×${run.combo}` : 'combo';
+      lit = live;
+      break;
+    }
+    case 'hot_streak': {
+      const mult = Math.round(Math.max(1, passiveTuningOf(run, 'hotStreak.multiplier') || 1.35) * 100) / 100;
+      label = p.hotStreak ? `×${mult} ready` : 'streak';
+      lit = p.hotStreak;
+      break;
+    }
+    case 'grudge': {
+      const dmg = p.grudge * passiveTuningOf(run, 'grudge.damage');
+      label = p.grudge > 0 ? `+${dmg}` : 'calm';
+      lit = p.grudge > 0;
+      break;
+    }
+    case 'thick_hide': {
+      const sh = (run.waveShields ?? 0) + (run.shields ?? 0);
+      label = sh > 0 ? `${sh} shield` : 'spent';
+      lit = sh > 0;
+      break;
+    }
+    case 'patience': {
+      const wait = patientWindowMsOf(run) - sinceRealSet;
+      label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
+      lit = wait <= 2000;
+      break;
+    }
+    case 'deep_freeze': label = run.frozenMs > 0 ? `${Math.ceil(run.frozenMs / 1000)}s` : 'rainbow'; lit = run.frozenMs > 0; break;
+    case 'zoomies': label = `in ${p.zoomiesIn}`; lit = p.zoomiesIn <= 2; break;
+    case 'fetch': label = 'fetch'; lit = false; break;
+    case 'big_scoop': label = `in ${p.scoopIn}`; lit = p.scoopIn <= 2; break;
+    case 'tidal_counter':
+      if (run.parry?.phase === 'staggered') {
+        label = 'stagger!';
+        lit = true;
+      } else if (run.parry?.phase === 'windup') {
+        label = 'counter!';
+        lit = true;
+      } else {
+        label = p.tidalCounters > 0 ? `${p.tidalCounters}× wave` : 'ready';
+        lit = false;
+      }
+      break;
+    case 'living_monument': {
+      alwaysExpanded = true;
+      const cairns = run.board.filter(c => !c.isDud && (c.cairnTier ?? 0) > 0);
+      const count = cairns.length;
+      const topTier = cairns.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
+      const minErosion = cairns.reduce((mn, c) => Math.min(mn, c.cairnErosion ?? 99), 99);
+      const maxTier = Math.min(4, Math.max(2, Math.round(passiveTuningOf(run, 'cairn.maxTier') || 3)));
+      if (count > 0) {
+        const readyShatter = topTier >= maxTier || count >= 2;
+        label = `${count} Cairn${count === 1 ? '' : 's'} · T${topTier}${readyShatter ? '★' : ''}`;
+        lit = true;
+        tone = readyShatter ? 'hot' : minErosion <= 1 ? 'warn' : 'lit';
+      } else {
+        label = '0 Cairns';
+        lit = false;
+      }
+      break;
+    }
+    case 'crucible_blaze': {
+      alwaysExpanded = true;
+      const whMs = Math.max(1000, passiveTuningOf(run, 'ember.whiteHotMs') || 2500);
+      const embers = run.board.filter(
+        c => !c.isDud && (c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0)
+      );
+      const whiteHot = embers.filter(c =>
+        c.emberUntil !== undefined ? c.emberUntil - run.elapsedMs <= whMs : c.emberSetsLeft === 1
+      ).length;
+      const ashDuds = run.board.filter(
+        c => c.isDud && (c.ashSetsLeft !== undefined || c.ashUntil !== undefined)
+      ).length;
+      if (whiteHot > 0) {
+        label = ashDuds > 0 ? `${embers.length} HOT! · ${ashDuds} Ash` : `${embers.length} HOT!`;
+        lit = true;
+        tone = 'hot';
+      } else if (embers.length > 0) {
+        label =
+          ashDuds > 0
+            ? `${embers.length} Ember · ${ashDuds} Ash`
+            : `${embers.length} Ember${embers.length === 1 ? '' : 's'}`;
+        lit = true;
+        tone = 'lit';
+      } else if (ashDuds > 0) {
+        label = `${ashDuds} Ash Dud`;
+        lit = true;
+        tone = 'warn';
+      } else {
+        label = '0 Embers';
+        lit = false;
+      }
+      break;
+    }
+    case 'chromatic_ladder': {
+      alwaysExpanded = true;
+      const rung = p.prismRung;
+      const prevDiff = p.prismPrevDiff;
+      const rungBadge = rung >= 3 ? `R${rung}★` : rung > 0 ? `R${rung}` : '1→2→3★';
+      if (p.prismFreeNote) {
+        label = `${rungBadge} · FREE`;
+        lit = true;
+        tone = 'safe';
+      } else if (prevDiff > 0) {
+        label = `${rungBadge} · ≠${prevDiff}`;
+        lit = true;
+        tone = rung >= 3 ? 'hot' : 'lit';
+      } else {
+        label = '1→2→3★';
+        lit = false;
+      }
+      break;
+    }
+    case 'counterfeit_stamp': {
+      alwaysExpanded = true;
+      const every = Math.max(1, Math.round(passiveTuningOf(run, 'contraband.stampEvery') || 3));
+      const graces = run.stats.graces;
+      if (p.stampReady) {
+        label = `STAMP READY · ${graces}G`;
+        lit = true;
+        tone = 'safe';
+      } else {
+        label = `Stamp ${p.stampProgress}/${every} · ${graces}G`;
+        lit = graces > 0 || p.stampProgress > 0;
+        tone = lit ? 'lit' : 'default';
+      }
+      break;
+    }
+    case 'three_shell_finale': {
+      alwaysExpanded = true;
+      const veiledCount = run.board.filter(c => !c.isDud && c.veiled).length;
+      const previewCount = run.board.filter(
+        c => !c.isDud && !c.veiled && c.veiledFlashUntilMs !== undefined
+      ).length;
+      if (veiledCount > 0) {
+        label = `3rd ×2 · ${veiledCount} Shell${veiledCount === 1 ? '' : 's'}`;
+        lit = true;
+        tone = 'hot';
+      } else if (previewCount > 0) {
+        label = `3rd ×2 · ${previewCount} Flash`;
+        lit = true;
+        tone = 'lit';
+      } else {
+        label = '3rd Tap ×2';
+        lit = false;
+      }
+      break;
+    }
+    case 'voltaic_storm': {
+      alwaysExpanded = true;
+      if (p.stormTier === 0) {
+        label = 'CALM · Bolt';
+        lit = false;
+      } else {
+        const tierLabel = p.stormTier === 2 ? 'SUPERCELL +2' : 'STORM +1';
+        const countdown =
+          run.timeLeft !== null || p.stormMsLeft > 0
+            ? `${Math.max(0, Math.ceil(p.stormMsLeft / 1000))}s`
+            : `${p.stormSetsLeft}S`;
+        label = p.stormSatisfied ? `${tierLabel} · ${countdown} ✓` : `${tierLabel} · ${countdown}!`;
+        lit = true;
+        tone = p.stormSatisfied ? 'safe' : 'warn';
+      }
+      break;
+    }
+    case 'coiled_ambush': {
+      alwaysExpanded = true;
+      const step = p.viperFlurryStep;
+      if (step === 0) {
+        const maxCoil = Math.max(1.1, passiveTuningOf(run, 'viper.coilMaxMult') || 1.5);
+        const full = p.viperCoilMult >= maxCoil - 0.01;
+        label = full ? `COIL ${p.viperCoilMult.toFixed(2)}×!` : `Coil ${p.viperCoilMult.toFixed(2)}×`;
+        lit = p.viperCoilMult > 1.05;
+        tone = full ? 'hot' : lit ? 'lit' : 'default';
+      } else {
+        const secs = (Math.max(0, p.viperChainMsLeft) / 1000).toFixed(1);
+        if (step === 1) {
+          label = `SET 2 NOW! ${secs}s`;
+          lit = true;
+          tone = 'danger';
+        } else if (step === 2) {
+          const m3 = Math.round((passiveTuningOf(run, 'viper.thirdStrikeMult') || 2.0) * 10) / 10;
+          label = `SET 3: ${m3}× · ${secs}s`;
+          lit = true;
+          tone = 'hot';
+        } else {
+          const m4 = Math.round((passiveTuningOf(run, 'viper.fourthStrikeMult') || 2.5) * 10) / 10;
+          label = `SET 4: ${m4}× · ${secs}s`;
+          lit = true;
+          tone = 'hot';
+        }
+      }
+      break;
+    }
+  }
+  const compactIdle = collapseIdle && !lit && !alwaysExpanded;
+  const toneStyle =
+    tone === 'danger'
+      ? st.passiveToneDanger
+      : tone === 'warn'
+        ? st.passiveToneWarn
+        : tone === 'hot'
+          ? st.passiveToneHot
+          : tone === 'safe'
+            ? st.passiveToneSafe
+            : lit
+              ? st.passiveToneLit
+              : null;
+  const iconAndTextColor =
+    tone === 'danger'
+      ? '#FFFFFF'
+      : tone === 'warn'
+        ? '#991B1B'
+        : tone === 'safe'
+          ? '#065F46'
+          : INK;
+  return (
+    <TouchableOpacity
+      testID={`run-passive-${id}`}
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(compactIdle ? 24 : 44, 24, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={{ expanded: !compactIdle }}
+      style={[
+        st.stat,
+        toneStyle,
+        compactIdle && st.passiveIdlePip,
+        !lit && !compactIdle && { opacity: alwaysExpanded ? 0.88 : 0.6 },
+      ]}
+      accessibilityLabel={`${def.name}: ${label}`}
+    >
+      <Icon name={def.icon} size={13} color={iconAndTextColor} />
+      {!compactIdle && (
+        <Text
+          style={[st.statText, { fontSize: scaleText(11, textScale), color: iconAndTextColor }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      )}
+    </TouchableOpacity>
+  );
+};
+
+const st = StyleSheet.create({
+  stat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    minHeight: 24,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+    flexShrink: 1,
+  },
+  passiveIdlePip: { width: 24, height: 24, paddingHorizontal: 0, justifyContent: 'center', opacity: 0.45, flexShrink: 0 },
+  passiveToneLit: { backgroundColor: '#FFF1C7', borderColor: INK },
+  passiveToneHot: { backgroundColor: '#FEF08A', borderColor: '#B45309' },
+  passiveToneSafe: { backgroundColor: '#D1FAE5', borderColor: '#047857' },
+  passiveToneWarn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
+  passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D' },
+  hareBeatChip: { gap: 4, paddingHorizontal: 7, paddingVertical: 2 },
+  hareBeatPip: { width: 7, height: 7, borderRadius: 3.5, flexShrink: 0 },
+  hareBeatCol: { flexShrink: 1, minWidth: 0, gap: 1.5 },
+  harePocketTrack: { height: 3.5, borderRadius: 2, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden', position: 'relative' },
+  harePocketZone: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(5, 150, 105, 0.36)' },
+  harePocketFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, transformOrigin: 'left center' },
+  statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
+});

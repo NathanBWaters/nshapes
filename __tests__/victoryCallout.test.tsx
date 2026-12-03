@@ -255,7 +255,7 @@ describe('resolveVictoryCallout', () => {
 });
 
 describe('KillCamOverlay & LevelResults stay aligned across star tiers', () => {
-  const cases: Array<{
+  const cases: {
     name: string;
     stars: 1 | 2 | 3;
     endReason: 'survived' | 'defeated';
@@ -263,7 +263,7 @@ describe('KillCamOverlay & LevelResults stay aligned across star tiers', () => {
     heartsLeft: number;
     expectedHeadline: string;
     expectKoTag: boolean;
-  }> = [
+  }[] = [
     {
       name: '1-star survived with 0 mistakes',
       stars: 1,

@@ -37,9 +37,9 @@ interface TriggerMatchOptions {
   isMegaMatch?: boolean;
   /** Match also healed the fighter */
   didHeal?: boolean;
-  /** Fire dedicated Set-launch `'throw'` lunge on normal Sets (`[FX-09]`) */
+  /** Fire dedicated Set-launch `'throw'` lunge on normal Sets */
   useThrow?: boolean;
-  /** Dynamic cheer release delay (ms) synced to Set flight time (`[FX-23]`) */
+  /** Dynamic cheer release delay (ms) synced to Set flight time */
   releaseMs?: number;
   /** Match landed a Counter-Parry or Golden Perfect Parry */
   isParry?: boolean;
@@ -139,8 +139,8 @@ export function useFighterConductor({
         // Near-miss saved by Grace!
         fireReaction('relief', { emotion: 'grace_relief' });
       } else if (opts.useThrow && !opts.isMegaMatch && nextStreak < 3) {
-        // [FX-09]: Dedicated directional Set-launch throw lunge on normal Sets;
-        // streaks >= 3 & mega-matches celebrate with an impact-synced cheer hop ([FX-23]).
+        // Dedicated directional Set-launch throw lunge on normal Sets;
+        // streaks >= 3 & mega-matches celebrate with an impact-synced cheer hop.
         fireReaction('throw', { emotion: 'attack_fierce' });
       } else {
         fireReaction(

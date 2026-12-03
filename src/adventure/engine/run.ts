@@ -10,7 +10,7 @@
  * the live rules (rules/engine.ts `drain`), per-weapon timed evolutions are
  * evaluated, then `resolve` decides what's next.
  */
-import type { Card, CardReward, CharacterName, Color, PlayerStats, Shape, Weapon } from '@/types';
+import type { Card, CardReward, Color, PlayerStats, Shape, Weapon } from '@/types';
 import type { EnemyEvent } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import { MATCH_REWARDS, getBoardSizeForAttributes } from '@/utils/gameConfig';
@@ -24,19 +24,17 @@ import type {
   AdventureSave,
   AdventureWeapon,
   BeltBadge,
-  CoopCombatGiftKind,
   FeatureFlag,
   FightLogMathItem,
   LevelDef,
-  ParryRequirement,
   ParrySpec,
   PassiveId,
+  RunAction,
   RunEventType,
   RunReliefOptions,
   RunState,
   SetFollowUpItem,
   SynergyAttrId,
-  SynergyCounters,
 } from '../types';
 import type { Effect, WeaponTriggerKind } from '../rules/types';
 import { createRng } from './rng';
@@ -78,9 +76,7 @@ import {
   isCardWanted,
 } from './cardPredicates';
 import {
-  activeWeaponEvolutions,
   effectiveWeaponIdAt,
-  EVOLUTION_CHASSIS,
   getSkillNode,
   getWeaponEvolution,
   liveSources,
@@ -91,6 +87,7 @@ import {
   chargeWeaponEvolutions,
   endEvolution,
   evaluateWeaponEvolutionsOnSet,
+  evaluateWeaponEvolutionsOnEvent,
   extendEvolutions,
   igniteWeaponEvolution,
   initWeaponEvolutions,
@@ -100,7 +97,7 @@ import {
   type SetEvalTelemetry,
 } from './evolutions';
 import { growthModifiers, WEAPON_GROWTH } from '../data/weaponGrowth';
-import { isHintedSet, noteGrowth, seedGrowth } from './growth';
+import { handleGrowthSignal, isHintedSet, noteGrowth, seedGrowth } from './growth';
 import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } from './hazards';
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import {
@@ -177,7 +174,7 @@ const normalizeAdventureRewards = (
 export const SACRIFICE_BASE_DAMAGE = 18;
 export const SACRIFICE_COOLDOWN_MS = 15000;
 
-/** Explicit Sacrifice / Redraw ([GP-05]) unlocks in World 2 from 2-6 onward (and in practice/sandbox). */
+/** Explicit Sacrifice / Redraw unlocks in World 2 from 2-6 onward (and in practice/sandbox). */
 export const isSacrificeUnlocked = (level: LevelDef): boolean => {
   if (level.rules.sandbox) return true;
   if (level.biome === 'canyon' || level.biome === 'peaks' || level.biome === 'summit') return true;
@@ -189,78 +186,7 @@ export const isSacrificeUnlocked = (level: LevelDef): boolean => {
   return false;
 };
 
-export type RunAction =
-  | {
-      type: 'MATCH';
-      cards: Card[];
-      rewards?: CardReward[];
-      effects?: WeaponEffectResult;
-      hinted?: boolean;
-      graceUsed?: boolean;
-      resolveWeapons?: boolean;
-    }
-  /** Defensive Grace Save ([GP-04]): consumes 1 Grace, spares heart, resets chains, cycles 3 cards, 0 base damage */
-  | { type: 'GRACE_SAVE'; cards: Card[] }
-  /** Tactical Sacrifice / Redraw ([GP-05]): costs 1♥, sweeps up to 3 cards, deals 18 shockwave */
-  | { type: 'SACRIFICE'; cardIds: string[] }
-  | { type: 'INVALID'; cards: Card[] }
-  | { type: 'REPLACE'; ids: string[] }
-  | { type: 'BURN'; card: Card }
-  | { type: 'TICK'; ms: number }
-  | { type: 'USE_HINT' }
-  /** Mimic Octopus free peek: flips a Veiled blind shell face-up cleanly (forfeiting its blind-match bonus). */
-  | { type: 'PEEK_SHELL'; cardId: string }
-  | { type: 'NEXT_WAVE' }
-  | { type: 'CLEAR_EVENTS'; upTo: number }
-  /** Pure dev/sandbox actions for FightDebugDrawer ([TP-11]) & TrainingLabBar ([TP-12]); gated off in production non-sandbox fights */
-  | { type: 'DEV_SET_FOE_HP'; hp: number }
-  | { type: 'DEV_FREEZE_CLOCK'; frozen?: boolean }
-  | { type: 'DEV_TRIGGER_EVO'; weaponId?: string }
-  | { type: 'DEV_ADVANCE_EVO'; weaponId?: string; amount?: number }
-  | { type: 'DEV_TRIGGER_PARRY'; window?: 'windup' | 'perfect'; counter?: ParryRequirement; clear?: boolean }
-  | { type: 'DEV_TOGGLE_SURGE'; active?: boolean }
-  | {
-      type: 'DEV_SWAP_LOADOUT';
-      fighter?: CharacterName;
-      weaponId?: string;
-      weaponLevel?: number;
-      toggleWeaponId?: string;
-    }
-  | { type: 'DEV_SET_HEARTS'; hearts: number }
-  | { type: 'DEV_RESET_DUMMY' }
-  /** Pure deterministic 2P Co-Op reducer actions (inert in solo mode where `isCoop` is falsy). */
-  | {
-      type: 'COOP_SYNC_BOSS';
-      foeHp: number;
-      foeMaxHp?: number;
-      allyHit?: { amount: number; allyName?: string; isRainbow?: boolean };
-      parry?: {
-        phase: 'calm' | 'windup' | 'staggered';
-        msLeft?: number;
-        durationMs?: number;
-        crossParry?: { perfect: boolean; allyName?: string };
-      };
-    }
-  | {
-      type: 'COOP_SYNC_SYNERGY';
-      counters?: Partial<SynergyCounters>;
-      deltas?: Partial<SynergyCounters>;
-    }
-  | {
-      type: 'COOP_RECEIVE_GIFT';
-      gift: CoopCombatGiftKind;
-      fromName?: string;
-    }
-  | {
-      type: 'COOP_SET_CAGED';
-      caged: boolean;
-      reviveHearts?: number;
-      rescuedByName?: string;
-    }
-  | {
-      type: 'COOP_FORCE_DEFEAT';
-      reason?: 'hearts' | 'time_up' | 'both_caged' | 'retreat';
-    };
+export type { RunAction };
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -924,18 +850,6 @@ const applyMatch = (
   }
   flatItems.push(...passives.items, ...newPassives.flatItems, ...tricks.flatItems);
 
-  const activeEvos = activeWeaponEvolutions(d.weaponEvolutions);
-  if (EVOLUTION_CHASSIS.setFlatDamage > 0) {
-    for (const evo of activeEvos) {
-      flatItems.push({
-        label: getWeaponEvolution(evo.evoId)?.name ?? 'Active Evolution',
-        amount: EVOLUTION_CHASSIS.setFlatDamage,
-        note: 'active Evolution bonus',
-        sourceRef: `evo:${evo.evoId}`,
-      });
-    }
-  }
-
   const preSlowFlat =
     points +
     slotBonusTotal +
@@ -956,10 +870,9 @@ const applyMatch = (
     passives.bonus +
     newPassives.flat +
     tricks.flat +
-    growthDamage +
-    activeEvos.length * EVOLUTION_CHASSIS.setFlatDamage;
+    growthDamage;
 
-  // D8 Untimed-level fallback: clock slow converts into +10% base damage per 10% slow
+  // Untimed-level fallback: clock slow converts into +10% base damage per 10% slow
   let untimedSlowBonus = 0;
   if (d.timeLeft === null && (m.clockSlowPct ?? 0) > 0 && preSlowFlat > 0) {
     const slowPct = Math.min(CLOCK_SLOW_CAP_PCT, m.clockSlowPct!);
@@ -973,15 +886,12 @@ const applyMatch = (
     flatItems.push({ label: 'Minimum damage floor', amount: -unclampedFlat, note: 'Set damage cannot drop below 0' });
   }
 
-  // Tight, readable multipliers (Evolutions & Holo stack ADDITIVELY)
   const rainbowBaseMult = rainbow ? Math.max(0.1, 1 + (m.rainbowMultiplierBonus ?? 0)) : 1;
   const rainbowBoosted = rainbow && rainbowBaseMult > 1;
 
-  const perEvoAdd = EVOLUTION_CHASSIS.setAdditiveMult;
-  const activeEvoMult = activeEvos.length > 0 ? Math.max(1, 1 + activeEvos.length * perEvoAdd) : 1;
   const holoMult = holoInSet > 0 ? 1 + holoInSet * (BASE_RULES.holoCardMult ?? 0.2) + newPassives.holoMultExtra : 1;
   const enemyMult = (enemyResult.pointsMultiplier || 1) * (statMods.pointsMultiplier || 1);
-  // D4: Reserve primed nextSetMultiplier for manual Sets only so Echoes never steal it!
+  // Reserve primed nextSetMultiplier for manual Sets only so Echoes never steal it
   const usedNextSetMult = opts.auto ? 1 : d.nextSetMultiplier;
   const preTricksSetMult = Math.min(BASE_RULES.maxNextSetMultiplier, usedNextSetMult * hotStreak.mult);
   const setMult = preTricksSetMult * tricks.multiplier;
@@ -1020,20 +930,6 @@ const applyMatch = (
         sourceRef: `weapon:${g.wId}`,
       });
       runningRainbow = next;
-    }
-  }
-  if (activeEvoMult !== 1) {
-    let runningEvo = 1;
-    for (const evo of activeEvos) {
-      const next = runningEvo + perEvoAdd;
-      const factor = next / runningEvo;
-      multItems.push({
-        label: getWeaponEvolution(evo.evoId)?.name ?? 'Active Evolution',
-        amount: Math.round(factor * 1000) / 1000,
-        note: `+${Math.round(perEvoAdd * 100)}% active Evolution`,
-        sourceRef: `evo:${evo.evoId}`,
-      });
-      runningEvo = next;
     }
   }
   if (holoMult !== 1) {
@@ -1078,7 +974,6 @@ const applyMatch = (
   const totalMult =
     surgeMult *
     rainbowBaseMult *
-    activeEvoMult *
     holoMult *
     conditionalMult *
     enemyMult *
@@ -1154,7 +1049,6 @@ const applyMatch = (
       baseDamageBeforeMult: Math.round(flat * 10) / 10,
       ...(surgeMult !== 1 ? { surgeMultiplier: surgeMult } : {}),
       ...(holoMult !== 1 ? { holoMultiplier: Math.round(holoMult * 1000) / 1000 } : {}),
-      ...(activeEvoMult !== 1 ? { activeEvoMultiplier: Math.round(activeEvoMult * 1000) / 1000 } : {}),
       collateral,
       flatBonus: Math.round((flat - rawPoints) * 10) / 10,
       ...(flatItems.length > 0 ? { flatItems } : {}),
@@ -1939,6 +1833,8 @@ const HOOKS: FightHooks = {
   extendEvolutions,
   chargeEvolutions: (d, amount) => chargeWeaponEvolutions(d, 'all', amount),
   refireLeftWeapon,
+  onGrowth: handleGrowthSignal,
+  onEvoEvent: evaluateWeaponEvolutionsOnEvent,
 };
 
 // ─── Setup ──────────────────────────────────────────────────────────────────
@@ -1958,7 +1854,7 @@ export interface CreateRunOptions {
   features?: Set<FeatureFlag>;
   /** Optional overrides used by Starfall Summit runs without affecting Adventure Mode */
   overrides?: RunOverrides;
-  /** Optional run-level relief / Tailwind / Cauldron Wager modifiers ([GP-10] / [GP-16]) */
+  /** Optional run-level relief / Tailwind / Cauldron Wager modifiers */
   relief?: RunReliefOptions;
   /** Opt-in lab telemetry: count firings & zero-op firings per rule key (zero overhead when omitted) */
   trackRuleFirings?: boolean;
@@ -2328,7 +2224,7 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
   };
 };
 
-/** Defensive Grace Save ([GP-04]). */
+/** Defensive Grace Save. */
 const applyGraceSave = (d: Draft, cards: Card[]) => {
   const picked = cards.slice(0, 3).map(c => d.board.find(b => b.id === c.id) ?? c);
   d.replacing = [...new Set([...d.replacing, ...picked.map(c => c.id)])];

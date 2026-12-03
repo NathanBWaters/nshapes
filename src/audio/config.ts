@@ -6,15 +6,24 @@
  * (those modules read from `getActiveAudioConfig()` and register live-sync hooks).
  */
 import { useEffect, useState } from 'react';
+import { LEGACY_FIGHTER_NAME_MAP } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
-import type { AmbienceBiome, AmbienceKind } from './ambience';
-import type { CueName } from './band';
-import type { Duty, Patch, SfxTier, Space } from './chip';
-import type { FighterVoiceId } from './fighterVoices';
-import type { DrumId, InstrumentId } from './instruments';
-import type { ArrangementStyle } from './songs';
-import type { ModeName } from './theory';
-import type { EvolutionGroove } from './voices';
+import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
+import type {
+  AmbienceBiome,
+  AmbienceKind,
+  ArrangementStyle,
+  CueName,
+  DrumId,
+  Duty,
+  EvolutionGroove,
+  FighterVoiceId,
+  InstrumentId,
+  ModeName,
+  Patch,
+  SfxTier,
+  Space,
+} from './types';
 import {
   AUDIO_CONFIG_SCHEMA_VERSION,
   AUDIO_CONFIG_SECTIONS,
@@ -593,7 +602,7 @@ export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AU
     out.fighters.cooldownMs = int(f.cooldownMs, out.fighters.cooldownMs, 0, 10000);
     if (isRecord(f.voices)) {
       for (const id of Object.keys(out.fighters.voices) as FighterVoiceId[]) {
-        const legacyKey = id === 'Panda' ? 'Badger' : id === 'Axolotl' ? 'Pelican' : undefined;
+        const legacyKey = Object.entries(LEGACY_FIGHTER_NAME_MAP).find(([, next]) => next === id)?.[0];
         const fv = f.voices[id] ?? (legacyKey ? f.voices[legacyKey] : undefined);
         const fb = out.fighters.voices[id];
         if (isRecord(fv)) {
@@ -655,11 +664,8 @@ export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AU
 
 // ─── Storage & Reactive Store ───────────────────────────────────────────────
 
-const hasMmkv = (): boolean =>
-  Boolean(storage && typeof storage.getString === 'function' && typeof storage.set === 'function');
-
 const loadSavedFromStorage = (): AudioConfig => {
-  if (!hasMmkv()) return deepClone(FACTORY_AUDIO_CONFIG);
+  if (!hasMmkv(storage, 'string')) return deepClone(FACTORY_AUDIO_CONFIG);
   try {
     const raw = storage.getString(AUDIO_CONFIG_STORAGE_KEY);
     if (!raw) return deepClone(FACTORY_AUDIO_CONFIG);
@@ -671,7 +677,7 @@ const loadSavedFromStorage = (): AudioConfig => {
 };
 
 const writeSavedToStorage = (cfg: AudioConfig): void => {
-  if (!hasMmkv()) return;
+  if (!hasMmkv(storage, 'string')) return;
   try {
     storage.set(AUDIO_CONFIG_STORAGE_KEY, JSON.stringify(cfg));
   } catch {
@@ -927,14 +933,8 @@ export const reloadAudioConfigFromStorage = (): void => {
 
 /** Test helper: cleanly reset both draft & saved state to FACTORY_AUDIO_CONFIG and clear MMKV key. */
 export const resetAudioConfigForTests = (): void => {
-  if (hasMmkv()) {
-    const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
-    try {
-      if (typeof s.remove === 'function') s.remove(AUDIO_CONFIG_STORAGE_KEY);
-      else if (typeof s.delete === 'function') s.delete(AUDIO_CONFIG_STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
+  if (hasMmkv(storage, 'string')) {
+    safeStorageRemove(storage, AUDIO_CONFIG_STORAGE_KEY);
   }
   savedConfig = deepClone(FACTORY_AUDIO_CONFIG);
   draftConfig = deepClone(FACTORY_AUDIO_CONFIG);

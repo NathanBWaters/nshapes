@@ -5,7 +5,7 @@
  */
 import { baseCardReward, runReducer } from '@/adventure/engine/run';
 import { BOTS, simulateRun } from '@/adventure/engine/bot';
-import { barePlan, investedPlan } from '@/adventure/engine/botBuilds';
+import { investedMaxBeltPlan, typicalMaxBeltPlan } from '@/adventure/engine/botBuilds';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { LEVELS } from '@/adventure/data/levels';
 import { BASE_RULES, SURGE_RULES } from '@/adventure/data/rules';
@@ -72,7 +72,7 @@ describe('fight log', () => {
   it('accounts for every point of damage in real bot fights', () => {
     for (const id of ['1-4', '2-3', '3-5', '4-2', '5-3']) {
       const level = LEVELS.find(l => l.id === id)!;
-      for (const plan of [barePlan(level), investedPlan(level)]) {
+      for (const plan of [typicalMaxBeltPlan(level), investedMaxBeltPlan(level)]) {
         const { state } = simulateRun(level, createNewSave(), BOTS.average, 11, plan);
         expect(sum(state)).toBe(state.totalDamage);
         expect(state.log.filter(e => e.kind === 'set').length + freeSets(state)).toBe(state.matches);

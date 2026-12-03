@@ -1,9 +1,10 @@
-/**
- * Slow motion for the effects. Dev tools only (/dev/fx, and
- * `__nshapesFx.slow = 8` in a dev build's console): every delay and duration
- * of the stage is multiplied by `slow`, so an effect can be watched frame by
- * frame. The fight itself is not slowed.
- */
-export const fxClock = { slow: 1 };
+import { getDevOverrides, subscribeDevOverrides } from '../engine/devOverrides';
+
+/** Live slow-mo factor shared across Reanimated worklets (`1` = normal speed). */
+export const fxClock = { slow: Math.round(1 / getDevOverrides().slowMoRate) };
+
+subscribeDevOverrides(s => {
+  fxClock.slow = Math.round(1 / s.slowMoRate);
+});
 
 export const fxMs = (ms: number): number => ms * fxClock.slow;

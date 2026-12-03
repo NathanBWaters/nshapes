@@ -1,5 +1,5 @@
 /**
- * [OB-20] Campaign Ending Ceremony (`5-5` The Hydra clear):
+ * Campaign Ending Ceremony (`5-5` The Hydra clear):
  *   Beat 1 (Star Restored): The Hydra breathes heavily and recedes as golden Star Shards reunite.
  *   Beat 2 (Full Crew Reunion): Painted sunrise meadow plate (`story-ending-plate.png`) with all
  *           rescued friends hopping in on a celebratory stagger and breathing alive out-of-phase.
@@ -25,7 +25,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { MotionModal, useModalMotion } from '@/components/ScreenTransition';
+import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
@@ -159,7 +160,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
     setPaused(p => !p);
   }, []);
 
-  // [UI-23] Unified web keyboard shortcuts (`Enter`/`Space` advance or resume, `Esc` pause/resume)
+  // Unified web keyboard shortcuts (`Enter`/`Space` advance or resume, `Esc` pause/resume)
   useKeyboardNav({
     enabled: visible,
     priority: KEY_PRIORITY.OVERLAY,

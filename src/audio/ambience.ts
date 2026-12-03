@@ -1,5 +1,5 @@
 /**
- * Low-priority procedural biome ambience bed ([AU-20]).
+ * Low-priority procedural biome ambience bed.
  *
  * Sakurai Ep. #202 ("Balancing Ambient Sound"):
  *   - Sits at the lowest priority (-20 dB base via chip.ambienceBus, ducked -12 dB under Tier S/A SFX).
@@ -12,22 +12,11 @@ import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { chip } from './chip';
 import { getActiveAudioConfig, registerAudioEngineSync } from './config';
 import { audioFlags } from './settings';
+import type { AmbienceBiome, AmbienceKind } from './types';
 
-export type AmbienceBiome =
-  | 'meadow'
-  | 'woods'
-  | 'camp'
-  | 'canyon'
-  | 'peaks'
-  | 'summit'
-  | 'boss'
-  | 'title'
-  | 'story'
-  | 'map';
+export type { AmbienceBiome, AmbienceKind };
 
-export type AmbienceKind = 'meadowAir' | 'woodlandBreeze' | 'campfire' | 'mountainWind';
-
-export interface AmbienceSpec {
+interface AmbienceSpec {
   kind: AmbienceKind;
   label: string;
   filterType: BiquadFilterType;
@@ -39,7 +28,7 @@ export interface AmbienceSpec {
   crackle?: boolean;
 }
 
-export const AMBIENCE_PROFILES: Record<AmbienceKind, AmbienceSpec> = {
+const AMBIENCE_PROFILES: Record<AmbienceKind, AmbienceSpec> = {
   meadowAir: {
     kind: 'meadowAir',
     label: 'Meadow Rustle',

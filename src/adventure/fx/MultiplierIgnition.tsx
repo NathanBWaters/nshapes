@@ -35,17 +35,16 @@ import { PARRY_RULES } from '../data/parry';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { growthModifiers } from '../data/weaponGrowth';
 import {
-  EVOLUTION_CHASSIS,
   activeWeaponEvolutions,
   getSkillNode,
   liveRules,
   liveSources,
 } from '../engine/sources';
-import { BASE_PATIENCE_MS, MIN_PATIENCE_MS } from '../engine/passives';
+import { BASE_PATIENCE_MS, patientWindowMsForMods } from '../engine/passives';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import type { Condition, Scale, Trigger } from '../rules/types';
 import type { RunState, SetIgnition } from '../types';
-import { INK } from '../components/ui';
+import { INK } from '../ui/theme';
 import { fxMs } from './clock';
 import { FX_TIMING } from './script';
 
@@ -427,15 +426,14 @@ const tunedPassiveFromSources = (
 const patientWindowMsFromSources = (
   run: RunState,
   sources: ReturnType<typeof liveSources>
-): number => {
-  const attrCount = run.attributes?.length ?? 3;
-  const directDelta = sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['patience.windowMs'] ?? 0), 0);
-  const legacyPerTraitDelta = sources.reduce(
-    (s, x) => s + (x.source.modifiers?.passiveTuning?.['patience.msPerTrait'] ?? 0),
-    0
+): number =>
+  patientWindowMsForMods(
+    {
+      'patience.windowMs': sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['patience.windowMs'] ?? 0), 0),
+      'patience.msPerTrait': sources.reduce((s, x) => s + (x.source.modifiers?.passiveTuning?.['patience.msPerTrait'] ?? 0), 0),
+    },
+    run.attributes?.length ?? 3
   );
-  return Math.max(MIN_PATIENCE_MS, BASE_PATIENCE_MS + directDelta + legacyPerTraitDelta * attrCount);
-};
 
 const primedConditionsHold = (
   run: RunState,
@@ -507,7 +505,6 @@ const primedRuleLabel = (run: RunState, key: string, callout?: string): string =
  */
 export const computePrimedEquation = (run: RunState): PrimedEquation => {
   const surge = run.surge?.active ? SURGE_RULES.multiplier : 1;
-  const activeEvos = activeWeaponEvolutions(run.weaponEvolutions ?? []);
   const selectedHolo = run.board.filter(c => c.selected && c.holo).length;
   const items: PrimedEquation['items'] = [];
   let base = 3 * BASE_RULES.cardBasePoints;
@@ -647,14 +644,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     items.push({ label: 'Staggered', value: `+${fmt(PARRY_RULES.staggerFlatBonus)}`, kind: 'base', note: 'Foe staggered by Parry' });
   }
 
-  // Active per-weapon Evolution flat bonus (omitted under zero-chassis redesign)
-  if (activeEvos.length > 0 && EVOLUTION_CHASSIS.setFlatDamage > 0) {
-    const evoFlat = activeEvos.length * EVOLUTION_CHASSIS.setFlatDamage;
-    base += evoFlat;
-    const names = activeEvos.map(e => getWeaponEvolution(e.evoId)?.name ?? 'Evolution').join(', ');
-    items.push({ label: names, value: `+${fmt(evoFlat)}`, kind: 'base', note: `+${EVOLUTION_CHASSIS.setFlatDamage} per active Evolution` });
-  }
-
   // Primed deterministic Set-triggered flat damage rules (Rally Horn, Clarity Lens, Revenge Linker, War Drum, etc.)
   for (const kr of liveRules(sourceInput)) {
     const note = primedTriggerNote(run, kr.key, kr.rule.trigger);
@@ -697,24 +686,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'mult',
       note: '4-trait Shading Surge multiplier',
     });
-  }
-  // Active per-weapon Evolution additive multiplier (+0.2× per active evolution)
-  if (activeEvos.length > 0) {
-    const perEvoStep = EVOLUTION_CHASSIS.setAdditiveMult;
-    const evoMult = Math.round((1 + activeEvos.length * perEvoStep) * 100) / 100;
-    if (evoMult > 1.005) {
-      mult *= evoMult;
-      const evoLabel =
-        activeEvos.length === 1
-          ? (getWeaponEvolution(activeEvos[0].evoId)?.name ?? 'Evolved')
-          : `${activeEvos.length}× Evolved`;
-      items.push({
-        label: evoLabel,
-        value: `×${fmt(evoMult)}`,
-        kind: 'mult',
-        note: `+${fmt(perEvoStep)}× additive per active Evolution`,
-      });
-    }
   }
   for (const { key, source } of sources) {
     for (const cm of source.modifiers?.conditionalMultiplier ?? []) {
@@ -762,11 +733,11 @@ interface Props {
   wide?: boolean;
   /** Compact narrow-rail mode (mobile/tablet landscape sidebar): prevents equation vs `?` overlap */
   compact?: boolean;
-  /** [FX-23] Incremented by AdventureRun on every lead `Beat.onLand` to fire the final TOTAL slam on exact impact */
+  /** Incremented by AdventureRun on every lead `Beat.onLand` to fire the final TOTAL slam on exact impact */
   landSeq?: number;
-  /** [FX-23] Planned flight + slip duration (ms) for distributing tally steps up to impact */
+  /** Planned flight + slip duration (ms) for distributing tally steps up to impact */
   impactMs?: number;
-  /** [UI-15] Require long-press on the main bar during active Parry wind-up / card selection (keep `?` dot instant) */
+  /** Require long-press on the main bar during active Parry wind-up / card selection (keep `?` dot instant) */
   guardPress?: boolean;
   onPress?: () => void;
 }
@@ -890,7 +861,7 @@ const MultiplierIgnition: React.FC<Props> = ({
     setStepIdx(0);
     popValue(baseScale);
 
-    // [FX-23]: Distribute intermediate steps across 0..(impactMs - 32) scaled by fxMs so nothing finishes early
+    // Distribute intermediate steps across 0..(impactMs - 32) scaled by fxMs so nothing finishes early
     const plannedImpact = Math.max(80, impactMs);
     const windowMs = Math.max(40, plannedImpact - 32);
     const extraStepCount = breakdown.steps.length - 1;
@@ -913,7 +884,7 @@ const MultiplierIgnition: React.FC<Props> = ({
       );
     }
 
-    // [FX-23]: Payoff Slam fires on the exact lead `Beat.onLand` commit (`landSeq`),
+    // Payoff Slam fires on the exact lead `Beat.onLand` commit (`landSeq`),
     // never spoiling damage 180 ms early at 70 ms. Safety timeout catches non-flying kills or standalone previews.
     let slammed = false;
     const fireSlam = () => {
@@ -1141,7 +1112,7 @@ const MultiplierIgnition: React.FC<Props> = ({
         >
           {inner}
         </TouchableOpacity>
-        {/* Explicit `?` stays 1-tap instant even while the thumb-zone guard is on ([UI-15]) */}
+        {/* Explicit `?` stays 1-tap instant even while the thumb-zone guard is on */}
         <TouchableOpacity
           testID="score-info-dot"
           onPress={onPress}
