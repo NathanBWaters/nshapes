@@ -14,6 +14,7 @@ import { BTN_PRESS, EASE, MS, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -431,6 +432,26 @@ const AdventureMap: React.FC<Props> = ({
                 fill="none"
               />
             ))}
+            {branches.map(b => {
+              const arrival = arrivals.get(b.level.id);
+              if (!arrival || !b.parent) return null;
+              const drawMs = Math.max(MS.move, arrival.popMs - arrival.startMs);
+              return (
+                <AnimatedInkLine
+                  key={`ink-${b.level.id}`}
+                  testID={`secret-path-ink-${b.level.id}`}
+                  x1={b.parent.x}
+                  y1={b.parent.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={COLORS.actionYellow}
+                  strokeWidth={9}
+                  durationMs={drawMs}
+                  delayMs={arrival.startMs}
+                  reduced={reducedMotion}
+                />
+              );
+            })}
           </Svg>
 
           {/* A path that just opened draws itself out, dash by dash, from the level it hangs off */}
@@ -1048,7 +1069,7 @@ const s = StyleSheet.create({
   bannerTitle: { fontWeight: '900', letterSpacing: 2, fontSize: 16 },
   bannerSub: { fontSize: 12, fontWeight: '600', opacity: 0.8 },
   gate: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '92%', backgroundColor: INK, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, marginTop: 4 },
-  gateText: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '800', fontSize: 11 },
+  gateText: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '800', fontSize: 11, fontVariant: ['tabular-nums'] },
   nodeWrap: { position: 'absolute', width: 120, alignItems: 'center' },
   node: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderBottomWidth: 6, borderColor: INK },
   nodeLocked: { backgroundColor: '#E9E4DC', borderColor: '#B8B0A4' },
@@ -1066,7 +1087,7 @@ const s = StyleSheet.create({
   nodeFrontier: { borderColor: COLORS.deepOnyx, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   crown: { position: 'absolute', top: -14, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 1 },
   nodeMeta: { alignItems: 'center', marginTop: 2, gap: 1 },
-  nodeLabel: { fontWeight: '900', color: INK, fontSize: 12, letterSpacing: 1 },
+  nodeLabel: { fontWeight: '900', color: INK, fontSize: 12, letterSpacing: 1, fontVariant: ['tabular-nums'] },
   newTag: { position: 'absolute', top: -4, right: 6, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
   newTagText: { fontSize: 9, fontWeight: '900', color: INK, letterSpacing: 1 },
   avatar: { position: 'absolute', left: -12, top: -2 },
@@ -1103,7 +1124,7 @@ const s = StyleSheet.create({
   dockLabel: { fontSize: 10, fontWeight: '800', color: INK, marginTop: 2 },
   badgeDot: { position: 'absolute', top: -2, right: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },
   playNext: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, maxWidth: 260 },
-  playNextLabel: { fontWeight: '900', fontSize: 16, color: INK, letterSpacing: 1 },
+  playNextLabel: { fontWeight: '900', fontSize: 16, color: INK, letterSpacing: 1, fontVariant: ['tabular-nums'] },
   playNextSub: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: INK },
 });
 

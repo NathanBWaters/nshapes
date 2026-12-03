@@ -20,11 +20,13 @@ import Animated, {
 import Svg, { Line } from 'react-native-svg';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { COLORS, RADIUS } from '@/utils/colors';
+import { MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAYS } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { CharacterName } from '@/types';
@@ -300,7 +302,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
 
         {/* Animated golden draw-on beams highlighting newly purchased skill links */}
         {freshBeams.map(beam => (
-          <AnimatedLinkBeam key={beam.key} from={beam.from} to={beam.to} />
+          <AnimatedLinkBeam key={beam.key} from={beam.from} to={beam.to} reduced={reduced} />
         ))}
 
         {rootBounds && (
@@ -431,19 +433,30 @@ const CapacityBar: React.FC<{ ratio: number; atCap: boolean; reduced: boolean }>
   );
 };
 
+const BEAM_PAD = 10;
+
 /** Golden ink connector draw-on beam shooting from parent → just-bought node. */
-const AnimatedLinkBeam: React.FC<{ from: { x: number; y: number }; to: { x: number; y: number } }> = ({ from, to }) => {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.max(1, Math.hypot(dx, dy));
-  const angle = Math.atan2(dy, dx);
-  const progress = useSharedValue(0);
+const AnimatedLinkBeam: React.FC<{
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  reduced?: boolean;
+}> = ({ from, to, reduced = false }) => {
+  const minX = Math.min(from.x, to.x) - BEAM_PAD;
+  const minY = Math.min(from.y, to.y) - BEAM_PAD;
+  const boxW = Math.max(1, Math.abs(to.x - from.x) + BEAM_PAD * 2);
+  const boxH = Math.max(1, Math.abs(to.y - from.y) + BEAM_PAD * 2);
+  const lx1 = from.x - minX;
+  const ly1 = from.y - minY;
+  const lx2 = to.x - minX;
+  const ly2 = to.y - minY;
   const glowO = useSharedValue(0);
 
   useEffect(() => {
-    progress.value = 0;
+    cancelAnimation(glowO);
     glowO.value = 0;
-    progress.value = withDelay(OVERLAP.primaryMs, withTiming(1, { duration: MS.move, easing: EASE.enter }));
+    if (reduced) {
+      return () => cancelAnimation(glowO);
+    }
     glowO.value = withDelay(
       OVERLAP.primaryMs,
       withSequence(
@@ -452,15 +465,11 @@ const AnimatedLinkBeam: React.FC<{ from: { x: number; y: number }; to: { x: numb
         withTiming(0, { duration: MS.panel, easing: EASE.enterSoft })
       )
     );
-    return () => {
-      cancelAnimation(progress);
-      cancelAnimation(glowO);
-    };
-  }, [progress, glowO]);
+    return () => cancelAnimation(glowO);
+  }, [reduced, glowO]);
 
   const style = useAnimatedStyle(() => ({
     opacity: glowO.value,
-    transform: [{ rotate: `${angle}rad` }, { scaleX: progress.value }],
   }));
 
   return (
@@ -468,15 +477,41 @@ const AnimatedLinkBeam: React.FC<{ from: { x: number; y: number }; to: { x: numb
       testID="skill-link-beam"
       pointerEvents="none"
       style={[
-        st.linkBeam,
+        st.linkBeamWrap,
         {
-          left: from.x,
-          top: from.y - 4,
-          width: len,
+          left: minX,
+          top: minY,
+          width: boxW,
+          height: boxH,
         },
         style,
       ]}
-    />
+    >
+      <Svg width={boxW} height={boxH}>
+        <AnimatedInkLine
+          x1={lx1}
+          y1={ly1}
+          x2={lx2}
+          y2={ly2}
+          stroke="#FFF3B0"
+          strokeWidth={10}
+          durationMs={MS.move}
+          delayMs={OVERLAP.primaryMs}
+          reduced={reduced}
+        />
+        <AnimatedInkLine
+          x1={lx1}
+          y1={ly1}
+          x2={lx2}
+          y2={ly2}
+          stroke={LINE_OWNED}
+          strokeWidth={6}
+          durationMs={MS.move}
+          delayMs={OVERLAP.primaryMs}
+          reduced={reduced}
+        />
+      </Svg>
+    </Animated.View>
   );
 };
 
@@ -628,6 +663,10 @@ const MapNode: React.FC<{
   );
 };
 
+const DETAIL_OUTER_RADIUS = RADIUS.sheet;
+const DETAIL_PADDING = 12;
+const DETAIL_INNER_RADIUS = Math.max(4, DETAIL_OUTER_RADIUS - DETAIL_PADDING);
+
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 const NodeDetail: React.FC<{
@@ -705,13 +744,14 @@ const NodeDetail: React.FC<{
               ) : null}
             </ScrollView>
             {status === 'owned' ? (
-              <Btn testID="skill-refund-node" variant="secondary" icon="lorc/recycle" label={`Refund +${node.cost}★`} disabled={blockers.length > 0} onPress={onRefund} />
+              <Btn testID="skill-refund-node" variant="secondary" icon="lorc/recycle" label={`Refund +${node.cost}★`} disabled={blockers.length > 0} onPress={onRefund} style={{ borderRadius: DETAIL_INNER_RADIUS }} />
             ) : (
               <SpotlightTarget id="skill:buy-btn" enabled={status === 'buyable'}>
                 <Btn
                   testID="skill-buy"
                   label={`Buy for ${node.cost}★`}
                   disabled={status !== 'buyable'}
+                  style={{ borderRadius: DETAIL_INNER_RADIUS }}
                   onPress={() => {
                     onBuy();
                   }}
@@ -731,12 +771,12 @@ const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 10 },
   back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
   title: { fontWeight: '900', fontSize: 16, color: INK },
-  sub: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7, fontVariant: ['tabular-nums'] },
+  sub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7, fontVariant: ['tabular-nums'] },
   blurb: { color: TONE.onDusk, fontSize: 12, textAlign: 'center' },
   pool: { flexDirection: 'row', alignItems: 'baseline', gap: 2, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   poolGlyph: { color: STAR, fontSize: 15, fontWeight: '900' },
-  poolText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 15, fontVariant: ['tabular-nums'] },
-  poolSub: { color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
+  poolText: { fontFamily: MONO_FONT, color: COLORS.canvasWhite, fontWeight: '900', fontSize: 15, fontVariant: ['tabular-nums'] },
+  poolSub: { fontFamily: MONO_FONT, color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
   passives: { flexDirection: 'row', gap: 8 },
   passivesSingle: { justifyContent: 'center' },
   passive: { flex: 1, backgroundColor: COLORS.actionYellow, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 8, gap: 3 },
@@ -748,12 +788,8 @@ const st = StyleSheet.create({
   passiveTextSingle: { fontSize: 11.5, lineHeight: 16 },
   passiveTag: { fontSize: 8, fontWeight: '900', letterSpacing: 1.5, color: INK, opacity: 0.7 },
   map: { width: '100%', backgroundColor: '#3A2F27', borderRadius: 14, borderWidth: 2.5, borderColor: INK, overflow: 'hidden' },
-  linkBeam: {
+  linkBeamWrap: {
     position: 'absolute',
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.actionYellow,
-    transformOrigin: 'left center',
   },
   burstRing: {
     position: 'absolute',
@@ -768,20 +804,20 @@ const st = StyleSheet.create({
   nodeNeedsStars: { backgroundColor: COLORS.canvasWhite, borderColor: '#A89A8B' },
   nodeLocked: { backgroundColor: '#5B4E43', borderColor: '#7A6B5D' },
   nodeSelected: { borderColor: COLORS.canvasWhite, borderWidth: 4 },
-  cost: { marginTop: 1, fontSize: 9, fontWeight: '900', color: '#D9CFC2', fontVariant: ['tabular-nums'] },
+  cost: { marginTop: 1, fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#D9CFC2', fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, backgroundColor: COLORS.canvasWhite },
   legendText: { fontSize: 10, fontWeight: '700', color: TONE.onDusk },
   sheetWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', padding: 12 },
   sheetBackdrop: { backgroundColor: 'rgba(18,18,18,0.48)' },
-  detail: { width: '100%', maxWidth: 520, maxHeight: '92%', flexShrink: 1, overflow: 'hidden', backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
+  detail: { width: '100%', maxWidth: 520, maxHeight: '92%', flexShrink: 1, overflow: 'hidden', backgroundColor: COLORS.canvasWhite, borderRadius: DETAIL_OUTER_RADIUS, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: DETAIL_PADDING, gap: 8 },
   detailBodyWrap: { flexShrink: 1, minHeight: 0, gap: 8 },
-  detailScroll: { flexShrink: 1, minHeight: 0 },
+  detailScroll: { flexShrink: 1, minHeight: 0, borderRadius: DETAIL_INNER_RADIUS },
   detailScrollContent: { gap: 8 },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   detailName: { fontWeight: '900', fontSize: 16, color: INK },
-  detailMeta: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7 },
+  detailMeta: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7, fontVariant: ['tabular-nums'] },
   detailText: { fontSize: 14, color: INK, lineHeight: 20 },
   detailLinks: { fontSize: 11, color: INK, opacity: 0.75 },
   detailExclusive: { fontSize: 11.5, fontWeight: '800', color: TONE.violet },
@@ -789,7 +825,7 @@ const st = StyleSheet.create({
   capacityBox: { backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
   capacityHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   capacityLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.9, color: INK, opacity: 0.78 },
-  capacityValue: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  capacityValue: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   capacityTrack: { height: 7, borderRadius: 4, backgroundColor: '#E5DDD0', overflow: 'hidden', borderWidth: 1, borderColor: INK },
   capacityFill: { width: '100%', height: '100%', borderRadius: 3, transformOrigin: 'left center' },
 });

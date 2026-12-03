@@ -9,11 +9,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
+import { AnimatedInkCheck } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
+import { MS } from '@/utils/motion';
 import { band, sfx } from '@/audio';
 import type { LevelDef, RunState } from '../types';
 import { isLevelUnlocked, type ResultApplication } from '../progress';
@@ -30,7 +32,7 @@ import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from
 import CompanionBubble from './CompanionBubble';
 import { explainStarBreakdown } from '../engine/challenges';
 import { Btn, INK, starLandMs, starPopDelayMs, StarRow, TONE } from './ui';
-import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, HeroCoinVault, missesShownMs, ResultsCard, ResultStars, revealPayoutMs, rowTurnMs, ScoreTilePop, sealLandMs, TICK_LAG_MS, TickAt, TurnOver, VictorySeal, VictorySunburst } from './ResultsMotion';
+import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, HeroCoinVault, missesShownMs, ResultsCard, ResultStars, revealPayoutMs, rowTurnMs, ScoreTilePop, sealLandMs, TickAt, TurnOver, VictorySeal, VictorySunburst } from './ResultsMotion';
 import { buildAdventureShareUrl } from '../dailySeed';
 import { SocialProfileStorage } from '@/social/profile';
 import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
@@ -585,7 +587,8 @@ const LevelResults: React.FC<Props> = ({
           {!practice && (
             <View style={st.breakdownBox} testID="results-star-breakdown">
               {explainStarBreakdown(level, run, stars).map(row => {
-                const lands = row.earned && row.star <= stars ? starLandMs(row.star - 1) + TICK_LAG_MS : missesShownMs(stars);
+                const starLandAt = starLandMs(row.star - 1);
+                const lands = row.earned && row.star <= stars ? starLandAt : missesShownMs(stars);
                 return (
                   <View key={row.star} style={[st.breakdownRow, row.earned ? st.breakdownRowEarned : st.breakdownRowMissed]} testID={`results-star-row-${row.star}`}>
                     <View style={st.breakdownStarsWrap}>
@@ -599,9 +602,26 @@ const LevelResults: React.FC<Props> = ({
                     <Text style={st.breakdownGoal} numberOfLines={2}>{row.goal}</Text>
                     <TickAt at={lands} reduced={reduced} style={st.breakdownBadgeWrap}>
                       <View style={[st.breakdownBadge, row.earned ? st.breakdownBadgeOk : st.breakdownBadgeMiss]}>
-                        <Text style={[st.breakdownBadgeText, row.earned ? st.breakdownBadgeTextOk : st.breakdownBadgeTextMiss]}>
-                          {row.earned ? `✓ ${row.reason}` : `✗ ${row.reason}`}
-                        </Text>
+                        {row.earned ? (
+                          <View style={st.breakdownBadgeCheckRow}>
+                            <AnimatedInkCheck
+                              testID={`results-star-check-${row.star}`}
+                              size={13}
+                              color="#0F766E"
+                              strokeWidth={3}
+                              delayMs={row.star <= stars ? starLandAt : missesShownMs(stars)}
+                              durationMs={MS.quick}
+                              reduced={reduced}
+                            />
+                            <Text style={[st.breakdownBadgeText, st.breakdownBadgeTextOk]}>
+                              {row.reason}
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={[st.breakdownBadgeText, st.breakdownBadgeTextMiss]}>
+                            {`✗ ${row.reason}`}
+                          </Text>
+                        )}
                       </View>
                     </TickAt>
                   </View>
@@ -952,7 +972,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 3.5,
   },
-  levelId: { fontWeight: '900', letterSpacing: 1.2, fontSize: 11.5, color: '#FFF7E0', flexShrink: 1 },
+  levelId: { fontWeight: '900', letterSpacing: 1.2, fontSize: 11.5, color: '#FFF7E0', flexShrink: 1, fontVariant: ['tabular-nums'] },
   matchupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 4 },
   playerCol: { alignItems: 'center', gap: 5 },
   playerSealWrap: { marginTop: -2 },
@@ -996,12 +1016,13 @@ const st = StyleSheet.create({
   breakdownStars: { fontSize: 13, fontWeight: '900', letterSpacing: 1 },
   breakdownStarsOn: { color: '#E0A800' },
   breakdownStarsOff: { color: '#B8B0A4' },
-  breakdownGoal: { flex: 1, fontSize: 12, fontWeight: '800', color: INK },
+  breakdownGoal: { flex: 1, fontSize: 12, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   breakdownBadgeWrap: { flexShrink: 1, maxWidth: '52%' },
   breakdownBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  breakdownBadgeCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   breakdownBadgeOk: { backgroundColor: '#D4F4EE' },
   breakdownBadgeMiss: { backgroundColor: '#FFE8E5' },
-  breakdownBadgeText: { fontSize: 11, fontWeight: '900' },
+  breakdownBadgeText: { fontSize: 11, fontWeight: '900', flexShrink: 1, fontVariant: ['tabular-nums'] },
   breakdownBadgeTextOk: { color: '#0F766E' },
   breakdownBadgeTextMiss: { color: '#B91C1C' },
   statsRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
@@ -1040,7 +1061,7 @@ const st = StyleSheet.create({
   bountyDoneBox: { alignSelf: 'stretch', gap: 6 },
   bountyDoneCard: { backgroundColor: COLORS.deepOnyx, borderRadius: 8, padding: 8, gap: 6 },
   bountyDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  bountyCoinTag: { fontWeight: '900', color: '#FDE68A', fontSize: 12, flexShrink: 0 },
+  bountyCoinTag: { fontWeight: '900', color: '#FDE68A', fontSize: 12, flexShrink: 0, fontVariant: ['tabular-nums'] },
   bountyRewardPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   bountyWeaponPill: {
     flexDirection: 'row',
@@ -1093,7 +1114,7 @@ const st = StyleSheet.create({
   pathFound: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.deepOnyx, borderRadius: 8, padding: 10 },
   pathFoundTitle: { color: COLORS.actionYellow, fontWeight: '900', letterSpacing: 2, fontSize: 11 },
   pathFoundText: { color: COLORS.canvasWhite, fontWeight: '700', fontSize: 13 },
-  shards: { fontSize: 12, fontWeight: '800', color: '#E9DFD2', opacity: 0.9, marginTop: -2 },
+  shards: { fontSize: 12, fontWeight: '800', color: '#E9DFD2', opacity: 0.9, marginTop: -2, fontVariant: ['tabular-nums'] },
   heroBankWrap: { alignSelf: 'stretch', marginTop: 2 },
   heroScoreBlock: { alignSelf: 'stretch', gap: 6, marginTop: 4 },
   heroScoreRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
@@ -1115,7 +1136,7 @@ const st = StyleSheet.create({
   heroScoreVal: { fontSize: 15, fontWeight: '900', color: '#FFFDF5', fontVariant: ['tabular-nums'] },
   heroScoreValHot: { color: '#FFE033' },
   heroScoreTag: { fontSize: 8, fontWeight: '900', color: '#FFE033', letterSpacing: 0.6 },
-  heroScoreBest: { fontSize: 8, fontWeight: '800', color: '#D6CFC5', opacity: 0.85 },
+  heroScoreBest: { fontSize: 8, fontWeight: '800', color: '#D6CFC5', opacity: 0.85, fontVariant: ['tabular-nums'] },
   heroSocialRow: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
   heroActionPill: {
     flex: 1,
@@ -1135,7 +1156,7 @@ const st = StyleSheet.create({
     borderColor: INK,
   },
   heroActionText: { fontSize: 11.5, fontWeight: '900', color: INK },
-  heroActionTextLight: { fontSize: 11, fontWeight: '900', color: '#FFFDF5' },
+  heroActionTextLight: { fontSize: 11, fontWeight: '900', color: '#FFFDF5', fontVariant: ['tabular-nums'] },
   shareNote: { fontSize: 11, fontWeight: '800', color: '#A7F3D0', textAlign: 'center' },
   footer: { backgroundColor: COLORS.canvasWhite, borderTopWidth: 2, borderTopColor: INK, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 8, alignItems: 'center' },
   footerRow: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', maxWidth: 440, width: '100%' },

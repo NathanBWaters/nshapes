@@ -33,6 +33,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Path, Polygon, Circle } from 'react-native-svg';
 import { COLORS } from '@/utils/colors';
+import { MONO_FONT } from '@/utils/fonts';
 import { EASE, exitMs, MS, SCALE, SPRING, SQUASH, STAGGER, staggerDelay, STAYS } from '@/utils/motion';
 import { CoinPill, INK, STAR_FALL_MS, starLandMs, starPopDelayMs, TONE } from './ui';
 
@@ -90,7 +91,22 @@ export const ResultsCard: React.FC<{
   const o = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) {
+      cancelAnimation(y);
+      cancelAnimation(thumpY);
+      cancelAnimation(thumpScale);
+      cancelAnimation(o);
+      y.value = 0;
+      thumpY.value = 0;
+      thumpScale.value = 1;
+      o.value = 1;
+      return () => {
+        cancelAnimation(y);
+        cancelAnimation(thumpY);
+        cancelAnimation(thumpScale);
+        cancelAnimation(o);
+      };
+    }
     y.value = withTiming(0, { duration: MS.panel, easing: EASE.enterSoft });
     o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
 
@@ -119,6 +135,12 @@ export const ResultsCard: React.FC<{
       thumpY.value = ySteps.length === 2 ? withSequence(ySteps[0], ySteps[1]) : withSequence(...ySteps);
       thumpScale.value = sSteps.length === 2 ? withSequence(sSteps[0], sSteps[1]) : withSequence(...sSteps);
     }
+    return () => {
+      cancelAnimation(y);
+      cancelAnimation(thumpY);
+      cancelAnimation(thumpScale);
+      cancelAnimation(o);
+    };
   }, [reduced, stampStars, y, thumpY, thumpScale, o]);
 
   const a = useAnimatedStyle(() => ({
@@ -132,7 +154,13 @@ export const ResultsCard: React.FC<{
 export const FadeAt: React.FC<{ at: number; reduced: boolean; children: React.ReactNode }> = ({ at, reduced, children }) => {
   const o = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (!reduced) o.value = withDelay(at, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    if (reduced) {
+      cancelAnimation(o);
+      o.value = 1;
+      return () => cancelAnimation(o);
+    }
+    o.value = withDelay(at, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    return () => cancelAnimation(o);
   }, [at, reduced, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.value }));
   return <Animated.View style={a}>{children}</Animated.View>;
@@ -218,6 +246,10 @@ const ClimaxFleck: React.FC<{
         withDelay(260, withTiming(0, { duration: 250, easing: EASE.exitSoft }))
       )
     );
+    return () => {
+      cancelAnimation(p);
+      cancelAnimation(op);
+    };
   }, [landAt, p, op]);
 
   const anim = useAnimatedStyle(() => {
@@ -288,7 +320,28 @@ const BigStar: React.FC<{
   const ring = useSharedValue(animate ? 0 : 1);
 
   useEffect(() => {
-    if (!animate) return;
+    if (!animate) {
+      cancelAnimation(o);
+      cancelAnimation(progress);
+      cancelAnimation(socketOp);
+      cancelAnimation(sx);
+      cancelAnimation(sy);
+      cancelAnimation(ring);
+      o.value = 1;
+      progress.value = 1;
+      socketOp.value = filled ? 0 : 1;
+      sx.value = 1;
+      sy.value = 1;
+      ring.value = 1;
+      return () => {
+        cancelAnimation(o);
+        cancelAnimation(progress);
+        cancelAnimation(socketOp);
+        cancelAnimation(sx);
+        cancelAnimation(sy);
+        cancelAnimation(ring);
+      };
+    }
     const land = delay + STAR_FALL_MS;
     o.value = withDelay(delay, withTiming(1, { duration: 64, easing: EASE.ui }));
     progress.value = withDelay(delay, withTiming(1, { duration: STAR_FALL_MS, easing: EASE.impact }));
@@ -312,7 +365,15 @@ const BigStar: React.FC<{
       )
     );
     ring.value = withDelay(land, withTiming(1, { duration: MS.move + (big ? 60 : 0), easing: EASE.enter }));
-  }, [animate, big, delay, o, progress, socketOp, sx, sy, ring]);
+    return () => {
+      cancelAnimation(o);
+      cancelAnimation(progress);
+      cancelAnimation(socketOp);
+      cancelAnimation(sx);
+      cancelAnimation(sy);
+      cancelAnimation(ring);
+    };
+  }, [animate, big, delay, filled, o, progress, socketOp, sx, sy, ring]);
 
   const starStyle = useAnimatedStyle(() => {
     const t = progress.value;
@@ -467,7 +528,18 @@ export const VictorySunburst: React.FC<{ stars: number; reduced: boolean }> = ({
   const op = useSharedValue(reduced ? (stars >= 3 ? 0.22 : 0.12) : 0.08);
 
   useEffect(() => {
-    if (reduced || stars <= 0) return;
+    if (reduced || stars <= 0) {
+      cancelAnimation(pulse);
+      cancelAnimation(op);
+      if (reduced) {
+        pulse.value = 1;
+        op.value = stars >= 3 ? 0.22 : 0.12;
+      }
+      return () => {
+        cancelAnimation(pulse);
+        cancelAnimation(op);
+      };
+    }
     const last = starLandMs(stars - 1);
     const targetOp = stars >= 3 ? 0.28 : 0.14;
     op.value = withDelay(
@@ -484,6 +556,10 @@ export const VictorySunburst: React.FC<{ stars: number; reduced: boolean }> = ({
         withSpring(1, SPRING.settle)
       )
     );
+    return () => {
+      cancelAnimation(pulse);
+      cancelAnimation(op);
+    };
   }, [stars, reduced, pulse, op]);
 
   const anim = useAnimatedStyle(() => ({
@@ -525,7 +601,16 @@ export const VictorySeal: React.FC<{
   const o = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) {
+      cancelAnimation(s);
+      cancelAnimation(o);
+      s.value = 1;
+      o.value = 1;
+      return () => {
+        cancelAnimation(s);
+        cancelAnimation(o);
+      };
+    }
     o.value = withDelay(at, withTiming(1, { duration: 48, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
     s.value = withDelay(
       at,
@@ -534,6 +619,10 @@ export const VictorySeal: React.FC<{
         withSpring(1, SPRING.snappy)
       )
     );
+    return () => {
+      cancelAnimation(s);
+      cancelAnimation(o);
+    };
   }, [at, reduced, s, o]);
 
   const anim = useAnimatedStyle(() => ({
@@ -558,9 +647,22 @@ export const TickAt: React.FC<{ at: number; reduced: boolean; style?: StyleProp<
   const s = useSharedValue(reduced ? 1 : 0.6);
   const o = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) {
+      cancelAnimation(s);
+      cancelAnimation(o);
+      s.value = 1;
+      o.value = 1;
+      return () => {
+        cancelAnimation(s);
+        cancelAnimation(o);
+      };
+    }
     s.value = withDelay(at, withSpring(1, SPRING.lively));
     o.value = withDelay(at, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    return () => {
+      cancelAnimation(s);
+      cancelAnimation(o);
+    };
   }, [at, reduced, s, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }] }));
   return <Animated.View style={[a, style]}>{children}</Animated.View>;
@@ -811,9 +913,9 @@ export const CountingCoinPill: React.FC<{ total: number; running: boolean; ticks
   useEffect(() => {
     if (reduced) {
       setStep(ticks);
-      return;
+      return () => cancelAnimation(bump);
     }
-    if (!running) return;
+    if (!running) return () => cancelAnimation(bump);
     const ts: ReturnType<typeof setTimeout>[] = [];
     for (let i = 1; i <= ticks; i++) ts.push(setTimeout(() => setStep(i), (i - 1) * COIN_TICK_MS));
     ts.push(
@@ -822,7 +924,10 @@ export const CountingCoinPill: React.FC<{ total: number; running: boolean; ticks
         onBell?.();
       }, ticks * COIN_TICK_MS)
     );
-    return () => ts.forEach(clearTimeout);
+    return () => {
+      ts.forEach(clearTimeout);
+      cancelAnimation(bump);
+    };
   }, [running, ticks, reduced, bump]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = ticks > 0 ? step / ticks : 1;
   // Eases out: the first coins rush in, the last few land one by one
@@ -830,7 +935,12 @@ export const CountingCoinPill: React.FC<{ total: number; running: boolean; ticks
   // Not shown before it counts: a pill reading 0 would say the fight paid nothing
   const o = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (running && !reduced) o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
+    if (reduced) {
+      o.value = 1;
+      return () => cancelAnimation(o);
+    }
+    if (running) o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
+    return () => cancelAnimation(o);
   }, [running, reduced, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: bump.value }] }));
   return (
@@ -866,7 +976,10 @@ export const TurnOver: React.FC<{ shown: boolean; delay: number; reduced: boolea
         ),
         keep
       );
-      return;
+      return () => {
+        cancelAnimation(turn);
+        cancelAnimation(o);
+      };
     }
     turn.value = withDelay(
       delay,
@@ -877,7 +990,15 @@ export const TurnOver: React.FC<{ shown: boolean; delay: number; reduced: boolea
         withDelay(16, withSpring(1, SPRING.lively))
       )
     );
+    return () => {
+      cancelAnimation(turn);
+      cancelAnimation(o);
+    };
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    cancelAnimation(turn);
+    cancelAnimation(o);
+  }, [turn, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scaleX: turn.value }] }));
   return <Animated.View testID={testID} style={[style, a]}>{face(side)}</Animated.View>;
 };
@@ -1007,9 +1128,11 @@ const st = StyleSheet.create({
     color: '#E7E0D5',
   },
   coinVaultAmount: {
+    fontFamily: MONO_FONT,
     fontSize: 20,
     fontWeight: '900',
     color: '#FFE033',
     letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
   },
 });
