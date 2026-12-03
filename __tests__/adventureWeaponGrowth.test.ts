@@ -9,7 +9,6 @@ import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatDefs, weaponValues } from '@/adventure/data/weaponStats';
 import { weaponGuide } from '@/adventure/data/weaponGuide';
 import { EFFECT_CAPS, STAT_TO_CAP_TYPE } from '@/game/effectCaps';
-import { evaluateWeaponSynergyDamage } from '@/adventure/data/synergy';
 import { SEEKER_DAMAGE_PER_HINT } from '@/adventure/data/weaponTuning';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { createMaxedSave } from '@/adventure/progress';
@@ -166,8 +165,6 @@ describe('weapons grow during a fight', () => {
     let s = held(['seeker-lens'], { level });
     const chance = s.stats.hintGainChance;
     const hints = s.stats.hints;
-    const synBonus = evaluateWeaponSynergyDamage('seeker-lens', 1, s.synergy).total;
-    expect(synBonus).toBe(0);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT));
     expect(s.stats.hintGainChance).toBe(chance);

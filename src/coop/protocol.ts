@@ -9,6 +9,14 @@
  * Cloudflare runtime imports so both targets share identical types & validation.
  */
 
+import {
+  SYNERGY_ATTR_IDS,
+  createEmptySynergyCounters,
+  isSynergyAttrId,
+  type SynergyAttrId,
+  type SynergyCounters,
+} from '../adventure/data/synergyIds';
+
 // ---------------------------------------------------------------------------
 // Constants & Room Codes
 // ---------------------------------------------------------------------------
@@ -71,27 +79,12 @@ export const COOP_THEME_PACK_IDS = [
 
 export type CoopThemePackId = (typeof COOP_THEME_PACK_IDS)[number];
 
-export const COOP_SYNERGY_ATTR_IDS = [
-  'field_size',
-  'destruction',
-  'marks',
-  'coins',
-  'burn',
-  'links',
-  'holo',
-  'graces',
-  'hints',
-  'vitality',
-  'streaks',
-  'hazards',
-  'parries',
-  'prism',
-  'echoes',
-] as const;
+/** Shared 30-node Synergy Graph registry (single source of truth with Solo combat). */
+export const COOP_SYNERGY_ATTR_IDS = SYNERGY_ATTR_IDS;
 
-export type CoopSynergyAttrId = (typeof COOP_SYNERGY_ATTR_IDS)[number];
+export type CoopSynergyAttrId = SynergyAttrId;
 
-export type CoopSynergyCounters = Record<CoopSynergyAttrId, number>;
+export type CoopSynergyCounters = SynergyCounters;
 
 export const COOP_PHASES = [
   'lobby',
@@ -485,32 +478,13 @@ export type CoopServerMessage =
 
 const FIGHTER_SET: ReadonlySet<string> = new Set(COOP_FIGHTER_NAMES);
 const THEME_PACK_SET: ReadonlySet<string> = new Set(COOP_THEME_PACK_IDS);
-const SYNERGY_SET: ReadonlySet<string> = new Set(COOP_SYNERGY_ATTR_IDS);
 const PHASE_SET: ReadonlySet<string> = new Set(COOP_PHASES);
 const NODE_KIND_SET: ReadonlySet<string> = new Set(COOP_NODE_KINDS);
 const PARRY_PHASE_SET: ReadonlySet<string> = new Set(COOP_PARRY_PHASES);
 const GIFT_KIND_SET: ReadonlySet<string> = new Set(COOP_GIFT_KINDS);
 const EMOTE_KIND_SET: ReadonlySet<string> = new Set(COOP_EMOTE_KINDS);
 
-export function createEmptySynergyCounters(): CoopSynergyCounters {
-  return {
-    field_size: 0,
-    destruction: 0,
-    marks: 0,
-    coins: 0,
-    burn: 0,
-    links: 0,
-    holo: 0,
-    graces: 0,
-    hints: 0,
-    vitality: 0,
-    streaks: 0,
-    hazards: 0,
-    parries: 0,
-    prism: 0,
-    echoes: 0,
-  };
-}
+export { createEmptySynergyCounters };
 
 /** Generate a 4-char unambiguous uppercase room code (never includes I, O, 0, or 1). */
 export function generateRoomCode(randomBytes?: Uint8Array): string {
@@ -568,7 +542,7 @@ export function isCoopThemePackId(v: unknown): v is CoopThemePackId {
 }
 
 export function isCoopSynergyAttrId(v: unknown): v is CoopSynergyAttrId {
-  return typeof v === 'string' && SYNERGY_SET.has(v);
+  return isSynergyAttrId(v);
 }
 
 export function isCoopPhase(v: unknown): v is CoopPhase {

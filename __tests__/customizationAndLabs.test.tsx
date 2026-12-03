@@ -54,6 +54,7 @@ import { applyLevelResult, createMaxedSave, createNewSave, toggleCharm } from '@
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import DevFightersPage from '../app/dev/fighters';
 import DevStudioHub, { DEV_STUDIOS } from '../app/dev/index';
+import SynergyGraphStudio from '@/adventure/components/SynergyGraphStudio';
 import { findSet } from './testUtils/adventureFight';
 
 let mockReducedMotion = false;
@@ -565,8 +566,8 @@ describe('[TP-11] devOverrides, FightDebugDrawer & /dev Studio Hub', () => {
     expect(mockClipboardSet).toHaveBeenCalled();
   });
 
-  it('/dev Studio Hub links cleanly to all 9 live studios and preset routes', () => {
-    expect(DEV_STUDIOS).toHaveLength(9);
+  it('/dev Studio Hub links cleanly to all 10 live studios and preset routes', () => {
+    expect(DEV_STUDIOS).toHaveLength(10);
     const view = render(wrap(<DevStudioHub />));
     for (const studio of DEV_STUDIOS) {
       expect(view.getByTestId(`dev-studio-card-${studio.id}`)).toBeTruthy();
@@ -577,8 +578,23 @@ describe('[TP-11] devOverrides, FightDebugDrawer & /dev Studio Hub', () => {
     expect(mockRouterPush).toHaveBeenCalledWith('/dev/summit?start=true');
     fireEvent.press(view.getByTestId('dev-studio-link-rig-studio'));
     expect(mockRouterPush).toHaveBeenCalledWith('/dev/rig-studio');
+    fireEvent.press(view.getByTestId('dev-studio-link-synergy'));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dev/synergy');
     fireEvent.press(view.getByTestId('dev-studio-link-spotlight'));
     expect(mockRouterPush).toHaveBeenCalledWith('/dev/spotlight');
+  });
+
+  it('renders live /dev/synergy Studio with 30-node audit badges and interactive tabs', () => {
+    const onBack = jest.fn();
+    const view = render(wrap(<SynergyGraphStudio onBack={onBack} />));
+    expect(view.getByTestId('dev-synergy-studio')).toBeTruthy();
+    expect(view.getByText('30/30 Nodes PASS')).toBeTruthy();
+    expect(view.getByText('Honesty: 100% Verified')).toBeTruthy();
+    expect(view.getByText('Solo / Co-Op: 30/30')).toBeTruthy();
+    fireEvent.press(view.getByTestId('synergy-tab-scorecard'));
+    fireEvent.press(view.getByTestId('synergy-tab-armory'));
+    fireEvent.press(view.getByTestId('dev-synergy-back'));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });
 

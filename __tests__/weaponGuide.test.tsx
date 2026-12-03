@@ -50,7 +50,6 @@ describe('the weapon guide covers every weapon', () => {
         role: hasWeaponRole(id),
         voice: hasWeaponVoice(id),
         synergyEdges: profile.enables.length + profile.payoffs.length + profile.anti.length >= 1,
-        prunedPassiveHooks: profile.hooks.length === 0,
         evoCount: evos.length,
       }).toEqual({
         id,
@@ -58,7 +57,6 @@ describe('the weapon guide covers every weapon', () => {
         role: true,
         voice: true,
         synergyEdges: true,
-        prunedPassiveHooks: true,
         evoCount: 3,
       });
       const desc = w?.description ?? '';

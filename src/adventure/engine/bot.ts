@@ -20,7 +20,7 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
-import { snareTarget, synergyCtxOf } from './fight';
+import { snareTarget } from './fight';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
 
@@ -193,15 +193,12 @@ const chasing = (s: RunState): Goal[] => {
 
 const cardAttrValue = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 
-/** Standing modifiers currently live on `s` (weapons, skill nodes, active evolutions, Synergy hooks & growth). */
+/** Standing modifiers currently live on `s` (weapons, skill nodes, active evolutions & growth). */
 const currentModifiers = (s: RunState): Modifiers =>
   modifiersOf({
     skillNodes: s.skillNodes,
     weapons: s.weapons,
     weaponEvolutions: s.weaponEvolutions,
-    weaponBuilds: s.weaponBuilds,
-    synergy: s.synergy,
-    synergyCtx: synergyCtxOf(s),
     growth: growthModifiers(s.growth ?? {}),
     boardLength: s.board.length,
     blankEvolutionRules: s.blankEvolutionRules,
@@ -511,7 +508,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
   let cachedModsKey: {
     weapons: RunState['weapons'];
     evos: RunState['weaponEvolutions'];
-    synergy: RunState['synergy'];
+    boardLength: number;
     growth: RunState['growth'];
     nodes: RunState['skillNodes'];
     mods: Modifiers;
@@ -521,14 +518,21 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       cachedModsKey &&
       cachedModsKey.weapons === st.weapons &&
       cachedModsKey.evos === st.weaponEvolutions &&
-      cachedModsKey.synergy === st.synergy &&
+      cachedModsKey.boardLength === st.board.length &&
       cachedModsKey.growth === st.growth &&
       cachedModsKey.nodes === st.skillNodes
     ) {
       return cachedModsKey.mods;
     }
     const m = currentModifiers(st);
-    cachedModsKey = { weapons: st.weapons, evos: st.weaponEvolutions, synergy: st.synergy, growth: st.growth, nodes: st.skillNodes, mods: m };
+    cachedModsKey = {
+      weapons: st.weapons,
+      evos: st.weaponEvolutions,
+      boardLength: st.board.length,
+      growth: st.growth,
+      nodes: st.skillNodes,
+      mods: m,
+    };
     return m;
   };
   while ((s.status === 'playing' || s.status === 'intermission') && guard++ < 2000) {

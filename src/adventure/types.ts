@@ -7,6 +7,7 @@
  */
 
 import type { WeaponBuilds, WeaponStatDef } from './data/weaponStats';
+import type { SynergyCounters } from './data/synergyIds';
 import type { AttributeName, BoardConnection, CharacterName, Card, CardReward, Color, Shape, Weapon, PlayerStats } from '@/types';
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import type { IconName } from '@/components/Icon';
@@ -32,6 +33,7 @@ export type {
   FightScalingKey,
   RefillBiasSpec,
   SynergyAttrId,
+  SynergyCounters,
   SynergyFilterGroupId,
 };
 
@@ -75,70 +77,13 @@ export interface SynergyFilterGroupDef {
   expandable?: boolean;
 }
 
-/** Live 30-node Synergy Graph state stored on `RunState.synergy`. */
-export interface SynergyCounters {
-  // 20 Core Mechanic Nodes
-  destruction: number;
-  board_wipe: number;
-  field_size: number;
-  board_power: number;
-  sticky: number;
-  marks: number;
-  burn: number;
-  links: number;
-  holo: number;
-  echoes: number;
-  parries: number;
-  streaks: number;
-  time: number;
-  hazards: number;
-  coins: number;
-  graces: number;
-  shields: number;
-  hints: number;
-  vitality: number;
-  max_hearts: number;
-  // 10 Granular Card Trait Nodes
-  prism: number;
-  color_orange: number;
-  color_blue: number;
-  color_pink: number;
-  shape_circle: number;
-  shape_triangle: number;
-  shape_bolt: number;
-  number_diff: number;
-  number_same: number;
-  shading: number;
-}
-
-/** Declarative base-level scaling hook attached to a weapon in `data/synergy.ts`. */
-export interface SynergyHook {
-  id: string;
-  attr: SynergyAttrId;
-  role: SynergyRole;
-  /** Divide `synergy[attr]` by `step` (floor) before multiplying (default 1) */
-  step?: number;
-  /** Max counted steps (soft balance cap) */
-  cap?: number;
-  /** Flat base damage added to every Set per counted step at Lv1 (+ perLevel * (lv - 1)) */
-  baseDamagePerStep?: { base: number; perLevel: number };
-  /** Special live getter override (e.g., missing hearts, remaining clock, current hearts) */
-  liveSource?: 'missingHearts' | 'currentHearts' | 'timeLeftChunks' | 'liveLinks';
-  /** Optional standing modifier delta per counted step */
-  modPerStep?: { key: keyof Modifiers; base: number; perLevel: number };
-  /** Optional cross-edge rule active while the weapon is equipped */
-  crossEdgeRule?: Rule;
-  /** Crisp 1-line player-facing summary shown in WeaponExplainer */
-  summary: (level: number) => string;
-}
-
 export interface WeaponSynergyProfile {
   weaponId: string;
-  /** Canonical 28-node edges: nodes this base weapon produces, triggers, or sculpts toward */
+  /** Canonical 30-node edges: nodes this base weapon produces, triggers, or sculpts toward */
   enables: readonly SynergyAttrId[];
-  /** Canonical 28-node edges: nodes this base weapon scales off or rewards */
+  /** Canonical 30-node edges: nodes this base weapon scales off or rewards */
   payoffs: readonly SynergyAttrId[];
-  /** Canonical 28-node edges: Brotato anti-stat / tradeoff edges (decrease, sacrifice, invert, banish) */
+  /** Canonical 30-node edges: Brotato anti-stat / tradeoff edges (decrease, sacrifice, invert, banish) */
   anti: readonly SynergyAttrId[];
   /** Backwards-compat alias for `enables` */
   produces: readonly SynergyAttrId[];
@@ -146,17 +91,15 @@ export interface WeaponSynergyProfile {
   consumes: readonly SynergyAttrId[];
   /** Optional backwards-compat alias */
   amplifies?: readonly SynergyAttrId[];
-  /** Pruned to playstyle-defining hooks only (zero `+0.5/stack` passive filler) */
-  hooks: readonly SynergyHook[];
 }
 
 // ---------------------------------------------------------------------------
-// Per-Weapon Timed Evolutions (62 Armory weapons × 3 evolutions = 186 total)
+// Per-Weapon Timed Evolutions (60 Armory weapons × 3 evolutions = 180 total)
 // ---------------------------------------------------------------------------
 
 /**
  * Deterministic micro-objective conditions evaluated purely on RunState + Set context.
- * Shared 100% verbatim across combat engine, 186 evolutions, UI, and tests.
+ * Shared 100% verbatim across combat engine, 180 evolutions, UI, and tests.
  */
 export type EvolutionCondition =
   // ── SET Trait Patterns ──

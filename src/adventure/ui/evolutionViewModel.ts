@@ -15,7 +15,7 @@ import type {
   WeaponEvolutionPhase,
   WeaponEvolutionRuntime,
 } from '../types';
-import { getWeaponSynergyHooks, getWeaponSynergyProfile } from '../data/synergy';
+import { getWeaponSynergyProfile } from '../data/synergy';
 import {
   evolutionConditionShort,
   evolutionConditionText,
@@ -29,7 +29,7 @@ import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID, getWeaponSlotMilestone 
 import { unlockHint, weaponSlotMilestoneHint } from '../data/rewards';
 import { charmSlotsOf } from '../loadout';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
-import { SYNERGY_ATTR_META, SYNERGY_EDGE_ROLE_META, SYNERGY_ROLE_META } from './synergyMeta';
+import { SYNERGY_ATTR_META, SYNERGY_EDGE_ROLE_META } from './synergyMeta';
 
 export interface SynergyTagVM {
   id: SynergyAttrId;
@@ -56,20 +56,6 @@ export interface EvolutionSynergyEdgeVM {
   glyph: '▲' | '◆' | '⇄';
   roleLabel: string;
   shortRoleLabel: string;
-}
-
-export interface SynergyHookLineVM {
-  id: string;
-  attr: SynergyAttrId;
-  label: string;
-  icon: IconName;
-  color: string;
-  paleBg: string;
-  role: SynergyRole;
-  glyph: '▲' | '◆' | '★';
-  roleLabel: string;
-  summary: string;
-  beltMatch: boolean;
 }
 
 export type EvolutionSlotLabel = 'CORE' | 'BRIDGE' | 'APEX';
@@ -137,20 +123,15 @@ export type HintSaveContext = Pick<AdventureSave, 'stars'> &
   Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory' | 'bountiesUnlocked'>>;
 
 /**
- * Build deduplicated 28-node Synergy Graph tag pills (`Enables` / `Payoff` / `Tradeoff`)
+ * Build deduplicated 30-node Synergy Graph tag pills (`Enables` / `Payoff` / `Tradeoff`)
  * shown on `WeaponExplainer`.
  */
 export const buildWeaponSynergyTags = (
   weaponId: string,
-  level = 1,
+  _level = 1,
   beltSynergyIds?: ReadonlySet<SynergyAttrId>
 ): SynergyTagVM[] => {
   const profile = getWeaponSynergyProfile(weaponId);
-  const hooks = getWeaponSynergyHooks(weaponId);
-  const hookByAttr = new Map<SynergyAttrId, string>();
-  for (const h of hooks) {
-    if (!hookByAttr.has(h.attr)) hookByAttr.set(h.attr, h.summary(level));
-  }
 
   const antiSet = new Set<SynergyAttrId>(profile.anti ?? []);
   const ordered: { attr: SynergyAttrId; edgeRole: SynergyEdgeRole }[] = [];
@@ -173,9 +154,6 @@ export const buildWeaponSynergyTags = (
   for (const a of profile.amplifies ?? []) {
     push(a, 'payoff');
   }
-  for (const h of hooks) {
-    push(h.attr, h.role === 'producer' ? 'enabler' : 'payoff');
-  }
 
   return ordered.map(({ attr, edgeRole }) => {
     const meta = SYNERGY_ATTR_META[attr];
@@ -192,7 +170,7 @@ export const buildWeaponSynergyTags = (
       glyph: edgeMeta.glyph,
       roleLabel: edgeMeta.label,
       shortRoleLabel: edgeMeta.shortLabel,
-      hookText: hookByAttr.get(attr) ?? (edgeRole === 'anti' ? meta.antiDescription : meta.description),
+      hookText: edgeRole === 'anti' ? meta.antiDescription : meta.description,
       beltMatch: Boolean(beltSynergyIds?.has(attr)),
     };
   });
@@ -235,32 +213,6 @@ export const buildEvolutionSynergyEdges = (def: WeaponEvolutionDef): EvolutionSy
       glyph: edgeMeta.glyph,
       roleLabel: edgeMeta.label,
       shortRoleLabel: edgeMeta.shortLabel,
-    };
-  });
-};
-
-/** Detailed 1–3 Synergy scaling hook lines shown inside expanded `WeaponExplainer`. */
-export const buildWeaponSynergyHookLines = (
-  weaponId: string,
-  level = 1,
-  beltSynergyIds?: ReadonlySet<SynergyAttrId>
-): SynergyHookLineVM[] => {
-  const hooks = getWeaponSynergyHooks(weaponId);
-  return hooks.map(h => {
-    const meta = SYNERGY_ATTR_META[h.attr];
-    const roleMeta = SYNERGY_ROLE_META[h.role];
-    return {
-      id: h.id,
-      attr: h.attr,
-      label: meta.label,
-      icon: meta.icon,
-      color: meta.color,
-      paleBg: meta.paleBg,
-      role: h.role,
-      glyph: roleMeta.glyph,
-      roleLabel: roleMeta.label,
-      summary: h.summary(level),
-      beltMatch: Boolean(beltSynergyIds?.has(h.attr)),
     };
   });
 };

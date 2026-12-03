@@ -33,14 +33,10 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getWeaponEvolution } from '../data/evolutions';
 import { PARRY_RULES } from '../data/parry';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
-import { evaluateWeaponSynergyDamage } from '../data/synergy';
 import { growthModifiers } from '../data/weaponGrowth';
-import { synergyCtxOf } from '../engine/fight';
 import {
   EVOLUTION_CHASSIS,
   activeWeaponEvolutions,
-  effectiveWeaponIdAt,
-  effectiveWeaponLevelAt,
   getSkillNode,
   liveRules,
   liveSources,
@@ -540,15 +536,12 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     items.push({ label: 'Forged Base', value: `+${fmt(run.fightBaseDamageBonus)}`, kind: 'base', note: 'Permanent fight base damage' });
   }
 
-  const synergyCtx = run.synergy ? synergyCtxOf(run) : undefined;
   const sourceInput = {
     skillNodes: run.skillNodes,
     weapons: run.weapons,
     weaponEvolutions: run.weaponEvolutions ?? [],
-    weaponBuilds: run.weaponBuilds,
-    synergy: run.synergy,
-    synergyCtx,
     growth: growthModifiers(run.growth ?? {}),
+    boardLength: run.board.length,
   };
   const sources = liveSources(sourceInput);
   let gearFlat = 0;
@@ -564,20 +557,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   if (hintFlat > 0) {
     base += hintFlat;
     items.push({ label: 'Hints held', value: `+${fmt(hintFlat)}`, kind: 'base', note: `${run.stats.hints} hints held` });
-  }
-
-  // Live 15-Node Synergy Graph weapon damage hooks
-  if (run.synergy && synergyCtx) {
-    let synergyFlat = 0;
-    for (let i = 0; i < run.weapons.length; i++) {
-      const effId = effectiveWeaponIdAt(run.weapons, i);
-      const effLv = effectiveWeaponLevelAt(run.weapons, i, run.weaponBuilds);
-      synergyFlat += evaluateWeaponSynergyDamage(effId, effLv, run.synergy, synergyCtx).total;
-    }
-    if (synergyFlat > 0) {
-      base += synergyFlat;
-      items.push({ label: 'Synergy', value: `+${fmt(synergyFlat)}`, kind: 'base', note: 'Live Synergy Graph scaling' });
-    }
   }
 
   // Fighter passive flat bonuses: Scrappy (Tabby), Combo & Hot Streak (Fox), Grudge (Panda), Patience (Penguin)

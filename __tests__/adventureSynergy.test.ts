@@ -14,13 +14,12 @@ import {
   WEAPON_SYNERGY_PROFILES,
   beltSynergyOverlap,
   createInitialSynergyCounters,
-  evaluateWeaponSynergyDamage,
-  evaluateWeaponSynergyModifiers,
   expandFilterGroups,
   filterGroupForAttr,
-  getWeaponSynergyHooks,
   getWeaponSynergyProfile,
 } from '@/adventure/data/synergy';
+import { auditSynergyGraph } from '@/adventure/data/synergyAudit';
+import { COOP_SYNERGY_ATTR_IDS, createEmptySynergyCounters as createCoopEmptySynergy } from '@/coop/protocol';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
 import { weaponStatDefs } from '@/adventure/data/weaponStats';
@@ -85,8 +84,6 @@ describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const profile = getWeaponSynergyProfile(weaponId);
       expect(profile.weaponId).toBe(weaponId);
-      // All noisy passive "+0.5/stack" filler hooks are pruned
-      expect(getWeaponSynergyHooks(weaponId)).toEqual([]);
       expect(profile.enables.length + profile.payoffs.length + profile.anti.length).toBeGreaterThanOrEqual(1);
 
       for (const a of profile.enables) enablers.set(a, (enablers.get(a) ?? 0) + 1);
@@ -99,7 +96,7 @@ describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
       for (const a of evo.anti ?? []) antis.set(a, (antis.get(a) ?? 0) + 1);
     }
 
-    // Every single one of the 28 Synergy nodes meets >=4 enablers, >=4 payoffs, >=2 anti edges across weapons + evolutions
+    // Every single one of the 30 Synergy nodes meets >=4 enablers, >=4 payoffs, >=2 anti edges across weapons + evolutions
     for (const id of SYNERGY_ATTR_IDS) {
       expect(enablers.get(id)!).toBeGreaterThanOrEqual(4);
       expect(payoffs.get(id)!).toBeGreaterThanOrEqual(4);
@@ -111,22 +108,22 @@ describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
     expect(overlap).toContain('destruction');
   });
 
-  it('prunes all noisy passive base-weapon Synergy filler hooks (evaluateWeaponSynergyDamage/Modifiers stay clean zero)', () => {
-    const syn = {
-      ...createInitialSynergyCounters(15),
-      destruction: 10,
-      burn: 8,
-      streaks: 6,
-      coins: 20,
-      field_size: 4,
-    };
-    expect(Object.keys(syn)).toHaveLength(30);
-    for (const id of ALL_ARMORY_WEAPON_IDS) {
-      expect(getWeaponSynergyHooks(id)).toEqual([]);
-      expect(evaluateWeaponSynergyDamage(id, 1, syn).total).toBe(0);
-      expect(evaluateWeaponSynergyDamage(id, 5, syn).total).toBe(0);
-      expect(evaluateWeaponSynergyModifiers(id, 3, syn, { hearts: 3, maxHearts: 5, timeLeft: 60, liveLinks: 4 })).toEqual({});
-    }
+  it('shares the exact 30-node registry identically between Solo combat and Co-Op wire protocol', () => {
+    expect(COOP_SYNERGY_ATTR_IDS).toBe(SYNERGY_ATTR_IDS);
+    expect(COOP_SYNERGY_ATTR_IDS).toHaveLength(30);
+    const soloInit = createInitialSynergyCounters(12);
+    const coopInit = createCoopEmptySynergy();
+    expect(Object.keys(coopInit).sort()).toEqual(Object.keys(soloInit).sort());
+    expect(coopInit).toEqual(soloInit);
+  });
+
+  it('passes mechanical-honesty audit with 0 unbacked synergy tags across all 60 weapons and 180 evolutions', () => {
+    const audit = auditSynergyGraph();
+    expect(audit.passingNodes).toBe(30);
+    expect(audit.totalNodes).toBe(30);
+    expect(audit.totalWeapons).toBe(60);
+    expect(audit.totalEvolutions).toBe(180);
+    expect(audit.honestyIssues).toEqual([]);
   });
 
   it('tracks live 28-node Synergy counters in combat and feeds setDamagePerScale rules (including Understudy left-copy) into Set math', () => {

@@ -72,7 +72,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     title: 'Audio & Mastering Studio',
     route: '/dev/sound',
     icon: 'delapouite/sound-on',
-    blurb: 'Audition all 64 weapon voices, 192 weapon evolution themes, phone-speaker EQ, and adaptive tracks.',
+    blurb: 'Audition all 60 weapon voices, 180 weapon evolution themes, phone-speaker EQ, and adaptive tracks.',
   },
   {
     id: 'fighters',
@@ -101,6 +101,13 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     route: '/dev/analytics',
     icon: 'delapouite/chart',
     blurb: 'Inspect 1.00× weapon/evolution power multipliers, Balance Eras, and Sim-vs-Live telemetry.',
+  },
+  {
+    id: 'synergy',
+    title: 'Synergy Graph Studio',
+    route: '/dev/synergy',
+    icon: 'lorc/linked-rings',
+    blurb: 'Explore all 30 live Synergy nodes, 60 weapons × 180 evolutions, mechanical-honesty scorecard, and belt builder.',
   },
   {
     id: 'spotlight',

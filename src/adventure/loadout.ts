@@ -193,7 +193,6 @@ export const startingLoadout = (
     skillNodes,
     weapons,
     weaponEvolutions: [],
-    weaponBuilds: builds,
   });
 
   // Time gains are exactly the seconds the weapons say (Free Play adds them to a 10s base)

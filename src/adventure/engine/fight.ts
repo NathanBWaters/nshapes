@@ -555,7 +555,6 @@ export const bumpSynergy = (d: Draft, attr: SynergyAttrId, delta: number) => {
   if (next > (d.synergyPeak[attr] ?? 0)) d.synergyPeak[attr] = next;
   d.fightMetrics.synergy[attr] = next;
   if (next > (d.fightMetrics.synergyPeak[attr] ?? 0)) d.fightMetrics.synergyPeak[attr] = next;
-  d._mods = null;
   if (delta > 0) notifyEvoEvent(d, { on: 'synergy', attr });
 };
 
@@ -567,7 +566,6 @@ export const setSynergy = (d: Draft, attr: SynergyAttrId, value: number) => {
   if (next > (d.synergyPeak[attr] ?? 0)) d.synergyPeak[attr] = next;
   d.fightMetrics.synergy[attr] = next;
   if (next > (d.fightMetrics.synergyPeak[attr] ?? 0)) d.fightMetrics.synergyPeak[attr] = next;
-  d._mods = null;
   if (next > prev) notifyEvoEvent(d, { on: 'synergy', attr });
 };
 
@@ -621,21 +619,10 @@ export const syncLiveSynergy = (d: Draft) => {
 
 // ─── Sources, modifiers & tuning ────────────────────────────────────────────
 
-export const synergyCtxOf = (d: RunState) => ({
-  hearts: d.hearts,
-  maxHearts: d.maxHearts,
-  timeLeft: d.timeLeft,
-  movesLeft: d.movesLeft,
-  liveLinks: d.connections.length,
-});
-
 const sourceInputs = (d: RunState) => ({
   skillNodes: d.skillNodes,
   weapons: d.weapons,
   weaponEvolutions: d.weaponEvolutions,
-  weaponBuilds: d.weaponBuilds,
-  synergy: d.synergy,
-  synergyCtx: synergyCtxOf(d),
   growth: growthModifiers(d.growth ?? {}),
   boardLength: d.board.length,
   blankEvolutionRules: d.blankEvolutionRules,

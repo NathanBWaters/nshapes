@@ -43,7 +43,6 @@ import { bracketParam } from '../data/weapons/schema';
 import type { ActiveWeaponCounter } from '../engine/fight';
 import {
   buildWeaponEvolutionsForWeapon,
-  buildWeaponSynergyHookLines,
   buildWeaponSynergyTags,
   type EvolutionLiveStateVM,
   type HintSaveContext,
@@ -174,11 +173,6 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 
   const synergyTags = useMemo(
     () => (isUnlinkedUnderstudy ? [] : buildWeaponSynergyTags(synergySourceId, build.level, beltSynergyIds)),
-    [isUnlinkedUnderstudy, synergySourceId, build.level, beltSynergyIds]
-  );
-
-  const synergyHooks = useMemo(
-    () => (isUnlinkedUnderstudy ? [] : buildWeaponSynergyHookLines(synergySourceId, build.level, beltSynergyIds)),
     [isUnlinkedUnderstudy, synergySourceId, build.level, beltSynergyIds]
   );
 
@@ -571,60 +565,30 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 
           <WeaponDemoClip weaponId={weapon.id} />
 
-          {/* Synergy Scaling & In-Fight Growth (omitted cleanly when empty to keep cards punchy) */}
-          {(synergyHooks.length > 0 || grows.length > 0) && (
+          {/* In-Fight Growth (omitted cleanly when empty to keep cards punchy) */}
+          {grows.length > 0 && (
             <View style={st.scalingBox} testID={`weapon-explainer-scaling-${weapon.id}`}>
               <View style={st.scalingHead}>
                 <Icon name="lorc/tree-branch" size={14} color="#0F766E" noShadow />
-                <Text style={st.scalingTitle} numberOfLines={1}>SYNERGY SCALING</Text>
+                <Text style={st.scalingTitle} numberOfLines={1}>IN-FIGHT GROWTH</Text>
               </View>
-              {synergyHooks.map(hook => (
-                <View key={hook.id} style={st.hookLine}>
-                  <View
-                    style={[
-                      st.hookBadge,
-                      {
-                        backgroundColor: hook.paleBg,
-                        borderColor: hook.beltMatch ? COLORS.logicTeal : hook.color,
-                      },
-                    ]}
-                  >
-                    <Text style={[st.hookBadgeText, { color: hook.color }]}>
-                      {hook.glyph} {hook.label}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      st.hookText,
-                      {
-                        fontSize: scaleText(13, textScale),
-                        lineHeight: Math.round(scaleText(13, textScale) * 1.38),
-                      },
-                    ]}
-                  >
-                    {hook.summary}
-                  </Text>
-                </View>
-              ))}
-              {grows.length > 0 && (
-                <Text
-                  style={[
-                    st.growthText,
-                    {
-                      fontSize: scaleText(12.5, textScale),
-                      lineHeight: Math.round(scaleText(12.5, textScale) * 1.38),
-                    },
-                  ]}
-                >
-                  <Text style={st.rowTitle}>In-fight growth: </Text>
-                  {grows
-                    .map((def, i) => {
-                      const stacks = growth?.[growthKey(weapon.id, i)]?.stacks ?? 0;
-                      return `${growthText(def)}${stacks > 0 ? ` Now: ${stacks}${def.max ? `/${def.max}` : ''}.` : ''}`;
-                    })
-                    .join(' ')}
-                </Text>
-              )}
+              <Text
+                style={[
+                  st.growthText,
+                  {
+                    fontSize: scaleText(12.5, textScale),
+                    lineHeight: Math.round(scaleText(12.5, textScale) * 1.38),
+                  },
+                ]}
+              >
+                <Text style={st.rowTitle}>In-fight growth: </Text>
+                {grows
+                  .map((def, i) => {
+                    const stacks = growth?.[growthKey(weapon.id, i)]?.stacks ?? 0;
+                    return `${growthText(def)}${stacks > 0 ? ` Now: ${stacks}${def.max ? `/${def.max}` : ''}.` : ''}`;
+                  })
+                  .join(' ')}
+              </Text>
             </View>
           )}
 
@@ -1369,16 +1333,6 @@ const st = StyleSheet.create({
   },
   scalingHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   scalingTitle: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#0F766E' },
-  hookLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  hookBadge: {
-    borderRadius: 6,
-    borderWidth: 1.5,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginTop: 1,
-  },
-  hookBadgeText: { fontSize: 11, fontWeight: '900' },
-  hookText: { flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '700', color: INK },
   growthText: { fontSize: 12.5, color: INK, opacity: 0.88, paddingTop: 2 },
 
   counterAlert: {

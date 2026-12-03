@@ -1,25 +1,22 @@
 /**
- * Where a fight's rules come from (skill nodes, held weapons + their Synergy
- * Graph cross-edges, active per-weapon timed evolutions, weapon growth) and
- * how their standing modifiers add up. Pure: shared by the engine and by
- * pre-fight loadout previews.
+ * Where a fight's rules come from (skill nodes, held weapons, active per-weapon
+ * timed evolutions, weapon growth) and how their standing modifiers add up.
+ * Pure: shared by the engine and by pre-fight loadout previews.
  */
 import type { Weapon } from '@/types';
-import type { SynergyCounters, WeaponEvolutionRuntime } from '../types';
+import type { WeaponEvolutionRuntime } from '../types';
 import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource } from '../rules/types';
-import type { WeaponBuilds } from '../data/weaponStats';
 import { getSkillNode, SKILL_NODES } from '../data/skillTrees';
 import { getWeaponEvolution } from '../data/evolutions';
 import { weaponRuleSource } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import type { SynergyEvalContext } from '../data/synergy';
 import { mergeRefillBias } from './dealer';
 
 /** Canonical deterministic ordering of skill tree nodes (independent of player unlock order). */
 const SKILL_NODE_ORDER = new Map<string, number>(SKILL_NODES.map((n, i) => [n.id, i]));
 
 /**
- * Evolved-Weapon timing metadata (28-Node Redesign: ZERO universal stat-stick chassis).
+ * Evolved-Weapon timing metadata (30-Node Redesign: ZERO universal stat-stick chassis).
  * An evolution's bespoke twist is its reward — no global +18 burst / +8 base / +0.2× padding.
  */
 export const EVOLUTION_CHASSIS = {
@@ -46,7 +43,7 @@ export const activeWeaponEvolutions = (
 ): WeaponEvolutionRuntime[] => evos.filter(e => e.phase === 'active');
 
 /**
- * Effective weapon ID for scaling/Synergy lookups at belt slot `index`.
+ * Effective weapon ID at belt slot `index`.
  * Understudy copies its immediate left neighbor (when present and not another Understudy).
  */
 export const effectiveWeaponIdAt = (weapons: readonly Weapon[], index: number): string => {
@@ -57,25 +54,6 @@ export const effectiveWeaponIdAt = (weapons: readonly Weapon[], index: number): 
     if (left && left.id !== UNDERSTUDY_ID) return left.id;
   }
   return w.id;
-};
-
-/** Effective weapon level for Synergy hook scaling at belt slot `index`. */
-export const effectiveWeaponLevelAt = (
-  weapons: readonly Weapon[],
-  index: number,
-  builds?: WeaponBuilds
-): number => {
-  const w = weapons[index];
-  if (!w) return 1;
-  const ownLv = builds?.[w.id]?.level ?? w.level ?? 1;
-  if (w.id === UNDERSTUDY_ID && index > 0) {
-    const left = weapons[index - 1];
-    if (left && left.id !== UNDERSTUDY_ID) {
-      const leftLv = builds?.[left.id]?.level ?? left.level ?? 1;
-      return Math.max(ownLv, leftLv);
-    }
-  }
-  return ownLv;
 };
 
 export interface KeyedRule {
@@ -89,12 +67,6 @@ export interface SourceInputs {
   weapons: readonly Weapon[];
   /** Per-weapon timed evolution trackers (only `phase === 'active'` entries contribute live sources) */
   weaponEvolutions: readonly WeaponEvolutionRuntime[];
-  /** Optional weapon build levels for Synergy `modPerStep` scaling */
-  weaponBuilds?: WeaponBuilds;
-  /** Optional live 28-node Synergy Graph counters for `modPerStep` modifiers */
-  synergy?: SynergyCounters;
-  /** Optional live hearts/clock/links context for special Synergy hooks */
-  synergyCtx?: SynergyEvalContext;
   /** Standing modifiers from weapon growth this fight (data/weaponGrowth.ts) */
   growth?: Modifiers;
   /** Optional current board length (for compact-board Understudy Tight Stage copying both neighbors) */

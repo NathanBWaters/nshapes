@@ -25,7 +25,7 @@ import { TREE_BUDGET } from '../data/skillTrees';
 import { WEAPON_ROLES, weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { PARRY_RULES } from '../data/parry';
-import { beltSynergyOverlap, getWeaponSynergyProfile } from '../data/synergy';
+import { SYNERGY_ATTR_IDS, beltSynergyOverlap, getWeaponSynergyProfile } from '../data/synergy';
 import { SPIRE_CLASH_PAIRS } from '@/spire/engine/bridge';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatLines } from '../data/weaponStats';
 import { WEAPON_GROWTH } from '../data/weaponGrowth';
@@ -1798,7 +1798,7 @@ export const renderBalanceAtlasHtml = (atlas: FullBalanceAtlasData): string => {
       <div>
         <div class="row">
           <span class="pill">NShapes v${versionSafe}</span>
-          <span class="pill status-ok">15-Node Synergy Graph · 192 Per-Weapon Evolutions</span>
+          <span class="pill status-ok">${SYNERGY_ATTR_IDS.length}-Node Synergy Graph · ${evoCount} Per-Weapon Evolutions</span>
           <span class="pill">Ridge Shapley + MAP-Elites Telemetry</span>
         </div>
         <h1>Adventure Balance, Synergy &amp; Evolution Atlas</h1>
@@ -1824,7 +1824,7 @@ export const renderBalanceAtlasHtml = (atlas: FullBalanceAtlasData): string => {
           <div class="between">
             <div>
               <h2>3-Minute Endgame DPM Trajectory (0s → 180s, Log Scale)</h2>
-              <p class="muted" style="margin:0">Power-free Base-vs-Mult + 15-Node Synergy Graph scaling: Unarmed (×1) → 1 Weapon → Synergy Pair → Full 5-Weapon + 160★ Tree Build</p>
+              <p class="muted" style="margin:0">Power-free Base-vs-Mult + ${SYNERGY_ATTR_IDS.length}-Node Synergy Graph scaling: Unarmed (×1) → 1 Weapon → Synergy Pair → Full 5-Weapon + 160★ Tree Build</p>
             </div>
             <div class="row">
               <label class="muted" for="snowball-weapon-overlay">Overlay Weapon:</label>
@@ -2314,7 +2314,7 @@ export const renderBalanceAtlasHtml = (atlas: FullBalanceAtlasData): string => {
         const shapSpread = (Math.max.apply(null, shapFs) / Math.max(0.01, Math.min.apply(null, shapFs))).toFixed(2);
         const ratios = DATA.evolutions.map(function (e) { return e.ratio; });
         document.getElementById('invariant-summary').innerHTML =
-          '• 192 evos lift range: <strong>×' + Math.min.apply(null, ratios).toFixed(2) + '</strong> – <strong>×' + Math.max.apply(null, ratios).toFixed(2) + '</strong><br/>' +
+          '• ' + DATA.evolutions.length + ' evos lift range: <strong>×' + Math.min.apply(null, ratios).toFixed(2) + '</strong> – <strong>×' + Math.max.apply(null, ratios).toFixed(2) + '</strong><br/>' +
           '• Fighter spread: <strong>' + fSpread + '×</strong> unarmed 160★ Press · <strong>' + shapSpread + '×</strong> full-build Shapley<br/>' +
           '• Generated: <span class="mono">' + esc(DATA.generatedAt.slice(0, 19).replace('T', ' ')) + 'Z</span>';
 

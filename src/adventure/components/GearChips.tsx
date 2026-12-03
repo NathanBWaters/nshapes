@@ -45,9 +45,8 @@ export const gearModifiers = (run: RunState): Modifiers =>
     skillNodes: run.skillNodes,
     weapons: run.weapons,
     weaponEvolutions: run.weaponEvolutions ?? [],
-    weaponBuilds: run.weaponBuilds,
-    synergy: run.synergy,
     growth: growthModifiers(run.growth ?? {}),
+    boardLength: run.board.length,
   });
 
 /** Readable trait icons & names for Collector's Album replacing opaque [Shp][Col][Num][Shd] ([UI-19]). */

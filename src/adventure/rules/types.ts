@@ -1,6 +1,6 @@
 /**
  * The rule vocabulary shared by fighter passives, skill-tree nodes, per-weapon
- * timed evolutions, 28-Node Synergy Graph cross-edges, and adventure weapons.
+ * timed evolutions, 30-Node Synergy Graph mechanics, and adventure weapons.
  * Content is written as data in these shapes; the engine (rules/engine.ts) is
  * the only thing that interprets them.
  *
@@ -8,44 +8,9 @@
  * A Modifier is a standing change to how the fight works while it is active.
  */
 import type { Color, Shape } from '@/types';
+import type { SynergyAttrId } from '../data/synergyIds';
 
-/**
- * 30 first-class granular Synergy Graph nodes (20 Core Mechanics + 10 Card Traits),
- * locked across combat, content, UI, bounties, and `npm run validate:synergies`.
- */
-export type SynergyAttrId =
-  // ── 20 Core Mechanic Nodes ──
-  | 'destruction'
-  | 'board_wipe'
-  | 'field_size'
-  | 'board_power'
-  | 'sticky'
-  | 'marks'
-  | 'burn'
-  | 'links'
-  | 'holo'
-  | 'echoes'
-  | 'parries'
-  | 'streaks'
-  | 'time'
-  | 'hazards'
-  | 'coins'
-  | 'graces'
-  | 'shields'
-  | 'hints'
-  | 'vitality'
-  | 'max_hearts'
-  // ── 10 Granular Card Trait Nodes ──
-  | 'prism'
-  | 'color_orange'
-  | 'color_blue'
-  | 'color_pink'
-  | 'shape_circle'
-  | 'shape_triangle'
-  | 'shape_bolt'
-  | 'number_diff'
-  | 'number_same'
-  | 'shading';
+export type { SynergyAttrId };
 
 /**
  * 25 compact Armory filter groups: 20 core chips + 5 trait chips

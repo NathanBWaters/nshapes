@@ -2,7 +2,7 @@
  * Starfall Summit 2P Co-Op Combat Engine unit tests:
  * - Solo parity & 100% inertness of co-op actions in solo mode
  * - `COOP_SYNC_BOSS` (HP reconciliation, multi-wave safety, authoritative KO, ally hit FX, Cross-Parry stagger)
- * - `COOP_SYNC_SYNERGY` (party-wide max/delta merge + live `evaluateWeaponSynergyDamage` scaling)
+ * - `COOP_SYNC_SYNERGY` (party-wide max/delta merge across all 30 Synergy Graph nodes)
  * - `COOP_RECEIVE_GIFT` (`wild_card`, `heal`, `cleanse`)
  * - Golden Cage (`caged: true` at 0 hearts, board lock, `COOP_SET_CAGED { caged: false }` revive + hazard cleanse)
  * - `COOP_FORCE_DEFEAT` (both caged & shared clock expiry)
@@ -12,6 +12,8 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { createRun, runReducer } from '@/adventure/engine/run';
 import { allSets } from '@/adventure/engine/sets';
 import { getLevel } from '@/adventure/data/levels';
+import { SYNERGY_ATTR_IDS } from '@/adventure/data/synergyIds';
+import { parseClientMessage } from '@/coop/protocol';
 import { createMaxedSave, createNewSave } from '@/adventure/progress';
 import CoopAllyHud from '@/adventure/components/CoopAllyHud';
 import CoopCageOverlay from '@/adventure/components/CoopCageOverlay';
@@ -302,6 +304,34 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       const boostedAfter = runReducer(boosted, { type: 'MATCH', cards: chosenSet, resolveWeapons: true });
       const boostedHit = boostedAfter.lastSetIgnition?.math.hit ?? boostedAfter.totalDamage;
       expect(boostedHit).toBeGreaterThan(0);
+    });
+
+    it('accepts and merges all 30 Synergy nodes through the co-op wire protocol (including shields, time, board_wipe & traits)', () => {
+      const allDeltas = Object.fromEntries(SYNERGY_ATTR_IDS.map((id, idx) => [id, idx + 1]));
+      const parsed = parseClientMessage({ type: 'SYNERGY_DELTA', deltas: allDeltas });
+      expect(parsed).not.toBeNull();
+      expect(parsed?.type).toBe('SYNERGY_DELTA');
+      if (parsed?.type !== 'SYNERGY_DELTA') return;
+      expect(Object.keys(parsed.deltas).sort()).toEqual([...SYNERGY_ATTR_IDS].sort());
+      expect(parsed.deltas.shields).toBe(allDeltas.shields);
+      expect(parsed.deltas.time).toBe(allDeltas.time);
+      expect(parsed.deltas.board_wipe).toBe(allDeltas.board_wipe);
+      expect(parsed.deltas.color_orange).toBe(allDeltas.color_orange);
+      expect(parsed.deltas.shading).toBe(allDeltas.shading);
+
+      const level = makeCombatLevel();
+      const baseRun = createRun(level, createMaxedSave(), {
+        seed: 404,
+        features: COOP_TEST_FEATURES,
+        overrides: { isCoop: true },
+      });
+      const synced = runReducer(baseRun, {
+        type: 'COOP_SYNC_SYNERGY',
+        deltas: parsed.deltas,
+      });
+      for (const id of SYNERGY_ATTR_IDS) {
+        expect(synced.synergy[id]).toBeGreaterThanOrEqual(allDeltas[id]);
+      }
     });
   });
 

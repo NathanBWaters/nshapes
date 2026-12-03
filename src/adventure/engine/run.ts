@@ -63,7 +63,7 @@ import {
   empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyEvoEvent,
   pruneConnections, recordDestroyedLink, recycle, refill, refreshSources, returnToDeck, rollBridges, setSynergy,
-  syncEnemyCounters, syncLiveSynergy, syncTraps, synergyCtxOf, toDeckCard, totalShields, touchable, updateCards,
+  syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
   MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type SetDamageFold, TIME_HEADROOM,
   CLOCK_SLOW_CAP_PCT,
 } from './fight';
@@ -763,14 +763,10 @@ const applyMatch = (
     flatItems.push({ label: 'Traps cleared', amount: traps.bonus, note: 'cleared hazard cards in this Set' });
   }
 
-  const synCtx = synergyCtxOf(d);
   const sources = liveSources({
     skillNodes: d.skillNodes,
     weapons: d.weapons,
     weaponEvolutions: d.weaponEvolutions,
-    weaponBuilds: d.weaponBuilds,
-    synergy: d.synergy,
-    synergyCtx: synCtx,
     growth: growthModifiers(d.growth ?? {}),
     boardLength: d.board.length,
     blankEvolutionRules: d.blankEvolutionRules,

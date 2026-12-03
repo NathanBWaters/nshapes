@@ -19,7 +19,7 @@ import { PARRY_RULES } from '@/adventure/data/parry';
 import { COMBO_MS_PER_EXTRA_TRAIT, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '@/adventure/data/passives';
 import { BASE_RULES, SURGE_RULES, TRICK_RULES } from '@/adventure/data/rules';
 import { CAMPAIGN_STARS, SEALED_AT, TREE_BUDGET, skillTreeOf } from '@/adventure/data/skillTrees';
-import { SYNERGY_ATTR_IDS, WEAPON_SYNERGY_HOOKS, WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
+import { SYNERGY_ATTR_IDS, WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
 import { HINTED_SET_MS, WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import type { AdventureWeapon } from '@/adventure/types';
@@ -155,17 +155,6 @@ export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] 
       proc: g.proc,
     }));
     const synergyProfile = WEAPON_SYNERGY_PROFILES[id];
-    const synergyHooks = (WEAPON_SYNERGY_HOOKS[id] ?? synergyProfile?.hooks ?? []).map(h => ({
-      id: h.id,
-      attr: h.attr,
-      role: h.role,
-      step: h.step,
-      cap: h.cap,
-      baseDamagePerStep: h.baseDamagePerStep,
-      liveSource: h.liveSource,
-      modPerStep: h.modPerStep,
-      crossEdgeRule: h.crossEdgeRule,
-    }));
     weapons[id] = hashMechanical({
       id,
       effects: base.effects,
@@ -178,10 +167,9 @@ export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] 
       modifiers: base.modifiers,
       growth,
       synergy: {
-        produces: synergyProfile ? [...synergyProfile.produces].sort() : [],
-        consumes: synergyProfile ? [...synergyProfile.consumes].sort() : [],
-        amplifies: synergyProfile?.amplifies ? [...synergyProfile.amplifies].sort() : [],
-        hooks: synergyHooks,
+        enables: synergyProfile ? [...synergyProfile.enables].sort() : [],
+        payoffs: synergyProfile ? [...synergyProfile.payoffs].sort() : [],
+        anti: synergyProfile ? [...synergyProfile.anti].sort() : [],
       },
     });
   }

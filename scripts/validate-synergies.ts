@@ -33,23 +33,15 @@ import {
   SYNERGY_FILTER_GROUPS,
   WEAPON_SYNERGY_PROFILES,
 } from '../src/adventure/data/synergy';
+import { auditSynergyGraph, SYNERGY_LINT_LIMITS } from '../src/adventure/data/synergyAudit';
+import { COOP_SYNERGY_ATTR_IDS } from '../src/coop/protocol';
 import { WEAPON_EVOLUTIONS } from '../src/adventure/data/weaponEvolutions';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '../src/adventure/data/armory';
 import { BASE_BUILD, buildWeapon, weaponStatDefs } from '../src/adventure/data/weaponStats';
-import type { EvolutionCondition, SynergyAttrId } from '../src/adventure/types';
+import type { EvolutionCondition } from '../src/adventure/types';
 import type { Condition, Modifiers, Rule } from '../src/adventure/rules/types';
 
-export const SYNERGY_LINT_LIMITS = {
-  expectedNodes: 30,
-  minBridges: 8,
-  minDistinctWeapons: 6,
-  minEnablers: 4,
-  minPayoffs: 4,
-  minAnti: 2,
-  maxWorkhorses: 10,
-  maxTaglineChars: 155,
-  minConditionTarget: 3,
-} as const;
+export { SYNERGY_LINT_LIMITS };
 
 const VALID_NODE_SET = new Set<string>(SYNERGY_ATTR_IDS);
 const ARMORY_ID_SET = new Set<string>(ALL_ARMORY_WEAPON_IDS);
@@ -136,22 +128,21 @@ const checkRulePercentages = (evoId: string, rules: readonly Rule[] | undefined,
   for (const r of rules) checkConds(r.when);
 };
 
-interface NodeScore {
-  bridges: number;
-  weapons: Set<string>;
-  enablers: number;
-  payoffs: number;
-  anti: number;
-  connected: Set<SynergyAttrId>;
-}
-
 function main() {
   const errors: string[] = [];
 
-  // 1. Validate 30-node registry & ICON_REGISTRY alignment
+  // 1. Validate 30-node registry, Solo/Co-Op parity & ICON_REGISTRY alignment
   if (SYNERGY_ATTR_IDS.length !== SYNERGY_LINT_LIMITS.expectedNodes) {
     errors.push(
       `[registry] Expected ${SYNERGY_LINT_LIMITS.expectedNodes} granular Synergy nodes, found ${SYNERGY_ATTR_IDS.length}`
+    );
+  }
+  if (
+    COOP_SYNERGY_ATTR_IDS.length !== SYNERGY_ATTR_IDS.length ||
+    COOP_SYNERGY_ATTR_IDS.some((id, idx) => id !== SYNERGY_ATTR_IDS[idx])
+  ) {
+    errors.push(
+      `[coop-parity] COOP_SYNERGY_ATTR_IDS (${COOP_SYNERGY_ATTR_IDS.length}) drifted from SYNERGY_ATTR_IDS (${SYNERGY_ATTR_IDS.length})`
     );
   }
   const iconKeys = readRegisteredIconKeys();
@@ -288,51 +279,10 @@ function main() {
     );
   }
 
-  // 4. Score all 30 granular nodes across WEAPON_SYNERGY_PROFILES + WEAPON_EVOLUTIONS
-  const scores = new Map<SynergyAttrId, NodeScore>();
-  for (const id of SYNERGY_ATTR_IDS) {
-    scores.set(id, {
-      bridges: 0,
-      weapons: new Set<string>(),
-      enablers: 0,
-      payoffs: 0,
-      anti: 0,
-      connected: new Set<SynergyAttrId>(),
-    });
-  }
-
-  const recordItem = (
-    weaponId: string,
-    enables: readonly SynergyAttrId[],
-    payoffs: readonly SynergyAttrId[],
-    anti: readonly SynergyAttrId[]
-  ) => {
-    const enSet = new Set(enables);
-    const paSet = new Set(payoffs);
-    const anSet = new Set(anti);
-    const touched = new Set<SynergyAttrId>([...enSet, ...paSet, ...anSet]);
-
-    for (const nid of touched) {
-      const s = scores.get(nid);
-      if (!s) continue;
-      if (touched.size >= 2) {
-        s.bridges += 1;
-        s.weapons.add(weaponId);
-        for (const other of touched) {
-          if (other !== nid) s.connected.add(other);
-        }
-      }
-      if (enSet.has(nid)) s.enablers += 1;
-      if (paSet.has(nid)) s.payoffs += 1;
-      if (anSet.has(nid)) s.anti += 1;
-    }
-  };
-
-  for (const p of Object.values(WEAPON_SYNERGY_PROFILES)) {
-    recordItem(p.weaponId, p.enables, p.payoffs, p.anti);
-  }
-  for (const evo of WEAPON_EVOLUTIONS) {
-    recordItem(evo.weaponId, evo.enables ?? [], evo.payoffs ?? [], evo.anti ?? []);
+  // 4. Score all 30 granular nodes + verify mechanical honesty via shared `auditSynergyGraph()`
+  const audit = auditSynergyGraph();
+  for (const issue of audit.honestyIssues) {
+    errors.push(`[honesty] ${issue.kind}:${issue.id} -> '${issue.tag}': ${issue.reason}`);
   }
 
   // Print clean per-node scorecard table
@@ -342,33 +292,20 @@ function main() {
   );
   console.log('-'.repeat(86));
 
-  let passingNodes = 0;
   for (const id of SYNERGY_ATTR_IDS) {
-    const s = scores.get(id)!;
-    const reasons: string[] = [];
-    if (s.bridges < SYNERGY_LINT_LIMITS.minBridges) reasons.push(`bridges ${s.bridges}<${SYNERGY_LINT_LIMITS.minBridges}`);
-    if (s.weapons.size < SYNERGY_LINT_LIMITS.minDistinctWeapons) {
-      reasons.push(`weapons ${s.weapons.size}<${SYNERGY_LINT_LIMITS.minDistinctWeapons}`);
-    }
-    if (s.enablers < SYNERGY_LINT_LIMITS.minEnablers) reasons.push(`enablers ${s.enablers}<${SYNERGY_LINT_LIMITS.minEnablers}`);
-    if (s.payoffs < SYNERGY_LINT_LIMITS.minPayoffs) reasons.push(`payoffs ${s.payoffs}<${SYNERGY_LINT_LIMITS.minPayoffs}`);
-    if (s.anti < SYNERGY_LINT_LIMITS.minAnti) reasons.push(`anti ${s.anti}<${SYNERGY_LINT_LIMITS.minAnti}`);
-
-    const ok = reasons.length === 0;
-    if (ok) {
-      passingNodes += 1;
-    } else {
-      errors.push(`[node:${id}] Failed invariants: ${reasons.join(', ')}`);
+    const s = audit.scorecards[id];
+    if (!s.pass) {
+      errors.push(`[node:${id}] Failed invariants: ${s.failReasons.join(', ')}`);
     }
 
     console.log(
-      `${id.padEnd(18)} ${String(s.bridges).padStart(12)} ${String(s.weapons.size).padStart(12)} ${String(s.enablers).padStart(10)} ${String(s.payoffs).padStart(9)} ${String(s.anti).padStart(10)} ${String(s.connected.size).padStart(5)}  ${ok ? 'PASS' : `FAIL (${reasons.join('; ')})`}`
+      `${id.padEnd(18)} ${String(s.bridges).padStart(12)} ${String(s.distinctWeapons).padStart(12)} ${String(s.enablers).padStart(10)} ${String(s.payoffs).padStart(9)} ${String(s.anti).padStart(10)} ${String(s.connectedNodes.length).padStart(5)}  ${s.pass ? 'PASS' : `FAIL (${s.failReasons.join('; ')})`}`
     );
   }
 
   console.log('-'.repeat(86));
   console.log(
-    `Summary: ${passingNodes}/${SYNERGY_ATTR_IDS.length} nodes PASS | ${WEAPON_EVOLUTIONS.length} evolutions | ${workhorseCount}/${SYNERGY_LINT_LIMITS.maxWorkhorses} workhorses | ${errors.length} violation(s)\n`
+    `Summary: ${audit.passingNodes}/${audit.totalNodes} nodes PASS | ${audit.totalWeapons} weapons | ${audit.totalEvolutions} evolutions | ${audit.edges.length} edges | ${audit.honestyIssues.length} honesty issue(s) | ${workhorseCount}/${SYNERGY_LINT_LIMITS.maxWorkhorses} workhorses | ${errors.length} violation(s)\n`
   );
 
   if (errors.length > 0) {
@@ -383,7 +320,7 @@ function main() {
     process.exit(1);
   }
 
-  console.log('✓ All 30 granular Synergy Graph nodes & craft guardrails passed!');
+  console.log('✓ All 30 granular Synergy Graph nodes, Solo/Co-Op parity & mechanical-honesty guardrails passed!');
 }
 
 main();

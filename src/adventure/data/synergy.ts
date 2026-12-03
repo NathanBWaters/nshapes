@@ -22,10 +22,15 @@ import type {
   SynergyEdgeRole,
   SynergyFilterGroupDef,
   SynergyFilterGroupId,
-  SynergyHook,
   WeaponSynergyProfile,
 } from '../types';
-import type { Modifiers, Rule } from '../rules/types';
+import {
+  SYNERGY_ATTR_IDS,
+  SYNERGY_ATTR_ID_SET,
+  createEmptySynergyCounters,
+  createInitialSynergyCounters,
+  isSynergyAttrId,
+} from './synergyIds';
 
 export type {
   SynergyAttrDef,
@@ -34,45 +39,16 @@ export type {
   SynergyEdgeRole,
   SynergyFilterGroupDef,
   SynergyFilterGroupId,
-  SynergyHook,
   WeaponSynergyProfile,
 };
 
-/** Canonical ordered list of all 30 Granular Synergy Graph nodes (20 Core + 10 Card Traits). */
-export const SYNERGY_ATTR_IDS: readonly SynergyAttrId[] = [
-  // ── 20 Core Mechanic Nodes ──
-  'destruction',
-  'board_wipe',
-  'field_size',
-  'board_power',
-  'sticky',
-  'marks',
-  'burn',
-  'links',
-  'holo',
-  'echoes',
-  'parries',
-  'streaks',
-  'time',
-  'hazards',
-  'coins',
-  'graces',
-  'shields',
-  'hints',
-  'vitality',
-  'max_hearts',
-  // ── 10 Granular Card Trait Nodes ──
-  'prism',
-  'color_orange',
-  'color_blue',
-  'color_pink',
-  'shape_circle',
-  'shape_triangle',
-  'shape_bolt',
-  'number_diff',
-  'number_same',
-  'shading',
-] as const;
+export {
+  SYNERGY_ATTR_IDS,
+  SYNERGY_ATTR_ID_SET,
+  createEmptySynergyCounters,
+  createInitialSynergyCounters,
+  isSynergyAttrId,
+};
 
 /** Canonical visual & copy metadata for all 30 Synergy Graph nodes (30/30 verified ICON_REGISTRY keys). */
 export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> = {
@@ -503,39 +479,6 @@ export const expandFilterGroups = (
   return [...out];
 };
 
-export const createInitialSynergyCounters = (boardSize = 12): SynergyCounters => ({
-  destruction: 0,
-  board_wipe: 0,
-  field_size: Math.max(0, boardSize - 12),
-  board_power: 0,
-  sticky: 0,
-  marks: 0,
-  burn: 0,
-  links: 0,
-  holo: 0,
-  echoes: 0,
-  parries: 0,
-  streaks: 0,
-  time: 0,
-  hazards: 0,
-  coins: 0,
-  graces: 0,
-  shields: 0,
-  hints: 0,
-  vitality: 0,
-  max_hearts: 0,
-  prism: 0,
-  color_orange: 0,
-  color_blue: 0,
-  color_pink: 0,
-  shape_circle: 0,
-  shape_triangle: 0,
-  shape_bolt: 0,
-  number_diff: 0,
-  number_same: 0,
-  shading: 0,
-});
-
 export const createInitialFightMetrics = (boardSize = 12): FightMetrics => ({
   synergy: createInitialSynergyCounters(boardSize),
   synergyPeak: createInitialSynergyCounters(boardSize),
@@ -612,8 +555,7 @@ const profile = (
   weaponId: string,
   enables: readonly SynergyAttrId[],
   payoffs: readonly SynergyAttrId[],
-  anti: readonly SynergyAttrId[] = [],
-  hooks: readonly SynergyHook[] = []
+  anti: readonly SynergyAttrId[] = []
 ): WeaponSynergyProfile => ({
   weaponId,
   enables,
@@ -621,13 +563,11 @@ const profile = (
   anti,
   produces: enables,
   consumes: payoffs,
-  hooks,
 });
 
 /**
  * Base-level 30-Node Synergy Graph profiles covering ALL 60 Armory weapons.
  * Every tag is 100% mechanically honest to the weapon's base runtime behavior;
- * noisy passive `+0.5 dmg per stack` filler hooks are pruned (`hooks: []`), and
  * playstyle-defining mechanics live directly in weapon data (`adventureWeapons.ts` /
  * `weaponTuning.ts`) and 1-sentence evolutions (`weaponEvolutions.ts`).
  */
@@ -709,18 +649,10 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'echo-chamber': profile('echo-chamber', ['links', 'time'], ['links']),
 };
 
-/** Flat lookup of `SynergyHook[]` per Armory weapon ID (all 60 weapons). */
-export const WEAPON_SYNERGY_HOOKS: Readonly<Record<string, readonly SynergyHook[]>> = Object.fromEntries(
-  Object.entries(WEAPON_SYNERGY_PROFILES).map(([id, p]) => [id, p.hooks])
-);
-
 const EMPTY_PROFILE = (weaponId: string): WeaponSynergyProfile => profile(weaponId, [], [], []);
 
 export const getWeaponSynergyProfile = (weaponId: string): WeaponSynergyProfile =>
   WEAPON_SYNERGY_PROFILES[weaponId] ?? EMPTY_PROFILE(weaponId);
-
-export const getWeaponSynergyHooks = (weaponId: string): readonly SynergyHook[] =>
-  WEAPON_SYNERGY_HOOKS[weaponId] ?? [];
 
 /**
  * All distinct Synergy attributes a weapon touches (`enables ∪ payoffs ∪ anti ∪ amplifies`).
@@ -761,102 +693,3 @@ export const beltSynergyOverlap = (
   }
   return [...shared];
 };
-
-export interface SynergyEvalContext {
-  hearts?: number | null;
-  maxHearts?: number | null;
-  timeLeft?: number | null;
-  movesLeft?: number | null;
-  liveLinks?: number;
-}
-
-const lvVal = (base: number, perLevel: number, level: number): number =>
-  Math.round((base + perLevel * Math.max(0, Math.min(4, Math.floor(level) - 1))) * 100) / 100;
-
-const hookRawValue = (hook: SynergyHook, synergy: SynergyCounters, ctx?: SynergyEvalContext): number => {
-  if (hook.liveSource === 'currentHearts') return Math.max(0, ctx?.hearts ?? 0);
-  if (hook.liveSource === 'missingHearts') {
-    return ctx?.hearts != null && ctx?.maxHearts != null ? Math.max(0, ctx.maxHearts - ctx.hearts) : 0;
-  }
-  if (hook.liveSource === 'timeLeftChunks') {
-    if (ctx?.timeLeft != null) return Math.floor(Math.max(0, ctx.timeLeft) / 10);
-    if (ctx?.movesLeft != null) return Math.max(0, ctx.movesLeft);
-    return 0;
-  }
-  if (hook.liveSource === 'liveLinks') return Math.max(0, ctx?.liveLinks ?? 0);
-  return Math.max(0, synergy[hook.attr] ?? 0);
-};
-
-export interface SynergyDamageLine {
-  hookId: string;
-  attr: SynergyAttrId;
-  steps: number;
-  amount: number;
-  note: string;
-}
-
-/**
- * Evaluate any remaining declarative base-damage Synergy hooks of one equipped weapon
- * (returns `{ total: 0, items: [] }` when passive filler hooks are pruned).
- */
-export const evaluateWeaponSynergyDamage = (
-  weaponId: string,
-  level: number,
-  synergy: SynergyCounters,
-  ctx?: SynergyEvalContext
-): { total: number; items: SynergyDamageLine[] } => {
-  const hooks = getWeaponSynergyHooks(weaponId);
-  let total = 0;
-  const items: SynergyDamageLine[] = [];
-  for (const h of hooks) {
-    if (!h.baseDamagePerStep) continue;
-    const raw = hookRawValue(h, synergy, ctx);
-    const step = h.step && h.step > 0 ? h.step : 1;
-    let steps = Math.floor(raw / step);
-    if (h.cap !== undefined) steps = Math.min(h.cap, steps);
-    if (steps <= 0) continue;
-    const per = lvVal(h.baseDamagePerStep.base, h.baseDamagePerStep.perLevel, level);
-    const amount = Math.round(per * steps * 100) / 100;
-    if (amount <= 0) continue;
-    total += amount;
-    items.push({
-      hookId: h.id,
-      attr: h.attr,
-      steps,
-      amount,
-      note: `${SYNERGY_ATTR_META[h.attr].label} synergy (${steps}×)`,
-    });
-  }
-  return { total: Math.round(total * 100) / 100, items };
-};
-
-/**
- * Evaluate standing modifier deltas granted by a weapon's `modPerStep` Synergy hooks.
- */
-export const evaluateWeaponSynergyModifiers = (
-  weaponId: string,
-  level: number,
-  synergy: SynergyCounters,
-  ctx?: SynergyEvalContext
-): Modifiers => {
-  const hooks = getWeaponSynergyHooks(weaponId);
-  const out: Record<string, number> = {};
-  for (const h of hooks) {
-    if (!h.modPerStep) continue;
-    const raw = hookRawValue(h, synergy, ctx);
-    const step = h.step && h.step > 0 ? h.step : 1;
-    let steps = Math.floor(raw / step);
-    if (h.cap !== undefined) steps = Math.min(h.cap, steps);
-    if (steps <= 0) continue;
-    const per = lvVal(h.modPerStep.base, h.modPerStep.perLevel, level);
-    const key = h.modPerStep.key as string;
-    out[key] = (out[key] ?? 0) + Math.round(per * steps * 100) / 100;
-  }
-  return out as Modifiers;
-};
-
-/** All cross-edge Rules contributed by a weapon's Synergy hooks (resolved cleanly by `sources.ts`). */
-export const weaponSynergyRules = (weaponId: string): Rule[] =>
-  getWeaponSynergyHooks(weaponId)
-    .map(h => h.crossEdgeRule)
-    .filter((r): r is Rule => !!r);

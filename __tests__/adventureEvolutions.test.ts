@@ -15,7 +15,6 @@ import {
 } from '@/adventure/data/evolutions';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { skillTreeOf } from '@/adventure/data/skillTrees';
-import { WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
 import { WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { createMaxedSave } from '@/adventure/progress';
@@ -279,12 +278,6 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     for (const fighter of FIGHTERS) {
       for (const node of skillTreeOf(fighter.name)) {
         for (const r of node.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
-      }
-    }
-
-    for (const profile of Object.values(WEAPON_SYNERGY_PROFILES)) {
-      for (const hook of profile.hooks) {
-        expect(hasChargeEffect(hook.crossEdgeRule?.effects)).toBe(false);
       }
     }
 
