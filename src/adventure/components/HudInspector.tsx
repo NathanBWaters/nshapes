@@ -98,12 +98,13 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
       case 'passive': {
         const fighter = getFighter(run.fighter);
         const ordered = [target.id, ...fighter.passives.filter(p => p !== target.id)];
+        const singlePassive = ordered.length === 1;
         return (
           <>
             <View style={st.headerRow}>
               <FighterAvatar character={run.fighter} size={44} mood="idle" animate={allowPortraitMotion} quiet={reducedMotion} framed />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Eyebrow text="Fighter Passives" />
+                <Eyebrow text={singlePassive ? 'Fighter Passive' : 'Fighter Passives'} />
                 <Text style={titleStyle}>{run.fighter}</Text>
               </View>
             </View>
@@ -127,8 +128,8 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             })}
             <Text style={noteStyle}>
               {isSpire
-                ? 'Draft Skill rewards or visit Campfires during your climb to strengthen these passives.'
-                : `Spend stars in ${run.fighter}'s Skill Tree at Camp to strengthen these passives.`}
+                ? `Draft Skill rewards or visit Campfires during your climb to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`
+                : `Spend stars in ${run.fighter}'s Skill Tree at Camp to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`}
             </Text>
           </>
         );

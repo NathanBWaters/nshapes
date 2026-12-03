@@ -1,7 +1,7 @@
 /**
  * One fighter's skill tree, drawn as a map (Clair Obscur style): round nodes
- * on a 7-column grid, linked by lines, grown from the fighter's two passive
- * roots. A node can be bought once anything it links to is owned. Every
+ * on a 7-column grid, linked by lines, grown from the fighter's passive root(s).
+ * A node can be bought once anything it links to is owned. Every
  * fighter spends from all the stars earned (stars are not shared out between
  * fighters); refunds are free (a single node when nothing hangs off it, or the
  * whole fighter). Camp's ScrollView scrolls the map.
@@ -247,8 +247,10 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
         </SpotlightTarget>
       </View>
 
-      <View style={st.passives}>
-        {def.passives.map(id => <PassiveCard key={id} passive={getPassive(id)} />)}
+      <View style={[st.passives, def.passives.length === 1 && st.passivesSingle]}>
+        {def.passives.map(id => (
+          <PassiveCard key={id} passive={getPassive(id)} single={def.passives.length === 1} />
+        ))}
       </View>
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
         <View style={st.capacityBox} testID="skill-tree-capacity">
@@ -265,12 +267,14 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
             testID="skill-tree-welcome"
             character={fighter}
             mood="victory"
-            text={`${companionVoice(fighter).cheer} Tap any glowing node next to a yellow passive to power me up! Free refunds anytime.`}
+            text={`${companionVoice(fighter).cheer} Tap any glowing node next to ${roots.length === 1 ? 'the yellow passive' : 'a yellow passive'} to power me up! Free refunds anytime.`}
           />
         </View>
       )}
       <Text style={st.blurb}>
-        Grow out from either passive (the big yellow nodes): any node linked to one you own can be bought, up to the {ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.
+        {roots.length === 1
+          ? `Grow out from your passive (the big yellow node): any node linked to one you own can be bought, up to the ${ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.`
+          : `Grow out from either passive (the big yellow nodes): any node linked to one you own can be bought, up to the ${ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.`}
       </Text>
 
       <View style={[st.map, { height: g.height }]} onLayout={onLayout} testID="skill-map">
@@ -475,13 +479,13 @@ const AnimatedLinkBeam: React.FC<{ from: { x: number; y: number }; to: { x: numb
   );
 };
 
-const PassiveCard: React.FC<{ passive: PassiveDef }> = ({ passive }) => (
-  <View style={st.passive} testID={`skill-passive-${passive.id}`}>
+const PassiveCard: React.FC<{ passive: PassiveDef; single?: boolean }> = ({ passive, single }) => (
+  <View style={[st.passive, single && st.passiveSingle]} testID={`skill-passive-${passive.id}`}>
     <View style={st.passiveHead}>
       <View style={st.passiveIcon}><Icon name={passive.icon} size={16} color={INK} /></View>
       <Text style={st.passiveName} numberOfLines={1}>{passive.name}</Text>
     </View>
-    <Text style={st.passiveText} numberOfLines={4}>{passive.text}</Text>
+    <Text style={[st.passiveText, single && st.passiveTextSingle]} numberOfLines={single ? 5 : 4}>{passive.text}</Text>
     <Text style={st.passiveTag}>PASSIVE · FREE</Text>
   </View>
 );
@@ -733,11 +737,14 @@ const st = StyleSheet.create({
   poolText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 15, fontVariant: ['tabular-nums'] },
   poolSub: { color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
   passives: { flexDirection: 'row', gap: 8 },
+  passivesSingle: { justifyContent: 'center' },
   passive: { flex: 1, backgroundColor: COLORS.actionYellow, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 8, gap: 3 },
+  passiveSingle: { maxWidth: 460, alignSelf: 'center', width: '100%', paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
   passiveHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   passiveIcon: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
   passiveName: { flex: 1, fontWeight: '900', fontSize: 13, color: INK },
   passiveText: { fontSize: 10, color: INK },
+  passiveTextSingle: { fontSize: 11.5, lineHeight: 16 },
   passiveTag: { fontSize: 8, fontWeight: '900', letterSpacing: 1.5, color: INK, opacity: 0.7 },
   map: { width: '100%', backgroundColor: '#3A2F27', borderRadius: 14, borderWidth: 2.5, borderColor: INK, overflow: 'hidden' },
   linkBeam: {

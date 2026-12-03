@@ -1,6 +1,8 @@
 /**
  * Skill trees, Clair Obscur style: every fighter has a web of nodes with its
- * own silhouette, grown from the fighter's two passives (data/fighters.ts).
+ * own silhouette, grown from the fighter's passive root(s) (data/fighters.ts):
+ * two roots for the original 6 fighters, or one centered core root radiating
+ * into 6 interconnected synergy branches for the 8 Brotato fighters.
  * A node can be bought once ANY node it links to is owned, or straight away
  * if it hangs off a passive root. Branches fork and rejoin, so most nodes can
  * be reached more than one way. Every node is a RuleSource: rules and
@@ -9,7 +11,7 @@
  * Design rules (keep these true when editing):
  *  - Each tree has its passives' themes as clusters (like Lune's elements):
  *    nodes of one flavour sit together. "Crossroads" nodes (`x-*`) sit where
- *    the two halves meet and use both passives. Capstones (`cap-*`) sit at the
+ *    branches meet and bridge synergies. Capstones (`cap-*`) sit at the
  *    tips; one per fighter is sealed until World 4's star gate (SEALED_AT).
  *  - Costs are authored as WEIGHTS that follow the node's role, not its
  *    distance: 1 next to a root, 2-4 in the body, 5-6 for build-defining tips.
@@ -17,7 +19,7 @@
  *    costs exactly TREE_BUDGET (see the star budget below).
  *  - `text` is exact and short (≤ 90 chars) and true in ANY buying order:
  *    passive tuning nodes say "+1 more", never "was X".
- *  - No bare "+1 heart" nodes.
+ *  - No bare "+1 heart" nodes and zero `laser` effects in fighter trees.
  *  - Ids are `<fighter slug>-<key>`. Keys `0-n`/`1-n` are the old two-branch
  *    ids, kept so saves keep what they own; never rename a key.
  */
@@ -25,7 +27,7 @@ import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { migrateSkillNodeId, normalizeFighterName } from '@/utils/fighterMigration';
 import type { PassiveId, SkillNode, TreePos } from '../types';
-import type { Area, Condition, Effect, Modifiers, Rule, SlotPowerTarget, Trigger } from '../rules/types';
+import type { Area, Condition, Effect, Modifiers, Rule, SlotPowerTarget, TraitPredicate, Trigger } from '../rules/types';
 import { FIGHTERS } from './fighters';
 import { LEVELS } from './levels';
 import { getBiome } from './biomes';
@@ -81,6 +83,14 @@ const SLUG: Record<CharacterName, string> = {
   'Emperor Penguin': 'penguin',
   Corgi: 'corgi',
   Axolotl: 'axolotl',
+  'Cairn Turtle': 'turtle',
+  'Cinder Drake': 'drake',
+  'Prism Frog': 'frog',
+  'Bandit Raccoon': 'raccoon',
+  'Mimic Octopus': 'octopus',
+  'Storm Jellyfish': 'jellyfish',
+  'Snap Viper': 'viper',
+  'March Hare': 'hare',
 };
 
 // ─── Tiny authoring helpers ─────────────────────────────────────────────────
@@ -91,10 +101,10 @@ type Spot = [col: number, row: number];
 type Row = [name: string, icon: IconName, text: string, body: Body, cost: number, at: Spot, sealed?: 'sealed'];
 
 interface TreeSpec {
-  /** Where the fighter's first and second passive sit */
-  roots: [Spot, Spot];
+  /** Where the fighter's passive root(s) sit (1 centered root for radial webs, or 2 roots for dual-passive trees) */
+  roots: readonly [Spot] | readonly [Spot, Spot];
   nodes: Record<string, Row>;
-  /** Paths through the tree; consecutive keys are linked. `P1`/`P2` are the passives. */
+  /** Paths through the tree; consecutive keys are linked. `P1` (and `P2` on dual-root trees) are the passives. */
   paths: string[][];
   /** Mutually exclusive capstone choice pairs (`[keyA, keyB]`) for build identity ([GP-13]). */
   exclusivePairs?: readonly (readonly [string, string])[];
@@ -132,6 +142,22 @@ const T = {
   parry: { on: 'parry' } as Trigger,
   perfectParry: { on: 'parry', perfect: true } as Trigger,
   parrySkipped: { on: 'parrySkipped' } as Trigger,
+  trapDefused: { on: 'trapDefused' } as Trigger,
+  stickyBroken: { on: 'stickyBroken' } as Trigger,
+  fieldGrew: { on: 'fieldGrew' } as Trigger,
+  cairnChiseled: { on: 'cairnChiseled' } as Trigger,
+  cairnShattered: { on: 'cairnShattered' } as Trigger,
+  emberDevoured: (whiteHotOnly?: boolean): Trigger =>
+    whiteHotOnly ? { on: 'emberDevoured', whiteHotOnly: true } : { on: 'emberDevoured' },
+  ladderClimb: (minRung?: 2 | 3 | 4): Trigger =>
+    minRung ? { on: 'ladderClimb', minRung } : { on: 'ladderClimb' },
+  contrabandSet: { on: 'contrabandSet' } as Trigger,
+  blindShellMatched: (focalOnly?: boolean): Trigger =>
+    focalOnly ? { on: 'blindShellMatched', focalOnly: true } : { on: 'blindShellMatched' },
+  stormChanged: (phase: 'start' | 'escalate' | 'satisfied' | 'end'): Trigger => ({ on: 'stormChanged', phase }),
+  viperStrike: (step: 1 | 2 | 3 | 4): Trigger => ({ on: 'viperStrike', step }),
+  onBeat: (minHarmony?: number): Trigger =>
+    minHarmony ? { on: 'onBeat', minHarmony } : { on: 'onBeat' },
   nth: (n: number): Trigger => ({ on: 'everyNthSet', n }),
   within: (count: number, withinMs: number): Trigger => ({ on: 'setsWithin', count, withinMs }),
   idle: (ms: number): Trigger => ({ on: 'idle', ms }),
@@ -147,9 +173,12 @@ const C = {
   hasShield: { kind: 'hasShield' } as Condition,
   fullHpAndShield: { kind: 'fullHpAndShield' } as Condition,
   combo: (n: number): Condition => ({ kind: 'comboAtLeast', n }),
+  diffCount: (n: number): Condition => ({ kind: 'diffCount', n }),
   rainbowSet: { kind: 'rainbowSet' } as Condition,
   shadingActive: { kind: 'shadingActive' } as Condition,
+  trait: (match: TraitPredicate): Condition => ({ kind: 'traitMatch', match }),
   boltSet: { kind: 'traitMatch', match: { shape: 'squiggle' } } as Condition,
+  hintedSet: { kind: 'hintedSet' } as Condition,
   evolutionActive: { kind: 'evolutionActive' } as Condition,
   board: (n: number): Condition => ({ kind: 'boardAtLeast', n }),
   /** A Patience Set (unified 5s real-time window, shortened by Emperor Penguin skills) */
@@ -166,20 +195,57 @@ const C = {
   fastSet: (ms: number): Condition => ({ kind: 'timeSinceLastSetAtMost', ms }),
   /** Currently holding at least `n` graces */
   holdingGraces: (n: number): Condition => ({ kind: 'holdingAtLeast', resource: 'graces', n }),
+  /** Cairn Turtle: Set includes (or excludes) live/shattered Cairn card(s) */
+  cairnInSet: (min?: number, opts?: { exclude?: boolean; shatteredOnly?: boolean }): Condition => ({
+    kind: 'cairnInSet',
+    ...(min !== undefined ? { min } : {}),
+    ...(opts ?? {}),
+  }),
+  /** Cinder Drake: Set includes at least `min` live Ember card(s) */
+  emberInSet: (min?: number, whiteHotOnly?: boolean): Condition => ({
+    kind: 'emberInSet',
+    ...(min !== undefined ? { min } : {}),
+    ...(whiteHotOnly ? { whiteHotOnly: true } : {}),
+  }),
+  /** Prism Frog: current Chromatic Ladder rung >= `n` */
+  ladderRungAtLeast: (n: number): Condition => ({ kind: 'ladderRungAtLeast', n }),
+  /** Bandit Raccoon: current Set is a Contraband Set */
+  contrabandSet: { kind: 'contrabandSet' } as Condition,
+  /** Mimic Octopus: focal 3rd-tapped (or 1st with Kraken Finale) card carries `tag` */
+  focalCardTagged: (tag: 'any_special' | 'holo' | 'marked' | 'sticky' | 'hazard' | 'veiled'): Condition => ({
+    kind: 'focalCardTagged',
+    tag,
+  }),
+  /** Storm Jellyfish: active (or just-ended) Storm tier >= `n` */
+  stormTierAtLeast: (n: 1 | 2): Condition => ({ kind: 'stormTierAtLeast', n }),
+  /** Snap Viper: current or just-spent Coil multiplier >= `mult` */
+  viperCoilAtLeast: (mult: number): Condition => ({ kind: 'viperCoilAtLeast', mult }),
+  /** Snap Viper: current Set is Fang Chain strike step `step` */
+  viperStep: (step: 1 | 2 | 3 | 4): Condition => ({ kind: 'viperStep', step }),
+  /** March Hare: current Harmony stacks >= `n` */
+  harmonyAtLeast: (n: number): Condition => ({ kind: 'harmonyAtLeast', n }),
+  /** All 3 matched cards share the same color OR all 3 share the same shape */
+  pureColorOrShapeSet: (onRepeatOnly?: boolean): Condition =>
+    onRepeatOnly ? { kind: 'pureColorOrShapeSet', onRepeatOnly: true } : { kind: 'pureColorOrShapeSet' },
 };
 
 const A = {
   block: (cols: number, rows: number): Area => ({ shape: 'block', cols, rows }),
   row: { shape: 'row' } as Area,
   column: { shape: 'column' } as Area,
+  matchedRow: { shape: 'matched_row' } as Area,
+  cross: { shape: 'cross' } as Area,
   random: (count: number): Area => ({ shape: 'random', count }),
 };
 
 const E = {
   damage: (amount: number): Effect => ({ do: 'damage', amount }),
   explode: (area: Area): Effect => ({ do: 'explode', area }),
-  laser: (area: Area): Effect => ({ do: 'laser', area }),
-  ignite: (count: number): Effect => ({ do: 'ignite', count }),
+  ignite: (count: number, target?: 'random' | 'neighbors' | 'row'): Effect => ({
+    do: 'ignite',
+    count,
+    ...(target ? { target } : {}),
+  }),
   heal: (amount: number): Effect => ({ do: 'heal', amount }),
   emptyHeart: (amount: number, fill = false, maxPerFight?: number): Effect => ({
     do: 'emptyHeart',
@@ -196,15 +262,21 @@ const E = {
   empowerSlots: (amount: number, target: SlotPowerTarget): Effect => ({ do: 'empowerSlots', amount, target }),
   mark: (count: number): Effect => ({ do: 'markCard', count }),
   link: (count: number): Effect => ({ do: 'link', count }),
-  makeSticky: (count: number, opts?: { alsoMark?: boolean; bounty?: number }): Effect => ({
+  makeSticky: (count: number, opts?: { alsoMark?: boolean; bounty?: number; asPinata?: boolean }): Effect => ({
     do: 'makeSticky',
     target: 'random',
     count,
     ...(opts ?? {}),
   }),
-  convert: (to: 'power' | 'gold' | 'holo', count: number): Effect => ({ do: 'convert', to, count }),
+  convert: (to: 'power' | 'gold' | 'holo', count: number, target?: 'cairn'): Effect => ({
+    do: 'convert',
+    to,
+    count,
+    ...(target ? { target } : {}),
+  }),
   shield: (amount: number, scope?: 'fight' | 'wave'): Effect => ({ do: 'shield', amount, ...(scope ? { scope } : {}) }),
   cleanse: { do: 'cleanse' } as Effect,
+  cleanseOneHazard: { do: 'cleanseOneHazard' } as Effect,
   simplify: (ms: number): Effect => ({ do: 'simplify', ms }),
   freeze: (ms: number): Effect => ({ do: 'freeze', ms }),
   extend: (ms: number): Effect => ({ do: 'extendEvolutions', ms }),
@@ -214,6 +286,32 @@ const E = {
   ricochet: (count: number): Effect => ({ do: 'ricochet', count }),
   redeal: { do: 'redeal' } as Effect,
   autoSet: { do: 'autoSet' } as Effect,
+  chiselCairns: (amount: number, resetErosion?: boolean): Effect => ({
+    do: 'chiselCairns',
+    amount,
+    ...(resetErosion ? { resetErosion: true } : {}),
+  }),
+  igniteEmbers: (count: number, target?: 'random' | 'neighbors' | 'row', whiteHot?: boolean): Effect => ({
+    do: 'igniteEmbers',
+    count,
+    ...(target ? { target } : {}),
+    ...(whiteHot ? { whiteHot: true } : {}),
+  }),
+  freezeEmbers: (ms: number): Effect => ({ do: 'freezeEmbers', ms }),
+  chargeEvolutions: (amount: number): Effect => ({ do: 'chargeEvolutions', amount }),
+  revealShells: (ms: number, bonusPower?: number): Effect => ({
+    do: 'revealShells',
+    ms,
+    ...(bonusPower !== undefined ? { bonusPower } : {}),
+  }),
+  extendStorm: (ms: number, satisfy?: boolean): Effect => ({
+    do: 'extendStorm',
+    ms,
+    ...(satisfy ? { satisfy: true } : {}),
+  }),
+  extendViperChain: (ms: number): Effect => ({ do: 'extendViperChain', ms }),
+  addHarmony: (amount: number): Effect => ({ do: 'addHarmony', amount }),
+  rechargeStamp: { do: 'rechargeStamp' } as Effect,
 };
 
 // ─── The trees ──────────────────────────────────────────────────────────────
@@ -781,6 +879,1347 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ['0-8', '1-8'],
     ],
   },
+
+  // ─── 8 Single-Root 6-Branch Interconnected Radial Skill Webs ───────────────
+
+  // Cairn Turtle: hexagonal tortoise shell centered on Living Monument (`[3,4]`).
+  // 6 spokes branch into Sticky/Board-Power, Marks/Holo, Links/Field-Size,
+  // Coins/Board-Wipe, Destruction/Burn, and Shields/Parries, bridged by 5
+  // cross-branch ring nodes (`x-1..x-5`) up to the sealed Mountain King apex.
+  'Cairn Turtle': {
+    roots: [[3, 4]],
+    nodes: {
+      'b1-1': ['Hard Granite', 'lorc/stone-block', 'Cairn chisels add +6 more bounty and +2 more Card Power.', { modifiers: { passiveTuning: { 'cairn.stepBounty': 6, 'cairn.stepPower': 2 } } }, 1, [2, 3]],
+      'b1-2': ['Keystone', 'lorc/anvil-impact', 'Shattering a Cairn stamps +2 permanent Board-Slot Power on its slot.', rule(T.cairnShattered, [E.empowerSlots(2, 'matched_one')], undefined, 'Keystone!'), 2, [1, 2]],
+      'b1-3': [
+        'Tall Monolith',
+        'delapouite/stone-wall',
+        'Cairns climb 1 Tier higher (up to T4) and shatters deal ×1.25.',
+        {
+          modifiers: {
+            passiveTuning: { 'cairn.maxTier': 1 },
+            conditionalMultiplier: [{ when: [C.cairnInSet(undefined, { shatteredOnly: true })], multiplier: 1.25 }],
+          },
+        },
+        5,
+        [2, 1],
+      ],
+      'b2-1': ['Carved Rune', 'lorc/archery-target', 'Chiseling a Cairn Marks 1 random card and deals +6 damage.', rule(T.cairnChiseled, [E.mark(1), E.damage(6)], undefined, 'Carved Rune!'), 1, [4, 3]],
+      'b2-2': ['Quartz Vein', 'delapouite/sparkles', 'Chiseling a Cairn turns the Cairn Holo (+4 & ×1.2).', rule(T.cairnChiseled, [E.convert('holo', 1, 'cairn')], undefined, 'Quartz Vein!'), 2, [5, 2]],
+      'b2-3': ['Runed Beacon', 'lorc/crystal-shine', 'Matching any Mark resets Cairn Erosion and deals +8 per Cairn Tier.', rule(T.markedMatched, [E.chiselCairns(0, true), { do: 'damage', amount: 8, per: 'cairnTier' }], undefined, 'Runed Beacon!'), 5, [4, 1]],
+      'b3-1': [
+        'Quarry Tether',
+        'lorc/linked-rings',
+        'Forming or chiseling a Cairn Links 2 board slots.',
+        {
+          rules: [
+            on(T.cairnChiseled, [E.link(1)]),
+            on(T.manualSet, [E.link(1)], [C.cairnInSet(undefined, { exclude: true })]),
+          ],
+        },
+        1,
+        [2, 4],
+      ],
+      'b3-2': ['Wide Terrace', 'lorc/field', 'Shattering a Cairn grows the board by +1 card (up to 21).', rule(T.cairnShattered, [E.growBoard(1)], undefined, 'Wide Terrace!'), 2, [1, 4]],
+      'b3-3': ['Fault Line', 'lorc/spider-web', 'Shattering a Cairn snaps all Links for +8 dmg each and +1 Board-Slot Power.', rule(T.cairnShattered, [{ do: 'snapAllLinks', damagePerLink: 8 }, E.empowerSlots(1, 'linked')], undefined, 'Fault Line!'), 4, [0, 4]],
+      'b4-1': [
+        'Fossil Gold',
+        'lorc/crown-coin',
+        'Chiseling a Cairn drops +3 coins; shattering turns 1 card Gold.',
+        {
+          rules: [
+            on(T.cairnChiseled, [E.coins(3)]),
+            on(T.cairnShattered, [E.convert('gold', 1)], undefined, 'Fossil Gold!'),
+          ],
+        },
+        1,
+        [4, 4],
+      ],
+      'b4-2': ['Relic Auction', 'delapouite/coins-pile', 'Shattering a Cairn pays +4 coins per Tier and +6 base damage.', rule(T.cairnShattered, [{ do: 'coins', amount: 4, per: 'cairnTier' }, E.damage(6)], undefined, 'Relic Auction!'), 2, [5, 4]],
+      'b4-3': ['Tectonic Sweep', 'skoll/nuclear-bomb', 'Every 2nd Cairn shatter triggers a clean Board Wipe (paying all Cairns).', { rules: [{ trigger: T.cairnShattered, everyNth: 2, effects: [E.cleanse], callout: 'Tectonic!' }] }, 4, [6, 4]],
+      'b5-1': ['Pebble Shards', 'lorc/bright-explosion', 'Unanchored Sets blast 1 random card and deal +4 base damage.', rule(T.manualSet, [E.explode(A.random(1)), E.damage(4)], [C.cairnInSet(undefined, { exclude: true })], 'Pebble Shards!'), 1, [2, 5]],
+      'b5-2': ['Magma Core', 'lorc/campfire', 'Shattering a Cairn ignites 2 cards and blasts an extra 3×2 block.', rule(T.cairnShattered, [E.ignite(2), E.explode(A.block(3, 2))], undefined, 'Magma Core!'), 3, [1, 6]],
+      'b5-3': [
+        'Volcanic Kiln',
+        'lorc/fireball',
+        'Cairns start +6 bounty higher; every blast or fire deals +6 damage.',
+        {
+          modifiers: { passiveTuning: { 'cairn.baseBounty': 6 } },
+          rules: [
+            on(T.weapon('explosion'), [E.damage(6)]),
+            on(T.weapon('fire'), [E.damage(6)]),
+          ],
+        },
+        4,
+        [2, 8],
+      ],
+      'b6-1': [
+        'Mossy Base',
+        'lorc/turtle-shell',
+        'Wave start petrifies board center (Tier 1) and grants 1 wave Overshield.',
+        {
+          modifiers: { passiveTuning: { 'cairn.waveStartCenter': 1 } },
+          rules: [on(T.waveStart, [E.shield(1, 'wave')])],
+        },
+        1,
+        [4, 5],
+      ],
+      'b6-2': ['Iron Carapace', 'lorc/shield-reflect', 'Every Parry chisels all Cairns +1 Tier, resets Erosion, and +1 Overshield.', rule(T.parry, [E.chiselCairns(1, true), E.shield(1, 'wave')], undefined, 'Iron Carapace!'), 3, [5, 6]],
+      'b6-3': ['Shell Bastion', 'lorc/checked-shield', 'Overshield blocks deal +14, reset Erosion, and +1 Max ♥ (1×/fight).', rule(T.shieldBlocked, [E.damage(14), E.chiselCairns(0, true), E.emptyHeart(1, true, 1)], undefined, 'Shell Bastion!'), 4, [4, 8]],
+      'x-1': ['Prism Statue', 'delapouite/prism', 'Rainbows containing a Cairn turn 1 card Holo and prime ×1.25 next Set.', rule(T.rainbow, [E.convert('holo', 1), E.times(1.25)], [C.cairnInSet(1)], 'Prism Statue!'), 3, [3, 2]],
+      'x-2': [
+        'Reinforced Rib',
+        'delapouite/sticky-boot',
+        'Cairns last +1 more Set before crumbling; Sticky breaks deal +8.',
+        {
+          modifiers: { passiveTuning: { 'cairn.erosionSets': 1 } },
+          rules: [on(T.stickyBroken, [E.damage(8)], undefined, 'Reinforced!')],
+        },
+        3,
+        [0, 3],
+      ],
+      'x-3': ['Gilded Mark', 'delapouite/wanted-reward', 'Matching a Mark with a Cairn drops +4 coins and adds +2 Card Power.', rule(T.markedMatched, [E.coins(4), E.empower(2)], [C.cairnInSet(1)], 'Gilded Mark!'), 3, [6, 3]],
+      'x-4': ['Quarry Blast', 'lorc/time-bomb', 'Board growth has a 50% chance to blast 2 cards and chisel Cairns +1.', rule(T.fieldGrew, [E.explode(A.random(2)), E.chiselCairns(1)], [C.chance(50)], 'Quarry Blast!'), 3, [0, 6]],
+      'x-5': [
+        'Vault Shell',
+        'delapouite/locked-box',
+        'Unanchored penalty softens (+0.10×); wave start grants 1 wave Overshield.',
+        {
+          modifiers: { passiveTuning: { 'cairn.unanchoredMult': 0.10 } },
+          rules: [on(T.waveStart, [E.shield(1, 'wave')])],
+        },
+        3,
+        [6, 6],
+      ],
+      'cap-1': [
+        'Mountain King',
+        'lorc/mountaintop',
+        'Hold +1 max Cairn; shatters fire an Echo Set and +2 Board-Slot Power.',
+        {
+          modifiers: { passiveTuning: { 'cairn.maxCount': 1 } },
+          rules: [on(T.cairnShattered, [E.autoSet, E.empowerSlots(2, 'matched_one')], undefined, 'Mountain King!')],
+        },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'x-2', 'b1-2', 'x-1', 'b2-2', 'x-3', 'b4-3', 'b4-2', 'b4-1', 'P1'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b3-3', 'x-4', 'b5-2'],
+      ['b4-3', 'x-5', 'b6-2'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // Cinder Drake: spread dragon wings centered on Crucible Blaze (`[3,5]`).
+  // 6 spokes fan into Burn/Orange, Echoes, Destruction/Hazards, Time/Streaks,
+  // Vitality/Shields, and Board-Power/Holo up to the sealed Supernova Wyrm apex.
+  'Cinder Drake': {
+    roots: [[3, 5]],
+    nodes: {
+      'b1-1': ['Hot Coals', 'lorc/campfire', 'White-Hot window lasts +1.0s longer and deals +5 more flat damage.', { modifiers: { passiveTuning: { 'ember.whiteHotMs': 1000, 'ember.whiteHotFlat': 5 } } }, 1, [2, 4]],
+      'b1-2': [
+        'Sunfire Breath',
+        'lorc/sun',
+        'Devouring Embers refills 1 slot Orange; All-Orange Sets ignite 2 Embers.',
+        {
+          rules: [
+            on(T.emberDevoured(), [{ do: 'setRefillBias', bias: { forceColor: 'red', count: 1 } }]),
+            on(T.set, [E.igniteEmbers(2)], [C.trait({ color: 'red' })], 'Sunfire!'),
+          ],
+        },
+        2,
+        [1, 3],
+      ],
+      'b1-3': [
+        'Hearth Tyrant',
+        'delapouite/fire-gem',
+        'Each devoured Ember adds +0.10× more mult and +2 permanent Burn damage.',
+        {
+          modifiers: { passiveTuning: { 'ember.perCardMult': 0.10 } },
+          rules: [on(T.emberDevoured(), [{ do: 'addFightScaling', stat: 'burnDamage', amount: 2 }])],
+        },
+        5,
+        [1, 1],
+      ],
+      'b2-1': ['Cinder Ripple', 'lorc/echo-ripples', 'White-Hot devours have a 35% chance to trigger an Echo Set.', rule(T.emberDevoured(true), [E.autoSet], [C.chance(35)], 'Cinder Ripple!'), 1, [4, 4]],
+      'b2-2': ['Flashback Flame', 'lorc/flame-spin', 'Echo Sets ignite 1 Ember and deal +8 bonus damage.', rule(T.echoSet, [E.igniteEmbers(1), E.damage(8)], undefined, 'Flashback!'), 2, [5, 3]],
+      'b2-3': ['Wildfire Loop', 'delapouite/burning-forest', 'Devouring 2+ Embers in 1 Set fires an Echo Set & doubles next trigger.', rule(T.emberDevoured(), [E.autoSet, E.doubleNext], [C.emberInSet(2)], 'Wildfire!'), 5, [5, 1]],
+      'b3-1': ['Spark Pop', 'lorc/bright-explosion', 'Devouring any Ember blasts 1 random card for collateral damage.', rule(T.emberDevoured(), [E.explode(A.random(1))], undefined, 'Spark Pop!'), 1, [2, 5]],
+      'b3-2': ['Roast Cinders', 'delapouite/matchbox', 'White-Hot devours cleanse 1 Hazard, add +2 Card Power & kindle 1 Ember.', rule(T.emberDevoured(true), [E.cleanseOneHazard, E.empower(2), E.igniteEmbers(1)], undefined, 'Roast Cinders!'), 2, [1, 5]],
+      'b3-3': ['Thermite Roar', 'lorc/bombing-run', 'White-Hot devours blast 2×2 and ignite 1 more neighbor Ember.', rule(T.emberDevoured(true), [E.explode(A.block(2, 2)), E.igniteEmbers(1, 'neighbors')], undefined, 'Thermite!'), 4, [0, 4]],
+      'b4-1': [
+        'Fan the Flames',
+        'lorc/stopwatch',
+        'White-Hot devours add +1.5s clock (max +15s) and +1 Speed Combo step.',
+        {
+          rules: [
+            { trigger: T.emberDevoured(true), effects: [E.time(1.5)], maxPerFight: 10 },
+            on(T.emberDevoured(true), [E.combo(1)]),
+          ],
+        },
+        1,
+        [4, 5],
+      ],
+      'b4-2': ['Stoked Belly', 'lorc/hourglass', 'Every 3rd White-Hot devour freezes all Ember timers for 2.5s.', { rules: [{ trigger: T.emberDevoured(true), everyNth: 3, effects: [E.freezeEmbers(2500)], callout: 'Stoked!' }] }, 2, [5, 5]],
+      'b4-3': [
+        'Blaze Tempo',
+        'lorc/lightning-helix',
+        'White-Hot lasts +1.5s; at Combo 3+, Ember devours extend evos +1.5s.',
+        {
+          modifiers: { passiveTuning: { 'ember.whiteHotMs': 1500 } },
+          rules: [on(T.emberDevoured(), [E.extend(1500)], [C.combo(3)], 'Blaze Tempo!')],
+        },
+        4,
+        [6, 4],
+      ],
+      'b5-1': [
+        'Warm Scales',
+        'lorc/fire-shield',
+        'Devouring 2+ Embers heals 1 heart; overheals grant 1 wave Overshield.',
+        {
+          rules: [
+            on(T.emberDevoured(), [E.heal(1)], [C.emberInSet(2)], 'Warm Scales!'),
+            on(T.overheal, [E.shield(1, 'wave')]),
+          ],
+        },
+        1,
+        [2, 6],
+      ],
+      'b5-2': [
+        'Ash Guard',
+        'lorc/checked-shield',
+        'Wave start grants 1 wave Overshield; blocks ignite 2 White-Hot Embers.',
+        {
+          rules: [
+            on(T.waveStart, [E.shield(1, 'wave')]),
+            on(T.shieldBlocked, [E.igniteEmbers(2, 'random', true)], undefined, 'Ash Guard!'),
+          ],
+        },
+        3,
+        [1, 7],
+      ],
+      'b5-3': ['Dragon Heart', 'lorc/shining-heart', 'Every 5th White-Hot heals 1 heart & grants +1 Max ♥ (up to 2×/fight).', { rules: [{ trigger: T.emberDevoured(true), everyNth: 5, effects: [E.heal(1), E.emptyHeart(1, true, 2)], callout: 'Dragon Heart!' }] }, 4, [2, 9]],
+      'b6-1': ['Forged Scales', 'lorc/anvil', 'Every devoured Ember Set adds +2 temporary Card Power to board cards.', rule(T.emberDevoured(), [E.empower(2)]), 1, [4, 6]],
+      'b6-2': ['Tempered Slot', 'lorc/anvil-impact', 'White-Hot devours stamp +1 permanent Board-Slot Power on a matched slot.', rule(T.emberDevoured(true), [E.empowerSlots(1, 'matched_one')], undefined, 'Tempered!'), 3, [5, 7]],
+      'b6-3': ['Prismatic Ash', 'delapouite/sparkles', 'White-Hot devours have a 40% chance to turn 1 board card Holo.', rule(T.emberDevoured(true), [E.convert('holo', 1)], [C.chance(40)], 'Prismatic Ash!'), 4, [4, 9]],
+      'x-1': ['Furnace Overdrive', 'lorc/fire-ring', 'Raise passive Ember cap by +1; Cold-Bite softens (+0.10×).', { modifiers: { passiveTuning: { 'ember.passiveCap': 1, 'ember.coldBiteMult': 0.10 } } }, 3, [3, 3]],
+      'x-2': ['Blast Bellows', 'lorc/sparky-bomb', 'Explosions have a 50% chance to kindle 1 White-Hot Ember.', rule(T.weapon('explosion'), [E.igniteEmbers(1, 'random', true)], [C.chance(50)], 'Bellows!'), 3, [0, 2]],
+      'x-3': ['Quick Draft', 'lorc/comet-spark', 'Fast Sets (<3.5s) devouring Embers prime ×1.25 next Set and +1s clock.', rule(T.emberDevoured(), [E.times(1.25), E.time(1)], [C.fastSet(3500)], 'Quick Draft!'), 3, [6, 2]],
+      'x-4': [
+        'Cauterize',
+        'lorc/heart-inside',
+        'Defusing a trap blasts 1 random card and has a 35% chance to heal 1.',
+        {
+          rules: [
+            on(T.trapDefused, [E.heal(1)], [C.chance(35)]),
+            on(T.trapDefused, [E.explode(A.random(1))], undefined, 'Cauterize!'),
+          ],
+        },
+        3,
+        [0, 6],
+      ],
+      'x-5': ['Molten Crown', 'lorc/crown', 'Bonus card matches ignite 2 Embers and extend active evolutions +2.0s.', rule(T.bonusCard, [E.igniteEmbers(2), E.extend(2000)], undefined, 'Molten Crown!'), 3, [6, 6]],
+      'cap-1': [
+        'Supernova Wyrm',
+        'lorc/dragon-head',
+        'Devouring 2+ Embers ignites the whole row, deals ×1.30, and fires Echo!',
+        {
+          modifiers: { conditionalMultiplier: [{ when: [C.emberInSet(2)], multiplier: 1.30 }] },
+          rules: [on(T.emberDevoured(), [E.igniteEmbers(3, 'row'), E.autoSet], [C.emberInSet(2)], 'Supernova!')],
+        },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'x-2', 'b1-3'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'x-3', 'b2-3'],
+      ['b1-2', 'x-1', 'b2-2'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b3-2', 'x-4', 'b5-2'],
+      ['b4-2', 'x-5', 'b6-2'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // Prism Frog: leaping chromatic diamond centered on Chromatic Ladder (`[3,5]`).
+  // 6 spokes branch into Prism, Shading/Holo, Number-Diff/Same, Time/Streaks,
+  // Color/Shape Purity, and Marks/Hints up to the sealed Grand Symphony apex.
+  'Prism Frog': {
+    roots: [[3, 5]],
+    nodes: {
+      'b1-1': ['High Note', 'delapouite/harp', 'Rung 2 climbs deal +4 more; Rung 3 climbs deal +6 more flat damage.', { modifiers: { passiveTuning: { 'ladder.rung2Flat': 4, 'ladder.rung3Flat': 6 } } }, 1, [2, 4]],
+      'b1-2': ['Vault Step', 'lorc/spiral-arrow', 'Jumping 1-diff straight to 3-diff counts as a full Rung 3 Apex climb.', tune('ladder.vaultSkip', 1), 2, [2, 2]],
+      'b1-3': [
+        'Prism Encore',
+        'lorc/rainbow-star',
+        'Rung 3+ climbs gain +0.20× mult and prime ×1.25 onto your next Set.',
+        {
+          modifiers: { passiveTuning: { 'ladder.rung3Mult': 0.20 } },
+          rules: [on(T.ladderClimb(3), [E.times(1.25)], undefined, 'Prism Encore!')],
+        },
+        5,
+        [2, 1],
+      ],
+      'b2-1': ['Mist Hop', 'lorc/layered-armor', 'Rung 3 climbs switch Shading ON for 8s (opening Rung 4!) and Holo 1.', rule(T.ladderClimb(3), [{ do: 'triggerShading', ms: 8000 }, E.convert('holo', 1)], undefined, 'Mist Hop!'), 1, [4, 4]],
+      'b2-2': [
+        'Glass Skin',
+        'delapouite/sparkles',
+        'Climbing while Shading is ON deals +10 base and +15% Holo odds.',
+        {
+          modifiers: {
+            conditionalDamage: [{ when: [C.shadingActive, C.ladderRungAtLeast(2)], amount: 10 }],
+            holoChance: 15,
+          },
+        },
+        2,
+        [4, 2],
+      ],
+      'b2-3': ['Quadra Spectrum', 'lorc/crystal-shine', 'Rung 4 climbs fire an Echo Set, Holo 2 cards, and add +2 evo ticks.', rule(T.ladderClimb(4), [E.autoSet, E.convert('holo', 2), E.chargeEvolutions(2)], undefined, 'Quadra!'), 5, [4, 1]],
+      'b3-1': ['Split Count', 'delapouite/dice-six-faces-three', '1-2-3 Number climbs add +6 damage and +1 temporary Card Power to board.', rule(T.ladderClimb(2), [E.damage(6), E.empower(1)], [C.trait({ number: 'diff' })], 'Split Count!'), 1, [1, 5]],
+      'b3-2': ['Solid Beat', 'lorc/cubes', 'Same-Number 1-diff openers deal +6 damage and grant 1 wave Overshield.', rule(T.manualSet, [E.damage(6), E.shield(1, 'wave')], [C.diffCount(1), C.trait({ number: 'same' })], 'Solid Beat!'), 2, [0, 4]],
+      'b3-3': ['Numeric Triad', 'delapouite/rolling-dices', '1-2-3 climbs stamp +1 permanent Board-Slot Power on matched slots.', rule(T.ladderClimb(2), [E.empowerSlots(1, 'matched')], [C.trait({ number: 'diff' })], 'Triad!'), 4, [0, 2]],
+      'b4-1': ['Leap Tempo', 'lorc/stopwatch', 'Every climb adds +1 Speed Combo step and extends active evos +1.5s.', rule(T.ladderClimb(2), [E.combo(1), E.extend(1500)]), 1, [5, 5]],
+      'b4-2': [
+        'Still Pond',
+        'lorc/hourglass',
+        'Rung 3+ climbs freeze clock & foe 2s and add +2s clock (max +12s).',
+        {
+          rules: [
+            on(T.ladderClimb(3), [E.freeze(2000)], undefined, 'Still Pond!'),
+            { trigger: T.ladderClimb(3), effects: [E.time(2)], maxPerFight: 6 },
+          ],
+        },
+        2,
+        [6, 4],
+      ],
+      'b4-3': [
+        'Crescendo Rush',
+        'lorc/power-lightning',
+        'At Combo 3+, every climb adds +1 evo tick & doubles next trigger (50%).',
+        {
+          rules: [
+            on(T.ladderClimb(2), [E.chargeEvolutions(1)], [C.combo(3)], 'Crescendo!'),
+            on(T.ladderClimb(2), [E.doubleNext], [C.combo(3), C.chance(50)]),
+          ],
+        },
+        4,
+        [6, 2],
+      ],
+      'b5-1': ['Pure Tone', 'delapouite/palette', '1-diff openers deal +6 base damage and turn 1 card into Card Power.', rule(T.manualSet, [E.damage(6), E.convert('power', 1)], [C.diffCount(1)], 'Pure Tone!'), 1, [2, 6]],
+      'b5-2': [
+        'Chroma Grace',
+        'lorc/flowers',
+        'All-Same-Color or Shape repeats soften (×1.20 counter) & deal +4 base.',
+        {
+          modifiers: {
+            conditionalMultiplier: [{ when: [C.pureColorOrShapeSet(true)], multiplier: 1.20 }],
+            conditionalDamage: [{ when: [C.pureColorOrShapeSet()], amount: 4 }],
+          },
+        },
+        3,
+        [1, 7],
+      ],
+      'b5-3': ['Monochrome Leap', 'lorc/sun', '1-diff openers drop +3 coins and deal +8 extra base damage.', rule(T.manualSet, [E.coins(3), E.damage(8)], [C.diffCount(1)], 'Monochrome!'), 4, [2, 9]],
+      'b6-1': [
+        'Glass Eye',
+        'lorc/archery-target',
+        'Every climb Marks 1 card; matching a Mark on a climb deals +10.',
+        {
+          rules: [
+            on(T.ladderClimb(2), [E.mark(1)]),
+            on(T.markedMatched, [E.damage(10)], [C.ladderRungAtLeast(2)], 'Glass Eye!'),
+          ],
+        },
+        1,
+        [4, 6],
+      ],
+      'b6-2': ['Tuning Bulb', 'lorc/light-bulb', 'Every 2nd Rung 3+ climb grants +1 Hint and +1 Grace.', { rules: [{ trigger: T.ladderClimb(3), everyNth: 2, effects: [E.hint(1), E.grace(1)], callout: 'Tuning Bulb!' }] }, 3, [5, 7]],
+      'b6-3': [
+        'Spotlight Sight',
+        'lorc/third-eye',
+        'Every held Hint adds +3 flat on climbs; Hinted climbs turn 1 card Holo.',
+        {
+          modifiers: { setDamagePerScale: [{ scale: 'heldHints', amount: 3, when: [C.ladderRungAtLeast(2)] }] },
+          rules: [on(T.ladderClimb(2), [E.convert('holo', 1)], [C.hintedSet], 'Spotlight!')],
+        },
+        4,
+        [4, 9],
+      ],
+      'x-1': ['Prism Focus', 'delapouite/prism', 'Rung 2 climbs gain +0.10× mult and Rainbows gain +0.10× multiplier.', { modifiers: { passiveTuning: { 'ladder.rung2Mult': 0.10 }, rainbowMultiplierBonus: 0.10 } }, 3, [3, 3]],
+      'x-2': ['Harmonic Count', 'delapouite/triangle-target', 'All-different shapes on a climb blast 2 random cards and deal +6.', rule(T.ladderClimb(2), [E.explode(A.random(2)), E.damage(6)], [C.trait({ allDiffShape: true })], 'Harmonic!'), 3, [1, 3]],
+      'x-3': [
+        'Shimmer Beat',
+        'lorc/floating-crystal',
+        'Bonus card climbs extend active evos +2s and add +1s clock (max +10s).',
+        {
+          rules: [
+            on(T.bonusCard, [E.extend(2000)], [C.ladderRungAtLeast(2)]),
+            { trigger: T.bonusCard, when: [C.ladderRungAtLeast(2)], effects: [E.time(1)], maxPerFight: 10 },
+          ],
+        },
+        3,
+        [5, 3],
+      ],
+      'x-4': ['Lily Cushion', 'lorc/shining-heart', 'Every 3rd climb heals 1 heart and adds +2 temporary Card Power.', { rules: [{ trigger: T.ladderClimb(2), everyNth: 3, effects: [E.heal(1), E.empower(2)], callout: 'Lily Pad!' }] }, 3, [0, 6]],
+      'x-5': ['Echo Pond', 'lorc/water-splash', 'Matching a Mark on Rung 2+ has a 35% chance to fire an Echo Set.', rule(T.markedMatched, [E.autoSet], [C.ladderRungAtLeast(2), C.chance(35)], 'Echo Pond!'), 3, [6, 6]],
+      'cap-1': [
+        'Grand Symphony',
+        'lorc/frog',
+        'Descending steps (3→2→1) ALSO climb (+12 & ×1.35); Rung 3+ fires Echo!',
+        {
+          modifiers: { passiveTuning: { 'ladder.reverseOctave': 1 } },
+          rules: [on(T.ladderClimb(3), [E.autoSet], undefined, 'Symphony!')],
+        },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-1', 'x-1', 'b2-1'],
+      ['b1-2', 'x-1', 'b2-2'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'x-2', 'b1-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'x-3', 'b2-2'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b3-1', 'x-4', 'b5-2'],
+      ['b4-1', 'x-5', 'b6-2'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // Bandit Raccoon: domino mask & dual loops centered on Counterfeit Stamp (`[3,4]`).
+  // 6 spokes branch into Graces, Destruction, Coins, Streaks/Echoes,
+  // Marks/Hazards, and Hints/Shields up to the sealed Grand Heist apex.
+  'Bandit Raccoon': {
+    roots: [[3, 4]],
+    nodes: {
+      'b1-1': ['Spare Key', 'lorc/clover', 'Start each fight with +1 extra Grace; Stamp recharges 1 Set sooner.', { modifiers: { passiveTuning: { 'contraband.startGraces': 1, 'contraband.stampEvery': -1 } } }, 1, [2, 3]],
+      'b1-2': ['Loaded Sleeve', 'lorc/poker-hand', 'Contraband Sets deal +3 extra flat damage for each Grace you hold.', rule(T.contrabandSet, [{ do: 'damage', amount: 3, per: 'grace' }], undefined, 'Loaded Sleeve!'), 2, [1, 2]],
+      'b1-3': [
+        'Master Forger',
+        'delapouite/stamper',
+        'Contraband Sets gain +0.20× mult and have a 35% chance to keep Grace.',
+        {
+          modifiers: { passiveTuning: { 'contraband.mult': 0.20 } },
+          rules: [on(T.contrabandSet, [E.grace(1)], [C.chance(35)], 'Forged!')],
+        },
+        5,
+        [2, 1],
+      ],
+      'b2-1': ['Safe Cracker', 'lorc/sparky-bomb', 'Every Contraband Set blasts the forged row and deals +4 damage.', rule(T.contrabandSet, [E.explode(A.matchedRow), E.damage(4)], undefined, 'Safe Cracker!'), 1, [4, 3]],
+      'b2-2': ['Vault Charge', 'lorc/bright-explosion', 'Every 2nd Contraband Set blasts a 2×2 block and adds +8 base damage.', { rules: [{ trigger: T.contrabandSet, everyNth: 2, effects: [E.explode(A.block(2, 2)), E.damage(8)], callout: 'Vault Charge!' }] }, 2, [5, 2]],
+      'b2-3': [
+        'Nitro Heist',
+        'delapouite/dynamite',
+        'Every blast has a 25% chance to print +1 Grace; lasers deal +6 more.',
+        {
+          rules: [
+            on(T.weapon('explosion'), [E.grace(1)], [C.chance(25)], 'Nitro Grace!'),
+            on(T.weapon('laser'), [E.damage(6)]),
+          ],
+        },
+        5,
+        [4, 1],
+      ],
+      'b3-1': ['Cutpurse', 'lorc/crown-coin', 'Every Contraband Set steals +4 battle coins and turns 1 card Gold.', rule(T.contrabandSet, [E.coins(4), E.convert('gold', 1)], undefined, 'Cutpurse!'), 1, [2, 4]],
+      'b3-2': ['Fence Ledger', 'delapouite/two-coins', 'Sets deal +1 damage per 5 battle coins held (max +14).', { modifiers: { setDamagePerScale: [{ scale: 'coinsDiv5', amount: 1, cap: 14 }] } }, 2, [1, 4]],
+      'b3-3': [
+        'Bail Bond',
+        'delapouite/gold-stack',
+        'Spend 15 coins (1×/fight) to cancel a Felony Bust; hurt +1 wave Shield.',
+        {
+          modifiers: { passiveTuning: { 'contraband.bailBondCoins': 15 } },
+          rules: [{ trigger: T.hurt, maxPerFight: 1, effects: [E.shield(1, 'wave')], callout: 'Bail Bond!' }],
+        },
+        4,
+        [0, 3],
+      ],
+      'b4-1': [
+        'Getaway Dash',
+        'lorc/power-lightning',
+        'Contraband Sets add +2 Speed Combo steps and +1.5s clock (max +12s).',
+        {
+          rules: [
+            on(T.contrabandSet, [E.combo(2)]),
+            { trigger: T.contrabandSet, effects: [E.time(1.5)], maxPerFight: 8 },
+          ],
+        },
+        1,
+        [4, 4],
+      ],
+      'b4-2': [
+        'Clean Alibi',
+        'lorc/stopwatch',
+        'Fast Sets (<3.5s) deal +5 base and boost ×1.11 to offset Honest Tax.',
+        {
+          modifiers: {
+            conditionalDamage: [{ when: [C.fastSet(3500)], amount: 5 }],
+            conditionalMultiplier: [{ when: [C.fastSet(3500)], multiplier: 1.111 }],
+          },
+        },
+        2,
+        [5, 4],
+      ],
+      'b4-3': ['Double Cross', 'lorc/echo-ripples', 'Contraband Sets have a 35% chance to fire an Echo Set & double trigger.', rule(T.contrabandSet, [E.autoSet, E.doubleNext], [C.chance(35)], 'Double Cross!'), 4, [6, 3]],
+      'b5-1': [
+        'Marked Goods',
+        'lorc/archery-target',
+        'Every Contraband Set Marks 2 cards; forging a Mark deals +10 damage.',
+        {
+          rules: [
+            on(T.contrabandSet, [E.mark(2)]),
+            on(T.markedMatched, [E.damage(10)], [C.contrabandSet], 'Marked Goods!'),
+          ],
+        },
+        1,
+        [2, 5],
+      ],
+      'b5-2': ['Inside Job', 'lorc/time-bomb', 'Defusing a trap refunds 1 Grace (1×/wave) and deals +12 damage.', { rules: [{ trigger: T.trapDefused, maxPerWave: 1, effects: [E.grace(1), E.damage(12)], callout: 'Inside Job!' }] }, 3, [1, 6]],
+      'b5-3': ["Smuggler's Den", 'delapouite/mimic-chest', 'Contraband Sets cleanse 1 Hazard and stamp +1 Board-Slot Power.', rule(T.contrabandSet, [E.cleanseOneHazard, E.empowerSlots(1, 'matched_one')], undefined, 'Smuggled!'), 4, [2, 8]],
+      'b6-1': ['Casing', 'lorc/light-bulb', 'Spending a Hint grants +1 Grace (up to 3×/fight) and deals +6 damage.', { rules: [{ trigger: T.hintUsed, maxPerFight: 3, effects: [E.grace(1), E.damage(6)], callout: 'Casing!' }] }, 1, [4, 5]],
+      'b6-2': ['Padded Coat', 'lorc/checked-shield', 'Contraband Sets grant 1 wave Overshield (up to 2×/wave) to block Busts.', { rules: [{ trigger: T.contrabandSet, maxPerWave: 2, effects: [E.shield(1, 'wave')], callout: 'Padded Coat!' }] }, 3, [5, 6]],
+      'b6-3': ['Escape Artist', 'lorc/domino-mask', 'Overshield blocks grant +1 Grace, +1 Hint, and prime ×1.30 next Set.', rule(T.shieldBlocked, [E.grace(1), E.hint(1), E.times(1.30)], undefined, 'Escape Artist!'), 4, [4, 8]],
+      'x-1': [
+        'Counterfeit Ink',
+        'delapouite/sparkles',
+        'Contraband Sets deal +5 more base and have a 40% chance to Holo 1 card.',
+        {
+          modifiers: { passiveTuning: { 'contraband.flat': 5 } },
+          rules: [on(T.contrabandSet, [E.convert('holo', 1)], [C.chance(40)], 'Ink Holo!')],
+        },
+        3,
+        [3, 2],
+      ],
+      'x-2': [
+        'Black Market',
+        'lorc/swap-bag',
+        'Matching a Mark or defusing a trap drops +4 coins; Marks add +2 Power.',
+        {
+          rules: [
+            on(T.markedMatched, [E.coins(4), E.empower(2)], undefined, 'Black Market!'),
+            on(T.trapDefused, [E.coins(4)]),
+          ],
+        },
+        3,
+        [0, 5],
+      ],
+      'x-3': ['Smoke Escape', 'darkzaitzev/smoke-bomb', 'Parrying recharges your Forgery Stamp and grants 1 wave Overshield.', { rules: [{ trigger: T.parry, maxPerWave: 2, effects: [E.rechargeStamp, E.shield(1, 'wave')], callout: 'Smoke Escape!' }] }, 3, [6, 5]],
+      'x-4': ['Safe House', 'lorc/heart-bottle', 'Every 3rd Contraband Set heals 1 heart and adds +2 Card Power to board.', { rules: [{ trigger: T.contrabandSet, everyNth: 3, effects: [E.heal(1), E.empower(2)], callout: 'Safe House!' }] }, 3, [3, 6]],
+      'x-5': [
+        'Golden Alibi',
+        'lorc/trophy',
+        'Honest Tax softens (+0.10×); wave openers drop +4 coins and +1 Hint.',
+        {
+          modifiers: { passiveTuning: { 'contraband.honestMult': 0.10 } },
+          rules: [on(T.firstSetOfWave, [E.coins(4), E.hint(1)], undefined, 'Golden Alibi!')],
+        },
+        3,
+        [3, 9],
+      ],
+      'cap-1': [
+        'Grand Heist',
+        'delapouite/raccoon-head',
+        'Contraband Sets blast a cross, fire Echo, and have 35% to keep Grace!',
+        {
+          rules: [
+            on(T.contrabandSet, [E.explode(A.cross), E.autoSet], undefined, 'Grand Heist!'),
+            on(T.contrabandSet, [E.grace(1)], [C.chance(35)]),
+          ],
+        },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-2', 'x-1', 'b2-2'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'b1-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'b2-2'],
+      ['b3-2', 'x-2', 'b5-2'],
+      ['b4-2', 'x-3', 'b6-2'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'x-5', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b5-1', 'x-4', 'b6-1'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // Mimic Octopus: six-tentacle star centered on Three-Shell Finale (`[3,4]`).
+  // 6 spokes branch into Holo/Prism, Echoes/Links, Hazards, Marks/Sticky,
+  // Board-Power/Coins, and Hints/Time up to the sealed Kraken Finale apex.
+  'Mimic Octopus': {
+    roots: [[3, 4]],
+    nodes: {
+      'b1-1': [
+        'Pearl Sheen',
+        'delapouite/sparkles',
+        'Blind Shell matches turn 1 card Holo (40%, or 100% when tapped 3rd!).',
+        {
+          rules: [
+            on(T.blindShellMatched(), [E.convert('holo', 1)], [C.chance(40)]),
+            on(T.blindShellMatched(true), [E.convert('holo', 1)], undefined, 'Pearl Sheen!'),
+          ],
+        },
+        1,
+        [2, 3],
+      ],
+      'b1-2': [
+        'Prism Ink',
+        'lorc/rainbow-star',
+        '+1 max Veiled Shell cap; Rainbows deal +8 and turn 1 board card Holo.',
+        {
+          modifiers: { passiveTuning: { 'mimic.shellMax': 1 } },
+          rules: [on(T.rainbow, [E.damage(8), E.convert('holo', 1)], undefined, 'Prism Ink!')],
+        },
+        2,
+        [1, 2],
+      ],
+      'b1-3': [
+        'Iridescent Finale',
+        'lorc/crystal-shine',
+        'Tapping a Holo 3rd adds ×1.20 mult and extends active evolutions +2.5s.',
+        {
+          modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('holo')], multiplier: 1.20 }] },
+          rules: [on(T.manualSet, [E.extend(2500)], [C.focalCardTagged('holo')], 'Iridescent!')],
+        },
+        5,
+        [2, 1],
+      ],
+      'b2-1': ['Phantom Arm', 'lorc/echo-ripples', 'Tapping a Blind Shell 3rd has a 40% chance to fire an Echo Set.', rule(T.blindShellMatched(true), [E.autoSet], [C.chance(40)], 'Phantom Arm!'), 1, [4, 3]],
+      'b2-2': [
+        'Tentacle Tether',
+        'lorc/linked-rings',
+        'Blind Shell matches Link 2 cards; Echo Sets deal +10 bonus damage.',
+        {
+          rules: [
+            on(T.blindShellMatched(), [E.link(1)]),
+            on(T.echoSet, [E.damage(10)], undefined, 'Tether!'),
+          ],
+        },
+        2,
+        [5, 2],
+      ],
+      'b2-3': ['Eight-Arm Relay', 'lorc/two-shadows', 'Every 2nd Blind Shell match fires an Echo Set and doubles next trigger.', { rules: [{ trigger: T.blindShellMatched(), everyNth: 2, effects: [E.autoSet, E.doubleNext], callout: 'Eight-Arm!' }] }, 5, [4, 1]],
+      'b3-1': ['Fog Diver', 'lorc/lantern-flame', 'Fog Lantern cards become selectable Shells; blind bonus rises +4 flat.', { modifiers: { passiveTuning: { 'mimic.blindFlat': 4, 'mimic.fogAsShell': 1 } } }, 1, [2, 4]],
+      'b3-2': ['Smoke Trick', 'darkzaitzev/smoke-bomb', 'Tapping a Hazard or Fog card 3rd deals +12 and cleanses 1 Hazard.', rule(T.manualSet, [E.damage(12), E.cleanseOneHazard], [C.focalCardTagged('hazard')], 'Smoke Trick!'), 2, [1, 4]],
+      'b3-3': ['Phantom Trap', 'delapouite/plastic-duck', 'Defusing a Hazard turns 1 card Holo and blasts 2 random cards.', rule(T.trapDefused, [E.convert('holo', 1), E.explode(A.random(2))], undefined, 'Phantom Trap!'), 4, [0, 5]],
+      'b4-1': [
+        'Sucker Mark',
+        'lorc/archery-target',
+        'Blind Shell matches Mark 2 cards; tapping a Mark 3rd deals +10.',
+        {
+          modifiers: { conditionalDamage: [{ when: [C.focalCardTagged('marked')], amount: 10 }] },
+          rules: [on(T.blindShellMatched(), [E.mark(2)])],
+        },
+        1,
+        [4, 4],
+      ],
+      'b4-2': [
+        'Shell Cracker',
+        'delapouite/sticky-boot',
+        'Tapping a Sticky card 3rd cracks it instantly and deals +10 bonus dmg.',
+        {
+          modifiers: { passiveTuning: { 'mimic.focalInstaCrack': 1 } },
+          rules: [on(T.manualSet, [E.damage(10)], [C.focalCardTagged('sticky')], 'Shell Cracker!')],
+        },
+        2,
+        [5, 4],
+      ],
+      'b4-3': ['Bounty Illusion', 'delapouite/pinata', 'Every 3rd Blind Shell spawns a Sticky Piñata (+18) and Marks 1 card.', { rules: [{ trigger: T.blindShellMatched(), everyNth: 3, effects: [E.makeSticky(1, { bounty: 18, asPinata: true }), E.mark(1)], callout: 'Piñata!' }] }, 4, [6, 5]],
+      'b5-1': ['Three-Card Monte', 'lorc/crown-coin', 'Blind Shell matches drop +3 coins and add +2 Card Power to board.', rule(T.blindShellMatched(), [E.coins(3), E.empower(2)], undefined, 'Monte!'), 1, [2, 5]],
+      'b5-2': ['Weighted Shell', 'lorc/anvil-impact', 'Tapping any special card 3rd stamps +1 permanent Board-Slot Power there.', rule(T.manualSet, [E.empowerSlots(1, 'last_slot')], [C.focalCardTagged('any_special')], 'Weighted!'), 3, [1, 7]],
+      'b5-3': [
+        "Hustler's Vault",
+        'delapouite/coins-pile',
+        'Blind 3rd taps drop +5 coins & +3 Card Power; special bonus hits +3¢.',
+        {
+          rules: [
+            on(T.blindShellMatched(true), [E.coins(5), E.empower(3)], undefined, 'Vault!'),
+            on(T.bonusCard, [E.coins(3)], [C.focalCardTagged('any_special')]),
+          ],
+        },
+        4,
+        [2, 9],
+      ],
+      'b6-1': [
+        'Photographic Ink',
+        'lorc/eyeball',
+        'Shells stay face-up +1.0s longer before flipping; wave start +1 Hint.',
+        {
+          modifiers: { passiveTuning: { 'mimic.flashMs': 1000 } },
+          rules: [on(T.waveStart, [E.hint(1)])],
+        },
+        1,
+        [4, 5],
+      ],
+      'b6-2': ['Card Shark Peek', 'lorc/light-bulb', 'Every 4th Set X-rays all Shells 1.5s (+4 Card Power) staying blind.', { rules: [{ trigger: T.manualSet, everyNth: 4, effects: [E.revealShells(1500, 4)], callout: 'X-Ray!' }] }, 3, [5, 7]],
+      'b6-3': [
+        'Sleight Clock',
+        'lorc/hourglass',
+        'Spending a Hint X-rays Shells 2s & freezes 2s; Blind +1.5s (max 10×).',
+        {
+          rules: [
+            on(T.hintUsed, [E.revealShells(2000, 0), E.freeze(2000)], undefined, 'Sleight!'),
+            { trigger: T.blindShellMatched(), effects: [E.time(1.5)], maxPerFight: 10 },
+          ],
+        },
+        4,
+        [4, 9],
+      ],
+      'x-1': ['Mirage Shine', 'lorc/mirror-mirror', 'Blind Shell multiplier rises +0.15×; Plain Tell softens (+0.10×).', { modifiers: { passiveTuning: { 'mimic.blindMult': 0.15, 'mimic.plainTellMult': 0.10 } } }, 3, [3, 2]],
+      'x-2': [
+        "Joker's Shell",
+        'delapouite/card-joker',
+        'Every 5th Blind Shell converts 1 board card into a Wild Holo card!',
+        {
+          rules: [
+            {
+              trigger: T.blindShellMatched(),
+              everyNth: 5,
+              effects: [{ do: 'transformBoardCards', target: 'random', count: 1, makeWild: true, makeHolo: true }],
+              callout: 'Wild Shell!',
+            },
+          ],
+        },
+        3,
+        [0, 3],
+      ],
+      'x-3': ['Ink Cloud', 'lorc/checked-shield', 'Tapping a Blind Shell 3rd grants 1 wave Overshield (up to 2×/wave).', { rules: [{ trigger: T.blindShellMatched(true), maxPerWave: 2, effects: [E.shield(1, 'wave')], callout: 'Ink Cloud!' }] }, 3, [6, 3]],
+      'x-4': ['Sucker Punch', 'lorc/fist', 'Any Set tapping a special card 3rd deals +6 base and +1 Combo step.', rule(T.manualSet, [E.damage(6), E.combo(1)], [C.focalCardTagged('any_special')], 'Sucker Punch!'), 3, [3, 6]],
+      'x-5': ['Golden Ink', 'lorc/shining-heart', 'Every 3rd Blind Shell heals 1 heart and turns 1 card into Card Power.', { rules: [{ trigger: T.blindShellMatched(), everyNth: 3, effects: [E.heal(1), E.convert('power', 1)], callout: 'Golden Ink!' }] }, 3, [3, 8]],
+      'cap-1': [
+        'Kraken Finale',
+        'lorc/octopus',
+        'BOTH your 1st and 3rd tapped cards get ×2 Focal; Blind 3rd fires Echo!',
+        {
+          modifiers: { passiveTuning: { 'mimic.doubleFirstAndThird': 1 } },
+          rules: [on(T.blindShellMatched(true), [E.autoSet], undefined, 'Kraken!')],
+        },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-2', 'x-1', 'b2-2'],
+      ['b1-2', 'x-2', 'b3-2'],
+      ['b2-2', 'x-3', 'b4-2'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'b5-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'b6-2'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'x-5', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b5-1', 'x-4', 'b6-1'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // Storm Jellyfish: bioluminescent bell & trailing tentacles centered on Voltaic Storm (`[3,2]`).
+  // 6 spokes branch into Bolt/Shading, Prism/Holo, Shields/Vitality, Time,
+  // Links/Destruction, and Hints/Board-Wipe down to the sealed Cataclysm Medusa tip.
+  'Storm Jellyfish': {
+    roots: [[3, 2]],
+    nodes: {
+      'b1-1': ['Static Filament', 'sbed/electric', '+15% Bolt draw bias while Calm; Storm Tier 1/2 gain +5/+8 flat damage.', { modifiers: { passiveTuning: { 'storm.boltBiasPct': 15, 'storm.tier1Flat': 5, 'storm.tier2Flat': 8 } } }, 1, [2, 3]],
+      'b1-2': ['Bolt Socket', 'lorc/lightning-arc', 'All-Bolt Sets stamp +1 permanent Board-Slot Power on matched slots.', rule(T.set, [E.empowerSlots(1, 'matched')], [C.boltSet], 'Bolt Socket!'), 2, [2, 5]],
+      'b1-3': [
+        'Supercell Core',
+        'lorc/thunder-struck',
+        'Storm Tier 1/2 gain +0.20× mult; entering Storm makes 1 Bolt Holo.',
+        {
+          modifiers: { passiveTuning: { 'storm.tier1Mult': 0.20, 'storm.tier2Mult': 0.20 } },
+          rules: [
+            on(
+              T.stormChanged('start'),
+              [{ do: 'transformBoardCards', target: 'random', count: 1, toShape: 'squiggle', makeHolo: true }],
+              undefined,
+              'Supercell!'
+            ),
+          ],
+        },
+        5,
+        [2, 7],
+      ],
+      'b2-1': ['Prism Bell', 'lorc/rainbow-star', 'Rainbows during Storm deal +12 damage and turn 1 card Holo.', rule(T.rainbow, [E.damage(12), E.convert('holo', 1)], [C.stormTierAtLeast(1)], 'Prism Bell!'), 1, [4, 3]],
+      'b2-2': [
+        'Glowing Tentacle',
+        'delapouite/sparkles',
+        'Holo matches satisfy Storm even if Hinted; Storm bonus cards deal +8.',
+        {
+          modifiers: { passiveTuning: { 'storm.holoSatisfiesHinted': 1 } },
+          rules: [on(T.bonusCard, [E.damage(8)], [C.stormTierAtLeast(1)], 'Glow!')],
+        },
+        2,
+        [4, 5],
+      ],
+      'b2-3': [
+        'Refraction Storm',
+        'delapouite/prism',
+        'During Tier 2 Storm, Rainbows gain ×1.30 mult & turn 2 cards Holo.',
+        {
+          modifiers: { conditionalMultiplier: [{ when: [C.stormTierAtLeast(2), C.rainbowSet], multiplier: 1.30 }] },
+          rules: [on(T.rainbow, [E.convert('holo', 2)], [C.stormTierAtLeast(2)], 'Refraction!')],
+        },
+        5,
+        [4, 7],
+      ],
+      'b3-1': ['Insulated Bell', 'lorc/checked-shield', 'Entering Storm grants 1 wave Overshield (absorbs Lightning Backlash!).', rule(T.stormChanged('start'), [E.shield(1, 'wave')], undefined, 'Insulated!'), 1, [1, 2]],
+      'b3-2': ['Voltaic Pulse', 'lorc/shining-heart', 'Satisfying a Tier 2 Storm heals 1 heart and grants 1 wave Overshield.', rule(T.stormChanged('satisfied'), [E.heal(1), E.shield(1, 'wave')], [C.stormTierAtLeast(2)], 'Voltaic Pulse!'), 2, [0, 3]],
+      'b3-3': ['Grounded Aegis', 'lorc/eye-shield', 'Overshield blocks extend Storm +4s, satisfy the timer, and deal +14.', rule(T.shieldBlocked, [E.extendStorm(4000, true), E.damage(14)], undefined, 'Grounded!'), 4, [0, 5]],
+      'b4-1': [
+        'Eye of the Storm',
+        'lorc/hourglass',
+        'Storm timer lasts +2.5s longer; satisfying adds +2s clock (max +14s).',
+        {
+          modifiers: { passiveTuning: { 'storm.durationMs': 2500 } },
+          rules: [{ trigger: T.stormChanged('satisfied'), effects: [E.time(2)], maxPerFight: 7 }],
+        },
+        1,
+        [5, 2],
+      ],
+      'b4-2': ['Storm Front', 'lorc/time-trap', 'Sets during Storm extend active weapon evolutions by +2.0s.', rule(T.set, [E.extend(2000)], [C.stormTierAtLeast(1)]), 2, [6, 3]],
+      'b4-3': ['Chrono Tempest', 'delapouite/time-synchronization', 'Escalating to Tier 2 freezes foe & fight clock 3s and +1 evo tick.', rule(T.stormChanged('escalate'), [E.freeze(3000), E.chargeEvolutions(1)], undefined, 'Chrono Tempest!'), 4, [6, 5]],
+      'b5-1': ['Arc Tether', 'lorc/linked-rings', 'Entering Storm Links 2 cards and blasts 1 random card.', rule(T.stormChanged('start'), [E.link(1), E.explode(A.random(1))], undefined, 'Arc Tether!'), 1, [2, 1]],
+      'b5-2': [
+        'Grounding Zap',
+        'lorc/tesla-coil',
+        'Ending a satisfied Storm blasts a row and deals +14 damage (+28 at T2).',
+        {
+          rules: [
+            on(T.stormChanged('end'), [E.explode(A.row), E.damage(14)], undefined, 'Grounding Zap!'),
+            on(T.stormChanged('end'), [E.damage(14)], [C.stormTierAtLeast(2)]),
+          ],
+        },
+        3,
+        [1, 0],
+      ],
+      'b5-3': ['Chain Surge', 'lorc/lightning-branches', 'Escalating to Tier 2 snaps all Links for +10 each & blasts 2×2.', rule(T.stormChanged('escalate'), [{ do: 'snapAllLinks', damagePerLink: 10 }, E.explode(A.block(2, 2))], undefined, 'Chain Surge!'), 4, [0, 1]],
+      'b6-1': [
+        'Sonar Beacon',
+        'lorc/light-bulb',
+        'Wave start grants +1 Hint; Hinted Sets in Storm still deal +10 flat.',
+        {
+          modifiers: { conditionalDamage: [{ when: [C.stormTierAtLeast(1), C.hintedSet], amount: 10 }] },
+          rules: [on(T.waveStart, [E.hint(1)])],
+        },
+        1,
+        [4, 1],
+      ],
+      'b6-2': [
+        'Cloudburst',
+        'lorc/big-wave',
+        'Satisfying a Storm grants +1 Hint (up to 3×/fight) and +3 coins.',
+        {
+          rules: [
+            { trigger: T.stormChanged('satisfied'), maxPerFight: 3, effects: [E.hint(1)], callout: 'Cloudburst!' },
+            on(T.stormChanged('satisfied'), [E.coins(3)]),
+          ],
+        },
+        3,
+        [5, 0],
+      ],
+      'b6-3': ['Monsoon Wipe', 'skoll/nuclear-bomb', 'Ending a satisfied Tier 2 Storm triggers a clean Board Wipe & +1 Hint.', rule(T.stormChanged('end'), [E.cleanse, E.hint(1)], [C.stormTierAtLeast(2)], 'Monsoon!'), 4, [6, 1]],
+      'x-1': ['Lightning Rod', 'lorc/shield-reflect', 'Parrying during Storm extends Storm +4s, blasts 2 cards, and +10 dmg.', rule(T.parry, [E.extendStorm(4000), E.explode(A.random(2)), E.damage(10)], [C.stormTierAtLeast(1)], 'Lightning Rod!'), 3, [3, 0]],
+      'x-2': ['Charged Membrane', 'lorc/anvil', 'Every Storm Set adds +2 temporary Card Power to all board cards.', rule(T.set, [E.empower(2)], [C.stormTierAtLeast(1)]), 3, [1, 4]],
+      'x-3': [
+        'Surge Rhythm',
+        'lorc/power-lightning',
+        'Every Storm Set adds +1 Speed Combo step & 25% to double next trigger.',
+        {
+          rules: [
+            on(T.set, [E.combo(1)], [C.stormTierAtLeast(1)]),
+            on(T.set, [E.doubleNext], [C.stormTierAtLeast(1), C.chance(25)]),
+          ],
+        },
+        3,
+        [5, 4],
+      ],
+      'x-4': [
+        'Calm Current',
+        'sbed/water-drop',
+        'Calm Damper softens (+0.10×); All-Bolt Sets deal +6 even while Calm.',
+        {
+          modifiers: {
+            passiveTuning: { 'storm.calmMult': 0.10 },
+            conditionalDamage: [{ when: [C.boltSet], amount: 6 }],
+          },
+        },
+        3,
+        [3, 4],
+      ],
+      'x-5': ['Volt Echo', 'lorc/echo-ripples', 'Satisfying Tier 2 Storm has a 50% chance to fire an Echo Set.', rule(T.stormChanged('satisfied'), [E.autoSet], [C.stormTierAtLeast(2), C.chance(50)], 'Volt Echo!'), 3, [3, 6]],
+      'cap-1': [
+        'Cataclysm Medusa',
+        'lorc/jellyfish',
+        'All-Bolt Sets at Tier 2 fire Echo & cross blast; Calm Damper removed!',
+        {
+          modifiers: { passiveTuning: { 'storm.calmMult': 0.15 } },
+          rules: [on(T.set, [E.autoSet, E.explode(A.cross)], [C.stormTierAtLeast(2), C.boltSet], 'Cataclysm!')],
+        },
+        6,
+        [3, 9],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-1', 'x-4', 'b2-1'],
+      ['b1-2', 'x-4', 'b2-2'],
+      ['b1-2', 'x-5', 'b2-2'],
+      ['b1-3', 'x-5', 'b2-3'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'x-2', 'b1-2'],
+      ['b3-2', 'x-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'x-3', 'b2-2'],
+      ['b4-2', 'x-3'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'b3-1'],
+      ['P1', 'b6-1', 'b6-2', 'b6-3', 'b4-1'],
+      ['b5-2', 'x-1', 'b6-2'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // Snap Viper: coiled serpent & twin fangs centered on Coiled Ambush (`[3,4]`).
+  // 6 spokes branch into Streaks, Parries, Time, Echoes, Destruction/Board-Wipe,
+  // and Shields/Vitality/Max-Hearts up to the sealed Apex Strike apex.
+  'Snap Viper': {
+    roots: [[3, 4]],
+    nodes: {
+      'b1-1': [
+        'Quick Fangs',
+        'lorc/bestial-fangs',
+        'Fang Chain window lasts +0.5s longer; Twin Fang adds +2 Combo steps.',
+        {
+          modifiers: { passiveTuning: { 'viper.chainWindowMs': 500 } },
+          rules: [on(T.viperStrike(2), [E.combo(2)])],
+        },
+        1,
+        [2, 3],
+      ],
+      'b1-2': [
+        'Venom Surge',
+        'lorc/power-lightning',
+        'Twin Fang deals +8 base; at Combo 3+, Deathstrike gains ×1.15 mult.',
+        {
+          modifiers: { conditionalMultiplier: [{ when: [C.combo(3), C.viperStep(3)], multiplier: 1.15 }] },
+          rules: [on(T.viperStrike(2), [E.damage(8)], undefined, 'Venom Surge!')],
+        },
+        2,
+        [1, 2],
+      ],
+      'b1-3': [
+        'Lethal Flurry',
+        'lorc/claw-slashes',
+        'Deathstrike gains +0.25× mult and primes ×1.25 onto your next Coil!',
+        {
+          modifiers: { passiveTuning: { 'viper.thirdStrikeMult': 0.25 } },
+          rules: [on(T.viperStrike(3), [E.times(1.25)], undefined, 'Lethal Flurry!')],
+        },
+        5,
+        [2, 1],
+      ],
+      'b2-1': [
+        'Coiled Reflex',
+        'lorc/shield-reflect',
+        'Coil charges 2× faster during foe wind-up; Parries deal +8 damage.',
+        {
+          modifiers: { passiveTuning: { 'viper.windupDoubleCoil': 1 } },
+          rules: [on(T.parry, [E.damage(8)], undefined, 'Coiled Reflex!')],
+        },
+        1,
+        [4, 3],
+      ],
+      'b2-2': ['Fang Riposte', 'lorc/sword-clash', 'Parrying extends Stagger +2s and widens your Fang Chain window +2.0s.', rule(T.parry, [{ do: 'extendStagger', ms: 2000 }, E.extendViperChain(2000)], undefined, 'Fang Riposte!'), 2, [5, 2]],
+      'b2-3': [
+        'Execution Fang',
+        'lorc/guillotine',
+        'Staggered Twin & Deathstrike hits deal +14 flat & +1 evo charge tick.',
+        {
+          rules: [
+            on(T.viperStrike(2), [E.damage(14), E.chargeEvolutions(1)], [C.staggered], 'Execute!'),
+            on(T.viperStrike(3), [E.damage(14), E.chargeEvolutions(1)], [C.staggered], 'Execute!'),
+          ],
+        },
+        5,
+        [4, 1],
+      ],
+      'b3-1': [
+        'Cold Blood',
+        'lorc/hourglass',
+        'Coil hits max 1.5s sooner; Strike 1 at ≥1.35× Coil deals +6 damage.',
+        {
+          modifiers: {
+            passiveTuning: { 'viper.coilChargeMs': -1500 },
+            conditionalDamage: [{ when: [C.viperStep(1), C.viperCoilAtLeast(1.35)], amount: 6 }],
+          },
+        },
+        1,
+        [2, 4],
+      ],
+      'b3-2': ['Frozen Stalk', 'lorc/snowflake-1', 'Deathstrikes freeze clock & foe 2.5s (letting Coil charge calmly!).', rule(T.viperStrike(3), [E.freeze(2500)], undefined, 'Frozen Stalk!'), 2, [1, 4]],
+      'b3-3': [
+        'Timeless Ambush',
+        'lorc/sands-of-time',
+        'Deathstrikes add +2s clock (max +12s) and extend active evos +3.0s.',
+        {
+          rules: [
+            { trigger: T.viperStrike(3), effects: [E.time(2)], maxPerFight: 6 },
+            on(T.viperStrike(3), [E.extend(3000)], undefined, 'Timeless!'),
+          ],
+        },
+        4,
+        [0, 3],
+      ],
+      'b4-1': [
+        'Shadow Strike',
+        'lorc/echo-ripples',
+        'Echo Sets satisfy the 3s Fang penalty and extend the window +1.5s.',
+        {
+          modifiers: { passiveTuning: { 'viper.echoSatisfiesChain': 1 } },
+          rules: [on(T.echoSet, [E.extendViperChain(1500)], undefined, 'Shadow Strike!')],
+        },
+        1,
+        [4, 4],
+      ],
+      'b4-2': ['Twin Echo', 'lorc/lightning-helix', 'Twin Fang has a 35% chance to double your next weapon trigger.', rule(T.viperStrike(2), [E.doubleNext], [C.chance(35)], 'Twin Echo!'), 2, [5, 4]],
+      'b4-3': ['Phantom Bite', 'lorc/ghost', 'Deathstrikes have a 50% chance to fire an Echo Set & double trigger.', rule(T.viperStrike(3), [E.autoSet, E.doubleNext], [C.chance(50)], 'Phantom Bite!'), 4, [6, 3]],
+      'b5-1': [
+        'Rattler Pop',
+        'lorc/bright-explosion',
+        'Twin Fang blasts 2 random cards; Strike 1 at ≥1.35× blasts 1 card.',
+        {
+          rules: [
+            on(T.viperStrike(2), [E.explode(A.random(2))], undefined, 'Rattler!'),
+            on(T.viperStrike(1), [E.explode(A.random(1))], [C.viperCoilAtLeast(1.35)]),
+          ],
+        },
+        1,
+        [2, 5],
+      ],
+      'b5-2': ['Cross Fang', 'lorc/sparky-bomb', 'Deathstrikes blast a full cross and ricochet 2 random cards.', rule(T.viperStrike(3), [E.explode(A.cross), E.ricochet(2)], undefined, 'Cross Fang!'), 3, [1, 6]],
+      'b5-3': ['Venom Sweep', 'skoll/nuclear-bomb', 'Every 2nd Deathstrike triggers a clean Board Wipe & +2 Board-Slot Power.', { rules: [{ trigger: T.viperStrike(3), everyNth: 2, effects: [E.cleanse, E.empowerSlots(2, 'matched_one')], callout: 'Venom Sweep!' }] }, 4, [2, 8]],
+      'b6-1': ['Shed Skin', 'lorc/checked-shield', 'Strike 1 at max Coil grants 1 wave Overshield (up to 2×/wave).', { rules: [{ trigger: T.viperStrike(1), when: [C.viperCoilAtLeast(1.48)], maxPerWave: 2, effects: [E.shield(1, 'wave')], callout: 'Shed Skin!' }] }, 1, [4, 5]],
+      'b6-2': [
+        'Blood Fang',
+        'lorc/shining-heart',
+        'Deathstrikes drop +4 coins and have a 50% chance to heal 1 heart.',
+        {
+          rules: [
+            on(T.viperStrike(3), [E.heal(1)], [C.chance(50)], 'Blood Fang!'),
+            on(T.viperStrike(3), [E.coins(4)]),
+          ],
+        },
+        3,
+        [5, 6],
+      ],
+      'b6-3': [
+        'Iron Scales',
+        'zeromancer/heart-plus',
+        'Overshield blocks deal +12, +1 Max ♥ (1×/fight), and full-charge Coil.',
+        {
+          modifiers: { passiveTuning: { 'viper.shieldFullCoil': 1 } },
+          rules: [on(T.shieldBlocked, [E.damage(12), E.emptyHeart(1, true, 1)], undefined, 'Iron Scales!')],
+        },
+        4,
+        [4, 8],
+      ],
+      'x-1': [
+        'Razor Focus',
+        'lorc/archery-target',
+        'Strike 1 Marks 2 cards; matching a Mark deals +12 & turns 1 card Holo.',
+        {
+          rules: [
+            on(T.viperStrike(1), [E.mark(2)]),
+            on(T.markedMatched, [E.damage(12), E.convert('holo', 1)], undefined, 'Razor Focus!'),
+          ],
+        },
+        3,
+        [3, 2],
+      ],
+      'x-2': [
+        'Acid Spit',
+        'lorc/campfire',
+        'Twin Fang ignites 2 cards; Deathstrikes ignite a full row.',
+        {
+          rules: [
+            on(T.viperStrike(2), [E.ignite(2)], undefined, 'Acid Spit!'),
+            on(T.viperStrike(3), [E.ignite(3, 'row')], undefined, 'Acid Row!'),
+          ],
+        },
+        3,
+        [0, 5],
+      ],
+      'x-3': [
+        'Coil Link',
+        'lorc/linked-rings',
+        'Strike 1 Links 2 cards; Twin Fang adds +2 temporary Card Power to board.',
+        {
+          rules: [
+            on(T.viperStrike(1), [E.link(1)]),
+            on(T.viperStrike(2), [E.empower(2)], undefined, 'Coil Link!'),
+          ],
+        },
+        3,
+        [6, 5],
+      ],
+      'x-4': ["Predator's Eye", 'lorc/light-bulb', 'Every 2nd Deathstrike grants +1 Hint & +1 Grace (up to 3×/fight).', { rules: [{ trigger: T.viperStrike(3), everyNth: 2, maxPerFight: 3, effects: [E.hint(1), E.grace(1)], callout: 'Predator Eye!' }] }, 3, [3, 6]],
+      'x-5': ['Prism Fang', 'lorc/rainbow-star', 'Rainbows deal +12 damage and extend any active Fang Chain by +1.5s.', rule(T.rainbow, [E.damage(12), E.extendViperChain(1500)], undefined, 'Prism Fang!'), 3, [3, 9]],
+      'cap-1': [
+        'Apex Strike',
+        'lorc/snake',
+        'Coil max rises +0.25×; 3rd Strike opens an optional ×2.50 4th Fang!',
+        { modifiers: { passiveTuning: { 'viper.coilMaxMult': 0.25, 'viper.fourthStrikeMult': 2.50 } } },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-2', 'x-1', 'b2-2'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'b1-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'b2-2'],
+      ['b3-2', 'x-2', 'b5-2'],
+      ['b4-2', 'x-3', 'b6-2'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'x-5', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b5-1', 'x-4', 'b6-1'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
+
+  // March Hare: tall rabbit ears & metronome base centered on The 4/4 Pocket (`[3,5]`).
+  // 6 spokes branch into Streaks, Echoes, Time, Parries/Shields, Board-Power/Coins,
+  // and Prism/Bolt/1-2-3 up to the sealed Grand Crescendo apex.
+  'March Hare': {
+    roots: [[3, 5]],
+    nodes: {
+      'b1-1': [
+        'Steady Cadence',
+        'delapouite/speedometer',
+        'Beat max window widens +0.6s; On-Beat Sets add +1 Speed Combo step.',
+        {
+          modifiers: { passiveTuning: { 'beat.maxMs': 600 } },
+          rules: [on(T.onBeat(), [E.combo(1)])],
+        },
+        1,
+        [2, 4],
+      ],
+      'b1-2': [
+        'Double-Time',
+        'lorc/power-lightning',
+        'Unlocks a 0.9–1.3s Half-Beat pocket that jumps +2 Harmony & +6 dmg!',
+        {
+          modifiers: {
+            passiveTuning: { 'beat.halfBeatEnabled': 1 },
+            conditionalDamage: [{ when: [C.fastSet(1300), C.harmonyAtLeast(1)], amount: 6 }],
+          },
+        },
+        2,
+        [2, 2],
+      ],
+      'b1-3': ['Virtuoso Tempo', 'delapouite/metronome', 'Max Harmony rises +1 stack and each Harmony stack deals +1 more flat.', { modifiers: { passiveTuning: { 'beat.maxStacks': 1, 'beat.flatPerStack': 1 } } }, 5, [2, 0]],
+      'b2-1': [
+        'Resonance Beat',
+        'lorc/echo-ripples',
+        'Every 4th On-Beat fires an Echo Set; Echoes deal +3 dmg per Harmony.',
+        {
+          rules: [
+            { trigger: T.onBeat(), everyNth: 4, effects: [E.autoSet], callout: 'Resonance!' },
+            on(T.echoSet, [{ do: 'damage', amount: 3, per: 'harmony' }]),
+          ],
+        },
+        1,
+        [4, 4],
+      ],
+      'b2-2': ['Echo Downbeat', 'lorc/lightning-helix', 'At Harmony 3+, every On-Beat has a 35% chance to fire an Echo Set.', rule(T.onBeat(3), [E.autoSet], [C.chance(35)], 'Downbeat!'), 2, [4, 2]],
+      'b2-3': [
+        'Encore Cadence',
+        'delapouite/trumpet-flag',
+        'At Peak Harmony (4+), EVERY On-Beat queues double-trigger & +10 dmg.',
+        {
+          modifiers: { passiveTuning: { 'beat.everyPeakDoubles': 1 } },
+          rules: [on(T.onBeat(4), [E.damage(10)], undefined, 'Encore!')],
+        },
+        5,
+        [4, 0],
+      ],
+      'b3-1': [
+        'Keep Time',
+        'lorc/hourglass',
+        'Every On-Beat adds +1s clock (max +14s) and extends active evos +1.5s.',
+        {
+          rules: [
+            { trigger: T.onBeat(), effects: [E.time(1)], maxPerFight: 14 },
+            on(T.onBeat(), [E.extend(1500)]),
+          ],
+        },
+        1,
+        [1, 5],
+      ],
+      'b3-2': ['Fermata Hold', 'lorc/snowflake-1', 'Every 3rd On-Beat at Harmony 3+ freezes foe 2s while Beat stays green.', { rules: [{ trigger: T.onBeat(3), everyNth: 3, effects: [E.freeze(2000)], callout: 'Fermata!' }] }, 2, [0, 4]],
+      'b3-3': ['Chrono Baton', 'delapouite/time-synchronization', 'Every 4th On-Beat advances all charging weapon evolutions by +1 tick.', { rules: [{ trigger: T.onBeat(), everyNth: 4, effects: [E.chargeEvolutions(1)], callout: 'Baton!' }] }, 4, [0, 2]],
+      'b4-1': [
+        'Syncopation',
+        'lorc/shield-reflect',
+        'ANY Parry counts as On-Beat (+2 Harmony) and grants 1 wave Overshield.',
+        {
+          modifiers: { passiveTuning: { 'beat.anyParryOnBeat': 1 } },
+          rules: [on(T.parry, [E.addHarmony(2), E.shield(1, 'wave')], undefined, 'Syncopated!')],
+        },
+        1,
+        [5, 5],
+      ],
+      'b4-2': [
+        'Rest Measure',
+        'lorc/checked-shield',
+        'On-Beat Rainbows grant 1 wave Overshield & waive 1 Off-Beat reset!',
+        {
+          modifiers: { passiveTuning: { 'beat.rainbowFermata': 1 } },
+          rules: [on(T.rainbow, [E.shield(1, 'wave')], [C.harmonyAtLeast(1)], 'Rest Measure!')],
+        },
+        2,
+        [6, 4],
+      ],
+      'b4-3': ['Counter Measure', 'lorc/sword-clash', 'Staggered On-Beat Sets deal +12 base and prime ×1.25 next Set.', rule(T.onBeat(), [E.damage(12), E.times(1.25)], [C.staggered], 'Counter!'), 4, [6, 2]],
+      'b5-1': [
+        'Drum Major',
+        'delapouite/drum',
+        'Every On-Beat adds +1 Card Power to board (+2 at Harmony 3+).',
+        {
+          rules: [
+            on(T.onBeat(), [E.empower(1)]),
+            on(T.onBeat(3), [E.empower(1)]),
+          ],
+        },
+        1,
+        [2, 6],
+      ],
+      'b5-2': [
+        'Brass Tip',
+        'lorc/crown-coin',
+        'Every On-Beat drops +2 battle coins; Harmony 4+ turns 1 card Gold.',
+        {
+          rules: [
+            on(T.onBeat(), [E.coins(2)]),
+            on(T.onBeat(4), [E.convert('gold', 1)], undefined, 'Brass Tip!'),
+          ],
+        },
+        3,
+        [1, 7],
+      ],
+      'b5-3': ['Stamped Stage', 'lorc/anvil-impact', 'At Harmony 4+, On-Beat stamps +1 permanent Board-Slot Power on slots.', rule(T.onBeat(4), [E.empowerSlots(1, 'matched')], undefined, 'Stamped!'), 4, [1, 9]],
+      'b6-1': ['Polyrhythm', 'lorc/rainbow-star', 'On-Beat Rainbows grant +2 Harmony and turn 1 board card Holo.', rule(T.rainbow, [E.addHarmony(2), E.convert('holo', 1)], [C.harmonyAtLeast(1)], 'Polyrhythm!'), 1, [4, 6]],
+      'b6-2': [
+        'Waltz Count',
+        'delapouite/dice-six-faces-three',
+        'On-Beat 1-2-3 OR All-Bolt Sets deal +10 base and +1 evo charge tick.',
+        {
+          rules: [
+            on(T.onBeat(), [E.damage(10), E.chargeEvolutions(1)], [C.trait({ number: 'diff' })], 'Waltz!'),
+            on(T.onBeat(), [E.damage(10), E.chargeEvolutions(1)], [C.boltSet], 'Waltz!'),
+          ],
+        },
+        3,
+        [5, 7],
+      ],
+      'b6-3': [
+        'Harmonic Arc',
+        'lorc/hunting-horn',
+        'At Harmony 3+, All-Bolt & Rainbow Sets blast a row and turn 1 Holo.',
+        {
+          rules: [
+            on(T.onBeat(3), [E.explode(A.row), E.convert('holo', 1)], [C.boltSet], 'Harmonic Arc!'),
+            on(T.rainbow, [E.explode(A.row), E.convert('holo', 1)], [C.harmonyAtLeast(3)], 'Harmonic Arc!'),
+          ],
+        },
+        4,
+        [5, 9],
+      ],
+      'x-1': [
+        'Grace Note',
+        'lorc/clover',
+        'Off-Beat penalty softens (+0.10×); wave start begins at 1 Harmony.',
+        {
+          modifiers: { passiveTuning: { 'beat.offBeatMult': 0.10 } },
+          rules: [on(T.waveStart, [E.addHarmony(1)])],
+        },
+        3,
+        [3, 3],
+      ],
+      'x-2': ['Tempo Blast', 'lorc/bright-explosion', 'At Harmony 3+, every 2nd On-Beat blasts 2 random cards & +6 dmg.', { rules: [{ trigger: T.onBeat(3), everyNth: 2, effects: [E.explode(A.random(2)), E.damage(6)], callout: 'Tempo Blast!' }] }, 3, [1, 3]],
+      'x-3': [
+        'Beat Mark',
+        'lorc/archery-target',
+        'On-Beat Marks 1 card (50%); matching a Mark at Harmony 1+ deals +10.',
+        {
+          rules: [
+            on(T.onBeat(), [E.mark(1)], [C.chance(50)]),
+            on(T.markedMatched, [E.damage(10)], [C.harmonyAtLeast(1)], 'Beat Mark!'),
+          ],
+        },
+        3,
+        [5, 3],
+      ],
+      'x-4': ['Meadow Lullaby', 'lorc/shining-heart', 'Every 4th On-Beat heals 1 heart and adds +2 Card Power to board.', { rules: [{ trigger: T.onBeat(), everyNth: 4, effects: [E.heal(1), E.empower(2)], callout: 'Lullaby!' }] }, 3, [3, 7]],
+      'x-5': [
+        'Lucky Tempo',
+        'lorc/light-bulb',
+        'Harmony 4+ On-Beats have 35% for +1 Hint and 35% for +1 Grace.',
+        {
+          rules: [
+            on(T.onBeat(4), [E.hint(1)], [C.chance(35)]),
+            on(T.onBeat(4), [E.grace(1)], [C.chance(35)]),
+          ],
+        },
+        3,
+        [3, 9],
+      ],
+      'cap-1': ['Grand Crescendo', 'delapouite/rabbit', 'At Harmony 5+, EVERY On-Beat fires Echo, +1 Board-Slot Power & +2s evos!', rule(T.onBeat(5), [E.autoSet, E.empowerSlots(1, 'matched_one'), E.extend(2000)], undefined, 'Crescendo!'), 6, [3, 1], 'sealed'],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-1', 'x-1', 'b2-1'],
+      ['b1-2', 'x-1', 'b2-2'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'x-2', 'b1-2'],
+      ['b3-2', 'x-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'x-3', 'b2-2'],
+      ['b4-2', 'x-3'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'x-5', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b5-1', 'x-4', 'b6-1'],
+      ['b5-2', 'x-4', 'b6-2'],
+    ],
+    exclusivePairs: [
+      ['b1-3', 'b2-3'],
+      ['b5-3', 'b6-3'],
+    ],
+  },
 };
 
 // ─── Build the node list ────────────────────────────────────────────────────
@@ -790,13 +2229,15 @@ const ROOT_KEYS = ['P1', 'P2'] as const;
 const buildTree = (fighter: CharacterName): SkillNode[] => {
   const spec = TREES[fighter];
   const passives = FIGHTERS.find(f => f.name === fighter)!.passives;
+  const rootKeys = ROOT_KEYS.slice(0, passives.length);
   const idOf = (key: string) => `${SLUG[fighter]}-${key}`;
   const links = new Map<string, Set<string>>(Object.keys(spec.nodes).map(k => [k, new Set<string>()]));
   const roots = new Map<string, Set<PassiveId>>(Object.keys(spec.nodes).map(k => [k, new Set<PassiveId>()]));
   for (const path of spec.paths) {
     for (let i = 1; i < path.length; i++) {
       const [a, b] = [path[i - 1], path[i]];
-      const ra = ROOT_KEYS.indexOf(a as 'P1'), rb = ROOT_KEYS.indexOf(b as 'P1');
+      const ra = rootKeys.indexOf(a as (typeof ROOT_KEYS)[number]);
+      const rb = rootKeys.indexOf(b as (typeof ROOT_KEYS)[number]);
       if (ra >= 0 && rb >= 0) continue;
       if (ra >= 0) roots.get(b)?.add(passives[ra]);
       else if (rb >= 0) roots.get(a)?.add(passives[rb]);
@@ -852,9 +2293,11 @@ export const exclusiveConflictFor = (ownedNodeIds: readonly string[], nodeId: st
   return canonicalOwned.includes(node.exclusiveWith) ? BY_ID.get(node.exclusiveWith) : undefined;
 };
 
-/** Where a fighter's two passive roots sit on its tree map (same order as `passives`). */
+/** Where a fighter's passive root(s) sit on its tree map (same order as `passives`). */
 export const skillTreeRoots = (fighter: CharacterName): { passive: PassiveId; pos: TreePos }[] => {
   const canonical = normalizeFighterName(fighter) as CharacterName;
   const passives = FIGHTERS.find(f => f.name === canonical)!.passives;
-  return TREES[canonical].roots.map(([col, row], i) => ({ passive: passives[i], pos: { col, row } }));
+  return TREES[canonical].roots
+    .slice(0, passives.length)
+    .map(([col, row], i) => ({ passive: passives[i], pos: { col, row } }));
 };

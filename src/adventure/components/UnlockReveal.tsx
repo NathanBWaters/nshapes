@@ -698,9 +698,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 {fighter && (trial ? (
                   <>
                     <Text style={st.rowBody}>
-                      Plays by two passives: {fighter.passives.map(id => getPassive(id).name).join(' & ')}.
+                      {fighter.passives.length === 1
+                        ? `Plays by one passive: ${getPassive(fighter.passives[0]).name}.`
+                        : `Plays by two passives: ${fighter.passives.map(id => getPassive(id).name).join(' & ')}.`}
                     </Text>
-                    <Text style={st.note}>Their trial, {trial.id} {trial.name}, now hangs off the map: it teaches both passives.</Text>
+                    <Text style={st.note}>
+                      Their trial, {trial.id} {trial.name}, now hangs off the map: it teaches {fighter.passives.length === 1 ? 'their passive' : 'both passives'}.
+                    </Text>
                   </>
                 ) : (
                   <>
@@ -716,7 +720,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         </View>
                       );
                     })}
-                    <Text style={st.note}>Spend stars in {fighter.name}'s skill tree at Camp to grow these passives.</Text>
+                    <Text style={st.note}>
+                      Spend stars in {fighter.name}'s skill tree at Camp to grow {fighter.passives.length === 1 ? 'this passive' : 'these passives'}.
+                    </Text>
                   </>
                 ))}
                 {w && (
