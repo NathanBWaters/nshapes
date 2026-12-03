@@ -1,6 +1,34 @@
 import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
+const NSHAPES_CRAFT_CSS = `
+html, body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+button, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nshapes-hover-lift {
+    transition: transform 140ms cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  .nshapes-hover-lift:hover {
+    transform: translateY(-1.5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nshapes-hover-lift {
+    transition: none;
+  }
+  .nshapes-hover-lift:hover {
+    transform: none;
+  }
+}
+`.trim();
+
 export default function Root({ children }: PropsWithChildren) {
   return (
     <html lang="en">
@@ -54,6 +82,8 @@ export default function Root({ children }: PropsWithChildren) {
 
         {/* Theme color for mobile browsers */}
         <meta name="theme-color" content="#F4EFE6" />
+
+        <style id="nshapes-craft-css" dangerouslySetInnerHTML={{ __html: NSHAPES_CRAFT_CSS }} />
 
         <ScrollViewStyleReset />
       </head>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform, type TextStyle } from 'react-native';
+import { WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from './webStyle';
 
 /**
  * Semantic Tactile Tabletop Storybook Typography Stack.
@@ -58,6 +59,9 @@ export type TextStyleToken =
   | 'caption'
   | 'monoNum';
 
+const WEB_BALANCE_SPREAD = (WEB_TEXT_BALANCE ?? {}) as TextStyle;
+const WEB_PRETTY_SPREAD = (WEB_TEXT_PRETTY ?? {}) as TextStyle;
+
 export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
   display: {
     fontFamily: DISPLAY_FONT,
@@ -65,6 +69,7 @@ export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
     fontWeight: '900',
     lineHeight: 46,
     letterSpacing: 1.5,
+    ...WEB_BALANCE_SPREAD,
   },
   h1: {
     fontFamily: DISPLAY_FONT,
@@ -72,6 +77,7 @@ export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
     fontWeight: '900',
     lineHeight: 36,
     letterSpacing: 0.8,
+    ...WEB_BALANCE_SPREAD,
   },
   h2: {
     fontFamily: DISPLAY_FONT,
@@ -79,6 +85,7 @@ export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
     fontWeight: '900',
     lineHeight: 26,
     letterSpacing: 0.6,
+    ...WEB_BALANCE_SPREAD,
   },
   h3: {
     fontFamily: DISPLAY_FONT,
@@ -86,18 +93,21 @@ export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
     fontWeight: '800',
     lineHeight: 22,
     letterSpacing: 0.4,
+    ...WEB_BALANCE_SPREAD,
   },
   body: {
     fontFamily: BODY_FONT,
     fontSize: 15,
     fontWeight: '500',
     lineHeight: 22,
+    ...WEB_PRETTY_SPREAD,
   },
   bodyStrong: {
     fontFamily: BODY_FONT,
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 22,
+    ...WEB_PRETTY_SPREAD,
   },
   caption: {
     fontFamily: BODY_FONT,

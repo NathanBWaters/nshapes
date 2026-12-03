@@ -12,9 +12,10 @@ import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
 import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import type { PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
@@ -26,7 +27,7 @@ import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
 import ParryPreviewCard from './ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices } from './SharedCards';
 import { buildBalatroBreakdown, computePrimedEquation } from '../fx/MultiplierIgnition';
-import { Btn, Eyebrow, INK, PopIn, TONE } from './ui';
+import { Btn, Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
 
 export type HudInspectTarget =
   | { kind: 'foe' }
@@ -47,6 +48,26 @@ interface Props {
   onClose: () => void;
 }
 
+const inspectorOriginForTarget = (target: HudInspectTarget): PopInOrigin => {
+  switch (target.kind) {
+    case 'foe':
+      return 'top-right';
+    case 'passive':
+    case 'buff':
+      return 'top-left';
+    case 'challenge':
+    case 'evolutions':
+    case 'score':
+    default:
+      return 'top';
+  }
+};
+
+const PANEL_RADIUS = RADIUS.sheet;
+const PANEL_PADDING = 14;
+const INNER_CARD_RADIUS = concentricRadius(PANEL_RADIUS, 8);
+const INNER_CHIP_RADIUS = concentricRadius(INNER_CARD_RADIUS, 4);
+
 const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownEvolutions, showGuardTip = false, onClose }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -56,12 +77,13 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
   if (!target) return null;
   const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
   const allowPortraitMotion = appActive && !reducedMotion;
+  const popOrigin = inspectorOriginForTarget(target);
 
   const titleStyle = [st.title, { fontSize: scaleText(19, textScale) }];
-  const bodyStyle = [st.body, { fontSize: scaleText(14, textScale), lineHeight: Math.round(scaleText(14, textScale) * 1.42) }];
-  const cardTextStyle = [st.cardText, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.38) }];
+  const bodyStyle = [st.body, WEB_TEXT_PRETTY, { fontSize: scaleText(14, textScale), lineHeight: Math.round(scaleText(14, textScale) * 1.42) }];
+  const cardTextStyle = [st.cardText, WEB_TEXT_PRETTY, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.38) }];
   const metaStyle = [st.meta, { fontSize: scaleText(12, textScale) }];
-  const noteStyle = [st.note, { fontSize: scaleText(12, textScale) }];
+  const noteStyle = [st.note, WEB_TEXT_PRETTY, { fontSize: scaleText(12, textScale) }];
 
   const practice = !!run.level.rules.sandbox;
   const isSpire = run.level.id.startsWith('spire-');
@@ -415,7 +437,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           onPress={onClose}
           accessibilityLabel="Close details"
         />
-        <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
+        <PopIn origin={popOrigin} style={[st.panel, { maxHeight: modalMaxH }]}>
           <ScrollView style={st.scroll} contentContainerStyle={{ gap: 10 }} bounces={false} showsVerticalScrollIndicator={false}>
             {renderBody()}
           </ScrollView>
@@ -434,24 +456,24 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
 
 const st = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 12 },
-  panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: 16, gap: 12, overflow: 'hidden' },
+  panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: COLORS.canvasWhite, borderRadius: PANEL_RADIUS, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: PANEL_PADDING, gap: 12, overflow: 'hidden' },
   scroll: { flexShrink: 1, minHeight: 0 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  iconBadge: { width: 46, height: 46, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
+  iconBadge: { width: 46, height: 46, borderRadius: INNER_CARD_RADIUS, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
   title: { flexShrink: 1, fontSize: 19, fontWeight: '900', color: INK },
   meta: { flexShrink: 1, fontSize: 12, fontWeight: '700', color: INK, opacity: 0.75 },
   section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: INK, opacity: 0.7 },
   body: { fontSize: 14, lineHeight: 20, color: INK },
   bold: { fontWeight: '900' },
   note: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.75, fontStyle: 'italic' },
-  cardWarn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFE9E7', borderRadius: 8, borderWidth: 1.5, borderColor: INK, padding: 10 },
-  cardHazard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF3E0', borderRadius: 8, borderWidth: 1.5, borderColor: TONE.tradeoff, padding: 10 },
+  cardWarn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFE9E7', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: INK, padding: 10 },
+  cardHazard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF3E0', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.tradeoff, padding: 10 },
   cardTitle: { flex: 1, flexShrink: 1, fontSize: 14, fontWeight: '900', color: INK },
   cardText: { flex: 1, flexShrink: 1, fontSize: 13, lineHeight: 18, color: INK },
   tag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: INK, opacity: 0.65 },
-  passiveCard: { gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 10 },
-  passiveFocus: { gap: 4, backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 10 },
+  passiveCard: { gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 10 },
+  passiveFocus: { gap: 4, backgroundColor: '#FFFBEB', borderRadius: INNER_CARD_RADIUS, borderWidth: 2, borderColor: INK, padding: 10 },
   evoAlmostCard: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   evoStatusTag: {
     fontSize: 11,
@@ -459,7 +481,7 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: INNER_CHIP_RADIUS,
     backgroundColor: '#EDE9FE',
     color: '#4C1D95',
     overflow: 'hidden',
@@ -477,18 +499,18 @@ const st = StyleSheet.create({
     height: '100%',
     borderRadius: 3,
   },
-  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 8 },
+  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 8 },
   goalMet: { backgroundColor: '#D4F4EE', borderColor: COLORS.tealSurface },
   goalMissed: { backgroundColor: '#FFF1F0', borderColor: COLORS.redSurface },
   goalStars: { width: 34, fontSize: 12, fontWeight: '900', color: '#E0A800' },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: TONE.spentEdge, paddingHorizontal: 8, paddingVertical: 6 },
-  scoreChip: { minWidth: 46, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center' },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, paddingHorizontal: 8, paddingVertical: 6 },
+  scoreChip: { minWidth: 46, borderRadius: INNER_CHIP_RADIUS, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center' },
   scoreChipBase: { backgroundColor: '#0E7490' },
   scoreChipMult: { backgroundColor: COLORS.redSurface },
   scoreChipBonus: { backgroundColor: COLORS.orangeSurface },
   scoreChipText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   scoreLabel: { fontSize: 13, fontWeight: '900', color: INK },
-  guardTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
+  guardTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
   guardTipText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
 });
 

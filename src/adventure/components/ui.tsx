@@ -1,6 +1,16 @@
 /** Small shared UI primitives for Adventure screens (Tactile Tabletop Storybook). */
 import React, { useCallback, useEffect } from 'react';
-import { Platform, View, Text, Pressable, StyleSheet, ViewStyle, StyleProp } from 'react-native';
+import {
+  Platform,
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  type PressableProps,
+  type ViewStyle,
+  type StyleProp,
+  type GestureResponderEvent,
+} from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -17,11 +27,117 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MODAL_MOTION, MS, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { DARK, INK, TONE } from '../ui/theme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export { DARK, INK, TONE };
+
+export interface TactilePressableProps extends Omit<PressableProps, 'style'> {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  /** Scale when pressed (defaults to `BTN_PRESS.scale`). */
+  pressScale?: number;
+  /** Vertical push-down in px when pressed (defaults to `BTN_PRESS.translateY`). */
+  translateY?: number;
+  /** Opacity fallback when reduced motion is enabled (defaults to `BTN_PRESS.reducedOpacity`). */
+  reducedOpacity?: number;
+}
+
+const DEFAULT_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
+
+/**
+ * Interruptible tactile pressable with `BTN_PRESS.scale` + `translateY` compression,
+ * `SPRING.snappy` rebound, default `{ top: 4, bottom: 4, left: 4, right: 4 }` hitSlop,
+ * reduced-motion opacity fallback, and `cancelAnimation` cleanup.
+ */
+export const TactilePressable: React.FC<TactilePressableProps> = ({
+  children,
+  style,
+  disabled,
+  hitSlop = DEFAULT_HIT_SLOP,
+  pressScale = BTN_PRESS.scale,
+  translateY = BTN_PRESS.translateY,
+  reducedOpacity = BTN_PRESS.reducedOpacity,
+  accessibilityRole = 'button',
+  onPressIn,
+  onPressOut,
+  ...rest
+}) => {
+  const reducedMotion = useReducedMotion();
+  const pressed = useSharedValue(0);
+
+  useEffect(() => {
+    if (disabled) {
+      cancelAnimation(pressed);
+      pressed.value = 0;
+    }
+  }, [disabled, pressed]);
+
+  useEffect(() => () => cancelAnimation(pressed), [pressed]);
+
+  const handlePressIn = useCallback(
+    (e: GestureResponderEvent) => {
+      onPressIn?.(e);
+      if (disabled) return;
+      cancelAnimation(pressed);
+      pressed.value = withTiming(1, {
+        duration: BTN_PRESS.pressInMs,
+        easing: EASE.ui,
+        ...(reducedMotion ? STAYS : {}),
+      });
+    },
+    [disabled, onPressIn, pressed, reducedMotion]
+  );
+
+  const handlePressOut = useCallback(
+    (e: GestureResponderEvent) => {
+      onPressOut?.(e);
+      cancelAnimation(pressed);
+      if (reducedMotion) {
+        pressed.value = withTiming(0, {
+          duration: BTN_PRESS.pressInMs,
+          easing: EASE.ui,
+          ...STAYS,
+        });
+      } else {
+        pressed.value = withSpring(0, SPRING.snappy);
+      }
+    },
+    [onPressOut, pressed, reducedMotion]
+  );
+
+  const pressStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      return {
+        opacity: 1 - pressed.value * (1 - reducedOpacity),
+        transform: [{ translateY: 0 }, { scale: 1 }],
+      };
+    }
+    return {
+      transform: [
+        { translateY: pressed.value * translateY },
+        { scale: 1 - pressed.value * (1 - pressScale) },
+      ],
+    };
+  });
+
+  return (
+    <AnimatedPressable
+      {...rest}
+      disabled={disabled}
+      hitSlop={hitSlop}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={rest.accessibilityState ?? { disabled: !!disabled }}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={[!disabled && WEB_POINTER, WEB_TAP_CLEAN, style, pressStyle]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+};
 
 /**
  * Results screen: earned stars fall into their slots one after another (ResultsMotion.tsx),
@@ -133,12 +249,16 @@ export const StarRow: React.FC<{ stars: number; size?: number; max?: number; ani
   </View>
 );
 
-const AnimatedStar: React.FC<{ filled: boolean; size: number; delay: number; color: string }> = ({ filled, size, delay, color }) => {
+export const AnimatedStar: React.FC<{ filled: boolean; size: number; delay: number; color: string }> = ({ filled, size, delay, color }) => {
   const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(delay >= 0 && !reducedMotion ? 0 : 1);
-  const opacity = useSharedValue(delay >= 0 && reducedMotion ? 0 : 1);
+  const scale = useSharedValue(delay >= 0 && !reducedMotion ? 0.88 : 1);
+  const opacity = useSharedValue(delay >= 0 ? 0 : 1);
   useEffect(() => {
-    if (delay < 0) return;
+    if (delay < 0) {
+      scale.value = 1;
+      opacity.value = 1;
+      return;
+    }
     if (reducedMotion) {
       scale.value = 1;
       opacity.value = withDelay(
@@ -148,13 +268,17 @@ const AnimatedStar: React.FC<{ filled: boolean; size: number; delay: number; col
       );
       return;
     }
-    // one quick pop, no wobble
     scale.value = withDelay(
       delay,
       withSequence(
-        withTiming(1.25, { duration: 140, easing: EASE.ui }),
-        withTiming(1, { duration: MS.feedback, easing: EASE.drift })
+        withTiming(1.18, { duration: MS.feedback, easing: EASE.ui }),
+        withSpring(1.0, SPRING.snappy)
       )
+    );
+    opacity.value = withDelay(
+      delay,
+      withTiming(1, { duration: 80, easing: EASE.ui, ...STAYS }),
+      STAYS.reduceMotion
     );
   }, [delay, reducedMotion, scale, opacity]);
   useEffect(() => () => { cancelAnimation(scale); cancelAnimation(opacity); }, [scale, opacity]);
@@ -234,9 +358,28 @@ export const Bob: React.FC<{
   return <Animated.View style={[webContain, st]}>{children}</Animated.View>;
 };
 
+export type PopInOrigin =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right';
+
+const POP_IN_ORIGIN_META: Record<PopInOrigin, { transformOrigin: string; x: number; y: number }> = {
+  center: { transformOrigin: 'center', x: 0, y: 0 },
+  top: { transformOrigin: 'top', x: 0, y: -6 },
+  bottom: { transformOrigin: 'bottom', x: 0, y: 6 },
+  'top-left': { transformOrigin: 'top left', x: -6, y: -6 },
+  'top-right': { transformOrigin: 'top right', x: 6, y: -6 },
+  'bottom-left': { transformOrigin: 'bottom left', x: -6, y: 6 },
+  'bottom-right': { transformOrigin: 'bottom right', x: 6, y: 6 },
+};
+
 /**
- * Pop-in wrapper with reduced-motion fade (`STAYS`, zero bounce) and optional `visible`
- * exit transition (`MODAL_MOTION.exitMs` / `EASE.exitSoft`).
+ * Pop-in wrapper with reduced-motion fade (`STAYS`, zero bounce), optional origin-aware
+ * directional arrival (`transformOrigin` + 6px offset), and `visible` exit transition.
  */
 export const PopIn: React.FC<{
   children: React.ReactNode;
@@ -245,20 +388,29 @@ export const PopIn: React.FC<{
   visible?: boolean;
   /** Optional callback fired once the `visible={false}` exit transition finishes. */
   onExited?: () => void;
+  /** Anchor edge/corner for origin-aware scale & 6px directional offset. Defaults to `'center'`. */
+  origin?: PopInOrigin;
   style?: StyleProp<ViewStyle>;
-}> = ({ children, delay = 0, visible = true, onExited, style }) => {
+}> = ({ children, delay = 0, visible = true, onExited, origin = 'center', style }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const originMeta = POP_IN_ORIGIN_META[origin];
   const s = useSharedValue(
     visible ? (!appActive || reducedMotion ? 1 : MODAL_MOTION.popInFromScale) : MODAL_MOTION.popOutToScale
   );
   const o = useSharedValue(!appActive && visible ? 1 : 0);
+  const tx = useSharedValue(visible && appActive && !reducedMotion ? originMeta.x : 0);
+  const ty = useSharedValue(visible && appActive && !reducedMotion ? originMeta.y : 0);
 
   useEffect(() => {
     if (!appActive) {
       cancelAnimation(s);
       cancelAnimation(o);
+      cancelAnimation(tx);
+      cancelAnimation(ty);
       s.value = 1;
+      tx.value = 0;
+      ty.value = 0;
       o.value = visible ? 1 : 0;
       if (!visible && onExited) onExited();
       return;
@@ -266,17 +418,23 @@ export const PopIn: React.FC<{
     if (visible) {
       if (reducedMotion) {
         s.value = 1;
+        tx.value = 0;
+        ty.value = 0;
         const dur = reducedMs(MODAL_MOTION.enterMs);
         const fadeIn = withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS });
         o.value = delay > 0 ? withDelay(delay, fadeIn, STAYS.reduceMotion) : fadeIn;
       } else {
         // Short ease-out, no overshoot: panels should appear, not bounce
         const scaleIn = withTiming(1, { duration: MODAL_MOTION.enterMs, easing: EASE.enter });
+        const shiftXIn = withTiming(0, { duration: MODAL_MOTION.enterMs, easing: EASE.enter });
+        const shiftYIn = withTiming(0, { duration: MODAL_MOTION.enterMs, easing: EASE.enter });
         const fadeIn = withTiming(1, {
           duration: Math.round(MODAL_MOTION.enterMs * 0.78),
           easing: EASE.ui,
         });
         s.value = delay > 0 ? withDelay(delay, scaleIn) : scaleIn;
+        tx.value = delay > 0 ? withDelay(delay, shiftXIn) : shiftXIn;
+        ty.value = delay > 0 ? withDelay(delay, shiftYIn) : shiftYIn;
         o.value = delay > 0 ? withDelay(delay, fadeIn) : fadeIn;
       }
       return;
@@ -285,9 +443,13 @@ export const PopIn: React.FC<{
     const outDur = reducedMotion ? reducedMs(MODAL_MOTION.exitMs) : MODAL_MOTION.exitMs;
     if (reducedMotion) {
       s.value = 1;
+      tx.value = 0;
+      ty.value = 0;
       o.value = withTiming(0, { duration: outDur, easing: EASE.exitSoft, ...STAYS });
     } else {
       s.value = withTiming(MODAL_MOTION.popOutToScale, { duration: outDur, easing: EASE.exitSoft });
+      tx.value = withTiming(originMeta.x, { duration: outDur, easing: EASE.exitSoft });
+      ty.value = withTiming(originMeta.y, { duration: outDur, easing: EASE.exitSoft });
       o.value = withTiming(0, { duration: outDur, easing: EASE.exitSoft });
     }
 
@@ -295,20 +457,24 @@ export const PopIn: React.FC<{
       const timer = setTimeout(onExited, outDur);
       return () => clearTimeout(timer);
     }
-  }, [visible, delay, appActive, reducedMotion, onExited, s, o]);
+  }, [visible, delay, appActive, reducedMotion, originMeta.x, originMeta.y, onExited, s, o, tx, ty]);
 
   useEffect(() => () => {
     cancelAnimation(s);
     cancelAnimation(o);
-  }, [s, o]);
+    cancelAnimation(tx);
+    cancelAnimation(ty);
+  }, [s, o, tx, ty]);
 
   const st = useAnimatedStyle(() => ({
     opacity: o.value,
-    transform: [{ scale: s.value }],
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: s.value }],
   }));
 
+  const originStyle = ({ transformOrigin: originMeta.transformOrigin } as unknown) as ViewStyle;
+
   return (
-    <Animated.View style={[st, style]} pointerEvents={visible ? 'auto' : 'none'}>
+    <Animated.View style={[originStyle, st, style]} pointerEvents={visible ? 'auto' : 'none'}>
       {children}
     </Animated.View>
   );

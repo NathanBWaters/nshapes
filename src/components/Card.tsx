@@ -1,5 +1,5 @@
 import React, { createContext, memo, useCallback, useContext, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
 import { Card as CardType, Background } from '@/types';
@@ -7,7 +7,7 @@ import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
 import { EASE, MS, SCALE } from '@/utils/motion';
-import { WEB_POINTER, webHoverProps } from '@/utils/webStyle';
+import { WEB_POINTER, isFinePointerWeb, webHoverProps } from '@/utils/webStyle';
 import {
   cardBgPatternMeta,
   cardColorCode,
@@ -28,6 +28,7 @@ import {
 } from '@/utils/cardVisuals';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useBurnTimer } from '@/hooks/useBurnTimer';
+import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   isCardSticky,
@@ -36,6 +37,7 @@ import {
   type MarkFlavor,
 } from '@/adventure/engine/cardPredicates';
 import { isCardSelectable } from '@/adventure/engine/sets';
+import { CardstockRim } from './CardstockSurface';
 import Icon, { type IconName } from './Icon';
 
 /** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty, Mimic peek, Ember white-hot threshold). */
@@ -558,17 +560,6 @@ const VeiledShellContent: React.FC<{
 /** The snare icon points down; turn it to face the card the snare points at. */
 const SNARE_ROTATION: Record<NonNullable<CardType['snare']>, string> = { down: '0deg', left: '90deg', up: '180deg', right: '-90deg' };
 
-const canHoverWeb = (): boolean => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  try {
-    return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  } catch {
-    return false;
-  }
-};
-
 // Compact 24x30 (1:1.25) SVG viewBox for optimal 320px mobile crowding & badge clearance
 const SVG_WIDTH = CARD_SVG_WIDTH;
 const SVG_HEIGHT = CARD_SVG_HEIGHT;
@@ -750,9 +741,15 @@ const Card: React.FC<CardProps> = ({
     transform: [{ scale: holoPop.value }],
   }));
 
-  // Desktop fine-pointer hover glow (shadow only; borders/outlines are strictly for selection)
+  // Desktop fine-pointer hover glow & subtle micro-tilt (strictly gated on web fine-pointer and !reducedMotion)
+  const pointerTilt = usePointerTilt({
+    maxDeg: 3.5,
+    liftPx: 1.5,
+    disabled: isClickDisabled || Boolean(card.locked),
+  });
+
   const handleHoverIn = useCallback(() => {
-    if (!canHoverWeb() || selected || disabled || isUnselectable) return;
+    if (!isFinePointerWeb() || selected || disabled || isUnselectable) return;
     setIsHovered(true);
   }, [selected, disabled, isUnselectable]);
 
@@ -1172,6 +1169,10 @@ const Card: React.FC<CardProps> = ({
 
   return (
     <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
+    <Animated.View
+      {...(pointerTilt.pointerHandlers as Record<string, unknown>)}
+      style={[styles.pressRoot, pointerTilt.enabled ? pointerTilt.tiltStyle : undefined]}
+    >
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
       accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} sets before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
@@ -1194,6 +1195,11 @@ const Card: React.FC<CardProps> = ({
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       {...webHoverProps(handleHoverIn, handleHoverOut)}
     >
+      {/* Crisp 1px papercraft top-edge catchlight on ivory & mist cardstock faces */}
+      {faceVisible && card.background !== 'charcoal' && (
+        <CardstockRim tone="light" borderRadius={RADIUS.module - 3} testID="card-paper-rim" />
+      )}
+
       {/* Blueprint Mist (#E2ECF7) built-in perimeter dot pattern */}
       {card.background === 'beige' && faceVisible && <MistPerimeterPattern />}
 
@@ -1381,6 +1387,7 @@ const Card: React.FC<CardProps> = ({
         </>
       )}
     </Pressable>
+    </Animated.View>
     </Animated.View>
   );
 };

@@ -9,8 +9,8 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { COLORS, RADIUS } from '@/utils/colors';
-import { WEB_POINTER } from '@/utils/webStyle';
+import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
+import { WEB_POINTER, WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import { MONO_FONT } from '@/utils/fonts';
 import { DISCORD_URL } from '@/utils/storeUrls';
 import { triggerHaptic } from '@/utils/haptics';
@@ -18,6 +18,7 @@ import { playSound } from '@/utils/sounds';
 import { band } from '@/audio';
 import { useKeyboardActive } from '@/utils/keybindings';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   ACCESSIBLE,
@@ -32,6 +33,7 @@ import {
   reducedMs,
 } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
+import { CardstockRim, CardstockSurface } from './CardstockSurface';
 import Icon, { IconName } from './Icon';
 import { FighterAvatar } from './fighters';
 import type { FighterReactionEvent } from '@/utils/fighterAnimations';
@@ -98,6 +100,7 @@ function ModeCard({
 }) {
   const reducedMotion = useReducedMotion();
   const pressedSV = useSharedValue(0);
+  const pointerTilt = usePointerTilt({ maxDeg: 3, liftPx: 2, disabled });
 
   useEffect(() => () => cancelAnimation(pressedSV), [pressedSV]);
 
@@ -170,51 +173,62 @@ function ModeCard({
   const v = variantStyles[variant];
 
   return (
-    <AnimatedPressable
-      onPress={handlePress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      accessibilityLabel={accessibilityLabel ?? title}
-      testID={`menu-${variant}`}
-      style={[
-        styles.menuButton,
-        v.button,
-        !disabled && WEB_POINTER,
-        pressStyle,
-      ]}
+    <Animated.View
+      {...(pointerTilt.pointerHandlers as Record<string, unknown>)}
+      style={pointerTilt.enabled ? pointerTilt.tiltStyle : undefined}
     >
-      <View
+      <AnimatedPressable
+        onPress={handlePress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityState={{ disabled }}
+        accessibilityLabel={accessibilityLabel ?? title}
+        testID={`menu-${variant}`}
         style={[
-          styles.buttonIconContainer,
-          { backgroundColor: v.iconBg },
-          variant === 'prism' && styles.prismIconContainer,
-          variant === 'spire' && styles.spireIconContainer,
+          styles.menuButton,
+          v.button,
+          !disabled && WEB_POINTER,
+          pressStyle,
         ]}
       >
-        <Icon name={icon} size={22} color={v.iconColor} noShadow />
-      </View>
-      <View style={styles.buttonTextContainer}>
-        <View style={styles.buttonTitleRow}>
-          <Text style={[styles.menuButtonText, { color: v.textColor }]}>{title}</Text>
-          {badge && (
-            <View style={[styles.menuBadge, { backgroundColor: v.badgeBg }]}>
-              <Text style={[styles.menuBadgeText, { color: v.badgeColor }]}>{badge}</Text>
-            </View>
-          )}
-        </View>
-        <Text
+        <CardstockRim
+          tone={variant === 'freeplay' ? 'light' : 'dark'}
+          borderRadius={RADIUS.module}
+          testID={`menu-${variant}-rim`}
+        />
+        <View
           style={[
-            styles.menuButtonSubtext,
-            { color: v.textColor, opacity: variant === 'spire' || variant === 'prism' ? 0.92 : 0.78 },
+            styles.buttonIconContainer,
+            { backgroundColor: v.iconBg },
+            variant === 'prism' && styles.prismIconContainer,
+            variant === 'spire' && styles.spireIconContainer,
           ]}
         >
-          {subtitle}
-        </Text>
-      </View>
-    </AnimatedPressable>
+          <Icon name={icon} size={22} color={v.iconColor} noShadow />
+        </View>
+        <View style={styles.buttonTextContainer}>
+          <View style={styles.buttonTitleRow}>
+            <Text style={[styles.menuButtonText, { color: v.textColor }]}>{title}</Text>
+            {badge && (
+              <View style={[styles.menuBadge, { backgroundColor: v.badgeBg }]}>
+                <Text style={[styles.menuBadgeText, { color: v.badgeColor }]}>{badge}</Text>
+              </View>
+            )}
+          </View>
+          <Text
+            style={[
+              styles.menuButtonSubtext,
+              WEB_TEXT_PRETTY,
+              { color: v.textColor, opacity: variant === 'spire' || variant === 'prism' ? 0.92 : 0.78 },
+            ]}
+          >
+            {subtitle}
+          </Text>
+        </View>
+      </AnimatedPressable>
+    </Animated.View>
   );
 }
 
@@ -748,8 +762,8 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* Title & Unified 1-Sentence Pitch (Title "NSHAPES" preserved untouched) */}
         <Animated.View style={[styles.titleSection, titleStyle]}>
-          <Text style={styles.title}>NSHAPES</Text>
-          <Text style={styles.pitch} testID="menu-pitch">
+          <Text style={[styles.title, WEB_TEXT_BALANCE]}>NSHAPES</Text>
+          <Text style={[styles.pitch, WEB_TEXT_PRETTY]} testID="menu-pitch">
             {UNIFIED_ELEVATOR_PITCH}
           </Text>
         </Animated.View>
@@ -782,7 +796,15 @@ const MainMenu: React.FC<MainMenuProps> = ({
               </Pressable>
             )}
 
-            <View style={styles.heroCard}>
+            <CardstockSurface
+              tone="light"
+              borderRadius={RADIUS.sheet}
+              tilt
+              maxDeg={3}
+              liftPx={2}
+              style={styles.heroCard}
+              testID="menu-hero-surface"
+            >
             {/* Live Storybook Matchup Stage: Mascot (non-nested interactive swap/pop!) vs Living Frontier Foe */}
             <View style={styles.heroStage} testID="menu-hero-stage">
               <Pressable
@@ -882,7 +904,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
               ]}
             >
               <View style={styles.heroTitleRow}>
-                <Text style={styles.heroTitle}>{adventure.title}</Text>
+                <Text style={[styles.heroTitle, WEB_TEXT_BALANCE]}>{adventure.title}</Text>
                 {adventure.isFresh ? (
                   <View style={styles.heroBadge}>
                     <Text style={styles.heroBadgeText}>ADVENTURE</Text>
@@ -899,9 +921,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   </View>
                 )}
               </View>
-              <Text style={styles.heroSubtitle}>{adventure.subtitle}</Text>
+              <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]}>{adventure.subtitle}</Text>
             </Pressable>
-            </View>
+            </CardstockSurface>
           </Animated.View>
 
           {/* Secondary Mode Shelf (Starfall Summit Roguelike immediately open from Day 1) */}
@@ -1189,7 +1211,7 @@ const styles = StyleSheet.create({
   heroCard: {
     minHeight: 144,
     backgroundColor: COLORS.actionYellow,
-    borderRadius: 18,
+    borderRadius: RADIUS.sheet,
     borderWidth: 3,
     borderBottomWidth: 7,
     borderColor: COLORS.slateCharcoal,
@@ -1201,8 +1223,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#FFFDF7',
-    // Concentric radius: outer 18 - padding 12 ≈ 6..10
-    borderRadius: 10,
+    borderRadius: concentricRadius(RADIUS.sheet, 12),
     borderWidth: 2,
     borderColor: COLORS.slateCharcoal,
     paddingHorizontal: 12,
@@ -1337,6 +1358,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.slateCharcoal,
     padding: 10,
     gap: 11,
+    overflow: 'hidden',
   },
   menuButtonPressed: {
     transform: [{ scale: SCALE.press }, { translateY: 1.5 }],
@@ -1362,7 +1384,7 @@ const styles = StyleSheet.create({
   buttonIconContainer: {
     width: 42,
     height: 42,
-    borderRadius: 8,
+    borderRadius: concentricRadius(RADIUS.module, 10),
     backgroundColor: COLORS.paperBeige,
     justifyContent: 'center',
     alignItems: 'center',

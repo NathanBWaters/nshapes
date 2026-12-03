@@ -64,6 +64,18 @@ export const RADIUS = {
   container: 24,  // Top-level screen containers
 };
 
+/**
+ * Computes a nested border radius that stays visually concentric inside its parent.
+ */
+export const concentricRadius = (outerRadius: number, padding: number, minRadius = 4): number =>
+  Math.max(minRadius, Math.round(outerRadius - padding));
+
+/** Subtle 1px warm papercraft top-edge catchlight tokens for light & dark surfaces. */
+export const PAPER_RIM = {
+  light: 'rgba(255, 253, 245, 0.78)',
+  dark: 'rgba(255, 253, 245, 0.16)',
+} as const;
+
 export {
   CARD_PALETTES,
   COLORBLIND_COLOR_CODES,
