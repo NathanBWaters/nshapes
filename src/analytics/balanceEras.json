@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E32",
-  "currentAppVersion": "0.1.232",
+  "currentEraId": "E33",
+  "currentAppVersion": "0.1.237",
   "eras": [
     {
       "id": "E0",
@@ -677,13 +677,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E33",
+      "minVersion": "0.1.237",
+      "date": "2026-12-03",
+      "commit": "20858657",
+      "summary": "Run Cinder Drake live Ember timers in real time on untimed/tutorial/practice levels and clarify Ember/Ash countdown badges",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "d22eea0fbe1d366e",
-      "src/adventure/engine/run.ts": "17689aa1127bfdff",
-      "src/adventure/engine/fight.ts": "9aebac87757ba06c",
+      "src/adventure/engine/run.ts": "840422c0dc01e2af",
+      "src/adventure/engine/fight.ts": "133d023b063b79b8",
       "src/adventure/engine/gear.ts": "87d0582593fa963f",
       "src/adventure/engine/evolutions.ts": "2db87b88c81bc992",
       "src/adventure/engine/growth.ts": "f9ac6319d9283a07",

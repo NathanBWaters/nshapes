@@ -2865,6 +2865,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (!allow || d.status !== 'playing') return state;
       if (!d.features.has('gear')) d.features = new Set([...d.features, 'gear']);
       if (action.fighter && action.fighter !== d.fighter) {
+        onWaveStartPassives(d);
         d.fighter = action.fighter;
         d.passives = [...fighterPassives(action.fighter)];
         initPassives(d);

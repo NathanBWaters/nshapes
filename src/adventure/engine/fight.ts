@@ -2400,11 +2400,12 @@ export const kindleEmberSlots = (
   if (chosen.length === 0) return 0;
   const whiteHotMs = Math.max(1000, tuning(d, 'ember.whiteHotMs') || 2500);
   const fullMs = emberDurationFor(d);
-  const timed = d.timeLeft !== null;
+  // Always run live real-time Ember timers (`elapsedMs` ticks on timed, tutorial & practice stages alike,
+  // matching Long Fuse, Thorn Bush, Cursed Idol, Snap Viper, Storm Jellyfish & March Hare).
   updateCards(d, chosen, c => ({
     ...c,
-    emberUntil: timed ? d.elapsedMs + (opts?.whiteHot ? whiteHotMs : fullMs) : undefined,
-    emberSetsLeft: timed ? undefined : (opts?.whiteHot ? 1 : 2),
+    emberUntil: d.elapsedMs + (opts?.whiteHot ? whiteHotMs : fullMs),
+    emberSetsLeft: undefined,
   }));
   d.roundStats.weaponEffectsTriggered.add('fire');
   emit(d, 'ember_kindle', chosen.length, opts?.whiteHot ? 'White-Hot!' : undefined, { slots: chosen });

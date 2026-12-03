@@ -437,7 +437,7 @@ const EmberTimerBadge: React.FC<{
       : emberSetsLeft !== undefined
         ? whiteHot
           ? 'HOT!'
-          : `${emberSetsLeft}S`
+          : `${emberSetsLeft} set`
         : 'HOT';
 
   return (
@@ -467,6 +467,20 @@ const EmberTimerBadge: React.FC<{
     </View>
   );
 });
+
+/** Ash Dud countdown label: displays live seconds until auto-clear (never ambiguous `1S`). */
+const AshDudTimerLabel: React.FC<{ ashUntil?: number; elapsedMsOverride?: number }> = memo(
+  function AshDudTimerLabel({ ashUntil, elapsedMsOverride }) {
+    const ctxClock = useContext(CardBoardClockContext);
+    const nowMs = elapsedMsOverride !== undefined ? elapsedMsOverride : ctxClock;
+    const secs = computeCountdownSec(ashUntil, nowMs);
+    return (
+      <Text style={styles.ashDudLabel}>
+        {secs !== null ? `ASH · ${secs}s` : 'ASH'}
+      </Text>
+    );
+  }
+);
 
 /** Mimic Octopus: countdown micro-badge on cards about to flip veiled (or X-Ray peeked). */
 const ShellFlashBadge: React.FC<{ targetMs: number; elapsedMsOverride?: number; xray?: boolean }> = memo(
@@ -1130,9 +1144,7 @@ const Card: React.FC<CardProps> = ({
           </Svg>
           <View style={styles.ashDudBadge}>
             <Icon name="lorc/stone-block" size={14} color="#E7E5E4" noShadow />
-            <Text style={styles.ashDudLabel}>
-              {card.ashSetsLeft !== undefined ? `ASH · ${card.ashSetsLeft}S` : 'ASH'}
-            </Text>
+            <AshDudTimerLabel ashUntil={card.ashUntil} elapsedMsOverride={elapsedMs} />
           </View>
         </View>
       );

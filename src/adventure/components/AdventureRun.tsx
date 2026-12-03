@@ -1270,12 +1270,13 @@ const AdventureRun: React.FC<Props> = ({
           c.cursedUntil !== undefined ||
           c.fogFlipAt !== undefined ||
           c.emberUntil !== undefined ||
+          c.ashUntil !== undefined ||
           c.veiledFlashUntilMs !== undefined ||
           (!!c.hot && run.gear.potatoAtMs > 0)
       ),
     [run.board, run.gear.potatoAtMs]
   );
-  const gambleClockMs = hasTimedGambleCard ? Math.floor(run.elapsedMs / 1000) * 1000 : null;
+  const gambleClockMs = hasTimedGambleCard ? Math.floor(run.elapsedMs / 500) * 500 : null;
   const hasBackgroundAttribute = run.attributes.includes('background');
   const emberWhiteHotMs = run.passives.includes('crucible_blaze')
     ? Math.max(1000, passiveTuningOf(run, 'ember.whiteHotMs') || 2500)

@@ -377,34 +377,41 @@ describe('2. Cinder Drake (crucible_blaze)', () => {
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
   });
 
-  it('supports untimed emberSetsLeft parity (2 → 1 White-Hot → Ash Dud on ignored Sets)', () => {
+  it('runs real-time Ember timers and expires into Ash Duds on untimed tutorial & practice levels too', () => {
+    const durMs = T['ember.durationMs'];
+    const whMs = T['ember.whiteHotMs'];
     let s: RunState = clearEvents({ ...startDrake(false), board: makeStructuredBoard() });
     expect(s.timeLeft).toBeNull();
 
-    // Set 1 kindles a fresh untimed Ember with emberSetsLeft === 2
+    // Set 1 on an untimed/tutorial/practice level kindles a real-time Ember (emberUntil), NOT emberSetsLeft
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    const kindled = s.board.find(c => c.emberSetsLeft !== undefined)!;
-    expect(kindled).toBeDefined();
-    expect(kindled.emberUntil).toBeUndefined();
-    expect(kindled.emberSetsLeft).toBe(2);
+    const kindledIdx = s.board.findIndex(c => c.emberUntil !== undefined);
+    expect(kindledIdx).toBeGreaterThanOrEqual(0);
+    expect(s.board[kindledIdx].emberSetsLeft).toBeUndefined();
+    expect(s.board[kindledIdx].emberUntil).toBe(s.elapsedMs + durMs);
 
-    // Place a known untimed Ember at slot 11 and ignore it once → ticks 2 → 1 (White-Hot!)
-    const boardUntimed = makeStructuredBoard({ 11: { emberSetsLeft: 2 } });
-    let u: RunState = clearEvents({ ...startDrake(false), board: boardUntimed });
+    // Tick down into the White-Hot window (<= 2.5s left) on untimed level
+    s = tick(s, durMs - whMs + 200);
+    expect(isCardWhiteHotEmber(s.board[kindledIdx], s)).toBe(true);
+
+    // Tick past emberUntil → Ember actually expires into a temporary Ash Dud (with 6s auto-clear)
+    s = tick(s, whMs + 200);
+    expect(s.board[kindledIdx].emberUntil).toBeUndefined();
+    expect(s.board[kindledIdx].isDud).toBe(true);
+    expect(s.board[kindledIdx].ashUntil).toBeDefined();
+    expect(eventsOf(s, 'ember_ash').length).toBeGreaterThanOrEqual(1);
+
+    // Tick another 6.2s → Ash Dud auto-clears and recycles back into a playable card
+    s = tick(s, 6200);
+    expect(s.board[kindledIdx].isDud).toBeFalsy();
+    expect(s.board[kindledIdx].ashUntil).toBeUndefined();
+
+    // Backwards-compat: any legacy serialized emberSetsLeft still ticks down cleanly
+    const boardLegacy = makeStructuredBoard({ 11: { emberSetsLeft: 2 } });
+    let u: RunState = clearEvents({ ...startDrake(false), board: boardLegacy });
     u = matchAndReplace(u, [u.board[0], u.board[1], u.board[2]]);
     expect(u.board[11].emberSetsLeft).toBe(1);
     expect(isCardWhiteHotEmber(u.board[11], u)).toBe(true);
-
-    // Devouring an emberSetsLeft === 1 card pays White-Hot +14!
-    let dev = clearEvents(u);
-    dev = matchAndReplace(dev, [dev.board[9], dev.board[10], dev.board[11]]);
-    expect(lastSetEntry(dev)!.set?.flatItems?.some(f => f.label === 'White-Hot Ember' && f.amount === 14)).toBe(true);
-
-    // Ignoring an emberSetsLeft === 1 card scorches it into a temporary Ash Dud
-    let exp = clearEvents(u);
-    exp = matchAndReplace(exp, [exp.board[3], exp.board[4], exp.board[5]]);
-    expect(exp.board[11].isDud).toBe(true);
-    expect(exp.board[11].ashSetsLeft).toBe(1);
   });
 });
 
