@@ -6,7 +6,7 @@
  */
 import type { AdventureSave, CampaignFeatureDef, UnlockableFeature } from '../types';
 
-/** Campaign milestone required before Starfall Summit unlocks on MainMenu. */
+/** Legacy campaign milestone constant retained for compatibility (Starfall Summit is open immediately). */
 export const SUMMIT_UNLOCK_LEVEL_ID = '1-10';
 
 /** World boss clears that expand the player's Weapon Belt from 3 -> 4 -> 5 slots. */
@@ -46,17 +46,14 @@ export const getWeaponSlotMilestone = (slotNumber: 4 | 5): WeaponSlotMilestoneDe
   WEAPON_SLOT_MILESTONES[slotNumber === 4 ? 0 : 1];
 
 /**
- * Starfall Summit opens once the World 1 Boss (`SUMMIT_UNLOCK_LEVEL_ID`) is cleared,
- * or automatically for existing players who already have Summit runs / an active climb.
+ * Starfall Summit (Roguelike Mode) is immediately available from first launch —
+ * zero campaign gate required.
  */
 export const isSummitUnlocked = (
-  save: Pick<AdventureSave, 'stars'>,
-  spireMeta?: { totalRuns?: number } | null,
-  hasActiveRun?: boolean,
-): boolean =>
-  (save.stars[SUMMIT_UNLOCK_LEVEL_ID] ?? 0) >= 1 ||
-  (spireMeta?.totalRuns ?? 0) > 0 ||
-  Boolean(hasActiveRun);
+  _save?: Pick<AdventureSave, 'stars'> | null,
+  _spireMeta?: { totalRuns?: number } | null,
+  _hasActiveRun?: boolean,
+): boolean => true;
 
 export const CAMPAIGN_FEATURES: Record<UnlockableFeature, CampaignFeatureDef> = {
   coins: {

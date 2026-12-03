@@ -36,9 +36,8 @@ import { FighterAvatar } from './fighters';
 import type { FighterReactionEvent } from '@/utils/fighterAnimations';
 import { EnemyAvatar } from './enemies';
 import { CHARACTERS } from '@/utils/gameDefinitions';
-import { LabsStorage } from '@/utils/freePlayStorage';
+import { FreePlayDifficultyStorage, FreePlayRecordsStorage, LabsStorage } from '@/utils/freePlayStorage';
 import { loadAdventureSave } from '@/adventure/save';
-import { isSummitUnlocked } from '@/adventure/data/features';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import { getFrontierLevel, totalStars } from '@/adventure/progress';
 import { levelFoe } from '@/adventure/data/foes';
@@ -55,6 +54,13 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export const UNIFIED_ELEVATOR_PITCH =
   'A card-matching game of shapes and colors!';
+
+const START_HERE_QUIPS: readonly string[] = [
+  'Psst—new here? My friends are literally in cages!',
+  'Warm up here first—the scary mountain can wait!',
+  'Zero homework, 100% shiny combos. Trust tiny paws!',
+  'First time? Learn the ropes before the big climb!',
+];
 
 const DOJO_WEB_PATH = '/dojo/index.html';
 const DOJO_PUBLIC_URL = 'https://nathanbwaters.github.io/nshapes/dojo/index.html';
@@ -81,7 +87,7 @@ function ModeCard({
   accessibilityLabel,
 }: {
   onPress?: () => void;
-  variant: 'spire' | 'spire_locked' | 'prism' | 'freeplay';
+  variant: 'spire' | 'prism' | 'freeplay';
   icon: IconName;
   title: string;
   subtitle: string;
@@ -142,14 +148,6 @@ function ModeCard({
       badgeBg: COLORS.deepOnyx,
       badgeColor: COLORS.actionYellow,
     },
-    spire_locked: {
-      button: styles.spireLockedButton,
-      iconBg: '#E6E0D6',
-      iconColor: '#6B655D',
-      textColor: COLORS.slateCharcoal,
-      badgeBg: '#DDD6CA',
-      badgeColor: COLORS.slateCharcoal,
-    },
     prism: {
       button: styles.prismButton,
       iconBg: '#1E4C46',
@@ -169,7 +167,6 @@ function ModeCard({
   };
 
   const v = variantStyles[variant];
-  const testIdVariant = variant === 'spire_locked' ? 'spire' : variant;
 
   return (
     <AnimatedPressable
@@ -180,7 +177,7 @@ function ModeCard({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       accessibilityLabel={accessibilityLabel ?? title}
-      testID={`menu-${testIdVariant}`}
+      testID={`menu-${variant}`}
       style={[
         styles.menuButton,
         v.button,
@@ -194,7 +191,6 @@ function ModeCard({
           { backgroundColor: v.iconBg },
           variant === 'prism' && styles.prismIconContainer,
           variant === 'spire' && styles.spireIconContainer,
-          variant === 'spire_locked' && styles.lockedIconContainer,
         ]}
       >
         <Icon name={icon} size={22} color={v.iconColor} noShadow />
@@ -255,7 +251,6 @@ const MainMenu: React.FC<MainMenuProps> = ({
     reducedMotion ? null : { type: 'entrance', id: 1 }
   );
   const reactionSeq = useRef(1);
-  const [otherModesExpanded, setOtherModesExpanded] = useState(false);
   const keyboardActive = useKeyboardActive();
 
   // Choreographed mount entrance: title → hero card (primary hero) → mascot pop → subordinate shelf
@@ -478,23 +473,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
       const active = loadSpireRun();
       const hasActiveRun = Boolean(active && active.phase !== 'defeat' && active.phase !== 'victory');
       const meta = loadSpireMeta();
-      const unlocked = isSummitUnlocked(
-        adventureSave ?? { stars: {} },
-        meta,
-        hasActiveRun
-      );
-      if (!unlocked) {
-        return {
-          unlocked: false,
-          title: 'Starfall Summit',
-          subtitle: 'Unlocks after World 1 Boss',
-          badge: 'LOCKED',
-        };
-      }
       if (hasActiveRun && active) {
         const actLabel = active.endless ? `Endless A${active.act}` : `Act ${active.act}`;
         return {
-          unlocked: true,
+          hasPlayed: true,
           title: 'Starfall Summit',
           subtitle: `Resume ${actLabel} · Floor ${active.floor} · ${active.hearts}/${active.maxHearts} HP`,
           badge: 'LIVE RUN',
@@ -502,27 +484,63 @@ const MainMenu: React.FC<MainMenuProps> = ({
       }
       if (meta.totalRuns > 0) {
         return {
-          unlocked: true,
+          hasPlayed: true,
           title: 'Starfall Summit',
           subtitle: `Roguelike Climb · Best Fl ${meta.bestFloor} · ${meta.victories} Win${meta.victories === 1 ? '' : 's'}`,
           badge: meta.highestAscensionUnlocked > 0 ? `A${meta.highestAscensionUnlocked}` : 'ROGUELIKE',
         };
       }
       return {
-        unlocked: true,
+        hasPlayed: false,
         title: 'Starfall Summit',
         subtitle: 'Climb where the star fell · 3-Act Roguelike & Endless',
         badge: 'ROGUELIKE',
       };
     } catch {
       return {
-        unlocked: false,
+        hasPlayed: false,
         title: 'Starfall Summit',
-        subtitle: 'Unlocks after World 1 Boss',
-        badge: 'LOCKED',
+        subtitle: 'Climb where the star fell · 3-Act Roguelike & Endless',
+        badge: 'ROGUELIKE',
       };
     }
+  }, []);
+
+  const hasPlayedFreePlay = useMemo(() => {
+    try {
+      if (FreePlayDifficultyStorage.get() !== null) return true;
+      const rec = FreePlayRecordsStorage.load();
+      return rec.zen.totalSets > 0 || Object.keys(rec.dailyHistory).length > 0;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const hasPlayedPrism = useMemo(() => {
+    try {
+      const active = loadPrismRun();
+      if (active && active.phase !== 'defeat' && active.phase !== 'victory') return true;
+      return loadPrismMeta().totalRuns > 0;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const hasPlayedAdventure = useMemo(() => {
+    if (!adventureSave) return false;
+    try {
+      return (
+        totalStars(adventureSave) > 0 ||
+        Object.keys(adventureSave.plays).length > 0 ||
+        (adventureSave.seenMechanics?.length ?? 0) > 0
+      );
+    } catch {
+      return false;
+    }
   }, [adventureSave]);
+
+  const isBrandNewPlayer =
+    !hasPlayedAdventure && !spire.hasPlayed && !hasPlayedFreePlay && !hasPlayedPrism;
 
   const prismVisible = Boolean(onSelectPrism && LabsStorage.isEnabled(showPrismLabs));
 
@@ -560,8 +578,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const mascotEquippedCount = countEquippedCosmetics(getLoadout(mascotCharacter.name));
   const outgoingMascotCharacter =
     outgoingMascotIndex !== null ? CHARACTERS[outgoingMascotIndex % CHARACTERS.length] : null;
-  const useCompactFreshShelf = adventure.isFresh && !spire.unlocked && !prismVisible;
-  const showFullSecondaryCards = !useCompactFreshShelf || otherModesExpanded;
+  const startHereQuip = START_HERE_QUIPS[mascotIndex % START_HERE_QUIPS.length];
 
   const titleStyle = useAnimatedStyle(() => ({
     opacity: titleO.value,
@@ -738,7 +755,33 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* Dominant 2x Hero Play / Continue Storybook Card */}
         <View style={styles.menuSection}>
-          <Animated.View style={[styles.heroCard, heroCardStyle]}>
+          <Animated.View style={[styles.heroStack, heroCardStyle]}>
+            {isBrandNewPlayer && (
+              <Pressable
+                testID="menu-start-here"
+                onPress={handleAdventurePress}
+                onPressIn={handleHeroPressIn}
+                onPressOut={handleHeroPressOut}
+                accessibilityRole="button"
+                accessibilityLabel={`Start here: ${startHereQuip}`}
+                style={[
+                  styles.startHereWrap,
+                  !reducedMotion && styles.startHereTilted,
+                  Platform.OS === 'web' && { cursor: 'pointer' as any },
+                ]}
+              >
+                <View style={styles.startHereBubble}>
+                  <View style={styles.startHerePill}>
+                    <Icon name="delapouite/sparkles" size={12} color={COLORS.deepOnyx} noShadow />
+                    <Text style={styles.startHerePillText}>START HERE!</Text>
+                  </View>
+                  <Text style={styles.startHereQuip}>{startHereQuip}</Text>
+                </View>
+                <View pointerEvents="none" style={styles.startHereTail} />
+              </Pressable>
+            )}
+
+            <View style={styles.heroCard}>
             {/* Live Storybook Matchup Stage: Mascot (non-nested interactive swap/pop!) vs Living Frontier Foe */}
             <View style={styles.heroStage} testID="menu-hero-stage">
               <Pressable
@@ -841,7 +884,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 <Text style={styles.heroTitle}>{adventure.title}</Text>
                 {adventure.isFresh ? (
                   <View style={styles.heroBadge}>
-                    <Text style={styles.heroBadgeText}>START HERE</Text>
+                    <Text style={styles.heroBadgeText}>ADVENTURE</Text>
                   </View>
                 ) : (
                   <View style={styles.heroStarPill} testID="menu-star-count">
@@ -857,119 +900,44 @@ const MainMenu: React.FC<MainMenuProps> = ({
               </View>
               <Text style={styles.heroSubtitle}>{adventure.subtitle}</Text>
             </Pressable>
+            </View>
           </Animated.View>
 
-          {/* Secondary Mode Shelf */}
+          {/* Secondary Mode Shelf (Starfall Summit Roguelike immediately open from Day 1) */}
           <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
-            {useCompactFreshShelf && (
-              <View style={styles.otherModesHeader}>
-                <Text style={styles.otherModesTitle}>OTHER MODES</Text>
-                <Pressable
-                  testID="menu-other-modes-toggle"
-                  onPress={() => {
-                    triggerHaptic('light');
-                    playSound('click');
-                    setOtherModesExpanded(prev => !prev);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: otherModesExpanded }}
-                  style={({ pressed }) => [
-                    styles.otherModesToggle,
-                    pressed && styles.menuButtonPressed,
-                    Platform.OS === 'web' && { cursor: 'pointer' as any },
-                  ]}
-                >
-                  <Text style={styles.otherModesToggleText}>
-                    {otherModesExpanded ? 'Compact' : 'Details'}
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-
-            {!showFullSecondaryCards ? (
-              /* Compact 1-row collapsed shelf for 0-star fresh saves */
-              <View style={styles.compactModesRow} testID="menu-other-modes-compact">
-                <Pressable
-                  testID="menu-freeplay"
-                  onPress={() => {
-                    triggerHaptic('light');
-                    playSound('click');
-                    onSelectFreeplay();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Free Play"
-                  style={({ pressed }) => [
-                    styles.compactModeChip,
-                    styles.freeplayButton,
-                    pressed && styles.menuButtonPressed,
-                    Platform.OS === 'web' && { cursor: 'pointer' as any },
-                  ]}
-                >
-                  <Icon name="lorc/archery-target" size={18} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.compactChipCol}>
-                    <Text style={styles.compactChipTitle}>Free Play</Text>
-                    <Text style={styles.compactChipSub}>Relaxed practice</Text>
-                  </View>
-                </Pressable>
-
-                {onSelectSpire && (
-                  <Pressable
-                    testID="menu-spire"
-                    disabled
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: true }}
-                    accessibilityLabel={`Starfall Summit locked: ${spire.subtitle}`}
-                    style={[styles.compactModeChip, styles.spireLockedButton]}
-                  >
-                    <Icon name="lorc/padlock" size={16} color="#6B655D" noShadow />
-                    <View style={styles.compactChipCol}>
-                      <Text style={styles.compactChipTitle}>{spire.title}</Text>
-                      <Text style={styles.compactChipSub}>Beat World 1 Boss</Text>
-                    </View>
-                  </Pressable>
-                )}
-              </View>
-            ) : (
-              /* Expanded / Returning Secondary Mode Shelf (restrained 3-tone tabletop palette) */
-              <View style={styles.expandedModesStack}>
-                {onSelectSpire && (
-                  <ModeCard
-                    onPress={spire.unlocked ? onSelectSpire : undefined}
-                    disabled={!spire.unlocked}
-                    variant={spire.unlocked ? 'spire' : 'spire_locked'}
-                    icon={spire.unlocked ? 'lorc/mountaintop' : 'lorc/padlock'}
-                    title={spire.title}
-                    subtitle={spire.subtitle}
-                    badge={spire.badge}
-                    accessibilityLabel={
-                      spire.unlocked
-                        ? `Starfall Summit: ${spire.subtitle}`
-                        : `Starfall Summit locked: ${spire.subtitle}`
-                    }
-                  />
-                )}
-
-                {prismVisible && prism && onSelectPrism && (
-                  <ModeCard
-                    onPress={onSelectPrism}
-                    variant="prism"
-                    icon="lorc/crystal-shine"
-                    title={prism.title}
-                    subtitle={prism.subtitle}
-                    badge={prism.badge}
-                    accessibilityLabel={`Prism Deck: ${prism.subtitle}`}
-                  />
-                )}
-
+            <View style={styles.expandedModesStack}>
+              {onSelectSpire && (
                 <ModeCard
-                  onPress={onSelectFreeplay}
-                  variant="freeplay"
-                  icon="lorc/archery-target"
-                  title="Free Play"
-                  subtitle="Relaxed practice · No clock, no hearts · Menu anytime"
+                  onPress={onSelectSpire}
+                  variant="spire"
+                  icon="lorc/mountaintop"
+                  title={spire.title}
+                  subtitle={spire.subtitle}
+                  badge={spire.badge}
+                  accessibilityLabel={`Starfall Summit: ${spire.subtitle}`}
                 />
-              </View>
-            )}
+              )}
+
+              {prismVisible && prism && onSelectPrism && (
+                <ModeCard
+                  onPress={onSelectPrism}
+                  variant="prism"
+                  icon="lorc/crystal-shine"
+                  title={prism.title}
+                  subtitle={prism.subtitle}
+                  badge={prism.badge}
+                  accessibilityLabel={`Prism Deck: ${prism.subtitle}`}
+                />
+              )}
+
+              <ModeCard
+                onPress={onSelectFreeplay}
+                variant="freeplay"
+                icon="lorc/archery-target"
+                title="Free Play"
+                subtitle="Relaxed practice · No clock, no hearts · Menu anytime"
+              />
+            </View>
           </Animated.View>
         </View>
 
@@ -1153,6 +1121,70 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     alignSelf: 'center',
   },
+  heroStack: {
+    width: '100%',
+  },
+  startHereWrap: {
+    position: 'relative',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    marginHorizontal: 4,
+    marginBottom: -5,
+    zIndex: 3,
+  },
+  startHereTilted: {
+    transform: [{ rotate: '-1deg' }],
+  },
+  startHereBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    maxWidth: '100%',
+    backgroundColor: '#FFFDF7',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: COLORS.slateCharcoal,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  startHerePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FF785A',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: COLORS.slateCharcoal,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  startHerePillText: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: COLORS.deepOnyx,
+  },
+  startHereQuip: {
+    flexShrink: 1,
+    fontSize: 12,
+    lineHeight: 15.5,
+    fontWeight: '800',
+    color: COLORS.deepOnyx,
+  },
+  startHereTail: {
+    position: 'absolute',
+    left: 44,
+    bottom: -5,
+    width: 11,
+    height: 11,
+    backgroundColor: '#FFFDF7',
+    borderRightWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: COLORS.slateCharcoal,
+    transform: [{ rotate: '45deg' }],
+  },
   heroCard: {
     minHeight: 144,
     backgroundColor: COLORS.actionYellow,
@@ -1290,68 +1322,6 @@ const styles = StyleSheet.create({
   secondaryShelf: {
     gap: 8,
   },
-  otherModesHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 2,
-  },
-  otherModesTitle: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    color: COLORS.slateCharcoal,
-    opacity: 0.72,
-  },
-  otherModesToggle: {
-    minHeight: 44,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  otherModesToggleText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: COLORS.tealSurface,
-    textDecorationLine: 'underline',
-  },
-  compactModesRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  compactModeChip: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: RADIUS.module,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  compactChipCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  compactChipTitle: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontWeight: '800',
-    color: COLORS.slateCharcoal,
-  },
-  compactChipSub: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.slateCharcoal,
-    opacity: 0.76,
-  },
   expandedModesStack: {
     gap: 8,
   },
@@ -1377,14 +1347,6 @@ const styles = StyleSheet.create({
   },
   spireIconContainer: {
     borderColor: 'rgba(255, 255, 255, 0.35)',
-  },
-  spireLockedButton: {
-    backgroundColor: '#EDE7DC',
-    borderColor: '#9E968A',
-    borderStyle: 'dashed',
-  },
-  lockedIconContainer: {
-    borderColor: '#9E968A',
   },
   prismButton: {
     backgroundColor: '#163A36',

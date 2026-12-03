@@ -159,93 +159,116 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
     });
   });
 
-  describe('[TP-01] Starfall Summit campaign milestone gate & UnlockReveal', () => {
-    it('gates Starfall Summit behind 1-10 while grandfathering existing Summit players & active climbs', () => {
+  describe('[TP-01] Starfall Summit immediate availability & brand-new Start Here callout', () => {
+    it('keeps Starfall Summit immediately unlocked from first launch with zero campaign gate', () => {
       expect(SUMMIT_UNLOCK_LEVEL_ID).toBe('1-10');
-      expect(isSummitUnlocked({ stars: {} }, { totalRuns: 0 }, false)).toBe(false);
-      expect(isSummitUnlocked({ stars: { '1-9': 3 } }, { totalRuns: 0 }, false)).toBe(false);
+      expect(isSummitUnlocked({ stars: {} }, { totalRuns: 0 }, false)).toBe(true);
+      expect(isSummitUnlocked({ stars: { '1-9': 3 } }, { totalRuns: 0 }, false)).toBe(true);
       expect(isSummitUnlocked({ stars: { '1-10': 1 } }, { totalRuns: 0 }, false)).toBe(true);
       expect(isSummitUnlocked({ stars: {} }, { totalRuns: 1 }, false)).toBe(true);
       expect(isSummitUnlocked({ stars: {} }, { totalRuns: 0 }, true)).toBe(true);
     });
 
-    it('renders Starfall Summit as a locked teaser on fresh MainMenu and unlocks on 1-10 clear or grandfathering', () => {
+    it('opens Starfall Summit immediately on fresh MainMenu and shows the cute Start Here callout only for brand-new players', () => {
+      const onSelectAdventure = jest.fn();
       const onSelectSpire = jest.fn();
       const fresh = render(
         wrap(
           <MainMenu
-            onSelectAdventure={() => {}}
+            onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
             onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
       );
-      const lockedBtn = fresh.getByTestId('menu-spire');
-      expect(lockedBtn.props.accessibilityState?.disabled).toBe(true);
-      expect(fresh.getByText(/Beat World 1 Boss|Unlocks after World 1 Boss/)).toBeTruthy();
-      fireEvent.press(lockedBtn);
-      expect(onSelectSpire).not.toHaveBeenCalled();
+      // Roguelike mode is immediately playable on Day 1
+      const spireBtn = fresh.getByTestId('menu-spire');
+      expect(spireBtn.props.accessibilityState?.disabled).toBe(false);
+      expect(fresh.getByText('ROGUELIKE')).toBeTruthy();
+      fireEvent.press(spireBtn);
+      expect(onSelectSpire).toHaveBeenCalledTimes(1);
+
+      // Cute funny "Start here" callout appears on Adventure for brand-new players and launches Adventure on tap
+      const startHere = fresh.getByTestId('menu-start-here');
+      expect(startHere).toBeTruthy();
+      expect(fresh.getByText('START HERE!')).toBeTruthy();
+      expect(fresh.getByText(/cages/i)).toBeTruthy();
+      fireEvent.press(startHere);
+      expect(onSelectAdventure).toHaveBeenCalledTimes(1);
       fresh.unmount();
 
-      // Clearing 1-10 unlocks Starfall Summit
-      writeAdventureSave({ ...createNewSave(), stars: { '1-10': 1 } });
-      const unlocked = render(
+      // Playing Adventure hides the brand-new "Start here" callout
+      writeAdventureSave({ ...createNewSave(), stars: { '1-1': 1 }, plays: { '1-1': 1 } });
+      const playedAdv = render(
         wrap(
           <MainMenu
-            onSelectAdventure={() => {}}
+            onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
             onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
       );
-      expect(unlocked.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
-      fireEvent.press(unlocked.getByTestId('menu-spire'));
-      expect(onSelectSpire).toHaveBeenCalledTimes(1);
-      unlocked.unmount();
+      expect(playedAdv.queryByTestId('menu-start-here')).toBeNull();
+      expect(playedAdv.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
+      playedAdv.unmount();
 
-      // Existing Summit players are grandfathered even on a 0-star Adventure save
+      // Playing Starfall Summit (even with 0 Adventure stars) hides the brand-new "Start here" callout
       writeAdventureSave(createNewSave());
-      writeSpireMeta({ ...createInitialSpireMeta(), totalRuns: 2 });
-      const grandfathered = render(
+      writeSpireMeta({ ...createInitialSpireMeta(), totalRuns: 1 });
+      const playedSummit = render(
         wrap(
           <MainMenu
-            onSelectAdventure={() => {}}
+            onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
             onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
       );
-      expect(grandfathered.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
-      grandfathered.unmount();
+      expect(playedSummit.queryByTestId('menu-start-here')).toBeNull();
+      expect(playedSummit.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
+      playedSummit.unmount();
 
-      // Active saved climb is also grandfathered
+      // Active saved Summit climb also hides the brand-new callout & keeps Summit open
       resetSpireStorage();
       writeSpireRun(createSpireRun('Orange Tabby', 0, 101));
       const activeRunMenu = render(
         wrap(
           <MainMenu
-            onSelectAdventure={() => {}}
+            onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
             onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
       );
+      expect(activeRunMenu.queryByTestId('menu-start-here')).toBeNull();
       expect(activeRunMenu.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
+      activeRunMenu.unmount();
+
+      // Playing Free Play also hides the brand-new "Start here" callout
+      resetSpireStorage();
+      FreePlayDifficultyStorage.set('easy');
+      const playedFreePlay = render(
+        wrap(
+          <MainMenu
+            onSelectAdventure={onSelectAdventure}
+            onSelectSpire={onSelectSpire}
+            onSelectFreeplay={() => {}}
+            onSelectOptions={() => {}}
+          />
+        )
+      );
+      expect(playedFreePlay.queryByTestId('menu-start-here')).toBeNull();
     });
 
-    it('emits a celebratory Starfall Summit UnlockReveal on first 1-10 clear', () => {
+    it('does not emit a redundant summit unlock on 1-10 clear (while UnlockReveal still handles summit reveals safely)', () => {
       jest.useFakeTimers();
       const boss = getLevel('1-10');
       const res = applyLevelResult(createNewSave(), boss, 1, 0);
-      expect(res.unlocks.some(u => u.kind === 'summit')).toBe(true);
-
-      // Replaying 1-10 does not re-emit the Summit unlock
-      const replay = applyLevelResult(res.save, boss, 2, 0);
-      expect(replay.unlocks.some(u => u.kind === 'summit')).toBe(false);
+      expect(res.unlocks.some(u => u.kind === 'summit')).toBe(false);
 
       const onOpenSummit = jest.fn();
       const onDone = jest.fn();

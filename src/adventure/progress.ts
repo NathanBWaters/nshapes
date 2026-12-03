@@ -930,14 +930,7 @@ export const applyLevelResult = (
     unlocks.push({ kind: 'weapon_slot', slotNumber: 5, levelId: SLOT_5_UNLOCK_LEVEL, star: 1 });
   }
 
-  // Starfall Summit opens on the first clear of the milestone boss (default 1-10)
-  if (
-    level.id === SUMMIT_UNLOCK_LEVEL_ID &&
-    (before.stars[SUMMIT_UNLOCK_LEVEL_ID] ?? 0) < 1 &&
-    (next.stars[SUMMIT_UNLOCK_LEVEL_ID] ?? 0) >= 1
-  ) {
-    unlocks.push({ kind: 'summit', star: 1 });
-  }
+  // Starfall Summit is immediately available on MainMenu from Day 1, so clearing 1-10 no longer gates it.
 
   const completedBounties: BountyDef[] = [];
   let bountyCoins = 0;

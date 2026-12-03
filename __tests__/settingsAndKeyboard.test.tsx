@@ -606,11 +606,9 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       expect(view.getByTestId('menu-frontier-foe')).toBeTruthy();
       expect(mockBandPlayScreenMusic).toHaveBeenCalledWith('title');
 
-      // 0-star fresh save renders compact "Other Modes" shelf with expand toggle while preserving Summit lock
-      expect(view.getByTestId('menu-other-modes-compact')).toBeTruthy();
-      expect(view.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(true);
-      fireEvent.press(view.getByTestId('menu-other-modes-toggle'));
-      expect(view.queryByTestId('menu-other-modes-compact')).toBeNull();
+      // Brand-new save shows the cute "Start here" Adventure callout and immediately playable Starfall Summit + Free Play cards
+      expect(view.getByTestId('menu-start-here')).toBeTruthy();
+      expect(view.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
       expect(view.getByTestId('menu-freeplay')).toBeTruthy();
 
       // DOJO link opens cleanly

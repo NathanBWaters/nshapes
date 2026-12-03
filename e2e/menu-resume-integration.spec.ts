@@ -92,11 +92,12 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
 
     await page.setViewportSize({ width: 375, height: 667 });
 
-    // Start from Main Menu: enter Adventure Mode (fresh player → Story → Skip → 1-1 live fight)
+    // Start from Main Menu: Starfall Summit is immediately playable from Day 1, and Adventure wears a cute "Start here" callout for brand-new players
     await page.goto('/');
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 20000 });
-    // Day-1 focus: Starfall Summit starts as a locked teaser pill until 1-10 is cleared; Prism Deck & legacy Tutorial are hidden
-    await expect(page.getByTestId('menu-spire')).toContainText('Beat World 1 Boss');
+    await expect(page.getByTestId('menu-start-here')).toBeVisible();
+    await expect(page.getByTestId('menu-start-here')).toContainText('START HERE!');
+    await expect(page.getByTestId('menu-spire')).toContainText('ROGUELIKE');
     await expect(page.getByTestId('menu-prism')).toHaveCount(0);
     await expect(page.getByTestId('menu-tutorial')).toHaveCount(0);
 
@@ -105,12 +106,13 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('story-skip').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
 
-    // Pause → Retreat to Map → Return to Main Menu
+    // Pause → Retreat to Map → Return to Main Menu (once played, "Start here" callout disappears)
     await page.getByLabel('Pause').click();
     await page.getByText('Retreat to map').click();
     await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 10000 });
     await page.getByLabel('Back to menu').click();
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('menu-start-here')).toHaveCount(0);
 
     // Start a Starfall Summit run via /dev/spire (bypasses campaign gate), enter Floor 1 preview, then leave to Main Menu
     await page.goto('/dev/spire?start=true&seed=24');
