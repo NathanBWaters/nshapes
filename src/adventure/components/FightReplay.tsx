@@ -7,15 +7,27 @@
  * - Tapping any card, outcome chip, math row, or triggered effect opens an
  *   inline plain-English explanation.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Rect, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import { copyToClipboard } from '@/utils/clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { SCREEN_INSTANT, useModalMotion } from '@/components/ScreenTransition';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { Card as CardType } from '@/types';
 import type { AdventureSave, FightLogCard, FightLogEntry, PassiveId, RunState } from '../types';
@@ -227,10 +239,171 @@ const explainRef = (
 
 type ChipKind = 'damage' | 'set' | 'triggered' | 'coins' | 'hearts' | 'foeHp';
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** Subtle GPU enter transition (EASE.ui, MS.feedback) on inspector move swaps & expandable breakdown rows. */
+const ReplayReveal: React.FC<{
+  children: React.ReactNode;
+  revealKey?: string | number | null;
+  translateY?: number;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}> = ({ children, revealKey, translateY = 6, style, testID }) => {
+  const reduced = useReducedMotion();
+  const o = useSharedValue(SCREEN_INSTANT ? 1 : 0);
+  const y = useSharedValue(SCREEN_INSTANT || reduced ? 0 : translateY);
+
+  useEffect(() => {
+    if (SCREEN_INSTANT) {
+      o.value = 1;
+      y.value = 0;
+      return;
+    }
+    cancelAnimation(o);
+    cancelAnimation(y);
+    o.value = 0;
+    o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    if (reduced) {
+      y.value = 0;
+    } else {
+      y.value = translateY;
+      y.value = withTiming(0, { duration: MS.feedback, easing: EASE.ui });
+    }
+    return () => {
+      cancelAnimation(o);
+      cancelAnimation(y);
+    };
+  }, [revealKey, reduced, translateY, o, y]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: o.value,
+    transform: [{ translateY: y.value }],
+  }));
+
+  return (
+    <Animated.View testID={testID} style={[style, animStyle]}>
+      {children}
+    </Animated.View>
+  );
+};
+
+/** Emil-Kowalski tactile copy button: scroll/copy icon morphs into check icon + teal pill pop via SPRING.snappy. */
+const CopyJsonButton: React.FC<{
+  copied: boolean;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}> = ({ copied, onPress, style }) => {
+  const reduced = useReducedMotion();
+  const pressed = useSharedValue(0);
+  const morph = useSharedValue(copied ? 1 : 0);
+  const pillPop = useSharedValue(1);
+  const prevCopiedRef = useRef(copied);
+
+  useEffect(() => () => {
+    cancelAnimation(pressed);
+    cancelAnimation(morph);
+    cancelAnimation(pillPop);
+  }, [pressed, morph, pillPop]);
+
+  useEffect(() => {
+    const wasCopied = prevCopiedRef.current;
+    prevCopiedRef.current = copied;
+    cancelAnimation(morph);
+    cancelAnimation(pillPop);
+
+    if (reduced) {
+      morph.value = withTiming(copied ? 1 : 0, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+      pillPop.value = 1;
+      return;
+    }
+
+    morph.value = withSpring(copied ? 1 : 0, SPRING.snappy);
+    if (!wasCopied && copied) {
+      pillPop.value = withSequence(
+        withTiming(1.04, { duration: 60, easing: EASE.ui }),
+        withSpring(1, SPRING.snappy)
+      );
+    } else {
+      pillPop.value = 1;
+    }
+  }, [copied, reduced, morph, pillPop]);
+
+  const handlePressIn = useCallback(() => {
+    pressed.value = withTiming(1, {
+      duration: BTN_PRESS.pressInMs,
+      easing: EASE.ui,
+      ...(reduced ? STAYS : {}),
+    });
+  }, [pressed, reduced]);
+
+  const handlePressOut = useCallback(() => {
+    if (reduced) {
+      pressed.value = withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS });
+    } else {
+      pressed.value = withSpring(0, SPRING.snappy);
+    }
+  }, [pressed, reduced]);
+
+  const buttonStyle = useAnimatedStyle(() => {
+    if (reduced) {
+      return {
+        opacity: 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity),
+        transform: [{ translateY: 0 }, { scale: 1 }],
+      };
+    }
+    const scale = (1 - pressed.value * (1 - BTN_PRESS.scale)) * pillPop.value;
+    const translateY = pressed.value * BTN_PRESS.smallTranslateY;
+    return {
+      transform: [{ translateY }, { scale }],
+    };
+  });
+
+  const copyIconStyle = useAnimatedStyle(() => ({
+    opacity: 1 - morph.value,
+    transform: [{ scale: reduced ? 1 : 1 - 0.45 * morph.value }],
+  }));
+
+  const checkIconStyle = useAnimatedStyle(() => ({
+    opacity: morph.value,
+    transform: [{ scale: reduced ? 1 : 0.55 + 0.45 * morph.value }],
+  }));
+
+  return (
+    <AnimatedPressable
+      testID="replay-copy-json"
+      accessibilityRole="button"
+      accessibilityLabel={copied ? 'Copied!' : 'Copy log as JSON'}
+      accessibilityState={{ selected: copied }}
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={[st.copyBtn, copied && st.copyBtnCopied, style, buttonStyle]}
+    >
+      <View style={st.copyIconSlot} pointerEvents="none">
+        <Animated.View testID="replay-copy-icon" style={[st.copyIconLayer, copyIconStyle]}>
+          <Icon name="lorc/scroll-unfurled" size={14} color={INK} />
+        </Animated.View>
+        <Animated.View testID="replay-check-icon" style={[st.copyIconLayer, checkIconStyle]}>
+          <Icon name="lorc/checked-shield" size={14} color="#0F766E" noShadow />
+        </Animated.View>
+      </View>
+      <Text style={[st.copyBtnText, copied && st.copyBtnTextCopied]}>
+        {copied ? 'Copied!' : 'Copy log as JSON'}
+      </Text>
+    </AnimatedPressable>
+  );
+};
+
 const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvolutionsUnlocked = false, visible, onClose }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const data = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
+  const freshData = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
+  const [cachedData, setCachedData] = useState<FightReplayData | null>(freshData);
+  useEffect(() => {
+    if (freshData) setCachedData(freshData);
+  }, [freshData]);
+  const data = freshData ?? cachedData;
+  const modal = useModalMotion(visible && Boolean(data), { travelY: 36, sheet: true });
   const log = useMemo(() => data?.log ?? [], [data]);
   const heldWeapons = useMemo(
     () => (run ? run.weapons : data ? buildReplayWeapons(data.weapons, data.weaponBuilds, data.growth) : []),
@@ -265,6 +438,16 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
     }
     return synthesizeHighlightSnapshot(data, highlightIndex, heldWeapons, run?.foeIcon);
   }, [highlightIndex, data, recording, save, heldWeapons, run?.foeIcon]);
+
+  useEffect(() => {
+    if (!visible) {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+      setCopied(false);
+    }
+  }, [visible]);
 
   useEffect(() => {
     setSelected(biggest);
@@ -445,7 +628,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
     return out;
   }, [log, heldWeapons]);
 
-  if (!data || !entry) return null;
+  if (!modal.rendered || !data || !entry) return null;
   const lines = describeLines(
     entry.lines,
     heldIds,
@@ -473,18 +656,22 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
   };
 
   return (
-    <MotionModal visible={visible} interactive={visible} transparent={false} onRequestClose={onClose} testID="fight-replay">
-      <View
-        style={[
-          st.root,
-          {
-            paddingTop: insets.top + 8,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-          },
-        ]}
-      >
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} testID="fight-replay">
+      <View style={StyleSheet.absoluteFill} pointerEvents={modal.closing ? 'none' : 'auto'}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdrop, modal.backdropStyle]} />
+        <Animated.View
+          style={[
+            st.root,
+            {
+              paddingTop: insets.top + 8,
+              paddingBottom: insets.bottom,
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+            },
+            modal.panelStyle,
+          ]}
+        >
+          <Animated.View style={[{ flex: 1 }, modal.contentStyle]}>
         <View style={st.header}>
           <View style={{ flex: 1 }}>
             <Text style={st.eyebrow}>FIGHT REPLAY · {data.sandbox ? 'PRACTICE' : data.levelId}</Text>
@@ -527,9 +714,9 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
               </View>
 
               {openSeries && (
-                <View style={st.explainBox}>
+                <ReplayReveal revealKey={openSeries} style={st.explainBox}>
                   <Text style={st.explainText}><Text style={st.bold}>{SERIES[openSeries].label}: </Text>{SERIES_HELP[openSeries]}</Text>
-                </View>
+                </ReplayReveal>
               )}
 
               {log[biggest] && log[biggest].damage > 0 && (
@@ -824,6 +1011,8 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                 </TouchableOpacity>
               </View>
 
+              <ReplayReveal revealKey={sel} style={{ gap: 8 }} testID="replay-inspector-body">
+
               {/* Slow-motion visual highlight shortcut on any inspected Set / damage move */}
               {(entry.kind === 'set' || entry.damage > 0) && (
                 <TouchableOpacity
@@ -877,13 +1066,13 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                   {openCard !== null && entry.cards[openCard] && (() => {
                     const info = explainLogCard(entry.cards[openCard]);
                     return (
-                      <View style={st.explainBox} testID={`replay-card-detail-${openCard}`}>
+                      <ReplayReveal revealKey={`${sel}-card-${openCard}`} style={st.explainBox} testID={`replay-card-detail-${openCard}`}>
                         <Text style={st.explainTitle}>{info.title} · {info.points} damage</Text>
                         <Text style={st.explainText}>{info.summary}</Text>
                         {info.notes.map((n, ni) => (
                           <Text key={ni} style={st.explainBullet}>• {n}</Text>
                         ))}
-                      </View>
+                      </ReplayReveal>
                     );
                   })()}
                 </View>
@@ -953,7 +1142,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                 )}
               </View>
 
-              {openChip && <View style={st.chipDetail}>{chipHelp(openChip)}</View>}
+              {openChip && <ReplayReveal revealKey={`${sel}-chip-${openChip}`} style={st.chipDetail}>{chipHelp(openChip)}</ReplayReveal>}
 
               {/* Itemized clickable Set math receipt */}
               {entry.set && (
@@ -995,7 +1184,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                           <Text style={[st.rowValue, (r.total || r.subtotal) && st.bold]}>{r.value}</Text>
                         </TouchableOpacity>
                         {isOpen && (
-                          <View style={st.mathDetail} testID={`replay-math-detail-${i}`}>
+                          <ReplayReveal revealKey={`${sel}-math-${i}`} style={st.mathDetail} testID={`replay-math-detail-${i}`}>
                             {r.explain && <Text style={st.explainText}>{r.explain}</Text>}
                             {about && about.text ? (
                               <View style={st.about}>
@@ -1003,7 +1192,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                                 <Text style={st.aboutText}><Text style={st.bold}>{about.name} ({about.kind}): </Text>{about.text}</Text>
                               </View>
                             ) : null}
-                          </View>
+                          </ReplayReveal>
                         )}
                       </View>
                     );
@@ -1040,16 +1229,17 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                           {l.damage !== undefined && <Text style={st.rowValue}>{l.damage} damage</Text>}
                         </View>
                         {isOpen && about && (
-                          <View style={st.about} testID={`replay-line-about-${i}`}>
+                          <ReplayReveal revealKey={`${sel}-line-${i}`} style={st.about} testID={`replay-line-about-${i}`}>
                             {about.icon && <Icon name={about.icon} size={18} color={INK} />}
                             <Text style={st.aboutText}><Text style={st.bold}>{about.name} ({about.kind}): </Text>{about.text}</Text>
-                          </View>
+                          </ReplayReveal>
                         )}
                       </TouchableOpacity>
                     );
                   })
                 )}
               </View>
+              </ReplayReveal>
             </View>
 
             {/* 4. Top sources */}
@@ -1154,11 +1344,13 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Btn testID="replay-copy-json" label={copied ? 'Copied!' : 'Copy log as JSON'} variant="secondary" icon="lorc/scroll-unfurled" small onPress={copyJson} style={{ flex: 1 }} />
+              <CopyJsonButton copied={copied} onPress={copyJson} style={{ flex: 1 }} />
               <Btn label="Close" small onPress={onClose} style={{ flex: 1 }} />
             </View>
           </View>
         </ScrollView>
+          </Animated.View>
+        </Animated.View>
       </View>
       <HighlightStageModal
         visible={highlightIndex !== null}
@@ -1195,18 +1387,17 @@ const Chip: React.FC<{
   </TouchableOpacity>
 );
 
-const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: undefined });
-
 const st = StyleSheet.create({
-  summary: { fontSize: 14, lineHeight: 20, color: INK },
+  backdrop: { backgroundColor: 'rgba(18, 18, 18, 0.36)' },
+  summary: { fontSize: 14, lineHeight: 20, color: INK, fontVariant: ['tabular-nums'] },
   gearTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 2, color: INK },
   gearHint: { fontSize: 11, fontWeight: '600', letterSpacing: 0, opacity: 0.7 },
   lineBlock: { gap: 4 },
   about: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, padding: 8, marginTop: 4 },
-  aboutText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: INK },
+  aboutText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: INK, fontVariant: ['tabular-nums'] },
   root: { flex: 1, backgroundColor: COLORS.paperBeige },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8, gap: 10 },
-  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: MUTED },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: MUTED, fontVariant: ['tabular-nums'] },
   title: { fontSize: 20, fontWeight: '900', color: INK },
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: INK },
   scroll: { alignItems: 'center', paddingBottom: 24 },
@@ -1216,8 +1407,8 @@ const st = StyleSheet.create({
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   swatch: { width: 10, height: 10, borderRadius: 3 },
   tileLabel: { flex: 1, fontSize: 10, fontWeight: '800', color: INK },
-  tileValue: { fontSize: 19, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  tileSub: { fontSize: 10, color: MUTED },
+  tileValue: { fontSize: 19, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
+  tileSub: { fontSize: 10, color: MUTED, fontVariant: ['tabular-nums'] },
   evoTimelineWrap: { gap: 5 },
   evoTimelineHead: { fontSize: 10, fontWeight: '900', letterSpacing: 1.4, color: '#6D28D9' },
   evoChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -1233,7 +1424,7 @@ const st = StyleSheet.create({
     paddingVertical: 4,
     maxWidth: '100%',
   },
-  evoChipText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#5B21B6' },
+  evoChipText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#5B21B6', fontVariant: ['tabular-nums'] },
   highlightPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1247,7 +1438,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  highlightPillText: { flexShrink: 1, fontSize: 12.5, fontWeight: '900', color: INK },
+  highlightPillText: { flexShrink: 1, fontSize: 12.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   highlightPillSmall: {
     alignSelf: 'center',
     flexDirection: 'row',
@@ -1261,16 +1452,16 @@ const st = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  highlightPillSmallText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  highlightPillSmallText: { fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   panel: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 1.5, borderColor: INK, padding: 12, gap: 8 },
   panelTitle: { fontSize: 15, fontWeight: '900', color: INK },
-  panelSub: { fontSize: 11, color: MUTED },
+  panelSub: { fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
   chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   chartHint: { fontSize: 11, fontWeight: '700', color: MUTED },
   chartLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   lineDot: { width: 10, height: 3, borderRadius: 1.5 },
   inspectHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  inspectTitle: { fontSize: 17, fontWeight: '900', color: INK, textAlign: 'center' },
+  inspectTitle: { fontSize: 17, fontWeight: '900', color: INK, textAlign: 'center', fontVariant: ['tabular-nums'] },
   step: { width: 40, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
   stepText: { fontSize: 16, color: INK },
   cards: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
@@ -1286,7 +1477,7 @@ const st = StyleSheet.create({
   chip: { backgroundColor: COLORS.paperBeige, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
   chipDetail: { backgroundColor: '#FFFDF7', borderRadius: 8, borderWidth: 1, borderColor: GRID, padding: 8 },
   chipLabel: { fontSize: 9.5, fontWeight: '800', color: MUTED, letterSpacing: 0.4 },
-  chipValue: { fontSize: 14, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  chipValue: { fontSize: 14, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
   section: { gap: 4 },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 },
   sectionTitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1.5, color: MUTED },
@@ -1304,33 +1495,73 @@ const st = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
-  rowSub: { fontSize: 11, color: MUTED, marginTop: 1 },
+  rowSub: { fontSize: 11, color: MUTED, marginTop: 1, fontVariant: ['tabular-nums'] },
   subtotalRow: { borderTopWidth: 1, borderTopColor: GRID, backgroundColor: '#FBF8F3', marginTop: 2, paddingTop: 5 },
   totalRow: { borderTopWidth: 1.5, borderTopColor: INK, paddingTop: 6, marginTop: 2 },
-  rowLabel: { fontSize: 13, color: INK },
-  rowValue: { fontSize: 13, color: INK, fontVariant: ['tabular-nums'], fontFamily: mono },
+  rowLabel: { fontSize: 13, color: INK, fontVariant: ['tabular-nums'] },
+  rowValue: { fontSize: 13, color: INK, fontVariant: ['tabular-nums'], fontFamily: MONO_FONT },
   bold: { fontWeight: '900' },
   mathDetail: { paddingHorizontal: 6, paddingBottom: 6, gap: 4 },
   explainBox: { backgroundColor: '#FFFDF7', borderRadius: 8, borderWidth: 1.5, borderColor: INK, padding: 9, gap: 4 },
-  explainTitle: { fontSize: 12, fontWeight: '900', color: INK },
-  explainText: { fontSize: 12, lineHeight: 17, color: INK },
-  explainBullet: { fontSize: 11.5, lineHeight: 16, color: INK, opacity: 0.88 },
-  source: { fontSize: 11, color: MUTED },
+  explainTitle: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  explainText: { fontSize: 12, lineHeight: 17, color: INK, fontVariant: ['tabular-nums'] },
+  explainBullet: { fontSize: 11.5, lineHeight: 16, color: INK, opacity: 0.88, fontVariant: ['tabular-nums'] },
+  source: { fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
   empty: { fontSize: 12, color: MUTED, fontStyle: 'italic' },
   srcRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   srcName: { width: 120, fontSize: 12, fontWeight: '700', color: INK },
   srcTrack: { flex: 1, height: 10, justifyContent: 'center' },
   srcBar: { height: 10, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
-  srcValue: { width: 40, textAlign: 'right', fontSize: 12, color: INK, fontVariant: ['tabular-nums'] },
+  srcValue: { width: 40, textAlign: 'right', fontSize: 12, color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 6 },
-  listTime: { width: 38, fontSize: 12, color: MUTED, fontVariant: ['tabular-nums'] },
-  listTitle: { fontSize: 13, fontWeight: '800', color: INK },
-  listDmg: { width: 36, textAlign: 'right', fontSize: 13, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  listTime: { width: 44, fontSize: 12, color: MUTED, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
+  listTitle: { fontSize: 13, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
+  listDmg: { width: 38, textAlign: 'right', fontSize: 13, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
   splitTrack: { flexDirection: 'row', borderRadius: 5, overflow: 'hidden', backgroundColor: '#EAE5DD' },
   splitLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   splitItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   splitDot: { width: 8, height: 8, borderRadius: 2 },
-  splitText: { fontSize: 11, fontWeight: '700', color: MUTED },
+  splitText: { fontSize: 11, fontWeight: '700', color: MUTED, fontVariant: ['tabular-nums'] },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  copyBtnCopied: {
+    backgroundColor: '#CCFBF1',
+    borderColor: '#0F766E',
+  },
+  copyIconSlot: {
+    width: 16,
+    height: 16,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  copyIconLayer: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  copyBtnText: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '800',
+    fontSize: 12,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: INK,
+  },
+  copyBtnTextCopied: {
+    color: '#0F766E',
+  },
 });
 
 export default FightReplay;

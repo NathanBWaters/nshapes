@@ -25,7 +25,7 @@ import Card from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
 import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
-import { ACCESSIBLE, EASE, MS, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, STAGGER, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
 import type { SynergyAttrId } from '../types';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
@@ -49,10 +49,18 @@ export const unitOf = (r: Rect): number => Math.min(r.w, r.h);
 const ON_MOUNT = 1e-4;
 
 /** 0 → 1 over `ms`, starting `delay` ms after mount. Runs once with `cancelAnimation` cleanup. */
-const useProgress = (ms: number, delay = 0, easing: EasingFunction | EasingFunctionFactory = EASE.linear): SharedValue<number> => {
+const useProgress = (
+  ms: number,
+  delay = 0,
+  easing: EasingFunction | EasingFunctionFactory = EASE.linear,
+  stays = false
+): SharedValue<number> => {
   const p = useSharedValue(delay > 0 ? 0 : ON_MOUNT);
   useEffect(() => {
-    p.value = withDelay(fxMs(delay), withTiming(1, { duration: fxMs(ms), easing }));
+    const timing = stays
+      ? withTiming(1, { duration: fxMs(ms), easing, ...STAYS })
+      : withTiming(1, { duration: fxMs(ms), easing });
+    p.value = delay > 0 ? withDelay(fxMs(delay), timing, stays ? STAYS.reduceMotion : undefined) : timing;
     return () => cancelAnimation(p);
     // once, on mount: a piece never restarts
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -104,6 +112,11 @@ export const Comet: React.FC<{ from: Point; to: Point; delay?: number; ms: numbe
 
 // ─── Things that land ───────────────────────────────────────────────────────
 
+export const RING_TIMING = {
+  durationMs: MS.move,
+  reducedDurationMs: ACCESSIBLE.fadeMs * 2,
+} as const;
+
 /**
  * Hollow dark-outlined shockwave ring: keeps the center 100% open
  * so the foe's hitstop expression stays unobstructed while popping against
@@ -114,15 +127,25 @@ export const Ring: React.FC<{ at: Point; delay?: number; size: number; color: st
   delay = 0,
   size,
   color,
-  ms = 260,
+  ms = RING_TIMING.durationMs,
   width = 3,
   testID,
 }) => {
-  const p = useProgress(ms, delay, EASE.ui);
-  const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.45, 1], [1, 0.9, 0]),
-    transform: [{ scale: 0.25 + 0.75 * p.value }],
-  }));
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? RING_TIMING.reducedDurationMs : ms, delay, EASE.ui, reduced);
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return {
+        opacity: t <= 0 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.78, 0.78, 0]),
+        transform: [{ scale: 0.92 }],
+      };
+    }
+    return {
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.45, 1], [1, 0.9, 0]),
+      transform: [{ scale: 0.25 + 0.75 * t }],
+    };
+  });
   const c = size / 2;
   const outerStroke = width + 2.5;
   const r = Math.max(2, c - outerStroke / 2 - 1);
@@ -747,18 +770,46 @@ export const Flames: React.FC<{ rect: Rect; delay?: number; color: string }> = (
   );
 };
 
-const Twinkle: React.FC<{ at: Point; delay: number; size: number; color: string }> = ({ at, delay, size, color }) => {
-  const p = useProgress(420, delay);
+export const SPARKLE_TIMING = {
+  durationMs: MS.panel,
+  staggerMs: STAGGER.item,
+  reducedDurationMs: ACCESSIBLE.fadeMs * 2,
+} as const;
+
+const Twinkle: React.FC<{ at: Point; delay: number; size: number; color: string; testID?: string }> = ({
+  at,
+  delay,
+  size,
+  color,
+  testID,
+}) => {
+  const reduced = useReducedMotion();
+  const p = useProgress(
+    reduced ? SPARKLE_TIMING.reducedDurationMs : SPARKLE_TIMING.durationMs,
+    delay,
+    EASE.ui,
+    reduced
+  );
   const style = useAnimatedStyle(() => {
     const t = p.value;
+    if (reduced) {
+      return {
+        opacity: t <= 0 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.85, 0.85, 0]),
+        transform: [{ scale: 0.9 }],
+      };
+    }
     return {
-      opacity: t <= 0 ? 0 : seg(t, [0, 0.7, 1], [1, 1, 0]),
-      transform: [{ scale: seg(t, [0, 0.3, 0.6, 1], [0, 1.25, 0.9, 0.4]) }, { rotate: `${t * 90}deg` }],
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.14, 0.7, 1], [0, 1, 1, 0]),
+      transform: [{ scale: seg(t, [0, 0.28, 0.6, 1], [0.45, 1.25, 0.95, 0.4]) }, { rotate: `${t * 90}deg` }],
     };
   });
   const c = size / 2;
   return (
-    <Animated.View pointerEvents="none" style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}>
+    <Animated.View
+      pointerEvents="none"
+      testID={testID}
+      style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
+    >
       <Svg width={size} height={size}>
         <Polygon points={starPoints(4, c - 1.5, c * 0.26, c)} fill={color} stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />
       </Svg>
@@ -767,13 +818,18 @@ const Twinkle: React.FC<{ at: Point; delay: number; size: number; color: string 
 };
 
 /** Twinkles around a card: it just got better. */
-export const Sparkles: React.FC<{ rect: Rect; delay?: number; color: string }> = ({ rect, delay = 0, color }) => {
+export const Sparkles: React.FC<{ rect: Rect; delay?: number; color: string; testID?: string }> = ({
+  rect,
+  delay = 0,
+  color,
+  testID = 'fx-sparkle',
+}) => {
   const s = Math.max(14, unitOf(rect) * 0.36);
   return (
     <>
-      <Twinkle at={{ x: rect.x + rect.w * 0.22, y: rect.y + rect.h * 0.26 }} delay={delay} size={s} color={color} />
-      <Twinkle at={{ x: rect.x + rect.w * 0.8, y: rect.y + rect.h * 0.4 }} delay={delay + 80} size={s * 1.25} color={color} />
-      <Twinkle at={{ x: rect.x + rect.w * 0.42, y: rect.y + rect.h * 0.8 }} delay={delay + 150} size={s * 0.85} color={color} />
+      <Twinkle at={{ x: rect.x + rect.w * 0.22, y: rect.y + rect.h * 0.26 }} delay={delay} size={s} color={color} testID={testID} />
+      <Twinkle at={{ x: rect.x + rect.w * 0.8, y: rect.y + rect.h * 0.4 }} delay={delay + SPARKLE_TIMING.staggerMs} size={s * 1.25} color={color} testID={testID} />
+      <Twinkle at={{ x: rect.x + rect.w * 0.42, y: rect.y + rect.h * 0.8 }} delay={delay + SPARKLE_TIMING.staggerMs * 2} size={s * 0.85} color={color} testID={testID} />
     </>
   );
 };
@@ -813,19 +869,61 @@ const SWEEPS: Record<SweepKind, { fill: string; edge: string }> = {
   surge: { fill: 'rgba(219,39,119,0.38)', edge: '#FBCFE8' },
 };
 
-/** A slanted band of colour that crosses the whole board once. */
-export const Sweep: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?: number }> = ({ rect, kind, delay = 0, ms = 420 }) => {
-  const p = useProgress(ms, delay, EASE.move);
+export const SWEEP_TIMING = {
+  durationMs: MS.move,
+  reducedDurationMs: ACCESSIBLE.fadeMs * 2,
+  labelCrestMs: 70,
+} as const;
+
+/**
+ * A slanted band of colour that crosses the whole board once.
+ * Uses `MS.move` (`280 ms`) + `EASE.ui` so the sweep band crest crosses the
+ * board center right at `70 ms` in lockstep with the board-sweep Stamp label.
+ */
+export const Sweep: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?: number; testID?: string }> = ({
+  rect,
+  kind,
+  delay = 0,
+  ms = SWEEP_TIMING.durationMs,
+  testID = 'fx-sweep',
+}) => {
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? SWEEP_TIMING.reducedDurationMs : ms, delay, EASE.ui, reduced);
   const band = rect.w * 0.5;
   const back = kind === 'dark' || kind === 'whirl';
-  const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 || p.value >= 1 ? 0 : 1,
-    transform: [{ translateX: back ? rect.w + band - (rect.w + band * 2) * p.value : -band * 2 + (rect.w + band * 2) * p.value }, { rotate: '16deg' }],
-  }));
+  const startX = back ? rect.w + band * 0.85 : -band * 1.85;
+  const endX = back ? -band * 1.15 : rect.w + band * 0.15;
   const { fill, edge } = SWEEPS[kind];
+
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return {
+        opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.65, 0.65, 0]),
+      };
+    }
+    return {
+      opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.12, 0.85, 1], [0, 1, 1, 0]),
+      transform: [{ translateX: startX + (endX - startX) * t }, { rotate: '16deg' }],
+    };
+  });
+
+  if (reduced) {
+    return (
+      <Animated.View
+        pointerEvents="none"
+        testID={testID}
+        style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, borderRadius: 12, backgroundColor: fill }, style]}
+      />
+    );
+  }
+
   return (
-    <View pointerEvents="none" style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, overflow: 'hidden', borderRadius: 12 }]}>
-      <Animated.View pointerEvents="none" style={[st.abs, { top: -rect.h * 0.25, width: band, height: rect.h * 1.5, backgroundColor: fill, borderLeftWidth: 3, borderRightWidth: 6, borderColor: edge }, style]} />
+    <View pointerEvents="none" testID={testID} style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, overflow: 'hidden', borderRadius: 12 }]}>
+      <Animated.View pointerEvents="none" style={[st.abs, { top: -rect.h * 0.25, width: band, height: rect.h * 1.5, backgroundColor: fill }, style]}>
+        <View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, width: 6, backgroundColor: edge, opacity: 0.92 }, back ? { left: 0 } : { right: 0 }]} />
+        <View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, width: 3, backgroundColor: edge, opacity: 0.45 }, back ? { right: 0 } : { left: 0 }]} />
+      </Animated.View>
     </View>
   );
 };

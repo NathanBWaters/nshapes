@@ -16,6 +16,7 @@ import { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { RollingNumber } from '@/components/RollingNumber';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
@@ -37,6 +38,7 @@ import {
   triggerParryHaptic,
 } from '@/utils/haptics';
 import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorblind } from '@/utils/cardColors';
+import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SPRING } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -98,6 +100,7 @@ import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
 import { isCardSticky } from '../engine/cardPredicates';
 import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_HOLD_MS, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, useAnchors, useFightFx, type Beat } from '../fx';
+import { fxMs } from '../fx/clock';
 import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
 import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS, resolveKillCamMode } from '../fx/KillCamOverlay';
@@ -106,7 +109,7 @@ import { counterForWeapon } from '../fx/GearBelt';
 import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
 import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
-import { Btn, CoinPill, DARK, Heart, INK, PopIn, TONE } from './ui';
+import { Btn, DARK, Heart, INK, PopIn, TONE } from './ui';
 import { EvolutionBanner, MegaFlash, type EvolutionBannerEntry } from './RunFx';
 import DefeatFreezeOverlay, { resolveFatalSource } from './DefeatFreezeOverlay';
 import DefeatOverlay from './DefeatOverlay';
@@ -2012,7 +2015,7 @@ const AdventureRun: React.FC<Props> = ({
   ) : null;
 
   return (
-    <AnchorsProvider value={anchors} quiet={!effects}>
+    <AnchorsProvider value={anchors} quiet={!effects} skipFoeJump>
     <Animated.View
       style={[
         st.root,
@@ -2228,12 +2231,21 @@ const AdventureRun: React.FC<Props> = ({
                       </View>
                     </Anchor>
                   )}
-                  {practice && run.matches > 0 && <Text testID="run-per-set" style={st.counterDim} accessibilityLabel={`${Math.round(run.totalDamage / run.matches)} damage per Set on average`}>avg {Math.round(run.totalDamage / run.matches)} damage</Text>}
+                  {practice && run.matches > 0 && (
+                    <RollingNumber
+                      testID="run-per-set"
+                      value={Math.round(run.totalDamage / run.matches)}
+                      format={n => `avg ${Math.round(n)} damage`}
+                      durationMs={fxMs(MS.quick)}
+                      style={st.counterDim}
+                      accessibilityLabel={`${Math.round(run.totalDamage / run.matches)} damage per Set on average`}
+                    />
+                  )}
                 </View>
               ) : null}
             </View>
 
-            <Anchor name="foe">
+            <Anchor name="foe" skipFoeJump>
               <View style={st.foeStageWrap}>
                 {effectiveLevel.isBoss && (
                   <View
@@ -2400,7 +2412,20 @@ const AdventureRun: React.FC<Props> = ({
                   )}
                 </View>
                 <View style={[st.resourceRight, isShortLandscape && st.resourceRightWrap]}>
-                  {run.features.has('coins') && <Anchor name="coins"><CoinPill coins={run.coins} compact /></Anchor>}
+                  {run.features.has('coins') && (
+                    <Anchor name="coins">
+                      <View style={st.coinChip} accessibilityLabel={`${run.coins.toLocaleString()} coins`}>
+                        <Icon name="lorc/crown-coin" size={13} color="#E0A800" />
+                        <RollingNumber
+                          testID="run-coins"
+                          value={run.coins}
+                          durationMs={fxMs(MS.quick)}
+                          popOnChange={effects && !reducedMotion}
+                          style={st.coinChipText}
+                        />
+                      </View>
+                    </Anchor>
+                  )}
                   {sacrificeUnlocked && (
                     <SpotlightTarget id="combat:sacrifice-btn">
                     <TouchableOpacity
@@ -3142,7 +3167,7 @@ const HpBar: React.FC<{
     }
 
     const rising = pct > prevTarget;
-    fill.value = withTiming(pct, { duration: MS.feedback, easing: EASE.enter });
+    fill.value = withTiming(pct, { duration: fxMs(MS.feedback), easing: EASE.enter });
     if (rising) {
       if (trailTimerRef.current) {
         clearTimeout(trailTimerRef.current);
@@ -3154,8 +3179,8 @@ const HpBar: React.FC<{
       // Non-resetting catch-up timer so rapid multi-beat cascades smoothly drain trail instead of freezing forever
       trailTimerRef.current = setTimeout(() => {
         trailTimerRef.current = null;
-        trail.value = withTiming(trailTargetRef.current, { duration: MS.move, easing: EASE.ui });
-      }, 220);
+        trail.value = withTiming(trailTargetRef.current, { duration: fxMs(MS.move), easing: EASE.ui });
+      }, fxMs(220));
     } else {
       // Trail catch-up is already scheduled; when it fires it will read the latest trailTargetRef.current
     }
@@ -3204,7 +3229,12 @@ const HpBar: React.FC<{
         <Text style={[st.hpText, st.hpEndless]}>∞</Text>
       ) : (
         <View style={st.hpTextPill} pointerEvents="none">
-          <Text style={st.hpText}>{`${hp} / ${max}`}</Text>
+          <RollingNumber
+            value={hp}
+            format={n => `${Math.round(n)} / ${max}`}
+            durationMs={fxMs(MS.feedback)}
+            style={st.hpText}
+          />
         </View>
       )}
     </View>
@@ -3237,9 +3267,13 @@ const ChallengeStrip: React.FC<{
     if (failed) return;
     if (!reducedMotion) {
       cancelAnimation(pop);
+      const settle =
+        fxClock.slow > 1
+          ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft })
+          : withSpring(1, SPRING.snappy);
       pop.value = withSequence(
-        withTiming(met ? 1.1 : 1.05, { duration: 80, easing: EASE.enter }),
-        withSpring(1, SPRING.snappy)
+        withTiming(met ? 1.1 : 1.05, { duration: fxMs(80), easing: EASE.enter }),
+        settle
       );
     }
     if (met) band.cue('star', { amount: 3 });
@@ -3325,7 +3359,7 @@ const st = StyleSheet.create({
   bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 1, color: INK, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4.5, overflow: 'hidden' },
   collapsedChallengePill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1 },
   statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1, borderColor: '#C9C2B8', paddingHorizontal: 6, paddingVertical: 1 },
-  statusPillText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
+  statusPillText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   // The battle stage: a strip of the world the fight happens in
   stage: { borderRadius: 12, borderWidth: 2, borderColor: INK, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 3, overflow: 'visible' },
   stageCompact: { borderRadius: 10, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 2 },
@@ -3358,7 +3392,7 @@ const st = StyleSheet.create({
   heartsText: { fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   heartsTextCompact: { fontSize: 11 },
   foeName: { fontWeight: '900', fontSize: 13.5, color: INK, flexShrink: 1 },
-  wave: { fontWeight: '900', fontSize: 11, color: INK, letterSpacing: 0.5 },
+  wave: { fontWeight: '900', fontSize: 11, color: INK, letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
   hpTrack: { height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: '#F1E9E0', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   hpFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center' },
   rivalPacePip: { position: 'absolute', top: 1, bottom: 1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1, borderColor: INK, zIndex: 4 },
@@ -3396,6 +3430,8 @@ const st = StyleSheet.create({
   shieldChip: { backgroundColor: '#DBEAFE', borderColor: '#1D4ED8' },
   shieldChipText: { color: '#1E3A8A' },
   statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
+  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 24, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
+  coinChipText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   hintBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: INK, backgroundColor: COLORS.actionYellow },
   sacrificeBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#991B1B', backgroundColor: '#FEE2E2' },
   sacrificeBtnArmed: { backgroundColor: '#FECACA', borderColor: '#7F1D1D' },
@@ -3403,20 +3439,20 @@ const st = StyleSheet.create({
   synergyRow: { flexDirection: 'row', alignItems: 'center', gap: 3.5, flexWrap: 'wrap' },
   purityChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   purityChipHot: { backgroundColor: '#CCFBF1', borderColor: TONE.upside },
-  purityChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
+  purityChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   shadingOverrideChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: '#EDE9FE', borderRadius: 999, borderWidth: 1.5, borderColor: '#6D28D9', paddingHorizontal: 6.5, paddingVertical: 1.5 },
-  shadingOverrideText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95' },
+  shadingOverrideText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95', fontVariant: ['tabular-nums'] },
   slotPowerHudChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#B45309', paddingHorizontal: 6.5, paddingVertical: 1.5 },
   slotPowerHudText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
   evoChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: TONE.comboPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.violet, paddingHorizontal: 6.5, paddingVertical: 1.5 },
   evoChipReady: { backgroundColor: COLORS.actionYellow, borderColor: INK },
-  evoChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
+  evoChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   frozen: { position: 'absolute', top: 10, alignSelf: 'center', zIndex: 60, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DBEAFE', borderWidth: 2, borderColor: '#1D4ED8', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
-  frozenText: { fontWeight: '900', fontSize: 12, color: '#1D4ED8', letterSpacing: 1 },
+  frozenText: { fontWeight: '900', fontSize: 12, color: '#1D4ED8', letterSpacing: 1, fontVariant: ['tabular-nums'] },
   challenge: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22, backgroundColor: COLORS.paperBeige, borderRadius: 4, paddingHorizontal: 7, paddingVertical: 2 },
   challengeMet: { backgroundColor: '#D4F4EE' },
   challengeStar: { color: '#E0A800', fontSize: 11, fontWeight: '900' },
-  challengeText: { flex: 1, fontSize: 11, fontWeight: '700', color: INK },
+  challengeText: { flex: 1, fontSize: 11, fontWeight: '700', color: INK, fontVariant: ['tabular-nums'] },
   practiceBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F3EFE6', borderRadius: 6, borderWidth: 1, borderColor: '#C9C2B8', paddingHorizontal: 8, paddingVertical: 4 },
   practiceBannerText: { flex: 1, flexShrink: 1, fontSize: 11, lineHeight: 15, fontWeight: '700', color: INK },
   threatRail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -3426,7 +3462,7 @@ const st = StyleSheet.create({
   wideConsoleGrow: { flex: 1 },
   wideConsoleCompact: { flexShrink: 0, padding: 6, gap: 6 },
   wideConsoleBlock: { gap: 5 },
-  wideConsoleEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: TONE.spent },
+  wideConsoleEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: TONE.spent, fontVariant: ['tabular-nums'] },
   wideWeaponGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   wideWeaponRow: { width: '48.5%', flexDirection: 'column', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 7, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 5, minHeight: 38 },
   wideWeaponRowCompact: { paddingHorizontal: 5, paddingVertical: 3.5, minHeight: 30, gap: 2.5 },
@@ -3435,7 +3471,7 @@ const st = StyleSheet.create({
   wideWeaponRowCooldown: { backgroundColor: '#E5E7EB', borderColor: '#9CA3AF' },
   wideWeaponRowCountered: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   wideWeaponHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  wideWeaponName: { flex: 1, minWidth: 0, fontSize: 11, fontWeight: '800', color: INK },
+  wideWeaponName: { flex: 1, minWidth: 0, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   wideWeaponCounter: { fontSize: 11, fontWeight: '900', color: '#B91C1C', fontVariant: ['tabular-nums'] },
   wideWeaponStack: { fontSize: 11, fontWeight: '900', color: INK, backgroundColor: COLORS.actionYellow, borderRadius: 4, paddingHorizontal: 3.5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   wideEvoBlock: { gap: 2 },
@@ -3483,7 +3519,7 @@ const st = StyleSheet.create({
   inspectGuardTipText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
   gearRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
   gearChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: INK, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 4, maxWidth: 170, minHeight: 32 },
-  gearText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
+  gearText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   pickCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 2.5, borderBottomWidth: 4, borderRadius: 10, padding: 10, backgroundColor: COLORS.canvasWhite },
   pickIcon: { width: 46, height: 46, borderRadius: 8, borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
   pickName: { fontWeight: '900', color: INK, fontSize: 15 },
