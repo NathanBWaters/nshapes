@@ -8,7 +8,7 @@
  *   History:  every battle fought, with its damage per minute (BattleHistory.tsx)
  * Every purchase is refundable at 100%.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TouchableOpacity, TextInput } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -119,7 +119,12 @@ import SkillTree, { StarPool } from './SkillTree';
 import BattleHistory from './BattleHistory';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
 import { SynergyFilterBar } from './armory/SynergyFilterBar';
-import { WeaponBeltBanners } from './armory/WeaponBeltStrip';
+import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
+import {
+  DraggableBeltSlot,
+  resolveUnderstudyDragPreview,
+  useDeclarativeBeltDrag,
+} from './armory/DeclarativeBeltReorder';
 import WeaponExplainer from './WeaponExplainer';
 import BountyBoard from './BountyBoard';
 import CompanionBubble from './CompanionBubble';
@@ -485,12 +490,32 @@ const Camp: React.FC<Props> = ({
     onChange({ ...save, charms: nextCharms });
   };
 
-  const handleNudgeSlot = (from: number, to: number) => {
-    if (to < 0 || to >= charms.length) return;
-    sfx('click');
-    onChange(reorderCharmSlots(save, from, to));
-    setSelectedSlot(to);
-  };
+  const handleNudgeSlot = useCallback(
+    (from: number, to: number) => {
+      if (to < 0 || to >= charms.length || from === to) return;
+      sfx('click');
+      onChange(reorderCharmSlots(save, from, to));
+      setSelectedSlot(to);
+    },
+    [charms.length, onChange, save]
+  );
+
+  const canDragReorder = charms.length > 1;
+  const beltDrag = useDeclarativeBeltDrag({
+    unlockedCount: charms.length,
+    enabled: canDragReorder,
+    onReorder: handleNudgeSlot,
+  });
+
+  const previewUnderstudyText = useMemo(
+    () =>
+      resolveUnderstudyDragPreview(
+        charms,
+        beltDrag.dragState,
+        id => getArmoryWeapon(id, builds)?.name
+      ),
+    [charms, beltDrag.dragState, builds]
+  );
 
   const handleAutoEquip = () => {
     const prevSave = save;
@@ -864,13 +889,14 @@ const Camp: React.FC<Props> = ({
               );
             })}
 
-            <TouchableOpacity
+            <TactileSpringPressable
               testID="camp-open-style-store"
               onPress={() => {
                 sfx('confirm');
                 openStyleStore(save.selectedFighter);
               }}
-              activeOpacity={0.85}
+              pressScale={BTN_PRESS.scale}
+              pressTranslateY={BTN_PRESS.smallTranslateY}
               accessibilityRole="button"
               accessibilityLabel={`Open Free Style Store for ${save.selectedFighter}`}
               style={[st.menuRow, st.styleStoreRow]}
@@ -890,7 +916,7 @@ const Camp: React.FC<Props> = ({
                 </Text>
               </View>
               <Text style={st.menuChevron}>›</Text>
-            </TouchableOpacity>
+            </TactileSpringPressable>
 
             {lockedSections.length > 0 && (
               <View style={st.lockedFooter}>
@@ -1251,32 +1277,60 @@ const Camp: React.FC<Props> = ({
                 const w = id ? getArmoryWeapon(id, builds) : undefined;
                 const hasArmedEvo = Boolean(id && equippedEvolutionOf(save, id));
                 const isSel = selectedSlot === i;
+                const isDraggingThis = beltDrag.dragState?.fromIndex === i;
+                const isTargetThis = Boolean(
+                  beltDrag.dragState &&
+                    beltDrag.dragState.fromIndex !== beltDrag.dragState.targetIndex &&
+                    beltDrag.dragState.targetIndex === i
+                );
                 return (
-                  <View key={i} style={st.slotWrap}>
-                    <AnimatedBeltSlot weaponId={id ?? null} reduced={reducedMotion}>
-                      <TouchableOpacity
-                        testID={`camp-slot-${i}`}
-                        disabled={!w}
-                        onPress={() => {
-                          setLockedSlotTip(null);
-                          handleSlotTap(i);
-                        }}
-                        activeOpacity={0.85}
-                        accessibilityLabel={w ? `Slot ${i + 1}: ${w.name}. Tap to reorder` : `Empty slot ${i + 1}`}
-                        style={[
-                          st.slot,
-                          w && { borderColor: INK, borderStyle: 'solid', backgroundColor: COLORS.canvasWhite },
-                          isSel && st.slotSelected,
-                        ]}
-                      >
-                        {w ? <WeaponAvatar weapon={w} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
-                        {hasArmedEvo && (
-                          <View style={st.slotEvoDot}>
-                            <Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow />
-                          </View>
-                        )}
-                      </TouchableOpacity>
-                    </AnimatedBeltSlot>
+                  <View
+                    key={i}
+                    onLayout={e => beltDrag.registerSlotLayout(i, e.nativeEvent.layout)}
+                    style={[
+                      st.slotWrap,
+                      isTargetThis && st.slotWrapTarget,
+                      isDraggingThis && st.slotWrapDragging,
+                    ]}
+                  >
+                    <DraggableBeltSlot
+                      index={i}
+                      hasWeapon={Boolean(w)}
+                      enabled={canDragReorder}
+                      unlockedCount={charms.length}
+                      dragController={beltDrag}
+                      skipLayoutMeasurement
+                      dropRingTestID={`camp-slot-drop-ring-${i}`}
+                    >
+                      <AnimatedBeltSlot weaponId={id ?? null} reduced={reducedMotion}>
+                        <TouchableOpacity
+                          testID={`camp-slot-${i}`}
+                          disabled={!w}
+                          onPress={() => {
+                            setLockedSlotTip(null);
+                            handleSlotTap(i);
+                          }}
+                          activeOpacity={0.85}
+                          accessibilityLabel={
+                            w
+                              ? `Slot ${i + 1}: ${w.name}. Tap${canDragReorder ? ' or drag sideways' : ''} to reorder`
+                              : `Empty slot ${i + 1}`
+                          }
+                          style={[
+                            st.slot,
+                            w && { borderColor: INK, borderStyle: 'solid', backgroundColor: COLORS.canvasWhite },
+                            isSel && st.slotSelected,
+                          ]}
+                        >
+                          {w ? <WeaponAvatar weapon={w} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
+                          {hasArmedEvo && (
+                            <View style={st.slotEvoDot}>
+                              <Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow />
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      </AnimatedBeltSlot>
+                    </DraggableBeltSlot>
                     <Text style={st.slotNo}>{i + 1}</Text>
                     {w && isSel && (
                       <View style={st.nudgeRow}>
@@ -1323,6 +1377,7 @@ const Camp: React.FC<Props> = ({
               }
               understudyIdx={understudyIdx}
               understudyTargetName={understudyTarget?.name}
+              previewUnderstudyText={previewUnderstudyText}
             />
 
             {slotsFullNote === 'charms' && (
@@ -1443,9 +1498,12 @@ const Camp: React.FC<Props> = ({
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
                   {QUICK_FILTERS.filter(f => f.id !== 'hasEvo' || (save.unlockedWeaponEvolutions?.length ?? 0) >= 1).map(f => (
-                    <TouchableOpacity
+                    <TactileSpringPressable
                       key={f.id}
                       testID={`camp-filter-${f.id}`}
+                      pressScale={BTN_PRESS.scale}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: quickFilter === f.id }}
                       onPress={() => {
                         sfx('click');
                         setQuickFilter(f.id);
@@ -1455,13 +1513,16 @@ const Camp: React.FC<Props> = ({
                     >
                       {f.icon && <Icon name={f.icon} size={11} color={INK} noShadow />}
                       <Text style={[st.filterChipText, quickFilter === f.id && st.filterChipTextOn]}>{f.label}</Text>
-                    </TouchableOpacity>
+                    </TactileSpringPressable>
                   ))}
                   <View style={st.chipDivider} />
                   {SORT_MODES.map(m => (
-                    <TouchableOpacity
+                    <TactileSpringPressable
                       key={m.id}
                       testID={`camp-sort-${m.id}`}
+                      pressScale={BTN_PRESS.scale}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: sortMode === m.id }}
                       onPress={() => {
                         sfx('click');
                         setSortMode(m.id);
@@ -1470,11 +1531,13 @@ const Camp: React.FC<Props> = ({
                       style={[st.sortChip, sortMode === m.id && st.sortChipOn]}
                     >
                       <Text style={[st.sortChipText, sortMode === m.id && st.sortChipTextOn]}>{m.label}</Text>
-                    </TouchableOpacity>
+                    </TactileSpringPressable>
                   ))}
                   {sortOrderStale && (
-                    <TouchableOpacity
+                    <TactileSpringPressable
                       testID="camp-resort"
+                      pressScale={BTN_PRESS.scale}
+                      accessibilityRole="button"
                       onPress={() => {
                         sfx('click');
                         refreshSortOrder();
@@ -1483,7 +1546,7 @@ const Camp: React.FC<Props> = ({
                     >
                       <Icon name="lorc/cycle" size={11} color={COLORS.canvasWhite} noShadow />
                       <Text style={st.resortChipText}>Re-sort</Text>
-                    </TouchableOpacity>
+                    </TactileSpringPressable>
                   )}
                 </ScrollView>
 
@@ -1524,8 +1587,10 @@ const Camp: React.FC<Props> = ({
                     : 'No weapons match this filter. Try clearing filters or switching back to All.'}
                 </Text>
                 {(selectedSynergies.length > 0 || quickFilter !== 'all' || searchQuery.length > 0) && (
-                  <TouchableOpacity
+                  <TactileSpringPressable
                     testID="camp-armory-reset-filters"
+                    pressScale={BTN_PRESS.scale}
+                    accessibilityRole="button"
                     onPress={() => {
                       sfx('click');
                       setSelectedSynergies([]);
@@ -1536,7 +1601,7 @@ const Camp: React.FC<Props> = ({
                     style={st.emptyResetBtn}
                   >
                     <Text style={st.emptyResetText}>Reset Filters</Text>
-                  </TouchableOpacity>
+                  </TactileSpringPressable>
                 )}
               </View>
             )}
@@ -1807,7 +1872,7 @@ const st = StyleSheet.create({
   testLoadoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 6, paddingVertical: 4, minHeight: 30 },
   testLoadoutText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.3, color: INK },
   nextGoalBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.walnutSurface, borderRadius: 10, borderWidth: 1.5, borderColor: COLORS.walnutBorder, paddingHorizontal: 10, paddingVertical: 8 },
-  nextGoalText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', color: COLORS.actionYellow, lineHeight: 16 },
+  nextGoalText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', color: COLORS.actionYellow, lineHeight: 16, fontVariant: ['tabular-nums'] },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.ivoryCard, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, paddingVertical: 10, paddingHorizontal: 12 },
   menuRowLocked: { backgroundColor: COLORS.walnutSurface, borderWidth: 1, borderBottomWidth: 1, borderColor: COLORS.walnutBorder, paddingVertical: 8, paddingHorizontal: 10, gap: 10, opacity: 0.78 },
   menuIcon: { width: 50, height: 50, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
@@ -1815,8 +1880,8 @@ const st = StyleSheet.create({
   menuBadge: { position: 'absolute', top: -5, right: -5, width: 14, height: 14, borderRadius: 7, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },
   menuTitle: { fontWeight: '900', fontSize: 17, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
   menuTitleLocked: { fontSize: 13, color: TONE.onDusk, letterSpacing: 0.8 },
-  menuSub: { fontSize: 12, color: INK, opacity: 0.8 },
-  menuSubLocked: { fontSize: 11, color: TONE.onDusk, opacity: 0.72 },
+  menuSub: { fontSize: 12, color: INK, opacity: 0.8, fontVariant: ['tabular-nums'] },
+  menuSubLocked: { fontSize: 11, color: TONE.onDusk, opacity: 0.72, fontVariant: ['tabular-nums'] },
   menuChevron: { fontSize: 26, fontWeight: '900', color: INK, opacity: 0.5 },
   lockedFooter: { gap: 6, marginTop: 4 },
   lockedFooterTitle: { color: TONE.onDusk, opacity: 0.7, fontWeight: '800', fontSize: 10.5, letterSpacing: 1.5, marginTop: 4 },
@@ -1831,7 +1896,7 @@ const st = StyleSheet.create({
   fighter: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
   fighterHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   portrait: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  fighterName: { fontWeight: '900', fontSize: 16, color: INK },
+  fighterName: { fontWeight: '900', fontSize: 16, color: INK, fontVariant: ['tabular-nums'] },
   fighterBlurb: { fontSize: 12, color: INK, opacity: 0.8 },
   usingTag: { backgroundColor: INK, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   usingText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 10, letterSpacing: 1 },
@@ -1841,7 +1906,7 @@ const st = StyleSheet.create({
   passiveText: { fontSize: 12, color: INK, opacity: 0.85 },
   treeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
   treeBtnText: { fontWeight: '900', fontSize: 13, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
-  treeBtnSub: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75 },
+  treeBtnSub: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75, fontVariant: ['tabular-nums'] },
   fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, flexWrap: 'wrap' },
   styleBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.ivoryCard, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
   styleBtnText: { fontWeight: '900', fontSize: 12.5, color: INK, letterSpacing: 0.6, textTransform: 'uppercase' },
@@ -1849,10 +1914,10 @@ const st = StyleSheet.create({
   styleStoreIcon: { backgroundColor: COLORS.actionYellow },
   styleTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   freePill: { backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
-  freePillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: COLORS.actionYellow },
+  freePillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
   maxed: { fontWeight: '900', color: COLORS.logicTeal, letterSpacing: 1, fontSize: 12 },
   nextTier: { fontSize: 11, color: TONE.upside, fontWeight: '700' },
-  slotLine: { color: TONE.onDusk, fontSize: 12, fontWeight: '700' },
+  slotLine: { color: TONE.onDusk, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
   slotRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 6, flexWrap: 'wrap' },
   slot: { width: 42, height: 42, borderRadius: 8, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.walnutBorder, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   slotSelected: { borderColor: COLORS.actionYellow, borderWidth: 3, backgroundColor: '#FFFBEB' },
@@ -1896,7 +1961,7 @@ const st = StyleSheet.create({
   presetLoadBtn: { flex: 1, backgroundColor: COLORS.walnutFrame, borderRadius: 7, borderWidth: 1.5, borderColor: COLORS.walnutBorder, paddingHorizontal: 6, paddingVertical: 5 },
   presetLoadBtnSaved: { backgroundColor: COLORS.ivoryCard, borderColor: INK },
   presetName: { fontSize: 11, fontWeight: '900', color: COLORS.actionYellow },
-  presetMeta: { fontSize: 9.5, fontWeight: '700', color: '#9CA3AF' },
+  presetMeta: { fontSize: 9.5, fontWeight: '700', color: '#9CA3AF', fontVariant: ['tabular-nums'] },
   presetSaveBtn: { backgroundColor: COLORS.paperBeige, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 6 },
   presetSaveText: { fontSize: 10, fontWeight: '900', color: INK },
   filterPanel: { backgroundColor: COLORS.ivoryCard, borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 8, gap: 6 },
@@ -1952,14 +2017,16 @@ const st = StyleSheet.create({
   shelfHead: { alignItems: 'center', gap: 1 },
   shelfTitle: { fontSize: 14, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase', color: COLORS.actionYellow },
   shelfBlurb: { fontSize: 11, color: TONE.onDusk, opacity: 0.85, textAlign: 'center' },
-  slotWrap: { alignItems: 'center', gap: 1, minHeight: 74 },
-  slotNo: { fontSize: 9, fontWeight: '900', color: TONE.onDusk, opacity: 0.8 },
+  slotWrap: { alignItems: 'center', gap: 1, minHeight: 74, zIndex: 0 },
+  slotWrapTarget: { zIndex: 10 },
+  slotWrapDragging: { zIndex: 20, elevation: 12 },
+  slotNo: { fontSize: 9, fontWeight: '900', color: TONE.onDusk, opacity: 0.8, fontVariant: ['tabular-nums'] },
   armoryItem: { width: 148, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2.5, borderColor: TONE.spentEdge, paddingHorizontal: 6, paddingVertical: 8, alignItems: 'center', gap: 2, position: 'relative' },
   armoryItemEquipped: { backgroundColor: '#FEF3C7', borderColor: INK },
   armoryItemViewing: { backgroundColor: COLORS.canvasWhite, borderColor: '#0F766E', borderWidth: 3, borderBottomWidth: 5 },
   armoryItemViewingEquipped: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderWidth: 3, borderBottomWidth: 5 },
   armoryEquippedBadge: { position: 'absolute', top: -6, right: -4, backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
-  armoryEquippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.2 },
+  armoryEquippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
   armoryViewingPill: { marginTop: 2, backgroundColor: '#0F766E', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
   armoryViewingPillEquipped: { backgroundColor: INK },
   armoryViewingPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
@@ -1980,22 +2047,22 @@ const st = StyleSheet.create({
   dockSwapChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dockSwapChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, maxWidth: '100%', backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
   dockSwapChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  armoryName: { fontWeight: '900', fontSize: 12.5, color: INK, textAlign: 'center', width: '100%' },
+  armoryName: { fontWeight: '900', fontSize: 12.5, color: INK, textAlign: 'center', width: '100%', fontVariant: ['tabular-nums'] },
   tuneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: '#E2DBCF', paddingTop: 6, marginTop: 6 },
   tuneLabel: { fontSize: 11, fontWeight: '800', color: INK },
   tuneValue: { fontSize: 14, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  tuneMath: { fontSize: 10, fontWeight: '700', color: TONE.spent },
+  tuneMath: { fontSize: 10, fontWeight: '700', color: TONE.spent, fontVariant: ['tabular-nums'] },
   tunePip: { width: 8, height: 5, borderRadius: 2, backgroundColor: '#D8D0C4' },
   tierPipAbsent: { opacity: 0.25 },
-  armoryRarity: { fontSize: 9, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase' },
+  armoryRarity: { fontSize: 9, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', fontVariant: ['tabular-nums'] },
   armoryDesc: { fontSize: 10, color: INK, textAlign: 'center', opacity: 0.8 },
   refundBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginBottom: 2, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: TONE.coinPale, maxWidth: 536, alignSelf: 'center', width: '94%' },
   refundBannerTitle: { fontWeight: '900', fontSize: 13, color: INK },
   refundBannerSub: { fontSize: 11, color: INK, opacity: 0.8 },
   refundAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 10, paddingVertical: 6 },
-  refundAllText: { fontWeight: '900', fontSize: 12, color: INK },
+  refundAllText: { fontWeight: '900', fontSize: 12, color: INK, fontVariant: ['tabular-nums'] },
   refundChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 4 },
-  refundChipText: { fontSize: 11, fontWeight: '800', color: INK },
+  refundChipText: { fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   returnBar: { padding: 12, backgroundColor: COLORS.paperBeige, borderTopWidth: 2, borderTopColor: INK },
   keyReadyBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: TONE.coinPale, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12 },
   keyReadyTitle: { fontWeight: '900', fontSize: 14, color: INK },
