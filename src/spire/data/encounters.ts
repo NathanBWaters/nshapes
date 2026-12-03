@@ -160,7 +160,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingCoins: 90,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Voltaic Stormcaller — ignites All-Bolt Sets to add extra traits for ×1.60 / ×2.10 bursts.',
+    tagline: 'Voltaic Stormcaller — ignites All-Bolt Sets to add extra traits for ×1.35 / ×1.70 bursts.',
   },
   'Snap Viper': {
     fighter: 'Snap Viper',

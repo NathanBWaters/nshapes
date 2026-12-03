@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E30",
-  "currentAppVersion": "0.1.229",
+  "currentEraId": "E31",
+  "currentAppVersion": "0.1.230",
   "eras": [
     {
       "id": "E0",
@@ -635,25 +635,46 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E31",
+      "minVersion": "0.1.230",
+      "date": "2026-12-03",
+      "commit": "a5e2ef67",
+      "summary": "Add 8 Brotato fighters (Cairn Turtle, Cinder Drake, Prism Frog, Bandit Raccoon, Mimic Octopus, Storm Jellyfish, Snap Viper, March Hare) with 1-root 6-branch synergy webs, Mashimaro 16-bone rigs & Worlds 3-5 Map Keys",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "5402f61c700c9e46",
-      "src/adventure/engine/run.ts": "8c8129aace79f112",
-      "src/adventure/engine/fight.ts": "201ed62432f35875",
+      "src/adventure/engine/run.ts": "23991d45a8749a47",
+      "src/adventure/engine/fight.ts": "5cc4819ed756affe",
       "src/adventure/engine/gear.ts": "039bc2130cb0a84d",
       "src/adventure/engine/evolutions.ts": "9bef02b397ea7ab0",
       "src/adventure/engine/growth.ts": "591a30b78141faa8",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "5aeb6a55e73ea259",
-      "src/adventure/engine/passives.ts": "8bab37dfff01a876",
+      "src/adventure/engine/passives.ts": "743300fd7be4d31b",
       "src/adventure/engine/sets.ts": "e17b7ad874674d90",
       "src/adventure/engine/sources.ts": "e24cd2da826ab81d",
       "src/adventure/engine/dealer.ts": "8891c498f5d93724",
-      "src/adventure/engine/surge.ts": "f2e121624655c505",
-      "src/adventure/rules/engine.ts": "3ece27ece5880d3e",
-      "src/adventure/loadout.ts": "6e2390eb4b374b1d",
+      "src/adventure/engine/surge.ts": "f5d42e0d95d32acd",
+      "src/adventure/rules/engine.ts": "305725dcb5042c15",
+      "src/adventure/loadout.ts": "cca9aef8bc7fe20b",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "9f479231540ddf46",
       "src/adventure/data/parry.ts": "75cb363995a89523",
@@ -667,10 +688,10 @@
       "src/utils/enemyEffects.ts": "7c67507f861aef71",
       "src/utils/enemyFactory.ts": "9781e2cd1b890975",
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
-      "src/spire/data/encounters.ts": "4848b3a84eb8acf2",
+      "src/spire/data/encounters.ts": "d66fbe9e92dbfde6",
       "src/spire/data/events.ts": "5a0ba56a6272c1dd",
       "src/spire/engine/bridge.ts": "29cc0c4368878f14",
-      "src/spire/engine/runState.ts": "597f1640a64887e6",
+      "src/spire/engine/runState.ts": "ddac64c62192a21d",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {
@@ -920,11 +941,19 @@
       },
       "fighters": {
         "Axolotl": "0eb4c5415b8cb99b",
+        "Bandit Raccoon": "afbc37aa1b981056",
+        "Cairn Turtle": "2041337f8423a4ec",
+        "Cinder Drake": "2e62fb645d4b042a",
         "Corgi": "76bfbc7bdf68a113",
         "Emperor Penguin": "bc987403115ff5d6",
+        "March Hare": "3c843fc15157b135",
+        "Mimic Octopus": "ada59ea650f2ee34",
         "Orange Tabby": "909b2c8b0fd3fe3d",
         "Panda": "472be8662d3e7f30",
-        "Sly Fox": "c7819d08fb0fba47"
+        "Prism Frog": "007472fccf97e9cc",
+        "Sly Fox": "c7819d08fb0fba47",
+        "Snap Viper": "8cb7a682ae3bdd85",
+        "Storm Jellyfish": "2c8921a8ba2013ad"
       },
       "levels": {
         "1-1": "ed3a66903905ff73",

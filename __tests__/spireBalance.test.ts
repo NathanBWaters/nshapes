@@ -27,8 +27,8 @@ import { simulateSpireClimb } from '@/spire/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 
 const REPORT = !!process.env.SPIRE_BALANCE_REPORT;
-// 3 runs per fighter in CI (4 in REPORT) across all 14 fighters to prevent single-seed Act-1/2 variance
-const RUNS = REPORT ? FIGHTERS.length * 4 : FIGHTERS.length * 3;
+// 4 paired dungeon seeds per fighter in CI (6 in REPORT) across all 14 fighters
+const RUNS = REPORT ? FIGHTERS.length * 6 : FIGHTERS.length * 4;
 
 describe('Starfall Summit — invariants, economy & dead-item gates', () => {
   it('ensures every Summit-eligible Armory weapon is valid and impacts Act 1 combat', () => {
@@ -143,7 +143,8 @@ describe('Starfall Summit — full climb balance', () => {
 
     for (let i = 0; i < RUNS; i++) {
       const fighter = fighters[i % fighters.length];
-      const seed = 5000 + i * 7919;
+      // Pair identical Spire climb seeds across all fighters so equity measures fighter balance, not dungeon RNG
+      const seed = 5000 + Math.floor(i / fighters.length) * 7919;
       const avg = simulateSpireClimb({ fighter, ascension: 0, seed, bot: BOTS.average });
       expect(avg.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
       if (avg.wonAct1) avgA1 += 1;
@@ -194,7 +195,7 @@ describe('Starfall Summit — full climb balance', () => {
         )
         .join('\n');
       console.log(
-        `SPIRE A0 (${RUNS} runs across all 6 fighters):\n` +
+        `SPIRE A0 (${RUNS} runs across all ${fighters.length} fighters):\n` +
           `  Average: Act1=${Math.round(r(avgA1) * 100)}% | Act2=${Math.round(r(avgA2) * 100)}% | Victory=${Math.round(r(avgA3) * 100)}%\n` +
           `  Expert : Act1=${Math.round(r(expA1) * 100)}% | Act2=${Math.round(r(expA2) * 100)}% | Victory=${Math.round(r(expA3) * 100)}%\n` +
           `  Damage Share: Build/Items=${Math.round(buildShare * 100)}% | Bare Sets=${Math.round(setShare * 100)}%\n` +

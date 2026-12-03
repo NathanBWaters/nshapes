@@ -90,7 +90,7 @@ export const FIGHTERS: FighterDef[] = [
     name: 'Cinder Drake',
     icon: 'lorc/dragon-head',
     signature: 'fighter_drake',
-    blurb: 'Ember eater: turns fires into 7s live Embers to devour right before ash (+14 White-Hot & ×1.20/card), but cold Sets hit ×0.75 and expired Embers scorch slots.',
+    blurb: 'Ember eater: turns fires into 8.5s live Embers to devour right before ash (+14 White-Hot & ×1.08/card), but cold Sets hit ×0.75 and expired Embers scorch slots.',
     passives: ['crucible_blaze'],
   },
   {
@@ -104,21 +104,21 @@ export const FIGHTERS: FighterDef[] = [
     name: 'Bandit Raccoon',
     icon: 'delapouite/raccoon-head',
     signature: 'fighter_raccoon',
-    blurb: 'Masked forger: hijacks Graces and a rechargeable Stamp so exact 1-trait-off near-misses hit as full +11 & ×1.30 Contraband Sets, but honest Sets pay tax and 2+-trait misses bust for 2♥!',
+    blurb: 'Masked forger: hijacks Graces and a rechargeable Stamp so exact 1-trait-off near-misses hit as full +6 & ×1.15 Contraband Sets, but honest Sets pay tax and 2+-trait misses bust for 2♥!',
     passives: ['counterfeit_stamp'],
   },
   {
     name: 'Mimic Octopus',
     icon: 'lorc/octopus',
     signature: 'fighter_octopus',
-    blurb: 'Sleight-of-hand cephalopod: your 3rd tapped card doubles all bonuses (×2) and newly dealt Mimic Shells flip blind (+14 & ×1.30, +28 tapped 3rd!), but plain 3rd taps hit ×0.80.',
+    blurb: 'Sleight-of-hand cephalopod: your 3rd tapped card doubles all bonuses (×2) and newly dealt Mimic Shells flip blind (+7 & ×1.18, +14 tapped 3rd!), but plain 3rd taps hit ×0.80.',
     passives: ['three_shell_finale'],
   },
   {
     name: 'Storm Jellyfish',
     icon: 'lorc/jellyfish',
     signature: 'fighter_storm',
-    blurb: 'Voltaic stormcaller: match All-Bolt cards to switch ON +1 extra trait (+12 & ×1.60) and a 10s storm timer — match unhinted before 10s or lose 1♥! All-Bolt again escalates to +2 traits (+24 & ×2.10) & +10s!',
+    blurb: 'Voltaic stormcaller: match All-Bolt cards to switch ON +1 extra trait (+7 & ×1.35) and a 10s storm timer — match unhinted before 10s or lose 1♥! All-Bolt again escalates to +2 traits (+14 & ×1.70) & +10s!',
     passives: ['voltaic_storm'],
   },
   {
@@ -132,7 +132,7 @@ export const FIGHTERS: FighterDef[] = [
     name: 'March Hare',
     icon: 'delapouite/rabbit',
     signature: 'fighter_hare',
-    blurb: 'Beat-window conductor: match inside the pulsing emerald beat pocket (2.2s–4.4s) to climb Harmony (up to +20 & ×1.50) and double triggers, but rushing OR dragging hits ×0.75!',
+    blurb: 'Beat-window conductor: match inside the pulsing emerald beat pocket (2.2s–4.4s) to climb Harmony (up to +10 & ×1.25) and double triggers, but rushing OR dragging hits ×0.75!',
     passives: ['four_four_pocket'],
   },
 ];
