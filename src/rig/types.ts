@@ -171,6 +171,10 @@ export interface RigEmotionMeta {
     torsoTiltDeg?: number;
     earTiltDeg?: number;
     squashY?: number;
+    armLRotDeg?: number;
+    foreLRotDeg?: number;
+    armRRotDeg?: number;
+    foreRRotDeg?: number;
   };
 }
 
@@ -436,6 +440,10 @@ interface RigShapeCommon {
   transform?: string;
   /** Omit this shape during solid-black #121212 Silhouette Audit (e.g. lens glints, inner washes) */
   skipInSilhouette?: boolean;
+  /** Hide this shape when viewing the character's back during 360° turnarounds (e.g. front belly oval, chin cast shadow) */
+  frontOnly?: boolean;
+  /** Reveal this shape smoothly ONLY when viewing the character's back during 360° turnarounds (e.g. nape shadow, dorsal rim highlight) */
+  backOnly?: boolean;
 }
 
 export type RigShapeSpec =
@@ -606,6 +614,54 @@ export interface CharacterPartsDef {
   legFront: RigPartContent;
 }
 
+export type LiveArmTipStyle =
+  | 'salamander_3toe'
+  | 'plush_paw'
+  | 'flipper'
+  | 'claw_3'
+  | 'webbed_3'
+  | 'tentacle_curl'
+  | 'tendril';
+
+/**
+ * Live-deforming curved Bezier noodle arm specification (`LiveArmLayer.tsx`).
+ * Replaces rigid 2-sticker pinned arm stubs & 1-frame paw swaps with a single unbroken
+ * 60fps UI-thread spline sweep (`Shoulder -> Elbow -> Hand`) whose shoulder melts
+ * seamlessly into the torso and whose paw/fingers morph smoothly with `pawOpen`.
+ */
+export interface LiveArmSpec {
+  /** Horizontal shoulder offset from torso center x=50 (left = 50 - dx, right = 50 + dx) */
+  shoulderDx: number;
+  /** Vertical shoulder anchor in 0..100 SVG space */
+  shoulderY: number;
+  /** Upper-arm length from shoulder to elbow control point */
+  upperLen: number;
+  /** Forearm length from elbow control point to wrist/hand base */
+  foreLen: number;
+  /** Resting upper-arm outward angle from +Y down in degrees (positive = outward from torso) */
+  restUpperDeg: number;
+  /** Resting forearm bend angle relative to upper arm (negative = curls inward across belly) */
+  restForeDeg: number;
+  /** Tube half-width at shoulder, elbow, and wrist (0..100 SVG units) */
+  shoulderRadius: number;
+  elbowRadius: number;
+  wristRadius: number;
+  /** Organic live-morphing hand/paw/flipper tip style */
+  tipStyle: LiveArmTipStyle;
+  /** Primary arm skin/fur fill reference (default 'primary') */
+  fill?: RigFillRef;
+  /** Optional dipped paw-sock / cuff fill (e.g. Fox espresso socks, Corgi cream mitts) */
+  tipAccentFill?: RigFillRef;
+  /** Fraction of arm length from hand tip covered by dipped accent (0..0.75) */
+  tipAccentFrac?: number;
+  /** Hand-inked outline width (default 2.0) */
+  strokeWidth?: number;
+  /** Optional soft rosy palm pad when waving open */
+  showPalmPad?: boolean;
+  /** Optional resting pawOpen amount (0..1, default 0.35) */
+  restPawOpen?: number;
+}
+
 export interface CharacterAppearanceDef {
   id: RigCharacterId;
   name: RigCharacterName;
@@ -625,6 +681,8 @@ export interface CharacterAppearanceDef {
   pivots?: BonePivotOverrides;
   /** Close-up face crop anchor for circular HUD portrait badges (`closeup="face"`) */
   faceCrop: { cx: number; cy: number; scale: number };
+  /** Optional live-deforming curved Bezier arm config (replaces rigid 2-sticker arms!) */
+  liveArm?: LiveArmSpec;
   parts: CharacterPartsDef;
 }
 

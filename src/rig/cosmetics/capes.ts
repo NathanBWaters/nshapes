@@ -129,34 +129,36 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Sweeping symmetric storybook cape flaring cleanly past wide 54–62u mochi flanks!
+        // Soft, gravity-draped storybook hero cloak (raised hem `y=22..24.8` clears ground shadow even on deepest landing squashes!):
+        // - Lush left drape drops smoothly downward obeying gravity (`x=-13..-29.5, y=5.5..24.8`) with gold trim & lining folds!
+        // - Right side tucks cleanly BEHIND the right torso (`x <= +19.5`) -> ZERO cramped waist lobe between tail & `#1` foam finger cuff!
         {
           kind: 'path',
-          d: 'M -20 -1 C -31 5, -39 17, -41 27 C -32 31.5, -20 30.5, -10 28 L 10 28 C 20 30.5, 32 31.5, 41 27 C 39 17, 31 5, 20 -1 Z',
-          gradient: makeTone(colors.primary),
+          d: 'M -13.5 5.2 C -19.2 9.4, -26.0 15.2, -29.6 22.4 C -28.4 24.8, -23.2 25.6, -16.2 24.2 C -8.4 22.6, 2.0 23.4, 12.6 21.8 C 17.8 20.8, 19.8 18.0, 19.4 13.6 C 19.0 9.6, 16.6 6.4, 13.5 5.2 Z',
+          gradient: makeTone(colors.primary, 0.24, 0.18),
           stroke: ink,
           strokeWidth: SW,
         },
-        // Inner dark lining fold peeking beneath hem
+        // Deep crimson inner lining curl along the softly scalloped gravity-draped bottom hem
         {
           kind: 'path',
-          d: 'M -39 25.5 C -30 29.8, -16 29.2, 0 28.5 C 16 29.2, 30 29.8, 39 25.5 L 40.5 27.2 C 31 31.6, 17 31.0, 0 30.5 C -17 31.0, -31 31.6, -40.5 27.2 Z',
+          d: 'M -28.6 21.8 C -25.0 24.0, -19.0 22.8, -12.0 23.2 C -4.0 23.4, 6.0 22.4, 16.8 20.4 L 16.2 21.6 C 6.4 23.8, -4.8 24.8, -13.8 24.6 C -21.8 24.4, -27.4 25.4, -29.2 23.0 Z',
           fill: colors.secondary,
           stroke: ink,
           strokeWidth: SW_INNER,
         },
-        // Antique gold bottom trim border
+        // Gleaming antique-gold cloak trim sweeping along the lush hanging crimson hem!
         {
           kind: 'path',
-          d: 'M -38.2 24.0 C -30 27.6, -21 27.2, -13 25.8 M 38.2 24.0 C 30 27.6, 21 27.2, 13 25.8',
+          d: 'M -27.4 20.4 C -23.4 22.2, -17.4 21.0, -10.2 21.2',
           fill: 'none',
           stroke: colors.accent,
-          strokeWidth: 2.1,
+          strokeWidth: 2.0,
         },
-        // Organic fabric drape folds
+        // Soft vertical gravity-drape cloth pleats descending down the hanging left cloak
         {
           kind: 'path',
-          d: 'M -27 8 C -32 14, -35 20, -35.5 25 M 27 8 C 32 14, 35 20, 35.5 25',
+          d: 'M -18.2 10.6 C -21.2 14.2, -23.6 17.2, -25.0 19.8 M -14.2 13.4 C -16.6 16.4, -18.2 18.8, -19.0 20.6',
           fill: 'none',
           stroke: colors.secondary,
           strokeWidth: SW_INNER,
@@ -167,12 +169,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
+      // Ultra-sleek minimal collar ribbon & tiny gold button tucked cleanly high under chin (ZERO chest clutter with neckerchief/vest!)
       return neckClaspGroup(sockets, [
-        castShadow('M -13.6 -0.2 Q 0 6.2 13.6 -0.2 Q 0 4.4 -13.6 -0.2 Z', 0.2),
-        { kind: 'path', d: 'M -14.5 -1.4 Q 0 4.0 14.5 -1.4', fill: 'none', stroke: ink, strokeWidth: 4.0 },
-        { kind: 'path', d: 'M -14.5 -1.4 Q 0 4.0 14.5 -1.4', fill: 'none', stroke: colors.primary, strokeWidth: 2.1 },
-        { kind: 'circle', cx: 0, cy: 2.2, r: 2.9, radialGradient: makePlushOrb(colors.accent, 0.36, 0.22), stroke: ink, strokeWidth: 1.7 },
-        { kind: 'circle', cx: -0.7, cy: 1.5, r: 0.8, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        { kind: 'path', d: 'M -8.6 -0.2 Q 0 1.6 8.6 -0.2', fill: 'none', stroke: ink, strokeWidth: 1.3 },
+        { kind: 'circle', cx: 0, cy: 0.9, r: 1.25, radialGradient: makePlushOrb(colors.accent, 0.36, 0.22), stroke: ink, strokeWidth: 1.0 },
       ]);
     },
   },

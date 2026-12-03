@@ -109,11 +109,11 @@ export const PROPS: readonly CosmeticItemDef[] = [
       return propGroup(sockets, [
         {
           kind: 'group',
-          transform: 'rotate(8)',
+          transform: 'rotate(0)',
           children: [
             {
               kind: 'path',
-              d: 'M -5.8 3.0 L -6.2 -7.6 C -6.2 -10.6, -3.6 -11.6, -3.2 -9.8 L -3.1 -22.5 C -3.1 -25.0, 1.3 -25.0, 1.3 -22.5 L 1.3 -10.8 C 3.2 -11.4, 4.8 -10.4, 4.8 -8.6 C 6.6 -8.8, 7.8 -7.8, 7.5 -5.8 C 9.0 -5.4, 9.4 -3.2, 8.0 -1.6 L 6.8 3.0 Z',
+              d: 'M -5.8 3.0 L -6.2 -7.6 C -6.2 -10.6, -3.8 -11.6, -3.5 -9.8 L -3.5 -22.5 C -3.5 -25.4, 1.7 -25.4, 1.7 -22.5 L 1.7 -10.8 C 3.4 -11.4, 4.8 -10.4, 4.8 -8.6 C 6.6 -8.8, 7.8 -7.8, 7.5 -5.8 C 9.0 -5.4, 9.4 -3.2, 8.0 -1.6 L 6.8 3.0 Z',
               gradient: makeTone(colors.primary),
               stroke: ink,
               strokeWidth: SW,
@@ -125,11 +125,11 @@ export const PROPS: readonly CosmeticItemDef[] = [
               stroke: ink,
               strokeWidth: 2.0,
             },
-            { kind: 'path', d: 'M 1.3 -9.4 L 1.3 -6.0 M 4.4 -8.2 L 4.2 -5.4', fill: 'none', stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
+            { kind: 'path', d: 'M 1.7 -9.4 L 1.7 -6.0 M 4.4 -8.2 L 4.2 -5.4', fill: 'none', stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
             { kind: 'path', d: 'M -3.8 -5.4 L -2.0 -5.4 M -4.0 -3.4 L -2.2 -3.4 M -3.3 -6.5 L -3.6 -2.2 M -2.2 -6.5 L -2.5 -2.2', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, skipInSilhouette: true },
             { kind: 'path', d: 'M 0.5 -5.8 L 2.0 -6.8 L 2.0 -1.5 M 0.6 -1.5 L 3.5 -1.5', fill: 'none', stroke: colors.secondary, strokeWidth: 1.7, skipInSilhouette: true },
             { kind: 'rect', x: -6.2, y: 1.6, width: 13.4, height: 3.0, rx: 1.3, gradient: makeTone(colors.accent, 0.22, 0.18), stroke: ink, strokeWidth: 1.8 },
-            { kind: 'rim', d: 'M -1.6 -21.5 L -1.6 -12.5', strokeWidth: 1.7, opacity: 0.55 },
+            { kind: 'path', d: 'M -1.8 -21.2 L -1.8 -13.0', fill: 'none', stroke: lighten(colors.primary, 0.34), strokeWidth: 1.4, lineCap: 'round', opacity: 0.72, skipInSilhouette: true },
           ],
         },
       ]);

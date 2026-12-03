@@ -218,90 +218,71 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
       },
     ],
     outfitLayers: {
-      // Sleeveless tailored open safari vest (matches Panda #07: tapered neatly inward at hem, open round belly!)
+      // Tailored Open Sleeveless Safari Waistcoat (renders UNDER LiveArmLayer with genuine carved open chest armholes `x=40.6/59.4` ->
+      // raised arms NEVER slice vest ink borders AND tucked arms sit cleanly beside pockets with ZERO amputation!):
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          // Soft cast shadows tucked beneath lower vest hems & inner lapels onto plush fur belly
-          castShadow('M 29.8 77.6 C 33.4 80.2, 37.8 80.4, 41.6 79.4 L 44.2 66.2 L 43.0 66.2 L 40.8 78.2 C 37.2 78.8, 33.2 78.4, 29.8 77.6 Z', 0.2),
-          castShadow('M 70.2 77.6 C 66.6 80.2, 62.2 80.4, 58.4 79.4 L 55.8 66.2 L 57.0 66.2 L 59.2 78.2 C 62.8 78.8, 66.8 78.4, 70.2 77.6 Z', 0.2),
-          // Left tailored explorer vest panel (hugs mochi flank cleanly & tapers gently inward at hem — no skirt flare!)
+          // Fitted back-neck collar yoke connecting BOTH vest shoulders seamlessly beneath the chin!
           {
             kind: 'path',
-            d: 'M 32.6 57.4 L 42.0 58.6 L 44.0 65.8 L 41.0 78.4 C 36.6 79.0, 32.0 78.4, 29.2 76.8 C 27.6 71.2, 28.6 62.6, 32.6 57.4 Z',
-            gradient: makeTone(colors.primary, 0.24, 0.16),
+            d: 'M 39.2 57.6 Q 50 60.2 60.8 57.6 L 60.2 60.2 Q 50 62.4 39.8 60.2 Z',
+            fill: darken(colors.primary, 0.24),
             stroke: ink,
-            strokeWidth: SW,
-          },
-          // Right tailored explorer vest panel (mirrors left cleanly, leaving Panda's white belly & dark arms crisp!)
-          {
-            kind: 'path',
-            d: 'M 67.4 57.4 L 58.0 58.6 L 56.0 65.8 L 59.0 78.4 C 63.4 79.0, 68.0 78.4, 70.8 76.8 C 72.4 71.2, 71.4 62.6, 67.4 57.4 Z',
-            gradient: makeTone(colors.primary, 0.24, 0.16),
-            stroke: ink,
-            strokeWidth: SW,
-          },
-          // Cute stitched lower safari trail pockets with tiny brass snaps
-          {
-            kind: 'path',
-            d: 'M 31.4 70.6 L 38.8 71.4 L 38.0 76.0 L 31.0 75.0 Z',
-            fill: darken(colors.primary, 0.14),
-            stroke: ink,
-            strokeWidth: SW_FINE,
-            skipInSilhouette: true,
-          },
-          {
-            kind: 'path',
-            d: 'M 68.6 70.6 L 61.2 71.4 L 62.0 76.0 L 69.0 75.0 Z',
-            fill: darken(colors.primary, 0.14),
-            stroke: ink,
-            strokeWidth: SW_FINE,
-            skipInSilhouette: true,
-          },
-          { kind: 'circle', cx: 35.0, cy: 72.3, r: 0.85, fill: colors.accent, stroke: ink, strokeWidth: 0.85, skipInSilhouette: true },
-          { kind: 'circle', cx: 65.0, cy: 72.3, r: 0.85, fill: colors.accent, stroke: ink, strokeWidth: 0.85, skipInSilhouette: true },
-          // Warm sunlit outer highlight seams + delicate dashed lapel saddle-stitching
-          {
-            kind: 'path',
-            d: 'M 31.0 63.2 C 30.0 67.2, 30.0 71.0, 30.4 74.2 M 69.0 63.2 C 70.0 67.2, 70.0 71.0, 69.6 74.2',
-            fill: 'none',
-            stroke: colors.accent,
             strokeWidth: SW_INNER,
-            opacity: 0.78,
+          },
+          // Soft bottom-hem cast shadows grounding vest cleanly onto lower pear belly!
+          castShadow('M 36.2 81.4 C 39.4 82.8, 43.0 83.0, 46.2 82.0 L 46.2 80.8 C 43.0 81.8, 39.4 81.6, 36.2 80.2 Z', 0.16),
+          castShadow('M 63.8 81.4 C 60.6 82.8, 57.0 83.0, 53.8 82.0 L 53.8 80.8 C 57.0 81.8, 60.6 81.6, 63.8 80.2 Z', 0.16),
+          // Left slim tailored waistcoat panel: carved open armhole (`x=40.6` across `y=60.5..68.0` strictly inside raised shoulder cap!) flaring neatly to hip hem (`x=36.0`)!
+          {
+            kind: 'path',
+            d: 'M 39.4 58.0 L 45.2 58.8 L 46.4 64.2 C 46.8 70.6, 46.6 76.4, 46.2 81.4 C 43.0 82.2, 39.2 82.2, 36.4 81.2 C 35.6 80.4, 35.6 78.8, 36.2 76.6 C 37.2 73.2, 38.8 70.2, 40.4 67.6 C 41.0 64.8, 40.6 61.2, 39.4 58.0 Z',
+            gradient: makeTone(colors.primary, 0.22, 0.18),
+            stroke: ink,
+            strokeWidth: SW,
+          },
+          // Right slim tailored waistcoat panel (exact mirror!)
+          {
+            kind: 'path',
+            d: 'M 60.6 58.0 L 54.8 58.8 L 53.6 64.2 C 53.2 70.6, 53.4 76.4, 53.8 81.4 C 57.0 82.2, 60.8 82.2, 63.6 81.2 C 64.4 80.4, 64.4 78.8, 63.8 76.6 C 62.8 73.2, 61.2 70.2, 59.6 67.6 C 59.0 64.8, 59.4 61.2, 60.6 58.0 Z',
+            gradient: makeTone(colors.primary, 0.22, 0.18),
+            stroke: ink,
+            strokeWidth: SW,
+          },
+          // Lower-hip safari trail pockets nestled neatly inside each tailored vest panel
+          {
+            kind: 'path',
+            d: 'M 38.0 74.6 L 43.4 75.2 L 43.0 79.4 L 37.6 78.6 Z',
+            fill: darken(colors.primary, 0.14),
+            stroke: darken(colors.primary, 0.44),
+            strokeWidth: 1.05,
             skipInSilhouette: true,
           },
           {
             kind: 'path',
-            d: 'M 42.0 64.5 L 39.8 76.6 M 58.0 64.5 L 60.2 76.6',
+            d: 'M 62.0 74.6 L 56.6 75.2 L 57.0 79.4 L 62.4 78.6 Z',
+            fill: darken(colors.primary, 0.14),
+            stroke: darken(colors.primary, 0.44),
+            strokeWidth: 1.05,
+            skipInSilhouette: true,
+          },
+          { kind: 'circle', cx: 40.6, cy: 76.5, r: 0.7, fill: colors.accent, skipInSilhouette: true },
+          { kind: 'circle', cx: 59.4, cy: 76.5, r: 0.7, fill: colors.accent, skipInSilhouette: true },
+          // Crisp warm saddle-stitch lapel edges
+          {
+            kind: 'path',
+            d: 'M 44.8 62.0 L 45.2 80.0 M 55.2 62.0 L 54.8 80.0',
             fill: 'none',
             stroke: colors.accent,
             strokeWidth: SW_FINE,
             dashArray: '2.0 2.0',
-            opacity: 0.82,
+            opacity: 0.86,
             skipInSilhouette: true,
           },
         ]);
       },
-      neck: (sockets, colors) => {
-        const ink = colors.stroke ?? INK;
-        return neckGroup(sockets, [
-          // Small turned collar corners peeking behind dedicated neckwear
-          {
-            kind: 'path',
-            d: 'M -16.2 -1.2 L -11.5 2.6 L -9.2 0.2 L -14.2 -2.6 Z',
-            fill: colors.secondary,
-            stroke: ink,
-            strokeWidth: 1.8,
-          },
-          {
-            kind: 'path',
-            d: 'M 16.2 -1.2 L 11.5 2.6 L 9.2 0.2 L 14.2 -2.6 Z',
-            fill: colors.secondary,
-            stroke: ink,
-            strokeWidth: 1.8,
-          },
-        ]);
-      },
+      neck: () => [],
     },
   },
 

@@ -2,6 +2,7 @@ import React, { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   type SharedValue,
+  Easing,
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
@@ -30,7 +31,6 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
-  CHEER,
   CREATURE_ACTING,
   CREATURE_FX,
   EASE,
@@ -40,10 +40,7 @@ import {
   MS,
   OVERLAP,
   SPRING,
-  THROW,
   cheerIntensity,
-  geometricShakeKeyframes,
-  hitstopHoldMs,
   seedFromKey,
 } from '@/utils/motion';
 import { TAU } from '@/utils/proceduralMotion';
@@ -55,6 +52,13 @@ import {
   resolveRigEmotion,
 } from './emotions';
 import { FACE_BUF, FaceRig, makeNeutralFaceBuffer } from './FaceRig';
+import {
+  ARM_BUF_LEN,
+  ARM_STRIDE,
+  LiveArmLayer,
+  makeRestArmBuffer,
+  writeArmKinematicsInto,
+} from './LiveArmLayer';
 import {
   ALL_RIG_BONES,
   MOCHI_GROUND_SHADOW,
@@ -200,6 +204,8 @@ function buildStarPoints(cx: number, cy: number, outer: number, inner: number, t
   return pts.join(' ');
 }
 
+type RigLayerRenderMode = 'all' | 'ink' | 'fill' | 'bodyFill' | 'frontFill' | 'backFill' | 'strokeOnly';
+
 function renderShapeList(
   shapes: readonly RigShapeSpec[],
   palette: CharacterPalette,
@@ -207,13 +213,15 @@ function renderShapeList(
   secondaryGradId: string,
   customGrads: Map<RigShapeSpec, string>,
   silhouette: boolean,
-  keyPrefix: string
+  keyPrefix: string,
+  renderMode: RigLayerRenderMode = 'all',
+  inkExpandWidth = 3.8
 ): React.ReactNode {
   return shapes.map((s, idx) => {
     const key = `${keyPrefix}-${idx}`;
 
     if (s.kind === 'rim') {
-      if (silhouette) return null;
+      if (silhouette || renderMode === 'ink' || renderMode === 'strokeOnly' || renderMode === 'frontFill' || renderMode === 'backFill') return null;
       return (
         <Path
           key={key}
@@ -228,12 +236,12 @@ function renderShapeList(
       );
     }
 
-    if (s.skipInSilhouette && silhouette) return null;
-    if (silhouette && typeof s.opacity === 'number' && s.opacity < 0.45) return null;
+    if (s.skipInSilhouette && (silhouette || renderMode === 'ink')) return null;
+    if ((silhouette || renderMode === 'ink') && typeof s.opacity === 'number' && s.opacity < 0.45) return null;
 
     if (s.kind === 'group') {
       return (
-        <G key={key} transform={s.transform} opacity={silhouette ? 1 : s.opacity}>
+        <G key={key} transform={s.transform} opacity={silhouette || renderMode === 'ink' ? 1 : s.opacity}>
           {renderShapeList(
             s.children,
             palette,
@@ -241,25 +249,55 @@ function renderShapeList(
             secondaryGradId,
             customGrads,
             silhouette,
-            key
+            key,
+            renderMode,
+            inkExpandWidth
           )}
         </G>
       );
     }
 
+    // In Pass-1 `'ink'`, skip standalone `fill === 'stroke'` ribbons so closed base fills get ONE clean uniform border (ZERO double-thick black slippers!)
+    if (renderMode === 'ink' && (s.fill === 'stroke' || s.kind === 'line')) return null;
+    const isStrokeRibbon = s.fill === 'stroke' || s.kind === 'line';
+    const hasOutlineStroke =
+      !isStrokeRibbon && Boolean(s.stroke && s.stroke !== 'none' && (s.strokeWidth ?? 0) > 0);
+    if (renderMode === 'strokeOnly' && !isStrokeRibbon && !hasOutlineStroke) return null;
+    if ((renderMode === 'fill' || renderMode === 'bodyFill') && isStrokeRibbon) return null;
+    if (renderMode === 'bodyFill' && (s.frontOnly || s.backOnly)) return null;
+    if (renderMode === 'frontFill' && !s.frontOnly) return null;
+    if (renderMode === 'backFill' && !s.backOnly) return null;
+
     const gradId = customGrads.get(s);
     const hasGradient = Boolean(gradId || s.gradient || s.radialGradient);
-    const fill = resolveFill(
-      s.fill,
-      gradId,
-      hasGradient,
-      palette,
-      primaryGradId,
-      secondaryGradId,
-      silhouette
-    );
-    const stroke = resolveStroke(s.stroke, palette, silhouette);
-    const opacity = silhouette ? 1 : s.opacity;
+    const inkColor = silhouette ? SILHOUETTE_INK : palette.stroke;
+    const fill =
+      renderMode === 'ink'
+        ? inkColor
+        : renderMode === 'strokeOnly' && !isStrokeRibbon
+          ? 'none'
+          : resolveFill(
+              s.fill,
+              gradId,
+              hasGradient,
+              palette,
+              primaryGradId,
+              secondaryGradId,
+              silhouette
+            );
+    const stroke =
+      renderMode === 'ink'
+        ? inkColor
+        : renderMode === 'fill' || renderMode === 'bodyFill' || renderMode === 'frontFill' || renderMode === 'backFill'
+          ? 'none'
+          : resolveStroke(s.stroke, palette, silhouette);
+    const sw =
+      renderMode === 'ink'
+        ? Math.max(s.strokeWidth ?? 0, inkExpandWidth)
+        : renderMode === 'fill' || renderMode === 'bodyFill' || renderMode === 'frontFill' || renderMode === 'backFill'
+          ? 0
+          : s.strokeWidth;
+    const opacity = silhouette || renderMode === 'ink' ? 1 : s.opacity;
 
     switch (s.kind) {
       case 'path':
@@ -269,7 +307,7 @@ function renderShapeList(
             d={s.d}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth}
+            strokeWidth={sw}
             strokeLinecap={s.lineCap ?? 'round'}
             strokeLinejoin={s.lineJoin ?? 'round'}
             strokeDasharray={s.dashArray}
@@ -286,7 +324,7 @@ function renderShapeList(
             r={s.r}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth}
+            strokeWidth={sw}
             strokeDasharray={s.dashArray}
             opacity={opacity}
             transform={s.transform}
@@ -302,7 +340,7 @@ function renderShapeList(
             ry={s.ry}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth}
+            strokeWidth={sw}
             strokeDasharray={s.dashArray}
             opacity={opacity}
             transform={s.transform}
@@ -320,7 +358,7 @@ function renderShapeList(
             ry={s.ry}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth}
+            strokeWidth={sw}
             opacity={opacity}
             transform={s.transform}
           />
@@ -332,7 +370,7 @@ function renderShapeList(
             points={s.points}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth}
+            strokeWidth={sw}
             strokeLinejoin={s.lineJoin ?? 'round'}
             opacity={opacity}
             transform={s.transform}
@@ -406,6 +444,8 @@ interface RigSvgLayerProps {
   silhouette: boolean;
   uid: string;
   layerTag: string;
+  renderMode?: RigLayerRenderMode;
+  inkExpandWidth?: number;
 }
 
 const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
@@ -415,8 +455,11 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
   silhouette,
   uid,
   layerTag,
+  renderMode = 'all',
+  inkExpandWidth = 3.8,
 }) {
   if (shapes.length === 0 && !extraNode) return null;
+  if ((renderMode === 'fill' || renderMode === 'bodyFill' || renderMode === 'frontFill' || renderMode === 'backFill') && silhouette) return null;
 
   const prefix = `${uid}-${layerTag}`;
   const primaryGradId = `${prefix}-pri`;
@@ -424,13 +467,13 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
   const customLinears: CollectedLinearGradient[] = [];
   const customRadials: CollectedRadialGradient[] = [];
   const customGradMap = new Map<RigShapeSpec, string>();
-  if (!silhouette) {
+  if (!silhouette && renderMode !== 'ink') {
     collectCustomGradients(shapes, prefix, customLinears, customRadials, customGradMap);
   }
 
   return (
     <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-      {!silhouette && (
+      {!silhouette && renderMode !== 'ink' && (
         <Defs>
           <LinearGradient
             id={primaryGradId}
@@ -442,7 +485,7 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
           >
             <Stop offset="0" stopColor={palette.lit} stopOpacity={1} />
             <Stop offset="0.34" stopColor={palette.base} stopOpacity={1} />
-            <Stop offset="0.78" stopColor={palette.base} stopOpacity={1} />
+            <Stop offset="0.93" stopColor={palette.base} stopOpacity={1} />
             <Stop offset="1" stopColor={palette.shadow} stopOpacity={1} />
           </LinearGradient>
           <LinearGradient
@@ -455,7 +498,7 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
           >
             <Stop offset="0" stopColor={palette.secondaryLit} stopOpacity={1} />
             <Stop offset="0.36" stopColor={palette.secondary} stopOpacity={1} />
-            <Stop offset="0.82" stopColor={palette.secondary} stopOpacity={1} />
+            <Stop offset="0.93" stopColor={palette.secondary} stopOpacity={1} />
             <Stop offset="1" stopColor={palette.secondaryShadow} stopOpacity={1} />
           </LinearGradient>
           {customLinears.map((g) => (
@@ -513,9 +556,11 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
         secondaryGradId,
         customGradMap,
         silhouette,
-        layerTag
+        layerTag,
+        renderMode,
+        inkExpandWidth
       )}
-      {extraNode}
+      {renderMode !== 'ink' && extraNode}
     </Svg>
   );
 });
@@ -1038,6 +1083,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const capeItem = equipped?.cape ?? null;
     const propItem = equipped?.prop ?? null;
     const hasPropEquipped = propItem !== null;
+    const hasTorsoOutfit = outfitItem !== null;
 
     // Pre-extracted frond phase lags & amplitudes (zero allocations in frame loop!)
     const frondsBack = character.parts.earFrondsBack;
@@ -1150,6 +1196,23 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const vfxBuf = useSharedValue<number[]>(makeEmptyVfxBuffer());
     // [0..2]: left fronds 0..2 local rot deg; [3..5]: right fronds 0..2 local rot deg
     const frondBuf = useSharedValue<number[]>([0, 0, 0, 0, 0, 0]);
+    // [0..7]: left live curved arm (S,C,H,pawOpen,wristDeg); [8..15]: right live curved arm
+    const liveArmSpec = character.liveArm ?? null;
+    const armBuf = useSharedValue<number[]>(
+      liveArmSpec ? makeRestArmBuffer(liveArmSpec) : new Array<number>(ARM_BUF_LEN).fill(0)
+    );
+    const pawTargetL =
+      effectivePawL === 'wave' || effectivePawL === 'point' || effectivePawL === 'guard'
+        ? 0.92
+        : effectivePawL === 'fist' || effectivePawL === 'clap' || effectivePawL === 'cheek'
+          ? 0.1
+          : liveArmSpec?.restPawOpen ?? 0.36;
+    const pawTargetR =
+      effectivePawR === 'wave' || effectivePawR === 'point' || effectivePawR === 'guard'
+        ? 0.92
+        : effectivePawR === 'fist' || effectivePawR === 'clap' || effectivePawR === 'cheek'
+          ? 0.1
+          : liveArmSpec?.restPawOpen ?? 0.36;
 
     // Additive Reaction SharedValues (NEVER hard-reset to 0 on chained hits!)
     const hipsReactTx = useSharedValue(0);
@@ -1208,7 +1271,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       lightweightBreath,
     ]);
 
-    // Fixed-size 44-float simulation, 6x6 combinatorial idle, saccade, Pixar blink & spring buffer
+    // Fixed-size 58-float simulation, 6x6 combinatorial idle, saccade, Pixar blink, wrist-drag & cloth-billow buffer
     const phaseSeed = useMemo(() => (seedFromKey(character.id) % 628) / 100, [character.id]);
     const initialLcgSeed = useMemo(() => (seedFromKey(`${character.id}-idle`) % 999983) + 17, [character.id]);
     const simBuf = useSharedValue<number[]>([
@@ -1217,14 +1280,20 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       0, 0, 0, 0, 0, 0, // 8..13: hatY, hatRot, capeRot (pos, vel)
       0, 0, 0, 0, 0, 0, // 14..19: earL, earR, neckRot (pos, vel)
       0, 0, 0, 0, // 20..23: catchX, catchY (pos, vel)
-      0, 0, 1.1, 0.45, // 24..27: headActKind, headActTimer, headActDur, headActNextWait
-      3, 0, 1.3, 0.75, // 28..31: bodyActKind, bodyActTimer, bodyActDur, bodyActNextWait
-      initialLcgSeed, -1, 0.85, 0, // 32..35: lcgSeed, blinkTimer, saccadeTimer, saccadeTargetX
+      0, 0, 1.4, 0.85, // 24..27: headActKind, headActTimer, headActDur, headActNextWait
+      1, 0, 1.6, 0.9, // 28..31: bodyActKind, bodyActTimer, bodyActDur, bodyActNextWait
+      initialLcgSeed, -0.82, 0.95, 0, // 32..35: lcgSeed, blinkTimer (-0.82 fires 1 crisp soft blink cleanly during idle!), saccadeTimer, saccadeTargetX
       0, 0, 0, 0, // 36..39: saccadeTargetY, currGazeX, currGazeY, emotionPopTimer
       0.8, -1, 0, 0, // 40..43: glintTimer, lastEmoteT, prevHipsVy, secondBlinkQueued
+      liveArmSpec?.restPawOpen ?? 0.42, liveArmSpec?.restPawOpen ?? 0.42, // 44..45: smoothed pawOpenL, pawOpenR
+      0, 0, // 46..47: prevArmLRot, prevArmRRot
+      0, 0, 0, 0, // 48..51: wristDragL (pos, vel), wristDragR (pos, vel)
+      1, 0, 1, 0, // 52..55: capeScaleX (pos, vel), capeScaleY (pos, vel)
+      0, 0, // 56..57: capeLagTx (pos, vel) for asymmetric cloth trailing!
+      0, // 58: prevHeadYaw for rotational spin ear/gill aerodynamic lag!
     ]);
 
-    // Fire 120ms elastic face-plane squash-pop & contextual blink whenever emotion transitions!
+    // Fire 120ms elastic face-plane squash-pop & contextual blink whenever emotion transitions (never hijack emote blinks!)
     const prevEmotionRef = useRef<RigEmotionId>(resolvedEmotion);
     useEffect(() => {
       if (prevEmotionRef.current !== resolvedEmotion) {
@@ -1232,15 +1301,16 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         if (shouldRunLiveLoop) {
           const s = simBuf.value;
           s[39] = 0.14; // 140ms elastic face-plane squash-pop!
-          if (canCurrentStateBlink) {
-            s[33] = 0; // contextual blink-shift across emotion transitions!
+          faceBuf.value[FACE_BUF.fxPhase] = 0; // start emotion VFX (e.g. pain impact star) cleanly from t=0!
+          if (!emote && canCurrentStateBlink) {
+            s[33] = 0; // contextual blink-shift across idle/combat emotion transitions!
           }
           if (resolvedEmotion === 'cool_shades' || resolvedEmotion === 'confident') {
             s[40] = 0; // trigger immediate eyewear lens glint!
           }
         }
       }
-    }, [resolvedEmotion, shouldRunLiveLoop, canCurrentStateBlink, simBuf]);
+    }, [resolvedEmotion, emote, shouldRunLiveLoop, canCurrentStateBlink, simBuf, faceBuf]);
 
     // Smooth additive combat reactions (zero 1-frame hard-zero pops; 2-segment arms + grounded footwork + 2.5D yaw + VFX!)
     useEffect(() => {
@@ -1382,110 +1452,126 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
       switch (reaction.type) {
         case 'throw': {
-          // 440ms snappy Sakurai 2-segment whip throw + smear slash + 2.5D body/head turn + grounded lunge!
-          setActivePawL('guard');
-          setActivePawR('fist');
-          fireVfx(VFX_CODE.smear_slash, 1, 0.28);
-          const wind = { duration: scaleDur(THROW.windMs), easing: EASE.enter };
-          const lunge = { duration: scaleDur(THROW.lungeMs), easing: EASE.enter };
-          const hold = scaleDur(64);
+          // Punchy, silky 3-beat Disney cast: coiled anticipation clear of bottom-right gill -> smooth 240ms forward whip (`<= 6px/frame`, ZERO jump!) + frame-synced smear on f005!
+          setActivePawL('wave');
+          setActivePawR('wave');
+          fireVfx(VFX_CODE.smear_slash, 1, 0.72);
+          const wind = { duration: scaleDur(140), easing: Easing.inOut(Easing.cubic) };
+          const lunge = { duration: scaleDur(240), easing: Easing.inOut(Easing.cubic) };
+          const hold = scaleDur(80);
           hipsReactTx.value = withSequence(
-            withTiming(-4.2, wind),
-            withTiming(6.4, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
+            withTiming(-0.8, wind),
+            withTiming(1.2, lunge),
+            withDelay(hold, withSpring(0, spLively))
           );
           hipsReactTy.value = withSequence(
-            withTiming(1.8, wind),
-            withTiming(-1.2, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
+            withTiming(0.6, wind),
+            withTiming(-0.5, lunge),
+            withDelay(hold, withSpring(0, spLively))
           );
           hipsReactScaleY.value = withSequence(
-            withTiming(0.85, wind),
-            withTiming(1.12, lunge),
-            withDelay(hold, withSpring(1, spSnappy))
+            withTiming(0.94, wind),
+            withTiming(1.05, lunge),
+            withDelay(hold, withSpring(1, spLively))
           );
           torsoReactRot.value = withSequence(
-            withTiming(-8 * rotBoost, wind),
-            withTiming(10 * rotBoost, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
+            withTiming(-9.5 * rotBoost, wind),
+            withTiming(7.0 * rotBoost, lunge),
+            withDelay(hold, withSpring(0, spLively))
           );
           headReactRot.value = withSequence(
-            withTiming(5 * rotBoost, wind),
-            withTiming(-4 * rotBoost, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
+            withTiming(6.5 * rotBoost, wind),
+            withTiming(-6.0 * rotBoost, lunge),
+            withDelay(hold, withSpring(0, spLively))
           );
           bodyYawReact.value = withSequence(
-            withTiming(-0.5, wind),
-            withTiming(0.62, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
+            withTiming(-0.22, wind),
+            withTiming(0.24, lunge),
+            withDelay(hold, withSpring(0, spLively))
           );
           headYawReact.value = withSequence(
-            withTiming(-0.36, wind),
-            withTiming(0.48, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
+            withTiming(-0.18, wind),
+            withTiming(0.22, lunge),
+            withDelay(hold, withSpring(0, spLively))
           );
           headPitchReact.value = withSequence(
-            withTiming(0.18, wind),
-            withTiming(-0.14, lunge),
-            withDelay(hold, withSpring(0, spSnappy))
-          );
-          armFrontReactRot.value = withSequence(
-            withTiming(26, wind),
-            withTiming(-118, lunge),
+            withTiming(0.06, wind),
+            withTiming(-0.08, lunge),
             withDelay(hold, withSpring(0, spLively))
+          );
+          // Throwing right arm: poised cleanly below bottom-right gill (`-54 / -70`, ty +0.6) -> wide forward-upward whip (`-98 / -116`) -> elastic follow-through!
+          const settle = { duration: scaleDur(185), easing: Easing.inOut(Easing.cubic) };
+          armFrontReactRot.value = withSequence(
+            withTiming(-54, wind),
+            withTiming(-98, lunge),
+            withDelay(hold, withTiming(-48, settle)),
+            withSpring(0, spPlayful)
           );
           armFrontReactTy.value = withSequence(
-            withTiming(0, wind),
-            withTiming(-7, lunge),
-            withDelay(hold, withSpring(0, spLively))
+            withTiming(0.6, wind),
+            withTiming(-1.2, lunge),
+            withDelay(hold, withSpring(0, spPlayful))
           );
           forearmFrontReactRot.value = withSequence(
-            withTiming(32, wind),
-            withTiming(-28, lunge),
-            withDelay(hold, withSpring(0, spLively))
+            withTiming(-70, wind),
+            withTiming(-116, lunge),
+            withDelay(hold, withTiming(-44, settle)),
+            withSpring(0, spPlayful)
           );
+          // Left balance arm reaches smoothly forward-low on windup -> pulls back cleanly across chest on release (zero mirror twinning!)
           armBackReactRot.value = withSequence(
-            withTiming(48, wind),
-            withTiming(65, lunge),
-            withDelay(hold, withSpring(0, spLively))
+            withTiming(46, wind),
+            withTiming(12, lunge),
+            withDelay(hold, withTiming(8, settle)),
+            withSpring(0, spPlayful)
           );
           armBackReactTy.value = withSequence(
-            withTiming(0, wind),
-            withTiming(-3, lunge),
-            withDelay(hold, withSpring(0, spLively))
+            withTiming(0.2, wind),
+            withTiming(0.3, lunge),
+            withDelay(hold, withSpring(0, spPlayful))
           );
           forearmBackReactRot.value = withSequence(
-            withTiming(68, wind),
-            withTiming(80, lunge),
-            withDelay(hold, withSpring(0, spLively))
+            withTiming(56, wind),
+            withTiming(-10, lunge),
+            withDelay(hold, withTiming(-6, settle)),
+            withSpring(0, spPlayful)
+          );
+          // Keep BOTH stub feet projecting at full plump height across coil AND lunge (ZERO swallowed right foot!)
+          legFrontReactTy.value = withSequence(
+            withTiming(0.8, wind),
+            withTiming(2.4, lunge),
+            withDelay(hold, withSpring(0, spSnappy))
+          );
+          legFrontReactRot.value = withSequence(
+            withTiming(-6, wind),
+            withTiming(-5, lunge),
+            withDelay(hold, withSpring(0, spSnappy))
           );
           legBackReactTy.value = withSequence(
             withTiming(0, wind),
-            withTiming(-1.6, lunge),
+            withTiming(0.2, lunge),
             withDelay(hold, withSpring(0, spSnappy))
           );
-          legFrontReactTy.value = withTiming(0, relax);
-          legFrontReactRot.value = withTiming(0, relax);
           legBackReactRot.value = withSequence(
             withTiming(0, wind),
-            withTiming(10, lunge),
+            withTiming(20, lunge),
             withDelay(hold, withSpring(0, spSnappy))
           );
           hatReactRot.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
-            withSequence(withTiming(-11, lunge), withSpring(0, spLively))
+            withSequence(withTiming(-9, lunge), withDelay(hold, withSpring(0, spLively)))
           );
           hatReactTy.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
-            withSequence(withTiming(-2.0, lunge), withSpring(0, spLively))
+            withSequence(withTiming(-1.4, lunge), withDelay(hold, withSpring(0, spLively)))
           );
           neckReactRot.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
-            withSequence(withTiming(-10, lunge), withSpring(0, spLively))
+            withSequence(withTiming(-8, lunge), withDelay(hold, withSpring(0, spLively)))
           );
           capeReactRot.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
-            withSequence(withTiming(-14, lunge), withSpring(0, spLively))
+            withSequence(withTiming(-12, lunge), withDelay(hold, withSpring(0, spLively)))
           );
           break;
         }
@@ -1541,33 +1627,33 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             withDelay(apexHold, withSpring(0, spLively))
           );
           armBackReactRot.value = withSequence(
-            withTiming(66, wind),
-            withTiming(112, slash),
+            withTiming(46, wind),
+            withTiming(16, slash),
             withDelay(apexHold + scaleDur(40), withSpring(0, spPlayful))
           );
           armBackReactTy.value = withSequence(
-            withTiming(-2, wind),
-            withTiming(-5, slash),
+            withTiming(-0.4, wind),
+            withTiming(0.2, slash),
             withDelay(apexHold + scaleDur(40), withSpring(0, spPlayful))
           );
           forearmBackReactRot.value = withSequence(
-            withTiming(96, wind),
-            withTiming(18, slash),
+            withTiming(56, wind),
+            withTiming(-12, slash),
             withDelay(apexHold + scaleDur(40), withSpring(0, spPlayful))
           );
           armFrontReactRot.value = withSequence(
-            withTiming(-36, wind),
-            withTiming(-134, slash),
+            withTiming(-24, wind),
+            withTiming(-84, slash),
             withDelay(apexHold + scaleDur(40), withSpring(0, spPlayful))
           );
           armFrontReactTy.value = withSequence(
-            withTiming(-1, wind),
-            withTiming(-7, slash),
+            withTiming(0.2, wind),
+            withTiming(-1.2, slash),
             withDelay(apexHold + scaleDur(40), withSpring(0, spPlayful))
           );
           forearmFrontReactRot.value = withSequence(
-            withTiming(-88, wind),
-            withTiming(-22, slash),
+            withTiming(14, wind),
+            withTiming(-102, slash),
             withDelay(apexHold + scaleDur(40), withSpring(0, spPlayful))
           );
           legBackReactTy.value = withTiming(0, relax);
@@ -1708,94 +1794,140 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         }
 
         case 'pain': {
-          // Sakurai Frame-1 recoil + grounded-L / heel-lift-R + hitstop micro-vib + crisp elastic rebound (NEVER pancakes!)
+          // Punchy 2-frame impact squash + lagged head-snap recoil (stays <6px/frame -> ZERO centroid jump!)
           setActivePawL('wave');
           setActivePawR('wave');
-          fireVfx(VFX_CODE.dust_puff, -1, 0.42);
-          const tier = reaction.tier ?? reaction.hitTier ?? 0;
-          const hitHold = scaleDur(Math.min(110, Math.max(72, hitstopHoldMs(tier))));
-          const snap = { duration: scaleDur(HIT.snapMs), easing: EASE.enter };
-          const vibLeg = { duration: scaleDur(HIT.vibStepMs), easing: EASE.linear };
-          const recoilBase = Math.max(-5.8, -4.8 * massSpec.recoilMult);
-          const vib = geometricShakeKeyframes(2.0, 4, HIT.vibDecay, 1);
+          fireVfx(VFX_CODE.dust_puff, -1, 0.44);
+          const hitHold = scaleDur(85);
+          const impact = { duration: scaleDur(145), easing: Easing.inOut(Easing.cubic) };
+          const recoil = { duration: scaleDur(145), easing: EASE.ui };
+          const rebound = { duration: scaleDur(120), easing: EASE.ui };
+          const recoilPeak = Math.max(-1.35, -1.2 * massSpec.recoilMult);
 
+          const shiver = { duration: scaleDur(90), easing: EASE.ui };
           hipsReactTx.value = withSequence(
-            withTiming(recoilBase, snap),
-            withTiming(recoilBase + (vib[0] ?? 0), vibLeg),
-            withTiming(recoilBase + (vib[1] ?? 0), vibLeg),
-            withTiming(recoilBase + (vib[2] ?? 0), vibLeg),
-            withTiming(recoilBase + (vib[3] ?? 0), vibLeg),
-            withDelay(Math.max(0, hitHold - scaleDur(HIT.vibStepMs * 4)), withSpring(0, spLively))
+            withTiming(recoilPeak * 0.45, impact),
+            withTiming(recoilPeak, recoil),
+            withTiming(recoilPeak * 0.35, rebound),
+            withTiming(-recoilPeak * 0.16, shiver),
+            withTiming(recoilPeak * 0.1, shiver),
+            withSpring(0, spLively)
+          );
+          hipsReactTy.value = withSequence(
+            withTiming(0.25, impact),
+            withTiming(0.15, recoil),
+            withTiming(-0.3, rebound),
+            withSpring(0, spLively)
           );
           hipsReactScaleY.value = withSequence(
-            withTiming(0.86, snap),
-            withDelay(hitHold, withSpring(1, spLively))
+            withTiming(0.89, impact),
+            withTiming(0.91, recoil),
+            withTiming(1.04, rebound),
+            withSpring(1, spLively)
           );
+          // Crisp impact lean-back + lagged whip-snap head reaction (keeps BOTH feet cleanly visible & <8px centroid delta!)
           torsoReactRot.value = withSequence(
-            withTiming(-9 * rotBoost, snap),
-            withDelay(hitHold, withSpring(0, spLively))
+            withTiming(-7.0 * rotBoost, impact),
+            withTiming(-11.2 * rotBoost, recoil),
+            withTiming(-3.8 * rotBoost, rebound),
+            withSpring(0, spLively)
           );
           headReactRot.value = withDelay(
-            scaleDur(HIT.snapMs),
-            withSequence(withTiming(-5 * rotBoost, snap), withDelay(hitHold, withSpring(0, spLively)))
+            scaleDur(36),
+            withSequence(
+              withTiming(-5.5 * rotBoost, impact),
+              withTiming(-9.8 * rotBoost, recoil),
+              withTiming(3.6 * rotBoost, rebound),
+              withTiming(2.8 * rotBoost, { duration: scaleDur(260), easing: Easing.inOut(Easing.cubic) }),
+              withSpring(0, spLively)
+            )
+          );
+          headReactTy.value = withSequence(
+            withTiming(0.9, impact),
+            withTiming(0.8, recoil),
+            withTiming(-0.3, rebound),
+            withSpring(0, spLively)
           );
           headYawReact.value = withSequence(
-            withTiming(-0.44, snap),
-            withDelay(hitHold, withSpring(0, spLively))
+            withTiming(-0.18, impact),
+            withTiming(-0.3, recoil),
+            withTiming(-0.1, rebound),
+            withSpring(0, spLively)
           );
           headPitchReact.value = withSequence(
-            withTiming(-0.22, snap),
+            withTiming(0.12, impact),
             withDelay(hitHold, withSpring(0, spLively))
           );
           bodyYawReact.value = withSequence(
-            withTiming(-0.3, snap),
-            withDelay(hitHold, withSpring(0, spLively))
+            withTiming(-0.12, impact),
+            withTiming(-0.22, recoil),
+            withTiming(-0.08, rebound),
+            withSpring(0, spLively)
           );
+          // Asymmetric recoil settle: left arm opens cleanly BELOW tilted chin & lower-left gill (`58 / 72`) and trails softly while right arm tucks earlier!
+          const painTailSettle = { duration: scaleDur(320), easing: Easing.inOut(Easing.cubic) };
           armBackReactRot.value = withSequence(
-            withTiming(112, snap),
-            withDelay(hitHold, withSpring(0, spPlayful))
+            withTiming(48, impact),
+            withTiming(58, recoil),
+            withTiming(42, rebound),
+            withTiming(20, painTailSettle),
+            withSpring(0, spLively)
           );
           armBackReactTy.value = withSequence(
-            withTiming(-4, snap),
-            withDelay(hitHold, withSpring(0, spPlayful))
+            withTiming(0.2, impact),
+            withTiming(0.35, recoil),
+            withTiming(0.15, rebound),
+            withTiming(0.0, painTailSettle),
+            withSpring(0, spLively)
           );
           forearmBackReactRot.value = withSequence(
-            withTiming(26, snap),
-            withDelay(hitHold, withSpring(0, spPlayful))
+            withTiming(62, impact),
+            withTiming(72, recoil),
+            withTiming(52, rebound),
+            withTiming(22, painTailSettle),
+            withSpring(0, spLively)
           );
           armFrontReactRot.value = withSequence(
-            withTiming(-94, snap),
-            withDelay(hitHold, withSpring(0, spPlayful))
+            withTiming(-24, impact),
+            withTiming(-34, recoil),
+            withTiming(-10, rebound),
+            withSpring(0, spLively)
           );
           armFrontReactTy.value = withSequence(
-            withTiming(-4, snap),
-            withDelay(hitHold, withSpring(0, spPlayful))
+            withTiming(0.1, impact),
+            withSpring(0, spLively)
           );
           forearmFrontReactRot.value = withSequence(
-            withTiming(-34, snap),
-            withDelay(hitHold, withSpring(0, spPlayful))
+            withTiming(20, impact),
+            withSpring(0, spLively)
           );
-          // Grounded left foot, right heel pops up off impact!
-          legBackReactTy.value = withTiming(0, relax);
+          // Grounded rear left foot stays firmly extruded below leaning flank (ZERO melted left foot on f35/f39!)
+          legBackReactTy.value = withSequence(
+            withTiming(1.5, impact),
+            withTiming(1.8, recoil),
+            withDelay(hitHold, withSpring(0, spLively))
+          );
           legBackReactRot.value = withTiming(0, relax);
           legFrontReactTy.value = withSequence(
-            withTiming(-3.6, snap),
+            withTiming(0.6, impact),
+            withTiming(0.8, recoil),
             withDelay(hitHold, withSpring(0, spLively))
           );
           legFrontReactRot.value = withSequence(
-            withTiming(-18, snap),
+            withTiming(-8, impact),
+            withTiming(-14, recoil),
             withDelay(hitHold, withSpring(0, spLively))
           );
           hatReactTy.value = withDelay(
-            scaleDur(HIT.snapMs),
-            withSequence(withTiming(-3.2, snap), withDelay(hitHold, withSpring(0, spLoose)))
+            scaleDur(36),
+            withSequence(withTiming(-1.8, impact), withTiming(-2.2, recoil), withSpring(0, spLoose))
           );
           hatReactRot.value = withDelay(
-            scaleDur(HIT.snapMs),
-            withSequence(withTiming(-14, snap), withDelay(hitHold, withSpring(0, spLoose)))
+            scaleDur(36),
+            withSequence(withTiming(-6, impact), withTiming(-10, recoil), withSpring(0, spLoose))
           );
-          earBackReactRot.value = withSequence(withTiming(18, snap), withDelay(hitHold, withSpring(0, spLoose)));
-          earFrontReactRot.value = withSequence(withTiming(-18, snap), withDelay(hitHold, withSpring(0, spLoose)));
+          earBackReactRot.value = withSequence(withTiming(10, impact), withTiming(15, recoil), withSpring(0, spLoose));
+          earFrontReactRot.value = withSequence(withTiming(-10, impact), withTiming(-15, recoil), withSpring(0, spLoose));
           break;
         }
 
@@ -1804,82 +1936,117 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         case 'dizzy_joy':
         case 'powerup':
         case 'entrance': {
-          // Joyful \o/ overhead paw cheer with true gravity ascent/descent + sparkle burst + landing squash!
+          // Smooth 3-frame cushioned anticipation -> jubilant overhead arc cheer -> soft curved follow-through landing (ZERO T-pose sticks!)
           setActivePawL('wave');
           setActivePawR('wave');
-          fireVfx(reaction.type === 'powerup' ? VFX_CODE.sparkle_burst : VFX_CODE.smear_wave, 0, 0.45);
+          // Luminous golden celebratory sparkles read crisply on cream studio backdrop (ZERO faint low-contrast cream arcs!)
+          fireVfx(VFX_CODE.sparkle_burst, 0, 0.78);
           const big =
             reaction.type === 'ecstatic' ||
             reaction.type === 'dizzy_joy' ||
             reaction.type === 'powerup';
-          const wind = { duration: scaleDur(CHEER.windMs), easing: EASE.enter };
-          const rise = { duration: scaleDur(CHEER.riseMs), easing: EASE.enter };
-          const fall = { duration: scaleDur(CHEER.fallMs), easing: EASE.impact };
-          const lift = big ? 6.8 : Math.min(6.4, 4.8 + 1.6 * intensity);
+          const wind = { duration: scaleDur(175), easing: Easing.inOut(Easing.cubic) };
+          const rise = { duration: scaleDur(285), easing: Easing.inOut(Easing.cubic) };
+          const apexHold = scaleDur(145);
+          const fall = { duration: scaleDur(205), easing: Easing.inOut(Easing.cubic) };
+          const lift = big ? 4.4 : Math.min(4.2, 3.8 + 0.4 * intensity);
 
           hipsReactScaleY.value = withSequence(
-            withTiming(0.84, wind),
-            withTiming(big ? 1.14 : 1.1, rise),
-            withTiming(0.86, fall),
+            withTiming(0.93, wind),
+            withTiming(big ? 1.05 : 1.04, rise),
+            withDelay(apexHold, withTiming(0.94, fall)),
             withSpring(1, spLively)
           );
           hipsReactTy.value = withSequence(
-            withTiming(2.4, wind),
+            withTiming(1.2, wind),
             withTiming(-lift, rise),
-            withTiming(0.6, fall),
+            withDelay(apexHold, withTiming(0.4, fall)),
+            withSpring(0, spLively)
+          );
+          torsoReactRot.value = withSequence(
+            withTiming(-5 * rotBoost, wind),
+            withTiming(6.5 * rotBoost, rise),
+            withDelay(apexHold, withTiming(-2.5 * rotBoost, fall)),
+            withSpring(0, spLively)
+          );
+          const joySettle = { duration: scaleDur(300), easing: Easing.inOut(Easing.cubic) };
+          headReactRot.value = withSequence(
+            withTiming(3.8 * rotBoost, wind),
+            withTiming(-5.6 * rotBoost, rise),
+            withDelay(apexHold, withTiming(-3.2 * rotBoost, fall)),
+            withTiming(-1.8 * rotBoost, joySettle),
             withSpring(0, spLively)
           );
           headPitchReact.value = withSequence(
-            withTiming(0.16, wind),
-            withTiming(-0.24, rise),
-            withTiming(0.1, fall),
+            withTiming(0.14, wind),
+            withTiming(-0.14, rise),
+            withDelay(apexHold, withTiming(0.06, fall)),
             withSpring(0, spLively)
           );
+          // Exuberant ASYMMETRIC cheer: L pops up FIRST (`58/72`, wide clean air below lower-left gill!) while R trails staggered 105ms!
           armBackReactRot.value = withSequence(
-            withTiming(18, wind),
-            withTiming(142, rise),
-            withDelay(scaleDur(80), withSpring(0, spPlayful))
+            withTiming(32, wind),
+            withTiming(58, rise),
+            withDelay(apexHold, withTiming(18, fall)),
+            withSpring(0, spPlayful)
           );
           armBackReactTy.value = withSequence(
-            withTiming(0, wind),
-            withTiming(-8, rise),
-            withDelay(scaleDur(80), withSpring(0, spPlayful))
+            withTiming(0.1, wind),
+            withTiming(0.3, rise),
+            withDelay(apexHold, withTiming(0.2, fall)),
+            withSpring(0, spPlayful)
           );
           forearmBackReactRot.value = withSequence(
-            withTiming(-16, wind),
-            withTiming(18, rise),
-            withDelay(scaleDur(80), withSpring(0, spPlayful))
+            withTiming(24, wind),
+            withTiming(72, rise),
+            withDelay(apexHold, withTiming(-6, fall)),
+            withSpring(0, spPlayful)
           );
-          armFrontReactRot.value = withSequence(
-            withTiming(-18, wind),
-            withTiming(-142, rise),
-            withDelay(scaleDur(80), withSpring(0, spPlayful))
+          armFrontReactRot.value = withDelay(
+            scaleDur(105),
+            withSequence(
+              withTiming(-10, wind),
+              withTiming(-68, rise),
+              withDelay(apexHold + scaleDur(45), withTiming(-40, fall)),
+              withTiming(-24, joySettle),
+              withSpring(0, spPlayful)
+            )
           );
-          armFrontReactTy.value = withSequence(
-            withTiming(0, wind),
-            withTiming(-8, rise),
-            withDelay(scaleDur(80), withSpring(0, spPlayful))
+          armFrontReactTy.value = withDelay(
+            scaleDur(105),
+            withSequence(
+              withTiming(0.2, wind),
+              withTiming(-0.3, rise),
+              withDelay(apexHold + scaleDur(45), withTiming(0.0, fall)),
+              withSpring(0, spPlayful)
+            )
           );
-          forearmFrontReactRot.value = withSequence(
-            withTiming(16, wind),
-            withTiming(-18, rise),
-            withDelay(scaleDur(80), withSpring(0, spPlayful))
+          forearmFrontReactRot.value = withDelay(
+            scaleDur(105),
+            withSequence(
+              withTiming(8, wind),
+              withTiming(-88, rise),
+              withDelay(apexHold + scaleDur(45), withTiming(-36, fall)),
+              withTiming(-18, joySettle),
+              withSpring(0, spPlayful)
+            )
           );
-          legBackReactTy.value = withSequence(withTiming(0, wind), withTiming(-2.8, rise), withTiming(0, fall));
-          legFrontReactTy.value = withSequence(withTiming(0, wind), withTiming(-3.2, rise), withTiming(0, fall));
-          legBackReactRot.value = withSequence(withTiming(0, wind), withTiming(16, rise), withTiming(0, fall));
-          legFrontReactRot.value = withSequence(withTiming(0, wind), withTiming(-16, rise), withTiming(0, fall));
+          // Asymmetric joyful hop feet (left kicks playfully wider while right tucks -> breaks f22/f27 mirror symmetry!)
+          legBackReactTy.value = withSequence(withTiming(0, wind), withTiming(1.6, rise), withDelay(apexHold, withTiming(0, fall)));
+          legFrontReactTy.value = withSequence(withTiming(0, wind), withTiming(1.1, rise), withDelay(apexHold, withTiming(0, fall)));
+          legBackReactRot.value = withSequence(withTiming(0, wind), withTiming(18, rise), withDelay(apexHold, withTiming(0, fall)));
+          legFrontReactRot.value = withSequence(withTiming(0, wind), withTiming(-7, rise), withDelay(apexHold, withTiming(0, fall)));
           hatReactTy.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
-            withSequence(withTiming(-2.8, rise), withTiming(1.2, fall), withSpring(0, spLoose))
+            withSequence(withTiming(-2.0, rise), withTiming(0.8, fall), withSpring(0, spLoose))
           );
           capeReactRot.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
-            withSequence(withTiming(15, rise), withSpring(0, spLoose))
+            withSequence(withTiming(12, rise), withSpring(0, spLoose))
           );
           tailReactRot.value = withSequence(
             withTiming(22, rise),
-            withTiming(-16, { duration: scaleDur(MS.feedback), easing: EASE.ui }),
+            withTiming(-14, { duration: scaleDur(MS.feedback), easing: EASE.ui }),
             withSpring(0, spLoose)
           );
           break;
@@ -2168,6 +2335,10 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const biasTorsoRot = emotionMeta.poseBias?.torsoTiltDeg ?? 0;
     const biasEarRot = emotionMeta.poseBias?.earTiltDeg ?? 0;
     const biasSquashY = emotionMeta.poseBias?.squashY ?? 1;
+    const biasArmLRot = emotionMeta.poseBias?.armLRotDeg ?? 0;
+    const biasForeLRot = emotionMeta.poseBias?.foreLRotDeg ?? 0;
+    const biasArmRRot = emotionMeta.poseBias?.armRRotDeg ?? 0;
+    const biasForeRRot = emotionMeta.poseBias?.foreRRotDeg ?? 0;
 
     // External gaze prop captured cleanly for the worklet
     const hasExternalGaze = gazeOffset !== undefined;
@@ -2214,9 +2385,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         const theta = scrubSample.volumetric.headYaw * (Math.PI / 2);
         const ySin = Math.sin(theta);
         const yCos = Math.cos(theta);
-        nextFace[FACE_BUF.faceTx] = ySin * 6.5;
+        nextFace[FACE_BUF.faceTx] = ySin * 8.4;
         nextFace[FACE_BUF.faceTy] = scrubSample.volumetric.headPitch * 4.2;
-        nextFace[FACE_BUF.faceScaleX] = 0.8 + 0.2 * Math.max(0, yCos);
+        nextFace[FACE_BUF.faceScaleX] = 0.58 + 0.42 * Math.max(0, yCos);
         nextFace[FACE_BUF.faceScaleY] = 1;
         nextFace[FACE_BUF.blinkL] = hasBlinkOverride ? blinkOverrideVal : scrubSample.face.blink;
         nextFace[FACE_BUF.blinkR] = hasBlinkOverride ? blinkOverrideVal : scrubSample.face.blink;
@@ -2236,7 +2407,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           yCos,
           scrubSample.volumetric.headPitch,
           scrubSample.volumetric.bodyYaw,
-          yCos < 0.12 ? 1 : 0,
+          yCos < -0.18 ? 1 : 0,
           scrubSample.face.eyewearPeek,
           0,
           1,
@@ -2357,7 +2528,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 kind === 4 || kind === 5 || kind === 8
                   ? 0.68
                   : kind === 6
-                    ? 0.58
+                    ? 0.48
                     : kind === 2 || kind === 7
                       ? 0.36
                       : 0.48;
@@ -2436,77 +2607,64 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             if (sim[27] <= 0) {
               sim[24] = Math.floor(nextWorkletUnit(sim) * 6) % 6;
               sim[25] = 0;
-              sim[26] = 1.05 + nextWorkletUnit(sim) * 0.45;
-              // Contextual blink on look-around / curiosity start!
-              if (canCurrentStateBlink && (sim[24] === 0 || sim[24] === 1 || sim[24] === 3)) {
+              sim[26] = 1.25 + nextWorkletUnit(sim) * 0.5;
+              // Calm natural blink only occasionally on head turns (never nervous rapid blinking!)
+              if (canCurrentStateBlink && (sim[24] === 0 || sim[24] === 3) && nextWorkletUnit(sim) < 0.45) {
                 sim[33] = 0;
-                if (sim[24] === 3) sim[43] = 1; // double-blink!
               }
             }
           } else {
             sim[25] += dt;
-            const dur = sim[26] > 0.2 ? sim[26] : 1.2;
+            const dur = sim[26] > 0.2 ? sim[26] : 1.3;
             const u = sim[25] / dur;
             if (u >= 1) {
-              sim[27] = 1.1 + nextWorkletUnit(sim) * 1.4;
-              if (canCurrentStateBlink && (sim[24] === 0 || sim[24] === 1)) {
-                sim[33] = 0; // contextual blink-shift back to center!
-              }
+              sim[27] = 1.45 + nextWorkletUnit(sim) * 1.5;
             } else {
-              // Envelope: snappy 0.18 ramp in -> 0.54 expressive hold -> 0.28 ease out
-              const env =
-                u < 0.18
-                  ? 1 - (1 - u / 0.18) * (1 - u / 0.18)
-                  : u < 0.72
-                    ? 1
-                    : 1 - ((u - 0.72) / 0.28) * ((u - 0.72) / 0.28);
-              // Eye-lead envelope fires 2-3 frames BEFORE headYaw!
-              const eyeLead = u < 0.1 ? u / 0.1 : u < 0.76 ? 1 : 1 - (u - 0.76) / 0.24;
+              // Silky C1 sine envelope (ZERO abrupt ramp jumps or twitch snaps in idle!)
+              const env = Math.sin(u * Math.PI);
+              // Eye-lead envelope gently leads headYaw by ~2 frames
+              const eyeLead = Math.sin(Math.min(1, u * 1.1) * Math.PI);
               const hKind = sim[24];
               if (hKind === 0) {
                 // Curious Look-Right + Eye-Lead
-                idleGazeX = 0.85 * eyeLead;
-                idleHeadYaw = 0.44 * env;
-                idleBodyYaw = 0.22 * env;
-                idleHeadRot = 3.2 * env;
-                idleEarRBonus = 10 * env;
+                idleGazeX = 0.72 * eyeLead;
+                idleHeadYaw = 0.32 * env;
+                idleBodyYaw = 0.16 * env;
+                idleHeadRot = 3.8 * env;
+                idleEarRBonus = 8 * env;
               } else if (hKind === 1) {
-                // Curious Look-Left + Ear Perk + Brow Raise
-                idleGazeX = -0.85 * eyeLead;
-                idleHeadYaw = -0.44 * env;
-                idleBodyYaw = -0.22 * env;
-                idleHeadRot = -4.0 * env;
-                idleBrowLTy = -1.6 * env;
-                idleBrowLRot = -6 * env;
-                idleEarLBonus = 14 * env;
+                // Curious Look-Left + Ear Perk
+                idleGazeX = -0.72 * eyeLead;
+                idleHeadYaw = -0.32 * env;
+                idleBodyYaw = -0.16 * env;
+                idleHeadRot = -4.2 * env;
+                idleBrowLTy = -1.2 * env;
+                idleBrowLRot = -5 * env;
+                idleEarLBonus = 10 * env;
               } else if (hKind === 2) {
-                // Happy Cozy Hum + Cheek Puff + Rhythmic Chatter
-                idleBlinkForce = 0.65 * env;
-                idleCheekLift = 1.8 * env;
-                idleMouthWidth = 1 + 0.18 * env;
-                idleMouthOpen = Math.max(0, Math.sin(u * TAU * 2.5) * 0.58 * env);
-                idleHeadPitch = -0.14 * env;
-                idleHeadRot = Math.sin(u * TAU * 2) * 4.5 * env;
+                // Gentle Cozy Contented Hum + Soft Cheek Lift (NEVER crushes spiral eyes!)
+                idleCheekLift = 1.4 * env;
+                idleMouthWidth = 1 + 0.12 * env;
+                idleHeadPitch = -0.1 * env;
+                idleHeadRot = Math.sin(u * TAU) * 3.5 * env;
               } else if (hKind === 3) {
-                // Double-Blink + Warm Gaze-At-Player Dilation
-                idlePupil = 1 + 0.16 * env;
-                idleCheekLift = 0.9 * env;
+                // Warm Curious Tilt + Pupil Dilation
+                idlePupil = 1 + 0.12 * env;
+                idleHeadRot = 4.6 * env;
+                idleCheekLift = 0.8 * env;
               } else if (hKind === 4) {
-                // Alert Upward Glance + Cute Sniff Wiggle
-                idleGazeY = -0.78 * eyeLead;
-                idleHeadPitch = -0.34 * env;
-                idleBrowLTy = -1.5 * env;
-                idleBrowRTy = -1.5 * env;
-                idleEarLBonus = -10 * env;
-                idleEarRBonus = 10 * env;
-                idleHeadRot = Math.sin(u * TAU * 3) * 2.5 * env;
+                // Alert Upward Glance
+                idleGazeY = -0.65 * eyeLead;
+                idleHeadPitch = -0.22 * env;
+                idleEarLBonus = -8 * env;
+                idleEarRBonus = 8 * env;
+                idleHeadRot = Math.sin(u * TAU * 1.5) * 2.2 * env;
               } else {
-                // Playful Contrapposto Side-Glance + Cocked Smug Brow!
-                idleGazeX = 0.78 * eyeLead;
-                idleHeadYaw = -0.28 * env;
-                idleBrowRTy = -2.0 * env;
-                idleBrowRRot = -11 * env;
-                idleMouthWidth = 1 + 0.16 * env;
+                // Playful Contrapposto Side-Glance
+                idleGazeX = 0.65 * eyeLead;
+                idleHeadYaw = -0.24 * env;
+                idleHeadRot = -3.4 * env;
+                idleMouthWidth = 1 + 0.12 * env;
               }
             }
           }
@@ -2529,96 +2687,57 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               const env = Math.sin(u * Math.PI);
               const bKind = sim[28];
               if (speciesCode === 5) {
-                // BESPOKE AXOLOTL AQUATIC-SPRITE LIVING IDLE (Dreamy buoyancy, tucked-belly charm & blooming gills!)
+                // 100% C1-SMOOTH AXOLOTL AQUATIC-SPRITE LIVING IDLE (ZERO piecewise jumps, ZERO pancake crushes!)
+                const smoothBell = env * env; // C1 smooth bell 0 -> 1 -> 0 with zero boundary slope!
                 if (bKind === 0 || bKind === 3) {
-                  // Beat A: Dreamy Buoyant Underwater Levitation + Dangling Foot Flutter + Soft Mochi Squish!
-                  if (u < 0.16) {
-                    const s = u / 0.16;
-                    idleBodySy = 1 - 0.1 * s;
-                    idleBodyTy = 1.4 * s;
-                    idleEarLBonus += -6 * s;
-                    idleEarRBonus += 6 * s;
-                  } else if (u < 0.76) {
-                    const s = (u - 0.16) / 0.6;
-                    const lift = Math.sin(s * Math.PI);
-                    const kick = Math.sin(s * TAU * 1.5);
-                    idleBodyTy = -4.6 * lift;
-                    idleBodyTx = Math.sin(s * TAU) * 2.2;
-                    idleBodyRot = Math.sin(s * TAU) * 3.8;
-                    idleBodySy = 1 + (lift - 0.3) * 0.065;
-                    idleHeadRot = -Math.sin(s * TAU - 0.45) * 4.5;
-                    idleLegLTy = -2.2 * lift;
-                    idleLegLRot = 14 * kick * lift;
-                    idleLegRTy = -2.2 * lift;
-                    idleLegRRot = -14 * kick * lift;
-                    idleArmLRot = 14 * lift;
-                    idleArmRRot = -14 * lift;
-                    idleEarLBonus += 10 * lift;
-                    idleEarRBonus -= 10 * lift;
-                  } else {
-                    const s = (u - 0.76) / 0.24;
-                    const squish = Math.sin(s * Math.PI);
-                    idleBodySy = 1 - 0.095 * squish;
-                    idleBodyTy = 1.2 * squish;
-                    idleEarLBonus -= 8 * squish;
-                    idleEarRBonus += 8 * squish;
-                  }
+                  // Beat A: Dreamy Buoyant Underwater Hover + Soft Curious Tilt + Gentle Gill Bloom!
+                  idleBodyTy = -3.0 * smoothBell;
+                  idleBodyTx = Math.sin(u * TAU) * 1.6 * env;
+                  idleBodyRot = Math.sin(u * TAU) * 3.2 * env;
+                  idleBodySy = 1 + 0.045 * smoothBell;
+                  idleHeadRot = -Math.sin(u * TAU - 0.5) * 4.5 * env;
+                  idleLegLTy = -1.2 * smoothBell;
+                  idleLegRTy = -1.2 * smoothBell;
+                  idleLegLRot = 9 * Math.sin(u * TAU) * smoothBell;
+                  idleLegRRot = -9 * Math.sin(u * TAU) * smoothBell;
+                  idleArmLRot = 18 * smoothBell;
+                  idleArmRRot = -14 * smoothBell;
+                  idleEarLBonus += 9 * smoothBell;
+                  idleEarRBonus -= 9 * smoothBell;
                 } else if (bKind === 1) {
-                  // Beat B: Cozy Ref #08 Tummy-Knead & Happy Contented Wiggle!
-                  const sway = Math.sin(u * TAU * 1.5);
-                  const patL = Math.max(0, Math.sin(u * TAU * 2.5));
-                  const patR = Math.max(0, -Math.sin(u * TAU * 2.5));
-                  idleBodyRot = sway * 3.4 * env;
+                  // Beat B: Cozy Ref #08 Contented Wiggle & Gentle Tummy Sway!
+                  const sway = Math.sin(u * TAU);
+                  idleBodyRot = sway * 3.0 * env;
                   idleHeadRot = -sway * 4.2 * env;
-                  idleArmLRot = 11 * patL * env;
-                  idleForeLRot = -14 * patL * env;
-                  idleArmRRot = -11 * patR * env;
-                  idleForeRRot = 14 * patR * env;
-                  idleCheekLift = Math.max(idleCheekLift, 1.55 * env);
-                  idleMouthWidth = Math.max(idleMouthWidth, 1 + 0.13 * env);
-                  idleEarLBonus += sway * 8 * env;
-                  idleEarRBonus += sway * 8 * env;
+                  idleBodySy = 1 + Math.sin(u * TAU * 2) * 0.025 * env;
+                  idleArmLRot = 9 * env;
+                  idleArmRRot = -9 * env;
+                  idleCheekLift = Math.max(idleCheekLift, 1.3 * env);
+                  idleMouthWidth = Math.max(idleMouthWidth, 1 + 0.1 * env);
+                  idleEarLBonus += sway * 7 * env;
+                  idleEarRBonus += sway * 7 * env;
                 } else if (bKind === 2) {
                   // Beat C: Blooming Sakura Gill Stretch + Pearlescent Water Bubble Release!
-                  idleBodySy = 1 + 0.075 * env;
-                  idleBodyTy = -1.6 * env;
-                  idleHeadPitch = Math.min(idleHeadPitch, -0.18 * env);
-                  idleCheekLift = Math.max(idleCheekLift, 1.3 * env);
-                  idleEarLBonus += 13 * env;
-                  idleEarRBonus -= 13 * env;
-                  idleArmLRot = 16 * env;
-                  idleArmRRot = -16 * env;
-                  if (u >= 0.24 && u < 0.34 && vfx[6] === 0) {
+                  idleBodySy = 1 + 0.05 * smoothBell;
+                  idleBodyTy = -1.4 * smoothBell;
+                  idleHeadPitch = Math.min(idleHeadPitch, -0.14 * smoothBell);
+                  idleCheekLift = Math.max(idleCheekLift, 1.2 * smoothBell);
+                  idleEarLBonus += 11 * smoothBell;
+                  idleEarRBonus -= 11 * smoothBell;
+                  idleArmLRot = 14 * smoothBell;
+                  idleArmRRot = -14 * smoothBell;
+                  if (u >= 0.28 && u < 0.36 && vfx[6] === 0) {
                     triggerWorkletVfx(vfx, VFX_CODE.bubble_float, sim[32] % 2 === 0 ? 1 : -1, 1.38);
                   }
                 } else if (bKind === 4) {
-                  // Beat D: Playful Mini Pond-Hop with True Gravity Arc & Soft Dust Wisps!
-                  if (u < 0.18) {
-                    const s = u / 0.18;
-                    idleBodySy = 1 - 0.11 * s;
-                    idleBodyTy = 0.35 * s;
-                  } else if (u < 0.54) {
-                    const s = (u - 0.18) / 0.36;
-                    const g = 1 - (1 - s) * (1 - s);
-                    idleBodyTy = -5.0 * g;
-                    idleBodySy = 1 + 0.095 * (1 - Math.abs(s - 0.5) * 2);
-                    idleArmLRot = 28 * g;
-                    idleArmRRot = -28 * g;
-                    idleLegLTy = -2.2 * g;
-                    idleLegRTy = -2.2 * g;
-                    idleLegLRot = 12 * g;
-                    idleLegRRot = -12 * g;
-                  } else if (u < 0.8) {
-                    const s = (u - 0.54) / 0.26;
-                    const g = s * s;
-                    idleBodyTy = -5.0 * (1 - g);
-                    idleArmLRot = 28 * (1 - g);
-                    idleArmRRot = -28 * (1 - g);
-                  } else {
-                    const s = (u - 0.8) / 0.2;
-                    idleBodySy = 1 - 0.1 * Math.sin(s * Math.PI);
-                    idleBodyTy = 0.3 * Math.sin(s * Math.PI);
-                  }
+                  // Beat D: Soft C1 Buoyant Mini-Bob (gentle plush stretch -> cushioned settle, ZERO discontinuous snap!)
+                  const bobWave = Math.sin(u * TAU);
+                  idleBodyTy = -2.4 * smoothBell;
+                  idleBodySy = 1 + bobWave * 0.045 * env;
+                  idleArmLRot = 18 * smoothBell;
+                  idleArmRRot = -18 * smoothBell;
+                  idleLegLTy = -1.4 * smoothBell;
+                  idleLegRTy = -1.4 * smoothBell;
                 }
                 // bKind === 5: calm living underwater hold for Pixar pacing contrast!
               } else if (bKind === 0) {
@@ -2742,35 +2861,22 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   idleBodySy = 1 + 0.06 * env;
                 }
               } else if (bKind === 4) {
-                // Mini Happy Hop with True Gravity Arc!
-                if (u < 0.2) {
-                  const s = u / 0.2;
-                  idleBodySy = 1 - 0.11 * s;
-                  idleBodyTy = 1.2 * s;
-                } else if (u < 0.55) {
-                  const s = (u - 0.2) / 0.35;
-                  const g = 1 - (1 - s) * (1 - s);
-                  idleBodyTy = -4.2 * g;
-                  idleBodySy = 1 + 0.09 * (1 - Math.abs(s - 0.5) * 2);
-                  idleArmLRot = 58 * g;
-                  idleArmRRot = -58 * g;
-                } else if (u < 0.8) {
-                  const s = (u - 0.55) / 0.25;
-                  const g = s * s;
-                  idleBodyTy = -4.2 * (1 - g);
-                  idleArmLRot = 58 * (1 - g);
-                  idleArmRRot = -58 * (1 - g);
-                } else {
-                  const s = (u - 0.8) / 0.2;
-                  idleBodySy = 1 - 0.1 * Math.sin(s * Math.PI);
-                }
+                // C1-Smooth Mini Happy Hop with Cushioned Squash & Lift (zero piecewise discontinuities!)
+                const bell = env * env;
+                const hopLift = Math.sin(u * Math.PI) * bell;
+                idleBodyTy = -2.8 * hopLift;
+                idleBodySy = 1 - 0.05 * Math.sin(u * TAU * 1.0) * env;
+                idleArmLRot = 42 * hopLift;
+                idleForeLRot = 52 * hopLift;
+                idleArmRRot = -42 * hopLift;
+                idleForeRRot = -52 * hopLift;
               }
               // bKind === 5: pure calm settled breathing hold for crisp timing contrast!
             }
           }
         }
 
-        // ---- Pixar Asymmetric Blink Curve (fast 52ms close -> 32ms hold -> 96ms ease-out open, 1f R-eye stagger!) ----
+        // ---- Crisp 2-3 Frame Cartoon Blink Curve (40ms close -> 65ms hold -> 65ms open!) ----
         let autoBlinkL = 0;
         let autoBlinkR = 0;
         if (sim[33] >= 0) {
@@ -2778,30 +2884,29 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           const bt = sim[33];
           const evalBlink = (tSec: number): number => {
             if (tSec <= 0) return 0;
-            if (tSec < 0.052) return tSec / 0.052;
-            if (tSec < 0.086) return 1;
-            if (tSec < 0.184) {
-              const u = (tSec - 0.086) / 0.098;
+            if (tSec < 0.04) return tSec / 0.04;
+            if (tSec < 0.105) return 1;
+            if (tSec < 0.17) {
+              const u = (tSec - 0.105) / 0.065;
               return (1 - u) * (1 - u);
             }
             return 0;
           };
           autoBlinkL = evalBlink(bt);
-          autoBlinkR = evalBlink(bt - 0.016); // 1-frame Pixar organic stagger!
-          if (bt >= 0.22) {
+          autoBlinkR = autoBlinkL; // clean synchronous blink across both eyes (zero single-eye squash glitch!)
+          if (bt >= 0.19) {
             if (sim[43] === 1) {
               sim[43] = 0;
               sim[33] = -0.08; // brief 80ms gap before second blink!
             } else {
-              sim[33] = -1;
+              sim[33] = -2.8 - nextWorkletUnit(sim) * 1.4; // calm natural 2.8-4.2s inter-blink interval!
             }
           }
-        } else if (sim[33] > -0.5 && sim[33] < 0) {
-          sim[33] += dt;
-          if (sim[33] >= 0) sim[33] = 0;
-        } else if (!hasEmote && canCurrentStateBlink && !quiet && nextWorkletUnit(sim) < dt * 0.28) {
-          // Occasional organic idle blink in addition to contextual micro-act blinks
-          sim[33] = 0;
+        } else if (sim[33] > -8 && sim[33] < 0) {
+          if (!hasEmote && canCurrentStateBlink && !quiet) {
+            sim[33] += dt;
+            if (sim[33] >= 0) sim[33] = 0;
+          }
         }
 
         // ---- Update 16-Bone Buffer in place ----
@@ -2844,13 +2949,17 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           buf[13] *= 1 / headSquashY;
           buf[14] *= headSquashY;
 
-          // 3 & 4: armBack -> forearmBack (viewer LEFT)
-          buf[17] += (swaySin * 2.6 + idleArmLRot) * idleScale;
-          buf[22] += idleForeLRot * idleScale;
+          // 3 & 4: armBack -> forearmBack (viewer LEFT) — organic asymmetric 1.25 rad phase offset in idle!
+          const armSwayL = Math.sin(sPhase);
+          const armSwayR = Math.sin(sPhase - 1.25);
+          buf[16] += Math.sin(sPhase - 0.3) * 0.42 * idleScale;
+          buf[17] += (armSwayL * 5.2 + idleArmLRot) * idleScale + (hasEmote ? 0 : biasArmLRot);
+          buf[22] += (Math.sin(sPhase - 0.45) * 3.6 + idleForeLRot) * idleScale + (hasEmote ? 0 : biasForeLRot);
 
           // 5 & 6: armFront -> forearmFront (viewer RIGHT)
-          buf[27] += (-swaySin * 2.6 + idleArmRRot) * idleScale;
-          buf[32] += idleForeRRot * idleScale;
+          buf[26] += Math.sin(sPhase - 1.55) * 0.42 * idleScale;
+          buf[27] += (-armSwayR * 4.4 + idleArmRRot) * idleScale + (hasEmote ? 0 : biasArmRRot);
+          buf[32] += (-Math.sin(sPhase - 1.7) * 3.2 + idleForeRRot) * idleScale + (hasEmote ? 0 : biasForeRRot);
 
           // 7 & 8: legBack & legFront (viewer LEFT & RIGHT feet)
           buf[36] += idleLegLTy * idleScale;
@@ -2892,26 +3001,31 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             buf[1] += -hop * 1.25 * idleScale;
             buf[47] += Math.sin(wPhase * 1.6) * 18 * idleScale;
           } else if (speciesCode === 5) {
-            // Axolotl: dreamy incommensurate 3-harmonic underwater hover (`1.0 : 1.73 : 2.91` — never robotic single-sine!)
-            const tDrift = elapsedSec * 1.15;
+            // Axolotl: dreamy incommensurate 3-harmonic underwater hover + full-loop curious tilt, staggered gill flutter & buoyant paws!
+            const tDrift = elapsedSec * 1.55;
             const organicFloat =
               (Math.sin(tDrift) +
-                0.44 * Math.sin(tDrift * 1.73 + 1.1) +
-                0.2 * Math.sin(tDrift * 2.91 + 2.4)) *
-              0.72;
-            const gillL = Math.sin(bPhase * 1.25) + 0.38 * Math.sin(bPhase * 2.16 + 0.7);
-            const gillR = Math.sin(bPhase * 1.25 - 0.95) + 0.38 * Math.sin(bPhase * 2.16 - 0.25);
-            buf[1] += (-0.65 + organicFloat * 1.45) * idleScale;
-            buf[12] += Math.sin(tDrift * 0.85 + 0.6) * 1.8 * idleScale;
-            buf[52] += gillL * (hasFronds ? 3.2 : 9.5) * idleScale;
-            buf[54] *= 1 + gillL * 0.025 * idleScale;
-            buf[57] += -gillR * (hasFronds ? 3.2 : 9.5) * idleScale;
-            buf[59] *= 1 + gillR * 0.025 * idleScale;
-            // Hold right paw naturally slightly outward when gripping a prop (keeps bare idle adorably tucked on belly!)
-            if (hasPropEquipped && !hasEmote) {
-              buf[27] += -24;
-              buf[32] += 14;
-            }
+                0.48 * Math.sin(tDrift * 1.73 + 1.1) +
+                0.24 * Math.sin(tDrift * 2.71 + 2.4)) *
+              0.76;
+            const gillL = Math.sin(bPhase * 1.45) + 0.44 * Math.sin(bPhase * 2.35 + 0.8);
+            const gillR = Math.sin(bPhase * 1.45 - 1.2) + 0.44 * Math.sin(bPhase * 2.35 - 0.4);
+            const curiousTilt = Math.sin(tDrift * 0.92 + 0.4) * 5.4;
+            const weightShift = Math.sin(tDrift * 0.92) * 1.5;
+            buf[0] += weightShift * idleScale;
+            buf[1] += (-0.7 + organicFloat * 1.75) * idleScale;
+            buf[7] += Math.sin(tDrift * 0.92 - 0.25) * 3.0 * idleScale;
+            buf[12] += curiousTilt * idleScale;
+            // Living asymmetric secondary paw float + lively double-harmonic aquatic tail wag across the entire idle cycle!
+            buf[17] += Math.sin(tDrift * 1.35 - 0.25) * 18.0 * idleScale;
+            buf[22] += Math.sin(tDrift * 1.35 - 0.85) * 9.0 * idleScale;
+            buf[27] += -Math.sin(tDrift * 1.35 - 1.95) * 18.0 * idleScale;
+            buf[32] += -Math.sin(tDrift * 1.35 - 2.55) * 9.0 * idleScale;
+            buf[47] += (Math.sin(wPhase * 1.35) * 24.0 + Math.sin(wPhase * 2.5 - 0.8) * 8.5) * idleScale;
+            buf[52] += gillL * (hasFronds ? 6.4 : 11.5) * idleScale;
+            buf[54] *= 1 + gillL * 0.038 * idleScale;
+            buf[57] += -gillR * (hasFronds ? 6.4 : 11.5) * idleScale;
+            buf[59] *= 1 + gillR * 0.038 * idleScale;
           } else if (speciesCode === 6) {
             // Cairn Turtle: grounded steady sway & zen stone-shell breathing settle
             const shellBreath = 1 + Math.sin(bPhase * 0.75) * 0.012 * idleScale;
@@ -2988,9 +3102,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           } else {
             sim[4] = 1;
           }
-          // Auto-fire landing dust puff when falling fast -> hitting ground!
+          // Auto-fire crisp brief landing dust puff (4-6 frames right on touchdown!)
           if (sim[42] > 38 && vy <= 5 && currHipsY >= -0.8 && vfx[0] === 0) {
-            triggerWorkletVfx(vfx, VFX_CODE.dust_puff, 0, 0.42);
+            triggerWorkletVfx(vfx, VFX_CODE.dust_puff, 0, 0.24);
           }
           sim[42] = vy;
           sim[5] = currHipsX;
@@ -3008,9 +3122,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           let targetHatRot = -vrot * 0.09;
           if (targetHatRot < -15) targetHatRot = -15;
           else if (targetHatRot > 15) targetHatRot = 15;
-          let targetCapeRot = -vrot * 0.14 - vx * 0.11;
-          if (targetCapeRot < -22) targetCapeRot = -22;
-          else if (targetCapeRot > 22) targetCapeRot = 22;
+          let targetCapeRot = -vrot * 0.14 - vx * 0.16;
+          if (targetCapeRot < -10) targetCapeRot = -10;
+          else if (targetCapeRot > 10) targetCapeRot = 10;
           let targetEarL = -vy * 0.1 - vrot * 0.07;
           if (targetEarL < -15) targetEarL = -15;
           else if (targetEarL > 15) targetEarL = 15;
@@ -3023,7 +3137,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
           const spHatY = stepSpring(sim, 8, 9, targetHatY, hatSpringK, hatSpringC, dt, -6.5, 4.5);
           const spHatRot = stepSpring(sim, 10, 11, targetHatRot, hatSpringK, hatSpringC, dt, -20, 20);
-          const spCapeRot = stepSpring(sim, 12, 13, targetCapeRot, capeSpringK, capeSpringC, dt, -24, 24);
+          const spCapeRot = stepSpring(sim, 12, 13, targetCapeRot, capeSpringK, capeSpringC, dt, -11, 11);
           const spEarL = stepSpring(sim, 14, 15, targetEarL, 210, 11.5, dt, -18, 18);
           const spEarR = stepSpring(sim, 16, 17, targetEarR, 195, 10.8, dt, -18, 18);
           const spNeckRot = stepSpring(sim, 18, 19, targetNeckRot, neckSpringK, neckSpringC, dt, -15, 15);
@@ -3035,30 +3149,45 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           buf[52] += spEarL;
           buf[57] += spEarR;
 
-          // Independent 6-frond cascading spring wave (top leads -> mid trails 2-3f -> bottom trails 4-5f!)
+          // Independent 6-frond cascading aquatic wave + reactive upward lower-gill clearance when same-side arm raises!
           if (hasFronds) {
             const fb = frondBuf.value;
-            const fw = elapsedSec * 2.25;
-            const lWave0 = (Math.sin(fw - frondLag0) + 0.45 * Math.sin(fw * 1.73 - frondLag0 + 0.8) + 0.18 * Math.sin(fw * 2.91 - frondLag0)) * 5.8 * frondAmp0;
-            const lWave1 = (Math.sin(fw - frondLag1) + 0.45 * Math.sin(fw * 1.73 - frondLag1 + 0.8) + 0.18 * Math.sin(fw * 2.91 - frondLag1)) * 6.8 * frondAmp1;
-            const lWave2 = (Math.sin(fw - frondLag2) + 0.45 * Math.sin(fw * 1.73 - frondLag2 + 0.8) + 0.18 * Math.sin(fw * 2.91 - frondLag2)) * 7.2 * frondAmp2;
-            const rWave0 = -(Math.sin(fw - frondLag0 - 0.55) + 0.45 * Math.sin(fw * 1.73 - frondLag0 + 0.25) + 0.18 * Math.sin(fw * 2.91 - frondLag0)) * 5.8 * frondAmp0;
-            const rWave1 = -(Math.sin(fw - frondLag1 - 0.55) + 0.45 * Math.sin(fw * 1.73 - frondLag1 + 0.25) + 0.18 * Math.sin(fw * 2.91 - frondLag1)) * 6.8 * frondAmp1;
-            const rWave2 = -(Math.sin(fw - frondLag2 - 0.55) + 0.45 * Math.sin(fw * 1.73 - frondLag2 + 0.25) + 0.18 * Math.sin(fw * 2.91 - frondLag2)) * 7.2 * frondAmp2;
-            fb[0] = lWave0 * idleScale + spEarL * 0.55 * frondAmp0;
-            fb[1] = lWave1 * idleScale + spEarL * 0.85 * frondAmp1;
-            fb[2] = lWave2 * idleScale + spEarL * 1.15 * frondAmp2;
-            fb[3] = rWave0 * idleScale + spEarR * 0.55 * frondAmp0;
-            fb[4] = rWave1 * idleScale + spEarR * 0.85 * frondAmp1;
-            fb[5] = rWave2 * idleScale + spEarR * 1.15 * frondAmp2;
+            const fw = elapsedSec * 2.35;
+            const lWave0 = (Math.sin(fw - frondLag0) + 0.48 * Math.sin(fw * 1.73 - frondLag0 + 0.8) + 0.2 * Math.sin(fw * 2.91 - frondLag0)) * 7.6 * frondAmp0;
+            const lWave1 = (Math.sin(fw - frondLag1 - 0.35) + 0.48 * Math.sin(fw * 1.73 - frondLag1 + 0.45) + 0.2 * Math.sin(fw * 2.91 - frondLag1)) * 9.2 * frondAmp1;
+            const lWave2 = (Math.sin(fw - frondLag2 - 0.7) + 0.48 * Math.sin(fw * 1.73 - frondLag2 + 0.1) + 0.2 * Math.sin(fw * 2.91 - frondLag2)) * 9.8 * frondAmp2;
+            const rWave0 = -(Math.sin(fw - frondLag0 - 0.95) + 0.48 * Math.sin(fw * 1.73 - frondLag0 + 0.1) + 0.2 * Math.sin(fw * 2.91 - frondLag0 - 0.5)) * 7.6 * frondAmp0;
+            const rWave1 = -(Math.sin(fw - frondLag1 - 1.3) + 0.48 * Math.sin(fw * 1.73 - frondLag1 - 0.25) + 0.2 * Math.sin(fw * 2.91 - frondLag1 - 0.5)) * 9.2 * frondAmp1;
+            const rWave2 = -(Math.sin(fw - frondLag2 - 1.65) + 0.48 * Math.sin(fw * 1.73 - frondLag2 - 0.6) + 0.2 * Math.sin(fw * 2.91 - frondLag2 - 0.5)) * 9.8 * frondAmp2;
+            const lArmLift = Math.max(0, Math.min(1, (buf[17] + armBackReactRot.value - 38) / 52));
+            const rArmLift = Math.max(0, Math.min(1, (-(buf[27] + armFrontReactRot.value) - 38) / 52));
+            fb[0] = lWave0 * idleScale + spEarL * 0.55 * frondAmp0 + lArmLift * 4.5;
+            fb[1] = lWave1 * idleScale + spEarL * 0.85 * frondAmp1 + lArmLift * 9.5;
+            fb[2] = lWave2 * idleScale + spEarL * 1.15 * frondAmp2 + lArmLift * 18.5;
+            fb[3] = rWave0 * idleScale + spEarR * 0.55 * frondAmp0 - rArmLift * 4.5;
+            fb[4] = rWave1 * idleScale + spEarR * 0.85 * frondAmp1 - rArmLift * 9.5;
+            fb[5] = rWave2 * idleScale + spEarR * 1.15 * frondAmp2 - rArmLift * 18.5;
           }
 
           // 12: hatBounce (offset 60)
           buf[61] += spHatY * hatSpringGain + headLagSin * 0.28 * idleScale;
           buf[62] += spHatRot * hatSpringGain + capeLagSin * 1.1 * idleScale;
 
-          // 13: capeSway (offset 65)
-          buf[67] += capeLagSin * 4.2 * idleScale + spCapeRot * capeSpringGain;
+          // 13: capeSway (offset 65) — grounded smooth bell-cape billow strictly BELOW shoulders (ZERO floating shoulder shards on f012/f014!)
+          const capeFlutter = Math.sin(elapsedSec * 4.4 - 0.8) * 1.8;
+          const targetCapeTx = Math.max(-2.2, Math.min(2.2, -vx * 0.09 - vrot * 0.04 + Math.sin(elapsedSec * 3.8) * 0.6));
+          const targetCapeSx = Math.max(
+            0.96,
+            Math.min(1.08, 1.0 + Math.max(0, vy) * 0.0014 + Math.abs(vx) * 0.0012 + Math.sin(elapsedSec * 4.4) * 0.03)
+          );
+          const targetCapeSy = Math.max(0.95, Math.min(1.08, 1 - vy * 0.0014 + Math.cos(elapsedSec * 4.4) * 0.025));
+          const spCapeTx = stepSpring(sim, 56, 57, targetCapeTx, capeSpringK * 0.65, capeSpringC * 0.82, dt, -2.4, 2.4);
+          const spCapeSx = stepSpring(sim, 52, 53, targetCapeSx, capeSpringK * 0.72, capeSpringC * 0.84, dt, 0.94, 1.1);
+          const spCapeSy = stepSpring(sim, 54, 55, targetCapeSy, capeSpringK * 0.72, capeSpringC * 0.84, dt, 0.94, 1.08);
+          buf[65] += spCapeTx * capeSpringGain;
+          buf[67] += capeLagSin * 3.2 * idleScale + capeFlutter + spCapeRot * 0.75 * capeSpringGain;
+          buf[68] *= spCapeSx;
+          buf[69] *= spCapeSy;
 
           // 14: neckSway (offset 70)
           buf[71] += headLagSin * 0.3 * idleScale + spHatY * 0.2 * neckSpringGain;
@@ -3092,7 +3221,15 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           const theta = headYaw * (Math.PI / 2);
           const yawSin = Math.sin(theta);
           const yawCos = Math.cos(theta);
-          const isBack = yawCos < 0.12 ? 1 : 0;
+          // Rotational spin velocity clamped gently (`[-8..+8]`) so back-view lower gills NEVER fold vertically behind neck!
+          let yawVel = (headYaw - sim[58]) / dt;
+          if (yawVel < -14) yawVel = -14;
+          else if (yawVel > 14) yawVel = 14;
+          sim[58] = headYaw;
+          const spinDragDeg = Math.abs(yawVel) > 0.35 ? Math.max(-8, Math.min(8, yawVel * 1.25)) : 0;
+
+          // Back-view swap at 88.3° (`yawCos <= 0.03`) strictly AFTER elliptical head-clipped rim-wrap carries every facial feature smoothly past the cheek edge -> ZERO 1-frame face block pop!
+          const isBack = yawCos <= 0.03 ? 1 : 0;
 
           // Living Propeller Beanie helicopter spin (accelerates cleanly on jumps, cheers & reactions!)
           const propSpeed = 11.5 + Math.abs(vy) * 0.45 + (hasEmote ? 9.0 : 0);
@@ -3107,13 +3244,38 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             sim[40] = 0;
           }
 
-          // Apply 2.5D spherical counter-parallax to ears & hat directly in boneBuf!
-          buf[50] += -yawSin * 3.4;
-          buf[53] *= 1 - (yawSin > 0 ? yawSin : 0) * 0.28;
-          buf[55] += -yawSin * 3.4;
-          buf[58] *= 1 - (yawSin < 0 ? -yawSin : 0) * 0.28;
-          buf[60] += yawSin * 2.8;
-          buf[62] += yawSin * 3.8;
+          // True 3D spherical head narrowing + orbital 3D ear/gill depth shift (gills orbit smoothly around head during 360° spin!)
+          const absYawCos = Math.abs(yawCos);
+          const profileTighten = 1 - absYawCos;
+          const posYaw = yawSin > 0 ? yawSin : 0;
+          const negYaw = yawSin < 0 ? -yawSin : 0;
+          buf[10] += yawSin * 1.45;
+          buf[13] *= 0.91 + 0.09 * absYawCos;
+          buf[50] += profileTighten * 4.6 + negYaw * 3.8;
+          buf[53] *= Math.max(0.68, 0.72 + 0.28 * absYawCos + posYaw * 0.1 - negYaw * 0.06);
+          buf[55] += -profileTighten * 4.6 - posYaw * 3.8;
+          buf[58] *= Math.max(0.68, 0.72 + 0.28 * absYawCos + negYaw * 0.1 - posYaw * 0.06);
+          if (isBack > 0.5) {
+            // Gentle aerodynamic gill/ear sweep during 360° back-view (ZERO downward collapse behind neck on f023!)
+            buf[52] += -4 - spinDragDeg * 0.35;
+            buf[57] += 4 - spinDragDeg * 0.35;
+            if (hasFronds) {
+              const fb = frondBuf.value;
+              fb[0] -= spinDragDeg * 0.25;
+              fb[1] -= spinDragDeg * 0.35;
+              fb[2] -= spinDragDeg * 0.35;
+              fb[3] -= spinDragDeg * 0.25;
+              fb[4] -= spinDragDeg * 0.35;
+              fb[5] -= spinDragDeg * 0.35;
+            }
+          } else {
+            buf[52] -= spinDragDeg * 0.55;
+            buf[57] -= spinDragDeg * 0.55;
+            // Smooth C∞ continuous yaw-coupled tail wag (ZERO discrete >0.15 step pop!)
+            buf[47] += -yawSin * 14;
+          }
+          buf[60] += yawSin * 3.8;
+          buf[62] += yawSin * 4.5;
 
           const vb = volBuf.value;
           vb[0] = yawSin;
@@ -3203,9 +3365,12 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           }
 
           const fb = faceBuf.value;
-          fb[FACE_BUF.faceTx] = yawSin * 6.5;
-          fb[FACE_BUF.faceTy] = headPitch * 4.2;
-          fb[FACE_BUF.faceScaleX] = (0.8 + 0.2 * Math.max(0, yawCos)) * popSx;
+          // Elliptical head-clipped spherical rim-wrap projection: carries features smoothly off rim BEFORE 88.3° & re-enters cleanly inside cheek margin on f025–f026!
+          const s2 = yawSin * yawSin;
+          fb[FACE_BUF.faceTx] = yawSin * (9.0 + 18.0 * s2 * s2);
+          fb[FACE_BUF.faceTy] = headPitch * 3.8;
+          const rawFaceSx = yawCos > 0 ? Math.pow(yawCos, 0.65) : 0.24;
+          fb[FACE_BUF.faceScaleX] = (rawFaceSx < 0.24 ? 0.24 : rawFaceSx) * popSx;
           fb[FACE_BUF.faceScaleY] = popSy;
           fb[FACE_BUF.blinkL] = hasBlinkOverride ? blinkOverrideVal : fBlinkL;
           fb[FACE_BUF.blinkR] = hasBlinkOverride ? blinkOverrideVal : fBlinkR;
@@ -3223,6 +3388,63 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           fb[FACE_BUF.mouthJitter] = fMouthJitter;
           fb[FACE_BUF.cheekLift] = fCheekLift;
           fb[FACE_BUF.fxPhase] = (fb[FACE_BUF.fxPhase] + dt * 3.4) % TAU;
+
+          // ---- Update Live Curved Cubic-Bezier Arms (`armBuf`) with 2nd-order overlapping wrist drag ----
+          if (liveArmSpec !== null) {
+            const ab = armBuf.value;
+            const armLTx = buf[15];
+            const armLTy = buf[16] + armBackReactTy.value;
+            const armLRot = buf[17] + armBackReactRot.value;
+            const foreLRot = buf[22] + forearmBackReactRot.value;
+            const reachL = buf[19];
+
+            const armRTx = buf[25];
+            let armRTy = buf[26] + armFrontReactTy.value;
+            let armRRot = buf[27] + armFrontReactRot.value;
+            let foreRRot = buf[32] + forearmFrontReactRot.value;
+            let reachR = buf[29];
+
+            // Celebratory dynamic beat-synced #1 Foam Finger cheer-pump: sweeps exuberantly between ~3:15 (`-66/-78`) and ~1:45 (`-98/-116`, wide clear of gills!) -> ZERO rigid horizontal lock!
+            if (hasPropEquipped) {
+              if (hasEmote) {
+                const beatWave = 0.5 + 0.5 * Math.sin(emT * TAU * 2 - 0.6);
+                const subBounce = 0.14 * Math.sin(emT * TAU * 4);
+                const cheer = Math.max(0, Math.min(1, beatWave + subBounce));
+                armRRot = -66 - cheer * 32;
+                foreRRot = -78 - cheer * 38;
+                armRTy = 0.5 - cheer * 1.4;
+                reachR = 1.05 + cheer * 0.17;
+              } else {
+                const idlePump = 0.5 + 0.5 * Math.sin(sPhase * 1.6);
+                armRRot = -70 - idlePump * 16;
+                foreRRot = -84 - idlePump * 18;
+                armRTy = 0.3 - idlePump * 0.7;
+                reachR = 1.08 + idlePump * 0.08;
+              }
+            }
+
+            // 2nd-order overlapping wrist drag springs driven by angular arm velocity (automatic Disney S/C curves!)
+            let armLVel = (armLRot - sim[46]) / dt;
+            let armRVel = (armRRot - sim[47]) / dt;
+            if (armLVel < -320) armLVel = -320;
+            else if (armLVel > 320) armLVel = 320;
+            if (armRVel < -320) armRVel = -320;
+            else if (armRVel > 320) armRVel = 320;
+            sim[46] = armLRot;
+            sim[47] = armRRot;
+            const dragL = stepSpring(sim, 48, 49, -armLVel * 0.085, 165, 11.5, dt, -26, 26);
+            const dragR = stepSpring(sim, 50, 51, armRVel * 0.085, 165, 11.5, dt, -26, 26);
+
+            // Smooth finger-spread target (opens organically when waving/floating, curls softly on clap/fist)
+            const dynOpenL = Math.abs(armLRot) > 36 && pawTargetL > 0.2 ? Math.max(pawTargetL, 0.88) : pawTargetL;
+            const dynOpenR = Math.abs(armRRot) > 36 && pawTargetR > 0.2 ? Math.max(pawTargetR, 0.88) : pawTargetR;
+            const openAlpha = dt * 14 > 1 ? 1 : dt * 14;
+            sim[44] += (dynOpenL - sim[44]) * openAlpha;
+            sim[45] += (dynOpenR - sim[45]) * openAlpha;
+
+            writeArmKinematicsInto(ab, 0, -1, liveArmSpec, armLTx, armLTy, armLRot, foreLRot, reachL, sim[44], dragL, hasTorsoOutfit);
+            writeArmKinematicsInto(ab, ARM_STRIDE, 1, liveArmSpec, armRTx, armRTy, armRRot, foreRRot, reachR, sim[45], dragR, hasTorsoOutfit);
+          }
 
           return buf;
         };
@@ -3244,17 +3466,6 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     /* -------------------------------------------------------------------- */
 
     const staticBones = scrubSample?.bones ?? null;
-    const hipsStyle = useBoneStyle(
-      boneBuf,
-      'hips',
-      pivots.hips,
-      unit,
-      hipsReactTx,
-      hipsReactTy,
-      hipsReactRot,
-      hipsReactScaleY,
-      staticBones?.hips
-    );
     const hipsUpperStyle = useBoneStyle(
       boneBuf,
       'hips',
@@ -3353,7 +3564,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       }
       const buf = boneBuf.value;
       const pinned = pinBuf.value[0] > 0.5;
-      const hipsTx = (hasStaticHips ? staticHipsTx : buf[0]) + hipsReactTx.value;
+      const emoteHipsTx = hasStaticHips ? staticHipsTx : buf[0];
+      const reactTx = hipsReactTx.value;
       const hipsTy = (hasStaticHips ? staticHipsTy : buf[1]) + hipsReactTy.value;
       const hipsRot = (hasStaticHips ? (staticBones?.hips.rot ?? 0) : buf[2]) + hipsReactRot.value;
       const reactSy = hipsReactScaleY.value;
@@ -3363,12 +3575,18 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const ltx = hasStaticLegL ? stLegLTx : buf[legBackIdx];
       const lty = (hasStaticLegL ? stLegLTy : buf[legBackIdx + 1]) + legBackReactTy.value;
       const lrot = (hasStaticLegL ? stLegLRot : buf[legBackIdx + 2]) + legBackReactRot.value;
-      // Planted foot stays flat on y=91.5 even during deep squats/tilts; tracks hip squash width seamlessly!
-      const effectiveTy = pinned ? (hipsTy < 0 ? hipsTy : 0) + (lty < 0 ? lty : 0) : hipsTy + lty;
+      // Planted stance foot stays grounded while yielding gently on deep downhill leans (prevents downhill foot collapse into belly!)
+      const worldTx = pinned ? emoteHipsTx * 0.38 + reactTx + ltx : emoteHipsTx + reactTx + ltx + spreadX;
+      const hipRiseL = -hipsTy + (hipsRot > 0 ? hipsRot * 0.16 : 0);
+      const pinFollowL = hipRiseL > 1.45 ? -(hipRiseL - 1.45) : 0;
+      const hipDropL = Math.max(0, hipsTy) + (hipsRot < 0 ? -hipsRot * 0.14 : 0);
+      const dropReliefL = hipDropL > 1.1 ? Math.min(1.05, (hipDropL - 1.1) * 0.55) : 0;
+      const unpinnedHipsTyL = hipsTy > 0.7 ? 0.7 : hipsTy;
+      const effectiveTy = pinned ? pinFollowL + dropReliefL + (lty < 0 ? lty : 0) : unpinnedHipsTyL + lty;
       const effectiveRot = pinned ? lrot : hipsRot * 0.65 + lrot;
       return {
         transform: [
-          { translateX: (hipsTx + ltx + spreadX) * unit + legBackOx },
+          { translateX: worldTx * unit + legBackOx },
           { translateY: effectiveTy * unit + legBackOy },
           { rotate: `${effectiveRot}deg` },
           { translateX: -legBackOx },
@@ -3384,7 +3602,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       }
       const buf = boneBuf.value;
       const pinned = pinBuf.value[1] > 0.5;
-      const hipsTx = (hasStaticHips ? staticHipsTx : buf[0]) + hipsReactTx.value;
+      const emoteHipsTx = hasStaticHips ? staticHipsTx : buf[0];
+      const reactTx = hipsReactTx.value;
       const hipsTy = (hasStaticHips ? staticHipsTy : buf[1]) + hipsReactTy.value;
       const hipsRot = (hasStaticHips ? (staticBones?.hips.rot ?? 0) : buf[2]) + hipsReactRot.value;
       const reactSy = hipsReactScaleY.value;
@@ -3394,11 +3613,17 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const rtx = hasStaticLegR ? stLegRTx : buf[legFrontIdx];
       const rty = (hasStaticLegR ? stLegRTy : buf[legFrontIdx + 1]) + legFrontReactTy.value;
       const rrot = (hasStaticLegR ? stLegRRot : buf[legFrontIdx + 2]) + legFrontReactRot.value;
-      const effectiveTy = pinned ? (hipsTy < 0 ? hipsTy : 0) + (rty < 0 ? rty : 0) : hipsTy + rty;
+      const worldTx = pinned ? emoteHipsTx * 0.38 + reactTx + rtx : emoteHipsTx + reactTx + rtx + spreadX;
+      const hipRiseR = -hipsTy + (hipsRot < 0 ? -hipsRot * 0.16 : 0);
+      const pinFollowR = hipRiseR > 1.45 ? -(hipRiseR - 1.45) : 0;
+      const hipDropR = Math.max(0, hipsTy) + (hipsRot > 0 ? hipsRot * 0.14 : 0);
+      const dropReliefR = hipDropR > 1.1 ? Math.min(1.05, (hipDropR - 1.1) * 0.55) : 0;
+      const unpinnedHipsTyR = hipsTy > 0.7 ? 0.7 : hipsTy;
+      const effectiveTy = pinned ? pinFollowR + dropReliefR + (rty < 0 ? rty : 0) : unpinnedHipsTyR + rty;
       const effectiveRot = pinned ? rrot : hipsRot * 0.65 + rrot;
       return {
         transform: [
-          { translateX: (hipsTx + rtx + spreadX) * unit + legFrontOx },
+          { translateX: worldTx * unit + legFrontOx },
           { translateY: effectiveTy * unit + legFrontOy },
           { rotate: `${effectiveRot}deg` },
           { translateX: -legFrontOx },
@@ -3409,15 +3634,175 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const torsoStyle = useBoneStyle(boneBuf, 'torso', pivots.torso, unit, undefined, undefined, torsoReactRot, undefined, staticBones?.torso);
     const torsoBackMirrorStyle = useBoneStyle(boneBuf, 'torso', pivots.torso, unit, undefined, undefined, torsoReactRot, undefined, staticBones?.torso);
-    const torsoBodyMirrorStyle = useBoneStyle(boneBuf, 'torso', pivots.torso, unit, undefined, undefined, torsoReactRot, undefined, staticBones?.torso);
     const capeStyle = useBoneStyle(boneBuf, 'capeSway', sockets.back, unit, undefined, undefined, capeReactRot, undefined, staticBones?.capeSway);
     const neckStyle = useBoneStyle(boneBuf, 'neckSway', sockets.neck, unit, undefined, undefined, neckReactRot, undefined, staticBones?.neckSway);
-    const tailStyle = useBoneStyle(boneBuf, 'tail', pivots.tail, unit, undefined, undefined, tailReactRot, undefined, staticBones?.tail);
+    const tailOx = (pivots.tail.x - 50) * unit;
+    const tailOy = (pivots.tail.y - 50) * unit;
+    const tailIdx = BONE_INDEX.tail * 5;
+    const hasStaticTail = staticBones?.tail !== undefined;
+    const stTailTx = staticBones?.tail.tx ?? 0;
+    const stTailTy = staticBones?.tail.ty ?? 0;
+    const stTailRot = staticBones?.tail.rot ?? 0;
+    const stTailSx = staticBones?.tail.scaleX ?? 1;
+    const stTailSy = staticBones?.tail.scaleY ?? 1;
+
+    // Zero-Ghost Single-Swap 360° Orbital Rear Tail (EXACT same `hipsUpperStyle` + `torsoStyle` parent transform for BOTH layers -> ZERO offset clamshell double-tail!):
+    // - Swaps cleanly at exact `byCos = 0` (`±90°`) while `orbitRadius = absTailPivotDx + 9.2` pins the tail root strictly tangent OUTSIDE the outer hip outline!
+    const tailPivotDx = pivots.tail.x - 50;
+    const absTailPivotDx = Math.abs(tailPivotDx);
+    const tailNativeSign = tailPivotDx >= 0 ? 1 : -1;
+
+    const tailStyle = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const byTheta = volBuf.value[3] * (Math.PI / 2);
+      const byCos = Math.cos(byTheta);
+      if (byCos <= 0) return { opacity: 0 };
+      const bySin = Math.sin(byTheta);
+      const absU = Math.abs(bySin);
+      const buf = boneBuf.value;
+      const rawBlend = (0.92 - byCos) / 0.42;
+      const cB = rawBlend <= 0 ? 0 : rawBlend >= 1 ? 1 : rawBlend;
+      const blend = cB * cB * (3 - 2 * cB);
+      const targetU = tailNativeSign * (1 - blend) - bySin * blend;
+      let orbitRot = 0;
+      let orbitSx = 1;
+      const orbitTy = -1.6 * blend;
+      if (tailNativeSign > 0) {
+        if (bySin >= 0) {
+          orbitRot = blend * 158;
+          orbitSx = 0.56 + 0.44 * Math.abs(targetU);
+        } else {
+          orbitRot = blend * 22;
+        }
+      } else {
+        if (bySin <= 0) {
+          orbitRot = -blend * 158;
+          orbitSx = 0.56 + 0.44 * Math.abs(targetU);
+        } else {
+          orbitRot = -blend * 22;
+        }
+      }
+      const orbitRadius = absTailPivotDx + 9.2 * absU * absU * blend;
+      const orbitTx = targetU * orbitRadius - tailPivotDx;
+      const tx = (hasStaticTail ? stTailTx : buf[tailIdx]) + orbitTx;
+      const ty = (hasStaticTail ? stTailTy : buf[tailIdx + 1]) + orbitTy;
+      const rot = (hasStaticTail ? stTailRot : buf[tailIdx + 2]) * (1 - blend * 0.6) + tailReactRot.value + orbitRot;
+      const sx = (hasStaticTail ? stTailSx : buf[tailIdx + 3]) * orbitSx;
+      const sy = hasStaticTail ? stTailSy : buf[tailIdx + 4];
+      return {
+        opacity: 1,
+        transform: [
+          { translateX: tx * unit + tailOx },
+          { translateY: ty * unit + tailOy },
+          { rotate: `${rot}deg` },
+          { scaleX: sx },
+          { scaleY: sy },
+          { translateX: -tailOx },
+          { translateY: -tailOy },
+        ],
+      };
+    });
+
+    // Foreground Back-View Tail (exact `byCos <= 0` complement of `tailStyle` under identical `hipsUpper + torso` parent -> ZERO double-tail ghosting!)
+    const tailBackViewStyle = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const byTheta = volBuf.value[3] * (Math.PI / 2);
+      const byCos = Math.cos(byTheta);
+      if (byCos > 0) return { opacity: 0 };
+      const u = Math.sin(byTheta);
+      const absU = Math.abs(u);
+      const targetU = -u;
+      const buf = boneBuf.value;
+      const orbitRadius = absTailPivotDx + 9.2 * absU * absU;
+      const orbitTx = targetU * orbitRadius - tailPivotDx;
+      const orbitTy = -1.6 * absU - 2.8 * (1 - absU);
+      const spinTrail = (1 - absU) * 32 + Math.sin(volBuf.value[3] * Math.PI * 3) * (1 - absU) * 14;
+      const orbitRot = (tailNativeSign > 0 ? 90 + u * 68 : -90 + u * 68) + spinTrail;
+      const orbitSx = 0.56 + 0.44 * absU;
+      const tx = (hasStaticTail ? stTailTx : buf[tailIdx]) + orbitTx;
+      const ty = (hasStaticTail ? stTailTy : buf[tailIdx + 1]) + orbitTy;
+      const rot = (hasStaticTail ? stTailRot : buf[tailIdx + 2]) * 0.4 + tailReactRot.value + orbitRot;
+      const sx = (hasStaticTail ? stTailSx : buf[tailIdx + 3]) * orbitSx;
+      const sy = hasStaticTail ? stTailSy : buf[tailIdx + 4];
+      return {
+        opacity: 1,
+        transform: [
+          { translateX: tx * unit + tailOx },
+          { translateY: ty * unit + tailOy },
+          { rotate: `${rot}deg` },
+          { scaleX: sx },
+          { scaleY: sy },
+          { translateX: -tailOx },
+          { translateY: -tailOy },
+        ],
+      };
+    });
     const armBackStyle = useBoneStyle(boneBuf, 'armBack', pivots.armBack, unit, undefined, armBackReactTy, armBackReactRot, undefined, staticBones?.armBack);
     const forearmBackStyle = useBoneStyle(boneBuf, 'forearmBack', pivots.forearmBack, unit, undefined, undefined, forearmBackReactRot, undefined, staticBones?.forearmBack);
     const armFrontStyle = useBoneStyle(boneBuf, 'armFront', pivots.armFront, unit, undefined, armFrontReactTy, armFrontReactRot, undefined, staticBones?.armFront);
     const forearmFrontStyle = useBoneStyle(boneBuf, 'forearmFront', pivots.forearmFront, unit, undefined, undefined, forearmFrontReactRot, undefined, staticBones?.forearmFront);
     const propStyle = useBoneStyle(boneBuf, 'prop', sockets.handR, unit, undefined, undefined, undefined, undefined, staticBones?.prop);
+
+    // Static curved-arm buffer for lightweight / static / scrubbed renders
+    const staticArmBuf = useMemo<readonly number[] | null>(() => {
+      if (!liveArmSpec) return null;
+      if (shouldRunLiveLoop && !staticBones) return null;
+      const out = makeRestArmBuffer(liveArmSpec);
+      const ab = staticBones?.armBack;
+      const fb = staticBones?.forearmBack;
+      const af = staticBones?.armFront;
+      const ff = staticBones?.forearmFront;
+      const lRot = ab?.rot ?? biasArmLRot;
+      const lFore = fb?.rot ?? biasForeLRot;
+      let rRot = af?.rot ?? biasArmRRot;
+      let rFore = ff?.rot ?? biasForeRRot;
+      let rReach = af?.scaleY ?? 1;
+      if (hasPropEquipped && !staticBones) {
+        rRot = -68;
+        rFore = -114;
+        rReach = 1.16;
+      } else if (hasPropEquipped) {
+        rRot = -68 + (rRot + 68) * 0.14;
+        if (rRot < -78) rRot = -78;
+        else if (rRot > -58) rRot = -58;
+        rFore = -114 + (rFore + 114) * 0.14;
+        if (rFore < -120) rFore = -120;
+        else if (rFore > -106) rFore = -106;
+        if (rReach < 1.14) rReach = 1.14;
+      }
+      writeArmKinematicsInto(
+        out, 0, -1, liveArmSpec,
+        ab?.tx ?? 0, ab?.ty ?? 0, lRot, lFore, ab?.scaleY ?? 1, pawTargetL, 0, hasTorsoOutfit
+      );
+      writeArmKinematicsInto(
+        out, ARM_STRIDE, 1, liveArmSpec,
+        af?.tx ?? 0, af?.ty ?? 0, rRot, rFore, rReach, pawTargetR, 0, hasTorsoOutfit
+      );
+      return out;
+    }, [liveArmSpec, shouldRunLiveLoop, staticBones, hasPropEquipped, hasTorsoOutfit, pawTargetL, pawTargetR, biasArmLRot, biasForeLRot, biasArmRRot, biasForeRRot]);
+
+    const handROx = (sockets.handR.x - 50) * unit;
+    const handROy = (sockets.handR.y - 50) * unit;
+    const livePropStyle = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const ab = staticArmBuf ?? armBuf.value;
+      // Lock #1 Foam Finger orientation smoothly to live forearm tangent (`152 + wristDeg`, dynamic `[32°..74°]` cheer-pump range -> ZERO wooden lock & ZERO wrist kink!)
+      const hx = ab[ARM_STRIDE + 6] + 0.7;
+      const hy = ab[ARM_STRIDE + 7] - 0.6;
+      const wristDeg = ab[ARM_STRIDE + 10];
+      const alignedTilt = 152 + wristDeg;
+      const clampedTilt = alignedTilt < 32 ? 32 : alignedTilt > 74 ? 74 : alignedTilt;
+      return {
+        transform: [
+          { translateX: (hx - sockets.handR.x) * unit + handROx },
+          { translateY: (hy - sockets.handR.y) * unit + handROy },
+          { rotate: `${clampedTilt}deg` },
+          { scale: 0.64 },
+          { translateX: -handROx },
+          { translateY: -handROy },
+        ],
+      };
+    });
     const headStyle = useBoneStyle(boneBuf, 'head', pivots.head, unit, undefined, headReactTy, headReactRot, undefined, staticBones?.head);
     const earBackStyle = useBoneStyle(boneBuf, 'earBack', pivots.earBack, unit, undefined, undefined, earBackReactRot, undefined, staticBones?.earBack);
     const earFrontStyle = useBoneStyle(boneBuf, 'earFront', pivots.earFront, unit, undefined, undefined, earFrontReactRot, undefined, staticBones?.earFront);
@@ -3452,7 +3837,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (frameTick.value < 0) return { opacity: 0 };
       const r = frondBuf.value[0];
       const yaw = volBuf.value[0];
-      const sx = 1 - (yaw > 0 ? yaw * 0.16 : -yaw * 0.06);
+      const sx = 1 - (yaw > 0 ? yaw * 0.06 : -yaw * 0.03);
       return {
         transform: [
           { translateX: fb0Ox },
@@ -3468,7 +3853,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (frameTick.value < 0) return { opacity: 0 };
       const r = frondBuf.value[1];
       const yaw = volBuf.value[0];
-      const sx = 1 - (yaw > 0 ? yaw * 0.22 : -yaw * 0.08);
+      const sx = 1 - (yaw > 0 ? yaw * 0.08 : -yaw * 0.04);
       return {
         transform: [
           { translateX: fb1Ox },
@@ -3484,7 +3869,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (frameTick.value < 0) return { opacity: 0 };
       const r = frondBuf.value[2];
       const yaw = volBuf.value[0];
-      const sx = 1 - (yaw > 0 ? yaw * 0.2 : -yaw * 0.07);
+      const sx = 1 - (yaw > 0 ? yaw * 0.08 : -yaw * 0.04);
       return {
         transform: [
           { translateX: fb2Ox },
@@ -3500,7 +3885,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (frameTick.value < 0) return { opacity: 0 };
       const r = frondBuf.value[3];
       const yaw = volBuf.value[0];
-      const sx = 1 - (yaw < 0 ? -yaw * 0.16 : yaw * 0.06);
+      const sx = 1 - (yaw < 0 ? -yaw * 0.06 : yaw * 0.03);
       return {
         transform: [
           { translateX: ff0Ox },
@@ -3516,7 +3901,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (frameTick.value < 0) return { opacity: 0 };
       const r = frondBuf.value[4];
       const yaw = volBuf.value[0];
-      const sx = 1 - (yaw < 0 ? -yaw * 0.22 : yaw * 0.08);
+      const sx = 1 - (yaw < 0 ? -yaw * 0.08 : yaw * 0.04);
       return {
         transform: [
           { translateX: ff1Ox },
@@ -3532,7 +3917,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (frameTick.value < 0) return { opacity: 0 };
       const r = frondBuf.value[5];
       const yaw = volBuf.value[0];
-      const sx = 1 - (yaw < 0 ? -yaw * 0.2 : yaw * 0.07);
+      const sx = 1 - (yaw < 0 ? -yaw * 0.08 : yaw * 0.04);
       return {
         transform: [
           { translateX: ff2Ox },
@@ -3553,6 +3938,25 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const headBackVisStyle = useAnimatedStyle(() => {
       if (frameTick.value < 0) return { opacity: 0 };
       return { opacity: volBuf.value[4] > 0.5 ? 1 : 0 };
+    });
+
+    // Front-torso belly/chin shading fades smoothly to EXACT 0.00 by 82° (`byCos <= 0.14`) in lockstep with the face rolling off the rim!
+    // ZERO head/torso facing mismatch on f013 / f024 AND ZERO 1-frame shading pop!
+    const torsoFrontVisStyle = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const byCos = Math.cos(volBuf.value[3] * (Math.PI / 2));
+      const t = (byCos - 0.14) / 0.58;
+      const c = t <= 0 ? 0 : t >= 1 ? 1 : t;
+      return { opacity: c * c * (3 - 2 * c) };
+    });
+
+    // Subtle 3D back-torso volume shading (nape shadow + dorsal rim highlight) fading smoothly in across rear view `byCos ∈ [-0.65 .. -0.05]`!
+    const torsoBackVisStyle = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const byCos = Math.cos(volBuf.value[3] * (Math.PI / 2));
+      const t = (-byCos - 0.05) / 0.6;
+      const c = t <= 0 ? 0 : t >= 1 ? 1 : t;
+      return { opacity: c * c * (3 - 2 * c) };
     });
 
     const snoutParallaxStyle = useAnimatedStyle(() => {
@@ -3668,14 +4072,20 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           transform: [{ translateY: Math.sin(rad * 0.35) * 1.8 * unit }],
         };
       }
-      // Horizontal propeller blades spinning cleanly around vertical shaft (`scaleX = cos(rad)`)!
+      // True horizontal perspective propeller foreshortening (`|scaleX| >= 0.30` & gentle `scaleY` flatten -> ZERO vertical bunny-ear flip!)
       const sx = Math.cos(rad);
-      const clampedSx = Math.abs(sx) < 0.14 ? (sx < 0 ? -0.14 : 0.14) : sx;
+      const absSx = Math.abs(sx);
+      const magSx = 0.3 + 0.7 * absSx;
+      const clampedSx = sx < 0 ? -magSx : magSx;
+      const edgeFlatY = 0.68 + 0.32 * absSx;
+      const tiltDeg = Math.sin(rad) * 4.5;
       return {
         transform: [
           { translateX: propHubOx },
           { translateY: propHubOy },
+          { rotate: `${tiltDeg}deg` },
           { scaleX: clampedSx },
+          { scaleY: edgeFlatY },
           { translateX: -propHubOx },
           { translateY: -propHubOy },
         ],
@@ -3776,17 +4186,27 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const propBackShapes = propItem?.renderBack && propColors ? propItem.renderBack(sockets, propColors, charId) : [];
       const propFrontShapes = propItem?.renderFront && propColors ? propItem.renderFront(sockets, propColors, charId) : [];
 
+      const hasOpaqueEyewear =
+        eyewearItem?.id === 'cool_shades' ||
+        eyewearItem?.id === 'starburst_shades' ||
+        eyewearItem?.id === 'pixel_shades' ||
+        eyewearItem?.id === 'cyber_visor';
+
       return {
         tail,
         legBack,
         legFront,
-        torsoBodyShapes: [...torsoBase.shapes, ...outfitTorsoShapes],
+        torsoBaseShapes: torsoBase.shapes,
+        outfitTorsoShapes,
+        outfitNeckShapes,
         torsoExtra: torsoBase.customNode,
-        neckOverlayShapes: [...outfitNeckShapes, ...capeFrontShapes, ...neckFrontShapes],
+        neckOverlayShapes: [...capeFrontShapes, ...neckFrontShapes],
         armBackShapes: [...armBack.shapes, ...outfitArmBackShapes],
+        outfitArmBackShapes,
         armBackExtra: armBack.customNode,
         forearmBack,
         armFrontShapes: [...armFront.shapes, ...outfitArmFrontShapes],
+        outfitArmFrontShapes,
         armFrontExtra: armFront.customNode,
         forearmFront,
         headShapes: [...head.shapes, ...markings.shapes, ...snout.shapes],
@@ -3809,6 +4229,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         hatAnimatedShapes,
         eyewearShapes,
         eyewearAnimatedShapes,
+        hasOpaqueEyewear,
         propShapes: [...propBackShapes, ...propFrontShapes],
       };
     }, [
@@ -4023,12 +4444,22 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         )}
 
         <View style={[StyleSheet.absoluteFill, stageTransform]}>
-          {/* A. LOWER HIPS: Cape, Tail, and Plump Mochi Pear Torso + Outfit Torso */}
+          {/* 0. GROUND DUST PUFFS (strictly BEHIND feet & tail -> ZERO ink bleaching!) */}
+          <RigVfxLayer
+            vfxBuf={vfxBuf}
+            frameTick={frameTick}
+            unit={unit}
+            silhouette={silhouette}
+            lightweight={lightweight}
+            layer="ground"
+          />
+
+          {/* A. BACK HIPS: Back-Mounted Hero Cape FIRST (deepest backdrop), then Tail under EXACT same `hipsUpper + torso` parent as `tailBackViewStyle`! */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
               WEB_WILL_CHANGE,
-              lightweight ? lightweightHipsStyle : hipsStyle,
+              lightweight ? lightweightHipsStyle : hipsUpperStyle,
             ]}
           >
             {resolvedParts.capeBackShapes.length > 0 && (
@@ -4045,54 +4476,47 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
             )}
 
-            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, tailStyle]}>
-              <RigSvgLayer
-                shapes={resolvedParts.tail.shapes}
-                extraNode={resolvedParts.tail.customNode}
-                palette={character.palette}
-                silhouette={silhouette}
-                uid={uid}
-                layerTag="tail"
-              />
-            </Animated.View>
-
-            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBodyMirrorStyle]}>
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackMirrorStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, tailStyle]}>
                 <RigSvgLayer
-                  shapes={resolvedParts.torsoBodyShapes}
-                  extraNode={resolvedParts.torsoExtra}
+                  shapes={resolvedParts.tail.shapes}
+                  extraNode={resolvedParts.tail.customNode}
                   palette={character.palette}
                   silhouette={silhouette}
                   uid={uid}
-                  layerTag="torso"
+                  layerTag="tail"
                 />
               </Animated.View>
             </Animated.View>
           </Animated.View>
 
-          {/* B. WORLD-SPACE GROUNDED FEET (Decoupled from hips.rot when pinned -> stay flat on y=91.5!) */}
+          {/* B1. PASS 1 (UNIFIED BODY SILHOUETTE INK): World-Space Leg Outlines */}
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legBackWorldStyle]}>
             <RigSvgLayer
               shapes={resolvedParts.legBack.shapes}
-              extraNode={resolvedParts.legBack.customNode}
+              extraNode={liveArmSpec ? undefined : resolvedParts.legBack.customNode}
               palette={character.palette}
               silhouette={silhouette}
               uid={uid}
-              layerTag="legb"
+              layerTag={liveArmSpec ? 'legbi' : 'legb'}
+              renderMode={liveArmSpec ? 'ink' : 'all'}
+              inkExpandWidth={3.6}
             />
           </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legFrontWorldStyle]}>
             <RigSvgLayer
               shapes={resolvedParts.legFront.shapes}
-              extraNode={resolvedParts.legFront.customNode}
+              extraNode={liveArmSpec ? undefined : resolvedParts.legFront.customNode}
               palette={character.palette}
               silhouette={silhouette}
               uid={uid}
-              layerTag="legf"
+              layerTag={liveArmSpec ? 'legfi' : 'legf'}
+              renderMode={liveArmSpec ? 'ink' : 'all'}
+              inkExpandWidth={3.6}
             />
           </Animated.View>
 
-          {/* C. UPPER HIPS -> TORSO -> NECK -> 2.5D HEAD -> FRONT-LAYERED 2-SEGMENT ARTICULATED ARMS */}
+          {/* C1. PASS 1 + PASS 2 BASE: Arm Under-Ink + Closed Torso Ink + Torso Fill */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -4101,6 +4525,212 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             ]}
           >
             <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoStyle]}>
+              {liveArmSpec && (
+                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                  <LiveArmLayer
+                    side={-1}
+                    spec={liveArmSpec}
+                    armBuf={armBuf}
+                    frameTick={frameTick}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    staticArmBuf={staticArmBuf}
+                    pass="under"
+                  />
+                  <LiveArmLayer
+                    side={1}
+                    spec={liveArmSpec}
+                    armBuf={armBuf}
+                    frameTick={frameTick}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    staticArmBuf={staticArmBuf}
+                    pass="under"
+                    suppressFingers={hasPropEquipped}
+                  />
+                </Animated.View>
+              )}
+
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <RigSvgLayer
+                  shapes={resolvedParts.torsoBaseShapes}
+                  extraNode={liveArmSpec ? undefined : resolvedParts.torsoExtra}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag={liveArmSpec ? 'torsoi' : 'torso'}
+                  renderMode={liveArmSpec ? 'ink' : 'all'}
+                  inkExpandWidth={4.1}
+                />
+              </Animated.View>
+
+              {liveArmSpec && (
+                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                  <RigSvgLayer
+                    shapes={resolvedParts.torsoBaseShapes}
+                    extraNode={resolvedParts.torsoExtra}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    layerTag="torsof"
+                    renderMode="bodyFill"
+                  />
+                  {/* Front-only torso details (belly highlight & chin shadow) fade smoothly in lockstep with FaceRig! */}
+                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoFrontVisStyle]}>
+                    <RigSvgLayer
+                      shapes={resolvedParts.torsoBaseShapes}
+                      palette={character.palette}
+                      silhouette={silhouette}
+                      uid={uid}
+                      layerTag="torsoff"
+                      renderMode="frontFill"
+                    />
+                  </Animated.View>
+                  {/* Back-only torso volume details (warm nape shadow & dorsal studio highlight) match front 3D plushness across 360° back view! */}
+                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackVisStyle]}>
+                    <RigSvgLayer
+                      shapes={resolvedParts.torsoBaseShapes}
+                      palette={character.palette}
+                      silhouette={silhouette}
+                      uid={uid}
+                      layerTag="torsob"
+                      renderMode="backFill"
+                    />
+                  </Animated.View>
+                </Animated.View>
+              )}
+            </Animated.View>
+          </Animated.View>
+
+          {/* B2. PASS 2 CONTINUED (UNIFIED BODY FILLS): World-Space Leg Fills (ZERO hip gaps on kicks & ZERO crotch chop!) */}
+          {liveArmSpec && !silhouette && (
+            <>
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legBackWorldStyle]}>
+                <RigSvgLayer
+                  shapes={resolvedParts.legBack.shapes}
+                  extraNode={resolvedParts.legBack.customNode}
+                  palette={character.palette}
+                  silhouette={false}
+                  uid={uid}
+                  layerTag="legbf"
+                  renderMode="fill"
+                />
+              </Animated.View>
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legFrontWorldStyle]}>
+                <RigSvgLayer
+                  shapes={resolvedParts.legFront.shapes}
+                  extraNode={resolvedParts.legFront.customNode}
+                  palette={character.palette}
+                  silhouette={false}
+                  uid={uid}
+                  layerTag="legff"
+                  renderMode="fill"
+                />
+              </Animated.View>
+            </>
+          )}
+
+          {/* C2. BACK TAIL (behind arms!) -> PASS 2 ARMS -> OUTFIT -> PASS 3 FOREGROUND ARM DETAIL -> NECK -> 2.5D HEAD -> PROPS */}
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              WEB_WILL_CHANGE,
+              lightweight ? lightweightHipsStyle : hipsUpperStyle,
+            ]}
+          >
+            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoStyle]}>
+              {/* Torso Outfit (Tailored open-armhole vest — renders CLEANLY UNDER arms so tucked paws NEVER amputate while carved armholes clear raised shoulders!) */}
+              {resolvedParts.outfitTorsoShapes.length > 0 && (
+                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                  <RigSvgLayer
+                    shapes={resolvedParts.outfitTorsoShapes}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    layerTag="outfit"
+                  />
+                </Animated.View>
+              )}
+
+              {/* C0. 2.5D Back-View Tail (z-sorted IN FRONT of back torso & STRICTLY BEHIND arms -> visible wagging tail in 180° back view!) */}
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, tailBackViewStyle]}>
+                <RigSvgLayer
+                  shapes={resolvedParts.tail.shapes}
+                  extraNode={resolvedParts.tail.customNode}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="tailbk"
+                />
+              </Animated.View>
+
+              {/* Pass 2 Arm Fills & Pass 3 Calligraphic Tapered Ribbons — locked inside `bodyYawStyle` matching `torsoBase` -> ZERO outer outline erasure! */}
+              {liveArmSpec && (
+                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                  <LiveArmLayer
+                    side={-1}
+                    spec={liveArmSpec}
+                    armBuf={armBuf}
+                    frameTick={frameTick}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    staticArmBuf={staticArmBuf}
+                    pass="fill"
+                  />
+                  <LiveArmLayer
+                    side={1}
+                    spec={liveArmSpec}
+                    armBuf={armBuf}
+                    frameTick={frameTick}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    staticArmBuf={staticArmBuf}
+                    pass="fill"
+                    suppressFingers={hasPropEquipped}
+                  />
+                  <LiveArmLayer
+                    side={-1}
+                    spec={liveArmSpec}
+                    armBuf={armBuf}
+                    frameTick={frameTick}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    staticArmBuf={staticArmBuf}
+                    pass="detail"
+                  />
+                  <LiveArmLayer
+                    side={1}
+                    spec={liveArmSpec}
+                    armBuf={armBuf}
+                    frameTick={frameTick}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    staticArmBuf={staticArmBuf}
+                    pass="detail"
+                    suppressFingers={hasPropEquipped}
+                  />
+                </Animated.View>
+              )}
+
+              {/* Foreground Outfit Shoulder Straps / Collar Trim (renders rigidly ABOVE arm roots & BELOW neckerchief -> ZERO vest strap clipping!) */}
+              {resolvedParts.outfitNeckShapes.length > 0 && (
+                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                  <RigSvgLayer
+                    shapes={resolvedParts.outfitNeckShapes}
+                    palette={character.palette}
+                    silhouette={silhouette}
+                    uid={uid}
+                    layerTag="outfitn"
+                  />
+                </Animated.View>
+              )}
+
               {/* C1. Dedicated Neck Slot (2.5D bodyYaw + 2nd-order spring lag, cleanly OVER outfit & UNDER chin!) */}
               {resolvedParts.neckOverlayShapes.length > 0 && (
                 <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, neckStyle]}>
@@ -4136,7 +4766,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   />
                 </Animated.View>
 
-                {/* Front Head Base + Markings + Snout/Beak + Decomposed 60fps FaceRig (strictly culled when rear headBack faces viewer!) */}
+                {/* Front Head Fill -> FaceRig -> Head Outline Stroke ON TOP (ZERO face/blush/brow bleed over head border!) */}
                 <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, headFrontVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.headShapes}
@@ -4145,6 +4775,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     silhouette={silhouette}
                     uid={uid}
                     layerTag="head"
+                    renderMode={silhouette ? 'all' : 'fill'}
                   />
                   {!silhouette && (
                     <FaceRig
@@ -4158,9 +4789,21 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       frameTick={frameTick}
                       unit={unit}
                       hasArticulatedBeak={hasArticulatedBeak}
+                      hasEyewear={resolvedParts.eyewearShapes.length > 0}
+                      hasOpaqueEyewear={resolvedParts.hasOpaqueEyewear}
                       blinkStageOverride={blinkStageOverride}
                       compact={isCompact}
                       silhouette={silhouette}
+                    />
+                  )}
+                  {!silhouette && (
+                    <RigSvgLayer
+                      shapes={resolvedParts.headShapes}
+                      palette={character.palette}
+                      silhouette={false}
+                      uid={uid}
+                      layerTag="headk"
+                      renderMode="strokeOnly"
                     />
                   )}
                 </Animated.View>
@@ -4257,74 +4900,117 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 {earMode === 'front' && earFrontLayer}
               </Animated.View>
 
-              {/* C3. Viewer's LEFT 2-Segment Arm (rendered AFTER headStyle so cheek gasps, cheers & bicep flexes stay crisp in front!) */}
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armBackStyle]}>
-                <RigSvgLayer
-                  shapes={resolvedParts.armBackShapes}
-                  extraNode={resolvedParts.armBackExtra}
-                  palette={character.palette}
-                  silhouette={silhouette}
-                  uid={uid}
-                  layerTag="armb"
-                />
-                {(resolvedParts.forearmBack.shapes.length > 0 || resolvedParts.forearmBack.customNode) && (
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, forearmBackStyle]}>
-                    <RigSvgLayer
-                      shapes={resolvedParts.forearmBack.shapes}
-                      extraNode={resolvedParts.forearmBack.customNode}
-                      palette={character.palette}
-                      silhouette={silhouette}
-                      uid={uid}
-                      layerTag="foreb"
-                    />
-                  </Animated.View>
-                )}
-              </Animated.View>
-
-              {/* C4. Viewer's RIGHT 2-Segment Arm -> prop (rendered AFTER headStyle so shades-tips, waves & salutes stay crisp in front!) */}
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armFrontStyle]}>
-                <RigSvgLayer
-                  shapes={resolvedParts.armFrontShapes}
-                  extraNode={resolvedParts.armFrontExtra}
-                  palette={character.palette}
-                  silhouette={silhouette}
-                  uid={uid}
-                  layerTag="armf"
-                />
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, forearmFrontStyle]}>
-                  {(resolvedParts.forearmFront.shapes.length > 0 || resolvedParts.forearmFront.customNode) && (
-                    <RigSvgLayer
-                      shapes={resolvedParts.forearmFront.shapes}
-                      extraNode={resolvedParts.forearmFront.customNode}
-                      palette={character.palette}
-                      silhouette={silhouette}
-                      uid={uid}
-                      layerTag="foref"
-                    />
-                  )}
-                  {resolvedParts.propShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, propStyle]}>
+              {/* C3 & C4. LiveArm Outfit Sleeves & Props (live arms themselves rendered in unified 3-pass torso stack above!) */}
+              {liveArmSpec ? (
+                <>
+                  {resolvedParts.outfitArmBackShapes.length > 0 && (
+                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armBackStyle]}>
                       <RigSvgLayer
-                        shapes={resolvedParts.propShapes}
+                        shapes={resolvedParts.outfitArmBackShapes}
                         palette={character.palette}
                         silhouette={silhouette}
                         uid={uid}
-                        layerTag="prop"
+                        layerTag="oarmb"
                       />
                     </Animated.View>
                   )}
-                </Animated.View>
-              </Animated.View>
+                  {resolvedParts.outfitArmFrontShapes.length > 0 && (
+                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armFrontStyle]}>
+                      <RigSvgLayer
+                        shapes={resolvedParts.outfitArmFrontShapes}
+                        palette={character.palette}
+                        silhouette={silhouette}
+                        uid={uid}
+                        layerTag="oarmf"
+                      />
+                    </Animated.View>
+                  )}
+                  {resolvedParts.propShapes.length > 0 && (
+                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, livePropStyle]}>
+                        <RigSvgLayer
+                          shapes={resolvedParts.propShapes}
+                          palette={character.palette}
+                          silhouette={silhouette}
+                          uid={uid}
+                          layerTag="prop"
+                        />
+                      </Animated.View>
+                    </Animated.View>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Legacy 2-Segment Arm Fallback for characters not yet migrated to LiveArmLayer */}
+                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armBackStyle]}>
+                    <RigSvgLayer
+                      shapes={resolvedParts.armBackShapes}
+                      extraNode={resolvedParts.armBackExtra}
+                      palette={character.palette}
+                      silhouette={silhouette}
+                      uid={uid}
+                      layerTag="armb"
+                    />
+                    {(resolvedParts.forearmBack.shapes.length > 0 || resolvedParts.forearmBack.customNode) && (
+                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, forearmBackStyle]}>
+                        <RigSvgLayer
+                          shapes={resolvedParts.forearmBack.shapes}
+                          extraNode={resolvedParts.forearmBack.customNode}
+                          palette={character.palette}
+                          silhouette={silhouette}
+                          uid={uid}
+                          layerTag="foreb"
+                        />
+                      </Animated.View>
+                    )}
+                  </Animated.View>
+
+                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armFrontStyle]}>
+                    <RigSvgLayer
+                      shapes={resolvedParts.armFrontShapes}
+                      extraNode={resolvedParts.armFrontExtra}
+                      palette={character.palette}
+                      silhouette={silhouette}
+                      uid={uid}
+                      layerTag="armf"
+                    />
+                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, forearmFrontStyle]}>
+                      {(resolvedParts.forearmFront.shapes.length > 0 || resolvedParts.forearmFront.customNode) && (
+                        <RigSvgLayer
+                          shapes={resolvedParts.forearmFront.shapes}
+                          extraNode={resolvedParts.forearmFront.customNode}
+                          palette={character.palette}
+                          silhouette={silhouette}
+                          uid={uid}
+                          layerTag="foref"
+                        />
+                      )}
+                      {resolvedParts.propShapes.length > 0 && (
+                        <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, propStyle]}>
+                          <RigSvgLayer
+                            shapes={resolvedParts.propShapes}
+                            palette={character.palette}
+                            silhouette={silhouette}
+                            uid={uid}
+                            layerTag="prop"
+                          />
+                        </Animated.View>
+                      )}
+                    </Animated.View>
+                  </Animated.View>
+                </>
+              )}
             </Animated.View>
           </Animated.View>
 
-          {/* D. RIG-LOCAL CARTOON MOTION VFX LAYER (Dust puffs, smears, music notes, sparkles, sweat, parry flash, hearts) */}
+          {/* D. AIR MOTION VFX LAYER (Smears, music notes, sparkles, sweat, parry flash, hearts, bubbles) */}
           <RigVfxLayer
             vfxBuf={vfxBuf}
             frameTick={frameTick}
             unit={unit}
             silhouette={silhouette}
             lightweight={lightweight}
+            layer="air"
           />
         </View>
       </View>
@@ -4341,6 +5027,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   svgOverflow: {
+    ...StyleSheet.absoluteFillObject,
     overflow: 'visible',
   },
 });

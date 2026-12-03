@@ -255,7 +255,7 @@ export function taperedSpiralPath(
   cy: number,
   radius: number,
   dir: 1 | -1,
-  outerWidth = 2.05,
+  outerWidth = 1.72,
   turns = 2.18
 ): string {
   const steps = 68;
@@ -272,9 +272,9 @@ export function taperedSpiralPath(
   return buildRibbonFromSamples(
     pts,
     (u) => {
-      // Gentle nib swell: delicate inner tip -> lush outer sweep -> soft rounded outer tail
-      const core = 0.58 + 0.42 * smoothstep01(u / 0.65);
-      const tipFade = u > 0.9 ? 1 - 0.38 * smoothstep01((u - 0.9) / 0.1) : 1;
+      // Gentle nib swell: delicate inner tip -> crisp Ref #08 outer sweep -> soft rounded outer tail
+      const core = 0.62 + 0.38 * smoothstep01(u / 0.65);
+      const tipFade = u > 0.9 ? 1 - 0.32 * smoothstep01((u - 0.9) / 0.1) : 1;
       return outerWidth * core * tipFade;
     },
     { startCap: 0.75, endCap: 0.85 }
@@ -289,33 +289,34 @@ export function taperedWaveMouthPath(
   mx: number,
   my: number,
   scale = 1,
-  midWidth = 1.75
+  midWidth = 1.56
 ): string {
+  // Wider, softer Ref #08 smiling salamander wave with gently upturned outer corners!
   const segs: CubicSeg[] = [
     [
-      mx - 7.6 * scale,
-      my - 0.35 * scale,
-      mx - 5.3 * scale,
-      my + 1.95 * scale,
-      mx - 2.4 * scale,
-      my - 0.45 * scale,
+      mx - 8.4 * scale,
+      my - 0.85 * scale,
+      mx - 5.8 * scale,
+      my + 1.55 * scale,
+      mx - 2.6 * scale,
+      my + 0.1 * scale,
       mx,
-      my - 0.45 * scale,
+      my - 0.05 * scale,
     ],
     [
       mx,
-      my - 0.45 * scale,
-      mx + 2.4 * scale,
-      my - 0.45 * scale,
-      mx + 5.3 * scale,
-      my + 1.95 * scale,
-      mx + 7.6 * scale,
-      my - 0.35 * scale,
+      my - 0.05 * scale,
+      mx + 2.6 * scale,
+      my + 0.1 * scale,
+      mx + 5.8 * scale,
+      my + 1.55 * scale,
+      mx + 8.4 * scale,
+      my - 0.85 * scale,
     ],
   ];
-  return cubicRibbonPath(segs, taperedWidth(0.55, midWidth, 0.55, 0.2), {
+  return cubicRibbonPath(segs, taperedWidth(0.55, midWidth, 0.55, 0.24), {
     samplesPerSeg: 18,
-    startCap: 0.8,
-    endCap: 0.8,
+    startCap: 0.85,
+    endCap: 0.85,
   });
 }

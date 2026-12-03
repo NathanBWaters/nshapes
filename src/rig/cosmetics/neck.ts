@@ -363,56 +363,45 @@ export const NECKWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
+      // Crisp bright golden-sage scout neckerchief collar sitting visibly BELOW chin ink (ZERO dark chin merge!)
       return neckGroup(sockets, [
-        // Soft cast shadow beneath scout collar & pointed hanging kerchief tails
-        castShadow('M -15.4 0.8 C -8.8 5.6, 8.8 5.6, 15.4 0.8 C 8.6 4.4, -8.6 4.4, -15.4 0.8 Z', 0.2),
-        castShadow('M -4.8 13.4 C -1.4 13.0, -0.2 9.4, 0 6.2 C 0.2 9.4, 1.4 13.0, 4.8 13.4 C 5.8 10.4, 4.6 6.8, 1.4 4.8 L -1.4 4.8 C -4.6 6.8, -5.8 10.4, -4.8 13.4 Z', 0.18),
-        // Collar band wrapping neatly around neck seam (layers cleanly over Explorer Vest!)
+        castShadow('M -11.4 1.6 C -6.2 4.2, 6.2 4.2, 11.4 1.6 C 6.0 3.4, -6.0 3.4, -11.4 1.6 Z', 0.14),
+        // Sunlit sage collar band seated clearly below chin contour (`y = 0.0..3.8`)
         {
           kind: 'path',
-          d: 'M -16.8 -2.2 C -9.5 1.8, -3.5 2.8, 0 2.8 C 3.5 2.8, 9.5 1.8, 16.8 -2.2 C 15.8 0.8, 9.5 4.6, 0 4.6 C -9.5 4.6, -15.8 0.8, -16.8 -2.2 Z',
-          gradient: makeTone(colors.primary, 0.24, 0.14),
+          d: 'M -12.2 -0.2 C -6.8 1.6, -2.6 2.2, 0 2.2 C 2.6 2.2, 6.8 1.6, 12.2 -0.2 C 11.6 1.8, 6.8 4.0, 0 4.0 C -6.8 4.0, -11.6 1.8, -12.2 -0.2 Z',
+          gradient: makeTone(colors.accent, 0.22, 0.08),
           stroke: ink,
-          strokeWidth: 2.2,
+          strokeWidth: 1.45,
         },
-        // Left pointed leaf-shaped hanging scout tail
+        // Compact left pointed leaf-shaped scout tail
         {
           kind: 'path',
-          d: 'M -1.0 3.8 C -4.6 5.4, -6.2 9.4, -5.0 13.0 C -1.8 11.8, 0.2 8.2, 0.4 4.4 Z',
-          gradient: makeTone(colors.primary, 0.24, 0.14),
+          d: 'M -0.6 3.4 C -3.0 4.6, -4.0 7.2, -3.2 9.2 C -1.2 8.4, 0.1 6.2, 0.2 3.8 Z',
+          gradient: makeTone(colors.accent, 0.18, 0.12),
           stroke: ink,
-          strokeWidth: 2.2,
+          strokeWidth: 1.45,
         },
-        // Right pointed leaf-shaped hanging scout tail
+        // Compact right pointed leaf-shaped scout tail
         {
           kind: 'path',
-          d: 'M 1.0 3.8 C 4.6 5.4, 6.2 9.4, 5.0 13.0 C 1.8 11.8, -0.2 8.2, -0.4 4.4 Z',
-          gradient: makeTone(colors.primary, 0.18, 0.18),
+          d: 'M 0.6 3.4 C 3.0 4.6, 4.0 7.2, 3.2 9.2 C 1.2 8.4, -0.1 6.2, -0.2 3.8 Z',
+          gradient: makeTone(colors.primary, 0.2, 0.12),
           stroke: ink,
-          strokeWidth: 2.2,
+          strokeWidth: 1.45,
         },
-        // Organic pleated fabric crease lines inside each tail & collar fold (matches Panda #07!)
-        {
-          kind: 'path',
-          d: 'M -1.6 6.2 C -2.6 7.8, -3.2 8.8, -3.6 10.2 M 1.6 6.2 C 2.6 7.8, 3.2 8.8, 3.6 10.2 M -11.5 0.6 Q -8.8 2.0 -6.0 2.4 M 11.5 0.6 Q 8.8 2.0 6.0 2.4',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: SW_FINE,
-          opacity: 0.72,
-          skipInSilhouette: true,
-        },
-        // Cozy centered scout knot with gentle sunlit rim
+        // Compact centered scout knot
         {
           kind: 'ellipse',
           cx: 0,
-          cy: 3.4,
-          rx: 2.9,
-          ry: 2.35,
-          gradient: makeTone(colors.primary, 0.26, 0.14),
+          cy: 3.1,
+          rx: 2.1,
+          ry: 1.6,
+          gradient: makeTone(colors.accent, 0.28, 0.1),
           stroke: ink,
-          strokeWidth: 2.1,
+          strokeWidth: 1.4,
         },
-        { kind: 'rim', d: 'M -1.4 2.4 Q 0 1.8 1.2 2.4', strokeWidth: 1.2, opacity: 0.55 },
+        { kind: 'rim', d: 'M -0.9 2.4 Q 0 2.0 0.8 2.4', strokeWidth: 0.95, opacity: 0.55 },
       ]);
     },
   },

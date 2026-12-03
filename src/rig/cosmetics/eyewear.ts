@@ -89,19 +89,18 @@ function symmetricTempleArms(
   outlineInk?: string
 ): readonly RigShapeSpec[] {
   const y0 = fit.templeY;
-  const dropY = fit.templeEarDropY;
 
-  // Left arm curving outward-left onto templeX
+  // Compact rounded temple tips clamped strictly INSIDE head contour (ZERO overhang into gills/ears even at dance yaw!)
   const lx0 = fit.templeStartX;
-  const lx1 = fit.templeEndX;
-  const lBendX = r2(Math.min(lx0 - 0.8, lx1 + 1.2));
-  const dLeft = `M ${lx0} ${y0} L ${lBendX} ${r2(y0 - 0.3)} Q ${lx1} ${r2(y0 - 0.3)} ${r2(lx1 - 0.2)} ${dropY}`;
+  const lx1 = r2(Math.max(fit.templeEndX + 5.2, lx0 - 2.4));
+  const lBendX = r2(Math.max(lx1, lx0 - 1.2));
+  const dLeft = `M ${lx0} ${y0} L ${lBendX} ${r2(y0 - 0.2)} Q ${lx1} ${r2(y0 - 0.2)} ${lx1} ${r2(y0 + 1.6)}`;
 
-  // Symmetric right arm curving outward-right onto rightTempleX
+  // Symmetric right arm clamped strictly INSIDE right cheek contour!
   const rx0 = fit.rightTempleStartX;
-  const rx1 = fit.rightTempleEndX;
-  const rBendX = r2(Math.max(rx0 + 0.8, rx1 - 1.2));
-  const dRight = `M ${rx0} ${y0} L ${rBendX} ${r2(y0 - 0.3)} Q ${rx1} ${r2(y0 - 0.3)} ${r2(rx1 + 0.2)} ${dropY}`;
+  const rx1 = r2(Math.min(fit.rightTempleEndX - 5.2, rx0 + 2.4));
+  const rBendX = r2(Math.min(rx1, rx0 + 1.2));
+  const dRight = `M ${rx0} ${y0} L ${rBendX} ${r2(y0 - 0.2)} Q ${rx1} ${r2(y0 - 0.2)} ${rx1} ${r2(y0 + 1.6)}`;
 
   const out: RigShapeSpec[] = [];
   if (outlineInk && outlineInk !== strokeColor) {
@@ -198,11 +197,12 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       },
     ],
     renderFront: (sockets, colors) => {
-      const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 12.8,
-        lensHeight: 9.0,
-        bridgeOffsetRatio: -0.24,
-        templeOffsetRatio: -0.22,
+      const raisedEyes = { ...sockets.eyes, y: sockets.eyes.y - 1.65 };
+      const fit = computeEyewearFit(raisedEyes, {
+        lensWidth: 12.6,
+        lensHeight: 7.8,
+        bridgeOffsetRatio: -0.22,
+        templeOffsetRatio: -0.2,
       });
       const ink = colors.stroke ?? INK;
       const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;

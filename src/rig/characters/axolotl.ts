@@ -24,7 +24,7 @@ const PALETTE = {
   secondary: '#E88E95',       // Lush botanical coral gill frond
   secondaryShadow: '#CE6F7A', // Warm deep rose-coral gill shade
   accent: '#FFF9FA',          // Juicy glossy cream crown highlight pill
-  marking: '#FDE8EC',         // Delicate pale-blush central gill stalks
+  marking: '#F4B4BF',         // Soft Ref #08 pastel-pink central gill rachis highlight (never stark white!)
   cheek: '#ED968C',           // Warm peach-rose oval cheek blush
   iris: MOCHI_INK,
   lidFill: '#FCD4DC',
@@ -33,7 +33,8 @@ const PALETTE = {
 } as const;
 
 const ROSE_SHADOW = '#E39EB0';
-const GILL_INK = '#4E2F32'; // Ref #08 warm dusty plum-espresso botanical gill ink
+const GILL_INK = '#371E23'; // Deep plum-espresso gill outline harmonizing crisply with body ink!
+const GILL_VEIN_INK = '#BA707E'; // Delicate soft pastel-rose inner gill stalk ink (faithful Ref #08 softness!)
 
 const GILL_GRADIENT_LEFT = {
   lit: '#F9C4C7',
@@ -65,27 +66,7 @@ const GILL_GRADIENT_RIGHT = {
   ],
 } as const;
 
-const BELLY_SOFT_GLOW = {
-  cx: '46%',
-  cy: '44%',
-  r: '56%',
-  stops: [
-    { offset: 0, color: '#FFF0F3', opacity: 0.72 },
-    { offset: 0.65, color: '#FCD4DC', opacity: 0.14 },
-    { offset: 1, color: '#E5A6B5', opacity: 0 },
-  ],
-} as const;
-
-const CHIN_CAST_GRAD = {
-  cx: '50%',
-  cy: '16%',
-  r: '76%',
-  stops: [
-    { offset: 0, color: '#DF99AA', opacity: 0.52 },
-    { offset: 0.58, color: '#E6A6B6', opacity: 0.22 },
-    { offset: 1, color: '#FCD4DC', opacity: 0 },
-  ],
-} as const;
+// Clean storybook shading gradients removed in favor of crisp Ref #08 flat-cel shadows!
 
 /* ========================================================================== */
 /* 2. SOCKETS (Unified Plump Front-Facing Mochi Mannequin Alignment)          */
@@ -140,38 +121,34 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 /* 3. CALLIGRAPHIC HAND-INKED HEAD, GLOSSY CROWN PILL & 360° HEAD_BACK        */
 /* ========================================================================== */
 
-// Plump, taller, friendlier Ref #08 mochi-squircle head (y=20.0..57.4, fuller soft cheeks!)
+// Plump, taller, friendlier Ref #08 mochi-squircle head (y=18.6..57.6, +6.5% taller plush dome!)
 const HEAD_FILL_PATH =
-  'M 38.2 56.6 C 28.0 54.4, 22.6 47.6, 22.6 39.5 C 22.6 28.4, 34.2 20.0, 50 20.0 C 65.8 20.0, 77.4 28.4, 77.4 39.5 C 77.4 47.6, 72.0 54.4, 61.8 56.6 C 57.5 57.6, 42.5 57.6, 38.2 56.6 Z';
+  'M 38.2 56.8 C 28.0 54.6, 22.8 47.6, 22.8 39.0 C 22.8 27.2, 34.2 18.6, 50 18.6 C 65.8 18.6, 77.2 27.2, 77.2 39.0 C 77.2 47.6, 72.0 54.6, 61.8 56.8 C 57.5 57.8, 42.5 57.8, 38.2 56.8 Z';
 
 const HEAD_CONTOUR_SEGS: readonly CubicSeg[] = [
-  [38.4, 56.6, 28.0, 54.4, 22.6, 47.6, 22.6, 39.5],
-  [22.6, 39.5, 22.6, 28.4, 34.2, 20.0, 50.0, 20.0],
-  [50.0, 20.0, 65.8, 20.0, 77.4, 28.4, 77.4, 39.5],
-  [77.4, 39.5, 77.4, 47.6, 72.0, 54.4, 61.6, 56.6],
+  [38.4, 56.8, 28.0, 54.6, 22.8, 47.6, 22.8, 39.0],
+  [22.8, 39.0, 22.8, 27.2, 34.2, 18.6, 50.0, 18.6],
+  [50.0, 18.6, 65.8, 18.6, 77.2, 27.2, 77.2, 39.0],
+  [77.2, 39.0, 77.2, 47.6, 72.0, 54.6, 61.6, 56.8],
 ];
 
 const HEAD_INK_RIBBON = cubicRibbonPath(
   HEAD_CONTOUR_SEGS,
   (u) => {
-    if (u < 0.09) return 0.3 + (u / 0.09) * 2.12;
-    if (u > 0.91) return 0.3 + ((1 - u) / 0.09) * 2.12;
+    if (u < 0.09) return 1.55 + (u / 0.09) * 0.87;
+    if (u > 0.91) return 1.55 + ((1 - u) / 0.09) * 0.87;
     const crownDip = Math.exp(-Math.pow((u - 0.5) / 0.22, 2)) * 0.44;
     const rightWeight = u > 0.62 ? 0.14 : 0;
     return 2.42 - crownDip + rightWeight;
   },
-  { samplesPerSeg: 18, startCap: 0.28, endCap: 0.28 }
+  { samplesPerSeg: 18, startCap: 0.45, endCap: 0.45 }
 );
 
-const HEAD_BACK_CONTOUR_SEGS: readonly CubicSeg[] = [
-  ...HEAD_CONTOUR_SEGS,
-  [61.6, 56.6, 56.5, 57.6, 43.5, 57.6, 38.4, 56.6],
-];
-
-const HEAD_BACK_INK_RIBBON = cubicRibbonPath(
-  HEAD_BACK_CONTOUR_SEGS,
-  (u) => 2.2 + Math.sin(u * Math.PI * 2) * 0.16,
-  { samplesPerSeg: 16, closed: true }
+// Delicate continuous storybook chin contour separating head from torso even at 82° profile when front shadow fades!
+const HEAD_CHIN_RIBBON = cubicRibbonPath(
+  [[38.4, 56.8, 43.8, 58.0, 56.2, 58.0, 61.6, 56.8]],
+  (u) => 1.55 + Math.sin(u * Math.PI) * 0.28,
+  { samplesPerSeg: 16, startCap: 0.5, endCap: 0.5 }
 );
 
 const HEAD: readonly RigShapeSpec[] = [
@@ -180,6 +157,18 @@ const HEAD: readonly RigShapeSpec[] = [
     d: HEAD_FILL_PATH,
     fill: 'primary',
     stroke: 'none',
+  },
+  // Subtle soft pastel forehead highlight sheen (echoes Target Reference warmth without vinyl gloss!)
+  {
+    kind: 'ellipse',
+    cx: 38.5,
+    cy: 25.4,
+    rx: 4.8,
+    ry: 2.1,
+    fill: '#FFF6F8',
+    opacity: 0.52,
+    transform: 'rotate(-16 38.5 25.4)',
+    skipInSilhouette: true,
   },
   // Soft warm rose underside cheek shadow
   {
@@ -195,7 +184,29 @@ const HEAD: readonly RigShapeSpec[] = [
     fill: 'stroke',
     stroke: 'none',
   },
+  {
+    kind: 'path',
+    d: HEAD_CHIN_RIBBON,
+    fill: 'stroke',
+    stroke: 'none',
+  },
 ];
+
+const HEAD_BACK_INK_RIBBON = cubicRibbonPath(
+  [
+    [38.4, 56.8, 28.0, 54.6, 22.8, 47.6, 22.8, 39.0],
+    [22.8, 39.0, 22.8, 27.2, 34.2, 18.6, 50.0, 18.6],
+    [50.0, 18.6, 65.8, 18.6, 77.2, 27.2, 77.2, 39.0],
+    [77.2, 39.0, 77.2, 47.6, 72.0, 54.6, 61.6, 56.8],
+  ],
+  (u) => {
+    if (u < 0.09) return 1.55 + (u / 0.09) * 0.87;
+    if (u > 0.91) return 1.55 + ((1 - u) / 0.09) * 0.87;
+    const crownDip = Math.exp(-Math.pow((u - 0.5) / 0.22, 2)) * 0.44;
+    return 2.4 - crownDip;
+  },
+  { samplesPerSeg: 18, startCap: 0.45, endCap: 0.45 }
+);
 
 const HEAD_BACK: readonly RigShapeSpec[] = [
   {
@@ -204,45 +215,43 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
     fill: 'primary',
     stroke: 'none',
   },
-  {
-    kind: 'path',
-    d: 'M 30.6 52.8 C 41.0 58.2, 59.0 58.2, 69.4 52.8 C 59.0 56.0, 41.0 56.0, 30.6 52.8 Z',
-    fill: ROSE_SHADOW,
-    opacity: 0.38,
-    skipInSilhouette: true,
-  },
+  // Matching top-left studio light highlight sheen across rear dome -> 100% continuous lighting across 360° spin (ZERO highlight pop!)
   {
     kind: 'ellipse',
-    cx: 41.0,
-    cy: 25.0,
-    rx: 4.5,
-    ry: 1.85,
-    fill: 'accent',
-    opacity: 0.88,
-    transform: 'rotate(-22 41.0 25.0)',
+    cx: 38.5,
+    cy: 25.4,
+    rx: 4.8,
+    ry: 2.1,
+    fill: '#FFF6F8',
+    opacity: 0.52,
+    transform: 'rotate(-16 38.5 25.4)',
     skipInSilhouette: true,
   },
+  // Soft warm lower rear-head contour bounce shadow hugging bottom nape
+  {
+    kind: 'path',
+    d: 'M 32.6 53.8 C 41.6 58.0, 62.6 57.8, 71.8 50.4 C 75.4 47.2, 76.6 43.0, 76.4 39.4 C 74.8 47.4, 64.6 54.8, 50.2 55.6 C 42.4 56.0, 36.8 55.2, 32.6 53.8 Z',
+    fill: ROSE_SHADOW,
+    opacity: 0.28,
+    skipInSilhouette: true,
+  },
+  // Clean closed back-of-head silhouette + delicate nape contour matching front jawline (ZERO open neck notches!)
   {
     kind: 'path',
     d: HEAD_BACK_INK_RIBBON,
     fill: 'stroke',
     stroke: 'none',
   },
-];
-
-const MARKINGS: readonly RigShapeSpec[] = [
   {
-    kind: 'ellipse',
-    cx: 40.8,
-    cy: 24.9,
-    rx: 4.8,
-    ry: 1.95,
-    fill: 'accent',
-    opacity: 0.92,
-    transform: 'rotate(-23 40.8 24.9)',
-    skipInSilhouette: true,
+    kind: 'path',
+    d: HEAD_CHIN_RIBBON,
+    fill: 'stroke',
+    stroke: 'none',
   },
 ];
+
+// Faithful matte-plush Ref #08 crown (no glossy vinyl oval — pure soft pastel storybook finish!)
+const MARKINGS: readonly RigShapeSpec[] = [];
 
 /* ========================================================================== */
 /* 4. CROWN JEWEL: 6 INDIVIDUALLY-ARTICULATED BOTANICAL FEATHERED GILL FRONDS */
@@ -267,14 +276,15 @@ function mirrorPathX(d: string): string {
     .trim();
 }
 
+// Relaxed ~36° Ref #08 botanical fan angle on top gill frond (soft wide fan, zero rabbit-ear steepness!)
 const TOP_FROND_LEFT_FILL =
-  'M 29.6 30.6 C 29.2 26.4, 27.4 22.4, 24.6 19.2 C 24.2 17.2, 22.2 16.0, 20.8 16.8 C 19.8 13.6, 16.8 10.2, 14.2 11.0 C 12.0 11.8, 12.6 16.0, 15.0 19.4 C 13.2 19.6, 12.6 21.8, 14.6 24.2 C 13.8 26.0, 15.4 28.4, 18.6 29.0 C 18.4 31.0, 21.4 33.0, 25.0 32.8 C 26.6 33.4, 28.6 33.2, 29.6 32.4 Z';
+  'M 29.0 32.0 C 26.8 27.6, 23.0 23.4, 18.8 20.2 C 17.8 18.2, 15.2 17.4, 14.0 18.6 C 12.0 15.8, 8.2 14.2, 6.8 16.0 C 5.4 17.8, 7.6 21.6, 11.0 24.0 C 9.4 25.0, 9.6 27.4, 12.4 28.8 C 12.6 30.8, 15.2 32.4, 18.4 31.8 C 19.0 33.8, 22.4 34.6, 25.6 33.8 C 27.2 34.0, 28.8 33.6, 29.0 32.6 Z';
 
 const TOP_FROND_LEFT_STALK =
-  'M 29.2 31.6 C 24.8 26.8, 20.4 21.4, 15.2 14.8 C 19.6 22.4, 24.0 28.0, 28.0 32.6 Z';
+  'M 28.6 32.4 C 22.8 28.6, 17.0 24.2, 9.6 18.6 C 16.4 25.2, 22.2 29.8, 27.6 33.2 Z';
 
 const TOP_FROND_LEFT_SHADE =
-  'M 15.0 24.6 C 17.6 28.4, 22.2 31.4, 28.6 32.2 C 24.6 33.2, 19.8 32.0, 17.6 29.0 C 15.0 28.2, 14.2 26.4, 15.0 24.6 Z';
+  'M 12.6 29.2 C 16.4 31.8, 21.6 33.4, 28.0 32.8 C 24.4 34.4, 19.6 34.0, 17.4 31.8 C 14.6 31.8, 12.8 30.8, 12.6 29.2 Z';
 
 const MID_FROND_LEFT_FILL =
   'M 25.4 36.4 C 22.0 33.2, 17.8 31.2, 14.0 31.2 C 13.2 29.4, 10.6 28.8, 9.2 30.0 C 7.0 28.8, 4.4 29.6, 4.6 32.0 C 4.8 34.6, 7.4 37.0, 10.2 38.2 C 8.2 39.0, 8.0 41.6, 11.0 43.0 C 11.2 45.0, 14.2 46.0, 17.2 44.6 C 18.4 46.2, 22.2 45.6, 25.0 43.0 Z';
@@ -309,7 +319,7 @@ function buildGillFrond(
       d: f,
       gradient: side === -1 ? GILL_GRADIENT_LEFT : GILL_GRADIENT_RIGHT,
       stroke: GILL_INK,
-      strokeWidth: 1.5,
+      strokeWidth: 1.48,
       lineJoin: 'round',
       lineCap: 'round',
     },
@@ -317,15 +327,16 @@ function buildGillFrond(
       kind: 'path',
       d: sh,
       fill: '#C76572',
-      opacity: 0.32,
+      opacity: 0.28,
       skipInSilhouette: true,
     },
     {
       kind: 'path',
       d: st,
       fill: 'marking',
-      stroke: GILL_INK,
-      strokeWidth: 0.9,
+      stroke: GILL_VEIN_INK,
+      strokeWidth: 0.52,
+      opacity: 0.65,
       lineJoin: 'round',
       skipInSilhouette: true,
     },
@@ -356,65 +367,155 @@ const EAR_BACK: readonly RigShapeSpec[] = [...FROND_L_TOP, ...FROND_L_MID, ...FR
 const EAR_FRONT: readonly RigShapeSpec[] = [...FROND_R_TOP, ...FROND_R_MID, ...FROND_R_BOT];
 
 /* ========================================================================== */
-/* 5. TAIL (Clean Symmetrical Front-Facing Ref #08 Silhouette — Tucked!)      */
+/* 5. TAIL (Graceful Tapered Salamander Tail + Translucent Dorsal/Ventral Fin)*/
 /* ========================================================================== */
 
-const TAIL: readonly RigShapeSpec[] = [];
+const TAIL_OUTLINE_RIBBON = cubicRibbonPath(
+  [
+    [63.2, 76.6, 70.6, 73.6, 77.8, 75.8, 81.2, 80.4],
+    [81.2, 80.4, 78.6, 85.2, 71.4, 86.8, 63.4, 84.2],
+  ],
+  (u) => {
+    if (u < 0.14) return 0.5 + (u / 0.14) * 1.15;
+    if (u > 0.86) return 0.5 + ((1 - u) / 0.14) * 1.15;
+    return 1.65;
+  },
+  { samplesPerSeg: 12, startCap: 0.25, endCap: 0.25 }
+);
+
+const TAIL: readonly RigShapeSpec[] = [
+  // Organic tapered salamander tail growing smoothly out of the lower rump/spine base!
+  {
+    kind: 'path',
+    d: 'M 63.2 76.6 C 70.6 73.6, 77.8 75.8, 81.2 80.4 C 78.6 85.2, 71.4 86.8, 63.4 84.2 C 60.8 82.6, 60.8 78.2, 63.2 76.6 Z',
+    fill: '#F7B4BE',
+    stroke: 'none',
+  },
+  // Plump sakura tapered inner tail core blending cleanly into lower spine skin
+  {
+    kind: 'path',
+    d: 'M 62.6 77.6 C 68.8 77.2, 74.8 78.8, 78.2 80.6 C 74.8 83.4, 68.8 84.4, 62.6 83.4 C 60.8 81.8, 60.8 79.0, 62.6 77.6 Z',
+    fill: 'primary',
+    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  // Soft curved lower-spine tuck shadow grounding the rear tail root cleanly onto the rump!
+  {
+    kind: 'path',
+    d: 'M 63.0 83.6 C 67.6 85.0, 73.6 84.6, 78.4 81.6 C 74.2 85.6, 68.2 86.2, 63.0 84.4 Z',
+    fill: '#DC92A6',
+    opacity: 0.36,
+    skipInSilhouette: true,
+  },
+  // Translucent scalloped dorsal fin ridge echoing the feathery coral gills!
+  {
+    kind: 'path',
+    d: 'M 65.4 76.2 C 67.6 74.6, 70.4 74.6, 72.4 75.6 C 74.6 75.0, 77.2 76.4, 79.4 79.2',
+    fill: 'none',
+    stroke: '#FFE8EC',
+    strokeWidth: 1.15,
+    lineCap: 'round',
+    opacity: 0.85,
+    skipInSilhouette: true,
+  },
+  { kind: 'path', d: TAIL_OUTLINE_RIBBON, fill: 'stroke', stroke: 'none' },
+];
 
 /* ========================================================================== */
-/* 6. CHIBI PEAR TORSO, CALLIGRAPHIC CONTOUR & VELVETY SINGLE CHIN SHADOW     */
+/* 6. PLUSH REF #08 PEAR TORSO, SOFT CONVEX CROTCH & RICH ROSE CHIN CRESCENT  */
 /* ========================================================================== */
 
+// Tangent-matched Ref #08 slender pear S-curve flowing unbroken all the way into the outer ankle contour!
 const TORSO_LEFT_RIBBON = cubicRibbonPath(
-  [[36.0, 55.4, 30.4, 63.4, 29.4, 75.6, 34.4, 83.8]],
-  taperedWidth(1.5, 2.48, 1.98, 0.22),
-  { samplesPerSeg: 18, startCap: 0.4, endCap: 0.45 }
+  [[38.4, 56.2, 28.4, 64.6, 27.2, 78.0, 35.6, 86.4]],
+  taperedWidth(1.35, 2.45, 2.0, 0.22),
+  { samplesPerSeg: 18, startCap: 0.38, endCap: 0.55 }
 );
 
 const TORSO_RIGHT_RIBBON = cubicRibbonPath(
-  [[64.0, 55.4, 69.6, 63.4, 70.6, 75.6, 65.6, 83.8]],
-  taperedWidth(1.5, 2.58, 1.98, 0.22),
-  { samplesPerSeg: 18, startCap: 0.4, endCap: 0.45 }
+  [[61.6, 56.2, 71.6, 64.6, 72.8, 78.0, 64.4, 86.4]],
+  taperedWidth(1.35, 2.52, 2.0, 0.22),
+  { samplesPerSeg: 18, startCap: 0.38, endCap: 0.55 }
 );
 
-// Clean slender belly-bottom arch tapering smoothly into inner thigh creases (zero dark corner overlap!)
+// Soft Ref #08 convex belly-bottom curve filleting seamlessly into both inner thighs (ZERO crotch break!)
 const TORSO_BOTTOM_RIBBON = cubicRibbonPath(
-  [[43.3, 86.2, 46.8, 87.1, 53.2, 87.1, 56.7, 86.2]],
-  taperedWidth(0.65, 1.85, 0.65, 0.28),
-  { samplesPerSeg: 14, startCap: 0.35, endCap: 0.35 }
+  [[40.6, 85.8, 45.4, 87.5, 54.6, 87.5, 59.4, 85.8]],
+  taperedWidth(1.15, 1.92, 1.15, 0.22),
+  { samplesPerSeg: 16, startCap: 0.5, endCap: 0.5 }
 );
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 36.0 54.4 C 30.4 62.8, 29.4 75.4, 34.4 83.8 C 37.6 87.2, 43.2 87.4, 50 87.4 C 56.8 87.4, 62.4 87.2, 65.6 83.8 C 70.6 75.4, 69.6 62.8, 64.0 54.4 Z',
+    // Faithful Ref #08 fuller plush pear torso (`x=26.6..73.4, y=54.6..90.2`, generous Ref #08 pear proportions!)
+    d: 'M 38.4 54.6 C 27.8 63.2, 26.4 78.0, 33.0 87.0 C 37.6 89.8, 43.8 90.2, 50 90.2 C 56.2 90.2, 62.4 89.8, 67.0 87.0 C 73.6 78.0, 72.2 63.2, 61.6 54.6 Z',
     fill: 'primary',
     stroke: 'none',
   },
+  // Clean Ref #08 soft storybook belly highlight strictly ABOVE hip roots (`bottom = 78.4` -> ZERO rectangular hip seam!)
   {
     kind: 'ellipse',
-    cx: 48.5,
-    cy: 72.5,
-    rx: 14.5,
-    ry: 11.8,
-    radialGradient: BELLY_SOFT_GLOW,
+    cx: 48.2,
+    cy: 70.6,
+    rx: 11.8,
+    ry: 7.8,
+    fill: '#FFE8ED',
+    opacity: 0.36,
     skipInSilhouette: true,
+    frontOnly: true,
   },
+  // Rich Ref #08 rose-mauve crescent chin cast shadow inset inside torso neck (strictly frontOnly!)
   {
-    kind: 'ellipse',
-    cx: 50,
-    cy: 58.0,
-    rx: 13.8,
-    ry: 4.8,
-    radialGradient: CHIN_CAST_GRAD,
+    kind: 'path',
+    d: 'M 38.2 56.6 C 43.4 58.6, 56.6 58.6, 61.8 56.6 C 60.4 61.0, 55.8 62.8, 50.0 62.8 C 44.2 62.8, 39.6 61.0, 38.2 56.6 Z',
+    fill: '#D88B9E',
+    opacity: 0.52,
     skipInSilhouette: true,
+    frontOnly: true,
+  },
+  // Soft warm sakura-rose perimeter rim-shading hugging BOTH front belly flanks (strictly frontOnly -> clean back view!)
+  {
+    kind: 'path',
+    d: 'M 34.4 61.2 C 30.0 67.0, 29.4 73.6, 31.6 78.0 C 32.6 73.4, 32.6 67.4, 34.4 61.2 Z',
+    fill: '#DC92A6',
+    opacity: 0.3,
+    skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'path',
-    d: 'M 64.8 61.8 C 69.0 68.8, 68.4 79.0, 63.6 83.8 C 58.6 86.4, 44.2 86.6, 38.4 84.4 C 49.0 85.2, 60.8 82.8, 64.2 74.8 C 65.6 70.4, 65.6 65.6, 64.8 61.8 Z',
-    fill: ROSE_SHADOW,
-    opacity: 0.32,
+    d: 'M 65.4 61.0 C 70.0 66.6, 70.6 73.4, 68.4 77.6 C 67.4 73.2, 67.4 67.4, 65.4 61.0 Z',
+    fill: '#DC92A6',
+    opacity: 0.36,
     skipInSilhouette: true,
+    frontOnly: true,
+  },
+  // Soft inner-crotch lower belly crescent strictly frontOnly (ZERO front belly pouch line on 180° back view!)
+  {
+    kind: 'path',
+    d: 'M 43.6 84.8 C 46.8 86.2, 53.2 86.2, 56.4 84.8 C 53.6 87.0, 46.4 87.0, 43.6 84.8 Z',
+    fill: '#DC92A6',
+    opacity: 0.28,
+    skipInSilhouette: true,
+    frontOnly: true,
+  },
+  // Subtle 3D back-torso volume shading (warm nape cast shadow + curved dorsal flank bounce shadow — ZERO front belly oval on back view!)
+  {
+    kind: 'path',
+    d: 'M 38.0 55.6 C 43.8 59.8, 56.2 59.8, 62.0 55.6 C 58.6 62.6, 41.4 62.6, 38.0 55.6 Z',
+    fill: '#DC92A6',
+    opacity: 0.34,
+    skipInSilhouette: true,
+    backOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 65.4 63.6 C 70.6 70.6, 70.0 80.2, 64.2 85.8 C 67.6 80.0, 68.0 71.2, 64.4 64.8 Z',
+    fill: '#DC92A6',
+    opacity: 0.26,
+    skipInSilhouette: true,
+    backOnly: true,
   },
   { kind: 'path', d: TORSO_LEFT_RIBBON, fill: 'stroke', stroke: 'none' },
   { kind: 'path', d: TORSO_RIGHT_RIBBON, fill: 'stroke', stroke: 'none' },
@@ -618,75 +719,59 @@ const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>>
 };
 
 /* -------------------------------------------------------------------------- */
-/* 6C. CRISP PASTEL FLARED SALAMANDER FEET (ZERO DARK SLIPPER SMUDGE!)        */
+/* 6C. CRISP PASTEL FLARED SALAMANDER FEET (REF #08 OUTWARD TOE FLARE!)       */
 /* -------------------------------------------------------------------------- */
 
 const LEG_BACK_INK = cubicRibbonPath(
   [
-    [34.6, 83.6, 35.6, 86.2, 36.4, 88.8, 36.2, 90.0],
-    [36.2, 90.0, 35.4, 91.2, 36.8, 91.7, 39.8, 91.7],
-    [39.8, 91.7, 42.4, 91.7, 43.3, 90.8, 43.3, 89.2],
-    [43.3, 89.2, 43.3, 87.8, 43.2, 86.8, 43.0, 86.2],
+    [33.8, 79.4, 34.4, 84.0, 34.8, 88.2, 34.0, 90.0],
+    [34.0, 90.0, 33.0, 91.2, 35.0, 91.7, 38.6, 91.7],
+    [38.6, 91.7, 41.6, 91.7, 42.6, 90.4, 42.8, 88.4],
+    [42.8, 88.4, 42.9, 86.2, 42.6, 84.4, 42.2, 82.8],
   ],
   (u) => {
-    if (u < 0.14) return 1.35 + (u / 0.14) * 0.5;
-    if (u > 0.84) return 1.65 - ((u - 0.84) / 0.16) * 0.85;
-    return 1.85;
+    if (u < 0.12) return 1.82;
+    if (u > 0.86) return 1.72 - ((u - 0.86) / 0.14) * 0.45;
+    return 1.86;
   },
-  { samplesPerSeg: 10, startCap: 0.4, endCap: 0.3 }
+  { samplesPerSeg: 10, startCap: 0.5, endCap: 0.45 }
 );
 
 const LEG_FRONT_INK = cubicRibbonPath(
   [
-    [65.4, 83.6, 64.4, 86.2, 63.6, 88.8, 63.8, 90.0],
-    [63.8, 90.0, 64.6, 91.2, 63.2, 91.7, 60.2, 91.7],
-    [60.2, 91.7, 57.6, 91.7, 56.7, 90.8, 56.7, 89.2],
-    [56.7, 89.2, 56.7, 87.8, 56.8, 86.8, 57.0, 86.2],
+    [66.2, 79.4, 65.6, 84.0, 65.2, 88.2, 66.0, 90.0],
+    [66.0, 90.0, 67.0, 91.2, 65.0, 91.7, 61.4, 91.7],
+    [61.4, 91.7, 58.4, 91.7, 57.4, 90.4, 57.2, 88.4],
+    [57.2, 88.4, 57.1, 86.2, 57.4, 84.4, 57.8, 82.8],
   ],
   (u) => {
-    if (u < 0.14) return 1.35 + (u / 0.14) * 0.5;
-    if (u > 0.84) return 1.65 - ((u - 0.84) / 0.16) * 0.85;
-    return 1.85;
+    if (u < 0.12) return 1.82;
+    if (u > 0.86) return 1.72 - ((u - 0.86) / 0.14) * 0.45;
+    return 1.86;
   },
-  { samplesPerSeg: 10, startCap: 0.4, endCap: 0.3 }
+  { samplesPerSeg: 10, startCap: 0.5, endCap: 0.45 }
 );
 
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 34.4 81.8 C 37.2 80.2, 41.6 81.0, 43.2 84.4 L 43.3 89.4 C 43.3 90.9, 42.2 91.7, 39.8 91.7 C 36.8 91.7, 35.4 91.1, 36.2 89.8 L 34.6 83.4 Z',
+    // Extended pelvis root (`y=77.0`, nested >=5u inside torso!) so Pass-1/Pass-2 hip seam NEVER severs on high kicks!
+    d: 'M 35.8 78.0 C 37.2 76.2, 41.8 76.4, 43.2 78.8 C 43.0 83.2, 41.4 89.6, 39.2 93.4 C 38.2 94.2, 34.8 94.2, 33.2 93.2 C 32.2 92.4, 32.6 90.6, 33.6 88.2 C 34.6 84.8, 35.2 80.8, 35.8 78.0 Z',
     fill: 'primary',
     stroke: 'none',
   },
   { kind: 'path', d: LEG_BACK_INK, fill: 'stroke', stroke: 'none' },
-  {
-    kind: 'path',
-    d: 'M 37.5 91.1 L 37.9 90.1',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.05,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 65.6 81.8 C 62.8 80.2, 58.4 81.0, 56.8 84.4 L 56.7 89.4 C 56.7 90.9, 57.8 91.7, 60.2 91.7 C 63.2 91.7, 64.6 91.1, 63.8 89.8 L 65.4 83.4 Z',
+    // Extended pelvis root (`y=77.0`, nested >=5u inside torso!) so Pass-1/Pass-2 hip seam NEVER severs on high kicks!
+    d: 'M 64.2 78.0 C 62.8 76.2, 58.2 76.4, 56.8 78.8 C 57.0 83.2, 58.6 89.6, 60.8 93.4 C 61.8 94.2, 65.2 94.2, 66.8 93.2 C 67.8 92.4, 67.4 90.6, 66.4 88.2 C 65.4 84.8, 64.8 80.8, 64.2 78.0 Z',
     fill: 'primary',
     stroke: 'none',
   },
   { kind: 'path', d: LEG_FRONT_INK, fill: 'stroke', stroke: 'none' },
-  {
-    kind: 'path',
-    d: 'M 62.5 91.1 L 62.1 90.1',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.05,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
 ];
 
 /* ========================================================================== */
@@ -703,15 +788,15 @@ export const AXOLOTL: CharacterAppearanceDef = {
   cheekStyle: 'oval',
   motion: {
     breathCycleMs: 2800,
-    breathIntensity: 0.032,
-    tailCycleMs: 2000,
-    tailWagDeg: 10,
+    breathIntensity: 0.03,
+    tailCycleMs: 2100,
+    tailWagDeg: 11,
     earSwayDeg: 6.5,
-    idleTiltDeg: 1.5,
+    idleTiltDeg: 2.2,
   },
   personality: {
     tempoScale: 1.02,
-    squashElasticity: 1.24,
+    squashElasticity: 1.22,
     secondaryStiffness: 0.72,
     secondaryDamping: 0.8,
     idleQuirk: 'axolotl_gill_float',
@@ -728,11 +813,27 @@ export const AXOLOTL: CharacterAppearanceDef = {
     forearmBack: { x: 36.8, y: 67.8 },
     armFront: { x: 64.6, y: 62.6 },
     forearmFront: { x: 63.2, y: 67.8 },
-    legBack: { x: 39.8, y: 85.8 },
-    legFront: { x: 60.2, y: 85.8 },
-    tail: { x: 67, y: 78 },
+    legBack: { x: 38.8, y: 82.0 },
+    legFront: { x: 61.2, y: 82.0 },
+    tail: { x: 64.0, y: 80.5 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.24 },
+  liveArm: {
+    // Wider authentic Ref #08 outer-shoulder placement (`12.4`, inside `15.5` flank) for open belly negative space & clean vest armhole alignment!
+    shoulderDx: 12.4,
+    shoulderY: 63.2,
+    upperLen: 8.2,
+    foreLen: 8.2,
+    restUpperDeg: 10,
+    restForeDeg: -72,
+    shoulderRadius: 2.85,
+    elbowRadius: 2.55,
+    wristRadius: 2.15,
+    tipStyle: 'salamander_3toe',
+    fill: 'primary',
+    strokeWidth: 1.85,
+    restPawOpen: 0.36,
+  },
   parts: {
     head: HEAD,
     headBack: HEAD_BACK,
