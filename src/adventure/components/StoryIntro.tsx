@@ -440,11 +440,12 @@ const ValleyBackdrop: React.FC<{ width: number; height: number }> = ({ width, he
 };
 
 // ---------------------------------------------------------------------------
-// Beat 1: Wild critters hoard fallen Stars, cage all 5 friends, & scatter keys
+// Beat 1: Wild critters hoard fallen Stars, cage core Meadow friends, & scatter keys
 // ---------------------------------------------------------------------------
 
-const FRONT_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(0, 3);
-const BACK_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(3, 5);
+const FRONT_CAPTIVE_COUNT = Math.ceil(STORY_CAPTIVE_FRIENDS.length / 2);
+const FRONT_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(0, FRONT_CAPTIVE_COUNT);
+const BACK_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(FRONT_CAPTIVE_COUNT);
 
 const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) => {
   const reduced = useReducedMotion();
@@ -452,10 +453,16 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
   const [cagedCount, setCagedCount] = useState(snap ? STORY_CAPTIVE_FRIENDS.length : 0);
 
   const isCompactScene = h < 185;
-  const friendSize = Math.round(Math.min(68, (width - 68) / 3.5, h * 0.25));
+  const frontSlots = Math.max(3, FRONT_CAPTIVES.length);
+  const friendSize = Math.round(Math.min(68, (width - 56) / (frontSlots + 0.5), h * 0.25));
   const cageSize = Math.round(friendSize * 1.24);
-  const backFriendSize = Math.round(friendSize * 0.74);
+  const backSlots = Math.max(2, BACK_CAPTIVES.length);
+  const backFriendSize = Math.round(
+    Math.min(friendSize * 0.74, (width - 64) / (backSlots + 0.8))
+  );
   const backCageSize = Math.round(backFriendSize * 1.24);
+  const backRowGap = Math.max(10, Math.min(48, Math.round((width - backSlots * backCageSize) / (backSlots + 1))));
+  const frontRowGap = Math.max(6, Math.min(12, Math.round((width - frontSlots * cageSize) / (frontSlots + 1))));
   const raiderSize = Math.round(Math.min(68, width * 0.17, h * 0.24));
 
   useEffect(() => {
@@ -506,27 +513,35 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
         ))}
       </View>
 
-      {/* Back row: 2 smaller cages tucked slightly behind (completes all 5 caged friends = 5 Golden Keys!) */}
-      <View style={[st.captiveBackRow, { bottom: Math.round((isCompactScene ? 34 : 58) + cageSize * 0.5) }]} pointerEvents="none">
-        {BACK_CAPTIVES.map((name, idx) => (
-          <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: backCageSize, height: backCageSize, opacity: 0.92 }]}>
-            <FighterAvatar
-              character={name}
-              size={backFriendSize}
-              mood={cagedCount > idx + 3 ? 'urgent' : 'victory'}
-              animate={false}
-            />
-            <DroppingCage
-              size={backCageSize}
-              delay={CAGE_FIRST_MS + (idx + 1) * CAGE_GAP_MS}
-              settled={snap}
-            />
-          </View>
-        ))}
-      </View>
+      {/* Back row: smaller cages tucked slightly behind for the core Meadow captives */}
+      {BACK_CAPTIVES.length > 0 && (
+        <View
+          style={[
+            st.captiveBackRow,
+            { bottom: Math.round((isCompactScene ? 34 : 58) + cageSize * 0.5), gap: backRowGap },
+          ]}
+          pointerEvents="none"
+        >
+          {BACK_CAPTIVES.map((name, idx) => (
+            <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: backCageSize, height: backCageSize, opacity: 0.92 }]}>
+              <FighterAvatar
+                character={name}
+                size={backFriendSize}
+                mood={cagedCount > idx + FRONT_CAPTIVES.length ? 'urgent' : 'victory'}
+                animate={false}
+              />
+              <DroppingCage
+                size={backCageSize}
+                delay={CAGE_FIRST_MS + (idx + 1) * CAGE_GAP_MS}
+                settled={snap}
+              />
+            </View>
+          ))}
+        </View>
+      )}
 
-      {/* Front row: 3 friends standing in the valley — iron cages slam down right over them */}
-      <View style={[st.captiveRow, isCompactScene && { bottom: 32 }]} pointerEvents="none">
+      {/* Front row: core friends standing in the valley — iron cages slam down right over them */}
+      <View style={[st.captiveRow, { gap: frontRowGap }, isCompactScene && { bottom: 32 }]} pointerEvents="none">
         {FRONT_CAPTIVES.map((name, idx) => (
           <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: cageSize, height: cageSize }]}>
             <FighterAvatar

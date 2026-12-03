@@ -1,6 +1,6 @@
 import React, { createContext, memo, useCallback, useContext, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
 import { Card as CardType, Background } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -25,6 +25,7 @@ import {
   getCardShapeColor,
   getCardStockBackground,
 } from '@/utils/cardVisuals';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useBurnTimer } from '@/hooks/useBurnTimer';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
@@ -36,7 +37,7 @@ import {
 import { isCardSelectable } from '@/adventure/engine/sets';
 import Icon, { type IconName } from './Icon';
 
-/** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty). */
+/** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty, Mimic peek, Ember white-hot threshold). */
 export interface CardBoardOverlay {
   mirrorCardIds?: ReadonlySet<string>;
   tightropeCardIds?: ReadonlySet<string>;
@@ -45,6 +46,10 @@ export interface CardBoardOverlay {
   backgroundAttributeActive?: boolean;
   /** Active Bounty Poster ("Wanted") target trait for unified crimson Wanted Mark chips. */
   bounty?: BountyState | null;
+  /** Cinder Drake: White-Hot window before Ember expiry (ms; defaults to 2500). */
+  emberWhiteHotMs?: number;
+  /** Mimic Octopus: free Peek callback triggering `PEEK_SHELL` for a veiled shell card. */
+  onPeekShell?: (cardId: string) => void;
 }
 
 const DEFAULT_CARD_BOARD_OVERLAY: CardBoardOverlay = {};
@@ -285,6 +290,270 @@ const HoloPrismSheen: React.FC<{ darkStock: boolean }> = memo(function HoloPrism
   );
 });
 
+/**
+ * Cairn Turtle: tactile granite stone ring frame along outer perimeter only
+ * (zero center wash, zero root-card border override, CVD-safe luminance/pattern step across T1–T4).
+ */
+const CairnStoneOverlay: React.FC<{ tier: 1 | 2 | 3 | 4 }> = memo(function CairnStoneOverlay({ tier }) {
+  const isCapstone = tier >= 3;
+  const stroke = isCapstone ? '#D97706' : tier === 2 ? '#475569' : '#64748B';
+  const rivet = isCapstone ? '#FEF08A' : tier === 2 ? '#6EE7B7' : '#94A3B8';
+  const strokeW = isCapstone ? 3.2 : tier === 2 ? 2.6 : 2.1;
+  return (
+    <View testID="card-cairn-frame" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        {/* Chamfered granite corner stone brackets — center shapes remain 100% clear */}
+        <Path d="M4,24 L4,10 L10,4 L26,4" fill="none" stroke={stroke} strokeWidth={strokeW} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M74,4 L90,4 L96,10 L96,24" fill="none" stroke={stroke} strokeWidth={strokeW} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M4,106 L4,120 L10,126 L26,126" fill="none" stroke={stroke} strokeWidth={strokeW} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M74,126 L90,126 L96,120 L96,106" fill="none" stroke={stroke} strokeWidth={strokeW} strokeLinecap="round" strokeLinejoin="round" />
+        {/* Corner stone rivets (double runes on T2+, gilded facets on Capstone T3/T4) */}
+        <Circle cx={10} cy={10} r={isCapstone ? 2.6 : 2} fill={rivet} stroke={stroke} strokeWidth={0.9} />
+        <Circle cx={90} cy={10} r={isCapstone ? 2.6 : 2} fill={rivet} stroke={stroke} strokeWidth={0.9} />
+        <Circle cx={10} cy={120} r={isCapstone ? 2.6 : 2} fill={rivet} stroke={stroke} strokeWidth={0.9} />
+        <Circle cx={90} cy={120} r={isCapstone ? 2.6 : 2} fill={rivet} stroke={stroke} strokeWidth={0.9} />
+        {tier >= 2 && (
+          <>
+            <Line x1={4} y1={52} x2={4} y2={78} stroke={stroke} strokeWidth={1.8} strokeDasharray="4,3" />
+            <Line x1={96} y1={52} x2={96} y2={78} stroke={stroke} strokeWidth={1.8} strokeDasharray="4,3" />
+          </>
+        )}
+      </Svg>
+    </View>
+  );
+});
+
+const isEmberWhiteHot = (
+  emberUntil: number | undefined,
+  emberSetsLeft: number | undefined,
+  nowMs: number | null,
+  whiteHotMs: number
+): boolean => {
+  if (emberUntil !== undefined) {
+    return nowMs !== null && emberUntil - nowMs <= whiteHotMs;
+  }
+  return emberSetsLeft === 1;
+};
+
+/**
+ * Cinder Drake: crisp amber-to-white-gold perimeter wick frame for live Embers
+ * (distinct from synchronous `onFire`; zero root-card border override; GPU opacity pulse gated on appActive).
+ */
+const EmberWickOverlay: React.FC<{
+  emberUntil?: number;
+  emberSetsLeft?: number;
+  elapsedMsOverride?: number;
+  whiteHotMs: number;
+  effects: boolean;
+  isPaused: boolean;
+}> = memo(function EmberWickOverlay({
+  emberUntil,
+  emberSetsLeft,
+  elapsedMsOverride,
+  whiteHotMs,
+  effects,
+  isPaused,
+}) {
+  const ctxClock = useContext(CardBoardClockContext);
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const nowMs = elapsedMsOverride !== undefined ? elapsedMsOverride : ctxClock;
+  const whiteHot = isEmberWhiteHot(emberUntil, emberSetsLeft, nowMs, whiteHotMs);
+
+  const pulseOpacity = useSharedValue(1);
+  const shouldPulse = whiteHot && appActive && effects && !reducedMotion && !isPaused;
+  useEffect(() => {
+    cancelAnimation(pulseOpacity);
+    if (!shouldPulse) {
+      pulseOpacity.value = 1;
+      return () => cancelAnimation(pulseOpacity);
+    }
+    pulseOpacity.value = 0.68;
+    pulseOpacity.value = withRepeat(withTiming(1, { duration: 420, easing: EASE.drift }), -1, true);
+    return () => cancelAnimation(pulseOpacity);
+  }, [shouldPulse, pulseOpacity]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: pulseOpacity.value,
+  }));
+
+  const outerStroke = whiteHot ? '#F59E0B' : '#EA580C';
+  const innerStroke = whiteHot ? '#FEF08A' : '#FDBA74';
+
+  return (
+    <Animated.View
+      testID={whiteHot ? 'card-ember-whitehot' : 'card-ember-overlay'}
+      pointerEvents="none"
+      style={[styles.patternLayer, pulseStyle]}
+    >
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Rect
+          x={3}
+          y={3}
+          width={94}
+          height={124}
+          rx={6}
+          ry={6}
+          fill="none"
+          stroke={outerStroke}
+          strokeWidth={whiteHot ? 3.2 : 2.2}
+          strokeDasharray={whiteHot ? undefined : '8,4'}
+        />
+        <Rect
+          x={6.2}
+          y={6.2}
+          width={87.6}
+          height={117.6}
+          rx={4}
+          ry={4}
+          fill="none"
+          stroke={innerStroke}
+          strokeWidth={whiteHot ? 1.8 : 1.1}
+        />
+      </Svg>
+    </Animated.View>
+  );
+});
+
+/** Bottom-left compact live Ember timer chip (amber when Smoldering → flaring white-gold when White-Hot!). */
+const EmberTimerBadge: React.FC<{
+  emberUntil?: number;
+  emberSetsLeft?: number;
+  elapsedMsOverride?: number;
+  whiteHotMs: number;
+}> = memo(function EmberTimerBadge({ emberUntil, emberSetsLeft, elapsedMsOverride, whiteHotMs }) {
+  const ctxClock = useContext(CardBoardClockContext);
+  const nowMs = elapsedMsOverride !== undefined ? elapsedMsOverride : ctxClock;
+  const secs = computeCountdownSec(emberUntil, nowMs);
+  const whiteHot = isEmberWhiteHot(emberUntil, emberSetsLeft, nowMs, whiteHotMs);
+  const label =
+    secs !== null
+      ? whiteHot
+        ? `${secs}s!`
+        : `${secs}s`
+      : emberSetsLeft !== undefined
+        ? whiteHot
+          ? 'HOT!'
+          : `${emberSetsLeft}S`
+        : 'HOT';
+
+  return (
+    <View
+      testID="card-timer-ember"
+      style={[
+        styles.stateIndicator,
+        styles.timerPill,
+        whiteHot ? styles.emberChipWhiteHot : styles.emberChipSmolder,
+      ]}
+    >
+      <Icon
+        name="lorc/fireball"
+        size={CARD_HAZARD_ICON_SIZE}
+        color={whiteHot ? '#EA580C' : '#9A3412'}
+        noShadow
+      />
+      <Text
+        style={[
+          styles.stateIndicatorLabel,
+          styles.timerPillLabel,
+          { color: whiteHot ? '#9A3412' : '#7C2D12' },
+        ]}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+});
+
+/** Mimic Octopus: countdown micro-badge on cards about to flip veiled (or X-Ray peeked). */
+const ShellFlashBadge: React.FC<{ targetMs: number; elapsedMsOverride?: number; xray?: boolean }> = memo(
+  function ShellFlashBadge({ targetMs, elapsedMsOverride, xray = false }) {
+    const ctxClock = useContext(CardBoardClockContext);
+    const nowMs = elapsedMsOverride !== undefined ? elapsedMsOverride : ctxClock;
+    const secs = computeCountdownSec(targetMs, nowMs);
+    return (
+      <View
+        testID={xray ? 'card-shell-xray' : 'card-shell-preview'}
+        style={[styles.shellPreviewBadge, xray && styles.shellXrayBadge]}
+        pointerEvents="none"
+      >
+        <Icon name="lorc/octopus" size={10} color="#FDF4FF" noShadow />
+        <Text style={styles.shellPreviewText}>
+          {secs !== null ? `${secs}s` : xray ? 'X-RAY' : 'SHELL'}
+        </Text>
+      </View>
+    );
+  }
+);
+
+/**
+ * Mimic Octopus: cute plum octopus-shell card-back concealing the face while staying
+ * 100% tappable/selectable, plus a subtle corner Peek pill triggering `PEEK_SHELL`.
+ * Automatically reveals shapes while an X-Ray (`veiledFlashUntilMs > nowMs`) is active.
+ */
+const VeiledShellContent: React.FC<{
+  cardId: string;
+  veiledFlashUntilMs?: number;
+  elapsedMsOverride?: number;
+  onPeekShell?: (cardId: string) => void;
+  disabled: boolean;
+  children: React.ReactNode;
+}> = memo(function VeiledShellContent({
+  cardId,
+  veiledFlashUntilMs,
+  elapsedMsOverride,
+  onPeekShell,
+  disabled,
+  children,
+}) {
+  const ctxClock = useContext(CardBoardClockContext);
+  const nowMs = elapsedMsOverride !== undefined ? elapsedMsOverride : ctxClock;
+  const xrayActive =
+    veiledFlashUntilMs !== undefined && (nowMs === null || nowMs < veiledFlashUntilMs);
+
+  if (xrayActive) {
+    return (
+      <>
+        {children}
+        <View style={styles.shellXrayCorner} pointerEvents="none">
+          <ShellFlashBadge
+            targetMs={veiledFlashUntilMs!}
+            elapsedMsOverride={elapsedMsOverride}
+            xray
+          />
+        </View>
+      </>
+    );
+  }
+
+  return (
+    <View testID="card-veiled-shell" style={styles.veiledShellRoot}>
+      <View style={styles.veiledShellInner} pointerEvents="none">
+        <View style={styles.veiledShellCrest}>
+          <Icon name="lorc/octopus" size={24} color="#F5D0FE" noShadow />
+        </View>
+        <Text style={styles.veiledShellLabel}>SHELL</Text>
+      </View>
+      {onPeekShell && !disabled && (
+        <Pressable
+          testID="card-shell-peek-btn"
+          accessibilityRole="button"
+          accessibilityLabel="Peek under veiled shell"
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          onPress={e => {
+            e?.stopPropagation?.();
+            onPeekShell(cardId);
+          }}
+          style={styles.shellPeekPill}
+        >
+          <Icon name="lorc/third-eye" size={10} color="#4C1D4B" noShadow />
+          <Text style={styles.shellPeekText}>PEEK</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+});
+
 /** The snare icon points down; turn it to face the card the snare points at. */
 const SNARE_ROTATION: Record<NonNullable<CardType['snare']>, string> = { down: '0deg', left: '90deg', up: '180deg', right: '-90deg' };
 
@@ -329,6 +598,10 @@ interface CardProps {
   effects?: boolean;
   /** True when `Blood Curse` (`matchLockedCursesWithHeart` + >= 2 hearts) lets players tap and match locked Cursed cards */
   allowLockedCurseMatch?: boolean;
+  /** Optional direct White-Hot Ember threshold (ms) override */
+  emberWhiteHotMs?: number;
+  /** Optional direct Mimic Octopus free Peek handler (`PEEK_SHELL`) */
+  onPeekShell?: (cardId: string) => void;
 }
 
 /** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
@@ -374,6 +647,8 @@ const Card: React.FC<CardProps> = ({
   isWanted,
   effects = true,
   allowLockedCurseMatch = false,
+  emberWhiteHotMs,
+  onPeekShell,
 }) => {
   const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
   const boardOverlay = useContext(CardBoardContext);
@@ -387,6 +662,13 @@ const Card: React.FC<CardProps> = ({
   const isTightropeSlot = (tightropeSlot ?? boardOverlay.tightropeCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
   const resolvedPotatoAtMs = potatoAtMs !== undefined ? potatoAtMs : boardOverlay.potatoAtMs;
   const resolvedBounty = bounty !== undefined ? bounty : boardOverlay.bounty;
+  const resolvedWhiteHotMs = emberWhiteHotMs ?? boardOverlay.emberWhiteHotMs ?? 2500;
+  const resolvedOnPeekShell = onPeekShell ?? boardOverlay.onPeekShell;
+  const cairnTier = !isDud && !isFaceDown ? (card.cairnTier ?? 0) : 0;
+  const isLiveEmber = !isDud && !isFaceDown && (card.emberUntil !== undefined || (card.emberSetsLeft ?? 0) > 0);
+  const isAshDud = Boolean(isDud && (card.ashSetsLeft !== undefined || card.ashUntil !== undefined));
+  const isVeiled = Boolean(!isDud && !isFaceDown && card.veiled);
+  const isShellPreview = Boolean(!isDud && !isFaceDown && !card.veiled && card.veiledFlashUntilMs !== undefined);
   const baseMarkFlavor = primaryMarkFlavor(card, resolvedBounty);
   const markFlavor: MarkFlavor | null =
     isWanted === true && (baseMarkFlavor === null || baseMarkFlavor === 'mark' || baseMarkFlavor === 'doubler')
@@ -478,13 +760,20 @@ const Card: React.FC<CardProps> = ({
   }, []);
 
   const visible = !isDud && !isFaceDown;
-  const cbColorCode = colorblind && visible && !card.isWild ? cardColorCode(color, true) : '';
+  const isVeiledHidden = isVeiled && card.veiledFlashUntilMs === undefined;
+  const faceVisible = visible && !isVeiledHidden;
+  const cbColorCode = colorblind && faceVisible && !card.isWild ? cardColorCode(color, true) : '';
   const cbShapeColor = cardColorHex(color, card.background, true);
   const bgMeta = cardBgPatternMeta(card.background, colorblind);
-  const showBgMicroTag = colorblind && visible && bgAttrActive;
+  const showBgMicroTag = colorblind && faceVisible && bgAttrActive;
   const hasCoinBadge = !!card.bonusMoney && card.bonusMoney > 0 && visible;
   const hasTopLeftBadges = Boolean(cbColorCode || showBgMicroTag || hasCoinBadge);
-  const hasTopCenterBadges = Boolean(isMirrorSlot || isTightropeSlot);
+  const hasTopCenterBadges = Boolean(
+    isMirrorSlot ||
+      isTightropeSlot ||
+      (cairnTier > 0 && faceVisible) ||
+      (isShellPreview && faceVisible)
+  );
 
   // Get shape component based on shape type
   const getShapeComponent = () => {
@@ -518,9 +807,9 @@ const Card: React.FC<CardProps> = ({
       stockBorder && { borderColor: stockBorder },
     ];
 
-    // Dud cards have special styling - grayed out white card
+    // Dud cards have special styling - grayed out white card (or cracked charcoal Ash Dud)
     if (isDud) {
-      cardStyles.push(styles.dudCard);
+      cardStyles.push(isAshDud ? styles.ashDudCard : styles.dudCard);
       return cardStyles;
     }
 
@@ -528,6 +817,11 @@ const Card: React.FC<CardProps> = ({
     if (isFaceDown) {
       cardStyles.push(styles.faceDownCard);
       return cardStyles;
+    }
+
+    // Mimic Octopus selectable veiled shell keeps selection border exclusive while showing plum shell tint
+    if (isVeiled && !card.veiledFlashUntilMs) {
+      cardStyles.push(styles.veiledShellCard);
     }
 
     // Holo card soft lavender wash on default/white stock (keeps Blueprint Mist & Charcoal stocks distinct, zero outer border!)
@@ -626,6 +920,22 @@ const Card: React.FC<CardProps> = ({
             normalColor="#374151"
             normalBg="#F3F4F6"
             normalBorder="#4B5563"
+          />
+        ),
+      });
+    }
+
+    if (isLiveEmber) {
+      chips.push({
+        key: 'ember',
+        priority: 12.5,
+        node: (
+          <EmberTimerBadge
+            key="ember"
+            emberUntil={card.emberUntil}
+            emberSetsLeft={card.emberSetsLeft}
+            elapsedMsOverride={elapsedMs}
+            whiteHotMs={resolvedWhiteHotMs}
           />
         ),
       });
@@ -805,12 +1115,36 @@ const Card: React.FC<CardProps> = ({
     </View>
   );
 
-  // Render dud card (blank/white card)
-  const renderDudContent = () => (
-    <View style={styles.dudContent}>
-      {/* Empty card - visually blank */}
-    </View>
-  );
+  // Render dud card (blank/white foe dud, or cracked charcoal crust for temporary Cinder/Cairn Ash Dud)
+  const renderDudContent = () => {
+    if (isAshDud) {
+      return (
+        <View testID="card-ash-dud" style={styles.ashDudContent} pointerEvents="none">
+          <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+            {/* Cracked charcoal ash fissures */}
+            <Path d="M12,18 L36,44 L28,74 L48,108" fill="none" stroke="#1C1917" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+            <Path d="M84,22 L62,54 L76,88 L60,116" fill="none" stroke="#1C1917" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            <Path d="M36,44 L62,54" fill="none" stroke="#292524" strokeWidth={1.6} strokeLinecap="round" />
+            {/* Faint cooling ember flecks */}
+            <Circle cx={36} cy={44} r={2} fill="#EA580C" opacity={0.75} />
+            <Circle cx={62} cy={54} r={1.7} fill="#F59E0B" opacity={0.65} />
+            <Circle cx={48} cy={88} r={1.5} fill="#EA580C" opacity={0.6} />
+          </Svg>
+          <View style={styles.ashDudBadge}>
+            <Icon name="lorc/stone-block" size={14} color="#E7E5E4" noShadow />
+            <Text style={styles.ashDudLabel}>
+              {card.ashSetsLeft !== undefined ? `ASH · ${card.ashSetsLeft}S` : 'ASH'}
+            </Text>
+          </View>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.dudContent}>
+        {/* Empty card - visually blank */}
+      </View>
+    );
+  };
 
   // Web cursor style - applied separately to avoid TypeScript issues with reanimated
   const webCursorStyle = Platform.OS === 'web'
@@ -820,12 +1154,29 @@ const Card: React.FC<CardProps> = ({
   const spokenColor = cardColorLabel(color, colorblind);
   const spokenShape = formatShapeName(shape).toLowerCase();
   const spokenBg = card.background ? bgMeta.a11yLabel : null;
+  const baseA11yLabel = isVeiled && !card.veiledFlashUntilMs
+    ? `veiled shell card${resolvedOnPeekShell ? ', tap to select or hold to peek' : ', tap to select'}`
+    : `${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}`;
+
+  const shapeBody = (
+    <View nativeID="card-shapes" style={styles.shapesContainer}>
+      {card.isWild ? (
+        // Wild Card: no shapes of its own; it completes any Set
+        <View testID="card-wild" style={styles.wildContent}>
+          <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
+          <Text style={styles.wildText}>WILD</Text>
+        </View>
+      ) : (
+        shapes
+      )}
+    </View>
+  );
 
   return (
     <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
-      accessibilityLabel={`${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}${isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
+      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} sets before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         getCardStyle(),
@@ -835,6 +1186,12 @@ const Card: React.FC<CardProps> = ({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={() => !isClickDisabled && onClick(card)}
+      onLongPress={
+        isVeiled && resolvedOnPeekShell && !isClickDisabled
+          ? () => resolvedOnPeekShell(card.id)
+          : undefined
+      }
+      delayLongPress={260}
       disabled={isClickDisabled}
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       // @ts-ignore - onHoverIn/Out are web-only props
@@ -842,7 +1199,7 @@ const Card: React.FC<CardProps> = ({
       onHoverOut={handleHoverOut}
     >
       {/* Blueprint Mist (#E2ECF7) built-in perimeter dot pattern */}
-      {card.background === 'beige' && visible && <MistPerimeterPattern />}
+      {card.background === 'beige' && faceVisible && <MistPerimeterPattern />}
 
       {/* 5th-attribute Colorblind corner hatch (`dots` for parchment, `diagonal-hatch` for charcoal) */}
       {showBgMicroTag && bgMeta.pattern !== 'none' && (
@@ -850,7 +1207,22 @@ const Card: React.FC<CardProps> = ({
       )}
 
       {/* Holo static prism corner sheen (zero card outer border — borders stay exclusive to selection) */}
-      {!!card.holo && visible && <HoloPrismSheen darkStock={card.background === 'charcoal'} />}
+      {!!card.holo && faceVisible && <HoloPrismSheen darkStock={card.background === 'charcoal'} />}
+
+      {/* Cairn Turtle: granite stone ring brackets (zero outer border override, shapes 100% clear) */}
+      {cairnTier > 0 && faceVisible && <CairnStoneOverlay tier={cairnTier as 1 | 2 | 3 | 4} />}
+
+      {/* Cinder Drake: live Ember amber-to-white-gold perimeter wick (distinct from synchronous onFire) */}
+      {isLiveEmber && (
+        <EmberWickOverlay
+          emberUntil={card.emberUntil}
+          emberSetsLeft={card.emberSetsLeft}
+          elapsedMsOverride={elapsedMs}
+          whiteHotMs={resolvedWhiteHotMs}
+          effects={effects}
+          isPaused={isPaused}
+        />
+      )}
 
       {/* Mirror Shard & Tightrope non-border top-corner triangular ear-tabs (selection border stays exclusive) */}
       {isMirrorSlot && <SlotEarTab side="left" color="#0284C7" testID="card-mirror-frame" />}
@@ -899,7 +1271,7 @@ const Card: React.FC<CardProps> = ({
         </View>
       )}
 
-      {/* ZONE 2 (Top-Center): Mirror/Tightrope slot badges */}
+      {/* ZONE 2 (Top-Center): Mirror/Tightrope slot badges + Cairn Tier/Erosion + Mimic preview timer */}
       {hasTopCenterBadges && (
         <View testID="card-top-center-row" style={styles.topCenterRow} pointerEvents="none">
           {isMirrorSlot && (
@@ -911,6 +1283,39 @@ const Card: React.FC<CardProps> = ({
             <View testID="card-slot-tightrope" style={styles.tightropeSlotBadge}>
               <Icon name="delapouite/tightrope" size={10} color="#92400E" noShadow />
             </View>
+          )}
+          {cairnTier > 0 && faceVisible && (
+            <View
+              testID="card-cairn-badge"
+              style={[styles.cairnBadge, cairnTier >= 3 && styles.cairnBadgeCapstone]}
+            >
+              <Icon
+                name="lorc/turtle-shell"
+                size={10}
+                color={cairnTier >= 3 ? '#451A03' : '#F8FAFC'}
+                noShadow
+              />
+              <Text style={[styles.cairnBadgeText, cairnTier >= 3 && styles.cairnBadgeTextCapstone]}>
+                T{cairnTier}
+              </Text>
+              {(card.cairnErosion ?? 0) > 0 && (
+                <View style={styles.cairnErosionPips} testID="card-cairn-erosion">
+                  {Array.from({ length: Math.min(4, card.cairnErosion!) }).map((_, idx) => (
+                    <View
+                      key={idx}
+                      style={[
+                        styles.cairnErosionDot,
+                        card.cairnErosion === 1 && styles.cairnErosionDotWarn,
+                        cairnTier >= 3 && styles.cairnErosionDotCapstone,
+                      ]}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+          {isShellPreview && faceVisible && card.veiledFlashUntilMs !== undefined && (
+            <ShellFlashBadge targetMs={card.veiledFlashUntilMs} elapsedMsOverride={elapsedMs} />
           )}
         </View>
       )}
@@ -941,18 +1346,18 @@ const Card: React.FC<CardProps> = ({
         renderDudContent()
       ) : isFaceDown ? (
         renderFaceDownContent()
+      ) : isVeiled ? (
+        <VeiledShellContent
+          cardId={card.id}
+          veiledFlashUntilMs={card.veiledFlashUntilMs}
+          elapsedMsOverride={elapsedMs}
+          onPeekShell={resolvedOnPeekShell}
+          disabled={isClickDisabled}
+        >
+          {shapeBody}
+        </VeiledShellContent>
       ) : (
-        <View nativeID="card-shapes" style={styles.shapesContainer}>
-          {card.isWild ? (
-            // Wild Card: no shapes of its own; it completes any Set
-            <View testID="card-wild" style={styles.wildContent}>
-              <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
-              <Text style={styles.wildText}>WILD</Text>
-            </View>
-          ) : (
-            shapes
-          )}
-        </View>
+        shapeBody
       )}
 
       {/* ZONE 4 (Bottom-Left): Unified prioritized hazard & state tray (max 2 simultaneous chips + +N overflow) */}
@@ -1575,6 +1980,176 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOpacity: 0.18,
   },
+  // Cairn Turtle granite badge + erosion pips
+  cairnBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4.5,
+    backgroundColor: '#475569',
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  cairnBadgeCapstone: {
+    backgroundColor: '#FDE047',
+    borderColor: '#B45309',
+  },
+  cairnBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#F8FAFC',
+    fontVariant: ['tabular-nums'],
+  },
+  cairnBadgeTextCapstone: {
+    color: '#451A03',
+  },
+  cairnErosionPips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1.5,
+    marginLeft: 1,
+  },
+  cairnErosionDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#A7F3D0',
+  },
+  cairnErosionDotWarn: {
+    backgroundColor: '#FCA5A5',
+  },
+  cairnErosionDotCapstone: {
+    backgroundColor: '#78350F',
+  },
+  // Cinder Drake live Ember pills + temporary Ash Dud crust
+  emberChipSmolder: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  emberChipWhiteHot: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#EA580C',
+  },
+  ashDudCard: {
+    backgroundColor: '#44403C',
+    borderColor: '#292524',
+    opacity: 0.88,
+  },
+  ashDudContent: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: RADIUS.module - 3,
+  },
+  ashDudBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: 'rgba(28, 25, 23, 0.84)',
+    borderWidth: 1,
+    borderColor: '#78716C',
+  },
+  ashDudLabel: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#E7E5E4',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  // Mimic Octopus selectable veiled shell + peek pill + preview countdown
+  veiledShellCard: {
+    backgroundColor: '#4C1D4B',
+  },
+  veiledShellRoot: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+  veiledShellInner: {
+    width: '82%',
+    height: '82%',
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(245, 208, 254, 0.42)',
+    backgroundColor: 'rgba(88, 28, 135, 0.32)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  veiledShellCrest: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(245, 208, 254, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 208, 254, 0.36)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  veiledShellLabel: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: '#F5D0FE',
+  },
+  shellPeekPill: {
+    position: 'absolute',
+    top: 2,
+    left: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FAE8FF',
+    borderWidth: 1,
+    borderColor: '#701A75',
+    zIndex: 18,
+  },
+  shellPeekText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: '#4C1D4B',
+  },
+  shellPreviewBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4.5,
+    backgroundColor: '#701A75',
+    borderWidth: 1,
+    borderColor: '#F5D0FE',
+  },
+  shellXrayBadge: {
+    backgroundColor: '#0E7490',
+    borderColor: '#A5F3FC',
+  },
+  shellPreviewText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#FDF4FF',
+    fontVariant: ['tabular-nums'],
+  },
+  shellXrayCorner: {
+    position: 'absolute',
+    top: 2,
+    alignSelf: 'center',
+    zIndex: 12,
+  },
 });
 
 const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>
@@ -1605,6 +2180,9 @@ const areCardPropsEqual = (prev: CardProps, next: CardProps): boolean =>
   prev.isWanted === next.isWanted &&
   areBountiesEqual(prev.bounty, next.bounty) &&
   prev.effects === next.effects &&
+  prev.allowLockedCurseMatch === next.allowLockedCurseMatch &&
+  prev.emberWhiteHotMs === next.emberWhiteHotMs &&
+  prev.onPeekShell === next.onPeekShell &&
   prev.onClick === next.onClick &&
   prev.onBurnComplete === next.onBurnComplete &&
   areCardsShallowEqual(prev.card, next.card);

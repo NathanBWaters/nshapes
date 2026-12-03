@@ -1,5 +1,5 @@
 /**
- * Short, distinct procedural vocal timbre signatures for all 6 animal fighters ([AU-07]).
+ * Short, distinct procedural vocal timbre signatures for all 14 animal fighters ([AU-07]).
  *
  * Sakurai Ep. #107 ("Voice Recording"):
  *   - Short (60-130 ms), infrequent (1.8 s per-fighter cooldown) character calls
@@ -19,7 +19,15 @@ export type FighterVoiceId =
   | 'Panda'
   | 'Emperor Penguin'
   | 'Corgi'
-  | 'Axolotl';
+  | 'Axolotl'
+  | 'Cairn Turtle'
+  | 'Cinder Drake'
+  | 'Prism Frog'
+  | 'Bandit Raccoon'
+  | 'Mimic Octopus'
+  | 'Storm Jellyfish'
+  | 'Snap Viper'
+  | 'March Hare';
 
 export type FighterCallKind = 'cheer' | 'hurt' | 'signature';
 
@@ -30,6 +38,14 @@ export const FIGHTER_VOICE_IDS: readonly FighterVoiceId[] = [
   'Emperor Penguin',
   'Corgi',
   'Axolotl',
+  'Cairn Turtle',
+  'Cinder Drake',
+  'Prism Frog',
+  'Bandit Raccoon',
+  'Mimic Octopus',
+  'Storm Jellyfish',
+  'Snap Viper',
+  'March Hare',
 ];
 
 /** Minimum gap between two vocal calls from the same fighter (ms) so fast chains never spam. */
@@ -92,6 +108,70 @@ export const FIGHTER_VOICE_META: Record<FighterVoiceId, FighterVoiceMeta> = {
     primaryInst: 'vibes',
     secondary: 'woodblockLo',
     pan: 0.22,
+  },
+  'Cairn Turtle': {
+    id: 'Cairn Turtle',
+    label: 'Cairn Turtle',
+    summary: 'Deep resonant stone-knock hum (sub + taiko)',
+    primaryInst: 'sub',
+    secondary: 'taiko',
+    pan: -0.2,
+  },
+  'Cinder Drake': {
+    id: 'Cinder Drake',
+    label: 'Cinder Drake',
+    summary: 'Fiery baby-dragon puff & ember crackle (brass + crackle)',
+    primaryInst: 'brass',
+    secondary: 'crackle',
+    pan: 0.22,
+  },
+  'Prism Frog': {
+    id: 'Prism Frog',
+    label: 'Prism Frog',
+    summary: 'Crisp ascending chromatic ribbit-chime (kalimba + glock)',
+    primaryInst: 'kalimba',
+    secondary: 'glock',
+    pan: -0.24,
+  },
+  'Bandit Raccoon': {
+    id: 'Bandit Raccoon',
+    label: 'Bandit Raccoon',
+    summary: 'Sneaky mischievous caper-chitter (accordion + pizz)',
+    primaryInst: 'accordion',
+    secondary: 'pizz',
+    pan: 0.25,
+  },
+  'Mimic Octopus': {
+    id: 'Mimic Octopus',
+    label: 'Mimic Octopus',
+    summary: 'Slinky aquatic ink-glide & shell shimmer (theremin + harp)',
+    primaryInst: 'theremin',
+    secondary: 'harp',
+    pan: -0.21,
+  },
+  'Storm Jellyfish': {
+    id: 'Storm Jellyfish',
+    label: 'Storm Jellyfish',
+    summary: 'Crackling voltaic arc & resonant chime (saw + bell)',
+    primaryInst: 'saw',
+    secondary: 'bell',
+    pan: 0.21,
+  },
+  'Snap Viper': {
+    id: 'Snap Viper',
+    label: 'Snap Viper',
+    summary: 'Taut coiled fang-snap & strike (pluck + rim)',
+    primaryInst: 'pluck',
+    secondary: 'rim',
+    pan: -0.23,
+  },
+  'March Hare': {
+    id: 'March Hare',
+    label: 'March Hare',
+    summary: 'Crisp pocket-watch double-hop chime (toy + tick)',
+    primaryInst: 'toy',
+    secondary: 'tick',
+    pan: 0.23,
   },
 };
 
@@ -181,6 +261,72 @@ export const playFighterVoice = (
       const hi = f(isCheer ? 7 : 4, 4);
       const lo = f(isHurt ? -2 : 0, 4);
       note(pInst, hi, c.t + 0.015, 0.11, { ...opt, vol: 0.74 * g, slideTo: lo });
+      return true;
+    }
+    case 'Cairn Turtle': {
+      const stoneRoot = f(0, 2);
+      const stoneTo = isHurt ? semi(stoneRoot, -2) : f(isCheer ? 4 : 2, 2);
+      if (isDrumId(sVoice)) drum(sVoice, c.t, 0.58 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? -2 : 0, 2), c.t, 0.075, { ...opt, vol: 0.58 * g });
+      note(pInst, stoneRoot, c.t + 0.008, 0.105, { ...opt, vol: 0.84 * g, slideTo: stoneTo });
+      return true;
+    }
+    case 'Cinder Drake': {
+      const puffStart = f(isHurt ? 2 : 0, 3);
+      const puffEnd = isHurt ? semi(puffStart, -3) : f(isCheer ? 7 : 4, 3);
+      note(pInst, puffStart, c.t, 0.088, { ...opt, vol: 0.76 * g, slideTo: puffEnd });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.02, 0.64 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 1 : isCheer ? 9 : 7, 4), c.t + 0.02, 0.07, { ...opt, vol: 0.58 * g });
+      return true;
+    }
+    case 'Prism Frog': {
+      const r1 = f(isHurt ? 4 : 0, 4);
+      const r2 = f(isHurt ? 1 : isCheer ? 7 : 4, 4);
+      const sparkle = f(isHurt ? 0 : isCheer ? 9 : 7, 4);
+      note(pInst, r1, c.t, 0.048, { ...opt, vol: 0.78 * g });
+      note(pInst, r2, c.t + 0.042, 0.064, { ...opt, vol: 0.82 * g });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.048, 0.52 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, sparkle, c.t + 0.052, 0.072, { ...opt, vol: 0.62 * g });
+      return true;
+    }
+    case 'Bandit Raccoon': {
+      const sneak = f(isHurt ? 4 : 2, 4);
+      const chitter = f(isHurt ? 2 : isCheer ? 7 : 4, 4);
+      const bendTo = isHurt ? semi(chitter, -3) : semi(chitter, isCheer ? 5 : 2);
+      if (isDrumId(sVoice)) drum(sVoice, c.t, 0.6 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, sneak, c.t, 0.042, { ...opt, vol: 0.74 * g });
+      note(pInst, chitter, c.t + 0.04, 0.078, { ...opt, vol: 0.74 * g, slideTo: bendTo });
+      return true;
+    }
+    case 'Mimic Octopus': {
+      const inkStart = f(isHurt ? 4 : 2, 4);
+      const inkEnd = isHurt ? semi(inkStart, -4) : semi(inkStart, isCheer ? 7 : 4);
+      note(pInst, inkStart, c.t, 0.105, { ...opt, vol: 0.7 * g, slideTo: inkEnd });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.03, 0.5 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.028, 0.082, { ...opt, vol: 0.62 * g });
+      return true;
+    }
+    case 'Storm Jellyfish': {
+      const arcStart = f(isHurt ? 4 : 2, 4);
+      const arcEnd = isHurt ? semi(arcStart, -5) : semi(arcStart, isCheer ? 7 : 4);
+      note(pInst, arcStart, c.t, 0.07, { ...opt, vol: 0.68 * g, slideTo: arcEnd });
+      if (isDrumId(sVoice)) drum(sVoice, c.t + 0.032, 0.56 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 0 : isCheer ? 9 : 7, 4), c.t + 0.034, 0.088, { ...opt, vol: 0.66 * g });
+      return true;
+    }
+    case 'Snap Viper': {
+      const fangStart = f(isCheer ? 7 : 4, 4);
+      const fangEnd = isHurt ? semi(fangStart, -4) : isCheer ? semi(fangStart, 3) : semi(fangStart, -2);
+      if (isDrumId(sVoice)) drum(sVoice, c.t, 0.68 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(isHurt ? 2 : 7, 4), c.t, 0.032, { ...opt, vol: 0.66 * g });
+      note(pInst, fangStart, c.t + 0.018, 0.072, { ...opt, vol: 0.82 * g, slideTo: fangEnd });
+      return true;
+    }
+    case 'March Hare': {
+      if (isDrumId(sVoice)) drum(sVoice, c.t, 0.62 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+      else note(sVoice, f(0, 5), c.t, 0.035, { ...opt, vol: 0.58 * g });
+      note(pInst, f(isHurt ? 2 : 0, 5), c.t + 0.008, 0.044, { ...opt, vol: 0.78 * g });
+      note(pInst, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.056, 0.064, { ...opt, vol: 0.82 * g });
       return true;
     }
   }

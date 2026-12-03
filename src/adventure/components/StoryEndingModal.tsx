@@ -132,6 +132,11 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
   const totalPossibleStars = useMemo(() => maxStars(), []);
   const favoriteFighter = useMemo(() => favoriteFighterOf(save), [save]);
   const rescuedCrew = save.unlockedFighters.length > 0 ? save.unlockedFighters : [save.selectedFighter];
+  const rescuedCount = rescuedCrew.length;
+  const activeStageH =
+    beat.scene === 'reunion' && rescuedCount > 8
+      ? Math.round(Math.max(256, Math.min(352, winH * 0.42)))
+      : stageH;
 
   const advance = useCallback(() => {
     setPaused(false);
@@ -227,12 +232,18 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
         )}
 
         <ScrollView contentContainerStyle={st.scroll} bounces={false}>
-          <View style={[st.stage, { width, height: stageH }]}>
+          <View style={[st.stage, { width, height: activeStageH }]}>
             {beat.scene === 'star_restored' && (
-              <StarRestoredScene width={width} height={stageH} reduced={reduced} paused={paused} />
+              <StarRestoredScene width={width} height={activeStageH} reduced={reduced} paused={paused} />
             )}
             {beat.scene === 'reunion' && (
-              <ReunionScene crew={rescuedCrew} reduced={reduced} paused={paused} />
+              <ReunionScene
+                crew={rescuedCrew}
+                width={width}
+                height={activeStageH}
+                reduced={reduced}
+                paused={paused}
+              />
             )}
             {beat.scene === 'credits' && (
               <CreditsScene fighter={favoriteFighter} reduced={reduced} paused={paused} />
@@ -268,7 +279,9 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
           {beat.scene === 'credits' && (
             <Animated.View testID="ending-credits-card" style={[st.creditsCard, beatCopyStyle]}>
               <Text style={st.creditsTitle}>NSHAPES · STARFALL VALLEY</Text>
-              <Text style={st.creditsLine}>59 Campaign Levels · 60 Armory Weapons · 6 Rescued Friends</Text>
+              <Text style={st.creditsLine}>
+                59 Campaign Levels · 60 Armory Weapons · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
+              </Text>
               <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Sets.</Text>
             </Animated.View>
           )}
@@ -372,9 +385,12 @@ const ReunionFriendChip: React.FC<{
   name: CharacterName;
   index: number;
   total: number;
+  avatarSize: number;
+  chipWidth: number;
+  nameFontSize: number;
   reduced: boolean;
   paused: boolean;
-}> = ({ name, index, total, reduced, paused }) => {
+}> = ({ name, index, total, avatarSize, chipWidth, nameFontSize, reduced, paused }) => {
   const delay = staggerDelay(index, total, STAGGER.item);
   const o = useSharedValue(reduced ? 0 : 0);
   const y = useSharedValue(reduced ? 0 : 18);
@@ -428,19 +444,27 @@ const ReunionFriendChip: React.FC<{
   }));
 
   return (
-    <Animated.View testID={`ending-crew-${name}`} style={[st.crewChip, chipStyle]}>
-      <LivingBreath seedKey={`ending-reunion-${name}`} size={62} active={!paused} amplitude={0.036}>
-        <FighterAvatar character={name} size={62} mood="victory" animate={false} />
+    <Animated.View testID={`ending-crew-${name}`} style={[st.crewChip, { width: chipWidth }, chipStyle]}>
+      <LivingBreath seedKey={`ending-reunion-${name}`} size={avatarSize} active={!paused} amplitude={0.036}>
+        <FighterAvatar character={name} size={avatarSize} mood="victory" animate={false} />
       </LivingBreath>
-      <View style={st.crewNamePill}>
-        <Text style={st.crewName} numberOfLines={1}>{name}</Text>
+      <View style={[st.crewNamePill, { maxWidth: chipWidth }]}>
+        <Text style={[st.crewName, { fontSize: nameFontSize }]} numberOfLines={1}>{name}</Text>
       </View>
     </Animated.View>
   );
 };
 
-const ReunionScene: React.FC<{ crew: readonly CharacterName[]; reduced: boolean; paused: boolean }> = ({
+const ReunionScene: React.FC<{
+  crew: readonly CharacterName[];
+  width: number;
+  height: number;
+  reduced: boolean;
+  paused: boolean;
+}> = ({
   crew,
+  width,
+  height,
   reduced,
   paused,
 }) => {
@@ -466,8 +490,30 @@ const ReunionScene: React.FC<{ crew: readonly CharacterName[]; reduced: boolean;
     transform: [{ scale: plateS.value }],
   }));
 
+  // Scale the multi-row wrapping reunion grid cleanly for 6, 10, or 14+ rescued friends with zero clipping
+  const count = crew.length;
+  const cols = count <= 6 ? 3 : count <= 10 ? 4 : width >= 350 ? 5 : 4;
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const rowGap = count > 10 ? 4 : count > 6 ? 5 : 6;
+  const columnGap = count > 10 ? 5 : count > 6 ? 6 : 8;
+  const padTop = count > 10 ? 10 : count > 6 ? 20 : 44;
+  const padBottom = count > 10 ? 6 : 8;
+  const padH = count > 10 ? 8 : 12;
+  const chipWidth =
+    count <= 6
+      ? 92
+      : Math.max(58, Math.min(82, Math.floor((width - padH * 2 - (cols - 1) * columnGap) / cols)));
+  const maxAvatarForHeight = Math.floor((height - padTop - padBottom - (rows - 1) * rowGap) / rows) - 20;
+  const avatarSize =
+    count <= 6
+      ? Math.max(46, Math.min(62, maxAvatarForHeight))
+      : count <= 10
+        ? Math.max(38, Math.min(50, maxAvatarForHeight))
+        : Math.max(32, Math.min(46, maxAvatarForHeight));
+  const nameFontSize = count > 10 ? 9.5 : 10.5;
+
   return (
-    <View style={[st.sceneFill, st.reunionWrap]}>
+    <View style={[st.sceneFill, st.reunionWrap, { paddingHorizontal: padH, paddingTop: padTop, paddingBottom: padBottom }]}>
       <Animated.View style={[StyleSheet.absoluteFill, plateStyle]} pointerEvents="none">
         <Image
           testID="story-ending-backdrop"
@@ -477,13 +523,16 @@ const ReunionScene: React.FC<{ crew: readonly CharacterName[]; reduced: boolean;
         />
         <View style={st.reunionScrim} />
       </Animated.View>
-      <View testID="ending-crew-grid" style={st.crewRow}>
+      <View testID="ending-crew-grid" style={[st.crewRow, { rowGap, columnGap }]}>
         {crew.map((name, idx) => (
           <ReunionFriendChip
             key={name}
             name={name}
             index={idx}
             total={crew.length}
+            avatarSize={avatarSize}
+            chipWidth={chipWidth}
+            nameFontSize={nameFontSize}
             reduced={reduced}
             paused={paused}
           />

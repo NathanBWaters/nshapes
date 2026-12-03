@@ -185,6 +185,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const reactionSeqRef = useRef(0);
   const tapCountRef = useRef(0);
   const captionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wideCharScrollRef = useRef<ScrollView | null>(null);
+  const wideCharScrollXRef = useRef(0);
 
   // Sync initial character strictly on `visible` false -> true transition so in-modal
   // character switching NEVER snaps back when `initialCharacter` is passed statically!
@@ -1296,8 +1298,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               {!isCompactLandscape && (
                 <Text style={st.headerSubtitle}>
                   {isWide
-                    ? 'Every hat, shade, bandana, outfit, cape, eyes & emote unlocked for all 6 critters'
-                    : 'All looks, eyes & emotes free for all 6 critters'}
+                    ? `Every hat, shade, bandana, outfit, cape, eyes & emote unlocked for all ${CHARACTERS.length} critters`
+                    : `All looks, eyes & emotes free for all ${CHARACTERS.length} critters`}
                 </Text>
               )}
             </View>
@@ -1317,10 +1319,59 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Full-width 6-Character Switcher Strip on Tall Desktop so all 6 critters show without clipping */}
+          {/* Smooth single-row scrollable Character Switcher Strip on Wide Desktop (scales cleanly to 14+ critters without crushing hero preview) */}
           {isWide && (
-            <View style={st.wideCharBar} testID="style-store-char-switcher">
-              {characterPills}
+            <View style={st.wideCharBarWrap} testID="style-store-char-switcher">
+              {CHARACTERS.length > 6 && (
+                <TouchableOpacity
+                  testID="style-store-char-scroll-left"
+                  onPress={() => {
+                    sfx('click');
+                    const nextX = Math.max(0, wideCharScrollXRef.current - 280);
+                    wideCharScrollXRef.current = nextX;
+                    wideCharScrollRef.current?.scrollTo({ x: nextX, animated: !reducedMotion });
+                  }}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Scroll fighters left"
+                  style={st.wideCharNavBtn}
+                >
+                  <Text style={st.wideCharNavText}>‹</Text>
+                </TouchableOpacity>
+              )}
+              <ScrollView
+                ref={wideCharScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={Platform.OS === 'web'}
+                onScroll={e => {
+                  wideCharScrollXRef.current = e.nativeEvent.contentOffset.x;
+                }}
+                scrollEventThrottle={32}
+                style={st.wideCharScroll}
+                contentContainerStyle={[
+                  st.wideCharBar,
+                  CHARACTERS.length <= 6 && st.wideCharBarCentered,
+                ]}
+              >
+                {characterPills}
+              </ScrollView>
+              {CHARACTERS.length > 6 && (
+                <TouchableOpacity
+                  testID="style-store-char-scroll-right"
+                  onPress={() => {
+                    sfx('click');
+                    const nextX = wideCharScrollXRef.current + 280;
+                    wideCharScrollXRef.current = nextX;
+                    wideCharScrollRef.current?.scrollTo({ x: nextX, animated: !reducedMotion });
+                  }}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Scroll fighters right"
+                  style={st.wideCharNavBtn}
+                >
+                  <Text style={st.wideCharNavText}>›</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -1463,16 +1514,48 @@ const st = StyleSheet.create({
     height: 34,
     borderRadius: 17,
   },
-  wideCharBar: {
+  wideCharBarWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 10,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingTop: 8,
     paddingBottom: 2,
     flexShrink: 0,
+  },
+  wideCharScroll: {
+    flex: 1,
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  wideCharBar: {
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  wideCharBarCentered: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  wideCharNavBtn: {
+    width: 28,
+    height: 32,
+    borderRadius: 14,
+    backgroundColor: COLORS.walnutSurface,
+    borderWidth: 1.5,
+    borderColor: COLORS.walnutBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  wideCharNavText: {
+    fontSize: 18,
+    lineHeight: 20,
+    fontWeight: '900',
+    color: COLORS.ivoryCard,
   },
   wideBody: {
     flex: 1,

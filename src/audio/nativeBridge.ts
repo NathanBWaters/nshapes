@@ -16,6 +16,7 @@
 
 import { Platform } from 'react-native';
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import type { CueName } from './band';
 import { getActiveAudioConfig, registerAudioEngineSync } from './config';
 import type { InstrumentId } from './instruments';
@@ -617,7 +618,7 @@ class NativeAudioBridge {
   fighterCall(fighter: string, kind: 'cheer' | 'hurt' | 'signature'): void {
     const fcfg = getActiveAudioConfig().fighters;
     if (!fcfg.enabled) return;
-    const canonical = fighter === 'Badger' ? 'Panda' : fighter === 'Pelican' ? 'Axolotl' : fighter;
+    const canonical = normalizeFighterName(fighter);
     const fv = (fcfg.voices as Record<string, { enabled: boolean; gain: number }>)[canonical];
     if (fv && (!fv.enabled || fv.gain <= 0)) return;
     const map: Record<string, NativeCueKey> = {
@@ -627,6 +628,14 @@ class NativeAudioBridge {
       'Emperor Penguin': 'sting-bell',
       Corgi: 'sting-mallet',
       Axolotl: 'select-2',
+      'Cairn Turtle': 'sting-brass',
+      'Cinder Drake': 'sting-brass',
+      'Prism Frog': 'sting-bell',
+      'Bandit Raccoon': 'sting-orchestra',
+      'Mimic Octopus': 'sting-wind',
+      'Storm Jellyfish': 'sting-bell',
+      'Snap Viper': 'sting-pluck',
+      'March Hare': 'sting-mallet',
     };
     const key = map[canonical] ?? 'sting-mallet';
     this.playCueKey(key, 0, (kind === 'hurt' ? 0.62 : 0.72) * (fv?.gain ?? 1));
