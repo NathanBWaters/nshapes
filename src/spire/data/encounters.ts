@@ -115,7 +115,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Cinder Drake': {
     fighter: 'Cinder Drake',
     starterWeapon: 'flint-spark',
-    bonusWeapon: 'sympathetic-flames',
+    bonusWeapon: 'long-fuse',
     maxHearts: 6,
     startingCoins: 95,
     startingHints: 2,

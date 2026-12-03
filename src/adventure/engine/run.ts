@@ -2477,10 +2477,11 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const isGraceSave =
         Boolean(action.graceUsed) || Boolean(action.rewards?.some(r => r.effectType === 'grace'));
       if (isGraceSave) {
-        loggedAction = { type: 'GRACE_SAVE', cards: action.cards };
         if (d.passives.includes('counterfeit_stamp') && (d.passive.stampReady || d.stats.graces > 0)) {
+          loggedAction = { type: 'MATCH', cards: action.cards };
           executeContrabandMatch(d, action.cards, before);
         } else {
+          loggedAction = { type: 'GRACE_SAVE', cards: action.cards };
           applyGraceSave(d, action.cards);
           drain(d);
           d.biggestHit = Math.max(d.biggestHit, d.totalDamage - before);
@@ -2519,6 +2520,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (d.status !== 'playing' || d.caged || (d.stats.graces <= 0 && !canStamp)) return state;
       const before = d.totalDamage;
       if (d.passives.includes('counterfeit_stamp')) {
+        loggedAction = { type: 'MATCH', cards: action.cards };
         executeContrabandMatch(d, action.cards, before);
       } else {
         applyGraceSave(d, action.cards);
@@ -2629,7 +2631,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         const check = isValidCombination(liveCards, d.attributes);
         if (!check.isValid && check.invalidAttributes.length === 1) {
           const before = d.totalDamage;
-          loggedAction = { type: 'GRACE_SAVE', cards: action.cards };
+          loggedAction = { type: 'MATCH', cards: liveCards };
           executeContrabandMatch(d, liveCards, before);
           break;
         }

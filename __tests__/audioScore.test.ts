@@ -455,7 +455,7 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(94);
+    expect(Object.keys(EVENT_CUE).length).toBe(119);
     expect('catalyst_spawn' in EVENT_CUE).toBe(false);
     expect(EVENT_CUE.shield_gained).toBe('shield');
     expect(EVENT_CUE.shield_blocked).toBe('shield');
@@ -1456,10 +1456,10 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
     }
   });
 
-  it('[AU-07] synthesizes 6 distinct scale-locked fighter voices <=2400 Hz with 1.8 s per-fighter cooldown', () => {
-    expect(FIGHTER_VOICE_IDS).toHaveLength(6);
+  it('[AU-07] synthesizes 14 distinct scale-locked fighter voices <=2400 Hz with 1.8 s per-fighter cooldown', () => {
+    expect(FIGHTER_VOICE_IDS).toHaveLength(14);
     const signatures = new Set(FIGHTER_VOICE_IDS.map(f => `${FIGHTER_VOICE_META[f].primaryInst}+${FIGHTER_VOICE_META[f].secondary}`));
-    expect(signatures.size).toBe(6);
+    expect(signatures.size).toBe(14);
 
     const mock = createAudioSpyCtx(44100);
     const restore = chip.useContext(mock.ctx);

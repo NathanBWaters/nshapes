@@ -27,8 +27,8 @@ import { simulateSpireClimb } from '@/spire/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 
 const REPORT = !!process.env.SPIRE_BALANCE_REPORT;
-// 4 runs per fighter in CI (6 in REPORT) to avoid 3-run single-loss Act-2 variance
-const RUNS = REPORT ? 36 : 24;
+// 3 runs per fighter in CI (4 in REPORT) across all 14 fighters to prevent single-seed Act-1/2 variance
+const RUNS = REPORT ? FIGHTERS.length * 4 : FIGHTERS.length * 3;
 
 describe('Starfall Summit — invariants, economy & dead-item gates', () => {
   it('ensures every Summit-eligible Armory weapon is valid and impacts Act 1 combat', () => {
@@ -231,8 +231,8 @@ describe('Starfall Summit — full climb balance', () => {
   }, 180_000);
 
   it('Ascension ladder (A0 → A8 → A15 → A20) and Endless Act 4 scale meaningfully', () => {
-    // 2 runs per fighter in CI (3 in REPORT) on paired seeds to prevent single-run Act-3 boss variance
-    const sample = REPORT ? 18 : 12;
+    // 1 run per fighter in CI (2 in REPORT) across all 14 fighters on paired seeds
+    const sample = REPORT ? FIGHTERS.length * 2 : FIGHTERS.length;
     const runTier = (asc: number, bot: typeof BOTS.average) => {
       let wins = 0;
       let floors = 0;

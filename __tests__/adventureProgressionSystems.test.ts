@@ -217,7 +217,20 @@ describe('Star pools', () => {
 
 describe('Skill trees', () => {
   const SLUGS: Record<CharacterName, string> = {
-    'Orange Tabby': 'tabby', 'Sly Fox': 'fox', Panda: 'panda', 'Emperor Penguin': 'penguin', Corgi: 'corgi', Axolotl: 'axolotl',
+    'Orange Tabby': 'tabby',
+    'Sly Fox': 'fox',
+    Panda: 'panda',
+    'Emperor Penguin': 'penguin',
+    Corgi: 'corgi',
+    Axolotl: 'axolotl',
+    'Cairn Turtle': 'turtle',
+    'Cinder Drake': 'drake',
+    'Prism Frog': 'frog',
+    'Bandit Raccoon': 'raccoon',
+    'Mimic Octopus': 'octopus',
+    'Storm Jellyfish': 'jellyfish',
+    'Snap Viper': 'viper',
+    'March Hare': 'hare',
   };
 
   it('every fighter has a connected web: symmetric links, unique cells, reachable from the passives, with loops', () => {
@@ -228,7 +241,19 @@ describe('Skill trees', () => {
       expect(nodes.length).toBeGreaterThanOrEqual(22);
       expect(nodes.length).toBeLessThanOrEqual(26);
 
-      for (const b of [0, 1]) for (let d = 1; d <= 10; d++) expect(ids.has(`${SLUGS[f.name]}-${b}-${d}`)).toBe(true);
+      if (f.passives.length === 2) {
+        // Legacy 6 dual-root fighters keep their original `0-1..1-10` keys for save stability
+        for (const b of [0, 1]) for (let d = 1; d <= 10; d++) expect(ids.has(`${SLUGS[f.name]}-${b}-${d}`)).toBe(true);
+      } else {
+        // 8 single-root 6-branch radial fighters: 6×3 spoke nodes + 5 crossroads + 1 sealed capstone = 24 nodes
+        expect(nodes).toHaveLength(24);
+        for (let b = 1; b <= 6; b++) {
+          for (let tier = 1; tier <= 3; tier++) expect(ids.has(`${SLUGS[f.name]}-b${b}-${tier}`)).toBe(true);
+          expect(getSkillNode(`${SLUGS[f.name]}-b${b}-1`)?.roots).toEqual(f.passives);
+        }
+        for (let x = 1; x <= 5; x++) expect(ids.has(`${SLUGS[f.name]}-x-${x}`)).toBe(true);
+        expect(ids.has(`${SLUGS[f.name]}-cap-1`)).toBe(true);
+      }
 
       const roots = skillTreeRoots(f.name);
       expect(roots.map(r => r.passive)).toEqual(f.passives);

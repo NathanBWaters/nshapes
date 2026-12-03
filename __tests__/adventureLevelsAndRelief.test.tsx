@@ -229,7 +229,7 @@ describe('[GP-14] Beginner Fighter Buff & Golden Rescue Key #1 Placement', () =>
     expect(PASSIVE_TUNING.scrappy['scrappy.perHeart']).toBe(3);
     expect(PASSIVE_TUNING.nine_lives['nineLives.waveShield']).toBe(1);
     expect(FIGHTERS.find(f => f.name === 'Orange Tabby')?.blurb.toLowerCase()).toContain('wave-1 shield');
-    expect(Object.keys(FIGHTER_RESCUE_BADGES)).toHaveLength(5);
+    expect(Object.keys(FIGHTER_RESCUE_BADGES)).toHaveLength(13);
 
     expect(MAP_KEYS[0]).toMatchObject({
       id: 'key-1',

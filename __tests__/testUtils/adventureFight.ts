@@ -31,7 +31,22 @@ export const testLevel = (over: Partial<Omit<LevelDef, 'rules'>> & { rules?: Par
 
 export const testSave = (over: Partial<AdventureSave> = {}): AdventureSave => ({
   ...createNewSave(),
-  unlockedFighters: ['Orange Tabby', 'Sly Fox', 'Panda', 'Emperor Penguin', 'Corgi', 'Axolotl'],
+  unlockedFighters: [
+    'Orange Tabby',
+    'Sly Fox',
+    'Panda',
+    'Emperor Penguin',
+    'Corgi',
+    'Axolotl',
+    'Cairn Turtle',
+    'Cinder Drake',
+    'Prism Frog',
+    'Bandit Raccoon',
+    'Mimic Octopus',
+    'Storm Jellyfish',
+    'Snap Viper',
+    'March Hare',
+  ],
   ...over,
 });
 

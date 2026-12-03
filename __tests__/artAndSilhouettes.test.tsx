@@ -205,17 +205,28 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
     });
   });
 
-  describe('[UI-05] + [UI-06] + [UI-07] 6 Fighter 3/4 Silhouettes, Overhead Lighting & Boss Shadows', () => {
-    it('renders all 6 fighters via the 2-tone vector SkeletalRigRenderer while preserving legacy atlas assets', () => {
+  describe('[UI-05] + [UI-06] + [UI-07] 14 Fighter 3/4 Silhouettes, Overhead Lighting & Boss Shadows', () => {
+    it('renders all 14 fighters via the 2-tone vector SkeletalRigRenderer while preserving legacy-6 atlas assets', () => {
       expect(FIGHTER_ATLAS_COLS).toBe(8);
       expect(FIGHTER_ATLAS_ROWS).toBe(8);
       expect(FIGHTER_IDLE_FRAME_COUNT).toBe(32);
       expect(FIGHTER_ATLAS_MAX_INDEX).toBe(63);
 
+      const LEGACY_ATLAS_FIGHTERS = new Set([
+        'Orange Tabby',
+        'Sly Fox',
+        'Panda',
+        'Emperor Penguin',
+        'Corgi',
+        'Axolotl',
+      ]);
+      for (const name of LEGACY_ATLAS_FIGHTERS) {
+        expect(FIGHTER_SPRITE_ATLASES[name as keyof typeof FIGHTER_SPRITE_ATLASES]).toBeDefined();
+      }
+
       const rigSignatures = new Set<string>();
 
       for (const char of CHARACTERS) {
-        expect(FIGHTER_SPRITE_ATLASES[char.name]).toBeDefined();
         const view = render(
           <FighterAvatar
             character={char}
@@ -241,14 +252,15 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
         view.unmount();
       }
 
-      // Every one of the 6 fighters renders a unique vector silhouette & geometry tree
+      // Every one of the 14 fighters renders a unique vector silhouette & geometry tree
+      expect(CHARACTERS).toHaveLength(14);
       expect(rigSignatures.size).toBe(CHARACTERS.length);
       for (const slug of ['orange-tabby', 'sly-fox', 'badger', 'corgi', 'emperor-penguin', 'pelican']) {
         expect(fs.existsSync(path.join(ROOT, 'assets', 'fighters', `${slug}.webp`))).toBe(true);
       }
     });
 
-    it('flattens all 6 fighters to solid #121212 silhouette mode cleanly', () => {
+    it('flattens all 14 fighters to solid #121212 silhouette mode cleanly', () => {
       for (const char of CHARACTERS) {
         const view = render(
           <FighterAvatar

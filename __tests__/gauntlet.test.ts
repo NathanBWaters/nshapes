@@ -128,7 +128,7 @@ describe('gauntlet (6-Tier Multi-Difficulty Enemy Gauntlet)', () => {
       'Panda',
       'Axolotl',
     ]);
-    expect(new Set(tierFighters).size).toBe(FIGHTERS.length);
+    expect(new Set(tierFighters).size).toBe(GAUNTLET_TIER_IDS.length);
     for (const f of tierFighters) {
       expect(FIGHTERS.some(def => def.name === f)).toBe(true);
     }

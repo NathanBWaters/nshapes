@@ -273,8 +273,8 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
   });
 
   describe('1. Character Schema, Legacy Migration & Unified Front-Facing Mochi Socket Invariants', () => {
-    it('registers all 6 playable fighters (incl. Panda & Axolotl), resolves legacy Badger/Pelican aliases, and passes socket validation', () => {
-      expect(CHARACTERS).toHaveLength(6);
+    it('registers all 14 playable fighters (incl. Panda, Axolotl & 8 Brotato critters), resolves legacy Badger/Pelican aliases, and passes socket validation', () => {
+      expect(CHARACTERS).toHaveLength(14);
       expect(RIG_CHARACTER_IDS).toEqual([
         'orange_tabby',
         'sly_fox',
@@ -282,6 +282,14 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
         'emperor_penguin',
         'corgi',
         'axolotl',
+        'cairn_turtle',
+        'cinder_drake',
+        'prism_frog',
+        'bandit_raccoon',
+        'mimic_octopus',
+        'storm_jellyfish',
+        'snap_viper',
+        'march_hare',
       ]);
       expect(CHARACTERS.map((c) => c.id)).toEqual([...RIG_CHARACTER_IDS]);
 

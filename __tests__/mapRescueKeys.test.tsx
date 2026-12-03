@@ -169,9 +169,9 @@ describe('Golden Rescue Keys — data & progression', () => {
     expect(isMapKeyReached(save, MAP_KEYS[0])).toBe(true);
     expect(isMapKeyClaimed(save, MAP_KEYS[0])).toBe(false);
     expect(readyMapKeys(save).map(k => k.id)).toEqual(['key-1']);
-    expect(lockedFighters(save)).toHaveLength(5);
+    expect(lockedFighters(save)).toHaveLength(13);
 
-    // Choose Axolotl FIRST (last in roster!) on key-1
+    // Choose Axolotl FIRST (last of original 6!) on key-1
     save = claimMapKey(save, 'key-1', 'Axolotl');
     expect(save.unlockedFighters).toContain('Axolotl');
     expect(save.claimedMapKeys['key-1']).toBe('Axolotl');
@@ -180,18 +180,40 @@ describe('Golden Rescue Keys — data & progression', () => {
     // Double-claiming the same key is a no-op
     expect(claimMapKey(save, 'key-1', 'Corgi')).toBe(save);
 
-    // Reach all remaining keys and claim in arbitrary order
+    // Reach all remaining keys across Worlds 1–5 (`key-2..key-13`) and claim in arbitrary order
     save = {
       ...save,
-      stars: { ...save.stars, '1-9': 1, '2-5': 1, '2-9': 1, '3-5': 1 },
+      stars: {
+        ...save.stars,
+        '1-9': 1,
+        '2-5': 1,
+        '2-9': 1,
+        '3-5': 1,
+        '3-7': 1,
+        '3-9': 1,
+        '4-2': 1,
+        '4-5': 1,
+        '4-8': 1,
+        '4-10': 1,
+        '5-1': 1,
+        '5-3': 1,
+      },
     };
     // Cannot re-claim an already-unlocked friend on key-2
     expect(claimMapKey(save, 'key-2', 'Axolotl')).toBe(save);
 
-    save = claimMapKey(save, 'key-2', 'Emperor Penguin');
-    save = claimMapKey(save, 'key-3', 'Panda');
-    save = claimMapKey(save, 'key-4', 'Corgi');
-    save = claimMapKey(save, 'key-5', 'Sly Fox');
+    save = claimMapKey(save, 'key-2', 'March Hare');
+    save = claimMapKey(save, 'key-3', 'Emperor Penguin');
+    save = claimMapKey(save, 'key-4', 'Snap Viper');
+    save = claimMapKey(save, 'key-5', 'Panda');
+    save = claimMapKey(save, 'key-6', 'Storm Jellyfish');
+    save = claimMapKey(save, 'key-7', 'Corgi');
+    save = claimMapKey(save, 'key-8', 'Mimic Octopus');
+    save = claimMapKey(save, 'key-9', 'Sly Fox');
+    save = claimMapKey(save, 'key-10', 'Bandit Raccoon');
+    save = claimMapKey(save, 'key-11', 'Prism Frog');
+    save = claimMapKey(save, 'key-12', 'Cinder Drake');
+    save = claimMapKey(save, 'key-13', 'Cairn Turtle');
 
     expect(save.unlockedFighters).toHaveLength(FIGHTERS.length);
     expect(lockedFighters(save)).toHaveLength(0);

@@ -293,7 +293,7 @@ describe('Lane 1 — Hero Fighter Species Acting, 3-Step Blinks, Lightweight Bre
 
       // Every single fighter produces a unique throw numeric signature
       const serialized = new Set(Array.from(signatures.values()).map((v) => v.join(',')));
-      expect(serialized.size).toBe(6);
+      expect(serialized.size).toBe(14);
     });
 
     it('executes distinct species cheer (`joy`/`ecstatic`) and `speciesFidget` acts for all 6 fighters', () => {
