@@ -421,13 +421,16 @@ export const freezeAllEmbers = (d: Draft, ms: number): boolean => {
   return true;
 };
 
-/** Turn an expired Ember or crumbled Cairn into a temporary 1-Set Dud (cap 2; overflow costs 1♥ for Embers). */
+/** Turn an expired Ember or crumbled Cairn into a temporary 1-Set Dud (hard-capped at 2 Ash Duds). */
 const scorchCardToTempDud = (d: Draft, slot: number, isEmberOverflowDamage: boolean) => {
   const c = d.board[slot];
   if (!c) return;
-  const liveAshDuds = d.board.filter((x, i) => i !== slot && x.isDud && (x.ashSetsLeft !== undefined || x.ashUntil !== undefined)).length;
-  if (liveAshDuds >= 2) {
-    // Hard deadlock cap: clear cleanly instead of creating a 3rd dud
+  const liveAshDudSlots = d.board
+    .map((x, i) => (i !== slot && x.isDud && (x.ashSetsLeft !== undefined || x.ashUntil !== undefined) ? i : -1))
+    .filter(i => i >= 0);
+  if (liveAshDudSlots.length >= 2) {
+    // Hard deadlock cap: clear expired ember/cairn cleanly instead of creating a 3rd dud.
+    // For expired Embers, refresh existing Ash Duds' clog timer instead of dealing uncapped heart-drain!
     updateCards(d, [slot], card => ({
       ...card,
       emberUntil: undefined,
@@ -439,8 +442,12 @@ const scorchCardToTempDud = (d: Draft, slot: number, isEmberOverflowDamage: bool
       wasSticky: undefined,
     }));
     if (isEmberOverflowDamage) {
-      emit(d, 'ember_ash', 1, 'Ash Overflow!', { slots: [slot] });
-      hurt(d, 1);
+      updateCards(d, liveAshDudSlots, card => ({
+        ...card,
+        ...(card.ashUntil !== undefined ? { ashUntil: Math.max(card.ashUntil, d.elapsedMs + 6000) } : {}),
+        ...(card.ashSetsLeft !== undefined ? { ashSetsLeft: Math.max(card.ashSetsLeft, 1) } : {}),
+      }));
+      emit(d, 'ember_ash', undefined, 'Ash Clog', { slots: [slot] });
     } else {
       emit(d, 'cairn_crumble', undefined, 'Crumbled', { slots: [slot] });
     }
@@ -955,19 +962,21 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         bumpSynergy(d, 'burn', embersInSet.length);
         d.fightMetrics.burns += 1;
         d.fightMetrics.cardsBurned += embersInSet.length;
-        // Jump 1 fresh Ember to an orthogonal neighbor of the last devoured slot
-        const adj = lastDevouredSlot >= 0
-          ? getAdjacentIndices(lastDevouredSlot, d.board.length).filter(
-              i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i])
-            )
-          : [];
-        if (adj.length > 0) {
-          kindleEmberSlots(d, [d._rng.pick(adj)], { ignoreCap: false });
-        } else {
-          const fallback = d.board
-            .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
-            .filter(i => i >= 0);
-          if (fallback.length > 0) kindleEmberSlots(d, [d._rng.pick(fallback)], { ignoreCap: false });
+        // Jump 1 fresh Ember to an orthogonal neighbor of the last devoured slot (manual Sets only, preventing infinite Echo ember loops)
+        if (!inp.auto) {
+          const adj = lastDevouredSlot >= 0
+            ? getAdjacentIndices(lastDevouredSlot, d.board.length).filter(
+                i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i])
+              )
+            : [];
+          if (adj.length > 0) {
+            kindleEmberSlots(d, [d._rng.pick(adj)], { ignoreCap: false });
+          } else {
+            const fallback = d.board
+              .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
+              .filter(i => i >= 0);
+            if (fallback.length > 0) kindleEmberSlots(d, [d._rng.pick(fallback)], { ignoreCap: false });
+          }
         }
         emit(d, 'ember_devour', embersInSet.length, whiteHotCount > 0 ? 'WHITE-HOT!' : 'Devoured!');
         enqueue(d, 'emberDevoured', undefined, undefined, { whiteHot: whiteHotCount > 0 });
@@ -1051,7 +1060,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       postTasks.push(() => {
         if (nextRung >= 3) {
           bumpSynergy(d, 'prism', 2);
-          const ticks = Math.max(1, Math.round(tuning(d, 'ladder.apexEvoTicks') || 1)) + (nextRung >= 4 ? 1 : 0);
+          const ticks = Math.max(1, Math.round(tuning(d, 'ladder.apexEvoTicks') || 1));
           d._hooks.chargeEvolutions?.(d, ticks);
         }
         if (nextRung >= 4) {
@@ -1082,8 +1091,8 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         d._setCtx.ladderRung = nextRung;
         d._setCtx.ladderRepeat = false;
       }
-      addFlat('Grand Symphony', 12, `descending octave ${prev}→${diff}`);
-      addMult('Grand Symphony', 1.35, 'reverse climb');
+      addFlat('Grand Symphony', 8, `descending octave ${prev}→${diff}`);
+      addMult('Grand Symphony', 1.25, 'reverse climb');
       postTasks.push(() => {
         emit(d, 'ladder_climb', nextRung, `Octave Rung ${nextRung}!`);
         enqueue(d, 'ladderClimb', undefined, undefined, { rung: nextRung });
