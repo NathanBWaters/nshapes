@@ -24,6 +24,7 @@ import {
 } from '@/components/creatures/eyes';
 import { Sparkle4, StarBurst } from '@/components/illustration/primitives';
 import { EYE_STYLES_BY_ID, isEmotionBlinkable } from './emotions';
+import { taperedSpiralPath, taperedWaveMouthPath } from './ink';
 import { MOCHI_BLUSH, MOCHI_HIGHLIGHT, MOCHI_INK, resolveMouthSocket } from './mannequin';
 import type {
   CharacterPalette,
@@ -122,31 +123,6 @@ const WEB_WILL_CHANGE: ViewStyle | undefined =
   Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : undefined;
 
 const TWO_PI = Math.PI * 2;
-
-function buildSpiralPath(cx: number, cy: number, r: number, dir: 1 | -1): string {
-  const turns = 1.95;
-  const steps = 34;
-  const startAngle = dir === 1 ? -Math.PI * 0.65 : -Math.PI * 0.35;
-  const pts: { x: number; y: number }[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    const rad = r * 0.16 + r * 0.84 * u;
-    const angle = startAngle + dir * u * turns * TWO_PI;
-    pts.push({
-      x: cx + Math.cos(angle) * rad,
-      y: cy + Math.sin(angle) * rad,
-    });
-  }
-  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const midX = (pts[i].x + pts[i + 1].x) / 2;
-    const midY = (pts[i].y + pts[i + 1].y) / 2;
-    d += ` Q ${pts[i].x.toFixed(2)} ${pts[i].y.toFixed(2)} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
-  }
-  const last = pts[pts.length - 1];
-  d += ` L ${last.x.toFixed(2)} ${last.y.toFixed(2)}`;
-  return d;
-}
 
 function buildPlumpStarPoints(cx: number, cy: number, outer: number, inner: number): string {
   const pts: string[] = [];
@@ -260,7 +236,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
   const faceOy = (eyes.y + 3 - 50) * unit;
   const leftEyeOx = (leftX - 50) * unit;
   const rightEyeOx = (rightX - 50) * unit;
-  const eyeOy = ((eyeAnimMode === 1 ? eyeY - 1.0 : eyeY) - 50) * unit;
+  const eyeOy = ((eyeAnimMode === 1 ? eyeY - 0.8 : eyeY) - 50) * unit;
   const browOy = (browY - 50) * unit;
   const mouthOx = (mouth.x - 50) * unit;
   const mouthOy = (mouth.y - 50) * unit;
@@ -293,7 +269,15 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     };
   });
 
-  // 2. Left & Right Eye Containers (smooth continuous Pixar blink squeeze + species life + 2.5D foreshortening!)
+  const isClosedArcEmotion =
+    emotion === 'ecstatic_joy' ||
+    emotion === 'victory_proud' ||
+    emotion === 'heal_bliss' ||
+    emotion === 'pet_blush' ||
+    emotion === 'pain_wince' ||
+    emotion === 'dizzy_ko';
+
+  // 2. Left & Right Eye Containers (blink squeeze & 2.5D foreshortening STRICTLY separated from inner spin -> ZERO sheared slits!)
   const leftEyeStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const f = faceBuf.value;
@@ -304,44 +288,85 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     const fx = f[19];
     const cheek = f[18];
 
-    let sx = (1 + blink * 0.16) * (1 + yawSin * 0.08);
-    let sy = 0.08 + 0.92 * open;
-    let rot = 0;
-    let ty = blink * 0.85;
+    let sx = (1 + blink * 0.14) * (1 + yawSin * 0.08);
+    let sy = isClosedArcEmotion ? 0.72 + 0.28 * open : 0.08 + 0.92 * open;
+    let ty = isClosedArcEmotion ? blink * 0.25 - cheek * 0.25 : blink * 0.85;
+    let op = 1;
 
     if (eyeAnimMode === 1) {
-      // Axolotl dreamy rotating spirals!
-      rot = -fx * 57.2958 * 0.65;
-      sy = 0.12 + 0.88 * open;
+      // Spiral eyes compress gently while curved visor lid replaces them cleanly (zero double-exposure ghosting!)
+      sy = 0.42 + 0.58 * open;
+      ty = blink * 0.45 - cheek * 0.25;
+      op = blink > 0.34 ? Math.max(0, 1 - (blink - 0.34) / 0.18) : 1;
     } else if (eyeAnimMode === 2) {
-      // Corgi twinkling stars!
       const tw = 1 + Math.sin(fx * 2.0) * 0.08;
       sx *= tw;
       sy *= tw;
-      rot = Math.sin(fx * 1.5) * 6.5;
     } else if (eyeAnimMode === 3) {
-      // Panda crystalline diamond gleam pulse!
       const pulse = 1 + Math.sin(fx * 2.2) * 0.07;
       sx *= pulse;
       sy *= pulse;
     } else if (eyeAnimMode === 5) {
-      // Fox smiling arcs deepen on happy cheek-push and squeeze cleanly on blinks!
-      sy = (0.24 + 0.76 * open) * (1 + cheek * 0.09);
-      ty = blink * 0.7 - cheek * 0.35;
+      sy = (0.28 + 0.72 * open) * (1 + cheek * 0.09);
+      ty = blink * 0.65 - cheek * 0.35;
     } else if (eyeAnimMode === 6) {
-      // Tabby chill lines widen & dip softly on purr/blink!
       sx *= 1 + blink * 0.08 + cheek * 0.05;
       sy = 0.45 + 0.55 * open;
       ty = blink * 0.55 - cheek * 0.25;
     }
 
     return {
+      opacity: op,
       transform: [
         { translateX: leftEyeOx },
         { translateY: ty * unit + eyeOy },
-        { rotate: `${rot}deg` },
         { scaleX: sx },
         { scaleY: sy },
+        { translateX: -leftEyeOx },
+        { translateY: -eyeOy },
+      ],
+    };
+  });
+
+  const leftEyeSpinStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const f = faceBuf.value;
+    const fx = f[19];
+    let rot = 0;
+    let tx = 0;
+    let ty = 0;
+    if (eyeAnimMode === 1) {
+      // Gentle dreamy hypnotic swirl + subtle eye-lead gaze drift!
+      rot = -fx * 57.2958 * 0.45;
+      tx = f[6] * 1.25;
+      ty = f[7] * 0.8;
+    } else if (eyeAnimMode === 2) {
+      rot = Math.sin(fx * 1.5) * 6.5;
+    }
+    return {
+      transform: [
+        { translateX: tx * unit + leftEyeOx },
+        { translateY: ty * unit + eyeOy },
+        { rotate: `${rot}deg` },
+        { translateX: -leftEyeOx },
+        { translateY: -eyeOy },
+      ],
+    };
+  });
+
+  const leftBlinkArcStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    if (eyeAnimMode !== 1) return { opacity: 0 };
+    const f = faceBuf.value;
+    const blink = f[4] < 0 ? 0 : f[4] > 1 ? 1 : f[4];
+    const show = blink > 0.4 ? Math.min(1, (blink - 0.4) / 0.18) : 0;
+    return {
+      opacity: show,
+      transform: [
+        { translateX: leftEyeOx },
+        { translateY: (-0.4 + blink * 0.9) * unit + eyeOy },
+        { scaleX: 0.94 + show * 0.08 },
+        { scaleY: 0.65 + show * 0.35 },
         { translateX: -leftEyeOx },
         { translateY: -eyeOy },
       ],
@@ -358,26 +383,26 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     const fx = f[19];
     const cheek = f[18];
 
-    let sx = (1 + blink * 0.16) * (1 - yawSin * 0.08);
-    let sy = 0.08 + 0.92 * open;
-    let rot = 0;
-    let ty = blink * 0.85;
+    let sx = (1 + blink * 0.14) * (1 - yawSin * 0.08);
+    let sy = isClosedArcEmotion ? 0.72 + 0.28 * open : 0.08 + 0.92 * open;
+    let ty = isClosedArcEmotion ? blink * 0.25 - cheek * 0.25 : blink * 0.85;
+    let op = 1;
 
     if (eyeAnimMode === 1) {
-      rot = fx * 57.2958 * 0.65;
-      sy = 0.12 + 0.88 * open;
+      sy = 0.42 + 0.58 * open;
+      ty = blink * 0.45 - cheek * 0.25;
+      op = blink > 0.34 ? Math.max(0, 1 - (blink - 0.34) / 0.18) : 1;
     } else if (eyeAnimMode === 2) {
       const tw = 1 + Math.sin(fx * 2.0 + 0.9) * 0.08;
       sx *= tw;
       sy *= tw;
-      rot = -Math.sin(fx * 1.5 + 0.7) * 6.5;
     } else if (eyeAnimMode === 3) {
       const pulse = 1 + Math.sin(fx * 2.2 + 0.8) * 0.07;
       sx *= pulse;
       sy *= pulse;
     } else if (eyeAnimMode === 5) {
-      sy = (0.24 + 0.76 * open) * (1 + cheek * 0.09);
-      ty = blink * 0.7 - cheek * 0.35;
+      sy = (0.28 + 0.72 * open) * (1 + cheek * 0.09);
+      ty = blink * 0.65 - cheek * 0.35;
     } else if (eyeAnimMode === 6) {
       sx *= 1 + blink * 0.08 + cheek * 0.05;
       sy = 0.45 + 0.55 * open;
@@ -385,12 +410,56 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     }
 
     return {
+      opacity: op,
       transform: [
         { translateX: rightEyeOx },
         { translateY: ty * unit + eyeOy },
-        { rotate: `${rot}deg` },
         { scaleX: sx },
         { scaleY: sy },
+        { translateX: -rightEyeOx },
+        { translateY: -eyeOy },
+      ],
+    };
+  });
+
+  const rightEyeSpinStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const f = faceBuf.value;
+    const fx = f[19];
+    let rot = 0;
+    let tx = 0;
+    let ty = 0;
+    if (eyeAnimMode === 1) {
+      rot = fx * 57.2958 * 0.45;
+      tx = f[6] * 1.25;
+      ty = f[7] * 0.8;
+    } else if (eyeAnimMode === 2) {
+      rot = -Math.sin(fx * 1.5 + 0.7) * 6.5;
+    }
+    return {
+      transform: [
+        { translateX: tx * unit + rightEyeOx },
+        { translateY: ty * unit + eyeOy },
+        { rotate: `${rot}deg` },
+        { translateX: -rightEyeOx },
+        { translateY: -eyeOy },
+      ],
+    };
+  });
+
+  const rightBlinkArcStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    if (eyeAnimMode !== 1) return { opacity: 0 };
+    const f = faceBuf.value;
+    const blink = f[5] < 0 ? 0 : f[5] > 1 ? 1 : f[5];
+    const show = blink > 0.4 ? Math.min(1, (blink - 0.4) / 0.18) : 0;
+    return {
+      opacity: show,
+      transform: [
+        { translateX: rightEyeOx },
+        { translateY: (-0.4 + blink * 0.9) * unit + eyeOy },
+        { scaleX: 0.94 + show * 0.08 },
+        { scaleY: 0.65 + show * 0.35 },
         { translateX: -rightEyeOx },
         { translateY: -eyeOy },
       ],
@@ -450,14 +519,15 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     };
   });
 
-  // 4. Independent Animated Eyebrows (stay invisible at calm neutral 0 so R3 doc portraits remain pixel-pure,
-  //    and pop alive immediately on ANY brow acting beat, cocked brow, or expressive emotion!)
+  // 4. Independent Animated Eyebrows (stay invisible at calm neutral 0 & on dreamy spiral_swirl idle so Ref #08's
+  //    open forehead stays pure; pop alive immediately on expressive emotions & other species' brow beats!)
   const browLStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const f = faceBuf.value;
     const ty = f[11];
     const rot = f[12];
-    const active = Math.abs(ty) > 0.14 || Math.abs(rot) > 1.2;
+    const suppressNeutralSpiral = eyeAnimMode === 1 && !hasExplicitEmotionBrows;
+    const active = !suppressNeutralSpiral && (Math.abs(ty) > 0.14 || Math.abs(rot) > 1.2);
     const opacity = hasExplicitEmotionBrows ? 1 : active ? Math.min(1, Math.abs(ty) * 1.4 + Math.abs(rot) * 0.18) : 0;
     return {
       opacity,
@@ -476,7 +546,8 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     const f = faceBuf.value;
     const ty = f[13];
     const rot = f[14];
-    const active = Math.abs(ty) > 0.14 || Math.abs(rot) > 1.2;
+    const suppressNeutralSpiral = eyeAnimMode === 1 && !hasExplicitEmotionBrows;
+    const active = !suppressNeutralSpiral && (Math.abs(ty) > 0.14 || Math.abs(rot) > 1.2);
     const opacity = hasExplicitEmotionBrows ? 1 : active ? Math.min(1, Math.abs(ty) * 1.4 + Math.abs(rot) * 0.18) : 0;
     return {
       opacity,
@@ -850,12 +921,9 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           return {
             base: (
               <Path
-                d={buildSpiralPath(cx, eyeY - 1.0, radius * 1.24, dir)}
-                stroke={eyeStroke}
-                strokeWidth={compact ? 1.7 : 1.45}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
+                d={taperedSpiralPath(cx, eyeY - 0.8, radius * 1.28, dir, compact ? 2.15 : 1.92, 2.22)}
+                fill={eyeStroke}
+                stroke="none"
               />
             ),
             pupil: null,
@@ -1145,7 +1213,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           base: (
             <G>
               <CrescentEye cx={cx} cy={eyeY} r={radius * 1.12} stroke={eyeStroke} />
-              <Sparkle4 cx={cx + dir * radius * 1.22} cy={eyeY - radius * 0.92} r={radius * 0.6} fill="#F1C44D" strokeWidth={1.1} />
+              <Sparkle4 cx={cx + dir * radius * 1.46} cy={eyeY - radius * 1.42} r={radius * 0.56} fill="#F1C44D" strokeWidth={1.0} />
             </G>
           ),
           pupil: null,
@@ -1163,7 +1231,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
                 fill="none"
               />
               {isRight && (
-                <Sparkle4 cx={cx + radius * 1.12} cy={eyeY - radius * 0.98} r={radius * 0.66} fill="#F1C44D" strokeWidth={1.2} />
+                <Sparkle4 cx={cx + radius * 1.42} cy={eyeY - radius * 1.46} r={radius * 0.6} fill="#F1C44D" strokeWidth={1.05} />
               )}
             </G>
           ),
@@ -1593,11 +1661,9 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         }
         return (
           <Path
-            d={`M ${mx - 7.8 * s} ${my - 0.3 * s} C ${mx - 5.2 * s} ${my + 2.3 * s}, ${mx - 2.2 * s} ${my + 0.55 * s}, ${mx} ${my + 0.55 * s} C ${mx + 2.2 * s} ${my + 0.55 * s}, ${mx + 5.2 * s} ${my + 2.3 * s}, ${mx + 7.8 * s} ${my - 0.3 * s}`}
-            stroke={ink}
-            strokeWidth={compact ? 2.1 : 1.85}
-            strokeLinecap="round"
-            fill="none"
+            d={taperedWaveMouthPath(mx, my, s, compact ? 1.9 : 1.7)}
+            fill={ink}
+            stroke="none"
           />
         );
     }
@@ -1627,7 +1693,9 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
 
   const isBeakMouth = mouth.kind === 'beak_short' || mouth.kind === 'beak_long';
   const showChatterInterior =
-    !isBeakMouth && (isNeutral || emotion === 'pet_blush' || emotion === 'grace_relief' || emotion === 'heal_bliss' || emotion === 'confident');
+    !isBeakMouth &&
+    !(mouth.kind === 'axolotl_wave' && isNeutral) &&
+    (isNeutral || emotion === 'pet_blush' || emotion === 'grace_relief' || emotion === 'heal_bliss' || emotion === 'confident');
 
   const showSweat = emotion === 'urgent_sweat' || emotion === 'mistake_oops' || emotion === 'grace_relief';
   const showSparkle = emotion === 'aha_hint' || emotion === 'cool_shades' || emotion === 'fired_up';
@@ -1695,14 +1763,14 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         </View>
       )}
 
-      {/* 2a. Left Eye (smooth blink squeeze + species life + nested pupil & catchlight!) */}
+      {/* 2a. Left Eye (outer blink/foreshorten -> inner isotropic spin/gaze -> nested pupil & catchlight!) */}
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, leftEyeStyle]}>
         {leftEye.base && (
-          <View style={StyleSheet.absoluteFill}>
+          <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, leftEyeSpinStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
               {leftEye.base}
             </Svg>
-          </View>
+          </Animated.View>
         )}
         {leftEye.pupil && (
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, leftPupilStyle]}>
@@ -1719,15 +1787,32 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           </Animated.View>
         )}
       </Animated.View>
+      {eyeAnimMode === 1 && (
+        <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, leftBlinkArcStyle]}>
+          <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+            <Path
+              d={`M ${leftX - radius * 1.16} ${eyeY - 0.5} A ${radius * 1.16} ${radius * 0.92} 0 0 1 ${leftX + radius * 1.16} ${eyeY - 0.5} Q ${leftX} ${eyeY - 0.5 + radius * 0.68} ${leftX - radius * 1.16} ${eyeY - 0.5} Z`}
+              fill={palette.lidFill ?? palette.base}
+            />
+            <Path
+              d={`M ${leftX - radius * 1.12} ${eyeY - 0.45} Q ${leftX} ${eyeY - 0.45 + radius * 0.7} ${leftX + radius * 1.12} ${eyeY - 0.45}`}
+              stroke={eyeStroke}
+              strokeWidth={compact ? 2.35 : 2.05}
+              strokeLinecap="round"
+              fill="none"
+            />
+          </Svg>
+        </Animated.View>
+      )}
 
-      {/* 2b. Right Eye (1f staggered blink + independent googly/star/spiral motion!) */}
+      {/* 2b. Right Eye (1f staggered blink + decoupled isotropic spin/gaze!) */}
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rightEyeStyle]}>
         {rightEye.base && (
-          <View style={StyleSheet.absoluteFill}>
+          <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rightEyeSpinStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
               {rightEye.base}
             </Svg>
-          </View>
+          </Animated.View>
         )}
         {rightEye.pupil && (
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rightPupilStyle]}>
@@ -1744,6 +1829,23 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           </Animated.View>
         )}
       </Animated.View>
+      {eyeAnimMode === 1 && (
+        <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rightBlinkArcStyle]}>
+          <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+            <Path
+              d={`M ${rightX - radius * 1.16} ${eyeY - 0.5} A ${radius * 1.16} ${radius * 0.92} 0 0 1 ${rightX + radius * 1.16} ${eyeY - 0.5} Q ${rightX} ${eyeY - 0.5 + radius * 0.68} ${rightX - radius * 1.16} ${eyeY - 0.5} Z`}
+              fill={palette.lidFill ?? palette.base}
+            />
+            <Path
+              d={`M ${rightX - radius * 1.12} ${eyeY - 0.45} Q ${rightX} ${eyeY - 0.45 + radius * 0.7} ${rightX + radius * 1.12} ${eyeY - 0.45}`}
+              stroke={eyeStroke}
+              strokeWidth={compact ? 2.35 : 2.05}
+              strokeLinecap="round"
+              fill="none"
+            />
+          </Svg>
+        </Animated.View>
+      )}
 
       {/* 3. Independent Left & Right Animated Eyebrows */}
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, browLStyle]}>

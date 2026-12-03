@@ -18,6 +18,7 @@ export const VFX_CODE: Readonly<Record<RigVfxKind, number>> = {
   sweat_launch: 6,
   parry_flash: 7,
   heart_pop: 8,
+  bubble_float: 9,
 };
 
 /**
@@ -142,7 +143,7 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
     };
   });
 
-  // 4. Floating Music Notes (Slot B [6..11]: two vivid staggered notes riding opposite S-arcs!)
+  // 4. Floating Music Notes (Slot B [6..11]: two vivid staggered notes clearing crown cleanly — NEVER over eyes!)
   const musicNote1Style = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
@@ -150,14 +151,14 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
       return { opacity: 0, transform: [{ scale: 0.01 }] };
     }
     const u = v[7];
-    const op = u < 0.14 ? u / 0.14 : u > 0.74 ? (1 - u) / 0.26 : 1;
+    const op = u < 0.16 ? u / 0.16 : u > 0.72 ? (1 - u) / 0.28 : 0.94;
     return {
       opacity: op,
       transform: [
-        { translateX: (-22 + Math.sin(u * Math.PI * 2) * 3.8) * unit },
-        { translateY: (-8 - u * 18) * unit },
-        { rotate: `${Math.sin(u * Math.PI * 2) * 14}deg` },
-        { scale: 0.88 + u * 0.42 },
+        { translateX: (-29 + Math.sin(u * Math.PI * 2) * 3.6) * unit },
+        { translateY: (-21 - u * 16) * unit },
+        { rotate: `${Math.sin(u * Math.PI * 2) * 12}deg` },
+        { scale: 0.78 + u * 0.32 },
       ],
     };
   });
@@ -169,14 +170,14 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
       return { opacity: 0, transform: [{ scale: 0.01 }] };
     }
     const u = v[7];
-    const op = u < 0.2 ? u / 0.2 : u > 0.78 ? (1 - u) / 0.22 : 1;
+    const op = u < 0.22 ? u / 0.22 : u > 0.76 ? (1 - u) / 0.24 : 0.94;
     return {
       opacity: op,
       transform: [
-        { translateX: (24 - Math.sin(u * Math.PI * 2) * 3.8) * unit },
-        { translateY: (-5 - u * 19) * unit },
-        { rotate: `${-Math.sin(u * Math.PI * 2) * 14}deg` },
-        { scale: 0.82 + u * 0.44 },
+        { translateX: (30 - Math.sin(u * Math.PI * 2) * 3.6) * unit },
+        { translateY: (-19 - u * 17) * unit },
+        { rotate: `${-Math.sin(u * Math.PI * 2) * 12}deg` },
+        { scale: 0.74 + u * 0.34 },
       ],
     };
   });
@@ -258,24 +259,72 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
     };
   });
 
+  // 9. Dreamy Aquatic Sprite Floating Bubbles (Slot B [6..11]: translucent pearlescent bubbles drifting on gentle S-arcs!)
+  const bubble1Style = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const v = vfxBuf.value;
+    if (v[6] !== 9 || v[7] >= 1) {
+      return { opacity: 0, transform: [{ scale: 0.01 }] };
+    }
+    const u = v[7];
+    const side = v[8] === 0 ? 1 : v[8];
+    const op = u < 0.14 ? u / 0.14 : u > 0.78 ? Math.max(0, (1 - u) / 0.22) : 0.92;
+    const wobbleX = Math.sin(u * Math.PI * 3.0) * 2.8;
+    const popScale = u > 0.84 ? 1 + (u - 0.84) * 2.1 : 0.45 + Math.min(1, u * 2.4) * 0.65;
+    return {
+      opacity: op,
+      transform: [
+        { translateX: (side * 33 + wobbleX) * unit },
+        { translateY: (-15 - u * 20) * unit },
+        { scale: popScale },
+      ],
+    };
+  });
+
+  const bubble2Style = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const v = vfxBuf.value;
+    if (v[6] !== 9 || v[7] >= 1) {
+      return { opacity: 0, transform: [{ scale: 0.01 }] };
+    }
+    const rawU = (v[7] - 0.18) / 0.82;
+    if (rawU <= 0 || rawU >= 1) {
+      return { opacity: 0, transform: [{ scale: 0.01 }] };
+    }
+    const u = rawU;
+    const side = v[8] === 0 ? 1 : v[8];
+    const op = u < 0.18 ? u / 0.18 : u > 0.76 ? Math.max(0, (1 - u) / 0.24) : 0.86;
+    const wobbleX = -Math.sin(u * Math.PI * 2.6) * 2.4;
+    return {
+      opacity: op,
+      transform: [
+        { translateX: (side * 28 + wobbleX) * unit },
+        { translateY: (-11 - u * 18) * unit },
+        { scale: 0.38 + Math.min(1, u * 2.2) * 0.56 },
+      ],
+    };
+  });
+
   if (silhouette || lightweight) return null;
 
   return (
     <>
-      {/* 1. Foot Dust Puffs (Chalk-white clouds w/ crisp 1.8u ink so they POP on warm paper!) */}
+      {/* 1. Foot Dust Puffs (Soft borderless storybook cream-sand cloud wisps — zero harsh billiard-ball outlines!) */}
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, dustLeftStyle]} pointerEvents="none">
         <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-          <G>
-            <Circle cx={35} cy={90.2} r={5.0} fill="#FFFDF8" stroke={MOCHI_INK} strokeWidth={1.8} />
-            <Circle cx={29.6} cy={91.4} r={3.4} fill="#FBF5E8" stroke={MOCHI_INK} strokeWidth={1.6} />
+          <G opacity={0.76}>
+            <Ellipse cx={35.2} cy={90.8} rx={4.6} ry={3.2} fill="#FBF5E8" />
+            <Circle cx={30.4} cy={91.5} r={2.8} fill="#F5EBD6" />
+            <Circle cx={38.8} cy={91.8} r={2.2} fill="#EFE2C7" />
           </G>
         </Svg>
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, dustRightStyle]} pointerEvents="none">
         <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-          <G>
-            <Circle cx={65} cy={90.2} r={5.0} fill="#FFFDF8" stroke={MOCHI_INK} strokeWidth={1.8} />
-            <Circle cx={70.4} cy={91.4} r={3.4} fill="#FBF5E8" stroke={MOCHI_INK} strokeWidth={1.6} />
+          <G opacity={0.76}>
+            <Ellipse cx={64.8} cy={90.8} rx={4.6} ry={3.2} fill="#FBF5E8" />
+            <Circle cx={69.6} cy={91.5} r={2.8} fill="#F5EBD6" />
+            <Circle cx={61.2} cy={91.8} r={2.2} fill="#EFE2C7" />
           </G>
         </Svg>
       </Animated.View>
@@ -287,47 +336,45 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
             d="M 52 24 Q 90 42 74 82 Q 82 48 56 32 Z"
             fill="#F5B700"
             stroke={MOCHI_INK}
-            strokeWidth={1.7}
+            strokeWidth={1.5}
             strokeLinejoin="round"
-            opacity={0.95}
+            opacity={0.92}
           />
           <Path
             d="M 60 30 Q 84 44 73 74"
             fill="none"
             stroke={MOCHI_HIGHLIGHT}
-            strokeWidth={2.5}
+            strokeWidth={2.2}
             strokeLinecap="round"
           />
         </Svg>
       </Animated.View>
 
-      {/* 3. Cheerful Wave Smear Arcs */}
+      {/* 3. Cheerful Wave Smear Arcs (Delicate tapered calligraphic motion whisks clear of gills/ears!) */}
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, smearWaveStyle]} pointerEvents="none">
         <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-          <G fill="none" stroke={MOCHI_INK} strokeWidth={1.8} strokeLinecap="round" opacity={0.8}>
-            <Path d="M 10 38 Q 7 26 16 18" />
-            <Path d="M 15 41 Q 13 31 20 25" />
-            <Path d="M 90 38 Q 93 26 84 18" />
-            <Path d="M 85 41 Q 87 31 80 25" />
+          <G fill={MOCHI_INK} opacity={0.48}>
+            <Path d="M 6.5 34 Q 3.2 23 11.2 14 Q 6.4 23 8.2 33.4 Z" />
+            <Path d="M 93.5 34 Q 96.8 23 88.8 14 Q 93.6 23 91.8 33.4 Z" />
           </G>
         </Svg>
       </Animated.View>
 
-      {/* 4. Floating Music Notes (Vivid terracotta + teal w/ 1.7u ink!) */}
+      {/* 4. Floating Music Notes (Crown-cleared warm storybook notes — NEVER overlapping eyes or gills!) */}
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, musicNote1Style]} pointerEvents="none">
         <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
           <G>
-            <Ellipse cx={48} cy={38} rx={3.0} ry={2.3} fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.7} transform="rotate(-18 48 38)" />
-            <Path d="M 50.6 37.2 L 50.6 25.4 L 56.8 27.6 L 56.8 30.8 L 50.6 29.0" fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.7} strokeLinejoin="round" />
+            <Ellipse cx={48} cy={27} rx={2.7} ry={2.05} fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 48 27)" />
+            <Path d="M 50.3 26.2 L 50.3 15.8 L 56.0 17.8 L 56.0 20.6 L 50.3 19.0" fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.55} strokeLinejoin="round" />
           </G>
         </Svg>
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, musicNote2Style]} pointerEvents="none">
         <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
           <G>
-            <Ellipse cx={45.5} cy={39} rx={2.6} ry={2.0} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.7} transform="rotate(-18 45.5 39)" />
-            <Ellipse cx={53.5} cy={36.8} rx={2.6} ry={2.0} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.7} transform="rotate(-18 53.5 36.8)" />
-            <Path d="M 47.8 38 L 47.8 26.8 L 55.8 24.8 L 55.8 35.8" fill="none" stroke={MOCHI_INK} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round" />
+            <Ellipse cx={45.8} cy={28} rx={2.35} ry={1.8} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 45.8 28)" />
+            <Ellipse cx={53.2} cy={26.0} rx={2.35} ry={1.8} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 53.2 26.0)" />
+            <Path d="M 47.9 27.2 L 47.9 17.2 L 55.2 15.4 L 55.2 25.0" fill="none" stroke={MOCHI_INK} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
           </G>
         </Svg>
       </Animated.View>
@@ -375,6 +422,25 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
           <G fill={MOCHI_BLUSH} stroke={MOCHI_INK} strokeWidth={1.7} strokeLinejoin="round">
             <Path d="M 28 29 C 28 26, 24 26, 24 29 C 24 32, 28 34.8, 28 36.2 C 28 34.8, 32 32, 32 29 C 32 26, 28 26, 28 29 Z" />
             <Path d="M 74 25 C 74 22.4, 70.4 22.4, 70.4 25 C 70.4 27.6, 74 30, 74 31.2 C 74 30, 77.6 27.6, 77.6 25 C 77.6 22.4, 74 22.4, 74 25 Z" />
+          </G>
+        </Svg>
+      </Animated.View>
+
+      {/* 9. Dreamy Aquatic Sprite Floating Pearlescent Bubbles */}
+      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bubble1Style]} pointerEvents="none">
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+          <G>
+            <Circle cx={50} cy={38} r={4.2} fill="#FFF8FB" fillOpacity={0.44} stroke="#8BC4D8" strokeWidth={1.25} />
+            <Path d="M 47.6 36.2 A 2.6 2.6 0 0 1 50.4 35.1" fill="none" stroke={MOCHI_HIGHLIGHT} strokeWidth={1.35} strokeLinecap="round" />
+            <Circle cx={52.1} cy={39.9} r={0.65} fill="#F9B8C4" opacity={0.75} />
+          </G>
+        </Svg>
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bubble2Style]} pointerEvents="none">
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+          <G>
+            <Circle cx={50} cy={41} r={2.8} fill="#FFF8FB" fillOpacity={0.46} stroke="#8BC4D8" strokeWidth={1.05} />
+            <Circle cx={48.9} cy={39.9} r={0.75} fill={MOCHI_HIGHLIGHT} />
           </G>
         </Svg>
       </Animated.View>

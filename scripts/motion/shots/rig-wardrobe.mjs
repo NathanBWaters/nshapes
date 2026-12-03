@@ -68,4 +68,17 @@ export default {
     ambient: 0,
     mute: ['DEAD-STRETCH'],
   },
+
+  'axolotl-living-idle': {
+    id: 'axolotl-living-idle',
+    about: 'Axolotl Ref #08 studio-craft rig living underwater idle (6-frond cascading gills, curved visor-lid blink, buoyant hover & tummy-knead)',
+    path: '/dev/rig-studio?stage=1&char=axolotl&mode=idle&bare=1&size=260&controls=0&label=0',
+    viewport: { width: 420, height: 420 },
+    ready: async (page) => {
+      await page.waitForSelector('svg', { timeout: 15000 });
+    },
+    frames: 90,
+    ambient: 0,
+    mute: ['DEAD-STRETCH'],
+  },
 };

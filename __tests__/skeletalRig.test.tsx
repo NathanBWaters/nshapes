@@ -16,6 +16,7 @@ import {
   RIG_ID_TO_CHARACTER_NAME,
   RIG_REACTION_HOLD_MS,
   SkeletalRigRenderer,
+  VFX_CODE,
   WARDROBE_CATALOG,
   computeCapeFit,
   computeEyewearFit,
@@ -56,6 +57,13 @@ import {
   findCharacterAppearance,
   getCharacterAppearance,
 } from '@/rig/characters';
+import {
+  cubicRibbonPath,
+  splineRibbonPath,
+  taperedSpiralPath,
+  taperedWaveMouthPath,
+  taperedWidth,
+} from '@/rig/ink';
 import {
   CAPES,
   COSMETICS,
@@ -1187,6 +1195,89 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
       }
       assertRenderedTreeHasNoNaN(slowMo.toJSON() as JsonNode, 'p4-panda-slowmo');
       slowMo.unmount();
+    });
+
+    it('generates valid NaN-free calligraphic ink ribbons, 6-frond Axolotl gills, bubble_float VFX, and bounded 360° spin', () => {
+      const cubic = cubicRibbonPath(
+        [[20, 40, 30, 20, 70, 20, 80, 40]],
+        taperedWidth(0.8, 2.2, 0.8, 0.2),
+        { samplesPerSeg: 12, startCap: 0.7, endCap: 0.7 }
+      );
+      const spline = splineRibbonPath(
+        [
+          [10, 10],
+          [25, 18],
+          [40, 12],
+          [55, 20],
+        ],
+        taperedWidth(0.6, 1.8, 0.6),
+        { samplesPerSeg: 8 }
+      );
+      const spiral = taperedSpiralPath(38, 40, 5.2, 1, 2.05, 2.18);
+      const mouth = taperedWaveMouthPath(50, 47, 1, 1.75);
+
+      for (const [name, d] of [
+        ['cubicRibbonPath', cubic],
+        ['splineRibbonPath', spline],
+        ['taperedSpiralPath', spiral],
+        ['taperedWaveMouthPath', mouth],
+      ] as const) {
+        expect({ name, startsWithM: d.startsWith('M '), endsWithZ: d.endsWith('Z') }).toEqual({
+          name,
+          startsWithM: true,
+          endsWithZ: true,
+        });
+        expect(d).not.toMatch(BAD_NUM_TOKEN_RE);
+      }
+
+      const axolotl = CHARACTERS_BY_ID.axolotl;
+      expect(axolotl.parts.earFrondsBack).toHaveLength(3);
+      expect(axolotl.parts.earFrondsFront).toHaveLength(3);
+      for (const side of [axolotl.parts.earFrondsBack!, axolotl.parts.earFrondsFront!]) {
+        expect(side[0].phaseLag).toBeLessThan(side[1].phaseLag);
+        expect(side[1].phaseLag).toBeLessThan(side[2].phaseLag);
+        for (const frond of side) {
+          expect(frond.amplitude).toBeGreaterThan(0);
+          expect(Number.isFinite(frond.pivot.x) && Number.isFinite(frond.pivot.y)).toBe(true);
+          expect(assertShapesValid(frond.shapes, 'axolotl.frond')).toBeGreaterThan(0);
+        }
+      }
+
+      expect(VFX_CODE.bubble_float).toBe(9);
+
+      // Step Axolotl 5-beat aquatic idle (60 frames) + 360° zoomies spin with zero NaN
+      mockCapturedFrameCallbacks = [];
+      const axoLive = render(
+        <SkeletalRigRenderer
+          character={axolotl}
+          size={140}
+          animate={true}
+          testID="p5-axolotl-live"
+        />
+      );
+      const entry = mockCapturedFrameCallbacks.find((c) => c.active);
+      expect(entry).toBeDefined();
+      for (let i = 0; i < 60; i++) {
+        entry!.cb({ timeSincePreviousFrame: 16 });
+      }
+      assertRenderedTreeHasNoNaN(axoLive.toJSON() as JsonNode, 'p5-axolotl-live');
+      axoLive.unmount();
+
+      const zoomies = getEmoteById('happy_zoomies_spin')!;
+      for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+        const spin = render(
+          <SkeletalRigRenderer
+            character={axolotl}
+            emote={zoomies}
+            scrubEmoteProgress={p}
+            size={120}
+            animate={false}
+            testID={`p5-axolotl-spin-${p}`}
+          />
+        );
+        assertRenderedTreeHasNoNaN(spin.toJSON() as JsonNode, `p5-axolotl-spin-${p}`);
+        spin.unmount();
+      }
     });
   });
 });

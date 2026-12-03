@@ -432,15 +432,29 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
     <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
       {!silhouette && (
         <Defs>
-          <LinearGradient id={primaryGradId} x1="0.16" y1="0.06" x2="0.86" y2="0.94">
+          <LinearGradient
+            id={primaryGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="22"
+            y1="20"
+            x2="78"
+            y2="90"
+          >
             <Stop offset="0" stopColor={palette.lit} stopOpacity={1} />
-            <Stop offset="0.32" stopColor={palette.base} stopOpacity={1} />
+            <Stop offset="0.34" stopColor={palette.base} stopOpacity={1} />
             <Stop offset="0.78" stopColor={palette.base} stopOpacity={1} />
             <Stop offset="1" stopColor={palette.shadow} stopOpacity={1} />
           </LinearGradient>
-          <LinearGradient id={secondaryGradId} x1="0.16" y1="0.06" x2="0.86" y2="0.94">
+          <LinearGradient
+            id={secondaryGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="22"
+            y1="20"
+            x2="78"
+            y2="90"
+          >
             <Stop offset="0" stopColor={palette.secondaryLit} stopOpacity={1} />
-            <Stop offset="0.35" stopColor={palette.secondary} stopOpacity={1} />
+            <Stop offset="0.36" stopColor={palette.secondary} stopOpacity={1} />
             <Stop offset="0.82" stopColor={palette.secondary} stopOpacity={1} />
             <Stop offset="1" stopColor={palette.secondaryShadow} stopOpacity={1} />
           </LinearGradient>
@@ -1023,6 +1037,18 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const outfitItem = equipped?.outfit ?? null;
     const capeItem = equipped?.cape ?? null;
     const propItem = equipped?.prop ?? null;
+    const hasPropEquipped = propItem !== null;
+
+    // Pre-extracted frond phase lags & amplitudes (zero allocations in frame loop!)
+    const frondsBack = character.parts.earFrondsBack;
+    const frondsFront = character.parts.earFrondsFront;
+    const hasFronds = Boolean(frondsBack && frondsBack.length > 0 && frondsFront && frondsFront.length > 0);
+    const frondLag0 = frondsBack?.[0]?.phaseLag ?? 0;
+    const frondLag1 = frondsBack?.[1]?.phaseLag ?? 0.72;
+    const frondLag2 = frondsBack?.[2]?.phaseLag ?? 1.48;
+    const frondAmp0 = frondsBack?.[0]?.amplitude ?? 1.0;
+    const frondAmp1 = frondsBack?.[1]?.amplitude ?? 1.18;
+    const frondAmp2 = frondsBack?.[2]?.amplitude ?? 1.05;
 
     const hatSpring = resolveSpringParams(
       hatItem?.physics,
@@ -1122,6 +1148,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     // [0:pinFootL, 1:pinFootR]
     const pinBuf = useSharedValue<number[]>([1, 1]);
     const vfxBuf = useSharedValue<number[]>(makeEmptyVfxBuffer());
+    // [0..2]: left fronds 0..2 local rot deg; [3..5]: right fronds 0..2 local rot deg
+    const frondBuf = useSharedValue<number[]>([0, 0, 0, 0, 0, 0]);
 
     // Additive Reaction SharedValues (NEVER hard-reset to 0 on chained hits!)
     const hipsReactTx = useSharedValue(0);
@@ -2489,18 +2517,111 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             if (sim[31] <= 0) {
               sim[28] = Math.floor(nextWorkletUnit(sim) * 6) % 6;
               sim[29] = 0;
-              sim[30] = 1.15 + nextWorkletUnit(sim) * 0.5;
+              sim[30] = speciesCode === 5 ? 1.45 + nextWorkletUnit(sim) * 0.55 : 1.15 + nextWorkletUnit(sim) * 0.5;
             }
           } else {
             sim[29] += dt;
             const dur = sim[30] > 0.2 ? sim[30] : 1.3;
             const u = sim[29] / dur;
             if (u >= 1) {
-              sim[31] = 1.2 + nextWorkletUnit(sim) * 1.5;
+              sim[31] = speciesCode === 5 ? 0.95 + nextWorkletUnit(sim) * 1.15 : 1.2 + nextWorkletUnit(sim) * 1.5;
             } else {
               const env = Math.sin(u * Math.PI);
               const bKind = sim[28];
-              if (bKind === 0) {
+              if (speciesCode === 5) {
+                // BESPOKE AXOLOTL AQUATIC-SPRITE LIVING IDLE (Dreamy buoyancy, tucked-belly charm & blooming gills!)
+                if (bKind === 0 || bKind === 3) {
+                  // Beat A: Dreamy Buoyant Underwater Levitation + Dangling Foot Flutter + Soft Mochi Squish!
+                  if (u < 0.16) {
+                    const s = u / 0.16;
+                    idleBodySy = 1 - 0.1 * s;
+                    idleBodyTy = 1.4 * s;
+                    idleEarLBonus += -6 * s;
+                    idleEarRBonus += 6 * s;
+                  } else if (u < 0.76) {
+                    const s = (u - 0.16) / 0.6;
+                    const lift = Math.sin(s * Math.PI);
+                    const kick = Math.sin(s * TAU * 1.5);
+                    idleBodyTy = -4.6 * lift;
+                    idleBodyTx = Math.sin(s * TAU) * 2.2;
+                    idleBodyRot = Math.sin(s * TAU) * 3.8;
+                    idleBodySy = 1 + (lift - 0.3) * 0.065;
+                    idleHeadRot = -Math.sin(s * TAU - 0.45) * 4.5;
+                    idleLegLTy = -2.2 * lift;
+                    idleLegLRot = 14 * kick * lift;
+                    idleLegRTy = -2.2 * lift;
+                    idleLegRRot = -14 * kick * lift;
+                    idleArmLRot = 14 * lift;
+                    idleArmRRot = -14 * lift;
+                    idleEarLBonus += 10 * lift;
+                    idleEarRBonus -= 10 * lift;
+                  } else {
+                    const s = (u - 0.76) / 0.24;
+                    const squish = Math.sin(s * Math.PI);
+                    idleBodySy = 1 - 0.095 * squish;
+                    idleBodyTy = 1.2 * squish;
+                    idleEarLBonus -= 8 * squish;
+                    idleEarRBonus += 8 * squish;
+                  }
+                } else if (bKind === 1) {
+                  // Beat B: Cozy Ref #08 Tummy-Knead & Happy Contented Wiggle!
+                  const sway = Math.sin(u * TAU * 1.5);
+                  const patL = Math.max(0, Math.sin(u * TAU * 2.5));
+                  const patR = Math.max(0, -Math.sin(u * TAU * 2.5));
+                  idleBodyRot = sway * 3.4 * env;
+                  idleHeadRot = -sway * 4.2 * env;
+                  idleArmLRot = 11 * patL * env;
+                  idleForeLRot = -14 * patL * env;
+                  idleArmRRot = -11 * patR * env;
+                  idleForeRRot = 14 * patR * env;
+                  idleCheekLift = Math.max(idleCheekLift, 1.55 * env);
+                  idleMouthWidth = Math.max(idleMouthWidth, 1 + 0.13 * env);
+                  idleEarLBonus += sway * 8 * env;
+                  idleEarRBonus += sway * 8 * env;
+                } else if (bKind === 2) {
+                  // Beat C: Blooming Sakura Gill Stretch + Pearlescent Water Bubble Release!
+                  idleBodySy = 1 + 0.075 * env;
+                  idleBodyTy = -1.6 * env;
+                  idleHeadPitch = Math.min(idleHeadPitch, -0.18 * env);
+                  idleCheekLift = Math.max(idleCheekLift, 1.3 * env);
+                  idleEarLBonus += 13 * env;
+                  idleEarRBonus -= 13 * env;
+                  idleArmLRot = 16 * env;
+                  idleArmRRot = -16 * env;
+                  if (u >= 0.24 && u < 0.34 && vfx[6] === 0) {
+                    triggerWorkletVfx(vfx, VFX_CODE.bubble_float, sim[32] % 2 === 0 ? 1 : -1, 1.38);
+                  }
+                } else if (bKind === 4) {
+                  // Beat D: Playful Mini Pond-Hop with True Gravity Arc & Soft Dust Wisps!
+                  if (u < 0.18) {
+                    const s = u / 0.18;
+                    idleBodySy = 1 - 0.11 * s;
+                    idleBodyTy = 0.35 * s;
+                  } else if (u < 0.54) {
+                    const s = (u - 0.18) / 0.36;
+                    const g = 1 - (1 - s) * (1 - s);
+                    idleBodyTy = -5.0 * g;
+                    idleBodySy = 1 + 0.095 * (1 - Math.abs(s - 0.5) * 2);
+                    idleArmLRot = 28 * g;
+                    idleArmRRot = -28 * g;
+                    idleLegLTy = -2.2 * g;
+                    idleLegRTy = -2.2 * g;
+                    idleLegLRot = 12 * g;
+                    idleLegRRot = -12 * g;
+                  } else if (u < 0.8) {
+                    const s = (u - 0.54) / 0.26;
+                    const g = s * s;
+                    idleBodyTy = -5.0 * (1 - g);
+                    idleArmLRot = 28 * (1 - g);
+                    idleArmRRot = -28 * (1 - g);
+                  } else {
+                    const s = (u - 0.8) / 0.2;
+                    idleBodySy = 1 - 0.1 * Math.sin(s * Math.PI);
+                    idleBodyTy = 0.3 * Math.sin(s * Math.PI);
+                  }
+                }
+                // bKind === 5: calm living underwater hold for Pixar pacing contrast!
+              } else if (bKind === 0) {
                 // Weight-Shift Step onto right foot + left foot tippy-tap!
                 idleBodyTx = 2.4 * env;
                 idleBodyRot = 3.2 * env;
@@ -2771,13 +2892,26 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             buf[1] += -hop * 1.25 * idleScale;
             buf[47] += Math.sin(wPhase * 1.6) * 18 * idleScale;
           } else if (speciesCode === 5) {
-            const gillL = Math.sin(bPhase * 1.35);
-            const gillR = Math.sin(bPhase * 1.35 - 1.1);
-            buf[1] += (-1.0 + Math.sin(bPhase) * 1.7) * idleScale;
-            buf[52] += gillL * 9.5 * idleScale;
-            buf[54] *= 1 + gillL * 0.045 * idleScale;
-            buf[57] += -gillR * 9.5 * idleScale;
-            buf[59] *= 1 + gillR * 0.045 * idleScale;
+            // Axolotl: dreamy incommensurate 3-harmonic underwater hover (`1.0 : 1.73 : 2.91` — never robotic single-sine!)
+            const tDrift = elapsedSec * 1.15;
+            const organicFloat =
+              (Math.sin(tDrift) +
+                0.44 * Math.sin(tDrift * 1.73 + 1.1) +
+                0.2 * Math.sin(tDrift * 2.91 + 2.4)) *
+              0.72;
+            const gillL = Math.sin(bPhase * 1.25) + 0.38 * Math.sin(bPhase * 2.16 + 0.7);
+            const gillR = Math.sin(bPhase * 1.25 - 0.95) + 0.38 * Math.sin(bPhase * 2.16 - 0.25);
+            buf[1] += (-0.65 + organicFloat * 1.45) * idleScale;
+            buf[12] += Math.sin(tDrift * 0.85 + 0.6) * 1.8 * idleScale;
+            buf[52] += gillL * (hasFronds ? 3.2 : 9.5) * idleScale;
+            buf[54] *= 1 + gillL * 0.025 * idleScale;
+            buf[57] += -gillR * (hasFronds ? 3.2 : 9.5) * idleScale;
+            buf[59] *= 1 + gillR * 0.025 * idleScale;
+            // Hold right paw naturally slightly outward when gripping a prop (keeps bare idle adorably tucked on belly!)
+            if (hasPropEquipped && !hasEmote) {
+              buf[27] += -24;
+              buf[32] += 14;
+            }
           } else if (speciesCode === 6) {
             // Cairn Turtle: grounded steady sway & zen stone-shell breathing settle
             const shellBreath = 1 + Math.sin(bPhase * 0.75) * 0.012 * idleScale;
@@ -2900,6 +3034,24 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
           buf[52] += spEarL;
           buf[57] += spEarR;
+
+          // Independent 6-frond cascading spring wave (top leads -> mid trails 2-3f -> bottom trails 4-5f!)
+          if (hasFronds) {
+            const fb = frondBuf.value;
+            const fw = elapsedSec * 2.25;
+            const lWave0 = (Math.sin(fw - frondLag0) + 0.45 * Math.sin(fw * 1.73 - frondLag0 + 0.8) + 0.18 * Math.sin(fw * 2.91 - frondLag0)) * 5.8 * frondAmp0;
+            const lWave1 = (Math.sin(fw - frondLag1) + 0.45 * Math.sin(fw * 1.73 - frondLag1 + 0.8) + 0.18 * Math.sin(fw * 2.91 - frondLag1)) * 6.8 * frondAmp1;
+            const lWave2 = (Math.sin(fw - frondLag2) + 0.45 * Math.sin(fw * 1.73 - frondLag2 + 0.8) + 0.18 * Math.sin(fw * 2.91 - frondLag2)) * 7.2 * frondAmp2;
+            const rWave0 = -(Math.sin(fw - frondLag0 - 0.55) + 0.45 * Math.sin(fw * 1.73 - frondLag0 + 0.25) + 0.18 * Math.sin(fw * 2.91 - frondLag0)) * 5.8 * frondAmp0;
+            const rWave1 = -(Math.sin(fw - frondLag1 - 0.55) + 0.45 * Math.sin(fw * 1.73 - frondLag1 + 0.25) + 0.18 * Math.sin(fw * 2.91 - frondLag1)) * 6.8 * frondAmp1;
+            const rWave2 = -(Math.sin(fw - frondLag2 - 0.55) + 0.45 * Math.sin(fw * 1.73 - frondLag2 + 0.25) + 0.18 * Math.sin(fw * 2.91 - frondLag2)) * 7.2 * frondAmp2;
+            fb[0] = lWave0 * idleScale + spEarL * 0.55 * frondAmp0;
+            fb[1] = lWave1 * idleScale + spEarL * 0.85 * frondAmp1;
+            fb[2] = lWave2 * idleScale + spEarL * 1.15 * frondAmp2;
+            fb[3] = rWave0 * idleScale + spEarR * 0.55 * frondAmp0;
+            fb[4] = rWave1 * idleScale + spEarR * 0.85 * frondAmp1;
+            fb[5] = rWave2 * idleScale + spEarR * 1.15 * frondAmp2;
+          }
 
           // 12: hatBounce (offset 60)
           buf[61] += spHatY * hatSpringGain + headLagSin * 0.28 * idleScale;
@@ -3191,6 +3343,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const stLegRTy = staticBones?.legFront.ty ?? 0;
     const stLegRRot = staticBones?.legFront.rot ?? 0;
 
+    const legBackPivotDx = pivots.legBack.x - 50;
+    const legFrontPivotDx = pivots.legFront.x - 50;
+
     const legBackWorldStyle = useAnimatedStyle(() => {
       if (frameTick.value < 0) return { opacity: 0 };
       if (lightweight) {
@@ -3201,15 +3356,19 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const hipsTx = (hasStaticHips ? staticHipsTx : buf[0]) + hipsReactTx.value;
       const hipsTy = (hasStaticHips ? staticHipsTy : buf[1]) + hipsReactTy.value;
       const hipsRot = (hasStaticHips ? (staticBones?.hips.rot ?? 0) : buf[2]) + hipsReactRot.value;
+      const reactSy = hipsReactScaleY.value;
+      const reactSx = reactSy !== 1 ? 1 / Math.max(0.68, Math.min(1.35, reactSy)) : 1;
+      const hipsSx = (hasStaticHips ? staticHipsSx : buf[3]) * reactSx;
+      const spreadX = legBackPivotDx * (hipsSx - 1) * 0.88;
       const ltx = hasStaticLegL ? stLegLTx : buf[legBackIdx];
       const lty = (hasStaticLegL ? stLegLTy : buf[legBackIdx + 1]) + legBackReactTy.value;
       const lrot = (hasStaticLegL ? stLegLRot : buf[legBackIdx + 2]) + legBackReactRot.value;
-      // Planted foot stays flat on y=91.5 even during deep squats/tilts; airborne jumps lift smoothly!
+      // Planted foot stays flat on y=91.5 even during deep squats/tilts; tracks hip squash width seamlessly!
       const effectiveTy = pinned ? (hipsTy < 0 ? hipsTy : 0) + (lty < 0 ? lty : 0) : hipsTy + lty;
       const effectiveRot = pinned ? lrot : hipsRot * 0.65 + lrot;
       return {
         transform: [
-          { translateX: (hipsTx + ltx) * unit + legBackOx },
+          { translateX: (hipsTx + ltx + spreadX) * unit + legBackOx },
           { translateY: effectiveTy * unit + legBackOy },
           { rotate: `${effectiveRot}deg` },
           { translateX: -legBackOx },
@@ -3228,6 +3387,10 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const hipsTx = (hasStaticHips ? staticHipsTx : buf[0]) + hipsReactTx.value;
       const hipsTy = (hasStaticHips ? staticHipsTy : buf[1]) + hipsReactTy.value;
       const hipsRot = (hasStaticHips ? (staticBones?.hips.rot ?? 0) : buf[2]) + hipsReactRot.value;
+      const reactSy = hipsReactScaleY.value;
+      const reactSx = reactSy !== 1 ? 1 / Math.max(0.68, Math.min(1.35, reactSy)) : 1;
+      const hipsSx = (hasStaticHips ? staticHipsSx : buf[3]) * reactSx;
+      const spreadX = legFrontPivotDx * (hipsSx - 1) * 0.88;
       const rtx = hasStaticLegR ? stLegRTx : buf[legFrontIdx];
       const rty = (hasStaticLegR ? stLegRTy : buf[legFrontIdx + 1]) + legFrontReactTy.value;
       const rrot = (hasStaticLegR ? stLegRRot : buf[legFrontIdx + 2]) + legFrontReactRot.value;
@@ -3235,7 +3398,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const effectiveRot = pinned ? rrot : hipsRot * 0.65 + rrot;
       return {
         transform: [
-          { translateX: (hipsTx + rtx) * unit + legFrontOx },
+          { translateX: (hipsTx + rtx + spreadX) * unit + legFrontOx },
           { translateY: effectiveTy * unit + legFrontOy },
           { rotate: `${effectiveRot}deg` },
           { translateX: -legFrontOx },
@@ -3262,11 +3425,123 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const hatFrontStyle = useBoneStyle(boneBuf, 'hatBounce', sockets.hat, unit, undefined, hatReactTy, hatReactRot, undefined, staticBones?.hatBounce);
 
     // 2.5D Volumetric Depth Layer Styles (belly twist, front/back head swap, snout/2-part beak, eyewear peek & glint, propeller spin!)
+    // CRITICAL: take sin(by * PI/2) so continuous 0 -> 4 360° spins stay bounded inside [-1.35u, +1.35u] and NEVER detach torso!
     const bodyYawStyle = useAnimatedStyle(() => {
       if (frameTick.value < 0) return { opacity: 0 };
-      const by = volBuf.value[3];
+      const bySin = Math.sin(volBuf.value[3] * (Math.PI / 2));
       return {
-        transform: [{ translateX: by * 3.6 * unit }],
+        transform: [{ translateX: bySin * 1.35 * unit }],
+      };
+    });
+
+    // Individual 6-frond cascading spring styles (used by Axolotl's 6 independent feathered coral gills!)
+    const fb0Ox = ((frondsBack?.[0]?.pivot.x ?? pivots.earBack.x) - 50) * unit;
+    const fb0Oy = ((frondsBack?.[0]?.pivot.y ?? pivots.earBack.y) - 50) * unit;
+    const fb1Ox = ((frondsBack?.[1]?.pivot.x ?? pivots.earBack.x) - 50) * unit;
+    const fb1Oy = ((frondsBack?.[1]?.pivot.y ?? pivots.earBack.y) - 50) * unit;
+    const fb2Ox = ((frondsBack?.[2]?.pivot.x ?? pivots.earBack.x) - 50) * unit;
+    const fb2Oy = ((frondsBack?.[2]?.pivot.y ?? pivots.earBack.y) - 50) * unit;
+    const ff0Ox = ((frondsFront?.[0]?.pivot.x ?? pivots.earFront.x) - 50) * unit;
+    const ff0Oy = ((frondsFront?.[0]?.pivot.y ?? pivots.earFront.y) - 50) * unit;
+    const ff1Ox = ((frondsFront?.[1]?.pivot.x ?? pivots.earFront.x) - 50) * unit;
+    const ff1Oy = ((frondsFront?.[1]?.pivot.y ?? pivots.earFront.y) - 50) * unit;
+    const ff2Ox = ((frondsFront?.[2]?.pivot.x ?? pivots.earFront.x) - 50) * unit;
+    const ff2Oy = ((frondsFront?.[2]?.pivot.y ?? pivots.earFront.y) - 50) * unit;
+
+    const frondBack0Style = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const r = frondBuf.value[0];
+      const yaw = volBuf.value[0];
+      const sx = 1 - (yaw > 0 ? yaw * 0.16 : -yaw * 0.06);
+      return {
+        transform: [
+          { translateX: fb0Ox },
+          { translateY: fb0Oy },
+          { scaleX: sx },
+          { rotate: `${r}deg` },
+          { translateX: -fb0Ox },
+          { translateY: -fb0Oy },
+        ],
+      };
+    });
+    const frondBack1Style = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const r = frondBuf.value[1];
+      const yaw = volBuf.value[0];
+      const sx = 1 - (yaw > 0 ? yaw * 0.22 : -yaw * 0.08);
+      return {
+        transform: [
+          { translateX: fb1Ox },
+          { translateY: fb1Oy },
+          { scaleX: sx },
+          { rotate: `${r}deg` },
+          { translateX: -fb1Ox },
+          { translateY: -fb1Oy },
+        ],
+      };
+    });
+    const frondBack2Style = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const r = frondBuf.value[2];
+      const yaw = volBuf.value[0];
+      const sx = 1 - (yaw > 0 ? yaw * 0.2 : -yaw * 0.07);
+      return {
+        transform: [
+          { translateX: fb2Ox },
+          { translateY: fb2Oy },
+          { scaleX: sx },
+          { rotate: `${r}deg` },
+          { translateX: -fb2Ox },
+          { translateY: -fb2Oy },
+        ],
+      };
+    });
+    const frondFront0Style = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const r = frondBuf.value[3];
+      const yaw = volBuf.value[0];
+      const sx = 1 - (yaw < 0 ? -yaw * 0.16 : yaw * 0.06);
+      return {
+        transform: [
+          { translateX: ff0Ox },
+          { translateY: ff0Oy },
+          { scaleX: sx },
+          { rotate: `${r}deg` },
+          { translateX: -ff0Ox },
+          { translateY: -ff0Oy },
+        ],
+      };
+    });
+    const frondFront1Style = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const r = frondBuf.value[4];
+      const yaw = volBuf.value[0];
+      const sx = 1 - (yaw < 0 ? -yaw * 0.22 : yaw * 0.08);
+      return {
+        transform: [
+          { translateX: ff1Ox },
+          { translateY: ff1Oy },
+          { scaleX: sx },
+          { rotate: `${r}deg` },
+          { translateX: -ff1Ox },
+          { translateY: -ff1Oy },
+        ],
+      };
+    });
+    const frondFront2Style = useAnimatedStyle(() => {
+      if (frameTick.value < 0) return { opacity: 0 };
+      const r = frondBuf.value[5];
+      const yaw = volBuf.value[0];
+      const sx = 1 - (yaw < 0 ? -yaw * 0.2 : yaw * 0.07);
+      return {
+        transform: [
+          { translateX: ff2Ox },
+          { translateY: ff2Oy },
+          { scaleX: sx },
+          { rotate: `${r}deg` },
+          { translateX: -ff2Ox },
+          { translateY: -ff2Oy },
+        ],
       };
     });
 
@@ -3589,27 +3864,103 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const earBackLayer = (
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, earBackStyle]}>
-        <RigSvgLayer
-          shapes={resolvedParts.earBack.shapes}
-          extraNode={resolvedParts.earBack.customNode}
-          palette={character.palette}
-          silhouette={silhouette}
-          uid={uid}
-          layerTag="earb"
-        />
+        {hasFronds && frondsBack ? (
+          <>
+            {frondsBack[0] && (
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondBack0Style]}>
+                <RigSvgLayer
+                  shapes={frondsBack[0].shapes}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="earb0"
+                />
+              </Animated.View>
+            )}
+            {frondsBack[1] && (
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondBack1Style]}>
+                <RigSvgLayer
+                  shapes={frondsBack[1].shapes}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="earb1"
+                />
+              </Animated.View>
+            )}
+            {frondsBack[2] && (
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondBack2Style]}>
+                <RigSvgLayer
+                  shapes={frondsBack[2].shapes}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="earb2"
+                />
+              </Animated.View>
+            )}
+          </>
+        ) : (
+          <RigSvgLayer
+            shapes={resolvedParts.earBack.shapes}
+            extraNode={resolvedParts.earBack.customNode}
+            palette={character.palette}
+            silhouette={silhouette}
+            uid={uid}
+            layerTag="earb"
+          />
+        )}
       </Animated.View>
     );
 
     const earFrontLayer = (
       <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, earFrontStyle]}>
-        <RigSvgLayer
-          shapes={resolvedParts.earFront.shapes}
-          extraNode={resolvedParts.earFront.customNode}
-          palette={character.palette}
-          silhouette={silhouette}
-          uid={uid}
-          layerTag="earf"
-        />
+        {hasFronds && frondsFront ? (
+          <>
+            {frondsFront[0] && (
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondFront0Style]}>
+                <RigSvgLayer
+                  shapes={frondsFront[0].shapes}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="earf0"
+                />
+              </Animated.View>
+            )}
+            {frondsFront[1] && (
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondFront1Style]}>
+                <RigSvgLayer
+                  shapes={frondsFront[1].shapes}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="earf1"
+                />
+              </Animated.View>
+            )}
+            {frondsFront[2] && (
+              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondFront2Style]}>
+                <RigSvgLayer
+                  shapes={frondsFront[2].shapes}
+                  palette={character.palette}
+                  silhouette={silhouette}
+                  uid={uid}
+                  layerTag="earf2"
+                />
+              </Animated.View>
+            )}
+          </>
+        ) : (
+          <RigSvgLayer
+            shapes={resolvedParts.earFront.shapes}
+            extraNode={resolvedParts.earFront.customNode}
+            palette={character.palette}
+            silhouette={silhouette}
+            uid={uid}
+            layerTag="earf"
+          />
+        )}
       </Animated.View>
     );
 

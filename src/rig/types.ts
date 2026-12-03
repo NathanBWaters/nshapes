@@ -555,6 +555,17 @@ export interface PersonalityProfile {
   defaultAdditiveTilt: number;
 }
 
+export interface RigFrondSpec {
+  /** Local attachment pivot in 0..100 SVG space where this individual gill/feather/frond pivots */
+  pivot: Point2D;
+  /** Wave phase lag in radians relative to base gill sway (top leads -> mid -> bottom trails!) */
+  phaseLag: number;
+  /** Relative angular swing & spring responsiveness multiplier (default 1.0) */
+  amplitude?: number;
+  /** Declarative shapes for this single frond */
+  shapes: readonly RigShapeSpec[];
+}
+
 export interface CharacterPartsDef {
   head: RigPartContent;
   /** Optional rear-of-head silhouette rendered cleanly at `|headYaw| > 0.85` during real 360° spins */
@@ -564,6 +575,10 @@ export interface CharacterPartsDef {
   earBack: RigPartContent;
   /** Viewer's RIGHT ear (or Axolotl right 3 coral gill fronds) */
   earFront: RigPartContent;
+  /** Optional individually articulated viewer-LEFT fronds/feathers (up to 3, cascading spring wave!) */
+  earFrondsBack?: readonly RigFrondSpec[];
+  /** Optional individually articulated viewer-RIGHT fronds/feathers (up to 3, cascading spring wave!) */
+  earFrondsFront?: readonly RigFrondSpec[];
   snoutOrBeak?: RigPartContent;
   /** Optional nose/beak highlight drawn cleanly above facial mouth */
   snoutOverlay?: RigPartContent;
@@ -752,7 +767,8 @@ export type RigVfxKind =
   | 'sparkle_burst'
   | 'sweat_launch'
   | 'parry_flash'
-  | 'heart_pop';
+  | 'heart_pop'
+  | 'bubble_float';
 
 export interface RigVfxCue {
   kind: RigVfxKind;
