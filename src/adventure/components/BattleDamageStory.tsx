@@ -92,7 +92,6 @@ const PAD_L = 36;
 const PAD_R = 10;
 const PAD_T = 28;
 const PAD_B = 22;
-const PLOT_H = CHART_H - PAD_T - PAD_B;
 
 const KIND_TAG: Record<DamageSourceKind, string> = {
   weapon: 'WEAPON',
@@ -221,6 +220,10 @@ interface Props {
   muted?: boolean;
   /** Start expanded instead of collapsed (defaults to false so results stay calm) */
   defaultExpanded?: boolean;
+  /** Compact presentation mode for the 9:16 vertical Highlight Reel & video exporter */
+  reelMode?: boolean;
+  /** Optional callback fired right after the 2.7s animated graph crescendo lands */
+  onCrescendoComplete?: () => void;
   /** Optional compact top toggle slot (e.g. "Full Climb" vs "Final Fight" on SpireEndScreen) */
   headerRight?: React.ReactNode;
   /** Optional permanent Board-Slot Power state snapshot (`run.slotBonus`) for breakdown callout */
@@ -240,12 +243,16 @@ const BattleDamageStory: React.FC<Props> = ({
   reduced = false,
   muted = false,
   defaultExpanded = false,
+  reelMode = false,
+  onCrescendoComplete,
   headerRight,
   slotBonus,
   testID = 'battle-damage-story',
 }) => {
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  const [chartWidth, setChartWidth] = useState(324);
+  const [expanded, setExpanded] = useState(defaultExpanded || reelMode);
+  const [chartWidth, setChartWidth] = useState(318);
+  const chartH = reelMode ? 124 : CHART_H;
+  const plotH = chartH - PAD_T - PAD_B;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [playRun, setPlayRun] = useState(0);
@@ -273,7 +280,7 @@ const BattleDamageStory: React.FC<Props> = ({
     const n = pts.length;
     const maxY = niceAxisMax(Math.max(1, story.totalDamage));
     const xOf = (idx: number) => PAD_L + (n <= 1 ? plotW : (idx / (n - 1)) * plotW);
-    const yOf = (val: number) => PAD_T + PLOT_H - Math.min(1, Math.max(0, val / maxY)) * PLOT_H;
+    const yOf = (val: number) => PAD_T + plotH - Math.min(1, Math.max(0, val / maxY)) * plotH;
 
     // Stacked bands: build bottom-up so the #1 MVP source forms the dramatic top ridge!
     // Include any sources beyond the top 5 as a subtle slate base band so the stack meets 100% of the total ridge.
@@ -311,7 +318,7 @@ const BattleDamageStory: React.FC<Props> = ({
         .reverse()
         .map(pt => `L${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
         .join(' ');
-      const lastTop = tops[tops.length - 1] ?? { x: PAD_L, y: PAD_T + PLOT_H };
+      const lastTop = tops[tops.length - 1] ?? { x: PAD_L, y: PAD_T + plotH };
       areas.push({
         id: src.id,
         color: src.color,
@@ -362,7 +369,7 @@ const BattleDamageStory: React.FC<Props> = ({
           ];
 
     return { maxY, areas, singlePaths, totalPath, beatsWithPos, xTicks, yOf };
-  }, [story, plotW]);
+  }, [story, plotW, plotH]);
 
   /** Start (or replay) the 3-second crescendo animation + weapon voice symphony */
   const runCrescendo = useCallback(
@@ -436,6 +443,7 @@ const BattleDamageStory: React.FC<Props> = ({
             if (allowAudio && !muted) {
               band.cue('storyClimax');
             }
+            onCrescendoComplete?.();
           }, STORY_SWEEP_MS)
         );
       };
@@ -449,7 +457,7 @@ const BattleDamageStory: React.FC<Props> = ({
         startFn();
       }
     },
-    [clearTimers, reduced, story, sweep, playheadOp, mvpScale, muted]
+    [clearTimers, reduced, story, sweep, playheadOp, mvpScale, muted, onCrescendoComplete]
   );
 
   // Auto-play once when active (and re-sync cleanly when switching story mode, e.g. Climb vs Final Fight)
@@ -481,9 +489,10 @@ const BattleDamageStory: React.FC<Props> = ({
 
   if (story.totalDamage <= 0 || story.sources.length === 0) return null;
 
-  const visibleSources = showAll ? story.sources : story.sources.slice(0, 4);
+  const isExpanded = reelMode || expanded;
+  const visibleSources = showAll && !reelMode ? story.sources : story.sources.slice(0, reelMode ? 3 : 4);
   const topSourceDmg = Math.max(1, story.sources[0]?.totalDamage ?? 1);
-  const hiddenCount = Math.max(0, story.sources.length - visibleSources.length);
+  const hiddenCount = reelMode ? 0 : Math.max(0, story.sources.length - visibleSources.length);
   const selectedSource: DamageSourceSummary | null = selectedId
     ? story.sources.find(s => s.id === selectedId) ?? null
     : null;
@@ -498,25 +507,26 @@ const BattleDamageStory: React.FC<Props> = ({
   const slotPowerSource = story.sources.find(isSlotPowerSource) ?? null;
   const slotBonusTotal = (slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
   const empoweredSlotCount = (slotBonus ?? []).filter(v => v > 0).length;
-  const showSlotPowerStrip = Boolean(slotPowerSource) || slotBonusTotal > 0;
+  const showSlotPowerStrip = !reelMode && (Boolean(slotPowerSource) || slotBonusTotal > 0);
 
   return (
-    <View style={st.panel} testID={testID}>
+    <View style={[st.panel, reelMode && { padding: 8, gap: 6 }]} testID={testID}>
       {/* Expand / Collapse Header Row */}
       <TouchableOpacity
         testID={`${testID}-toggle`}
+        disabled={reelMode}
         onPress={() => {
           sfx('click');
           setExpanded(v => !v);
         }}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} Damage Breakdown`}
+        accessibilityState={{ expanded: isExpanded }}
+        accessibilityLabel={`${isExpanded ? 'Collapse' : 'Expand'} Damage Breakdown`}
         style={st.headerRow}
       >
         <View style={st.titleGroup}>
-          <Text style={st.chevron}>{expanded ? '▼' : '▶'}</Text>
+          {!reelMode && <Text style={st.chevron}>{isExpanded ? '▼' : '▶'}</Text>}
           <Icon name="delapouite/chart" size={16} color={COLORS.actionYellow} />
           <Text style={st.titleText} numberOfLines={1}>
             {title ?? (story.xAxisMode === 'floors' ? 'Climb Damage Report' : 'Damage Breakdown')}
@@ -529,12 +539,12 @@ const BattleDamageStory: React.FC<Props> = ({
         </View>
       </TouchableOpacity>
 
-      {expanded && (
+      {isExpanded && (
         <>
           {headerRight && <View style={st.expandedControls}>{headerRight}</View>}
 
           {/* Plain-English 1-Line Battle Headline */}
-          <Text style={st.headline} numberOfLines={2} testID={`${testID}-headline`}>
+          <Text style={st.headline} numberOfLines={reelMode ? 1 : 2} testID={`${testID}-headline`}>
             {story.headline}
           </Text>
 
@@ -543,8 +553,8 @@ const BattleDamageStory: React.FC<Props> = ({
             style={st.chartBox}
             testID={`${testID}-chart`}
             onLayout={e => {
-              const w = e.nativeEvent.layout.width;
-              if (w > 120) setChartWidth(w);
+              const innerW = Math.floor(e.nativeEvent.layout.width) - 4;
+              if (innerW > 120) setChartWidth(innerW);
             }}
           >
             {/* Top live overlay: callout pill + live cumulative total */}
@@ -573,7 +583,7 @@ const BattleDamageStory: React.FC<Props> = ({
               </Text>
             </View>
 
-        <Svg width={chartWidth} height={CHART_H}>
+        <Svg width={chartWidth} height={chartH}>
           <Defs>
             {chartData.areas.map(a => (
               <LinearGradient key={a.id} id={`grad-${a.id}`} x1="0" y1="0" x2="0" y2="1">
@@ -675,7 +685,7 @@ const BattleDamageStory: React.FC<Props> = ({
             <SvgText
               key={i}
               x={tk.x}
-              y={CHART_H - 5}
+              y={chartH - 5}
               fill="rgba(233,220,203,0.72)"
               fontSize="9"
               fontWeight="800"
@@ -690,7 +700,7 @@ const BattleDamageStory: React.FC<Props> = ({
         {!reduced && (
           <View
             pointerEvents="none"
-            style={[st.revealClip, { left: PAD_L, top: PAD_T - 5, width: plotW + 8, height: PLOT_H + 10 }]}
+            style={[st.revealClip, { left: PAD_L, top: PAD_T - 5, width: plotW + 8, height: plotH + 10 }]}
           >
             <Animated.View style={[st.curtain, curtainStyle]} />
             <Animated.View style={[st.playheadWrap, playheadStyle]}>
@@ -827,11 +837,13 @@ const BattleDamageStory: React.FC<Props> = ({
                     {pct}% · {src.hits}×
                   </Text>
                 </View>
-                <View style={[st.rowCaret, isSelected && st.rowCaretOpen]}>
-                  <Text style={[st.rowCaretText, isSelected && st.rowCaretTextOpen]}>
-                    {isSelected ? '▲' : '▼'}
-                  </Text>
-                </View>
+                {!reelMode && (
+                  <View style={[st.rowCaret, isSelected && st.rowCaretOpen]}>
+                    <Text style={[st.rowCaretText, isSelected && st.rowCaretTextOpen]}>
+                      {isSelected ? '▲' : '▼'}
+                    </Text>
+                  </View>
+                )}
               </TouchableOpacity>
 
               {/* Inline Accordion Inspector directly below the selected row */}

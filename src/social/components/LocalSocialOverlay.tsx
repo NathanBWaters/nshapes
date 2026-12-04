@@ -16,6 +16,9 @@ import type {
 } from '../protocol';
 import LeaderboardModal from './LeaderboardModal';
 import SpectatorReplayModal from './SpectatorReplayModal';
+import HighlightReelModal from './HighlightReelModal';
+import { buildHighlightReelFromSocialReplay, type HighlightReelPlan } from '../highlightReel';
+import { isOnDeviceVideoCaptureSupported } from '../videoCapture';
 
 export interface OpenLeaderboardOptions {
   /** Lock modal strictly to the requested level/mode scope (hides multi-mode & level switcher). */
@@ -117,7 +120,10 @@ export const LocalSocialOverlay: React.FC<OverlayProps> = ({
   onCloseLeaderboard,
   onCloseReplay,
 }) => {
-  if (!modalRequest && !spectatorReplay) return null;
+  const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
+  const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
+
+  if (!modalRequest && !spectatorReplay && !highlightReelPlan) return null;
   return (
     <>
       {modalRequest && (
@@ -138,7 +144,20 @@ export const LocalSocialOverlay: React.FC<OverlayProps> = ({
         <SpectatorReplayModal
           visible
           replay={spectatorReplay}
+          onSaveVideo={({ replay }) => {
+            onCloseReplay();
+            setHighlightReelAutoRecord(isOnDeviceVideoCaptureSupported());
+            setHighlightReelPlan(buildHighlightReelFromSocialReplay(replay));
+          }}
           onClose={onCloseReplay}
+        />
+      )}
+      {highlightReelPlan && (
+        <HighlightReelModal
+          visible
+          plan={highlightReelPlan}
+          autoRecord={highlightReelAutoRecord}
+          onClose={() => setHighlightReelPlan(null)}
         />
       )}
     </>

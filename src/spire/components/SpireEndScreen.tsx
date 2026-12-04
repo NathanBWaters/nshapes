@@ -47,7 +47,9 @@ import { SocialProfileStorage } from '@/social/profile';
 import { buildSummitSubmitRequest, extractPaceTrace } from '@/social/pace';
 import type { SubmitRunResponse } from '@/social/protocol';
 import { shareRunResult } from '@/social/share';
-import { captureHighlightVideo, isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import { buildHighlightReelFromFight, type HighlightReelPlan } from '@/social/highlightReel';
+import HighlightReelModal from '@/social/components/HighlightReelModal';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 import { copyToClipboard } from '@/utils/clipboard';
 
@@ -99,8 +101,8 @@ const SpireEndScreen: React.FC<Props> = ({
   const [storyScope, setStoryScope] = useState<'climb' | 'final'>('climb');
   const [copiedShare, setCopiedShare] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const [savingVideo, setSavingVideo] = useState(false);
-  const [videoProgress, setVideoProgress] = useState(0);
+  const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
+  const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const [heroReactionId, setHeroReactionId] = useState(0);
   const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
   const selfProfile = useMemo(() => SocialProfileStorage.load(), []);
@@ -215,28 +217,6 @@ const SpireEndScreen: React.FC<Props> = ({
     setShareNote(out.message);
   };
 
-  const handleSaveVideo = async () => {
-    if (savingVideo) return;
-    sfx('click');
-    setSavingVideo(true);
-    setVideoProgress(0);
-    const submitReq = buildSummitSubmitRequest({
-      spireRun: run,
-      victory,
-      lastFight,
-    });
-    const out = await captureHighlightVideo({
-      displayName: selfProfile?.displayName ?? 'Player',
-      mode: 'summit',
-      replayId: socialResult?.replayId ?? null,
-      stats: submitReq.stats,
-      build: submitReq.build,
-      paceTrace: selfTrace,
-      onProgress: p => setVideoProgress(p),
-    });
-    setSavingVideo(false);
-    setShareNote(out.message);
-  };
   const climbStory = useMemo(
     () => buildSpireRunDamageStory(run.stats.sourceDamage, run.stats.floorLedger),
     [run.stats.sourceDamage, run.stats.floorLedger]
@@ -248,6 +228,33 @@ const SpireEndScreen: React.FC<Props> = ({
       : climbStory ?? finalFightStory;
   const canToggleScope = !!(climbStory && finalFightStory && finalFightStory.totalDamage > 0 && (run.stats.floorLedger?.length ?? 0) > 1);
 
+  const handleSaveVideo = () => {
+    sfx('click');
+    const submitReq = buildSummitSubmitRequest({
+      spireRun: run,
+      victory,
+      lastFight,
+    });
+    const plan = buildHighlightReelFromFight({
+      displayName: selfProfile?.displayName ?? 'Player',
+      mode: 'summit',
+      level: lastFight?.level ?? null,
+      run: lastFight?.run ?? null,
+      startSave: lastFight?.saveSnapshot ?? null,
+      recording: lastFight?.recording ?? null,
+      replayId: socialResult?.replayId ?? null,
+      stars: victory ? 3 : 0,
+      won: victory,
+      stats: submitReq.stats,
+      build: submitReq.build,
+      damageStoryOverride: activeStory,
+      unlockedEvolutionIds: run.unlockedEvolutions,
+      allEvolutionsUnlocked: run.unlockedEvolutions === undefined,
+    });
+    setHighlightReelAutoRecord(canCaptureVideo);
+    setHighlightReelPlan(plan);
+  };
+
   return (
     <BattleResultsShell
       backgroundColor="#2B2118"
@@ -256,15 +263,28 @@ const SpireEndScreen: React.FC<Props> = ({
       stampStars={victory ? 3 : 0}
       testID={victory ? 'spire-victory' : 'spire-defeat'}
       afterCard={
-        lastFight ? (
-          <FightReplay
-            visible={replayOpen}
-            run={lastFight.run}
-            unlockedEvolutionIds={run.unlockedEvolutions}
-            allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-            onClose={() => setReplayOpen(false)}
-          />
-        ) : undefined
+        <>
+          {lastFight && (
+            <FightReplay
+              visible={replayOpen}
+              run={lastFight.run}
+              recording={lastFight.recording ?? undefined}
+              save={lastFight.saveSnapshot}
+              unlockedEvolutionIds={run.unlockedEvolutions}
+              allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+              onClose={() => setReplayOpen(false)}
+            />
+          )}
+          {highlightReelPlan && (
+            <HighlightReelModal
+              visible
+              plan={highlightReelPlan}
+              autoRecord={highlightReelAutoRecord}
+              onVideoExported={res => setShareNote(res.message)}
+              onClose={() => setHighlightReelPlan(null)}
+            />
+          )}
+        </>
       }
     >
       <BattleResultsHeroBand
@@ -311,9 +331,8 @@ const SpireEndScreen: React.FC<Props> = ({
       >
         <BattleResultsSocialBar
           onShare={handleCopyShare}
-          onSaveVideo={canCaptureVideo ? handleSaveVideo : undefined}
-          savingVideo={savingVideo}
-          videoProgress={videoProgress}
+          onSaveVideo={handleSaveVideo}
+          videoLabel={canCaptureVideo ? 'Save Clip' : 'Highlight Reel'}
           onOpenLeaderboard={onOpenLeaderboard}
           leaderboardLabel={
             socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'

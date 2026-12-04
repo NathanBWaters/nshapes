@@ -21,7 +21,9 @@ import Icon from '@/components/Icon';
 import { INK } from '@/adventure/components/ui';
 import { fetchSocialReplay, pairSocialFriend } from '@/social/client';
 import { applyCopiedBuild } from '@/social/copyBuild';
-import { captureHighlightVideo } from '@/social/videoCapture';
+import { buildHighlightReelFromSocialReplay, type HighlightReelPlan } from '@/social/highlightReel';
+import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import HighlightReelModal from '@/social/components/HighlightReelModal';
 import LeaderboardModal from '@/social/components/LeaderboardModal';
 import SpectatorReplayModal from '@/social/components/SpectatorReplayModal';
 import SharedReplayLandingModal from '@/social/components/SharedReplayLandingModal';
@@ -115,8 +117,8 @@ const Game: React.FC<GameProps> = ({
     lockScope?: boolean;
   }>({ visible: false });
   const [spectatorReplay, setSpectatorReplay] = useState<SocialReplayResponse | null>(null);
-  const [savingSpectatorVideo, setSavingSpectatorVideo] = useState(false);
-  const [spectatorVideoProgress, setSpectatorVideoProgress] = useState(0);
+  const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
+  const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const [sharedReplayLanding, setSharedReplayLanding] = useState<SocialReplayResponse | null>(null);
   const [adventureSaveSnapshot, setAdventureSaveSnapshot] = useState<AdventureSave | null>(() => {
     try {
@@ -541,26 +543,25 @@ const Game: React.FC<GameProps> = ({
         replay={spectatorReplay}
         onCopyBuild={handleCopyBuildFromReplay}
         onChallenge={replay => handleLaunchChallenge(replay)}
-        savingVideo={savingSpectatorVideo}
-        videoProgress={spectatorVideoProgress}
-        onSaveVideo={async ({ replay }) => {
-          if (savingSpectatorVideo) return;
-          setSavingSpectatorVideo(true);
-          setSpectatorVideoProgress(0);
-          const out = await captureHighlightVideo({
-            displayName: replay.displayName,
-            mode: replay.mode,
-            replayId: replay.replayId,
-            stats: replay.stats,
-            build: replay.build,
-            paceTrace: replay.paceTrace,
-            onProgress: p => setSpectatorVideoProgress(p),
-          });
-          setSavingSpectatorVideo(false);
-          showToast(out.message);
+        onSaveVideo={({ replay }) => {
+          const plan = buildHighlightReelFromSocialReplay(replay);
+          setSpectatorReplay(null);
+          setHighlightReelAutoRecord(isOnDeviceVideoCaptureSupported());
+          setHighlightReelPlan(plan);
         }}
         onClose={() => setSpectatorReplay(null)}
       />
+
+      {/* Unified Real-React Highlight Reel Player & Video Recorder */}
+      {highlightReelPlan && (
+        <HighlightReelModal
+          visible
+          plan={highlightReelPlan}
+          autoRecord={highlightReelAutoRecord}
+          onVideoExported={out => showToast(out.message)}
+          onClose={() => setHighlightReelPlan(null)}
+        />
+      )}
 
       {/* Shared Replay Deep-Link Landing Card (`?replay=K7M2P9X`) */}
       <SharedReplayLandingModal

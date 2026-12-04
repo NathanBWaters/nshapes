@@ -22,10 +22,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CharacterName, Weapon } from '@/types';
-import Card from '@/components/Card';
 import Icon from '@/components/Icon';
-import { EnemyAvatar } from '@/components/enemies';
-import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -38,21 +35,17 @@ import { getArmoryWeapon } from '@/adventure/data/armory';
 import { resolveRunReliefOptions } from '@/adventure/data/relief';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
 import { type FightRecording, type RecordedAction } from '@/adventure/engine/replay';
-import type { LevelDef, RunEvent, RunState } from '@/adventure/types';
+import type { BiomeId, LevelDef, RunEvent, RunState } from '@/adventure/types';
 import {
-  Anchor,
   AnchorsProvider,
-  FxStage,
-  GearBelt,
-  MultiplierIgnition,
   fxClock,
   scriptFor,
   useAnchors,
   useFightFx,
 } from '@/adventure/fx';
+import BattleReplayStage from '@/adventure/components/BattleReplayStage';
 import { INK } from '@/adventure/components/ui';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
-import { buildAllLiveEvolutions } from '@/adventure/ui/evolutionViewModel';
 import { hydrateReplaySaveSnapshot } from '../pace';
 import { formatClearTime, type SocialReplayResponse } from '../protocol';
 
@@ -94,6 +87,7 @@ function buildSpectatorTimeline(replay: SocialReplayResponse): {
   frames: TimelineFrame[];
   peakFrameIndex: number;
   totalMs: number;
+  biomeId: BiomeId;
 } | null {
   if (!replay.replayBundle?.recordingJson) return null;
   let rec: FightRecording;
@@ -192,7 +186,7 @@ function buildSpectatorTimeline(replay: SocialReplayResponse): {
   }
 
   const totalMs = Math.max(1000, frames[frames.length - 1]?.atMs ?? state.elapsedMs);
-  return { frames, peakFrameIndex, totalMs };
+  return { frames, peakFrameIndex, totalMs, biomeId: level.biome };
 }
 
 interface Props {
@@ -227,7 +221,6 @@ const SpectatorReplayModal: React.FC<Props> = ({
   const reducedMotion = useReducedMotion();
   const anchors = useAnchors();
   const stageContainerRef = useRef<View | null>(null);
-  const [stageSize, setStageSize] = useState({ w: 340, h: 360 });
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<SpectatorSpeed>(1);
   const [frameIdx, setFrameIdx] = useState(0);
@@ -342,11 +335,11 @@ const SpectatorReplayModal: React.FC<Props> = ({
   if (!rendered || !replay) return null;
 
   const currentFrame = timeline?.frames[frameIdx] ?? null;
+  const prevFrame = frameIdx > 0 ? timeline?.frames[frameIdx - 1] ?? null : null;
   const runState = currentFrame?.state ?? null;
-  const boardCards = runState?.board.slice(0, 12) ?? [];
   const foeMaxHp = Math.max(1, runState?.foeMaxHp ?? 1);
   const foeHp = Math.max(0, runState?.foeHp ?? 0);
-  const hpRatio = Math.max(0, Math.min(1, foeHp / foeMaxHp));
+  const foeHpBefore = Math.max(foeHp, prevFrame?.state.foeHp ?? foeHp);
   const progressPct = timeline ? Math.min(100, Math.round((currentFrame!.atMs / timeline.totalMs) * 100)) : 0;
 
   return (
@@ -399,96 +392,30 @@ const SpectatorReplayModal: React.FC<Props> = ({
                   </Text>
                 </View>
               ) : (
-                <View
-                  ref={stageContainerRef}
-                  collapsable={false}
-                  style={st.stage}
+                <BattleReplayStage
+                  anchors={anchors}
+                  fx={fx}
+                  stageRef={stageContainerRef}
+                  fighter={runState.fighter as CharacterName}
+                  foeName={runState.foeName}
+                  foeIcon={runState.foeIcon}
+                  foeTier={runState.foe.tier}
+                  biomeId={timeline.biomeId}
+                  foeHpBefore={foeHpBefore}
+                  foeHpAfter={foeHp}
+                  foeMaxHp={foeMaxHp}
+                  weapons={runState.weapons}
+                  weaponEvolutions={runState.weaponEvolutions}
+                  boardCards={runState.board}
+                  ignition={runState.lastSetIgnition}
+                  previewRun={runState}
+                  clockText={formatClearTime(currentFrame!.atMs)}
+                  animateAvatars={playing}
+                  cardsPaused={!playing}
+                  reducedMotion={reducedMotion}
+                  onInspectWeapon={w => setInspectedWeapon(w)}
                   testID="spectator-fx-stage"
-                  onLayout={e =>
-                    setStageSize({
-                      w: e.nativeEvent.layout.width,
-                      h: e.nativeEvent.layout.height,
-                    })
-                  }
-                >
-                  <View ref={anchors.rootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
-
-                  {/* Compact HUD */}
-                  <View style={st.hud}>
-                    <View style={st.hudRow}>
-                      <Anchor name="fighter">
-                        <FighterAvatar
-                          character={runState.fighter as CharacterName}
-                          size={38}
-                          framed
-                          animate={!reducedMotion && playing}
-                        />
-                      </Anchor>
-                      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                        <View style={st.hudMetaRow}>
-                          <Text style={st.foeLabel} numberOfLines={1}>
-                            {runState.foeName} · {Math.round(foeHp)} / {Math.round(foeMaxHp)} HP
-                          </Text>
-                          <Text style={st.clockText}>{formatClearTime(currentFrame!.atMs)}</Text>
-                        </View>
-                        <View style={st.hpTrack}>
-                          <View style={[st.hpFill, { transform: [{ scaleX: hpRatio }] }]} />
-                        </View>
-                      </View>
-                      <Anchor name="foe">
-                        <View style={st.foeBox}>
-                          <EnemyAvatar
-                            enemy={{ name: runState.foeName, icon: runState.foeIcon, tier: runState.foe.tier }}
-                            size={38}
-                            lightweight
-                          />
-                        </View>
-                      </Anchor>
-                    </View>
-
-                    {runState.weapons.length > 0 && (
-                      <GearBelt
-                        weapons={runState.weapons}
-                        evolutions={buildAllLiveEvolutions(runState.weaponEvolutions)}
-                        width={stageSize.w}
-                        onInspect={w => setInspectedWeapon(w)}
-                      />
-                    )}
-
-                    {runState.lastSetIgnition && (
-                      <MultiplierIgnition
-                        ignition={runState.lastSetIgnition}
-                        run={runState}
-                        enabled={!reducedMotion}
-                      />
-                    )}
-                  </View>
-
-                  {/* Live Animated Board */}
-                  <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
-                    {[0, 1, 2, 3].map(row => (
-                      <View key={row} style={st.boardRow}>
-                        {[0, 1, 2].map(col => {
-                          const idx = row * 3 + col;
-                          const card = boardCards[idx];
-                          return (
-                            <View
-                              key={idx}
-                              ref={anchors.ref(`slot:${idx}`)}
-                              collapsable={false}
-                              onLayout={anchors.measure}
-                              style={st.slot}
-                            >
-                              {card && <Card card={card} onClick={() => {}} disabled isPaused={!playing} />}
-                            </View>
-                          );
-                        })}
-                      </View>
-                    ))}
-                  </View>
-
-                  <FxStage fx={fx} anchors={anchors} size={stageSize} />
-                </View>
+                />
               )}
               </ScrollView>
 

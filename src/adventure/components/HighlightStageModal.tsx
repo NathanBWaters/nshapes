@@ -10,20 +10,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Card from '@/components/Card';
 import Icon from '@/components/Icon';
-import { EnemyAvatar } from '@/components/enemies';
-import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import {
-  Anchor,
   AnchorsProvider,
-  FxStage,
-  GearBelt,
-  MultiplierIgnition,
   fxClock,
   scriptFor,
   useAnchors,
@@ -33,6 +26,7 @@ import type { MoveSnapshot } from '../engine/replay';
 import { restingPassiveState } from '../engine/passives';
 import type { RunState } from '../types';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import BattleReplayStage from './BattleReplayStage';
 import { INK } from './ui';
 
 export type HighlightSpeed = 0.5 | 1;
@@ -53,7 +47,6 @@ const HighlightStageModal: React.FC<Props> = ({
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const anchors = useAnchors();
-  const [stage, setStage] = useState({ w: 340, h: 360 });
   const [speed, setSpeed] = useState<HighlightSpeed>(0.5);
   const [playNonce, setPlayNonce] = useState(0);
   const savedSlowRef = useRef<number | null>(null);
@@ -185,16 +178,6 @@ const HighlightStageModal: React.FC<Props> = ({
 
   if (!rendered || !activeSnapshot) return null;
 
-  const boardCards = activeSnapshot.boardBefore.slice(0, 12);
-  const hpBeforeRatio =
-    activeSnapshot.foeMaxHp > 0
-      ? Math.max(0, Math.min(1, activeSnapshot.foeHpBefore / activeSnapshot.foeMaxHp))
-      : 1;
-  const hpAfterRatio =
-    activeSnapshot.foeMaxHp > 0
-      ? Math.max(0, Math.min(1, activeSnapshot.foeHpAfter / activeSnapshot.foeMaxHp))
-      : 0;
-
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID={testID}>
       <View
@@ -234,83 +217,27 @@ const HighlightStageModal: React.FC<Props> = ({
 
             <Animated.View style={[st.bodyWrap, contentStyle]}>
             <ScrollView style={st.bodyScroll} bounces={false}>
-            {/* Interactive Playback Stage */}
-            <View
-              style={st.stage}
-              testID="highlight-fx-stage"
-              onLayout={e =>
-                setStage({
-                  w: e.nativeEvent.layout.width,
-                  h: e.nativeEvent.layout.height,
-                })
-              }
-            >
-              <View ref={anchors.rootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
-
-              {/* Compact Combat HUD */}
-              <View style={st.hud}>
-                <View style={st.hudRow}>
-                  <Anchor name="fighter">
-                    <FighterAvatar character={activeSnapshot.fighter} size={38} framed animate={false} />
-                  </Anchor>
-                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Text style={st.foeLabel} numberOfLines={1}>
-                      {activeSnapshot.foeName} · {activeSnapshot.foeHpBefore} → {activeSnapshot.foeHpAfter} HP
-                    </Text>
-                    <View style={st.hpTrack}>
-                      <View style={[st.hpGhost, { transform: [{ scaleX: hpBeforeRatio }] }]} />
-                      <View style={[st.hpFill, { transform: [{ scaleX: hpAfterRatio }] }]} />
-                    </View>
-                  </View>
-                  <Anchor name="foe">
-                    <View style={st.foeBox}>
-                      <EnemyAvatar
-                        enemy={{ name: activeSnapshot.foeName, icon: activeSnapshot.foeIcon, tier: 1 }}
-                        size={38}
-                        lightweight
-                      />
-                    </View>
-                  </Anchor>
-                </View>
-
-                {activeSnapshot.weapons.length > 0 && (
-                  <GearBelt weapons={activeSnapshot.weapons} evolutions={[]} width={stage.w} onInspect={() => {}} />
-                )}
-
-                {activeIgnition && (
-                  <MultiplierIgnition
-                    ignition={activeIgnition}
-                    run={previewRun}
-                    enabled={!reducedMotion}
-                  />
-                )}
-              </View>
-
-              {/* Mini Board */}
-              <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
-                {[0, 1, 2, 3].map(row => (
-                  <View key={row} style={st.boardRow}>
-                    {[0, 1, 2].map(col => {
-                      const idx = row * 3 + col;
-                      const card = boardCards[idx];
-                      return (
-                        <View
-                          key={idx}
-                          ref={anchors.ref(`slot:${idx}`)}
-                          collapsable={false}
-                          onLayout={anchors.measure}
-                          style={st.slot}
-                        >
-                          {card && <Card card={card} onClick={() => {}} disabled isPaused />}
-                        </View>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
-
-              <FxStage fx={fx} anchors={anchors} size={stage} />
-            </View>
+              {/* Shared Unified Real-React Battle Replay Stage */}
+              <BattleReplayStage
+                anchors={anchors}
+                fx={fx}
+                fighter={activeSnapshot.fighter}
+                foeName={activeSnapshot.foeName}
+                foeIcon={activeSnapshot.foeIcon}
+                foeTier={activeSnapshot.foeTier ?? 1}
+                biomeId={activeSnapshot.biomeId}
+                foeHpBefore={activeSnapshot.foeHpBefore}
+                foeHpAfter={activeSnapshot.foeHpAfter}
+                foeMaxHp={activeSnapshot.foeMaxHp}
+                weapons={activeSnapshot.weapons}
+                weaponEvolutions={activeSnapshot.weaponEvolutions}
+                boardCards={activeSnapshot.boardBefore}
+                ignition={activeIgnition}
+                previewRun={previewRun}
+                cardsPaused
+                reducedMotion={reducedMotion}
+                testID="highlight-fx-stage"
+              />
             </ScrollView>
 
             {/* Controls: 0.5× / 1× toggle + Replay */}

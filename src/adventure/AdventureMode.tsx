@@ -114,6 +114,7 @@ type Screen =
       funTags: FunTag[];
       socialResult?: SubmitRunResponse | null;
       recording?: FightTape['recording'] | null;
+      startSave?: AdventureSave | null;
     }
   | { kind: 'camp'; tab?: CampTab; returnLevelId?: string; highlightBountyId?: string }
   | { kind: 'guide' };
@@ -448,7 +449,7 @@ const AdventureMode: React.FC<Props> = ({
     bestDpm: number | null,
     fightId: string,
     at: number,
-    opts?: { triggerEnding?: boolean; recording?: FightTape['recording'] | null }
+    opts?: { triggerEnding?: boolean; recording?: FightTape['recording'] | null; startSave?: AdventureSave | null }
   ) => {
     const triggerEnding = Boolean(opts?.triggerEnding);
     setScreen({
@@ -464,6 +465,7 @@ const AdventureMode: React.FC<Props> = ({
       funTags: [],
       socialResult: null,
       recording: opts?.recording ?? null,
+      startSave: opts?.startSave ?? null,
     }, () => {
       const epoch = navEpochRef.current;
       if (result.unlocks.length > 0) {
@@ -509,6 +511,7 @@ const AdventureMode: React.FC<Props> = ({
     showResults(level, run, stars, result, bestDpm, fightId, at, {
       triggerEnding,
       recording: tape.recording,
+      startSave: tape.save,
     });
 
     // Submit finished non-practice fight to SocialHub in background for Leaderboards, Replays & Rival Head-to-Head
@@ -820,6 +823,8 @@ const AdventureMode: React.FC<Props> = ({
         run={screen.run}
         stars={screen.stars}
         result={screen.result}
+        recording={screen.recording}
+        startSave={screen.startSave}
         bestDpm={screen.bestDpm}
         unlocksRevealed={unlocksRevealed}
         nextLevel={next}

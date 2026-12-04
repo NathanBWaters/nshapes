@@ -176,13 +176,118 @@ export interface MoveSnapshot {
   events: RunEvent[];
   ignition: SetIgnition | null;
   weapons: Weapon[];
+  /** Live weapon evolutions state right after this move (for authentic GearBelt glow/timers). */
+  weaponEvolutions?: RunState['weaponEvolutions'];
   fighter: CharacterName;
   foeName: string;
   foeIcon: IconName;
+  foeTier?: 1 | 2 | 3 | 4;
+  biomeId?: LevelDef['biome'];
   foeHpBefore: number;
   foeHpAfter: number;
   foeMaxHp: number;
+  heartsBefore?: number | null;
+  maxHearts?: number | null;
 }
+
+const snapshotOfStep = (
+  moveIndex: number,
+  before: RunState,
+  after: RunState,
+  prevEventSeq: number,
+  biomeId: LevelDef['biome'],
+): MoveSnapshot => ({
+  moveIndex,
+  entry: after.log[moveIndex],
+  boardBefore: [...before.board],
+  boardAfter: [...after.board],
+  events: after.events.filter(ev => ev.id > prevEventSeq),
+  ignition: after.lastSetIgnition,
+  weapons: [...after.weapons],
+  weaponEvolutions: [...after.weaponEvolutions],
+  fighter: after.fighter,
+  foeName: after.foeName,
+  foeIcon: after.foeIcon,
+  foeTier: after.foe.tier,
+  biomeId,
+  foeHpBefore: before.foeHp,
+  foeHpAfter: after.foeHp,
+  foeMaxHp: after.foeMaxHp,
+  heartsBefore: before.hearts,
+  maxHearts: after.maxHearts,
+});
+
+/**
+ * Single-pass batch replay: replays `rec` once and captures exact `MoveSnapshot`s
+ * for every requested 0-based `run.log` index, plus returns the final `RunState`.
+ */
+export const replayMoveSnapshots = (
+  level: LevelDef,
+  save: AdventureSave,
+  rec: FightRecording,
+  targetIndices: readonly number[],
+): { snapshots: Map<number, MoveSnapshot>; finalState: RunState } => {
+  const snapshots = new Map<number, MoveSnapshot>();
+  const wanted = new Set(targetIndices.filter(i => i >= 0));
+  const relief = resolveRunReliefOptions(level, save);
+  let s = createRun(level, save, { seed: rec.seed, relief });
+
+  const captureNewlyLogged = (before: RunState, after: RunState, prevLogLen: number, prevEventSeq: number) => {
+    for (let idx = prevLogLen; idx < after.log.length; idx++) {
+      if (wanted.has(idx) && !snapshots.has(idx)) {
+        snapshots.set(idx, snapshotOfStep(idx, before, after, prevEventSeq, level.biome));
+      }
+    }
+  };
+
+  if (wanted.has(0) && s.log.length > 0) {
+    snapshots.set(0, {
+      moveIndex: 0,
+      entry: s.log[0],
+      boardBefore: [...s.board],
+      boardAfter: [...s.board],
+      events: [...s.events],
+      ignition: s.lastSetIgnition,
+      weapons: [...s.weapons],
+      weaponEvolutions: [...s.weaponEvolutions],
+      fighter: s.fighter,
+      foeName: s.foeName,
+      foeIcon: s.foeIcon,
+      foeTier: s.foe.tier,
+      biomeId: level.biome,
+      foeHpBefore: s.foeHp,
+      foeHpAfter: s.foeHp,
+      foeMaxHp: s.foeMaxHp,
+      heartsBefore: s.hearts,
+      maxHearts: s.maxHearts,
+    });
+  }
+
+  for (const recEntry of rec.actions) {
+    if ('type' in recEntry) {
+      for (let i = 0; i < recEntry.n; i++) {
+        const before = s;
+        const prevLogLen = before.log.length;
+        const prevEventSeq = before.eventSeq;
+        s = runReducer(s, { type: 'TICK', ms: recEntry.ms });
+        if (s.log.length > prevLogLen) {
+          captureNewlyLogged(before, s, prevLogLen, prevEventSeq);
+        }
+      }
+      continue;
+    }
+
+    const before = s;
+    const prevLogLen = before.log.length;
+    const prevEventSeq = before.eventSeq;
+    s = runReducer(s, inflate(recEntry.a, s) as RunAction);
+    if (s.log.length > prevLogLen) {
+      captureNewlyLogged(before, s, prevLogLen, prevEventSeq);
+    }
+  }
+
+  return { snapshots, finalState: s };
+};
 
 /**
  * Replay a deterministic `FightRecording` up to `moveIndex` (0-based
@@ -196,77 +301,8 @@ export const replayMoveSnapshot = (
   moveIndex: number
 ): MoveSnapshot | null => {
   if (moveIndex < 0) return null;
-  const relief = resolveRunReliefOptions(level, save);
-  let s = createRun(level, save, { seed: rec.seed, relief });
-
-  if (moveIndex === 0 && s.log.length > 0) {
-    return {
-      moveIndex: 0,
-      entry: s.log[0],
-      boardBefore: [...s.board],
-      boardAfter: [...s.board],
-      events: [...s.events],
-      ignition: s.lastSetIgnition,
-      weapons: [...s.weapons],
-      fighter: s.fighter,
-      foeName: s.foeName,
-      foeIcon: s.foeIcon,
-      foeHpBefore: s.foeHp,
-      foeHpAfter: s.foeHp,
-      foeMaxHp: s.foeMaxHp,
-    };
-  }
-
-  for (const recEntry of rec.actions) {
-    if ('type' in recEntry) {
-      for (let i = 0; i < recEntry.n; i++) {
-        const before = s;
-        const prevEventSeq = before.eventSeq;
-        s = runReducer(s, { type: 'TICK', ms: recEntry.ms });
-        if (s.log.length > moveIndex) {
-          return {
-            moveIndex,
-            entry: s.log[moveIndex],
-            boardBefore: [...before.board],
-            boardAfter: [...s.board],
-            events: s.events.filter(ev => ev.id > prevEventSeq),
-            ignition: s.lastSetIgnition,
-            weapons: [...s.weapons],
-            fighter: s.fighter,
-            foeName: s.foeName,
-            foeIcon: s.foeIcon,
-            foeHpBefore: before.foeHp,
-            foeHpAfter: s.foeHp,
-            foeMaxHp: s.foeMaxHp,
-          };
-        }
-      }
-      continue;
-    }
-
-    const before = s;
-    const prevEventSeq = before.eventSeq;
-    s = runReducer(s, inflate(recEntry.a, s) as RunAction);
-    if (s.log.length > moveIndex) {
-      return {
-        moveIndex,
-        entry: s.log[moveIndex],
-        boardBefore: [...before.board],
-        boardAfter: [...s.board],
-        events: s.events.filter(ev => ev.id > prevEventSeq),
-        ignition: s.lastSetIgnition,
-        weapons: [...s.weapons],
-        fighter: s.fighter,
-        foeName: s.foeName,
-        foeIcon: s.foeIcon,
-        foeHpBefore: before.foeHp,
-        foeHpAfter: s.foeHp,
-        foeMaxHp: s.foeMaxHp,
-      };
-    }
-  }
-
-  return null;
+  const { snapshots } = replayMoveSnapshots(level, save, rec, [moveIndex]);
+  return snapshots.get(moveIndex) ?? null;
 };
 
 const FALLBACK_SHAPES: readonly Card['shape'][] = ['oval', 'diamond', 'squiggle'];

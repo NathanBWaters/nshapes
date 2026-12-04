@@ -142,6 +142,8 @@ export interface BattleResultsHeroBandProps {
   title: string;
   titleTestID?: string;
   titleCompact?: boolean;
+  /** Tighter vertical spacing & avatar sizes for 9:16 Highlight Reel cards */
+  reelCompact?: boolean;
   subtitle?: string | null;
   subtitleTestID?: string;
   onPress?: () => void;
@@ -160,6 +162,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
   title,
   titleTestID,
   titleCompact = false,
+  reelCompact = false,
   subtitle,
   subtitleTestID,
   onPress,
@@ -184,13 +187,13 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
       {crestSlot}
 
       {matchup ? (
-        <View style={st.matchupRow}>
+        <View style={[st.matchupRow, reelCompact && st.matchupRowCompact]}>
           <View style={st.playerCol}>
             <View style={[st.championRing, won && sunburstStars > 0 && st.championRingGold]}>
               <FighterAvatar
                 testID={matchup.fighterTestID ?? 'results-fighter-avatar'}
                 character={matchup.fighter}
-                size={78}
+                size={reelCompact ? 50 : 78}
                 health={matchup.health}
                 maxHealth={matchup.maxHealth}
                 mood={won ? 'victory' : 'defeat'}
@@ -220,7 +223,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
               <EnemyAvatar
                 testID={matchup.foeTestID ?? 'results-enemy-avatar'}
                 enemy={matchup.foe}
-                size={60}
+                size={reelCompact ? 42 : 60}
                 hp={matchup.foeHp}
                 maxHp={matchup.foeMaxHp}
                 mood={matchup.foeMood ?? (won && matchup.foeKnockedOut ? 'cornered' : won ? 'idle' : 'victory')}
@@ -242,7 +245,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
         testID={titleTestID}
         style={[
           st.title,
-          titleCompact && st.titleCompact,
+          (titleCompact || reelCompact) && st.titleCompact,
           !won && st.titleDefeat,
         ]}
         numberOfLines={1}
@@ -263,12 +266,12 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
 
   if (onPress) {
     return (
-      <Pressable style={st.heroBand} onPress={onPress}>
+      <Pressable style={[st.heroBand, reelCompact && st.heroBandCompact]} onPress={onPress}>
         {inner}
       </Pressable>
     );
   }
-  return <View style={st.heroBand}>{inner}</View>;
+  return <View style={[st.heroBand, reelCompact && st.heroBandCompact]}>{inner}</View>;
 };
 
 export interface ResultsScoreTile {
@@ -320,6 +323,7 @@ export const BattleResultsSocialBar: React.FC<{
   onShare?: () => void;
   shareLabel?: string;
   onSaveVideo?: () => void;
+  videoLabel?: string;
   savingVideo?: boolean;
   videoProgress?: number;
   onOpenLeaderboard?: () => void;
@@ -335,6 +339,7 @@ export const BattleResultsSocialBar: React.FC<{
   onShare,
   shareLabel = 'Share',
   onSaveVideo,
+  videoLabel = 'Save Clip',
   savingVideo = false,
   videoProgress = 0,
   onOpenLeaderboard,
@@ -367,7 +372,7 @@ export const BattleResultsSocialBar: React.FC<{
         >
           <Icon name="delapouite/sparkles" size={13} color="#FFFDF5" />
           <Text style={st.heroActionTextLight}>
-            {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%` : 'Save Clip'}
+            {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%` : videoLabel}
           </Text>
         </TouchableOpacity>
       )}
@@ -585,6 +590,12 @@ const st = StyleSheet.create({
     gap: 5,
     overflow: 'visible',
   },
+  heroBandCompact: {
+    paddingTop: 6,
+    paddingBottom: 7,
+    paddingHorizontal: 10,
+    gap: 3,
+  },
   heroBgClip: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: '#1C1917',
@@ -640,6 +651,10 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 14,
     marginTop: 4,
+  },
+  matchupRowCompact: {
+    gap: 10,
+    marginTop: 1,
   },
   playerCol: { alignItems: 'center', gap: 5 },
   playerSealWrap: { marginTop: -2 },

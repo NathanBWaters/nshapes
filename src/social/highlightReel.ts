@@ -1,0 +1,443 @@
+/**
+ * Highlight Reel Curation Engine (`highlightReel.ts`).
+ *
+ * Selects the **Top 5 coolest / highest-impact matches** (in chronological order
+ * so you watch the build ramp up and enemy HP melt) PLUS the **Final Clincher**
+ * match (knockout blow / closing Set), paired with the run's real `DamageStory`
+ * (for the animated cumulative damage graph & weapon breakdown) and real fight
+ * metadata — driving the 100% shared-React `HighlightReelModal` player & recorder.
+ */
+import type { CharacterName, Weapon } from '@/types';
+import type { IconName } from '@/components/Icon';
+import { getLevel } from '@/adventure/data/levels';
+import type { WeaponBuilds } from '@/adventure/data/weaponStats';
+import {
+  buildDamageStory,
+  type DamageStory,
+} from '@/adventure/engine/damageStory';
+import {
+  replayMoveSnapshots,
+  synthesizeHighlightSnapshot,
+  type FightRecording,
+  type MoveSnapshot,
+} from '@/adventure/engine/replay';
+import { fightReplayOf } from '@/adventure/history';
+import type { AdventureSave, FightLogEntry, LevelDef, RunState } from '@/adventure/types';
+import { formatBattleTitle } from '@/adventure/battleLabels';
+import { hydrateReplaySaveSnapshot } from './pace';
+import type {
+  SocialBuildSnapshot,
+  SocialReplayResponse,
+  SocialRunStats,
+} from './protocol';
+
+export type HighlightRole = 'top_cool' | 'peak_hit' | 'clincher';
+
+export interface SelectedHighlight {
+  /** 0-based index into `run.log` */
+  moveIndex: number;
+  role: HighlightRole;
+  /** Short comic-ink badge (e.g. "PEAK HIT", "EVOLUTION", "CLUTCH PARRY", "KNOCKOUT BLOW") */
+  badge: string;
+  /** Coolness score used for deterministic ranking */
+  coolness: number;
+  damage: number;
+  /** Playback speed multiplier (`0.65` slower for dramatic clincher, `0.9` crisp for chain hits) */
+  speed: number;
+  /** Beat hold duration in ms for this clip */
+  holdMs: number;
+}
+
+export interface HighlightReelClip extends SelectedHighlight {
+  clipNumber: number;
+  totalClips: number;
+  snapshot: MoveSnapshot;
+}
+
+export interface HighlightReelPlan {
+  displayName: string;
+  mode: 'adventure' | 'summit';
+  replayId?: string | null;
+  bannerText: string;
+  title: string;
+  subtitle: string;
+  fighter: CharacterName;
+  foeName: string;
+  foeIcon: IconName;
+  foeTier: 1 | 2 | 3 | 4;
+  biomeId?: LevelDef['biome'];
+  won: boolean;
+  stars: number;
+  stats: SocialRunStats;
+  build: SocialBuildSnapshot;
+  weaponBuilds?: WeaponBuilds;
+  equippedEvolutions?: Record<string, string>;
+  unlockedEvolutionIds?: readonly string[];
+  allEvolutionsUnlocked?: boolean;
+  clips: HighlightReelClip[];
+  damageStory: DamageStory | null;
+}
+
+const HIGHLIGHT_CASCADE_TYPES = new Set([
+  'blast',
+  'laser',
+  'ricochet',
+  'board_wipe',
+  'links_snapped',
+  'pinata_break',
+  'hot_streak_hit',
+  'grudge_release',
+]);
+
+/**
+ * Score how visually & mechanically exciting a single logged Set match is:
+ * high damage leads, boosted by Evolution awakenings, Counter-Parries, Shading
+ * Surges, Rainbow Sets, deep triggered weapon cascades, and combos.
+ */
+export function scoreMatchCoolness(entry: FightLogEntry): {
+  score: number;
+  hasEvo: boolean;
+  hasParry: boolean;
+  hasSurge: boolean;
+  hasRainbow: boolean;
+  cascadeCount: number;
+} {
+  const dmg = Math.max(0, entry.damage);
+  const triggeredDmg = Math.max(0, dmg - Math.max(0, entry.setDamage));
+  const hasEvo = entry.lines.some(l => l.type === 'evolution_start');
+  const hasParry = entry.lines.some(l => l.type === 'parry');
+  const hasSurge = (entry.set?.surgeMultiplier ?? 1) > 1;
+  const hasRainbow = Boolean(entry.set?.rainbow);
+  const cascadeCount = entry.lines.filter(l => HIGHLIGHT_CASCADE_TYPES.has(l.type) && (l.amount ?? 0) > 0).length;
+  const combo = entry.set?.combo ?? 0;
+
+  let mult = 1;
+  if (hasEvo) mult += 0.45;
+  if (hasParry) mult += 0.35;
+  if (hasSurge) mult += 0.25;
+  if (hasRainbow) mult += 0.18;
+  if (cascadeCount >= 2) mult += Math.min(0.35, cascadeCount * 0.1);
+  if (combo >= 3) mult += Math.min(0.2, (combo - 2) * 0.05);
+
+  const triggeredRatioBoost = dmg > 0 ? Math.min(0.25, (triggeredDmg / dmg) * 0.3) : 0;
+  const score = Math.round(dmg * (mult + triggeredRatioBoost) + (hasEvo ? 25 : 0) + (hasParry ? 18 : 0));
+  return { score, hasEvo, hasParry, hasSurge, hasRainbow, cascadeCount };
+}
+
+/**
+ * Curate up to `maxTopMatches` (default 5) coolest/highest-impact Set matches
+ * in chronological order PLUS the Final Clincher match at the end (up to 6 clips).
+ */
+export function selectHighlightMoments(
+  log: readonly FightLogEntry[],
+  options: { maxTopMatches?: number } = {},
+): SelectedHighlight[] {
+  const maxTopMatches = Math.max(1, options.maxTopMatches ?? 5);
+
+  const candidates = log
+    .map((entry, moveIndex) => ({ entry, moveIndex }))
+    .filter(({ entry }) => entry.kind === 'set' && entry.damage > 0);
+
+  if (candidates.length === 0) return [];
+
+  // Identify the Final Clincher: prefer the last killing blow (`foeHp <= 0`), else the final Set match
+  let clincher = candidates[candidates.length - 1];
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    if (candidates[i].entry.foeHp <= 0) {
+      clincher = candidates[i];
+      break;
+    }
+  }
+
+  // Find the overall highest single-Set damage match (for "PEAK HIT" crown)
+  let peakMoveIndex = candidates[0].moveIndex;
+  let peakDamage = -1;
+  for (const c of candidates) {
+    if (c.entry.damage > peakDamage) {
+      peakDamage = c.entry.damage;
+      peakMoveIndex = c.moveIndex;
+    }
+  }
+
+  // Rank all non-clincher Set matches by coolness + damage, take top N, then sort chronologically
+  const nonClincherRanked = candidates
+    .filter(c => c.moveIndex !== clincher.moveIndex)
+    .map(c => ({
+      ...c,
+      meta: scoreMatchCoolness(c.entry),
+    }))
+    .sort((a, b) => {
+      // Guarantee the absolute peak-damage hit always makes the reel
+      if (a.moveIndex === peakMoveIndex && b.moveIndex !== peakMoveIndex) return -1;
+      if (b.moveIndex === peakMoveIndex && a.moveIndex !== peakMoveIndex) return 1;
+      return b.meta.score - a.meta.score || b.entry.damage - a.entry.damage || a.moveIndex - b.moveIndex;
+    })
+    .slice(0, maxTopMatches)
+    .sort((a, b) => a.moveIndex - b.moveIndex);
+
+  const labelFor = (
+    c: { entry: FightLogEntry; moveIndex: number; meta: ReturnType<typeof scoreMatchCoolness> },
+    isPeak: boolean,
+  ): { role: HighlightRole; badge: string; speed: number; holdMs: number } => {
+    if (isPeak) {
+      return { role: 'peak_hit', badge: 'PEAK HIT', speed: 0.72, holdMs: 1650 };
+    }
+    if (c.meta.hasEvo) {
+      return { role: 'top_cool', badge: 'EVOLUTION', speed: 0.82, holdMs: 1500 };
+    }
+    if (c.meta.hasParry) {
+      return { role: 'top_cool', badge: 'CLUTCH PARRY', speed: 0.82, holdMs: 1450 };
+    }
+    if (c.meta.hasSurge) {
+      return { role: 'top_cool', badge: 'SHADING SURGE', speed: 0.85, holdMs: 1450 };
+    }
+    if (c.meta.cascadeCount >= 2) {
+      return { role: 'top_cool', badge: 'MEGA CASCADE', speed: 0.85, holdMs: 1450 };
+    }
+    if (c.meta.hasRainbow) {
+      return { role: 'top_cool', badge: 'RAINBOW SET', speed: 0.88, holdMs: 1380 };
+    }
+    return { role: 'top_cool', badge: 'BIG HIT', speed: 0.9, holdMs: 1350 };
+  };
+
+  const out: SelectedHighlight[] = nonClincherRanked.map(c => {
+    const isPeak = c.moveIndex === peakMoveIndex;
+    const styled = labelFor(c, isPeak);
+    return {
+      moveIndex: c.moveIndex,
+      role: styled.role,
+      badge: styled.badge,
+      coolness: c.meta.score,
+      damage: c.entry.damage,
+      speed: styled.speed,
+      holdMs: styled.holdMs,
+    };
+  });
+
+  // Append the Final Clincher as the climactic closing gameplay beat
+  const clincherMeta = scoreMatchCoolness(clincher.entry);
+  const clincherIsKo = clincher.entry.foeHp <= 0;
+  out.push({
+    moveIndex: clincher.moveIndex,
+    role: 'clincher',
+    badge: clincherIsKo
+      ? clincher.moveIndex === peakMoveIndex
+        ? 'PEAK KO FINISHER'
+        : 'KNOCKOUT BLOW'
+      : 'FINAL CLINCHER',
+    coolness: clincherMeta.score,
+    damage: clincher.entry.damage,
+    speed: 0.65,
+    holdMs: 1850,
+  });
+
+  return out;
+}
+
+export interface BuildFightHighlightReelInput {
+  displayName: string;
+  mode: 'adventure' | 'summit';
+  level?: LevelDef | null;
+  run?: RunState | null;
+  /** Pre-fight AdventureSave snapshot for bit-for-bit deterministic board replay */
+  startSave?: AdventureSave | null;
+  recording?: FightRecording | null;
+  replayId?: string | null;
+  stars: number;
+  won: boolean;
+  stats: SocialRunStats;
+  build: SocialBuildSnapshot;
+  /** Optional custom banner text (e.g. "ASCENSION 3 CLEARED!") */
+  bannerText?: string;
+  /** Optional custom DamageStory (e.g. full Starfall Summit climb cumulative story) */
+  damageStoryOverride?: DamageStory | null;
+  unlockedEvolutionIds?: readonly string[];
+  allEvolutionsUnlocked?: boolean;
+}
+
+/**
+ * Assemble a complete `HighlightReelPlan` from a live or just-finished fight,
+ * reconstructing exact `MoveSnapshot` boards in one deterministic pass when
+ * `recording` + `level` + `startSave` are available.
+ */
+export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput): HighlightReelPlan {
+  const {
+    displayName,
+    mode,
+    level,
+    run,
+    startSave,
+    recording,
+    replayId,
+    stars,
+    won,
+    stats,
+    build,
+    damageStoryOverride,
+    unlockedEvolutionIds,
+    allEvolutionsUnlocked,
+  } = input;
+
+  const log = run?.log ?? [];
+  const selected = selectHighlightMoments(log, { maxTopMatches: 5 });
+
+  let exactSnapshots = new Map<number, MoveSnapshot>();
+  let finalReplayedRun: RunState | null = run ?? null;
+
+  if (recording && level && startSave && selected.length > 0) {
+    try {
+      const batch = replayMoveSnapshots(
+        level,
+        startSave,
+        recording,
+        selected.map(s => s.moveIndex),
+      );
+      exactSnapshots = batch.snapshots;
+      if (!finalReplayedRun) finalReplayedRun = batch.finalState;
+    } catch {
+      exactSnapshots = new Map();
+    }
+  }
+
+  const replayData = finalReplayedRun ? fightReplayOf(finalReplayedRun) : null;
+  const weapons: Weapon[] = finalReplayedRun?.weapons ?? [];
+  const foeIcon: IconName = finalReplayedRun?.foeIcon ?? 'lorc/daemon-skull';
+  const foeTier: 1 | 2 | 3 | 4 = finalReplayedRun?.foe.tier ?? (level?.isBoss ? 4 : 1);
+  const biomeId = level?.biome;
+
+  const clips: HighlightReelClip[] = [];
+  for (const item of selected) {
+    let snap = exactSnapshots.get(item.moveIndex) ?? null;
+    if (!snap && replayData) {
+      snap = synthesizeHighlightSnapshot(replayData, item.moveIndex, weapons, foeIcon);
+      if (snap) {
+        snap = { ...snap, foeTier, biomeId };
+      }
+    }
+    if (snap) {
+      clips.push({
+        ...item,
+        clipNumber: clips.length + 1,
+        totalClips: 0, // backfilled below
+        snapshot: snap,
+      });
+    }
+  }
+  const totalClips = clips.length;
+  for (let i = 0; i < totalClips; i++) {
+    clips[i].totalClips = totalClips;
+  }
+
+  const damageStory =
+    damageStoryOverride ??
+    (finalReplayedRun && finalReplayedRun.log.length > 0 ? buildDamageStory(finalReplayedRun) : null);
+
+  const defaultBanner =
+    mode === 'summit'
+      ? build.dailyDate
+        ? `DAILY SUMMIT · ${build.dailyDate}`
+        : `STARFALL SUMMIT${stats.ascension ? ` · A${stats.ascension}` : ''}`
+      : `${formatBattleTitle(build.levelId ?? level?.id ?? '1-1').toUpperCase()}${level?.isBoss ? ' · BOSS' : ''}`;
+
+  const foeName = finalReplayedRun?.foeName ?? build.foeName ?? 'Foe';
+  const fighter = (finalReplayedRun?.fighter ?? build.fighter ?? 'Orange Tabby') as CharacterName;
+
+  return {
+    displayName,
+    mode,
+    replayId,
+    bannerText: input.bannerText ?? defaultBanner,
+    title: won
+      ? mode === 'summit'
+        ? 'Summit Conquered!'
+        : stars >= 3
+          ? '3-Star Victory!'
+          : 'Victory!'
+      : 'Highlight Reel',
+    subtitle: `${displayName} · ${fighter} vs ${foeName}`,
+    fighter,
+    foeName,
+    foeIcon,
+    foeTier,
+    biomeId,
+    won,
+    stars,
+    stats,
+    build,
+    weaponBuilds: finalReplayedRun?.weaponBuilds,
+    equippedEvolutions: finalReplayedRun?.equippedEvolutions,
+    unlockedEvolutionIds,
+    allEvolutionsUnlocked: allEvolutionsUnlocked ?? mode === 'summit',
+    clips,
+    damageStory,
+  };
+}
+
+/**
+ * Reconstruct a full `HighlightReelPlan` directly from a Leaderboard or Shared
+ * `SocialReplayResponse` so Spectator Highlight Reels reuse the exact same
+ * real React gameplay stage + animated graphs + build summary!
+ */
+export function buildHighlightReelFromSocialReplay(replay: SocialReplayResponse): HighlightReelPlan {
+  let rec: FightRecording | null = null;
+  if (replay.replayBundle?.recordingJson) {
+    try {
+      const parsed = JSON.parse(replay.replayBundle.recordingJson) as FightRecording;
+      if (parsed && Array.isArray(parsed.actions)) rec = parsed;
+    } catch {
+      rec = null;
+    }
+  }
+
+  let level: LevelDef | null = null;
+  if (replay.replayBundle?.levelSnapshotJson) {
+    try {
+      level = JSON.parse(replay.replayBundle.levelSnapshotJson) as LevelDef;
+    } catch {
+      level = null;
+    }
+  }
+  if (!level && replay.mode === 'adventure') {
+    const levelId = replay.build.levelId ?? replay.scope.replace(/^adventure:/, '');
+    try {
+      level = getLevel(levelId);
+    } catch {
+      level = null;
+    }
+  }
+
+  let saveObj: Record<string, unknown> | null = null;
+  if (replay.replayBundle?.saveSnapshotJson) {
+    try {
+      saveObj = JSON.parse(replay.replayBundle.saveSnapshotJson) as Record<string, unknown>;
+    } catch {
+      saveObj = null;
+    }
+  }
+  const startSave = hydrateReplaySaveSnapshot(saveObj);
+
+  let finalRun: RunState | null = null;
+  if (rec && level) {
+    try {
+      const batch = replayMoveSnapshots(level, startSave, rec, []);
+      finalRun = batch.finalState;
+    } catch {
+      finalRun = null;
+    }
+  }
+
+  return buildHighlightReelFromFight({
+    displayName: replay.displayName,
+    mode: replay.mode,
+    level,
+    run: finalRun,
+    startSave,
+    recording: rec,
+    replayId: replay.replayId,
+    stars: replay.stats.stars,
+    won: replay.stats.victory,
+    stats: replay.stats,
+    build: replay.build,
+    allEvolutionsUnlocked: replay.mode === 'summit',
+  });
+}

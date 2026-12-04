@@ -14,7 +14,8 @@ import { COLORS } from '@/utils/colors';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { band, sfx } from '@/audio';
-import type { LevelDef, RunState } from '../types';
+import type { AdventureSave, LevelDef, RunState } from '../types';
+import type { FightRecording } from '../engine/replay';
 import { isLevelUnlocked, type ResultApplication } from '../progress';
 import { damagePerMinute } from '../history';
 import { getArmoryWeapon } from '../data/armory';
@@ -45,7 +46,9 @@ import { SocialProfileStorage } from '@/social/profile';
 import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
 import { formatClearTime, type SubmitRunResponse } from '@/social/protocol';
 import { shareRunResult } from '@/social/share';
-import { captureHighlightVideo, isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
+import { buildHighlightReelFromFight, type HighlightReelPlan } from '@/social/highlightReel';
+import HighlightReelModal from '@/social/components/HighlightReelModal';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks, describeUnlock } from './rewards';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
@@ -61,6 +64,9 @@ interface Props {
   run: RunState;
   stars: number;
   result: ResultApplication;
+  /** Deterministic action tape + pre-fight save for exact Highlight Reel & FightReplay reconstruction */
+  recording?: FightRecording | null;
+  startSave?: AdventureSave | null;
   /** The best damage per minute on this level before this battle (null: it had not been fought) */
   bestDpm?: number | null;
   /** False until the unlock reveal has played, so rewards stay secret */
@@ -91,6 +97,8 @@ const LevelResults: React.FC<Props> = ({
   run,
   stars,
   result,
+  recording = null,
+  startSave = null,
   bestDpm = null,
   unlocksRevealed,
   nextLevel,
@@ -115,8 +123,8 @@ const LevelResults: React.FC<Props> = ({
   const [replayOpen, setReplayOpen] = useState(false);
   const [skipAnim, setSkipAnim] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const [savingVideo, setSavingVideo] = useState(false);
-  const [videoProgress, setVideoProgress] = useState(0);
+  const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
+  const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
   const biome = getBiome(level.biome);
   /** A practice fight has no result: the player simply left */
@@ -224,29 +232,31 @@ const LevelResults: React.FC<Props> = ({
     setShareNote(out.message);
   }, [level, run, result.save, stars, selfProfile?.displayName, socialResult?.replayId, socialServerBaseUrl]);
 
-  const handleSaveVideo = useCallback(async () => {
-    if (savingVideo) return;
+  const handleSaveVideo = useCallback(() => {
     sfx('click');
-    setSavingVideo(true);
-    setVideoProgress(0);
     const submitReq = buildAdventureSubmitRequest({
       level,
       run,
-      save: result.save,
+      save: startSave ?? result.save,
       stars,
     });
-    const out = await captureHighlightVideo({
+    const plan = buildHighlightReelFromFight({
       displayName: selfProfile?.displayName ?? 'Player',
       mode: 'adventure',
+      level,
+      run,
+      startSave: startSave ?? result.save,
+      recording,
       replayId: socialResult?.replayId ?? null,
+      stars,
+      won: run.status === 'won' && stars > 0,
       stats: submitReq.stats,
       build: submitReq.build,
-      paceTrace: selfTrace,
-      onProgress: p => setVideoProgress(p),
+      unlockedEvolutionIds: result.save.unlockedWeaponEvolutions,
     });
-    setSavingVideo(false);
-    setShareNote(out.message);
-  }, [savingVideo, level, run, result.save, stars, selfProfile?.displayName, socialResult?.replayId, selfTrace]);
+    setHighlightReelAutoRecord(canCaptureVideo);
+    setHighlightReelPlan(plan);
+  }, [level, run, startSave, result.save, recording, stars, selfProfile?.displayName, socialResult?.replayId, canCaptureVideo]);
 
   const [cheer, setCheer] = useState(reduced || stars === 0);
   const firstRevealed = React.useRef(unlocksRevealed);
@@ -448,9 +458,26 @@ const LevelResults: React.FC<Props> = ({
       footer={footerNode}
       footerTestID="results-actions"
       afterCard={
-        replayOpen ? (
-          <FightReplay run={run} save={result.save} visible onClose={() => setReplayOpen(false)} />
-        ) : undefined
+        <>
+          {replayOpen && (
+            <FightReplay
+              run={run}
+              recording={recording ?? undefined}
+              save={startSave ?? result.save}
+              visible
+              onClose={() => setReplayOpen(false)}
+            />
+          )}
+          {highlightReelPlan && (
+            <HighlightReelModal
+              visible
+              plan={highlightReelPlan}
+              autoRecord={highlightReelAutoRecord}
+              onVideoExported={res => setShareNote(res.message)}
+              onClose={() => setHighlightReelPlan(null)}
+            />
+          )}
+        </>
       }
     >
       {/* Ceremonial Dark-Onyx Victory Stage Header (tap anywhere to skip animation) */}
@@ -521,9 +548,8 @@ const LevelResults: React.FC<Props> = ({
           {!practice && (
             <BattleResultsSocialBar
               onShare={handleShareRun}
-              onSaveVideo={canCaptureVideo ? handleSaveVideo : undefined}
-              savingVideo={savingVideo}
-              videoProgress={videoProgress}
+              onSaveVideo={handleSaveVideo}
+              videoLabel={canCaptureVideo ? 'Save Clip' : 'Highlight Reel'}
               onOpenLeaderboard={onOpenLeaderboard}
               leaderboardLabel={socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
               shareNote={shareNote}
