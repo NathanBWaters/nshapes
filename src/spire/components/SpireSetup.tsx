@@ -8,24 +8,13 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import type { CharacterName } from '@/types';
-import { FIGHTERS } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import {
   buildSummitShareUrl,
@@ -46,12 +35,12 @@ import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
 import type { SpireMeta, SpireRun } from '../types';
 import {
-  SPIRE_MOTION_INSTANT,
   SpireCrossfadeSwap,
   SpireLightweightBreath,
   SpireStatPop,
   SpireTactilePressable,
 } from './SpireMotion';
+import { SpireFighterPicker } from './SpireFighterPicker';
 import SpireCoopLobby, { type SpireCoopLobbyProps } from './SpireCoopLobby';
 import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
 import {
@@ -130,8 +119,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   );
   const [copiedLink, setCopiedLink] = useState(false);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
-  const [selectReactionSeq, setSelectReactionSeq] = useState(0);
-  const selectSeqRef = useRef(0);
 
   const hasSharedLaunch = Boolean(
     initialSeed || initialFighter || initialAscension !== undefined || initialDailyDate
@@ -271,7 +258,13 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             small
             accessibilityRole="button"
             accessibilityState={{ selected: climbMode === 'coop' }}
-            onPress={() => { sfx('click'); setClimbMode('coop'); }}
+            onPress={() => {
+              sfx('click');
+              setClimbMode('coop');
+              if (!coopLobbyProps?.roomCode) {
+                coopLobbyProps?.onSelectFighter(fighter);
+              }
+            }}
             style={[st.partyBtn, climbMode === 'coop' && st.partyBtnCoopActive]}
           >
             <Icon name="lorc/two-shadows" size={15} color={climbMode === 'coop' ? COLORS.canvasWhite : COLORS.actionYellow} />
@@ -412,69 +405,24 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         <SpireCrossfadeSwap swapKey={tab}>
           {tab === 'standard' ? (
             <View style={{ gap: 12 }}>
-              {/* Fighter Selection */}
-              <Text style={st.section}>CHOOSE YOUR CLIMBER</Text>
-              <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
-              <View style={st.fighterGrid}>
-                {FIGHTERS.map(f => {
-                  const sel = f.name === fighter;
-                  const wins = meta.fighterWins[f.name] ?? 0;
-                  return (
-                    <SpireFighterTile
-                      key={f.name}
-                      name={f.name}
-                      selected={sel}
-                      wins={wins}
-                      reactionSeq={sel ? selectReactionSeq : 0}
-                      onSelect={() => {
-                        sfx('click');
-                        setFighter(f.name);
-                        setSelectReactionSeq(++selectSeqRef.current);
-                      }}
-                    />
-                  );
-                })}
-              </View>
-              </SpotlightTarget>
-
-              {/* Selected Fighter Kit — whole card shifts softly as one cohesive piece (zero hollow white box!) */}
-              <SpireCrossfadeSwap swapKey={fighter} fast minOpacity={0.22} style={st.kitCard} testID="spire-starter-kit">
-                <View style={{ gap: 8 }}>
-                  <View style={st.kitTop}>
-                    <Text style={st.kitTitle}>{fighter}</Text>
-                    <View style={st.kitStats}>
-                      <Heart size={13} />
-                      <Text style={st.kitStatText}>{kit.maxHearts}</Text>
-                      <Icon name="lorc/crown-coin" size={13} color={TONE.coinBright} />
-                      <Text style={st.kitStatText}>{kit.startingCoins}¢</Text>
-                    </View>
-                  </View>
-                  <Text style={st.kitBlurb}>{kit.tagline}</Text>
-
-                  <FighterPassivesList fighter={fighter} compact />
-
-                  <Text style={st.subSection}>STARTER WEAPONS (LEVEL 2)</Text>
-                  <View style={st.starterRow}>
-                    {[w1, w2].map(w =>
-                      w ? (
-                        <View key={w.id} style={st.starterChip}>
-                          <WeaponAvatar weapon={w} size={24} />
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={st.starterName} numberOfLines={1}>{w.name}</Text>
-                            <Text style={st.starterDesc} numberOfLines={2}>{w.shortDescription}</Text>
-                          </View>
-                        </View>
-                      ) : null
-                    )}
-                  </View>
-                  <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">
-                    <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
-                    <Text style={st.summitBonusText}>
-                      Summit Bonus: All 3 Evolutions per weapon unlocked · Evolution Lab Tier 1 (+2s duration) active.
-                    </Text>
-                  </View>
-                </View>
-              </SpireCrossfadeSwap>
+              {/* Unified Fighter Selection & Live Starter Kit Stats */}
+              <SpireFighterPicker
+                selectedFighter={fighter}
+                onSelectFighter={next => {
+                  sfx('click');
+                  setFighter(next);
+                }}
+                fighterWins={meta.fighterWins}
+                testIdPrefix="spire-fighter"
+                kitTestID="spire-starter-kit"
+                title="CHOOSE YOUR CLIMBER"
+                showSummitBonus
+                gridWrapper={grid => (
+                  <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
+                    {grid}
+                  </SpotlightTarget>
+                )}
+              />
 
               {/* Ascension Selector */}
               <Text style={st.section}>ASCENSION LEVEL</Text>
@@ -717,70 +665,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   );
 };
 
-/** Fighter selection card: unselected tiles breathe gently (0 frame loops); selecting plays a snappy lift & joy reaction. */
-const SpireFighterTile: React.FC<{
-  name: CharacterName;
-  selected: boolean;
-  wins: number;
-  reactionSeq: number;
-  onSelect: () => void;
-}> = ({ name, selected, wins, reactionSeq, onSelect }) => {
-  const reduced = useReducedMotion();
-  const prevSelRef = useRef(selected);
-  const liftY = useSharedValue(0);
-  const popScale = useSharedValue(1);
-
-  useEffect(() => {
-    const justSelected = selected && !prevSelRef.current;
-    prevSelRef.current = selected;
-    if (!justSelected || reduced || SPIRE_MOTION_INSTANT) return;
-    liftY.value = withSequence(
-      withTiming(-5, { duration: MS.feedback, easing: EASE.enter }),
-      withSpring(0, SPRING.lively)
-    );
-    popScale.value = withSequence(
-      withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.popSoft }),
-      withSpring(1, SPRING.snappy)
-    );
-  }, [selected, reduced, liftY, popScale]);
-
-  useEffect(
-    () => () => {
-      cancelAnimation(liftY);
-      cancelAnimation(popScale);
-    },
-    [liftY, popScale]
-  );
-
-  const hopStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: liftY.value }, { scale: popScale.value }],
-  }));
-
-  return (
-    <Animated.View style={[st.fighterCardSlot, hopStyle]}>
-      <SpireTactilePressable
-        testID={`spire-fighter-${name}`}
-        small
-        onPress={onSelect}
-        style={[st.fighterCard, selected && st.fighterCardSel]}
-        accessibilityState={{ selected }}
-      >
-        <SpireLightweightBreath keySeed={`setup-${name}`} size={42} active={!selected}>
-          <FighterAvatar
-            character={name}
-            size={42}
-            mood={selected ? 'anticipation' : 'idle'}
-            reaction={selected && reactionSeq > 0 ? { type: 'joy', id: reactionSeq } : null}
-            animate={selected}
-          />
-        </SpireLightweightBreath>
-        <Text style={[st.fighterName, selected && st.fighterNameSel]} numberOfLines={1}>{name}</Text>
-        {wins > 0 && <Text style={[st.winBadge, selected && st.winBadgeSel]}>★ {wins}</Text>}
-      </SpireTactilePressable>
-    </Animated.View>
-  );
-};
-
 const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <View style={st.statBox}>
     <Text style={st.statVal}>{value}</Text>
@@ -821,22 +705,12 @@ const st = StyleSheet.create({
   clearedDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
   clearedDotText: { fontSize: 10, fontWeight: '900', color: COLORS.canvasWhite },
   section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.8, color: COLORS.actionYellow, marginTop: 2 },
-  fighterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  fighterCardSlot: { width: '31%', flexGrow: 1, minWidth: 92 },
-  fighterCard: { width: '100%', alignItems: 'center', gap: 4, backgroundColor: '#3A2D21', borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: '#6B5A49', paddingVertical: 8, paddingHorizontal: 3 },
-  fighterCardSel: { backgroundColor: COLORS.canvasWhite, borderColor: COLORS.actionYellow, borderWidth: 3, borderBottomWidth: 5 },
-  fighterName: { fontSize: 10.5, fontWeight: '900', color: TONE.onDusk, textAlign: 'center' },
-  fighterNameSel: { color: INK },
-  winBadge: { fontSize: 10, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
-  winBadgeSel: { color: '#92400E' },
   footer: { paddingHorizontal: 14, paddingTop: 10, backgroundColor: '#3A2D21', borderTopWidth: 2, borderTopColor: INK },
-  kitCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
   kitTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   kitTitle: { fontSize: 17, fontWeight: '900', color: INK },
   kitStats: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   kitStatText: { fontSize: 13, fontWeight: '900', color: INK, marginRight: 4, fontVariant: ['tabular-nums'] },
   kitBlurb: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.85 },
-  subSection: { fontSize: 10, fontWeight: '900', letterSpacing: 1.1, color: TONE.spent, marginTop: 2 },
   starterRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   starterChip: { flex: 1, minWidth: 132, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: INK, padding: 7 },
   starterName: { fontSize: 12, fontWeight: '900', color: INK },

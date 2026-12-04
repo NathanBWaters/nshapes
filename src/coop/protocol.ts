@@ -16,6 +16,12 @@ import {
   type SynergyAttrId,
   type SynergyCounters,
 } from '../adventure/data/synergyIds';
+import {
+  CANONICAL_FIGHTER_LIST,
+  CANONICAL_FIGHTER_SET,
+  normalizeCanonicalFighterName,
+  type CanonicalFighterName,
+} from '../utils/fighterRoster';
 
 // Constants & Room Codes
 
@@ -33,7 +39,7 @@ export const COOP_CAGE_RESCUE_SETS = 3;
 export const COOP_REVIVE_HEARTS = 2;
 
 /** Sanity clamp for any single reported Set damage hit. */
-export const COOP_MAX_SINGLE_HIT_DAMAGE = 2500;
+export const COOP_MAX_SINGLE_HIT_DAMAGE = 25_000;
 
 /** Reconnect grace period (ms) before a disconnected slot can be reclaimed. */
 export const COOP_RECONNECT_GRACE_MS = 60_000;
@@ -46,31 +52,11 @@ export const COOP_DEFAULT_MAX_HEARTS = 5;
 export const COOP_DEFAULT_PARRY_STAGGER_MS = 4500;
 export const COOP_PERFECT_PARRY_STAGGER_MS = 6500;
 
-// Domain Unions (structurally identical to NShapes core types)
+// Domain Unions (single source of truth shared with NShapes core types)
 
-export const COOP_FIGHTER_NAMES = [
-  'Orange Tabby',
-  'Sly Fox',
-  'Corgi',
-  'Emperor Penguin',
-  'Axolotl',
-  'Panda',
-  'Cairn Turtle',
-  'Cinder Drake',
-  'Prism Frog',
-  'Bandit Raccoon',
-  'Mimic Octopus',
-  'Storm Jellyfish',
-  'Snap Viper',
-  'March Hare',
-] as const;
+export const COOP_FIGHTER_NAMES = CANONICAL_FIGHTER_LIST;
 
-export type CoopFighterName = (typeof COOP_FIGHTER_NAMES)[number];
-
-const LEGACY_COOP_FIGHTER_MAP: Readonly<Record<string, CoopFighterName>> = {
-  Badger: 'Panda',
-  Pelican: 'Axolotl',
-};
+export type CoopFighterName = CanonicalFighterName;
 
 export const COOP_THEME_PACK_IDS = [
   'pyro_blasts',
@@ -470,7 +456,7 @@ export type CoopServerMessage =
 
 // Pure Helpers & Runtime Validators
 
-const FIGHTER_SET: ReadonlySet<string> = new Set(COOP_FIGHTER_NAMES);
+const FIGHTER_SET: ReadonlySet<string> = CANONICAL_FIGHTER_SET;
 const THEME_PACK_SET: ReadonlySet<string> = new Set(COOP_THEME_PACK_IDS);
 const PHASE_SET: ReadonlySet<string> = new Set(COOP_PHASES);
 const NODE_KIND_SET: ReadonlySet<string> = new Set(COOP_NODE_KINDS);
@@ -526,9 +512,22 @@ export function isCoopFighterName(v: unknown): v is CoopFighterName {
 
 /** Normalize a fighter name on the wire, migrating legacy `'Badger'` -> `'Panda'` and `'Pelican'` -> `'Axolotl'`. */
 export function normalizeCoopFighterName(v: unknown): CoopFighterName | undefined {
+  return normalizeCanonicalFighterName(v);
+}
+
+/**
+ * Forward-compatible wire parser for fighter names:
+ *  - Returns the canonical `CoopFighterName` for all known fighters & legacy aliases.
+ *  - Also forwards syntactically valid new fighter display names so an already-deployed
+ *    Co-Op Worker never silently rejects future characters added on the client.
+ */
+export function parseWireFighterName(v: unknown): CoopFighterName | undefined {
+  const normalized = normalizeCanonicalFighterName(v);
+  if (normalized) return normalized;
   if (typeof v !== 'string') return undefined;
-  if (FIGHTER_SET.has(v)) return v as CoopFighterName;
-  return LEGACY_COOP_FIGHTER_MAP[v];
+  const trimmed = v.trim();
+  if (!/^[A-Za-z][A-Za-z0-9 '.-]{1,31}$/.test(trimmed)) return undefined;
+  return trimmed as CoopFighterName;
 }
 
 export function isCoopThemePackId(v: unknown): v is CoopThemePackId {
@@ -668,7 +667,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         playerId,
         name,
       };
-      const joinFighter = normalizeCoopFighterName(obj.fighter);
+      const joinFighter = parseWireFighterName(obj.fighter);
       if (joinFighter) msg.fighter = joinFighter;
       const sessionToken = sanitizeString(obj.sessionToken, 128);
       if (sessionToken) msg.sessionToken = sessionToken;
@@ -677,7 +676,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
 
     case 'UPDATE_LOBBY': {
       const msg: Extract<CoopClientMessage, { type: 'UPDATE_LOBBY' }> = { type: 'UPDATE_LOBBY' };
-      const lobbyFighter = normalizeCoopFighterName(obj.fighter);
+      const lobbyFighter = parseWireFighterName(obj.fighter);
       if (lobbyFighter) msg.fighter = lobbyFighter;
       const name = sanitizeString(obj.name, 32);
       if (name) msg.name = name;

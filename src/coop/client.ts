@@ -605,6 +605,7 @@ export class CoopClient {
           phase: msg.nextPhase,
           mapVotes: {},
           phaseReady: {},
+          fight: null,
           players: cur.players.map(p => ({ ...p, votedNodeId: null, phaseReady: false })),
           seq: Math.max(cur.seq, msg.seq),
         });
@@ -626,7 +627,9 @@ export class CoopClient {
           phase: msg.toPhase,
           act: msg.act,
           floor: msg.floor,
+          currentNodeId: msg.act > cur.act ? null : cur.currentNodeId,
           phaseReady: {},
+          fight: null,
           players: cur.players.map(p => ({ ...p, phaseReady: false })),
           seq: Math.max(cur.seq, msg.seq),
         });

@@ -11,10 +11,10 @@ import {
   COOP_ROOM_IDLE_TTL_MS,
   createEmptySynergyCounters,
   defaultNextPhaseAfterBarrier,
-  isCoopFighterName,
   mapNodeKindToPhase,
   normalizeRoomCode,
   parseClientMessage,
+  parseWireFighterName,
   type CoopClientMessage,
   type CoopErrorCode,
   type CoopFighterName,
@@ -238,9 +238,8 @@ export class CoopRoom extends DurableObject<Env> {
     const rawName = url.searchParams.get('name')?.trim() || 'Climber';
     const name = rawName.slice(0, 32);
     const rawFighter = url.searchParams.get('fighter');
-    const requestedFighter: CoopFighterName = isCoopFighterName(rawFighter)
-      ? rawFighter
-      : 'Orange Tabby';
+    const parsedQueryFighter = parseWireFighterName(rawFighter);
+    const requestedFighter: CoopFighterName = parsedQueryFighter ?? 'Orange Tabby';
     const providedToken = url.searchParams.get('sessionToken')?.trim() || null;
 
     const webSocketPair = new WebSocketPair();
@@ -293,8 +292,8 @@ export class CoopRoom extends DurableObject<Env> {
       // Refresh name if explicitly provided; keep existing fighter on reconnect unless changed later
       const nextName = url.searchParams.has('name') && name ? name : existingPlayer.name;
       const nextFighter =
-        url.searchParams.has('fighter') && isCoopFighterName(rawFighter)
-          ? rawFighter
+        url.searchParams.has('fighter') && parsedQueryFighter
+          ? parsedQueryFighter
           : (existingPlayer.fighter as CoopFighterName);
 
       this.ctx.storage.sql.exec(
@@ -739,7 +738,7 @@ export class CoopRoom extends DurableObject<Env> {
       const nextPhase: CoopPhase = msg.nextPhase ?? mapNodeKindToPhase(msg.nodeKind);
 
       this.ctx.storage.sql.exec(
-        `UPDATE room_state SET current_node_id = ?, phase = ?, updated_at = ? WHERE id = 1`,
+        `UPDATE room_state SET current_node_id = ?, phase = ?, fight_json = NULL, updated_at = ? WHERE id = 1`,
         selectedNodeId,
         nextPhase,
         now,
@@ -795,12 +794,14 @@ export class CoopRoom extends DurableObject<Env> {
       const toPhase: CoopPhase = msg.nextPhase ?? defaultNextPhaseAfterBarrier(currentPhase);
       const nextAct = typeof msg.act === 'number' ? msg.act : room.act;
       const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
+      const nextNodeId = nextAct > room.act ? null : room.current_node_id;
 
       this.ctx.storage.sql.exec(
-        `UPDATE room_state SET phase = ?, act = ?, floor = ?, updated_at = ? WHERE id = 1`,
+        `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = NULL, updated_at = ? WHERE id = 1`,
         toPhase,
         nextAct,
         nextFloor,
+        nextNodeId,
         now,
       );
       this.ctx.storage.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL`);
@@ -836,7 +837,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
 
     this.ctx.storage.sql.exec(
-      `UPDATE room_state SET phase = 'map', current_node_id = NULL, updated_at = ? WHERE id = 1`,
+      `UPDATE room_state SET phase = 'map', current_node_id = NULL, fight_json = NULL, updated_at = ? WHERE id = 1`,
       now,
     );
     this.ctx.storage.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL`);
@@ -868,8 +869,20 @@ export class CoopRoom extends DurableObject<Env> {
       room.phase === 'fight' &&
       existingFight &&
       existingFight.outcome === 'active' &&
-      existingFight.nodeId === msg.nodeId &&
-      (!msg.fightId || existingFight.fightId === msg.fightId)
+      existingFight.nodeId === msg.nodeId
+    ) {
+      const identity = this.getSocketIdentity(ws);
+      const player = identity ? this.getPlayerRow(identity.playerId) : null;
+      if (player) this.sendSnapshotTo(ws, player);
+      return;
+    }
+
+    // Zombie-fight guard: never let a delayed START_FIGHT from a partner restart
+    // an already-finished fight for the same node after KO / defeat / victory.
+    if (
+      (existingFight && existingFight.nodeId === msg.nodeId && existingFight.outcome !== 'active') ||
+      ((room.phase === 'reward' || room.phase === 'defeat' || room.phase === 'victory') &&
+        room.current_node_id === msg.nodeId)
     ) {
       const identity = this.getSocketIdentity(ws);
       const player = identity ? this.getPlayerRow(identity.playerId) : null;
@@ -934,7 +947,11 @@ export class CoopRoom extends DurableObject<Env> {
     now: number,
   ): void {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
-    if (room.phase !== 'fight' || !fight || fight.outcome !== 'active') {
+    if (fight && fight.outcome !== 'active') {
+      // Ignore trailing in-flight damage packets from a partner right after KO/defeat.
+      return;
+    }
+    if (room.phase !== 'fight' || !fight) {
       this.sendError(ws, 'INVALID_PHASE', 'No active fight to apply damage to.');
       return;
     }
@@ -1068,7 +1085,10 @@ export class CoopRoom extends DurableObject<Env> {
     now: number,
   ): void {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
-    if (room.phase !== 'fight' || !fight || fight.outcome !== 'active') {
+    if (fight && fight.outcome !== 'active') {
+      return;
+    }
+    if (room.phase !== 'fight' || !fight) {
       this.sendError(ws, 'INVALID_PHASE', 'No active fight for parry update.');
       return;
     }
@@ -1194,7 +1214,10 @@ export class CoopRoom extends DurableObject<Env> {
     now: number,
   ): void {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
-    if (room.phase !== 'fight' || !fight || fight.outcome !== 'active') {
+    if (fight && fight.outcome !== 'active') {
+      return;
+    }
+    if (room.phase !== 'fight' || !fight) {
       this.sendError(ws, 'INVALID_PHASE', 'No active fight for board counter status.');
       return;
     }
@@ -1233,7 +1256,10 @@ export class CoopRoom extends DurableObject<Env> {
     now: number,
   ): void {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
-    if (room.phase !== 'fight' || !fight || fight.outcome !== 'active') {
+    if (fight && fight.outcome !== 'active') {
+      return;
+    }
+    if (room.phase !== 'fight' || !fight) {
       this.sendError(ws, 'INVALID_PHASE', 'No active fight for synergy sync.');
       return;
     }
@@ -1455,7 +1481,7 @@ export class CoopRoom extends DurableObject<Env> {
     const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
     const nextNodeId =
       msg.currentNodeId !== undefined ? msg.currentNodeId : room.current_node_id;
-    const resetFight = msg.phase === 'lobby' ? null : room.fight_json;
+    const resetFight = msg.phase === 'fight' ? room.fight_json : null;
 
     this.ctx.storage.sql.exec(
       `UPDATE room_state

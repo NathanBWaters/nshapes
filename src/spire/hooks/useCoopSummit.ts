@@ -17,6 +17,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
+import { migrateCharacterName } from '@/utils/fighterMigration';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { CoopClient } from '@/coop/client';
 import { randomSeed } from '@/adventure/engine/rng';
@@ -32,7 +33,7 @@ import {
   COOP_SHOP_GIFT_HEAL_AMOUNT,
   evaluateMapVoteConsensus,
 } from '../engine/coopHelpers';
-import { reachableNodeIds } from '../engine/mapGen';
+import { generateActMap, reachableNodeIds } from '../engine/mapGen';
 import {
   createSpireRun,
   finishSpireRewards,
@@ -159,7 +160,7 @@ const toPlayerView = (p: CoopPlayerInfo | null | undefined): SpireCoopPlayerView
     playerId: p.playerId,
     role: p.role,
     name: p.name,
-    fighter: p.fighter,
+    fighter: migrateCharacterName(p.fighter),
     ready: p.ready,
     connected: p.connected,
     hearts: p.hearts,
@@ -187,11 +188,24 @@ export const reconstructCoopRunFromSnapshot = (
   snapshot: CoopRoomSnapshot,
   localPlayer: CoopPlayerInfo
 ): SpireRun => {
+  const safeFighter = migrateCharacterName(localPlayer.fighter);
   let next: SpireRun = {
-    ...createSpireRun(localPlayer.fighter, snapshot.ascension, snapshot.seed),
+    ...createSpireRun(safeFighter, snapshot.ascension, snapshot.seed),
     coopPartySize: 2,
     coopRoomCode: snapshot.code,
   };
+
+  if (snapshot.act > 1) {
+    const actBonusHearts = snapshot.act - 1;
+    const maxHearts = next.maxHearts + actBonusHearts;
+    next = {
+      ...next,
+      act: snapshot.act,
+      maxHearts,
+      hearts: maxHearts,
+      map: generateActMap(snapshot.act, snapshot.seed, snapshot.ascension),
+    };
+  }
 
   if (snapshot.currentNodeId) {
     // Advance deterministically into the active node if it exists on the current Act map
@@ -224,10 +238,18 @@ export const reconstructCoopRunFromSnapshot = (
     }
   }
 
+  const isMidClimb =
+    snapshot.currentNodeId !== null ||
+    snapshot.act > 1 ||
+    snapshot.floor > 1 ||
+    snapshot.phase !== 'map';
+
   return {
     ...next,
-    hearts: Math.max(0, Math.min(localPlayer.maxHearts || next.maxHearts, localPlayer.hearts || next.hearts)),
-    maxHearts: Math.max(3, localPlayer.maxHearts || next.maxHearts),
+    hearts: isMidClimb
+      ? Math.max(0, Math.min(localPlayer.maxHearts || next.maxHearts, localPlayer.hearts || next.hearts))
+      : next.hearts,
+    maxHearts: isMidClimb ? Math.max(3, localPlayer.maxHearts || next.maxHearts) : next.maxHearts,
     floor: Math.max(next.floor, snapshot.floor),
     coopPartySize: 2,
     coopRoomCode: snapshot.code,
@@ -245,7 +267,7 @@ export interface UseCoopSummitOptions {
   /** True while SpireMode is on SpireSetup */
   inSetup: boolean;
   /** Apply a new/updated co-op SpireRun into SpireMode state (without overwriting solo save!) */
-  onSetCoopRun: (next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean }) => void;
+  onSetCoopRun: (next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean }) => void;
   /** Optional dependency injection for unit tests */
   clientFactory?: (opts: CoopClientOptions) => CoopClientLike;
 }
@@ -287,6 +309,7 @@ export interface UseCoopSummitResult {
   shopConfig: SpireCoopShopConfig | undefined;
   campfireConfig: SpireCoopCampfireConfig | undefined;
   rewardReadyBarrier: SpireCoopReadyBarrier | undefined;
+  phaseReadyBarrier: SpireCoopReadyBarrier | undefined;
   combatSession: CoopCombatSession | undefined;
 }
 
@@ -397,6 +420,7 @@ export const useCoopSummit = ({
                   currentNodeId: msg.nodeId,
                   mapVotes: {},
                   phaseReady: {},
+                  fight: null,
                 }
               : prev
           );
@@ -423,11 +447,17 @@ export const useCoopSummit = ({
                   phase: msg.toPhase,
                   act: msg.act,
                   floor: msg.floor,
+                  currentNodeId: msg.act > prev.act ? null : prev.currentNodeId,
                   phaseReady: {},
                   mapVotes: {},
+                  fight: null,
                 }
               : prev
           );
+          if (msg.fromPhase === 'lobby' && msg.toPhase === 'map') {
+            lastStartedFightNodeRef.current = null;
+            lastSyncedHeartsRef.current = null;
+          }
           const cur = runRef.current;
           if (!cur) return;
           if (msg.fromPhase === 'preview' && msg.toPhase === 'fight' && cur.phase === 'preview') {
@@ -440,7 +470,7 @@ export const useCoopSummit = ({
           }
           if (msg.fromPhase === 'reward' && cur.phase === 'reward') {
             const next = finishSpireRewards(cur);
-            onSetCoopRunRef.current(next);
+            onSetCoopRunRef.current(next, { fromReward: true });
             return;
           }
           if (msg.fromPhase === 'shop' && cur.phase === 'shop') {
@@ -719,6 +749,8 @@ export const useCoopSummit = ({
       const cur = runRef.current;
       const needsLaunch = !cur || cur.coopRoomCode !== nextSnap.code || inSetupRef.current;
       if (needsLaunch) {
+        lastStartedFightNodeRef.current = null;
+        lastSyncedHeartsRef.current = null;
         const stored = existingStored;
         let hydrated: SpireRun;
         if (stored?.run && stored.run.coopRoomCode === nextSnap.code && stored.run.seed === nextSnap.seed) {
@@ -748,6 +780,8 @@ export const useCoopSummit = ({
           sendStartFightForRun(hydrated);
         }
       } else if (prevPhase === 'lobby' && nextSnap.phase === 'map') {
+        lastStartedFightNodeRef.current = null;
+        lastSyncedHeartsRef.current = null;
         const fresh = reconstructCoopRunFromSnapshot(nextSnap, local);
         onSetCoopRunRef.current(fresh, { enterRun: true });
       }
@@ -971,7 +1005,7 @@ export const useCoopSummit = ({
       localPlayerId: localPid,
       localFighter: run.fighter,
       localVoteNodeId: snapshot.mapVotes[localPid] ?? null,
-      allyFighter: allyRaw?.fighter ?? null,
+      allyFighter: allyRaw ? migrateCharacterName(allyRaw.fighter) : null,
       allyName: allyRaw?.name ?? 'Partner',
       allyVoteNodeId: allyRaw ? (snapshot.mapVotes[allyRaw.playerId] ?? null) : null,
       allyConnected: Boolean(allyRaw?.connected),
@@ -984,7 +1018,7 @@ export const useCoopSummit = ({
     const shopFloor = run.floor;
     return {
       allyName: allyRaw.name,
-      allyFighter: allyRaw.fighter,
+      allyFighter: migrateCharacterName(allyRaw.fighter),
       allyHearts: allyRaw.hearts,
       allyMaxHearts: allyRaw.maxHearts,
       allyConnected: allyRaw.connected,
@@ -1035,7 +1069,7 @@ export const useCoopSummit = ({
     const allyHealAmount = Math.max(2, run.campfire.healAmount);
     return {
       allyName: allyRaw.name,
-      allyFighter: allyRaw.fighter,
+      allyFighter: migrateCharacterName(allyRaw.fighter),
       allyHearts: allyRaw.hearts,
       allyMaxHearts: allyRaw.maxHearts,
       allyConnected: allyRaw.connected,
@@ -1074,16 +1108,27 @@ export const useCoopSummit = ({
     };
   }, [isCoopClimbActive, run, allyRaw, localPhaseReady, allyPhaseReady, showNotice]);
 
-  const rewardReadyBarrier = useMemo<SpireCoopReadyBarrier | undefined>(() => {
-    if (!isCoopClimbActive || !run || run.phase !== 'reward') return undefined;
+  const phaseReadyBarrier = useMemo<SpireCoopReadyBarrier | undefined>(() => {
+    if (
+      !isCoopClimbActive ||
+      !run ||
+      (run.phase !== 'reward' &&
+        run.phase !== 'event' &&
+        run.phase !== 'treasure' &&
+        run.phase !== 'preview')
+    ) {
+      return undefined;
+    }
     return {
       allyName: allyRaw?.name ?? 'Partner',
-      allyFighter: allyRaw?.fighter,
+      allyFighter: allyRaw ? migrateCharacterName(allyRaw.fighter) : undefined,
       localReady: localPhaseReady,
       allyReady: allyPhaseReady,
       allyConnected: Boolean(allyRaw?.connected),
     };
   }, [isCoopClimbActive, run, allyRaw, localPhaseReady, allyPhaseReady]);
+
+  const rewardReadyBarrier = run?.phase === 'reward' ? phaseReadyBarrier : undefined;
 
   // ─── Live Combat Session (`CoopCombatSession` for AdventureRun) ───────────
 
@@ -1091,7 +1136,9 @@ export const useCoopSummit = ({
     if (!isCoopClimbActive || !run || run.phase !== 'fight' || !run.activeEncounter) {
       return undefined;
     }
-    const fight = snapshot?.fight;
+    const rawFight = snapshot?.fight ?? null;
+    const fight =
+      rawFight && run.currentNodeId && rawFight.nodeId === run.currentNodeId ? rawFight : null;
     const scaledLevel = spireEncounterToLevel(run, run.activeEncounter, { coopPartySize: 2 });
     const fallbackMaxHp = scaledLevel.foes[0]?.hp ?? 100;
     const sharedBossMaxHp = fight?.bossMaxHp ?? fallbackMaxHp;
@@ -1117,7 +1164,7 @@ export const useCoopSummit = ({
 
     return {
       state: {
-        allyFighter: allyRaw?.fighter ?? 'Sly Fox',
+        allyFighter: migrateCharacterName(allyRaw?.fighter, 'Sly Fox'),
         allyName: allyRaw?.name ?? 'Partner',
         allyHearts: allyRaw?.hearts ?? 5,
         allyMaxHearts: allyRaw?.maxHearts ?? 5,
@@ -1211,6 +1258,7 @@ export const useCoopSummit = ({
     shopConfig,
     campfireConfig,
     rewardReadyBarrier,
+    phaseReadyBarrier,
     combatSession,
   };
 };

@@ -1,5 +1,6 @@
 import type { IconName } from './components/Icon';
 import type { EffectCaps } from './game/effectCaps';
+import type { CanonicalFighterName } from './utils/fighterRoster';
 
 export type { EffectCaps };
 
@@ -142,11 +143,7 @@ export interface CardReward {
   effectType?: 'explosion' | 'laser' | 'fire' | 'grace' | 'ricochet' | 'connected';
 }
 
-export type CharacterName =
-  | 'Orange Tabby' | 'Sly Fox' | 'Corgi' | 'Emperor Penguin'
-  | 'Axolotl' | 'Panda'
-  | 'Cairn Turtle' | 'Cinder Drake' | 'Prism Frog' | 'Bandit Raccoon'
-  | 'Mimic Octopus' | 'Storm Jellyfish' | 'Snap Viper' | 'March Hare';
+export type CharacterName = CanonicalFighterName;
 
 export type WeaponRarity = 'common' | 'rare' | 'epic' | 'legendary';
 

@@ -15,7 +15,6 @@ import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
-import { FIGHTERS } from '@/adventure/data/fighters';
 import {
   buildSummitCoopShareUrl,
   DEFAULT_SHARE_BASE_URL,
@@ -25,8 +24,8 @@ import { sfx } from '@/audio';
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { formatAscensionDescription } from '../data/displayCopy';
 import type { SpireCoopConnectionState, SpireCoopPlayerView } from '../types';
+import { SpireFighterPicker } from './SpireFighterPicker';
 import {
-  SpireLightweightBreath,
   SpireStatPop,
   SpireTactilePressable,
 } from './SpireMotion';
@@ -318,7 +317,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   {displayLocalFighter}
                 </Text>
                 <Text style={st.slotStatus}>
-                  {localReady ? 'Ready to climb ✓' : 'Tap Ready when set'}
+                  {localReady ? 'Ready to climb ✓' : 'Tap Ready Up when set'}
                 </Text>
               </View>
 
@@ -449,42 +448,20 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
         )}
       </View>
 
-      {/* Fighter Picker for Duo Climb */}
-      <View style={st.pickerCard}>
-        <Text style={st.pickerTitle}>YOUR DUO CLIMBER</Text>
-        <View style={st.fighterGrid}>
-          {FIGHTERS.map(f => {
-            const sel = f.name === displayLocalFighter;
-            return (
-              <View key={f.name} style={st.fighterSlot}>
-                <SpireTactilePressable
-                  testID={`coop-fighter-${f.name}`}
-                  small
-                  onPress={() => {
-                    sfx('click');
-                    onSelectFighter(f.name);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: sel }}
-                  style={[st.fighterBtn, sel && st.fighterBtnSel]}
-                >
-                  <SpireLightweightBreath keySeed={`coop-${f.name}`} size={36} active={!sel}>
-                    <FighterAvatar
-                      character={f.name}
-                      size={36}
-                      mood={sel ? 'anticipation' : 'idle'}
-                      animate={sel}
-                    />
-                  </SpireLightweightBreath>
-                  <Text style={[st.fighterName, sel && st.fighterNameSel]} numberOfLines={1}>
-                    {f.name}
-                  </Text>
-                </SpireTactilePressable>
-              </View>
-            );
-          })}
-        </View>
-      </View>
+      {/* Fighter Picker & Live Stats/Kit Preview for Duo Climb */}
+      <SpireFighterPicker
+        selectedFighter={displayLocalFighter}
+        onSelectFighter={next => {
+          sfx('click');
+          onSelectFighter(next);
+        }}
+        testIdPrefix="coop-fighter"
+        kitTestID="coop-fighter-kit"
+        title="YOUR DUO CLIMBER"
+        darkFrame
+        compactTiles
+        showSummitBonus={false}
+      />
     </View>
   );
 };
@@ -700,35 +677,6 @@ const st = StyleSheet.create({
     color: TONE.spent,
     textAlign: 'center',
   },
-  pickerCard: {
-    backgroundColor: '#3A2D21',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#6B5A49',
-    padding: 10,
-    gap: 8,
-  },
-  pickerTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
-  fighterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  fighterSlot: { width: '31%', flexGrow: 1, minWidth: 88 },
-  fighterBtn: {
-    width: '100%',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#2B2118',
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: '#6B5A49',
-    paddingVertical: 6,
-    paddingHorizontal: 3,
-  },
-  fighterBtnSel: {
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: COLORS.actionYellow,
-    borderWidth: 2.5,
-  },
-  fighterName: { fontSize: 10, fontWeight: '900', color: TONE.onDusk, textAlign: 'center' },
-  fighterNameSel: { color: INK },
 });
 
 export default SpireCoopLobby;

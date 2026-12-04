@@ -19,6 +19,7 @@
     "test/**/*.ts",
     "vitest.config.ts",
     "../../src/adventure/data/synergyIds.ts",
+    "../../src/utils/fighterRoster.ts",
     "../../src/coop/protocol.ts"
   ]
 }

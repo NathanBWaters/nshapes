@@ -7,6 +7,7 @@ import {
 } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import {
+  COOP_FIGHTER_NAMES,
   COOP_MAX_SINGLE_HIT_DAMAGE,
   COOP_REVIVE_HEARTS,
   isStrictRoomCode,
@@ -295,12 +296,13 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
 
 describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, Golden Cage & gifts', () => {
   it('syncs authoritative Boss HP, clamps bogus single-hit damage, preserves HP on duplicate START_FIGHT, and handles KO -> reward', async () => {
-    const { host, guest } = await setupActiveFight(5000);
+    const startHp = COOP_MAX_SINGLE_HIT_DAMAGE * 2;
+    const { host, guest } = await setupActiveFight(startHp);
 
     // Host deals normal damage
     host.send({ type: 'DEAL_DAMAGE', amount: 120, combo: 2, label: 'Rainbow Set' });
     const dmg1 = await guest.waitFor(
-      m => m.type === 'BOSS_DAMAGED' && m.bossHp === 4880 && m.amount === 120,
+      m => m.type === 'BOSS_DAMAGED' && m.bossHp === startHp - 120 && m.amount === 120,
     );
     expect(dmg1.type).toBe('BOSS_DAMAGED');
 
@@ -310,10 +312,10 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
       fightId: 'fight-1',
       nodeId: 'r0-c1',
       foeName: 'Starlight Sentinel',
-      bossMaxHp: 5000,
+      bossMaxHp: startHp,
     });
     const reSnap = await guest.waitFor(
-      m => m.type === 'SNAPSHOT' && m.snapshot.fight?.bossHp === 4880,
+      m => m.type === 'SNAPSHOT' && m.snapshot.fight?.bossHp === startHp - 120,
     );
     expect(reSnap.type).toBe('SNAPSHOT');
 
@@ -324,11 +326,11 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     );
     expect(clamped.type).toBe('BOSS_DAMAGED');
     if (clamped.type === 'BOSS_DAMAGED') {
-      expect(clamped.bossHp).toBe(4880 - COOP_MAX_SINGLE_HIT_DAMAGE);
+      expect(clamped.bossHp).toBe(startHp - 120 - COOP_MAX_SINGLE_HIT_DAMAGE);
     }
 
     // Finish the boss -> FIGHT_ENDED victory & phase advances to reward
-    host.send({ type: 'DEAL_DAMAGE', amount: 2500 });
+    host.send({ type: 'DEAL_DAMAGE', amount: COOP_MAX_SINGLE_HIT_DAMAGE });
     const ended = await guest.waitFor(
       m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory' && m.nextPhase === 'reward',
     );
@@ -503,6 +505,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     host.close();
     guest.close();
   });
+
 });
 
 describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => {
@@ -617,6 +620,160 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
         m.nextPhase === 'defeat',
     );
     expect(timedOut.type).toBe('FIGHT_ENDED');
+
+    host.close();
+    guest.close();
+  });
+
+  it('supports all 14+ fighters and completes full 3-Act multi-battle runs without stale fight leaks or INVALID_PHASE Continue locks', async () => {
+    const { code } = await createRoomViaHttp();
+
+    // Connect with a non-OG fighter via WS query string
+    const host = await connectClient(code, 'p_host', 'Drake', { fighter: 'Cinder Drake' });
+    const hostSnap0 = await host.nextMessage('SNAPSHOT');
+    expect(hostSnap0.snapshot.players[0].fighter).toBe('Cinder Drake');
+
+    // Connect with legacy alias -> normalized to Axolotl
+    const guest = await connectClient(code, 'p_guest', 'Axi', { fighter: 'Pelican' });
+    const guestSnap0 = await guest.nextMessage('SNAPSHOT');
+    expect(guestSnap0.snapshot.players[1].fighter).toBe('Axolotl');
+
+    // Cycle every canonical fighter in COOP_FIGHTER_NAMES + future fighter via UPDATE_LOBBY
+    for (const fighter of COOP_FIGHTER_NAMES) {
+      host.send({ type: 'UPDATE_LOBBY', fighter });
+      const snap = await host.waitFor(
+        m => m.type === 'SNAPSHOT' && m.snapshot.players[0]?.fighter === fighter,
+      );
+      expect(snap.type).toBe('SNAPSHOT');
+    }
+
+    // Forward-compatibility: future fighter name on wire is preserved rather than snapping back
+    guest.send({ type: 'UPDATE_LOBBY', fighter: 'Moon Owl' as unknown as (typeof COOP_FIGHTER_NAMES)[number] });
+    const futureSnap = await guest.waitFor(
+      m => m.type === 'SNAPSHOT' && m.snapshot.players[1]?.fighter === ('Moon Owl' as unknown as string),
+    );
+    expect(futureSnap.type).toBe('SNAPSHOT');
+
+    // Set final pair (Cinder Drake + March Hare) and launch climb
+    host.send({ type: 'UPDATE_LOBBY', fighter: 'Cinder Drake', ready: true });
+    guest.send({ type: 'UPDATE_LOBBY', fighter: 'March Hare', ready: true });
+    await host.waitFor(
+      m =>
+        m.type === 'SNAPSHOT' &&
+        m.snapshot.players[0]?.fighter === 'Cinder Drake' &&
+        m.snapshot.players[1]?.fighter === 'March Hare' &&
+        m.snapshot.players.every(p => p.ready),
+    );
+
+    host.send({ type: 'START_CLIMB', seed: 4242, ascension: 0 });
+    await host.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+    await guest.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+
+    const stub = env.COOP_ROOM.getByName(code);
+    const allErrors = () =>
+      [...host.messages, ...guest.messages].filter(m => m.type === 'ERROR');
+
+    const playCombatNode = async (
+      nodeId: string,
+      kind: 'skirmish' | 'elite' | 'boss',
+      bossMaxHp: number,
+      act: number,
+      floor: number,
+      nextPhaseAfterReward: 'map' | 'victory',
+      nextAct: number,
+    ) => {
+      host.send({ type: 'VOTE_NODE', nodeId, nodeKind: kind, nextPhase: 'fight' });
+      guest.send({ type: 'VOTE_NODE', nodeId, nodeKind: kind, nextPhase: 'fight' });
+
+      const selSnap = await host.waitFor(
+        m => m.type === 'SNAPSHOT' && m.snapshot.currentNodeId === nodeId && m.snapshot.phase === 'fight',
+      );
+      if (selSnap.type === 'SNAPSHOT') {
+        // Crucial regression check: previous fight MUST be cleared before START_FIGHT arrives
+        expect(selSnap.snapshot.fight).toBeNull();
+      }
+
+      host.send({ type: 'START_FIGHT', fightId: `f-${act}-${floor}`, nodeId, foeName: `Foe ${act}-${floor}`, bossMaxHp });
+      guest.send({ type: 'START_FIGHT', fightId: `f-${act}-${floor}`, nodeId, foeName: `Foe ${act}-${floor}`, bossMaxHp });
+      await host.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.nodeId === nodeId && m.fight.bossHp === bossMaxHp);
+      await guest.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.nodeId === nodeId && m.fight.bossHp === bossMaxHp);
+
+      // Deal damage from both players to KO
+      host.send({ type: 'DEAL_DAMAGE', amount: Math.ceil(bossMaxHp / 2), combo: 1 });
+      guest.send({ type: 'DEAL_DAMAGE', amount: bossMaxHp, combo: 2 });
+      await host.waitFor(m => m.type === 'FIGHT_ENDED' && m.fight.nodeId === nodeId && m.outcome === 'victory');
+      await guest.waitFor(m => m.type === 'FIGHT_ENDED' && m.fight.nodeId === nodeId && m.outcome === 'victory');
+
+      // Delayed duplicate START_FIGHT after KO must NOT revert room back to 'fight'
+      guest.send({ type: 'START_FIGHT', fightId: `f-${act}-${floor}`, nodeId, foeName: `Foe ${act}-${floor}`, bossMaxHp });
+      const postDup = await stub.getRoomSnapshot();
+      expect(postDup?.phase).toBe('reward');
+
+      // Continue barrier out of reward
+      host.send({ type: 'PHASE_READY', ready: true, nextPhase: nextPhaseAfterReward, act: nextAct, floor });
+      guest.send({ type: 'PHASE_READY', ready: true, nextPhase: nextPhaseAfterReward, act: nextAct, floor });
+      const adv = await host.waitFor(
+        m =>
+          m.type === 'SNAPSHOT' &&
+          m.snapshot.phase === nextPhaseAfterReward &&
+          m.snapshot.act === nextAct &&
+          m.snapshot.fight === null,
+      );
+      expect(adv.type).toBe('SNAPSHOT');
+      await guest.waitFor(
+        m =>
+          m.type === 'SNAPSHOT' &&
+          m.snapshot.phase === nextPhaseAfterReward &&
+          m.snapshot.act === nextAct &&
+          m.snapshot.fight === null,
+      );
+    };
+
+    const visitNonCombatNode = async (
+      nodeId: string,
+      kind: 'shop' | 'campfire' | 'event' | 'treasure',
+      floor: number,
+    ) => {
+      host.send({ type: 'VOTE_NODE', nodeId, nodeKind: kind });
+      guest.send({ type: 'VOTE_NODE', nodeId, nodeKind: kind });
+      await host.waitFor(m => m.type === 'NODE_SELECTED' && m.nodeId === nodeId && m.nextPhase === kind);
+      host.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', floor });
+      guest.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', floor });
+      await host.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === kind && m.toPhase === 'map');
+      await guest.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === kind && m.toPhase === 'map');
+    };
+
+    // Act 1: Battle 1 -> Battle 2 back-to-back -> Elite -> Campfire -> Event -> Shop -> Act 1 Boss -> Act 2
+    await playCombatNode('a1-r0-c0', 'skirmish', 165, 1, 1, 'map', 1);
+    await playCombatNode('a1-r1-c1', 'skirmish', 273, 1, 2, 'map', 1);
+    await playCombatNode('a1-r2-c1', 'elite', 466, 1, 3, 'map', 1);
+    await visitNonCombatNode('a1-r3-c1', 'campfire', 4);
+    await visitNonCombatNode('a1-r4-c1', 'event', 5);
+    await visitNonCombatNode('a1-r5-c1', 'shop', 6);
+    await playCombatNode('a1-r6-c1', 'boss', 1208, 1, 7, 'map', 2);
+
+    const act2Snap = await stub.getRoomSnapshot();
+    expect(act2Snap?.act).toBe(2);
+    expect(act2Snap?.currentNodeId).toBeNull();
+    expect(act2Snap?.fight).toBeNull();
+
+    // Act 2: Skirmish + Treasure + Act 2 Boss -> Act 3
+    await playCombatNode('a2-r0-c0', 'skirmish', 796, 2, 8, 'map', 2);
+    await visitNonCombatNode('a2-r3-c0', 'treasure', 9);
+    await playCombatNode('a2-r6-c1', 'boss', 2940, 2, 10, 'map', 3);
+
+    const act3Snap = await stub.getRoomSnapshot();
+    expect(act3Snap?.act).toBe(3);
+    expect(act3Snap?.currentNodeId).toBeNull();
+    expect(act3Snap?.fight).toBeNull();
+
+    // Act 3: Skirmish + Act 3 Boss -> Summit Victory!
+    await playCombatNode('a3-r0-c0', 'skirmish', 1960, 3, 11, 'map', 3);
+    await playCombatNode('a3-r6-c1', 'boss', 5163, 3, 12, 'victory', 3);
+
+    const finalSnap = await stub.getRoomSnapshot();
+    expect(finalSnap?.phase).toBe('victory');
+    expect(allErrors()).toEqual([]);
 
     host.close();
     guest.close();

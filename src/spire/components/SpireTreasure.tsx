@@ -30,7 +30,7 @@ import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { clashesWithBelt, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
-import type { SpireRun, SpireTreasureState } from '../types';
+import type { SpireCoopReadyBarrier, SpireRun, SpireTreasureState } from '../types';
 import SpireSwapPicker from './SpireSwapPicker';
 import {
   SPIRE_MOTION_INSTANT,
@@ -43,11 +43,12 @@ import {
 interface Props {
   run: SpireRun;
   treasure: SpireTreasureState;
+  coopReady?: SpireCoopReadyBarrier;
   onClaim: (choice: 'weapon' | 'coins', replaceWeaponId?: string) => void;
   onLeave: () => void;
 }
 
-const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => {
+const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onLeave }) => {
   const reduced = useReducedMotion();
   const [swapping, setSwapping] = useState(false);
   const [doubledCoins, setDoubledCoins] = useState(false);
@@ -212,7 +213,42 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, onClaim, onLeave }) => 
               <View style={st.card} testID="spire-treasure-claimed">
                 <Text style={st.claimedTitle}>Vault Claimed!</Text>
                 <Text style={st.claimedText}>{treasure.outcomeText}</Text>
-                <Btn testID="spire-treasure-leave" label="Return to Map" icon="lorc/mountaintop" onPress={() => { sfx('confirm'); onLeave(); }} />
+                {coopReady && (coopReady.localReady || coopReady.allyReady) && (
+                  <View style={st.coopReadyStrip} testID="spire-treasure-coop-status">
+                    <Icon
+                      name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+                      size={14}
+                      color="#0F766E"
+                      noShadow
+                    />
+                    <Text style={st.coopReadyText}>
+                      {coopReady.localReady && !coopReady.allyReady
+                        ? `Waiting for ${coopReady.allyName}…`
+                        : `${coopReady.allyName} is ready ✓`}
+                    </Text>
+                  </View>
+                )}
+                <Btn
+                  testID="spire-treasure-leave"
+                  disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
+                  label={
+                    coopReady
+                      ? coopReady.localReady && !coopReady.allyReady
+                        ? `Waiting for ${coopReady.allyName}…`
+                        : coopReady.allyReady
+                          ? 'Ready — Return Together!'
+                          : 'Ready to Return'
+                      : 'Return to Map'
+                  }
+                  icon={
+                    coopReady
+                      ? coopReady.localReady && !coopReady.allyReady
+                        ? 'lorc/hourglass'
+                        : 'lorc/checked-shield'
+                      : 'lorc/mountaintop'
+                  }
+                  onPress={() => { sfx('confirm'); onLeave(); }}
+                />
               </View>
             ) : (
               <View style={st.card}>
@@ -334,6 +370,8 @@ const st = StyleSheet.create({
   choiceSub: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 16 },
   claimedTitle: { fontSize: 19, fontWeight: '900', color: INK, textAlign: 'center' },
   claimedText: { fontSize: 13, color: INK, textAlign: 'center', lineHeight: 19 },
+  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
+  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
 });
 
 export default SpireTreasure;

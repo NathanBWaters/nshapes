@@ -18,7 +18,7 @@ NO PLAYABLE FIGHTER IS DONE UNTIL EVERY REGISTRY, MAP KEY, UNIQUE AUDIO VOICE,
 BOT PILOT, /dev/rig-studio VISUAL AUDIT, BALANCE ERA RECORD, AND CI GATE PASSES.
 ```
 
-Playable fighters touch every layer of NShapes—core types, migration whitelists, Cloudflare Workers Co-Op allowlists, combat rules, skill webs, road rescue keys, pure-code Mashimaro 2.5D skeletal rigs, procedural Tier B audio voices, Starfall Summit starter kits, headless balance bots, and mobile/desktop layouts. Missing even one non-exhaustive runtime whitelist silently breaks saves (`CANONICAL_FIGHTER_NAMES`) or Co-Op lobbies (`COOP_FIGHTER_NAMES`).
+Playable fighters touch every layer of NShapes—core types, migration whitelists, Cloudflare Workers Co-Op allowlists, combat rules, skill webs, road rescue keys, pure-code Mashimaro 2.5D skeletal rigs, procedural Tier B audio voices, Starfall Summit starter kits, headless balance bots, and mobile/desktop layouts. Every canonical roster union & runtime whitelist (`CharacterName`, `CANONICAL_FIGHTER_LIST`, `COOP_FIGHTER_NAMES`) derives from `src/utils/fighterRoster.ts`, and `src/coop/protocol.ts` forwards valid new fighter names on the wire.
 
 ### Companion skills (read alongside this playbook)
 
@@ -56,9 +56,9 @@ Every file below must be checked or updated for every new playable fighter.
 
 | File | Exact Symbol(s) | Requirement / Silent Failure Trap |
 |---|---|---|
-| `src/types.ts` | `CharacterName`, `Card` | Add canonical display name to `CharacterName`. Add optional per-card mechanic fields (`cairnTier`, `emberUntil`, `veiled`, etc.). **Never reuse `onFire` for lingering timers or `isFaceDown` for selectable cards.** |
-| `src/utils/fighterMigration.ts` | `CANONICAL_FIGHTER_NAMES` | **CRITICAL SILENT TRAP:** Must include every new `CharacterName` or `migrateCharacterName()` silently resets saves, Spire runs, and deep links back to `'Orange Tabby'`. Also register legacy aliases here if renaming a fighter. |
-| `src/coop/protocol.ts` | `COOP_FIGHTER_NAMES` | **CRITICAL SILENT TRAP:** Shared with `workers/coop-room/src/**`. Omitting a fighter causes the Cloudflare Workers Co-Op room server to silently reject `UPDATE_LOBBY`. Run `npm run test:coop:worker` to verify. |
+| `src/utils/fighterRoster.ts` | `CANONICAL_FIGHTER_LIST`, `LEGACY_FIGHTER_NAME_MAP` | **SINGLE SOURCE OF TRUTH:** Add canonical display name here. Automatically updates `CharacterName` (`src/types.ts`), `migrateCharacterName()` (`src/utils/fighterMigration.ts`), and `COOP_FIGHTER_NAMES` (`src/coop/protocol.ts`). Also register legacy aliases here if renaming a fighter. |
+| `src/types.ts` | `CharacterName`, `Card` | `CharacterName` derives automatically from `CanonicalFighterName` in `src/utils/fighterRoster.ts`. Add optional per-card mechanic fields (`cairnTier`, `emberUntil`, `veiled`, etc.). **Never reuse `onFire` for lingering timers or `isFaceDown` for selectable cards.** |
+| `src/coop/protocol.ts` | `COOP_FIGHTER_NAMES`, `parseWireFighterName` | `COOP_FIGHTER_NAMES` aliases `CANONICAL_FIGHTER_LIST` directly, and `parseWireFighterName` forwards valid fighter names. Redeploy `workers/coop-room` (`npm --prefix workers/coop-room run deploy`) when protocol logic changes, and run `npm run test:coop:worker`. |
 | `src/utils/gameDefinitions.ts` | `CHARACTERS` | Add Free Play `Character` entry (`name`, `icon`, `description`, `color`, `ability`). Consumed by Free Play, `skeletalRig.test.tsx`, `fighters.test.tsx`, and `artAndSilhouettes.test.tsx`. |
 | `src/utils/storage.ts` | `DEFAULT_UNLOCKED`, `LOCKED_ORDER` | Keep `DEFAULT_UNLOCKED` at `['Orange Tabby']`; append new fighters to `LOCKED_ORDER` for Classic/Free Play unlock order. |
 | `src/adventure/types.ts` | `PassiveId`, `PassiveState`, `FighterDef`, `RunEventType` | Add new `PassiveId`(s) and per-fight `PassiveState` fields. Keep `FighterDef.passives` supporting both 1-root (`readonly [PassiveId]`) and legacy 2-root (`readonly [PassiveId, PassiveId]`) fighters. Register any new `RunEventType` entries for FX & replays. |

@@ -236,7 +236,11 @@ const SpireMode: React.FC<Props> = ({
   }, [coopRun]);
 
   const handleSetCoopRun = useCallback(
-    (next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean }) => {
+    (next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean }) => {
+      if (opts?.fromReward) {
+        commitSpireFight('spire_reward_continue');
+        setLastFightFeedback(null);
+      }
       if (next?.phase === 'victory') {
         const prevUnlocked = loadSpireMeta().highestAscensionUnlocked;
         const updated = recordSpireRunEnd(next, true);
@@ -812,6 +816,7 @@ const SpireMode: React.FC<Props> = ({
             <SpireEncounterPreview
               run={run}
               encounter={run.activeEncounter}
+              coopReady={coop.phaseReadyBarrier}
               onFight={() => {
                 if (coop.isCoopClimbActive) {
                   coop.markPhaseReady('fight');
@@ -899,6 +904,7 @@ const SpireMode: React.FC<Props> = ({
             <SpireEvent
               run={run}
               eventState={run.event}
+              coopReady={coop.phaseReadyBarrier}
               onChoose={optId => updateRun(chooseEventOption(run, optId))}
               onPickWeapon={(idx, replaceId) => updateRun(resolveEventPendingWeapon(run, idx, replaceId))}
               onSkipWeapon={() => updateRun(skipEventPendingWeapon(run))}
@@ -919,6 +925,7 @@ const SpireMode: React.FC<Props> = ({
             <SpireTreasure
               run={run}
               treasure={run.treasure}
+              coopReady={coop.phaseReadyBarrier}
               onClaim={(choice, replaceId) => updateRun(claimTreasure(run, choice, replaceId))}
               onLeave={() => {
                 if (coop.isCoopClimbActive) {

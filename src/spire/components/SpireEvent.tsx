@@ -20,13 +20,14 @@ import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/di
 import { getSpireEvent } from '../data/events';
 import { clashesWithBelt, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
-import type { SpireEventState, SpireRun } from '../types';
+import type { SpireCoopReadyBarrier, SpireEventState, SpireRun } from '../types';
 import SpireSwapPicker from './SpireSwapPicker';
 import { SpireCrossfadeSwap, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
 
 interface Props {
   run: SpireRun;
   eventState: SpireEventState;
+  coopReady?: SpireCoopReadyBarrier;
   onChoose: (optionId: string) => void;
   onPickWeapon: (index: number, replaceWeaponId?: string) => void;
   onSkipWeapon?: () => void;
@@ -38,6 +39,7 @@ interface Props {
 const SpireEvent: React.FC<Props> = ({
   run,
   eventState,
+  coopReady,
   onChoose,
   onPickWeapon,
   onSkipWeapon,
@@ -52,7 +54,7 @@ const SpireEvent: React.FC<Props> = ({
   useAutoSpotlight({
     tourId: 'spire_mystery_event',
     speaker: run.fighter,
-    enabled: !eventState.resolved,
+    enabled: !eventState.resolved && !coopReady,
     delayMs: 380,
     dismissOnUnmount: true,
   });
@@ -270,12 +272,48 @@ const SpireEvent: React.FC<Props> = ({
               )}
 
               {!hasPendingSubPick && (
-                <Btn
-                  testID="spire-event-leave"
-                  label={eventState.ambushEncounter ? 'Face the Guardian!' : 'Continue Climb'}
-                  icon={eventState.ambushEncounter ? 'lorc/crossed-swords' : 'lorc/mountaintop'}
-                  onPress={() => { sfx('confirm'); onLeave(); }}
-                />
+                <>
+                  {coopReady && (coopReady.localReady || coopReady.allyReady) && (
+                    <View style={st.coopReadyStrip} testID="spire-event-coop-status">
+                      <Icon
+                        name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+                        size={14}
+                        color="#0F766E"
+                        noShadow
+                      />
+                      <Text style={st.coopReadyText}>
+                        {coopReady.localReady && !coopReady.allyReady
+                          ? `Waiting for ${coopReady.allyName}…`
+                          : `${coopReady.allyName} is ready ✓`}
+                      </Text>
+                    </View>
+                  )}
+                  <Btn
+                    testID="spire-event-leave"
+                    disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
+                    label={
+                      coopReady
+                        ? coopReady.localReady && !coopReady.allyReady
+                          ? `Waiting for ${coopReady.allyName}…`
+                          : coopReady.allyReady
+                            ? 'Ready — Continue Together!'
+                            : 'Ready to Continue'
+                        : eventState.ambushEncounter
+                          ? 'Face the Guardian!'
+                          : 'Continue Climb'
+                    }
+                    icon={
+                      coopReady
+                        ? coopReady.localReady && !coopReady.allyReady
+                          ? 'lorc/hourglass'
+                          : 'lorc/checked-shield'
+                        : eventState.ambushEncounter
+                          ? 'lorc/crossed-swords'
+                          : 'lorc/mountaintop'
+                    }
+                    onPress={() => { sfx('confirm'); onLeave(); }}
+                  />
+                </>
               )}
             </View>
           )}
@@ -304,6 +342,8 @@ const st = StyleSheet.create({
   outcomeCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 14, gap: 10 },
   outcomeTitle: { fontSize: 19, fontWeight: '900', color: INK, textAlign: 'center' },
   outcomeText: { fontSize: 13, lineHeight: 19, color: INK, textAlign: 'center' },
+  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
+  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
 });
 
 export default SpireEvent;

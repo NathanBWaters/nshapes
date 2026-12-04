@@ -173,7 +173,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   const spotlight = useAutoSpotlight({
     tourId: 'spire_reward_draft',
     speaker: run.fighter,
-    enabled: unclaimedWeapon,
+    enabled: unclaimedWeapon && !coopReady,
     delayMs: 420,
     dismissOnUnmount: true,
   });

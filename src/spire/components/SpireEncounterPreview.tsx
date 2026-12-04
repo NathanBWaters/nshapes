@@ -24,7 +24,7 @@ import { Btn, CoinPill, Eyebrow, Heart, INK, Skulls, TONE } from '@/adventure/co
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { scaleFoeHpForParty, spireEncounterLoadout } from '../engine/bridge';
-import type { SpireEncounter, SpireRun } from '../types';
+import type { SpireCoopReadyBarrier, SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import { SPIRE_MOTION_INSTANT, SpireStaggerItem } from './SpireMotion';
 
@@ -37,6 +37,7 @@ const formatCounterSetPhrase = (shortLabel: string): string => {
 interface Props {
   run: SpireRun;
   encounter: SpireEncounter;
+  coopReady?: SpireCoopReadyBarrier;
   onFight: () => void;
   onInspectBuild: () => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
@@ -47,6 +48,7 @@ interface Props {
 const SpireEncounterPreview: React.FC<Props> = ({
   run,
   encounter,
+  coopReady,
   onFight,
   onInspectBuild,
   onReorderWeapon,
@@ -203,11 +205,39 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
             <SpireStaggerItem index={3} count={4} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
               <View style={st.actions}>
+                {coopReady && (coopReady.localReady || coopReady.allyReady) && (
+                  <View style={st.coopReadyStrip} testID="spire-preview-coop-status">
+                    <Icon
+                      name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+                      size={14}
+                      color="#0F766E"
+                      noShadow
+                    />
+                    <Text style={st.coopReadyText}>
+                      {coopReady.localReady && !coopReady.allyReady
+                        ? `Waiting for ${coopReady.allyName}…`
+                        : `${coopReady.allyName} is ready ✓`}
+                    </Text>
+                  </View>
+                )}
                 <SpotlightTarget id="spire:preview-fight" scrollRef={previewScrollRef}>
                   <Btn
                     testID="spire-enter-fight"
-                    label="FIGHT!"
-                    icon="lorc/crossed-swords"
+                    disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
+                    label={
+                      coopReady
+                        ? coopReady.localReady && !coopReady.allyReady
+                          ? `Waiting for ${coopReady.allyName}…`
+                          : coopReady.allyReady
+                            ? 'Ready — Fight Together!'
+                            : 'Ready to Fight!'
+                        : 'FIGHT!'
+                    }
+                    icon={
+                      coopReady && coopReady.localReady && !coopReady.allyReady
+                        ? 'lorc/hourglass'
+                        : 'lorc/crossed-swords'
+                    }
                     onPress={() => {
                       spotlight?.notifyTargetActivated('spire:preview-fight');
                       onFight();
@@ -270,6 +300,8 @@ const st = StyleSheet.create({
   lootPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
   lootPillText: { fontSize: 11, fontWeight: '800', color: INK },
   actions: { gap: 8, marginTop: 4 },
+  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
+  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
 });
 
 export default SpireEncounterPreview;

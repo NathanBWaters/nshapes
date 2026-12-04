@@ -127,7 +127,7 @@ export const useCoopFightSync = ({
 
   // Outbound: local damage & local gift charge meter
   useEffect(() => {
-    if (!coopSession) return;
+    if (!coopSession || coopSession.state.sharedOutcome !== 'playing') return;
     const dmgDelta = Math.round(run.totalDamage - lastReportedDmgRef.current);
     const matchDelta = run.matches - lastReportedMatchesRef.current;
     if (matchDelta > 0) {
@@ -136,7 +136,7 @@ export const useCoopFightSync = ({
       setLocalGiftSets(c => Math.min(cap, c + matchDelta));
     }
     if (dmgDelta > 0) {
-      lastReportedDmgRef.current = run.totalDamage;
+      lastReportedDmgRef.current += dmgDelta;
       unackedLocalDmgRef.current += dmgDelta;
       coopSession.callbacks.onDealDamage({
         amount: dmgDelta,
@@ -149,7 +149,7 @@ export const useCoopFightSync = ({
 
   // Outbound: local Parry / Perfect Parry and Synergy counter increments
   useEffect(() => {
-    if (!coopSession) return;
+    if (!coopSession || coopSession.state.sharedOutcome !== 'playing') return;
     const parryOut = pendingCoopParryRef.current;
     if (parryOut) {
       pendingCoopParryRef.current = null;
@@ -182,7 +182,7 @@ export const useCoopFightSync = ({
 
   // Outbound: board counter availability during Parry wind-up
   useEffect(() => {
-    if (!coopSession) return;
+    if (!coopSession || ended || coopSession.state.sharedOutcome !== 'playing') return;
     if (!inParryWindup) {
       lastReportedCounterRef.current = null;
       return;
@@ -191,7 +191,7 @@ export const useCoopFightSync = ({
       lastReportedCounterRef.current = parryCounterAvailable;
       coopSession.callbacks.onBoardCounterStatus(parryCounterAvailable);
     }
-  }, [coopSession, inParryWindup, parryCounterAvailable]);
+  }, [coopSession, ended, inParryWindup, parryCounterAvailable]);
 
   // Outbound: notify co-op session once when fight settles
   useEffect(() => {
@@ -206,6 +206,7 @@ export const useCoopFightSync = ({
     const cs = coopSession.state;
 
     let syncedBossInPulse = false;
+    let rescuedLocalInPulse = false;
     for (const ev of cs.inboundEvents) {
       if (seenInboundEventIdsRef.current.has(ev.id)) continue;
       seenInboundEventIdsRef.current.add(ev.id);
@@ -266,6 +267,7 @@ export const useCoopFightSync = ({
       } else if (ev.kind === 'ally_rescued') {
         const who = shortCoopName(ev.rescuedName ?? cs.allyName);
         if (ev.isLocal) {
+          rescuedLocalInPulse = true;
           dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: shortCoopName(cs.allyName) });
           conductor.triggerHeal();
           void triggerHealHaptic();
@@ -336,7 +338,7 @@ export const useCoopFightSync = ({
     prevPropLocalCagedRef.current = cs.localCaged;
     if (cs.localCaged && !runRef.current.caged) {
       dispatch({ type: 'COOP_SET_CAGED', caged: true });
-    } else if (prevPropCaged && !cs.localCaged && runRef.current.caged) {
+    } else if (prevPropCaged && !cs.localCaged && runRef.current.caged && !rescuedLocalInPulse) {
       dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: cs.allyName });
       conductor.triggerHeal();
       void triggerHealHaptic();

@@ -9,35 +9,19 @@
  * deterministic source of truth.
  */
 import type { CharacterName } from '@/types';
+import {
+  CANONICAL_FIGHTER_LIST,
+  LEGACY_FIGHTER_NAME_MAP,
+  normalizeCanonicalFighterName,
+} from './fighterRoster';
 
-/** Legacy playable fighter display names mapped to their canonical names. */
-export const LEGACY_FIGHTER_NAME_MAP: Readonly<Record<string, CharacterName>> = {
-  Badger: 'Panda',
-  Pelican: 'Axolotl',
-};
+export { CANONICAL_FIGHTER_LIST, LEGACY_FIGHTER_NAME_MAP };
 
 /** Legacy skill-tree node ID prefixes mapped to their canonical slugs. */
 export const LEGACY_SKILL_NODE_PREFIX_MAP: Readonly<Record<string, string>> = {
   'badger-': 'panda-',
   'pelican-': 'axolotl-',
 };
-
-const CANONICAL_FIGHTER_NAMES: ReadonlySet<string> = new Set<CharacterName>([
-  'Orange Tabby',
-  'Sly Fox',
-  'Corgi',
-  'Emperor Penguin',
-  'Axolotl',
-  'Panda',
-  'Cairn Turtle',
-  'Cinder Drake',
-  'Prism Frog',
-  'Bandit Raccoon',
-  'Mimic Octopus',
-  'Storm Jellyfish',
-  'Snap Viper',
-  'March Hare',
-]);
 
 /**
  * Normalize a fighter name from saved data, deep links, or wire payloads.
@@ -56,18 +40,7 @@ export const normalizeFighterName = (name: string): string => {
 export const migrateCharacterName = (
   name: unknown,
   fallback: CharacterName = 'Orange Tabby'
-): CharacterName => {
-  if (typeof name !== 'string') return fallback;
-  const trimmed = name.trim();
-  if (!trimmed) return fallback;
-  const mapped = normalizeFighterName(trimmed);
-  if (CANONICAL_FIGHTER_NAMES.has(mapped)) return mapped as CharacterName;
-  const lower = mapped.toLowerCase();
-  for (const canonical of CANONICAL_FIGHTER_NAMES) {
-    if (canonical.toLowerCase() === lower) return canonical as CharacterName;
-  }
-  return fallback;
-};
+): CharacterName => normalizeCanonicalFighterName(name) ?? fallback;
 
 /** True when a value is one of the retired fighter names (`'Badger'` or `'Pelican'`). */
 export const isLegacyFighterName = (name: unknown): boolean => {
