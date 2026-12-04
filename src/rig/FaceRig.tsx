@@ -188,20 +188,27 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
 
   const rightEdge = eyes.rightTempleX ?? eyes.x + (eyes.x - eyes.templeX);
   const isHashes = cheekStyle === 'hashes';
-  const cheekY = isHashes ? eyeY + radius * 2.38 : eyeY + radius * 1.46;
+  const cheekY = isHashes
+    ? darkMask
+      ? eyeY + Math.max(9.8, radius * 2.58)
+      : eyeY + radius * 2.04
+    : eyeY + radius * 1.46;
   const leftCheekX = isHashes
-    ? Math.max(eyes.templeX + 5.0, leftX - radius * 1.05)
+    ? Math.max(eyes.templeX + 5.0, leftX - (darkMask ? radius * 1.65 : radius * 1.05))
     : Math.max(eyes.templeX + 8.0, leftX - radius * 0.45);
   const rightCheekX = isHashes
-    ? Math.min(rightEdge - 5.0, rightX + radius * 1.05)
+    ? Math.min(rightEdge - 5.0, rightX + (darkMask ? radius * 1.65 : radius * 1.05))
     : Math.min(rightEdge - 8.0, rightX + radius * 0.45);
 
-  const browY = eyeY - radius * 1.5;
+  // Lift brows cleanly above dark eye patches (`panda`, `bandit_raccoon`) so crisp dark ink brows sit on light forehead fur with zero overlap!
+  const browY = darkMask ? eyeY - Math.max(9.2, radius * 2.48) : eyeY - radius * 1.5;
+  // Compact span for inverted white stroke eyes on dark masks so `^ ^`, `> <`, `◡ ◡`, and lid bars never touch or slice the patch perimeter!
+  const er = darkMask ? radius * 0.84 : radius;
   const markRightX = Math.min(Math.max(76, rightEdge + 1.5), rightX + radius * 1.85);
   const markTopY = Math.max(25, eyeY - radius * 1.85);
-  // Park compact anime sweat drop cleanly on upper-right temple (strictly ABOVE & OUTSIDE right eyebrow tip -> ZERO brow collision!)
-  const markLeftX = Math.min(rightEdge - 7.4, rightX + radius * 1.15);
-  const sweatY = Math.max(24.6, eyeY - radius * 2.38);
+  // Park anime sweat drop HIGH & wide beside upper-right temple/ear in open negative space (clears Penguin's raised flipper AND tall Corgi/Hare ears!)
+  const markLeftX = Math.min(94.8, rightEdge + 11.4);
+  const sweatY = Math.max(17.5, eyeY - radius * 3.55);
 
   // Numeric eye-style animation mode for zero-allocation worklet branching
   // 0: standard pupil, 1: spiral_swirl, 2: star_eyes, 3: diamond_gleam, 4: googly_wide, 5: happy_arcs, 6: chill_lines
@@ -279,12 +286,16 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
   const isClosedArcEmotion =
     emotion === 'ecstatic_joy' ||
     emotion === 'victory_proud' ||
+    emotion === 'grace_relief' ||
     emotion === 'heal_bliss' ||
     emotion === 'pet_blush' ||
     emotion === 'pain_wince' ||
     emotion === 'dizzy_ko';
 
-  const useCleanBlinkArc = !isClosedArcEmotion && (eyeAnimMode === 0 || eyeAnimMode === 1);
+  // Use crisp closed eyelid blink arcs for standard dots, spirals, star_eyes, AND googly_wide eyes (prevents flat squashed eyeballs/blobs on idle blinks!)
+  const useCleanBlinkArc =
+    !isClosedArcEmotion &&
+    (eyeAnimMode === 0 || eyeAnimMode === 1 || eyeAnimMode === 2 || eyeAnimMode === 4);
 
   // 2. Left & Right Eye Containers (blink squeeze & 2.5D foreshortening STRICTLY separated from inner spin -> ZERO sheared slits!)
   const leftEyeStyle = useAnimatedStyle(() => {
@@ -314,8 +325,8 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       sx *= pulse;
       sy *= pulse;
     } else if (eyeAnimMode === 5) {
-      sy = (0.28 + 0.72 * open) * (1 + cheek * 0.09);
-      ty = blink * 0.65 - cheek * 0.35;
+      sy = (0.48 + 0.52 * open) * (1 + cheek * 0.09);
+      ty = blink * 0.42 - cheek * 0.35;
     } else if (eyeAnimMode === 6) {
       sx *= 1 + blink * 0.08 + cheek * 0.05;
       sy = 0.45 + 0.55 * open;
@@ -409,8 +420,8 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       sx *= pulse;
       sy *= pulse;
     } else if (eyeAnimMode === 5) {
-      sy = (0.28 + 0.72 * open) * (1 + cheek * 0.09);
-      ty = blink * 0.65 - cheek * 0.35;
+      sy = (0.48 + 0.52 * open) * (1 + cheek * 0.09);
+      ty = blink * 0.42 - cheek * 0.35;
     } else if (eyeAnimMode === 6) {
       sx *= 1 + blink * 0.08 + cheek * 0.05;
       sy = 0.45 + 0.55 * open;
@@ -598,7 +609,8 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     const f = faceBuf.value;
     const open = f[15];
     const mw = f[16];
-    const show = open > 0.14 ? Math.min(1, (open - 0.14) * 4.5) : 0;
+    // Gate cleanly above `0.28` so closed/smirk poses NEVER show a faint grey ghost bar above the mouth (`bouncy_vibe f23`)!
+    const show = open > 0.28 ? Math.min(1, (open - 0.28) * 4.5) : 0;
     return {
       opacity: show,
       transform: [
@@ -862,7 +874,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       const lidFill = palette.lidFill ?? (darkMask ? ink : palette.base);
       if (blinkStageOverride === 2) {
         return {
-          base: <ShutBlinkEye cx={cx} cy={eyeY} r={radius} stroke={eyeStroke} />,
+          base: <ShutBlinkEye cx={cx} cy={eyeY} r={er} stroke={eyeStroke} />,
           pupil: null,
           catchlight: null,
         };
@@ -941,7 +953,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           return {
             base: (
               <Path
-                d={`M ${cx - radius * 1.22} ${eyeY + radius * 0.38} Q ${cx + dir * 0.2} ${eyeY - radius * 1.05} ${cx + radius * 1.22} ${eyeY + radius * 0.38}`}
+                d={`M ${cx - er * 1.22} ${eyeY + er * 0.38} Q ${cx + dir * 0.2} ${eyeY - er * 1.05} ${cx + er * 1.22} ${eyeY + er * 0.38}`}
                 stroke={eyeStroke}
                 strokeWidth={compact ? 3.2 : 2.95}
                 strokeLinecap="round"
@@ -955,9 +967,9 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           return {
             base: (
               <Line
-                x1={cx - radius * 1.24}
+                x1={cx - er * 1.24}
                 y1={eyeY + 0.1}
-                x2={cx + radius * 1.24}
+                x2={cx + er * 1.24}
                 y2={eyeY + 0.1}
                 stroke={eyeStroke}
                 strokeWidth={compact ? 3.35 : 3.1}
@@ -1116,19 +1128,20 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       case 'confident':
       case 'cool_shades': {
         const lidY = eyeY - radius * 0.22;
+        const lidSpan = darkMask ? radius * 1.04 : radius * 1.28;
         return {
           base: (
             <G>
               {darkMask && (
                 <Path
-                  d={`M ${cx - radius * 1.18} ${lidY} A ${radius * 1.18} ${radius * 1.16} 0 1 0 ${cx + radius * 1.18} ${lidY} Z`}
+                  d={`M ${cx - radius * 1.12} ${lidY} A ${radius * 1.12} ${radius * 1.1} 0 1 0 ${cx + radius * 1.12} ${lidY} Z`}
                   fill={MOCHI_HIGHLIGHT}
                 />
               )}
               <Line
-                x1={cx - radius * 1.28}
+                x1={cx - lidSpan}
                 y1={lidY}
-                x2={cx + radius * 1.28}
+                x2={cx + lidSpan}
                 y2={lidY + (emotion === 'cool_shades' ? 0 : -dir * 0.6)}
                 stroke={eyeStroke}
                 strokeWidth={2.7}
@@ -1170,15 +1183,15 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       case 'attack_fierce': {
         const innerY = eyeY - radius * 0.05;
         const outerY = eyeY - radius * 0.58;
-        const x1 = cx - dir * radius * 1.2;
-        const x2 = cx + dir * radius * 1.25;
+        const x1 = cx - dir * er * 1.16;
+        const x2 = cx + dir * er * 1.2;
         const lidY = eyeY - radius * 0.15;
         return {
           base: (
             <G>
               {darkMask && (
                 <Path
-                  d={`M ${cx - radius * 1.16} ${lidY} A ${radius * 1.16} ${radius * 1.14} 0 1 0 ${cx + radius * 1.16} ${lidY} Z`}
+                  d={`M ${cx - radius * 1.12} ${lidY} A ${radius * 1.12} ${radius * 1.1} 0 1 0 ${cx + radius * 1.12} ${lidY} Z`}
                   fill={MOCHI_HIGHLIGHT}
                 />
               )}
@@ -1219,13 +1232,13 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           base: (
             <G>
               <Path
-                d={`M ${cx - radius * 1.2} ${eyeY - radius * 0.2} L ${cx + radius * 1.2} ${eyeY - radius * 0.2}`}
+                d={`M ${cx - er * 1.18} ${eyeY - er * 0.2} L ${cx + er * 1.18} ${eyeY - er * 0.2}`}
                 stroke={eyeStroke}
                 strokeWidth={3.1}
                 strokeLinecap="round"
               />
               <Path
-                d={`M ${cx - radius * 0.9} ${eyeY + radius * 0.45} Q ${cx} ${eyeY + radius * 0.15} ${cx + radius * 0.9} ${eyeY + radius * 0.45}`}
+                d={`M ${cx - er * 0.88} ${eyeY + er * 0.45} Q ${cx} ${eyeY + er * 0.15} ${cx + er * 0.88} ${eyeY + er * 0.45}`}
                 stroke={eyeStroke}
                 strokeWidth={2.2}
                 strokeLinecap="round"
@@ -1239,7 +1252,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       case 'mistake_oops':
         if (isRight) {
           return {
-            base: <WinceChevronEye cx={cx} cy={eyeY} r={radius * 0.95} stroke={eyeStroke} side="right" />,
+            base: <WinceChevronEye cx={cx} cy={eyeY} r={er * 0.95} stroke={eyeStroke} side="right" />,
             pupil: null,
             catchlight: null,
           };
@@ -1259,14 +1272,13 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           catchlight: null,
         };
       case 'grace_relief':
+        // Symmetrical peaceful downward-curved closed sigh eyelids (`◡ ◡`) — clean relief expression & natural blink-bridge into `pet_blush`!
         return {
-          base: !isRight ? (
-            <CrescentEye cx={cx} cy={eyeY} r={radius} stroke={eyeStroke} />
-          ) : (
+          base: (
             <Path
-              d={`M ${cx - radius * 1.2} ${eyeY + 0.5} Q ${cx - radius * 0.4} ${eyeY - radius * 0.72} ${cx + radius * 0.2} ${eyeY + 0.35} Q ${cx + radius * 0.75} ${eyeY + radius * 0.85} ${cx + radius * 1.2} ${eyeY - 0.25}`}
+              d={`M ${cx - er * 1.1} ${eyeY - 0.35} Q ${cx} ${eyeY + er * 0.72} ${cx + er * 1.1} ${eyeY - 0.35}`}
               stroke={eyeStroke}
-              strokeWidth={2.7}
+              strokeWidth={2.75}
               strokeLinecap="round"
               fill="none"
             />
@@ -1276,7 +1288,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         };
       case 'pain_wince':
         return {
-          base: <WinceChevronEye cx={cx} cy={eyeY} r={radius} stroke={eyeStroke} side={isRight ? 'right' : 'left'} />,
+          base: <WinceChevronEye cx={cx} cy={eyeY} r={er} stroke={eyeStroke} side={isRight ? 'right' : 'left'} />,
           pupil: null,
           catchlight: null,
         };
@@ -1285,7 +1297,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           base: (
             <G>
               <Ellipse cx={cx + 0.5} cy={eyeY + 0.5} rx={radius * 1.45} ry={radius * 1.18} fill="#7D5C96" opacity={0.34} />
-              <WinceChevronEye cx={cx} cy={eyeY} r={radius * 0.95} stroke={eyeStroke} side="right" />
+              <WinceChevronEye cx={cx} cy={eyeY} r={er * 0.95} stroke={eyeStroke} side="right" />
             </G>
           ),
           pupil: null,
@@ -1300,7 +1312,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       case 'heal_bliss':
       case 'pet_blush':
         return {
-          base: <CrescentEye cx={cx} cy={eyeY} r={radius * 1.04} stroke={eyeStroke} />,
+          base: <CrescentEye cx={cx} cy={eyeY} r={er * 1.04} stroke={eyeStroke} />,
           pupil: null,
           catchlight: null,
         };
@@ -1312,7 +1324,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         };
       case 'ecstatic_joy':
         return {
-          base: <CrescentEye cx={cx} cy={eyeY} r={radius * 1.12} stroke={eyeStroke} />,
+          base: <CrescentEye cx={cx} cy={eyeY} r={er * 1.1} stroke={eyeStroke} />,
           pupil: null,
           catchlight: null,
         };
@@ -1320,7 +1332,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         return {
           base: (
             <Path
-              d={`M ${cx - radius * 1.2} ${eyeY + radius * 0.4} Q ${cx} ${eyeY - radius * 1.24} ${cx + radius * 1.2} ${eyeY + radius * 0.4}`}
+              d={`M ${cx - er * 1.16} ${eyeY + er * 0.4} Q ${cx} ${eyeY - er * 1.2} ${cx + er * 1.16} ${eyeY + er * 0.4}`}
               stroke={eyeStroke}
               strokeWidth={3.1}
               strokeLinecap="round"
@@ -1345,9 +1357,9 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         return {
           base: darkMask ? (
             <G>
-              <Path d={`M ${cx - radius * 1.15} ${eyeY} A ${radius * 1.12} ${radius * 1.02} 0 0 0 ${cx + radius * 1.15} ${eyeY} Z`} fill={MOCHI_HIGHLIGHT} />
-              <Path d={`M ${cx - radius * 0.78} ${eyeY} A ${radius * 0.78} ${radius * 0.72} 0 0 0 ${cx + radius * 0.78} ${eyeY} Z`} fill={pupilColor} />
-              <Line x1={cx - radius * 1.25} y1={eyeY - 0.3} x2={cx + radius * 1.25} y2={eyeY - 0.3} stroke={eyeStroke} strokeWidth={2.8} strokeLinecap="round" />
+              <Path d={`M ${cx - radius * 1.04} ${eyeY} A ${radius * 1.02} ${radius * 0.94} 0 0 0 ${cx + radius * 1.04} ${eyeY} Z`} fill={MOCHI_HIGHLIGHT} />
+              <Path d={`M ${cx - radius * 0.72} ${eyeY} A ${radius * 0.72} ${radius * 0.68} 0 0 0 ${cx + radius * 0.72} ${eyeY} Z`} fill={pupilColor} />
+              <Line x1={cx - er * 1.16} y1={eyeY - 0.3} x2={cx + er * 1.16} y2={eyeY - 0.3} stroke={eyeStroke} strokeWidth={2.7} strokeLinecap="round" />
             </G>
           ) : (
             <SleepyLidEye cx={cx} cy={eyeY} r={radius} stroke={eyeStroke} irisColor={pupilColor} />
@@ -1357,7 +1369,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         };
       case 'silly_blep':
         return {
-          base: <WinceChevronEye cx={cx} cy={eyeY} r={radius * 0.92} stroke={eyeStroke} side="right" />,
+          base: <WinceChevronEye cx={cx} cy={eyeY} r={er * 0.92} stroke={eyeStroke} side="right" />,
           pupil: null,
           catchlight: null,
         };
@@ -1367,82 +1379,90 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
   };
 
   /* ---- Independent Left & Right Eyebrow Geometry ---- */
-  const bw = radius * 1.12;
-  const browSw = compact ? 2.65 : 2.35;
+  // Compact inward-seated brows (`0.84 * radius`, nudged `0.24 * radius` inward) -> guaranteed orange/fur margin inside tapered craniums even at full head tilt/yaw!
+  const bw = radius * 0.84;
+  const browSw = compact ? 2.6 : 2.3;
 
-  const renderSingleBrow = (cx: number, isRight: boolean) => {
+  // Eyebrows ALWAYS draw in crisp dark ink (`ink`, never white `eyeStroke`) because forehead fur above eye patches is light (`panda`, `bandit_raccoon`)!
+  const renderSingleBrow = (rawCx: number, isRight: boolean) => {
+    const cx = rawCx + (isRight ? -radius * 0.24 : radius * 0.24);
     switch (emotion) {
       case 'confident':
         return isRight ? (
-          <Path d={`M ${cx - bw} ${browY - 0.2} Q ${cx} ${browY - 2.6} ${cx + bw} ${browY - 0.8}`} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" fill="none" />
+          <Path d={`M ${cx - bw} ${browY - 0.2} Q ${cx} ${browY - 2.6} ${cx + bw} ${browY - 0.8}`} stroke={ink} strokeWidth={browSw} strokeLinecap="round" fill="none" />
         ) : (
-          <Line x1={cx - bw} y1={browY - 0.3} x2={cx + bw} y2={browY + 1.0} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY - 0.3} x2={cx + bw} y2={browY + 1.0} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         );
       case 'cool_shades':
         return isRight ? (
-          <Line x1={cx - bw} y1={browY + 0.2} x2={cx + bw} y2={browY - 1.5} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 0.2} x2={cx + bw} y2={browY - 1.5} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         ) : (
-          <Line x1={cx - bw} y1={browY + 0.4} x2={cx + bw} y2={browY + 0.4} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 0.4} x2={cx + bw} y2={browY + 0.4} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         );
       case 'focused':
         return isRight ? (
-          <Line x1={cx - bw} y1={browY + 0.9} x2={cx + bw} y2={browY - 0.8} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 0.9} x2={cx + bw} y2={browY - 0.8} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         ) : (
-          <Line x1={cx - bw} y1={browY - 0.8} x2={cx + bw} y2={browY + 0.9} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY - 0.8} x2={cx + bw} y2={browY + 0.9} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         );
       case 'fired_up':
       case 'attack_fierce':
         return isRight ? (
-          <Path d={`M ${cx - bw * 0.92} ${browY + 1.1} Q ${cx + bw * 0.1} ${browY - 0.1} ${cx + bw} ${browY - 1.0}`} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" fill="none" />
+          <Path d={`M ${cx - bw * 0.92} ${browY + 1.1} Q ${cx + bw * 0.1} ${browY - 0.1} ${cx + bw} ${browY - 1.0}`} stroke={ink} strokeWidth={browSw} strokeLinecap="round" fill="none" />
         ) : (
-          <Path d={`M ${cx - bw} ${browY - 1.0} Q ${cx - bw * 0.1} ${browY - 0.1} ${cx + bw * 0.92} ${browY + 1.1}`} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" fill="none" />
+          <Path d={`M ${cx - bw} ${browY - 1.0} Q ${cx - bw * 0.1} ${browY - 0.1} ${cx + bw * 0.92} ${browY + 1.1}`} stroke={ink} strokeWidth={browSw} strokeLinecap="round" fill="none" />
         );
       case 'counter_parry':
         return isRight ? (
-          <Line x1={cx - bw} y1={browY + 0.7} x2={cx + bw * 1.12} y2={browY - 1.7} stroke={eyeStroke} strokeWidth={browSw + 0.3} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 0.7} x2={cx + bw * 1.12} y2={browY - 1.7} stroke={ink} strokeWidth={browSw + 0.3} strokeLinecap="round" />
         ) : (
-          <Line x1={cx - bw} y1={browY - 1.1} x2={cx + bw} y2={browY + 1.2} stroke={eyeStroke} strokeWidth={browSw + 0.3} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY - 1.1} x2={cx + bw} y2={browY + 1.2} stroke={ink} strokeWidth={browSw + 0.3} strokeLinecap="round" />
         );
       case 'shield_block':
         return isRight ? (
-          <Line x1={cx - bw} y1={browY + 1.7} x2={cx + bw * 1.08} y2={browY + 0.4} stroke={eyeStroke} strokeWidth={browSw + 0.45} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 1.7} x2={cx + bw * 1.08} y2={browY + 0.4} stroke={ink} strokeWidth={browSw + 0.45} strokeLinecap="round" />
         ) : (
-          <Line x1={cx - bw * 1.08} y1={browY + 0.4} x2={cx + bw} y2={browY + 1.7} stroke={eyeStroke} strokeWidth={browSw + 0.45} strokeLinecap="round" />
+          <Line x1={cx - bw * 1.08} y1={browY + 0.4} x2={cx + bw} y2={browY + 1.7} stroke={ink} strokeWidth={browSw + 0.45} strokeLinecap="round" />
         );
       case 'mistake_oops':
         return isRight ? (
-          <Line x1={cx - bw} y1={browY + 0.8} x2={cx + bw} y2={browY - 0.9} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 0.8} x2={cx + bw} y2={browY - 0.9} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         ) : (
-          <Path d={`M ${cx - bw} ${browY - 0.4} Q ${cx} ${browY - 2.5} ${cx + bw} ${browY + 0.6}`} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" fill="none" />
+          <Path d={`M ${cx - bw} ${browY - 0.4} Q ${cx} ${browY - 2.5} ${cx + bw} ${browY + 0.6}`} stroke={ink} strokeWidth={browSw} strokeLinecap="round" fill="none" />
         );
       case 'urgent_sweat':
       case 'defeat_slump':
         return isRight ? (
-          <Line x1={cx - bw} y1={browY - 1.2} x2={cx + bw} y2={browY + 1.2} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY - 1.2} x2={cx + bw} y2={browY + 1.2} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         ) : (
-          <Line x1={cx - bw} y1={browY + 1.2} x2={cx + bw} y2={browY - 1.2} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY + 1.2} x2={cx + bw} y2={browY - 1.2} stroke={ink} strokeWidth={browSw} strokeLinecap="round" />
         );
       case 'battered_grit':
         return !isRight ? (
-          <Line x1={cx - bw} y1={browY - 1.1} x2={cx + bw} y2={browY + 1.2} stroke={eyeStroke} strokeWidth={browSw + 0.3} strokeLinecap="round" />
+          <Line x1={cx - bw} y1={browY - 1.1} x2={cx + bw} y2={browY + 1.2} stroke={ink} strokeWidth={browSw + 0.3} strokeLinecap="round" />
         ) : null;
       case 'aha_hint':
       case 'powerup_hype':
         return (
-          <Path d={`M ${cx - bw * 0.9} ${browY - 0.6} Q ${cx} ${browY - 2.7} ${cx + bw * 0.9} ${browY - 0.6}`} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" fill="none" />
+          <Path d={`M ${cx - bw * 0.9} ${browY - 0.6} Q ${cx} ${browY - 2.7} ${cx + bw * 0.9} ${browY - 0.6}`} stroke={ink} strokeWidth={browSw} strokeLinecap="round" fill="none" />
         );
       case 'silly_blep':
-        return isRight ? (
-          <Line x1={cx - bw * 0.8} y1={browY + 0.4} x2={cx + bw * 0.8} y2={browY + 0.4} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" />
-        ) : (
-          <Path d={`M ${cx - bw * 0.85} ${browY - 0.8} Q ${cx} ${browY - 2.5} ${cx + bw * 0.85} ${browY - 0.6}`} stroke={eyeStroke} strokeWidth={browSw} strokeLinecap="round" fill="none" />
+        // Playfully arched matching brows on BOTH sides (eliminates jarring 1-frame brow mirror-flip when swapping from `confident` in `bouncy_vibe`!)
+        return (
+          <Path
+            d={`M ${cx - bw * 0.85} ${browY - 0.5} Q ${cx} ${browY - 2.2} ${cx + bw * 0.85} ${browY - 0.5}`}
+            stroke={ink}
+            strokeWidth={browSw}
+            strokeLinecap="round"
+            fill="none"
+          />
         );
       default:
         // Soft curved expressive acting brow (opacity stays 0 at flat rest, fades in on dynamic brow beats!)
         return (
           <Path
             d={`M ${cx - bw * 0.85} ${browY + 0.2} Q ${cx} ${browY - 1.5} ${cx + bw * 0.85} ${browY + 0.2}`}
-            stroke={eyeStroke}
+            stroke={ink}
             strokeWidth={compact ? 2.2 : 1.95}
             strokeLinecap="round"
             fill="none"
@@ -1628,12 +1648,13 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           </G>
         );
       case 'mistake_oops':
+        // Inset cleanly below nose (`+3.0 * s`, compact vertical radius `2.45 * s`) -> crisp white muzzle separation!
         return (
           <Ellipse
             cx={mx}
-            cy={my + 1.5 * s}
-            rx={2.6 * s}
-            ry={3.1 * s}
+            cy={my + 3.0 * s}
+            rx={2.35 * s}
+            ry={2.45 * s}
             fill={tongueColor}
             stroke={ink}
             strokeWidth={sw}
@@ -1669,7 +1690,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           </G>
         );
       case 'urgent_sweat':
-        return <Ellipse cx={mx} cy={my + 1.2} rx={2.8 * s} ry={3.2 * s} fill={tongueColor} stroke={ink} strokeWidth={2} />;
+        return <Ellipse cx={mx} cy={my + 3.0 * s} rx={2.45 * s} ry={2.5 * s} fill={tongueColor} stroke={ink} strokeWidth={2} />;
       case 'sleepy_doze':
         return <Circle cx={mx} cy={my + 1.2} r={2.2 * s} fill={tongueColor} stroke={ink} strokeWidth={1.9} />;
       case 'aha_hint':
@@ -1796,7 +1817,8 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     !(mouth.kind === 'axolotl_wave' && isNeutral) &&
     (isNeutral || emotion === 'confident');
 
-  const showSweat = emotion === 'urgent_sweat' || emotion === 'mistake_oops' || emotion === 'grace_relief';
+  // Strictly exclude `grace_relief` so panic sweat vanishes cleanly upon relief (ZERO ghosting translucent sweatdrop!)
+  const showSweat = emotion === 'urgent_sweat' || emotion === 'mistake_oops';
   const showSparkle = emotion === 'aha_hint' || emotion === 'cool_shades' || emotion === 'fired_up';
   const sparkleColor =
     emotion === 'cool_shades' ? MOCHI_HIGHLIGHT : emotion === 'fired_up' ? '#E07B39' : '#F1C44D';
@@ -1951,11 +1973,11 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, leftBlinkArcStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
             <Path
-              d={`M ${leftX - radius * 1.16} ${eyeY - 0.5} A ${radius * 1.16} ${radius * 0.92} 0 0 1 ${leftX + radius * 1.16} ${eyeY - 0.5} Q ${leftX} ${eyeY - 0.5 + radius * 0.68} ${leftX - radius * 1.16} ${eyeY - 0.5} Z`}
+              d={`M ${leftX - er * 1.16} ${eyeY - 0.5} A ${er * 1.16} ${er * 0.92} 0 0 1 ${leftX + er * 1.16} ${eyeY - 0.5} Q ${leftX} ${eyeY - 0.5 + er * 0.68} ${leftX - er * 1.16} ${eyeY - 0.5} Z`}
               fill={palette.lidFill ?? palette.base}
             />
             <Path
-              d={`M ${leftX - radius * 1.12} ${eyeY - 0.45} Q ${leftX} ${eyeY - 0.45 + radius * 0.7} ${leftX + radius * 1.12} ${eyeY - 0.45}`}
+              d={`M ${leftX - er * 1.12} ${eyeY - 0.45} Q ${leftX} ${eyeY - 0.45 + er * 0.7} ${leftX + er * 1.12} ${eyeY - 0.45}`}
               stroke={eyeStroke}
               strokeWidth={compact ? 2.35 : 2.05}
               strokeLinecap="round"
@@ -1993,11 +2015,11 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rightBlinkArcStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
             <Path
-              d={`M ${rightX - radius * 1.16} ${eyeY - 0.5} A ${radius * 1.16} ${radius * 0.92} 0 0 1 ${rightX + radius * 1.16} ${eyeY - 0.5} Q ${rightX} ${eyeY - 0.5 + radius * 0.68} ${rightX - radius * 1.16} ${eyeY - 0.5} Z`}
+              d={`M ${rightX - er * 1.16} ${eyeY - 0.5} A ${er * 1.16} ${er * 0.92} 0 0 1 ${rightX + er * 1.16} ${eyeY - 0.5} Q ${rightX} ${eyeY - 0.5 + er * 0.68} ${rightX - er * 1.16} ${eyeY - 0.5} Z`}
               fill={palette.lidFill ?? palette.base}
             />
             <Path
-              d={`M ${rightX - radius * 1.12} ${eyeY - 0.45} Q ${rightX} ${eyeY - 0.45 + radius * 0.7} ${rightX + radius * 1.12} ${eyeY - 0.45}`}
+              d={`M ${rightX - er * 1.12} ${eyeY - 0.45} Q ${rightX} ${eyeY - 0.45 + er * 0.7} ${rightX + er * 1.12} ${eyeY - 0.45}`}
               stroke={eyeStroke}
               strokeWidth={compact ? 2.35 : 2.05}
               strokeLinecap="round"
@@ -2050,7 +2072,12 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         </Svg>
       </Animated.View>
 
-      {/* 5. Live Animated Emotion VFX (ZERO motionless clipart stamps!) */}
+          </Animated.View>
+        </View>
+      </View>
+
+      {/* B. Unclipped External Crown & Temple Emotion VFX (sweat drop, joy sparkles, pain burst, hint sparkle, heal plus, orbiting dizzy stars, floating Zzz!) */}
+      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, facePlaneStyle]} pointerEvents="none">
       {showSweat && (
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, sweatVfxStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
@@ -2065,17 +2092,17 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         </Animated.View>
       )}
 
-      {/* Animated out-of-phase twinkling eye-corner sparkles (inset comfortably inside forehead — ZERO head-rim collision!) */}
+      {/* Animated out-of-phase twinkling joy sparkles in clean open air well outside ears/temples (ZERO brow-dot or ear collision on any yaw!) */}
       {emotion === 'ecstatic_joy' && !hasEyewear && (
         <>
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyeSparkleLStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-              <Sparkle4 cx={leftX - radius * 0.52} cy={eyeY - radius * 1.28} r={radius * 0.52} fill="#F7C948" strokeWidth={0.7} />
+              <Sparkle4 cx={Math.max(8.5, eyes.templeX - 5.4)} cy={Math.max(24, eyeY - radius * 1.05)} r={radius * 0.44} fill="#F7C948" strokeWidth={0.75} />
             </Svg>
           </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyeSparkleRStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-              <Sparkle4 cx={rightX + radius * 0.52} cy={eyeY - radius * 1.28} r={radius * 0.52} fill="#F7C948" strokeWidth={0.7} />
+              <Sparkle4 cx={Math.min(91.5, rightEdge + 5.4)} cy={Math.max(24, eyeY - radius * 1.05)} r={radius * 0.44} fill="#F7C948" strokeWidth={0.75} />
             </Svg>
           </Animated.View>
         </>
@@ -2083,23 +2110,18 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       {emotion === 'victory_proud' && !hasEyewear && (
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyeSparkleRStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-            <Sparkle4 cx={rightX + radius * 1.42} cy={eyeY - radius * 1.46} r={radius * 0.6} fill="#F1C44D" strokeWidth={1.05} />
+            <Sparkle4 cx={Math.min(89.5, rightEdge + 3.2)} cy={Math.max(19, eyeY - radius * 1.6)} r={radius * 0.56} fill="#F1C44D" strokeWidth={1.05} />
           </Svg>
         </Animated.View>
       )}
-          </Animated.View>
-        </View>
-      </View>
 
-      {/* B. Unclipped External Crown Emotion VFX (pain burst, hint sparkle, heal plus, orbiting dizzy stars, floating Zzz!) */}
-      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, facePlaneStyle]} pointerEvents="none">
       {emotion === 'pain_wince' && (
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, popVeinVfxStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
             <G>
-              {/* Centered crown-sky impact cluster well clear of top-left gill even on deep recoil (`f037`)! */}
-              <StarBurst cx={47.2} cy={9.0} outer={3.9} inner={1.7} fill="#F5B700" strokeWidth={1.25} />
-              <Sparkle4 cx={61.0} cy={10.2} r={2.8} fill="#E86552" strokeWidth={1.15} />
+              {/* Elevated crown-sky impact cluster well clear of tall ears & gills even on deep recoil (`f037`)! */}
+              <StarBurst cx={47.2} cy={5.2} outer={3.7} inner={1.6} fill="#F5B700" strokeWidth={1.25} />
+              <Sparkle4 cx={61.4} cy={6.4} r={2.6} fill="#E86552" strokeWidth={1.15} />
             </G>
           </Svg>
         </Animated.View>

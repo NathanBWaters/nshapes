@@ -363,45 +363,45 @@ export const NECKWEAR: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
-      // Crisp bright golden-sage scout neckerchief collar sitting visibly BELOW chin ink (ZERO dark chin merge!)
+      // Crisp bright golden-sage scout neckerchief draped clearly BELOW chubby chin contours right in the open Explorer Vest V!
       return neckGroup(sockets, [
-        castShadow('M -11.4 1.6 C -6.2 4.2, 6.2 4.2, 11.4 1.6 C 6.0 3.4, -6.0 3.4, -11.4 1.6 Z', 0.14),
-        // Sunlit sage collar band seated clearly below chin contour (`y = 0.0..3.8`)
+        castShadow('M -13.2 2.4 C -7.0 6.2, 7.0 6.2, 13.2 2.4 C 6.8 5.2, -6.8 5.2, -13.2 2.4 Z', 0.16),
+        // Sunlit sage collar band seated clearly below chin contour (`y = 0.4..5.4`)
         {
           kind: 'path',
-          d: 'M -12.2 -0.2 C -6.8 1.6, -2.6 2.2, 0 2.2 C 2.6 2.2, 6.8 1.6, 12.2 -0.2 C 11.6 1.8, 6.8 4.0, 0 4.0 C -6.8 4.0, -11.6 1.8, -12.2 -0.2 Z',
+          d: 'M -14.0 0.4 C -7.8 2.6, -2.8 3.2, 0 3.2 C 2.8 3.2, 7.8 2.6, 14.0 0.4 C 13.2 3.0, 7.6 5.6, 0 5.6 C -7.6 5.6, -13.2 3.0, -14.0 0.4 Z',
           gradient: makeTone(colors.accent, 0.22, 0.08),
           stroke: ink,
-          strokeWidth: 1.45,
+          strokeWidth: 1.85,
         },
-        // Compact left pointed leaf-shaped scout tail
+        // Left pointed leaf-shaped scout tail hanging crisply over upper chest
         {
           kind: 'path',
-          d: 'M -0.6 3.4 C -3.0 4.6, -4.0 7.2, -3.2 9.2 C -1.2 8.4, 0.1 6.2, 0.2 3.8 Z',
+          d: 'M -0.8 4.8 C -4.0 6.4, -5.6 9.8, -4.6 12.6 C -1.8 11.4, 0.1 8.4, 0.2 5.2 Z',
           gradient: makeTone(colors.accent, 0.18, 0.12),
           stroke: ink,
-          strokeWidth: 1.45,
+          strokeWidth: 1.8,
         },
-        // Compact right pointed leaf-shaped scout tail
+        // Right pointed leaf-shaped scout tail
         {
           kind: 'path',
-          d: 'M 0.6 3.4 C 3.0 4.6, 4.0 7.2, 3.2 9.2 C 1.2 8.4, -0.1 6.2, -0.2 3.8 Z',
+          d: 'M 0.8 4.8 C 4.0 6.4, 5.6 9.8, 4.6 12.6 C 1.8 11.4, -0.1 8.4, -0.2 5.2 Z',
           gradient: makeTone(colors.primary, 0.2, 0.12),
           stroke: ink,
-          strokeWidth: 1.45,
+          strokeWidth: 1.8,
         },
-        // Compact centered scout knot
+        // Crisp centered scout knot
         {
           kind: 'ellipse',
           cx: 0,
-          cy: 3.1,
-          rx: 2.1,
-          ry: 1.6,
+          cy: 4.5,
+          rx: 2.65,
+          ry: 2.0,
           gradient: makeTone(colors.accent, 0.28, 0.1),
           stroke: ink,
-          strokeWidth: 1.4,
+          strokeWidth: 1.75,
         },
-        { kind: 'rim', d: 'M -0.9 2.4 Q 0 2.0 0.8 2.4', strokeWidth: 0.95, opacity: 0.55 },
+        { kind: 'rim', d: 'M -1.1 3.7 Q 0 3.2 1.1 3.7', strokeWidth: 1.05, opacity: 0.6 },
       ]);
     },
   },

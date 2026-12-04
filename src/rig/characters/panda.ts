@@ -49,12 +49,12 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
     templeX: 21,        // Wide 64u dumpling jowl contour
     rightTempleX: 79,
     angle: 0,
-    eyeRadius: 4.5,
+    eyeRadius: 3.65,    // Compact crisp diamond/crescent span -> >= 4u velvety charcoal margin inside patches even at 3/4 yaw!
   },
   hat: {
     x: 50,
-    y: 21.5,
-    bandWidth: 38,      // Explorer Cap nestles cleanly between big round charcoal ears
+    y: 20.1,
+    bandWidth: 38,      // Explorer Cap & Propeller Beanie nestle cleanly between big round charcoal ears atop fuller Ref #07 crown!
     angle: 0,
     earMode: 'between',
   },
@@ -91,57 +91,39 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Seamless filled 64u mochi dumpling bear head (narrower 46u temples -> huge soft 64u jowls x=18..82!)
+  // Smooth monotonic C1 Ref #07 plump pear-dumpling head (fuller y=19.8 crown sweeping cleanly into wide cheeks x=20.0..80.0 — ZERO concave temple pinch!)
   {
     kind: 'path',
-    d: 'M 50 21.2 C 63 21.2, 72.2 27.6, 75.2 38 C 79.8 42.4, 82 48.8, 78 54 C 73 58, 62.2 58.8, 50 58.8 C 37.8 58.8, 27 58, 22 54 C 18 48.8, 20.2 42.4, 24.8 38 C 27.8 27.6, 37 21.2, 50 21.2 Z',
+    d: 'M 50 19.8 C 65.2 19.8, 76.2 28.6, 79.4 42.4 C 81.2 49.4, 78.2 55.2, 71.0 57.6 C 65.2 58.8, 57.8 59.0, 50 59.0 C 42.2 59.0, 34.8 58.8, 29.0 57.6 C 21.8 55.2, 18.8 49.4, 20.6 42.4 C 23.8 28.6, 34.8 19.8, 50 19.8 Z',
     fill: 'primary',
-    stroke: 'none',
-  },
-  // Open outer hand-inked dumpling contour (bold 3.0u around crown & wide jowls, softening at throat!)
-  {
-    kind: 'path',
-    d: 'M 32.5 56.6 C 27 55.8, 23.6 55, 22 54 C 18 48.8, 20.2 42.4, 24.8 38 C 27.8 27.6, 37 21.2, 50 21.2 C 63 21.2, 72.2 27.6, 75.2 38 C 79.8 42.4, 82 48.8, 78 54 C 76.4 55, 73 55.8, 67.5 56.6',
-    fill: 'none',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
-    lineCap: 'round',
     lineJoin: 'round',
   },
-  // Soft warm paper cel-shadow along lower chin + gentle chin crease
+  // Soft warm paper cel-shadow strictly inset inside lower chin contour
   {
     kind: 'path',
-    d: 'M 28.5 54.6 C 37 58.4, 63 58.4, 71.5 54.6 C 63 57, 37 57, 28.5 54.6 Z',
+    d: 'M 28.5 54.0 C 37 57.4, 63 57.4, 71.5 54.0 C 63 56.2, 37 56.2, 28.5 54.0 Z',
     fill: PAPER_SHADOW,
     opacity: 0.72,
     skipInSilhouette: true,
   },
-  {
-    kind: 'path',
-    d: 'M 33.2 56.6 C 40.5 58.8, 59.5 58.8, 66.8 56.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.6,
-    opacity: 0.68,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
 ];
 
-// Volumetric luminous ivory-white dumpling back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+// Volumetric luminous ivory-white monotonic pear-dome back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.86`)
 const HEAD_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 50 21.2 C 63 21.2, 72.2 27.6, 75.2 38 C 79.8 42.4, 82 48.8, 78 54 C 73 58, 62.2 58.8, 50 58.8 C 37.8 58.8, 27 58, 22 54 C 18 48.8, 20.2 42.4, 24.8 38 C 27.8 27.6, 37 21.2, 50 21.2 Z',
+    d: 'M 50 19.8 C 65.2 19.8, 76.2 28.6, 79.4 42.4 C 81.2 49.4, 78.2 55.2, 71.0 57.6 C 65.2 58.8, 57.8 59.0, 50 59.0 C 42.2 59.0, 34.8 58.8, 29.0 57.6 C 21.8 55.2, 18.8 49.4, 20.6 42.4 C 23.8 28.6, 34.8 19.8, 50 19.8 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
     lineJoin: 'round',
   },
-  // Soft warm paper cel-shadow crescent along lower nape
+  // Soft warm paper cel-shadow crescent strictly inset along lower nape
   {
     kind: 'path',
-    d: 'M 26 51.8 C 36 58, 64 58, 74 51.8 C 64 56, 36 56, 26 51.8 Z',
+    d: 'M 26 52.0 C 36 57.4, 64 57.4, 74 52.0 C 64 55.8, 36 55.8, 26 52.0 Z',
     fill: PAPER_SHADOW,
     opacity: 0.72,
     skipInSilhouette: true,
@@ -149,91 +131,93 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  // SOLID tilted charcoal pear-oval eye patches (ZERO thick stroke ring! Clean ~10.8u snow-white nose bridge!)
+  // Exact Ref #07 plush borderless tilted pear-teardrop charcoal eye patches (`stroke: 'none'`, `facePlane: true` -> generous charcoal margin framing all inverted white eye expressions!)
   {
     kind: 'ellipse',
-    cx: 36.2,
-    cy: 40.4,
-    rx: 8.4,
-    ry: 9.4,
+    cx: 36.8,
+    cy: 41.0,
+    rx: 7.9,
+    ry: 8.1,
     fill: '#3B383B',
     stroke: 'none',
-    transform: 'rotate(24 36.2 40.4)',
+    transform: 'rotate(23 36.8 41.0)',
     skipInSilhouette: true,
+    facePlane: true,
   },
   {
     kind: 'ellipse',
-    cx: 63.8,
-    cy: 40.4,
-    rx: 8.4,
-    ry: 9.4,
+    cx: 63.2,
+    cy: 41.0,
+    rx: 7.9,
+    ry: 8.1,
     fill: '#3B383B',
     stroke: 'none',
-    transform: 'rotate(-24 63.8 40.4)',
+    transform: 'rotate(-23 63.2 41.0)',
     skipInSilhouette: true,
-  },
-  // Delicate curved snout-bridge arc directly above Panda's tiny nose (signature Ref #07 detail!)
-  {
-    kind: 'path',
-    d: 'M 48 43.2 Q 50 42.2 52 43.2',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.inner,
-    lineCap: 'round',
-    skipInSilhouette: true,
+    facePlane: true,
   },
 ];
 
 /* ========================================================================== */
-/* 4. EARS (Big Plump Round Charcoal Panda Ears)                              */
+/* 4. EARS (Deeply-Rooted CLOSED Plump Round Charcoal Panda Ears)             */
 /* ========================================================================== */
 
 const EAR_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'circle',
-    cx: 27.6,
-    cy: 21.5,
-    r: 8.8,
+    cx: 28.2,
+    cy: 22.0,
+    r: 9.0,
     fill: 'secondary',
     stroke: 'stroke',
     strokeWidth: 2.9,
   },
   {
     kind: 'rim',
-    d: 'M 22.4 17.8 C 24 15.2, 27.2 14.4, 29.8 15.2',
+    d: 'M 23.4 18.8 C 25.0 16.6, 27.6 15.8, 30.0 16.4',
     stroke: '#7A767E',
-    strokeWidth: 1.9,
-    opacity: 0.42,
+    strokeWidth: 1.7,
+    opacity: 0.28,
   },
 ];
 
 const EAR_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'circle',
-    cx: 72.4,
-    cy: 21.5,
-    r: 8.8,
+    cx: 71.8,
+    cy: 22.0,
+    r: 9.0,
     fill: 'secondary',
     stroke: 'stroke',
     strokeWidth: 2.9,
   },
   {
     kind: 'rim',
-    d: 'M 68.2 15.2 C 70.8 14.4, 74 15.2, 75.6 17.8',
+    d: 'M 70.0 16.4 C 72.4 15.8, 75.0 16.6, 76.6 18.8',
     stroke: '#7A767E',
-    strokeWidth: 1.9,
-    opacity: 0.34,
+    strokeWidth: 1.7,
+    opacity: 0.24,
   },
 ];
 
 /* ========================================================================== */
-/* 5. SNOUT OVERLAY (Cute Small Rounded Charcoal Panda Nose)                  */
+/* 5. SNOUT OVERLAY (Yaw-Locked Ref #07 Bridge Arc + Rounded Charcoal Nose!)  */
 /* ========================================================================== */
 
 const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
+  // Delicate Ref #07 curved snout-bridge arc yaw-locked directly above Panda's nose!
   {
     kind: 'path',
-    d: 'M 47.6 45.2 C 47.6 44.2, 52.4 44.2, 52.4 45.2 C 52.4 46.4, 50.8 47.2, 50 47.2 C 49.2 47.2, 47.6 46.4, 47.6 45.2 Z',
+    d: 'M 48.0 42.6 Q 50 41.6 52.0 42.6',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.inner,
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 47.4 45.0 C 47.4 43.9, 52.6 43.9, 52.6 45.0 C 52.6 46.2, 50.9 47.1, 50 47.1 C 49.1 47.1, 47.4 46.2, 47.4 45.0 Z',
     fill: 'secondary',
     stroke: 'stroke',
     strokeWidth: 1.6,
@@ -243,46 +227,79 @@ const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
 ];
 
 /* ========================================================================== */
-/* 6. TAIL (Cute Stubby White Panda Pom-Pom Tail)                             */
+/* 6. TAIL (Cute Stubby White Cotton Pom-Pom + Seamless 360° Back Pom-Pom!)   */
 /* ========================================================================== */
 
 const TAIL: readonly RigShapeSpec[] = [
+  // Rooted nicely inside left hip (`cx=22.4`) -> ZERO detached island on 360° spins!
   {
     kind: 'circle',
-    cx: 20.5,
-    cy: 80.5,
-    r: 5.0,
+    cx: 22.4,
+    cy: 80.2,
+    r: 5.2,
     fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 2.6,
+    strokeWidth: 2.65,
+  },
+];
+
+// Single full-volume centered white cotton pom-pom tail for 360° back view (`happy_zoomies_spin f13–f23`)!
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'circle',
+    cx: 50,
+    cy: 80.6,
+    r: 5.8,
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: 2.65,
+  },
+  {
+    kind: 'path',
+    d: 'M 46.2 83.4 C 48.4 85.4, 51.6 85.4, 53.8 83.4 C 51.6 84.4, 48.4 84.4, 46.2 83.4 Z',
+    fill: PAPER_SHADOW,
+    opacity: 0.72,
+    skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 7. HUGE LUMINOUS WHITE BELLY, SLEEK SHOULDER YOKE & SPLAYED PAW PADS       */
+/* 7. HUGE LUMINOUS WHITE BELLY, DOMED CHARCOAL YOKE & SPLAYED PAW PADS       */
 /* ========================================================================== */
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Huge plump 62u luminous white panda dumpling belly (x=19..81, y=55.5..90)
+  // Huge plump 62u luminous white panda dumpling belly with fuller domed upper neck arch (`y=48.4` nested snugly behind chin even on peak pain recoil!)
+  // Pass-1 unified `renderMode="ink"` draws the exact outer silhouette around TORSO_BASE + charcoal `liveArm` -> ZERO internal shoulder seam wedges!
   {
     kind: 'path',
-    d: 'M 31 55.5 C 21.8 62.5, 18.6 76, 23.8 84.5 C 28.8 89.4, 38.8 90.4, 50 90.4 C 61.2 90.4, 71.2 89.4, 76.2 84.5 C 81.4 76, 78.2 62.5, 69 55.5 Z',
+    d: 'M 29.5 55.2 C 21.4 62.2, 18.6 76, 23.8 84.5 C 28.8 89.4, 38.8 90.4, 50 90.4 C 61.2 90.4, 71.2 89.4, 76.2 84.5 C 81.4 76, 78.6 62.2, 70.5 55.2 C 64.2 48.4, 35.8 48.4, 29.5 55.2 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
     lineJoin: 'round',
   },
-  // Sleek upper charcoal shoulder yoke ONLY (y=56..66 — reveals HUGE adorable round white belly y=65..90!)
+  // Exact De Casteljau outer-contour charcoal shoulder saddle (`x=21.4..78.6, y=55.2..68.8`) pushed 0.4u inside the 2.05u Pass-1 ink border:
+  // ZERO white shoulder slivers AND >= 3.0u solid charcoal buffer below `liveArm.shoulderY=61.6` so raised arm roots NEVER poke triangles into the white belly!
   {
     kind: 'path',
-    d: 'M 31 56 L 69 56 C 72.8 59.5, 75 63.4, 75.6 67 Q 50 62.6 24.4 67 C 25 63.4, 27.2 59.5, 31 56 Z',
+    d: 'M 29.1 55.2 C 25.2 58.6, 22.5 63.5, 21.4 68.8 Q 50 64.4 78.6 68.8 C 77.5 63.5, 74.8 58.6, 70.9 55.2 C 64.2 48.4, 35.8 48.4, 29.1 55.2 Z',
     fill: 'secondary',
+    stroke: 'none',
     skipInSilhouette: true,
   },
-  // Soft warm paper cel-shadow along lower white belly curve
+  // Authentic 360° back-view deeper velvety charcoal shoulder saddle extension (`backOnly: true`, flush to `x=21.4..78.6` -> lush panda coat from behind!)
   {
     kind: 'path',
-    d: 'M 33.5 86 C 41 89.6, 59 89.6, 66.5 86 C 59 88, 41 88, 33.5 86 Z',
+    d: 'M 21.4 67.6 Q 50 63.2 78.6 67.6 C 78.8 69.2, 78.8 70.2, 78.6 71.0 Q 50 74.2 21.4 71.0 C 21.2 70.2, 21.2 69.2, 21.4 67.6 Z',
+    fill: 'secondary',
+    stroke: 'none',
+    skipInSilhouette: true,
+    backOnly: true,
+  },
+  // Soft warm paper cel-shadow along lower white belly/rump curve
+  {
+    kind: 'path',
+    d: 'M 33.5 85.8 C 41 89.2, 59 89.2, 66.5 85.8 C 59 87.8, 41 87.8, 33.5 85.8 Z',
     fill: PAPER_SHADOW,
     opacity: 0.72,
     skipInSilhouette: true,
@@ -543,7 +560,7 @@ const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>>
   guard: buildPandaForearm(1, 'guard'),
 };
 
-// Wide-set splayed sitting panda hind paws (cx=28.5 / 71.5) leaving HUGE luminous white belly across x=36..64!
+// Wide-set splayed sitting panda hind paws (cx=28.8 / 71.2) — front paw pads & toe beans tagged `frontOnly: true` for clean solid heels in 360° back view!
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
@@ -566,6 +583,7 @@ const LEG_BACK: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.4,
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'circle',
@@ -576,6 +594,7 @@ const LEG_BACK: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.1,
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'circle',
@@ -586,6 +605,7 @@ const LEG_BACK: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.1,
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'circle',
@@ -596,6 +616,7 @@ const LEG_BACK: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.1,
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -621,6 +642,7 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.4,
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'circle',
@@ -631,6 +653,7 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.1,
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'circle',
@@ -641,6 +664,7 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.1,
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'circle',
@@ -651,6 +675,7 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
     stroke: 'stroke',
     strokeWidth: 1.1,
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -667,12 +692,12 @@ export const PANDA: CharacterAppearanceDef = {
   defaultEyeStyle: 'diamond_gleam',
   cheekStyle: 'hashes',
   motion: {
-    breathCycleMs: 2150,
-    breathIntensity: 0.044,
+    breathCycleMs: 1920,
+    breathIntensity: 0.048,
     tailCycleMs: 1700,
     tailWagDeg: 8,
     earSwayDeg: 5,
-    idleTiltDeg: 2.0,
+    idleTiltDeg: 2.6,
   },
   personality: {
     tempoScale: 0.85,
@@ -687,15 +712,32 @@ export const PANDA: CharacterAppearanceDef = {
   sockets: SOCKETS,
   pivots: {
     ...MANNEQUIN.bones,
-    earBack: { x: 29, y: 24 },
-    earFront: { x: 71, y: 24 },
+    earBack: { x: 32, y: 26 },
+    earFront: { x: 68, y: 26 },
     armBack: { x: 26.5, y: 63 },
     forearmBack: { x: 23.5, y: 71 },
     armFront: { x: 73.5, y: 63 },
     forearmFront: { x: 76.5, y: 71 },
     legBack: { x: 29, y: 86 },
     legFront: { x: 71, y: 86 },
-    tail: { x: 23, y: 80 },
+    tail: { x: 24.5, y: 80 },
+  },
+  liveArm: {
+    shoulderDx: 19.6,
+    shoulderY: 61.6,
+    upperLen: 8.8,
+    foreLen: 8.2,
+    shoulderRadius: 3.65,
+    elbowRadius: 3.4,
+    wristRadius: 3.1,
+    fill: 'secondary',
+    tipStyle: 'plush_paw',
+    strokeWidth: MOCHI_STROKE.limb,
+    baseOpenDeg: 112,
+    maxLiftDeg: 126,
+    restUpperDeg: 18,
+    restForeDeg: -10,
+    restPawOpen: 0.42,
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
@@ -706,6 +748,7 @@ export const PANDA: CharacterAppearanceDef = {
     earFront: EAR_FRONT,
     snoutOverlay: SNOUT_OVERLAY,
     tail: TAIL,
+    tailBack: TAIL_BACK,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
     forearmBack: FOREARM_BACK,

@@ -34,36 +34,6 @@ const PALETTE = {
   stroke: MOCHI_INK,
 } as const;
 
-const BEAK_GRADIENT = {
-  lit: '#FCC982',
-  base: '#F4A64E',
-  shadow: '#DD8630',
-  x1: '0.5',
-  y1: '0',
-  x2: '0.5',
-  y2: '1',
-  stops: [
-    { offset: 0, color: '#FCC982' },
-    { offset: 0.58, color: '#F4A64E' },
-    { offset: 1, color: '#DD8630' },
-  ],
-} as const;
-
-const BEAK_LOWER_GRADIENT = {
-  lit: '#F9BD70',
-  base: '#F4A64E',
-  shadow: '#DE8931',
-  x1: '0.5',
-  y1: '0',
-  x2: '0.5',
-  y2: '1',
-  stops: [
-    { offset: 0, color: '#F9BD70' },
-    { offset: 0.58, color: '#F4A64E' },
-    { offset: 1, color: '#DE8931' },
-  ],
-} as const;
-
 const FOOT_GRADIENT = {
   lit: '#FBC278',
   base: '#F4A64E',
@@ -112,9 +82,9 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
   },
   torso: {
     x: 50,
-    y: 72.5,
-    width: 56,          // Graceful taller pear-snowman proportion (x=22..78 — never squat!)
-    height: 33,
+    y: 68.8,
+    width: 54,          // Graceful taller pear-snowman torso — keeps Explorer Vest pockets 100% clear above webbed toes!
+    height: 26.5,
   },
   handR: {
     x: 83.6,
@@ -138,79 +108,89 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Smooth 54u blue-slate dome with generous cheek width (`x=22.8..77.2`) flowing seamlessly into pear body
+  // Smooth 54u blue-slate dome with generous cheek width (`x=22.8..77.2`) curving cleanly into pear torso
   {
     kind: 'path',
-    d: 'M 50 21.2 C 65.8 21.2, 76.8 30.8, 77.2 44 C 77.4 51.6, 74 56.6, 69.2 59 L 30.8 59 C 26 56.6, 22.6 51.6, 22.8 44 C 23.2 30.8, 34.2 21.2, 50 21.2 Z',
+    d: 'M 50 20.6 C 65.8 20.6, 76.8 30.2, 77.2 43.8 C 77.4 50.0, 74.2 54.4, 68.8 56.4 L 31.2 56.4 C 25.8 54.4, 22.6 50.0, 22.8 43.8 C 23.2 30.2, 34.2 20.6, 50 20.6 Z',
     fill: 'primary',
     stroke: 'none',
   },
-  // Open outer hand-inked dome silhouette stopping cleanly at gentle pear waist pinch
+  // Open outer hand-inked dome silhouette stopping cleanly RIGHT at outer cheek-to-shoulder waist (`x=26.6/73.4, y=52.6` — ZERO inward black bar cutting across shoulders!)
   {
     kind: 'path',
-    d: 'M 28.4 54.6 C 24.6 52, 22.6 48.2, 22.8 44 C 23.2 30.8, 34.2 21.2, 50 21.2 C 65.8 21.2, 76.8 30.8, 77.2 44 C 77.4 48.2, 75.4 52, 71.6 54.6',
+    d: 'M 26.6 52.6 C 23.6 50.0, 22.6 47.0, 22.8 43.8 C 23.2 30.2, 34.2 20.6, 50 20.6 C 65.8 20.6, 76.8 30.2, 77.2 43.8 C 77.4 47.0, 76.4 50.0, 73.4 52.6',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
     lineCap: 'round',
     lineJoin: 'round',
   },
-  // Bright friendly blue-slate sunlit left rim highlight (ref #14!)
+  // Soft matte inset blue-slate sunlit rim highlight (y >= 24.0, opacity <= 0.24)
   {
     kind: 'rim',
-    d: 'M 28.2 34.8 C 32.4 27, 40 23.4, 49.2 23',
-    stroke: '#A8B1C4',
-    strokeWidth: 2.5,
-    opacity: 0.58,
+    d: 'M 30.2 35.0 C 34.0 27.8, 41.0 24.2, 49.0 24.0',
+    stroke: '#B4BED0',
+    strokeWidth: 2.0,
+    opacity: 0.24,
   },
 ];
 
-// Volumetric smooth solid blue-slate back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+// Volumetric seamless solid blue-slate back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.86`)
+// Seamless full back-shoulder fill + outer stroke stopping high at the cheek waist (`y=51.4`) -> ZERO back-view shoulder teeth or horizontal bars (`f013–f023`)!
 const HEAD_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 50 21.2 C 65.8 21.2, 76.8 30.8, 77.2 44 C 77.4 51.6, 74 56.6, 69.2 59 L 30.8 59 C 26 56.6, 22.6 51.6, 22.8 44 C 23.2 30.8, 34.2 21.2, 50 21.2 Z',
+    d: 'M 50 20.6 C 65.8 20.6, 76.8 30.2, 77.2 43.8 C 77.4 50.4, 74.0 56.2, 69.6 59.8 Q 50 62.6 30.4 59.8 C 26.0 56.2, 22.6 50.4, 22.8 43.8 C 23.2 30.2, 34.2 20.6, 50 20.6 Z',
     fill: 'primary',
+    stroke: 'none',
+  },
+  {
+    kind: 'path',
+    d: 'M 25.4 51.4 C 23.4 49.0, 22.6 46.6, 22.8 43.8 C 23.2 30.2, 34.2 20.6, 50 20.6 C 65.8 20.6, 76.8 30.2, 77.2 43.8 C 77.4 46.6, 76.6 49.0, 74.6 51.4',
+    fill: 'none',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
+    lineCap: 'round',
     lineJoin: 'round',
   },
   {
     kind: 'path',
-    d: 'M 71 29 C 77.6 37.5, 77.4 50.5, 70.6 56.8 C 73.8 50.2, 73.8 38.2, 71 29 Z',
+    d: 'M 71 28.6 C 77.6 37.0, 77.4 50.0, 70.6 56.2 C 73.8 49.8, 73.8 37.8, 71 28.6 Z',
     fill: SLATE_SHADOW,
-    opacity: 0.36,
+    opacity: 0.3,
     skipInSilhouette: true,
   },
   {
     kind: 'rim',
-    d: 'M 28.2 34.8 C 32.4 27, 40 23.4, 49.2 23',
-    stroke: '#A8B1C4',
-    strokeWidth: 2.5,
-    opacity: 0.58,
+    d: 'M 30.2 35.0 C 34.0 27.8, 41.0 24.2, 49.0 24.0',
+    stroke: '#B4BED0',
+    strokeWidth: 2.0,
+    opacity: 0.24,
   },
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  // Wide tall vanilla-cream twin-arch heart face (`x=25.4..74.6`, arches soaring to `y=25.8`!)
-  // Gives generous warm cream breathing room all around both googly eyes & coral blush ovals (Ref #14!)
+  // Wide tall vanilla-cream twin-arch heart face (`x=25.0..75.0`, arches soaring to `y=25.2`!)
+  // `facePlane: true` wraps smoothly into a narrow 3D profile crescent on `f012/f024` aligned flush with `torsoFrontBeltStyle`!
   {
     kind: 'path',
-    d: 'M 50 35.0 C 48.2 23.4, 27.6 23.8, 25.4 42.0 C 24.6 51.2, 29.2 57.6, 33.4 60.5 L 66.6 60.5 C 70.8 57.6, 75.4 51.2, 74.6 42.0 C 72.4 23.8, 51.8 23.4, 50 35.0 Z',
+    d: 'M 50 34.6 C 48.2 23.2, 27.2 23.4, 25.0 41.8 C 24.4 50.0, 28.2 55.6, 33.4 58.6 Q 50 61.6 66.6 58.6 C 71.8 55.6, 75.6 50.0, 75.0 41.8 C 72.8 23.4, 51.8 23.2, 50 34.6 Z',
     fill: 'secondary',
     stroke: 'none',
     skipInSilhouette: true,
+    facePlane: true,
   },
   // Soft delicate 1.35u open inner twin-arch contour hugging high forehead arches (stops cleanly before belly!)
   {
     kind: 'path',
-    d: 'M 28.2 52.4 C 25.8 49.2, 25.2 45.6, 25.4 42.0 C 27.6 23.8, 48.2 23.4, 50 35.0 C 51.8 23.4, 72.4 23.8, 74.6 42.0 C 74.8 45.6, 74.2 49.2, 71.8 52.4',
+    d: 'M 28.0 52.0 C 25.6 48.8, 24.8 45.4, 25.0 41.8 C 27.2 23.4, 48.2 23.2, 50 34.6 C 51.8 23.2, 72.8 23.4, 75.0 41.8 C 75.2 45.4, 74.4 48.8, 72.0 52.0',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: 1.35,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
+    facePlane: true,
   },
 ];
 
@@ -218,77 +198,77 @@ const EAR_BACK: readonly RigShapeSpec[] = [];
 const EAR_FRONT: readonly RigShapeSpec[] = [];
 
 /* ========================================================================== */
-/* 4. 2-PART ARTICULATED OPENING APRICOT BEAK (Nests Cleanly into R3 Almond!) */
+/* 4. 2-PART ARTICULATED OPENING APRICOT BEAK (Plump Ref #14 Almond!)         */
 /* ========================================================================== */
 
-// Upper beak shell lifts cleanly on `mouthOpen > 0` while FaceRig reveals warm berry interior + pink tongue!
+// Plump sunlit apricot upper beak (`y=43.2..48.2`) with warm peach-cream highlight strictly inset below the top ink outline!
 const BEAK_UPPER: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 43.8 47.8 C 46.4 44.2, 53.6 44.2, 56.2 47.8 Q 50 49.7 43.8 47.8 Z',
-    gradient: BEAK_GRADIENT,
+    d: 'M 42.8 47.6 C 45.6 43.2, 54.4 43.2, 57.2 47.6 Q 50 49.4 42.8 47.6 Z',
+    fill: '#F7AC4F',
     stroke: 'none',
     skipInSilhouette: true,
   },
-  // Bold upper-lip outer contour + delicate warm smiling crease (matches R3 9.0/10 Ref #14 beak!)
+  // Soft warm peach-cream sheen strictly inset in upper beak center (NEVER overlaps dark top stroke -> ZERO muddy grey-taupe cap!)
+  {
+    kind: 'ellipse',
+    cx: 50,
+    cy: 45.8,
+    rx: 3.3,
+    ry: 0.95,
+    fill: '#FFE2A8',
+    opacity: 0.85,
+    skipInSilhouette: true,
+  },
+  // Crisp outer upper-beak arch stroke + thin warm smile crease leaving generous orange lower mandible exposed!
   {
     kind: 'path',
-    d: 'M 43.8 47.8 C 46.4 44.2, 53.6 44.2, 56.2 47.8',
+    d: 'M 42.8 47.6 C 45.6 43.2, 54.4 43.2, 57.2 47.6',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.1,
+    strokeWidth: 2.0,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 44.6 47.9 Q 50 49.8 55.4 47.9',
+    d: 'M 43.4 47.7 Q 50 49.4 56.6 47.7',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.5,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  // Soft sunlit sheen on upper beak lip
-  {
-    kind: 'path',
-    d: 'M 46.6 46.1 Q 50 45.1 53.4 46.1',
-    fill: 'none',
-    stroke: '#FFF6E0',
-    strokeWidth: 1.2,
-    opacity: 0.78,
+    strokeWidth: 1.35,
     lineCap: 'round',
     skipInSilhouette: true,
   },
 ];
 
-// Plump rounded lower apricot jaw matching R3 Ref #14 almond silhouette pixel-for-pixel at rest!
+// Plump warm apricot-orange lower mandible (`y=47.4..52.8`) — generous warm orange crescent clearly visible even when closed!
 const BEAK_LOWER: readonly RigShapeSpec[] = [
   // Soft warm under-beak cast shadow oval
   {
     kind: 'ellipse',
     cx: 50,
-    cy: 51.8,
-    rx: 4.8,
-    ry: 1.5,
+    cy: 53.3,
+    rx: 5.0,
+    ry: 1.3,
     fill: CREAM_SHADOW,
-    opacity: 0.78,
+    opacity: 0.68,
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 43.9 47.6 Q 50 49.5 56.1 47.6 C 53.6 51.8, 46.4 51.8, 43.9 47.6 Z',
-    gradient: BEAK_LOWER_GRADIENT,
+    d: 'M 43.0 47.6 Q 50 49.2 57.0 47.6 C 54.4 52.8, 45.6 52.8, 43.0 47.6 Z',
+    fill: '#EE9538',
     stroke: 'none',
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 44.1 48.0 C 46.5 51.7, 53.5 51.7, 55.9 48.0',
+    d: 'M 43.0 47.7 C 45.6 52.7, 54.4 52.7, 57.0 47.7',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 2.1,
+    strokeWidth: 2.0,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
@@ -296,17 +276,28 @@ const BEAK_LOWER: readonly RigShapeSpec[] = [
 ];
 
 /* ========================================================================== */
-/* 5. TAIL (Tiny Neat Slate Penguin Tail Nub)                                 */
+/* 5. TAIL (Clean Ref #14 Front Silhouette + Centered Elevated 360° Back!)    */
 /* ========================================================================== */
 
-const TAIL: readonly RigShapeSpec[] = [
+// Ref #14 has a 100% clean, symmetrical front pear silhouette with ZERO asymmetric side-hip tail nub!
+const TAIL: readonly RigShapeSpec[] = [];
+
+// Centered rounded blue-slate penguin tail wedge elevated cleanly (`y=73.2..79.8`) well above both back heels (`y=86..92`)!
+const TAIL_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 73.5 82.4 L 80.5 83.4 C 80 79.6, 77 77.8, 73.8 78.2 Z',
+    d: 'M 44.8 74.8 C 46.8 72.8, 53.2 72.8, 55.2 74.8 C 55.4 77.6, 52.8 80.4, 50 81.0 C 47.2 80.4, 44.6 77.6, 44.8 74.8 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.4,
     lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 46.8 77.6 Q 50 79.8 53.2 77.6 Q 50 78.8 46.8 77.6 Z',
+    fill: SLATE_SHADOW,
+    opacity: 0.42,
+    skipInSilhouette: true,
   },
 ];
 
@@ -315,10 +306,10 @@ const TAIL: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Taller, graceful pear-snowman blue-slate body (x=21..79, y=51.5..90 — Ref #14 proportions!)
+  // Taller, graceful pear-snowman blue-slate body (`y=50.6..90.8`) with narrow upper neck arch (`x=31.8..68.2`) tucked behind head on max tilts!
   {
     kind: 'path',
-    d: 'M 29.8 53 C 23.2 61, 20.8 75.5, 25.5 84.5 C 29.8 89.6, 39.2 90.6, 50 90.6 C 60.8 90.6, 70.2 89.6, 74.5 84.5 C 79.2 75.5, 76.8 61, 70.2 53 Z',
+    d: 'M 31.4 53.4 C 23.4 61.2, 20.6 75.8, 25.4 84.8 C 29.8 89.8, 39.2 90.8, 50 90.8 C 60.8 90.8, 70.2 89.8, 74.6 84.8 C 79.4 75.8, 76.6 61.2, 68.6 53.4 C 63.0 49.4, 37.0 49.4, 31.4 53.4 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
@@ -332,32 +323,44 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     opacity: 0.36,
     skipInSilhouette: true,
   },
-  // Tall giant continuous vanilla-cream pear belly merging seamlessly with cream face above!
+  // Authentic 360° back-view soft lower rump contour shadow (`backOnly: true` -> lush solid blue-slate penguin back!)
   {
     kind: 'path',
-    d: 'M 33.4 53.5 C 27.6 62, 26.2 75.5, 31.4 83.8 C 35.8 88.2, 42.5 89.2, 50 89.2 C 57.5 89.2, 64.2 88.2, 68.6 83.8 C 73.8 75.5, 72.4 62, 66.6 53.5 Z',
+    d: 'M 32 84.6 C 41 88.8, 59 88.8, 68 84.6 C 59 87.2, 41 87.2, 32 84.6 Z',
+    fill: SLATE_SHADOW,
+    opacity: 0.42,
+    skipInSilhouette: true,
+    backOnly: true,
+  },
+  // Tall giant continuous vanilla-cream pear belly merging seamlessly with cream face above (`frontOnly: true` -> solid slate back on spins!)
+  {
+    kind: 'path',
+    d: 'M 34.4 53.5 C 29.0 62.2, 26.8 75.5, 31.6 83.8 C 35.8 88.2, 42.5 89.2, 50 89.2 C 57.5 89.2, 64.2 88.2, 68.4 83.8 C 73.2 75.5, 71.0 62.2, 65.6 53.5 C 61.0 50.2, 39.0 50.2, 34.4 53.5 Z',
     fill: 'secondary',
     stroke: 'none',
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'ellipse',
     cx: 50,
     cy: 72,
-    rx: 19,
+    rx: 18.5,
     ry: 16,
     radialGradient: BELLY_GLOW,
     skipInSilhouette: true,
+    frontOnly: true,
   },
-  // Delicate 1.45u open side border along belly flanks ONLY (throat 100% open!)
+  // Delicate 1.45u open side border along belly flanks ONLY (throat 100% open, `frontOnly: true`!)
   {
     kind: 'path',
-    d: 'M 31.8 56.5 C 27.4 64.2, 26.8 76.5, 31.4 83.8 M 68.2 56.5 C 72.6 64.2, 73.2 76.5, 68.6 83.8',
+    d: 'M 32.8 56.8 C 28.6 64.6, 27.4 76.5, 31.6 83.8 M 67.2 56.8 C 71.4 64.6, 72.6 76.5, 68.4 83.8',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.inner,
     lineCap: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'path',
@@ -365,6 +368,7 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     fill: CREAM_SHADOW,
     opacity: 0.68,
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -641,8 +645,33 @@ const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>>
   guard: buildPenguinLowerFlipper(1, 'guard'),
 };
 
-// Taller outward-angled cheerful 3-lobed webbed orange penguin feet (y=82..91.8 — exact Ref #14!)
+// Grounded 3D Penguin Feet:
+// - Shared compact lower heel base (`bodyFill` + Pass-1 silhouette) stays cleanly grounded in front & back views.
+// - Front 3-lobed webbed toes (`frontOnly: true`) show crisp Ref #14 scalloped toes ONLY from front/3/4 views!
+// - Back rounded apricot heel caps (`backOnly: true`) show neat penguin heels tucked under the rump in 180° back view (ZERO backward toes!).
 const LEG_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'ellipse',
+    cx: 38.4,
+    cy: 89.0,
+    rx: 5.5,
+    ry: 3.1,
+    gradient: FOOT_GRADIENT,
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+  },
+  {
+    kind: 'ellipse',
+    cx: 38.4,
+    cy: 89.0,
+    rx: 5.5,
+    ry: 3.1,
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+    skipInSilhouette: true,
+    backOnly: true,
+  },
   {
     kind: 'path',
     d: 'M 38.6 92 C 33.4 91.8, 30.8 87.2, 32.2 83.2 C 33.6 81.8, 35.8 83.4, 36.6 84.6 C 37.2 82.2, 39.4 81.6, 40.8 83.4 C 42.2 82.4, 44.6 83.8, 44.6 86.8 C 44.4 90.4, 41.8 92.2, 38.6 92 Z',
@@ -651,10 +680,45 @@ const LEG_BACK: readonly RigShapeSpec[] = [
     strokeWidth: MOCHI_STROKE.limb,
     lineJoin: 'round',
     transform: 'rotate(-14 38.4 87.5)',
+    skipInSilhouette: true,
+    frontOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 38.6 92 C 33.4 91.8, 30.8 87.2, 32.2 83.2 C 33.6 81.8, 35.8 83.4, 36.6 84.6 C 37.2 82.2, 39.4 81.6, 40.8 83.4 C 42.2 82.4, 44.6 83.8, 44.6 86.8 C 44.4 90.4, 41.8 92.2, 38.6 92 Z',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+    lineJoin: 'round',
+    transform: 'rotate(-14 38.4 87.5)',
+    skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
+  {
+    kind: 'ellipse',
+    cx: 61.6,
+    cy: 89.0,
+    rx: 5.5,
+    ry: 3.1,
+    gradient: FOOT_GRADIENT,
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+  },
+  {
+    kind: 'ellipse',
+    cx: 61.6,
+    cy: 89.0,
+    rx: 5.5,
+    ry: 3.1,
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+    skipInSilhouette: true,
+    backOnly: true,
+  },
   {
     kind: 'path',
     d: 'M 61.4 92 C 66.6 91.8, 69.2 87.2, 67.8 83.2 C 66.4 81.8, 64.2 83.4, 63.4 84.6 C 62.8 82.2, 60.6 81.6, 59.2 83.4 C 57.8 82.4, 55.4 83.8, 55.4 86.8 C 55.6 90.4, 58.2 92.2, 61.4 92 Z',
@@ -663,6 +727,19 @@ const LEG_FRONT: readonly RigShapeSpec[] = [
     strokeWidth: MOCHI_STROKE.limb,
     lineJoin: 'round',
     transform: 'rotate(14 61.6 87.5)',
+    skipInSilhouette: true,
+    frontOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 61.4 92 C 66.6 91.8, 69.2 87.2, 67.8 83.2 C 66.4 81.8, 64.2 83.4, 63.4 84.6 C 62.8 82.2, 60.6 81.6, 59.2 83.4 C 57.8 82.4, 55.4 83.8, 55.4 86.8 C 55.6 90.4, 58.2 92.2, 61.4 92 Z',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: MOCHI_STROKE.limb,
+    lineJoin: 'round',
+    transform: 'rotate(14 61.6 87.5)',
+    skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -679,12 +756,12 @@ export const EMPEROR_PENGUIN: CharacterAppearanceDef = {
   defaultEyeStyle: 'googly_wide',
   cheekStyle: 'oval',
   motion: {
-    breathCycleMs: 3000,
-    breathIntensity: 0.028,
+    breathCycleMs: 2250,
+    breathIntensity: 0.048,
     tailCycleMs: 2200,
     tailWagDeg: 8,
     earSwayDeg: 5,
-    idleTiltDeg: 3.6,
+    idleTiltDeg: 3.3,
   },
   personality: {
     tempoScale: 0.95,
@@ -705,7 +782,25 @@ export const EMPEROR_PENGUIN: CharacterAppearanceDef = {
     forearmFront: { x: 78.8, y: 69.5 },
     legBack: { x: 38.5, y: 87.5 },
     legFront: { x: 61.5, y: 87.5 },
-    tail: { x: 74, y: 80 },
+    tail: { x: 73, y: 80.5 },
+  },
+  liveArm: {
+    shoulderDx: 21.4,
+    shoulderY: 61.2,
+    upperLen: 10.6,
+    foreLen: 9.8,
+    shoulderRadius: 3.45,
+    elbowRadius: 3.0,
+    wristRadius: 1.75,
+    fill: 'primary',
+    tipStyle: 'flipper',
+    strokeWidth: MOCHI_STROKE.limb,
+    baseOpenDeg: 106,
+    maxLiftDeg: 132,
+    restBaseDeg: 32,
+    restUpperDeg: 10,
+    restForeDeg: -8,
+    restPawOpen: 0.25,
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.34 },
   parts: {
@@ -717,6 +812,7 @@ export const EMPEROR_PENGUIN: CharacterAppearanceDef = {
     beakUpper: BEAK_UPPER,
     beakLower: BEAK_LOWER,
     tail: TAIL,
+    tailBack: TAIL_BACK,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
     forearmBack: FOREARM_BACK,

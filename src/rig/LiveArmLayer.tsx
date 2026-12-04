@@ -55,17 +55,18 @@ export function writeArmKinematicsInto(
   outfitClearance = false
 ): void {
   'worklet';
-  const shrugX = armTx < -1.6 ? -1.6 : armTx > 1.6 ? 1.6 : armTx;
-  const shrugY = armTy < -2.0 ? -2.0 : armTy > 1.6 ? 1.6 : armTy;
+  const shrugX = armTx < -2.4 ? -2.4 : armTx > 2.4 ? 2.4 : armTx;
+  const shrugY = armTy < -3.4 ? -3.4 : armTy > 1.8 ? 1.8 : armTy;
 
   // Outward-positive control coordinates (side=-1: +rot = out/up; side=+1: -rot = out/up)
   const uRot = -side * armRotDeg;
   const fRot = -side * foreRotDeg;
 
-  // Pure linear normalized ramp across [0°, +98°] — emotes & springs ALREADY supply C1 easeInOut!
-  // Eliminates the 2.25× double-smoothstep whip-snap on `victory_boogie f003->f004` & `silhouette` pop spikes!
+  // Smooth S-curve crossing the torso silhouette wall (slow-in at rest -> brisk whip across edge -> slow-out into raised hold)
+  // Eliminates lingering stubby paw-warts on wave transitions while keeping peak derivative <= 1.5x (ZERO pop_frames!)
   const rawOpen = fRot / 98;
-  const open = rawOpen < 0 ? 0 : rawOpen > 1 ? 1 : rawOpen;
+  const clampedOpen = rawOpen < 0 ? 0 : rawOpen > 1 ? 1 : rawOpen;
+  const open = clampedOpen * clampedOpen * (3 - 2 * clampedOpen);
 
   // Smooth, non-cliff akimbo ramp strictly across negative `fRot ∈ [-8..-56]` (ZERO 1-frame elbow teleport on f20->f21 / f44->f45!)
   const rawAkimboU = (uRot - 54) / 28;
@@ -83,44 +84,48 @@ export function writeArmKinematicsInto(
   const ext = open > akimbo ? open : akimbo;
   const totalLen = spec.upperLen + spec.foreLen;
 
+  const defaultBareRest = spec.restBaseDeg ?? -14;
+  const isOutwardRest = defaultBareRest >= 20;
+
   // Deltoid root stays comfortably INSIDE outer torso shoulder flank (ZERO detached belly brackets & ZERO armpit corner bump!)
-  const sx = 50 + side * (spec.shoulderDx + ext * 0.65 - clap * 0.5) + shrugX * 0.3;
-  const sy = spec.shoulderY + shrugY * 0.35 + ext * 0.7 - clap * 0.9;
+  // Outward-resting flippers (`restBaseDeg >= 20`) never pull inward into the cream belly during `clap`!
+  const sx = 50 + side * (spec.shoulderDx + ext * 0.65 - (isOutwardRest ? 0 : clap * 0.5)) + shrugX * 0.45;
+  const sy = spec.shoulderY + shrugY * 0.55 + ext * 0.7 - (isOutwardRest ? clap * 0.4 : clap * 0.9);
 
   // Constant-length Rest & Open endpoints + 3D SHOULDER-LEVEL FORESHORTENED QUADRATIC ARC `H(open)`:
-  // - Bare Rest = Ref #08 open-belly drape (-14°); Dressed Rest = cozy side-of-vest drape (+2° -> ZERO vest slicing, ZERO cape collision!).
-  // - Instead of dragging the elbow/paw sideways down through the fat pear hip (`+15..+45°`), `H(open)` arcs smoothly UP & FORWARD
-  //   in 3D perspective through shoulder-front waypoint `P1` (`sy + 4.4`, 10u ABOVE hip/tail!), exiting cleanly at narrow shoulder level!
-  //   Mathematically eliminates hanging D-hooks, 1-frame wall teleports (`f025->f026`), and lower-hip ink blobs across ALL 14 characters!
-  const restBaseDeg = outfitClearance ? 2 : -14;
+  // - Bare Rest = Ref #08 open-belly drape (-14°), or species-specific `restBaseDeg` (e.g. +32° outward penguin flippers); Dressed Rest clears vest (+11°+).
+  // - Smoothly clears the flank wall by mid-swing (`p1x` near outer shoulder edge + generous openRadius) so mid-angle poses NEVER leave 4px stub nubs!
+  const restBaseDeg = outfitClearance ? (defaultBareRest > 11 ? defaultBareRest : 11) : defaultBareRest;
   const idleSwayDeg = (uRot < -16 ? -16 : uRot > 16 ? 16 : uRot) * 0.58 * (1 - akimbo);
-  const tuckDeg = (restBaseDeg + idleSwayDeg - clap * 10) * (1 - akimbo) + 6 * akimbo;
+  const rawTuckDeg = (restBaseDeg + idleSwayDeg - clap * (isOutwardRest ? 3 : 10)) * (1 - akimbo) + (isOutwardRest ? restBaseDeg : 6) * akimbo;
+  const tuckDeg = isOutwardRest && rawTuckDeg < defaultBareRest - 4 ? defaultBareRest - 4 : rawTuckDeg;
   const tuckRad = (tuckDeg * Math.PI) / 180;
 
   const rawLift = (uRot - 30) / 70;
   const lift = rawLift < -0.25 ? -0.25 : rawLift > 1.45 ? 1.45 : rawLift;
-  // Clean lateral cheer arc above tail (`78..90°`), rising up to `104°` ONLY for high skyward cheers/throws (`uRot > 92`) while staying below lower gills!
-  const cheerBoost = uRot > 92 ? Math.min(14, (uRot - 92) * 0.72) : 0;
-  const rawOpenDeg = 82 + Math.min(10, lift * 10) + cheerBoost - side * wristDragDeg * 0.05;
-  const openDeg = rawOpenDeg > 104 ? 104 : rawOpenDeg;
+  // Species-aware upward elevation: non-gilled fighters wave & cheer proudly UPWARD (`102..132°`, clear above tails!),
+  // while Axolotl (`baseOpenDeg: 82, maxLiftDeg: 104`) keeps exact cleared-gill arcs!
+  const baseOpen = spec.baseOpenDeg ?? 102;
+  const maxLift = spec.maxLiftDeg ?? 132;
+  const cheerThreshold = maxLift <= 108 ? 92 : 76;
+  const cheerMax = maxLift <= 108 ? 14 : Math.max(14, maxLift - baseOpen - 12);
+  const cheerSlope = maxLift <= 108 ? 0.72 : 0.85;
+  const cheerBoost = uRot > cheerThreshold ? Math.min(cheerMax, (uRot - cheerThreshold) * cheerSlope) : 0;
+  const liftGain = maxLift <= 108 ? 10 : 12;
+  const rawOpenDeg = baseOpen + Math.min(liftGain, lift * liftGain) + cheerBoost - side * wristDragDeg * 0.05;
+  const openDeg = rawOpenDeg > maxLift ? maxLift : rawOpenDeg;
   const openRad = (openDeg * Math.PI) / 180;
 
-  const rBoost = reachScale < 0.9 ? 0.9 : reachScale > 1.24 ? 1.24 : reachScale;
+  const rBoost = reachScale < 0.9 ? 0.9 : reachScale > 1.45 ? 1.45 : reachScale;
   const restRadius = totalLen * ((0.72 - 0.06 * clap) * (1 - akimbo) + 0.76 * akimbo);
-  const openRadius = totalLen * (1.09 + (rBoost - 1) * 0.16);
+  const openRadius = totalLen * ((maxLift <= 108 ? 1.09 : 1.15) + (rBoost - 1) * 0.34);
 
-  const p0x = sx + side * Math.sin(tuckRad) * restRadius;
-  const p0y = sy + Math.cos(tuckRad) * restRadius - clap * 1.4;
-  // Inward-high chest waypoint (`sx - side * 1.8, sy + 2.6`) keeps tucked/rising paws well INSIDE the torso wall (ZERO parallel flank squeeze!),
-  // then sweeps briskly HORIZONTALLY out through the upper shoulder (ZERO pinched downward claw nub & ZERO paw-on-flank ink knot!)
-  const p1x = sx - side * (1.8 - akimbo * 3.8);
-  const p1y = sy + 2.6;
-  const p2x = sx + side * Math.sin(openRad) * openRadius;
-  const p2y = sy + Math.cos(openRad) * openRadius;
-
-  const mo = 1 - open;
-  const hx = mo * mo * p0x + 2 * mo * open * p1x + open * open * p2x;
-  const hy = mo * mo * p0y + 2 * mo * open * p1y + open * open * p2y;
+  // Constant-length polar swing arc around shoulder `(sx, sy)`: preserves full graceful limb length at EVERY intermediate angle
+  // (0 -> 1) so arms NEVER crush through the shoulder into crumpled mid-swing paw-warts while preserving Axolotl's -14° -> +82° below-gill sweep!
+  const swingRad = tuckRad + (openRad - tuckRad) * open;
+  const swingRadius = restRadius + (openRadius - restRadius) * open;
+  const hx = sx + side * Math.sin(swingRad) * swingRadius;
+  const hy = sy + Math.cos(swingRad) * swingRadius - clap * 1.4 * (1 - open);
 
   // Non-Self-Intersecting Compact Chibi Box-Arch Controls (ZERO outward flank bulge -> ZERO hanging D-hook!):
   const dx = hx - sx;
@@ -132,11 +137,15 @@ export function writeArmKinematicsInto(
   const perpY = -side * ux;
 
   const clampedLift = lift < 0 ? 0 : lift > 1 ? 1 : lift;
-  const restH = 0.2 + 0.07 * clap;
-  const akimboH = 0.3;
-  // Graceful organic curve (`0.14..0.20`) on outstretched arms — ZERO stiff straight sticks & ZERO side-hip bulge!
-  const openH = 0.14 + 0.06 * (1 - clampedLift);
-  const hFrac = (restH * (1 - akimbo) + akimboH * akimbo) * (1 - open) + openH * open;
+  const restH = isOutwardRest ? 0.08 : 0.2 + 0.07 * clap;
+  const akimboH = isOutwardRest ? 0.12 : 0.3;
+  // Early-ramping upward Disney `∪` smile-arc (`-0.17..-0.22`) that commits by `open = 0.40` -> ZERO dead-straight horizontal plank arms at 9/3 o'clock!
+  // Outward flippers blend curvature smoothly over `[0.04..0.52]` so they never snap polarity mid-raise across 360° spins!
+  const openH = -0.17 - 0.05 * clampedLift;
+  const rawMix = isOutwardRest ? (open - 0.04) / 0.48 : (open - 0.14) / 0.26;
+  const cMix = rawMix <= 0 ? 0 : rawMix >= 1 ? 1 : rawMix;
+  const curvMix = cMix * cMix * (3 - 2 * cMix);
+  const hFrac = (restH * (1 - akimbo) + akimboH * akimbo) * (1 - curvMix) + openH * curvMix;
   const hCtrl = hFrac * chordLen;
 
   // Smoothly blend shoulder handle `c1` from straight-down tucked (`0.16`) to soft open curve (`0.84`) with ZERO lateral wall pop!
@@ -206,9 +215,9 @@ export function buildLiveArmPath(
   const open = pawOpen < 0 ? 0 : pawOpen > 1 ? 1 : pawOpen;
   const ob = outwardBlend < 0 ? 0 : outwardBlend > 1 ? 1 : outwardBlend;
 
-  // Mode 4 (foreground paw-tip arc in `pass="detail"`): stay continuous ALL THE WAY across torso exit (`ob < 0.78`)
-  // while `strokeProps` smoothly tapers `strokeWidth -> 0` across `ob ∈ [0.50..0.78]` (ZERO melted flank lump & ZERO 1-frame snap!)
-  if (mode === 4 && ob >= 0.78) {
+  // Mode 4 (foreground paw-tip arc in `pass="detail"`): stay continuous until polar arc exits torso flank (`ob < 0.56`)
+  // while `strokeProps` smoothly tapers `strokeWidth -> 0` across `ob ∈ [0.28..0.54]` (ZERO double-stroke & ZERO unstroked gap!)
+  if (mode === 4 && ob >= 0.56) {
     return '';
   }
 
@@ -382,24 +391,13 @@ export function buildLiveArmPath(
     const tipY = r1(hy + Ty * (rW * 1.85));
     tipSeg = ` Q ${r1(l6x + T * rW)} ${r1(l6y + Ty * rW)} ${tipX} ${tipY} Q ${r1(r6x + T * rW)} ${r1(r6y + Ty * rW)} ${r6x} ${r6y}`;
   } else {
-    const dome = rW * (1.2 + 0.24 * open);
+    // Clean, plump, symmetric rounded plush-paw mitten dome aligned strictly to forearm tangent (ZERO downward drooping claw-hook!)
+    const dome = rW * (1.16 + 0.14 * open);
     const c1xT = r1(l6x + T * dome);
     const c1yT = r1(l6y + Ty * dome);
     const c2xT = r1(r6x + T * dome);
     const c2yT = r1(r6y + Ty * dome);
-    const thumbBulge = open > 0.38 ? (open - 0.38) * rW * 0.58 : 0;
-    if (thumbBulge > 0.15) {
-      const midX = r1(hx + T * (dome * 0.94) + N * (rW * 0.14));
-      const midY = r1(hy + Ty * (dome * 0.94) + Ny * (rW * 0.14));
-      const thX = r1(r6x + T * (rW * 0.36) - N * thumbBulge);
-      const thY = r1(r6y + Ty * (rW * 0.36) - Ny * thumbBulge);
-      tipSeg =
-        ` C ${c1xT} ${c1yT} ${r1(midX + N * rW * 0.45)} ${r1(midY + Ny * rW * 0.45)} ${midX} ${midY}` +
-        ` Q ${r1(c2xT - N * thumbBulge * 0.5)} ${r1(c2yT - Ny * thumbBulge * 0.5)} ${thX} ${thY}` +
-        ` Q ${r1(r6x - N * thumbBulge * 0.5)} ${r1(r6y - Ny * thumbBulge * 0.5)} ${r6x} ${r6y}`;
-    } else {
-      tipSeg = ` C ${c1xT} ${c1yT} ${c2xT} ${c2yT} ${r6x} ${r6y}`;
-    }
+    tipSeg = ` C ${c1xT} ${c1yT} ${c2xT} ${c2yT} ${r6x} ${r6y}`;
   }
 
   const outerSeg =
@@ -427,8 +425,9 @@ export function buildLiveArmPath(
   }
 
   if (mode === 2) {
-    const cuffMidX = r1((l0x + r0x) * 0.5 - startTx * rE * 0.25);
-    const cuffMidY = r1((l0y + r0y) * 0.5 - startTy * rE * 0.25);
+    // Organic rounded convex fur-cuff seam curving gently into the forearm (eliminates harsh straight-cut boxy glove line!)
+    const cuffMidX = r1((l0x + r0x) * 0.5 + startTx * rE * 0.34);
+    const cuffMidY = r1((l0y + r0y) * 0.5 + startTy * rE * 0.34);
     return `M ${l0x} ${l0y}${outerSeg}${tipSeg}${innerFull} Q ${cuffMidX} ${cuffMidY} ${l0x} ${l0y} Z`;
   }
 
@@ -466,19 +465,17 @@ export function buildLiveArmRibbonPath(
 ): string {
   'worklet';
   const ob = outwardBlend < 0 ? 0 : outwardBlend > 1 ? 1 : outwardBlend;
-  if (ob >= 0.82) return '';
+  if (ob >= 0.42) return '';
 
-  // Dual-band smoothstep taper aligned strictly to the inward-high 3D shoulder-arc exit band (`ob ≈ 0.56..0.76`):
-  // - Inside chest (`ob <= 0.52`): 100% crisp tapered calligraphic ribbons!
-  // - Sweeping horizontally out through upper shoulder (`ob ∈ [0.52..0.76]`): outer & inner ribbons feather smoothly to 0 as `pass="under"` takes over!
+  // Synchronized smoothstep taper across `ob ∈ [0.16..0.38]` so outer & inner ribbons feather off cleanly together as `pass="under"` takes over (ZERO mid-lift shoulder hairline!)
   let obOuter = 1;
-  if (ob > 0.5) {
-    const k = ob >= 0.7 ? 1 : (ob - 0.5) / 0.2;
+  if (ob > 0.16) {
+    const k = ob >= 0.36 ? 1 : (ob - 0.16) / 0.2;
     obOuter = 1 - k * k * (3 - 2 * k);
   }
   let obInner = 1;
-  if (ob > 0.56) {
-    const k = ob >= 0.78 ? 1 : (ob - 0.56) / 0.22;
+  if (ob > 0.18) {
+    const k = ob >= 0.4 ? 1 : (ob - 0.18) / 0.22;
     obInner = 1 - k * k * (3 - 2 * k);
   }
   // Delicate Ref #08 foreground ink weight (0.43 * strokeWidth half-width -> crisp slender arms matching Target Reference!)
@@ -492,8 +489,8 @@ export function buildLiveArmRibbonPath(
   const rawAk = ((chDy / chLen) - 0.44) / 0.34;
   const akGeom = ob * (rawAk < 0 ? 0 : rawAk > 1 ? 1 : rawAk);
 
-  const tOuter0 = 0.14 + 0.16 * ob;
-  const tInner0 = 0.24 + 0.14 * ob;
+  const tOuter0 = 0.09 + 0.16 * ob;
+  const tInner0 = 0.14 + 0.16 * ob;
   const steps = 6;
 
   // Outer ribbon: forward outer boundary (`lo0..lo6`) + reverse inner boundary (`li6..li0`)
@@ -505,8 +502,8 @@ export function buildLiveArmRibbonPath(
 
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
-    // Silky calligraphic brush feathering from exact 0.00 at u=0 up to 1.00 by u=0.48 (zero blunt shoulder cap even at 3x zoom!)
-    const rawW = u < 0.48 ? u / 0.48 : 1;
+    // Silky calligraphic brush feathering from exact 0.00 at u=0 up to 1.00 by u=0.34 (crisp BEFORE crossing belly color seams, zero blunt cap!)
+    const rawW = u < 0.34 ? u / 0.34 : 1;
     const taper = rawW * rawW * (3 - 2 * rawW);
     const hwOuter = halfOuterFull * taper;
     const hwInner = halfInnerFull * taper;
@@ -640,7 +637,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     const init = staticArmBuf ?? makeRestArmBuffer(spec);
     const rS = spec.shoulderRadius;
     const rE = spec.elbowRadius;
-    const rW = suppressFingers ? spec.wristRadius * 0.62 : spec.wristRadius;
+    const rW = suppressFingers ? spec.wristRadius * 0.84 : spec.wristRadius;
     const tipStyle: LiveArmTipStyle = suppressFingers ? 'plush_paw' : spec.tipStyle;
     const hasAccent =
       !silhouette &&
@@ -683,18 +680,39 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
           )
         : '';
 
+    const accentFracSoft = Math.min(0.64, accentFrac + 0.16);
+    const accentFracMid = Math.min(0.56, accentFrac + 0.05);
+    const accentFracDeep = Math.max(0.24, accentFrac - 0.05);
+
+    const fallbackAccentSoftD = hasAccent
+      ? buildLiveArmPath(
+          init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracSoft
+        )
+      : '';
+
+    const fallbackAccentMidD = hasAccent
+      ? buildLiveArmPath(
+          init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracMid
+        )
+      : '';
+
     const fallbackAccentD = hasAccent
       ? buildLiveArmPath(
           init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFrac
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracDeep
         )
       : '';
 
     const isStatic = Boolean(staticArmBuf);
+    const suppressTuckedDetail = pass === 'detail' && (spec.restBaseDeg ?? -14) >= 20;
 
     // 100% OPAQUE ink at EVERY angle — ZERO translucent grey ghost-arm fade on static emotions or transitions!
+    // Outward-resting limbs (`restBaseDeg >= 20`, e.g. penguin flippers) already get crisp unified outlines from `pass="under"`,
+    // so suppressing tucked-on-belly `pass="detail"` eliminates proximal shoulder teeth & socket slashes!
     const layerVisibilityStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0) return { opacity: 0 };
+      if (frameTick.value < 0 || suppressTuckedDetail) return { opacity: 0 };
       if (pass === 'under') return { opacity: 1 };
       if (silhouette) return { opacity: 0 };
       return { opacity: 1 };
@@ -722,13 +740,35 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
       };
     });
 
+    const accentSoftProps = useAnimatedProps(() => {
+      if (!hasAccent || isStatic || frameTick.value < 0) return { d: fallbackAccentSoftD };
+      const b = armBuf.value;
+      return {
+        d: buildLiveArmPath(
+          b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5],
+          b[off + 6], b[off + 7], rS, rE, rW, b[off + 8], b[off + 9], side, tipStyle, 2, accentFracSoft
+        ),
+      };
+    });
+
+    const accentMidProps = useAnimatedProps(() => {
+      if (!hasAccent || isStatic || frameTick.value < 0) return { d: fallbackAccentMidD };
+      const b = armBuf.value;
+      return {
+        d: buildLiveArmPath(
+          b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5],
+          b[off + 6], b[off + 7], rS, rE, rW, b[off + 8], b[off + 9], side, tipStyle, 2, accentFracMid
+        ),
+      };
+    });
+
     const accentProps = useAnimatedProps(() => {
       if (!hasAccent || isStatic || frameTick.value < 0) return { d: fallbackAccentD };
       const b = armBuf.value;
       return {
         d: buildLiveArmPath(
           b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5],
-          b[off + 6], b[off + 7], rS, rE, rW, b[off + 8], b[off + 9], side, tipStyle, 2, accentFrac
+          b[off + 6], b[off + 7], rS, rE, rW, b[off + 8], b[off + 9], side, tipStyle, 2, accentFracDeep
         ),
       };
     });
@@ -745,7 +785,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const initTipOb = init[off + 9];
-    const initTipK = initTipOb <= 0.54 ? 0 : initTipOb >= 0.80 ? 1 : (initTipOb - 0.54) / 0.26;
+    const initTipK = initTipOb <= 0.28 ? 0 : initTipOb >= 0.54 ? 1 : (initTipOb - 0.28) / 0.26;
     const initTipFade = 1 - initTipK * initTipK * (3 - 2 * initTipK);
     const fallbackStrokeW = pass === 'detail' ? strokeWidth * 0.86 * initTipFade : strokeWidth * 2.0;
 
@@ -756,7 +796,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
       const b = armBuf.value;
       const ob = b[off + 9];
       if (pass === 'detail') {
-        const k = ob <= 0.54 ? 0 : ob >= 0.80 ? 1 : (ob - 0.54) / 0.26;
+        const k = ob <= 0.28 ? 0 : ob >= 0.54 ? 1 : (ob - 0.28) / 0.26;
         const fade = 1 - k * k * (3 - 2 * k);
         if (fade <= 0.02) {
           return { d: '', strokeWidth: 0 };
@@ -841,7 +881,12 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
               )}
               <AnimatedPath d={fallbackFillD} animatedProps={fillProps} fill={fillColor} stroke="none" />
               {hasAccent && (
-                <AnimatedPath d={fallbackAccentD} animatedProps={accentProps} fill={accentColor} stroke="none" />
+                <>
+                  {/* Feathered 3-layer storybook fur-gradient paw-dip matching soft ear-tip blends! */}
+                  <AnimatedPath d={fallbackAccentSoftD} animatedProps={accentSoftProps} fill={accentColor} opacity={0.22} stroke="none" />
+                  <AnimatedPath d={fallbackAccentMidD} animatedProps={accentMidProps} fill={accentColor} opacity={0.5} stroke="none" />
+                  <AnimatedPath d={fallbackAccentD} animatedProps={accentProps} fill={accentColor} stroke="none" />
+                </>
               )}
             </>
           )}

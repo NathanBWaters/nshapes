@@ -444,6 +444,10 @@ interface RigShapeCommon {
   frontOnly?: boolean;
   /** Reveal this shape smoothly ONLY when viewing the character's back during 360° turnarounds (e.g. nape shadow, dorsal rim highlight) */
   backOnly?: boolean;
+  /** Smoothly hide far-side cheek details (e.g. whiskers) when head turns toward that side during 360° spins */
+  hideOnYawSide?: 'left' | 'right';
+  /** Lock head marking onto the spherical 3D face plane (`snoutParallaxStyle`, rendered behind `FaceRig`) so eye masks/patches never drift off eyes on 360° spins */
+  facePlane?: boolean;
 }
 
 export type RigShapeSpec =
@@ -469,6 +473,10 @@ export type RigShapeSpec =
       transform?: string;
       opacity?: number;
       skipInSilhouette?: boolean;
+      frontOnly?: boolean;
+      backOnly?: boolean;
+      hideOnYawSide?: 'left' | 'right';
+      facePlane?: boolean;
       children: readonly RigShapeSpec[];
     };
 
@@ -595,6 +603,10 @@ export interface CharacterPartsDef {
   /** Optional 2-part articulated lower beak (Emperor Penguin jaw hinge!) */
   beakLower?: RigPartContent;
   tail: RigPartContent;
+  /** Optional dedicated 360° back-view tail anchored at center rump (50, 82) sweeping horizontally below the neckline */
+  tailBack?: RigPartContent;
+  /** Optional 3D foreshortened head-on back-view tail plume centered on rump (50, 80) for silky 180° crossover */
+  tailBackCenter?: RigPartContent;
   torsoBase: RigPartContent;
   /** Viewer's LEFT upper arm (rounded shoulder cap; nests `forearmBack` when provided!) */
   armBack: RigPartContent;
@@ -660,6 +672,12 @@ export interface LiveArmSpec {
   showPalmPad?: boolean;
   /** Optional resting pawOpen amount (0..1, default 0.35) */
   restPawOpen?: number;
+  /** Optional base outward elevation angle in degrees (0=down, 90=horizontal, >90=upward wave; default 102, Axolotl 82 to clear lower gills) */
+  baseOpenDeg?: number;
+  /** Optional maximum upward cheer/throw elevation in degrees (default 132, Axolotl 104 to clear lower gills) */
+  maxLiftDeg?: number;
+  /** Optional bare resting drape angle in degrees (defaults to `-14` belly-tuck; set positive e.g. `26` for outward-draping penguin flippers!) */
+  restBaseDeg?: number;
 }
 
 export interface CharacterAppearanceDef {

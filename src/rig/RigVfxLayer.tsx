@@ -113,21 +113,21 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
     if (v[6] !== 2 || v[7] >= 1) {
       return { opacity: 0, transform: [{ scale: 0.01 }] };
     }
-    // Trigger golden smear arc right on peak-velocity lunge frame (`f005..f008`)!
-    const rawU = (v[7] - 0.25) / 0.42;
+    // Crisp 2-frame upward-throw smear glued strictly BEHIND/BENEATH the rising paw (`f06..f07` — ZERO premature floating streaks on `f05`!)
+    const rawU = (v[7] - 0.39) / 0.17;
     if (rawU <= 0 || rawU >= 1) {
       return { opacity: 0, transform: [{ scale: 0.01 }] };
     }
     const u = rawU;
     const side = v[8] === 0 ? 1 : v[8];
-    const op = u < 0.2 ? (u / 0.2) * 0.92 : Math.max(0, (1 - (u - 0.2) / 0.8) * 0.92);
+    const op = u < 0.25 ? (u / 0.25) * 0.92 : Math.max(0, (1 - (u - 0.25) / 0.75) * 0.92);
     return {
       opacity: op,
       transform: [
-        { translateX: side * (5 + u * 6) * unit },
-        { translateY: (6 - u * 2) * unit },
+        { translateX: side * (1.5 + u * 4.5) * unit },
+        { translateY: (5.5 - u * 4.0) * unit },
         { scaleX: side },
-        { scale: 0.94 + u * 0.1 },
+        { scale: 0.86 + u * 0.08 },
       ],
     };
   });
@@ -264,8 +264,8 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
       opacity: op,
       transform: [
         { translateX: Math.sin(u * Math.PI * 2) * 1.4 * unit },
-        { translateY: (-2 - u * 3.8) * unit },
-        { scale: 0.74 + u * 0.16 },
+        { translateY: (-0.5 - u * 2.6) * unit },
+        { scale: 0.74 + u * 0.14 },
       ],
     };
   });
@@ -351,27 +351,30 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
 
       {showAir && (
         <>
-          {/* 2. Throw Motion Speed-Arc (tapered anime throw lines strictly OUTSIDE extended right paw at x=84..96, y=60..74 -> ZERO gill/tail/body collision!) */}
+          {/* 2. Throw Motion Speed-Arc (crisp high-contrast amber-gold whoosh anchored directly around extended overhead-right throwing paw!) */}
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, smearSlashStyle]} pointerEvents="none">
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
               <Path
-                d="M 83 73 C 89 70, 93 65, 95 58 C 92 64, 88 68, 82 71 Z"
-                fill="#F5A623"
-                opacity={0.94}
-              />
-              <Path
-                d="M 86 75 C 91 72, 94 68, 96 62"
-                fill="none"
-                stroke="#FFD23F"
-                strokeWidth={1.85}
-                strokeLinecap="round"
+                d="M 81 74 C 89 70, 94 63, 96 54 C 92 62, 87 67, 80 71 Z"
+                fill="#E8921C"
+                stroke="#5A3A1E"
+                strokeWidth={0.9}
+                strokeLinejoin="round"
                 opacity={0.96}
               />
               <Path
-                d="M 82 67 C 87 65, 90 61, 92 56"
+                d="M 85 76 C 91 72, 95 66, 97 59"
+                fill="none"
+                stroke="#FFB82E"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                opacity={0.98}
+              />
+              <Path
+                d="M 81 66 C 87 63, 91 58, 93 52"
                 fill="none"
                 stroke="#FFFDF5"
-                strokeWidth={1.6}
+                strokeWidth={1.7}
                 strokeLinecap="round"
                 opacity={0.95}
               />
@@ -447,12 +450,12 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
             </Svg>
           </Animated.View>
 
-          {/* 8. Floating Hearts (Asymmetric big + tiny staggered pair — ZERO mirrored twins!) */}
+          {/* 8. Floating Hearts (Wide clear outer-sky corners — 100% clear of tall ears, horns & gills AND inside viewport margin!) */}
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, heartPopStyle]} pointerEvents="none">
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
               <G fill={MOCHI_BLUSH} stroke={MOCHI_INK} strokeWidth={1.5} strokeLinejoin="round">
-                <Path d="M 35.5 0.5 C 35.5 -1.6, 32.3 -1.6, 32.3 0.5 C 32.3 2.6, 35.5 4.9, 35.5 6.0 C 35.5 4.9, 38.7 2.6, 38.7 0.5 C 38.7 -1.6, 35.5 -1.6, 35.5 0.5 Z" transform="rotate(-10 35.5 2)" />
-                <Path d="M 62.5 -4.2 C 62.5 -5.6, 60.4 -5.6, 60.4 -4.2 C 60.4 -2.8, 62.5 -1.2, 62.5 -0.4 C 62.5 -1.2, 64.6 -2.8, 64.6 -4.2 C 64.6 -5.6, 62.5 -5.6, 62.5 -4.2 Z" transform="rotate(12 62.5 -2.5)" />
+                <Path d="M 16.5 -3.5 C 16.5 -5.6, 13.3 -5.6, 13.3 -3.5 C 13.3 -1.4, 16.5 0.9, 16.5 2.0 C 16.5 0.9, 19.7 -1.4, 19.7 -3.5 C 19.7 -5.6, 16.5 -5.6, 16.5 -3.5 Z" transform="rotate(-12 16.5 -2)" />
+                <Path d="M 76.5 -5.2 C 76.5 -6.6, 74.4 -6.6, 74.4 -5.2 C 74.4 -3.8, 76.5 -2.2, 76.5 -1.4 C 76.5 -2.2, 78.6 -3.8, 78.6 -5.2 C 78.6 -6.6, 76.5 -6.6, 76.5 -5.2 Z" transform="rotate(14 76.5 -3.5)" />
               </G>
             </Svg>
           </Animated.View>

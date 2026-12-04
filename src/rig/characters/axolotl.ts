@@ -833,6 +833,8 @@ export const AXOLOTL: CharacterAppearanceDef = {
     fill: 'primary',
     strokeWidth: 1.85,
     restPawOpen: 0.36,
+    baseOpenDeg: 82,
+    maxLiftDeg: 104,
   },
   parts: {
     head: HEAD,

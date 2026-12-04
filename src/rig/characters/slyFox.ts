@@ -1,5 +1,5 @@
 import { MANNEQUIN, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
-import type { CharacterAppearanceDef, PawGestureId, RigShapeSpec } from '../types';
+import type { CharacterAppearanceDef, PawGestureId, RigPartRenderContext, RigShapeSpec } from '../types';
 
 /**
  * Sly Fox — Plump Woodland Mochi Rogue (Phase 4 Articulated Studio Rig)
@@ -129,50 +129,37 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 };
 
 /* ========================================================================== */
-/* 3. HEAD & MARKINGS (Wide 58u Diamond-Oval Cheek Fluff + Lifted Brow Pips)  */
+/* 3. HEAD & MARKINGS (Continuous Closed Head Silhouette + Conditional Brows) */
 /* ========================================================================== */
 
+// Continuous closed outer contour eliminates temple fracture holes on ear twitches, pain squashes, and 360° spins!
 const HEAD: readonly RigShapeSpec[] = [
   {
     kind: 'path',
     d: 'M 50 21.5 C 63.5 21.5, 72.2 29, 74.5 39.2 L 79.4 45.2 C 74.5 52.8, 63.2 58.2, 50 58.2 C 36.8 58.2, 25.5 52.8, 20.6 45.2 L 25.5 39.2 C 27.8 29, 36.5 21.5, 50 21.5 Z',
     fill: 'primary',
-    stroke: 'none',
-  },
-  {
-    kind: 'path',
-    d: 'M 33.5 55.2 C 27.2 52.4, 22.8 48.8, 20.6 45.2 L 25.5 39.2 C 27.8 29, 36.5 21.5, 50 21.5 C 63.5 21.5, 72.2 29, 74.5 39.2 L 79.4 45.2 C 77.2 48.8, 72.8 52.4, 66.5 55.2',
-    fill: 'none',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
-    lineCap: 'round',
     lineJoin: 'round',
   },
+  // Soft matte storybook fur sheen strictly inset below dark crown ink (`y>=24.8` vs outline `21.5+1.5=23.0` -> ZERO milky ink bleed!)
   {
     kind: 'rim',
-    d: 'M 38.5 25.5 C 43 23.2, 48.8 22.6, 54.8 23.3',
-    strokeWidth: 2.0,
-    opacity: 0.42,
+    d: 'M 41.2 26.2 C 44.8 24.8, 49.4 24.6, 53.8 25.2',
+    strokeWidth: 1.7,
+    opacity: 0.18,
   },
 ];
 
-// Volumetric back-of-head silhouette for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+// Volumetric 100% pure-orange back-of-head silhouette for crisp 360° Happy Zoomies spins (`|headYaw| > 0.86`) with flared fox cheek tufts & unbroken closed stroke!
 const HEAD_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 50 21.5 C 63.5 21.5, 72.2 29, 74.5 39.2 L 79.4 45.2 C 74.5 52.8, 63.2 58.2, 50 58.2 C 36.8 58.2, 25.5 52.8, 20.6 45.2 L 25.5 39.2 C 27.8 29, 36.5 21.5, 50 21.5 Z',
+    d: 'M 50 21.5 C 63.5 21.5, 72.2 29, 74.8 39.2 L 81.4 45.4 C 75.4 53.0, 63.4 58.2, 50 58.2 C 36.6 58.2, 24.6 53.0, 18.6 45.4 L 25.2 39.2 C 27.8 29, 36.5 21.5, 50 21.5 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
     lineJoin: 'round',
-  },
-  // Subtle cream cheek-fluff wrap visible on outer cheek corners from behind
-  {
-    kind: 'path',
-    d: 'M 21.8 45.8 L 28.4 49.4 C 26 52.4, 24.4 50.6, 21.8 45.8 Z M 78.2 45.8 L 71.6 49.4 C 74 52.4, 75.6 50.6, 78.2 45.8 Z',
-    fill: 'secondary',
-    opacity: 0.72,
-    skipInSilhouette: true,
   },
   {
     kind: 'path',
@@ -181,13 +168,33 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
     opacity: 0.34,
     skipInSilhouette: true,
   },
+  // Strictly inset matte fur sheen (`y>=25.0` -> NEVER touches dark crown outline on `happy_zoomies_spin` back frames!)
   {
     kind: 'rim',
-    d: 'M 38.5 25.5 C 43 23.2, 48.8 22.6, 54.8 23.3',
-    strokeWidth: 2.0,
-    opacity: 0.42,
+    d: 'M 41.2 26.4 C 44.8 25.0, 49.4 24.8, 53.8 25.4',
+    strokeWidth: 1.7,
+    opacity: 0.18,
   },
 ];
+
+/** Emotions where FaceRig renders explicit dark expression brows — hide static cream brow pips so ZERO double-brow collision occurs! */
+const DARK_BROW_EMOTIONS = new Set<string>([
+  'confident',
+  'cool_shades',
+  'focused',
+  'fired_up',
+  'attack_fierce',
+  'counter_parry',
+  'shield_block',
+  'mistake_oops',
+  'urgent_sweat',
+  'defeat_slump',
+  'battered_grit',
+  'aha_hint',
+  'powerup_hype',
+  'silly_blep',
+  'sleepy_doze',
+]);
 
 const MARKINGS: readonly RigShapeSpec[] = [
   // Sweeping plush cream cheek & jaw mask rising gently under lifted `^ ^` eyes
@@ -201,20 +208,86 @@ const MARKINGS: readonly RigShapeSpec[] = [
     kind: 'path',
     d: 'M 31.5 54 C 38.5 57.6, 61.5 57.6, 68.5 54 C 61.5 56.4, 38.5 56.4, 31.5 54 Z',
     fill: CREAM_SHADOW,
-    opacity: 0.68,
+    opacity: 0.62,
     skipInSilhouette: true,
+  },
+];
+
+/* ========================================================================== */
+/* 4. EARS (Deeply-Rooted CLOSED Leaf Ears Behind Head -> ZERO Pain Detach!)  */
+/* ========================================================================== */
+
+const EAR_BACK: readonly RigShapeSpec[] = [
+  // Deeply rooted CLOSED tall Ref #01 leaf ears (`y=9.8` tip, `y=42.6` base hidden completely behind HEAD fill -> ZERO pain detach & crisp tall fox ears!)
+  {
+    kind: 'path',
+    d: 'M 33.8 42.6 C 24.2 35.8, 21.4 18.0, 26.0 9.8 C 33.4 12.0, 41.2 19.0, 45.2 31.2 Z',
+    gradient: EAR_FUR_GRADIENT,
+    stroke: 'stroke',
+    strokeWidth: 2.85,
+    lineJoin: 'round',
+  },
+  // Soft organic curved cream inner-ear hollow with rounded Ref #01 fur tufts
+  {
+    kind: 'path',
+    d: 'M 30.2 30.8 C 27.0 25.2, 26.2 18.0, 28.0 13.6 C 32.0 15.4, 36.8 20.4, 39.2 25.0 C 37.2 25.2, 35.8 26.0, 34.8 27.0 C 33.4 27.2, 31.8 28.6, 30.2 30.8 Z',
+    fill: 'secondary',
+    skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'path',
-    d: 'M 34 55.4 C 40.5 58.2, 59.5 58.2, 66 55.4',
-    fill: 'none',
+    d: 'M 26.8 25.4 C 28.4 24.8, 29.8 24.6, 30.8 24.8 C 29.6 23.8, 29.2 22.8, 30.6 22.2 C 29.0 21.6, 27.8 21.0, 26.8 20.4 Z',
+    fill: 'primary',
+    stroke: 'none',
+    skipInSilhouette: true,
+    frontOnly: true,
+  },
+];
+
+const EAR_FRONT: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 66.2 42.6 C 75.8 35.8, 78.6 18.0, 74.0 9.8 C 66.6 12.0, 58.8 19.0, 54.8 31.2 Z',
+    gradient: EAR_FUR_GRADIENT,
     stroke: 'stroke',
-    strokeWidth: 1.55,
-    opacity: 0.68,
-    lineCap: 'round',
+    strokeWidth: 2.85,
+    lineJoin: 'round',
+  },
+  {
+    kind: 'path',
+    d: 'M 69.8 30.8 C 73.0 25.2, 73.8 18.0, 72.0 13.6 C 68.0 15.4, 63.2 20.4, 60.8 25.0 C 62.8 25.2, 64.2 26.0, 65.2 27.0 C 66.6 27.2, 68.2 28.6, 69.8 30.8 Z',
+    fill: 'secondary',
+    skipInSilhouette: true,
+    frontOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 73.2 25.4 C 71.6 24.8, 70.2 24.6, 69.2 24.8 C 70.4 23.8, 70.8 22.8, 69.4 22.2 C 71.0 21.6, 72.2 21.0, 73.2 20.4 Z',
+    fill: 'primary',
+    stroke: 'none',
+    skipInSilhouette: true,
+    frontOnly: true,
+  },
+];
+
+/* ========================================================================== */
+/* 5. SNOUT & YAW-LOCKED FOREHEAD BROW PIPS (100% Locked to 3D Face Plane!)   */
+/* ========================================================================== */
+
+const NOSE_ONLY: readonly RigShapeSpec[] = [
+  // Bold unmistakable Ref #01 espresso oval button nose visible at every scale across all 8 expressions!
+  {
+    kind: 'path',
+    d: 'M 46.4 42.6 C 46.4 41.2, 53.6 41.2, 53.6 42.6 C 53.6 44.3, 51.4 45.4, 50 45.4 C 48.6 45.4, 46.4 44.3, 46.4 42.6 Z',
+    fill: 'stroke',
     skipInSilhouette: true,
   },
-  // Lifted plump tilted cream oval eyebrow pips (ref #01 sweet forehead proportions!)
+];
+
+const NOSE_AND_BROW_PIPS: readonly RigShapeSpec[] = [
+  ...NOSE_ONLY,
+  // Yaw-projected cream eyebrow pips inside `snoutParallaxStyle` -> stays 100% locked above eyes across 360° spins (`f011/f012/f024/f025`)!
   {
     kind: 'ellipse',
     cx: 41.8,
@@ -237,85 +310,47 @@ const MARKINGS: readonly RigShapeSpec[] = [
   },
 ];
 
-/* ========================================================================== */
-/* 4. EARS (Broad Leaf Ears With Top-26% Feathered Cocoa Frost!)              */
-/* ========================================================================== */
-
-const EAR_BACK: readonly RigShapeSpec[] = [
+const NOSE_AND_PAIN_PIPS: readonly RigShapeSpec[] = [
+  ...NOSE_ONLY,
+  // Lifted slightly higher on `pain_wince` (`cy=31.0`) so `> <` eyes never graze the cream brow pips!
   {
-    kind: 'path',
-    d: 'M 26.8 34.8 C 21.6 24, 21.8 10.6, 26.2 6.8 C 32.5 9.2, 39.8 16.5, 43.2 23.2 Z',
-    gradient: EAR_FUR_GRADIENT,
-    stroke: 'stroke',
-    strokeWidth: 2.8,
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 29.5 29.8 C 26 22.8, 26 14.8, 28 11.8 C 31.8 13.8, 36.8 19.2, 39 24.2 Z',
+    kind: 'ellipse',
+    cx: 41.8,
+    cy: 31.0,
+    rx: 2.5,
+    ry: 1.45,
     fill: 'secondary',
+    transform: 'rotate(-22 41.8 31.0)',
     skipInSilhouette: true,
   },
   {
-    kind: 'path',
-    d: 'M 31.8 27.6 L 34.8 25.8 L 33.6 24.4 L 37.2 23.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.inner,
-    lineCap: 'round',
-    lineJoin: 'round',
-    skipInSilhouette: true,
-  },
-];
-
-const EAR_FRONT: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 73.2 34.8 C 78.4 24, 78.2 10.6, 73.8 6.8 C 67.5 9.2, 60.2 16.5, 56.8 23.2 Z',
-    gradient: EAR_FUR_GRADIENT,
-    stroke: 'stroke',
-    strokeWidth: 2.8,
-    lineJoin: 'round',
-  },
-  {
-    kind: 'path',
-    d: 'M 70.5 29.8 C 74 22.8, 74 14.8, 72 11.8 C 68.2 13.8, 63.2 19.2, 61 24.2 Z',
+    kind: 'ellipse',
+    cx: 58.2,
+    cy: 31.0,
+    rx: 2.5,
+    ry: 1.45,
     fill: 'secondary',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 68.2 27.6 L 65.2 25.8 L 66.4 24.4 L 62.8 23.6',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: MOCHI_STROKE.inner,
-    lineCap: 'round',
-    lineJoin: 'round',
+    transform: 'rotate(22 58.2 31.0)',
     skipInSilhouette: true,
   },
 ];
 
-/* ========================================================================== */
-/* 5. SNOUT OVERLAY (Cozy Horizontal-Oval Dark Fox Nose)                      */
-/* ========================================================================== */
-
-const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
-  {
-    kind: 'path',
-    d: 'M 47 44.3 C 47 43.1, 53 43.1, 53 44.3 C 53 45.9, 51 47, 50 47 C 49 47, 47 45.9, 47 44.3 Z',
-    fill: 'stroke',
-    skipInSilhouette: true,
-  },
-];
+const SNOUT_OVERLAY = (ctx: RigPartRenderContext): readonly RigShapeSpec[] =>
+  DARK_BROW_EMOTIONS.has(ctx.emotion)
+    ? NOSE_ONLY
+    : ctx.emotion === 'pain_wince'
+      ? NOSE_AND_PAIN_PIPS
+      : NOSE_AND_BROW_PIPS;
 
 /* ========================================================================== */
-/* 6. TAIL (Oversized Sweeping Bushy Tail With 4-Tuft Scalloped Flame Tip)    */
+/* 6. TAIL (Lush Ref #01 S-Flame + Seamless Open-Stalk 360° Back Sweep!)     */
 /* ========================================================================== */
 
+// Full Ref #01 plush upward-sweeping S-curved woodland flame brush deeply inset into torso (`x=64.2` root -> ZERO detached tail island on `f025`/`f026`!)
 const TAIL: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 69.5 85.2 C 83.2 87.6, 95.8 77.2, 95 61.5 C 94.5 53.2, 88.8 46.8, 85.8 45.2 C 85.4 51, 79.8 55.8, 74.2 60.8 C 68.5 66.2, 68 76, 69.5 85.2 Z',
+    d: 'M 64.2 81.2 C 72.6 88.2, 91.6 87.2, 99.0 75.4 C 102.2 68.2, 101.4 58.8, 96.4 51.6 C 90.6 55.4, 86.4 61.0, 80.2 66.8 C 73.2 72.0, 64.8 75.4, 64.2 81.2 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.8,
@@ -323,28 +358,62 @@ const TAIL: readonly RigShapeSpec[] = [
   },
   {
     kind: 'path',
-    d: 'M 70.5 84 C 82.2 86, 93.4 76.5, 93.6 64.2 C 90.2 73.5, 80.8 79.8, 71 79.5 Z',
+    d: 'M 68.0 83.6 C 85.8 86.2, 97.4 76.6, 98.8 65.8 C 93.4 74.2, 82.4 80.4, 69.0 80.0 Z',
     fill: CEL_SHADOW,
     opacity: 0.36,
     skipInSilhouette: true,
   },
   {
     kind: 'path',
-    d: 'M 85.8 45.2 C 88.8 46.8, 94.5 53.2, 95 61.5 L 92.4 66.2 L 89.4 61.2 L 86.2 66.8 L 83.4 60.8 L 79.6 64.5 L 77.8 58.6 C 82 54.8, 85.4 50.5, 85.8 45.2 Z',
+    d: 'M 96.4 51.6 C 99.8 56.8, 101.2 63.4, 99.2 69.0 L 95.4 69.6 L 94.0 64.8 L 89.8 68.6 L 88.4 63.6 L 84.4 66.4 L 83.4 62.6 C 87.8 58.6, 92.2 54.6, 96.4 51.6 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
 ];
 
+// Single full-volume (`23u` wide, `31u` plush) continuous 3D-pivoting back-view fox plume rooted at center rump `(50, 82)`:
+// Sweeps continuously `-76°` (LEFT) -> `0°` (foreshortened center) -> `+76°` (RIGHT) with ZERO 1-frame flip & ZERO volume collapse!
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 44.6 83.4 C 37.8 78.6, 37.4 66.2, 43.8 57.6 C 46.4 54.4, 48.4 53.0, 50.0 52.2 C 51.6 53.0, 53.6 54.4, 56.2 57.6 C 62.6 66.2, 62.2 78.6, 55.4 83.4 C 52.8 85.2, 47.2 85.2, 44.6 83.4 Z',
+    fill: 'primary',
+    stroke: 'none',
+  },
+  {
+    kind: 'path',
+    d: 'M 41.6 78.6 C 45.2 84.8, 54.8 84.8, 58.4 78.6 C 55.0 82.0, 45.0 82.0, 41.6 78.6 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.36,
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 50.0 52.2 C 52.8 53.6, 56.0 56.8, 58.8 62.4 L 55.4 65.2 L 53.6 61.2 L 50.0 65.8 L 46.4 61.2 L 44.6 65.2 L 41.2 62.4 C 44.0 56.8, 47.2 53.6, 50.0 52.2 Z',
+    fill: 'secondary',
+    skipInSilhouette: true,
+  },
+  // Open narrow rump stalk `(45.4, 83.8)..(54.6, 83.8)` blends seamlessly into the orange back!
+  {
+    kind: 'path',
+    d: 'M 45.4 83.8 C 38.2 79.4, 37.4 66.6, 43.8 57.6 C 46.4 54.4, 48.4 53.0, 50.0 52.2 C 51.6 53.0, 53.6 54.4, 56.2 57.6 C 62.6 66.6, 61.8 79.4, 54.6 83.8',
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 2.75,
+    lineCap: 'round',
+    lineJoin: 'round',
+  },
+];
+
 /* ========================================================================== */
-/* 7. WIDE SEATED HAUNCHES, BIG CHEST RUFF & LIGHT-CREASED COCOA PAWS         */
+/* 7. WIDE SEATED HAUNCHES, LUSH 5-TUFT CHEST RUFF & 360° BACK SHADING        */
 /* ========================================================================== */
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Wider plump seated fox haunches (x=22..78, y=55.5..89.5)
+  // Wider plump seated fox haunches with smoothly domed upper neck arch (`y=50.2`) tucked behind chin (ZERO flat 90° shoulder shelf on leans!)
   {
     kind: 'path',
-    d: 'M 32 55.5 C 24.5 62.5, 21.2 76.5, 26 84.5 C 30.5 89.2, 40 90, 50 90 C 60 90, 69.5 89.2, 74 84.5 C 78.8 76.5, 75.5 62.5, 68 55.5 Z',
+    d: 'M 31.5 56.5 C 24.5 63.0, 21.2 76.5, 26 84.5 C 30.5 89.2, 40 90, 50 90 C 60 90, 69.5 89.2, 74 84.5 C 78.8 76.5, 75.5 63.0, 68.5 56.5 C 62.8 50.2, 37.2 50.2, 31.5 56.5 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
@@ -373,25 +442,47 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     fill: CEL_SHADOW,
     opacity: 0.18,
     skipInSilhouette: true,
+    frontOnly: true,
   },
-  // BIG fluffy dominant 5-tuft scalloped cream chest ruff (x=32..68, y=56.5..82 — Ref #01 centerpiece!)
+  // Graceful tapered Ref #01 V-bib 5-tuft cream chest ruff (`x=38.8..61.2` at shoulders -> ZERO 90° rectangular orange arm-cap notches!)
   {
     kind: 'path',
-    d: 'M 33.2 56.6 C 31.2 63.2, 32.5 70.4, 35.8 73.2 L 37.6 71.2 C 39.2 76.8, 43 80.5, 46.2 81.2 L 47.6 79.6 C 48.8 82.2, 51.2 82.2, 52.4 79.6 L 53.8 81.2 C 57 80.5, 60.8 76.8, 62.4 71.2 L 64.2 73.2 C 67.5 70.4, 68.8 63.2, 66.8 56.6 Z',
+    d: 'M 38.8 57.4 C 37.6 63.4, 37.2 70.4, 38.6 75.2 L 40.6 71.8 C 41.6 77.4, 43.2 81.6, 45.2 83.4 L 47.0 79.4 C 48.2 84.2, 51.8 84.2, 53.0 79.4 L 54.8 83.4 C 56.8 81.6, 58.4 77.4, 59.4 71.8 L 61.4 75.2 C 62.8 70.4, 62.4 63.4, 61.2 57.4 Z',
     fill: 'secondary',
-    stroke: CREAM_SHADOW,
-    strokeWidth: 1.25,
-    lineJoin: 'round',
+    stroke: 'none',
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
-    kind: 'ellipse',
-    cx: 50,
-    cy: 84,
-    rx: 8,
-    ry: 5.5,
-    fill: 'secondary',
+    kind: 'path',
+    d: 'M 38.6 75.2 L 40.6 71.8 C 41.6 77.4, 43.2 81.6, 45.2 83.4 L 47.0 79.4 C 48.2 84.2, 51.8 84.2, 53.0 79.4 L 54.8 83.4 C 56.8 81.6, 58.4 77.4, 59.4 71.8 L 61.4 75.2',
+    fill: 'none',
+    stroke: CREAM_SHADOW,
+    strokeWidth: 1.55,
+    lineCap: 'round',
+    lineJoin: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
+  },
+  // Authentic 360° back-view nape shadow & warm woodland dorsal highlight (`backOnly: true`)
+  {
+    kind: 'path',
+    d: 'M 34.5 56.2 C 42.5 60.6, 57.5 60.6, 65.5 56.2 C 60.5 62.6, 39.5 62.6, 34.5 56.2 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.34,
+    skipInSilhouette: true,
+    backOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 38.0 64.5 C 43.0 62.4, 51.0 62.2, 57.5 64.2',
+    fill: 'none',
+    stroke: '#F4BA84',
+    strokeWidth: 2.2,
+    lineCap: 'round',
+    opacity: 0.45,
+    skipInSilhouette: true,
+    backOnly: true,
   },
 ];
 
@@ -653,47 +744,83 @@ const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>>
   guard: buildFoxForearm(1, 'guard'),
 };
 
+// Extended-root seamless Pass-1/Pass-2 stepping cocoa-dipped fox feet (rooted cleanly inside apricot haunches -> ZERO hip detachment on jumps/kicks!)
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
-    kind: 'ellipse',
-    cx: 29.2,
-    cy: 88.6,
-    rx: 6.3,
-    ry: 3.2,
-    gradient: HIND_PAW_GRADIENT,
+    kind: 'path',
+    d: 'M 32.4 81.6 C 33.8 79.8, 39.8 80.2, 42.0 83.0 C 43.0 85.8, 43.2 89.2, 42.2 91.6 C 41.0 93.4, 33.4 93.4, 31.4 91.4 C 30.0 89.6, 30.6 85.6, 32.4 81.6 Z',
+    fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 2.5,
+    strokeWidth: MOCHI_STROKE.limb,
+    lineJoin: 'round',
   },
   {
     kind: 'path',
-    d: 'M 26.6 90.0 L 27.2 88.0 M 29.4 90.4 L 29.6 88.2',
+    d: 'M 31.2 87.8 C 33.8 86.0, 39.8 86.0, 42.6 87.8 C 42.8 90.0, 42.0 91.8, 40.4 92.6 C 38.0 93.2, 34.6 93.2, 32.4 92.4 C 31.2 91.4, 30.8 89.6, 31.2 87.8 Z',
+    gradient: HIND_PAW_GRADIENT,
+    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  // Warm dark-amber fur crease curving cleanly into paw contour (ZERO cool grey floating thigh lines!)
+  {
+    kind: 'path',
+    d: 'M 42.2 87.8 C 42.3 86.2, 41.8 84.8, 40.9 83.8',
     fill: 'none',
-    stroke: COCOA_KNUCKLE,
+    stroke: '#A85826',
     strokeWidth: 1.25,
+    opacity: 0.72,
     lineCap: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 35.0 92.2 L 35.4 89.6 M 38.4 92.4 L 38.4 89.8',
+    fill: 'none',
+    stroke: COCOA_KNUCKLE,
+    strokeWidth: 1.35,
+    lineCap: 'round',
+    skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
-    kind: 'ellipse',
-    cx: 70.8,
-    cy: 88.6,
-    rx: 6.3,
-    ry: 3.2,
-    gradient: HIND_PAW_GRADIENT,
+    kind: 'path',
+    d: 'M 67.6 81.6 C 66.2 79.8, 60.2 80.2, 58.0 83.0 C 57.0 85.8, 56.8 89.2, 57.8 91.6 C 59.0 93.4, 66.6 93.4, 68.6 91.4 C 70.0 89.6, 69.4 85.6, 67.6 81.6 Z',
+    fill: 'primary',
     stroke: 'stroke',
-    strokeWidth: 2.5,
+    strokeWidth: MOCHI_STROKE.limb,
+    lineJoin: 'round',
   },
   {
     kind: 'path',
-    d: 'M 73.4 90.0 L 72.8 88.0 M 70.6 90.4 L 70.4 88.2',
+    d: 'M 68.8 87.8 C 66.2 86.0, 60.2 86.0, 57.4 87.8 C 57.2 90.0, 58.0 91.8, 59.6 92.6 C 62.0 93.2, 65.4 93.2, 67.6 92.4 C 68.8 91.4, 69.2 89.6, 68.8 87.8 Z',
+    gradient: HIND_PAW_GRADIENT,
+    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 57.8 87.8 C 57.7 86.2, 58.2 84.8, 59.1 83.8',
     fill: 'none',
-    stroke: COCOA_KNUCKLE,
+    stroke: '#A85826',
     strokeWidth: 1.25,
+    opacity: 0.72,
     lineCap: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 65.0 92.2 L 64.6 89.6 M 61.6 92.4 L 61.6 89.8',
+    fill: 'none',
+    stroke: COCOA_KNUCKLE,
+    strokeWidth: 1.35,
+    lineCap: 'round',
+    skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -713,7 +840,7 @@ export const SLY_FOX: CharacterAppearanceDef = {
     breathCycleMs: 2300,
     breathIntensity: 0.03,
     tailCycleMs: 1500,
-    tailWagDeg: 16,
+    tailWagDeg: 12,
     earSwayDeg: 9,
     idleTiltDeg: 2.2,
   },
@@ -730,17 +857,37 @@ export const SLY_FOX: CharacterAppearanceDef = {
   sockets: SOCKETS,
   pivots: {
     ...MANNEQUIN.bones,
-    earBack: { x: 33, y: 26 },
-    earFront: { x: 67, y: 26 },
+    earBack: { x: 35.5, y: 29.5 },
+    earFront: { x: 64.5, y: 29.5 },
     armBack: { x: 30, y: 64.5 },
     forearmBack: { x: 31.5, y: 74 },
     armFront: { x: 70, y: 64.5 },
     forearmFront: { x: 68.5, y: 74 },
-    legBack: { x: 29.2, y: 87.5 },
-    legFront: { x: 70.8, y: 87.5 },
-    tail: { x: 71, y: 78 },
+    legBack: { x: 37.0, y: 83.2 },
+    legFront: { x: 63.0, y: 83.2 },
+    tail: { x: 73.5, y: 78.0 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
+  liveArm: {
+    // Tapered plush apricot-to-espresso fox paws rooted cleanly outside V-chest ruff (`shoulderDx: 18.6`) + wide outward-sky cheer arc (`114..128°`) clearing BOTH cheek spike & flame tail!
+    shoulderDx: 18.6,
+    shoulderY: 62.2,
+    upperLen: 10.2,
+    foreLen: 10.0,
+    restUpperDeg: 10,
+    restForeDeg: -72,
+    shoulderRadius: 3.1,
+    elbowRadius: 2.65,
+    wristRadius: 2.25,
+    tipStyle: 'plush_paw',
+    fill: 'primary',
+    tipAccentFill: 'marking',
+    tipAccentFrac: 0.42,
+    strokeWidth: 2.0,
+    restPawOpen: 0.36,
+    baseOpenDeg: 114,
+    maxLiftDeg: 128,
+  },
   parts: {
     head: HEAD,
     headBack: HEAD_BACK,
@@ -749,6 +896,7 @@ export const SLY_FOX: CharacterAppearanceDef = {
     earFront: EAR_FRONT,
     snoutOverlay: SNOUT_OVERLAY,
     tail: TAIL,
+    tailBack: TAIL_BACK,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
     forearmBack: FOREARM_BACK,

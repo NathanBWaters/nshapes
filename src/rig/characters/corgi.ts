@@ -65,9 +65,9 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
   },
   torso: {
     x: 50,
-    y: 72.5,
-    width: 62,          // Wide round 64u golden sitting haunches (x=18..82)
-    height: 32,
+    y: 70.6,
+    width: 60,          // Wide round golden sitting haunches — clears seated white hind paws under Explorer Vest!
+    height: 28.5,
   },
   handR: {
     x: 65.4,
@@ -91,32 +91,26 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 /* ========================================================================== */
 
 const HEAD: readonly RigShapeSpec[] = [
-  // Plump 58u corgi head with softer, rounder double-tuft cheeks (x=21..79)
+  // Closed unbroken plump 58u corgi head with soft double-tuft cheeks (x=21..79) -> ZERO unstroked chin leak on peak recoil!
   {
     kind: 'path',
     d: 'M 50 21.5 C 63.8 21.5, 72.6 29.2, 74.6 39 C 77.6 41.4, 79 42.8, 78.6 43.8 L 76.4 45.4 C 78.4 46.8, 78.8 47.8, 78 48.6 C 72.6 55, 62.8 58.2, 50 58.2 C 37.2 58.2, 27.4 55, 22 48.6 C 21.2 47.8, 21.6 46.8, 23.6 45.4 L 21.4 43.8 C 21 42.8, 22.4 41.4, 25.4 39 C 27.4 29.2, 36.2 21.5, 50 21.5 Z',
     fill: 'primary',
-    stroke: 'none',
-  },
-  // Open outer hand-inked contour (bold 3.0u around crown & soft cheek tufts, easing softly at throat!)
-  {
-    kind: 'path',
-    d: 'M 33.4 55.6 C 28 53.8, 24.2 51.4, 22 48.6 C 21.2 47.8, 21.6 46.8, 23.6 45.4 L 21.4 43.8 C 21 42.8, 22.4 41.4, 25.4 39 C 27.4 29.2, 36.2 21.5, 50 21.5 C 63.8 21.5, 72.6 29.2, 74.6 39 C 77.6 41.4, 79 42.8, 78.6 43.8 L 76.4 45.4 C 78.4 46.8, 78.8 47.8, 78 48.6 C 75.8 51.4, 72 53.8, 66.6 55.6',
-    fill: 'none',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
-    lineCap: 'round',
     lineJoin: 'round',
   },
+  // Soft matte inset sunlit forehead rim highlight (`y >= 24.8, opacity: 0.22`)
   {
     kind: 'rim',
-    d: 'M 37.8 25.4 C 42 23.2, 48 22.6, 54 23.3',
-    strokeWidth: 2.0,
-    opacity: 0.44,
+    d: 'M 38.4 26.2 C 42.4 24.8, 48.0 24.6, 53.6 25.2',
+    strokeWidth: 1.9,
+    opacity: 0.22,
   },
 ];
 
-// Volumetric warm golden-fawn double-tuft back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.92`)
+// Volumetric warm golden-fawn double-tuft back-of-head for real 360° Happy Zoomies spins (`|headYaw| > 0.86`)
+// Solid warm golden coat all the way to the neck contour (ZERO pale front-muzzle sliver in back view!)
 const HEAD_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'path',
@@ -126,25 +120,18 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
     strokeWidth: MOCHI_STROKE.outer,
     lineJoin: 'round',
   },
-  // Cozy cream nape ruff tuft peeking along lower back-of-neck collar
   {
     kind: 'path',
-    d: 'M 35 55.2 C 42 58.2, 58 58.2, 65 55.2 Q 58 52.8 50 53.6 Q 42 52.8 35 55.2 Z',
-    fill: 'secondary',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 28 52.4 C 36.5 57.2, 63.5 57.2, 72 52.4 C 63.5 55.4, 36.5 55.4, 28 52.4 Z',
+    d: 'M 28 52.4 C 36.5 57.0, 63.5 57.0, 72 52.4 C 63.5 55.2, 36.5 55.2, 28 52.4 Z',
     fill: CEL_SHADOW,
-    opacity: 0.3,
+    opacity: 0.28,
     skipInSilhouette: true,
   },
   {
     kind: 'rim',
-    d: 'M 37.8 25.4 C 42 23.2, 48 22.6, 54 23.3',
-    strokeWidth: 2.0,
-    opacity: 0.44,
+    d: 'M 38.4 26.2 C 42.4 24.8, 48.0 24.6, 53.6 25.2',
+    strokeWidth: 1.9,
+    opacity: 0.22,
   },
 ];
 
@@ -152,134 +139,162 @@ const MARKINGS: readonly RigShapeSpec[] = [
   // Broad iconic white vertical forehead blaze (~12.8u wide!) flaring cleanly into full white cheeks (ref #09!)
   {
     kind: 'path',
-    d: 'M 43.6 22.2 C 44.8 29.2, 44.4 38.2, 40.4 44.5 C 33.8 47.4, 27 48, 22.8 47.8 C 27.8 54.4, 37.6 57.6, 50 57.6 C 62.4 57.6, 72.2 54.4, 77.2 47.8 C 73 48, 66.2 47.4, 59.6 44.5 C 55.6 38.2, 55.2 29.2, 56.4 22.2 Z',
+    d: 'M 43.6 22.6 C 44.8 29.2, 44.4 38.2, 40.4 44.5 C 33.8 47.4, 27 48, 23.4 47.8 C 28.2 54.0, 37.8 57.0, 50 57.0 C 62.2 57.0, 71.8 54.0, 76.6 47.8 C 73 48, 66.2 47.4, 59.6 44.5 C 55.6 38.2, 55.2 29.2, 56.4 22.6 Z',
     fill: 'secondary',
     skipInSilhouette: true,
   },
-  // Adorable tiny curved chin dimple directly under Corgi's joyful smile (ref #09!)
   {
     kind: 'path',
-    d: 'M 47.5 53.2 Q 50 54.6 52.5 53.2',
-    fill: 'none',
-    stroke: CREAM_SHADOW,
-    strokeWidth: 1.65,
-    lineCap: 'round',
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 31 54.4 C 38.5 57.8, 61.5 57.8, 69 54.4 C 61.5 56.6, 38.5 56.6, 31 54.4 Z',
+    d: 'M 31 54.2 C 38.5 57.2, 61.5 57.2, 69 54.2 C 61.5 56.0, 38.5 56.0, 31 54.2 Z',
     fill: CREAM_SHADOW,
-    opacity: 0.66,
-    skipInSilhouette: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 34 55.8 C 40.5 58.2, 59.5 58.2, 66 55.8',
-    fill: 'none',
-    stroke: 'stroke',
-    strokeWidth: 1.55,
-    opacity: 0.68,
-    lineCap: 'round',
+    opacity: 0.62,
     skipInSilhouette: true,
   },
 ];
 
 /* ========================================================================== */
-/* 4. EARS (Plumper Rounded-Tip Giant Radar Ears + Fuller Peach Hollows)      */
+/* 4. EARS (Smooth Rounded-Base Deep-Rooted Radar Ears -> 0 Pain Shelf!)      */
 /* ========================================================================== */
 
 const EAR_BACK: readonly RigShapeSpec[] = [
+  // Smooth rounded inward-curving base tucked deep inside skull (`31.8..43.2`) so even `-28°` pain ear-splay stays 100% tangent with the temple (ZERO 90° box shelf!)
   {
     kind: 'path',
-    d: 'M 25.2 35 C 17 23.6, 17.6 8.2, 24.4 5.8 C 31.8 4, 39.8 13.6, 43.2 23.2 Z',
+    d: 'M 32.2 40.6 C 27.6 38.0, 24.4 33.8, 22.0 29.2 C 17.0 21.8, 17.4 12.2, 24.4 10.6 C 32.0 9.2, 39.8 17.2, 43.2 26.8 C 44.0 33.8, 39.8 40.8, 32.2 40.6 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.9,
     lineJoin: 'round',
   },
-  // Fuller warm dusty-peach inner ear oval (ref #09!)
+  // Fuller warm dusty-peach inner ear oval (`frontOnly: true` -> solid golden ears in 360° back view!)
   {
     kind: 'path',
-    d: 'M 28 30.2 C 21.8 21.4, 22.4 10.6, 26.8 9 C 31.8 8, 37.4 15.8, 39.6 23.4 Z',
+    d: 'M 28.0 31.8 C 22.2 23.6, 22.6 14.4, 27.0 13.4 C 31.8 12.4, 37.4 19.2, 39.6 26.2 Z',
     fill: 'marking',
     skipInSilhouette: true,
+    frontOnly: true,
   },
-  // Bold 3-step inner ear fluff notch
+  // Crisp 3-step inner ear fluff notch seated cleanly inside peach hollow (`frontOnly: true`)
   {
     kind: 'path',
-    d: 'M 30 28.6 L 33.6 26.4 L 32 24.8 L 36.2 23.6 L 34.6 22 L 39.2 22.6',
+    d: 'M 28.2 28.6 L 31.2 26.8 L 29.8 25.6 L 33.4 24.6 L 32.0 23.4 L 35.8 24.0',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.55,
+    strokeWidth: 1.5,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
 const EAR_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'path',
-    d: 'M 74.8 35 C 83 23.6, 82.4 8.2, 75.6 5.8 C 68.2 4, 60.2 13.6, 56.8 23.2 Z',
+    d: 'M 67.8 40.6 C 72.4 38.0, 75.6 33.8, 78.0 29.2 C 83.0 21.8, 82.6 12.2, 75.6 10.6 C 68.0 9.2, 60.2 17.2, 56.8 26.8 C 56.0 33.8, 60.2 40.8, 67.8 40.6 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.9,
     lineJoin: 'round',
   },
-  // Fuller warm dusty-peach inner ear oval (ref #09!)
+  // Fuller warm dusty-peach inner ear oval (`frontOnly: true`)
   {
     kind: 'path',
-    d: 'M 72 30.2 C 78.2 21.4, 77.6 10.6, 73.2 9 C 68.2 8, 62.6 15.8, 60.4 23.4 Z',
+    d: 'M 72.0 31.8 C 77.8 23.6, 77.4 14.4, 73.0 13.4 C 68.2 12.4, 62.6 19.2, 60.4 26.2 Z',
     fill: 'marking',
     skipInSilhouette: true,
+    frontOnly: true,
   },
-  // Bold 3-step inner ear fluff notch
+  // Crisp 3-step inner ear fluff notch seated cleanly inside peach hollow (`frontOnly: true`)
   {
     kind: 'path',
-    d: 'M 70 28.6 L 66.4 26.4 L 68 24.8 L 63.8 23.6 L 65.4 22 L 60.8 22.6',
+    d: 'M 71.8 28.6 L 68.8 26.8 L 70.2 25.6 L 66.6 24.6 L 68.0 23.4 L 64.2 24.0',
     fill: 'none',
     stroke: 'stroke',
-    strokeWidth: 1.55,
+    strokeWidth: 1.5,
     lineCap: 'round',
     lineJoin: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
 /* ========================================================================== */
-/* 5. SNOUT OVERLAY (Plump Rounded Espresso Puppy Nose)                       */
+/* 5. SNOUT OVERLAY (Plump Rounded Espresso Puppy Nose + Neutral Chin Dimple) */
 /* ========================================================================== */
 
-const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
+const SNOUT_OVERLAY: CharacterAppearanceDef['parts']['snoutOverlay'] = (ctx) => [
   {
     kind: 'path',
     d: 'M 46.8 44.4 C 46.8 43.1, 53.2 43.1, 53.2 44.4 C 53.2 46.1, 51.1 47.4, 50 47.4 C 48.9 47.4, 46.8 46.1, 46.8 44.4 Z',
     fill: 'stroke',
     skipInSilhouette: true,
   },
+  // Adorable Ref #09 curved chin dimple strictly on closed-smile neutral/confident poses (never collides with open mouths!)
+  ...(ctx.emotion === 'neutral' || ctx.emotion === 'confident' || ctx.emotion === 'focused'
+    ? [
+        {
+          kind: 'path' as const,
+          d: 'M 47.6 53.2 Q 50 54.5 52.4 53.2',
+          fill: 'none' as const,
+          stroke: CREAM_SHADOW,
+          strokeWidth: 1.65,
+          lineCap: 'round' as const,
+          skipInSilhouette: true,
+        },
+      ]
+    : []),
 ];
 
 /* ========================================================================== */
-/* 6. TAIL (Hyper-Wagging Fluffy Corgi Pom-Pom Nub-Tail!)                     */
+/* 6. TAIL (Deeply-Inset Fluffy Corgi Pom-Pom + Centered 360° Back Pom-Pom!)  */
 /* ========================================================================== */
 
 const TAIL: readonly RigShapeSpec[] = [
+  // Plush butterscotch-and-cream pom-pom anchored deeply (`x=73.0`) while showing >= 5.5u of golden-cream puff outside the right hip (ZERO black-nub collapse or wag flicker!)
   {
     kind: 'circle',
-    cx: 81.5,
-    cy: 77.5,
-    r: 6.4,
+    cx: 79.2,
+    cy: 78.2,
+    r: 6.1,
+    fill: 'primary',
+    stroke: 'stroke',
+    strokeWidth: 2.6,
+  },
+  {
+    kind: 'circle',
+    cx: 80.8,
+    cy: 76.9,
+    r: 3.1,
+    fill: 'secondary',
+    skipInSilhouette: true,
+  },
+];
+
+// Fluffy centered golden-and-cream Corgi butt pom-pom tail for 360° back view (`happy_zoomies_spin f13–f23`)!
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'circle',
+    cx: 50,
+    cy: 77.6,
+    r: 6.2,
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: 2.7,
   },
   {
     kind: 'circle',
-    cx: 82.8,
-    cy: 76.2,
-    r: 2.9,
+    cx: 50,
+    cy: 76.4,
+    r: 3.1,
     fill: 'secondary',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 45.8 80.6 C 48.2 82.8, 51.8 82.8, 54.2 80.6 C 51.8 81.6, 48.2 81.6, 45.8 80.6 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.4,
     skipInSilhouette: true,
   },
 ];
@@ -289,10 +304,10 @@ const TAIL: readonly RigShapeSpec[] = [
 /* ========================================================================== */
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
-  // Wide round 64u golden sitting Corgi haunches (x=18..82, y=55.5..89.6)
+  // Wide round 64u golden sitting Corgi haunches with domed upper neck arch (`y=49.0`) safely tucked behind chin on recoil & spins!
   {
     kind: 'path',
-    d: 'M 30.8 55.5 C 21 62.5, 17.6 76, 22.8 84.5 C 27.8 89.4, 38.2 90.4, 50 90.4 C 61.8 90.4, 72.2 89.4, 77.2 84.5 C 82.4 76, 79 62.5, 69.2 55.5 Z',
+    d: 'M 30.8 55.5 C 21 62.5, 17.6 76, 22.8 84.5 C 27.8 89.4, 38.2 90.4, 50 90.4 C 61.8 90.4, 72.2 89.4, 77.2 84.5 C 82.4 76, 79 62.5, 69.2 55.5 C 63.0 49.0, 37.0 49.0, 30.8 55.5 Z',
     fill: 'primary',
     stroke: 'stroke',
     strokeWidth: MOCHI_STROKE.outer,
@@ -312,6 +327,15 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     opacity: 0.34,
     skipInSilhouette: true,
   },
+  // Authentic 360° back-view soft lower rump contour shade (`backOnly: true` -> lush solid golden Corgi coat from behind!)
+  {
+    kind: 'path',
+    d: 'M 30 85.0 C 40 89.2, 60 89.2, 70 85.0 C 60 87.6, 40 87.6, 30 85.0 Z',
+    fill: CEL_SHADOW,
+    opacity: 0.36,
+    skipInSilhouette: true,
+    backOnly: true,
+  },
   {
     kind: 'ellipse',
     cx: 50,
@@ -321,13 +345,15 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     fill: CEL_SHADOW,
     opacity: 0.18,
     skipInSilhouette: true,
+    frontOnly: true,
   },
-  // Lush jagged multi-tuft white chest floof (x=30..70, y=56.5..86 — Ref #09 centerpiece!)
+  // Lush jagged multi-tuft white chest floof (`frontOnly: true`, sculpted `x=34.2..65.8` at upper shoulders so golden `liveArm` welds cleanly!)
   {
     kind: 'path',
-    d: 'M 32.8 56.6 C 29.8 63.5, 31 71.2, 34.4 74.2 L 36.4 72.2 C 37.8 79.4, 42.2 84.8, 46 85.8 L 47.6 84.2 C 49.2 86.6, 50.8 86.6, 52.4 84.2 L 54 85.8 C 57.8 84.8, 62.2 79.4, 63.6 72.2 L 65.6 74.2 C 69 71.2, 70.2 63.5, 67.2 56.6 Z',
+    d: 'M 34.4 56.6 C 32.0 63.5, 32.8 71.2, 35.4 74.2 L 37.2 72.2 C 38.4 79.4, 42.4 84.8, 46 85.8 L 47.6 84.2 C 49.2 86.6, 50.8 86.6, 52.4 84.2 L 54 85.8 C 57.6 84.8, 61.6 79.4, 62.8 72.2 L 64.6 74.2 C 67.2 71.2, 68.0 63.5, 65.6 56.6 Z',
     fill: 'secondary',
     skipInSilhouette: true,
+    frontOnly: true,
   },
   {
     kind: 'path',
@@ -335,6 +361,7 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     fill: CREAM_SHADOW,
     opacity: 0.62,
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -600,47 +627,72 @@ const PAW_GESTURES_FRONT: Partial<Record<PawGestureId, readonly RigShapeSpec[]>>
   guard: buildCorgiForearm(1, 'guard'),
 };
 
+// Deeply-seated plump white-socked Corgi hind paws (`cx=32.0/68.0, cy=86.8, ry=4.4`) -> 100% firmly anchored to sitting haunches even at peak `-11.5°` stumble leans (`dramatic_oops f003–f006`)!
 const LEG_BACK: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
-    cx: 26.8,
-    cy: 88.6,
-    rx: 6.4,
-    ry: 3.2,
+    cx: 32.0,
+    cy: 86.8,
+    rx: 6.6,
+    ry: 4.4,
     fill: 'secondary',
     stroke: 'stroke',
     strokeWidth: 2.5,
   },
   {
+    kind: 'ellipse',
+    cx: 32.0,
+    cy: 86.8,
+    rx: 6.6,
+    ry: 4.4,
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 2.2,
+    skipInSilhouette: true,
+  },
+  {
     kind: 'path',
-    d: 'M 24.2 90.0 L 24.8 88.0 M 27.0 90.4 L 27.2 88.2',
+    d: 'M 29.4 88.6 L 30.0 86.4 M 32.2 89.0 L 32.4 86.6',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: 1.25,
     lineCap: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
 const LEG_FRONT: readonly RigShapeSpec[] = [
   {
     kind: 'ellipse',
-    cx: 73.2,
-    cy: 88.6,
-    rx: 6.4,
-    ry: 3.2,
+    cx: 68.0,
+    cy: 86.8,
+    rx: 6.6,
+    ry: 4.4,
     fill: 'secondary',
     stroke: 'stroke',
     strokeWidth: 2.5,
   },
   {
+    kind: 'ellipse',
+    cx: 68.0,
+    cy: 86.8,
+    rx: 6.6,
+    ry: 4.4,
+    fill: 'none',
+    stroke: 'stroke',
+    strokeWidth: 2.2,
+    skipInSilhouette: true,
+  },
+  {
     kind: 'path',
-    d: 'M 75.8 90.0 L 75.2 88.0 M 73.0 90.4 L 72.8 88.2',
+    d: 'M 70.6 88.6 L 70.0 86.4 M 67.8 89.0 L 67.6 86.6',
     fill: 'none',
     stroke: 'stroke',
     strokeWidth: 1.25,
     lineCap: 'round',
     skipInSilhouette: true,
+    frontOnly: true,
   },
 ];
 
@@ -657,18 +709,18 @@ export const CORGI: CharacterAppearanceDef = {
   defaultEyeStyle: 'star_eyes',
   cheekStyle: 'oval',
   motion: {
-    breathCycleMs: 1650,
-    breathIntensity: 0.04,
-    tailCycleMs: 520,
-    tailWagDeg: 24,
-    earSwayDeg: 11,
-    idleTiltDeg: 2.5,
+    breathCycleMs: 1720,
+    breathIntensity: 0.044,
+    tailCycleMs: 560,
+    tailWagDeg: 20,
+    earSwayDeg: 10,
+    idleTiltDeg: 2.6,
   },
   personality: {
-    tempoScale: 1.18,
+    tempoScale: 1.12,
     squashElasticity: 1.14,
-    secondaryStiffness: 1.16,
-    secondaryDamping: 0.84,
+    secondaryStiffness: 1.14,
+    secondaryDamping: 0.86,
     idleQuirk: 'corgi_double_bounce',
     defaultAdditiveTilt: 1.0,
   },
@@ -677,15 +729,34 @@ export const CORGI: CharacterAppearanceDef = {
   sockets: SOCKETS,
   pivots: {
     ...MANNEQUIN.bones,
-    earBack: { x: 32, y: 26 },
-    earFront: { x: 68, y: 26 },
-    armBack: { x: 30, y: 64.5 },
-    forearmBack: { x: 31.5, y: 74 },
-    armFront: { x: 70, y: 64.5 },
-    forearmFront: { x: 68.5, y: 74 },
-    legBack: { x: 26.8, y: 87.5 },
-    legFront: { x: 73.2, y: 87.5 },
-    tail: { x: 77, y: 78 },
+    earBack: { x: 36.2, y: 31.2 },
+    earFront: { x: 63.8, y: 31.2 },
+    armBack: { x: 30, y: 63.5 },
+    forearmBack: { x: 31.5, y: 73 },
+    armFront: { x: 70, y: 63.5 },
+    forearmFront: { x: 68.5, y: 73 },
+    legBack: { x: 33.0, y: 85.0 },
+    legFront: { x: 67.0, y: 85.0 },
+    tail: { x: 74.2, y: 78.5 },
+  },
+  liveArm: {
+    shoulderDx: 19.6,
+    shoulderY: 62.8,
+    upperLen: 9.8,
+    foreLen: 9.4,
+    shoulderRadius: 3.35,
+    elbowRadius: 3.1,
+    wristRadius: 2.85,
+    fill: 'primary',
+    tipAccentFill: 'secondary',
+    tipAccentFrac: 0.4,
+    tipStyle: 'plush_paw',
+    strokeWidth: MOCHI_STROKE.limb,
+    baseOpenDeg: 112,
+    maxLiftDeg: 130,
+    restUpperDeg: 18,
+    restForeDeg: -10,
+    restPawOpen: 0.35,
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
   parts: {
@@ -696,6 +767,7 @@ export const CORGI: CharacterAppearanceDef = {
     earFront: EAR_FRONT,
     snoutOverlay: SNOUT_OVERLAY,
     tail: TAIL,
+    tailBack: TAIL_BACK,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
     forearmBack: FOREARM_BACK,

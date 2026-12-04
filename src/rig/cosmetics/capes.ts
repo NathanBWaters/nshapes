@@ -129,12 +129,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Soft, gravity-draped storybook hero cloak (raised hem `y=22..24.8` clears ground shadow even on deepest landing squashes!):
-        // - Lush left drape drops smoothly downward obeying gravity (`x=-13..-29.5, y=5.5..24.8`) with gold trim & lining folds!
-        // - Right side tucks cleanly BEHIND the right torso (`x <= +19.5`) -> ZERO cramped waist lobe between tail & `#1` foam finger cuff!
+        // Balanced, softly rounded storybook hero mantle (`x=-32.4..+30.8, y=2.0..22.6`): bills cleanly behind hips with ZERO sharp left fin & ZERO stray maroon wedge beneath tails!
         {
           kind: 'path',
-          d: 'M -13.5 5.2 C -19.2 9.4, -26.0 15.2, -29.6 22.4 C -28.4 24.8, -23.2 25.6, -16.2 24.2 C -8.4 22.6, 2.0 23.4, 12.6 21.8 C 17.8 20.8, 19.8 18.0, 19.4 13.6 C 19.0 9.6, 16.6 6.4, 13.5 5.2 Z',
+          d: 'M -17.6 1.8 C -24.4 6.2, -31.2 13.4, -32.6 20.6 C -30.2 23.2, -23.4 23.8, -14.8 22.8 C -5.6 21.8, 5.6 21.8, 14.8 22.8 C 22.8 23.6, 28.8 23.0, 30.8 20.4 C 29.4 13.2, 23.6 6.2, 17.6 1.8 Z',
           gradient: makeTone(colors.primary, 0.24, 0.18),
           stroke: ink,
           strokeWidth: SW,
@@ -142,23 +140,23 @@ export const CAPES: readonly CosmeticItemDef[] = [
         // Deep crimson inner lining curl along the softly scalloped gravity-draped bottom hem
         {
           kind: 'path',
-          d: 'M -28.6 21.8 C -25.0 24.0, -19.0 22.8, -12.0 23.2 C -4.0 23.4, 6.0 22.4, 16.8 20.4 L 16.2 21.6 C 6.4 23.8, -4.8 24.8, -13.8 24.6 C -21.8 24.4, -27.4 25.4, -29.2 23.0 Z',
+          d: 'M -31.6 19.8 C -27.4 22.0, -21.0 21.4, -13.2 21.6 C -4.0 21.8, 4.0 21.8, 13.2 21.6 C 20.4 21.4, 26.2 21.8, 29.8 19.6 L 30.4 21.0 C 26.8 23.4, 20.4 23.4, 13.0 22.8 C 4.0 22.4, -4.0 22.4, -13.0 22.8 C -21.4 23.4, -28.4 23.6, -32.2 21.0 Z',
           fill: colors.secondary,
           stroke: ink,
           strokeWidth: SW_INNER,
         },
-        // Gleaming antique-gold cloak trim sweeping along the lush hanging crimson hem!
+        // Gleaming antique-gold cloak trim sweeping visibly along BOTH hanging crimson drapes!
         {
           kind: 'path',
-          d: 'M -27.4 20.4 C -23.4 22.2, -17.4 21.0, -10.2 21.2',
+          d: 'M -30.2 18.4 C -25.8 20.2, -19.8 19.6, -12.4 19.8 M 12.4 19.8 C 19.6 19.6, 25.0 20.2, 28.6 18.4',
           fill: 'none',
           stroke: colors.accent,
-          strokeWidth: 2.0,
+          strokeWidth: 2.1,
         },
-        // Soft vertical gravity-drape cloth pleats descending down the hanging left cloak
+        // Soft vertical gravity-drape cloth pleats descending down both flanks
         {
           kind: 'path',
-          d: 'M -18.2 10.6 C -21.2 14.2, -23.6 17.2, -25.0 19.8 M -14.2 13.4 C -16.6 16.4, -18.2 18.8, -19.0 20.6',
+          d: 'M -23.6 10.6 C -27.4 14.4, -30.6 17.6, -32.4 20.2 M -18.2 13.4 C -21.2 16.6, -23.4 19.0, -24.4 20.8 M 23.0 10.6 C 26.6 14.4, 29.4 17.6, 30.8 20.0',
           fill: 'none',
           stroke: colors.secondary,
           strokeWidth: SW_INNER,

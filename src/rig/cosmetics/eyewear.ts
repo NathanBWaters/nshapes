@@ -65,7 +65,7 @@ function buildLensGlintLayer(
 function eyeGroup(
   fit: EyewearFitMetrics,
   children: readonly RigShapeSpec[],
-  yOffset = 1.1
+  yOffset = 1.9
 ): readonly RigShapeSpec[] {
   const shift = Math.abs(yOffset) > 0.01 ? `translate(0 ${yOffset})` : '';
   const transform = [shift, fit.rotateTransform].filter(Boolean).join(' ') || undefined;
