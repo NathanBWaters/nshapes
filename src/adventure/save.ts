@@ -1,8 +1,10 @@
 /** Storage wrapper for the adventure save (MMKV). Keep I/O out of progress.ts. */
+import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
-import { isLegacyFighterName, isLegacySkillNodeId } from '@/utils/fighterMigration';
-import type { AdventureSave } from './types';
+import { isLegacyFighterName, isLegacySkillNodeId, migrateCharacterName } from '@/utils/fighterMigration';
+import type { AdventureSave, ScalingPassiveId } from './types';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
+import { isScalingPassiveForFighter } from './data/passives';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
 import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
 import type { CauldronWagerTier } from './data/relief';
@@ -130,6 +132,9 @@ const hasLegacyFighterData = (stored: Record<string, unknown>): boolean => {
   }
   if (isRecord(stored.bountyStats) && isRecord(stored.bountyStats.fighterWins)) {
     if (Object.keys(stored.bountyStats.fighterWins).some(isLegacyFighterName)) return true;
+  }
+  if (isRecord(stored.activeScalingPassives)) {
+    if (Object.keys(stored.activeScalingPassives).some(isLegacyFighterName)) return true;
   }
   if (
     Array.isArray(stored.seenCoachMarks) &&
@@ -272,6 +277,21 @@ const pruneRemovedWeaponTuning = (
   return { weaponTuning, refundCoins };
 };
 
+const sanitizeActiveScalingPassives = (
+  raw: unknown
+): Partial<Record<CharacterName, ScalingPassiveId>> => {
+  if (!isRecord(raw)) return {};
+  const out: Partial<Record<CharacterName, ScalingPassiveId>> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k !== 'string' || typeof v !== 'string') continue;
+    const fighter = migrateCharacterName(k);
+    if (fighter && isScalingPassiveForFighter(fighter, v)) {
+      out[fighter] = v;
+    }
+  }
+  return out;
+};
+
 const sanitizeBountyProgress = (raw: unknown): Record<string, number> => {
   if (!isRecord(raw)) return {};
   const out: Record<string, number> = {};
@@ -346,6 +366,7 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     tailwindActive: Boolean(save.tailwindActive),
     bestFoeHpPct: sanitizeBestFoeHpPct(save.bestFoeHpPct),
     endingSeen: Boolean(save.endingSeen),
+    activeScalingPassives: sanitizeActiveScalingPassives(save.activeScalingPassives),
   };
   return save;
 };

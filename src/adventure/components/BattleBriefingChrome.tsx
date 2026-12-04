@@ -33,7 +33,8 @@ import { SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { FoeDisplay } from '../data/foes';
 import { getFighter } from '../data/fighters';
-import { getPassive } from '../data/passives';
+import { getPassive, getScalingPassive } from '../data/passives';
+import type { ScalingPassiveId } from '../types';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { SynergySummaryChips } from './SharedCards';
 import { Heart, INK, TONE } from './ui';
@@ -424,6 +425,7 @@ export interface LoadoutSummarySlot {
 
 export const BattleLoadoutSummaryCard: React.FC<{
   fighter: CharacterName;
+  scalingPassive?: ScalingPassiveId | null;
   subtitle?: string;
   ctaLabel?: string;
   onOpenLoadout: () => void;
@@ -439,6 +441,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
   synergiesTestID?: string;
 }> = ({
   fighter,
+  scalingPassive,
   subtitle = 'Tap Weapon Belt to swap',
   ctaLabel = 'Weapon Belt ›',
   onOpenLoadout,
@@ -454,6 +457,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
   synergiesTestID,
 }) => {
   const fighterDef = getFighter(fighter);
+  const stance = getScalingPassive(scalingPassive);
   return (
     <View style={st.summaryCard} testID={testID}>
       <TouchableOpacity
@@ -494,6 +498,17 @@ export const BattleLoadoutSummaryCard: React.FC<{
               </View>
             );
           })}
+          {stance && (
+            <View
+              testID={`preview-scaling-passive-${stance.id}`}
+              style={[st.summaryPassiveChip, st.summaryScalingChip, { borderColor: stance.accent ?? '#7C3AED' }]}
+            >
+              <Icon name={stance.icon} size={13} color={stance.accent ?? '#7C3AED'} />
+              <Text style={[st.summaryPassiveText, { color: stance.accent ?? '#5B21B6' }]} numberOfLines={1}>
+                {stance.name}
+              </Text>
+            </View>
+          )}
         </View>
       )}
 
@@ -799,6 +814,10 @@ const st = StyleSheet.create({
     borderColor: '#C5BCB0',
     paddingHorizontal: 7,
     paddingVertical: 3,
+  },
+  summaryScalingChip: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1.5,
   },
   summaryPassiveText: { fontSize: 11, fontWeight: '800', color: INK, flexShrink: 1 },
   summaryEvo: { fontSize: 11, fontWeight: '800', color: TONE.combo },

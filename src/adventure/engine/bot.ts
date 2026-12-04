@@ -20,7 +20,8 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
 import { isCardEmber, snareTarget } from './fight';
-import { isCardMarked } from './cardPredicates';
+import { isCardHazard, isCardMarked, isCardSticky } from './cardPredicates';
+import { beatPocketForValues, patientWindowMsForMods } from './passives';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
 import {
@@ -85,12 +86,13 @@ const chasing = (s: RunState): Goal[] => {
 
 const cardAttrValue = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 
-/** Standing modifiers currently live on `s` (weapons, skill nodes, active evolutions & growth). */
+/** Standing modifiers currently live on `s` (weapons, skill nodes, scaling passive, active evolutions & growth). */
 const currentModifiers = (s: RunState): Modifiers =>
   modifiersOf({
     skillNodes: s.skillNodes,
     weapons: s.weapons,
     weaponEvolutions: s.weaponEvolutions,
+    scalingPassive: s.scalingPassive,
     growth: growthModifiers(s.growth ?? {}),
     boardLength: s.board.length,
     blankEvolutionRules: s.blankEvolutionRules,
@@ -114,11 +116,19 @@ const countChargingEvosAdvanced = (
   return hits;
 };
 
-/** Mimic Octopus: reorder `[c0, c1, c2]` so the highest-value special/veiled card is tapped 3rd. */
+/** Mimic Octopus: reorder `[c0, c1, c2]` so the optimal focal card lands at index 2 (3rd tap) for the active stance. */
 const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
   if (!s.passives.includes('three_shell_finale') || set.length !== 3) return set;
+  const sp = s.scalingPassive;
   const rank = (c: Card): number => {
     let r = 0;
+    if (sp === 'octopus_kraken_choreography') {
+      if (isCardSticky(c) || isCardHazard(c)) r += 60;
+    } else if (sp === 'octopus_ink_mirror') {
+      if (c.holo || c.isWild || isCardMarked(c, s.gear.bounty)) r += 45;
+    } else if (sp === 'octopus_grand_prestige') {
+      if (c.veiled) r += 55;
+    }
     if (c.veiled) r += 30;
     if (c.holo) r += 20;
     if ((c.bounty ?? 0) > 0) r += 16;
@@ -133,14 +143,9 @@ const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
   return ranked;
 };
 
-/** March Hare beat pocket bounds mirrored for bot pacing. */
-const botBeatPocketMs = (s: RunState): { minMs: number; maxMs: number } => {
-  const traits = s.attributes.length;
-  if (traits <= 2) return { minMs: 1800, maxMs: 4000 };
-  if (traits === 3) return { minMs: 2200, maxMs: 4400 };
-  if (traits === 4) return { minMs: 2600, maxMs: 5300 };
-  return { minMs: 3000, maxMs: 6200 };
-};
+/** March Hare beat pocket bounds mirrored for bot pacing (accounts for 25% narrow pocket under Conductor's Encore). */
+const botBeatPocketMs = (s: RunState): { minMs: number; maxMs: number } =>
+  beatPocketForValues(2200, 4400, s.attributes.length, s.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0);
 
 /**
  * Which Set a player who can see the board picks:
@@ -410,6 +415,78 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       }
     }
 
+    // Late-term Scaling Passive-aware Set piloting (all 14 fighters)
+    const sp = s.scalingPassive;
+    if (sp) {
+      const concrete = set.filter(c => !c.isWild);
+      const isSameNum = concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
+      const is123 = concrete.length > 1 && new Set(concrete.map(c => c.number)).size === concrete.length;
+      const hasMarked = set.some(c => isCardMarked(c, s.gear.bounty));
+      const hasHolo = set.some(c => Boolean(c.holo));
+      const hasBonus = set.some(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || Boolean(c.holo));
+      const isAllOrange = concrete.length <= 1 || concrete.every(c => c.color === 'red');
+      const isAllBolt = set.every(c => c.isWild || c.shape === 'squiggle');
+
+      switch (sp) {
+        case 'fox_phantom_heist':
+          if (s.combo >= 4) score += hasMarked ? 30 : -14;
+          break;
+        case 'penguin_aurora_refraction':
+          score += hasHolo ? 24 : -10;
+          break;
+        case 'corgi_golden_retriever':
+          score += hasBonus ? 24 : -12;
+          break;
+        case 'axolotl_coral_network':
+          score += linkedCount > 0 ? 20 : -10;
+          break;
+        case 'cairn_avalanche_quarry': {
+          const cairns = set.filter(c => (c.cairnTier ?? 0) > 0);
+          if (cairns.length >= 2) score += 26;
+          else if (cairns.length === 1 && (cairns[0].cairnTier ?? 0) >= 3) score -= 14;
+          break;
+        }
+        case 'drake_white_hot_furnace': {
+          let wh = 0;
+          for (const c of set) {
+            if ((c.emberUntil !== undefined && c.emberUntil - s.elapsedMs <= 2500) || c.emberSetsLeft === 1) wh += 1;
+          }
+          if (wh > 0) score += 22 * wh;
+          break;
+        }
+        case 'drake_ash_phoenix':
+          if (set.some(isCardHazard)) score += 24;
+          break;
+        case 'drake_solar_flare': {
+          const embers = set.filter(isCardEmber).length;
+          if (isAllOrange) score += 24;
+          if (embers >= 2) score += 26;
+          break;
+        }
+        case 'frog_spectrum_cascade':
+          if (is123) score += 24;
+          if (isSameNum) score -= 26;
+          break;
+        case 'raccoon_black_market_syndicate':
+          if (hasMarked) score += s.passive.stampReady ? 22 : 30;
+          break;
+        case 'octopus_ink_mirror':
+          if (set.some(c => c.holo || c.isWild || isCardMarked(c, s.gear.bounty))) score += 24;
+          break;
+        case 'octopus_kraken_choreography':
+          if (set.some(c => isCardSticky(c) || isCardHazard(c))) score += 30;
+          break;
+        case 'jellyfish_voltaic_conduit':
+          if (isAllBolt) score += 24;
+          break;
+        case 'hare_fermata_overture':
+          if (isSameNum) score += 22;
+          break;
+        default:
+          break;
+      }
+    }
+
     if (score > bestScore + 1) {
       bestScore = score;
       bestSets = [set];
@@ -418,7 +495,8 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
     }
   }
 
-  const passiveAware = hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasStormPassive;
+  const passiveAware =
+    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasStormPassive || Boolean(s.scalingPassive);
   const pickChance = ropeHeld
     ? Math.max(care, 0.8)
     : passiveAware
@@ -563,8 +641,17 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       s.passives.includes('voltaic_storm') && s.passive.stormTier >= 1 && !s.passive.stormSatisfied;
     const canHint = s.features.has('hints') && s.stats.hints > 0 && !uiMods.disableManualHint && !stormNeedsUnhinted;
     const conserveHints = s.level.challenge.kind === 'hintsLeft' && s.stats.hints <= s.level.challenge.n;
-    const hintEagerness = (runMods.hintHeldDamage ?? 0) > 0 && !goals.includes('useHints') ? bot.hintEagerness * 0.5 : bot.hintEagerness;
-    let hinted = canHint && (goals.includes('useHints') || (!conserveHints && slow && rng.next() < hintEagerness));
+    const hintEagerness =
+      s.scalingPassive === 'axolotl_prophetic_tide' && s.stats.hints >= 2
+        ? Math.max(bot.hintEagerness, 0.85)
+        : (runMods.hintHeldDamage ?? 0) > 0 && !goals.includes('useHints')
+          ? bot.hintEagerness * 0.5
+          : bot.hintEagerness;
+    let hinted =
+      canHint &&
+      (goals.includes('useHints') ||
+        (s.scalingPassive === 'axolotl_prophetic_tide' && s.stats.hints >= 2 && rng.next() < hintEagerness) ||
+        (!conserveHints && slow && rng.next() < hintEagerness));
     if (hinted) {
       s = runReducer(s, { type: 'USE_HINT' });
       think *= 0.5;
@@ -619,10 +706,22 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         }
       } else if (s.passive.viperFlurryStep === 2) {
         const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
-        const tripleChance = bot.name === 'novice' ? 0.2 : bot.name === 'expert' ? 0.65 : 0.35;
+        const baseTriple = bot.name === 'novice' ? 0.2 : bot.name === 'expert' ? 0.65 : 0.35;
+        const tripleChance = Math.min(0.92, baseTriple + (s.scalingPassive === 'viper_neurotoxin_fangs' ? 0.25 : 0));
         if (think > chainSec && rng.next() < tripleChance) {
           think = Math.max(1, Math.min(2, chainSec));
         }
+      }
+    }
+    // Emperor Penguin (`penguin_permafrost_canvas`): pace patient shots cleanly past the extended window when safe
+    if (
+      s.scalingPassive === 'penguin_permafrost_canvas' &&
+      (!s.parry || s.parry.phase !== 'windup') &&
+      s.combo === 0
+    ) {
+      const needSec = Math.ceil(patientWindowMsForMods(runMods.passiveTuning, s.attributes.length) / 1000);
+      if (think < needSec && think >= needSec - 2.5 && rng.next() < (bot.name === 'expert' ? 0.8 : 0.55)) {
+        think = needSec;
       }
     }
     // March Hare: rhythm-align think toward the 4/4 Beat Pocket when within reach

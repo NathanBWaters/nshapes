@@ -15,11 +15,12 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
 import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { formatMultiplier } from '@/utils/bigNumber';
 import { WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import type { PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
-import { describePassive, getPassive } from '../data/passives';
+import { describePassive, getPassive, getScalingPassive } from '../data/passives';
 import { starGoals, type ChallengeProgress } from '../engine/challenges';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
@@ -38,6 +39,7 @@ import { Btn, Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
 export type HudInspectTarget =
   | { kind: 'foe' }
   | { kind: 'passive'; id: PassiveId }
+  | { kind: 'scalingPassive' }
   | { kind: 'challenge' }
   | { kind: 'evolutions' }
   | { kind: 'score' }
@@ -59,6 +61,7 @@ const inspectorOriginForTarget = (target: HudInspectTarget): PopInOrigin => {
     case 'foe':
       return 'top-right';
     case 'passive':
+    case 'scalingPassive':
     case 'buff':
       return 'top-left';
     case 'challenge':
@@ -123,22 +126,31 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
         );
       }
 
-      case 'passive': {
+      case 'passive':
+      case 'scalingPassive': {
         const fighter = getFighter(run.fighter);
-        const ordered = [target.id, ...fighter.passives.filter(p => p !== target.id)];
+        const focusedId = target.kind === 'passive' ? target.id : null;
+        const ordered = focusedId
+          ? [focusedId, ...fighter.passives.filter(p => p !== focusedId)]
+          : [...fighter.passives];
         const singlePassive = ordered.length === 1;
+        const stance = getScalingPassive(run.scalingPassive);
+        const stanceBucket = stance ? run.fightScaling?.fightMults?.[`scaling_passive:${stance.id}`] : undefined;
+        const stanceMult = stanceBucket?.value ?? run.passive.scalingMult ?? 1;
+        const stanceStacks = run.passive.scalingStacks ?? stanceBucket?.stacks ?? 0;
+        const stanceFocused = target.kind === 'scalingPassive';
         return (
           <>
             <View style={st.headerRow}>
               <FighterAvatar character={run.fighter} size={44} mood="idle" animate={allowPortraitMotion} quiet={reducedMotion} framed />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Eyebrow text={singlePassive ? 'Fighter Passive' : 'Fighter Passives'} />
+                <Eyebrow text={stance ? 'Fighter Passives & Stance' : singlePassive ? 'Fighter Passive' : 'Fighter Passives'} />
                 <Text style={titleStyle}>{run.fighter}</Text>
               </View>
             </View>
             {ordered.map(pid => {
               const p = getPassive(pid);
-              const focused = pid === target.id;
+              const focused = focusedId === pid;
               const liveTuning = Object.fromEntries(
                 Object.keys(p.tuning).map(k => [k, passiveTuningOf(run, k)])
               );
@@ -154,10 +166,31 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                 </View>
               );
             })}
+            {stance && (
+              <View
+                testID={`inspector-scaling-passive-${stance.id}`}
+                style={[
+                  st.passiveCard,
+                  stanceFocused ? st.passiveFocus : st.scalingCard,
+                  { borderColor: stance.accent ?? '#7C3AED' },
+                ]}
+              >
+                <View style={st.rowCenter}>
+                  <Icon name={stance.icon} size={18} color={stance.accent ?? '#7C3AED'} />
+                  <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]}>{stance.name}</Text>
+                  <Text style={[st.tag, { color: stance.accent ?? '#5B21B6', opacity: 1 }]}>
+                    {stanceMult > 1.005
+                      ? `${formatMultiplier(stanceMult)} · ${stanceStacks}×`
+                      : 'SCALING STANCE'}
+                  </Text>
+                </View>
+                <Text style={cardTextStyle}>{stance.tagline}</Text>
+              </View>
+            )}
             <Text style={noteStyle}>
               {isSpire
                 ? `Draft Skill rewards or visit Campfires during your climb to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`
-                : `Spend stars in ${run.fighter}'s Skill Tree at Camp to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`}
+                : `Spend stars or swap Scaling Stances in ${run.fighter}'s Skill Tree at Camp anytime between fights.`}
             </Text>
           </>
         );
@@ -505,6 +538,7 @@ const st = StyleSheet.create({
   tag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: INK, opacity: 0.65 },
   passiveCard: { gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 10 },
   passiveFocus: { gap: 4, backgroundColor: '#FFFBEB', borderRadius: INNER_CARD_RADIUS, borderWidth: 2, borderColor: INK, padding: 10 },
+  scalingCard: { backgroundColor: '#FAF5FF', borderWidth: 1.5 },
   evoAlmostCard: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   evoStatusTag: {
     fontSize: 11,

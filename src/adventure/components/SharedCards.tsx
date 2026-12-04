@@ -12,26 +12,28 @@ import { EnemyAvatar } from '@/components/enemies';
 import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import type { CharacterName, Weapon } from '@/types';
-import type { LevelHazards, WeaponEvolutionDef } from '../types';
+import type { LevelHazards, ScalingPassiveId, WeaponEvolutionDef } from '../types';
 import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
 import { evolutionConditionShort } from '../data/evolutions';
 import { getFighter } from '../data/fighters';
 import type { FoeDisplay } from '../data/foes';
-import { getPassive } from '../data/passives';
+import { getPassive, getScalingPassive } from '../data/passives';
 import { getSkillNode } from '../data/skillTrees';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
 
-/** Displays a fighter's two signature passives in the shared paper-beige inset card. */
+/** Displays a fighter's innate passive(s) and optional active late-term Scaling Stance in the shared paper-beige inset card. */
 export const FighterPassivesList: React.FC<{
   fighter: CharacterName;
+  scalingPassive?: ScalingPassiveId | null;
   compact?: boolean;
   /** Optional prefix for per-passive row testIDs (e.g. "camp-passive" → "camp-passive-nine_lives") */
   itemTestIdPrefix?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-}> = ({ fighter, compact = false, itemTestIdPrefix, testID, style }) => {
+}> = ({ fighter, scalingPassive, compact = false, itemTestIdPrefix, testID, style }) => {
   const def = getFighter(fighter);
+  const stance = getScalingPassive(scalingPassive);
   return (
     <View testID={testID} style={[st.passivesBox, compact && st.passivesBoxCompact, style]}>
       {def.passives.map(pid => {
@@ -46,6 +48,21 @@ export const FighterPassivesList: React.FC<{
           </View>
         );
       })}
+      {stance && (
+        <View
+          testID={itemTestIdPrefix ? `${itemTestIdPrefix}-scaling-${stance.id}` : `scaling-passive-row-${stance.id}`}
+          style={[st.passiveLine, st.scalingPassiveRow]}
+        >
+          <Icon name={stance.icon} size={compact ? 14 : 16} color={stance.accent ?? '#7C3AED'} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={st.scalingNameRow}>
+              <Text style={st.passiveName}>{stance.name}</Text>
+              <Text style={[st.scalingTag, { color: stance.accent ?? '#7C3AED' }]}>SCALING STANCE</Text>
+            </View>
+            <Text style={st.passiveText}>{stance.tagline}</Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 };
@@ -426,6 +443,9 @@ const st = StyleSheet.create({
   passivesBox: { backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 8, gap: 6 },
   passivesBoxCompact: { padding: 8, gap: 5 },
   passiveLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  scalingPassiveRow: { borderTopWidth: 1, borderTopColor: '#D6CFC4', paddingTop: 6, marginTop: 2 },
+  scalingNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  scalingTag: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
   passiveName: { fontSize: 12, fontWeight: '900', color: INK },
   passiveText: { fontSize: 12, lineHeight: 16, color: INK, opacity: 0.88 },
 

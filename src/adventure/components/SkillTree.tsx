@@ -33,6 +33,8 @@ import type { CharacterName } from '@/types';
 import type { AdventureSave, PassiveDef, SkillNode, TreePos } from '../types';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
+import { activeScalingPassiveFor, equipScalingPassive } from '../loadout';
+import { ScalingPassivePicker } from './ScalingPassivePicker';
 import {
   ACTIVE_TREE_CAP,
   exclusiveConflictFor,
@@ -254,6 +256,15 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
         {def.passives.map(id => (
           <PassiveCard key={id} passive={getPassive(id)} single={def.passives.length === 1} />
         ))}
+      </View>
+      <View style={st.scalingWrap}>
+        <ScalingPassivePicker
+          fighter={fighter}
+          activeId={activeScalingPassiveFor(save, fighter)}
+          starsEarned={totalStarsEarned(save)}
+          onSelect={id => onChange(equipScalingPassive(save, fighter, id))}
+          testID="skill-tree-scaling-picker"
+        />
       </View>
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
         <View style={st.capacityBox} testID="skill-tree-capacity">
@@ -779,6 +790,7 @@ const st = StyleSheet.create({
   poolSub: { fontFamily: MONO_FONT, color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
   passives: { flexDirection: 'row', gap: 8 },
   passivesSingle: { justifyContent: 'center' },
+  scalingWrap: { width: '100%' },
   passive: { flex: 1, backgroundColor: COLORS.actionYellow, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 8, gap: 3 },
   passiveSingle: { maxWidth: 460, alignSelf: 'center', width: '100%', paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
   passiveHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
