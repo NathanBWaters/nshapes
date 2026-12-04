@@ -5,7 +5,13 @@ import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { band, unlockAudio } from '@/audio';
 import type { ChipDiagnostics, MonitorMode } from '@/audio/chip';
-import { AudioConfigStore, type AudioConfigSnapshot } from '@/audio/config';
+import {
+  AudioConfigStore,
+  SONG_CATALOG,
+  SONG_IDS,
+  type AudioConfigSnapshot,
+} from '@/audio/config';
+import type { SongId } from '@/audio/types';
 import Icon from '@/components/Icon';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -35,6 +41,7 @@ export interface TransportDockProps {
   diag: ChipDiagnostics;
   snap: AudioConfigSnapshot;
   onToggleRun: () => void;
+  onSelectSong?: (songId: SongId) => void;
   onSelectWorld: (world: string) => void;
   onSelectMonitor: (mode: MonitorMode) => void;
   onClose?: () => void;
@@ -47,6 +54,7 @@ export const TransportDock: React.FC<TransportDockProps> = ({
   diag,
   snap,
   onToggleRun,
+  onSelectSong,
   onSelectWorld,
   onSelectMonitor,
   onClose,
@@ -55,6 +63,16 @@ export const TransportDock: React.FC<TransportDockProps> = ({
   const peakPct = meterPct(diag.peak);
   const voicePct = Math.min(100, Math.round((diag.activeVoices / Math.max(1, diag.maxVoices)) * 100));
   const hotPeak = diag.peak >= 0.92;
+  const activeSong = snap.draft.soundtrack.activeSong;
+
+  const handleSelectSong = (id: SongId) => {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    if (onSelectSong) {
+      onSelectSong(id);
+    } else {
+      AudioConfigStore.setActiveSong(id);
+    }
+  };
 
   return (
     <View style={st.dock} testID="studio-transport-dock">
@@ -207,7 +225,41 @@ export const TransportDock: React.FC<TransportDockProps> = ({
         </View>
       </View>
 
-      {/* Row 3: Quick World Switcher + Monitor Mode */}
+      {/* Row 3: Soundtrack Horizontal Strip */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={st.quickStrip}
+        testID="studio-song-strip"
+      >
+        <Text style={st.stripLabel}>SOUNDTRACK:</Text>
+        {SONG_IDS.map((id) => {
+          const meta = SONG_CATALOG[id];
+          const active = activeSong === id;
+          return (
+            <TouchableOpacity
+              key={id}
+              testID={`studio-song-${id}`}
+              onPress={() => handleSelectSong(id)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${meta.title}, ${meta.bpm} BPM`}
+              style={[st.songChip, active && st.songChipActive]}
+            >
+              <View style={[st.songDot, { backgroundColor: meta.accentHex }]} />
+              <Text style={[st.songChipTitle, active && st.songChipTitleActive]} numberOfLines={1}>
+                {meta.title}
+              </Text>
+              <Text style={[st.songChipBpm, active && st.songChipBpmActive]} numberOfLines={1}>
+                {meta.bpm} BPM
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      {/* Row 4: Quick World Switcher + Monitor Mode */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.quickStrip}>
         <Text style={st.stripLabel}>WORLD:</Text>
         {STUDIO_WORLDS.map((w) => (
@@ -450,5 +502,49 @@ const st = StyleSheet.create({
     height: 18,
     backgroundColor: STUDIO_COLORS.borderSoft,
     marginHorizontal: 4,
+  },
+  songChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
+    borderBottomWidth: 2,
+    borderColor: STUDIO_COLORS.ink,
+    backgroundColor: STUDIO_COLORS.white,
+  },
+  songChipActive: {
+    backgroundColor: STUDIO_COLORS.ink,
+    borderColor: STUDIO_COLORS.ink,
+  },
+  songDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(18, 18, 18, 0.35)',
+  },
+  songChipTitle: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: STUDIO_COLORS.ink,
+  },
+  songChipTitleActive: {
+    color: STUDIO_COLORS.white,
+  },
+  songChipBpm: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: STUDIO_COLORS.muted,
+  },
+  songChipBpmActive: {
+    color: STUDIO_COLORS.yellow,
   },
 });

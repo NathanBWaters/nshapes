@@ -22,7 +22,7 @@ import { getIsAppActive } from '@/utils/appLifecycle';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
 import { chip, foldFreq, type SfxTier, type Space } from './chip';
-import { getActiveAudioConfig, registerAudioEngineSync, type CueConfig } from './config';
+import { getActiveAudioConfig, registerAudioEngineSync, setActiveSong as setConfigActiveSong, type CueConfig } from './config';
 import { DEFAULT_CUE_TIERS, DEFAULT_IMMEDIATE_CUE_SET, FACTORY_AUDIO_CONFIG } from './defaults';
 import { direct, restingMix, worldTone, type FightMood, type Mix } from './director';
 import { playFighterVoice, type FighterCallKind } from './fighterVoices';
@@ -39,13 +39,15 @@ import {
   type InstrumentId,
 } from './instruments';
 import { audioFlags } from './settings';
+import { getSongPack, isSynthwaveSong } from './songPacks';
 import { ARRANGEMENTS, INTRO_PICKUP, getActiveArrangement, getActiveMelody, type Arrangement } from './songs';
+import { SynthwaveConductor, synthwaveChordRoot, type DuelStatus } from './synthwaveConductor';
 import { themeOf } from './themes';
 import { chordRoot, degreeToFreq, isMinor, ladderDegree, ladderRung, nextGridTime, parseNote, type ModeName } from './theory';
 import { activeWeaponVoice, riffNotes, stingOf, type EvolutionGroove, type WeaponVoice } from './voices';
-import type { CueName } from './types';
+import type { BattlePhase, CueName, SongId } from './types';
 
-export type { CueName };
+export type { CueName, DuelStatus };
 
 /** The instrument that doubles the tune in each world once the band fills in */
 const WORLD_COLOUR: Record<string, InstrumentId> = {
@@ -148,10 +150,74 @@ class Band {
   /** Expedition 33 slow-mo time-dilation factor (1 = normal, <1 = tempo + pitch dragging down into hit-stop) */
   private slowMo = 1;
   private slowMoTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Adaptive synthwave conductor (used whenever activeSong !== 'classic'). */
+  private synthwave = new SynthwaveConductor();
+  private playingSong: SongId = getActiveAudioConfig().soundtrack.activeSong;
+  private pendingSong: SongId | null = null;
+  private previewPhase: BattlePhase | null = null;
 
   /** True while a fight is feeding the band its mood: the fight's own sounds belong to the band. */
   get inFight(): boolean {
     return this.mood !== null;
+  }
+
+  /** Active soundtrack song ID (reflects queued bar-line switch immediately for UI). */
+  get activeSong(): SongId {
+    if (this.timer !== null && this.clockOverride === null) {
+      return this.pendingSong ?? this.playingSong;
+    }
+    return getActiveAudioConfig().soundtrack.activeSong;
+  }
+
+  /** Active 3-stage groove phase ('overworld' | 'intro' | 'battle'). */
+  get battlePhase(): BattlePhase {
+    return this.previewPhase ?? this.mix.battlePhase;
+  }
+
+  /** Live 1-Evo / 2-Evo stereo dueling solo status for Synthwave tracks (Audio Studio telemetry). */
+  get duelStatus(): DuelStatus {
+    return isSynthwaveSong(this.currentSong()) ? this.synthwave.duelStatus : 'none';
+  }
+
+  /** Switch soundtrack song cleanly (persists into AudioConfig and swaps on the next bar line when live). */
+  setSong(songId: SongId, opts: { persist?: boolean } = {}) {
+    setConfigActiveSong(songId, opts);
+    if (this.timer !== null && this.clockOverride === null) {
+      if (this.playingSong !== songId) this.pendingSong = songId;
+      else this.pendingSong = null;
+    } else {
+      this.playingSong = songId;
+      this.pendingSong = null;
+      this.synthwave.reset();
+    }
+  }
+
+  /** Optional groove phase preview override (e.g. pre-battle screen previews). Pass null to clear. */
+  setPreviewPhase(phase: BattlePhase | null) {
+    this.previewPhase = phase;
+    if (phase) {
+      this.mix = { ...this.mix, battlePhase: phase };
+    } else {
+      this.refreshLiveConfig();
+    }
+  }
+
+  private currentSong(): SongId {
+    if (this.timer !== null && this.clockOverride === null) {
+      return this.playingSong;
+    }
+    return getActiveAudioConfig().soundtrack.activeSong;
+  }
+
+  private targetBpm(arr: Arrangement): number {
+    const cfg = getActiveAudioConfig();
+    const pack = getSongPack(this.currentSong());
+    if (pack) {
+      const bpmScale = cfg.soundtrack.songOverrides[pack.meta.id]?.bpmScale ?? 1;
+      const synthTempo = Math.max(0.82, Math.min(1.12, 1 + (this.mix.tempo - 1) * 0.45));
+      return pack.meta.bpm * bpmScale * synthTempo * this.slowMo;
+    }
+    return arr.bpm * this.mix.tempo * this.slowMo;
   }
 
   private get now(): number {
@@ -192,7 +258,10 @@ class Band {
     }
     this.setArrangement(known);
     this.pending = null;
-    this.bpm = ARRANGEMENTS[known].bpm;
+    this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
+    this.pendingSong = null;
+    this.synthwave.reset();
+    this.bpm = this.arr ? this.targetBpm(this.arr) : ARRANGEMENTS[known].bpm;
     this.snapEnv(this.mix);
     this.nextTime = chip.now + 0.08;
     this.applied = { filterHz: -1, level: -1, echo: -1 };
@@ -213,17 +282,18 @@ class Band {
    */
   playScreenMusic(screen: 'title' | 'freeplay' | 'story' | 'storyHero' | 'camp' | 'map') {
     this.mood = null;
+    this.previewPhase = null;
     if (screen === 'freeplay') {
       this.storyHeroMode = false;
       this.play('title');
-      this.mix = { ...restingMix('title'), level: 0.65, filterHz: 4200, lounge: true };
+      this.mix = { ...restingMix('title'), level: 0.65, filterHz: 4200, lounge: true, battlePhase: 'overworld' };
       this.applyMixToChip(0.45);
       return;
     }
     if (screen === 'storyHero') {
       this.storyHeroMode = true;
       this.play('story');
-      this.mix = { ...restingMix('story'), mode: 'ionian', leadMode: 'ionian', level: 0.92 };
+      this.mix = { ...restingMix('story'), mode: 'ionian', leadMode: 'ionian', level: 0.92, battlePhase: 'overworld' };
       this.applyMixToChip(0.45);
       return;
     }
@@ -247,6 +317,7 @@ class Band {
     ambience.stop();
     this.current = null;
     this.mood = null;
+    this.previewPhase = null;
     this.storyHeroMode = false;
     this.introStepsLeft = 0;
     this.heat.clear();
@@ -261,6 +332,8 @@ class Band {
     this.stopIntervalTrack = null;
     this.arr = null;
     this.pending = null;
+    this.pendingSong = null;
+    this.synthwave.reset();
     ambience.sync();
   }
 
@@ -304,6 +377,18 @@ class Band {
 
   /** Re-sync live mix/arrangement parameters immediately when AudioConfig changes. */
   refreshLiveConfig() {
+    const targetSong = getActiveAudioConfig().soundtrack.activeSong;
+    if (this.timer !== null && this.clockOverride === null && this.arr) {
+      if (this.playingSong !== targetSong) {
+        this.pendingSong = targetSong;
+      } else {
+        this.pendingSong = null;
+      }
+    } else {
+      this.playingSong = targetSong;
+      this.pendingSong = null;
+      this.synthwave.reset();
+    }
     if (this.arrName) {
       this.arr = getActiveArrangement(this.arrName);
     }
@@ -311,6 +396,9 @@ class Band {
       this.mix = direct(this.mood, id => themeOf(id));
     } else if (this.current) {
       this.mix = restingMix(this.current);
+    }
+    if (this.previewPhase) {
+      this.mix = { ...this.mix, battlePhase: this.previewPhase };
     }
     this.applied = { filterHz: -1, level: -1, echo: -1 };
     this.applyMixToChip(0.1);
@@ -354,12 +442,28 @@ class Band {
       this.setArrangement(this.pending);
       this.pending = null;
     }
+    if (this.step % 16 === 0 && this.pendingSong) {
+      this.playingSong = this.pendingSong;
+      this.pendingSong = null;
+      this.introStepsLeft = 0;
+      this.synthwave.reset();
+      if (this.mood) this.mix = direct(this.mood, id => themeOf(id));
+      else if (this.current) this.mix = restingMix(this.current);
+      if (this.previewPhase) this.mix = { ...this.mix, battlePhase: this.previewPhase };
+      const swappedPack = getSongPack(this.playingSong);
+      if (swappedPack) {
+        const bpmScale = getActiveAudioConfig().soundtrack.songOverrides[swappedPack.meta.id]?.bpmScale ?? 1;
+        this.bpm = swappedPack.meta.bpm * bpmScale;
+      }
+      this.applied.echo = -1;
+      this.applyMixToChip(0.15);
+    }
     const curArr = getActiveArrangement(this.arrName);
     this.arr = curArr;
     // Asymmetric tempo easing: builds momentum crisply on streaks, relaxes imperceptibly over ~3 bars when cooling down;
     // during an Expedition 33 slow-mo knockout, drags tempo sharply down like a tape-stop time dilation.
     const slow = this.slowMo < 0.99;
-    const target = curArr.bpm * this.mix.tempo * this.slowMo;
+    const target = this.targetBpm(curArr);
     if (!this.bpm) this.bpm = target;
     else this.bpm += (target - this.bpm) * (slow ? 0.28 : target >= this.bpm ? 0.1 : 0.025);
 
@@ -373,7 +477,7 @@ class Band {
     const drumDown = this.mix.drums === 0 ? 0.35 : 0.03;
     this.env.drums = this.easeEnv(this.env.drums, this.mix.drums, 0.22, drumDown);
 
-    if (curArr.enabled) this.playStep(curArr, this.step, this.nextTime);
+    if (isSynthwaveSong(this.currentSong()) || curArr.enabled) this.playStep(curArr, this.step, this.nextTime);
     this.nextTime += this.stepDur();
     this.step += 1;
   }
@@ -407,13 +511,18 @@ class Band {
 
   // ─── The fight ────────────────────────────────────────────────────────────
 
-  /** Start following a fight. Plays a crisp 1-bar INTRO_PICKUP once before Bar 0. */
+  /** Start following a fight. Plays a crisp 1-bar INTRO_PICKUP once before Bar 0 on Classic; synthwave transitions via battlePhase. */
   enterFight(mood: FightMood) {
     this.mood = null;
+    this.previewPhase = null;
     this.heat.clear();
     this.turn = 0;
     this.step = 0;
-    this.introStepsLeft = ARRANGEMENTS[mood.arrangement]?.style === 'battle' ? INTRO_PICKUP.length : 0;
+    const active = getActiveAudioConfig().soundtrack.activeSong;
+    this.introStepsLeft =
+      !isSynthwaveSong(active) && ARRANGEMENTS[mood.arrangement]?.style === 'battle'
+        ? INTRO_PICKUP.length
+        : 0;
     this.setMood(mood);
     this.play(mood.arrangement);
   }
@@ -461,13 +570,30 @@ class Band {
   }
 
   /** A weapon fired: play its Tier B sting and bring its riff forward for the next bars. */
-  fire(weaponId: string, slot = 0, afterMs = 0) {
+  fire(weaponId: string, slot = 0, afterMs = 0, level?: number) {
     this.heat.set(weaponId, Math.min(1, (this.heat.get(weaponId) ?? 0) + 0.5));
     const v = activeWeaponVoice(weaponId);
     if (!v.enabled || !v.stingEnabled || v.gain <= 0) return;
     const c = this.cueCtx(slot, false, afterMs, 'B');
     if (!c) return;
     logCue(`sting:${weaponId}`, c.t, this.now);
+    const pack = getSongPack(this.currentSong());
+    if (pack) {
+      const resolvedLevel = level ?? this.mood?.weaponLevels?.[weaponId] ?? this.mix.weaponLevels[weaponId] ?? 1;
+      this.synthwave.playWeaponSting({
+        pack,
+        weaponId,
+        level: resolvedLevel,
+        t: c.t,
+        g: c.g,
+        key: c.key,
+        mode: c.mode,
+        root: c.root,
+        gainScale: v.gain,
+        drumEnabled: v.drumEnabled,
+      });
+      return;
+    }
     this.playSting(v, c, v.gain, v.drumEnabled);
   }
 
@@ -518,6 +644,12 @@ class Band {
   // ─── One 16th note of the score ───────────────────────────────────────────
 
   private tone(): { mode: ModeName; leadMode: ModeName; key: number } {
+    const pack = getSongPack(this.currentSong());
+    if (pack) {
+      const key = pack.key + this.mix.lift;
+      const mode: ModeName = pack.meta.mode;
+      return { mode, leadMode: mode, key: key > 7 ? key - 12 : key };
+    }
     // A lift that would push the tune too high comes back down an octave: still a new key, never shrill
     const key = worldTone(this.arrName).key + this.mix.lift;
     const mode: ModeName = this.arrName === 'story' && this.storyHeroMode && !this.mood ? 'ionian' : this.mix.mode;
@@ -526,6 +658,26 @@ class Band {
   }
 
   private playStep(a: Arrangement, step: number, t: number) {
+    const pack = getSongPack(this.currentSong());
+    if (pack) {
+      const bar = Math.floor(step / 16);
+      const s16 = step % 16;
+      if (s16 === 0) this.startBar(bar);
+      const effectiveMix = this.previewPhase ? { ...this.mix, battlePhase: this.previewPhase } : this.mix;
+      this.synthwave.playStep({
+        pack,
+        step,
+        t,
+        sd: this.stepDur(),
+        mix: effectiveMix,
+        env: this.env,
+        slowMo: this.slowMo,
+        heat: this.heat,
+        soloWeaponId: this.soloWeaponId,
+      });
+      return;
+    }
+
     const cfg = getActiveAudioConfig();
     const layers = cfg.musicLayers.layers;
     const st = cfg.statuses;
@@ -869,12 +1021,14 @@ class Band {
     const t0 = !immediate && this.stretchT0 !== null ? this.stretchT0 : running && !immediate ? nextGridTime(earliest, this.nextTime, sd / 2) : earliest;
     const t = t0 + slot * (sd / 2) + Math.max(0, afterMs) / 1000;
     const stepAt = running ? this.step + Math.floor((t - this.nextTime) / sd + 1e-6) : 0;
+    const pack = getSongPack(this.currentSong());
+    const barAt = Math.floor(stepAt / 16);
     return {
       t,
       g,
       mode,
       key,
-      root: running ? chordRoot(mode, Math.floor(stepAt / 16)) : 0,
+      root: running ? (pack ? synthwaveChordRoot(pack, barAt) : chordRoot(mode, barAt)) : 0,
       amount: 0,
       slot,
       tier,
@@ -1278,6 +1432,10 @@ class Band {
       applied: { ...this.applied },
       heat: new Map(this.heat),
       clockOverride: this.clockOverride,
+      playingSong: this.playingSong,
+      pendingSong: this.pendingSong,
+      previewPhase: this.previewPhase,
+      synthwave: this.synthwave.snapshot(),
     };
   }
 
@@ -1296,6 +1454,10 @@ class Band {
     this.applied = prev.applied;
     this.heat = prev.heat;
     this.clockOverride = prev.clockOverride;
+    this.playingSong = prev.playingSong;
+    this.pendingSong = prev.pendingSong;
+    this.previewPhase = prev.previewPhase;
+    this.synthwave.restore(prev.synthwave);
   }
 
   /** Schedule a whole passage synchronously: arrangements back to back on bar lines. */
@@ -1305,15 +1467,19 @@ class Band {
     this.step = 0;
     this.introStepsLeft = 0;
     this.mood = null;
+    this.previewPhase = null;
     this.spot = [];
     this.heat = new Map();
+    this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
+    this.pendingSong = null;
+    this.synthwave.reset();
     let endTime = t0;
     try {
       for (const part of plan) {
         this.setArrangement(part.arrangement);
         if (!this.mood) this.mix = restingMix(part.arrangement);
         this.snapEnv(this.mix);
-        this.bpm = (this.arr?.bpm ?? ARRANGEMENTS[part.arrangement].bpm) * this.mix.tempo;
+        this.bpm = this.arr ? this.targetBpm(this.arr) : ARRANGEMENTS[part.arrangement].bpm * this.mix.tempo;
         for (let i = 0; i < part.bars * 16; i++) this.advance();
       }
       endTime = this.nextTime;
@@ -1335,11 +1501,15 @@ class Band {
     this.step = 0;
     this.introStepsLeft = 0;
     this.mood = null;
+    this.previewPhase = null;
     this.spot = [];
     this.heat = new Map();
+    this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
+    this.pendingSong = null;
+    this.synthwave.reset();
     this.applied = { filterHz: -1, level: -1, echo: -1 };
     this.setArrangement(first?.arrangement ?? 'meadow');
-    this.bpm = this.arr ? this.arr.bpm : 120;
+    this.bpm = this.arr ? this.targetBpm(this.arr) : 120;
     let endTime = t0;
     try {
       while (this.nextTime < t0 + seconds && this.arr) {

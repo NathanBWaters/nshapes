@@ -12,21 +12,35 @@ import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
 import {
   AUTO_BALANCE_PROFILES,
+  measureAudioLoudness,
   runAutoBalance,
 } from './autoBalance';
 import { band, CUE_NAMES } from './band';
 import { chip, noteToFreq, type SfxTier, type Space } from './chip';
 import {
   AudioConfigStore,
+  deepClone,
   FACTORY_AUDIO_CONFIG,
   getActiveAudioConfig,
+  SONG_CATALOG,
+  SONG_IDS,
   useAudioConfig,
+  withOfflineAudioConfig,
 } from './config';
 import type { FightMood } from './director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, type FighterCallKind, type FighterVoiceId } from './fighterVoices';
 import { note, type InstrumentId } from './instruments';
 import { audioFlags } from './settings';
+import {
+  classifyWeaponRole,
+  getSongPack,
+  isSynthwaveSong,
+  SONG_PACKS,
+  SYNTHWAVE_SONG_IDS,
+  type SynthwaveSongId,
+} from './songPacks';
 import { ARRANGEMENTS } from './songs';
+import type { BattlePhase, SongId, SongMetadata, SongPack, WeaponRoleFamily } from './types';
 import { WEAPON_VOICES } from './voices';
 
 export const audioSupported = (): boolean => chip.available;
@@ -164,12 +178,27 @@ const installGestureUnlock = () => {
 
 /** The band plays the music (src/audio/band.ts). `music.play('woods')` switches arrangement on the next bar line. */
 export const music = band;
-export { ambience, AudioConfigStore, band, FACTORY_AUDIO_CONFIG, FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, useAudioConfig };
+export {
+  ambience,
+  AudioConfigStore,
+  band,
+  classifyWeaponRole,
+  FACTORY_AUDIO_CONFIG,
+  FIGHTER_VOICE_IDS,
+  FIGHTER_VOICE_META,
+  getSongPack,
+  isSynthwaveSong,
+  SONG_CATALOG,
+  SONG_IDS,
+  SONG_PACKS,
+  SYNTHWAVE_SONG_IDS,
+  useAudioConfig,
+};
 export type { AudioConfig, AudioConfigSection, AudioConfigSnapshot } from './config';
-export type { CueName } from './band';
+export type { CueName, DuelStatus } from './band';
 export type { FightMood, Mix } from './director';
 export type { AmbienceBiome, AmbienceKind } from './ambience';
-export type { FighterCallKind, FighterVoiceId };
+export type { BattlePhase, FighterCallKind, FighterVoiceId, SongId, SongMetadata, SongPack, SynthwaveSongId, WeaponRoleFamily };
 
 // ─── SFX ───────────────────────────────────────────────────────────────────
 
@@ -264,6 +293,7 @@ export const renderOffline = async (opts: {
   plan?: { arrangement: string; bars: number }[];
   script?: { seconds: number; events: { at: number; mood?: FightMood; run?: (b: typeof band) => void }[] };
   sfxReel?: SfxName[];
+  song?: SongId;
   sampleRate?: number;
   channels?: number;
 }): Promise<AudioBuffer | null> => {
@@ -271,29 +301,46 @@ export const renderOffline = async (opts: {
   const W = window as unknown as { OfflineAudioContext?: typeof OfflineAudioContext };
   if (!W.OfflineAudioContext) return null;
   const sr = opts.sampleRate ?? 22050;
-  // estimate length
+  const cfg = getActiveAudioConfig();
+  const songId: SongId = opts.song ?? cfg.soundtrack.activeSong;
+  const pack = getSongPack(songId);
+  const bpmScale = cfg.soundtrack.songOverrides[songId]?.bpmScale ?? 1;
+  // estimate length using the active (or requested) song's BPM
   let seconds = 0.5;
-  for (const p of opts.plan ?? []) seconds += (p.bars * 16 * 60) / ARRANGEMENTS[p.arrangement].bpm / 4;
+  for (const p of opts.plan ?? []) {
+    const bpm = pack ? pack.meta.bpm * bpmScale : ARRANGEMENTS[p.arrangement].bpm;
+    seconds += (p.bars * 16 * 60) / bpm / 4;
+  }
   seconds += (opts.script?.seconds ?? 0) + (opts.script ? 2.5 : 0);
   seconds += (opts.sfxReel?.length ?? 0) * 0.7 + 0.5;
-  const ctx = new W.OfflineAudioContext(opts.channels ?? 1, Math.ceil(seconds * sr), sr);
-  const restore = chip.useContext(ctx);
-  const was = { ...audioFlags };
-  audioFlags.sfx = true;
-  audioFlags.music = true;
-  try {
-    let t = 0.05;
-    if (opts.plan?.length) t = band.renderPassage(opts.plan, t) + 0.3;
-    if (opts.script) t = band.renderScript(opts.script.seconds, opts.script.events, t) + 2.5;
-    for (const name of opts.sfxReel ?? []) {
-      withNow(t, () => sfx(name));
-      t += 0.7;
+
+  const runRender = async (): Promise<AudioBuffer> => {
+    const ctx = new W.OfflineAudioContext!(opts.channels ?? 1, Math.ceil(seconds * sr), sr);
+    const restore = chip.useContext(ctx);
+    const was = { ...audioFlags };
+    audioFlags.sfx = true;
+    audioFlags.music = true;
+    try {
+      let t = 0.05;
+      if (opts.plan?.length) t = band.renderPassage(opts.plan, t) + 0.3;
+      if (opts.script) t = band.renderScript(opts.script.seconds, opts.script.events, t) + 2.5;
+      for (const name of opts.sfxReel ?? []) {
+        withNow(t, () => sfx(name));
+        t += 0.7;
+      }
+      return await (ctx as OfflineAudioContext).startRendering();
+    } finally {
+      Object.assign(audioFlags, was);
+      restore();
     }
-    return await (ctx as OfflineAudioContext).startRendering();
-  } finally {
-    Object.assign(audioFlags, was);
-    restore();
+  };
+
+  if (opts.song !== undefined && opts.song !== cfg.soundtrack.activeSong) {
+    const overrideCfg = deepClone(cfg);
+    overrideCfg.soundtrack.activeSong = opts.song;
+    return withOfflineAudioConfig(overrideCfg, runRender);
   }
+  return runRender();
 };
 
 let nowOverride: number | null = null;
@@ -333,6 +380,7 @@ if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') 
     ambience,
     sfx,
     renderOffline,
+    measureAudioLoudness,
     runAutoBalance,
     AUTO_BALANCE_PROFILES,
     AudioConfigStore,
@@ -344,5 +392,8 @@ if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') 
     CUE_NAMES,
     WEAPON_VOICES,
     FIGHTER_VOICE_IDS,
+    SONG_IDS,
+    SONG_CATALOG,
+    SONG_PACKS,
   };
 }

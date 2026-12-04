@@ -26,6 +26,7 @@ import { DIRECTOR, NO_ALERTS, capAlerts, direct, resolveLeadMode, restingMix, wo
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META } from '@/audio/fighterVoices';
 import { DRUMS, INSTRUMENTS, subDrop } from '@/audio/instruments';
 import { setMusicEnabled, setSfxEnabled } from '@/audio';
+import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
 import { audioFlags } from '@/audio/settings';
 import * as songsMod from '@/audio/songs';
 import { ARRANGEMENTS, INTRO_PICKUP, THEME, THEME_B, THEME_BATTLE_B } from '@/audio/songs';
@@ -300,6 +301,10 @@ describe('evolution themes', () => {
 });
 
 describe('the director', () => {
+  afterEach(() => {
+    resetAudioConfigForTests();
+  });
+
   it('every world and every arrangement has a home key and mode', () => {
     for (const name of Object.keys(ARRANGEMENTS)) expect(worldTone(name).mode).toBeDefined();
     for (const b of Object.values(BIOMES)) expect({ music: b.music, known: b.music in ARRANGEMENTS }).toEqual({ music: b.music, known: true });
@@ -382,6 +387,7 @@ describe('the director', () => {
   });
 
   it('an evolution lifts the key by its theme, brightens the mode and drives the drums', () => {
+    AudioConfigStore.setActiveSong('classic');
     const before = direct(mood({ foeHp: 0.6 }), () => ({ lift: 4, brighten: 1 }));
     const during = direct(mood({ foeHp: 0.6, evolutions: ['a'], evolutionEndsMs: 20000 }), () => ({ lift: 4, brighten: 1 }));
     const two = direct(mood({ foeHp: 0.6, evolutions: ['a', 'b'], evolutionEndsMs: 20000 }), () => ({ lift: 4, brighten: 1 }));
@@ -400,6 +406,7 @@ describe('the director', () => {
   });
 
   it('each wave is a semitone higher, up to two', () => {
+    AudioConfigStore.setActiveSong('classic');
     expect(direct(mood({ wave: 1, waves: 4 })).lift).toBe(1);
     expect(direct(mood({ wave: 3, waves: 4 })).lift).toBe(2);
   });
@@ -839,6 +846,8 @@ describe('[AU-14] & [AU-15] pitch folding, FM Nyquist safety & phone-speaker mas
   });
 
   it('keeps all melodic/ladder notes <= 2,600 Hz and all FM modulators < 0.42 * sampleRate across combo 1..20 & all worlds', () => {
+    AudioConfigStore.setActiveSong('classic');
+    try {
     for (const sampleRate of [44100, 22050]) {
       const mock = createInspectableContext(sampleRate);
       const restore = chip.useContext(mock.ctx);
@@ -911,6 +920,9 @@ describe('[AU-14] & [AU-15] pitch folding, FM Nyquist safety & phone-speaker mas
       } finally {
         restore();
       }
+    }
+    } finally {
+      resetAudioConfigForTests();
     }
   });
 
@@ -1475,6 +1487,7 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
 
     const mock = createAudioSpyCtx(44100);
     const restore = chip.useContext(mock.ctx);
+    AudioConfigStore.setActiveSong('classic');
     try {
       // [AU-17]: 16-bar battle passage plays both A-section (THEME) and B-section (THEME_BATTLE_B)
       const beforePassage = chip.voiceCount;
@@ -1499,6 +1512,7 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
       setSfxEnabled(false);
       expect(ambience.isPlaying).toBe(false);
     } finally {
+      resetAudioConfigForTests();
       restore();
     }
   });

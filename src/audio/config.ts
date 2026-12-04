@@ -22,6 +22,7 @@ import type {
   ModeName,
   Patch,
   SfxTier,
+  SongId,
   Space,
 } from './types';
 import {
@@ -29,6 +30,7 @@ import {
   AUDIO_CONFIG_SECTIONS,
   FACTORY_AUDIO_CONFIG,
   LEGACY_SFX_NAMES,
+  SONG_IDS,
   type AmbienceProfileConfig,
   type ArrangementConfig,
   type AudioConfig,
@@ -361,6 +363,29 @@ const sanitizeEvoOverride = (v: unknown): Partial<EvolutionOverrideConfig> | nul
 export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AUDIO_CONFIG): AudioConfig => {
   const out = deepClone(base);
   if (!isRecord(raw)) return out;
+
+  if (isRecord(raw.soundtrack)) {
+    const st = raw.soundtrack;
+    out.soundtrack = {
+      activeSong: pickOne(st.activeSong, SONG_IDS, out.soundtrack.activeSong),
+      dynamicPitchShift: bool(st.dynamicPitchShift, out.soundtrack.dynamicPitchShift),
+      sidechainDepth: num(st.sidechainDepth, out.soundtrack.sidechainDepth, 0, 1.5),
+      overworldLightSnare: bool(st.overworldLightSnare, out.soundtrack.overworldLightSnare),
+      songOverrides: deepClone(out.soundtrack.songOverrides),
+    };
+    if (isRecord(st.songOverrides)) {
+      for (const sid of SONG_IDS) {
+        const ov = st.songOverrides[sid];
+        const fb = out.soundtrack.songOverrides[sid];
+        if (isRecord(ov)) {
+          out.soundtrack.songOverrides[sid] = {
+            gain: num(ov.gain, fb.gain, 0, 2),
+            bpmScale: num(ov.bpmScale, fb.bpmScale, 0.7, 1.35),
+          };
+        }
+      }
+    }
+  }
 
   if (isRecord(raw.volumes)) {
     out.volumes = {
@@ -823,6 +848,55 @@ export const setAudioVolume = (
   broadcast();
 };
 
+/** Switch active soundtrack song ('classic' or one of the 5 playlist-inspired synthwave songs). */
+export const setActiveSong = (
+  songId: SongId,
+  opts: { persist?: boolean } = {}
+): void => {
+  const valid = pickOne(songId, SONG_IDS, FACTORY_AUDIO_CONFIG.soundtrack.activeSong);
+  draftConfig = deepClone(draftConfig);
+  draftConfig.soundtrack.activeSong = valid;
+  if (comparingFactory) comparingFactory = false;
+  if (opts.persist) {
+    savedConfig = deepClone(savedConfig);
+    savedConfig.soundtrack.activeSong = valid;
+    writeSavedToStorage(savedConfig);
+  }
+  broadcast();
+};
+
+/** Toggle optional dynamic pitch/key shifts during combos & evolutions. */
+export const setDynamicPitchShift = (
+  enabled: boolean,
+  opts: { persist?: boolean } = {}
+): void => {
+  draftConfig = deepClone(draftConfig);
+  draftConfig.soundtrack.dynamicPitchShift = Boolean(enabled);
+  if (comparingFactory) comparingFactory = false;
+  if (opts.persist) {
+    savedConfig = deepClone(savedConfig);
+    savedConfig.soundtrack.dynamicPitchShift = Boolean(enabled);
+    writeSavedToStorage(savedConfig);
+  }
+  broadcast();
+};
+
+/** Toggle light beat-2 & beat-4 brush snare on overworld calm screens. */
+export const setOverworldLightSnare = (
+  enabled: boolean,
+  opts: { persist?: boolean } = {}
+): void => {
+  draftConfig = deepClone(draftConfig);
+  draftConfig.soundtrack.overworldLightSnare = Boolean(enabled);
+  if (comparingFactory) comparingFactory = false;
+  if (opts.persist) {
+    savedConfig = deepClone(savedConfig);
+    savedConfig.soundtrack.overworldLightSnare = Boolean(enabled);
+    writeSavedToStorage(savedConfig);
+  }
+  broadcast();
+};
+
 /** Toggle instant A/B Compare between Factory Defaults and the user's draft edits. */
 export const setComparingFactory = (on: boolean): void => {
   if (comparingFactory === on) return;
@@ -965,6 +1039,9 @@ export const AudioConfigStore = {
   replace: replaceAudioConfig,
   withOfflineOverride: withOfflineAudioConfig,
   setVolume: setAudioVolume,
+  setActiveSong,
+  setDynamicPitchShift,
+  setOverworldLightSnare,
   save: saveAudioConfig,
   revert: revertAudioConfig,
   reset: resetAudioConfig,

@@ -219,6 +219,10 @@ export class Chip {
   private noiseLong: AudioBuffer | null = null;
   private noiseShort: AudioBuffer | null = null;
   private musicInputs: Partial<Record<Space, GainNode>> = {};
+  private musicSidechainInputs: Partial<Record<Space, GainNode>> = {};
+  private sidechainBus: GainNode | null = null;
+  private sidechainRevSends: Partial<Record<Space, GainNode>> = {};
+  private sidechainEchoSends: Partial<Record<Space, GainNode>> = {};
   private sfxInputs: Record<SfxTier, Partial<Record<Space, GainNode>>> = { S: {}, A: {}, B: {}, C: {} };
   private musicFilter: BiquadFilterNode | null = null;
   private musicPocket: BiquadFilterNode | null = null;
@@ -303,8 +307,11 @@ export class Chip {
         /* mock or minimal AudioNode */
       }
     } else if (this._monitorMode === 'lowVol') {
-      this.monitorHp.type = 'allpass';
-      this.monitorLp.type = 'allpass';
+      // Zero-phase unity bypass (lowshelf @ 0 dB has H(z)=1, avoiding allpass phase-rotation overshoot post-shaper)
+      this.monitorHp.type = 'lowshelf';
+      if (this.monitorHp.gain) this.monitorHp.gain.value = 0;
+      this.monitorLp.type = 'lowshelf';
+      if (this.monitorLp.gain) this.monitorLp.gain.value = 0;
       this.monitorGain.gain.value = Math.pow(10, -12 / 20);
       try {
         this.monitorGain.channelCount = 2;
@@ -313,8 +320,10 @@ export class Chip {
         /* ignore */
       }
     } else {
-      this.monitorHp.type = 'allpass';
-      this.monitorLp.type = 'allpass';
+      this.monitorHp.type = 'lowshelf';
+      if (this.monitorHp.gain) this.monitorHp.gain.value = 0;
+      this.monitorLp.type = 'lowshelf';
+      if (this.monitorLp.gain) this.monitorLp.gain.value = 0;
       this.monitorGain.gain.value = 1;
       try {
         this.monitorGain.channelCount = 2;
@@ -418,6 +427,10 @@ export class Chip {
       nl: this.noiseLong,
       ns: this.noiseShort,
       musicInputs: this.musicInputs,
+      musicSidechainInputs: this.musicSidechainInputs,
+      sidechainBus: this.sidechainBus,
+      sidechainRevSends: this.sidechainRevSends,
+      sidechainEchoSends: this.sidechainEchoSends,
       sfxInputs: this.sfxInputs,
       filter: this.musicFilter,
       musicPocket: this.musicPocket,
@@ -468,6 +481,10 @@ export class Chip {
       this.noiseLong = prev.nl;
       this.noiseShort = prev.ns;
       this.musicInputs = prev.musicInputs;
+      this.musicSidechainInputs = prev.musicSidechainInputs;
+      this.sidechainBus = prev.sidechainBus;
+      this.sidechainRevSends = prev.sidechainRevSends;
+      this.sidechainEchoSends = prev.sidechainEchoSends;
       this.sfxInputs = prev.sfxInputs;
       this.musicFilter = prev.filter;
       this.musicPocket = prev.musicPocket;
@@ -703,6 +720,36 @@ export class Chip {
     }
     this.musicInputs.sfxRoom = this.musicInputs.room;
 
+    // Dedicated synthwave sidechain pump sub-bus feeding musicBus (pads & rolling bass breathe on kicks; leads & drums stay punchy)
+    this.sidechainBus = ctx.createGain();
+    this.sidechainBus.gain.value = 1;
+    this.sidechainBus.connect(this.musicBus);
+    this.musicSidechainInputs = {};
+    this.sidechainRevSends = {};
+    this.sidechainEchoSends = {};
+    for (const space of MUSIC_SPACES) {
+      if (space === 'dry') {
+        this.musicSidechainInputs[space] = this.sidechainBus;
+        continue;
+      }
+      const sg = ctx.createGain();
+      sg.connect(this.sidechainBus);
+      const [rev, ech] = cfg.space.musicSends[space === 'sfxRoom' ? 'room' : space] ?? MUSIC_SENDS[space];
+      // Route wet sends through a parallel post-sidechain tap so pads breathe in hall/echo too
+      const revSend = ctx.createGain();
+      revSend.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
+      sg.connect(revSend).connect(hallReverb);
+      this.sidechainRevSends[space] = revSend;
+
+      const echSend = ctx.createGain();
+      echSend.gain.value = ech;
+      sg.connect(echSend).connect(musicEcho);
+      this.sidechainEchoSends[space] = echSend;
+
+      this.musicSidechainInputs[space] = sg;
+    }
+    this.musicSidechainInputs.sfxRoom = this.musicSidechainInputs.room;
+
     this.sfxInputs = { S: {}, A: {}, B: {}, C: {} };
     this.sfxRoomSends = {};
     this.sfxHallSends = {};
@@ -828,6 +875,10 @@ export class Chip {
       if (rs) rs.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
       const es = this.musicEchoSends[space];
       if (es) es.gain.value = ech;
+      const srs = this.sidechainRevSends[space];
+      if (srs) srs.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
+      const ses = this.sidechainEchoSends[space];
+      if (ses) ses.gain.value = ech;
     }
     if (this.hallReverb && Math.abs(this.reverbConfig.hallSeconds - cfg.space.hallSeconds) > 0.01) {
       this.reverbConfig.hallSeconds = cfg.space.hallSeconds;
@@ -872,14 +923,36 @@ export class Chip {
     return buf;
   }
 
-  private input(bus: Bus | undefined, space: Space | undefined, tier?: SfxTier): GainNode | null {
+  private input(bus: Bus | undefined, space: Space | undefined, tier?: SfxTier, sidechain?: boolean): GainNode | null {
     if (bus === 'sfx') {
       const t = tier ?? 'B';
       const s = space ?? 'dry';
       return this.sfxInputs[t][s] ?? this.sfxTiers[t] ?? this.sfxBus;
     }
     const s = space === 'sfxRoom' ? 'room' : space ?? 'dry';
+    if (sidechain) return this.musicSidechainInputs[s] ?? this.sidechainBus ?? this.musicBus;
     return this.musicInputs[s] ?? this.musicBus;
+  }
+
+  /**
+   * Kick-keyed synthwave sidechain pump on pads & bass (`depth` 0..0.85, e.g. 0.5–0.72 = 6–11 dB).
+   * Drums, leads, and SFX bypass `sidechainBus` so they punch cleanly through the breath!
+   */
+  sidechainPump(at: number, depth: number, release = 0.17) {
+    if (!this.ctx || !this.sidechainBus) return;
+    const scale = getActiveAudioConfig().soundtrack?.sidechainDepth ?? 1;
+    const clamped = Math.max(0, Math.min(0.86, depth * scale));
+    if (clamped <= 0.01) return;
+    const g = this.sidechainBus.gain;
+    const floor = Math.max(0.14, 1 - clamped);
+    try {
+      g.cancelScheduledValues(at);
+      g.setValueAtTime(1, Math.max(0, at - 0.002));
+      g.linearRampToValueAtTime(floor, at + 0.008);
+      g.setTargetAtTime(1, at + 0.014, Math.max(0.025, release / 3));
+    } catch {
+      /* ignore minimal mock AudioParam */
+    }
   }
 
   /**
@@ -1174,6 +1247,15 @@ export class Chip {
       tier?: SfxTier;
       priority?: VoicePriority;
       slideTo?: number;
+      /** Portamento start frequency (Hz): glides smoothly into `freq` over `slideDur` seconds. */
+      slideFrom?: number;
+      slideDur?: number;
+      /** Optional dynamic low-pass ceiling override (Hz) for form-sculpting sweeps & weapon scaling. */
+      lpHz?: number;
+      /** Fine analog tape/chorus tuning offset in cents. */
+      detuneCents?: number;
+      /** Route music voice through the kick-pumped sidechain sub-bus. */
+      sidechain?: boolean;
       soft?: boolean;
     }
   ) {
@@ -1181,7 +1263,7 @@ export class Chip {
     if (!ctx || !o.freq || !isFinite(o.freq)) return;
     const sfxTier = o.bus === 'sfx' ? (o.tier ?? 'B') : undefined;
     const space = resolveSpace(o.bus, o.space, p.space, sfxTier);
-    const dest = this.input(o.bus, space, sfxTier);
+    const dest = this.input(o.bus, space, sfxTier, o.sidechain);
     if (!dest) return;
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
     const freq = Math.min(o.freq, maxOscHz);
@@ -1210,9 +1292,16 @@ export class Chip {
         const wave = p.osc === 'wave' ? this.waveVoice : this.pulseWaves.get(p.duty ?? 0.5);
         if (wave) osc.setPeriodicWave(wave);
       } else osc.type = p.osc;
-      osc.frequency.setValueAtTime(f, o.at);
+      const fineDetune = detune + (o.detuneCents ?? 0);
+      if (o.slideFrom && o.slideFrom > 20 && Math.abs(o.slideFrom - freq) > 0.5) {
+        const startF = Math.max(20, (o.slideFrom * f) / freq);
+        osc.frequency.setValueAtTime(startF, o.at);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, f), o.at + Math.max(0.015, o.slideDur ?? 0.055));
+      } else {
+        osc.frequency.setValueAtTime(f, o.at);
+      }
       if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, (o.slideTo * f) / freq), o.at + Math.max(0.015, o.dur));
-      if (detune) osc.detune.value = detune;
+      if (fineDetune) osc.detune.value = fineDetune;
       if (gain === 1) osc.connect(pre);
       else {
         const og = ctx.createGain();
@@ -1263,12 +1352,13 @@ export class Chip {
       lfo.connect(depth).connect(carrier.frequency);
       sources.push(lfo);
     }
-    if (p.lp) {
+    if (p.lp || (o.lpHz !== undefined && o.lpHz < 16000)) {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
-      const base = Math.max(120, Math.min(16000, p.lp.track ? p.lp.hz * freq : p.lp.hz));
-      f.Q.value = p.lp.q ?? 0.7;
-      if (p.lp.env) {
+      const patchBase = p.lp ? Math.max(120, Math.min(16000, p.lp.track ? p.lp.hz * freq : p.lp.hz)) : 16000;
+      const base = o.lpHz !== undefined ? Math.max(120, Math.min(patchBase, o.lpHz)) : patchBase;
+      f.Q.value = p.lp?.q ?? 0.7;
+      if (p.lp?.env) {
         f.frequency.setValueAtTime(Math.min(16000, base * (1 + p.lp.env)), o.at);
         f.frequency.setTargetAtTime(base, o.at, Math.max(0.01, (p.lp.decay ?? decay) / 3));
       } else f.frequency.value = base;

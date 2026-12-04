@@ -14,6 +14,7 @@ import type { RunEvent, RunEventType, RunState } from '@/adventure/types';
 import { band, type CueName } from './band';
 import { getActiveAudioConfig } from './config';
 import type { FightAlerts, FightMood } from './director';
+import type { BattlePhase } from './types';
 import { ownerOfEvent } from '@/adventure/data/weaponGuide';
 import { weaponIdOf } from './voices';
 
@@ -341,6 +342,50 @@ export const moodOf = (
       ? 'summit'
       : o.arrangement;
   const activeEvos = run.weaponEvolutions.filter(e => e.phase === 'active');
+
+  const weaponLevels: Record<string, number> = {};
+  for (const w of run.weapons) {
+    const lv = w.level ?? 1;
+    weaponLevels[w.id] = Math.max(weaponLevels[w.id] ?? 0, lv);
+  }
+
+  const passives: string[] = [];
+  const addPassive = (tag: string) => {
+    if (!passives.includes(tag)) passives.push(tag);
+  };
+  if (run.passive.hotStreak) addPassive('hotStreak');
+  if (run.passive.grudge > 0) addPassive('grudge');
+  if (run.shields > 0 || run.waveShields > 0) addPassive('thickHide');
+  if (run.passives.includes('patience') && run.lastMatchAtMs > 0) addPassive('patience');
+  if (run.passive.stormTier > 0) addPassive('voltaicStorm');
+  if (run.passive.hareHarmony >= 2) addPassive('hareHarmony');
+  if (run.passive.prismRung >= 2) addPassive('chromaticLadder');
+  if (run.passive.viperCoilMult > 1.05 || run.passive.viperFlurryStep > 0) addPassive('coiledAmbush');
+  if (run.passive.stampReady) addPassive('counterfeitStamp');
+  if (run.passive.cairnShatteredCount > 0) addPassive('livingMonument');
+  if (run.passive.tidalCounters > 0) addPassive('tidalCounter');
+  if (run.surge?.active) addPassive('shadingSurge');
+  if (run.skillNodes.length > 0) addPassive(`skills:${run.skillNodes.length}`);
+
+  let activeSynergies = 0;
+  if (run.synergy) {
+    for (const v of Object.values(run.synergy)) {
+      if (typeof v === 'number' && v > 0) activeSynergies += 1;
+    }
+  }
+  const boonCount =
+    (run.tailwindActive ? 1 : 0) +
+    ((run.level.rules.extraEvolutionDurationMs ?? 0) > 0 || (run.level.rules.extraEvolutionChargeBonus ?? 0) > 0 ? 1 : 0) +
+    (run.fightBaseDamageBonus > 0 ? 1 : 0) +
+    (run.purityChain >= 2 ? 1 : 0) +
+    Math.floor(activeSynergies / 3);
+
+  const battlePhase: BattlePhase =
+    run.status === 'intermission' ||
+    (run.wave === 0 && run.lastMatchAtMs === 0 && run.foeHp >= run.foeMaxHp)
+      ? 'intro'
+      : 'battle';
+
   return {
     arrangement,
     boss: Boolean(run.level.isBoss),
@@ -364,5 +409,9 @@ export const moodOf = (
     frozen: run.frozenMs > 0,
     weapons: run.weapons.map(w => w.id),
     alerts: alertsOf(run, o.glassWindowMs),
+    battlePhase,
+    weaponLevels,
+    passives,
+    boonCount,
   };
 };

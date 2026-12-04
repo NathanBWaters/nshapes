@@ -18,6 +18,7 @@
  */
 import { getActiveAudioConfig } from './config';
 import { shade, type ModeName } from './theory';
+import type { BattlePhase, SongId } from './types';
 
 export interface FightAlerts {
   /** Cursed cards on the board */
@@ -103,6 +104,14 @@ export interface FightMood {
   /** Held weapon ids, in slot order */
   weapons: string[];
   alerts: FightAlerts;
+  /** Optional 3-stage synthwave groove phase ('overworld' | 'intro' | 'battle'). */
+  battlePhase?: BattlePhase;
+  /** Optional weapon levels by weapon id (1..5), driving synthwave riff escalation. */
+  weaponLevels?: Record<string, number>;
+  /** Optional active fighter passive/buff tags for musical storytelling layers. */
+  passives?: string[];
+  /** Optional active boon/synergy count for celestial chord shimmer layers. */
+  boonCount?: number;
 }
 
 export interface Mix {
@@ -150,6 +159,20 @@ export interface Mix {
   evolutionFading: boolean;
   weapons: string[];
   alerts: FightAlerts;
+  /** Active 3-stage groove phase for synthwave songs. */
+  battlePhase: BattlePhase;
+  /** Weapon levels by id (1..5). */
+  weaponLevels: Record<string, number>;
+  /** Active passive/buff identifiers. */
+  passives: string[];
+  /** Active boon/synergy tier count. */
+  boonCount: number;
+  /** Live Set combo count. */
+  combo: number;
+  /** Live hot-streak state. */
+  hotStreak: boolean;
+  /** Currently active soundtrack ID. */
+  activeSong: SongId;
 }
 
 /**
@@ -209,8 +232,11 @@ export const DIRECTOR = {
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
+const OVERWORLD_ARRANGEMENTS: ReadonlySet<string> = new Set(['title', 'story', 'camp', 'map']);
+
 /** The calm Mix the map, title, story, and camp screens play. */
 export const restingMix = (arrangement: string): Mix => {
+  const activeSong = getActiveAudioConfig().soundtrack.activeSong;
   const mode = worldTone(arrangement).mode;
   const isDrumless = arrangement === 'title' || arrangement === 'story';
   const isCamp = arrangement === 'camp';
@@ -239,6 +265,13 @@ export const restingMix = (arrangement: string): Mix => {
     evolutionFading: false,
     weapons: [],
     alerts: NO_ALERTS,
+    battlePhase: 'overworld',
+    weaponLevels: {},
+    passives: [],
+    boonCount: 0,
+    combo: 0,
+    hotStreak: false,
+    activeSong,
   };
 };
 
@@ -263,11 +296,29 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
   const lastHeart = hasHearts && (m.maxHearts as number) > 1 && (m.hearts as number) <= 1;
   const danger = lastHeart ? 2 : heartShare <= 0.5 ? 1 : 0;
 
-  // Evolutions → brighter and higher (the first sets the colour, each extra one adds a semitone)
+  // Evolutions → brighter and higher (Classic keeps its exact frozen lift formula;
+  // synthwave songs stay strictly locked to their home key unless dynamicPitchShift is enabled)
+  const activeSong = cfg.soundtrack.activeSong;
   const first = st.evolutionLift && activeEvos.length > 0 ? themeOf(activeEvos[0]) : null;
-  const lift = (first ? first.lift + (activeEvos.length - 1) : 0) + Math.min(2, Math.max(0, m.wave));
+  const lift =
+    activeSong === 'classic'
+      ? (first ? first.lift + (activeEvos.length - 1) : 0) + Math.min(2, Math.max(0, m.wave))
+      : cfg.soundtrack.dynamicPitchShift
+        ? activeEvos.length > 0
+          ? Math.min(3, 1 + activeEvos.length)
+          : m.hotStreak || m.combo >= 6
+            ? 1
+            : 0
+        : 0;
   const mode = shade(home.mode, danger - (first ? first.brighten : 0));
   const leadMode = resolveLeadMode(m.arrangement, mode, lastHeart);
+  const battlePhase: BattlePhase =
+    m.battlePhase ??
+    (OVERWORLD_ARRANGEMENTS.has(m.arrangement)
+      ? 'overworld'
+      : m.status === 'intermission'
+        ? 'intro'
+        : 'battle');
 
   // Clock
   const timed = m.timeLeft !== null && m.timeTotal !== null && m.timeTotal > 0;
@@ -356,5 +407,12 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
     evolutionFading: evolving && m.evolutionEndsMs <= dir.evolutionFadeMs,
     weapons: m.weapons,
     alerts: playing ? capAlerts(filteredAlerts, alertCap) : NO_ALERTS,
+    battlePhase,
+    weaponLevels: m.weaponLevels ?? {},
+    passives: m.passives ?? [],
+    boonCount: Math.max(0, Math.round(m.boonCount ?? 0)),
+    combo: m.combo,
+    hotStreak: m.hotStreak,
+    activeSong,
   };
 };

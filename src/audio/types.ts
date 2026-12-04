@@ -84,12 +84,128 @@ export type FighterCallKind = 'cheer' | 'hurt' | 'signature';
 export type InstrumentId =
   | 'chip' | 'chipSoft' | 'bell' | 'glock' | 'celesta' | 'musicbox' | 'kalimba' | 'marimba' | 'vibes' | 'steel'
   | 'pluck' | 'harp' | 'pizz' | 'banjo' | 'clav' | 'brass' | 'brassStab' | 'horn' | 'strings' | 'choir' | 'organ'
-  | 'glass' | 'flute' | 'whistle' | 'accordion' | 'saw' | 'theremin' | 'sub' | 'toy';
+  | 'glass' | 'flute' | 'whistle' | 'accordion' | 'saw' | 'theremin' | 'sub' | 'toy'
+  | 'junoPad' | 'synthBass' | 'fmBass' | 'fuzzBass' | 'retroBrass' | 'funkGuitar' | 'vocalChop' | 'cosmicLead' | 'shredLead' | 'arpPluck';
 
 export type DrumId =
   | 'kick' | 'snare' | 'hat' | 'openHat' | 'clap' | 'shaker' | 'tamb' | 'cowbell' | 'woodblock' | 'woodblockLo'
   | 'rim' | 'sleigh' | 'tick' | 'crash' | 'ride' | 'timpani' | 'taiko' | 'tom' | 'crackle' | 'thud' | 'chain' | 'anvil'
-  | 'impactCrack' | 'impactPunch';
+  | 'impactCrack' | 'impactPunch'
+  | 'synthKick' | 'gatedSnare' | 'synthTom' | 'brushSnare';
+
+/** Selectable soundtrack IDs: frozen 'classic' chiptune score + 5 playlist-inspired synthwave systems. */
+export type SongId =
+  | 'classic'
+  | 'velvet-guillotine'
+  | 'cloudline-drift'
+  | 'redline-interceptor'
+  | 'sunset-boulevard'
+  | 'orbital-drift';
+
+/** 3-stage percussion & groove escalation: overworld (Beat 1 + light 2/4), intro (Beats 1 & 3), battle (4-on-floor). */
+export type BattlePhase = 'overworld' | 'intro' | 'battle';
+
+export interface SongMetadata {
+  id: SongId;
+  title: string;
+  tagline: string;
+  inspiredBy: string;
+  genre: string;
+  bpm: number;
+  keyLabel: string;
+  mode: ModeName;
+  accentHex: string;
+  isClassic?: boolean;
+}
+
+export type WeaponRoleFamily = 'heavy' | 'kinetic' | 'shimmer' | 'funk' | 'pad' | 'trick';
+
+export interface SongWeaponStyle {
+  /** Primary synth instrument used for this weapon family inside this specific song. */
+  inst: InstrumentId;
+  /** Optional harmony / overdrive layer instrument unlocked at Lv 3–4+. */
+  overdriveInst: InstrumentId;
+  /** Preferred octave shift relative to chord root (e.g. 4 or 5). */
+  octave: number;
+  /** Rhythmic articulation feel ('staccato' | 'arp' | 'legato' | 'stab'). */
+  articulation: 'staccato' | 'arp' | 'legato' | 'stab';
+  /** Base volume scale for riffs in this song. */
+  vol: number;
+  /** Space send ('dry' | 'room' | 'hall' | 'echo'). */
+  space: Space;
+  /** Low-pass warmth floor (Hz) scaled upward as weapon performance climbs Lv 1 -> Lv 4. */
+  baseLpHz: number;
+  /** Extra percussive accent drum fired at Lv 3+ (optional). */
+  accentDrum?: DrumId;
+}
+
+export interface SongSoloVoice {
+  name: string;
+  inst: InstrumentId;
+  octave: number;
+  vol: number;
+  space: Space;
+  glideSec: number;
+  lpHz: number;
+  /** 4 curated 16-step scale-degree solo phrases (tokens: digits/signed steps, '-' hold, '.' rest). */
+  phrases: readonly [string, string, string, string];
+  /** High-energy 16-step climax phrase used during twin-lead convergence bars. */
+  climaxPhrase: string;
+}
+
+export interface SongPack {
+  meta: SongMetadata;
+  /** Root key semitone offset from C (0..11). */
+  key: number;
+  /** Fine tape/analog tuning offset in cents (e.g. -8 on Orbital Drift). */
+  tuningCents: number;
+  /** Default sidechain ducking depth (0..0.85) & release seconds on pads/bass per kick. */
+  sidechainDepth: number;
+  sidechainReleaseSec: number;
+  /** Target filter ceilings (Hz) across the 4 dynamic stages. */
+  filterHz: {
+    overworld: number;
+    intro: number;
+    battle: number;
+    overdrive: number;
+  };
+  /** 16-bar A–B chord progression (scale degrees 0..6 in `meta.mode`). */
+  chords: readonly number[];
+  /** Rich chord voicing intervals above each bar's root degree (e.g. [0, 2, 4, 6, 8] for 9th). */
+  voicings: readonly (readonly number[])[];
+  /** Primary pad & secondary chorus/brass layer instruments. */
+  padInst: InstrumentId;
+  chorusInst: InstrumentId;
+  arpInst: InstrumentId;
+  /** Bass instruments for Section A & Section B / overdrive. */
+  bassInstA: InstrumentId;
+  bassInstB: InstrumentId;
+  bassOctave: number;
+  /** 16-step bass patterns per phase & section. */
+  bassPatterns: {
+    overworld: string;
+    intro: string;
+    battleA: string;
+    battleB: string;
+  };
+  /** 16-step drum patterns per stage (k=synthKick, s=gatedSnare, b=brushSnare, h=hat, o=openHat, c=clap). */
+  drumPatterns: {
+    overworldKick: string;
+    overworldLightSnare: string;
+    intro: string;
+    battleA: string;
+    battleB: string;
+  };
+  /** Bar-8 / Bar-16 signature transition style matching the track's DNA. */
+  transitionStyle: 'tomAndStutter' | 'blipCascade' | 'simmonsTom' | 'funkTom' | 'zeroGPhaser';
+  /** Optional signature ear-candy hook (e.g. vocalChop stabs in Sunset Boulevard, starlight arp in Orbital Drift). */
+  signatureHook: 'horrorOrgan' | 'starlightBlip' | 'outrunBrass' | 'vocalChop' | 'cosmicArp';
+  /** Per-weapon-family sound, rhythmic role, and scaling recipe unique to this song. */
+  weaponStyles: Record<WeaponRoleFamily, SongWeaponStyle>;
+  /** 2 distinct soloists for 1-Evo Solo (voiceA) and 2-Evo Dueling Solos (voiceA vs voiceB). */
+  soloVoiceA: SongSoloVoice;
+  soloVoiceB: SongSoloVoice;
+}
 
 export type ArrangementStyle = 'battle' | 'map' | 'title' | 'story' | 'camp';
 

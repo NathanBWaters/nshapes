@@ -4,16 +4,18 @@
  */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { band, unlockAudio } from '@/audio';
+import { band, unlockAudio, type DuelStatus } from '@/audio';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import {
   AudioConfigStore,
   FACTORY_AUDIO_CONFIG,
+  SONG_CATALOG,
   deepEqual,
   type AudioConfig,
   type BoardAlertKey,
 } from '@/audio/config';
-import { NO_ALERTS, type FightAlerts, type FightMood } from '@/audio/director';
+import { NO_ALERTS, type FightAlerts, type FightMood, type Mix } from '@/audio/director';
+import type { BattlePhase } from '@/audio/types';
 import { MONO_FONT } from '@/utils/fonts';
 import { AudioSlider, STUDIO_COLORS, SectionCard, StudioChip, ToggleRow } from './AudioControls';
 import { STUDIO_WORLDS } from './TransportDock';
@@ -29,10 +31,22 @@ const ALERT_META: readonly { key: BoardAlertKey; label: string; desc: string }[]
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
+const PHASE_LABELS: Record<BattlePhase, string> = {
+  overworld: 'OVERWORLD · Beat 1',
+  intro: 'INTRO · Beats 1&3',
+  battle: 'BATTLE · 4-on-Floor',
+};
+
+const SIM_PASSIVE_POOL = ['hotStreak', 'overdrive', 'synergy', 'patience', 'grudge'] as const;
+const DEFAULT_SIM_WEAPONS = ['blast-powder', 'prismatic-ray'] as const;
+
 export interface StageTabProps {
   cfg: AudioConfig;
   mood: FightMood;
   running: boolean;
+  liveMix?: Mix;
+  duelStatus?: DuelStatus;
+  spotlight?: readonly string[];
   onPatchMood: (patch: Partial<FightMood>) => void;
   onStartWithMood: (next: FightMood) => void;
   onStop: () => void;
@@ -41,11 +55,54 @@ export interface StageTabProps {
 export const StageTab: React.FC<StageTabProps> = ({
   cfg,
   mood,
+  liveMix,
+  duelStatus: duelStatusProp,
+  spotlight: spotlightProp,
   onPatchMood,
   onStartWithMood,
   onStop,
 }) => {
-  const mix = band.currentMix;
+  const mix = liveMix ?? band.currentMix;
+  const activeSongId = cfg.soundtrack.activeSong;
+  const activeSongMeta = SONG_CATALOG[activeSongId] ?? SONG_CATALOG['cloudline-drift'];
+  const effectivePhase: BattlePhase =
+    mood.battlePhase ??
+    mix.battlePhase ??
+    (['title', 'story', 'camp', 'map'].includes(mood.arrangement)
+      ? 'overworld'
+      : mood.status === 'intermission'
+        ? 'intro'
+        : 'battle');
+  const duelStatus = duelStatusProp ?? band.duelStatus ?? 'none';
+  const activeSpotlight = spotlightProp ?? band.spotlight;
+  const simPassives = mood.passives ?? [];
+  const simBoons = mood.boonCount ?? 0;
+  const currentWeaponLv = (() => {
+    const vals = Object.values(mood.weaponLevels ?? {});
+    if (vals.length === 0) return 1;
+    return Math.max(1, Math.min(4, Math.max(...vals)));
+  })();
+
+  const applyWeaponLevel = (lv: number) => {
+    const weapons = mood.weapons.length > 0 ? mood.weapons : [...DEFAULT_SIM_WEAPONS];
+    const nextLevels: Record<string, number> = {};
+    for (const id of weapons) nextLevels[id] = lv;
+    onPatchMood({ weapons, weaponLevels: nextLevels });
+    if (typeof unlockAudio === 'function') unlockAudio();
+    if (typeof band.fire === 'function') {
+      band.fire(weapons[0], 0, 0, lv);
+    }
+  };
+
+  const bumpPassives = () => {
+    const nextCount = simPassives.length >= SIM_PASSIVE_POOL.length ? 0 : simPassives.length + 1;
+    onPatchMood({ passives: SIM_PASSIVE_POOL.slice(0, nextCount) });
+  };
+
+  const bumpBoons = () => {
+    const nextCount = simBoons >= 5 ? 0 : simBoons + 1;
+    onPatchMood({ boonCount: nextCount });
+  };
 
   const applyScenario = (patch: Partial<FightMood>, autoStart = true) => {
     const next: FightMood = {
@@ -57,6 +114,9 @@ export const StageTab: React.FC<StageTabProps> = ({
       hotStreak: false,
       evolutions: [],
       evolutionEndsMs: Infinity,
+      weaponLevels: {},
+      passives: [],
+      boonCount: 0,
       alerts: NO_ALERTS,
       ...patch,
     };
@@ -73,15 +133,19 @@ export const StageTab: React.FC<StageTabProps> = ({
     });
   };
 
+  const evoDuelA = WEAPON_EVOLUTIONS[0]?.id;
+  const evoDuelB = WEAPON_EVOLUTIONS[3]?.id ?? WEAPON_EVOLUTIONS[1]?.id;
+
   return (
     <View style={st.col}>
       {/* Live Mix Telemetry Readout */}
       <View style={st.readoutBox}>
         <Text testID="studio-mix" style={st.readout}>
+          {`Song: ${activeSongMeta.title} · Phase: ${PHASE_LABELS[effectivePhase]} · Duel: ${duelStatus} · Pitch Shift: ${cfg.soundtrack.dynamicPitchShift ? 'ON' : 'OFF'}\n`}
           {`${mix.mode} (lead: ${mix.leadMode}) · lift +${mix.lift} · tempo ×${mix.tempo.toFixed(2)} · intensity ${mix.intensity.toFixed(2)} · drums ${mix.drums}`}
           {`${mix.lead ? ` · tune (${mix.leadGain.toFixed(2)})` : ''}${mix.arp ? ' · arp' : ''}${mix.pad ? ' · pad' : ''}${mix.counter ? ' · counter' : ''}${mix.heartbeat ? ' · HEARTBEAT' : ''}`}
           {`${mix.clock ? ` · clock ${mix.clock}` : ''}${mix.finisher ? ' · FINISHER ROLL' : ''}${mix.lounge ? ' · lounge' : ''}${mix.frozen ? ' · FROZEN' : ''}`}
-          {`\nFilter: ${mix.filterHz} Hz · Level: ${Math.round(mix.level * 100)}% · Spotlight: ${band.spotlight.join(', ') || 'none'}`}
+          {`\nFilter: ${mix.filterHz} Hz · Level: ${Math.round(mix.level * 100)}% · Spotlight: ${activeSpotlight.join(', ') || 'none'}`}
         </Text>
       </View>
 
@@ -93,9 +157,69 @@ export const StageTab: React.FC<StageTabProps> = ({
       >
         <View style={st.wrap}>
           <StudioChip
+            testID="scenario-overworld-calm"
+            label="Overworld Calm (Beat 1)"
+            accent="teal"
+            onPress={() =>
+              applyScenario({
+                battlePhase: 'overworld',
+                arrangement: 'map',
+                boss: false,
+                hearts: 4,
+                combo: 0,
+                foeHp: 1,
+                weapons: [],
+              })
+            }
+          />
+          <StudioChip
+            testID="scenario-battle-intro"
+            label="Battle Intro (Beats 1 & 3)"
+            accent="teal"
+            onPress={() =>
+              applyScenario({
+                battlePhase: 'intro',
+                arrangement: 'meadow',
+                boss: false,
+                hearts: 4,
+                combo: 0,
+                foeHp: 1,
+                weapons: ['blast-powder', 'prismatic-ray'],
+                weaponLevels: { 'blast-powder': 1, 'prismatic-ray': 1 },
+              })
+            }
+          />
+          <StudioChip
+            testID="scenario-duel-solos"
+            label="2-Evo Dueling Solos!"
+            accent="yellow"
+            onPress={() =>
+              applyScenario({
+                battlePhase: 'battle',
+                arrangement: 'boss',
+                boss: true,
+                hearts: 3,
+                foeHp: 0.3,
+                combo: 8,
+                hotStreak: true,
+                weapons: ['blast-powder', 'prismatic-ray', 'amplifier-coil', 'rainbow-charm'],
+                weaponLevels: {
+                  'blast-powder': 4,
+                  'prismatic-ray': 4,
+                  'amplifier-coil': 3,
+                  'rainbow-charm': 3,
+                },
+                passives: ['hotStreak', 'overdrive', 'synergy'],
+                boonCount: 3,
+                evolutions: [evoDuelA, evoDuelB].filter((id): id is string => Boolean(id)),
+                evolutionEndsMs: 30000,
+              })
+            }
+          />
+          <StudioChip
             label="Calm Map"
             accent="teal"
-            onPress={() => applyScenario({ arrangement: 'map', boss: false, hearts: 4, combo: 0, foeHp: 1, weapons: [] })}
+            onPress={() => applyScenario({ battlePhase: 'overworld', arrangement: 'map', boss: false, hearts: 4, combo: 0, foeHp: 1, weapons: [] })}
           />
           <StudioChip
             label="Mid-Fight 4× Combo"
@@ -174,9 +298,93 @@ export const StageTab: React.FC<StageTabProps> = ({
       {/* Interactive Fight State Toggles */}
       <SectionCard
         title="Live Fight Status Controls (Audition Simulator)"
-        subtitle="Toggle hearts, foe HP, clock, streak, states, board alerts & cut-ins live"
+        subtitle="Toggle groove phase, weapon levels, passives, hearts, foe HP, clock, streak, alerts & cut-ins live"
         icon="lorc/crossed-swords"
       >
+        <Text style={st.groupLbl}>BATTLE GROOVE PHASE</Text>
+        <View style={st.wrap}>
+          <StudioChip
+            testID="stage-phase-overworld"
+            label="Overworld (Beat 1)"
+            small
+            accent="teal"
+            active={effectivePhase === 'overworld'}
+            onPress={() => onPatchMood({ battlePhase: 'overworld' })}
+          />
+          <StudioChip
+            testID="stage-phase-intro"
+            label="Battle Intro (1 & 3)"
+            small
+            accent="teal"
+            active={effectivePhase === 'intro'}
+            onPress={() => onPatchMood({ battlePhase: 'intro' })}
+          />
+          <StudioChip
+            testID="stage-phase-battle"
+            label="Active Battle (4-on-Floor)"
+            small
+            accent="yellow"
+            active={effectivePhase === 'battle'}
+            onPress={() => onPatchMood({ battlePhase: 'battle' })}
+          />
+        </View>
+
+        <Text style={st.groupLbl}>WEAPON PERFORMANCE LEVEL</Text>
+        <View style={st.wrap}>
+          {([
+            [1, 'Lv 1'],
+            [2, 'Lv 2'],
+            [3, 'Lv 3'],
+            [4, 'Lv 4 Overdrive'],
+          ] as const).map(([lv, label]) => (
+            <StudioChip
+              key={lv}
+              testID={`stage-weapon-lv-${lv}`}
+              label={label}
+              small
+              accent={lv === 4 ? 'yellow' : 'ink'}
+              active={currentWeaponLv === lv}
+              onPress={() => applyWeaponLevel(lv)}
+            />
+          ))}
+        </View>
+
+        <Text style={st.groupLbl}>PASSIVES &amp; BOONS SIM</Text>
+        <View style={st.wrap}>
+          <StudioChip
+            testID="stage-sim-hot-streak"
+            label="Hot Streak"
+            small
+            accent="yellow"
+            active={mood.hotStreak}
+            onPress={() => onPatchMood({ hotStreak: !mood.hotStreak })}
+          />
+          <StudioChip
+            testID="stage-sim-passives"
+            label={`Passives +1 (${simPassives.length})`}
+            small
+            accent="teal"
+            active={simPassives.length > 0}
+            onPress={bumpPassives}
+          />
+          <StudioChip
+            testID="stage-sim-boons"
+            label={`Boons +1 (${simBoons})`}
+            small
+            accent="teal"
+            active={simBoons > 0}
+            onPress={bumpBoons}
+          />
+          {simPassives.length > 0 || simBoons > 0 ? (
+            <StudioChip
+              testID="stage-sim-clear-passives"
+              label="Clear"
+              small
+              onPress={() => onPatchMood({ passives: [], boonCount: 0 })}
+            />
+          ) : null}
+        </View>
+
         <Text style={st.groupLbl}>HEARTS</Text>
         <View style={st.wrap}>
           {[4, 3, 2, 1].map((h) => (

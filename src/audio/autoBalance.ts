@@ -17,6 +17,7 @@ import {
   AudioConfigStore,
   deepClone,
   FACTORY_AUDIO_CONFIG,
+  withOfflineAudioConfig,
   type AudioConfig,
   type MusicBalanceConfig,
   type MusicLayerKey,
@@ -487,7 +488,7 @@ const renderProbe = async (
   const OfflineCtor = getOfflineCtor();
   if (!OfflineCtor) return null;
 
-  return AudioConfigStore.withOfflineOverride(probeCfg, async () => {
+  return withOfflineAudioConfig(probeCfg, async () => {
     const ctx = new OfflineCtor(1, Math.max(1024, Math.ceil((seconds + 0.35) * sr)), sr);
     const restore = chip.useContext(ctx);
     const was = { ...audioFlags };
@@ -507,6 +508,8 @@ const renderProbe = async (
 const makeUnityClone = (cfg: AudioConfig): AudioConfig => {
   const copy = deepClone(cfg);
   copy.volumes = { master: 1, music: 1, sfx: 1, ambience: 1 };
+  // Calibrate the 10 classic world arrangements, stems, and weapon stings cleanly against the frozen classic score
+  copy.soundtrack.activeSong = 'classic';
   return copy;
 };
 

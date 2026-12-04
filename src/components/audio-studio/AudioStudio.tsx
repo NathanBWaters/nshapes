@@ -10,12 +10,13 @@ import {
   setMusicEnabled,
   setSfxOverride,
   unlockAudio,
-  useAudioConfig,
   type AmbienceBiome,
+  type DuelStatus,
 } from '@/audio';
 import { chip, type MonitorMode } from '@/audio/chip';
-import { AudioConfigStore } from '@/audio/config';
-import { NO_ALERTS, type FightMood } from '@/audio/director';
+import { AudioConfigStore, useAudioConfig } from '@/audio/config';
+import { NO_ALERTS, type FightMood, type Mix } from '@/audio/director';
+import type { BattlePhase, SongId } from '@/audio/types';
 import { audioFlags } from '@/audio/settings';
 import Icon, { type IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -44,6 +45,9 @@ const TABS: readonly { id: StudioTabId; label: string; icon: IconName }[] = [
   { id: 'json', label: 'JSON / Save', icon: 'lorc/scroll-unfurled' },
 ];
 
+const phaseForArrangement = (arrangement: string): BattlePhase =>
+  ['title', 'story', 'map', 'camp'].includes(arrangement) ? 'overworld' : 'battle';
+
 const baseMood = (arrangement: string): FightMood => ({
   arrangement,
   boss: arrangement === 'boss',
@@ -64,6 +68,22 @@ const baseMood = (arrangement: string): FightMood => ({
   frozen: false,
   weapons: [],
   alerts: NO_ALERTS,
+  battlePhase: phaseForArrangement(arrangement),
+  weaponLevels: {},
+  passives: [],
+  boonCount: 0,
+});
+
+const readLiveTelemetry = (): {
+  diag: ReturnType<typeof chip.getDiagnostics>;
+  mix: Mix;
+  duelStatus: DuelStatus;
+  spotlight: readonly string[];
+} => ({
+  diag: chip.getDiagnostics(),
+  mix: { ...band.currentMix },
+  duelStatus: band.duelStatus ?? 'none',
+  spotlight: [...band.spotlight],
 });
 
 export interface AudioStudioProps {
@@ -85,7 +105,7 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
   const [running, setRunning] = useState(false);
   const [monitorMode, setMonitorModeState] = useState<MonitorMode>('flat');
   const [activeAmbience, setActiveAmbience] = useState<AmbienceBiome | null>(null);
-  const [, setTick] = useState(0);
+  const [telemetry, setTelemetry] = useState(readLiveTelemetry);
 
   const prevAudioRef = useRef<{ music: boolean; arrangement: string | null; auditioned: boolean }>({
     music: audioFlags.music,
@@ -124,14 +144,19 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
     };
   }, [standalone]);
 
+  const activeSong = snap.draft.soundtrack.activeSong;
+
   useEffect(() => {
-    if (running) band.setMood(mood);
-  }, [mood, running]);
+    if (running) {
+      band.setMood(mood);
+      setTelemetry(readLiveTelemetry());
+    }
+  }, [mood, running, activeSong]);
 
   useEffect(() => {
     if (!appActive) return;
     const stopTrack = registerInterval('AudioStudio.poll');
-    const id = setInterval(() => setTick((n) => n + 1), 220);
+    const id = setInterval(() => setTelemetry(readLiveTelemetry()), 220);
     return () => {
       clearInterval(id);
       stopTrack();
@@ -146,19 +171,43 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
     prevAudioRef.current.auditioned = true;
     setMusicEnabled(true);
     setSfxOverride(true);
-    unlockAudio();
+    if (typeof unlockAudio === 'function') unlockAudio();
     setMood(nextMood);
-    const isBattle = !['title', 'story', 'map', 'camp'].includes(nextMood.arrangement);
-    if (isBattle) band.enterFight(nextMood);
-    else band.play(nextMood.arrangement);
+    const isBattle =
+      nextMood.battlePhase !== 'overworld' &&
+      !['title', 'story', 'map', 'camp'].includes(nextMood.arrangement);
+    if (isBattle || nextMood.battlePhase === 'intro' || nextMood.battlePhase === 'battle') {
+      band.enterFight(nextMood);
+    } else {
+      band.play(nextMood.arrangement);
+      band.setMood(nextMood);
+    }
     setRunning(true);
+    setTelemetry(readLiveTelemetry());
   }, []);
+
+  const selectSong = useCallback(
+    (songId: SongId) => {
+      if (typeof unlockAudio === 'function') unlockAudio();
+      if (typeof band.setSong === 'function') {
+        band.setSong(songId);
+      } else {
+        AudioConfigStore.setActiveSong(songId);
+      }
+      if (running) {
+        band.setMood(mood);
+      }
+      setTelemetry(readLiveTelemetry());
+    },
+    [running, mood]
+  );
 
   const toggleRun = useCallback(() => {
     if (running) {
       band.stop();
       setActiveAmbience(null);
       setRunning(false);
+      setTelemetry(readLiveTelemetry());
     } else {
       startWithMood(mood);
     }
@@ -168,13 +217,19 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
     band.stop();
     setActiveAmbience(null);
     setRunning(false);
+    setTelemetry(readLiveTelemetry());
   }, []);
 
   const selectWorld = useCallback(
     (world: string) => {
-      setMood((m) => ({ ...m, arrangement: world, boss: world === 'boss' }));
+      setMood((m) => ({
+        ...m,
+        arrangement: world,
+        boss: world === 'boss',
+        battlePhase: phaseForArrangement(world),
+      }));
       if (running) {
-        unlockAudio();
+        if (typeof unlockAudio === 'function') unlockAudio();
         band.play(world);
       }
     },
@@ -198,17 +253,16 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
     }
   }, [activeAmbience]);
 
-  const diag = chip.getDiagnostics();
-
   return (
     <View style={st.root} testID="audio-studio-root">
       <TransportDock
         running={running}
         arrangement={mood.arrangement}
         monitorMode={monitorMode}
-        diag={diag}
+        diag={telemetry.diag}
         snap={snap}
         onToggleRun={toggleRun}
+        onSelectSong={selectSong}
         onSelectWorld={selectWorld}
         onSelectMonitor={selectMonitor}
         onClose={onClose}
@@ -223,7 +277,7 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
               (t.id === 'json' && snap.isDirty) ||
               (t.id === 'mixer' &&
                 snap.modifiedSections.some((s) =>
-                  ['volumes', 'buses', 'master', 'space', 'ducking', 'musicLayers'].includes(s)
+                  ['soundtrack', 'volumes', 'buses', 'master', 'space', 'ducking', 'musicLayers'].includes(s)
                 )) ||
               (t.id === 'stage' && snap.modifiedSections.some((s) => ['statuses', 'director'].includes(s))) ||
               (t.id === 'worlds' && snap.modifiedSections.some((s) => ['arrangements', 'melodies'].includes(s))) ||
@@ -262,6 +316,9 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
             cfg={snap.draft}
             mood={mood}
             running={running}
+            liveMix={telemetry.mix}
+            duelStatus={telemetry.duelStatus}
+            spotlight={telemetry.spotlight}
             onPatchMood={patchMood}
             onStartWithMood={startWithMood}
             onStop={stopBand}

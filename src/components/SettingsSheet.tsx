@@ -31,12 +31,19 @@ import {
 import type { Card as CardType } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
-import { MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { PRIVACY_POLICY_URL, STORE_VERSION, SUPPORT_URL } from '@/utils/storeUrls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
-import { setMusicEnabled, setSfxOverride } from '@/audio';
-import { AudioConfigStore, FACTORY_AUDIO_CONFIG, useAudioConfig } from '@/audio/config';
+import { setMusicEnabled, setSfxOverride, unlockAudio } from '@/audio';
+import {
+  AudioConfigStore,
+  FACTORY_AUDIO_CONFIG,
+  SONG_CATALOG,
+  SONG_IDS,
+  useAudioConfig,
+} from '@/audio/config';
+import type { SongId } from '@/audio/types';
 import { setAudioEnabled } from '@/utils/sounds';
 import { triggerHaptic } from '@/utils/haptics';
 import { HapticsStorage } from '@/utils/hapticsStorage';
@@ -73,6 +80,7 @@ import Icon from './Icon';
 import KeybindingSheet from './KeybindingSheet';
 import { MotionModal } from './MotionModal';
 import { useModalMotion } from './ScreenTransition';
+import { SongSwitcherPill } from './SongSwitcherPill';
 import { AudioSlider, AudioStudioSheet } from './audio-studio';
 
 /** True whenever `react-native-svg` default export is a valid React element type (always true at runtime; guards legacy Jest mocks). */
@@ -310,6 +318,21 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     if (next) {
       void triggerHaptic('light');
     }
+  };
+
+  const handleSelectSong = (id: SongId) => {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    AudioConfigStore.setActiveSong(id, { persist: true });
+  };
+
+  const handleTogglePitchShift = () => {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    AudioConfigStore.setDynamicPitchShift(!audioSnap.draft.soundtrack.dynamicPitchShift, { persist: true });
+  };
+
+  const handleToggleOverworldSnare = () => {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    AudioConfigStore.setOverworldLightSnare(!audioSnap.draft.soundtrack.overworldLightSnare, { persist: true });
   };
 
   const handleToggleEffects = () => {
@@ -571,6 +594,118 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   format={(v) => `${Math.round(v * 100)}%`}
                   onChange={(v) => AudioConfigStore.setVolume('ambience', v, { persist: true })}
                 />
+              </View>
+
+              {/* Soundtrack Selector & Synthwave Groove Toggles */}
+              <View style={styles.soundtrackBox} testID="settings-soundtrack-section">
+                <View style={styles.soundtrackHeader}>
+                  <Icon name="delapouite/harp" size={16} color={COLORS.slateCharcoal} noShadow />
+                  <Text style={styles.soundtrackHeading} numberOfLines={1}>
+                    SOUNDTRACK
+                  </Text>
+                </View>
+                <View style={styles.soundtrackList}>
+                  {SONG_IDS.map((id) => {
+                    const meta = SONG_CATALOG[id];
+                    const selected = audioSnap.draft.soundtrack.activeSong === id;
+                    return (
+                      <TouchableOpacity
+                        key={id}
+                        testID={`settings-song-${id}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
+                        onPress={() => handleSelectSong(id)}
+                        style={[styles.songRow, selected && styles.songRowSelected]}
+                      >
+                        <View style={[styles.songDot, { backgroundColor: meta.accentHex }]} />
+                        <View style={styles.songInfoCol}>
+                          <Text style={styles.songRowTitle} numberOfLines={1}>
+                            {meta.title}
+                          </Text>
+                          <Text style={styles.songRowMeta} numberOfLines={1}>
+                            {`${meta.bpm} BPM · ${meta.genre}`}
+                          </Text>
+                        </View>
+                        {selected ? (
+                          <View style={styles.songCheckBadge}>
+                            <Icon name="lorc/checked-shield" size={14} color={COLORS.canvasWhite} noShadow />
+                          </View>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="skoll/sound-waves" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Dynamic Pitch Shifts</Text>
+                    <Text style={styles.settingSubtext}>
+                      Lift song key during intense streaks &amp; evolutions
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="settings-toggle-pitch-shift"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: audioSnap.draft.soundtrack.dynamicPitchShift }}
+                  style={[
+                    styles.toggleButton,
+                    audioSnap.draft.soundtrack.dynamicPitchShift
+                      ? styles.toggleButtonOn
+                      : styles.toggleButtonOff,
+                  ]}
+                  onPress={handleTogglePitchShift}
+                >
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      audioSnap.draft.soundtrack.dynamicPitchShift
+                        ? styles.toggleTextOn
+                        : styles.toggleTextOff,
+                    ]}
+                  >
+                    {audioSnap.draft.soundtrack.dynamicPitchShift ? 'ON' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="delapouite/drum" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Overworld Light Snare</Text>
+                    <Text style={styles.settingSubtext}>
+                      Soft brush snare on beats 2 &amp; 4 in calm screens
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="settings-toggle-overworld-snare"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: audioSnap.draft.soundtrack.overworldLightSnare }}
+                  style={[
+                    styles.toggleButton,
+                    audioSnap.draft.soundtrack.overworldLightSnare
+                      ? styles.toggleButtonOn
+                      : styles.toggleButtonOff,
+                  ]}
+                  onPress={handleToggleOverworldSnare}
+                >
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      audioSnap.draft.soundtrack.overworldLightSnare
+                        ? styles.toggleTextOn
+                        : styles.toggleTextOff,
+                    ]}
+                  >
+                    {audioSnap.draft.soundtrack.overworldLightSnare ? 'ON' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               <View style={styles.settingRow}>
@@ -1337,6 +1472,8 @@ export const PauseAudioPills: React.FC<PauseAudioPillsProps> = ({
         </TouchableOpacity>
       </View>
 
+      <SongSwitcherPill compact testID="pause-song-switcher" style={pillStyles.songSwitcher} />
+
       <TouchableOpacity
         testID="pause-all-settings"
         accessibilityRole="button"
@@ -1405,6 +1542,12 @@ const pillStyles = StyleSheet.create({
   },
   textOff: {
     color: COLORS.slateCharcoal,
+  },
+  songSwitcher: {
+    width: '100%',
+    minHeight: 42,
+    borderRadius: 8,
+    justifyContent: 'center',
   },
   allSettingsBtn: {
     minHeight: 44,
@@ -1520,6 +1663,86 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginVertical: 4,
     gap: 2,
+  },
+  soundtrackBox: {
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D4CCC0',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginVertical: 4,
+    gap: 6,
+  },
+  soundtrackHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  soundtrackHeading: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: COLORS.slateCharcoal,
+  },
+  soundtrackList: {
+    gap: 5,
+  },
+  songRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1.5,
+    borderColor: '#D4CCC0',
+  },
+  songRowSelected: {
+    backgroundColor: '#F0FDFA',
+    borderColor: COLORS.tealSurface,
+    borderWidth: 2,
+  },
+  songDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: COLORS.slateCharcoal,
+    flexShrink: 0,
+  },
+  songInfoCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  songRowTitle: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: COLORS.deepOnyx,
+  },
+  songRowMeta: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#6B655D',
+    marginTop: 1,
+  },
+  songCheckBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.tealSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   studioLaunchButton: {
     backgroundColor: COLORS.actionYellow,

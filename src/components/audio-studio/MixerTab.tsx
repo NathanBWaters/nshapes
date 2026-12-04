@@ -16,6 +16,7 @@ import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import {
   AudioConfigStore,
   FACTORY_AUDIO_CONFIG,
+  SONG_CATALOG,
   deepEqual,
   type AudioConfig,
   type MusicLayerKey,
@@ -224,6 +225,11 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
     }
   };
 
+  const activeSong = cfg.soundtrack.activeSong;
+  const activeSongMeta = SONG_CATALOG[activeSong] ?? SONG_CATALOG['cloudline-drift'];
+  const activeSongOverride = cfg.soundtrack.songOverrides[activeSong] ?? { gain: 1, bpmScale: 1 };
+  const factorySongOverride = FACTORY_AUDIO_CONFIG.soundtrack.songOverrides[activeSong] ?? { gain: 1, bpmScale: 1 };
+
   return (
     <View style={st.col}>
       {/* Player Volumes */}
@@ -277,6 +283,74 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
           defaultValue={FACTORY_AUDIO_CONFIG.volumes.ambience}
           format={pct}
           onChange={(v) => AudioConfigStore.update((d) => { d.volumes.ambience = v; })}
+        />
+      </SectionCard>
+
+      {/* Synthwave Soundtrack Engine */}
+      <SectionCard
+        testID="mixer-synthwave-section"
+        title="Synthwave Soundtrack Engine"
+        subtitle={`Active: ${activeSongMeta.title} (${activeSongMeta.bpm} BPM · ${activeSongMeta.keyLabel}) — pitch shifts, snare & per-song trims`}
+        icon="lorc/resonance"
+        modified={!deepEqual(cfg.soundtrack, FACTORY_AUDIO_CONFIG.soundtrack)}
+        onReset={() => AudioConfigStore.resetSection('soundtrack')}
+      >
+        <ToggleRow
+          testID="mixer-toggle-pitch-shift"
+          label="Dynamic Pitch Shifts"
+          subtitle="Lift song key during intense streaks & evolutions"
+          value={cfg.soundtrack.dynamicPitchShift}
+          modified={cfg.soundtrack.dynamicPitchShift !== FACTORY_AUDIO_CONFIG.soundtrack.dynamicPitchShift}
+          onChange={(on) => AudioConfigStore.setDynamicPitchShift(on)}
+        />
+        <ToggleRow
+          testID="mixer-toggle-overworld-snare"
+          label="Overworld Light Snare (Beats 2 & 4)"
+          subtitle="Soft brush snare on beats 2 & 4 in calm overworld screens"
+          value={cfg.soundtrack.overworldLightSnare}
+          modified={cfg.soundtrack.overworldLightSnare !== FACTORY_AUDIO_CONFIG.soundtrack.overworldLightSnare}
+          onChange={(on) => AudioConfigStore.setOverworldLightSnare(on)}
+        />
+        <AudioSlider
+          testID="mixer-sidechain-depth"
+          label="Sidechain Pump Depth"
+          value={cfg.soundtrack.sidechainDepth}
+          min={0}
+          max={1.5}
+          step={0.05}
+          defaultValue={FACTORY_AUDIO_CONFIG.soundtrack.sidechainDepth}
+          format={pct}
+          onChange={(v) => AudioConfigStore.update((d) => { d.soundtrack.sidechainDepth = v; })}
+        />
+        <AudioSlider
+          testID="mixer-song-gain"
+          label={`${activeSongMeta.title} Master Trim`}
+          value={activeSongOverride.gain}
+          min={0.4}
+          max={1.5}
+          step={0.05}
+          defaultValue={factorySongOverride.gain}
+          format={pct}
+          onChange={(v) =>
+            AudioConfigStore.update((d) => {
+              d.soundtrack.songOverrides[activeSong].gain = v;
+            })
+          }
+        />
+        <AudioSlider
+          testID="mixer-song-tempo"
+          label={`${activeSongMeta.title} Tempo Trim`}
+          value={activeSongOverride.bpmScale}
+          min={0.8}
+          max={1.2}
+          step={0.02}
+          defaultValue={factorySongOverride.bpmScale}
+          format={(v) => `${v.toFixed(2)}× (${Math.round(activeSongMeta.bpm * v)} BPM)`}
+          onChange={(v) =>
+            AudioConfigStore.update((d) => {
+              d.soundtrack.songOverrides[activeSong].bpmScale = v;
+            })
+          }
         />
       </SectionCard>
 

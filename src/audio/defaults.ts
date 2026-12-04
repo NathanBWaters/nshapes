@@ -19,8 +19,107 @@ import type {
   ModeName,
   Patch,
   SfxTier,
+  SongId,
+  SongMetadata,
   Space,
 } from './types';
+
+export const SONG_IDS: readonly SongId[] = [
+  'cloudline-drift',
+  'velvet-guillotine',
+  'redline-interceptor',
+  'sunset-boulevard',
+  'orbital-drift',
+  'classic',
+];
+
+export const SONG_CATALOG: Record<SongId, SongMetadata> = {
+  'velvet-guillotine': {
+    id: 'velvet-guillotine',
+    title: 'Velvet Guillotine',
+    tagline: 'French-electro funk stomp, slap/fuzz bass & slasher-disco drops',
+    inspiredBy: '70% Looking For Tracy Tzu (Carpenter Brut) + 30% Playlist',
+    genre: 'Darksynth · French Electro',
+    bpm: 108,
+    keyLabel: 'G Minor',
+    mode: 'aeolian',
+    accentHex: '#D93B58',
+  },
+  'cloudline-drift': {
+    id: 'cloudline-drift',
+    title: 'Cloudline Drift',
+    tagline: 'Warm cassette chillsynth, Bar-6 sunset lift & velvety Juno pads',
+    inspiredBy: '70% Descend (Emil Rottmayer) + 30% Playlist',
+    genre: 'Chillsynth · Dreamwave',
+    bpm: 110,
+    keyLabel: 'E Minor Hex',
+    mode: 'dorian',
+    accentHex: '#3B9BD9',
+  },
+  'redline-interceptor': {
+    id: 'redline-interceptor',
+    title: 'Redline Interceptor',
+    tagline: '126 BPM midnight turbo outrun, 16th saw bass & twin-lead shred',
+    inspiredBy: '70% Highway Violence (Quixotic) + 30% Playlist',
+    genre: 'Turbo Outrun · Action',
+    bpm: 126,
+    keyLabel: 'D Minor',
+    mode: 'aeolian',
+    accentHex: '#F26419',
+  },
+  'sunset-boulevard': {
+    id: 'sunset-boulevard',
+    title: 'Sunset Boulevard',
+    tagline: 'Miami synth-funk boogie, 9 dB sidechain bounce & formant chops',
+    inspiredBy: '70% Palms (Quixotic) + 30% Playlist',
+    genre: 'Synth-Funk · Miami Boogie',
+    bpm: 106,
+    keyLabel: 'A Minor',
+    mode: 'aeolian',
+    accentHex: '#E85DA8',
+  },
+  'orbital-drift': {
+    id: 'orbital-drift',
+    title: 'Orbital Drift',
+    tagline: 'Zero-G spacewave, plush sub cushion & sparkling starlight arps',
+    inspiredBy: '70% Intelestellar (Voyager) + 30% Playlist',
+    genre: 'Spacewave · Cosmic Chill',
+    bpm: 102,
+    keyLabel: 'C Dorian (-8c)',
+    mode: 'dorian',
+    accentHex: '#6C63FF',
+  },
+  classic: {
+    id: 'classic',
+    title: 'Classic NShapes',
+    tagline: 'Original frozen chiptune adventure score & signature motif',
+    inspiredBy: 'Original NShapes Chiptune Score (Frozen)',
+    genre: 'Classic Chiptune',
+    bpm: 118,
+    keyLabel: 'C Modal',
+    mode: 'ionian',
+    accentHex: '#E0A82E',
+    isClassic: true,
+  },
+};
+
+export interface SongOverrideConfig {
+  gain: number;
+  bpmScale: number;
+}
+
+export interface SoundtrackConfig {
+  /** Active soundtrack ('classic' = frozen original score, or one of the 5 synthwave systems). */
+  activeSong: SongId;
+  /** Allow dynamic key/pitch shifts on intense combos & evolutions (default false on new songs). */
+  dynamicPitchShift: boolean;
+  /** Master scale for kick-triggered sidechain pumping on synthwave pads & bass (0..1.5). */
+  sidechainDepth: number;
+  /** Light beat-2 & beat-4 brush snare on calm overworld screens alongside beat-1 deep kick. */
+  overworldLightSnare: boolean;
+  /** Per-song master gain & tempo overrides. */
+  songOverrides: Record<SongId, SongOverrideConfig>;
+}
 
 export const AUDIO_CONFIG_SCHEMA_VERSION = 1 as const;
 
@@ -317,6 +416,7 @@ export interface AmbienceConfig {
 
 export interface AudioConfig {
   schemaVersion: typeof AUDIO_CONFIG_SCHEMA_VERSION;
+  soundtrack: SoundtrackConfig;
   volumes: VolumesConfig;
   buses: BusesConfig;
   master: MasterBusConfig;
@@ -563,6 +663,11 @@ export const DEFAULT_DRUM_VOICES: Record<DrumId, DrumConfig> = {
   thud: makeDrum({ pitchStart: 90, pitchEnd: 38, toneDecay: 0.24, toneVol: 0.9, noiseVol: 0.4, noiseDur: 0.1, noiseFilter: 420, noiseType: 'lowpass', space: 'dry' }),
   chain: makeDrum({ pitchStart: 2300, toneDecay: 0.05, toneVol: 0.2, fmRatio: 3.3, fmIndex: 2, fmDecay: 0.03 }),
   anvil: makeDrum({ pitchStart: 980, toneDecay: 0.4, toneVol: 0.3, fmRatio: 5.1, fmIndex: 3, fmDecay: 0.2 }),
+  // Synthwave 80s LinnDrum / DMX / Simmons drum kit
+  synthKick: makeDrum({ pitchStart: 165, pitchEnd: 48, toneDecay: 0.21, toneVol: 0.96, noiseVol: 0.26, noiseDur: 0.018, noiseFilter: 3200, space: 'dry' }),
+  gatedSnare: makeDrum({ pitchStart: 205, pitchEnd: 132, toneDecay: 0.09, toneVol: 0.46, noiseVol: 0.72, noiseDur: 0.22, noiseFilter: 2200, noiseSweepTo: 1600, space: 'hall' }),
+  synthTom: makeDrum({ pitchStart: 240, pitchEnd: 92, toneDecay: 0.26, toneVol: 0.74, noiseVol: 0.16, noiseDur: 0.04, noiseFilter: 2600, space: 'hall' }),
+  brushSnare: makeDrum({ pitchStart: 260, pitchEnd: 190, toneDecay: 0.045, toneVol: 0.14, noiseVol: 0.24, noiseDur: 0.095, noiseFilter: 4600, noiseType: 'bandpass', space: 'room' }),
 };
 
 export const DEFAULT_INSTRUMENT_PATCHES: Record<InstrumentId, Patch> = {
@@ -595,10 +700,35 @@ export const DEFAULT_INSTRUMENT_PATCHES: Record<InstrumentId, Patch> = {
   theremin: { osc: 'sine', vibrato: 0.012, a: 0.06, d: 0.2, s: 0.9, r: 0.2, vol: 0.2, space: 'hall' },
   sub: { osc: 'sine', partials: [[2, 0.32], [3, 0.14]], lp: { hz: 480 }, a: 0.004, d: 0.3, s: 0.6, r: 0.08, vol: 0.24 },
   toy: { osc: 'triangle', fm: { ratio: 6, index: 0.5, decay: 0.04 }, a: 0.001, d: 0.22, s: 0, r: 0.04, vol: 0.22 },
+  // Synthwave / Outrun / Chillsynth / Darksynth patches
+  junoPad: { osc: 'sawtooth', detune: 16, partials: [[0.5, 0.32], [2, 0.12]], lp: { hz: 2200, q: 0.9 }, vibrato: 0.003, a: 0.06, d: 0.4, s: 0.82, r: 0.35, vol: 0.12, space: 'hall' },
+  synthBass: { osc: 'sawtooth', detune: 6, partials: [[0.5, 0.45]], lp: { hz: 3.4, track: true, env: 2.6, decay: 0.09, q: 1.5 }, a: 0.003, d: 0.16, s: 0.42, r: 0.04, vol: 0.23, space: 'dry' },
+  fmBass: { osc: 'sawtooth', partials: [[0.5, 0.5]], fm: { ratio: 2, index: 2.6, decay: 0.07 }, lp: { hz: 4.2, track: true, env: 3.2, decay: 0.08, q: 2.1 }, a: 0.002, d: 0.18, s: 0.32, r: 0.035, vol: 0.22, space: 'dry' },
+  fuzzBass: { osc: 'square', detune: 11, partials: [[0.5, 0.55], [3, 0.22]], fm: { ratio: 1.5, index: 1.4, decay: 0.12 }, lp: { hz: 1900, env: 1.6, decay: 0.08, q: 1.8 }, a: 0.002, d: 0.18, s: 0.68, r: 0.04, vol: 0.19, space: 'dry' },
+  retroBrass: { osc: 'sawtooth', detune: 14, partials: [[0.5, 0.25]], lp: { hz: 3.0, track: true, env: 2.6, decay: 0.22, q: 1.1 }, vibrato: 0.004, a: 0.025, d: 0.25, s: 0.72, r: 0.16, vol: 0.14, space: 'hall' },
+  funkGuitar: { osc: 'pulse', duty: 0.25, detune: 5, lp: { hz: 3400, env: 1.8, decay: 0.045, q: 1.6 }, a: 0.001, d: 0.11, s: 0, r: 0.025, vol: 0.17, space: 'room' },
+  vocalChop: { osc: 'sawtooth', detune: 9, fm: { ratio: 3.0, index: 1.1, decay: 0.09 }, lp: { hz: 2400, env: 1.2, decay: 0.08, q: 3.2 }, a: 0.006, d: 0.18, s: 0.2, r: 0.06, vol: 0.16, space: 'hall' },
+  cosmicLead: { osc: 'sawtooth', detune: 12, partials: [[2, 0.14]], lp: { hz: 3200, env: 1.2, decay: 0.18, q: 1.1 }, vibrato: 0.006, a: 0.018, d: 0.28, s: 0.78, r: 0.22, vol: 0.17, space: 'echo' },
+  shredLead: { osc: 'pulse', duty: 0.125, detune: 15, fm: { ratio: 2.0, index: 1.8, decay: 0.08 }, lp: { hz: 4600, env: 2.4, decay: 0.11, q: 2.2 }, vibrato: 0.008, a: 0.004, d: 0.22, s: 0.74, r: 0.14, vol: 0.16, space: 'echo' },
+  arpPluck: { osc: 'sawtooth', detune: 7, lp: { hz: 2.6, track: true, env: 4.2, decay: 0.09, q: 1.5 }, a: 0.002, d: 0.19, s: 0, r: 0.04, vol: 0.18, space: 'echo' },
 };
 
 export const FACTORY_AUDIO_CONFIG: AudioConfig = {
   schemaVersion: AUDIO_CONFIG_SCHEMA_VERSION,
+  soundtrack: {
+    activeSong: 'cloudline-drift',
+    dynamicPitchShift: false,
+    sidechainDepth: 1.0,
+    overworldLightSnare: true,
+    songOverrides: {
+      'velvet-guillotine': { gain: 1.05, bpmScale: 1 },
+      'cloudline-drift': { gain: 1.06, bpmScale: 1 },
+      'redline-interceptor': { gain: 0.9, bpmScale: 1 },
+      'sunset-boulevard': { gain: 1.18, bpmScale: 1 },
+      'orbital-drift': { gain: 1.1, bpmScale: 1 },
+      classic: { gain: 1, bpmScale: 1 },
+    },
+  },
   volumes: {
     master: 1,
     music: 1,
@@ -904,6 +1034,7 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
 };
 
 export const AUDIO_CONFIG_SECTIONS: readonly AudioConfigSection[] = [
+  'soundtrack',
   'volumes',
   'buses',
   'master',

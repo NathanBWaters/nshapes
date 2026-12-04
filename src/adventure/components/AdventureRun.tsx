@@ -18,6 +18,7 @@ import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { RollingNumber } from '@/components/RollingNumber';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
+import { SongSwitcherPill } from '@/components/SongSwitcherPill';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
@@ -2671,6 +2672,12 @@ const AdventureRun: React.FC<Props> = ({
             )}
           </View>
         )}
+        {/* Spacious desktop sidebar: unobtrusive 1-tap Soundtrack switcher (mobile portrait uses Pause → PauseAudioPills) */}
+        {isWide && !isShortLandscape && stage.w >= 900 && (
+          <View style={st.wideSongRow}>
+            <SongSwitcherPill compact testID="hud-song-switcher" />
+          </View>
+        )}
         </ScrollView>
       </View>
 
@@ -3466,6 +3473,7 @@ const st = StyleSheet.create({
   threatRailStacked: { flexDirection: 'column', gap: 5 },
   threatRowSlot: { flexDirection: 'row', width: '100%' },
   wideConsole: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, gap: 10 },
+  wideSongRow: { marginTop: 'auto', alignItems: 'flex-start', paddingTop: 4 },
   wideConsoleGrow: { flex: 1 },
   wideConsoleCompact: { flexShrink: 0, padding: 6, gap: 6 },
   wideConsoleBlock: { gap: 5 },

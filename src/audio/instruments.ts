@@ -53,6 +53,18 @@ export const INSTRUMENTS: Record<InstrumentId, Patch> = {
   theremin: { osc: 'sine', vibrato: 0.012, a: 0.06, d: 0.2, s: 0.9, r: 0.2, vol: 0.2, space: 'hall' },
   sub: { osc: 'sine', partials: [[2, 0.32], [3, 0.14]], lp: { hz: 480 }, a: 0.004, d: 0.3, s: 0.6, r: 0.08, vol: 0.24 },
   toy: { osc: 'triangle', fm: { ratio: 6, index: 0.5, decay: 0.04 }, a: 0.001, d: 0.22, s: 0, r: 0.04, vol: 0.22 },
+
+  // Synthwave / Outrun / Chillsynth / Darksynth palette (playlist-inspired new song engines)
+  junoPad: { osc: 'sawtooth', detune: 16, partials: [[0.5, 0.32], [2, 0.12]], lp: { hz: 2200, q: 0.9 }, vibrato: 0.003, a: 0.06, d: 0.4, s: 0.82, r: 0.35, vol: 0.12, space: 'hall' },
+  synthBass: { osc: 'sawtooth', detune: 6, partials: [[0.5, 0.45]], lp: { hz: 3.4, track: true, env: 2.6, decay: 0.09, q: 1.5 }, a: 0.003, d: 0.16, s: 0.42, r: 0.04, vol: 0.23, space: 'dry' },
+  fmBass: { osc: 'sawtooth', partials: [[0.5, 0.5]], fm: { ratio: 2, index: 2.6, decay: 0.07 }, lp: { hz: 4.2, track: true, env: 3.2, decay: 0.08, q: 2.1 }, a: 0.002, d: 0.18, s: 0.32, r: 0.035, vol: 0.22, space: 'dry' },
+  fuzzBass: { osc: 'square', detune: 11, partials: [[0.5, 0.55], [3, 0.22]], fm: { ratio: 1.5, index: 1.4, decay: 0.12 }, lp: { hz: 1900, env: 1.6, decay: 0.08, q: 1.8 }, a: 0.002, d: 0.18, s: 0.68, r: 0.04, vol: 0.19, space: 'dry' },
+  retroBrass: { osc: 'sawtooth', detune: 14, partials: [[0.5, 0.25]], lp: { hz: 3.0, track: true, env: 2.6, decay: 0.22, q: 1.1 }, vibrato: 0.004, a: 0.025, d: 0.25, s: 0.72, r: 0.16, vol: 0.14, space: 'hall' },
+  funkGuitar: { osc: 'pulse', duty: 0.25, detune: 5, lp: { hz: 3400, env: 1.8, decay: 0.045, q: 1.6 }, a: 0.001, d: 0.11, s: 0, r: 0.025, vol: 0.17, space: 'room' },
+  vocalChop: { osc: 'sawtooth', detune: 9, fm: { ratio: 3.0, index: 1.1, decay: 0.09 }, lp: { hz: 2400, env: 1.2, decay: 0.08, q: 3.2 }, a: 0.006, d: 0.18, s: 0.2, r: 0.06, vol: 0.16, space: 'hall' },
+  cosmicLead: { osc: 'sawtooth', detune: 12, partials: [[2, 0.14]], lp: { hz: 3200, env: 1.2, decay: 0.18, q: 1.1 }, vibrato: 0.006, a: 0.018, d: 0.28, s: 0.78, r: 0.22, vol: 0.17, space: 'echo' },
+  shredLead: { osc: 'pulse', duty: 0.125, detune: 15, fm: { ratio: 2.0, index: 1.8, decay: 0.08 }, lp: { hz: 4600, env: 2.4, decay: 0.11, q: 2.2 }, vibrato: 0.008, a: 0.004, d: 0.22, s: 0.74, r: 0.14, vol: 0.16, space: 'echo' },
+  arpPluck: { osc: 'sawtooth', detune: 7, lp: { hz: 2.6, track: true, env: 4.2, decay: 0.09, q: 1.5 }, a: 0.002, d: 0.19, s: 0, r: 0.04, vol: 0.18, space: 'echo' },
 };
 
 export const INSTRUMENT_IDS = Object.keys(INSTRUMENTS) as InstrumentId[];
@@ -63,6 +75,9 @@ export const INSTRUMENT_NAMES: Record<InstrumentId, string> = {
   pizz: 'Pizzicato strings', banjo: 'Banjo', clav: 'Clavinet', brass: 'Brass', brassStab: 'Brass stab', horn: 'French horn',
   strings: 'Strings', choir: 'Choir', organ: 'Organ', glass: 'Glass harmonica', flute: 'Flute', whistle: 'Whistle',
   accordion: 'Accordion', saw: 'Supersaw', theremin: 'Theremin', sub: 'Sub bass', toy: 'Toy piano',
+  junoPad: 'Juno chorus pad', synthBass: 'Outrun synth bass', fmBass: 'FM slap bass', fuzzBass: 'Chainsaw fuzz bass',
+  retroBrass: 'Retro OB-Xa brass', funkGuitar: 'Muted funk guitar', vocalChop: 'Formant vocal chop',
+  cosmicLead: 'Cosmic glide lead', shredLead: '80s shred synth', arpPluck: 'Starlight arp pluck',
 };
 
 export interface NoteOpts {
@@ -73,6 +88,11 @@ export interface NoteOpts {
   tier?: SfxTier;
   soft?: boolean;
   slideTo?: number;
+  slideFrom?: number;
+  slideDur?: number;
+  lpHz?: number;
+  detuneCents?: number;
+  sidechain?: boolean;
 }
 
 /** Resolve the live active patch for an instrument from AudioConfig. */
@@ -89,6 +109,7 @@ export const DRUM_IDS: readonly DrumId[] = [
   'kick', 'snare', 'hat', 'openHat', 'clap', 'shaker', 'tamb', 'cowbell', 'woodblock', 'woodblockLo',
   'rim', 'sleigh', 'tick', 'crash', 'ride', 'timpani', 'taiko', 'tom', 'crackle', 'thud', 'chain', 'anvil',
   'impactCrack', 'impactPunch',
+  'synthKick', 'gatedSnare', 'synthTom', 'brushSnare',
 ];
 
 type Hit = (at: number, vol: number, bus: Bus, pan?: number, soft?: boolean, tier?: SfxTier, space?: Space) => void;
@@ -204,6 +225,7 @@ const hitWithConfig = (id: DrumId): Hit => (at, v, bus, pan, soft, tier, space) 
       return;
     }
     case 'kick':
+    case 'synthKick':
     case 'thud': {
       const effSpace = sp ?? 'dry';
       playToneDrop(WARM_BASS, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
@@ -251,8 +273,49 @@ const hitWithConfig = (id: DrumId): Hit => (at, v, bus, pan, soft, tier, space) 
       playToneDrop(SINE, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, sp);
       return;
     }
-    case 'tom': {
-      playToneDrop(SINE, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, sp);
+    case 'gatedSnare': {
+      // Classic 80s LinnDrum / DMX snare crack + dense gated hall burst cutting cleanly before next beat
+      const effSpace = sp ?? (bus === 'sfx' ? 'sfxRoom' : 'hall');
+      playToneDrop(WARM_BASS, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, 'room');
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: dc.noiseShort,
+          filter: dc.noiseFilter, sweepTo: dc.noiseSweepTo > 0 ? dc.noiseSweepTo : undefined,
+          type: dc.noiseType, bus, pan, space: effSpace, soft, tier,
+        });
+        // Stereo clap sheen layered 10ms behind for authentic 80s width
+        chip.noise({
+          at: at + 0.01, dur: Math.max(0.08, dc.noiseDur * 0.78), vol: dc.noiseVol * 0.55 * g, short: false,
+          filter: Math.min(8000, dc.noiseFilter * 1.15), type: 'bandpass', bus, pan: pan ? -pan : 0.25, space: effSpace, soft, tier,
+        });
+      }
+      return;
+    }
+    case 'brushSnare': {
+      // Very light airy beat 2 & 4 brush/rim whisper for calm overworld grooves
+      const effSpace = sp ?? 'room';
+      if (dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: false,
+          filter: dc.noiseFilter, type: dc.noiseType, attack: 0.008,
+          bus, pan, space: effSpace, soft: true, tier,
+        });
+      }
+      if (dc.toneVol > 0 && dc.pitchStart > 0) {
+        playToneDrop(SINE, dc.pitchStart, dc.pitchEnd || dc.pitchStart * 0.7, dc.toneDecay, dc.toneVol * g, at, bus, pan, true, tier, effSpace);
+      }
+      return;
+    }
+    case 'tom':
+    case 'synthTom': {
+      const effSpace = id === 'synthTom' ? (sp ?? 'hall') : sp;
+      playToneDrop(id === 'synthTom' ? WARM_BASS : SINE, dc.pitchStart, dc.pitchEnd, dc.toneDecay, dc.toneVol * g, at, bus, pan, soft, tier, effSpace);
+      if (id === 'synthTom' && dc.noiseVol > 0) {
+        chip.noise({
+          at, dur: dc.noiseDur, vol: dc.noiseVol * g, short: true,
+          filter: dc.noiseFilter, type: 'bandpass', bus, pan, space: effSpace, soft, tier,
+        });
+      }
       return;
     }
     case 'hat':

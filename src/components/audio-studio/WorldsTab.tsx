@@ -3,14 +3,18 @@
  * Evolution Grooves & Lounge Drums, and the 4 Core Theme Melodies.
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { unlockAudio } from '@/audio';
 import {
   AudioConfigStore,
   FACTORY_AUDIO_CONFIG,
+  SONG_CATALOG,
   deepEqual,
   type AudioConfig,
   type MelodiesConfig,
 } from '@/audio/config';
+import Icon from '@/components/Icon';
+import { RADIUS } from '@/utils/colors';
 import type { Duty } from '@/audio/chip';
 import { INSTRUMENT_IDS, INSTRUMENT_NAMES, type InstrumentId } from '@/audio/instruments';
 import { BRIGHTNESS, type ModeName } from '@/audio/theory';
@@ -62,8 +66,39 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({ cfg, selectedWorld, onSele
       fn(d.arrangements[worldKey]);
     });
 
+  const activeSongId = cfg.soundtrack.activeSong;
+  const activeSongMeta = SONG_CATALOG[activeSongId] ?? SONG_CATALOG['cloudline-drift'];
+  const isClassic = activeSongId === 'classic';
+
   return (
     <View style={st.col}>
+      {!isClassic ? (
+        <View style={st.classicBanner} testID="worlds-classic-banner">
+          <View style={st.classicBannerLeft}>
+            <Icon name="lorc/light-bulb" size={18} color={STUDIO_COLORS.ink} noShadow />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={st.classicBannerTitle}>
+                {`Playing "${activeSongMeta.title}" (Synthwave Engine)`}
+              </Text>
+              <Text style={st.classicBannerSub}>
+                These 10 chiptune World Arrangements belong to the frozen Classic NShapes soundtrack.
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            testID="worlds-switch-classic"
+            accessibilityRole="button"
+            onPress={() => {
+              if (typeof unlockAudio === 'function') unlockAudio();
+              AudioConfigStore.setActiveSong('classic');
+            }}
+            style={st.classicSwitchBtn}
+          >
+            <Text style={st.classicSwitchBtnText}>SWITCH TO CLASSIC</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       {/* World Selector */}
       <SectionCard
         title="World Arrangements (10 Biomes & Screens)"
@@ -293,6 +328,51 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({ cfg, selectedWorld, onSele
 
 const st = StyleSheet.create({
   col: { gap: 12 },
+  classicBanner: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: RADIUS.module,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: STUDIO_COLORS.ink,
+    padding: 12,
+    gap: 10,
+  },
+  classicBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  classicBannerTitle: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: STUDIO_COLORS.ink,
+  },
+  classicBannerSub: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: STUDIO_COLORS.ink,
+    marginTop: 2,
+  },
+  classicSwitchBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: STUDIO_COLORS.yellow,
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: STUDIO_COLORS.ink,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  classicSwitchBtnText: {
+    fontFamily: MONO_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: STUDIO_COLORS.ink,
+  },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   subPanel: {
     backgroundColor: STUDIO_COLORS.white,

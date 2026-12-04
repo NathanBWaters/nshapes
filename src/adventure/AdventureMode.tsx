@@ -16,6 +16,7 @@ import { useScreenTransition, type ScreenDirection } from '@/components/ScreenTr
 import Icon from '@/components/Icon';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { SettingsSheet } from '@/components/SettingsSheet';
+import { SongSwitcherPill } from '@/components/SongSwitcherPill';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
@@ -1106,9 +1107,28 @@ const AdventureMode: React.FC<Props> = ({
           onOpenSummit();
         } : undefined}
       />
-      {/* Non-overlapping Leaderboard & Settings triggers on Adventure Map (compact horizontal row in short landscape) */}
+      {/* Non-overlapping Soundtrack, Leaderboard & Settings triggers on Adventure Map (compact horizontal row in short landscape) */}
       {screen.kind === 'map' && overlay.kind === 'none' && (
         <>
+          <View
+            pointerEvents="box-none"
+            style={[
+              st.songSwitcherFabWrap,
+              isShortLandscape
+                ? {
+                    left: Math.max(10, insets.left + 8),
+                    bottom: Math.max(insets.bottom, 6) + 64,
+                    maxWidth: 168,
+                  }
+                : {
+                    left: Math.max(12, insets.left + 8),
+                    bottom: 92 + insets.bottom,
+                    maxWidth: 196,
+                  },
+            ]}
+          >
+            <SongSwitcherPill compact testID="map-song-switcher" />
+          </View>
           <TouchableOpacity
             testID="adventure-leaderboard-trigger"
             accessibilityRole="button"
@@ -1220,6 +1240,13 @@ const st = StyleSheet.create({
   // Paper shows for the frame or two between one screen leaving and the next arriving
   root: { flex: 1, backgroundColor: COLORS.paperBeige, overflow: 'hidden' },
   screen: { flex: 1 },
+  songSwitcherFabWrap: {
+    position: 'absolute',
+    left: 12,
+    bottom: 92,
+    maxWidth: 196,
+    zIndex: 40,
+  },
   leaderboardFab: {
     position: 'absolute',
     right: 12,
