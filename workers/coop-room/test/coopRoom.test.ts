@@ -352,7 +352,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     }
 
     // Bogus huge damage packet is clamped to COOP_MAX_SINGLE_HIT_DAMAGE
-    guest.send({ type: 'DEAL_DAMAGE', amount: 999999 });
+    guest.send({ type: 'DEAL_DAMAGE', amount: COOP_MAX_SINGLE_HIT_DAMAGE * 10 });
     const clamped = await host.waitFor(
       m => m.type === 'BOSS_DAMAGED' && m.amount === COOP_MAX_SINGLE_HIT_DAMAGE,
     );

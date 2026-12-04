@@ -9,6 +9,7 @@ import {
 import { buildCoopWsUrl, resolveCoopServerConfig } from '@/coop/config';
 import {
   COOP_CODE_ALPHABET,
+  COOP_MAX_BOSS_HP,
   COOP_MAX_SINGLE_HIT_DAMAGE,
   createEmptySynergyCounters,
   generateRoomCode,
@@ -124,12 +125,45 @@ describe('Co-Op protocol validators & room codes', () => {
   });
 
   it('validates and clamps client messages safely', () => {
-    const dmg = parseClientMessage({ type: 'DEAL_DAMAGE', amount: 999999, combo: 4, isRainbow: true });
+    const dmg = parseClientMessage({
+      type: 'DEAL_DAMAGE',
+      amount: COOP_MAX_SINGLE_HIT_DAMAGE + 123_456,
+      combo: 4,
+      isRainbow: true,
+    });
     expect(dmg).toEqual({
       type: 'DEAL_DAMAGE',
       amount: COOP_MAX_SINGLE_HIT_DAMAGE,
       combo: 4,
       isRainbow: true,
+    });
+
+    // Supports exponential Act 3 / Endless Co-Op Boss HP while still clamping bogus extremes
+    expect(
+      parseClientMessage({
+        type: 'START_FIGHT',
+        nodeId: 'a3-boss',
+        foeName: 'Starfall Sovereign',
+        bossMaxHp: 3_600_000,
+      })
+    ).toEqual({
+      type: 'START_FIGHT',
+      nodeId: 'a3-boss',
+      foeName: 'Starfall Sovereign',
+      bossMaxHp: 3_600_000,
+    });
+    expect(
+      parseClientMessage({
+        type: 'START_FIGHT',
+        nodeId: 'a9-boss',
+        foeName: 'Endless Sovereign',
+        bossMaxHp: COOP_MAX_BOSS_HP * 2,
+      })
+    ).toEqual({
+      type: 'START_FIGHT',
+      nodeId: 'a9-boss',
+      foeName: 'Endless Sovereign',
+      bossMaxHp: COOP_MAX_BOSS_HP,
     });
 
     expect(parseClientMessage({ type: 'DEAL_DAMAGE', amount: -5 })).toBeNull();
