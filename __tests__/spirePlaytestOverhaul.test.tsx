@@ -38,7 +38,7 @@ import {
   shopForgeWeapon,
 } from '@/spire/engine/runState';
 import { evaluateSpireChallenges, generateSpireChallenges } from '@/spire/engine/challenges';
-import CoopDamageComparisonCard from '@/spire/components/CoopDamageComparisonCard';
+import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
 import SpireEncounterPreview from '@/spire/components/SpireEncounterPreview';
@@ -267,11 +267,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     (Platform as { OS: string }).OS = 'web';
     const releaseMock = jest.fn(() => Promise.resolve());
     const requestMock = jest.fn(() => Promise.resolve({ released: false, release: releaseMock }));
-    const navDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, 'wakeLock');
-    Object.defineProperty(globalThis.navigator, 'wakeLock', {
-      configurable: true,
-      value: { request: requestMock },
-    });
+    const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 
     const Probe: React.FC<{ active: boolean }> = ({ active }) => {
       useKeepAwake(active, 'test-wake');
@@ -280,6 +276,22 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
 
     try {
       __setAppActiveForTests(true);
+
+      // Node 20 / restricted environment where `navigator` is undefined should never crash
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
+      const noNavRender = render(<Probe active />);
+      noNavRender.unmount();
+
+      // Standard web Wake Lock acquisition and release
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        writable: true,
+        value: { wakeLock: { request: requestMock } },
+      });
       const rendered = render(<Probe active />);
       await waitFor(() => expect(requestMock).toHaveBeenCalledWith('screen'));
 
@@ -287,8 +299,8 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
       await waitFor(() => expect(releaseMock).toHaveBeenCalled());
     } finally {
       (Platform as { OS: string }).OS = origOs;
-      if (navDescriptor) Object.defineProperty(globalThis.navigator, 'wakeLock', navDescriptor);
-      else delete (globalThis.navigator as { wakeLock?: unknown }).wakeLock;
+      if (origNavDesc) Object.defineProperty(globalThis, 'navigator', origNavDesc);
+      else delete (globalThis as { navigator?: unknown }).navigator;
       __setAppActiveForTests(true);
     }
   });
