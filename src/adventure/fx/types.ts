@@ -7,10 +7,11 @@
  * the board (fx/anchors.tsx).
  */
 import type { Card } from '@/types';
+import type { BigHitTier } from '@/utils/bigNumber';
 import type { HitTier } from '@/utils/motion';
 import type { RunEvent } from '../types';
 
-export type { HitTier };
+export type { BigHitTier, HitTier };
 
 /** A place on the fight screen the effects can aim at. HUD parts register under these names. */
 export type AnchorName =
@@ -124,6 +125,8 @@ export interface Beat {
   /** Name its source under it (only the first beat of each source in a cascade does) */
   named: boolean;
   tier: HitTier;
+  /** Escalating exponential impact tier (`0..5`: Normal → Big → Huge → MEGA → ULTRA → STARFALL/COSMIC) */
+  bigTier?: BigHitTier;
   /** HP it takes off the foe's bar as it lands */
   damage: number;
   /** Something flies from where it happened to the row's target */

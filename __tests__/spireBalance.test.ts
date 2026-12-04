@@ -14,13 +14,31 @@ import { getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { PARTNER_WEAPONS } from '@/adventure/balance/targets';
 import { ASCENSION_DESCRIPTIONS, ascensionModifiers, MAX_ASCENSION } from '@/spire/data/ascensions';
-import { generateSpireEncounter, SPIRE_WEAPON_POOL } from '@/spire/data/encounters';
-import { SPIRE_FIGHT_FEATURES, spireEncounterToLevel, spireRunOverrides, spireRunToVirtualSave } from '@/spire/engine/bridge';
 import {
+  expectedSpireEncounterBudget,
+  generateSpireEncounter,
+  SPIRE_WEAPON_POOL,
+  SUMMIT_ENDLESS_ACT_SCALE,
+  SUMMIT_HP_CURVE,
+} from '@/spire/data/encounters';
+import {
+  computeSpireSummitScaling,
+  SPIRE_FIGHT_FEATURES,
+  spireEncounterToLevel,
+  spireRunOverrides,
+  spireRunToVirtualSave,
+} from '@/spire/engine/bridge';
+import {
+  buildShopState,
+  computeSummitInterest,
   createSpireRun,
   MAX_SUMMIT_WEAPONS,
+  shopBuyEvoTome,
   spireWeaponSellValue,
   standaloneWeaponShopPrice,
+  starforgeSpireWeapon,
+  SUMMIT_EVO_MASTERY_PER_UNIQUE,
+  summitInterestCap,
 } from '@/spire/engine/runState';
 import { simulateSpireClimb } from '@/spire/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
@@ -116,6 +134,67 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     checkPct(16, 'foeHpScale');
     checkPct(18, 'bossHpScale');
     checkPct(20, 'bossHpScale');
+  });
+
+  it('scales Starfall Summit HP exponentially (Act 1 -> Act 2 -> Act 3 -> Endless) while keeping F1 welcoming', () => {
+    const f1 = expectedSpireEncounterBudget({ act: 1, row: 0, kind: 'skirmish', ascension: 0 });
+    const a1Boss = expectedSpireEncounterBudget({ act: 1, row: 6, kind: 'boss', ascension: 0 });
+    const a2Boss = expectedSpireEncounterBudget({ act: 2, row: 6, kind: 'boss', ascension: 0 });
+    const a3Boss = expectedSpireEncounterBudget({ act: 3, row: 6, kind: 'boss', ascension: 0 });
+    const a4Boss = expectedSpireEncounterBudget({ act: 4, row: 6, kind: 'boss', ascension: 0 });
+
+    expect(f1.hp).toBe(SUMMIT_HP_CURVE[1].start);
+    expect(f1.hp).toBeGreaterThanOrEqual(90);
+    expect(f1.hp).toBeLessThanOrEqual(120);
+    expect(a1Boss.hp).toBe(SUMMIT_HP_CURVE[1].boss);
+    expect(a2Boss.hp).toBe(SUMMIT_HP_CURVE[2].boss);
+    expect(a3Boss.hp).toBe(SUMMIT_HP_CURVE[3].boss);
+    // Genuine exponential climb: >=500x from Act 1 Floor 1 to Act 3 Boss
+    expect(a3Boss.hp / f1.hp).toBeGreaterThanOrEqual(500);
+    // Endless Act 4 scales steeply beyond Act 3 by >= SUMMIT_ENDLESS_ACT_SCALE
+    expect(a4Boss.hp).toBeGreaterThanOrEqual(Math.round(a3Boss.hp * SUMMIT_ENDLESS_ACT_SCALE));
+    // Geometric within-Act monotonicity across skirmish rows 0..5
+    let prev = 0;
+    for (let r = 0; r <= 5; r++) {
+      const b = expectedSpireEncounterBudget({ act: 2, row: r, kind: 'skirmish', ascension: 0 });
+      expect(b.hp).toBeGreaterThan(prev);
+      prev = b.hp;
+    }
+  });
+
+  it('wires Summit cross-floor compounding (Interest, Starforge, Evo Tome, Bridge scaling)', () => {
+    const run = createSpireRun('Orange Tabby', 0, 12345);
+    // Floor 1 default run emits undefined summitScaling (zero baseline inflation)
+    expect(computeSpireSummitScaling(run)).toBeUndefined();
+
+    // Coin interest: 10% bank capped per Act (`25 + act * 15`: 40 / 55 / 70 / 85)
+    expect(computeSummitInterest(100, 1)).toBe(10);
+    expect(computeSummitInterest(500, 1)).toBe(summitInterestCap(1));
+    expect(computeSummitInterest(1000, 2)).toBe(summitInterestCap(2));
+    expect(computeSummitInterest(1000, 3)).toBe(summitInterestCap(3));
+    expect(computeSummitInterest(1500, 4)).toBe(summitInterestCap(4));
+    expect(summitInterestCap(4)).toBeGreaterThan(summitInterestCap(1));
+
+    // Starforge requires Lv 5 and boosts weaponStarforge -> bridge summitScaling
+    const wid = run.weapons[0];
+    expect(starforgeSpireWeapon(run, wid)).toBe(run); // blocked below Lv 5
+    const maxed = { ...run, weaponLevels: { ...run.weaponLevels, [wid]: MAX_WEAPON_LEVEL } };
+    const forged = starforgeSpireWeapon(maxed, wid);
+    expect(forged.weaponStarforge?.[wid]).toBe(1);
+    const scalingAfterForge = computeSpireSummitScaling(forged);
+    expect(scalingAfterForge?.weaponStarforge?.[wid]).toBe(1);
+
+    // Evolution Tome in Act 2+ Shop unlocks & equips an Evolution; combat awakenings raise evoMasteryMult
+    const richAct2 = { ...forged, act: 2, coins: 500, phase: 'shop' as const };
+    const shopped = { ...richAct2, shop: buildShopState(richAct2, createRng(999)) };
+    expect(shopped.shop?.evoTome).toBeDefined();
+    const tomeEvoId = shopped.shop!.evoTome!.evoId;
+    const afterTome = shopBuyEvoTome(shopped);
+    expect(afterTome.shop?.evoTome?.sold).toBe(true);
+    expect(afterTome.unlockedEvolutions).toContain(tomeEvoId);
+    const afterAwaken = { ...afterTome, awakenedEvoIds: [tomeEvoId] };
+    const scalingAfterAwaken = computeSpireSummitScaling(afterAwaken);
+    expect(scalingAfterAwaken?.evoMasteryMult).toBeCloseTo(SUMMIT_EVO_MASTERY_PER_UNIQUE, 3);
   });
 });
 

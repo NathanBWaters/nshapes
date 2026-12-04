@@ -8,8 +8,9 @@
  * and can be simulated end-to-end by the headless balance bot!
  */
 import type { CharacterName } from '@/types';
-import type { RunState, SynergyAttrId } from '@/adventure/types';
+import type { RunState, ScalingPassiveId, SynergyAttrId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { FIGHTERS } from '@/adventure/data/fighters';
 import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { weaponRole } from '@/adventure/data/weaponRoles';
@@ -47,6 +48,22 @@ export const MAX_SUMMIT_WEAPONS = 6;
 export const SKIP_WEAPON_COINS = 25;
 export const REWARD_REROLL_COST = 20;
 export const MAX_SHOP_LOCKS = 2;
+
+/** Brotato/Balatro compound coin interest paid on unspent coins after combat clears. */
+export const SUMMIT_INTEREST_RATE = 0.1;
+export const summitInterestCap = (act: number): number => 25 + Math.max(1, Math.floor(act)) * 15;
+export const computeSummitInterest = (coins: number, act: number): number =>
+  Math.min(summitInterestCap(act), Math.floor(Math.max(0, coins) * SUMMIT_INTEREST_RATE));
+
+/** Cross-floor Summit compounding steps (agency-driven, amplifying in-battle scaling rate so Set 1 stays crisp!). */
+export const SUMMIT_BOSS_SCALING_RATE_STEP = 1.35;
+export const SUMMIT_BOSS_RESONANCE_STEP = 1.4;
+export const SUMMIT_EVO_MASTERY_PER_UNIQUE = 1.12;
+export const SUMMIT_ELITE_SLOT_POWER_GAIN = 2;
+export const SUMMIT_BOSS_SLOT_POWER_GAIN = 3;
+
+const defaultScalingPassiveFor = (fighter: CharacterName): ScalingPassiveId | undefined =>
+  FIGHTERS.find(f => f.name === fighter)?.scalingPassives?.[0];
 
 const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T }): SpireRun => {
   const rng = createRng(run.rngState);
@@ -333,6 +350,8 @@ export const replaceSpireWeapon = (
   const weaponLevels = { ...run.weaponLevels };
   delete weaponLevels[dropWeaponId];
   weaponLevels[newWeaponId] = clampedLv;
+  const weaponStarforge = { ...(run.weaponStarforge ?? {}) };
+  delete weaponStarforge[dropWeaponId];
   const equippedEvolutions = { ...(run.equippedEvolutions ?? {}) };
   delete equippedEvolutions[dropWeaponId];
   if (run.unlockedEvolutions === undefined) {
@@ -346,7 +365,7 @@ export const replaceSpireWeapon = (
       equippedEvolutions[newWeaponId] = firstUnlocked.id;
     }
   }
-  return { ...run, weapons, weaponLevels, equippedEvolutions };
+  return { ...run, weapons, weaponLevels, weaponStarforge, equippedEvolutions };
 };
 
 /** Switch which unlocked evolution is equipped on a held Summit weapon. */
@@ -449,6 +468,27 @@ export const upgradeSpireWeapon = (run: SpireRun, weaponId: string, delta = 1): 
   };
 };
 
+/** Grant uncapped Starforge Mastery stacks past Lv 5 (`×1.25^stacks` scaling rate on that weapon). */
+export const starforgeSpireWeapon = (run: SpireRun, weaponId: string, delta = 1): SpireRun => {
+  if (!run.weapons.includes(weaponId) || delta <= 0) return run;
+  if ((run.weaponLevels[weaponId] ?? 0) < MAX_WEAPON_LEVEL) return run;
+  const prev = run.weaponStarforge?.[weaponId] ?? 0;
+  return {
+    ...run,
+    weaponStarforge: {
+      ...(run.weaponStarforge ?? {}),
+      [weaponId]: prev + delta,
+    },
+  };
+};
+
+/** Switch which late-term Scaling Passive is active on this Summit climb (1 active at a time). */
+export const setSpireScalingPassive = (run: SpireRun, passiveId: ScalingPassiveId): SpireRun => {
+  const allowed = FIGHTERS.find(f => f.name === run.fighter)?.scalingPassives;
+  if (allowed && !allowed.includes(passiveId)) return run;
+  return { ...run, scalingPassive: passiveId };
+};
+
 /** Reorder a weapon on the Summit belt (critical for positioning Understudy next to its target!). */
 export const reorderSpireWeapon = (run: SpireRun, fromIndex: number, toIndex: number): SpireRun => {
   if (
@@ -528,7 +568,7 @@ export const standaloneWeaponShopPrice = (
   return onSale ? Math.max(25, Math.round(base * 0.55)) : base;
 };
 
-const buildShopState = (
+export const buildShopState = (
   run: SpireRun,
   rng: Rng,
   rerolls = 0,
@@ -628,9 +668,25 @@ const buildShopState = (
     });
   const upgrades = [...keptUpgrades, ...freshUpgrades];
 
+  // Offer a 1-time Evolution Tome in Act 2+ Shops (or Act 1 when unlockedEvolutions is explicitly empty)
+  let evoTome: SpireShopState['evoTome'] = null;
+  if (run.act >= 2 || (Array.isArray(run.unlockedEvolutions) && run.unlockedEvolutions.length === 0)) {
+    const evoPick = rollEvolutionOptions(run, rng, 1)[0];
+    const evoDef = evoPick ? getWeaponEvolution(evoPick) : undefined;
+    if (evoDef) {
+      evoTome = {
+        evoId: evoDef.id,
+        weaponId: evoDef.weaponId,
+        price: Math.round(75 * priceScale),
+        sold: false,
+      };
+    }
+  }
+
   return {
     weapons,
     upgrades,
+    ...(evoTome ? { evoTome } : {}),
     healCost: Math.round(45 * priceScale),
     healAmount: Math.max(2, Math.ceil(run.maxHearts * 0.4)),
     healed: false,
@@ -645,6 +701,8 @@ const buildShopState = (
 
 export interface CreateSpireRunOptions {
   daily?: { dateKey: string; mutatorId: SummitDailyMutatorId };
+  /** Explicit late-term Scaling Passive choice (defaults to fighter's Stance 0 when populated) */
+  scalingPassive?: ScalingPassiveId;
 }
 
 export const createSpireRun = (
@@ -661,9 +719,10 @@ export const createSpireRun = (
   const maxHearts = Math.max(3, kit.maxHearts + asc.maxHeartsDelta + dailyMod.maxHeartsDelta);
   const coins = Math.max(20, kit.startingCoins + asc.startingCoinsDelta + dailyMod.startingCoinsDelta);
   const map = generateActMap(1, seed, ascension, [], [], dailyMutatorId);
+  const scalingPassive = options?.scalingPassive ?? defaultScalingPassiveFor(fighter);
 
   const upgrades: Record<string, number> = {
-    evolution_lab: 1, // Starfall Summit starts with Evolution Lab active (+2s evolution duration)
+    evolution_lab: 1, // Starfall Summit starts with Evolution Lab active (accelerates Evolution Overcharge)
     ...(dailyMod.heavyHitterBonus > 0 ? { heavy_hitter: dailyMod.heavyHitterBonus } : {}),
   };
 
@@ -688,8 +747,14 @@ export const createSpireRun = (
     extraEvolutionChargeBonus: dailyMod.extraEvolutionChargeBonus,
     weapons: [kit.starterWeapon, kit.bonusWeapon],
     weaponLevels: { [kit.starterWeapon]: 2, [kit.bonusWeapon]: 2 },
+    weaponStarforge: {},
     equippedEvolutions: {},
     unlockedEvolutions: [],
+    ...(scalingPassive ? { scalingPassive } : {}),
+    summitScalingRateMult: 1,
+    summitResonanceMult: 1,
+    summitSlotPower: 0,
+    awakenedEvoIds: [],
     skillNodes: [],
     map,
     currentNodeId: null,
@@ -961,10 +1026,31 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
   const dailyParryBonus = dailyMutatorModifiers(run.dailyMutatorId).parryBonusCoins;
   const parryBonusCoins =
     fight.parriesLanded * (4 + dailyParryBonus) + fight.perfectParriesLanded * 6;
+  // Brotato/Balatro compound coin interest (+10% on unspent coins, capped per Act)
+  const interestCoins = computeSummitInterest(run.coins, run.act);
   // Cap per-fight bonus coins so overkill_harvest / coin builds stay rewarding without flooding the Summit shop with 5,000+ unspendable gold
   const maxFightCoins = 75 + run.act * 25;
   const fightCoinBonus = Math.min(maxFightCoins, Math.round(fight.coins * 0.5));
-  let coinsEarned = enc.coinReward + fightCoinBonus + parryBonusCoins;
+  let coinsEarned = enc.coinReward + fightCoinBonus + parryBonusCoins + interestCoins;
+
+  // Cross-floor compounding progression (rate-amplifying, agency-earned):
+  const awakenedEvoIds = [...new Set([...(run.awakenedEvoIds ?? []), ...fight.forgedEvolutions])];
+  const slotPowerGained =
+    enc.kind === 'boss'
+      ? SUMMIT_BOSS_SLOT_POWER_GAIN
+      : enc.kind === 'elite'
+        ? SUMMIT_ELITE_SLOT_POWER_GAIN
+        : 0;
+  const nextSlotPower = (run.summitSlotPower ?? 0) + slotPowerGained;
+  const resonanceRateGained = enc.kind === 'boss' ? SUMMIT_BOSS_SCALING_RATE_STEP : 0;
+  const nextScalingRateMult =
+    enc.kind === 'boss'
+      ? Math.round((run.summitScalingRateMult ?? 1) * SUMMIT_BOSS_SCALING_RATE_STEP * 1000) / 1000
+      : (run.summitScalingRateMult ?? 1);
+  const nextResonanceMult =
+    enc.kind === 'boss'
+      ? Math.round((run.summitResonanceMult ?? 1) * SUMMIT_BOSS_RESONANCE_STEP * 1000) / 1000
+      : (run.summitResonanceMult ?? 1);
 
   // Act 3 non-Endless Boss win → show final fight results + Victory ONLY (never ask for upgrades!)
   const isFinalCampaignWin = enc.kind === 'boss' && run.act === 3 && !run.endless;
@@ -973,7 +1059,10 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       nodeKind: enc.kind,
       foeName: fight.foeName,
       coinsEarned,
+      ...(interestCoins > 0 ? { interestCoins } : {}),
       parryBonusCoins,
+      ...(slotPowerGained > 0 ? { slotPowerGained } : {}),
+      ...(resonanceRateGained > 0 ? { resonanceRateGained } : {}),
       dpm,
       biggestHit: fight.biggestHit,
       parries: fight.parriesLanded,
@@ -995,6 +1084,10 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       ...run,
       hearts: remainingHearts,
       coins: run.coins + coinsEarned,
+      summitScalingRateMult: nextScalingRateMult,
+      summitResonanceMult: nextResonanceMult,
+      summitSlotPower: nextSlotPower,
+      awakenedEvoIds,
       phase: 'reward',
       seenEnemies,
       reward,
@@ -1045,13 +1138,18 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       enc.kind === 'elite' || enc.kind === 'boss' || earlySkill || challengeSkillGrant
         ? rollSkillNodeOptions(run, rng, 3)
         : [];
-    const evolutionOptions = enc.kind === 'elite' ? rollEvolutionOptions(run, rng, 3) : [];
+    // Offer Evolution drafts on BOTH Elites and non-final Act Bosses so every climb builds 2–4 Evolutions cleanly
+    const evolutionOptions =
+      enc.kind === 'elite' || enc.kind === 'boss' ? rollEvolutionOptions(run, rng, 3) : [];
 
     const reward: SpireRewardBundle = {
       nodeKind: enc.kind,
       foeName: fight.foeName,
       coinsEarned,
+      ...(interestCoins > 0 ? { interestCoins } : {}),
       parryBonusCoins,
+      ...(slotPowerGained > 0 ? { slotPowerGained } : {}),
+      ...(resonanceRateGained > 0 ? { resonanceRateGained } : {}),
       dpm,
       biggestHit: fight.biggestHit,
       parries: fight.parriesLanded,
@@ -1077,6 +1175,10 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
         ...run,
         hearts: remainingHearts,
         coins: run.coins + coinsEarned,
+        summitScalingRateMult: nextScalingRateMult,
+        summitResonanceMult: nextResonanceMult,
+        summitSlotPower: nextSlotPower,
+        awakenedEvoIds,
         phase: 'reward',
         seenEnemies,
         reward,
@@ -1100,9 +1202,9 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
   if (!pick) return run;
   const next = acquireSpireWeapon(run, pick.weaponId, pick.level, replaceWeaponId);
   if (!next) return run;
-  // On Elites, if < 3 evolutions were available before drafting a new weapon, refresh evolution options
+  // On Elites & Bosses, if < 3 evolutions were available before drafting a new weapon, refresh evolution options
   if (
-    run.reward.nodeKind === 'elite' &&
+    (run.reward.nodeKind === 'elite' || run.reward.nodeKind === 'boss') &&
     !run.reward.evolutionClaimed &&
     (run.reward.evolutionOptions?.length ?? 0) < 3
   ) {
@@ -1396,6 +1498,8 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
   const priceScale = shopPriceScaleOf(run);
   const nextLevels = { ...run.weaponLevels };
   delete nextLevels[weaponId];
+  const nextStarforge = { ...(run.weaponStarforge ?? {}) };
+  delete nextStarforge[weaponId];
   const nextEvos = { ...(run.equippedEvolutions ?? {}) };
   delete nextEvos[weaponId];
   return reconcileShopOffersWithRun({
@@ -1403,6 +1507,7 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
     coins: run.coins + refund,
     weapons: run.weapons.filter(id => id !== weaponId),
     weaponLevels: nextLevels,
+    weaponStarforge: nextStarforge,
     equippedEvolutions: nextEvos,
     shop: {
       ...run.shop,
@@ -1437,14 +1542,42 @@ export const shopBuyHeal = (run: SpireRun): SpireRun => {
 export const shopForgeWeapon = (run: SpireRun, weaponId: string): SpireRun => {
   if (run.phase !== 'shop' || !run.shop || run.shop.forged) return run;
   const curLv = run.weaponLevels[weaponId];
-  if (curLv === undefined || curLv >= MAX_WEAPON_LEVEL || run.coins < run.shop.forgeCost) return run;
-  const upgraded = upgradeSpireWeapon(run, weaponId, 1);
+  if (curLv === undefined || run.coins < run.shop.forgeCost) return run;
+  // Lv 1..4 upgrades level +1; maxed Lv 5 weapons Starforge (+1 uncapped mastery stack: ×1.25 scaling rate)!
+  const upgraded =
+    curLv >= MAX_WEAPON_LEVEL
+      ? starforgeSpireWeapon(run, weaponId, 1)
+      : upgradeSpireWeapon(run, weaponId, 1);
   return reconcileShopOffersWithRun({
     ...upgraded,
     coins: run.coins - run.shop.forgeCost,
     stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + run.shop.forgeCost },
     shop: { ...run.shop, forged: true },
   });
+};
+
+/** Purchase the Shop's Evolution Tome to unlock & arm an Evolution for a held weapon. */
+export const shopBuyEvoTome = (run: SpireRun): SpireRun => {
+  if (run.phase !== 'shop' || !run.shop?.evoTome || run.shop.evoTome.sold) return run;
+  const tome = run.shop.evoTome;
+  if (run.coins < tome.price || !run.weapons.includes(tome.weaponId)) return run;
+  const def = getWeaponEvolution(tome.evoId);
+  if (!def || def.weaponId !== tome.weaponId) return run;
+  const prevUnlocked = run.unlockedEvolutions ?? [];
+  const unlockedEvolutions = prevUnlocked.includes(tome.evoId) ? prevUnlocked : [...prevUnlocked, tome.evoId];
+  const equippedEvolutions = { ...(run.equippedEvolutions ?? {}) };
+  if (!equippedEvolutions[tome.weaponId]) equippedEvolutions[tome.weaponId] = tome.evoId;
+  return {
+    ...run,
+    coins: run.coins - tome.price,
+    stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + tome.price },
+    unlockedEvolutions,
+    equippedEvolutions,
+    shop: {
+      ...run.shop,
+      evoTome: { ...tome, sold: true },
+    },
+  };
 };
 
 export const shopReroll = (run: SpireRun): SpireRun => {
@@ -1493,9 +1626,21 @@ export const campfireRest = (run: SpireRun): SpireRun => {
 export const campfireForge = (run: SpireRun, weaponId: string): SpireRun => {
   if (run.phase !== 'campfire' || !run.campfire || run.campfire.resolved) return run;
   const cur = run.weaponLevels[weaponId];
-  if (cur === undefined || cur >= MAX_WEAPON_LEVEL) return run;
-  const next = upgradeSpireWeapon(run, weaponId, 1);
+  if (cur === undefined) return run;
   const wName = getArmoryWeapon(weaponId)?.name ?? weaponId;
+  if (cur >= MAX_WEAPON_LEVEL) {
+    const next = starforgeSpireWeapon(run, weaponId, 1);
+    const stacks = next.weaponStarforge?.[weaponId] ?? 1;
+    return {
+      ...next,
+      campfire: {
+        ...run.campfire,
+        resolved: true,
+        outcomeText: `Starforged ${wName} to Mastery ★${stacks} (×${Math.round(Math.pow(1.25, stacks) * 100) / 100} scaling rate)!`,
+      },
+    };
+  }
+  const next = upgradeSpireWeapon(run, weaponId, 1);
   return {
     ...next,
     campfire: {
@@ -1622,6 +1767,11 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           next = upgradeSpireWeapon(next, wId, 1);
           const wName = getArmoryWeapon(wId)?.name ?? wId;
           outcomeText = `${wName} gleams brighter — upgraded to Level ${next.weaponLevels[wId]}!`;
+        } else if (next.weapons.length > 0) {
+          const wId = rng.pick(next.weapons);
+          next = starforgeSpireWeapon(next, wId, 1);
+          const wName = getArmoryWeapon(wId)?.name ?? wId;
+          outcomeText = `Belt maxed — Starforged ${wName} to Mastery ★${next.weaponStarforge?.[wId] ?? 1}!`;
         } else {
           next = { ...next, coins: next.coins + 50 };
           outcomeText = 'All weapons already maxed — pocketed +50¢ of star-iron instead!';
@@ -1834,18 +1984,28 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         const picked = upgradeable.slice(0, 2);
         for (const wId of picked) next = upgradeSpireWeapon(next, wId, 1);
         const names = picked.map(id => getArmoryWeapon(id)?.name ?? id).join(' & ');
-        outcomeText = picked.length
-          ? `Prism lightning surges (−1 ♥) — upgraded ${names}!`
-          : 'Your belt is already maxed — gained +2 flat Set damage instead!';
-        if (!picked.length) next = bumpUpgrade(next, 'heavy_hitter', 2);
+        if (picked.length) {
+          outcomeText = `Prism lightning surges (−1 ♥) — upgraded ${names}!`;
+        } else if (next.weapons.length > 0) {
+          const starTarget = rng.pick(next.weapons);
+          next = {
+            ...starforgeSpireWeapon(next, starTarget, 1),
+            summitSlotPower: (next.summitSlotPower ?? 0) + 2,
+          };
+          outcomeText = `Prism overdrive (−1 ♥) — Starforged ${getArmoryWeapon(starTarget)?.name ?? starTarget} & etched +2 permanent Board-Slot Power!`;
+        } else {
+          next = bumpUpgrade(next, 'heavy_hitter', 2);
+          outcomeText = 'Your belt is already maxed — gained +2 flat Set damage instead!';
+        }
         break;
       }
       case 'prism_obelisk:prism_shard':
         next = {
           ...bumpUpgrade(next, 'heavy_hitter', 2),
+          summitSlotPower: (next.summitSlotPower ?? 0) + 1,
           extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000,
         };
-        outcomeText = 'Prism resonance! +2 flat Set damage & +3s evolution duration.';
+        outcomeText = 'Prism resonance! +2 flat Set damage, +1 opening Board-Slot Power & +3s evolution boost.';
         break;
       case 'prism_obelisk:bask':
         next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };

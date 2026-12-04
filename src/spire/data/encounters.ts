@@ -264,32 +264,82 @@ export const canonicalLevelEnemyName = (levelId: string): string => {
   return srcFoe.enemy ?? srcFoe.name ?? srcLevel.name;
 };
 
+export interface SpireActCurve {
+  start: number;
+  end: number;
+  eliteMult: number;
+  boss: number;
+  timer: number;
+  skirmishTimer: number;
+}
+
 /**
- * Calibrated base HP curve per Act and row (row 0..5 = floors, row 6 = Boss).
- * Tuned for the 28-node Synergy Graph & zero-chassis per-weapon timed Evolutions
- * under the 6-weapon belt cap (`MAX_SUMMIT_WEAPONS = 6`): damage climbs cleanly from
- * upgraded weapons (Lv 2→5), permanent Board-Slot Power, Board Sculpting, bespoke
- * 1-sentence Evolutions, Holo cards (+4 & ×1.2), Fighter Skill Tree nodes,
- * Set-Parries, and Shading Surge (+12 & ×1.8 in Act 3).
+ * Exponential Starfall Summit HP curve per Act (row 0..5 = floors, row 6 = Boss).
+ * Externalized as a single tunable table (Sakurai Ep. #162) shared verbatim by
+ * encounter generation and `posthogBreakdown.ts` analytics.
+ *
+ * Designed for 8–14 Set climax fights under the 4-axis multiplicative engine,
+ * permanent ascending Evolutions, late-term Scaling Passives, uncapped Weapon
+ * Growth, and rate-amplifying cross-floor Summit Resonance:
+ *  - Act 1 F1 (`105`) → Act 1 Boss (`1,050`, 10× F1)
+ *  - Act 2 F8 (`1,250`) → Act 2 Boss (`9,600`, 91× F1)
+ *  - Act 3 F15 (`10,500`) → Act 3 Boss (`62,000`, 590× F1)
+ *  - Endless Act 4+ compounds `3.5×` per Act (`293K` → `1.03M` → `3.59M+`)
  */
-const BASE_ACT_HP: Record<number, { start: number; end: number; eliteMult: number; boss: number; timer: number; skirmishTimer: number }> = {
-  1: { start: 94, end: 405, eliteMult: 1.22, boss: 690, timer: 108, skirmishTimer: 81 },
-  2: { start: 455, end: 1120, eliteMult: 1.22, boss: 1680, timer: 118, skirmishTimer: 100 },
-  3: { start: 1120, end: 2080, eliteMult: 1.22, boss: 2950, timer: 120, skirmishTimer: 108 },
+export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
+  1: { start: 105, end: 520, eliteMult: 1.35, boss: 1050, timer: 112, skirmishTimer: 86 },
+  2: { start: 1250, end: 4800, eliteMult: 1.38, boss: 9600, timer: 120, skirmishTimer: 102 },
+  3: { start: 10500, end: 36000, eliteMult: 1.42, boss: 62000, timer: 125, skirmishTimer: 110 },
 };
 
-const actCurve = (act: number) => {
-  if (act <= 3) return BASE_ACT_HP[act] ?? BASE_ACT_HP[3];
+export const SUMMIT_ENDLESS_ACT_SCALE = 3.5;
+
+export const spireActCurve = (act: number): SpireActCurve => {
+  if (act <= 1) return SUMMIT_HP_CURVE[1];
+  if (act === 2) return SUMMIT_HP_CURVE[2];
+  if (act === 3) return SUMMIT_HP_CURVE[3];
   const endlessStep = act - 3;
-  const scale = Math.pow(1.75, endlessStep);
+  const scale = Math.pow(SUMMIT_ENDLESS_ACT_SCALE, endlessStep);
   return {
-    start: Math.round(BASE_ACT_HP[3].end * 0.95 * scale),
-    end: Math.round(BASE_ACT_HP[3].boss * 1.2 * scale),
-    eliteMult: 1.42,
-    boss: Math.round(BASE_ACT_HP[3].boss * 1.65 * scale),
-    timer: Math.max(85, 118 - endlessStep * 5),
-    skirmishTimer: Math.max(80, 112 - endlessStep * 5),
+    start: Math.round(SUMMIT_HP_CURVE[3].end * 1.15 * scale),
+    end: Math.round(SUMMIT_HP_CURVE[3].boss * 1.15 * scale),
+    eliteMult: 1.48,
+    boss: Math.round(SUMMIT_HP_CURVE[3].boss * 1.35 * scale),
+    timer: Math.max(90, 125 - endlessStep * 4),
+    skirmishTimer: Math.max(85, 114 - endlessStep * 4),
   };
+};
+
+/**
+ * Canonical 1P Solo encounter HP & slotted timer for any `(act, row, kind, ascension)`.
+ * Uses geometric per-row compounding (`start * (end / start)^rowFrac`) so every floor
+ * accelerates smoothly on a log scale. Imported directly by `posthogBreakdown.ts`.
+ */
+export const expectedSpireEncounterBudget = (opts: {
+  act: number;
+  row: number;
+  kind: 'skirmish' | 'elite' | 'boss';
+  ascension?: number;
+}): { hp: number; timer: number } => {
+  const act = Math.max(1, Math.floor(opts.act));
+  const curve = spireActCurve(act);
+  const asc = ascensionModifiers(opts.ascension ?? 0);
+  const rowFrac = Math.max(0, Math.min(1, opts.row / 5));
+  const geometricRowHp = curve.start * Math.pow(curve.end / Math.max(1, curve.start), rowFrac);
+  let hp =
+    opts.kind === 'boss'
+      ? curve.boss
+      : Math.round(geometricRowHp * (opts.kind === 'elite' ? curve.eliteMult : 1));
+  hp = Math.round(hp * asc.foeHpScale * (opts.kind === 'skirmish' ? 1 : asc.bossHpScale));
+
+  const timerBase =
+    opts.kind === 'boss'
+      ? curve.timer + 20
+      : opts.kind === 'elite'
+        ? curve.timer + 10
+        : curve.skirmishTimer + (act === 1 ? opts.row * 3 : 0);
+  const timer = Math.max(60, Math.round(timerBase * asc.timerScale));
+  return { hp, timer };
 };
 
 export const generateSpireEncounter = (o: {
@@ -307,7 +357,7 @@ export const generateSpireEncounter = (o: {
   const theme = actThemeFor(act);
   const asc = ascensionModifiers(ascension);
   const dailyMod = dailyMutatorModifiers(dailyMutatorId);
-  const curve = actCurve(act);
+  const { hp: baseHp, timer } = expectedSpireEncounterBudget({ act, row, kind, ascension });
 
   const actBucket: 1 | 2 | 3 = act <= 1 ? 1 : act === 2 ? 2 : 3;
   const primaryPool = ACT_LEVEL_POOLS[actBucket][kind];
@@ -341,21 +391,6 @@ export const generateSpireEncounter = (o: {
   const srcLevel = getLevel(pickedLevelId);
   const srcFoe = srcLevel.foes[0];
   const srcParry = resolveParrySpec(srcLevel, srcFoe);
-
-  const rowFrac = Math.max(0, Math.min(1, row / 5));
-  let baseHp =
-    kind === 'boss'
-      ? curve.boss
-      : Math.round((curve.start + (curve.end - curve.start) * rowFrac) * (kind === 'elite' ? curve.eliteMult : 1));
-  baseHp = Math.round(baseHp * asc.foeHpScale * (kind === 'skirmish' ? 1 : asc.bossHpScale));
-
-  const timerBase =
-    kind === 'boss'
-      ? curve.timer + 20
-      : kind === 'elite'
-        ? curve.timer + 10
-        : curve.skirmishTimer + (act === 1 ? row * 3 : 0);
-  const timer = Math.max(60, Math.round(timerBase * asc.timerScale));
 
   // Smooth Summit Parry Onboarding:
   // - Act 1 Skirmishes rows 0..2: pure timing `{ kind: 'any' }` (unless Ascension 5+)

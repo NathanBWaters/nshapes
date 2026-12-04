@@ -17,6 +17,7 @@ import type {
   LevelHazards,
   ParrySpec,
   RunState,
+  ScalingPassiveId,
 } from '@/adventure/types';
 import type { FightRecording } from '@/adventure/engine/replay';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
@@ -142,9 +143,18 @@ export interface SpireLockedShopItems {
   upgrades: SpireShopUpgradeOffer[];
 }
 
+export interface SpireShopEvoTomeOffer {
+  evoId: string;
+  weaponId: string;
+  price: number;
+  sold?: boolean;
+}
+
 export interface SpireShopState {
   weapons: SpireShopWeaponOffer[];
   upgrades: SpireShopUpgradeOffer[];
+  /** Optional Evolution Tome offered in Shops so climbs reliably bring 2–4 Evolutions online */
+  evoTome?: SpireShopEvoTomeOffer | null;
   healCost: number;
   healAmount: number;
   healed: boolean;
@@ -158,7 +168,13 @@ export interface SpireRewardBundle {
   nodeKind: 'skirmish' | 'elite' | 'boss';
   foeName: string;
   coinsEarned: number;
+  /** Brotato/Balatro compound coin interest earned on unspent gold (+10%, capped per Act) */
+  interestCoins?: number;
   parryBonusCoins: number;
+  /** Permanent Board-Slot Power etched across opening board slots from this victory */
+  slotPowerGained?: number;
+  /** Cross-floor Starfall Resonance scaling rate multiplier gained on Act Boss victory */
+  resonanceRateGained?: number;
   dpm: number;
   biggestHit: number;
   parries: number;
@@ -279,10 +295,22 @@ export interface SpireRun {
   // Persistent build (strictly capped at MAX_SUMMIT_WEAPONS = 6!)
   weapons: string[];
   weaponLevels: Record<string, number>;
+  /** Uncapped Starforge Mastery stacks forged past Lv 5 (`weaponId -> stacks`; each amplifies that weapon's in-battle scaling rate ×1.25) */
+  weaponStarforge?: Record<string, number>;
   /** Equipped per-weapon timed evolution ID (`weaponId -> evoId`) */
   equippedEvolutions?: Record<string, string>;
   /** Unlocked evolution IDs for this climb (`undefined` on legacy saves preserves open access) */
   unlockedEvolutions?: string[];
+  /** Active late-term Scaling Passive (1 active at a time; all 3 unlocked from Floor 1 in Summit) */
+  scalingPassive?: ScalingPassiveId;
+  /** Cross-floor Starfall Resonance in-battle scaling rate multiplier (compounds ×1.35 per Act Boss, keeping Set 1 crisp & skyrocketing Q4/Q1) */
+  summitScalingRateMult?: number;
+  /** Cross-floor Boss Resonance multiplier ramped smoothly across Sets 1→6 (compounds ×1.40 per Act Boss) */
+  summitResonanceMult?: number;
+  /** Permanent Board-Slot Power etched onto opening board slots across the climb (from Elites, Bosses & Events) */
+  summitSlotPower?: number;
+  /** Unique evolution IDs awakened in combat during this climb (drives compounding Evolution Mastery scaling rate ×1.12^N) */
+  awakenedEvoIds?: string[];
   skillNodes: string[];
 
   // Map & current node

@@ -15,8 +15,8 @@ import { ownerOfEvent } from '@/adventure/data/weaponGuide';
 import { resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
 import { replayFight, type FightRecording } from '@/adventure/engine/replay';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
-import type { AdventureSave, FightLogEntry, FightLogLine, LevelDef, RunEventType, RunState } from '@/adventure/types';
-import { ascensionModifiers } from '@/spire/data/ascensions';
+import type { AdventureSave, FightLogEntry, FightLogLine, LevelDef, RunEventType, RunState, ScalingTier } from '@/adventure/types';
+import { expectedSpireEncounterBudget } from '@/spire/data/encounters';
 import { SPIRE_FIGHT_FEATURES, buildSpireWeaponBuilds } from '@/spire/engine/bridge';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
@@ -117,6 +117,145 @@ export const ATTRIBUTION_PILLAR_LABELS: Record<AttributionPillarKey, string> = {
   core_match: 'Core Match & Encounter',
 };
 
+/**
+ * Honest 4-Pillar Build Attribution separating baseline power from Long-Term Scaling:
+ * Target build budget: ~10% Passives / ~20% Base Weapons / ~20% Base Evolutions / ~50% Long-Term Scaling.
+ */
+export type FourPillarKey =
+  | 'passives'
+  | 'base_weapons'
+  | 'base_evolutions'
+  | 'long_term_scaling'
+  | 'core_match';
+
+export const FOUR_PILLAR_ORDER: readonly FourPillarKey[] = [
+  'passives',
+  'base_weapons',
+  'base_evolutions',
+  'long_term_scaling',
+  'core_match',
+];
+
+export const FOUR_PILLAR_BUILD_ORDER = [
+  'passives',
+  'base_weapons',
+  'base_evolutions',
+  'long_term_scaling',
+] as const;
+
+export const FOUR_PILLAR_LABELS: Record<FourPillarKey, string> = {
+  passives: 'Passives (Base)',
+  base_weapons: 'Base Weapons',
+  base_evolutions: 'Base Evolutions',
+  long_term_scaling: 'Long-Term Scaling',
+  core_match: 'Core Match & Encounter',
+};
+
+export const FOUR_PILLAR_TARGETS_PCT = {
+  passives: 10,
+  base_weapons: 20,
+  base_evolutions: 20,
+  long_term_scaling: 50,
+} as const;
+
+/** Sub-breakdown of which system produced the `long_term_scaling` damage pillar. */
+export type ScalingOriginKey =
+  | 'from_evolutions'
+  | 'from_weapons'
+  | 'from_passives'
+  | 'from_summit'
+  | 'from_board_other';
+
+export const SCALING_ORIGIN_ORDER: readonly ScalingOriginKey[] = [
+  'from_evolutions',
+  'from_weapons',
+  'from_passives',
+  'from_summit',
+  'from_board_other',
+];
+
+export const SCALING_ORIGIN_LABELS: Record<ScalingOriginKey, string> = {
+  from_evolutions: 'Evolutions Scaling',
+  from_weapons: 'Weapons Growth & Scaling',
+  from_passives: 'Scaling Passives & Skills',
+  from_summit: 'Starfall Summit Cross-Floor',
+  from_board_other: 'Board & Other Scaling',
+};
+
+export interface InBattleSetPoint {
+  setIndex: number;
+  tMs: number;
+  setDamage: number;
+  turnDamage: number;
+  baseBeforeMult: number;
+  multiplier: number;
+  compoundingMult: number;
+  scalingDamage: number;
+  scalingSharePct: number;
+}
+
+export interface InBattleScalingCurve {
+  sets: InBattleSetPoint[];
+  setCount: number;
+  firstSetDamage: number;
+  lastSetDamage: number;
+  peakSetDamage: number;
+  q1AvgDamage: number;
+  q4AvgDamage: number;
+  /** Mean Q4 / Q1 turn-damage slope (`null` when < 4 Sets or Q1 <= 0) */
+  q4ToQ1Ratio: number | null;
+  peakToFirstRatio: number | null;
+  startMult: number;
+  endMult: number;
+  peakMult: number;
+  /** Per-Set geometric growth factor `exp(OLS slope of ln(turnDamage))` */
+  perSetGrowthFactor: number | null;
+}
+
+export interface AggregatedScalingPoint {
+  setIndex: number;
+  fights: number;
+  medianDamage: number;
+  p25Damage: number;
+  p75Damage: number;
+  medianMult: number;
+  medianScalingSharePct: number;
+}
+
+export interface AggregatedScalingSlice {
+  key: string;
+  label: string;
+  fights: number;
+  medianQ4ToQ1: number | null;
+  medianPeakToFirst: number | null;
+  medianStartMult: number;
+  medianEndMult: number;
+  medianPeakMult: number;
+  medianPerSetGrowth: number | null;
+  points: AggregatedScalingPoint[];
+}
+
+export interface SummitFloorAscensionRow {
+  floor: number;
+  act: number;
+  rowInAct: number;
+  nodeKind: 'skirmish' | 'elite' | 'boss';
+  label: string;
+  expected1pHp: number;
+  expectedTimerSec: number;
+  fights: number;
+  soloFights: number;
+  observedFoeHpMedian: number | null;
+  requiredDpmMedian: number | null;
+  playerDpmMedian: number | null;
+  dmgPerSetMedian: number | null;
+  peakHitMedian: number | null;
+  peakHitP90: number | null;
+  setsMedian: number | null;
+  timeUsedPctMedian: number | null;
+  q4ToQ1Median: number | null;
+}
+
 export type CoreMatchSubKey =
   | 'base_cards'
   | 'encounter_mechanics'
@@ -166,6 +305,12 @@ export interface FightAttributionResult {
   replayDiffPct: number | null;
   replayedSets: number;
   pillarDamage: Record<AttributionPillarKey, number>;
+  /** Honest 4-pillar build split (Passives / Base Weapons / Base Evolutions / Long-Term Scaling + Core Match) */
+  fourPillarDamage: Record<FourPillarKey, number>;
+  /** Breakdown of which systems created the `long_term_scaling` pillar */
+  scalingOriginDamage: Record<ScalingOriginKey, number>;
+  /** Per-Set in-battle scaling trajectory (`Set 1 -> Set N`, `Q4/Q1`, multiplier curve) */
+  inBattleCurve: InBattleScalingCurve;
   coreMatchBreakdown: Record<CoreMatchSubKey, number>;
   categoryDamage: Record<AttributionCategoryKey, number>;
   multBreakdown: Record<string, number>;
@@ -340,6 +485,17 @@ export interface ReplayAttributionSlice {
   pillarTotals: Record<AttributionPillarKey, number>;
   pillarSharesPct: Record<AttributionPillarKey, number>;
   buildPillarSharesPct: { passives: number; weapons: number; evolutions: number };
+  /** Honest 4-pillar totals & shares (both % of Total Damage and % of Build Power vs 10/20/20/50 target) */
+  fourPillarTotals: Record<FourPillarKey, number>;
+  fourPillarTotalSharesPct: Record<FourPillarKey, number>;
+  fourPillarBuildSharesPct: {
+    passives: number;
+    base_weapons: number;
+    base_evolutions: number;
+    long_term_scaling: number;
+  };
+  scalingOriginTotals: Record<ScalingOriginKey, number>;
+  scalingOriginSharesPct: Record<ScalingOriginKey, number>;
   coreMatchTotals: Record<CoreMatchSubKey, number>;
   coreMatchSharesPct: Record<CoreMatchSubKey, number>;
   categoryTotals: Record<AttributionCategoryKey, number>;
@@ -432,35 +588,21 @@ export interface PostHogBreakdownReport {
     topEvolutions: SourceLeaderboardRow[];
     topSkillNodes: SourceLeaderboardRow[];
   };
+  /** In-Battle Set 1 -> Set N scaling curves (damage, multiplier, scaling share %, Q4/Q1 slope) */
+  inBattleScaling: {
+    overall: AggregatedScalingSlice;
+    byMode: AggregatedScalingSlice[];
+    byWorldOrAct: AggregatedScalingSlice[];
+    byFighter: AggregatedScalingSlice[];
+  };
+  /** Across-Summit Floor 1 -> Floor 22+ exponential Enemy HP vs Player DPM / Dmg per Set / Peak Hit curve */
+  summitAscensionCurve: SummitFloorAscensionRow[];
   hpTimeAdventure: HpTimeBudgetGroupRow[];
   hpTimeAdventureByWorld: HpTimeBudgetGroupRow[];
   hpTimeSpire: HpTimeBudgetGroupRow[];
   coopDuos: CoopDuoSummary[];
   fights: BreakdownFightRow[];
 }
-
-const BASE_ACT_CURVE: Record<
-  number,
-  { start: number; end: number; eliteMult: number; boss: number; timer: number; skirmishTimer: number }
-> = {
-  1: { start: 94, end: 405, eliteMult: 1.22, boss: 690, timer: 108, skirmishTimer: 81 },
-  2: { start: 455, end: 1120, eliteMult: 1.22, boss: 1680, timer: 118, skirmishTimer: 100 },
-  3: { start: 1120, end: 2080, eliteMult: 1.22, boss: 2950, timer: 120, skirmishTimer: 108 },
-};
-
-const actCurveFor = (act: number) => {
-  if (act <= 3) return BASE_ACT_CURVE[act] ?? BASE_ACT_CURVE[1];
-  const endlessStep = act - 3;
-  const scale = Math.pow(1.75, endlessStep);
-  return {
-    start: Math.round(BASE_ACT_CURVE[3].end * 0.95 * scale),
-    end: Math.round(BASE_ACT_CURVE[3].boss * 1.2 * scale),
-    eliteMult: 1.42,
-    boss: Math.round(BASE_ACT_CURVE[3].boss * 1.65 * scale),
-    timer: Math.max(85, 118 - endlessStep * 5),
-    skirmishTimer: Math.max(80, 112 - endlessStep * 5),
-  };
-};
 
 const LEVEL_BY_ID = new Map<string, LevelDef>(LEVELS.map(l => [l.id, l]));
 const LEVEL_BY_FOE_NAME = new Map<string, LevelDef>();
@@ -526,23 +668,13 @@ export const resolveEncounterBudget = (opts: {
         ? opts.spireNodeKind
         : 'skirmish';
     const row = parseSpireRow(opts.levelId, kind);
-    const curve = actCurveFor(act);
-    const asc = ascensionModifiers(opts.spireAscension ?? 0);
     const effRow = row ?? (kind === 'boss' ? 6 : 2);
-    const rowFrac = Math.max(0, Math.min(1, effRow / 5));
-    let expected1pHp =
-      kind === 'boss'
-        ? curve.boss
-        : Math.round((curve.start + (curve.end - curve.start) * rowFrac) * (kind === 'elite' ? curve.eliteMult : 1));
-    expected1pHp = Math.round(expected1pHp * asc.foeHpScale * (kind === 'skirmish' ? 1 : asc.bossHpScale));
-
-    const timerBase =
-      kind === 'boss'
-        ? curve.timer + 20
-        : kind === 'elite'
-          ? curve.timer + 10
-          : curve.skirmishTimer + (act === 1 ? effRow * 3 : 0);
-    const timeSlottedSec = Math.max(60, Math.round(timerBase * asc.timerScale));
+    const { hp: expected1pHp, timer: timeSlottedSec } = expectedSpireEncounterBudget({
+      act,
+      row: effRow,
+      kind,
+      ascension: opts.spireAscension ?? 0,
+    });
     const hpRef = opts.foeMaxHp > 0 ? opts.foeMaxHp : expected1pHp;
     const requiredDpm = round3(hpRef / (timeSlottedSec / 60));
 
@@ -571,6 +703,38 @@ const EMPTY_PILLARS = (): Record<AttributionPillarKey, number> => ({
   weapons: 0,
   evolutions: 0,
   core_match: 0,
+});
+
+const EMPTY_FOUR_PILLARS = (): Record<FourPillarKey, number> => ({
+  passives: 0,
+  base_weapons: 0,
+  base_evolutions: 0,
+  long_term_scaling: 0,
+  core_match: 0,
+});
+
+const EMPTY_SCALING_ORIGINS = (): Record<ScalingOriginKey, number> => ({
+  from_evolutions: 0,
+  from_weapons: 0,
+  from_passives: 0,
+  from_summit: 0,
+  from_board_other: 0,
+});
+
+const EMPTY_IN_BATTLE_CURVE = (): InBattleScalingCurve => ({
+  sets: [],
+  setCount: 0,
+  firstSetDamage: 0,
+  lastSetDamage: 0,
+  peakSetDamage: 0,
+  q1AvgDamage: 0,
+  q4AvgDamage: 0,
+  q4ToQ1Ratio: null,
+  peakToFirstRatio: null,
+  startMult: 1,
+  endMult: 1,
+  peakMult: 1,
+  perSetGrowthFactor: null,
 });
 
 const EMPTY_CORE_MATCH = (): Record<CoreMatchSubKey, number> => ({
@@ -633,6 +797,7 @@ const isFighterPassiveLabel = (label: string, note?: string): boolean => {
 
 const resolvePillarForSource = (opts: {
   sourceRef?: string;
+  causedByEvoId?: string;
   label: string;
   note?: string;
   metaId?: string;
@@ -646,16 +811,19 @@ const resolvePillarForSource = (opts: {
   if (ref.startsWith('upgrade:') || lowNote.includes('workshop') || low.includes('heavy hitter')) {
     return { pillar: 'core_match', coreSub: 'workshop' };
   }
-  if (ref.startsWith('evo:') || opts.metaKind === 'evolution' || low.includes('active evo')) {
+  if (ref.startsWith('summit:')) {
+    return { pillar: 'core_match', coreSub: 'other_core' };
+  }
+  if (ref.startsWith('evo:') || Boolean(opts.causedByEvoId) || opts.metaKind === 'evolution' || low.includes('active evo')) {
     return { pillar: 'evolutions' };
+  }
+  if (ref.startsWith('scaling_passive:') || ref.startsWith('passive:') || ref.startsWith('node:') || opts.metaKind === 'skill') {
+    return { pillar: 'passives' };
   }
   if (ref.startsWith('weapon:') || opts.metaKind === 'weapon' || low.includes('time surge') || lowNote.includes('time conversion')) {
     return { pillar: 'weapons' };
   }
   if (
-    ref.startsWith('passive:') ||
-    ref.startsWith('node:') ||
-    opts.metaKind === 'skill' ||
     (opts.metaKind === 'passive' && !opts.metaId?.startsWith('upgrade:')) ||
     isFighterPassiveLabel(opts.label, opts.note)
   ) {
@@ -682,6 +850,63 @@ const resolvePillarForSource = (opts: {
     return { pillar: 'core_match', coreSub: 'encounter_mechanics' };
   }
   return { pillar: 'core_match', coreSub: 'other_core' };
+};
+
+const inferLegacyScalingTier = (opts: {
+  explicitTier?: ScalingTier;
+  sourceRef?: string;
+  label?: string;
+  note?: string;
+}): ScalingTier => {
+  if (opts.explicitTier === 'scaling' || opts.explicitTier === 'base') return opts.explicitTier;
+  const ref = opts.sourceRef ?? '';
+  if (ref.startsWith('scaling_passive:') || ref.startsWith('summit:') || ref === 'bonus:board_power' || ref === 'bonus:battle_scaling') {
+    return 'scaling';
+  }
+  const low = (opts.label ?? '').toLowerCase();
+  const lowNote = (opts.note ?? '').toLowerCase();
+  if (
+    low.includes('board-slot power') ||
+    low.includes('(slot)') ||
+    low.includes('slot power') ||
+    low.includes('battle scaling') ||
+    low.includes('summit resonance') ||
+    low.includes('starforge') ||
+    low.includes('snowball') ||
+    low.includes('echo amplification') ||
+    low.includes('mark amplification') ||
+    low.includes('burn amplification') ||
+    lowNote.includes('fight-long') ||
+    lowNote.includes('permanent') ||
+    lowNote.includes('compounding') ||
+    lowNote.includes('scaling')
+  ) {
+    return 'scaling';
+  }
+  return 'base';
+};
+
+const mapToFourPillar = (opts: {
+  pillar: AttributionPillarKey;
+  scalingTier: ScalingTier;
+  sourceRef?: string;
+  causedByEvoId?: string;
+}): { fourPillar: FourPillarKey; scalingOrigin?: ScalingOriginKey } => {
+  if (opts.scalingTier === 'scaling') {
+    const ref = opts.sourceRef ?? '';
+    let scalingOrigin: ScalingOriginKey = 'from_board_other';
+    if (ref.startsWith('summit:')) scalingOrigin = 'from_summit';
+    else if (opts.pillar === 'evolutions' || Boolean(opts.causedByEvoId) || ref.startsWith('evo:')) scalingOrigin = 'from_evolutions';
+    else if (opts.pillar === 'weapons' || ref.startsWith('weapon:')) scalingOrigin = 'from_weapons';
+    else if (opts.pillar === 'passives' || ref.startsWith('scaling_passive:') || ref.startsWith('passive:') || ref.startsWith('node:')) {
+      scalingOrigin = 'from_passives';
+    }
+    return { fourPillar: 'long_term_scaling', scalingOrigin };
+  }
+  if (opts.pillar === 'passives') return { fourPillar: 'passives' };
+  if (opts.pillar === 'weapons') return { fourPillar: 'base_weapons' };
+  if (opts.pillar === 'evolutions') return { fourPillar: 'base_evolutions' };
+  return { fourPillar: 'core_match' };
 };
 
 const EMPTY_CATEGORIES = (): Record<AttributionCategoryKey, number> => ({
@@ -733,6 +958,8 @@ const COLLATERAL_EVENT: Record<string, RunEventType> = {
 const classifyMultBucket = (label: string, sourceRef?: string, note?: string): string => {
   const low = label.toLowerCase();
   const lowNote = (note ?? '').toLowerCase();
+  if (sourceRef?.startsWith('summit:') || low.includes('summit resonance')) return 'Starfall Summit Scaling';
+  if (sourceRef?.startsWith('scaling_passive:')) return 'Scaling Passives';
   if (low.includes('weakness') || lowNote.includes('vulnerability')) return 'Foe Weakness (Mechanic)';
   if (low.includes('surge')) return 'Shading Surge';
   if (low.includes('holo')) return 'Holo Cards';
@@ -745,6 +972,20 @@ const classifyMultBucket = (label: string, sourceRef?: string, note?: string): s
   return 'Other Multipliers';
 };
 
+const isBoardSlotPowerItem = (item: { label: string; sourceRef?: string; note?: string }): boolean => {
+  const low = item.label.toLowerCase();
+  const lowNote = (item.note ?? '').toLowerCase();
+  return (
+    item.sourceRef === 'bonus:board_power' ||
+    item.sourceRef === 'summit:slot_mastery' ||
+    low.includes('board-slot power') ||
+    low.includes('(slot)') ||
+    low.includes('slot power') ||
+    lowNote.includes('matched board slots') ||
+    lowNote.includes('permanent slot power')
+  );
+};
+
 const classifyFlatCategory = (
   sourceRef: string | undefined,
   label: string,
@@ -752,20 +993,92 @@ const classifyFlatCategory = (
 ): AttributionCategoryKey => {
   const lowLabel = label.toLowerCase();
   const lowNote = (note ?? '').toLowerCase();
-  if (lowLabel.includes('board-slot power') || lowLabel.includes('slot power')) return 'slot_power';
+  if (isBoardSlotPowerItem({ label, sourceRef, note })) return 'slot_power';
   if (sourceRef?.startsWith('upgrade:') || lowNote.includes('workshop')) return 'workshop';
   if (sourceRef?.startsWith('weapon:') || lowLabel.includes('time surge')) return 'weapons_flat';
   if (sourceRef?.startsWith('evo:')) return 'evolutions_flat';
   if (sourceRef?.startsWith('node:')) return 'skill_tree';
-  if (sourceRef?.startsWith('passive:') || isFighterPassiveLabel(label, note)) return 'fighter_passive';
+  if (sourceRef?.startsWith('scaling_passive:') || sourceRef?.startsWith('passive:') || isFighterPassiveLabel(label, note)) {
+    return 'fighter_passive';
+  }
   if (lowLabel.includes('synergy') || lowNote.includes('synergy')) return 'synergy_hooks';
   return 'other_flat';
 };
 
+const finalizeInBattleCurve = (sets: InBattleSetPoint[]): InBattleScalingCurve => {
+  const setCount = sets.length;
+  if (setCount === 0) return EMPTY_IN_BATTLE_CURVE();
+  const firstSetDamage = sets[0].turnDamage;
+  const lastSetDamage = sets[setCount - 1].turnDamage;
+  let peakSetDamage = 0;
+  let peakMult = 1;
+  for (const pt of sets) {
+    if (pt.turnDamage > peakSetDamage) peakSetDamage = pt.turnDamage;
+    if (pt.multiplier > peakMult) peakMult = pt.multiplier;
+  }
+
+  let q1AvgDamage = firstSetDamage;
+  let q4AvgDamage = lastSetDamage;
+  let q4ToQ1Ratio: number | null = null;
+  if (setCount >= 4) {
+    const qSize = Math.max(1, Math.floor(setCount / 4));
+    q1AvgDamage = sets.slice(0, qSize).reduce((s, p) => s + p.turnDamage, 0) / qSize;
+    q4AvgDamage = sets.slice(-qSize).reduce((s, p) => s + p.turnDamage, 0) / qSize;
+    q4ToQ1Ratio = q1AvgDamage > 0 ? round3(q4AvgDamage / q1AvgDamage) : null;
+  }
+
+  const peakToFirstRatio = firstSetDamage > 0 ? round3(peakSetDamage / firstSetDamage) : null;
+  const startMult = sets[0].multiplier;
+  const endMult = sets[setCount - 1].multiplier;
+
+  // OLS slope on ln(turnDamage) vs setIndex gives geometric per-Set growth factor
+  let perSetGrowthFactor: number | null = null;
+  const posPts = sets.filter(p => p.turnDamage > 0);
+  if (posPts.length >= 2) {
+    const n = posPts.length;
+    let sx = 0;
+    let sy = 0;
+    for (const p of posPts) {
+      sx += p.setIndex;
+      sy += Math.log(p.turnDamage);
+    }
+    const mx = sx / n;
+    const my = sy / n;
+    let num = 0;
+    let den = 0;
+    for (const p of posPts) {
+      const dx = p.setIndex - mx;
+      num += dx * (Math.log(p.turnDamage) - my);
+      den += dx * dx;
+    }
+    if (den > 0) {
+      perSetGrowthFactor = round3(Math.exp(num / den));
+    }
+  }
+
+  return {
+    sets,
+    setCount,
+    firstSetDamage: Math.round(firstSetDamage * 10) / 10,
+    lastSetDamage: Math.round(lastSetDamage * 10) / 10,
+    peakSetDamage: Math.round(peakSetDamage * 10) / 10,
+    q1AvgDamage: Math.round(q1AvgDamage * 10) / 10,
+    q4AvgDamage: Math.round(q4AvgDamage * 10) / 10,
+    q4ToQ1Ratio,
+    peakToFirstRatio,
+    startMult: round3(startMult),
+    endMult: round3(endMult),
+    peakMult: round3(peakMult),
+    perSetGrowthFactor,
+  };
+};
+
 /**
- * Attributes every point of damage in `RunState.log` across unified owner pillars
- * (`passives`, `weapons`, `evolutions`, `core_match`), additive categories, and
- * per-item sources, conserving exact `replayedDamage`.
+ * Attributes every point of damage in `RunState.log` across legacy owner pillars
+ * (`passives`, `weapons`, `evolutions`, `core_match`), honest 4-pillar build split
+ * (`passives`, `base_weapons`, `base_evolutions`, `long_term_scaling`, `core_match`),
+ * scaling-origin breakdown, in-battle scaling curve, additive categories, and
+ * per-item sources — conserving exact `replayedDamage`.
  */
 export const attributeRunLog = (
   log: readonly FightLogEntry[],
@@ -774,20 +1087,38 @@ export const attributeRunLog = (
   replayedDamage: number;
   replayedSets: number;
   pillarDamage: Record<AttributionPillarKey, number>;
+  fourPillarDamage: Record<FourPillarKey, number>;
+  scalingOriginDamage: Record<ScalingOriginKey, number>;
+  inBattleCurve: InBattleScalingCurve;
   coreMatchBreakdown: Record<CoreMatchSubKey, number>;
   categoryDamage: Record<AttributionCategoryKey, number>;
   multBreakdown: Record<string, number>;
   sourceDamage: Record<string, { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; damage: number }>;
 } => {
   const pillarDamage = EMPTY_PILLARS();
+  const fourPillarDamage = EMPTY_FOUR_PILLARS();
+  const scalingOriginDamage = EMPTY_SCALING_ORIGINS();
   const coreMatchBreakdown = EMPTY_CORE_MATCH();
   const categoryDamage = EMPTY_CATEGORIES();
   const multBreakdown: Record<string, number> = {};
   const sourceDamage: Record<string, { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; damage: number }> = {};
+  const setPoints: InBattleSetPoint[] = [];
 
   let replayedDamage = 0;
   let replayedSets = 0;
   let lastChargePillar: AttributionPillarKey | null = null;
+
+  const creditFourPillar = (
+    fourPillar: FourPillarKey,
+    scalingOrigin: ScalingOriginKey | undefined,
+    amt: number
+  ) => {
+    if (!Number.isFinite(amt) || amt <= 0) return;
+    fourPillarDamage[fourPillar] += amt;
+    if (fourPillar === 'long_term_scaling') {
+      scalingOriginDamage[scalingOrigin ?? 'from_board_other'] += amt;
+    }
+  };
 
   const creditSource = (
     meta: { id: string; name: string; kind: string; weaponId?: string },
@@ -824,6 +1155,7 @@ export const attributeRunLog = (
         });
         const resolved = resolvePillarForSource({
           sourceRef: l.sourceRef ?? cMeta.id,
+          causedByEvoId: l.causedByEvoId,
           label: l.source ?? l.text ?? cMeta.name,
           metaId: cMeta.id,
           metaKind: cMeta.kind,
@@ -833,21 +1165,77 @@ export const attributeRunLog = (
     }
 
     if (e.damage <= 0) {
+      if (e.kind === 'set') {
+        setPoints.push({
+          setIndex: replayedSets,
+          tMs: e.t,
+          setDamage: 0,
+          turnDamage: 0,
+          baseBeforeMult: Math.round((e.set?.baseDamageBeforeMult ?? 0) * 10) / 10,
+          multiplier: round3(Math.max(1, e.set?.multiplier ?? 1)),
+          compoundingMult: round3(Math.max(1, e.set?.compoundingMult ?? 1)),
+          scalingDamage: 0,
+          scalingSharePct: 0,
+        });
+      }
       lastChargePillar = nextChargePillar;
       continue;
     }
+
+    const scalingBeforeEntry = fourPillarDamage.long_term_scaling;
     replayedDamage += e.damage;
 
     // 1. Attribute Set's own hit (`e.setDamage`)
     if (e.kind === 'set' && e.set && e.setDamage > 0) {
       const m = e.set;
       const setCats: Partial<Record<AttributionCategoryKey, number>> = {};
-      const setSources: { meta: { id: string; name: string; kind: string; weaponId?: string }; pillar: AttributionPillarKey; coreSub?: CoreMatchSubKey; amt: number }[] = [];
+      const setSources: {
+        meta: { id: string; name: string; kind: string; weaponId?: string };
+        pillar: AttributionPillarKey;
+        coreSub?: CoreMatchSubKey;
+        fourPillar: FourPillarKey;
+        scalingOrigin?: ScalingOriginKey;
+        amt: number;
+      }[] = [];
       const setMults: { bucket: string; amt: number }[] = [];
 
       const addSetCat = (cat: AttributionCategoryKey, amt: number) => {
         if (!Number.isFinite(amt) || amt <= 0) return;
         setCats[cat] = (setCats[cat] ?? 0) + amt;
+      };
+
+      const pushProvenanceSource = (opts: {
+        meta: { id: string; name: string; kind: string; weaponId?: string };
+        pillar: AttributionPillarKey;
+        coreSub?: CoreMatchSubKey;
+        explicitTier?: ScalingTier;
+        sourceRef?: string;
+        causedByEvoId?: string;
+        label?: string;
+        note?: string;
+        amt: number;
+      }) => {
+        if (!Number.isFinite(opts.amt) || opts.amt <= 0) return;
+        const tier = inferLegacyScalingTier({
+          explicitTier: opts.explicitTier,
+          sourceRef: opts.sourceRef ?? opts.meta.id,
+          label: opts.label ?? opts.meta.name,
+          note: opts.note,
+        });
+        const mapped = mapToFourPillar({
+          pillar: opts.pillar,
+          scalingTier: tier,
+          sourceRef: opts.sourceRef ?? opts.meta.id,
+          causedByEvoId: opts.causedByEvoId,
+        });
+        setSources.push({
+          meta: opts.meta,
+          pillar: opts.pillar,
+          coreSub: opts.coreSub,
+          fourPillar: mapped.fourPillar,
+          scalingOrigin: mapped.scalingOrigin,
+          amt: opts.amt,
+        });
       };
 
       const baseCards = m.baseCards ?? Math.min(m.cards, (m.cardCount ?? 3) * 2);
@@ -857,38 +1245,143 @@ export const attributeRunLog = (
         meta: { id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' },
         pillar: 'core_match',
         coreSub: 'base_cards',
+        fourPillar: 'core_match',
         amt: baseCards,
       });
+
       if (cardBonus > 0) {
-        addSetCat('card_power', cardBonus);
-        setSources.push({
-          meta: { id: 'system:card_power', name: 'Card Power / Holo', kind: 'bonus' },
-          pillar: 'core_match',
-          coreSub: 'card_holo_slot_power',
-          amt: cardBonus,
-        });
+        const cpItems = (m.cardPowerItems ?? []).filter(it => it.amount > 0);
+        if (cpItems.length > 0) {
+          let cpSum = 0;
+          for (const it of cpItems) {
+            cpSum += it.amount;
+            addSetCat('card_power', it.amount);
+            const isSystemCard =
+              !it.sourceRef || it.sourceRef === 'set:card_bonus' || it.sourceRef === 'bonus:holo';
+            const meta = isSystemCard
+              ? { id: it.sourceRef ?? 'system:card_power', name: it.label || 'Card Power / Holo', kind: 'bonus' }
+              : resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons });
+            const owner = isSystemCard
+              ? { pillar: 'core_match' as const, coreSub: 'card_holo_slot_power' as const }
+              : resolvePillarForSource({
+                  sourceRef: it.sourceRef,
+                  causedByEvoId: it.causedByEvoId,
+                  label: it.label,
+                  note: it.note,
+                  metaId: meta.id,
+                  metaKind: meta.kind,
+                });
+            pushProvenanceSource({
+              meta,
+              pillar: owner.pillar,
+              coreSub: owner.coreSub,
+              explicitTier: it.scalingTier,
+              sourceRef: it.sourceRef,
+              causedByEvoId: it.causedByEvoId,
+              label: it.label,
+              note: it.note,
+              amt: it.amount,
+            });
+          }
+          const cpRem = cardBonus - cpSum;
+          if (cpRem > 0.05) {
+            addSetCat('card_power', cpRem);
+            setSources.push({
+              meta: { id: 'system:card_power', name: 'Card Power / Holo', kind: 'bonus' },
+              pillar: 'core_match',
+              coreSub: 'card_holo_slot_power',
+              fourPillar: 'core_match',
+              amt: cpRem,
+            });
+          }
+        } else {
+          addSetCat('card_power', cardBonus);
+          setSources.push({
+            meta: { id: 'system:card_power', name: 'Card Power / Holo', kind: 'bonus' },
+            pillar: 'core_match',
+            coreSub: 'card_holo_slot_power',
+            fourPillar: 'core_match',
+            amt: cardBonus,
+          });
+        }
       }
 
       let collateralSum = 0;
-      for (const [kind, pts] of Object.entries(m.collateral ?? {})) {
-        if (!pts || pts <= 0) continue;
-        collateralSum += pts;
-        const evType = COLLATERAL_EVENT[kind];
-        const meta = resolveDamageSourceMeta({
-          line: evType ? { type: evType, amount: pts } : undefined,
-          label: kind,
-          held: heldWeapons,
-        });
-        const cat: AttributionCategoryKey =
-          meta.kind === 'weapon' ? 'weapons_flat' : 'other_flat';
-        addSetCat(cat, pts);
-        const owner = resolvePillarForSource({
-          sourceRef: meta.id,
-          label: meta.name,
-          metaId: meta.id,
-          metaKind: meta.kind,
-        });
-        setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: pts });
+      const collItems = (m.collateralItems ?? []).filter(it => it.amount > 0);
+      if (collItems.length > 0) {
+        for (const it of collItems) {
+          collateralSum += it.amount;
+          const meta = resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons });
+          const owner = resolvePillarForSource({
+            sourceRef: it.sourceRef,
+            causedByEvoId: it.causedByEvoId,
+            label: it.label,
+            note: it.note,
+            metaId: meta.id,
+            metaKind: meta.kind,
+          });
+          const cat: AttributionCategoryKey =
+            owner.pillar === 'evolutions'
+              ? 'evolutions_flat'
+              : owner.pillar === 'weapons'
+                ? 'weapons_flat'
+                : owner.pillar === 'passives'
+                  ? 'fighter_passive'
+                  : 'other_flat';
+          addSetCat(cat, it.amount);
+          pushProvenanceSource({
+            meta,
+            pillar: owner.pillar,
+            coreSub: owner.coreSub,
+            explicitTier: it.scalingTier,
+            sourceRef: it.sourceRef ?? meta.id,
+            causedByEvoId: it.causedByEvoId,
+            label: it.label,
+            note: it.note,
+            amt: it.amount,
+          });
+        }
+        const rawCollSum = Object.values(m.collateral ?? {}).reduce((s, v) => s + (v && v > 0 ? v : 0), 0);
+        const collRem = rawCollSum - collateralSum;
+        if (collRem > 0.05) {
+          collateralSum += collRem;
+          addSetCat('other_flat', collRem);
+          setSources.push({
+            meta: { id: 'fx:collateral', name: 'Collateral Cards', kind: 'bonus' },
+            pillar: 'core_match',
+            coreSub: 'other_core',
+            fourPillar: 'core_match',
+            amt: collRem,
+          });
+        }
+      } else {
+        for (const [kind, pts] of Object.entries(m.collateral ?? {})) {
+          if (!pts || pts <= 0) continue;
+          collateralSum += pts;
+          const evType = COLLATERAL_EVENT[kind];
+          const meta = resolveDamageSourceMeta({
+            line: evType ? { type: evType, amount: pts } : undefined,
+            label: kind,
+            held: heldWeapons,
+          });
+          const cat: AttributionCategoryKey =
+            meta.kind === 'weapon' ? 'weapons_flat' : 'other_flat';
+          addSetCat(cat, pts);
+          const owner = resolvePillarForSource({
+            sourceRef: meta.id,
+            label: meta.name,
+            metaId: meta.id,
+            metaKind: meta.kind,
+          });
+          pushProvenanceSource({
+            meta,
+            pillar: owner.pillar,
+            coreSub: owner.coreSub,
+            sourceRef: meta.id,
+            label: meta.name,
+            amt: pts,
+          });
+        }
       }
 
       const surgeInMult = (m.multItems ?? []).some(it => it.label.toLowerCase().includes('surge'));
@@ -902,6 +1395,7 @@ export const attributeRunLog = (
           meta: { id: 'mult:shading_surge', name: 'Shading Surge', kind: 'mult' },
           pillar: 'core_match',
           coreSub: 'encounter_mechanics',
+          fourPillar: 'core_match',
           amt: surgeLift,
         });
       }
@@ -910,36 +1404,98 @@ export const attributeRunLog = (
       let hasBoardPowerItem = false;
       for (const item of m.flatItems ?? []) {
         if (item.amount <= 0) continue;
-        if (item.label.toLowerCase().includes('board-slot power')) hasBoardPowerItem = true;
+        const isSlotItem = isBoardSlotPowerItem(item);
+        if (isSlotItem) hasBoardPowerItem = true;
         flatSum += item.amount;
         const cat = classifyFlatCategory(item.sourceRef, item.label, item.note);
         addSetCat(cat, item.amount);
+        const hasRealSlotOwner =
+          isSlotItem && Boolean(item.sourceRef && item.sourceRef !== 'bonus:board_power');
         const meta =
-          cat === 'slot_power'
+          cat === 'slot_power' && !hasRealSlotOwner
             ? { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' }
             : cat === 'workshop'
               ? { id: 'upgrade:heavy_hitter', name: item.label || 'Workshop Upgrade', kind: 'passive' }
               : resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held: heldWeapons });
         const owner = resolvePillarForSource({
           sourceRef: item.sourceRef,
+          causedByEvoId: item.causedByEvoId,
           label: item.label,
           note: item.note,
           metaId: meta.id,
           metaKind: meta.kind,
         });
-        setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: item.amount });
+        pushProvenanceSource({
+          meta,
+          pillar: owner.pillar,
+          coreSub: owner.coreSub,
+          explicitTier: item.scalingTier,
+          sourceRef: item.sourceRef ?? meta.id,
+          causedByEvoId: item.causedByEvoId,
+          label: item.label,
+          note: item.note,
+          amt: item.amount,
+        });
       }
 
-      if ((m.slotBonus ?? 0) > 0 && !hasBoardPowerItem) {
-        const sb = m.slotBonus ?? 0;
-        flatSum += sb;
-        addSetCat('slot_power', sb);
-        setSources.push({
-          meta: { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' },
-          pillar: 'core_match',
-          coreSub: 'card_holo_slot_power',
-          amt: sb,
-        });
+      if (!hasBoardPowerItem) {
+        const sbItems = (m.slotBonusItems ?? []).filter(it => it.amount > 0);
+        if (sbItems.length > 0) {
+          let sbSum = 0;
+          for (const it of sbItems) {
+            sbSum += it.amount;
+            flatSum += it.amount;
+            addSetCat('slot_power', it.amount);
+            const hasRealOwner = Boolean(it.sourceRef && it.sourceRef !== 'bonus:board_power');
+            const meta = hasRealOwner
+              ? resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons })
+              : { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' };
+            const owner = resolvePillarForSource({
+              sourceRef: it.sourceRef,
+              causedByEvoId: it.causedByEvoId,
+              label: it.label,
+              note: it.note,
+              metaId: meta.id,
+              metaKind: meta.kind,
+            });
+            pushProvenanceSource({
+              meta,
+              pillar: owner.pillar,
+              coreSub: owner.coreSub,
+              explicitTier: it.scalingTier ?? 'scaling',
+              sourceRef: it.sourceRef ?? 'bonus:board_power',
+              causedByEvoId: it.causedByEvoId,
+              label: it.label,
+              note: it.note,
+              amt: it.amount,
+            });
+          }
+          const sbRem = (m.slotBonus ?? 0) - sbSum;
+          if (sbRem > 0.05) {
+            flatSum += sbRem;
+            addSetCat('slot_power', sbRem);
+            setSources.push({
+              meta: { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' },
+              pillar: 'core_match',
+              coreSub: 'card_holo_slot_power',
+              fourPillar: 'long_term_scaling',
+              scalingOrigin: 'from_board_other',
+              amt: sbRem,
+            });
+          }
+        } else if ((m.slotBonus ?? 0) > 0) {
+          const sb = m.slotBonus ?? 0;
+          flatSum += sb;
+          addSetCat('slot_power', sb);
+          setSources.push({
+            meta: { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' },
+            pillar: 'core_match',
+            coreSub: 'card_holo_slot_power',
+            fourPillar: 'long_term_scaling',
+            scalingOrigin: 'from_board_other',
+            amt: sb,
+          });
+        }
       }
 
       const flatRem = m.flatBonus - flatSum;
@@ -950,6 +1506,7 @@ export const attributeRunLog = (
           setSources.push({
             meta: { id: 'system:synergy_hooks', name: 'Synergy Hooks', kind: 'bonus' },
             pillar: 'weapons',
+            fourPillar: 'base_weapons',
             amt: synAmt,
           });
         }
@@ -960,6 +1517,7 @@ export const attributeRunLog = (
             meta: { id: 'system:other_flat', name: 'Other Set Flat', kind: 'bonus' },
             pillar: 'core_match',
             coreSub: 'other_core',
+            fourPillar: 'core_match',
             amt: remAfterSyn,
           });
         }
@@ -983,21 +1541,34 @@ export const attributeRunLog = (
               : { id: `mult:${bucket.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`, name: bucket, kind: 'mult' };
             const owner = resolvePillarForSource({
               sourceRef: it.sourceRef,
+              causedByEvoId: it.causedByEvoId,
               label: it.label,
               note: it.note,
               metaId: meta.id,
               metaKind: meta.kind,
               lastChargePillar,
             });
-            setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: partAmt });
+            pushProvenanceSource({
+              meta,
+              pillar: owner.pillar,
+              coreSub: owner.coreSub,
+              explicitTier: it.scalingTier,
+              sourceRef: it.sourceRef ?? meta.id,
+              causedByEvoId: it.causedByEvoId,
+              label: it.label,
+              note: it.note,
+              amt: partAmt,
+            });
           }
         } else {
           const bucket = m.rainbow ? 'Rainbow Multiplier' : 'Other Multipliers';
+          const isRainbowWeapon = m.rainbow && heldWeapons.includes('rainbow-charm');
           setMults.push({ bucket, amt: multLift });
           setSources.push({
             meta: { id: m.rainbow ? 'mult:rainbow' : 'mult:other', name: bucket, kind: 'mult' },
-            pillar: m.rainbow && heldWeapons.includes('rainbow-charm') ? 'weapons' : 'core_match',
+            pillar: isRainbowWeapon ? 'weapons' : 'core_match',
             coreSub: 'other_core',
+            fourPillar: isRainbowWeapon ? 'base_weapons' : 'core_match',
             amt: multLift,
           });
         }
@@ -1011,12 +1582,23 @@ export const attributeRunLog = (
         const meta = resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons });
         const owner = resolvePillarForSource({
           sourceRef: it.sourceRef,
+          causedByEvoId: it.causedByEvoId,
           label: it.label,
           note: it.note,
           metaId: meta.id,
           metaKind: meta.kind,
         });
-        setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: it.amount });
+        pushProvenanceSource({
+          meta,
+          pillar: owner.pillar,
+          coreSub: owner.coreSub,
+          explicitTier: it.scalingTier,
+          sourceRef: it.sourceRef ?? meta.id,
+          causedByEvoId: it.causedByEvoId,
+          label: it.label,
+          note: it.note,
+          amt: it.amount,
+        });
       }
       if ((m.extra ?? 0) - extraSum > 0.05) {
         const remExtra = (m.extra ?? 0) - extraSum;
@@ -1025,6 +1607,7 @@ export const attributeRunLog = (
           meta: { id: 'system:extras', name: 'Purity & Trap Extras', kind: 'bonus' },
           pillar: 'core_match',
           coreSub: 'encounter_mechanics',
+          fourPillar: 'core_match',
           amt: remExtra,
         });
       }
@@ -1041,6 +1624,7 @@ export const attributeRunLog = (
         for (const sr of setSources) {
           const scaledAmt = sr.amt * scale;
           pillarDamage[sr.pillar] += scaledAmt;
+          creditFourPillar(sr.fourPillar, sr.scalingOrigin, scaledAmt);
           if (sr.pillar === 'core_match') {
             coreMatchBreakdown[sr.coreSub ?? 'other_core'] += scaledAmt;
           }
@@ -1049,12 +1633,14 @@ export const attributeRunLog = (
       } else {
         categoryDamage.base_cards += e.setDamage;
         pillarDamage.core_match += e.setDamage;
+        creditFourPillar('core_match', undefined, e.setDamage);
         coreMatchBreakdown.base_cards += e.setDamage;
         creditSource({ id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, 'core_match', e.setDamage);
       }
     } else if (e.setDamage > 0) {
       categoryDamage.base_cards += e.setDamage;
       pillarDamage.core_match += e.setDamage;
+      creditFourPillar('core_match', undefined, e.setDamage);
       coreMatchBreakdown.base_cards += e.setDamage;
       creditSource({ id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, 'core_match', e.setDamage);
     }
@@ -1063,11 +1649,79 @@ export const attributeRunLog = (
     const triggered = Math.max(0, e.damage - e.setDamage);
     if (triggered > 0) {
       const hasSetMath = e.kind === 'set' && Boolean(e.set);
+      const setCompMult = hasSetMath ? Math.max(1, e.set?.compoundingMult ?? 1) : 1;
+      const scalingOriginWeights: Partial<Record<ScalingOriginKey, number>> = {};
+      let scalingOriginWeightTotal = 0;
+      if (setCompMult > 1.005 && e.set?.multItems) {
+        for (const it of e.set.multItems) {
+          if (it.amount <= 1) continue;
+          const mTier = inferLegacyScalingTier({
+            explicitTier: it.scalingTier,
+            sourceRef: it.sourceRef,
+            label: it.label,
+            note: it.note,
+          });
+          if (mTier !== 'scaling') continue;
+          const mMeta = it.sourceRef
+            ? resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons })
+            : undefined;
+          const mOwner = resolvePillarForSource({
+            sourceRef: it.sourceRef,
+            causedByEvoId: it.causedByEvoId,
+            label: it.label,
+            note: it.note,
+            metaId: mMeta?.id,
+            metaKind: mMeta?.kind,
+            lastChargePillar,
+          });
+          const mMapped = mapToFourPillar({
+            pillar: mOwner.pillar,
+            scalingTier: 'scaling',
+            sourceRef: it.sourceRef ?? mMeta?.id,
+            causedByEvoId: it.causedByEvoId,
+          });
+          const origin: ScalingOriginKey = mMapped.scalingOrigin ?? 'from_board_other';
+          const w = Math.log(it.amount);
+          scalingOriginWeights[origin] = (scalingOriginWeights[origin] ?? 0) + w;
+          scalingOriginWeightTotal += w;
+        }
+      }
+
+      const creditTriggeredFourPillar = (
+        fourPillar: FourPillarKey,
+        scalingOrigin: ScalingOriginKey | undefined,
+        tier: ScalingTier,
+        scaledAmt: number
+      ) => {
+        if (setCompMult > 1.005 && tier === 'base') {
+          const basePart = scaledAmt / setCompMult;
+          const scalingPart = scaledAmt - basePart;
+          creditFourPillar(fourPillar, scalingOrigin, basePart);
+          if (scalingOriginWeightTotal > 0) {
+            for (const [origin, w] of Object.entries(scalingOriginWeights)) {
+              if (!w || w <= 0) continue;
+              creditFourPillar(
+                'long_term_scaling',
+                origin as ScalingOriginKey,
+                scalingPart * (w / scalingOriginWeightTotal)
+              );
+            }
+          } else {
+            creditFourPillar('long_term_scaling', 'from_board_other', scalingPart);
+          }
+          return;
+        }
+        creditFourPillar(fourPillar, scalingOrigin, scaledAmt);
+      };
+
       const trigItems: {
         cat: AttributionCategoryKey;
         meta: { id: string; name: string; kind: string; weaponId?: string };
         pillar: AttributionPillarKey;
         coreSub?: CoreMatchSubKey;
+        fourPillar: FourPillarKey;
+        scalingOrigin?: ScalingOriginKey;
+        tier: ScalingTier;
         amt: number;
       }[] = [];
 
@@ -1130,11 +1784,32 @@ export const attributeRunLog = (
 
         const owner = resolvePillarForSource({
           sourceRef: l.sourceRef ?? meta.id,
+          causedByEvoId: l.causedByEvoId,
           label: meta.name,
           metaId: meta.id,
           metaKind: meta.kind,
         });
-        trigItems.push({ cat, meta, pillar: owner.pillar, coreSub: owner.coreSub, amt });
+        const tier = inferLegacyScalingTier({
+          explicitTier: l.scalingTier,
+          sourceRef: l.sourceRef ?? meta.id,
+          label: l.source ?? l.text ?? meta.name,
+        });
+        const mapped = mapToFourPillar({
+          pillar: owner.pillar,
+          scalingTier: tier,
+          sourceRef: l.sourceRef ?? meta.id,
+          causedByEvoId: l.causedByEvoId,
+        });
+        trigItems.push({
+          cat,
+          meta,
+          pillar: owner.pillar,
+          coreSub: owner.coreSub,
+          fourPillar: mapped.fourPillar,
+          scalingOrigin: mapped.scalingOrigin,
+          tier,
+          amt,
+        });
       }
 
       const rawTrigSum = trigItems.reduce((s, it) => s + it.amt, 0);
@@ -1144,6 +1819,7 @@ export const attributeRunLog = (
           const scaledAmt = it.amt * scale;
           categoryDamage[it.cat] += scaledAmt;
           pillarDamage[it.pillar] += scaledAmt;
+          creditTriggeredFourPillar(it.fourPillar, it.scalingOrigin, it.tier, scaledAmt);
           if (it.pillar === 'core_match') {
             coreMatchBreakdown[it.coreSub ?? 'other_core'] += scaledAmt;
           }
@@ -1156,6 +1832,7 @@ export const attributeRunLog = (
           const meta = { id: `weapon:${fireOwner}`, name: fw?.name ?? fireOwner, kind: 'weapon', weaponId: fireOwner };
           categoryDamage.triggered_weapons += triggered;
           pillarDamage.weapons += triggered;
+          creditTriggeredFourPillar('base_weapons', undefined, 'base', triggered);
           creditSource(meta, 'weapons', triggered);
         } else {
           const cat: AttributionCategoryKey =
@@ -1167,10 +1844,26 @@ export const attributeRunLog = (
           const coreSub: CoreMatchSubKey = e.kind === 'burn' ? 'encounter_mechanics' : 'other_core';
           categoryDamage[cat] += triggered;
           pillarDamage.core_match += triggered;
+          creditTriggeredFourPillar('core_match', undefined, 'base', triggered);
           coreMatchBreakdown[coreSub] += triggered;
           creditSource(meta, 'core_match', triggered);
         }
       }
+    }
+
+    if (e.kind === 'set') {
+      const entryScalingDmg = Math.max(0, fourPillarDamage.long_term_scaling - scalingBeforeEntry);
+      setPoints.push({
+        setIndex: replayedSets,
+        tMs: e.t,
+        setDamage: Math.round(e.setDamage * 10) / 10,
+        turnDamage: Math.round(e.damage * 10) / 10,
+        baseBeforeMult: Math.round((e.set?.baseDamageBeforeMult ?? e.setDamage) * 10) / 10,
+        multiplier: round3(Math.max(1, e.set?.multiplier ?? 1)),
+        compoundingMult: round3(Math.max(1, e.set?.compoundingMult ?? 1)),
+        scalingDamage: Math.round(entryScalingDmg * 10) / 10,
+        scalingSharePct: e.damage > 0 ? round3((entryScalingDmg / e.damage) * 100) : 0,
+      });
     }
 
     if (e.kind === 'set' && e.set) {
@@ -1184,12 +1877,24 @@ export const attributeRunLog = (
     replayedDamage,
     replayedSets,
     pillarDamage,
+    fourPillarDamage,
+    scalingOriginDamage,
+    inBattleCurve: finalizeInBattleCurve(setPoints),
     coreMatchBreakdown,
     categoryDamage,
     multBreakdown,
     sourceDamage,
   };
 };
+
+/**
+ * Convenience helper: computes only the `Set 1 -> Set N` in-battle scaling curve
+ * (`Q4/Q1` slope, `Peak/Set1`, multiplier trajectory, and per-Set scaling share).
+ */
+export const computeInBattleScalingCurve = (
+  log: readonly FightLogEntry[],
+  heldWeapons: readonly string[] = []
+): InBattleScalingCurve => attributeRunLog(log, heldWeapons).inBattleCurve;
 
 const cardAt = (s: Pick<RunState, 'board' | 'deck'>, place: string) =>
   place[0] === 'b' ? s.board[Number(place.slice(1))] : place[0] === 'd' ? s.deck[Number(place.slice(1))] : undefined;
@@ -1289,19 +1994,25 @@ export const replayAndAttributeFight = (params: {
   recording: FightRecording | null;
 }): FightAttributionResult => {
   const { recordedDamage } = params;
+  const emptyTelemetry = (replayError?: string): FightAttributionResult => ({
+    fidelity: 'telemetry_only',
+    ...(replayError ? { replayError } : {}),
+    recordedDamage,
+    replayedDamage: 0,
+    replayDiffPct: null,
+    replayedSets: 0,
+    pillarDamage: EMPTY_PILLARS(),
+    fourPillarDamage: EMPTY_FOUR_PILLARS(),
+    scalingOriginDamage: EMPTY_SCALING_ORIGINS(),
+    inBattleCurve: EMPTY_IN_BATTLE_CURVE(),
+    coreMatchBreakdown: EMPTY_CORE_MATCH(),
+    categoryDamage: EMPTY_CATEGORIES(),
+    multBreakdown: {},
+    sourceDamage: {},
+  });
+
   if (!params.save || !params.recording || !Array.isArray(params.recording.actions)) {
-    return {
-      fidelity: 'telemetry_only',
-      recordedDamage,
-      replayedDamage: 0,
-      replayDiffPct: null,
-      replayedSets: 0,
-      pillarDamage: EMPTY_PILLARS(),
-      coreMatchBreakdown: EMPTY_CORE_MATCH(),
-      categoryDamage: EMPTY_CATEGORIES(),
-      multBreakdown: {},
-      sourceDamage: {},
-    };
+    return emptyTelemetry();
   }
 
   try {
@@ -1309,19 +2020,7 @@ export const replayAndAttributeFight = (params: {
     if (params.mode === 'adventure') {
       const level = LEVEL_BY_ID.get(params.levelId);
       if (!level) {
-        return {
-          fidelity: 'telemetry_only',
-          replayError: `Unknown legacy level_id "${params.levelId}"`,
-          recordedDamage,
-          replayedDamage: 0,
-          replayDiffPct: null,
-          replayedSets: 0,
-          pillarDamage: EMPTY_PILLARS(),
-          coreMatchBreakdown: EMPTY_CORE_MATCH(),
-          categoryDamage: EMPTY_CATEGORIES(),
-          multBreakdown: {},
-          sourceDamage: {},
-        };
+        return emptyTelemetry(`Unknown legacy level_id "${params.levelId}"`);
       }
       finalState = replayFight(level, params.save, params.recording);
     } else if (params.mode === 'spire') {
@@ -1338,18 +2037,7 @@ export const replayAndAttributeFight = (params: {
         recording: params.recording,
       });
     } else {
-      return {
-        fidelity: 'telemetry_only',
-        recordedDamage,
-        replayedDamage: 0,
-        replayDiffPct: null,
-        replayedSets: 0,
-        pillarDamage: EMPTY_PILLARS(),
-        coreMatchBreakdown: EMPTY_CORE_MATCH(),
-        categoryDamage: EMPTY_CATEGORIES(),
-        multBreakdown: {},
-        sourceDamage: {},
-      };
+      return emptyTelemetry();
     }
 
     const held = finalState.weapons.length > 0 ? finalState.weapons.map(w => w.id) : params.weapons;
@@ -1371,25 +2059,16 @@ export const replayAndAttributeFight = (params: {
       replayDiffPct: diffPct !== null ? round3(diffPct) : null,
       replayedSets: attr.replayedSets,
       pillarDamage: attr.pillarDamage,
+      fourPillarDamage: attr.fourPillarDamage,
+      scalingOriginDamage: attr.scalingOriginDamage,
+      inBattleCurve: attr.inBattleCurve,
       coreMatchBreakdown: attr.coreMatchBreakdown,
       categoryDamage: attr.categoryDamage,
       multBreakdown: attr.multBreakdown,
       sourceDamage: attr.sourceDamage,
     };
   } catch (err) {
-    return {
-      fidelity: 'telemetry_only',
-      replayError: err instanceof Error ? err.message : String(err),
-      recordedDamage,
-      replayedDamage: 0,
-      replayDiffPct: null,
-      replayedSets: 0,
-      pillarDamage: EMPTY_PILLARS(),
-      coreMatchBreakdown: EMPTY_CORE_MATCH(),
-      categoryDamage: EMPTY_CATEGORIES(),
-      multBreakdown: {},
-      sourceDamage: {},
-    };
+    return emptyTelemetry(err instanceof Error ? err.message : String(err));
   }
 };
 
@@ -1524,6 +2203,17 @@ const median = (vals: readonly number[]): number => {
   const s = [...vals].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+
+const percentile = (vals: readonly number[], p: number): number => {
+  if (vals.length === 0) return 0;
+  const s = [...vals].sort((a, b) => a - b);
+  const clamped = Math.max(0, Math.min(1, p));
+  const idx = clamped * (s.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return s[lo];
+  return s[lo] + (s[hi] - s[lo]) * (idx - lo);
 };
 
 const optMedian = (vals: readonly (number | null)[]): number | null => {
@@ -1722,6 +2412,8 @@ const aggregateReplaySlice = (
   );
   const sourceRows = valid.length > 0 ? valid : rows.filter(r => r.attribution.replayedDamage > 0);
   const pillarTotals = EMPTY_PILLARS();
+  const fourPillarTotals = EMPTY_FOUR_PILLARS();
+  const scalingOriginTotals = EMPTY_SCALING_ORIGINS();
   const coreMatchTotals = EMPTY_CORE_MATCH();
   const categoryTotals = EMPTY_CATEGORIES();
   const multBreakdownTotals: Record<string, number> = {};
@@ -1733,6 +2425,12 @@ const aggregateReplaySlice = (
     totalRecordedDamage += r.damage;
     for (const p of ATTRIBUTION_PILLAR_ORDER) {
       pillarTotals[p] += r.attribution.pillarDamage[p] ?? 0;
+    }
+    for (const fp of FOUR_PILLAR_ORDER) {
+      fourPillarTotals[fp] += r.attribution.fourPillarDamage?.[fp] ?? 0;
+    }
+    for (const so of SCALING_ORIGIN_ORDER) {
+      scalingOriginTotals[so] += r.attribution.scalingOriginDamage?.[so] ?? 0;
     }
     for (const c of CORE_MATCH_SUB_ORDER) {
       coreMatchTotals[c] += r.attribution.coreMatchBreakdown[c] ?? 0;
@@ -1758,6 +2456,32 @@ const aggregateReplaySlice = (
     weapons: buildTotal > 0 ? round3((pillarTotals.weapons / buildTotal) * 100) : 0,
     evolutions: buildTotal > 0 ? round3((pillarTotals.evolutions / buildTotal) * 100) : 0,
   };
+
+  const fourPillarTotalSharesPct = EMPTY_FOUR_PILLARS();
+  for (const fp of FOUR_PILLAR_ORDER) {
+    fourPillarTotals[fp] = Math.round(fourPillarTotals[fp] * 10) / 10;
+    fourPillarTotalSharesPct[fp] =
+      totalReplayedDamage > 0 ? round3((fourPillarTotals[fp] / totalReplayedDamage) * 100) : 0;
+  }
+  const fourBuildTotal =
+    fourPillarTotals.passives +
+    fourPillarTotals.base_weapons +
+    fourPillarTotals.base_evolutions +
+    fourPillarTotals.long_term_scaling;
+  const fourPillarBuildSharesPct = {
+    passives: fourBuildTotal > 0 ? round3((fourPillarTotals.passives / fourBuildTotal) * 100) : 0,
+    base_weapons: fourBuildTotal > 0 ? round3((fourPillarTotals.base_weapons / fourBuildTotal) * 100) : 0,
+    base_evolutions: fourBuildTotal > 0 ? round3((fourPillarTotals.base_evolutions / fourBuildTotal) * 100) : 0,
+    long_term_scaling: fourBuildTotal > 0 ? round3((fourPillarTotals.long_term_scaling / fourBuildTotal) * 100) : 0,
+  };
+
+  const scalingOriginSharesPct = EMPTY_SCALING_ORIGINS();
+  const scalingOriginDenom = Object.values(scalingOriginTotals).reduce((s, v) => s + v, 0);
+  for (const so of SCALING_ORIGIN_ORDER) {
+    scalingOriginTotals[so] = Math.round(scalingOriginTotals[so] * 10) / 10;
+    scalingOriginSharesPct[so] =
+      scalingOriginDenom > 0 ? round3((scalingOriginTotals[so] / scalingOriginDenom) * 100) : 0;
+  }
 
   const coreMatchSharesPct = EMPTY_CORE_MATCH();
   for (const c of CORE_MATCH_SUB_ORDER) {
@@ -1790,6 +2514,11 @@ const aggregateReplaySlice = (
     pillarTotals,
     pillarSharesPct,
     buildPillarSharesPct,
+    fourPillarTotals,
+    fourPillarTotalSharesPct,
+    fourPillarBuildSharesPct,
+    scalingOriginTotals,
+    scalingOriginSharesPct,
     coreMatchTotals,
     coreMatchSharesPct,
     categoryTotals,
@@ -1797,6 +2526,158 @@ const aggregateReplaySlice = (
     multBreakdownTotals,
     multBreakdownSharesPct,
   };
+};
+
+const aggregateScalingSlice = (
+  key: string,
+  label: string,
+  rows: readonly BreakdownFightRow[]
+): AggregatedScalingSlice => {
+  const curves = rows
+    .map(r => r.attribution.inBattleCurve)
+    .filter((c): c is InBattleScalingCurve => Boolean(c && c.setCount > 0));
+  if (curves.length === 0) {
+    return {
+      key,
+      label,
+      fights: 0,
+      medianQ4ToQ1: null,
+      medianPeakToFirst: null,
+      medianStartMult: 1,
+      medianEndMult: 1,
+      medianPeakMult: 1,
+      medianPerSetGrowth: null,
+      points: [],
+    };
+  }
+
+  const maxSet = Math.min(40, Math.max(...curves.map(c => c.setCount)));
+  const points: AggregatedScalingPoint[] = [];
+  for (let s = 1; s <= maxSet; s++) {
+    const dmgVals: number[] = [];
+    const multVals: number[] = [];
+    const shareVals: number[] = [];
+    for (const c of curves) {
+      const pt = c.sets[s - 1];
+      if (!pt) continue;
+      dmgVals.push(pt.turnDamage);
+      multVals.push(pt.multiplier);
+      shareVals.push(pt.scalingSharePct);
+    }
+    if (dmgVals.length === 0) continue;
+    points.push({
+      setIndex: s,
+      fights: dmgVals.length,
+      medianDamage: Math.round(median(dmgVals) * 10) / 10,
+      p25Damage: Math.round(percentile(dmgVals, 0.25) * 10) / 10,
+      p75Damage: Math.round(percentile(dmgVals, 0.75) * 10) / 10,
+      medianMult: round3(median(multVals)),
+      medianScalingSharePct: round3(median(shareVals)),
+    });
+  }
+
+  return {
+    key,
+    label,
+    fights: curves.length,
+    medianQ4ToQ1: optMedian(curves.map(c => c.q4ToQ1Ratio)),
+    medianPeakToFirst: optMedian(curves.map(c => c.peakToFirstRatio)),
+    medianStartMult: round3(median(curves.map(c => c.startMult))),
+    medianEndMult: round3(median(curves.map(c => c.endMult))),
+    medianPeakMult: round3(median(curves.map(c => c.peakMult))),
+    medianPerSetGrowth: optMedian(curves.map(c => c.perSetGrowthFactor)),
+    points,
+  };
+};
+
+const canonicalSpireFloorKind = (rowInAct: number): 'skirmish' | 'elite' | 'boss' => {
+  if (rowInAct === 6) return 'boss';
+  if (rowInAct === 4) return 'elite';
+  return 'skirmish';
+};
+
+const inferSummitFloor = (r: BreakdownFightRow): number | null => {
+  if (r.spireFloor !== null && r.spireFloor >= 1) return Math.round(r.spireFloor);
+  if (r.spireAct !== null && r.spireAct >= 1) {
+    const parsedRow = parseSpireRow(r.levelId, r.spireNodeKind);
+    const rowInAct =
+      parsedRow !== null
+        ? Math.max(0, Math.min(6, parsedRow))
+        : r.spireNodeKind === 'boss'
+          ? 6
+          : r.spireNodeKind === 'elite'
+            ? 4
+            : 2;
+    return (r.spireAct - 1) * 7 + rowInAct + 1;
+  }
+  return null;
+};
+
+/**
+ * Builds the Floor 1 -> Floor 21 (plus Endless Floors 22+ observed in telemetry)
+ * Starfall Summit exponential ascension curve pairing canonical 1P Enemy HP with
+ * live Player DPM, Damage per Set, Peak Hit, Sets/fight, and Q4/Q1 slope.
+ */
+const buildSummitAscensionCurve = (rows: readonly BreakdownFightRow[]): SummitFloorAscensionRow[] => {
+  const spireRows = rows.filter(r => r.mode === 'spire');
+  const byFloor = new Map<number, BreakdownFightRow[]>();
+  let maxObservedFloor = 21;
+  for (const r of spireRows) {
+    const f = inferSummitFloor(r);
+    if (f === null || f < 1) continue;
+    if (f > maxObservedFloor) maxObservedFloor = f;
+    const arr = byFloor.get(f) ?? [];
+    arr.push(r);
+    byFloor.set(f, arr);
+  }
+
+  const floorSet = new Set<number>();
+  for (let f = 1; f <= 21; f++) floorSet.add(f);
+  for (const f of byFloor.keys()) {
+    if (f > 21 && f <= Math.min(maxObservedFloor, 70)) floorSet.add(f);
+  }
+  const orderedFloors = [...floorSet].sort((a, b) => a - b);
+
+  return orderedFloors.map(floor => {
+    const act = Math.floor((floor - 1) / 7) + 1;
+    const rowInAct = (floor - 1) % 7;
+    const nodeKind = canonicalSpireFloorKind(rowInAct);
+    const budget = expectedSpireEncounterBudget({
+      act,
+      row: rowInAct,
+      kind: nodeKind,
+      ascension: 0,
+    });
+    const fRows = byFloor.get(floor) ?? [];
+    const soloRows = fRows.filter(r => !r.isCoop);
+    const metricRows = soloRows.length > 0 ? soloRows : fRows;
+    const peakHits = metricRows.map(r => r.biggestHit).filter(v => v > 0);
+    const timeUsed = optMedian(metricRows.map(r => r.timeUsedPct));
+    const q4Vals = metricRows.map(r => r.attribution.inBattleCurve?.q4ToQ1Ratio ?? null);
+    const kindLabel = nodeKind === 'boss' ? 'Boss' : nodeKind === 'elite' ? 'Elite' : 'Skirmish';
+    const actPrefix = act <= 3 ? `A${act}` : `A${act} Endless`;
+
+    return {
+      floor,
+      act,
+      rowInAct,
+      nodeKind,
+      label: `F${floor} · ${actPrefix} ${kindLabel}`,
+      expected1pHp: budget.hp,
+      expectedTimerSec: budget.timer,
+      fights: fRows.length,
+      soloFights: soloRows.length,
+      observedFoeHpMedian: metricRows.length > 0 ? Math.round(median(metricRows.map(r => r.foeMaxHp))) : null,
+      requiredDpmMedian: optMedian(metricRows.map(r => r.requiredDpm)),
+      playerDpmMedian: metricRows.length > 0 ? Math.round(median(metricRows.map(r => r.dpm))) : null,
+      dmgPerSetMedian: metricRows.length > 0 ? round3(median(metricRows.map(r => r.damagePerSet))) : null,
+      peakHitMedian: peakHits.length > 0 ? Math.round(median(peakHits)) : null,
+      peakHitP90: peakHits.length > 0 ? Math.round(percentile(peakHits, 0.9)) : null,
+      setsMedian: metricRows.length > 0 ? round3(median(metricRows.map(r => r.sets))) : null,
+      timeUsedPctMedian: timeUsed !== null ? round3(timeUsed * 100) : null,
+      q4ToQ1Median: optMedian(q4Vals),
+    };
+  });
 };
 
 export interface BuildBreakdownOptions {
@@ -2026,6 +2907,9 @@ export const buildPostHogBalanceBreakdown = (
           replayDiffPct: null,
           replayedSets: 0,
           pillarDamage: EMPTY_PILLARS(),
+          fourPillarDamage: EMPTY_FOUR_PILLARS(),
+          scalingOriginDamage: EMPTY_SCALING_ORIGINS(),
+          inBattleCurve: EMPTY_IN_BATTLE_CURVE(),
           coreMatchBreakdown: EMPTY_CORE_MATCH(),
           categoryDamage: EMPTY_CATEGORIES(),
           multBreakdown: {},
@@ -2250,6 +3134,42 @@ export const buildPostHogBalanceBreakdown = (
     .filter(s => s.totalReplayedDamage > 0)
     .sort((a, b) => b.totalReplayedDamage - a.totalReplayedDamage);
 
+  // 8b. In-Battle Scaling Curves (Set 1 -> Set N) & Across-Summit Ascension Curve (Floor 1 -> 22+)
+  const overallScaling = aggregateScalingSlice('all', 'All Replayed Fights', cohortPool);
+  const byModeScaling: AggregatedScalingSlice[] = [];
+  if (cohortAdvRows.length > 0) {
+    byModeScaling.push(aggregateScalingSlice('adventure', 'Adventure', cohortAdvRows));
+  }
+  if (cohortSpSoloRows.length > 0) {
+    byModeScaling.push(aggregateScalingSlice('spire-1p', 'Summit 1P', cohortSpSoloRows));
+  }
+  if (cohortSpCoopRows.length > 0) {
+    byModeScaling.push(aggregateScalingSlice('spire-2p', 'Summit 2P Co-Op', cohortSpCoopRows));
+  }
+  const byWorldOrActScaling: AggregatedScalingSlice[] = [];
+  for (const w of worlds) {
+    const sl = aggregateScalingSlice(
+      `adv-w${w}`,
+      `Adventure World ${w}`,
+      cohortAdvRows.filter(r => r.world === w)
+    );
+    if (sl.fights > 0) byWorldOrActScaling.push(sl);
+  }
+  for (const act of acts) {
+    const sl = aggregateScalingSlice(
+      `spire-a${act}`,
+      `Summit Act ${act}`,
+      cohortPool.filter(r => r.mode === 'spire' && (r.spireAct ?? 1) === act)
+    );
+    if (sl.fights > 0) byWorldOrActScaling.push(sl);
+  }
+  const byFighterScaling = fighters
+    .map(f => aggregateScalingSlice(f, f, cohortPool.filter(r => r.fighter === f)))
+    .filter(s => s.fights > 0)
+    .sort((a, b) => b.fights - a.fights);
+
+  const summitAscensionCurve = buildSummitAscensionCurve(rows);
+
   const sourceAcc = new Map<
     string,
     { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; fights: number; totalDamage: number }
@@ -2413,6 +3333,13 @@ export const buildPostHogBalanceBreakdown = (
       topEvolutions,
       topSkillNodes,
     },
+    inBattleScaling: {
+      overall: overallScaling,
+      byMode: byModeScaling,
+      byWorldOrAct: byWorldOrActScaling,
+      byFighter: byFighterScaling,
+    },
+    summitAscensionCurve,
     hpTimeAdventure,
     hpTimeAdventureByWorld,
     hpTimeSpire,

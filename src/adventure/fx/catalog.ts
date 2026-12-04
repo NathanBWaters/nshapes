@@ -11,6 +11,7 @@
  * evolution's ring), which the script works out from the event's source.
  */
 import { COLORS } from '@/utils/colors';
+import { BIG_HIT_THRESHOLDS, formatBigNumber, formatMultiplier, type BigHitTier } from '@/utils/bigNumber';
 import type { HitKind } from '@/utils/motion';
 import type { CombatShakeKind } from '@/hooks/useCombatShake';
 import type { RunEvent, RunEventType } from '../types';
@@ -100,7 +101,28 @@ export const FX_COLOR = {
 
 const C = FX_COLOR;
 const n = (e: RunEvent) => e.amount ?? 0;
-const fmt = (x: number) => String(Math.round(x * 10) / 10);
+/** Compact <=6-char big-number formatter (`42`, `999`, `1.2K`, `48.5K`, `1.4M`). */
+const fmt = (x: number) => formatBigNumber(x, { compactFrom: 1000, decimals: 1 });
+const fmtMult = (x: number) => formatMultiplier(x);
+
+/** Escalating Sakurai callout prefix for big exponential hits (`MEGA` 50+, `ULTRA` 500+, `STARFALL` 5K+, `COSMIC` 50K+). */
+export const bigHitCalloutPrefix = (amount: number): string | null => {
+  if (amount >= BIG_HIT_THRESHOLDS.cosmic) return 'COSMIC';
+  if (amount >= BIG_HIT_THRESHOLDS.tier5) return 'STARFALL';
+  if (amount >= BIG_HIT_THRESHOLDS.tier4) return 'ULTRA';
+  if (amount >= BIG_HIT_THRESHOLDS.tier3) return 'MEGA';
+  return null;
+};
+
+/** Tier-specific visual accents for Tier 4 (`ULTRA`) & Tier 5 (`STARFALL`/`COSMIC`) impacts. */
+export const BIG_HIT_ACCENT: Readonly<Record<BigHitTier, { ringColor?: string; outerRingColor?: string; wordColor?: string }>> = {
+  0: {},
+  1: {},
+  2: {},
+  3: {},
+  4: { ringColor: '#F5B800', outerRingColor: '#7C3AED', wordColor: '#7C3AED' },
+  5: { ringColor: '#FFE84D', outerRingColor: '#DB2777', wordColor: '#B45309' },
+};
 
 /** "−12", or "Burn −12" when the hit names what it came from */
 const hitLabel = (e: RunEvent) => (e.text ? `${e.text} −${fmt(n(e))}` : `−${fmt(n(e))}`);
@@ -173,7 +195,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   // ── Fighter passives: the passive's own chip jumps ───────────────────────
   combo: { color: C.combo, bump: ['passive:combo', 'combo'], fighter: 'ecstatic', label: e => `COMBO ×${n(e)}` },
   hot_streak: { color: C.combo, aura: true, bump: ['passive:hot_streak'], fighter: 'powerup', label: () => 'HOT STREAK READY' },
-  hot_streak_hit: { color: C.combo, orb: 'spark', from: 'passive:hot_streak', to: 'foe', fighter: 'ecstatic', enemy: 'criticalHit', label: e => `HOT STREAK ×${fmt(n(e))}` },
+  hot_streak_hit: { color: C.combo, orb: 'spark', from: 'passive:hot_streak', to: 'foe', fighter: 'ecstatic', enemy: 'criticalHit', label: e => `HOT STREAK ${fmtMult(n(e))}` },
   grudge: { color: '#7A3E00', aura: true, bump: ['passive:grudge'], label: e => `GRUDGE ${n(e) || ''}`.trim() },
   grudge_release: { color: '#7A3E00', orb: 'spark', from: 'passive:grudge', to: 'foe', fighter: 'ecstatic', enemy: 'criticalHit', label: e => `GRUDGE +${fmt(n(e))}` },
   patience: { color: C.frost, orb: 'spark', from: 'passive:patience', to: 'foe', enemy: 'hit', label: e => `PATIENCE +${fmt(n(e))}` },
@@ -185,7 +207,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
 
   // ── Shading Surge: a wash over the board as shading switches on and off ──
   surge_warn: { color: C.surge, bump: ['clock'], label: e => `SURGE IN ${n(e)}s` },
-  surge_start: { color: C.surge, sweep: 'surge', fighter: 'powerup', label: e => `SHADING SURGE ×${fmt(n(e))}!` },
+  surge_start: { color: C.surge, sweep: 'surge', fighter: 'powerup', label: e => `SHADING SURGE ${fmtMult(n(e))}!` },
   surge_end: { color: C.surge, sweep: 'surge', label: () => 'SURGE OVER' },
   surge_hit: { color: C.surge, board: 'ring', orb: 'damage', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `SURGE −${fmt(n(e))}` },
 
@@ -193,7 +215,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   rule: { color: C.rainbow, board: 'sparkle', orb: 'spark', to: 'foe', label: ruleLabel },
   doubled: { color: C.rainbow, aura: true, label: () => '×2!' },
   double_ready: { color: C.rainbow, aura: true, label: () => 'NEXT ×2' },
-  charged: { color: C.combo, aura: true, label: e => `NEXT SET ×${fmt(n(e))}` },
+  charged: { color: C.combo, aura: true, label: e => `NEXT SET ${fmtMult(n(e))}` },
   empowered: { color: C.buff, sweep: 'gold', fighter: 'powerup', label: e => `WAR DRUM +${fmt(n(e))}` },
   simplified: { color: C.purity, sweep: 'teal', label: () => 'CLARITY!' },
   simplify_end: { color: C.purity, sweep: 'teal', label: () => 'CLARITY ENDS' },
@@ -208,12 +230,12 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   evo_almost: { color: C.buff, ambient: true, label: () => 'ALMOST READY!' },
   evo_charge: { color: C.evo, board: 'sparkle', label: e => `EVO +${fmt(n(e) || 1)}` },
   evolution_start: { color: C.evo, board: 'burst', sweep: 'rainbow', fighter: 'ecstatic', enemy: 'criticalHit' },
-  evolution_ascend: { color: C.evo, board: 'burst', sweep: 'gold', fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ? `${e.text.toUpperCase()}!` : `ASCEND T${n(e) || 2}!`) },
+  evolution_ascend: { color: C.evo, board: 'burst', sweep: 'gold', aura: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ? `${e.text.toUpperCase()}!` : `ASCEND T${n(e) || 2}!`) },
   evolution_end: { color: C.evo, sweep: 'dark', label: e => `${e.text ?? 'Evolution'} ends` },
 
   // ── Set-Parrying ──────────────────────────────────────────────────────────
   parry_warn: { color: C.buff, from: 'foe', bump: ['foe'], ambient: true, label: () => 'PARRY NOW!' },
-  parry: { color: C.shield, aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'hit', label: e => `PARRY! ×${fmt(n(e) || 1.25)}` },
+  parry: { color: C.shield, aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'hit', label: e => `PARRY! ${fmtMult(n(e) || 1.25)}` },
   perfect_parry: { color: C.coin, sweep: 'gold', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: () => 'PERFECT PARRY! STAGGER ×1.35' },
   // Attacking foe lunges cleanly (`enemy: 'attack'`) without self-shake or `foe` anchor jump
   foe_strike: { color: C.sour, orb: 'dark', from: 'foe', to: 'hearts', bump: ['hearts'], fighter: 'pain', enemy: 'attack', labelColor: C.sour, label: e => `${(e.text ?? 'STRIKE').toUpperCase()}!` },

@@ -10,7 +10,7 @@ import { StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Anchors } from './anchors';
-import { FX_COLOR } from './catalog';
+import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
 import type { FightFx } from './useFightFx';
 import {
@@ -95,6 +95,8 @@ const leadParts = (label: string): { word: string | null; number: string } => {
 
 const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponNameTags?: boolean; suppressKoBanner?: boolean }> = React.memo(({ beat, anchors, size, hideWeaponNameTags, suppressKoBanner }) => {
   const { row } = beat;
+  const bigTier = beat.bigTier ?? beat.tier;
+  const bigAccent = BIG_HIT_ACCENT[bigTier];
   const rectsOf = (slots: number[]) => slots.map(i => anchors.rect(`slot:${i}`)).filter((r): r is Rect => !!r);
   const middle: Rect = { x: size.w / 2 - 20, y: Math.min(120, size.h * 0.2), w: 40, h: 40 };
   const color = beat.sour ? FX_COLOR.sour : row.color;
@@ -104,7 +106,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
     const foe = anchors.rect('foe');
     const at = foe ? labelPoint('foe', foe, beat.lane, beat.lead) : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
     // (the Set's own number looks as it does with effects on: white with an ink edge, on the foe; it just does not fly)
-    return beat.label ? <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} sticker={!beat.lead} lead={beat.lead && !!foe} sour={beat.sour} maxX={size.w} /> : null;
+    return beat.label ? <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} sticker={!beat.lead} lead={beat.lead && !!foe} sour={beat.sour} maxX={size.w} /> : null;
   }
 
   const cards = rectsOf(beat.slots);
@@ -288,12 +290,29 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
               size={leadStarburstSize(targetRect, beat.tier)}
               color={color}
               ms={STARBURST_DEFAULT_MS}
+              bigTier={bigTier}
               testID="fx-lead-starburst"
             />
           )}
-          <Ring at={end} size={36 + beat.tier * 14 + (beat.lead ? 22 : 0)} color={color} width={beat.lead ? 4 : 3} />
+          <Ring
+            at={end}
+            size={36 + beat.tier * 14 + (beat.lead ? 22 : 0)}
+            color={bigAccent.ringColor ?? color}
+            width={beat.lead ? 4 : 3}
+          />
+          {/* Parallel double shockwave for ULTRA (500+) & STARFALL/COSMIC (5K+) hits — 0 ms added to FX_BUDGET */}
+          {beat.lead && beat.damage > 0 && bigTier >= 4 && bigAccent.outerRingColor && (
+            <Ring
+              at={end}
+              delay={36}
+              size={64 + beat.tier * 16 + (bigTier >= 5 ? 18 : 8)}
+              color={bigAccent.outerRingColor}
+              width={4}
+              testID="fx-big-tier-ring"
+            />
+          )}
           {beat.damage > 0 && (
-            <Ticks at={impactAt} size={48 + beat.tier * 14 + (beat.lead ? 22 : 0)} color={color} tier={beat.tier} />
+            <Ticks at={impactAt} size={48 + beat.tier * 14 + (beat.lead ? 22 : 0)} color={bigAccent.ringColor ?? color} tier={beat.tier} />
           )}
         </>
       )}
@@ -311,13 +330,13 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
         </>
       ) : label && beat.lead && end && targetRect ? (
         <>
-          <Stamp at={labelAt} text={leadParts(label).number} color={labelColor} tier={beat.tier} delay={labelDelay} sour={beat.sour} lead maxX={size.w} />
+          <Stamp at={labelAt} text={leadParts(label).number} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={labelDelay} sour={beat.sour} lead maxX={size.w} />
           {leadParts(label).word && (
-            <Stamp at={{ x: labelAt.x, y: targetRect.y + 4 }} text={leadParts(label).word!} color={labelColor} tier={beat.tier} delay={labelDelay} sticker maxX={size.w} testID="fx-lead-word" />
+            <Stamp at={{ x: labelAt.x, y: targetRect.y + 4 }} text={leadParts(label).word!} color={bigAccent.wordColor ?? labelColor} tier={beat.tier} bigTier={bigTier} delay={labelDelay} sticker maxX={size.w} testID="fx-lead-word" />
           )}
         </>
       ) : label ? (
-        <Stamp at={labelAt} text={label} color={labelColor} tier={beat.tier} delay={labelDelay} sticker={sticker} sour={beat.sour} fromLeft={besideFighter} maxX={size.w} />
+        <Stamp at={labelAt} text={label} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={labelDelay} sticker={sticker} sour={beat.sour} fromLeft={besideFighter} maxX={size.w} />
       ) : null}
     </>
   );

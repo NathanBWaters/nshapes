@@ -12,11 +12,12 @@
  * the cut-in holds the screen until the player taps, then the rest plays.
  */
 import { CHAIN_LEAD, IMPACT_MS, isSetHit, isSour, takesChainSlot, type TimedEvent } from '@/audio/fightAudio';
+import { bigHitTier } from '@/utils/bigNumber';
 import type { RunEvent } from '../types';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '../data/evolutions';
 import { getSkillNode } from '../engine/sources';
-import { EVENT_FX } from './catalog';
+import { bigHitCalloutPrefix, EVENT_FX } from './catalog';
 import type { AnchorName, Beat, BeatSource, HitTier, Script, Segment } from './types';
 
 export const HIT_TIERS = { big: 10, huge: 25, mega: 50 } as const;
@@ -215,8 +216,10 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
     const slots = e.slots ?? [];
     const damage = row.damage ? Math.max(0, e.amount ?? 0) : 0;
     const tier = hitTier(damage);
+    const bigTier = bigHitTier(damage);
     const text = echoesHit(e) ? null : row.label?.(e) ?? null;
-    const label = text && tier === 3 ? `MEGA ${text}` : text;
+    const prefix = text ? bigHitCalloutPrefix(damage) : null;
+    const label = text && prefix ? `${prefix} ${text}` : text;
     const laneKey = flies && row.to ? row.to : slots.length ? `slot:${slots[0]}` : row.from ?? 'board';
     const lane = lanes.get(laneKey) ?? 0;
     if (label) lanes.set(laneKey, lane + 1);
@@ -250,6 +253,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
       step: e === lead ? 0 : index + 1,
       lead: e === lead,
       tier,
+      bigTier,
       damage,
       flies,
       sour,
