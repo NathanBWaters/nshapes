@@ -28,6 +28,8 @@ export interface FetchBalanceEventsOptions {
   pageSize?: number;
   /** Include raw `recording` payload alongside balance columns (default `false`). */
   includeRecording?: boolean;
+  /** Include raw `save` payload alongside balance columns (default `false`). */
+  includeSave?: boolean;
 }
 
 export interface FetchCalibrationEventsOptions {
@@ -70,6 +72,7 @@ export const BALANCE_SELECT_COLUMNS = `
   toIntOrNull(toString(properties.spire_floor)) AS spire_floor,
   toIntOrNull(toString(properties.spire_ascension)) AS spire_ascension,
   toString(properties.spire_node_kind) AS spire_node_kind,
+  coalesce(toString(properties.spire_weapon_levels), '{}') AS spire_weapon_levels,
   toIntOrNull(toString(properties.parries)) AS parries,
   toIntOrNull(toString(properties.perfect_parries)) AS perfect_parries,
   toString(properties.fighter) AS fighter,
@@ -126,6 +129,7 @@ const ARRAY_COLUMNS = new Set([
 const OBJECT_COLUMNS = new Set([
   'equipped_evolutions',
   'weapon_evos_triggered',
+  'spire_weapon_levels',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -167,7 +171,7 @@ export const parseRowToEvent = (columns: string[], row: unknown[]): Record<strin
         val === true ||
         val === 1 ||
         (typeof val === 'string' && (val.toLowerCase() === 'true' || val === '1'));
-    } else if (col === 'recording') {
+    } else if (col === 'recording' || col === 'save') {
       if (typeof val === 'string' && val.trim().startsWith('{')) {
         try {
           val = JSON.parse(val);
@@ -248,7 +252,7 @@ async function fetchPaginatedHogqlEvents(params: {
       const safeTs = escapeSqlLiteral(cursorTs);
       const safeUuid = escapeSqlLiteral(cursorUuid);
       pageWhere.push(
-        `(timestamp < parseDateTime64BestEffort('${safeTs}', 6) OR (timestamp = parseDateTime64BestEffort('${safeTs}', 6) AND toString(uuid) < '${safeUuid}'))`
+        `(toString(timestamp) < '${safeTs}' OR (toString(timestamp) = '${safeTs}' AND toString(uuid) < '${safeUuid}'))`
       );
     }
 
@@ -304,7 +308,10 @@ export async function fetchBalanceEventsFromPostHog(
   const apiHost = opts.apiHost || process.env.POSTHOG_API_HOST || DEFAULT_API_HOST;
   const projectId = opts.projectId ?? POSTHOG_PROJECT_ID;
   const maxRows = Math.max(1, opts.maxRows ?? DEFAULT_MAX_ROWS);
-  const pageSize = Math.max(1, Math.min(opts.pageSize ?? DEFAULT_PAGE_SIZE, maxRows));
+  const heavyBlobs = Boolean(opts.includeRecording || opts.includeSave);
+  const defaultPageSize = heavyBlobs ? 35 : DEFAULT_PAGE_SIZE;
+  const requestedPageSize = opts.pageSize ?? defaultPageSize;
+  const pageSize = Math.max(1, Math.min(heavyBlobs ? Math.min(requestedPageSize, 35) : requestedPageSize, maxRows));
   const mode = opts.mode ?? 'all';
   const minVersion =
     opts.minVersion ?? getMinValidVersion('all', undefined, mode === 'all' ? undefined : mode);
@@ -322,9 +329,11 @@ export async function fetchBalanceEventsFromPostHog(
     );
   }
 
-  const selectColumns = opts.includeRecording
-    ? `${BALANCE_SELECT_COLUMNS},\n  toString(properties.recording) AS recording`
-    : BALANCE_SELECT_COLUMNS;
+  const extraCols: string[] = [];
+  if (opts.includeRecording) extraCols.push('toString(properties.recording) AS recording');
+  if (opts.includeSave) extraCols.push('toString(properties.save) AS save');
+  const selectColumns =
+    extraCols.length > 0 ? `${BALANCE_SELECT_COLUMNS},\n  ${extraCols.join(',\n  ')}` : BALANCE_SELECT_COLUMNS;
 
   return fetchPaginatedHogqlEvents({
     apiKey,

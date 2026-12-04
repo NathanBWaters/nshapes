@@ -458,8 +458,93 @@ LEFT JOIN evo_level_baselines lb ON toString(properties.level_id) = lb.lvl
 ARRAY JOIN JSONExtractArrayRaw(coalesce(toString(properties.evolutions_forged), '[]')) AS raw_evo_id
 WHERE ${ADV_EVO_BALANCE_WHERE}
   AND toIntOrZero(toString(properties.evolutions)) > 0
-GROUP BY weapon_id, evolution_id
+  GROUP BY weapon_id, evolution_id
 ORDER BY weapon_id ASC, adj_ko_delta_pct DESC`
+      ),
+      hogqlTile(
+        'balance-point-attribution',
+        'Point Attribution · Set Hit vs Triggered Cascades & Synergy',
+        'balance',
+        'Decomposes prod player damage into Set Hit vs Triggered/Cascade share, Biggest Hit concentration, Peak Base Damage, Synergy Score, and Forged Evolutions across modes and fighters.',
+        `
+SELECT
+  coalesce(toString(properties.mode), 'adventure') AS mode,
+  toIntOrZero(coalesce(toString(properties.spire_act), toString(properties.world), '0')) AS world_or_act,
+  coalesce(toString(properties.fighter), 'Unknown') AS fighter,
+  count() AS fights,
+  round(sum(toFloat64OrZero(toString(properties.damage))), 0) AS total_dmg,
+  round(sum(greatest(0, toFloat64OrZero(toString(properties.damage)) - toFloat64OrZero(toString(properties.triggered_damage)))), 0) AS set_hit_dmg,
+  round(sum(toFloat64OrZero(toString(properties.triggered_damage))), 0) AS triggered_dmg,
+  round(sum(greatest(0, toFloat64OrZero(toString(properties.damage)) - toFloat64OrZero(toString(properties.triggered_damage)))) / nullIf(sum(toFloat64OrZero(toString(properties.damage))), 0) * 100, 1) AS set_hit_pct,
+  round(sum(toFloat64OrZero(toString(properties.triggered_damage))) / nullIf(sum(toFloat64OrZero(toString(properties.damage))), 0) * 100, 1) AS triggered_pct,
+  round(avg(toFloat64OrZero(toString(properties.biggest_hit_share))) * 100, 1) AS avg_biggest_hit_pct,
+  round(avgIf(toFloat64OrZero(toString(properties.peak_base_damage)), toFloat64OrZero(toString(properties.peak_base_damage)) > 0), 1) AS avg_peak_base,
+  round(avgIf(toFloat64OrZero(toString(properties.synergy_score_total)), properties.synergy_score_total IS NOT NULL), 1) AS avg_synergy,
+  round(avg(toFloat64OrZero(toString(properties.evolutions))), 2) AS avg_evos_forged,
+  round(sum(toFloat64OrZero(toString(properties.damage))) / nullIf(sum(toFloat64OrZero(toString(properties.sets))), 0), 1) AS avg_dmg_per_set
+FROM events
+WHERE event = 'fight_ended'
+  AND ${PROD_ONLY}
+  AND ${NOT_PRACTICE}
+  AND coalesce(toString(properties.outcome), '') != 'practice'
+  AND ${NOT_BUG_TAGGED}
+GROUP BY mode, world_or_act, fighter
+ORDER BY mode ASC, world_or_act ASC, total_dmg DESC`
+      ),
+      hogqlTile(
+        'balance-hp-time-vs-damage-adv',
+        `Adventure · Enemy HP & Duration vs Player Damage (v${ADVENTURE_MIN_VERSION}+)`,
+        'balance',
+        `Compares Adventure foe max HP and fight duration against actual player damage, DPM, remaining HP %, and KO/timeout rates in ${CURRENT_BALANCE_ERA_ID} (v${ADVENTURE_MIN_VERSION}+).`,
+        `
+SELECT
+  toIntOrZero(toString(properties.level_order)) AS level_order,
+  toString(properties.level_id) AS level_id,
+  any(toString(properties.level_name)) AS level_name,
+  count() AS fights,
+  round(countIf(properties.outcome = 'won') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS ko_pct,
+  round(countIf(properties.outcome = 'survived') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS timeout_1star_pct,
+  round(countIf(properties.outcome = 'lost') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS loss_pct,
+  round(median(toFloat64OrZero(toString(properties.foe_max_hp))), 0) AS med_foe_hp,
+  round(median(toFloat64OrZero(toString(properties.duration_ms))) / 1000, 1) AS med_dur_sec,
+  round(median(toFloat64OrZero(toString(properties.damage))), 0) AS med_player_dmg,
+  round(median(toFloat64OrZero(toString(properties.damage))) / nullIf(median(toFloat64OrZero(toString(properties.foe_max_hp))), 0) * 100, 1) AS med_dmg_to_hp_pct,
+  round(avg(toFloat64OrZero(toString(properties.foe_hp_pct_left))) * 100, 1) AS avg_foe_hp_left_pct,
+  round(median(toFloat64OrZero(toString(properties.dpm))), 0) AS med_dpm,
+  round(sum(toFloat64OrZero(toString(properties.damage))) / nullIf(sum(toFloat64OrZero(toString(properties.sets))), 0), 1) AS avg_dmg_per_set
+FROM events
+WHERE ${ADV_FUNNEL_WHERE}
+GROUP BY level_order, level_id
+ORDER BY level_order ASC, level_id ASC`
+      ),
+      hogqlTile(
+        'balance-hp-time-vs-damage-spire',
+        `Starfall Summit · Enemy HP & Duration vs Player Damage (v${SPIRE_MIN_VERSION}+)`,
+        'balance',
+        `Compares Starfall Summit foe HP and fight duration against actual player damage, DPM, and KO rates per Act and node kind in ${CURRENT_BALANCE_ERA_ID} (v${SPIRE_MIN_VERSION}+).`,
+        `
+SELECT
+  toIntOrZero(toString(properties.spire_act)) AS spire_act,
+  coalesce(toString(properties.spire_node_kind), 'skirmish') AS spire_node_kind,
+  count() AS fights,
+  round(countIf(properties.outcome = 'won') / nullIf(countIf(properties.outcome IN ('won', 'survived', 'lost')), 0) * 100, 1) AS ko_pct,
+  round(median(toFloat64OrZero(toString(properties.foe_max_hp))), 0) AS med_foe_hp,
+  round(median(toFloat64OrZero(toString(properties.duration_ms))) / 1000, 1) AS med_dur_sec,
+  round(median(toFloat64OrZero(toString(properties.damage))), 0) AS med_player_dmg,
+  round(median(toFloat64OrZero(toString(properties.damage))) / nullIf(median(toFloat64OrZero(toString(properties.foe_max_hp))), 0) * 100, 1) AS med_dmg_to_hp_pct,
+  round(median(toFloat64OrZero(toString(properties.dpm))), 0) AS med_dpm,
+  round(sum(toFloat64OrZero(toString(properties.damage))) / nullIf(sum(toFloat64OrZero(toString(properties.sets))), 0), 1) AS avg_dmg_per_set,
+  round(avg(toFloat64OrZero(toString(properties.evolutions))), 2) AS avg_evos_forged
+FROM events
+WHERE event = 'fight_ended'
+  AND ${PROD_ONLY}
+  AND coalesce(toString(properties.mode), 'adventure') = 'spire'
+  AND ${NOT_PRACTICE}
+  AND coalesce(toString(properties.outcome), '') != 'practice'
+  AND ${NOT_BUG_TAGGED}
+  AND ${buildHogqlVersionClause(SPIRE_MIN_VERSION)}
+GROUP BY spire_act, spire_node_kind
+ORDER BY spire_act ASC, spire_node_kind ASC`
       ),
     ],
   },

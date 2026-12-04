@@ -1,0 +1,338 @@
+import { getLevel } from '@/adventure/data/levels';
+import { createNewSave } from '@/adventure/progress';
+import { allSets } from '@/adventure/engine/sets';
+import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
+import { FightRecorder } from '@/adventure/engine/replay';
+import {
+  ATTRIBUTION_CATEGORY_ORDER,
+  buildPostHogBalanceBreakdown,
+  detectAndPairCoopFights,
+  replayAndAttributeFight,
+  resolveEncounterBudget,
+  type BreakdownFightRow,
+} from '@/analytics/posthogBreakdown';
+import { CURRENT_BALANCE_ERA } from '@/analytics/balanceEras';
+import { resolveRunReliefOptions } from '@/adventure/data/relief';
+
+describe('posthogBreakdown engine', () => {
+  it('resolves canonical Adventure and Starfall Summit encounter budgets', () => {
+    // Adventure World 1 moves-only level (1-2)
+    const lvl12 = getLevel('1-2');
+    const b12 = resolveEncounterBudget({
+      mode: 'adventure',
+      levelId: '1-2',
+      foeMaxHp: lvl12.foes[0].hp,
+    });
+    expect(b12.timeSlottedSec).toBeNull();
+    expect(b12.movesSlotted).toBe(lvl12.rules.moves ?? null);
+    expect(b12.expected1pHp).toBe(lvl12.foes[0].hp);
+    expect(b12.requiredDpm).toBeNull();
+
+    // Adventure World 3 timed level (3-7) — includes LONG_ROUNDS 1.25x timer
+    const lvl37 = getLevel('3-7');
+    const b37 = resolveEncounterBudget({
+      mode: 'adventure',
+      levelId: '3-7',
+      foeMaxHp: lvl37.foes[0].hp,
+    });
+    expect(b37.timeSlottedSec).toBe(lvl37.rules.timer);
+    expect(b37.movesSlotted).toBeNull();
+    expect(b37.requiredDpm).toBeCloseTo(lvl37.foes[0].hp / ((lvl37.rules.timer ?? 1) / 60), 1);
+
+    // Unknown legacy level ID does not throw
+    const bLegacy = resolveEncounterBudget({
+      mode: 'adventure',
+      levelId: '99-99',
+      foeMaxHp: 900,
+    });
+    expect(bLegacy.timeSlottedSec).toBeNull();
+    expect(bLegacy.expected1pHp).toBeNull();
+
+    // Starfall Summit Act 3 Boss A0 & A4 (8% shorter timer at A4)
+    const bSpireA0 = resolveEncounterBudget({
+      mode: 'spire',
+      levelId: 'spire-3-22-enc-a3-r6-c1',
+      foeMaxHp: 5163,
+      spireAct: 3,
+      spireAscension: 0,
+      spireNodeKind: 'boss',
+    });
+    expect(bSpireA0.timeSlottedSec).toBe(140);
+    expect(bSpireA0.expected1pHp).toBe(2950);
+    expect(bSpireA0.spireRow).toBe(6);
+
+    const bSpireA4 = resolveEncounterBudget({
+      mode: 'spire',
+      levelId: 'spire-3-22-enc-a3-r6-c1',
+      foeMaxHp: 2950,
+      spireAct: 3,
+      spireAscension: 4,
+      spireNodeKind: 'boss',
+    });
+    expect(bSpireA4.timeSlottedSec).toBe(Math.max(60, Math.round(140 * 0.92)));
+  });
+
+  it('detects and pairs 2P Co-Op Summit fights while leaving 1P solo fights unpaired', () => {
+    const makeSpireRow = (over: Partial<BreakdownFightRow>): BreakdownFightRow => ({
+      fightId: 'f-1',
+      playerCode: 'P01',
+      timestampMs: 1_700_000_000_000,
+      timestampIso: '2026-12-03T12:00:00.000Z',
+      env: 'prod',
+      appVersion: '0.1.243',
+      eraId: 'E33',
+      mode: 'spire',
+      isCoop: false,
+      coopPairId: null,
+      levelId: 'spire-3-22-enc-a3-r6-c1',
+      levelName: "Kraken's Grasp",
+      levelOrder: 22,
+      world: 3,
+      boss: true,
+      practice: false,
+      tailwindActive: false,
+      cauldronWager: 0,
+      spireAct: 3,
+      spireFloor: 22,
+      spireAscension: 0,
+      spireNodeKind: 'boss',
+      fighter: 'Emperor Penguin',
+      foe: "Kraken's Grasp",
+      outcome: 'won',
+      stars: 2,
+      durationMs: 90_000,
+      durationSec: 90,
+      sets: 13,
+      mistakes: 1,
+      helpedSets: 0,
+      hintsUsed: 2,
+      gracesUsed: 0,
+      medianFindMs: 3200,
+      maxDroughtMs: 8000,
+      damage: 3600,
+      setHitDamage: 2600,
+      triggeredDamage: 1000,
+      triggeredDamageShare: 0.278,
+      biggestHit: 900,
+      biggestHitShare: 0.25,
+      peakBaseDamage: 80,
+      synergyScoreTotal: 25,
+      dpm: 2400,
+      damagePerSet: 277,
+      foeMaxHp: 5163,
+      foeHpLeft: 0,
+      foeHpPctLeft: 0,
+      timeSlottedSec: 140,
+      movesSlotted: null,
+      timeUsedPct: 0.643,
+      requiredDpm: 2212.7,
+      dpmRatio: 1.085,
+      damageToHpRatio: 0.697,
+      setsNeededEstimate: 18.6,
+      weapons: ['rainbow-charm', 'blast-powder'],
+      evolutionsForged: [],
+      equippedEvolutions: {},
+      spireWeaponLevels: {},
+      funRating: 'up',
+      funTags: [],
+      attribution: {
+        fidelity: 'telemetry_only',
+        recordedDamage: 3600,
+        replayedDamage: 0,
+        replayDiffPct: null,
+        replayedSets: 0,
+        categoryDamage: {
+          base_cards: 0,
+          card_power: 0,
+          slot_power: 0,
+          weapons_flat: 0,
+          evolutions_flat: 0,
+          skill_tree: 0,
+          fighter_passive: 0,
+          workshop: 0,
+          synergy_hooks: 0,
+          other_flat: 0,
+          multipliers: 0,
+          post_mult_extras: 0,
+          triggered_weapons: 0,
+          triggered_evos: 0,
+          triggered_passives: 0,
+          triggered_fire_collateral: 0,
+          triggered_other: 0,
+        },
+        multBreakdown: {},
+        sourceDamage: {},
+      },
+      ...over,
+    });
+
+    const p1 = makeSpireRow({ fightId: 'coop-a', playerCode: 'P01', fighter: 'Emperor Penguin', damage: 3600 });
+    const p2 = makeSpireRow({
+      fightId: 'coop-b',
+      playerCode: 'P02',
+      fighter: 'Axolotl',
+      damage: 1800,
+      sets: 18,
+      dpm: 1200,
+      timestampMs: 1_700_000_005_000,
+    });
+    const solo = makeSpireRow({
+      fightId: 'solo-c',
+      playerCode: 'P03',
+      levelId: 'spire-1-2-enc-a1-r1-c0',
+      foeMaxHp: 172,
+      damage: 180,
+      timestampMs: 1_700_000_900_000,
+    });
+
+    const duos = detectAndPairCoopFights([p1, p2, solo], new Map());
+    expect(duos).toHaveLength(1);
+    expect(p1.isCoop).toBe(true);
+    expect(p2.isCoop).toBe(true);
+    expect(solo.isCoop).toBe(false);
+    expect(duos[0].combinedDamage).toBe(5400);
+    expect(duos[0].carrySkewRatio).toBe(2);
+    expect(duos[0].players[0].sharePct).toBeCloseTo(66.7, 1);
+    expect(duos[0].players[1].sharePct).toBeCloseTo(33.3, 1);
+  });
+
+  it('replays a FightRecorder tape and conserves exact replayedDamage across attribution categories', () => {
+    const level = getLevel('2-3');
+    const save = {
+      ...createNewSave(),
+      selectedFighter: 'Orange Tabby' as const,
+      charms: ['blast-powder', 'rainbow-charm'],
+      upgrades: { heavy_hitter: 2 },
+    };
+    const seed = 424242;
+    const rec = new FightRecorder(seed);
+    let state = createRun(level, save, { seed, relief: resolveRunReliefOptions(level, save) });
+
+    const dispatch = (action: RunAction) => {
+      rec.record(action, state);
+      state = runReducer(state, action);
+    };
+
+    for (let step = 0; step < 6 && state.status === 'playing'; step++) {
+      dispatch({ type: 'TICK', ms: 1000 });
+      const cards = allSets(state.board, state.attributes)[0];
+      if (cards && cards.length >= 3) {
+        dispatch({ type: 'MATCH', cards });
+      } else {
+        dispatch({ type: 'REPLACE', ids: state.board.slice(0, 3).map(c => c.id) });
+      }
+    }
+
+    const attr = replayAndAttributeFight({
+      mode: 'adventure',
+      levelId: level.id,
+      foe: state.foeName,
+      foeMaxHp: state.foeMaxHp,
+      maxHearts: state.maxHearts,
+      spireAct: null,
+      spireNodeKind: null,
+      timeSlottedSec: level.rules.timer ?? null,
+      spireWeaponLevels: {},
+      recordedDamage: state.totalDamage,
+      weapons: state.weapons.map(w => w.id),
+      save,
+      recording: rec.toJSON(),
+    });
+
+    expect(attr.fidelity).toBe('exact');
+    expect(attr.replayDiffPct).toBe(0);
+    expect(attr.replayedDamage).toBeCloseTo(state.totalDamage, 1);
+
+    const catSum = ATTRIBUTION_CATEGORY_ORDER.reduce((s, k) => s + attr.categoryDamage[k], 0);
+    expect(catSum).toBeCloseTo(attr.replayedDamage, 1);
+    expect(attr.categoryDamage.base_cards).toBeGreaterThan(0);
+  });
+
+  it('builds a full breakdown report with pacing verdicts and anonymized players', () => {
+    const ver = CURRENT_BALANCE_ERA.minVersion;
+    const events: Record<string, unknown>[] = [
+      // Level 2-1: 2 fast CRUSHED wins
+      ...[0, 1].map(i => ({
+        event: 'fight_ended',
+        distinct_id: `secret-raw-id-${i}`,
+        timestamp: `2026-12-03T10:0${i}:00.000Z`,
+        properties: {
+          fight_id: `crush-${i}`,
+          app_version: ver,
+          env: 'prod',
+          mode: 'adventure',
+          level_id: '2-1',
+          level_name: 'Sunny Patch',
+          level_order: 8,
+          world: 2,
+          fighter: 'Corgi',
+          foe: 'Mud Crab',
+          outcome: 'won',
+          stars: 3,
+          duration_ms: 25_000,
+          damage: 450,
+          triggered_damage: 150,
+          biggest_hit: 200,
+          dpm: 1080,
+          sets: 6,
+          mistakes: 0,
+          helped_sets: 0,
+          foe_max_hp: 300,
+          foe_hp_left: 0,
+          foe_hp_pct_left: 0,
+          weapons: ['blast-powder'],
+          evolutions_forged: [],
+          fun_rating: 'up',
+          fun_tags: ['great_build'],
+        },
+      })),
+      // Level 4-4: 2 TIMEOUT_WALL fights (survived 1-star)
+      ...[0, 1].map(i => ({
+        event: 'fight_ended',
+        distinct_id: `secret-raw-id-${i}`,
+        timestamp: `2026-12-03T11:0${i}:00.000Z`,
+        properties: {
+          fight_id: `wall-${i}`,
+          app_version: ver,
+          env: 'prod',
+          mode: 'adventure',
+          level_id: '4-4',
+          level_name: 'Frost Peak',
+          level_order: 24,
+          world: 4,
+          fighter: 'Sly Fox',
+          foe: 'Ice Golem',
+          outcome: 'survived',
+          stars: 1,
+          duration_ms: 100_000,
+          damage: 650,
+          triggered_damage: 130,
+          biggest_hit: 150,
+          dpm: 390,
+          sets: 14,
+          mistakes: 2,
+          helped_sets: 0,
+          foe_max_hp: 1400,
+          foe_hp_left: 750,
+          foe_hp_pct_left: 0.536,
+          weapons: ['snowball', 'mending-charm'],
+          evolutions_forged: [],
+          fun_rating: 'down',
+          fun_tags: ['too_slow'],
+        },
+      })),
+    ];
+
+    const report = buildPostHogBalanceBreakdown(events, { eraScope: 'all', replayFights: false });
+    expect(report.inventory.prodFights).toBe(4);
+    expect(report.inventory.uniquePlayers).toBe(2);
+
+    const serialized = JSON.stringify(report);
+    expect(serialized).not.toContain('secret-raw-id');
+
+    const l21 = report.hpTimeAdventure.find(r => r.key === '2-1');
+    const l44 = report.hpTimeAdventure.find(r => r.key === '4-4');
+    expect(l21?.verdict).toBe('CRUSHED');
+    expect(l44?.verdict).toBe('TIMEOUT_WALL');
+  });
+});

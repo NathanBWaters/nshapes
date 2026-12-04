@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.245",
+  "version": "0.1.246",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -53,6 +53,7 @@
     "balance:power": "npx tsx scripts/balance-power-rank.ts",
     "balance:calibrate-bot": "npx tsx scripts/balance-calibrate-bot.ts",
     "balance:gauntlet": "npx tsx scripts/balance-gauntlet.ts",
+    "balance:posthog": "npx tsx scripts/posthog-balance-breakdown.ts",
     "balance:era:check": "npx tsx scripts/balance-eras.ts check",
     "balance:era:record": "npx tsx scripts/balance-eras.ts record",
     "balance:era:status": "npx tsx scripts/balance-eras.ts status",
