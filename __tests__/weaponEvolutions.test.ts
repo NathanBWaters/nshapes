@@ -370,26 +370,51 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     expect(tAfter1.phase).toBe('charging');
     expect(tAfter1.progress).toBe(1);
 
-    // 2. Holo Siphon (catalyst-prism:ignition-catalyst) uses E.extend(2000, 'other') on Set when a Holo card is on board -> extends OTHER active evo without extending SELF
+    // 2. Holo Siphon (catalyst-prism:ignition-catalyst) uses E.ascend('other', 1) on Set when a Holo card is on board -> charges charging allies AND advances active allies without advancing SELF
     const catEvo = getWeaponEvolution('catalyst-prism:ignition-catalyst')!;
     let s2 = startEvoFight(
       ['blast-powder', 'catalyst-prism'],
       { 'blast-powder': evo.id, 'catalyst-prism': catEvo.id }
     );
-    s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
     // Place a Holo card on slot 5 (outside matched slots [0,1,2]) so Holo Siphon triggers on a non-Rainbow Set
-    const board2 = s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false }));
-    s2 = { ...s2, board: board2 };
-    const bpBefore = trackerOf(s2, 'blast-powder').activeRemainingMs;
-    const catBefore = trackerOf(s2, 'catalyst-prism').activeRemainingMs;
+    const board2Charging = s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false }));
+    s2 = { ...s2, board: board2Charging };
+    // While blast-powder is CHARGING (progress 0/3), Holo Siphon charges it to 1/3 (and never advances self!)
+    s2 = playForcedSet(s2, [
+      mkCard('hs0a', 'oval', 'green', 1),
+      mkCard('hs0b', 'oval', 'green', 2),
+      mkCard('hs0c', 'oval', 'green', 3),
+    ]);
+    expect(trackerOf(s2, 'blast-powder').phase).toBe('charging');
+    expect(trackerOf(s2, 'blast-powder').progress).toBe(1);
+    expect(trackerOf(s2, 'catalyst-prism').overchargeProgress).toBe(0);
+
+    // Once blast-powder is ACTIVE (permanent), Holo Siphon advances its Overcharge progress without advancing self
+    s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const board2Active = s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false }));
+    s2 = { ...s2, board: board2Active };
     s2 = playForcedSet(s2, [
       mkCard('hs1', 'oval', 'green', 1),
       mkCard('hs2', 'oval', 'green', 2),
       mkCard('hs3', 'oval', 'green', 3),
     ]);
-    expect(trackerOf(s2, 'blast-powder').activeRemainingMs).toBe(bpBefore + 2000);
-    expect(trackerOf(s2, 'catalyst-prism').activeRemainingMs).toBe(catBefore);
+    expect(trackerOf(s2, 'blast-powder').overchargeProgress).toBe(1);
+    expect(trackerOf(s2, 'catalyst-prism').overchargeProgress).toBe(0);
+
+    // 2b. Direct extendEvolutions target "other" extends OTHER active evo without extending SELF
+    let sExt = startEvoFight(
+      ['blast-powder', 'catalyst-prism'],
+      { 'blast-powder': evo.id, 'catalyst-prism': catEvo.id }
+    );
+    sExt = withWeapons(sExt, relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'extendEvolutions', ms: 2000, target: 'other' }] }], undefined, 'catalyst-prism'));
+    sExt = runReducer(sExt, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    sExt = runReducer(sExt, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
+    const bpBefore = trackerOf(sExt, 'blast-powder').activeRemainingMs;
+    const catBefore = trackerOf(sExt, 'catalyst-prism').activeRemainingMs;
+    sExt = miss(sExt);
+    expect(trackerOf(sExt, 'blast-powder').activeRemainingMs).toBe(bpBefore + 2000);
+    expect(trackerOf(sExt, 'catalyst-prism').activeRemainingMs).toBe(catBefore);
 
     // 3. Repeated extendEvolutions caps activeRemainingMs at min(35_000, 2 * initialDurationMs) and never shrinks an already-long evo
     let s3 = startEvoFight(['blast-powder'], { 'blast-powder': evo.id });
@@ -1096,6 +1121,19 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     expect(getWeaponEvolution('encore-mask:curtain-of-gold')!.ascensionTargetStep).toBe(2);
     expect(getWeaponEvolution('neural-network:hivemind-singularity')!.ascensionTargetStep).toBe(2);
     expect(getWeaponEvolution('war-drum:thunder-anthem')!.ascensionTargetStep).toBe(2);
+    for (const id of [
+      'life-link:crimson-superpulse',
+      'pinata:powder-keg',
+      'collectors-album:foil-edition',
+      'grace-conduit:judgement-beam',
+      'time-drop:second-spring',
+    ]) {
+      expect(getWeaponEvolution(id)!.ascensionTargetStep).toBe(1);
+    }
+    // Zero legacy `extendEvolutions` calls remain in any evolution definition
+    for (const e of WEAPON_EVOLUTIONS) {
+      expect(JSON.stringify({ r: e.source.rules, o: e.openingEffects, a: e.onAscend })).not.toContain('extendEvolutions');
+    }
   });
 
   it('1-shot cash-in evolutions permanently grant fightMults and transition cleanly into cooldown', () => {
