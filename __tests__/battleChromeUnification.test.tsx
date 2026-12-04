@@ -306,11 +306,36 @@ describe('Before-Battle & Post-Battle Chrome Unification', () => {
       mistakes: 0,
     };
     const rewarded = completeSpireBattle(eliteRun, fightRun);
+    const rewardWithSplitChallenges = {
+      ...rewarded.reward!,
+      challengeResults: [
+        {
+          id: 'ch-win',
+          challenge: { kind: 'noMistakes' as const },
+          rewardKind: 'free_reroll' as const,
+          text: 'Win with 0 mistakes',
+          rewardLabel: 'Free Reroll',
+          inspiredBy: 'Precision Play',
+          completed: true,
+          detail: '0 mistakes',
+        },
+        {
+          id: 'ch-miss',
+          challenge: { kind: 'bigHit' as const, n: 60 },
+          rewardKind: 'bonus_coins' as const,
+          text: 'Deal 60+ damage in one Set',
+          rewardLabel: '+50¢ Bonus',
+          inspiredBy: 'Blast Powder',
+          completed: false,
+          detail: 'Best was 36 dmg',
+        },
+      ],
+    };
     const rewardView = render(
       wrap(
         <SpireRewardScreen
           run={rewarded}
-          reward={rewarded.reward!}
+          reward={rewardWithSplitChallenges}
           lastFight={null}
           onClaimWeapon={jest.fn()}
           onRerollWeapons={jest.fn()}
@@ -331,6 +356,9 @@ describe('Before-Battle & Post-Battle Chrome Unification', () => {
     expect(rewardView.getByTestId('spire-reward-time-left')).toBeTruthy();
     expect(collectText(rewardView.getByTestId('spire-reward-time-left'))).toContain('33s left');
     expect(rewardView.getByTestId('spire-reward-challenges')).toBeTruthy();
+    expect(collectText(rewardView.getByTestId('spire-reward-challenges-tally'))).toContain('1/2 COMPLETE');
+    expect(collectText(rewardView.getByTestId('spire-reward-challenge-0'))).toContain('Free Reroll');
+    expect(collectText(rewardView.getByTestId('spire-reward-challenge-1'))).toContain('✗ MISSED');
     expect(rewardView.getByTestId('spire-reward-stage-tabs')).toBeTruthy();
 
     // Navigating to the Weapon stage hides matchup to surface draft cards immediately

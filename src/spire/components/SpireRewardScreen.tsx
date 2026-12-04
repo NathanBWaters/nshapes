@@ -46,6 +46,7 @@ import {
   BattleResultsHeroBand,
   BattleResultsScoreStrip,
   BattleResultsShell,
+  OutcomeStatusDot,
   type OutcomeChecklistRow,
   type ResultsScoreTile,
 } from '@/adventure/components/BattleResultsChrome';
@@ -362,23 +363,19 @@ const SpireRewardScreen: React.FC<Props> = ({
 
   const challengeRows = useMemo<OutcomeChecklistRow[]>(
     () =>
-      (reward.challengeResults ?? []).map(ch => ({
+      (reward.challengeResults ?? []).map((ch, i) => ({
         key: ch.id,
+        testID: `spire-reward-challenge-${i}`,
         completed: ch.completed,
-        leading: (
-          <Icon
-            name={ch.completed ? 'lorc/trophy' : 'lorc/stopwatch'}
-            size={16}
-            color={ch.completed ? '#0F766E' : TONE.spent}
-            noShadow
-          />
-        ),
+        leading: <OutcomeStatusDot completed={ch.completed} />,
         text: ch.text,
-        subtext: ch.inspiredBy
-          ? `${ch.inspiredBy} · ${ch.completed ? `Earned: ${ch.rewardLabel}` : ch.detail}`
-          : ch.completed
-            ? `Earned: ${ch.rewardLabel}`
-            : ch.detail,
+        subtext: ch.completed
+          ? ch.inspiredBy
+            ? `Completed · ${ch.inspiredBy}`
+            : 'Completed'
+          : ch.detail
+            ? `${ch.detail} · Missed ${ch.rewardLabel}`
+            : `Missed ${ch.rewardLabel}`,
         badgeText: ch.completed ? ch.rewardLabel : 'MISSED',
       })),
     [reward.challengeResults]
@@ -604,6 +601,8 @@ const SpireRewardScreen: React.FC<Props> = ({
             {challengeRows.length > 0 && (
               <BattleOutcomeChecklist
                 title="BATTLE CHALLENGES"
+                showTally
+                tallyTestID="spire-reward-challenges-tally"
                 rows={challengeRows}
                 reduced={motionReduced}
                 testID="spire-reward-challenges"

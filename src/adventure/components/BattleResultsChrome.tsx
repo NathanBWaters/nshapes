@@ -408,16 +408,57 @@ export interface OutcomeChecklistRow {
   checkDelayMs?: number;
 }
 
+export const OutcomeStatusDot: React.FC<{ completed: boolean; testID?: string }> = ({
+  completed,
+  testID,
+}) => (
+  <View
+    testID={testID}
+    style={[st.statusDot, completed ? st.statusDotDone : st.statusDotMiss]}
+  >
+    <Text style={[st.statusDotText, completed ? st.statusDotTextDone : st.statusDotTextMiss]}>
+      {completed ? '✓' : '✗'}
+    </Text>
+  </View>
+);
+
 export const BattleOutcomeChecklist: React.FC<{
   title?: string;
+  showTally?: boolean;
+  tallyTestID?: string;
   rows: readonly OutcomeChecklistRow[];
   reduced?: boolean;
   testID?: string;
-}> = ({ title, rows, reduced = false, testID }) => {
+}> = ({ title, showTally = false, tallyTestID, rows, reduced = false, testID }) => {
   if (rows.length === 0) return null;
+  const doneCount = rows.filter(r => r.completed).length;
+  const allDone = doneCount === rows.length;
+  const noneDone = doneCount === 0;
   return (
     <View style={st.breakdownBox} testID={testID}>
-      {title ? <Text style={st.checklistTitle}>{title}</Text> : null}
+      {(title || showTally) && (
+        <View style={st.checklistHeader}>
+          {title ? <Text style={st.checklistTitle}>{title}</Text> : <View />}
+          {showTally && (
+            <View
+              testID={tallyTestID}
+              style={[
+                st.tallyPill,
+                allDone ? st.tallyPillAll : noneDone ? st.tallyPillNone : st.tallyPillPartial,
+              ]}
+            >
+              <Text
+                style={[
+                  st.tallyPillText,
+                  allDone ? st.tallyPillTextAll : noneDone ? st.tallyPillTextNone : st.tallyPillTextPartial,
+                ]}
+              >
+                {`${doneCount}/${rows.length} COMPLETE`}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
       {rows.map(row => {
         const badgeContent = (
           <View style={[st.breakdownBadge, row.completed ? st.breakdownBadgeOk : st.breakdownBadgeMiss]}>
@@ -426,7 +467,7 @@ export const BattleOutcomeChecklist: React.FC<{
                 <AnimatedInkCheck
                   testID={row.checkTestID}
                   size={13}
-                  color="#0F766E"
+                  color="#FFFFFF"
                   strokeWidth={3}
                   delayMs={row.checkDelayMs ?? 0}
                   durationMs={MS.quick}
@@ -452,7 +493,10 @@ export const BattleOutcomeChecklist: React.FC<{
           >
             {row.leading}
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={st.breakdownGoal} numberOfLines={2}>
+              <Text
+                style={[st.breakdownGoal, !row.completed && st.breakdownGoalMissed]}
+                numberOfLines={2}
+              >
                 {row.text}
               </Text>
               {row.subtext ? <Text style={st.breakdownSubtext}>{row.subtext}</Text> : null}
@@ -718,12 +762,20 @@ const st = StyleSheet.create({
 
   breakdownBox: {
     alignSelf: 'stretch',
-    gap: 4,
+    gap: 5,
     backgroundColor: '#FAF7F0',
     borderRadius: 10,
     borderWidth: 1.5,
     borderColor: INK,
-    padding: 7,
+    padding: 8,
+  },
+  checklistHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingHorizontal: 2,
+    paddingBottom: 2,
   },
   checklistTitle: {
     fontWeight: '900',
@@ -731,25 +783,63 @@ const st = StyleSheet.create({
     fontSize: 10.5,
     color: INK,
     opacity: 0.72,
-    paddingHorizontal: 4,
-    paddingBottom: 2,
   },
+  tallyPill: {
+    borderRadius: 999,
+    borderWidth: 1.5,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  tallyPillAll: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
+  tallyPillPartial: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
+  tallyPillNone: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
+  tallyPillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
+  tallyPillTextAll: { color: '#FFFFFF' },
+  tallyPillTextPartial: { color: '#0F766E' },
+  tallyPillTextNone: { color: '#991B1B' },
+  statusDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  statusDotDone: { backgroundColor: '#0F766E' },
+  statusDotMiss: { backgroundColor: '#FEE2E2', borderWidth: 1.5, borderColor: '#DC2626' },
+  statusDotText: { fontSize: 13, fontWeight: '900', lineHeight: 15 },
+  statusDotTextDone: { color: '#FFFFFF' },
+  statusDotTextMiss: { color: '#991B1B' },
   breakdownRow: {
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 0,
-    gap: 6,
-    paddingVertical: 3,
-    paddingHorizontal: 6,
-    borderRadius: 6,
+    gap: 7,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderLeftWidth: 4,
   },
-  breakdownRowEarned: { backgroundColor: '#FFFFFF' },
-  breakdownRowMissed: { backgroundColor: '#F5F0E6', opacity: 0.92 },
+  breakdownRowEarned: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#0F766E',
+    borderLeftColor: '#0F766E',
+  },
+  breakdownRowMissed: {
+    backgroundColor: '#F5F0EB',
+    borderColor: '#D6CFC4',
+    borderLeftColor: '#DC2626',
+  },
   breakdownGoal: {
     fontSize: 12,
     fontWeight: '800',
     color: INK,
     fontVariant: ['tabular-nums'],
+  },
+  breakdownGoalMissed: {
+    color: '#57534E',
+    fontWeight: '700',
   },
   breakdownSubtext: {
     fontSize: 10.5,
@@ -760,16 +850,24 @@ const st = StyleSheet.create({
   breakdownBadgeWrap: { flexShrink: 1, maxWidth: '52%' },
   breakdownBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   breakdownBadgeCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  breakdownBadgeOk: { backgroundColor: '#D4F4EE' },
-  breakdownBadgeMiss: { backgroundColor: '#FFE8E5' },
+  breakdownBadgeOk: {
+    backgroundColor: '#0F766E',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  breakdownBadgeMiss: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+  },
   breakdownBadgeText: {
     fontSize: 11,
     fontWeight: '900',
     flexShrink: 1,
     fontVariant: ['tabular-nums'],
   },
-  breakdownBadgeTextOk: { color: '#0F766E' },
-  breakdownBadgeTextMiss: { color: '#B91C1C' },
+  breakdownBadgeTextOk: { color: '#FFFFFF' },
+  breakdownBadgeTextMiss: { color: '#991B1B' },
 
   statsRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
   stat: {
