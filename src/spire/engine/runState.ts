@@ -668,9 +668,9 @@ export const buildShopState = (
     });
   const upgrades = [...keptUpgrades, ...freshUpgrades];
 
-  // Offer a 1-time Evolution Tome in Act 2+ Shops (or Act 1 if player still has 0 evolutions)
+  // Offer a 1-time Evolution Tome in Act 2+ Shops (or Act 1 when unlockedEvolutions is explicitly empty)
   let evoTome: SpireShopState['evoTome'] = null;
-  if (run.act >= 2 || (run.unlockedEvolutions?.length ?? 0) === 0) {
+  if (run.act >= 2 || (Array.isArray(run.unlockedEvolutions) && run.unlockedEvolutions.length === 0)) {
     const evoPick = rollEvolutionOptions(run, rng, 1)[0];
     const evoDef = evoPick ? getWeaponEvolution(evoPick) : undefined;
     if (evoDef) {

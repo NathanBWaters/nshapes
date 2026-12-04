@@ -539,11 +539,11 @@ describe('posthogBreakdown engine', () => {
     const originSum = SCALING_ORIGIN_ORDER.reduce((s, k) => s + attr.scalingOriginDamage[k], 0);
     expect(originSum).toBeCloseTo(attr.fourPillarDamage.long_term_scaling, 1);
 
-    // Every pillar received non-zero honest credit
+    // Every pillar received non-zero honest credit (base evo follow-up splits 1/2.5 base, 1.5/2.5 scaling)
     expect(attr.fourPillarDamage.passives).toBeGreaterThan(0);
     expect(attr.fourPillarDamage.base_weapons).toBeGreaterThan(0);
-    expect(attr.fourPillarDamage.base_evolutions).toBeCloseTo(25, 1);
-    expect(attr.fourPillarDamage.long_term_scaling).toBeGreaterThan(100);
+    expect(attr.fourPillarDamage.base_evolutions).toBeCloseTo(10, 1);
+    expect(attr.fourPillarDamage.long_term_scaling).toBeGreaterThan(115);
     expect(attr.fourPillarDamage.core_match).toBeCloseTo(8, 1); // 6 baseCards + 2 natural card bonus
 
     // Scaling origins split honestly across evos, weapons, passives, and Summit resonance
@@ -554,6 +554,78 @@ describe('posthogBreakdown engine', () => {
 
     // Board-slot power was counted once (12), never doubled (24)
     expect(attr.categoryDamage.slot_power).toBeCloseTo(12, 1);
+  });
+
+  it('splits compounded triggered follow-ups (10x blast -> 10% base_weapons / 90% long_term_scaling)', () => {
+    const attr = attributeRunLog(
+      [
+        {
+          t: 24_000,
+          wave: 0,
+          kind: 'set',
+          damage: 1_060,
+          setDamage: 60,
+          coins: 0,
+          hearts: 5,
+          heartsDelta: 0,
+          foeHp: 4_000,
+          foeMaxHp: 5_060,
+          set: {
+            cards: 6,
+            baseCards: 6,
+            collateral: {},
+            flatBonus: 0,
+            flatItems: [],
+            multiplier: 10,
+            compoundingMult: 10,
+            multItems: [
+              {
+                label: 'Cluster Ascension',
+                amount: 4,
+                sourceRef: 'evo:blast-powder:cluster-charge',
+                scalingTier: 'scaling',
+                causedByEvoId: 'blast-powder:cluster-charge',
+              },
+              {
+                label: 'Summit Resonance',
+                amount: 2.5,
+                sourceRef: 'summit:resonance',
+                scalingTier: 'scaling',
+              },
+            ],
+            rainbow: false,
+            extra: 0,
+            hit: 60,
+            diffTraits: 2,
+            graceUsed: false,
+            sinceLastMs: 3000,
+            combo: 5,
+          },
+          lines: [
+            {
+              type: 'blast',
+              amount: 1_000,
+              sourceRef: 'weapon:blast-powder',
+              scalingTier: 'base',
+            },
+          ],
+        },
+      ],
+      ['blast-powder']
+    );
+
+    const fourSum = FOUR_PILLAR_ORDER.reduce((s, k) => s + attr.fourPillarDamage[k], 0);
+    expect(fourSum).toBeCloseTo(1_060, 1);
+    const originSum = SCALING_ORIGIN_ORDER.reduce((s, k) => s + attr.scalingOriginDamage[k], 0);
+    expect(originSum).toBeCloseTo(attr.fourPillarDamage.long_term_scaling, 1);
+
+    // 1,000 dmg blast under 10x compoundingMult -> 100 base_weapons (10%) + 900 long_term_scaling (90%)
+    expect(attr.fourPillarDamage.base_weapons).toBeCloseTo(100, 1);
+    expect(attr.fourPillarDamage.long_term_scaling).toBeCloseTo(954, 1); // 54 from set multLift + 900 from blast
+    // Scaling origins follow log(4) vs log(2.5) weights
+    const wEvo = Math.log(4) / (Math.log(4) + Math.log(2.5));
+    expect(attr.scalingOriginDamage.from_evolutions).toBeCloseTo(954 * wEvo, 1);
+    expect(attr.scalingOriginDamage.from_summit).toBeCloseTo(954 * (1 - wEvo), 1);
   });
 
   it('computes Set 1 -> Set N in-battle scaling curves (Q4/Q1, Peak/Set1, OLS growth)', () => {

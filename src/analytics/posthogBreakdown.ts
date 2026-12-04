@@ -1649,6 +1649,71 @@ export const attributeRunLog = (
     const triggered = Math.max(0, e.damage - e.setDamage);
     if (triggered > 0) {
       const hasSetMath = e.kind === 'set' && Boolean(e.set);
+      const setCompMult = hasSetMath ? Math.max(1, e.set?.compoundingMult ?? 1) : 1;
+      const scalingOriginWeights: Partial<Record<ScalingOriginKey, number>> = {};
+      let scalingOriginWeightTotal = 0;
+      if (setCompMult > 1.005 && e.set?.multItems) {
+        for (const it of e.set.multItems) {
+          if (it.amount <= 1) continue;
+          const mTier = inferLegacyScalingTier({
+            explicitTier: it.scalingTier,
+            sourceRef: it.sourceRef,
+            label: it.label,
+            note: it.note,
+          });
+          if (mTier !== 'scaling') continue;
+          const mMeta = it.sourceRef
+            ? resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons })
+            : undefined;
+          const mOwner = resolvePillarForSource({
+            sourceRef: it.sourceRef,
+            causedByEvoId: it.causedByEvoId,
+            label: it.label,
+            note: it.note,
+            metaId: mMeta?.id,
+            metaKind: mMeta?.kind,
+            lastChargePillar,
+          });
+          const mMapped = mapToFourPillar({
+            pillar: mOwner.pillar,
+            scalingTier: 'scaling',
+            sourceRef: it.sourceRef ?? mMeta?.id,
+            causedByEvoId: it.causedByEvoId,
+          });
+          const origin: ScalingOriginKey = mMapped.scalingOrigin ?? 'from_board_other';
+          const w = Math.log(it.amount);
+          scalingOriginWeights[origin] = (scalingOriginWeights[origin] ?? 0) + w;
+          scalingOriginWeightTotal += w;
+        }
+      }
+
+      const creditTriggeredFourPillar = (
+        fourPillar: FourPillarKey,
+        scalingOrigin: ScalingOriginKey | undefined,
+        tier: ScalingTier,
+        scaledAmt: number
+      ) => {
+        if (setCompMult > 1.005 && tier === 'base') {
+          const basePart = scaledAmt / setCompMult;
+          const scalingPart = scaledAmt - basePart;
+          creditFourPillar(fourPillar, scalingOrigin, basePart);
+          if (scalingOriginWeightTotal > 0) {
+            for (const [origin, w] of Object.entries(scalingOriginWeights)) {
+              if (!w || w <= 0) continue;
+              creditFourPillar(
+                'long_term_scaling',
+                origin as ScalingOriginKey,
+                scalingPart * (w / scalingOriginWeightTotal)
+              );
+            }
+          } else {
+            creditFourPillar('long_term_scaling', 'from_board_other', scalingPart);
+          }
+          return;
+        }
+        creditFourPillar(fourPillar, scalingOrigin, scaledAmt);
+      };
+
       const trigItems: {
         cat: AttributionCategoryKey;
         meta: { id: string; name: string; kind: string; weaponId?: string };
@@ -1656,6 +1721,7 @@ export const attributeRunLog = (
         coreSub?: CoreMatchSubKey;
         fourPillar: FourPillarKey;
         scalingOrigin?: ScalingOriginKey;
+        tier: ScalingTier;
         amt: number;
       }[] = [];
 
@@ -1741,6 +1807,7 @@ export const attributeRunLog = (
           coreSub: owner.coreSub,
           fourPillar: mapped.fourPillar,
           scalingOrigin: mapped.scalingOrigin,
+          tier,
           amt,
         });
       }
@@ -1752,7 +1819,7 @@ export const attributeRunLog = (
           const scaledAmt = it.amt * scale;
           categoryDamage[it.cat] += scaledAmt;
           pillarDamage[it.pillar] += scaledAmt;
-          creditFourPillar(it.fourPillar, it.scalingOrigin, scaledAmt);
+          creditTriggeredFourPillar(it.fourPillar, it.scalingOrigin, it.tier, scaledAmt);
           if (it.pillar === 'core_match') {
             coreMatchBreakdown[it.coreSub ?? 'other_core'] += scaledAmt;
           }
@@ -1765,7 +1832,7 @@ export const attributeRunLog = (
           const meta = { id: `weapon:${fireOwner}`, name: fw?.name ?? fireOwner, kind: 'weapon', weaponId: fireOwner };
           categoryDamage.triggered_weapons += triggered;
           pillarDamage.weapons += triggered;
-          creditFourPillar('base_weapons', undefined, triggered);
+          creditTriggeredFourPillar('base_weapons', undefined, 'base', triggered);
           creditSource(meta, 'weapons', triggered);
         } else {
           const cat: AttributionCategoryKey =
@@ -1777,7 +1844,7 @@ export const attributeRunLog = (
           const coreSub: CoreMatchSubKey = e.kind === 'burn' ? 'encounter_mechanics' : 'other_core';
           categoryDamage[cat] += triggered;
           pillarDamage.core_match += triggered;
-          creditFourPillar('core_match', undefined, triggered);
+          creditTriggeredFourPillar('core_match', undefined, 'base', triggered);
           coreMatchBreakdown[coreSub] += triggered;
           creditSource(meta, 'core_match', triggered);
         }
