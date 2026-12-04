@@ -422,15 +422,15 @@ export class CoopRoom extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(ws: WebSocket): Promise<void> {
-    await this.handleSocketGone(ws);
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    await this.handleSocketGone(ws, code, reason);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.handleSocketGone(ws);
   }
 
-  private async handleSocketGone(ws: WebSocket): Promise<void> {
+  private async handleSocketGone(ws: WebSocket, code?: number, reason?: string): Promise<void> {
     const identity = this.getSocketIdentity(ws);
     if (!identity) return;
 
@@ -444,14 +444,20 @@ export class CoopRoom extends DurableObject<Env> {
     const existing = this.getPlayerRow(identity.playerId);
     if (!existing) return;
 
+    const room = this.getRoomRow();
+    if (!room) return;
+
+    if (room.phase === 'lobby' && code === 1000 && reason === 'client_disconnect') {
+      this.removeLobbyPlayer(ws, existing, now);
+      await this.scheduleIdleCleanup(now);
+      return;
+    }
+
     this.ctx.storage.sql.exec(
       `UPDATE players SET connected = 0, last_seen_at = ? WHERE player_id = ?`,
       now,
       identity.playerId,
     );
-
-    const room = this.getRoomRow();
-    if (!room) return;
 
     const seq = this.bumpRoomSeq(now);
     const snapshot = this.loadSnapshotOrThrow();
@@ -563,7 +569,53 @@ export class CoopRoom extends DurableObject<Env> {
       case 'REQUEST_SNAPSHOT':
         this.sendSnapshotTo(ws, sender);
         return;
+      case 'LEAVE_LOBBY':
+        this.onLeaveLobby(ws, room, sender, now);
+        return;
     }
+  }
+
+  private removeLobbyPlayer(ws: WebSocket, player: PlayerRow, now: number): void {
+    const departedInfo: CoopPlayerInfo = {
+      ...this.rowToPlayerInfo(player),
+      connected: false,
+    };
+
+    this.ctx.storage.sql.exec(`DELETE FROM players WHERE player_id = ?`, player.player_id);
+
+    if (player.role === 'host') {
+      const remaining = this.getPlayerRows();
+      if (remaining.length > 0) {
+        this.ctx.storage.sql.exec(
+          `UPDATE players SET role = 'host' WHERE player_id = ?`,
+          remaining[0].player_id,
+        );
+      }
+    }
+
+    const seq = this.bumpRoomSeq(now);
+    const snapshot = this.loadSnapshotOrThrow();
+    this.broadcast(
+      {
+        type: 'PLAYER_PRESENCE',
+        player: departedInfo,
+        event: 'disconnected',
+        players: snapshot.players,
+        seq,
+      },
+      ws,
+    );
+    this.broadcastSnapshots(snapshot);
+  }
+
+  private onLeaveLobby(
+    ws: WebSocket,
+    room: RoomStateRow,
+    sender: PlayerRow,
+    now: number,
+  ): void {
+    if (room.phase !== 'lobby') return;
+    this.removeLobbyPlayer(ws, sender, now);
   }
 
   private onJoin(
@@ -1119,6 +1171,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
 
     if (msg.kind === 'windup_start') {
+      if (fight.parryPhase !== 'calm') return;
       const durationMs = msg.durationMs ?? msg.msLeft ?? 5000;
       fight.parryPhase = 'windup';
       fight.parryDurationMs = durationMs;
@@ -1144,6 +1197,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
 
     if (msg.kind === 'windup_expired') {
+      if (fight.parryPhase !== 'windup') return;
       const durationMs = msg.durationMs ?? msg.msLeft ?? 8000;
       fight.parryPhase = 'calm';
       fight.parryDurationMs = durationMs;

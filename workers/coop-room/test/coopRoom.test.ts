@@ -897,4 +897,64 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p3.close();
     p4.close();
   });
+
+  it('removes lobby leavers cleanly on LEAVE_LOBBY, promotes next host if host leaves, and blocks stale 3P/4P parry windup races', async () => {
+    const { code } = await createRoomViaHttp();
+    const p1 = await connectClient(code, 'p1', 'Host Tabby', { fighter: 'Orange Tabby' });
+    await p1.nextMessage('SNAPSHOT');
+    const p2 = await connectClient(code, 'p2', 'Guest Fox', { fighter: 'Sly Fox' });
+    await p2.nextMessage('SNAPSHOT');
+    const p3 = await connectClient(code, 'p3', 'Guest Penguin', { fighter: 'Emperor Penguin' });
+    await p3.nextMessage('SNAPSHOT');
+
+    // Guest 3 leaves lobby -> remaining players drop from 3 to 2 and can ready/start cleanly
+    p3.send({ type: 'LEAVE_LOBBY' });
+    const afterP3Leave = await p1.waitFor(
+      m => m.type === 'SNAPSHOT' && m.snapshot.players.length === 2,
+    );
+    expect(afterP3Leave.type).toBe('SNAPSHOT');
+    p3.close();
+
+    // Host leaves lobby -> p2 is promoted to 'host' and can welcome a replacement player
+    p1.send({ type: 'LEAVE_LOBBY' });
+    const promotedSnap = await p2.waitFor(
+      m =>
+        m.type === 'SNAPSHOT' &&
+        m.snapshot.players.length === 1 &&
+        m.snapshot.players[0].playerId === 'p2' &&
+        m.snapshot.players[0].role === 'host',
+    );
+    expect(promotedSnap.type).toBe('SNAPSHOT');
+    p1.close();
+
+    const p4 = await connectClient(code, 'p4', 'Replacement Panda', { fighter: 'Panda' });
+    await p4.nextMessage('SNAPSHOT');
+    p2.send({ type: 'UPDATE_LOBBY', ready: true });
+    p4.send({ type: 'UPDATE_LOBBY', ready: true });
+    await p2.waitFor(m => m.type === 'SNAPSHOT' && m.snapshot.players.every(p => p.ready));
+
+    p2.send({ type: 'START_CLIMB' });
+    await p2.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+    p2.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish', nextPhase: 'fight' });
+    p4.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish', nextPhase: 'fight' });
+    await p2.waitFor(m => m.type === 'NODE_SELECTED');
+    p2.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Meadow Slime', bossMaxHp: 282 });
+    await p2.waitFor(m => m.type === 'FIGHT_STARTED');
+
+    // Parry race guard: p2 enters windup, p4 lands Cross-Parry ('staggered'), lagging windup_expired/windup_start are ignored
+    p2.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
+    await p4.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'windup');
+    p4.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
+    await p2.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'staggered');
+
+    p2.send({ type: 'PARRY_REPORT', kind: 'windup_expired', durationMs: 8000 });
+    p2.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
+    const stub = env.COOP_ROOM.getByName(code);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const snap = await stub.getRoomSnapshot();
+    expect(snap?.fight?.parryPhase).toBe('staggered');
+
+    p2.close();
+    p4.close();
+  });
 });

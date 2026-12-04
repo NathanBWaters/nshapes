@@ -718,6 +718,7 @@ export const useCoopSummit = ({
               id: `hit-${msg.seq}-${++eventSeqRef.current}`,
               kind: 'ally_hit',
               amount: msg.amount,
+              allyPlayerId: msg.fromPlayerId,
               allyName: actorName(msg.fromPlayerId),
               isRainbow: msg.isRainbow,
               isBig: msg.amount >= 50 || Boolean(msg.isPerfect),
@@ -754,6 +755,7 @@ export const useCoopSummit = ({
               kind: 'cross_parry',
               perfect: msg.kind === 'perfect',
               staggerMs: msg.parryMsLeft,
+              allyPlayerId: msg.fromPlayerId,
               allyName: actorName(msg.fromPlayerId),
             });
           }
@@ -839,10 +841,13 @@ export const useCoopSummit = ({
           const rescuedName = isLocal
             ? (client?.getLocalPlayer()?.name ?? 'You')
             : actorName(msg.playerId);
+          const rescuerName = msg.rescuerPlayerId ? actorName(msg.rescuerPlayerId) : undefined;
           pushInboundEvent({
             id: `revive-${msg.seq}-${++eventSeqRef.current}`,
             kind: 'ally_rescued',
+            allyPlayerId: msg.rescuerPlayerId ?? msg.playerId,
             rescuedName,
+            rescuerName,
             isLocal,
           });
           break;
@@ -869,6 +874,7 @@ export const useCoopSummit = ({
               id: `emote-${msg.seq}-${++eventSeqRef.current}`,
               kind: 'ally_emote',
               emote: msg.text || msg.emote,
+              allyPlayerId: msg.fromPlayerId,
               fromName: actorName(msg.fromPlayerId),
             });
           }
@@ -913,6 +919,7 @@ export const useCoopSummit = ({
               id: `gift-${msg.seq}-${++eventSeqRef.current}`,
               kind: 'gift_received',
               gift: msg.kind,
+              allyPlayerId: msg.fromPlayerId,
               fromName: senderName,
             });
           }
@@ -1101,6 +1108,7 @@ export const useCoopSummit = ({
   const leaveRoom = useCallback(() => {
     const code = roomCode ?? snapshot?.code;
     clearStoredSession(code);
+    clientRef.current?.leaveLobby?.();
     clientRef.current?.disconnect();
     clientRef.current?.dispose();
     clientRef.current = null;

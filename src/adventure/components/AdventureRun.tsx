@@ -1409,6 +1409,7 @@ const AdventureRun: React.FC<Props> = ({
   const {
     localGiftSets,
     allyReaction,
+    allyReactionPlayerId,
     coopToast,
     notifyCoopOutbound,
     handleSendCoopGift,
@@ -2211,6 +2212,7 @@ const AdventureRun: React.FC<Props> = ({
                   allyWardrobe={coopSession.state.allyWardrobe}
                   allies={coopSession.state.allies}
                   allyReaction={allyReaction}
+                  allyReactionPlayerId={allyReactionPlayerId}
                   heroSize={fighterSize}
                   compact={compactStage}
                   effects={effects}

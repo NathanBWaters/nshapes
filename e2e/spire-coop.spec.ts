@@ -952,4 +952,131 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await g2Ctx.close();
     }
   });
+
+  test('Four-Player Party Climb (Real DO + Lobby Leave/Rejoin, 4× Boss HP = 376, 3-Ally HUD & 4P Damage Chart)', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+
+    const vp = { width: 390, height: 844 };
+    const hostCtx = await browser.newContext({ viewport: vp });
+    const g1Ctx = await browser.newContext({ viewport: vp });
+    const g2Ctx = await browser.newContext({ viewport: vp });
+    const g3Ctx = await browser.newContext({ viewport: vp });
+    const hostPage = await hostCtx.newPage();
+    const g1Page = await g1Ctx.newPage();
+    const g2Page = await g2Ctx.newPage();
+    const g3Page = await g3Ctx.newPage();
+
+    const errors: string[] = [];
+    hostPage.on('pageerror', err => errors.push(`host:${err.message}`));
+    g1Page.on('pageerror', err => errors.push(`g1:${err.message}`));
+    g2Page.on('pageerror', err => errors.push(`g2:${err.message}`));
+    g3Page.on('pageerror', err => errors.push(`g3:${err.message}`));
+
+    const dismissSpotlight = async (page: Page) => {
+      const exitBtn = page.getByTestId('spotlight-exit-all');
+      if (await exitBtn.isVisible().catch(() => false)) {
+        await exitBtn.click();
+        await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 }).catch(() => {});
+      }
+    };
+
+    try {
+      await hostPage.goto(
+        `/?mode=summit&seed=4242&autoplayer=true&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
+      );
+      await expect(hostPage.getByTestId('spire-setup')).toBeVisible({ timeout: 25_000 });
+      await hostPage.getByTestId('spire-mode-coop').click();
+      await expect(hostPage.getByTestId('coop-create-btn')).toBeVisible({ timeout: 10_000 });
+      await hostPage.getByTestId('coop-create-btn').click();
+      await expect(hostPage.getByTestId('coop-room-code')).toBeVisible({ timeout: 15_000 });
+      const roomCode = (await hostPage.getByTestId('coop-room-code').innerText()).trim();
+      const guestAutoUrl = `/?mode=summit&coop=${roomCode}&autoplayer=true&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`;
+      const guestManualUrl = `/?mode=summit&coop=${roomCode}&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`;
+
+      await g1Page.goto(guestAutoUrl);
+      await g2Page.goto(guestManualUrl);
+      await g3Page.goto(guestManualUrl);
+      for (const gp of [g1Page, g2Page, g3Page]) {
+        await expect(gp.getByTestId('coop-room-code')).toHaveText(roomCode, { timeout: 20_000 });
+      }
+      await expect(hostPage.getByTestId('coop-scaling-pill')).toContainText('4P Party · 4× Foe HP', {
+        timeout: 10_000,
+      });
+
+      // Verify lobby leave cleanup drops party cleanly to 3P, then rejoin restores 4P
+      await g3Page.getByTestId('coop-leave-btn').click();
+      await expect(hostPage.getByTestId('coop-scaling-pill')).toContainText('3P Party · 3× Foe HP', {
+        timeout: 10_000,
+      });
+      await g3Page.getByTestId('coop-join-input').fill(roomCode);
+      await g3Page.getByTestId('coop-join-btn').click();
+      await expect(g3Page.getByTestId('coop-room-code')).toHaveText(roomCode, { timeout: 15_000 });
+      await expect(hostPage.getByTestId('coop-scaling-pill')).toContainText('4P Party · 4× Foe HP', {
+        timeout: 10_000,
+      });
+
+      await hostPage.getByTestId('coop-fighter-Orange Tabby').click();
+      await g1Page.getByTestId('coop-fighter-Sly Fox').click();
+      await g2Page.getByTestId('coop-fighter-Emperor Penguin').click();
+      await g3Page.getByTestId('coop-fighter-Panda').click();
+
+      for (const p of [hostPage, g1Page, g2Page, g3Page]) {
+        await p.getByTestId('coop-ready-btn').click();
+      }
+
+      await expect(hostPage.getByTestId('coop-start-btn')).toContainText('Start 4P Climb');
+      await expect(hostPage.getByTestId('coop-start-btn')).toBeEnabled({ timeout: 10_000 });
+      await assertAllTextVisible(hostPage, '4P Co-Op Lobby Ready (390x844)');
+
+      await hostPage.getByTestId('coop-start-btn').click();
+      for (const p of [hostPage, g1Page, g2Page, g3Page]) {
+        await expect(p.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+        await expect(p.getByTestId('coop-banner-room-code')).toContainText(`${roomCode} · 4P`);
+      }
+
+      // Unanimous 4-player map vote on a1-r0-c0
+      await hostPage.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      await g1Page.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      await g2Page.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      await expect(hostPage.getByTestId('spire-map')).toBeVisible();
+      await g3Page.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+
+      for (const p of [hostPage, g1Page, g2Page, g3Page]) {
+        await expect(p.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+        await expect(p.getByTestId('spire-encounter-preview')).toContainText('376 HP');
+        await dismissSpotlight(p);
+      }
+      for (const p of [hostPage, g1Page, g2Page, g3Page]) {
+        await p.getByTestId('spire-enter-fight').click();
+      }
+
+      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
+      const hp4p = await readFoeHp(hostPage);
+      // Meadow Slime base 94 HP × 4 = 376 HP
+      expect(hp4p.max).toBe(376);
+      await expect(hostPage.getByTestId('coop-ally-avatar')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-ally-avatar-1')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-ally-avatar-2')).toBeVisible();
+      await assertAllTextVisible(hostPage, '4P Co-Op Live Combat Stage (390x844)');
+
+      // Autoplayers finish 376 HP fight -> verify 4-player reward damage comparison & layout
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 90_000 });
+      await expect(hostPage.getByTestId('coop-damage-comparison')).toBeVisible({ timeout: 10_000 });
+      await expect(hostPage.getByTestId('coop-damage-player-local')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-damage-player-ally')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-damage-player-ally-1')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-damage-player-ally-2')).toBeVisible();
+      await assertAllTextVisible(hostPage, '4P Co-Op Reward Screen (390x844)');
+
+      expect(errors).toEqual([]);
+    } finally {
+      await hostCtx.close();
+      await g1Ctx.close();
+      await g2Ctx.close();
+      await g3Ctx.close();
+    }
+  });
 });

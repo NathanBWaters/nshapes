@@ -32,6 +32,7 @@ export type {
 export type { CoopClientOptions, CoopConnectionStatus } from '@/coop/client';
 
 /** Structural public interface of `CoopClient` for injectable test mocks. */
-export type CoopClientLike = Omit<Pick<CoopClient, keyof CoopClient>, 'getServerConfig'> & {
+export type CoopClientLike = Omit<Pick<CoopClient, keyof CoopClient>, 'getServerConfig' | 'leaveLobby'> & {
   getServerConfig?: CoopClient['getServerConfig'];
+  leaveLobby?: CoopClient['leaveLobby'];
 };

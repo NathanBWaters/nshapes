@@ -329,6 +329,9 @@ export type CoopClientMessage =
     }
   | {
       type: 'REQUEST_SNAPSHOT';
+    }
+  | {
+      type: 'LEAVE_LOBBY';
     };
 
 // Server -> Client Wire Messages
@@ -899,6 +902,9 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
 
     case 'REQUEST_SNAPSHOT':
       return { type: 'REQUEST_SNAPSHOT' };
+
+    case 'LEAVE_LOBBY':
+      return { type: 'LEAVE_LOBBY' };
 
     default:
       return null;

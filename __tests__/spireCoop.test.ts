@@ -225,6 +225,7 @@ const createMockCoopClient = (playerId = 'p1'): MockCoopHarness => {
     sendEmote: jest.fn(() => true),
     setPhase: jest.fn(() => true),
     requestSnapshot: jest.fn(() => true),
+    leaveLobby: jest.fn(() => true),
     send: jest.fn(() => true),
   };
 
@@ -1297,6 +1298,128 @@ describe('Starfall Summit 2P Co-Op', () => {
         expect.objectContaining({ bossMaxHp: expected3xHp })
       );
       expect(latestHook!.combatSession?.state.allies).toHaveLength(2);
+    });
+
+    it('attributes 4P cage rescues to the rescuer, emits allyPlayerId, calls leaveLobby(), and routes per-ally reactions in CoopAllyHud', async () => {
+      const harness = createMockCoopClient('p1');
+      let currentRun: SpireRun | null = null;
+      let inSetup = true;
+      let latestHook: UseCoopSummitResult | null = null;
+
+      const Probe: React.FC<{ run: SpireRun | null; setup: boolean }> = ({ run, setup }) => {
+        latestHook = useCoopSummit({
+          selectedFighter: 'Orange Tabby',
+          ascension: 0,
+          seed: 7777,
+          run,
+          inSetup: setup,
+          onSetCoopRun: (next, opts) => {
+            currentRun = next;
+            if (opts?.enterRun) inSetup = false;
+            if (opts?.exitToSetup) inSetup = true;
+          },
+          clientFactory: () => harness.client,
+        });
+        return null;
+      };
+      const screen = render(el(Probe, { run: currentRun, setup: inSetup }));
+      await act(async () => {
+        await latestHook!.createRoom();
+      });
+      const snap4p: CoopRoomSnapshot = {
+        code: 'QUAD',
+        phase: 'fight',
+        seed: 7777,
+        ascension: 0,
+        themePacks: [],
+        act: 1,
+        floor: 1,
+        currentNodeId: 'a1-r0-c0',
+        players: [
+          makePlayer({ playerId: 'p1', role: 'host', name: 'Tabby', fighter: 'Orange Tabby', ready: true, caged: true, hearts: 0 }),
+          makePlayer({ playerId: 'p2', role: 'guest', name: 'Fox', fighter: 'Sly Fox', ready: true }),
+          makePlayer({ playerId: 'p3', role: 'guest', name: 'Penguin', fighter: 'Emperor Penguin', ready: true }),
+          makePlayer({ playerId: 'p4', role: 'guest', name: 'Panda', fighter: 'Panda', ready: true }),
+        ],
+        mapVotes: {},
+        phaseReady: {},
+        fight: {
+          fightId: 'f4',
+          nodeId: 'a1-r0-c0',
+          foeName: 'Meadow Slime',
+          bossHp: 300,
+          bossMaxHp: 376,
+          waveIndex: 0,
+          totalWaves: 1,
+          startedAt: Date.now(),
+          timerSec: 120,
+          parryPhase: 'calm',
+          parryMsLeft: 8000,
+          parryDurationMs: 8000,
+          parryStallsUsed: 0,
+          boardHasCounter: {},
+          fairnessStalled: false,
+          synergy: createEmptySynergyCounters(),
+          damageByPlayer: {},
+          setsByPlayer: {},
+          totalParries: 0,
+          outcome: 'active',
+        },
+        createdAt: 1,
+        updatedAt: 1,
+        seq: 1,
+      };
+      act(() => harness.emitSnapshot(snap4p));
+      screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+
+      act(() => {
+        harness.emitMessage({
+          type: 'PLAYER_REVIVED',
+          playerId: 'p1',
+          rescuerPlayerId: 'p4',
+          hearts: 2,
+          reason: 'ally_parry',
+          seq: 2,
+        });
+      });
+      screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      const rescueEv = latestHook!.combatSession?.state.inboundEvents.find(e => e.kind === 'ally_rescued');
+      expect(rescueEv).toMatchObject({
+        kind: 'ally_rescued',
+        isLocal: true,
+        rescuerName: 'Panda',
+        allyPlayerId: 'p4',
+      });
+
+      const hud4p = render(
+        el(CoopAllyHud, {
+          allyFighter: 'Sly Fox',
+          allyName: 'your allies',
+          allyHearts: 5,
+          allyMaxHearts: 5,
+          allyCaged: false,
+          allyConnected: true,
+          allyCombo: 0,
+          allies: latestHook!.combatSession!.state.allies,
+          allyReaction: { type: 'ecstatic', id: 1 },
+          allyReactionPlayerId: 'p4',
+          heroSize: 56,
+          compact: true,
+          giftCharge: 3,
+          giftChargeMax: 3,
+          onSendGift: jest.fn(),
+        })
+      );
+      expect(hud4p.getByTestId('coop-ally-avatar')).toBeTruthy();
+      expect(hud4p.getByTestId('coop-ally-avatar-1')).toBeTruthy();
+      expect(hud4p.getByTestId('coop-ally-avatar-2')).toBeTruthy();
+      expect(hud4p.getByTestId('coop-ally-card-p4')).toBeTruthy();
+
+      act(() => {
+        latestHook!.leaveRoom();
+      });
+      expect(harness.client.leaveLobby).toHaveBeenCalled();
+      expect(harness.client.disconnect).toHaveBeenCalled();
     });
   });
 });

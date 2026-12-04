@@ -67,6 +67,7 @@ export const useCoopFightSync = ({
 }: UseCoopFightSyncOptions) => {
   const [localGiftSets, setLocalGiftSets] = useState(0);
   const [allyReaction, setAllyReaction] = useState<FighterAvatarReactionEvent | null>(null);
+  const [allyReactionPlayerId, setAllyReactionPlayerId] = useState<string | null>(null);
   const [coopToast, setCoopToast] = useState<string | null>(null);
   const [coopOutboundTick, setCoopOutboundTick] = useState(0);
 
@@ -112,10 +113,14 @@ export const useCoopFightSync = ({
     []
   );
 
-  const pulseAllyReaction = useCallback((type: FighterAvatarReactionEvent['type']) => {
-    allyReactionSeqRef.current += 1;
-    setAllyReaction({ type, id: allyReactionSeqRef.current });
-  }, []);
+  const pulseAllyReaction = useCallback(
+    (type: FighterAvatarReactionEvent['type'], playerId?: string) => {
+      allyReactionSeqRef.current += 1;
+      setAllyReactionPlayerId(playerId ?? null);
+      setAllyReaction({ type, id: allyReactionSeqRef.current });
+    },
+    []
+  );
 
   const showCoopCallout = useCallback(
     (msg: string) => {
@@ -228,7 +233,7 @@ export const useCoopFightSync = ({
           foeMaxHp: cs.sharedBossMaxHp,
           allyHit: { amount: dmg, allyName: who, isRainbow: ev.isRainbow },
         });
-        pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw');
+        pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw', ev.allyPlayerId);
         showCoopCallout(ev.isRainbow ? `${who} RAINBOW +${dmg}!` : `${who} landed +${dmg}!`);
       } else if (ev.kind === 'cross_parry') {
         const who = shortCoopName(ev.allyName ?? cs.allyName);
@@ -247,12 +252,12 @@ export const useCoopFightSync = ({
             crossParry: { perfect: ev.perfect, allyName: who },
           },
         });
-        pulseAllyReaction('ecstatic');
+        pulseAllyReaction('ecstatic', ev.allyPlayerId);
         showCoopCallout(ev.perfect ? `${who} PERFECT CROSS-PARRY!` : `${who} CROSS-PARRIED!`);
       } else if (ev.kind === 'gift_received') {
         const who = shortCoopName(ev.fromName ?? cs.allyName);
         dispatch({ type: 'COOP_RECEIVE_GIFT', gift: ev.gift, fromName: who });
-        pulseAllyReaction('joy');
+        pulseAllyReaction('joy', ev.allyPlayerId);
         if (ev.gift === 'heal') {
           conductor.triggerHeal();
           void triggerHealHaptic();
@@ -267,19 +272,24 @@ export const useCoopFightSync = ({
       } else if (ev.kind === 'ally_rescued') {
         const who = shortCoopName(ev.rescuedName ?? cs.allyName);
         if (ev.isLocal) {
+          const rescuerLabel = ev.rescuerName
+            ? shortCoopName(ev.rescuerName)
+            : cs.allies && cs.allies.length > 1
+              ? 'Your party'
+              : shortCoopName(cs.allyName);
           rescuedLocalInPulse = true;
-          dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: shortCoopName(cs.allyName) });
+          dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: rescuerLabel });
           conductor.triggerHeal();
           void triggerHealHaptic();
-          showCoopCallout(`${shortCoopName(cs.allyName)} broke your cage! +2 ♥`);
+          showCoopCallout(`${rescuerLabel} broke your cage! +2 ♥`);
         } else {
-          pulseAllyReaction('ecstatic');
+          pulseAllyReaction('ecstatic', ev.allyPlayerId);
           showCoopCallout(`${who} broke free!`);
         }
       } else if (ev.kind === 'ally_emote') {
         const who = shortCoopName(ev.fromName ?? cs.allyName);
         const phrase = COOP_EMOTE_LABELS[ev.emote] ?? `says "${ev.emote}"`;
-        pulseAllyReaction('joy');
+        pulseAllyReaction('joy', ev.allyPlayerId);
         showCoopCallout(`${who} ${phrase}`);
       }
     }
@@ -339,10 +349,12 @@ export const useCoopFightSync = ({
     if (cs.localCaged && !runRef.current.caged) {
       dispatch({ type: 'COOP_SET_CAGED', caged: true });
     } else if (prevPropCaged && !cs.localCaged && runRef.current.caged && !rescuedLocalInPulse) {
-      dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: cs.allyName });
+      const rescuerLabel =
+        cs.allies && cs.allies.length > 1 ? 'Your party' : shortCoopName(cs.allyName);
+      dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: rescuerLabel });
       conductor.triggerHeal();
       void triggerHealHaptic();
-      showCoopCallout(`${cs.allyName} broke your cage! +2 ♥`);
+      showCoopCallout(`${rescuerLabel} broke your cage! +2 ♥`);
     }
 
     if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {
@@ -363,7 +375,9 @@ export const useCoopFightSync = ({
       const targetAlly = targetPlayerId
         ? cs.state.allies?.find(a => a.playerId === targetPlayerId)
         : undefined;
-      const who = shortCoopName(targetAlly?.name ?? cs.state.allyName);
+      const fallbackAlly =
+        cs.state.allies?.find(a => !a.caged && a.connected) ?? cs.state.allies?.[0];
+      const who = shortCoopName(targetAlly?.name ?? fallbackAlly?.name ?? cs.state.allyName);
       showCoopCallout(
         gift === 'heal'
           ? `Sent +1 ♥ Heal to ${who}!`
@@ -383,6 +397,7 @@ export const useCoopFightSync = ({
   return {
     localGiftSets,
     allyReaction,
+    allyReactionPlayerId,
     coopToast,
     notifyCoopOutbound,
     handleSendCoopGift,

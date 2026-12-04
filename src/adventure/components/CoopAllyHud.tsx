@@ -49,6 +49,8 @@ export interface CoopAllyHudProps {
   allies?: readonly CoopAllyStatus[];
   /** Live reaction pulse triggered on ally hit / cross-parry / rescue / emote */
   allyReaction?: FighterAvatarReactionEvent | null;
+  /** Optional playerId of the ally who triggered `allyReaction` in 3P/4P squads */
+  allyReactionPlayerId?: string | null;
   /** Size (px) of the local hero's avatar so the ally scales proportionally beside them */
   heroSize: number;
   /** Compact mobile portrait stage */
@@ -79,6 +81,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   allyWardrobe = null,
   allies,
   allyReaction = null,
+  allyReactionPlayerId = null,
   heroSize,
   compact = false,
   effects = true,
@@ -110,9 +113,13 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
 
   const anyCaged = isSquad ? Boolean(allies?.some(a => a.caged)) : allyCaged;
   const squadGiftTargetId = selectedAlly?.playerId;
+  const isFourPlayer = Boolean(allies && allies.length >= 3);
 
   const allySize = Math.max(24, Math.round(heroSize * (compact ? 0.72 : 0.8)));
-  const squadAvatarSize = Math.max(20, Math.round(heroSize * (compact ? 0.52 : 0.6)));
+  const squadAvatarSize = Math.max(
+    18,
+    Math.round(heroSize * (isFourPlayer ? (compact ? 0.44 : 0.54) : compact ? 0.52 : 0.6))
+  );
   const safeMaxHearts = Math.max(1, allyMaxHearts);
   const safeHearts = Math.max(0, Math.min(safeMaxHearts, allyHearts));
   const safeRescueNeeded = Math.max(1, allyRescueNeeded);
@@ -176,7 +183,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
         style={[st.squadWrap, !activeTargetConnected && st.wrapOffline]}
         accessibilityLabel={`${allies.length} party allies`}
       >
-        <View style={st.squadRow}>
+        <View style={[st.squadRow, isFourPlayer && st.squadRowTight]}>
           {allies.slice(0, 3).map((a, idx) => {
             const aMax = Math.max(1, a.maxHearts);
             const aHearts = Math.max(0, Math.min(aMax, a.hearts));
@@ -190,6 +197,10 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                     ? 'urgent'
                     : 'idle';
             const isSelected = squadGiftTargetId === a.playerId;
+            const memberReaction =
+              allyReaction && (allyReactionPlayerId ? allyReactionPlayerId === a.playerId : idx === 0)
+                ? allyReaction
+                : null;
             return (
               <TouchableOpacity
                 key={a.playerId}
@@ -212,7 +223,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                     health={a.caged ? 0 : aHearts}
                     maxHealth={aMax}
                     mood={aMood}
-                    reaction={idx === 0 ? allyReaction : null}
+                    reaction={memberReaction}
                     loadoutOverride={parseCoopLoadout(a.wardrobe ?? null)}
                     animate={appActive && !ended}
                     lightweight
@@ -253,14 +264,14 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                 ) : (
                   <View
                     testID={idx === 0 ? 'coop-ally-hearts' : `coop-ally-hearts-${idx}`}
-                    style={[st.chipRow, st.chipRowCompact]}
+                    style={[st.chipRow, st.chipRowCompact, isFourPlayer && st.chipRowFourP]}
                   >
                     <View
                       testID={idx === 0 ? 'coop-ally-connection' : `coop-ally-connection-${idx}`}
                       style={[st.connDot, a.connected ? st.connOnline : st.connOffline]}
                     />
-                    <Heart size={8.5} filled={aHearts > 0} />
-                    <Text style={st.squadHeartText}>
+                    <Heart size={isFourPlayer ? 7.5 : 8.5} filled={aHearts > 0} />
+                    <Text style={[st.squadHeartText, isFourPlayer && st.squadHeartTextTight]}>
                       {aHearts}/{aMax}
                     </Text>
                   </View>
@@ -466,6 +477,9 @@ const st = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 4,
   },
+  squadRowTight: {
+    gap: 2,
+  },
   squadMember: {
     alignItems: 'center',
     gap: 1,
@@ -480,6 +494,9 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
+  },
+  squadHeartTextTight: {
+    fontSize: 8,
   },
   squadRescuePill: {
     paddingHorizontal: 4,
@@ -545,6 +562,10 @@ const st = StyleSheet.create({
     gap: 2.5,
     paddingHorizontal: 4,
     paddingVertical: 0.5,
+  },
+  chipRowFourP: {
+    gap: 2,
+    paddingHorizontal: 3,
   },
   connDot: {
     width: 6,

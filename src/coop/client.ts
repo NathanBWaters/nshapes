@@ -456,6 +456,10 @@ export class CoopClient {
     return this.send({ type: 'REQUEST_SNAPSHOT' });
   }
 
+  leaveLobby(): boolean {
+    return this.send({ type: 'LEAVE_LOBBY' });
+  }
+
   // -------------------------------------------------------------------------
   // Internal WebSocket & Lifecycle Plumbing
   // -------------------------------------------------------------------------

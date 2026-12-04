@@ -1624,6 +1624,7 @@ export type CoopInboundEvent =
       id: string;
       kind: 'ally_hit';
       amount: number;
+      allyPlayerId?: string;
       allyName?: string;
       isRainbow?: boolean;
       isBig?: boolean;
@@ -1633,18 +1634,22 @@ export type CoopInboundEvent =
       kind: 'cross_parry';
       perfect: boolean;
       staggerMs?: number;
+      allyPlayerId?: string;
       allyName?: string;
     }
   | {
       id: string;
       kind: 'gift_received';
       gift: CoopCombatGiftKind;
+      allyPlayerId?: string;
       fromName?: string;
     }
   | {
       id: string;
       kind: 'ally_rescued';
+      allyPlayerId?: string;
       rescuedName?: string;
+      rescuerName?: string;
       /** True when the local player was the one rescued from the Golden Cage */
       isLocal?: boolean;
     }
@@ -1652,6 +1657,7 @@ export type CoopInboundEvent =
       id: string;
       kind: 'ally_emote';
       emote: string;
+      allyPlayerId?: string;
       fromName?: string;
     };
 
