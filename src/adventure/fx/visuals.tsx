@@ -30,7 +30,7 @@ import type { SynergyAttrId } from '../types';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
 import { FX_BUDGET } from './script';
-import type { HitTier, Point, Rect, SweepKind } from './types';
+import type { BigHitTier, HitTier, Point, Rect, SweepKind } from './types';
 
 const INK = COLORS.slateCharcoal;
 /** High-contrast dark ink outline for hit sparks, shockwaves & 4-stage explosions. */
@@ -292,12 +292,13 @@ export const STARBURST_DEFAULT_MS = 220;
  * 0..48% (~105 ms), then fades while contracting `1.12 → 0.72` so the foe's
  * hitstop expression reads clearly right after impact.
  */
-export const Starburst: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; testID?: string }> = ({
+export const Starburst: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; bigTier?: BigHitTier; testID?: string }> = ({
   at,
   delay = 0,
   size,
   color,
   ms = STARBURST_DEFAULT_MS,
+  bigTier = 0,
   testID,
 }) => {
   const p = useProgress(ms, delay, EASE.ui);
@@ -306,12 +307,14 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
     return {
       opacity: t <= 0 ? 0 : seg(t, [0, 0.48, 1], [1, 1, 0]),
       transform: [
-        { scale: seg(t, [0, 0.18, 0.48, 1], [0.76, 1.12, 1.02, 0.72]) },
+        { scale: seg(t, [0, 0.18, 0.48, 1], [0.76, bigTier >= 5 ? 1.2 : 1.12, 1.02, 0.72]) },
         { rotate: `${seg(t, [0, 1], [-12, 8])}deg` },
       ],
     };
   });
   const c = size / 2;
+  const outerFill = bigTier >= 5 ? '#F5B800' : bigTier === 4 ? '#C084FC' : color;
+  const midFill = bigTier >= 5 ? '#DB2777' : '#FFE45C';
   return (
     <Animated.View
       pointerEvents="none"
@@ -319,8 +322,9 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Polygon points={starPoints(11, c - 2, c * 0.58, c)} fill={color} stroke={CHARCOAL_INK} strokeWidth={2.5} strokeLinejoin="round" />
-        <Polygon points={starPoints(9, c * 0.56, c * 0.3, c)} fill="#FFE45C" />
+        <Polygon points={starPoints(bigTier >= 4 ? 13 : 11, c - 2, c * 0.58, c)} fill={outerFill} stroke={CHARCOAL_INK} strokeWidth={2.5} strokeLinejoin="round" />
+        <Polygon points={starPoints(9, c * 0.56, c * 0.3, c)} fill={midFill} />
+        {bigTier >= 4 && <Polygon points={starPoints(8, c * 0.42, c * 0.22, c)} fill="#FFE84D" />}
         <Polygon points={starPoints(6, c * 0.26, c * 0.12, c)} fill={WHITE} />
       </Svg>
     </Animated.View>
@@ -945,7 +949,8 @@ const STAMP_LAND = { lead: 1.6, other: 1.3 } as const;
  * the way out. `sticker` gives it a white tag so it reads over the cards.
  * A sour one shakes its head instead of slamming.
  */
-export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: HitTier; delay?: number; sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string }> = ({ at, text, color, tier = 0, delay = 0, sticker, sour, fromLeft, lead, maxX, testID }) => {
+export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: HitTier; bigTier?: BigHitTier; delay?: number; sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string }> = ({ at, text, color, tier = 0, bigTier, delay = 0, sticker, sour, fromLeft, lead, maxX, testID }) => {
+  const effBigTier: BigHitTier = bigTier ?? tier;
   const hold = 520 + tier * 200;
   // (leaving is not the news: out in two thirds of a small part's change, about as quick as it slammed in)
   const out = exitMs(MS.quick);
@@ -975,10 +980,15 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
     // once, on mount: a piece never restarts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const big = still ? 1 : lead ? STAMP_LAND.lead : STAMP_LAND.other;
+  const leadSlam = effBigTier >= 5 ? 1.78 : effBigTier === 4 ? 1.7 : STAMP_LAND.lead;
+  const big = still ? 1 : lead ? leadSlam : STAMP_LAND.other;
   const rise = still ? 0 : 12 + tier * 6;
   const shake = !!sour && !still;
-  const wanted = sticker ? STICKER_SIZE + tier * 3 : lead ? LEAD_STAMP_SIZE[tier] : STAMP_SIZE[tier];
+  const wanted = sticker
+    ? STICKER_SIZE + tier * 3
+    : lead
+      ? LEAD_STAMP_SIZE[tier] + (effBigTier >= 5 ? 6 : effBigTier === 4 ? 3 : 0)
+      : STAMP_SIZE[tier];
   // Heavy capitals (fontWeight 900) run wide; reserve sticker chrome + tier>=2 letterSpacing + peak slam scale
   const peakScale = sour ? 1 : big;
   const em = sticker ? 0.76 : 0.78;
@@ -997,6 +1007,7 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
   const maxLeft = Math.max(minLeft, maxX - width - overhang);
   // `fromLeft`: the word starts at the point instead of being centred on it (a long word next to a small target)
   const left = Math.max(minLeft, Math.min(maxLeft, fromLeft ? at.x : at.x - width / 2));
+  const leadColor = effBigTier >= 5 ? '#FFF8CC' : effBigTier === 4 ? '#FFE84D' : WHITE;
   const style = useAnimatedStyle(() => {
     const t = p.value;
     const l = land.value;
@@ -1015,8 +1026,13 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
       <View style={sticker ? st.sticker : undefined}>
         <Text
           numberOfLines={1}
-          // The Set's own number lands on top of its burst: white with an ink edge reads over anything
-          style={[st.stamp, { color: lead ? WHITE : color, fontSize: size, lineHeight: size * 1.15 }, !sticker && (lead ? st.stampLead : st.stampGlow), tier >= 2 && st.stampHeavy]}
+          // The Set's own number lands on top of its burst: white/gold with an ink edge reads over anything
+          style={[
+            st.stamp,
+            { color: lead ? leadColor : color, fontSize: size, lineHeight: size * 1.15 },
+            !sticker && (lead ? (effBigTier >= 4 ? st.stampSupernova : st.stampLead) : st.stampGlow),
+            tier >= 2 && st.stampHeavy,
+          ]}
         >
           {text}
         </Text>
@@ -1594,6 +1610,7 @@ const st = StyleSheet.create({
   stamp: { fontWeight: '900', textAlign: 'center' },
   stampGlow: { textShadowColor: WHITE, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } },
   stampLead: { textShadowColor: INK, textShadowRadius: 3, textShadowOffset: { width: 1, height: 2 } },
+  stampSupernova: { textShadowColor: '#161412', textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },
   stampHeavy: { letterSpacing: 1 },
   sticker: { backgroundColor: WHITE, borderRadius: 8, borderWidth: 2, borderColor: INK, paddingHorizontal: 7, paddingVertical: 1 },
   bannerPlate: { borderWidth: 4, borderBottomWidth: 8, borderColor: INK, paddingVertical: 2 },

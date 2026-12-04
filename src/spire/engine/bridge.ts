@@ -9,7 +9,7 @@
  * Kill-Cam, and Audio Band!
  */
 import type { AttributeName, Weapon } from '@/types';
-import type { AdventureSave, FeatureFlag, LevelDef, SynergyAttrId } from '@/adventure/types';
+import type { AdventureSave, FeatureFlag, LevelDef, SummitRunScaling, SynergyAttrId } from '@/adventure/types';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
 import { COACH_KEYS, createNewSave } from '@/adventure/progress';
 import { defaultEvolutionForWeapon, getWeaponEvolution, WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
@@ -243,7 +243,51 @@ export const spireEncounterToLevel = (
   };
 };
 
-/** Build a virtual `AdventureSave` reflecting the Summit run's exact fighter, gear, equipped evolutions, skills, and shared UPGRADES. */
+/** Evolution Mastery compounding base per unique Evolution awakened in combat across a climb. */
+const BRIDGE_EVO_MASTERY_PER_UNIQUE = 1.12;
+
+/**
+ * Compute rate-amplifying cross-floor Starfall Summit scaling overrides for `createRun`.
+ * Returns `undefined` when all cross-floor bonuses are at resting defaults (e.g. Floor 1).
+ */
+export const computeSpireSummitScaling = (run: SpireRun): SummitRunScaling | undefined => {
+  const scalingRateMult = run.summitScalingRateMult ?? 1;
+  const resonanceMult = run.summitResonanceMult ?? 1;
+  const startingSlotPower = Math.max(0, Math.round(run.summitSlotPower ?? 0));
+  const awakenedCount = run.awakenedEvoIds?.length ?? 0;
+  const evoMasteryMult =
+    awakenedCount > 0 ? Math.round(Math.pow(BRIDGE_EVO_MASTERY_PER_UNIQUE, awakenedCount) * 1000) / 1000 : 1;
+
+  const heldSet = new Set(run.weapons);
+  const weaponStarforge: Record<string, number> = {};
+  let hasStarforge = false;
+  for (const [wid, stacks] of Object.entries(run.weaponStarforge ?? {})) {
+    if (heldSet.has(wid) && stacks > 0) {
+      weaponStarforge[wid] = Math.floor(stacks);
+      hasStarforge = true;
+    }
+  }
+
+  if (
+    scalingRateMult <= 1 &&
+    resonanceMult <= 1 &&
+    startingSlotPower <= 0 &&
+    evoMasteryMult <= 1 &&
+    !hasStarforge
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(scalingRateMult > 1 ? { scalingRateMult } : {}),
+    ...(resonanceMult > 1 ? { resonanceMult } : {}),
+    ...(startingSlotPower > 0 ? { startingSlotPower } : {}),
+    ...(evoMasteryMult > 1 ? { evoMasteryMult } : {}),
+    ...(hasStarforge ? { weaponStarforge } : {}),
+  };
+};
+
+/** Build a virtual `AdventureSave` reflecting the Summit run's exact fighter, gear, equipped evolutions, scaling passive, skills, and shared UPGRADES. */
 export const spireRunToVirtualSave = (
   run: SpireRun,
   prefs: { musicOn: boolean; effectsOn: boolean } = { musicOn: true, effectsOn: true }
@@ -253,6 +297,7 @@ export const spireRunToVirtualSave = (
     ...base,
     selectedFighter: run.fighter,
     unlockedFighters: [run.fighter],
+    ...(run.scalingPassive ? { activeScalingPassives: { [run.fighter]: run.scalingPassive } } : {}),
     armory: [...ALL_ARMORY_WEAPON_IDS],
     charms: [...run.weapons],
     equippedEvolutions: spireEquippedEvolutions(run),
@@ -283,14 +328,20 @@ export const spireRunToVirtualSave = (
 
 /**
  * Overrides passed to `createRun` / `AdventureRun` so Starfall Summit keeps
- * persistent HP and lets all 6 Summit weapons enter combat regardless of Adventure's
- * `charm_belt` meta-upgrade (Summit enforces `MAX_SUMMIT_WEAPONS = 6` in `runState.ts`).
+ * persistent HP, forwards cross-floor rate-amplifying `summitScaling` & active
+ * `scalingPassive`, and lets all 6 Summit weapons enter combat regardless of
+ * Adventure's `charm_belt` meta-upgrade (`MAX_SUMMIT_WEAPONS = 6` in `runState.ts`).
  */
-export const spireRunOverrides = (run: SpireRun): RunOverrides => ({
-  startingHearts: run.hearts,
-  uncappedCharms: true,
-  weaponBuilds: buildSpireWeaponBuilds(run),
-});
+export const spireRunOverrides = (run: SpireRun): RunOverrides => {
+  const summitScaling = computeSpireSummitScaling(run);
+  return {
+    startingHearts: run.hearts,
+    uncappedCharms: true,
+    weaponBuilds: buildSpireWeaponBuilds(run),
+    ...(run.scalingPassive !== undefined ? { scalingPassive: run.scalingPassive } : {}),
+    ...(summitScaling ? { summitScaling } : {}),
+  };
+};
 
 /** Compute the exact combat `Loadout` via Adventure's shared `startingLoadout`. */
 export const spireEncounterLoadout = (

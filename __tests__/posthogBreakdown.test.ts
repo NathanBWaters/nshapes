@@ -6,13 +6,17 @@ import { FightRecorder } from '@/adventure/engine/replay';
 import {
   ATTRIBUTION_CATEGORY_ORDER,
   ATTRIBUTION_PILLAR_ORDER,
+  FOUR_PILLAR_ORDER,
+  SCALING_ORIGIN_ORDER,
   attributeRunLog,
   buildPostHogBalanceBreakdown,
+  computeInBattleScalingCurve,
   detectAndPairCoopFights,
   replayAndAttributeFight,
   resolveEncounterBudget,
   type BreakdownFightRow,
 } from '@/analytics/posthogBreakdown';
+import { SUMMIT_HP_CURVE } from '@/spire/data/encounters';
 import { CURRENT_BALANCE_ERA } from '@/analytics/balanceEras';
 import { resolveRunReliefOptions } from '@/adventure/data/relief';
 
@@ -54,24 +58,24 @@ describe('posthogBreakdown engine', () => {
     const bSpireA0 = resolveEncounterBudget({
       mode: 'spire',
       levelId: 'spire-3-22-enc-a3-r6-c1',
-      foeMaxHp: 5163,
+      foeMaxHp: SUMMIT_HP_CURVE[3].boss,
       spireAct: 3,
       spireAscension: 0,
       spireNodeKind: 'boss',
     });
-    expect(bSpireA0.timeSlottedSec).toBe(140);
-    expect(bSpireA0.expected1pHp).toBe(2950);
+    expect(bSpireA0.timeSlottedSec).toBe(145);
+    expect(bSpireA0.expected1pHp).toBe(SUMMIT_HP_CURVE[3].boss);
     expect(bSpireA0.spireRow).toBe(6);
 
     const bSpireA4 = resolveEncounterBudget({
       mode: 'spire',
       levelId: 'spire-3-22-enc-a3-r6-c1',
-      foeMaxHp: 2950,
+      foeMaxHp: SUMMIT_HP_CURVE[3].boss,
       spireAct: 3,
       spireAscension: 4,
       spireNodeKind: 'boss',
     });
-    expect(bSpireA4.timeSlottedSec).toBe(Math.max(60, Math.round(140 * 0.92)));
+    expect(bSpireA4.timeSlottedSec).toBe(Math.max(60, Math.round(145 * 0.92)));
   });
 
   it('detects and pairs 2P Co-Op Summit fights while leaving 1P solo fights unpaired', () => {
@@ -144,6 +148,35 @@ describe('posthogBreakdown engine', () => {
         replayDiffPct: null,
         replayedSets: 0,
         pillarDamage: { passives: 0, weapons: 0, evolutions: 0, core_match: 0 },
+        fourPillarDamage: {
+          passives: 0,
+          base_weapons: 0,
+          base_evolutions: 0,
+          long_term_scaling: 0,
+          core_match: 0,
+        },
+        scalingOriginDamage: {
+          from_evolutions: 0,
+          from_weapons: 0,
+          from_passives: 0,
+          from_summit: 0,
+          from_board_other: 0,
+        },
+        inBattleCurve: {
+          sets: [],
+          setCount: 0,
+          firstSetDamage: 0,
+          lastSetDamage: 0,
+          peakSetDamage: 0,
+          q1AvgDamage: 0,
+          q4AvgDamage: 0,
+          q4ToQ1Ratio: null,
+          peakToFirstRatio: null,
+          startMult: 1,
+          endMult: 1,
+          peakMult: 1,
+          perSetGrowthFactor: null,
+        },
         coreMatchBreakdown: { base_cards: 0, encounter_mechanics: 0, card_holo_slot_power: 0, workshop: 0, other_core: 0 },
         categoryDamage: {
           base_cards: 0,
@@ -397,5 +430,267 @@ describe('posthogBreakdown engine', () => {
     const l44 = report.hpTimeAdventure.find(r => r.key === '4-4');
     expect(l21?.verdict).toBe('CRUSHED');
     expect(l44?.verdict).toBe('TIMEOUT_WALL');
+  });
+
+  it('conserves 4-pillar provenance damage with zero double-counting on slotBonusItems', () => {
+    const slotItem = {
+      label: 'Cluster Charge (Slot)',
+      amount: 12,
+      note: 'permanent damage on matched board slots',
+      sourceRef: 'evo:blast-powder:cluster-charge',
+      scalingTier: 'scaling' as const,
+      causedByEvoId: 'blast-powder:cluster-charge',
+    };
+    const attr = attributeRunLog(
+      [
+        {
+          t: 6000,
+          wave: 0,
+          kind: 'set',
+          damage: 240,
+          setDamage: 200,
+          coins: 0,
+          hearts: 4,
+          heartsDelta: 0,
+          foeHp: 800,
+          foeMaxHp: 1040,
+          set: {
+            cards: 14,
+            baseCards: 6,
+            cardBonus: 8,
+            cardPowerItems: [
+              {
+                label: 'War Drum',
+                amount: 6,
+                sourceRef: 'weapon:war-drum',
+                scalingTier: 'scaling',
+              },
+              {
+                label: 'Card Bonuses',
+                amount: 2,
+                sourceRef: 'set:card_bonus',
+                scalingTier: 'base',
+              },
+            ],
+            slotBonus: 12,
+            slotBonusItems: [slotItem],
+            collateral: { connected: 10 },
+            collateralItems: [
+              {
+                label: 'Cluster Charge',
+                amount: 10,
+                sourceRef: 'evo:blast-powder:cluster-charge',
+                scalingTier: 'scaling',
+                causedByEvoId: 'blast-powder:cluster-charge',
+              },
+            ],
+            flatBonus: 26,
+            // Mirrors run.ts: slotBonusItems are ALSO inside flatItems — must NOT double count!
+            flatItems: [
+              slotItem,
+              { label: 'Scrappy', amount: 6, sourceRef: 'passive:scrappy', scalingTier: 'base' },
+              { label: 'Odd one out', amount: 8, sourceRef: 'weapon:odd-one-out', scalingTier: 'base' },
+            ],
+            multiplier: 4.0,
+            compoundingMult: 2.5,
+            multItems: [
+              { label: 'Rainbow Charm', amount: 1.6, sourceRef: 'weapon:rainbow-charm', scalingTier: 'base' },
+              { label: 'Summit Resonance', amount: 1.5, sourceRef: 'summit:resonance', scalingTier: 'scaling' },
+              {
+                label: 'Scaling Stance',
+                amount: 1.667,
+                sourceRef: 'scaling_passive:tabby_bloodlust',
+                scalingTier: 'scaling',
+              },
+            ],
+            rainbow: true,
+            extra: 0,
+            hit: 200,
+            diffTraits: 3,
+            graceUsed: false,
+            sinceLastMs: 3000,
+            combo: 3,
+          },
+          lines: [
+            {
+              type: 'hit',
+              amount: 25,
+              sourceRef: 'evo:blast-powder:cluster-charge',
+              scalingTier: 'base',
+              text: 'Cluster Charge!',
+            },
+            {
+              type: 'hit',
+              amount: 15,
+              sourceRef: 'evo:blast-powder:cluster-charge',
+              scalingTier: 'scaling',
+              causedByEvoId: 'blast-powder:cluster-charge',
+              text: 'Cluster Ascended!',
+            },
+          ],
+        },
+      ],
+      ['war-drum', 'odd-one-out', 'rainbow-charm', 'blast-powder']
+    );
+
+    const fourSum = FOUR_PILLAR_ORDER.reduce((s, k) => s + attr.fourPillarDamage[k], 0);
+    expect(fourSum).toBeCloseTo(240, 1);
+
+    const originSum = SCALING_ORIGIN_ORDER.reduce((s, k) => s + attr.scalingOriginDamage[k], 0);
+    expect(originSum).toBeCloseTo(attr.fourPillarDamage.long_term_scaling, 1);
+
+    // Every pillar received non-zero honest credit
+    expect(attr.fourPillarDamage.passives).toBeGreaterThan(0);
+    expect(attr.fourPillarDamage.base_weapons).toBeGreaterThan(0);
+    expect(attr.fourPillarDamage.base_evolutions).toBeCloseTo(25, 1);
+    expect(attr.fourPillarDamage.long_term_scaling).toBeGreaterThan(100);
+    expect(attr.fourPillarDamage.core_match).toBeCloseTo(8, 1); // 6 baseCards + 2 natural card bonus
+
+    // Scaling origins split honestly across evos, weapons, passives, and Summit resonance
+    expect(attr.scalingOriginDamage.from_evolutions).toBeGreaterThan(30);
+    expect(attr.scalingOriginDamage.from_weapons).toBeCloseTo(6, 1);
+    expect(attr.scalingOriginDamage.from_passives).toBeGreaterThan(30);
+    expect(attr.scalingOriginDamage.from_summit).toBeGreaterThan(25);
+
+    // Board-slot power was counted once (12), never doubled (24)
+    expect(attr.categoryDamage.slot_power).toBeCloseTo(12, 1);
+  });
+
+  it('computes Set 1 -> Set N in-battle scaling curves (Q4/Q1, Peak/Set1, OLS growth)', () => {
+    const log = Array.from({ length: 12 }, (_, idx) => {
+      const setIdx = idx + 1;
+      const mult = Number((1 + idx * 0.45).toFixed(2));
+      const base = 10 + idx * 5;
+      const hit = Math.round(base * mult);
+      return {
+        t: setIdx * 4000,
+        wave: 0,
+        kind: 'set' as const,
+        damage: hit,
+        setDamage: hit,
+        coins: 0,
+        hearts: 5,
+        heartsDelta: 0,
+        foeHp: Math.max(0, 5000 - hit),
+        foeMaxHp: 5000,
+        set: {
+          cards: 6,
+          baseCards: 6,
+          collateral: {},
+          flatBonus: base - 6,
+          flatItems: [
+            { label: 'Battle Scaling', amount: Math.max(0, idx * 5), scalingTier: 'scaling' as const },
+            { label: 'Odd one out', amount: 4, sourceRef: 'weapon:odd-one-out', scalingTier: 'base' as const },
+          ],
+          multiplier: mult,
+          compoundingMult: mult,
+          multItems:
+            mult > 1
+              ? [{ label: 'Summit Resonance', amount: mult, sourceRef: 'summit:resonance', scalingTier: 'scaling' as const }]
+              : [],
+          rainbow: false,
+          extra: 0,
+          hit,
+          diffTraits: 2,
+          graceUsed: false,
+          sinceLastMs: 4000,
+          combo: setIdx,
+        },
+        lines: [],
+      };
+    });
+
+    const curve = computeInBattleScalingCurve(log, ['odd-one-out']);
+    expect(curve.setCount).toBe(12);
+    expect(curve.firstSetDamage).toBe(10);
+    expect(curve.peakSetDamage).toBeGreaterThan(300);
+    expect(curve.q4ToQ1Ratio).not.toBeNull();
+    expect(curve.q4ToQ1Ratio!).toBeGreaterThan(10);
+    expect(curve.peakToFirstRatio!).toBeGreaterThan(30);
+    expect(curve.startMult).toBe(1);
+    expect(curve.peakMult).toBeGreaterThan(5);
+    expect(curve.perSetGrowthFactor).not.toBeNull();
+    expect(curve.perSetGrowthFactor!).toBeGreaterThan(1.25);
+    // Scaling share rises as scaling takes over from Set 1 to Set 12
+    expect(curve.sets[11].scalingSharePct).toBeGreaterThan(curve.sets[0].scalingSharePct);
+  });
+
+  it('builds the Floor 1 -> 22+ exponential Across-Summit Ascension Curve', () => {
+    const ver = CURRENT_BALANCE_ERA.minVersion;
+    const events: Record<string, unknown>[] = [
+      {
+        event: 'fight_ended',
+        distinct_id: 'p-1',
+        timestamp: '2026-12-04T10:00:00.000Z',
+        properties: {
+          fight_id: 'sp-f1',
+          app_version: ver,
+          env: 'prod',
+          mode: 'spire',
+          level_id: 'spire-1-1-enc-a1-r0-c0',
+          spire_act: 1,
+          spire_floor: 1,
+          spire_ascension: 0,
+          spire_node_kind: 'skirmish',
+          fighter: 'Corgi',
+          foe: 'Slime',
+          outcome: 'won',
+          duration_ms: 40_000,
+          damage: 115,
+          biggest_hit: 28,
+          dpm: 173,
+          sets: 9,
+          foe_max_hp: 105,
+        },
+      },
+      {
+        event: 'fight_ended',
+        distinct_id: 'p-1',
+        timestamp: '2026-12-04T10:25:00.000Z',
+        properties: {
+          fight_id: 'sp-f28',
+          app_version: ver,
+          env: 'prod',
+          mode: 'spire',
+          level_id: 'spire-4-28-enc-a4-r6-c0',
+          spire_act: 4,
+          spire_floor: 28,
+          spire_ascension: 0,
+          spire_node_kind: 'boss',
+          fighter: 'Corgi',
+          foe: 'Endless Hydra',
+          outcome: 'won',
+          duration_ms: 110_000,
+          damage: 230_000,
+          biggest_hit: 64_000,
+          dpm: 125_455,
+          sets: 12,
+          foe_max_hp: 217_000,
+        },
+      },
+    ];
+
+    const report = buildPostHogBalanceBreakdown(events, { eraScope: 'all', replayFights: false });
+    const curve = report.summitAscensionCurve;
+    // Canonical 21 floors + Endless floor 28 observed in telemetry
+    expect(curve.length).toBe(22);
+    const f1 = curve.find(r => r.floor === 1)!;
+    const f7 = curve.find(r => r.floor === 7)!;
+    const f14 = curve.find(r => r.floor === 14)!;
+    const f21 = curve.find(r => r.floor === 21)!;
+    const f28 = curve.find(r => r.floor === 28)!;
+
+    expect(f1.expected1pHp).toBe(SUMMIT_HP_CURVE[1].start);
+    expect(f7.expected1pHp).toBe(SUMMIT_HP_CURVE[1].boss);
+    expect(f14.expected1pHp).toBe(SUMMIT_HP_CURVE[2].boss);
+    expect(f21.expected1pHp).toBe(SUMMIT_HP_CURVE[3].boss);
+    expect(f21.expected1pHp / f1.expected1pHp).toBeGreaterThanOrEqual(500);
+    expect(f28.expected1pHp).toBeGreaterThan(f21.expected1pHp * 3);
+
+    expect(f1.fights).toBe(1);
+    expect(f1.setsMedian).toBe(9);
+    expect(f28.fights).toBe(1);
+    expect(f28.peakHitMedian).toBe(64_000);
+    expect(f28.setsMedian).toBe(12);
   });
 });
