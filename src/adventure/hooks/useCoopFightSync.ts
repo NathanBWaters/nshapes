@@ -224,12 +224,18 @@ export const useCoopFightSync = ({
         const who = shortCoopName(ev.allyName ?? cs.allyName);
         const dmg = Math.max(1, Math.round(ev.amount));
         syncedBossInPulse = true;
+        const prevServerHp = lastSyncedBossHpRef.current;
+        const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
+        const localAck = Math.max(0, serverDrop - dmg);
+        unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - localAck);
         lastSyncedBossHpRef.current = cs.sharedBossHp;
         lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+        const reconciledHp =
+          cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
         onClearTaunting();
         dispatch({
           type: 'COOP_SYNC_BOSS',
-          foeHp: cs.sharedBossHp,
+          foeHp: reconciledHp,
           foeMaxHp: cs.sharedBossMaxHp,
           allyHit: { amount: dmg, allyName: who, isRainbow: ev.isRainbow },
         });
@@ -238,12 +244,17 @@ export const useCoopFightSync = ({
       } else if (ev.kind === 'cross_parry') {
         const who = shortCoopName(ev.allyName ?? cs.allyName);
         syncedBossInPulse = true;
+        const prevServerHp = lastSyncedBossHpRef.current;
+        const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
+        unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - serverDrop);
         lastSyncedBossHpRef.current = cs.sharedBossHp;
         lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+        const reconciledHp =
+          cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
         onClearTaunting();
         dispatch({
           type: 'COOP_SYNC_BOSS',
-          foeHp: cs.sharedBossHp,
+          foeHp: reconciledHp,
           foeMaxHp: cs.sharedBossMaxHp,
           parry: {
             phase: 'staggered',
@@ -311,16 +322,18 @@ export const useCoopFightSync = ({
       lastSyncedBossHpRef.current = cs.sharedBossHp;
       lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
       if (parryKey !== null) lastSyncedParryKeyRef.current = parryKey;
-      const upwardGap = cs.sharedBossHp - runRef.current.foeHp;
+      const targetHp =
+        cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
+      const upwardGap = targetHp - runRef.current.foeHp;
       const shouldApplyHp =
         cs.sharedBossHp === 0 ||
         cs.sharedBossMaxHp !== runRef.current.foeMaxHp ||
-        cs.sharedBossHp < runRef.current.foeHp ||
-        (!isInitialSync && hpChangedFromServer && upwardGap > unackedLocalDmgRef.current);
+        targetHp < runRef.current.foeHp ||
+        (!isInitialSync && hpChangedFromServer && upwardGap > 0);
       if (shouldApplyHp || parryChangedFromServer) {
         dispatch({
           type: 'COOP_SYNC_BOSS',
-          foeHp: shouldApplyHp ? cs.sharedBossHp : runRef.current.foeHp,
+          foeHp: shouldApplyHp ? targetHp : runRef.current.foeHp,
           foeMaxHp: cs.sharedBossMaxHp,
           ...(parryChangedFromServer && cs.sharedParryPhase
             ? {

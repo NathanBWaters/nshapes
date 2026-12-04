@@ -53,6 +53,7 @@ import CoopAllyHud from '@/adventure/components/CoopAllyHud';
 import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import {
+  disambiguateCoopPlayerNames,
   reconstructCoopRunFromSnapshot,
   useCoopSummit,
   type UseCoopSummitResult,
@@ -1420,6 +1421,134 @@ describe('Starfall Summit 2P Co-Op', () => {
       });
       expect(harness.client.leaveLobby).toHaveBeenCalled();
       expect(harness.client.disconnect).toHaveBeenCalled();
+    });
+
+    it('disambiguates duplicate fighter names, accumulates concurrent BOSS_DAMAGED hits, and surfaces Continue-offline CTA on SpireCoopBanner', async () => {
+      const names = disambiguateCoopPlayerNames([
+        makePlayer({ playerId: 'p1', role: 'host', fighter: 'Axolotl', name: 'Axolotl' }),
+        makePlayer({ playerId: 'p2', role: 'guest', fighter: 'Sly Fox', name: 'Sly Fox' }),
+        makePlayer({ playerId: 'p3', role: 'guest', fighter: 'Axolotl', name: 'Axolotl' }),
+      ]);
+      expect(names.get('p1')).toBe('Axolotl (P1)');
+      expect(names.get('p2')).toBe('Sly Fox');
+      expect(names.get('p3')).toBe('Axolotl (P3)');
+
+      const harness = createMockCoopClient('p1');
+      let currentRun: SpireRun | null = null;
+      let inSetup = true;
+      let latestHook: UseCoopSummitResult | null = null;
+      const Probe: React.FC<{ run: SpireRun | null; setup: boolean }> = ({ run, setup }) => {
+        latestHook = useCoopSummit({
+          selectedFighter: 'Axolotl',
+          ascension: 0,
+          seed: 8888,
+          run,
+          inSetup: setup,
+          onSetCoopRun: (next, opts) => {
+            currentRun = next;
+            if (opts?.enterRun) inSetup = false;
+            if (opts?.exitToSetup) inSetup = true;
+          },
+          clientFactory: () => harness.client,
+        });
+        return null;
+      };
+      const screen = render(el(Probe, { run: currentRun, setup: inSetup }));
+      await act(async () => {
+        await latestHook!.createRoom();
+      });
+      const snap4p: CoopRoomSnapshot = {
+        code: 'CONC',
+        phase: 'fight',
+        seed: 8888,
+        ascension: 0,
+        themePacks: [],
+        act: 1,
+        floor: 1,
+        currentNodeId: 'a1-r0-c0',
+        players: [
+          makePlayer({ playerId: 'p1', role: 'host', fighter: 'Axolotl', name: 'Axolotl', ready: true }),
+          makePlayer({ playerId: 'p2', role: 'guest', fighter: 'Sly Fox', name: 'Sly Fox', ready: true }),
+          makePlayer({ playerId: 'p3', role: 'guest', fighter: 'Axolotl', name: 'Axolotl', ready: true }),
+          makePlayer({ playerId: 'p4', role: 'guest', fighter: 'Panda', name: 'Panda', ready: true }),
+        ],
+        mapVotes: {},
+        phaseReady: {},
+        fight: {
+          fightId: 'f-conc',
+          nodeId: 'a1-r0-c0',
+          foeName: 'Meadow Slime',
+          bossHp: 376,
+          bossMaxHp: 376,
+          waveIndex: 0,
+          totalWaves: 1,
+          startedAt: Date.now(),
+          timerSec: 120,
+          parryPhase: 'calm',
+          parryMsLeft: 8000,
+          parryDurationMs: 8000,
+          parryStallsUsed: 0,
+          boardHasCounter: {},
+          fairnessStalled: false,
+          synergy: createEmptySynergyCounters(),
+          damageByPlayer: {},
+          setsByPlayer: {},
+          totalParries: 0,
+          outcome: 'active',
+        },
+        createdAt: 1,
+        updatedAt: 1,
+        seq: 1,
+      };
+      act(() => harness.emitSnapshot(snap4p));
+      screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+
+      // Emit two hits from different allies in a single synchronous batch -> both must accumulate!
+      act(() => {
+        harness.emitMessage({
+          type: 'BOSS_DAMAGED',
+          fromPlayerId: 'p2',
+          amount: 40,
+          bossHp: 336,
+          bossMaxHp: 376,
+          combo: 1,
+          lethal: false,
+          seq: 2,
+        });
+        harness.emitMessage({
+          type: 'BOSS_DAMAGED',
+          fromPlayerId: 'p3',
+          amount: 55,
+          bossHp: 281,
+          bossMaxHp: 376,
+          combo: 2,
+          lethal: false,
+          seq: 3,
+        });
+      });
+      screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      expect(latestHook!.snapshot?.fight?.damageByPlayer).toEqual({ p2: 40, p3: 55 });
+      expect(latestHook!.snapshot?.fight?.setsByPlayer).toEqual({ p2: 1, p3: 1 });
+      expect(latestHook!.snapshot?.fight?.bossHp).toBe(281);
+
+      const onContinueOffline = jest.fn();
+      const banner = render(
+        el(SpireCoopBanner, {
+          roomCode: 'CONC',
+          connectionState: 'connected',
+          ally: latestHook!.allyPlayer,
+          allies: [
+            { ...latestHook!.allyPlayers[0], connected: true },
+            { ...latestHook!.allyPlayers[1], connected: false },
+            { ...latestHook!.allyPlayers[2], connected: false },
+          ],
+          canContinueWithoutOffline: true,
+          onContinueWithoutOffline: onContinueOffline,
+        })
+      );
+      expect(banner.getByText('2 allies disconnected — waiting…')).toBeTruthy();
+      fireEvent.press(banner.getByTestId('coop-continue-offline-btn'));
+      expect(onContinueOffline).toHaveBeenCalledTimes(1);
     });
   });
 });

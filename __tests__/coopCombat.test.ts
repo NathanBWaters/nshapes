@@ -8,7 +8,7 @@
  * - `COOP_FORCE_DEFEAT` (both caged & shared clock expiry)
  */
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { createRun, runReducer } from '@/adventure/engine/run';
 import { allSets } from '@/adventure/engine/sets';
 import { getLevel } from '@/adventure/data/levels';
@@ -17,7 +17,8 @@ import { parseClientMessage } from '@/coop/protocol';
 import { createMaxedSave, createNewSave } from '@/adventure/progress';
 import CoopAllyHud from '@/adventure/components/CoopAllyHud';
 import CoopCageOverlay from '@/adventure/components/CoopCageOverlay';
-import type { FeatureFlag, LevelDef, RunState } from '@/adventure/types';
+import { useCoopFightSync } from '@/adventure/hooks/useCoopFightSync';
+import type { CoopCombatSession, FeatureFlag, LevelDef, RunState } from '@/adventure/types';
 import type { Card } from '@/types';
 
 const COOP_TEST_FEATURES = new Set<FeatureFlag>([
@@ -597,6 +598,96 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
         })
       );
       expect(view.queryByTestId('coop-cage-overlay')).toBeNull();
+    });
+
+    it('reconciles overlapping local unacked damage + ally hit without HP rubber-banding', () => {
+      const baseLevel = makeCombatLevel();
+      const level: LevelDef = {
+        ...baseLevel,
+        foes: [{ ...baseLevel.foes[0], hp: 376 }],
+      };
+      const baseRun = createRun(level, createNewSave(), {
+        seed: 707,
+        features: COOP_TEST_FEATURES,
+        overrides: { isCoop: true },
+      });
+      const dispatched: { type: string; foeHp?: number }[] = [];
+      let sessionState: CoopCombatSession = {
+        state: {
+          allyFighter: 'Sly Fox',
+          allyName: 'Fox',
+          allyHearts: 5,
+          allyMaxHearts: 5,
+          allyCaged: false,
+          allyConnected: true,
+          allyCombo: 0,
+          localCaged: false,
+          rescueProgress: 0,
+          rescueNeeded: 3,
+          sharedBossHp: 376,
+          sharedBossMaxHp: 376,
+          sharedOutcome: 'playing',
+          inboundEvents: [],
+        },
+        callbacks: {
+          onDealDamage: jest.fn(),
+          onParryLanded: jest.fn(),
+          onSynergyDelta: jest.fn(),
+          onHeartStateChange: jest.fn(),
+          onBoardCounterStatus: jest.fn(),
+          onSendGift: jest.fn(),
+        },
+      };
+      const runRef = { current: baseRun };
+      const conductor = { triggerHeal: jest.fn(), triggerPowerup: jest.fn() };
+      const Probe: React.FC<{ run: RunState; session: CoopCombatSession }> = ({ run, session }) => {
+        runRef.current = run;
+        useCoopFightSync({
+          coopSession: session,
+          run,
+          runRef,
+          ended: false,
+          isVictory: false,
+          inParryWindup: false,
+          parryCounterAvailable: true,
+          dispatch: action => {
+            dispatched.push(action as { type: string; foeHp?: number });
+          },
+          later: jest.fn(),
+          onClearTaunting: jest.fn(),
+          conductor,
+        });
+        return null;
+      };
+
+      const view = render(React.createElement(Probe, { run: baseRun, session: sessionState }));
+      // Local lands +30 unacked damage first (`foeHp` 376 -> 346 locally)
+      const afterLocalHit: RunState = {
+        ...baseRun,
+        totalDamage: baseRun.totalDamage + 30,
+        matches: baseRun.matches + 1,
+        foeHp: 346,
+      };
+      act(() => {
+        view.rerender(React.createElement(Probe, { run: afterLocalHit, session: sessionState }));
+      });
+
+      // Ally P2 hit (+20) arrives from DO before local hit is acked (`sharedBossHp = 356`).
+      // Must reconcile to 356 - 30 = 326 instead of rubber-banding up to 356!
+      sessionState = {
+        ...sessionState,
+        state: {
+          ...sessionState.state,
+          sharedBossHp: 356,
+          inboundEvents: [{ id: 'hit-ally-1', kind: 'ally_hit', amount: 20, allyName: 'Fox', allyPlayerId: 'p2' }],
+        },
+      };
+      act(() => {
+        view.rerender(React.createElement(Probe, { run: afterLocalHit, session: sessionState }));
+      });
+
+      const bossSyncs = dispatched.filter(a => a.type === 'COOP_SYNC_BOSS');
+      expect(bossSyncs[bossSyncs.length - 1]?.foeHp).toBe(326);
     });
   });
 });

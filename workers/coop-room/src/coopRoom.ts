@@ -789,9 +789,14 @@ export class CoopRoom extends DurableObject<Env> {
       msg.nodeId !== null &&
       players.length > 0 &&
       players.every(p => p.voted_node_id === msg.nodeId);
-    const hostConfirmed = Boolean(msg.confirm && sender.role === 'host' && msg.nodeId !== null);
+    const leaderConfirmed = Boolean(
+      msg.confirm &&
+        msg.nodeId !== null &&
+        (sender.role === 'host' ||
+          (players.some(p => p.connected === 0) && this.isEffectiveLeader(sender, players))),
+    );
 
-    if (unanimous || hostConfirmed) {
+    if (unanimous || leaderConfirmed) {
       const selectedNodeId = msg.nodeId!;
       const nextPhase: CoopPhase = msg.nextPhase ?? mapNodeKindToPhase(msg.nodeKind);
 
@@ -847,8 +852,16 @@ export class CoopRoom extends DurableObject<Env> {
 
     const players = this.getPlayerRows();
     const allReady = players.length > 0 && players.every(p => p.phase_ready === 1);
+    const connectedPlayers = players.filter(p => p.connected === 1);
+    const leaderForced = Boolean(
+      msg.force &&
+        players.some(p => p.connected === 0) &&
+        this.isEffectiveLeader(sender, players) &&
+        connectedPlayers.length > 0 &&
+        connectedPlayers.every(p => p.phase_ready === 1),
+    );
 
-    if (allReady) {
+    if (allReady || leaderForced) {
       const toPhase: CoopPhase = msg.nextPhase ?? defaultNextPhaseAfterBarrier(currentPhase);
       const nextAct = typeof msg.act === 'number' ? msg.act : room.act;
       const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
@@ -1399,11 +1412,14 @@ export class CoopRoom extends DurableObject<Env> {
     );
 
     const playersAfter = this.getPlayerRows();
+    const activeOrFresh = playersAfter.filter(
+      p => p.connected === 1 || now - p.last_seen_at < 15_000,
+    );
     const bothCagedDefeat =
       inActiveFight &&
       fight !== null &&
-      playersAfter.length > 0 &&
-      playersAfter.every(p => p.caged === 1);
+      activeOrFresh.length > 0 &&
+      activeOrFresh.every(p => p.caged === 1);
 
     if (bothCagedDefeat && fight) {
       fight.outcome = 'defeat';
@@ -1675,6 +1691,14 @@ export class CoopRoom extends DurableObject<Env> {
       )
       .toArray();
     return rows[0]?.seq ?? 1;
+  }
+
+  private isEffectiveLeader(sender: PlayerRow, players: PlayerRow[]): boolean {
+    if (sender.role === 'host') return true;
+    const hostConnected = players.some(p => p.role === 'host' && p.connected === 1);
+    if (hostConnected) return false;
+    const firstConnected = players.find(p => p.connected === 1);
+    return firstConnected?.player_id === sender.player_id;
   }
 
   private computeFairnessStalled(fight: CoopFightSnapshot, players: PlayerRow[]): boolean {

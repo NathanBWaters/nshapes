@@ -823,6 +823,8 @@ const SpireMode: React.FC<Props> = ({
             allyPhaseReady={coop.allyPhaseReady}
             phaseReadyByPlayer={coop.phaseReadyByPlayer}
             notice={coop.notice}
+            canContinueWithoutOffline={coop.canContinueWithoutOffline}
+            onContinueWithoutOffline={coop.continueWithoutOffline}
           />
         )}
 

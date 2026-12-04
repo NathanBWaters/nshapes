@@ -671,16 +671,31 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       await hostPage.getByTestId('spire-shop-gift-toggle').click();
       await expect(hostPage.getByTestId('spire-shop-gift-toggle')).toContainText('GIFT MODE ON');
+      await expect(
+        hostPage.locator('[data-testid^="spire-shop-gift-weapon-"]').first()
+      ).toBeVisible({ timeout: 8_000 });
 
       let gifted = false;
-      for (let i = 0; i < 4; i++) {
-        const btn = hostPage.getByTestId(`spire-shop-gift-weapon-${i}`);
-        if ((await btn.count()) > 0 && (await btn.isEnabled())) {
-          await btn.click();
-          gifted = true;
-          break;
-        }
-      }
+      await expect
+        .poll(
+          async () => {
+            if (gifted) return true;
+            for (let i = 0; i < 4; i++) {
+              const btn = hostPage.getByTestId(`spire-shop-gift-weapon-${i}`);
+              if ((await btn.count()) > 0 && (await btn.isEnabled())) {
+                await btn.click();
+                gifted = true;
+                return true;
+              }
+            }
+            return false;
+          },
+          {
+            timeout: 8_000,
+            message: 'Host should afford at least one weapon gift in Row 5 shop',
+          }
+        )
+        .toBe(true);
       expect(gifted, 'Host should afford at least one weapon gift in Row 5 shop').toBe(true);
       await expect(guestPage.getByTestId('coop-banner-notice')).toContainText('Axolotl gifted', {
         timeout: 10_000,
@@ -982,6 +997,34 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       }
     };
 
+    const completeRewardScreen = async (page: Page) => {
+      await page.waitForTimeout(300);
+      await dismissSpotlight(page);
+      if (await page.getByTestId('spire-reward-next-stage').isVisible().catch(() => false)) {
+        await page.getByTestId('spire-reward-next-stage').click();
+        await page.waitForTimeout(150);
+      }
+      await dismissSpotlight(page);
+      if (await page.getByTestId('spire-weapon-draft').isVisible().catch(() => false)) {
+        await page.getByTestId('spire-draft-pick-0').click();
+        await page.waitForTimeout(150);
+      }
+      await dismissSpotlight(page);
+      if (await page.getByTestId('spire-skill-draft').isVisible().catch(() => false)) {
+        const skillPick = page.getByTestId('spire-skill-pick-0');
+        if (await skillPick.isVisible().catch(() => false)) {
+          await skillPick.click();
+          await page.waitForTimeout(150);
+        }
+      }
+      await dismissSpotlight(page);
+      await page.getByTestId('spire-reward-continue').click();
+      await page.waitForTimeout(150);
+      if (await page.getByTestId('spire-reward-confirm-skip').isVisible().catch(() => false)) {
+        await page.getByTestId('spire-reward-continue').click();
+      }
+    };
+
     try {
       await hostPage.goto(
         `/?mode=summit&seed=4242&autoplayer=true&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
@@ -1071,12 +1114,22 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('coop-damage-player-ally-2')).toBeVisible();
       await assertAllTextVisible(hostPage, '4P Co-Op Reward Screen (390x844)');
 
+      // Offline deadlock recovery: Guest 3 closes mid-reward -> remaining 3 ready up -> Host unblocks via banner CTA!
+      await g3Ctx.close();
+      await completeRewardScreen(hostPage);
+      await completeRewardScreen(g1Page);
+      await completeRewardScreen(g2Page);
+      await expect(hostPage.getByTestId('coop-continue-offline-btn')).toBeVisible({ timeout: 15_000 });
+      await assertAllTextVisible(hostPage, '4P Offline Continue Banner (390x844)');
+      await hostPage.getByTestId('coop-continue-offline-btn').click();
+
+      for (const p of [hostPage, g1Page, g2Page]) {
+        await expect(p.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+      }
+
       expect(errors).toEqual([]);
     } finally {
-      await hostCtx.close();
-      await g1Ctx.close();
-      await g2Ctx.close();
-      await g3Ctx.close();
+      await Promise.allSettled([hostCtx.close(), g1Ctx.close(), g2Ctx.close(), g3Ctx.close()]);
     }
   });
 });

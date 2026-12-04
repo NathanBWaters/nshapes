@@ -257,6 +257,7 @@ export type CoopClientMessage =
       nextPhase?: CoopPhase;
       act?: number;
       floor?: number;
+      force?: boolean;
     }
   | {
       type: 'CANCEL_PREVIEW';
@@ -749,6 +750,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
       if (isCoopPhase(obj.nextPhase)) msg.nextPhase = obj.nextPhase;
       if (isFiniteNumber(obj.act)) msg.act = Math.max(1, Math.min(99, Math.round(obj.act)));
       if (isFiniteNumber(obj.floor)) msg.floor = Math.max(1, Math.min(999, Math.round(obj.floor)));
+      if (typeof obj.force === 'boolean') msg.force = obj.force;
       return msg;
     }
 

@@ -397,7 +397,7 @@ export class CoopClient {
 
   setPhaseReady(
     ready: boolean,
-    opts?: { nextPhase?: CoopPhase; act?: number; floor?: number },
+    opts?: { nextPhase?: CoopPhase; act?: number; floor?: number; force?: boolean },
   ): boolean {
     return this.send({ type: 'PHASE_READY', ready, ...opts });
   }

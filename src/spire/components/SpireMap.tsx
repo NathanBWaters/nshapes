@@ -454,17 +454,27 @@ const MapNodeButton: React.FC<{
           <FighterAvatar character={localFighter} size={18} animate={false} />
         </View>
       )}
-      {(allyFighters?.length ?? (allyVoted && allyFighter ? 1 : 0)) > 0 && (
-        <View style={st.votePinAllyRow} testID={`spire-node-vote-ally-${node.id}`}>
-          {(allyFighters && allyFighters.length > 0 ? allyFighters : allyFighter ? [allyFighter] : [])
-            .slice(0, 3)
-            .map((af, idx) => (
-              <View key={`${node.id}-vote-${af}-${idx}`} style={st.votePinAlly}>
-                <FighterAvatar character={af} size={18} animate={false} />
+      {(allyFighters?.length ?? (allyVoted && allyFighter ? 1 : 0)) > 0 && (() => {
+        const allyList = allyFighters && allyFighters.length > 0 ? allyFighters : allyFighter ? [allyFighter] : [];
+        const compactStack = allyList.length >= 2;
+        return (
+          <View style={st.votePinAllyRow} testID={`spire-node-vote-ally-${node.id}`}>
+            {allyList.slice(0, 3).map((af, idx) => (
+              <View
+                key={`${node.id}-vote-${af}-${idx}`}
+                style={[
+                  st.votePinAlly,
+                  compactStack && st.votePinAllyCompact,
+                  compactStack && idx > 0 && { marginLeft: -4 },
+                  { zIndex: 3 - idx },
+                ]}
+              >
+                <FighterAvatar character={af} size={compactStack ? 13 : 18} animate={false} />
               </View>
             ))}
-        </View>
-      )}
+          </View>
+        );
+      })()}
     </SpireTactilePressable>
   );
 
@@ -497,8 +507,9 @@ const st = StyleSheet.create({
   coopPromptMismatch: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   coopPromptText: { fontSize: 11.5, fontWeight: '900', color: INK },
   votePinLocal: { position: 'absolute', bottom: -10, left: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  votePinAllyRow: { position: 'absolute', bottom: -10, right: -8, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  votePinAllyRow: { position: 'absolute', bottom: -10, right: -8, flexDirection: 'row', alignItems: 'center' },
   votePinAlly: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#CCFBF1', borderWidth: 2, borderColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
+  votePinAllyCompact: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
   canvas: { width: '100%', maxWidth: 480, position: 'relative', marginTop: 6 },
   node: { borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
   nodeTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },

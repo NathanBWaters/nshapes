@@ -957,4 +957,75 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p2.close();
     p4.close();
   });
+
+  it('unblocks offline teammates on PHASE_READY force, fails over leader if host drops, and preserves <15s reload grace on Golden Cage', async () => {
+    const { code } = await createRoomViaHttp();
+    const p1 = await connectClient(code, 'p1', 'Tabby', { fighter: 'Orange Tabby' });
+    await p1.nextMessage('SNAPSHOT');
+    const p2 = await connectClient(code, 'p2', 'Fox', { fighter: 'Sly Fox' });
+    await p2.nextMessage('SNAPSHOT');
+    const p3 = await connectClient(code, 'p3', 'Penguin', { fighter: 'Emperor Penguin' });
+    await p3.nextMessage('SNAPSHOT');
+
+    for (const c of [p1, p2, p3]) {
+      c.send({ type: 'UPDATE_LOBBY', ready: true });
+    }
+    await p1.waitFor(m => m.type === 'SNAPSHOT' && m.snapshot.players.every(p => p.ready));
+    p1.send({ type: 'START_CLIMB' });
+    await p1.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+
+    for (const c of [p1, p2, p3]) {
+      c.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish', nextPhase: 'fight' });
+    }
+    await p1.waitFor(m => m.type === 'NODE_SELECTED');
+    p1.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Meadow Slime', bossMaxHp: 282 });
+    await p1.waitFor(m => m.type === 'FIGHT_STARTED');
+
+    // p3 disconnects (< 15s grace window) while p1 & p2 get caged -> does NOT false-wipe yet
+    p3.close();
+    await p1.waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p3' && m.event === 'disconnected',
+    );
+    p1.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
+    await p1.waitFor(m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p2' && m.player.caged);
+    const stub = env.COOP_ROOM.getByName(code);
+    expect((await stub.getRoomSnapshot())?.phase).toBe('fight');
+
+    // Rejoin p3 & finish fight cleanly into reward barrier
+    const p3b = await connectClient(code, 'p3', 'Penguin', { fighter: 'Emperor Penguin' });
+    await p3b.nextMessage('SNAPSHOT');
+    p3b.send({ type: 'DEAL_DAMAGE', amount: 282, combo: 1 });
+    await p1.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory');
+
+    // p3b drops again; host p1 & p2 ready up; host forces past reward barrier into map!
+    p3b.close();
+    await p1.waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p3' && m.event === 'disconnected',
+    );
+    p2.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map' });
+    await p1.waitFor(m => m.type === 'PHASE_READY_UPDATED' && m.phaseReady.p2 === true);
+    p1.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', force: true });
+    const toMap = await p1.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+    expect(toMap.type).toBe('PHASE_ADVANCED');
+
+    // Host p1 disconnects on map -> connected guest p2 becomes effective leader and can confirm node without host!
+    p1.close();
+    await p2.waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p1' && m.event === 'disconnected',
+    );
+    p2.send({
+      type: 'VOTE_NODE',
+      nodeId: 'a1-r1-c0',
+      nodeKind: 'shop',
+      nextPhase: 'shop',
+      confirm: true,
+    });
+    const toShop = await p2.waitFor(
+      m => m.type === 'NODE_SELECTED' && m.nodeId === 'a1-r1-c0' && m.nextPhase === 'shop',
+    );
+    expect(toShop.type).toBe('NODE_SELECTED');
+
+    p2.close();
+  });
 });

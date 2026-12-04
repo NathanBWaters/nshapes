@@ -163,12 +163,31 @@ const mapConnectionStatus = (
   }
 };
 
-const toPlayerView = (p: CoopPlayerInfo | null | undefined): SpireCoopPlayerView | null => {
+export const disambiguateCoopPlayerNames = (
+  players: readonly CoopPlayerInfo[]
+): Map<string, string> => {
+  const counts = new Map<string, number>();
+  for (const p of players) {
+    const base = p.name.trim() || 'Player';
+    counts.set(base, (counts.get(base) ?? 0) + 1);
+  }
+  const out = new Map<string, string>();
+  players.forEach((p, idx) => {
+    const base = p.name.trim() || 'Player';
+    out.set(p.playerId, (counts.get(base) ?? 0) > 1 ? `${base} (P${idx + 1})` : p.name);
+  });
+  return out;
+};
+
+const toPlayerView = (
+  p: CoopPlayerInfo | null | undefined,
+  displayNames?: ReadonlyMap<string, string>
+): SpireCoopPlayerView | null => {
   if (!p) return null;
   return {
     playerId: p.playerId,
     role: p.role,
-    name: p.name,
+    name: displayNames?.get(p.playerId) ?? p.name,
     fighter: migrateCharacterName(p.fighter),
     ready: p.ready,
     connected: p.connected,
@@ -278,12 +297,13 @@ const buildFightComparison = (
   players: readonly CoopPlayerInfo[],
   localPid: string
 ): CoopDamageComparison => {
+  const displayNames = disambiguateCoopPlayerNames(players);
   const sorted = [...players].sort((a, b) =>
     a.playerId === localPid ? -1 : b.playerId === localPid ? 1 : 0
   );
   const series: CoopPlayerDamageSeries[] = sorted.map((p, idx) => ({
     playerId: p.playerId,
-    name: p.name,
+    name: displayNames.get(p.playerId) ?? p.name,
     fighter: migrateCharacterName(p.fighter),
     isLocal: p.playerId === localPid,
     totalDamage: fight.damageByPlayer[p.playerId] ?? 0,
@@ -332,6 +352,7 @@ const buildClimbComparison = (
   localPid: string
 ): CoopDamageComparison | null => {
   if (entries.length === 0) return null;
+  const displayNames = disambiguateCoopPlayerNames(players);
   const sorted = [...players].sort((a, b) =>
     a.playerId === localPid ? -1 : b.playerId === localPid ? 1 : 0
   );
@@ -356,7 +377,7 @@ const buildClimbComparison = (
 
   const series: CoopPlayerDamageSeries[] = sorted.map((p, idx) => ({
     playerId: p.playerId,
-    name: p.name,
+    name: displayNames.get(p.playerId) ?? p.name,
     fighter: migrateCharacterName(p.fighter),
     isLocal: p.playerId === localPid,
     totalDamage: runningDmg[p.playerId] ?? 0,
@@ -402,6 +423,7 @@ export interface UseCoopSummitResult {
   partySize: number;
   phaseReadyByPlayer: Readonly<Record<string, boolean>>;
   canStartClimb: boolean;
+  canContinueWithoutOffline: boolean;
   snapshot: CoopRoomSnapshot | null;
   /** Transient banner notice (e.g. ally shop/campfire gift received) */
   notice: string | null;
@@ -421,6 +443,7 @@ export interface UseCoopSummitResult {
   voteMapNode: (nodeId: string) => void;
   cancelPreview: () => void;
   markPhaseReady: (nextPhase?: CoopPhase, opts?: { act?: number; floor?: number }) => void;
+  continueWithoutOffline: () => void;
   syncHearts: (hearts: number, maxHearts: number) => void;
   startActiveEncounterFight: (runForFight: SpireRun) => void;
 
@@ -548,11 +571,13 @@ export const useCoopSummit = ({
       const localPid = client?.getPlayerId() ?? '';
       const snap = snapshotRef.current ?? client?.getSnapshot() ?? null;
       const actorName = (playerId?: string | null): string => {
+        const names = snap?.players ? disambiguateCoopPlayerNames(snap.players) : null;
         if (playerId) {
           const found = snap?.players.find(p => p.playerId === playerId);
-          if (found) return found.name;
+          if (found) return names?.get(found.playerId) ?? found.name;
         }
-        return snap?.players.find(p => p.playerId !== localPid)?.name ?? 'Ally';
+        const firstAlly = snap?.players.find(p => p.playerId !== localPid);
+        return firstAlly ? (names?.get(firstAlly.playerId) ?? firstAlly.name) : 'Ally';
       };
 
       switch (msg.type) {
@@ -666,53 +691,41 @@ export const useCoopSummit = ({
         }
 
         case 'BOSS_DAMAGED': {
-          const updatedFight = snapshotRef.current?.fight
-            ? {
-                ...snapshotRef.current.fight,
-                bossHp: msg.bossHp,
+          setSnapshot(prev => {
+            if (!prev?.fight) return prev;
+            const fight = prev.fight;
+            const nextDamageByPlayer = {
+              ...fight.damageByPlayer,
+              [msg.fromPlayerId]: (fight.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount,
+            };
+            const nextSetsByPlayer = {
+              ...fight.setsByPlayer,
+              [msg.fromPlayerId]: (fight.setsByPlayer[msg.fromPlayerId] ?? 0) + 1,
+            };
+            const nextTimeline =
+              msg.amount > 0
+                ? [
+                    ...(fight.damageTimeline ?? [
+                      { tMs: 0, byPlayer: {} as Record<string, number> },
+                    ]),
+                    {
+                      tMs: Math.max(0, Date.now() - fight.startedAt),
+                      byPlayer: nextDamageByPlayer,
+                    },
+                  ]
+                : fight.damageTimeline;
+            return {
+              ...prev,
+              fight: {
+                ...fight,
+                bossHp: Math.min(fight.bossHp, msg.bossHp),
                 bossMaxHp: msg.bossMaxHp,
-                damageByPlayer: {
-                  ...snapshotRef.current.fight.damageByPlayer,
-                  [msg.fromPlayerId]:
-                    (snapshotRef.current.fight.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount,
-                },
-                setsByPlayer: {
-                  ...snapshotRef.current.fight.setsByPlayer,
-                  [msg.fromPlayerId]:
-                    (snapshotRef.current.fight.setsByPlayer[msg.fromPlayerId] ?? 0) + 1,
-                },
-                ...(msg.amount > 0
-                  ? {
-                      damageTimeline: [
-                        ...(snapshotRef.current.fight.damageTimeline ?? [
-                          { tMs: 0, byPlayer: {} as Record<string, number> },
-                        ]),
-                        {
-                          tMs: Math.max(0, Date.now() - snapshotRef.current.fight.startedAt),
-                          byPlayer: {
-                            ...snapshotRef.current.fight.damageByPlayer,
-                            [msg.fromPlayerId]:
-                              (snapshotRef.current.fight.damageByPlayer[msg.fromPlayerId] ?? 0) +
-                              msg.amount,
-                          },
-                        },
-                      ],
-                    }
-                  : {}),
-              }
-            : null;
-          setSnapshot(prev =>
-            prev?.fight
-              ? {
-                  ...prev,
-                  fight: updatedFight ?? {
-                    ...prev.fight,
-                    bossHp: msg.bossHp,
-                    bossMaxHp: msg.bossMaxHp,
-                  },
-                }
-              : prev
-          );
+                damageByPlayer: nextDamageByPlayer,
+                setsByPlayer: nextSetsByPlayer,
+                ...(nextTimeline ? { damageTimeline: nextTimeline } : {}),
+              },
+            };
+          });
           if (msg.fromPlayerId && msg.fromPlayerId !== localPid && msg.amount > 0) {
             pushInboundEvent({
               id: `hit-${msg.seq}-${++eventSeqRef.current}`,
@@ -1197,6 +1210,10 @@ export const useCoopSummit = ({
   // ─── Derived Player Views & Active Flag ───────────────────────────────────
 
   const localPid = clientRef.current?.getPlayerId() ?? '';
+  const displayNameMap = useMemo(
+    () => disambiguateCoopPlayerNames(snapshot?.players ?? []),
+    [snapshot?.players]
+  );
   const localRaw = useMemo(
     () => snapshot?.players.find(p => p.playerId === localPid) ?? null,
     [snapshot, localPid]
@@ -1207,10 +1224,10 @@ export const useCoopSummit = ({
   );
   const allyRaw = alliesRaw[0] ?? null;
 
-  const localPlayer = useMemo(() => toPlayerView(localRaw), [localRaw]);
+  const localPlayer = useMemo(() => toPlayerView(localRaw, displayNameMap), [localRaw, displayNameMap]);
   const allyPlayers = useMemo(
-    () => alliesRaw.map(p => toPlayerView(p)!).filter(Boolean),
-    [alliesRaw]
+    () => alliesRaw.map(p => toPlayerView(p, displayNameMap)!).filter(Boolean),
+    [alliesRaw, displayNameMap]
   );
   const allyPlayer = allyPlayers[0] ?? null;
   const isHost = localRaw?.role === 'host';
@@ -1245,14 +1262,100 @@ export const useCoopSummit = ({
     ? snapshot.players.filter(p => Boolean(phaseReadyByPlayer[p.playerId])).length
     : (localPhaseReady ? 1 : 0) + (allAlliesPhaseReady ? 1 : 0);
   const waitingAllies = alliesRaw.filter(a => !phaseReadyByPlayer[a.playerId]);
+  const nameOf = useCallback(
+    (p: CoopPlayerInfo) => displayNameMap.get(p.playerId) ?? p.name,
+    [displayNameMap]
+  );
   const waitingNameLabel =
     waitingAllies.length === 1
-      ? waitingAllies[0].name
+      ? nameOf(waitingAllies[0])
       : waitingAllies.length > 1
         ? `${waitingAllies.length} allies`
         : alliesRaw.length > 1
           ? 'all allies'
-          : (allyRaw?.name ?? 'Partner');
+          : allyRaw
+            ? nameOf(allyRaw)
+            : 'Partner';
+
+  const isEffectiveLeader = Boolean(
+    localPid &&
+      snapshot &&
+      (isHost ||
+        (!snapshot.players.some(p => p.role === 'host' && p.connected) &&
+          snapshot.players.find(p => p.connected)?.playerId === localPid))
+  );
+  const connectedPlayers = useMemo(
+    () => snapshot?.players.filter(p => p.connected) ?? [],
+    [snapshot?.players]
+  );
+  const canContinueWithoutOffline = useMemo(() => {
+    if (!isCoopClimbActive || !run || !snapshot || !isEffectiveLeader) return false;
+    if (!alliesRaw.some(a => !a.connected) || connectedPlayers.length === 0) return false;
+    if (run.phase === 'map') {
+      const reachable = reachableNodeIds(run.map, run.currentNodeId);
+      const myVote = snapshot.mapVotes[localPid] ?? null;
+      return Boolean(
+        myVote &&
+          reachable.includes(myVote) &&
+          connectedPlayers.every(p => snapshot.mapVotes[p.playerId] === myVote)
+      );
+    }
+    if (
+      run.phase === 'preview' ||
+      run.phase === 'reward' ||
+      run.phase === 'shop' ||
+      run.phase === 'campfire' ||
+      run.phase === 'event' ||
+      run.phase === 'treasure'
+    ) {
+      return connectedPlayers.every(p => Boolean(phaseReadyByPlayer[p.playerId]));
+    }
+    return false;
+  }, [
+    isCoopClimbActive,
+    run,
+    snapshot,
+    isEffectiveLeader,
+    alliesRaw,
+    connectedPlayers,
+    localPid,
+    phaseReadyByPlayer,
+  ]);
+
+  const continueWithoutOffline = useCallback(() => {
+    const client = clientRef.current;
+    const cur = runRef.current;
+    const snap = snapshotRef.current;
+    if (!client || !cur || !snap) return;
+    const myPid = client.getPlayerId();
+    if (cur.phase === 'map') {
+      const myVote = myPid ? snap.mapVotes[myPid] ?? null : null;
+      if (!myVote) return;
+      const node = cur.map.nodes.find(n => n.id === myVote);
+      if (!node) return;
+      client.voteNode(myVote, { nodeKind: node.kind, confirm: true });
+      return;
+    }
+    if (cur.phase === 'preview') {
+      client.setPhaseReady(true, { nextPhase: 'fight', force: true });
+      return;
+    }
+    if (cur.phase === 'reward') {
+      const nextPhase: CoopPhase =
+        cur.reward?.isActBoss && cur.act === 3 && !cur.endless ? 'victory' : 'map';
+      const nextAct = cur.reward?.isActBoss && nextPhase === 'map' ? cur.act + 1 : cur.act;
+      client.setPhaseReady(true, { nextPhase, act: nextAct, floor: cur.floor, force: true });
+      return;
+    }
+    if (
+      cur.phase === 'shop' ||
+      cur.phase === 'campfire' ||
+      cur.phase === 'event' ||
+      cur.phase === 'treasure'
+    ) {
+      client.setPhaseReady(true, { nextPhase: 'map', force: true });
+    }
+  }, []);
 
   // ─── Screen-Specific Co-Op Configs ────────────────────────────────────────
 
@@ -1263,7 +1366,7 @@ export const useCoopSummit = ({
     const consensus = evaluateMapVoteConsensus(snapshot.mapVotes, playerIds, reachable);
     const allyVotes = alliesRaw.map(a => ({
       playerId: a.playerId,
-      name: a.name,
+      name: nameOf(a),
       fighter: migrateCharacterName(a.fighter),
       voteNodeId: snapshot.mapVotes[a.playerId] ?? null,
       connected: a.connected,
@@ -1276,7 +1379,7 @@ export const useCoopSummit = ({
       allyFighter: allyRaw ? migrateCharacterName(allyRaw.fighter) : null,
       allyName:
         firstWaitingVoteAlly?.name ??
-        (alliesRaw.length > 1 ? `${alliesRaw.length} allies` : (allyRaw?.name ?? 'Partner')),
+        (alliesRaw.length > 1 ? `${alliesRaw.length} allies` : allyRaw ? nameOf(allyRaw) : 'Partner'),
       allyVoteNodeId: allyRaw ? (snapshot.mapVotes[allyRaw.playerId] ?? null) : null,
       allyConnected: alliesRaw.some(a => a.connected),
       votesDiffer: consensus.status === 'mismatch',
@@ -1284,7 +1387,7 @@ export const useCoopSummit = ({
       votedCount: consensus.votedCount,
       totalPlayers: consensus.totalPlayers,
     };
-  }, [isCoopClimbActive, run, snapshot, localPid, allyRaw, alliesRaw]);
+  }, [isCoopClimbActive, run, snapshot, localPid, allyRaw, alliesRaw, nameOf]);
 
   const shopConfig = useMemo<SpireCoopShopConfig | undefined>(() => {
     if (!isCoopClimbActive || !run || run.phase !== 'shop' || !run.shop || !allyRaw) return undefined;
@@ -1322,7 +1425,7 @@ export const useCoopSummit = ({
             label: `Trail Tonic (+${res.healAmount} ♥)`,
           },
         });
-        showNotice(`Gifted +${res.healAmount} ♥ to ${recipient.name}!`);
+        showNotice(`Gifted +${res.healAmount} ♥ to ${nameOf(recipient)}!`);
       },
       onGiftWeaponToAlly: (offerIndex: number, targetPlayerId?: string) => {
         const cur = runRef.current;
@@ -1340,7 +1443,7 @@ export const useCoopSummit = ({
             label: res.weaponId,
           },
         });
-        showNotice(`Gifted a weapon to ${recipient.name}!`);
+        showNotice(`Gifted a weapon to ${nameOf(recipient)}!`);
       },
     };
   }, [
@@ -1355,6 +1458,7 @@ export const useCoopSummit = ({
     giftedShopHealFloor,
     localPhaseReady,
     allAlliesPhaseReady,
+    nameOf,
     showNotice,
   ]);
 
@@ -1382,7 +1486,8 @@ export const useCoopSummit = ({
         const cur = runRef.current;
         if (!cur) return;
         const recipient = resolveTarget(targetPlayerId);
-        const res = applyCoopCampfireHealAlly(cur, recipient.name, allyHealAmount);
+        const recName = nameOf(recipient);
+        const res = applyCoopCampfireHealAlly(cur, recName, allyHealAmount);
         if (!res) return;
         onSetCoopRunRef.current(res.run);
         clientRef.current?.sendGift('shop_gift', {
@@ -1393,13 +1498,14 @@ export const useCoopSummit = ({
             label: `Campfire Warmth (+${res.allyHealAmount} ♥)`,
           },
         });
-        showNotice(`Sent +${res.allyHealAmount} ♥ warmth to ${recipient.name}!`);
+        showNotice(`Sent +${res.allyHealAmount} ♥ warmth to ${recName}!`);
       },
       onDuoForge: (weaponId: string, targetPlayerId?: string) => {
         const cur = runRef.current;
         if (!cur) return;
         const recipient = resolveTarget(targetPlayerId);
-        const res = applyCoopCampfireDuoForge(cur, weaponId, recipient.name);
+        const recName = nameOf(recipient);
+        const res = applyCoopCampfireDuoForge(cur, weaponId, recName);
         if (!res) return;
         onSetCoopRunRef.current(res.run);
         clientRef.current?.sendGift('shop_gift', {
@@ -1409,7 +1515,7 @@ export const useCoopSummit = ({
             label: 'Duo Forge Spark',
           },
         });
-        showNotice(`Sent a Duo Forge spark to ${recipient.name}!`);
+        showNotice(`Sent a Duo Forge spark to ${recName}!`);
       },
     };
   }, [
@@ -1423,6 +1529,7 @@ export const useCoopSummit = ({
     totalPlayersCount,
     localPhaseReady,
     allAlliesPhaseReady,
+    nameOf,
     showNotice,
   ]);
 
@@ -1445,7 +1552,7 @@ export const useCoopSummit = ({
       allyConnected: alliesRaw.some(a => a.connected),
       allies: alliesRaw.map(a => ({
         playerId: a.playerId,
-        name: a.name,
+        name: nameOf(a),
         fighter: migrateCharacterName(a.fighter),
         ready: Boolean(phaseReadyByPlayer[a.playerId]),
         connected: a.connected,
@@ -1465,6 +1572,7 @@ export const useCoopSummit = ({
     phaseReadyByPlayer,
     readyPlayersCount,
     totalPlayersCount,
+    nameOf,
   ]);
 
   const rewardReadyBarrier = run?.phase === 'reward' ? phaseReadyBarrier : undefined;
@@ -1509,7 +1617,7 @@ export const useCoopSummit = ({
     const alliesList: CoopAllyStatus[] = alliesRaw.map(a => ({
       playerId: a.playerId,
       fighter: migrateCharacterName(a.fighter, 'Sly Fox'),
-      name: a.name,
+      name: nameOf(a),
       hearts: a.hearts,
       maxHearts: a.maxHearts,
       caged: Boolean(a.caged),
@@ -1600,7 +1708,7 @@ export const useCoopSummit = ({
         },
       },
     };
-  }, [isCoopClimbActive, run, snapshot, alliesRaw, localRaw, giftCharge, inboundEvents]);
+  }, [isCoopClimbActive, run, snapshot, alliesRaw, localRaw, giftCharge, inboundEvents, nameOf]);
 
   return {
     isCoopClimbActive,
@@ -1614,6 +1722,7 @@ export const useCoopSummit = ({
     partySize,
     phaseReadyByPlayer,
     canStartClimb,
+    canContinueWithoutOffline,
     snapshot,
     notice,
     allyPhaseReady,
@@ -1627,6 +1736,7 @@ export const useCoopSummit = ({
     voteMapNode,
     cancelPreview,
     markPhaseReady,
+    continueWithoutOffline,
     syncHearts,
     startActiveEncounterFight: sendStartFightForRun,
     lastFightComparison,

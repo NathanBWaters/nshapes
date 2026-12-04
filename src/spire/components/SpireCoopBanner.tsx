@@ -8,7 +8,7 @@
  *  - Optional recent co-op gift/callout notice
  */
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
@@ -25,6 +25,8 @@ export interface SpireCoopBannerProps {
   allyPhaseReady?: boolean;
   phaseReadyByPlayer?: Readonly<Record<string, boolean>>;
   notice?: string | null;
+  canContinueWithoutOffline?: boolean;
+  onContinueWithoutOffline?: () => void;
 }
 
 const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
@@ -35,6 +37,8 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   allyPhaseReady = false,
   phaseReadyByPlayer,
   notice,
+  canContinueWithoutOffline = false,
+  onContinueWithoutOffline,
 }) => {
   const alliesList = allies ? [...allies] : ally ? [ally] : [];
   const partyCount = Math.max(1, 1 + alliesList.length);
@@ -44,9 +48,12 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
     connectionState === 'reconnecting' ||
     connectionState === 'connecting' ||
     connectionState === 'error';
-  const disconnectedAlly = alliesList.find(a => !a.connected) ?? null;
-  const allyDisconnected = Boolean(disconnectedAlly);
+  const disconnectedAllies = alliesList.filter(a => !a.connected);
+  const disconnectedAlly = disconnectedAllies[0] ?? null;
+  const allyDisconnected = disconnectedAllies.length > 0;
   const showReconnectBar = localDisconnected || allyDisconnected;
+  const showOfflineContinue =
+    !localDisconnected && allyDisconnected && canContinueWithoutOffline && Boolean(onContinueWithoutOffline);
 
   const getStatusPill = (member: SpireCoopPlayerView | null) => {
     if (!member) {
@@ -158,13 +165,33 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
       </View>
 
       {showReconnectBar && (
-        <View style={st.reconnectBar} testID="coop-reconnecting-banner">
+        <View
+          style={[st.reconnectBar, showOfflineContinue && st.reconnectBarSpread]}
+          testID="coop-reconnecting-banner"
+        >
           <Icon name="lorc/laser-warning" size={12} color="#9A3412" noShadow />
-          <Text style={st.reconnectText} numberOfLines={1}>
+          <Text
+            style={[st.reconnectText, showOfflineContinue && { flex: 1, minWidth: 0 }]}
+            numberOfLines={1}
+          >
             {localDisconnected
               ? 'Reconnecting to Co-Op Room…'
-              : `${disconnectedAlly?.name ?? 'Ally'} disconnected — waiting to reconnect…`}
+              : disconnectedAllies.length > 1
+                ? `${disconnectedAllies.length} allies disconnected — waiting…`
+                : `${disconnectedAlly?.name ?? 'Ally'} disconnected — waiting…`}
           </Text>
+          {showOfflineContinue && (
+            <TouchableOpacity
+              testID="coop-continue-offline-btn"
+              onPress={onContinueWithoutOffline}
+              activeOpacity={0.8}
+              style={st.continueOfflineBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Continue climb without disconnected climber"
+            >
+              <Text style={st.continueOfflineText}>Continue →</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -296,11 +323,29 @@ const st = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
+  reconnectBarSpread: {
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   reconnectText: {
     flexShrink: 1,
     fontSize: 10.5,
     fontWeight: '900',
     color: '#9A3412',
+  },
+  continueOfflineBtn: {
+    flexShrink: 0,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  continueOfflineText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: INK,
   },
   noticeBar: {
     flexDirection: 'row',
