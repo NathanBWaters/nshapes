@@ -56,10 +56,10 @@ export const computeSummitInterest = (coins: number, act: number): number =>
   Math.min(summitInterestCap(act), Math.floor(Math.max(0, coins) * SUMMIT_INTEREST_RATE));
 
 /** Cross-floor Summit compounding steps (agency-driven, amplifying in-battle scaling rate so Set 1 stays crisp!). */
-export const SUMMIT_BOSS_SCALING_RATE_STEP = 1.35;
-export const SUMMIT_BOSS_RESONANCE_STEP = 1.4;
-export const SUMMIT_EVO_MASTERY_PER_UNIQUE = 1.12;
-export const SUMMIT_ELITE_SLOT_POWER_GAIN = 2;
+export const SUMMIT_BOSS_SCALING_RATE_STEP = 1.16;
+export const SUMMIT_BOSS_RESONANCE_STEP = 1.25;
+export const SUMMIT_EVO_MASTERY_PER_UNIQUE = 1.07;
+export const SUMMIT_ELITE_SLOT_POWER_GAIN = 1;
 export const SUMMIT_BOSS_SLOT_POWER_GAIN = 3;
 
 const defaultScalingPassiveFor = (fighter: CharacterName): ScalingPassiveId | undefined =>
@@ -1138,9 +1138,17 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       enc.kind === 'elite' || enc.kind === 'boss' || earlySkill || challengeSkillGrant
         ? rollSkillNodeOptions(run, rng, 3)
         : [];
-    // Offer Evolution drafts on BOTH Elites and non-final Act Bosses so every climb builds 2–4 Evolutions cleanly
+    // Guarantee a climber's First Evolution Awakening by their 2nd Skirmish win if they skipped an early Elite,
+    // plus full Evolution drafts on every Elite and non-final Act Boss (eliminating 0-evo Act 1/2 dead runs on A0!).
+    const needsFirstEvo =
+      enc.kind === 'skirmish' &&
+      Array.isArray(run.unlockedEvolutions) &&
+      run.unlockedEvolutions.length === 0 &&
+      nextStats.skirmishesWon >= 2;
     const evolutionOptions =
-      enc.kind === 'elite' || enc.kind === 'boss' ? rollEvolutionOptions(run, rng, 3) : [];
+      enc.kind === 'elite' || enc.kind === 'boss' || needsFirstEvo
+        ? rollEvolutionOptions(run, rng, 3)
+        : [];
 
     const reward: SpireRewardBundle = {
       nodeKind: enc.kind,

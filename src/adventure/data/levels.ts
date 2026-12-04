@@ -610,7 +610,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-5C', branchOf: '2-5', biome: 'woods', name: 'Corgi\'s Yard', introduces: 'fighter_growth',
     // Fighter trial: every bonus card Corgi fetches is another bonus card. Field Stone (★★) widens the yard.
     rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1 },
-    foes: [{ name: 'Lazy Tapir', icon: 'delapouite/tapir', hp: 376, taunt: 'Fetch? In this heat?' }],
+    foes: [{ name: 'Lazy Tapir', icon: 'delapouite/tapir', hp: 450, taunt: 'Fetch? In this heat?' }],
     challenge: { kind: 'bonusCards', n: 8 }, coinMultiplier: 2, difficulty: 3,
     rewards: { star1: { coins: 50, weapons: ['chain-gang'] }, star2: { weapons: ['field-stone'] }, star3: { coins: 110, weapons: ['war-drum'] } },
     recommended: ['Corgi'],
@@ -619,7 +619,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grace',
     // Fighter trial: miss on purpose, stack grudges, release one massive Set. Mending Charm (★★) keeps you standing.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1, startingGraces: 1 },
-    foes: [{ name: 'Bully Boar', icon: 'caro-asercion/boar', hp: 520, taunt: 'Go on. Take a swing. Miss.' }],
+    foes: [{ name: 'Bully Boar', icon: 'caro-asercion/boar', hp: 620, taunt: 'Go on. Take a swing. Miss.' }],
     challenge: { kind: 'bigHit', n: 18 }, coinMultiplier: 2.1, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['tightrope'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 120, weapons: ['fortune-token'] } },
     recommended: ['Panda'],
@@ -628,7 +628,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-9P', branchOf: '2-9', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
     // Fighter trial: the hawk races the clock; every Rainbow freezes it. Time Drop (★★) buys more hunting time.
     rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1, startingGraces: 1 },
-    foes: [{ enemy: 'Diving Hawk', hp: 460, taunt: 'The clock is mine. Catch me.' }],
+    foes: [{ enemy: 'Diving Hawk', hp: 700, taunt: 'The clock is mine. Catch me.' }],
     challenge: { kind: 'rainbows', n: 4 }, coinMultiplier: 2.2, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['rainbow-charm'] }, star2: { weapons: ['time-drop'] }, star3: { coins: 120, weapons: ['bounty-poster'] } },
     recommended: ['Emperor Penguin'],

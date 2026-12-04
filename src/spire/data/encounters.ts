@@ -73,13 +73,13 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   },
   Panda: {
     fighter: 'Panda',
-    starterWeapon: 'prismatic-ray',
-    bonusWeapon: 'rally-horn',
-    maxHearts: 7,
-    startingCoins: 155,
+    starterWeapon: 'thorn-bush',
+    bonusWeapon: 'mending-charm',
+    maxHearts: 9,
+    startingCoins: 175,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Laser & Rally tank — deep Heart pool, booming Rally slams & cross-board beams.',
+    tagline: 'Grudge & Vitality tank — deep Heart pool turns every hit into compounding Thorn Karma & heals.',
   },
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',
@@ -153,13 +153,13 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   },
   'Storm Jellyfish': {
     fighter: 'Storm Jellyfish',
-    starterWeapon: 'prismatic-ray',
+    starterWeapon: 'rally-horn',
     bonusWeapon: 'catalyst-prism',
-    maxHearts: 6,
-    startingCoins: 90,
+    maxHearts: 7,
+    startingCoins: 115,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Voltaic Stormcaller — ignites All-Bolt Sets to add extra traits for ×1.35 / ×1.70 bursts.',
+    tagline: 'Voltaic Stormcaller — All-Bolt Sets ignite Rally storms & Prism surges for ×1.35 / ×1.70 bursts.',
   },
   'Snap Viper': {
     fighter: 'Snap Viper',
@@ -278,21 +278,21 @@ export interface SpireActCurve {
  * Externalized as a single tunable table (Sakurai Ep. #162) shared verbatim by
  * encounter generation and `posthogBreakdown.ts` analytics.
  *
- * Designed for 8–14 Set climax fights under the 4-axis multiplicative engine,
- * permanent ascending Evolutions, late-term Scaling Passives, uncapped Weapon
- * Growth, and rate-amplifying cross-floor Summit Resonance:
- *  - Act 1 F1 (`105`) → Act 1 Boss (`1,050`, 10× F1)
- *  - Act 2 F8 (`1,250`) → Act 2 Boss (`9,600`, 91× F1)
- *  - Act 3 F15 (`10,500`) → Act 3 Boss (`62,000`, 590× F1)
- *  - Endless Act 4+ compounds `3.5×` per Act (`293K` → `1.03M` → `3.59M+`)
+ * Calibrated empirically via `SPIRE_BALANCE_REPORT=1` for 9–13 Set climax fights
+ * under the 4-axis multiplicative engine, permanent ascending Evolutions, late-term
+ * Scaling Passives, uncapped Weapon Growth, and rate-amplifying cross-floor Resonance:
+ *  - Act 1 F1 (`120`) → Act 1 Boss (`2,400`, 20× F1)
+ *  - Act 2 F8 (`3,200`) → Act 2 Boss (`75,000`, 625× F1)
+ *  - Act 3 F15 (`55,000`) → Act 3 Boss (`1,800,000`, 15,000× F1)
+ *  - Endless Act 4+ compounds `8.0×` per Act (`19.4M` → `155M` → `1.24B+`)
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 105, end: 520, eliteMult: 1.35, boss: 1050, timer: 112, skirmishTimer: 86 },
-  2: { start: 1250, end: 4800, eliteMult: 1.38, boss: 9600, timer: 120, skirmishTimer: 102 },
-  3: { start: 10500, end: 36000, eliteMult: 1.42, boss: 62000, timer: 125, skirmishTimer: 110 },
+  1: { start: 120, end: 900, eliteMult: 1.4, boss: 2400, timer: 110, skirmishTimer: 86 },
+  2: { start: 3200, end: 24000, eliteMult: 1.45, boss: 75000, timer: 108, skirmishTimer: 94 },
+  3: { start: 55000, end: 420000, eliteMult: 1.5, boss: 1800000, timer: 90, skirmishTimer: 90 },
 };
 
-export const SUMMIT_ENDLESS_ACT_SCALE = 3.5;
+export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;
 
 export const spireActCurve = (act: number): SpireActCurve => {
   if (act <= 1) return SUMMIT_HP_CURVE[1];

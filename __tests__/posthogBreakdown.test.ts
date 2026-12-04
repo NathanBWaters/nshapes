@@ -63,7 +63,8 @@ describe('posthogBreakdown engine', () => {
       spireAscension: 0,
       spireNodeKind: 'boss',
     });
-    expect(bSpireA0.timeSlottedSec).toBe(145);
+    const expectedA3BossTimer = SUMMIT_HP_CURVE[3].timer + 20;
+    expect(bSpireA0.timeSlottedSec).toBe(expectedA3BossTimer);
     expect(bSpireA0.expected1pHp).toBe(SUMMIT_HP_CURVE[3].boss);
     expect(bSpireA0.spireRow).toBe(6);
 
@@ -75,7 +76,7 @@ describe('posthogBreakdown engine', () => {
       spireAscension: 4,
       spireNodeKind: 'boss',
     });
-    expect(bSpireA4.timeSlottedSec).toBe(Math.max(60, Math.round(145 * 0.92)));
+    expect(bSpireA4.timeSlottedSec).toBe(Math.max(60, Math.round(expectedA3BossTimer * 0.92)));
   });
 
   it('detects and pairs 2P Co-Op Summit fights while leaving 1P solo fights unpaired', () => {

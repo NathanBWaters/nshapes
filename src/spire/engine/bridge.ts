@@ -243,8 +243,8 @@ export const spireEncounterToLevel = (
   };
 };
 
-/** Evolution Mastery compounding base per unique Evolution awakened in combat across a climb. */
-const BRIDGE_EVO_MASTERY_PER_UNIQUE = 1.12;
+/** Evolution Mastery compounding base per unique Evolution awakened in combat across a climb (matches `SUMMIT_EVO_MASTERY_PER_UNIQUE`). */
+const BRIDGE_EVO_MASTERY_PER_UNIQUE = 1.07;
 
 /**
  * Compute rate-amplifying cross-floor Starfall Summit scaling overrides for `createRun`.

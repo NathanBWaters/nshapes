@@ -1278,7 +1278,7 @@ TABS.forEach(([id, label], idx) => {
     </div>
     <div class="card">
       <h2>Across-Summit Floor-by-Floor Ascension Curve (Log Scale: Floor 1 &rarr; Floor \${R.summitAscensionCurve.length ? R.summitAscensionCurve[R.summitAscensionCurve.length - 1].floor : 21})</h2>
-      <p class="sub">Canonical 1P exponential Enemy HP curve (105 &rarr; 1.05K &rarr; 9.6K &rarr; 62K &rarr; 3.5&times;/Endless Act) overlaid with observed Player DPM, Damage per Set, and Peak Hit.</p>
+      <p class="sub">Canonical 1P exponential Enemy HP curve (120 &rarr; 2.4K &rarr; 75K &rarr; 1.8M &rarr; 8&times;/Endless Act) overlaid with observed Player DPM, Damage per Set, and Peak Hit.</p>
       <div class="legend">
         <div class="legend-item"><span class="swatch" style="background:#f0483e"></span>Target 1P Enemy HP</div>
         <div class="legend-item"><span class="swatch" style="background:transparent;border:2px solid #e7ebf4"></span>Observed Enemy HP</div>
