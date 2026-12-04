@@ -35,10 +35,15 @@ import {
 } from '@/adventure/data/evolutions';
 import { foeDisplay } from '@/adventure/data/foes';
 import { getSkillNode } from '@/adventure/data/skillTrees';
+import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
+import {
+  WeaponUpgradeCelebration,
+  WeaponUpgradePreviewStrip,
+} from '@/adventure/components/WeaponUpgradeDelta';
 import FightReplay from '@/adventure/components/FightReplay';
 import {
   BATTLE_RESULTS_BODY_STYLE,
@@ -164,6 +169,11 @@ const SpireRewardScreen: React.FC<Props> = ({
   const claimSeqRef = useRef(0);
   const claimedWeaponNameRef = useRef<string | null>(null);
   const claimedSkillNameRef = useRef<string | null>(null);
+  const [claimedUpgrade, setClaimedUpgrade] = useState<{
+    weaponId: string;
+    fromLevel: number;
+    toLevel: number;
+  } | null>(null);
 
   useEffect(() => {
     setStage('results');
@@ -172,6 +182,7 @@ const SpireRewardScreen: React.FC<Props> = ({
     setConfirmSkip(false);
     claimedWeaponNameRef.current = null;
     claimedSkillNameRef.current = null;
+    setClaimedUpgrade(null);
   }, [rewardKey]);
 
   useEffect(() => {
@@ -274,6 +285,17 @@ const SpireRewardScreen: React.FC<Props> = ({
   const rerollCost = rewardRerollCost(reward);
   const canReroll = !reward.weaponClaimed && run.coins >= rerollCost;
   const inspectedOffer = reward.weaponOptions.find(o => o.weaponId === inspectWeaponId);
+  const inspectedHeldLv =
+    inspectedOffer && run.weapons.includes(inspectedOffer.weaponId)
+      ? (run.weaponLevels[inspectedOffer.weaponId] ?? 1)
+      : undefined;
+  const inspectedIsUpgrade = Boolean(
+    inspectedOffer && inspectedHeldLv !== undefined && inspectedHeldLv < MAX_WEAPON_LEVEL
+  );
+  const inspectedUpgradeToLevel =
+    inspectedIsUpgrade && inspectedOffer && inspectedHeldLv !== undefined
+      ? Math.min(MAX_WEAPON_LEVEL, Math.max(inspectedOffer.level, inspectedHeldLv + 1))
+      : undefined;
   const inspectedWeapon = inspectedOffer ? offerWeapons[inspectedOffer.weaponId] : undefined;
 
   const continueLabel = isFinalAct3Win
@@ -688,7 +710,19 @@ const SpireRewardScreen: React.FC<Props> = ({
             </View>
 
             {reward.weaponClaimed ? (
-              <ClaimedWeaponBanner name={claimedWeaponNameRef.current} />
+              claimedUpgrade ? (
+                <View testID="spire-weapon-claimed-banner">
+                  <WeaponUpgradeCelebration
+                    weapon={armoryBaseWeapon(claimedUpgrade.weaponId) ?? getArmoryWeapon(claimedUpgrade.weaponId)!}
+                    fromLevel={claimedUpgrade.fromLevel}
+                    toLevel={claimedUpgrade.toLevel}
+                    sourceLabel="WEAPON UPGRADED!"
+                    testID="spire-reward-upgrade-celebration"
+                  />
+                </View>
+              ) : (
+                <ClaimedWeaponBanner name={claimedWeaponNameRef.current} />
+              )
             ) : (
               <SpotlightTarget id="spire:reward-weapons" scrollRef={scrollRef}>
                 <SpireCrossfadeSwap swapKey={`draft-${reward.weaponRerolls ?? 0}`}>
@@ -699,15 +733,19 @@ const SpireRewardScreen: React.FC<Props> = ({
                       const heldLv = run.weapons.includes(opt.weaponId)
                         ? run.weaponLevels[opt.weaponId]
                         : undefined;
-                      const isUpgrade = heldLv !== undefined;
-                      const needsSwap = beltFull && !isUpgrade;
+                      const isUpgrade = heldLv !== undefined && heldLv < MAX_WEAPON_LEVEL;
+                      const nextLv =
+                        heldLv !== undefined
+                          ? Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, opt.level))
+                          : opt.level;
+                      const needsSwap = beltFull && heldLv === undefined;
                       const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, opt.weaponId);
                       const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, opt.weaponId);
                       const badges: OfferBadge[] = [];
-                      if (isUpgrade) {
+                      if (isUpgrade && heldLv !== undefined) {
                         badges.push({
                           icon: 'delapouite/upgrade',
-                          text: `Level ${heldLv} → ${Math.min(5, Math.max(heldLv + 1, opt.level))}`,
+                          text: `Level ${heldLv} → ${nextLv}`,
                           bg: '#D97706',
                         });
                       }
@@ -757,6 +795,11 @@ const SpireRewardScreen: React.FC<Props> = ({
                                   }
                                   claimSeqRef.current += 1;
                                   claimedWeaponNameRef.current = w.name;
+                                  setClaimedUpgrade(
+                                    isUpgrade && heldLv !== undefined
+                                      ? { weaponId: opt.weaponId, fromLevel: heldLv, toLevel: nextLv }
+                                      : null
+                                  );
                                   band.cue(isUpgrade ? 'levelUp' : 'register');
                                   band.fire(w.id, 4);
                                   setSwapIdx(null);
@@ -771,6 +814,16 @@ const SpireRewardScreen: React.FC<Props> = ({
                               </SpireTactilePressable>
                             }
                           />
+
+                          {isUpgrade && heldLv !== undefined && (
+                            <WeaponUpgradePreviewStrip
+                              weapon={armoryBaseWeapon(opt.weaponId) ?? w}
+                              fromLevel={heldLv}
+                              toLevel={nextLv}
+                              compact
+                              testID={`spire-draft-upgrade-preview-${i}`}
+                            />
+                          )}
 
                           {synergyAttrs.length > 0 && (
                             <View style={st.synergyStrip} testID={`spire-draft-synergy-${i}`}>
@@ -849,8 +902,12 @@ const SpireRewardScreen: React.FC<Props> = ({
             {inspectedWeapon && (
               <WeaponExplainer
                 weapon={inspectedWeapon}
-                build={{ level: inspectedOffer?.level ?? 1, tuning: {} }}
-                badge="Preview"
+                build={{
+                  level: inspectedIsUpgrade && inspectedHeldLv !== undefined ? inspectedHeldLv : (inspectedOffer?.level ?? 1),
+                  tuning: {},
+                }}
+                upgradeToLevel={inspectedUpgradeToLevel}
+                badge={inspectedIsUpgrade ? 'Upgrade Preview' : 'Preview'}
                 defaultOpen
                 evolutionMode="preview"
                 unlockedEvolutionIds={run.unlockedEvolutions}

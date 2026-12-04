@@ -20,9 +20,14 @@ import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAv
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
+import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
+import {
+  WeaponUpgradeCelebration,
+  WeaponUpgradePreviewStrip,
+} from '@/adventure/components/WeaponUpgradeDelta';
 import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
@@ -64,6 +69,12 @@ const SpireCampfire: React.FC<Props> = ({
   const reduced = useReducedMotion();
   const [subMode, setSubMode] = useState<'main' | 'forge' | 'duo_forge' | 'meditate'>('main');
   const [focusedForgeId, setFocusedForgeId] = useState<string | null>(null);
+  const [forgedUpgrade, setForgedUpgrade] = useState<{
+    weaponId: string;
+    fromLevel: number;
+    toLevel: number;
+    isDuo: boolean;
+  } | null>(null);
   const [reaction, setReaction] = useState<FighterAvatarReactionEvent | null>(null);
   const [actedMood, setActedMood] = useState<'idle' | 'victory'>('idle');
   const reactionSeqRef = useRef(0);
@@ -180,6 +191,21 @@ const SpireCampfire: React.FC<Props> = ({
               </View>
               <Text style={st.outcomeTitle}>Ready to Climb!</Text>
               <Text style={st.outcomeText}>{campfire.outcomeText}</Text>
+              {forgedUpgrade && (() => {
+                const forgedWeapon =
+                  armoryBaseWeapon(forgedUpgrade.weaponId) ??
+                  getArmoryWeapon(forgedUpgrade.weaponId);
+                if (!forgedWeapon) return null;
+                return (
+                  <WeaponUpgradeCelebration
+                    weapon={forgedWeapon}
+                    fromLevel={forgedUpgrade.fromLevel}
+                    toLevel={forgedUpgrade.toLevel}
+                    sourceLabel={forgedUpgrade.isDuo ? 'DUO FORGE!' : 'CAMPFIRE FORGE!'}
+                    testID="spire-campfire-upgrade-celebration"
+                  />
+                );
+              })()}
               {coopCampfire && (coopCampfire.localReady || coopCampfire.allyReady) && (
                 <Text style={st.coopWaitNote} testID="spire-campfire-coop-status">
                   {coopCampfire.localReady && !coopCampfire.allyReady
@@ -337,34 +363,51 @@ const SpireCampfire: React.FC<Props> = ({
               <View style={{ gap: 8 }}>
                 {forgeable.map((w, i) => {
                   const lv = builds[w.id]?.level ?? 1;
+                  const nextLv = Math.min(MAX_WEAPON_LEVEL, lv + 1);
                   const isDuo = subMode === 'duo_forge';
+                  const baseW = armoryBaseWeapon(w.id) ?? w;
                   return (
                     <SpireStaggerItem key={w.id} index={i} count={forgeable.length} gapMs={STAGGER.card} distance={8}>
-                      <WeaponOfferRow
-                        weapon={w}
-                        level={lv}
-                        subtitle={`Level ${lv} → Level ${lv + 1}`}
-                        focused={focusedWeapon?.id === w.id}
-                        onPress={() => setFocusedForgeId(w.id)}
-                        right={
-                          <Btn
-                            testID={isDuo ? `spire-campfire-duo-forge-${w.id}` : `spire-campfire-forge-${w.id}`}
-                            small
-                            label={isDuo ? 'Duo Forge' : 'Forge'}
-                            onPress={() => {
-                              band.cue('levelUp');
-                              setActedMood('victory');
-                              setReaction({ type: 'powerup', id: ++reactionSeqRef.current });
-                              pulseFire();
-                              if (isDuo && coopCampfire) {
-                                coopCampfire.onDuoForge(w.id);
-                              } else {
-                                onForge(w.id);
-                              }
-                            }}
-                          />
-                        }
-                      />
+                      <View style={{ gap: 5 }}>
+                        <WeaponOfferRow
+                          weapon={w}
+                          level={lv}
+                          subtitle={`Level ${lv} → Level ${nextLv}`}
+                          focused={focusedWeapon?.id === w.id}
+                          onPress={() => setFocusedForgeId(w.id)}
+                          right={
+                            <Btn
+                              testID={isDuo ? `spire-campfire-duo-forge-${w.id}` : `spire-campfire-forge-${w.id}`}
+                              small
+                              label={isDuo ? 'Duo Forge' : 'Forge'}
+                              onPress={() => {
+                                band.cue('levelUp');
+                                setActedMood('victory');
+                                setReaction({ type: 'powerup', id: ++reactionSeqRef.current });
+                                pulseFire();
+                                setForgedUpgrade({
+                                  weaponId: w.id,
+                                  fromLevel: lv,
+                                  toLevel: nextLv,
+                                  isDuo,
+                                });
+                                if (isDuo && coopCampfire) {
+                                  coopCampfire.onDuoForge(w.id);
+                                } else {
+                                  onForge(w.id);
+                                }
+                              }}
+                            />
+                          }
+                        />
+                        <WeaponUpgradePreviewStrip
+                          weapon={baseW}
+                          fromLevel={lv}
+                          toLevel={nextLv}
+                          compact
+                          testID={`spire-campfire-forge-preview-${w.id}`}
+                        />
+                      </View>
                     </SpireStaggerItem>
                   );
                 })}
@@ -373,6 +416,10 @@ const SpireCampfire: React.FC<Props> = ({
                 <WeaponExplainer
                   weapon={focusedWeapon}
                   build={builds[focusedWeapon.id]}
+                  upgradeToLevel={Math.min(
+                    MAX_WEAPON_LEVEL,
+                    (builds[focusedWeapon.id]?.level ?? 1) + 1
+                  )}
                   evolutionMode="preview"
                   allEvolutionsUnlocked
                   equippedEvolutionId={equippedEvos[focusedWeapon.id]}

@@ -38,7 +38,16 @@ import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
 import { WEAPON_KINDS, weaponGuide } from '../data/weaponGuide';
 import { WEAPON_GROWTH, growthKey, growthText, type GrowthState } from '../data/weaponGrowth';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
-import { BASE_BUILD, formatStat, weaponStatLines, type WeaponBuild } from '../data/weaponStats';
+import {
+  BASE_BUILD,
+  formatStat,
+  weaponStatLines,
+  type WeaponBuild,
+} from '../data/weaponStats';
+import {
+  weaponLevelDiff,
+  type WeaponStatDelta,
+} from '../ui/weaponUpgradeDiff';
 import { bracketParam } from '../data/weapons/schema';
 import type { ActiveWeaponCounter } from '../engine/fight';
 import {
@@ -52,6 +61,7 @@ import { SpotlightTarget } from '@/spotlight';
 import LockedEvolutionCard from './LockedEvolutionCard';
 import { INK } from './ui';
 import WeaponDemoClip from './WeaponDemoClip';
+import { WeaponUpgradePreviewStrip } from './WeaponUpgradeDelta';
 
 export type WeaponExplainerEvoMode = 'select' | 'live' | 'preview' | 'none';
 
@@ -117,6 +127,8 @@ export interface WeaponExplainerProps {
   evolutionSpotlightId?: string;
   /** ScrollView ref paired with `evolutionSpotlightId` for auto-scrolling into view */
   evolutionScrollRef?: React.RefObject<ScrollView | null>;
+  /** When previewing an upgradeable weapon, highlights the exact stat deltas gained at `upgradeToLevel`. */
+  upgradeToLevel?: number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -149,6 +161,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   saveContext,
   evolutionSpotlightId,
   evolutionScrollRef,
+  upgradeToLevel,
   style,
   testID,
 }) => {
@@ -162,6 +175,15 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const kind = WEAPON_KINDS[guide.kind];
   const base = armoryBaseWeapon(weapon.id);
   const stats = base ? weaponStatLines(base, build) : [];
+  const upgradeChangeByKey = useMemo(() => {
+    if (!base || upgradeToLevel === undefined || upgradeToLevel <= build.level) {
+      return null;
+    }
+    const diff = weaponLevelDiff(base, build.level, upgradeToLevel, build.tuning);
+    const map = new Map<string, WeaponStatDelta>();
+    for (const c of diff.changes) map.set(c.key, c);
+    return map;
+  }, [base, upgradeToLevel, build.level, build.tuning]);
   const voice = weaponVoice(weapon.id);
   const grows = WEAPON_GROWTH[weapon.id] ?? [];
 
@@ -347,6 +369,17 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           </View>
         )}
       </TouchableOpacity>
+
+      {base && upgradeToLevel !== undefined && upgradeToLevel > build.level && (
+        <WeaponUpgradePreviewStrip
+          weapon={base}
+          fromLevel={build.level}
+          toLevel={upgradeToLevel}
+          tuning={build.tuning}
+          compact
+          testID={`weapon-explainer-upgrade-${weapon.id}`}
+        />
+      )}
 
       {/* Color-Coded 30-Node Synergy Tag Chips (tappable to filter Armory when `onPressSynergyTag` is wired) */}
       {(synergyTags.length > 0 || mirrorTarget || isUnlinkedUnderstudy) && (
@@ -676,21 +709,29 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 
           {stats.length > 0 && (
             <View style={st.numbers}>
-              {stats.map(line => (
-                <View
-                  key={line.key}
-                  style={st.number}
-                  accessibilityLabel={`${bracketParam(line.label)} ${formatStat(line.unit, line.value)}`}
-                >
-                  <View style={st.numberHead}>
-                    <Text style={[st.numberValue, { fontSize: scaleText(16, textScale) }]}>
-                      {formatStat(line.unit, line.value)}
-                    </Text>
-                    {line.tier > 0 && <Text style={st.tierTag}>{`T${line.tier}`}</Text>}
+              {stats.map(line => {
+                const upChange = upgradeChangeByKey?.get(line.key);
+                return (
+                  <View
+                    key={line.key}
+                    style={st.number}
+                    accessibilityLabel={`${bracketParam(line.label)} ${formatStat(line.unit, line.value)}`}
+                  >
+                    <View style={st.numberHead}>
+                      <Text style={[st.numberValue, { fontSize: scaleText(16, textScale) }]}>
+                        {formatStat(line.unit, line.value)}
+                      </Text>
+                      {upChange && (
+                        <Text style={st.upgradeNextTag}>
+                          {`→ ${upChange.toText}`}
+                        </Text>
+                      )}
+                      {line.tier > 0 && <Text style={st.tierTag}>{`T${line.tier}`}</Text>}
+                    </View>
+                    <Text style={[st.numberLabel, { fontSize: scaleText(11, textScale) }]}>{line.label}</Text>
                   </View>
-                  <Text style={[st.numberLabel, { fontSize: scaleText(11, textScale) }]}>{line.label}</Text>
-                </View>
-              ))}
+                );
+              })}
             </View>
           )}
 
@@ -1422,6 +1463,16 @@ const st = StyleSheet.create({
   number: { backgroundColor: COLORS.paperBeige, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, minWidth: 92 },
   numberHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   numberValue: { fontSize: 16, fontWeight: '900', color: INK },
+  upgradeNextTag: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#0F766E',
+    backgroundColor: '#CCFBF1',
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    overflow: 'hidden',
+  },
   tierTag: {
     fontSize: 11,
     fontWeight: '900',

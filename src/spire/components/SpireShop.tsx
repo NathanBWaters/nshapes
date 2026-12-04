@@ -17,18 +17,22 @@ import Animated, {
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
+import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
-import { getArmoryWeapon } from '@/adventure/data/armory';
+import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
+  WeaponUpgradeCelebration,
+  WeaponUpgradePreviewStrip,
+} from '@/adventure/components/WeaponUpgradeDelta';
+import {
   UpgradeOfferRow,
-  WeaponChip,
   WeaponOfferRow,
   type OfferBadge,
 } from '@/adventure/components/SharedCards';
@@ -97,6 +101,14 @@ const SpireShop: React.FC<Props> = ({
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [giftMode, setGiftMode] = useState(false);
   const [flourishMap, setFlourishMap] = useState<Record<string, number>>({});
+  const [lastUpgraded, setLastUpgraded] = useState<{
+    weaponId: string;
+    fromLevel: number;
+    toLevel: number;
+    source: 'wares' | 'forge';
+    seq: number;
+  } | null>(null);
+  const upgradeSeqRef = useRef(0);
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const giftingWeapons = Boolean(coopShop && giftMode);
 
@@ -104,8 +116,27 @@ const SpireShop: React.FC<Props> = ({
     setFlourishMap(prev => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
 
   const inspectedOffer = shop.weapons.find(o => o.weaponId === inspectWeaponId);
+  const inspectedHeldLv =
+    inspectedOffer && run.weapons.includes(inspectedOffer.weaponId)
+      ? (run.weaponLevels[inspectedOffer.weaponId] ?? 1)
+      : undefined;
+  const inspectedIsUpgrade = Boolean(
+    !giftingWeapons &&
+      inspectedOffer &&
+      !inspectedOffer.sold &&
+      inspectedHeldLv !== undefined &&
+      inspectedHeldLv < MAX_WEAPON_LEVEL
+  );
+  const inspectedBuild = {
+    level: inspectedIsUpgrade && inspectedHeldLv !== undefined ? inspectedHeldLv : (inspectedOffer?.level ?? 1),
+    tuning: {},
+  };
+  const inspectedUpgradeToLevel =
+    inspectedIsUpgrade && inspectedOffer && inspectedHeldLv !== undefined
+      ? Math.min(MAX_WEAPON_LEVEL, Math.max(inspectedOffer.level, inspectedHeldLv + 1))
+      : undefined;
   const inspectedWeapon = inspectedOffer
-    ? getArmoryWeapon(inspectedOffer.weaponId, { [inspectedOffer.weaponId]: { level: inspectedOffer.level, tuning: {} } })
+    ? getArmoryWeapon(inspectedOffer.weaponId, { [inspectedOffer.weaponId]: inspectedBuild })
     : undefined;
 
   const held = spireHeldWeapons(run);
@@ -254,7 +285,12 @@ const SpireShop: React.FC<Props> = ({
                 testID="spire-shop-reroll"
                 small
                 disabled={run.coins < shop.rerollCost}
-                onPress={() => { band.cue('reelSpin'); setSwapIdx(null); onReroll(); }}
+                onPress={() => {
+                  band.cue('reelSpin');
+                  setSwapIdx(null);
+                  if (lastUpgraded?.source === 'wares') setLastUpgraded(null);
+                  onReroll();
+                }}
                 style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.4 }]}
               >
                 <Icon name="lorc/cycle" size={13} color={INK} />
@@ -267,6 +303,22 @@ const SpireShop: React.FC<Props> = ({
                 : 'Buy new weapons or upgrade held belt gear (max Level 5).'}
             </Text>
 
+            {lastUpgraded?.source === 'wares' && (() => {
+              const upgradedBase = armoryBaseWeapon(lastUpgraded.weaponId);
+              if (!upgradedBase) return null;
+              return (
+                <WeaponUpgradeCelebration
+                  key={lastUpgraded.seq}
+                  weapon={upgradedBase}
+                  fromLevel={lastUpgraded.fromLevel}
+                  toLevel={lastUpgraded.toLevel}
+                  sourceLabel="ARMORY UPGRADE!"
+                  onDismiss={() => setLastUpgraded(null)}
+                  testID="spire-shop-upgrade-celebration"
+                />
+              );
+            })()}
+
             <SpireCrossfadeSwap swapKey={`wares-${shop.rerolls}`}>
               <View style={{ gap: 8 }}>
                 {shop.weapons.map((offer, i) => {
@@ -274,6 +326,11 @@ const SpireShop: React.FC<Props> = ({
                   const heldLv = isHeld ? (run.weaponLevels[offer.weaponId] ?? 1) : undefined;
                   const isMaxed = !offer.sold && !giftingWeapons && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL;
                   const isUpgrade = !offer.sold && !giftingWeapons && heldLv !== undefined && !isMaxed;
+                  const targetLv =
+                    heldLv !== undefined
+                      ? Math.min(MAX_WEAPON_LEVEL, Math.max(offer.level, heldLv + 1))
+                      : offer.level;
+                  const baseWeapon = armoryBaseWeapon(offer.weaponId);
                   const needsSwap = !offer.sold && !giftingWeapons && beltFull && !isUpgrade && !isMaxed;
                   const w = getArmoryWeapon(offer.weaponId, { [offer.weaponId]: { level: offer.level, tuning: {} } });
                   if (!w) return null;
@@ -286,7 +343,6 @@ const SpireShop: React.FC<Props> = ({
                   if (isMaxed) {
                     badges.push({ text: 'MAXED (Lv 5)', bg: '#6B7280' });
                   } else if (isUpgrade && heldLv !== undefined) {
-                    const targetLv = Math.min(MAX_WEAPON_LEVEL, Math.max(offer.level, heldLv + 1));
                     badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${targetLv}`, bg: '#D97706' });
                   }
                   if (synergyAttrs.length > 0) {
@@ -374,12 +430,30 @@ const SpireShop: React.FC<Props> = ({
                                     band.fire(w.id, 4);
                                     bumpFlourish(fKey);
                                     setSwapIdx(null);
+                                    if (isUpgrade && heldLv !== undefined) {
+                                      setLastUpgraded({
+                                        weaponId: offer.weaponId,
+                                        fromLevel: heldLv,
+                                        toLevel: targetLv,
+                                        source: 'wares',
+                                        seq: ++upgradeSeqRef.current,
+                                      });
+                                    }
                                     onBuyWeapon(i);
                                   },
                                 })}
                               </View>
                             }
                           />
+                          {isUpgrade && heldLv !== undefined && baseWeapon && (
+                            <WeaponUpgradePreviewStrip
+                              weapon={baseWeapon}
+                              fromLevel={heldLv}
+                              toLevel={targetLv}
+                              compact
+                              testID={`spire-shop-upgrade-preview-${i}`}
+                            />
+                          )}
                           {!giftingWeapons && needsSwap && afford && (
                             <SpireSwapPicker
                               visible={swapIdx === i}
@@ -442,10 +516,11 @@ const SpireShop: React.FC<Props> = ({
             </SpireCrossfadeSwap>
 
             {inspectedWeapon && inspectedOffer && !inspectedOffer.sold && (
-              <SpireCrossfadeSwap swapKey={inspectedOffer.weaponId}>
+              <SpireCrossfadeSwap swapKey={`${inspectedOffer.weaponId}-${inspectedBuild.level}-${inspectedUpgradeToLevel ?? 'none'}`}>
                 <WeaponExplainer
                   weapon={inspectedWeapon}
-                  build={{ level: inspectedOffer.level, tuning: {} }}
+                  build={inspectedBuild}
+                  upgradeToLevel={inspectedUpgradeToLevel}
                   evolutionMode="preview"
                   unlockedEvolutionIds={run.unlockedEvolutions}
                   allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
@@ -596,27 +671,69 @@ const SpireShop: React.FC<Props> = ({
               <SpireInlineDrawer visible={pickingForge && !shop.forged} style={st.forgePicker}>
                 <View style={{ gap: 8 }}>
                   <Text style={st.secTitle}>PICK WEAPON TO UPGRADE (+1 LEVEL)</Text>
-                  <View style={st.forgeGrid}>
+                  <View style={{ gap: 8 }}>
                     {forgeable.map(w => {
                       const lv = builds[w.id]?.level ?? 1;
+                      const nextLv = Math.min(MAX_WEAPON_LEVEL, lv + 1);
+                      const baseW = armoryBaseWeapon(w.id) ?? w;
                       return (
-                        <WeaponChip
+                        <SpireTactilePressable
                           key={`${w.id}-${lv}`}
                           testID={`spire-shop-forge-${w.id}`}
-                          weapon={w}
-                          label={`${w.name} Level ${lv} → ${lv + 1}`}
-                          active
                           onPress={() => {
                             band.cue('levelUp');
+                            band.fire(w.id, 4);
+                            setLastUpgraded({
+                              weaponId: w.id,
+                              fromLevel: lv,
+                              toLevel: nextLv,
+                              source: 'forge',
+                              seq: ++upgradeSeqRef.current,
+                            });
                             onForgeWeapon(w.id);
                             setPickingForge(false);
                           }}
-                        />
+                          style={st.forgeOptionCard}
+                        >
+                          <View style={st.forgeOptionHead}>
+                            <WeaponAvatar weapon={w} size={32} />
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={st.itemName} numberOfLines={1}>{w.name}</Text>
+                              <Text style={st.forgeLevelLabel}>{`Level ${lv} → Level ${nextLv}`}</Text>
+                            </View>
+                            <View style={st.forgeCostPill}>
+                              <Text style={st.forgeCostPillText}>{`Forge ${shop.forgeCost}¢`}</Text>
+                            </View>
+                          </View>
+                          <WeaponUpgradePreviewStrip
+                            weapon={baseW}
+                            fromLevel={lv}
+                            toLevel={nextLv}
+                            compact
+                            testID={`spire-shop-forge-preview-${w.id}`}
+                          />
+                        </SpireTactilePressable>
                       );
                     })}
                   </View>
                 </View>
               </SpireInlineDrawer>
+
+              {lastUpgraded?.source === 'forge' && (() => {
+                const forgedBase = armoryBaseWeapon(lastUpgraded.weaponId);
+                if (!forgedBase) return null;
+                return (
+                  <WeaponUpgradeCelebration
+                    key={lastUpgraded.seq}
+                    weapon={forgedBase}
+                    fromLevel={lastUpgraded.fromLevel}
+                    toLevel={lastUpgraded.toLevel}
+                    sourceLabel="FORGE COMPLETE!"
+                    onDismiss={() => setLastUpgraded(null)}
+                    testID="spire-shop-upgrade-celebration"
+                  />
+                );
+              })()}
             </View>
           </View>
         </SpireStaggerItem>
@@ -789,7 +906,40 @@ const st = StyleSheet.create({
   clashBox: { backgroundColor: '#FFFBEB', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
   clashText: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
   forgePicker: { backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', padding: 10, gap: 8 },
-  forgeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  forgeOptionCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    padding: 9,
+    gap: 7,
+  },
+  forgeOptionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  forgeLevelLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#B45309',
+    fontVariant: ['tabular-nums'],
+  },
+  forgeCostPill: {
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  forgeCostPillText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
   giftToggleBar: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8, backgroundColor: '#F0FDFA', borderRadius: 9, borderWidth: 2, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 7 },
   giftToggleBarActive: { backgroundColor: '#0F766E', borderColor: INK },
   giftToggleText: { flex: 1, fontSize: 11.5, fontWeight: '900', color: '#0F766E' },
