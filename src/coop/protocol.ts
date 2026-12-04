@@ -38,8 +38,11 @@ export const COOP_CAGE_RESCUE_SETS = 3;
 /** Hearts restored when a caged player is revived by ally Sets or ally Parry. */
 export const COOP_REVIVE_HEARTS = 2;
 
-/** Sanity clamp for any single reported Set damage hit. */
-export const COOP_MAX_SINGLE_HIT_DAMAGE = 25_000;
+/** Sanity clamp for any single reported Set damage hit (supports exponential Act 3 & Endless scaling). */
+export const COOP_MAX_SINGLE_HIT_DAMAGE = 100_000_000;
+
+/** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–4P Act 3 & Endless scaling). */
+export const COOP_MAX_BOSS_HP = 10_000_000_000;
 
 /** Reconnect grace period (ms) before a disconnected slot can be reclaimed. */
 export const COOP_RECONNECT_GRACE_MS = 60_000;
@@ -767,7 +770,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         type: 'START_FIGHT',
         nodeId,
         foeName,
-        bossMaxHp: Math.max(1, Math.min(1_000_000, Math.round(obj.bossMaxHp))),
+        bossMaxHp: Math.max(1, Math.min(COOP_MAX_BOSS_HP, Math.round(obj.bossMaxHp))),
       };
       const fightId = sanitizeString(obj.fightId, 80);
       if (fightId) msg.fightId = fightId;
