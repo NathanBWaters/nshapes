@@ -44,7 +44,10 @@ const rallyHorn = (amount: number): Rule[] => [
   {
     trigger: { on: 'rally' },
     when: [{ kind: 'traitMatch', match: { shape: 'squiggle' } }],
-    effects: [{ do: 'addFightScaling', stat: 'rallyDamage', amount: 8 }],
+    effects: [
+      { do: 'addFightScaling', stat: 'rallyDamage', amount: 8 },
+      { do: 'addFightMult', mode: 'multiply', amount: 1.2, key: 'weapon:rally-horn', label: 'Bolt Rally' },
+    ],
     callout: 'Bolt Rally +8!',
   },
 ];
@@ -235,8 +238,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         },
       ],
       modifiers: { holoChance: d1(v.holo) },
-      description: `+${num(v.holo)}% Holo card odds. Rainbow Strikes hit for +${num(v.strike)} base damage, turn 1 card Holo, and extend active evolutions by +${num(v.extend)}s.`,
-      shortDescription: `Rainbows +${num(v.strike)}, Holo 1 & extend active evos +${num(v.extend)}s`,
+      description: `+${num(v.holo)}% Holo card odds. Rainbow Strikes hit for +${num(v.strike)} base damage, turn 1 card Holo, and advance active evolutions (+${num(v.extend)}s on timed evolutions).`,
+      shortDescription: `Rainbows +${num(v.strike)}, Holo 1 & advance active evos (+${num(v.extend)}s)`,
     }),
   },
 
@@ -257,8 +260,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Rally damage', unit: 'dmg', base: 12, perLevel: 4 } },
     build: v => ({
       rules: rallyHorn(d1(v.damage)),
-      description: `The first Set of each wave, and every ${RALLY_EVERY}th Set of the fight, hits for +${num(v.damage)} base damage (multiplied by that Set). Triggering Rally with an all-Bolt Set permanently adds +8 Rally damage for the rest of the fight.`,
-      shortDescription: `Wave openers & every ${RALLY_EVERY}th Set: +${num(v.damage)} base (all-Bolt: +8 perm)`,
+      description: `The first Set of each wave, and every ${RALLY_EVERY}th Set of the fight, hits for +${num(v.damage)} base damage (multiplied by that Set). Triggering Rally with an all-Bolt Set permanently adds +8 Rally damage and ×1.20 compounding damage for the rest of the fight.`,
+      shortDescription: `Wave openers & every ${RALLY_EVERY}th Set: +${num(v.damage)} base (all-Bolt: +8 & ×1.20 perm)`,
     }),
   },
 
@@ -408,8 +411,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      step: { label: 'Damage per stack', unit: 'dmg', base: 2, perLevel: 0.5 },
-      max: { label: 'Most stacks', unit: 'count', base: 8, perLevel: 1, tunable: false },
+      step: { label: 'Damage per stack', unit: 'dmg', base: 2, perLevel: 0.75 },
+      max: { label: 'Most stacks', unit: 'count', base: 6, perLevel: 0.25, byLevel: [6, 6, 6, 7, 7], tunable: false },
     },
     build: v => {
       const step = d2(v.step);
@@ -587,8 +590,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         evolutionDurationMs: r(v.duration * 1000),
         conditionalDamage: [{ when: [{ kind: 'evolutionActive' }], amount: d1(v.bonus) }],
       },
-      description: `Evolutions last +${num(v.duration)}s and add +${num(v.bonus)} base damage to every Set while active. When an evolution ends, it blasts for +${r(v.damage)}, replays its opening effect, and primes your next manual Set for ×1.3.`,
-      shortDescription: `Evos +${num(v.duration)}s & +${num(v.bonus)}/Set; end: +${r(v.damage)} & next Set ×1.3`,
+      description: `Evolutions last +${num(v.duration)}s and add +${num(v.bonus)} base damage to every Set while active. Whenever an evolution Ascends or ends, it blasts for +${r(v.damage)}, replays its opening effect, and primes your next manual Set for ×1.3.`,
+      shortDescription: `Evos +${num(v.duration)}s & +${num(v.bonus)}/Set; Ascend/end: +${r(v.damage)} & next Set ×1.3`,
     }),
   },
 

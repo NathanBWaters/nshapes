@@ -92,14 +92,21 @@ describe('the growth table', () => {
     }
   });
 
-  it('prunes noisy +1%/+2% filler growth while keeping iconic tempo and trick growth tracks', () => {
+  it('keeps Tier 1 easy weapons clean in NO_GROWTH while giving Tier 2/3 skill weapons uncapped compounding tracks', () => {
     for (const id of ['field-stone', 'growth-seed', 'blast-powder', 'mending-charm', 'echo-stone', 'chaos-shard', 'rally-horn']) {
       expect(WEAPON_GROWTH[id]).toBeUndefined();
       expect(NO_GROWTH[id]).toBeTruthy();
     }
-    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(19);
+    // 4 Tier 1 pure-utility + 14 Tier 2 tactical + 14 Tier 3 hard/high-risk = 32 growth weapons (28 in NO_GROWTH)
+    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(32);
+    expect(Object.keys(NO_GROWTH)).toHaveLength(28);
+    for (const id of Object.keys(WEAPON_GROWTH)) {
+      expect(NO_GROWTH[id]).toBeUndefined();
+    }
     expect(WEAPON_GROWTH['chrono-shard']).toHaveLength(1);
     expect(WEAPON_GROWTH['pinata']).toHaveLength(1);
+    expect(WEAPON_GROWTH['pinata'][0].max).toBeUndefined();
+    expect(WEAPON_GROWTH['pinata'][0].compoundingMult).toBe(1.1);
   });
 });
 
@@ -157,9 +164,8 @@ describe('weapons grow during a fight', () => {
     expect(drain(s)).toBeLessThanOrEqual(7.5);
   });
 
-  it('Seeker Lens: every unspent hint held adds +3 dmg (passive +1% growth and Synergy hooks pruned)', () => {
-    expect(WEAPON_GROWTH['seeker-lens']).toBeUndefined();
-    expect(NO_GROWTH['seeker-lens']).toBeTruthy();
+  it('Seeker Lens: every unspent hint held adds +3 dmg and every 3 unhinted Sets holding 3+ hints grows perHint & ×1.10 compounding', () => {
+    expect(WEAPON_GROWTH['seeker-lens']).toHaveLength(1);
     const level = testLevel({ rules: { startingHints: 3 }, foes: [{ name: 'Dummy', hp: 9999 }] });
     const plain = matchAt(startFight({ level }), [0, 1, 2], SAME_NUMBER);
     let s = held(['seeker-lens'], { level });
@@ -168,8 +174,14 @@ describe('weapons grow during a fight', () => {
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT));
     expect(s.stats.hintGainChance).toBe(chance);
+    // Hinted Sets do not advance unhintedHoard progress
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
-    expect(s.stats.hintGainChance).toBe(chance);
+    expect(stacksOf(s, 'seeker-lens')).toBe(0);
+    // 2 more unhinted Sets while holding 3+ hints complete 1 growth stack
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'seeker-lens')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:seeker-lens:0']?.value).toBeCloseTo(1.1, 4);
   });
 
   it('Second Chance: passive luck growth pruned (in NO_GROWTH); starting Graces still grant cushion', () => {
@@ -188,11 +200,11 @@ describe('weapons grow during a fight', () => {
     expect(s.board.filter(c => c.magnet)).toHaveLength(3);
   });
 
-  it('Rally Horn: passive +2 growth pruned in favor of permanent +8 all-Bolt Rally scaling', () => {
+  it('Rally Horn: all-Bolt Rally permanently adds +8 Rally damage and ×1.20 compounding fight mult', () => {
     expect(WEAPON_GROWTH['rally-horn']).toBeUndefined();
     expect(NO_GROWTH['rally-horn']).toBeTruthy();
     let s = held(['rally-horn']);
-    // All-Bolt Set on wave-opener Rally permanently adds +8 Rally damage via fightScaling
+    // All-Bolt Set on wave-opener Rally permanently adds +8 Rally damage & ×1.20 compounding mult
     const ALL_BOLTS: Traits[] = [
       { shape: 'squiggle', color: 'red', number: 1 },
       { shape: 'squiggle', color: 'green', number: 2 },
@@ -201,6 +213,7 @@ describe('weapons grow during a fight', () => {
     s = matchAt(s, [0, 1, 2], ALL_BOLTS);
     expect(stacksOf(s, 'rally-horn')).toBe(0);
     expect(s.fightScaling?.rallyDamageBonus).toBe(8);
+    expect(s.fightScaling?.fightMults?.['weapon:rally-horn']?.value).toBeCloseTo(1.2, 4);
   });
 
   it('a stack is announced once, on the weapon that grew, and shows on its belt count', () => {
@@ -236,24 +249,40 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(plain.board.filter(c => c.isWild)).toHaveLength(1);
   });
 
-  it('Greedy Chest: every chest you open raises its floor by +2 (max 3 stacks), and a mistake never drops it lower', () => {
-    let s = tick(held(['greedy-chest']), 1000);
+  it('Greedy Chest: opening a Fat Chest (3+ Sets grown) raises floor +4, growth +2/Set, and compounds ×1.25 (uncapped); 0-risk opens do not scale', () => {
+    let s = tick(held(['greedy-chest'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) }), 1000);
     const floor = weapon(s, 'greedy-chest').modifiers!.chestStart!;
+    const baseGrowth = weapon(s, 'greedy-chest').modifiers!.chestGrowth!;
     const chestSlot = () => s.board.findIndex(c => c.chest !== undefined);
     expect(s.board[chestSlot()].chest).toBe(floor);
-    for (let opened = 1; opened <= 4; opened++) {
-      const at = chestSlot();
-      const others = [0, 1, 2, 3].filter(i => i !== at).slice(0, 2);
-      s = tick(matchAt(s, [at, ...others], SAME_NUMBER), 1000);
-      expect(stacksOf(s, 'greedy-chest')).toBe(Math.min(3, opened));
-      expect(s.board[chestSlot()].chest).toBe(floor + 2 * Math.min(3, opened));
+
+    // Opening immediately with 0 growth gives 0 stacks (Sakurai risk/reward: must actually push your luck!)
+    const immediateAt = chestSlot();
+    const immediateOthers = [0, 1, 2, 3].filter(i => i !== immediateAt).slice(0, 2);
+    s = tick(matchAt(s, [immediateAt, ...immediateOthers], SAME_NUMBER), 1000);
+    expect(stacksOf(s, 'greedy-chest')).toBe(0);
+
+    // Let the chest fatten for 3 skipped Sets, then crack it -> Fat Chest stack gained!
+    for (let skipped = 0; skipped < 3; skipped++) {
+      const away = [0, 1, 2, 3, 4].filter(i => i !== chestSlot()).slice(0, 3);
+      s = tick(matchAt(s, away, SAME_NUMBER), 1000);
     }
+    const fatAt = chestSlot();
+    expect(s.board[fatAt].chest).toBe(floor + baseGrowth * 3);
+    const fatOthers = [0, 1, 2, 3].filter(i => i !== fatAt).slice(0, 2);
+    s = tick(matchAt(s, [fatAt, ...fatOthers], SAME_NUMBER), 1000);
+    expect(stacksOf(s, 'greedy-chest')).toBe(1);
+    expect(s.board[chestSlot()].chest).toBe(floor + 4);
+    expect(weapon(s, 'greedy-chest').modifiers!.chestGrowth).toBe(baseGrowth + 2);
+    expect(s.fightScaling?.fightMults?.['growth:greedy-chest:0']?.value).toBeCloseTo(1.25, 4);
+
+    // Mistakes never drop the chest below its raised floor
     const away = [0, 1, 2, 3, 4].filter(i => i !== chestSlot()).slice(0, 3);
     s = matchAt(s, away, SAME_NUMBER);
-    expect(s.board[chestSlot()].chest).toBeGreaterThan(floor + 6);
+    expect(s.board[chestSlot()].chest).toBe(floor + 4 + baseGrowth + 2);
     const cards = away.map(i => s.board[i]);
     s = runReducer({ ...s, waveShields: 0, shields: 0 }, { type: 'INVALID', cards });
-    expect(s.board[chestSlot()].chest).toBe(floor + 6);
+    expect(s.board[chestSlot()].chest).toBe(floor + 4);
   });
 
   it('Tar Pit: the pit spreads to more rows', () => {
@@ -334,14 +363,13 @@ describe('growth and per-weapon evolutions', () => {
     expect(stacksOf(s, 'chrono-shard')).toBe(5);
   });
 
-  it('Catalyst Prism & Encore Mask passive growth tracks are pruned; base Rainbow extension & Encore duration remain active', () => {
-    expect(WEAPON_GROWTH['catalyst-prism']).toBeUndefined();
-    expect(NO_GROWTH['catalyst-prism']).toBeTruthy();
-    expect(WEAPON_GROWTH['encore-mask']).toBeUndefined();
-    expect(NO_GROWTH['encore-mask']).toBeTruthy();
+  it('Catalyst Prism & Encore Mask scale uncapped on Rainbows and Evolution Ignitions/Ascensions', () => {
+    expect(WEAPON_GROWTH['catalyst-prism']).toHaveLength(1);
+    expect(WEAPON_GROWTH['encore-mask']).toHaveLength(1);
 
     const bpEvo = getWeaponEvolution('blast-powder:cluster-charge')!;
     let s = held(['catalyst-prism', 'encore-mask', 'blast-powder'], {
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }),
       save: {
         unlockedWeaponEvolutions: [bpEvo.id],
         equippedEvolutions: { 'blast-powder': bpEvo.id },
@@ -349,12 +377,17 @@ describe('growth and per-weapon evolutions', () => {
     });
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     const bpActive = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
-    // Encore Mask base +4000ms extends Blast Powder evolution cleanly
+    // Encore Mask base +4000ms extends duration and grows on evolutionStart
     expect(bpActive.durationMs).toBeGreaterThan(bpEvo.durationMs);
-    const remBefore = bpActive.activeRemainingMs;
+    expect(stacksOf(s, 'encore-mask')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:encore-mask:0']?.value).toBeCloseTo(1.15, 4);
+
+    // Rainbow Set grows Catalyst Prism (+5 strike, +0.05× Holo shine, ×1.15 compounding) and advances permanent evo Overcharge
+    const overchargeBefore = bpActive.overchargeProgress ?? 0;
     s = matchAt(s, [0, 1, 2], RAINBOW);
-    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBeGreaterThan(remBefore);
-    expect(stacksOf(s, 'catalyst-prism')).toBe(0);
+    expect(stacksOf(s, 'catalyst-prism')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:catalyst-prism:0']?.value).toBeCloseTo(1.15, 4);
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.overchargeProgress ?? 0).toBeGreaterThan(overchargeBefore);
   });
 });
 
@@ -428,13 +461,17 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     expect(eventsOf(s, 'rule').some(e => e.text === 'Life Pulse!')).toBe(true);
   });
 
-  it('Revenge Linker fires active Tripwire on every 4th Set even on clean play (hurt growth pruned)', () => {
-    let s = held(['revenge-linker'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+  it('Revenge Linker fires active Tripwire on every 4th Set and scales uncapped on trap defusals or hearts lost', () => {
+    let s = held(['revenge-linker'], { level: testLevel({ rules: { hearts: 5 }, foes: [{ name: 'Dummy', hp: 9999 }] }) });
     for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(eventsOf(s, 'rule').some(e => e.text === 'Tripwire!')).toBe(true);
     expect(s.connections.length).toBeGreaterThanOrEqual(1);
-    expect(WEAPON_GROWTH['revenge-linker']).toBeUndefined();
-    expect(NO_GROWTH['revenge-linker']).toBeTruthy();
+    expect(WEAPON_GROWTH['revenge-linker']).toHaveLength(1);
+    expect(stacksOf(s, 'revenge-linker')).toBe(0);
+    // Losing a heart triggers Revenge Linker's growth stack (+4 strike & ×1.15 compounding)
+    s = missWith({ ...s, waveShields: 0, shields: 0 }, [RED[0], RED[0], GREEN[1]]);
+    expect(stacksOf(s, 'revenge-linker')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:revenge-linker:0']?.value).toBeCloseTo(1.15, 4);
   });
 
   it("Fortune's Blessing gilds a wave card and boosts bonus-card coins", () => {
@@ -454,5 +491,155 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     expect(weaponGuide('seeker-lens').tip).toMatch(/hoard/i);
     expect(weaponGuide('rainbow-charm').tip).toMatch(/Clarity Lens/i);
     expect(weaponGuide('rally-horn').tip).toMatch(/multipl/i);
+  });
+});
+
+describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines', () => {
+  const TIER_1_UTILITY = ['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card'];
+  const TIER_2 = [
+    'war-drum', 'pinata', 'magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out',
+    'snowball', 'twin-seed', 'tar-pit', 'revenge-linker', 'seeker-lens', 'temporal-rift',
+    'catalyst-prism', 'encore-mask',
+  ];
+  const TIER_3 = [
+    'decoy', 'long-fuse', 'cursed-idol', 'thorn-bush', 'hot-potato', 'tightrope',
+    'glass-sword', 'devils-bargain', 'collectors-album', 'ice-block', 'rust',
+    'greedy-chest', 'chain-gang', 'fog-lantern',
+  ];
+
+  it('enforces Difficulty-vs-Scaling monotonicity across all 60 weapons with clean 0.05 compounding steps', () => {
+    for (const id of TIER_1_UTILITY) {
+      expect(WEAPON_GROWTH[id][0].compoundingMult).toBeUndefined();
+    }
+    const mean = (ids: string[]) => ids.reduce((s, id) => s + (WEAPON_GROWTH[id][0].compoundingMult ?? 1), 0) / ids.length;
+    for (const id of [...TIER_2, ...TIER_3]) {
+      const def = WEAPON_GROWTH[id][0];
+      expect(def.max).toBeUndefined();
+      expect(def.compoundingMult).toBeGreaterThanOrEqual(1.1);
+      // Clean 0.05 multiplier increments (×1.10, ×1.15, ×1.20, ×1.25, ×1.30)
+      expect(Math.round(def.compoundingMult! * 100) % 5).toBe(0);
+    }
+    for (const id of TIER_3) {
+      expect(WEAPON_GROWTH[id][0].compoundingMult).toBeGreaterThanOrEqual(1.15);
+    }
+    expect(mean(TIER_3)).toBeGreaterThan(mean(TIER_2));
+    expect(mean(TIER_2)).toBeGreaterThan(1.0);
+  });
+
+  it('Mirror Shard: reusing 2+ spots grants second-order Board-Slot Power scaling (+1 -> +2 per reuse) & ×1.15 compounding', () => {
+    let s = held(['mirror-shard'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    // Reuse 2 spots (0, 1): stamps +1 base slot power onto 0 & 1 AND earns 1 growth stack (mirrorSlotBonus = +1, ×1.15)
+    s = matchAt(s, [0, 1, 5], SAME_NUMBER);
+    expect(stacksOf(s, 'mirror-shard')).toBe(1);
+    expect(s.slotBonus?.[0]).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:mirror-shard:0']?.value).toBeCloseTo(1.15, 4);
+    // Next reuse of slot 0 stamps +2 permanent Board-Slot Power (1 base + 1 mirrorSlotBonus)!
+    s = matchAt(s, [0, 6, 7], SAME_NUMBER);
+    expect(s.slotBonus?.[0]).toBe(3);
+  });
+
+  it('Tightrope: 3 unbroken on-rope Sets grant +4 dmg & ×1.20 compounding; stepping off resets streak and keeps ×0.7', () => {
+    let s = held(['tightrope'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER); // streak 1
+    s = matchAt(s, [0, 3, 4], SAME_NUMBER); // streak 2 (adjacent)
+    expect(stacksOf(s, 'tightrope')).toBe(0);
+    s = matchAt(s, [3, 6, 7], SAME_NUMBER); // streak 3 -> growth stack!
+    expect(stacksOf(s, 'tightrope')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:tightrope:0']?.value).toBeCloseTo(1.2, 4);
+    // Stepping off the rope (slots 1, 2 do not touch 3, 6, 7? 1 touches 4/0, 2 touches 5/1 -> use 2, 5? Wait: 3 touches 0,4,6; 6 touches 3,7,9; 7 touches 4,6,8,10. Slots 2 & 11 don't touch!)
+    // Use slots [2, 11, 8]? 8 touches 7! Use [0,1,2] -> next [9,10,11] is guaranteed off-rope!
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER); // touches 3 via 0 -> streak 4
+    s = matchAt(s, [9, 10, 11], SAME_NUMBER); // guaranteed off-rope from [0,1,2]!
+    expect(s.tightropeStreak ?? 0).toBe(0);
+    expect(s.log[s.log.length - 1].set?.multItems).toContainEqual(
+      expect.objectContaining({ label: 'Off the rope', amount: 0.7 })
+    );
+  });
+
+  it('Glass Sword: 3 unbroken Sets grant +4 dmg & ×1.20 compounding, while shatter spares cap at 2 even at 5 stacks', () => {
+    let s = held(['glass-sword'], { level: testLevel({ rules: { hearts: 30 }, foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'glass-sword')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:glass-sword:0']?.value).toBeCloseTo(1.2, 4);
+    // Even with 5 growth stacks, shatter spares cap at 2 so the 3rd unshielded mistake shatters Glass Sword
+    s = { ...s, waveShields: 0, shields: 0, growth: { [growthKey('glass-sword', 0)]: { stacks: 5, progress: 0 } } };
+    s = missWith(s, [RED[0], RED[0], GREEN[1]]);
+    expect(s.gear.glassBroken).toBe(false);
+    s = missWith(s, [RED[0], RED[0], GREEN[1]]);
+    expect(s.gear.glassBroken).toBe(false);
+    s = missWith(s, [RED[0], RED[0], GREEN[1]]);
+    expect(s.gear.glassBroken).toBe(true);
+  });
+
+  it("Devil's Bargain: scales every 3 Sets at half Hearts or fewer (including high-HP fighters)", () => {
+    let s = held(['devils-bargain'], {
+      level: testLevel({ rules: { hearts: 7 }, foes: [{ name: 'Dummy', hp: 9999 }] }),
+      features: ['hearts', 'gear', 'rainbow'],
+    });
+    // Devil's Bargain cuts maxHearts 7 -> 6; at 6/6 hearts (> half=3), 3 Sets give 0 stacks
+    expect(s.maxHearts).toBe(6);
+    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'devils-bargain')).toBe(0);
+    // Drop to 3/6 hearts (exact half!) -> 3 Sets grant +2/missing heart & ×1.20 compounding
+    s = { ...s, hearts: 3 };
+    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'devils-bargain')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:devils-bargain:0']?.value).toBeCloseTo(1.2, 4);
+  });
+
+  it('Fog Lantern: matching a Fog-lifted card grows +4 Fog bonus & ×1.15 compounding without double-counting', () => {
+    let s = held(['fog-lantern'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    // Place a face-down fog card at slot 0 and tick past its lift time
+    const fogBoard = s.board.map((c, i) => (i === 0 ? { ...c, fogFlipAt: s.elapsedMs + 500, isFaceDown: true } : c));
+    s = tick({ ...s, board: fogBoard }, 1000, 500);
+    expect(s.board[0].isFaceDown).toBeFalsy();
+    // Matching slot 0 (which just lifted from fog) triggers 1 fogMatched stack
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'fog-lantern')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:fog-lantern:0']?.value).toBeCloseTo(1.15, 4);
+  });
+
+  it('Snowball: base max 6 triggers Avalanche (+1 max stack & fight-long ×1.15 compounding that survives waves)', () => {
+    let s = held(['snowball'], {
+      level: testLevel({ foes: [{ name: 'Wave1', hp: 9999 }, { name: 'Wave2', hp: 9999 }] }),
+    });
+    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(6);
+    for (let i = 0; i < 6; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'snowball')).toBe(1);
+    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(7);
+    expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.15, 4);
+    // 7th clean Set triggers a 2nd Avalanche (compounding 1.15^2 = 1.3225!)
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'snowball')).toBe(2);
+    expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.3225, 3);
+  });
+
+  it("Collector's Album: completing an Album stamps +2 permanent Board-Slot Power on matched slots & ×1.30 compounding", () => {
+    let s = held(['collectors-album'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    // Stamp number, shape, then color pages in 3 Sets
+    const DIFF_NUM: Traits[] = [
+      { shape: 'oval', color: 'red', number: 1 },
+      { shape: 'oval', color: 'red', number: 2 },
+      { shape: 'oval', color: 'red', number: 3 },
+    ];
+    const DIFF_SHAPE: Traits[] = [
+      { shape: 'oval', color: 'red', number: 1 },
+      { shape: 'diamond', color: 'red', number: 1 },
+      { shape: 'squiggle', color: 'red', number: 1 },
+    ];
+    const DIFF_COLOR: Traits[] = [
+      { shape: 'oval', color: 'red', number: 1 },
+      { shape: 'oval', color: 'green', number: 1 },
+      { shape: 'oval', color: 'purple', number: 1 },
+    ];
+    s = matchAt(s, [0, 1, 2], DIFF_NUM);
+    s = matchAt(s, [0, 1, 2], DIFF_SHAPE);
+    s = matchAt(s, [3, 4, 5], DIFF_COLOR);
+    expect(stacksOf(s, 'collectors-album')).toBe(1);
+    expect(s.slotBonus?.[3]).toBeGreaterThanOrEqual(2);
+    expect(s.slotBonus?.[4]).toBeGreaterThanOrEqual(2);
+    expect(s.slotBonus?.[5]).toBeGreaterThanOrEqual(2);
+    expect(s.fightScaling?.fightMults?.['growth:collectors-album:0']?.value).toBeCloseTo(1.3, 4);
   });
 });

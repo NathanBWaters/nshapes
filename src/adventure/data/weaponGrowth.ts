@@ -1,182 +1,359 @@
 /**
- * Weapon growth: concise, playstyle-defining in-fight progression tracks
+ * Weapon growth: playstyle-defining in-fight exponential progression tracks
  * (data/weaponGrowth.ts → engine/growth.ts, WeaponExplainer, HUD).
  *
- * Noisy passive "+1% / +2% / +3%" filler tracks are intentionally pruned so
- * weapon cards stay punchy and readable in 2 seconds; evolutions and base
- * scaling rules carry build identity, while only iconic trick/tempo weapons
- * that genuinely reshape their own board loop keep a crisp growth line.
+ * Execution-difficulty correlation (Sakurai Risk & Reward):
+ *  - Tier 1 Easy/Reliable floor & utility weapons stay clean & recognizable
+ *    (zero compounding base-weapon mults; 4 pure-utility tracks only).
+ *  - Tier 2 Tactical / Conditional / Engine-Builders gain uncapped steady
+ *    compounding (`×1.10`–`×1.15`, plus second-order board/Holo/slot scaling).
+ *  - Tier 3 Hard / High-Risk / Timing / Sacrifice weapons become flagship
+ *    exponential engines (`×1.15`–`×1.30` uncapped compounding + escalating
+ *    signature payoffs).
  */
-import type { Effect, Modifiers, TrickKind, WeaponTriggerKind } from '../rules/types';
+import type { Modifiers, TrickKind } from '../rules/types';
+import type { WeaponGrowthDef, WeaponGrowthSetTest, WeaponGrowthWatch } from '../types';
 
 /** A Set counts as made "on a hint" when a hint was shown this recently */
 export const HINTED_SET_MS = 12000;
 
 /** What a Set has to be, beyond being a Set */
-export type SetTest =
-  /** Made while at full hearts */
-  | 'fullHearts'
-  /** All one color, and so was the Set before it, in the same color */
-  | 'sameColorAgain'
-  /** Uses at least two of the board's four corner cards */
-  | 'corners'
-  /** Has a 1, a 2 and a 3 */
-  | 'oneTwoThree'
-  /** Made on a hint (a card of it was pointed out) */
-  | 'hinted'
-  | 'rainbow';
+export type SetTest = WeaponGrowthSetTest;
 
-export type GrowthWatch =
-  | { on: 'set'; test?: SetTest }
-  /** A wrong Set (with `allRed`: all three cards red) */
-  | { on: 'mistake'; allRed?: boolean }
-  | { on: 'weapon'; kind: WeaponTriggerKind }
-  | { on: 'trick'; kind: TrickKind }
-  /** One of this weapon's own rules fired (the Rally, the Clarity, the War Drum…) */
-  | { on: 'own' }
-  /** A doubled weapon trigger landed */
-  | { on: 'doubled' }
-  /** Something a trick weapon pulled off (engine/gear.ts): a finished poster, a full Snowball, a big chest… */
-  | { on: 'feat'; name: 'posterDone' | 'doubleMirror' | 'fullSnowball' | 'albumDone' | 'lastHeart' }
-  | { on: 'healed' | 'hurt' | 'hintUsed' | 'graceUsed' | 'cardBurned' | 'linkDestroyed' | 'cardBroken' | 'evolutionEnd' };
+export type GrowthWatch = WeaponGrowthWatch;
 
 /** Modifier numbers a stack can add to */
 export type GrowthMods = { [K in keyof Modifiers as Modifiers[K] extends number | undefined ? K : never]?: number };
 
-export interface GrowthDef {
-  watch: GrowthWatch;
-  /** This many of them make one stack (default 1) */
-  every?: number;
-  /** With `every`: the count starts over when a Set fails the test */
-  unbroken?: boolean;
-  /** % chance that one of them counts (default 100) */
-  chance?: number;
-  /** Most stacks (default: no limit) */
-  max?: number;
-  /** What ONE stack adds: to the weapon's own numbers (data/weaponStats.ts keys) and to standing modifiers */
-  stat?: Record<string, number>;
-  mods?: GrowthMods;
-  /** Done once each time a stack is gained */
-  now?: Effect;
-  /**
-   * A stack makes something MORE LIKELY: each stack adds `pct`% chance that,
-   * whenever `on` happens, `effect` happens too.
-   */
-  proc?: { on: GrowthWatch; pct: number; effect: Effect };
-  /** What to look for, as "Every …" (the count and chance are written in front of it) */
-  look: string;
-  /** What a stack gives, in a few words */
-  gives: string;
-}
+export type GrowthDef = WeaponGrowthDef;
 
 const trickOn = (kind: TrickKind): GrowthWatch => ({ on: 'trick', kind });
 
 export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
-  // ── Tempo & Utility Snowballers ───────────────────────────────────────────
+  // ── Tier 1 Pure-Utility Growth (4 weapons — ZERO damage compounding) ──────
   'chrono-shard': [
     { watch: { on: 'set' }, every: 3, max: 5, mods: { clockSlowPct: 5 }, look: 'Sets you make', gives: 'the clock runs 5% slower' },
   ],
   'crystal-orb': [
-    { watch: { on: 'hintUsed' }, every: 3, max: 3, stat: { maxHints: 1 }, now: { do: 'hint', amount: 1 }, look: 'hints you use', gives: '+1 hint slot and +1 hint' },
+    { watch: { on: 'hintUsed' }, every: 3, max: 6, stat: { maxHints: 1 }, now: { do: 'hint', amount: 1 }, look: 'hints you use', gives: '+1 hint slot and +1 hint' },
   ],
   'life-vessel': [
-    { watch: { on: 'set', test: 'fullHearts' }, every: 4, max: 3, now: { do: 'emptyHeart', amount: 1 }, look: 'Sets at full hearts', gives: '+1 max heart (it arrives empty)' },
-  ],
-  pinata: [
-    { watch: { on: 'cardBroken' }, max: 8, stat: { bounty: 4 }, look: 'Piñata you break', gives: 'later Piñatas pay +4 more' },
-  ],
-
-  // ── Tricks: each one deepens its own board game ───────────────────────────
-  magnet: [
-    { watch: trickOn('magnet'), chance: 25, max: 3, mods: { magnetMarks: 1 }, look: 'Magnet Set', gives: '+1 extra marked card' },
-  ],
-  'bounty-poster': [
-    { watch: { on: 'feat', name: 'posterDone' }, max: 3, stat: { damage: 1 }, mods: { bountyCards: 1 }, look: 'poster you finish', gives: 'next poster wants +1 card and pays +1 more each' },
-  ],
-  'mirror-shard': [
-    { watch: { on: 'feat', name: 'doubleMirror' }, max: 2, stat: { damage: 2 }, mods: { mirrorDepth: 1 }, look: 'Set reusing 2 spots', gives: 'remembers 1 Set further back and pays +2' },
-  ],
-  snowball: [
-    { watch: { on: 'feat', name: 'fullSnowball' }, max: 2, stat: { max: 1 }, look: 'time Snowball maxes out', gives: '+1 max stack' },
-  ],
-  'collectors-album': [
-    { watch: { on: 'feat', name: 'albumDone' }, stat: { damage: 6 }, now: { do: 'empowerBoard', amount: 1 }, look: 'Album you complete', gives: 'current board cards +1 Card Power and next Album +6' },
+    { watch: { on: 'set', test: 'fullHearts' }, every: 4, max: 5, now: { do: 'emptyHeart', amount: 1 }, look: 'Sets at full hearts', gives: '+1 max heart (it arrives empty)' },
   ],
   'wild-card': [
-    { watch: trickOn('wild'), every: 5, max: 1, mods: { wildMax: 1 }, look: 'Wild cards you match', gives: 'up to 2 Wild cards on the board at once' },
+    { watch: trickOn('wild'), every: 5, max: 2, mods: { wildMax: 1 }, look: 'Wild cards you match', gives: '+1 max Wild card on the board at once' },
   ],
-  'glass-sword': [
-    { watch: { on: 'set' }, every: 6, max: 2, mods: { glassSpares: 1 }, look: 'Sets you make', gives: 'survives 1 extra shatter' },
+
+  // ── Tier 2 Tactical / Conditional / Engine-Builders (14 uncapped engines) ─
+  'war-drum': [
+    {
+      watch: { on: 'own' },
+      stat: { power: 1, slam: 2 },
+      compoundingMult: 1.1,
+      look: 'War Drum beat you hit',
+      gives: '+1 Card Power on future beats, +2 slam, and ×1.10 compounding damage',
+    },
   ],
-  'cursed-idol': [
-    { watch: trickOn('curse'), max: 2, stat: { damage: 4 }, mods: { curseMultiplierBonus: 0.1 }, look: 'lifted Curse matched', gives: '+4 damage and +0.1× on later Curses' },
+  pinata: [
+    {
+      watch: { on: 'cardBroken' },
+      stat: { bounty: 6 },
+      compoundingMult: 1.1,
+      look: 'Piñata you break',
+      gives: 'later Piñatas pay +6 more and ×1.10 compounding damage',
+    },
   ],
-  rust: [
-    { watch: trickOn('rust'), max: 2, mods: { rustSetsLess: 1 }, look: 'Golden card matched', gives: 'cards turn golden 1 Set sooner' },
+  magnet: [
+    {
+      watch: trickOn('magnet'),
+      every: 3,
+      stat: { damage: 4 },
+      mods: { magnetMarks: 1 },
+      compoundingMult: 1.15,
+      look: 'Magnet Sets',
+      gives: '+4 Magnet damage, +1 extra Mark (up to 4), and ×1.15 compounding damage',
+    },
+  ],
+  'bounty-poster': [
+    {
+      watch: { on: 'feat', name: 'posterDone' },
+      stat: { damage: 2 },
+      mods: { bountyCards: 1 },
+      compoundingMult: 1.15,
+      look: 'poster you finish',
+      gives: '+2 per Wanted card, +1 poster quota (up to 5), and ×1.15 compounding damage',
+    },
+  ],
+  'mirror-shard': [
+    {
+      watch: { on: 'feat', name: 'doubleMirror' },
+      stat: { damage: 3 },
+      mods: { mirrorDepth: 1, mirrorSlotBonus: 1 },
+      compoundingMult: 1.15,
+      look: 'Set reusing 2+ spots',
+      gives: '+3 Mirror damage, +1 extra permanent Board-Slot Power per reuse, +1 memory (up to 3), and ×1.15 compounding damage',
+    },
+  ],
+  'odd-one-out': [
+    {
+      watch: trickOn('odd'),
+      every: 2,
+      stat: { damage: 3 },
+      compoundingMult: 1.1,
+      look: 'Odd-One-Out Sets',
+      gives: '+3 Odd-One-Out damage and ×1.10 compounding damage',
+    },
+  ],
+  snowball: [
+    {
+      watch: { on: 'feat', name: 'fullSnowball' },
+      stat: { max: 1 },
+      compoundingMult: 1.15,
+      look: 'Avalanche at max Snowball',
+      gives: '+1 max stack and permanent ×1.15 compounding damage (survives waves)',
+    },
+  ],
+  'twin-seed': [
+    {
+      watch: trickOn('twin'),
+      every: 2,
+      stat: { damage: 5 },
+      compoundingMult: 1.1,
+      look: 'Twins you pop',
+      gives: '+5 Twin damage and ×1.10 compounding damage',
+    },
   ],
   'tar-pit': [
-    { watch: trickOn('tar'), every: 6, max: 2, mods: { tarRows: 1 }, look: 'Tar Pit Sets', gives: 'the Sticky row spreads to 1 more row' },
+    {
+      watch: trickOn('tar'),
+      every: 3,
+      stat: { damage: 3 },
+      mods: { tarRows: 1 },
+      compoundingMult: 1.1,
+      look: 'Tar Pit Sets',
+      gives: '+3 Tar Pit damage, spreads Sticky row (up to 3 rows), and ×1.10 compounding damage',
+    },
+  ],
+  'revenge-linker': [
+    {
+      watch: { on: 'trapDefused' },
+      alsoWatch: [{ on: 'hurt' }],
+      stat: { strike: 4 },
+      compoundingMult: 1.15,
+      look: 'trap defused or heart lost',
+      gives: '+4 Tripwire & Revenge damage and ×1.15 compounding damage',
+    },
+  ],
+  'seeker-lens': [
+    {
+      watch: { on: 'set', test: 'unhintedHoard' },
+      every: 3,
+      stat: { perHint: 1 },
+      compoundingMult: 1.1,
+      look: 'unhinted Sets holding 3+ hints',
+      gives: '+1 damage per unspent hint and ×1.10 compounding damage',
+    },
+  ],
+  'temporal-rift': [
+    {
+      watch: { on: 'weapon', kind: 'time' },
+      every: 2,
+      stat: { timeGainAmount: 0.5 },
+      compoundingMult: 1.1,
+      look: 'time gains',
+      gives: '+0.5s per time gain and ×1.10 compounding damage',
+    },
+  ],
+  'catalyst-prism': [
+    {
+      watch: { on: 'set', test: 'rainbow' },
+      stat: { strike: 5 },
+      mods: { holoMultBonus: 0.05 },
+      compoundingMult: 1.15,
+      look: 'Rainbow Set',
+      gives: '+5 Rainbow damage, +0.05× per Holo card, and ×1.15 compounding damage',
+    },
+  ],
+  'encore-mask': [
+    {
+      watch: { on: 'evolutionStart' },
+      alsoWatch: [{ on: 'evolutionAscend' }, { on: 'evolutionEnd' }],
+      stat: { damage: 4, bonus: 2 },
+      compoundingMult: 1.15,
+      look: 'evolution ignition, Ascension, or finale',
+      gives: '+4 Encore blast, +2 evolved Set damage, and ×1.15 compounding damage',
+    },
+  ],
+
+  // ── Tier 3 High-Skill / High-Risk / Sacrifice Mastery Engines (14 uncapped) ─
+  decoy: [
+    {
+      watch: trickOn('decoy'),
+      stat: { damage: 12 },
+      compoundingMult: 1.25,
+      look: 'Decoy pair you catch',
+      gives: '+12 Decoy damage and ×1.25 compounding damage',
+    },
   ],
   'long-fuse': [
-    { watch: trickOn('fuse'), max: 4, mods: { fuseHotMs: 1000 }, look: 'hot Fuse matched', gives: 'hot Fuse window lasts +1s longer' },
+    {
+      watch: trickOn('fuse'),
+      stat: { damage: 6 },
+      mods: { fuseHotMs: 500 },
+      compoundingMult: 1.2,
+      look: 'hot Fuse matched',
+      gives: '+6 Fuse damage, +0.5s hot window (up to +2s), and ×1.20 compounding damage',
+    },
   ],
-  'ice-block': [
-    { watch: trickOn('ice'), max: 2, mods: { iceSetsLess: 1 }, now: { do: 'freeze', ms: 2000 }, look: 'thawed Ice card matched', gives: 'freezes clock 2s and thaws 1 Set sooner' },
+  'cursed-idol': [
+    {
+      watch: trickOn('curse'),
+      stat: { damage: 6 },
+      mods: { curseMultiplierBonus: 0.15 },
+      compoundingMult: 1.2,
+      look: 'lifted Curse matched',
+      gives: '+6 Curse damage, +0.15× on later Curses (up to +1.5×), and ×1.20 compounding damage',
+    },
   ],
-  'greedy-chest': [
-    { watch: trickOn('chest'), max: 3, stat: { start: 2 }, look: 'Chest you open', gives: 'Chest floor rises by +2' },
-  ],
-  tightrope: [
-    { watch: trickOn('tightrope'), every: 4, max: 4, stat: { damage: 2 }, mods: { offRopeBonus: 0.05 }, look: 'Tightrope Sets', gives: 'Rope Sets +2 and stepping off costs 5% less' },
+  'thorn-bush': [
+    {
+      watch: trickOn('thorn'),
+      stat: { damage: 5 },
+      compoundingMult: 1.15,
+      look: 'Thorn cleared in time',
+      gives: '+5 Thorn damage and ×1.15 compounding damage',
+    },
   ],
   'hot-potato': [
-    { watch: trickOn('potato'), max: 4, stat: { damage: 2 }, mods: { potatoFasterMs: 1500 }, look: 'Hot Potato matched', gives: '+2 damage and jumps 1.5s sooner' },
+    {
+      watch: trickOn('potato'),
+      stat: { damage: 5 },
+      mods: { potatoFasterMs: 1000 },
+      compoundingMult: 1.15,
+      look: 'Hot Potato matched',
+      gives: '+5 Potato damage, jumps 1s sooner (min 4s), and ×1.15 compounding damage',
+    },
+  ],
+  tightrope: [
+    {
+      watch: { on: 'feat', name: 'tightropeStreak3' },
+      stat: { damage: 4 },
+      compoundingMult: 1.2,
+      look: '3 consecutive Tightrope Sets',
+      gives: '+4 Tightrope damage and ×1.20 compounding damage',
+    },
+  ],
+  'glass-sword': [
+    {
+      watch: { on: 'feat', name: 'unbrokenGlassSet' },
+      every: 3,
+      stat: { damage: 4 },
+      mods: { glassSpares: 1 },
+      compoundingMult: 1.2,
+      look: 'Sets while Glass Sword is intact',
+      gives: '+4 Glass damage, +1 shatter spare (up to 2), and ×1.20 compounding damage',
+    },
+  ],
+  'devils-bargain': [
+    {
+      watch: { on: 'set', test: 'lowHearts' },
+      every: 3,
+      stat: { damage: 2 },
+      compoundingMult: 1.2,
+      look: 'Sets at half Hearts or fewer',
+      gives: '+2 damage per missing heart and ×1.20 compounding damage',
+    },
+  ],
+  'collectors-album': [
+    {
+      watch: { on: 'feat', name: 'albumDone' },
+      stat: { damage: 12 },
+      now: { do: 'empowerSlots', amount: 2, target: 'matched' },
+      compoundingMult: 1.3,
+      look: 'Album you complete',
+      gives: '+12 next Album damage, +2 permanent Board-Slot Power on matched slots, and ×1.30 compounding damage',
+    },
+  ],
+  'ice-block': [
+    {
+      watch: trickOn('ice'),
+      stat: { damage: 12 },
+      mods: { iceSetsLess: 1 },
+      now: { do: 'freeze', ms: 2000 },
+      compoundingMult: 1.25,
+      look: 'thawed Ice card matched',
+      gives: '+12 thawed damage, freezes 2s, thaws 1 Set sooner (min 2), and ×1.25 compounding damage',
+    },
+  ],
+  rust: [
+    {
+      watch: trickOn('rust'),
+      stat: { gold: 8 },
+      mods: { rustSetsLess: 1 },
+      compoundingMult: 1.2,
+      look: 'Golden card matched',
+      gives: '+8 Golden damage, turns golden 1 Set sooner (min 3), and ×1.20 compounding damage',
+    },
+  ],
+  'greedy-chest': [
+    {
+      watch: { on: 'feat', name: 'fatChest' },
+      stat: { start: 4, growth: 2 },
+      compoundingMult: 1.25,
+      look: 'Chest opened after growing 3+ Sets',
+      gives: '+4 Chest floor, +2 growth per Set, and ×1.25 compounding damage',
+    },
+  ],
+  'chain-gang': [
+    {
+      watch: trickOn('chain'),
+      stat: { damage: 5 },
+      compoundingMult: 1.15,
+      look: 'Chained pair matched together',
+      gives: '+5 Chain damage and ×1.15 compounding damage',
+    },
+  ],
+  'fog-lantern': [
+    {
+      watch: { on: 'feat', name: 'fogMatched' },
+      stat: { bonus: 4 },
+      compoundingMult: 1.15,
+      look: 'Fog-lifted card matched',
+      gives: '+4 Fog damage and ×1.15 compounding damage',
+    },
   ],
 };
 
 /** Brief notes for weapons intentionally without separate in-fight growth tracks. */
 export const NO_GROWTH: Record<string, string> = {
-  'blast-powder': 'Blast explosions and evolutions drive its scaling.',
-  'flint-spark': 'Fire waves and evolutions drive its scaling.',
-  'prismatic-ray': 'Laser sweeps and evolutions carry its power.',
-  'chaos-shard': 'Ricochet chains and evolutions carry its power.',
-  'echo-stone': 'Full-parity Echo Sets and evolutions carry its power.',
-  'chain-reaction': 'Double-Echo chains scale with every Echo weapon.',
-  'temporal-rift': 'Clock echoes and evolutions carry its power.',
-  'cascade-core': 'Fire-to-Echo cascades drive its scaling.',
-  'connector': 'Board links and evolutions carry its power.',
-  'web-weaver': 'Starting links and evolutions carry its power.',
-  'echo-chamber': 'Linked Echo bursts and evolutions carry its power.',
-  'neural-network': 'Expanding link webs scale with the board.',
-  'revenge-linker': 'Tripwire links and retaliation carry its identity.',
-  'field-stone': 'Bigger board from turn one — its evolutions drive the scaling.',
-  'growth-seed': 'Every growth already expands and powers up the board.',
-  'clarity-lens': 'Trait simplification and evolutions carry its identity.',
-  'rainbow-charm': 'Rainbow triggers and evolutions carry its power.',
-  'war-drum': 'Cadence board buffs and evolutions carry its power.',
-  'rally-horn': 'All-Bolt Sets permanently scale Rally damage directly.',
-  'amplifier-coil': 'Doubled triggers scale with your whole belt.',
-  'catalyst-prism': 'Evolution bursts and Holo loops carry its power.',
-  'encore-mask': 'Extended evolutions scale with your whole belt.',
-  'mending-charm': 'Heals, full-Heart Overshields, and evolutions carry its identity.',
-  'life-link': 'Wave Overshields, full-Heart pulses, and evolutions carry its power.',
+  'blast-powder': 'Reliable Tier 1 blast floor — evolutions drive its exponential scaling.',
+  'flint-spark': 'Reliable Tier 1 fire floor — evolutions drive its exponential scaling.',
+  'prismatic-ray': 'Reliable Tier 1 laser floor — evolutions carry its exponential scaling.',
+  'chaos-shard': 'Reliable Tier 1 ricochet floor — evolutions carry its exponential scaling.',
+  'echo-stone': 'Full-parity Echo Sets multiply your entire scaling belt — evolutions carry its scaling.',
+  'chain-reaction': 'Double-Echo chains multiply every scaling engine on your belt.',
+  'cascade-core': 'Echo-to-Fire bridge — evolutions drive its exponential scaling.',
+  connector: 'Reliable Tier 1 link weaver — evolutions carry its exponential scaling.',
+  'web-weaver': 'Opening wave links — evolutions carry its exponential scaling.',
+  'echo-chamber': 'Link-to-Time bridge — evolutions carry its exponential scaling.',
+  'neural-network': 'Branching link webs already scale geometrically with the board.',
+  'field-stone': 'Pure board size from turn one — evolutions drive its scaling.',
+  'growth-seed': 'Every growth already expands and adds Card Power to the board.',
+  'clarity-lens': 'Pure board clarity utility — evolutions carry its scaling.',
+  'rainbow-charm': 'Clean Rainbow floor — evolutions carry its Prism scaling.',
+  'rally-horn': 'All-Bolt Rallies permanently add +8 Rally damage and ×1.20 compounding damage directly via its base rule.',
+  'amplifier-coil': 'Doubled triggers naturally amplify every scaling engine on your belt.',
+  'mending-charm': 'Pure heal & Overshield survival — evolutions carry its scaling.',
+  'life-link': 'Wave Overshields and full-Heart pulses — evolutions carry its scaling.',
   'soul-harvest': 'Destruction heals scale with every blast on the belt.',
-  'second-chance': 'Starting Graces and evolutions carry its identity.',
-  'fortune-token': 'Grace generation and evolutions carry its identity.',
-  'grace-conduit': 'Grace-to-laser bursts and evolutions carry its power.',
-  'chaos-conduit': 'Grace explosions and evolutions carry its power.',
-  'seeker-lens': 'Unspent Hint scaling and evolutions carry its power.',
-  'fortunes-favor': 'Gold cards and coin evolutions carry its power.',
-  'fortunes-blessing': 'Gilded hints and coin evolutions carry its power.',
-  'time-drop': 'Clock refills and evolutions carry its identity.',
-  'odd-one-out': 'Single-difference Sets and evolutions carry its identity.',
-  'devils-bargain': 'High-risk damage multipliers carry its identity.',
-  'twin-seed': 'Twin pair pops and evolutions carry its identity.',
-  'fog-lantern': 'Fog reveals and evolutions carry its identity.',
+  'second-chance': 'Pure starting Graces cushion — evolutions carry its scaling.',
+  'fortune-token': 'Pure Grace generator — evolutions carry its scaling.',
+  'grace-conduit': 'Grace-to-laser retaliation — evolutions carry its scaling.',
+  'chaos-conduit': 'Blast-to-Grace bridge — evolutions carry its scaling.',
+  'fortunes-favor': 'Pure Gold card & coin economy — fuels coin-scaling builds & evolutions.',
+  'fortunes-blessing': 'Gilded hints & coin economy — evolutions carry its scaling.',
+  'time-drop': 'Reliable clock & evolution charge refills — evolutions carry its scaling.',
   understudy: 'Copies your left weapon at the higher of both levels.',
-  'chain-gang': 'Chained pair bursts and evolutions carry its identity.',
-  'thorn-bush': 'Thorn clears and evolutions carry its identity.',
-  decoy: 'Decoy pair catches and evolutions carry its identity.',
 };
 
 // ─── Stacks ─────────────────────────────────────────────────────────────────

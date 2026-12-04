@@ -200,11 +200,11 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
 
   // ── Hints (Insight) ───────────────────────────────────────────────────────
-  // Hint Hoarder: generates hints + +3→+6 dmg per unspent hint held (rewards hoarding!)
+  // Hint Hoarder: generates hints + +3→+5 dmg per unspent hint held (growth rewards unhinted hoarding!)
   'seeker-lens': {
     effects: { hintGainChance: 15 },
     perLevel: { hintGainChance: 5 },
-    extra: { perHint: dmg('Set damage per unspent hint', SEEKER_DAMAGE_PER_HINT, 0.75) },
+    extra: { perHint: dmg('Set damage per unspent hint', SEEKER_DAMAGE_PER_HINT, 0.5) },
     rider: v => ({ modifiers: { hintHeldDamage: v.perHint } }),
   },
   // Active Hint Bank: +2..+5 filled hint slots; using a hint freezes the clock for 2s→4s (zero raw DPS)

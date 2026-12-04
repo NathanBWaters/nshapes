@@ -211,8 +211,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${num(v.startingTime)}s clock, ${pct(v.slow)} slower clock (+dmg if untimed)`,
   }),
   'time-drop': v => ({
-    description: `${pct(v.timeGainChance)} chance per Set to add ${num(v.timeGainAmount)}s to the clock (or extend active evolutions and add bonus base damage on untimed levels).`,
-    shortDescription: `${pct(v.timeGainChance)} chance of +${num(v.timeGainAmount)}s (evo time + dmg if untimed)`,
+    description: `${pct(v.timeGainChance)} chance per Set to add ${num(v.timeGainAmount)}s to the clock (or advance active evolutions and add bonus base damage on untimed levels).`,
+    shortDescription: `${pct(v.timeGainChance)} chance of +${num(v.timeGainAmount)}s (evo charge + dmg if untimed)`,
   }),
   'prismatic-ray': v => ({
     description: `${pct(v.laserChance)} chance per Set to fire a laser through a row or column. Each card hit deals ${num(4 + v.laserDamage)} damage.`,

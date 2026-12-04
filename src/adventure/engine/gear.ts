@@ -88,11 +88,11 @@ export const rollBounty = (d: Draft) => {
   const options = pool.flatMap(attribute =>
     (ATTRIBUTE_VALUES[attribute] as readonly (string | number)[]).map(value => ({ attribute, value }))
   ).filter(o => !prev || o.attribute !== prev.attribute || o.value !== prev.value);
-  d.gear.bounty = { ...d._rng.pick(options), left: BOUNTY_CARDS + Math.round(mods(d).bountyCards ?? 0) };
+  d.gear.bounty = { ...d._rng.pick(options), left: BOUNTY_CARDS + Math.min(2, Math.round(mods(d).bountyCards ?? 0)) };
 };
 
-/** How many cards the Magnet marks (its growth adds marks). */
-const magnetMarks = (d: Draft) => 1 + Math.round(mods(d).magnetMarks ?? 0);
+/** How many cards the Magnet marks (its growth adds marks, capped at 4). */
+const magnetMarks = (d: Draft) => Math.min(4, 1 + Math.round(mods(d).magnetMarks ?? 0));
 
 /** Move the Magnet's marks to random cards that aren't on their way out. */
 const placeMagnet = (d: Draft) => {
@@ -116,11 +116,11 @@ const feat = (d: Draft, name: string) => signalGrowth(d, { on: 'feat', name });
 const potatoMs = (d: Draft) => Math.max(TRICK_RULES.potatoMinMs, TRICK_RULES.potatoMs - (mods(d).potatoFasterMs ?? 0));
 /** Sets a card sits through before it turns golden (Rust's growth shortens it). */
 const rustSets = (d: Draft) => Math.max(3, TRICK_RULES.rustSets - Math.round(mods(d).rustSetsLess ?? 0));
-/** The sticky rows: the wave's row and, once the Tar Pit has grown, the rows after it. */
+/** The sticky rows: the wave's row and, once the Tar Pit has grown, up to 2 extra rows (max 3). */
 export const tarRows = (d: Draft): number[] => {
   if (d.gear.tarRow === null) return [];
   const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
-  const count = Math.min(rows, 1 + Math.round(mods(d).tarRows ?? 0));
+  const count = Math.min(rows, Math.min(3, 1 + Math.round(mods(d).tarRows ?? 0)));
   return Array.from({ length: count }, (_, k) => (d.gear.tarRow! + k) % rows);
 };
 
@@ -148,8 +148,8 @@ const shatterGlass = (d: Draft, why: string) => {
     d.gear.glassSinceMs = d.elapsedMs;
     return;
   }
-  // A reforged sword (its growth) takes the blow once and starts its clock again
-  if (Math.round(mods(d).glassSpares ?? 0) > d.gear.glassSparesUsed) {
+  // A reforged sword (its growth) takes the blow once per stack (up to 2) and starts its clock again
+  if (Math.min(2, Math.round(mods(d).glassSpares ?? 0)) > d.gear.glassSparesUsed) {
     d.gear.glassSparesUsed += 1;
     d.gear.glassSinceMs = d.elapsedMs;
     emit(d, 'rule', undefined, 'Glass Sword held!');
@@ -209,17 +209,46 @@ export const gearSetBonus = (
   let multiplier = 1;
   const flatItems: FightLogMathItem[] = [];
   const multItems: FightLogMathItem[] = [];
-  const add = (amount: number, text: string, kind?: TrickKind, note?: string, sourceRef?: string) => {
+  const add = (
+    amount: number,
+    text: string,
+    kind?: TrickKind,
+    note?: string,
+    sourceRef?: string,
+    grownStatKey?: string,
+    grownMultiplier = 1,
+    forceScalingAmt?: number
+  ) => {
     if (amount === 0) return;
     bonus += amount;
     emit(d, 'rule', amount, text);
     if (kind && amount > 0) paid(d, kind);
-    flatItems.push({
-      label: text.replace(/!$/, ''),
-      amount,
-      ...(note ? { note } : {}),
-      ...(sourceRef ? { sourceRef } : {}),
-    });
+    const cleanLabel = text.replace(/!$/, '');
+    let grownAmt = forceScalingAmt !== undefined ? Math.max(0, Math.min(amount, Math.round(forceScalingAmt * 100) / 100)) : 0;
+    if (forceScalingAmt === undefined && amount > 0 && sourceRef?.startsWith('weapon:') && grownStatKey) {
+      const wid = sourceRef.slice('weapon:'.length);
+      const delta = d.growthStatDeltas?.[wid]?.[grownStatKey] ?? 0;
+      if (delta > 0) grownAmt = Math.min(amount, Math.round(delta * grownMultiplier * 100) / 100);
+    }
+    const baseAmt = Math.round((amount - grownAmt) * 100) / 100;
+    if (baseAmt !== 0) {
+      flatItems.push({
+        label: cleanLabel,
+        amount: baseAmt,
+        ...(note ? { note } : {}),
+        ...(sourceRef ? { sourceRef } : {}),
+        scalingTier: 'base',
+      });
+    }
+    if (grownAmt > 0) {
+      flatItems.push({
+        label: baseAmt !== 0 ? `${cleanLabel} (growth)` : cleanLabel,
+        amount: grownAmt,
+        note: baseAmt !== 0 ? 'in-fight weapon scaling' : (note ?? 'in-fight weapon scaling'),
+        ...(sourceRef ? { sourceRef } : {}),
+        scalingTier: 'scaling',
+      });
+    }
   };
   const ids = new Set(set.matched.map(c => c.id));
 
@@ -232,11 +261,11 @@ export const gearSetBonus = (
   const effFuseDmg = (m.fuseDamage ?? 0) + (fs?.fuseDamageBonus ?? 0);
 
   if (set.matched.some(c => c.doubler)) {
-    const times = TRICK_RULES.curseMultiplier + (m.curseMultiplierBonus ?? 0);
+    const times = Math.round((TRICK_RULES.curseMultiplier + Math.min(1.5, m.curseMultiplierBonus ?? 0)) * 100) / 100;
     multiplier *= times;
     emit(d, 'rule', times, `Curse broken ×${times}`);
     if ((m.curseFlatDamage ?? 0) > 0) {
-      add(m.curseFlatDamage!, 'Cursed Idol!', undefined, 'cursed card flat bonus', 'weapon:cursed-idol');
+      add(m.curseFlatDamage!, 'Cursed Idol!', undefined, 'cursed card flat bonus', 'weapon:cursed-idol', 'damage');
     }
     bumpSynergy(d, 'hazards', 1);
     notifyEvoEvent(d, { on: 'hazard', hazardKind: 'curse' });
@@ -246,6 +275,7 @@ export const gearSetBonus = (
       amount: times,
       note: 'broke a cursed card in this Set',
       sourceRef: 'weapon:cursed-idol',
+      scalingTier: 'base',
     });
   }
   // Cursed Idol Blood Curse: matching a still-locked Cursed card by spending 1 heart
@@ -258,6 +288,7 @@ export const gearSetBonus = (
       amount: mult,
       note: 'smashed a locked Curse with 1 heart',
       sourceRef: 'weapon:cursed-idol',
+      scalingTier: 'base',
     });
     if (d.hearts !== null && d.hearts >= 2) hurt(d, 1, { bypassShield: true });
     if (m.matchLockedCursesWithHeart.graceOnce && !d.ruleState.__bloodCurseGrace?.fired) {
@@ -274,7 +305,7 @@ export const gearSetBonus = (
   }
   if (on(m.chainDamage) && set.matched.some(c => c.shackle && ids.has(c.shackle))) {
     bumpSynergy(d, 'links', 1);
-    add(m.chainDamage, 'Chain Gang!', 'chain', 'matched linked chain cards', 'weapon:chain-gang');
+    add(m.chainDamage, 'Chain Gang!', 'chain', 'matched linked chain cards', 'weapon:chain-gang', 'damage');
   }
   if (m.chainSameNumberLock && d._setCtx?.numberMode === 'same') {
     add(m.chainSameNumberLock.sameNumberBonus, 'Twin Count Gang!', undefined, 'same-number Chain bonus', 'weapon:chain-gang');
@@ -285,7 +316,17 @@ export const gearSetBonus = (
       bumpSynergy(d, 'hazards', hits);
       for (let k = 0; k < hits; k++) notifyEvoEvent(d, { on: 'hazard', hazardKind: 'thorn' });
     }
-    add(hits * effThornDmg, 'Thorns', 'thorn', hits === 1 ? 'cleared a thorned card' : `cleared ${hits} thorned cards`, 'weapon:thorn-bush');
+    const thornGrown = (d.growthStatDeltas?.['thorn-bush']?.damage ?? 0) + (fs?.thornDamageBonus ?? 0);
+    add(
+      hits * effThornDmg,
+      'Thorns',
+      'thorn',
+      hits === 1 ? 'cleared a thorned card' : `cleared ${hits} thorned cards`,
+      'weapon:thorn-bush',
+      undefined,
+      1,
+      hits * thornGrown
+    );
   }
   if (on(m.rustGold)) {
     // A rusty card can lose what it is worth, never more
@@ -301,7 +342,7 @@ export const gearSetBonus = (
         return sum + Math.max(0, targetGold - baseline);
       }, 0);
       if (extraGold > 0) {
-        add(extraGold, 'Golden Rust!', undefined, 'bonus golden rust value', 'weapon:rust');
+        add(extraGold, 'Golden Rust!', undefined, 'bonus golden rust value', 'weapon:rust', undefined, 1, extraGold);
       }
       bumpSynergy(d, 'hazards', gilded.length);
       paid(d, 'rust');
@@ -309,11 +350,12 @@ export const gearSetBonus = (
   }
   if (on(m.tarDamage) && set.slots.some(i => tarRows(d).includes(Math.floor(i / GRID_COLS)))) {
     bumpSynergy(d, 'hazards', 1);
-    add(m.tarDamage, 'Tar Pit', 'tar', 'matched in the sticky tar row', 'weapon:tar-pit');
+    add(m.tarDamage, 'Tar Pit', 'tar', 'matched in the sticky tar row', 'weapon:tar-pit', 'damage');
   }
   if (on(m.decoyDamage) && set.matched.some(c => c.decoyOf && ids.has(c.decoyOf))) {
     bumpSynergy(d, 'marks', 1);
-    add(effDecoyDmg, 'Decoy found!', 'decoy', 'matched a decoy with its pair', 'weapon:decoy');
+    const decoyGrown = (d.growthStatDeltas?.decoy?.damage ?? 0) + (fs?.decoyDamageBonus ?? 0);
+    add(effDecoyDmg, 'Decoy found!', 'decoy', 'matched a decoy with its pair', 'weapon:decoy', undefined, 1, decoyGrown);
   }
   if (on(m.fuseDamage)) {
     const hits = set.matched.filter(c => c.fuseHot).length;
@@ -321,7 +363,17 @@ export const gearSetBonus = (
       bumpSynergy(d, 'hazards', hits);
       for (let k = 0; k < hits; k++) notifyEvoEvent(d, { on: 'hazard', hazardKind: 'fuse' });
     }
-    add(hits * effFuseDmg, 'Short fuse', 'fuse', hits === 1 ? 'beat a hot fuse' : `beat ${hits} hot fuses`, 'weapon:long-fuse');
+    const fuseGrown = (d.growthStatDeltas?.['long-fuse']?.damage ?? 0) + (fs?.fuseDamageBonus ?? 0);
+    add(
+      hits * effFuseDmg,
+      'Short fuse',
+      'fuse',
+      hits === 1 ? 'beat a hot fuse' : `beat ${hits} hot fuses`,
+      'weapon:long-fuse',
+      undefined,
+      1,
+      hits * fuseGrown
+    );
   }
   if (set.matched.some(c => c.thawed)) {
     bumpSynergy(d, 'hazards', 1);
@@ -330,7 +382,17 @@ export const gearSetBonus = (
   const chest = set.matched.find(c => c.chest !== undefined);
   if (chest) {
     const pts = chest.chest ?? 0;
-    add(pts, 'Greedy Chest!', 'chest', `chest saved +${pts} bonus damage`, 'weapon:greedy-chest');
+    const baseChestFloor = Math.max(0, chestFloor(d) - (d.growthStatDeltas?.['greedy-chest']?.start ?? 0));
+    add(
+      pts,
+      'Greedy Chest!',
+      'chest',
+      `chest saved +${pts} bonus damage`,
+      'weapon:greedy-chest',
+      undefined,
+      1,
+      Math.max(0, pts - baseChestFloor)
+    );
     if (m.chestCompactMode && pts < m.chestCompactMode.biteThreshold) {
       emit(d, 'rule', m.chestCompactMode.biteHearts, 'Mimic bite!');
       hurt(d, m.chestCompactMode.biteHearts);
@@ -338,15 +400,16 @@ export const gearSetBonus = (
   }
   if (on(m.potatoDamage) && set.matched.some(c => c.hot)) {
     bumpSynergy(d, 'hazards', 1);
-    add(m.potatoDamage, 'Hot Potato!', 'potato', 'matched the hot potato card', 'weapon:hot-potato');
+    add(m.potatoDamage, 'Hot Potato!', 'potato', 'matched the hot potato card', 'weapon:hot-potato', 'damage');
   }
 
   if (on(m.magnetDamage) && set.matched.some(c => c.magnet)) {
-    add(effMagnetDmg, 'Magnet!', 'magnet', 'matched the magnetized card', 'weapon:magnet');
+    const magGrown = (d.growthStatDeltas?.magnet?.damage ?? 0) + (fs?.magnetDamageBonus ?? 0);
+    add(effMagnetDmg, 'Magnet!', 'magnet', 'matched the magnetized card', 'weapon:magnet', undefined, 1, magGrown);
   }
   if (on(m.bountyDamage) && g.bounty) {
     const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
-    add(wanted * m.bountyDamage, 'Bounty!', 'bounty', `${wanted} wanted card${wanted === 1 ? '' : 's'}`, 'weapon:bounty-poster');
+    add(wanted * m.bountyDamage, 'Bounty!', 'bounty', `${wanted} wanted card${wanted === 1 ? '' : 's'}`, 'weapon:bounty-poster', 'damage', wanted);
   }
   if (on(m.missingHeartDamage)) {
     // Count every active copy of Devil's Bargain (including Understudy copying it)
@@ -355,10 +418,32 @@ export const gearSetBonus = (
       d.weapons.filter((_, idx) => effectiveWeaponIdAt(d.weapons, idx) === 'devils-bargain').length
     );
     const missing = d.hearts !== null && d.maxHearts !== null ? d.maxHearts - d.hearts : 0;
-    add((missing + bargainCopies) * effBargainDmg, "Devil's Bargain", undefined, `${missing + bargainCopies} missing heart${missing + bargainCopies === 1 ? '' : 's'}`, 'weapon:devils-bargain');
+    const missingTotal = missing + bargainCopies;
+    const bargainGrown = (d.growthStatDeltas?.['devils-bargain']?.damage ?? 0) + (fs?.bargainDamageBonus ?? 0);
+    add(
+      missingTotal * effBargainDmg,
+      "Devil's Bargain",
+      undefined,
+      `${missingTotal} missing heart${missingTotal === 1 ? '' : 's'}`,
+      'weapon:devils-bargain',
+      undefined,
+      1,
+      missingTotal * bargainGrown
+    );
   }
   if (on(m.snowballStep) && g.snowball > 0) {
-    add(g.snowball * m.snowballStep, 'Snowball', undefined, `${g.snowball}-Set clean streak`, 'weapon:snowball');
+    const effSnowballStep = m.snowballStep + (fs?.snowballStepBonus ?? 0);
+    const snowTotal = Math.round(g.snowball * effSnowballStep * 100) / 100;
+    add(
+      snowTotal,
+      'Snowball',
+      undefined,
+      `${g.snowball}-Set clean streak`,
+      'weapon:snowball',
+      undefined,
+      1,
+      Math.max(0, snowTotal - m.snowballStep)
+    );
   }
   if (m.clarityLockSameNumber && d.simplified?.attribute === 'number' && d._setCtx?.numberMode === 'same') {
     const mult = m.clarityLockSameNumber.sameNumberMult;
@@ -368,12 +453,13 @@ export const gearSetBonus = (
       amount: mult,
       note: 'Same-Number Set under Clarity',
       sourceRef: 'weapon:clarity-lens',
+      scalingTier: 'base',
     });
   }
 
   // Echo Parity: Mirror Shard, Odd One Out, Glass Sword, Collector's Album, and Tightrope all fire on Echo Sets too!
   if (on(m.mirrorDamage)) {
-    const remembered = [g.lastSetSlots, ...g.mirrorMemory.slice(0, Math.round(m.mirrorDepth ?? 0))].flat();
+    const remembered = [g.lastSetSlots, ...g.mirrorMemory.slice(0, Math.min(2, Math.round(m.mirrorDepth ?? 0)))].flat();
     const mirrorOf = (slot: number) => Math.floor(slot / GRID_COLS) * GRID_COLS + (GRID_COLS - 1 - (slot % GRID_COLS));
     const directSlots = set.slots.filter(i => remembered.includes(i));
     const symSlots = m.mirrorSymmetricAxis
@@ -384,9 +470,17 @@ export const gearSetBonus = (
     if (reusedSlots.length > 0) {
       const directHit = directSlots.length > 0;
       const symHit = symSlots.length > 0;
-      // Base Mirror Shard permanently stamps +1 Board Slot Power onto reused slots
-      empowerSlotsByIndices(d, reusedSlots, 1);
-      add(m.mirrorDamage, 'Mirror!', 'mirror', symHit && !directHit ? 'mirrored axis slot' : 'reused a slot from a recent Set', 'weapon:mirror-shard');
+      // Base Mirror Shard permanently stamps +1 (+ mirrorSlotBonus from growth!) Board-Slot Power onto reused slots
+      const slotGain = 1 + Math.max(0, Math.round(m.mirrorSlotBonus ?? 0));
+      empowerSlotsByIndices(d, reusedSlots, slotGain, { sourceRef: 'weapon:mirror-shard' });
+      add(
+        m.mirrorDamage,
+        'Mirror!',
+        'mirror',
+        symHit && !directHit ? 'mirrored axis slot' : 'reused a slot from a recent Set',
+        'weapon:mirror-shard',
+        'damage'
+      );
       if (symHit && m.mirrorSymmetricAxis && d._rng.next() * 100 < m.mirrorSymmetricAxis.holoChancePct) {
         d.refillBias = { bias: { makeHolo: true, count: 2 }, scope: 'matched_slots' };
       }
@@ -399,11 +493,20 @@ export const gearSetBonus = (
     const n = d.attributes.length;
     if (set.diffCount === 1 || (n >= 4 && set.diffCount === n - 1)) {
       bumpSynergy(d, 'prism', 1);
-      add(m.oddOneOutDamage, 'Odd one out!', 'odd', set.diffCount === 1 ? 'only 1 trait differed' : 'only 1 trait matched', 'weapon:odd-one-out');
+      add(
+        m.oddOneOutDamage,
+        'Odd one out!',
+        'odd',
+        set.diffCount === 1 ? 'only 1 trait differed' : 'only 1 trait matched',
+        'weapon:odd-one-out',
+        'damage'
+      );
     }
   }
   if (on(m.glassDamage) && !g.glassBroken) {
-    add(effGlassDmg, 'Glass Sword', undefined, 'unbroken blade bonus', 'weapon:glass-sword');
+    const glassGrown = (d.growthStatDeltas?.['glass-sword']?.damage ?? 0) + (fs?.glassDamageBonus ?? 0);
+    add(effGlassDmg, 'Glass Sword', undefined, 'unbroken blade bonus', 'weapon:glass-sword', undefined, 1, glassGrown);
+    feat(d, 'unbrokenGlassSet');
   }
   if (on(m.albumDamage)) {
     const pages = albumPagesFor(d);
@@ -413,7 +516,7 @@ export const gearSetBonus = (
       g.album = [...g.album, page];
       if (pages.every(a => g.album.includes(a))) {
         g.album = [];
-        add(m.albumDamage, 'Album complete!', 'album', 'completed all trait pages', 'weapon:collectors-album');
+        add(m.albumDamage, 'Album complete!', 'album', 'completed all trait pages', 'weapon:collectors-album', 'damage');
         enqueue(d, 'albumComplete');
         feat(d, 'albumDone');
       } else {
@@ -427,7 +530,8 @@ export const gearSetBonus = (
       const nextStreak = (d.tightropeStreak ?? 0) + 1;
       d.tightropeStreak = nextStreak;
       d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: nextStreak };
-      add(m.tightropeDamage, 'Tightrope', 'tightrope', 'stayed on the rope', 'weapon:tightrope');
+      add(m.tightropeDamage, 'Tightrope', 'tightrope', 'stayed on the rope', 'weapon:tightrope', 'damage');
+      if (nextStreak % 3 === 0) feat(d, 'tightropeStreak3');
     } else {
       // Enqueue offRopeSet BEFORE resetting tightropeStreak (reset happens post-drain so Leap of Faith sees streak)
       d.ruleState.__resetTightrope = { fired: true };
@@ -436,7 +540,13 @@ export const gearSetBonus = (
       multiplier *= off;
       if (off < 1) {
         emit(d, 'rule', off, 'Off the rope');
-        multItems.push({ label: 'Off the rope', amount: off, note: 'missed Tightrope adjacency', sourceRef: 'weapon:tightrope' });
+        multItems.push({
+          label: 'Off the rope',
+          amount: off,
+          note: 'missed Tightrope adjacency',
+          sourceRef: 'weapon:tightrope',
+          scalingTier: 'base',
+        });
       }
     }
   }
@@ -504,7 +614,17 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
   const g = d.gear;
   // Base weapon honest board payoffs (using live Set multiplier after matched cards are in d.replacing)
   if (set.matched.some(c => c.isWild)) {
-    empowerBoard(d, 2);
+    empowerBoard(d, 2, 'weapon:wild-card');
+  }
+  if (on(m.fogBonus)) {
+    let fogMatched = 0;
+    for (const c of set.matched) {
+      if (d.ruleState[`__fogFlipped:${c.id}`] && !d.ruleState[`__fogCounted:${c.id}`]) {
+        d.ruleState[`__fogCounted:${c.id}`] = { fired: true };
+        fogMatched += 1;
+      }
+    }
+    for (let k = 0; k < fogMatched; k++) feat(d, 'fogMatched');
   }
   if (on(m.potatoDamage) && set.matched.some(c => c.hot)) {
     igniteCards(d, 1, d._setMultiplier);
@@ -516,9 +636,13 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
   const openedChest = set.matched.find(c => c.chest !== undefined);
   if (openedChest) {
     const floor = chestFloor(d);
-    const step = Math.max(1, m.chestGrowth ?? 5);
+    const step = Math.max(
+      1,
+      m.chestCompactMode && d.board.length < 12 ? m.chestCompactMode.growthPerSet : (m.chestGrowth ?? 5)
+    );
     const setsGrown = Math.max(0, Math.floor(((openedChest.chest ?? floor) - floor) / step));
     addCoins(d, 2 + setsGrown);
+    if (setsGrown >= 3) feat(d, 'fatChest');
   }
   if (on(m.bountyDamage) && g.bounty) {
     const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
@@ -675,10 +799,10 @@ export const tickGear = (d: Draft) => {
     hurt(d, thorns.length);
   }
 
-  // Long Fuse: hot in the last seconds, then a dud
+  // Long Fuse: hot in the last seconds (extra hot window capped at +2s), then a dud
   const fused = d.board.map((c, i) => (c.fuseAt !== undefined ? i : -1)).filter(i => i >= 0);
   const burnt = fused.filter(i => d.elapsedMs >= d.board[i].fuseAt! && touchable(d, i));
-  const hot = fused.filter(i => !burnt.includes(i) && !d.board[i].fuseHot && d.board[i].fuseAt! - d.elapsedMs <= TRICK_RULES.fuseHotMs + (m.fuseHotMs ?? 0));
+  const hot = fused.filter(i => !burnt.includes(i) && !d.board[i].fuseHot && d.board[i].fuseAt! - d.elapsedMs <= TRICK_RULES.fuseHotMs + Math.min(2000, m.fuseHotMs ?? 0));
   updateCards(d, hot, c => ({ ...c, fuseHot: true }));
   if (burnt.length) {
     updateCards(d, burnt, c => {
@@ -902,7 +1026,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
   }
 
   // 3. Long Fuse: pull un-hot fuses into the bonus hot window without burning them out as duds
-  const hotWindow = TRICK_RULES.fuseHotMs + (m.fuseHotMs ?? 0);
+  const hotWindow = TRICK_RULES.fuseHotMs + Math.min(2000, m.fuseHotMs ?? 0);
   const fuseIdx = d.board
     .map((c, i) => (c.fuseAt !== undefined && !c.fuseHot && touchable(d, i) ? i : -1))
     .filter(i => i >= 0);

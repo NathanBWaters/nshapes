@@ -270,14 +270,14 @@ describe('Encore Mask', () => {
     expect(active.phase).toBe('active');
     expect(active.durationMs).toBe(evo.durationMs + extraMs);
 
-    // Permanent evolution stays active past durationMs; Ascending it triggers Encore blast + Curtain Call (×1.3) and resets overcharge cleanly
+    // Permanent evolution stays active past durationMs; Ascending it triggers Encore blast (grown +4 on ignition and +4 on Ascension) + Curtain Call (×1.3) and resets overcharge cleanly
     s = tick(s, active.durationMs + 1000, 1000);
     expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.phase).toBe('active');
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     const ascended = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
     expect(ascended.phase).toBe('active');
     expect(ascended.ascensionTier).toBe(2);
-    expect(s.log.flatMap(e => e.lines)).toContainEqual(expect.objectContaining({ type: 'hit', amount: encoreDmg, text: 'Encore!' }));
+    expect(s.log.flatMap(e => e.lines)).toContainEqual(expect.objectContaining({ type: 'hit', amount: encoreDmg + 8, text: 'Encore!' }));
     expect(s.nextSetMultiplier).toBeCloseTo(1.3, 4);
     expect(ascended.overchargeProgress).toBe(0);
     expect(ascended.almostReady).toBe(false);
