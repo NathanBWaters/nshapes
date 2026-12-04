@@ -223,8 +223,12 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                     />
                     <Text style={st.coopReadyText}>
                       {coopReady.localReady && !coopReady.allyReady
-                        ? `Waiting for ${coopReady.allyName}…`
-                        : `${coopReady.allyName} is ready ✓`}
+                        ? (coopReady.totalPlayers ?? 2) > 2
+                          ? `Waiting for ${coopReady.allyName} (${coopReady.readyCount ?? 1}/${coopReady.totalPlayers} ready)…`
+                          : `Waiting for ${coopReady.allyName}…`
+                        : (coopReady.totalPlayers ?? 2) > 2
+                          ? 'All allies ready ✓'
+                          : `${coopReady.allyName} is ready ✓`}
                     </Text>
                   </View>
                 )}

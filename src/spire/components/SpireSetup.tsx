@@ -268,7 +268,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             style={[st.partyBtn, climbMode === 'coop' && st.partyBtnCoopActive]}
           >
             <Icon name="lorc/two-shadows" size={15} color={climbMode === 'coop' ? COLORS.canvasWhite : COLORS.actionYellow} />
-            <Text style={[st.partyText, climbMode === 'coop' && st.partyTextCoopActive]}>2P CO-OP DUO</Text>
+            <Text style={[st.partyText, climbMode === 'coop' && st.partyTextCoopActive]}>CO-OP (2–4P)</Text>
           </SpireTactilePressable>
         </View>
 
@@ -280,6 +280,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             isHost={coopLobbyProps?.isHost ?? false}
             localPlayer={coopLobbyProps?.localPlayer ?? null}
             allyPlayer={coopLobbyProps?.allyPlayer ?? null}
+            allyPlayers={coopLobbyProps?.allyPlayers}
             selectedFighter={coopLobbyProps?.selectedFighter ?? fighter}
             fighterWins={coopLobbyProps?.fighterWins ?? meta.fighterWins}
             ascension={coopLobbyProps?.ascension ?? ascension}

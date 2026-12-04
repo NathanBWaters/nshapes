@@ -22,18 +22,35 @@ import type { SpireCoopPartySize, SpireEncounter, SpireRun } from '../types';
 
 const A3: AttributeName[] = ['shape', 'color', 'number'];
 
-/** Authoritative 2P Co-Op Duo foe HP multiplier (1P stays 1.00× identical). */
-export const COOP_DUO_HP_MULTIPLIER = 1.75;
+/** Linear Co-Op foe HP multipliers by party size (1P stays 1× identical; 2P/3P/4P scale 2×/3×/4×). */
+export const COOP_PARTY_HP_MULTIPLIER: Readonly<Record<SpireCoopPartySize, number>> = {
+  1: 1,
+  2: 2,
+  3: 3,
+  4: 4,
+};
+
+/** Backwards-compatible alias for the 2P Co-Op foe HP multiplier (`2.0×`). */
+export const COOP_DUO_HP_MULTIPLIER = COOP_PARTY_HP_MULTIPLIER[2];
+
+export const clampCoopPartySize = (count: number): SpireCoopPartySize =>
+  count >= 4 ? 4 : count === 3 ? 3 : count === 2 ? 2 : 1;
+
+export const isCoopPartySize = (partySize?: SpireCoopPartySize): boolean =>
+  (partySize ?? 1) >= 2;
 
 export interface SpireEncounterToLevelOptions {
   coopPartySize?: SpireCoopPartySize;
 }
 
-/** Scale a foe's HP for party size (1P is 100% identical; 2P scales by 1.75×). */
+/** Scale a foe's HP linearly for party size (1P is 100% identical; 2P/3P/4P scale 2×/3×/4×). */
 export const scaleFoeHpForParty = (
   hp: number,
   coopPartySize: SpireCoopPartySize = 1
-): number => (coopPartySize === 2 ? Math.max(1, Math.round(hp * COOP_DUO_HP_MULTIPLIER)) : hp);
+): number => {
+  const mult = COOP_PARTY_HP_MULTIPLIER[coopPartySize] ?? 1;
+  return mult === 1 ? hp : Math.max(1, Math.round(hp * mult));
+};
 
 /** All core combat features enabled inside Starfall Summit fights (progression lives on the Summit map!). */
 export const SPIRE_FIGHT_FEATURES: ReadonlySet<FeatureFlag> = new Set<FeatureFlag>([
@@ -192,8 +209,8 @@ export const spireEncounterToLevel = (
 ): LevelDef => {
   const partySize: SpireCoopPartySize = options?.coopPartySize ?? run.coopPartySize ?? 1;
   const foes =
-    partySize === 2
-      ? encounter.foes.map(foe => ({ ...foe, hp: scaleFoeHpForParty(foe.hp, 2) }))
+    isCoopPartySize(partySize)
+      ? encounter.foes.map(foe => ({ ...foe, hp: scaleFoeHpForParty(foe.hp, partySize) }))
       : encounter.foes;
   return {
     id: `spire-${run.act}-${run.floor}-${encounter.id}`,

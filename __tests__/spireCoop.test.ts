@@ -1,7 +1,7 @@
 /**
  * Starfall Summit 2P Co-Op — unit & component tests:
  *  - URL deep-linking & invite URL builder (`?mode=summit&coop=FOX7&coopServer=...`)
- *  - 1.75× Duo Boss/Foe HP scaling & 100% 1P solo invariance
+ *  - 2× / 3× / 4× Party Boss/Foe HP scaling & 100% 1P solo invariance
  *  - Map vote consensus, Ready barrier, Shop Gifting, and Campfire Duo helpers
  *  - UI rendering & interactions for SpireCoopLobby, SpireCoopBanner, SpireSetup,
  *    SpireMap, SpireShop, SpireCampfire, and SpireRewardScreen
@@ -20,6 +20,7 @@ import {
 } from '@/adventure/dailySeed';
 import {
   COOP_DUO_HP_MULTIPLIER,
+  COOP_PARTY_HP_MULTIPLIER,
   scaleFoeHpForParty,
   spireEncounterLoadout,
   spireEncounterToLevel,
@@ -48,6 +49,8 @@ import SpireSetup from '@/spire/components/SpireSetup';
 import SpireMap from '@/spire/components/SpireMap';
 import SpireShop from '@/spire/components/SpireShop';
 import SpireCampfire from '@/spire/components/SpireCampfire';
+import CoopAllyHud from '@/adventure/components/CoopAllyHud';
+import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import {
   reconstructCoopRunFromSnapshot,
@@ -293,8 +296,8 @@ describe('Starfall Summit 2P Co-Op', () => {
     });
   });
 
-  describe('1.75× Co-Op Foe HP Scaling & 1P Invariance', () => {
-    it('leaves 1P solo encounters 100% identical and scales 2P co-op encounters by 1.75×', () => {
+  describe('Linear 2× / 3× / 4× Co-Op Foe HP Scaling & 1P Invariance', () => {
+    it('leaves 1P solo encounters 100% identical and scales 2P/3P/4P co-op encounters linearly by 2×/3×/4×', () => {
       const run = createSpireRun('Orange Tabby', 0, 4242);
       const bossNode = findNodeByKind(run, 'boss');
       const encounter = bossNode.encounter!;
@@ -306,22 +309,30 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(soloExplicit.foes).toBe(encounter.foes);
       expect(soloDefault.foes.map(f => f.hp)).toEqual(originalHp);
 
-      const duo = spireEncounterToLevel(run, encounter, { coopPartySize: 2 });
-      expect(duo.foes).not.toBe(encounter.foes);
-      expect(duo.foes.map(f => f.hp)).toEqual(
-        originalHp.map(hp => Math.round(hp * COOP_DUO_HP_MULTIPLIER))
-      );
+      expect(COOP_PARTY_HP_MULTIPLIER).toEqual({ 1: 1, 2: 2, 3: 3, 4: 4 });
+      expect(COOP_DUO_HP_MULTIPLIER).toBe(2);
+
+      for (const size of [2, 3, 4] as const) {
+        const scaled = spireEncounterToLevel(run, encounter, { coopPartySize: size });
+        expect(scaled.foes).not.toBe(encounter.foes);
+        expect(scaled.foes.map(f => f.hp)).toEqual(
+          originalHp.map(hp => Math.round(hp * size))
+        );
+        expect(scaled.rules.timer).toBe(soloDefault.rules.timer);
+      }
       expect(encounter.foes.map(f => f.hp)).toEqual(originalHp);
 
-      const duoRun: SpireRun = { ...run, coopPartySize: 2 };
-      const duoFromRun = spireEncounterToLevel(duoRun, encounter);
-      expect(duoFromRun.foes.map(f => f.hp)).toEqual(duo.foes.map(f => f.hp));
+      const quadRun: SpireRun = { ...run, coopPartySize: 4 };
+      const quadFromRun = spireEncounterToLevel(quadRun, encounter);
+      expect(quadFromRun.foes.map(f => f.hp)).toEqual(originalHp.map(hp => hp * 4));
 
       const soloLoadout = spireEncounterLoadout(run, encounter);
-      const duoLoadout = spireEncounterLoadout(run, encounter, { coopPartySize: 2 });
-      expect(soloLoadout.timer).toBe(duoLoadout.timer);
+      const quadLoadout = spireEncounterLoadout(run, encounter, { coopPartySize: 4 });
+      expect(soloLoadout.timer).toBe(quadLoadout.timer);
       expect(scaleFoeHpForParty(100, 1)).toBe(100);
-      expect(scaleFoeHpForParty(100, 2)).toBe(175);
+      expect(scaleFoeHpForParty(100, 2)).toBe(200);
+      expect(scaleFoeHpForParty(100, 3)).toBe(300);
+      expect(scaleFoeHpForParty(100, 4)).toBe(400);
     });
   });
 
@@ -545,7 +556,7 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(inSetup).toBe(false);
       screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
 
-      // Map vote on Floor 1 skirmish node -> NODE_SELECTED enters Before-Fight preview, then PHASE_READY launches fight (1.75x HP!)
+      // Map vote on Floor 1 skirmish node -> NODE_SELECTED enters Before-Fight preview, then PHASE_READY launches fight (2x HP!)
       const entryNodeId = reachableNodeIds(currentRun!.map, null)[0];
       act(() => {
         latestHook!.voteMapNode(entryNodeId);
@@ -996,6 +1007,296 @@ describe('Starfall Summit 2P Co-Op', () => {
       );
       expect(waitingScreen.getByTestId('spire-reward-coop-status')).toBeTruthy();
       expect(waitingScreen.getAllByText('Waiting for Fox…').length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('3P & 4P Party Support (Lobby, Banner, HUD, Damage Comparison, Targeted Gifts & Hook)', () => {
+    it('renders 4-slot SpireCoopLobby with scaling pill and Start 4P Climb', () => {
+      const p1 = makePlayer({ playerId: 'p1', role: 'host', name: 'Tabby', fighter: 'Orange Tabby', ready: true });
+      const p2 = makePlayer({ playerId: 'p2', role: 'guest', name: 'Fox', fighter: 'Sly Fox', ready: true });
+      const p3 = makePlayer({ playerId: 'p3', role: 'guest', name: 'Penguin', fighter: 'Emperor Penguin', ready: true });
+      const p4 = makePlayer({ playerId: 'p4', role: 'guest', name: 'Panda', fighter: 'Panda', ready: true });
+
+      const screen = render(
+        wrap(
+          el(SpireCoopLobby, {
+            roomCode: 'QUAD',
+            connectionState: 'connected',
+            isHost: true,
+            localPlayer: p1,
+            allyPlayer: p2,
+            allyPlayers: [p2, p3, p4],
+            selectedFighter: 'Orange Tabby',
+            ascension: 0,
+            maxSelectableAsc: 1,
+            canStartClimb: true,
+            onSelectFighter: () => {},
+            onCreateRoom: () => {},
+            onJoinRoom: () => {},
+            onLeaveRoom: () => {},
+            onToggleReady: () => {},
+            onStartClimb: () => {},
+          })
+        )
+      );
+
+      expect(screen.getByTestId('coop-party-slot-2')).toBeTruthy();
+      expect(screen.getByTestId('coop-party-slot-3')).toBeTruthy();
+      expect(screen.getByTestId('coop-party-slot-4')).toBeTruthy();
+      expect(screen.getByTestId('coop-scaling-pill')).toBeTruthy();
+      expect(screen.getByText('4P Party · 4× Foe HP')).toBeTruthy();
+      expect(screen.getByText('Start 4P Climb')).toBeTruthy();
+    });
+
+    it('renders 3-ally SpireCoopBanner, multi-ally CoopAllyHud with targeted gift, and 4-player CoopDamageComparisonCard', () => {
+      const p2 = makePlayer({ playerId: 'p2', role: 'guest', name: 'Fox', fighter: 'Sly Fox', hearts: 4, maxHearts: 5 });
+      const p3 = makePlayer({ playerId: 'p3', role: 'guest', name: 'Penguin', fighter: 'Emperor Penguin', hearts: 2, maxHearts: 5 });
+      const p4 = makePlayer({ playerId: 'p4', role: 'guest', name: 'Panda', fighter: 'Panda', hearts: 5, maxHearts: 6, caged: true });
+
+      const banner = render(
+        wrap(
+          el(SpireCoopBanner, {
+            roomCode: 'QUAD',
+            connectionState: 'connected',
+            ally: p2,
+            allies: [p2, p3, p4],
+            phaseReadyByPlayer: { p2: true, p3: false, p4: false },
+          })
+        )
+      );
+      expect(banner.getByText('QUAD · 4P')).toBeTruthy();
+      expect(banner.getByTestId('coop-banner-ally-status')).toBeTruthy();
+      expect(banner.getByTestId('coop-banner-ally-status-1')).toBeTruthy();
+      expect(banner.getByTestId('coop-banner-ally-status-2')).toBeTruthy();
+
+      const onSendGift = jest.fn();
+      const hud = render(
+        wrap(
+          el(CoopAllyHud, {
+            allyFighter: 'Sly Fox',
+            allyName: 'Fox',
+            allyHearts: 4,
+            allyMaxHearts: 5,
+            allyCaged: false,
+            allyConnected: true,
+            allyCombo: 1,
+            heroSize: 56,
+            giftCharge: 3,
+            giftChargeMax: 3,
+            onSendGift,
+            allies: [
+              { playerId: 'p2', fighter: 'Sly Fox', name: 'Fox', hearts: 4, maxHearts: 5, caged: false, rescueProgress: 0, rescueNeeded: 3, connected: true, combo: 2 },
+              { playerId: 'p3', fighter: 'Emperor Penguin', name: 'Penguin', hearts: 2, maxHearts: 5, caged: false, rescueProgress: 0, rescueNeeded: 3, connected: true, combo: 0 },
+              { playerId: 'p4', fighter: 'Panda', name: 'Panda', hearts: 0, maxHearts: 6, caged: true, rescueProgress: 1, rescueNeeded: 3, connected: true, combo: 0 },
+            ],
+          })
+        )
+      );
+      expect(hud.getByTestId('coop-ally-card-p2')).toBeTruthy();
+      expect(hud.getByTestId('coop-ally-card-p3')).toBeTruthy();
+      expect(hud.getByTestId('coop-ally-card-p4')).toBeTruthy();
+      fireEvent.press(hud.getByTestId('coop-ally-card-p3'));
+      fireEvent.press(hud.getByTestId('coop-send-gift-btn'));
+      expect(onSendGift).toHaveBeenCalledWith('wild_card', 'p3');
+
+      const cmp = render(
+        wrap(
+          el(CoopDamageComparisonCard, {
+            comparison: {
+              mode: 'fight',
+              durationMs: 20_000,
+              players: [
+                { playerId: 'p1', name: 'Tabby', fighter: 'Orange Tabby', isLocal: true, totalDamage: 320, sets: 6, color: '#F5B800' },
+                { playerId: 'p2', name: 'Fox', fighter: 'Sly Fox', isLocal: false, totalDamage: 410, sets: 7, color: '#16AA98' },
+                { playerId: 'p3', name: 'Penguin', fighter: 'Emperor Penguin', isLocal: false, totalDamage: 290, sets: 5, color: '#EC4899' },
+                { playerId: 'p4', name: 'Panda', fighter: 'Panda', isLocal: false, totalDamage: 260, sets: 4, color: '#8B5CF6' },
+              ],
+              points: [
+                { tMs: 0, label: '0:00', byPlayer: { p1: 0, p2: 0, p3: 0, p4: 0 } },
+                { tMs: 20_000, label: '0:20', byPlayer: { p1: 320, p2: 410, p3: 290, p4: 260 } },
+              ],
+            },
+          })
+        )
+      );
+      expect(cmp.getByText('PARTY DAMAGE OUTPUT OVER TIME')).toBeTruthy();
+      expect(cmp.getByText('Fox Leads')).toBeTruthy();
+      expect(cmp.getByTestId('coop-damage-player-local')).toBeTruthy();
+      expect(cmp.getByTestId('coop-damage-player-ally')).toBeTruthy();
+      expect(cmp.getByTestId('coop-damage-player-ally-1')).toBeTruthy();
+      expect(cmp.getByTestId('coop-damage-player-ally-2')).toBeTruthy();
+    });
+
+    it('lets players choose which ally receives Shop and Campfire gifts in 3P/4P and runs 3P useCoopSummit lifecycle', async () => {
+      const base = createSpireRun('Orange Tabby', 0, 9191);
+      const shopNode = findNodeByKind(base, 'shop');
+      const shopRun = selectSpireNode(
+        {
+          ...base,
+          coins: 500,
+          currentNodeId: null,
+          map: { ...base.map, nodes: base.map.nodes.map(n => (n.id === shopNode.id ? { ...n, row: 0 } : n)) },
+        },
+        shopNode.id
+      );
+      const allies = [
+        { playerId: 'p2', role: 'guest' as const, name: 'Fox', fighter: 'Sly Fox' as const, ready: true, connected: true, hearts: 4, maxHearts: 5 },
+        { playerId: 'p3', role: 'guest' as const, name: 'Penguin', fighter: 'Emperor Penguin' as const, ready: true, connected: true, hearts: 2, maxHearts: 5 },
+      ];
+      const onGiftHeal = jest.fn();
+      const onGiftWeapon = jest.fn();
+      const shopView = render(
+        wrap(
+          el(SpireShop, {
+            run: shopRun,
+            shop: shopRun.shop!,
+            onBuyWeapon: () => {},
+            onBuyUpgrade: () => {},
+            onBuyHeal: () => {},
+            onForgeWeapon: () => {},
+            onReroll: () => {},
+            onLeave: () => {},
+            coopShop: {
+              allyName: 'Fox',
+              allyFighter: 'Sly Fox',
+              allyHearts: 4,
+              allyMaxHearts: 5,
+              allyConnected: true,
+              allies,
+              readyCount: 1,
+              totalPlayers: 3,
+              allAlliesReady: false,
+              giftHealCost: 30,
+              giftHealAmount: 2,
+              giftedHeal: false,
+              localReady: false,
+              allyReady: false,
+              onGiftHealToAlly: onGiftHeal,
+              onGiftWeaponToAlly: onGiftWeapon,
+            },
+          })
+        )
+      );
+      expect(shopView.getByTestId('spire-shop-gift-targets')).toBeTruthy();
+      fireEvent.press(shopView.getByTestId('spire-shop-gift-target-p3'));
+      fireEvent.press(shopView.getByTestId('spire-shop-gift-heal'));
+      expect(onGiftHeal).toHaveBeenCalledWith('p3');
+
+      const campNode = findNodeByKind(base, 'campfire');
+      const campRun = selectSpireNode(
+        {
+          ...base,
+          currentNodeId: null,
+          map: { ...base.map, nodes: base.map.nodes.map(n => (n.id === campNode.id ? { ...n, row: 0 } : n)) },
+        },
+        campNode.id
+      );
+      const onCampHeal = jest.fn();
+      const onDuoForge = jest.fn();
+      const campView = render(
+        wrap(
+          el(SpireCampfire, {
+            run: campRun,
+            campfire: campRun.campfire!,
+            onRest: () => {},
+            onForge: () => {},
+            onMeditate: () => {},
+            onLeave: () => {},
+            coopCampfire: {
+              allyName: 'Fox',
+              allyFighter: 'Sly Fox',
+              allyHearts: 4,
+              allyMaxHearts: 5,
+              allyConnected: true,
+              allies,
+              readyCount: 1,
+              totalPlayers: 3,
+              allAlliesReady: false,
+              allyHealAmount: 2,
+              localReady: false,
+              allyReady: false,
+              onHealAlly: onCampHeal,
+              onDuoForge,
+            },
+          })
+        )
+      );
+      fireEvent.press(campView.getByTestId('spire-campfire-target-p3'));
+      fireEvent.press(campView.getByTestId('spire-campfire-heal-ally'));
+      expect(onCampHeal).toHaveBeenCalledWith('p3');
+
+      // Hook check: 3P room sets coopPartySize = 3 and launches 3× HP encounters
+      const harness = createMockCoopClient('p1');
+      let latestHook: UseCoopSummitResult | null = null;
+      let currentRun: SpireRun | null = null;
+      let inSetup = true;
+      const Probe = ({ run, setup }: { run: SpireRun | null; setup: boolean }) => {
+        latestHook = useCoopSummit({
+          selectedFighter: 'Orange Tabby',
+          ascension: 0,
+          seed: 5150,
+          run,
+          inSetup: setup,
+          onSetCoopRun: (next, opts) => {
+            currentRun = next;
+            if (opts?.enterRun) inSetup = false;
+            if (opts?.exitToSetup) inSetup = true;
+          },
+          clientFactory: () => harness.client,
+        });
+        return null;
+      };
+      const hookScreen = render(el(Probe, { run: currentRun, setup: inSetup }));
+      await act(async () => {
+        await latestHook!.createRoom();
+      });
+      const snap3p: CoopRoomSnapshot = {
+        code: 'TRIO',
+        phase: 'lobby',
+        seed: 5150,
+        ascension: 0,
+        themePacks: [],
+        act: 1,
+        floor: 0,
+        currentNodeId: null,
+        players: [
+          makePlayer({ playerId: 'p1', role: 'host', name: 'Tabby', fighter: 'Orange Tabby', ready: true }),
+          makePlayer({ playerId: 'p2', role: 'guest', name: 'Fox', fighter: 'Sly Fox', ready: true }),
+          makePlayer({ playerId: 'p3', role: 'guest', name: 'Penguin', fighter: 'Emperor Penguin', ready: true }),
+        ],
+        mapVotes: {},
+        phaseReady: {},
+        fight: null,
+        createdAt: 1,
+        updatedAt: 1,
+        seq: 1,
+      };
+      act(() => harness.emitSnapshot(snap3p));
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      expect(latestHook!.allyPlayers).toHaveLength(2);
+      expect(latestHook!.partySize).toBe(3);
+      expect(latestHook!.canStartClimb).toBe(true);
+
+      act(() => {
+        latestHook!.startDuoClimb();
+        harness.emitSnapshot({ ...snap3p, phase: 'map', floor: 1, seq: 2 });
+      });
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      expect(currentRun!.coopPartySize).toBe(3);
+      const entryId = reachableNodeIds(currentRun!.map, null)[0];
+      act(() => {
+        harness.emitMessage({ type: 'NODE_SELECTED', nodeId: entryId, nextPhase: 'preview', seq: 3 });
+      });
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      act(() => {
+        harness.emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'preview', toPhase: 'fight', act: 1, floor: 1, seq: 4 });
+      });
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      const expected3xHp = spireEncounterToLevel(currentRun!, currentRun!.activeEncounter!, { coopPartySize: 3 }).foes[0].hp;
+      expect(harness.client.startFight).toHaveBeenCalledWith(
+        expect.objectContaining({ bossMaxHp: expected3xHp })
+      );
+      expect(latestHook!.combatSession?.state.allies).toHaveLength(2);
     });
   });
 });

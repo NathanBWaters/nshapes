@@ -173,12 +173,20 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             />
             <Text style={[st.coopPromptText, coopVotes.votesDiffer && { color: '#92400E' }]}>
               {coopVotes.votesDiffer
-                ? 'Waiting for ally to agree…'
-                : coopVotes.localVoteNodeId && !coopVotes.allyVoteNodeId
-                  ? `Voted! Waiting for ${coopVotes.allyName}…`
-                  : !coopVotes.localVoteNodeId && coopVotes.allyVoteNodeId
-                    ? `${coopVotes.allyName} voted — tap the same room to launch!`
-                    : `Vote on the same room with ${coopVotes.allyName} to climb ↑`}
+                ? (coopVotes.totalPlayers ?? 2) > 2
+                  ? `Votes differ (${coopVotes.votedCount ?? 0}/${coopVotes.totalPlayers}) — pick the same room!`
+                  : 'Waiting for ally to agree…'
+                : (coopVotes.totalPlayers ?? 2) > 2
+                  ? coopVotes.localVoteNodeId
+                    ? `Voted! (${coopVotes.votedCount ?? 1}/${coopVotes.totalPlayers}) Waiting for ${coopVotes.allyName}…`
+                    : (coopVotes.votedCount ?? 0) > 0
+                      ? `${coopVotes.votedCount}/${coopVotes.totalPlayers} voted — tap the same room to launch!`
+                      : `All ${coopVotes.totalPlayers} players vote on the same room ↑`
+                  : coopVotes.localVoteNodeId && !coopVotes.allyVoteNodeId
+                    ? `Voted! Waiting for ${coopVotes.allyName}…`
+                    : !coopVotes.localVoteNodeId && coopVotes.allyVoteNodeId
+                      ? `${coopVotes.allyName} voted — tap the same room to launch!`
+                      : `Vote on the same room with ${coopVotes.allyName} to climb ↑`}
             </Text>
           </View>
         ) : (
@@ -228,7 +236,14 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             const isSpotlightFirst = node.id === firstReachableNodeId;
             const canInspectBoss = node.kind === 'boss' && !isReachable && Boolean(bossEncounter);
             const localVoted = Boolean(coopVotes && coopVotes.localVoteNodeId === node.id);
-            const allyVoted = Boolean(coopVotes && coopVotes.allyVoteNodeId === node.id);
+            const nodeAllyFighters = coopVotes?.allyVotes
+              ? coopVotes.allyVotes
+                  .filter(a => a.voteNodeId === node.id)
+                  .map(a => a.fighter)
+              : coopVotes && coopVotes.allyVoteNodeId === node.id && coopVotes.allyFighter
+                ? [coopVotes.allyFighter]
+                : [];
+            const allyVoted = nodeAllyFighters.length > 0;
             return (
               <MapNodeButton
                 key={node.id}
@@ -244,7 +259,8 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                 localVoted={localVoted}
                 allyVoted={allyVoted}
                 localFighter={coopVotes?.localFighter}
-                allyFighter={coopVotes?.allyFighter ?? undefined}
+                allyFighter={nodeAllyFighters[0]}
+                allyFighters={nodeAllyFighters}
                 spotlightTargetId={isSpotlightFirst ? 'spire:first-node' : undefined}
                 scrollRef={isSpotlightFirst ? scrollRef : undefined}
                 onPress={() => {
@@ -358,6 +374,7 @@ const MapNodeButton: React.FC<{
   allyVoted?: boolean;
   localFighter?: CharacterName;
   allyFighter?: CharacterName;
+  allyFighters?: readonly CharacterName[];
   spotlightTargetId?: string;
   scrollRef?: React.RefObject<ScrollView | null>;
   onPress: () => void;
@@ -375,6 +392,7 @@ const MapNodeButton: React.FC<{
   allyVoted = false,
   localFighter,
   allyFighter,
+  allyFighters,
   spotlightTargetId,
   scrollRef,
   onPress,
@@ -436,9 +454,15 @@ const MapNodeButton: React.FC<{
           <FighterAvatar character={localFighter} size={18} animate={false} />
         </View>
       )}
-      {allyVoted && allyFighter && (
-        <View style={st.votePinAlly} testID={`spire-node-vote-ally-${node.id}`}>
-          <FighterAvatar character={allyFighter} size={18} animate={false} />
+      {(allyFighters?.length ?? (allyVoted && allyFighter ? 1 : 0)) > 0 && (
+        <View style={st.votePinAllyRow} testID={`spire-node-vote-ally-${node.id}`}>
+          {(allyFighters && allyFighters.length > 0 ? allyFighters : allyFighter ? [allyFighter] : [])
+            .slice(0, 3)
+            .map((af, idx) => (
+              <View key={`${node.id}-vote-${af}-${idx}`} style={st.votePinAlly}>
+                <FighterAvatar character={af} size={18} animate={false} />
+              </View>
+            ))}
         </View>
       )}
     </SpireTactilePressable>
@@ -473,7 +497,8 @@ const st = StyleSheet.create({
   coopPromptMismatch: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   coopPromptText: { fontSize: 11.5, fontWeight: '900', color: INK },
   votePinLocal: { position: 'absolute', bottom: -10, left: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  votePinAlly: { position: 'absolute', bottom: -10, right: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: '#CCFBF1', borderWidth: 2, borderColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
+  votePinAllyRow: { position: 'absolute', bottom: -10, right: -8, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  votePinAlly: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#CCFBF1', borderWidth: 2, borderColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
   canvas: { width: '100%', maxWidth: 480, position: 'relative', marginTop: 6 },
   node: { borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
   nodeTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },

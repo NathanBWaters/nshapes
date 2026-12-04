@@ -265,7 +265,7 @@ export class CoopRoom extends DurableObject<Env> {
       this.sendToSocket(server, {
         type: 'ERROR',
         code: 'ROOM_FULL',
-        message: 'This Starfall Summit Duo room is already full.',
+        message: 'This Starfall Summit Co-Op room is already full (max 4 players).',
       });
       try {
         server.close(4001, 'ROOM_FULL');
@@ -312,11 +312,17 @@ export class CoopRoom extends DurableObject<Env> {
       const joinedOrder = activePlayers.reduce((max, p) => Math.max(max, p.joined_order), 0) + 1;
       sessionToken = providedToken || generateToken();
 
-      // Default second player to a distinct fighter if none explicitly requested
+      // Default each joining guest to an unused distinct fighter if none explicitly requested
       let initialFighter: CoopFighterName = requestedFighter;
       if (!url.searchParams.has('fighter') && role === 'guest') {
-        const hostFighter = activePlayers[0]?.fighter;
-        initialFighter = hostFighter === 'Sly Fox' ? 'Emperor Penguin' : 'Sly Fox';
+        const taken = new Set(activePlayers.map(p => p.fighter));
+        const defaultRotation: readonly CoopFighterName[] = [
+          'Orange Tabby',
+          'Sly Fox',
+          'Emperor Penguin',
+          'Panda',
+        ];
+        initialFighter = defaultRotation.find(f => !taken.has(f)) ?? 'Sly Fox';
       }
 
       this.ctx.storage.sql.exec(
@@ -661,7 +667,7 @@ export class CoopRoom extends DurableObject<Env> {
       return;
     }
     if (sender.role !== 'host') {
-      this.sendError(ws, 'NOT_HOST', 'Only the host can start the duo climb.');
+      this.sendError(ws, 'NOT_HOST', 'Only the host can start the co-op climb.');
       return;
     }
 
@@ -1426,17 +1432,38 @@ export class CoopRoom extends DurableObject<Env> {
     now: number,
   ): void {
     const players = this.getPlayerRows();
-    const target = msg.targetPlayerId
-      ? players.find(p => p.player_id === msg.targetPlayerId)
-      : players.find(p => p.player_id !== sender.player_id);
+    const others = players.filter(p => p.player_id !== sender.player_id);
+    const isHealGift =
+      msg.kind === 'heal' ||
+      (msg.kind === 'shop_gift' && msg.shopGift?.giftType === 'heal');
+
+    let target = msg.targetPlayerId
+      ? others.find(p => p.player_id === msg.targetPlayerId)
+      : undefined;
+
+    if (!target && others.length > 0) {
+      if (isHealGift) {
+        const uncaged = others.filter(p => p.caged === 0);
+        const candidates = uncaged.length > 0 ? uncaged : others;
+        const connected = candidates.filter(p => p.connected === 1);
+        const pool = connected.length > 0 ? connected : candidates;
+        target = [...pool].sort((a, b) => {
+          const aMissing = a.hearts < a.max_hearts ? 0 : 1;
+          const bMissing = b.hearts < b.max_hearts ? 0 : 1;
+          if (aMissing !== bMissing) return aMissing - bMissing;
+          const aRatio = a.hearts / Math.max(1, a.max_hearts);
+          const bRatio = b.hearts / Math.max(1, b.max_hearts);
+          return aRatio - bRatio;
+        })[0];
+      } else {
+        target = others.find(p => p.connected === 1) ?? others[0];
+      }
+    }
 
     if (!target) return;
 
     // Apply authoritative heart heal for heal gifts / shop heal gifts when target is uncaged
     let healedTarget = false;
-    const isHealGift =
-      msg.kind === 'heal' ||
-      (msg.kind === 'shop_gift' && msg.shopGift?.giftType === 'heal');
 
     if (isHealGift && target.caged === 0) {
       const healAmount = msg.shopGift?.healAmount ?? 1;

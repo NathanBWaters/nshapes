@@ -318,13 +318,13 @@ export interface SpireRun {
   dailyDate?: string;
   /** Rotating daily mutator active for a Daily Summit Climb */
   dailyMutatorId?: SummitDailyMutatorId;
-  /** Party size for this climb (undefined or 1 = solo, 2 = 2P Co-Op Duo with 1.75× foe HP) */
+  /** Party size for this climb (undefined or 1 = solo, 2/3/4 = 2–4P Co-Op with linear 2×/3×/4× foe HP) */
   coopPartySize?: SpireCoopPartySize;
-  /** 4-character co-op room code when climbing in 2P Co-Op Duo mode */
+  /** 4-character co-op room code when climbing in 2–4P Co-Op Party mode */
   coopRoomCode?: string;
 }
 
-export type SpireCoopPartySize = 1 | 2;
+export type SpireCoopPartySize = 1 | 2 | 3 | 4;
 
 export type SpireCoopConnectionState =
   | 'idle'
@@ -346,6 +346,14 @@ export interface SpireCoopPlayerView {
   caged?: boolean;
 }
 
+export interface SpireCoopAllyVoteView {
+  playerId: string;
+  name: string;
+  fighter: CharacterName;
+  voteNodeId: string | null;
+  connected: boolean;
+}
+
 export interface SpireCoopMapVotes {
   localPlayerId: string;
   localFighter: CharacterName;
@@ -355,6 +363,9 @@ export interface SpireCoopMapVotes {
   allyVoteNodeId: string | null;
   allyConnected: boolean;
   votesDiffer: boolean;
+  allyVotes?: readonly SpireCoopAllyVoteView[];
+  votedCount?: number;
+  totalPlayers?: number;
 }
 
 export interface SpireCoopShopConfig {
@@ -363,13 +374,17 @@ export interface SpireCoopShopConfig {
   allyHearts: number;
   allyMaxHearts: number;
   allyConnected: boolean;
+  allies?: readonly SpireCoopPlayerView[];
+  readyCount?: number;
+  totalPlayers?: number;
+  allAlliesReady?: boolean;
   giftHealCost: number;
   giftHealAmount: number;
   giftedHeal: boolean;
   localReady: boolean;
   allyReady: boolean;
-  onGiftHealToAlly: () => void;
-  onGiftWeaponToAlly: (offerIndex: number) => void;
+  onGiftHealToAlly: (targetPlayerId?: string) => void;
+  onGiftWeaponToAlly: (offerIndex: number, targetPlayerId?: string) => void;
 }
 
 export interface SpireCoopCampfireConfig {
@@ -378,11 +393,23 @@ export interface SpireCoopCampfireConfig {
   allyHearts: number;
   allyMaxHearts: number;
   allyConnected: boolean;
+  allies?: readonly SpireCoopPlayerView[];
+  readyCount?: number;
+  totalPlayers?: number;
+  allAlliesReady?: boolean;
   allyHealAmount: number;
   localReady: boolean;
   allyReady: boolean;
-  onHealAlly: () => void;
-  onDuoForge: (weaponId: string) => void;
+  onHealAlly: (targetPlayerId?: string) => void;
+  onDuoForge: (weaponId: string, targetPlayerId?: string) => void;
+}
+
+export interface SpireCoopBarrierAllyView {
+  playerId: string;
+  name: string;
+  fighter: CharacterName;
+  ready: boolean;
+  connected: boolean;
 }
 
 export interface SpireCoopReadyBarrier {
@@ -392,6 +419,10 @@ export interface SpireCoopReadyBarrier {
   allyReady: boolean;
   allyConnected: boolean;
   readyLabel?: string;
+  allies?: readonly SpireCoopBarrierAllyView[];
+  readyCount?: number;
+  totalPlayers?: number;
+  allAlliesReady?: boolean;
 }
 
 export interface SpireMeta {

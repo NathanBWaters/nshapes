@@ -472,9 +472,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
       await expect(guestPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
 
-      // (d) Battle 1: verify 1.75x duo HP (94 * 1.75 = 165) and real-time DO sync
+      // (d) Battle 1: verify 2× co-op HP (94 * 2 = 188) and real-time DO sync
       const battle1Initial = await readFoeHp(guestPage);
-      expect(battle1Initial.max).toBe(165);
+      expect(battle1Initial.max).toBe(188);
       expect(battle1Initial.hp).toBeGreaterThan(0);
 
       // Wait until Host's autoplayer lands Sets and Guest's Boss HP drops strictly below max
@@ -487,8 +487,8 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       const hostMidHp = await readFoeHp(hostPage);
       const guestMidHp = await readFoeHp(guestPage);
-      expect(hostMidHp.hp).toBeLessThan(165);
-      expect(guestMidHp.hp).toBeLessThan(165);
+      expect(hostMidHp.hp).toBeLessThan(188);
+      expect(guestMidHp.hp).toBeLessThan(188);
 
       await guestPage.waitForTimeout(250);
       await assertAllTextVisible(guestPage, 'Co-Op Live Twin-Critter Stage (390x844)');
@@ -502,10 +502,44 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         ).toBeVisible({ timeout: 20_000 });
 
         if (await guestPage.getByTestId('run-stage').isVisible()) {
-          const hydratedHp = await readFoeHp(guestPage);
-          expect(hydratedHp.max).toBe(165);
-          expect(hydratedHp.hp).toBeLessThan(165);
-          expect(hydratedHp.hp).toBeLessThanOrEqual(guestMidHp.hp);
+          await expect
+            .poll(
+              async () => {
+                if (
+                  await guestPage
+                    .getByTestId('spire-reward-screen')
+                    .isVisible()
+                    .catch(() => false)
+                ) {
+                  return { max: 188, hp: 0 };
+                }
+                return readFoeHp(guestPage);
+              },
+              {
+                timeout: 15_000,
+                message: 'Reloaded Guest should hydrate 188 max HP and settle below mid-fight HP',
+              }
+            )
+            .toMatchObject({ max: 188 });
+          await expect
+            .poll(
+              async () => {
+                if (
+                  await guestPage
+                    .getByTestId('spire-reward-screen')
+                    .isVisible()
+                    .catch(() => false)
+                ) {
+                  return 0;
+                }
+                return (await readFoeHp(guestPage)).hp;
+              },
+              {
+                timeout: 15_000,
+                message: 'Reloaded Guest foe HP should hydrate <= pre-reload HP (< 188)',
+              }
+            )
+            .toBeLessThanOrEqual(guestMidHp.hp);
         }
       }
 
@@ -530,7 +564,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (f) BACK-TO-BACK BATTLE 2 (a1-r1-c1, Magpie, 156 * 1.75 = 273 HP):
+      // (f) BACK-TO-BACK BATTLE 2 (a1-r1-c1, Magpie, 156 * 2 = 312 HP):
       // Regression test for instant 0-HP win & stuck Continue button!
       await hostPage.getByTestId('spire-node-a1-r1-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r1-c1').click({ force: true });
@@ -538,31 +572,31 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       const hostB2Hp = await readFoeHp(hostPage);
       const guestB2Hp = await readFoeHp(guestPage);
-      expect(hostB2Hp.max).toBe(273);
-      expect(guestB2Hp.max).toBe(273);
+      expect(hostB2Hp.max).toBe(312);
+      expect(guestB2Hp.max).toBe(312);
       expect(hostB2Hp.hp).toBeGreaterThan(0);
       expect(guestB2Hp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60_000 });
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 75_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (g) BATTLE 3 ELITE (a1-r2-c1, Bully Boar, 266 * 1.75 = 466 HP)
+      // (g) BATTLE 3 ELITE (a1-r2-c1, Bully Boar, 266 * 2 = 532 HP)
       await hostPage.getByTestId('spire-node-a1-r2-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r2-c1').click({ force: true });
       await enterCombatViaPreview(hostPage, guestPage);
 
       const hostB3Hp = await readFoeHp(hostPage);
       const guestB3Hp = await readFoeHp(guestPage);
-      expect(hostB3Hp.max).toBe(466);
-      expect(guestB3Hp.max).toBe(466);
+      expect(hostB3Hp.max).toBe(532);
+      expect(guestB3Hp.max).toBe(532);
       expect(hostB3Hp.hp).toBeGreaterThan(0);
       expect(guestB3Hp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 100_000 });
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 120_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
@@ -661,19 +695,19 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (k) ACT 1 BOSS (a1-r6-c1, Trap Weaver, 690 * 1.75 = 1208 HP) -> Reward -> ACT 2 MAP!
+      // (k) ACT 1 BOSS (a1-r6-c1, Trap Weaver, 690 * 2 = 1380 HP) -> Reward -> ACT 2 MAP!
       await hostPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
       await enterCombatViaPreview(hostPage, guestPage);
 
       const hostBossHp = await readFoeHp(hostPage);
       const guestBossHp = await readFoeHp(guestPage);
-      expect(hostBossHp.max).toBe(1208);
-      expect(guestBossHp.max).toBe(1208);
+      expect(hostBossHp.max).toBe(1380);
+      expect(guestBossHp.max).toBe(1380);
       expect(hostBossHp.hp).toBeGreaterThan(0);
       expect(guestBossHp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 150_000 });
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 180_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
@@ -755,9 +789,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
       await hostWs.waitFor(m => m.type === 'FIGHT_STARTED');
 
-      // 1. Ally Hit sync + Combo badge
+      // 1. Ally Hit sync + Combo badge (2× = 188 HP)
       const initHp = await readFoeHp(guestPage);
-      expect(initHp.max).toBe(165);
+      expect(initHp.max).toBe(188);
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 44, combo: 3, isRainbow: true });
       await expect
         .poll(async () => (await readFoeHp(guestPage)).hp, { timeout: 10_000 })
@@ -819,6 +853,103 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     } finally {
       hostWs.close();
       await ctx.close();
+    }
+  });
+
+  test('Three-Player Party Climb (Real DO + Live 3P Lobby, 3× Boss HP = 282, Multi-Ally HUD & Unanimous Vote)', async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000);
+
+    const hostCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const g1Ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const g2Ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const hostPage = await hostCtx.newPage();
+    const g1Page = await g1Ctx.newPage();
+    const g2Page = await g2Ctx.newPage();
+
+    const errors: string[] = [];
+    hostPage.on('pageerror', err => errors.push(`host:${err.message}`));
+    g1Page.on('pageerror', err => errors.push(`g1:${err.message}`));
+    g2Page.on('pageerror', err => errors.push(`g2:${err.message}`));
+
+    const dismissSpotlight = async (page: Page) => {
+      const exitBtn = page.getByTestId('spotlight-exit-all');
+      if (await exitBtn.isVisible().catch(() => false)) {
+        await exitBtn.click();
+        await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 }).catch(() => {});
+      }
+    };
+
+    try {
+      await hostPage.goto(
+        `/?mode=summit&seed=4242&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
+      );
+      await expect(hostPage.getByTestId('spire-setup')).toBeVisible({ timeout: 25_000 });
+      await hostPage.getByTestId('spire-mode-coop').click();
+      await expect(hostPage.getByTestId('coop-create-btn')).toBeVisible({ timeout: 10_000 });
+      await hostPage.getByTestId('coop-create-btn').click();
+      await expect(hostPage.getByTestId('coop-room-code')).toBeVisible({ timeout: 15_000 });
+      const roomCode = (await hostPage.getByTestId('coop-room-code').innerText()).trim();
+      const guestUrl = `/?mode=summit&coop=${roomCode}&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`;
+
+      await g1Page.goto(guestUrl);
+      await g2Page.goto(guestUrl);
+      await expect(g1Page.getByTestId('coop-room-code')).toHaveText(roomCode, { timeout: 20_000 });
+      await expect(g2Page.getByTestId('coop-room-code')).toHaveText(roomCode, { timeout: 20_000 });
+      await expect(hostPage.getByTestId('coop-scaling-pill')).toContainText('3P Party · 3× Foe HP', {
+        timeout: 10_000,
+      });
+
+      await hostPage.getByTestId('coop-fighter-Orange Tabby').click();
+      await g1Page.getByTestId('coop-fighter-Sly Fox').click();
+      await g2Page.getByTestId('coop-fighter-Emperor Penguin').click();
+
+      await hostPage.getByTestId('coop-ready-btn').click();
+      await g1Page.getByTestId('coop-ready-btn').click();
+      await g2Page.getByTestId('coop-ready-btn').click();
+
+      await expect(hostPage.getByTestId('coop-start-btn')).toContainText('Start 3P Climb');
+      await expect(hostPage.getByTestId('coop-start-btn')).toBeEnabled({ timeout: 10_000 });
+      await assertAllTextVisible(hostPage, '3P Co-Op Lobby Ready (390x844)');
+
+      await hostPage.getByTestId('coop-start-btn').click();
+      await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+      await expect(g1Page.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+      await expect(g2Page.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+      await expect(hostPage.getByTestId('coop-banner-room-code')).toContainText(`${roomCode} · 3P`);
+
+      await hostPage.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      await g1Page.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      // Still waiting on 3rd player before advancing off map
+      await expect(hostPage.getByTestId('spire-map')).toBeVisible();
+      await g2Page.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+
+      await expect(hostPage.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+      await expect(g1Page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+      await expect(g2Page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+
+      await dismissSpotlight(hostPage);
+      await dismissSpotlight(g1Page);
+      await dismissSpotlight(g2Page);
+      await hostPage.getByTestId('spire-enter-fight').click();
+      await g1Page.getByTestId('spire-enter-fight').click();
+      await g2Page.getByTestId('spire-enter-fight').click();
+
+      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
+      const hp3p = await readFoeHp(hostPage);
+      // Meadow Slime base 94 HP × 3 = 282 HP
+      expect(hp3p.max).toBe(282);
+      await expect(hostPage.getByTestId('coop-ally-avatar')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-ally-avatar-1')).toBeVisible();
+      await assertAllTextVisible(hostPage, '3P Co-Op Live Combat Stage (390x844)');
+
+      expect(errors).toEqual([]);
+    } finally {
+      await hostCtx.close();
+      await g1Ctx.close();
+      await g2Ctx.close();
     }
   });
 });

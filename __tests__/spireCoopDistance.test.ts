@@ -1202,7 +1202,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
               nodeId: node1,
               foeName: 'Old Foe',
               bossHp: 0,
-              bossMaxHp: 165,
+              bossMaxHp: 188,
               waveIndex: 0,
               totalWaves: 1,
               startedAt: 1000,

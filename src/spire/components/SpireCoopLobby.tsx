@@ -22,8 +22,10 @@ import {
 } from '@/adventure/dailySeed';
 import { sfx } from '@/audio';
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { formatAscensionDescription } from '../data/displayCopy';
-import type { SpireCoopConnectionState, SpireCoopPlayerView } from '../types';
+import { scaleFoeHpForParty } from '../engine/bridge';
+import type { SpireCoopConnectionState, SpireCoopPartySize, SpireCoopPlayerView } from '../types';
 import { SpireFighterPicker } from './SpireFighterPicker';
 import {
   SpireStatPop,
@@ -37,6 +39,7 @@ export interface SpireCoopLobbyProps {
   isHost: boolean;
   localPlayer: SpireCoopPlayerView | null;
   allyPlayer: SpireCoopPlayerView | null;
+  allyPlayers?: readonly SpireCoopPlayerView[];
   selectedFighter: CharacterName;
   fighterWins?: Readonly<Record<string, number>>;
   ascension: number;
@@ -80,6 +83,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   isHost,
   localPlayer,
   allyPlayer,
+  allyPlayers,
   selectedFighter,
   fighterWins,
   ascension,
@@ -145,15 +149,23 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   const connStyle = CONNECTION_BADGE[connectionState];
 
   const localReady = Boolean(localPlayer?.ready);
-  const allyStatusText = !allyPlayer
-    ? 'Waiting for partner to join…'
-    : !allyPlayer.connected
-      ? `${allyPlayer.name} · Reconnecting…`
-      : allyPlayer.ready
-        ? `${allyPlayer.name} · Ready ✓`
-        : `${allyPlayer.name} · Choosing fighter…`;
-
+  const alliesList = useMemo(
+    () => (allyPlayers ? [...allyPlayers] : allyPlayer ? [allyPlayer] : []),
+    [allyPlayers, allyPlayer]
+  );
+  const partySize = Math.max(1, Math.min(COOP_MAX_PLAYERS, 1 + alliesList.length)) as SpireCoopPartySize;
+  const foeHpScale = scaleFoeHpForParty(100, partySize >= 2 ? partySize : 2) / 100;
   const displayLocalFighter = localPlayer?.fighter ?? selectedFighter;
+  const allAlliesReady = alliesList.length >= 1 && alliesList.every(a => a.ready && a.connected);
+
+  const renderAllyStatusText = (ally: SpireCoopPlayerView | null, slotIndex: number): string => {
+    if (!ally) {
+      return slotIndex === 1 ? 'Waiting for ally to join…' : 'Open slot (3P / 4P)';
+    }
+    if (!ally.connected) return `${ally.name} · Reconnecting…`;
+    if (ally.ready) return `${ally.name} · Ready ✓`;
+    return `${ally.name} · Choosing fighter…`;
+  };
 
   return (
     <View style={st.stack} testID="coop-lobby">
@@ -161,10 +173,10 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
       <View style={st.card}>
         <View style={st.headerRow}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Eyebrow text="2P CO-OP DUO" color={COLORS.actionYellow} />
-            <Text style={st.title}>Starfall Duo Climb</Text>
+            <Eyebrow text="2–4P CO-OP PARTY" color={COLORS.actionYellow} />
+            <Text style={st.title}>Starfall Party Climb</Text>
             <Text style={st.sub}>
-              Twin boards, 1.75× shared HP across all battles, Cross-Parries, shared Synergy &amp; Golden Cage revives!
+              Shared boards, 2× / 3× / 4× foe HP scaling, Cross-Parries, shared Synergy &amp; Golden Cage revives!
             </Text>
           </View>
           <View
@@ -211,7 +223,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
           <View style={st.entryWrap}>
             <Btn
               testID="coop-create-btn"
-              label={connectionState === 'creating' ? 'Creating Room…' : 'Create Duo Room'}
+              label={connectionState === 'creating' ? 'Creating Room…' : 'Create Co-Op Room'}
               icon="lorc/two-shadows"
               disabled={busyConnecting}
               onPress={() => {
@@ -222,7 +234,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
 
             <View style={st.dividerRow}>
               <View style={st.dividerLine} />
-              <Text style={st.dividerText}>OR JOIN A PARTNER</Text>
+              <Text style={st.dividerText}>OR JOIN A PARTY</Text>
               <View style={st.dividerLine} />
             </View>
 
@@ -297,8 +309,8 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               {inviteUrl}
             </Text>
 
-            {/* Both Players Stage */}
-            <View style={st.duoStage}>
+            {/* 2–4 Player Party Grid */}
+            <View style={st.partyGrid} testID="coop-party-grid">
               {/* Local Player Slot */}
               <View style={[st.playerSlot, localReady && st.playerSlotReady]}>
                 <View style={st.roleRow}>
@@ -311,7 +323,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 </View>
                 <FighterAvatar
                   character={displayLocalFighter}
-                  size={54}
+                  size={48}
                   mood={localReady ? 'victory' : 'anticipation'}
                   framed
                 />
@@ -323,45 +335,71 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 </Text>
               </View>
 
-              {/* Partner Slot */}
-              <View
-                style={[
-                  st.playerSlot,
-                  allyPlayer?.ready && allyPlayer.connected && st.playerSlotReady,
-                  !allyPlayer && st.playerSlotEmpty,
-                ]}
-              >
-                <View style={st.roleRow}>
-                  <Text style={st.roleTag}>
-                    {allyPlayer ? (allyPlayer.role === 'host' ? 'HOST · ALLY' : 'GUEST · ALLY') : 'PARTNER SLOT'}
-                  </Text>
-                  {allyPlayer?.ready && allyPlayer.connected && (
-                    <View style={st.readyMiniBadge}>
-                      <Text style={st.readyMiniText}>READY</Text>
+              {/* Slots 2..4 (Joined allies + open party slots) */}
+              {Array.from({ length: COOP_MAX_PLAYERS - 1 }, (_, idx) => {
+                const slotAlly = alliesList[idx] ?? null;
+                const slotNum = idx + 2;
+                const isFirstAlly = idx === 0;
+                const statusTestID = isFirstAlly ? 'coop-ally-status' : `coop-ally-status-${slotNum}`;
+                return (
+                  <View
+                    key={slotAlly?.playerId ?? `open-slot-${slotNum}`}
+                    testID={`coop-party-slot-${slotNum}`}
+                    style={[
+                      st.playerSlot,
+                      slotAlly?.ready && slotAlly.connected && st.playerSlotReady,
+                      !slotAlly && st.playerSlotEmpty,
+                    ]}
+                  >
+                    <View style={st.roleRow}>
+                      <Text style={st.roleTag}>
+                        {slotAlly
+                          ? slotAlly.role === 'host'
+                            ? 'HOST · ALLY'
+                            : `ALLY ${idx + 1}`
+                          : slotNum === 2
+                            ? 'PARTNER SLOT'
+                            : `OPEN ${slotNum}P`}
+                      </Text>
+                      {slotAlly?.ready && slotAlly.connected && (
+                        <View style={st.readyMiniBadge}>
+                          <Text style={st.readyMiniText}>READY</Text>
+                        </View>
+                      )}
                     </View>
-                  )}
-                </View>
-                {allyPlayer ? (
-                  <>
-                    <FighterAvatar
-                      character={allyPlayer.fighter}
-                      size={54}
-                      mood={allyPlayer.ready ? 'victory' : 'anticipation'}
-                      framed
-                    />
-                    <Text style={st.slotName} numberOfLines={1}>
-                      {allyPlayer.fighter}
+                    {slotAlly ? (
+                      <>
+                        <FighterAvatar
+                          character={slotAlly.fighter}
+                          size={48}
+                          mood={slotAlly.ready ? 'victory' : 'anticipation'}
+                          framed
+                        />
+                        <Text style={st.slotName} numberOfLines={1}>
+                          {slotAlly.fighter}
+                        </Text>
+                      </>
+                    ) : (
+                      <View style={st.emptyAvatar}>
+                        <Icon name="lorc/two-shadows" size={24} color={TONE.spent} noShadow />
+                      </View>
+                    )}
+                    <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>
+                      {renderAllyStatusText(slotAlly, idx + 1)}
                     </Text>
-                  </>
-                ) : (
-                  <View style={st.emptyAvatar}>
-                    <Icon name="lorc/two-shadows" size={28} color={TONE.spent} noShadow />
                   </View>
-                )}
-                <Text testID="coop-ally-status" style={st.slotStatus} numberOfLines={2}>
-                  {allyStatusText}
-                </Text>
-              </View>
+                );
+              })}
+            </View>
+
+            {/* Party Size & Enemy Scaling Pill */}
+            <View style={st.scalingPill} testID="coop-scaling-pill">
+              <Icon name="lorc/crossed-swords" size={12} color="#92400E" noShadow />
+              <Text style={st.scalingPillText}>
+                {partySize >= 2
+                  ? `${partySize}P Party · ${foeHpScale}× Foe HP`
+                  : 'Waiting for 1–3 allies · 2×–4× Foe HP'}
+              </Text>
             </View>
 
             {/* Ascension Selector (Host) / Read-Only Preview (Guest) with live description */}
@@ -427,7 +465,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               {isHost && (
                 <Btn
                   testID="coop-start-btn"
-                  label="Start Duo Climb"
+                  label={partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb'}
                   icon="lorc/mountaintop"
                   disabled={!canStartClimb}
                   onPress={() => {
@@ -442,15 +480,17 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
             {!isHost && (
               <Text style={st.guestHint}>
                 {canStartClimb
-                  ? 'Both climbers ready! Waiting for Host to launch…'
-                  : 'Pick your climber and tap Ready Up when set.'}
+                  ? `All ${partySize} climbers ready! Waiting for Host to launch…`
+                  : localReady && !allAlliesReady
+                    ? 'Waiting for allies to ready up…'
+                    : 'Pick your climber and tap Ready Up when set.'}
               </Text>
             )}
           </View>
         )}
       </View>
 
-      {/* Fighter Picker & Live Stats/Kit Preview for Duo Climb */}
+      {/* Fighter Picker & Live Stats/Kit Preview for Party Climb */}
       <SpireFighterPicker
         selectedFighter={displayLocalFighter}
         fighterWins={fighterWins}
@@ -460,7 +500,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
         }}
         testIdPrefix="coop-fighter"
         kitTestID="coop-fighter-kit"
-        title="YOUR DUO CLIMBER"
+        title="YOUR CO-OP CLIMBER"
         darkFrame
         compactTiles
         showSummitBonus={false}
@@ -591,16 +631,36 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  duoStage: { flexDirection: 'row', gap: 10 },
+  partyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   playerSlot: {
-    flex: 1,
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: 132,
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     backgroundColor: COLORS.paperBeige,
     borderRadius: 12,
     borderWidth: 2,
     borderColor: '#D6CFC4',
-    padding: 10,
+    padding: 9,
+  },
+  scalingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  scalingPillText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#92400E',
+    fontVariant: ['tabular-nums'],
   },
   playerSlotReady: {
     backgroundColor: '#F0FDFA',

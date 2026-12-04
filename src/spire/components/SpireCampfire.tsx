@@ -69,6 +69,7 @@ const SpireCampfire: React.FC<Props> = ({
   const reduced = useReducedMotion();
   const [subMode, setSubMode] = useState<'main' | 'forge' | 'duo_forge' | 'meditate'>('main');
   const [focusedForgeId, setFocusedForgeId] = useState<string | null>(null);
+  const [selectedAllyId, setSelectedAllyId] = useState<string | null>(null);
   const [forgedUpgrade, setForgedUpgrade] = useState<{
     weaponId: string;
     fromLevel: number;
@@ -122,6 +123,19 @@ const SpireCampfire: React.FC<Props> = ({
   const availSkills = campfire.skillOptions.filter(id => !run.skillNodes.includes(id));
   const focusedWeapon = forgeable.find(w => w.id === focusedForgeId) ?? forgeable[0] ?? null;
 
+  const coopAllies = coopCampfire?.allies ?? [];
+  const selectedAlly =
+    coopAllies.find(a => a.playerId === selectedAllyId) ??
+    coopAllies.find(a => a.connected) ??
+    coopAllies[0] ??
+    null;
+  const targetAllyId = selectedAlly?.playerId;
+  const targetAllyName = selectedAlly?.name ?? coopCampfire?.allyName ?? 'Ally';
+  const targetAllyFighter = selectedAlly?.fighter ?? coopCampfire?.allyFighter;
+  const targetAllyHearts = selectedAlly?.hearts ?? coopCampfire?.allyHearts ?? 5;
+  const targetAllyMaxHearts = selectedAlly?.maxHearts ?? coopCampfire?.allyMaxHearts ?? 5;
+  const targetAllyConnected = selectedAlly?.connected ?? coopCampfire?.allyConnected ?? false;
+
   const swapKey = campfire.resolved ? 'resolved' : subMode;
   const campfireScrollRef = useRef<ScrollView | null>(null);
   useAutoSpotlight({
@@ -169,14 +183,14 @@ const SpireCampfire: React.FC<Props> = ({
             {coopCampfire && (
               <View style={st.allyFireWrap} testID="spire-campfire-ally-avatar">
                 <FighterAvatar
-                  character={coopCampfire.allyFighter}
+                  character={targetAllyFighter!}
                   size={48}
-                  health={coopCampfire.allyHearts}
-                  maxHealth={coopCampfire.allyMaxHearts}
+                  health={targetAllyHearts}
+                  maxHealth={targetAllyMaxHearts}
                   mood={coopCampfire.allyReady ? 'victory' : 'idle'}
                 />
                 <Text style={st.allyFireHearts}>
-                  ♥ {coopCampfire.allyHearts}/{coopCampfire.allyMaxHearts}
+                  ♥ {targetAllyHearts}/{targetAllyMaxHearts}
                 </Text>
               </View>
             )}
@@ -209,8 +223,12 @@ const SpireCampfire: React.FC<Props> = ({
               {coopCampfire && (coopCampfire.localReady || coopCampfire.allyReady) && (
                 <Text style={st.coopWaitNote} testID="spire-campfire-coop-status">
                   {coopCampfire.localReady && !coopCampfire.allyReady
-                    ? `Waiting for ${coopCampfire.allyName} by the fire…`
-                    : `${coopCampfire.allyName} is ready ✓`}
+                    ? (coopCampfire.totalPlayers ?? 2) > 2
+                      ? `Waiting for ${coopCampfire.allyName} (${coopCampfire.readyCount ?? 1}/${coopCampfire.totalPlayers} ready)…`
+                      : `Waiting for ${coopCampfire.allyName} by the fire…`
+                    : (coopCampfire.totalPlayers ?? 2) > 2
+                      ? 'All allies ready ✓'
+                      : `${coopCampfire.allyName} is ready ✓`}
                 </Text>
               )}
               <Btn
@@ -303,26 +321,61 @@ const SpireCampfire: React.FC<Props> = ({
 
               {coopCampfire && (
                 <>
+                  {coopAllies.length > 1 && (
+                    <View style={st.targetPickerCard} testID="spire-campfire-targets">
+                      <Text style={st.targetPickerLabel}>ALLY TARGET FOR HEAL / DUO FORGE:</Text>
+                      <View style={st.targetPickerRow}>
+                        {coopAllies.map(ally => {
+                          const active = ally.playerId === targetAllyId;
+                          return (
+                            <SpireTactilePressable
+                              key={ally.playerId}
+                              testID={`spire-campfire-target-${ally.playerId}`}
+                              small
+                              onPress={() => {
+                                sfx('click');
+                                setSelectedAllyId(ally.playerId);
+                              }}
+                              style={[st.targetPill, active && st.targetPillActive]}
+                            >
+                              <FighterAvatar character={ally.fighter} size={18} animate={false} />
+                              <Text
+                                style={[st.targetPillText, active && st.targetPillTextActive]}
+                                numberOfLines={1}
+                              >
+                                {`${ally.name.split(' ')[0]} · ${ally.hearts}/${ally.maxHearts}♥`}
+                              </Text>
+                            </SpireTactilePressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
                   <SpireStaggerItem index={3} count={5} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
                     <SpireTactilePressable
                       testID="spire-campfire-heal-ally"
-                      disabled={!coopCampfire.allyConnected}
+                      disabled={!targetAllyConnected}
                       onPress={() => {
                         band.cue('heal');
                         setActedMood('victory');
                         setReaction({ type: 'heal', id: ++reactionSeqRef.current });
                         pulseFire();
-                        coopCampfire.onHealAlly();
+                        if (targetAllyId !== undefined) {
+                          coopCampfire.onHealAlly(targetAllyId);
+                        } else {
+                          coopCampfire.onHealAlly();
+                        }
                       }}
-                      style={[st.optCard, st.duoOptCard, !coopCampfire.allyConnected && { opacity: 0.45 }]}
+                      style={[st.optCard, st.duoOptCard, !targetAllyConnected && { opacity: 0.45 }]}
                     >
                       <View style={[st.optIcon, { backgroundColor: '#CCFBF1', borderColor: '#0F766E' }]}>
                         <Icon name="delapouite/present" size={26} color="#0F766E" />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.optTitle}>Heal Ally ({coopCampfire.allyName})</Text>
+                        <Text style={st.optTitle}>Heal Ally ({targetAllyName})</Text>
                         <Text style={st.optDesc}>
-                          Send +{coopCampfire.allyHealAmount} ♥ to {coopCampfire.allyName} ({coopCampfire.allyHearts}/{coopCampfire.allyMaxHearts} ♥) and warm yourself +1 ♥.
+                          Send +{coopCampfire.allyHealAmount} ♥ to {targetAllyName} ({targetAllyHearts}/{targetAllyMaxHearts} ♥) and warm yourself +1 ♥.
                         </Text>
                       </View>
                     </SpireTactilePressable>
@@ -331,21 +384,21 @@ const SpireCampfire: React.FC<Props> = ({
                   <SpireStaggerItem index={4} count={5} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
                     <SpireTactilePressable
                       testID="spire-campfire-duo-forge-open"
-                      disabled={forgeable.length === 0 || !coopCampfire.allyConnected}
+                      disabled={forgeable.length === 0 || !targetAllyConnected}
                       onPress={() => { sfx('click'); setSubMode('duo_forge'); }}
                       style={[
                         st.optCard,
                         { borderColor: '#7C3AED' },
-                        (forgeable.length === 0 || !coopCampfire.allyConnected) && { opacity: 0.45 },
+                        (forgeable.length === 0 || !targetAllyConnected) && { opacity: 0.45 },
                       ]}
                     >
                       <View style={[st.optIcon, { backgroundColor: '#F5F3FF', borderColor: '#7C3AED' }]}>
                         <Icon name="lorc/anvil" size={26} color="#7C3AED" />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.optTitle}>Duo Forge</Text>
+                        <Text style={st.optTitle}>Duo Forge ({targetAllyName})</Text>
                         <Text style={st.optDesc}>
-                          Upgrade 1 weapon +1 Level AND send a forge spark to empower {coopCampfire.allyName}&apos;s belt!
+                          Upgrade 1 weapon +1 Level AND send a forge spark to empower {targetAllyName}&apos;s belt!
                         </Text>
                       </View>
                     </SpireTactilePressable>
@@ -357,7 +410,7 @@ const SpireCampfire: React.FC<Props> = ({
             <View style={st.subCard}>
               <Text style={st.secTitle}>
                 {subMode === 'duo_forge'
-                  ? `DUO FORGE (+1 LEVEL + SPARK TO ${coopCampfire?.allyName.toUpperCase() ?? 'ALLY'})`
+                  ? `DUO FORGE (+1 LEVEL + SPARK TO ${targetAllyName.toUpperCase()})`
                   : 'CHOOSE A WEAPON TO FORGE (+1 LEVEL)'}
               </Text>
               <View style={{ gap: 8 }}>
@@ -392,7 +445,11 @@ const SpireCampfire: React.FC<Props> = ({
                                   isDuo,
                                 });
                                 if (isDuo && coopCampfire) {
-                                  coopCampfire.onDuoForge(w.id);
+                                  if (targetAllyId !== undefined) {
+                                    coopCampfire.onDuoForge(w.id, targetAllyId);
+                                  } else {
+                                    coopCampfire.onDuoForge(w.id);
+                                  }
                                 } else {
                                   onForge(w.id);
                                 }
@@ -494,6 +551,13 @@ const st = StyleSheet.create({
   allyFireWrap: { alignItems: 'center', gap: 2 },
   allyFireHearts: { fontSize: 10.5, fontWeight: '900', color: '#FED7AA', fontVariant: ['tabular-nums'] },
   duoOptCard: { borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
+  targetPickerCard: { backgroundColor: '#F0FDFA', borderRadius: 10, borderWidth: 1.5, borderColor: '#0F766E', padding: 9, gap: 6 },
+  targetPickerLabel: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: '#0F766E' },
+  targetPickerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  targetPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 3 },
+  targetPillActive: { backgroundColor: '#0F766E', borderColor: INK },
+  targetPillText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
+  targetPillTextActive: { color: COLORS.canvasWhite },
   coopWaitNote: { fontSize: 12, fontWeight: '900', color: '#0F766E', textAlign: 'center' },
 });
 

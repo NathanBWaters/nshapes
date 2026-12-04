@@ -21,7 +21,9 @@ export interface SpireCoopBannerProps {
   roomCode: string;
   connectionState: SpireCoopConnectionState;
   ally: SpireCoopPlayerView | null;
+  allies?: readonly SpireCoopPlayerView[];
   allyPhaseReady?: boolean;
+  phaseReadyByPlayer?: Readonly<Record<string, boolean>>;
   notice?: string | null;
 }
 
@@ -29,68 +31,130 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   roomCode,
   connectionState,
   ally,
+  allies,
   allyPhaseReady = false,
+  phaseReadyByPlayer,
   notice,
 }) => {
+  const alliesList = allies ? [...allies] : ally ? [ally] : [];
+  const partyCount = Math.max(1, 1 + alliesList.length);
+  const primaryAlly = alliesList[0] ?? null;
+
   const localDisconnected =
     connectionState === 'reconnecting' ||
     connectionState === 'connecting' ||
     connectionState === 'error';
-  const allyDisconnected = Boolean(ally && !ally.connected);
+  const disconnectedAlly = alliesList.find(a => !a.connected) ?? null;
+  const allyDisconnected = Boolean(disconnectedAlly);
   const showReconnectBar = localDisconnected || allyDisconnected;
 
-  const statusPill = !ally
-    ? { label: 'WAITING', bg: '#E5E0D8', fg: TONE.spent, border: '#B8B0A4' }
-    : !ally.connected
-      ? { label: 'OFFLINE', bg: '#FFEDD5', fg: '#C2410C', border: '#EA580C' }
-      : ally.caged
-        ? { label: 'CAGED', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' }
-        : allyPhaseReady
-          ? { label: 'READY ✓', bg: '#CCFBF1', fg: '#0F766E', border: '#0F766E' }
-          : { label: 'ONLINE', bg: '#E0F2FE', fg: '#0369A1', border: '#0284C7' };
+  const getStatusPill = (member: SpireCoopPlayerView | null) => {
+    if (!member) {
+      return { label: 'WAITING', bg: '#E5E0D8', fg: TONE.spent, border: '#B8B0A4' };
+    }
+    const ready = phaseReadyByPlayer
+      ? Boolean(phaseReadyByPlayer[member.playerId])
+      : allyPhaseReady;
+    if (!member.connected) {
+      return { label: 'OFFLINE', bg: '#FFEDD5', fg: '#C2410C', border: '#EA580C' };
+    }
+    if (member.caged) {
+      return { label: 'CAGED', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' };
+    }
+    if (ready) {
+      return { label: 'READY ✓', bg: '#CCFBF1', fg: '#0F766E', border: '#0F766E' };
+    }
+    return { label: 'ONLINE', bg: '#E0F2FE', fg: '#0369A1', border: '#0284C7' };
+  };
+
+  const singleStatusPill = getStatusPill(primaryAlly);
+  const isSquad = alliesList.length > 1;
 
   return (
     <View style={st.wrap} testID="coop-banner">
       <View style={st.bar}>
         <View style={st.roomPill} testID="coop-banner-room-code">
           <Icon name="lorc/two-shadows" size={12} color={COLORS.actionYellow} noShadow />
-          <Text style={st.roomCodeText}>{roomCode}</Text>
+          <Text style={st.roomCodeText}>{`${roomCode} · ${partyCount}P`}</Text>
         </View>
 
-        {ally ? (
-          <View style={st.allyRow}>
-            <FighterAvatar
-              character={ally.fighter}
-              size={22}
-              health={ally.hearts}
-              maxHealth={ally.maxHearts}
-              animate={false}
-            />
-            <Text style={st.allyName} numberOfLines={1}>
-              {ally.name}
-            </Text>
-            <SpireStatPop value={ally.hearts} style={st.heartsWrap}>
-              <Heart size={11} />
-              <Text style={st.heartsText}>
-                {ally.hearts}/{ally.maxHearts}
-              </Text>
-            </SpireStatPop>
+        {isSquad ? (
+          <View style={st.squadList}>
+            {alliesList.map((member, idx) => {
+              const pill = getStatusPill(member);
+              return (
+                <View key={member.playerId} style={st.squadChip}>
+                  <FighterAvatar
+                    character={member.fighter}
+                    size={18}
+                    health={member.hearts}
+                    maxHealth={member.maxHearts}
+                    animate={false}
+                  />
+                  <Text style={st.allyName} numberOfLines={1}>
+                    {member.name.split(' ')[0]}
+                  </Text>
+                  <View style={st.heartsWrap}>
+                    <Heart size={9.5} />
+                    <Text style={st.heartsText}>
+                      {member.hearts}/{member.maxHearts}
+                    </Text>
+                  </View>
+                  <View
+                    testID={idx === 0 ? 'coop-banner-ally-status' : `coop-banner-ally-status-${idx}`}
+                    style={[
+                      st.statusPillCompact,
+                      { backgroundColor: pill.bg, borderColor: pill.border },
+                    ]}
+                  >
+                    <Text style={[st.statusTextCompact, { color: pill.fg }]}>
+                      {pill.label.replace(' ✓', '✓')}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
           </View>
         ) : (
-          <Text style={st.waitingText} numberOfLines={1}>
-            Waiting for partner…
-          </Text>
-        )}
+          <>
+            {primaryAlly ? (
+              <View style={st.allyRow}>
+                <FighterAvatar
+                  character={primaryAlly.fighter}
+                  size={22}
+                  health={primaryAlly.hearts}
+                  maxHealth={primaryAlly.maxHearts}
+                  animate={false}
+                />
+                <Text style={st.allyName} numberOfLines={1}>
+                  {primaryAlly.name}
+                </Text>
+                <SpireStatPop value={primaryAlly.hearts} style={st.heartsWrap}>
+                  <Heart size={11} />
+                  <Text style={st.heartsText}>
+                    {primaryAlly.hearts}/{primaryAlly.maxHearts}
+                  </Text>
+                </SpireStatPop>
+              </View>
+            ) : (
+              <Text style={st.waitingText} numberOfLines={1}>
+                Waiting for ally…
+              </Text>
+            )}
 
-        <View
-          testID="coop-banner-ally-status"
-          style={[
-            st.statusPill,
-            { backgroundColor: statusPill.bg, borderColor: statusPill.border },
-          ]}
-        >
-          <Text style={[st.statusText, { color: statusPill.fg }]}>{statusPill.label}</Text>
-        </View>
+            <View
+              testID="coop-banner-ally-status"
+              style={[
+                st.statusPill,
+                { backgroundColor: singleStatusPill.bg, borderColor: singleStatusPill.border },
+              ]}
+            >
+              <Text style={[st.statusText, { color: singleStatusPill.fg }]}>
+                {singleStatusPill.label}
+              </Text>
+            </View>
+          </>
+        )}
       </View>
 
       {showReconnectBar && (
@@ -98,8 +162,8 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
           <Icon name="lorc/laser-warning" size={12} color="#9A3412" noShadow />
           <Text style={st.reconnectText} numberOfLines={1}>
             {localDisconnected
-              ? 'Reconnecting to Duo Room…'
-              : `${ally?.name ?? 'Partner'} disconnected — waiting to reconnect…`}
+              ? 'Reconnecting to Co-Op Room…'
+              : `${disconnectedAlly?.name ?? 'Ally'} disconnected — waiting to reconnect…`}
           </Text>
         </View>
       )}
@@ -154,6 +218,34 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  squadList: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+  },
+  squadChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  statusPillCompact: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  statusTextCompact: {
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   allyName: {
     flexShrink: 1,

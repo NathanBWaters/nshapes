@@ -2450,7 +2450,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       />
     );
     const previewText = collectText(previewView.toJSON());
-    expect(previewText).toContain(`${Math.round(rawHp * 1.75).toLocaleString()} HP`);
+    expect(previewText).toContain(`${Math.round(rawHp * 2).toLocaleString()} HP`);
     expect(previewText).toContain('an ALL ORANGE Set');
     expect(previewText).toContain('Stagger');
     expect(previewText).not.toContain('Stun');
@@ -2499,7 +2499,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     );
     expect(collectText(replayWin.toJSON())).not.toContain('is now unlocked');
 
-    // 5. SpireCoopLobby explains 1.75× across all battles, Quick-Gifts (3 Sets), Golden Cage (3 Sets or 1 Parry), and Guest Ascension description
+    // 5. SpireCoopLobby explains 2× / 3× / 4× foe HP scaling, Quick-Gifts (3 Sets), Golden Cage (3 Sets or 1 Parry), and Guest Ascension description
     const guestLobby = render(
       <SpireCoopLobby
         roomCode="FOX7"
@@ -2520,7 +2520,8 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       />
     );
     const lobbyText = collectText(guestLobby.toJSON());
-    expect(lobbyText).toContain('1.75× shared HP across all battles');
+    expect(lobbyText).toContain('2× / 3× / 4× foe HP scaling');
+    expect(lobbyText).toContain('2P Party · 2× Foe HP');
     expect(lobbyText).toContain('Every 3 Sets charges a partner gift');
     expect(lobbyText).toContain('match 3 Sets or land 1 Parry');
     expect(lobbyText).toContain('Elites and Bosses gain another +15% HP.');

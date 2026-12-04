@@ -2209,6 +2209,7 @@ const AdventureRun: React.FC<Props> = ({
                   allyConnected={coopSession.state.allyConnected}
                   allyCombo={coopSession.state.allyCombo}
                   allyWardrobe={coopSession.state.allyWardrobe}
+                  allies={coopSession.state.allies}
                   allyReaction={allyReaction}
                   heroSize={fighterSize}
                   compact={compactStage}

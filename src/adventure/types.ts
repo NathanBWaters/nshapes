@@ -1656,6 +1656,20 @@ export type CoopInboundEvent =
     };
 
 /** Authoritative live co-op combat state handed into AdventureRun. */
+export interface CoopAllyStatus {
+  playerId: string;
+  fighter: CharacterName;
+  name: string;
+  hearts: number;
+  maxHearts: number;
+  caged: boolean;
+  rescueProgress: number;
+  rescueNeeded: number;
+  connected: boolean;
+  combo: number;
+  wardrobe?: Partial<Record<'hat' | 'eyewear' | 'neck' | 'outfit' | 'cape' | 'prop', string>> | null;
+}
+
 export interface CoopCombatState {
   allyFighter: CharacterName;
   allyName: string;
@@ -1668,6 +1682,8 @@ export interface CoopCombatState {
   allyCombo: number;
   /** Optional equipped cosmetic IDs synced for the remote co-op ally */
   allyWardrobe?: Partial<Record<'hat' | 'eyewear' | 'neck' | 'outfit' | 'cape' | 'prop', string>> | null;
+  /** Full list of 1–3 remote co-op allies when playing 2P–4P Co-Op */
+  allies?: readonly CoopAllyStatus[];
   /** Optional quick-gift charge meter (if omitted, AdventureRun tracks local Sets toward gift charge) */
   giftCharge?: number;
   giftChargeMax?: number;
@@ -1708,7 +1724,7 @@ export interface CoopCombatCallbacks {
     caged: boolean;
   }) => void;
   onBoardCounterStatus: (hasCounter: boolean) => void;
-  onSendGift: (gift: CoopCombatGiftKind) => void;
+  onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string) => void;
   onSendEmote?: (emote: string) => void;
   onCoopFightOutcome?: (outcome: 'won' | 'lost', run: RunState) => void;
 }

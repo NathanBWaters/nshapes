@@ -224,7 +224,7 @@ describe('Cloudflare Worker HTTP routes & room creation', () => {
 });
 
 describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
-  it('joins Host + Guest, rejects 3rd climber, enforces ready checks, and syncs map voting', async () => {
+  it('joins up to 4 climbers (Host + 3 Guests), rejects 5th climber, enforces ready checks, and syncs map voting', async () => {
     const { code } = await createRoomViaHttp();
     const host = await connectClient(code, 'p_host', 'Tabby', { fighter: 'Orange Tabby' });
     const hostSnap = await host.nextMessage('SNAPSHOT');
@@ -236,12 +236,6 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
     expect(guestSnap.snapshot.players).toHaveLength(2);
     expect(guestSnap.snapshot.players[1].role).toBe('guest');
 
-    // 3rd climber is rejected with ROOM_FULL
-    const third = await connectClient(code, 'p_third', 'Panda');
-    const errMsg = await third.nextMessage('ERROR');
-    expect(errMsg.code).toBe('ROOM_FULL');
-    third.close();
-
     // Non-host cannot start climb
     guest.send({ type: 'START_CLIMB' });
     const notHost = await guest.nextMessage('ERROR');
@@ -251,6 +245,29 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
     host.send({ type: 'START_CLIMB' });
     const notReady = await host.nextMessage('ERROR');
     expect(notReady.code).toBe('NOT_READY');
+
+    // 3rd and 4th players join into separate room to test 4-player max + 5th rejection
+    const { code: code4p } = await createRoomViaHttp();
+    const p1 = await connectClient(code4p, 'p1', 'P1', { fighter: 'Orange Tabby' });
+    await p1.nextMessage('SNAPSHOT');
+    const p2 = await connectClient(code4p, 'p2', 'P2');
+    const s2 = await p2.nextMessage('SNAPSHOT');
+    const p3 = await connectClient(code4p, 'p3', 'P3');
+    const s3 = await p3.nextMessage('SNAPSHOT');
+    const p4 = await connectClient(code4p, 'p4', 'P4');
+    const s4 = await p4.nextMessage('SNAPSHOT');
+    expect(s4.snapshot.players).toHaveLength(4);
+    expect(new Set([s2.snapshot.players[1].fighter, s3.snapshot.players[2].fighter, s4.snapshot.players[3].fighter]).size).toBe(3);
+
+    // 5th climber is rejected with ROOM_FULL
+    const fifth = await connectClient(code4p, 'p5', 'P5');
+    const errMsg = await fifth.nextMessage('ERROR');
+    expect(errMsg.code).toBe('ROOM_FULL');
+    fifth.close();
+    p1.close();
+    p2.close();
+    p3.close();
+    p4.close();
 
     // Ready up and launch
     host.send({ type: 'UPDATE_LOBBY', ready: true, seed: 9001, ascension: 3 });
@@ -762,14 +779,14 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
       await guest.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === kind && m.toPhase === 'map');
     };
 
-    // Act 1: Battle 1 -> Battle 2 back-to-back -> Elite -> Campfire -> Event -> Shop -> Act 1 Boss -> Act 2
-    await playCombatNode('a1-r0-c0', 'skirmish', 165, 1, 1, 'map', 1);
-    await playCombatNode('a1-r1-c1', 'skirmish', 273, 1, 2, 'map', 1);
-    await playCombatNode('a1-r2-c1', 'elite', 466, 1, 3, 'map', 1);
+    // Act 1: Battle 1 (2× = 188 HP) -> Battle 2 (312 HP) -> Elite (532 HP) -> Campfire -> Event -> Shop -> Boss (1380 HP)
+    await playCombatNode('a1-r0-c0', 'skirmish', 188, 1, 1, 'map', 1);
+    await playCombatNode('a1-r1-c1', 'skirmish', 312, 1, 2, 'map', 1);
+    await playCombatNode('a1-r2-c1', 'elite', 532, 1, 3, 'map', 1);
     await visitNonCombatNode('a1-r3-c1', 'campfire', 4);
     await visitNonCombatNode('a1-r4-c1', 'event', 5);
     await visitNonCombatNode('a1-r5-c1', 'shop', 6);
-    await playCombatNode('a1-r6-c1', 'boss', 1208, 1, 7, 'map', 2);
+    await playCombatNode('a1-r6-c1', 'boss', 1380, 1, 7, 'map', 2);
 
     const act2Snap = await stub.getRoomSnapshot();
     expect(act2Snap?.act).toBe(2);
@@ -796,5 +813,88 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
 
     host.close();
     guest.close();
+  });
+
+  it('orchestrates a 4-Player Co-Op Party: unanimous map vote, 4× Boss HP, targeted/lowest-HP gifts, and partial vs full Cage wipe', async () => {
+    const { code } = await createRoomViaHttp();
+    const p1 = await connectClient(code, 'p1', 'Tabby', { fighter: 'Orange Tabby' });
+    await p1.nextMessage('SNAPSHOT');
+    const p2 = await connectClient(code, 'p2', 'Fox', { fighter: 'Sly Fox' });
+    await p2.nextMessage('SNAPSHOT');
+    const p3 = await connectClient(code, 'p3', 'Penguin', { fighter: 'Emperor Penguin' });
+    await p3.nextMessage('SNAPSHOT');
+    const p4 = await connectClient(code, 'p4', 'Panda', { fighter: 'Panda' });
+    await p4.nextMessage('SNAPSHOT');
+
+    const allReady = p1.waitFor(
+      m => m.type === 'SNAPSHOT' && m.snapshot.players.length === 4 && m.snapshot.players.every(p => p.ready),
+    );
+    for (const c of [p1, p2, p3, p4]) c.send({ type: 'UPDATE_LOBBY', ready: true });
+    await allReady;
+
+    const mapPhaseP = p4.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+    p1.send({ type: 'START_CLIMB', seed: 4444, ascension: 0 });
+    await mapPhaseP;
+
+    // 3 of 4 voting does NOT advance yet; 4th vote triggers unanimous NODE_SELECTED
+    const threeVotesP = p1.waitFor(
+      m => m.type === 'VOTE_UPDATED' && Object.values(m.mapVotes).filter(Boolean).length === 3,
+    );
+    p1.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    p2.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    p3.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    await threeVotesP;
+
+    const selectedP = p1.waitFor(m => m.type === 'NODE_SELECTED' && m.nodeId === 'a1-r0-c0');
+    p4.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    await selectedP;
+
+    // Launch 4× HP battle (94 * 4 = 376)
+    const fightStartedP = p4.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.bossMaxHp === 376);
+    p1.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Meadow Pack', bossMaxHp: 376 });
+    await fightStartedP;
+
+    // Targeted Wild Card gift reaches p3 specifically (not p2/p4)
+    const p3GiftP = p3.waitFor(m => m.type === 'GIFT_RECEIVED' && m.toPlayerId === 'p3');
+    p1.send({ type: 'SEND_GIFT', kind: 'wild_card', targetPlayerId: 'p3' });
+    const p3Gift = await p3GiftP;
+    expect(p3Gift.type).toBe('GIFT_RECEIVED');
+
+    // Untagged heal gift auto-targets lowest-HP injured ally (p4 at 1/5 hearts)
+    const p4HurtP = p1.waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p4' && m.player.hearts === 1,
+    );
+    p4.send({ type: 'PLAYER_HEART_UPDATE', hearts: 1, maxHearts: 5 });
+    await p4HurtP;
+
+    const healEvP = p4.waitFor(m => m.type === 'GIFT_RECEIVED' && m.kind === 'heal');
+    p1.send({ type: 'SEND_GIFT', kind: 'heal' });
+    const healEv = await healEvP;
+    expect(healEv.type).toBe('GIFT_RECEIVED');
+    if (healEv.type === 'GIFT_RECEIVED') {
+      expect(healEv.toPlayerId).toBe('p4');
+    }
+
+    // Caging 1 player does NOT end the 4P fight; 1 ally parry rescues them; caging all 4 ends in defeat
+    const p2CagedP = p1.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p2');
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
+    await p2CagedP;
+
+    const p2RevivedP = p2.waitFor(m => m.type === 'PLAYER_REVIVED' && m.playerId === 'p2');
+    p3.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
+    await p2RevivedP;
+
+    // Now all 4 drop to 0 hearts -> defeat ('both_caged')
+    const wipeP = p1.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'defeat');
+    for (const c of [p1, p2, p3, p4]) {
+      c.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
+    }
+    const wipe = await wipeP;
+    expect(wipe.type).toBe('FIGHT_ENDED');
+
+    p1.close();
+    p2.close();
+    p3.close();
+    p4.close();
   });
 });

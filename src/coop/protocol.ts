@@ -1,5 +1,5 @@
 /**
- * Starfall Summit 2P Co-Op — Shared Wire Protocol & Runtime Validators.
+ * Starfall Summit 2–4P Co-Op — Shared Wire Protocol & Runtime Validators.
  *
  * Single source of truth imported by BOTH:
  *   - Expo / React Native / Web client (`src/coop/client.ts`, `src/spire/**`)
@@ -29,8 +29,8 @@ import {
 export const COOP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const COOP_CODE_LENGTH = 4;
 
-/** Maximum players in a Starfall Summit Co-Op room. */
-export const COOP_MAX_PLAYERS = 2;
+/** Maximum players in a Starfall Summit Co-Op room (2–4P party). */
+export const COOP_MAX_PLAYERS = 4;
 
 /** Number of ally Sets required to break a caged partner out of the Golden Cage. */
 export const COOP_CAGE_RESCUE_SETS = 3;

@@ -37,6 +37,7 @@ import {
 } from '@/analytics/fightEvent';
 import {
   buildSpireWeaponBuilds,
+  isCoopPartySize,
   SPIRE_FIGHT_FEATURES,
   spireEncounterToLevel,
   spireHeldWeapons,
@@ -230,7 +231,7 @@ const SpireMode: React.FC<Props> = ({
   }, [dismissSpotlight]);
 
   const updateRun = useCallback((next: SpireRun | null) => {
-    if (next?.coopPartySize === 2 || (next === null && coopRun !== null)) {
+    if (isCoopPartySize(next?.coopPartySize) || (next === null && coopRun !== null)) {
       setCoopRun(next);
       return;
     }
@@ -436,7 +437,7 @@ const SpireMode: React.FC<Props> = ({
 
   const handleBattleFinish = useCallback((fightRun: RunState, tape: FightTape) => {
     if (!run || !run.activeEncounter) return;
-    const isCoopRun = run.coopPartySize === 2;
+    const isCoopRun = isCoopPartySize(run.coopPartySize);
     const level = spireEncounterToLevel(run, run.activeEncounter, {
       coopPartySize: run.coopPartySize,
     });
@@ -582,6 +583,7 @@ const SpireMode: React.FC<Props> = ({
           isHost: coop.isHost,
           localPlayer: coop.localPlayer,
           allyPlayer: coop.allyPlayer,
+          allyPlayers: coop.allyPlayers,
           selectedFighter: coopFighter,
           fighterWins: meta.fighterWins,
           ascension: coop.roomCode && coop.snapshot ? coop.snapshot.ascension : coopAscension,
@@ -649,7 +651,7 @@ const SpireMode: React.FC<Props> = ({
             });
           }
           music.stop();
-          if (run.coopPartySize === 2) {
+          if (isCoopPartySize(run.coopPartySize)) {
             coop.leaveRoom();
             return;
           }
@@ -673,10 +675,10 @@ const SpireMode: React.FC<Props> = ({
         challengeRival={challengeRival}
         chrome={{
           statusBanner: {
-            icon: run.coopPartySize === 2 ? 'lorc/two-shadows' : 'lorc/mountaintop',
+            icon: isCoopPartySize(run.coopPartySize) ? 'lorc/two-shadows' : 'lorc/mountaintop',
             text:
-              run.coopPartySize === 2 && run.coopRoomCode
-                ? `DUO ${run.coopRoomCode} · ${floorLabel} · ${nodeLabel}`
+              isCoopPartySize(run.coopPartySize) && run.coopRoomCode
+                ? `${run.coopPartySize}P ${run.coopRoomCode} · ${floorLabel} · ${nodeLabel}`
                 : `${floorLabel} · ${nodeLabel}`,
             testID: 'run-spire-bar',
           },
@@ -686,10 +688,10 @@ const SpireMode: React.FC<Props> = ({
           requireKnockoutToWin: true,
           starlessVictory: true,
           isEliteEncounter: enc.kind === 'elite',
-          quitLabel: run.coopPartySize === 2 ? 'Leave Duo Climb' : isLastHeart ? 'Forfeit Run' : 'Retreat (−1 ♥)',
+          quitLabel: isCoopPartySize(run.coopPartySize) ? 'Leave Co-Op Climb' : isLastHeart ? 'Forfeit Run' : 'Retreat (−1 ♥)',
           quitHint:
-            run.coopPartySize === 2
-              ? 'Disconnects from your Duo Room and returns to Setup.'
+            isCoopPartySize(run.coopPartySize)
+              ? 'Disconnects from your Co-Op Room and returns to Setup.'
               : isLastHeart
                 ? 'You are at 1 ♥ — retreating ends this climb.'
                 : 'Costs 1 ♥ and reshuffles the board before returning to briefing.',
@@ -728,7 +730,7 @@ const SpireMode: React.FC<Props> = ({
             : undefined
         }
         onEnterEndless={
-          run.phase === 'victory' && run.coopPartySize !== 2
+          run.phase === 'victory' && !isCoopPartySize(run.coopPartySize)
             ? () => {
                 screenTx.go(() => {
                   commitSpireFight('spire_enter_endless');
@@ -743,7 +745,7 @@ const SpireMode: React.FC<Props> = ({
           screenTx.go(() => {
             commitSpireFight('spire_end_new_run');
             setLastFightFeedback(null);
-            if (run.coopPartySize === 2) {
+            if (isCoopPartySize(run.coopPartySize)) {
               coop.leaveRoom();
             } else {
               writeSpireRun(null);
@@ -755,7 +757,7 @@ const SpireMode: React.FC<Props> = ({
         onExitToMenu={() => {
           commitSpireFight('spire_end_exit');
           setLastFightFeedback(null);
-          if (run.coopPartySize === 2) {
+          if (isCoopPartySize(run.coopPartySize)) {
             coop.leaveRoom();
           } else if (run.phase === 'victory' || run.phase === 'defeat') {
             writeSpireRun(null);
@@ -783,7 +785,7 @@ const SpireMode: React.FC<Props> = ({
             screenTx.go(() => {
               commitSpireFight('spire_header_exit');
               setLastFightFeedback(null);
-              if (run.coopPartySize === 2) {
+              if (isCoopPartySize(run.coopPartySize)) {
                 coop.leaveRoom();
               } else {
                 writeSpireRun(run);
@@ -798,7 +800,9 @@ const SpireMode: React.FC<Props> = ({
             roomCode={coop.roomCode}
             connectionState={coop.connectionState}
             ally={coop.allyPlayer}
+            allies={coop.allyPlayers}
             allyPhaseReady={coop.allyPhaseReady}
+            phaseReadyByPlayer={coop.phaseReadyByPlayer}
             notice={coop.notice}
           />
         )}

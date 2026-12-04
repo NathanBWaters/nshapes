@@ -353,14 +353,17 @@ export const useCoopFightSync = ({
   }, [coopSession, dispatch, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef]);
 
   const handleSendCoopGift = useCallback(
-    (gift: CoopCombatGiftKind) => {
+    (gift: CoopCombatGiftKind, targetPlayerId?: string) => {
       const cs = coopSessionRef.current;
       if (!cs) return;
       setLocalGiftSets(0);
       sfx('click');
       conductor.triggerPowerup();
-      cs.callbacks.onSendGift(gift);
-      const who = shortCoopName(cs.state.allyName);
+      cs.callbacks.onSendGift(gift, targetPlayerId);
+      const targetAlly = targetPlayerId
+        ? cs.state.allies?.find(a => a.playerId === targetPlayerId)
+        : undefined;
+      const who = shortCoopName(targetAlly?.name ?? cs.state.allyName);
       showCoopCallout(
         gift === 'heal'
           ? `Sent +1 ♥ Heal to ${who}!`

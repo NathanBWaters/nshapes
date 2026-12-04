@@ -100,6 +100,7 @@ const SpireShop: React.FC<Props> = ({
   const [pickingForge, setPickingForge] = useState(false);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [giftMode, setGiftMode] = useState(false);
+  const [selectedAllyId, setSelectedAllyId] = useState<string | null>(null);
   const [flourishMap, setFlourishMap] = useState<Record<string, number>>({});
   const [lastUpgraded, setLastUpgraded] = useState<{
     weaponId: string;
@@ -111,6 +112,28 @@ const SpireShop: React.FC<Props> = ({
   const upgradeSeqRef = useRef(0);
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const giftingWeapons = Boolean(coopShop && giftMode);
+
+  const coopAllies = coopShop?.allies ?? [];
+  const selectedAlly =
+    coopAllies.find(a => a.playerId === selectedAllyId) ??
+    coopAllies.find(a => a.connected) ??
+    coopAllies[0] ??
+    null;
+  const targetAllyName = selectedAlly?.name ?? coopShop?.allyName ?? 'Ally';
+  const targetAllyFighter = selectedAlly?.fighter ?? coopShop?.allyFighter;
+  const targetAllyHearts = selectedAlly?.hearts ?? coopShop?.allyHearts ?? 5;
+  const targetAllyMaxHearts = selectedAlly?.maxHearts ?? coopShop?.allyMaxHearts ?? 5;
+  const targetAllyConnected = selectedAlly?.connected ?? coopShop?.allyConnected ?? false;
+  const targetAllyId = selectedAlly?.playerId;
+  const coopWaitText = coopShop
+    ? coopShop.localReady && !coopShop.allyReady
+      ? (coopShop.totalPlayers ?? 2) > 2
+        ? `Waiting for ${coopShop.allyName} (${coopShop.readyCount ?? 1}/${coopShop.totalPlayers} ready)…`
+        : `Waiting for ${coopShop.allyName} to finish shopping…`
+      : (coopShop.totalPlayers ?? 2) > 2
+        ? 'All allies ready to leave ✓'
+        : `${coopShop.allyName} is ready to leave ✓`
+    : '';
 
   const bumpFlourish = (key: string) =>
     setFlourishMap(prev => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
@@ -239,31 +262,64 @@ const SpireShop: React.FC<Props> = ({
             </SpireStatPop>
           )}
           {coopShop && (
-            <SpireTactilePressable
-              testID="spire-shop-gift-toggle"
-              small
-              accessibilityRole="button"
-              accessibilityState={{ selected: giftMode }}
-              onPress={() => {
-                sfx('click');
-                setSwapIdx(null);
-                setGiftMode(prev => !prev);
-              }}
-              style={[st.giftToggleBar, giftMode && st.giftToggleBarActive]}
-            >
-              <FighterAvatar character={coopShop.allyFighter} size={22} animate={false} />
-              <Icon
-                name="delapouite/present"
-                size={14}
-                color={giftMode ? COLORS.canvasWhite : '#0F766E'}
-                noShadow
-              />
-              <Text style={[st.giftToggleText, giftMode && st.giftToggleTextActive]}>
-                {giftMode
-                  ? `GIFT MODE ON · Weapons send to ${coopShop.allyName}!`
-                  : `Gift to ${coopShop.allyName} (tap to gift weapons)`}
-              </Text>
-            </SpireTactilePressable>
+            <>
+              <SpireTactilePressable
+                testID="spire-shop-gift-toggle"
+                small
+                accessibilityRole="button"
+                accessibilityState={{ selected: giftMode }}
+                onPress={() => {
+                  sfx('click');
+                  setSwapIdx(null);
+                  setGiftMode(prev => !prev);
+                }}
+                style={[st.giftToggleBar, giftMode && st.giftToggleBarActive]}
+              >
+                {targetAllyFighter && (
+                  <FighterAvatar character={targetAllyFighter} size={22} animate={false} />
+                )}
+                <Icon
+                  name="delapouite/present"
+                  size={14}
+                  color={giftMode ? COLORS.canvasWhite : '#0F766E'}
+                  noShadow
+                />
+                <Text style={[st.giftToggleText, giftMode && st.giftToggleTextActive]}>
+                  {giftMode
+                    ? `GIFT MODE ON · Weapons send to ${targetAllyName}!`
+                    : `Gift to ${targetAllyName} (tap to gift weapons)`}
+                </Text>
+              </SpireTactilePressable>
+
+              {coopAllies.length > 1 && (
+                <View style={st.giftTargetsRow} testID="spire-shop-gift-targets">
+                  <Text style={st.giftTargetsLabel}>GIFT TARGET:</Text>
+                  {coopAllies.map(ally => {
+                    const active = ally.playerId === targetAllyId;
+                    return (
+                      <SpireTactilePressable
+                        key={ally.playerId}
+                        testID={`spire-shop-gift-target-${ally.playerId}`}
+                        small
+                        onPress={() => {
+                          sfx('click');
+                          setSelectedAllyId(ally.playerId);
+                        }}
+                        style={[st.giftTargetPill, active && st.giftTargetPillActive]}
+                      >
+                        <FighterAvatar character={ally.fighter} size={18} animate={false} />
+                        <Text
+                          style={[st.giftTargetText, active && st.giftTargetTextActive]}
+                          numberOfLines={1}
+                        >
+                          {`${ally.name.split(' ')[0]} · ${ally.hearts}/${ally.maxHearts}♥`}
+                        </Text>
+                      </SpireTactilePressable>
+                    );
+                  })}
+                </View>
+              )}
+            </>
           )}
         </SpireStaggerItem>
 
@@ -299,7 +355,7 @@ const SpireShop: React.FC<Props> = ({
             </View>
             <Text style={st.shelfHint}>
               {giftingWeapons
-                ? `Tap Gift to send any weapon directly to ${coopShop?.allyName}.`
+                ? `Tap Gift to send any weapon directly to ${targetAllyName}.`
                 : 'Buy new weapons or upgrade held belt gear (max Level 5).'}
             </Text>
 
@@ -388,7 +444,7 @@ const SpireShop: React.FC<Props> = ({
                             level={offer.level}
                             badges={
                               giftingWeapons && !offer.sold
-                                ? [{ icon: 'delapouite/present', text: `GIFT → ${coopShop?.allyName.toUpperCase()}`, bg: '#0F766E' }, ...badges]
+                                ? [{ icon: 'delapouite/present', text: `GIFT → ${targetAllyName.toUpperCase()}`, bg: '#0F766E' }, ...badges]
                                 : badges
                             }
                             focused={inspectWeaponId === offer.weaponId}
@@ -409,7 +465,7 @@ const SpireShop: React.FC<Props> = ({
                                 })}
                                 {priceBtn({
                                   testID: giftingWeapons ? `spire-shop-gift-weapon-${i}` : `spire-shop-weapon-${i}`,
-                                  disabled: !afford || (giftingWeapons && !coopShop?.allyConnected),
+                                  disabled: !afford || (giftingWeapons && !targetAllyConnected),
                                   label: btnLabel,
                                   onPress: () => {
                                     if (giftingWeapons && coopShop) {
@@ -417,7 +473,11 @@ const SpireShop: React.FC<Props> = ({
                                       band.fire(w.id, 4);
                                       bumpFlourish(fKey);
                                       setSwapIdx(null);
-                                      coopShop.onGiftWeaponToAlly(i);
+                                      if (targetAllyId !== undefined) {
+                                        coopShop.onGiftWeaponToAlly(i, targetAllyId);
+                                      } else {
+                                        coopShop.onGiftWeaponToAlly(i);
+                                      }
                                       return;
                                     }
                                     if (needsSwap) {
@@ -610,12 +670,12 @@ const SpireShop: React.FC<Props> = ({
 
               {/* Co-Op Gift Heal to Ally */}
               {coopShop && (
-                <SpireStatPop value={coopShop.giftedHeal ? 'gifted' : coopShop.allyHearts}>
+                <SpireStatPop value={coopShop.giftedHeal ? 'gifted' : targetAllyHearts}>
                   <View
                     style={[
                       st.serviceRow,
                       st.giftServiceRow,
-                      (coopShop.giftedHeal || coopShop.allyHearts >= coopShop.allyMaxHearts) && { opacity: 0.55 },
+                      (coopShop.giftedHeal || targetAllyHearts >= targetAllyMaxHearts) && { opacity: 0.55 },
                     ]}
                   >
                     <View style={st.serviceLeft}>
@@ -624,12 +684,12 @@ const SpireShop: React.FC<Props> = ({
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.itemName}>
-                          Gift Heal to {coopShop.allyName} (+{coopShop.giftHealAmount} ♥)
+                          Gift Heal to {targetAllyName} (+{coopShop.giftHealAmount} ♥)
                         </Text>
                         <Text style={st.itemDesc}>
-                          {coopShop.allyHearts >= coopShop.allyMaxHearts
-                            ? `${coopShop.allyName} is at full Hearts.`
-                            : `${coopShop.allyName}: ${coopShop.allyHearts}/${coopShop.allyMaxHearts} ♥`}
+                          {targetAllyHearts >= targetAllyMaxHearts
+                            ? `${targetAllyName} is at full Hearts.`
+                            : `${targetAllyName}: ${targetAllyHearts}/${targetAllyMaxHearts} ♥`}
                         </Text>
                       </View>
                     </View>
@@ -637,13 +697,17 @@ const SpireShop: React.FC<Props> = ({
                       testID: 'spire-shop-gift-heal',
                       disabled:
                         coopShop.giftedHeal ||
-                        !coopShop.allyConnected ||
-                        coopShop.allyHearts >= coopShop.allyMaxHearts ||
+                        !targetAllyConnected ||
+                        targetAllyHearts >= targetAllyMaxHearts ||
                         run.coins < coopShop.giftHealCost,
                       label: coopShop.giftedHeal ? 'USED' : `Gift ${coopShop.giftHealCost}¢`,
                       onPress: () => {
                         band.cue('heal');
-                        coopShop.onGiftHealToAlly();
+                        if (targetAllyId !== undefined) {
+                          coopShop.onGiftHealToAlly(targetAllyId);
+                        } else {
+                          coopShop.onGiftHealToAlly();
+                        }
                       },
                     })}
                   </View>
@@ -766,11 +830,7 @@ const SpireShop: React.FC<Props> = ({
               color="#0F766E"
               noShadow
             />
-            <Text style={st.coopReadyText}>
-              {coopShop.localReady && !coopShop.allyReady
-                ? `Waiting for ${coopShop.allyName} to finish shopping…`
-                : `${coopShop.allyName} is ready to leave ✓`}
-            </Text>
+            <Text style={st.coopReadyText}>{coopWaitText}</Text>
           </View>
         )}
 
@@ -944,6 +1004,12 @@ const st = StyleSheet.create({
   giftToggleBarActive: { backgroundColor: '#0F766E', borderColor: INK },
   giftToggleText: { flex: 1, fontSize: 11.5, fontWeight: '900', color: '#0F766E' },
   giftToggleTextActive: { color: COLORS.canvasWhite },
+  giftTargetsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
+  giftTargetsLabel: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: '#0F766E' },
+  giftTargetPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 7, paddingVertical: 3 },
+  giftTargetPillActive: { backgroundColor: '#0F766E', borderColor: INK },
+  giftTargetText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
+  giftTargetTextActive: { color: COLORS.canvasWhite },
   giftServiceRow: { backgroundColor: '#F0FDFA', borderColor: '#0F766E' },
   coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
   coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },

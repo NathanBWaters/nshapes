@@ -11,7 +11,7 @@
  * - Infinite Reanimated pulse gated strictly on `useAppActive() && !reducedMotion && effects`
  *   with `cancelAnimation(...)` cleanup, animating GPU-only `transform`/`opacity`.
  */
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -30,7 +30,7 @@ import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
 import { parseCoopLoadout, type CoopWardrobeWirePayload } from '@/rig/wardrobeStore';
-import type { CoopCombatGiftKind } from '../types';
+import type { CoopAllyStatus, CoopCombatGiftKind } from '../types';
 import { Heart, INK } from './ui';
 
 export interface CoopAllyHudProps {
@@ -45,6 +45,8 @@ export interface CoopAllyHudProps {
   allyCombo: number;
   /** Optional synced cosmetic IDs worn by the remote co-op ally */
   allyWardrobe?: CoopWardrobeWirePayload | null;
+  /** Full list of 1–3 remote co-op allies for 2P–4P Co-Op fights */
+  allies?: readonly CoopAllyStatus[];
   /** Live reaction pulse triggered on ally hit / cross-parry / rescue / emote */
   allyReaction?: FighterAvatarReactionEvent | null;
   /** Size (px) of the local hero's avatar so the ally scales proportionally beside them */
@@ -59,7 +61,7 @@ export interface CoopAllyHudProps {
   giftCharge?: number;
   giftChargeMax?: number;
   /** Emit quick-gift action (`wild_card` | `heal` | `cleanse`) */
-  onSendGift?: (gift: CoopCombatGiftKind) => void;
+  onSendGift?: (gift: CoopCombatGiftKind, targetPlayerId?: string) => void;
   /** Disable gift buttons when local player is caged, paused, or fight ended */
   giftsDisabled?: boolean;
 }
@@ -75,6 +77,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   allyConnected,
   allyCombo,
   allyWardrobe = null,
+  allies,
   allyReaction = null,
   heroSize,
   compact = false,
@@ -88,19 +91,51 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
 
+  const isSquad = Boolean(allies && allies.length > 1);
+  const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
+
+  const defaultTarget = useMemo(() => {
+    if (!allies || allies.length === 0) return null;
+    const uncaged = allies.filter(a => !a.caged && a.connected);
+    const pool = uncaged.length > 0 ? uncaged : allies;
+    return [...pool].sort(
+      (a, b) => a.hearts / Math.max(1, a.maxHearts) - b.hearts / Math.max(1, b.maxHearts)
+    )[0];
+  }, [allies]);
+
+  const selectedAlly = useMemo(() => {
+    if (!allies || allies.length === 0) return null;
+    return allies.find(a => a.playerId === selectedTargetId) ?? defaultTarget ?? allies[0];
+  }, [allies, selectedTargetId, defaultTarget]);
+
+  const anyCaged = isSquad ? Boolean(allies?.some(a => a.caged)) : allyCaged;
+  const squadGiftTargetId = selectedAlly?.playerId;
+
   const allySize = Math.max(24, Math.round(heroSize * (compact ? 0.72 : 0.8)));
+  const squadAvatarSize = Math.max(20, Math.round(heroSize * (compact ? 0.52 : 0.6)));
   const safeMaxHearts = Math.max(1, allyMaxHearts);
   const safeHearts = Math.max(0, Math.min(safeMaxHearts, allyHearts));
   const safeRescueNeeded = Math.max(1, allyRescueNeeded);
   const safeRescueProgress = Math.max(0, Math.min(safeRescueNeeded, allyRescueProgress));
   const safeGiftMax = Math.max(1, giftChargeMax);
   const safeGiftCharge = Math.max(0, Math.min(safeGiftMax, giftCharge));
-  const giftReady = Boolean(onSendGift) && !giftsDisabled && !ended && allyConnected && safeGiftCharge >= safeGiftMax;
-  const allyNeedsHeal = !allyCaged && safeHearts < safeMaxHearts;
-  const primaryGift: CoopCombatGiftKind = allyNeedsHeal && safeHearts <= 1 ? 'heal' : 'wild_card';
+  const activeTargetConnected = isSquad
+    ? Boolean(allies?.some(a => a.connected))
+    : allyConnected;
+  const giftReady =
+    Boolean(onSendGift) &&
+    !giftsDisabled &&
+    !ended &&
+    activeTargetConnected &&
+    safeGiftCharge >= safeGiftMax;
+  const targetHearts = isSquad ? (selectedAlly?.hearts ?? safeHearts) : safeHearts;
+  const targetMaxHearts = isSquad ? (selectedAlly?.maxHearts ?? safeMaxHearts) : safeMaxHearts;
+  const targetCaged = isSquad ? Boolean(selectedAlly?.caged) : allyCaged;
+  const allyNeedsHeal = !targetCaged && targetHearts < targetMaxHearts;
+  const primaryGift: CoopCombatGiftKind = allyNeedsHeal && targetHearts <= 1 ? 'heal' : 'wild_card';
 
   const rescuePulse = useSharedValue(1);
-  const shouldPulseRescue = allyCaged && !ended && appActive && effects && !reducedMotion;
+  const shouldPulseRescue = anyCaged && !ended && appActive && effects && !reducedMotion;
 
   useEffect(() => {
     cancelAnimation(rescuePulse);
@@ -132,6 +167,159 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
         : safeHearts <= 1
           ? 'urgent'
           : 'idle';
+
+  if (isSquad && allies) {
+    const shortTarget = (selectedAlly?.name ?? allyName).split(' ')[0];
+    return (
+      <View
+        testID="coop-ally-hud"
+        style={[st.squadWrap, !activeTargetConnected && st.wrapOffline]}
+        accessibilityLabel={`${allies.length} party allies`}
+      >
+        <View style={st.squadRow}>
+          {allies.slice(0, 3).map((a, idx) => {
+            const aMax = Math.max(1, a.maxHearts);
+            const aHearts = Math.max(0, Math.min(aMax, a.hearts));
+            const aMood = ended
+              ? 'idle'
+              : a.caged
+                ? 'defeat'
+                : a.combo >= 3
+                  ? 'streak'
+                  : aHearts <= 1
+                    ? 'urgent'
+                    : 'idle';
+            const isSelected = squadGiftTargetId === a.playerId;
+            return (
+              <TouchableOpacity
+                key={a.playerId}
+                testID={`coop-ally-card-${a.playerId}`}
+                activeOpacity={0.8}
+                onPress={() => setSelectedTargetId(a.playerId)}
+                style={[
+                  st.squadMember,
+                  isSelected && giftReady && st.squadMemberSelected,
+                  !a.connected && st.wrapOffline,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`${a.name}, ${a.caged ? `caged ${a.rescueProgress} of ${a.rescueNeeded}` : `${aHearts} of ${aMax} hearts`}`}
+              >
+                <View style={st.avatarWrap}>
+                  <FighterAvatar
+                    testID={idx === 0 ? 'coop-ally-avatar' : `coop-ally-avatar-${idx}`}
+                    character={a.fighter}
+                    size={squadAvatarSize}
+                    health={a.caged ? 0 : aHearts}
+                    maxHealth={aMax}
+                    mood={aMood}
+                    reaction={idx === 0 ? allyReaction : null}
+                    loadoutOverride={parseCoopLoadout(a.wardrobe ?? null)}
+                    animate={appActive && !ended}
+                    lightweight
+                    quiet={!effects}
+                  />
+                  {a.caged && (
+                    <View
+                      testID={idx === 0 ? 'coop-ally-cage-icon' : `coop-ally-cage-icon-${idx}`}
+                      pointerEvents="none"
+                      style={st.cageOverlayBadge}
+                    >
+                      <Icon
+                        name="delapouite/bird-cage"
+                        size={Math.max(11, Math.round(squadAvatarSize * 0.42))}
+                        color="#92400E"
+                      />
+                    </View>
+                  )}
+                  {a.combo > 1 && !a.caged && (
+                    <View
+                      testID={idx === 0 ? 'coop-ally-combo' : `coop-ally-combo-${idx}`}
+                      pointerEvents="none"
+                      style={st.comboBadge}
+                    >
+                      <Text style={st.comboBadgeText}>×{a.combo}</Text>
+                    </View>
+                  )}
+                </View>
+                {a.caged ? (
+                  <Animated.View
+                    testID={idx === 0 ? 'coop-ally-rescue-badge' : `coop-ally-rescue-badge-${idx}`}
+                    style={[st.rescuePill, st.squadRescuePill, rescueAnimStyle]}
+                  >
+                    <Text style={st.rescueText} numberOfLines={1}>
+                      {a.rescueProgress}/{a.rescueNeeded}
+                    </Text>
+                  </Animated.View>
+                ) : (
+                  <View
+                    testID={idx === 0 ? 'coop-ally-hearts' : `coop-ally-hearts-${idx}`}
+                    style={[st.chipRow, st.chipRowCompact]}
+                  >
+                    <View
+                      testID={idx === 0 ? 'coop-ally-connection' : `coop-ally-connection-${idx}`}
+                      style={[st.connDot, a.connected ? st.connOnline : st.connOffline]}
+                    />
+                    <Heart size={8.5} filled={aHearts > 0} />
+                    <Text style={st.squadHeartText}>
+                      {aHearts}/{aMax}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {giftReady ? (
+          <View style={st.giftRow}>
+            <TouchableOpacity
+              testID="coop-send-gift-btn"
+              style={st.giftBtn}
+              onPress={() => onSendGift?.(primaryGift, squadGiftTargetId)}
+              activeOpacity={0.78}
+              hitSlop={{ top: 6, bottom: 4, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                primaryGift === 'heal'
+                  ? `Send Heal gift to ${shortTarget}`
+                  : `Send Wild Card gift to ${shortTarget}`
+              }
+            >
+              <Icon
+                name={primaryGift === 'heal' ? 'lorc/shining-heart' : 'delapouite/card-joker'}
+                size={10}
+                color={primaryGift === 'heal' ? '#BE123C' : '#4C1D95'}
+                noShadow
+              />
+              <Text style={st.giftBtnText} numberOfLines={1}>
+                {primaryGift === 'heal' ? `♥→${shortTarget}` : `Wild→${shortTarget}`}
+              </Text>
+            </TouchableOpacity>
+            {allyNeedsHeal && primaryGift !== 'heal' && (
+              <TouchableOpacity
+                testID="coop-send-heal-btn"
+                style={[st.giftBtn, st.giftHealBtn]}
+                onPress={() => onSendGift?.('heal', squadGiftTargetId)}
+                activeOpacity={0.78}
+                hitSlop={{ top: 6, bottom: 4, left: 4, right: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Send Heal gift to ${shortTarget}`}
+              >
+                <Text style={st.giftBtnText}>+1♥</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : !compact && onSendGift && !ended ? (
+          <View testID="coop-gift-charge" style={st.chargePill}>
+            <Icon name="delapouite/present" size={9} color="#6D28D9" noShadow />
+            <Text style={st.chargeText}>
+              Gift {safeGiftCharge}/{safeGiftMax}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -264,6 +452,38 @@ const st = StyleSheet.create({
   },
   wrapOffline: {
     opacity: 0.65,
+  },
+  squadWrap: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 2,
+    paddingLeft: 2,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  squadRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  squadMember: {
+    alignItems: 'center',
+    gap: 1,
+    borderRadius: 6,
+    paddingHorizontal: 1,
+  },
+  squadMemberSelected: {
+    backgroundColor: 'rgba(245, 184, 0, 0.24)',
+  },
+  squadHeartText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  squadRescuePill: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
   },
   avatarWrap: {
     position: 'relative',

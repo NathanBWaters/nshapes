@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E34",
-  "currentAppVersion": "0.1.244",
+  "currentEraId": "E35",
+  "currentAppVersion": "0.1.255",
   "eras": [
     {
       "id": "E0",
@@ -711,6 +711,19 @@
           "spire"
         ]
       }
+    },
+    {
+      "id": "E35",
+      "minVersion": "0.1.255",
+      "date": "2026-12-04",
+      "commit": "a5df7e57",
+      "summary": "Support 2P-4P Starfall Summit Co-Op with linear 2x/3x/4x foe HP scaling",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "spire"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -745,7 +758,7 @@
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
       "src/spire/data/encounters.ts": "c33f10061eef56e7",
       "src/spire/data/events.ts": "5a0ba56a6272c1dd",
-      "src/spire/engine/bridge.ts": "82b2017e20f5667f",
+      "src/spire/engine/bridge.ts": "be2b2e59b527f438",
       "src/spire/engine/runState.ts": "758ec41fdc664ef1",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },

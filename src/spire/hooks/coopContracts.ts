@@ -6,6 +6,7 @@
 import type { CoopClient } from '@/coop/client';
 
 export type {
+  CoopAllyStatus,
   CoopCombatGiftKind,
   CoopInboundEvent,
   CoopCombatState,

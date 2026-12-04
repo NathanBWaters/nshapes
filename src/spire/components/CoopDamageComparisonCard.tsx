@@ -44,8 +44,6 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
   testID = 'coop-damage-comparison',
 }) => {
   const players = comparison.players;
-  const local = players.find(p => p.isLocal) ?? players[0];
-  const ally = players.find(p => !p.isLocal) ?? players[1];
 
   const totalCombined = useMemo(
     () => players.reduce((sum, p) => sum + Math.max(0, p.totalDamage), 0),
@@ -53,11 +51,13 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
   );
 
   const mvpText = useMemo(() => {
-    if (!local || !ally || totalCombined <= 0) return 'Opening Bell';
-    if (local.totalDamage === ally.totalDamage) return 'Dead Heat!';
-    const leader = local.totalDamage > ally.totalDamage ? local : ally;
-    return `${leader.name} Leads`;
-  }, [local, ally, totalCombined]);
+    if (players.length < 2 || totalCombined <= 0) return 'Opening Bell';
+    const sortedByDmg = [...players].sort((a, b) => b.totalDamage - a.totalDamage);
+    const top = sortedByDmg[0];
+    const second = sortedByDmg[1];
+    if (top && second && top.totalDamage === second.totalDamage) return 'Dead Heat!';
+    return `${top.name} Leads`;
+  }, [players, totalCombined]);
 
   const chart = useMemo(() => {
     const pts = comparison.points.length >= 2
@@ -131,21 +131,42 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
     };
   }, [comparison, players]);
 
-  if (players.length === 0) return null;
+  const shares = useMemo(() => {
+    if (players.length === 0) return [] as number[];
+    if (totalCombined <= 0) {
+      const even = Math.floor(100 / players.length);
+      return players.map((_, i) => (i === 0 ? 100 - even * (players.length - 1) : even));
+    }
+    const raw = players.map(p => Math.round((Math.max(0, p.totalDamage) / totalCombined) * 100));
+    const sum = raw.reduce((a, b) => a + b, 0);
+    if (raw.length > 0 && sum !== 100) {
+      raw[raw.length - 1] = Math.max(0, raw[raw.length - 1] + (100 - sum));
+    }
+    return raw;
+  }, [players, totalCombined]);
 
-  const localShare =
-    local && totalCombined > 0
-      ? Math.round((Math.max(0, local.totalDamage) / totalCombined) * 100)
-      : players.length === 2
-        ? 50
-        : 100;
-  const allyShare = Math.max(0, 100 - localShare);
+  const allyIdxMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let n = 0;
+    for (const p of players) {
+      if (!p.isLocal) {
+        map.set(p.playerId, n++);
+      }
+    }
+    return map;
+  }, [players]);
+
+  if (players.length === 0) return null;
 
   const heading =
     title ??
-    (comparison.mode === 'climb'
-      ? 'DUO DAMAGE OVER THE CLIMB'
-      : 'DUO DAMAGE OUTPUT OVER TIME');
+    (players.length > 2
+      ? comparison.mode === 'climb'
+        ? 'PARTY DAMAGE OVER THE CLIMB'
+        : 'PARTY DAMAGE OUTPUT OVER TIME'
+      : comparison.mode === 'climb'
+        ? 'DUO DAMAGE OVER THE CLIMB'
+        : 'DUO DAMAGE OUTPUT OVER TIME');
 
   return (
     <View style={st.card} testID={testID}>
@@ -160,10 +181,11 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
         </View>
       </View>
 
-      {/* Side-by-side player summary cards */}
+      {/* Side-by-side player summary cards (2–4 players) */}
       <View style={st.playersRow}>
-        {players.slice(0, 2).map((p, idx) => {
-          const share = idx === 0 && p.isLocal ? localShare : !p.isLocal ? allyShare : totalCombined > 0 ? Math.round((p.totalDamage / totalCombined) * 100) : 50;
+        {players.slice(0, 4).map((p, idx) => {
+          const share = shares[idx] ?? 0;
+          const allySlot = allyIdxMap.get(p.playerId) ?? 0;
           const isLeader =
             totalCombined > 0 &&
             players.every(other => p.totalDamage >= other.totalDamage) &&
@@ -172,9 +194,16 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
           return (
             <View
               key={p.playerId}
-              testID={p.isLocal ? 'coop-damage-player-local' : 'coop-damage-player-ally'}
+              testID={
+                p.isLocal
+                  ? 'coop-damage-player-local'
+                  : allySlot === 0
+                    ? 'coop-damage-player-ally'
+                    : `coop-damage-player-ally-${allySlot}`
+              }
               style={[
                 st.playerBox,
+                players.length > 2 && st.playerBoxGrid,
                 { borderColor: p.color },
                 isLeader && st.playerBoxLeader,
               ]}
@@ -207,21 +236,18 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
       </View>
 
       {/* Share bar */}
-      {local && ally && (
+      {players.length >= 2 && (
         <View style={st.shareWrap}>
           <View style={st.shareTrack}>
-            <View
-              style={[
-                st.shareSegment,
-                { flex: Math.max(8, localShare), backgroundColor: local.color },
-              ]}
-            />
-            <View
-              style={[
-                st.shareSegment,
-                { flex: Math.max(8, allyShare), backgroundColor: ally.color },
-              ]}
-            />
+            {players.slice(0, 4).map((p, idx) => (
+              <View
+                key={`share-${p.playerId}`}
+                style={[
+                  st.shareSegment,
+                  { flex: Math.max(6, shares[idx] ?? 0), backgroundColor: p.color },
+                ]}
+              />
+            ))}
           </View>
         </View>
       )}
@@ -375,6 +401,7 @@ const st = StyleSheet.create({
   },
   playersRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   playerBox: {
@@ -385,6 +412,10 @@ const st = StyleSheet.create({
     borderWidth: 2,
     padding: 8,
     gap: 6,
+  },
+  playerBoxGrid: {
+    flexBasis: '47%',
+    minWidth: 132,
   },
   playerBoxLeader: {
     backgroundColor: '#FFFBEB',
