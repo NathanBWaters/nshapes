@@ -185,7 +185,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     drumPatterns: {
       overworldKick: 'k...............',
       overworldLightSnare: '....b.......b...',
-      intro: 'k...h.h.k...s.o.',
+      intro: 'k.h.h.h.k.h.s.o.',
       battleA: 'k.ohK.ohk.ohK.oh',
       battleB: 'k.ohC.ohk.ohC.oh',
     },
@@ -337,7 +337,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     drumPatterns: {
       overworldKick: 'k...............',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.....h.k...b.h.',
+      intro: 'k.h.b.h.k.h.b.ho',
       battleA: 'k.hhK.hok.hhK.hh',
       battleB: 'k.hhK.hok.hhC.ho',
     },
@@ -486,7 +486,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     drumPatterns: {
       overworldKick: 'k...............',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.h...h.k.h.s.h.',
+      intro: 'k.hh..h.k.hhs.ho',
       battleA: 'khohKhohkhohKhoh',
       battleB: 'khohChohkhohChoh',
     },
@@ -638,7 +638,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     drumPatterns: {
       overworldKick: 'k...............',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.....h.k...c.o.',
+      intro: 'k.h.c.h.k.h.c.ho',
       battleA: 'k.h.K.h.k.h.K.oh',
       battleB: 'k.hhC.h.k.hhC.oh',
     },
@@ -790,7 +790,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     drumPatterns: {
       overworldKick: 'k...............',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.....h.k.....h.',
+      intro: 'k..hb.h.k..hb.ho',
       battleA: 'k.h.K.h.k.h.K.oh',
       battleB: 'k.hhK.h.k.hhK.oh',
     },

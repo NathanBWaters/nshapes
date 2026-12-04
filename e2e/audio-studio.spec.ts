@@ -221,6 +221,73 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Before Battle (LevelPreview) enters spicy intro phase at same BPM and updates repeating weapon loadout live', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/dev/adventure?save=maxed');
+    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 20000 });
+
+    const readBandState = () =>
+      page.evaluate(() => {
+        const api = (window as unknown as {
+          __nshapesAudio?: {
+            band: {
+              battlePhase: string;
+              currentMix: { tempo: number; weapons: string[]; battlePhase: string };
+            };
+          };
+        }).__nshapesAudio;
+        return api
+          ? {
+              battlePhase: api.band.battlePhase,
+              tempo: api.band.currentMix.tempo,
+              weapons: [...api.band.currentMix.weapons],
+            }
+          : null;
+      });
+
+    // Calm Overworld on Adventure Map
+    const onMap = await readBandState();
+    expect(onMap?.battlePhase).toBe('overworld');
+    expect(onMap?.weapons).toEqual([]);
+
+    // Enter Before Battle (`LevelPreview`) -> immediately enters 'intro' spice at exact same tempo (1.0) + equipped weapons
+    await page.getByTestId('map-play-next').click();
+    await expect(page.getByTestId('preview-sheet-root')).toBeVisible({ timeout: 10000 });
+
+    await expect.poll(async () => (await readBandState())?.battlePhase).toBe('intro');
+    const onPreview = await readBandState();
+    expect(onPreview?.tempo).toBe(1);
+    expect((onPreview?.weapons.length ?? 0)).toBeGreaterThan(0);
+
+    // Open Weapon Belt tab and change weapons -> band.currentMix.weapons updates live!
+    await page.getByTestId('preview-tab-loadout').click();
+    await expect(page.getByTestId('preview-loadout-pane')).toBeVisible({ timeout: 10000 });
+
+    const initialWeapons = onPreview!.weapons;
+    const firstEquipped = initialWeapons[0];
+    // Focus first equipped weapon and unequip it -> removed from live repeating ensemble
+    await page.getByTestId(`charm-${firstEquipped}`).click();
+    await expect(page.getByTestId('preview-equip-btn')).toBeVisible();
+    await page.getByTestId('preview-equip-btn').click();
+    await expect.poll(async () => (await readBandState())?.weapons.includes(firstEquipped)).toBe(false);
+
+    // Re-equip a different weapon (blast-powder if not already equipped, else firstEquipped) -> added live!
+    const targetToAdd = initialWeapons.includes('blast-powder') ? firstEquipped : 'blast-powder';
+    await page.getByTestId(`charm-${targetToAdd}`).click();
+    await page.getByTestId('preview-equip-btn').click();
+    await expect.poll(async () => (await readBandState())?.weapons.includes(targetToAdd)).toBe(true);
+
+    // Close Before Battle -> returns smoothly to calm Overworld with zero weapons
+    await page.getByTestId('preview-close').click();
+    await expect.poll(async () => (await readBandState())?.battlePhase).toBe('overworld');
+    expect((await readBandState())?.weapons).toEqual([]);
+
+    expect(errors).toEqual([]);
+  });
+
   test('Audio Studio 6-Song Transport, Synthwave Controls & 2-Evo Dueling Solos + screenshot', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));

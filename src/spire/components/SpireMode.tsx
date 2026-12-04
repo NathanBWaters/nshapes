@@ -13,7 +13,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CharacterName } from '@/types';
-import { music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
+import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -357,6 +357,25 @@ const SpireMode: React.FC<Props> = ({
       music.play('map');
     }
   }, [inSetup, run?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Starfall Summit Before Battle (`preview`) live music escalation:
+  // Enters `'intro'` spice (same BPM!) with the climber's equipped weapons calmly repeating.
+  const spirePreviewWeaponsKey =
+    !inSetup && run && run.phase === 'preview'
+      ? run.weapons.map(id => `${id}:${run.weaponLevels[id] ?? 1}`).join('|')
+      : '';
+  useEffect(() => {
+    if (typeof band?.setLoadoutPreview !== 'function') return;
+    if (!inSetup && run && run.phase === 'preview') {
+      band.setLoadoutPreview({
+        phase: 'intro',
+        weapons: run.weapons,
+        weaponLevels: run.weaponLevels,
+      });
+    } else if (inSetup || !run || run.phase !== 'fight') {
+      band.setLoadoutPreview(null);
+    }
+  }, [inSetup, run?.phase, spirePreviewWeaponsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleToggleAudio = useCallback(() => {
     // Cycle: Music+SFX -> SFX only (music muted) -> All muted -> Music+SFX

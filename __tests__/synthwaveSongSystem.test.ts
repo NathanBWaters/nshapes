@@ -26,7 +26,7 @@ import {
   SYNTHWAVE_SONG_IDS,
   type SynthwaveSongId,
 } from '@/audio/songPacks';
-import { SynthwaveConductor, type DuelStatus } from '@/audio/synthwaveConductor';
+import { resolveWeaponInstrument, SynthwaveConductor, type DuelStatus } from '@/audio/synthwaveConductor';
 import type { WeaponRoleFamily } from '@/audio/types';
 import { WEAPON_VOICES } from '@/audio/voices';
 import { storage } from '@/utils/storage';
@@ -880,6 +880,153 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(sanitized.soundtrack.overworldLightSnare).toBe(true);
       expect(sanitized.soundtrack.songOverrides['velvet-guillotine']).toEqual({ gain: 0, bpmScale: 1.35 });
       expect(sanitized.soundtrack.songOverrides['cloudline-drift']).toEqual({ gain: 2, bpmScale: 0.7 });
+    });
+  });
+
+  // ── 10. Before Battle Spice & Repeating Distinct Per-Weapon Instruments ────
+
+  describe('Before Battle intro spice & live repeating per-weapon loadout previews', () => {
+    it('adds unmistakable spicy new layers on Before Battle (intro) with ZERO tempo change across all 5 songs', () => {
+      for (const songId of SYNTHWAVE_SONG_IDS) {
+        AudioConfigStore.setActiveSong(songId);
+        const pack = SONG_PACKS[songId];
+
+        const measure = (phase: 'overworld' | 'intro') => {
+          const playSpy = jest.spyOn(chip, 'play');
+          const drumSpy = jest.spyOn(instrumentsMod, 'drum');
+          const conductor = new SynthwaveConductor();
+          const mix = { ...restingMix('map'), battlePhase: phase, tempo: 1 };
+          runConductorBars(conductor, songId, mix, 2);
+          const voices = playSpy.mock.calls.length;
+          const drums = drumSpy.mock.calls.length;
+          const hats = drumSpy.mock.calls.filter(([id]) => id === 'hat' || id === 'openHat').length;
+          playSpy.mockRestore();
+          drumSpy.mockRestore();
+          return { voices, drums, hats };
+        };
+
+        const ow = measure('overworld');
+        const intro = measure('intro');
+        expect({ songId, introVoices: intro.voices, owVoices: ow.voices }.introVoices).toBeGreaterThan(ow.voices);
+        expect({ songId, introDrums: intro.drums, owDrums: ow.drums }.introDrums).toBeGreaterThan(ow.drums);
+        expect({ songId, introHats: intro.hats }.introHats).toBeGreaterThan(0);
+
+        // band.setLoadoutPreview keeps tempo locked at 1.0 (zero BPM jump!)
+        band.playScreenMusic('map');
+        band.setLoadoutPreview({ phase: 'intro', weapons: [] });
+        expect(band.battlePhase).toBe('intro');
+        expect(band.currentMix.tempo).toBe(1);
+        expect(pack.meta.bpm).toBeGreaterThanOrEqual(102);
+        band.setLoadoutPreview(null);
+        expect(band.battlePhase).toBe('overworld');
+        band.stop();
+      }
+    });
+
+    it('gives every different weapon its OWN distinct instrument AND repeats sparse weapons like blast-powder every bar across all 5 songs', () => {
+      const sampleWeapons = ['blast-powder', 'rainbow-charm', 'mending-charm', 'amplifier-coil', 'hot-potato', 'snowball'];
+
+      for (const songId of SYNTHWAVE_SONG_IDS) {
+        const pack = SONG_PACKS[songId];
+        // All 6 distinct sample weapons map to 6 distinct primary instruments (not collapsed to 6 coarse role buckets!)
+        const resolvedInsts = sampleWeapons.map((id) =>
+          resolveWeaponInstrument(WEAPON_VOICES[id].inst, pack.weaponStyles[classifyWeaponRole(id)])
+        );
+        expect({ songId, uniqueCount: new Set(resolvedInsts).size }).toEqual({ songId, uniqueCount: 6 });
+
+        // Equipping Explosive Bombs (blast-powder) in Before Battle repeats brass + timpani on EVERY bar (0, 1, 2, 3)!
+        AudioConfigStore.setActiveSong(songId);
+        AudioConfigStore.update((d) => {
+          d.musicLayers.layers.pad.enabled = false;
+          d.musicLayers.layers.bass.enabled = false;
+          d.musicLayers.layers.subBass.enabled = false;
+          d.musicLayers.layers.arp.enabled = false;
+        });
+        const brassPatch = instrumentsMod.getActiveInstrumentPatch('brass');
+        const brassBars = new Set<number>();
+        const timpaniBars = new Set<number>();
+        let curBar = 0;
+
+        const playSpy = jest.spyOn(chip, 'play').mockImplementation((patch) => {
+          if (patch.osc === brassPatch.osc && patch.a === brassPatch.a && patch.vol === brassPatch.vol) {
+            brassBars.add(curBar);
+          }
+        });
+        const drumSpy = jest.spyOn(instrumentsMod, 'drum').mockImplementation((id) => {
+          if (id === 'timpani') timpaniBars.add(curBar);
+        });
+
+        const conductor = new SynthwaveConductor();
+        const previewMix: Mix = {
+          ...restingMix('map'),
+          battlePhase: 'intro',
+          weapons: ['blast-powder', 'rainbow-charm'],
+          weaponLevels: { 'blast-powder': 1, 'rainbow-charm': 1 },
+          spotlights: 2,
+        };
+        const sd = 60 / pack.meta.bpm / 4;
+        const env = { intensity: 0.5, lead: 1, arp: 0, counter: 0, drums: 2 };
+        for (let b = 0; b < 4; b++) {
+          curBar = b;
+          for (let s16 = 0; s16 < 16; s16++) {
+            conductor.playStep({
+              pack,
+              step: b * 16 + s16,
+              t: 1 + (b * 16 + s16) * sd,
+              sd,
+              mix: previewMix,
+              env,
+              slowMo: 1,
+              heat: new Map(),
+              soloWeaponId: null,
+            });
+          }
+        }
+
+        expect({ songId, brassBars: [...brassBars] }).toEqual({ songId, brassBars: [0, 1, 2, 3] });
+        expect({ songId, timpaniBars: [...timpaniBars] }).toEqual({ songId, timpaniBars: [0, 1, 2, 3] });
+        playSpy.mockRestore();
+        drumSpy.mockRestore();
+        resetAudioConfigForTests();
+      }
+    });
+
+    it('preserves Before Battle loadout preview across live song switches and clears cleanly when leaving preview', () => {
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      band.playScreenMusic('map');
+      band.setLoadoutPreview({
+        phase: 'intro',
+        weapons: ['blast-powder', 'mending-charm'],
+        weaponLevels: { 'blast-powder': 2, 'mending-charm': 1 },
+        highlightWeaponId: 'blast-powder',
+      });
+
+      expect(band.battlePhase).toBe('intro');
+      expect(band.currentMix.weapons).toEqual(['blast-powder', 'mending-charm']);
+      expect(band.heatOf('blast-powder')).toBeGreaterThan(0.5);
+
+      // Switching songs live on Before Battle carries the exact preview phase & weapons into the new song!
+      AudioConfigStore.setActiveSong('velvet-guillotine');
+      expect(band.activeSong).toBe('velvet-guillotine');
+      expect(band.battlePhase).toBe('intro');
+      expect(band.currentMix.weapons).toEqual(['blast-powder', 'mending-charm']);
+      expect(band.currentMix.tempo).toBe(1);
+
+      // Swapping/removing a weapon immediately updates the repeating loadout & drops removed weapon heat
+      band.setLoadoutPreview({
+        phase: 'intro',
+        weapons: ['mending-charm', 'snowball'],
+        weaponLevels: { 'mending-charm': 1, snowball: 1 },
+        highlightWeaponId: 'snowball',
+      });
+      expect(band.currentMix.weapons).toEqual(['mending-charm', 'snowball']);
+      expect(band.heatOf('blast-powder')).toBe(0);
+      expect(band.heatOf('snowball')).toBeGreaterThan(0.5);
+
+      // Leaving Before Battle returns smoothly to calm Overworld with zero weapons
+      band.setLoadoutPreview(null);
+      expect(band.battlePhase).toBe('overworld');
+      expect(band.currentMix.weapons).toEqual([]);
     });
   });
 });

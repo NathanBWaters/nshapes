@@ -318,11 +318,47 @@ const Camp: React.FC<Props> = ({
       band.playScreenMusic('camp');
     }
     return () => {
+      if (typeof band?.setLoadoutPreview === 'function') {
+        band.setLoadoutPreview(null);
+      }
       if (typeof band?.stop === 'function' && band.current === 'camp') {
         band.stop();
       }
     };
   }, []);
+
+  // Camp Armory live weapon preview: calmly layer equipped weapons' own repeating instruments
+  const prevArmoryCharmsRef = useRef<readonly string[]>([]);
+  const wasArmoryOpenRef = useRef(false);
+  const armoryCharms = equippedCharms(save);
+  const armoryWeaponsKey = armoryCharms.map(id => `${id}:${weaponLevel(save, id)}`).join('|');
+  const isArmoryOpen = tab === 'armory';
+
+  useEffect(() => {
+    if (typeof band?.setLoadoutPreview !== 'function') return;
+    if (!isArmoryOpen) {
+      if (wasArmoryOpenRef.current) {
+        wasArmoryOpenRef.current = false;
+        prevArmoryCharmsRef.current = [];
+        band.setLoadoutPreview(null);
+      }
+      return;
+    }
+    const prevWeapons = wasArmoryOpenRef.current ? prevArmoryCharmsRef.current : [];
+    const newlyAdded = wasArmoryOpenRef.current
+      ? armoryCharms.find(id => !prevWeapons.includes(id)) ?? null
+      : null;
+    wasArmoryOpenRef.current = true;
+    prevArmoryCharmsRef.current = armoryCharms;
+    const weaponLevels: Record<string, number> = {};
+    for (const id of armoryCharms) weaponLevels[id] = weaponLevel(save, id);
+    band.setLoadoutPreview({
+      phase: 'overworld',
+      weapons: armoryCharms,
+      weaponLevels,
+      highlightWeaponId: newlyAdded,
+    });
+  }, [isArmoryOpen, armoryWeaponsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (next: CampTab | null) => {
     const dir = next === null ? -1 : 1;
@@ -469,7 +505,11 @@ const Camp: React.FC<Props> = ({
       return;
     }
     if (!equipped) {
-      band.audition(weaponId);
+      if (typeof band?.previewWeaponJoin === 'function') {
+        band.previewWeaponJoin(weaponId, weaponLevel(save, weaponId));
+      } else {
+        band.audition(weaponId);
+      }
     } else {
       sfx('back');
     }
@@ -481,7 +521,11 @@ const Camp: React.FC<Props> = ({
   const handleSwapIntoSlot = (slotIdx: number, newWeaponId: string) => {
     const oldId = charms[slotIdx];
     if (!oldId || oldId === newWeaponId || charms.includes(newWeaponId)) return;
-    band.audition(newWeaponId);
+    if (typeof band?.previewWeaponJoin === 'function') {
+      band.previewWeaponJoin(newWeaponId, weaponLevel(save, newWeaponId));
+    } else {
+      band.audition(newWeaponId);
+    }
     const nextCharms = [...charms];
     nextCharms[slotIdx] = newWeaponId;
     setSlotsFullNote(null);

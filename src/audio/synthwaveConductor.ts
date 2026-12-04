@@ -95,6 +95,28 @@ const holdLen = (pattern: string, s16: number, maxStep = 16): number => {
   return len;
 };
 
+/** Count total note digits ('0'..'9') in a 16-step weapon riff. */
+const countRiffNotes = (riff: string): number => {
+  let n = 0;
+  for (let i = 0; i < riff.length; i++) {
+    const ch = riff[i];
+    if (ch >= '0' && ch <= '9') n += 1;
+  }
+  return n;
+};
+
+/**
+ * Resolve the weapon's primary instrument inside a Synthwave track:
+ * preserves every weapon's OWN distinctive instrument from `WEAPON_VOICES`
+ * (brass, harp, celesta, glock, banjo, clav, marimba, theremin, organ, flute,
+ * vibes, steel, choir, accordion, etc.), while upgrading raw NES chiptune
+ * voices (`chip` / `chipSoft`) to the active song's lush synth timbre.
+ */
+export const resolveWeaponInstrument = (
+  weaponInst: InstrumentId,
+  style: SongWeaponStyle
+): InstrumentId => (weaponInst === 'chip' || weaponInst === 'chipSoft' ? style.inst : weaponInst);
+
 /** Play an expressive synth voice with optional portamento, vibrato override, filter ceiling & sidechain. */
 const playSynthVoice = (
   inst: InstrumentId,
@@ -399,10 +421,11 @@ export class SynthwaveConductor {
       if (isIntro && s16 % 2 === 0) {
         const toneIdx = (s16 / 2) % voicing.length;
         const arpDeg = root + voicing[toneIdx];
-        playSynthVoice(pack.arpInst, f(arpDeg, 4), t, sd * 1.4, {
-          vol: 0.48 * arpScale,
-          pan: s16 % 4 === 0 ? -0.46 : 0.46,
-          lpHz: stageFilterHz * 0.9,
+        playSynthVoice(pack.arpInst, f(arpDeg, 4), t, sd * 1.45, {
+          vol: 0.56 * arpScale,
+          pan: s16 % 4 === 0 ? -0.48 : 0.48,
+          space: 'echo',
+          lpHz: stageFilterHz * 0.96,
           detuneCents: tuningCents,
           sidechain: true,
           soft: true,
@@ -424,6 +447,23 @@ export class SynthwaveConductor {
           });
         }
       }
+    }
+
+    // ── 4B. Before-Battle "Intro Spice" Layer (new rhythmic/harmonic lift across all 5 songs, same BPM) ──
+    if (isIntro && !mix.frozen) {
+      this.playIntroSpice({
+        pack,
+        bar16,
+        s16,
+        t,
+        sd,
+        root,
+        voicing,
+        f,
+        tuningCents,
+        stageFilterHz,
+        songGain,
+      });
     }
 
     // ── 5. Bar 8 & Bar 16 Signature Transitions + Genre Ear-Candy Hooks ─────
@@ -548,20 +588,21 @@ export class SynthwaveConductor {
     const v = activeWeaponVoice(weaponId);
     const role = classifyWeaponRole(weaponId);
     const style = pack.weaponStyles[role];
+    const primaryInst = resolveWeaponInstrument(v.inst, style);
     const motif = stingOf(v);
     const lv = Math.max(1, Math.min(4, Math.round(level)));
-    const oct = Math.min(5, Math.max(3, style.octave));
+    const oct = Math.min(5, Math.max(3, v.octave));
     const lpHz = Math.min(11000, style.baseLpHz * (1.25 + (lv - 1) * 0.45));
     const vol = gainScale * Math.min(1.2, style.vol * 0.78) * songGain;
     const f = (deg: number, o = oct) => foldFreq(degreeToFreq(mode, key, deg, o), foldHz);
 
-    // Lv 1: clean 2-note song-matched pluck/stab; Lv 2+: full motif
+    // Lv 1: clean 2-note motif in the weapon's OWN distinctive instrument; Lv 2+: full motif
     const steps = lv === 1 ? motif.slice(0, 2) : motif;
     const durScale = style.articulation === 'staccato' ? 2.1 : style.articulation === 'stab' ? 2.6 : 3.2;
 
     steps.forEach((step, i) => {
       const at = t + i * g * 0.9;
-      note(style.inst, f(root + step), at, g * durScale, {
+      note(primaryInst, f(root + step), at, g * durScale, {
         vol: (0.48 + lv * 0.055) * vol,
         pan: v.pan,
         bus: 'sfx',
@@ -573,7 +614,7 @@ export class SynthwaveConductor {
 
       // Lv 2: harmonic 5th accent on peak note
       if (lv === 2 && i === steps.length - 1) {
-        note(style.inst, f(root + step + 4), at, g * durScale * 0.9, {
+        note(primaryInst, f(root + step + 4), at, g * durScale * 0.9, {
           vol: 0.34 * vol,
           pan: -v.pan * 0.6,
           bus: 'sfx',
@@ -659,17 +700,17 @@ export class SynthwaveConductor {
     }
 
     if (phase === 'intro') {
-      const g = drumLayerGain * 0.88;
+      const g = drumLayerGain * 0.94;
       const tok = pack.drumPatterns.intro[s16];
       if (tok === 'k' || tok === 'K' || tok === 'C') {
-        drum('synthKick', t, 0.56 * g, 'music');
-        chip.sidechainPump(t, pack.sidechainDepth * 0.45, pack.sidechainReleaseSec);
+        drum('synthKick', t, 0.6 * g, 'music');
+        chip.sidechainPump(t, pack.sidechainDepth * 0.56, pack.sidechainReleaseSec);
       }
-      if (tok === 'K' || tok === 'C' || tok === 's') drum('gatedSnare', t, 0.5 * g, 'music', 0, true);
-      if (tok === 'C' || tok === 'c') drum('clap', t, 0.4 * g, 'music', 0.15, true);
-      if (tok === 'b') drum('brushSnare', t, 0.54 * g, 'music', -0.1, true);
-      if (tok === 'h') drum('hat', t, 0.52 * g, 'music', 0.22, true);
-      if (tok === 'o') drum('openHat', t, 0.48 * g, 'music', -0.22, true);
+      if (tok === 'K' || tok === 'C' || tok === 's') drum('gatedSnare', t, 0.54 * g, 'music', 0, true);
+      if (tok === 'C' || tok === 'c') drum('clap', t, 0.44 * g, 'music', 0.15, true);
+      if (tok === 'b') drum('brushSnare', t, 0.56 * g, 'music', -0.1, true);
+      if (tok === 'h') drum('hat', t, 0.54 * g, 'music', s16 % 4 === 2 ? 0.24 : -0.18, true);
+      if (tok === 'o') drum('openHat', t, 0.5 * g, 'music', -0.22, true);
       return;
     }
 
@@ -808,6 +849,159 @@ export class SynthwaveConductor {
             pan,
             space: 'echo',
             lpHz: 1400 + idx * 420,
+            detuneCents: tuningCents,
+            soft: true,
+          });
+        }
+        return;
+      }
+    }
+  }
+
+  /**
+   * Before-Battle "Intro Spice" layer: introduces a fresh, genre-authentic
+   * anticipation instrument across all 5 songs the moment the player enters
+   * Before Battle (same BPM, noticeably spicier than calm Overworld).
+   */
+  private playIntroSpice(opts: {
+    pack: SongPack;
+    bar16: number;
+    s16: number;
+    t: number;
+    sd: number;
+    root: number;
+    voicing: readonly number[];
+    f: (deg: number, oct: number) => number;
+    tuningCents: number;
+    stageFilterHz: number;
+    songGain: number;
+  }): void {
+    const { pack, bar16, s16, t, sd, root, voicing, f, tuningCents, stageFilterHz, songGain } = opts;
+    if (songGain <= 0.01) return;
+
+    switch (pack.signatureHook) {
+      case 'horrorOrgan': {
+        // Velvet Guillotine: ominous off-beat darksynth organ/brass anticipation stabs
+        if (s16 === 6 || s16 === 14) {
+          const deg = s16 === 6 ? (voicing[1] ?? 2) : (voicing[2] ?? 4);
+          playSynthVoice('organ', f(root + deg, 4), t, sd * 1.4, {
+            vol: 0.36 * songGain,
+            pan: s16 === 6 ? -0.44 : 0.44,
+            space: 'hall',
+            lpHz: Math.min(3400, stageFilterHz * 1.25),
+            detuneCents: tuningCents,
+            sidechain: true,
+            soft: true,
+          });
+        } else if (bar16 % 2 === 1 && s16 === 15) {
+          playSynthVoice('retroBrass', f(root + 6, 3), t, sd * 0.9, {
+            vol: 0.32 * songGain,
+            pan: 0.36,
+            lpHz: Math.min(3600, stageFilterHz * 1.3),
+            detuneCents: tuningCents,
+            soft: true,
+          });
+        }
+        return;
+      }
+      case 'starlightBlip': {
+        // Cloudline Drift: shimmering cassette sunset chord echoes & dreamy offbeat celesta glint
+        if (s16 === 6 || s16 === 14) {
+          const deg = s16 === 6 ? (voicing[3] ?? 6) : (voicing[2] ?? 4);
+          playSynthVoice('celesta', f(root + deg, 5), t, sd * 1.8, {
+            vol: 0.32 * songGain,
+            pan: s16 === 6 ? -0.48 : 0.48,
+            space: 'echo',
+            lpHz: Math.min(3200, stageFilterHz * 1.35),
+            detuneCents: tuningCents,
+            sidechain: true,
+            soft: true,
+          });
+        } else if (bar16 % 2 === 1 && (s16 === 12 || s16 === 15)) {
+          playSynthVoice('junoPad', f(root + (s16 === 12 ? 8 : 7), 4), t, sd * 2.2, {
+            vol: 0.3 * songGain,
+            pan: s16 === 12 ? 0.42 : -0.42,
+            space: 'hall',
+            lpHz: Math.min(2800, stageFilterHz * 1.2),
+            detuneCents: tuningCents,
+            sidechain: true,
+            soft: true,
+          });
+        }
+        return;
+      }
+      case 'outrunBrass': {
+        // Redline Interceptor: heroic pulsing retroBrass swell + stereo radar blip on beat 4
+        if (bar16 % 2 === 0 && s16 === 0) {
+          for (const d of [0, 4]) {
+            playSynthVoice('retroBrass', f(root + d, 4), t, sd * 3.0, {
+              vol: 0.32 * songGain,
+              pan: d === 0 ? -0.42 : 0.42,
+              space: 'hall',
+              lpHz: Math.min(3800, stageFilterHz * 1.3),
+              detuneCents: tuningCents,
+              sidechain: true,
+              soft: true,
+            });
+          }
+        } else if (s16 === 10 || s16 === 12) {
+          playSynthVoice('cosmicLead', f(root + (s16 === 10 ? 4 : 7), 4), t, sd * 1.2, {
+            vol: 0.28 * songGain,
+            pan: s16 === 10 ? -0.5 : 0.5,
+            space: 'echo',
+            lpHz: Math.min(4000, stageFilterHz * 1.25),
+            detuneCents: tuningCents,
+            soft: true,
+          });
+        }
+        return;
+      }
+      case 'vocalChop': {
+        // Sunset Boulevard: muted syncopated funkGuitar scratch chops + breezy vocalChop answer
+        if (s16 === 2 || s16 === 6 || s16 === 10 || s16 === 14) {
+          const deg = voicing[(s16 / 2) % voicing.length] ?? 2;
+          playSynthVoice('funkGuitar', f(root + deg, 4), t, sd * 0.72, {
+            vol: 0.34 * songGain,
+            pan: s16 % 8 === 2 ? -0.5 : 0.5,
+            space: 'room',
+            lpHz: Math.min(3800, stageFilterHz * 1.25),
+            detuneCents: tuningCents,
+            sidechain: true,
+            soft: true,
+          });
+        }
+        if (bar16 % 2 === 1 && (s16 === 6 || s16 === 14)) {
+          playSynthVoice('vocalChop', f(root + (s16 === 6 ? 6 : 4), 4), t, sd * 1.1, {
+            vol: 0.3 * songGain,
+            pan: s16 === 6 ? 0.46 : -0.46,
+            space: 'hall',
+            lpHz: Math.min(3800, stageFilterHz * 1.25),
+            detuneCents: tuningCents,
+            sidechain: true,
+            soft: true,
+          });
+        }
+        return;
+      }
+      case 'cosmicArp': {
+        // Orbital Drift: floating stereo glass harmonics + twinkling bar-end starlight shimmer
+        if (s16 === 4 || s16 === 10 || s16 === 14) {
+          const deg = s16 === 4 ? 4 : s16 === 10 ? 7 : 9;
+          playSynthVoice('glass', f(root + deg, 5), t, sd * 2.2, {
+            vol: 0.3 * songGain,
+            pan: s16 === 10 ? -0.52 : 0.52,
+            space: 'echo',
+            lpHz: Math.min(3200, stageFilterHz * 1.35),
+            detuneCents: tuningCents,
+            sidechain: true,
+            soft: true,
+          });
+        } else if (bar16 % 2 === 1 && (s16 === 13 || s16 === 15)) {
+          playSynthVoice('arpPluck', f(root + (s16 === 13 ? 8 : 11), 4), t, sd * 1.0, {
+            vol: 0.28 * songGain,
+            pan: s16 === 13 ? -0.42 : 0.42,
+            space: 'echo',
+            lpHz: Math.min(3000, stageFilterHz * 1.3),
             detuneCents: tuningCents,
             soft: true,
           });
@@ -1063,9 +1257,17 @@ export class SynthwaveConductor {
       }
     }
 
-    const phaseGain = soloWeaponId ? 1.4 : phase === 'overworld' ? 0.62 : phase === 'intro' ? 1.02 : 1.66;
-    const evoDuck = soloActive && !soloWeaponId ? 0.58 : 1;
+    const isCalmPreview = phase === 'intro' || phase === 'overworld';
     const count = activeIds.length;
+    const ensembleScale = isCalmPreview ? 1 / Math.sqrt(Math.max(1, count)) : 1;
+    const phaseGain = soloWeaponId
+      ? 1.4
+      : phase === 'overworld'
+        ? 0.72 * ensembleScale
+        : phase === 'intro'
+          ? 1.06 * ensembleScale
+          : 1.66;
+    const evoDuck = soloActive && !soloWeaponId ? 0.58 : 1;
     const secondHalf = s16 >= 8;
     const oddBar = bar % 2 === 1;
 
@@ -1076,18 +1278,34 @@ export class SynthwaveConductor {
 
       const wHeat = heat.get(id) ?? 0;
 
-      // Interlocking Call-and-Response stereo assignment
+      // In Before Battle (`intro`) / Camp Armory (`overworld`) loadout previews,
+      // EVERY equipped weapon repeats its complete riff calmly on every bar so
+      // swapping any weapon adds/removes a distinct, continuous repeating instrument.
+      // In Active Battle, multiple weapons interlock in stereo call-and-response
+      // (while protecting riffs whose notes live solely in one half of the bar).
       let ownsSlot = false;
       let pan = wv.pan;
       let slotScale = 1;
 
-      if (count === 1) {
+      if (isCalmPreview || count === 1) {
         ownsSlot = true;
-        pan = Math.max(-0.5, Math.min(0.5, wv.pan * 0.75));
+        pan = Math.max(-0.56, Math.min(0.56, wv.pan * 0.85));
+        // Newly added weapon gets a gentle welcoming spotlight bloom
+        if (isCalmPreview && wHeat > 0.05) {
+          slotScale = 1 + Math.min(0.38, wHeat * 0.45);
+        }
       } else if (count === 2) {
         const swap = Math.floor(bar / 2) % 2 === 1;
         const isCallOwner = (idx === 0) !== swap;
-        ownsSlot = isCallOwner ? !secondHalf : secondHalf;
+        const hasNotesFirstHalf = /[0-9]/.test(wv.riff.slice(0, 8));
+        const hasNotesSecondHalf = /[0-9]/.test(wv.riff.slice(8, 16));
+        if (hasNotesFirstHalf && !hasNotesSecondHalf) {
+          ownsSlot = !secondHalf;
+        } else if (!hasNotesFirstHalf && hasNotesSecondHalf) {
+          ownsSlot = secondHalf;
+        } else {
+          ownsSlot = isCallOwner ? !secondHalf : secondHalf;
+        }
         pan = idx === 0 ? -0.44 : 0.44;
       } else if (count === 3) {
         const leadA = bar % 3;
@@ -1122,15 +1340,25 @@ export class SynthwaveConductor {
 
       const role = classifyWeaponRole(id);
       const style = pack.weaponStyles[role];
+      const primaryInst = resolveWeaponInstrument(wv.inst, style);
+      const primaryOctave = Math.max(2, Math.min(5, wv.octave));
       const baseLv = mix.weaponLevels[id] ?? 1;
-      const perfLevel = Math.max(
-        1,
-        Math.min(4, Math.round(baseLv) + (wHeat >= 0.65 ? 1 : 0) + (mix.combo >= 5 ? 1 : 0))
-      );
+      const perfLevel = isCalmPreview
+        ? Math.max(1, Math.min(2, Math.round(baseLv)))
+        : Math.max(
+            1,
+            Math.min(4, Math.round(baseLv) + (wHeat >= 0.65 ? 1 : 0) + (mix.combo >= 5 ? 1 : 0))
+          );
 
       this.playWeaponRiffStep({
         style,
+        primaryInst,
+        primaryOctave,
         riff: wv.riff,
+        beat: wv.beat,
+        drum1: wv.drum,
+        drum2: wv.drum2,
+        calmPreview: isCalmPreview,
         s16,
         t,
         sd,
@@ -1149,14 +1377,19 @@ export class SynthwaveConductor {
         tuningCents,
         soloActive,
         drumAllowed: drumLayerEnabled && wv.drumEnabled,
-        fallbackDrum: wv.drum,
       });
     }
   }
 
   private playWeaponRiffStep(opts: {
     style: SongWeaponStyle;
+    primaryInst: InstrumentId;
+    primaryOctave: number;
     riff: string;
+    beat?: string;
+    drum1?: DrumId;
+    drum2?: DrumId;
+    calmPreview: boolean;
     s16: number;
     t: number;
     sd: number;
@@ -1168,16 +1401,48 @@ export class SynthwaveConductor {
     tuningCents: number;
     soloActive: boolean;
     drumAllowed: boolean;
-    fallbackDrum?: DrumId;
   }): void {
-    const { style, riff, s16, t, sd, root, perfLevel, pan, vol, f, tuningCents, soloActive, drumAllowed, fallbackDrum } = opts;
+    const {
+      style,
+      primaryInst,
+      primaryOctave,
+      riff,
+      beat,
+      drum1,
+      drum2,
+      calmPreview,
+      s16,
+      t,
+      sd,
+      root,
+      perfLevel,
+      pan,
+      vol,
+      f,
+      tuningCents,
+      soloActive,
+      drumAllowed,
+    } = opts;
     if (vol <= 0.005) return;
+
+    // Weapon's OWN signature percussion pattern (e.g. Blast Powder timpani, War Drum taiko,
+    // Snowball sleigh, Flint Spark crackle, Pinata shaker) repeats cleanly across all levels
+    // and softly inside calm Before Battle loadout previews!
+    if (drumAllowed && beat) {
+      const bCh = beat[s16];
+      const drumScale = calmPreview ? 0.48 : [0.5, 0.62, 0.74, 0.85][perfLevel - 1] ?? 0.65;
+      if (bCh === 'x' && drum1) {
+        drum(drum1, t, Math.min(0.68, vol * drumScale), 'music', pan, calmPreview || perfLevel <= 2);
+      } else if (bCh === 'o' && drum2) {
+        drum(drum2, t, Math.min(0.62, vol * drumScale * 0.92), 'music', pan, calmPreview || perfLevel <= 2);
+      }
+    }
 
     const ch = riff[s16];
     const isNote = ch !== undefined && ch >= '0' && ch <= '9';
     if (!isNote) {
       // Lv 4 Overdrive: tasteful passing-tone grace flourish on open gap right after a strong note
-      if (perfLevel >= 4 && !soloActive && s16 > 0 && s16 % 4 === 1 && ch === '.') {
+      if (!calmPreview && perfLevel >= 4 && !soloActive && s16 > 0 && s16 % 4 === 1 && ch === '.') {
         const prev = riff[s16 - 1];
         if (prev >= '0' && prev <= '9') {
           const deg = prev.charCodeAt(0) - 48;
@@ -1194,8 +1459,9 @@ export class SynthwaveConductor {
       return;
     }
 
-    // Lv 1: tasteful sparse motif (~half the riff's hits, always keeping the riff's first hit so sparse riffs still speak)
-    if (perfLevel === 1) {
+    // Sparse-safe Lv 1 thinning: only thin dense riffs (>= 6 hits/bar) during battle Lv 1;
+    // sparse weapons (like Blast Powder's 3 hits) and Before Battle previews ALWAYS play their full motif!
+    if (!calmPreview && perfLevel === 1 && countRiffNotes(riff) >= 6) {
       let noteOrdinal = 0;
       for (let i = 0; i < s16; i++) {
         const prevCh = riff[i];
@@ -1215,22 +1481,23 @@ export class SynthwaveConductor {
             ? sd * Math.min(len, 1.5) * 0.84
             : sd * len * 1.04;
 
-    const levelScale = [0.78, 0.94, 1.06, 1.15][perfLevel - 1] ?? 1;
-    const lpScale = [1.0, 1.45, 2.0, 2.8][perfLevel - 1] ?? 1;
+    const levelScale = calmPreview ? 0.86 : [0.8, 0.95, 1.06, 1.15][perfLevel - 1] ?? 1;
+    const lpScale = calmPreview ? 0.92 : [1.0, 1.45, 2.0, 2.8][perfLevel - 1] ?? 1;
     const lpHz = Math.min(12000, style.baseLpHz * lpScale);
 
-    // Primary song-matched weapon voice
-    playSynthVoice(style.inst, f(root + stepDeg, style.octave), t, dur, {
+    // Primary voice: the weapon's OWN distinctive instrument wrapped in the active song's filter, space & tape tuning!
+    playSynthVoice(primaryInst, f(root + stepDeg, primaryOctave), t, dur, {
       vol: vol * levelScale,
       pan,
       space: style.space,
       lpHz,
       detuneCents: tuningCents,
-      soft: perfLevel <= 2,
+      sidechain: calmPreview,
+      soft: calmPreview || perfLevel <= 2,
     });
 
-    // Lv 3+: harmonized 3rd/5th or octave shadow on song's overdriveInst
-    if (perfLevel >= 3) {
+    // Lv 3+ (Active Battle): harmonized 3rd/5th shadow in the active song's signature overdriveInst
+    if (!calmPreview && perfLevel >= 3) {
       const harmonyInterval = stepDeg % 4 === 0 ? 4 : 2;
       playSynthVoice(style.overdriveInst, f(root + stepDeg + harmonyInterval, style.octave), t, dur * 0.92, {
         vol: vol * (perfLevel >= 4 ? 0.56 : 0.44),
@@ -1241,17 +1508,14 @@ export class SynthwaveConductor {
         soft: true,
       });
 
-      // Accent drum punctuation on primary downbeats
-      if (drumAllowed && (s16 === 0 || s16 === 8)) {
-        const hitDrum = style.accentDrum ?? fallbackDrum;
-        if (hitDrum) {
-          drum(hitDrum, t, Math.min(0.65, vol * 0.65), 'music', pan, true);
-        }
+      // Song-specific accent drum punctuation on primary downbeats when distinct from weapon's own drum
+      if (drumAllowed && (s16 === 0 || s16 === 8) && style.accentDrum && style.accentDrum !== drum1) {
+        drum(style.accentDrum, t, Math.min(0.62, vol * 0.6), 'music', pan, true);
       }
     }
 
-    // Lv 4+: soaring upper-octave shimmer with echo tail on accented beats
-    if (perfLevel >= 4 && !soloActive && s16 % 4 === 0) {
+    // Lv 4+ (Active Battle): soaring upper-octave shimmer with echo tail on accented beats
+    if (!calmPreview && perfLevel >= 4 && !soloActive && s16 % 4 === 0) {
       playSynthVoice(style.overdriveInst, f(root + stepDeg + 7, Math.min(5, style.octave)), t + sd * 0.08, dur * 1.15, {
         vol: vol * 0.42,
         pan: pan * 0.55,

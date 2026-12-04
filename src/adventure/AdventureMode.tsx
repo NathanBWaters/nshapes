@@ -34,6 +34,7 @@ import {
   applyRetreatResult,
   claimMapKey,
   equipCharm,
+  equippedCharms,
   equipWeaponEvolution,
   getFrontierLevel,
   hasUnspentStars,
@@ -47,6 +48,7 @@ import {
   setTailwindActive,
   swapCharm,
   toggleCharm,
+  weaponLevel,
   type ResultApplication,
   type Unlock,
 } from './progress';
@@ -379,6 +381,45 @@ const AdventureMode: React.FC<Props> = ({
       else music.play('map');
     }
   }, [screen.kind]);
+
+  // Before Battle (`LevelPreview`) live music escalation:
+  // Enters spicier `'intro'` groove (same BPM!) and calmly repeats every equipped weapon's
+  // own distinct instrument bar after bar as you add/swap/remove weapons in your loadout.
+  const prevPreviewWeaponsRef = useRef<readonly string[]>([]);
+  const wasPreviewOpenRef = useRef(false);
+  const previewWeapons = equippedCharms(save);
+  const previewWeaponLevelsKey = previewWeapons.map(id => `${id}:${weaponLevel(save, id)}`).join('|');
+  const isBeforeBattleOpen = screen.kind === 'map' && overlay.kind === 'preview';
+
+  useEffect(() => {
+    if (typeof band?.setLoadoutPreview !== 'function') return;
+    if (!isBeforeBattleOpen) {
+      if (wasPreviewOpenRef.current) {
+        wasPreviewOpenRef.current = false;
+        prevPreviewWeaponsRef.current = [];
+        band.setLoadoutPreview(null);
+      }
+      return;
+    }
+
+    const prevWeapons = wasPreviewOpenRef.current ? prevPreviewWeaponsRef.current : [];
+    const newlyAdded = wasPreviewOpenRef.current
+      ? previewWeapons.find(id => !prevWeapons.includes(id)) ?? null
+      : null;
+    wasPreviewOpenRef.current = true;
+    prevPreviewWeaponsRef.current = previewWeapons;
+
+    const weaponLevels: Record<string, number> = {};
+    for (const id of previewWeapons) {
+      weaponLevels[id] = weaponLevel(save, id);
+    }
+    band.setLoadoutPreview({
+      phase: 'intro',
+      weapons: previewWeapons,
+      weaponLevels,
+      highlightWeaponId: newlyAdded,
+    });
+  }, [isBeforeBattleOpen, previewWeaponLevelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
     navEpochRef.current += 1;

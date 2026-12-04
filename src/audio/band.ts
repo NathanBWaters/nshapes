@@ -89,6 +89,14 @@ export const IMMEDIATE_CUES: ReadonlySet<CueName> = DEFAULT_IMMEDIATE_CUE_SET;
 /** Explicit 4-tier priority assignment for every cue. */
 export const CUE_TIER: Record<CueName, SfxTier> = DEFAULT_CUE_TIERS;
 
+export interface LoadoutPreviewState {
+  phase: BattlePhase;
+  weapons: readonly string[];
+  weaponLevels?: Record<string, number>;
+  /** Optional newly equipped/swapped weapon ID given a brief welcoming spotlight bloom. */
+  highlightWeaponId?: string | null;
+}
+
 export interface CueOpts {
   /** How big the thing is (damage, coins, a count): scales the cue */
   amount?: number;
@@ -155,6 +163,7 @@ class Band {
   private playingSong: SongId = getActiveAudioConfig().soundtrack.activeSong;
   private pendingSong: SongId | null = null;
   private previewPhase: BattlePhase | null = null;
+  private loadoutPreview: LoadoutPreviewState | null = null;
 
   /** True while a fight is feeding the band its mood: the fight's own sounds belong to the band. */
   get inFight(): boolean {
@@ -171,7 +180,7 @@ class Band {
 
   /** Active 3-stage groove phase ('overworld' | 'intro' | 'battle'). */
   get battlePhase(): BattlePhase {
-    return this.previewPhase ?? this.mix.battlePhase;
+    return this.loadoutPreview?.phase ?? this.previewPhase ?? this.mix.battlePhase;
   }
 
   /** Live 1-Evo / 2-Evo stereo dueling solo status for Synthwave tracks (Audio Studio telemetry). */
@@ -200,6 +209,65 @@ class Band {
     } else {
       this.refreshLiveConfig();
     }
+  }
+
+  /**
+   * Drive calm live loadout previews outside combat (Before Battle `LevelPreview`,
+   * Starfall Summit `SpireEncounterPreview`, Camp Armory): shifts into `'intro'`
+   * spice (at identical BPM!) and calmly repeats every equipped weapon's own
+   * distinct instrument bar after bar as you change your loadout. Pass `null` to
+   * return smoothly to calm Overworld.
+   */
+  setLoadoutPreview(preview: LoadoutPreviewState | null) {
+    if (!preview) {
+      this.loadoutPreview = null;
+      if (!this.mood) {
+        this.heat.clear();
+        const base = restingMix(this.current ?? 'map');
+        this.mix = this.previewPhase ? { ...base, battlePhase: this.previewPhase } : base;
+        this.applyMixToChip(0.35);
+      }
+      return;
+    }
+
+    const weapons = [...new Set(preview.weapons)];
+    const weaponLevels: Record<string, number> = {};
+    for (const id of weapons) {
+      weaponLevels[id] = preview.weaponLevels?.[id] ?? 1;
+    }
+    this.loadoutPreview = {
+      phase: preview.phase,
+      weapons,
+      weaponLevels,
+      highlightWeaponId: preview.highlightWeaponId ?? null,
+    };
+
+    // Prune heat for removed weapons; softly highlight newly added/swapped weapon
+    for (const id of [...this.heat.keys()]) {
+      if (!weapons.includes(id)) this.heat.delete(id);
+    }
+    if (preview.highlightWeaponId && weapons.includes(preview.highlightWeaponId)) {
+      this.heat.set(preview.highlightWeaponId, 0.72);
+    }
+
+    if (!this.mood) {
+      this.mix = this.applyLoadoutPreviewToMix(restingMix(this.current ?? 'map'));
+      this.applyMixToChip(0.25);
+    }
+  }
+
+  private applyLoadoutPreviewToMix(base: Mix): Mix {
+    const lp = this.loadoutPreview;
+    if (!lp) return this.previewPhase ? { ...base, battlePhase: this.previewPhase } : base;
+    return {
+      ...base,
+      battlePhase: lp.phase,
+      tempo: 1, // Never speed up BPM on Before Battle / Loadout preview
+      weapons: [...lp.weapons],
+      weaponLevels: { ...(lp.weaponLevels ?? {}) },
+      spotlights: Math.min(4, lp.weapons.length),
+      arp: lp.phase === 'intro' ? true : base.arp,
+    };
   }
 
   private currentSong(): SongId {
@@ -243,7 +311,7 @@ class Band {
     this.current = known;
     this.clearSlowMo();
     if (known !== 'story') this.storyHeroMode = false;
-    if (!this.mood) this.mix = restingMix(known);
+    if (!this.mood) this.mix = this.applyLoadoutPreviewToMix(restingMix(known));
     if (!audioFlags.music) {
       // Even when Music is OFF, keep quiet biome ambience alive if SFX is ON
       if (audioFlags.sfx && chip.ensure()) ambience.setBiome(known);
@@ -283,6 +351,7 @@ class Band {
   playScreenMusic(screen: 'title' | 'freeplay' | 'story' | 'storyHero' | 'camp' | 'map') {
     this.mood = null;
     this.previewPhase = null;
+    this.loadoutPreview = null;
     if (screen === 'freeplay') {
       this.storyHeroMode = false;
       this.play('title');
@@ -318,6 +387,7 @@ class Band {
     this.current = null;
     this.mood = null;
     this.previewPhase = null;
+    this.loadoutPreview = null;
     this.storyHeroMode = false;
     this.introStepsLeft = 0;
     this.heat.clear();
@@ -395,9 +465,8 @@ class Band {
     if (this.mood) {
       this.mix = direct(this.mood, id => themeOf(id));
     } else if (this.current) {
-      this.mix = restingMix(this.current);
-    }
-    if (this.previewPhase) {
+      this.mix = this.applyLoadoutPreviewToMix(restingMix(this.current));
+    } else if (this.previewPhase) {
       this.mix = { ...this.mix, battlePhase: this.previewPhase };
     }
     this.applied = { filterHz: -1, level: -1, echo: -1 };
@@ -515,6 +584,7 @@ class Band {
   enterFight(mood: FightMood) {
     this.mood = null;
     this.previewPhase = null;
+    this.loadoutPreview = null;
     this.heat.clear();
     this.turn = 0;
     this.step = 0;
@@ -531,6 +601,7 @@ class Band {
   leaveFight() {
     this.clearSlowMo();
     this.mood = null;
+    this.loadoutPreview = null;
     this.introStepsLeft = 0;
     this.heat.clear();
     this.mix = restingMix(this.current ?? 'map');
@@ -663,7 +734,8 @@ class Band {
       const bar = Math.floor(step / 16);
       const s16 = step % 16;
       if (s16 === 0) this.startBar(bar);
-      const effectiveMix = this.previewPhase ? { ...this.mix, battlePhase: this.previewPhase } : this.mix;
+      const effectiveMix =
+        !this.loadoutPreview && this.previewPhase ? { ...this.mix, battlePhase: this.previewPhase } : this.mix;
       this.synthwave.playStep({
         pack,
         step,
@@ -1280,6 +1352,21 @@ class Band {
   /** The evolution ends: a gentle Tier C descending 2-note sigh so expiry stays clean and unobtrusive. */
   devolve() {
     this.cue('evoEnd');
+  }
+
+  /**
+   * Tactile welcome chime when equipping/swapping a weapon on Before Battle / Armory.
+   * On active Synthwave tracks, plays a clean scale-locked welcome sting while
+   * `setLoadoutPreview` immediately locks the weapon's repeating instrument into the
+   * live bar grid (no clashing out-of-phase 1-bar SFX copy). Falls back to `audition`
+   * on Classic or when music is muted.
+   */
+  previewWeaponJoin(weaponId: string, level = 1) {
+    if (audioFlags.music && isSynthwaveSong(this.activeSong) && this.loadoutPreview) {
+      this.fire(weaponId, 0, 0, level);
+      return;
+    }
+    this.audition(weaponId);
   }
 
   /** Audition a weapon outside a fight (Armory, unlock screen, Audio Studio): its riff for one bar. */

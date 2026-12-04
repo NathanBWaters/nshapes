@@ -601,8 +601,12 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
       sfx('back');
       return;
     }
-    if (!isEq && typeof band?.audition === 'function') {
-      band.audition(id);
+    if (!isEq) {
+      if (typeof band?.previewWeaponJoin === 'function') {
+        band.previewWeaponJoin(id, weaponLevel(save, id));
+      } else if (typeof band?.audition === 'function') {
+        band.audition(id);
+      }
     } else if (isEq) {
       sfx('back');
     }
@@ -615,7 +619,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const handleSwapIntoSlot = (slotIdx: number, newWeaponId: string) => {
     const oldId = charms[slotIdx];
     if (!oldId || oldId === newWeaponId || charms.includes(newWeaponId)) return;
-    if (typeof band?.audition === 'function') band.audition(newWeaponId);
+    if (typeof band?.previewWeaponJoin === 'function') {
+      band.previewWeaponJoin(newWeaponId, weaponLevel(save, newWeaponId));
+    } else if (typeof band?.audition === 'function') {
+      band.audition(newWeaponId);
+    }
     const nextCharms = [...charms];
     nextCharms[slotIdx] = newWeaponId;
     applySaveFallback({ ...save, charms: nextCharms });

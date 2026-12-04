@@ -195,7 +195,7 @@ export {
   useAudioConfig,
 };
 export type { AudioConfig, AudioConfigSection, AudioConfigSnapshot } from './config';
-export type { CueName, DuelStatus } from './band';
+export type { CueName, DuelStatus, LoadoutPreviewState } from './band';
 export type { FightMood, Mix } from './director';
 export type { AmbienceBiome, AmbienceKind } from './ambience';
 export type { BattlePhase, FighterCallKind, FighterVoiceId, SongId, SongMetadata, SongPack, SynthwaveSongId, WeaponRoleFamily };
