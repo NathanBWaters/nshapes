@@ -30,8 +30,8 @@ import {
   DEFAULT_TOON_STYLE,
   type AxolotlClipId,
   type AxolotlTelemetry,
-} from './three/axolotlToonRenderer';
-import type { AxolotlExpressionId } from './three/axolotlFaceAtlas';
+} from '@/three/axolotlToonRenderer';
+import type { AxolotlExpressionId } from '@/three/axolotlFaceAtlas';
 
 const INK = MOCHI_INK;
 const PARCHMENT = '#F4ECDA';
@@ -40,7 +40,7 @@ const CORAL = '#DA6D78';
 const TEAL = '#0F766E';
 const PASS_GREEN = '#15803D';
 
-const GLB_MODULE = require('./assets/3d/axolotl-blender.glb');
+const GLB_MODULE = require('../../assets/3d/axolotl-blender.glb');
 
 const REF_IMAGES = {
   turnaround: require('./assets/3d/axolotl-turnaround.webp') as ImageSourcePropType,

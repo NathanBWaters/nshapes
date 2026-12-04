@@ -27,7 +27,7 @@ config.resolver = {
   ...config.resolver,
   assetExts: [
     ...config.resolver.assetExts.filter((ext) => ext !== "svg"),
-    ...(isProductionBundle ? [] : ["glb"]),
+    "glb",
   ],
   sourceExts: [...config.resolver.sourceExts, "svg"],
   ...(blockListPatterns.length > 0 ? { blockList: blockListPatterns } : {}),

@@ -74,7 +74,7 @@ function startStaticServer() {
 <body>
   <canvas id="c" width="400" height="480"></canvas>
   <script type="module">
-    import { AxolotlToonController } from '/app/dev/three/axolotlToonRenderer.ts';
+    import { AxolotlToonController } from '/src/three/axolotlToonRenderer.ts';
 
     const canvas = document.getElementById('c');
     const ctrl = new AxolotlToonController(canvas, {
@@ -85,7 +85,7 @@ function startStaticServer() {
     });
     ctrl.resize(400, 480, 1);
 
-    const telemetry = await ctrl.loadGlb('/app/dev/assets/3d/axolotl-blender.glb');
+    const telemetry = await ctrl.loadGlb('/assets/3d/axolotl-blender.glb');
     window.__AXOLOTL_CTRL__ = ctrl;
     window.__AXOLOTL_TELEMETRY__ = telemetry;
     window.__AXOLOTL_READY__ = true;

@@ -79,6 +79,13 @@ import {
   resolveLoadoutForRenderer,
 } from '@/rig/wardrobeStore';
 import { CosmeticThumb } from './CosmeticThumb';
+import {
+  Style3DAxolotlPreview,
+  THREE_D_CLIPS,
+  THREE_D_TRACKS,
+  type AxolotlClipId,
+  type ThreeDTrackId,
+} from './Style3DAxolotlPreview';
 
 export type StoreTabId = CosmeticSlot | 'eyes' | 'emotes' | 'emotions';
 
@@ -134,6 +141,50 @@ const TAP_REACTIONS: readonly { type: RigReactionType; label: string }[] = [
   { type: 'dizzy_joy', label: '5x Zoomie Spin!' },
 ];
 
+const THREE_D_ANGLES: readonly { label: string; yaw: number }[] = [
+  { label: '0°', yaw: 0 },
+  { label: '3/4', yaw: 30 },
+  { label: 'Side', yaw: 90 },
+  { label: 'Back', yaw: 180 },
+];
+
+function mapEmotionTo3DClip(emotionId: RigEmotionId): AxolotlClipId {
+  switch (emotionId) {
+    case 'fired_up':
+    case 'counter_parry':
+    case 'shield_block':
+    case 'confident':
+      return 'attack';
+    case 'ecstatic_joy':
+    case 'victory_proud':
+    case 'heal_bliss':
+    case 'pet_blush':
+    case 'cool_shades':
+      return 'cheer';
+    case 'pain_wince':
+    case 'mistake_oops':
+    case 'silly_blep':
+      return 'hurt';
+    case 'sleepy_doze':
+    case 'grace_relief':
+      return 'sleepy';
+    default:
+      return 'idle';
+  }
+}
+
+function mapEmoteTo3DClip(emoteId: string): AxolotlClipId {
+  const lower = emoteId.toLowerCase();
+  if (lower.includes('sleep') || lower.includes('nap') || lower.includes('chill')) return 'sleepy';
+  if (lower.includes('attack') || lower.includes('flex') || lower.includes('battle') || lower.includes('zoom')) {
+    return 'attack';
+  }
+  if (lower.includes('oops') || lower.includes('wince') || lower.includes('shy') || lower.includes('puff')) {
+    return 'hurt';
+  }
+  return 'cheer';
+}
+
 const INK = MOCHI_INK;
 
 export interface StyleStoreModalProps {
@@ -182,6 +233,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [previewBare, setPreviewBare] = useState(false);
   const [stageCaption, setStageCaption] = useState<string>('Tap fighter to react!');
 
+  // Style-menu-only 2D / 3D playground state (isolated strictly to StyleStoreModal; never persisted to gameplay)
+  const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
+  const [threeDTrack, setThreeDTrack] = useState<ThreeDTrackId>('track_a');
+  const [threeDClip, setThreeDClip] = useState<AxolotlClipId>('idle');
+  const [threeDYaw, setThreeDYaw] = useState<number>(0);
+  const [threeDPitch, setThreeDPitch] = useState<number>(0);
+  const [threeDAutoSpin, setThreeDAutoSpin] = useState<boolean>(false);
+  const [threeDShowSockets, setThreeDShowSockets] = useState<boolean>(false);
+
   const wasVisibleRef = useRef(false);
   const reactionSeqRef = useRef(0);
   const tapCountRef = useRef(0);
@@ -205,6 +265,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setReaction(null);
       setPreferNeutralEyes(false);
       setPreviewBare(false);
+      setRenderMode('2d');
+      setThreeDClip('idle');
+      setThreeDYaw(0);
+      setThreeDPitch(0);
+      setThreeDAutoSpin(false);
+      setThreeDShowSockets(false);
       setStageCaption('100% free — tap to try on!');
     }
   }, [visible, initialCharacter, storeCharacter]);
@@ -311,9 +377,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         triggerReaction('entrance');
       }
       const target = CHARACTERS_BY_ID[charId];
-      if (target) flashCaption(`Styling ${target.name}`);
+      if (renderMode === '3d') {
+        if (charId === 'axolotl') {
+          flashCaption('3D Track A · Drag to orbit or tap!');
+        } else if (target) {
+          flashCaption(`No 3D model for ${target.name} yet`);
+        }
+      } else if (target) {
+        flashCaption(`Styling ${target.name}`);
+      }
     },
-    [activeTab, setStoreCharacter, triggerReaction, flashCaption]
+    [activeTab, renderMode, setStoreCharacter, triggerReaction, flashCaption]
   );
 
   const handleEquipItem = useCallback(
@@ -343,9 +417,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         setSelectedEmotion(null);
       }
       triggerReaction(slot === 'eyewear' ? 'cool' : 'powerup');
-      flashCaption(`Equipped ${item.name} — FREE!`);
+      if (renderMode === '3d') {
+        flashCaption(`Saved ${item.name} for 2D · Cosmetics don't render in 3D yet`);
+      } else {
+        flashCaption(`Equipped ${item.name} — FREE!`);
+      }
     },
-    [activeCharId, activeLoadout, equipCosmetic, pulseStagePop, triggerReaction, flashCaption]
+    [activeCharId, activeLoadout, equipCosmetic, pulseStagePop, triggerReaction, renderMode, flashCaption]
   );
 
   const handleSelectSwatch = useCallback(
@@ -389,9 +467,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setSelectedEmotion(null);
       setActiveEmote(emote);
       setEmotePlayId((n) => n + 1);
-      flashCaption(`Emote: ${emote.name}`);
+      if (renderMode === '3d' && activeCharId === 'axolotl') {
+        const mapped = mapEmoteTo3DClip(emote.id);
+        setThreeDClip(mapped);
+        flashCaption(`3D preview: ${mapped} (${emote.name})`);
+      } else {
+        flashCaption(`Emote: ${emote.name}`);
+      }
     },
-    [flashCaption]
+    [renderMode, activeCharId, flashCaption]
   );
 
   const handleStopEmote = useCallback(() => {
@@ -422,6 +506,51 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     pulseStagePop();
     flashCaption(next.label);
   }, [triggerReaction, pulseStagePop, flashCaption]);
+
+  const handleSetRenderMode = useCallback(
+    (nextMode: '2d' | '3d') => {
+      if (nextMode === renderMode) return;
+      sfx('click');
+      triggerHaptic('light');
+      setRenderMode(nextMode);
+      if (nextMode === '3d') {
+        setThreeDYaw(0);
+        setThreeDPitch(0);
+        setThreeDAutoSpin(false);
+        if (activeCharId === 'axolotl') {
+          flashCaption('3D Track A · Drag to orbit or play animations!');
+        } else {
+          flashCaption('3D preview is Axolotl-only for now');
+        }
+      } else {
+        flashCaption('Back to 2D SVG Style Store');
+      }
+    },
+    [renderMode, activeCharId, flashCaption]
+  );
+
+  const handleSelect3DClip = useCallback(
+    (clipId: AxolotlClipId) => {
+      sfx('click');
+      triggerHaptic('light');
+      setThreeDClip(clipId);
+      const meta = THREE_D_CLIPS.find((c) => c.id === clipId);
+      if (meta) flashCaption(meta.caption);
+    },
+    [flashCaption]
+  );
+
+  const handle3DTap = useCallback(() => {
+    const idx = THREE_D_CLIPS.findIndex((c) => c.id === threeDClip);
+    const next = THREE_D_CLIPS[(idx + 1) % THREE_D_CLIPS.length];
+    handleSelect3DClip(next.id);
+  }, [threeDClip, handleSelect3DClip]);
+
+  const handle3DOrbitChange = useCallback((nextYaw: number, nextPitch: number) => {
+    setThreeDAutoSpin(false);
+    setThreeDYaw(nextYaw);
+    setThreeDPitch(nextPitch);
+  }, []);
 
   const handleSurpriseMe = useCallback(() => {
     sfx('unlock');
@@ -473,6 +602,103 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   // equip/preview reaction never hides the chosen eyeStyle behind temporary stars or scowls!
   const heroEmotion: RigEmotionId | null =
     selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
+  const is3DMode = renderMode === '3d';
+  const isAxolotl3D = is3DMode && activeCharId === 'axolotl';
+  const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
+  const threeDViewportSize = isWide ? 236 : isCompactLandscape ? 88 : isUltraNarrow ? 88 : 104;
+
+  const modeTogglePill = (
+    <View style={st.modeToggle} testID="style-store-render-mode-toggle">
+      <TouchableOpacity
+        testID="style-store-mode-2d"
+        onPress={() => handleSetRenderMode('2d')}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ selected: !is3DMode }}
+        accessibilityLabel="2D SVG mode"
+        style={[st.modeToggleBtn, !is3DMode && st.modeToggleBtnActive]}
+      >
+        <Text style={[st.modeToggleText, !is3DMode && st.modeToggleTextActive]}>2D</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        testID="style-store-mode-3d"
+        onPress={() => handleSetRenderMode('3d')}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ selected: is3DMode }}
+        accessibilityLabel="3D Toon preview mode"
+        style={[st.modeToggleBtn, is3DMode && st.modeToggleBtn3DActive]}
+      >
+        <Text style={[st.modeToggleText, is3DMode && st.modeToggleTextActive]}>3D</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const threeDAnimationStrip = (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={st.quickEmotionScroll}
+      contentContainerStyle={st.quickEmotionRow}
+      testID="style-store-3d-anim-bar"
+    >
+      {THREE_D_CLIPS.map((c) => {
+        const isOn = threeDClip === c.id;
+        return (
+          <TouchableOpacity
+            key={c.id}
+            testID={`style-store-3d-clip-${c.id}`}
+            onPress={() => handleSelect3DClip(c.id)}
+            style={[st.quickEmoChip, isOn && st.threeDClipChipActive]}
+          >
+            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{c.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+      {THREE_D_ANGLES.map((ang) => {
+        const isOn = !threeDAutoSpin && threeDYaw === ang.yaw && threeDPitch === 0;
+        return (
+          <TouchableOpacity
+            key={ang.label}
+            testID={`style-store-3d-angle-${ang.yaw}`}
+            onPress={() => {
+              sfx('click');
+              setThreeDAutoSpin(false);
+              setThreeDYaw(ang.yaw);
+              setThreeDPitch(0);
+            }}
+            style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}
+          >
+            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{ang.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+      <TouchableOpacity
+        testID="style-store-3d-spin"
+        onPress={() => {
+          sfx('click');
+          setThreeDAutoSpin((v) => !v);
+        }}
+        style={[st.quickEmoChip, threeDAutoSpin && st.quickEmoChipActive]}
+      >
+        <Text style={[st.quickEmoText, threeDAutoSpin && st.quickEmoTextActive]}>
+          {threeDAutoSpin ? 'Spinning' : 'Spin'}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        testID="style-store-3d-sockets"
+        onPress={() => {
+          sfx('click');
+          setThreeDShowSockets((v) => !v);
+        }}
+        style={[st.quickEmoChip, threeDShowSockets && st.quickEmoChipActive]}
+      >
+        <Text style={[st.quickEmoText, threeDShowSockets && st.quickEmoTextActive]}>
+          Sockets
+        </Text>
+      </TouchableOpacity>
+    </ScrollView>
+  );
 
   const quickEmotionStrip = (
     <ScrollView
@@ -646,57 +872,148 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 {activeCharacter.name}
               </Text>
               <Text style={st.stageCharTag} numberOfLines={1}>
-                {activeCharacter.tagline}
+                {is3DMode
+                  ? isAxolotl3D
+                    ? `${active3DTrackMeta.label} · Cosmetics 2D-only`
+                    : '3D test mode · Axolotl only'
+                  : activeCharacter.tagline}
               </Text>
             </View>
-            <View style={st.stageWornPill}>
-              <Text style={st.stageWornText}>
-                {equippedCount}/{totalSlots} WORN
-              </Text>
+            <View style={st.stageHeaderRight}>
+              {modeTogglePill}
+              <View style={st.stageWornPill}>
+                <Text style={st.stageWornText}>
+                  {equippedCount}/{totalSlots} WORN
+                </Text>
+              </View>
             </View>
           </View>
         )}
 
         <View style={isWide ? st.wideStageBody : st.mobileStageTop}>
-          <Pressable
-            testID="style-store-hero-tap"
-            onPress={handleHeroTap}
-            accessibilityRole="button"
-            accessibilityLabel={`Tap ${activeCharacter.name} to react`}
-            style={[
-              st.stageSpotlight,
-              isWide
-                ? st.stageSpotlightWide
-                : isCompactLandscape
-                  ? st.stageSpotlightCompactLandscape
-                  : isUltraNarrow
-                    ? st.stageSpotlightUltraNarrow
-                    : st.stageSpotlightMobile,
-              WEB_POINTER,
-            ]}
-          >
+          {is3DMode ? (
             <View
-              style={isWide ? st.stageFloorHalo : st.stageFloorHaloCompact}
-              pointerEvents="none"
-            />
-            <Animated.View style={stagePopStyle}>
-              <SkeletalRigRenderer
-                character={activeCharacter}
-                equipped={previewBare ? undefined : equipped}
-                colorOverrides={previewBare ? undefined : colorOverrides}
-                eyeStyle={activeEyeStyle}
-                size={heroSize}
-                emotion={heroEmotion}
-                mood="idle"
-                reaction={reaction}
-                emote={activeEmote}
-                emotePlayId={emotePlayId}
-                animate={visible && appActive}
-                showShadow
-                testID="style-store-hero-rig"
+              testID="style-store-hero-3d-stage"
+              style={[
+                st.stageSpotlight,
+                isWide
+                  ? st.stageSpotlightWide
+                  : isCompactLandscape
+                    ? st.stageSpotlightCompactLandscape
+                    : isUltraNarrow
+                      ? st.stageSpotlightUltraNarrow
+                      : st.stageSpotlightMobile,
+              ]}
+            >
+              <View
+                style={isWide ? st.stageFloorHalo : st.stageFloorHaloCompact}
+                pointerEvents="none"
               />
-            </Animated.View>
-          </Pressable>
+              {isAxolotl3D ? (
+                <>
+                  <Style3DAxolotlPreview
+                    clip={threeDClip}
+                    track={threeDTrack}
+                    active={visible && appActive}
+                    yawDeg={threeDYaw}
+                    pitchDeg={threeDPitch}
+                    autoSpin={threeDAutoSpin}
+                    showSockets={threeDShowSockets}
+                    size={threeDViewportSize}
+                    onOrbitChange={handle3DOrbitChange}
+                    onTap={handle3DTap}
+                    testID="style-store-3d-axolotl"
+                  />
+                  {isWide && (
+                    <TouchableOpacity
+                      testID="style-store-3d-reset-orbit"
+                      onPress={() => {
+                        sfx('click');
+                        setThreeDAutoSpin(false);
+                        setThreeDYaw(0);
+                        setThreeDPitch(0);
+                      }}
+                      activeOpacity={0.85}
+                      style={st.orbitCornerPill}
+                    >
+                      <Text style={st.orbitCornerText}>
+                        {threeDYaw === 0 && threeDPitch === 0 && !threeDAutoSpin
+                          ? 'Drag 360° · Tap to animate'
+                          : `Yaw ${threeDYaw}° · Tap to reset`}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              ) : (
+                <View style={st.unavailable3DBox} testID="style-store-3d-unavailable">
+                  <Icon name="lorc/cubes" size={isWide ? 28 : 18} color={INK} noShadow />
+                  <Text
+                    style={isWide ? st.unavailable3DTitle : st.unavailable3DTitleCompact}
+                    numberOfLines={2}
+                  >
+                    {isWide
+                      ? `No 3D asset for ${activeCharacter.name} yet`
+                      : 'Axolotl 3D only'}
+                  </Text>
+                  {isWide && (
+                    <Text style={st.unavailable3DSub} numberOfLines={2}>
+                      Style 3D test mode currently showcases Axolotl (Track A · Blender).
+                    </Text>
+                  )}
+                  <TouchableOpacity
+                    testID="style-store-3d-jump-axolotl"
+                    onPress={() => handleSelectCharacter('axolotl')}
+                    activeOpacity={0.85}
+                    style={[st.jumpAxolotlBtn, !isWide && st.jumpAxolotlBtnCompact]}
+                  >
+                    <Text style={isWide ? st.jumpAxolotlText : st.jumpAxolotlTextCompact}>
+                      {isWide ? 'Preview Axolotl 3D' : 'Axolotl'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          ) : (
+            <Pressable
+              testID="style-store-hero-tap"
+              onPress={handleHeroTap}
+              accessibilityRole="button"
+              accessibilityLabel={`Tap ${activeCharacter.name} to react`}
+              style={[
+                st.stageSpotlight,
+                isWide
+                  ? st.stageSpotlightWide
+                  : isCompactLandscape
+                    ? st.stageSpotlightCompactLandscape
+                    : isUltraNarrow
+                      ? st.stageSpotlightUltraNarrow
+                      : st.stageSpotlightMobile,
+                WEB_POINTER,
+              ]}
+            >
+              <View
+                style={isWide ? st.stageFloorHalo : st.stageFloorHaloCompact}
+                pointerEvents="none"
+              />
+              <Animated.View style={stagePopStyle}>
+                <SkeletalRigRenderer
+                  character={activeCharacter}
+                  equipped={previewBare ? undefined : equipped}
+                  colorOverrides={previewBare ? undefined : colorOverrides}
+                  eyeStyle={activeEyeStyle}
+                  size={heroSize}
+                  emotion={heroEmotion}
+                  mood="idle"
+                  reaction={reaction}
+                  emote={activeEmote}
+                  emotePlayId={emotePlayId}
+                  animate={visible && appActive}
+                  showShadow
+                  testID="style-store-hero-rig"
+                />
+              </Animated.View>
+            </Pressable>
+          )}
 
           <View style={isWide ? st.wideStageControls : st.mobileStageSide}>
             {!isWide && (
@@ -712,16 +1029,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </View>
             )}
 
-            <View style={isWide ? st.captionRow : undefined}>
+            <View style={isWide ? st.captionRow : st.mobileModeRow}>
+              {!isWide && modeTogglePill}
               <Text
                 style={isWide ? st.captionText : st.captionTextCompact}
                 numberOfLines={isWide || isCompactLandscape ? 1 : 2}
               >
-                {selectedEmotion
+                {!is3DMode && selectedEmotion
                   ? `Face: ${EMOTION_META[selectedEmotion].label}`
                   : stageCaption}
               </Text>
-              {isWide && activeEmote && (
+              {isWide && !is3DMode && activeEmote && (
                 <TouchableOpacity
                   testID="style-store-stop-emote"
                   onPress={handleStopEmote}
@@ -791,8 +1109,40 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         </View>
 
         <View style={isWide ? st.quickEmotionWrap : st.quickEmotionWrapCompact}>
-          {isWide && <Text style={st.quickEmotionLabel}>LIVE EMOTIONS</Text>}
-          {quickEmotionStrip}
+          {isWide && (
+            <View style={st.stripLabelRow}>
+              <Text style={st.quickEmotionLabel}>
+                {is3DMode
+                  ? `3D ANIMATIONS · ${active3DTrackMeta.label.toUpperCase()}`
+                  : 'LIVE EMOTIONS'}
+              </Text>
+              {is3DMode && THREE_D_TRACKS.length > 1 && (
+                <View style={st.trackSwitchRow}>
+                  {THREE_D_TRACKS.map((tr) => (
+                    <TouchableOpacity
+                      key={tr.id}
+                      testID={`style-store-3d-track-${tr.id}`}
+                      onPress={() => {
+                        sfx('click');
+                        setThreeDTrack(tr.id);
+                      }}
+                      style={[st.trackMiniChip, threeDTrack === tr.id && st.trackMiniChipActive]}
+                    >
+                      <Text
+                        style={[
+                          st.trackMiniText,
+                          threeDTrack === tr.id && st.trackMiniTextActive,
+                        ]}
+                      >
+                        {tr.shortLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+          {is3DMode ? threeDAnimationStrip : quickEmotionStrip}
         </View>
       </View>
     </ScrollView>
@@ -1206,6 +1556,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       setPreferNeutralEyes(false);
                       setActiveEmote(null);
                       setSelectedEmotion(isOn ? null : meta.id);
+                      if (renderMode === '3d' && activeCharId === 'axolotl') {
+                        const mapped = mapEmotionTo3DClip(meta.id);
+                        setThreeDClip(mapped);
+                        flashCaption(`3D preview: ${mapped} (${meta.shortLabel})`);
+                      }
                     }}
                     activeOpacity={0.85}
                     style={[
@@ -1837,6 +2192,7 @@ const st = StyleSheet.create({
     color: COLORS.tealSurface,
   },
   captionTextCompact: {
+    flex: 1,
     flexShrink: 1,
     fontSize: 11,
     lineHeight: 14,
@@ -1954,6 +2310,7 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   quickEmotionLabel: {
+    flexShrink: 1,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 1.1,
@@ -2359,6 +2716,149 @@ const st = StyleSheet.create({
     lineHeight: 14,
     color: INK,
     opacity: 0.78,
+  },
+  stageHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  modeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    padding: 2,
+    flexShrink: 0,
+  },
+  modeToggleBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  modeToggleBtnActive: {
+    backgroundColor: INK,
+  },
+  modeToggleBtn3DActive: {
+    backgroundColor: COLORS.tealSurface,
+  },
+  modeToggleText: {
+    fontSize: 10,
+    fontWeight: '900',
+    fontFamily: MONO_FONT,
+    color: INK,
+  },
+  modeToggleTextActive: {
+    color: COLORS.canvasWhite,
+  },
+  mobileModeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  orbitCornerPill: {
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
+    backgroundColor: 'rgba(35, 26, 22, 0.78)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  orbitCornerText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: COLORS.ivoryCard,
+  },
+  unavailable3DBox: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 5,
+  },
+  unavailable3DTitle: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+    textAlign: 'center',
+  },
+  unavailable3DTitleCompact: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: INK,
+    textAlign: 'center',
+  },
+  unavailable3DSub: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: INK,
+    opacity: 0.72,
+    textAlign: 'center',
+    maxWidth: 220,
+  },
+  jumpAxolotlBtn: {
+    backgroundColor: COLORS.tealSurface,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginTop: 2,
+  },
+  jumpAxolotlBtnCompact: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    marginTop: 1,
+  },
+  jumpAxolotlText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  jumpAxolotlTextCompact: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  stripLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  trackSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  trackMiniChip: {
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: INK,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  trackMiniChipActive: {
+    backgroundColor: COLORS.tealSurface,
+  },
+  trackMiniText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  trackMiniTextActive: {
+    color: COLORS.canvasWhite,
+  },
+  threeDClipChipActive: {
+    backgroundColor: '#DA6D78',
+    borderColor: INK,
   },
 });
 

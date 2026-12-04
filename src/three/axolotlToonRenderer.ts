@@ -501,7 +501,7 @@ export class AxolotlToonController {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: false,
+      alpha: true,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
@@ -509,11 +509,11 @@ export class AxolotlToonController {
     this.renderer.toneMapping = THREE.NoToneMapping;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(this.style.backgroundHex);
+    this.applyBackground();
 
     this.camera = new THREE.PerspectiveCamera(23, 1, 0.1, 30);
-    this.camera.position.set(0, 0.72, 5.05);
-    this.camera.lookAt(0, 0.71, 0);
+    this.camera.position.set(0, 0.77, 5.25);
+    this.camera.lookAt(0, 0.76, 0);
 
     this.rootGroup = new THREE.Group();
     this.scene.add(this.rootGroup);
@@ -755,9 +755,20 @@ export class AxolotlToonController {
     this.applySecondaryTailTrail();
   }
 
+  private applyBackground(): void {
+    if (this.style.backgroundHex === 'transparent') {
+      this.scene.background = null;
+      this.renderer.setClearColor(0x000000, 0);
+    } else {
+      const bg = new THREE.Color(this.style.backgroundHex);
+      this.scene.background = bg;
+      this.renderer.setClearColor(bg, 1);
+    }
+  }
+
   public setStyle(patch: Partial<ToonStyleConfig>): void {
     this.style = { ...this.style, ...patch };
-    this.scene.background = new THREE.Color(this.style.backgroundHex);
+    this.applyBackground();
     this.groundShadow.visible = this.style.showGroundShadow;
     for (const om of this.outlineMeshes) om.visible = this.style.showOutlines;
     for (const omat of this.outlineMaterials) omat.uniforms.uOutlineWidth.value = this.style.outlinePx;

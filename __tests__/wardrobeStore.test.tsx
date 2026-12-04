@@ -539,5 +539,46 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(onClose).toHaveBeenCalledTimes(1);
       view.unmount();
     });
+
+    it('toggles Style-menu-only 2D vs 3D Track A preview for Axolotl without affecting gameplay loadouts', () => {
+      const onClose = jest.fn();
+      const view = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <WardrobeProvider>
+            <StyleStoreModal visible={true} onClose={onClose} initialCharacter="orange_tabby" />
+          </WardrobeProvider>
+        </SafeAreaProvider>
+      );
+
+      // Default mode is 2D SVG rig (no 3D preview mounted)
+      expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
+      expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
+
+      // Switching to 3D while on Orange Tabby shows clean non-Axolotl placeholder + 1-tap Axolotl jump
+      fireEvent.press(view.getByTestId('style-store-mode-3d'));
+      expect(view.queryByTestId('style-store-hero-rig')).toBeNull();
+      expect(view.getByTestId('style-store-3d-unavailable')).toBeTruthy();
+
+      // Jump straight to Axolotl 3D preview & cycle animations cleanly
+      fireEvent.press(view.getByTestId('style-store-3d-jump-axolotl'));
+      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
+      expect(view.getByTestId('style-store-3d-anim-bar')).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('style-store-3d-clip-attack'));
+      expect(view.getByText(/Double-Paw Lunge/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-3d-clip-cheer'));
+      expect(view.getByText(/Joyful Victory Cheer/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-3d-clip-hurt'));
+      expect(view.getByText(/3D CheekPuff Morph/)).toBeTruthy();
+
+      // Switching back to 2D restores the 2D SVG rig cleanly
+      fireEvent.press(view.getByTestId('style-store-mode-2d'));
+      expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
+      expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
+
+      // Persisted wardrobe loadouts remain completely untouched by 3D preview mode
+      expect(countEquippedCosmetics(WardrobeStorage.get('axolotl'))).toBe(0);
+      view.unmount();
+    });
   });
 });
