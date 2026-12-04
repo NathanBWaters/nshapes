@@ -20,7 +20,7 @@
  */
 import { SONG_CATALOG } from './defaults';
 import { hashOf } from './theory';
-import type { SongId, SongPack, WeaponRoleFamily } from './types';
+import type { InstrumentId, SongId, SongPack, WeaponRoleFamily } from './types';
 
 export type SynthwaveSongId = Exclude<SongId, 'classic'>;
 
@@ -283,6 +283,22 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
       ],
       climaxPhrase: '7-9-b---9-b-d---',
     },
+    sfxPalette: {
+      tapInst: 'clav',
+      tapDrum: 'rim',
+      chordInst: 'arpPluck',
+      bellInst: 'retroBrass',
+      sparkleInst: 'shredLead',
+      stabInst: 'retroBrass',
+      swellInst: 'organ',
+      impactAccentDrum: 'gatedSnare',
+      tapLpHz: 3200,
+      matchLpHz: 4600,
+      cueLpHz: 4800,
+      tapOctave: 4,
+      chimeOctave: 5,
+      safeDegrees: [0, 2, 3, 4, 6, 7, 9],
+    },
   },
 
   // ── 2. Cloudline Drift ────────────────────────────────────────────────────
@@ -431,6 +447,22 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
         '7---4-2-4---7---',
       ],
       climaxPhrase: '4-7-9---b-9-7---',
+    },
+    sfxPalette: {
+      tapInst: 'arpPluck',
+      tapDrum: 'brushSnare',
+      chordInst: 'junoPad',
+      bellInst: 'vibes',
+      sparkleInst: 'celesta',
+      stabInst: 'retroBrass',
+      swellInst: 'junoPad',
+      tapLpHz: 2100,
+      matchLpHz: 2900,
+      cueLpHz: 3200,
+      tapOctave: 4,
+      chimeOctave: 4,
+      // Strict zero-6th hexatonic consonant palette matching Cloudline Drift's warm E Dorian voicings
+      safeDegrees: [0, 2, 4, 6, 7, 9, 11],
     },
   },
 
@@ -584,6 +616,22 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
       ],
       climaxPhrase: '79bd-b979bd-e---',
     },
+    sfxPalette: {
+      tapInst: 'arpPluck',
+      tapDrum: 'tick',
+      chordInst: 'arpPluck',
+      bellInst: 'cosmicLead',
+      sparkleInst: 'cosmicLead',
+      stabInst: 'retroBrass',
+      swellInst: 'junoPad',
+      impactAccentDrum: 'synthTom',
+      tapLpHz: 3600,
+      matchLpHz: 5200,
+      cueLpHz: 5400,
+      tapOctave: 5,
+      chimeOctave: 5,
+      safeDegrees: [0, 2, 4, 6, 7, 9, 11],
+    },
   },
 
   // ── 4. Sunset Boulevard ───────────────────────────────────────────────────
@@ -736,6 +784,22 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
       ],
       climaxPhrase: '7.9.b-976.7.9-b.',
     },
+    sfxPalette: {
+      tapInst: 'funkGuitar',
+      tapDrum: 'hat',
+      chordInst: 'funkGuitar',
+      bellInst: 'vibes',
+      sparkleInst: 'vocalChop',
+      stabInst: 'retroBrass',
+      swellInst: 'junoPad',
+      impactAccentDrum: 'clap',
+      tapLpHz: 3400,
+      matchLpHz: 4400,
+      cueLpHz: 4600,
+      tapOctave: 4,
+      chimeOctave: 4,
+      safeDegrees: [0, 2, 3, 4, 6, 7, 9],
+    },
   },
 
   // ── 5. Orbital Drift ──────────────────────────────────────────────────────
@@ -884,7 +948,76 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
       ],
       climaxPhrase: '02479.7.479bd---',
     },
+    sfxPalette: {
+      tapInst: 'glass',
+      tapDrum: 'brushSnare',
+      chordInst: 'junoPad',
+      bellInst: 'arpPluck',
+      sparkleInst: 'glass',
+      stabInst: 'junoPad',
+      swellInst: 'cosmicLead',
+      tapLpHz: 2200,
+      matchLpHz: 2800,
+      cueLpHz: 3000,
+      tapOctave: 4,
+      chimeOctave: 4,
+      safeDegrees: [0, 2, 4, 6, 7, 9, 11],
+    },
   },
+};
+
+/** Resolve the active bar's chord voicing intervals for a Synthwave SongPack. */
+export const songChordVoicing = (pack: SongPack, bar: number): readonly number[] => {
+  const len = pack.voicings.length || 16;
+  const idx = ((bar % len) + len) % len;
+  return pack.voicings[idx] ?? [0, 2, 4, 6];
+};
+
+/** Pick a consonant combo-ladder scale degree from the song's `sfxPalette.safeDegrees` across octaves. */
+export const songSafeLadderDegree = (pack: SongPack, rung: number): number => {
+  const safe = pack.sfxPalette.safeDegrees;
+  const n = Math.max(1, safe.length);
+  const clamped = Math.max(0, Math.floor(rung));
+  const oct = Math.floor(clamped / n);
+  return (safe[clamped % n] ?? 0) + oct * 7;
+};
+
+/**
+ * Remap classic folk/chiptune SFX cue instruments into the active Synthwave song's
+ * bespoke `sfxPalette` so card taps, matches, coins, heals, parries, and level-ups
+ * feel native to whichever song is playing (while Classic stays 100% untouched).
+ */
+export const adaptCueInstrument = (inst: InstrumentId, pack: SongPack): InstrumentId => {
+  const pal = pack.sfxPalette;
+  switch (inst) {
+    case 'kalimba':
+    case 'pluck':
+    case 'pizz':
+    case 'toy':
+      return pal.tapInst;
+    case 'harp':
+    case 'marimba':
+    case 'steel':
+    case 'banjo':
+      return pal.chordInst;
+    case 'bell':
+    case 'chip':
+    case 'chipSoft':
+    case 'saw':
+      return pal.bellInst;
+    case 'glock':
+    case 'musicbox':
+      return pal.sparkleInst;
+    case 'brass':
+    case 'brassStab':
+    case 'horn':
+      return pal.stabInst;
+    case 'strings':
+    case 'choir':
+      return pal.swellInst;
+    default:
+      return inst;
+  }
 };
 
 export const getSongPack = (id: SongId): SongPack | null =>

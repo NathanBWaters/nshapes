@@ -627,6 +627,67 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     expect(spread(battleLufs), 'battle sibling LUFS spread <= 4 dB').toBeLessThanOrEqual(4.0);
     expect(spread(duelLufs), 'duel sibling LUFS spread <= 4 dB').toBeLessThanOrEqual(4.0);
 
+    // Real Web Audio offline verification of per-song adaptive SFX (card taps + Set match payouts + Free Play match)
+    const sfxRows = await page.evaluate(async () => {
+      const api = (window as unknown as {
+        __nshapesAudio?: {
+          AudioConfigStore: { reset: () => void; setActiveSong: (id: string, opts?: { persist?: boolean }) => void };
+          renderOffline: (opts: {
+            song?: string;
+            script?: { seconds: number; events: { at: number; run?: (b: { select: (n: number) => void; payout: (o: { combo: number; tier: number; rainbow?: boolean }) => void }) => void }[] };
+            sfxReel?: string[];
+            sampleRate?: number;
+            channels?: number;
+          }) => Promise<AudioBuffer | null>;
+          measureAudioLoudness: (channels: Float32Array[], sr: number) => { lufs: number; presenceLufs: number };
+        };
+      }).__nshapesAudio;
+      if (!api) throw new Error('window.__nshapesAudio missing');
+      const songs = ['cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift', 'classic'];
+      const out: { song: string; peak: number; lufs: number; presenceLufs: number; nonFinite: number }[] = [];
+      for (const song of songs) {
+        api.AudioConfigStore.reset();
+        api.AudioConfigStore.setActiveSong(song, { persist: false });
+        const buf = await api.renderOffline({
+          song,
+          script: {
+            seconds: 1.6,
+            events: [
+              { at: 0.05, run: (b) => b.select(1) },
+              { at: 0.25, run: (b) => b.select(2) },
+              { at: 0.45, run: (b) => b.select(3) },
+              { at: 0.65, run: (b) => b.payout({ combo: 4, tier: 2, rainbow: false }) },
+            ],
+          },
+          sfxReel: ['click', 'match'],
+          sampleRate: 44100,
+          channels: 2,
+        });
+        if (!buf) throw new Error(`renderOffline SFX returned null for ${song}`);
+        const l = buf.getChannelData(0);
+        const r = buf.getChannelData(1);
+        let peak = 0;
+        let nonFinite = 0;
+        for (let i = 0; i < l.length; i++) {
+          const a = Math.abs(l[i]);
+          const b = Math.abs(r[i]);
+          if (!Number.isFinite(a) || !Number.isFinite(b)) nonFinite += 1;
+          else if (a > peak) peak = a;
+          if (b > peak) peak = b;
+        }
+        const m = api.measureAudioLoudness([l, r], 44100);
+        out.push({ song, peak: Math.round(peak * 10000) / 10000, lufs: m.lufs, presenceLufs: m.presenceLufs, nonFinite });
+      }
+      return out;
+    });
+
+    for (const r of sfxRows) {
+      expect(r.nonFinite, `${r.song} SFX non-finite`).toBe(0);
+      expect(r.peak, `${r.song} SFX non-silent`).toBeGreaterThan(0.05);
+      expect(r.peak, `${r.song} SFX zero hard clipping`).toBeLessThanOrEqual(0.995);
+      expect(r.lufs, `${r.song} SFX audible LUFS`).toBeGreaterThan(-35);
+    }
+
     expect(errors).toEqual([]);
   });
 });
