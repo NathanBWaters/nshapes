@@ -1965,8 +1965,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             scaleDur(36),
             withSequence(withTiming(-6, impact), withTiming(-10, recoil), withSpring(0, spLoose))
           );
-          earBackReactRot.value = withSequence(withTiming(10, impact), withTiming(15, recoil), withSpring(0, spLoose));
-          earFrontReactRot.value = withSequence(withTiming(-10, impact), withTiming(-15, recoil), withSpring(0, spLoose));
+          // Omni-studied floppy downward gill/ear droop on comic ouch (`hurt/f012`!)
+          earBackReactRot.value = withSequence(withTiming(-12, impact), withTiming(-16, recoil), withSpring(0, spLoose));
+          earFrontReactRot.value = withSequence(withTiming(12, impact), withTiming(16, recoil), withSpring(0, spLoose));
           break;
         }
 
@@ -2010,10 +2011,10 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           );
           const joySettle = { duration: scaleDur(300), easing: Easing.inOut(Easing.cubic) };
           headReactRot.value = withSequence(
-            withTiming(3.8 * rotBoost, wind),
-            withTiming(-5.6 * rotBoost, rise),
-            withDelay(apexHold, withTiming(-3.2 * rotBoost, fall)),
-            withTiming(-1.8 * rotBoost, joySettle),
+            withTiming(-2.4 * rotBoost, wind),
+            withTiming(3.2 * rotBoost, rise),
+            withDelay(apexHold, withTiming(1.8 * rotBoost, fall)),
+            withTiming(0.8 * rotBoost, joySettle),
             withSpring(0, spLively)
           );
           headPitchReact.value = withSequence(
@@ -2022,59 +2023,59 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             withDelay(apexHold, withTiming(0.06, fall)),
             withSpring(0, spLively)
           );
-          // Exuberant ASYMMETRIC cheer: L pops up FIRST (`58/72`, wide clean air below lower-left gill!) while R trails staggered 105ms!
+          // Exuberant ASYMMETRIC Omni-studied joyful cheer hop: L pops up 115ms ahead (gill-cleared!) while R trails playfully (breaks L/R twinning!)
           armBackReactRot.value = withSequence(
-            withTiming(32, wind),
-            withTiming(58, rise),
+            withTiming(30, wind),
+            withTiming(68, rise),
             withDelay(apexHold, withTiming(18, fall)),
             withSpring(0, spPlayful)
           );
           armBackReactTy.value = withSequence(
-            withTiming(0.1, wind),
-            withTiming(0.3, rise),
+            withTiming(0.2, wind),
+            withTiming(-0.7, rise),
             withDelay(apexHold, withTiming(0.2, fall)),
             withSpring(0, spPlayful)
           );
           forearmBackReactRot.value = withSequence(
-            withTiming(24, wind),
-            withTiming(72, rise),
-            withDelay(apexHold, withTiming(-6, fall)),
+            withTiming(22, wind),
+            withTiming(78, rise),
+            withDelay(apexHold, withTiming(-4, fall)),
             withSpring(0, spPlayful)
           );
           armFrontReactRot.value = withDelay(
-            scaleDur(105),
+            scaleDur(115),
             withSequence(
-              withTiming(-10, wind),
-              withTiming(-104, rise),
-              withDelay(apexHold + scaleDur(45), withTiming(-32, fall)),
-              withTiming(-18, joySettle),
+              withTiming(-14, wind),
+              withTiming(-96, rise),
+              withDelay(apexHold + scaleDur(55), withTiming(-26, fall)),
+              withTiming(-14, joySettle),
               withSpring(0, spPlayful)
             )
           );
           armFrontReactTy.value = withDelay(
-            scaleDur(105),
+            scaleDur(115),
             withSequence(
               withTiming(0.2, wind),
-              withTiming(-1.4, rise),
-              withDelay(apexHold + scaleDur(45), withTiming(0.0, fall)),
+              withTiming(-1.2, rise),
+              withDelay(apexHold + scaleDur(55), withTiming(0.0, fall)),
               withSpring(0, spPlayful)
             )
           );
           forearmFrontReactRot.value = withDelay(
-            scaleDur(105),
+            scaleDur(115),
             withSequence(
               withTiming(8, wind),
-              withTiming(-122, rise),
+              withTiming(-124, rise),
               withDelay(apexHold + scaleDur(45), withTiming(-16, fall)),
               withTiming(-8, joySettle),
               withSpring(0, spPlayful)
             )
           );
-          // Asymmetric joyful hop feet (left kicks playfully wider while right tucks -> breaks f22/f27 mirror symmetry!)
-          legBackReactTy.value = withSequence(withTiming(0, wind), withTiming(1.6, rise), withDelay(apexHold, withTiming(0, fall)));
-          legFrontReactTy.value = withSequence(withTiming(0, wind), withTiming(1.1, rise), withDelay(apexHold, withTiming(0, fall)));
-          legBackReactRot.value = withSequence(withTiming(0, wind), withTiming(18, rise), withDelay(apexHold, withTiming(0, fall)));
-          legFrontReactRot.value = withSequence(withTiming(0, wind), withTiming(-7, rise), withDelay(apexHold, withTiming(0, fall)));
+          // Playful kicking airborne feet echoing Omni `cheer_v2/f024` (asymmetric kick breaks mirror symmetry!)
+          legBackReactTy.value = withSequence(withTiming(0, wind), withTiming(1.8, rise), withDelay(apexHold, withTiming(0, fall)));
+          legFrontReactTy.value = withSequence(withTiming(0, wind), withTiming(1.2, rise), withDelay(apexHold, withTiming(0, fall)));
+          legBackReactRot.value = withSequence(withTiming(0, wind), withTiming(22, rise), withDelay(apexHold, withTiming(0, fall)));
+          legFrontReactRot.value = withSequence(withTiming(0, wind), withTiming(-14, rise), withDelay(apexHold, withTiming(0, fall)));
           hatReactTy.value = withDelay(
             scaleDur(OVERLAP.secondaryMs),
             withSequence(withTiming(-2.0, rise), withTiming(0.8, fall), withSpring(0, spLoose))
@@ -3215,6 +3216,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             fb[3] = rWave0 * idleScale + spEarR * 0.55 * frondAmp0 - rArmLift * 4.5;
             fb[4] = rWave1 * idleScale + spEarR * 0.85 * frondAmp1 - rArmLift * 9.5;
             fb[5] = rWave2 * idleScale + spEarR * 1.15 * frondAmp2 - rArmLift * 18.5;
+            // Counter-dip Axolotl's scalloped tail gently downward whenever viewer-right arm extends -> crisp negative space in #121212 silhouette!
+            const rArmOut = Math.max(0, Math.min(1, -(buf[27] + armFrontReactRot.value - 6) / 48));
+            buf[47] += rArmOut * 15;
           }
 
           // 12: hatBounce (offset 60)
@@ -3798,7 +3802,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       const isFlipped = hasCustomTailBack && crossedSide;
       const signMult = isFlipped ? -1 : 1;
       const offSide = (1 - tailNativeSign * targetU) * 0.5;
-      // Mirror horizontally & pitch cleanly to hip sweep when emerging behind opposite hip (`f11 -> f12`) to hand off seamlessly into `-76°` continuous back-view plume!
+      // Mirror horizontally & pitch cleanly to hip sweep when emerging behind opposite hip (`f11 -> f12`) to hand off seamlessly into continuous back-view plume!
       const orbitRot = hasCustomTailBack
         ? isFlipped
           ? -tailNativeSign * 26

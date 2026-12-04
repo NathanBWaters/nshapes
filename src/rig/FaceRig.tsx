@@ -19,7 +19,6 @@ import {
   HalfBlinkLidEye,
   KoCrossEye,
   ShutBlinkEye,
-  SleepyLidEye,
   WinceChevronEye,
 } from '@/components/creatures/eyes';
 import { Sparkle4, StarBurst } from '@/components/illustration/primitives';
@@ -204,11 +203,16 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
   const browY = darkMask ? eyeY - Math.max(9.2, radius * 2.48) : eyeY - radius * 1.5;
   // Compact span for inverted white stroke eyes on dark masks so `^ ^`, `> <`, `◡ ◡`, and lid bars never touch or slice the patch perimeter!
   const er = darkMask ? radius * 0.84 : radius;
+  const isWideGilled = mouth.kind === 'axolotl_wave';
   const markRightX = Math.min(Math.max(76, rightEdge + 1.5), rightX + radius * 1.85);
   const markTopY = Math.max(25, eyeY - radius * 1.85);
-  // Park anime sweat drop HIGH & wide beside upper-right temple/ear in open negative space (clears Penguin's raised flipper AND tall Corgi/Hare ears!)
-  const markLeftX = Math.min(94.8, rightEdge + 11.4);
-  const sweatY = Math.max(17.5, eyeY - radius * 3.55);
+  // Park anime sweat drop high in wide-open crown sky inward of top-right gill on Axolotl (ZERO oops-tilt gill overlap!),
+  // and high outside upper-right temple/ear on other fighters!
+  const markLeftX = isWideGilled ? 70.5 : Math.min(94.8, rightEdge + 11.4);
+  const sweatY = isWideGilled ? 7.2 : Math.max(17.5, eyeY - radius * 3.55);
+  const joySparkleLCx = isWideGilled ? 24.5 : Math.max(8.5, eyes.templeX - 5.4);
+  const joySparkleRCx = isWideGilled ? 75.5 : Math.min(91.5, rightEdge + 5.4);
+  const joySparkleCy = isWideGilled ? 11.5 : Math.max(24, eyeY - radius * 1.05);
 
   // Numeric eye-style animation mode for zero-allocation worklet branching
   // 0: standard pupil, 1: spiral_swirl, 2: star_eyes, 3: diamond_gleam, 4: googly_wide, 5: happy_arcs, 6: chill_lines
@@ -290,6 +294,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     emotion === 'heal_bliss' ||
     emotion === 'pet_blush' ||
     emotion === 'pain_wince' ||
+    emotion === 'sleepy_doze' ||
     emotion === 'dizzy_ko';
 
   // Use crisp closed eyelid blink arcs for standard dots, spirals, star_eyes, AND googly_wide eyes (prevents flat squashed eyeballs/blobs on idle blinks!)
@@ -793,9 +798,9 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
     };
   });
 
-  const eyeSparkleLeftOx = (leftX - radius * 1.46 - 50) * unit;
-  const eyeSparkleRightOx = (rightX + radius * 1.46 - 50) * unit;
-  const eyeSparkleOy = (eyeY - radius * 1.42 - 50) * unit;
+  const eyeSparkleLeftOx = (joySparkleLCx - 50) * unit;
+  const eyeSparkleRightOx = (joySparkleRCx - 50) * unit;
+  const eyeSparkleOy = (joySparkleCy - 50) * unit;
 
   const eyeSparkleLStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
@@ -1354,15 +1359,16 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           catchlight: <Circle cx={cx - radius * 0.28} cy={eyeY - radius * 0.16} r={radius * 0.4} fill={MOCHI_HIGHLIGHT} />,
         };
       case 'sleepy_doze':
+        // Omni-studied cozy peaceful closed `- -` resting lash arcs (sweet snooze, zero groggy daze!)
         return {
-          base: darkMask ? (
-            <G>
-              <Path d={`M ${cx - radius * 1.04} ${eyeY} A ${radius * 1.02} ${radius * 0.94} 0 0 0 ${cx + radius * 1.04} ${eyeY} Z`} fill={MOCHI_HIGHLIGHT} />
-              <Path d={`M ${cx - radius * 0.72} ${eyeY} A ${radius * 0.72} ${radius * 0.68} 0 0 0 ${cx + radius * 0.72} ${eyeY} Z`} fill={pupilColor} />
-              <Line x1={cx - er * 1.16} y1={eyeY - 0.3} x2={cx + er * 1.16} y2={eyeY - 0.3} stroke={eyeStroke} strokeWidth={2.7} strokeLinecap="round" />
-            </G>
-          ) : (
-            <SleepyLidEye cx={cx} cy={eyeY} r={radius} stroke={eyeStroke} irisColor={pupilColor} />
+          base: (
+            <Path
+              d={`M ${cx - er * 1.05} ${eyeY - 0.2} Q ${cx} ${eyeY + er * 0.58} ${cx + er * 1.05} ${eyeY - 0.2}`}
+              stroke={eyeStroke}
+              strokeWidth={compact ? 2.55 : 2.35}
+              strokeLinecap="round"
+              fill="none"
+            />
           ),
           pupil: null,
           catchlight: null,
@@ -1457,6 +1463,8 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
             fill="none"
           />
         );
+      case 'sleepy_doze':
+        return null;
       default:
         // Soft curved expressive acting brow (opacity stays 0 at flat rest, fades in on dynamic brow beats!)
         return (
@@ -1569,6 +1577,24 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       case 'ecstatic_joy':
       case 'victory_proud':
       case 'powerup_hype':
+        if (mouth.kind === 'axolotl_wave') {
+          // Omni-studied Sanrio/Mashimaro rounded open giggle bowl + soft coral tongue (zero clunky white tooth bar!)
+          return (
+            <G>
+              <Path
+                d={`M ${mx - 5.4 * s} ${my - 0.4} Q ${mx} ${my + 0.5 * s} ${mx + 5.4 * s} ${my - 0.4} C ${mx + 5.0 * s} ${my + 6.4 * s}, ${mx - 5.0 * s} ${my + 6.4 * s}, ${mx - 5.4 * s} ${my - 0.4} Z`}
+                fill="#7D323E"
+                stroke={ink}
+                strokeWidth={2.05}
+                strokeLinejoin="round"
+              />
+              <Path
+                d={`M ${mx - 3.6 * s} ${my + 3.2 * s} Q ${mx} ${my + 1.4 * s} ${mx + 3.6 * s} ${my + 3.2 * s} C ${mx + 2.4 * s} ${my + 5.6 * s}, ${mx - 2.4 * s} ${my + 5.6 * s}, ${mx - 3.6 * s} ${my + 3.2 * s} Z`}
+                fill="#F08A92"
+              />
+            </G>
+          );
+        }
         return (
           <G>
             <Path
@@ -1661,15 +1687,32 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
           />
         );
       case 'pain_wince':
+        // Omni-studied adorable puffed-cheek `( w )` comic ouch mouth (`hurt/f012` style, crisp 1x spacing!)
         return (
-          <Path
-            d={`M ${mx - 5.4 * s} ${my + 1.6} L ${mx - 2.7 * s} ${my - 0.8 * s} L ${mx} ${my + 1.6} L ${mx + 2.7 * s} ${my - 0.8 * s} L ${mx + 5.4 * s} ${my + 1.6}`}
-            stroke={ink}
-            strokeWidth={sw}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
+          <G>
+            <Path
+              d={`M ${mx - 3.4 * s} ${my + 0.9} Q ${mx - 1.7 * s} ${my + 2.3 * s} ${mx} ${my + 0.5} Q ${mx + 1.7 * s} ${my + 2.3 * s} ${mx + 3.4 * s} ${my + 0.9}`}
+              stroke={ink}
+              strokeWidth={sw}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+            <Path
+              d={`M ${mx - 6.1 * s} ${my - 1.1 * s} Q ${mx - 4.7 * s} ${my + 1.1 * s} ${mx - 5.9 * s} ${my + 3.0 * s}`}
+              stroke={ink}
+              strokeWidth={Math.max(1.4, sw - 0.55)}
+              strokeLinecap="round"
+              fill="none"
+            />
+            <Path
+              d={`M ${mx + 6.1 * s} ${my - 1.1 * s} Q ${mx + 4.7 * s} ${my + 1.1 * s} ${mx + 5.9 * s} ${my + 3.0 * s}`}
+              stroke={ink}
+              strokeWidth={Math.max(1.4, sw - 0.55)}
+              strokeLinecap="round"
+              fill="none"
+            />
+          </G>
         );
       case 'dizzy_ko':
         return (
@@ -1692,7 +1735,16 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       case 'urgent_sweat':
         return <Ellipse cx={mx} cy={my + 3.0 * s} rx={2.45 * s} ry={2.5 * s} fill={tongueColor} stroke={ink} strokeWidth={2} />;
       case 'sleepy_doze':
-        return <Circle cx={mx} cy={my + 1.2} r={2.2 * s} fill={tongueColor} stroke={ink} strokeWidth={1.9} />;
+        // Omni-studied cozy peaceful wave smile while snoozing (`sleepy/f037`!)
+        return (
+          <Path
+            d={`M ${mx - 4.2 * s} ${my + 0.8} Q ${mx - 2.1 * s} ${my + 2.3 * s} ${mx} ${my + 0.6} Q ${mx + 2.1 * s} ${my + 2.3 * s} ${mx + 4.2 * s} ${my + 0.8}`}
+            stroke={ink}
+            strokeWidth={Math.max(1.65, sw - 0.25)}
+            strokeLinecap="round"
+            fill="none"
+          />
+        );
       case 'aha_hint':
         return (
           <Path
@@ -1792,21 +1844,21 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
   const rightEye = renderEyeLayers(rightX, true);
 
   const hideBlush =
-    emotion === 'pain_wince' ||
     emotion === 'dizzy_ko' ||
     emotion === 'battered_grit' ||
     emotion === 'defeat_slump';
   const boostedBlush =
     emotion === 'pet_blush' ||
+    emotion === 'pain_wince' ||
     emotion === 'ecstatic_joy' ||
     emotion === 'heal_bliss' ||
     emotion === 'grace_relief' ||
     emotion === 'victory_proud' ||
     emotion === 'powerup_hype' ||
     emotion === 'silly_blep';
-  const blushOpacity = emotion === 'pet_blush' ? 1 : boostedBlush ? 0.96 : 0.9;
-  const hashOpacity = emotion === 'pet_blush' ? 1 : boostedBlush ? 0.95 : 0.9;
-  const blushScale = emotion === 'pet_blush' ? 1.14 : boostedBlush ? 1.06 : 1;
+  const blushOpacity = emotion === 'pet_blush' || emotion === 'pain_wince' ? 1 : boostedBlush ? 0.96 : 0.9;
+  const hashOpacity = emotion === 'pet_blush' || emotion === 'pain_wince' ? 1 : boostedBlush ? 0.95 : 0.9;
+  const blushScale = emotion === 'pain_wince' ? 1.18 : emotion === 'pet_blush' ? 1.14 : boostedBlush ? 1.06 : 1;
   const blushRx = radius * 1.16 * blushScale;
   const blushRy = radius * 0.64 * blushScale;
 
@@ -1972,17 +2024,30 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       {useCleanBlinkArc && (
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, leftBlinkArcStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-            <Path
-              d={`M ${leftX - er * 1.16} ${eyeY - 0.5} A ${er * 1.16} ${er * 0.92} 0 0 1 ${leftX + er * 1.16} ${eyeY - 0.5} Q ${leftX} ${eyeY - 0.5 + er * 0.68} ${leftX - er * 1.16} ${eyeY - 0.5} Z`}
-              fill={palette.lidFill ?? palette.base}
-            />
-            <Path
-              d={`M ${leftX - er * 1.12} ${eyeY - 0.45} Q ${leftX} ${eyeY - 0.45 + er * 0.7} ${leftX + er * 1.12} ${eyeY - 0.45}`}
-              stroke={eyeStroke}
-              strokeWidth={compact ? 2.35 : 2.05}
-              strokeLinecap="round"
-              fill="none"
-            />
+            {eyeAnimMode === 1 ? (
+              // Omni-studied happy upward curved `^ ^` idle blink for dreamy spiral Axolotl (`idle/f037`!)
+              <Path
+                d={`M ${leftX - er * 0.94} ${eyeY + 0.8} Q ${leftX} ${eyeY - er * 0.58} ${leftX + er * 0.94} ${eyeY + 0.8}`}
+                stroke={eyeStroke}
+                strokeWidth={compact ? 2.4 : 2.15}
+                strokeLinecap="round"
+                fill="none"
+              />
+            ) : (
+              <>
+                <Path
+                  d={`M ${leftX - er * 1.16} ${eyeY - 0.5} A ${er * 1.16} ${er * 0.92} 0 0 1 ${leftX + er * 1.16} ${eyeY - 0.5} Q ${leftX} ${eyeY - 0.5 + er * 0.68} ${leftX - er * 1.16} ${eyeY - 0.5} Z`}
+                  fill={palette.lidFill ?? palette.base}
+                />
+                <Path
+                  d={`M ${leftX - er * 1.12} ${eyeY - 0.45} Q ${leftX} ${eyeY - 0.45 + er * 0.7} ${leftX + er * 1.12} ${eyeY - 0.45}`}
+                  stroke={eyeStroke}
+                  strokeWidth={compact ? 2.35 : 2.05}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </>
+            )}
           </Svg>
         </Animated.View>
       )}
@@ -2014,17 +2079,29 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       {useCleanBlinkArc && (
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rightBlinkArcStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-            <Path
-              d={`M ${rightX - er * 1.16} ${eyeY - 0.5} A ${er * 1.16} ${er * 0.92} 0 0 1 ${rightX + er * 1.16} ${eyeY - 0.5} Q ${rightX} ${eyeY - 0.5 + er * 0.68} ${rightX - er * 1.16} ${eyeY - 0.5} Z`}
-              fill={palette.lidFill ?? palette.base}
-            />
-            <Path
-              d={`M ${rightX - er * 1.12} ${eyeY - 0.45} Q ${rightX} ${eyeY - 0.45 + er * 0.7} ${rightX + er * 1.12} ${eyeY - 0.45}`}
-              stroke={eyeStroke}
-              strokeWidth={compact ? 2.35 : 2.05}
-              strokeLinecap="round"
-              fill="none"
-            />
+            {eyeAnimMode === 1 ? (
+              <Path
+                d={`M ${rightX - er * 0.94} ${eyeY + 0.8} Q ${rightX} ${eyeY - er * 0.58} ${rightX + er * 0.94} ${eyeY + 0.8}`}
+                stroke={eyeStroke}
+                strokeWidth={compact ? 2.4 : 2.15}
+                strokeLinecap="round"
+                fill="none"
+              />
+            ) : (
+              <>
+                <Path
+                  d={`M ${rightX - er * 1.16} ${eyeY - 0.5} A ${er * 1.16} ${er * 0.92} 0 0 1 ${rightX + er * 1.16} ${eyeY - 0.5} Q ${rightX} ${eyeY - 0.5 + er * 0.68} ${rightX - er * 1.16} ${eyeY - 0.5} Z`}
+                  fill={palette.lidFill ?? palette.base}
+                />
+                <Path
+                  d={`M ${rightX - er * 1.12} ${eyeY - 0.45} Q ${rightX} ${eyeY - 0.45 + er * 0.7} ${rightX + er * 1.12} ${eyeY - 0.45}`}
+                  stroke={eyeStroke}
+                  strokeWidth={compact ? 2.35 : 2.05}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </>
+            )}
           </Svg>
         </Animated.View>
       )}
@@ -2092,17 +2169,17 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
         </Animated.View>
       )}
 
-      {/* Animated out-of-phase twinkling joy sparkles in clean open air well outside ears/temples (ZERO brow-dot or ear collision on any yaw!) */}
+      {/* Animated out-of-phase twinkling joy sparkles in clean open air well outside ears/temples & coral gills! */}
       {emotion === 'ecstatic_joy' && !hasEyewear && (
         <>
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyeSparkleLStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-              <Sparkle4 cx={Math.max(8.5, eyes.templeX - 5.4)} cy={Math.max(24, eyeY - radius * 1.05)} r={radius * 0.44} fill="#F7C948" strokeWidth={0.75} />
+              <Sparkle4 cx={joySparkleLCx} cy={joySparkleCy} r={radius * 0.44} fill="#F7C948" strokeWidth={0.75} />
             </Svg>
           </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyeSparkleRStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-              <Sparkle4 cx={Math.min(91.5, rightEdge + 5.4)} cy={Math.max(24, eyeY - radius * 1.05)} r={radius * 0.44} fill="#F7C948" strokeWidth={0.75} />
+              <Sparkle4 cx={joySparkleRCx} cy={joySparkleCy} r={radius * 0.44} fill="#F7C948" strokeWidth={0.75} />
             </Svg>
           </Animated.View>
         </>
@@ -2110,7 +2187,7 @@ export const FaceRig: React.FC<FaceRigProps> = memo(function FaceRig({
       {emotion === 'victory_proud' && !hasEyewear && (
         <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyeSparkleRStyle]}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-            <Sparkle4 cx={Math.min(89.5, rightEdge + 3.2)} cy={Math.max(19, eyeY - radius * 1.6)} r={radius * 0.56} fill="#F1C44D" strokeWidth={1.05} />
+            <Sparkle4 cx={isWideGilled ? 75.5 : Math.min(89.5, rightEdge + 3.2)} cy={isWideGilled ? 11.5 : Math.max(19, eyeY - radius * 1.6)} r={radius * 0.56} fill="#F1C44D" strokeWidth={1.05} />
           </Svg>
         </Animated.View>
       )}

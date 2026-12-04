@@ -121,7 +121,7 @@ export function writeArmKinematicsInto(
   const openRadius = totalLen * ((maxLift <= 108 ? 1.09 : 1.15) + (rBoost - 1) * 0.34);
 
   // Constant-length polar swing arc around shoulder `(sx, sy)`: preserves full graceful limb length at EVERY intermediate angle
-  // (0 -> 1) so arms NEVER crush through the shoulder into crumpled mid-swing paw-warts while preserving Axolotl's -14° -> +82° below-gill sweep!
+  // (0 -> 1) so arms NEVER vanish or clip vest layers while preserving Axolotl's -14° -> +85° below-gill sweep!
   const swingRad = tuckRad + (openRad - tuckRad) * open;
   const swingRadius = restRadius + (openRadius - restRadius) * open;
   const hx = sx + side * Math.sin(swingRad) * swingRadius;
@@ -171,7 +171,7 @@ export function writeArmKinematicsInto(
   out[off + 6] = hx;
   out[off + 7] = hy;
   out[off + 8] = pawOpen < 0 ? 0 : pawOpen > 1 ? 1 : pawOpen;
-  // Use pure outward swing `open` (NOT inward `akimbo`) so tucked arms NEVER shrink into floating C-paws on the belly!
+  // Use pure outward swing `open` (NOT inward `akimbo`) so tucked arms NEVER vanish on dressed vests or mid-swing crossings!
   out[off + 9] = open;
   out[off + 10] = wristDeg;
 }
@@ -309,11 +309,11 @@ export function buildLiveArmPath(
   const Ny = -side * T;
 
   if (tipStyle === 'salamander_3toe') {
-    // Clean, softly scalloped Ref #08 3-fingered paws (plump rounded lobes, NEVER jagged nibs or lumpy mittens!)
-    const effRW = rW * (1.04 + ob * 0.05 - akGeom * 0.02);
-    const fLen = effRW * (0.8 + 0.14 * open);
-    const spread = 0.8 + 0.06 * open;
-    const valleyDepth = 0.72 - 0.03 * open;
+    // Clean, softly scalloped Ref #08 / Omni Pose0 3-fingered paws (plump readable lobes cleanly inside belly contour!)
+    const effRW = rW * (1.05 + ob * 0.05 - akGeom * 0.02);
+    const fLen = effRW * (0.86 + 0.14 * open);
+    const spread = 0.82 + 0.06 * open;
+    const valleyDepth = 0.62 - 0.04 * open;
 
     const f1x = r1(hx + T * (fLen * 0.84) + N * (effRW * spread));
     const f1y = r1(hy + Ty * (fLen * 0.84) + Ny * (effRW * spread));
@@ -467,7 +467,7 @@ export function buildLiveArmRibbonPath(
   const ob = outwardBlend < 0 ? 0 : outwardBlend > 1 ? 1 : outwardBlend;
   if (ob >= 0.42) return '';
 
-  // Synchronized smoothstep taper across `ob ∈ [0.16..0.38]` so outer & inner ribbons feather off cleanly together as `pass="under"` takes over (ZERO mid-lift shoulder hairline!)
+  // Synchronized smoothstep taper across `ob ∈ [0.16..0.38]` so outer & inner ribbons feather off cleanly together as `pass="under"` takes over (ZERO torso-outline wrist slice!)
   let obOuter = 1;
   if (ob > 0.16) {
     const k = ob >= 0.36 ? 1 : (ob - 0.16) / 0.2;

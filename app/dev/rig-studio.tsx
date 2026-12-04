@@ -792,6 +792,14 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
           </Text>
         </View>
         <TouchableOpacity
+          testID="rig-studio-open-pipeline"
+          onPress={() => router.push('/dev/svg-pipeline' as never)}
+          style={st.storeBtn}
+        >
+          <Icon name="caro-asercion/axolotl" size={15} color={INK} noShadow />
+          <Text style={st.storeBtnText}>SVG Pipeline</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
           testID="rig-studio-open-store"
           onPress={() => openStyleStore('orange_tabby')}
           style={st.storeBtn}

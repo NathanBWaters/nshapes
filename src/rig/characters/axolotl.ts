@@ -20,11 +20,11 @@ const PALETTE = {
   lit: '#FFECEF',             // Warm sunlit creamy sakura top-left glow
   base: '#FCD4DC',            // Exact Ref #08 creamy pastel blossom pink
   shadow: '#E9B1BF',          // Soft warm dusty-rose bounce shadow
-  secondaryLit: '#F7C2C5',    // Sunlit coral gill feather highlight
-  secondary: '#E88E95',       // Lush botanical coral gill frond
-  secondaryShadow: '#CE6F7A', // Warm deep rose-coral gill shade
+  secondaryLit: '#FFA8AA',    // Fresh sunlit coral gill feather highlight (Omni/Ref #08 luminous warmth!)
+  secondary: '#F2868D',       // Lush botanical coral-salmon gill & tail fin
+  secondaryShadow: '#DA6D78', // Warm deep rose-coral gill shade
   accent: '#FFF9FA',          // Juicy glossy cream crown highlight pill
-  marking: '#F4B4BF',         // Soft Ref #08 pastel-pink central gill rachis highlight (never stark white!)
+  marking: '#FFEBF0',         // Creamy blush-ivory central gill rachis highlight (matches pose0_nb21!)
   cheek: '#ED968C',           // Warm peach-rose oval cheek blush
   iris: MOCHI_INK,
   lidFill: '#FCD4DC',
@@ -34,35 +34,35 @@ const PALETTE = {
 
 const ROSE_SHADOW = '#E39EB0';
 const GILL_INK = '#371E23'; // Deep plum-espresso gill outline harmonizing crisply with body ink!
-const GILL_VEIN_INK = '#BA707E'; // Delicate soft pastel-rose inner gill stalk ink (faithful Ref #08 softness!)
+const GILL_VEIN_INK = '#9A5462'; // Crisp delicate rose-plum inner gill stalk ink (matches pose0_nb21!)
 
 const GILL_GRADIENT_LEFT = {
-  lit: '#F9C4C7',
-  base: '#E99197',
-  shadow: '#CE707A',
+  lit: '#FFA8AA',
+  base: '#F2868D',
+  shadow: '#DA6D78',
   x1: '0.1',
   y1: '0.1',
   x2: '0.92',
   y2: '0.92',
   stops: [
-    { offset: 0, color: '#F9C4C7' },
-    { offset: 0.52, color: '#E99197' },
-    { offset: 1, color: '#CE707A' },
+    { offset: 0, color: '#FFA8AA' },
+    { offset: 0.52, color: '#F2868D' },
+    { offset: 1, color: '#DA6D78' },
   ],
 } as const;
 
 const GILL_GRADIENT_RIGHT = {
-  lit: '#F9C4C7',
-  base: '#E99197',
-  shadow: '#CE707A',
+  lit: '#FFA8AA',
+  base: '#F2868D',
+  shadow: '#DA6D78',
   x1: '0.9',
   y1: '0.1',
   x2: '0.08',
   y2: '0.92',
   stops: [
-    { offset: 0, color: '#F9C4C7' },
-    { offset: 0.52, color: '#E99197' },
-    { offset: 1, color: '#CE707A' },
+    { offset: 0, color: '#FFA8AA' },
+    { offset: 0.52, color: '#F2868D' },
+    { offset: 1, color: '#DA6D78' },
   ],
 } as const;
 
@@ -158,16 +158,27 @@ const HEAD: readonly RigShapeSpec[] = [
     fill: 'primary',
     stroke: 'none',
   },
-  // Subtle soft pastel forehead highlight sheen (echoes Target Reference warmth without vinyl gloss!)
+  // Subtle soft pastel forehead highlight sheen + tiny storybook companion dot (matches Nano Banana / Omni Pose0!)
   {
     kind: 'ellipse',
     cx: 38.5,
     cy: 25.4,
     rx: 4.8,
     ry: 2.1,
-    fill: '#FFF6F8',
-    opacity: 0.52,
+    fill: '#FFF8FA',
+    opacity: 0.62,
     transform: 'rotate(-16 38.5 25.4)',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'ellipse',
+    cx: 45.2,
+    cy: 23.5,
+    rx: 1.5,
+    ry: 0.95,
+    fill: '#FFF8FA',
+    opacity: 0.54,
+    transform: 'rotate(-8 45.2 23.5)',
     skipInSilhouette: true,
   },
   // Soft warm rose underside cheek shadow
@@ -335,8 +346,8 @@ function buildGillFrond(
       d: st,
       fill: 'marking',
       stroke: GILL_VEIN_INK,
-      strokeWidth: 0.52,
-      opacity: 0.65,
+      strokeWidth: 0.68,
+      opacity: 0.88,
       lineJoin: 'round',
       skipInSilhouette: true,
     },
@@ -367,58 +378,109 @@ const EAR_BACK: readonly RigShapeSpec[] = [...FROND_L_TOP, ...FROND_L_MID, ...FR
 const EAR_FRONT: readonly RigShapeSpec[] = [...FROND_R_TOP, ...FROND_R_MID, ...FROND_R_BOT];
 
 /* ========================================================================== */
-/* 5. TAIL (Graceful Tapered Salamander Tail + Translucent Dorsal/Ventral Fin)*/
+/* 5. TAIL (Lush Upward-Curving Scalloped Coral-Finned Axolotl Tail!)         */
 /* ========================================================================== */
 
-const TAIL_OUTLINE_RIBBON = cubicRibbonPath(
-  [
-    [63.2, 76.6, 70.6, 73.6, 77.8, 75.8, 81.2, 80.4],
-    [81.2, 80.4, 78.6, 85.2, 71.4, 86.8, 63.4, 84.2],
-  ],
-  (u) => {
-    if (u < 0.14) return 0.5 + (u / 0.14) * 1.15;
-    if (u > 0.86) return 0.5 + ((1 - u) / 0.14) * 1.15;
-    return 1.65;
-  },
-  { samplesPerSeg: 12, startCap: 0.25, endCap: 0.25 }
-);
-
 const TAIL: readonly RigShapeSpec[] = [
-  // Organic tapered salamander tail growing smoothly out of the lower rump/spine base!
+  // Lush sweeping scalloped coral outer tail fin (rooted into right hip x=61..88.8, y=68.0..89.4 -> matches Pose0/Omni with wide air under right waves & organic 360° rump orbit!)
+  // Fill is closed; ink outline is OPEN at the hip root so zero dark vertical chop line ever shows from front OR back!
   {
     kind: 'path',
-    d: 'M 63.2 76.6 C 70.6 73.6, 77.8 75.8, 81.2 80.4 C 78.6 85.2, 71.4 86.8, 63.4 84.2 C 60.8 82.6, 60.8 78.2, 63.2 76.6 Z',
-    fill: '#F7B4BE',
+    d: 'M 61.8 79.0 C 66.8 77.8, 70.8 75.4, 73.6 73.2 C 75.4 70.6, 79.0 69.8, 81.2 71.0 C 83.2 68.4, 87.6 68.0, 88.8 70.4 C 89.6 72.6, 87.8 75.4, 86.0 76.8 C 87.8 79.0, 87.0 82.4, 83.8 83.8 C 84.2 86.2, 81.4 88.6, 77.6 88.8 C 75.6 90.2, 71.4 90.4, 67.8 89.0 C 65.4 89.4, 62.6 88.4, 61.2 86.2 C 59.8 83.6, 60.0 80.4, 61.8 79.0 Z',
+    gradient: GILL_GRADIENT_RIGHT,
     stroke: 'none',
   },
-  // Plump sakura tapered inner tail core blending cleanly into lower spine skin
   {
     kind: 'path',
-    d: 'M 62.6 77.6 C 68.8 77.2, 74.8 78.8, 78.2 80.6 C 74.8 83.4, 68.8 84.4, 62.6 83.4 C 60.8 81.8, 60.8 79.0, 62.6 77.6 Z',
+    d: 'M 62.4 78.8 C 67.0 77.6, 70.8 75.4, 73.6 73.2 C 75.4 70.6, 79.0 69.8, 81.2 71.0 C 83.2 68.4, 87.6 68.0, 88.8 70.4 C 89.6 72.6, 87.8 75.4, 86.0 76.8 C 87.8 79.0, 87.0 82.4, 83.8 83.8 C 84.2 86.2, 81.4 88.6, 77.6 88.8 C 75.6 90.2, 71.4 90.4, 67.8 89.0 C 65.4 89.4, 62.6 88.4, 61.8 86.4',
+    fill: 'none',
+    stroke: GILL_INK,
+    strokeWidth: 1.92,
+    lineJoin: 'round',
+    lineCap: 'round',
+  },
+  // Plump sakura-pink inner tapered tail body blending 100% seamlessly into rump skin at x=60 (ZERO pink/coral root seam on back view!)
+  {
+    kind: 'path',
+    d: 'M 60.2 79.6 C 68.4 79.2, 76.8 76.2, 83.8 72.4 C 83.2 77.8, 78.0 84.2, 69.6 86.6 C 65.4 87.6, 61.2 87.2, 60.0 85.4 C 59.2 83.4, 59.4 81.0, 60.2 79.6 Z',
     fill: 'primary',
     stroke: 'none',
     skipInSilhouette: true,
   },
-  // Soft curved lower-spine tuck shadow grounding the rear tail root cleanly onto the rump!
   {
     kind: 'path',
-    d: 'M 63.0 83.6 C 67.6 85.0, 73.6 84.6, 78.4 81.6 C 74.2 85.6, 68.2 86.2, 63.0 84.4 Z',
-    fill: '#DC92A6',
-    opacity: 0.36,
-    skipInSilhouette: true,
-  },
-  // Translucent scalloped dorsal fin ridge echoing the feathery coral gills!
-  {
-    kind: 'path',
-    d: 'M 65.4 76.2 C 67.6 74.6, 70.4 74.6, 72.4 75.6 C 74.6 75.0, 77.2 76.4, 79.4 79.2',
+    d: 'M 63.4 80.0 C 69.8 79.2, 77.0 76.2, 83.8 72.4 C 83.2 77.8, 78.0 84.2, 69.6 86.6 C 66.8 87.2, 64.0 87.0, 62.6 86.0',
     fill: 'none',
-    stroke: '#FFE8EC',
-    strokeWidth: 1.15,
+    stroke: GILL_VEIN_INK,
+    strokeWidth: 1.05,
+    opacity: 0.82,
+    lineJoin: 'round',
     lineCap: 'round',
-    opacity: 0.85,
     skipInSilhouette: true,
   },
-  { kind: 'path', d: TAIL_OUTLINE_RIBBON, fill: 'stroke', stroke: 'none' },
+  // Creamy pale-blush inner tail sheen echoing the soft feathered gill stalks
+  {
+    kind: 'path',
+    d: 'M 66.0 82.2 C 71.8 81.0, 77.4 78.0, 81.6 74.2 C 79.8 78.8, 74.4 83.2, 67.8 84.6 Z',
+    fill: '#FFF0F3',
+    opacity: 0.72,
+    skipInSilhouette: true,
+  },
+  // Soft warm rose underside tuck shadow grounding tail smoothly behind right hip
+  {
+    kind: 'path',
+    d: 'M 62.0 85.2 C 67.4 87.0, 74.2 86.0, 79.8 81.6 C 75.2 86.4, 68.2 88.2, 61.8 86.4 Z',
+    fill: '#DC92A6',
+    opacity: 0.34,
+    skipInSilhouette: true,
+  },
+];
+
+// Single full-volume gently curved scalloped coral-finned rear salamander tail (`y=66..85`, rooted seamlessly inside sacrum `(50, 82)`):
+// Sweeps continuously `-58°` (LEFT) -> soft trailing S-curve at `0°` -> `+58°` (RIGHT) via SkeletalRigRenderer
+// with delicate rose inner blending (ZERO harsh dark inner slit, ZERO flip, ZERO overhang!).
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  {
+    kind: 'path',
+    d: 'M 45.4 83.4 C 42.6 81.8, 42.4 78.4, 44.6 76.2 C 43.8 73.6, 45.8 70.2, 49.0 69.0 C 49.8 66.4, 53.6 64.4, 56.4 65.2 C 58.6 66.6, 59.6 69.8, 57.8 72.4 C 60.0 74.4, 59.4 78.0, 56.8 79.8 C 57.6 82.0, 56.4 84.2, 53.8 85.0 C 51.4 86.0, 47.2 85.4, 45.4 83.4 Z',
+    gradient: GILL_GRADIENT_RIGHT,
+    stroke: 'none',
+  },
+  {
+    kind: 'path',
+    d: 'M 45.4 83.4 C 42.6 81.8, 42.4 78.4, 44.6 76.2 C 43.8 73.6, 45.8 70.2, 49.0 69.0 C 49.8 66.4, 53.6 64.4, 56.4 65.2 C 58.6 66.6, 59.6 69.8, 57.8 72.4 C 60.0 74.4, 59.4 78.0, 56.8 79.8 C 57.6 82.0, 56.4 84.2, 53.8 85.0',
+    fill: 'none',
+    stroke: GILL_INK,
+    strokeWidth: 1.9,
+    lineJoin: 'round',
+    lineCap: 'round',
+  },
+  // Plump sakura-pink inner tail core melting invisibly into pink rump with delicate rose seam (ZERO dark double-lip!)
+  {
+    kind: 'path',
+    d: 'M 45.8 84.2 C 46.2 79.4, 49.8 72.4, 55.2 67.6 C 56.6 73.2, 56.0 80.0, 53.8 84.6 C 51.6 85.8, 47.6 85.6, 45.8 84.2 Z',
+    fill: 'primary',
+    stroke: 'none',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 47.2 81.8 C 47.8 77.6, 50.8 72.0, 55.2 67.6 C 56.0 72.8, 55.4 78.6, 53.4 82.4',
+    fill: 'none',
+    stroke: GILL_VEIN_INK,
+    strokeWidth: 1.0,
+    opacity: 0.78,
+    lineJoin: 'round',
+    lineCap: 'round',
+    skipInSilhouette: true,
+  },
+  {
+    kind: 'path',
+    d: 'M 49.0 80.2 C 49.8 76.4, 52.0 72.2, 54.4 69.6 C 54.4 72.8, 53.8 77.0, 52.2 80.6 C 51.2 81.6, 49.6 81.4, 49.0 80.2 Z',
+    fill: '#FFF0F3',
+    opacity: 0.7,
+    skipInSilhouette: true,
+  },
 ];
 
 /* ========================================================================== */
@@ -465,31 +527,28 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     skipInSilhouette: true,
     frontOnly: true,
   },
-  // Rich Ref #08 rose-mauve crescent chin cast shadow inset inside torso neck (strictly frontOnly!)
+  // Rich Ref #08 rose-mauve crescent chin/neck cast shadow locked inside bodyFill (NEVER translates outside torso border on yaw turns!)
   {
     kind: 'path',
-    d: 'M 38.2 56.6 C 43.4 58.6, 56.6 58.6, 61.8 56.6 C 60.4 61.0, 55.8 62.8, 50.0 62.8 C 44.2 62.8, 39.6 61.0, 38.2 56.6 Z',
+    d: 'M 38.6 56.4 C 43.6 58.4, 56.4 58.4, 61.4 56.4 C 60.0 60.8, 55.6 62.6, 50.0 62.6 C 44.4 62.6, 40.0 60.8, 38.6 56.4 Z',
     fill: '#D88B9E',
-    opacity: 0.52,
+    opacity: 0.46,
     skipInSilhouette: true,
-    frontOnly: true,
   },
-  // Soft warm sakura-rose perimeter rim-shading hugging BOTH front belly flanks (strictly frontOnly -> clean back view!)
+  // Soft warm sakura-rose perimeter rim-shading strictly INSIDE bodyFill (never shifts with yaw over flank outline ink!)
   {
     kind: 'path',
-    d: 'M 34.4 61.2 C 30.0 67.0, 29.4 73.6, 31.6 78.0 C 32.6 73.4, 32.6 67.4, 34.4 61.2 Z',
+    d: 'M 35.0 61.6 C 30.8 67.2, 30.2 73.6, 32.2 78.0 C 33.2 73.4, 33.2 67.6, 35.0 61.6 Z',
     fill: '#DC92A6',
-    opacity: 0.3,
+    opacity: 0.28,
     skipInSilhouette: true,
-    frontOnly: true,
   },
   {
     kind: 'path',
-    d: 'M 65.4 61.0 C 70.0 66.6, 70.6 73.4, 68.4 77.6 C 67.4 73.2, 67.4 67.4, 65.4 61.0 Z',
+    d: 'M 64.8 61.4 C 69.2 66.8, 69.8 73.4, 67.8 77.6 C 66.8 73.2, 66.8 67.6, 64.8 61.4 Z',
     fill: '#DC92A6',
-    opacity: 0.36,
+    opacity: 0.32,
     skipInSilhouette: true,
-    frontOnly: true,
   },
   // Soft inner-crotch lower belly crescent strictly frontOnly (ZERO front belly pouch line on 180° back view!)
   {
@@ -499,23 +558,6 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
     opacity: 0.28,
     skipInSilhouette: true,
     frontOnly: true,
-  },
-  // Subtle 3D back-torso volume shading (warm nape cast shadow + curved dorsal flank bounce shadow — ZERO front belly oval on back view!)
-  {
-    kind: 'path',
-    d: 'M 38.0 55.6 C 43.8 59.8, 56.2 59.8, 62.0 55.6 C 58.6 62.6, 41.4 62.6, 38.0 55.6 Z',
-    fill: '#DC92A6',
-    opacity: 0.34,
-    skipInSilhouette: true,
-    backOnly: true,
-  },
-  {
-    kind: 'path',
-    d: 'M 65.4 63.6 C 70.6 70.6, 70.0 80.2, 64.2 85.8 C 67.6 80.0, 68.0 71.2, 64.4 64.8 Z',
-    fill: '#DC92A6',
-    opacity: 0.26,
-    skipInSilhouette: true,
-    backOnly: true,
   },
   { kind: 'path', d: TORSO_LEFT_RIBBON, fill: 'stroke', stroke: 'none' },
   { kind: 'path', d: TORSO_RIGHT_RIBBON, fill: 'stroke', stroke: 'none' },
@@ -819,8 +861,8 @@ export const AXOLOTL: CharacterAppearanceDef = {
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.24 },
   liveArm: {
-    // Wider authentic Ref #08 outer-shoulder placement (`12.4`, inside `15.5` flank) for open belly negative space & clean vest armhole alignment!
-    shoulderDx: 12.4,
+    // Authentic Ref #08 outer-shoulder placement (`12.2`, comfortably inside `15.5` flank -> ZERO wrist/torso-border slice!)
+    shoulderDx: 12.2,
     shoulderY: 63.2,
     upperLen: 8.2,
     foreLen: 8.2,
@@ -832,9 +874,9 @@ export const AXOLOTL: CharacterAppearanceDef = {
     tipStyle: 'salamander_3toe',
     fill: 'primary',
     strokeWidth: 1.85,
-    restPawOpen: 0.36,
-    baseOpenDeg: 82,
-    maxLiftDeg: 104,
+    restPawOpen: 0.44,
+    baseOpenDeg: 90,
+    maxLiftDeg: 100,
   },
   parts: {
     head: HEAD,
@@ -845,6 +887,7 @@ export const AXOLOTL: CharacterAppearanceDef = {
     earFrondsBack: EAR_FRONDS_BACK,
     earFrondsFront: EAR_FRONDS_FRONT,
     tail: TAIL,
+    tailBack: TAIL_BACK,
     torsoBase: TORSO_BASE,
     armBack: ARM_BACK,
     forearmBack: FOREARM_BACK,

@@ -89,6 +89,13 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     blurb: 'Inspect the 6xCosmetic Fit Matrix (hats, shades, outfits, capes, props), all 23 gameplay emotions, emotes, and silhouette audits.',
   },
   {
+    id: 'svg-pipeline',
+    title: 'Nano Banana → Omni → SVG Pipeline',
+    route: '/dev/svg-pipeline',
+    icon: 'caro-asercion/axolotl',
+    blurb: 'Step-by-step interactive walkthrough comparing original Google Doc art, Pose0, Gemini Omni 1.2 Flash video studies, and live 60fps 100% programmatic SVG.',
+  },
+  {
     id: 'results',
     title: 'Results & Reveal Studio',
     route: '/dev/results',

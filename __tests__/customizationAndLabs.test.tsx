@@ -566,8 +566,8 @@ describe('[TP-11] devOverrides, FightDebugDrawer & /dev Studio Hub', () => {
     expect(mockClipboardSet).toHaveBeenCalled();
   });
 
-  it('/dev Studio Hub links cleanly to all 10 live studios and preset routes', () => {
-    expect(DEV_STUDIOS).toHaveLength(10);
+  it('/dev Studio Hub links cleanly to all 11 live studios and preset routes', () => {
+    expect(DEV_STUDIOS).toHaveLength(11);
     const view = render(wrap(<DevStudioHub />));
     for (const studio of DEV_STUDIOS) {
       expect(view.getByTestId(`dev-studio-card-${studio.id}`)).toBeTruthy();
@@ -578,6 +578,8 @@ describe('[TP-11] devOverrides, FightDebugDrawer & /dev Studio Hub', () => {
     expect(mockRouterPush).toHaveBeenCalledWith('/dev/summit?start=true');
     fireEvent.press(view.getByTestId('dev-studio-link-rig-studio'));
     expect(mockRouterPush).toHaveBeenCalledWith('/dev/rig-studio');
+    fireEvent.press(view.getByTestId('dev-studio-link-svg-pipeline'));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dev/svg-pipeline');
     fireEvent.press(view.getByTestId('dev-studio-link-synergy'));
     expect(mockRouterPush).toHaveBeenCalledWith('/dev/synergy');
     fireEvent.press(view.getByTestId('dev-studio-link-spotlight'));
