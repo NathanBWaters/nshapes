@@ -1026,3 +1026,129 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     }
   });
 });
+
+describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Tier Guardrails', () => {
+  it('enforces Difficulty-to-Trigger metadata, lifecycle, ascensionTargetStep, onAscend & compact shortVerb (<=58) on all 180 evos', () => {
+    let tier1 = 0;
+    let tier2 = 0;
+    let tier3 = 0;
+    let permCount = 0;
+    let oneShotCount = 0;
+
+    for (const evo of WEAPON_EVOLUTIONS) {
+      expect([1, 2, 3]).toContain(evo.difficultyTier);
+      if (evo.difficultyTier === 1) tier1++;
+      if (evo.difficultyTier === 2) tier2++;
+      if (evo.difficultyTier === 3) tier3++;
+
+      const shortVerb = evo.shortVerb ?? '';
+      expect(shortVerb.length).toBeGreaterThan(0);
+      expect(shortVerb.length).toBeLessThanOrEqual(58);
+      expect(evo.tagline.length).toBeLessThanOrEqual(155);
+
+      if (evo.oneShot) {
+        oneShotCount++;
+        expect(evo.lifecycle).toBe('one_shot');
+      } else {
+        permCount++;
+        expect(evo.lifecycle).toBe('permanent');
+        expect((evo.onAscend ?? []).length).toBeGreaterThanOrEqual(1);
+        if (evo.difficultyTier === 1) expect(evo.ascensionTargetStep).toBeGreaterThanOrEqual(2);
+        if (evo.difficultyTier === 2) expect(evo.ascensionTargetStep).toBeGreaterThanOrEqual(1);
+        if (evo.difficultyTier === 3) expect(evo.ascensionTargetStep).toBeGreaterThanOrEqual(0);
+      }
+    }
+
+    expect(tier1).toBeGreaterThanOrEqual(10);
+    expect(tier2).toBeGreaterThanOrEqual(60);
+    expect(tier3).toBeGreaterThanOrEqual(50);
+    expect(permCount + oneShotCount).toBe(180);
+    expect(oneShotCount).toBeGreaterThanOrEqual(15);
+  });
+
+  it('enforces tier-differentiated Ascension pacing (Tier 1 steps +2, rare Tier 3 stays flat & compounds multiplicatively)', () => {
+    // Tier 1 Easy: blast-powder:cluster-charge (ascensionTargetStep: 2 -> base 3, Tier 2 target = 5)
+    let easy = startEvoFight(['blast-powder'], { 'blast-powder': 'blast-powder:cluster-charge' });
+    easy = runReducer(easy, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    expect(trackerOf(easy, 'blast-powder').ascensionTier).toBe(1);
+    expect(trackerOf(easy, 'blast-powder').overchargeTarget).toBe(3);
+    easy = runReducer(easy, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    expect(trackerOf(easy, 'blast-powder').ascensionTier).toBe(2);
+    expect(trackerOf(easy, 'blast-powder').overchargeTarget).toBe(5);
+    expect(easy.fightScaling?.fightMults?.['evo:blast-powder:cluster-charge']?.value).toBeCloseTo(1.1, 4);
+
+    // Rare-gated Tier 3 Hard: rainbow-charm:spectrum-flare (ascensionTargetStep: 0 -> flat target, ×1.25 on ignition & Ascension)
+    let hard = startEvoFight(['rainbow-charm'], { 'rainbow-charm': 'rainbow-charm:spectrum-flare' });
+    hard = runReducer(hard, { type: 'DEV_TRIGGER_EVO', weaponId: 'rainbow-charm' });
+    expect(trackerOf(hard, 'rainbow-charm').ascensionTier).toBe(1);
+    expect(hard.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25, 4);
+    const baseTarget = trackerOf(hard, 'rainbow-charm').overchargeTarget;
+    hard = runReducer(hard, { type: 'DEV_TRIGGER_EVO', weaponId: 'rainbow-charm' });
+    expect(trackerOf(hard, 'rainbow-charm').ascensionTier).toBe(2);
+    expect(trackerOf(hard, 'rainbow-charm').overchargeTarget).toBe(baseTarget);
+    expect(hard.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25 * 1.25, 4);
+    hard = runReducer(hard, { type: 'DEV_TRIGGER_EVO', weaponId: 'rainbow-charm' });
+    expect(trackerOf(hard, 'rainbow-charm').ascensionTier).toBe(3);
+    expect(trackerOf(hard, 'rainbow-charm').overchargeTarget).toBe(baseTarget);
+    expect(hard.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25 ** 3, 4);
+
+    // High-frequency repeatable Tier 3 evos explicitly step their Ascension target to prevent frequency inversion
+    expect(getWeaponEvolution('encore-mask:curtain-of-gold')!.ascensionTargetStep).toBe(2);
+    expect(getWeaponEvolution('neural-network:hivemind-singularity')!.ascensionTargetStep).toBe(2);
+    expect(getWeaponEvolution('war-drum:thunder-anthem')!.ascensionTargetStep).toBe(2);
+  });
+
+  it('1-shot cash-in evolutions permanently grant fightMults and transition cleanly into cooldown', () => {
+    // 1. Snowball Glacier Juggernaut: at 8 Snowball (Lv1 cap), next Set resets Snowball -> 1 + 8*0.20 = 2.60× permanent fightMult & ends early
+    let snow = startEvoFight(['snowball'], { snowball: 'snowball:glacier-juggernaut' });
+    snow = { ...snow, gear: { ...snow.gear, snowball: 8 } };
+    snow = runReducer(snow, { type: 'DEV_TRIGGER_EVO', weaponId: 'snowball' });
+    snow = playSet(snow);
+    expect(snow.gear.snowball).toBe(0);
+    expect(snow.fightScaling?.fightMults?.['evo:snowball:glacier-juggernaut']?.value ?? 1).toBeCloseTo(2.6, 4);
+    expect(snow.fightScaling?.snowballStepBonus).toBe(2);
+    expect(trackerOf(snow, 'snowball').phase).toBe('cooldown');
+
+    // 2. Link Stone Circuit Breaker: next Set snaps all Links -> +0.25×/Link permanent fightMult & ends early
+    let conn = startEvoFight(['connector'], { connector: 'connector:circuit-breaker' });
+    conn = {
+      ...conn,
+      connections: [
+        { id: 'l1', positionA: 0, positionB: 1, createdAt: 0 },
+        { id: 'l2', positionA: 2, positionB: 3, createdAt: 0 },
+        { id: 'l3', positionA: 4, positionB: 5, createdAt: 0 },
+        { id: 'l4', positionA: 6, positionB: 7, createdAt: 0 },
+      ],
+    };
+    conn = runReducer(conn, { type: 'DEV_TRIGGER_EVO', weaponId: 'connector' });
+    conn = playSet(conn);
+    expect(conn.connections.length).toBe(0);
+    expect(conn.fightScaling?.fightMults?.['evo:connector:circuit-breaker']?.value ?? 1).toBeGreaterThanOrEqual(1.25);
+    expect(trackerOf(conn, 'connector').phase).toBe('cooldown');
+
+    // 3. Mirror Shard Silver Reflection: next Set drains >=6 Slot Power -> +0.30× per 10 drained + paint rate & ends early
+    let mir = startEvoFight(['mirror-shard'], { 'mirror-shard': 'mirror-shard:silver-reflection' });
+    mir = { ...mir, slotBonus: [5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0] };
+    mir = runReducer(mir, { type: 'DEV_TRIGGER_EVO', weaponId: 'mirror-shard' });
+    mir = playSet(mir);
+    expect((mir.slotBonus ?? []).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(mir.fightScaling?.fightMults?.['evo:mirror-shard:silver-reflection']?.value).toBeCloseTo(1.6, 4);
+    expect(mir.fightScaling?.slotPowerGainBonus).toBe(1);
+    expect(trackerOf(mir, 'mirror-shard').phase).toBe('cooldown');
+  });
+
+  it('Encore Mask Curtain of Gold reacts ONCE to permanent ally Ascension with permanent ×1.20 Set & +10% scaling gain', () => {
+    let s = startEvoFight(
+      ['blast-powder', 'encore-mask'],
+      { 'blast-powder': 'blast-powder:cluster-charge', 'encore-mask': 'encore-mask:curtain-of-gold' }
+    );
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'encore-mask' });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const multBefore = s.fightScaling?.fightMults?.['evo:encore-mask:curtain-of-gold']?.value ?? 1;
+    // Ascend ally Blast Powder (Tier 1 -> Tier 2) -> Curtain of Gold fires ONCE (never double-firing!)
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const multAfter = s.fightScaling?.fightMults?.['evo:encore-mask:curtain-of-gold']?.value ?? 1;
+    expect(multAfter).toBeCloseTo(multBefore * 1.2, 4);
+    expect(s.fightScaling?.scalingGainMult ?? 1).toBeCloseTo(1.1, 4);
+  });
+});

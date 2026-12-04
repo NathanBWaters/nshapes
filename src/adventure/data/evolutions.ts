@@ -1,8 +1,8 @@
 /**
- * Per-Weapon Timed Evolutions barrel & convenience helpers.
+ * Per-Weapon Evolutions barrel & convenience helpers.
  *
- * Replaces legacy 2-weapon pair recipes (`evolutionPairs.ts`) with 192 bespoke
- * per-weapon timed evolutions (60 Armory weapons × 3 evolutions each).
+ * Exposes all 180 curated permanent/ascending & 1-shot per-weapon evolutions
+ * (60 Armory weapons × 3 evolutions each) plus active-evolution resolution.
  */
 import type { WeaponEvolutionDef } from '../types';
 import {
