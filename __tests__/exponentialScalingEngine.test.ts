@@ -413,4 +413,74 @@ describe('Exponential Scaling & Big Number Engine Foundation', () => {
     expect(bigHitTier(600)).toBe(4);
     expect(bigHitTier(6000)).toBe(5);
   });
+
+  it('resolves ownerWeaponId on ownEvoTier / ownOnly modifiers, matches coinsEarned preview 1:1, and attributes refillCardPowerBonus to its true creator', () => {
+    // 1. ownEvoTier on setMultPerScale + evoAscensionAtLeast { ownOnly: true }:
+    // Equip two weapons with evos; only weapon A ascends to Tier 3 while weapon B stays Tier 1.
+    const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
+    const evoB = getWeaponEvolution('flint-spark:cinder-trail')!;
+    let s = startTestRun({
+      charms: ['blast-powder', 'flint-spark'],
+      equippedEvolutions: { 'blast-powder': evoA.id, 'flint-spark': evoB.id },
+      scalingPassive: 'axolotl_abyssal_undertow',
+    });
+    // Replace blast-powder & flint-spark with minimal weapons carrying ownEvoTier / ownOnly / coinsEarned / refillCardPowerBonus
+    const wA = relic(
+      [{ trigger: { on: 'set' }, effects: [{ do: 'addFightScaling', stat: 'refillCardPowerBonus', amount: 3 }] }],
+      {
+        setMultPerScale: [{ scale: 'ownEvoTier', perUnit: 0.5, mode: 'additive' }],
+        conditionalMultiplier: [{ when: [{ kind: 'evoAscensionAtLeast', tier: 3, ownOnly: true }], multiplier: 2 }],
+      },
+      'blast-powder',
+      'Blast Powder'
+    );
+    const wB = relic(
+      [],
+      {
+        setMultPerScale: [{ scale: 'coinsEarned', perUnit: 0.25, mode: 'additive' }],
+        conditionalMultiplier: [{ when: [{ kind: 'evoAscensionAtLeast', tier: 3, ownOnly: true }], multiplier: 5 }],
+      },
+      'flint-spark',
+      'Flint Spark'
+    );
+    s = {
+      ...s,
+      weapons: [wA, wB],
+      stats: { ...s.stats, explosionChance: 0, fireSpreadChance: 0 },
+      baseChances: { ...s.baseChances, explosionChance: 0, fireSpreadChance: 0 },
+      coinsEarnedThisFight: 25,
+      blankEvolutionRules: true,
+    };
+
+    // Ignite both -> Tier 1; Ascend blast-powder twice -> Tier 3 (flint-spark stays Tier 1)
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    expect(s.weaponEvolutions.find(e => e.weaponId === 'blast-powder')?.ascensionTier).toBe(3);
+    expect(s.weaponEvolutions.find(e => e.weaponId === 'flint-spark')?.ascensionTier).toBe(1);
+
+    // Expected multipliers:
+    //  - wA ownEvoTier (tier 3): 1 + 3 * 0.5 = 2.5×
+    //  - wA ownOnly tier>=3: 2.0× (PASSES)
+    //  - wB ownOnly tier>=3: DOES NOT FIRE (flint-spark is Tier 1, NOT Tier 3!)
+    //  - wB coinsEarned (floor(25/10) = 2): 1 + 2 * 0.25 = 1.5× (NOT 1 + 25*0.25!)
+    // Combined multiplier = 2.5 × 2.0 × 1.5 = 7.5×
+    const primed = computePrimedEquation(s);
+    expect(primed.mult).toBeCloseTo(7.5, 2);
+
+    const beforeBoardIds = new Set(s.board.map(c => c.id));
+    s = playNextSet(s);
+    const setEntry = [...s.log].reverse().find(e => e.kind === 'set');
+    expect(setEntry?.set?.multiplier).toBeCloseTo(7.5, 2);
+
+    // 2. Newly refilled cards receive refillCardPowerBonus attributed to weapon:blast-powder (NOT scaling_passive:axolotl_abyssal_undertow!)
+    expect(s.fightScaling?.refillCardPowerSource).toBe('weapon:blast-powder');
+    const newCards = s.board.filter(c => !beforeBoardIds.has(c.id));
+    expect(newCards.length).toBeGreaterThan(0);
+    for (const c of newCards) {
+      expect(c.powerBySource?.['weapon:blast-powder']).toBe(3);
+      expect(c.powerBySource?.['scaling_passive:axolotl_abyssal_undertow']).toBeUndefined();
+    }
+  });
 });

@@ -823,12 +823,24 @@ const applyMatch = (
     'echoesFired', 'trapsDefused', 'totalBlasts', 'overheals', 'coinsEarned', 'ownEvoTier',
   ]);
 
+  const ownerWeaponIdForKey = (key: string): string | undefined => {
+    const base = key.split('#')[0];
+    if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.weaponId;
+    const rightSlot = /^w(\d+):([^:]+):right$/.exec(base);
+    if (rightSlot) return rightSlot[2];
+    const slot = /^w(\d+):([^:]+)/.exec(base);
+    if (slot) return effectiveWeaponIdAt(d.weapons, Number(slot[1])) || slot[2];
+    if (base.startsWith('weapon:')) return base.slice(7);
+    return undefined;
+  };
+
   let conditional = 0;
   for (const { key, source } of sources) {
     const srcEvoId = key.startsWith('evo:') ? key.slice(4) : undefined;
+    const ownerWeaponId = ownerWeaponIdForKey(key);
     const baseSrcTier = key.startsWith('scaling_passive:') ? 'scaling' as const : 'base' as const;
     for (const c of source.modifiers?.conditionalDamage ?? []) {
-      if (conditionsHold(d, c.when)) {
+      if (conditionsHold(d, c.when, ownerWeaponId)) {
         conditional += c.amount;
         if (c.amount !== 0) {
           const info = describeSource(key);
@@ -844,8 +856,8 @@ const applyMatch = (
       }
     }
     for (const sds of source.modifiers?.setDamagePerScale ?? []) {
-      if (!conditionsHold(d, sds.when)) continue;
-      const count = scaleCount(d, sds.scale);
+      if (!conditionsHold(d, sds.when, ownerWeaponId)) continue;
+      const count = scaleCount(d, sds.scale, ownerWeaponId);
       if (count <= 0 || sds.amount === 0) continue;
       let amt = count * sds.amount;
       if (sds.cap !== undefined) amt = Math.min(sds.cap, amt);
@@ -1118,9 +1130,10 @@ const applyMatch = (
   let scalePerMult = 1;
   for (const { key, source } of sources) {
     const srcEvoId = key.startsWith('evo:') ? key.slice(4) : undefined;
+    const ownerWeaponId = ownerWeaponIdForKey(key);
     const baseSrcTier = key.startsWith('scaling_passive:') ? 'scaling' as const : 'base' as const;
     for (const cm of source.modifiers?.conditionalMultiplier ?? []) {
-      if (conditionsHold(d, cm.when) && cm.multiplier !== 1) {
+      if (conditionsHold(d, cm.when, ownerWeaponId) && cm.multiplier !== 1) {
         conditionalMult *= cm.multiplier;
         const info = describeSource(key);
         multItems.push({
@@ -1147,8 +1160,8 @@ const applyMatch = (
       });
     }
     for (const sms of source.modifiers?.setMultPerScale ?? []) {
-      if (!conditionsHold(d, sms.when)) continue;
-      const count = scaleCount(d, sms.scale);
+      if (!conditionsHold(d, sms.when, ownerWeaponId)) continue;
+      const count = scaleCount(d, sms.scale, ownerWeaponId);
       if (count <= 0) continue;
       let factor =
         sms.mode === 'compounding'

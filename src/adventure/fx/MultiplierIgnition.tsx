@@ -39,6 +39,7 @@ import { WEAPON_GROWTH, growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
 import {
   activeWeaponEvolutions,
+  effectiveWeaponIdAt,
   getScalingPassive,
   getSkillNode,
   liveRules,
@@ -616,7 +617,18 @@ const ordinal = (n: number): string => {
   }
 };
 
-const scaleCountForState = (run: RunState, per: Scale): number => {
+const ownerWeaponIdForPrimedKey = (run: RunState, key: string): string | undefined => {
+  const base = key.split('#')[0];
+  if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.weaponId;
+  const rightSlot = /^w(\d+):([^:]+):right$/.exec(base);
+  if (rightSlot) return rightSlot[2];
+  const slot = /^w(\d+):([^:]+)/.exec(base);
+  if (slot) return effectiveWeaponIdAt(run.weapons, Number(slot[1])) || slot[2];
+  if (base.startsWith('weapon:')) return base.slice(7);
+  return undefined;
+};
+
+const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): number => {
   switch (per) {
     case 'missingHeart': return run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
     case 'maxHearts': return run.maxHearts ?? 0;
@@ -641,11 +653,11 @@ const scaleCountForState = (run: RunState, per: Scale): number => {
         (sum, e) => sum + (e.phase === 'active' ? (e.ascensionTier ?? 1) : 0),
         0
       );
-    case 'ownEvoTier':
-      return (run.weaponEvolutions ?? []).reduce(
-        (mx, e) => (e.phase === 'active' ? Math.max(mx, e.ascensionTier ?? 1) : mx),
-        0
-      );
+    case 'ownEvoTier': {
+      if (!ownerWeaponId) return 0;
+      const own = (run.weaponEvolutions ?? []).find(e => e.weaponId === ownerWeaponId && e.phase === 'active');
+      return own ? (own.ascensionTier ?? 1) : 0;
+    }
     case 'totalSlotPower': return (run.slotBonus ?? []).reduce((sum, v) => sum + v, 0);
     case 'totalGrowthStacks':
       return Object.values(run.growth ?? {}).reduce((sum, g) => sum + (g?.stacks ?? 0), 0);
@@ -664,7 +676,7 @@ const scaleCountForState = (run: RunState, per: Scale): number => {
     case 'trapsDefused': return run.trapsDefused ?? 0;
     case 'totalBlasts': return run.explosionsTriggered ?? 0;
     case 'overheals': return run.fightMetrics?.overheals ?? 0;
-    case 'coinsEarned': return run.coinsEarnedThisFight ?? 0;
+    case 'coinsEarned': return Math.floor((run.coinsEarnedThisFight ?? 0) / 10);
   }
 };
 
@@ -692,7 +704,8 @@ const patientWindowMsFromSources = (
 const primedConditionsHold = (
   run: RunState,
   when: Condition[] | undefined,
-  patienceWinMs = BASE_PATIENCE_MS
+  patienceWinMs = BASE_PATIENCE_MS,
+  ownerWeaponId?: string
 ): boolean => {
   if (!when?.length) return true;
   const activeEvos = activeWeaponEvolutions(run.weaponEvolutions ?? []);
@@ -731,8 +744,13 @@ const primedConditionsHold = (
         return run.cleanStreak >= c.n;
       case 'activeEvosAtLeast':
         return activeEvos.length >= c.n;
-      case 'evoAscensionAtLeast':
+      case 'evoAscensionAtLeast': {
+        if (c.ownOnly && ownerWeaponId) {
+          const own = activeEvos.find(e => e.weaponId === ownerWeaponId);
+          return Boolean(own && (own.ascensionTier ?? 1) >= c.tier);
+        }
         return activeEvos.some(e => (e.ascensionTier ?? 1) >= c.tier);
+      }
       case 'fightMultAtLeast': {
         let prod = 1;
         for (const b of Object.values(run.fightScaling?.fightMults ?? {})) {
@@ -862,6 +880,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     scalingPassive: run.scalingPassive,
     growth: growthModifiers(run.growth ?? {}),
     boardLength: run.board.length,
+    blankEvolutionRules: run.blankEvolutionRules,
   };
   const sources = liveSources(sourceInput);
   for (const { key, source } of sources) {
@@ -1094,12 +1113,13 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
 
   // Primed deterministic Set-triggered flat damage rules (Rally Horn, Clarity Lens, Revenge Linker, War Drum, etc.)
   for (const kr of liveRules(sourceInput)) {
+    const ownerWeaponId = ownerWeaponIdForPrimedKey(run, kr.key);
     const note = primedTriggerNote(run, kr.key, kr.rule.trigger);
-    if (!note || !primedConditionsHold(run, kr.rule.when, patienceWinMs)) continue;
+    if (!note || !primedConditionsHold(run, kr.rule.when, patienceWinMs, ownerWeaponId)) continue;
     let ruleFlat = 0;
     for (const e of kr.rule.effects) {
       if (e.do === 'damage' && e.amount > 0) {
-        const times = e.per ? scaleCountForState(run, e.per) : 1;
+        const times = e.per ? scaleCountForState(run, e.per, ownerWeaponId) : 1;
         if (times > 0) ruleFlat += e.amount * times;
       }
     }
@@ -1149,8 +1169,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     });
   }
   for (const { key, source } of sources) {
+    const ownerWeaponId = ownerWeaponIdForPrimedKey(run, key);
     for (const cm of source.modifiers?.conditionalMultiplier ?? []) {
-      if (primedConditionsHold(run, cm.when, patienceWinMs) && cm.multiplier !== 1) {
+      if (primedConditionsHold(run, cm.when, patienceWinMs, ownerWeaponId) && cm.multiplier !== 1) {
         mult *= cm.multiplier;
         const lbl = primedRuleLabel(run, key);
         const ref = primedRuleSourceRef(run, key);
@@ -1179,8 +1200,8 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       });
     }
     for (const sms of source.modifiers?.setMultPerScale ?? []) {
-      if (!primedConditionsHold(run, sms.when, patienceWinMs)) continue;
-      const count = scaleCountForState(run, sms.scale);
+      if (!primedConditionsHold(run, sms.when, patienceWinMs, ownerWeaponId)) continue;
+      const count = scaleCountForState(run, sms.scale, ownerWeaponId);
       if (count <= 0) continue;
       let factor =
         sms.mode === 'compounding'

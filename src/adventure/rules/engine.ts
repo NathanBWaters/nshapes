@@ -1010,7 +1010,10 @@ const applyFightScaling = (
     case 'slotPaintScale': fs.slotPaintScale = applyDelta(fs.slotPaintScale ?? 1, 1); break;
     case 'slotPowerMult': fs.slotPowerMult = applyDelta(fs.slotPowerMult ?? 1, 1); break;
     case 'cardPowerBonus': fs.cardPowerBonus = applyDelta(fs.cardPowerBonus ?? 0); break;
-    case 'refillCardPowerBonus': fs.refillCardPowerBonus = applyDelta(fs.refillCardPowerBonus ?? 0); break;
+    case 'refillCardPowerBonus':
+      fs.refillCardPowerBonus = applyDelta(fs.refillCardPowerBonus ?? 0);
+      fs.refillCardPowerSource = sourceRef;
+      break;
     case 'cardPowerMult': fs.cardPowerMult = applyDelta(fs.cardPowerMult ?? 1, 1); break;
     case 'burnMult': fs.burnMult = applyDelta(fs.burnMult ?? 1, 1); break;
     case 'blastMult': fs.blastMult = applyDelta(fs.blastMult ?? 1, 1); break;

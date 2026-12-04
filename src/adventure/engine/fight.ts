@@ -1260,7 +1260,7 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
   }
   const refillExtraPwr = Math.max(0, Math.round(d.fightScaling?.refillCardPowerBonus ?? 0));
   if (refillExtraPwr > 0) {
-    card = addCardPower(card, refillExtraPwr, d.scalingPassive ? `scaling_passive:${d.scalingPassive}` : 'bonus:battle_scaling');
+    card = addCardPower(card, refillExtraPwr, d.fightScaling?.refillCardPowerSource ?? 'bonus:battle_scaling');
   }
   const holoChance = (BASE_RULES.holoCardChance ?? 0.04) + (mods(d).holoChance ?? 0) / 100;
   if (d.features.has('power') && holoChance > 0 && d._rng.next() < holoChance) {

@@ -1517,6 +1517,8 @@ export interface FightScalingState {
   cardPowerBonus?: number;
   /** Permanent Card Power stamped onto newly refilled cards */
   refillCardPowerBonus?: number;
+  /** Canonical provenance sourceRef that granted `refillCardPowerBonus` */
+  refillCardPowerSource?: string;
   /** Multiplicative scale on Card Power (`card.bonusPoints`) damage when matched (default 1) */
   cardPowerMult?: number;
   /** Multiplicative scale on Burn wave damage (default 1) */
