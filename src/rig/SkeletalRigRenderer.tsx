@@ -3942,10 +3942,14 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const forearmFrontStyle = useBoneStyle(boneBuf, 'forearmFront', pivots.forearmFront, unit, undefined, undefined, forearmFrontReactRot, undefined, staticBones?.forearmFront);
     const propStyle = useBoneStyle(boneBuf, 'prop', sockets.handR, unit, undefined, undefined, undefined, undefined, staticBones?.prop);
 
-    // Static curved-arm buffer for lightweight / static / scrubbed renders
+    // Compact HUD/map badges (`size <= 48`, no active emote/reaction) keep GPU-only torso/head/face/ear/tail
+    // motion at 60fps while holding resting Bezier arms static so SVG `<Path d>` mutations never trigger 60Hz browser layouts!
+    const useCompactStaticArms = size <= 48 && !emote && !activeReaction;
+
+    // Static curved-arm buffer for lightweight / static / scrubbed / compact idle badge renders
     const staticArmBuf = useMemo<readonly number[] | null>(() => {
       if (!liveArmSpec) return null;
-      if (shouldRunLiveLoop && !staticBones) return null;
+      if (shouldRunLiveLoop && !staticBones && !useCompactStaticArms) return null;
       const out = makeRestArmBuffer(liveArmSpec);
       const ab = staticBones?.armBack;
       const fb = staticBones?.forearmBack;
@@ -3978,7 +3982,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         af?.tx ?? 0, af?.ty ?? 0, rRot, rFore, rReach, pawTargetR, 0, hasTorsoOutfit
       );
       return out;
-    }, [liveArmSpec, shouldRunLiveLoop, staticBones, hasPropEquipped, hasTorsoOutfit, pawTargetL, pawTargetR, biasArmLRot, biasForeLRot, biasArmRRot, biasForeRRot]);
+    }, [liveArmSpec, shouldRunLiveLoop, staticBones, useCompactStaticArms, hasPropEquipped, hasTorsoOutfit, pawTargetL, pawTargetR, biasArmLRot, biasForeLRot, biasArmRRot, biasForeRRot]);
 
     const handROx = (sockets.handR.x - 50) * unit;
     const handROy = (sockets.handR.y - 50) * unit;
