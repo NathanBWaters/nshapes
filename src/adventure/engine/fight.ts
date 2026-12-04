@@ -17,12 +17,14 @@ import type {
   EventPlace,
   FightLogLine,
   FightLogSetMath,
+  FightMultBucket,
   ParryRequirement,
   ParrySpec,
   PassiveId,
   RunEvent,
   RunEventType,
   RunState,
+  ScalingTier,
   SynergyAttrId,
 } from '../types';
 import type {
@@ -85,7 +87,7 @@ export type FightEventKind =
   | 'shieldBlocked' | 'shieldGained' | 'nineLives'
   | 'weapon'
   | 'fightStart' | 'waveStart'
-  | 'evolutionStart' | 'evolutionEnd'
+  | 'evolutionStart' | 'evolutionAscend' | 'evolutionEnd'
   | 'trapDefused'
   | 'bonusCardMatched' | 'markedMatched'
   | 'parry' | 'parrySkipped'
@@ -239,6 +241,31 @@ export interface AutoSetOptions {
   bypassBank?: boolean;
 }
 
+/** Event types dispatched to optional imperative late-term Scaling Passive handlers in `engine/passives.ts`. */
+export type ScalingPassiveEventType =
+  | 'healed'
+  | 'overheal'
+  | 'hurt'
+  | 'shieldBlocked'
+  | 'parry'
+  | 'parrySkipped'
+  | 'graceUsed'
+  | 'hintUsed'
+  | 'evolutionStart'
+  | 'evolutionAscend'
+  | 'boardWipe'
+  | 'fieldGrew'
+  | 'cardBurned'
+  | 'linkDestroyed'
+  | 'doubleUsed'
+  | 'trapDefused'
+  | 'cardsDestroyed'
+  | 'laserFired'
+  | 'echoSet'
+  | 'chestOpened'
+  | 'pinataBroken'
+  | 'nineLives';
+
 export interface FightHooks {
   /** Score a Set on the board for the player (with optional smart priority) and replace its cards. Returns true if an Echo Set executed. */
   autoSet(d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean | void;
@@ -248,16 +275,20 @@ export interface FightHooks {
   applyEffect?(d: Draft, eff: Effect, label?: string, ownerWeaponId?: string): boolean;
   /** End an active evolution early (1-shot finisher). */
   endEvolution?(d: Draft, weaponId?: string): boolean;
-  /** Extend active evolutions (used by untimed-level Time fallback and evolution rules). */
+  /** Extend active evolutions (or advance Overcharge on permanent evos). */
   extendEvolutions?(d: Draft, ms: number, scope?: 'all' | 'self' | 'other', ownerWeaponId?: string): boolean;
   /** Advance all charging weapon evolutions by `amount` ticks (Prism Frog Apex / `chargeEvolutions` rule effect). */
   chargeEvolutions?(d: Draft, amount: number): boolean;
+  /** Advance Overcharge/Ascension on active permanent evolutions (or charge charging evolutions). */
+  ascendEvolutions?(d: Draft, scope: 'all' | 'self' | 'other', amount: number, ownerWeaponId?: string): boolean;
   /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
   refireLeftWeapon?(d: Draft, times: number): boolean;
   /** Route queued growth signals without a fight.ts -> growth.ts cycle. */
   onGrowth?(d: Draft, ev: GrowthSignal): void;
   /** Route non-Set evolution events without a fight.ts -> evolutions.ts cycle. */
   onEvoEvent?(d: Draft, ev: EvoHookEvent): void;
+  /** Route fight events into optional imperative Scaling Passive handlers in `engine/passives.ts`. */
+  onScalingEvent?(d: Draft, eventType: ScalingPassiveEventType, payload?: number): void;
 }
 
 /**
@@ -293,6 +324,8 @@ export interface FoldedRuleItem {
   label: string;
   note?: string;
   sourceRef?: string;
+  scalingTier?: ScalingTier;
+  causedByEvoId?: string;
 }
 
 export interface Draft extends RunState {
@@ -362,6 +395,10 @@ export interface Draft extends RunState {
   _lastEndedStormTier: 0 | 1 | 2;
   /** Recursion depth guard while growth procs trigger follow-up effects */
   _growthProcDepth: number;
+  /** Re-entrancy guard: evolution IDs that already Ascended during this reducer action (max 1 per evo per action) */
+  _ascendedThisAction: Set<string>;
+  /** Currently ascending evolution ID (skips self-charging while executing `onAscend`) */
+  _ascendingEvoId: string | null;
 }
 
 export const recordRuleFiring = (d: Draft, key: string) => {
@@ -395,10 +432,35 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   synergy: { ...s.synergy },
   synergyPeak: { ...s.synergyPeak },
   slotBonus: s.slotBonus ? [...s.slotBonus] : Array(s.board.length).fill(0),
+  slotBonusBySource: s.slotBonusBySource
+    ? s.slotBonusBySource.map(entry => ({ ...entry }))
+    : Array.from({ length: s.board.length }, () => ({})),
+  ...(s.burnIgnitedBy ? { burnIgnitedBy: { ...s.burnIgnitedBy } } : {}),
+  ...(s.growthStatDeltas
+    ? {
+        growthStatDeltas: Object.fromEntries(
+          Object.entries(s.growthStatDeltas).map(([k, v]) => [k, { ...v }])
+        ),
+      }
+    : {}),
   ...(s.fightScaling
     ? {
         fightScaling: {
           ...s.fightScaling,
+          ...(s.fightScaling.fightMults
+            ? {
+                fightMults: Object.fromEntries(
+                  Object.entries(s.fightScaling.fightMults).map(([k, b]) => [k, { ...b }])
+                ),
+              }
+            : {}),
+          ...(s.fightScaling.baseDamageBySource
+            ? {
+                baseDamageBySource: Object.fromEntries(
+                  Object.entries(s.fightScaling.baseDamageBySource).map(([k, v]) => [k, { ...v }])
+                ),
+              }
+            : {}),
           ...(s.fightScaling.onceGuards ? { onceGuards: { ...s.fightScaling.onceGuards } } : {}),
         },
       }
@@ -473,6 +535,8 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _logSet: null,
   _lastEndedStormTier: 0,
   _growthProcDepth: 0,
+  _ascendedThisAction: new Set(),
+  _ascendingEvoId: null,
 });
 
 export const finish = (d: Draft, prev?: RunState): RunState => {
@@ -484,7 +548,8 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
     _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
-    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, _growthProcDepth, ...rest
+    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, _growthProcDepth,
+    _ascendedThisAction, _ascendingEvoId, ...rest
   } = d;
   const connections =
     prev &&
@@ -516,6 +581,7 @@ export const emit = (d: Draft, type: RunEventType, amount?: number, text?: strin
   d.eventSeq += 1;
   // Which rule (if any) caused it: the fight log names it, and the band plays that weapon's voice
   const source = d._chain[d._chain.length - 1];
+  const causedByEvoId = currentEvoInChain(d);
   const e: RunEvent = source ? { id: d.eventSeq, type, amount, text, source } : { id: d.eventSeq, type, amount, text };
   if (place?.slots?.length) {
     e.slots = place.slots;
@@ -524,7 +590,222 @@ export const emit = (d: Draft, type: RunEventType, amount?: number, text?: strin
   if (d._clock) e.clock = true;
   d.events.push(e);
   if (d.events.length > 60) d.events.shift();
-  d._lines.push(source ? { type, amount, text, source } : { type, amount, text });
+  const line: FightLogLine = source ? { type, amount, text, source } : { type, amount, text };
+  if (causedByEvoId) line.causedByEvoId = causedByEvoId;
+  d._lines.push(line);
+};
+
+// ─── Zero-Side-Effect Board & Chain Provenance Helpers ──────────────────────
+
+/** Normalize any rule/chain key (`w0:blast-powder#0`, `evo:id#1`, `scaling_passive:id#0`, `node:id#0`) into canonical sourceRef. */
+export const normalizeSourceRef = (
+  d: Pick<RunState, 'weapons'>,
+  rawKey?: string
+): string | undefined => {
+  if (!rawKey) return undefined;
+  const base = rawKey.split('#')[0];
+  if (
+    base.startsWith('weapon:') ||
+    base.startsWith('evo:') ||
+    base.startsWith('node:') ||
+    base.startsWith('passive:') ||
+    base.startsWith('scaling_passive:') ||
+    base.startsWith('summit:') ||
+    base === 'natural'
+  ) {
+    return base;
+  }
+  const rightSlot = /^w(\d+):([^:]+):right$/.exec(base);
+  if (rightSlot) return `weapon:${rightSlot[2]}`;
+  const slot = /^w(\d+):([^:]+)/.exec(base);
+  if (slot) {
+    const w = d.weapons[Number(slot[1])];
+    return `weapon:${w?.id ?? slot[2]}`;
+  }
+  return base;
+};
+
+/** Most recent `evo:<evoId>` present on `d._chain` (propagates `causedByEvoId` across indirect triggers). */
+export const currentEvoInChain = (d: Pick<Draft, '_chain'>): string | undefined => {
+  for (let i = d._chain.length - 1; i >= 0; i--) {
+    const base = d._chain[i].split('#')[0];
+    if (base.startsWith('evo:')) return base.slice(4);
+  }
+  return undefined;
+};
+
+/** Resolve the canonical provenance sourceRef currently executing on `d._chain` (or `fallback`). */
+export const currentProvenanceSource = (d: Draft, fallback = 'natural'): string => {
+  for (let i = d._chain.length - 1; i >= 0; i--) {
+    const ref = normalizeSourceRef(d, d._chain[i]);
+    if (ref) return ref;
+  }
+  return fallback;
+};
+
+/** Add Card Power (`bonusPoints`) onto `card` while recording creator provenance in `card.powerBySource`. */
+export const addCardPower = (card: Card, amount: number, sourceRef: string): Card => {
+  if (amount <= 0) return card;
+  const prevMap = card.powerBySource ?? (card.bonusPoints ? { natural: card.bonusPoints } : {});
+  return {
+    ...card,
+    bonusPoints: (card.bonusPoints ?? 0) + amount,
+    powerBySource: { ...prevMap, [sourceRef]: (prevMap[sourceRef] ?? 0) + amount },
+  };
+};
+
+/** Stamp Holo onto `card` while preserving creator provenance (`holoBy`). */
+export const stampCardHolo = (card: Card, sourceRef: string): Card => ({
+  ...card,
+  holo: true,
+  holoBy: card.holoBy ?? sourceRef,
+});
+
+/** Stamp Mark onto `card` while preserving creator provenance (`markedBy`). */
+export const stampCardMarked = (card: Card, sourceRef: string): Card => ({
+  ...card,
+  marked: true,
+  markedBy: card.markedBy ?? sourceRef,
+});
+
+/** Effective in-battle scaling rate multiplier (combines `scalingGainMult`, `summitScaling.scalingRateMult`, `evoMasteryMult`, and `weaponStarforge`). */
+export const effectiveScalingRate = (
+  d: Pick<RunState, 'fightScaling' | 'summitScaling'>,
+  opts?: { weaponId?: string; isEvo?: boolean }
+): number => {
+  let rate = Math.min(BASE_RULES.maxScalingGainMult, Math.max(1, d.fightScaling?.scalingGainMult ?? 1));
+  const ss = d.summitScaling;
+  if (ss) {
+    if (ss.scalingRateMult && ss.scalingRateMult > 1) rate *= ss.scalingRateMult;
+    if (opts?.isEvo && ss.evoMasteryMult && ss.evoMasteryMult > 1) rate *= ss.evoMasteryMult;
+    if (opts?.weaponId && ss.weaponStarforge) {
+      const stacks = ss.weaponStarforge[opts.weaponId] ?? 0;
+      if (stacks > 0) rate *= Math.pow(1.25, stacks);
+    }
+  }
+  return Math.max(1, Math.min(64, rate));
+};
+
+/** Combined product of all compounding `fightMults` buckets currently active in `fightScaling`. */
+export const totalCompoundingFightMult = (s: Pick<RunState, 'fightScaling'>): number => {
+  const buckets = s.fightScaling?.fightMults;
+  if (!buckets) return 1;
+  let prod = 1;
+  for (const b of Object.values(buckets)) {
+    if (Number.isFinite(b.value) && b.value > 0) prod *= b.value;
+  }
+  return Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, prod));
+};
+
+export interface ApplyFightMultOptions {
+  /** Stable bucket key (defaults to resolved `sourceRef` on chain) */
+  key?: string;
+  /** Player-facing label for Balatro receipt & Damage Story */
+  label?: string;
+  /** Canonical attribution sourceRef (`evo:<id>`, `weapon:<id>`, `scaling_passive:<id>`, `summit:*`) */
+  sourceRef?: string;
+  /** `'add'` increments bucket (+amount), `'multiply'` compounds bucket (×amount), `'set'` sets exact value */
+  mode: 'add' | 'multiply' | 'set';
+  amount: number;
+  /** Number of applications (e.g. from `per: Scale`, default 1) */
+  times?: number;
+  cap?: number;
+  oncePerFight?: boolean;
+  /** Skip `scalingGainMult`/`summitScaling` amplification (always skipped for `mode: 'set'` and debuffs) */
+  ignoreScalingRate?: boolean;
+  /** Optional weaponId for Starforge rate amplification */
+  weaponId?: string;
+}
+
+/**
+ * Canonical Balatro-style compounding ×Mult mutator shared by `rules/engine.ts`,
+ * `engine/passives.ts`, and `engine/growth.ts`. Distinct bucket keys multiply together (`∏`).
+ */
+export const applyFightMult = (d: Draft, opts: ApplyFightMultOptions): number => {
+  const sourceRef = opts.sourceRef ?? currentProvenanceSource(d, 'bonus:battle_scaling');
+  const key = opts.key ?? sourceRef;
+  const fs = (d.fightScaling = {
+    ...(d.fightScaling ?? {}),
+    fightMults: { ...(d.fightScaling?.fightMults ?? {}) },
+    onceGuards: { ...(d.fightScaling?.onceGuards ?? {}) },
+  });
+  const guardKey = `fightMult:${key}`;
+  if (opts.oncePerFight && fs.onceGuards![guardKey]) {
+    return fs.fightMults![key]?.value ?? 1;
+  }
+
+  const prev = fs.fightMults![key];
+  const curVal = prev?.value ?? 1;
+  const times = Math.max(1, opts.times ?? 1);
+  const ceiling = Math.min(opts.cap ?? BASE_RULES.maxFightMultBucket, BASE_RULES.maxFightMultBucket);
+  const isEvo = sourceRef.startsWith('evo:') || Boolean(currentEvoInChain(d));
+  const weaponId =
+    opts.weaponId ??
+    (sourceRef.startsWith('weapon:')
+      ? sourceRef.slice(7)
+      : sourceRef.startsWith('evo:')
+        ? sourceRef.slice(4).split(':')[0]
+        : undefined);
+  const rate =
+    opts.ignoreScalingRate || opts.mode === 'set'
+      ? 1
+      : effectiveScalingRate(d, { weaponId, isEvo });
+
+  let nextVal = curVal;
+  let nextStacks = prev?.stacks ?? 0;
+  if (opts.mode === 'set') {
+    nextVal = opts.amount;
+    nextStacks = Math.max(0, nextStacks);
+  } else if (opts.mode === 'add') {
+    const delta = opts.amount > 0 ? opts.amount * times * rate : opts.amount * times;
+    nextVal = curVal + delta;
+    nextStacks += times;
+  } else {
+    // mode === 'multiply': amplify ONLY the excess above 1 for positive buffs so debuffs stay exact
+    const effFactor = opts.amount > 1 ? 1 + (opts.amount - 1) * rate : opts.amount;
+    nextVal = curVal * Math.pow(Math.max(0.01, effFactor), times);
+    nextStacks += times;
+  }
+  nextVal = Math.max(0.1, Math.min(ceiling, Math.round(nextVal * 10000) / 10000));
+
+  const causedByEvoId = prev?.causedByEvoId ?? currentEvoInChain(d);
+  const bucket: FightMultBucket = {
+    key,
+    value: nextVal,
+    stacks: nextStacks,
+    label: opts.label ?? prev?.label ?? key,
+    sourceRef,
+    ...(causedByEvoId ? { causedByEvoId } : {}),
+  };
+  fs.fightMults![key] = bucket;
+  if (opts.oncePerFight) fs.onceGuards![guardKey] = true;
+  return nextVal;
+};
+
+/** Exact setter for Scaling Passives whose stacks decay/halve cleanly (`step ** stacks` with zero float drift). */
+export const setFightMult = (
+  d: Draft,
+  key: string,
+  value: number,
+  label: string,
+  sourceRef?: string
+): number =>
+  applyFightMult(d, {
+    key,
+    label,
+    sourceRef: sourceRef ?? key,
+    mode: 'set',
+    amount: value,
+    ignoreScalingRate: true,
+  });
+
+/** Dispatch an event to optional imperative Scaling Passive handlers in `engine/passives.ts`. */
+export const notifyScalingPassiveEvent = (
+  d: Draft,
+  eventType: ScalingPassiveEventType,
+  payload?: number
+) => {
+  d._hooks.onScalingEvent?.(d, eventType, payload);
 };
 
 /** Things weapon growth watches that are not queued fight events */
@@ -600,6 +881,26 @@ export const enqueue = (
   } else if (on === 'stickyBroken') {
     notifyEvoEvent(d, { on: 'resource', action: 'sticky_broken' });
   }
+
+  // Forward canonical combat events into optional imperative Scaling Passive handlers
+  if (on === 'healed') notifyScalingPassiveEvent(d, 'healed', 1);
+  else if (on === 'overheal') notifyScalingPassiveEvent(d, 'overheal', 1);
+  else if (on === 'hurt') notifyScalingPassiveEvent(d, 'hurt', 1);
+  else if (on === 'shieldBlocked') notifyScalingPassiveEvent(d, 'shieldBlocked', 1);
+  else if (on === 'parry') notifyScalingPassiveEvent(d, 'parry', extra?.perfect ? 2 : 1);
+  else if (on === 'parrySkipped') notifyScalingPassiveEvent(d, 'parrySkipped', 1);
+  else if (on === 'graceUsed') notifyScalingPassiveEvent(d, 'graceUsed', 1);
+  else if (on === 'hintUsed') notifyScalingPassiveEvent(d, 'hintUsed', 1);
+  else if (on === 'evolutionStart') notifyScalingPassiveEvent(d, 'evolutionStart', 1);
+  else if (on === 'evolutionAscend') notifyScalingPassiveEvent(d, 'evolutionAscend', 1);
+  else if (on === 'boardWipe') notifyScalingPassiveEvent(d, 'boardWipe', 1);
+  else if (on === 'fieldGrew') notifyScalingPassiveEvent(d, 'fieldGrew', 1);
+  else if (on === 'cardBurned') notifyScalingPassiveEvent(d, 'cardBurned', 1);
+  else if (on === 'linkDestroyed') notifyScalingPassiveEvent(d, 'linkDestroyed', 1);
+  else if (on === 'trapDefused') notifyScalingPassiveEvent(d, 'trapDefused', 1);
+  else if (on === 'nineLives') notifyScalingPassiveEvent(d, 'nineLives', 1);
+  else if (on === 'echoSet') notifyScalingPassiveEvent(d, 'echoSet', 1);
+  else if (on === 'trick' && trick === 'chest') notifyScalingPassiveEvent(d, 'chestOpened', 1);
 };
 
 // ─── Synergy Graph counters ─────────────────────────────────────────────────
@@ -634,9 +935,28 @@ export const isShadingActiveNow = (d: Pick<RunState, 'surge' | 'shadingOverrideU
       d.attributes.includes('shading')
   );
 
+/** Ensure `d.slotBonusBySource` exists and matches `d.board.length` cleanly. */
+export const ensureSlotBonusBySource = (d: Draft): Record<string, number>[] => {
+  const n = d.board.length;
+  if (!d.slotBonusBySource) {
+    d.slotBonusBySource = Array.from({ length: n }, () => ({}));
+    return d.slotBonusBySource;
+  }
+  if (d.slotBonusBySource.length < n) {
+    d.slotBonusBySource = [
+      ...d.slotBonusBySource,
+      ...Array.from({ length: n - d.slotBonusBySource.length }, () => ({})),
+    ];
+  } else if (d.slotBonusBySource.length > n) {
+    d.slotBonusBySource = d.slotBonusBySource.slice(0, n);
+  }
+  return d.slotBonusBySource;
+};
+
 /** Ensure `d.slotBonus` exists and matches `d.board.length` (preserving existing slot bonuses in bounds). */
 export const ensureSlotBonus = (d: Draft): number[] => {
   const n = d.board.length;
+  ensureSlotBonusBySource(d);
   if (!d.slotBonus) {
     d.slotBonus = Array(n).fill(0);
     return d.slotBonus;
@@ -680,6 +1000,7 @@ const sourceInputs = (d: RunState) => ({
   skillNodes: d.skillNodes,
   weapons: d.weapons,
   weaponEvolutions: d.weaponEvolutions,
+  scalingPassive: d.scalingPassive,
   growth: growthModifiers(d.growth ?? {}),
   boardLength: d.board.length,
   blankEvolutionRules: d.blankEvolutionRules,
@@ -767,8 +1088,9 @@ export const refreshSources = (d: Draft) => {
   syncEnemyCounters(d);
 };
 
-/** Bonus damage carried by newly spawned Power cards (+5). */
-export const powerCardBonusFor = (_d?: Draft): number => BASE_RULES.powerCardBonus;
+/** Bonus damage carried by newly spawned Power cards (+5 base + permanent `cardPowerBonus` scaling). */
+export const powerCardBonusFor = (d?: Draft): number =>
+  BASE_RULES.powerCardBonus + Math.max(0, Math.round(d?.fightScaling?.cardPowerBonus ?? 0));
 
 const DEFAULT_TUNING: Record<string, number> = Object.assign({}, ...Object.values(PASSIVE_TUNING));
 
@@ -815,6 +1137,7 @@ const dealTricks = (d: Draft, card: Card): Card => {
       ...card,
       isWild: true,
       holo: true,
+      holoBy: 'weapon:wild-card',
       ...(m.wildsArriveSticky ? { health: Math.max(card.health ?? 1, 2) } : {}),
     };
   }
@@ -926,10 +1249,23 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
     }
   }
   if (d.features.has('coins') && d._rng.next() < BASE_RULES.coinCardChance) card.bonusMoney = BASE_RULES.coinCardValue;
-  if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance) card.bonusPoints = powerCardBonusFor(d);
+  if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance) {
+    const pwr = powerCardBonusFor(d);
+    card.bonusPoints = pwr;
+    card.powerBySource = { natural: BASE_RULES.powerCardBonus };
+    const extraPwr = pwr - BASE_RULES.powerCardBonus;
+    if (extraPwr > 0) {
+      card.powerBySource['bonus:battle_scaling'] = extraPwr;
+    }
+  }
+  const refillExtraPwr = Math.max(0, Math.round(d.fightScaling?.refillCardPowerBonus ?? 0));
+  if (refillExtraPwr > 0) {
+    card = addCardPower(card, refillExtraPwr, d.scalingPassive ? `scaling_passive:${d.scalingPassive}` : 'bonus:battle_scaling');
+  }
   const holoChance = (BASE_RULES.holoCardChance ?? 0.04) + (mods(d).holoChance ?? 0) / 100;
   if (d.features.has('power') && holoChance > 0 && d._rng.next() < holoChance) {
     card.holo = true;
+    card.holoBy = 'natural';
   }
   card = dealTricks(d, card);
   // Mimic Octopus Fog Diver: friendly Fog Lantern cards become selectable Veiled shells
@@ -1468,6 +1804,7 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
             wasSticky: undefined,
             bounty: (c.bounty ?? 0) + m.linkedRefillStickyMarked.bounty,
             marked: true,
+            markedBy: c.markedBy ?? 'weapon:web-weaver',
           };
         }
         if (m.linkedRefillSameNumber && d.attributes.includes('number')) {
@@ -1507,7 +1844,7 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
       if (!c?.twinOf) continue;
       const partnerIdx = d.board.findIndex(x => x.id === c.twinOf);
       if (partnerIdx >= 0 && partnerIdx !== idx && !arePositionsConnected(d.connections, idx, partnerIdx)) {
-        addConnection(d, idx, partnerIdx);
+        addConnection(d, idx, partnerIdx, 'weapon:twin-seed');
       }
     }
   }
@@ -1612,6 +1949,8 @@ export const foldSetRuleDamage = (
       amount: rounded,
       ...(item.note ? { note: item.note } : {}),
       ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
+      ...(item.scalingTier ? { scalingTier: item.scalingTier } : {}),
+      ...(item.causedByEvoId ? { causedByEvoId: item.causedByEvoId } : {}),
     });
     d._logSet.flatItems = flatItems;
     d._logSet.flatBonus = Math.round((d._logSet.flatBonus + rawBase) * 10) / 10;
@@ -1923,13 +2262,14 @@ export const liftFogSlots = (
   updateCards(d, slots, c => {
     const { fogFlipAt: _at, fogBonus, ...rest } = c;
     const bonus = Math.round(fogBonus ?? 0);
-    return {
+    let next: Card = {
       ...rest,
       isFaceDown: false,
-      ...(bonus > 0 ? { bonusPoints: (rest.bonusPoints ?? 0) + bonus } : {}),
-      ...(m.fogHolo ? { holo: true } : {}),
       ...(m.fogFlipBlue ? { color: 'green' as const } : {}),
     };
+    if (bonus > 0) next = addCardPower(next, bonus, 'weapon:fog-lantern');
+    if (m.fogHolo) next = stampCardHolo(next, 'weapon:fog-lantern');
+    return next;
   });
   d._lastEventSlots = slots;
   d._lastTriggerSlot = slots[0];
@@ -1944,7 +2284,7 @@ export const liftFogSlots = (
 };
 
 /** Place Synergy `marked: true` targets on `count` selectable board cards (preferring unmarked cards first). */
-export const markCards = (d: Draft, count: number): number => {
+export const markCards = (d: Draft, count: number, sourceOverride?: string): number => {
   if (count <= 0) return 0;
   const selectable = d.board
     .map((c, i) => (touchable(d, i) && isSelectable(c) ? i : -1))
@@ -1957,10 +2297,8 @@ export const markCards = (d: Draft, count: number): number => {
     chosen.push(...d._rng.shuffle(fallback).slice(0, count - chosen.length));
   }
   if (chosen.length === 0) return 0;
-  updateCards(d, chosen, c => ({
-    ...c,
-    marked: true,
-  }));
+  const markSource = sourceOverride ?? currentProvenanceSource(d, 'natural');
+  updateCards(d, chosen, c => stampCardMarked(c, markSource));
   bumpSynergy(d, 'marks', chosen.length);
   d._lastEventSlots = chosen;
   emit(d, 'marked', chosen.length, undefined, { slots: chosen });
@@ -2101,13 +2439,16 @@ export const destroyCards = (
   // Prismatic Ray — Dull the Beam: lasers mark + empower crossed cards (canonical bonusPoints) instead of destroying them
   if (kind === 'laser' && m.dullLasers) {
     const powerAdd = m.dullLasers.cardPowerBonus;
-    updateCards(d, targets, c => ({
-      ...c,
-      ...(m.dullLasers!.markCards ? { marked: true } : {}),
-      ...(powerAdd > 0 ? { bonusPoints: (c.bonusPoints ?? 0) + powerAdd } : {}),
-    }));
+    const dullSource = currentProvenanceSource(d, 'evo:prismatic-ray:dull-the-beam');
+    updateCards(d, targets, c => {
+      let next = c;
+      if (m.dullLasers!.markCards) next = stampCardMarked(next, dullSource);
+      if (powerAdd > 0) next = addCardPower(next, powerAdd, dullSource);
+      return next;
+    });
     d.roundStats.weaponEffectsTriggered.add('laser');
     d.fightMetrics.lasers += 1;
+    notifyScalingPassiveEvent(d, 'laserFired', 1);
     if (m.dullLasers.markCards) bumpSynergy(d, 'marks', targets.length);
     if (powerAdd > 0) bumpSynergy(d, 'board_power', powerAdd * targets.length);
     emit(d, 'laser', 0, String(targets.length), { slots: targets, cards: targets.map(() => null) });
@@ -2281,12 +2622,13 @@ export const destroyCards = (
       ? (d.fightScaling?.blastDamageBonus ?? 0)
       : kind === 'laser'
         ? (d.fightScaling?.laserDamageBonus ?? 0)
-        : 0;
+        : (d.fightScaling?.ricochetDamageBonus ?? 0);
+  const blastMult = Math.max(0.1, (d.fightScaling?.blastMult ?? 1) * (m.blastMult ?? 1));
   const linkMult = Math.max(1, d.fightScaling?.linkDamageMult ?? 1);
-  const perCard = COLLATERAL_DAMAGE[kind] + (d.stats[COLLATERAL_BONUS[kind]] ?? 0) + scalingCollateral;
+  const perCard = (COLLATERAL_DAMAGE[kind] + (d.stats[COLLATERAL_BONUS[kind]] ?? 0) + scalingCollateral) * blastMult;
   const raw =
     destroyed.length * perCard +
-    (opts?.bonusDamage ?? 0) +
+    (opts?.bonusDamage ?? 0) * blastMult +
     linked.length * COLLATERAL_DAMAGE.connected * linkMult;
   const dmg = dealDamage(d, raw * d._setMultiplier * foeMultiplier(d));
   const gone = [...destroyed, ...linked];
@@ -2295,6 +2637,8 @@ export const destroyCards = (
     slots: [...gone, ...armored],
     cards: [...gone.map(i => d.board[i] ?? null), ...armored.map(() => null)],
   });
+  if (kind === 'laser') notifyScalingPassiveEvent(d, 'laserFired', 1);
+  if (gone.length > 0) notifyScalingPassiveEvent(d, 'cardsDestroyed', gone.length);
   const paidPinatas = new Set(d.paidPinataIds ?? []);
   const stickyBrokenEvents: boolean[] = [];
   for (const i of gone) {
@@ -2318,6 +2662,7 @@ export const destroyCards = (
       }
       d.fightMetrics.pinatasBroken += 1;
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
     }
   }
@@ -2427,7 +2772,8 @@ export const reflashVeiledShells = (d: Draft, ms = 1500): void => {
 export const igniteCardSlots = (
   d: Draft,
   rawSlots: readonly number[],
-  burnMult: number = d._setMultiplier
+  burnMult: number = d._setMultiplier,
+  sourceOverride?: string
 ): number => {
   // Flint Spark Steam Quench: suppress all Fire ignitions while active
   if (mods(d).suppressFire) return 0;
@@ -2463,6 +2809,10 @@ export const igniteCardSlots = (
     for (const i of chosen) nextMults[d.board[i].id] = burnMult;
     d.burnMults = nextMults;
   }
+  const igniter = sourceOverride ?? currentProvenanceSource(d, 'weapon:flint-spark');
+  const nextIgnitedBy = { ...(d.burnIgnitedBy ?? {}) };
+  for (const i of chosen) nextIgnitedBy[d.board[i].id] = igniter;
+  d.burnIgnitedBy = nextIgnitedBy;
   updateCards(d, chosen, c => ({ ...c, onFire: true, fireStartTime: stamp }));
   emit(d, 'fire', chosen.length, undefined, { slots: chosen });
   return chosen.length;
@@ -2556,6 +2906,7 @@ export const shrinkBoard = (d: Draft, count: number, damagePerPruned = 0): numbe
   returnToDeck(d, removed);
   d.board = d.board.slice(0, newLen);
   if (d.slotBonus) d.slotBonus = d.slotBonus.slice(0, newLen);
+  if (d.slotBonusBySource) d.slotBonusBySource = d.slotBonusBySource.slice(0, newLen);
   if (d.replacing.length > 0) d.replacing = d.replacing.filter(id => !removedIds.has(id));
   if (d.timeBombIds.length > 0) d.timeBombIds = d.timeBombIds.filter(id => !removedIds.has(id));
   pruneConnections(d);
@@ -2576,40 +2927,98 @@ export const shrinkBoard = (d: Draft, count: number, damagePerPruned = 0): numbe
   return removable;
 };
 
-/** Temporary Card Power: adds `+amount` directly to canonical `card.bonusPoints` on surviving board cards. */
-export const empowerBoard = (d: Draft, amount: number) => {
+/** Temporary Card Power: adds `+amount` directly to canonical `card.bonusPoints` on surviving board cards (recording creator provenance). */
+export const empowerBoard = (d: Draft, amount: number, sourceOverride?: string) => {
   if (amount <= 0 || d.board.length === 0) return;
   const replacing = d.replacing.length > 0 ? new Set(d.replacing) : null;
+  const sourceRef = sourceOverride ?? currentProvenanceSource(d, 'bonus:card_power');
   let buffed = 0;
   d.board = d.board.map(c => {
     if (replacing?.has(c.id)) return c;
     buffed += 1;
-    return { ...c, bonusPoints: (c.bonusPoints ?? 0) + amount };
+    return addCardPower(c, amount, sourceRef);
   });
   if (buffed === 0) return;
   bumpSynergy(d, 'board_power', amount);
   emit(d, 'empowered', amount);
 };
 
-/** Permanently add `+amount` Board-Slot Power to specific board position indices (persists across refills). */
-export const empowerSlotsByIndices = (d: Draft, rawSlots: readonly number[], amount: number): number => {
+/** Exponentially multiply temporary Card Power (`bonusPoints`) on targeted board cards (recording caller provenance on the added delta). */
+export const multiplyCardPower = (
+  d: Draft,
+  factor: number,
+  target: 'all' | 'holo' | 'marked' | 'sticky' | 'matched_row' = 'all',
+  minAdd = 0,
+  sourceOverride?: string
+): number => {
+  if (factor <= 1 && minAdd <= 0) return 0;
+  const sourceRef = sourceOverride ?? currentProvenanceSource(d, 'bonus:card_power');
+  const rowAnchor = d._setCtx?.slots?.[0] ?? d.gear.lastSetSlots[0];
+  const matchedRow = rowAnchor !== undefined ? Math.floor(rowAnchor / GRID_COLS) : -1;
+  const slots: number[] = [];
+  d.board.forEach((c, i) => {
+    if (!touchable(d, i)) return;
+    if (target === 'holo' && !c.holo) return;
+    if (target === 'marked' && !isCardMarked(c, d.gear.bounty)) return;
+    if (target === 'sticky' && !isCardSticky(c)) return;
+    if (target === 'matched_row' && matchedRow >= 0 && Math.floor(i / GRID_COLS) !== matchedRow) return;
+    const cur = c.bonusPoints ?? 0;
+    const delta = Math.max(minAdd, Math.round(cur * (factor - 1)));
+    if (delta > 0) slots.push(i);
+  });
+  if (slots.length === 0) return 0;
+  let totalAdded = 0;
+  updateCards(d, slots, c => {
+    const cur = c.bonusPoints ?? 0;
+    const delta = Math.max(minAdd, Math.round(cur * (factor - 1)));
+    totalAdded += delta;
+    return addCardPower(c, delta, sourceRef);
+  });
+  if (totalAdded > 0) {
+    bumpSynergy(d, 'board_power', Math.max(1, Math.round(totalAdded / slots.length)));
+    emit(d, 'empowered', Math.max(1, Math.round(totalAdded / slots.length)), undefined, { slots });
+  }
+  return slots.length;
+};
+
+/** Permanently add `+amount` Board-Slot Power to specific board position indices (persists across refills, tracks creator provenance & second-order paint scaling). */
+export const empowerSlotsByIndices = (
+  d: Draft,
+  rawSlots: readonly number[],
+  amount: number,
+  opts?: { sourceRef?: string; ignoreScaling?: boolean }
+): number => {
   if (amount <= 0 || d.board.length === 0) return 0;
   const slots = [...new Set(rawSlots)].filter(i => i >= 0 && i < d.board.length);
   if (slots.length === 0) return 0;
   const bonus = ensureSlotBonus(d);
+  const bySource = ensureSlotBonusBySource(d);
+  const sourceRef = opts?.sourceRef ?? currentProvenanceSource(d, 'bonus:board_power');
+  let effAmount = amount;
+  if (!opts?.ignoreScaling) {
+    const gainAdd = (d.fightScaling?.slotPowerGainBonus ?? 0) + (mods(d).slotPowerGainBonus ?? 0);
+    const paintScale = Math.max(1, d.fightScaling?.slotPaintScale ?? 1);
+    const isEvo = sourceRef.startsWith('evo:') || Boolean(currentEvoInChain(d));
+    const rate = effectiveScalingRate(d, { isEvo });
+    effAmount = Math.max(1, Math.round((amount + gainAdd) * paintScale * rate * 10) / 10);
+  }
   const next = [...bonus];
-  for (const i of slots) next[i] = (next[i] ?? 0) + amount;
+  const nextBySource = bySource.map(entry => ({ ...entry }));
+  for (const i of slots) {
+    next[i] = Math.round(((next[i] ?? 0) + effAmount) * 10) / 10;
+    nextBySource[i][sourceRef] = Math.round(((nextBySource[i][sourceRef] ?? 0) + effAmount) * 10) / 10;
+  }
   d.slotBonus = next;
-  const totalAdded = slots.length * amount;
+  d.slotBonusBySource = nextBySource;
+  const totalAdded = Math.round(slots.length * effAmount * 10) / 10;
   d.fightMetrics.slotPowerAdded += totalAdded;
-  bumpSynergy(d, 'board_power', totalAdded);
-  emit(d, 'slot_empower', amount, undefined, { slots });
+  bumpSynergy(d, 'board_power', Math.max(1, Math.round(totalAdded)));
+  emit(d, 'slot_empower', effAmount, undefined, { slots });
   return slots.length;
 };
 
-/** Resolve a declarative `SlotPowerTarget` into board slot indices and permanently empower them. */
-export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget): number => {
-  if (amount <= 0 || d.board.length === 0) return 0;
+/** Resolve `SlotPowerTarget` into board slot indices (shared by `empowerSlots` & `scaleSlotPower`). */
+const resolveSlotPowerTarget = (d: Draft, target: SlotPowerTarget): number[] => {
   const n = d.board.length;
   const all = d.board.map((_, i) => i);
   const matched = [...(d._setCtx?.slots ?? d.gear.lastSetSlots)].filter(i => i >= 0 && i < n);
@@ -2617,77 +3026,102 @@ export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget):
     const r = Math.floor(slot / GRID_COLS);
     return all.filter(i => Math.floor(i / GRID_COLS) === r);
   };
-  let slots: number[] = [];
   switch (target) {
     case 'matched':
-      slots = matched;
-      break;
+      return matched;
     case 'matched_one':
-      slots = matched.length > 0 ? [d._rng.pick(matched)] : [d._rng.pick(all)];
-      break;
+      return matched.length > 0 ? [d._rng.pick(matched)] : [d._rng.pick(all)];
     case 'block3x3':
-      slots = areaIndices(d, { shape: 'block', cols: 3, rows: 3 });
-      break;
+      return areaIndices(d, { shape: 'block', cols: 3, rows: 3 });
     case 'matched_row':
-      slots = matched.length > 0 ? rowOf(matched[0]) : areaIndices(d, { shape: 'row' });
-      break;
+      return matched.length > 0 ? rowOf(matched[0]) : areaIndices(d, { shape: 'row' });
     case 'bottom_row': {
       const lastRow = Math.floor((n - 1) / GRID_COLS);
-      slots = all.filter(i => Math.floor(i / GRID_COLS) === lastRow);
-      break;
+      return all.filter(i => Math.floor(i / GRID_COLS) === lastRow);
     }
     case 'tar_row': {
       const tRows = d._setCtx?.tarRowIndices ?? (d.gear.tarRow !== null ? [d.gear.tarRow] : []);
-      slots = tRows.length > 0 ? all.filter(i => tRows.includes(Math.floor(i / GRID_COLS))) : [];
-      break;
+      return tRows.length > 0 ? all.filter(i => tRows.includes(Math.floor(i / GRID_COLS))) : [];
     }
     case 'new_row':
-      slots =
-        d._lastGrownSlots.length > 0
-          ? d._lastGrownSlots
-          : all.filter(i => Math.floor(i / GRID_COLS) === Math.floor((n - 1) / GRID_COLS));
-      break;
+      return d._lastGrownSlots.length > 0
+        ? d._lastGrownSlots
+        : all.filter(i => Math.floor(i / GRID_COLS) === Math.floor((n - 1) / GRID_COLS));
     case 'all':
-      slots = all;
-      break;
+      return all;
     case 'linked':
-      slots =
-        d._lastDestroyedLinkSlots.length > 0
-          ? d._lastDestroyedLinkSlots
-          : [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
-      break;
+      return d._lastDestroyedLinkSlots.length > 0
+        ? d._lastDestroyedLinkSlots
+        : [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))];
     case 'single_linked': {
       const linked = [...new Set(d.connections.flatMap(c => [c.positionA, c.positionB]))].filter(i => i < n);
-      slots = linked.length > 0 ? [d._rng.pick(linked)] : [];
-      break;
+      return linked.length > 0 ? [d._rng.pick(linked)] : [];
     }
     case 'reused_slots': {
       if (d._lastReusedSlots && d._lastReusedSlots.length > 0) {
-        slots = d._lastReusedSlots.filter(s => s >= 0 && s < n);
-      } else {
-        const prev = d._setCtx?.prevSetSlots ?? d.gear.lastSetSlots;
-        slots = matched.filter(s => prev.includes(s));
+        return d._lastReusedSlots.filter(s => s >= 0 && s < n);
       }
-      break;
+      const prev = d._setCtx?.prevSetSlots ?? d.gear.lastSetSlots;
+      return matched.filter(s => prev.includes(s));
     }
     case 'last_hit':
-      slots = d._lastHitSlots.length > 0 ? d._lastHitSlots : d._lastAreaSlots;
-      break;
+      return d._lastHitSlots.length > 0 ? d._lastHitSlots : d._lastAreaSlots;
     case 'last_burned':
-      slots = d._lastBurnedSlots;
-      break;
+      return d._lastBurnedSlots;
     case 'last_slot':
-      slots =
-        d._lastEventSlots.length > 0
-          ? d._lastEventSlots
-          : d._setCtx?.focalSlot !== undefined
-            ? [d._setCtx.focalSlot]
-            : d._lastTriggerSlot !== null
-              ? [d._lastTriggerSlot]
-              : matched.slice(0, 1);
-      break;
+      return d._lastEventSlots.length > 0
+        ? d._lastEventSlots
+        : d._setCtx?.focalSlot !== undefined
+          ? [d._setCtx.focalSlot]
+          : d._lastTriggerSlot !== null
+            ? [d._lastTriggerSlot]
+            : matched.slice(0, 1);
   }
-  return empowerSlotsByIndices(d, slots, amount);
+};
+
+/** Resolve a declarative `SlotPowerTarget` into board slot indices and permanently empower them. */
+export const empowerSlots = (d: Draft, amount: number, target: SlotPowerTarget): number => {
+  if (amount <= 0 || d.board.length === 0) return 0;
+  return empowerSlotsByIndices(d, resolveSlotPowerTarget(d, target), amount);
+};
+
+/** Exponentially multiply existing permanent Board-Slot Power on targeted slots (attributing the scaled delta to caller). */
+export const scaleSlotPower = (
+  d: Draft,
+  factor: number,
+  target: SlotPowerTarget = 'all',
+  opts?: { minAdd?: number; capPerSlot?: number; sourceRef?: string }
+): number => {
+  if ((factor <= 1 && (opts?.minAdd ?? 0) <= 0) || d.board.length === 0) return 0;
+  const slots = [...new Set(resolveSlotPowerTarget(d, target))].filter(i => i >= 0 && i < d.board.length);
+  if (slots.length === 0) return 0;
+  const bonus = ensureSlotBonus(d);
+  const bySource = ensureSlotBonusBySource(d);
+  const sourceRef = opts?.sourceRef ?? currentProvenanceSource(d, 'bonus:board_power');
+  const cap = opts?.capPerSlot ?? 5000;
+  const minAdd = opts?.minAdd ?? 0;
+  const next = [...bonus];
+  const nextBySource = bySource.map(entry => ({ ...entry }));
+  const touched: number[] = [];
+  let totalAdded = 0;
+  for (const i of slots) {
+    const cur = next[i] ?? 0;
+    const rawDelta = Math.max(minAdd, Math.round(cur * (factor - 1) * 10) / 10);
+    const clampedNext = Math.min(cap, Math.round((cur + rawDelta) * 10) / 10);
+    const delta = Math.round((clampedNext - cur) * 10) / 10;
+    if (delta <= 0) continue;
+    next[i] = clampedNext;
+    nextBySource[i][sourceRef] = Math.round(((nextBySource[i][sourceRef] ?? 0) + delta) * 10) / 10;
+    totalAdded += delta;
+    touched.push(i);
+  }
+  if (touched.length === 0) return 0;
+  d.slotBonus = next;
+  d.slotBonusBySource = nextBySource;
+  d.fightMetrics.slotPowerAdded += Math.round(totalAdded * 10) / 10;
+  bumpSynergy(d, 'board_power', Math.max(1, Math.round(totalAdded)));
+  emit(d, 'slot_empower', Math.round((totalAdded / touched.length) * 10) / 10, undefined, { slots: touched });
+  return touched.length;
 };
 
 /**
@@ -2746,13 +3180,15 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
 
   const wipedCards = wipedSlots.map(i => d.board[i]);
   const wipedIds = new Set(wipedCards.map(c => c.id));
-  const rawWipeDmg = wipedSlots.length * (COLLATERAL_DAMAGE.explosion + (d.fightScaling?.blastDamageBonus ?? 0));
+  const wipeBlastMult = Math.max(0.1, (d.fightScaling?.blastMult ?? 1) * (m.blastMult ?? 1));
+  const rawWipeDmg = wipedSlots.length * (COLLATERAL_DAMAGE.explosion + (d.fightScaling?.blastDamageBonus ?? 0)) * wipeBlastMult;
   const wipeDmg = dealDamage(d, rawWipeDmg * d._setMultiplier * foeMultiplier(d));
 
   emit(d, 'board_wipe', wipeDmg, String(wipedSlots.length), {
     slots: wipedSlots,
     cards: wipedCards,
   });
+  notifyScalingPassiveEvent(d, 'cardsDestroyed', wipedSlots.length);
 
   // Shatter EVERY Sticky card unconditionally, defuse bombs/snares, and pay all Piñata/Sticky/Wild/Chest-Wipe bounties synchronously
   const paidPinatas = new Set(d.paidPinataIds ?? []);
@@ -2821,6 +3257,14 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
       if (!wipedIds.has(k)) nextMults[k] = v;
     }
     d.burnMults = nextMults;
+  }
+
+  if (d.burnIgnitedBy && Object.keys(d.burnIgnitedBy).length > 0) {
+    const nextIgnited: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.burnIgnitedBy)) {
+      if (!wipedIds.has(k)) nextIgnited[k] = v;
+    }
+    d.burnIgnitedBy = nextIgnited;
   }
 
   // Recycle entire wiped board synchronously into a guaranteed-Set fresh board
@@ -2941,11 +3385,12 @@ export const simplify = (d: Draft, ms: number) => {
 };
 
 let connSeq = 0;
-const makeConnection = (posA: number, posB: number, createdAt: number): BoardConnection => ({
+const makeConnection = (posA: number, posB: number, createdAt: number, createdBy?: string): BoardConnection => ({
   id: `adv-conn-${++connSeq}`,
   positionA: Math.min(posA, posB),
   positionB: Math.max(posA, posB),
   createdAt,
+  ...(createdBy ? { createdBy } : {}),
 });
 
 /** Save a destroyed/pruned Link into bounded history for Temporal Rift Parry Rewind (`rewindLink`). */
@@ -2956,8 +3401,9 @@ export const recordDestroyedLink = (d: Draft, conn: BoardConnection) => {
   d.destroyedLinksHistory = hist;
 };
 
-export const addConnection = (d: Draft, posA: number, posB: number) => {
-  d.connections = [...d.connections, makeConnection(posA, posB, d.elapsedMs)];
+export const addConnection = (d: Draft, posA: number, posB: number, createdBy?: string) => {
+  const creator = createdBy ?? currentProvenanceSource(d, 'weapon:connector');
+  d.connections = [...d.connections, makeConnection(posA, posB, d.elapsedMs, creator)];
   d.fightMetrics.linksCreated += 1;
   bumpSynergy(d, 'links', 1);
   d._lastEventSlots = [posA, posB];
@@ -2968,14 +3414,14 @@ export const addConnection = (d: Draft, posA: number, posB: number) => {
 export const newLinkSlots = (d: Draft, before: number): number[] =>
   d.connections.slice(before).flatMap(c => [c.positionA, c.positionB]);
 
-export const addRandomConnections = (d: Draft, count: number): number => {
+export const addRandomConnections = (d: Draft, count: number, createdBy?: string): number => {
   if (count <= 0 || d.board.length < 2) return 0;
   let added = 0;
   for (let attempts = 0; added < count && attempts < count * 10; attempts++) {
     const posA = Math.floor(d._rng.next() * d.board.length);
     const posB = Math.floor(d._rng.next() * d.board.length);
     if (posA === posB || arePositionsConnected(d.connections, posA, posB)) continue;
-    addConnection(d, posA, posB);
+    addConnection(d, posA, posB, createdBy);
     added += 1;
   }
   return added;

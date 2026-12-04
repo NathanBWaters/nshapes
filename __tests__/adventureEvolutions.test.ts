@@ -89,7 +89,14 @@ describe('every one of the 192 per-weapon evolutions executes cleanly from ignit
       s = tick(s, active.durationMs + 25000, 1000);
       if (s.status === 'playing') {
         const after = s.weaponEvolutions.find(t => t.weaponId === evo.weaponId)!;
-        expect(['cooldown', 'charging']).toContain(after.phase);
+        const isOneShot = Boolean(evo.oneShot || evo.lifecycle === 'one_shot');
+        if (isOneShot || endsImmediatelyOnOpen || after.phase !== 'active') {
+          expect(['cooldown', 'charging']).toContain(after.phase);
+        } else {
+          expect(after.phase).toBe('active');
+          expect(after.permanent).toBe(true);
+          expect(after.ascensionTier ?? 0).toBeGreaterThanOrEqual(1);
+        }
       }
       expect(Number.isFinite(s.foeHp)).toBe(true);
     }

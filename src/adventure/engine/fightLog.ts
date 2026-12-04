@@ -7,7 +7,7 @@ import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, PassiveId
 import { PASSIVES } from '../data/passives';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import type { Draft } from './fight';
-import { activeWeaponEvolutions, getSkillNode, getWeaponEvolution } from './sources';
+import { activeWeaponEvolutions, getScalingPassive, getSkillNode, getWeaponEvolution } from './sources';
 import { isCardWanted, type BountyState } from './cardPredicates';
 
 /** Clock entries and burns closer together than this become one entry. */
@@ -59,24 +59,33 @@ export const logCard = (c: Card, bounty?: BountyState | null): FightLogCard => {
   };
 };
 
-/** Rule key (`node:<id>#i`, `w<slot>:<id>#i`, `evo:<evoId>#i`, `weapon:<id>`, `passive:<id>`) → display name. */
+/** Rule key (`node:<id>#i`, `w<slot>:<id>#i`, `evo:<evoId>#i`, `scaling_passive:<id>#i`, `weapon:<id>`, `passive:<id>`) → display name. */
 const sourceName = (d: RunState, key: string): string => {
   const base = key.split('#')[0];
   if (base.startsWith('node:')) return getSkillNode(base.slice(5))?.name ?? base;
   if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.name ?? base;
+  if (base.startsWith('scaling_passive:')) return getScalingPassive(base.slice(16))?.name ?? base;
   if (base.startsWith('passive:')) return PASSIVES[base.slice(8) as PassiveId]?.name ?? base;
+  if (base.startsWith('summit:')) {
+    const id = base.slice(7);
+    return id === 'slot_mastery' ? 'Summit Slot Mastery' : id === 'resonance' ? 'Summit Resonance' : 'Starfall Summit';
+  }
   if (base.startsWith('weapon:')) {
     const wid = base.slice(7);
     return d.weapons.find(w => w.id === wid)?.name ?? wid;
   }
+  const rightSlot = /^w(\d+):([^:]+):right$/.exec(base);
+  if (rightSlot) return d.weapons.find(w => w.id === rightSlot[2])?.name ?? rightSlot[2];
   const slot = /^w(\d+):(.*)$/.exec(base);
   if (slot) return d.weapons[Number(slot[1])]?.name ?? slot[2];
   return base;
 };
 
-/** Rule key → "weapon:<id>" | "node:<id>" | "evo:<evoId>", for looking the source up after the fight. */
+/** Rule key → canonical sourceRef ("weapon:<id>" | "node:<id>" | "evo:<evoId>" | "scaling_passive:<id>" | "passive:<id>" | "summit:*"). */
 const sourceRef = (d: RunState, key: string): string => {
   const base = key.split('#')[0];
+  const rightSlot = /^w(\d+):([^:]+):right$/.exec(base);
+  if (rightSlot) return `weapon:${rightSlot[2]}`;
   const slot = /^w(\d+):(.*)$/.exec(base);
   return slot ? `weapon:${d.weapons[Number(slot[1])]?.id ?? slot[2]}` : base;
 };

@@ -1242,17 +1242,10 @@ describe('D10 — Key P0 Bugfixes', () => {
     enc = runReducer(enc, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     enc = runReducer(enc, { type: 'DEV_TRIGGER_EVO', weaponId: 'encore-mask' });
     enc = { ...enc, board: cleanBoard() };
-    // Expire blast-powder evolution via TICK (leaving encore-mask active) -> triggers second-act Echo + Pink refill!
-    const bpRem = enc.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.activeRemainingMs;
-    enc = {
-      ...enc,
-      weaponEvolutions: enc.weaponEvolutions.map(e =>
-        e.weaponId === 'encore-mask' ? { ...e, activeRemainingMs: bpRem + 10_000, durationMs: bpRem + 10_000 } : e
-      ),
-    };
-    const afterEnd = runReducer(enc, { type: 'TICK', ms: bpRem + 500 });
-    expect(afterEnd.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
-    const pinkCount = afterEnd.board.filter(c => c.color === 'purple').length;
+    // Ascend blast-powder evolution (leaving encore-mask active) -> triggers second-act Echo + Pink refill!
+    const afterAscend = runReducer(enc, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    expect(afterAscend.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
+    const pinkCount = afterAscend.board.filter(c => c.color === 'purple').length;
     expect(pinkCount).toBeGreaterThanOrEqual(2);
   });
 });

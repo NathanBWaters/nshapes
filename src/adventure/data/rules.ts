@@ -13,11 +13,16 @@ export const BASE_RULES = {
   /** Baseline probability (4%) that a dealt card arrives Holo once power/holo cards are enabled */
   holoCardChance: 0.04,
   /**
-   * "Your next Set deals ×N" effects add up rather than multiply (×1.3 and ×1.3
-   * make ×1.6), and the combined single-Set multiplier (with Hot Streak) tops out
-   * at ×2.5 so base damage and Synergy hooks stay decisive without multiplier blowouts.
+   * "Your next Set deals ×N" effects stack additively (×1.3 and ×1.3 make ×1.6)
+   * with a generous exponential ceiling so multi-source priming bursts shine.
    */
-  maxNextSetMultiplier: 2.5,
+  maxNextSetMultiplier: 10,
+  /** IEEE-754 safety ceiling per independent compounding fightMult bucket. */
+  maxFightMultBucket: 1_000_000,
+  /** IEEE-754 safety ceiling on the combined Set total multiplier. */
+  maxTotalMultiplier: 1_000_000_000,
+  /** Hard cap on second-order `scalingGainMult` amplifier so super-exponential builds stay crisp. */
+  maxScalingGainMult: 4,
   /**
    * Time gains (weapons, rules, evolutions) can add at most this share of the
    * fight's starting clock in total. Without it, link-and-time loops ran
@@ -67,14 +72,14 @@ export const TRICK_RULES = {
   /** Thorn Bush: thorn cards on the board at once */
   thornCards: 1,
   /** Rust: Sets a card sits through before it turns golden, and the coins a golden card pays */
-  rustSets: 7,
+  rustSets: 6,
   rustCoins: 8,
   /** Long Fuse: fuse length, the window at the end that pays, and how many burnt-out duds may sit on the board */
   fuseMs: 20000,
   fuseHotMs: 5000,
   fuseDuds: 3,
   /** Ice Block: Sets it takes to thaw */
-  iceSets: 7,
+  iceSets: 5,
   /** Tightrope: what a Set away from your last one is multiplied by */
   offRopeMultiplier: 0.7,
   /** Hot Potato: how often it jumps, and the extra hearts a mistake costs while you hold it */

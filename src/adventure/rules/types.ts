@@ -124,7 +124,24 @@ export type FightScalingKey =
   | 'linkDamageMult'
   | 'maxHints'
   | 'hintBridgeChance'
-  | 'cascadeEchoDamage';
+  | 'cascadeEchoDamage'
+  // ── Exponential / Second-Order Scaling Tracks ──
+  | 'baseDamage'
+  | 'holoMultBonus'
+  | 'slotPowerGainBonus'
+  | 'slotPaintScale'
+  | 'slotPowerMult'
+  | 'cardPowerBonus'
+  | 'refillCardPowerBonus'
+  | 'cardPowerMult'
+  | 'burnMult'
+  | 'blastMult'
+  | 'echoDamageMult'
+  | 'markMult'
+  | 'comboStepDamage'
+  | 'snowballStepBonus'
+  | 'ricochetDamage'
+  | 'scalingGainMult';
 
 export type Trigger =
   /** A Set was scored (player manual Set OR Echo Set, after damage is dealt) */
@@ -165,6 +182,8 @@ export type Trigger =
   | { on: 'waveStart' }
   /** Any weapon evolution ignited (`otherOnly: true` ignores the rule's own weapon) */
   | { on: 'evolutionStart'; otherOnly?: boolean }
+  /** Any permanent weapon evolution completed an Overcharge cycle and ascended (`otherOnly: true` ignores own weapon) */
+  | { on: 'evolutionAscend'; otherOnly?: boolean }
   /** Any weapon evolution expired (`otherOnly: true` ignores the rule's own weapon) */
   | { on: 'evolutionEnd'; otherOnly?: boolean }
   | { on: 'trapDefused' }
@@ -345,7 +364,20 @@ export type Condition =
   /** March Hare: current Harmony stacks >= `n` */
   | { kind: 'harmonyAtLeast'; n: number }
   /** All 3 matched cards share the same color OR all 3 share the same shape */
-  | { kind: 'pureColorOrShapeSet'; onRepeatOnly?: boolean };
+  | { kind: 'pureColorOrShapeSet'; onRepeatOnly?: boolean }
+  // ── Exponential / Late-Fight Threshold Conditions ──
+  /** Total Sets played in this fight (manual + Echo) >= `n` */
+  | { kind: 'setsPlayedAtLeast'; n: number }
+  /** Owning (or any) active permanent evolution has reached Ascension Tier >= `tier` */
+  | { kind: 'evoAscensionAtLeast'; tier: number; ownOnly?: boolean }
+  /** Combined compounding `fightMults` product >= `mult` */
+  | { kind: 'fightMultAtLeast'; mult: number }
+  /** Live Synergy Graph counter `d.synergy[attr]` >= `n` */
+  | { kind: 'synergyAtLeast'; attr: SynergyAttrId; n: number }
+  /** Unbroken clean streak >= `n` */
+  | { kind: 'cleanStreakAtLeast'; n: number }
+  /** Count of currently active weapon evolutions >= `n` */
+  | { kind: 'activeEvosAtLeast'; n: number };
 
 /** What a scaling effect counts (damage/coins `per` one of these). */
 export type Scale =
@@ -362,7 +394,29 @@ export type Scale =
   | 'tightropeStreak'
   | 'cairnTier'
   | 'harmony'
-  | 'heldHints';
+  | 'heldHints'
+  // ── Exponential / Fight-Cumulative Scales ──
+  | 'setsPlayed'
+  | 'manualSets'
+  | 'cleanStreak'
+  | 'activeEvos'
+  | 'totalEvoTiers'
+  | 'totalSlotPower'
+  | 'totalGrowthStacks'
+  | 'holoOnBoard'
+  | 'activeLinks'
+  | 'markedOnBoard'
+  | 'stickyOnBoard'
+  | 'hazardsOnBoard'
+  | 'parriesLanded'
+  | 'boardWipes'
+  | 'cardsBurned'
+  | 'echoesFired'
+  | 'trapsDefused'
+  | 'totalBlasts'
+  | 'overheals'
+  | 'coinsEarned'
+  | 'ownEvoTier';
 
 /** Board shapes for area effects. Positions follow the 3-column grid. */
 export type Area =
@@ -425,8 +479,8 @@ export type Effect =
   | { do: 'empowerBoard'; amount: number }
   /** Permanent Board-Slot Power: permanently adds `+amount` damage to `RunState.slotBonus[pos]` (persists across refills) */
   | { do: 'empowerSlots'; amount: number; target: SlotPowerTarget }
-  /** Drain all permanent Board-Slot Power (`slotBonus`) into a huge one-shot payoff */
-  | { do: 'drainSlotPower'; mode: 'next_set_mult_damage' | 'coins_and_base'; damageMult?: number; coinMult?: number; baseDamagePerTen?: number }
+  /** Drain all permanent Board-Slot Power (`slotBonus`) into a huge one-shot payoff (optionally banking permanent fightMult per 10 drained) */
+  | { do: 'drainSlotPower'; mode: 'next_set_mult_damage' | 'coins_and_base'; damageMult?: number; coinMult?: number; baseDamagePerTen?: number; fightMultPerTen?: number }
   /** Shatter EVERY non-locked card on board (including Sticky cards, paying all bounties synchronously), emit `boardWipe`, and deal fresh */
   | { do: 'wipeBoard'; noCoinRefund?: boolean }
   /** Apply Sticky (+1 health) to cards (Piñata, Monolith, Phoenix Pyre, Permafrost Glue, Hint Bounties) */
@@ -447,15 +501,16 @@ export type Effect =
   | { do: 'purgeMarks'; damageEach?: number; claimWanted?: boolean }
   /** Quench/cancel pending or next Fire cascade cleanly (obeys Synchronous Fire Law) and run `thenEffects` */
   | { do: 'quenchFires'; thenEffects?: Effect[] }
-  /** Sever every active Link at once for `+damagePerLink`; triggers Board Wipe if >= `wipeAtCount` snapped */
-  | { do: 'snapAllLinks'; damagePerLink: number; wipeAtCount?: number }
-  /** Drain Holo status from board card(s) into damage, slot power, perpendicular laser, and composable `thenEffects` */
+  /** Sever every active Link at once for `+damagePerLink` (and optional permanent fightMult per link); triggers Board Wipe if >= `wipeAtCount` snapped */
+  | { do: 'snapAllLinks'; damagePerLink: number; wipeAtCount?: number; fightMultPerLink?: number }
+  /** Drain Holo status from board card(s) into damage, slot power, perpendicular laser, permanent fightMult, and composable `thenEffects` */
   | {
       do: 'drainHolo';
       count: number | 'all';
       damageEach?: number;
       slotBonusEach?: number;
       firePerpLaser?: boolean;
+      fightMultEach?: number;
       thenEffects?: Effect[];
     }
   /** Spend battle coins mid-fight (gated on holding >= `amount` when `requireHeld` is true) to run `thenEffects` */
@@ -465,7 +520,7 @@ export type Effect =
   /** Forfeit Hints (optionally capped at `maxSpent` and/or firing 1 Echo per spent) to run `thenEffects` */
   | { do: 'forfeitHints'; count: number | 'all'; minRequired?: number; maxSpent?: number; echoPerSpent?: boolean; thenEffects?: Effect[] }
   /** Permanently reduce Max Hearts (requires `maxHearts >= (minRemaining ?? 1) + amount`) for Brotato glass-cannon payoffs */
-  | { do: 'cutMaxHearts'; amount: number; minRemaining?: number; damagePerRemaining?: number; healToFull?: boolean }
+  | { do: 'cutMaxHearts'; amount: number; minRemaining?: number; damagePerRemaining?: number; healToFull?: boolean; thenEffects?: Effect[] }
   /** Spend current heart(s) (requires `hearts >= (minRemaining ?? 1) + amount`) to run `thenEffects` */
   | { do: 'sacrificeHeart'; amount: number; minRemaining?: number; thenEffects?: Effect[] }
   /** Activate Shading ON for `ms` on any 3+ trait board */
@@ -506,14 +561,45 @@ export type Effect =
   | { do: 'releaseBankedEchoes'; max?: number; wipeAtCount?: number }
   /** Permanently scale a weapon or global combat stat for the rest of the fight */
   | { do: 'addFightScaling'; stat: FightScalingKey; amount?: number; multiply?: number; cap?: number; oncePerFight?: boolean }
-  /** Reset universal Speed Combo to 0 and cash in `damagePerStep` + composable `thenEffects` */
+  /** Balatro-style per-source compounding ×Mult bucket (`key` defaults to owning sourceRef; distinct keys multiply `∏`) */
+  | {
+      do: 'addFightMult';
+      mode: 'add' | 'multiply' | 'set';
+      amount: number;
+      key?: string;
+      label?: string;
+      per?: Scale;
+      cap?: number;
+      evoCounterKey?: FightCounterKey;
+      oncePerFight?: boolean;
+      synergy?: SynergyAttrId;
+    }
+  /** Exponentially multiply existing permanent Board-Slot Power on targeted slots */
+  | {
+      do: 'scaleSlotPower';
+      factor: number;
+      target?: SlotPowerTarget;
+      minAdd?: number;
+      capPerSlot?: number;
+    }
+  /** Exponentially multiply temporary Card Power (`bonusPoints`) on targeted board cards */
+  | {
+      do: 'multiplyCardPower';
+      factor: number;
+      target?: 'all' | 'holo' | 'marked' | 'sticky' | 'matched_row';
+      minAdd?: number;
+    }
+  /** Advance Overcharge/Ascension on active permanent evolutions (or charge charging evolutions) */
+  | { do: 'ascendEvolution'; target?: 'self' | 'other' | 'all'; amount?: number }
+  /** Reset universal Speed Combo to 0 and cash in `damagePerStep` / `fightMultPerStep` + composable `thenEffects` */
   | {
       do: 'resetCombo';
       damagePerStep?: number;
+      fightMultPerStep?: number;
       thenEffects?: Effect[];
     }
-  /** Reset Snowball stacks to 0 for burst damage and optional Board Wipe */
-  | { do: 'resetSnowball'; damagePerStack: number; triggerWipe?: boolean }
+  /** Reset Snowball stacks to 0 for burst damage, optional permanent fightMult per stack, and optional Board Wipe */
+  | { do: 'resetSnowball'; damagePerStack: number; fightMultPerStack?: number; triggerWipe?: boolean }
   /** Add `amount` directly to Snowball stacks */
   | { do: 'addSnowball'; amount: number }
   /** Intentionally shatter Glass Sword for a finisher payoff */
@@ -628,6 +714,28 @@ export interface Modifiers {
   setDamagePerScale?: { scale: Scale; amount: number; cap?: number; when?: Condition[] }[];
   /** Extra multiplier on Sets meeting a condition (e.g. Corgi Stampede ×1.25 at 18+ board) */
   conditionalMultiplier?: { when: Condition[]; multiplier: number }[];
+  /** Live scaling multiplier per Scale unit (`additive`: `1 + count * perUnit`; `compounding`: `perUnit ** count`) */
+  setMultPerScale?: { scale: Scale; perUnit: number; mode?: 'additive' | 'compounding'; cap?: number; when?: Condition[] }[];
+  /** Standing compounding multiplier contributed by this source (multiplies cleanly with other sources) */
+  compoundingMult?: number;
+  /** Extra additive multiplier per Holo card in Set on top of `BASE_RULES.holoCardMult` */
+  holoMultBonus?: number;
+  /** Extra permanent Board-Slot Power added whenever `empowerSlots` paints slots */
+  slotPowerGainBonus?: number;
+  /** Mirror Shard: extra permanent Board-Slot Power stamped on reused slots (added to base +1) */
+  mirrorSlotBonus?: number;
+  /** Extra progress ticks added whenever an evolution advances */
+  evoChargeSpeedBonus?: number;
+  /** Reduces Overcharge target for permanent evolutions (floor 2) */
+  overchargeTargetReduction?: number;
+  /** Standing multiplier on Blast / Laser / Ricochet / Wipe collateral damage (default 1) */
+  blastMult?: number;
+  /** Standing multiplier on Burn wave damage (default 1) */
+  burnMult?: number;
+  /** Standing multiplier on Echo Set damage (default 1) */
+  echoDamageMult?: number;
+  /** Brotato early-game tradeoff: Sets 1..`untilSet` multiply by `mult` (e.g. 0.75) */
+  earlySetMultPenalty?: { untilSet: number; mult: number };
   rainbowMultiplierBonus?: number;
   /** Extra % chance that a dealt card arrives as a Holo card (+4 base & ×1.2 mult) */
   holoChance?: number;

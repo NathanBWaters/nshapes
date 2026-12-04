@@ -208,6 +208,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   evo_almost: { color: C.buff, ambient: true, label: () => 'ALMOST READY!' },
   evo_charge: { color: C.evo, board: 'sparkle', label: e => `EVO +${fmt(n(e) || 1)}` },
   evolution_start: { color: C.evo, board: 'burst', sweep: 'rainbow', fighter: 'ecstatic', enemy: 'criticalHit' },
+  evolution_ascend: { color: C.evo, board: 'burst', sweep: 'gold', fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ? `${e.text.toUpperCase()}!` : `ASCEND T${n(e) || 2}!`) },
   evolution_end: { color: C.evo, sweep: 'dark', label: e => `${e.text ?? 'Evolution'} ends` },
 
   // ── Set-Parrying ──────────────────────────────────────────────────────────

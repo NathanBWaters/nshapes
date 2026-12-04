@@ -302,32 +302,32 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     s = runReducer(s, { type: 'REPLACE', ids: set2.map(c => c.id) });
     expect(hp2 - s.foeHp).toBe(6);
 
-    // Expire evoA -> enters 3s cooldown (cannot be re-advanced while on cooldown)
+    // Permanent evolutions stay active indefinitely past durationMs (zero 20s timeout drop-off)
     const remA = trackerOf(s, 'blast-powder').activeRemainingMs;
     s = tick(s, remA + 250, 250);
-    expect(trackerOf(s, 'blast-powder').phase).toBe('cooldown');
-    expect(trackerOf(s, 'blast-powder').cooldownRemainingMs).toBeGreaterThan(0);
-    expect(trackerOf(s, 'blast-powder').cooldownRemainingMs).toBeLessThanOrEqual(EVOLUTION_CHASSIS.defaultCooldownMs);
+    expect(trackerOf(s, 'blast-powder').phase).toBe('active');
+    expect(trackerOf(s, 'blast-powder').permanent).toBe(true);
+    expect(trackerOf(s, 'blast-powder').ascensionTier).toBe(1);
 
-    // Finish 3s cooldown -> returns to 'charging', can re-trigger unlimited times (no global cap!)
-    s = tick(s, EVOLUTION_CHASSIS.defaultCooldownMs + 250, 250);
-    expect(trackerOf(s, 'blast-powder').phase).toBe('charging');
+    // Re-triggering an active permanent evolution Ascends it (`Tier 1 -> Tier 2`) with no global cap!
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     expect(trackerOf(s, 'blast-powder').phase).toBe('active');
+    expect(trackerOf(s, 'blast-powder').ascensionTier).toBe(2);
     expect(trackerOf(s, 'blast-powder').triggersCount).toBe(2);
   });
 
-  it('runs openingEffects on ignition, Evolution Lab +2s/tier, and Encore Mask replay with clean 0-progress reset', () => {
-    // Pick a non-immediate-1-shot evolution that has openingEffects
+  it('runs openingEffects on ignition, Evolution Lab +2s/tier, and Encore Mask replay on Ascension with clean 0-progress reset', () => {
+    // Pick a non-immediate-1-shot permanent evolution that has openingEffects
     const evo = WEAPON_EVOLUTIONS.find(
       e =>
+        !e.oneShot &&
         (e.openingEffects?.length ?? 0) > 0 &&
         !(e.openingEffects ?? []).some(ef => ef.do === 'endEvolution') &&
         e.weaponId !== 'encore-mask'
     )!;
     expect(evo).toBeDefined();
 
-    // Evolution Lab tier 2 adds +4000ms; Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call (no head-start tick)
+    // Evolution Lab tier 2 adds +4000ms (and reduces Overcharge target by 1); Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call
     let s = startEvoFight(
       [evo.weaponId, 'encore-mask'],
       { [evo.weaponId]: evo.id, 'encore-mask': 'encore-mask:standing-ovation' },
@@ -336,21 +336,21 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: evo.weaponId });
     const tActive = trackerOf(s, evo.weaponId);
     expect(tActive.phase).toBe('active');
+    expect(tActive.permanent).toBe(true);
     expect(tActive.durationMs).toBe(evo.durationMs + 4000 + 4000);
 
-    // Expire the evolution -> Encore blast + Curtain Call (×1.3), zero head-start tick
-    const hpBeforeEnd = s.foeHp;
+    // Ticking past durationMs keeps permanent evolution active; Ascending it fires Encore blast + Curtain Call (×1.3) and resets overchargeProgress to 0
     s = tick(s, tActive.activeRemainingMs + 250, 250);
-    expect(trackerOf(s, evo.weaponId).phase).toBe('cooldown');
-    expect(hpBeforeEnd - s.foeHp).toBeGreaterThanOrEqual(24);
+    expect(trackerOf(s, evo.weaponId).phase).toBe('active');
+    const hpBeforeAscend = s.foeHp;
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: evo.weaponId });
+    const tAscended = trackerOf(s, evo.weaponId);
+    expect(tAscended.phase).toBe('active');
+    expect(tAscended.ascensionTier).toBe(2);
+    expect(hpBeforeAscend - s.foeHp).toBeGreaterThanOrEqual(24);
     expect(s.nextSetMultiplier).toBeGreaterThanOrEqual(1.3);
-
-    // After 3s cooldown finishes, evolution always resets cleanly to 0 progress (no external head-start ticks)
-    s = tick(s, EVOLUTION_CHASSIS.defaultCooldownMs + 250, 250);
-    const tRecharged = trackerOf(s, evo.weaponId);
-    expect(tRecharged.phase).toBe('charging');
-    expect(tRecharged.progress).toBe(0);
-    expect(tRecharged.almostReady).toBe(false);
+    expect(tAscended.overchargeProgress).toBe(0);
+    expect(tAscended.almostReady).toBe(false);
   });
 
   it('strictly ignores evolutionChargeBonus / extraEvolutionChargeBonus and honors extendEvolutions target "other"', () => {

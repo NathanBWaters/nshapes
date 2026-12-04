@@ -10,12 +10,22 @@
  */
 import type { AttributeName, Card, PlayerStats, Weapon } from '@/types';
 import { getArmoryWeapon } from '../data/armory';
-import { HINTED_SET_MS, WEAPON_GROWTH, growthKey, growthStatBonus, type GrowthDef, type SetTest } from '../data/weaponGrowth';
+import { HINTED_SET_MS, WEAPON_GROWTH, growthKey, growthStatBonus, type GrowthDef } from '../data/weaponGrowth';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
 import { applyEffect } from '../rules/engine';
-import type { RunState } from '../types';
-import { GRID_COLS, emit, refreshSources, type Draft, type FightEventKind, type GrowthSignal } from './fight';
+import type { RunState, WeaponGrowthDef, WeaponGrowthSetTest, WeaponGrowthWatch } from '../types';
+import {
+  applyFightMult,
+  GRID_COLS,
+  emit,
+  refreshSources,
+  type Draft,
+  type FightEventKind,
+  type GrowthSignal,
+} from './fight';
+
+type RuntimeGrowthDef = Omit<GrowthDef, 'watch' | 'proc'> & Partial<WeaponGrowthDef> & { watch: WeaponGrowthWatch };
 
 /** Something a weapon may be watching for. */
 export type GrowthEvent =
@@ -25,7 +35,37 @@ export type GrowthEvent =
   | { on: 'trick'; kind: TrickKind }
   | { on: 'own'; weaponId: string }
   | { on: 'feat'; name: string }
-  | { on: 'doubled' | 'healed' | 'hurt' | 'hintUsed' | 'graceUsed' | 'cardBurned' | 'linkDestroyed' | 'cardBroken' | 'evolutionEnd' };
+  | {
+      on:
+        | 'doubled'
+        | 'healed'
+        | 'overheal'
+        | 'hurt'
+        | 'hintUsed'
+        | 'graceUsed'
+        | 'cardBurned'
+        | 'linkDestroyed'
+        | 'cardBroken'
+        | 'evolutionStart'
+        | 'evolutionAscend'
+        | 'evolutionEnd'
+        | 'trapDefused'
+        | 'parry'
+        | 'perfectParry'
+        | 'boardWipe'
+        | 'shieldBlocked'
+        | 'markedMatched'
+        | 'echoSet';
+    };
+
+/** Apply optional `softCap` diminishing slope to raw stack count for uncapped growth tracks. */
+export const effectiveGrowthStacks = (
+  stacks: number,
+  softCap?: { at: number; slope: number }
+): number => {
+  if (!softCap || stacks <= softCap.at) return stacks;
+  return softCap.at + (stacks - softCap.at) * softCap.slope;
+};
 
 const valueOf = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 
@@ -36,10 +76,12 @@ export const cornerSlots = (boardLength: number): number[] => {
   return [...new Set([0, Math.min(GRID_COLS - 1, boardLength - 1), lastRow, boardLength - 1])];
 };
 
-const passes = (d: Draft, test: SetTest | undefined, ev: Extract<GrowthEvent, { on: 'set' }>): boolean => {
+const passes = (d: Draft, test: WeaponGrowthSetTest | undefined, ev: Extract<GrowthEvent, { on: 'set' }>): boolean => {
   switch (test) {
     case undefined: return true;
     case 'fullHearts': return d.hearts !== null && d.maxHearts !== null && d.hearts >= d.maxHearts;
+    case 'lowHearts': return d.hearts !== null && d.hearts <= Math.max(2, Math.floor((d.maxHearts ?? 4) / 2));
+    case 'unhintedHoard': return !ev.hinted && d.stats.hints >= 3;
     case 'rainbow': return ev.rainbow;
     case 'hinted': return ev.hinted;
     case 'oneTwoThree': return new Set(ev.cards.map(c => c.number)).size === 3;
@@ -54,12 +96,12 @@ const passes = (d: Draft, test: SetTest | undefined, ev: Extract<GrowthEvent, { 
   }
 };
 
-/** Does this event count for this track? `null`: the event is not what it watches. */
-const counts = (d: Draft, def: GrowthDef, weaponId: string, ev: GrowthEvent): boolean | null => {
-  const w = def.watch;
+/** Does one watch match this event? `null`: the event is not what it watches. */
+const watchMatches = (d: Draft, w: WeaponGrowthWatch, weaponId: string, ev: GrowthEvent): boolean | null => {
+  if (w.on === 'evolutionEnd' && ev.on === 'evolutionAscend') return true;
   if (w.on !== ev.on) return null;
   switch (ev.on) {
-    case 'set': return passes(d, (w as { test?: SetTest }).test, ev);
+    case 'set': return passes(d, (w as { test?: WeaponGrowthSetTest }).test, ev);
     case 'mistake': return !(w as { allRed?: boolean }).allRed || ev.cards.every(c => valueOf(c, 'color') === 'red');
     case 'weapon': return (w as { kind: WeaponTriggerKind }).kind === ev.kind ? true : null;
     case 'trick': return (w as { kind: TrickKind }).kind === ev.kind ? true : null;
@@ -69,9 +111,22 @@ const counts = (d: Draft, def: GrowthDef, weaponId: string, ev: GrowthEvent): bo
   }
 };
 
-/** Put the grown numbers into the held weapons, the baked stats and the weapon chances. */
+/** Does this event count for this track (checking primary `watch` + optional `alsoWatch`)? */
+const counts = (d: Draft, def: RuntimeGrowthDef, weaponId: string, ev: GrowthEvent): boolean | null => {
+  const watches: readonly WeaponGrowthWatch[] = def.alsoWatch?.length ? [def.watch, ...def.alsoWatch] : [def.watch];
+  let matchedAnyWatch = false;
+  for (const w of watches) {
+    const res = watchMatches(d, w, weaponId, ev);
+    if (res === true) return true;
+    if (res === false) matchedAnyWatch = true;
+  }
+  return matchedAnyWatch ? false : null;
+};
+
+/** Put the grown numbers into the held weapons, the baked stats and the weapon chances, recording pure grown stat deltas. */
 const rebuild = (d: Draft, weaponId: string) => {
   const grown = growthStatBonus(d.growth, weaponId);
+  d.growthStatDeltas = { ...(d.growthStatDeltas ?? {}), [weaponId]: { ...grown } };
   const stats = { ...d.stats } as unknown as Record<string, number>;
   const chances = { ...d.baseChances };
   d.weapons = d.weapons.map(old => {
@@ -91,7 +146,7 @@ const rebuild = (d: Draft, weaponId: string) => {
   refreshSources(d);
 };
 
-const gain = (d: Draft, weaponId: string, slot: number, index: number, def: GrowthDef) => {
+const gain = (d: Draft, weaponId: string, slot: number, index: number, def: RuntimeGrowthDef) => {
   const key = growthKey(weaponId, index);
   const track = d.growth[key] ?? { stacks: 0, progress: 0 };
   const cap = def.max ?? Infinity;
@@ -103,6 +158,18 @@ const gain = (d: Draft, weaponId: string, slot: number, index: number, def: Grow
   // Named after the weapon, so its place on the belt jumps and the fight log credits it
   const prev = d._chain;
   d._chain = [...prev, `w${slot}:${weaponId}#grow`];
+  if (def.compoundingMult && def.compoundingMult > 1) {
+    const wName = d.weapons[slot]?.name ?? getArmoryWeapon(weaponId)?.name ?? weaponId;
+    const effDelta = def.softCap && stacks > def.softCap.at ? 1 + (def.compoundingMult - 1) * def.softCap.slope : def.compoundingMult;
+    applyFightMult(d, {
+      key: `growth:${weaponId}:${index}`,
+      label: wName,
+      sourceRef: `weapon:${weaponId}`,
+      mode: 'multiply',
+      amount: effDelta,
+      weaponId,
+    });
+  }
   emit(d, 'power_up', stacks, def.gives);
   if (def.now) applyEffect(d, def.now);
   d._chain = prev;
@@ -117,7 +184,8 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
   d.weapons.forEach((w, slot) => {
     if (w.id === UNDERSTUDY_ID || seen.has(w.id)) return;
     seen.add(w.id);
-    (WEAPON_GROWTH[w.id] ?? []).forEach((def, index) => {
+    (WEAPON_GROWTH[w.id] ?? []).forEach((rawDef, index) => {
+      const def = rawDef as RuntimeGrowthDef;
       const ok = counts(d, def, w.id, ev);
       if (ok === null) return;
       const key = growthKey(w.id, index);
@@ -144,10 +212,11 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
       d.weapons.forEach((w, slot) => {
         if (w.id === UNDERSTUDY_ID || rolled.has(w.id)) return;
         rolled.add(w.id);
-        (WEAPON_GROWTH[w.id] ?? []).forEach((def, index) => {
+        (WEAPON_GROWTH[w.id] ?? []).forEach((rawDef, index) => {
+          const def = rawDef as RuntimeGrowthDef;
           const stacks = d.growth[growthKey(w.id, index)]?.stacks ?? 0;
           if (!def.proc || stacks <= 0) return;
-          if (counts(d, { ...def, watch: def.proc.on }, w.id, ev) !== true) return;
+          if (watchMatches(d, def.proc.on as WeaponGrowthWatch, w.id, ev) !== true) return;
           if (d._rng.next() * 100 >= def.proc.pct * stacks) return;
           const prev = d._chain;
           d._chain = [...prev, `w${slot}:${w.id}#grow`];
@@ -188,8 +257,22 @@ export const seedGrowth = (d: Draft) => {
 };
 
 const SIMPLE: Partial<Record<FightEventKind, GrowthEvent['on']>> = {
-  healed: 'healed', hurt: 'hurt', hintUsed: 'hintUsed', graceUsed: 'graceUsed', cardBurned: 'cardBurned',
-  linkDestroyed: 'linkDestroyed', stickyBroken: 'cardBroken', evolutionEnd: 'evolutionEnd',
+  healed: 'healed',
+  overheal: 'overheal',
+  hurt: 'hurt',
+  hintUsed: 'hintUsed',
+  graceUsed: 'graceUsed',
+  cardBurned: 'cardBurned',
+  linkDestroyed: 'linkDestroyed',
+  stickyBroken: 'cardBroken',
+  evolutionStart: 'evolutionStart',
+  evolutionAscend: 'evolutionAscend',
+  evolutionEnd: 'evolutionEnd',
+  trapDefused: 'trapDefused',
+  boardWipe: 'boardWipe',
+  shieldBlocked: 'shieldBlocked',
+  markedMatched: 'markedMatched',
+  echoSet: 'echoSet',
 };
 
 /** Route queued fight growth signals into `noteGrowth` (wired via `FightHooks.onGrowth`). */
@@ -198,7 +281,10 @@ export const handleGrowthSignal = (d: Draft, ev: GrowthSignal) => {
   else if (ev.on === 'doubled') noteGrowth(d, { on: 'doubled' });
   else if (ev.on === 'weapon' && ev.kind) noteGrowth(d, { on: 'weapon', kind: ev.kind });
   else if (ev.on === 'trick' && ev.trick) noteGrowth(d, { on: 'trick', kind: ev.trick });
-  else if (SIMPLE[ev.on]) noteGrowth(d, { on: SIMPLE[ev.on] } as GrowthEvent);
+  else if (ev.on === 'parry') {
+    noteGrowth(d, { on: 'parry' });
+    if (ev.perfect) noteGrowth(d, { on: 'perfectParry' });
+  } else if (SIMPLE[ev.on]) noteGrowth(d, { on: SIMPLE[ev.on] } as GrowthEvent);
 };
 
 /**

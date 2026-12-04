@@ -329,8 +329,8 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
     expect(BASE_RULES.powerCardBonus).toBe(5);
     expect(COLLATERAL_DAMAGE).toEqual({ explosion: 2, laser: 4, ricochet: 2, connected: 2 });
 
-    // Compressed Multipliers
-    expect(BASE_RULES.maxNextSetMultiplier).toBe(2.5);
+    // Multipliers (nextSetMultiplier ceiling lifted to 10× for compounding late-game builds)
+    expect(BASE_RULES.maxNextSetMultiplier).toBe(10);
     expect(SURGE_RULES.multiplier).toBe(1.8);
     expect(SURGE_RULES.flatBonus).toBe(12);
     expect(PARRY_RULES.anyParryMult).toBe(1.15);

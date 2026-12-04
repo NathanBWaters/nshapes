@@ -15,6 +15,7 @@ import type {
   Effect,
   FightCounterKey,
   FightScalingKey,
+  Modifiers,
   RefillBiasSpec,
   RuleSource,
   SynergyAttrId,
@@ -218,6 +219,8 @@ export type EvolutionCondition =
   /** Understudy-exclusive: count left neighbor procs */
   | { kind: 'understudy_mirror'; mode: 'left_weapon_proc'; target?: number };
 
+export type WeaponEvolutionLifecycle = 'permanent' | 'one_shot' | 'timed';
+
 export interface WeaponEvolutionDef {
   /** Stable unique ID, e.g. `'blast-powder:cluster-charge'` */
   id: string;
@@ -232,19 +235,23 @@ export interface WeaponEvolutionDef {
   shortVerb?: string;
   icon: IconName;
   accent: string;
-  /** Deterministic micro-objective that ignites this weapon's evolution */
+  /** Deterministic micro-objective that ignites (and ascends) this weapon's evolution */
   condition: EvolutionCondition;
   /** Full plain-English trigger condition shown in WeaponExplainer */
   conditionText: string;
   /** Ultra-short HUD badge trigger (<= 22 chars, e.g. "3 Orange in a row") */
   conditionShort?: string;
-  /** Base active duration in ms (18_000–24_000 for timed evos; nominal window for `oneShot: true` evos) */
+  /** Base active duration in ms (12_000–28_000; retained for UI/timed/oneShot compatibility) */
   durationMs: number;
-  /** Post-expiry recharge cooldown in ms (default 3_000) */
+  /** Post-expiry recharge cooldown in ms (default 3_000, used by `one_shot` / `timed` evos) */
   cooldownMs?: number;
   /** True for high-focus 1-shot finishers that end immediately via `endEvolution` upon firing their payoff */
   oneShot?: boolean;
-  /** True for rare straightforward stat workhorse evolutions (strictly <= 10 across all 186) */
+  /** Lifecycle override (defaults to `'one_shot'` when `oneShot` is true, else `'permanent'`) */
+  lifecycle?: WeaponEvolutionLifecycle;
+  /** Execution difficulty tier (1 = Easy/Reliable, 2 = Tactical, 3 = Hard/Apex) for difficulty-vs-scaling correlation */
+  difficultyTier?: 1 | 2 | 3;
+  /** True for rare straightforward stat workhorse evolutions (strictly <= 10 across all 180) */
   isWorkhorse?: boolean;
   /** Structured 30-node Synergy Graph edges owned by this evolution */
   enables?: readonly SynergyAttrId[];
@@ -256,13 +263,17 @@ export interface WeaponEvolutionDef {
   source: RuleSource;
   /** Optional one-shot opening effects fired on ignition (replayed by Encore Mask) */
   openingEffects?: readonly Effect[];
+  /** Optional effects fired on every permanent Overcharge Ascension (Tier 2, 3, 4…) */
+  onAscend?: readonly Effect[];
+  /** Optional extra charge steps added to `overchargeTarget` per Ascension tier (default 0) */
+  ascensionTargetStep?: number;
   /** Optional `d.evoCounters` keys zeroed each time this evolution ignites */
   resetCounters?: readonly FightCounterKey[];
 }
 
 export type WeaponEvolutionPhase = 'charging' | 'active' | 'cooldown';
 
-/** Live per-weapon timed evolution tracker stored in `RunState.weaponEvolutions`. */
+/** Live per-weapon evolution tracker stored in `RunState.weaponEvolutions`. */
 export interface WeaponEvolutionRuntime {
   weaponId: string;
   evoId: string;
@@ -271,16 +282,24 @@ export interface WeaponEvolutionRuntime {
   progress: number;
   /** Goal count/threshold required to ignite */
   target: number;
-  /** True when `phase === 'charging'` and within 1 step (or >= 75%) of ignition */
+  /** True when `phase === 'charging'` (or overcharging) and within 1 step (or >= 75%) of ignition/ascension */
   almostReady: boolean;
-  /** Remaining active ms while `phase === 'active'` (0 otherwise) */
+  /** Remaining active ms while `phase === 'active'` (stays full `durationMs` on permanent evos) */
   activeRemainingMs: number;
-  /** Total active duration ms for HUD progress ring (includes Encore Mask + Evolution Lab) */
+  /** Total active duration ms for HUD progress ring */
   durationMs: number;
   /** Remaining cooldown ms while `phase === 'cooldown'` (default 3_000ms) */
   cooldownRemainingMs: number;
-  /** How many times this weapon has evolved in this fight (re-triggerable, zero global cap) */
+  /** How many times this weapon has ignited/ascended in this fight (re-triggerable, zero global cap) */
   triggersCount: number;
+  /** True when this evolution remains active permanently once ignited (Ascends on re-trigger) */
+  permanent?: boolean;
+  /** Current Ascension tier (0 while charging, 1 on first ignition, 2+ on each Overcharge Ascension) */
+  ascensionTier?: number;
+  /** Current progress toward next Ascension while `phase === 'active'` and `permanent === true` */
+  overchargeProgress?: number;
+  /** Steps required for the next Ascension while `phase === 'active'` and `permanent === true` */
+  overchargeTarget?: number;
   /** Internal seen trait values for `trait_cycle` conditions */
   seenCycleValues?: (string | number)[];
   /** Baseline synergy counter snapshot when entering `'charging'` (for `synergy_delta`) */
@@ -561,11 +580,16 @@ export interface ParryState {
   effectivePerfectWindowMs?: number;
 }
 
+/** Provenance bucket distinguishing Turn-1 base output from compounded Long-Term Scaling. */
+export type ScalingTier = 'base' | 'scaling';
+
 /** A follow-up damage source triggered by the Set during the same turn (e.g. Rally Horn +11, Free Set +18). */
 export interface SetFollowUpItem {
   label: string;
   amount: number;
   sourceRef?: string;
+  scalingTier?: ScalingTier;
+  causedByEvoId?: string;
 }
 
 /** Per-weapon Balatro-style trigger value badge shown on the GearBelt when a weapon contributes. */
@@ -788,6 +812,121 @@ export interface FighterDef {
   blurb: string;
   /** The fighter's passive(s): 2 for original dual-branch fighters, 1 Brotato +/- core passive for single-root radial webs */
   passives: readonly [PassiveId] | readonly [PassiveId, PassiveId];
+  /** 3 selectable late-term Scaling Passives (player equips strictly 1 active at a time alongside innate `passives`) */
+  scalingPassives?: readonly [ScalingPassiveId, ScalingPassiveId, ScalingPassiveId];
+}
+
+/** All 42 selectable late-term Scaling Passives (14 playable fighters × 3 stances; 1 active at a time). */
+export type ScalingPassiveId =
+  | 'tabby_scar_ledger' | 'tabby_demolition_fervor' | 'tabby_cataclysm_purr'
+  | 'fox_afterburner' | 'fox_wildfire_sly' | 'fox_phantom_heist'
+  | 'panda_iron_karma' | 'panda_seismic_weight' | 'panda_zen_counterweight'
+  | 'penguin_glacial_epoch' | 'penguin_aurora_refraction' | 'penguin_permafrost_canvas'
+  | 'corgi_royal_kennel' | 'corgi_golden_retriever' | 'corgi_zoomies_overdrive'
+  | 'axolotl_abyssal_undertow' | 'axolotl_coral_network' | 'axolotl_prophetic_tide'
+  | 'cairn_tectonic_heirloom' | 'cairn_bedrock_foundation' | 'cairn_avalanche_quarry'
+  | 'drake_white_hot_furnace' | 'drake_ash_phoenix' | 'drake_solar_flare'
+  | 'frog_harmonic_crescendo' | 'frog_four_trait_virtuoso' | 'frog_spectrum_cascade'
+  | 'raccoon_compound_interest' | 'raccoon_master_forger' | 'raccoon_black_market_syndicate'
+  | 'octopus_grand_prestige' | 'octopus_ink_mirror' | 'octopus_kraken_choreography'
+  | 'jellyfish_eye_of_supercell' | 'jellyfish_voltaic_conduit' | 'jellyfish_tempest_conductor'
+  | 'viper_neurotoxin_fangs' | 'viper_serpent_parry' | 'viper_hydra_shedding'
+  | 'hare_symphonic_crescendo' | 'hare_double_time_echo' | 'hare_fermata_overture';
+
+export interface ScalingPassiveDef extends RuleSource {
+  id: ScalingPassiveId;
+  fighter: CharacterName;
+  /** 0 = Stance I (10★), 1 = Stance II (24★), 2 = Stance III (46★); all unlocked in Summit & Practice */
+  slotIndex: 0 | 1 | 2;
+  /** Adventure star milestone to unlock (e.g. 10, 24, 46) */
+  unlockStars: number;
+  name: string;
+  icon: IconName;
+  accent?: string;
+  /** Crisp 1-sentence plain-English description including the Brotato +/- tradeoff (<= 155 chars) */
+  tagline: string;
+  /** Compact HUD chip label (<= 24 chars) */
+  shortHudLabel?: string;
+  synergyTags: readonly SynergyAttrId[];
+  /** Optional tunable constants read by imperative handlers in engine/passives.ts */
+  tuning?: Record<string, number>;
+}
+
+/** Widened canonical Set tests supported by `engine/growth.ts` (backward-compatible with `data/weaponGrowth.ts`). */
+export type WeaponGrowthSetTest =
+  | 'fullHearts'
+  | 'sameColorAgain'
+  | 'corners'
+  | 'oneTwoThree'
+  | 'hinted'
+  | 'rainbow'
+  | 'lowHearts'
+  | 'unhintedHoard';
+
+/** Widened canonical growth watch union supported by `engine/growth.ts`. */
+export type WeaponGrowthWatch =
+  | { on: 'set'; test?: WeaponGrowthSetTest }
+  | { on: 'mistake'; allRed?: boolean }
+  | { on: 'weapon'; kind: WeaponTriggerKind }
+  | { on: 'trick'; kind: TrickKind }
+  | { on: 'own' }
+  | { on: 'doubled' }
+  | { on: 'feat'; name: string }
+  | {
+      on:
+        | 'healed'
+        | 'overheal'
+        | 'hurt'
+        | 'hintUsed'
+        | 'graceUsed'
+        | 'cardBurned'
+        | 'linkDestroyed'
+        | 'cardBroken'
+        | 'evolutionStart'
+        | 'evolutionAscend'
+        | 'evolutionEnd'
+        | 'trapDefused'
+        | 'parry'
+        | 'perfectParry'
+        | 'boardWipe'
+        | 'shieldBlocked'
+        | 'markedMatched'
+        | 'echoSet';
+    };
+
+/** Widened canonical weapon growth definition consumed by `engine/growth.ts`. */
+export interface WeaponGrowthDef {
+  watch: WeaponGrowthWatch;
+  /** Additional equivalent watches (backward-compatible alternative to turning `watch` into an array). */
+  alsoWatch?: readonly WeaponGrowthWatch[];
+  every?: number;
+  unbroken?: boolean;
+  chance?: number;
+  max?: number;
+  stat?: Record<string, number>;
+  mods?: { [K in keyof Modifiers as Modifiers[K] extends number | undefined ? K : never]?: number };
+  /** Per-stack compounding ×Mult applied as `compoundingMult^stacks` in `fightMults` (`scalingTier: 'scaling'`). */
+  compoundingMult?: number;
+  /** Optional soft cap curve after `at` stacks (diminishing marginal growth instead of a hard brick wall). */
+  softCap?: { at: number; slope: number };
+  now?: Effect;
+  proc?: { on: WeaponGrowthWatch; pct: number; effect: Effect };
+  look: string;
+  gives: string;
+}
+
+/** Cross-floor Starfall Summit compounding overrides passed via `RunOverrides.summitScaling`. */
+export interface SummitRunScaling {
+  /** Amplifies in-battle scaling gain rate (addFightMult, addFightScaling, Growth, Ascension, Slot Power) without flattening Set 1 */
+  scalingRateMult?: number;
+  /** Optional Boss Resonance multiplier that ramps smoothly across Sets 1→6 (`1 + (mult-1)*min(1, sets/6)`) */
+  resonanceMult?: number;
+  /** Permanent Board-Slot Power etched across opening board positions at fight start */
+  startingSlotPower?: number;
+  /** Uncapped Starforge stacks past Lv 5 (`weaponId -> stacks`), amplifying that weapon's in-fight scaling rate */
+  weaponStarforge?: Readonly<Record<string, number>>;
+  /** Compounding Evolution Mastery multiplier (amplifies Ascension & Evolution scaling rate) */
+  evoMasteryMult?: number;
 }
 
 export type PassiveId =
@@ -1011,6 +1150,8 @@ export interface AdventureSave {
   bestFoeHpPct?: Record<string, number>;
   /** True once the 5-5 Starfall Summit ending ceremony & crew reunion has played */
   endingSeen?: boolean;
+  /** Active late-term Scaling Passive equipped per fighter (strictly 1 active per fighter; free swap between fights) */
+  activeScalingPassives?: Partial<Record<CharacterName, ScalingPassiveId>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1060,9 +1201,9 @@ export type RunEventType =
   | 'holo_spawn' | 'marked'
   // purity, per-weapon timed evolutions & hazards
   | 'purity' | 'purity_max'
-  /** Per-weapon evolution condition tick, almost-ready anticipation, external charge, ignition, expiry */
+  /** Per-weapon evolution condition tick, almost-ready anticipation, external charge, ignition, ascension, expiry */
   | 'evo_progress' | 'evo_almost' | 'evo_charge'
-  | 'evolution_start' | 'evolution_end'
+  | 'evolution_start' | 'evolution_ascend' | 'evolution_end'
   | 'trap_placed' | 'trap_defused' | 'trap_sprung'
   | 'overkill'
   /** An echo matched another Set for you; its damage is part of the Set's own hit (text = cards) */
@@ -1146,6 +1287,10 @@ export interface FightLogMathItem {
   amount: number;
   note?: string;
   sourceRef?: string;
+  /** Honest separation between Turn-1 base power and compounded Long-Term Scaling */
+  scalingTier?: ScalingTier;
+  /** Propagated evolution ID when this effect/modifier was caused by an active Evolution */
+  causedByEvoId?: string;
 }
 
 /** One thing that happened during an entry (a RunEvent plus the rule source that caused it). */
@@ -1155,8 +1300,10 @@ export interface FightLogLine {
   text?: string;
   /** Skill node, weapon or evolution whose rule caused it (by name) */
   source?: string;
-  /** The same source as something to look up: "weapon:<id>", "node:<id>" or "evo:<id>" */
+  /** The same source as something to look up: "weapon:<id>", "node:<id>", "evo:<id>", "scaling_passive:<id>" */
   sourceRef?: string;
+  scalingTier?: ScalingTier;
+  causedByEvoId?: string;
 }
 
 /** How a Set's own hit was worked out. */
@@ -1169,8 +1316,16 @@ export interface FightLogSetMath {
   baseCards?: number;
   /** Extra damage stored on the matched cards (Power cards, Holo, temporary Card Power — lost when matched) */
   cardBonus?: number;
+  /** Resolved provenance breakdown of `cardBonus` & Holo flat by creator (`Card.powerBySource`, `Card.holoBy`) */
+  cardPowerItems?: FightLogMathItem[];
   /** Permanent Board-Slot Power accumulated on the matched board positions (persists across refills) */
   slotBonus?: number;
+  /** Resolved provenance breakdown of `slotBonus` by creator (`RunState.slotBonusBySource`) */
+  slotBonusItems?: FightLogMathItem[];
+  /** Resolved provenance breakdown of collateral cards (`BoardConnection.createdBy`, blasts, lasers, ricochets) */
+  collateralItems?: FightLogMathItem[];
+  /** Combined product of all compounding `fightMults` buckets active on this Set */
+  compoundingMult?: number;
   /** Plain-English note describing why the cards carried extra damage */
   cardBonusNote?: string;
   /** Pre-multiplier total additive base damage (checked by `base_damage_hit` evolution conditions) */
@@ -1293,6 +1448,11 @@ export interface PassiveState {
   hareFermataShield: boolean;
   /** March Hare: toggles every 2nd Peak Harmony On-Beat to deterministically queue doubleNext */
   harePeakToggle: boolean;
+  /** Generic JSON-safe runtime slots for selectable late-term Scaling Passives */
+  scalingStacks?: number;
+  scalingMult?: number;
+  scalingAux?: number;
+  scalingAux2?: number;
 }
 
 /** Per-rule bookkeeping (sliding windows, once-only triggers, cadence/caps). Keyed by rule key. */
@@ -1309,7 +1469,17 @@ export interface RuleRuntime {
   evoFirings?: number;
 }
 
-/** Permanent fight-long weapon/rule scaling accrued via `addFightScaling` (e.g. Rally +8, Rally ×2, Echo +20%). */
+/** One independent Balatro-style compounding ×Mult bucket stored on `FightScalingState.fightMults`. */
+export interface FightMultBucket {
+  key: string;
+  value: number;
+  stacks: number;
+  label: string;
+  sourceRef: string;
+  causedByEvoId?: string;
+}
+
+/** Permanent fight-long weapon/rule scaling accrued via `addFightScaling` and `addFightMult`. */
 export interface FightScalingState {
   rallyDamageBonus?: number;
   rallyDamageMult?: number;
@@ -1330,6 +1500,41 @@ export interface FightScalingState {
   maxHintsBonus?: number;
   hintBridgeChanceBonus?: number;
   cascadeEchoDamageBonus?: number;
+  // ── Exponential & Second-Order Fight Scaling ──
+  /** Named compounding ×Mult buckets (distinct keys multiply together: `∏ bucket.value`) */
+  fightMults?: Record<string, FightMultBucket>;
+  /** Permanent flat base Set damage itemized by creator sourceRef (`addFightScaling('baseDamage')`) */
+  baseDamageBySource?: Record<string, { amount: number; label: string; causedByEvoId?: string }>;
+  /** Permanent extra additive mult per Holo card on top of `BASE_RULES.holoCardMult` */
+  holoMultBonus?: number;
+  /** Permanent extra slot power added on every future `empowerSlots` paint */
+  slotPowerGainBonus?: number;
+  /** Multiplicative scale on future `empowerSlots` paint gains (default 1) */
+  slotPaintScale?: number;
+  /** Multiplicative scale on existing Board-Slot Power damage when matched (default 1) */
+  slotPowerMult?: number;
+  /** Permanent extra Card Power added to new Power cards & `empowerBoard` */
+  cardPowerBonus?: number;
+  /** Permanent Card Power stamped onto newly refilled cards */
+  refillCardPowerBonus?: number;
+  /** Multiplicative scale on Card Power (`card.bonusPoints`) damage when matched (default 1) */
+  cardPowerMult?: number;
+  /** Multiplicative scale on Burn wave damage (default 1) */
+  burnMult?: number;
+  /** Multiplicative scale on Blast / Laser / Ricochet / Wipe collateral damage (default 1) */
+  blastMult?: number;
+  /** Multiplicative scale on Echo Set damage (default 1) */
+  echoDamageMult?: number;
+  /** Multiplicative scale on Sets containing any Marked card (default 1) */
+  markMult?: number;
+  /** Permanent extra Set damage per Speed Combo step */
+  comboStepDamageBonus?: number;
+  /** Permanent extra Set damage per Snowball stack */
+  snowballStepBonus?: number;
+  /** Permanent extra collateral per Ricochet card */
+  ricochetDamageBonus?: number;
+  /** Second-order apex: amplifies subsequent `addFightMult`/`addFightScaling`/`empowerSlots` gains (default 1, cap 4) */
+  scalingGainMult?: number;
   /** Tracks once-per-fight scaling guards keyed by rule/evo ID */
   onceGuards?: Record<string, boolean>;
 }
@@ -1401,6 +1606,14 @@ export interface RunState {
    * strictly distinct from temporary Card Power (`card.bonusPoints`).
    */
   slotBonus?: number[];
+  /** Provenance breakdown of `slotBonus` per board slot (`slot -> { sourceRef: amount }`). Zero gameplay side effects. */
+  slotBonusBySource?: Record<string, number>[];
+  /** Provenance sourceRef of what ignited each burning card (`cardId -> sourceRef`). Zero gameplay side effects. */
+  burnIgnitedBy?: Record<string, string>;
+  /** Per-weapon stat deltas contributed purely by in-fight `WEAPON_GROWTH` (separating base Lv1–5 vs grown stats). */
+  growthStatDeltas?: Record<string, Record<string, number>>;
+  /** Active cross-floor Starfall Summit scaling overrides (undefined in Adventure Mode). */
+  summitScaling?: SummitRunScaling;
   /** Active one-shot or scoped trait refill override queued by `setRefillBias` */
   refillBias?: {
     bias: RefillBiasSpec;
@@ -1521,6 +1734,8 @@ export interface RunState {
   // Fighter passives, skill nodes & rules
   /** Empty on bare levels */
   passives: PassiveId[];
+  /** Currently equipped late-term Scaling Passive for this fighter (strictly 1 active at a time; null/undefined on bare levels) */
+  scalingPassive?: ScalingPassiveId | null;
   passive: PassiveState;
   /** Owned skill-node ids that are live this fight */
   skillNodes: string[];

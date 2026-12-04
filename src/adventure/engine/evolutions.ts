@@ -13,6 +13,7 @@ import type {
   RunState,
   SynergyCounters,
   WeaponEvolutionDef,
+  WeaponEvolutionLifecycle,
   WeaponEvolutionRuntime,
 } from '../types';
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
@@ -111,6 +112,32 @@ const TRICK_BY_WEAPON_ID: Partial<Record<string, TrickKind>> = {
   'wild-card': 'wild',
 };
 
+/** Resolve an evolution's runtime lifecycle (`one_shot` if `oneShot: true`, else `'permanent'` by default). */
+export const evolutionLifecycle = (def: WeaponEvolutionDef): WeaponEvolutionLifecycle =>
+  def.lifecycle ?? (def.oneShot ? 'one_shot' : 'permanent');
+
+/** True when this evolution stays permanently active once ignited and Ascends on subsequent triggers. */
+export const isPermanentEvolution = (def: WeaponEvolutionDef): boolean =>
+  evolutionLifecycle(def) === 'permanent';
+
+const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: number): number => {
+  const base = conditionTarget(def.condition);
+  const stepAdd = (def.ascensionTargetStep ?? 0) * Math.max(0, currentTier - 1);
+  const labReduction = Math.floor((d.evolutionLabTier ?? 0) / 2);
+  const modReduction = Math.max(0, Math.round(mods(d).overchargeTargetReduction ?? 0));
+  let otherScale = 1;
+  if (!d.blankEvolutionRules) {
+    for (const active of d.weaponEvolutions) {
+      if (active.phase !== 'active' || active.weaponId === def.weaponId) continue;
+      const otherDef = getWeaponEvolution(active.evoId);
+      const s = otherDef?.source.modifiers?.otherEvoDurationScale;
+      if (s !== undefined && s > 0 && s < 1) otherScale *= s;
+    }
+  }
+  const scaled = Math.round((base + stepAdd) * otherScale);
+  return Math.max(2, scaled - labReduction - modReduction);
+};
+
 const isAlmostReady = (progress: number, target: number): boolean =>
   target > 1 ? progress >= target - 1 || progress / target >= 0.75 : false;
 
@@ -119,20 +146,28 @@ const makeTracker = (
   evoId: string,
   def: WeaponEvolutionDef,
   synergy: SynergyCounters
-): WeaponEvolutionRuntime => ({
-  weaponId,
-  evoId,
-  phase: 'charging',
-  progress: 0,
-  target: conditionTarget(def.condition),
-  almostReady: false,
-  activeRemainingMs: 0,
-  durationMs: def.durationMs,
-  cooldownRemainingMs: 0,
-  triggersCount: 0,
-  ...(def.condition.kind === 'synergy_delta' ? { synergyBaseline: synergy[def.condition.attr] ?? 0 } : {}),
-  ...(def.condition.kind === 'sets_or_proc' ? { altSetsProgress: 0 } : {}),
-});
+): WeaponEvolutionRuntime => {
+  const target = conditionTarget(def.condition);
+  const permanent = isPermanentEvolution(def);
+  return {
+    weaponId,
+    evoId,
+    phase: 'charging',
+    progress: 0,
+    target,
+    almostReady: false,
+    activeRemainingMs: 0,
+    durationMs: def.durationMs,
+    cooldownRemainingMs: 0,
+    triggersCount: 0,
+    permanent,
+    ascensionTier: 0,
+    overchargeProgress: 0,
+    overchargeTarget: target,
+    ...(def.condition.kind === 'synergy_delta' ? { synergyBaseline: synergy[def.condition.attr] ?? 0 } : {}),
+    ...(def.condition.kind === 'sets_or_proc' ? { altSetsProgress: 0 } : {}),
+  };
+};
 
 /** Build initial per-weapon evolution trackers at fight start. */
 export const initWeaponEvolutions = (
@@ -202,6 +237,21 @@ const effectiveDurationMsFor = (d: Draft, def: WeaponEvolutionDef): number => {
   return Math.max(2000, Math.round(baseMs * otherScale));
 };
 
+const currentProgressOf = (t: WeaponEvolutionRuntime): number =>
+  t.phase === 'active' ? (t.overchargeProgress ?? 0) : t.progress;
+
+const currentTargetOf = (t: WeaponEvolutionRuntime): number =>
+  t.phase === 'active' ? (t.overchargeTarget ?? t.target) : t.target;
+
+const canAdvanceTracker = (d: Draft, t: WeaponEvolutionRuntime, def: WeaponEvolutionDef): boolean => {
+  if (d._ascendingEvoId === t.evoId) return false;
+  if (t.phase === 'charging') return true;
+  if (t.phase === 'active' && (t.permanent ?? isPermanentEvolution(def))) {
+    return !d._ascendedThisAction.has(t.evoId);
+  }
+  return false;
+};
+
 const updateTrackerProgress = (
   d: Draft,
   index: number,
@@ -209,7 +259,36 @@ const updateTrackerProgress = (
   def: WeaponEvolutionDef
 ): boolean => {
   const t = d.weaponEvolutions[index];
-  if (!t || t.phase !== 'charging') return false;
+  if (!t || !canAdvanceTracker(d, t, def)) return false;
+
+  if (t.phase === 'active') {
+    const ocTarget = t.overchargeTarget ?? overchargeTargetFor(d, def, t.ascensionTier ?? 1);
+    const clamped = Math.max(0, Math.min(ocTarget, nextProgress));
+    if (clamped >= ocTarget) {
+      ascendWeaponEvolution(d, index);
+      return true;
+    }
+    const prev = t.overchargeProgress ?? 0;
+    const wasAlmost = t.almostReady;
+    const nowAlmost = isAlmostReady(clamped, ocTarget);
+    if (clamped !== prev || nowAlmost !== wasAlmost || t.overchargeTarget !== ocTarget) {
+      d.weaponEvolutions[index] = {
+        ...t,
+        overchargeProgress: clamped,
+        overchargeTarget: ocTarget,
+        almostReady: nowAlmost,
+      };
+      if (clamped > prev) {
+        const prevChain = d._chain;
+        d._chain = [...prevChain, `weapon:${t.weaponId}`];
+        emit(d, 'evo_progress', clamped, `${clamped}/${ocTarget}`);
+        if (nowAlmost && !wasAlmost) emit(d, 'evo_almost', clamped, def.name);
+        d._chain = prevChain;
+      }
+    }
+    return false;
+  }
+
   const clamped = Math.max(0, Math.min(t.target, nextProgress));
   if (clamped >= t.target) {
     igniteWeaponEvolution(d, index);
@@ -261,6 +340,8 @@ export const igniteWeaponEvolution = (
 
   const durationMs = effectiveDurationMsFor(d, def);
   const triggersCount = t.triggersCount + 1;
+  const permanent = isPermanentEvolution(def);
+  const ocTarget = overchargeTargetFor(d, def, 1);
   d.weaponEvolutions[index] = {
     ...t,
     phase: 'active',
@@ -270,9 +351,18 @@ export const igniteWeaponEvolution = (
     durationMs,
     cooldownRemainingMs: 0,
     triggersCount,
+    permanent,
+    ascensionTier: 1,
+    overchargeProgress: 0,
+    overchargeTarget: ocTarget,
     seenCycleValues: undefined,
     altSetsProgress: 0,
+    ...(permanent && def.condition.kind === 'synergy_delta'
+      ? { synergyBaseline: d.synergy[def.condition.attr] ?? 0 }
+      : {}),
   };
+  // Prevent the same Set/action that ignited this evolution from also Ascending it on the same action
+  if (permanent) d._ascendedThisAction.add(def.id);
 
   resetEvoScopedRuleCounters(d, def.id);
 
@@ -316,6 +406,72 @@ export const igniteWeaponEvolution = (
     for (const eff of opts?.extraOpeningEffects ?? []) applyEffect(d, eff, def.name, t.weaponId);
   }
   d._chain = prevChain;
+};
+
+/**
+ * Ascend an already-active permanent weapon evolution (`Tier N -> Tier N+1`),
+ * running `onAscend` effects, firing Encore Mask bonuses, and emitting `evolution_ascend`
+ * with strict 1-per-action re-entrancy & self-charge protection.
+ */
+export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
+  const t = d.weaponEvolutions[index];
+  if (!t || t.phase !== 'active') return false;
+  const def = getWeaponEvolution(t.evoId);
+  if (!def || !(t.permanent ?? isPermanentEvolution(def))) return false;
+  if (d._ascendedThisAction.has(def.id)) return false;
+  const finalFoeAlreadyDefeated = !d.level.rules.sandbox && d.foeHp <= 0 && d.wave >= d.level.foes.length - 1;
+  if (finalFoeAlreadyDefeated) return false;
+
+  d._ascendedThisAction.add(def.id);
+  const nextTier = (t.ascensionTier ?? 1) + 1;
+  const nextOcTarget = overchargeTargetFor(d, def, nextTier);
+
+  d.weaponEvolutions[index] = {
+    ...t,
+    ascensionTier: nextTier,
+    triggersCount: t.triggersCount + 1,
+    overchargeProgress: 0,
+    overchargeTarget: nextOcTarget,
+    almostReady: false,
+    seenCycleValues: undefined,
+    altSetsProgress: 0,
+    ...(def.condition.kind === 'synergy_delta'
+      ? { synergyBaseline: d.synergy[def.condition.attr] ?? 0 }
+      : {}),
+  };
+
+  d.evolutionsTriggered += 1;
+  d.fightMetrics.evolutionsTriggered += 1;
+  d.fightMetrics.weaponEvos[t.weaponId] = (d.fightMetrics.weaponEvos[t.weaponId] ?? 0) + 1;
+  refreshSources(d);
+
+  const prevChain = d._chain;
+  const prevAscending = d._ascendingEvoId;
+  d._chain = [...prevChain, `evo:${def.id}`];
+  d._ascendingEvoId = def.id;
+  try {
+    emit(d, 'evolution_ascend', nextTier, `${def.name} ★${nextTier}`);
+    enqueue(d, 'evolutionAscend', undefined, undefined, { weaponId: t.weaponId });
+    notifyEvoEvent(d, { on: 'resource', action: 'any_evolution_started', sourceWeaponId: t.weaponId });
+
+    if (!d.blankEvolutionRules) {
+      for (const eff of def.onAscend ?? []) applyEffect(d, eff, def.name, t.weaponId);
+    }
+
+    // Encore Mask triggers on permanent Ascension as well as 1-shot expiry
+    const mNow = mods(d);
+    const encoreDamage = mNow.encoreDamage ?? 0;
+    const encoreCoins = mNow.encoreFinaleCoins ?? 0;
+    if (encoreDamage > 0) {
+      emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
+      if (encoreCoins > 0) addCoins(d, encoreCoins);
+      fireOpening(d, def.id);
+    }
+  } finally {
+    d._ascendingEvoId = prevAscending;
+    d._chain = prevChain;
+  }
+  return true;
 };
 
 /**
@@ -369,7 +525,7 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
 /** Hard upper ceiling (ms) on active remaining time reachable via `extendEvolutions`. */
 export const MAX_EXTENDED_EVO_REMAINING_MS = 35_000;
 
-/** Extend active weapon evolution timers (`target`: 'all' | 'self' | 'other'), capped at `min(35s, 2× initial duration)`. */
+/** Extend active weapon evolution timers (or advance Overcharge on permanent evos). */
 export const extendEvolutions = (
   d: Draft,
   ms: number,
@@ -378,7 +534,8 @@ export const extendEvolutions = (
 ): boolean => {
   if (ms <= 0) return false;
   let extended = false;
-  d.weaponEvolutions = d.weaponEvolutions.map(e => {
+  const permAdvanceIndices: { idx: number; def: WeaponEvolutionDef; ticks: number }[] = [];
+  d.weaponEvolutions = d.weaponEvolutions.map((e, idx) => {
     if (e.phase !== 'active') return e;
     if (target === 'self' && sourceWeaponId && e.weaponId !== sourceWeaponId) return e;
     if (target === 'other' && sourceWeaponId && e.weaponId === sourceWeaponId) return e;
@@ -386,11 +543,54 @@ export const extendEvolutions = (
     const initialDurationMs = def ? effectiveDurationMsFor(d, def) : e.durationMs;
     const cap = Math.min(MAX_EXTENDED_EVO_REMAINING_MS, initialDurationMs * 2);
     const nextRemaining = Math.max(e.activeRemainingMs, Math.min(cap, e.activeRemainingMs + ms));
+    const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
+    if (isPerm && def) {
+      permAdvanceIndices.push({ idx, def, ticks: Math.max(1, Math.round(ms / 3000)) });
+      extended = true;
+      return nextRemaining > e.activeRemainingMs
+        ? { ...e, activeRemainingMs: nextRemaining, durationMs: Math.max(e.durationMs, nextRemaining) }
+        : e;
+    }
     if (nextRemaining <= e.activeRemainingMs) return e;
     extended = true;
     return { ...e, activeRemainingMs: nextRemaining, durationMs: Math.max(e.durationMs, nextRemaining) };
   });
+  for (const item of permAdvanceIndices) {
+    const cur = d.weaponEvolutions[item.idx];
+    if (cur && canAdvanceTracker(d, cur, item.def)) {
+      updateTrackerProgress(d, item.idx, (cur.overchargeProgress ?? 0) + item.ticks, item.def);
+    }
+  }
   return extended;
+};
+
+/** Advance charging evolutions AND Overcharge/Ascension on active permanent evolutions. */
+export const ascendEvolutions = (
+  d: Draft,
+  target: 'all' | 'self' | 'other',
+  amount: number,
+  sourceWeaponId?: string
+): boolean => {
+  if (amount <= 0 || !d.features.has('evolutions')) return false;
+  let advancedAny = false;
+  for (let i = 0; i < d.weaponEvolutions.length; i++) {
+    const t = d.weaponEvolutions[i];
+    if (target === 'self' && sourceWeaponId && t.weaponId !== sourceWeaponId) continue;
+    if (target === 'other' && sourceWeaponId && t.weaponId === sourceWeaponId) continue;
+    const def = getWeaponEvolution(t.evoId);
+    if (!def || !canAdvanceTracker(d, t, def)) continue;
+    advancedAny = true;
+    if (def.condition.kind === 'synergy_delta') {
+      const base = (t.synergyBaseline ?? d.synergy[def.condition.attr] ?? 0) - amount;
+      d.weaponEvolutions[i] = { ...t, synergyBaseline: base };
+    }
+    const prevChain = d._chain;
+    d._chain = [...prevChain, `weapon:${t.weaponId}`];
+    emit(d, 'evo_charge', amount, def.name);
+    d._chain = prevChain;
+    updateTrackerProgress(d, i, currentProgressOf(t) + amount, def);
+  }
+  return advancedAny;
 };
 
 /** Dev/sandbox-only helper (`DEV_ADVANCE_EVO`): advances charging weapon evolutions directly. */
@@ -501,9 +701,11 @@ export const setAdvancesChargingEvo = (
   linkedSlots: ReadonlySet<number>,
   tracker: WeaponEvolutionRuntime
 ): boolean => {
-  if (tracker.phase !== 'charging') return false;
   const def = getWeaponEvolution(tracker.evoId);
   if (!def) return false;
+  if (tracker.phase !== 'charging' && !(tracker.phase === 'active' && (tracker.permanent ?? isPermanentEvolution(def)))) {
+    return false;
+  }
   const cond = def.condition;
   const concrete = set.filter(c => !c.isWild);
   const sameColor = concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
@@ -585,10 +787,10 @@ export const setAdvancesChargingEvo = (
   }
 };
 
-/** Evaluate every charging per-weapon evolution after a Set (manual or Echo) finishes resolving. */
+/** Evaluate every charging (or Overcharging permanent) per-weapon evolution after a Set (manual or Echo) finishes resolving. */
 export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) => {
   if (!d.features.has('evolutions') || d.weaponEvolutions.length === 0) return;
-  const step = 1;
+  const step = 1 + Math.max(0, Math.round(mods(d).evoChargeSpeedBonus ?? 0));
   const allDiffShape =
     tel.allDiffShape ??
     (() => {
@@ -598,18 +800,19 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
 
   for (let i = 0; i < d.weaponEvolutions.length; i++) {
     const t = d.weaponEvolutions[i];
-    if (t.phase !== 'charging') continue;
     const def = getWeaponEvolution(t.evoId);
-    if (!def) continue;
+    if (!def || !canAdvanceTracker(d, t, def)) continue;
     const cond = def.condition;
+    const curProg = currentProgressOf(t);
+    const curTarget = currentTargetOf(t);
 
     switch (cond.kind) {
       case 'color_set': {
         const hit = cond.exclude && cond.color !== 'any_same'
           ? !tel.graceUsed && tel.matched.every(c => c.isWild || c.color !== cond.color)
           : !tel.graceUsed && tel.sameColor && (cond.color === 'any_same' || tel.color === cond.color);
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'shape_set': {
@@ -619,8 +822,8 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
             : cond.shape === 'all_diff'
               ? !tel.graceUsed && allDiffShape
               : !tel.graceUsed && tel.sameShape && (cond.shape === 'any_same' || tel.shape === cond.shape);
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'number_set': {
@@ -630,8 +833,8 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           (cond.mode === 'same'
             ? tel.numberMode === 'same' && (cond.value === undefined || tel.numberValue === cond.value)
             : tel.numberMode === 'diff');
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'exact_diff_traits': {
@@ -650,20 +853,20 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           const sameAttrs = d.attributes.filter(a => !tel.differingAttrs.includes(a));
           hit = sameAttrs.length === 1 && sameAttrs[0] === cond.onlySameAttr;
         }
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'rainbow_set': {
         const hit = !tel.graceUsed && tel.rainbow;
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'board_geometry': {
         const hit = tel.slots.length === 3 && new Set(tel.slots.map(s => Math.floor(s / GRID_COLS))).size === 1;
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'trait_cycle': {
@@ -677,43 +880,48 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           if (!seen.includes(val)) {
             seen.push(val);
             d.weaponEvolutions[i] = { ...t, seenCycleValues: seen };
-            updateTrackerProgress(d, i, Math.max(t.progress + step, seen.length), def);
+            updateTrackerProgress(d, i, Math.max(curProg + step, seen.length), def);
           }
         }
         break;
       }
       case 'quick_sets': {
         const hit = !tel.graceUsed && tel.sinceLastMs <= cond.withinMs;
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'clean_streak': {
-        if (!tel.graceUsed) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (!tel.graceUsed) updateTrackerProgress(d, i, curProg + step, def);
+        else if (curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'patient_sets': {
         const windowMs = Math.min(cond.minGapMs, patientWindowMs(d));
         const hit = !tel.graceUsed && tel.sinceLastRealMs >= windowMs;
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
-        else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
+        else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'combo_reach': {
-        if (tel.combo >= cond.minCombo) updateTrackerProgress(d, i, t.progress + step, def);
+        if (tel.combo >= cond.minCombo) updateTrackerProgress(d, i, curProg + step, def);
         break;
       }
       case 'snowball_reach': {
-        updateTrackerProgress(d, i, d.gear.snowball, def);
+        if (t.phase === 'active') {
+          if (d.gear.snowball >= cond.target) updateTrackerProgress(d, i, curProg + step, def);
+        } else {
+          updateTrackerProgress(d, i, d.gear.snowball, def);
+        }
         break;
       }
       case 'sets_or_proc': {
         const nextAlt = (t.altSetsProgress ?? 0) + step;
         if (nextAlt >= cond.altSetsTarget) {
-          igniteWeaponEvolution(d, i);
+          if (t.phase === 'active') ascendWeaponEvolution(d, i);
+          else igniteWeaponEvolution(d, i);
         } else {
-          const almost = isAlmostReady(t.progress, t.target) || isAlmostReady(nextAlt, cond.altSetsTarget);
+          const almost = isAlmostReady(curProg, curTarget) || isAlmostReady(nextAlt, cond.altSetsTarget);
           d.weaponEvolutions[i] = { ...t, altSetsProgress: nextAlt, almostReady: almost };
         }
         break;
@@ -726,30 +934,30 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           }
         }
         if (cond.exclude) {
-          if (count === 0) updateTrackerProgress(d, i, t.progress + step, def);
-          else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+          if (count === 0) updateTrackerProgress(d, i, curProg + step, def);
+          else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         } else if (cond.inSingleSet) {
-          if (count >= t.target) updateTrackerProgress(d, i, t.target, def);
-          else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+          if (count >= curTarget) updateTrackerProgress(d, i, curTarget, def);
+          else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         } else if (cond.perSet) {
-          if (count > 0) updateTrackerProgress(d, i, t.progress + step, def);
-          else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+          if (count > 0) updateTrackerProgress(d, i, curProg + step, def);
+          else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         } else {
-          if (count > 0) updateTrackerProgress(d, i, t.progress + count, def);
-          else if (cond.consecutive && t.progress > 0) updateTrackerProgress(d, i, 0, def);
+          if (count > 0) updateTrackerProgress(d, i, curProg + count, def);
+          else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         }
         break;
       }
       case 'trick_payout': {
         // Increments happen on the `trick` event hook; here we only enforce `consecutive` resets on Sets with no matching payout.
-        if (cond.consecutive && t.progress > 0) {
+        if (cond.consecutive && curProg > 0) {
           const hit = cond.trick === 'any' ? tel.tricksPaid.size > 0 : tel.tricksPaid.has(cond.trick);
           if (!hit) updateTrackerProgress(d, i, 0, def);
         }
         break;
       }
       case 'board_state': {
-        if (boardStateHolds(cond, tel)) updateTrackerProgress(d, i, t.progress + step, def);
+        if (boardStateHolds(cond, tel)) updateTrackerProgress(d, i, curProg + step, def);
         break;
       }
       case 'parry_feat': {
@@ -759,26 +967,26 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           (cond.mode === 'any' && isParry) ||
           (cond.mode === 'full_hearts' && isParry && isFullHearts) ||
           (cond.mode === 'parry_or_rainbow' && (isParry || (!tel.graceUsed && tel.rainbow)));
-        if (hit) updateTrackerProgress(d, i, t.progress + step, def);
+        if (hit) updateTrackerProgress(d, i, curProg + step, def);
         break;
       }
       case 'resource_action': {
         if (cond.action === 'hinted_set' && tel.hinted) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         } else if (cond.action === 'unhinted_set' && !tel.hinted) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         } else if (
           cond.action === 'non_marked_set' &&
           !tel.matched.some(c => isCardMarked(c, tel.bounty))
         ) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         }
         break;
       }
       case 'synergy_delta': {
         const base = t.synergyBaseline ?? 0;
         const delta = Math.max(0, (d.synergy[cond.attr] ?? 0) - base);
-        if (delta > t.progress) updateTrackerProgress(d, i, delta, def);
+        if (delta > curProg) updateTrackerProgress(d, i, delta, def);
         break;
       }
       default:
@@ -791,23 +999,23 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
 export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
   if (!d.features.has('evolutions') || d.weaponEvolutions.length === 0) return;
   if (d.status !== 'playing' && d.status !== 'intermission') return;
-  const step = 1;
+  const step = 1 + Math.max(0, Math.round(mods(d).evoChargeSpeedBonus ?? 0));
 
   for (let i = 0; i < d.weaponEvolutions.length; i++) {
     const t = d.weaponEvolutions[i];
-    if (t.phase !== 'charging') continue;
     const def = getWeaponEvolution(t.evoId);
-    if (!def) continue;
+    if (!def || !canAdvanceTracker(d, t, def)) continue;
     const cond = def.condition;
+    const curProg = currentProgressOf(t);
 
     if (ev.on === 'mistake') {
       if (
         cond.kind === 'clean_streak' ||
         ('consecutive' in cond && cond.consecutive)
       ) {
-        if (t.progress > 0) updateTrackerProgress(d, i, 0, def);
+        if (curProg > 0) updateTrackerProgress(d, i, 0, def);
       }
-      if (cond.kind === 'snowball_reach' && d.gear.snowball < t.progress) {
+      if (cond.kind === 'snowball_reach' && t.phase === 'charging' && d.gear.snowball < curProg) {
         updateTrackerProgress(d, i, d.gear.snowball, def);
       }
       continue;
@@ -815,17 +1023,17 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
 
     if (ev.on === 'weapon') {
       if (cond.kind === 'weapon_proc' && cond.procKind === ev.kind) {
-        updateTrackerProgress(d, i, t.progress + step, def);
+        updateTrackerProgress(d, i, curProg + step, def);
         continue;
       }
       if (cond.kind === 'sets_or_proc' && cond.procKind === ev.kind) {
-        updateTrackerProgress(d, i, t.progress + step, def);
+        updateTrackerProgress(d, i, curProg + step, def);
         continue;
       }
       if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
         if (left && left.specialEffect && WEAPON_SPECIAL_TO_PROC[left.specialEffect] === ev.kind) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         }
         continue;
       }
@@ -834,14 +1042,14 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
     if (ev.on === 'own') {
       if (cond.kind === 'weapon_proc' && cond.procKind === 'own') {
         if (ev.weaponId === t.weaponId) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         }
         continue;
       }
       if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
         if (left && ev.weaponId === left.id) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         }
         continue;
       }
@@ -850,14 +1058,14 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
     if (ev.on === 'trick') {
       if (cond.kind === 'trick_payout') {
         if (cond.trick === 'any' || cond.trick === ev.kind) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         }
         continue;
       }
       if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
         if (left && TRICK_BY_WEAPON_ID[left.id] === ev.kind) {
-          updateTrackerProgress(d, i, t.progress + step, def);
+          updateTrackerProgress(d, i, curProg + step, def);
         }
         continue;
       }
@@ -866,25 +1074,26 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
     if (ev.on === 'synergy' && cond.kind === 'synergy_delta' && cond.attr === ev.attr) {
       const base = t.synergyBaseline ?? 0;
       const delta = Math.max(0, (d.synergy[cond.attr] ?? 0) - base);
-      if (delta > t.progress) updateTrackerProgress(d, i, delta, def);
+      if (delta > curProg) updateTrackerProgress(d, i, delta, def);
       continue;
     }
 
     if (ev.on === 'hazard' && cond.kind === 'hazard_feat') {
       if (cond.hazardKind === ev.hazardKind) {
-        updateTrackerProgress(d, i, t.progress + step, def);
+        updateTrackerProgress(d, i, curProg + step, def);
       }
       continue;
     }
 
     if (ev.on === 'resource' && cond.kind === 'resource_action' && cond.action === ev.action) {
-      updateTrackerProgress(d, i, t.progress + step, def);
+      if (ev.action === 'any_evolution_started' && ev.sourceWeaponId === t.weaponId) continue;
+      updateTrackerProgress(d, i, curProg + step, def);
       continue;
     }
   }
 };
 
-/** Advance active evolution timers and post-expiry recharge cooldowns on every fight clock tick. */
+/** Advance timed/1-shot evolution timers and post-expiry recharge cooldowns (permanent evolutions never expire). */
 export const tickEvolutions = (d: Draft, ms: number) => {
   if (d.weaponEvolutions.length === 0 || ms <= 0) return;
 
@@ -893,9 +1102,11 @@ export const tickEvolutions = (d: Draft, ms: number) => {
 
   const next = d.weaponEvolutions.map((e, index) => {
     if (e.phase === 'active') {
+      const def = getWeaponEvolution(e.evoId);
+      const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
+      if (isPerm) return e;
       const rem = e.activeRemainingMs - ms;
       if (rem > 0) return { ...e, activeRemainingMs: rem };
-      const def = getWeaponEvolution(e.evoId);
       const cd = def?.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs;
       expired.push({ index, weaponId: e.weaponId, evoId: e.evoId, def });
       sourcesDirty = true;

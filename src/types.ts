@@ -31,6 +31,8 @@ export interface BoardConnection {
   positionA: number; // Board index
   positionB: number; // Board index
   createdAt: number; // Timestamp
+  /** Provenance sourceRef of what forged this Link (e.g. `weapon:connector`, `evo:...`, `scaling_passive:...`). Zero gameplay side effects. */
+  createdBy?: string;
 }
 
 export interface Card {
@@ -50,10 +52,16 @@ export interface Card {
   bonusMoney?: number;
   /** Canonical Card Power (temporary bonus damage on this card, cleared when matched/destroyed) */
   bonusPoints?: number;
+  /** Provenance breakdown of `bonusPoints` by sourceRef (e.g. `'natural'`, `'weapon:...'`, `'evo:...'`, `'scaling_passive:...'`). Zero gameplay side effects. */
+  powerBySource?: Record<string, number>;
   /** Adventure Holographic card: +4 base damage & +0.20× additive mult when matched, feeds `holo` Synergy node */
   holo?: boolean;
+  /** Provenance sourceRef of what turned this card Holo (`'natural'`, `'weapon:...'`, `'evo:...'`, etc.). Zero gameplay side effects. */
+  holoBy?: string;
   /** Generic Synergy mark placed by weapons, evolutions, or rules (feeds `marks` Synergy node) */
   marked?: boolean;
+  /** Provenance sourceRef of what Marked this card (`'weapon:...'`, `'evo:...'`, etc.). Zero gameplay side effects. */
+  markedBy?: string;
   /** Seconds remaining on bomb (unified with `countdownTimer`, always in seconds) */
   bombTimer?: number;
 

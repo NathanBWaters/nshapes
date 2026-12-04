@@ -28,6 +28,7 @@ import { band } from '@/audio';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
+import { formatBigNumber } from '@/utils/bigNumber';
 import { cascadeDelay, EASE, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getWeaponEvolution } from '../data/evolutions';
@@ -38,6 +39,7 @@ import { WEAPON_GROWTH, growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
 import {
   activeWeaponEvolutions,
+  getScalingPassive,
   getSkillNode,
   liveRules,
   liveSources,
@@ -118,6 +120,8 @@ export interface PrimedEquation {
 }
 
 const fmt = (n: number): string => {
+  if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) >= 1000) return formatBigNumber(n, { compactFrom: 1000 });
   const rounded = Math.round(n * 10) / 10;
   return Number.isInteger(rounded) ? rounded.toLocaleString() : rounded.toFixed(1);
 };
@@ -628,6 +632,39 @@ const scaleCountForState = (run: RunState, per: Scale): number => {
     case 'cairnTier': return run.board.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
     case 'harmony': return run.passive.hareHarmony ?? 0;
     case 'heldHints': return run.stats.hints;
+    case 'setsPlayed': return run.matches;
+    case 'manualSets': return run.manualMatches;
+    case 'cleanStreak': return run.cleanStreak;
+    case 'activeEvos': return activeWeaponEvolutions(run.weaponEvolutions ?? []).length;
+    case 'totalEvoTiers':
+      return (run.weaponEvolutions ?? []).reduce(
+        (sum, e) => sum + (e.phase === 'active' ? (e.ascensionTier ?? 1) : 0),
+        0
+      );
+    case 'ownEvoTier':
+      return (run.weaponEvolutions ?? []).reduce(
+        (mx, e) => (e.phase === 'active' ? Math.max(mx, e.ascensionTier ?? 1) : mx),
+        0
+      );
+    case 'totalSlotPower': return (run.slotBonus ?? []).reduce((sum, v) => sum + v, 0);
+    case 'totalGrowthStacks':
+      return Object.values(run.growth ?? {}).reduce((sum, g) => sum + (g?.stacks ?? 0), 0);
+    case 'holoOnBoard': return run.board.filter(c => c.holo).length;
+    case 'activeLinks': return run.connections.length;
+    case 'markedOnBoard': return run.board.filter(c => Boolean(c.marked || c.magnet || c.bounty || c.chest || c.doubler || c.hot)).length;
+    case 'stickyOnBoard': return run.board.filter(c => (c.health ?? 1) > 1).length;
+    case 'hazardsOnBoard':
+      return run.board.filter(
+        c => Boolean(c.isDud || c.isFaceDown || c.hasBomb || c.hasCountdown || c.snare || c.thornAt !== undefined || c.fuseAt !== undefined || c.cursedUntil !== undefined)
+      ).length;
+    case 'parriesLanded': return run.parriesLanded ?? 0;
+    case 'boardWipes': return run.fightMetrics?.boardWipes ?? 0;
+    case 'cardsBurned': return run.fightMetrics?.cardsBurned ?? 0;
+    case 'echoesFired': return run.fightMetrics?.echoes ?? 0;
+    case 'trapsDefused': return run.trapsDefused ?? 0;
+    case 'totalBlasts': return run.explosionsTriggered ?? 0;
+    case 'overheals': return run.fightMetrics?.overheals ?? 0;
+    case 'coinsEarned': return run.coinsEarnedThisFight ?? 0;
   }
 };
 
@@ -688,6 +725,23 @@ const primedConditionsHold = (
           Boolean(run.surge?.active) ||
           Boolean(run.shadingOverrideUntilMs && run.shadingOverrideUntilMs > (run.elapsedMs ?? 0))
         );
+      case 'setsPlayedAtLeast':
+        return run.matches >= c.n;
+      case 'cleanStreakAtLeast':
+        return run.cleanStreak >= c.n;
+      case 'activeEvosAtLeast':
+        return activeEvos.length >= c.n;
+      case 'evoAscensionAtLeast':
+        return activeEvos.some(e => (e.ascensionTier ?? 1) >= c.tier);
+      case 'fightMultAtLeast': {
+        let prod = 1;
+        for (const b of Object.values(run.fightScaling?.fightMults ?? {})) {
+          if (Number.isFinite(b.value) && b.value > 0) prod *= b.value;
+        }
+        return prod >= c.mult;
+      }
+      case 'synergyAtLeast':
+        return (run.synergy?.[c.attr] ?? 0) >= c.n;
       // Chance, Rainbow, Hinted, and timing depend on the exact Set played — don't promise them in NEXT
       default: return false;
     }
@@ -710,6 +764,7 @@ const primedRuleLabel = (run: RunState, key: string, callout?: string): string =
   const base = key.split('#')[0];
   if (base.startsWith('node:')) return getSkillNode(base.slice(5))?.name ?? callout?.replace(/!$/, '') ?? 'Skill';
   if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.name ?? callout?.replace(/!$/, '') ?? 'Evolution';
+  if (base.startsWith('scaling_passive:')) return getScalingPassive(base.slice(16))?.name ?? callout?.replace(/!$/, '') ?? 'Scaling Passive';
   const slot = /^w(\d+):(.*)$/.exec(base);
   if (slot) return run.weapons[Number(slot[1])]?.name ?? slot[2];
   return callout?.replace(/!$/, '') ?? 'Bonus';
@@ -719,6 +774,7 @@ const primedRuleSourceRef = (run: RunState, key: string): string | undefined => 
   const base = key.split('#')[0];
   if (base.startsWith('node:')) return base;
   if (base.startsWith('evo:')) return base;
+  if (base.startsWith('scaling_passive:')) return base;
   const slot = /^w(\d+):(.*)$/.exec(base);
   if (slot) {
     const w = run.weapons[Number(slot[1])];
@@ -785,11 +841,25 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       explain: `Permanent fight-long scaling adds +${fmt(run.fightBaseDamageBonus)} base damage to every Set for the rest of this battle.`,
     });
   }
+  for (const [srcRef, entry] of Object.entries(run.fightScaling?.baseDamageBySource ?? {})) {
+    if (!Number.isFinite(entry.amount) || entry.amount === 0) continue;
+    base += entry.amount;
+    const val = `${entry.amount > 0 ? '+' : ''}${fmt(entry.amount)}`;
+    items.push({
+      label: entry.label,
+      value: val,
+      kind: 'base',
+      note: 'Fight-long base scaling',
+      sourceRef: srcRef,
+      explain: `${entry.label} permanently adds ${val} base damage to every Set this fight.`,
+    });
+  }
 
   const sourceInput = {
     skillNodes: run.skillNodes,
     weapons: run.weapons,
     weaponEvolutions: run.weaponEvolutions ?? [],
+    scalingPassive: run.scalingPassive,
     growth: growthModifiers(run.growth ?? {}),
     boardLength: run.board.length,
   };
@@ -1050,15 +1120,19 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   base = Math.max(0, Math.round(base * 10) / 10);
 
   let mult = 1;
+  const holoMultBonus =
+    (run.fightScaling?.holoMultBonus ?? 0) +
+    sources.reduce((s, x) => s + (x.source.modifiers?.holoMultBonus ?? 0), 0);
+  const perHoloMult = (BASE_RULES.holoCardMult ?? 0.2) + holoMultBonus;
   if (selectedHolo > 0) {
-    const holoMult = Math.round((1 + selectedHolo * BASE_RULES.holoCardMult) * 100) / 100;
+    const holoMult = Math.round((1 + selectedHolo * perHoloMult) * 100) / 100;
     mult *= holoMult;
     items.push({
       label: 'Holo',
       rawLabel: 'Holo Shine',
       value: `×${fmt(holoMult)}`,
       kind: 'mult',
-      note: `+${BASE_RULES.holoCardMult}× per Holo card in Set`,
+      note: `+${Math.round(perHoloMult * 100) / 100}× per Holo card in Set`,
       sourceRef: 'bonus:holo',
       explain: `Matching ${selectedHolo} selected Holo card${selectedHolo === 1 ? '' : 's'} multiplies your Set by ×${fmt(holoMult)}.`,
     });
@@ -1090,6 +1164,90 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         });
       }
     }
+    if (key !== 'growth' && source.modifiers?.compoundingMult && Math.abs(source.modifiers.compoundingMult - 1) >= 0.005) {
+      const cmVal = Math.max(0.1, source.modifiers.compoundingMult);
+      mult *= cmVal;
+      const lbl = primedRuleLabel(run, key);
+      const ref = primedRuleSourceRef(run, key);
+      items.push({
+        label: lbl,
+        value: `×${fmt(cmVal)}`,
+        kind: 'mult',
+        note: 'Compounding multiplier',
+        ...(ref ? { sourceRef: ref } : {}),
+        explain: `${lbl} multiplies your next Set by ×${fmt(cmVal)}.`,
+      });
+    }
+    for (const sms of source.modifiers?.setMultPerScale ?? []) {
+      if (!primedConditionsHold(run, sms.when, patienceWinMs)) continue;
+      const count = scaleCountForState(run, sms.scale);
+      if (count <= 0) continue;
+      let factor =
+        sms.mode === 'compounding'
+          ? Math.pow(Math.max(0.01, sms.perUnit), count)
+          : 1 + count * sms.perUnit;
+      if (sms.cap !== undefined) factor = Math.min(sms.cap, factor);
+      factor = Math.max(0.1, Math.min(BASE_RULES.maxFightMultBucket, Math.round(factor * 1000) / 1000));
+      if (Math.abs(factor - 1) >= 0.005) {
+        mult *= factor;
+        const lbl = primedRuleLabel(run, key);
+        const ref = primedRuleSourceRef(run, key);
+        items.push({
+          label: lbl,
+          value: `×${fmt(factor)}`,
+          kind: 'mult',
+          note: `${count}× scaling`,
+          ...(ref ? { sourceRef: ref } : {}),
+          explain: `${lbl} scales to ×${fmt(factor)} on your next Set.`,
+        });
+      }
+    }
+  }
+  for (const b of Object.values(run.fightScaling?.fightMults ?? {})) {
+    if (!Number.isFinite(b.value) || b.value <= 0 || Math.abs(b.value - 1) < 0.005) continue;
+    mult *= b.value;
+    items.push({
+      label: b.label,
+      value: `×${fmt(b.value)}`,
+      kind: 'mult',
+      note: b.stacks > 0 ? `${b.stacks} scaling stack${b.stacks === 1 ? '' : 's'}` : 'Compounding multiplier',
+      sourceRef: b.sourceRef,
+      explain: `${b.label} compounds your Set damage by ×${fmt(b.value)} for the rest of this battle.`,
+    });
+  }
+  const rawRes = run.summitScaling?.resonanceMult ?? 1;
+  if (rawRes > 1) {
+    const resMult = 1 + (rawRes - 1) * Math.min(1, run.matches / 6);
+    if (Math.abs(resMult - 1) >= 0.005) {
+      mult *= resMult;
+      items.push({
+        label: 'Summit Resonance',
+        value: `×${fmt(resMult)}`,
+        kind: 'mult',
+        note: 'Starfall Summit Resonance',
+        sourceRef: 'summit:resonance',
+        explain: `Starfall Summit Resonance multiplies your next Set by ×${fmt(resMult)}.`,
+      });
+    }
+  }
+  let earlyPenUntil = 0;
+  let earlyPenMult = 1;
+  for (const { source } of sources) {
+    const pen = source.modifiers?.earlySetMultPenalty;
+    if (pen) {
+      earlyPenUntil = Math.max(earlyPenUntil, pen.untilSet);
+      earlyPenMult *= pen.mult;
+    }
+  }
+  if (earlyPenUntil > 0 && run.manualMatches + 1 <= earlyPenUntil && Math.abs(earlyPenMult - 1) >= 0.005) {
+    mult *= earlyPenMult;
+    items.push({
+      label: 'Slow Start',
+      value: `×${fmt(earlyPenMult)}`,
+      kind: 'mult',
+      note: `Sets 1–${earlyPenUntil} drawback`,
+      explain: `Your Scaling Passive starts slower on early Sets (×${fmt(earlyPenMult)} through Set ${earlyPenUntil}).`,
+    });
   }
   const hotMult = run.passive.hotStreak
     ? PASSIVE_TUNING.hot_streak['hotStreak.multiplier'] +

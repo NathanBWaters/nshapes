@@ -4,13 +4,29 @@
  * Pure: shared by the engine and by pre-fight loadout previews.
  */
 import type { Weapon } from '@/types';
-import type { WeaponEvolutionRuntime } from '../types';
+import type { ScalingPassiveDef, ScalingPassiveId, WeaponEvolutionRuntime } from '../types';
 import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource } from '../rules/types';
 import { getSkillNode, SKILL_NODES } from '../data/skillTrees';
 import { getWeaponEvolution } from '../data/evolutions';
+import * as passivesData from '../data/passives';
 import { weaponRuleSource } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { mergeRefillBias } from './dealer';
+
+/** Safe lookup for selectable late-term Scaling Passives (resolves cleanly before and after `data/passives.ts` exports `getScalingPassive`). */
+export const getScalingPassive = (
+  id: ScalingPassiveId | string | null | undefined
+): ScalingPassiveDef | undefined => {
+  if (!id) return undefined;
+  const mod = passivesData as {
+    getScalingPassive?: (key: ScalingPassiveId) => ScalingPassiveDef | undefined;
+    SCALING_PASSIVES?: Readonly<Record<string, ScalingPassiveDef>>;
+  };
+  if (typeof mod.getScalingPassive === 'function') {
+    return mod.getScalingPassive(id as ScalingPassiveId);
+  }
+  return mod.SCALING_PASSIVES?.[id];
+};
 
 /** Canonical deterministic ordering of skill tree nodes (independent of player unlock order). */
 const SKILL_NODE_ORDER = new Map<string, number>(SKILL_NODES.map((n, i) => [n.id, i]));
@@ -55,8 +71,12 @@ export interface KeyedRule {
 export interface SourceInputs {
   skillNodes: readonly string[];
   weapons: readonly Weapon[];
-  /** Per-weapon timed evolution trackers (only `phase === 'active'` entries contribute live sources) */
+  /** Per-weapon evolution trackers (only `phase === 'active'` entries contribute live sources) */
   weaponEvolutions: readonly WeaponEvolutionRuntime[];
+  /** Active late-term Scaling Passive ID for this fight (1 active at a time per fighter) */
+  scalingPassive?: ScalingPassiveId | null;
+  /** Optional inline ScalingPassiveDef override (for unit tests or pre-registry evaluation) */
+  scalingPassiveDef?: ScalingPassiveDef | null;
   /** Standing modifiers from weapon growth this fight (data/weaponGrowth.ts) */
   growth?: Modifiers;
   /** Optional current board length (for compact-board Understudy Tight Stage copying both neighbors) */
@@ -74,6 +94,11 @@ export const liveSources = (s: SourceInputs): { key: string; source: RuleSource 
   for (const id of orderedNodes) {
     const n = getSkillNode(id);
     if (n) out.push({ key: `node:${id}`, source: n });
+  }
+
+  const spDef = s.scalingPassiveDef ?? getScalingPassive(s.scalingPassive);
+  if (spDef && (spDef.rules?.length || (spDef.modifiers && Object.keys(spDef.modifiers).length > 0))) {
+    out.push({ key: `scaling_passive:${spDef.id}`, source: spDef });
   }
 
   const activeEvoDefs = !s.blankEvolutionRules
@@ -155,6 +180,25 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
       if (v === undefined) continue;
       if (k === 'otherEvoDurationScale') {
         out.otherEvoDurationScale = (out.otherEvoDurationScale ?? 1) * (v as number);
+      } else if (k === 'compoundingMult') {
+        out.compoundingMult = (out.compoundingMult ?? 1) * (v as number);
+      } else if (k === 'blastMult') {
+        out.blastMult = (out.blastMult ?? 1) * (v as number);
+      } else if (k === 'burnMult') {
+        out.burnMult = (out.burnMult ?? 1) * (v as number);
+      } else if (k === 'echoDamageMult') {
+        out.echoDamageMult = (out.echoDamageMult ?? 1) * (v as number);
+      } else if (k === 'setMultPerScale') {
+        out.setMultPerScale = [
+          ...(out.setMultPerScale ?? []),
+          ...(v as NonNullable<Modifiers['setMultPerScale']>),
+        ];
+      } else if (k === 'earlySetMultPenalty') {
+        const cur = out.earlySetMultPenalty;
+        const inc = v as NonNullable<Modifiers['earlySetMultPenalty']>;
+        out.earlySetMultPenalty = cur
+          ? { untilSet: Math.max(cur.untilSet, inc.untilSet), mult: cur.mult * inc.mult }
+          : { ...inc };
       } else if (k === 'rallyEveryN') {
         const val = v as number;
         out.rallyEveryN = out.rallyEveryN !== undefined ? Math.min(out.rallyEveryN, val) : val;

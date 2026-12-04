@@ -497,11 +497,11 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
 
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'amplifier-coil' });
     expect(trackerOf(s, 'amplifier-coil').phase).toBe('active');
-    expect(s.nextSetMultiplier).toBeGreaterThanOrEqual(BASE_RULES.maxNextSetMultiplier);
+    expect(s.nextSetMultiplier).toBeGreaterThanOrEqual(3);
 
     const hpBefore = s.foeHp;
     s = playSet(s);
-    expect(hpBefore - s.foeHp).toBeGreaterThanOrEqual(Math.round(BASE_RULES.cardBasePoints * 3 * BASE_RULES.maxNextSetMultiplier));
+    expect(hpBefore - s.foeHp).toBeGreaterThanOrEqual(Math.round(BASE_RULES.cardBasePoints * 3 * 3));
     expect(trackerOf(s, 'amplifier-coil').phase).toBe('cooldown');
     expect(s.fightMetrics.evosEndedEarly).toBeGreaterThanOrEqual(1);
     expect(eventsOf(s, 'evo_ended_early').length).toBeGreaterThanOrEqual(1);

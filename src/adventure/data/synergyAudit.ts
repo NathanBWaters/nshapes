@@ -209,6 +209,58 @@ const addScale = (out: Set<SynergyAttrId>, scale: Scale) => {
     case 'heldHints':
       out.add('hints');
       break;
+    case 'cleanStreak':
+      out.add('streaks');
+      break;
+    case 'activeEvos':
+    case 'totalEvoTiers':
+    case 'ownEvoTier':
+      out.add('time');
+      break;
+    case 'totalSlotPower':
+      out.add('board_power');
+      break;
+    case 'holoOnBoard':
+      out.add('holo');
+      break;
+    case 'activeLinks':
+      out.add('links');
+      break;
+    case 'markedOnBoard':
+      out.add('marks');
+      break;
+    case 'stickyOnBoard':
+      out.add('sticky');
+      break;
+    case 'hazardsOnBoard':
+    case 'trapsDefused':
+      out.add('hazards');
+      break;
+    case 'parriesLanded':
+      out.add('parries');
+      break;
+    case 'boardWipes':
+      out.add('board_wipe');
+      break;
+    case 'cardsBurned':
+      out.add('burn');
+      break;
+    case 'echoesFired':
+      out.add('echoes');
+      break;
+    case 'totalBlasts':
+      out.add('destruction');
+      break;
+    case 'overheals':
+      out.add('vitality');
+      break;
+    case 'coinsEarned':
+      out.add('coins');
+      break;
+    case 'setsPlayed':
+    case 'manualSets':
+    case 'totalGrowthStacks':
+      break;
   }
 };
 
@@ -383,6 +435,7 @@ const addTrigger = (out: Set<SynergyAttrId>, t: Trigger) => {
       out.add('time');
       break;
     case 'evolutionStart':
+    case 'evolutionAscend':
     case 'evolutionEnd':
       out.add('time');
       break;
@@ -545,6 +598,18 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
       out.add('streaks');
       out.add('time');
       break;
+    case 'synergyAtLeast':
+      out.add(c.attr);
+      break;
+    case 'cleanStreakAtLeast':
+      out.add('streaks');
+      break;
+    case 'evoAscensionAtLeast':
+    case 'activeEvosAtLeast':
+      out.add('time');
+      break;
+    case 'setsPlayedAtLeast':
+    case 'fightMultAtLeast':
     case 'firstMistakeSinceSet':
     case 'setInSingleRow':
     case 'manualSetOnly':
@@ -680,6 +745,7 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
     case 'cutMaxHearts':
       out.add('max_hearts');
       if (e.healToFull) out.add('vitality');
+      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'sacrificeHeart':
       out.add('vitality');
@@ -773,7 +839,63 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
         case 'hintBridgeChance':
           out.add('hints');
           break;
+        case 'holoMultBonus':
+          out.add('holo');
+          break;
+        case 'slotPowerGainBonus':
+        case 'slotPaintScale':
+        case 'slotPowerMult':
+        case 'cardPowerBonus':
+        case 'refillCardPowerBonus':
+        case 'cardPowerMult':
+          out.add('board_power');
+          break;
+        case 'burnMult':
+          out.add('burn');
+          break;
+        case 'blastMult':
+        case 'ricochetDamage':
+          out.add('destruction');
+          break;
+        case 'echoDamageMult':
+          out.add('echoes');
+          break;
+        case 'markMult':
+          out.add('marks');
+          break;
+        case 'comboStepDamage':
+        case 'snowballStepBonus':
+          out.add('streaks');
+          break;
+        case 'baseDamage':
+        case 'scalingGainMult':
+          break;
       }
+      break;
+    case 'addFightMult':
+      if (e.per) addScale(out, e.per);
+      if (e.synergy) out.add(e.synergy);
+      if (e.evoCounterKey === 'supernova123') out.add('number_diff');
+      else if (e.evoCounterKey === 'feedbackEchoes' || e.evoCounterKey === 'bankedEchoes') out.add('echoes');
+      else if (e.evoCounterKey === 'bankedSouls') out.add('vitality');
+      else if (e.evoCounterKey === 'suppressedEchoIgnitions') {
+        out.add('echoes');
+        out.add('burn');
+      } else if (e.evoCounterKey === 'tightropeStreak') out.add('streaks');
+      break;
+    case 'scaleSlotPower':
+      out.add('board_power');
+      if (e.target === 'tar_row') out.add('sticky');
+      if (e.target === 'linked' || e.target === 'single_linked') out.add('links');
+      break;
+    case 'multiplyCardPower':
+      out.add('board_power');
+      if (e.target === 'holo') out.add('holo');
+      else if (e.target === 'marked') out.add('marks');
+      else if (e.target === 'sticky') out.add('sticky');
+      break;
+    case 'ascendEvolution':
+      out.add('time');
       break;
     case 'resetCombo':
       out.add('streaks');
@@ -951,6 +1073,16 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
     addScale(out, sds.scale);
     for (const c of sds.when ?? []) addCondition(out, c);
   }
+  for (const sms of m.setMultPerScale ?? []) {
+    addScale(out, sms.scale);
+    for (const c of sms.when ?? []) addCondition(out, c);
+  }
+  if (m.holoMultBonus) out.add('holo');
+  if (m.slotPowerGainBonus || m.mirrorSlotBonus) out.add('board_power');
+  if (m.evoChargeSpeedBonus || m.overchargeTargetReduction) out.add('time');
+  if (m.blastMult) out.add('destruction');
+  if (m.burnMult) out.add('burn');
+  if (m.echoDamageMult) out.add('echoes');
   if (m.rainbowMultiplierBonus) out.add('prism');
   if (m.holoChance) out.add('holo');
   if (m.evolutionDurationMs || m.otherEvoDurationScale || m.clockSlowPct) out.add('time');
@@ -1461,6 +1593,7 @@ export const inferEvolutionMechanicalNodes = (
   const own = new Set<SynergyAttrId>();
   addEvoCondition(own, evo.condition);
   for (const e of evo.openingEffects ?? []) addEffect(own, e);
+  for (const e of evo.onAscend ?? []) addEffect(own, e);
   for (const r of evo.source.rules ?? []) addRule(own, r);
   addModifiers(own, evo.source.modifiers);
 

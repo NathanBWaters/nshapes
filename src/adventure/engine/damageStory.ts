@@ -7,12 +7,13 @@
  * (Rainbow / Parry / Surge / Holo), and Matched Sets.
  */
 import type { IconName } from '@/components/Icon';
+import { formatBigNumber } from '@/utils/bigNumber';
 import { getArmoryWeapon } from '../data/armory';
 import { WEAPON_EVOLUTIONS } from '../data/evolutions';
 import { PASSIVES } from '../data/passives';
 import { UPGRADES, getUpgrade } from '../data/upgrades';
 import { ownerOfEvent } from '../data/weaponGuide';
-import { getSkillNode, getWeaponEvolution } from './sources';
+import { getScalingPassive, getSkillNode, getWeaponEvolution } from './sources';
 import type {
   FightLogEntry,
   FightLogLine,
@@ -197,6 +198,17 @@ export const resolveDamageSourceMeta = (
     };
   }
 
+  if (rawRef?.startsWith('scaling_passive:')) {
+    const spId = rawRef.slice(16);
+    const sp = getScalingPassive(spId);
+    return {
+      id: `scaling_passive:${spId}`,
+      name: sp?.name ?? opts.label ?? spId,
+      kind: 'passive',
+      icon: (sp?.icon as IconName | undefined) ?? 'lorc/spark-spirit',
+    };
+  }
+
   if (rawRef?.startsWith('passive:')) {
     const pid = rawRef.slice(8) as PassiveId;
     const p = PASSIVES[pid];
@@ -205,6 +217,22 @@ export const resolveDamageSourceMeta = (
       name: p?.name ?? opts.label ?? pid,
       kind: 'passive',
       icon: (p?.icon as IconName | undefined) ?? 'lorc/spark-spirit',
+    };
+  }
+
+  if (rawRef?.startsWith('summit:')) {
+    const sid = rawRef.slice(7);
+    const name =
+      sid === 'slot_mastery'
+        ? 'Summit Slot Mastery'
+        : sid === 'resonance'
+          ? 'Summit Resonance'
+          : opts.label ?? 'Starfall Summit';
+    return {
+      id: `summit:${sid}`,
+      name,
+      kind: 'bonus',
+      icon: 'lorc/crystal-shine',
     };
   }
 
@@ -338,20 +366,43 @@ const attributeEntry = (
     const baseCards = m.baseCards ?? Math.min(m.cards, (m.cardCount ?? 3) * 2);
     const cardBonus = m.cardBonus ?? Math.max(0, m.cards - baseCards);
     addSet(setCardsMeta, baseCards);
-    if (cardBonus > 0) addSet(cardBonusMeta, cardBonus);
+    if (m.cardPowerItems && m.cardPowerItems.length > 0) {
+      let cpSum = 0;
+      for (const item of m.cardPowerItems) {
+        if (item.amount <= 0) continue;
+        cpSum += item.amount;
+        addSet(resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held }), item.amount);
+      }
+      if (cardBonus - cpSum > 0.05) addSet(cardBonusMeta, cardBonus - cpSum);
+    } else if (cardBonus > 0) {
+      addSet(cardBonusMeta, cardBonus);
+    }
 
     let collateralSum = 0;
-    for (const [kind, pts] of Object.entries(m.collateral)) {
-      if (!pts || pts <= 0) continue;
-      collateralSum += pts;
-      const evType = COLLATERAL_EVENT[kind];
-      const owner = evType ? ownerOfEvent(evType, undefined, held) : null;
-      if (owner) {
-        const w = getArmoryWeapon(owner);
-        addSet({ id: `weapon:${owner}`, name: w?.name ?? owner, kind: 'weapon', weaponId: owner, icon: (w?.icon as IconName) ?? 'lorc/bright-explosion' }, pts);
-      } else {
-        const fb = COLLATERAL_FALLBACK_NAME[kind] ?? { id: `fx:${kind}`, name: kind, icon: 'lorc/bright-explosion' as IconName };
-        addSet({ ...fb, kind: 'bonus' }, pts);
+    if (m.collateralItems && m.collateralItems.length > 0) {
+      for (const item of m.collateralItems) {
+        if (item.amount <= 0) continue;
+        collateralSum += item.amount;
+        addSet(resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held }), item.amount);
+      }
+      const rawCollTotal = Object.values(m.collateral).reduce((s, v) => s + (v ?? 0), 0);
+      if (rawCollTotal - collateralSum > 0.05) {
+        addSet({ id: 'fx:triggered', name: 'Collateral Cards', kind: 'bonus', icon: 'lorc/bright-explosion' }, rawCollTotal - collateralSum);
+        collateralSum = rawCollTotal;
+      }
+    } else {
+      for (const [kind, pts] of Object.entries(m.collateral)) {
+        if (!pts || pts <= 0) continue;
+        collateralSum += pts;
+        const evType = COLLATERAL_EVENT[kind];
+        const owner = evType ? ownerOfEvent(evType, undefined, held) : null;
+        if (owner) {
+          const w = getArmoryWeapon(owner);
+          addSet({ id: `weapon:${owner}`, name: w?.name ?? owner, kind: 'weapon', weaponId: owner, icon: (w?.icon as IconName) ?? 'lorc/bright-explosion' }, pts);
+        } else {
+          const fb = COLLATERAL_FALLBACK_NAME[kind] ?? { id: `fx:${kind}`, name: kind, icon: 'lorc/bright-explosion' as IconName };
+          addSet({ ...fb, kind: 'bonus' }, pts);
+        }
       }
     }
 
@@ -364,7 +415,7 @@ const attributeEntry = (
     }
 
     let flatSum = 0;
-    let hasBoardPowerItem = false;
+    let hasBoardPowerItem = Boolean(m.slotBonusItems && m.slotBonusItems.length > 0);
     if (m.flatItems && m.flatItems.length > 0) {
       for (const item of m.flatItems) {
         if (item.amount <= 0) continue;
@@ -583,8 +634,9 @@ export const buildDamageStory = (run: RunState): DamageStory => {
     let callout: string | undefined;
     if (e.lines.some(l => l.type === 'foe_defeated')) callout = 'Knocked Out!';
     else if (e.lines.some(l => l.type === 'perfect_parry')) callout = 'Perfect Block!';
+    else if (e.lines.some(l => l.type === 'evolution_ascend')) callout = 'Ascended!';
     else if (e.lines.some(l => l.type === 'evolution_start')) callout = 'Evolution!';
-    else if (e.set?.rainbow) callout = `Rainbow +${Math.round(e.damage)}`;
+    else if (e.set?.rainbow) callout = `Rainbow +${formatBigNumber(Math.round(e.damage), { compactFrom: 10000 })}`;
 
     points.push({
       tMs: e.t,
@@ -649,8 +701,11 @@ export const buildDamageStory = (run: RunState): DamageStory => {
   let headline = 'No damage dealt this battle.';
   if (mvp && grandTotal > 0) {
     const pct = Math.max(1, Math.round(mvp.share * 100));
-    const peakPart = peakPt && peakPt.stepDamage > 0 ? ` · Biggest hit: ${Math.round(peakPt.stepDamage)} damage` : '';
-    headline = `${mvp.name} led with ${Math.round(mvp.totalDamage)} damage (${pct}%)${peakPart}`;
+    const peakPart =
+      peakPt && peakPt.stepDamage > 0
+        ? ` · Biggest hit: ${formatBigNumber(Math.round(peakPt.stepDamage), { compactFrom: 10000 })} damage`
+        : '';
+    headline = `${mvp.name} led with ${formatBigNumber(Math.round(mvp.totalDamage), { compactFrom: 10000 })} damage (${pct}%)${peakPart}`;
   }
 
   return {
@@ -771,7 +826,7 @@ export const buildSpireRunDamageStory = (
   const mvp = sources[0];
   const pct = mvp && finalTotal > 0 ? Math.max(1, Math.round(mvp.share * 100)) : 0;
   const headline = mvp
-    ? `${mvp.name} carried the climb with ${Math.round(mvp.totalDamage)} damage (${pct}%) across ${floors.length} floors`
+    ? `${mvp.name} carried the climb with ${formatBigNumber(Math.round(mvp.totalDamage), { compactFrom: 10000 })} damage (${pct}%) across ${floors.length} floors`
     : 'Climb complete.';
 
   return {

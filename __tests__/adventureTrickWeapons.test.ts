@@ -12,7 +12,6 @@ import { charmWeapons, getArmoryWeapon } from '@/adventure/data/armory';
 import { TRICK_WEAPON_IDS } from '@/adventure/data/adventureWeapons';
 import { hasWeaponRole } from '@/adventure/data/weaponRoles';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
-import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { createMaxedSave } from '@/adventure/progress';
 import { BOTS, simulateRun } from '@/adventure/engine/bot';
 import { getLevel } from '@/adventure/data/levels';
@@ -271,17 +270,17 @@ describe('Encore Mask', () => {
     expect(active.phase).toBe('active');
     expect(active.durationMs).toBe(evo.durationMs + extraMs);
 
+    // Permanent evolution stays active past durationMs; Ascending it triggers Encore blast + Curtain Call (×1.3) and resets overcharge cleanly
     s = tick(s, active.durationMs + 1000, 1000);
-    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.phase).toBe('cooldown');
-    expect(s.log.flatMap(e => e.lines)).toContainEqual({ type: 'hit', amount: encoreDmg, text: 'Encore!' });
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.phase).toBe('active');
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const ascended = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
+    expect(ascended.phase).toBe('active');
+    expect(ascended.ascensionTier).toBe(2);
+    expect(s.log.flatMap(e => e.lines)).toContainEqual(expect.objectContaining({ type: 'hit', amount: encoreDmg, text: 'Encore!' }));
     expect(s.nextSetMultiplier).toBeCloseTo(1.3, 4);
-
-    // After 3s cooldown finishes, evolution resets cleanly to 0 progress (no external head-start ticks)
-    s = tick(s, EVOLUTION_CHASSIS.defaultCooldownMs + 500, 500);
-    const recharged = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!;
-    expect(recharged.phase).toBe('charging');
-    expect(recharged.progress).toBe(0);
-    expect(recharged.almostReady).toBe(false);
+    expect(ascended.overchargeProgress).toBe(0);
+    expect(ascended.almostReady).toBe(false);
   });
 });
 
@@ -454,11 +453,11 @@ describe('Long Fuse', () => {
 });
 
 describe('Ice Block', () => {
-  it('one card is frozen out of play, thaws after 7 Sets worth +25, then another freezes', () => {
+  it('one card is frozen out of play, thaws after 5 Sets worth +25, then another freezes', () => {
     let s = tick(withTrick({ frozenDamage: 25 }), 1000);
     const ice = s.board.find(c => (c.frozen ?? 0) > 0)!;
-    expect(ice).toMatchObject({ frozen: 7, locked: true });
-    for (let i = 0; i < 7; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
+    expect(ice).toMatchObject({ frozen: 5, locked: true });
+    for (let i = 0; i < 5; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
     const thawed = s.board.find(c => c.id === ice.id);
     expect(thawed).toBeDefined();
     if (!thawed) throw new Error('missing thawed card');

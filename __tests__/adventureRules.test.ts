@@ -258,12 +258,12 @@ describe('rule interpreter', () => {
     expect(s.board.filter(c => !s.replacing.includes(c.id)).some(c => (c.bonusPoints ?? 0) >= 2)).toBe(true);
   });
 
-  it('next-Set multipliers add up and cap at ×2.5; growBoard at MAX_BOARD overflows into empowerBoard without firing fake weapon:growth', () => {
+  it('next-Set multipliers add up and cap at maxNextSetMultiplier; growBoard at MAX_BOARD overflows into empowerBoard without firing fake weapon:growth', () => {
     const times = relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'nextSetMultiplier', times: 1.5 }] }]);
     let s = withWeapons(base(), times);
     s = miss(miss(s));
     expect(s.nextSetMultiplier).toBe(2);
-    for (let i = 0; i < 10; i++) s = miss({ ...s, hearts: 5 });
+    for (let i = 0; i < 20; i++) s = miss({ ...s, hearts: 5 });
     expect(s.nextSetMultiplier).toBe(BASE_RULES.maxNextSetMultiplier);
 
     const grow = withWeapons(
