@@ -4,7 +4,7 @@
  * Reuses `FighterAvatar`, `WeaponAvatar`, `FightReplay`, and shared `ui.tsx`.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -14,8 +14,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Svg, Polygon } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon from '@/components/Icon';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
@@ -23,12 +21,18 @@ import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
+import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
+import {
+  BATTLE_RESULTS_BODY_STYLE,
+  BattleResultsHeroBand,
+  BattleResultsShell,
+  BattleResultsSocialBar,
+} from '@/adventure/components/BattleResultsChrome';
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import FightReplay from '@/adventure/components/FightReplay';
 import { WeaponChip } from '@/adventure/components/SharedCards';
-import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { Btn, INK, TONE } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
@@ -89,8 +93,8 @@ const SpireEndScreen: React.FC<Props> = ({
   coopClimbComparison = null,
   coopLastFightComparison = null,
 }) => {
-  const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const motionReduced = SPIRE_MOTION_INSTANT || reduced;
   const [replayOpen, setReplayOpen] = useState(false);
   const [storyScope, setStoryScope] = useState<'climb' | 'final'>('climb');
   const [copiedShare, setCopiedShare] = useState(false);
@@ -133,12 +137,10 @@ const SpireEndScreen: React.FC<Props> = ({
   // Beat 3 (+160ms): Summit Rating counts up + GPU scaleX percentile bar sweeps cleanly
   // Beat 4 (+240ms): Run stats grid staggers & counts up
   // Beat 5 (+340ms): Share card & actions settle calmly last
-  const crestScale = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 1 : victory ? SCALE.slam : 0.78);
-  const crestY = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 0 : victory ? -12 : -6);
-  const crestOp = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 1 : 0.35);
-  const raysScale = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 1 : 0.78);
-  const raysOp = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? (victory ? 0.2 : 0) : victory ? 0.14 : 0);
-  const barFill = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? rating.percentile / 100 : 0);
+  const crestScale = useSharedValue(motionReduced ? 1 : victory ? SCALE.slam : 0.78);
+  const crestY = useSharedValue(motionReduced ? 0 : victory ? -12 : -6);
+  const crestOp = useSharedValue(motionReduced ? 1 : 0.35);
+  const barFill = useSharedValue(motionReduced ? rating.percentile / 100 : 0);
   const [barW, setBarW] = useState(0);
 
   useEffect(() => {
@@ -146,35 +148,16 @@ const SpireEndScreen: React.FC<Props> = ({
     if (reduced) {
       crestScale.value = 1;
       crestY.value = 0;
-      crestOp.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
-      raysOp.value = victory
-        ? withTiming(0.2, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS })
-        : 0;
+      crestOp.value = 1;
       barFill.value = rating.percentile / 100;
       return;
     }
-    crestOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    crestOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
     crestY.value = withTiming(0, { duration: MS.quick, easing: victory ? EASE.impact : EASE.enterSoft });
     crestScale.value = withSequence(
       withTiming(victory ? 0.92 : 1.04, { duration: MS.quick, easing: victory ? EASE.impact : EASE.enter }),
       withSpring(1, victory ? SPRING.playful : SPRING.heavy)
     );
-    if (victory) {
-      raysOp.value = withDelay(
-        OVERLAP.primaryMs,
-        withSequence(
-          withTiming(0.34, { duration: MS.quick, easing: EASE.enter }),
-          withTiming(0.2, { duration: MS.move, easing: EASE.ui })
-        )
-      );
-      raysScale.value = withDelay(
-        OVERLAP.primaryMs,
-        withSequence(
-          withTiming(1.12, { duration: MS.quick, easing: EASE.enter }),
-          withSpring(1, SPRING.settle)
-        )
-      );
-    }
     barFill.value = withDelay(
       MS.quick,
       withTiming(rating.percentile / 100, { duration: MS.panel + MS.feedback, easing: EASE.enterSoft })
@@ -187,19 +170,13 @@ const SpireEndScreen: React.FC<Props> = ({
       cancelAnimation(crestScale);
       cancelAnimation(crestY);
       cancelAnimation(crestOp);
-      cancelAnimation(raysScale);
-      cancelAnimation(raysOp);
       cancelAnimation(barFill);
     };
-  }, [victory, reduced, rating.percentile, crestScale, crestY, crestOp, raysScale, raysOp, barFill]);
+  }, [victory, reduced, rating.percentile, crestScale, crestY, crestOp, barFill]);
 
   const crestAnim = useAnimatedStyle(() => ({
     opacity: crestOp.value,
     transform: [{ translateY: crestY.value }, { scale: crestScale.value }],
-  }));
-  const raysAnim = useAnimatedStyle(() => ({
-    opacity: raysOp.value,
-    transform: [{ scale: raysScale.value }],
   }));
   // GPU-only scaleX anchored at the left edge via translateX(-w/2) → scaleX → translateX(w/2)
   const barAnim = useAnimatedStyle(() => {
@@ -272,56 +249,46 @@ const SpireEndScreen: React.FC<Props> = ({
   const canToggleScope = !!(climbStory && finalFightStory && finalFightStory.totalDamage > 0 && (run.stats.floorLedger?.length ?? 0) > 1);
 
   return (
-    <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} testID={victory ? 'spire-victory' : 'spire-defeat'}>
-      <ScrollView contentContainerStyle={[st.body, { paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
-        {/* Beat 1 & 2: Hero Crest, Ceremonial Sunburst & Living Champion — screenTx carries hero shell opacity (zero blank brown blink on mount!) */}
-        <View style={[st.hero, victory ? st.heroWin : st.heroLose]}>
-          {victory && (
-            <Animated.View pointerEvents="none" style={[st.raysWrap, raysAnim]}>
-              <Svg width={320} height={220} viewBox="0 0 320 220">
-                {Array.from({ length: 12 }).map((_, i) => {
-                  const a0 = ((i * 30 - 6) * Math.PI) / 180;
-                  const a1 = ((i * 30 + 6) * Math.PI) / 180;
-                  const cx = 160;
-                  const cy = 92;
-                  const r = 190;
-                  const x1 = cx + Math.cos(a0) * r;
-                  const y1 = cy + Math.sin(a0) * r;
-                  const x2 = cx + Math.cos(a1) * r;
-                  const y2 = cy + Math.sin(a1) * r;
-                  return <Polygon key={i} points={`${cx},${cy} ${x1},${y1} ${x2},${y2}`} fill="#FFE033" />;
-                })}
-              </Svg>
+    <BattleResultsShell
+      backgroundColor="#2B2118"
+      cardMaxWidth={480}
+      reduced={motionReduced}
+      stampStars={victory ? 3 : 0}
+      testID={victory ? 'spire-victory' : 'spire-defeat'}
+      afterCard={
+        lastFight ? (
+          <FightReplay
+            visible={replayOpen}
+            run={lastFight.run}
+            unlockedEvolutionIds={run.unlockedEvolutions}
+            allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+            onClose={() => setReplayOpen(false)}
+          />
+        ) : undefined
+      }
+    >
+      <BattleResultsHeroBand
+        won={victory}
+        sunburstStars={victory ? 3 : 0}
+        reduced={motionReduced}
+        bannerText={
+          victory
+            ? run.isDaily
+              ? 'DAILY CLIMB CLEARED!'
+              : `ASCENSION ${run.ascension} CLEARED!`
+            : run.endless
+              ? `ENDLESS ACT ${run.act} · FLOOR ${run.floor}`
+              : `ACT ${run.act} · FLOOR ${run.floor}`
+        }
+        crestSlot={
+          <View style={st.endCrestRow}>
+            <Animated.View style={crestAnim} testID="spire-end-crest">
+              <Icon
+                name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
+                size={40}
+                color={victory ? COLORS.actionYellow : '#FCA5A5'}
+              />
             </Animated.View>
-          )}
-          <Animated.View style={crestAnim} testID="spire-end-crest">
-            <Icon
-              name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
-              size={44}
-              color={victory ? COLORS.actionYellow : '#FCA5A5'}
-            />
-          </Animated.View>
-          <SpireStaggerItem index={0} count={2} baseDelayMs={OVERLAP.primaryMs} gapMs={STAGGER.card} distance={10} style={st.heroTitleBlock}>
-            <Eyebrow
-              text={
-                victory
-                  ? run.isDaily
-                    ? 'DAILY CLIMB CLEARED!'
-                    : `ASCENSION ${run.ascension} CLEARED!`
-                  : run.endless
-                    ? `ENDLESS ACT ${run.act} · FLOOR ${run.floor}`
-                    : `ACT ${run.act} · FLOOR ${run.floor}`
-              }
-              color={victory ? COLORS.actionYellow : '#FECACA'}
-            />
-            <Text style={st.title}>{victory ? 'SUMMIT CONQUERED!' : 'CLIMB ENDED'}</Text>
-            <Text style={st.sub}>
-              {victory
-                ? victorySubtitle
-                : `${run.fighter} fell to ${run.defeatedBy ?? 'the Summit'} on Floor ${run.floor}.`}
-            </Text>
-          </SpireStaggerItem>
-          <SpireStaggerItem index={1} count={2} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item} distance={12}>
             <FighterAvatar
               character={run.fighter}
               size={68}
@@ -329,50 +296,38 @@ const SpireEndScreen: React.FC<Props> = ({
               maxHealth={run.maxHearts}
               mood={victory ? 'victory' : 'defeat'}
               reaction={victory && heroReactionId > 0 ? { type: 'ecstatic', id: heroReactionId } : null}
+              framed
+              interactive
             />
-          </SpireStaggerItem>
-
-          {/* Above-the-fold Share / Save Clip / Leaderboard Bar */}
-          <View style={st.heroSocialRow}>
-            <TouchableOpacity
-              testID="spire-hero-share-btn"
-              onPress={handleCopyShare}
-              style={[st.heroActionPill, st.heroActionPillGold]}
-              activeOpacity={0.85}
-            >
-              <Icon name="lorc/star-swirl" size={13} color={INK} />
-              <Text style={st.heroActionText}>Share</Text>
-            </TouchableOpacity>
-            {canCaptureVideo && (
-              <TouchableOpacity
-                testID="spire-hero-video-btn"
-                onPress={handleSaveVideo}
-                disabled={savingVideo}
-                style={st.heroActionPill}
-                activeOpacity={0.85}
-              >
-                <Icon name="delapouite/sparkles" size={13} color="#FFFDF5" />
-                <Text style={st.heroActionTextLight}>
-                  {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%` : 'Save Clip'}
-                </Text>
-              </TouchableOpacity>
-            )}
-            {onOpenLeaderboard && (
-              <TouchableOpacity
-                testID="spire-hero-leaderboard-btn"
-                onPress={() => { sfx('click'); onOpenLeaderboard(); }}
-                style={st.heroActionPill}
-                activeOpacity={0.85}
-              >
-                <Icon name="lorc/trophy" size={13} color="#FFE033" />
-                <Text style={st.heroActionTextLight}>
-                  {socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
-                </Text>
-              </TouchableOpacity>
-            )}
           </View>
-          {shareNote && <Text style={st.shareNote}>{shareNote}</Text>}
-        </View>
+        }
+        title={victory ? 'SUMMIT CONQUERED!' : 'CLIMB ENDED'}
+        titleCompact
+        subtitle={
+          victory
+            ? victorySubtitle
+            : `${run.fighter} fell to ${run.defeatedBy ?? 'the Summit'} on Floor ${run.floor}.`
+        }
+      >
+        <BattleResultsSocialBar
+          onShare={handleCopyShare}
+          onSaveVideo={canCaptureVideo ? handleSaveVideo : undefined}
+          savingVideo={savingVideo}
+          videoProgress={videoProgress}
+          onOpenLeaderboard={onOpenLeaderboard}
+          leaderboardLabel={
+            socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'
+          }
+          shareNote={shareNote}
+          testIDs={{
+            share: 'spire-hero-share-btn',
+            video: 'spire-hero-video-btn',
+            leaderboard: 'spire-hero-leaderboard-btn',
+          }}
+        />
+      </BattleResultsHeroBand>
+
+      <View style={BATTLE_RESULTS_BODY_STYLE}>
 
         {/* Post-Climb "You vs. Friend" Head-to-Head Card */}
         {socialResult?.rival && (
@@ -579,18 +534,8 @@ const SpireEndScreen: React.FC<Props> = ({
             />
           </View>
         </SpireStaggerItem>
-      </ScrollView>
-
-      {lastFight && (
-        <FightReplay
-          visible={replayOpen}
-          run={lastFight.run}
-          unlockedEvolutionIds={run.unlockedEvolutions}
-          allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-          onClose={() => setReplayOpen(false)}
-        />
-      )}
-    </View>
+      </View>
+    </BattleResultsShell>
   );
 };
 
@@ -626,14 +571,14 @@ const Metric: React.FC<{
 );
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#2B2118' },
-  body: { padding: 14, gap: 12, maxWidth: 500, width: '100%', alignSelf: 'center' },
-  hero: { borderRadius: 16, borderWidth: 3, borderBottomWidth: 6, padding: 18, alignItems: 'center', gap: 8, overflow: 'hidden' },
-  raysWrap: { position: 'absolute', top: -24, alignItems: 'center', justifyContent: 'center' },
-  heroTitleBlock: { alignItems: 'center', gap: 6 },
-  heroWin: { backgroundColor: DARK.panel, borderColor: COLORS.actionYellow },
-  heroLose: { backgroundColor: '#2A181B', borderColor: '#DC2626' },
-  ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 14, gap: 6, alignItems: 'center' },
+  endCrestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 2,
+  },
+  ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, borderWidth: 2, borderColor: INK, padding: 14, gap: 6, alignItems: 'center' },
   ratingTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tierPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   tierPillText: { fontSize: 10, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 1 },
@@ -644,13 +589,11 @@ const st = StyleSheet.create({
   ratingFill: { width: '100%', height: '100%', backgroundColor: COLORS.actionYellow, borderRadius: 999 },
   breakdownRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5, marginTop: 3 },
   breakdownChip: { fontSize: 10, fontWeight: '800', color: '#E2E8F0', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontVariant: ['tabular-nums'] },
-  sharePreview: { backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, fontSize: 11, lineHeight: 16, color: INK, fontFamily: MONO_FONT },
-  title: { fontSize: 26, fontWeight: '900', color: DARK.text, letterSpacing: 1, textAlign: 'center' },
-  sub: { fontSize: 13, color: DARK.muted, textAlign: 'center', lineHeight: 19 },
-  statsCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 14, gap: 10 },
+  sharePreview: { backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, fontSize: 11, lineHeight: 16, color: INK, fontFamily: MONO_FONT },
+  statsCard: { backgroundColor: COLORS.paperBeige, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 12, gap: 10 },
   sec: { fontSize: 10, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  metric: { width: '30%', flexGrow: 1, minWidth: 92, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
+  metric: { width: '30%', flexGrow: 1, minWidth: 92, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   metricVal: { fontSize: 15, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   metricLabel: { fontSize: 10, fontWeight: '800', color: TONE.spent },
   gearWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -679,32 +622,6 @@ const st = StyleSheet.create({
   scopeBtnTextActive: {
     color: COLORS.actionYellow,
   },
-  heroSocialRow: {
-    flexDirection: 'row',
-    gap: 6,
-    alignSelf: 'stretch',
-    marginTop: 4,
-  },
-  heroActionPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 253, 245, 0.35)',
-    backgroundColor: 'rgba(255, 253, 245, 0.12)',
-  },
-  heroActionPillGold: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
-  },
-  heroActionText: { fontSize: 11.5, fontWeight: '900', color: INK },
-  heroActionTextLight: { fontSize: 11, fontWeight: '900', color: '#FFFDF5' },
-  shareNote: { fontSize: 11, fontWeight: '800', color: '#A7F3D0', textAlign: 'center' },
   actions: { gap: 8 },
 });
 

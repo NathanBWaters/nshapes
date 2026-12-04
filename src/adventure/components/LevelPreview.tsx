@@ -12,14 +12,13 @@
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, BackHandler, useWindowDimensions } from 'react-native';
-import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { band, sfx } from '@/audio';
-import { BTN_PRESS, EASE, MS, SPRING, STAYS, exitMs } from '@/utils/motion';
-import Icon, { IconName } from '@/components/Icon';
-import { EnemyAvatar } from '@/components/enemies';
+import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
+import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
@@ -97,7 +96,17 @@ import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evoluti
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { DemoView } from './MechanicIntro';
-import { Btn, Heart, INK, StarRow, TONE } from './ui';
+import { Btn, INK, StarRow, TONE } from './ui';
+import {
+  BATTLE_BRIEFING_STYLES,
+  BattleBriefingFooter,
+  BattleBriefingHeader,
+  BattleBriefingTabs,
+  BattleGoalCard,
+  BattleGoalsHeader,
+  BattleLoadoutSummaryCard,
+  BattleRulesStrip,
+} from './BattleBriefingChrome';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatBattleTitle, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
@@ -116,15 +125,6 @@ import {
   type SocialLeaderboardEntry,
   type SocialMetric,
 } from '@/social/protocol';
-
-const ATTR_ICONS = { shape: 'lorc/diamond-hard', color: 'lorc/crystal-shine', number: 'lorc/cycle', shading: 'lorc/stone-block', background: 'lorc/field' } as const;
-
-const formatFeatureList = (attrs: readonly AttributeName[]): string => {
-  if (attrs.length <= 2) return 'Shapes & Colors';
-  if (attrs.length === 3) return 'Shapes, Colors & Numbers';
-  if (attrs.length === 4) return 'Shapes, Colors, Numbers & Shading';
-  return 'All 5 Card Traits';
-};
 
 type PreviewTab = 'briefing' | 'loadout';
 
@@ -340,7 +340,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const reduced = useReducedMotion();
   const spotlight = useSpotlightOptional();
   const [activeTab, setActiveTab] = useState<PreviewTab>(initialTab);
-  const [tabRects, setTabRects] = useState<Partial<Record<PreviewTab, { x: number; width: number }>>>({});
   const [charmTapCounts, setCharmTapCounts] = useState<Record<string, number>>({});
   /** Single focused weapon explained below the shelf (never stacks 6 open explainers) */
   const [focusCharm, setFocusCharm] = useState<string | null>(null);
@@ -352,19 +351,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
   const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
   const previewScrollRef = useRef<ScrollView | null>(null);
-  const tabIndicatorX = useSharedValue(0);
-  const hasSnappedTabRef = useRef(false);
-
-  const handleTabLayout = useCallback((tab: PreviewTab, x: number, width: number) => {
-    setTabRects(prev => {
-      const cur = prev[tab];
-      if (cur && Math.abs(cur.x - x) < 0.5 && Math.abs(cur.width - width) < 0.5) return prev;
-      return { ...prev, [tab]: { x, width } };
-    });
-  }, []);
 
   useEffect(() => {
-    hasSnappedTabRef.current = false;
     setActiveTab(initialTab);
     setSelectedSlot(null);
     setLockedSlotTip(null);
@@ -502,25 +490,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     gearOn &&
     (hasWeaponChoices || save.unlockedFighters.length > 1);
   const effectiveTab: PreviewTab = hasLoadoutTab ? activeTab : 'briefing';
-  const activeTabRect = tabRects[effectiveTab];
-  const pillWidth = activeTabRect?.width ?? 0;
-
-  useEffect(() => {
-    if (!hasLoadoutTab || !activeTabRect) return;
-    if (!hasSnappedTabRef.current || reduced) {
-      cancelAnimation(tabIndicatorX);
-      tabIndicatorX.value = activeTabRect.x;
-      hasSnappedTabRef.current = true;
-      return;
-    }
-    tabIndicatorX.value = withSpring(activeTabRect.x, SPRING.snappy);
-  }, [hasLoadoutTab, activeTabRect, reduced, tabIndicatorX]);
-
-  useEffect(() => () => cancelAnimation(tabIndicatorX), [tabIndicatorX]);
-
-  const tabIndicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tabIndicatorX.value }],
-  }));
 
   const armoryWeapons = useMemo(
     () =>
@@ -720,235 +689,95 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   }));
 
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
+  const headerScoresBtn =
+    !practice && onOpenLeaderboard ? (
+      <TouchableOpacity
+        testID="preview-leaderboard-btn"
+        onPress={() => {
+          sfx('click');
+          onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
+        }}
+        style={[st.scoresBtn, isShortLandscape && st.scoresBtnCompact]}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={`View high scores for ${level.id}`}
+      >
+        <Icon name="lorc/trophy" size={isShortLandscape ? 13 : 14} color={INK} noShadow />
+        <Text style={st.scoresBtnText}>Scores</Text>
+      </TouchableOpacity>
+    ) : null;
+
+  const headerCloseBtn = (
+    <TouchableOpacity
+      testID="preview-close"
+      onPress={onClose}
+      style={[st.close, isShortLandscape && st.closeCompact]}
+      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+      accessibilityRole="button"
+      accessibilityLabel="Close battle preview"
+    >
+      <Text style={st.closeText}>✕</Text>
+    </TouchableOpacity>
+  );
 
   return (
     <>
-      <View style={[st.header, isShortLandscape && st.headerCompactLandscape, { backgroundColor: biome.colors.sky }]}>
-        {isShortLandscape ? (
-          <View style={st.compactHeaderRow}>
-            <View
-              style={[
-                st.foePortraitCompact,
-                level.isBoss && st.foeBossCompact,
-                level.branchOf && !practice && st.foeElite,
-                practice && st.foePractice,
-              ]}
-            >
-              <EnemyAvatar
-                testID="preview-enemy-avatar"
-                enemy={foe}
-                size={34}
-                mood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
-                reaction={foeCue > 0 ? { type: 'entrance', id: foeCue } : null}
-                interactive
-              />
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={st.compactTitleLine}>
-                <Text style={[st.levelIdCompact, { color: biome.colors.ink }]} numberOfLines={1}>
-                  {formatBattleTitle(level.id).toUpperCase()}{level.isBoss ? ' · BOSS' : ''}
-                </Text>
-                <Text style={st.levelNameCompact} numberOfLines={1}>
-                  {level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
-                </Text>
-              </View>
-              {practice ? (
-                <Text style={st.practiceTag} numberOfLines={1}>NO STARS · NO CLOCK · NO PRESSURE</Text>
-              ) : !accuracy ? (
-                <View style={[st.enemyHpBadge, st.enemyHpBadgeCompact]} testID="preview-enemy-hp">
-                  <Icon name="lorc/crossed-swords" size={12} color="#991B1B" />
-                  <Text style={st.enemyHpTextCompact} numberOfLines={1}>
-                    {level.foes.length > 1 ? `Total Enemy HP: ${totalHp}` : `${foe.name}'s HP: ${totalHp}`}
-                  </Text>
-                </View>
-              ) : (
-                <Text style={st.foeName} numberOfLines={1}>{biome.name}</Text>
-              )}
-            </View>
-            <View style={st.headerRightRow}>
-              {!practice && onOpenLeaderboard && (
-                <TouchableOpacity
-                  testID="preview-leaderboard-btn"
-                  onPress={() => {
-                    sfx('click');
-                    onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
-                  }}
-                  style={[st.scoresBtn, st.scoresBtnCompact]}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel={`View high scores for ${level.id}`}
-                >
-                  <Icon name="lorc/trophy" size={13} color={INK} noShadow />
-                  <Text style={st.scoresBtnText}>Scores</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                testID="preview-close"
-                onPress={onClose}
-                style={[st.close, st.closeCompact]}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel="Close battle preview"
-              >
-                <Text style={st.closeText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : (
+      <BattleBriefingHeader
+        biomeSky={biome.colors.sky}
+        biomeInk={biome.colors.ink}
+        eyebrow={`${formatBattleTitle(level.id).toUpperCase()}${level.isBoss ? ' · BOSS' : ''}`}
+        title={level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
+        foe={foe}
+        foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
+        foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
+        foeCue={foeCue}
+        hpBadgeText={
+          !practice && !accuracy
+            ? level.foes.length > 1
+              ? `Total Enemy HP: ${totalHp}`
+              : `${foe.name}'s HP: ${totalHp}`
+            : null
+        }
+        subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
+        subtitleStyle={practice ? 'practice' : 'muted'}
+        taunt={isShortLandscape ? null : foeTaunt}
+        headerRight={
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-              <Text style={[st.levelId, { color: biome.colors.ink }]} numberOfLines={1}>
-                {formatBattleTitle(level.id).toUpperCase()}{level.isBoss ? ' · BOSS' : ''}
-              </Text>
-              <View style={st.headerRightRow}>
-                {!practice && onOpenLeaderboard && (
-                  <TouchableOpacity
-                    testID="preview-leaderboard-btn"
-                    onPress={() => {
-                      sfx('click');
-                      onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
-                    }}
-                    style={st.scoresBtn}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel={`View high scores for ${level.id}`}
-                  >
-                    <Icon name="lorc/trophy" size={14} color={INK} noShadow />
-                    <Text style={st.scoresBtnText}>Scores</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  testID="preview-close"
-                  onPress={onClose}
-                  style={st.close}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close battle preview"
-                >
-                  <Text style={st.closeText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            <View style={st.foeRow}>
-              <View style={[st.foePortrait, level.isBoss && st.foeBoss, level.branchOf && !practice && st.foeElite, practice && st.foePractice]}>
-                <EnemyAvatar
-                  testID="preview-enemy-avatar"
-                  enemy={foe}
-                  size={level.isBoss ? 88 : 80}
-                  mood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
-                  reaction={foeCue > 0 ? { type: 'entrance', id: foeCue } : null}
-                  interactive
-                />
-              </View>
-              <View style={{ flex: 1, gap: 5 }}>
-                <Text style={[st.levelName, { fontSize: scaleText(24, textScale) }]}>
-                  {level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
-                </Text>
-                {practice ? (
-                  <Text style={st.practiceTag}>NO STARS · NO CLOCK · NO PRESSURE</Text>
-                ) : !accuracy ? (
-                  <View style={st.enemyHpBadge} testID="preview-enemy-hp">
-                    <Icon name="lorc/crossed-swords" size={14} color="#991B1B" />
-                    <Text style={st.enemyHpText}>
-                      {level.foes.length > 1 ? `Total Enemy HP: ${totalHp}` : `${foe.name}'s HP: ${totalHp}`}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={st.foeName}>{biome.name}</Text>
-                )}
-              </View>
-            </View>
-            {foeTaunt && (
-              <View style={st.bubble}><Text style={[st.bubbleText, { fontSize: scaleText(13, textScale) }]}>“{foeTaunt}”</Text></View>
-            )}
+            {headerScoresBtn}
+            {headerCloseBtn}
           </>
-        )}
-      </View>
+        }
+        compactLandscape={isShortLandscape}
+      />
 
-      {/* Folder-style tab bar: active tab pill glides on SPRING.snappy behind labels */}
       {hasLoadoutTab && (
-        <View style={[st.tabBar, isShortLandscape && st.tabBarCompactLandscape]} testID="preview-tabs">
-          {pillWidth > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              testID="preview-tab-indicator"
-              style={[
-                st.tabIndicatorPill,
-                isShortLandscape && st.tabIndicatorPillCompact,
-                { width: pillWidth },
-                tabIndicatorStyle,
-              ]}
-            />
-          )}
-          <TouchableOpacity
-            testID="preview-tab-briefing"
-            disabled={effectiveTab === 'briefing'}
-            onLayout={e => handleTabLayout('briefing', e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
-            onPress={() => {
-              sfx('click');
-              setActiveTab('briefing');
-            }}
-            style={[
-              st.tabBtn,
-              isShortLandscape && st.tabBtnCompactLandscape,
-              effectiveTab === 'briefing'
-                ? pillWidth > 0
-                  ? st.tabBtnActiveOverPill
-                  : st.tabBtnActive
-                : pillWidth > 0
-                  ? st.tabBtnInactiveOverPill
-                  : st.tabBtnInactive,
-            ]}
-            activeOpacity={0.85}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: effectiveTab === 'briefing', disabled: effectiveTab === 'briefing' }}
-          >
-            <Icon name="lorc/open-book" size={14} color={effectiveTab === 'briefing' ? INK : '#57534E'} />
-            <Text style={[st.tabBtnText, effectiveTab !== 'briefing' && st.tabBtnTextInactive]}>Briefing</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            testID="preview-tab-loadout"
-            disabled={effectiveTab === 'loadout'}
-            onLayout={e => handleTabLayout('loadout', e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
-            onPress={() => {
-              sfx('click');
-              setActiveTab('loadout');
-            }}
-            style={[
-              st.tabBtn,
-              isShortLandscape && st.tabBtnCompactLandscape,
-              effectiveTab === 'loadout'
-                ? pillWidth > 0
-                  ? st.tabBtnActiveOverPill
-                  : st.tabBtnActive
-                : pillWidth > 0
-                  ? st.tabBtnInactiveOverPill
-                  : st.tabBtnInactive,
-            ]}
-            activeOpacity={0.85}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: effectiveTab === 'loadout', disabled: effectiveTab === 'loadout' }}
-          >
-            <Icon name="lorc/gems" size={14} color={effectiveTab === 'loadout' ? INK : '#57534E'} />
-            <Text style={[st.tabBtnText, effectiveTab !== 'loadout' && st.tabBtnTextInactive]}>
-              Weapon Belt ({charms.length}/{slots})
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <BattleBriefingTabs
+          tabs={[
+            { id: 'briefing', label: 'Briefing', icon: 'lorc/open-book', testID: 'preview-tab-briefing' },
+            { id: 'loadout', label: `Weapon Belt (${charms.length}/${slots})`, icon: 'lorc/gems', testID: 'preview-tab-loadout' },
+          ]}
+          activeTab={effectiveTab}
+          onSelectTab={setActiveTab}
+          resetKey={`${level.id}-${initialTab}`}
+          compactLandscape={isShortLandscape}
+        />
       )}
 
       <ScrollView
         ref={previewScrollRef}
-        style={st.bodyScroll}
-        contentContainerStyle={[st.body, isShortLandscape && st.bodyCompactLandscape]}
+        style={BATTLE_BRIEFING_STYLES.bodyScroll}
+        contentContainerStyle={[
+          BATTLE_BRIEFING_STYLES.body,
+          isShortLandscape && BATTLE_BRIEFING_STYLES.bodyCompactLandscape,
+        ]}
         bounces={false}
       >
         {/* ═══════════════════════ BRIEFING TAB ═══════════════════════ */}
         {effectiveTab === 'briefing' && (
           <>
             {isShortLandscape && foeTaunt && (
-              <View style={[st.bubble, st.bubbleInline]}>
-                <Text style={[st.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>“{foeTaunt}”</Text>
+              <View style={[BATTLE_BRIEFING_STYLES.bubble, BATTLE_BRIEFING_STYLES.bubbleInline]}>
+                <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>“{foeTaunt}”</Text>
               </View>
             )}
             {level.id === '1-1' ? (
@@ -976,31 +805,26 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               </View>
             )}
 
-            <View style={st.rules}>
-              {practice ? (
-                <Rule icon="lorc/stopwatch" text="No clock" />
-              ) : accuracy ? (
-                <Rule icon="lorc/archery-target" text="5 Matches" />
-              ) : (
-                <Rule icon={timed ? 'lorc/stopwatch' : 'lorc/archery-target'} text={timed ? `${displayTimer}s` : `${displayMoves} Matches`} />
-              )}
-              <View style={st.rule}>
-                <Heart size={16} />
-                <Text style={st.ruleText}>
-                  {practice
-                    ? 'Hearts refill automatically'
-                    : displayHearts === 0
-                      ? "Your Hearts: Can't lose"
-                      : `Your Hearts: ${displayHearts} (refill each battle)`}
-                </Text>
-              </View>
-              <View style={st.rule}>
-                <View style={{ flexDirection: 'row', gap: 1 }}>
-                  {effectiveAttributes.map(a => <Icon key={a} name={ATTR_ICONS[a]} size={14} color={INK} />)}
-                </View>
-                <Text style={st.ruleText}>{formatFeatureList(effectiveAttributes)}</Text>
-              </View>
-            </View>
+            <BattleRulesStrip
+              primaryIcon={practice ? 'lorc/stopwatch' : timed ? 'lorc/stopwatch' : 'lorc/archery-target'}
+              primaryText={
+                practice
+                  ? 'No clock'
+                  : accuracy
+                    ? '5 Matches'
+                    : timed
+                      ? `${displayTimer}s`
+                      : `${displayMoves} Matches`
+              }
+              heartsText={
+                practice
+                  ? 'Hearts refill automatically'
+                  : displayHearts === 0
+                    ? "Your Hearts: Can't lose"
+                    : `Your Hearts: ${displayHearts} (refill each battle)`
+              }
+              attributes={effectiveAttributes}
+            />
 
             {level.foes.map((f, i) => (
               <FoeAbilityCard key={i} foe={foeDisplay(f)} />
@@ -1030,10 +854,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {/* Star goals: clear checklist, cumulative note, no repetitive Star Shard badges */}
             {!practice && (
-              <View style={st.rewardsHeader}>
-                <Text style={st.section}>STAR GOALS</Text>
-                <Text style={st.cumulativeHint}>Higher stars earn all rewards above too!</Text>
-              </View>
+              <BattleGoalsHeader
+                title="STAR GOALS"
+                hint="Higher stars earn all rewards above too!"
+              />
             )}
             <View style={{ gap: 6 }}>
               {!practice && goals.map(g => {
@@ -1041,36 +865,38 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 const unlocks = describeRewardUnlocks(g.reward, save);
                 const showBonusRow = save.coinsUnlocked || unlocks.length > 0;
                 return (
-                  <View key={g.star} style={[st.goal, done && st.goalDone]}>
-                    <View style={st.goalTop}>
-                      <StarRow stars={g.star} max={g.star} size={15} />
-                      <Text style={[st.goalText, done && { opacity: 0.6 }]}>{g.text}</Text>
-                      {done && <Text style={st.doneMark}>✓</Text>}
-                    </View>
-                    {showBonusRow && (
-                      <View style={st.goalRewards}>
-                        {save.coinsUnlocked && (
-                          <View style={[st.coinChip, done && st.chipDone]}>
-                            <Icon name="lorc/crown-coin" size={14} color={done ? TONE.spent : TONE.coin} />
-                            <Text style={[st.coinChipText, done && { color: TONE.spent }]}>{g.reward.coins}</Text>
-                          </View>
-                        )}
-                        {unlocks.map((unlock, k) =>
-                          done ? (
-                            <View key={k} style={[st.unlockChip, st.chipDone]}>
-                              <UnlockableAvatar display={unlock} size={20} fighterMood="idle" iconSize={16} iconColor={TONE.spent} interactive />
-                              <Text style={[st.unlockText, { color: TONE.spent }]} numberOfLines={1}>{unlock.revealed}</Text>
+                  <BattleGoalCard
+                    key={g.star}
+                    done={done}
+                    leading={<StarRow stars={g.star} max={g.star} size={15} />}
+                    text={g.text}
+                    trailing={done ? <Text style={st.doneMark}>✓</Text> : undefined}
+                    footer={
+                      showBonusRow ? (
+                        <>
+                          {save.coinsUnlocked && (
+                            <View style={[st.coinChip, done && st.chipDone]}>
+                              <Icon name="lorc/crown-coin" size={14} color={done ? TONE.spent : TONE.coin} />
+                              <Text style={[st.coinChipText, done && { color: TONE.spent }]}>{g.reward.coins}</Text>
                             </View>
-                          ) : (
-                            <View key={k} style={st.unlockChip}>
-                              <Silhouette icon={unlock.icon} size={14} />
-                              <Text style={st.unlockText}>{unlock.secret}</Text>
-                            </View>
-                          )
-                        )}
-                      </View>
-                    )}
-                  </View>
+                          )}
+                          {unlocks.map((unlock, k) =>
+                            done ? (
+                              <View key={k} style={[st.unlockChip, st.chipDone]}>
+                                <UnlockableAvatar display={unlock} size={20} fighterMood="idle" iconSize={16} iconColor={TONE.spent} interactive />
+                                <Text style={[st.unlockText, { color: TONE.spent }]} numberOfLines={1}>{unlock.revealed}</Text>
+                              </View>
+                            ) : (
+                              <View key={k} style={st.unlockChip}>
+                                <Silhouette icon={unlock.icon} size={14} />
+                                <Text style={st.unlockText}>{unlock.secret}</Text>
+                              </View>
+                            )
+                          )}
+                        </>
+                      ) : undefined
+                    }
+                  />
                 );
               })}
             </View>
@@ -1195,93 +1021,38 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {/* Compact 1-row Weapon Belt summary card on Briefing (only when choices exist) */}
             {hasLoadoutTab && (
-              <View style={st.summaryCard} testID="preview-loadout-summary">
-                <TouchableOpacity
-                  testID="preview-open-loadout"
-                  onPress={() => {
-                    sfx('click');
-                    setActiveTab('loadout');
-                  }}
-                  activeOpacity={0.85}
-                  style={st.summaryHead}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tap Weapon Belt to swap fighter or weapons"
-                >
-                  <FighterAvatar character={fighter.name} size={48} mood="idle" animate={false} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.summaryTitle} numberOfLines={1}>{fighter.name}</Text>
-                    <Text style={st.summaryHint} numberOfLines={1}>Tap Weapon Belt to swap</Text>
-                  </View>
-                  <View style={st.summaryCta}>
-                    <Text style={st.summaryCtaText}>Weapon Belt ›</Text>
-                  </View>
-                </TouchableOpacity>
-
-                {showPassives && (
-                  <View style={st.summaryPassives} testID="preview-passives">
-                    {fighter.passives.map(id => {
-                      const p = getPassive(id);
-                      return (
-                        <View key={id} style={st.summaryPassiveChip}>
-                          <Icon name={p.icon} size={13} color={INK} />
-                          <Text style={st.summaryPassiveText} numberOfLines={1}>{p.name}</Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                )}
-
-                {save.armory.length > 0 && (
-                  <View style={st.slotRow} testID="preview-charm-slots">
-                    {beltSlots.filter(desc => desc.unlocked).map(desc => {
-                      const i = desc.index;
-                      const id = charms[i];
-                      const w = id ? getArmoryWeapon(id, builds) : undefined;
-                      return w ? (
-                        <TouchableOpacity
-                          key={i}
-                          testID={`preview-slot-${i}`}
-                          onPress={() => {
-                            sfx('click');
-                            setFocusCharm(id);
-                            setSelectedSlot(i);
-                            setActiveTab('loadout');
-                          }}
-                          hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
-                          style={[st.slot, st.slotSmall, st.slotEquippedBase]}
-                          accessibilityLabel={`${w.name} equipped`}
-                        >
-                          <WeaponAvatar weapon={w} size={24} />
-                        </TouchableOpacity>
-                      ) : (
-                        <TouchableOpacity
-                          key={i}
-                          testID={`preview-slot-${i}`}
-                          onPress={() => setActiveTab('loadout')}
-                          hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
-                          style={[st.slot, st.slotSmall]}
-                          accessibilityLabel="Empty weapon slot"
-                        >
-                          <Text style={st.slotEmpty}>+</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
-
-                {(beltSynergyLinks.length > 0 || (evolutionsOn && armedWeaponEvos.length > 0)) && (
-                  <View style={{ gap: 5 }}>
-                    {beltSynergyLinks.length > 0 && <SynergySummaryChips links={beltSynergyLinks} />}
-                    {evolutionsOn && (
-                      <Text style={st.summaryEvo}>
-                        {armedWeaponEvos.length > 0
-                          ? `${armedWeaponEvos.length} weapon evolution${armedWeaponEvos.length === 1 ? '' : 's'} ready`
-                          : 'No evolution ready yet'}
-                      </Text>
-                    )}
-                  </View>
-                )}
-              </View>
+              <BattleLoadoutSummaryCard
+                fighter={fighter.name}
+                showPassives={showPassives}
+                onOpenLoadout={() => setActiveTab('loadout')}
+                slots={
+                  save.armory.length > 0
+                    ? beltSlots
+                        .filter(desc => desc.unlocked)
+                        .map(desc => {
+                          const i = desc.index;
+                          const id = charms[i];
+                          const w = id ? getArmoryWeapon(id, builds) : undefined;
+                          return {
+                            key: i,
+                            testID: `preview-slot-${i}`,
+                            weapon: w,
+                            onPress: w
+                              ? () => {
+                                  sfx('click');
+                                  setFocusCharm(id);
+                                  setSelectedSlot(i);
+                                  setActiveTab('loadout');
+                                }
+                              : () => setActiveTab('loadout'),
+                          };
+                        })
+                    : []
+                }
+                synergies={beltSynergyLinks}
+                showEvolutionStatus={evolutionsOn && (beltSynergyLinks.length > 0 || armedWeaponEvos.length > 0)}
+                armedEvoCount={armedWeaponEvos.length}
+              />
             )}
           </>
         )}
@@ -1641,9 +1412,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         )}
       </ScrollView>
 
-      <View style={[st.footer, isShortLandscape && st.footerCompactLandscape]}>
+      <BattleBriefingFooter compactLandscape={isShortLandscape}>
         {lock ? (
-          <View style={st.locked}>
+          <View style={[st.locked, { flex: 1 }]}>
             <Icon name="lorc/padlock" size={18} color={INK} />
             <Text style={st.lockedText}>
               {lock.kind === 'previous'
@@ -1654,7 +1425,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             </Text>
           </View>
         ) : (
-          <View style={st.footerActions}>
+          <>
             {onTestLoadout && !practice && (
               <Btn
                 testID="preview-test-loadout"
@@ -1678,9 +1449,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 }}
               />
             </SpotlightTarget>
-          </View>
+          </>
         )}
-      </View>
+      </BattleBriefingFooter>
     </>
   );
 };
@@ -1725,27 +1496,12 @@ const LessonCard: React.FC<{ mech: MechanicDef; isNew: boolean; onMore: () => vo
   </View>
 );
 
-const Rule: React.FC<{ icon: IconName; text: string }> = ({ icon, text }) => (
-  <View style={st.rule}>
-    <Icon name={icon} size={18} color={INK} />
-    <Text style={st.ruleText}>{text}</Text>
-  </View>
-);
-
 const st = StyleSheet.create({
   layer: { zIndex: 100, elevation: 100 },
   backdrop: { position: 'absolute', backgroundColor: 'rgba(18,18,18,0.55)' },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '94%', backgroundColor: COLORS.canvasWhite, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: INK, overflow: 'hidden' },
   sheetCompactLandscape: { maxWidth: 640, maxHeight: '96%' },
-  header: { padding: 16, gap: 10, borderBottomWidth: 2, borderBottomColor: INK },
-  headerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 6, gap: 0 },
-  compactHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  compactTitleLine: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'nowrap' },
-  levelId: { flex: 1, flexShrink: 1, marginRight: 6, fontWeight: '900', letterSpacing: 1.5, fontSize: 12 },
-  levelIdCompact: { fontWeight: '900', letterSpacing: 1, fontSize: 10.5, flexShrink: 1 },
-  levelNameCompact: { flex: 1, flexShrink: 1, fontSize: 15, fontWeight: '900', color: INK },
-  headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   scoresBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1763,70 +1519,13 @@ const st = StyleSheet.create({
   close: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
   closeCompact: { width: 30, height: 30, borderRadius: 15 },
   closeText: { fontSize: 15, fontWeight: '900', color: INK },
-  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  foePortrait: { width: 98, height: 98, borderRadius: 49, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  foePortraitCompact: { width: 42, height: 42, borderRadius: 21, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  foeBoss: { width: 108, height: 108, borderRadius: 54, backgroundColor: COLORS.actionYellow },
-  foeBossCompact: { backgroundColor: COLORS.actionYellow },
-  foeElite: { backgroundColor: '#5B2333', borderColor: COLORS.deepOnyx },
-  foePractice: { backgroundColor: '#F6E3A8' },
-  enemyHpBadge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1.5,
-    borderColor: '#DC2626',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  enemyHpBadgeCompact: { paddingHorizontal: 7, paddingVertical: 1.5, gap: 4 },
-  enemyHpText: { fontSize: 13, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
-  enemyHpTextCompact: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
-  practiceTag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: INK, opacity: 0.8 },
   practiceBox: { gap: 4, backgroundColor: '#FBF3D6', borderRadius: 8, padding: 10, borderWidth: 1.5, borderColor: '#8A6420' },
   practiceTitle: { fontWeight: '900', fontSize: 14, color: INK },
-  levelName: { fontSize: 24, fontWeight: '900', color: INK },
-  foeName: { fontSize: 14, fontWeight: '700', color: INK, opacity: 0.8 },
-  bubble: { alignSelf: 'flex-start', backgroundColor: COLORS.canvasWhite, borderWidth: 2, borderColor: INK, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginLeft: 20 },
-  bubbleInline: { marginLeft: 0, alignSelf: 'stretch' },
-  bubbleText: { fontStyle: 'italic', color: INK, fontSize: 13 },
-  // Physical folder-tab bar: sliding pill glides behind tab labels on SPRING.snappy
-  tabBar: { position: 'relative', flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 0, backgroundColor: '#E5DFD5', borderBottomWidth: 2, borderBottomColor: INK },
-  tabBarCompactLandscape: { paddingHorizontal: 10, paddingTop: 4 },
-  tabIndicatorPill: { position: 'absolute', left: 0, top: 10, bottom: -2, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderWidth: 2, borderBottomWidth: 0, borderColor: INK, backgroundColor: COLORS.canvasWhite, zIndex: 0 },
-  tabIndicatorPillCompact: { top: 4 },
-  tabBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 42, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 2, borderBottomWidth: 0, paddingHorizontal: 10 },
-  tabBtnCompactLandscape: { minHeight: 32, paddingHorizontal: 8 },
-  tabBtnActive: { backgroundColor: COLORS.canvasWhite, borderColor: INK, marginBottom: -2, paddingBottom: 2 },
-  tabBtnActiveOverPill: { backgroundColor: 'transparent', borderColor: 'transparent', marginBottom: -2, paddingBottom: 2, zIndex: 1 },
-  tabBtnInactive: { backgroundColor: '#E5DFD5', borderColor: '#BDB5A8', marginBottom: 0 },
-  tabBtnInactiveOverPill: { backgroundColor: 'transparent', borderColor: 'transparent', marginBottom: 0, zIndex: 1 },
-  tabBtnText: { fontSize: 13, fontWeight: '900', letterSpacing: 0.3, color: INK, fontVariant: ['tabular-nums'] },
-  tabBtnTextInactive: { color: '#57534E', fontWeight: '800' },
-  bodyScroll: { flexShrink: 1, minHeight: 0 },
-  body: { padding: 16, gap: 12 },
-  bodyCompactLandscape: { padding: 10, gap: 8 },
-  rewardsHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  cumulativeHint: { fontSize: 11.5, fontWeight: '700', color: '#0F766E' },
   beltInfoBanner: { backgroundColor: '#F0FDFA', borderRadius: 10, borderWidth: 1.5, borderColor: '#99F6E4', paddingHorizontal: 10, paddingVertical: 8 },
   beltInfoText: { fontSize: 12.5, lineHeight: 17, fontWeight: '700', color: '#115E59' },
   bringingCard: { backgroundColor: '#F8F6F1', borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, gap: 6 },
   bringingHint: { fontSize: 12, fontWeight: '700', color: '#57534E' },
-  summaryCard: { backgroundColor: COLORS.paperBeige, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 10, gap: 8 },
-  summaryHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  summaryTitle: { fontSize: 14, fontWeight: '900', color: INK, flexShrink: 1 },
-  summaryHint: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, flexShrink: 1 },
-  summaryCta: { backgroundColor: COLORS.actionYellow, borderRadius: 7, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 5 },
-  summaryCtaText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.8 },
-  summaryPassives: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  summaryPassiveChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1, borderColor: '#C5BCB0', paddingHorizontal: 7, paddingVertical: 3 },
-  summaryPassiveText: { fontSize: 11, fontWeight: '800', color: INK, flexShrink: 1 },
-  summaryEvo: { fontSize: 11, fontWeight: '800', color: TONE.combo },
   beltHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  slotSmall: { width: 38, height: 38 },
   slotEquippedBase: { borderColor: '#0F766E', borderStyle: 'solid', backgroundColor: '#ECFDF5' },
   slotSelected: { borderColor: INK, borderWidth: 3, backgroundColor: '#D1FAE5' },
   nudgeRow: { flexDirection: 'row', gap: 4 },
@@ -1951,16 +1650,8 @@ const st = StyleSheet.create({
   bringingLabel: { fontWeight: '900', letterSpacing: 2, fontSize: 11, color: INK, opacity: 0.7 },
   bringingItem: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingLeft: 4, paddingRight: 9, paddingVertical: 2 },
   bringingName: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: INK },
-  rules: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  rule: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1.5, borderColor: INK },
-  ruleText: { fontWeight: '800', fontSize: 13, color: INK },
   abilityText: { flex: 1, color: INK, fontSize: 13 },
-  goal: { gap: 6, padding: 10, borderRadius: 8, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
-  goalDone: { backgroundColor: '#F4F1EC', borderColor: TONE.spentEdge },
-  goalTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  goalText: { flex: 1, fontWeight: '800', color: INK, fontSize: 14 },
   doneMark: { color: COLORS.logicTeal, fontWeight: '900', fontSize: 16 },
-  goalRewards: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.coin, paddingHorizontal: 8, paddingVertical: 2 },
   coinChipText: { fontWeight: '900', color: '#7A5600', fontSize: 13, fontVariant: ['tabular-nums'] },
   unlockChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingLeft: 3, paddingRight: 10, paddingVertical: 2, maxWidth: '100%' },
@@ -2051,9 +1742,6 @@ const st = StyleSheet.create({
   wagerBtnTitleSel: { color: INK },
   wagerBtnSub: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.8, textAlign: 'center', fontVariant: ['tabular-nums'] },
   cauldronSummary: { fontSize: 11, fontWeight: '700', color: '#78350F', lineHeight: 16 },
-  footer: { padding: 14, borderTopWidth: 2, borderTopColor: INK, backgroundColor: COLORS.paperBeige },
-  footerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 7 },
-  footerActions: { flexDirection: 'row', gap: 8 },
   locked: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
   lockedText: { color: INK, fontWeight: '700', flexShrink: 1 },
 });

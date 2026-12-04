@@ -31,7 +31,7 @@ import Animated, {
   withDelay,
   withSpring,
 } from 'react-native-reanimated';
-import Svg, { Path, Polygon, Circle } from 'react-native-svg';
+import { Svg, Path, Polygon, Circle } from 'react-native-svg';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, exitMs, MS, SCALE, SPRING, SQUASH, STAGGER, staggerDelay, STAYS } from '@/utils/motion';

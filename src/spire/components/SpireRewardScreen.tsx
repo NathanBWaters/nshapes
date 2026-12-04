@@ -10,15 +10,12 @@
  * Act 3 Final Boss (non-Endless) skips all upgrade stages and finishes immediately!
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type ScrollView } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
-  withSequence,
   withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon from '@/components/Icon';
@@ -28,13 +25,15 @@ import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { useColorblind } from '@/utils/cardColors';
-import { EASE, MS, OVERLAP, SCALE, SPRING } from '@/utils/motion';
+import { SCALE, SPRING } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
+import { getBiome } from '@/adventure/data/biomes';
 import {
   evolutionConditionText,
   getWeaponEvolution,
 } from '@/adventure/data/evolutions';
+import { foeDisplay } from '@/adventure/data/foes';
 import { getSkillNode } from '@/adventure/data/skillTrees';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
@@ -42,11 +41,20 @@ import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import FightReplay from '@/adventure/components/FightReplay';
 import {
+  BATTLE_RESULTS_BODY_STYLE,
+  BattleOutcomeChecklist,
+  BattleResultsHeroBand,
+  BattleResultsScoreStrip,
+  BattleResultsShell,
+  type OutcomeChecklistRow,
+  type ResultsScoreTile,
+} from '@/adventure/components/BattleResultsChrome';
+import {
   SkillNodeRow,
   WeaponOfferRow,
   type OfferBadge,
 } from '@/adventure/components/SharedCards';
-import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { Btn, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { Weapon } from '@/types';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
@@ -75,7 +83,6 @@ import {
   SPIRE_MOTION_INSTANT,
   SpireCountUp,
   SpireCrossfadeSwap,
-  SpireStaggerItem,
   SpireStatPop,
   SpireTactilePressable,
 } from './SpireMotion';
@@ -300,23 +307,82 @@ const SpireRewardScreen: React.FC<Props> = ({
     onContinue();
   };
 
-  // Hero stamp scale animation on results entry
-  const heroScale = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 1 : SCALE.pop);
-  useEffect(() => {
-    if (SPIRE_MOTION_INSTANT || reduced) {
-      heroScale.value = 1;
-      return;
+  const motionReduced = SPIRE_MOTION_INSTANT || reduced;
+  const biome = getBiome(lastFight?.level?.biome ?? run.activeEncounter?.biome ?? 'meadow');
+  const heroFoe = useMemo(() => {
+    if (lastFight) {
+      return {
+        name: lastFight.run.foeName,
+        icon: lastFight.run.foeIcon,
+        tier: lastFight.run.foe.tier,
+      };
     }
-    heroScale.value = withSequence(
-      withDelay(OVERLAP.primaryMs, withTiming(1.03, { duration: MS.feedback, easing: EASE.pop })),
-      withSpring(1, SPRING.playful)
-    );
-    return () => cancelAnimation(heroScale);
-  }, [reduced, heroScale]);
+    if (run.activeEncounter?.foes[0]) {
+      const f = foeDisplay(run.activeEncounter.foes[0]);
+      return { name: f.name, icon: f.icon, tier: f.tier };
+    }
+    return { name: reward.foeName };
+  }, [lastFight, run.activeEncounter, reward.foeName]);
 
-  const heroAnim = useAnimatedStyle(() => ({
-    transform: [{ scale: heroScale.value }],
-  }));
+  const scoreTiles = useMemo<ResultsScoreTile[]>(() => {
+    const tiles: ResultsScoreTile[] = [
+      {
+        key: 'coins',
+        testID: 'spire-reward-coins-earned',
+        label: 'COINS',
+        value: `+${reward.coinsEarned}¢`,
+        hot: reward.coinsEarned >= 25,
+      },
+    ];
+    if (timeLeftSec !== undefined) {
+      tiles.push({
+        key: 'timer',
+        testID: 'spire-reward-time-left',
+        label: 'TIMER',
+        value: formatRemainingTimeLeft(timeLeftSec),
+      });
+    }
+    tiles.push({
+      key: 'dpm',
+      label: 'DPM',
+      value: String(reward.dpm),
+    });
+    tiles.push({
+      key: 'bighit',
+      label: 'BIG HIT',
+      value: String(reward.biggestHit),
+      hot: reward.biggestHit >= 25,
+      subLabel:
+        reward.parries > 0
+          ? `${reward.parries} ${reward.parries === 1 ? 'parry' : 'parries'}${reward.parryBonusCoins > 0 ? ` (+${reward.parryBonusCoins}¢)` : ''}`
+          : undefined,
+    });
+    return tiles;
+  }, [reward.coinsEarned, reward.dpm, reward.biggestHit, reward.parries, reward.parryBonusCoins, timeLeftSec]);
+
+  const challengeRows = useMemo<OutcomeChecklistRow[]>(
+    () =>
+      (reward.challengeResults ?? []).map(ch => ({
+        key: ch.id,
+        completed: ch.completed,
+        leading: (
+          <Icon
+            name={ch.completed ? 'lorc/trophy' : 'lorc/stopwatch'}
+            size={16}
+            color={ch.completed ? '#0F766E' : TONE.spent}
+            noShadow
+          />
+        ),
+        text: ch.text,
+        subtext: ch.inspiredBy
+          ? `${ch.inspiredBy} · ${ch.completed ? `Earned: ${ch.rewardLabel}` : ch.detail}`
+          : ch.completed
+            ? `Earned: ${ch.rewardLabel}`
+            : ch.detail,
+        badgeText: ch.completed ? ch.rewardLabel : 'MISSED',
+      })),
+    [reward.challengeResults]
+  );
 
   const evolutionChoices = useMemo(() => {
     return (reward.evolutionOptions ?? [])
@@ -333,148 +399,215 @@ const SpireRewardScreen: React.FC<Props> = ({
 
   const labTier = run.upgrades?.evolution_lab ?? 0;
 
+  const footerNode = (
+    <>
+      {coopReady && (coopReady.localReady || coopReady.allyReady) && (
+        <View style={st.coopReadyStrip} testID="spire-reward-coop-status">
+          <Icon
+            name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+            size={14}
+            color="#0F766E"
+            noShadow
+          />
+          <Text style={st.coopReadyText}>
+            {coopReady.localReady && !coopReady.allyReady
+              ? `Waiting for ${coopReady.allyName}…`
+              : `${coopReady.allyName} is ready ✓`}
+          </Text>
+        </View>
+      )}
+
+      {confirmSkip && unclaimedStages.length > 0 && (
+        <View style={st.confirmSkipBox} testID="spire-reward-confirm-skip">
+          <Text style={st.confirmSkipText}>
+            You still have unclaimed rewards ({unclaimedStages.map(s => STAGE_LABELS[s]).join(', ')}). Leave without claiming?
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn
+              testID="spire-reward-cancel-skip"
+              small
+              variant="secondary"
+              label="Review Rewards"
+              onPress={() => {
+                sfx('click');
+                setConfirmSkip(false);
+                if (nextUnclaimedStage) setStage(nextUnclaimedStage);
+              }}
+              style={{ flex: 1 }}
+            />
+            <Btn
+              testID="spire-reward-continue"
+              small
+              label={continueLabel}
+              icon={continueIcon}
+              disabled={continueDisabled}
+              onPress={() => {
+                sfx('confirm');
+                onContinue();
+              }}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      )}
+
+      {!confirmSkip && (
+        <View style={st.footerRow}>
+          {stage !== 'results' && (
+            <Btn
+              testID="spire-reward-back-results"
+              small
+              variant="secondary"
+              label="← Results"
+              onPress={() => {
+                sfx('click');
+                setStage('results');
+              }}
+            />
+          )}
+          {nextUnclaimedStage && stage !== nextUnclaimedStage ? (
+            <Btn
+              testID="spire-reward-next-stage"
+              label={nextStageLabel(nextUnclaimedStage)}
+              icon="lorc/crystal-shine"
+              onPress={() => {
+                sfx('confirm');
+                setStage(nextUnclaimedStage);
+              }}
+              style={{ flex: 1 }}
+            />
+          ) : (
+            <Btn
+              testID="spire-reward-continue"
+              label={continueLabel}
+              icon={continueIcon}
+              disabled={continueDisabled}
+              onPress={handlePressContinue}
+              style={{ flex: 1 }}
+            />
+          )}
+        </View>
+      )}
+    </>
+  );
+
   return (
-    <View style={st.root} testID="spire-reward-screen">
-      <ScrollView ref={scrollRef} contentContainerStyle={st.body}>
-        {/* Header & Stage Progress Pills */}
-        <SpireStaggerItem index={0} count={1} distance={14} hero>
-          <Animated.View style={[st.heroCard, heroAnim]}>
-            <View style={st.heroTopRow}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Eyebrow
-                    text={
-                      reward.isActBoss
-                        ? isFinalAct3Win
-                          ? 'SUMMIT CONQUERED!'
-                          : `ACT ${run.act} BOSS CLEARED`
-                        : reward.nodeKind === 'elite'
-                          ? 'ELITE VICTORY'
-                          : 'BATTLE VICTORY'
-                    }
-                    color={COLORS.actionYellow}
-                  />
-                  <SpotlightHelpButton tourId="spire_reward_draft" compact dark testID="spire-reward-help-btn" />
-                </View>
-                <Text style={st.title}>{reward.foeName} Defeated</Text>
+    <BattleResultsShell
+      backgroundColor={biome.colors.sky}
+      cardMaxWidth={480}
+      applyTopInset={false}
+      reduced={motionReduced}
+      stampStars={stage === 'results' ? (reward.isActBoss ? 3 : 2) : 0}
+      scrollRef={scrollRef}
+      testID="spire-reward-screen"
+      footer={footerNode}
+      afterCard={
+        lastFight ? (
+          <FightReplay
+            visible={replayOpen}
+            run={lastFight.run}
+            unlockedEvolutionIds={run.unlockedEvolutions}
+            allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+            onClose={() => setReplayOpen(false)}
+          />
+        ) : undefined
+      }
+    >
+      <BattleResultsHeroBand
+        won
+        sunburstStars={reward.isActBoss || reward.nodeKind === 'elite' ? 3 : 2}
+        reduced={motionReduced}
+        bannerText={
+          reward.isActBoss
+            ? isFinalAct3Win
+              ? 'SUMMIT CONQUERED!'
+              : `ACT ${run.act} BOSS CLEARED`
+            : reward.nodeKind === 'elite'
+              ? 'ELITE VICTORY'
+              : 'BATTLE VICTORY'
+        }
+        bannerRight={
+          <>
+            <SpotlightHelpButton tourId="spire_reward_draft" compact dark testID="spire-reward-help-btn" />
+            <SpireStatPop value={run.coins}>
+              <View style={st.coinCountPill} testID="spire-reward-coins">
+                <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
+                <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.coinCountText} />
               </View>
-              <SpireStatPop value={run.coins}>
-                <View style={st.coinCountPill} testID="spire-reward-coins">
-                  <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
-                  <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.coinCountText} />
-                </View>
-              </SpireStatPop>
-            </View>
+            </SpireStatPop>
+          </>
+        }
+        matchup={
+          stage === 'results'
+            ? {
+                fighter: run.fighter,
+                health: run.hearts,
+                maxHealth: run.maxHearts,
+                won: true,
+                cheer: true,
+                stars: reward.isActBoss ? 3 : 2,
+                foe: heroFoe,
+                foeHp: lastFight?.run.foeHp,
+                foeMaxHp: lastFight?.run.foeMaxHp,
+                foeKnockedOut: true,
+                foeMood: 'cornered',
+              }
+            : null
+        }
+        title={`${reward.foeName} Defeated`}
+        titleCompact={reward.foeName.length > 10}
+      >
+        <BattleResultsScoreStrip tiles={scoreTiles} reduced={motionReduced} />
 
-            <View style={st.statsRow}>
-              <StatPill
-                label="Coins"
-                value={`+${reward.coinsEarned}¢`}
-                testID="spire-reward-coins-earned"
-              />
-              {timeLeftSec !== undefined && (
-                <StatPill
-                  label="Timer"
-                  value={formatRemainingTimeLeft(timeLeftSec)}
-                  testID="spire-reward-time-left"
-                />
-              )}
-              <StatPill label="DPM" value={String(reward.dpm)} />
-              <StatPill label="Best Hit" value={String(reward.biggestHit)} />
-              {reward.parries > 0 && (
-                <StatPill
-                  label="Parries"
-                  value={`${reward.parries}${reward.parryBonusCoins > 0 ? ` (+${reward.parryBonusCoins}¢)` : ''}`}
-                />
-              )}
-            </View>
+        {/* Brotato-style Page Stepper when > 1 stage exists */}
+        {stages.length > 1 && (
+          <View style={st.stageTabsRow} testID="spire-reward-stage-tabs">
+            {stages.map((s, idx) => {
+              const active = stage === s;
+              const done = s !== 'results' && isStageDone(s);
+              return (
+                <SpireTactilePressable
+                  key={s}
+                  testID={`spire-reward-stage-pill-${s}`}
+                  small
+                  onPress={() => {
+                    sfx('click');
+                    setConfirmSkip(false);
+                    setStage(s);
+                  }}
+                  style={[
+                    st.stagePill,
+                    active && st.stagePillActive,
+                    done && !active && st.stagePillDone,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      st.stagePillText,
+                      active && st.stagePillTextActive,
+                      done && !active && st.stagePillTextDone,
+                    ]}
+                  >
+                    {`${idx + 1}. ${STAGE_LABELS[s]}${done ? ' ✓' : ''}`}
+                  </Text>
+                </SpireTactilePressable>
+              );
+            })}
+          </View>
+        )}
+      </BattleResultsHeroBand>
 
-            {/* Brotato-style Page Stepper when > 1 stage exists */}
-            {stages.length > 1 && (
-              <View style={st.stageTabsRow} testID="spire-reward-stage-tabs">
-                {stages.map((s, idx) => {
-                  const active = stage === s;
-                  const done = s !== 'results' && isStageDone(s);
-                  return (
-                    <SpireTactilePressable
-                      key={s}
-                      testID={`spire-reward-stage-pill-${s}`}
-                      small
-                      onPress={() => {
-                        sfx('click');
-                        setConfirmSkip(false);
-                        setStage(s);
-                      }}
-                      style={[
-                        st.stagePill,
-                        active && st.stagePillActive,
-                        done && !active && st.stagePillDone,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          st.stagePillText,
-                          active && st.stagePillTextActive,
-                          done && !active && st.stagePillTextDone,
-                        ]}
-                      >
-                        {`${idx + 1}. ${STAGE_LABELS[s]}${done ? ' ✓' : ''}`}
-                      </Text>
-                    </SpireTactilePressable>
-                  );
-                })}
-              </View>
-            )}
-          </Animated.View>
-        </SpireStaggerItem>
-
-        {/* PAGE 1: RESULTS + CO-OP COMPARISON + CHALLENGES + DAMAGE BREAKDOWN */}
+      <View style={BATTLE_RESULTS_BODY_STYLE}>
+        {/* PAGE 1: RESULTS + CHALLENGES + CO-OP COMPARISON + DAMAGE BREAKDOWN */}
         {stage === 'results' && (
-          <View style={{ gap: 12 }}>
-            {(reward.challengeResults?.length ?? 0) > 0 && (
-              <View style={st.sectionCard} testID="spire-reward-challenges">
-                <Text style={st.secTitle}>BATTLE CHALLENGES</Text>
-                <View style={{ gap: 6 }}>
-                  {reward.challengeResults!.map(ch => (
-                    <View
-                      key={ch.id}
-                      style={[
-                        st.challengeRow,
-                        ch.completed ? st.challengeRowWon : st.challengeRowMissed,
-                      ]}
-                    >
-                      <Icon
-                        name={ch.completed ? 'lorc/trophy' : 'lorc/stopwatch'}
-                        size={16}
-                        color={ch.completed ? '#0F766E' : TONE.spent}
-                        noShadow
-                      />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.challengeTitle}>{ch.text}</Text>
-                        <Text style={st.challengeMeta}>
-                          {ch.inspiredBy ? `${ch.inspiredBy} · ` : ''}
-                          {ch.completed ? `Earned: ${ch.rewardLabel}` : ch.detail}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          st.challengeBadge,
-                          ch.completed ? st.challengeBadgeWon : st.challengeBadgeMissed,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            st.challengeBadgeText,
-                            ch.completed ? st.challengeBadgeTextWon : st.challengeBadgeTextMissed,
-                          ]}
-                        >
-                          {ch.completed ? ch.rewardLabel : 'MISSED'}
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
+          <View style={{ gap: 10 }}>
+            {challengeRows.length > 0 && (
+              <BattleOutcomeChecklist
+                title="BATTLE CHALLENGES"
+                rows={challengeRows}
+                reduced={motionReduced}
+                testID="spire-reward-challenges"
+              />
             )}
 
             {coopComparison && <CoopDamageComparisonCard comparison={coopComparison} />}
@@ -857,122 +990,10 @@ const SpireRewardScreen: React.FC<Props> = ({
             compact
           />
         )}
-
-        {/* Co-Op Ally Sync Status */}
-        {coopReady && (coopReady.localReady || coopReady.allyReady) && (
-          <View style={st.coopReadyStrip} testID="spire-reward-coop-status">
-            <Icon
-              name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
-              size={14}
-              color="#0F766E"
-              noShadow
-            />
-            <Text style={st.coopReadyText}>
-              {coopReady.localReady && !coopReady.allyReady
-                ? `Waiting for ${coopReady.allyName}…`
-                : `${coopReady.allyName} is ready ✓`}
-            </Text>
-          </View>
-        )}
-
-        {/* Unclaimed draft confirmation when leaving early */}
-        {confirmSkip && unclaimedStages.length > 0 && (
-          <View style={st.confirmSkipBox} testID="spire-reward-confirm-skip">
-            <Text style={st.confirmSkipText}>
-              You still have unclaimed rewards ({unclaimedStages.map(s => STAGE_LABELS[s]).join(', ')}). Leave without claiming?
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Btn
-                testID="spire-reward-cancel-skip"
-                small
-                variant="secondary"
-                label="Review Rewards"
-                onPress={() => {
-                  sfx('click');
-                  setConfirmSkip(false);
-                  if (nextUnclaimedStage) setStage(nextUnclaimedStage);
-                }}
-                style={{ flex: 1 }}
-              />
-              <Btn
-                testID="spire-reward-continue"
-                small
-                label={continueLabel}
-                icon={continueIcon}
-                disabled={continueDisabled}
-                onPress={() => {
-                  sfx('confirm');
-                  onContinue();
-                }}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </View>
-        )}
-
-        {/* Footer navigation */}
-        {!confirmSkip && (
-          <View style={st.footerRow}>
-            {stage !== 'results' && (
-              <Btn
-                testID="spire-reward-back-results"
-                small
-                variant="secondary"
-                label="← Results"
-                onPress={() => {
-                  sfx('click');
-                  setStage('results');
-                }}
-              />
-            )}
-            {nextUnclaimedStage && stage !== nextUnclaimedStage ? (
-              <Btn
-                testID="spire-reward-next-stage"
-                label={nextStageLabel(nextUnclaimedStage)}
-                icon="lorc/crystal-shine"
-                onPress={() => {
-                  sfx('confirm');
-                  setStage(nextUnclaimedStage);
-                }}
-                style={{ flex: 1 }}
-              />
-            ) : (
-              <Btn
-                testID="spire-reward-continue"
-                label={continueLabel}
-                icon={continueIcon}
-                disabled={continueDisabled}
-                onPress={handlePressContinue}
-                style={{ flex: 1 }}
-              />
-            )}
-          </View>
-        )}
-      </ScrollView>
-
-      {lastFight && (
-        <FightReplay
-          visible={replayOpen}
-          run={lastFight.run}
-          unlockedEvolutionIds={run.unlockedEvolutions}
-          allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-          onClose={() => setReplayOpen(false)}
-        />
-      )}
-    </View>
+      </View>
+    </BattleResultsShell>
   );
 };
-
-const StatPill: React.FC<{ label: string; value: string; testID?: string }> = ({
-  label,
-  value,
-  testID,
-}) => (
-  <View style={st.statPill} testID={testID}>
-    <Text style={st.statLbl}>{label}</Text>
-    <Text style={st.statVal}>{value}</Text>
-  </View>
-);
 
 const ClaimedWeaponBanner: React.FC<{ name: string | null }> = ({ name }) => {
   const reduced = useReducedMotion();
@@ -997,81 +1018,52 @@ const ClaimedWeaponBanner: React.FC<{ name: string | null }> = ({ name }) => {
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#2B2118' },
-  body: {
-    padding: 14,
-    gap: 12,
-    maxWidth: 520,
-    width: '100%',
-    alignSelf: 'center',
-    paddingBottom: 34,
-  },
-  heroCard: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 14,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: INK,
-    padding: 14,
-    gap: 10,
-  },
-  heroTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 21, fontWeight: '900', color: INK, marginTop: 2 },
   coinCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.paperBeige,
-    borderColor: INK,
-    borderWidth: 2,
+    backgroundColor: 'rgba(255, 253, 245, 0.14)',
+    borderColor: 'rgba(245, 184, 0, 0.65)',
+    borderWidth: 1.5,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
   },
   coinCountText: {
     fontFamily: MONO_FONT,
     fontWeight: '900',
-    fontSize: 14,
-    color: INK,
+    fontSize: 13,
+    color: '#FFE033',
     fontVariant: ['tabular-nums'],
   },
-  statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  statPill: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#D6CFC4',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 1,
+  stageTabsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 4,
+    alignSelf: 'stretch',
   },
-  statLbl: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: TONE.spent },
-  statVal: {
-    fontFamily: MONO_FONT,
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: INK,
-    fontVariant: ['tabular-nums'],
-  },
-  stageTabsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 2 },
   stagePill: {
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderColor: 'rgba(255, 253, 245, 0.3)',
+    backgroundColor: 'rgba(255, 253, 245, 0.1)',
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  stagePillActive: { backgroundColor: INK },
+  stagePillActive: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: INK,
+  },
   stagePillDone: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
-  stagePillText: { fontSize: 10.5, fontWeight: '900', color: INK },
-  stagePillTextActive: { color: COLORS.actionYellow },
+  stagePillText: { fontSize: 10.5, fontWeight: '900', color: '#E9DFD2' },
+  stagePillTextActive: { color: INK },
   stagePillTextDone: { color: '#0F766E' },
   sectionCard: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.paperBeige,
     borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
+    borderWidth: 2,
     borderColor: INK,
     padding: 12,
     gap: 10,
@@ -1180,25 +1172,6 @@ const st = StyleSheet.create({
     paddingVertical: 10,
   },
   claimedStripText: { flex: 1, fontSize: 12.5, fontWeight: '900', color: '#115E59' },
-  challengeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  challengeRowWon: { backgroundColor: '#F0FDFA', borderColor: '#0F766E' },
-  challengeRowMissed: { backgroundColor: COLORS.paperBeige, borderColor: '#D6CFC4' },
-  challengeTitle: { fontSize: 12.5, fontWeight: '900', color: INK },
-  challengeMeta: { fontSize: 10.5, fontWeight: '700', color: TONE.spent },
-  challengeBadge: { borderRadius: 6, borderWidth: 1, paddingHorizontal: 7, paddingVertical: 2 },
-  challengeBadgeWon: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
-  challengeBadgeMissed: { backgroundColor: '#E7E5E4', borderColor: '#A8A29E' },
-  challengeBadgeText: { fontSize: 9.5, fontWeight: '900' },
-  challengeBadgeTextWon: { color: '#0F766E' },
-  challengeBadgeTextMissed: { color: '#57534E' },
   evoSub: { fontSize: 12, color: TONE.spent, lineHeight: 16 },
   evoCard: {
     backgroundColor: '#F5F3FF',

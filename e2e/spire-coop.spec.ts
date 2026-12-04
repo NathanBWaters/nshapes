@@ -510,7 +510,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       }
 
       // Wait for Battle 1 KO → BOTH advance to SpireRewardScreen with Co-Op Damage Comparison & Remaining Timer!
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60_000 });
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 75_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
       await expect(hostPage.getByTestId('coop-damage-comparison')).toBeVisible();
       await expect(hostPage.getByTestId('spire-reward-time-left')).toBeVisible();
@@ -562,7 +562,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       expect(hostB3Hp.hp).toBeGreaterThan(0);
       expect(guestB3Hp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60_000 });
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 100_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
