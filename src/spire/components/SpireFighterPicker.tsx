@@ -24,7 +24,10 @@ import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { FIGHTERS } from '@/adventure/data/fighters';
+import { defaultScalingPassiveForFighter } from '@/adventure/data/passives';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import type { ScalingPassiveId } from '@/adventure/types';
+import { ScalingPassivePicker } from '@/adventure/components/ScalingPassivePicker';
 import { FighterPassivesList } from '@/adventure/components/SharedCards';
 import { Heart, INK, TONE } from '@/adventure/components/ui';
 import { STARTER_KITS } from '../data/encounters';
@@ -126,6 +129,8 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
 
 export interface SpireFighterKitCardProps {
   fighter: CharacterName;
+  scalingPassive?: ScalingPassiveId | null;
+  onSelectScalingPassive?: (id: ScalingPassiveId) => void;
   testID?: string;
   showSummitBonus?: boolean;
 }
@@ -133,6 +138,8 @@ export interface SpireFighterKitCardProps {
 /** Starter Kit, Base Stats (HP, Coins, Hints, Graces), Passives & Lv 2 Weapons card. */
 export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
   fighter,
+  scalingPassive,
+  onSelectScalingPassive,
   testID = 'spire-starter-kit',
   showSummitBonus = false,
 }) => {
@@ -166,7 +173,22 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
         </View>
         <Text style={st.kitBlurb}>{kit.tagline}</Text>
 
-        <FighterPassivesList fighter={fighter} compact />
+        <FighterPassivesList
+          fighter={fighter}
+          compact
+          scalingPassive={onSelectScalingPassive ? null : scalingPassive}
+        />
+
+        {onSelectScalingPassive && (
+          <ScalingPassivePicker
+            fighter={fighter}
+            activeId={scalingPassive ?? defaultScalingPassiveForFighter(fighter)}
+            allUnlocked
+            compact
+            onSelect={onSelectScalingPassive}
+            testID="spire-scaling-passive-picker"
+          />
+        )}
 
         <Text style={st.subSection}>STARTER WEAPONS (LEVEL 2)</Text>
         <View style={st.starterRow}>
@@ -198,6 +220,8 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
 export interface SpireFighterPickerProps {
   selectedFighter: CharacterName;
   onSelectFighter: (fighter: CharacterName) => void;
+  scalingPassive?: ScalingPassiveId | null;
+  onSelectScalingPassive?: (id: ScalingPassiveId) => void;
   fighterWins?: Readonly<Record<string, number>>;
   testIdPrefix: 'spire-fighter' | 'coop-fighter';
   kitTestID: 'spire-starter-kit' | 'coop-fighter-kit';
@@ -212,6 +236,8 @@ export interface SpireFighterPickerProps {
 export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   selectedFighter,
   onSelectFighter,
+  scalingPassive,
+  onSelectScalingPassive,
   fighterWins,
   testIdPrefix,
   kitTestID,
@@ -277,6 +303,8 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
         {wrappedGrid}
         <SpireFighterKitCard
           fighter={selectedFighter}
+          scalingPassive={scalingPassive}
+          onSelectScalingPassive={onSelectScalingPassive}
           testID={kitTestID}
           showSummitBonus={showSummitBonus}
         />
@@ -290,6 +318,8 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
       {wrappedGrid}
       <SpireFighterKitCard
         fighter={selectedFighter}
+        scalingPassive={scalingPassive}
+        onSelectScalingPassive={onSelectScalingPassive}
         testID={kitTestID}
         showSummitBonus={showSummitBonus}
       />

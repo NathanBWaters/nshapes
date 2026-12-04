@@ -74,6 +74,7 @@ import {
   resolveEventPendingWeapon,
   retreatSpireBattle,
   selectSpireNode,
+  setSpireScalingPassive,
   shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
@@ -863,6 +864,7 @@ const SpireMode: React.FC<Props> = ({
               onInspectBuild={() => setBuildOpen(true)}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
+              onSelectScalingPassive={passiveId => updateRun(setSpireScalingPassive(run, passiveId))}
               onBack={
                 coop.isCoopClimbActive
                   ? () => coop.cancelPreview()
@@ -984,6 +986,7 @@ const SpireMode: React.FC<Props> = ({
           run={run}
           onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
           onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
+          onSelectScalingPassive={passiveId => updateRun(setSpireScalingPassive(run, passiveId))}
           onClose={() => setBuildOpen(false)}
         />
       </View>

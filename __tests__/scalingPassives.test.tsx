@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Card, CharacterName } from '@/types';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import {
@@ -27,6 +28,10 @@ import type { RunState, ScalingPassiveId } from '@/adventure/types';
 import { ScalingPassivePicker } from '@/adventure/components/ScalingPassivePicker';
 import { ScalingPassiveChip, beatPocketWindowOf } from '@/adventure/components/PassiveChips';
 import HudInspector from '@/adventure/components/HudInspector';
+import SpireSetup from '@/spire/components/SpireSetup';
+import { createInitialSpireMeta } from '@/spire/save';
+import { createSpireRun, setSpireScalingPassive } from '@/spire/engine/runState';
+import { spireRunOverrides } from '@/spire/engine/bridge';
 
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');
@@ -537,5 +542,51 @@ describe('Late-Term Scaling Passives — UI Selector, HUD Chip & Inspector', () 
     );
     expect(inspector.getByText('Overclocked Streak')).toBeTruthy();
     expect(inspector.getAllByText(/×1\.2/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('wires ScalingPassivePicker (all 3 unlocked) into Starfall Summit SpireSetup and passes selection to createSpireRun', () => {
+    const onStartNew = jest.fn();
+    const safeMetrics = {
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { top: 0, left: 0, right: 0, bottom: 0 },
+    };
+    const view = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireSetup
+          activeRun={null}
+          meta={createInitialSpireMeta()}
+          onStartNew={onStartNew}
+          onResume={jest.fn()}
+          onAbandonActive={jest.fn()}
+          onExit={jest.fn()}
+        />
+      </SafeAreaProvider>
+    );
+
+    // Default fighter (Orange Tabby) shows all 3 stances unlocked in Summit
+    expect(view.getByTestId('spire-scaling-passive-picker')).toBeTruthy();
+    expect(view.getByTestId('scaling-passive-active-tabby_scar_ledger')).toBeTruthy();
+
+    // Switch to Sly Fox and pick Stance III (46★ in Adventure, unlocked immediately in Summit)
+    fireEvent.press(view.getByTestId('spire-fighter-Sly Fox'));
+    expect(view.getByTestId('scaling-passive-active-fox_afterburner')).toBeTruthy();
+    fireEvent.press(view.getByTestId('scaling-passive-option-fox_phantom_heist'));
+    expect(view.getByTestId('scaling-passive-active-fox_phantom_heist')).toBeTruthy();
+
+    // Begin Summit Climb -> onStartNew receives { scalingPassive: 'fox_phantom_heist' }
+    fireEvent.press(view.getByTestId('spire-start-climb'));
+    expect(onStartNew).toHaveBeenCalledTimes(1);
+    const [pickedFighter, pickedAsc, pickedSeed, pickedOpts] = onStartNew.mock.calls[0];
+    expect(pickedFighter).toBe('Sly Fox');
+    expect(pickedOpts?.scalingPassive).toBe('fox_phantom_heist');
+
+    // End-to-end into createSpireRun -> spireRunOverrides + mid-climb swap via setSpireScalingPassive
+    const run = createSpireRun(pickedFighter, pickedAsc, pickedSeed, pickedOpts);
+    expect(run.scalingPassive).toBe('fox_phantom_heist');
+    expect(spireRunOverrides(run).scalingPassive).toBe('fox_phantom_heist');
+
+    const swapped = setSpireScalingPassive(run, 'fox_wildfire_sly');
+    expect(swapped.scalingPassive).toBe('fox_wildfire_sly');
+    expect(spireRunOverrides(swapped).scalingPassive).toBe('fox_wildfire_sly');
   });
 });
