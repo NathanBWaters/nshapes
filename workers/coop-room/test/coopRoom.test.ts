@@ -289,6 +289,18 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
     );
     expect(backToMap.type).toBe('PHASE_ADVANCED');
 
+    // Unanimous vote on a combat node enters Before-Fight preview; CANCEL_PREVIEW returns both to map
+    host.send({ type: 'VOTE_NODE', nodeId: 'r1-c0', nodeKind: 'skirmish' });
+    guest.send({ type: 'VOTE_NODE', nodeId: 'r1-c0', nodeKind: 'skirmish' });
+    await host.waitFor(
+      m => m.type === 'NODE_SELECTED' && m.nodeId === 'r1-c0' && m.nextPhase === 'preview',
+    );
+    guest.send({ type: 'CANCEL_PREVIEW' });
+    const cancelled = await host.waitFor(
+      m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'preview' && m.toPhase === 'map',
+    );
+    expect(cancelled.type).toBe('PHASE_ADVANCED');
+
     host.close();
     guest.close();
   });
@@ -297,7 +309,7 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
 describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, Golden Cage & gifts', () => {
   it('syncs authoritative Boss HP, clamps bogus single-hit damage, preserves HP on duplicate START_FIGHT, and handles KO -> reward', async () => {
     const startHp = COOP_MAX_SINGLE_HIT_DAMAGE * 2;
-    const { host, guest } = await setupActiveFight(startHp);
+    const { code, host, guest } = await setupActiveFight(startHp);
 
     // Host deals normal damage
     host.send({ type: 'DEAL_DAMAGE', amount: 120, combo: 2, label: 'Rainbow Set' });
@@ -318,6 +330,9 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
       m => m.type === 'SNAPSHOT' && m.snapshot.fight?.bossHp === startHp - 120,
     );
     expect(reSnap.type).toBe('SNAPSHOT');
+    if (reSnap.type === 'SNAPSHOT') {
+      expect(reSnap.snapshot.fight?.damageTimeline?.length).toBeGreaterThanOrEqual(2);
+    }
 
     // Bogus huge damage packet is clamped to COOP_MAX_SINGLE_HIT_DAMAGE
     guest.send({ type: 'DEAL_DAMAGE', amount: 999999 });
@@ -329,12 +344,16 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
       expect(clamped.bossHp).toBe(startHp - 120 - COOP_MAX_SINGLE_HIT_DAMAGE);
     }
 
-    // Finish the boss -> FIGHT_ENDED victory & phase advances to reward
+    // Finish the boss -> FIGHT_ENDED victory & phase advances to reward with endedAt recorded
     host.send({ type: 'DEAL_DAMAGE', amount: COOP_MAX_SINGLE_HIT_DAMAGE });
     const ended = await guest.waitFor(
       m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory' && m.nextPhase === 'reward',
     );
     expect(ended.type).toBe('FIGHT_ENDED');
+    const stub = env.COOP_ROOM.getByName(code);
+    const snap = await stub.getRoomSnapshot();
+    expect(snap?.fight?.endedAt).toBeGreaterThan(0);
+    expect(snap?.fight?.damageTimeline?.length).toBeGreaterThanOrEqual(2);
 
     host.close();
     guest.close();

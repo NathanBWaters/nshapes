@@ -1,7 +1,7 @@
 /**
  * Comprehensive Test Suite for Prowling Direwolf (Tier 2)
  *
- * Effects: Junk Rat (6% dud) + Wild Goose (25s shuffle)
+ * Effects: Junk Rat (6% dud) + Wild Goose (50s shuffle)
  * Defeat Condition: Get a 6-match streak
  */
 
@@ -183,28 +183,28 @@ describe('Prowling Direwolf', () => {
   // ============================================================================
   describe('position shuffle effect', () => {
     describe('timing', () => {
-      it('does not shuffle before 25 seconds', () => {
+      it('does not shuffle before 50 seconds', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(24999, board);
+        const result = enemy.onTick(49999, board);
         const shuffleEvents = result.events.filter((e) => e.type === 'positions_shuffled');
         expect(shuffleEvents).toHaveLength(0);
       });
 
-      it('shuffles at exactly 25 seconds', () => {
+      it('shuffles at exactly 50 seconds', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
 
-      it('shuffles when time exceeds 25 seconds', () => {
+      it('shuffles when time exceeds 50 seconds', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(26000, board);
+        const result = enemy.onTick(51000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
 
@@ -217,27 +217,27 @@ describe('Prowling Direwolf', () => {
         expect(shuffleEvents).toHaveLength(0);
       });
 
-      it('does not shuffle at 20 seconds', () => {
+      it('does not shuffle at 40 seconds', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(20000, board);
+        const result = enemy.onTick(40000, board);
         const shuffleEvents = result.events.filter((e) => e.type === 'positions_shuffled');
         expect(shuffleEvents).toHaveLength(0);
       });
     });
 
     describe('accumulation', () => {
-      it('accumulates time across multiple ticks to reach 25s', () => {
+      it('accumulates time across multiple ticks to reach 50s', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        // 5 ticks of 5 seconds each = 25 seconds
-        enemy.onTick(5000, board);
-        enemy.onTick(5000, board);
-        enemy.onTick(5000, board);
-        enemy.onTick(5000, board);
-        const result = enemy.onTick(5000, board);
+        // 5 ticks of 10 seconds each = 50 seconds
+        enemy.onTick(10000, board);
+        enemy.onTick(10000, board);
+        enemy.onTick(10000, board);
+        enemy.onTick(10000, board);
+        const result = enemy.onTick(10000, board);
 
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
@@ -246,9 +246,9 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        enemy.onTick(10000, board);
-        enemy.onTick(8000, board);
-        const result = enemy.onTick(7000, board); // Total: 25000
+        enemy.onTick(20000, board);
+        enemy.onTick(16000, board);
+        const result = enemy.onTick(14000, board); // Total: 50000
 
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
@@ -258,7 +258,7 @@ describe('Prowling Direwolf', () => {
         const board = createTestBoard();
 
         // Trigger first shuffle
-        enemy.onTick(25000, board);
+        enemy.onTick(50000, board);
 
         // Should not shuffle immediately after
         const result = enemy.onTick(1000, board);
@@ -266,15 +266,15 @@ describe('Prowling Direwolf', () => {
         expect(shuffleEvents).toHaveLength(0);
       });
 
-      it('shuffles again after another 25 seconds', () => {
+      it('shuffles again after another 50 seconds', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
         // First shuffle
-        enemy.onTick(25000, board);
+        enemy.onTick(50000, board);
 
         // Second shuffle
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
 
@@ -283,8 +283,8 @@ describe('Prowling Direwolf', () => {
         const board = createTestBoard();
 
         let shuffleCount = 0;
-        // 60 seconds = should shuffle twice (at 25s and 50s)
-        for (let i = 0; i < 60; i++) {
+        // 120 seconds = should shuffle twice (at 50s and 100s)
+        for (let i = 0; i < 120; i++) {
           const result = enemy.onTick(1000, board);
           if (result.events.some((e) => e.type === 'positions_shuffled')) {
             shuffleCount++;
@@ -300,7 +300,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board: Card[] = [];
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
 
@@ -308,7 +308,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = [createCard()];
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
 
@@ -316,7 +316,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard(18);
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
 
@@ -324,7 +324,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = createVariedBoard();
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.events).toContainEqual({ type: 'positions_shuffled' });
       });
     });
@@ -334,7 +334,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.cardsToRemove).toHaveLength(0);
       });
 
@@ -342,7 +342,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.scoreDelta).toBe(0);
       });
 
@@ -350,7 +350,7 @@ describe('Prowling Direwolf', () => {
         const enemy = createProwlingDirewolf();
         const board = createTestBoard();
 
-        const result = enemy.onTick(25000, board);
+        const result = enemy.onTick(50000, board);
         expect(result.healthDelta).toBe(0);
       });
     });
@@ -696,8 +696,8 @@ describe('Prowling Direwolf', () => {
       const board = createTestBoard();
 
       // Advance both timers
-      enemy1.onTick(20000, board);
-      enemy2.onTick(20000, board);
+      enemy1.onTick(45000, board);
+      enemy2.onTick(45000, board);
 
       // Reset only enemy1
       enemy1.onRoundStart(board);
@@ -728,7 +728,7 @@ describe('Prowling Direwolf', () => {
       expect(drawResult.isDud).toBe(true);
 
       jest.restoreAllMocks();
-      const tickResult = enemy.onTick(25000, board);
+      const tickResult = enemy.onTick(50000, board);
       expect(tickResult.events).toContainEqual({ type: 'positions_shuffled' });
     });
 
@@ -841,8 +841,8 @@ describe('Prowling Direwolf', () => {
       enemy.onRoundStart(board);
       enemy.onRoundStart(board);
 
-      // Should still need full 25 seconds after multiple starts
-      const result = enemy.onTick(24999, board);
+      // Should still need full 50 seconds after multiple starts
+      const result = enemy.onTick(49999, board);
       const shuffleEvents = result.events.filter((e) => e.type === 'positions_shuffled');
       expect(shuffleEvents).toHaveLength(0);
     });

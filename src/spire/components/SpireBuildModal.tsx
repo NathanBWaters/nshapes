@@ -194,7 +194,8 @@ const SpireBuildModal: React.FC<Props> = ({
                 weapon={focusedWeapon}
                 build={builds[focusedWeapon.id]}
                 evolutionMode={onSelectEvolution ? 'select' : 'preview'}
-                allEvolutionsUnlocked
+                unlockedEvolutionIds={run.unlockedEvolutions}
+                allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                 showEvolutionsWhenClosed
                 equippedEvolutionId={equippedEvos[focusedWeapon.id]}
                 beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
@@ -218,7 +219,7 @@ const SpireBuildModal: React.FC<Props> = ({
 
           <Text style={st.section}>EQUIPPED WEAPON EVOLUTIONS ({armedWeaponEvos.length})</Text>
           {armedWeaponEvos.length === 0 ? (
-            <Text style={st.muted}>Every weapon brings 1 of 3 timed Evolutions into battle — tap a weapon above to switch.</Text>
+            <Text style={st.muted}>Defeat Elites to draft Weapon Evolutions (choose 1 of 3)!</Text>
           ) : (
             <View style={st.evoGrid}>
               {armedWeaponEvos.map(({ weapon, evolution }) => (

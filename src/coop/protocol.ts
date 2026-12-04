@@ -154,6 +154,13 @@ export interface CoopPlayerInfo {
   phaseReady: boolean;
 }
 
+export interface CoopDamageTimelinePoint {
+  /** Elapsed fight milliseconds since `fight.startedAt`. */
+  tMs: number;
+  /** Cumulative boss damage per playerId at this timestamp. */
+  byPlayer: Record<string, number>;
+}
+
 export interface CoopFightSnapshot {
   fightId: string;
   nodeId: string;
@@ -163,6 +170,7 @@ export interface CoopFightSnapshot {
   waveIndex: number;
   totalWaves: number;
   startedAt: number;
+  endedAt?: number;
   timerSec: number;
   parryPhase: CoopParryPhase;
   parryMsLeft: number;
@@ -176,6 +184,8 @@ export interface CoopFightSnapshot {
   synergy: CoopSynergyCounters;
   /** Cumulative boss damage dealt per playerId during this fight. */
   damageByPlayer: Record<string, number>;
+  /** Shared cumulative damage timeline points across both climbers. */
+  damageTimeline?: CoopDamageTimelinePoint[];
   /** Total Sets landed per playerId during this fight. */
   setsByPlayer: Record<string, number>;
   /** Combined party parries landed during this fight. */

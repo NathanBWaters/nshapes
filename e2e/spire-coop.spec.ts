@@ -288,7 +288,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
   test('Full Two-Browser Duo Climb: Non-OG Fighters & Stats → Invite Join → Back-to-Back Battles (1→2→Elite→Campfire→Event→Shop Gift→Act 1 Boss→Act 2)', async ({
     browser,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(360_000);
 
     const vp = { width: 390, height: 844 };
     const hostCtx = await browser.newContext({ viewport: vp });
@@ -310,23 +310,69 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     };
 
     const finishRewardDraft = async (page: Page) => {
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(350);
       await dismissSpotlightIfOpen(page);
-      if (await page.getByTestId('spire-weapon-draft').isVisible()) {
+      if (await page.getByTestId('spire-reward-next-stage').isVisible().catch(() => false)) {
+        await page.getByTestId('spire-reward-next-stage').click();
+        await page.waitForTimeout(150);
+      }
+      await dismissSpotlightIfOpen(page);
+      if (await page.getByTestId('spire-weapon-draft').isVisible().catch(() => false)) {
         const pickBtn = page.getByTestId('spire-draft-pick-0');
         const label = ((await pickBtn.innerText().catch(() => '')) || '').trim();
-        if (/swap/i.test(label) && (await page.getByTestId('spire-draft-skip').isVisible())) {
+        if (/swap/i.test(label) && (await page.getByTestId('spire-draft-skip').isVisible().catch(() => false))) {
           await page.getByTestId('spire-draft-skip').click();
         } else {
           await pickBtn.click();
         }
+        await page.waitForTimeout(150);
       }
       await dismissSpotlightIfOpen(page);
-      if (await page.getByTestId('spire-skill-pick-0').isVisible()) {
-        await page.getByTestId('spire-skill-pick-0').click();
+      if (await page.getByTestId('spire-skill-draft').isVisible().catch(() => false)) {
+        const skillPick = page.getByTestId('spire-skill-pick-0');
+        if (await skillPick.isVisible().catch(() => false)) {
+          await skillPick.click();
+          await page.waitForTimeout(150);
+        }
       }
       await dismissSpotlightIfOpen(page);
+      if (await page.getByTestId('spire-evo-draft').isVisible().catch(() => false)) {
+        const evoPick = page.getByTestId('spire-evo-pick-0');
+        if (await evoPick.isVisible().catch(() => false)) {
+          await evoPick.click();
+          await page.waitForTimeout(150);
+        }
+      }
+      await dismissSpotlightIfOpen(page);
+      while (await page.getByTestId('spire-reward-next-stage').isVisible().catch(() => false)) {
+        await page.getByTestId('spire-reward-next-stage').click();
+        await page.waitForTimeout(150);
+        if (await page.getByTestId('spire-draft-pick-0').isVisible().catch(() => false)) {
+          const label = ((await page.getByTestId('spire-draft-pick-0').innerText().catch(() => '')) || '').trim();
+          if (/swap/i.test(label) && (await page.getByTestId('spire-draft-skip').isVisible().catch(() => false))) {
+            await page.getByTestId('spire-draft-skip').click();
+          } else {
+            await page.getByTestId('spire-draft-pick-0').click();
+          }
+        } else if (await page.getByTestId('spire-skill-pick-0').isVisible().catch(() => false)) {
+          await page.getByTestId('spire-skill-pick-0').click();
+        } else if (await page.getByTestId('spire-evo-pick-0').isVisible().catch(() => false)) {
+          await page.getByTestId('spire-evo-pick-0').click();
+        }
+        await page.waitForTimeout(150);
+      }
       await page.getByTestId('spire-reward-continue').click();
+    };
+
+    const enterCombatViaPreview = async (p1: Page, p2: Page) => {
+      await expect(p1.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+      await expect(p2.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+      await dismissSpotlightIfOpen(p1);
+      await dismissSpotlightIfOpen(p2);
+      await p1.getByTestId('spire-enter-fight').click();
+      await p2.getByTestId('spire-enter-fight').click();
+      await expect(p1.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await expect(p2.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
     };
 
     try {
@@ -420,11 +466,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await assertAllTextVisible(hostPage, 'Co-Op Map Dual-Pin Voting (390x844)');
       await maybeShot(hostPage, '02-coop-map-dual-vote');
 
-      // Guest agrees on a1-r0-c0 → both enter Battle 1 simultaneously!
+      // Guest agrees on a1-r0-c0 → both enter Adventure-style Before-Fight preview, then fight together!
       await guestPage.getByTestId('spire-node-a1-r0-c0').click({ force: true });
-
-      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await enterCombatViaPreview(hostPage, guestPage);
       await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
       await expect(guestPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
 
@@ -465,9 +509,11 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         }
       }
 
-      // Wait for Battle 1 KO → BOTH advance to SpireRewardScreen!
+      // Wait for Battle 1 KO → BOTH advance to SpireRewardScreen with Co-Op Damage Comparison & Remaining Timer!
       await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
+      await expect(hostPage.getByTestId('coop-damage-comparison')).toBeVisible();
+      await expect(hostPage.getByTestId('spire-reward-time-left')).toBeVisible();
 
       // (e) Ready Barrier on Rewards: Host drafts & readies up → waits until Guest readies up!
       await finishRewardDraft(hostPage);
@@ -488,8 +534,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       // Regression test for instant 0-HP win & stuck Continue button!
       await hostPage.getByTestId('spire-node-a1-r1-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r1-c1').click({ force: true });
-      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await enterCombatViaPreview(hostPage, guestPage);
 
       const hostB2Hp = await readFoeHp(hostPage);
       const guestB2Hp = await readFoeHp(guestPage);
@@ -508,8 +553,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       // (g) BATTLE 3 ELITE (a1-r2-c1, Bully Boar, 266 * 1.75 = 466 HP)
       await hostPage.getByTestId('spire-node-a1-r2-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r2-c1').click({ force: true });
-      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await enterCombatViaPreview(hostPage, guestPage);
 
       const hostB3Hp = await readFoeHp(hostPage);
       const guestB3Hp = await readFoeHp(guestPage);
@@ -620,8 +664,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       // (k) ACT 1 BOSS (a1-r6-c1, Trap Weaver, 690 * 1.75 = 1208 HP) -> Reward -> ACT 2 MAP!
       await hostPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
-      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await enterCombatViaPreview(hostPage, guestPage);
 
       const hostBossHp = await readFoeHp(hostPage);
       const guestBossHp = await readFoeHp(guestPage);
@@ -630,7 +673,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       expect(hostBossHp.hp).toBeGreaterThan(0);
       expect(guestBossHp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 90_000 });
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 150_000 });
       await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
@@ -643,8 +686,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       await hostPage.getByTestId('spire-node-a2-r0-c0').click({ force: true });
       await guestPage.getByTestId('spire-node-a2-r0-c0').click({ force: true });
-      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await enterCombatViaPreview(hostPage, guestPage);
       const act2BattleHp = await readFoeHp(hostPage);
       expect(act2BattleHp.hp).toBeGreaterThan(0);
       expect(act2BattleHp.max).toBeGreaterThan(0);
@@ -704,9 +746,12 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       hostWs.send({ type: 'START_CLIMB', seed: 4242, ascension: 0 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // Both vote a1-r0-c0 → Guest enters combat
-      hostWs.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish', nextPhase: 'fight' });
+      // Both vote a1-r0-c0 → Preview → Both ready to enter combat
+      hostWs.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
       await guestPage.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      await expect(guestPage.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+      hostWs.send({ type: 'PHASE_READY', ready: true, nextPhase: 'fight' });
+      await guestPage.getByTestId('spire-enter-fight').click();
       await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
       await hostWs.waitFor(m => m.type === 'FIGHT_STARTED');
 

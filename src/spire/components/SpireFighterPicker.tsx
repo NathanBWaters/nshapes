@@ -98,6 +98,15 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
         accessibilityRole="button"
         accessibilityState={{ selected }}
       >
+        {wins > 0 && (
+          <View
+            testID={`${testID}-wins`}
+            style={[st.winPill, selected && st.winPillSel]}
+            pointerEvents="none"
+          >
+            <Text style={[st.winBadge, selected && st.winBadgeSel]}>★ {wins}</Text>
+          </View>
+        )}
         <SpireLightweightBreath keySeed={`${testID}-${name}`} size={avatarSize} active={!selected}>
           <FighterAvatar
             character={name}
@@ -110,7 +119,6 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
         <Text style={[st.tileName, compact && st.tileNameCompact, selected && st.tileNameSel]} numberOfLines={1}>
           {name}
         </Text>
-        {wins > 0 && <Text style={[st.winBadge, selected && st.winBadgeSel]}>★ {wins}</Text>}
       </SpireTactilePressable>
     </Animated.View>
   );
@@ -178,7 +186,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
           <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">
             <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
             <Text style={st.summitBonusText}>
-              Summit Bonus: All 3 Evolutions per weapon unlocked · Evolution Lab Tier 1 (+2s duration) active.
+              Elite victories let you awaken 1 of 3 Weapon Evolutions for your belt · Evolution Lab Tier 1 (+2s duration) active.
             </Text>
           </View>
         )}
@@ -216,28 +224,47 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   const [selectReactionSeq, setSelectReactionSeq] = useState(0);
   const selectSeqRef = useRef(0);
 
+  const fighterRows: (typeof FIGHTERS[number] | null)[][] = [];
+  for (let i = 0; i < FIGHTERS.length; i += 3) {
+    const row: (typeof FIGHTERS[number] | null)[] = FIGHTERS.slice(i, i + 3);
+    while (row.length < 3) row.push(null);
+    fighterRows.push(row);
+  }
+
   const grid = (
     <View style={[st.fighterGrid, compactTiles && st.fighterGridCompact]}>
-      {FIGHTERS.map(f => {
-        const sel = f.name === selectedFighter;
-        const wins = fighterWins?.[f.name] ?? 0;
-        return (
-          <SpireFighterTile
-            key={f.name}
-            name={f.name}
-            selected={sel}
-            wins={wins}
-            reactionSeq={sel ? selectReactionSeq : 0}
-            testID={`${testIdPrefix}-${f.name}`}
-            compact={compactTiles}
-            onSelect={() => {
-              selectSeqRef.current += 1;
-              setSelectReactionSeq(selectSeqRef.current);
-              onSelectFighter(f.name);
-            }}
-          />
-        );
-      })}
+      {fighterRows.map((row, rowIdx) => (
+        <View key={`row-${rowIdx}`} style={[st.fighterRow, compactTiles && st.fighterGridCompact]}>
+          {row.map((f, colIdx) => {
+            if (!f) {
+              return (
+                <View
+                  key={`spacer-${rowIdx}-${colIdx}`}
+                  style={compactTiles ? st.tileSlotCompact : st.tileSlot}
+                />
+              );
+            }
+            const sel = f.name === selectedFighter;
+            const wins = fighterWins?.[f.name] ?? 0;
+            return (
+              <SpireFighterTile
+                key={f.name}
+                name={f.name}
+                selected={sel}
+                wins={wins}
+                reactionSeq={sel ? selectReactionSeq : 0}
+                testID={`${testIdPrefix}-${f.name}`}
+                compact={compactTiles}
+                onSelect={() => {
+                  selectSeqRef.current += 1;
+                  setSelectReactionSeq(selectSeqRef.current);
+                  onSelectFighter(f.name);
+                }}
+              />
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 
@@ -282,12 +309,16 @@ const st = StyleSheet.create({
   },
   darkTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
   section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.8, color: COLORS.actionYellow, marginTop: 2 },
-  fighterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  fighterGrid: { gap: 8 },
+  fighterRow: { flexDirection: 'row', gap: 8 },
   fighterGridCompact: { gap: 6 },
-  tileSlot: { width: '31%', flexGrow: 1, minWidth: 92 },
-  tileSlotCompact: { width: '31%', flexGrow: 1, minWidth: 88 },
+  tileSlot: { flex: 1, minWidth: 0 },
+  tileSlotCompact: { flex: 1, minWidth: 0 },
   tileBtn: {
+    position: 'relative',
     width: '100%',
+    minHeight: 84,
+    justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
     backgroundColor: '#3A2D21',
@@ -302,6 +333,7 @@ const st = StyleSheet.create({
     backgroundColor: '#2B2118',
     borderRadius: 9,
     borderBottomWidth: 2,
+    minHeight: 74,
     gap: 3,
     paddingVertical: 6,
   },
@@ -314,7 +346,22 @@ const st = StyleSheet.create({
   tileName: { fontSize: 10.5, fontWeight: '900', color: TONE.onDusk, textAlign: 'center' },
   tileNameCompact: { fontSize: 10 },
   tileNameSel: { color: INK },
-  winBadge: { fontSize: 10, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
+  winPill: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(22, 20, 18, 0.72)',
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    zIndex: 2,
+  },
+  winPillSel: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+  },
+  winBadge: { fontSize: 9, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
   winBadgeSel: { color: '#92400E' },
   kitCard: {
     backgroundColor: COLORS.canvasWhite,

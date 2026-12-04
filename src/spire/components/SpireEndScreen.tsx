@@ -34,8 +34,10 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
-import type { SpireLastFightSnapshot, SpireRun } from '../types';
+import type { CoopDamageComparison, SpireLastFightSnapshot, SpireRun } from '../types';
 import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireStaggerItem } from './SpireMotion';
+import { CoopDamageComparisonCard } from './CoopDamageComparisonCard';
+import { formatRemainingTime } from '@/utils/timeFormat';
 import { buildSummitShareUrl } from '@/adventure/dailySeed';
 import { SocialProfileStorage } from '@/social/profile';
 import { buildSummitSubmitRequest, extractPaceTrace } from '@/social/pace';
@@ -63,6 +65,8 @@ interface Props {
   onOpenLeaderboard?: () => void;
   onWatchRival?: (replayId: string) => void;
   onRematchRival?: () => void;
+  coopClimbComparison?: CoopDamageComparison | null;
+  coopLastFightComparison?: CoopDamageComparison | null;
 }
 
 const SpireEndScreen: React.FC<Props> = ({
@@ -82,6 +86,8 @@ const SpireEndScreen: React.FC<Props> = ({
   onOpenLeaderboard,
   onWatchRival,
   onRematchRival,
+  coopClimbComparison = null,
+  coopLastFightComparison = null,
 }) => {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -434,6 +440,17 @@ const SpireEndScreen: React.FC<Props> = ({
           </View>
         </SpireStaggerItem>
 
+        {/* Side-by-side Co-Op Duo Damage Comparison */}
+        {(coopClimbComparison || coopLastFightComparison) && (
+          <CoopDamageComparisonCard
+            comparison={
+              storyScope === 'final' && coopLastFightComparison
+                ? coopLastFightComparison
+                : (coopClimbComparison ?? coopLastFightComparison)!
+            }
+          />
+        )}
+
         {/* Cumulative Damage Story (Full Climb + optional Final Fight toggle) */}
         {activeStory && activeStory.totalDamage > 0 && (
           <BattleDamageStory
@@ -480,6 +497,14 @@ const SpireEndScreen: React.FC<Props> = ({
               <Metric index={3} label="Total Damage" numericValue={Math.round(run.stats.totalDamage)} />
               <Metric index={4} label="Parries" value={`${run.stats.parries} (★${run.stats.perfectParries})`} />
               <Metric index={5} label="Evolutions" numericValue={run.stats.evolutionsForged} />
+              {(run.stats.lastFightTimeLeftSec ?? lastFight?.run.timeLeft) !== undefined && (
+                <Metric
+                  index={6}
+                  label="Time Left"
+                  value={formatRemainingTime(run.stats.lastFightTimeLeftSec ?? lastFight?.run.timeLeft ?? 0)}
+                  testID="spire-end-time-left"
+                />
+              )}
             </View>
 
             <Text style={st.sec}>FINAL ARSENAL ({held.length}/{MAX_SUMMIT_WEAPONS} WEAPONS · {run.skillNodes.length} SKILLS)</Text>
@@ -560,7 +585,8 @@ const SpireEndScreen: React.FC<Props> = ({
         <FightReplay
           visible={replayOpen}
           run={lastFight.run}
-          allEvolutionsUnlocked
+          unlockedEvolutionIds={run.unlockedEvolutions}
+          allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
           onClose={() => setReplayOpen(false)}
         />
       )}
@@ -573,26 +599,29 @@ const Metric: React.FC<{
   label: string;
   value?: string;
   numericValue?: number;
-}> = ({ index, label, value, numericValue }) => (
+  testID?: string;
+}> = ({ index, label, value, numericValue, testID }) => (
   <SpireStaggerItem
     index={index}
-    count={6}
+    count={7}
     baseDelayMs={MS.move + OVERLAP.primaryMs}
     gapMs={STAGGER.card}
     distance={8}
     style={st.metric}
   >
-    {numericValue !== undefined && numericValue > 0 ? (
-      <SpireCountUp
-        target={numericValue}
-        delayMs={MS.move + OVERLAP.secondaryMs + index * STAGGER.card}
-        ticks={7}
-        style={st.metricVal}
-      />
-    ) : (
-      <Text style={st.metricVal}>{value ?? String(numericValue ?? 0)}</Text>
-    )}
-    <Text style={st.metricLabel}>{label}</Text>
+    <View testID={testID} style={{ alignItems: 'center' }}>
+      {numericValue !== undefined && numericValue > 0 ? (
+        <SpireCountUp
+          target={numericValue}
+          delayMs={MS.move + OVERLAP.secondaryMs + index * STAGGER.card}
+          ticks={7}
+          style={st.metricVal}
+        />
+      ) : (
+        <Text style={st.metricVal}>{value ?? String(numericValue ?? 0)}</Text>
+      )}
+      <Text style={st.metricLabel}>{label}</Text>
+    </View>
   </SpireStaggerItem>
 );
 

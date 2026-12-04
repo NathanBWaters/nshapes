@@ -16,6 +16,7 @@ import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
 import { MS } from '@/utils/motion';
+import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { band, sfx } from '@/audio';
 import type { LevelDef, RunState } from '../types';
 import { isLevelUnlocked, type ResultApplication } from '../progress';
@@ -461,6 +462,11 @@ const LevelResults: React.FC<Props> = ({
                   <View testID="results-clear-time" style={{ alignItems: 'center' }}>
                     <Text style={st.heroScoreLbl}>TIME</Text>
                     <Text style={st.heroScoreVal}>{formatClearTime(clearMs)}</Text>
+                    {run.timeLeft !== null && (
+                      <Text testID="results-time-left" style={st.heroScoreBest}>
+                        {formatRemainingTimeLeft(run.timeLeft)}
+                      </Text>
+                    )}
                   </View>
                 </ScoreTilePop>
                 <ScoreTilePop delayMs={scoreRevealDelayMs + 112} reduced={reduced} style={[st.heroScoreTile, run.biggestHit >= 25 && st.heroScoreTileHot]}>

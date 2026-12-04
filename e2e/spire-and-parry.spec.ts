@@ -256,19 +256,24 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await page.waitForTimeout(1600);
     await maybeShot(page, '08-spire-live-fight-375');
 
-    // 5. Autoplay wins the Floor 1 battle → SpireRewardScreen (WeaponExplainer + FightReplay!)
+    // 5. Autoplay wins the Floor 1 battle → Staged SpireRewardScreen (Results → Weapon → Passive!)
     await expect(page.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60000 });
-    await expect(page.getByTestId('spire-weapon-draft')).toBeVisible();
+    await expect(page.getByTestId('spire-reward-time-left')).toBeVisible();
     await page.waitForTimeout(350);
-    await assertAllTextVisible(page, 'Summit Post-Battle Rewards (375x667)');
+    await assertAllTextVisible(page, 'Summit Post-Battle Results (375x667)');
     await maybeShot(page, '09-spire-rewards-375');
 
-    // 6. Claim a weapon, verify 2-tap guard while Skill Node is unclaimed, claim Skill Node & return to Map on Row 1!
+    // 6. Step onto Weapon Draft page, pick a weapon, step/claim Skill Node & return to Map on Row 1!
+    await page.getByTestId('spire-reward-next-stage').click();
+    await expect(page.getByTestId('spire-weapon-draft')).toBeVisible();
     await page.getByTestId('spire-draft-pick-0').click();
     if (await page.getByTestId('spire-skill-draft').isVisible()) {
-      await page.getByTestId('spire-reward-continue').click();
-      await expect(page.getByTestId('spire-reward-confirm-skip')).toBeVisible();
       await page.getByTestId('spire-skill-pick-0').click();
+    } else if (await page.getByTestId('spire-reward-next-stage').isVisible()) {
+      await page.getByTestId('spire-reward-next-stage').click();
+      if (await page.getByTestId('spire-skill-pick-0').isVisible()) {
+        await page.getByTestId('spire-skill-pick-0').click();
+      }
     }
     await page.getByTestId('spire-reward-continue').click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });

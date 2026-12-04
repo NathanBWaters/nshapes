@@ -26,6 +26,7 @@ import { dealBoardAndDeck, getBoardSize } from '@/game/board';
 import { createInitialGameState } from '@/game/gameState';
 import type { GameState } from '@/game/types';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
@@ -34,6 +35,7 @@ import type { AttributeName, Card, CardReward, FreePlayDifficulty, Shape } from 
 import { cardBgPatternMeta, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { MONO_FONT } from '@/utils/fonts';
 import { FreePlayRecordsStorage, type FreePlayRecords } from '@/utils/freePlayStorage';
 import { ATTRIBUTE_SCALING } from '@/utils/gameConfig';
@@ -230,6 +232,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     shareCard: string;
     isNewBest: boolean;
   } | null>(null);
+  useKeepAwake(subMode !== null && difficulty !== null && !dailyResults, 'nshapes-freeplay');
   const [copiedShare, setCopiedShare] = useState(false);
 
   const [hasActiveHint, setHasActiveHint] = useState(false);
@@ -841,6 +844,9 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               {evaluation.setsPerMin} Sets/min · {evaluation.mistakes}{' '}
               {evaluation.mistakes === 1 ? 'Mistake' : 'Mistakes'} · Best Streak {evaluation.bestStreak}
             </Text>
+            <Text testID="freeplay-daily-time-left" style={styles.resultsTimeLeft}>
+              Timer: {formatRemainingTimeLeft(dailySecondsLeft)}
+            </Text>
             {evaluation.nextMedalLabel && (
               <Text style={styles.nextMedalHint}>
                 {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Set' : 'Sets'} to reach{' '}
@@ -1285,6 +1291,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.slateCharcoal,
     textAlign: 'center',
+  },
+  resultsTimeLeft: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#0F766E',
+    fontFamily: MONO_FONT,
+    marginTop: 2,
   },
   nextMedalHint: {
     fontSize: 11.5,

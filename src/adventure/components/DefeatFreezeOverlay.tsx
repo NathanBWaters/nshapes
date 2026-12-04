@@ -22,6 +22,7 @@ import Animated, {
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { EASE, STAYS } from '@/utils/motion';
+import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import type { Anchors, AnchorName } from '../fx';
 import { fxMs } from '../fx/clock';
 import type { RunState } from '../types';
@@ -90,6 +91,7 @@ interface Props {
   stageSize: { w: number; h: number };
   enabled: boolean;
   reduced?: boolean;
+  timeLeft?: number | null;
   /** Fired right when the freeze completes so DefeatOverlay mounts with 0 ms extra delay */
   onComplete?: () => void;
 }
@@ -101,6 +103,7 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   stageSize,
   enabled,
   reduced = false,
+  timeLeft,
   onComplete,
 }) => {
   const isQuiet = !enabled || reduced;
@@ -218,6 +221,13 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
             {fatal.tag}
           </Text>
         </View>
+        {typeof timeLeft === 'number' && (
+          <View testID="defeat-freeze-time-left" style={st.timeSubPill}>
+            <Text style={st.timeSubText}>
+              {timeLeft <= 0 ? '0:00 left' : formatRemainingTimeLeft(timeLeft)}
+            </Text>
+          </View>
+        )}
       </Animated.View>
     </View>
   );
@@ -272,6 +282,21 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1.4,
     textTransform: 'uppercase',
+  },
+  timeSubPill: {
+    marginTop: 4,
+    backgroundColor: 'rgba(22, 20, 18, 0.85)',
+    borderWidth: 1.5,
+    borderColor: '#FDE68A',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+  },
+  timeSubText: {
+    color: '#FDE68A',
+    fontSize: 11,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
 });
 

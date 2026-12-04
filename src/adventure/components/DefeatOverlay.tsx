@@ -24,6 +24,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS } from '@/utils/colors';
 import { EASE, MODAL_MOTION, MS, STAYS, reducedMs } from '@/utils/motion';
+import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { sfx } from '@/audio';
 import type { LevelDef, RunState } from '../types';
 import type { ResultApplication } from '../progress';
@@ -180,6 +181,11 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             ) : (
               <Text style={st.sub}>
                 {run.foeName} survived with {hpLeft} / {run.foeMaxHp} HP ({dealtPct}% dealt)
+              </Text>
+            )}
+            {run.timeLeft !== null && (
+              <Text testID="defeat-time-left" style={st.timeLeftPill}>
+                {run.timeLeft <= 0 ? '0:00 left (Time Up)' : formatRemainingTimeLeft(run.timeLeft)}
               </Text>
             )}
           </View>
@@ -382,6 +388,17 @@ const st = StyleSheet.create({
   title: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 18, textAlign: 'center' },
   nearMiss: { color: COLORS.actionYellow, fontWeight: '900', fontSize: 13.5, textAlign: 'center' },
   sub: { color: '#E5DDD5', fontWeight: '700', fontSize: 12.5, textAlign: 'center' },
+  timeLeftPill: {
+    color: '#FDE68A',
+    fontWeight: '900',
+    fontSize: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
   progressBox: {
     backgroundColor: '#FFFBEB',
     borderRadius: 10,

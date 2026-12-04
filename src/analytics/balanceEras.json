@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E33",
-  "currentAppVersion": "0.1.237",
+  "currentEraId": "E34",
+  "currentAppVersion": "0.1.244",
   "eras": [
     {
       "id": "E0",
@@ -698,6 +698,19 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E34",
+      "minVersion": "0.1.244",
+      "date": "2026-12-04",
+      "commit": "85f2aeeb",
+      "summary": "Double position-shuffle intervals, add Summit dynamic challenges & Elite 3-evolution draft",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "spire"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -732,8 +745,8 @@
       "src/spire/data/ascensions.ts": "92fde46da64fb696",
       "src/spire/data/encounters.ts": "c33f10061eef56e7",
       "src/spire/data/events.ts": "5a0ba56a6272c1dd",
-      "src/spire/engine/bridge.ts": "29cc0c4368878f14",
-      "src/spire/engine/runState.ts": "c3d02a9f47f4dffd",
+      "src/spire/engine/bridge.ts": "82b2017e20f5667f",
+      "src/spire/engine/runState.ts": "758ec41fdc664ef1",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {

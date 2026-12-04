@@ -909,6 +909,7 @@ export class CoopRoom extends DurableObject<Env> {
       fairnessStalled: false,
       synergy: createEmptySynergyCounters(),
       damageByPlayer: {},
+      damageTimeline: [{ tMs: 0, byPlayer: {} }],
       setsByPlayer: {},
       totalParries: 0,
       outcome: 'active',
@@ -963,6 +964,23 @@ export class CoopRoom extends DurableObject<Env> {
     fight.bossHp = Math.max(0, fight.bossHp - amount);
     fight.damageByPlayer[sender.player_id] = (fight.damageByPlayer[sender.player_id] ?? 0) + amount;
     fight.setsByPlayer[sender.player_id] = (fight.setsByPlayer[sender.player_id] ?? 0) + 1;
+    if (amount > 0) {
+      const timeline = fight.damageTimeline ? [...fight.damageTimeline] : [{ tMs: 0, byPlayer: {} }];
+      timeline.push({
+        tMs: Math.max(0, now - fight.startedAt),
+        byPlayer: { ...fight.damageByPlayer },
+      });
+      if (timeline.length > 120) {
+        const compacted = [timeline[0]];
+        for (let i = 1; i < timeline.length - 1; i += 2) {
+          compacted.push(timeline[i]);
+        }
+        compacted.push(timeline[timeline.length - 1]);
+        fight.damageTimeline = compacted;
+      } else {
+        fight.damageTimeline = timeline;
+      }
+    }
 
     if (typeof msg.combo === 'number') {
       this.ctx.storage.sql.exec(
@@ -1016,6 +1034,7 @@ export class CoopRoom extends DurableObject<Env> {
     const lethal = fight.bossHp === 0;
     if (lethal) {
       fight.outcome = 'victory';
+      fight.endedAt = now;
       // Revive any caged climber on fight victory so they can draft rewards & continue
       for (const p of this.getPlayerRows()) {
         if (p.caged === 1) {
@@ -1329,6 +1348,7 @@ export class CoopRoom extends DurableObject<Env> {
     if (bothCagedDefeat && fight) {
       fight.outcome = 'defeat';
       fight.defeatReason = 'both_caged';
+      fight.endedAt = now;
       this.ctx.storage.sql.exec(
         `UPDATE room_state SET phase = 'defeat', fight_json = ?, updated_at = ? WHERE id = 1`,
         JSON.stringify(fight),
@@ -1380,6 +1400,7 @@ export class CoopRoom extends DurableObject<Env> {
 
     fight.outcome = 'defeat';
     fight.defeatReason = 'timeout';
+    fight.endedAt = now;
     this.ctx.storage.sql.exec(
       `UPDATE room_state SET phase = 'defeat', fight_json = ?, updated_at = ? WHERE id = 1`,
       JSON.stringify(fight),

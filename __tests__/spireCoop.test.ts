@@ -545,17 +545,23 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(inSetup).toBe(false);
       screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
 
-      // Map vote on Floor 1 skirmish node -> NODE_SELECTED launches fight & sends START_FIGHT (1.75x HP!)
+      // Map vote on Floor 1 skirmish node -> NODE_SELECTED enters Before-Fight preview, then PHASE_READY launches fight (1.75x HP!)
       const entryNodeId = reachableNodeIds(currentRun!.map, null)[0];
       act(() => {
         latestHook!.voteMapNode(entryNodeId);
       });
       expect(harness.client.voteNode).toHaveBeenCalledWith(
         entryNodeId,
-        expect.objectContaining({ nextPhase: 'fight' })
+        expect.objectContaining({ nodeKind: 'skirmish' })
       );
       act(() => {
-        harness.emitMessage({ type: 'NODE_SELECTED', nodeId: entryNodeId, nextPhase: 'fight', seq: 3 });
+        harness.emitMessage({ type: 'NODE_SELECTED', nodeId: entryNodeId, nextPhase: 'preview', seq: 3 });
+      });
+      expect(currentRun!.phase).toBe('preview');
+      screen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      act(() => {
+        latestHook!.markPhaseReady('fight');
+        harness.emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'preview', toPhase: 'fight', act: 1, floor: 1, seq: 4 });
       });
       expect(currentRun!.phase).toBe('fight');
       expect(harness.client.startFight).toHaveBeenCalledWith(

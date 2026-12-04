@@ -281,6 +281,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             localPlayer={coopLobbyProps?.localPlayer ?? null}
             allyPlayer={coopLobbyProps?.allyPlayer ?? null}
             selectedFighter={coopLobbyProps?.selectedFighter ?? fighter}
+            fighterWins={coopLobbyProps?.fighterWins ?? meta.fighterWins}
             ascension={coopLobbyProps?.ascension ?? ascension}
             maxSelectableAsc={coopLobbyProps?.maxSelectableAsc ?? maxSelectableAsc}
             initialCoopCode={coopLobbyProps?.initialCoopCode ?? initialCoopCode}

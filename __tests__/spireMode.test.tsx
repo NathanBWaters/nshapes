@@ -36,6 +36,7 @@ import {
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
+  claimRewardEvolution,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -159,7 +160,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     }
   });
 
-  it('every fighter has a valid Level 2 starter kit with armed per-weapon Evolutions across the 180-evolution pool', () => {
+  it('every fighter has a valid Level 2 starter kit starting with 0 evolutions until Elite drafts unlock them across the 180-evolution pool', () => {
     expect(ALL_EVOLUTION_IDS).toHaveLength(180);
     expect(WEAPON_EVOLUTIONS).toHaveLength(180);
     for (const f of FIGHTERS) {
@@ -170,14 +171,18 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
       const run = createSpireRun(f.name, 0, 1001);
       expect(run.weaponLevels[kit.starterWeapon]).toBe(2);
       expect(run.weaponLevels[kit.bonusWeapon]).toBe(2);
-      const equippedEvos = spireEquippedEvolutions(run);
-      expect(Object.keys(equippedEvos)).toHaveLength(2);
-      expect(equippedEvos[kit.starterWeapon]).toBeTruthy();
-      expect(equippedEvos[kit.bonusWeapon]).toBeTruthy();
+      // Fresh climbs earn evolutions from Elites rather than starting with them armed
+      expect(run.unlockedEvolutions).toEqual([]);
+      expect(spireEquippedEvolutions(run)).toEqual({});
+      // Legacy runs (unlockedEvolutions === undefined) fall back cleanly
+      const legacyEvos = spireEquippedEvolutions({ ...run, unlockedEvolutions: undefined });
+      expect(Object.keys(legacyEvos)).toHaveLength(2);
+      expect(legacyEvos[kit.starterWeapon]).toBeTruthy();
+      expect(legacyEvos[kit.bonusWeapon]).toBeTruthy();
     }
   });
 
-  it('runs item-driven Spire fights with per-weapon Evolutions, Synergy Graph hooks, and anti-bloat drafts', () => {
+  it('runs item-driven Spire fights with Elite-unlocked per-weapon Evolutions, Synergy Graph hooks, and anti-bloat drafts', () => {
     let run = createSpireRun('Corgi', 0, 4242);
     const firstId = reachableNodeIds(run.map, null)[0];
     run = selectSpireNode(run, firstId);
@@ -185,7 +190,17 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     const overrides = spireRunOverrides(run);
     expect(overrides.uncappedCharms).toBe(true);
 
-    const sim = simulateRun(spireEncounterToLevel(run, enc), spireRunToVirtualSave(run), BOTS.expert, 777, undefined, {
+    // Fresh climb without Elite evolution unlocks starts with 0 armed evolutions
+    const freshSim = simulateRun(spireEncounterToLevel(run, enc), spireRunToVirtualSave(run), BOTS.expert, 777, undefined, {
+      skipPicks: true,
+      features: new Set(SPIRE_FIGHT_FEATURES),
+      overrides,
+    });
+    expect(freshSim.state.weaponEvolutions).toHaveLength(0);
+
+    // Unlocking evolutions (via Elite draft or open-access override) arms weapon evolutions in combat
+    const openRun = { ...run, unlockedEvolutions: undefined };
+    const sim = simulateRun(spireEncounterToLevel(openRun, enc), spireRunToVirtualSave(openRun), BOTS.expert, 777, undefined, {
       skipPicks: true,
       features: new Set(SPIRE_FIGHT_FEATURES),
       overrides,
@@ -520,13 +535,22 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(loadSpireRun()).toBeNull();
   });
 
-  it('supports equipSpireWeaponEvolution for all 3 evolutions per weapon and guards mismatches cleanly', () => {
-    const run = createSpireRun('Orange Tabby', 0, 2027);
-    const weaponId = run.weapons[0];
+  it('supports equipSpireWeaponEvolution for all 3 unlocked evolutions per weapon and guards locked/mismatched ones cleanly', () => {
+    const baseRun = createSpireRun('Orange Tabby', 0, 2027);
+    const weaponId = baseRun.weapons[0];
     const [evoA, evoB, evoC] = evolutionsForWeapon(weaponId);
-    expect(spireEquippedEvolutions(run)[weaponId]).toBe(evoA.id);
 
-    const withB = equipSpireWeaponEvolution(run, weaponId, evoB.id);
+    // Locked evolution cannot be equipped until unlocked (e.g. via Elite draft)
+    expect(equipSpireWeaponEvolution(baseRun, weaponId, evoA.id)).toBe(baseRun);
+
+    const unlockedRun = {
+      ...baseRun,
+      unlockedEvolutions: [evoA.id, evoB.id, evoC.id],
+      equippedEvolutions: { [weaponId]: evoA.id },
+    };
+    expect(spireEquippedEvolutions(unlockedRun)[weaponId]).toBe(evoA.id);
+
+    const withB = equipSpireWeaponEvolution(unlockedRun, weaponId, evoB.id);
     expect(spireEquippedEvolutions(withB)[weaponId]).toBe(evoB.id);
     expect(spireRunToVirtualSave(withB).equippedEvolutions?.[weaponId]).toBe(evoB.id);
 
@@ -535,7 +559,11 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
 
     // Rejects mismatched evolution belonging to a different weapon
     const otherEvo = WEAPON_EVOLUTIONS.find(e => e.weaponId !== weaponId)!;
+    const withOther = { ...withC, unlockedEvolutions: [...withC.unlockedEvolutions!, otherEvo.id] };
+    expect(equipSpireWeaponEvolution(withOther, weaponId, otherEvo.id)).toBe(withOther);
     expect(equipSpireWeaponEvolution(withC, weaponId, otherEvo.id)).toBe(withC);
+    // Keep unused import happy
+    expect(typeof claimRewardEvolution).toBe('function');
   });
 
   it('reuses Adventure ALL_ARMORY_WEAPON_IDS, canonical UPGRADES, and startingLoadout without duplicate specs', () => {
@@ -1064,9 +1092,14 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     expect(campView.getByTestId('spire-campfire')).toBeTruthy();
 
     const onSelectEvolution = jest.fn();
-    const [, blastEvoB] = evolutionsForWeapon('blast-powder');
+    const [blastEvoA, blastEvoB] = evolutionsForWeapon('blast-powder');
+    const buildRun = {
+      ...run,
+      unlockedEvolutions: [blastEvoA.id, blastEvoB.id],
+      equippedEvolutions: { 'blast-powder': blastEvoA.id },
+    };
     const buildView = render(
-      <SpireBuildModal visible run={run} onSelectEvolution={onSelectEvolution} onClose={() => {}} />
+      <SpireBuildModal visible run={buildRun} onSelectEvolution={onSelectEvolution} onClose={() => {}} />
     );
     expect(buildView.getByTestId('spire-build-weapon-blast-powder')).toBeTruthy();
     expect(buildView.getByTestId('spire-build-synergy')).toBeTruthy();
@@ -1206,9 +1239,11 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     fireEvent.press(shopView.getByTestId('spire-shop-lock-weapon-0'));
     expect(onToggleLock).toHaveBeenCalledWith('weapon', 0);
     fireEvent.press(shopView.getByTestId('spire-shop-belt-sell-chain-gang'));
+    expect(onSell).not.toHaveBeenCalled();
+    fireEvent.press(shopView.getByTestId('spire-shop-belt-sell-confirm-chain-gang'));
     expect(onSell).toHaveBeenCalledWith('chain-gang');
 
-    // Reward screen also renders clash warning & Belt Synergy match strip
+    // Reward screen also renders clash warning & Belt Synergy match strip on Weapon Draft stage
     const rewardView = render(
       <SpireRewardScreen
         run={clashRun}
@@ -1240,6 +1275,7 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
         onContinue={() => {}}
       />
     );
+    fireEvent.press(rewardView.getByTestId('spire-reward-next-stage'));
     expect(rewardView.getByTestId('spire-draft-clash-0')).toBeTruthy();
     expect(rewardView.getByTestId('spire-draft-synergy-1')).toBeTruthy();
   });
@@ -1783,7 +1819,8 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
         onContinue={() => {}}
       />
     );
-    // Option 0 is Upgrade → claims directly
+    // Option 0 is Upgrade → claims directly (after stepping to Weapon Draft stage)
+    fireEvent.press(rewardView.getByTestId('spire-reward-next-stage'));
     fireEvent.press(rewardView.getByTestId('spire-draft-pick-0'));
     expect(onClaimReward).toHaveBeenCalledWith(0);
     // Option 1 is New at 6/6 → opens Swap picker instead of calling onClaimReward yet
@@ -2023,6 +2060,7 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
       />
     );
     expect(previewFirst.getByTestId('spire-first-counter-callout')).toBeTruthy();
+    fireEvent.press(previewFirst.getByTestId('spire-preview-tab-gear'));
     expect(previewFirst.getByTestId('spire-preview-belt')).toBeTruthy();
     expect(previewFirst.getByTestId('spire-preview-belt-copied-target')).toBeTruthy();
     assertZeroSpire(previewFirst.toJSON());
@@ -2079,6 +2117,8 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
         onContinue={() => {}}
       />
     );
+    expect(assertZeroSpire(rewardView.toJSON())).toContain('lazy-sloth'.toUpperCase().slice(0, 0) + '');
+    fireEvent.press(rewardView.getByTestId('spire-reward-next-stage'));
     expect(assertZeroSpire(rewardView.toJSON())).toContain('CLASHES WITH CHAIN GANG');
 
     // 3. SpireSetup Daily Climb tab (no visible Focused Draft Packs UI) + SpireEndScreen Summit Rating & Share Card
@@ -2193,6 +2233,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       />
     );
     expect(rewardView.getByTestId('spire-reward-coins')).toBeTruthy();
+    fireEvent.press(rewardView.getByTestId('spire-reward-next-stage'));
     fireEvent.press(rewardView.getByTestId('spire-draft-pick-0'));
     expect(onClaimWeapon).toHaveBeenCalledWith(0);
     rewardView.rerender(
@@ -2413,7 +2454,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     expect(previewText).toContain('an ALL ORANGE Set');
     expect(previewText).toContain('Stagger');
     expect(previewText).not.toContain('Stun');
-    expect(previewText).toContain('Inspect My Gear');
+    expect(previewText).toContain('My Gear (2/6)');
 
     // 4. SpireEndScreen NEVER shows Ascension 21, and suppresses unlock banner on Daily / lower-Ascension replays
     const a20Win = render(

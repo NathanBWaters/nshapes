@@ -661,11 +661,14 @@ export const SpireCrossfadeSwap: React.FC<{
   useEffect(() => {
     if (swapKey === shownKey) {
       setShownChildren(children);
-      return;
     }
+  }, [swapKey, shownKey, children]);
+
+  useEffect(() => {
+    if (swapKey === shownKey) return;
     if (SPIRE_MOTION_INSTANT) {
       setShownKey(swapKey);
-      setShownChildren(children);
+      setShownChildren(latestChildrenRef.current);
       o.value = 1;
       y.value = 0;
       s.value = 1;
@@ -700,7 +703,7 @@ export const SpireCrossfadeSwap: React.FC<{
         o.value = withTiming(1, { duration: Math.round(inDur * 0.8), easing: EASE.ui, ...STAYS });
       }
     }, outDur + 16);
-  }, [swapKey, shownKey, children, reduced, fast, minOpacity, o, y, s]);
+  }, [swapKey, shownKey, reduced, fast, minOpacity, o, y, s]);
 
   useEffect(
     () => () => {

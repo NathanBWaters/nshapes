@@ -50,11 +50,14 @@ const createTestBoard = (): Card[] =>
 
 describe("Kraken's Grasp", () => {
   describe('position shuffle', () => {
-    it('shuffles every 16s', () => {
+    it('shuffles every 32s', () => {
       const enemy = createKrakensGrasp();
       const board = createTestBoard();
 
-      const result = enemy.onTick(16000, board);
+      const before = enemy.onTick(31999, board);
+      expect(before.events).not.toContainEqual({ type: 'positions_shuffled' });
+
+      const result = enemy.onTick(1, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
   });

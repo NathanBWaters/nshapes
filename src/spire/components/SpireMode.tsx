@@ -18,6 +18,7 @@ import { setAudioEnabled } from '@/utils/sounds';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import { getBiome } from '@/adventure/data/biomes';
 import { battleRecord, wasFought } from '@/adventure/history';
@@ -51,6 +52,7 @@ import {
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
+  claimRewardEvolution,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -79,6 +81,7 @@ import {
   shopSellWeapon,
   shopToggleLock,
   skipEventPendingWeapon,
+  skipRewardEvolution,
   skipRewardSkillNode,
   skipRewardWeapon,
   startSpireEncounter,
@@ -284,6 +287,7 @@ const SpireMode: React.FC<Props> = ({
     inSetup,
     onSetCoopRun: handleSetCoopRun,
   });
+  useKeepAwake(!inSetup || Boolean(coop.roomCode), 'nshapes-summit');
 
   // Keep partner's top banner hearts synced whenever local co-op hearts change outside combat
   useEffect(() => {
@@ -306,7 +310,11 @@ const SpireMode: React.FC<Props> = ({
       return true;
     }
     if (run.phase === 'preview') {
-      roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend');
+      if (coop.isCoopClimbActive) {
+        coop.cancelPreview();
+      } else {
+        roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend');
+      }
       return true;
     }
     // Consume back during active fights/shops/rewards so players don't drop a run accidentally
@@ -575,6 +583,7 @@ const SpireMode: React.FC<Props> = ({
           localPlayer: coop.localPlayer,
           allyPlayer: coop.allyPlayer,
           selectedFighter: coopFighter,
+          fighterWins: meta.fighterWins,
           ascension: coop.roomCode && coop.snapshot ? coop.snapshot.ascension : coopAscension,
           maxSelectableAsc,
           initialCoopCode,
@@ -694,6 +703,8 @@ const SpireMode: React.FC<Props> = ({
         victory={run.phase === 'victory'}
         newlyUnlockedAscension={newlyUnlockedAscension}
         lastFight={lastFight}
+        coopClimbComparison={coop.climbComparison}
+        coopLastFightComparison={coop.lastFightComparison}
         funRating={lastFightFeedback?.funRating ?? null}
         funTags={lastFightFeedback?.funTags}
         onRateFun={lastFightFeedback ? handleRateFun : undefined}
@@ -828,9 +839,11 @@ const SpireMode: React.FC<Props> = ({
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               onBack={
-                !coop.isCoopClimbActive && run.prevNodeId !== undefined
-                  ? () => roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend')
-                  : undefined
+                coop.isCoopClimbActive
+                  ? () => coop.cancelPreview()
+                  : run.prevNodeId !== undefined
+                    ? () => roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend')
+                    : undefined
               }
             />
           )}
@@ -849,9 +862,12 @@ const SpireMode: React.FC<Props> = ({
               onSkipWeapon={() => updateRun(skipRewardWeapon(run))}
               onClaimSkill={id => updateRun(claimRewardSkillNode(run, id))}
               onSkipSkill={() => updateRun(skipRewardSkillNode(run))}
+              onClaimEvolution={evoId => updateRun(claimRewardEvolution(run, evoId))}
+              onSkipEvolution={() => updateRun(skipRewardEvolution(run))}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               coopReady={coop.rewardReadyBarrier}
+              coopComparison={coop.lastFightComparison}
               onContinue={handleFinishRewards}
             />
           )}

@@ -35,6 +35,7 @@ import {
 } from '../engine/coopHelpers';
 import { generateActMap, reachableNodeIds } from '../engine/mapGen';
 import {
+  cancelSpirePreview,
   createSpireRun,
   finishSpireRewards,
   leaveCampfire,
@@ -45,6 +46,8 @@ import {
   startSpireEncounter,
 } from '../engine/runState';
 import type {
+  CoopDamageComparison,
+  CoopPlayerDamageSeries,
   SpireCoopCampfireConfig,
   SpireCoopConnectionState,
   SpireCoopMapVotes,
@@ -54,6 +57,7 @@ import type {
   SpireRun,
 } from '../types';
 import type {
+  CoopFightSnapshot,
   CoopClientLike,
   CoopClientOptions,
   CoopCombatGiftKind,
@@ -256,6 +260,113 @@ export const reconstructCoopRunFromSnapshot = (
   };
 };
 
+const COOP_LOCAL_COLOR = '#F5B800';
+const COOP_ALLY_COLOR = '#16AA98';
+
+const formatCoopTimeLabel = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+const buildFightComparison = (
+  fight: CoopFightSnapshot,
+  players: readonly CoopPlayerInfo[],
+  localPid: string
+): CoopDamageComparison => {
+  const sorted = [...players].sort((a, b) =>
+    a.playerId === localPid ? -1 : b.playerId === localPid ? 1 : 0
+  );
+  const series: CoopPlayerDamageSeries[] = sorted.map(p => ({
+    playerId: p.playerId,
+    name: p.name,
+    fighter: migrateCharacterName(p.fighter),
+    isLocal: p.playerId === localPid,
+    totalDamage: fight.damageByPlayer[p.playerId] ?? 0,
+    sets: fight.setsByPlayer[p.playerId] ?? 0,
+    color: p.playerId === localPid ? COOP_LOCAL_COLOR : COOP_ALLY_COLOR,
+  }));
+
+  const rawPts = fight.damageTimeline?.length
+    ? fight.damageTimeline.map(pt => ({ ...pt, byPlayer: { ...pt.byPlayer } }))
+    : [{ tMs: 0, byPlayer: {} as Record<string, number> }];
+  const endMs = Math.max(
+    1000,
+    (fight.endedAt ?? Date.now()) - fight.startedAt,
+    rawPts[rawPts.length - 1]?.tMs ?? 0
+  );
+  const lastPt = rawPts[rawPts.length - 1];
+  const hasFinalTotals =
+    lastPt &&
+    series.every(p => (lastPt.byPlayer[p.playerId] ?? 0) === p.totalDamage);
+  if (!hasFinalTotals || rawPts.length < 2) {
+    rawPts.push({ tMs: endMs, byPlayer: { ...fight.damageByPlayer } });
+  }
+
+  return {
+    mode: 'fight',
+    durationMs: endMs,
+    players: series,
+    points: rawPts.map(pt => ({
+      tMs: pt.tMs,
+      label: formatCoopTimeLabel(pt.tMs),
+      byPlayer: pt.byPlayer,
+    })),
+  };
+};
+
+interface ClimbFightEntry {
+  fightId: string;
+  floorLabel: string;
+  byPlayer: Record<string, number>;
+  setsByPlayer: Record<string, number>;
+}
+
+const buildClimbComparison = (
+  entries: readonly ClimbFightEntry[],
+  players: readonly CoopPlayerInfo[],
+  localPid: string
+): CoopDamageComparison | null => {
+  if (entries.length === 0) return null;
+  const sorted = [...players].sort((a, b) =>
+    a.playerId === localPid ? -1 : b.playerId === localPid ? 1 : 0
+  );
+  const runningDmg: Record<string, number> = {};
+  const runningSets: Record<string, number> = {};
+  const points: { tMs: number; label: string; byPlayer: Record<string, number> }[] = [
+    { tMs: 0, label: 'Start', byPlayer: {} },
+  ];
+  entries.forEach((entry, idx) => {
+    for (const [pid, dmg] of Object.entries(entry.byPlayer)) {
+      runningDmg[pid] = (runningDmg[pid] ?? 0) + dmg;
+    }
+    for (const [pid, sets] of Object.entries(entry.setsByPlayer)) {
+      runningSets[pid] = (runningSets[pid] ?? 0) + sets;
+    }
+    points.push({
+      tMs: idx + 1,
+      label: entry.floorLabel,
+      byPlayer: { ...runningDmg },
+    });
+  });
+
+  const series: CoopPlayerDamageSeries[] = sorted.map(p => ({
+    playerId: p.playerId,
+    name: p.name,
+    fighter: migrateCharacterName(p.fighter),
+    isLocal: p.playerId === localPid,
+    totalDamage: runningDmg[p.playerId] ?? 0,
+    sets: runningSets[p.playerId] ?? 0,
+    color: p.playerId === localPid ? COOP_LOCAL_COLOR : COOP_ALLY_COLOR,
+  }));
+
+  return {
+    mode: 'climb',
+    durationMs: entries.length,
+    players: series,
+    points,
+  };
+};
+
 export interface UseCoopSummitOptions {
   initialCoopCode?: string;
   initialCoopServer?: string;
@@ -300,9 +411,14 @@ export interface UseCoopSummitResult {
 
   // Climb actions
   voteMapNode: (nodeId: string) => void;
+  cancelPreview: () => void;
   markPhaseReady: (nextPhase?: CoopPhase, opts?: { act?: number; floor?: number }) => void;
   syncHearts: (hearts: number, maxHearts: number) => void;
   startActiveEncounterFight: (runForFight: SpireRun) => void;
+
+  // Side-by-side damage telemetry over time
+  lastFightComparison: CoopDamageComparison | null;
+  climbComparison: CoopDamageComparison | null;
 
   // Ready-to-pass UI props for Summit screens
   mapVotes: SpireCoopMapVotes | undefined;
@@ -343,12 +459,40 @@ export const useCoopSummit = ({
   const [giftedShopHealFloor, setGiftedShopHealFloor] = useState<number | null>(null);
   const [giftCharge, setGiftCharge] = useState<number>(0);
   const [inboundEvents, setInboundEvents] = useState<CoopInboundEvent[]>([]);
+  const [lastFightComparison, setLastFightComparison] = useState<CoopDamageComparison | null>(null);
+  const [climbComparison, setClimbComparison] = useState<CoopDamageComparison | null>(null);
 
   const eventSeqRef = useRef(0);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastStartedFightNodeRef = useRef<string | null>(null);
   const lastSyncedHeartsRef = useRef<{ hearts: number; maxHearts: number } | null>(null);
   const prevPhaseRef = useRef<CoopPhase | null>(null);
+  const snapshotRef = useRef<CoopRoomSnapshot | null>(null);
+  snapshotRef.current = snapshot;
+  const climbLedgerRef = useRef<ClimbFightEntry[]>([]);
+
+  const recordFinishedFightComparison = useCallback(
+    (fight: CoopFightSnapshot, players: readonly CoopPlayerInfo[], localPid: string) => {
+      if (!players.length) return;
+      const cmp = buildFightComparison(fight, players, localPid);
+      setLastFightComparison(cmp);
+      const floorNum = runRef.current?.floor ?? climbLedgerRef.current.length + 1;
+      const entry: ClimbFightEntry = {
+        fightId: fight.fightId,
+        floorLabel: `Fl ${floorNum}`,
+        byPlayer: { ...fight.damageByPlayer },
+        setsByPlayer: { ...fight.setsByPlayer },
+      };
+      const existingIdx = climbLedgerRef.current.findIndex(e => e.fightId === fight.fightId);
+      if (existingIdx >= 0) {
+        climbLedgerRef.current[existingIdx] = entry;
+      } else {
+        climbLedgerRef.current.push(entry);
+      }
+      setClimbComparison(buildClimbComparison(climbLedgerRef.current, players, localPid));
+    },
+    []
+  );
 
   const showNotice = useCallback((text: string) => {
     setNotice(text);
@@ -457,9 +601,16 @@ export const useCoopSummit = ({
           if (msg.fromPhase === 'lobby' && msg.toPhase === 'map') {
             lastStartedFightNodeRef.current = null;
             lastSyncedHeartsRef.current = null;
+            climbLedgerRef.current = [];
+            setLastFightComparison(null);
+            setClimbComparison(null);
           }
           const cur = runRef.current;
           if (!cur) return;
+          if (msg.fromPhase === 'preview' && msg.toPhase === 'map' && cur.phase === 'preview') {
+            onSetCoopRunRef.current(cancelSpirePreview(cur));
+            return;
+          }
           if (msg.fromPhase === 'preview' && msg.toPhase === 'fight' && cur.phase === 'preview') {
             const next = startSpireEncounter(cur);
             setGiftCharge(0);
@@ -499,11 +650,46 @@ export const useCoopSummit = ({
         }
 
         case 'BOSS_DAMAGED': {
+          const updatedFight = snapshotRef.current?.fight
+            ? {
+                ...snapshotRef.current.fight,
+                bossHp: msg.bossHp,
+                bossMaxHp: msg.bossMaxHp,
+                damageByPlayer: {
+                  ...snapshotRef.current.fight.damageByPlayer,
+                  [msg.fromPlayerId]:
+                    (snapshotRef.current.fight.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount,
+                },
+                setsByPlayer: {
+                  ...snapshotRef.current.fight.setsByPlayer,
+                  [msg.fromPlayerId]:
+                    (snapshotRef.current.fight.setsByPlayer[msg.fromPlayerId] ?? 0) + 1,
+                },
+                ...(msg.amount > 0
+                  ? {
+                      damageTimeline: [
+                        ...(snapshotRef.current.fight.damageTimeline ?? [
+                          { tMs: 0, byPlayer: {} as Record<string, number> },
+                        ]),
+                        {
+                          tMs: Math.max(0, Date.now() - snapshotRef.current.fight.startedAt),
+                          byPlayer: {
+                            ...snapshotRef.current.fight.damageByPlayer,
+                            [msg.fromPlayerId]:
+                              (snapshotRef.current.fight.damageByPlayer[msg.fromPlayerId] ?? 0) +
+                              msg.amount,
+                          },
+                        },
+                      ],
+                    }
+                  : {}),
+              }
+            : null;
           setSnapshot(prev =>
             prev?.fight
               ? {
                   ...prev,
-                  fight: {
+                  fight: updatedFight ?? {
                     ...prev.fight,
                     bossHp: msg.bossHp,
                     bossMaxHp: msg.bossMaxHp,
@@ -645,6 +831,8 @@ export const useCoopSummit = ({
         }
 
         case 'FIGHT_ENDED': {
+          const players = snapshotRef.current?.players ?? client?.getSnapshot()?.players ?? [];
+          recordFinishedFightComparison(msg.fight, players, localPid);
           setSnapshot(prev =>
             prev
               ? {
@@ -718,7 +906,7 @@ export const useCoopSummit = ({
         }
       }
     },
-    [pushInboundEvent, sendStartFightForRun, showNotice]
+    [pushInboundEvent, recordFinishedFightComparison, sendStartFightForRun, showNotice]
   );
 
   const handleSnapshot = useCallback((nextSnap: CoopRoomSnapshot) => {
@@ -728,6 +916,9 @@ export const useCoopSummit = ({
 
     const client = clientRef.current;
     const localPid = client?.getPlayerId();
+    if (nextSnap.fight && nextSnap.fight.outcome !== 'active' && localPid) {
+      recordFinishedFightComparison(nextSnap.fight, nextSnap.players, localPid);
+    }
     const local = nextSnap.players.find(p => p.playerId === localPid) ?? null;
     const existingStored = loadStoredSession(nextSnap.code);
 
@@ -782,11 +973,14 @@ export const useCoopSummit = ({
       } else if (prevPhase === 'lobby' && nextSnap.phase === 'map') {
         lastStartedFightNodeRef.current = null;
         lastSyncedHeartsRef.current = null;
+        climbLedgerRef.current = [];
+        setLastFightComparison(null);
+        setClimbComparison(null);
         const fresh = reconstructCoopRunFromSnapshot(nextSnap, local);
         onSetCoopRunRef.current(fresh, { enterRun: true });
       }
     }
-  }, [sendStartFightForRun]);
+  }, [recordFinishedFightComparison, sendStartFightForRun]);
 
   const ensureClient = useCallback(
     (savedPlayerId?: string): CoopClientLike => {
@@ -898,7 +1092,11 @@ export const useCoopSummit = ({
     setInboundEvents([]);
     setGiftCharge(0);
     lastStartedFightNodeRef.current = null;
+    lastSyncedHeartsRef.current = null;
     prevPhaseRef.current = null;
+    climbLedgerRef.current = [];
+    setLastFightComparison(null);
+    setClimbComparison(null);
     if (runRef.current?.coopPartySize === 2) {
       onSetCoopRunRef.current(null, { exitToSetup: true });
     }
@@ -938,11 +1136,14 @@ export const useCoopSummit = ({
     if (!client || !cur || cur.phase !== 'map') return;
     const node = cur.map.nodes.find(n => n.id === nodeId);
     if (!node) return;
-    const isCombat = node.kind === 'skirmish' || node.kind === 'elite' || node.kind === 'boss';
-    client.voteNode(nodeId, {
-      nodeKind: node.kind,
-      ...(isCombat ? { nextPhase: 'fight' as const } : {}),
-    });
+    client.voteNode(nodeId, { nodeKind: node.kind });
+  }, []);
+
+  const cancelPreview = useCallback(() => {
+    const client = clientRef.current;
+    const cur = runRef.current;
+    if (!client || !cur || cur.phase !== 'preview') return;
+    client.cancelPreview();
   }, []);
 
   const markPhaseReady = useCallback(
@@ -1251,9 +1452,12 @@ export const useCoopSummit = ({
     toggleLobbyReady,
     startDuoClimb,
     voteMapNode,
+    cancelPreview,
     markPhaseReady,
     syncHearts,
     startActiveEncounterFight: sendStartFightForRun,
+    lastFightComparison,
+    climbComparison,
     mapVotes,
     shopConfig,
     campfireConfig,

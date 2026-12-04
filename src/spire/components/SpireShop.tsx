@@ -113,6 +113,16 @@ const SpireShop: React.FC<Props> = ({
   const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
   const lockedCount = countShopLocks(shop);
 
+  useEffect(() => {
+    if (pickingForge && (shop.forged || forgeable.length === 0 || run.coins < shop.forgeCost)) {
+      setPickingForge(false);
+    }
+  }, [pickingForge, shop.forged, forgeable.length, run.coins, shop.forgeCost]);
+
+  useEffect(() => {
+    setInspectWeaponId(shop.weapons.find(w => !w.sold)?.weaponId ?? shop.weapons[0]?.weaponId ?? null);
+  }, [shop.rerolls]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const priceBtn = (opts: { testID: string; disabled: boolean; label: string; onPress: () => void }) => {
     if (opts.label === 'SOLD' || opts.label === 'USED' || opts.label === 'DONE') {
       return <SoldStampPill testID={opts.testID} label={opts.label} />;
@@ -251,22 +261,34 @@ const SpireShop: React.FC<Props> = ({
                 <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
               </SpireTactilePressable>
             </View>
+            <Text style={st.shelfHint}>
+              {giftingWeapons
+                ? `Tap Gift to send any weapon directly to ${coopShop?.allyName}.`
+                : 'Buy new weapons or upgrade held belt gear (max Level 5).'}
+            </Text>
 
             <SpireCrossfadeSwap swapKey={`wares-${shop.rerolls}`}>
               <View style={{ gap: 8 }}>
                 {shop.weapons.map((offer, i) => {
-                  const heldLv = run.weaponLevels[offer.weaponId];
-                  const isUpgrade = !offer.sold && heldLv !== undefined;
-                  const needsSwap = !offer.sold && beltFull && !isUpgrade;
+                  const isHeld = run.weapons.includes(offer.weaponId);
+                  const heldLv = isHeld ? (run.weaponLevels[offer.weaponId] ?? 1) : undefined;
+                  const isMaxed = !offer.sold && !giftingWeapons && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL;
+                  const isUpgrade = !offer.sold && !giftingWeapons && heldLv !== undefined && !isMaxed;
+                  const needsSwap = !offer.sold && !giftingWeapons && beltFull && !isUpgrade && !isMaxed;
                   const w = getArmoryWeapon(offer.weaponId, { [offer.weaponId]: { level: offer.level, tuning: {} } });
                   if (!w) return null;
-                  const afford = !offer.sold && run.coins >= offer.price;
-                  const synergyAttrs = offer.sold || isUpgrade ? [] : spireWeaponSynergyOverlap(run, offer.weaponId);
-                  const clashes = offer.sold || isUpgrade ? [] : clashesWithBelt(run.weapons, offer.weaponId);
+                  const afford = !offer.sold && !isMaxed && run.coins >= offer.price;
+                  const synergyAttrs = offer.sold || isUpgrade || isMaxed ? [] : spireWeaponSynergyOverlap(run, offer.weaponId);
+                  const clashes = offer.sold || isUpgrade || isMaxed ? [] : clashesWithBelt(run.weapons, offer.weaponId);
                   const badges: OfferBadge[] = [];
                   if (offer.locked && !offer.sold) badges.push({ text: 'LOCKED', bg: '#2563EB' });
                   if (offer.onSale && !offer.sold) badges.push({ text: 'SALE', bg: '#DC2626' });
-                  if (isUpgrade) badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${offer.level}`, bg: '#D97706' });
+                  if (isMaxed) {
+                    badges.push({ text: 'MAXED (Lv 5)', bg: '#6B7280' });
+                  } else if (isUpgrade && heldLv !== undefined) {
+                    const targetLv = Math.min(MAX_WEAPON_LEVEL, Math.max(offer.level, heldLv + 1));
+                    badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${targetLv}`, bg: '#D97706' });
+                  }
                   if (synergyAttrs.length > 0) {
                     const top = getSynergyAttrMeta(synergyAttrs[0]);
                     badges.push({
@@ -290,13 +312,15 @@ const SpireShop: React.FC<Props> = ({
                   }
                   const btnLabel = offer.sold
                     ? 'SOLD'
-                    : giftingWeapons
-                      ? `Gift ${offer.price}¢`
-                      : needsSwap
-                        ? `Swap ${offer.price}¢`
-                        : isUpgrade
-                          ? `Upgrade ${offer.price}¢`
-                          : `${offer.price}¢`;
+                    : isMaxed
+                      ? 'MAX'
+                      : giftingWeapons
+                        ? `Gift ${offer.price}¢`
+                        : needsSwap
+                          ? `Swap ${offer.price}¢`
+                          : isUpgrade
+                            ? `Upgrade ${offer.price}¢`
+                            : `${offer.price}¢`;
                   const fKey = `${shop.rerolls}-${offer.weaponId}-${i}`;
                   return (
                     <SpireStaggerItem key={`${offer.weaponId}-${i}`} index={i} count={shop.weapons.length} gapMs={STAGGER.card} distance={8}>
@@ -423,7 +447,8 @@ const SpireShop: React.FC<Props> = ({
                   weapon={inspectedWeapon}
                   build={{ level: inspectedOffer.level, tuning: {} }}
                   evolutionMode="preview"
-                  allEvolutionsUnlocked
+                  unlockedEvolutionIds={run.unlockedEvolutions}
+                  allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                   beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
                   evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
                 />
@@ -436,6 +461,9 @@ const SpireShop: React.FC<Props> = ({
         <SpireStaggerItem index={1} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
           <View style={st.card}>
             <Text style={st.secTitle}>RUN UPGRADES & SERVICES</Text>
+            <Text style={st.shelfHint}>
+              Permanent run buffs, Trail Tonic heals, and one Forge (+1 Level) synced live with your belt.
+            </Text>
             <View style={{ gap: 8 }}>
               {shop.upgrades.map((u, i) => {
                 const def = getUpgrade(u.upgradeId);
@@ -573,7 +601,7 @@ const SpireShop: React.FC<Props> = ({
                       const lv = builds[w.id]?.level ?? 1;
                       return (
                         <WeaponChip
-                          key={w.id}
+                          key={`${w.id}-${lv}`}
                           testID={`spire-shop-forge-${w.id}`}
                           weapon={w}
                           label={`${w.name} Level ${lv} → ${lv + 1}`}
@@ -597,6 +625,7 @@ const SpireShop: React.FC<Props> = ({
         {(onSellWeapon || onReorderWeapon) && (
           <SpireBeltBar
             run={run}
+            unlockedEvolutionIds={run.unlockedEvolutions}
             onReorder={onReorderWeapon}
             onSelectEvolution={onSelectEvolution}
             onSell={
@@ -735,6 +764,7 @@ const st = StyleSheet.create({
   secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   secTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1, minWidth: 0 },
   secTitle: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
+  shelfHint: { fontSize: 11, fontWeight: '600', color: TONE.spent, lineHeight: 15, marginTop: -4 },
   fullPill: { backgroundColor: '#FEF3C7', borderRadius: 4, borderWidth: 1, borderColor: '#D97706', paddingHorizontal: 5, paddingVertical: 1 },
   fullPillText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
   rerollBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },

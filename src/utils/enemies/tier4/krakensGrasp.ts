@@ -118,11 +118,11 @@ export function createKrakensGrasp(): EnemyInstance {
       name: "Kraken's Grasp",
       icon: 'delapouite/kraken-tentacle',
       tier: 4,
-      description: 'Tentacle Lock wraps 1 weapon type every 18s (clear the marked card to snap it for ×1.5!) & shuffles every 16s.',
+      description: 'Tentacle Lock wraps 1 weapon type every 18s (clear the marked card to snap it for ×1.5!) & shuffles every 32s.',
       defeatConditionText: 'Win with 5+ cards remaining on board',
     },
     [
-      { behavior: PositionShuffleEffect, config: { intervalMs: 16000 } },
+      { behavior: PositionShuffleEffect, config: { intervalMs: 32000 } },
       { behavior: TentacleLockEffect, config: {} },
     ],
     (stats: RoundStats) => stats.cardsRemaining >= 5 && stats.totalMatches >= 1

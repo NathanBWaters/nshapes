@@ -2,6 +2,7 @@
 import type { ChallengeDef, LevelDef, RunState } from '../types';
 import { levelDefeatCondition } from '../data/foes';
 import { formatColorName, formatShapeName } from '@/utils/cardVisuals';
+import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -188,6 +189,7 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
     else if (c.kind === 'bigHit') star3Reason = `Best hit ${run.biggestHit}!`;
     else if (c.kind === 'noMistakes') star3Reason = '0 mistakes!';
     else if (c.kind === 'fullHearts') star3Reason = 'No Hearts lost!';
+    else if (c.kind === 'timeLeft' && run.timeLeft !== null) star3Reason = `${formatRemainingTimeLeft(run.timeLeft)}!`;
     else if (c.kind === 'enemy') star3Reason = 'Bonus goal met!';
   } else if (prog.met && stars < 2) {
     if (stars === 0) {

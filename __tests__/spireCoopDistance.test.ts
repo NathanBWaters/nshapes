@@ -426,6 +426,29 @@ class InMemoryCoopServer {
         }
         break;
       }
+      case 'CANCEL_PREVIEW': {
+        if (this.phase !== 'preview') {
+          this.emitError(playerId, 'INVALID_PHASE', 'Cannot cancel preview outside preview phase.');
+          return;
+        }
+        this.phase = 'map';
+        this.fight = null;
+        for (const p of this.players) {
+          p.phaseReady = false;
+          p.votedNodeId = null;
+        }
+        this.seq += 1;
+        this.broadcast({
+          type: 'PHASE_ADVANCED',
+          fromPhase: 'preview',
+          toPhase: 'map',
+          act: this.act,
+          floor: this.floor,
+          seq: this.seq,
+        });
+        this.broadcastSnapshots();
+        break;
+      }
       case 'START_FIGHT': {
         if (this.phase === 'fight' && this.fight && this.fight.outcome === 'active' && this.fight.nodeId === msg.nodeId) {
           this.sendTo(playerId, {
@@ -947,6 +970,17 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
         guest.getCoop().voteMapNode(chosen.id);
         await Promise.resolve();
       });
+
+      if (chosen.kind === 'skirmish' || chosen.kind === 'elite' || chosen.kind === 'boss') {
+        expect(host.getSpireRun()!.phase).toBe('preview');
+        expect(guest.getSpireRun()!.phase).toBe('preview');
+        expect(host.getSpireRun()!.activeEncounter?.challenges).toBeDefined();
+        await act(async () => {
+          host.getCoop().markPhaseReady('fight');
+          guest.getCoop().markPhaseReady('fight');
+          await Promise.resolve();
+        });
+      }
 
       const curH = host.getSpireRun()!;
       const curG = guest.getSpireRun()!;

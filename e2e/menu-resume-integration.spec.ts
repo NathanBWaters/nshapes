@@ -24,11 +24,12 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.goto('/dev/spire?start=true&autoplay=true&seed=24');
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 20000 });
 
-    // Floor 1: Battle (autoplay win + draft weapon)
+    // Floor 1: Battle (autoplay win + staged reward draft)
     await page.getByTestId('spire-node-a1-r0-c0').click({ force: true });
     await expect(page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-enter-fight').click();
     await expect(page.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60000 });
+    await page.getByTestId('spire-reward-next-stage').click();
     await page.getByTestId('spire-draft-pick-0').click();
     if (await page.getByTestId('spire-skill-pick-0').isVisible()) {
       await page.getByTestId('spire-skill-pick-0').click();

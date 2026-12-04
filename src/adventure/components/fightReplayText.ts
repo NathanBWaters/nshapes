@@ -3,6 +3,7 @@ import { ownerOfEvent } from '../data/weaponGuide';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { PARRY_RULES } from '../data/parry';
 import type { FightLogCard, FightLogEntry, FightLogLine, FightLogSetMath, RunEventType } from '../types';
+import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
 /** Events whose amount is damage dealt to the foe. */
 const DAMAGE: ReadonlySet<RunEventType> = new Set(['hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'pinata_break']);
@@ -540,10 +541,12 @@ export const gearStatText = (stat: GearStat | undefined, totalDamage: number, ki
 /** The fight in two or three plain sentences. */
 export const fightSummary = (o: {
   totalDamage: number; ms: number; sets: number; mistakes: number; setDamage: number;
+  timeLeft?: number | null;
   /** The gear that dealt the most, by name */
   best?: { name: string; damage: number };
 }): string => {
-  const parts = [`You dealt ${Math.round(o.totalDamage)} damage in ${fmtClock(o.ms)}, with ${plural(o.sets, 'Set')} and ${plural(o.mistakes, 'mistake')}.`];
+  const timerNote = typeof o.timeLeft === 'number' ? ` (${formatRemainingTimeLeft(o.timeLeft)})` : '';
+  const parts = [`You dealt ${Math.round(o.totalDamage)} damage in ${fmtClock(o.ms)}${timerNote}, with ${plural(o.sets, 'Set')} and ${plural(o.mistakes, 'mistake')}.`];
   if (o.totalDamage > 0) {
     const own = Math.max(0, Math.min(100, Math.round((o.setDamage / o.totalDamage) * 100)));
     parts.push(own >= 100 ? 'All of it came from your Sets.' : `${own}% came from your Sets and ${100 - own}% from what they set off.`);

@@ -1,7 +1,7 @@
 /**
  * Prowling Direwolf - Tier 2 Enemy
  *
- * Effects: Junk Rat (6% dud) + Wild Goose (25s shuffle)
+ * Effects: Junk Rat (6% dud) + Wild Goose (50s shuffle)
  * Defeat Condition: Get a 6-match streak
  */
 
@@ -14,12 +14,12 @@ export function createProwlingDirewolf(): EnemyInstance {
       name: 'Prowling Direwolf',
       icon: 'lorc/direwolf',
       tier: 2,
-      description: '6% dud chance, shuffles positions every 25s',
+      description: '6% dud chance, shuffles positions every 50s',
       defeatConditionText: 'Get a 6-match streak',
     },
     [
       { behavior: DudCardEffect, config: { chance: 6 } },
-      { behavior: PositionShuffleEffect, config: { intervalMs: 25000 } },
+      { behavior: PositionShuffleEffect, config: { intervalMs: 50000 } },
     ],
     (stats: RoundStats) => stats.maxStreak >= 6
   );

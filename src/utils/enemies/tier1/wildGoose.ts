@@ -1,7 +1,7 @@
 /**
  * Wild Goose - Tier 1 Enemy
  *
- * Effect: Shuffles card positions every 30s
+ * Effect: Shuffles card positions every 60s
  * Defeat Condition: Match 2 sets that share a card attribute
  */
 
@@ -14,13 +14,13 @@ export function createWildGoose(): EnemyInstance {
       name: 'Wild Goose',
       icon: 'lorc/swan',
       tier: 1,
-      description: 'Shuffles card positions every 30s',
+      description: 'Shuffles card positions every 60s',
       defeatConditionText: 'Match 2 sets that share a card attribute',
     },
     [
       {
         behavior: PositionShuffleEffect,
-        config: { intervalMs: 30000 },
+        config: { intervalMs: 60000 },
       },
     ],
     // This is tracked by totalMatches >= 2 AND at least one "shared attribute" match

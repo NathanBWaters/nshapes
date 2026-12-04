@@ -192,6 +192,8 @@ interface Props {
   /** Optional deterministic action tape & save for exact board reconstruction in Highlight Replay */
   recording?: FightRecording;
   save?: AdventureSave;
+  /** Optional explicit list of unlocked evolution IDs (e.g. Summit run unlocks) */
+  unlockedEvolutionIds?: readonly string[];
   /** Treat all evolutions as unlocked (Starfall Summit replays) */
   allEvolutionsUnlocked?: boolean;
   visible: boolean;
@@ -394,7 +396,7 @@ const CopyJsonButton: React.FC<{
   );
 };
 
-const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvolutionsUnlocked = false, visible, onClose }) => {
+const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEvolutionIds, allEvolutionsUnlocked = false, visible, onClose }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const freshData = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
@@ -445,6 +447,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
         copyTimerRef.current = null;
       }
       setCopied(false);
+      setHighlightIndex(null);
     }
   }, [visible]);
 
@@ -591,7 +594,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
     if (!data) return '';
     const best = [...gear.map(g => ({ name: g.weapon.name, damage: g.stat?.damage ?? 0 })), ...others.map(o => ({ name: o.name, damage: o.stat?.damage ?? 0 }))]
       .sort((a, b) => b.damage - a.damage)[0];
-    return fightSummary({ totalDamage: data.totalDamage, ms: data.elapsedMs, sets: data.matches, mistakes: data.mistakes, setDamage: totals.set, best });
+    return fightSummary({ totalDamage: data.totalDamage, ms: data.elapsedMs, sets: data.matches, mistakes: data.mistakes, setDamage: totals.set, timeLeft: data.timeLeft, best });
   }, [gear, others, data, totals.set]);
 
   const copyJson = async () => {
@@ -1237,7 +1240,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, allEvoluti
                     growth={data.growth}
                     evolutionMode="preview"
                     equippedEvolutionId={data.equippedEvolutions?.[g.id] ?? null}
-                    unlockedEvolutionIds={allEvolutionsUnlocked ? undefined : (save?.unlockedWeaponEvolutions ?? run?.unlockedWeaponEvolutions)}
+                    unlockedEvolutionIds={allEvolutionsUnlocked ? undefined : (unlockedEvolutionIds ?? save?.unlockedWeaponEvolutions ?? run?.unlockedWeaponEvolutions)}
                     allEvolutionsUnlocked={allEvolutionsUnlocked}
                     saveContext={save ?? undefined}
                     beltSynergyIds={beltSynergyAttrSet(data.weapons, g.id)}

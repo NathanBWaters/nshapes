@@ -69,11 +69,14 @@ describe('Abyssal Octopus', () => {
   });
 
   describe('position shuffle', () => {
-    it('shuffles every 20s', () => {
+    it('shuffles every 40s', () => {
       const enemy = createAbyssalOctopus();
       const board = createTestBoard();
 
-      const result = enemy.onTick(20000, board);
+      const before = enemy.onTick(39999, board);
+      expect(before.events).not.toContainEqual({ type: 'positions_shuffled' });
+
+      const result = enemy.onTick(1, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
   });

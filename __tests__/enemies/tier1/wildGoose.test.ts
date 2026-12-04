@@ -2,7 +2,7 @@
  * Comprehensive Unit Tests for Wild Goose Enemy
  *
  * Wild Goose - Tier 1 Enemy
- * Effect: Shuffles card positions every 30s
+ * Effect: Shuffles card positions every 60s
  * Defeat Condition: Match 2 sets that share a card attribute
  */
 import { createWildGoose } from '@/utils/enemies/tier1/wildGoose';
@@ -36,7 +36,7 @@ describe('Wild Goose', () => {
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('does not shuffle before 30s (at 1 second)', () => {
+    it('does not shuffle before 60s (at 1 second)', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
@@ -45,84 +45,84 @@ describe('Wild Goose', () => {
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('does not shuffle at 29 seconds', () => {
+    it('does not shuffle at 59 seconds', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      const result = enemy.onTick(29000, board);
+      const result = enemy.onTick(59000, board);
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('does not shuffle at 29.999 seconds', () => {
+    it('does not shuffle at 59.999 seconds', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      const result = enemy.onTick(29999, board);
+      const result = enemy.onTick(59999, board);
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('shuffles at exactly 30 seconds', () => {
+    it('shuffles at exactly 60 seconds', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      const result = enemy.onTick(30000, board);
+      const result = enemy.onTick(60000, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('shuffles when accumulated time exceeds 30s (e.g., 31 seconds)', () => {
+    it('shuffles when accumulated time exceeds 60s (e.g., 61 seconds)', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      const result = enemy.onTick(31000, board);
+      const result = enemy.onTick(61000, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('accumulates time across multiple ticks until 30s', () => {
+    it('accumulates time across multiple ticks until 60s', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      // 10 seconds
-      let result = enemy.onTick(10000, board);
+      // 20 seconds
+      let result = enemy.onTick(20000, board);
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
 
-      // 20 seconds total
-      result = enemy.onTick(10000, board);
+      // 40 seconds total
+      result = enemy.onTick(20000, board);
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
 
-      // 30 seconds total - should shuffle
-      result = enemy.onTick(10000, board);
+      // 60 seconds total - should shuffle
+      result = enemy.onTick(20000, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('shuffles again at 60 seconds (second interval)', () => {
+    it('shuffles again at 120 seconds (second interval)', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      // First shuffle at 30s
-      enemy.onTick(30000, board);
+      // First shuffle at 60s
+      enemy.onTick(60000, board);
 
-      // Second shuffle at 60s (30s more)
-      const result = enemy.onTick(30000, board);
+      // Second shuffle at 120s (60s more)
+      const result = enemy.onTick(60000, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
 
-    it('shuffles at third interval (90 seconds)', () => {
+    it('shuffles at third interval (180 seconds)', () => {
       const enemy = createWildGoose();
       const board = createTestBoard(12);
       enemy.onRoundStart(board);
 
-      // First shuffle at 30s
-      enemy.onTick(30000, board);
-      // Second shuffle at 60s
-      enemy.onTick(30000, board);
-      // Third shuffle at 90s
-      const result = enemy.onTick(30000, board);
+      // First shuffle at 60s
+      enemy.onTick(60000, board);
+      // Second shuffle at 120s
+      enemy.onTick(60000, board);
+      // Third shuffle at 180s
+      const result = enemy.onTick(60000, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
 
@@ -132,13 +132,13 @@ describe('Wild Goose', () => {
 
       // Advance time close to shuffle
       enemy.onRoundStart(board);
-      enemy.onTick(25000, board);
+      enemy.onTick(55000, board);
 
       // Start new round - timer should reset
       enemy.onRoundStart(board);
 
-      // Now 25s should not trigger shuffle
-      const result = enemy.onTick(25000, board);
+      // Now 55s should not trigger shuffle
+      const result = enemy.onTick(55000, board);
       expect(result.events).not.toContainEqual({ type: 'positions_shuffled' });
     });
   });
@@ -308,7 +308,7 @@ describe('Wild Goose', () => {
 
         // Advance time to near shuffle
         enemy.onRoundStart(board);
-        enemy.onTick(29000, board);
+        enemy.onTick(59000, board);
 
         // End round
         enemy.onRoundEnd();
@@ -478,7 +478,7 @@ describe('Wild Goose', () => {
       const enemy = createWildGoose();
       enemy.onRoundStart([]);
 
-      expect(() => enemy.onTick(30000, [])).not.toThrow();
+      expect(() => enemy.onTick(60000, [])).not.toThrow();
     });
 
     it('handles empty board on valid match', () => {
@@ -517,7 +517,7 @@ describe('Wild Goose', () => {
       enemy2.onRoundStart(board);
 
       // Advance enemy1 to near shuffle
-      enemy1.onTick(29000, board);
+      enemy1.onTick(59000, board);
 
       // enemy2 should have independent state
       const result2 = enemy2.onTick(1000, board);

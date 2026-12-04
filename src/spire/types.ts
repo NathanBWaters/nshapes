@@ -11,6 +11,7 @@ import type { IconName } from '@/components/Icon';
 import type {
   AdventureSave,
   BiomeId,
+  ChallengeDef,
   FoeDef,
   LevelDef,
   LevelHazards,
@@ -23,6 +24,45 @@ import type { SpireFloorDamageSnapshot, SpireSourceDamageEntry } from '@/adventu
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
 
 export type SpireNodeKind = 'skirmish' | 'elite' | 'shop' | 'campfire' | 'event' | 'treasure' | 'boss';
+
+export type SpireChallengeRewardKind =
+  | 'extra_skill'
+  | 'upgrade_weapon'
+  | 'heal_heart'
+  | 'free_reroll'
+  | 'bonus_coins';
+
+export interface SpireBattleChallenge {
+  id: string;
+  challenge: ChallengeDef;
+  text: string;
+  inspiredBy?: string;
+  rewardKind: SpireChallengeRewardKind;
+  rewardLabel: string;
+  rewardAmount?: number;
+}
+
+export interface SpireChallengeResult extends SpireBattleChallenge {
+  completed: boolean;
+  detail: string;
+}
+
+export interface CoopPlayerDamageSeries {
+  playerId: string;
+  name: string;
+  fighter: CharacterName;
+  isLocal: boolean;
+  totalDamage: number;
+  sets: number;
+  color: string;
+}
+
+export interface CoopDamageComparison {
+  mode: 'fight' | 'climb';
+  durationMs: number;
+  players: CoopPlayerDamageSeries[];
+  points: { tMs: number; label: string; byPlayer: Record<string, number> }[];
+}
 
 export interface SpireEncounter {
   id: string;
@@ -38,6 +78,8 @@ export interface SpireEncounter {
   difficulty: 1 | 2 | 3 | 4 | 5;
   /** Primary parry spec shown up front on the encounter briefing */
   parry: ParrySpec;
+  /** Dynamic weapon/build-inspired optional challenges presented on Before Fight screen */
+  challenges?: SpireBattleChallenge[];
 }
 
 export interface SpireNode {
@@ -121,13 +163,23 @@ export interface SpireRewardBundle {
   biggestHit: number;
   parries: number;
   perfectParries: number;
-  /** 3 weapon choices (pick 1, reroll once, or skip for bonus coins) */
+  timeLeftSec?: number;
+  timerTotalSec?: number;
+  /** 3 weapon choices (pick 1, reroll, or skip for bonus coins) */
   weaponOptions: { weaponId: string; level: number }[];
   weaponClaimed: boolean;
   weaponRerolled: boolean;
-  /** Elite / Boss bonus Fighter Skill Tree node draft */
+  weaponRerolls?: number;
+  freeWeaponReroll?: boolean;
+  weaponMinLevel?: number;
+  /** Elite / Boss / Challenge bonus Fighter Skill Tree node draft */
   skillOptions: string[];
   skillClaimed: boolean;
+  /** Elite bonus Weapon Evolution draft (3 evolution IDs, pick 1) */
+  evolutionOptions?: string[];
+  evolutionClaimed?: boolean;
+  /** Results of dynamic Pre-Fight challenges */
+  challengeResults?: SpireChallengeResult[];
   /** Boss victory flag (opens Act transition or Endless choice) */
   isActBoss: boolean;
 }
@@ -193,6 +245,9 @@ export interface SpireRunStats {
   sourceDamage?: Record<string, SpireSourceDamageEntry>;
   /** Floor-by-floor cumulative damage snapshots for the full-climb over-time graph */
   floorLedger?: SpireFloorDamageSnapshot[];
+  /** Remaining timer snapshot from the most recent finished fight */
+  lastFightTimeLeftSec?: number;
+  lastFightTimerTotalSec?: number;
 }
 
 export interface SpireRun {
@@ -224,8 +279,10 @@ export interface SpireRun {
   // Persistent build (strictly capped at MAX_SUMMIT_WEAPONS = 6!)
   weapons: string[];
   weaponLevels: Record<string, number>;
-  /** Equipped per-weapon timed evolution ID (`weaponId -> evoId`); players can freely switch among all 3 per weapon */
+  /** Equipped per-weapon timed evolution ID (`weaponId -> evoId`) */
   equippedEvolutions?: Record<string, string>;
+  /** Unlocked evolution IDs for this climb (`undefined` on legacy saves preserves open access) */
+  unlockedEvolutions?: string[];
   skillNodes: string[];
 
   // Map & current node

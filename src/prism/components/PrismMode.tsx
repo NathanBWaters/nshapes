@@ -22,6 +22,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { music, setMusicEnabled, setSfxOverride } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
 import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
@@ -151,6 +152,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
 
   // Pause modal state
   const [pauseOpen, setPauseOpen] = useState(false);
+  useKeepAwake(!inSetup && !pauseOpen, 'nshapes-prism');
   const [confirmRestart, setConfirmRestart] = useState(false);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

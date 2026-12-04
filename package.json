@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.243",
+  "version": "0.1.244",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -82,6 +82,7 @@
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.14",
     "expo-haptics": "~15.0.8",
+    "expo-keep-awake": "~15.0.8",
     "expo-linking": "~8.0.12",
     "expo-router": "~6.0.24",
     "expo-splash-screen": "~31.0.13",

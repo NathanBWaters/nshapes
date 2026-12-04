@@ -64,17 +64,18 @@ export const buildSpireWeaponBuilds = (run: Pick<SpireRun, 'weaponLevels'>): Wea
 export const spireHeldWeapons = (run: Pick<SpireRun, 'weapons' | 'weaponLevels'>): Weapon[] =>
   charmWeapons(run.weapons, buildSpireWeaponBuilds(run));
 
-/** Resolve equipped evolution IDs for every weapon currently held on the Summit belt (defaults to Evo A). */
+/** Resolve equipped evolution IDs for currently held Summit weapons (gated on unlockedEvolutions when defined). */
 export const spireEquippedEvolutions = (
-  run: Pick<SpireRun, 'weapons' | 'equippedEvolutions'>
+  run: Pick<SpireRun, 'weapons' | 'equippedEvolutions' | 'unlockedEvolutions'>
 ): Record<string, string> => {
   const out: Record<string, string> = {};
+  const unlockedSet = run.unlockedEvolutions !== undefined ? new Set(run.unlockedEvolutions) : null;
   for (const wid of run.weapons) {
     const chosen = run.equippedEvolutions?.[wid];
     const valid = chosen ? getWeaponEvolution(chosen) : undefined;
-    if (valid && valid.weaponId === wid) {
+    if (valid && valid.weaponId === wid && (!unlockedSet || unlockedSet.has(valid.id))) {
       out[wid] = valid.id;
-    } else {
+    } else if (!unlockedSet) {
       const def = defaultEvolutionForWeapon(wid);
       if (def) out[wid] = def.id;
     }
@@ -212,7 +213,7 @@ export const spireEncounterToLevel = (
       ...(run.extraEvolutionChargeBonus > 0 ? { extraEvolutionChargeBonus: run.extraEvolutionChargeBonus } : {}),
     },
     foes,
-    challenge: { kind: 'noMistakes' },
+    challenge: encounter.challenges?.[0]?.challenge ?? { kind: 'noMistakes' },
     coinMultiplier: 1 + run.act * 0.35,
     difficulty: encounter.difficulty,
     rewards: {
@@ -238,7 +239,8 @@ export const spireRunToVirtualSave = (
     armory: [...ALL_ARMORY_WEAPON_IDS],
     charms: [...run.weapons],
     equippedEvolutions: spireEquippedEvolutions(run),
-    unlockedWeaponEvolutions: [...ALL_EVOLUTION_IDS],
+    unlockedWeaponEvolutions:
+      run.unlockedEvolutions !== undefined ? [...run.unlockedEvolutions] : [...ALL_EVOLUTION_IDS],
     skillNodes: { [run.fighter]: [...run.skillNodes] },
     unlockedEvolutions: [],
     discoveredEvolutions: [...run.stats.forgedRecipeIds],

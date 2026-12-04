@@ -27,6 +27,7 @@ import {
   campfireMeditate,
   campfireRest,
   chooseEventOption,
+  claimRewardEvolution,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -310,6 +311,9 @@ export const simulateSpireClimb = (o: {
       }
       if (run.reward && !run.reward.skillClaimed && run.reward.skillOptions.length > 0) {
         run = claimRewardSkillNode(run, run.reward.skillOptions[0]);
+      }
+      if (run.reward && !run.reward.evolutionClaimed && (run.reward.evolutionOptions?.length ?? 0) > 0) {
+        run = claimRewardEvolution(run, run.reward.evolutionOptions![0]);
       }
       run = finishSpireRewards(run);
       continue;

@@ -23,6 +23,7 @@ import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -429,6 +430,7 @@ const AdventureRun: React.FC<Props> = ({
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
   const biome = getBiome(effectiveLevel.biome);
   const ended = run.status === 'won' || run.status === 'lost';
+  useKeepAwake(!paused && !ended, 'nshapes-fight');
   /** A practice fight never ends by itself: the player leaves with Done */
   const practice = !!effectiveLevel.rules.sandbox;
   const isDevBuild = typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
@@ -2805,6 +2807,7 @@ const AdventureRun: React.FC<Props> = ({
         stageSize={stage}
         enabled={effects && !practice}
         reduced={reducedMotion}
+        timeLeft={run.timeLeft}
         onComplete={handleDefeatFreezeComplete}
       />
       {opening && effects && !practice && anchors.rect('board') && (

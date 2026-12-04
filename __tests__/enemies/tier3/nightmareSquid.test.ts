@@ -60,11 +60,14 @@ describe('Nightmare Squid', () => {
   });
 
   describe('position shuffle', () => {
-    it('shuffles every 15s', () => {
+    it('shuffles every 30s', () => {
       const enemy = createNightmareSquid();
       const board = createTestBoard();
 
-      const result = enemy.onTick(15000, board);
+      const before = enemy.onTick(29999, board);
+      expect(before.events).not.toContainEqual({ type: 'positions_shuffled' });
+
+      const result = enemy.onTick(1, board);
       expect(result.events).toContainEqual({ type: 'positions_shuffled' });
     });
   });

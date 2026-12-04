@@ -38,6 +38,7 @@ export interface SpireCoopLobbyProps {
   localPlayer: SpireCoopPlayerView | null;
   allyPlayer: SpireCoopPlayerView | null;
   selectedFighter: CharacterName;
+  fighterWins?: Readonly<Record<string, number>>;
   ascension: number;
   maxSelectableAsc: number;
   initialCoopCode?: string;
@@ -80,6 +81,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   localPlayer,
   allyPlayer,
   selectedFighter,
+  fighterWins,
   ascension,
   maxSelectableAsc,
   initialCoopCode,
@@ -451,6 +453,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
       {/* Fighter Picker & Live Stats/Kit Preview for Duo Climb */}
       <SpireFighterPicker
         selectedFighter={displayLocalFighter}
+        fighterWins={fighterWins}
         onSelectFighter={next => {
           sfx('click');
           onSelectFighter(next);

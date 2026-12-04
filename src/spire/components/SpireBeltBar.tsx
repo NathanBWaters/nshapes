@@ -5,7 +5,7 @@
  * and `WeaponChip`. Lets players position `Understudy` immediately to the right
  * of any held weapon, inspect any charm, or sell spare gear in the Merchant Shop.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '@/utils/colors';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
@@ -24,6 +24,7 @@ interface Props {
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
   onSell?: (weaponId: string) => void;
   title?: string;
+  unlockedEvolutionIds?: readonly string[];
   compact?: boolean;
   testIDPrefix?: string;
 }
@@ -34,10 +35,24 @@ const SpireBeltBar: React.FC<Props> = ({
   onSelectEvolution,
   onSell,
   title = 'MY BELT',
+  unlockedEvolutionIds,
   compact = false,
   testIDPrefix = 'spire-belt',
 }) => {
   const [inspectId, setInspectId] = useState<string | null>(null);
+  const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmSellId) return;
+    const timer = setTimeout(() => setConfirmSellId(null), 5000);
+    return () => clearTimeout(timer);
+  }, [confirmSellId]);
+
+  useEffect(() => {
+    if (confirmSellId && !run.weapons.includes(confirmSellId)) {
+      setConfirmSellId(null);
+    }
+  }, [confirmSellId, run.weapons]);
   const held = spireHeldWeapons(run);
   const builds = buildSpireWeaponBuilds(run);
   const equippedEvos = spireEquippedEvolutions(run);
@@ -144,21 +159,54 @@ const SpireBeltBar: React.FC<Props> = ({
                 )}
 
                 {onSell && (
-                  <SpireTactilePressable
-                    testID={`${testIDPrefix}-sell-${w.id}`}
-                    small
-                    disabled={!canSellAny}
-                    onPress={() => {
-                      band.cue('register');
-                      if (inspectId === w.id) setInspectId(null);
-                      onSell(w.id);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Sell ${w.name} for ${sellPrice} coins`}
-                    style={[st.sellBtn, !canSellAny && st.btnDisabled]}
-                  >
-                    <Text style={st.sellText}>+{sellPrice}¢</Text>
-                  </SpireTactilePressable>
+                  <View style={st.sellGroup}>
+                    {confirmSellId === w.id ? (
+                      <>
+                        <SpireTactilePressable
+                          testID={`${testIDPrefix}-sell-cancel-${w.id}`}
+                          small
+                          onPress={() => {
+                            sfx('click');
+                            setConfirmSellId(null);
+                          }}
+                          style={st.sellCancelBtn}
+                        >
+                          <Text style={st.sellCancelText}>Cancel</Text>
+                        </SpireTactilePressable>
+                        <SpireTactilePressable
+                          testID={`${testIDPrefix}-sell-confirm-${w.id}`}
+                          small
+                          disabled={!canSellAny}
+                          onPress={() => {
+                            band.cue('register');
+                            if (inspectId === w.id) setInspectId(null);
+                            setConfirmSellId(null);
+                            onSell(w.id);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Confirm sell ${w.name} for ${sellPrice} coins`}
+                          style={[st.sellConfirmBtn, !canSellAny && st.btnDisabled]}
+                        >
+                          <Text style={st.sellConfirmText}>Confirm +{sellPrice}¢</Text>
+                        </SpireTactilePressable>
+                      </>
+                    ) : (
+                      <SpireTactilePressable
+                        testID={`${testIDPrefix}-sell-${w.id}`}
+                        small
+                        disabled={!canSellAny}
+                        onPress={() => {
+                          sfx('click');
+                          setConfirmSellId(w.id);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Sell ${w.name} for ${sellPrice} coins`}
+                        style={[st.sellBtn, !canSellAny && st.btnDisabled]}
+                      >
+                        <Text style={st.sellText}>Sell +{sellPrice}¢</Text>
+                      </SpireTactilePressable>
+                    )}
+                  </View>
                 )}
               </View>
             </SpireStatPop>
@@ -173,7 +221,8 @@ const SpireBeltBar: React.FC<Props> = ({
             build={builds[inspected.id]}
             defaultOpen
             evolutionMode={onSelectEvolution ? 'select' : 'preview'}
-            allEvolutionsUnlocked
+            unlockedEvolutionIds={unlockedEvolutionIds}
+            allEvolutionsUnlocked={unlockedEvolutionIds === undefined}
             showEvolutionsWhenClosed
             equippedEvolutionId={equippedEvos[inspected.id]}
             beltSynergyIds={beltSynergyAttrSet(run.weapons, inspected.id)}
@@ -334,6 +383,39 @@ const st = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '900',
     color: '#991B1B',
+    fontVariant: ['tabular-nums'],
+  },
+  sellGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginLeft: 8,
+  },
+  sellCancelBtn: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  sellCancelText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: INK,
+  },
+  sellConfirmBtn: {
+    backgroundColor: '#DC2626',
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#7F1D1D',
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  sellConfirmText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
     fontVariant: ['tabular-nums'],
   },
   btnDisabled: {

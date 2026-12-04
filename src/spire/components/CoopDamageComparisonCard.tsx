@@ -1,0 +1,463 @@
+/**
+ * Side-by-side Co-Op Player Damage Output Over Time Card.
+ *
+ * Displayed on post-fight `SpireRewardScreen` and climb-end `SpireEndScreen`
+ * when playing 2P Co-Op Starfall Summit so both climbers can compare impact,
+ * total damage, Set counts, and cumulative pacing curves head-to-head.
+ */
+import React, { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
+import Icon from '@/components/Icon';
+import { FighterAvatar } from '@/components/fighters';
+import { INK, TONE } from '@/adventure/components/ui';
+import { COLORS } from '@/utils/colors';
+import { MONO_FONT } from '@/utils/fonts';
+import type { CoopDamageComparison } from '../types';
+
+export interface CoopDamageComparisonCardProps {
+  comparison: CoopDamageComparison;
+  title?: string;
+  testID?: string;
+}
+
+const CHART_W = 320;
+const CHART_H = 120;
+const PAD_L = 34;
+const PAD_R = 12;
+const PAD_T = 14;
+const PAD_B = 22;
+const PLOT_W = CHART_W - PAD_L - PAD_R;
+const PLOT_H = CHART_H - PAD_T - PAD_B;
+
+const fmtCompact = (n: number): string => {
+  const v = Math.max(0, Math.round(n));
+  if (v >= 1000) {
+    return `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`;
+  }
+  return String(v);
+};
+
+export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> = ({
+  comparison,
+  title,
+  testID = 'coop-damage-comparison',
+}) => {
+  const players = comparison.players;
+  const local = players.find(p => p.isLocal) ?? players[0];
+  const ally = players.find(p => !p.isLocal) ?? players[1];
+
+  const totalCombined = useMemo(
+    () => players.reduce((sum, p) => sum + Math.max(0, p.totalDamage), 0),
+    [players]
+  );
+
+  const mvpText = useMemo(() => {
+    if (!local || !ally || totalCombined <= 0) return 'Opening Bell';
+    if (local.totalDamage === ally.totalDamage) return 'Dead Heat!';
+    const leader = local.totalDamage > ally.totalDamage ? local : ally;
+    return `${leader.name} Leads`;
+  }, [local, ally, totalCombined]);
+
+  const chart = useMemo(() => {
+    const pts = comparison.points.length >= 2
+      ? comparison.points
+      : [
+          { tMs: 0, label: '0:00', byPlayer: {} as Record<string, number> },
+          ...(comparison.points.length === 1
+            ? comparison.points
+            : [{ tMs: Math.max(1000, comparison.durationMs), label: 'End', byPlayer: {} as Record<string, number> }]),
+        ];
+
+    const firstT = pts[0]?.tMs ?? 0;
+    const lastT = Math.max(firstT + 1, pts[pts.length - 1]?.tMs ?? 1);
+    let maxVal = 0;
+    for (const pt of pts) {
+      for (const p of players) {
+        const val = pt.byPlayer[p.playerId] ?? 0;
+        if (val > maxVal) maxVal = val;
+      }
+    }
+    const yCeiling = Math.max(10, Math.ceil(maxVal * 1.12));
+
+    const xOf = (tMs: number, idx: number): number => {
+      if (lastT <= firstT) {
+        return PAD_L + (pts.length > 1 ? (idx / (pts.length - 1)) * PLOT_W : PLOT_W);
+      }
+      const frac = Math.max(0, Math.min(1, (tMs - firstT) / (lastT - firstT)));
+      return PAD_L + frac * PLOT_W;
+    };
+
+    const yOf = (val: number): number => {
+      const frac = Math.max(0, Math.min(1, val / yCeiling));
+      return PAD_T + PLOT_H * (1 - frac);
+    };
+
+    const tracks = players.map(p => {
+      const coords = pts.map((pt, idx) => ({
+        x: xOf(pt.tMs, idx),
+        y: yOf(pt.byPlayer[p.playerId] ?? 0),
+      }));
+      const polylinePoints = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+      const baselineY = (PAD_T + PLOT_H).toFixed(1);
+      const areaPath =
+        coords.length > 0
+          ? `M ${coords[0].x.toFixed(1)} ${baselineY} ` +
+            coords.map(c => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ') +
+            ` L ${coords[coords.length - 1].x.toFixed(1)} ${baselineY} Z`
+          : '';
+      const lastCoord = coords[coords.length - 1] ?? { x: PAD_L, y: PAD_T + PLOT_H };
+      return {
+        playerId: p.playerId,
+        color: p.color,
+        polylinePoints,
+        areaPath,
+        lastCoord,
+      };
+    });
+
+    const startLabel = pts[0]?.label ?? '0:00';
+    const midIdx = Math.floor((pts.length - 1) / 2);
+    const midLabel = pts.length >= 3 ? (pts[midIdx]?.label ?? '') : '';
+    const endLabel = pts[pts.length - 1]?.label ?? 'End';
+
+    return {
+      yCeiling,
+      midCeiling: Math.round(yCeiling / 2),
+      tracks,
+      startLabel,
+      midLabel,
+      endLabel,
+    };
+  }, [comparison, players]);
+
+  if (players.length === 0) return null;
+
+  const localShare =
+    local && totalCombined > 0
+      ? Math.round((Math.max(0, local.totalDamage) / totalCombined) * 100)
+      : players.length === 2
+        ? 50
+        : 100;
+  const allyShare = Math.max(0, 100 - localShare);
+
+  const heading =
+    title ??
+    (comparison.mode === 'climb'
+      ? 'DUO DAMAGE OVER THE CLIMB'
+      : 'DUO DAMAGE OUTPUT OVER TIME');
+
+  return (
+    <View style={st.card} testID={testID}>
+      <View style={st.headerRow}>
+        <View style={st.titleRow}>
+          <Icon name="lorc/crossed-swords" size={16} color={COLORS.actionYellow} noShadow />
+          <Text style={st.title}>{heading}</Text>
+        </View>
+        <View style={st.mvpBadge}>
+          <Icon name="lorc/crown" size={12} color="#92400E" noShadow />
+          <Text style={st.mvpText}>{mvpText}</Text>
+        </View>
+      </View>
+
+      {/* Side-by-side player summary cards */}
+      <View style={st.playersRow}>
+        {players.slice(0, 2).map((p, idx) => {
+          const share = idx === 0 && p.isLocal ? localShare : !p.isLocal ? allyShare : totalCombined > 0 ? Math.round((p.totalDamage / totalCombined) * 100) : 50;
+          const isLeader =
+            totalCombined > 0 &&
+            players.every(other => p.totalDamage >= other.totalDamage) &&
+            players.some(other => other.playerId !== p.playerId && p.totalDamage > other.totalDamage);
+
+          return (
+            <View
+              key={p.playerId}
+              testID={p.isLocal ? 'coop-damage-player-local' : 'coop-damage-player-ally'}
+              style={[
+                st.playerBox,
+                { borderColor: p.color },
+                isLeader && st.playerBoxLeader,
+              ]}
+            >
+              <View style={st.playerTop}>
+                <FighterAvatar character={p.fighter} size={34} animate={false} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={st.nameRow}>
+                    <Text style={st.playerName} numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                    {p.isLocal && <Text style={st.youTag}>YOU</Text>}
+                  </View>
+                  <Text style={st.fighterSub} numberOfLines={1}>
+                    {p.fighter}
+                  </Text>
+                </View>
+              </View>
+              <View style={st.playerMetrics}>
+                <Text style={[st.dmgValue, { color: p.color }]}>
+                  {Math.round(p.totalDamage).toLocaleString()} DMG
+                </Text>
+                <Text style={st.metaLine}>
+                  {share}% share · {p.sets} {p.sets === 1 ? 'Set' : 'Sets'}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Share bar */}
+      {local && ally && (
+        <View style={st.shareWrap}>
+          <View style={st.shareTrack}>
+            <View
+              style={[
+                st.shareSegment,
+                { flex: Math.max(8, localShare), backgroundColor: local.color },
+              ]}
+            />
+            <View
+              style={[
+                st.shareSegment,
+                { flex: Math.max(8, allyShare), backgroundColor: ally.color },
+              ]}
+            />
+          </View>
+        </View>
+      )}
+
+      {/* Over-time cumulative dual-line SVG chart */}
+      <View style={st.chartBox}>
+        <Svg width="100%" height={CHART_H} viewBox={`0 0 ${CHART_W} ${CHART_H}`}>
+          {/* Horizontal grid lines */}
+          <Line
+            x1={PAD_L}
+            y1={PAD_T}
+            x2={CHART_W - PAD_R}
+            y2={PAD_T}
+            stroke="rgba(255,255,255,0.12)"
+            strokeWidth={1}
+          />
+          <Line
+            x1={PAD_L}
+            y1={PAD_T + PLOT_H / 2}
+            x2={CHART_W - PAD_R}
+            y2={PAD_T + PLOT_H / 2}
+            stroke="rgba(255,255,255,0.10)"
+            strokeDasharray="3 3"
+            strokeWidth={1}
+          />
+          <Line
+            x1={PAD_L}
+            y1={PAD_T + PLOT_H}
+            x2={CHART_W - PAD_R}
+            y2={PAD_T + PLOT_H}
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth={1}
+          />
+
+          {/* Y-axis labels */}
+          <SvgText x={PAD_L - 4} y={PAD_T + 4} fontSize={8.5} fill="#A8A29E" textAnchor="end">
+            {fmtCompact(chart.yCeiling)}
+          </SvgText>
+          <SvgText x={PAD_L - 4} y={PAD_T + PLOT_H / 2 + 3} fontSize={8.5} fill="#A8A29E" textAnchor="end">
+            {fmtCompact(chart.midCeiling)}
+          </SvgText>
+          <SvgText x={PAD_L - 4} y={PAD_T + PLOT_H + 3} fontSize={8.5} fill="#A8A29E" textAnchor="end">
+            0
+          </SvgText>
+
+          {/* Translucent area fills */}
+          {chart.tracks.map(track =>
+            track.areaPath ? (
+              <Path
+                key={`area-${track.playerId}`}
+                d={track.areaPath}
+                fill={track.color}
+                fillOpacity={0.14}
+              />
+            ) : null
+          )}
+
+          {/* Cumulative lines + endpoint dots */}
+          {chart.tracks.map(track => (
+            <React.Fragment key={`line-${track.playerId}`}>
+              {track.polylinePoints ? (
+                <Polyline
+                  points={track.polylinePoints}
+                  fill="none"
+                  stroke={track.color}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              ) : null}
+              <Circle
+                cx={track.lastCoord.x}
+                cy={track.lastCoord.y}
+                r={3.5}
+                fill={track.color}
+                stroke="#18181B"
+                strokeWidth={1.2}
+              />
+            </React.Fragment>
+          ))}
+
+          {/* X-axis labels */}
+          <SvgText x={PAD_L} y={CHART_H - 5} fontSize={8.5} fill="#D6CFC4" textAnchor="start">
+            {chart.startLabel}
+          </SvgText>
+          {chart.midLabel ? (
+            <SvgText
+              x={PAD_L + PLOT_W / 2}
+              y={CHART_H - 5}
+              fontSize={8.5}
+              fill="#D6CFC4"
+              textAnchor="middle"
+            >
+              {chart.midLabel}
+            </SvgText>
+          ) : null}
+          <SvgText x={CHART_W - PAD_R} y={CHART_H - 5} fontSize={8.5} fill="#D6CFC4" textAnchor="end">
+            {chart.endLabel}
+          </SvgText>
+        </Svg>
+      </View>
+    </View>
+  );
+};
+
+const st = StyleSheet.create({
+  card: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 14,
+    borderWidth: 2.5,
+    borderBottomWidth: 5,
+    borderColor: INK,
+    padding: 12,
+    gap: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  title: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: INK,
+  },
+  mvpBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  mvpText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#92400E',
+  },
+  playersRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  playerBox: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    borderWidth: 2,
+    padding: 8,
+    gap: 6,
+  },
+  playerBoxLeader: {
+    backgroundColor: '#FFFBEB',
+  },
+  playerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  playerName: {
+    flexShrink: 1,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  youTag: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  fighterSub: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: TONE.spent,
+  },
+  playerMetrics: {
+    gap: 1,
+  },
+  dmgValue: {
+    fontFamily: MONO_FONT,
+    fontSize: 15,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  metaLine: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: INK,
+    opacity: 0.78,
+    fontVariant: ['tabular-nums'],
+  },
+  shareWrap: {
+    gap: 4,
+  },
+  shareTrack: {
+    flexDirection: 'row',
+    height: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: INK,
+  },
+  shareSegment: {
+    height: '100%',
+  },
+  chartBox: {
+    backgroundColor: '#18181B',
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: INK,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
+});
+
+export default CoopDamageComparisonCard;

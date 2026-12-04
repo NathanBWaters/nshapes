@@ -11,6 +11,7 @@ import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import {
   grantSpireWeapon,
   MAX_SUMMIT_WEAPONS,
+  reconcileShopOffersWithRun,
   upgradeSpireWeapon,
 } from './runState';
 import type { SpireRun } from '../types';
@@ -168,10 +169,10 @@ export const applyCoopReceivedWeaponGift = (
   level = 1
 ): { run: SpireRun; applied: 'upgraded' | 'added' | 'coins'; bonusCoins?: number } => {
   if (run.weaponLevels[weaponId] !== undefined) {
-    return { run: grantSpireWeapon(run, weaponId, level), applied: 'upgraded' };
+    return { run: reconcileShopOffersWithRun(grantSpireWeapon(run, weaponId, level)), applied: 'upgraded' };
   }
   if (run.weapons.length < MAX_SUMMIT_WEAPONS) {
-    return { run: grantSpireWeapon(run, weaponId, level), applied: 'added' };
+    return { run: reconcileShopOffersWithRun(grantSpireWeapon(run, weaponId, level)), applied: 'added' };
   }
   return {
     run: { ...run, coins: run.coins + COOP_WEAPON_GIFT_FALLBACK_COINS },
@@ -240,7 +241,7 @@ export const applyCoopReceivedDuoForgeSpark = (
   const candidate = run.weapons.find(id => (run.weaponLevels[id] ?? 1) < MAX_WEAPON_LEVEL);
   if (candidate) {
     return {
-      run: upgradeSpireWeapon(run, candidate, 1),
+      run: reconcileShopOffersWithRun(upgradeSpireWeapon(run, candidate, 1)),
       upgradedWeaponId: candidate,
     };
   }

@@ -540,9 +540,9 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'threat',
     title: 'Shuffle',
     tagline: 'The board rearranges itself.',
-    body: ['Wild Goose flaps around and shuffles where the cards sit every 30 seconds.', 'The cards themselves stay the same. Only their spots change.'],
+    body: ['Wild Goose flaps around and shuffles where the cards sit every 60 seconds.', 'The cards themselves stay the same. Only their spots change.'],
     icon: 'lorc/swan',
-    demo: { type: 'icons', items: [{ icon: 'lorc/cycle', label: 'Every 30s' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/cycle', label: 'Every 60s' }] },
     coachMark: { on: 'shuffle', text: 'Shuffled! Same cards, new spots.' },
   },
   bombs: {
@@ -780,9 +780,9 @@ export const MECHANICS: Record<string, MechanicDef> = {
   kraken: {
     id: 'kraken', kind: 'threat', title: 'Tentacle Lock',
     tagline: 'Wraps one weapon type every 18s — match the locked card to snap it!',
-    body: ['Kraken’s Grasp wraps 1 random weapon type every 18s (halving its procs) and marks a 12-second countdown card, while shuffling the board every 16s.', 'Match the marked card to snap the tentacle for ×1.5 damage! Trigger 3 evolutions for the third star.'],
+    body: ['Kraken’s Grasp wraps 1 random weapon type every 18s (halving its procs) and marks a 12-second countdown card, while shuffling the board every 32s.', 'Match the marked card to snap the tentacle for ×1.5 damage! Trigger 3 evolutions for the third star.'],
     icon: 'delapouite/kraken-tentacle',
-    demo: { type: 'icons', items: [{ icon: 'delapouite/kraken-tentacle', label: 'Tentacle Lock' }, { icon: 'lorc/cycle', label: '16s Shuffle' }, { icon: 'lorc/crystal-shine', label: 'Evolve ×3' }] },
+    demo: { type: 'icons', items: [{ icon: 'delapouite/kraken-tentacle', label: 'Tentacle Lock' }, { icon: 'lorc/cycle', label: '32s Shuffle' }, { icon: 'lorc/crystal-shine', label: 'Evolve ×3' }] },
   },
   world_eater: {
     id: 'world_eater', kind: 'threat', title: 'World Eater',
@@ -838,7 +838,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   deep_dark: {
     id: 'deep_dark', kind: 'threat', title: 'The Deep',
     tagline: 'Hidden cards, shuffling, and a foe that heals.',
-    body: ['Nightmare Squid hides a third of the cards, shuffles the board every 15 seconds, and heals as time passes.', 'Three things you have learned, all at once.'],
+    body: ['Nightmare Squid hides a third of the cards, shuffles the board every 30 seconds, and heals as time passes.', 'Three things you have learned, all at once.'],
     icon: 'delapouite/giant-squid',
     demo: { type: 'icons', items: [{ icon: 'caro-asercion/barn-owl', label: 'Hidden' }, { icon: 'lorc/cycle', label: 'Shuffle' }, { icon: 'lorc/heart-bottle', label: 'Heals' }] },
   },
@@ -873,7 +873,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   abyss: {
     id: 'abyss', kind: 'threat', title: 'Ink Grotto',
     tagline: 'Hidden cards, shuffles and a short fuse.',
-    body: ['Abyssal Octopus hides 30% of new cards, shuffles every 20 seconds, and plants a 10-second countdown card.', 'Match 5 face-down cards once they flip for the third star.'],
+    body: ['Abyssal Octopus hides 30% of new cards, shuffles every 40 seconds, and plants a 10-second countdown card.', 'Match 5 face-down cards once they flip for the third star.'],
     icon: 'lorc/octopus',
     demo: { type: 'icons', items: [{ icon: 'caro-asercion/barn-owl', label: 'Hidden' }, { icon: 'lorc/cycle', label: 'Shuffle' }, { icon: 'lorc/stopwatch', label: '10s countdown' }] },
   },

@@ -644,16 +644,25 @@ export class CoopClient {
         break;
       case 'BOSS_DAMAGED':
         if (cur.fight) {
+          const nextByPlayer = {
+            ...cur.fight.damageByPlayer,
+            [msg.fromPlayerId]: (cur.fight.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount,
+          };
+          const nextTimeline =
+            msg.amount > 0
+              ? [
+                  ...(cur.fight.damageTimeline ?? [{ tMs: 0, byPlayer: {} }]),
+                  { tMs: Math.max(0, Date.now() - cur.fight.startedAt), byPlayer: nextByPlayer },
+                ]
+              : cur.fight.damageTimeline;
           this.applySnapshot({
             ...cur,
             fight: {
               ...cur.fight,
               bossHp: msg.bossHp,
               bossMaxHp: msg.bossMaxHp,
-              damageByPlayer: {
-                ...cur.fight.damageByPlayer,
-                [msg.fromPlayerId]: (cur.fight.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount,
-              },
+              damageByPlayer: nextByPlayer,
+              ...(nextTimeline ? { damageTimeline: nextTimeline } : {}),
               setsByPlayer: {
                 ...cur.fight.setsByPlayer,
                 [msg.fromPlayerId]: (cur.fight.setsByPlayer[msg.fromPlayerId] ?? 0) + 1,
