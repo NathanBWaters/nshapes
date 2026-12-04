@@ -33,6 +33,10 @@ import {
 import {
   ATTRIBUTION_CATEGORY_LABELS,
   ATTRIBUTION_CATEGORY_ORDER,
+  ATTRIBUTION_PILLAR_LABELS,
+  ATTRIBUTION_PILLAR_ORDER,
+  CORE_MATCH_SUB_LABELS,
+  CORE_MATCH_SUB_ORDER,
   buildPostHogBalanceBreakdown,
   type HpTimeBudgetGroupRow,
   type PostHogBreakdownReport,
@@ -319,9 +323,69 @@ const renderMarkdown = (report: PostHogBreakdownReport, meta: MetaSuite | null):
   }
   lines.push('');
 
-  lines.push(`## 3. Point Attribution Breakdown`);
+  lines.push(`## 3. Point Attribution: Passives vs. Weapons vs. Evolutions`);
   lines.push('');
-  lines.push(`### A. 100%-Coverage Telemetry Attribution (Set Hit vs. Triggered Cascades)`);
+  lines.push(
+    `> Each owner pillar combines **flat damage + log-proportional multiplier lift + post-match follow-up damage** into one unified figure. \`Core Match & Encounter\` holds bare 6-pt Set cards, encounter mechanics (Foe Weakness, Shading Surge, Set-Parry, Purity, Traps), Workshop upgrades, and indirectly-painted Card/Holo/Slot power.`
+  );
+  lines.push('');
+
+  const overall = report.replayAttribution.overall;
+  const overallFights = overall.exactOrCloseFights > 0 ? overall.exactOrCloseFights : overall.fights;
+  const cohortLabel = overall.exactOrCloseFights > 0 ? 'Exact + Close Cohort' : 'All Replayed Fights';
+  lines.push(`### A. Unified 3-Pillar Build Impact (${cohortLabel}: ${overallFights} fights, ${fmtNum(overall.totalReplayedDamage)} replayed dmg)`);
+  lines.push('');
+  lines.push(
+    `| Slice | Fights | Replayed Dmg | Passives (% Build) | Weapons (% Build) | Evos (% Build) | Passives (% Tot) | Weapons (% Tot) | Evos (% Tot) | Core Match (% Tot) |`
+  );
+  lines.push(`|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|`);
+  const pillarSlices = [
+    overall,
+    ...report.replayAttribution.byMode,
+    ...report.replayAttribution.byWorldOrAct,
+    ...report.replayAttribution.byFighter,
+  ];
+  for (const sl of pillarSlices) {
+    if (sl.totalReplayedDamage <= 0) continue;
+    const fightCount = sl.exactOrCloseFights > 0 ? sl.exactOrCloseFights : sl.fights;
+    lines.push(
+      `| ${sl.label} | ${fightCount} | ${fmtNum(sl.totalReplayedDamage)} | **${fmtPct(sl.buildPillarSharesPct.passives)}** | **${fmtPct(sl.buildPillarSharesPct.weapons)}** | **${fmtPct(sl.buildPillarSharesPct.evolutions)}** | ${fmtPct(sl.pillarSharesPct.passives)} | ${fmtPct(sl.pillarSharesPct.weapons)} | ${fmtPct(sl.pillarSharesPct.evolutions)} | ${fmtPct(sl.pillarSharesPct.core_match)} |`
+    );
+  }
+  lines.push('');
+
+  lines.push(`### B. Core Match & Encounter Baseline Breakdown`);
+  lines.push('');
+  lines.push(`| Baseline Bucket | Replayed Dmg | Share of Total Dmg |`);
+  lines.push(`|---|---:|---:|`);
+  for (const sub of CORE_MATCH_SUB_ORDER) {
+    const val = overall.coreMatchTotals[sub];
+    const pct = overall.coreMatchSharesPct[sub];
+    if (val <= 0 && pct <= 0) continue;
+    lines.push(`| ${CORE_MATCH_SUB_LABELS[sub]} | ${fmtNum(val, 1)} | ${fmtPct(pct)} |`);
+  }
+  lines.push('');
+
+  const renderTopPillar = (title: string, items: typeof report.replayAttribution.topWeapons, limit: number) => {
+    lines.push(`#### ${title}`);
+    lines.push('');
+    lines.push(`| Rank | Source | Fights | Unified Dmg | Share of Replayed Dmg | Avg Dmg / Fight |`);
+    lines.push(`|---:|---|---:|---:|---:|---:|`);
+    items.slice(0, limit).forEach((s, idx) => {
+      lines.push(
+        `| ${idx + 1} | ${s.name} | ${s.fightsAttributed} | ${fmtNum(s.totalDamage, 1)} | ${fmtPct(s.shareOfReplayedDmgPct)} | ${fmtNum(s.avgDamagePerFight, 1)} |`
+      );
+    });
+    lines.push('');
+  };
+
+  lines.push(`### C. Top Unified Contributors by Pillar (Flat + Multiplier + Post-Match Combined)`);
+  lines.push('');
+  renderTopPillar('Passives & Skill Tree', report.replayAttribution.topPassives, 15);
+  renderTopPillar('Weapons', report.replayAttribution.topWeapons, 15);
+  renderTopPillar('Evolutions', report.replayAttribution.topEvolutions, 15);
+
+  lines.push(`### D. 100%-Coverage Telemetry Attribution (Set Hit vs. Triggered Cascades)`);
   lines.push('');
   lines.push(`| Group | Fights | Total Dmg | Set Hit % | Triggered % | Avg Big Hit % | Avg Peak Base | Avg Synergy | Avg Evos | Avg Dmg / Set |`);
   lines.push(`|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|`);
@@ -330,52 +394,6 @@ const renderMarkdown = (report: PostHogBreakdownReport, meta: MetaSuite | null):
       `| ${g.label} | ${g.fights} | ${fmtNum(g.totalDamage)} | ${fmtPct(g.setHitSharePct)} | ${fmtPct(g.triggeredSharePct)} | ${fmtPct(g.avgBiggestHitSharePct)} | ${fmtNum(g.avgPeakBaseDamage, 1)} | ${fmtNum(g.avgSynergyScore, 1)} | ${g.avgEvosForged.toFixed(2)} | ${fmtNum(g.avgDamagePerSet, 1)} |`
     );
   }
-  lines.push('');
-
-  lines.push(`### B. Exact Replay System Decomposition (Exact + Close Fidelity Cohort)`);
-  lines.push('');
-  const overall = report.replayAttribution.overall;
-  lines.push(
-    `Cohort: **${overall.exactOrCloseFights}** exact/close replayed fights (` +
-      `${fmtNum(overall.totalReplayedDamage)} replayed dmg vs ${fmtNum(overall.totalRecordedDamage)} recorded dmg).`
-  );
-  lines.push('');
-  lines.push(`| System Category | Replayed Dmg | Share % | Adventure % | Summit 1P % | Summit 2P % |`);
-  lines.push(`|---|---:|---:|---:|---:|---:|`);
-  const advSlice = report.replayAttribution.byMode.find(m => m.key === 'adventure');
-  const sp1Slice = report.replayAttribution.byMode.find(m => m.key === 'spire-1p');
-  const sp2Slice = report.replayAttribution.byMode.find(m => m.key === 'spire-2p');
-  for (const cat of ATTRIBUTION_CATEGORY_ORDER) {
-    const val = overall.categoryTotals[cat];
-    const pct = overall.categorySharesPct[cat];
-    if (val <= 0 && pct <= 0) continue;
-    lines.push(
-      `| ${ATTRIBUTION_CATEGORY_LABELS[cat]} | ${fmtNum(val, 1)} | **${fmtPct(pct)}** | ${advSlice ? fmtPct(advSlice.categorySharesPct[cat]) : '—'} | ${sp1Slice ? fmtPct(sp1Slice.categorySharesPct[cat]) : '—'} | ${sp2Slice ? fmtPct(sp2Slice.categorySharesPct[cat]) : '—'} |`
-    );
-  }
-  lines.push('');
-
-  const multEntries = Object.entries(overall.multBreakdownTotals).sort((a, b) => b[1] - a[1]);
-  if (multEntries.length > 0) {
-    lines.push(`### C. Multiplier Attribution Sub-Breakdown`);
-    lines.push('');
-    lines.push(`| Multiplier Source | Attributed Lift Dmg | Share of Multiplier Lift |`);
-    lines.push(`|---|---:|---:|`);
-    for (const [mName, mVal] of multEntries) {
-      lines.push(`| ${mName} | ${fmtNum(mVal, 1)} | ${fmtPct(overall.multBreakdownSharesPct[mName])} |`);
-    }
-    lines.push('');
-  }
-
-  lines.push(`### D. Top Attributed Weapons, Evolutions & Passives/Skill Nodes`);
-  lines.push('');
-  lines.push(`| Rank | Source | Kind | Fights | Attributed Dmg | Share of Replayed Dmg | Avg Dmg / Fight |`);
-  lines.push(`|---:|---|---|---:|---:|---:|---:|`);
-  report.replayAttribution.topSources.slice(0, 20).forEach((s, idx) => {
-    lines.push(
-      `| ${idx + 1} | ${s.name} | ${s.kind} | ${s.fightsAttributed} | ${fmtNum(s.totalDamage, 1)} | ${fmtPct(s.shareOfReplayedDmgPct)} | ${fmtNum(s.avgDamagePerFight, 1)} |`
-    );
-  });
   lines.push('');
 
   lines.push(`## 4. Enemy HP & Time Slotted vs. Player Damage`);
@@ -483,6 +501,10 @@ const renderHtml = (report: PostHogBreakdownReport, meta: MetaSuite | null): str
       })),
     },
     diagnostics,
+    pillarOrder: ATTRIBUTION_PILLAR_ORDER,
+    pillarLabels: ATTRIBUTION_PILLAR_LABELS,
+    coreMatchOrder: CORE_MATCH_SUB_ORDER,
+    coreMatchLabels: CORE_MATCH_SUB_LABELS,
     categoryOrder: ATTRIBUTION_CATEGORY_ORDER,
     categoryLabels: ATTRIBUTION_CATEGORY_LABELS,
     meta: meta
@@ -696,6 +718,13 @@ const DATA = ${safeJson};
 const R = DATA.report;
 const M = DATA.meta;
 
+const PILLAR_COLORS = {
+  passives: '#fb923c',
+  weapons: '#16aa98',
+  evolutions: '#c084fc',
+  core_match: '#64748b',
+};
+
 const CAT_COLORS = {
   base_cards: '#94a3b8',
   card_power: '#38bdf8',
@@ -793,25 +822,68 @@ TABS.forEach(([id, label], idx) => {
 // 2. POINT ATTRIBUTION
 (() => {
   const el = document.getElementById('panel-attribution');
-  const slices = [R.replayAttribution.overall, ...R.replayAttribution.byMode, ...R.replayAttribution.byFighter];
+  const slices = [
+    R.replayAttribution.overall,
+    ...R.replayAttribution.byMode,
+    ...R.replayAttribution.byWorldOrAct,
+    ...R.replayAttribution.byFighter,
+  ];
+  const renderPillarRows = (list) => list.filter(s => s.totalReplayedDamage > 0).map(s => \`<tr>
+    <td><b>\${esc(s.label)}</b></td><td class="num">\${s.exactOrCloseFights || s.fights}</td><td class="num">\${fmt(s.totalReplayedDamage)}</td>
+    <td class="num" style="color:#fb923c"><b>\${pct(s.buildPillarSharesPct.passives)}</b></td>
+    <td class="num" style="color:#16aa98"><b>\${pct(s.buildPillarSharesPct.weapons)}</b></td>
+    <td class="num" style="color:#c084fc"><b>\${pct(s.buildPillarSharesPct.evolutions)}</b></td>
+    <td class="num">\${pct(s.pillarSharesPct.passives)}</td>
+    <td class="num">\${pct(s.pillarSharesPct.weapons)}</td>
+    <td class="num">\${pct(s.pillarSharesPct.evolutions)}</td>
+    <td class="num">\${pct(s.pillarSharesPct.core_match)}</td>
+  </tr>\`).join('');
+
   el.innerHTML = \`
     <div class="card">
-      <h2>Exact Replay Point Attribution Waterfall</h2>
+      <h2>Unified Owner Attribution: Passives vs. Weapons vs. Evolutions</h2>
+      <p class="sub">Each build pillar merges flat bonuses + log-proportional multiplier lift + post-match triggers into one unified damage share.</p>
       <div class="controls">
-        <label>Slice: <select id="attr-slice-sel">\${slices.map(s => '<option value="' + esc(s.key) + '">' + esc(s.label) + ' (' + s.exactOrCloseFights + ' replayed)</option>').join('')}</select></label>
+        <label>Slice: <select id="attr-slice-sel">\${slices.map(s => '<option value="' + esc(s.key) + '">' + esc(s.label) + ' (' + (s.exactOrCloseFights || s.fights) + ' replayed)</option>').join('')}</select></label>
       </div>
-      <div class="bar-stack" id="attr-bar"></div>
-      <div class="legend" id="attr-legend"></div>
+      <h3>Build Pillars Only (Passives + Weapons + Evolutions = 100%)</h3>
+      <div class="bar-stack" id="pillar-build-bar"></div>
+      <div class="legend" id="pillar-build-legend"></div>
+      <h3>Total Fight Damage (including Core Match &amp; Encounter Baseline = 100%)</h3>
+      <div class="bar-stack" id="pillar-total-bar"></div>
+      <div class="legend" id="pillar-total-legend"></div>
       <div class="grid-2">
         <div>
-          <h3>System Category Totals</h3>
-          <table id="attr-cat-table"></table>
+          <h3>Unified Pillar Totals</h3>
+          <table id="attr-pillar-table"></table>
         </div>
         <div>
-          <h3>Multiplier Sub-Breakdown</h3>
-          <table id="attr-mult-table"></table>
+          <h3>Core Match &amp; Encounter Baseline</h3>
+          <table id="attr-core-table"></table>
         </div>
       </div>
+    </div>
+    <div class="card">
+      <h2>Passives vs. Weapons vs. Evolutions Across Modes, Worlds/Acts &amp; Fighters</h2>
+      <table><thead><tr><th>Slice</th><th class="num">Fights</th><th class="num">Replayed Dmg</th><th class="num">Passives (% Build)</th><th class="num">Weapons (% Build)</th><th class="num">Evos (% Build)</th><th class="num">Passives (% Tot)</th><th class="num">Weapons (% Tot)</th><th class="num">Evos (% Tot)</th><th class="num">Core Match (% Tot)</th></tr></thead>
+      <tbody>\${renderPillarRows(slices)}</tbody></table>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Top Passives &amp; Skill Tree Nodes (Unified)</h2>
+        <table><thead><tr><th>Source</th><th class="num">Fights</th><th class="num">Unified Dmg</th><th class="num">Share %</th></tr></thead>
+        <tbody>\${R.replayAttribution.topPassives.map(s => \`<tr><td><b>\${esc(s.name)}</b></td><td class="num">\${s.fightsAttributed}</td><td class="num">\${fmt(s.totalDamage, 1)}</td><td class="num">\${pct(s.shareOfReplayedDmgPct)}</td></tr>\`).join('')}</tbody></table>
+      </div>
+      <div class="card">
+        <h2>Top Weapons (Unified)</h2>
+        <table><thead><tr><th>Weapon</th><th class="num">Fights</th><th class="num">Unified Dmg</th><th class="num">Share %</th></tr></thead>
+        <tbody>\${R.replayAttribution.topWeapons.map(s => \`<tr><td><b>\${esc(s.name)}</b></td><td class="num">\${s.fightsAttributed}</td><td class="num">\${fmt(s.totalDamage, 1)}</td><td class="num">\${pct(s.shareOfReplayedDmgPct)}</td></tr>\`).join('')}</tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Top Evolutions (Unified)</h2>
+      <table><thead><tr><th>Evolution</th><th class="num">Fights</th><th class="num">Unified Dmg</th><th class="num">Share %</th><th class="num">Avg / Fight</th></tr></thead>
+      <tbody>\${R.replayAttribution.topEvolutions.length ? R.replayAttribution.topEvolutions.map(s => \`<tr><td><b>\${esc(s.name)}</b></td><td class="num">\${s.fightsAttributed}</td><td class="num">\${fmt(s.totalDamage, 1)}</td><td class="num">\${pct(s.shareOfReplayedDmgPct)}</td><td class="num">\${fmt(s.avgDamagePerFight, 1)}</td></tr>\`).join('') : '<tr><td colspan="5">No evolutions attributed in replayed fights</td></tr>'}</tbody></table>
     </div>
     <div class="card">
       <h2>100%-Coverage Telemetry Attribution (Set Hit vs Triggered Cascades)</h2>
@@ -822,42 +894,34 @@ TABS.forEach(([id, label], idx) => {
         <td class="num">\${fmt(g.avgPeakBaseDamage, 1)}</td><td class="num">\${fmt(g.avgSynergyScore, 1)}</td><td class="num">\${g.avgEvosForged.toFixed(2)}</td><td class="num">\${fmt(g.avgDamagePerSet, 1)}</td>
       </tr>\`).join('')}</tbody></table>
     </div>
-    <div class="grid-2">
-      <div class="card">
-        <h2>Top Attributed Weapons</h2>
-        <table><thead><tr><th>Weapon</th><th class="num">Fights</th><th class="num">Replayed Dmg</th><th class="num">Share %</th><th class="num">Avg / Fight</th></tr></thead>
-        <tbody>\${R.replayAttribution.topWeapons.map(s => \`<tr><td><b>\${esc(s.name)}</b></td><td class="num">\${s.fightsAttributed}</td><td class="num">\${fmt(s.totalDamage, 1)}</td><td class="num">\${pct(s.shareOfReplayedDmgPct)}</td><td class="num">\${fmt(s.avgDamagePerFight, 1)}</td></tr>\`).join('')}</tbody></table>
-      </div>
-      <div class="card">
-        <h2>Top Attributed Evolutions &amp; Skill Nodes</h2>
-        <table><thead><tr><th>Source</th><th>Kind</th><th class="num">Fights</th><th class="num">Replayed Dmg</th><th class="num">Share %</th></tr></thead>
-        <tbody>\${[...R.replayAttribution.topEvolutions, ...R.replayAttribution.topSkillNodes].sort((a,b) => b.totalDamage - a.totalDamage).slice(0, 25).map(s => \`<tr><td><b>\${esc(s.name)}</b></td><td>\${esc(s.kind)}</td><td class="num">\${s.fightsAttributed}</td><td class="num">\${fmt(s.totalDamage, 1)}</td><td class="num">\${pct(s.shareOfReplayedDmgPct)}</td></tr>\`).join('')}</tbody></table>
-      </div>
-    </div>
   \`;
 
   const renderSlice = (key) => {
     const sl = slices.find(s => s.key === key) || R.replayAttribution.overall;
-    const bar = document.getElementById('attr-bar');
-    const legend = document.getElementById('attr-legend');
-    const catTbl = document.getElementById('attr-cat-table');
-    const multTbl = document.getElementById('attr-mult-table');
+    const buildOrder = ['passives', 'weapons', 'evolutions'];
+    document.getElementById('pillar-build-bar').innerHTML = buildOrder.map(k =>
+      '<div class="bar-seg" title="' + esc(DATA.pillarLabels[k] + ': ' + pct(sl.buildPillarSharesPct[k])) + '" style="width:' + sl.buildPillarSharesPct[k] + '%;background:' + PILLAR_COLORS[k] + '"></div>'
+    ).join('');
+    document.getElementById('pillar-build-legend').innerHTML = buildOrder.map(k =>
+      '<div class="legend-item"><span class="swatch" style="background:' + PILLAR_COLORS[k] + '"></span>' + esc(DATA.pillarLabels[k]) + ' <b>' + pct(sl.buildPillarSharesPct[k]) + '</b></div>'
+    ).join('');
 
-    const activeCats = DATA.categoryOrder.filter(k => (sl.categorySharesPct[k] || 0) > 0.05);
-    bar.innerHTML = activeCats.map(k =>
-      '<div class="bar-seg" title="' + esc(DATA.categoryLabels[k] + ': ' + pct(sl.categorySharesPct[k])) + '" style="width:' + sl.categorySharesPct[k] + '%;background:' + CAT_COLORS[k] + '"></div>'
+    document.getElementById('pillar-total-bar').innerHTML = DATA.pillarOrder.map(k =>
+      '<div class="bar-seg" title="' + esc(DATA.pillarLabels[k] + ': ' + pct(sl.pillarSharesPct[k])) + '" style="width:' + sl.pillarSharesPct[k] + '%;background:' + PILLAR_COLORS[k] + '"></div>'
     ).join('');
-    legend.innerHTML = activeCats.map(k =>
-      '<div class="legend-item"><span class="swatch" style="background:' + CAT_COLORS[k] + '"></span>' + esc(DATA.categoryLabels[k]) + ' <b>' + pct(sl.categorySharesPct[k]) + '</b></div>'
+    document.getElementById('pillar-total-legend').innerHTML = DATA.pillarOrder.map(k =>
+      '<div class="legend-item"><span class="swatch" style="background:' + PILLAR_COLORS[k] + '"></span>' + esc(DATA.pillarLabels[k]) + ' <b>' + pct(sl.pillarSharesPct[k]) + '</b></div>'
     ).join('');
-    catTbl.innerHTML = '<thead><tr><th>Category</th><th class="num">Damage</th><th class="num">Share %</th></tr></thead><tbody>' +
-      DATA.categoryOrder.filter(k => sl.categoryTotals[k] > 0).map(k =>
-        '<tr><td><span class="swatch" style="background:' + CAT_COLORS[k] + ';margin-right:6px"></span>' + esc(DATA.categoryLabels[k]) + '</td><td class="num">' + fmt(sl.categoryTotals[k], 1) + '</td><td class="num"><b>' + pct(sl.categorySharesPct[k]) + '</b></td></tr>'
+
+    document.getElementById('attr-pillar-table').innerHTML = '<thead><tr><th>Pillar</th><th class="num">Damage</th><th class="num">% Total</th><th class="num">% Build</th></tr></thead><tbody>' +
+      DATA.pillarOrder.map(k =>
+        '<tr><td><span class="swatch" style="background:' + PILLAR_COLORS[k] + ';margin-right:6px"></span>' + esc(DATA.pillarLabels[k]) + '</td><td class="num">' + fmt(sl.pillarTotals[k], 1) + '</td><td class="num"><b>' + pct(sl.pillarSharesPct[k]) + '</b></td><td class="num">' + (k === 'core_match' ? '—' : pct(sl.buildPillarSharesPct[k])) + '</td></tr>'
       ).join('') + '</tbody>';
-    const multRows = Object.entries(sl.multBreakdownTotals).sort((a,b) => b[1] - a[1]);
-    multTbl.innerHTML = '<thead><tr><th>Multiplier</th><th class="num">Lift Dmg</th><th class="num">Share of Mult</th></tr></thead><tbody>' +
-      (multRows.length ? multRows.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="num">' + fmt(v, 1) + '</td><td class="num"><b>' + pct(sl.multBreakdownSharesPct[k]) + '</b></td></tr>').join('') : '<tr><td colspan="3">No multiplier lift recorded</td></tr>') +
-      '</tbody>';
+
+    document.getElementById('attr-core-table').innerHTML = '<thead><tr><th>Baseline Component</th><th class="num">Damage</th><th class="num">% Total</th></tr></thead><tbody>' +
+      DATA.coreMatchOrder.filter(k => sl.coreMatchTotals[k] > 0).map(k =>
+        '<tr><td>' + esc(DATA.coreMatchLabels[k]) + '</td><td class="num">' + fmt(sl.coreMatchTotals[k], 1) + '</td><td class="num"><b>' + pct(sl.coreMatchSharesPct[k]) + '</b></td></tr>'
+      ).join('') + '</tbody>';
   };
   document.getElementById('attr-slice-sel').onchange = e => renderSlice(e.target.value);
   renderSlice('all');
@@ -1021,8 +1085,10 @@ TABS.forEach(([id, label], idx) => {
       const detail = openId === f.fightId ? \`<tr><td colspan="12"><div class="drawer">
         <b>Loadout:</b> \${esc(f.weapons.join(', ') || 'None')} · <b>Evos Forged:</b> \${esc(f.evolutionsForged.join(', ') || 'None')}<br/>
         <b>Budget:</b> Foe HP \${fmt(f.foeMaxHp)} (\${fmt(f.foeHpLeft)} left) · Slotted \${f.timeSlottedSec ? f.timeSlottedSec + 's' : f.movesSlotted ? f.movesSlotted + ' moves' : 'Untimed'} · Used \${f.durationSec.toFixed(1)}s (\${pct(f.timeUsedPct !== null ? f.timeUsedPct * 100 : null)}) · DPM \${fmt(f.dpm)} / Req \${fmt(f.requiredDpm)} (\${rat(f.dpmRatio)})<br/>
-        <b>Replay Attribution (\${esc(f.attribution.fidelity)} · diff \${pct(f.attribution.replayDiffPct !== null ? f.attribution.replayDiffPct * 100 : null)}):</b>
-        \${Object.entries(f.attribution.categoryDamage).filter(([,v]) => v > 0.5).sort((a,b) => b[1] - a[1]).map(([k,v]) => esc(DATA.categoryLabels[k] || k) + ': ' + fmt(v, 1)).join(' · ') || 'Telemetry only (Set Hit ' + fmt(f.setHitDamage) + ' / Triggered ' + fmt(f.triggeredDamage) + ')'}
+        <b>Pillar Attribution (\${esc(f.attribution.fidelity)} · diff \${pct(f.attribution.replayDiffPct !== null ? f.attribution.replayDiffPct * 100 : null)}):</b>
+        \${f.attribution.replayedDamage > 0
+          ? DATA.pillarOrder.map(k => esc(DATA.pillarLabels[k]) + ': ' + fmt(f.attribution.pillarDamage[k] || 0, 1)).join(' · ')
+          : 'Telemetry only (Set Hit ' + fmt(f.setHitDamage) + ' / Triggered ' + fmt(f.triggeredDamage) + ')'}
       </div></td></tr>\` : '';
       return \`<tr class="clickable" data-fid="\${esc(f.fightId)}">
         <td>\${esc(f.timestampIso.slice(0,10))}</td>

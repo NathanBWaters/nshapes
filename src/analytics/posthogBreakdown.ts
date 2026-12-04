@@ -11,6 +11,7 @@
 import { LEVELS } from '@/adventure/data/levels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
+import { ownerOfEvent } from '@/adventure/data/weaponGuide';
 import { resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
 import { replayFight, type FightRecording } from '@/adventure/engine/replay';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
@@ -100,6 +101,45 @@ export const ATTRIBUTION_CATEGORY_ORDER: readonly AttributionCategoryKey[] = [
   'triggered_other',
 ];
 
+export type AttributionPillarKey = 'passives' | 'weapons' | 'evolutions' | 'core_match';
+
+export const ATTRIBUTION_PILLAR_ORDER: readonly AttributionPillarKey[] = [
+  'passives',
+  'weapons',
+  'evolutions',
+  'core_match',
+];
+
+export const ATTRIBUTION_PILLAR_LABELS: Record<AttributionPillarKey, string> = {
+  passives: 'Passives & Skill Tree',
+  weapons: 'Weapons',
+  evolutions: 'Evolutions',
+  core_match: 'Core Match & Encounter',
+};
+
+export type CoreMatchSubKey =
+  | 'base_cards'
+  | 'encounter_mechanics'
+  | 'card_holo_slot_power'
+  | 'workshop'
+  | 'other_core';
+
+export const CORE_MATCH_SUB_ORDER: readonly CoreMatchSubKey[] = [
+  'base_cards',
+  'encounter_mechanics',
+  'card_holo_slot_power',
+  'workshop',
+  'other_core',
+];
+
+export const CORE_MATCH_SUB_LABELS: Record<CoreMatchSubKey, string> = {
+  base_cards: 'Base Set Cards',
+  encounter_mechanics: 'Encounter Mechanics (Weakness / Parry / Surge / Purity / Traps)',
+  card_holo_slot_power: 'Card / Holo / Board-Slot Power',
+  workshop: 'Workshop Upgrades',
+  other_core: 'Other Baseline',
+};
+
 export type ReplayFidelity = 'exact' | 'close' | 'drifted' | 'telemetry_only';
 export type PacingVerdict =
   | 'CRUSHED'
@@ -125,9 +165,11 @@ export interface FightAttributionResult {
   replayedDamage: number;
   replayDiffPct: number | null;
   replayedSets: number;
+  pillarDamage: Record<AttributionPillarKey, number>;
+  coreMatchBreakdown: Record<CoreMatchSubKey, number>;
   categoryDamage: Record<AttributionCategoryKey, number>;
   multBreakdown: Record<string, number>;
-  sourceDamage: Record<string, { id: string; name: string; kind: string; weaponId?: string; damage: number }>;
+  sourceDamage: Record<string, { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; damage: number }>;
 }
 
 export interface BreakdownFightRow {
@@ -295,6 +337,11 @@ export interface ReplayAttributionSlice {
   exactOrCloseFights: number;
   totalReplayedDamage: number;
   totalRecordedDamage: number;
+  pillarTotals: Record<AttributionPillarKey, number>;
+  pillarSharesPct: Record<AttributionPillarKey, number>;
+  buildPillarSharesPct: { passives: number; weapons: number; evolutions: number };
+  coreMatchTotals: Record<CoreMatchSubKey, number>;
+  coreMatchSharesPct: Record<CoreMatchSubKey, number>;
   categoryTotals: Record<AttributionCategoryKey, number>;
   categorySharesPct: Record<AttributionCategoryKey, number>;
   multBreakdownTotals: Record<string, number>;
@@ -305,6 +352,7 @@ export interface SourceLeaderboardRow {
   id: string;
   name: string;
   kind: string;
+  pillar: AttributionPillarKey;
   weaponId?: string;
   fightsAttributed: number;
   totalDamage: number;
@@ -376,8 +424,10 @@ export interface PostHogBreakdownReport {
   replayAttribution: {
     overall: ReplayAttributionSlice;
     byMode: ReplayAttributionSlice[];
+    byWorldOrAct: ReplayAttributionSlice[];
     byFighter: ReplayAttributionSlice[];
     topSources: SourceLeaderboardRow[];
+    topPassives: SourceLeaderboardRow[];
     topWeapons: SourceLeaderboardRow[];
     topEvolutions: SourceLeaderboardRow[];
     topSkillNodes: SourceLeaderboardRow[];
@@ -516,6 +566,124 @@ export const resolveEncounterBudget = (opts: {
   };
 };
 
+const EMPTY_PILLARS = (): Record<AttributionPillarKey, number> => ({
+  passives: 0,
+  weapons: 0,
+  evolutions: 0,
+  core_match: 0,
+});
+
+const EMPTY_CORE_MATCH = (): Record<CoreMatchSubKey, number> => ({
+  base_cards: 0,
+  encounter_mechanics: 0,
+  card_holo_slot_power: 0,
+  workshop: 0,
+  other_core: 0,
+});
+
+const FIGHTER_PASSIVE_PREFIXES: readonly string[] = [
+  'scrappy',
+  'combo',
+  'hot streak',
+  'grudge',
+  'patience',
+  'big scoop',
+  'tidal counter',
+  'zoomies',
+  'nine lives',
+  'fetch',
+  'monolith crash',
+  'cairn shatter',
+  'unanchored',
+  'white-hot ember',
+  'ember devour',
+  'crucible blaze',
+  'cold-bite',
+  'chromatic rung',
+  'prism apex',
+  'quadra apex',
+  'chromatic ladder',
+  'grand symphony',
+  'repeat note',
+  'contraband set',
+  'counterfeit stamp',
+  'honest tax',
+  '3rd-tap finale',
+  'blind 3rd finale',
+  'blind shell',
+  'three-shell finale',
+  'plain tell',
+  'voltaic storm',
+  'supercell',
+  'voltaic arc',
+  'calm damper',
+  'coiled ambush',
+  'twin fang',
+  'triple deathstrike',
+  'apex 4th fang',
+];
+
+const isFighterPassiveLabel = (label: string, note?: string): boolean => {
+  const low = label.replace(/!$/, '').trim().toLowerCase();
+  const lowNote = (note ?? '').toLowerCase();
+  if (FIGHTER_PASSIVE_PREFIXES.some(p => low.startsWith(p))) return true;
+  if (lowNote.includes('passive') || lowNote.includes('combo') || lowNote.includes('missing heart')) return true;
+  return false;
+};
+
+const resolvePillarForSource = (opts: {
+  sourceRef?: string;
+  label: string;
+  note?: string;
+  metaId?: string;
+  metaKind?: string;
+  lastChargePillar?: AttributionPillarKey | null;
+}): { pillar: AttributionPillarKey; coreSub?: CoreMatchSubKey } => {
+  const ref = opts.sourceRef ?? '';
+  const low = opts.label.toLowerCase();
+  const lowNote = (opts.note ?? '').toLowerCase();
+
+  if (ref.startsWith('upgrade:') || lowNote.includes('workshop') || low.includes('heavy hitter')) {
+    return { pillar: 'core_match', coreSub: 'workshop' };
+  }
+  if (ref.startsWith('evo:') || opts.metaKind === 'evolution' || low.includes('active evo')) {
+    return { pillar: 'evolutions' };
+  }
+  if (ref.startsWith('weapon:') || opts.metaKind === 'weapon' || low.includes('time surge') || lowNote.includes('time conversion')) {
+    return { pillar: 'weapons' };
+  }
+  if (
+    ref.startsWith('passive:') ||
+    ref.startsWith('node:') ||
+    opts.metaKind === 'skill' ||
+    (opts.metaKind === 'passive' && !opts.metaId?.startsWith('upgrade:')) ||
+    isFighterPassiveLabel(opts.label, opts.note)
+  ) {
+    return { pillar: 'passives' };
+  }
+  if (low.includes('next-set') && opts.lastChargePillar) {
+    return { pillar: opts.lastChargePillar };
+  }
+  if (low.includes('holo') || low.includes('board-slot power') || low.includes('slot power') || low.includes('card power')) {
+    return { pillar: 'core_match', coreSub: 'card_holo_slot_power' };
+  }
+  if (
+    low.includes('weakness') ||
+    lowNote.includes('vulnerability') ||
+    low.includes('surge') ||
+    low.includes('parry') ||
+    low.includes('stagger') ||
+    low.includes('purity') ||
+    low.includes('bomb throw') ||
+    low.includes('trap') ||
+    opts.metaId === 'fx:burn' ||
+    opts.metaId === 'bonus:traps'
+  ) {
+    return { pillar: 'core_match', coreSub: 'encounter_mechanics' };
+  }
+  return { pillar: 'core_match', coreSub: 'other_core' };
+};
+
 const EMPTY_CATEGORIES = (): Record<AttributionCategoryKey, number> => ({
   base_cards: 0,
   card_power: 0,
@@ -586,17 +754,18 @@ const classifyFlatCategory = (
   const lowNote = (note ?? '').toLowerCase();
   if (lowLabel.includes('board-slot power') || lowLabel.includes('slot power')) return 'slot_power';
   if (sourceRef?.startsWith('upgrade:') || lowNote.includes('workshop')) return 'workshop';
-  if (sourceRef?.startsWith('weapon:')) return 'weapons_flat';
+  if (sourceRef?.startsWith('weapon:') || lowLabel.includes('time surge')) return 'weapons_flat';
   if (sourceRef?.startsWith('evo:')) return 'evolutions_flat';
   if (sourceRef?.startsWith('node:')) return 'skill_tree';
-  if (sourceRef?.startsWith('passive:')) return 'fighter_passive';
+  if (sourceRef?.startsWith('passive:') || isFighterPassiveLabel(label, note)) return 'fighter_passive';
   if (lowLabel.includes('synergy') || lowNote.includes('synergy')) return 'synergy_hooks';
   return 'other_flat';
 };
 
 /**
- * Attributes every point of damage in `RunState.log` across additive system
- * categories AND per-item sources, conserving exact `replayedDamage`.
+ * Attributes every point of damage in `RunState.log` across unified owner pillars
+ * (`passives`, `weapons`, `evolutions`, `core_match`), additive categories, and
+ * per-item sources, conserving exact `replayedDamage`.
  */
 export const attributeRunLog = (
   log: readonly FightLogEntry[],
@@ -604,18 +773,27 @@ export const attributeRunLog = (
 ): {
   replayedDamage: number;
   replayedSets: number;
+  pillarDamage: Record<AttributionPillarKey, number>;
+  coreMatchBreakdown: Record<CoreMatchSubKey, number>;
   categoryDamage: Record<AttributionCategoryKey, number>;
   multBreakdown: Record<string, number>;
-  sourceDamage: Record<string, { id: string; name: string; kind: string; weaponId?: string; damage: number }>;
+  sourceDamage: Record<string, { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; damage: number }>;
 } => {
+  const pillarDamage = EMPTY_PILLARS();
+  const coreMatchBreakdown = EMPTY_CORE_MATCH();
   const categoryDamage = EMPTY_CATEGORIES();
   const multBreakdown: Record<string, number> = {};
-  const sourceDamage: Record<string, { id: string; name: string; kind: string; weaponId?: string; damage: number }> = {};
+  const sourceDamage: Record<string, { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; damage: number }> = {};
 
   let replayedDamage = 0;
   let replayedSets = 0;
+  let lastChargePillar: AttributionPillarKey | null = null;
 
-  const creditSource = (meta: { id: string; name: string; kind: string; weaponId?: string }, amt: number) => {
+  const creditSource = (
+    meta: { id: string; name: string; kind: string; weaponId?: string },
+    pillar: AttributionPillarKey,
+    amt: number
+  ) => {
     if (!Number.isFinite(amt) || amt <= 0) return;
     const prev = sourceDamage[meta.id];
     if (prev) {
@@ -625,6 +803,7 @@ export const attributeRunLog = (
         id: meta.id,
         name: meta.name,
         kind: meta.kind,
+        pillar,
         ...(meta.weaponId ? { weaponId: meta.weaponId } : {}),
         damage: amt,
       };
@@ -633,14 +812,37 @@ export const attributeRunLog = (
 
   for (const e of log) {
     if (e.kind === 'set') replayedSets += 1;
-    if (e.damage <= 0) continue;
+
+    let nextChargePillar: AttributionPillarKey | null = lastChargePillar;
+    for (const l of e.lines) {
+      if (l.type === 'charged') {
+        const cMeta = resolveDamageSourceMeta({
+          sourceRef: l.sourceRef,
+          label: l.source ?? l.text,
+          line: l,
+          held: heldWeapons,
+        });
+        const resolved = resolvePillarForSource({
+          sourceRef: l.sourceRef ?? cMeta.id,
+          label: l.source ?? l.text ?? cMeta.name,
+          metaId: cMeta.id,
+          metaKind: cMeta.kind,
+        });
+        nextChargePillar = resolved.pillar === 'core_match' ? null : resolved.pillar;
+      }
+    }
+
+    if (e.damage <= 0) {
+      lastChargePillar = nextChargePillar;
+      continue;
+    }
     replayedDamage += e.damage;
 
     // 1. Attribute Set's own hit (`e.setDamage`)
     if (e.kind === 'set' && e.set && e.setDamage > 0) {
       const m = e.set;
       const setCats: Partial<Record<AttributionCategoryKey, number>> = {};
-      const setSources: { meta: { id: string; name: string; kind: string; weaponId?: string }; amt: number }[] = [];
+      const setSources: { meta: { id: string; name: string; kind: string; weaponId?: string }; pillar: AttributionPillarKey; coreSub?: CoreMatchSubKey; amt: number }[] = [];
       const setMults: { bucket: string; amt: number }[] = [];
 
       const addSetCat = (cat: AttributionCategoryKey, amt: number) => {
@@ -651,10 +853,20 @@ export const attributeRunLog = (
       const baseCards = m.baseCards ?? Math.min(m.cards, (m.cardCount ?? 3) * 2);
       const cardBonus = m.cardBonus ?? Math.max(0, m.cards - baseCards);
       addSetCat('base_cards', baseCards);
-      setSources.push({ meta: { id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, amt: baseCards });
+      setSources.push({
+        meta: { id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' },
+        pillar: 'core_match',
+        coreSub: 'base_cards',
+        amt: baseCards,
+      });
       if (cardBonus > 0) {
         addSetCat('card_power', cardBonus);
-        setSources.push({ meta: { id: 'system:card_power', name: 'Card Power / Holo', kind: 'bonus' }, amt: cardBonus });
+        setSources.push({
+          meta: { id: 'system:card_power', name: 'Card Power / Holo', kind: 'bonus' },
+          pillar: 'core_match',
+          coreSub: 'card_holo_slot_power',
+          amt: cardBonus,
+        });
       }
 
       let collateralSum = 0;
@@ -670,7 +882,13 @@ export const attributeRunLog = (
         const cat: AttributionCategoryKey =
           meta.kind === 'weapon' ? 'weapons_flat' : 'other_flat';
         addSetCat(cat, pts);
-        setSources.push({ meta, amt: pts });
+        const owner = resolvePillarForSource({
+          sourceRef: meta.id,
+          label: meta.name,
+          metaId: meta.id,
+          metaKind: meta.kind,
+        });
+        setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: pts });
       }
 
       const surgeInMult = (m.multItems ?? []).some(it => it.label.toLowerCase().includes('surge'));
@@ -680,7 +898,12 @@ export const attributeRunLog = (
         const surgeLift = (m.cards + collateralSum) * (preSurge - 1);
         addSetCat('multipliers', surgeLift);
         setMults.push({ bucket: 'Shading Surge', amt: surgeLift });
-        setSources.push({ meta: { id: 'mult:shading_surge', name: 'Shading Surge', kind: 'mult' }, amt: surgeLift });
+        setSources.push({
+          meta: { id: 'mult:shading_surge', name: 'Shading Surge', kind: 'mult' },
+          pillar: 'core_match',
+          coreSub: 'encounter_mechanics',
+          amt: surgeLift,
+        });
       }
 
       let flatSum = 0;
@@ -697,14 +920,26 @@ export const attributeRunLog = (
             : cat === 'workshop'
               ? { id: 'upgrade:heavy_hitter', name: item.label || 'Workshop Upgrade', kind: 'passive' }
               : resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held: heldWeapons });
-        setSources.push({ meta, amt: item.amount });
+        const owner = resolvePillarForSource({
+          sourceRef: item.sourceRef,
+          label: item.label,
+          note: item.note,
+          metaId: meta.id,
+          metaKind: meta.kind,
+        });
+        setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: item.amount });
       }
 
       if ((m.slotBonus ?? 0) > 0 && !hasBoardPowerItem) {
         const sb = m.slotBonus ?? 0;
         flatSum += sb;
         addSetCat('slot_power', sb);
-        setSources.push({ meta: { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' }, amt: sb });
+        setSources.push({
+          meta: { id: 'system:slot_power', name: 'Board-Slot Power', kind: 'bonus' },
+          pillar: 'core_match',
+          coreSub: 'card_holo_slot_power',
+          amt: sb,
+        });
       }
 
       const flatRem = m.flatBonus - flatSum;
@@ -712,12 +947,21 @@ export const attributeRunLog = (
         const synAmt = m.synergyBonus && m.synergyBonus > 0 ? Math.min(flatRem, m.synergyBonus) : 0;
         if (synAmt > 0.05) {
           addSetCat('synergy_hooks', synAmt);
-          setSources.push({ meta: { id: 'system:synergy_hooks', name: 'Synergy Hooks', kind: 'bonus' }, amt: synAmt });
+          setSources.push({
+            meta: { id: 'system:synergy_hooks', name: 'Synergy Hooks', kind: 'bonus' },
+            pillar: 'weapons',
+            amt: synAmt,
+          });
         }
         const remAfterSyn = flatRem - synAmt;
         if (remAfterSyn > 0.05) {
           addSetCat('other_flat', remAfterSyn);
-          setSources.push({ meta: { id: 'system:other_flat', name: 'Other Set Flat', kind: 'bonus' }, amt: remAfterSyn });
+          setSources.push({
+            meta: { id: 'system:other_flat', name: 'Other Set Flat', kind: 'bonus' },
+            pillar: 'core_match',
+            coreSub: 'other_core',
+            amt: remAfterSyn,
+          });
         }
       }
 
@@ -737,13 +981,23 @@ export const attributeRunLog = (
             const meta = it.sourceRef
               ? resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons })
               : { id: `mult:${bucket.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`, name: bucket, kind: 'mult' };
-            setSources.push({ meta, amt: partAmt });
+            const owner = resolvePillarForSource({
+              sourceRef: it.sourceRef,
+              label: it.label,
+              note: it.note,
+              metaId: meta.id,
+              metaKind: meta.kind,
+              lastChargePillar,
+            });
+            setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: partAmt });
           }
         } else {
           const bucket = m.rainbow ? 'Rainbow Multiplier' : 'Other Multipliers';
           setMults.push({ bucket, amt: multLift });
           setSources.push({
             meta: { id: m.rainbow ? 'mult:rainbow' : 'mult:other', name: bucket, kind: 'mult' },
+            pillar: m.rainbow && heldWeapons.includes('rainbow-charm') ? 'weapons' : 'core_match',
+            coreSub: 'other_core',
             amt: multLift,
           });
         }
@@ -754,15 +1008,25 @@ export const attributeRunLog = (
         if (it.amount <= 0) continue;
         extraSum += it.amount;
         addSetCat('post_mult_extras', it.amount);
-        setSources.push({
-          meta: resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons }),
-          amt: it.amount,
+        const meta = resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held: heldWeapons });
+        const owner = resolvePillarForSource({
+          sourceRef: it.sourceRef,
+          label: it.label,
+          note: it.note,
+          metaId: meta.id,
+          metaKind: meta.kind,
         });
+        setSources.push({ meta, pillar: owner.pillar, coreSub: owner.coreSub, amt: it.amount });
       }
       if ((m.extra ?? 0) - extraSum > 0.05) {
         const remExtra = (m.extra ?? 0) - extraSum;
         addSetCat('post_mult_extras', remExtra);
-        setSources.push({ meta: { id: 'system:extras', name: 'Purity & Trap Extras', kind: 'bonus' }, amt: remExtra });
+        setSources.push({
+          meta: { id: 'system:extras', name: 'Purity & Trap Extras', kind: 'bonus' },
+          pillar: 'core_match',
+          coreSub: 'encounter_mechanics',
+          amt: remExtra,
+        });
       }
 
       const rawSetSum = Object.values(setCats).reduce((s, v) => s + (v ?? 0), 0);
@@ -775,15 +1039,24 @@ export const attributeRunLog = (
           multBreakdown[mb.bucket] = (multBreakdown[mb.bucket] ?? 0) + mb.amt * scale;
         }
         for (const sr of setSources) {
-          creditSource(sr.meta, sr.amt * scale);
+          const scaledAmt = sr.amt * scale;
+          pillarDamage[sr.pillar] += scaledAmt;
+          if (sr.pillar === 'core_match') {
+            coreMatchBreakdown[sr.coreSub ?? 'other_core'] += scaledAmt;
+          }
+          creditSource(sr.meta, sr.pillar, scaledAmt);
         }
       } else {
         categoryDamage.base_cards += e.setDamage;
-        creditSource({ id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, e.setDamage);
+        pillarDamage.core_match += e.setDamage;
+        coreMatchBreakdown.base_cards += e.setDamage;
+        creditSource({ id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, 'core_match', e.setDamage);
       }
     } else if (e.setDamage > 0) {
       categoryDamage.base_cards += e.setDamage;
-      creditSource({ id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, e.setDamage);
+      pillarDamage.core_match += e.setDamage;
+      coreMatchBreakdown.base_cards += e.setDamage;
+      creditSource({ id: 'system:base_cards', name: 'Base Set Cards', kind: 'set' }, 'core_match', e.setDamage);
     }
 
     // 2. Attribute Triggered / Follow-up / Burn damage (`e.damage - e.setDamage`)
@@ -793,6 +1066,8 @@ export const attributeRunLog = (
       const trigItems: {
         cat: AttributionCategoryKey;
         meta: { id: string; name: string; kind: string; weaponId?: string };
+        pillar: AttributionPillarKey;
+        coreSub?: CoreMatchSubKey;
         amt: number;
       }[] = [];
 
@@ -813,12 +1088,26 @@ export const attributeRunLog = (
         const isDmg = DAMAGE_LINE_TYPES.has(l.type) || (l.type === 'rule' && !isMultRuleLine(l)) || l.type === 'fire';
         if (!isDmg) continue;
 
-        const meta = resolveDamageSourceMeta({
+        let meta = resolveDamageSourceMeta({
           sourceRef: l.sourceRef,
           label: l.source ?? l.text,
           line: l,
           held: heldWeapons,
         });
+
+        if (meta.id === 'fx:burn') {
+          const fireOwner = ownerOfEvent('fire', undefined, heldWeapons);
+          if (fireOwner) {
+            const fw = getArmoryWeapon(fireOwner);
+            meta = {
+              id: `weapon:${fireOwner}`,
+              name: fw?.name ?? fireOwner,
+              kind: 'weapon',
+              weaponId: fireOwner,
+              icon: (fw?.icon as typeof meta.icon) ?? 'lorc/candle-flame',
+            };
+          }
+        }
 
         let cat: AttributionCategoryKey = 'triggered_other';
         if (
@@ -839,32 +1128,63 @@ export const attributeRunLog = (
           cat = 'triggered_passives';
         }
 
-        trigItems.push({ cat, meta, amt });
+        const owner = resolvePillarForSource({
+          sourceRef: l.sourceRef ?? meta.id,
+          label: meta.name,
+          metaId: meta.id,
+          metaKind: meta.kind,
+        });
+        trigItems.push({ cat, meta, pillar: owner.pillar, coreSub: owner.coreSub, amt });
       }
 
       const rawTrigSum = trigItems.reduce((s, it) => s + it.amt, 0);
       if (rawTrigSum > 0) {
         const scale = triggered / rawTrigSum;
         for (const it of trigItems) {
-          categoryDamage[it.cat] += it.amt * scale;
-          creditSource(it.meta, it.amt * scale);
+          const scaledAmt = it.amt * scale;
+          categoryDamage[it.cat] += scaledAmt;
+          pillarDamage[it.pillar] += scaledAmt;
+          if (it.pillar === 'core_match') {
+            coreMatchBreakdown[it.coreSub ?? 'other_core'] += scaledAmt;
+          }
+          creditSource(it.meta, it.pillar, scaledAmt);
         }
       } else {
-        const cat: AttributionCategoryKey =
-          e.kind === 'burn' ? 'triggered_fire_collateral' : 'triggered_other';
-        const meta =
-          e.kind === 'burn'
-            ? { id: 'fx:burn', name: 'Burn Damage', kind: 'bonus' }
-            : { id: 'fx:triggered', name: 'Triggered Effects', kind: 'bonus' };
-        categoryDamage[cat] += triggered;
-        creditSource(meta, triggered);
+        const fireOwner = e.kind === 'burn' ? ownerOfEvent('fire', undefined, heldWeapons) : null;
+        if (fireOwner) {
+          const fw = getArmoryWeapon(fireOwner);
+          const meta = { id: `weapon:${fireOwner}`, name: fw?.name ?? fireOwner, kind: 'weapon', weaponId: fireOwner };
+          categoryDamage.triggered_weapons += triggered;
+          pillarDamage.weapons += triggered;
+          creditSource(meta, 'weapons', triggered);
+        } else {
+          const cat: AttributionCategoryKey =
+            e.kind === 'burn' ? 'triggered_fire_collateral' : 'triggered_other';
+          const meta =
+            e.kind === 'burn'
+              ? { id: 'fx:burn', name: 'Burn Damage', kind: 'bonus' }
+              : { id: 'fx:triggered', name: 'Triggered Effects', kind: 'bonus' };
+          const coreSub: CoreMatchSubKey = e.kind === 'burn' ? 'encounter_mechanics' : 'other_core';
+          categoryDamage[cat] += triggered;
+          pillarDamage.core_match += triggered;
+          coreMatchBreakdown[coreSub] += triggered;
+          creditSource(meta, 'core_match', triggered);
+        }
       }
+    }
+
+    if (e.kind === 'set' && e.set) {
+      lastChargePillar = nextChargePillar === lastChargePillar ? null : nextChargePillar;
+    } else {
+      lastChargePillar = nextChargePillar;
     }
   }
 
   return {
     replayedDamage,
     replayedSets,
+    pillarDamage,
+    coreMatchBreakdown,
     categoryDamage,
     multBreakdown,
     sourceDamage,
@@ -976,6 +1296,8 @@ export const replayAndAttributeFight = (params: {
       replayedDamage: 0,
       replayDiffPct: null,
       replayedSets: 0,
+      pillarDamage: EMPTY_PILLARS(),
+      coreMatchBreakdown: EMPTY_CORE_MATCH(),
       categoryDamage: EMPTY_CATEGORIES(),
       multBreakdown: {},
       sourceDamage: {},
@@ -994,6 +1316,8 @@ export const replayAndAttributeFight = (params: {
           replayedDamage: 0,
           replayDiffPct: null,
           replayedSets: 0,
+          pillarDamage: EMPTY_PILLARS(),
+          coreMatchBreakdown: EMPTY_CORE_MATCH(),
           categoryDamage: EMPTY_CATEGORIES(),
           multBreakdown: {},
           sourceDamage: {},
@@ -1020,6 +1344,8 @@ export const replayAndAttributeFight = (params: {
         replayedDamage: 0,
         replayDiffPct: null,
         replayedSets: 0,
+        pillarDamage: EMPTY_PILLARS(),
+        coreMatchBreakdown: EMPTY_CORE_MATCH(),
         categoryDamage: EMPTY_CATEGORIES(),
         multBreakdown: {},
         sourceDamage: {},
@@ -1044,6 +1370,8 @@ export const replayAndAttributeFight = (params: {
       replayedDamage: Math.round(attr.replayedDamage * 10) / 10,
       replayDiffPct: diffPct !== null ? round3(diffPct) : null,
       replayedSets: attr.replayedSets,
+      pillarDamage: attr.pillarDamage,
+      coreMatchBreakdown: attr.coreMatchBreakdown,
       categoryDamage: attr.categoryDamage,
       multBreakdown: attr.multBreakdown,
       sourceDamage: attr.sourceDamage,
@@ -1056,6 +1384,8 @@ export const replayAndAttributeFight = (params: {
       replayedDamage: 0,
       replayDiffPct: null,
       replayedSets: 0,
+      pillarDamage: EMPTY_PILLARS(),
+      coreMatchBreakdown: EMPTY_CORE_MATCH(),
       categoryDamage: EMPTY_CATEGORIES(),
       multBreakdown: {},
       sourceDamage: {},
@@ -1391,6 +1721,8 @@ const aggregateReplaySlice = (
     r => r.attribution.fidelity === 'exact' || r.attribution.fidelity === 'close'
   );
   const sourceRows = valid.length > 0 ? valid : rows.filter(r => r.attribution.replayedDamage > 0);
+  const pillarTotals = EMPTY_PILLARS();
+  const coreMatchTotals = EMPTY_CORE_MATCH();
   const categoryTotals = EMPTY_CATEGORIES();
   const multBreakdownTotals: Record<string, number> = {};
   let totalReplayedDamage = 0;
@@ -1399,12 +1731,39 @@ const aggregateReplaySlice = (
   for (const r of sourceRows) {
     totalReplayedDamage += r.attribution.replayedDamage;
     totalRecordedDamage += r.damage;
+    for (const p of ATTRIBUTION_PILLAR_ORDER) {
+      pillarTotals[p] += r.attribution.pillarDamage[p] ?? 0;
+    }
+    for (const c of CORE_MATCH_SUB_ORDER) {
+      coreMatchTotals[c] += r.attribution.coreMatchBreakdown[c] ?? 0;
+    }
     for (const cat of ATTRIBUTION_CATEGORY_ORDER) {
       categoryTotals[cat] += r.attribution.categoryDamage[cat] ?? 0;
     }
     for (const [mKey, mAmt] of Object.entries(r.attribution.multBreakdown)) {
       multBreakdownTotals[mKey] = (multBreakdownTotals[mKey] ?? 0) + mAmt;
     }
+  }
+
+  const pillarSharesPct = EMPTY_PILLARS();
+  for (const p of ATTRIBUTION_PILLAR_ORDER) {
+    pillarTotals[p] = Math.round(pillarTotals[p] * 10) / 10;
+    pillarSharesPct[p] =
+      totalReplayedDamage > 0 ? round3((pillarTotals[p] / totalReplayedDamage) * 100) : 0;
+  }
+
+  const buildTotal = pillarTotals.passives + pillarTotals.weapons + pillarTotals.evolutions;
+  const buildPillarSharesPct = {
+    passives: buildTotal > 0 ? round3((pillarTotals.passives / buildTotal) * 100) : 0,
+    weapons: buildTotal > 0 ? round3((pillarTotals.weapons / buildTotal) * 100) : 0,
+    evolutions: buildTotal > 0 ? round3((pillarTotals.evolutions / buildTotal) * 100) : 0,
+  };
+
+  const coreMatchSharesPct = EMPTY_CORE_MATCH();
+  for (const c of CORE_MATCH_SUB_ORDER) {
+    coreMatchTotals[c] = Math.round(coreMatchTotals[c] * 10) / 10;
+    coreMatchSharesPct[c] =
+      totalReplayedDamage > 0 ? round3((coreMatchTotals[c] / totalReplayedDamage) * 100) : 0;
   }
 
   const categorySharesPct = EMPTY_CATEGORIES();
@@ -1428,6 +1787,11 @@ const aggregateReplaySlice = (
     exactOrCloseFights: valid.length,
     totalReplayedDamage: Math.round(totalReplayedDamage * 10) / 10,
     totalRecordedDamage: Math.round(totalRecordedDamage),
+    pillarTotals,
+    pillarSharesPct,
+    buildPillarSharesPct,
+    coreMatchTotals,
+    coreMatchSharesPct,
     categoryTotals,
     categorySharesPct,
     multBreakdownTotals,
@@ -1661,6 +2025,8 @@ export const buildPostHogBalanceBreakdown = (
           replayedDamage: 0,
           replayDiffPct: null,
           replayedSets: 0,
+          pillarDamage: EMPTY_PILLARS(),
+          coreMatchBreakdown: EMPTY_CORE_MATCH(),
           categoryDamage: EMPTY_CATEGORIES(),
           multBreakdown: {},
           sourceDamage: {},
@@ -1840,25 +2206,55 @@ export const buildPostHogBalanceBreakdown = (
   }
 
   // 8. Replay Attribution Aggregation & Source Leaderboards
-  const overallReplay = aggregateReplaySlice('all', 'All Replayed Fights', rows);
+  const attrSourceRows = rows.filter(
+    r => r.attribution.fidelity === 'exact' || r.attribution.fidelity === 'close'
+  );
+  const cohortPool =
+    attrSourceRows.length > 0 ? attrSourceRows : rows.filter(r => r.attribution.replayedDamage > 0);
+  const cohortAdvRows = cohortPool.filter(r => r.mode === 'adventure');
+  const cohortSpSoloRows = cohortPool.filter(r => r.mode === 'spire' && !r.isCoop);
+  const cohortSpCoopRows = cohortPool.filter(r => r.mode === 'spire' && r.isCoop);
+
+  const overallReplay = aggregateReplaySlice('all', 'All Replayed Fights', cohortPool);
   const byModeReplay: ReplayAttributionSlice[] = [];
-  if (advRows.length > 0) byModeReplay.push(aggregateReplaySlice('adventure', 'Adventure', advRows));
-  if (spSoloRows.length > 0) byModeReplay.push(aggregateReplaySlice('spire-1p', 'Summit 1P', spSoloRows));
-  if (spCoopRows.length > 0) byModeReplay.push(aggregateReplaySlice('spire-2p', 'Summit 2P Co-Op', spCoopRows));
+  if (cohortAdvRows.length > 0) {
+    byModeReplay.push(aggregateReplaySlice('adventure', 'Adventure', cohortAdvRows));
+  }
+  if (cohortSpSoloRows.length > 0) {
+    byModeReplay.push(aggregateReplaySlice('spire-1p', 'Summit 1P', cohortSpSoloRows));
+  }
+  if (cohortSpCoopRows.length > 0) {
+    byModeReplay.push(aggregateReplaySlice('spire-2p', 'Summit 2P Co-Op', cohortSpCoopRows));
+  }
+
+  const byWorldOrActReplay: ReplayAttributionSlice[] = [];
+  for (const w of worlds) {
+    const sl = aggregateReplaySlice(
+      `adv-w${w}`,
+      `Adventure World ${w}`,
+      cohortAdvRows.filter(r => r.world === w)
+    );
+    if (sl.totalReplayedDamage > 0) byWorldOrActReplay.push(sl);
+  }
+  for (const act of acts) {
+    const sl = aggregateReplaySlice(
+      `spire-a${act}`,
+      `Summit Act ${act}`,
+      cohortPool.filter(r => r.mode === 'spire' && (r.spireAct ?? 1) === act)
+    );
+    if (sl.totalReplayedDamage > 0) byWorldOrActReplay.push(sl);
+  }
 
   const byFighterReplay = fighters
-    .map(f => aggregateReplaySlice(f, f, rows.filter(r => r.fighter === f)))
+    .map(f => aggregateReplaySlice(f, f, cohortPool.filter(r => r.fighter === f)))
     .filter(s => s.totalReplayedDamage > 0)
     .sort((a, b) => b.totalReplayedDamage - a.totalReplayedDamage);
 
   const sourceAcc = new Map<
     string,
-    { id: string; name: string; kind: string; weaponId?: string; fights: number; totalDamage: number }
+    { id: string; name: string; kind: string; pillar: AttributionPillarKey; weaponId?: string; fights: number; totalDamage: number }
   >();
-  const attrSourceRows = rows.filter(
-    r => r.attribution.fidelity === 'exact' || r.attribution.fidelity === 'close'
-  );
-  const sourcePool = attrSourceRows.length > 0 ? attrSourceRows : rows.filter(r => r.attribution.replayedDamage > 0);
+  const sourcePool = cohortPool;
   const sourceDenom = sourcePool.reduce((s, r) => s + r.attribution.replayedDamage, 0);
 
   for (const r of sourcePool) {
@@ -1867,6 +2263,7 @@ export const buildPostHogBalanceBreakdown = (
         id: s.id,
         name: s.name,
         kind: s.kind,
+        pillar: s.pillar,
         ...(s.weaponId ? { weaponId: s.weaponId } : {}),
         fights: 0,
         totalDamage: 0,
@@ -1883,6 +2280,7 @@ export const buildPostHogBalanceBreakdown = (
         id: it.id,
         name: it.name,
         kind: it.kind,
+        pillar: it.pillar,
         ...(it.weaponId ? { weaponId: it.weaponId } : {}),
         fightsAttributed: it.fights,
         totalDamage: Math.round(it.totalDamage * 10) / 10,
@@ -1893,15 +2291,16 @@ export const buildPostHogBalanceBreakdown = (
 
   const allSourceVals = [...sourceAcc.values()];
   const topSources = toLeaderboard(allSourceVals).slice(0, 30);
+  const topPassives = toLeaderboard(allSourceVals.filter(s => s.pillar === 'passives')).slice(0, 25);
   const topWeapons = toLeaderboard(
     allSourceVals
-      .filter(s => s.kind === 'weapon' || s.id.startsWith('weapon:'))
-      .map(s => ({ ...s, name: getArmoryWeapon(s.id.replace(/^weapon:/, ''))?.name ?? s.name }))
+      .filter(s => s.pillar === 'weapons')
+      .map(s => ({ ...s, name: s.id.startsWith('weapon:') ? (getArmoryWeapon(s.id.slice(7))?.name ?? s.name) : s.name }))
   ).slice(0, 25);
   const topEvolutions = toLeaderboard(
     allSourceVals
-      .filter(s => s.kind === 'evolution' || s.id.startsWith('evo:'))
-      .map(s => ({ ...s, name: getWeaponEvolution(s.id.replace(/^evo:/, ''))?.name ?? s.name }))
+      .filter(s => s.pillar === 'evolutions')
+      .map(s => ({ ...s, name: s.id.startsWith('evo:') ? (getWeaponEvolution(s.id.slice(4))?.name ?? s.name) : s.name }))
   ).slice(0, 20);
   const topSkillNodes = toLeaderboard(allSourceVals.filter(s => s.kind === 'skill' || s.kind === 'passive')).slice(0, 20);
 
@@ -2006,8 +2405,10 @@ export const buildPostHogBalanceBreakdown = (
     replayAttribution: {
       overall: overallReplay,
       byMode: byModeReplay,
+      byWorldOrAct: byWorldOrActReplay,
       byFighter: byFighterReplay,
       topSources,
+      topPassives,
       topWeapons,
       topEvolutions,
       topSkillNodes,

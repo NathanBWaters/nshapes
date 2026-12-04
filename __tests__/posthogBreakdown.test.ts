@@ -5,6 +5,8 @@ import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
 import { FightRecorder } from '@/adventure/engine/replay';
 import {
   ATTRIBUTION_CATEGORY_ORDER,
+  ATTRIBUTION_PILLAR_ORDER,
+  attributeRunLog,
   buildPostHogBalanceBreakdown,
   detectAndPairCoopFights,
   replayAndAttributeFight,
@@ -141,6 +143,8 @@ describe('posthogBreakdown engine', () => {
         replayedDamage: 0,
         replayDiffPct: null,
         replayedSets: 0,
+        pillarDamage: { passives: 0, weapons: 0, evolutions: 0, core_match: 0 },
+        coreMatchBreakdown: { base_cards: 0, encounter_mechanics: 0, card_holo_slot_power: 0, workshop: 0, other_core: 0 },
         categoryDamage: {
           base_cards: 0,
           card_power: 0,
@@ -201,7 +205,8 @@ describe('posthogBreakdown engine', () => {
     const save = {
       ...createNewSave(),
       selectedFighter: 'Orange Tabby' as const,
-      charms: ['blast-powder', 'rainbow-charm'],
+      armory: ['odd-one-out', 'blast-powder', 'rainbow-charm'],
+      charms: ['odd-one-out', 'blast-powder'],
       upgrades: { heavy_hitter: 2 },
     };
     const seed = 424242;
@@ -245,7 +250,65 @@ describe('posthogBreakdown engine', () => {
 
     const catSum = ATTRIBUTION_CATEGORY_ORDER.reduce((s, k) => s + attr.categoryDamage[k], 0);
     expect(catSum).toBeCloseTo(attr.replayedDamage, 1);
+    const pillarSum = ATTRIBUTION_PILLAR_ORDER.reduce((s, k) => s + attr.pillarDamage[k], 0);
+    expect(pillarSum).toBeCloseTo(attr.replayedDamage, 1);
+    expect(attr.pillarDamage.passives).toBeGreaterThan(0); // Orange Tabby Scrappy
+    expect(attr.pillarDamage.weapons).toBeGreaterThan(0); // Blast Powder / Rainbow Charm
+    expect(attr.coreMatchBreakdown.workshop).toBeGreaterThan(0); // Heavy Hitter Lv2
     expect(attr.categoryDamage.base_cards).toBeGreaterThan(0);
+  });
+
+  it('disentangles Passives, Weapons, and Evolutions cleanly across flat, mult, and post-match effects', () => {
+    const attr = attributeRunLog(
+      [
+        {
+          t: 4000,
+          wave: 0,
+          kind: 'set',
+          damage: 100,
+          setDamage: 70,
+          coins: 0,
+          hearts: 4,
+          heartsDelta: 0,
+          foeHp: 100,
+          foeMaxHp: 200,
+          set: {
+            cards: 6,
+            baseCards: 6,
+            collateral: {},
+            flatBonus: 14,
+            flatItems: [
+              { label: 'Scrappy', amount: 8, note: '+4 base + 1 missing heart' },
+              { label: 'Odd one out', amount: 6, sourceRef: 'weapon:odd-one-out' },
+            ],
+            multiplier: 3.5,
+            multItems: [
+              { label: 'Rainbow Charm', amount: 2.0, sourceRef: 'weapon:rainbow-charm' },
+              { label: 'Hot Streak', amount: 1.75, note: 'max Combo passive' },
+            ],
+            rainbow: true,
+            extra: 0,
+            hit: 70,
+            diffTraits: 3,
+            graceUsed: false,
+            sinceLastMs: 4000,
+            combo: 2,
+          },
+          lines: [
+            { type: 'blast', amount: 15, sourceRef: 'weapon:blast-powder' },
+            { type: 'hit', amount: 15, sourceRef: 'evo:blast-powder:cluster-charge', text: 'Cluster Charge!' },
+          ],
+        },
+      ],
+      ['odd-one-out', 'rainbow-charm', 'blast-powder']
+    );
+
+    const pillarSum = ATTRIBUTION_PILLAR_ORDER.reduce((s, k) => s + attr.pillarDamage[k], 0);
+    expect(pillarSum).toBeCloseTo(100, 1);
+    expect(attr.pillarDamage.passives).toBeGreaterThan(20); // Scrappy flat + Hot Streak mult
+    expect(attr.pillarDamage.weapons).toBeGreaterThan(30); // Odd one out + Rainbow mult + Blast Powder follow-up
+    expect(attr.pillarDamage.evolutions).toBeCloseTo(15, 1); // Cluster Charge follow-up
+    expect(attr.pillarDamage.core_match).toBeCloseTo(6, 1); // Base 6-pt cards only
   });
 
   it('builds a full breakdown report with pacing verdicts and anonymized players', () => {
