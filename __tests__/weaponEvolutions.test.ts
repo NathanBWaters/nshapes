@@ -1130,6 +1130,15 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     ]) {
       expect(getWeaponEvolution(id)!.ascensionTargetStep).toBe(1);
     }
+    // All coin synergy_delta permanents carry proportional ascensionTargetStep (>= 10) to prevent coin-spam per-Set Ascension
+    for (const e of WEAPON_EVOLUTIONS) {
+      if (!e.oneShot && e.condition.kind === 'synergy_delta' && e.condition.attr === 'coins') {
+        expect(e.ascensionTargetStep).toBeGreaterThanOrEqual(10);
+      }
+    }
+    // Bridge-loop rules carry maxPerTurn: 1 guardrails
+    expect(getWeaponEvolution('fortunes-blessing:gilded-oracle')!.source.rules?.[0]?.maxPerTurn).toBe(1);
+    expect(getWeaponEvolution('fortune-token:lucky-coin')!.source.rules?.[0]?.maxPerTurn).toBe(1);
     // Zero legacy `extendEvolutions` calls remain in any evolution definition
     for (const e of WEAPON_EVOLUTIONS) {
       expect(JSON.stringify({ r: e.source.rules, o: e.openingEffects, a: e.onAscend })).not.toContain('extendEvolutions');
@@ -1137,13 +1146,13 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
   });
 
   it('1-shot cash-in evolutions permanently grant fightMults and transition cleanly into cooldown', () => {
-    // 1. Snowball Glacier Juggernaut: at 8 Snowball (Lv1 cap), next Set resets Snowball -> 1 + 8*0.20 = 2.60× permanent fightMult & ends early
+    // 1. Snowball Glacier Juggernaut: at 6 Snowball (Lv1-3 cap), next Set resets Snowball -> 1 + 6*0.20 = 2.20× permanent fightMult & ends early
     let snow = startEvoFight(['snowball'], { snowball: 'snowball:glacier-juggernaut' });
-    snow = { ...snow, gear: { ...snow.gear, snowball: 8 } };
+    snow = { ...snow, gear: { ...snow.gear, snowball: 6 } };
     snow = runReducer(snow, { type: 'DEV_TRIGGER_EVO', weaponId: 'snowball' });
     snow = playSet(snow);
     expect(snow.gear.snowball).toBe(0);
-    expect(snow.fightScaling?.fightMults?.['evo:snowball:glacier-juggernaut']?.value ?? 1).toBeCloseTo(2.6, 4);
+    expect(snow.fightScaling?.fightMults?.['evo:snowball:glacier-juggernaut']?.value ?? 1).toBeCloseTo(2.2, 4);
     expect(snow.fightScaling?.snowballStepBonus).toBe(2);
     expect(trackerOf(snow, 'snowball').phase).toBe('cooldown');
 
