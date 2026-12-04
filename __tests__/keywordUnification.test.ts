@@ -742,7 +742,7 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
         skillNodes: {
           Axolotl: ['axolotl-0-3', 'axolotl-0-4', 'axolotl-0-8', 'axolotl-0-9', 'axolotl-0-10'],
         },
-        foes: [{ name: 'Mega Boss', hp: 50000 }],
+        foes: [{ name: 'Mega Boss', hp: 50_000_000 }],
         seed: 99,
       }
     );
