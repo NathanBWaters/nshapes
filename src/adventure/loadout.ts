@@ -3,13 +3,14 @@
  * The engine starts a run from this and the preview/Armory screens share the
  * slot math, Synergy-Graph auto-builder, and Armory filter/sort pipeline here.
  */
-import type { PlayerStats, Weapon } from '@/types';
+import type { CharacterName, PlayerStats, Weapon } from '@/types';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import type {
   AdventureSave,
   FeatureFlag,
   LevelDef,
   PassiveId,
+  ScalingPassiveId,
   SynergyAttrId,
   SynergyFilterGroupId,
 } from './types';
@@ -17,6 +18,11 @@ import type { Modifiers } from './rules/types';
 import { MAIN_LEVELS, mainIndexOf } from './data/levels';
 import { MECHANICS } from './data/mechanics';
 import { getFighter } from './data/fighters';
+import {
+  defaultScalingPassiveForFighter,
+  isScalingPassiveForFighter,
+  isScalingPassiveUnlocked,
+} from './data/passives';
 import { foeDisplay } from './data/foes';
 import { UPGRADES } from './data/upgrades';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
@@ -66,6 +72,53 @@ export const fightCharms = (save: AdventureSave, uncapped = false): string[] => 
 
 export const fighterPassives = (fighter: string): readonly [PassiveId] | readonly [PassiveId, PassiveId] =>
   getFighter(fighter).passives;
+
+/** Total campaign stars earned across all levels on a save. */
+export const totalAdventureStars = (save: Pick<AdventureSave, 'stars'>): number =>
+  Object.values(save.stars ?? {}).reduce((sum, n) => sum + (Number.isFinite(n) ? Math.max(0, n) : 0), 0);
+
+/**
+ * Resolve the single active late-term Scaling Passive for `fighter`.
+ * Returns `null` during World 1 (< 10★) in normal Adventure so newcomers stay focused;
+ * auto-equips Stance I once 10★ is earned (or immediately in Starfall Summit / Practice).
+ */
+export const activeScalingPassiveFor = (
+  save: Pick<AdventureSave, 'stars' | 'activeScalingPassives'>,
+  fighter: CharacterName,
+  opts?: { allUnlocked?: boolean }
+): ScalingPassiveId | null => {
+  const allUnlocked = Boolean(opts?.allUnlocked);
+  const stars = totalAdventureStars(save);
+  const saved = save.activeScalingPassives?.[fighter];
+  if (saved && isScalingPassiveForFighter(fighter, saved) && isScalingPassiveUnlocked(stars, saved, allUnlocked)) {
+    return saved;
+  }
+  const fallback = defaultScalingPassiveForFighter(fighter);
+  return isScalingPassiveUnlocked(stars, fallback, allUnlocked) ? fallback : null;
+};
+
+/**
+ * Equip strictly ONE Scaling Passive for `fighter` (free swap between fights).
+ * Rejects mismatched fighter stances or locked stances cleanly by returning `save`.
+ */
+export const equipScalingPassive = (
+  save: AdventureSave,
+  fighter: CharacterName,
+  id: ScalingPassiveId,
+  opts?: { allUnlocked?: boolean }
+): AdventureSave => {
+  if (!isScalingPassiveForFighter(fighter, id)) return save;
+  const stars = totalAdventureStars(save);
+  if (!isScalingPassiveUnlocked(stars, id, Boolean(opts?.allUnlocked))) return save;
+  if (save.activeScalingPassives?.[fighter] === id) return save;
+  return {
+    ...save,
+    activeScalingPassives: {
+      ...(save.activeScalingPassives ?? {}),
+      [fighter]: id,
+    },
+  };
+};
 
 /** Owned skill nodes of this fighter that exist in the tree data. */
 export const fightSkillNodes = (save: AdventureSave, fighter: string): string[] =>
@@ -136,6 +189,8 @@ export const applyWeaponToStats = (stats: PlayerStats, weapon: Weapon): PlayerSt
 export interface Loadout {
   features: Set<FeatureFlag>;
   passives: PassiveId[];
+  /** Currently active late-term Scaling Passive for this fighter (1 active at a time; null in World 1 / bare levels) */
+  scalingPassive: ScalingPassiveId | null;
   skillNodes: string[];
   weapons: Weapon[];
   /** Standing modifiers from skill nodes and charms (evolutions add theirs in the fight) */
@@ -186,6 +241,11 @@ export const startingLoadout = (
   const fighter = save.selectedFighter;
   const gear = features.has('gear');
   const passives = gear && !opts?.disablePassives ? [...fighterPassives(fighter)] : [];
+  const allStancesUnlocked = Boolean(level.rules.sandbox || level.id.startsWith('spire-'));
+  const scalingPassive =
+    gear && !opts?.disablePassives
+      ? activeScalingPassiveFor(save, fighter, { allUnlocked: allStancesUnlocked })
+      : null;
   const skillNodes = gear && !opts?.disablePassives ? fightSkillNodes(save, fighter) : [];
   const builds = opts?.weaponBuilds ?? weaponBuilds(save);
   const effectiveCharmSlots = Math.max(1, charmSlotsOf(save));
@@ -197,6 +257,7 @@ export const startingLoadout = (
     skillNodes,
     weapons,
     weaponEvolutions: [],
+    scalingPassive,
   });
 
   // Time gains are exactly the seconds the weapons say (Free Play adds them to a 10s base)
@@ -247,6 +308,7 @@ export const startingLoadout = (
   return {
     features,
     passives,
+    scalingPassive,
     skillNodes,
     weapons,
     modifiers,

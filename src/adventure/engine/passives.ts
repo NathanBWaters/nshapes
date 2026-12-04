@@ -8,18 +8,22 @@
 import type { AttributeName, Card, Shape } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
-import { comboWindowFor } from '../data/passives';
-import type { FightLogMathItem, PassiveId, PassiveState } from '../types';
+import { comboWindowFor, getScalingPassive } from '../data/passives';
+import type { FightLogMathItem, PassiveId, PassiveState, ScalingPassiveId } from '../types';
 import { BASE_RULES } from '../data/rules';
 import {
+  addCoins,
   addShields,
+  applyFightMult,
   areaIndices,
   bumpSynergy,
   destroyCards,
   emit,
   empowerBoard,
+  empowerSlotsByIndices,
   enqueue,
   GRID_COLS,
+  growBoard,
   hasPassive,
   hurt,
   isCardEmber,
@@ -29,12 +33,17 @@ import {
   recycle,
   redeal,
   reflashVeiledShells,
+  scaleSlotPower,
+  setFightMult,
   syncLiveSynergy,
+  totalShields,
   touchable,
   tuning,
   updateCards,
   type Draft,
+  type ScalingPassiveEventType,
 } from './fight';
+import { triggerShading } from './surge';
 import { isCardHazard, isCardMarked, isCardSticky, isCardStickyOrCracked, type BountyState } from './cardPredicates';
 import { allSets, countDifferentAttributes, hasAnySet, isSelectable } from './sets';
 
@@ -63,7 +72,117 @@ export const restingPassiveState = (): PassiveState => ({
   hareBeatElapsedMs: 0,
   hareFermataShield: false,
   harePeakToggle: false,
+  scalingStacks: 0,
+  scalingMult: 1,
+  scalingAux: 0,
+  scalingAux2: 0,
 });
+
+// ─── Late-Term Scaling Passive Helpers (42 Stances, 1 Active at a Time) ──────
+
+const hasScaling = (d: Draft, id: ScalingPassiveId): boolean => d.scalingPassive === id;
+
+const spTune = (id: ScalingPassiveId, key: string, fallback: number): number =>
+  getScalingPassive(id)?.tuning?.[key] ?? fallback;
+
+const ensureFightScaling = (d: Draft) => {
+  if (!d.fightScaling) d.fightScaling = {};
+  return d.fightScaling;
+};
+
+/** Per-Set action guard (`max 1/Set` stances keyed on `_setCtx.matchNo ?? d.matches`). */
+const consumeOncePerSetScaling = (
+  d: Draft,
+  id: ScalingPassiveId,
+  matchOverride?: number
+): boolean => {
+  const key = `__spOnce:${id}`;
+  const curMatch = matchOverride ?? d._setCtx?.matchNo ?? d.matches;
+  if (d.ruleState[key]?.matchCount === curMatch) return false;
+  d.ruleState[key] = { matchCount: curMatch };
+  return true;
+};
+
+/** Compound the active Scaling Passive's Axis-3 `fightMults` bucket and mirror onto `PassiveState` for HUD chips. */
+const compoundScalingPassive = (
+  d: Draft,
+  id: ScalingPassiveId,
+  opts?: { factor?: number; stacksDelta?: number; cap?: number; emitLabel?: string }
+): number => {
+  const def = getScalingPassive(id);
+  if (!def) return 1;
+  const factor = opts?.factor ?? def.tuning?.step ?? 1.15;
+  const cap = opts?.cap ?? def.tuning?.cap ?? 8.0;
+  const times = Math.max(1, opts?.stacksDelta ?? 1);
+  const key = `scaling_passive:${id}`;
+  const val = applyFightMult(d, {
+    key,
+    label: def.name,
+    sourceRef: key,
+    mode: 'multiply',
+    amount: factor,
+    times,
+    cap,
+  });
+  d.passive.scalingStacks = (d.passive.scalingStacks ?? 0) + times;
+  d.passive.scalingMult = val;
+  if (opts?.emitLabel) emit(d, 'power_up', d.passive.scalingStacks, opts.emitLabel);
+  return val;
+};
+
+/** Exact setter for stances whose stacks decay or halve on mistakes/busts/off-beat/skipped Parries. */
+const setScalingPassiveStacks = (
+  d: Draft,
+  id: ScalingPassiveId,
+  nextStacks: number,
+  stepOverride?: number
+): number => {
+  const def = getScalingPassive(id);
+  if (!def) return 1;
+  const clamped = Math.max(0, Math.floor(nextStacks));
+  const step = stepOverride ?? def.tuning?.step ?? 1.15;
+  const cap = def.tuning?.cap ?? 8.0;
+  const val = clamped <= 0 ? 1 : Math.min(cap, Math.round(Math.pow(step, clamped) * 10000) / 10000);
+  const key = `scaling_passive:${id}`;
+  setFightMult(d, key, val, def.name, key);
+  d.passive.scalingStacks = clamped;
+  d.passive.scalingMult = val;
+  return val;
+};
+
+const triggerCorgiEstate = (d: Draft) => {
+  if (!consumeOncePerSetScaling(d, 'corgi_royal_kennel')) return;
+  const power = spTune('corgi_royal_kennel', 'allSlotPower', 2);
+  empowerSlotsByIndices(
+    d,
+    d.board.map((_, i) => i),
+    power,
+    { sourceRef: 'scaling_passive:corgi_royal_kennel' }
+  );
+  compoundScalingPassive(d, 'corgi_royal_kennel', { emitLabel: 'Grand Estate!' });
+};
+
+const triggerArcCapacitor = (d: Draft) => {
+  if (!consumeOncePerSetScaling(d, 'jellyfish_voltaic_conduit')) return;
+  const add = spTune('jellyfish_voltaic_conduit', 'laserRallyAdd', 4);
+  const fs = ensureFightScaling(d);
+  fs.laserDamageBonus = (fs.laserDamageBonus ?? 0) + add;
+  fs.rallyDamageBonus = (fs.rallyDamageBonus ?? 0) + add;
+  d.refillBias = {
+    bias: { forceShape: 'squiggle', count: 1 },
+    scope: 'next_refill',
+  };
+  compoundScalingPassive(d, 'jellyfish_voltaic_conduit', { emitLabel: 'Arc Capacitor!' });
+};
+
+const triggerAshPhoenix = (d: Draft) => {
+  if (!consumeOncePerSetScaling(d, 'drake_ash_phoenix')) return;
+  compoundScalingPassive(d, 'drake_ash_phoenix', { emitLabel: 'Ash Phoenix!' });
+  const pool = d.board
+    .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
+    .filter(i => i >= 0);
+  if (pool.length > 0) kindleEmberSlots(d, [d._rng.pick(pool)], { ignoreCap: true });
+};
 
 /** Fresh state for the start of a fight (call once the run's sources are known). */
 export const initPassives = (d: Draft) => {
@@ -75,10 +194,24 @@ export const initPassives = (d: Draft) => {
     scoopIn: has('big_scoop') ? Math.max(1, tuning(d, 'scoop.every')) : 0,
     stampReady: has('counterfeit_stamp'),
     viperCoilMult: 1,
+    scalingStacks: 0,
+    scalingMult: 1,
+    scalingAux: hasScaling(d, 'panda_seismic_weight') ? (d.maxHearts ?? 0) : 0,
+    scalingAux2: hasScaling(d, 'tabby_demolition_fervor') ? 1 : 0,
   };
+  // Orange Tabby Stance I (`tabby_scar_ledger`): start with -1 Max Heart (floor 2)
+  if (hasScaling(d, 'tabby_scar_ledger') && !d.ruleState.__spTabbyScarHp?.fired && d.maxHearts !== null && d.maxHearts > 2) {
+    d.ruleState.__spTabbyScarHp = { fired: true };
+    d.maxHearts = Math.max(2, d.maxHearts - 1);
+    if (d.hearts !== null) d.hearts = Math.min(d.hearts, d.maxHearts);
+  }
   // Wave-expiring Overshields (Panda Thick Hide per-wave Shield + Tabby Wave-1 Shield)
+  // Panda Stance II (`panda_seismic_weight`): No Wave-1 Thick Hide Shield (activates from Wave 2+)
+  const thickHideWave1 = has('thick_hide') && !hasScaling(d, 'panda_seismic_weight')
+    ? Math.max(0, tuning(d, 'thickHide.perWave'))
+    : 0;
   const waveShields =
-    (has('thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0) +
+    thickHideWave1 +
     (has('nine_lives') ? Math.max(0, tuning(d, 'nineLives.waveShield')) : 0);
   d.waveShields = waveShields;
 
@@ -108,11 +241,30 @@ export const onBoardReadyPassives = (d: Draft) => {
   if (hasPassive(d, 'chromatic_ladder')) {
     updatePrismFreeNote(d);
   }
+  // Cinder Drake Stance II (`drake_ash_phoenix`): start each wave with 1 safe temporary Ash Dud
+  if (hasScaling(d, 'drake_ash_phoenix')) {
+    const candidates = d.board
+      .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardHazard(c) && !c.cairnTier ? i : -1))
+      .filter(i => i >= 0);
+    for (const slot of d._rng.shuffle(candidates)) {
+      const beforeDuds = d.board.filter(c => c.isDud).length;
+      scorchCardToTempDud(d, slot, true);
+      if (d.board.filter(c => c.isDud).length > beforeDuds) break;
+    }
+  }
 };
 
 /** Cleanly restore any wave-scoped passive timers/traits on NEXT_WAVE. */
 export const onWaveStartPassives = (d: Draft) => {
   d.waveShields = hasPassive(d, 'thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0;
+  if (hasScaling(d, 'viper_hydra_shedding')) {
+    d.passive.scalingAux = 0;
+  }
+  if (hasScaling(d, 'corgi_golden_retriever')) {
+    d.passive.scalingAux2 = 0;
+  } else if (hasScaling(d, 'tabby_demolition_fervor')) {
+    d.passive.scalingAux2 = 1; // Wave Set-1 grace before quiet-Set tax
+  }
 
   if (d.passive.stormTier > 0 || d.passive.stormAddedAttrs.length > 0) {
     endStorm(d, { backlash: false, silent: true });
@@ -199,12 +351,18 @@ const noteCombo = (d: Draft, prevSteps: number) => {
   }
 };
 
-export const comboWindowMs = (d: Draft) => comboWindowFor(tuning(d, 'combo.windowMs'), d.attributes.length);
+export const comboWindowMs = (d: Draft) =>
+  Math.max(2500, comboWindowFor(tuning(d, 'combo.windowMs'), d.attributes.length));
 
 /** A Set extends the chain if it lands inside the window, else starts a new one. */
 export const advanceCombo = (d: Draft) => {
+  const prevCombo = d.combo;
   const prevSteps = comboSteps(d);
-  d.combo = d.combo > 0 && d.elapsedMs - d.lastMatchAtMs <= comboWindowMs(d) ? d.combo + 1 : 1;
+  const continued = d.combo > 0 && d.elapsedMs - d.lastMatchAtMs <= comboWindowMs(d);
+  d.combo = continued ? d.combo + 1 : 1;
+  if (!continued && prevCombo >= 2 && hasScaling(d, 'fox_afterburner') && (d.passive.scalingStacks ?? 0) > 0) {
+    setScalingPassiveStacks(d, 'fox_afterburner', Math.floor((d.passive.scalingStacks ?? 0) / 2));
+  }
   noteCombo(d, d.combo === 1 ? 0 : prevSteps);
 };
 
@@ -218,18 +376,29 @@ export const addComboSteps = (d: Draft, n: number) => {
 
 export const decayCombo = (d: Draft) => {
   if (d.combo > 0 && d.elapsedMs - d.lastMatchAtMs > comboWindowMs(d)) {
+    const prevCombo = d.combo;
     d.combo = 0;
     d.bonusCombo = 0;
+    if (prevCombo >= 2 && hasScaling(d, 'fox_afterburner') && (d.passive.scalingStacks ?? 0) > 0) {
+      setScalingPassiveStacks(d, 'fox_afterburner', Math.floor((d.passive.scalingStacks ?? 0) / 2));
+    }
     syncLiveSynergy(d);
   }
 };
 
-/** Hot Streak: returns the flat base bonus (+10/+16) AND multiplier (×1.35) for this manual Set, and disarms it. */
+/** Hot Streak: returns the flat base bonus (+10/+16) AND multiplier (×1.35+) for this manual Set, and disarms it. */
 export const consumeHotStreak = (d: Draft): { mult: number; flat: number } => {
   if (!d.passive.hotStreak) return { mult: 1, flat: 0 };
   d.passive.hotStreak = false;
+  let mult = Math.max(1, tuning(d, 'hotStreak.multiplier') || 1.35);
+  if (hasScaling(d, 'fox_afterburner')) {
+    const stacks = d.passive.scalingStacks ?? 0;
+    const extra = Math.min(spTune('fox_afterburner', 'hotStreakCap', 1.5), stacks * spTune('fox_afterburner', 'hotStreakStep', 0.15));
+    mult = Math.round((mult + extra) * 100) / 100;
+    compoundScalingPassive(d, 'fox_afterburner', { emitLabel: 'Overclock!' });
+  }
   return {
-    mult: Math.max(1, tuning(d, 'hotStreak.multiplier') || 1.35),
+    mult,
     flat: Math.max(0, tuning(d, 'hotStreak.damage') || 0),
   };
 };
@@ -260,9 +429,11 @@ export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonu
   let bonus = 0;
   const items: FightLogMathItem[] = [];
   if (hasPassive(d, 'scrappy') && d.hearts !== null && d.maxHearts !== null) {
-    const base = tuning(d, 'scrappy.base');
+    // Orange Tabby Stance III (`tabby_cataclysm_purr`): Scrappy flat sleeps above half Hearts
+    const scrappySleeps = hasScaling(d, 'tabby_cataclysm_purr') && d.hearts > d.maxHearts / 2;
+    const base = scrappySleeps ? 0 : tuning(d, 'scrappy.base');
     const missing = Math.max(0, d.maxHearts - d.hearts);
-    const perHeart = tuning(d, 'scrappy.perHeart');
+    const perHeart = scrappySleeps ? 0 : tuning(d, 'scrappy.perHeart');
     const add = base + missing * perHeart;
     if (add !== 0) {
       bonus += add;
@@ -272,7 +443,7 @@ export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonu
           : missing > 0
             ? `${missing} missing heart${missing === 1 ? '' : 's'}`
             : 'feral baseline bonus';
-      items.push({ label: 'Scrappy', amount: add, note });
+      items.push({ label: 'Scrappy', amount: add, note, scalingTier: 'base' });
     }
   }
   if (hasPassive(d, 'combo')) {
@@ -281,33 +452,34 @@ export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonu
     const add = steps * perStep;
     if (add !== 0) {
       bonus += add;
-      items.push({ label: 'Combo', amount: add, note: `${steps}-Set speed streak` });
+      items.push({ label: 'Combo', amount: add, note: `${steps}-Set speed streak`, scalingTier: 'base' });
     }
   } else if ((d.bonusCombo ?? 0) > 0) {
     const steps = Math.min(d.bonusCombo!, tuning(d, 'combo.max'));
     if (steps > 0) {
       bonus += steps;
-      items.push({ label: 'Combo', amount: steps, note: `${steps} bonus Combo step${steps === 1 ? '' : 's'}` });
+      items.push({ label: 'Combo', amount: steps, note: `${steps} bonus Combo step${steps === 1 ? '' : 's'}`, scalingTier: 'base' });
     }
   }
   if (hasPassive(d, 'grudge') && d.passive.grudge > 0) {
     const count = d.passive.grudge;
-    const release = count * tuning(d, 'grudge.damage');
+    // Panda Stance III (`panda_zen_counterweight`): Grudge gives +0.30× mult instead of flat damage
+    const release = hasScaling(d, 'panda_zen_counterweight') ? 0 : count * tuning(d, 'grudge.damage');
     emit(d, 'grudge_release', release);
     d.passive.grudge = 0;
     if (d._setCtx) d._setCtx.grudgeReleased = count;
     enqueue(d, 'grudgeRelease');
     bonus += release;
     if (release !== 0) {
-      items.push({ label: 'Grudge release', amount: release, note: `${count} stored mistake${count === 1 ? '' : 's'}` });
+      items.push({ label: 'Grudge release', amount: release, note: `${count} stored mistake${count === 1 ? '' : 's'}`, scalingTier: 'base' });
     }
   }
-  if (hasPassive(d, 'patience') && sinceLastMs >= patientWindowMs(d)) {
+  if (hasPassive(d, 'patience') && sinceLastMs >= patientWindowMs(d) && !hasScaling(d, 'penguin_aurora_refraction')) {
     const p = tuning(d, 'patience.damage');
     emit(d, 'patience', p);
     bonus += p;
     if (p !== 0) {
-      items.push({ label: 'Patience', amount: p, note: 'slow careful Set bonus' });
+      items.push({ label: 'Patience', amount: p, note: 'slow careful Set bonus', scalingTier: 'base' });
     }
   }
   return { bonus, items };
@@ -321,9 +493,20 @@ export const passiveSetDamage = (d: Draft, sinceLastMs: number): number => passi
 export const cairnMaxTier = (d: Draft): 1 | 2 | 3 | 4 =>
   Math.min(4, Math.max(2, Math.round(tuning(d, 'cairn.maxTier') || 3))) as 1 | 2 | 3 | 4;
 
+const cairnBountyScale = (d: Draft): number =>
+  hasScaling(d, 'cairn_tectonic_heirloom')
+    ? 1 + Math.min(spTune('cairn_tectonic_heirloom', 'bountyPctCap', 2.1), (d.passive.scalingStacks ?? 0) * spTune('cairn_tectonic_heirloom', 'bountyPctStep', 0.35))
+    : 1;
+
+const cairnMaxCountOf = (d: Draft): number =>
+  Math.max(1, Math.round(tuning(d, 'cairn.maxCount') || 2)) +
+  (hasScaling(d, 'cairn_avalanche_quarry')
+    ? Math.min(spTune('cairn_avalanche_quarry', 'maxExtraCairns', 2), d.passive.scalingStacks ?? 0)
+    : 0);
+
 /** Cairn Turtle: petrify the board's center-most selectable card (Mossy Base wave start). */
 const petrifyCenterCard = (d: Draft): boolean => {
-  const maxCount = Math.max(1, Math.round(tuning(d, 'cairn.maxCount') || 2));
+  const maxCount = cairnMaxCountOf(d);
   const liveCairns = d.board.filter((c, i) => touchable(d, i) && (c.cairnTier ?? 0) > 0).length;
   if (liveCairns >= maxCount) return false;
   const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
@@ -341,7 +524,7 @@ const petrifyCenterCard = (d: Draft): boolean => {
     });
   if (candidates.length === 0) return false;
   const slot = candidates[0].i;
-  const baseBounty = Math.max(4, Math.round(tuning(d, 'cairn.baseBounty') || 14));
+  const baseBounty = Math.max(4, Math.round((tuning(d, 'cairn.baseBounty') || 14) * cairnBountyScale(d)));
   const erosion = Math.max(1, Math.round(tuning(d, 'cairn.erosionSets') || 2));
   updateCards(d, [slot], c => ({
     ...c,
@@ -352,6 +535,9 @@ const petrifyCenterCard = (d: Draft): boolean => {
     cairnErosion: erosion,
     selected: false,
   }));
+  if (hasScaling(d, 'cairn_avalanche_quarry')) {
+    d.passive.scalingAux = d.board.filter((c, i) => touchable(d, i) && (c.cairnTier ?? 0) > 0).length;
+  }
   bumpSynergy(d, 'sticky', 1);
   bumpSynergy(d, 'marks', 1);
   emit(d, 'cairn_petrify', 1, 'Cairn T1', { slots: [slot] });
@@ -365,7 +551,7 @@ export const chiselAllCairns = (d: Draft, amount: number, resetErosion = false):
     .filter(i => i >= 0);
   if (slots.length === 0) return false;
   const maxTier = cairnMaxTier(d);
-  const stepBounty = Math.max(0, Math.round(tuning(d, 'cairn.stepBounty') || 16));
+  const stepBounty = Math.max(0, Math.round((tuning(d, 'cairn.stepBounty') || 16) * cairnBountyScale(d)));
   const stepPower = Math.max(0, Math.round(tuning(d, 'cairn.stepPower') || 4));
   const erosion = Math.max(1, Math.round(tuning(d, 'cairn.erosionSets') || 2));
   let chiseledAny = false;
@@ -390,6 +576,15 @@ export const chiselAllCairns = (d: Draft, amount: number, resetErosion = false):
     };
   });
   if (chiseledAny) {
+    if (hasScaling(d, 'cairn_bedrock_foundation')) {
+      const crossSlots = [...new Set(slots.flatMap(s => [s, ...getAdjacentIndices(s, d.board.length)]))];
+      empowerSlotsByIndices(d, crossSlots, spTune('cairn_bedrock_foundation', 'crossSlotPower', 2), {
+        sourceRef: 'scaling_passive:cairn_bedrock_foundation',
+      });
+      if (consumeOncePerSetScaling(d, 'cairn_bedrock_foundation')) {
+        compoundScalingPassive(d, 'cairn_bedrock_foundation', { emitLabel: 'Bedrock!' });
+      }
+    }
     bumpSynergy(d, 'sticky', slots.length);
     bumpSynergy(d, 'marks', slots.length);
     emit(d, 'cairn_chisel', amount, undefined, { slots });
@@ -538,11 +733,14 @@ export const enforceMimicFaceUpSet = (d: Draft): void => {
   }
 };
 
-/** Mimic Octopus: Free Peek action (`PEEK_SHELL`) — flips a veiled card face-up with zero penalty. */
+/** Mimic Octopus: Free Peek action (`PEEK_SHELL`) — flips a veiled card face-up (loses 1 Prestige stack if The Prestige is active). */
 export const peekVeiledShell = (d: Draft, cardId: string): boolean => {
   const idx = d.board.findIndex(c => c.id === cardId && c.veiled);
   if (idx < 0) return false;
   updateCards(d, [idx], c => ({ ...c, veiled: false, veiledFlashUntilMs: undefined }));
+  if (hasScaling(d, 'octopus_grand_prestige') && (d.passive.scalingStacks ?? 0) > 0) {
+    setScalingPassiveStacks(d, 'octopus_grand_prestige', (d.passive.scalingStacks ?? 0) - 1);
+  }
   emit(d, 'shell_peek', undefined, 'Peek', { slots: [idx] });
   return true;
 };
@@ -568,6 +766,21 @@ export const revealAllShells = (d: Draft, ms: number, bonusPower = 0): boolean =
 /** Mimic Octopus: spawn 1 previewing Shell on newly refilled slots after a manual Set (up to shellMax). */
 export const onRefillPassives = (d: Draft, refilledSlots: readonly number[], scope?: string) => {
   if (hasPassive(d, 'three_shell_finale') && (scope === 'matched_slots' || scope === 'general')) {
+    // Mimic Octopus Stance II (`octopus_ink_mirror`): accumulated +5% Holo chance on newly refilled cards
+    if (hasScaling(d, 'octopus_ink_mirror') && (d.passive.scalingAux ?? 0) > 0) {
+      const holoPct = d.passive.scalingAux ?? 0;
+      const holoSlots: number[] = [];
+      for (const i of refilledSlots) {
+        const c = d.board[i];
+        if (c && touchable(d, i) && isSelectable(c) && !c.holo && !isCardHazard(c) && d._rng.next() * 100 < holoPct) {
+          holoSlots.push(i);
+        }
+      }
+      if (holoSlots.length > 0) {
+        updateCards(d, holoSlots, c => ({ ...c, holo: true, holoBy: 'scaling_passive:octopus_ink_mirror' }));
+        syncLiveSynergy(d);
+      }
+    }
     const maxShells = Math.max(1, Math.round(tuning(d, 'mimic.shellMax') || 3));
     const currentShells = d.board.filter(
       (c, i) => touchable(d, i) && (c.veiled || c.veiledFlashUntilMs !== undefined)
@@ -661,10 +874,19 @@ export const endStorm = (d: Draft, opts: { backlash: boolean; silent?: boolean }
   if (opts.silent || prevTier === 0) return;
 
   if (opts.backlash) {
-    emit(d, 'storm_backlash', 1, 'Lightning Backlash!');
-    hurt(d, 1);
+    const hearts = hasScaling(d, 'jellyfish_tempest_conductor')
+      ? spTune('jellyfish_tempest_conductor', 'backlashHearts', 2)
+      : 1;
+    emit(d, 'storm_backlash', hearts, hearts > 1 ? `Lightning Backlash −${hearts}♥!` : 'Lightning Backlash!');
+    hurt(d, hearts);
   } else {
     d._lastEndedStormTier = prevTier;
+    if (hasScaling(d, 'jellyfish_tempest_conductor')) {
+      const addMs = spTune('jellyfish_tempest_conductor', 'stormAddMs', 2000);
+      const capMs = spTune('jellyfish_tempest_conductor', 'stormAddCapMs', 8000);
+      d.passive.scalingAux = Math.min(capMs, (d.passive.scalingAux ?? 0) + addMs);
+      compoundScalingPassive(d, 'jellyfish_tempest_conductor', { emitLabel: 'Monsoon!' });
+    }
     emit(d, 'storm_end', prevTier, prevTier === 2 ? 'Supercell Clear!' : 'Storm Clear!');
     enqueue(d, 'stormChanged', undefined, undefined, { stormPhase: 'end' });
   }
@@ -696,22 +918,44 @@ export const extendActiveViperChain = (d: Draft, ms: number): boolean => {
 export const beatPocketForValues = (
   baseMin: number,
   baseMax: number,
-  traits: number
+  traits: number,
+  narrowPct = 0
 ): { minMs: number; maxMs: number } => {
-  if (traits <= 2) return { minMs: Math.max(1000, baseMin - 400), maxMs: Math.max(2500, baseMax - 400) };
-  if (traits === 3) return { minMs: Math.max(1200, baseMin), maxMs: Math.max(2800, baseMax) };
-  if (traits === 4) return { minMs: Math.max(1400, baseMin + 400), maxMs: Math.max(3200, baseMax + 900) };
-  return { minMs: Math.max(1600, baseMin + 800), maxMs: Math.max(3600, baseMax + 1800) };
+  const base =
+    traits <= 2
+      ? { minMs: Math.max(1000, baseMin - 400), maxMs: Math.max(2500, baseMax - 400) }
+      : traits === 3
+        ? { minMs: Math.max(1200, baseMin), maxMs: Math.max(2800, baseMax) }
+        : traits === 4
+          ? { minMs: Math.max(1400, baseMin + 400), maxMs: Math.max(3200, baseMax + 900) }
+          : { minMs: Math.max(1600, baseMin + 800), maxMs: Math.max(3600, baseMax + 1800) };
+  if (narrowPct <= 0) return base;
+  const clamped = Math.min(0.6, narrowPct);
+  const mid = (base.minMs + base.maxMs) / 2;
+  const half = ((base.maxMs - base.minMs) * (1 - clamped)) / 2;
+  return { minMs: Math.round(mid - half), maxMs: Math.round(mid + half) };
 };
 
-/** March Hare: trait-scaled `[minMs, maxMs]` Beat Pocket window. */
+/** March Hare: trait-scaled `[minMs, maxMs]` Beat Pocket window (narrowed 25% by Conductor's Encore). */
 export const beatPocketFor = (d: Draft): { minMs: number; maxMs: number } =>
-  beatPocketForValues(tuning(d, 'beat.minMs') || 2200, tuning(d, 'beat.maxMs') || 4400, d.attributes.length);
+  beatPocketForValues(
+    tuning(d, 'beat.minMs') || 2200,
+    tuning(d, 'beat.maxMs') || 4400,
+    d.attributes.length,
+    hasScaling(d, 'hare_fermata_overture') ? spTune('hare_fermata_overture', 'pocketNarrowPct', 0.25) : 0
+  );
+
+const hareMaxHarmonyOf = (d: Draft): number => {
+  const baseMax = Math.max(1, Math.round(tuning(d, 'beat.maxStacks') || 5));
+  if (!hasScaling(d, 'hare_symphonic_crescendo')) return baseMax;
+  const cap = spTune('hare_symphonic_crescendo', 'maxHarmonyCap', 10);
+  return Math.min(cap, baseMax + (d.passive.scalingStacks ?? 0));
+};
 
 /** Rule effect `addHarmony(amount)`. */
 export const addHareHarmony = (d: Draft, amount: number): boolean => {
   if (amount <= 0) return false;
-  const maxStacks = Math.max(1, Math.round(tuning(d, 'beat.maxStacks') || 5));
+  const maxStacks = hareMaxHarmonyOf(d);
   const next = Math.min(maxStacks, d.passive.hareHarmony + Math.round(amount));
   if (next === d.passive.hareHarmony) return false;
   d.passive.hareHarmony = next;
@@ -762,15 +1006,39 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
   const postTasks: (() => void)[] = [];
 
   const matchedIds = new Set(inp.matched.map(c => c.id));
-  const addFlat = (label: string, amount: number, note?: string) => {
+  const addFlat = (
+    label: string,
+    amount: number,
+    note?: string,
+    sourceRef?: string,
+    scalingTier: 'base' | 'scaling' = 'base'
+  ) => {
     if (amount === 0) return;
     flat += amount;
-    flatItems.push({ label, amount: Math.round(amount * 10) / 10, ...(note ? { note } : {}) });
+    flatItems.push({
+      label,
+      amount: Math.round(amount * 10) / 10,
+      ...(note ? { note } : {}),
+      ...(sourceRef ? { sourceRef } : {}),
+      scalingTier,
+    });
   };
-  const addMult = (label: string, factor: number, note?: string) => {
+  const addMult = (
+    label: string,
+    factor: number,
+    note?: string,
+    sourceRef?: string,
+    scalingTier: 'base' | 'scaling' = 'base'
+  ) => {
     if (Math.abs(factor - 1) < 0.001) return;
     mult *= factor;
-    multItems.push({ label, amount: Math.round(factor * 1000) / 1000, ...(note ? { note } : {}) });
+    multItems.push({
+      label,
+      amount: Math.round(factor * 1000) / 1000,
+      ...(note ? { note } : {}),
+      ...(sourceRef ? { sourceRef } : {}),
+      scalingTier,
+    });
   };
 
   // Clear expired temporary Ash/Rubble Duds from previous Sets on any manual Set
@@ -789,20 +1057,238 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         for (const s of existingTempDudSlots) {
           if (d.board[s] && !d.board[s].isDud) toRecycle.push(s);
         }
-        if (toRecycle.length > 0) recycle(d, toRecycle, { skipFoeDrawEffects: true, quiet: true });
+        if (toRecycle.length > 0) {
+          recycle(d, toRecycle, { skipFoeDrawEffects: true, quiet: true });
+          if (hasScaling(d, 'drake_ash_phoenix')) triggerAshPhoenix(d);
+        }
       });
     }
+  }
+
+  // ── 0. Original 6 Fighters' Late-Term Scaling Passives (Set-time hooks) ──
+  if (hasScaling(d, 'tabby_demolition_fervor') && !inp.auto) {
+    const hasLinkedInSet = inp.slots.some(s => d._setCtx?.linkedSlotSet?.has(s));
+    if (!hasLinkedInSet && (d.passive.scalingAux2 ?? 0) === 0) {
+      addMult(
+        'Catnip Detonator',
+        spTune('tabby_demolition_fervor', 'taxMult', 0.85),
+        'after a quiet Set (0 extra cards destroyed)',
+        'scaling_passive:tabby_demolition_fervor',
+        'base'
+      );
+    }
+    // Reset synchronously before fx/drain so blasts/burns/lasers on THIS Set prime the NEXT Set
+    d.passive.scalingAux2 = 0;
+  }
+
+  if (hasScaling(d, 'fox_wildfire_sly') && !inp.auto && d.combo < 2) {
+    addMult(
+      'Wildfire Trail',
+      spTune('fox_wildfire_sly', 'taxMult', 0.8),
+      'below 2 Combo',
+      'scaling_passive:fox_wildfire_sly',
+      'base'
+    );
+  }
+
+  if (hasScaling(d, 'fox_phantom_heist') && !inp.auto) {
+    const maxSteps = Math.max(1, tuning(d, 'combo.max'));
+    if (comboSteps(d) >= maxSteps) {
+      const hasMarked = inp.matched.some(c => isCardMarked(c, d._setCtx?.bounty));
+      if (hasMarked) {
+        postTasks.push(() => {
+          compoundScalingPassive(d, 'fox_phantom_heist', { emitLabel: 'Slipstream!' });
+          d._hooks.autoSet(d, { source: 'scaling_passive:fox_phantom_heist' });
+        });
+      } else {
+        d.combo = 1;
+        d.bonusCombo = 0;
+        d.passive.hotStreak = false;
+        syncLiveSynergy(d);
+      }
+    }
+  }
+
+  if (hasScaling(d, 'panda_iron_karma')) {
+    if (!inp.auto && d.passive.grudge === 0 && totalShields(d) === 0) {
+      addMult(
+        'Iron Karma',
+        spTune('panda_iron_karma', 'taxMult', 0.85),
+        '0 Grudge & 0 Shields',
+        'scaling_passive:panda_iron_karma',
+        'base'
+      );
+    }
+    if (d.passive.grudge > 0) {
+      const slotsSnap = [...inp.slots];
+      postTasks.push(() => {
+        compoundScalingPassive(d, 'panda_iron_karma', { emitLabel: 'Iron Karma!' });
+        empowerSlotsByIndices(d, slotsSnap, spTune('panda_iron_karma', 'slotPower', 3), {
+          sourceRef: 'scaling_passive:panda_iron_karma',
+        });
+      });
+    }
+  }
+
+  if (hasScaling(d, 'panda_seismic_weight') && d.maxHearts !== null) {
+    const prevPeak = d.passive.scalingAux ?? d.maxHearts;
+    if (d.maxHearts > prevPeak) {
+      d.passive.scalingAux = d.maxHearts;
+      if (consumeOncePerSetScaling(d, 'panda_seismic_weight')) {
+        const atFull = d.hearts !== null && d.hearts >= d.maxHearts;
+        const step = atFull
+          ? spTune('panda_seismic_weight', 'fullStep', 1.2)
+          : spTune('panda_seismic_weight', 'step', 1.1);
+        compoundScalingPassive(d, 'panda_seismic_weight', { factor: step, emitLabel: 'Tectonic!' });
+      }
+    }
+  }
+
+  if (hasScaling(d, 'panda_zen_counterweight')) {
+    if (d.passive.grudge > 0) {
+      const perStack = spTune('panda_zen_counterweight', 'grudgeMultPerStack', 0.3);
+      addMult(
+        'Shattered Zen',
+        1 + d.passive.grudge * perStack,
+        `${d.passive.grudge} Grudge × +${perStack.toFixed(2)}×`,
+        'scaling_passive:panda_zen_counterweight',
+        'scaling'
+      );
+    } else if (!inp.auto) {
+      addMult(
+        'Shattered Zen',
+        spTune('panda_zen_counterweight', 'taxMult', 0.85),
+        '0 Grudge on manual Set',
+        'scaling_passive:panda_zen_counterweight',
+        'base'
+      );
+    }
+  }
+
+  if (hasScaling(d, 'penguin_glacial_epoch')) {
+    const sinceReal = d._setCtx?.sinceLastRealMs ?? (d.realElapsedMs - d.lastMatchRealMs);
+    if (!inp.auto && !inp.rainbow && sinceReal < patientWindowMs(d)) {
+      addMult(
+        'Glacial Epoch',
+        spTune('penguin_glacial_epoch', 'taxMult', 0.8),
+        'fast non-Rainbow Set',
+        'scaling_passive:penguin_glacial_epoch',
+        'base'
+      );
+    }
+  }
+
+  if (hasScaling(d, 'penguin_aurora_refraction')) {
+    const holoCount = inp.matched.filter(c => c.holo).length;
+    if (!inp.auto && holoCount === 0) {
+      addMult(
+        'Aurora Refraction',
+        spTune('penguin_aurora_refraction', 'taxMult', 0.85),
+        '0 Holo cards in Set',
+        'scaling_passive:penguin_aurora_refraction',
+        'base'
+      );
+    }
+    if (holoCount > 0 && consumeOncePerSetScaling(d, 'penguin_aurora_refraction')) {
+      postTasks.push(() => {
+        const fs = ensureFightScaling(d);
+        const step = spTune('penguin_aurora_refraction', 'holoMultStep', 0.1);
+        const cap = spTune('penguin_aurora_refraction', 'holoMultCap', 0.6);
+        fs.holoMultBonus = Math.min(cap, Math.round(((fs.holoMultBonus ?? 0) + step) * 100) / 100);
+        compoundScalingPassive(d, 'penguin_aurora_refraction', { emitLabel: 'Aurora!' });
+      });
+    }
+  }
+
+  if (hasScaling(d, 'penguin_permafrost_canvas') && !inp.auto) {
+    const sinceReal = d._setCtx?.sinceLastRealMs ?? (d.realElapsedMs - d.lastMatchRealMs);
+    const rushMs = spTune('penguin_permafrost_canvas', 'rushThresholdMs', 2500);
+    if (sinceReal < rushMs) {
+      if ((d.passive.scalingStacks ?? 0) > 0) {
+        setScalingPassiveStacks(d, 'penguin_permafrost_canvas', (d.passive.scalingStacks ?? 0) - 1);
+      }
+    } else if (sinceReal >= patientWindowMs(d)) {
+      const boosted = d.frozenMs > 0 || Boolean(d._setCtx?.shadingActive);
+      const factor = boosted
+        ? spTune('penguin_permafrost_canvas', 'boostStep', 1.25)
+        : spTune('penguin_permafrost_canvas', 'step', 1.15);
+      postTasks.push(() => {
+        compoundScalingPassive(d, 'penguin_permafrost_canvas', {
+          factor,
+          emitLabel: boosted ? 'Permafrost!' : 'Patience+',
+        });
+      });
+    }
+  }
+
+  if (hasScaling(d, 'corgi_royal_kennel') && !inp.auto && d.board.length <= 12) {
+    addMult(
+      'Grand Estate',
+      spTune('corgi_royal_kennel', 'taxMult', 0.85),
+      'board ≤ 12 cards',
+      'scaling_passive:corgi_royal_kennel',
+      'base'
+    );
+  }
+
+  if (hasScaling(d, 'corgi_golden_retriever') && !inp.auto) {
+    const hasBonus = inp.matched.some(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || Boolean(c.holo));
+    if (!hasBonus) {
+      addMult(
+        'Golden Retriever',
+        spTune('corgi_golden_retriever', 'taxMult', 0.8),
+        'plain Set pauses Zoomies',
+        'scaling_passive:corgi_golden_retriever',
+        'base'
+      );
+      d.passive.scalingAux2 = 1;
+    } else {
+      d.passive.scalingAux2 = 0;
+    }
+  }
+
+  if (hasScaling(d, 'axolotl_coral_network') && !inp.auto) {
+    const hasLink = inp.slots.some(s => d._setCtx?.linkedSlotSet?.has(s));
+    if (!hasLink) {
+      addMult(
+        'Coral Conduit',
+        spTune('axolotl_coral_network', 'taxMult', 0.85),
+        '0 Linked slots',
+        'scaling_passive:axolotl_coral_network',
+        'base'
+      );
+    }
+  }
+
+  if (
+    hasScaling(d, 'axolotl_prophetic_tide') &&
+    !inp.auto &&
+    !inp.hinted &&
+    !inp.parryKind &&
+    d.stats.hints >= 2
+  ) {
+    addMult(
+      'Oracle Surge',
+      spTune('axolotl_prophetic_tide', 'taxMult', 0.8),
+      'unhinted Set at 2+ Hints',
+      'scaling_passive:axolotl_prophetic_tide',
+      'base'
+    );
   }
 
   // ── 1. Cairn Turtle (`living_monument`) ──
   if (hasPassive(d, 'living_monument')) {
     const maxTier = cairnMaxTier(d);
-    const cairnsInSet = inp.matched.filter(c => (c.cairnTier ?? 0) > 0);
-    const maxCount = Math.max(1, Math.round(tuning(d, 'cairn.maxCount') || 2));
-    const baseBounty = Math.max(4, Math.round(tuning(d, 'cairn.baseBounty') || 14));
-    const stepBounty = Math.max(0, Math.round(tuning(d, 'cairn.stepBounty') || 16));
+    const maxCount = cairnMaxCountOf(d);
+    const bountyScale = cairnBountyScale(d);
+    const baseBounty = Math.max(4, Math.round((tuning(d, 'cairn.baseBounty') || 14) * bountyScale));
+    const stepBounty = Math.max(0, Math.round((tuning(d, 'cairn.stepBounty') || 16) * bountyScale));
     const stepPower = Math.max(0, Math.round(tuning(d, 'cairn.stepPower') || 4));
     const erosionSets = Math.max(1, Math.round(tuning(d, 'cairn.erosionSets') || 2));
+    const cairnsInSet = inp.matched.filter(c => (c.cairnTier ?? 0) > 0);
+    if (hasScaling(d, 'cairn_avalanche_quarry')) {
+      d.passive.scalingAux = d.board.filter((c, i) => touchable(d, i) && (c.cairnTier ?? 0) > 0).length;
+    }
 
     // Existing live Cairns on board BEFORE this Set (for erosion check)
     const preExistingOtherCairnIds = d.board
@@ -828,6 +1314,16 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         .map(c => d.board.findIndex(b => b.id === c.id))
         .filter(i => i >= 0);
 
+      if (hasScaling(d, 'cairn_avalanche_quarry') && !isMonolithCrash) {
+        addMult(
+          'Continental Drift',
+          spTune('cairn_avalanche_quarry', 'singleTaxMult', 0.85),
+          'single-Cairn shatter',
+          'scaling_passive:cairn_avalanche_quarry',
+          'base'
+        );
+      }
+
       // Fold full stored bounty BEFORE multipliers and mark paid so generic Piñata loop doesn't double-pay
       let totalBounty = 0;
       for (const c of shattered) totalBounty += c.bounty ?? 0;
@@ -851,13 +1347,34 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
 
       postTasks.push(() => {
         d.passive.cairnShatteredCount += shattered.length;
+        const skipBlastForBedrock = hasScaling(d, 'cairn_bedrock_foundation');
         for (const slot of shatterSlots) {
           d._lastTriggerSlot = slot;
-          const blastArea = areaIndices(d, { shape: 'around_trigger', cols: 2, rows: 2 });
-          const hitCount = destroyCards(d, blastArea, 'explosion');
-          if (hitCount > 0) enqueue(d, 'weapon', 'explosion');
+          if (skipBlastForBedrock) {
+            const factor = spTune('cairn_bedrock_foundation', 'shatterSlotFactor', 1.5);
+            const cap = spTune('cairn_bedrock_foundation', 'shatterSlotCap', 60);
+            d._lastEventSlots = [slot];
+            scaleSlotPower(d, factor, 'last_slot', {
+              minAdd: 2,
+              capPerSlot: cap,
+              sourceRef: 'scaling_passive:cairn_bedrock_foundation',
+            });
+          } else {
+            const blastArea = areaIndices(d, { shape: 'around_trigger', cols: 2, rows: 2 });
+            const hitCount = destroyCards(d, blastArea, 'explosion');
+            if (hitCount > 0) enqueue(d, 'weapon', 'explosion');
+          }
           emit(d, 'cairn_shatter', shattered.length, isMonolithCrash ? 'Monolith Crash!' : 'Shatter!', { slots: [slot] });
           enqueue(d, 'cairnShattered');
+        }
+        if (hasScaling(d, 'cairn_tectonic_heirloom')) {
+          compoundScalingPassive(d, 'cairn_tectonic_heirloom', {
+            stacksDelta: shattered.length,
+            emitLabel: 'Heirloom!',
+          });
+        }
+        if (hasScaling(d, 'cairn_avalanche_quarry') && isMonolithCrash) {
+          compoundScalingPassive(d, 'cairn_avalanche_quarry', { emitLabel: 'Continental Drift!' });
         }
       });
     } else if (cairnsInSet.length === 1) {
@@ -881,13 +1398,22 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         }));
       }
       postTasks.push(() => {
+        if (hasScaling(d, 'cairn_bedrock_foundation') && targetSlot >= 0) {
+          const crossSlots = [targetSlot, ...getAdjacentIndices(targetSlot, d.board.length)];
+          empowerSlotsByIndices(d, crossSlots, spTune('cairn_bedrock_foundation', 'crossSlotPower', 2), {
+            sourceRef: 'scaling_passive:cairn_bedrock_foundation',
+          });
+          if (consumeOncePerSetScaling(d, 'cairn_bedrock_foundation')) {
+            compoundScalingPassive(d, 'cairn_bedrock_foundation', { emitLabel: 'Bedrock!' });
+          }
+        }
         bumpSynergy(d, 'sticky', 1);
         bumpSynergy(d, 'marks', 1);
         emit(d, 'cairn_chisel', nextTier, `Cairn T${nextTier}`, targetSlot >= 0 ? { slots: [targetSlot] } : undefined);
         enqueue(d, 'cairnChiseled');
       });
     } else if (!inp.auto) {
-      // Unanchored manual Set (0 Cairns in Set): ×0.80 tax + petrify center-most matched card if under cap
+      // Unanchored manual Set (0 Cairns in Set): ×0.80 (or ×0.70 with Heirloom) tax + petrify center-most matched card if under cap
       const unanchored = Math.min(1, Math.max(0.5, tuning(d, 'cairn.unanchoredMult') || 0.8));
       addMult('Unanchored', unanchored, 'no Cairn in Set');
 
@@ -911,6 +1437,9 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             selected: false,
           }));
           postTasks.push(() => {
+            if (hasScaling(d, 'cairn_avalanche_quarry')) {
+              d.passive.scalingAux = d.board.filter((c, i) => touchable(d, i) && (c.cairnTier ?? 0) > 0).length;
+            }
             bumpSynergy(d, 'sticky', 1);
             bumpSynergy(d, 'marks', 1);
             emit(d, 'cairn_petrify', 1, 'Cairn T1', { slots: [chosen.slot] });
@@ -950,9 +1479,28 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       d._setCtx.whiteHotEmbersInSet = whiteHotCount;
     }
 
+    const isAllOrange = !inp.graceUsed && Boolean(d._setCtx?.sameColor && d._setCtx?.setColor === 'red');
+    if (hasScaling(d, 'drake_ash_phoenix') && inp.matched.some(isCardHazard)) {
+      postTasks.push(() => triggerAshPhoenix(d));
+    }
+    if (hasScaling(d, 'drake_solar_flare') && (isAllOrange || embersInSet.length >= 2)) {
+      postTasks.push(() => {
+        const fs = ensureFightScaling(d);
+        const add = spTune('drake_solar_flare', 'burnBlastStep', 0.25);
+        const cap = 1 + spTune('drake_solar_flare', 'burnBlastCap', 2.5);
+        fs.burnMult = Math.min(cap, Math.round(((fs.burnMult ?? 1) + add) * 100) / 100);
+        fs.blastMult = Math.min(cap, Math.round(((fs.blastMult ?? 1) + add) * 100) / 100);
+        compoundScalingPassive(d, 'drake_solar_flare', { emitLabel: 'Solar Flare!' });
+      });
+    }
+
     if (embersInSet.length > 0) {
-      const smolderFlat = Math.max(0, tuning(d, 'ember.smolderFlat') || 6);
-      const whiteHotFlat = Math.max(0, tuning(d, 'ember.whiteHotFlat') || 14);
+      const furnaceActive = hasScaling(d, 'drake_white_hot_furnace');
+      const smolderFlat = furnaceActive ? 0 : Math.max(0, tuning(d, 'ember.smolderFlat') || 6);
+      const furnaceScale = furnaceActive
+        ? 1 + Math.min(spTune('drake_white_hot_furnace', 'whiteHotPctCap', 2.1), (d.passive.scalingStacks ?? 0) * spTune('drake_white_hot_furnace', 'whiteHotPctStep', 0.35))
+        : 1;
+      const whiteHotFlat = Math.max(0, Math.round((tuning(d, 'ember.whiteHotFlat') || 14) * furnaceScale));
       const perCardMult = Math.max(0, tuning(d, 'ember.perCardMult') || 0.2);
       const emberFlat = smolderCount * smolderFlat + whiteHotCount * whiteHotFlat;
       const emberMult = 1 + embersInSet.length * perCardMult;
@@ -966,6 +1514,9 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       const lastDevouredSlot =
         d.board.findIndex(b => b.id === embersInSet[embersInSet.length - 1].id);
       postTasks.push(() => {
+        if (furnaceActive && whiteHotCount > 0) {
+          compoundScalingPassive(d, 'drake_white_hot_furnace', { emitLabel: 'Crucible Furnace!' });
+        }
         bumpSynergy(d, 'burn', embersInSet.length);
         d.fightMetrics.burns += 1;
         d.fightMetrics.cardsBurned += embersInSet.length;
@@ -996,6 +1547,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
 
     if (!inp.auto) {
+      const skipPassiveKindle = hasScaling(d, 'drake_solar_flare') && embersInSet.length === 0 && !isAllOrange;
       postTasks.push(() => {
         // Untimed parity: tick down older live Embers by 1 Set (2→1 White-Hot, 1→0 Ash Dud!)
         if (d.timeLeft === null && preExistingEmberIds.length > 0) {
@@ -1011,121 +1563,266 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             }
           }
         }
-        // Every manual Set kindles 1 orthogonal neighbor (up to passiveCap)
-        const neighbors = [
-          ...new Set(inp.slots.flatMap(s => getAdjacentIndices(s, d.board.length))),
-        ].filter(i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i]));
-        if (neighbors.length > 0) {
-          kindleEmberSlots(d, [d._rng.pick(neighbors)]);
-        } else {
-          const pool = d.board
-            .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
-            .filter(i => i >= 0);
-          if (pool.length > 0) kindleEmberSlots(d, [d._rng.pick(pool)]);
+        // Every manual Set kindles 1 orthogonal neighbor (up to passiveCap) unless suppressed by Solar Conflagration
+        if (!skipPassiveKindle) {
+          const neighbors = [
+            ...new Set(inp.slots.flatMap(s => getAdjacentIndices(s, d.board.length))),
+          ].filter(i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i]));
+          if (neighbors.length > 0) {
+            kindleEmberSlots(d, [d._rng.pick(neighbors)]);
+          } else {
+            const pool = d.board
+              .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
+              .filter(i => i >= 0);
+            if (pool.length > 0) kindleEmberSlots(d, [d._rng.pick(pool)]);
+          }
         }
       });
     }
   }
 
   // ── 3. Prism Frog (`chromatic_ladder`) ──
-  if (hasPassive(d, 'chromatic_ladder') && !inp.auto && !inp.graceUsed && inp.diffCount > 0) {
-    const prev = d.passive.prismPrevDiff;
-    const diff = inp.diffCount;
-    const vaultSkip = tuning(d, 'ladder.vaultSkip') > 0;
-    const reverseOctave = tuning(d, 'ladder.reverseOctave') > 0;
+  if (hasPassive(d, 'chromatic_ladder')) {
+    if (hasScaling(d, 'frog_four_trait_virtuoso')) {
+      if (!inp.auto && d.attributes.length <= 3) {
+        addMult(
+          'Quadra Virtuoso',
+          spTune('frog_four_trait_virtuoso', 'taxMult', 0.85),
+          '≤3 active traits',
+          'scaling_passive:frog_four_trait_virtuoso',
+          'base'
+        );
+      }
+      if (d._setCtx?.shadingActive || d.attributes.length >= 4) {
+        if (inp.rainbow) {
+          const factor = spTune('frog_four_trait_virtuoso', 'rainbowStep', 1.2);
+          postTasks.push(() => {
+            if (consumeOncePerSetScaling(d, 'frog_four_trait_virtuoso')) {
+              compoundScalingPassive(d, 'frog_four_trait_virtuoso', {
+                factor,
+                emitLabel: 'Quadra Rainbow!',
+              });
+            }
+          });
+        } else {
+          const everyShading = spTune('frog_four_trait_virtuoso', 'everyShading', 2);
+          const nextShading = (d.passive.scalingAux2 ?? 0) + 1;
+          d.passive.scalingAux2 = nextShading;
+          if (nextShading % everyShading === 0) {
+            const factor = spTune('frog_four_trait_virtuoso', 'step', 1.1);
+            postTasks.push(() => {
+              if (consumeOncePerSetScaling(d, 'frog_four_trait_virtuoso')) {
+                compoundScalingPassive(d, 'frog_four_trait_virtuoso', {
+                  factor,
+                  emitLabel: 'Quadra!',
+                });
+              }
+            });
+          }
+        }
+      }
+      if (!inp.auto) {
+        const everyManual = spTune('frog_four_trait_virtuoso', 'everyManual', 3);
+        const shadingMs = spTune('frog_four_trait_virtuoso', 'shadingMs', 12000);
+        const nextCount = (d.passive.scalingAux ?? 0) + 1;
+        d.passive.scalingAux = nextCount;
+        if (nextCount % everyManual === 0) {
+          postTasks.push(() => {
+            triggerShading(d, shadingMs);
+          });
+        }
+      }
+    }
 
-    if (prev > 0 && diff > prev) {
-      const nextRung =
-        vaultSkip && prev === 1 && diff >= 3
-          ? Math.min(4, Math.max(3, diff))
-          : Math.min(4, Math.max(2, d.passive.prismRung + 1));
-      d.passive.prismRung = nextRung;
-      d.passive.prismPrevDiff = diff;
-      if (d._setCtx) {
-        d._setCtx.ladderRung = nextRung;
-        d._setCtx.ladderRepeat = false;
-      }
-      if (nextRung === 2) {
-        const flat2 = tuning(d, 'ladder.rung2Flat') || 8;
-        const mult2 =
-          d.attributes.length <= 2
-            ? Math.max(1.35, (tuning(d, 'ladder.rung2Mult') || 1.25) + 0.1)
-            : (tuning(d, 'ladder.rung2Mult') || 1.25);
-        addFlat('Chromatic Rung 2', flat2, `${prev}→${diff} differing traits`);
-        addMult('Chromatic Ladder', mult2, 'ascending step');
-      } else if (nextRung === 3) {
-        const flat3 = tuning(d, 'ladder.rung3Flat') || 18;
-        const mult3 = tuning(d, 'ladder.rung3Mult') || 1.6;
-        addFlat('Prism Apex (Rung 3)', flat3, `${prev}→${diff} Rainbow climb`);
-        addMult('Chromatic Ladder', mult3, 'Rung 3 Apex!');
+    const isSameNumber = !inp.graceUsed && d._setCtx?.numberMode === 'same';
+    const is123 = !inp.graceUsed && d._setCtx?.numberMode === 'diff';
+    const blockClimbForSpectrum = hasScaling(d, 'frog_spectrum_cascade') && !inp.auto && isSameNumber;
+    if (blockClimbForSpectrum) {
+      addMult(
+        'Chromatic Echo',
+        spTune('frog_spectrum_cascade', 'sameNumTaxMult', 0.75),
+        'Same-Number Set cannot climb',
+        'scaling_passive:frog_spectrum_cascade',
+        'base'
+      );
+    }
+    if (hasScaling(d, 'frog_spectrum_cascade')) {
+      const prevTriggered = Math.floor((d.passive.scalingAux2 ?? 0) / 100);
+      const triggerCount = (d.passive.scalingAux2 ?? 0) % 100;
+      const curTriggered = d.purityChainsTriggered;
+      const newPurityStep = curTriggered > prevTriggered;
+      if ((is123 || newPurityStep) && consumeOncePerSetScaling(d, 'frog_spectrum_cascade')) {
+        const every = spTune('frog_spectrum_cascade', 'everyTriggers', 2);
+        const nextCount = triggerCount + 1;
+        if (nextCount >= every) {
+          d.passive.scalingAux2 = curTriggered * 100;
+          postTasks.push(() => {
+            const stepPct = spTune('frog_spectrum_cascade', 'apexEchoPctStep', 10);
+            const capPct = spTune('frog_spectrum_cascade', 'apexEchoPctCap', 40);
+            d.passive.scalingAux = Math.min(capPct, (d.passive.scalingAux ?? 0) + stepPct);
+            compoundScalingPassive(d, 'frog_spectrum_cascade', { emitLabel: 'Spectrum!' });
+          });
+        } else {
+          d.passive.scalingAux2 = curTriggered * 100 + nextCount;
+        }
       } else {
-        const flat4 = tuning(d, 'ladder.rung4Flat') || 30;
-        const mult4 = tuning(d, 'ladder.rung4Mult') || 2.0;
-        addFlat('Quadra Apex (Rung 4)', flat4, `${prev}→${diff} 4-trait climb`);
-        addMult('Chromatic Ladder', mult4, 'Rung 4 Quadra Apex!');
+        d.passive.scalingAux2 = curTriggered * 100 + triggerCount;
       }
-      postTasks.push(() => {
-        if (nextRung >= 3) {
-          bumpSynergy(d, 'prism', 2);
-          const ticks = Math.max(1, Math.round(tuning(d, 'ladder.apexEvoTicks') || 1));
-          d._hooks.chargeEvolutions?.(d, ticks);
+    }
+
+    if (!inp.auto && !inp.graceUsed && inp.diffCount > 0) {
+      const prev = d.passive.prismPrevDiff;
+      const diff = inp.diffCount;
+      const vaultSkip = tuning(d, 'ladder.vaultSkip') > 0;
+      const reverseOctave = tuning(d, 'ladder.reverseOctave') > 0;
+
+      if (!blockClimbForSpectrum && prev > 0 && diff > prev) {
+        const nextRung =
+          vaultSkip && prev === 1 && diff >= 3
+            ? Math.min(4, Math.max(3, diff))
+            : Math.min(4, Math.max(2, d.passive.prismRung + 1));
+        d.passive.prismRung = nextRung;
+        d.passive.prismPrevDiff = diff;
+        if (d._setCtx) {
+          d._setCtx.ladderRung = nextRung;
+          d._setCtx.ladderRepeat = false;
         }
-        if (nextRung >= 4) {
-          grantBonusCards(d, 1, 'holo', matchedIds);
+        if (nextRung === 2) {
+          const flat2 = tuning(d, 'ladder.rung2Flat') || 8;
+          const mult2 =
+            d.attributes.length <= 2
+              ? Math.max(1.35, (tuning(d, 'ladder.rung2Mult') || 1.25) + 0.1)
+              : (tuning(d, 'ladder.rung2Mult') || 1.25);
+          addFlat('Chromatic Rung 2', flat2, `${prev}→${diff} differing traits`);
+          addMult('Chromatic Ladder', mult2, 'ascending step');
+        } else if (nextRung === 3) {
+          const flat3 = tuning(d, 'ladder.rung3Flat') || 18;
+          const mult3 = tuning(d, 'ladder.rung3Mult') || 1.6;
+          addFlat('Prism Apex (Rung 3)', flat3, `${prev}→${diff} Rainbow climb`);
+          addMult('Chromatic Ladder', mult3, 'Rung 3 Apex!');
+        } else {
+          const flat4 = tuning(d, 'ladder.rung4Flat') || 30;
+          const mult4 = tuning(d, 'ladder.rung4Mult') || 2.0;
+          addFlat('Quadra Apex (Rung 4)', flat4, `${prev}→${diff} 4-trait climb`);
+          addMult('Chromatic Ladder', mult4, 'Rung 4 Quadra Apex!');
         }
-        emit(d, 'ladder_climb', nextRung, `Rung ${nextRung}!`);
-        enqueue(d, 'ladderClimb', undefined, undefined, { rung: nextRung });
-      });
-    } else if (prev > 0 && diff === prev) {
-      d.passive.prismRung = 1;
-      d.passive.prismPrevDiff = diff;
-      if (d._setCtx) {
-        d._setCtx.ladderRung = 1;
-        d._setCtx.ladderRepeat = !inp.prismFreeNoteBeforeSet;
-      }
-      if (!inp.prismFreeNoteBeforeSet) {
-        const repMult = Math.min(1, Math.max(0.5, tuning(d, 'ladder.repeatMult') || 0.75));
-        addMult('Repeat Note', repMult, `back-to-back ${diff}-diff repeat`);
         postTasks.push(() => {
-          emit(d, 'ladder_repeat', diff, `Repeat ×${repMult}`);
+          if (nextRung >= 3) {
+            bumpSynergy(d, 'prism', 2);
+            const extraApex = hasScaling(d, 'frog_harmonic_crescendo')
+              ? Math.min(spTune('frog_harmonic_crescendo', 'extraApexEvoCap', 3), d.passive.scalingStacks ?? 0)
+              : 0;
+            const ticks = Math.max(1, Math.round(tuning(d, 'ladder.apexEvoTicks') || 1)) + extraApex;
+            d._hooks.chargeEvolutions?.(d, ticks);
+            if (hasScaling(d, 'frog_harmonic_crescendo')) {
+              compoundScalingPassive(d, 'frog_harmonic_crescendo', { emitLabel: 'Crescendo!' });
+            }
+            if (hasScaling(d, 'frog_spectrum_cascade') && (d.passive.scalingAux ?? 0) > 0) {
+              if (d._rng.next() * 100 < (d.passive.scalingAux ?? 0)) {
+                d._hooks.autoSet(d, { source: 'scaling_passive:frog_spectrum_cascade' });
+              }
+            }
+          }
+          if (nextRung >= 4) {
+            grantBonusCards(d, 1, 'holo', matchedIds);
+          }
+          emit(d, 'ladder_climb', nextRung, `Rung ${nextRung}!`);
+          enqueue(d, 'ladderClimb', undefined, undefined, { rung: nextRung });
         });
-      }
-    } else if (prev > 0 && diff < prev && reverseOctave) {
-      const nextRung = Math.min(4, Math.max(2, d.passive.prismRung + 1));
-      d.passive.prismRung = nextRung;
-      d.passive.prismPrevDiff = diff;
-      if (d._setCtx) {
-        d._setCtx.ladderRung = nextRung;
-        d._setCtx.ladderRepeat = false;
-      }
-      addFlat('Grand Symphony', 8, `descending octave ${prev}→${diff}`);
-      addMult('Grand Symphony', 1.25, 'reverse climb');
-      postTasks.push(() => {
-        emit(d, 'ladder_climb', nextRung, `Octave Rung ${nextRung}!`);
-        enqueue(d, 'ladderClimb', undefined, undefined, { rung: nextRung });
-      });
-    } else {
-      d.passive.prismRung = 1;
-      d.passive.prismPrevDiff = diff;
-      if (d._setCtx) {
-        d._setCtx.ladderRung = 1;
-        d._setCtx.ladderRepeat = false;
+      } else if (prev > 0 && diff === prev) {
+        d.passive.prismRung = 1;
+        d.passive.prismPrevDiff = diff;
+        if (d._setCtx) {
+          d._setCtx.ladderRung = 1;
+          d._setCtx.ladderRepeat = !inp.prismFreeNoteBeforeSet;
+        }
+        if (!inp.prismFreeNoteBeforeSet) {
+          const repMult = Math.min(1, Math.max(0.5, tuning(d, 'ladder.repeatMult') || 0.75));
+          addMult('Repeat Note', repMult, `back-to-back ${diff}-diff repeat`);
+          if (hasScaling(d, 'frog_harmonic_crescendo') && (d.passive.scalingStacks ?? 0) > 0) {
+            setScalingPassiveStacks(d, 'frog_harmonic_crescendo', (d.passive.scalingStacks ?? 0) - 1);
+          }
+          postTasks.push(() => {
+            emit(d, 'ladder_repeat', diff, `Repeat ×${repMult}`);
+          });
+        }
+      } else if (!blockClimbForSpectrum && prev > 0 && diff < prev && reverseOctave) {
+        const nextRung = Math.min(4, Math.max(2, d.passive.prismRung + 1));
+        d.passive.prismRung = nextRung;
+        d.passive.prismPrevDiff = diff;
+        if (d._setCtx) {
+          d._setCtx.ladderRung = nextRung;
+          d._setCtx.ladderRepeat = false;
+        }
+        addFlat('Grand Symphony', 8, `descending octave ${prev}→${diff}`);
+        addMult('Grand Symphony', 1.25, 'reverse climb');
+        postTasks.push(() => {
+          emit(d, 'ladder_climb', nextRung, `Octave Rung ${nextRung}!`);
+          enqueue(d, 'ladderClimb', undefined, undefined, { rung: nextRung });
+        });
+      } else {
+        d.passive.prismRung = 1;
+        d.passive.prismPrevDiff = diff;
+        if (d._setCtx) {
+          d._setCtx.ladderRung = 1;
+          d._setCtx.ladderRepeat = false;
+        }
       }
     }
   }
 
   // ── 4. Bandit Raccoon (`counterfeit_stamp`) ──
   if (hasPassive(d, 'counterfeit_stamp')) {
+    const hasMarkedInSet = inp.matched.some(c => isCardMarked(c, d._setCtx?.bounty));
+    if (hasScaling(d, 'raccoon_compound_interest')) {
+      const earned = Math.max(0, d.coinsEarnedThisFight ?? 0);
+      const tiers = Math.floor(earned / 20);
+      if (tiers > 0) {
+        const step = spTune('raccoon_compound_interest', 'multPer20Coins', 0.05);
+        const cap = spTune('raccoon_compound_interest', 'coinMultCap', 2.5);
+        const coinMult = Math.min(cap, Math.round((1 + tiers * step) * 100) / 100);
+        addMult(
+          'Laundered Compound',
+          coinMult,
+          `${earned}¢ earned this fight`,
+          'scaling_passive:raccoon_compound_interest',
+          'scaling'
+        );
+      }
+    }
+
     if (inp.contraband) {
       if (d._setCtx) d._setCtx.contraband = true;
       const baseFlat = tuning(d, 'contraband.flat') || 11;
       const traits = d.attributes.length;
       const traitShift = traits <= 2 ? -5 : traits === 3 ? 0 : traits === 4 ? 3 : 6;
       const contraFlat = Math.max(4, baseFlat + traitShift);
-      const contraMult = Math.max(1, tuning(d, 'contraband.mult') || 1.3);
+      let contraMult = Math.max(1, tuning(d, 'contraband.mult') || 1.3);
+      if (hasScaling(d, 'raccoon_master_forger')) {
+        const extra = Math.min(
+          spTune('raccoon_master_forger', 'contrabandMultCap', 1.5),
+          (d.passive.scalingStacks ?? 0) * spTune('raccoon_master_forger', 'contrabandMultStep', 0.15)
+        );
+        contraMult = Math.round((contraMult + extra) * 100) / 100;
+      }
       addFlat('Contraband Set', contraFlat, '1-trait near-miss forged!');
       addMult('Counterfeit Stamp', contraMult, 'Contraband heist');
       postTasks.push(() => {
+        if (hasScaling(d, 'raccoon_compound_interest')) {
+          addCoins(d, spTune('raccoon_compound_interest', 'stealCoins', 10));
+          compoundScalingPassive(d, 'raccoon_compound_interest', { emitLabel: 'Laundered!' });
+        } else if (hasScaling(d, 'raccoon_master_forger')) {
+          compoundScalingPassive(d, 'raccoon_master_forger', { emitLabel: 'Master Forger!' });
+          if ((d.passive.scalingStacks ?? 0) % 2 === 0) {
+            addShields(d, 1, 'fight');
+          }
+        } else if (hasScaling(d, 'raccoon_black_market_syndicate') && hasMarkedInSet) {
+          const fs = ensureFightScaling(d);
+          const step = spTune('raccoon_black_market_syndicate', 'markBountyStep', 0.35);
+          const cap = 1 + spTune('raccoon_black_market_syndicate', 'markBountyCap', 2.1);
+          fs.markMult = Math.min(cap, Math.round(((fs.markMult ?? 1) + step) * 100) / 100);
+          compoundScalingPassive(d, 'raccoon_black_market_syndicate', { emitLabel: 'Black Market!' });
+        }
         bumpSynergy(d, 'graces', 1);
         emit(d, 'contraband', contraFlat, 'CONTRABAND!');
         emit(d, 'grace');
@@ -1134,11 +1831,25 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       });
     } else if (!inp.auto) {
       const honestTax = tuning(d, 'contraband.honestFlatTax');
-      const honestMult = Math.min(1, Math.max(0.5, tuning(d, 'contraband.honestMult') || 0.9));
+      let honestMult = Math.min(1, Math.max(0.5, tuning(d, 'contraband.honestMult') || 0.9));
+      const syndicate = hasScaling(d, 'raccoon_black_market_syndicate');
+      if (syndicate) {
+        honestMult = Math.min(honestMult, spTune('raccoon_black_market_syndicate', 'honestTaxMult', 0.75));
+      }
       if (honestTax !== 0) addFlat('Honest Tax', honestTax, 'legal Set toll');
       addMult('Honest Tax', honestMult, 'legal Set tax');
       postTasks.push(() => {
-        if (!d.passive.stampReady) {
+        if (hasScaling(d, 'raccoon_compound_interest')) {
+          const tax = spTune('raccoon_compound_interest', 'fenceTax', 2);
+          if (d.coins > 0) d.coins = Math.max(0, d.coins - tax);
+        }
+        if (syndicate) {
+          if (hasMarkedInSet && !d.passive.stampReady) {
+            d.passive.stampReady = true;
+            d.passive.stampProgress = 0;
+            emit(d, 'stamp_ready', undefined, 'Syndicate Stamp!');
+          }
+        } else if (!d.passive.stampReady) {
           const every = Math.max(1, Math.round(tuning(d, 'contraband.stampEvery') || 3));
           d.passive.stampProgress += 1;
           if (d.passive.stampProgress >= every) {
@@ -1154,7 +1865,14 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
   // ── 5. Mimic Octopus (`three_shell_finale`) ──
   if (hasPassive(d, 'three_shell_finale')) {
     const doubleBoth = tuning(d, 'mimic.doubleFirstAndThird') > 0;
-    const focalScale = Math.max(1, Math.round(tuning(d, 'mimic.focalMult') || 2)) - 1;
+    const baseFocalMult = Math.max(2, tuning(d, 'mimic.focalMult') || 2);
+    const prestigeExtra = hasScaling(d, 'octopus_grand_prestige')
+      ? Math.min(
+          spTune('octopus_grand_prestige', 'focalCap', 5) - baseFocalMult,
+          (d.passive.scalingStacks ?? 0) * spTune('octopus_grand_prestige', 'focalAddStep', 0.5)
+        )
+      : 0;
+    const focalScale = Math.max(1, baseFocalMult + Math.max(0, prestigeExtra)) - 1;
     const focalCards = doubleBoth
       ? [inp.matched[0], inp.matched[2]].filter((c): c is Card => Boolean(c))
       : [inp.matched[2]].filter((c): c is Card => Boolean(c));
@@ -1167,13 +1885,34 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       d._setCtx.veiledInSet = veiledInSet.length;
     }
 
-    // Shell Cracker (b4-2): tapping a Sticky card 3rd cracks/breaks it immediately
-    if (!inp.auto && tuning(d, 'mimic.focalInstaCrack') > 0 && inp.matched[2] && isCardSticky(inp.matched[2])) {
-      const s3 = d.board.findIndex(b => b.id === inp.matched[2].id);
+    const thirdCard = inp.matched[2];
+    const krakenActive = hasScaling(d, 'octopus_kraken_choreography');
+    const krakenThirdTrigger = !inp.auto && krakenActive && Boolean(thirdCard && (isCardSticky(thirdCard) || isCardHazard(thirdCard)));
+
+    // Shell Cracker (b4-2) or Eight-Arm Encore: tapping a Sticky card 3rd cracks/breaks it immediately
+    if (!inp.auto && thirdCard && isCardSticky(thirdCard) && (tuning(d, 'mimic.focalInstaCrack') > 0 || krakenActive)) {
+      const s3 = d.board.findIndex(b => b.id === thirdCard.id);
       if (s3 >= 0) updateCards(d, [s3], c => ({ ...c, health: undefined, wasSticky: true }));
     }
 
     if (!inp.auto) {
+      if (krakenActive) {
+        let firstTwoBonus = 0;
+        for (const earlyCard of [inp.matched[0], inp.matched[1]]) {
+          if (!earlyCard) continue;
+          firstTwoBonus += (earlyCard.bonusPoints ?? 0) + (earlyCard.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0);
+        }
+        if (firstTwoBonus > 0) {
+          addFlat(
+            'Eight-Arm Encore',
+            -firstTwoBonus,
+            '1st & 2nd cards give 0 bonus power',
+            'scaling_passive:octopus_kraken_choreography',
+            'base'
+          );
+        }
+      }
+
       const m = mods(d);
       const bountySnap = d.gear.bounty;
       let focalFlatExtra = 0;
@@ -1183,7 +1922,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           focalFlatExtra += (BASE_RULES.holoCardBonus ?? 4) * focalScale;
           holoMultExtra += (BASE_RULES.holoCardMult ?? 0.2) * focalScale;
         }
-        if ((fc.bonusMoney ?? 0) > 0) bonusCoins += fc.bonusMoney! * focalScale;
+        if ((fc.bonusMoney ?? 0) > 0) bonusCoins += Math.round(fc.bonusMoney! * focalScale);
         if ((fc.bounty ?? 0) > 0 && !isCardSticky(fc)) focalFlatExtra += fc.bounty! * focalScale;
         if ((fc.chest ?? 0) > 0) focalFlatExtra += fc.chest! * focalScale;
         if (fc.magnet && (m.magnetDamage ?? 0) > 0) {
@@ -1192,7 +1931,28 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         if (fc.isWild) focalFlatExtra += 4 * focalScale;
       }
       if (focalFlatExtra > 0) {
-        addFlat('3rd-Tap Finale', focalFlatExtra, doubleBoth ? '1st & 3rd card bonuses ×2' : '3rd card bonuses ×2');
+        addFlat('3rd-Tap Finale', focalFlatExtra, doubleBoth ? '1st & 3rd card bonuses ×2' : `3rd card bonuses ×${Math.round((focalScale + 1) * 10) / 10}`);
+      }
+
+      if (hasScaling(d, 'octopus_ink_mirror') && thirdCard && (thirdCard.holo || thirdCard.isWild || isCardMarked(thirdCard, bountySnap))) {
+        postTasks.push(() => {
+          const holoStep = spTune('octopus_ink_mirror', 'holoChanceStep', 5);
+          const holoCap = spTune('octopus_ink_mirror', 'holoChanceCap', 40);
+          d.passive.scalingAux = Math.min(holoCap, (d.passive.scalingAux ?? 0) + holoStep);
+          const fs = ensureFightScaling(d);
+          const pStep = spTune('octopus_ink_mirror', 'refillPowerStep', 2);
+          const pCap = spTune('octopus_ink_mirror', 'refillPowerCap', 12);
+          fs.refillCardPowerBonus = Math.min(pCap, (fs.refillCardPowerBonus ?? 0) + pStep);
+          fs.refillCardPowerSource = 'scaling_passive:octopus_ink_mirror';
+          compoundScalingPassive(d, 'octopus_ink_mirror', { emitLabel: 'Chameleon Ink!' });
+        });
+      }
+
+      if (krakenThirdTrigger) {
+        postTasks.push(() => {
+          compoundScalingPassive(d, 'octopus_kraken_choreography', { emitLabel: 'Eight-Arm Encore!' });
+          d._hooks.autoSet(d, { source: 'scaling_passive:octopus_kraken_choreography' });
+        });
       }
 
       if (veiledInSet.length > 0) {
@@ -1203,10 +1963,13 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         addFlat(
           focalVeiled ? 'Blind 3rd Finale!' : 'Blind Shell',
           totalBlindFlat,
-          focalVeiled ? 'veiled card tapped 3rd (×2)!' : `${veiledInSet.length} blind shell${veiledInSet.length === 1 ? '' : 's'}`
+          focalVeiled ? 'veiled card tapped 3rd!' : `${veiledInSet.length} blind shell${veiledInSet.length === 1 ? '' : 's'}`
         );
         addMult('Three-Shell Finale', blindMult, 'matched Veiled shell');
         postTasks.push(() => {
+          if (hasScaling(d, 'octopus_grand_prestige') && focalVeiled) {
+            compoundScalingPassive(d, 'octopus_grand_prestige', { emitLabel: 'The Prestige!' });
+          }
           emit(d, 'shell_match', totalBlindFlat, focalVeiled ? 'BLIND ×2!' : 'Blind Shell!');
           enqueue(d, 'blindShellMatched', undefined, undefined, { focal: focalVeiled });
         });
@@ -1221,8 +1984,9 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
   if (hasPassive(d, 'voltaic_storm')) {
     const isAllBolt = !inp.graceUsed && inp.sameShape && inp.setShape === 'squiggle';
     const curTier = d.passive.stormTier;
-    const durationMs = Math.max(4000, tuning(d, 'storm.durationMs') || 10000);
-    const maxTimerMs = Math.max(durationMs, tuning(d, 'storm.maxTimerMs') || 20000);
+    const monsoonBonusMs = hasScaling(d, 'jellyfish_tempest_conductor') ? (d.passive.scalingAux ?? 0) : 0;
+    const durationMs = Math.max(4000, (tuning(d, 'storm.durationMs') || 10000) + monsoonBonusMs);
+    const maxTimerMs = Math.max(durationMs, (tuning(d, 'storm.maxTimerMs') || 20000) + monsoonBonusMs);
 
     if (curTier === 1) {
       const supercell = d.passive.stormAddedAttrs.length === 0;
@@ -1245,6 +2009,31 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     } else if (!inp.auto && !isAllBolt) {
       const calmMult = Math.min(1, Math.max(0.5, tuning(d, 'storm.calmMult') || 0.85));
       addMult('Calm Damper', calmMult, 'outside Voltaic Storm');
+      if (hasScaling(d, 'jellyfish_voltaic_conduit')) {
+        addMult(
+          'Arc Capacitor',
+          spTune('jellyfish_voltaic_conduit', 'calmNonBoltTax', 0.85),
+          'calm non-Bolt Set',
+          'scaling_passive:jellyfish_voltaic_conduit',
+          'base'
+        );
+      }
+    }
+
+    if (hasScaling(d, 'jellyfish_eye_of_supercell') && !inp.auto && !inp.hinted && curTier >= 1) {
+      const factor =
+        curTier === 2
+          ? spTune('jellyfish_eye_of_supercell', 'tier2Step', 1.24)
+          : spTune('jellyfish_eye_of_supercell', 'step', 1.14);
+      postTasks.push(() => {
+        compoundScalingPassive(d, 'jellyfish_eye_of_supercell', {
+          factor,
+          emitLabel: curTier === 2 ? 'Supercell!' : 'Storm Surge!',
+        });
+      });
+    }
+    if (hasScaling(d, 'jellyfish_voltaic_conduit') && isAllBolt) {
+      postTasks.push(() => triggerArcCapacitor(d));
     }
 
     if (!inp.auto) {
@@ -1313,8 +2102,29 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     const windowMs = Math.max(1500, tuning(d, 'viper.chainWindowMs') || 3000);
     if (!inp.auto) {
       const step = d.passive.viperFlurryStep;
+      const maxCoilBase = Math.max(1.1, tuning(d, 'viper.coilMaxMult') || 1.5);
+      const isParryStrike = inp.parryKind === 'parry' || inp.parryKind === 'perfect';
+      if (hasScaling(d, 'viper_serpent_parry') && (isParryStrike || (d.parry === null && step === 2))) {
+        postTasks.push(() => {
+          d.passive.scalingAux = 1; // arm full Coil on next Fang 1
+          if (d.passive.viperFlurryStep === 0) d.passive.viperCoilMult = maxCoilBase;
+          addShields(d, 1, 'wave');
+          compoundScalingPassive(d, 'viper_serpent_parry', { emitLabel: 'Fang Counter!' });
+        });
+      }
+
       if (step === 0) {
-        const coilUsed = Math.max(1, d.passive.viperCoilMult);
+        let coilUsed = Math.max(1, d.passive.viperCoilMult);
+        if (hasScaling(d, 'viper_serpent_parry') && (d.passive.scalingAux ?? 0) > 0) {
+          coilUsed = Math.max(coilUsed, maxCoilBase);
+          d.passive.scalingAux = 0;
+        }
+        if (hasScaling(d, 'viper_neurotoxin_fangs')) {
+          d.passive.scalingAux = 0; // clear half-speed penalty once Fang 1 lands
+        }
+        if (hasScaling(d, 'viper_hydra_shedding')) {
+          d.passive.scalingAux = 0; // fresh chain Echo tracker
+        }
         if (d._setCtx) {
           d._setCtx.viperCoilUsed = coilUsed;
           d._setCtx.viperStep = 1;
@@ -1330,9 +2140,19 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 1 });
         });
       } else if (step === 1) {
-        const m2 = Math.max(1, tuning(d, 'viper.secondStrikeMult') || 1.15);
+        let m2 = Math.max(1, tuning(d, 'viper.secondStrikeMult') || 1.15);
+        const hydraNoEcho = hasScaling(d, 'viper_hydra_shedding') && (d.passive.scalingAux ?? 0) === 0;
+        if (hydraNoEcho) {
+          m2 = spTune('viper_hydra_shedding', 'fang2TaxMult', 0.85);
+        }
         if (d._setCtx) d._setCtx.viperStep = 2;
-        addMult('Twin Fang', m2, '2nd strike inside 3s chain');
+        addMult(
+          hydraNoEcho ? 'Shedding Skin' : 'Twin Fang',
+          m2,
+          hydraNoEcho ? 'Fang 2 without an Echo' : '2nd strike inside 3s chain',
+          hydraNoEcho ? 'scaling_passive:viper_hydra_shedding' : undefined,
+          'base'
+        );
         d.passive.viperFlurryStep = 2;
         d.passive.viperChainMsLeft = windowMs;
         postTasks.push(() => {
@@ -1357,9 +2177,13 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         } else {
           d.passive.viperFlurryStep = 0;
           d.passive.viperChainMsLeft = 0;
-          d.passive.viperCoilMult = 1;
+          d.passive.viperCoilMult = hasScaling(d, 'viper_serpent_parry') && (d.passive.scalingAux ?? 0) > 0 ? maxCoilBase : 1;
+          if (hasScaling(d, 'viper_hydra_shedding')) d.passive.scalingAux = 0;
         }
         postTasks.push(() => {
+          if (hasScaling(d, 'viper_neurotoxin_fangs')) {
+            compoundScalingPassive(d, 'viper_neurotoxin_fangs', { emitLabel: 'Venomous!' });
+          }
           emit(d, 'viper_strike', 3, 'DEATHSTRIKE ×2!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 3 });
         });
@@ -1370,6 +2194,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         d.passive.viperFlurryStep = 0;
         d.passive.viperChainMsLeft = 0;
         d.passive.viperCoilMult = 1;
+        if (hasScaling(d, 'viper_hydra_shedding')) d.passive.scalingAux = 0;
         postTasks.push(() => {
           emit(d, 'viper_strike', 4, 'APEX FANG ×2.5!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 4 });
@@ -1397,17 +2222,19 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     const isOnBeat = isWaveOpener || isParryOnBeat || isHalfBeat || isMainPocket;
 
     if (isOnBeat) {
-      const maxStacks = Math.max(1, Math.round(tuning(d, 'beat.maxStacks') || 5));
+      const maxStacks = hareMaxHarmonyOf(d);
       d.passive.hareHarmony = Math.min(maxStacks, d.passive.hareHarmony + (isHalfBeat ? 2 : 1));
       const stacks = d.passive.hareHarmony;
       if (d._setCtx) d._setCtx.harmonyAfter = stacks;
-      const flatPer = tuning(d, 'beat.flatPerStack') || 4;
+      const flatPer = hasScaling(d, 'hare_double_time_echo') ? 0 : (tuning(d, 'beat.flatPerStack') || 4);
       const multPer = tuning(d, 'beat.multPerStack') || 0.1;
-      addFlat(
-        isHalfBeat ? 'Double-Time Beat' : 'On-Beat Harmony',
-        stacks * flatPer,
-        `${stacks}/${maxStacks} Harmony`
-      );
+      if (flatPer > 0) {
+        addFlat(
+          isHalfBeat ? 'Double-Time Beat' : 'On-Beat Harmony',
+          stacks * flatPer,
+          `${stacks}/${maxStacks} Harmony`
+        );
+      }
       addMult('4/4 Pocket', 1 + stacks * multPer, `${stacks} Harmony stack${stacks === 1 ? '' : 's'}`);
 
       if (d.timeLeft === null && stacks >= 4) {
@@ -1416,8 +2243,12 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         if (codaCount % 4 === 0) addFlat('Peak Coda!', 14, 'every 4th Peak Beat untimed');
       }
 
+      const isSameNumOnBeat = !inp.graceUsed && d._setCtx?.numberMode === 'same';
       postTasks.push(() => {
         if (stacks >= 4) {
+          if (hasScaling(d, 'hare_symphonic_crescendo')) {
+            compoundScalingPassive(d, 'hare_symphonic_crescendo', { emitLabel: 'Crescendo!' });
+          }
           if (tuning(d, 'beat.everyPeakDoubles') > 0) {
             d.doubleNext += 1;
             emit(d, 'double_ready', d.doubleNext);
@@ -1428,6 +2259,19 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
               emit(d, 'double_ready', d.doubleNext);
             }
           }
+        }
+        if (hasScaling(d, 'hare_double_time_echo') && (d.passive.scalingAux ?? 0) > 0) {
+          if (d._rng.next() * 100 < (d.passive.scalingAux ?? 0)) {
+            d._hooks.autoSet(d, { source: 'scaling_passive:hare_double_time_echo' });
+          }
+        }
+        if (
+          hasScaling(d, 'hare_fermata_overture') &&
+          (inp.parryKind === 'perfect' || isSameNumOnBeat) &&
+          consumeOncePerSetScaling(d, 'hare_fermata_overture')
+        ) {
+          d.passive.hareFermataShield = true;
+          compoundScalingPassive(d, 'hare_fermata_overture', { emitLabel: 'Fermata!' });
         }
         if (inp.rainbow && tuning(d, 'beat.rainbowFermata') > 0) {
           d.passive.hareFermataShield = true;
@@ -1447,6 +2291,9 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(label, offMult, 'outside 4/4 beat pocket');
       d.passive.hareHarmony = 0;
       d.passive.harePeakToggle = false;
+      if (hasScaling(d, 'hare_symphonic_crescendo') && (d.passive.scalingStacks ?? 0) > 0) {
+        setScalingPassiveStacks(d, 'hare_symphonic_crescendo', (d.passive.scalingStacks ?? 0) - 2);
+      }
       if (d._setCtx) d._setCtx.harmonyAfter = 0;
       postTasks.push(() => {
         emit(d, 'beat_miss', undefined, label);
@@ -1482,11 +2329,16 @@ const grantBonusCards = (d: Draft, n: number, kind: 'power' | 'gold' | 'holo', s
     .filter(i => i >= 0);
   const chosen = d._rng.shuffle(slots).slice(0, n);
   const powerBonus = powerCardBonusFor(d);
+  const goldBonus =
+    BASE_RULES.coinCardValue +
+    (hasScaling(d, 'corgi_golden_retriever')
+      ? (d.passive.scalingStacks ?? 0) * spTune('corgi_golden_retriever', 'goldAdd', 2)
+      : 0);
   updateCards(d, chosen, c =>
     kind === 'power'
       ? { ...c, bonusPoints: (c.bonusPoints ?? 0) + powerBonus }
       : kind === 'gold'
-        ? { ...c, bonusMoney: BASE_RULES.coinCardValue }
+        ? { ...c, bonusMoney: goldBonus }
         : { ...c, holo: true }
   );
   if (kind === 'holo' && chosen.length > 0) syncLiveSynergy(d);
@@ -1501,7 +2353,20 @@ const fetchBonusCards = (d: Draft, matched: Card[]) => {
   if (matched.some(isPower)) fetched.push(...grantBonusCards(d, n, 'power', ids));
   if (d.features.has('coins') && matched.some(isGold)) fetched.push(...grantBonusCards(d, n, 'gold', ids));
   if (matched.some(isHolo)) fetched.push(...grantBonusCards(d, n, 'holo', ids));
-  if (fetched.length > 0) emit(d, 'fetch', fetched.length, undefined, { slots: fetched });
+  if (fetched.length > 0) {
+    emit(d, 'fetch', fetched.length, undefined, { slots: fetched });
+    if (hasScaling(d, 'corgi_golden_retriever')) {
+      const every = spTune('corgi_golden_retriever', 'everyFetched', 3);
+      const powerAdd = spTune('corgi_golden_retriever', 'powerAdd', 2);
+      d.passive.scalingAux = (d.passive.scalingAux ?? 0) + fetched.length;
+      while ((d.passive.scalingAux ?? 0) >= every) {
+        d.passive.scalingAux -= every;
+        const fs = ensureFightScaling(d);
+        fs.cardPowerBonus = (fs.cardPowerBonus ?? 0) + powerAdd;
+        compoundScalingPassive(d, 'corgi_golden_retriever', { emitLabel: 'Golden Fetch!' });
+      }
+    }
+  }
 };
 
 /** Advance Axolotl's Big Scoop countdown by `steps` (triggers an Echo Set immediately on reaching 0). */
@@ -1510,6 +2375,16 @@ export const advanceBigScoop = (d: Draft, steps: number): boolean => {
   d.passive.scoopIn -= steps;
   if (d.passive.scoopIn <= 0) {
     d.passive.scoopIn = Math.max(1, tuning(d, 'scoop.every'));
+    if (hasScaling(d, 'axolotl_abyssal_undertow')) {
+      d.passive.scalingAux = (d.passive.scalingAux ?? 0) + 1;
+      if (d.passive.scalingAux % 2 === 0) {
+        const fs = ensureFightScaling(d);
+        const step = spTune('axolotl_abyssal_undertow', 'echoMultStep', 0.15);
+        const cap = 1 + spTune('axolotl_abyssal_undertow', 'echoMultCap', 1.5);
+        fs.echoDamageMult = Math.min(cap, Math.round(((fs.echoDamageMult ?? 1) + step) * 100) / 100);
+        compoundScalingPassive(d, 'axolotl_abyssal_undertow', { emitLabel: 'Undertow!' });
+      }
+    }
     emit(d, 'scoop');
     d._hooks.autoSet(d, { source: 'passive:big_scoop' });
     return true;
@@ -1523,23 +2398,53 @@ export const advanceBigScoop = (d: Draft, steps: number): boolean => {
  */
 export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, auto: boolean, parried = false) => {
   if (rainbow && hasPassive(d, 'deep_freeze')) {
-    const ms = tuning(d, 'deepFreeze.ms');
+    const extraMs = hasScaling(d, 'penguin_glacial_epoch') ? (d.passive.scalingAux ?? 0) : 0;
+    const ms = tuning(d, 'deepFreeze.ms') + extraMs;
     d.frozenMs = Math.max(d.frozenMs, ms);
     d.fightMetrics.freezes += 1;
     bumpSynergy(d, 'time', Math.max(1, Math.round(ms / 1000)));
     emit(d, 'freeze', ms);
   }
+  if (hasScaling(d, 'penguin_glacial_epoch')) {
+    const newFreezes = d.fightMetrics.freezes > (d.passive.scalingAux2 ?? 0);
+    d.passive.scalingAux2 = d.fightMetrics.freezes;
+    if ((rainbow || newFreezes) && consumeOncePerSetScaling(d, 'penguin_glacial_epoch')) {
+      const addMs = spTune('penguin_glacial_epoch', 'freezeAddMs', 300);
+      const maxMs = spTune('penguin_glacial_epoch', 'maxFreezeAddMs', 3000);
+      d.passive.scalingAux = Math.min(maxMs, (d.passive.scalingAux ?? 0) + addMs);
+      compoundScalingPassive(d, 'penguin_glacial_epoch', { emitLabel: 'Glacial Epoch!' });
+    }
+  }
   // Safe ordering bugfix: run Zoomies redeal BEFORE Fetch so newly Fetched bonus cards are never wiped
   if (hasPassive(d, 'zoomies') && !auto) {
-    d.passive.zoomiesIn -= 1;
-    if (d.passive.zoomiesIn <= 0) {
-      d.passive.zoomiesIn = Math.max(1, tuning(d, 'zoomies.every'));
-      redeal(d);
-      grantBonusCards(d, tuning(d, 'zoomies.powerCards'), 'power', new Set());
-      const zoomEmpower = Math.max(0, tuning(d, 'zoomies.empower'));
-      if (zoomEmpower > 0) empowerBoard(d, zoomEmpower);
-      const zoomShield = Math.max(0, tuning(d, 'zoomies.shield'));
-      if (zoomShield > 0) addShields(d, zoomShield, 'fight');
+    const pausedByRetriever = hasScaling(d, 'corgi_golden_retriever') && (d.passive.scalingAux2 ?? 0) > 0;
+    if (!pausedByRetriever) {
+      d.passive.zoomiesIn -= 1;
+      if (d.passive.zoomiesIn <= 0) {
+        d.passive.zoomiesIn = Math.max(1, tuning(d, 'zoomies.every'));
+        redeal(d);
+        grantBonusCards(d, tuning(d, 'zoomies.powerCards'), 'power', new Set());
+        const extraZoomPower = hasScaling(d, 'corgi_zoomies_overdrive') ? (d.passive.scalingAux ?? 0) : 0;
+        const zoomEmpower = Math.max(0, tuning(d, 'zoomies.empower')) + extraZoomPower;
+        if (zoomEmpower > 0) {
+          empowerBoard(
+            d,
+            zoomEmpower,
+            extraZoomPower > 0 ? 'scaling_passive:corgi_zoomies_overdrive' : 'passive:zoomies'
+          );
+        }
+        const zoomShield = Math.max(0, tuning(d, 'zoomies.shield'));
+        if (zoomShield > 0) addShields(d, zoomShield, 'fight');
+        if (hasScaling(d, 'corgi_royal_kennel')) {
+          growBoard(d, 1);
+          triggerCorgiEstate(d);
+        } else if (hasScaling(d, 'corgi_zoomies_overdrive') && consumeOncePerSetScaling(d, 'corgi_zoomies_overdrive')) {
+          const add = spTune('corgi_zoomies_overdrive', 'zoomPowerAdd', 3);
+          const cap = spTune('corgi_zoomies_overdrive', 'zoomPowerCap', 24);
+          d.passive.scalingAux = Math.min(cap, (d.passive.scalingAux ?? 0) + add);
+          compoundScalingPassive(d, 'corgi_zoomies_overdrive', { emitLabel: 'Hyper-Zoomies!' });
+        }
+      }
     }
   }
   if (hasPassive(d, 'fetch')) fetchBonusCards(d, matched);
@@ -1558,9 +2463,20 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
 
 /** The combo, Hot Streak, and Chromatic Ladder break on a mistake. */
 export const onMistakePassives = (d: Draft): void => {
+  const prevCombo = d.combo;
   d.combo = 0;
   d.bonusCombo = 0;
   d.passive.hotStreak = false;
+  if (prevCombo >= 2 && hasScaling(d, 'fox_afterburner') && (d.passive.scalingStacks ?? 0) > 0) {
+    setScalingPassiveStacks(d, 'fox_afterburner', Math.floor((d.passive.scalingStacks ?? 0) / 2));
+  }
+  if (hasScaling(d, 'raccoon_master_forger')) {
+    d.shields = 0;
+    d.waveShields = 0;
+    if ((d.passive.scalingStacks ?? 0) > 0) {
+      setScalingPassiveStacks(d, 'raccoon_master_forger', Math.floor((d.passive.scalingStacks ?? 0) / 2));
+    }
+  }
   if (hasPassive(d, 'chromatic_ladder')) {
     d.passive.prismRung = 0;
     d.passive.prismPrevDiff = 0;
@@ -1590,18 +2506,37 @@ export const tickPassives = (d: Draft, activeMs = 0, realMs = activeMs) => {
       const chargeMs =
         Math.max(2000, tuning(d, 'viper.coilChargeMs') || 6000) +
         1500 * Math.max(0, d.attributes.length - 3);
-      const maxMult = Math.max(1.1, tuning(d, 'viper.coilMaxMult') || 1.5);
-      const speedMult =
+      const baseMaxMult = Math.max(1.1, tuning(d, 'viper.coilMaxMult') || 1.5);
+      const maxMult = hasScaling(d, 'viper_neurotoxin_fangs')
+        ? Math.min(
+            spTune('viper_neurotoxin_fangs', 'coilCeilingCap', 3.0),
+            baseMaxMult + (d.passive.scalingStacks ?? 0) * spTune('viper_neurotoxin_fangs', 'coilCeilingStep', 0.25)
+          )
+        : baseMaxMult;
+      let speedMult =
         tuning(d, 'viper.windupDoubleCoil') > 0 && d.parry?.phase === 'windup' ? 2 : 1;
+      if (hasScaling(d, 'viper_neurotoxin_fangs') && (d.passive.scalingAux ?? 0) > 0) {
+        speedMult *= 0.5;
+      }
+      if (hasScaling(d, 'viper_serpent_parry') && d.parry !== null && d.parry.phase !== 'windup') {
+        speedMult *= spTune('viper_serpent_parry', 'coilSlowFactor', 0.7);
+      }
       const gain = ((maxMult - 1) / chargeMs) * realMs * speedMult;
       d.passive.viperCoilMult = Math.min(maxMult, Math.round((d.passive.viperCoilMult + gain) * 1000) / 1000);
     } else if (d.passive.viperFlurryStep >= 1 && activeMs > 0) {
       d.passive.viperChainMsLeft = Math.max(0, d.passive.viperChainMsLeft - activeMs);
       if (d.passive.viperChainMsLeft <= 0) {
-        const failedMandatory = d.passive.viperFlurryStep === 1;
+        const prevStep = d.passive.viperFlurryStep;
+        const failedMandatory = prevStep === 1;
         d.passive.viperFlurryStep = 0;
         d.passive.viperChainMsLeft = 0;
         d.passive.viperCoilMult = 1;
+        if (prevStep === 2 && hasScaling(d, 'viper_neurotoxin_fangs')) {
+          d.passive.scalingAux = 1; // stopping at Fang 2 halves next Coil ramp speed
+        }
+        if (hasScaling(d, 'viper_hydra_shedding')) {
+          d.passive.scalingAux = 0;
+        }
         if (failedMandatory) {
           emit(d, 'viper_overextend', 1, 'Overextended! −1♥');
           hurt(d, 1);
@@ -1658,5 +2593,261 @@ export const tickPassives = (d: Draft, activeMs = 0, realMs = activeMs) => {
       return { ...c, veiledFlashUntilMs: undefined };
     });
     if (flippedNew) enforceMimicFaceUpSet(d);
+  }
+};
+
+// ─── Cross-Engine Event Dispatcher for Late-Term Scaling Passives ────────────
+
+/**
+ * Invoked automatically from `run.ts` / `fight.ts` (`notifyScalingPassiveEvent`)
+ * for canonical combat events across all 42 selectable Scaling Passives.
+ */
+export const onScalingEventPassives = (
+  d: Draft,
+  eventType: ScalingPassiveEventType,
+  payload = 1
+): void => {
+  const sp = d.scalingPassive;
+  if (!sp) return;
+
+  switch (sp) {
+    case 'tabby_scar_ledger': {
+      if (eventType === 'hurt' || eventType === 'shieldBlocked' || eventType === 'overheal') {
+        if (consumeOncePerSetScaling(d, sp)) {
+          compoundScalingPassive(d, sp, { emitLabel: 'Nine Scars!' });
+        }
+      }
+      return;
+    }
+
+    case 'tabby_demolition_fervor': {
+      if (eventType === 'cardsDestroyed' && payload > 0) {
+        d.passive.scalingAux2 = 1;
+        d.passive.scalingAux = (d.passive.scalingAux ?? 0) + payload;
+        const every = spTune(sp, 'everyCards', 6);
+        const slotPower = spTune(sp, 'slotPower', 2);
+        const targetSlots = d._setCtx?.slots?.length ? [...d._setCtx.slots] : [...d.gear.lastSetSlots];
+        while ((d.passive.scalingAux ?? 0) >= every) {
+          d.passive.scalingAux -= every;
+          compoundScalingPassive(d, sp, { emitLabel: 'Catnip Detonator!' });
+          if (targetSlots.length > 0) {
+            empowerSlotsByIndices(d, targetSlots, slotPower, { sourceRef: `scaling_passive:${sp}` });
+          }
+        }
+      }
+      return;
+    }
+
+    case 'tabby_cataclysm_purr': {
+      if (eventType === 'echoSet' || eventType === 'nineLives') {
+        const fs = ensureFightScaling(d);
+        const addPct = spTune(sp, 'echoChancePct', 5);
+        const capPct = spTune(sp, 'maxEchoChancePct', 40);
+        fs.echoChanceBonus = Math.min(capPct, (fs.echoChanceBonus ?? 0) + addPct);
+        compoundScalingPassive(d, sp, { emitLabel: 'Apex Predator!' });
+      }
+      return;
+    }
+
+    case 'fox_wildfire_sly': {
+      if (eventType === 'cardBurned' && payload > 0) {
+        d.passive.scalingAux = (d.passive.scalingAux ?? 0) + payload;
+        const every = spTune(sp, 'everyBurned', 5);
+        const burnFlat = spTune(sp, 'burnFlat', 2);
+        const step = spTune(sp, 'step', 1.16);
+        const cap = spTune(sp, 'cap', 8.0);
+        while ((d.passive.scalingAux ?? 0) >= every) {
+          d.passive.scalingAux -= every;
+          const fs = ensureFightScaling(d);
+          fs.burnDamageBonus = (fs.burnDamageBonus ?? 0) + burnFlat;
+          fs.burnMult = Math.min(cap, Math.round((fs.burnMult ?? 1) * step * 1000) / 1000);
+          compoundScalingPassive(d, sp, { emitLabel: 'Wildfire!' });
+        }
+      }
+      return;
+    }
+
+    case 'panda_iron_karma': {
+      if (eventType === 'shieldBlocked') {
+        const targetSlots = d._setCtx?.slots?.length
+          ? [...d._setCtx.slots]
+          : d.gear.lastSetSlots.length
+            ? [...d.gear.lastSetSlots]
+            : d.board.slice(0, 3).map((_, i) => i);
+        empowerSlotsByIndices(d, targetSlots, spTune(sp, 'slotPower', 3), {
+          sourceRef: `scaling_passive:${sp}`,
+        });
+        compoundScalingPassive(d, sp, { emitLabel: 'Iron Karma!' });
+      }
+      return;
+    }
+
+    case 'panda_seismic_weight': {
+      if (eventType === 'healed' || eventType === 'overheal') {
+        if (consumeOncePerSetScaling(d, sp)) {
+          const atFull = d.hearts !== null && d.maxHearts !== null && d.hearts >= d.maxHearts;
+          const factor = atFull ? spTune(sp, 'fullStep', 1.2) : spTune(sp, 'step', 1.1);
+          compoundScalingPassive(d, sp, { factor, emitLabel: atFull ? 'Tectonic Full!' : 'Tectonic!' });
+        }
+      }
+      return;
+    }
+
+    case 'panda_zen_counterweight': {
+      if (eventType === 'graceUsed' || eventType === 'boardWipe') {
+        empowerSlotsByIndices(
+          d,
+          d.board.map((_, i) => i),
+          spTune(sp, 'allSlotPower', 2),
+          { sourceRef: `scaling_passive:${sp}` }
+        );
+        compoundScalingPassive(d, sp, { emitLabel: 'Shattered Zen!' });
+      }
+      return;
+    }
+
+    case 'corgi_royal_kennel': {
+      if (eventType === 'fieldGrew') {
+        triggerCorgiEstate(d);
+      }
+      return;
+    }
+
+    case 'corgi_zoomies_overdrive': {
+      if (eventType === 'boardWipe' && consumeOncePerSetScaling(d, sp)) {
+        const add = spTune(sp, 'zoomPowerAdd', 3);
+        const cap = spTune(sp, 'zoomPowerCap', 24);
+        d.passive.scalingAux = Math.min(cap, (d.passive.scalingAux ?? 0) + add);
+        compoundScalingPassive(d, sp, { emitLabel: 'Hyper-Zoomies!' });
+      }
+      return;
+    }
+
+    case 'axolotl_abyssal_undertow': {
+      if (eventType === 'parry') {
+        const stacksDelta = payload >= 2 ? 2 : 1;
+        const fs = ensureFightScaling(d);
+        const step = spTune(sp, 'echoMultStep', 0.15);
+        const cap = 1 + spTune(sp, 'echoMultCap', 1.5);
+        fs.echoDamageMult = Math.min(cap, Math.round(((fs.echoDamageMult ?? 1) + step * stacksDelta) * 100) / 100);
+        compoundScalingPassive(d, sp, {
+          stacksDelta,
+          emitLabel: stacksDelta >= 2 ? 'Perfect Undertow!' : 'Undertow!',
+        });
+      } else if (eventType === 'parrySkipped' && (d.passive.scalingStacks ?? 0) > 0) {
+        setScalingPassiveStacks(d, sp, (d.passive.scalingStacks ?? 0) - 2);
+      }
+      return;
+    }
+
+    case 'axolotl_coral_network': {
+      if (eventType === 'linkDestroyed' || eventType === 'echoSet') {
+        d.passive.scalingAux = (d.passive.scalingAux ?? 0) + 1;
+        const every = spTune(sp, 'everyLinksOrEchoes', 2);
+        if ((d.passive.scalingAux ?? 0) >= every && consumeOncePerSetScaling(d, sp)) {
+          d.passive.scalingAux = 0;
+          const fs = ensureFightScaling(d);
+          const step = spTune(sp, 'linkMultStep', 0.2);
+          const cap = 1 + spTune(sp, 'linkMultCap', 2.0);
+          fs.linkDamageMult = Math.min(cap, Math.round(((fs.linkDamageMult ?? 1) + step) * 100) / 100);
+          compoundScalingPassive(d, sp, { emitLabel: 'Coral Conduit!' });
+        }
+      }
+      return;
+    }
+
+    case 'axolotl_prophetic_tide': {
+      if (eventType === 'hintUsed' || eventType === 'graceUsed' || eventType === 'evolutionStart') {
+        // USE_HINT occurs between Set k and Set k+1, so key it to Set k+1 to avoid colliding with Set k's Grace/Evo
+        const matchKey = eventType === 'hintUsed' ? d.matches + 1 : undefined;
+        if (consumeOncePerSetScaling(d, sp, matchKey)) {
+          compoundScalingPassive(d, sp, { emitLabel: 'Oracle Surge!' });
+          advanceBigScoop(d, spTune(sp, 'scoopAdvance', 2));
+        }
+      }
+      return;
+    }
+
+    case 'cairn_avalanche_quarry': {
+      if (eventType === 'boardWipe' && (d.passive.scalingAux ?? 0) > 0) {
+        d.passive.scalingAux = 0;
+        compoundScalingPassive(d, sp, { emitLabel: 'Continental Drift!' });
+      }
+      return;
+    }
+
+    case 'drake_ash_phoenix': {
+      if (eventType === 'trapDefused' || eventType === 'boardWipe') {
+        triggerAshPhoenix(d);
+      }
+      return;
+    }
+
+    case 'raccoon_black_market_syndicate': {
+      if (eventType === 'chestOpened' || eventType === 'pinataBroken') {
+        const fs = ensureFightScaling(d);
+        const step = spTune(sp, 'markBountyStep', 0.35);
+        const cap = 1 + spTune(sp, 'markBountyCap', 2.1);
+        fs.markMult = Math.min(cap, Math.round(((fs.markMult ?? 1) + step) * 100) / 100);
+        compoundScalingPassive(d, sp, { emitLabel: 'Syndicate Haul!' });
+      }
+      return;
+    }
+
+    case 'jellyfish_voltaic_conduit': {
+      if (eventType === 'laserFired' && d.passive.stormTier >= 1) {
+        triggerArcCapacitor(d);
+      }
+      return;
+    }
+
+    case 'jellyfish_tempest_conductor': {
+      if (eventType === 'evolutionStart' && d.passive.stormTier >= 1) {
+        const addMs = spTune(sp, 'stormAddMs', 2000);
+        const capMs = spTune(sp, 'stormAddCapMs', 8000);
+        d.passive.scalingAux = Math.min(capMs, (d.passive.scalingAux ?? 0) + addMs);
+        compoundScalingPassive(d, sp, { emitLabel: 'Monsoon!' });
+      }
+      return;
+    }
+
+    case 'viper_hydra_shedding': {
+      if (eventType === 'echoSet' && d.passive.viperFlurryStep >= 1) {
+        d.passive.scalingAux = 1;
+        extendActiveViperChain(d, spTune(sp, 'chainExtendMs', 1500));
+        const targetSlots = d._setCtx?.slots?.length ? [...d._setCtx.slots] : [...d.gear.lastSetSlots];
+        if (targetSlots.length > 0) {
+          empowerSlotsByIndices(d, targetSlots, spTune(sp, 'slotPower', 3), {
+            sourceRef: `scaling_passive:${sp}`,
+          });
+        }
+        compoundScalingPassive(d, sp, { emitLabel: 'Shedding Skin!' });
+      }
+      return;
+    }
+
+    case 'hare_double_time_echo': {
+      if (
+        (eventType === 'doubleUsed' || (eventType === 'echoSet' && d.passive.hareHarmony > 0)) &&
+        consumeOncePerSetScaling(d, sp)
+      ) {
+        const stepPct = spTune(sp, 'onBeatEchoPctStep', 5);
+        const capPct = spTune(sp, 'onBeatEchoPctCap', 40);
+        d.passive.scalingAux = Math.min(capPct, (d.passive.scalingAux ?? 0) + stepPct);
+        compoundScalingPassive(d, sp, { emitLabel: 'Polyrhythm!' });
+      }
+      return;
+    }
+
+    case 'hare_fermata_overture': {
+      if ((eventType === 'evolutionStart' || (eventType === 'parry' && payload >= 2)) && consumeOncePerSetScaling(d, sp)) {
+        d.passive.hareFermataShield = true;
+        compoundScalingPassive(d, sp, { emitLabel: 'Fermata!' });
+      }
+      return;
+    }
+
+    default:
+      return;
   }
 };

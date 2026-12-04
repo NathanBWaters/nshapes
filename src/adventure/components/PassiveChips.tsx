@@ -14,7 +14,8 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { EASE } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive } from '../data/passives';
+import { formatMultiplier } from '@/utils/bigNumber';
+import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive, getScalingPassive } from '../data/passives';
 import { passiveTuningOf } from '../engine/run';
 import { beatPocketForValues, patientWindowMsForMods } from '../engine/passives';
 import type { PassiveId, RunState } from '../types';
@@ -45,7 +46,12 @@ export const patientWindowMsOf = (run: RunState): number =>
 
 /** March Hare trait-scaled `[minMs, maxMs]` Beat Pocket window matching engine `beatPocketFor`. */
 export const beatPocketWindowOf = (run: RunState): { minMs: number; maxMs: number } =>
-  beatPocketForValues(passiveTuningOf(run, 'beat.minMs') || 2200, passiveTuningOf(run, 'beat.maxMs') || 4400, run.attributes.length);
+  beatPocketForValues(
+    passiveTuningOf(run, 'beat.minMs') || 2200,
+    passiveTuningOf(run, 'beat.maxMs') || 4400,
+    run.attributes.length,
+    run.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0
+  );
 
 type PassiveChipTone = 'default' | 'lit' | 'hot' | 'safe' | 'warn' | 'danger';
 
@@ -487,6 +493,57 @@ export const PassiveChip: React.FC<{
   );
 };
 
+/** Compact live HUD chip for the fighter's single active late-term Scaling Passive (shows live compounding ×Mult). */
+export const ScalingPassiveChip: React.FC<{
+  run: RunState;
+  collapseIdle?: boolean;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  onPress?: () => void;
+}> = ({ run, collapseIdle = false, guardPress = false, noBottomBleed = false, onPress }) => {
+  const textScale = useTextScale();
+  const def = getScalingPassive(run.scalingPassive);
+  if (!def) return null;
+  const bucket = run.fightScaling?.fightMults?.[`scaling_passive:${def.id}`];
+  const liveMult = bucket?.value ?? run.passive.scalingMult ?? 1;
+  const stacks = run.passive.scalingStacks ?? bucket?.stacks ?? 0;
+  const lit = liveMult > 1.005 || stacks > 0;
+  const compactIdle = collapseIdle && !lit;
+  const label = liveMult > 1.005 ? `${def.shortHudLabel ?? def.name} ${formatMultiplier(liveMult)}` : def.shortHudLabel ?? def.name;
+  const accent = def.accent ?? '#7C3AED';
+
+  return (
+    <TouchableOpacity
+      testID={`run-scaling-passive-${def.id}`}
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(compactIdle ? 24 : 56, 24, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={{ expanded: !compactIdle }}
+      accessibilityLabel={`Scaling Stance ${def.name}: ${liveMult > 1.005 ? formatMultiplier(liveMult) : 'ready'}, ${stacks} stacks`}
+      style={[
+        st.stat,
+        lit ? [st.scalingToneLit, { borderColor: accent }] : null,
+        compactIdle && st.passiveIdlePip,
+        !lit && !compactIdle && { opacity: 0.72 },
+      ]}
+    >
+      <Icon name={def.icon} size={13} color={lit ? accent : INK} />
+      {!compactIdle && (
+        <Text
+          style={[st.statText, { fontSize: scaleText(11, textScale), color: lit ? accent : INK }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      )}
+    </TouchableOpacity>
+  );
+};
+
 const st = StyleSheet.create({
   stat: {
     flexDirection: 'row',
@@ -507,6 +564,7 @@ const st = StyleSheet.create({
   passiveToneSafe: { backgroundColor: '#D1FAE5', borderColor: '#047857' },
   passiveToneWarn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D' },
+  scalingToneLit: { backgroundColor: '#FFFBEB' },
   hareBeatChip: { gap: 4, paddingHorizontal: 7, paddingVertical: 2 },
   hareBeatPip: { width: 7, height: 7, borderRadius: 3.5, flexShrink: 0 },
   hareBeatCol: { flexShrink: 1, minWidth: 0, gap: 1.5 },
