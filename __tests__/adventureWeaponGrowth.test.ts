@@ -300,12 +300,12 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(s.gear.glassBroken).toBe(true);
   });
 
-  it('Snowball: reaching its limit raises the limit', () => {
+  it('Snowball: reaching its limit raises the limit by +3 per Avalanche', () => {
     let s = held(['snowball']);
     const cap = Math.round(weapon(s, 'snowball').modifiers!.snowballMax!);
     for (let i = 0; i < cap; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(cap + 1);
+    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(cap + 3);
   });
 
   it('Mirror Shard: reusing two spots makes it remember one Set further back', () => {
@@ -600,18 +600,23 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.fightScaling?.fightMults?.['growth:fog-lantern:0']?.value).toBeCloseTo(1.15, 4);
   });
 
-  it('Snowball: base max 6 triggers Avalanche (+1 max stack & fight-long ×1.15 compounding that survives waves)', () => {
+  it('Snowball: base max 6 triggers Avalanche every 3 clean Sets thereafter (+3 max stacks & fight-long ×1.15 compounding)', () => {
     let s = held(['snowball'], {
       level: testLevel({ foes: [{ name: 'Wave1', hp: 9999 }, { name: 'Wave2', hp: 9999 }] }),
     });
     expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(6);
     for (let i = 0; i < 6; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(7);
+    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(9);
     expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.15, 4);
-    // 7th clean Set triggers a 2nd Avalanche (compounding 1.15^2 = 1.3225!)
+    // Sets 7 and 8 climb toward cap 9 without triggering Avalanche every Set
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s, 'snowball')).toBe(1);
+    // 9th clean Set triggers Avalanche #2 (cap 9 -> 12, compounding 1.15^2 = 1.3225!)
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'snowball')).toBe(2);
+    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(12);
     expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.3225, 3);
   });
 

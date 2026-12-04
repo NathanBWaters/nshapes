@@ -107,10 +107,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   snowball: [
     {
       watch: { on: 'feat', name: 'fullSnowball' },
-      stat: { max: 1 },
+      stat: { max: 3 },
       compoundingMult: 1.15,
       look: 'Avalanche at max Snowball',
-      gives: '+1 max stack and permanent ×1.15 compounding damage (survives waves)',
+      gives: '+3 max stacks and permanent ×1.15 compounding damage (survives waves)',
     },
   ],
   'twin-seed': [
