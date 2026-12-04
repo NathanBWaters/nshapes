@@ -90,10 +90,14 @@ const ensureFightScaling = (d: Draft) => {
   return d.fightScaling;
 };
 
-/** Per-Set action guard (`max 1/Set` stances keyed on `d.matches`). */
-const consumeOncePerSetScaling = (d: Draft, id: ScalingPassiveId): boolean => {
+/** Per-Set action guard (`max 1/Set` stances keyed on `_setCtx.matchNo ?? d.matches`). */
+const consumeOncePerSetScaling = (
+  d: Draft,
+  id: ScalingPassiveId,
+  matchOverride?: number
+): boolean => {
   const key = `__spOnce:${id}`;
-  const curMatch = d.matches;
+  const curMatch = matchOverride ?? d._setCtx?.matchNo ?? d.matches;
   if (d.ruleState[key]?.matchCount === curMatch) return false;
   d.ruleState[key] = { matchCount: curMatch };
   return true;
@@ -193,7 +197,7 @@ export const initPassives = (d: Draft) => {
     scalingStacks: 0,
     scalingMult: 1,
     scalingAux: hasScaling(d, 'panda_seismic_weight') ? (d.maxHearts ?? 0) : 0,
-    scalingAux2: 0,
+    scalingAux2: hasScaling(d, 'tabby_demolition_fervor') ? 1 : 0,
   };
   // Orange Tabby Stance I (`tabby_scar_ledger`): start with -1 Max Heart (floor 2)
   if (hasScaling(d, 'tabby_scar_ledger') && !d.ruleState.__spTabbyScarHp?.fired && d.maxHearts !== null && d.maxHearts > 2) {
@@ -253,11 +257,13 @@ export const onBoardReadyPassives = (d: Draft) => {
 /** Cleanly restore any wave-scoped passive timers/traits on NEXT_WAVE. */
 export const onWaveStartPassives = (d: Draft) => {
   d.waveShields = hasPassive(d, 'thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0;
-  if (hasScaling(d, 'viper_hydra_shedding') || hasScaling(d, 'panda_zen_counterweight')) {
+  if (hasScaling(d, 'viper_hydra_shedding')) {
     d.passive.scalingAux = 0;
   }
-  if (hasScaling(d, 'corgi_golden_retriever') || hasScaling(d, 'tabby_demolition_fervor')) {
+  if (hasScaling(d, 'corgi_golden_retriever')) {
     d.passive.scalingAux2 = 0;
+  } else if (hasScaling(d, 'tabby_demolition_fervor')) {
+    d.passive.scalingAux2 = 1; // Wave Set-1 grace before quiet-Set tax
   }
 
   if (d.passive.stormTier > 0 || d.passive.stormAddedAttrs.length > 0) {
@@ -1066,14 +1072,13 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Catnip Detonator',
         spTune('tabby_demolition_fervor', 'taxMult', 0.85),
-        'no extra cards destroyed',
+        'after a quiet Set (0 extra cards destroyed)',
         'scaling_passive:tabby_demolition_fervor',
         'base'
       );
     }
-    postTasks.push(() => {
-      d.passive.scalingAux2 = 0;
-    });
+    // Reset synchronously before fx/drain so blasts/burns/lasers on THIS Set prime the NEXT Set
+    d.passive.scalingAux2 = 0;
   }
 
   if (hasScaling(d, 'fox_wildfire_sly') && !inp.auto && d.combo < 2) {
@@ -1642,16 +1647,15 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       );
     }
     if (hasScaling(d, 'frog_spectrum_cascade')) {
-      const prevPurity = Math.floor((d.passive.scalingAux2 ?? 0) / 100);
+      const prevTriggered = Math.floor((d.passive.scalingAux2 ?? 0) / 100);
       const triggerCount = (d.passive.scalingAux2 ?? 0) % 100;
-      const curPurity = d.purityChain <= 0 ? 0 : d.purityChain;
-      const newPurityStep = curPurity >= 2 && curPurity > prevPurity;
-      const storedPurity = newPurityStep ? curPurity : curPurity === 0 ? 0 : prevPurity;
+      const curTriggered = d.purityChainsTriggered;
+      const newPurityStep = curTriggered > prevTriggered;
       if ((is123 || newPurityStep) && consumeOncePerSetScaling(d, 'frog_spectrum_cascade')) {
         const every = spTune('frog_spectrum_cascade', 'everyTriggers', 2);
         const nextCount = triggerCount + 1;
         if (nextCount >= every) {
-          d.passive.scalingAux2 = storedPurity * 100;
+          d.passive.scalingAux2 = curTriggered * 100;
           postTasks.push(() => {
             const stepPct = spTune('frog_spectrum_cascade', 'apexEchoPctStep', 10);
             const capPct = spTune('frog_spectrum_cascade', 'apexEchoPctCap', 40);
@@ -1659,10 +1663,10 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             compoundScalingPassive(d, 'frog_spectrum_cascade', { emitLabel: 'Spectrum!' });
           });
         } else {
-          d.passive.scalingAux2 = storedPurity * 100 + nextCount;
+          d.passive.scalingAux2 = curTriggered * 100 + nextCount;
         }
       } else {
-        d.passive.scalingAux2 = storedPurity * 100 + triggerCount;
+        d.passive.scalingAux2 = curTriggered * 100 + triggerCount;
       }
     }
 
@@ -2103,6 +2107,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       if (hasScaling(d, 'viper_serpent_parry') && (isParryStrike || (d.parry === null && step === 2))) {
         postTasks.push(() => {
           d.passive.scalingAux = 1; // arm full Coil on next Fang 1
+          if (d.passive.viperFlurryStep === 0) d.passive.viperCoilMult = maxCoilBase;
           addShields(d, 1, 'wave');
           compoundScalingPassive(d, 'viper_serpent_parry', { emitLabel: 'Fang Counter!' });
         });
@@ -2689,9 +2694,7 @@ export const onScalingEventPassives = (
     }
 
     case 'panda_zen_counterweight': {
-      if (eventType === 'hurt' || eventType === 'shieldBlocked') {
-        d.passive.scalingAux = 1;
-      } else if (eventType === 'graceUsed' || eventType === 'boardWipe') {
+      if (eventType === 'graceUsed' || eventType === 'boardWipe') {
         empowerSlotsByIndices(
           d,
           d.board.map((_, i) => i),
@@ -2755,7 +2758,9 @@ export const onScalingEventPassives = (
 
     case 'axolotl_prophetic_tide': {
       if (eventType === 'hintUsed' || eventType === 'graceUsed' || eventType === 'evolutionStart') {
-        if (consumeOncePerSetScaling(d, sp)) {
+        // USE_HINT occurs between Set k and Set k+1, so key it to Set k+1 to avoid colliding with Set k's Grace/Evo
+        const matchKey = eventType === 'hintUsed' ? d.matches + 1 : undefined;
+        if (consumeOncePerSetScaling(d, sp, matchKey)) {
           compoundScalingPassive(d, sp, { emitLabel: 'Oracle Surge!' });
           advanceBigScoop(d, spTune(sp, 'scoopAdvance', 2));
         }

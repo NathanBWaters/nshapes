@@ -352,11 +352,53 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
       makeCard('n2', 'diamond', 'green', 2),
       makeCard('n3', 'squiggle', 'purple', 2),
     ];
-    let s = { ...narrow, board: [...sameNumTrio, ...narrow.board.slice(3)] };
-    s = playMatchedSet(s, sameNumTrio); // Wave opener is On-Beat + Same-Number!
+    // Regression #1: Perfect Parry + Same-Number On-Beat on the SAME Set must fire strictly ONCE (max 1/Set = ×1.20, NOT ×1.44!)
+    const armedParry = narrow.parry
+      ? {
+          ...narrow.parry,
+          phase: 'windup' as const,
+          msLeft: 100,
+          spec: { ...narrow.parry.spec, counter: { kind: 'any' as const } },
+        }
+      : null;
+    expect(armedParry).not.toBeNull();
+    let s: RunState = {
+      ...narrow,
+      parry: armedParry,
+      board: [...sameNumTrio, ...narrow.board.slice(3)],
+    };
+    s = playMatchedSet(s, sameNumTrio); // Wave opener is On-Beat + Same-Number + Perfect Parry!
     expect(s.passive.hareFermataShield).toBe(true);
     expect(s.passive.scalingStacks).toBe(1);
     expect(s.passive.scalingMult).toBeCloseTo(1.2, 2);
+  });
+
+  it('Orange Tabby Catnip Detonator avoids ×0.85 tax after a Blast Set and taxes only after a quiet Set', () => {
+    // With blast-powder destroying extra cards on Set 1, Set 2 must NOT pay ×0.85
+    let armed = startFighterRun('Orange Tabby', 'tabby_demolition_fervor', '2-10', {
+      charms: ['blast-powder'],
+    });
+    armed = playMatchedSet(armed); // Set 1 (Wave-1 grace) triggers Blast -> primes Set 2
+    expect(armed.passive.scalingAux2).toBe(1);
+    const armedAfter2 = playMatchedSet(armed);
+    const set2Log = armedAfter2.log.filter(e => e.kind === 'set').at(-1);
+    expect(set2Log).toBeTruthy();
+    expect(
+      Boolean(set2Log?.set?.multItems?.some(m => m.sourceRef === 'scaling_passive:tabby_demolition_fervor' && m.amount === 0.85))
+    ).toBe(false);
+
+    // Without destruction weapons, Set 1 is quiet (0 extra cards destroyed) -> Set 2 pays ×0.85
+    let quiet = startFighterRun('Orange Tabby', 'tabby_demolition_fervor', '2-10', {
+      charms: [],
+    });
+    quiet = playMatchedSet(quiet); // Set 1 quiet -> scalingAux2 = 0
+    expect(quiet.passive.scalingAux2).toBe(0);
+    const quietAfter2 = playMatchedSet(quiet);
+    const quietSet2Log = quietAfter2.log.filter(e => e.kind === 'set').at(-1);
+    expect(quietSet2Log).toBeTruthy();
+    expect(
+      Boolean(quietSet2Log?.set?.multItems?.some(m => m.sourceRef === 'scaling_passive:tabby_demolition_fervor' && m.amount === 0.85))
+    ).toBe(true);
   });
 
   it('Mimic Octopus Eight-Arm Encore zeroes 1st & 2nd card bonus power and triggers Echo + compounds on 3rd-tap Sticky/Hazard', () => {
@@ -393,6 +435,7 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(s.passive.scalingStacks).toBe(1);
     expect(s.passive.scalingMult).toBeCloseTo(1.2, 2);
     expect(s.waveShields).toBeGreaterThanOrEqual(1);
+    expect(s.passive.viperCoilMult).toBeGreaterThanOrEqual(1.5);
   });
 
   it('Storm Jellyfish Monsoon Ascension deals 2♥ on Backlash and compounds ×1.28 on clean Storm clear', () => {
