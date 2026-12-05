@@ -1246,6 +1246,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                     weapon={g.weapon}
                     build={data.weaponBuilds[g.id]}
                     growth={data.growth}
+                    growthScopeLabel="End of fight"
                     evolutionMode="preview"
                     equippedEvolutionId={data.equippedEvolutions?.[g.id] ?? null}
                     unlockedEvolutionIds={effectiveUnlockedEvolutionIds}

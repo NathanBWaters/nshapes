@@ -195,4 +195,87 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
     expect(view.getByTestId(`replay-math-detail-${holoIdx}`)).toBeTruthy();
     expect(view.getByText('Holo Shine')).toBeTruthy();
   });
+
+  it('keeps Thorn Bush Lv 3 base damage aligned with the breakdown and shows IN-FIGHT GROWTH immediately on tap', () => {
+    const level = testLevel({
+      id: 'spire-1-7',
+      name: 'Thorn Arena',
+      foes: [{ name: 'Iron Shell', hp: 5000 }],
+      rules: { hearts: 5, timer: 120 },
+    });
+    const thornBuild = { 'thorn-bush': { level: 3, tuning: {} } };
+    let run = startFight({
+      level,
+      save: {
+        selectedFighter: 'Corgi',
+        charms: ['thorn-bush'],
+      },
+      features: ALL_FEATURES,
+    });
+    run = {
+      ...withWeapons(run, getArmoryWeapon('thorn-bush', thornBuild)!),
+      weaponBuilds: thornBuild,
+    };
+
+    // Clear 5 thorned cards across 5 Sets so Thorn Bush grows to 5 stacks (+25 grown damage, ×1.64 end-of-fight)
+    for (let i = 0; i < 5; i++) {
+      const triple = findSet(run)!;
+      expect(triple).toBeDefined();
+      run = {
+        ...run,
+        board: run.board.map(c =>
+          c.id === triple[0].id
+            ? { ...c, thornAt: run.elapsedMs, holo: false }
+            : { ...c, thornAt: undefined, holo: false }
+        ),
+      };
+      const matchCards = run.board.filter(c => triple.some(t => t.id === c.id));
+      run = runReducer(run, { type: 'MATCH', cards: matchCards, rewards: matchCards.map(baseCardReward) });
+    }
+
+    const setEntries = run.log.filter(e => e.kind === 'set');
+    expect(setEntries.length).toBe(5);
+    // Inspect move #3 (the 3rd Thorn clear: +23 Thorns base, +10 Thorns growth, ×1.5 Thorn Bush mult)
+    const move3 = setEntries[2];
+    const reconstructed = ignitionFromLogEntry(move3, run.weapons.map(w => w.id), run.foeName)!;
+    const bd = buildBalatroBreakdown(reconstructed);
+    const multIdx = bd.steps.findIndex(s => s.kind === 'mult' && s.sourceRef === 'weapon:thorn-bush');
+    expect(multIdx).toBeGreaterThanOrEqual(0);
+    expect(bd.steps.some(s => s.label === 'Thorns' && s.value === '+23')).toBe(true);
+    expect(bd.steps.some(s => s.label === 'Thorns (growth)' && s.value === '+10')).toBe(true);
+
+    const view = render(
+      wrap(
+        <FightReplay
+          run={run}
+          save={createNewSave()}
+          visible
+          onClose={jest.fn()}
+        />
+      )
+    );
+
+    // Select Set #3 in FightReplay's move list (index 0 is fight start, 1..5 are Set #1..#5)
+    const move3LogIdx = run.log.indexOf(move3);
+    expect(move3LogIdx).toBeGreaterThanOrEqual(0);
+    fireEvent.press(view.getByTestId(`replay-row-${move3LogIdx}`));
+    fireEvent.press(view.getByTestId(`replay-math-${multIdx}`));
+
+    const detail = view.getByTestId(`replay-math-detail-${multIdx}`);
+    expect(detail).toBeTruthy();
+
+    // All visible Thorn Bush explainers (inline dropdown + gear card) show +23 base damage, NEVER +48
+    const whatNodes = view.getAllByTestId('weapon-explainer-what-thorn-bush');
+    expect(whatNodes.length).toBeGreaterThanOrEqual(2);
+    for (const node of whatNodes) {
+      expect(String(node.props.children)).toContain('+23 base damage');
+      expect(String(node.props.children)).not.toContain('+48 base damage');
+    }
+
+    // IN-FIGHT GROWTH rule & End-of-fight stacks are immediately visible without a second click
+    expect(view.getAllByTestId('weapon-explainer-scaling-thorn-bush').length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText(/Every Thorn cleared in time: \+5 Thorn damage and ×1\.15 compounding damage/i).length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText('End of fight: 5 stacks (+25 Thorn damage · ×1.64 mult; gentler after 3)').length).toBeGreaterThanOrEqual(2);
+    expect(view.getByText('THIS MATCH')).toBeTruthy();
+  });
 });

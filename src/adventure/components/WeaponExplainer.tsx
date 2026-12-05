@@ -32,17 +32,19 @@ import { useColorblind } from '@/utils/cardColors';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { SynergyAttrId, SynergyEdgeRole } from '../types';
+import type { SynergyAttrId, SynergyEdgeRole, WeaponGrowthDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
+import { armoryBaseWeapon, getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { WEAPON_KINDS, weaponGuide } from '../data/weaponGuide';
 import { WEAPON_GROWTH, growthKey, growthText, type GrowthState } from '../data/weaponGrowth';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import {
   BASE_BUILD,
   formatStat,
+  weaponStatDefs,
   weaponStatLines,
   type WeaponBuild,
+  type WeaponStatDef,
 } from '../data/weaponStats';
 import {
   weaponLevelDiff,
@@ -78,10 +80,12 @@ export interface WeaponExplainerProps {
   build?: WeaponBuild;
   /** A small label on the right of the name: "Equipped", "Preview"… */
   badge?: string;
-  /** After a fight: what it did, in words, and its share of the damage (0..1) for the bar */
-  result?: { text: string; share?: number };
+  /** After a fight or on a match breakdown: what it did, in words, share bar (0..1), and optional section label */
+  result?: { text: string; share?: number; label?: string };
   /** In a fight: how far the weapon has grown so far */
   growth?: GrowthState;
+  /** Label prefix for active growth stacks (e.g. "Now" during live combat, "End of fight" in replays) */
+  growthScopeLabel?: string;
   /** Optional active enemy counter dampening this weapon right now */
   counter?: ActiveWeaponCounter;
   /** Start with "more" open */
@@ -138,12 +142,64 @@ export interface WeaponExplainerProps {
 
 const roleLabel = (id: string) => WEAPON_ROLES.find(r => r.id === weaponRole(id))?.label ?? '';
 
+const fmtGrowthNum = (n: number): string => String(Math.round(n * 100) / 100);
+
+const growthCompoundingMult = (def: WeaponGrowthDef, stacks: number): number | null => {
+  if (!def.compoundingMult || def.compoundingMult <= 1 || stacks <= 0) return null;
+  let mult = 1;
+  for (let s = 1; s <= stacks; s++) {
+    const delta =
+      def.softCap && s > def.softCap.at
+        ? 1 + (def.compoundingMult - 1) * def.softCap.slope
+        : def.compoundingMult;
+    mult *= delta;
+  }
+  return mult;
+};
+
+const formatGrowthActiveSummary = (
+  def: WeaponGrowthDef,
+  stacks: number,
+  statDefs: Record<string, WeaponStatDef> | null,
+  scopeLabel: string
+): string | null => {
+  if (stacks <= 0) return null;
+  const parts: string[] = [];
+  if (def.stat) {
+    for (const [key, perStack] of Object.entries(def.stat)) {
+      const total = perStack * stacks;
+      if (!total) continue;
+      const meta = statDefs?.[key];
+      const rawLabel = meta?.label ?? key;
+      if (meta?.unit === 's') {
+        const cleanLabel = rawLabel.replace(/^seconds\s*/i, '');
+        parts.push(cleanLabel ? `+${fmtGrowthNum(total)}s ${cleanLabel}` : `+${fmtGrowthNum(total)}s`);
+      } else {
+        const unitSuffix = meta?.unit === '%' ? '%' : '';
+        parts.push(`+${fmtGrowthNum(total)}${unitSuffix} ${rawLabel}`);
+      }
+    }
+  }
+  const mult = growthCompoundingMult(def, stacks);
+  if (mult !== null && mult > 1.005) {
+    const softCapNote = def.softCap && stacks > def.softCap.at ? `; gentler after ${def.softCap.at}` : '';
+    parts.push(`×${(Math.round(mult * 100) / 100).toFixed(2)} mult${softCapNote}`);
+  }
+  const stackStr = def.max
+    ? `${stacks}/${def.max} ${stacks === 1 ? 'stack' : 'stacks'}`
+    : `${stacks} ${stacks === 1 ? 'stack' : 'stacks'}`;
+  return parts.length > 0
+    ? `${scopeLabel}: ${stackStr} (${parts.join(' · ')})`
+    : `${scopeLabel}: ${stackStr}`;
+};
+
 const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   weapon,
-  build = BASE_BUILD,
+  build: buildProp,
   badge,
   result,
   growth,
+  growthScopeLabel = 'Now',
   counter,
   defaultOpen = false,
   evolutionMode = 'preview',
@@ -175,10 +231,22 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const colorblind = useColorblind();
   const reducedMotion = useReducedMotion();
 
+  const build = buildProp ?? BASE_BUILD;
   const guide = weaponGuide(weapon.id);
   const kind = WEAPON_KINDS[guide.kind];
   const base = armoryBaseWeapon(weapon.id);
+  const statDefs = useMemo(() => (base ? weaponStatDefs(base) : null), [base]);
   const stats = base ? weaponStatLines(base, build) : [];
+  // Keep the base-rule description strictly aligned with level/tuning (never baking
+  // in-fight growth stacks into "base damage"); grown bonuses are shown in IN-FIGHT GROWTH.
+  const baseBuilt = useMemo(
+    () =>
+      base && weapon.id !== UNDERSTUDY_ID && (growth !== undefined || buildProp !== undefined)
+        ? getArmoryWeapon(weapon.id, { [weapon.id]: build })
+        : undefined,
+    [base, weapon.id, growth, buildProp, build]
+  );
+  const displayDescription = baseBuilt?.description ?? weapon.description;
   const upgradeChangeByKey = useMemo(() => {
     if (!base || upgradeToLevel === undefined || upgradeToLevel <= build.level) {
       return null;
@@ -326,7 +394,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               ]}
               testID={`weapon-explainer-what-${weapon.id}`}
             >
-              {weapon.description}
+              {displayDescription}
             </Text>
             <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
               Triggers automatically when you match
@@ -344,7 +412,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               ]}
               testID={`weapon-explainer-what-${weapon.id}`}
             >
-              {weapon.description}
+              {displayDescription}
             </Text>
             <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
               Triggers automatically when you match
@@ -361,9 +429,52 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           </View>
         )}
 
+        {/* Always-visible In-Fight Growth rules & active stacks (omitted cleanly when a weapon has no growth tracks) */}
+        {grows.length > 0 && (
+          <View style={st.scalingBox} testID={`weapon-explainer-scaling-${weapon.id}`}>
+            <View style={st.scalingHead}>
+              <Icon name="lorc/tree-branch" size={14} color="#0F766E" noShadow />
+              <Text style={st.scalingTitle} numberOfLines={1}>IN-FIGHT GROWTH</Text>
+            </View>
+            {grows.map((def, i) => {
+              const stacks = growth?.[growthKey(weapon.id, i)]?.stacks ?? 0;
+              const activeSummary = formatGrowthActiveSummary(def, stacks, statDefs, growthScopeLabel);
+              return (
+                <View key={i} style={st.growthEntry}>
+                  <Text
+                    style={[
+                      st.growthText,
+                      {
+                        fontSize: scaleText(12.5, textScale),
+                        lineHeight: Math.round(scaleText(12.5, textScale) * 1.38),
+                      },
+                    ]}
+                  >
+                    {growthText(def)}
+                  </Text>
+                  {activeSummary && (
+                    <Text
+                      style={[
+                        st.growthActiveText,
+                        {
+                          fontSize: scaleText(12, textScale),
+                          lineHeight: Math.round(scaleText(12, textScale) * 1.35),
+                        },
+                      ]}
+                      testID={`weapon-explainer-growth-active-${weapon.id}`}
+                    >
+                      {activeSummary}
+                    </Text>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         {result && (
           <View style={st.result} testID={`weapon-explainer-result-${weapon.id}`}>
-            <Text style={st.resultLabel}>THIS FIGHT</Text>
+            <Text style={st.resultLabel}>{result.label ?? 'THIS FIGHT'}</Text>
             <Text style={[st.resultText, { fontSize: scaleText(14, textScale) }]}>{result.text}</Text>
             {result.share !== undefined && result.share > 0 && (
               <View style={st.track}>
@@ -685,33 +796,6 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           )}
 
           <WeaponDemoClip weaponId={weapon.id} />
-
-          {/* In-Fight Growth (omitted cleanly when empty to keep cards punchy) */}
-          {grows.length > 0 && (
-            <View style={st.scalingBox} testID={`weapon-explainer-scaling-${weapon.id}`}>
-              <View style={st.scalingHead}>
-                <Icon name="lorc/tree-branch" size={14} color="#0F766E" noShadow />
-                <Text style={st.scalingTitle} numberOfLines={1}>IN-FIGHT GROWTH</Text>
-              </View>
-              <Text
-                style={[
-                  st.growthText,
-                  {
-                    fontSize: scaleText(12.5, textScale),
-                    lineHeight: Math.round(scaleText(12.5, textScale) * 1.38),
-                  },
-                ]}
-              >
-                <Text style={st.rowTitle}>In-fight growth: </Text>
-                {grows
-                  .map((def, i) => {
-                    const stacks = growth?.[growthKey(weapon.id, i)]?.stacks ?? 0;
-                    return `${growthText(def)}${stacks > 0 ? ` Now: ${stacks}${def.max ? `/${def.max}` : ''}.` : ''}`;
-                  })
-                  .join(' ')}
-              </Text>
-            </View>
-          )}
 
           <Row icon="lorc/crystal-shine" title={kind.label} color={kind.color} textScale={textScale}>
             {kind.blurb}
@@ -1451,18 +1535,22 @@ const st = StyleSheet.create({
   },
   liveCountText: { fontSize: 11, fontWeight: '800', color: '#5B21B6' },
 
-  // Synergy Scaling Hooks box (expanded)
+  // In-Fight Growth box (always visible on weapons with growth tracks)
   scalingBox: {
+    marginTop: 8,
     backgroundColor: '#F0FDFA',
-    borderRadius: 10,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderColor: '#0F766E',
-    padding: 9,
-    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    gap: 4,
   },
   scalingHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   scalingTitle: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#0F766E' },
-  growthText: { fontSize: 12.5, color: INK, opacity: 0.88, paddingTop: 2 },
+  growthEntry: { gap: 3 },
+  growthText: { fontSize: 12.5, color: INK, opacity: 0.9 },
+  growthActiveText: { fontSize: 12, fontWeight: '800', color: '#0F766E' },
 
   counterAlert: {
     flexDirection: 'row',

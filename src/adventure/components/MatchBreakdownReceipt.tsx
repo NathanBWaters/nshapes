@@ -218,6 +218,7 @@ export const MatchSourceDropdown: React.FC<MatchSourceDropdownProps> = ({
         weapon={weapon}
         build={context.weaponBuilds?.[weapon.id]}
         growth={context.growth}
+        growthScopeLabel={context.mode === 'preview' ? 'End of fight' : 'Now'}
         badge={badge}
         evolutionMode={context.mode === 'live' ? 'live' : 'preview'}
         liveEvolution={
@@ -232,7 +233,7 @@ export const MatchSourceDropdown: React.FC<MatchSourceDropdownProps> = ({
         evolutionLabTier={context.evolutionLabTier}
         saveContext={context.saveContext ?? undefined}
         beltSynergyIds={beltSynergyAttrSet(heldIds, weapon.id)}
-        result={resultText ? { text: resultText } : undefined}
+        result={resultText ? { text: resultText, label: scopeLabel } : undefined}
         defaultOpen={false}
       />
     );

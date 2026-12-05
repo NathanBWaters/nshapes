@@ -219,6 +219,51 @@ describe('the explainer card', () => {
     expect(liveView.queryByTestId('weapon-explainer-evo-selector-blast-powder')).toBeNull();
     liveView.unmount();
   });
+
+  it('keeps base description clean (never baking in-fight growth into base damage) and surfaces IN-FIGHT GROWTH even when collapsed', () => {
+    const build = { level: 3, tuning: {} };
+    // Simulate an end-of-fight grown Thorn Bush (5 clears = +25 grown Thorn damage baked onto weapon.description)
+    const grownThornBush = getArmoryWeapon('thorn-bush', { 'thorn-bush': build }, { damage: 25 })!;
+    expect(grownThornBush.description).toContain('+48 base damage');
+
+    const replayView = render(
+      <WeaponExplainer
+        weapon={grownThornBush}
+        build={build}
+        growth={{ 'thorn-bush#0': { stacks: 5, progress: 0 } }}
+        growthScopeLabel="End of fight"
+        result={{ text: 'Thorn Bush multiplied this Set by ×1.5 (3 scaling stacks).', label: 'THIS MATCH' }}
+        defaultOpen={false}
+      />
+    );
+
+    const desc = String(replayView.getByTestId('weapon-explainer-what-thorn-bush').props.children);
+    expect(desc).toContain('+23 base damage');
+    expect(desc).not.toContain('+48 base damage');
+    expect(replayView.getByTestId('weapon-explainer-scaling-thorn-bush')).toBeTruthy();
+    expect(replayView.getByText(/Every Thorn cleared in time: \+5 Thorn damage and ×1\.15 compounding damage/i)).toBeTruthy();
+    expect(replayView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
+      'End of fight: 5 stacks (+25 Thorn damage · ×1.64 mult; gentler after 3)'
+    );
+    expect(replayView.getByText('THIS MATCH')).toBeTruthy();
+    expect(replayView.queryByText('THIS FIGHT')).toBeNull();
+    replayView.unmount();
+
+    // Mid-fight 3 stacks (at soft-cap threshold, before diminishing returns)
+    const liveView = render(
+      <WeaponExplainer
+        weapon={getArmoryWeapon('thorn-bush', { 'thorn-bush': build }, { damage: 15 })!}
+        build={build}
+        growth={{ 'thorn-bush#0': { stacks: 3, progress: 0 } }}
+        defaultOpen={false}
+      />
+    );
+    expect(String(liveView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toContain('+23 base damage');
+    expect(liveView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
+      'Now: 3 stacks (+15 Thorn damage · ×1.52 mult)'
+    );
+    liveView.unmount();
+  });
 });
 
 describe('what each weapon did in a fight', () => {
