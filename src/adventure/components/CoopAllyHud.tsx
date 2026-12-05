@@ -74,8 +74,6 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   allyHearts,
   allyMaxHearts,
   allyCaged,
-  allyRescueProgress = 0,
-  allyRescueNeeded = 3,
   allyConnected,
   allyCombo,
   allyWardrobe = null,
@@ -122,8 +120,6 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   );
   const safeMaxHearts = Math.max(1, allyMaxHearts);
   const safeHearts = Math.max(0, Math.min(safeMaxHearts, allyHearts));
-  const safeRescueNeeded = Math.max(1, allyRescueNeeded);
-  const safeRescueProgress = Math.max(0, Math.min(safeRescueNeeded, allyRescueProgress));
   const safeGiftMax = Math.max(1, giftChargeMax);
   const safeGiftCharge = Math.max(0, Math.min(safeGiftMax, giftCharge));
   const activeTargetConnected = isSquad
@@ -213,7 +209,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                   !a.connected && st.wrapOffline,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={`${a.name}, ${a.caged ? `caged ${a.rescueProgress} of ${a.rescueNeeded}` : `${aHearts} of ${aMax} hearts`}`}
+                accessibilityLabel={`${a.name}, ${a.caged ? 'knocked out, win fight to revive at 1 heart' : `${aHearts} of ${aMax} hearts`}`}
               >
                 <View style={st.avatarWrap}>
                   <FighterAvatar
@@ -258,7 +254,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                     style={[st.rescuePill, st.squadRescuePill, rescueAnimStyle]}
                   >
                     <Text style={st.rescueText} numberOfLines={1}>
-                      {a.rescueProgress}/{a.rescueNeeded}
+                      KO · 0♥
                     </Text>
                   </Animated.View>
                 ) : (
@@ -336,7 +332,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
     <View
       testID="coop-ally-hud"
       style={[st.wrap, compact && st.wrapCompact, !allyConnected && st.wrapOffline]}
-      accessibilityLabel={`Partner ${allyName}, ${allyCaged ? `trapped in cage, rescue ${safeRescueProgress} of ${safeRescueNeeded}` : `${safeHearts} of ${safeMaxHearts} hearts`}`}
+      accessibilityLabel={`Partner ${allyName}, ${allyCaged ? 'knocked out, win fight to revive at 1 heart' : `${safeHearts} of ${safeMaxHearts} hearts`}`}
     >
       <View style={st.avatarWrap}>
         <FighterAvatar
@@ -389,7 +385,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
           <Animated.View testID="coop-ally-rescue-badge" style={[st.rescuePill, rescueAnimStyle]}>
             <Icon name="delapouite/bird-cage" size={11} color="#78350F" noShadow />
             <Text style={st.rescueText} numberOfLines={1}>
-              RESCUE! {safeRescueProgress}/{safeRescueNeeded}
+              {compact ? 'KO · 0♥' : 'KO · Win to revive!'}
             </Text>
           </Animated.View>
         ) : giftReady ? (

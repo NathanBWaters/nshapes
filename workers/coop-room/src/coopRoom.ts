@@ -1062,46 +1062,8 @@ export class CoopRoom extends DurableObject<Env> {
       );
     }
 
-    // Golden Cage rescue progress: each valid Set (amount > 0) from uncaged ally advances rescue by 1
+    // Pure Brotato Co-Op: KO'd climbers sit out the rest of the fight and revive at 1 ♥ on victory.
     const rescueEvents: CoopServerMessage[] = [];
-    if (amount > 0) {
-      const players = this.getPlayerRows();
-      for (const ally of players) {
-        if (ally.player_id === sender.player_id || ally.caged !== 1) continue;
-        const nextProgress = ally.rescue_progress + 1;
-        if (nextProgress >= ally.rescue_needed) {
-          const revivedHearts = Math.min(COOP_REVIVE_HEARTS, ally.max_hearts);
-          this.ctx.storage.sql.exec(
-            `UPDATE players SET caged = 0, rescue_progress = 0, hearts = ? WHERE player_id = ?`,
-            revivedHearts,
-            ally.player_id,
-          );
-          rescueEvents.push({
-            type: 'PLAYER_REVIVED',
-            playerId: ally.player_id,
-            rescuerPlayerId: sender.player_id,
-            hearts: revivedHearts,
-            reason: 'ally_sets',
-            seq: 0,
-          });
-        } else {
-          this.ctx.storage.sql.exec(
-            `UPDATE players SET rescue_progress = ? WHERE player_id = ?`,
-            nextProgress,
-            ally.player_id,
-          );
-          rescueEvents.push({
-            type: 'PLAYER_RESCUE_PROGRESS',
-            playerId: ally.player_id,
-            rescuerPlayerId: sender.player_id,
-            rescueProgress: nextProgress,
-            rescueNeeded: ally.rescue_needed,
-            seq: 0,
-          });
-        }
-      }
-    }
-
     const lethal = fight.bossHp === 0;
     if (lethal) {
       fight.outcome = 'victory';
@@ -1251,19 +1213,6 @@ export class CoopRoom extends DurableObject<Env> {
     fight.synergy.parries += 1;
     this.saveFight(fight, now);
 
-    // 1 ally parry immediately breaks a caged partner out of the Golden Cage!
-    const revived: Array<{ playerId: string; hearts: number }> = [];
-    for (const ally of this.getPlayerRows()) {
-      if (ally.player_id === sender.player_id || ally.caged !== 1) continue;
-      const revivedHearts = Math.min(COOP_REVIVE_HEARTS, ally.max_hearts);
-      this.ctx.storage.sql.exec(
-        `UPDATE players SET caged = 0, rescue_progress = 0, hearts = ? WHERE player_id = ?`,
-        revivedHearts,
-        ally.player_id,
-      );
-      revived.push({ playerId: ally.player_id, hearts: revivedHearts });
-    }
-
     const seq = this.bumpRoomSeq(now);
     this.broadcast({
       type: 'PARRY_SYNC',
@@ -1285,17 +1234,6 @@ export class CoopRoom extends DurableObject<Env> {
       synergy: fight.synergy,
       seq,
     });
-
-    for (const r of revived) {
-      this.broadcast({
-        type: 'PLAYER_REVIVED',
-        playerId: r.playerId,
-        rescuerPlayerId: sender.player_id,
-        hearts: r.hearts,
-        reason: 'ally_parry',
-        seq,
-      });
-    }
   }
 
   private onBoardCounterStatus(

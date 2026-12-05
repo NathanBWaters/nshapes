@@ -1,11 +1,34 @@
 import { test, expect, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 
 const COOP_PORT = Number(process.env.COOP_TEST_PORT || 8787);
 const COOP_SERVER_URL = `http://127.0.0.1:${COOP_PORT}`;
 const COOP_WS_BASE = `ws://127.0.0.1:${COOP_PORT}`;
 const SHOT_DIR = process.env.COOP_SHOT_DIR || '';
+
+function readAct1SummitHp(): { r0: number; r1: number; r2Elite: number; boss: number } {
+  const src = fs.readFileSync(path.resolve(__dirname, '../src/spire/data/encounters.ts'), 'utf8');
+  const match = src.match(
+    /SUMMIT_HP_CURVE[\s\S]*?1:\s*\{\s*start:\s*(\d+),\s*end:\s*(\d+),\s*eliteMult:\s*([\d.]+),\s*boss:\s*(\d+)/
+  );
+  if (!match) {
+    throw new Error('Could not parse Act 1 SUMMIT_HP_CURVE from src/spire/data/encounters.ts');
+  }
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const eliteMult = Number(match[3]);
+  const boss = Number(match[4]);
+  return {
+    r0: start,
+    r1: Math.round(start * Math.pow(end / Math.max(1, start), 1 / 5)),
+    r2Elite: Math.round(start * Math.pow(end / Math.max(1, start), 2 / 5) * eliteMult),
+    boss,
+  };
+}
+
+const ACT1_HP = readAct1SummitHp();
 
 async function maybeShot(page: Page, name: string): Promise<void> {
   if (!SHOT_DIR) return;
@@ -309,8 +332,28 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       }
     };
 
+    const dismissWardrobeUnlockIfOpen = async (page: Page) => {
+      const wardrobeBtn = page.getByTestId('wardrobe-unlock-continue');
+      if (await wardrobeBtn.isVisible().catch(() => false)) {
+        await wardrobeBtn.click();
+        await page.waitForTimeout(200);
+      }
+    };
+
+    const waitForRewardScreen = async (page: Page, timeout: number) => {
+      const wardrobeBtn = page.getByTestId('wardrobe-unlock-continue');
+      const reward = page.getByTestId('spire-reward-screen');
+      await expect(wardrobeBtn.or(reward).first()).toBeVisible({ timeout });
+      if (await wardrobeBtn.isVisible().catch(() => false)) {
+        await wardrobeBtn.click();
+        await page.waitForTimeout(200);
+      }
+      await expect(reward).toBeVisible({ timeout: 20_000 });
+    };
+
     const finishRewardDraft = async (page: Page) => {
       await page.waitForTimeout(350);
+      await dismissWardrobeUnlockIfOpen(page);
       await dismissSpotlightIfOpen(page);
       if (await page.getByTestId('spire-reward-next-stage').isVisible().catch(() => false)) {
         await page.getByTestId('spire-reward-next-stage').click();
@@ -381,6 +424,8 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         `/?mode=summit&seed=4242&autoplayer=true&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
       );
       await expect(hostPage.getByTestId('spire-setup')).toBeVisible({ timeout: 25_000 });
+      await hostPage.waitForTimeout(500);
+      await dismissSpotlightIfOpen(hostPage);
       await hostPage.getByTestId('spire-mode-coop').click();
       await expect(hostPage.getByTestId('coop-create-btn')).toBeVisible({ timeout: 10_000 });
 
@@ -404,8 +449,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       expect(inviteUrl).toContain(`coop=${roomCode}`);
       expect(inviteUrl).toContain('coopServer=');
 
-      // (b) Guest opens the exact invite URL, auto-joins the SAME Durable Object room
-      await guestPage.goto(inviteUrl);
+      // (b) Guest opens the exact invite URL (+ autoplayer so both players fight Boss/fights together)
+      const guestInviteUrl = `${inviteUrl}${inviteUrl.includes('?') ? '&' : '?'}autoplayer=true`;
+      await guestPage.goto(guestInviteUrl);
       await expect(guestPage.getByTestId('coop-room-code')).toHaveText(roomCode, {
         timeout: 25_000,
       });
@@ -417,13 +463,13 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await hostPage.getByTestId('coop-fighter-Axolotl').click();
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('Axolotl');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('Echo Stone');
-      await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('6 HP');
+      await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('7 HP');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('3 Hints');
 
       await guestPage.getByTestId('coop-fighter-Cinder Drake').click();
       await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('Cinder Drake');
       await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('Flint Spark');
-      await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('6 HP');
+      await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('9 HP');
 
       await expect(hostPage.getByTestId('coop-ally-status')).toContainText('Cinder Drake', {
         timeout: 10_000,
@@ -472,9 +518,10 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
       await expect(guestPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
 
-      // (d) Battle 1: verify 2× co-op HP (94 * 2 = 188) and real-time DO sync
+      // (d) Battle 1: verify 2× co-op HP and real-time DO sync
+      const b1Max = ACT1_HP.r0 * 2;
       const battle1Initial = await readFoeHp(guestPage);
-      expect(battle1Initial.max).toBe(188);
+      expect(battle1Initial.max).toBe(b1Max);
       expect(battle1Initial.hp).toBeGreaterThan(0);
 
       // Wait until Host's autoplayer lands Sets and Guest's Boss HP drops strictly below max
@@ -487,8 +534,8 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       const hostMidHp = await readFoeHp(hostPage);
       const guestMidHp = await readFoeHp(guestPage);
-      expect(hostMidHp.hp).toBeLessThan(188);
-      expect(guestMidHp.hp).toBeLessThan(188);
+      expect(hostMidHp.hp).toBeLessThan(b1Max);
+      expect(guestMidHp.hp).toBeLessThan(b1Max);
 
       await guestPage.waitForTimeout(250);
       await assertAllTextVisible(guestPage, 'Co-Op Live Twin-Critter Stage (390x844)');
@@ -511,16 +558,16 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
                     .isVisible()
                     .catch(() => false)
                 ) {
-                  return { max: 188, hp: 0 };
+                  return { max: b1Max, hp: 0 };
                 }
                 return readFoeHp(guestPage);
               },
               {
                 timeout: 15_000,
-                message: 'Reloaded Guest should hydrate 188 max HP and settle below mid-fight HP',
+                message: `Reloaded Guest should hydrate ${b1Max} max HP and settle below mid-fight HP`,
               }
             )
-            .toMatchObject({ max: 188 });
+            .toMatchObject({ max: b1Max });
           await expect
             .poll(
               async () => {
@@ -536,7 +583,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
               },
               {
                 timeout: 15_000,
-                message: 'Reloaded Guest foe HP should hydrate <= pre-reload HP (< 188)',
+                message: `Reloaded Guest foe HP should hydrate <= pre-reload HP (< ${b1Max})`,
               }
             )
             .toBeLessThanOrEqual(guestMidHp.hp);
@@ -544,8 +591,8 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       }
 
       // Wait for Battle 1 KO → BOTH advance to SpireRewardScreen with Co-Op Damage Comparison & Remaining Timer!
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 75_000 });
-      await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
+      await waitForRewardScreen(hostPage, 75_000);
+      await waitForRewardScreen(guestPage, 20_000);
       await expect(hostPage.getByTestId('coop-damage-comparison')).toBeVisible();
       await expect(hostPage.getByTestId('spire-reward-time-left')).toBeVisible();
 
@@ -564,7 +611,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (f) BACK-TO-BACK BATTLE 2 (a1-r1-c1, Magpie, 156 * 2 = 312 HP):
+      // (f) BACK-TO-BACK BATTLE 2 (a1-r1-c1, Magpie):
       // Regression test for instant 0-HP win & stuck Continue button!
       await hostPage.getByTestId('spire-node-a1-r1-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r1-c1').click({ force: true });
@@ -572,32 +619,32 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       const hostB2Hp = await readFoeHp(hostPage);
       const guestB2Hp = await readFoeHp(guestPage);
-      expect(hostB2Hp.max).toBe(312);
-      expect(guestB2Hp.max).toBe(312);
+      expect(hostB2Hp.max).toBe(ACT1_HP.r1 * 2);
+      expect(guestB2Hp.max).toBe(ACT1_HP.r1 * 2);
       expect(hostB2Hp.hp).toBeGreaterThan(0);
       expect(guestB2Hp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 75_000 });
-      await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
+      await waitForRewardScreen(hostPage, 75_000);
+      await waitForRewardScreen(guestPage, 20_000);
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (g) BATTLE 3 ELITE (a1-r2-c1, Bully Boar, 266 * 2 = 532 HP)
+      // (g) BATTLE 3 ELITE (a1-r2-c1, Bully Boar)
       await hostPage.getByTestId('spire-node-a1-r2-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r2-c1').click({ force: true });
       await enterCombatViaPreview(hostPage, guestPage);
 
       const hostB3Hp = await readFoeHp(hostPage);
       const guestB3Hp = await readFoeHp(guestPage);
-      expect(hostB3Hp.max).toBe(532);
-      expect(guestB3Hp.max).toBe(532);
+      expect(hostB3Hp.max).toBe(ACT1_HP.r2Elite * 2);
+      expect(guestB3Hp.max).toBe(ACT1_HP.r2Elite * 2);
       expect(hostB3Hp.hp).toBeGreaterThan(0);
       expect(guestB3Hp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 120_000 });
-      await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
+      await waitForRewardScreen(hostPage, 120_000);
+      await waitForRewardScreen(guestPage, 20_000);
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
@@ -701,6 +748,49 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         timeout: 10_000,
       });
 
+      // Exit gift mode on Host and let both climbers buy affordable upgrades/weapons/forge for the 2× Boss!
+      if ((await hostPage.getByTestId('spire-shop-gift-toggle').innerText().catch(() => '')).includes('GIFT MODE ON')) {
+        await hostPage.getByTestId('spire-shop-gift-toggle').click();
+        await hostPage.waitForTimeout(150);
+      }
+      const gearUpInShop = async (page: Page) => {
+        for (let i = 0; i < 3; i++) {
+          const upgBtn = page.getByTestId(`spire-shop-upgrade-${i}`);
+          if ((await upgBtn.isVisible().catch(() => false)) && (await upgBtn.isEnabled().catch(() => false))) {
+            await upgBtn.click();
+            await page.waitForTimeout(150);
+          }
+        }
+        for (let i = 0; i < 4; i++) {
+          const beltFull = await page.getByTestId('spire-shop-belt-full').isVisible().catch(() => false);
+          if (beltFull) break;
+          const weapBtn = page.getByTestId(`spire-shop-weapon-${i}`);
+          if ((await weapBtn.isVisible().catch(() => false)) && (await weapBtn.isEnabled().catch(() => false))) {
+            await weapBtn.click();
+            await page.waitForTimeout(150);
+          }
+        }
+        const forgeToggle = page.getByTestId('spire-shop-forge-toggle');
+        if ((await forgeToggle.isVisible().catch(() => false)) && (await forgeToggle.isEnabled().catch(() => false))) {
+          await forgeToggle.click();
+          await page.waitForTimeout(150);
+          const forgeTargets = page.locator('[data-testid^="spire-shop-forge-"]');
+          const count = await forgeTargets.count();
+          for (let i = 0; i < count; i++) {
+            const candidate = forgeTargets.nth(i);
+            const tid = (await candidate.getAttribute('data-testid')) || '';
+            if (tid === 'spire-shop-forge-toggle' || tid.startsWith('spire-shop-forge-preview-')) continue;
+            if ((await candidate.isVisible().catch(() => false)) && (await candidate.isEnabled().catch(() => false))) {
+              await candidate.click();
+              await page.waitForTimeout(150);
+              break;
+            }
+          }
+        }
+      };
+      await gearUpInShop(hostPage);
+      await gearUpInShop(guestPage);
+
       await hostPage.getByTestId('spire-shop-leave').click();
       await expect(hostPage.getByTestId('spire-shop-coop-status')).toContainText(
         'Waiting for Cinder Drake',
@@ -710,20 +800,20 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (k) ACT 1 BOSS (a1-r6-c1, Trap Weaver, 690 * 2 = 1380 HP) -> Reward -> ACT 2 MAP!
+      // (k) ACT 1 BOSS (a1-r6-c1, Trap Weaver) -> Reward -> ACT 2 MAP!
       await hostPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
       await guestPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
       await enterCombatViaPreview(hostPage, guestPage);
 
       const hostBossHp = await readFoeHp(hostPage);
       const guestBossHp = await readFoeHp(guestPage);
-      expect(hostBossHp.max).toBe(1380);
-      expect(guestBossHp.max).toBe(1380);
+      expect(hostBossHp.max).toBe(ACT1_HP.boss * 2);
+      expect(guestBossHp.max).toBe(ACT1_HP.boss * 2);
       expect(hostBossHp.hp).toBeGreaterThan(0);
       expect(guestBossHp.hp).toBeGreaterThan(0);
 
-      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 180_000 });
-      await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
+      await waitForRewardScreen(hostPage, 180_000);
+      await waitForRewardScreen(guestPage, 20_000);
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
 
@@ -748,7 +838,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     }
   });
 
-  test('Live Real-DO Combat Sync: Cross-Parry Stagger, Shared Synergy, Wild Card Gift, and Golden Cage + Cheer + 3-Set Revive', async ({
+  test('Live Real-DO Combat Sync: Cross-Parry Stagger, Shared Synergy, Wild Card Gift, and Brotato KO + Cheer + 1 ♥ Survive-to-Revive', async ({
     browser,
   }) => {
     test.setTimeout(90_000);
@@ -804,9 +894,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(guestPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
       await hostWs.waitFor(m => m.type === 'FIGHT_STARTED');
 
-      // 1. Ally Hit sync + Combo badge (2× = 188 HP)
+      // 1. Ally Hit sync + Combo badge (2× Foe HP)
       const initHp = await readFoeHp(guestPage);
-      expect(initHp.max).toBe(188);
+      expect(initHp.max).toBe(ACT1_HP.r0 * 2);
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 44, combo: 3, isRainbow: true });
       await expect
         .poll(async () => (await readFoeHp(guestPage)).hp, { timeout: 10_000 })
@@ -824,7 +914,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       hostWs.send({ type: 'SEND_GIFT', kind: 'wild_card' });
       await expect(guestPage.getByText(/WILD CARD/i).first()).toBeVisible({ timeout: 10_000 });
 
-      // 4. Golden Cage + Cheer + 3-Set Revive end-to-end through the real Durable Object!
+      // 4. Pure Brotato KO + Cheer + 1 ♥ Survive-to-Revive end-to-end through the real Durable Object!
       // Guest intentionally makes invalid 3-card picks on the real board to lose hearts → Golden Cage!
       const slotCombos: [string, string, string][] = [
         ['card-slot-0-0', 'card-slot-0-1', 'card-slot-0-2'],
@@ -843,26 +933,24 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       }
 
       await expect(guestPage.getByTestId('coop-cage-overlay')).toBeVisible({ timeout: 10_000 });
-      await expect(guestPage.getByTestId('coop-cage-status-text')).toContainText('0/3 Sets');
+      await expect(guestPage.getByTestId('coop-cage-status-text')).toContainText('return with 1 ♥');
 
-      // Guest taps Cheer button inside Golden Cage → Host receives real EMOTE_RECEIVED over DO!
+      // Guest taps Cheer button inside KO overlay → Host receives real EMOTE_RECEIVED over DO!
       const cheerPromise = hostWs.waitFor(m => m.type === 'EMOTE_RECEIVED' && m.emote === 'cheer');
       await guestPage.getByTestId('coop-cage-cheer-btn').click();
       await cheerPromise;
 
-      // Host lands 3 Sets → rescue progresses 1/3 → 2/3 → Golden Cage breaks open & revives Guest!
+      // Host lands 3 non-lethal Sets → Guest stays KO'd (no mid-fight rescue, Pure Brotato!)
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 15, combo: 1 });
-      await expect(guestPage.getByTestId('coop-cage-status-text')).toContainText('1/3 Sets', {
-        timeout: 10_000,
-      });
-
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 15, combo: 2 });
-      await expect(guestPage.getByTestId('coop-cage-status-text')).toContainText('2/3 Sets', {
-        timeout: 10_000,
-      });
-
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 15, combo: 3 });
-      await expect(guestPage.getByTestId('coop-cage-overlay')).toBeHidden({ timeout: 10_000 });
+      await guestPage.waitForTimeout(350);
+      await expect(guestPage.getByTestId('coop-cage-overlay')).toBeVisible();
+
+      // Surviving Host lands lethal hit → Guest revives on Reward screen with 1 ♥!
+      hostWs.send({ type: 'DEAL_DAMAGE', amount: ACT1_HP.r0 * 2 + 60, combo: 4 });
+      await expect(guestPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 15_000 });
+      await expect(guestPage.getByTestId('spire-header-hearts')).toContainText(/♥?\s*1\//);
 
       expect(pageErrors).toEqual([]);
     } finally {
@@ -871,7 +959,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     }
   });
 
-  test('Three-Player Party Climb (Real DO + Live 3P Lobby, 3× Boss HP = 282, Multi-Ally HUD & Unanimous Vote)', async ({
+  test('Three-Player Party Climb (Real DO + Live 3P Lobby, 3× Boss HP, Multi-Ally HUD & Unanimous Vote)', async ({
     browser,
   }) => {
     test.setTimeout(90_000);
@@ -901,6 +989,8 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         `/?mode=summit&seed=4242&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
       );
       await expect(hostPage.getByTestId('spire-setup')).toBeVisible({ timeout: 25_000 });
+      await hostPage.waitForTimeout(500);
+      await dismissSpotlight(hostPage);
       await hostPage.getByTestId('spire-mode-coop').click();
       await expect(hostPage.getByTestId('coop-create-btn')).toBeVisible({ timeout: 10_000 });
       await hostPage.getByTestId('coop-create-btn').click();
@@ -954,8 +1044,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
       await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
       const hp3p = await readFoeHp(hostPage);
-      // Meadow Slime base 94 HP × 3 = 282 HP
-      expect(hp3p.max).toBe(282);
+      expect(hp3p.max).toBe(ACT1_HP.r0 * 3);
       await expect(hostPage.getByTestId('coop-ally-avatar')).toBeVisible();
       await expect(hostPage.getByTestId('coop-ally-avatar-1')).toBeVisible();
       await assertAllTextVisible(hostPage, '3P Co-Op Live Combat Stage (390x844)');
@@ -968,7 +1057,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     }
   });
 
-  test('Four-Player Party Climb (Real DO + Lobby Leave/Rejoin, 4× Boss HP = 376, 3-Ally HUD & 4P Damage Chart)', async ({
+  test('Four-Player Party Climb (Real DO + Lobby Leave/Rejoin, 4× Boss HP, 3-Ally HUD & 4P Damage Chart)', async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -999,6 +1088,11 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
     const completeRewardScreen = async (page: Page) => {
       await page.waitForTimeout(300);
+      const wardrobeBtn = page.getByTestId('wardrobe-unlock-continue');
+      if (await wardrobeBtn.isVisible().catch(() => false)) {
+        await wardrobeBtn.click();
+        await page.waitForTimeout(200);
+      }
       await dismissSpotlight(page);
       if (await page.getByTestId('spire-reward-next-stage').isVisible().catch(() => false)) {
         await page.getByTestId('spire-reward-next-stage').click();
@@ -1030,6 +1124,8 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         `/?mode=summit&seed=4242&autoplayer=true&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
       );
       await expect(hostPage.getByTestId('spire-setup')).toBeVisible({ timeout: 25_000 });
+      await hostPage.waitForTimeout(500);
+      await dismissSpotlight(hostPage);
       await hostPage.getByTestId('spire-mode-coop').click();
       await expect(hostPage.getByTestId('coop-create-btn')).toBeVisible({ timeout: 10_000 });
       await hostPage.getByTestId('coop-create-btn').click();
@@ -1088,7 +1184,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       for (const p of [hostPage, g1Page, g2Page, g3Page]) {
         await expect(p.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
-        await expect(p.getByTestId('spire-encounter-preview')).toContainText('376 HP');
+        await expect(p.getByTestId('spire-encounter-preview')).toContainText(`${ACT1_HP.r0 * 4} HP`);
         await dismissSpotlight(p);
       }
       for (const p of [hostPage, g1Page, g2Page, g3Page]) {
@@ -1098,14 +1194,13 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
       await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
       const hp4p = await readFoeHp(hostPage);
-      // Meadow Slime base 94 HP × 4 = 376 HP
-      expect(hp4p.max).toBe(376);
+      expect(hp4p.max).toBe(ACT1_HP.r0 * 4);
       await expect(hostPage.getByTestId('coop-ally-avatar')).toBeVisible();
       await expect(hostPage.getByTestId('coop-ally-avatar-1')).toBeVisible();
       await expect(hostPage.getByTestId('coop-ally-avatar-2')).toBeVisible();
       await assertAllTextVisible(hostPage, '4P Co-Op Live Combat Stage (390x844)');
 
-      // Autoplayers finish 376 HP fight -> verify 4-player reward damage comparison & layout
+      // Autoplayers finish 4× fight -> verify 4-player reward damage comparison & layout
       await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 90_000 });
       await expect(hostPage.getByTestId('coop-damage-comparison')).toBeVisible({ timeout: 10_000 });
       await expect(hostPage.getByTestId('coop-damage-player-local')).toBeVisible();

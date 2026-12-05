@@ -14,9 +14,9 @@ interface UseAutoPlayerOptions {
   onSelectCard: (card: Card) => void;
 }
 
-const DELAY_BETWEEN_CARDS = 300;   // ms between selecting each card
-const DELAY_BETWEEN_SETS = 1500;   // ms after completing a set (matches reward reveal)
-const CHECK_INTERVAL = 500;        // ms between checking for sets
+const DELAY_BETWEEN_CARDS = 160;   // ms between selecting each card
+const DELAY_BETWEEN_SETS = 680;    // ms after completing a set (clears 650ms FX_BUDGET cascade)
+const CHECK_INTERVAL = 250;        // ms between checking for sets
 
 /**
  * Autoplayer hook that automatically finds and selects valid SETs.

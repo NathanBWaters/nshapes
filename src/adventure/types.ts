@@ -1878,7 +1878,9 @@ export type CoopInboundEvent =
       allyPlayerId?: string;
       rescuedName?: string;
       rescuerName?: string;
-      /** True when the local player was the one rescued from the Golden Cage */
+      hearts?: number;
+      reason?: 'ally_sets' | 'ally_parry' | 'fight_won';
+      /** True when the local player was the one rescued */
       isLocal?: boolean;
     }
   | {

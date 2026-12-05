@@ -66,7 +66,7 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
       return { label: 'OFFLINE', bg: '#FFEDD5', fg: '#C2410C', border: '#EA580C' };
     }
     if (member.caged) {
-      return { label: 'CAGED', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' };
+      return { label: 'KO', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' };
     }
     if (ready) {
       return { label: 'READY ✓', bg: '#CCFBF1', fg: '#0F766E', border: '#0F766E' };

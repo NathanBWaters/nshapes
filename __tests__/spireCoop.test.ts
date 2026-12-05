@@ -1378,8 +1378,8 @@ describe('Starfall Summit 2P Co-Op', () => {
           type: 'PLAYER_REVIVED',
           playerId: 'p1',
           rescuerPlayerId: 'p4',
-          hearts: 2,
-          reason: 'ally_parry',
+          hearts: 1,
+          reason: 'fight_won',
           seq: 2,
         });
       });
@@ -1390,6 +1390,8 @@ describe('Starfall Summit 2P Co-Op', () => {
         isLocal: true,
         rescuerName: 'Panda',
         allyPlayerId: 'p4',
+        hearts: 1,
+        reason: 'fight_won',
       });
 
       const hud4p = render(

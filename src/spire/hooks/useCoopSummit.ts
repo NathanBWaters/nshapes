@@ -861,6 +861,8 @@ export const useCoopSummit = ({
             allyPlayerId: msg.rescuerPlayerId ?? msg.playerId,
             rescuedName,
             rescuerName,
+            hearts: msg.hearts,
+            reason: msg.reason,
             isLocal,
           });
           break;

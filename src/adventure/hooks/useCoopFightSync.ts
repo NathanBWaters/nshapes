@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
+import { COOP_REVIVE_HEARTS } from '@/coop/protocol';
 import { triggerHealHaptic } from '@/utils/haptics';
 import { sfx } from '@/audio';
 import type {
@@ -283,19 +284,33 @@ export const useCoopFightSync = ({
       } else if (ev.kind === 'ally_rescued') {
         const who = shortCoopName(ev.rescuedName ?? cs.allyName);
         if (ev.isLocal) {
+          const reviveHearts = Math.max(1, ev.hearts ?? COOP_REVIVE_HEARTS);
           const rescuerLabel = ev.rescuerName
             ? shortCoopName(ev.rescuerName)
             : cs.allies && cs.allies.length > 1
               ? 'Your party'
               : shortCoopName(cs.allyName);
           rescuedLocalInPulse = true;
-          dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: rescuerLabel });
+          dispatch({
+            type: 'COOP_SET_CAGED',
+            caged: false,
+            reviveHearts,
+            rescuedByName: rescuerLabel,
+          });
           conductor.triggerHeal();
           void triggerHealHaptic();
-          showCoopCallout(`${rescuerLabel} broke your cage! +2 ♥`);
+          showCoopCallout(
+            ev.reason === 'fight_won'
+              ? `Team victory! Revived with ${reviveHearts} ♥`
+              : `${rescuerLabel} revived you! +${reviveHearts} ♥`
+          );
         } else {
           pulseAllyReaction('ecstatic', ev.allyPlayerId);
-          showCoopCallout(`${who} broke free!`);
+          showCoopCallout(
+            ev.reason === 'fight_won'
+              ? `${who} returned at ${Math.max(1, ev.hearts ?? COOP_REVIVE_HEARTS)} ♥!`
+              : `${who} is back!`
+          );
         }
       } else if (ev.kind === 'ally_emote') {
         const who = shortCoopName(ev.fromName ?? cs.allyName);
@@ -364,10 +379,15 @@ export const useCoopFightSync = ({
     } else if (prevPropCaged && !cs.localCaged && runRef.current.caged && !rescuedLocalInPulse) {
       const rescuerLabel =
         cs.allies && cs.allies.length > 1 ? 'Your party' : shortCoopName(cs.allyName);
-      dispatch({ type: 'COOP_SET_CAGED', caged: false, rescuedByName: rescuerLabel });
+      dispatch({
+        type: 'COOP_SET_CAGED',
+        caged: false,
+        reviveHearts: COOP_REVIVE_HEARTS,
+        rescuedByName: rescuerLabel,
+      });
       conductor.triggerHeal();
       void triggerHealHaptic();
-      showCoopCallout(`${rescuerLabel} broke your cage! +2 ♥`);
+      showCoopCallout(`Team victory! Revived with ${COOP_REVIVE_HEARTS} ♥`);
     }
 
     if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {

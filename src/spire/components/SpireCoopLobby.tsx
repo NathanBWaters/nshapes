@@ -176,7 +176,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
             <Eyebrow text="2–4P CO-OP PARTY" color={COLORS.actionYellow} />
             <Text style={st.title}>Starfall Party Climb</Text>
             <Text style={st.sub}>
-              Shared boards, 2× / 3× / 4× foe HP scaling, Cross-Parries, shared Synergy &amp; Golden Cage revives!
+              Shared boards, 2× / 3× / 4× foe HP scaling, Cross-Parries, shared Synergy &amp; survive-to-revive!
             </Text>
           </View>
           <View
@@ -206,7 +206,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
           <View style={st.ruleRow}>
             <Icon name="delapouite/bird-cage" size={13} color="#B45309" noShadow />
             <Text style={st.ruleText}>
-              <Text style={st.ruleBold}>Golden Cage Rescue:</Text> If your partner hits 0 ♥, match 3 Sets or land 1 Parry to free them!
+              <Text style={st.ruleBold}>Knockout &amp; Revive:</Text> If a climber hits 0 ♥, they sit out the fight — win with any survivor and they return at 1 ♥!
             </Text>
           </View>
         </View>

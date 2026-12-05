@@ -560,7 +560,7 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       );
 
       expect(view.getByTestId('coop-ally-rescue-badge')).toBeTruthy();
-      expect(view.getByText('RESCUE! 2/3')).toBeTruthy();
+      expect(view.getByText('KO · Win to revive!')).toBeTruthy();
       expect(view.queryByTestId('coop-send-gift-btn')).toBeNull();
     });
 
@@ -578,9 +578,9 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       );
 
       expect(view.getByTestId('coop-cage-overlay')).toBeTruthy();
-      expect(view.getByTestId('coop-cage-progress')).toBeTruthy();
+      expect(view.getByText('KNOCKED OUT · 0 HEARTS')).toBeTruthy();
       expect(
-        view.getByText('Waiting for Penguin: 1/3 Sets or 1 Parry to break you free!')
+        view.getByText("If Penguin wins this fight, you'll return with 1 ♥!")
       ).toBeTruthy();
       expect(view.getByText('delapouite/bird-cage')).toBeTruthy();
 

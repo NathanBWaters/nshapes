@@ -35,8 +35,8 @@ export const COOP_MAX_PLAYERS = 4;
 /** Number of ally Sets required to break a caged partner out of the Golden Cage. */
 export const COOP_CAGE_RESCUE_SETS = 3;
 
-/** Hearts restored when a caged player is revived by ally Sets or ally Parry. */
-export const COOP_REVIVE_HEARTS = 2;
+/** Hearts restored when a KO'd climber survives via teammate victory (Brotato survive-to-revive). */
+export const COOP_REVIVE_HEARTS = 1;
 
 /** Sanity clamp for any single reported Set damage hit (supports exponential Act 3 & Endless scaling). */
 export const COOP_MAX_SINGLE_HIT_DAMAGE = 100_000_000;

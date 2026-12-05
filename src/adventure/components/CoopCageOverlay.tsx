@@ -1,10 +1,10 @@
 /**
- * Starfall Summit 2P Co-Op — Golden Cage Board Overlay.
+ * Starfall Summit Co-Op — Knocked Out (Pure Brotato) Board Overlay.
  *
  * Displayed over the player's card board whenever they drop to 0 hearts in
- * 2P Co-Op mode. Locks board interactions while keeping the battle stage,
- * Boss HP, Parry Intent Bar, and Partner HUD visible above. Shows live rescue
- * progress ("Waiting for ally: X/3 Sets or 1 Parry to break you free!") and a
+ * Co-Op mode. Locks board interactions while keeping the battle stage,
+ * Boss HP, Parry Intent Bar, and Partner HUD visible above. Shows Pure Brotato
+ * KO status (revive at 1 ♥ if any surviving teammate wins the fight) and a
  * tap-to-cheer button that sends an encouraging emote pulse to your partner.
  *
  * Guardrails:
@@ -27,26 +27,24 @@ import Icon from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import { EASE, SPRING } from '@/utils/motion';
 import { INK } from './ui';
 
 export interface CoopCageOverlayProps {
   visible: boolean;
   allyName: string;
-  rescueProgress: number;
-  rescueNeeded: number;
+  rescueProgress?: number;
+  rescueNeeded?: number;
   effects?: boolean;
   onCheer?: (emote: string) => void;
 }
 
-const CHEER_EMOTES = ['Go! Go! Go!', 'You got this!', 'Break me out!', 'Nice Set!'] as const;
+const CHEER_EMOTES = ['Go! Go! Go!', 'You got this!', 'Finish them!', 'Nice Set!'] as const;
 const CAGE_BAR_SLOTS = [0, 1, 2, 3, 4, 5] as const;
 
 const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
   visible,
   allyName,
-  rescueProgress,
-  rescueNeeded,
   effects = true,
   onCheer,
 }) => {
@@ -56,12 +54,7 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
   const [cheerFlash, setCheerFlash] = useState<string | null>(null);
   const cheerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const safeNeeded = Math.max(1, rescueNeeded);
-  const safeProgress = Math.max(0, Math.min(safeNeeded, rescueProgress));
-  const fillPct = safeProgress / safeNeeded;
-
   const cageFloatY = useSharedValue(0);
-  const barScaleX = useSharedValue(fillPct);
   const cheerPop = useSharedValue(1);
 
   const shouldFloat = visible && appActive && effects && !reducedMotion;
@@ -83,22 +76,11 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
     return () => cancelAnimation(cageFloatY);
   }, [shouldFloat, cageFloatY]);
 
-  useEffect(() => {
-    cancelAnimation(barScaleX);
-    if (!effects || reducedMotion) {
-      barScaleX.value = fillPct;
-      return;
-    }
-    barScaleX.value = withTiming(fillPct, { duration: MS.move, easing: EASE.enter });
-    return () => cancelAnimation(barScaleX);
-  }, [fillPct, effects, reducedMotion, barScaleX]);
-
   useEffect(() => () => {
     cancelAnimation(cageFloatY);
-    cancelAnimation(barScaleX);
     cancelAnimation(cheerPop);
     if (cheerTimerRef.current) clearTimeout(cheerTimerRef.current);
-  }, [cageFloatY, barScaleX, cheerPop]);
+  }, [cageFloatY, cheerPop]);
 
   const handleCheer = useCallback(() => {
     const nextIdx = cheerCount % CHEER_EMOTES.length;
@@ -124,23 +106,20 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
     transform: [{ translateY: cageFloatY.value }],
   }));
 
-  const fillStyle = useAnimatedStyle(() => ({
-    opacity: barScaleX.value <= 0.001 ? 0 : 1,
-    transform: [{ scaleX: Math.max(0.0001, barScaleX.value) }],
-  }));
-
   const cheerBtnAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: cheerPop.value }],
   }));
 
   if (!visible) return null;
 
+  const targetSubject = allyName === 'your allies' ? 'any teammate' : allyName;
+
   return (
     <View
       testID="coop-cage-overlay"
       style={st.backdrop}
       accessibilityViewIsModal
-      accessibilityLabel={`Trapped in the Golden Cage. Waiting for ${allyName}: ${safeProgress} of ${safeNeeded} Sets or 1 Parry to break you free.`}
+      accessibilityLabel={`Knocked out at 0 hearts. If ${targetSubject} wins this fight, you return with 1 heart.`}
     >
       {/* Storybook golden cage bars framing the locked board */}
       <View pointerEvents="none" style={st.barsLayer}>
@@ -162,33 +141,11 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
             <Icon name="delapouite/bird-cage" size={34} color="#78350F" />
           </Animated.View>
 
-          <Text style={st.eyebrow}>GOLDEN CAGE · 0 HEARTS</Text>
-          <Text style={st.title}>Hold tight!</Text>
+          <Text style={st.eyebrow}>KNOCKED OUT · 0 HEARTS</Text>
+          <Text style={st.title}>Hang in there!</Text>
           <Text testID="coop-cage-status-text" style={st.subtitle}>
-            Waiting for {allyName}: {safeProgress}/{safeNeeded} Sets or 1 Parry to break you free!
+            If {targetSubject} wins this fight, you&apos;ll return with 1 ♥!
           </Text>
-
-          {/* Live rescue progress bar + pip markers */}
-          <View style={st.progressBlock}>
-            <View testID="coop-cage-progress" style={st.progressTrack}>
-              <Animated.View style={[st.progressFill, fillStyle]} />
-            </View>
-            <View style={st.pipsRow}>
-              {Array.from({ length: safeNeeded }).map((_, i) => {
-                const filled = i < safeProgress;
-                return (
-                  <View key={i} style={[st.pip, filled && st.pipFilled]}>
-                    <Icon
-                      name={filled ? 'lorc/checked-shield' : 'lorc/sword-clash'}
-                      size={12}
-                      color={filled ? '#0F766E' : '#92400E'}
-                      noShadow
-                    />
-                  </View>
-                );
-              })}
-            </View>
-          </View>
         </ScrollView>
 
         <Animated.View style={cheerBtnAnimStyle}>
@@ -209,7 +166,7 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
 
         <View style={st.footerHint}>
           <Icon name="lorc/shining-heart" size={12} color="#F59E0B" noShadow />
-          <Text style={st.footerHintText}>Revives you with 2 ♥ & cleanses board hazards</Text>
+          <Text style={st.footerHintText}>Survive the fight with any teammate to revive at 1 ♥</Text>
         </View>
       </View>
     </View>

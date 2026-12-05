@@ -428,57 +428,57 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     guest.close();
   });
 
-  it('revives a Golden-Caged player after 3 ally Sets OR 1 ally Parry, and ends in defeat when BOTH are caged', async () => {
-    const { host, guest } = await setupActiveFight(600);
+  it('keeps a KO’d player out for the fight (no mid-fight revives), revives survivors at 1 ♥ on win, and ends in defeat when ALL are KO’d', async () => {
+    const { code, host, guest } = await setupActiveFight(600);
 
-    // Guest drops to 0 hearts -> Golden Cage (does NOT trigger defeat while Host is alive)
+    // Guest drops to 0 hearts -> KO/caged (does NOT trigger defeat while Host is alive)
     guest.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0 });
     const caged = await host.waitFor(
       m => m.type === 'PLAYER_CAGED' && m.playerId === 'p_guest' && m.rescueNeeded === 3,
     );
     expect(caged.type).toBe('PLAYER_CAGED');
 
-    // Host lands 2 Sets -> rescue progress 1/3, 2/3
+    // Host lands 3 non-lethal Sets + 1 Parry -> Guest stays KO'd (0 mid-fight revives, Pure Brotato!)
     host.send({ type: 'DEAL_DAMAGE', amount: 25 });
-    await guest.waitFor(
-      m => m.type === 'PLAYER_RESCUE_PROGRESS' && m.rescueProgress === 1 && m.rescueNeeded === 3,
-    );
     host.send({ type: 'DEAL_DAMAGE', amount: 25 });
-    await guest.waitFor(
-      m => m.type === 'PLAYER_RESCUE_PROGRESS' && m.rescueProgress === 2 && m.rescueNeeded === 3,
-    );
+    host.send({ type: 'DEAL_DAMAGE', amount: 25 });
+    host.send({ type: 'PARRY_REPORT', kind: 'parry' });
+    await guest.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'staggered');
 
-    // Host lands 3rd Set -> Guest revived with COOP_REVIVE_HEARTS!
-    host.send({ type: 'DEAL_DAMAGE', amount: 25 });
-    const revivedBySets = await guest.waitFor(
+    const stub = env.COOP_ROOM.getByName(code);
+    const midSnap = await stub.getRoomSnapshot();
+    const guestMid = midSnap?.players.find(p => p.playerId === 'p_guest');
+    expect(guestMid?.caged).toBe(true);
+    expect(guestMid?.hearts).toBe(0);
+
+    // Host deals lethal damage -> Host wins & Guest returns with COOP_REVIVE_HEARTS (1 ♥)!
+    host.send({ type: 'DEAL_DAMAGE', amount: 525 });
+    const revivedOnWin = await guest.waitFor(
       m =>
         m.type === 'PLAYER_REVIVED' &&
         m.playerId === 'p_guest' &&
-        m.reason === 'ally_sets' &&
+        m.reason === 'fight_won' &&
         m.hearts === COOP_REVIVE_HEARTS,
     );
-    expect(revivedBySets.type).toBe('PLAYER_REVIVED');
+    expect(revivedOnWin.type).toBe('PLAYER_REVIVED');
+    expect(COOP_REVIVE_HEARTS).toBe(1);
+    await host.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory' && m.nextPhase === 'reward');
 
-    // Host gets caged -> Guest lands 1 Parry -> instant revive via ally_parry!
-    host.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0 });
-    await guest.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p_host');
+    const postWinSnap = await stub.getRoomSnapshot();
+    const guestAfterWin = postWinSnap?.players.find(p => p.playerId === 'p_guest');
+    expect(guestAfterWin?.caged).toBe(false);
+    expect(guestAfterWin?.hearts).toBe(1);
 
-    guest.send({ type: 'PARRY_REPORT', kind: 'parry' });
-    const revivedByParry = await host.waitFor(
-      m =>
-        m.type === 'PLAYER_REVIVED' &&
-        m.playerId === 'p_host' &&
-        m.reason === 'ally_parry' &&
-        m.hearts === COOP_REVIVE_HEARTS,
-    );
-    expect(revivedByParry.type).toBe('PLAYER_REVIVED');
+    host.close();
+    guest.close();
 
-    // Now BOTH players hit 0 hearts -> both-caged defeat!
-    host.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0 });
-    await guest.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p_host');
+    // Fresh fight: BOTH players hit 0 hearts -> defeat ('both_caged')
+    const fight2 = await setupActiveFight(600);
+    fight2.host.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0 });
+    await fight2.guest.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p_host');
 
-    guest.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0 });
-    const defeat = await host.waitFor(
+    fight2.guest.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0 });
+    const defeat = await fight2.host.waitFor(
       m =>
         m.type === 'FIGHT_ENDED' &&
         m.outcome === 'defeat' &&
@@ -487,8 +487,8 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     );
     expect(defeat.type).toBe('FIGHT_ENDED');
 
-    host.close();
-    guest.close();
+    fight2.host.close();
+    fight2.guest.close();
   });
 
   it('delivers Ally Gifts (wild_card, heal, cleanse, shop_gift) and Emotes', async () => {
@@ -875,18 +875,22 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
       expect(healEv.toPlayerId).toBe('p4');
     }
 
-    // Caging 1 player does NOT end the 4P fight; 1 ally parry rescues them; caging all 4 ends in defeat
+    // Caging 1 player does NOT end the 4P fight and ally parry does NOT revive mid-fight; caging all 4 ends in defeat
     const p2CagedP = p1.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p2');
     p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
     await p2CagedP;
 
-    const p2RevivedP = p2.waitFor(m => m.type === 'PLAYER_REVIVED' && m.playerId === 'p2');
+    const p3ParryP = p1.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'staggered');
     p3.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
-    await p2RevivedP;
+    await p3ParryP;
+    const stub4 = env.COOP_ROOM.getByName(code);
+    const snap4Mid = await stub4.getRoomSnapshot();
+    expect(snap4Mid?.phase).toBe('fight');
+    expect(snap4Mid?.players.find(p => p.playerId === 'p2')?.caged).toBe(true);
 
-    // Now all 4 drop to 0 hearts -> defeat ('both_caged')
+    // Now remaining survivors drop to 0 hearts -> defeat ('both_caged')
     const wipeP = p1.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'defeat');
-    for (const c of [p1, p2, p3, p4]) {
+    for (const c of [p1, p3, p4]) {
       c.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
     }
     const wipe = await wipeP;
