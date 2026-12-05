@@ -153,6 +153,37 @@ export interface SongSoloVoice {
   climaxPhrase: string;
 }
 
+export interface SongSfxPalette {
+  /** Tactile card tap / menu click instrument matching this song's sonic world. */
+  tapInst: InstrumentId;
+  /** Subtle percussive click drum paired with card tap. */
+  tapDrum: DrumId;
+  /** Warm chord-bloom instrument played when a Set matches (replaces folk harp). */
+  chordInst: InstrumentId;
+  /** Combo ladder chime instrument played on Set match (replaces bright bell). */
+  bellInst: InstrumentId;
+  /** High-combo / Rainbow / coin sparkle instrument (replaces piercing glock). */
+  sparkleInst: InstrumentId;
+  /** Heavy Tier 1–3 impact stab instrument (replaces classic brassStab). */
+  stabInst: InstrumentId;
+  /** Tier 3 MEGA swell pad instrument (replaces orchestral strings). */
+  swellInst: InstrumentId;
+  /** Optional genre accent drum on heavy Tier 2/3 match slams. */
+  impactAccentDrum?: DrumId;
+  /** Low-pass warmth ceiling (Hz) for card taps & menu clicks in this song. */
+  tapLpHz: number;
+  /** Low-pass warmth ceiling (Hz) for Set match payouts in this song. */
+  matchLpHz: number;
+  /** Low-pass warmth ceiling (Hz) for general combat & UI cues in this song. */
+  cueLpHz: number;
+  /** Preferred octave for card taps (4 = velvety warm, 5 = crisp sparkle). */
+  tapOctave: number;
+  /** Preferred octave for combo match chimes (4 = lush mid, 5 = bright synth chime). */
+  chimeOctave: number;
+  /** Scale degrees guaranteed consonant for combo ladders & chimes in this song (e.g. zero-6th hexatonic on Cloudline Drift). */
+  safeDegrees: readonly number[];
+}
+
 export interface SongPack {
   meta: SongMetadata;
   /** Root key semitone offset from C (0..11). */
@@ -205,6 +236,8 @@ export interface SongPack {
   /** 2 distinct soloists for 1-Evo Solo (voiceA) and 2-Evo Dueling Solos (voiceA vs voiceB). */
   soloVoiceA: SongSoloVoice;
   soloVoiceB: SongSoloVoice;
+  /** Per-song SFX palette keeping card taps, matches, coins & cues harmonically & sonically glued to this track. */
+  sfxPalette: SongSfxPalette;
 }
 
 export type ArrangementStyle = 'battle' | 'map' | 'title' | 'story' | 'camp';

@@ -6,6 +6,7 @@ import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { createMaxedSave } from '@/adventure/progress';
 import { band } from '@/audio/band';
 import { chip } from '@/audio/chip';
+import { sfx } from '@/audio';
 import {
   AudioConfigStore,
   FACTORY_AUDIO_CONFIG,
@@ -1027,6 +1028,129 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       band.setLoadoutPreview(null);
       expect(band.battlePhase).toBe('overworld');
       expect(band.currentMix.weapons).toEqual([]);
+    });
+  });
+
+  // ── 11. Per-Song Adaptive SFX Palettes (Card Taps, Matches, Cues & Free Play) ──
+
+  describe('Per-song adaptive SFX palettes (card taps, matches, combat cues & Free Play sfx)', () => {
+    const INST_SET = new Set<string>(INSTRUMENT_IDS);
+    const DRUM_SET = new Set<string>(DRUM_IDS);
+
+    it('every synthwave SongPack defines a valid, distinct sfxPalette (with strict zero-6th hexatonic safeDegrees on Cloudline Drift)', () => {
+      const signatures = new Set<string>();
+      for (const id of SYNTHWAVE_SONG_IDS) {
+        const pal = SONG_PACKS[id].sfxPalette;
+        expect(INST_SET.has(pal.tapInst)).toBe(true);
+        expect(DRUM_SET.has(pal.tapDrum)).toBe(true);
+        expect(INST_SET.has(pal.chordInst)).toBe(true);
+        expect(INST_SET.has(pal.bellInst)).toBe(true);
+        expect(INST_SET.has(pal.sparkleInst)).toBe(true);
+        expect(INST_SET.has(pal.stabInst)).toBe(true);
+        expect(INST_SET.has(pal.swellInst)).toBe(true);
+        if (pal.impactAccentDrum) expect(DRUM_SET.has(pal.impactAccentDrum)).toBe(true);
+        expect(pal.safeDegrees.length).toBeGreaterThanOrEqual(5);
+        signatures.add(`${pal.tapInst}|${pal.chordInst}|${pal.bellInst}|${pal.sparkleInst}|${pal.matchLpHz}`);
+      }
+      expect(signatures.size).toBe(5);
+      // Cloudline Drift hexatonic safety: no degree 5 (C# in E Dorian)
+      expect(SONG_PACKS['cloudline-drift'].sfxPalette.safeDegrees.every((d) => d % 7 !== 5)).toBe(true);
+    });
+
+    it('band.select() and band.payout() change timbre, warmth filter, and tape detuning per song while respecting <=18 voice budget & keeping Classic frozen', () => {
+      const payoutSigs = new Set<string>();
+      for (const songId of SYNTHWAVE_SONG_IDS) {
+        AudioConfigStore.setActiveSong(songId);
+        const pack = SONG_PACKS[songId];
+        const noteSpy = jest.spyOn(instrumentsMod, 'note');
+        const playSpy = jest.spyOn(chip, 'play');
+
+        band.atTime(2, () => {
+          band.select(1);
+          band.select(2);
+          band.select(3);
+        });
+        expect(noteSpy.mock.calls.every(([inst]) => inst === pack.sfxPalette.tapInst)).toBe(true);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.lpHz === pack.sfxPalette.tapLpHz)).toBe(true);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.detuneCents === pack.tuningCents)).toBe(true);
+
+        noteSpy.mockClear();
+        playSpy.mockClear();
+        band.atTime(4, () => {
+          band.payout({ combo: 12, tier: 3, rainbow: true });
+        });
+        const insts = noteSpy.mock.calls.map(([inst]) => inst);
+        expect(insts).toContain(pack.sfxPalette.chordInst);
+        expect(insts).toContain(pack.sfxPalette.bellInst);
+        expect(insts).toContain(pack.sfxPalette.stabInst);
+        expect(insts).toContain(pack.sfxPalette.sparkleInst);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.lpHz === pack.sfxPalette.matchLpHz)).toBe(true);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.detuneCents === pack.tuningCents)).toBe(true);
+        expect(noteSpy.mock.calls.every(([, freq]) => freq <= 2600)).toBe(true);
+        expect(playSpy.mock.calls.length).toBeLessThanOrEqual(18);
+
+        payoutSigs.add(`${insts.join(',')}|${pack.sfxPalette.matchLpHz}`);
+        noteSpy.mockRestore();
+        playSpy.mockRestore();
+      }
+      expect(payoutSigs.size).toBe(5);
+
+      // Frozen Classic still uses original kalimba / harp / bell / brassStab with no synthwave lpHz override
+      AudioConfigStore.setActiveSong('classic');
+      const classicSpy = jest.spyOn(instrumentsMod, 'note');
+      band.atTime(6, () => {
+        band.select(1);
+        band.payout({ combo: 4, tier: 2, rainbow: false });
+      });
+      const classicInsts = classicSpy.mock.calls.map(([inst]) => inst);
+      expect(classicInsts).toContain('kalimba');
+      expect(classicInsts).toContain('harp');
+      expect(classicInsts).toContain('bell');
+      expect(classicInsts).toContain('brassStab');
+      expect(classicSpy.mock.calls.every(([, , , , o]) => o?.lpHz === undefined)).toBe(true);
+      classicSpy.mockRestore();
+    });
+
+    it('Free Play / menu sfx("match") & combat band.cue() adapt instruments, key, warmth & tape tuning per song (never hardcoding C-major clashes)', () => {
+      const matchSignatures = new Set<string>();
+      for (const songId of SYNTHWAVE_SONG_IDS) {
+        AudioConfigStore.setActiveSong(songId);
+        const pack = SONG_PACKS[songId];
+        const noteSpy = jest.spyOn(instrumentsMod, 'note');
+        const toneSpy = jest.spyOn(chip, 'tone');
+
+        // Advance time safely past sfx() 35 ms de-dupe window across loop iterations
+        band.atTime(10 + SYNTHWAVE_SONG_IDS.indexOf(songId), () => {
+          band.cue('heal');
+          band.cue('coins');
+        });
+        expect(noteSpy.mock.calls.length).toBeGreaterThan(2);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.lpHz === pack.sfxPalette.cueLpHz)).toBe(true);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.detuneCents === pack.tuningCents)).toBe(true);
+
+        noteSpy.mockClear();
+        toneSpy.mockClear();
+        // Reset AudioContext time so sfx() dedupe passes cleanly for each song
+        const mockCtx = makeMockAudioContext(44100);
+        (mockCtx as unknown as { currentTime: number }).currentTime = 20 + SYNTHWAVE_SONG_IDS.indexOf(songId);
+        const r = chip.useContext(mockCtx);
+        try {
+          sfx('match');
+          sfx('click');
+        } finally {
+          r();
+        }
+        // Zero raw pulse1 clashes on synthwave match/click
+        expect(toneSpy.mock.calls.length).toBe(0);
+        const matchNotes = noteSpy.mock.calls.map(([inst, freq]) => `${inst}:${Math.round(freq)}`);
+        expect(matchNotes.length).toBeGreaterThanOrEqual(5);
+        expect(noteSpy.mock.calls.every(([, , , , o]) => o?.detuneCents === pack.tuningCents)).toBe(true);
+        matchSignatures.add(matchNotes.join('|'));
+        noteSpy.mockRestore();
+        toneSpy.mockRestore();
+      }
+      // Every song produces a completely unique harmonic + timbral match sound!
+      expect(matchSignatures.size).toBe(5);
     });
   });
 });

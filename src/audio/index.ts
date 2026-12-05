@@ -16,7 +16,7 @@ import {
   runAutoBalance,
 } from './autoBalance';
 import { band, CUE_NAMES } from './band';
-import { chip, noteToFreq, type SfxTier, type Space } from './chip';
+import { chip, foldFreq, noteToFreq, type SfxTier, type Space } from './chip';
 import {
   AudioConfigStore,
   deepClone,
@@ -29,18 +29,22 @@ import {
 } from './config';
 import type { FightMood } from './director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, type FighterCallKind, type FighterVoiceId } from './fighterVoices';
-import { note, type InstrumentId } from './instruments';
+import { drum, note, type InstrumentId } from './instruments';
 import { audioFlags } from './settings';
 import {
+  adaptCueInstrument,
   classifyWeaponRole,
   getSongPack,
   isSynthwaveSong,
+  songChordVoicing,
+  songSafeLadderDegree,
   SONG_PACKS,
   SYNTHWAVE_SONG_IDS,
   type SynthwaveSongId,
 } from './songPacks';
 import { ARRANGEMENTS } from './songs';
-import type { BattlePhase, SongId, SongMetadata, SongPack, WeaponRoleFamily } from './types';
+import { degreeToFreq } from './theory';
+import type { BattlePhase, SongId, SongMetadata, SongPack, SongSfxPalette, WeaponRoleFamily } from './types';
 import { WEAPON_VOICES } from './voices';
 
 export const audioSupported = (): boolean => chip.available;
@@ -179,6 +183,7 @@ const installGestureUnlock = () => {
 /** The band plays the music (src/audio/band.ts). `music.play('woods')` switches arrangement on the next bar line. */
 export const music = band;
 export {
+  adaptCueInstrument,
   ambience,
   AudioConfigStore,
   band,
@@ -188,6 +193,8 @@ export {
   FIGHTER_VOICE_META,
   getSongPack,
   isSynthwaveSong,
+  songChordVoicing,
+  songSafeLadderDegree,
   SONG_CATALOG,
   SONG_IDS,
   SONG_PACKS,
@@ -198,7 +205,7 @@ export type { AudioConfig, AudioConfigSection, AudioConfigSnapshot } from './con
 export type { CueName, DuelStatus, LoadoutPreviewState } from './band';
 export type { FightMood, Mix } from './director';
 export type { AmbienceBiome, AmbienceKind } from './ambience';
-export type { BattlePhase, FighterCallKind, FighterVoiceId, SongId, SongMetadata, SongPack, SynthwaveSongId, WeaponRoleFamily };
+export type { BattlePhase, FighterCallKind, FighterVoiceId, SongId, SongMetadata, SongPack, SongSfxPalette, SynthwaveSongId, WeaponRoleFamily };
 
 // ─── SFX ───────────────────────────────────────────────────────────────────
 
@@ -231,6 +238,164 @@ export const sfx = (name: SfxName) => {
 
   const I = (inst: InstrumentId, n: string, dt: number, dur: number, vol: number, tier: SfxTier = 'B', space?: Space) =>
     note(inst, noteToFreq(n), t + dt, dur, { vol: vol * gainScale, bus: 'sfx', tier, space });
+
+  // Per-song adaptive Synthwave SFX: when any of the 5 synthwave tracks is active,
+  // lock Free Play card matches, clicks, menus, coins, stars & effects to the active
+  // song's exact key, mode, live chord voicing, tape tuning, warm filter & bespoke palette!
+  // (Frozen Classic NShapes falls straight through to the original C-major chiptune SFX below.)
+  const hc = band.harmonicContext();
+  if (hc.pack) {
+    const pack = hc.pack;
+    const pal = pack.sfxPalette;
+    const foldHz = getActiveAudioConfig().buses.foldFreqHz;
+    const v0 = hc.voicing[0] ?? 0;
+    const v1 = hc.voicing[1] ?? 2;
+    const v2 = hc.voicing[2] ?? 4;
+    const v3 = hc.voicing[3] ?? 7;
+    const sf = (deg: number, oct: number) => foldFreq(degreeToFreq(hc.mode, hc.key, deg, oct), foldHz);
+    const S = (
+      inst: InstrumentId,
+      deg: number,
+      oct: number,
+      dt: number,
+      dur: number,
+      vol: number,
+      opts: { tier?: SfxTier; space?: Space; lpHz?: number; pan?: number; slideTo?: number } = {}
+    ) =>
+      note(inst, sf(deg, oct), t + dt, dur, {
+        vol: vol * gainScale,
+        bus: 'sfx',
+        tier: opts.tier ?? 'B',
+        space: opts.space ?? 'sfxRoom',
+        lpHz: opts.lpHz ?? pal.cueLpHz,
+        detuneCents: pack.tuningCents,
+        pan: opts.pan,
+        slideTo: opts.slideTo,
+      });
+
+    switch (name) {
+      case 'click':
+        S(pal.tapInst, hc.root + v2, pal.tapOctave, 0, 0.1, 0.4, { tier: 'C', space: 'dry', lpHz: pal.tapLpHz });
+        return;
+      case 'deselect':
+        S(pal.tapInst, hc.root + v1, Math.max(3, pal.tapOctave - 1), 0, 0.1, 0.34, { tier: 'C', space: 'dry', lpHz: Math.round(pal.tapLpHz * 0.85) });
+        return;
+      case 'deal':
+        N({ at: t, dur: 0.05, vol: 0.16, short: false, filter: Math.min(4400, pal.tapLpHz * 1.35), bus: 'sfx', tier: 'C', space: 'dry' });
+        return;
+      case 'match': {
+        const chordSteps = [v0, v1, v2, v0 + 7];
+        chordSteps.forEach((d, i) =>
+          S(pal.chordInst, hc.root + d, 4, i * 0.038, 0.36, 0.64, {
+            tier: 'A',
+            space: 'sfxRoom',
+            lpHz: pal.matchLpHz,
+            pan: -0.35 + (i / 3) * 0.7,
+          })
+        );
+        S(pal.bellInst, hc.root + v3, pal.chimeOctave, 0.008, 0.46, 0.66, { tier: 'A', space: 'sfxRoom', lpHz: pal.matchLpHz });
+        return;
+      }
+      case 'invalid':
+        S(pal.tapInst, hc.root, 3, 0, 0.12, 0.56, { tier: 'A', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 1, 3) });
+        S(pal.tapInst, hc.root, 3, 0.09, 0.16, 0.52, { tier: 'A', space: 'dry', lpHz: Math.round(pal.tapLpHz * 0.8), slideTo: sf(hc.root - 2, 3) });
+        drum(pal.tapDrum, t, 0.28 * gainScale, 'sfx', undefined, false, 'A', 'dry');
+        return;
+      case 'grace':
+        S(pal.bellInst, hc.root + v2, pal.chimeOctave, 0, 0.11, 0.52, { lpHz: pal.cueLpHz });
+        S(pal.bellInst, hc.root + v0, pal.chimeOctave, 0.06, 0.16, 0.48, { lpHz: pal.cueLpHz });
+        return;
+      case 'heart':
+        [v0, v1, v2, v0 + 7].forEach((d, i) =>
+          S(pal.chordInst, hc.root + d, 4, i * 0.048, 0.44, 0.7, { lpHz: pal.matchLpHz, pan: i % 2 ? 0.32 : -0.32 })
+        );
+        return;
+      case 'hint':
+        S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.24, 0.68, { lpHz: pal.cueLpHz, pan: -0.25 });
+        S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.07, 0.36, 0.7, { lpHz: pal.cueLpHz, pan: 0.25 });
+        return;
+      case 'graceGain':
+        S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.09, 0.52);
+        S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.055, 0.14, 0.56);
+        return;
+      case 'coin':
+        S(pal.sparkleInst, songSafeLadderDegree(pack, 2), pal.chimeOctave, 0, 0.17, 0.58, { pan: -0.2 });
+        S(pal.sparkleInst, songSafeLadderDegree(pack, 4), Math.min(5, pal.chimeOctave + 1), 0.06, 0.26, 0.62, { pan: 0.2 });
+        return;
+      case 'explosion':
+        N({ at: t, dur: 0.32, vol: 0.74, filter: Math.min(1800, pal.matchLpHz * 0.5), sweepTo: 120, bus: 'sfx', tier: 'A', space: 'sfxRoom' });
+        return;
+      case 'laser':
+        S(pal.bellInst, hc.root + v0 + 7, Math.min(5, pal.chimeOctave + 1), 0, 0.18, 0.56, { slideTo: sf(hc.root, 3) });
+        return;
+      case 'ricochet':
+        [v2, v3, v1].forEach((d, i) => S(pal.sparkleInst, hc.root + d, pal.chimeOctave, i * 0.05, 0.07, 0.42, { pan: -0.4 + i * 0.4 }));
+        return;
+      case 'confirm':
+        S(pal.tapInst, hc.root + v0, pal.tapOctave, 0, 0.11, 0.5, { tier: 'C', space: 'dry', lpHz: pal.tapLpHz });
+        S(pal.tapInst, hc.root + v2, pal.tapOctave, 0.058, 0.15, 0.52, { tier: 'C', space: 'dry', lpHz: pal.tapLpHz });
+        return;
+      case 'back':
+        S(pal.tapInst, hc.root + v2, pal.tapOctave, 0, 0.11, 0.42, { tier: 'C', space: 'dry', lpHz: pal.tapLpHz });
+        S(pal.tapInst, hc.root + v0, pal.tapOctave, 0.058, 0.13, 0.4, { tier: 'C', space: 'dry', lpHz: Math.round(pal.tapLpHz * 0.85) });
+        return;
+      case 'whoosh':
+        N({ at: t, dur: 0.25, vol: 0.28, filter: 520, sweepTo: Math.min(4800, pal.matchLpHz * 1.1), bus: 'sfx', tier: 'B' });
+        return;
+      case 'hit':
+        N({ at: t, dur: 0.12, vol: 0.52, filter: Math.min(1400, pal.tapLpHz * 0.5), sweepTo: 260, bus: 'sfx', tier: 'A', space: 'dry' });
+        S(pal.stabInst, hc.root, 3, 0, 0.11, 0.46, { tier: 'A', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 4, 2) });
+        return;
+      case 'rainbow':
+        [0, 1, 2, 3, 4, 5].forEach((r, i) =>
+          S(pal.sparkleInst, songSafeLadderDegree(pack, r), Math.min(5, pal.chimeOctave + (i >= 4 ? 1 : 0)), i * 0.035, 0.14, 0.48, {
+            lpHz: pal.matchLpHz,
+            pan: -0.5 + (i / 5) * 1.0,
+          })
+        );
+        N({ at: t, dur: 0.2, vol: 0.3, filter: Math.min(1800, pal.matchLpHz * 0.55), sweepTo: 220, bus: 'sfx', tier: 'B' });
+        return;
+      case 'hurt':
+        S(pal.stabInst, hc.root, 2, 0, 0.24, 0.65, { tier: 'S', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 4, 2) });
+        N({ at: t, dur: 0.2, vol: 0.38, filter: 480, bus: 'sfx', tier: 'S', space: 'dry' });
+        return;
+      case 'levelup': band.cue('levelUp'); return;
+      case 'star1':
+        S(pal.bellInst, songSafeLadderDegree(pack, 1), pal.chimeOctave, 0, 0.55, 0.78, { tier: 'A', lpHz: pal.matchLpHz });
+        return;
+      case 'star2':
+        S(pal.bellInst, songSafeLadderDegree(pack, 2), pal.chimeOctave, 0, 0.55, 0.8, { tier: 'A', lpHz: pal.matchLpHz });
+        return;
+      case 'star3':
+        S(pal.bellInst, songSafeLadderDegree(pack, 4), Math.min(5, pal.chimeOctave + 1), 0, 0.85, 0.86, { tier: 'A', space: 'hall', lpHz: pal.matchLpHz });
+        S(pal.swellInst, hc.root + v0, 4, 0, 0.85, 0.66, { tier: 'A', space: 'hall', lpHz: pal.matchLpHz });
+        return;
+      case 'unlock': band.cue('weaponGet'); return;
+      case 'victory': band.finale(true); return;
+      case 'gameOver': band.finale(false); return;
+      case 'foeDefeated':
+        N({ at: t, dur: 0.5, vol: 0.62, filter: Math.min(2400, pal.matchLpHz * 0.75), sweepTo: 90, bus: 'sfx', tier: 'S' });
+        [v2, v1, v0, v0 - 3].forEach((d, i) =>
+          S(pal.stabInst, hc.root + d, i === 3 ? 3 : 4, 0.05 + i * 0.07, 0.14, 0.5, { tier: 'S', lpHz: pal.matchLpHz })
+        );
+        return;
+      case 'wave':
+        [v0, v0, v2].forEach((d, i) => S(pal.stabInst, hc.root + d, 4, i * 0.1, 0.12, 0.54, { tier: 'A', lpHz: pal.matchLpHz }));
+        return;
+      case 'tick':
+        drum(pal.tapDrum, t, 0.24 * gainScale, 'sfx', undefined, false, 'C', 'dry');
+        return;
+      case 'freeze':
+        [5, 4, 2, 1, 0].forEach((r, i) =>
+          S(pal.sparkleInst, songSafeLadderDegree(pack, r), Math.min(5, pal.chimeOctave + (i < 2 ? 1 : 0)), i * 0.05, 0.26, 0.46, {
+            lpHz: pal.cueLpHz,
+            pan: i % 2 ? 0.35 : -0.35,
+          })
+        );
+        N({ at: t, dur: 0.48, vol: 0.22, short: true, filter: Math.min(5400, pal.matchLpHz * 1.4), sweepTo: 1800, bus: 'sfx', tier: 'B' });
+        return;
+    }
+  }
 
   switch (name) {
     // Menus are played dry in Tier C on the same instruments as the fights, in the map's key (C)
