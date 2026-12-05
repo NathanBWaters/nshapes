@@ -1,0 +1,168 @@
+import { SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import type {
+  ItemFeedbackEntry,
+  ListItemFeedbackResponse,
+  ListMyFeedbackResponse,
+} from '../../../src/feedback/protocol';
+import type { SocialProfileWithToken } from '../../../src/social/protocol';
+
+const TEST_ADMIN_KEY = 'test-feedback-admin-key';
+
+async function createProfile(displayName: string, fighter = 'Orange Tabby'): Promise<SocialProfileWithToken> {
+  const res = await SELF.fetch('https://social.test/social/profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ displayName, fighter }),
+  });
+  expect(res.status).toBe(201);
+  const data = (await res.json()) as { profile: SocialProfileWithToken };
+  return data.profile;
+}
+
+describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fighters)', () => {
+  it('supports zero-login playerCode and bearer-authenticated feedback, upserts, aggregates, admin resolve, and re-opening', async () => {
+    const nathan = await createProfile('Nathan', 'Sly Fox');
+
+    // 1. Authenticated submit on an evolution with fight context
+    const createRes = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nathan.token}`,
+      },
+      body: JSON.stringify({
+        targetType: 'evolution',
+        targetId: 'mending-charm:sanctuary-pulse',
+        targetName: 'Sanctuary Pulse',
+        parentId: 'mending-charm',
+        authorName: 'Nathan',
+        verdict: 'needs_work',
+        tags: ['hard_to_trigger', 'awesome_tradeoff'],
+        note: 'Love the full-heart risk, make Parry window feel snappier.',
+        copySnapshot: 'Parrying at full hearts costs 1 heart, adds 3 cards...',
+        appVersion: '0.1.275',
+        balanceEra: 'E39',
+        fightContext: {
+          mode: 'spire',
+          floor: 7,
+          act: 2,
+          ascension: 5,
+          fighter: 'Sly Fox',
+          equippedWeapons: ['mending-charm', 'blast-powder'],
+          damageDealt: 1420,
+        },
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { entry: ItemFeedbackEntry; created: boolean };
+    expect(created.created).toBe(true);
+    expect(created.entry.verdict).toBe('needs_work');
+    expect(created.entry.status).toBe('open');
+    expect(created.entry.fightContext?.floor).toBe(7);
+
+    // 2. Anonymous playerCode submit on the same evolution (zero login!)
+    const anonRes = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetType: 'evolution',
+        targetId: 'mending-charm:sanctuary-pulse',
+        targetName: 'Sanctuary Pulse',
+        parentId: 'mending-charm',
+        playerCode: 'MOM-70',
+        authorName: 'Mom',
+        verdict: 'love',
+        tags: ['clear_first_read', 'great_fantasy'],
+        note: 'Super clear!',
+        appVersion: '0.1.275',
+        balanceEra: 'E39',
+      }),
+    });
+    expect(anonRes.status).toBe(201);
+
+    // 3. Query global list + aggregates
+    const listRes = await SELF.fetch('https://social.test/feedback?targetType=evolution&status=open');
+    expect(listRes.status).toBe(200);
+    const list = (await listRes.json()) as ListItemFeedbackResponse;
+    expect(list.totalCount).toBe(2);
+    expect(list.aggregates).toHaveLength(1);
+    expect(list.aggregates[0].love).toBe(1);
+    expect(list.aggregates[0].needsWork).toBe(1);
+
+    // 4. Filter by author
+    const nathanOnly = (await (
+      await SELF.fetch('https://social.test/feedback?author=nathan')
+    ).json()) as ListItemFeedbackResponse;
+    expect(nathanOnly.entries).toHaveLength(1);
+    expect(nathanOnly.entries[0].authorName).toBe('Nathan');
+
+    // 5. Unauthorized PATCH is rejected
+    const badPatch = await SELF.fetch(`https://social.test/feedback/${created.entry.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': 'wrong' },
+      body: JSON.stringify({ status: 'addressed', agentReply: 'Nope' }),
+    });
+    expect(badPatch.status).toBe(401);
+
+    // 6. Authorized PATCH marks addressed with reply + version
+    const okPatch = await SELF.fetch(`https://social.test/feedback/${created.entry.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': TEST_ADMIN_KEY },
+      body: JSON.stringify({
+        status: 'addressed',
+        agentReply: 'Widened Parry forgiveness window and boosted Set gain to x1.45.',
+        resolvedInVersion: '0.1.276',
+      }),
+    });
+    expect(okPatch.status).toBe(200);
+    const patched = (await okPatch.json()) as { entry: ItemFeedbackEntry };
+    expect(patched.entry.status).toBe('addressed');
+    expect(patched.entry.resolvedInVersion).toBe('0.1.276');
+
+    // 7. GET /feedback/mine shows the addressed update back on Nathan's phone
+    const mineRes = await SELF.fetch('https://social.test/feedback/mine', {
+      headers: { Authorization: `Bearer ${nathan.token}` },
+    });
+    expect(mineRes.status).toBe(200);
+    const mine = (await mineRes.json()) as ListMyFeedbackResponse;
+    expect(mine.entries).toHaveLength(1);
+    expect(mine.entries[0].status).toBe('addressed');
+    expect(mine.entries[0].agentReply).toContain('Parry');
+
+    // 8. Nathan re-reviews -> upserts in place and flips back to open
+    const reReview = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nathan.token}`,
+      },
+      body: JSON.stringify({
+        targetType: 'evolution',
+        targetId: 'mending-charm:sanctuary-pulse',
+        verdict: 'love',
+        tags: ['clear_first_read', 'awesome_tradeoff'],
+        note: 'Feels awesome now!',
+      }),
+    });
+    expect(reReview.status).toBe(200);
+    const reData = (await reReview.json()) as { entry: ItemFeedbackEntry; created: boolean };
+    expect(reData.created).toBe(false);
+    expect(reData.entry.id).toBe(created.entry.id);
+    expect(reData.entry.verdict).toBe('love');
+    expect(reData.entry.status).toBe('open');
+
+    // 9. DELETE removes caller's own review cleanly
+    const delRes = await SELF.fetch(
+      `https://social.test/feedback/evolution/${encodeURIComponent('mending-charm:sanctuary-pulse')}?playerCode=MOM-70`,
+      { method: 'DELETE' },
+    );
+    expect(delRes.status).toBe(200);
+    expect(((await delRes.json()) as { removed: boolean }).removed).toBe(true);
+
+    const momMine = (await (
+      await SELF.fetch('https://social.test/feedback/mine?playerCode=MOM-70')
+    ).json()) as ListMyFeedbackResponse;
+    expect(momMine.entries).toHaveLength(0);
+  });
+});

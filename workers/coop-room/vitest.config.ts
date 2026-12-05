@@ -7,6 +7,11 @@ export default defineConfig({
       wrangler: {
         configPath: './wrangler.jsonc',
       },
+      miniflare: {
+        bindings: {
+          FEEDBACK_ADMIN_KEY: 'test-feedback-admin-key',
+        },
+      },
     }),
   ],
   test: {

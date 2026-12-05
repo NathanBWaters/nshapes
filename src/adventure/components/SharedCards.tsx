@@ -10,6 +10,8 @@ import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyl
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { WeaponAvatar } from '@/components/weapons';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
+import { sfx } from '@/audio';
 import { COLORS } from '@/utils/colors';
 import type { CharacterName, Weapon } from '@/types';
 import type { LevelHazards, ScalingPassiveId, WeaponEvolutionDef } from '../types';
@@ -32,6 +34,7 @@ export const FighterPassivesList: React.FC<{
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }> = ({ fighter, scalingPassive, compact = false, itemTestIdPrefix, testID, style }) => {
+  const { openItemFeedback } = useItemFeedback();
   const def = getFighter(fighter);
   const stance = getScalingPassive(scalingPassive);
   return (
@@ -49,8 +52,14 @@ export const FighterPassivesList: React.FC<{
         );
       })}
       {stance && (
-        <View
+        <TouchableOpacity
           testID={itemTestIdPrefix ? `${itemTestIdPrefix}-scaling-${stance.id}` : `scaling-passive-row-${stance.id}`}
+          onLongPress={() => {
+            sfx('confirm');
+            openItemFeedback({ targetType: 'passive', targetId: stance.id });
+          }}
+          delayLongPress={900}
+          activeOpacity={0.9}
           style={[st.passiveLine, st.scalingPassiveRow]}
         >
           <Icon name={stance.icon} size={compact ? 14 : 16} color={stance.accent ?? '#7C3AED'} />
@@ -61,7 +70,7 @@ export const FighterPassivesList: React.FC<{
             </View>
             <Text style={st.passiveText}>{stance.tagline}</Text>
           </View>
-        </View>
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -118,9 +127,14 @@ export const WeaponEvolutionChip: React.FC<{
   onPress?: () => void;
   testID?: string;
 }> = ({ evolution, weapon, labTier = 0, colorblind = false, onPress, testID }) => {
+  const { openItemFeedback } = useItemFeedback();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
   const secs = Math.round((evolution.durationMs + Math.max(0, labTier) * 2000) / 1000);
   const cond = evolutionConditionShort(evolution, colorblind);
+  const handleFeedback = () => {
+    sfx('confirm');
+    openItemFeedback({ targetType: 'evolution', targetId: evolution.id });
+  };
   const inner = (
     <>
       {owner ? (
@@ -139,6 +153,8 @@ export const WeaponEvolutionChip: React.FC<{
       <TouchableOpacity
         testID={testID}
         onPress={onPress}
+        onLongPress={handleFeedback}
+        delayLongPress={900}
         activeOpacity={0.85}
         style={st.evoChip}
         accessibilityRole="button"
@@ -148,7 +164,17 @@ export const WeaponEvolutionChip: React.FC<{
       </TouchableOpacity>
     );
   }
-  return <View testID={testID} style={st.evoChip}>{inner}</View>;
+  return (
+    <TouchableOpacity
+      testID={testID}
+      onLongPress={handleFeedback}
+      delayLongPress={900}
+      activeOpacity={0.92}
+      style={st.evoChip}
+    >
+      {inner}
+    </TouchableOpacity>
+  );
 };
 
 /** Displays a full per-weapon Evolution row (used in LevelPreview, SpireBuildModal & FieldGuide). */
@@ -315,6 +341,11 @@ export const WeaponOfferRow: React.FC<{
   testID,
   style,
 }) => {
+  const { openItemFeedback } = useItemFeedback();
+  const handleFeedback = () => {
+    sfx('confirm');
+    openItemFeedback({ targetType: 'weapon', targetId: weapon.id });
+  };
   const label = `${weapon.name}${weaponLevelSuffix(level)}`;
   const inner = (
     <>
@@ -347,11 +378,26 @@ export const WeaponOfferRow: React.FC<{
     return (
       <View style={[st.weaponRow, focused && st.weaponRowFocused, dimmed && { opacity: 0.45 }, style]}>
         {onPress ? (
-          <TouchableOpacity testID={testID} disabled={disabled} onPress={onPress} activeOpacity={0.85} style={st.weaponLeft}>
+          <TouchableOpacity
+            testID={testID}
+            disabled={disabled}
+            onPress={onPress}
+            onLongPress={handleFeedback}
+            delayLongPress={900}
+            activeOpacity={0.85}
+            style={st.weaponLeft}
+          >
             {inner}
           </TouchableOpacity>
         ) : (
-          <View style={st.weaponLeft}>{inner}</View>
+          <TouchableOpacity
+            onLongPress={handleFeedback}
+            delayLongPress={900}
+            activeOpacity={0.92}
+            style={st.weaponLeft}
+          >
+            {inner}
+          </TouchableOpacity>
         )}
         {right}
       </View>
@@ -364,6 +410,8 @@ export const WeaponOfferRow: React.FC<{
         testID={testID}
         disabled={disabled}
         onPress={onPress}
+        onLongPress={handleFeedback}
+        delayLongPress={900}
         activeOpacity={0.85}
         style={[st.weaponRow, focused && st.weaponRowFocused, dimmed && { opacity: 0.45 }, style]}
       >
@@ -373,9 +421,15 @@ export const WeaponOfferRow: React.FC<{
   }
 
   return (
-    <View testID={testID} style={[st.weaponRow, focused && st.weaponRowFocused, dimmed && { opacity: 0.45 }, style]}>
+    <TouchableOpacity
+      testID={testID}
+      onLongPress={handleFeedback}
+      delayLongPress={900}
+      activeOpacity={0.92}
+      style={[st.weaponRow, focused && st.weaponRowFocused, dimmed && { opacity: 0.45 }, style]}
+    >
       {inner}
-    </View>
+    </TouchableOpacity>
   );
 };
 
@@ -389,6 +443,11 @@ export const WeaponChip: React.FC<{
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }> = ({ weapon, level = 1, label, active = false, onPress, testID, style }) => {
+  const { openItemFeedback } = useItemFeedback();
+  const handleFeedback = () => {
+    sfx('confirm');
+    openItemFeedback({ targetType: 'weapon', targetId: weapon.id });
+  };
   const text = label ?? `${weapon.name}${weaponLevelSuffix(level)}`;
   const body = (
     <>
@@ -401,6 +460,8 @@ export const WeaponChip: React.FC<{
       <TouchableOpacity
         testID={testID}
         onPress={onPress}
+        onLongPress={handleFeedback}
+        delayLongPress={900}
         activeOpacity={0.8}
         style={[st.weaponChip, active && st.weaponChipActive, style]}
       >
@@ -409,9 +470,15 @@ export const WeaponChip: React.FC<{
     );
   }
   return (
-    <View testID={testID} style={[st.weaponChip, active && st.weaponChipActive, style]}>
+    <TouchableOpacity
+      testID={testID}
+      onLongPress={handleFeedback}
+      delayLongPress={900}
+      activeOpacity={0.92}
+      style={[st.weaponChip, active && st.weaponChipActive, style]}
+    >
       {body}
-    </View>
+    </TouchableOpacity>
   );
 };
 

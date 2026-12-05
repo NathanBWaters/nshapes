@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.276",
+  "version": "0.1.277",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -61,6 +61,8 @@
     "analytics:posthog:sync": "npx tsx scripts/posthog-dashboards.ts sync",
     "analytics:posthog:pull": "npx tsx scripts/posthog-dashboards.ts pull",
     "analytics:posthog:pull-balance": "npx tsx scripts/posthog-dashboards.ts pull-balance",
+    "feedback:pull": "npx tsx scripts/feedback-cli.ts pull",
+    "feedback:resolve": "npx tsx scripts/feedback-cli.ts resolve",
     "motion:shots": "node scripts/motion/capture.mjs --list",
     "motion:capture": "node scripts/motion/capture.mjs",
     "motion:sheet": "node scripts/motion/sheet.mjs",

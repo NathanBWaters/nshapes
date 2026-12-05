@@ -32,11 +32,37 @@ import {
   type UpsertProfileRequest,
 } from '../../../src/social/protocol';
 import type { CoopRoom } from './coopRoom';
+import {
+  FEEDBACK_MAX_NOTE_LENGTH,
+  FEEDBACK_MAX_REPLY_LENGTH,
+  FEEDBACK_MAX_SNAPSHOT_LENGTH,
+  isValidFeedbackStatus,
+  isValidFeedbackTargetType,
+  isValidFeedbackVerdict,
+  sanitizeFeedbackAuthorName,
+  sanitizeFeedbackPlayerCode,
+  sanitizeFeedbackTags,
+  sanitizeFeedbackTargetId,
+  sanitizeFeedbackText,
+  sanitizeFightContext,
+  type FeedbackFightContext,
+  type FeedbackStatus,
+  type FeedbackTagId,
+  type FeedbackTargetType,
+  type FeedbackVerdict,
+  type ItemFeedbackAggregate,
+  type ItemFeedbackEntry,
+  type ListItemFeedbackResponse,
+  type ListMyFeedbackResponse,
+  type ResolveItemFeedbackRequest,
+  type SubmitItemFeedbackRequest,
+} from '../../../src/feedback/protocol';
 
 export interface SocialEnv {
   COOP_ROOM: DurableObjectNamespace<CoopRoom>;
   SOCIAL_HUB: DurableObjectNamespace<SocialHub>;
   APP_BASE_URL?: string;
+  FEEDBACK_ADMIN_KEY?: string;
 }
 
 interface ProfileRow {
@@ -88,6 +114,71 @@ interface RunJoinRow {
 
 interface RunReplayJoinRow extends RunJoinRow {
   replay_bundle_json: string | null;
+}
+
+interface ItemFeedbackRow {
+  [key: string]: SqlStorageValue;
+  id: string;
+  target_type: string;
+  target_id: string;
+  target_name: string;
+  parent_id: string | null;
+  player_id: string;
+  player_code: string;
+  author_name: string;
+  verdict: string;
+  tags_json: string;
+  note: string;
+  copy_snapshot: string;
+  app_version: string;
+  balance_era: string;
+  fight_context_json: string | null;
+  status: string;
+  agent_reply: string | null;
+  resolved_in_version: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+function rowToItemFeedback(row: ItemFeedbackRow): ItemFeedbackEntry {
+  const targetType: FeedbackTargetType = isValidFeedbackTargetType(row.target_type)
+    ? row.target_type
+    : 'weapon';
+  const verdict: FeedbackVerdict = isValidFeedbackVerdict(row.verdict) ? row.verdict : 'ok';
+  const status: FeedbackStatus = isValidFeedbackStatus(row.status) ? row.status : 'open';
+  const tags = sanitizeFeedbackTags(safeParse<unknown>(row.tags_json, []));
+  const fightContext = sanitizeFightContext(safeParse<unknown>(row.fight_context_json, undefined));
+  return {
+    id: row.id,
+    targetType,
+    targetId: row.target_id,
+    targetName: row.target_name || row.target_id,
+    ...(row.parent_id ? { parentId: row.parent_id } : {}),
+    playerId: row.player_id,
+    playerCode: row.player_code,
+    authorName: row.author_name || 'Player',
+    verdict,
+    tags,
+    note: row.note || '',
+    copySnapshot: row.copy_snapshot || '',
+    appVersion: row.app_version || '',
+    balanceEra: row.balance_era || '',
+    ...(fightContext ? { fightContext } : {}),
+    status,
+    ...(row.agent_reply ? { agentReply: row.agent_reply } : {}),
+    ...(row.resolved_in_version ? { resolvedInVersion: row.resolved_in_version } : {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 function generateId(): string {
@@ -290,6 +381,34 @@ export class SocialHub extends DurableObject<SocialEnv> {
       CREATE INDEX IF NOT EXISTS idx_runs_scope_fastest ON runs(scope, victory, clear_ms ASC, dpm DESC);
       CREATE INDEX IF NOT EXISTS idx_runs_scope_hit ON runs(scope, biggest_hit DESC, dpm DESC);
       CREATE INDEX IF NOT EXISTS idx_runs_scope_player ON runs(scope, player_id);
+
+      CREATE TABLE IF NOT EXISTS item_feedback (
+        id TEXT PRIMARY KEY,
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        target_name TEXT NOT NULL,
+        parent_id TEXT,
+        player_id TEXT NOT NULL,
+        player_code TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        tags_json TEXT NOT NULL,
+        note TEXT NOT NULL,
+        copy_snapshot TEXT NOT NULL,
+        app_version TEXT NOT NULL,
+        balance_era TEXT NOT NULL,
+        fight_context_json TEXT,
+        status TEXT NOT NULL DEFAULT 'open',
+        agent_reply TEXT,
+        resolved_in_version TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(player_id, target_type, target_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_feedback_status_updated ON item_feedback(status, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_feedback_target ON item_feedback(target_type, target_id);
+      CREATE INDEX IF NOT EXISTS idx_feedback_player ON item_feedback(player_id, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_feedback_verdict ON item_feedback(verdict, status);
     `);
   }
 
@@ -862,5 +981,412 @@ export class SocialHub extends DurableObject<SocialEnv> {
         createdAt: row.created_at,
       },
     };
+  }
+
+  private async resolveFeedbackIdentity(
+    token: string | null | undefined,
+    rawPlayerCode: string | null | undefined,
+  ): Promise<{ playerId: string; playerCode: string; defaultAuthorName: string } | null> {
+    const profile = await this.authenticate(token);
+    const cleanedCode = sanitizeFeedbackPlayerCode(rawPlayerCode);
+    if (profile) {
+      return {
+        playerId: profile.player_id,
+        playerCode: cleanedCode || profile.friend_code,
+        defaultAuthorName: profile.display_name,
+      };
+    }
+    if (cleanedCode.length >= 4) {
+      return {
+        playerId: `code:${cleanedCode}`,
+        playerCode: cleanedCode,
+        defaultAuthorName: cleanedCode,
+      };
+    }
+    return null;
+  }
+
+  async upsertFeedback(
+    body: SubmitItemFeedbackRequest,
+    token?: string | null,
+  ): Promise<{ ok: true; entry: ItemFeedbackEntry; created: boolean } | { ok: false; status: number; error: string }> {
+    if (!body || !isValidFeedbackTargetType(body.targetType)) {
+      return { ok: false, status: 400, error: 'Invalid targetType.' };
+    }
+    const targetId = sanitizeFeedbackTargetId(body.targetId);
+    if (!targetId) {
+      return { ok: false, status: 400, error: 'Missing targetId.' };
+    }
+    if (!isValidFeedbackVerdict(body.verdict)) {
+      return { ok: false, status: 400, error: 'Invalid verdict.' };
+    }
+
+    const identity = await this.resolveFeedbackIdentity(token, body.playerCode);
+    if (!identity) {
+      return { ok: false, status: 401, error: 'Provide a social bearer token or valid playerCode.' };
+    }
+
+    const targetName = sanitizeFeedbackText(body.targetName, 80) || targetId;
+    const parentId = sanitizeFeedbackTargetId(body.parentId);
+    const authorName = sanitizeFeedbackAuthorName(body.authorName, identity.defaultAuthorName);
+    const tags = sanitizeFeedbackTags(body.tags);
+    const note = sanitizeFeedbackText(body.note, FEEDBACK_MAX_NOTE_LENGTH);
+    const copySnapshot = sanitizeFeedbackText(body.copySnapshot, FEEDBACK_MAX_SNAPSHOT_LENGTH);
+    const appVersion = sanitizeFeedbackText(body.appVersion, 24);
+    const balanceEra = sanitizeFeedbackText(body.balanceEra, 24);
+    const fightContext = sanitizeFightContext(body.fightContext);
+    const fightContextJson = fightContext ? JSON.stringify(fightContext) : null;
+    const now = Date.now();
+
+    const existing = this.ctx.storage.sql
+      .exec<ItemFeedbackRow>(
+        `SELECT * FROM item_feedback WHERE player_id = ? AND target_type = ? AND target_id = ? LIMIT 1`,
+        identity.playerId,
+        body.targetType,
+        targetId,
+      )
+      .toArray()[0];
+
+    if (existing) {
+      this.ctx.storage.sql.exec(
+        `UPDATE item_feedback
+         SET target_name = ?,
+             parent_id = ?,
+             player_code = ?,
+             author_name = ?,
+             verdict = ?,
+             tags_json = ?,
+             note = ?,
+             copy_snapshot = ?,
+             app_version = ?,
+             balance_era = ?,
+             fight_context_json = COALESCE(?, fight_context_json),
+             status = 'open',
+             updated_at = ?
+         WHERE id = ?`,
+        targetName,
+        parentId,
+        identity.playerCode,
+        authorName,
+        body.verdict,
+        JSON.stringify(tags),
+        note,
+        copySnapshot || existing.copy_snapshot,
+        appVersion || existing.app_version,
+        balanceEra || existing.balance_era,
+        fightContextJson,
+        now,
+        existing.id,
+      );
+      const updated = this.ctx.storage.sql
+        .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, existing.id)
+        .toArray()[0];
+      return { ok: true, entry: rowToItemFeedback(updated), created: false };
+    }
+
+    const id = generateId();
+    this.ctx.storage.sql.exec(
+      `INSERT INTO item_feedback (
+        id, target_type, target_id, target_name, parent_id,
+        player_id, player_code, author_name,
+        verdict, tags_json, note, copy_snapshot,
+        app_version, balance_era, fight_context_json,
+        status, agent_reply, resolved_in_version,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, NULL, ?, ?)`,
+      id,
+      body.targetType,
+      targetId,
+      targetName,
+      parentId,
+      identity.playerId,
+      identity.playerCode,
+      authorName,
+      body.verdict,
+      JSON.stringify(tags),
+      note,
+      copySnapshot,
+      appVersion,
+      balanceEra,
+      fightContextJson,
+      now,
+      now,
+    );
+
+    const inserted = this.ctx.storage.sql
+      .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, id)
+      .toArray()[0];
+    return { ok: true, entry: rowToItemFeedback(inserted), created: true };
+  }
+
+  async listMyFeedback(
+    token?: string | null,
+    rawPlayerCode?: string | null,
+  ): Promise<{ ok: true; data: ListMyFeedbackResponse } | { ok: false; status: number; error: string }> {
+    const identity = await this.resolveFeedbackIdentity(token, rawPlayerCode);
+    if (!identity) {
+      return { ok: false, status: 401, error: 'Provide a social bearer token or valid playerCode.' };
+    }
+
+    const cleanedCode = sanitizeFeedbackPlayerCode(rawPlayerCode);
+    const rows =
+      cleanedCode.length >= 4 && !identity.playerId.startsWith('code:')
+        ? this.ctx.storage.sql
+            .exec<ItemFeedbackRow>(
+              `SELECT * FROM item_feedback
+               WHERE player_id = ? OR player_id = ?
+               ORDER BY updated_at DESC
+               LIMIT 1000`,
+              identity.playerId,
+              `code:${cleanedCode}`,
+            )
+            .toArray()
+        : this.ctx.storage.sql
+            .exec<ItemFeedbackRow>(
+              `SELECT * FROM item_feedback
+               WHERE player_id = ?
+               ORDER BY updated_at DESC
+               LIMIT 1000`,
+              identity.playerId,
+            )
+            .toArray();
+
+    return {
+      ok: true,
+      data: {
+        entries: rows.map(rowToItemFeedback),
+        playerId: identity.playerId,
+      },
+    };
+  }
+
+  async deleteMyFeedback(
+    rawTargetType: string,
+    rawTargetId: string,
+    token?: string | null,
+    rawPlayerCode?: string | null,
+  ): Promise<{ ok: true; removed: boolean } | { ok: false; status: number; error: string }> {
+    if (!isValidFeedbackTargetType(rawTargetType)) {
+      return { ok: false, status: 400, error: 'Invalid targetType.' };
+    }
+    const targetId = sanitizeFeedbackTargetId(rawTargetId);
+    if (!targetId) {
+      return { ok: false, status: 400, error: 'Invalid targetId.' };
+    }
+    const identity = await this.resolveFeedbackIdentity(token, rawPlayerCode);
+    if (!identity) {
+      return { ok: false, status: 401, error: 'Provide a social bearer token or valid playerCode.' };
+    }
+
+    const cleanedCode = sanitizeFeedbackPlayerCode(rawPlayerCode);
+    const existing =
+      cleanedCode.length >= 4 && !identity.playerId.startsWith('code:')
+        ? this.ctx.storage.sql
+            .exec<{ id: string }>(
+              `SELECT id FROM item_feedback
+               WHERE (player_id = ? OR player_id = ?) AND target_type = ? AND target_id = ?`,
+              identity.playerId,
+              `code:${cleanedCode}`,
+              rawTargetType,
+              targetId,
+            )
+            .toArray()
+        : this.ctx.storage.sql
+            .exec<{ id: string }>(
+              `SELECT id FROM item_feedback
+               WHERE player_id = ? AND target_type = ? AND target_id = ?`,
+              identity.playerId,
+              rawTargetType,
+              targetId,
+            )
+            .toArray();
+
+    for (const row of existing) {
+      this.ctx.storage.sql.exec(`DELETE FROM item_feedback WHERE id = ?`, row.id);
+    }
+    return { ok: true, removed: existing.length > 0 };
+  }
+
+  async listFeedback(params: {
+    status?: string | null;
+    verdict?: string | null;
+    targetType?: string | null;
+    targetId?: string | null;
+    author?: string | null;
+    era?: string | null;
+    since?: number;
+    limit?: number;
+  }): Promise<{ ok: true; data: ListItemFeedbackResponse }> {
+    const clauses: string[] = [];
+    const args: SqlStorageValue[] = [];
+
+    if (params.status && params.status !== 'all' && isValidFeedbackStatus(params.status)) {
+      clauses.push('status = ?');
+      args.push(params.status);
+    }
+    if (params.verdict && params.verdict !== 'all' && isValidFeedbackVerdict(params.verdict)) {
+      clauses.push('verdict = ?');
+      args.push(params.verdict);
+    }
+    if (params.targetType && params.targetType !== 'all' && isValidFeedbackTargetType(params.targetType)) {
+      clauses.push('target_type = ?');
+      args.push(params.targetType);
+    }
+    const cleanTargetId = sanitizeFeedbackTargetId(params.targetId);
+    if (cleanTargetId) {
+      clauses.push('target_id = ?');
+      args.push(cleanTargetId);
+    }
+    if (params.era && params.era.trim()) {
+      clauses.push('balance_era = ?');
+      args.push(params.era.trim().slice(0, 24));
+    }
+    if (typeof params.since === 'number' && Number.isFinite(params.since) && params.since > 0) {
+      clauses.push('updated_at >= ?');
+      args.push(Math.round(params.since));
+    }
+    const authorFilter = typeof params.author === 'string' ? params.author.trim().toLowerCase() : '';
+    if (authorFilter) {
+      clauses.push('(LOWER(author_name) LIKE ? OR LOWER(player_code) = ?)');
+      args.push(`%${authorFilter}%`, authorFilter);
+    }
+
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const limit = clampInt(params.limit ?? 500, 1, 1000);
+    const rows = this.ctx.storage.sql
+      .exec<ItemFeedbackRow>(
+        `SELECT * FROM item_feedback ${where} ORDER BY updated_at DESC LIMIT ?`,
+        ...args,
+        limit,
+      )
+      .toArray();
+
+    const entries = rows.map(rowToItemFeedback);
+
+    // Aggregate per item so CLI & dashboards can spot consensus at a glance
+    const aggMap = new Map<
+      string,
+      {
+        targetType: FeedbackTargetType;
+        targetId: string;
+        targetName: string;
+        total: number;
+        love: number;
+        ok: number;
+        needsWork: number;
+        deleteVotes: number;
+        openCount: number;
+        tagCounts: Map<FeedbackTagId, number>;
+      }
+    >();
+
+    for (const e of entries) {
+      const key = `${e.targetType}:${e.targetId}`;
+      let agg = aggMap.get(key);
+      if (!agg) {
+        agg = {
+          targetType: e.targetType,
+          targetId: e.targetId,
+          targetName: e.targetName,
+          total: 0,
+          love: 0,
+          ok: 0,
+          needsWork: 0,
+          deleteVotes: 0,
+          openCount: 0,
+          tagCounts: new Map(),
+        };
+        aggMap.set(key, agg);
+      }
+      agg.total += 1;
+      if (e.verdict === 'love') agg.love += 1;
+      else if (e.verdict === 'ok') agg.ok += 1;
+      else if (e.verdict === 'needs_work') agg.needsWork += 1;
+      else if (e.verdict === 'delete') agg.deleteVotes += 1;
+      if (e.status === 'open') agg.openCount += 1;
+      for (const t of e.tags) {
+        agg.tagCounts.set(t, (agg.tagCounts.get(t) ?? 0) + 1);
+      }
+    }
+
+    const aggregates: ItemFeedbackAggregate[] = Array.from(aggMap.values())
+      .map(a => ({
+        targetType: a.targetType,
+        targetId: a.targetId,
+        targetName: a.targetName,
+        total: a.total,
+        love: a.love,
+        ok: a.ok,
+        needsWork: a.needsWork,
+        deleteVotes: a.deleteVotes,
+        openCount: a.openCount,
+        topTags: Array.from(a.tagCounts.entries())
+          .sort((x, y) => y[1] - x[1])
+          .slice(0, 4)
+          .map(([tag]) => tag),
+      }))
+      .sort((a, b) => b.deleteVotes * 5 + b.needsWork * 3 + b.total - (a.deleteVotes * 5 + a.needsWork * 3 + a.total));
+
+    return {
+      ok: true,
+      data: {
+        entries,
+        aggregates,
+        totalCount: entries.length,
+      },
+    };
+  }
+
+  async resolveFeedback(
+    id: string,
+    body: ResolveItemFeedbackRequest,
+    adminKey?: string | null,
+  ): Promise<{ ok: true; entry: ItemFeedbackEntry } | { ok: false; status: number; error: string }> {
+    const expectedKey = (this.env.FEEDBACK_ADMIN_KEY || '').trim();
+    if (!expectedKey) {
+      return { ok: false, status: 503, error: 'FEEDBACK_ADMIN_KEY is not configured on Worker.' };
+    }
+    const provided = (adminKey || '').trim();
+    if (!provided || !constantTimeEqual(provided, expectedKey)) {
+      return { ok: false, status: 401, error: 'Unauthorized admin key.' };
+    }
+
+    const cleanId = sanitizeFeedbackText(id, 80);
+    if (!cleanId) return { ok: false, status: 400, error: 'Missing feedback id.' };
+
+    const existing = this.ctx.storage.sql
+      .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, cleanId)
+      .toArray()[0];
+    if (!existing) {
+      return { ok: false, status: 404, error: 'Feedback entry not found.' };
+    }
+
+    const nextStatus: FeedbackStatus =
+      body.status && isValidFeedbackStatus(body.status) ? body.status : 'addressed';
+    const agentReply =
+      body.agentReply !== undefined
+        ? sanitizeFeedbackText(body.agentReply, FEEDBACK_MAX_REPLY_LENGTH) || null
+        : existing.agent_reply;
+    const resolvedInVersion =
+      body.resolvedInVersion !== undefined
+        ? sanitizeFeedbackText(body.resolvedInVersion, 24) || null
+        : existing.resolved_in_version;
+    const now = Date.now();
+
+    this.ctx.storage.sql.exec(
+      `UPDATE item_feedback
+       SET status = ?, agent_reply = ?, resolved_in_version = ?, updated_at = ?
+       WHERE id = ?`,
+      nextStatus,
+      agentReply,
+      resolvedInVersion,
+      now,
+      cleanId,
+    );
+
+    const updated = this.ctx.storage.sql
+      .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, cleanId)
+      .toArray()[0];
+    return { ok: true, entry: rowToItemFeedback(updated) };
   }
 }

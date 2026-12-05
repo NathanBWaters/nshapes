@@ -319,3 +319,29 @@ Run every single weapon, evolution, growth track, scaling passive, and fighter p
 - [ ] **6. Sakurai Sharpness & Honesty:** Fits in one sharp sentence (`tagline <= 155` chars, target `55–115`; `shortVerb <= 58` chars), percentages are clean `5%` intervals, and copy matches actual engine math 100%.
 - [ ] **7. Canonical Keywords & 30-Node Synergy Integrity:** Uses only canonical keywords (`Mark`, `Echo Set`, `Sticky`, `Card Power`, `Board-Slot Power`, `Grace`, `Overshield`, `Board Wipe`, `Parry`, `Stagger`, `Shading`, `Links`, `Holo`), and `npm run validate:synergies` passes all 30 node floors (`≥ 8` bridges, `≥ 6` base weapons, `≥ 4` enablers, `≥ 4` payoffs, `≥ 2` anti, `≤ 10` workhorses).
 - [ ] **8. Balance Era & Verification Gates:** Any mechanical weapon/evolution/passive rewrite records a Balance Era (`npm run balance:era:record`), runs the balance loop (`balance:report`, `balance:gauntlet`, `balance:power`), and passes `npm run verify:guardrails && npm run test:fast`.
+
+---
+
+## 10. Continuous In-App Feedback Loop & Learned Taste Log
+
+Players (and Nathan on his phone via **Settings → Feedback** or by **long-pressing any weapon, evolution, passive, or fighter in-game**) submit structured ratings (`love` / `ok` / `needs_work` / `delete`), quick tags, free-form notes, exact `copySnapshot` text, and live fight context straight into `SocialHub` SQLite (`workers/coop-room/src/socialHub.ts`).
+
+### How Every Future Agent Uses This Loop
+1. **Pull open feedback first** whenever iterating on weapons, evolutions, passives, fighters, or balance:
+   ```bash
+   npm run feedback:pull -- --status open
+   # Filter to Nathan's notes, cut candidates, or a single category:
+   npm run feedback:pull -- --author Nathan --status open
+   npm run feedback:pull -- --verdict delete --status all
+   ```
+   The CLI automatically compares each entry's `copySnapshot` against the current repo copy and flags `[CHANGED IN REPO]` if the text was already rewritten.
+2. **Act & Resolve back to the phone UI:** Once a requested change is implemented and shipped in version `0.1.Y`, mark each addressed item so it lights up under **Fixed (Re-check)** on Nathan's phone:
+   ```bash
+   npm run feedback:resolve -- --id <feedbackId> --version 0.1.Y --reply "<1-line summary of what changed>"
+   ```
+3. **Distill recurring taste patterns below:** Whenever 2+ ratings or free-form notes reveal a broader taste principle (e.g., a mechanic family Nathan repeatedly loves, hates, or cuts), append a concise dated bullet to the **Learned Taste Log** below so every future session adapts automatically.
+
+### Learned Taste Log
+- **2026-12-05 (Baseline from Jetski chats & Mom clarity audit):**
+  - *Loves:* Bold single-lever exponential payoffs tied to planning/skill (*Sanctuary Pulse*, *Counter Fanfare*, *Row by Row*, *Horizon Monolith*, *Candy Barrage*, *Buddy Gem*, *Marked Column*); tactile Brotato `+/-` tradeoffs that create real build tension; instant 1st-read clarity.
+  - *Dislikes / Cut Triggers:* 4–5 clause kitchen sinks stacking unrelated micro-bonuses (`+0.10×/card over 12 & +0.15×/Overheal ...`); fake duration clocks (`26s`/`28s`) on permanent evolutions; math-soup shorthand (`compound`, `perm`, `mult`, `dmg`, `diffCount`, `(Ascend: ...)`); flat stat-stick passives with no build story.

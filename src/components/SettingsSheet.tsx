@@ -65,6 +65,8 @@ import {
   SoundStorage,
 } from '@/utils/storage';
 import { analyticsOptedOut, playerCode, setAnalyticsEnabled } from '@/analytics/posthog';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
+import { useFeedbackStore } from '@/feedback/store';
 import { resetAdventureSave } from '@/adventure/save';
 import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
 import { resetSpireStorage } from '@/spire/save';
@@ -410,6 +412,16 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   };
 
   const code = playerCode();
+  const { openFeedbackDeck } = useItemFeedback();
+  const feedbackStore = useFeedbackStore();
+  const addressedFeedbackCount = Object.values(feedbackStore.entriesByKey).filter(
+    entry => entry.status === 'addressed',
+  ).length;
+
+  const handleOpenFeedback = () => {
+    onClose();
+    openFeedbackDeck();
+  };
 
   const handleCopyCode = async () => {
     const copied = await copyToClipboard(code);
@@ -1164,6 +1176,29 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
               {/* ─── Privacy, Player ID & Reset ─── */}
               <Text style={styles.groupHeading}>DATA &amp; SUPPORT</Text>
+
+              <View style={styles.settingRow}>
+                <View style={[styles.settingLabel, { flex: 1 }]}>
+                  <Icon name="delapouite/scroll-quill" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Feedback</Text>
+                    <Text style={styles.settingSubtext}>
+                      {addressedFeedbackCount > 0
+                        ? `${addressedFeedbackCount} updated — tap to re-check!`
+                        : 'Rate weapons, evolutions, passives & fighters'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-feedback-open"
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Feedback Deck"
+                  style={[styles.toggleButton, styles.toggleButtonOn]}
+                  onPress={handleOpenFeedback}
+                >
+                  <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>OPEN</Text>
+                </TouchableOpacity>
+              </View>
 
               <View style={styles.settingRow}>
                 <View style={styles.settingLabel}>

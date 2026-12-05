@@ -1,0 +1,257 @@
+/**
+ * Pure Leaf Protocol for Item Feedback (Weapons, Evolutions, Passives & Fighters).
+ *
+ * Shared cleanly across the Expo app (`src/feedback/*`), the Cloudflare Worker
+ * (`workers/coop-room/src/socialHub.ts`), and the Node CLI (`scripts/feedback-cli.ts`)
+ * with zero React Native or DOM dependencies.
+ */
+
+export const FEEDBACK_TARGET_TYPES = ['weapon', 'evolution', 'passive', 'fighter'] as const;
+export type FeedbackTargetType = (typeof FEEDBACK_TARGET_TYPES)[number];
+
+export const FEEDBACK_VERDICTS = ['love', 'ok', 'needs_work', 'delete'] as const;
+export type FeedbackVerdict = (typeof FEEDBACK_VERDICTS)[number];
+
+export const FEEDBACK_STATUSES = ['open', 'addressed', 'archived'] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+
+export const FEEDBACK_TAG_IDS = [
+  // Clarity & Identity
+  'hard_to_read',
+  'too_many_effects',
+  'boring_generic',
+  'not_unique',
+  // Gameplay, Scaling & Balance
+  'too_weak',
+  'too_strong',
+  'weak_scaling',
+  'hard_to_trigger',
+  'needs_tradeoff',
+  'bug_or_mismatch',
+  // Positive signals (so the agent learns what you LOVE too)
+  'great_fantasy',
+  'fun_build_around',
+  'awesome_tradeoff',
+  'clear_first_read',
+] as const;
+export type FeedbackTagId = (typeof FEEDBACK_TAG_IDS)[number];
+
+export type FeedbackTagGroup = 'clarity' | 'balance' | 'love';
+
+export interface FeedbackTagMeta {
+  id: FeedbackTagId;
+  label: string;
+  shortLabel: string;
+  group: FeedbackTagGroup;
+}
+
+export const FEEDBACK_TAGS: readonly FeedbackTagMeta[] = [
+  // Clarity & Identity
+  { id: 'hard_to_read', label: 'Hard to read', shortLabel: 'Hard to read', group: 'clarity' },
+  { id: 'too_many_effects', label: 'Too many things', shortLabel: 'Too many things', group: 'clarity' },
+  { id: 'boring_generic', label: 'Boring / generic', shortLabel: 'Boring', group: 'clarity' },
+  { id: 'not_unique', label: 'Not unique', shortLabel: 'Not unique', group: 'clarity' },
+  // Gameplay & Scaling
+  { id: 'too_weak', label: 'Too weak', shortLabel: 'Too weak', group: 'balance' },
+  { id: 'too_strong', label: 'Too strong', shortLabel: 'Too strong', group: 'balance' },
+  { id: 'weak_scaling', label: 'Flat scaling', shortLabel: 'Flat scaling', group: 'balance' },
+  { id: 'hard_to_trigger', label: 'Too hard to trigger', shortLabel: 'Hard trigger', group: 'balance' },
+  { id: 'needs_tradeoff', label: 'Needs tradeoff', shortLabel: 'Needs tradeoff', group: 'balance' },
+  { id: 'bug_or_mismatch', label: 'Feels buggy / wrong', shortLabel: 'Bug / mismatch', group: 'balance' },
+  // Positive taste signals
+  { id: 'great_fantasy', label: 'Great fantasy', shortLabel: 'Great fantasy', group: 'love' },
+  { id: 'fun_build_around', label: 'Fun build-around', shortLabel: 'Build-around', group: 'love' },
+  { id: 'awesome_tradeoff', label: 'Awesome tradeoff', shortLabel: 'Great tradeoff', group: 'love' },
+  { id: 'clear_first_read', label: 'Clear on 1st read', shortLabel: 'Clear 1st read', group: 'love' },
+] as const;
+
+export const FEEDBACK_TAG_BY_ID: Readonly<Record<FeedbackTagId, FeedbackTagMeta>> = Object.fromEntries(
+  FEEDBACK_TAGS.map(t => [t.id, t]),
+) as Record<FeedbackTagId, FeedbackTagMeta>;
+
+export interface FeedbackFightContext {
+  mode?: 'adventure' | 'spire' | 'free_play';
+  levelId?: string;
+  floor?: number;
+  act?: number;
+  ascension?: number;
+  fighter?: string;
+  equippedWeapons?: string[];
+  damageDealt?: number;
+}
+
+export interface ItemFeedbackEntry {
+  id: string;
+  targetType: FeedbackTargetType;
+  targetId: string;
+  targetName: string;
+  parentId?: string;
+  playerId: string;
+  playerCode: string;
+  authorName: string;
+  verdict: FeedbackVerdict;
+  tags: FeedbackTagId[];
+  note: string;
+  copySnapshot: string;
+  appVersion: string;
+  balanceEra: string;
+  fightContext?: FeedbackFightContext;
+  status: FeedbackStatus;
+  agentReply?: string;
+  resolvedInVersion?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SubmitItemFeedbackRequest {
+  targetType: FeedbackTargetType;
+  targetId: string;
+  targetName?: string;
+  parentId?: string;
+  playerCode?: string;
+  authorName?: string;
+  verdict: FeedbackVerdict;
+  tags?: FeedbackTagId[];
+  note?: string;
+  copySnapshot?: string;
+  appVersion?: string;
+  balanceEra?: string;
+  fightContext?: FeedbackFightContext;
+}
+
+export interface ResolveItemFeedbackRequest {
+  status?: FeedbackStatus;
+  agentReply?: string;
+  resolvedInVersion?: string;
+}
+
+export interface ItemFeedbackAggregate {
+  targetType: FeedbackTargetType;
+  targetId: string;
+  targetName: string;
+  total: number;
+  love: number;
+  ok: number;
+  needsWork: number;
+  deleteVotes: number;
+  openCount: number;
+  topTags: FeedbackTagId[];
+}
+
+export interface ListItemFeedbackResponse {
+  entries: ItemFeedbackEntry[];
+  aggregates: ItemFeedbackAggregate[];
+  totalCount: number;
+}
+
+export interface ListMyFeedbackResponse {
+  entries: ItemFeedbackEntry[];
+  playerId: string;
+}
+
+export const FEEDBACK_MAX_NOTE_LENGTH = 1200;
+export const FEEDBACK_MAX_SNAPSHOT_LENGTH = 1400;
+export const FEEDBACK_MAX_REPLY_LENGTH = 500;
+export const FEEDBACK_MAX_AUTHOR_LENGTH = 32;
+export const FEEDBACK_MAX_TAGS = 10;
+
+const TARGET_TYPE_SET = new Set<string>(FEEDBACK_TARGET_TYPES);
+const VERDICT_SET = new Set<string>(FEEDBACK_VERDICTS);
+const STATUS_SET = new Set<string>(FEEDBACK_STATUSES);
+const TAG_SET = new Set<string>(FEEDBACK_TAG_IDS);
+
+export function isValidFeedbackTargetType(raw: unknown): raw is FeedbackTargetType {
+  return typeof raw === 'string' && TARGET_TYPE_SET.has(raw);
+}
+
+export function isValidFeedbackVerdict(raw: unknown): raw is FeedbackVerdict {
+  return typeof raw === 'string' && VERDICT_SET.has(raw);
+}
+
+export function isValidFeedbackStatus(raw: unknown): raw is FeedbackStatus {
+  return typeof raw === 'string' && STATUS_SET.has(raw);
+}
+
+export function feedbackItemKey(targetType: FeedbackTargetType, targetId: string): string {
+  return `${targetType}:${targetId}`;
+}
+
+export function sanitizeFeedbackTargetId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().slice(0, 120);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export function sanitizeFeedbackTags(raw: unknown): FeedbackTagId[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<FeedbackTagId>();
+  const out: FeedbackTagId[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && TAG_SET.has(item)) {
+      const id = item as FeedbackTagId;
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+        if (out.length >= FEEDBACK_MAX_TAGS) break;
+      }
+    }
+  }
+  return out;
+}
+
+export function sanitizeFeedbackText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function sanitizeFeedbackAuthorName(raw: unknown, fallback = 'Player'): string {
+  const cleaned = sanitizeFeedbackText(raw, FEEDBACK_MAX_AUTHOR_LENGTH).replace(/\s+/g, ' ');
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export function sanitizeFeedbackPlayerCode(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 32);
+}
+
+export function sanitizeFightContext(raw: unknown): FeedbackFightContext | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: FeedbackFightContext = {};
+  if (obj.mode === 'adventure' || obj.mode === 'spire' || obj.mode === 'free_play') {
+    out.mode = obj.mode;
+  }
+  if (typeof obj.levelId === 'string' && obj.levelId.trim()) {
+    out.levelId = obj.levelId.trim().slice(0, 24);
+  }
+  if (typeof obj.floor === 'number' && Number.isFinite(obj.floor)) {
+    out.floor = Math.max(0, Math.min(999, Math.round(obj.floor)));
+  }
+  if (typeof obj.act === 'number' && Number.isFinite(obj.act)) {
+    out.act = Math.max(0, Math.min(99, Math.round(obj.act)));
+  }
+  if (typeof obj.ascension === 'number' && Number.isFinite(obj.ascension)) {
+    out.ascension = Math.max(0, Math.min(99, Math.round(obj.ascension)));
+  }
+  if (typeof obj.fighter === 'string' && obj.fighter.trim()) {
+    out.fighter = obj.fighter.trim().slice(0, 40);
+  }
+  if (Array.isArray(obj.equippedWeapons)) {
+    const weapons = obj.equippedWeapons
+      .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+      .slice(0, 12)
+      .map(w => w.trim().slice(0, 48));
+    if (weapons.length > 0) out.equippedWeapons = weapons;
+  }
+  if (typeof obj.damageDealt === 'number' && Number.isFinite(obj.damageDealt)) {
+    out.damageDealt = Math.max(0, Math.min(100_000_000, Math.round(obj.damageDealt)));
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}

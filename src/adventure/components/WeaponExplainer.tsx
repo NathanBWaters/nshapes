@@ -61,6 +61,7 @@ import {
   type WeaponEvolutionVM,
 } from '../ui/evolutionViewModel';
 import { SpotlightTarget } from '@/spotlight';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
 import LockedEvolutionCard, { SummitLockedEvolutionsCard } from './LockedEvolutionCard';
 import { INK } from './ui';
 import WeaponDemoClip from './WeaponDemoClip';
@@ -137,6 +138,8 @@ export interface WeaponExplainerProps {
   evolutionScrollRef?: React.RefObject<ScrollView | null>;
   /** When previewing an upgradeable weapon, highlights the exact stat deltas gained at `upgradeToLevel`. */
   upgradeToLevel?: number;
+  /** Suppresses built-in long-press feedback (used inside the Feedback Deck itself). */
+  disableFeedbackLongPress?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -230,9 +233,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   evolutionSpotlightId,
   evolutionScrollRef,
   upgradeToLevel,
+  disableFeedbackLongPress = false,
   style,
   testID,
 }) => {
+  const { openItemFeedback } = useItemFeedback();
   const [open, setOpen] = useState(defaultOpen);
   const [taps, setTaps] = useState(0);
   const textScale = useTextScale();
@@ -350,10 +355,34 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     onSelectEvolution?.(weapon.id, evo.id);
   };
 
+  const handleWeaponFeedback = disableFeedbackLongPress
+    ? undefined
+    : () => {
+        sfx('confirm');
+        openItemFeedback({
+          targetType: 'weapon',
+          targetId: weapon.id,
+          equippedEvolutionId: evoSummary?.equippedId ?? equippedEvolutionId ?? null,
+        });
+      };
+
+  const handleEvoFeedback = disableFeedbackLongPress
+    ? undefined
+    : (evoId: string) => {
+        sfx('confirm');
+        openItemFeedback({
+          targetType: 'evolution',
+          targetId: evoId,
+          equippedEvolutionId: evoSummary?.equippedId ?? equippedEvolutionId ?? null,
+        });
+      };
+
   return (
     <View style={[st.card, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
       <TouchableOpacity
         onPress={() => setOpen(o => !o)}
+        onLongPress={handleWeaponFeedback}
+        delayLongPress={900}
         activeOpacity={0.85}
         hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
         accessibilityRole="button"
@@ -703,6 +732,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               reduced={reducedMotion}
               textScale={textScale}
               onSelect={() => handleEquipEvolution(opt)}
+              onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined}
               onPressSynergyTag={onPressSynergyTag}
             />
           );
@@ -771,6 +801,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                         interactive={false}
                         reduced={reducedMotion}
                         textScale={textScale}
+                        onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined}
                         onPressSynergyTag={onPressSynergyTag}
                       />
                     ))}
@@ -791,6 +822,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                         interactive={false}
                         reduced={reducedMotion}
                         textScale={textScale}
+                        onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined}
                         onPressSynergyTag={onPressSynergyTag}
                       />
                     ) : (
@@ -909,6 +941,7 @@ const EvoOptionCard: React.FC<{
   reduced: boolean;
   textScale: number;
   onSelect?: () => void;
+  onLongPressFeedback?: () => void;
   onPressSynergyTag?: (attr: SynergyAttrId) => void;
   onJumpToBounty?: () => void;
 }> = ({
@@ -921,6 +954,7 @@ const EvoOptionCard: React.FC<{
   reduced,
   textScale,
   onSelect,
+  onLongPressFeedback,
   onPressSynergyTag,
   onJumpToBounty,
 }) => {
@@ -1052,10 +1086,21 @@ const EvoOptionCard: React.FC<{
         <TouchableOpacity
           testID={`evo-option-${option.id}`}
           onPress={onSelect}
+          onLongPress={onLongPressFeedback}
+          delayLongPress={900}
           activeOpacity={0.85}
           accessibilityRole="radio"
           accessibilityState={{ checked: equipped }}
           accessibilityLabel={`${option.name} evolution: ${option.conditionFull}. ${equipped ? 'Active' : 'Tap to equip'}`}
+        >
+          {mainContent}
+        </TouchableOpacity>
+      ) : onLongPressFeedback ? (
+        <TouchableOpacity
+          testID={`evo-option-${option.id}`}
+          onLongPress={onLongPressFeedback}
+          delayLongPress={900}
+          activeOpacity={0.92}
         >
           {mainContent}
         </TouchableOpacity>

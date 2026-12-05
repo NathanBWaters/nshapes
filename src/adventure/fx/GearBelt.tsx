@@ -42,6 +42,8 @@ export type { EvolutionLiveStateVM };
 const GAP = 4;
 const BADGE_HOLD_MS = 1350;
 const URGENT_SEC = 5;
+export const FEEDBACK_HOLD_MS = 2000;
+const FEEDBACK_RING_DELAY_MS = 320;
 
 const BADGE_BG: Record<BeltBadge['kind'], string> = {
   flat: '#0E7490',
@@ -98,6 +100,7 @@ interface BeltItemProps {
   guardPress: boolean;
   noBottomBleed: boolean;
   onPress: () => void;
+  onFeedback?: () => void;
 }
 
 const BeltItem: React.FC<BeltItemProps> = ({
@@ -115,6 +118,7 @@ const BeltItem: React.FC<BeltItemProps> = ({
   guardPress,
   noBottomBleed,
   onPress,
+  onFeedback,
 }) => {
   const appActive = useAppActive();
   const sysReduced = useReducedMotion();
@@ -137,6 +141,42 @@ const BeltItem: React.FC<BeltItemProps> = ({
   const anticipationOp = useSharedValue(0);
   const urgentOp = useSharedValue(0);
   const railScaleX = useSharedValue(0);
+  const holdBarScaleX = useSharedValue(0);
+  const holdBarOp = useSharedValue(0);
+  const holdDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (holdDelayRef.current) clearTimeout(holdDelayRef.current);
+      cancelAnimation(holdBarScaleX);
+      cancelAnimation(holdBarOp);
+    };
+  }, [holdBarScaleX, holdBarOp]);
+
+  const startHoldVisual = () => {
+    if (guardPress || !onFeedback) return;
+    if (holdDelayRef.current) clearTimeout(holdDelayRef.current);
+    holdDelayRef.current = setTimeout(() => {
+      holdDelayRef.current = null;
+      holdBarOp.value = 1;
+      holdBarScaleX.value = 0;
+      holdBarScaleX.value = withTiming(1, {
+        duration: Math.max(200, FEEDBACK_HOLD_MS - FEEDBACK_RING_DELAY_MS),
+        easing: EASE.linear,
+      });
+    }, FEEDBACK_RING_DELAY_MS);
+  };
+
+  const resetHoldVisual = () => {
+    if (holdDelayRef.current) {
+      clearTimeout(holdDelayRef.current);
+      holdDelayRef.current = null;
+    }
+    cancelAnimation(holdBarScaleX);
+    cancelAnimation(holdBarOp);
+    holdBarScaleX.value = 0;
+    holdBarOp.value = 0;
+  };
 
   useBump(`weapon:${weapon.id}`, () => setFired(n => n + 1));
 
@@ -375,6 +415,11 @@ const BeltItem: React.FC<BeltItemProps> = ({
     transform: [{ scaleX: railScaleX.value }],
   }));
 
+  const holdBarStyle = useAnimatedStyle(() => ({
+    opacity: holdBarOp.value,
+    transform: [{ scaleX: holdBarScaleX.value }],
+  }));
+
   const a11yParts = [weapon.name];
   if (stacks > 0) a11yParts.push(`grown ${Math.round(stacks)} times`);
   if (counter) a11yParts.push(`countered by foe −${counter.reduction}% (${counter.label})`);
@@ -435,8 +480,19 @@ const BeltItem: React.FC<BeltItemProps> = ({
       <Animated.View style={slotAnimStyle}>
         <TouchableOpacity
           onPress={guardPress ? NOOP_BELT_PRESS : onPress}
-          onLongPress={guardPress ? onPress : undefined}
-          delayLongPress={250}
+          onLongPress={
+            guardPress
+              ? onPress
+              : onFeedback
+                ? () => {
+                    resetHoldVisual();
+                    onFeedback();
+                  }
+                : undefined
+          }
+          onPressIn={startHoldVisual}
+          onPressOut={resetHoldVisual}
+          delayLongPress={guardPress ? 250 : FEEDBACK_HOLD_MS}
           hitSlop={slotHitSlop}
           activeOpacity={guardPress ? 1 : 0.7}
           style={[
@@ -451,6 +507,14 @@ const BeltItem: React.FC<BeltItemProps> = ({
           accessibilityLabel={`${a11yParts.join(', ')}: ${guardPress ? 'hold to inspect' : 'what it does'}`}
           testID={`belt-${weapon.id}`}
         >
+          {/* GPU-composited top charging bar during sustained hold-for-feedback */}
+          {onFeedback && !guardPress && (
+            <Animated.View
+              pointerEvents="none"
+              testID={`belt-feedback-hold-${weapon.id}`}
+              style={[st.feedbackHoldBar, holdBarStyle]}
+            />
+          )}
           {/* Opacity-only pulsing anticipation rim (State 3: Almost-Ready) */}
           {isAlmostReady && (
             <Animated.View
@@ -649,6 +713,8 @@ export interface GearBeltProps {
   /** Keep hitSlop.bottom = 0 on portrait so touch target never encroaches row-0 cards */
   noBottomBleed?: boolean;
   onInspect: (w: Weapon) => void;
+  /** Sustained long-press handler to open in-game Quick Feedback for this weapon */
+  onFeedback?: (w: Weapon) => void;
 }
 
 export const GearBelt: React.FC<GearBeltProps> = ({
@@ -665,6 +731,7 @@ export const GearBelt: React.FC<GearBeltProps> = ({
   guardPress = false,
   noBottomBleed = false,
   onInspect,
+  onFeedback,
 }) => {
   const evoByWeapon = useMemo(() => {
     const map = new Map<string, EvolutionLiveStateVM>();
@@ -701,6 +768,7 @@ export const GearBelt: React.FC<GearBeltProps> = ({
           guardPress={guardPress}
           noBottomBleed={noBottomBleed}
           onPress={() => onInspect(w)}
+          onFeedback={onFeedback ? () => onFeedback(w) : undefined}
         />
       ))}
     </View>
@@ -757,6 +825,18 @@ const st = StyleSheet.create({
     borderRadius: 7,
     borderWidth: 2,
     borderColor: COLORS.impactRed,
+  },
+  feedbackHoldBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: COLORS.logicTeal,
+    borderTopLeftRadius: 7,
+    borderTopRightRadius: 7,
+    transformOrigin: 'left',
+    zIndex: 6,
   },
   avatarWrap: {
     alignItems: 'center',

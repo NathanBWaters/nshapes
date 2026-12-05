@@ -24,6 +24,7 @@ import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -376,6 +377,7 @@ const AdventureRun: React.FC<Props> = ({
     choices: recorder.current.choicesJSON(),
   }), [startSave]);
   const [paused, setPaused] = useState(false);
+  const { isFeedbackOpen, openItemFeedback } = useItemFeedback();
   /** Global SettingsSheet opened from Pause → "All Settings" (the fight stays paused underneath) */
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Keyboard card-slot hotkey + Backspace clear, handed to GameBoard's tap path */
@@ -557,12 +559,12 @@ const AdventureRun: React.FC<Props> = ({
     if (run.status === 'won' || run.status === 'lost') return;
     if (band.inFight) {
       band.setMood(
-        moodNow(run, paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen)
+        moodNow(run, paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen || isFeedbackOpen)
       );
     }
-  }, [run, paused, tip, inspect, hudInspect, spotlightFrozen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run, paused, tip, inspect, hudInspect, spotlightFrozen, isFeedbackOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const halted = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen;
+  const halted = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen || isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
 
   // Auto-pause active timed fights whenever the user leaves the app/tab (solo only; co-op stays live)
@@ -1396,7 +1398,7 @@ const AdventureRun: React.FC<Props> = ({
     ended,
     opening,
     fxBusy: fx.busy,
-    blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen || Boolean(fx.cutIn),
+    blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
     evolutionCutInActive: Boolean(fx.cutIn),
     showPassivesHud,
     showDamageHud,
@@ -1829,6 +1831,24 @@ const AdventureRun: React.FC<Props> = ({
       setInspect(weapon);
     },
     [isWide]
+  );
+  const openWeaponFeedback = useCallback(
+    (weapon: Weapon) => {
+      sfx('confirm');
+      openItemFeedback({
+        targetType: 'weapon',
+        targetId: weapon.id,
+        equippedEvolutionId: save.equippedEvolutions?.[weapon.id] ?? null,
+        fightContext: {
+          mode: chrome ? 'spire' : 'adventure',
+          levelId: level.id,
+          fighter: save.selectedFighter,
+          equippedWeapons: run.weapons.map(w => w.id),
+          damageDealt: Math.round(run.totalDamage),
+        },
+      });
+    },
+    [openItemFeedback, save.equippedEvolutions, save.selectedFighter, chrome, level.id, run.weapons, run.totalDamage]
   );
   // Collapse ChallengeStrip into top-bar star badge once met/failed on 5-6 row portrait boards
   const collapseChallengeToTopBar =
@@ -2342,6 +2362,7 @@ const AdventureRun: React.FC<Props> = ({
                 guardPress={thumbZoneGuarded}
                 noBottomBleed={!isWide}
                 onInspect={openWeaponInspect}
+                onFeedback={openWeaponFeedback}
               />
             </SpotlightTarget>
           </View>
@@ -2506,6 +2527,7 @@ const AdventureRun: React.FC<Props> = ({
                     guardPress={thumbZoneGuarded}
                     noBottomBleed={!isWide}
                     onInspect={openWeaponInspect}
+                    onFeedback={openWeaponFeedback}
                   />
                 </SpotlightTarget>
                 {inlineSynergyOnBelt && hasAnySynergyItems ? (

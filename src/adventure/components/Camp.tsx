@@ -43,6 +43,7 @@ import {
 import type { CharacterName, Weapon } from '@/types';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
 import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef } from '../types';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { summarize, type BattleRecord } from '../history';
@@ -223,6 +224,7 @@ const Camp: React.FC<Props> = ({
   onReplayWalkthrough,
 }) => {
   const insets = useSafeAreaInsets();
+  const { openItemFeedback } = useItemFeedback();
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout } = useWardrobe();
   /** The open section; null is the menu */
@@ -1078,12 +1080,22 @@ const Camp: React.FC<Props> = ({
                       ) : (
                         <View style={st.portrait}><Icon name="lorc/padlock" size={30} color={INK} /></View>
                       )}
-                      <View style={{ flex: 1 }}>
+                      <TouchableOpacity
+                        style={{ flex: 1 }}
+                        activeOpacity={unlocked ? 0.9 : 1}
+                        disabled={!unlocked}
+                        onLongPress={() => {
+                          sfx('confirm');
+                          openItemFeedback({ targetType: 'fighter', targetId: f.name });
+                        }}
+                        delayLongPress={900}
+                        testID={`camp-fighter-feedback-${f.name}`}
+                      >
                         <Text style={st.fighterName}>{unlocked ? f.name : 'Caged Friend'}</Text>
                         <Text style={st.fighterBlurb}>
                           {unlocked ? f.blurb : `${unlockHint({ kind: 'fighter', id: f.name }, save) ?? 'Find a Golden Key on the map to free this friend.'}`}
                         </Text>
-                      </View>
+                      </TouchableOpacity>
                       {unlocked && !selected && (
                         <Btn
                           small

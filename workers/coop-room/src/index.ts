@@ -8,6 +8,10 @@ import type {
   SubmitRunRequest,
   UpsertProfileRequest,
 } from '../../../src/social/protocol';
+import type {
+  ResolveItemFeedbackRequest,
+  SubmitItemFeedbackRequest,
+} from '../../../src/feedback/protocol';
 import { CoopRoom } from './coopRoom';
 import { SocialHub, type SocialEnv } from './socialHub';
 import { renderReplayOgSvg, renderReplayShareHtml } from './ogCard';
@@ -19,8 +23,8 @@ const SOCIAL_HUB_INSTANCE_NAME = 'global-v1';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Key',
 };
 
 function withCors(response: Response): Response {
@@ -165,6 +169,61 @@ export default {
         const res = await socialHub.getReplay(replayId);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return jsonResponse(res.data);
+      }
+
+      // ─── Item Feedback Routes (Weapons, Evolutions, Passives & Fighters) ─
+      if (request.method === 'POST' && path === '/feedback') {
+        const body = await parseJsonBody<SubmitItemFeedbackRequest>(request);
+        if (!body) return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+        const res = await socialHub.upsertFeedback(body, token);
+        if (!res.ok) return jsonResponse({ error: res.error }, res.status);
+        return jsonResponse({ entry: res.entry, created: res.created }, res.created ? 201 : 200);
+      }
+
+      if (request.method === 'GET' && path === '/feedback/mine') {
+        const playerCode = url.searchParams.get('playerCode');
+        const res = await socialHub.listMyFeedback(token, playerCode);
+        if (!res.ok) return jsonResponse({ error: res.error }, res.status);
+        return jsonResponse(res.data);
+      }
+
+      if (request.method === 'GET' && path === '/feedback') {
+        const rawSince = url.searchParams.get('since');
+        const rawLimit = url.searchParams.get('limit');
+        const since = rawSince ? Number.parseInt(rawSince, 10) : undefined;
+        const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+        const res = await socialHub.listFeedback({
+          status: url.searchParams.get('status'),
+          verdict: url.searchParams.get('verdict'),
+          targetType: url.searchParams.get('targetType'),
+          targetId: url.searchParams.get('targetId'),
+          author: url.searchParams.get('author'),
+          era: url.searchParams.get('era'),
+          since: Number.isFinite(since) ? since : undefined,
+          limit: Number.isFinite(limit) ? limit : undefined,
+        });
+        return jsonResponse(res.data);
+      }
+
+      const patchFeedbackMatch = /^\/feedback\/([^/]+)$/i.exec(path);
+      if (request.method === 'PATCH' && patchFeedbackMatch) {
+        const id = decodeURIComponent(patchFeedbackMatch[1]);
+        const body = await parseJsonBody<ResolveItemFeedbackRequest>(request);
+        if (!body) return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+        const adminKey = request.headers.get('X-Admin-Key') || token;
+        const res = await socialHub.resolveFeedback(id, body, adminKey);
+        if (!res.ok) return jsonResponse({ error: res.error }, res.status);
+        return jsonResponse({ entry: res.entry });
+      }
+
+      const delFeedbackMatch = /^\/feedback\/([^/]+)\/(.+)$/i.exec(path);
+      if (request.method === 'DELETE' && delFeedbackMatch) {
+        const targetType = decodeURIComponent(delFeedbackMatch[1]);
+        const targetId = decodeURIComponent(delFeedbackMatch[2]);
+        const playerCode = url.searchParams.get('playerCode');
+        const res = await socialHub.deleteMyFeedback(targetType, targetId, token, playerCode);
+        if (!res.ok) return jsonResponse({ error: res.error }, res.status);
+        return jsonResponse({ removed: res.removed });
       }
 
       // ─── Dynamic Social Open Graph Card & Share Landing Redirect ──────────

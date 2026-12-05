@@ -6,6 +6,7 @@ import Head from "expo-router/head";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { WardrobeProvider } from "@/context/WardrobeContext";
+import { FeedbackProvider } from "@/feedback/FeedbackContext";
 import { SpotlightAppProvider } from "@/spotlight";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import { StyleStoreHost } from "@/components/wardrobe/StyleStoreModal";
@@ -74,16 +75,18 @@ export default function RootLayout() {
       )}
       <AppErrorBoundary>
         <WardrobeProvider hasGlobalHost>
-          <SpotlightAppProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                title: "NShapes — Pattern-Matching Roguelike",
-              }}
-            />
-            <StatusBar style="dark" />
-            <StyleStoreHost />
-          </SpotlightAppProvider>
+          <FeedbackProvider>
+            <SpotlightAppProvider>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  title: "NShapes — Pattern-Matching Roguelike",
+                }}
+              />
+              <StatusBar style="dark" />
+              <StyleStoreHost />
+            </SpotlightAppProvider>
+          </FeedbackProvider>
         </WardrobeProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>
