@@ -1,50 +1,54 @@
 # NShapes PostHog Game Breakdown, Point Attribution & HP/Time Balance Report
 
-Generated: `2026-12-04T16:44:05.817Z` · Current Era: **E34** (`>= v0.1.244`) · Scope: `era=all`, `includeDev=false`
+Generated: `2026-12-05T00:21:18.376Z` · Current Era: **E36** (`>= v0.1.260`) · Scope: `era=all`, `includeDev=false`
 
 ## 1. Executive Balance Health & PostHog Audit Ledgers
 
-- Balance Era Currency: Current era is E34 (v0.1.244+). Current-era clean sample has 0 Adventure fights (v0.1.237+) and 8 Starfall Summit fights (v0.1.244+); all-era prod clean has 136 Adventure + 54 Summit fights.
-- Adventure Campaign (158 fights): 78.1% KO rate, 18.7% 1-star timeout rate, 1.9% abandon rate, median DPM 433 (1.98× of required DPM).
-- Starfall Summit 1P Solo (21 fights): 95.2% KO rate, median DPM 602 (2.64× of required DPM), median 41.9% of slotted timer used.
+- Balance Era Currency: Current era is E36 (v0.1.260+). Current-era clean sample has 0 Adventure fights (v0.1.260+) and 0 Starfall Summit fights (v0.1.260+); all-era prod clean has 139 Adventure + 54 Summit fights.
+- Adventure Campaign (161 fights): 78.5% KO rate, 18.4% 1-star timeout rate, 1.9% abandon rate, median DPM 439 (2.00× of required DPM).
+- Starfall Summit 1P Solo (21 fights): 95.2% KO rate, median DPM 602 (2.80× of required DPM), median 39.8% of slotted timer used.
 - Starfall Summit 2P Co-Op Duo (15 paired encounters / 31 player rows): 100.0% KO rate (0 losses). 8/15 encounters show >=2.0× player carry skew.
 - Adventure Pacing Friction Levels (6): 1-4 (TIMEOUT_WALL, KO 54%, DPM —); 1-5 (TIMEOUT_WALL, KO 55%, DPM —); 2-1 (TIMEOUT_WALL, KO 60%, DPM 0.90×); 2-5 (LETHAL_WALL, KO 50%, DPM 0.99×); 3-2 (TIMEOUT_WALL, KO 50%, DPM 1.70×); 3-3 (TIMEOUT_WALL, KO 33%, DPM 1.15×).
-- Starfall Summit Over-Crushed Tiers (11): Act 1 · SKIRMISH (2P Duo) (4.03× req DPM, 26% clock); Act 1 · SKIRMISH (1P Solo) (3.34× req DPM, 37% clock); Act 1 · ELITE (2P Duo) (3.02× req DPM, 36% clock); Act 1 · ELITE (1P Solo) (2.64× req DPM, 44% clock); Act 1 · BOSS (2P Duo) (3.89× req DPM, 28% clock); Act 1 · BOSS (1P Solo) (1.86× req DPM, 55% clock); Act 2 · SKIRMISH (2P Duo) (3.04× req DPM, 39% clock); Act 2 · ELITE (1P Solo) (1.88× req DPM, 56% clock); Act 3 · SKIRMISH (2P Duo) (10.15× req DPM, 16% clock); Act 3 · ELITE (2P Duo) (4.75× req DPM, 24% clock); Act 3 · BOSS (2P Duo) (1.83× req DPM, 55% clock).
-- [Adventure STALE_DATA] global: balance-analytics.json is stamped v0.1.221 (generated 2026-12-02T06:19:15.364Z) while current era E34 starts at v0.1.244. Re-run `npm run balance:atlas` to refresh simulation priors.
-- [Adventure ABSOLUTE_COLLAPSE] Mending Charm: Weakest weapon (Mending Charm) dropped to raw ×0.92 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×1.41).
-- [Adventure ABSOLUTE_COLLAPSE] Blind Genius: Weakest evolution (Blind Genius) dropped to raw ×0.48 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×1.01).
-- [Adventure ABSOLUTE_COLLAPSE] evolutions: Median evolution raw lift collapsed to ×1.01 (< 1.05× floor; raw floor ×0.48, anchored median 2.12×).
-- [Adventure BOT_FAVORED_TRAP] Chrono Shard: Live players underperform simulation by -63% vs peers (n=7, n_eff=7.0, sim=2.80×, live=1.15×)
-- [Adventure BOT_FAVORED_TRAP] Blast Powder: Live players underperform simulation by -37% vs peers (n=62, n_eff=62.0, sim=2.22×, live=1.56×)
-- [Summit ABSOLUTE_COLLAPSE] Second Chance: Weakest weapon (Second Chance) dropped to raw ×0.92 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×1.39).
-- [Summit ABSOLUTE_COLLAPSE] Blind Genius: Weakest evolution (Blind Genius) dropped to raw ×0.48 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×1.01).
-- [Summit ABSOLUTE_COLLAPSE] evolutions: Median evolution raw lift collapsed to ×1.01 (< 1.05× floor; raw floor ×0.48, anchored median 2.13×).
+- Starfall Summit Over-Crushed Tiers (9): Act 1 · SKIRMISH (2P Duo) (4.26× req DPM, 24% clock); Act 1 · SKIRMISH (1P Solo) (3.53× req DPM, 35% clock); Act 1 · ELITE (2P Duo) (3.07× req DPM, 35% clock); Act 1 · ELITE (1P Solo) (2.69× req DPM, 43% clock); Act 1 · BOSS (2P Duo) (3.95× req DPM, 28% clock); Act 1 · BOSS (1P Solo) (1.89× req DPM, 54% clock); Act 2 · SKIRMISH (2P Duo) (2.86× req DPM, 41% clock); Act 3 · SKIRMISH (2P Duo) (8.46× req DPM, 19% clock); Act 3 · ELITE (2P Duo) (3.65× req DPM, 31% clock).
+- 4-Pillar Build Power (target 10/20/20/50%): Passives 17.5%, Base Weapons 36.9%, Base Evolutions 6.4%, Long-Term Scaling 39.2%.
+- In-Battle Scaling Curve (48 replayed fights): median Q4/Q1 1.06×, Peak/Set1 2.10×, Mult 1.00× -> 1.56× (1.06×/Set).
+- [Adventure ABSOLUTE_COLLAPSE] Grace Conduit: Weakest weapon (Grace Conduit) dropped to raw ×0.92 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×2.15).
+- [Adventure ABSOLUTE_COLLAPSE] Blind Genius: Weakest evolution (Blind Genius) dropped to raw ×0.82 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×1.36).
+- [Adventure BOT_FAVORED_TRAP] Chrono Shard: Live players underperform simulation by -92% vs peers (n=7, n_eff=7.0, sim=26.11×, live=1.15×)
+- [Adventure HUMAN_DROUGHT_GAP] Tar Pit: Rises +16% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.09× → human=1.31×)
+- [Adventure BOT_BLIND_SLEEPER] Magnet: Live players outperform simulation by +59% vs peers (n=10, n_eff=10.0, sim=1.88×, live=1.70×)
+- [Adventure BOT_BLIND_SLEEPER] Flint Spark: Live players outperform simulation by +62% vs peers (n=31, n_eff=31.0, sim=1.86×, live=1.71×)
+- [Summit ABSOLUTE_COLLAPSE] Grace Conduit: Weakest weapon (Grace Conduit) dropped to raw ×0.92 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×2.17).
+- [Summit ABSOLUTE_COLLAPSE] Blind Genius: Weakest evolution (Blind Genius) dropped to raw ×0.82 (< 0.95× — actively hurts output and inflates 1.00×-anchored peers; raw median ×1.33).
+- [Summit BOT_FAVORED_TRAP] Chrono Shard: Live players underperform simulation by -90% vs peers (n=12, n_eff=12.0, sim=26.11×, live=1.21×)
+- [Summit BOT_FAVORED_TRAP] Cursed Idol: Live players underperform simulation by -71% vs peers (n=5, n_eff=5.0, sim=9.03×, live=1.19×)
 
-- **PostHog Inventory:** 220 raw events -> 217 unique fights (217 prod, 0 dev, 5 bug/empty excluded, 2 `fight_rated` folds, 6 distinct prod player codes).
-- **Replay Fidelity:** 195 replayed (20 exact <=5%, 45 close <=20%, 130 drifted >20%, 17 telemetry-only).
+- **PostHog Inventory:** 223 raw events -> 220 unique fights (220 prod, 0 dev, 5 bug/empty excluded, 2 `fight_rated` folds, 6 distinct prod player codes).
+- **Replay Fidelity:** 195 replayed (15 exact <=5%, 33 close <=20%, 147 drifted >20%, 20 telemetry-only).
 
 ### Audit Ledgers (`posthogRules.ts`)
 
 | Scope | Raw | Kept | Drop Version | Drop Env | Drop Mode | Drop Practice | Drop Bug | Drop Short | Drop Coached | Active Floor |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Adventure (E34) | 220 | **0** | 158 | 0 | 59 | 0 | 0 | 0 | 0 | v0.1.237+ |
-| Adventure (All Eras) | 220 | **136** | 0 | 0 | 59 | 0 | 0 | 3 | 19 | v0.1.119+ |
-| Summit (E34) | 220 | **8** | 49 | 0 | 160 | 0 | 0 | 0 | 0 | v0.1.244+ |
-| Summit (All Eras) | 220 | **54** | 0 | 0 | 160 | 0 | 3 | 0 | 0 | v0.1.119+ |
+| Adventure (E36) | 223 | **0** | 161 | 0 | 59 | 0 | 0 | 0 | 0 | v0.1.260+ |
+| Adventure (All Eras) | 223 | **139** | 0 | 0 | 59 | 0 | 0 | 3 | 19 | v0.1.119+ |
+| Summit (E36) | 223 | **0** | 57 | 0 | 163 | 0 | 0 | 0 | 0 | v0.1.260+ |
+| Summit (All Eras) | 223 | **54** | 0 | 0 | 163 | 0 | 3 | 0 | 0 | v0.1.119+ |
 
 ## 2. Game Breakdown by Mode & Balance Era
 
 | Mode | Fights | Decided | KO % | 1★ Timeout % | Clear % | Abandon % | Players | Med Dur | Med Foe HP | Med DPM | DPM / Req | Med Time Used | Fun % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Adventure Campaign | 158 | 155 | 78.1% | 18.7% | 96.8% | 1.9% | 6 | 46.3s | 330 | 433 | 1.98× | 55.9% | 76.9% (26) |
-| Starfall Summit (1P Solo) | 21 | 21 | 95.2% | 0.0% | 95.2% | 0.0% | 2 | 46.5s | 510 | 602 | 2.64× | 41.9% | 75.0% (8) |
-| Starfall Summit (2P Co-Op Duo) | 31 | 31 | 100.0% | 0.0% | 100.0% | 0.0% | 2 | 33.8s | 1,208 | 689 | 3.18× | 29.9% | 85.7% (14) |
+| Adventure Campaign | 161 | 158 | 78.5% | 18.4% | 96.8% | 1.9% | 6 | 46.5s | 340 | 439 | 2.00× | 55.3% | 77.8% (27) |
+| Starfall Summit (1P Solo) | 21 | 21 | 95.2% | 0.0% | 95.2% | 0.0% | 2 | 46.5s | 510 | 602 | 2.80× | 39.8% | 75.0% (8) |
+| Starfall Summit (2P Co-Op Duo) | 31 | 31 | 100.0% | 0.0% | 100.0% | 0.0% | 2 | 33.8s | 1,208 | 689 | 3.34× | 33.3% | 85.7% (14) |
 | Free Play | 2 | 0 | — | — | — | 100.0% | 1 | 32.2s | 0 | 3 | — | — | — (0) |
 
 ### By Balance Era
 
 | Era | Versions | Modes | Fights | Won (KO) | Survived (1★) | Lost | Left | KO % | Med DPM | Window |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| E35 | 0.1.257, 0.1.259 | adventure | 3 | 3 | 0 | 0 | 0 | 100.0% | 2,128 | 2026-12-04 .. 2026-12-04 |
 | E34 | 0.1.247 | spire | 8 | 8 | 0 | 0 | 0 | 100.0% | 613 | 2026-12-04 .. 2026-12-04 |
 | E33 | 0.1.240, 0.1.243 | spire | 31 | 31 | 0 | 0 | 0 | 100.0% | 689 | 2026-12-04 .. 2026-12-04 |
 | E32 | 0.1.235 | adventure | 6 | 6 | 0 | 0 | 0 | 100.0% | 1,435 | 2026-12-03 .. 2026-12-03 |
@@ -66,40 +70,69 @@ Generated: `2026-12-04T16:44:05.817Z` · Current Era: **E34** (`>= v0.1.244`) ·
 | E1 | 0.1.124 | adventure | 11 | 4 | 7 | 0 | 0 | 36.4% | 182 | 2026-11-16 .. 2026-11-16 |
 | E0 | 0.1.119 | adventure | 4 | 2 | 2 | 0 | 0 | 50.0% | 50 | 2026-11-15 .. 2026-11-15 |
 
-## 3. Point Attribution: Passives vs. Weapons vs. Evolutions
+## 3. Honest 4-Pillar Point Attribution (Passives / Base Weapons / Base Evolutions / Long-Term Scaling)
 
-> Each owner pillar combines **flat damage + log-proportional multiplier lift + post-match follow-up damage** into one unified figure. `Core Match & Encounter` holds bare 6-pt Set cards, encounter mechanics (Foe Weakness, Shading Surge, Set-Parry, Purity, Traps), Workshop upgrades, and indirectly-painted Card/Holo/Slot power.
+> Target build budget: **~10% Passives · ~20% Base Weapons · ~20% Base Evolutions · ~50% Long-Term Scaling**. Every damage point consumes board-state provenance (`cardPowerItems`, `slotBonusItems`, `collateralItems`, `scalingTier`, `causedByEvoId`) so Turn-1 baseline stays separate from compounded fight-long & cross-floor scaling.
 
-### A. Unified 3-Pillar Build Impact (Exact + Close Cohort: 65 fights, 42,280 replayed dmg)
+### A. 4-Pillar Build Budget vs. 10 / 20 / 20 / 50% Targets (Exact + Close Cohort: 48 fights, 24,411 replayed dmg)
+
+| Slice | Fights | Replayed Dmg | Passives (% Build, tgt 10%) | Base Weapons (% Build, tgt 20%) | Base Evos (% Build, tgt 20%) | Long-Term Scaling (% Build, tgt 50%) | Scaling (% Tot) | Core Match (% Tot) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| All Replayed Fights | 48 | 24,411 | **17.5%** | **36.9%** | **6.4%** | **39.2%** | 30.4% | 22.4% |
+| Adventure | 28 | 9,405 | **23.6%** | **23.6%** | **8.2%** | **44.6%** | 34.2% | 23.4% |
+| Summit 1P | 10 | 6,896 | **21.0%** | **36.8%** | **0.0%** | **42.2%** | 33.6% | 20.3% |
+| Summit 2P Co-Op | 10 | 8,110 | **7.1%** | **52.5%** | **9.9%** | **30.4%** | 23.4% | 23.2% |
+| Adventure World 1 | 25 | 3,796 | **27.7%** | **61.0%** | **0.0%** | **11.3%** | 7.0% | 37.9% |
+| Adventure World 2 | 2 | 2,326 | **10.4%** | **11.5%** | **25.3%** | **52.8%** | 50.2% | 4.9% |
+| Adventure World 3 | 1 | 3,283 | **31.1%** | **0.4%** | **1.1%** | **67.4%** | 54.2% | 19.6% |
+| Summit Act 1 | 14 | 3,282 | **20.1%** | **48.2%** | **1.3%** | **30.5%** | 21.9% | 28.1% |
+| Summit Act 2 | 4 | 4,863 | **20.5%** | **34.4%** | **0.0%** | **45.1%** | 36.9% | 18.1% |
+| Summit Act 3 | 2 | 6,861 | **5.8%** | **51.7%** | **10.9%** | **31.6%** | 24.8% | 21.6% |
+| Orange Tabby | 24 | 8,945 | **18.8%** | **31.7%** | **8.4%** | **41.0%** | 32.0% | 22.0% |
+| Emperor Penguin | 6 | 7,515 | **6.2%** | **52.8%** | **10.1%** | **30.9%** | 24.0% | 22.3% |
+| Corgi | 2 | 3,313 | **31.1%** | **0.4%** | **1.1%** | **67.4%** | 53.7% | 20.3% |
+| Axolotl | 6 | 2,360 | **15.6%** | **48.4%** | **0.0%** | **36.0%** | 28.4% | 21.1% |
+| Sly Fox | 9 | 2,248 | **31.8%** | **48.7%** | **0.0%** | **19.5%** | 14.0% | 28.0% |
+| Panda | 1 | 30 | **0.0%** | **0.0%** | **0.0%** | **0.0%** | 0.0% | 100.0% |
+
+### B. Long-Term Scaling Origin Breakdown (Which System Drove Scaling?)
+
+| Scaling Origin | Replayed Dmg | Share of Scaling Pillar |
+|---|---:|---:|
+| Evolutions Scaling | 1,283.0 | **17.3%** |
+| Weapons Growth & Scaling | 2,619.2 | **35.3%** |
+| Scaling Passives & Skills | 3,316.5 | **44.7%** |
+| Board & Other Scaling | 207.6 | **2.8%** |
+
+### C. Legacy Unified 3-Pillar Owner Totals (Base + Scaling Combined)
 
 | Slice | Fights | Replayed Dmg | Passives (% Build) | Weapons (% Build) | Evos (% Build) | Passives (% Tot) | Weapons (% Tot) | Evos (% Tot) | Core Match (% Tot) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| All Replayed Fights | 65 | 42,280 | **35.5%** | **60.8%** | **3.7%** | 20.5% | 35.1% | 2.1% | 42.2% |
-| Adventure | 37 | 19,046 | **49.4%** | **47.3%** | **3.4%** | 27.7% | 26.5% | 1.9% | 43.9% |
-| Summit 1P | 13 | 10,151 | **36.2%** | **62.9%** | **0.9%** | 24.2% | 42.0% | 0.6% | 33.3% |
-| Summit 2P Co-Op | 15 | 13,083 | **13.7%** | **79.3%** | **7.0%** | 7.3% | 42.3% | 3.7% | 46.6% |
-| Adventure World 1 | 27 | 4,492 | **32.3%** | **67.7%** | **0.0%** | 19.3% | 40.4% | 0.0% | 40.3% |
-| Adventure World 3 | 10 | 14,554 | **55.1%** | **40.4%** | **4.5%** | 30.3% | 22.2% | 2.5% | 45.0% |
-| Summit Act 1 | 17 | 4,721 | **25.7%** | **72.0%** | **2.3%** | 15.8% | 44.4% | 1.4% | 38.4% |
-| Summit Act 2 | 8 | 10,410 | **30.3%** | **68.7%** | **1.0%** | 20.4% | 46.2% | 0.6% | 32.8% |
-| Summit Act 3 | 3 | 8,103 | **14.1%** | **75.2%** | **10.7%** | 6.7% | 35.8% | 5.1% | 52.5% |
-| Axolotl | 16 | 14,378 | **53.9%** | **41.9%** | **4.2%** | 30.7% | 23.9% | 2.4% | 43.1% |
-| Emperor Penguin | 9 | 12,380 | **13.3%** | **79.9%** | **6.8%** | 7.3% | 43.7% | 3.7% | 45.2% |
-| Orange Tabby | 27 | 12,081 | **37.0%** | **62.5%** | **0.5%** | 22.6% | 38.2% | 0.3% | 38.9% |
-| Sly Fox | 9 | 2,039 | **36.4%** | **63.6%** | **0.0%** | 23.4% | 40.8% | 0.0% | 35.8% |
-| Cinder Drake | 2 | 1,342 | **21.5%** | **70.9%** | **7.6%** | 12.7% | 42.0% | 4.5% | 40.8% |
-| Corgi | 1 | 30 | **0.0%** | **0.0%** | **0.0%** | 0.0% | 0.0% | 0.0% | 100.0% |
+| All Replayed Fights | 48 | 24,411 | **32.7%** | **52.8%** | **14.5%** | 25.1% | 40.5% | 11.1% | 23.3% |
+| Adventure | 28 | 9,405 | **42.9%** | **32.7%** | **24.4%** | 31.9% | 24.3% | 18.2% | 25.6% |
+| Summit 1P | 10 | 6,896 | **41.0%** | **59.0%** | **0.0%** | 32.7% | 47.0% | 0.0% | 20.3% |
+| Summit 2P Co-Op | 10 | 8,110 | **13.8%** | **70.0%** | **16.2%** | 10.6% | 53.7% | 12.4% | 23.2% |
+| Adventure World 1 | 25 | 3,796 | **32.1%** | **67.9%** | **0.0%** | 19.9% | 42.1% | 0.0% | 37.9% |
+| Adventure World 2 | 2 | 2,326 | **21.1%** | **28.2%** | **50.7%** | 20.1% | 26.8% | 48.2% | 4.9% |
+| Adventure World 3 | 1 | 3,283 | **73.1%** | **2.7%** | **24.2%** | 54.1% | 2.0% | 17.9% | 25.9% |
+| Summit Act 1 | 14 | 3,282 | **32.4%** | **65.0%** | **2.7%** | 23.2% | 46.6% | 1.9% | 28.2% |
+| Summit Act 2 | 4 | 4,863 | **41.8%** | **58.2%** | **0.0%** | 34.2% | 47.7% | 0.0% | 18.1% |
+| Summit Act 3 | 2 | 6,861 | **12.8%** | **69.7%** | **17.5%** | 10.1% | 54.6% | 13.7% | 21.6% |
+| Orange Tabby | 24 | 8,945 | **35.5%** | **47.6%** | **17.0%** | 27.6% | 37.1% | 13.2% | 22.1% |
+| Emperor Penguin | 6 | 7,515 | **13.0%** | **70.9%** | **16.1%** | 10.1% | 55.1% | 12.5% | 22.3% |
+| Corgi | 2 | 3,313 | **73.1%** | **2.7%** | **24.2%** | 53.6% | 2.0% | 17.8% | 26.6% |
+| Axolotl | 6 | 2,360 | **27.4%** | **72.6%** | **0.0%** | 21.6% | 57.2% | 0.0% | 21.1% |
+| Sly Fox | 9 | 2,248 | **37.1%** | **62.9%** | **0.0%** | 26.7% | 45.3% | 0.0% | 28.0% |
 | Panda | 1 | 30 | **0.0%** | **0.0%** | **0.0%** | 0.0% | 0.0% | 0.0% | 100.0% |
 
-### B. Core Match & Encounter Baseline Breakdown
+### D. Core Match & Encounter Baseline Breakdown
 
 | Baseline Bucket | Replayed Dmg | Share of Total Dmg |
 |---|---:|---:|
-| Base Set Cards | 3,039.1 | 7.2% |
-| Encounter Mechanics (Weakness / Parry / Surge / Purity / Traps) | 10,080.1 | 23.8% |
-| Card / Holo / Board-Slot Power | 3,268.9 | 7.7% |
-| Workshop Upgrades | 290.9 | 0.7% |
-| Other Baseline | 1,154.9 | 2.7% |
+| Base Set Cards | 1,812.1 | 7.4% |
+| Encounter Mechanics (Weakness / Parry / Surge / Purity / Traps) | 2,825.0 | 11.6% |
+| Card / Holo / Board-Slot Power | 697.5 | 2.9% |
+| Other Baseline | 354.6 | 1.5% |
 
 ### C. Top Unified Contributors by Pillar (Flat + Multiplier + Post-Match Combined)
 
@@ -107,67 +140,65 @@ Generated: `2026-12-04T16:44:05.817Z` · Current Era: **E34** (`>= v0.1.244`) ·
 
 | Rank | Source | Fights | Unified Dmg | Share of Replayed Dmg | Avg Dmg / Fight |
 |---:|---|---:|---:|---:|---:|
-| 1 | Big Scoop | 14 | 1,377.4 | 3.3% | 98.4 |
-| 2 | Scrappy | 23 | 987.7 | 2.3% | 42.9 |
-| 3 | Feeding Frenzy | 5 | 924.7 | 2.2% | 184.9 |
-| 4 | Hot Streak / Next-Set | 20 | 829.5 | 2.0% | 41.5 |
-| 5 | Gulp | 5 | 796.5 | 1.9% | 159.3 |
-| 6 | Rebound | 6 | 493.0 | 1.2% | 82.2 |
-| 7 | Tidal Counter | 16 | 400.0 | 0.9% | 25.0 |
-| 8 | Full Belly | 11 | 393.1 | 0.9% | 35.7 |
-| 9 | Combo | 9 | 298.3 | 0.7% | 33.1 |
-| 10 | Blood Rage | 6 | 204.8 | 0.5% | 34.1 |
-| 11 | Cold Snap | 2 | 203.0 | 0.5% | 101.5 |
-| 12 | Hiss | 7 | 196.5 | 0.5% | 28.1 |
-| 13 | Cornered | 1 | 193.5 | 0.5% | 193.5 |
-| 14 | Calm Reflex | 12 | 163.9 | 0.4% | 13.7 |
-| 15 | Ninth Life Fury | 6 | 143.9 | 0.3% | 24.0 |
+| 1 | Nine Scars | 9 | 812.1 | 3.3% | 90.2 |
+| 2 | Hot Streak / Next-Set | 14 | 693.0 | 2.8% | 49.5 |
+| 3 | Grand Estate | 1 | 612.0 | 2.5% | 612.0 |
+| 4 | Scrappy | 20 | 585.9 | 2.4% | 29.3 |
+| 5 | Rebound | 5 | 450.0 | 1.8% | 90.0 |
+| 6 | Best Friend | 1 | 414.0 | 1.7% | 414.0 |
+| 7 | Stampede | 1 | 271.4 | 1.1% | 271.4 |
+| 8 | Frozen Prism | 2 | 250.1 | 1.0% | 125.1 |
+| 9 | Combo | 8 | 217.3 | 0.9% | 27.2 |
+| 10 | Hiss | 5 | 190.0 | 0.8% | 38.0 |
+| 11 | Abyssal Undertow | 6 | 166.2 | 0.7% | 27.7 |
+| 12 | Glacial Epoch | 5 | 164.4 | 0.7% | 32.9 |
+| 13 | Cold Snap | 1 | 155.0 | 0.6% | 155.0 |
+| 14 | Second Helping | 1 | 134.0 | 0.5% | 134.0 |
+| 15 | Top Dog | 1 | 117.0 | 0.5% | 117.0 |
 
 #### Weapons
 
 | Rank | Source | Fights | Unified Dmg | Share of Replayed Dmg | Avg Dmg / Fight |
 |---:|---|---:|---:|---:|---:|
-| 1 | Blast Powder | 29 | 3,560.3 | 8.4% | 122.8 |
-| 2 | Echo Stone | 26 | 2,938.5 | 7.0% | 113.0 |
-| 3 | Rainbow Charm | 13 | 1,971.9 | 4.7% | 151.7 |
-| 4 | Understudy | 8 | 1,391.6 | 3.3% | 174.0 |
-| 5 | Rally Horn | 14 | 687.1 | 1.6% | 49.1 |
-| 6 | Piñata | 10 | 607.7 | 1.4% | 60.8 |
-| 7 | Catalyst Prism | 10 | 531.6 | 1.3% | 53.2 |
-| 8 | Chain Reaction | 5 | 385.0 | 0.9% | 77.0 |
-| 9 | Encore Mask | 3 | 357.6 | 0.8% | 119.2 |
-| 10 | Amplifier Coil | 9 | 353.0 | 0.8% | 39.2 |
-| 11 | Flint Spark | 3 | 307.3 | 0.7% | 102.4 |
-| 12 | Revenge Linker | 7 | 218.2 | 0.5% | 31.2 |
-| 13 | Prismatic Ray | 3 | 207.7 | 0.5% | 69.3 |
-| 14 | Mirror Shard | 3 | 192.1 | 0.5% | 64.0 |
-| 15 | Temporal Rift | 2 | 189.6 | 0.4% | 94.8 |
+| 1 | Blast Powder | 26 | 3,284.9 | 13.5% | 126.3 |
+| 2 | Rainbow Charm | 11 | 985.0 | 4.0% | 89.5 |
+| 3 | Echo Stone | 15 | 946.7 | 3.9% | 63.1 |
+| 4 | Catalyst Prism | 6 | 737.3 | 3.0% | 122.9 |
+| 5 | Understudy | 4 | 687.5 | 2.8% | 171.9 |
+| 6 | Piñata | 8 | 659.8 | 2.7% | 82.5 |
+| 7 | Rally Horn | 10 | 314.5 | 1.3% | 31.4 |
+| 8 | Revenge Linker | 2 | 306.5 | 1.3% | 153.3 |
+| 9 | Thorn Bush | 3 | 232.2 | 1.0% | 77.4 |
+| 10 | Chain Reaction | 4 | 225.0 | 0.9% | 56.3 |
+| 11 | Flint Spark | 3 | 210.9 | 0.9% | 70.3 |
+| 12 | Temporal Rift | 2 | 188.0 | 0.8% | 94.0 |
+| 13 | Tar Pit | 1 | 187.7 | 0.8% | 187.7 |
+| 14 | Wild Card | 2 | 181.5 | 0.7% | 90.8 |
+| 15 | Devil's Bargain | 1 | 173.5 | 0.7% | 173.5 |
 
 #### Evolutions
 
 | Rank | Source | Fights | Unified Dmg | Share of Replayed Dmg | Avg Dmg / Fight |
 |---:|---|---:|---:|---:|---:|
-| 1 | Marked Column | 1 | 412.0 | 1.0% | 412.0 |
-| 2 | Holo Encore | 1 | 141.2 | 0.3% | 141.2 |
-| 3 | Quick Curtain | 2 | 120.0 | 0.3% | 60.0 |
-| 4 | Echo Bank | 2 | 59.6 | 0.1% | 29.8 |
-| 5 | Number Lock | 1 | 50.2 | 0.1% | 50.2 |
-| 6 | Four-Way Prism | 2 | 50.0 | 0.1% | 25.0 |
-| 7 | Full Mire Wade | 1 | 27.0 | 0.1% | 27.0 |
-| 8 | Number Cascade | 3 | 22.3 | 0.1% | 7.4 |
-| 9 | Overstuffed Soul | 1 | 18.0 | 0.0% | 18.0 |
-| 10 | Wildfire Echo | 1 | 5.6 | 0.0% | 5.6 |
+| 1 | Marked Column | 2 | 945.1 | 3.9% | 472.6 |
+| 2 | Full Mire Wade | 1 | 651.0 | 2.7% | 651.0 |
+| 3 | 1-2-3 Sprout | 1 | 523.8 | 2.1% | 523.8 |
+| 4 | Encore Mask | 1 | 298.8 | 1.2% | 298.8 |
+| 5 | Pristine Edge | 1 | 128.5 | 0.5% | 128.5 |
+| 6 | Living Loom | 1 | 65.3 | 0.3% | 65.3 |
+| 7 | Overstuffed Soul | 1 | 60.5 | 0.2% | 60.5 |
 
 ### D. 100%-Coverage Telemetry Attribution (Set Hit vs. Triggered Cascades)
 
 | Group | Fights | Total Dmg | Set Hit % | Triggered % | Avg Big Hit % | Avg Peak Base | Avg Synergy | Avg Evos | Avg Dmg / Set |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Adventure Campaign | 158 | 140,858 | 69.5% | 30.5% | 26.2% | 83.6 | 263.7 | 0.88 | 94.6 |
+| Adventure Campaign | 161 | 146,996 | 69.9% | 30.1% | 26.3% | 85.0 | 279.4 | 0.90 | 96.4 |
 | Starfall Summit (1P) | 21 | 16,111 | 60.7% | 39.3% | 31.7% | 71.9 | 291.3 | 1.76 | 65.8 |
 | Starfall Summit (2P Co-Op) | 31 | 29,183 | 68.9% | 31.1% | 38.2% | 58.4 | 406.4 | 2.23 | 115.3 |
 | Adventure World 1 | 98 | 18,191 | 80.9% | 19.1% | 25.8% | 39.4 | 46.5 | 0.14 | 25.7 |
 | Adventure World 2 | 41 | 80,571 | 65.6% | 34.4% | 29.0% | 132.9 | 259.8 | 1.56 | 170.0 |
-| Adventure World 3 | 19 | 42,096 | 72.0% | 28.0% | 21.9% | 107.2 | 703.1 | 3.21 | 136.7 |
+| Adventure World 3 | 20 | 43,959 | 72.1% | 27.9% | 21.4% | 105.6 | 734.0 | 3.15 | 133.6 |
+| Adventure World 4 | 2 | 4,275 | 81.5% | 18.5% | 43.4% | 146.0 | 403.5 | 2.00 | 285.0 |
 | Summit Act 1 | 28 | 11,773 | 57.6% | 42.4% | 43.7% | 50.8 | 163.6 | 1.46 | 59.5 |
 | Summit Act 2 | 16 | 16,309 | 71.0% | 29.0% | 22.7% | 71.6 | 564.4 | 2.63 | 74.5 |
 | Summit Act 3 | 8 | 17,212 | 67.0% | 33.0% | 32.8% | 83.3 | 744.9 | 2.88 | 212.5 |
@@ -176,10 +207,54 @@ Generated: `2026-12-04T16:44:05.817Z` · Current Era: **E34** (`>= v0.1.244`) ·
 | Corgi | 22 | 53,599 | 76.6% | 23.4% | 20.2% | 127.8 | 354.4 | 1.91 | 244.7 |
 | Emperor Penguin | 26 | 37,637 | 72.1% | 27.9% | 44.6% | 106.2 | 359.0 | 1.81 | 252.6 |
 | Orange Tabby | 81 | 28,197 | 73.2% | 26.8% | 25.0% | 49.5 | 173.5 | 0.77 | 41.5 |
-| Panda | 10 | 6,225 | 81.5% | 18.5% | 21.7% | 68.1 | 195.1 | 1.20 | 97.3 |
+| Panda | 13 | 12,363 | 80.5% | 19.5% | 24.2% | 82.8 | 335.3 | 1.39 | 123.6 |
 | Sly Fox | 34 | 19,714 | 52.6% | 47.4% | 29.0% | 55.6 | 65.6 | 0.32 | 68.5 |
 
-## 4. Enemy HP & Time Slotted vs. Player Damage
+## 4. In-Battle Scaling Curves & Across-Summit Ascension
+
+### A. In-Battle Scaling Trajectory (Set 1 -> Set N)
+
+| Cohort | Fights | Med Q4/Q1 | Peak/Set 1 | Start → Peak ×Mult | Growth / Set | Set 1 Dmg | Set 4 Dmg | Set 8 Dmg | Set 12 Dmg |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| All Replayed Fights | 48 | **1.06×** | 2.10× | 1.0× → 1.6× | 1.06× | 22.5 (1.0×) | 22 (1.1×) | 35.5 (1.2×) | 936 (9.9×) |
+| Adventure | 28 | **1.00×** | 1.29× | 1.0× → 1.3× | 1.00× | 18 (1.0×) | 18 (1.0×) | 29.5 (1.1×) | 936 (9.9×) |
+| Summit 1P | 10 | **1.74×** | 3.26× | 1.1× → 2.1× | 1.09× | 61.5 (1.1×) | 70 (1.7×) | 151 (1.8×) | — |
+| Summit 2P Co-Op | 10 | **2.51×** | 2.25× | 1.3× → 1.9× | 1.22× | 29.5 (1.3×) | 22.5 (1.2×) | 129 (2.1×) | — |
+| Adventure World 1 | 25 | **1.00×** | 1.28× | 1.0× → 1.3× | 1.00× | 18 (1.0×) | 17.5 (1.0×) | 27 (1.0×) | — |
+| Adventure World 2 | 2 | **24.28×** | 26.35× | 1.1× → 8.8× | 1.57× | 20 (1.1×) | 129 (2.3×) | 142 (2.6×) | — |
+| Adventure World 3 | 1 | **10.53×** | 16.42× | 1.3× → 9.9× | 1.27× | 57 (1.3×) | 107 (1.6×) | 216 (2.8×) | 936 (9.9×) |
+| Summit Act 1 | 14 | **2.14×** | 2.31× | 1.1× → 1.8× | 1.13× | 30.5 (1.1×) | 35 (1.2×) | 74.5 (1.7×) | — |
+| Summit Act 2 | 4 | **1.74×** | 5.26× | 1.1× → 3.3× | 1.15× | 79.5 (1.1×) | 232 (2.7×) | 183.5 (2.3×) | — |
+| Summit Act 3 | 2 | **—** | 2.46× | 5.6× → 10.9× | 1.95× | 830 (5.6×) | — | — | — |
+
+### B. Across-Summit Floor-by-Floor Ascension Curve (Floor 1 -> 22)
+
+| Floor | Tier | Target 1P HP | Obs HP | Timer | Fights | Req DPM | Player DPM | Dmg / Set | Peak Hit (P50 / P90) | Med Sets | Time % | Q4/Q1 |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| F1 | F1 · A1 Skirmish | **120** | 115 | 86s | 3 | 80.2 | 268 | 22.5 | 99 / 101 | 6.0 | 34% | 1.32× |
+| F2 | F2 · A1 Skirmish | **180** | 156 | 89s | 7 | 105.2 | 294 | 24.1 | 72 / 72 | 7.0 | 39% | 1.26× |
+| F3 | F3 · A1 Skirmish | **269** | 266 | 92s | 6 | 133 | 538 | 34.8 | 158 / 251 | 11.0 | 39% | 1.35× |
+| F4 | F4 · A1 Skirmish | **402** | 382 | 95s | 2 | 124.6 | 793 | 83 | 137 / 163 | 3.0 | 17% | — |
+| F5 | F5 · A1 Elite | **842** | 357 | 120s | 3 | 210 | 623 | 40.5 | 131 / 373 | 10.0 | 40% | 0.98× |
+| F6 | F6 · A1 Skirmish | **900** | 732 | 101s | 2 | 183 | 561 | 66.3 | 105 / 140 | 7.0 | 35% | 1.68× |
+| F7 | F7 · A1 Boss | **2.4K** | 690 | 130s | 3 | 318.5 | 602 | 43.3 | 104 / 1.5K | 13.0 | 54% | 2.78× |
+| F8 | F8 · A2 Skirmish | **3.2K** | 483 | 94s | 4 | 308 | 856 | 46.3 | 122 / 181 | 11.5 | 47% | 2.46× |
+| F9 | F9 · A2 Skirmish | **4.8K** | 658 | 94s | 3 | 420 | 462 | 45.5 | 134 / 134 | 15.0 | 94% | 1.74× |
+| F10 | F10 · A2 Skirmish | **7.2K** | 972 | 94s | 2 | 494.2 | 1.5K | 111.4 | 220 / 245 | 10.5 | 45% | 0.83× |
+| F11 | F11 · A2 Skirmish | **10.7K** | 1.5K | 94s | 2 | 391.5 | 863 | 121.1 | 256 / 390 | 10.0 | 55% | 0.64× |
+| F12 | F12 · A2 Elite | **23.3K** | 1.2K | 118s | 2 | 657.8 | 970 | 57.9 | 228 / 271 | 22.0 | 74% | 4.29× |
+| F13 | F13 · A2 Skirmish | **24K** | 2.1K | 94s | 2 | 535.7 | 673 | 78.8 | 187 / 242 | 14.5 | 81% | 0.86× |
+| F14 | F14 · A2 Boss | **75K** | 2K | 128s | 1 | 960.9 | 827 | 84 | 249 / 249 | 22.0 | 105% | 2.56× |
+| F15 | F15 · A3 Skirmish | **55K** | 2.9K | 90s | 2 | 689.1 | 1.1K | 135.6 | 289 / 427 | 13.5 | 73% | 5.07× |
+| F16 | F16 · A3 Skirmish | **82.6K** | 2K | 90s | 2 | 653.3 | 5.5K | 666 | 877 / 1.2K | 3.0 | 19% | — |
+| F17 | F17 · A3 Skirmish | **124K** | — | 90s | 0 | — | — | — | — | — | — | — |
+| F18 | F18 · A3 Skirmish | **186K** | 3.2K | 90s | 2 | 963.3 | 3.3K | 175.5 | 356 / 501 | 11.5 | 33% | 0.57× |
+| F19 | F19 · A3 Elite | **420K** | — | 100s | 0 | — | — | — | — | — | — | — |
+| F20 | F20 · A3 Skirmish | **420K** | 4K | 90s | 2 | 1.2K | 5.6K | 816.2 | 1.1K / 1.7K | 6.0 | 31% | 15.66× |
+| F21 | F21 · A3 Boss | **1.8M** | — | 110s | 0 | — | — | — | — | — | — | — |
+| F22 | F22 · A4 Endless Skirmish | **3.9M** | 5.2K | 110s | 2 | 1.4K | 2K | 155.8 | 424 / 447 | 20.0 | 69% | 8.52× |
+
+## 5. Enemy HP & Time Slotted vs. Player Damage
 
 ### A. Adventure Campaign by World
 
@@ -187,7 +262,8 @@ Generated: `2026-12-04T16:44:05.817Z` · Current Era: **E34** (`>= v0.1.244`) ·
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | Adventure World 1 | 98 | 77% | 21% | 2% | 165 | 37.9s | — | — | 168 | — | 159 | 1.01× | 18.4 | **COMFORTABLE** |
 | Adventure World 2 | 41 | 83% | 10% | 8% | 1,650 | 47.0s | 53% | 1,165 | 1,827 | 1.96× | 1,674 | 1.04× | 145.8 | **CRUSHED** |
-| Adventure World 3 | 19 | 74% | 26% | 0% | 1,450 | 64.3s | 62% | 806 | 1,450 | 2.00× | 1,325 | 1.07× | 81.1 | **COMFORTABLE** |
+| Adventure World 3 | 20 | 75% | 25% | 0% | 1,527 | 64.8s | 65% | 800 | 1,435 | 1.90× | 1,446 | 1.06× | 84.5 | **COMFORTABLE** |
+| Adventure World 4 | 2 | 100% | 0% | 0% | 1,414 | 46.3s | 49% | 893 | 2,874 | 3.17× | 2,138 | 1.51× | 386.3 | **CRUSHED** |
 
 ### B. Adventure Campaign by Level
 
@@ -228,66 +304,69 @@ Generated: `2026-12-04T16:44:05.817Z` · Current Era: **E34** (`>= v0.1.244`) ·
 | 3-8 · Color Me Gone | 1 | 100% | 0% | 1,028 | 95s | 64.3s | 68% | 649 | 984 | 1.52× | 1,054 | 11.7 | **LOW_SAMPLE (COMFORTABLE)** |
 | 3-8E · The Deep | 1 | 100% | 0% | 1,450 | 108s | 80.5s | 75% | 806 | 1,450 | 1.80× | 1,946 | 17.9 | **LOW_SAMPLE (CRUSHED)** |
 | 3-9 · Sticky Talons | 1 | 100% | 0% | 705 | 105s | 47.5s | 45% | 403 | 1,542 | 3.83× | 1,221 | 2.3 | **LOW_SAMPLE (CRUSHED)** |
+| 3-10 · Stampede | 1 | 100% | 0% | 1,788 | 135s | 122.8s | 91% | 795 | 911 | 1.15× | 1,863 | 20.2 | **LOW_SAMPLE (TIGHT)** |
+| 4-1 · Ride the Wave | 1 | 100% | 0% | 1,314 | 95s | 52.5s | 55% | 830 | 2,128 | 2.56× | 1,862 | 7.8 | **LOW_SAMPLE (CRUSHED)** |
+| 4-2 · Buzzing | 1 | 100% | 0% | 1,514 | 95s | 40.0s | 42% | 956 | 3,620 | 3.79× | 2,413 | 2.5 | **LOW_SAMPLE (CRUSHED)** |
 
 ### C. Starfall Summit by Act, Node Kind & Party Mode
 
 | Tier | Fights | KO % | Foe HP | Slotted Timer | Med Dur | Time Used | Req DPM | Player DPM | DPM / Req | Player Dmg | Dmg / HP | Dmg / Set | Verdict |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Act 1 · SKIRMISH (2P Duo) | 11 | 100% | 165 | 81s | 21.0s | 26% | 61 | 316 | 4.03× | 111 | 0.62× | 31.9 | **CRUSHED** |
-| Act 1 · SKIRMISH (1P Solo) | 7 | 100% | 156 | 84s | 30.3s | 37% | 111 | 504 | 3.34× | 227 | 1.18× | 40.5 | **CRUSHED** |
-| Act 1 · ELITE (2P Duo) | 2 | 100% | 732 | 118s | 42.4s | 36% | 186 | 561 | 3.02× | 387 | 0.53× | 66.3 | **CRUSHED** |
-| Act 1 · ELITE (1P Solo) | 3 | 100% | 266 | 118s | 51.8s | 44% | 135 | 480 | 2.64× | 414 | 1.18× | 31.8 | **CRUSHED** |
-| Act 1 · BOSS (2P Duo) | 2 | 100% | 1,208 | 128s | 36.0s | 28% | 283 | 1,102 | 3.89× | 646 | 0.53× | 103.8 | **CRUSHED** |
-| Act 1 · BOSS (1P Solo) | 3 | 100% | 690 | 128s | 70.8s | 55% | 323 | 602 | 1.86× | 710 | 1.03× | 43.3 | **CRUSHED** |
-| Act 2 · SKIRMISH (2P Duo) | 2 | 100% | 796 | 100s | 38.6s | 39% | 239 | 726 | 3.04× | 465 | 0.58× | 74.6 | **CRUSHED** |
-| Act 2 · SKIRMISH (1P Solo) | 4 | 100% | 584 | 100s | 72.6s | 73% | 350 | 691 | 1.49× | 606 | 1.07× | 48.7 | **COMFORTABLE** |
-| Act 2 · ELITE (2P Duo) | 4 | 100% | 1,824 | 128s | 80.9s | 63% | 427 | 679 | 1.48× | 981 | 0.51× | 78.8 | **COMFORTABLE** |
-| Act 2 · ELITE (1P Solo) | 3 | 100% | 1,064 | 128s | 71.8s | 56% | 499 | 1,062 | 1.88× | 1,109 | 1.04× | 64.4 | **CRUSHED** |
-| Act 2 · BOSS (2P Duo) | 2 | 100% | 2,940 | 138s | 93.3s | 68% | 639 | 1,109 | 1.74× | 1,672 | 0.57× | 135.6 | **COMFORTABLE** |
-| Act 2 · BOSS (1P Solo) | 1 | 0% | 2,050 | 138s | 134.0s | 97% | 891 | 827 | 0.93× | 1,847 | 0.90× | 84.0 | **LOW_SAMPLE (LETHAL_WALL)** |
-| Act 3 · SKIRMISH (2P Duo) | 2 | 100% | 1,960 | 108s | 16.8s | 16% | 544 | 5,524 | 10.15× | 1,518 | 0.78× | 666.0 | **CRUSHED** |
-| Act 3 · ELITE (2P Duo) | 4 | 100% | 3,621 | 130s | 30.6s | 24% | 836 | 3,712 | 4.75× | 1,861 | 0.55× | 206.8 | **CRUSHED** |
-| Act 3 · BOSS (2P Duo) | 2 | 100% | 5,163 | 140s | 76.3s | 55% | 1,106 | 2,029 | 1.83× | 2,594 | 0.50× | 155.8 | **CRUSHED** |
+| Act 1 · SKIRMISH (2P Duo) | 11 | 100% | 165 | 86s | 21.0s | 24% | 58 | 316 | 4.26× | 111 | 0.62× | 31.9 | **CRUSHED** |
+| Act 1 · SKIRMISH (1P Solo) | 7 | 100% | 156 | 89s | 30.3s | 35% | 105 | 504 | 3.53× | 227 | 1.18× | 40.5 | **CRUSHED** |
+| Act 1 · ELITE (2P Duo) | 2 | 100% | 732 | 120s | 42.4s | 35% | 183 | 561 | 3.07× | 387 | 0.53× | 66.3 | **CRUSHED** |
+| Act 1 · ELITE (1P Solo) | 3 | 100% | 266 | 120s | 51.8s | 43% | 133 | 480 | 2.69× | 414 | 1.18× | 31.8 | **CRUSHED** |
+| Act 1 · BOSS (2P Duo) | 2 | 100% | 1,208 | 130s | 36.0s | 28% | 279 | 1,102 | 3.95× | 646 | 0.53× | 103.8 | **CRUSHED** |
+| Act 1 · BOSS (1P Solo) | 3 | 100% | 690 | 130s | 70.8s | 54% | 318 | 602 | 1.89× | 710 | 1.03× | 43.3 | **CRUSHED** |
+| Act 2 · SKIRMISH (2P Duo) | 2 | 100% | 796 | 94s | 38.6s | 41% | 254 | 726 | 2.86× | 465 | 0.58× | 74.6 | **CRUSHED** |
+| Act 2 · SKIRMISH (1P Solo) | 4 | 100% | 584 | 94s | 72.6s | 77% | 373 | 691 | 1.40× | 606 | 1.07× | 48.7 | **COMFORTABLE** |
+| Act 2 · ELITE (2P Duo) | 4 | 100% | 1,824 | 118s | 80.9s | 69% | 464 | 679 | 1.37× | 981 | 0.51× | 78.8 | **COMFORTABLE** |
+| Act 2 · ELITE (1P Solo) | 3 | 100% | 1,064 | 118s | 71.8s | 61% | 541 | 1,062 | 1.74× | 1,109 | 1.04× | 64.4 | **COMFORTABLE** |
+| Act 2 · BOSS (2P Duo) | 2 | 100% | 2,940 | 128s | 93.3s | 73% | 689 | 1,109 | 1.61× | 1,672 | 0.57× | 135.6 | **COMFORTABLE** |
+| Act 2 · BOSS (1P Solo) | 1 | 0% | 2,050 | 128s | 134.0s | 105% | 961 | 827 | 0.86× | 1,847 | 0.90× | 84.0 | **LOW_SAMPLE (LETHAL_WALL)** |
+| Act 3 · SKIRMISH (2P Duo) | 2 | 100% | 1,960 | 90s | 16.8s | 19% | 653 | 5,524 | 8.46× | 1,518 | 0.78× | 666.0 | **CRUSHED** |
+| Act 3 · ELITE (2P Duo) | 4 | 100% | 3,621 | 100s | 30.6s | 31% | 1,086 | 3,712 | 3.65× | 1,861 | 0.55× | 206.8 | **CRUSHED** |
+| Act 3 · BOSS (2P Duo) | 2 | 100% | 5,163 | 110s | 76.3s | 69% | 1,408 | 2,029 | 1.44× | 2,594 | 0.50× | 155.8 | **COMFORTABLE** |
 
 ### D. Starfall Summit 2P Co-Op Duo Split & Carry Skew
 
 | Floor | Foe | Foe HP (1.75×) | Timer | Combined Dmg | Comb Dmg/HP | Carry Skew | Lead Player (Fighter / Dmg / Share) | Partner (Fighter / Dmg / Share) |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| A1-F2 skirmish | Junk Rat | 165 | 81s | 188 | 1.14× | **1.44×** | NSH-9B4E659E (Emperor Penguin: 111, 59%) | NSH-246F99B0 (Orange Tabby: 77, 41%) |
-| A1-F2 skirmish | Bumble Bomber | 165 | 81s | 206 | 1.25× | **1.02×** | NSH-246F99B0 (Orange Tabby: 104, 50%) | NSH-9B4E659E (Emperor Penguin: 102, 50%) |
-| A1-F2 skirmish | Greedy Squirrel | 165 | 81s | 174 | 1.05× | **1.45×** | NSH-9B4E659E (Emperor Penguin: 103, 59%) | NSH-246F99B0 (Axolotl: 71, 41%) |
-| A1-F3 skirmish | Bumble Bomber | 273 | 84s | 407 | 1.49× | **2.39×** | NSH-246F99B0 (Axolotl: 287, 71%) | NSH-9B4E659E (Emperor Penguin: 120, 29%) |
-| A1-F4 skirmish | Whisker Trickster | 382 | 87s | 405 | 1.06× | **1.77×** | NSH-9B4E659E (Emperor Penguin: 259, 64%) | NSH-246F99B0 (Axolotl: 146, 36%) |
-| A1-F6 elite | Burrowing Mole | 732 | 118s | 774 | 1.06× | **2.11×** | NSH-9B4E659E (Emperor Penguin: 525, 68%) | NSH-246F99B0 (Axolotl: 249, 32%) |
-| A1-F8 boss | Trap Weaver | 1,208 | 128s | 1,291 | 1.07× | **1.98×** | NSH-9B4E659E (Emperor Penguin: 858, 66%) | NSH-246F99B0 (Axolotl: 433, 34%) |
-| A2-F9 skirmish | Pickpocket Hyena | 796 | 100s | 930 | 1.17× | **1.01×** | NSH-246F99B0 (Axolotl: 467, 50%) | NSH-9B4E659E (Emperor Penguin: 463, 50%) |
-| A2-F11 elite | Venomous Cobra | 1,540 | 128s | 1,844 | 1.20× | **4.75×** | NSH-9B4E659E (Emperor Penguin: 1,523, 83%) | NSH-246F99B0 (Axolotl: 321, 17%) |
-| A2-F13 elite | Nightmare Squid | 2,107 | 128s | 2,130 | 1.01× | **3.85×** | NSH-9B4E659E (Emperor Penguin: 1,691, 79%) | NSH-246F99B0 (Axolotl: 439, 21%) |
-| A2-F15 boss | Charging Boar | 2,940 | 138s | 3,344 | 1.14× | **6.42×** | NSH-9B4E659E (Emperor Penguin: 2,893, 87%) | NSH-246F99B0 (Axolotl: 451, 13%) |
-| A3-F16 skirmish | Merciless Porcupine | 1,960 | 108s | 3,035 | 1.55× | **3.09×** | NSH-9B4E659E (Emperor Penguin: 2,293, 76%) | NSH-246F99B0 (Axolotl: 742, 24%) |
-| A3-F18 elite | Hoarding Beaver | 3,211 | 130s | 3,413 | 1.06× | **3.80×** | NSH-9B4E659E (Emperor Penguin: 2,702, 79%) | NSH-246F99B0 (Axolotl: 711, 21%) |
-| A3-F20 elite | Raging Bear | 4,030 | 130s | 5,577 | 1.38× | **4.47×** | NSH-9B4E659E (Emperor Penguin: 4,557, 82%) | NSH-246F99B0 (Axolotl: 1,020, 18%) |
-| A3-F22 boss | Kraken's Grasp | 5,163 | 140s | 5,187 | 1.00× | **1.37×** | NSH-9B4E659E (Emperor Penguin: 2,997, 58%) | NSH-246F99B0 (Axolotl: 2,190, 42%) |
+| A1-F2 skirmish | Junk Rat | 165 | 86s | 188 | 1.14× | **1.44×** | NSH-9B4E659E (Emperor Penguin: 111, 59%) | NSH-246F99B0 (Orange Tabby: 77, 41%) |
+| A1-F2 skirmish | Bumble Bomber | 165 | 86s | 206 | 1.25× | **1.02×** | NSH-246F99B0 (Orange Tabby: 104, 50%) | NSH-9B4E659E (Emperor Penguin: 102, 50%) |
+| A1-F2 skirmish | Greedy Squirrel | 165 | 86s | 174 | 1.05× | **1.45×** | NSH-9B4E659E (Emperor Penguin: 103, 59%) | NSH-246F99B0 (Axolotl: 71, 41%) |
+| A1-F3 skirmish | Bumble Bomber | 273 | 89s | 407 | 1.49× | **2.39×** | NSH-246F99B0 (Axolotl: 287, 71%) | NSH-9B4E659E (Emperor Penguin: 120, 29%) |
+| A1-F4 skirmish | Whisker Trickster | 382 | 92s | 405 | 1.06× | **1.77×** | NSH-9B4E659E (Emperor Penguin: 259, 64%) | NSH-246F99B0 (Axolotl: 146, 36%) |
+| A1-F6 elite | Burrowing Mole | 732 | 120s | 774 | 1.06× | **2.11×** | NSH-9B4E659E (Emperor Penguin: 525, 68%) | NSH-246F99B0 (Axolotl: 249, 32%) |
+| A1-F8 boss | Trap Weaver | 1,208 | 130s | 1,291 | 1.07× | **1.98×** | NSH-9B4E659E (Emperor Penguin: 858, 66%) | NSH-246F99B0 (Axolotl: 433, 34%) |
+| A2-F9 skirmish | Pickpocket Hyena | 796 | 94s | 930 | 1.17× | **1.01×** | NSH-246F99B0 (Axolotl: 467, 50%) | NSH-9B4E659E (Emperor Penguin: 463, 50%) |
+| A2-F11 elite | Venomous Cobra | 1,540 | 118s | 1,844 | 1.20× | **4.75×** | NSH-9B4E659E (Emperor Penguin: 1,523, 83%) | NSH-246F99B0 (Axolotl: 321, 17%) |
+| A2-F13 elite | Nightmare Squid | 2,107 | 118s | 2,130 | 1.01× | **3.85×** | NSH-9B4E659E (Emperor Penguin: 1,691, 79%) | NSH-246F99B0 (Axolotl: 439, 21%) |
+| A2-F15 boss | Charging Boar | 2,940 | 128s | 3,344 | 1.14× | **6.42×** | NSH-9B4E659E (Emperor Penguin: 2,893, 87%) | NSH-246F99B0 (Axolotl: 451, 13%) |
+| A3-F16 skirmish | Merciless Porcupine | 1,960 | 90s | 3,035 | 1.55× | **3.09×** | NSH-9B4E659E (Emperor Penguin: 2,293, 76%) | NSH-246F99B0 (Axolotl: 742, 24%) |
+| A3-F18 elite | Hoarding Beaver | 3,211 | 100s | 3,413 | 1.06× | **3.80×** | NSH-9B4E659E (Emperor Penguin: 2,702, 79%) | NSH-246F99B0 (Axolotl: 711, 21%) |
+| A3-F20 elite | Raging Bear | 4,030 | 100s | 5,577 | 1.38× | **4.47×** | NSH-9B4E659E (Emperor Penguin: 4,557, 82%) | NSH-246F99B0 (Axolotl: 1,020, 18%) |
+| A3-F22 boss | Kraken's Grasp | 5,163 | 110s | 5,187 | 1.00× | **1.37×** | NSH-9B4E659E (Emperor Penguin: 2,997, 58%) | NSH-246F99B0 (Axolotl: 2,190, 42%) |
 
-## 5. Across-the-Board Meta Balance (Sim + Gauntlet + Live Blended)
+## 6. Across-the-Board Meta Balance (Sim + Gauntlet + Live Blended)
 
 ### Adventure Campaign (Live Blended --solo-tester + Composite)
 
-- **Weapons Span:** 1.00× .. 4.10× (64 items) · Top 5: Neural Network 4.10×, Seeker Lens 3.38×, Chrono Shard 2.57×, Tightrope 2.36×, Fog Lantern 2.35× · Bottom 5: Wisdom Chain 1.10×, Grace Conduit 1.09×, Second Chance 1.08×, Scholar's Tome 1.08×, Mending Charm 1.00×
-- **Evolutions Span:** 1.00× .. 5.53× (192 items) · Top 5: Gilded Liquidation 5.53×, Sticky Web 4.82×, Shading Network 3.74×, Mimic Compact 3.55×, Paid Explosives 3.28× · Bottom 5: Resonance Wave 1.90×, Holo Siphon 1.90×, Avalanche Crash 1.74×, Twin Links 1.42×, Blind Genius 1.00×
-- **Fighters Span:** 1.00× .. 1.52× (6 fighters): Panda 1.52× (live 7f, KO 100%) · Emperor Penguin 1.30× (live 11f, KO 82%) · Corgi 1.12× (live 20f, KO 100%) · Axolotl 1.10× (live 15f, KO 73%) · Orange Tabby 1.04× (live 48f, KO 60%) · Sly Fox 1.00× (live 32f, KO 75%)
+- **Weapons Span:** 1.00× .. 22.84× (60 items) · Top 5: Chrono Shard 22.84×, Tightrope 22.81×, Fog Lantern 18.86×, Seeker Lens 11.49×, Wild Card 11.02× · Bottom 5: Fortune Token 1.27×, Cascade Core 1.25×, Second Chance 1.20×, Mending Charm 1.03×, Grace Conduit 1.00×
+- **Evolutions Span:** 1.00× .. 108.45× (180 items) · Top 5: Golden Touch 108.45×, Silent Chamber 107.47×, Sticky Web 53.81×, Coin Detonator 41.26×, Shading Dew 41.25× · Bottom 5: Resonance Wave 1.12×, Twin Links 1.10×, Dull the Beam 1.08×, Blue Douse 1.06×, Blind Genius 1.00×
+- **Fighters Span:** 1.00× .. 4.92× (14 fighters): Prism Frog 4.92× · Emperor Penguin 3.17× (live 11f, KO 82%) · Cinder Drake 2.69× (live 3f, KO 100%) · Snap Viper 2.51× · Bandit Raccoon 2.28× · Storm Jellyfish 2.26× · March Hare 1.95× · Axolotl 1.90× (live 15f, KO 73%) · Mimic Octopus 1.58× · Panda 1.49× (live 10f, KO 100%) · Sly Fox 1.30× (live 32f, KO 75%) · Corgi 1.28× (live 20f, KO 100%) · Orange Tabby 1.24× (live 48f, KO 60%) · Cairn Turtle 1.00×
 
 ### Adventure Calibrated Human Gauntlet (Real Enemies)
 
-- **Weapons Span:** 1.00× .. 1.47× (64 items) · Top 5: Mystic Sight 1.47×, Oracle Eye 1.44×, Tightrope 1.37×, Link Stone 1.37×, Catalyst Prism 1.35× · Bottom 5: Rainbow Charm 1.03×, Cascade Core 1.01×, Mending Charm 1.01×, Amplifier Coil 1.01×, Chaos Conduit 1.00×
-- **Evolutions Span:** 1.00× .. 2.19× (192 items) · Top 5: Patience Laser 2.19×, Stormglass Echo 2.04×, Hired Gun 1.98×, No Safety Net 1.97×, Prune & Harvest 1.95× · Bottom 5: Banish the Commons 1.17×, Four-Way Prism 1.07×, Amber Expansion 1.05×, Shading Mirage 1.02×, Avalanche Crash 1.00×
-- **Fighters Span:** 1.00× .. 1.39× (6 fighters): Panda 1.39× (live 7f, KO 100%) · Corgi 1.20× (live 20f, KO 100%) · Emperor Penguin 1.15× (live 11f, KO 82%) · Axolotl 1.13× (live 15f, KO 73%) · Sly Fox 1.11× (live 32f, KO 75%) · Orange Tabby 1.00× (live 48f, KO 60%)
+- **Weapons Span:** 1.00× .. 1.67× (60 items) · Top 5: Time Drop 1.67×, Encore Mask 1.62×, Wild Card 1.54×, Piñata 1.54×, Clarity Lens 1.53× · Bottom 5: Decoy 1.07×, Flint Spark 1.07×, Collector's Album 1.07×, Cascade Core 1.02×, Amplifier Coil 1.00×
+- **Evolutions Span:** 1.00× .. 4.03× (180 items) · Top 5: Golden Touch 4.03×, Supernova Core 3.91×, Sticky Web 3.71×, Immortal Bloom 3.54×, No Safety Net 3.40× · Bottom 5: Ground the Circuit 1.11×, Heart Sacrifice Beam 1.08×, Resonance Wave 1.08×, Shading Mirage 1.06×, Triangle Prism Beam 1.00×
+- **Fighters Span:** 1.00× .. 1.46× (14 fighters): Cinder Drake 1.46× (live 3f, KO 100%) · March Hare 1.43× · Prism Frog 1.42× · Bandit Raccoon 1.38× · Emperor Penguin 1.37× (live 11f, KO 82%) · Snap Viper 1.37× · Storm Jellyfish 1.31× · Corgi 1.25× (live 20f, KO 100%) · Axolotl 1.24× (live 15f, KO 73%) · Panda 1.18× (live 10f, KO 100%) · Sly Fox 1.12× (live 32f, KO 75%) · Orange Tabby 1.04× (live 48f, KO 60%) · Mimic Octopus 1.02× · Cairn Turtle 1.00×
 
 ### Starfall Summit (Live Blended --solo-tester + Gauntlet)
 
-- **Weapons Span:** 1.00× .. 1.63× (64 items) · Top 5: Wild Card 1.63×, Time Drop 1.60×, Chrono Shard 1.48×, Mystic Sight 1.44×, Oracle Eye 1.41× · Bottom 5: Fortune's Blessing 1.06×, Fortune Token 1.04×, Growth Seed 1.01×, Chaos Shard 1.01×, Second Chance 1.00×
-- **Evolutions Span:** 1.00× .. 1.98× (192 items) · Top 5: Patience Laser 1.98×, Hired Gun 1.84×, Stormglass Echo 1.84×, Warpath Crescendo 1.77×, All-Same Lens 1.74× · Bottom 5: Parry Rewind 1.16×, Blind Genius 1.14×, Monochrome Collapse 1.12×, Parry Refraction 1.10×, Avalanche Crash 1.00×
-- **Fighters Span:** 1.00× .. 1.26× (6 fighters): Emperor Penguin 1.26× (live 15f, KO 100%) · Panda 1.09× · Sly Fox 1.03× · Axolotl 1.01× (live 21f, KO 100%) · Corgi 1.00× · Orange Tabby 1.00× (live 18f, KO 94%)
+- **Weapons Span:** 1.00× .. 3.55× (60 items) · Top 5: Wild Card 3.55×, Time Drop 3.37×, Chrono Shard 2.97×, Piñata 2.26×, Echo Chamber 2.20× · Bottom 5: Chain Reaction 1.06×, Prismatic Ray 1.05×, Decoy 1.03×, Chaos Shard 1.03×, Growth Seed 1.00×
+- **Evolutions Span:** 1.00× .. 3.38× (180 items) · Top 5: Supernova Core 3.38×, Golden Touch 3.35×, Sticky Web 3.31×, Hired Gun 3.12×, Patient Dew 3.01× · Bottom 5: Lucky Circles 1.04×, Ground the Circuit 1.04×, Powder Keg 1.02×, Circle Pinball 1.02×, Triangle Prism Beam 1.00×
+- **Fighters Span:** 1.00× .. 2.85× (14 fighters): Emperor Penguin 2.85× (live 15f, KO 100%) · Prism Frog 2.52× · Cinder Drake 2.45× · March Hare 2.27× · Bandit Raccoon 2.13× · Snap Viper 2.12× · Storm Jellyfish 1.96× · Axolotl 1.75× (live 21f, KO 100%) · Orange Tabby 1.55× (live 18f, KO 94%) · Corgi 1.54× · Sly Fox 1.36× · Panda 1.36× · Mimic Octopus 1.29× · Cairn Turtle 1.00×
 
 ## 6. Tooling Quick-Reference
 

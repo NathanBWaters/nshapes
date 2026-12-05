@@ -20,7 +20,9 @@ import {
 import type { FullBalanceAtlasData } from '@/adventure/balance/analytics';
 import type { GauntletReport } from '@/adventure/balance/gauntlet';
 import type { Snapshot } from '@/adventure/balance/report';
+import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { FIGHTERS } from '@/adventure/data/fighters';
 import { BALANCE_ERA_MANIFEST, CURRENT_BALANCE_ERA } from '@/analytics/balanceEras';
 import { analyzePostHogForBalance } from '@/analytics/posthogRules';
 
@@ -97,22 +99,21 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     }
   });
 
-  it('scores all 64 weapons, evolutions, and 6 fighters with expected sanity anchors', () => {
+  it('scores all Armory weapons, evolutions, and canonical fighters with expected sanity anchors', () => {
     const report = computePowerRankings({ snapshot: SNAPSHOT, analytics: ANALYTICS });
-    expect(report.categories.weapons.count).toBe(64);
-    expect([192, 208]).toContain(report.categories.evolutions.count);
-    expect(report.categories.fighters.count).toBe(6);
+    const nWeapons = ALL_ARMORY_WEAPON_IDS.length;
+    expect(report.categories.weapons.count).toBe(nWeapons);
+    expect(report.categories.evolutions.count).toBe(WEAPON_EVOLUTIONS.length);
+    expect(report.categories.fighters.count).toBe(FIGHTERS.length);
 
-    // Weapon role rollups cover all 8 shelves and sum to 64
+    // Weapon role rollups cover all 8 shelves and sum to total Armory weapons
     const rollups = report.categories.weapons.roleRollups ?? [];
     expect(rollups.length).toBe(8);
-    expect(rollups.reduce((s, r) => s + r.count, 0)).toBe(64);
+    expect(rollups.reduce((s, r) => s + r.count, 0)).toBe(nWeapons);
 
-    // Real-data sanity: all 6 canonical fighters present and strictly ordered
+    // Real-data sanity: all canonical fighters present and strictly ordered
     const fighterIds = new Set(report.categories.fighters.entries.map(e => e.id));
-    expect(fighterIds).toEqual(
-      new Set(['Orange Tabby', 'Sly Fox', 'Panda', 'Emperor Penguin', 'Corgi', 'Axolotl'])
-    );
+    expect(fighterIds).toEqual(new Set(FIGHTERS.map(f => f.name)));
     expect(report.categories.weapons.maxMult).toBeGreaterThan(1.1);
     expect(report.categories.fighters.maxMult).toBeGreaterThan(1.0);
     // Shapley lens has minRaw < 1.05, so addedMult must safely be null
@@ -133,11 +134,11 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
 
     expect((understudy.meta as WeaponEntryMeta).partner).toBe(true);
     expect((encoreMask.meta as WeaponEntryMeta).partner).toBe(true);
-    // Neither should be artificially pinned at 1.00x / #64 due to solo=1.00
+    // Neither should be artificially pinned at 1.00x / last rank due to solo=1.00
     expect(understudy.powerMult).toBeGreaterThan(1.0);
     expect(encoreMask.powerMult).toBeGreaterThan(1.0);
-    expect(understudy.rank).toBeLessThan(64);
-    expect(encoreMask.rank).toBeLessThan(64);
+    expect(understudy.rank).toBeLessThan(ALL_ARMORY_WEAPON_IDS.length);
+    expect(encoreMask.rank).toBeLessThan(ALL_ARMORY_WEAPON_IDS.length);
 
     // Raw solo lens remains honest (1.00x)
     const solo = computePowerRankings({
@@ -322,7 +323,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     const cmp = compareItems(report, report.categories.weapons.strongestId, report.categories.weapons.weakestId);
     expect(cmp).not.toBeNull();
     expect(cmp!.ratioAOverB).toBeGreaterThan(1.2);
-    expect(cmp!.rankDelta).toBe(63);
+    expect(cmp!.rankDelta).toBe(ALL_ARMORY_WEAPON_IDS.length - 1);
 
     const md = renderPowerRankMarkdown(report, { includeAllEvolutions: true });
     expect(md).toContain('# NShapes Power Rankings');
