@@ -267,8 +267,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `Wave gold card; 2× gold + ${pct(v.bonusHintChance)} hint; coins: ${pct(v.bridgeChance)} hint`,
   }),
   'grace-conduit': v => ({
-    description: `Defensive Retaliator: +${count(v.graces)} starting ${plural(v.graces, 'grace')}. Every grace save has a ${pct(v.bridgeChance)} chance to fire a laser (${num(4 + v.laserDamage)} damage per card).`,
-    shortDescription: `+${count(v.graces)} ${plural(v.graces, 'grace')}; saves: ${pct(v.bridgeChance)} laser`,
+    description: `Defensive Retaliator: +${count(v.graces)} starting ${plural(v.graces, 'grace')}. Every 3rd Set while holding a grace fires a row laser (${num(4 + v.laserDamage)}/card), and every grace save has a ${pct(v.bridgeChance)} chance to fire a laser.`,
+    shortDescription: `+${count(v.graces)} ${plural(v.graces, 'grace')}; 3rd Set w/ grace: row laser; saves: ${pct(v.bridgeChance)} laser`,
   }),
   'life-link': v => ({
     description: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, 1 wave Overshield each wave (blocks any 1 heart loss), and ${pct(v.explosionChance)} blast chance per Set. Every ${LIFE_LINK_PULSE_EVERY}th Set at full hearts deals +${num(v.strike)} and blasts 2 cards. Losing a heart: ${pct(v.bridgeChance)} chance to blast 4 cards.`,

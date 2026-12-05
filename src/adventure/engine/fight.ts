@@ -3098,7 +3098,7 @@ export const scaleSlotPower = (
   const bonus = ensureSlotBonus(d);
   const bySource = ensureSlotBonusBySource(d);
   const sourceRef = opts?.sourceRef ?? currentProvenanceSource(d, 'bonus:board_power');
-  const cap = opts?.capPerSlot ?? 5000;
+  const cap = opts?.capPerSlot ?? 150;
   const minAdd = opts?.minAdd ?? 0;
   const next = [...bonus];
   const nextBySource = bySource.map(entry => ({ ...entry }));

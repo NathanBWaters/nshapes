@@ -29,10 +29,13 @@ export type GrowthDef = WeaponGrowthDef;
 
 const trickOn = (kind: TrickKind): GrowthWatch => ({ on: 'trick', kind });
 
+const GROWTH_SOFT_CAP = { at: 3, slope: 0.25 } as const;
+const FAST_GROWTH_SOFT_CAP = { at: 2, slope: 0.2 } as const;
+
 export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   // ── Tier 1 Pure-Utility Growth (4 weapons — ZERO damage compounding) ──────
   'chrono-shard': [
-    { watch: { on: 'set' }, every: 3, max: 5, mods: { clockSlowPct: 5 }, look: 'Sets you make', gives: 'the clock runs 5% slower' },
+    { watch: { on: 'set' }, every: 3, max: 3, mods: { clockSlowPct: 5 }, look: 'Sets you make', gives: 'the clock runs 5% slower' },
   ],
   'crystal-orb': [
     { watch: { on: 'hintUsed' }, every: 3, max: 6, stat: { maxHints: 1 }, now: { do: 'hint', amount: 1 }, look: 'hints you use', gives: '+1 hint slot and +1 hint' },
@@ -44,12 +47,13 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     { watch: trickOn('wild'), every: 5, max: 2, mods: { wildMax: 1 }, look: 'Wild cards you match', gives: '+1 max Wild card on the board at once' },
   ],
 
-  // ── Tier 2 Tactical / Conditional / Engine-Builders (14 uncapped engines) ─
+  // ── Tier 2 Tactical / Conditional / Engine-Builders (14 compounding engines) ─
   'war-drum': [
     {
       watch: { on: 'own' },
       stat: { power: 1, slam: 2 },
       compoundingMult: 1.1,
+      softCap: GROWTH_SOFT_CAP,
       look: 'War Drum beat you hit',
       gives: '+1 Card Power on future beats, +2 slam, and ×1.10 compounding damage',
     },
@@ -59,6 +63,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'cardBroken' },
       stat: { bounty: 6 },
       compoundingMult: 1.1,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Piñata you break',
       gives: 'later Piñatas pay +6 more and ×1.10 compounding damage',
     },
@@ -70,6 +75,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { damage: 4 },
       mods: { magnetMarks: 1 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Magnet Sets',
       gives: '+4 Magnet damage, +1 extra Mark (up to 4), and ×1.15 compounding damage',
     },
@@ -80,6 +86,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { damage: 2 },
       mods: { bountyCards: 1 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'poster you finish',
       gives: '+2 per Wanted card, +1 poster quota (up to 5), and ×1.15 compounding damage',
     },
@@ -90,6 +97,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { damage: 3 },
       mods: { mirrorDepth: 1, mirrorSlotBonus: 1 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Set reusing 2+ spots',
       gives: '+3 Mirror damage, +1 extra permanent Board-Slot Power per reuse, +1 memory (up to 3), and ×1.15 compounding damage',
     },
@@ -100,6 +108,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 2,
       stat: { damage: 3 },
       compoundingMult: 1.1,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Odd-One-Out Sets',
       gives: '+3 Odd-One-Out damage and ×1.10 compounding damage',
     },
@@ -109,6 +118,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'feat', name: 'fullSnowball' },
       stat: { max: 3 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Avalanche at max Snowball',
       gives: '+3 max stacks and permanent ×1.15 compounding damage (survives waves)',
     },
@@ -119,6 +129,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 2,
       stat: { damage: 5 },
       compoundingMult: 1.1,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Twins you pop',
       gives: '+5 Twin damage and ×1.10 compounding damage',
     },
@@ -130,6 +141,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { damage: 3 },
       mods: { tarRows: 1 },
       compoundingMult: 1.1,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Tar Pit Sets',
       gives: '+3 Tar Pit damage, spreads Sticky row (up to 3 rows), and ×1.10 compounding damage',
     },
@@ -140,6 +152,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       alsoWatch: [{ on: 'hurt' }],
       stat: { strike: 4 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'trap defused or heart lost',
       gives: '+4 Tripwire & Revenge damage and ×1.15 compounding damage',
     },
@@ -148,10 +161,11 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     {
       watch: { on: 'set', test: 'unhintedHoard' },
       every: 3,
-      stat: { perHint: 1 },
+      stat: { perHint: 0.5 },
       compoundingMult: 1.1,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'unhinted Sets holding 3+ hints',
-      gives: '+1 damage per unspent hint and ×1.10 compounding damage',
+      gives: '+0.5 damage per unspent hint and ×1.10 compounding damage',
     },
   ],
   'temporal-rift': [
@@ -160,6 +174,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 2,
       stat: { timeGainAmount: 0.5 },
       compoundingMult: 1.1,
+      softCap: GROWTH_SOFT_CAP,
       look: 'time gains',
       gives: '+0.5s per time gain and ×1.10 compounding damage',
     },
@@ -170,6 +185,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { strike: 5 },
       mods: { holoMultBonus: 0.05 },
       compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'Rainbow Set',
       gives: '+5 Rainbow damage, +0.05× per Holo card, and ×1.15 compounding damage',
     },
@@ -180,19 +196,21 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       alsoWatch: [{ on: 'evolutionAscend' }, { on: 'evolutionEnd' }],
       stat: { damage: 4, bonus: 2 },
       compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'evolution ignition, Ascension, or finale',
       gives: '+4 Encore blast, +2 evolved Set damage, and ×1.15 compounding damage',
     },
   ],
 
-  // ── Tier 3 High-Skill / High-Risk / Sacrifice Mastery Engines (14 uncapped) ─
+  // ── Tier 3 High-Skill / High-Risk / Sacrifice Mastery Engines (14 compounding) ─
   decoy: [
     {
       watch: trickOn('decoy'),
       stat: { damage: 12 },
-      compoundingMult: 1.25,
+      compoundingMult: 1.2,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Decoy pair you catch',
-      gives: '+12 Decoy damage and ×1.25 compounding damage',
+      gives: '+12 Decoy damage and ×1.20 compounding damage',
     },
   ],
   'long-fuse': [
@@ -200,19 +218,21 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('fuse'),
       stat: { damage: 6 },
       mods: { fuseHotMs: 500 },
-      compoundingMult: 1.2,
+      compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'hot Fuse matched',
-      gives: '+6 Fuse damage, +0.5s hot window (up to +2s), and ×1.20 compounding damage',
+      gives: '+6 Fuse damage, +0.5s hot window (up to +2s), and ×1.15 compounding damage',
     },
   ],
   'cursed-idol': [
     {
       watch: trickOn('curse'),
-      stat: { damage: 6 },
-      mods: { curseMultiplierBonus: 0.15 },
-      compoundingMult: 1.2,
+      stat: { damage: 5 },
+      mods: { curseMultiplierBonus: 0.1 },
+      compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'lifted Curse matched',
-      gives: '+6 Curse damage, +0.15× on later Curses (up to +1.5×), and ×1.20 compounding damage',
+      gives: '+5 Curse damage, +0.10× on later Curses (up to +1.5×), and ×1.15 compounding damage',
     },
   ],
   'thorn-bush': [
@@ -220,6 +240,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('thorn'),
       stat: { damage: 5 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Thorn cleared in time',
       gives: '+5 Thorn damage and ×1.15 compounding damage',
     },
@@ -230,6 +251,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { damage: 5 },
       mods: { potatoFasterMs: 1000 },
       compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Hot Potato matched',
       gives: '+5 Potato damage, jumps 1s sooner (min 4s), and ×1.15 compounding damage',
     },
@@ -238,9 +260,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     {
       watch: { on: 'feat', name: 'tightropeStreak3' },
       stat: { damage: 4 },
-      compoundingMult: 1.2,
+      compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: '3 consecutive Tightrope Sets',
-      gives: '+4 Tightrope damage and ×1.20 compounding damage',
+      gives: '+4 Tightrope damage and ×1.15 compounding damage',
     },
   ],
   'glass-sword': [
@@ -249,9 +272,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 3,
       stat: { damage: 4 },
       mods: { glassSpares: 1 },
-      compoundingMult: 1.2,
+      compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Sets while Glass Sword is intact',
-      gives: '+4 Glass damage, +1 shatter spare (up to 2), and ×1.20 compounding damage',
+      gives: '+4 Glass damage, +1 shatter spare (up to 2), and ×1.15 compounding damage',
     },
   ],
   'devils-bargain': [
@@ -259,9 +283,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'set', test: 'lowHearts' },
       every: 3,
       stat: { damage: 2 },
-      compoundingMult: 1.2,
+      compoundingMult: 1.15,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Sets at half Hearts or fewer',
-      gives: '+2 damage per missing heart and ×1.20 compounding damage',
+      gives: '+2 damage per missing heart and ×1.15 compounding damage',
     },
   ],
   'collectors-album': [
@@ -269,9 +294,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'feat', name: 'albumDone' },
       stat: { damage: 12 },
       now: { do: 'empowerSlots', amount: 2, target: 'matched' },
-      compoundingMult: 1.3,
+      compoundingMult: 1.2,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Album you complete',
-      gives: '+12 next Album damage, +2 permanent Board-Slot Power on matched slots, and ×1.30 compounding damage',
+      gives: '+12 next Album damage, +2 permanent Board-Slot Power on matched slots, and ×1.20 compounding damage',
     },
   ],
   'ice-block': [
@@ -280,9 +306,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       stat: { damage: 12 },
       mods: { iceSetsLess: 1 },
       now: { do: 'freeze', ms: 2000 },
-      compoundingMult: 1.25,
+      compoundingMult: 1.2,
+      softCap: GROWTH_SOFT_CAP,
       look: 'thawed Ice card matched',
-      gives: '+12 thawed damage, freezes 2s, thaws 1 Set sooner (min 2), and ×1.25 compounding damage',
+      gives: '+12 thawed damage, freezes 2s, thaws 1 Set sooner (min 2), and ×1.20 compounding damage',
     },
   ],
   rust: [
@@ -290,18 +317,20 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('rust'),
       stat: { gold: 8 },
       mods: { rustSetsLess: 1 },
-      compoundingMult: 1.2,
+      compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'Golden card matched',
-      gives: '+8 Golden damage, turns golden 1 Set sooner (min 3), and ×1.20 compounding damage',
+      gives: '+8 Golden damage, turns golden 1 Set sooner (min 3), and ×1.15 compounding damage',
     },
   ],
   'greedy-chest': [
     {
       watch: { on: 'feat', name: 'fatChest' },
       stat: { start: 4, growth: 2 },
-      compoundingMult: 1.25,
+      compoundingMult: 1.2,
+      softCap: GROWTH_SOFT_CAP,
       look: 'Chest opened after growing 3+ Sets',
-      gives: '+4 Chest floor, +2 growth per Set, and ×1.25 compounding damage',
+      gives: '+4 Chest floor, +2 growth per Set, and ×1.20 compounding damage',
     },
   ],
   'chain-gang': [
@@ -309,6 +338,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('chain'),
       stat: { damage: 5 },
       compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'Chained pair matched together',
       gives: '+5 Chain damage and ×1.15 compounding damage',
     },
@@ -318,6 +348,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'feat', name: 'fogMatched' },
       stat: { bonus: 4 },
       compoundingMult: 1.15,
+      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'Fog-lifted card matched',
       gives: '+4 Fog damage and ×1.15 compounding damage',
     },

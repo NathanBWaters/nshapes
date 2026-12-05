@@ -595,12 +595,19 @@ export const resolveTwins = (d: Draft, matched: Card[]) => {
   const m = mods(d);
   for (const id of twins) {
     const idx = d.board.findIndex(c => c.id === id);
-    if (idx < 0 || !touchable(d, idx)) continue;
+    if (idx < 0) continue;
+    const isTouchable = touchable(d, idx);
+    // When Twin Links auto-links Twins together, linked destruction adds the partner to
+    // `d.replacing` right before `resolveTwins` runs; still award the Twin pop + link bonus!
+    if (!isTouchable && !m.twinAutoLink) continue;
     const twinCard = d.board[idx];
-    const linkBonus = m.twinAutoLink ? d.connections.length * m.twinAutoLink.damagePerLink : 0;
+    const linkCount = m.twinAutoLink ? Math.max(isTouchable ? 0 : 1, d.connections.length) : 0;
+    const linkBonus = m.twinAutoLink ? linkCount * m.twinAutoLink.damagePerLink : 0;
     const rawTwin = (m.twinDamage ?? 0) + linkBonus;
-    d._turnCardsDestroyed += 1;
-    bumpSynergy(d, 'destruction', 1);
+    if (isTouchable) {
+      d._turnCardsDestroyed += 1;
+      bumpSynergy(d, 'destruction', 1);
+    }
     emit(d, 'hit', dealDamage(d, rawTwin * d._setMultiplier * foeMultiplier(d)), 'Twin', { slots: [idx], cards: [twinCard] });
     paid(d, 'twin');
     const liveIdx = d.board.findIndex(c => c.id === id);

@@ -127,8 +127,8 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '1-6', biome: 'meadow', name: 'Rainbow Hunt', introduces: 'rainbow',
     // First 3-trait all-different hunt! Equip Rainbow Charm to amplify every Rainbow Set; ★★★ levels Rainbow Charm up.
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
-    foes: [{ name: 'Prism Moth', icon: 'lorc/evil-bat', hp: 270, taunt: 'Every color of the sky!' }],
+    rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
+    foes: [{ name: 'Prism Moth', icon: 'lorc/evil-bat', hp: 220, taunt: 'Every color of the sky!' }],
     challenge: { kind: 'rainbows', n: 2 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: { star1: { coins: 20 }, star2: { weapons: ['field-stone'] }, star3: { coins: 55, weapons: ['rainbow-charm'] } },
   },
@@ -175,7 +175,7 @@ const RAW_LEVELS: LevelInput[] = [
     // World 1 Boss (290 HP): break the armored card while generous fuses tick.
     // ★1 awards Blast Powder's starter evolution (`blast-powder:cluster-charge`), unlocks the 4th Weapon Slot, & opens Bounties!
     rules: { attributes: A3, boardSize: 15, moves: 12, hearts: 5, hazards: { timeBombs: { every: 14, seconds: 22 } } },
-    foes: [{ enemy: 'Iron Shell', hp: 295, taunt: 'Nothing gets through this shell.' }],
+    foes: [{ enemy: 'Iron Shell', hp: 350, taunt: 'Nothing gets through this shell.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 1.6, difficulty: 3,
     rewards: {
       star1: { coins: 40, evolution: 'blast-powder:cluster-charge' },
@@ -201,7 +201,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Timed round gives per-weapon timed evolutions room to shine! Equip Blast Powder (Cluster Charge)
     // and trigger ONE Evolution for ★★★ (never penalizing fast play!).
     rules: { attributes: A3, timer: 70, hearts: 3, extraEvolutionDurationMs: 4000 },
-    foes: [{ name: 'Cinder Toad', icon: 'lorc/frog', hp: 308, taunt: 'Ribbit. I was born in a bonfire.' }],
+    foes: [{ name: 'Cinder Toad', icon: 'lorc/frog', hp: 350, taunt: 'Ribbit. I was born in a bonfire.' }],
     challenge: { kind: 'evolutions', n: 1 }, coinMultiplier: 1.5, difficulty: 2,
     rewards: {
       star1: { coins: 30, weapons: ['life-vessel'] },
@@ -213,7 +213,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-3', biome: 'woods', name: 'Tangled Thicket', introduces: 'snares',
     // Puzzle: never match the snared card; match the card its arrow points at for +8.
     rules: { attributes: A3, timer: 76, hearts: 3, hazards: { snares: { every: 5 } } },
-    foes: [{ name: 'Thicket Spider', icon: 'carl-olsen/spider-face', hp: 385, taunt: 'Step where I point. Or don\'t.' }],
+    foes: [{ name: 'Thicket Spider', icon: 'carl-olsen/spider-face', hp: 430, taunt: 'Step where I point. Or don\'t.' }],
     challenge: { kind: 'defuseTraps', n: 4 }, coinMultiplier: 1.6, difficulty: 3,
     rewards: { star1: { coins: 35, weapons: ['magnet'] }, star2: { weapons: ['growth-seed'] }, star3: { coins: 140 } },
   },
@@ -234,7 +234,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Puzzle: the squirrel hoards refills and the board shrinks. Corgi (★★) fetches new power cards
     // and Zoomies re-deals a full board.
     rules: { attributes: A3, timer: 70, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Greedy Squirrel', hp: 508, taunt: 'Two cards for you. The rest? Mine.' }],
+    foes: [{ enemy: 'Greedy Squirrel', hp: 620, taunt: 'Two cards for you. The rest? Mine.' }],
     challenge: { kind: 'bonusCards', n: 4 }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 35, weapons: ['war-drum'] }, star2: {}, star3: { coins: 80, weapons: ['chain-gang'] } },
     recommended: ['Corgi'],
@@ -243,7 +243,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-6', biome: 'woods', name: 'Junk Drawer', introduces: 'duds',
     // Puzzle: duds clog the board; blasts clear them. Blast Powder (★★) levels up to clear them faster.
     rules: { attributes: A3, timer: 64, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Junk Rat', hp: 426, taunt: 'One rat\'s junk is… still junk.' }],
+    foes: [{ enemy: 'Junk Rat', hp: 490, taunt: 'One rat\'s junk is… still junk.' }],
     challenge: { kind: 'explosions', n: 3 }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 40, weapons: ['snowball'] }, star2: { weapons: ['blast-powder'] }, star3: { coins: 90, weapons: ['connector'] } },
     recommended: ['Corgi'],
@@ -252,7 +252,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-7', biome: 'woods', name: 'Lights Out', introduces: 'face_down',
     // Puzzle: make Sets to flip hidden cards, then use one. Chrono Shard (★★) buys breathing room.
     rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Night Owl', hp: 540, taunt: 'Whooo can see in the dark?' }],
+    foes: [{ enemy: 'Night Owl', hp: 610, taunt: 'Whooo can see in the dark?' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 40, weapons: ['odd-one-out'] }, star2: { weapons: ['chrono-shard'] }, star3: { coins: 90, weapons: ['time-drop'] } },
     recommended: ['Corgi'],
@@ -260,8 +260,8 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '2-8', biome: 'woods', name: 'Near Miss', introduces: 'graces',
     // Puzzle: near misses save your heart while graces last. Panda makes the first mistake each wave free.
-    rules: { attributes: A3, timer: 78, hearts: 3, startingHints: 1, startingGraces: 2 },
-    foes: [{ name: 'Whisker Trickster', icon: 'lorc/mouse', hp: 590, taunt: 'Close enough? Let\'s find out.' }],
+    rules: { attributes: A3, timer: 80, hearts: 3, startingHints: 1, startingGraces: 2 },
+    foes: [{ name: 'Whisker Trickster', icon: 'lorc/mouse', hp: 750, taunt: 'Close enough? Let\'s find out.' }],
     challenge: { kind: 'graceSaves', n: 1 }, coinMultiplier: 1.8, difficulty: 3,
     rewards: {
       star1: { coins: 45, weapons: ['second-chance'] },
@@ -282,8 +282,8 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '2-10', biome: 'woods', name: 'The Web', introduces: 'bombs', isBoss: true,
     // World 2 Boss (1,200 runtime HP, 95s timer): Trap Weaver bombs + Counter-Parry (≤2 pressures cleanly!). ★1 unlocks the 5th Weapon Slot!
-    rules: { attributes: A3, timer: 76, hearts: 5, startingHints: 1, startingGraces: 1 },
-    foes: [{ enemy: 'Trap Weaver', hp: 960, taunt: 'Step lightly. Everything here is wired.' }],
+    rules: { attributes: A3, timer: 84, hearts: 5, startingHints: 1, startingGraces: 1 },
+    foes: [{ enemy: 'Trap Weaver', hp: 1080, taunt: 'Step lightly. Everything here is wired.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.4, difficulty: 4,
     rewards: { star1: { coins: 70, weapons: ['tightrope'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160 } },
     recommended: ['Emperor Penguin', 'Panda'],
@@ -302,7 +302,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-2', biome: 'canyon', name: 'Sabotage!', introduces: 'charm_slots',
     // Puzzle: the goblin halves three weapon kinds. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Goblin Saboteur', hp: 1160, taunt: 'Nice gear. Shame if something happened to it.' }],
+    foes: [{ enemy: 'Goblin Saboteur', hp: 1480, taunt: 'Nice gear. Shame if something happened to it.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.3, difficulty: 3,
     rewards: { star1: { coins: 65, weapons: ['devils-bargain'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 230 } },
   },
@@ -311,9 +311,9 @@ const RAW_LEVELS: LevelInput[] = [
     // Puzzle: three small foes. Open each wave with your biggest Set. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [
-      { name: 'Scout Ant', icon: 'delapouite/ant', hp: 260 },
-      { name: 'Soldier Ant', icon: 'delapouite/ant', hp: 350 },
-      { name: 'Queen Ant', icon: 'delapouite/ant', hp: 480, taunt: 'You squashed my children!' },
+      { name: 'Scout Ant', icon: 'delapouite/ant', hp: 320 },
+      { name: 'Soldier Ant', icon: 'delapouite/ant', hp: 440 },
+      { name: 'Queen Ant', icon: 'delapouite/ant', hp: 620, taunt: 'You squashed my children!' },
     ],
     challenge: { kind: 'bigHit', n: 60 }, coinMultiplier: 2.4, difficulty: 3,
     rewards: { star1: { coins: 70, weapons: ['collectors-album'] }, star2: { weapons: ['rally-horn'] }, star3: { coins: 150, weapons: ['life-vessel'] } },
@@ -377,7 +377,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-9', biome: 'canyon', name: 'Sticky Talons', introduces: 'time_steal',
     // Puzzle: every Set costs 5s, so make few, big ones. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Thieving Raven', hp: 1080, taunt: 'Your seconds look delicious.' }],
+    foes: [{ enemy: 'Thieving Raven', hp: 920, taunt: 'Your seconds look delicious.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.8, difficulty: 4,
     rewards: { star1: { coins: 90, weapons: ['glass-sword'] }, star2: { weapons: ['chrono-shard'] }, star3: { coins: 200, weapons: ['flint-spark'] } },
     recommended: ['Emperor Penguin'],
@@ -388,7 +388,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, boardSize: 15, timer: 108, hearts: 8, startingHints: 2, startingGraces: 1,
     },
-    foes: [{ enemy: 'Charging Boar', hp: 2880, taunt: 'Stand still and I\'ll flatten you.' }],
+    foes: [{ enemy: 'Charging Boar', hp: 4050, taunt: 'Stand still and I\'ll flatten you.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.5, difficulty: 5,
     rewards: { star1: { coins: 130, weapons: ['hot-potato'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 300, weapons: ['second-chance'] } },
     recommended: ['Sly Fox', 'Axolotl'],
@@ -458,7 +458,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-8', biome: 'peaks', name: 'Polar Night', introduces: 'polar',
     // Polar Guardian (2× pts → effHp 8,500); Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Polar Guardian', hp: 13600, taunt: 'The cold forgives nothing.' }],
+    foes: [{ enemy: 'Polar Guardian', hp: 11200, taunt: 'The cold forgives nothing.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4, difficulty: 5,
     rewards: { star1: { coins: 160, weapons: ['decoy'] }, star2: { weapons: ['pinata'] }, star3: { coins: 340, weapons: ['connector'] } },
     recommended: ['Axolotl', 'Panda'],
@@ -476,7 +476,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-10', biome: 'peaks', name: 'Fang Gully', introduces: 'feral',
     // Drop Surge & redundant snares so Feral Fangs + Counter-Parry = 2 pressures!
     rules: { attributes: A3, boardSize: 18, timer: 84, hearts: 8, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Feral Fangs', hp: 5600, taunt: 'Duds, armor, and teeth. Pick one.' }],
+    foes: [{ enemy: 'Feral Fangs', hp: 7600, taunt: 'Duds, armor, and teeth. Pick one.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4.2, difficulty: 5,
     rewards: { star1: { coins: 170, weapons: ['ice-block'] }, star2: { weapons: ['fortune-token'] }, star3: { coins: 360, weapons: ['snowball'] } },
     recommended: ['Corgi'],
@@ -488,7 +488,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 18, timer: 136, hearts: 7, startingHints: 5, startingGraces: 2,
     },
-    foes: [{ enemy: 'Ancient Dragon', hp: 20000, taunt: 'I was old when the mountains were young.' }],
+    foes: [{ enemy: 'Ancient Dragon', hp: 29000, taunt: 'I was old when the mountains were young.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['magnet'] }, star2: { weapons: ['second-chance'] }, star3: { coins: 900, weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
@@ -501,7 +501,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, boardSize: 15, timer: 84, hearts: 11, startingHints: 3, startingGraces: 2,
     },
-    foes: [{ enemy: 'Kraken\'s Grasp', hp: 6800, taunt: 'Snap my tentacles — if you can!' }],
+    foes: [{ enemy: 'Kraken\'s Grasp', hp: 9000, taunt: 'Snap my tentacles — if you can!' }],
     challenge: { kind: 'evolutions', n: 3 }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['snowball'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 900, weapons: ['blast-powder'] } },
     recommended: ['Emperor Penguin', 'Corgi'],
@@ -547,21 +547,21 @@ const RAW_LEVELS: LevelInput[] = [
     //   Head III (15,000 HP): Shading Surge + Rainbow Counter + telegraphed Heavy Slam (−2♥)
     // Only stage allowed 3 external pressures (Surge + Counter-Parry + Phased Hydra).
     rules: {
-      attributes: A3, shadingSurge: true, boardSize: 15, timer: 176, hearts: 14, startingHints: 5, startingGraces: 3,
+      attributes: A3, shadingSurge: true, boardSize: 15, timer: 128, hearts: 14, startingHints: 5, startingGraces: 3,
     },
     foes: [
       {
         enemy: 'The Hydra',
         hydraPhase: 1,
         name: 'The Hydra',
-        hp: 4800,
+        hp: 15000,
         taunt: 'Head I rises — shifting scales and ticking countdowns!',
       },
       {
         enemy: 'The Hydra',
         hydraPhase: 2,
         name: 'The Hydra',
-        hp: 7200,
+        hp: 23000,
         parry: {
           attackName: 'Hydra Snap',
           icon: 'lorc/hydra',
@@ -578,7 +578,7 @@ const RAW_LEVELS: LevelInput[] = [
         enemy: 'The Hydra',
         hydraPhase: 3,
         name: 'The Hydra',
-        hp: 12000,
+        hp: 46000,
         taunt: 'Cut one head off, another rises. Everything you learned, all at once!',
       },
     ],
@@ -627,8 +627,8 @@ const BRANCHES: LevelInput[] = [
   {
     id: '2-9P', branchOf: '2-9', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
     // Fighter trial: the hawk races the clock; every Rainbow freezes it. Time Drop (★★) buys more hunting time.
-    rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1, startingGraces: 1 },
-    foes: [{ enemy: 'Diving Hawk', hp: 700, taunt: 'The clock is mine. Catch me.' }],
+    rules: { attributes: A3, timer: 74, hearts: 3, startingHints: 1, startingGraces: 1 },
+    foes: [{ enemy: 'Diving Hawk', hp: 570, taunt: 'The clock is mine. Catch me.' }],
     challenge: { kind: 'rainbows', n: 4 }, coinMultiplier: 2.2, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['rainbow-charm'] }, star2: { weapons: ['time-drop'] }, star3: { coins: 120, weapons: ['bounty-poster'] } },
     recommended: ['Emperor Penguin'],
@@ -638,7 +638,7 @@ const BRANCHES: LevelInput[] = [
     id: '3-3E', branchOf: '3-3', biome: 'canyon', name: 'The Ant Hill', introduces: 'bomb_swarm',
     // Drop Surge so Swarming Ants + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Swarming Ants', hp: 1760, taunt: 'Tick. Tick. Tick. Tick.' }],
+    foes: [{ enemy: 'Swarming Ants', hp: 2050, taunt: 'Tick. Tick. Tick. Tick.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4, difficulty: 5,
     rewards: { star1: { coins: 150, weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'] }, star3: { coins: 400, weapons: ['long-fuse'] } },
     recommended: ['Emperor Penguin'],
@@ -647,7 +647,7 @@ const BRANCHES: LevelInput[] = [
     id: '3-3E2', branchOf: '3-3E', biome: 'canyon', name: 'Viper Pit', introduces: 'cobra',
     // Chained elite: snares + Venomous Cobra (any-parry Stalker) = 2 pressures; defuse 4 traps.
     rules: { attributes: A3, boardSize: 15, timer: 92, hearts: 8, startingHints: 2, startingGraces: 1, hazards: { snares: { every: 5 } } },
-    foes: [{ enemy: 'Venomous Cobra', hp: 2000, taunt: 'Every card a fang. Every fang a fuse.' }],
+    foes: [{ enemy: 'Venomous Cobra', hp: 2850, taunt: 'Every card a fang. Every fang a fuse.' }],
     challenge: { kind: 'defuseTraps', n: 4 }, coinMultiplier: 4.4, difficulty: 5,
     rewards: { star1: { coins: 170, weapons: ['chain-gang'] }, star2: { weapons: ['blast-powder'] }, star3: { coins: 420, weapons: ['connector'] } },
     recommended: ['Emperor Penguin', 'Panda'],
@@ -656,7 +656,7 @@ const BRANCHES: LevelInput[] = [
     id: '3-5P', branchOf: '3-5', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
     // Fighter trial: the crab douses fire builds; Axolotl does not need any. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Wet Crab', hp: 1360, taunt: 'Bring fire. I dare you.' }],
+    foes: [{ enemy: 'Wet Crab', hp: 1750, taunt: 'Bring fire. I dare you.' }],
     challenge: { kind: 'timeLeft', n: 18 }, coinMultiplier: 3, difficulty: 4,
     rewards: { star1: { coins: 100, weapons: ['rust'] }, star2: { weapons: ['seeker-lens'] }, star3: { coins: 220, weapons: ['time-drop'] } },
     recommended: ['Axolotl'],
@@ -665,7 +665,7 @@ const BRANCHES: LevelInput[] = [
     id: '3-8E', branchOf: '3-8', biome: 'canyon', name: 'The Deep', introduces: 'deep_dark',
     // Drop Surge so Nightmare Squid + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 86, hearts: 4, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Nightmare Squid', hp: 2160, taunt: 'Down here, you see nothing.' }],
+    foes: [{ enemy: 'Nightmare Squid', hp: 2950, taunt: 'Down here, you see nothing.' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 4.2, difficulty: 5,
     rewards: { star1: { coins: 160, weapons: ['ice-block'] }, star2: { weapons: ['catalyst-prism'] }, star3: { coins: 400, weapons: ['amplifier-coil'] } },
     recommended: ['Corgi', 'Axolotl'],
@@ -674,8 +674,8 @@ const BRANCHES: LevelInput[] = [
   {
     id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Bear Country', introduces: 'instant_death',
     // Drop Surge; Raging Bear Heavy Slam (−2♥) + Counter-Parry = 2 pressures! (2× pts → effHp 9500)
-    rules: { attributes: A3, boardSize: 15, moves: 13, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Raging Bear', hp: 5200, taunt: 'Stop moving and feel my heavy slam!' }],
+    rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3, startingGraces: 2 },
+    foes: [{ enemy: 'Raging Bear', hp: 3900, taunt: 'Stop moving and feel my heavy slam!' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 5, difficulty: 5,
     rewards: { star1: { coins: 200, weapons: ['hot-potato'] }, star2: { weapons: ['mirror-shard'] }, star3: { coins: 600, weapons: ['devils-bargain'] } },
     recommended: ['Sly Fox', 'Orange Tabby'],
@@ -710,7 +710,7 @@ const BRANCHES: LevelInput[] = [
     id: '4-7E2', branchOf: '4-7E', biome: 'peaks', name: 'Ink Grotto', introduces: 'abyss',
     // Chained elite: drop Surge & redundant snares so Abyssal Octopus + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 94, hearts: 15, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Abyssal Octopus', hp: 5600, taunt: 'Eight arms. Zero light.' }],
+    foes: [{ enemy: 'Abyssal Octopus', hp: 6800, taunt: 'Eight arms. Zero light.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.8, difficulty: 5,
     rewards: { star1: { coins: 240, weapons: ['understudy', 'encore-mask'] }, star2: { weapons: ['flint-spark', 'war-drum'] }, star3: { coins: 720, weapons: ['encore-mask', 'connector'] } },
     recommended: ['Corgi', 'Axolotl'],

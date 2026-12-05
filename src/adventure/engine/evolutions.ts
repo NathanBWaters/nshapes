@@ -122,7 +122,11 @@ export const isPermanentEvolution = (def: WeaponEvolutionDef): boolean =>
 
 const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: number): number => {
   const base = conditionTarget(def.condition);
-  const stepAdd = (def.ascensionTargetStep ?? 0) * Math.max(0, currentTier - 1);
+  // Escalate Ascension thresholds past Tier 1 by default so self-feeding evolutions
+  // (coins/links/procs) cannot loop 12-20 Ascensions in a single fight while keeping
+  // initial ignition and Tier 1 -> Tier 2 responsive.
+  const defaultStep = Math.max(1, Math.ceil(base * 0.5));
+  const stepAdd = (def.ascensionTargetStep ?? defaultStep) * Math.max(0, currentTier - 1);
   const labReduction = Math.floor((d.evolutionLabTier ?? 0) / 2);
   const modReduction = Math.max(0, Math.round(mods(d).overchargeTargetReduction ?? 0));
   let otherScale = 1;

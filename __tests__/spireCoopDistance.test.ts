@@ -1033,7 +1033,8 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
           // If boss is taking long in Act 3 with un-upgraded bot, speed up remaining HP via real DEAL_DAMAGE
           if (turn > 20 && host.getCombatRun()?.status === 'playing') {
             await act(async () => {
-              host.getCoop().combatSession?.callbacks.onDealDamage({ amount: 5000, combo: turn, isRainbow: false, isSet: true });
+              const stepDmg = Math.max(5000, Math.ceil((host.getCombatRun()?.foeHp ?? 0) / 10));
+              host.getCoop().combatSession?.callbacks.onDealDamage({ amount: stepDmg, combo: turn, isRainbow: false, isSet: true });
               await Promise.resolve();
             });
           }

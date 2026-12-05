@@ -160,8 +160,8 @@ describe('weapons grow during a fight', () => {
     expect(stacksOf(s, 'chrono-shard')).toBe(1);
     expect(drain(s)).toBeCloseTo(9.0);
     for (let i = 0; i < 15; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(stacksOf(s, 'chrono-shard')).toBe(5);
-    expect(drain(s)).toBeLessThanOrEqual(7.5);
+    expect(stacksOf(s, 'chrono-shard')).toBe(3);
+    expect(drain(s)).toBeLessThanOrEqual(8.5);
   });
 
   it('Seeker Lens: every unspent hint held adds +3 dmg and every 3 unhinted Sets holding 3+ hints grows perHint & ×1.10 compounding', () => {
@@ -274,7 +274,7 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(stacksOf(s, 'greedy-chest')).toBe(1);
     expect(s.board[chestSlot()].chest).toBe(floor + 4);
     expect(weapon(s, 'greedy-chest').modifiers!.chestGrowth).toBe(baseGrowth + 2);
-    expect(s.fightScaling?.fightMults?.['growth:greedy-chest:0']?.value).toBeCloseTo(1.25, 4);
+    expect(s.fightScaling?.fightMults?.['growth:greedy-chest:0']?.value).toBeCloseTo(1.2, 4);
 
     // Mistakes never drop the chest below its raised floor
     const away = [0, 1, 2, 3, 4].filter(i => i !== chestSlot()).slice(0, 3);
@@ -360,7 +360,7 @@ describe('growth and per-weapon evolutions', () => {
     s = matchAt(s, [0, 2, 5], SAME_NUMBER);
     expect(stacksOf(s, 'chrono-shard')).toBe(1);
     for (let i = 0; i < 15; i++) s = matchAt(s, [0, 2, 5], SAME_NUMBER);
-    expect(stacksOf(s, 'chrono-shard')).toBe(5);
+    expect(stacksOf(s, 'chrono-shard')).toBe(3);
   });
 
   it('Catalyst Prism & Encore Mask scale uncapped on Rainbows and Evolution Ignitions/Ascensions', () => {
@@ -546,7 +546,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(stacksOf(s, 'tightrope')).toBe(0);
     s = matchAt(s, [3, 6, 7], SAME_NUMBER); // streak 3 -> growth stack!
     expect(stacksOf(s, 'tightrope')).toBe(1);
-    expect(s.fightScaling?.fightMults?.['growth:tightrope:0']?.value).toBeCloseTo(1.2, 4);
+    expect(s.fightScaling?.fightMults?.['growth:tightrope:0']?.value).toBeCloseTo(1.15, 4);
     // Stepping off the rope (slots 1, 2 do not touch 3, 6, 7? 1 touches 4/0, 2 touches 5/1 -> use 2, 5? Wait: 3 touches 0,4,6; 6 touches 3,7,9; 7 touches 4,6,8,10. Slots 2 & 11 don't touch!)
     // Use slots [2, 11, 8]? 8 touches 7! Use [0,1,2] -> next [9,10,11] is guaranteed off-rope!
     s = matchAt(s, [0, 1, 2], SAME_NUMBER); // touches 3 via 0 -> streak 4
@@ -561,7 +561,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     let s = held(['glass-sword'], { level: testLevel({ rules: { hearts: 30 }, foes: [{ name: 'Dummy', hp: 9999 }] }) });
     for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'glass-sword')).toBe(1);
-    expect(s.fightScaling?.fightMults?.['growth:glass-sword:0']?.value).toBeCloseTo(1.2, 4);
+    expect(s.fightScaling?.fightMults?.['growth:glass-sword:0']?.value).toBeCloseTo(1.15, 4);
     // Even with 5 growth stacks, shatter spares cap at 2 so the 3rd unshielded mistake shatters Glass Sword
     s = { ...s, waveShields: 0, shields: 0, growth: { [growthKey('glass-sword', 0)]: { stacks: 5, progress: 0 } } };
     s = missWith(s, [RED[0], RED[0], GREEN[1]]);
@@ -585,7 +585,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     s = { ...s, hearts: 3 };
     for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'devils-bargain')).toBe(1);
-    expect(s.fightScaling?.fightMults?.['growth:devils-bargain:0']?.value).toBeCloseTo(1.2, 4);
+    expect(s.fightScaling?.fightMults?.['growth:devils-bargain:0']?.value).toBeCloseTo(1.15, 4);
   });
 
   it('Fog Lantern: matching a Fog-lifted card grows +4 Fog bonus & ×1.15 compounding without double-counting', () => {
@@ -645,6 +645,6 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.slotBonus?.[3]).toBeGreaterThanOrEqual(2);
     expect(s.slotBonus?.[4]).toBeGreaterThanOrEqual(2);
     expect(s.slotBonus?.[5]).toBeGreaterThanOrEqual(2);
-    expect(s.fightScaling?.fightMults?.['growth:collectors-album:0']?.value).toBeCloseTo(1.3, 4);
+    expect(s.fightScaling?.fightMults?.['growth:collectors-album:0']?.value).toBeCloseTo(1.2, 4);
   });
 });

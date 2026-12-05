@@ -43,14 +43,14 @@ export const ASCENSION_DESCRIPTIONS: readonly string[] = [
   'Start with 25 fewer coins.',
   'All foes gain another +30% HP.',
   'Fight clocks shorten by another 10%.',
-  'Bosses gain another +35% HP.',
+  'Bosses gain another +25% HP.',
   'Merchant prices rise another 10%.',
-  'All foes gain +30% HP and telegraphed attacks wind up another 8% faster.',
-  'All foes gain another +25% HP.',
+  'All foes gain +20% HP and telegraphed attacks wind up another 8% faster.',
+  'All foes gain another +15% HP.',
   'Start with another −1 Max Heart (min 3).',
-  'Elites and Bosses gain another +25% HP.',
+  'Elites and Bosses gain another +15% HP.',
   'Fight clocks shorten by another 8%.',
-  'STARFALL APEX — final Boss gauntlet (+30% Boss HP & faster parries).',
+  'STARFALL APEX — final Boss gauntlet (+20% Boss HP & faster parries).',
 ];
 
 export const ascensionModifiers = (level: number): AscensionModifiers => {
@@ -84,18 +84,18 @@ export const ascensionModifiers = (level: number): AscensionModifiers => {
   if (a >= 10) startingCoinsDelta -= 25;
   if (a >= 11) foeHpScale *= 1.3;
   if (a >= 12) timerScale *= 0.9;
-  if (a >= 13) bossHpScale *= 1.35;
+  if (a >= 13) bossHpScale *= 1.25;
   if (a >= 14) shopPriceScale *= 1.1;
   if (a >= 15) {
-    foeHpScale *= 1.3;
+    foeHpScale *= 1.2;
     parrySpeedScale *= 0.92;
   }
-  if (a >= 16) foeHpScale *= 1.25;
+  if (a >= 16) foeHpScale *= 1.15;
   if (a >= 17) maxHeartsDelta -= 1;
-  if (a >= 18) bossHpScale *= 1.25;
+  if (a >= 18) bossHpScale *= 1.15;
   if (a >= 19) timerScale *= 0.92;
   if (a >= 20) {
-    bossHpScale *= 1.3;
+    bossHpScale *= 1.2;
     parrySpeedScale *= 0.92;
   }
 

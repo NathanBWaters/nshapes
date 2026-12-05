@@ -101,7 +101,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'revenge-linker': { kind: 'rhythm', tip: 'Wires a Tripwire link every 4th Set and on trap defuses, and detonates linked cards while weaving more if you take a hit.', look: LINK },
   'second-chance': { kind: 'always', tip: 'Safety Cushion: stacks extra starting Graces (1-trait near-miss saves) and can refund a spent Grace so near-misses keep you safely in the fight.', events: ['grace'] },
   'fortune-token': { kind: 'luck', tip: 'Grace Generator: earns Graces (1-trait near-miss saves) on Sets and tops you up at the start of every wave for steady, fearless play.' },
-  'grace-conduit': { kind: 'reaction', tip: 'Defensive Retaliator: turns near-miss Grace saves into high-chance row or column laser counter-punches.' },
+  'grace-conduit': { kind: 'reaction', tip: 'Defensive Retaliator: fires a row laser every 3rd Set while you hold a Grace, and turns near-miss Grace saves into high-chance laser counter-punches.' },
   'chaos-conduit': { kind: 'luck', tip: 'Blast-to-Grace Bridge: explosions mint new Graces, and spending a Grace detonates a 2×2 blast right back.' },
 
   // ── Hints & coins ─────────────────────────────────────────────────────────

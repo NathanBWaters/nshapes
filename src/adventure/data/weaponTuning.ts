@@ -191,12 +191,22 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
       rules: [{ trigger: { on: 'graceUsed' }, effects: [{ do: 'explode', area: { shape: 'block', cols: 2, rows: 2 } }], callout: 'Chaos Blast!' }],
     }),
   },
-  // Defensive Retaliator: clean integer graces [1,1,2,2,3], 50%→90% laser retaliation on Grace save
+  // Defensive Retaliator: clean integer graces [1,1,2,2,3], proactive row laser every 3rd Set while holding Grace, 50%→90% laser retaliation on Grace save
   'grace-conduit': {
     effects: { graces: 1, laserDamage: 2, bridgeChance: 50 },
     perLevel: { graces: 0.5, laserDamage: 1, bridgeChance: 10 },
     byLevel: { graces: [1, 1, 2, 2, 3] },
     untunable: ['graces', 'bridgeChance'],
+    rider: () => ({
+      rules: [
+        {
+          trigger: { on: 'everyNthSet', n: 3 },
+          when: [{ kind: 'holdingAtLeast', resource: 'graces', n: 1 }],
+          effects: [{ do: 'laser', area: { shape: 'row', at: 'matched' } }],
+          callout: 'Grace Beam!',
+        },
+      ],
+    }),
   },
 
   // ── Hints (Insight) ───────────────────────────────────────────────────────
@@ -246,11 +256,11 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
 
   // ── Time (Tempo) ──────────────────────────────────────────────────────────
-  // Flat starting clock + standing clock slow
+  // Flat starting clock + standing clock slow (tempered for exponential fight scaling)
   'chrono-shard': {
-    effects: { startingTime: 20 },
-    perLevel: { startingTime: 10 },
-    extra: { slow: { label: 'Clock slow', unit: '%', base: 5, perLevel: 5 } },
+    effects: { startingTime: 8 },
+    perLevel: { startingTime: 4 },
+    extra: { slow: { label: 'Clock slow', unit: '%', base: 5, perLevel: 2.5, byLevel: [5, 10, 10, 15, 15] } },
     rider: v => ({ modifiers: { clockSlowPct: v.slow } }),
   },
   // Mid-fight clock refills (clean 15% base)

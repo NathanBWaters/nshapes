@@ -45,8 +45,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Orange Tabby',
     starterWeapon: 'blast-powder',
     bonusWeapon: 'life-link',
-    maxHearts: 9,
-    startingCoins: 175,
+    maxHearts: 10,
+    startingCoins: 215,
     startingHints: 3,
     startingGraces: 2,
     tagline: 'Blast & Vitality brawler — detonates clusters, shrugs off hits, and blasts back on heart loss.',
@@ -55,8 +55,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Sly Fox',
     starterWeapon: 'snowball',
     bonusWeapon: 'tightrope',
-    maxHearts: 6,
-    startingCoins: 70,
+    maxHearts: 5,
+    startingCoins: 55,
     startingHints: 2,
     startingGraces: 2,
     tagline: 'Blistering Streaks engine — fast combos ramp Snowball stacks & agile Tightrope plays.',
@@ -85,8 +85,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Emperor Penguin',
     starterWeapon: 'rainbow-charm',
     bonusWeapon: 'catalyst-prism',
-    maxHearts: 5,
-    startingCoins: 60,
+    maxHearts: 4,
+    startingCoins: 40,
     startingHints: 2,
     startingGraces: 1,
     tagline: 'Prism & Holo virtuoso — Rainbow bursts, Deep Freeze locks & extended Evolutions.',
@@ -116,7 +116,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     starterWeapon: 'flint-spark',
     bonusWeapon: 'cascade-core',
     maxHearts: 9,
-    startingCoins: 165,
+    startingCoins: 205,
     startingHints: 2,
     startingGraces: 2,
     tagline: 'White-Hot Crucible engine — sparks scorching Embers and cascades flaming Echoes.',
@@ -135,8 +135,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Bandit Raccoon',
     starterWeapon: 'second-chance',
     bonusWeapon: 'grace-conduit',
-    maxHearts: 6,
-    startingCoins: 120,
+    maxHearts: 7,
+    startingCoins: 190,
     startingHints: 2,
     startingGraces: 2,
     tagline: 'Contraband Grace hustler — forges 1-trait near-misses into full-power heist Sets.',
@@ -155,8 +155,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Storm Jellyfish',
     starterWeapon: 'rally-horn',
     bonusWeapon: 'catalyst-prism',
-    maxHearts: 8,
-    startingCoins: 130,
+    maxHearts: 9,
+    startingCoins: 220,
     startingHints: 3,
     startingGraces: 2,
     tagline: 'Voltaic Stormcaller — All-Bolt Sets ignite Rally storms & Prism surges for ×1.35 / ×1.70 bursts.',
@@ -176,7 +176,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     starterWeapon: 'chrono-shard',
     bonusWeapon: 'encore-mask',
     maxHearts: 5,
-    startingCoins: 70,
+    startingCoins: 55,
     startingHints: 2,
     startingGraces: 2,
     tagline: '4/4 Beat Pocket conductor — builds Harmony stacks on-beat to double weapon procs.',
@@ -281,15 +281,15 @@ export interface SpireActCurve {
  * Calibrated empirically via `SPIRE_BALANCE_REPORT=1` for 9–13 Set climax fights
  * under the 4-axis multiplicative engine, permanent ascending Evolutions, late-term
  * Scaling Passives, uncapped Weapon Growth, and rate-amplifying cross-floor Resonance:
- *  - Act 1 F1 (`120`) → Act 1 Boss (`2,400`, 20× F1)
- *  - Act 2 F8 (`3,200`) → Act 2 Boss (`75,000`, 625× F1)
- *  - Act 3 F15 (`55,000`) → Act 3 Boss (`1,800,000`, 15,000× F1)
- *  - Endless Act 4+ compounds `8.0×` per Act (`19.4M` → `155M` → `1.24B+`)
+ *  - Act 1 F1 (`120`) → Act 1 Boss (`2,150`, 18× F1)
+ *  - Act 2 F8 (`2,400`) → Act 2 Boss (`56,000`, 467× F1)
+ *  - Act 3 F15 (`44,000`) → Act 3 Boss (`1,400,000`, 11,667× F1)
+ *  - Endless Act 4+ compounds `8.0×` per Act (`15.1M` → `121M` → `968M+`)
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 120, end: 900, eliteMult: 1.4, boss: 2400, timer: 110, skirmishTimer: 86 },
-  2: { start: 3200, end: 24000, eliteMult: 1.45, boss: 75000, timer: 108, skirmishTimer: 94 },
-  3: { start: 55000, end: 420000, eliteMult: 1.5, boss: 1800000, timer: 90, skirmishTimer: 90 },
+  1: { start: 120, end: 820, eliteMult: 1.38, boss: 2150, timer: 112, skirmishTimer: 88 },
+  2: { start: 2400, end: 18000, eliteMult: 1.4, boss: 56000, timer: 110, skirmishTimer: 96 },
+  3: { start: 44000, end: 340000, eliteMult: 1.46, boss: 1400000, timer: 92, skirmishTimer: 92 },
 };
 
 export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;
