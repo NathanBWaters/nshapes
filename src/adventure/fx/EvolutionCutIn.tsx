@@ -1,16 +1,15 @@
 /**
  * Single-Weapon Evolution Awakening Cut-In:
  *
- * Plays the first time a player awakens a given per-weapon timed evolution
- * (repeat awakenings use the non-blocking `EvolutionBanner` in `RunFx.tsx`).
+ * Plays the first time a player awakens a given per-weapon evolution
+ * (repeat awakenings & Tier boosts use the non-blocking `EvolutionBanner` in `RunFx.tsx`).
  *
  * 3-beat choreography:
  *   Beat 1 (`0–110ms`): ChiaroscuroFlash + diagonal slash + slanted comic band
  *     + owning `WeaponAvatar` slam (`SCALE.slam` 1.5 -> 1.0, `EASE.impact`).
  *   Beat 2 (`110–360ms`): 56px golden Evolution Medallion (`SPRING.lively`),
  *     `"EVOLUTION AWAKENED!"` eyebrow, bold evolution name, trigger condition
- *     chip, `<Xs> ACTIVE` chip, universal chassis chips (`+8 BASE`, `+0.2×`),
- *     and 1-sentence effect card.
+ *     chip, `PERMANENT` / `ONE-SHOT` chip, and 1-sentence effect card.
  *   Beat 3: Always skippable on tap after `220ms` guard; steps cleanly through
  *     a queue when multiple weapons awaken on the same Set.
  *
@@ -32,7 +31,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import type { Weapon } from '@/types';
@@ -42,6 +41,7 @@ import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/
 import { band } from '@/audio';
 import { evolutionConditionShort } from '../data/evolutions';
 import type { WeaponEvolutionDef } from '../types';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { DARK, INK } from '../ui/theme';
 import { ChiaroscuroFlash } from './ChiaroscuroFlash';
 import { fxMs } from './clock';
@@ -91,9 +91,27 @@ export interface EvolutionCutInEntry {
   evolution: WeaponEvolutionDef;
   /** Optional owning weapon (auto-resolved from `weapons` prop if omitted) */
   weapon?: Weapon;
-  /** Displayed active duration in seconds (defaults to `Math.round(evolution.durationMs / 1000)`) */
+  /** Displayed active duration in seconds (legacy `'timed'` evolutions only; omitted for permanent/one-shot) */
   durationSec?: number;
+  /** Current permanent evolution Tier (`1` on first awakening, `2+` on boosts) */
+  ascensionTier?: number;
 }
+
+const lifecycleBadgeFor = (
+  evolution: WeaponEvolutionDef,
+  durationSec: number,
+  ascensionTier?: number
+): { icon: IconName; label: string; isOneShot: boolean } => {
+  const lifecycle = resolveEvolutionLifecycle(evolution);
+  if (lifecycle === 'one_shot') {
+    return { icon: 'lorc/power-lightning', label: 'ONE-SHOT', isOneShot: true };
+  }
+  if (lifecycle === 'permanent') {
+    const tierSuffix = ascensionTier && ascensionTier > 1 ? ` · TIER ${ascensionTier}` : '';
+    return { icon: 'various-artists/infinity', label: `PERMANENT${tierSuffix}`, isOneShot: false };
+  }
+  return { icon: 'lorc/stopwatch', label: `${durationSec}s ACTIVE`, isOneShot: false };
+};
 
 export interface EvolutionCutInProps {
   /** Queue of 1+ single-weapon evolutions that just awakened */
@@ -251,6 +269,7 @@ const AwakeningCard: React.FC<{
   }));
 
   const condShort = evolutionConditionShort(evolution, colorblind);
+  const badge = lifecycleBadgeFor(evolution, durationSec, entry.ascensionTier);
 
   return (
     <Animated.View style={[st.row, cardStyle]} testID="evolution-banner">
@@ -291,10 +310,10 @@ const AwakeningCard: React.FC<{
             <Icon name="lorc/archery-target" size={11} color="#0F766E" noShadow />
             <Text style={[st.chipText, st.chipTriggerText]} numberOfLines={1}>{condShort}</Text>
           </View>
-          <View style={[st.chip, st.chipActive]}>
-            <Icon name="lorc/stopwatch" size={11} color={INK} noShadow />
-            <Text style={st.chipText} numberOfLines={1}>
-              {evolution.oneShot ? '1-SHOT' : `${durationSec}s ACTIVE`}
+          <View style={[st.chip, badge.isOneShot ? st.chipOneShot : st.chipActive]}>
+            <Icon name={badge.icon} size={11} color={badge.isOneShot ? '#991B1B' : INK} noShadow />
+            <Text style={[st.chipText, badge.isOneShot && st.chipOneShotText]} numberOfLines={1}>
+              {badge.label}
             </Text>
           </View>
         </View>
@@ -335,6 +354,7 @@ const ExitingAwakeningCard: React.FC<{
   }));
 
   const condShort = evolutionConditionShort(evolution, colorblind);
+  const badge = lifecycleBadgeFor(evolution, durationSec, entry.ascensionTier);
 
   return (
     <Animated.View
@@ -368,10 +388,10 @@ const ExitingAwakeningCard: React.FC<{
             <Icon name="lorc/archery-target" size={11} color="#0F766E" noShadow />
             <Text style={[st.chipText, st.chipTriggerText]} numberOfLines={1}>{condShort}</Text>
           </View>
-          <View style={[st.chip, st.chipActive]}>
-            <Icon name="lorc/stopwatch" size={11} color={INK} noShadow />
-            <Text style={st.chipText} numberOfLines={1}>
-              {evolution.oneShot ? '1-SHOT' : `${durationSec}s ACTIVE`}
+          <View style={[st.chip, badge.isOneShot ? st.chipOneShot : st.chipActive]}>
+            <Icon name={badge.icon} size={11} color={badge.isOneShot ? '#991B1B' : INK} noShadow />
+            <Text style={[st.chipText, badge.isOneShot && st.chipOneShotText]} numberOfLines={1}>
+              {badge.label}
             </Text>
           </View>
         </View>
@@ -758,6 +778,12 @@ const st = StyleSheet.create({
   },
   chipActive: {
     backgroundColor: COLORS.actionYellow,
+  },
+  chipOneShot: {
+    backgroundColor: '#FEE2E2',
+  },
+  chipOneShotText: {
+    color: '#991B1B',
   },
   chipText: {
     flexShrink: 1,

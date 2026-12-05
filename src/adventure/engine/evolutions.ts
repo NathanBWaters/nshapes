@@ -127,7 +127,7 @@ const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: num
   // initial ignition and Tier 1 -> Tier 2 responsive.
   const defaultStep = Math.max(1, Math.ceil(base * 0.5));
   const stepAdd = (def.ascensionTargetStep ?? defaultStep) * Math.max(0, currentTier - 1);
-  const labReduction = Math.floor((d.evolutionLabTier ?? 0) / 2);
+  const labReduction = d.evolutionLabTier ?? 0;
   const modReduction = Math.max(0, Math.round(mods(d).overchargeTargetReduction ?? 0));
   let otherScale = 1;
   if (!d.blankEvolutionRules) {

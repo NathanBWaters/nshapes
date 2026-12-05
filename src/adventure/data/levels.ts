@@ -260,8 +260,8 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '2-8', biome: 'woods', name: 'Near Miss', introduces: 'graces',
     // Puzzle: near misses save your heart while graces last. Panda makes the first mistake each wave free.
-    rules: { attributes: A3, timer: 80, hearts: 3, startingHints: 1, startingGraces: 2 },
-    foes: [{ name: 'Whisker Trickster', icon: 'lorc/mouse', hp: 750, taunt: 'Close enough? Let\'s find out.' }],
+    rules: { attributes: A3, timer: 84, hearts: 3, startingHints: 1, startingGraces: 2 },
+    foes: [{ name: 'Whisker Trickster', icon: 'lorc/mouse', hp: 740, taunt: 'Close enough? Let\'s find out.' }],
     challenge: { kind: 'graceSaves', n: 1 }, coinMultiplier: 1.8, difficulty: 3,
     rewards: {
       star1: { coins: 45, weapons: ['second-chance'] },
@@ -281,9 +281,9 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '2-10', biome: 'woods', name: 'The Web', introduces: 'bombs', isBoss: true,
-    // World 2 Boss (1,200 runtime HP, 95s timer): Trap Weaver bombs + Counter-Parry (≤2 pressures cleanly!). ★1 unlocks the 5th Weapon Slot!
-    rules: { attributes: A3, timer: 84, hearts: 5, startingHints: 1, startingGraces: 1 },
-    foes: [{ enemy: 'Trap Weaver', hp: 1080, taunt: 'Step lightly. Everything here is wired.' }],
+    // World 2 Boss (1,280 runtime HP, 96s timer): Trap Weaver bombs + Counter-Parry (≤2 pressures cleanly!). ★1 unlocks the 5th Weapon Slot!
+    rules: { attributes: A3, timer: 96, hearts: 5, startingHints: 1, startingGraces: 1 },
+    foes: [{ enemy: 'Trap Weaver', hp: 1280, taunt: 'Step lightly. Everything here is wired.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.4, difficulty: 4,
     rewards: { star1: { coins: 70, weapons: ['tightrope'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160 } },
     recommended: ['Emperor Penguin', 'Panda'],
@@ -302,7 +302,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-2', biome: 'canyon', name: 'Sabotage!', introduces: 'charm_slots',
     // Puzzle: the goblin halves three weapon kinds. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Goblin Saboteur', hp: 1480, taunt: 'Nice gear. Shame if something happened to it.' }],
+    foes: [{ enemy: 'Goblin Saboteur', hp: 1820, taunt: 'Nice gear. Shame if something happened to it.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.3, difficulty: 3,
     rewards: { star1: { coins: 65, weapons: ['devils-bargain'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 230 } },
   },
@@ -346,8 +346,8 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '3-6', biome: 'canyon', name: 'Fortune\'s Wheel', introduces: 'high_stakes',
     // Puzzle: double-or-nothing stakes with Wicked Imp for one enormous hit. Surge + Counter-Parry = 2 pressures. (Wicked Imp 2× pts → effHp 3,250)
-    rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Wicked Imp', hp: 5200, taunt: 'Double or nothing, little hero?' }],
+    rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 3, startingHints: 2, startingGraces: 1 },
+    foes: [{ enemy: 'Wicked Imp', hp: 4750, taunt: 'Double or nothing, little hero?' }],
     challenge: { kind: 'bigHit', n: 90 }, coinMultiplier: 2.6, difficulty: 4,
     rewards: {
       star1: { coins: 80 },
@@ -388,7 +388,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, boardSize: 15, timer: 108, hearts: 8, startingHints: 2, startingGraces: 1,
     },
-    foes: [{ enemy: 'Charging Boar', hp: 4050, taunt: 'Stand still and I\'ll flatten you.' }],
+    foes: [{ enemy: 'Charging Boar', hp: 3850, taunt: 'Stand still and I\'ll flatten you.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.5, difficulty: 5,
     rewards: { star1: { coins: 130, weapons: ['hot-potato'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 300, weapons: ['second-chance'] } },
     recommended: ['Sly Fox', 'Axolotl'],
@@ -406,8 +406,8 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-2', biome: 'peaks', name: 'Buzzing', introduces: 'fast_timer',
-    rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Swift Bee', hp: 2880, taunt: 'Bzzz! Faster! FASTER!' }],
+    rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 82, hearts: 4, startingHints: 3, startingGraces: 2 },
+    foes: [{ enemy: 'Swift Bee', hp: 2700, taunt: 'Bzzz! Faster! FASTER!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.4, difficulty: 4,
     rewards: { star1: { coins: 130, weapons: ['mirror-shard'] }, star2: { weapons: ['time-drop'] }, star3: { coins: 280, weapons: ['echo-stone'] } },
     recommended: ['Sly Fox', 'Emperor Penguin'],
@@ -424,7 +424,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-4', biome: 'peaks', name: 'Glass Cannon', introduces: 'double_damage',
     // Stinging Scorpion (2× pts → effHp 7,000); Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Stinging Scorpion', hp: 11200, taunt: 'One sting is all it takes.' }],
+    foes: [{ enemy: 'Stinging Scorpion', hp: 9200, taunt: 'One sting is all it takes.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.6, difficulty: 5,
     rewards: { star1: { coins: 140, weapons: ['odd-one-out', 'devils-bargain'] }, star2: { weapons: ['life-vessel'] }, star3: { coins: 300, weapons: ['clarity-lens'] } },
     recommended: ['Orange Tabby'],
@@ -483,12 +483,12 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '4-11', biome: 'peaks', name: 'Dragon\'s Roost', introduces: 'dragon', isBoss: true,
-    // World 4 Boss (25,000 runtime HP, 2× pts → effHp 12,500; 170s timer):
+    // World 4 Boss (28,000 runtime HP, 2× pts → effHp 14,000; 150s timer):
     // Focused Ancient Dragon (2 Dragon Scales + 1.35× clock + Dragonfire Surge) + Rainbow Counter-Parry!
     rules: {
-      attributes: A3, shadingSurge: true, boardSize: 18, timer: 136, hearts: 7, startingHints: 5, startingGraces: 2,
+      attributes: A3, shadingSurge: true, boardSize: 18, timer: 150, hearts: 7, startingHints: 5, startingGraces: 2,
     },
-    foes: [{ enemy: 'Ancient Dragon', hp: 29000, taunt: 'I was old when the mountains were young.' }],
+    foes: [{ enemy: 'Ancient Dragon', hp: 28000, taunt: 'I was old when the mountains were young.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['magnet'] }, star2: { weapons: ['second-chance'] }, star3: { coins: 900, weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
@@ -523,7 +523,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 5, startingGraces: 4,
     },
-    foes: [{ enemy: 'The Reaper', hp: 20800, taunt: 'Everyone runs out of time.' }],
+    foes: [{ enemy: 'The Reaper', hp: 16800, taunt: 'Everyone runs out of time.' }],
     challenge: { kind: 'timeLeft', n: 15 }, coinMultiplier: 7, difficulty: 5,
     rewards: { star1: { coins: 340, weapons: ['twin-seed', 'tar-pit'] }, star2: { weapons: ['mending-charm', 'fog-lantern'] }, star3: { coins: 1000, weapons: ['prismatic-ray'] } },
     recommended: ['Orange Tabby', 'Emperor Penguin'],
@@ -619,7 +619,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grace',
     // Fighter trial: miss on purpose, stack grudges, release one massive Set. Mending Charm (★★) keeps you standing.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1, startingGraces: 1 },
-    foes: [{ name: 'Bully Boar', icon: 'caro-asercion/boar', hp: 620, taunt: 'Go on. Take a swing. Miss.' }],
+    foes: [{ name: 'Bully Boar', icon: 'caro-asercion/boar', hp: 560, taunt: 'Go on. Take a swing. Miss.' }],
     challenge: { kind: 'bigHit', n: 18 }, coinMultiplier: 2.1, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['tightrope'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 120, weapons: ['fortune-token'] } },
     recommended: ['Panda'],
@@ -684,7 +684,7 @@ const BRANCHES: LevelInput[] = [
     id: '4-2E2', branchOf: '4-2E', biome: 'peaks', name: 'Claw Ridge', introduces: 'savage',
     // Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 140, hearts: 8, startingHints: 3, startingGraces: 2, hazards: { timeBombs: { every: 12, seconds: 16 } } },
-    foes: [{ enemy: 'Savage Claws', hp: 2800, taunt: 'Faster. FASTER. Still too slow.' }],
+    foes: [{ enemy: 'Savage Claws', hp: 1900, taunt: 'Faster. FASTER. Still too slow.' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.5, difficulty: 5,
     rewards: { star1: { coins: 230, weapons: ['decoy', 'collectors-album'] }, star2: { coins: 480, weapons: ['odd-one-out'] }, star3: { coins: 700, weapons: ['greedy-chest'] } },
     recommended: ['Sly Fox'],

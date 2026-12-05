@@ -511,7 +511,7 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     const belt = render(
       <GearBelt weapons={run.weapons} evolutions={liveEvos} width={375} onInspect={() => {}} />
     );
-    expect(belt.getByTestId('belt-blast-powder').props.accessibilityLabel).toMatch(/active, 12 seconds remaining/);
+    expect(belt.getByTestId('belt-blast-powder').props.accessibilityLabel).toMatch(/active, permanent Tier 1, next boost 0 of \d+/);
     expect(belt.getByTestId('belt-flint-spark').props.accessibilityLabel).toMatch(/almost ready/);
     expect(belt.getByTestId('belt-mending-charm').props.accessibilityLabel).toMatch(/cooling down, 3 seconds/);
     belt.unmount();

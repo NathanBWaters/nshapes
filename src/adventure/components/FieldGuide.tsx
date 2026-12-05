@@ -422,7 +422,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                 <Text style={st.howBody}>
                   1. Unlock Weapon Evolutions through Weapon Bounties &amp; milestones ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
                   2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
-                  3. Hit that weapon’s in-fight trigger to unleash its rule-bending power — either for a timed window or as a high-focus 1-Shot finisher — re-triggerable after a short cooldown!
+                  3. Hit that weapon’s in-fight trigger to awaken it — Permanent evolutions stay active all fight and power up again when re-triggered, while One-Shot evolutions unleash a single huge finisher!
                 </Text>
               </View>
 
@@ -516,11 +516,15 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                           <View style={st.evoItemTop}>
                             <Text style={st.evoItemName} numberOfLines={1}>{vm.name}</Text>
                             <View style={st.evoItemBadges}>
-                              {vm.oneShot && (
+                              {vm.oneShot ? (
                                 <View style={st.evoOneShotPill}>
-                                  <Text style={st.evoOneShotText}>1-SHOT</Text>
+                                  <Text style={st.evoOneShotText}>ONE-SHOT</Text>
                                 </View>
-                              )}
+                              ) : vm.permanent ? (
+                                <View style={st.evoPermPill}>
+                                  <Text style={st.evoPermText}>PERMANENT</Text>
+                                </View>
+                              ) : null}
                               <Text style={st.evoItemTag}>
                                 {equipped
                                   ? 'EQUIPPED'
@@ -531,7 +535,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                             </View>
                           </View>
                           <Text style={st.evoItemCond}>
-                            Trigger: {vm.conditionFull} · {vm.oneShot ? '1-Shot finisher' : `${vm.durationSec}s`}
+                            Trigger: {vm.conditionFull} · {vm.permanent ? 'Stays all fight' : vm.oneShot ? 'One-Shot finisher' : `${vm.durationSec}s`}
                           </Text>
                           <Text style={st.evoItemDesc}>{vm.effectText}</Text>
                           {vm.synergyEdges.length > 0 && (
@@ -635,8 +639,10 @@ const st = StyleSheet.create({
   evoMiniIcon: { width: 28, height: 28, borderRadius: 7, borderWidth: 1.5, borderColor: '#A8A29E', backgroundColor: '#EAE4DA', alignItems: 'center', justifyContent: 'center' },
   evoItemTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   evoItemBadges: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  evoOneShotPill: { backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1, borderColor: '#DC2626', paddingHorizontal: 5, paddingVertical: 0.5 },
-  evoOneShotText: { fontSize: 9, fontWeight: '900', color: '#991B1B', letterSpacing: 0.4 },
+  evoOneShotPill: { backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1, borderColor: '#DC2626', paddingHorizontal: 5.5, paddingVertical: 1 },
+  evoOneShotText: { fontSize: 9.5, fontWeight: '900', color: '#991B1B', letterSpacing: 0.3 },
+  evoPermPill: { backgroundColor: '#F3E8FF', borderRadius: 999, borderWidth: 1, borderColor: '#C4B5FD', paddingHorizontal: 5.5, paddingVertical: 1 },
+  evoPermText: { fontSize: 9.5, fontWeight: '900', color: '#5B21B6', letterSpacing: 0.3 },
   evoItemName: { flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '900', color: INK },
   evoItemTag: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: '#6D28D9' },
   evoItemCond: { fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },

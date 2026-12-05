@@ -24,7 +24,7 @@ import { describePassive, getPassive, getScalingPassive } from '../data/passives
 import { starGoals, type ChallengeProgress } from '../engine/challenges';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
-import { buildAllLiveEvolutions, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
+import { buildAllLiveEvolutions, isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
 import MatchBreakdownReceipt, {
   MatchBreakdownRowList,
   MatchEquationBar,
@@ -241,23 +241,38 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               </View>
             </View>
             {liveEvos.length === 0 ? (
-              <Text style={bodyStyle}>Equip Armory weapons to track their timed Evolutions during combat.</Text>
+              <Text style={bodyStyle}>Equip Armory weapons to track their Evolutions during combat.</Text>
             ) : (
               <View style={{ gap: 8 }}>
                 {liveEvos.map(evo => {
                   const weapon = weaponById.get(evo.weaponId);
                   const isActive = evo.phase === 'active';
                   const isCooldown = evo.phase === 'cooldown';
+                  const isPermanent = isLiveEvoPermanent(evo);
+                  const isOneShot = Boolean(evo.oneShot) && !isPermanent;
                   const isAlmost = evo.phase === 'charging' && evo.almostReady;
+                  const tier = isActive && isPermanent
+                    ? Math.max(1, evo.ascensionTier ?? (evo.triggersThisFight > 0 ? evo.triggersThisFight : 1))
+                    : 0;
+                  const ocProg = isActive && isPermanent ? Math.max(0, evo.overchargeProgress ?? 0) : 0;
+                  const ocTarget = isActive && isPermanent ? Math.max(1, evo.overchargeTarget ?? evo.target) : 1;
                   const secs = Math.max(0, Math.ceil(evo.activeRemainingMs / 1000));
                   const cdLeft = Math.max(1, Math.ceil(evo.cooldownRemainingMs / 1000));
                   const pct = isActive
-                    ? Math.round((evo.activeRemainingMs / Math.max(1, evo.activeDurationMs)) * 100)
+                    ? isPermanent
+                      ? Math.round((ocProg / ocTarget) * 100)
+                      : isOneShot
+                        ? 100
+                        : Math.round((evo.activeRemainingMs / Math.max(1, evo.activeDurationMs)) * 100)
                     : isCooldown
                       ? Math.round((evo.cooldownRemainingMs / Math.max(1, EVOLUTION_CHASSIS.defaultCooldownMs)) * 100)
                       : Math.round((evo.progress / Math.max(1, evo.target)) * 100);
                   const statusLabel = isActive
-                    ? `ACTIVE · ${secs}s`
+                    ? isPermanent
+                      ? `ACTIVE · Tier ${tier}`
+                      : isOneShot
+                        ? 'ONE-SHOT ARMED'
+                        : `ACTIVE · ${secs}s`
                     : isCooldown
                       ? `COOLDOWN · ${cdLeft}s`
                       : isAlmost
@@ -287,7 +302,10 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                         </Text>
                       </View>
                       <Text style={metaStyle}>
-                        {weapon ? `${weapon.name} · ` : ''}{evo.conditionFull}
+                        {weapon ? `${weapon.name} · ` : ''}
+                        {isActive && isPermanent
+                          ? `Next boost (Tier ${tier + 1}): ${evo.conditionFull} (${ocProg}/${ocTarget})`
+                          : evo.conditionFull}
                       </Text>
                       <View style={st.evoTrack}>
                         <View
@@ -296,7 +314,11 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                             {
                               width: `${Math.max(0, Math.min(100, pct))}%`,
                               backgroundColor: isActive
-                                ? TONE.evoReady
+                                ? isPermanent && evo.almostReady
+                                  ? '#D97706'
+                                  : isPermanent
+                                    ? '#7C3AED'
+                                    : TONE.evoReady
                                 : isCooldown
                                   ? '#6B7280'
                                   : isAlmost
@@ -307,16 +329,20 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                         />
                       </View>
                       <Text style={cardTextStyle}>{evo.effectText}</Text>
-                      {evo.triggersThisFight > 0 && (
+                      {isActive && isPermanent ? (
+                        <Text style={metaStyle}>
+                          Permanent · Stays active all fight{tier > 1 ? ` · Boosted ${tier - 1}×` : ''}
+                        </Text>
+                      ) : evo.triggersThisFight > 0 ? (
                         <Text style={metaStyle}>Awakened {evo.triggersThisFight}× this fight</Text>
-                      )}
+                      ) : null}
                     </View>
                   );
                 })}
               </View>
             )}
             <Text style={noteStyle}>
-              {`Each Evolution bends the rules with its own build-defining twist (1-shot finishers end immediately on trigger). Evolutions can re-trigger after a ${cdSec}s cooldown.`}
+              {`Permanent Evolutions stay active all fight and power up again each time you re-trigger them. One-Shot finishers unleash once and recharge after a ${cdSec}s cooldown.`}
             </Text>
           </>
         );

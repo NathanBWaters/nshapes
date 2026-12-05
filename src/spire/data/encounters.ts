@@ -44,12 +44,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Orange Tabby': {
     fighter: 'Orange Tabby',
     starterWeapon: 'blast-powder',
-    bonusWeapon: 'life-link',
+    bonusWeapon: 'hot-potato',
     maxHearts: 10,
     startingCoins: 215,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Blast & Vitality brawler — detonates clusters, shrugs off hits, and blasts back on heart loss.',
+    tagline: 'Blast & Burn brawler — detonates clusters, passes Hot Potatoes, and shrugs off hits.',
   },
   'Sly Fox': {
     fighter: 'Sly Fox',
@@ -94,12 +94,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Axolotl: {
     fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
-    bonusWeapon: 'second-chance',
+    bonusWeapon: 'chain-reaction',
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Echo & Tidal Counter — wider Perfect Parries, Big Scoop Echoes & Stagger cascades.',
+    tagline: 'Echo & Tidal Counter — wider Perfect Parries, Big Scoop Echoes, and Double-Echo chains.',
   },
   'Cairn Turtle': {
     fighter: 'Cairn Turtle',
@@ -114,12 +114,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Cinder Drake': {
     fighter: 'Cinder Drake',
     starterWeapon: 'flint-spark',
-    bonusWeapon: 'cascade-core',
+    bonusWeapon: 'hot-potato',
     maxHearts: 9,
     startingCoins: 205,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'White-Hot Crucible engine — sparks scorching Embers and cascades flaming Echoes.',
+    tagline: 'White-Hot Crucible engine — sparks scorching Embers and passes explosive Hot Potatoes.',
   },
   'Prism Frog': {
     fighter: 'Prism Frog',
@@ -154,12 +154,12 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Storm Jellyfish': {
     fighter: 'Storm Jellyfish',
     starterWeapon: 'rally-horn',
-    bonusWeapon: 'catalyst-prism',
+    bonusWeapon: 'amplifier-coil',
     maxHearts: 9,
     startingCoins: 220,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Voltaic Stormcaller — All-Bolt Sets ignite Rally storms & Prism surges for ×1.35 / ×1.70 bursts.',
+    tagline: 'Voltaic Stormcaller — All-Bolt Sets ignite Rally storms and Amplifier Coil doubles your strikes.',
   },
   'Snap Viper': {
     fighter: 'Snap Viper',
@@ -281,15 +281,15 @@ export interface SpireActCurve {
  * Calibrated empirically via `SPIRE_BALANCE_REPORT=1` for 9–13 Set climax fights
  * under the 4-axis multiplicative engine, permanent ascending Evolutions, late-term
  * Scaling Passives, uncapped Weapon Growth, and rate-amplifying cross-floor Resonance:
- *  - Act 1 F1 (`120`) → Act 1 Boss (`2,150`, 18× F1)
- *  - Act 2 F8 (`2,400`) → Act 2 Boss (`56,000`, 467× F1)
- *  - Act 3 F15 (`44,000`) → Act 3 Boss (`1,400,000`, 11,667× F1)
- *  - Endless Act 4+ compounds `8.0×` per Act (`15.1M` → `121M` → `968M+`)
+ *  - Act 1 F1 (`100`) → Act 1 Boss (`1,650`, 16.5× F1)
+ *  - Act 2 F8 (`1,750`) → Act 2 Boss (`42,000`, 420× F1)
+ *  - Act 3 F15 (`34,000`) → Act 3 Boss (`1,050,000`, 10,500× F1)
+ *  - Endless Act 4+ compounds `8.0×` per Act (`11.3M` → `90.7M` → `725M+`)
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 120, end: 820, eliteMult: 1.38, boss: 2150, timer: 112, skirmishTimer: 88 },
-  2: { start: 2400, end: 18000, eliteMult: 1.4, boss: 56000, timer: 110, skirmishTimer: 96 },
-  3: { start: 44000, end: 340000, eliteMult: 1.46, boss: 1400000, timer: 92, skirmishTimer: 92 },
+  1: { start: 100, end: 640, eliteMult: 1.3, boss: 1650, timer: 112, skirmishTimer: 88 },
+  2: { start: 1750, end: 13000, eliteMult: 1.36, boss: 42000, timer: 110, skirmishTimer: 96 },
+  3: { start: 34000, end: 260000, eliteMult: 1.44, boss: 1050000, timer: 92, skirmishTimer: 92 },
 };
 
 export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;

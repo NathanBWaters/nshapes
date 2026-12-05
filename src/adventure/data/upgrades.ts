@@ -79,7 +79,8 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'evolution_lab',
     name: 'Evolution Lab',
     icon: 'lorc/fizzing-flask',
-    description: t => `+${t * 2}s duration on all weapon evolutions`,
+    description: t =>
+      `Permanent evolutions need ${t} fewer ${t === 1 ? 'step' : 'steps'} to power up again (minimum 2)`,
     costs: [2000, 5200, 11200],
     apply: s => s,
     mechanic: 'evolutions',

@@ -149,13 +149,14 @@ describe('Camp', () => {
     expect(camp.current().skillNodes[fighter]).toBeUndefined();
   });
 
-  it('Workshop is locked until unlocked, sells 1-tier Charm Belt, Evolution Lab (+2s/tier) & Armory upgrades, all refundable', () => {
+  it('Workshop is locked until unlocked, sells 1-tier Charm Belt, Evolution Lab (-1 step/tier Overcharge) & Armory upgrades, all refundable', () => {
     const weapon = CAMPAIGN_WEAPONS[0];
     // Charm Belt is sold once charm slots have been taught (1-tier Workshop 6th slot at 4800¢)
     const charmBeltDef = getUpgrade('charm_belt');
     expect(charmBeltDef.costs).toEqual([4800]);
     const evoLabDef = getUpgrade('evolution_lab');
-    expect(evoLabDef.description(1)).toMatch(/\+2s duration/);
+    expect(evoLabDef.description(1)).toMatch(/1 fewer step to power up again \(minimum 2\)/i);
+    expect(evoLabDef.description(2)).toMatch(/2 fewer steps to power up again \(minimum 2\)/i);
 
     const charmSlotsLevel = LEVELS.find(l => l.introduces === UPGRADES.find(u => u.id === 'charm_belt')!.mechanic);
     const locked: AdventureSave = {
@@ -185,13 +186,13 @@ describe('Camp', () => {
     expect(camp.current().coins).toBe(5500);
     camp.unmount();
 
-    // Once evolutions mechanic is seen, Evolution Lab appears with +2s/tier description
+    // Once evolutions mechanic is seen, Evolution Lab appears with Overcharge step-reduction description
     const withEvo = renderCamp(
       { ...locked, workshopUnlocked: true, seenMechanics: [...locked.seenMechanics, 'evolutions'] },
       'workshop'
     );
     expect(withEvo.getByTestId('camp-upgrade-evolution_lab')).toBeTruthy();
-    expect(withEvo.getByText(/\+2s duration on all weapon evolutions/i)).toBeTruthy();
+    expect(withEvo.getByText(/Permanent evolutions need 1 fewer step to power up again \(minimum 2\)/i)).toBeTruthy();
   });
 
   it('Armory fills 3 base charm slots via inspect + Equip button, shows next Boss locked ghost slot once armory exceeds slots, refuses a 4th charm until 1-10 cleared, and unequips via Unequip button', () => {

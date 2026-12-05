@@ -133,9 +133,12 @@ describe('Late-Term Scaling Passives — Catalog Integrity (14 × 3 = 42)', () =
         names.add(def.name);
         icons.add(def.icon);
 
-        // 1-sentence clarity & copy craft laws (zero jargon or math-speak)
+        // 1-sentence clarity & copy craft laws (zero jargon or math-speak — Mom First-Read Test)
         expect(def.tagline.length).toBeLessThanOrEqual(155);
         expect(def.tagline).not.toMatch(/Charged Card|free Set|scooped Set|Stunned|Scaling Stance|compounds?/i);
+        expect(def.tagline).not.toMatch(
+          /\(stacks\)|\(max 1\/Set\)|\b(dmg|mults?|perm|evos?|overheal(?:s|ing|ed)?|diffCount|diff-shape|Same-#|flat|traits?)\b|[♥¢≤≥→]/i
+        );
         // Clean 5% intervals on any percentage
         for (const m of def.tagline.matchAll(/(\d+)%/g)) {
           expect(Number(m[1]) % 5).toBe(0);

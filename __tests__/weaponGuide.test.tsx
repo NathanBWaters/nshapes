@@ -241,9 +241,9 @@ describe('the explainer card', () => {
     expect(desc).toContain('+23 base damage');
     expect(desc).not.toContain('+48 base damage');
     expect(replayView.getByTestId('weapon-explainer-scaling-thorn-bush')).toBeTruthy();
-    expect(replayView.getByText(/Every Thorn cleared in time: \+5 Thorn damage and ×1\.15 compounding damage/i)).toBeTruthy();
+    expect(replayView.getByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all Sets hit 15% harder/i)).toBeTruthy();
     expect(replayView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
-      'End of fight: 5 stacks (+25 Thorn damage · ×1.64 mult; gentler after 3)'
+      'End of fight: 5 times (+25 Thorn damage · Sets hit 1.64× harder)'
     );
     expect(replayView.getByText('THIS MATCH')).toBeTruthy();
     expect(replayView.queryByText('THIS FIGHT')).toBeNull();
@@ -260,7 +260,7 @@ describe('the explainer card', () => {
     );
     expect(String(liveView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toContain('+23 base damage');
     expect(liveView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
-      'Now: 3 stacks (+15 Thorn damage · ×1.52 mult)'
+      'Now: 3 times (+15 Thorn damage · Sets hit 1.52× harder)'
     );
     liveView.unmount();
   });

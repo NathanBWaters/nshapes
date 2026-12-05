@@ -274,8 +274,8 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
 
     // IN-FIGHT GROWTH rule & End-of-fight stacks are immediately visible without a second click
     expect(view.getAllByTestId('weapon-explainer-scaling-thorn-bush').length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText(/Every Thorn cleared in time: \+5 Thorn damage and ×1\.15 compounding damage/i).length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText('End of fight: 5 stacks (+25 Thorn damage · ×1.64 mult; gentler after 3)').length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all Sets hit 15% harder/i).length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText('End of fight: 5 times (+25 Thorn damage · Sets hit 1.64× harder)').length).toBeGreaterThanOrEqual(2);
     expect(view.getByText('THIS MATCH')).toBeTruthy();
   });
 });

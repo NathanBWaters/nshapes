@@ -22,7 +22,8 @@ import {
 } from '@/adventure/data/weapons/catalog';
 import { WHOLE_STATS, formatStat, weaponStatDefs, weaponStatLines, weaponValues } from '@/adventure/data/weaponStats';
 import { WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
-import { hasWeaponGuide } from '@/adventure/data/weaponGuide';
+import { WEAPON_GUIDE, hasWeaponGuide } from '@/adventure/data/weaponGuide';
+import { getUpgrade } from '@/adventure/data/upgrades';
 import { hasWeaponRole } from '@/adventure/data/weaponRoles';
 import { hasWeaponVoice } from '@/audio/voices';
 import { BALANCE_TARGETS } from '@/adventure/balance/targets';
@@ -269,5 +270,49 @@ describe('[GP-09] Obscure weapon growth micro-watches eliminated', () => {
         expect(def.watch.on === 'mistake' && def.watch.allRed === true).toBe(false);
       }
     }
+  });
+});
+
+describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardrails', () => {
+  const BANNED_JARGON =
+    /\bcompound(?:s|ing)?\b|\bperm\b|\bmult\b|\bdmg\b|\bevos?\b|diff-shape|\boverheal(?:s|ing)?\b|\btrio\b|charged card|\bHP\b|timed evolutions?|Ascend(?:s|ing|ed)?/i;
+
+  it('keeps all 60 base weapons, 32 growth tracks, 60 guide tips, and Evolution Lab free of banned jargon and stale timed-evo copy', () => {
+    const violations: string[] = [];
+
+    for (const id of ALL_ARMORY_WEAPON_IDS) {
+      const built = getArmoryWeapon(id, { [id]: { level: 1, tuning: {} } })!;
+      if (BANNED_JARGON.test(built.description)) {
+        violations.push(`weapon:${id}.description -> ${built.description}`);
+      }
+      if (BANNED_JARGON.test(built.shortDescription)) {
+        violations.push(`weapon:${id}.shortDescription -> ${built.shortDescription}`);
+      }
+      const guide = WEAPON_GUIDE[id];
+      if (guide && BANNED_JARGON.test(guide.tip)) {
+        violations.push(`guide:${id}.tip -> ${guide.tip}`);
+      }
+    }
+
+    for (const [id, defs] of Object.entries(WEAPON_GROWTH)) {
+      for (const def of defs) {
+        if (BANNED_JARGON.test(def.gives)) {
+          violations.push(`growth:${id}.gives -> ${def.gives}`);
+        }
+        if (BANNED_JARGON.test(def.look)) {
+          violations.push(`growth:${id}.look -> ${def.look}`);
+        }
+      }
+    }
+
+    const evoLab = getUpgrade('evolution_lab');
+    for (const tier of [1, 2, 3]) {
+      const text = evoLab.description(tier);
+      if (/duration|\+\d+s/i.test(text) || BANNED_JARGON.test(text)) {
+        violations.push(`upgrade:evolution_lab(t=${tier}) -> ${text}`);
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 });

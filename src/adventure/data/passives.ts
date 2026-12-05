@@ -16,7 +16,7 @@ export const PASSIVE_TUNING = {
   thick_hide: { 'thickHide.perWave': 1 },
   patience: { 'patience.windowMs': 5000, 'patience.damage': 5 },
   deep_freeze: { 'deepFreeze.ms': 1500 },
-  zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 1, 'zoomies.shield': 1 },
+  zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 0, 'zoomies.shield': 1 },
   fetch: { 'fetch.count': 1 },
   big_scoop: { 'scoop.every': 6 },
   tidal_counter: { 'tidalCounter.windowPct': 35, 'tidalCounter.scoopAdvance': 2, 'tidalCounter.damage': 8 },
@@ -56,8 +56,8 @@ export const PASSIVE_TUNING = {
     'contraband.stampEvery': 4,
     'contraband.flat': 6,
     'contraband.mult': 1.15,
-    'contraband.honestFlatTax': -3,
-    'contraband.honestMult': 0.85,
+    'contraband.honestFlatTax': 0,
+    'contraband.honestMult': 0.80,
     'contraband.felonyHearts': 2,
     'contraband.bailBondCoins': 0,
   },
@@ -143,13 +143,13 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
       : `+${perHeart} damage per missing heart on every Set.`;
   },
   combo: t =>
-    `Manual Sets within ${secs(t['combo.windowMs'])} chain (a little longer with 4 or 5 traits): +${t['combo.perStep']} damage per step (max +${t['combo.max'] * t['combo.perStep']}). A mistake breaks it.`,
+    `Match manual Sets within ${secs(t['combo.windowMs'])} to chain Combo (a little longer with 4 or 5 features): +${t['combo.perStep']} damage per step, up to +${t['combo.max'] * t['combo.perStep']}. A mistake breaks it.`,
   hot_streak: t => {
     const dmg = t['hotStreak.damage'] ?? 0;
     const mult = Math.round((t['hotStreak.multiplier'] ?? 1.35) * 100) / 100;
     return dmg > 0
-      ? `Every 3 Combo steps arms your next manual Set for +${dmg} base damage and ×${mult}.`
-      : `Every 3 Combo steps arms your next manual Set for ×${mult}.`;
+      ? `Every 3 Combo steps powers up your next manual Set for +${dmg} damage and ×${mult}.`
+      : `Every 3 Combo steps powers up your next manual Set for ×${mult}.`;
   },
   grudge: t =>
     `Losing a heart or blocking a hit with Shield stores 1 Grudge (max ${t['grudge.max']}). Your next Set unleashes +${t['grudge.damage']} damage per Grudge.`,
@@ -165,11 +165,25 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   },
   deep_freeze: t =>
     `Every Rainbow Strike freezes the clock and foe for ${secs(t['deepFreeze.ms'])} while Patience keeps ticking.`,
-  zoomies: t =>
-    `Every ${nth(t['zoomies.every'])} manual Set re-deals the board clean (duds and hidden cards gone).` +
-    (t['zoomies.powerCards'] > 0 ? ` Turns ${t['zoomies.powerCards']} card${s(t['zoomies.powerCards'])} into Power cards` : '') +
-    ((t['zoomies.empower'] ?? 0) > 0 ? `, adds +${t['zoomies.empower']} Card Power` : '') +
-    ((t['zoomies.shield'] ?? 0) > 0 ? `, and grants ${t['zoomies.shield']} Shield (blocks any 1 hit).` : '.'),
+  zoomies: t => {
+    const extras: string[] = [];
+    if (t['zoomies.powerCards'] > 0) {
+      extras.push(`creates ${t['zoomies.powerCards']} Power card${s(t['zoomies.powerCards'])}`);
+    }
+    if ((t['zoomies.empower'] ?? 0) > 0) {
+      extras.push(`adds +${t['zoomies.empower']} Card Power`);
+    }
+    if ((t['zoomies.shield'] ?? 0) > 0) {
+      extras.push(`grants ${t['zoomies.shield']} Shield`);
+    }
+    const tail =
+      extras.length === 0
+        ? ''
+        : extras.length === 1
+          ? ` Also ${extras[0]}.`
+          : ` Also ${extras.slice(0, -1).join(', ')} and ${extras[extras.length - 1]}.`;
+    return `Every ${nth(t['zoomies.every'])} manual Set deals a fresh, clean board.${tail}`;
+  },
   fetch: t => {
     const n = t['fetch.count'];
     return `Matching a Card Power, Gold, or Holo card brings ${n === 1 ? 'a new one' : `${n} new ones`} onto the board.`;
@@ -182,9 +196,9 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const base = Math.round(t['cairn.baseBounty']);
     const maxTier = Math.max(2, Math.round(t['cairn.maxTier']));
     const topBounty = base + Math.round(t['cairn.stepBounty']) * (maxTier - 1);
-    const unanchored = Math.round(Math.min(1, t['cairn.unanchoredMult']) * 100) / 100;
+    const lessPct = Math.round((1 - Math.min(1, t['cairn.unanchoredMult'])) * 100);
     const erosion = Math.max(1, Math.round(t['cairn.erosionSets']));
-    return `+ Match without a Cairn to petrify the center card (Sticky Mark, +${base}→+${topBounty} bounty + 2×2 shatter at T${maxTier}). − Unanchored Sets ×${unanchored}; skip a Cairn ${erosion} Sets and it crumbles.`;
+    return `+ Matching without a Cairn turns the center card into a Sticky Cairn; match it ${maxTier} times to shatter it in a 2×2 blast (up to +${topBounty} damage). − Sets without a Cairn deal ${lessPct}% less, and skipping one for ${erosion} Sets crumbles it.`;
   },
   crucible_blaze: t => {
     const dur = secs(t['ember.durationMs']);
@@ -192,16 +206,17 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const sm = Math.round(t['ember.smolderFlat']);
     const wf = Math.round(t['ember.whiteHotFlat']);
     const mult = Math.round((1 + t['ember.perCardMult']) * 100) / 100;
-    const cold = Math.round(Math.min(1, t['ember.coldBiteMult']) * 100) / 100;
-    return `+ Fires become ${dur} live Embers (last ${wh} White-Hot); every Set kindles 1. Devour for +${sm}/+${wf} & ×${mult}/card. − Cold Sets ×${cold}; burnt Embers leave Ash Duds.`;
+    const lessPct = Math.round((1 - Math.min(1, t['ember.coldBiteMult'])) * 100);
+    return `+ Every Set lights a live Ember (${dur}, White-Hot in its final ${wh}); matching Embers adds +${sm} damage (+${wf} White-Hot) and ×${mult} per Ember. − Skipping live Embers deals ${lessPct}% less, and burned-out Embers block a spot.`;
   },
   chromatic_ladder: t => {
     const f2 = Math.round(t['ladder.rung2Flat']);
     const m2 = Math.round(t['ladder.rung2Mult'] * 100) / 100;
     const f3 = Math.round(t['ladder.rung3Flat']);
     const m3 = Math.round(t['ladder.rung3Mult'] * 100) / 100;
-    const rep = Math.round(Math.min(1, t['ladder.repeatMult']) * 100) / 100;
-    return `+ Climbing strictly higher diffCount scales +${f2}/×${m2} → +${f3}/×${m3} (+${Math.max(1, Math.round(t['ladder.apexEvoTicks']))} evo tick at Apex). − Matching the SAME diffCount back-to-back deals ×${rep} & resets!`;
+    const lessPct = Math.round((1 - Math.min(1, t['ladder.repeatMult'])) * 100);
+    const ticks = Math.max(1, Math.round(t['ladder.apexEvoTicks']));
+    return `+ Make Sets with more differing features in a row (1, then 2, then 3+) to climb for +${f2} (×${m2}) and +${f3} (×${m3}) plus +${ticks} evolution charge at step 3+. − Repeating the same number of differences twice in a row deals ${lessPct}% less and resets.`;
   },
   counterfeit_stamp: t => {
     const graces = Math.max(1, Math.round(t['contraband.startGraces']));
@@ -209,15 +224,17 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const flat = Math.round(t['contraband.flat']);
     const mult = Math.round(t['contraband.mult'] * 100) / 100;
     const tax = Math.round(t['contraband.honestFlatTax']);
-    const hMult = Math.round(Math.min(1, t['contraband.honestMult']) * 100) / 100;
+    const lessPct = Math.round((1 - Math.min(1, t['contraband.honestMult'])) * 100);
     const felony = Math.max(1, Math.round(t['contraband.felonyHearts']));
-    return `+ Start +${graces} Graces & 1 Stamp (recharges/${every} Sets). 1-trait misses hit as full +${flat} & ×${mult} Sets! − Honest Sets ${tax} & ×${hMult}; 2+-trait misses cost ${felony}♥ & 1 Grace.`;
+    const taxPart = tax < 0 ? `${tax} damage and ${lessPct}% less` : `${lessPct}% less`;
+    return `+ Start with ${graces} Graces and a Stamp (recharges every ${every} Sets) so 1-feature near-misses count as full Sets (+${flat} damage and ×${mult}). − Honest Sets deal ${taxPart}, and mistakes off by 2+ features cost ${felony} hearts and 1 Grace.`;
   },
   three_shell_finale: t => {
     const blind = Math.round(t['mimic.blindFlat']);
     const bMult = Math.round(t['mimic.blindMult'] * 100) / 100;
-    const plain = Math.round(Math.min(1, t['mimic.plainTellMult']) * 100) / 100;
-    return `+ 3rd tapped card doubles (×${Math.round(t['mimic.focalMult'])}) its Card Power, Holo, Gold & trick bonuses; 1 new card/Set flips Veiled (+${blind} & ×${bMult} blind). − Plain 3rd tap ×${plain}; Veiled miss −3s.`;
+    const lessPct = Math.round((1 - Math.min(1, t['mimic.plainTellMult'])) * 100);
+    const focal = Math.round(t['mimic.focalMult']);
+    return `+ The 3rd card you tap multiplies its bonuses by ×${focal}, and 1 new card each Set flips into a face-down Shell (+${blind} damage and ×${bMult} when matched blind). − Tapping an ordinary card 3rd deals ${lessPct}% less, and missing with a Shell costs 3s.`;
   },
   voltaic_storm: t => {
     const dur = secs(t['storm.durationMs']);
@@ -225,24 +242,24 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const m1 = Math.round(t['storm.tier1Mult'] * 100) / 100;
     const f2 = Math.round(t['storm.tier2Flat']);
     const m2 = Math.round(t['storm.tier2Mult'] * 100) / 100;
-    const calm = Math.round(Math.min(1, t['storm.calmMult']) * 100) / 100;
-    return `+ All-Bolt Set flips +1 trait (+${f1} & ×${m1}, ${dur}); All-Bolt again → +2 traits (+${f2} & ×${m2}, +${dur}). − Fail an unhinted Set in ${dur} → −1♥; Calm Sets ×${calm}.`;
+    const lessPct = Math.round((1 - Math.min(1, t['storm.calmMult'])) * 100);
+    return `+ Match all Bolts to start a ${dur} Storm with 1 extra card feature (+${f1} damage and ×${m1}); match all Bolts again for a 2nd extra feature (+${f2} and ×${m2}) and +${dur}. − Sets outside a Storm deal ${lessPct}% less, and failing to match without a hint in ${dur} costs 1 heart.`;
   },
   coiled_ambush: t => {
     const coil = Math.round(t['viper.coilMaxMult'] * 100) / 100;
     const win = secs(t['viper.chainWindowMs']);
     const s2 = Math.round(t['viper.secondStrikeMult'] * 100) / 100;
     const s3 = Math.round(t['viper.thirdStrikeMult'] * 100) / 100;
-    return `+ Waiting ramps attack up to ×${coil}; 2nd Set in ${win} hits ×${s2}; 3rd Set in ${win} hits ×${s3}! − After Set 1, fail to land Set 2 within ${win} → lose 1♥!`;
+    return `+ Waiting steadily boosts your attack power up to ×${coil}. After your 1st Set, a 2nd Set within ${win} hits ×${s2}, and a 3rd Set within ${win} hits ×${s3}. − Fail to make your 2nd Set within ${win} and you lose 1 heart.`;
   },
   four_four_pocket: t => {
     const lo = secs(t['beat.minMs']);
     const hi = secs(t['beat.maxMs']);
     const flat = Math.round(t['beat.flatPerStack']);
-    const mult = Math.round(t['beat.multPerStack'] * 100) / 100;
+    const pct = Math.round(t['beat.multPerStack'] * 100);
     const max = Math.max(1, Math.round(t['beat.maxStacks']));
-    const off = Math.round(Math.min(1, t['beat.offBeatMult']) * 100) / 100;
-    return `+ Match inside the beat pocket (${lo}–${hi}; Perfect Parries always On-Beat) → Harmony (+${flat} & +${mult}×/stack, max ${max}) & Peak ×2 triggers. − Rush OR drag → ×${off} & reset!`;
+    const lessPct = Math.round((1 - Math.min(1, t['beat.offBeatMult'])) * 100);
+    return `+ Match inside the beat window (${lo}–${hi}; Perfect Parries always count) to build Harmony (+${flat} damage and +${pct}% per step, up to ${max}) and double triggers at peak. − Matching too early or too late deals ${lessPct}% less and resets Harmony.`;
   },
 };
 
@@ -303,7 +320,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Nine Scars',
     icon: 'lorc/claw-slashes',
     accent: '#DC2626',
-    tagline: 'Start with -1 Max Heart; losing a Heart, breaking a Shield, or Overhealing (max 1/Set) gives ×1.16 Set damage (stacks).',
+    tagline: 'Start with 1 fewer Max Heart; each time you lose a heart, break a Shield, or heal at full hearts, future Sets hit ×1.16 harder.',
     shortHudLabel: 'Scars',
     synergyTags: ['vitality', 'max_hearts'],
     tuning: { step: 1.16, cap: 6.0 },
@@ -316,10 +333,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Catnip Detonator',
     icon: 'lorc/bright-explosion',
     accent: '#EA580C',
-    tagline: 'Sets after a quiet Set (0 extra cards broken) deal ×0.85; every 6 broken cards gives ×1.15 Set damage (stacks) & +2 Board-Slot Power.',
+    tagline: 'Sets after a Set that destroys no extra cards deal 15% less; every 6 extra cards destroyed makes future Sets ×1.2 stronger.',
     shortHudLabel: 'Detonator',
     synergyTags: ['destruction', 'board_power'],
-    tuning: { step: 1.15, cap: 8.0, everyCards: 6, slotPower: 2, taxMult: 0.85 },
+    tuning: { step: 1.20, cap: 8.0, everyCards: 6, slotPower: 0, taxMult: 0.85 },
   }),
   sp({
     id: 'tabby_cataclysm_purr',
@@ -329,10 +346,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Apex Predator',
     icon: 'lorc/shining-heart',
     accent: '#D97706',
-    tagline: 'Scrappy flat bonus sleeps above half Hearts; every Echo Set or Nine Lives gives ×1.22 Set damage (stacks) & +5% Echo chance.',
+    tagline: 'Scrappy turns off above half hearts, but every Echo Set or Nine Lives save makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Predator',
     synergyTags: ['echoes', 'streaks'],
-    tuning: { step: 1.22, cap: 10.0, echoChancePct: 5, maxEchoChancePct: 40 },
+    tuning: { step: 1.25, cap: 10.0, echoChancePct: 0, maxEchoChancePct: 40 },
   }),
 
   // 2. Sly Fox
@@ -344,11 +361,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Overclocked Streak',
     icon: 'delapouite/speedometer',
     accent: '#EA580C',
-    tagline: 'Combo window is 1s tighter and dropping Combo halves stacks; each Hot Streak gives ×1.20 Set damage (stacks) & +0.15× Hot Streaks.',
+    tagline: 'Your Combo timer is 1s shorter and dropping Combo halves this bonus, but every Hot Streak makes future Sets ×1.2 stronger.',
     shortHudLabel: 'Overclock',
     synergyTags: ['streaks', 'time'],
     modifiers: { passiveTuning: { 'combo.windowMs': -1000 } },
-    tuning: { step: 1.20, cap: 8.0, hotStreakStep: 0.15, hotStreakCap: 1.50 },
+    tuning: { step: 1.20, cap: 8.0, hotStreakStep: 0, hotStreakCap: 1.50 },
   }),
   sp({
     id: 'fox_wildfire_sly',
@@ -358,10 +375,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Wildfire Trail',
     icon: 'lorc/flame-spin',
     accent: '#DC2626',
-    tagline: 'Manual Sets below 2 Combo deal ×0.80; every 5 cards burned gives ×1.16 Set & Burn damage (stacks) and +2 Burn damage.',
+    tagline: 'Manual Sets below Combo 2 deal 20% less; every 5 cards burned makes all future Set and Burn damage ×1.2 stronger.',
     shortHudLabel: 'Wildfire',
     synergyTags: ['burn', 'streaks'],
-    tuning: { step: 1.16, cap: 8.0, everyBurned: 5, burnFlat: 2, taxMult: 0.80 },
+    tuning: { step: 1.20, cap: 8.0, everyBurned: 5, burnFlat: 0, taxMult: 0.80 },
   }),
   sp({
     id: 'fox_phantom_heist',
@@ -371,7 +388,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Slipstream Echo',
     icon: 'lorc/echo-ripples',
     accent: '#7C3AED',
-    tagline: 'Unmarked max-Combo Sets drop Combo to 1; matching a Marked card at max Combo triggers an Echo Set & ×1.22 Set damage (stacks).',
+    tagline: 'Max-Combo Sets without a Mark drop Combo to 1; matching a Mark at max Combo fires an Echo Set and makes future Sets ×1.22 stronger.',
     shortHudLabel: 'Slipstream',
     synergyTags: ['echoes', 'marks'],
     tuning: { step: 1.22, cap: 10.0 },
@@ -386,10 +403,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Iron Karma',
     icon: 'lorc/checked-shield',
     accent: '#0D9488',
-    tagline: 'Sets with 0 Grudge & 0 Shields deal ×0.85; releasing Grudge or breaking a Shield gives ×1.18 Set damage (stacks) & +3 Board-Slot Power.',
+    tagline: 'Sets with no Grudge and no Shield deal 15% less; spending Grudge or breaking a Shield makes all future Sets ×1.2 stronger.',
     shortHudLabel: 'Karma',
     synergyTags: ['shields', 'parries'],
-    tuning: { step: 1.18, cap: 8.0, slotPower: 3, taxMult: 0.85 },
+    tuning: { step: 1.20, cap: 8.0, slotPower: 0, taxMult: 0.85 },
   }),
   sp({
     id: 'panda_seismic_weight',
@@ -399,7 +416,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Tectonic Bamboo',
     icon: 'delapouite/bamboo',
     accent: '#15803D',
-    tagline: 'No Wave-1 Thick Hide Shield; healing, Overhealing, or gaining Max Hearts (max 1/Set) gives ×1.10 Set damage (×1.20 at full Hearts, stacks).',
+    tagline: 'No Wave-1 Shield from Thick Hide; healing (even at full hearts) or gaining a Max Heart makes future Sets ×1.1 stronger (×1.2 at full hearts).',
     shortHudLabel: 'Tectonic',
     synergyTags: ['max_hearts', 'vitality'],
     tuning: { step: 1.10, fullStep: 1.20, cap: 8.0 },
@@ -412,10 +429,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Shattered Zen',
     icon: 'delapouite/yin-yang',
     accent: '#6366F1',
-    tagline: 'Sets with 0 Grudge deal ×0.85; Grudge gives +0.30× mult instead of flat, and each Grace spent or Wipe gives ×1.22 (stacks) & +2 all-slot power.',
+    tagline: 'Sets with no Grudge deal 15% less; Grudge becomes +30% Set damage each, and every Grace used or Board Wipe makes future Sets ×1.22 stronger.',
     shortHudLabel: 'Zen',
     synergyTags: ['graces', 'board_wipe'],
-    tuning: { step: 1.22, cap: 10.0, grudgeMultPerStack: 0.30, allSlotPower: 2, taxMult: 0.85 },
+    tuning: { step: 1.22, cap: 10.0, grudgeMultPerStack: 0.30, allSlotPower: 0, taxMult: 0.85 },
   }),
 
   // 4. Emperor Penguin
@@ -427,10 +444,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Glacial Epoch',
     icon: 'lorc/frozen-orb',
     accent: '#0284C7',
-    tagline: 'Fast non-Rainbow Sets deal ×0.80; each Rainbow or Freeze (max 1/Set) gives ×1.10 Set damage (stacks) and +0.3s to future Freezes.',
+    tagline: 'Quick non-Rainbow Sets deal 20% less; every Rainbow Set or Freeze makes all future Sets ×1.15 stronger.',
     shortHudLabel: 'Epoch',
     synergyTags: ['prism', 'time'],
-    tuning: { step: 1.10, cap: 6.0, freezeAddMs: 300, maxFreezeAddMs: 3000, taxMult: 0.80 },
+    tuning: { step: 1.15, cap: 6.0, freezeAddMs: 0, maxFreezeAddMs: 3000, taxMult: 0.80 },
   }),
   sp({
     id: 'penguin_aurora_refraction',
@@ -440,7 +457,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Aurora Refraction',
     icon: 'delapouite/prism',
     accent: '#7C3AED',
-    tagline: 'Non-Holo Sets deal ×0.85 and Patience gives 0 flat; matching Holo cards (max 1/Set) adds +10% to Holo mults & ×1.12 Set damage (stacks).',
+    tagline: 'Sets without a Holo deal 15% less and Patience stops adding bonus damage; matching Holo cards boosts Holo shine (+10%) and future Sets (×1.12).',
     shortHudLabel: 'Aurora',
     synergyTags: ['holo', 'prism'],
     tuning: { step: 1.12, cap: 6.0, holoMultStep: 0.10, holoMultCap: 0.60, taxMult: 0.85 },
@@ -453,7 +470,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Absolute Patience',
     icon: 'lorc/sands-of-time',
     accent: '#1D4ED8',
-    tagline: 'Patience needs +1.5s longer and Sets under 2.5s lose 1 stack; each Patient Set gives ×1.15 Set damage (×1.25 in Freeze/Shading, stacks).',
+    tagline: 'Patience takes 1.5s longer and Sets under 2.5s lose a boost; each Patient Set makes future Sets ×1.15 stronger (×1.25 during Freeze or Shading).',
     shortHudLabel: 'Permafrost',
     synergyTags: ['time', 'shading'],
     modifiers: { passiveTuning: { 'patience.windowMs': 1500 } },
@@ -469,7 +486,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Grand Estate',
     icon: 'lorc/field',
     accent: '#16A34A',
-    tagline: 'Sets on ≤12 cards deal ×0.85; Zoomies grows the board +1, and every Zoomies or growth adds +2 all-slot power & ×1.16 Set damage (stacks).',
+    tagline: 'Sets on 12 or fewer cards deal 15% less; Zoomies adds 1 card, and every Zoomies or growth powers up all spots (+2) and future Sets (×1.16).',
     shortHudLabel: 'Estate',
     synergyTags: ['field_size', 'board_power'],
     tuning: { step: 1.16, cap: 8.0, allSlotPower: 2, taxMult: 0.85 },
@@ -482,10 +499,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Golden Retriever',
     icon: 'lorc/crown-coin',
     accent: '#CA8A04',
-    tagline: 'Plain Sets deal ×0.80 and pause Zoomies; every 3 bonus cards Fetched gives ×1.15 Set damage (stacks) and +2 to future Power & Gold cards.',
+    tagline: 'Sets with no bonus cards deal 20% less and pause Zoomies; every 3 bonus cards you Fetch makes all future Sets ×1.2 stronger.',
     shortHudLabel: 'Retriever',
     synergyTags: ['coins', 'holo'],
-    tuning: { step: 1.15, cap: 8.0, everyFetched: 3, powerAdd: 2, goldAdd: 2, taxMult: 0.80 },
+    tuning: { step: 1.20, cap: 8.0, everyFetched: 3, powerAdd: 0, goldAdd: 0, taxMult: 0.80 },
   }),
   sp({
     id: 'corgi_zoomies_overdrive',
@@ -495,11 +512,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Hyper-Zoomies',
     icon: 'delapouite/jumping-dog',
     accent: '#D97706',
-    tagline: 'Zoomies loses its Shield and needs +1 Set; every Zoomies or Board Wipe gives ×1.22 Set damage (stacks) & +3 future Zoomies Card Power.',
+    tagline: 'Zoomies gives no Shield and takes 1 more Set, but every Zoomies or Board Wipe makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Zoomies+',
     synergyTags: ['board_wipe', 'echoes'],
     modifiers: { passiveTuning: { 'zoomies.every': 1, 'zoomies.shield': -1 } },
-    tuning: { step: 1.22, cap: 10.0, zoomPowerAdd: 3, zoomPowerCap: 24 },
+    tuning: { step: 1.25, cap: 10.0, zoomPowerAdd: 0, zoomPowerCap: 24 },
   }),
 
   // 6. Axolotl
@@ -511,7 +528,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Abyssal Undertow',
     icon: 'lorc/big-wave',
     accent: '#0891B2',
-    tagline: 'Big Scoop needs +1 Set & skipped Parries lose 2 stacks; Parries (×2 Perfect) or every 2nd Scoop give ×1.16 Set (stacks) & +0.15× Echo dmg.',
+    tagline: 'Big Scoop needs 1 extra Set and skipped Parries lose 2 boosts; Parries (2× if Perfect) or every 2nd Scoop boost Sets ×1.16 and Echoes +15%.',
     shortHudLabel: 'Undertow',
     synergyTags: ['parries', 'echoes'],
     modifiers: { passiveTuning: { 'scoop.every': 1 } },
@@ -525,10 +542,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Coral Conduit',
     icon: 'lorc/linked-rings',
     accent: '#EC4899',
-    tagline: 'Unlinked Sets deal ×0.85; every 2 Link bursts or Echo Sets (max 1/Set) give ×1.14 Set damage (stacks) and +0.20× Link damage.',
+    tagline: 'Sets without a Linked card deal 15% less; every 2 broken Links or Echo Sets makes all future Sets ×1.18 stronger.',
     shortHudLabel: 'Coral',
     synergyTags: ['links', 'echoes'],
-    tuning: { step: 1.14, cap: 6.0, everyLinksOrEchoes: 2, linkMultStep: 0.20, linkMultCap: 2.0, taxMult: 0.85 },
+    tuning: { step: 1.18, cap: 6.0, everyLinksOrEchoes: 2, linkMultStep: 0, linkMultCap: 2.0, taxMult: 0.85 },
   }),
   sp({
     id: 'axolotl_prophetic_tide',
@@ -538,7 +555,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Oracle Surge',
     icon: 'lorc/third-eye',
     accent: '#7C3AED',
-    tagline: 'Unhinted non-Parry Sets at 2+ Hints deal ×0.80; using a Hint, Grace, or Evolution ignition (max 1/Set) advances Scoop +2 & ×1.10 (stacks).',
+    tagline: 'Unhinted Sets while holding 2+ Hints deal 20% less; using a Hint, Grace, or evolution moves Big Scoop +2 and makes future Sets ×1.1 stronger.',
     shortHudLabel: 'Oracle',
     synergyTags: ['hints', 'graces'],
     tuning: { step: 1.10, cap: 6.0, scoopAdvance: 2, taxMult: 0.80 },
@@ -553,11 +570,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Tectonic Heirloom',
     icon: 'delapouite/stone-pile',
     accent: '#78716C',
-    tagline: 'Unanchored Sets deal ×0.70; each Cairn shattered gives ×1.20 Set damage (stacks) & boosts future Cairn bounties +35% (up to +210%).',
+    tagline: 'Sets without a Cairn deal 30% less damage, but every Cairn you shatter makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Heirloom',
     synergyTags: ['sticky', 'marks'],
     modifiers: { passiveTuning: { 'cairn.unanchoredMult': -0.10 } },
-    tuning: { step: 1.20, cap: 8.0, bountyPctStep: 0.35, bountyPctCap: 2.10 },
+    tuning: { step: 1.25, cap: 8.0, bountyPctStep: 0, bountyPctCap: 2.10 },
   }),
   sp({
     id: 'cairn_bedrock_foundation',
@@ -567,7 +584,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Bedrock Sanctum',
     icon: 'delapouite/stone-wall',
     accent: '#475569',
-    tagline: 'Cairn shatters lose their 2×2 blast; chiseling adds +2 cross Board-Slot Power & ×1.10 Set damage (stacks), scaling that slot ×1.5 on shatter.',
+    tagline: "Shattered Cairns don't explode; growing a Cairn adds +2 nearby Board-Slot Power and ×1.1 future Sets, and shattering boosts its spot ×1.5.",
     shortHudLabel: 'Bedrock',
     synergyTags: ['board_power', 'shields'],
     tuning: { step: 1.10, cap: 6.0, crossSlotPower: 2, shatterSlotFactor: 1.5, shatterSlotCap: 60 },
@@ -580,7 +597,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Continental Drift',
     icon: 'lorc/cracked-ball-dunk',
     accent: '#B45309',
-    tagline: 'Single-Cairn shatters deal ×0.85; every Monolith Crash or Board Wipe on a Cairn raises Cairn cap +1 (max +2) & gives ×1.30 Set damage (stacks).',
+    tagline: 'Shattering 1 Cairn alone deals 15% less; crashing 2 Cairns together or wiping one raises your Cairn limit by 1 and makes future Sets ×1.3 stronger.',
     shortHudLabel: 'Drift',
     synergyTags: ['board_wipe', 'destruction'],
     tuning: { step: 1.30, cap: 10.0, singleTaxMult: 0.85, maxExtraCairns: 2 },
@@ -595,11 +612,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Crucible Furnace',
     icon: 'lorc/fire-ring',
     accent: '#EA580C',
-    tagline: 'Smoldering Embers give 0 flat and Cold Sets deal ×0.65; devouring a White-Hot Ember gives ×1.20 Set damage (stacks) & +35% White-Hot power.',
+    tagline: 'Warm Embers give no bonus and Sets without an Ember deal 35% less; matching a White-Hot Ember makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Furnace',
     synergyTags: ['burn', 'time'],
     modifiers: { passiveTuning: { 'ember.coldBiteMult': -0.10 } },
-    tuning: { step: 1.20, cap: 8.0, whiteHotPctStep: 0.35, whiteHotPctCap: 2.10 },
+    tuning: { step: 1.25, cap: 8.0, whiteHotPctStep: 0, whiteHotPctCap: 2.10 },
   }),
   sp({
     id: 'drake_ash_phoenix',
@@ -609,7 +626,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Ash Phoenix',
     icon: 'skoll/burning-skull',
     accent: '#B91C1C',
-    tagline: 'Start each wave with 1 Ash Dud; clearing or wiping an Ash Dud or Hazard (max 1/Set) gives ×1.10 Set damage (stacks) and kindles 1 Ember.',
+    tagline: 'Start each wave with 1 blocked Ash card; clearing an Ash card or trap lights 1 new Ember and makes all future Sets ×1.1 stronger.',
     shortHudLabel: 'Phoenix',
     synergyTags: ['hazards', 'board_wipe'],
     tuning: { step: 1.10, cap: 6.0 },
@@ -622,10 +639,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Solar Conflagration',
     icon: 'lorc/sun',
     accent: '#D97706',
-    tagline: 'Cold non-Orange Sets kindle no Ember; every all-Orange or 2+-Ember Set gives ×1.22 Set damage (stacks) & +25% Burn & Blast damage.',
+    tagline: 'Sets without an Ember or all-Orange cards light no new Ember; every all-Orange or 2-Ember Set makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Solar',
     synergyTags: ['color_orange', 'destruction'],
-    tuning: { step: 1.22, cap: 10.0, burnBlastStep: 0.25, burnBlastCap: 2.50 },
+    tuning: { step: 1.25, cap: 10.0, burnBlastStep: 0, burnBlastCap: 2.50 },
   }),
 
   // 9. Prism Frog
@@ -637,11 +654,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Harmonic Crescendo',
     icon: 'lorc/rainbow-star',
     accent: '#8B5CF6',
-    tagline: 'Repeat Notes deal ×0.65 and lose 1 stack; every Rung 3+ Apex gives ×1.20 Set damage (stacks) & +1 Evolution charge on future Apexes (cap +3).',
+    tagline: 'Repeating the same difference count deals 35% less and loses a boost; reaching step 3 on your Ladder makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Crescendo',
     synergyTags: ['prism', 'holo'],
     modifiers: { passiveTuning: { 'ladder.repeatMult': -0.10 } },
-    tuning: { step: 1.20, cap: 8.0, extraApexEvoCap: 3 },
+    tuning: { step: 1.25, cap: 8.0, extraApexEvoCap: 0 },
   }),
   sp({
     id: 'frog_four_trait_virtuoso',
@@ -651,7 +668,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Quadra Virtuoso',
     icon: 'delapouite/palette',
     accent: '#0D9488',
-    tagline: 'Sets on ≤3 traits deal ×0.85; every 3rd Set triggers Shading (12s); 4-trait Rainbows give ×1.20 (every 2nd Shading Set ×1.10, stacks).',
+    tagline: '3-feature Sets deal 15% less; every 3rd Set turns Shading on, and 4-feature Rainbows make future Sets ×1.2 stronger (×1.1 every 2nd Shaded Set).',
     shortHudLabel: 'Quadra',
     synergyTags: ['shading', 'prism'],
     tuning: { step: 1.10, rainbowStep: 1.20, everyShading: 2, cap: 6.0, shadingMs: 12000, everyManual: 3, taxMult: 0.85 },
@@ -664,7 +681,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Chromatic Echo',
     icon: 'delapouite/star-formation',
     accent: '#0284C7',
-    tagline: 'Same-Number Sets deal ×0.75 and cannot climb; every 2nd 1-2-3 Set or Purity step gives ×1.15 Set damage (stacks) & +10% Apex Echo chance.',
+    tagline: "Same-number Sets deal 25% less and can't climb; every 2nd 1-2-3 Set or climb makes future Sets ×1.15 stronger and adds +10% Echo at step 3+.",
     shortHudLabel: 'Spectrum',
     synergyTags: ['number_diff', 'echoes'],
     tuning: { step: 1.15, everyTriggers: 2, cap: 6.0, apexEchoPctStep: 10, apexEchoPctCap: 40, sameNumTaxMult: 0.75 },
@@ -679,7 +696,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Laundered Riches',
     icon: 'delapouite/two-coins',
     accent: '#CA8A04',
-    tagline: 'Honest Sets pay 2¢ fence tax; each Contraband Set steals +10¢, gives ×1.16 Set damage (stacks), and +5% mult per 20¢ earned this fight.',
+    tagline: 'Honest Sets cost 2 coins; each Contraband Set steals 10 coins, makes future Sets ×1.16 stronger, and adds +5% damage per 20 fight coins.',
     shortHudLabel: 'Riches',
     synergyTags: ['coins', 'graces'],
     tuning: { step: 1.16, cap: 8.0, stealCoins: 10, fenceTax: 2, multPer20Coins: 0.05, coinMultCap: 2.50 },
@@ -692,10 +709,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Master Counterfeiter',
     icon: 'delapouite/post-stamp',
     accent: '#4F46E5',
-    tagline: '2+-trait busts strip Shields & halve stacks; each Contraband Set gives ×1.18 Set damage (stacks), +0.15× Contraband mult & +1 Shield every 2.',
+    tagline: 'Big mistakes wipe your Shields and halve this bonus; each Contraband Set makes future Sets ×1.2 stronger and grants 1 Shield every 2nd one.',
     shortHudLabel: 'Forger',
     synergyTags: ['graces', 'shields'],
-    tuning: { step: 1.18, cap: 8.0, contrabandMultStep: 0.15, contrabandMultCap: 1.50 },
+    tuning: { step: 1.20, cap: 8.0, contrabandMultStep: 0, contrabandMultCap: 1.50 },
   }),
   sp({
     id: 'raccoon_black_market_syndicate',
@@ -705,10 +722,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Black Market Boss',
     icon: 'lorc/domino-mask',
     accent: '#9333EA',
-    tagline: "Honest Sets deal ×0.75 and won't recharge Stamp; Marked cards recharge Stamp, and Marked Contraband or Chests give ×1.20 (stacks) & +35% bounty.",
+    tagline: "Honest Sets deal 25% less and don't recharge Stamp; Marked cards recharge Stamp, and Marked Contraband or Chests make future Sets ×1.25 stronger.",
     shortHudLabel: 'Syndicate',
     synergyTags: ['marks', 'destruction'],
-    tuning: { step: 1.20, cap: 10.0, honestTaxMult: 0.75, markBountyStep: 0.35, markBountyCap: 2.10 },
+    tuning: { step: 1.25, cap: 10.0, honestTaxMult: 0.75, markBountyStep: 0, markBountyCap: 2.10 },
   }),
 
   // 11. Mimic Octopus
@@ -720,11 +737,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'The Prestige',
     icon: 'lorc/drama-masks',
     accent: '#7C3AED',
-    tagline: 'Plain 3rd taps deal ×0.70 & Peeking loses 1 stack; tapping a Veiled Shell 3rd gives ×1.20 Set damage (stacks) & +0.5× 3rd-tap doubling (max ×5).',
+    tagline: 'Ordinary 3rd cards deal 30% less and peeking loses a boost, but tapping a face-down Shell 3rd makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Prestige',
     synergyTags: ['board_power', 'holo'],
     modifiers: { passiveTuning: { 'mimic.plainTellMult': -0.10 } },
-    tuning: { step: 1.20, cap: 8.0, focalAddStep: 0.5, focalCap: 5.0 },
+    tuning: { step: 1.25, cap: 8.0, focalAddStep: 0, focalCap: 5.0 },
   }),
   sp({
     id: 'octopus_ink_mirror',
@@ -734,11 +751,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Chameleon Ink',
     icon: 'darkzaitzev/chameleon-glyph',
     accent: '#0891B2',
-    tagline: 'Max Veiled Shells -1; tapping a Holo, Marked, or Wild card 3rd gives ×1.15 Set damage (stacks), +5% Holo chance (cap +40%) & +2 Card Power.',
+    tagline: 'Hold 1 fewer face-down Shell on the board, but tapping a Holo, Marked, or Wild card 3rd makes all future Sets ×1.2 stronger.',
     shortHudLabel: 'Chameleon',
     synergyTags: ['holo', 'marks'],
     modifiers: { passiveTuning: { 'mimic.shellMax': -1 } },
-    tuning: { step: 1.15, cap: 8.0, holoChanceStep: 5, holoChanceCap: 40, refillPowerStep: 2, refillPowerCap: 12 },
+    tuning: { step: 1.20, cap: 8.0, holoChanceStep: 0, holoChanceCap: 40, refillPowerStep: 0, refillPowerCap: 12 },
   }),
   sp({
     id: 'octopus_kraken_choreography',
@@ -748,7 +765,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Eight-Arm Encore',
     icon: 'delapouite/kraken-tentacle',
     accent: '#BE185D',
-    tagline: '1st & 2nd cards give 0 bonus power; tapping a Sticky or Hazard card 3rd shatters it, triggers an Echo Set & gives ×1.20 Set damage (stacks).',
+    tagline: 'Your 1st and 2nd cards give no bonus power; tapping a Sticky or trap card 3rd breaks it, fires an Echo Set, and makes future Sets ×1.2 stronger.',
     shortHudLabel: 'Kraken',
     synergyTags: ['sticky', 'echoes'],
     tuning: { step: 1.20, cap: 10.0 },
@@ -763,7 +780,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Supercell Overcharge',
     icon: 'lorc/power-lightning',
     accent: '#2563EB',
-    tagline: 'Calm Sets deal ×0.70; every unhinted Storm Set gives ×1.14 Set damage (×1.24 in Tier 2 Supercell, stacks) for the fight.',
+    tagline: 'Sets outside a Storm deal 30% less; every unhinted Set during a Storm makes future Sets ×1.14 stronger (×1.24 in a Tier 2 Storm).',
     shortHudLabel: 'Supercell',
     synergyTags: ['shape_bolt', 'shading'],
     modifiers: { passiveTuning: { 'storm.calmMult': -0.10 } },
@@ -777,10 +794,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Arc Capacitor',
     icon: 'lorc/tesla-coil',
     accent: '#0284C7',
-    tagline: 'Calm non-Bolt Sets deal ×0.85; each All-Bolt Set or Storm Laser (max 1/Set) gives ×1.10 Set damage (stacks), +4 Laser/Rally dmg & deals 1 Bolt.',
+    tagline: 'Non-Bolt Sets outside a Storm deal 15% less; each All-Bolt Set or Storm laser deals 1 new Bolt and makes all future Sets ×1.15 stronger.',
     shortHudLabel: 'Capacitor',
     synergyTags: ['destruction', 'shape_bolt'],
-    tuning: { step: 1.10, cap: 6.0, laserRallyAdd: 4, calmNonBoltTax: 0.85 },
+    tuning: { step: 1.15, cap: 6.0, laserRallyAdd: 0, calmNonBoltTax: 0.85 },
   }),
   sp({
     id: 'jellyfish_tempest_conductor',
@@ -790,7 +807,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Monsoon Ascension',
     icon: 'lorc/lightning-helix',
     accent: '#4F46E5',
-    tagline: 'Storm Backlash costs 2♥; every clean Storm clear or Evolution ignited in Storm gives ×1.28 Set damage (stacks) & +2s future Storms (cap +8s).',
+    tagline: 'Failing a Storm costs 2 hearts; surviving a Storm or triggering an evolution during one adds +2s to future Storms and ×1.28 future Sets.',
     shortHudLabel: 'Monsoon',
     synergyTags: ['time', 'prism'],
     tuning: { step: 1.28, cap: 10.0, stormAddMs: 2000, stormAddCapMs: 8000, backlashHearts: 2 },
@@ -805,10 +822,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Venomous Escalation',
     icon: 'skoll/cobra',
     accent: '#15803D',
-    tagline: 'Stopping at Fang 2 halves next Coil speed; every 3rd-Fang Deathstrike gives ×1.24 Set damage (stacks) & +0.25× max Coil (up to ×3.0).',
+    tagline: 'Stopping a chain at Set 2 halves your next Coil speed, but every 3rd Set in a chain makes all future Sets ×1.25 stronger.',
     shortHudLabel: 'Venom',
     synergyTags: ['streaks', 'time'],
-    tuning: { step: 1.24, cap: 8.0, coilCeilingStep: 0.25, coilCeilingCap: 3.0 },
+    tuning: { step: 1.25, cap: 8.0, coilCeilingStep: 0, coilCeilingCap: 3.0 },
   }),
   sp({
     id: 'viper_serpent_parry',
@@ -818,7 +835,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Fang Counter',
     icon: 'lorc/bestial-fangs',
     accent: '#0F766E',
-    tagline: 'Coil charges 30% slower vs Parry foes; Parrying (or Fang 3 on non-Parry stages) maxes Coil, grants 1 Shield & ×1.20 Set damage (stacks).',
+    tagline: 'Coil charges 30% slower on Parry stages; Parrying (or landing a 3rd chain Set) maxes Coil, grants 1 Shield, and makes future Sets ×1.2 stronger.',
     shortHudLabel: 'Counter',
     synergyTags: ['parries', 'shields'],
     tuning: { step: 1.20, cap: 8.0, coilSlowFactor: 0.70 },
@@ -831,10 +848,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Shedding Skin',
     icon: 'lorc/hydra',
     accent: '#047857',
-    tagline: 'Fang 2 deals ×0.85 without an Echo; each Echo during a Fang Chain adds +1.5s chain time, +3 Board-Slot Power & ×1.18 Set damage (stacks).',
+    tagline: 'Your 2nd chain Set deals 15% less without an Echo; each Echo during a chain adds +1.5s chain time and makes future Sets ×1.2 stronger.',
     shortHudLabel: 'Hydra',
     synergyTags: ['echoes', 'board_power'],
-    tuning: { step: 1.18, cap: 10.0, chainExtendMs: 1500, slotPower: 3, fang2TaxMult: 0.85 },
+    tuning: { step: 1.20, cap: 10.0, chainExtendMs: 1500, slotPower: 0, fang2TaxMult: 0.85 },
   }),
 
   // 14. March Hare
@@ -846,7 +863,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Grand Crescendo',
     icon: 'delapouite/metronome',
     accent: '#059669',
-    tagline: 'Off-Beat Sets deal ×0.65 and lose 2 stacks; every Peak Harmony On-Beat Set gives ×1.16 Set damage (stacks) & +1 Max Harmony (up to 10).',
+    tagline: 'Off-beat Sets deal 35% less and lose 2 boosts; matching on-beat at top Harmony raises Max Harmony (up to 10) and makes future Sets ×1.16 stronger.',
     shortHudLabel: 'Crescendo',
     synergyTags: ['time', 'streaks'],
     modifiers: { passiveTuning: { 'beat.offBeatMult': -0.10 } },
@@ -860,7 +877,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Polyrhythm Echo',
     icon: 'delapouite/harp',
     accent: '#0D9488',
-    tagline: 'Harmony gives 0 flat damage; every doubled trigger or On-Beat Echo (max 1/Set) gives ×1.15 Set damage (stacks) & +5% On-Beat Echo chance.',
+    tagline: 'Harmony stops adding bonus damage; each doubled trigger or on-beat Echo adds +5% on-beat Echo chance and makes future Sets ×1.15 stronger.',
     shortHudLabel: 'Polyrhythm',
     synergyTags: ['echoes', 'links'],
     tuning: { step: 1.15, cap: 8.0, onBeatEchoPctStep: 5, onBeatEchoPctCap: 40 },
@@ -873,7 +890,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: "Conductor's Encore",
     icon: 'delapouite/trumpet-flag',
     accent: '#6D28D9',
-    tagline: 'Beat Pocket is 25% narrower; each Perfect Parry, Same-Number On-Beat, or Evolution ignition (max 1/Set) gives a Shield & ×1.20 (stacks).',
+    tagline: 'Your beat window is 25% narrower; each Perfect Parry, same-number on-beat Set, or evolution shields your next off-beat Set and boosts Sets ×1.2.',
     shortHudLabel: 'Fermata',
     synergyTags: ['parries', 'number_same'],
     tuning: { step: 1.20, cap: 10.0, pocketNarrowPct: 0.25 },

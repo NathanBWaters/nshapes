@@ -26,6 +26,7 @@ import { UPGRADES } from '../data/upgrades';
 import type { DamageSourceKind } from '../engine/damageStory';
 import { EVOLUTION_CHASSIS, getSkillNode } from '../engine/sources';
 import type { PassiveId, SynergyAttrId } from '../types';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { INK, TONE } from './ui';
 
 export interface DamageSourceDetailRow {
@@ -101,14 +102,18 @@ export const resolveDamageSourceCopy = (opts: {
   const prefix = colon >= 0 ? sourceId.slice(0, colon) : sourceId;
   const rawId = colon >= 0 ? sourceId.slice(colon + 1) : '';
 
-  // 1. Per-Weapon Timed Evolution (`evo:<weaponId>:<slug>`)
+  // 1. Per-Weapon Evolution (`evo:<weaponId>:<slug>`)
   if (prefix === 'evo') {
     const evo = getWeaponEvolution(rawId);
     const parentWeapon = evo ? getArmoryWeapon(evo.weaponId) : undefined;
+    const lifecycle = evo ? resolveEvolutionLifecycle(evo) : 'permanent';
     const secs = evo ? Math.round(evo.durationMs / 1000) : 18;
-    const universalNote = evo?.oneShot
-      ? `1-shot finisher (ends on trigger, up to ${secs}s).`
-      : `Lasts ${secs}s.`;
+    const universalNote =
+      lifecycle === 'one_shot'
+        ? 'One-Shot finisher — unleashes once and ends immediately on trigger.'
+        : lifecycle === 'permanent'
+          ? 'Permanent — stays active all fight and powers up again each time you re-trigger it.'
+          : `Lasts ${secs}s.`;
     const details: DamageSourceDetailRow[] = [];
     if (parentWeapon) {
       details.push({
@@ -119,11 +124,15 @@ export const resolveDamageSourceCopy = (opts: {
       });
     }
     if (evo?.conditionText) {
+      const cdSec = Math.round((evo.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs) / 1000);
       details.push({
         icon: 'lorc/archery-target',
         title: 'How to trigger',
         color: TONE.upside,
-        text: `${evo.conditionText} (re-triggerable after a ${Math.round((evo.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs) / 1000)}s cooldown).`,
+        text:
+          lifecycle === 'permanent'
+            ? `${evo.conditionText} (hit it again after awakening to boost its Tier).`
+            : `${evo.conditionText} (re-triggerable after a ${cdSec}s cooldown).`,
       });
     }
     if (evo && evo.synergyTags.length > 0) {
@@ -135,12 +144,18 @@ export const resolveDamageSourceCopy = (opts: {
         text: tagLabels,
       });
     }
+    const lifecycleSubtitle =
+      lifecycle === 'permanent'
+        ? 'Permanent Evolution'
+        : lifecycle === 'one_shot'
+          ? 'One-Shot Evolution'
+          : `${secs}s Evolution`;
     return {
       title: evo?.name ?? name ?? rawId,
       icon: (evo?.icon as IconName | undefined) ?? icon ?? 'lorc/crystal-shine',
       categoryLabel: 'EVOLUTION',
       categoryColor: evo?.accent ?? CATEGORY_COLORS.evolution,
-      subtitle: subtitle ?? (parentWeapon ? `${parentWeapon.name} · ${secs}s Evolution` : 'Weapon Evolution'),
+      subtitle: subtitle ?? (parentWeapon ? `${parentWeapon.name} · ${lifecycleSubtitle}` : 'Weapon Evolution'),
       what: evo ? `${evo.tagline} ${universalNote}` : (description ?? universalNote),
       details,
     };

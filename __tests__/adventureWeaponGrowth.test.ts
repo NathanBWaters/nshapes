@@ -249,7 +249,7 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(plain.board.filter(c => c.isWild)).toHaveLength(1);
   });
 
-  it('Greedy Chest: opening a Fat Chest (3+ Sets grown) raises floor +4, growth +2/Set, and compounds ×1.25 (uncapped); 0-risk opens do not scale', () => {
+  it('Greedy Chest: opening a Fat Chest (3+ Sets grown) raises floor +4 and scales all Sets by ×1.20 (uncapped); 0-risk opens do not scale', () => {
     let s = tick(held(['greedy-chest'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) }), 1000);
     const floor = weapon(s, 'greedy-chest').modifiers!.chestStart!;
     const baseGrowth = weapon(s, 'greedy-chest').modifiers!.chestGrowth!;
@@ -273,13 +273,12 @@ describe('every trick weapon changes its own game as it grows', () => {
     s = tick(matchAt(s, [fatAt, ...fatOthers], SAME_NUMBER), 1000);
     expect(stacksOf(s, 'greedy-chest')).toBe(1);
     expect(s.board[chestSlot()].chest).toBe(floor + 4);
-    expect(weapon(s, 'greedy-chest').modifiers!.chestGrowth).toBe(baseGrowth + 2);
     expect(s.fightScaling?.fightMults?.['growth:greedy-chest:0']?.value).toBeCloseTo(1.2, 4);
 
     // Mistakes never drop the chest below its raised floor
     const away = [0, 1, 2, 3, 4].filter(i => i !== chestSlot()).slice(0, 3);
     s = matchAt(s, away, SAME_NUMBER);
-    expect(s.board[chestSlot()].chest).toBe(floor + 4 + baseGrowth + 2);
+    expect(s.board[chestSlot()].chest).toBe(floor + 4 + baseGrowth);
     const cards = away.map(i => s.board[i]);
     s = runReducer({ ...s, waveShields: 0, shields: 0 }, { type: 'INVALID', cards });
     expect(s.board[chestSlot()].chest).toBe(floor + 4);
@@ -308,14 +307,16 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(cap + 3);
   });
 
-  it('Mirror Shard: reusing two spots makes it remember one Set further back', () => {
+  it('Mirror Shard: reusing two spots boosts future Board-Slot Power stamped on reused spots', () => {
     let s = held(['mirror-shard']);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     s = matchAt(s, [0, 1, 5], SAME_NUMBER);
     expect(stacksOf(s, 'mirror-shard')).toBe(1);
+    expect(s.slotBonus?.[0]).toBe(1);
     s = runReducer(s, { type: 'CLEAR_EVENTS', upTo: s.eventSeq });
-    s = matchAt(s, [2, 7, 8], SAME_NUMBER);
+    s = matchAt(s, [0, 7, 8], SAME_NUMBER);
     expect(eventsOf(s, 'rule').some(e => e.text === 'Mirror!')).toBe(true);
+    expect(s.slotBonus?.[0]).toBe(3);
   });
 
   it('Bounty Poster: finished posters get bigger', () => {

@@ -56,9 +56,9 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     byLevel: { fireSpreadChance: [15, 15, 20, 20, 25] },
   },
   'prismatic-ray': {
-    effects: { laserChance: 15, laserDamage: 2.5 },
+    effects: { laserChance: 15, laserDamage: 3 },
     perLevel: { laserChance: 5, laserDamage: 1.5 },
-    byLevel: { laserChance: [15, 15, 20, 20, 20] },
+    byLevel: { laserChance: [15, 15, 20, 20, 20], laserDamage: [3, 4, 6, 7, 9] },
   },
   'chaos-shard': {
     effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 1 },
@@ -136,13 +136,13 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     extra: { strike: dmg('Soul heal damage', 5, 2) },
     rider: v => ({ rules: [strike({ on: 'healed' }, v.strike, 'Soul Harvest!')] }),
   },
-  // Clean integer hearts [1,1,2,2,3]; clean 35% base explosion on heart loss
+  // Full-heart blast forward + heart-loss blast back (clean integer hearts [1,1,2,2,3], 35% hurt retaliation)
   'life-link': {
-    effects: { maxHealth: 1, health: 1, explosionChance: 10, bridgeChance: 35 },
-    perLevel: { maxHealth: 0.5, health: 0.5, explosionChance: 5, bridgeChance: 5 },
+    effects: { maxHealth: 1, health: 1, bridgeChance: 35 },
+    perLevel: { maxHealth: 0.5, health: 0.5, bridgeChance: 5 },
     byLevel: { maxHealth: [1, 1, 2, 2, 3], health: [1, 1, 2, 2, 3] },
     untunable: ['maxHealth'],
-    extra: { strike: dmg('Full-heart pulse damage', 10, 4) },
+    extra: { strike: dmg('Full-heart blast damage', 10, 4) },
     rider: v => ({
       rules: [
         { trigger: { on: 'waveStart' }, effects: [{ do: 'shield', amount: 1, scope: 'wave' }], callout: 'Life Ward!' },
@@ -231,26 +231,28 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
 
   // ── Economy (Insight) ─────────────────────────────────────────────────────
-  // Shop & Coin Magnate: 20%→40% coin procs + +20%→+40% all coins + steady windfalls (zero raw DPS)
+  // Coin economy: 20%→40% coin procs + +20%→+40% all coins + Gold Card every 3rd Set (zero raw DPS)
   'fortunes-favor': {
     effects: { coinGainChance: 20 },
     perLevel: { coinGainChance: 5 },
     extra: { coinBonus: { label: 'All coin gains', unit: '%', base: 20, perLevel: 5 } },
     rider: v => ({
       modifiers: { coinPercent: v.coinBonus },
-      rules: [{ trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'coins', amount: 2 }, { do: 'convert', to: 'gold', count: 1 }], callout: 'Windfall!' }],
+      rules: [{ trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'convert', to: 'gold', count: 1 }], callout: 'Windfall!' }],
     }),
   },
-  // Gilded Board Alchemist: gilds cards; bonus cards pay 2× coins & can spawn a hint (zero raw DPS)
+  // Gold Cards -> Coins & Hints bridge: wave + 4th-Set Gold card, extra bonus-card coins, coins grant hints (zero raw DPS)
   'fortunes-blessing': {
-    effects: { coinGainChance: 20, bridgeChance: 30 },
-    perLevel: { coinGainChance: 5, bridgeChance: 5 },
-    extra: { bonusHintChance: { label: 'Bonus-card hint chance', unit: '%', base: 40, perLevel: 10 } },
+    effects: { bridgeChance: 40 },
+    perLevel: { bridgeChance: 5 },
+    extra: {
+      extraCoins: { label: 'Extra coins per bonus card', unit: 'count', base: 3, perLevel: 1, byLevel: [3, 4, 5, 6, 7], whole: true, tunable: false },
+    },
     rider: v => ({
       rules: [
         { trigger: { on: 'waveStart' }, effects: [{ do: 'convert', to: 'gold', count: 1 }], callout: 'Gilded!' },
-        { trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'coins', amount: 3 }], callout: 'Gilded!' },
-        { trigger: { on: 'bonusCardMatched' }, when: [{ kind: 'chance', pct: v.bonusHintChance }], effects: [{ do: 'hint', amount: 1 }] },
+        { trigger: { on: 'everyNthSet', n: 4 }, effects: [{ do: 'convert', to: 'gold', count: 1 }], callout: 'Gilded!' },
+        { trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'coins', amount: v.extraCoins }], callout: 'Gilded!' },
       ],
     }),
   },
@@ -298,10 +300,10 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     extra: { strike: dmg('Link surge damage', 4, 2) },
     rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike)] }),
   },
-  // Chrono-Link Conduit: clean integer starting links [1,2,2,3,4], +0.8s→+2.0s per linked card destroyed
+  // Link-to-Time bridge: clean integer starting links [1,2,2,3,4], +1s→+2s per linked card destroyed
   'echo-chamber': {
-    effects: { startingConnections: 1, echoTimeBonusPerLink: 0.8 },
-    perLevel: { startingConnections: 0.75, echoTimeBonusPerLink: 0.3 },
+    effects: { startingConnections: 1, echoTimeBonusPerLink: 1 },
+    perLevel: { startingConnections: 0.75, echoTimeBonusPerLink: 0.25 },
     byLevel: { startingConnections: [1, 2, 2, 3, 4] },
     untunable: ['startingConnections'],
   },

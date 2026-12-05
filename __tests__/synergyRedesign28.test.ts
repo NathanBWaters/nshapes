@@ -568,7 +568,6 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
       { slots: [0, 1, 2] }
     );
     expect(s.fightScaling?.rallyDamageMult).toBe(2);
-    expect(s.fightScaling?.fightMults?.['evo:rally-horn:counter-fanfare']?.value).toBeCloseTo(1.5, 5);
     expect(trackerOf(s, 'rally-horn').phase).toBe('cooldown');
     expect(eventsOf(s, 'evo_ended_early').length).toBeGreaterThanOrEqual(1);
 
@@ -591,8 +590,8 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
       ],
       { slots: [0, 1, 2] }
     );
-    // Includes Rally Horn's all-Bolt ×1.20 compounding mult from Set #1 plus Counter Fanfare's permanent ×1.50 Set mult
-    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 8) * 2) * 1.5 * 1.2));
+    // Includes Rally Horn's all-Bolt ×1.20 compounding mult from Set #1 plus Counter Fanfare's doubled Rally base (×2)
+    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 8) * 2) * 1.2));
   });
 });
 

@@ -55,6 +55,7 @@ import type { ActiveWeaponCounter } from '../engine/fight';
 import {
   buildWeaponEvolutionsForWeapon,
   buildWeaponSynergyTags,
+  isLiveEvoPermanent,
   type EvolutionLiveStateVM,
   type HintSaveContext,
   type WeaponEvolutionVM,
@@ -91,9 +92,9 @@ export interface WeaponExplainerProps {
   /** Start with "more" open */
   defaultOpen?: boolean;
   /**
-   * How per-weapon timed evolutions render inside this card:
+   * How per-weapon evolutions render inside this card:
    * - `'select'`: Camp Armory / LevelPreview / SpireBuildModal (1-tap radio equip among 3 evos)
-   * - `'live'`: In-fight weapon inspect (live condition progress, active timer, trigger count)
+   * - `'live'`: In-fight weapon inspect (live condition progress, Tier + Overcharge bar, trigger count)
    * - `'preview'`: Read-only equipped + 3-evo peek (Spire offers, FightReplay, BattleHistory)
    * - `'none'`: Hide evolution section (e.g., early tutorial before evolutions unlock)
    */
@@ -126,7 +127,7 @@ export interface WeaponExplainerProps {
   mirroredWeapon?: Weapon | null;
   /** Render the 1-of-3 evolution picker immediately even while "more" details are collapsed */
   showEvolutionsWhenClosed?: boolean;
-  /** Workshop Evolution Lab tier (+2s per tier shown on duration chips) */
+  /** Workshop Evolution Lab tier */
   evolutionLabTier?: number;
   /** Optional Adventure save context for contextual unlock hints */
   saveContext?: HintSaveContext;
@@ -141,6 +142,14 @@ export interface WeaponExplainerProps {
 }
 
 const roleLabel = (id: string) => WEAPON_ROLES.find(r => r.id === weaponRole(id))?.label ?? '';
+
+const evoLifecycleShortLabel = (
+  evo: Pick<WeaponEvolutionVM, 'permanent' | 'oneShot' | 'durationSec'>
+): string => {
+  if (evo.permanent) return 'Permanent';
+  if (evo.oneShot) return 'One-Shot';
+  return evo.durationSec ? `${evo.durationSec}s` : 'Permanent';
+};
 
 const fmtGrowthNum = (n: number): string => String(Math.round(n * 100) / 100);
 
@@ -182,15 +191,14 @@ const formatGrowthActiveSummary = (
   }
   const mult = growthCompoundingMult(def, stacks);
   if (mult !== null && mult > 1.005) {
-    const softCapNote = def.softCap && stacks > def.softCap.at ? `; gentler after ${def.softCap.at}` : '';
-    parts.push(`×${(Math.round(mult * 100) / 100).toFixed(2)} mult${softCapNote}`);
+    parts.push(`Sets hit ${(Math.round(mult * 100) / 100).toFixed(2)}× harder`);
   }
-  const stackStr = def.max
-    ? `${stacks}/${def.max} ${stacks === 1 ? 'stack' : 'stacks'}`
-    : `${stacks} ${stacks === 1 ? 'stack' : 'stacks'}`;
+  const countStr = def.max
+    ? `${stacks}/${def.max} ${stacks === 1 ? 'time' : 'times'}`
+    : `${stacks} ${stacks === 1 ? 'time' : 'times'}`;
   return parts.length > 0
-    ? `${scopeLabel}: ${stackStr} (${parts.join(' · ')})`
-    : `${scopeLabel}: ${stackStr}`;
+    ? `${scopeLabel}: ${countStr} (${parts.join(' · ')})`
+    : `${scopeLabel}: ${countStr}`;
 };
 
 const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
@@ -396,9 +404,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             >
               {displayDescription}
             </Text>
-            <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
-              Triggers automatically when you match
-            </Text>
+            {guide.kind !== 'always' && (
+              <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
+                Triggers automatically when you match
+              </Text>
+            )}
           </View>
         ) : (
           <>
@@ -414,9 +424,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             >
               {displayDescription}
             </Text>
-            <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
-              Triggers automatically when you match
-            </Text>
+            {guide.kind !== 'always' && (
+              <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
+                Triggers automatically when you match
+              </Text>
+            )}
           </>
         )}
 
@@ -616,7 +628,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             />
             <Text style={st.closedEvoText} numberOfLines={2}>
               <Text style={st.closedEvoName}>Evolution: {equippedEvo.name}</Text>
-              {` · ${equippedEvo.conditionShort} · ${equippedEvo.oneShot ? '1-SHOT' : `${equippedEvo.durationSec}s`}`}
+              {` · ${equippedEvo.conditionShort} · ${evoLifecycleShortLabel(equippedEvo)}`}
               {matchedClosedEvo && matchedClosedEvo.id !== equippedEvo.id ? ` · Match: ${matchedClosedEvo.name}` : ''}
             </Text>
             {matchedClosedEvo && (
@@ -951,10 +963,10 @@ const EvoOptionCard: React.FC<{
             noShadow
           />
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={st.evoTitleRow}>
             <Text
-              style={[st.evoName, !unlocked && st.evoNameLocked, { fontSize: scaleText(13.5, textScale) }]}
+              style={[st.evoName, !unlocked && st.evoNameLocked, { fontSize: scaleText(14, textScale) }]}
               numberOfLines={1}
             >
               {option.name}
@@ -968,7 +980,17 @@ const EvoOptionCard: React.FC<{
           </View>
           <View style={st.evoMetaRow}>
             <Icon name="lorc/archery-target" size={11} color={unlocked ? '#6D28D9' : '#78716C'} noShadow />
-            <Text style={[st.evoCond, !unlocked && st.evoTextMuted]} numberOfLines={2}>
+            <Text
+              style={[
+                st.evoCond,
+                !unlocked && st.evoTextMuted,
+                {
+                  fontSize: scaleText(12, textScale),
+                  lineHeight: Math.round(scaleText(12, textScale) * 1.35),
+                },
+              ]}
+              numberOfLines={2}
+            >
               {option.conditionFull}
             </Text>
           </View>
@@ -987,15 +1009,20 @@ const EvoOptionCard: React.FC<{
           ) : null}
           {option.oneShot ? (
             <View style={st.evoOneShotPill} testID={`evo-oneshot-${option.id}`}>
-              <Icon name="lorc/power-lightning" size={9} color="#991B1B" noShadow />
-              <Text style={st.evoOneShotText}>1-SHOT</Text>
+              <Icon name="lorc/power-lightning" size={10} color="#991B1B" noShadow />
+              <Text style={st.evoOneShotText}>One-Shot</Text>
             </View>
-          ) : (
+          ) : option.permanent ? (
+            <View style={st.evoPermPill} testID={`evo-permanent-${option.id}`}>
+              <Icon name="various-artists/infinity" size={11} color="#5B21B6" noShadow />
+              <Text style={st.evoPermText}>Permanent</Text>
+            </View>
+          ) : option.durationSec !== null ? (
             <View style={st.evoDurRow}>
               <Icon name="lorc/stopwatch" size={10} color={INK} noShadow />
               <Text style={st.evoDurText}>{option.durationSec}s</Text>
             </View>
-          )}
+          ) : null}
         </View>
       </View>
 
@@ -1003,7 +1030,7 @@ const EvoOptionCard: React.FC<{
         style={[
           st.evoEffect,
           !unlocked && st.evoTextMuted,
-          { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) },
+          { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.44) },
         ]}
       >
         {option.effectText}
@@ -1058,12 +1085,15 @@ const EvoOptionCard: React.FC<{
             const pillInner = (
               <>
                 <Text style={[st.evoSynRoleTag, { color: isFilterMatch ? COLORS.tealSurface : roleColors.text }]}>
-                  {edge.glyph} {edge.shortRoleLabel}
+                  {edge.glyph}
                 </Text>
-                <Icon name={edge.icon} size={9} color={isFilterMatch ? COLORS.tealSurface : edge.color} noShadow />
+                <Icon name={edge.icon} size={10} color={isFilterMatch ? COLORS.tealSurface : edge.color} noShadow />
                 <Text style={[st.evoSynText, { color: INK }]} numberOfLines={1}>
                   {edge.label}
                 </Text>
+                {edge.edgeRole === 'anti' && (
+                  <Text style={st.evoSynAntiMicro}>Tradeoff</Text>
+                )}
                 {isFilterMatch && (
                   <Icon name="lorc/linked-rings" size={9} color={COLORS.tealSurface} noShadow />
                 )}
@@ -1133,9 +1163,19 @@ const EvoOptionCard: React.FC<{
 
 /** Read-only in-fight live Evolution status block (`evolutionMode="live"`). */
 const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: number }> = ({ live, textScale }) => {
+  const isPermanent = isLiveEvoPermanent(live);
+  const isOneShot = Boolean(live.oneShot) && !isPermanent;
+  const tier = Math.max(1, live.ascensionTier ?? (live.triggersThisFight > 0 ? live.triggersThisFight : 1));
+  const ocProg = Math.max(0, live.overchargeProgress ?? 0);
+  const ocTarget = Math.max(1, live.overchargeTarget ?? live.target);
+
   const ratio =
     live.phase === 'active'
-      ? Math.max(0, Math.min(1, live.activeRemainingMs / live.activeDurationMs))
+      ? isPermanent
+        ? Math.max(0, Math.min(1, ocProg / ocTarget))
+        : isOneShot
+          ? 1
+          : Math.max(0, Math.min(1, live.activeRemainingMs / live.activeDurationMs))
       : live.phase === 'cooldown'
         ? Math.max(0, Math.min(1, live.cooldownRemainingMs / 3000))
         : Math.max(0, Math.min(1, live.progress / live.target));
@@ -1143,12 +1183,38 @@ const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: numbe
 
   const badgeText =
     live.phase === 'active'
-      ? `ACTIVE · ${secsLeft}s`
+      ? isPermanent
+        ? `ACTIVE · Tier ${tier}`
+        : isOneShot
+          ? 'ONE-SHOT ARMED'
+          : `ACTIVE · ${secsLeft}s`
       : live.phase === 'cooldown'
         ? `COOLING · ${secsLeft}s`
         : live.almostReady
           ? `ALMOST! ${live.progress}/${live.target}`
           : `${live.progress}/${live.target}`;
+
+  const progressLine =
+    live.phase === 'active' && isPermanent
+      ? `Next boost (Tier ${tier + 1}): ${live.conditionFull} (${ocProg}/${ocTarget})`
+      : `Trigger: ${live.conditionFull}`;
+
+  const barColor =
+    live.phase === 'active'
+      ? isPermanent
+        ? live.almostReady
+          ? '#D97706'
+          : '#7C3AED'
+        : isOneShot
+          ? '#D97706'
+          : live.activeRemainingMs <= 5000
+            ? COLORS.impactRed
+            : '#7C3AED'
+      : live.phase === 'cooldown'
+        ? '#94A3B8'
+        : live.almostReady
+          ? '#D97706'
+          : '#7C3AED';
 
   return (
     <View
@@ -1161,7 +1227,7 @@ const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: numbe
     >
       <View style={st.liveEvoHead}>
         <Icon name={live.icon} size={16} color={INK} noShadow />
-        <Text style={[st.evoName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
+        <Text style={[st.evoName, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>
           {live.evolutionName}
         </Text>
         <View
@@ -1174,35 +1240,40 @@ const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: numbe
           <Text style={st.liveEvoPillText}>{badgeText}</Text>
         </View>
       </View>
-      <Text style={[st.evoCond, { fontSize: scaleText(12, textScale) }]}>
-        Trigger: {live.conditionFull}
+      <Text style={[st.evoCond, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.35) }]}>
+        {progressLine}
       </Text>
       <View style={st.liveTrack}>
         <View
           style={[
             st.liveFill,
             {
-              backgroundColor:
-                live.phase === 'active'
-                  ? live.activeRemainingMs <= 5000
-                    ? COLORS.impactRed
-                    : '#7C3AED'
-                  : live.phase === 'cooldown'
-                    ? '#94A3B8'
-                    : live.almostReady
-                      ? '#D97706'
-                      : '#7C3AED',
+              backgroundColor: barColor,
               transform: [{ scaleX: Math.max(0.02, ratio) }],
             },
           ]}
         />
       </View>
-      <Text style={[st.evoEffect, { fontSize: scaleText(12, textScale) }]}>{live.effectText}</Text>
-      {live.triggersThisFight > 0 && (
+      <Text
+        style={[
+          st.evoEffect,
+          { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.44) },
+        ]}
+      >
+        {live.effectText}
+      </Text>
+      {live.phase === 'active' && isPermanent ? (
+        <View style={st.liveFooterRow}>
+          <Icon name="various-artists/infinity" size={11} color="#5B21B6" noShadow />
+          <Text style={st.liveCountText}>
+            Permanent · Stays active all fight{tier > 1 ? ` · Boosted ${tier - 1}×` : ''}
+          </Text>
+        </View>
+      ) : live.triggersThisFight > 0 ? (
         <Text style={st.liveCountText}>
-          Triggered {live.triggersThisFight}× this fight{live.oneShot ? ' · 1-Shot finisher' : ''}
+          Triggered {live.triggersThisFight}× this fight{isOneShot ? ' · One-Shot finisher' : ''}
         </Text>
-      )}
+      ) : null}
     </View>
   );
 };
@@ -1377,15 +1448,15 @@ const st = StyleSheet.create({
     paddingVertical: 1,
   },
   evoCountText: { fontSize: 11, fontWeight: '900', color: '#5B21B6', fontVariant: ['tabular-nums'] },
-  evoOptionList: { gap: 6 },
-  evoMainContent: { gap: 5 },
+  evoOptionList: { gap: 8 },
+  evoMainContent: { gap: 6 },
   evoCard: {
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 10,
     borderWidth: 1.5,
     borderColor: '#C5BCB0',
-    padding: 8,
-    gap: 6,
+    padding: 10,
+    gap: 7,
   },
   evoCardActive: {
     backgroundColor: '#FFFBEB',
@@ -1430,19 +1501,31 @@ const st = StyleSheet.create({
   evoOneShotPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2.5,
+    gap: 3,
     backgroundColor: '#FEE2E2',
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#DC2626',
-    paddingHorizontal: 5.5,
-    paddingVertical: 1,
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
   },
-  evoOneShotText: { fontSize: 11, fontWeight: '900', color: '#991B1B', letterSpacing: 0.4 },
+  evoOneShotText: { fontSize: 11, fontWeight: '900', color: '#991B1B', letterSpacing: 0.2 },
+  evoPermPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#F3E8FF',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#C4B5FD',
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+  },
+  evoPermText: { fontSize: 11, fontWeight: '800', color: '#5B21B6', letterSpacing: 0.1 },
   evoMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
-  evoCond: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
+  evoCond: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#4C1D95' },
   evoTextMuted: { color: '#78716C' },
-  evoRightCol: { alignItems: 'flex-end', gap: 3 },
+  evoRightCol: { alignItems: 'flex-end', gap: 4 },
   evoActiveBadge: {
     backgroundColor: COLORS.actionYellow,
     borderRadius: 5,
@@ -1464,22 +1547,23 @@ const st = StyleSheet.create({
   evoLockedTag: { fontSize: 11, fontWeight: '900', color: '#78716C', letterSpacing: 0.4 },
   evoDurRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   evoDurText: { fontSize: 11, fontWeight: '800', color: INK, opacity: 0.72, fontVariant: ['tabular-nums'] },
-  evoEffect: { fontSize: 12, fontWeight: '700', color: INK, lineHeight: 16.5 },
+  evoEffect: { fontSize: 13.5, fontWeight: '600', color: INK, lineHeight: 19.5 },
   evoSynergyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   evoSynPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     borderRadius: 999,
-    borderWidth: 1.2,
-    paddingHorizontal: 6,
+    borderWidth: 1,
+    paddingHorizontal: 6.5,
     paddingVertical: 2,
   },
   evoSynPillAnti: { borderStyle: 'dashed' },
   evoSynPillFilterMatch: { borderWidth: 2 },
-  evoSynPillTappable: { borderBottomWidth: 2.5 },
-  evoSynRoleTag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.2 },
+  evoSynPillTappable: { borderBottomWidth: 2 },
+  evoSynRoleTag: { fontSize: 11, fontWeight: '900' },
   evoSynText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
+  evoSynAntiMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
   bountyJumpPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1533,7 +1617,8 @@ const st = StyleSheet.create({
     bottom: 0,
     transformOrigin: 'left center',
   },
-  liveCountText: { fontSize: 11, fontWeight: '800', color: '#5B21B6' },
+  liveFooterRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  liveCountText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#5B21B6' },
 
   // In-Fight Growth box (always visible on weapons with growth tracks)
   scalingBox: {

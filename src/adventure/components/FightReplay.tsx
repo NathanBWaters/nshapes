@@ -55,6 +55,7 @@ import { FOLLOW_UP_DAMAGE_LINE_TYPES, ignitionFromLogEntry } from '../fx/Multipl
 import DamageSourceExplainer from './DamageSourceExplainer';
 import MatchBreakdownReceipt, { MatchSourceDropdown, type MatchBreakdownContext } from './MatchBreakdownReceipt';
 import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
 
 /** Categorical slots 1–3 of the validated chart palette, plus the reserved "critical" status color. */
@@ -609,9 +610,10 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
     }
   };
 
-  /** Timeline markers for every per-weapon Evolution ignited across the fight. */
+  /** Timeline markers for every per-weapon Evolution ignited or powered up across the fight. */
   const evolutionTimeline = useMemo(() => {
-    const out: { moveIndex: number; label: string; durationSec?: number }[] = [];
+    const out: { moveIndex: number; label: string; badge?: string }[] = [];
+    const seenCounts = new Map<string, number>();
     log.forEach((e, idx) => {
       for (const l of e.lines) {
         if (l.type !== 'evolution_start') continue;
@@ -620,10 +622,24 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
         const parentW = evoDef ? (heldWeapons.find(w => w.id === evoDef.weaponId) ?? getArmoryWeapon(evoDef.weaponId)) : undefined;
         const evoName = evoDef?.name ?? l.text ?? 'Evolution';
         const label = parentW ? `${parentW.name} → ${evoName}` : evoName;
+        const key = evoId ?? evoName;
+        const triggerNum = (seenCounts.get(key) ?? 0) + 1;
+        seenCounts.set(key, triggerNum);
+        const lifecycle = evoDef ? resolveEvolutionLifecycle(evoDef) : 'permanent';
+        const badge =
+          lifecycle === 'permanent'
+            ? triggerNum > 1
+              ? `Tier ${triggerNum}`
+              : 'Permanent'
+            : lifecycle === 'one_shot'
+              ? 'One-Shot'
+              : evoDef
+                ? `${Math.round(evoDef.durationMs / 1000)}s`
+                : undefined;
         out.push({
           moveIndex: idx,
           label,
-          durationSec: evoDef ? Math.round(evoDef.durationMs / 1000) : undefined,
+          badge,
         });
       }
     });
@@ -776,7 +792,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                       >
                         <Icon name="lorc/crystal-shine" size={12} color="#7C3AED" />
                         <Text style={st.evoChipText}>
-                          {item.label}{item.durationSec ? ` (${item.durationSec}s)` : ''}
+                          {item.label}{item.badge ? ` (${item.badge})` : ''}
                         </Text>
                       </TouchableOpacity>
                     ))}
@@ -1060,7 +1076,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                     <View key={idx} style={st.evoChip}>
                       <Icon name="lorc/crystal-shine" size={12} color="#7C3AED" />
                       <Text style={st.evoChipText}>
-                        Evolution Triggered: {item.label}{item.durationSec ? ` (${item.durationSec}s)` : ''}
+                        Evolution Triggered: {item.label}{item.badge ? ` (${item.badge})` : ''}
                       </Text>
                     </View>
                   ))}

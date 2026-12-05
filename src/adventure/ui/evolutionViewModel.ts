@@ -1,6 +1,6 @@
 /**
- * Pure UI view-model selectors for Per-Weapon Timed Evolutions, Synergy Graph
- * tags/hooks, live in-fight evolution trackers, and 3->4->5 (+6th) belt slots.
+ * Pure UI view-model selectors for Per-Weapon Evolutions (permanent + one-shot),
+ * Synergy Graph tags/hooks, live in-fight evolution trackers, and 3->4->5 (+6th) belt slots.
  *
  * Decouples UI screens (`WeaponExplainer`, `Camp`, `LevelPreview`, `FieldGuide`,
  * `GearBelt`, `AdventureRun`, Spire modals) from internal rule/data shapes.
@@ -13,6 +13,7 @@ import type {
   SynergyEdgeRole,
   SynergyRole,
   WeaponEvolutionDef,
+  WeaponEvolutionLifecycle,
   WeaponEvolutionPhase,
   WeaponEvolutionRuntime,
 } from '../types';
@@ -67,6 +68,11 @@ const SLOT_LABELS: readonly [EvolutionSlotLabel, EvolutionSlotLabel, EvolutionSl
   'APEX',
 ];
 
+/** Resolve an evolution's runtime lifecycle (`'one_shot'` when `oneShot`, else `'permanent'` by default). */
+export const resolveEvolutionLifecycle = (
+  def: Pick<WeaponEvolutionDef, 'lifecycle' | 'oneShot'>
+): WeaponEvolutionLifecycle => def.lifecycle ?? (def.oneShot ? 'one_shot' : 'permanent');
+
 export interface WeaponEvolutionVM {
   id: string;
   weaponId: string;
@@ -77,7 +83,12 @@ export interface WeaponEvolutionVM {
   accent: string;
   conditionShort: string;
   conditionFull: string;
-  durationSec: number;
+  /** Runtime lifecycle: `'permanent'` (stays all fight + powers up), `'one_shot'` (single finisher), or legacy `'timed'` */
+  lifecycle: WeaponEvolutionLifecycle;
+  /** True when this evolution stays active permanently for the rest of the fight */
+  permanent: boolean;
+  /** Duration in seconds — strictly `null` for permanent and one-shot evolutions (only non-null for `'timed'`) */
+  durationSec: number | null;
   oneShot: boolean;
   isWorkhorse: boolean;
   effectText: string;
@@ -112,7 +123,15 @@ export interface EvolutionLiveStateVM {
   conditionShort: string;
   conditionFull: string;
   effectText: string;
+  lifecycle?: WeaponEvolutionLifecycle;
+  permanent?: boolean;
   oneShot?: boolean;
+  /** Current permanent evolution Tier (`0` while charging, `1` on first awakening, `2+` on each boost) */
+  ascensionTier?: number;
+  /** Current Overcharge steps toward the next Tier while permanent evolution is active */
+  overchargeProgress?: number;
+  /** Steps required for the next Tier while permanent evolution is active */
+  overchargeTarget?: number;
   progress: number;
   target: number;
   almostReady: boolean;
@@ -121,6 +140,16 @@ export interface EvolutionLiveStateVM {
   cooldownRemainingMs: number;
   triggersThisFight: number;
 }
+
+/** True when a live evolution view model represents a permanent (non-expiring) evolution. */
+export const isLiveEvoPermanent = (
+  evo?: Pick<EvolutionLiveStateVM, 'lifecycle' | 'permanent' | 'oneShot'> | null
+): boolean => {
+  if (!evo) return false;
+  if (evo.lifecycle !== undefined) return evo.lifecycle === 'permanent';
+  if (evo.permanent !== undefined) return evo.permanent;
+  return !evo.oneShot;
+};
 
 export type HintSaveContext = Pick<AdventureSave, 'stars'> &
   Partial<Omit<AdventureSave, 'stars'>>;
@@ -230,6 +259,9 @@ export const buildWeaponEvolutionVM = (
   }
 ): WeaponEvolutionVM => {
   const colorblind = Boolean(opts?.colorblind);
+  const lifecycle = resolveEvolutionLifecycle(def);
+  const permanent = lifecycle === 'permanent';
+  const oneShot = lifecycle === 'one_shot';
   const labPerTierMs = EVOLUTION_CHASSIS?.labDurationMsPerTier ?? 2000;
   const labBonusMs = Math.max(0, opts?.labTier ?? 0) * labPerTierMs;
   const bounty = bountyForEvolution(def.id);
@@ -246,8 +278,10 @@ export const buildWeaponEvolutionVM = (
     accent: def.accent,
     conditionShort: evolutionConditionShort(def, colorblind),
     conditionFull: evolutionConditionText(def, colorblind),
-    durationSec: Math.round((def.durationMs + labBonusMs) / 1000),
-    oneShot: Boolean(def.oneShot),
+    lifecycle,
+    permanent,
+    durationSec: lifecycle === 'timed' ? Math.round((def.durationMs + labBonusMs) / 1000) : null,
+    oneShot,
     isWorkhorse: Boolean(def.isWorkhorse),
     effectText: def.tagline,
     shortVerb: evolutionShortVerb(def),
@@ -323,6 +357,22 @@ export const buildEvolutionLiveState = (
   const def = getWeaponEvolution(runtime.evoId);
   if (!def) return null;
   const colorblind = Boolean(opts?.colorblind);
+  const baseLifecycle = resolveEvolutionLifecycle(def);
+  const permanent = runtime.permanent ?? baseLifecycle === 'permanent';
+  const lifecycle: WeaponEvolutionLifecycle = permanent
+    ? 'permanent'
+    : baseLifecycle === 'one_shot'
+      ? 'one_shot'
+      : 'timed';
+  const target = Math.max(1, runtime.target);
+  const ascensionTier = permanent
+    ? runtime.phase === 'active'
+      ? Math.max(1, runtime.ascensionTier ?? (runtime.triggersCount > 0 ? runtime.triggersCount : 1))
+      : Math.max(0, runtime.ascensionTier ?? 0)
+    : 0;
+  const overchargeProgress = permanent ? Math.max(0, runtime.overchargeProgress ?? 0) : 0;
+  const overchargeTarget = permanent ? Math.max(1, runtime.overchargeTarget ?? target) : target;
+
   return {
     weaponId: runtime.weaponId,
     evolutionId: runtime.evoId,
@@ -333,9 +383,14 @@ export const buildEvolutionLiveState = (
     conditionShort: evolutionConditionShort(def, colorblind),
     conditionFull: evolutionConditionText(def, colorblind),
     effectText: def.tagline,
-    oneShot: Boolean(def.oneShot),
+    lifecycle,
+    permanent,
+    oneShot: lifecycle === 'one_shot',
+    ascensionTier,
+    overchargeProgress,
+    overchargeTarget,
     progress: runtime.progress,
-    target: Math.max(1, runtime.target),
+    target,
     almostReady: runtime.almostReady,
     activeRemainingMs: Math.max(0, runtime.activeRemainingMs),
     activeDurationMs: Math.max(1, runtime.durationMs),

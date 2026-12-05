@@ -324,7 +324,7 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     closedView.unmount();
   });
 
-  it('highlights matching Synergy Graph chips in teal when linked to belt and reflects Evolution Lab +2s/tier', () => {
+  it('highlights matching Synergy Graph chips in teal when linked to belt and shows Permanent/One-Shot pills with zero stale countdown durations', () => {
     const weapon = getArmoryWeapon('flint-spark')!;
     const attrs = weaponSynergyAttrs('flint-spark');
     expect(attrs.length).toBeGreaterThanOrEqual(1);
@@ -339,7 +339,7 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
         allEvolutionsUnlocked
         equippedEvolutionId={evoA.id}
         beltSynergyIds={new Set([matchedAttr])}
-        evolutionLabTier={2}
+        evolutionLabTier={3}
         onSelectEvolution={() => {}}
       />
     );
@@ -357,12 +357,65 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     expect(view.queryByTestId('weapon-explainer-scaling-flint-spark')).toBeNull();
     expect(view.queryByText('SYNERGY SCALING')).toBeNull();
 
-    // Evolution Lab tier 2 adds +4s to duration display
-    const expectedSec = Math.round((evoA.durationMs + 4000) / 1000);
-    expect(view.getAllByText(`${expectedSec}s`).length).toBeGreaterThanOrEqual(1);
+    // Permanent evolutions show a clean "Permanent" pill even with Evolution Lab Tier 3 — NEVER fake 26s/28s timers!
+    expect(view.getByTestId(`evo-permanent-${evoA.id}`)).toBeTruthy();
+    expect(view.getAllByText('Permanent').length).toBeGreaterThanOrEqual(1);
+    const staleLabSec = Math.round((evoA.durationMs + 6000) / 1000);
+    expect(view.queryByText(`${staleLabSec}s`)).toBeNull();
+    view.unmount();
+
+    // One-Shot evolutions (e.g. Rally Horn: Counter Fanfare) show "One-Shot" cleanly
+    const rally = getArmoryWeapon('rally-horn')!;
+    const rallyEvos = evolutionsForWeapon('rally-horn');
+    const oneShotEvo = rallyEvos.find(e => e.oneShot)!;
+    expect(oneShotEvo).toBeDefined();
+    const oneShotView = render(
+      <WeaponExplainer
+        weapon={rally}
+        evolutionMode="select"
+        showEvolutionsWhenClosed
+        allEvolutionsUnlocked
+        equippedEvolutionId={oneShotEvo.id}
+        evolutionLabTier={3}
+      />
+    );
+    expect(oneShotView.getByTestId(`evo-oneshot-${oneShotEvo.id}`)).toBeTruthy();
+    expect(oneShotView.getByText('One-Shot')).toBeTruthy();
+    oneShotView.unmount();
   });
 
-  it('renders read-only live evolution progress, almost-ready, active countdown, and cooldown states in evolutionMode="live"', () => {
+  it('omits auto-trigger note on always-on passive weapons and formats in-fight growth in Mom-clear English', () => {
+    // Field Stone is an always-on passive weapon: never show "Triggers automatically when you match"
+    const fieldStone = getArmoryWeapon('field-stone')!;
+    const passiveView = render(<WeaponExplainer weapon={fieldStone} evolutionMode="none" />);
+    expect(passiveView.queryByTestId('weapon-explainer-auto-field-stone')).toBeNull();
+    expect(passiveView.queryByText(/Triggers automatically when you match/i)).toBeNull();
+    passiveView.unmount();
+
+    // Blast Powder is a triggered weapon: keeps the helpful auto-trigger note
+    const blast = getArmoryWeapon('blast-powder')!;
+    const activeView = render(<WeaponExplainer weapon={blast} evolutionMode="none" />);
+    expect(activeView.getByTestId('weapon-explainer-auto-blast-powder')).toBeTruthy();
+    activeView.unmount();
+
+    // In-fight growth active summary uses plain Mom-English (no "mult", no "gentler after 3", no "stacks")
+    const thorn = getArmoryWeapon('thorn-bush', { 'thorn-bush': { level: 3, tuning: {} } })!;
+    const growthView = render(
+      <WeaponExplainer
+        weapon={thorn}
+        build={{ level: 3, tuning: {} }}
+        growth={{ 'thorn-bush#0': { stacks: 5, progress: 0 } }}
+        growthScopeLabel="End of fight"
+        evolutionMode="none"
+      />
+    );
+    const summary = String(growthView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children);
+    expect(summary).toContain('Sets hit 1.64× harder');
+    expect(summary).not.toMatch(/\bmult\b|gentler after|\bstacks?\b/i);
+    growthView.unmount();
+  });
+
+  it('renders read-only live evolution progress, almost-ready, permanent Tier + Overcharge, and cooldown states in evolutionMode="live"', () => {
     const weapon = getArmoryWeapon('flint-spark')!;
     const [evoA] = evolutionsForWeapon('flint-spark');
     const makeEvoState = (overrides: Partial<WeaponEvolutionRuntime>): WeaponEvolutionRuntime => ({
@@ -376,6 +429,10 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
       durationMs: evoA.durationMs,
       cooldownRemainingMs: 0,
       triggersCount: 0,
+      permanent: true,
+      ascensionTier: 0,
+      overchargeProgress: 0,
+      overchargeTarget: 5,
       ...overrides,
     });
 
@@ -393,16 +450,28 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     view.rerender(<WeaponExplainer weapon={weapon} evolutionMode="live" liveEvolution={almostVM} />);
     expect(view.getByText('ALMOST! 2/3')).toBeTruthy();
 
-    // 3. Active countdown (14s left, 1st trigger)
+    // 3. Active permanent evolution (Tier 2, 2/5 toward Tier 3 — ZERO fake countdown timer!)
     const activeVM = buildEvolutionLiveState(
-      makeEvoState({ phase: 'active', progress: 3, target: 3, activeRemainingMs: 13_400, triggersCount: 1 })
+      makeEvoState({
+        phase: 'active',
+        progress: 3,
+        target: 3,
+        activeRemainingMs: 13_400,
+        triggersCount: 2,
+        ascensionTier: 2,
+        overchargeProgress: 2,
+        overchargeTarget: 5,
+      })
     )!;
     view.rerender(<WeaponExplainer weapon={weapon} evolutionMode="live" liveEvolution={activeVM} />);
-    expect(view.getByText('ACTIVE · 14s')).toBeTruthy();
+    expect(view.getByText('ACTIVE · Tier 2')).toBeTruthy();
+    expect(view.getByText(/Next boost \(Tier 3\):.*\(2\/5\)/)).toBeTruthy();
+    expect(view.getByText(/Permanent · Stays active all fight/)).toBeTruthy();
+    expect(view.queryByText(/ACTIVE · 14s/)).toBeNull();
 
-    // 4. Cooldown (3s)
+    // 4. Cooldown (3s, e.g. after a One-Shot finisher)
     const coolingVM = buildEvolutionLiveState(
-      makeEvoState({ phase: 'cooldown', progress: 0, target: 3, cooldownRemainingMs: 2_600, triggersCount: 1 })
+      makeEvoState({ phase: 'cooldown', progress: 0, target: 3, cooldownRemainingMs: 2_600, triggersCount: 1, permanent: false })
     )!;
     view.rerender(<WeaponExplainer weapon={weapon} evolutionMode="live" liveEvolution={coolingVM} />);
     expect(view.getByText('COOLING · 3s')).toBeTruthy();

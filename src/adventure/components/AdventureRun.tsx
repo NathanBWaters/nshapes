@@ -108,7 +108,7 @@ import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
 import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS, resolveKillCamMode } from '../fx/KillCamOverlay';
 import { evolutionIdOfEvent, flightFor } from '../fx/script';
 import { counterForWeapon } from '../fx/GearBelt';
-import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
+import { buildAllLiveEvolutions, isLiveEvoPermanent, resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
 import { Btn, DARK, Heart, INK, PopIn, TONE } from './ui';
@@ -835,16 +835,19 @@ const AdventureRun: React.FC<Props> = ({
         onCoachMarkSeen(COACH_KEYS.evolution);
         const eid = evolutionIdOfEvent(e);
         const evoDef = eid ? getWeaponEvolution(eid) : undefined;
-        const durSec = Math.max(1, Math.round((evoDef?.durationMs ?? 18_000) / 1000));
+        const lc = evoDef ? resolveEvolutionLifecycle(evoDef) : 'permanent';
         // With effects on, the cut-in itself explains the evolution
         if (effects) setEvolutionHint(true);
         else {
+          const durSec = Math.max(1, Math.round((evoDef?.durationMs ?? 18_000) / 1000));
           pushTip({
             id: COACH_KEYS.evolution,
             title: `${evoDef?.name ?? 'Evolution'} awakened!`,
-            text: evoDef?.oneShot
-              ? `1-Shot Finisher: ${evoDef.tagline} Watch the gold bar on your weapon belt.`
-              : `For ${durSec} seconds: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Watch the gold timer bar on your weapon belt.`,
+            text: lc === 'one_shot'
+              ? `One-Shot Finisher: ${evoDef?.tagline ?? 'your evolved weapon is armed.'} Watch the badge on your weapon belt.`
+              : lc === 'permanent'
+                ? `Stays all fight: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Keep triggering it to boost its Tier on your weapon belt!`
+                : `For ${durSec} seconds: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Watch the gold bar on your weapon belt.`,
             icon: evoDef?.icon ?? 'lorc/crystal-shine',
             anchor: 'top',
             label: 'Evolution',
@@ -2581,17 +2584,27 @@ const AdventureRun: React.FC<Props> = ({
                     const evo = liveEvoByWeapon.get(w.id);
                     const evoActive = evo?.phase === 'active';
                     const evoCooldown = evo?.phase === 'cooldown';
+                    const evoPerm = isLiveEvoPermanent(evo);
+                    const evoOneShot = Boolean(evo?.oneShot) && !evoPerm;
                     const evoAlmost = Boolean(evo?.phase === 'charging' && evo.almostReady);
-                    const evoSecs = evoActive ? Math.max(0, Math.ceil(evo!.activeRemainingMs / 1000)) : 0;
+                    const evoOverchargeAlmost = Boolean(evoActive && evoPerm && evo?.almostReady);
+                    const evoTier = evoActive && evoPerm ? Math.max(1, evo!.ascensionTier ?? (evo!.triggersThisFight > 0 ? evo!.triggersThisFight : 1)) : 0;
+                    const evoOcProg = evoActive && evoPerm ? Math.max(0, evo!.overchargeProgress ?? 0) : 0;
+                    const evoOcTarget = evoActive && evoPerm ? Math.max(1, evo!.overchargeTarget ?? evo!.target ?? 1) : 1;
+                    const evoSecs = evoActive && !evoPerm && !evoOneShot ? Math.max(0, Math.ceil(evo!.activeRemainingMs / 1000)) : 0;
                     const evoCdSecs = evoCooldown ? Math.max(1, Math.ceil(evo!.cooldownRemainingMs / 1000)) : 0;
                     const evoPct = evo
                       ? evoActive
-                        ? Math.max(0, Math.min(1, evo.activeRemainingMs / Math.max(1, evo.activeDurationMs)))
+                        ? evoPerm
+                          ? Math.max(0, Math.min(1, evoOcProg / evoOcTarget))
+                          : evoOneShot
+                            ? 1
+                            : Math.max(0, Math.min(1, evo.activeRemainingMs / Math.max(1, evo.activeDurationMs)))
                         : evoCooldown
                           ? Math.max(0, Math.min(1, evo.cooldownRemainingMs / Math.max(1, EVOLUTION_CHASSIS?.defaultCooldownMs ?? 3000)))
                           : Math.max(0, Math.min(1, evo.progress / Math.max(1, evo.target)))
                       : 0;
-                    const evoUrgent = evoActive && evoSecs <= 5;
+                    const evoUrgent = Boolean(evoActive && !evoPerm && !evoOneShot && evoSecs <= 5);
                     return (
                       <TouchableOpacity
                         key={w.id}
@@ -2636,7 +2649,11 @@ const AdventureRun: React.FC<Props> = ({
                                 numberOfLines={1}
                               >
                                 {evoActive
-                                  ? `${evo.evolutionName} · ${evoSecs}s`
+                                  ? evoPerm
+                                    ? `${evo.evolutionName} · Tier ${evoTier} (${evoOcProg}/${evoOcTarget})`
+                                    : evoOneShot
+                                      ? `${evo.evolutionName} · One-Shot`
+                                      : `${evo.evolutionName} · ${evoSecs}s`
                                   : evoCooldown
                                     ? `Cooldown · ${evoCdSecs}s`
                                     : evoAlmost
@@ -2652,7 +2669,7 @@ const AdventureRun: React.FC<Props> = ({
                                     transform: [{ scaleX: evoPct }],
                                     backgroundColor: evoUrgent
                                       ? COLORS.impactRed
-                                      : evoAlmost
+                                      : evoAlmost || evoOverchargeAlmost
                                         ? '#D97706'
                                         : evoCooldown
                                           ? '#6B7280'
@@ -2837,10 +2854,18 @@ const AdventureRun: React.FC<Props> = ({
           if (!def) continue;
           const rt = run.weaponEvolutions.find(e => e.evoId === id);
           const weapon = run.weapons.find(w => w.id === def.weaponId);
-          const durationSec = Math.max(1, Math.round((rt?.durationMs ?? def.durationMs) / 1000));
-          entries.push({ evolution: def, weapon, durationSec });
+          const lc = resolveEvolutionLifecycle(def);
+          const durationSec = lc === 'timed' ? Math.max(1, Math.round((rt?.durationMs ?? def.durationMs) / 1000)) : undefined;
+          const ascensionTier = lc === 'permanent' ? Math.max(1, rt?.ascensionTier ?? 1) : undefined;
+          entries.push({ evolution: def, weapon, durationSec, ascensionTier });
         }
         if (entries.length === 0) return null;
+        const firstLc = resolveEvolutionLifecycle(entries[0].evolution);
+        const cutInHint = evolutionHint
+          ? firstLc === 'one_shot'
+            ? 'Your One-Shot evolution is armed on your weapon belt!'
+            : 'Stays active all fight! Keep triggering it to boost its Tier on your weapon belt.'
+          : undefined;
         return (
           <EvolutionCutIn
             key={fx.cutIn.key}
@@ -2849,7 +2874,7 @@ const AdventureRun: React.FC<Props> = ({
             size={stage}
             onDone={() => { setEvolutionHint(false); fx.dismissCutIn(); }}
             autoDismissMs={autoPlayer ? 1600 : undefined}
-            hint={evolutionHint ? 'Watch the gold timer bar right on your weapon belt!' : undefined}
+            hint={cutInHint}
           />
         );
       })()}
@@ -2861,8 +2886,20 @@ const AdventureRun: React.FC<Props> = ({
           if (!def) continue;
           const rt = run.weaponEvolutions.find(e => e.evoId === id);
           const weapon = run.weapons.find(w => w.id === def.weaponId);
-          const secs = Math.max(1, Math.round((rt?.durationMs ?? def.durationMs) / 1000));
-          entries.push({ id: def.id, name: def.name, icon: def.icon, text: def.tagline, seconds: secs, weapon });
+          const lc = resolveEvolutionLifecycle(def);
+          const secs = lc === 'timed' ? Math.max(1, Math.round((rt?.durationMs ?? def.durationMs) / 1000)) : undefined;
+          const ascensionTier = lc === 'permanent' ? Math.max(1, rt?.ascensionTier ?? 1) : undefined;
+          entries.push({
+            id: def.id,
+            name: def.name,
+            icon: def.icon,
+            text: def.tagline,
+            seconds: secs,
+            lifecycle: lc,
+            ascensionTier,
+            oneShot: lc === 'one_shot',
+            weapon,
+          });
         }
         if (entries.length === 0) return null;
         return (

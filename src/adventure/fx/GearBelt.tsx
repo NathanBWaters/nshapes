@@ -4,12 +4,12 @@
  * Each slot renders:
  * - The weapon avatar + tap-to-inspect (pauses fight) + bump flourish
  * - Balatro-style trigger value popup (`+3`, `×2`, `+11`, `🔥4`) when it fires
- * - Per-Weapon Timed Evolution 5-state indicator directly on the slot:
+ * - Per-Weapon Evolution 5-state indicator directly on the slot:
  *   1. Idle: recessed 3px rail + tiny crystal dot (0% idle battery)
  *   2. Progressing: segmented micro-pips (target <= 5) or GPU scaleX bar (target > 5) + `2/3` pill + 1-shot pop
  *   3. Almost-Ready: warm amber fill + opacity-only pulsing anticipationRim + `1!` badge
- *   4. Evolved Active: golden actionYellow frame + evo icon + tabular-nums seconds pill + smooth 60fps drain bar (violet -> impactRed <= 5s + urgentRim) + lively spring pop
- *   5. Post-Expiry Cooldown (3s): muted silver tint + smooth 3000ms cooldown drain bar
+ *   4. Evolved Active: golden actionYellow frame + evo icon + Tier badge (`Tier 1`, `Tier 2`...) + Overcharge progress rail (zero fake 60fps drain on permanent evos; `1-Shot` for finishers)
+ *   5. Post-Expiry Cooldown (3s, one-shot/timed): muted silver tint + smooth 3000ms cooldown drain bar
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -34,7 +34,7 @@ import { growthStacks, type GrowthState } from '../data/weaponGrowth';
 import type { ActiveWeaponCounter } from '../engine/fight';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import type { BeltBadge, SetIgnition } from '../types';
-import type { EvolutionLiveStateVM } from '../ui/evolutionViewModel';
+import { isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
 import { Anchor, useBump } from './anchors';
 
 export type { EvolutionLiveStateVM };
@@ -142,6 +142,8 @@ const BeltItem: React.FC<BeltItemProps> = ({
 
   // Derive 5-state evolution booleans
   const phase = evo?.phase;
+  const isPermanent = isLiveEvoPermanent(evo);
+  const isOneShot = Boolean(evo?.oneShot) && !isPermanent;
   const isActive = phase === 'active';
   const isCooldown = phase === 'cooldown';
   const isCharging = phase === 'charging';
@@ -149,10 +151,21 @@ const BeltItem: React.FC<BeltItemProps> = ({
   const isProgressing = Boolean(isCharging && !isAlmostReady && (evo?.progress ?? 0) > 0);
   const isIdleEvo = Boolean(isCharging && !isAlmostReady && (evo?.progress ?? 0) === 0);
 
-  const activeSecs = isActive ? Math.max(0, Math.ceil((evo?.activeRemainingMs ?? 0) / 1000)) : 0;
-  const isUrgent = Boolean(isActive && activeSecs > 0 && activeSecs <= URGENT_SEC);
+  const ascensionTier =
+    isActive && isPermanent
+      ? Math.max(1, evo?.ascensionTier ?? (evo && evo.triggersThisFight > 0 ? evo.triggersThisFight : 1))
+      : 0;
+  const overchargeProgress = isActive && isPermanent ? Math.max(0, evo?.overchargeProgress ?? 0) : 0;
+  const overchargeTarget = isActive && isPermanent ? Math.max(1, evo?.overchargeTarget ?? evo?.target ?? 1) : 1;
+  const isOverchargeAlmost = Boolean(isActive && isPermanent && evo?.almostReady);
+
+  const activeSecs =
+    isActive && !isPermanent && !isOneShot ? Math.max(0, Math.ceil((evo?.activeRemainingMs ?? 0) / 1000)) : 0;
+  const isUrgent = Boolean(isActive && !isPermanent && !isOneShot && activeSecs > 0 && activeSecs <= URGENT_SEC);
   const cooldownSecs = isCooldown ? Math.max(1, Math.ceil((evo?.cooldownRemainingMs ?? 0) / 1000)) : 0;
-  const useSegmentedPips = Boolean(isCharging && evo && evo.target <= 5);
+  const useSegmentedPips = Boolean(
+    evo && ((isCharging && evo.target <= 5) || (isActive && isPermanent && overchargeTarget <= 5))
+  );
 
   // Trigger value popup badge animation
   useEffect(() => {
@@ -191,15 +204,21 @@ const BeltItem: React.FC<BeltItemProps> = ({
     };
   }, [badge, ignitionId, motionOn, badgeOp, badgeScale, badgeY]);
 
-  // 1-shot SCALE.pop on progress tick + SPRING.lively pop on awakening entry
+  // 1-shot SCALE.pop on progress/overcharge tick + SPRING.lively pop on awakening / Tier boost
   const prevPhaseRef = useRef(phase);
   const prevProgressRef = useRef(evo?.progress ?? 0);
+  const prevTierRef = useRef(ascensionTier);
+  const prevOverchargeRef = useRef(overchargeProgress);
   useEffect(() => {
     const prevPhase = prevPhaseRef.current;
     const prevProgress = prevProgressRef.current;
+    const prevTier = prevTierRef.current;
+    const prevOvercharge = prevOverchargeRef.current;
     const curProgress = evo?.progress ?? 0;
     prevPhaseRef.current = phase;
     prevProgressRef.current = curProgress;
+    prevTierRef.current = ascensionTier;
+    prevOverchargeRef.current = overchargeProgress;
 
     if (!motionOn) {
       cancelAnimation(slotScale);
@@ -207,14 +226,17 @@ const BeltItem: React.FC<BeltItemProps> = ({
       return;
     }
 
-    if (phase === 'active' && prevPhase !== 'active') {
+    if ((phase === 'active' && prevPhase !== 'active') || (isActive && isPermanent && ascensionTier > prevTier)) {
       cancelAnimation(slotScale);
       slotScale.value = SCALE.reward;
       slotScale.value = withSpring(1, SPRING.lively);
       return () => cancelAnimation(slotScale);
     }
 
-    if (phase === 'charging' && curProgress > prevProgress) {
+    if (
+      (phase === 'charging' && curProgress > prevProgress) ||
+      (isActive && isPermanent && overchargeProgress > prevOvercharge)
+    ) {
       cancelAnimation(slotScale);
       slotScale.value = withSequence(
         withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.55), easing: EASE.pop }),
@@ -223,7 +245,7 @@ const BeltItem: React.FC<BeltItemProps> = ({
       return () => cancelAnimation(slotScale);
     }
     return undefined;
-  }, [phase, evo?.progress, motionOn, slotScale]);
+  }, [phase, evo?.progress, isActive, isPermanent, ascensionTier, overchargeProgress, motionOn, slotScale]);
 
   // State 3: Almost-Ready battery-safe opacity-only anticipation rim pulse
   useEffect(() => {
@@ -257,7 +279,7 @@ const BeltItem: React.FC<BeltItemProps> = ({
     return () => cancelAnimation(urgentOp);
   }, [isUrgent, liveLoopsOn, urgentOp]);
 
-  // GPU scaleX progress / smooth 60fps active drain / smooth 3000ms cooldown drain bar
+  // GPU scaleX progress / permanent Overcharge fill / timed drain / smooth 3000ms cooldown drain bar
   const evoProgress = evo?.progress ?? 0;
   const evoTarget = evo?.target ?? 1;
   const activeRemainingMs = evo?.activeRemainingMs ?? 0;
@@ -271,6 +293,22 @@ const BeltItem: React.FC<BeltItemProps> = ({
       return;
     }
     if (phase === 'active') {
+      if (isPermanent) {
+        // Permanent evolutions never expire: rail tracks Overcharge steps toward next Tier (zero 60fps drain)
+        const frac = Math.max(0, Math.min(1, overchargeProgress / Math.max(1, overchargeTarget)));
+        if (motionOn) {
+          railScaleX.value = withTiming(frac, { duration: MS.quick, easing: EASE.state });
+        } else {
+          cancelAnimation(railScaleX);
+          railScaleX.value = frac;
+        }
+        return () => cancelAnimation(railScaleX);
+      }
+      if (isOneShot) {
+        cancelAnimation(railScaleX);
+        railScaleX.value = 1;
+        return;
+      }
       const frac = Math.max(0, Math.min(1, activeRemainingMs / Math.max(1, activeDurationMs)));
       cancelAnimation(railScaleX);
       railScaleX.value = frac;
@@ -301,6 +339,10 @@ const BeltItem: React.FC<BeltItemProps> = ({
   }, [
     evo,
     phase,
+    isPermanent,
+    isOneShot,
+    overchargeProgress,
+    overchargeTarget,
     evoProgress,
     evoTarget,
     activeRemainingMs,
@@ -338,7 +380,15 @@ const BeltItem: React.FC<BeltItemProps> = ({
   if (counter) a11yParts.push(`countered by foe −${counter.reduction}% (${counter.label})`);
   if (evo) {
     if (isActive) {
-      a11yParts.push(`${evo.evolutionName} active, ${activeSecs} seconds remaining`);
+      if (isPermanent) {
+        a11yParts.push(
+          `${evo.evolutionName} active, permanent Tier ${ascensionTier}, next boost ${overchargeProgress} of ${overchargeTarget}`
+        );
+      } else if (isOneShot) {
+        a11yParts.push(`${evo.evolutionName} armed, one-shot finisher`);
+      } else {
+        a11yParts.push(`${evo.evolutionName} active, ${activeSecs} seconds remaining`);
+      }
     } else if (isCooldown) {
       a11yParts.push(`${evo.evolutionName} cooling down, ${cooldownSecs} seconds`);
     } else if (isAlmostReady) {
@@ -356,7 +406,15 @@ const BeltItem: React.FC<BeltItemProps> = ({
     : { top: Math.ceil(needY / 2), bottom: Math.ceil(needY / 2), left: dx, right: dx };
 
   const railFillColor = isActive
-    ? (isUrgent ? COLORS.impactRed : '#7C3AED')
+    ? isPermanent
+      ? isOverchargeAlmost
+        ? '#D97706'
+        : '#7C3AED'
+      : isOneShot
+        ? '#D97706'
+        : isUrgent
+          ? COLORS.impactRed
+          : '#7C3AED'
     : isCooldown
       ? '#6B7280'
       : isAlmostReady
@@ -364,10 +422,13 @@ const BeltItem: React.FC<BeltItemProps> = ({
         : '#7C3AED';
 
   const remainingToTrigger = evo ? Math.max(1, evo.target - evo.progress) : 1;
+  const pipCount = isActive && isPermanent ? overchargeTarget : (evo?.target ?? 0);
+  const pipFilled = isActive && isPermanent ? overchargeProgress : (evo?.progress ?? 0);
+  const pipAlmost = isActive && isPermanent ? isOverchargeAlmost : isAlmostReady;
   const pipArray = useMemo(() => {
-    if (!useSegmentedPips || !evo) return null;
-    return Array.from({ length: evo.target }, (_, i) => i);
-  }, [useSegmentedPips, evo]);
+    if (!useSegmentedPips || pipCount <= 0) return null;
+    return Array.from({ length: pipCount }, (_, i) => i);
+  }, [useSegmentedPips, pipCount]);
 
   return (
     <Anchor name={`weapon:${weapon.id}`}>
@@ -436,14 +497,14 @@ const BeltItem: React.FC<BeltItemProps> = ({
               {pipArray ? (
                 <View style={st.pipRow}>
                   {pipArray.map(idx => {
-                    const filled = idx < evo.progress;
-                    const isFinalPip = isAlmostReady && idx === evo.target - 1;
+                    const filled = idx < pipFilled;
+                    const isFinalPip = pipAlmost && idx === pipCount - 1;
                     return (
                       <View
                         key={idx}
                         style={[
                           st.pip,
-                          filled && (isAlmostReady ? st.pipAmber : st.pipViolet),
+                          filled && (pipAlmost ? st.pipAmber : st.pipViolet),
                           isFinalPip && st.pipReadyNext,
                         ]}
                       />
@@ -497,7 +558,34 @@ const BeltItem: React.FC<BeltItemProps> = ({
             </View>
           )}
 
-          {isActive && (
+          {isActive && isPermanent && (
+            <View
+              pointerEvents="none"
+              style={[st.evoPill, isOverchargeAlmost ? st.evoPillAlmost : st.evoPillActive]}
+              testID={`belt-evo-tier-${weapon.id}`}
+            >
+              <Text
+                style={[st.evoPillText, isOverchargeAlmost ? st.evoPillLightText : st.evoPillDarkText, pillFont]}
+                numberOfLines={1}
+              >
+                Tier {ascensionTier}
+              </Text>
+            </View>
+          )}
+
+          {isActive && isOneShot && (
+            <View
+              pointerEvents="none"
+              style={[st.evoPill, st.evoPillOneShot]}
+              testID={`belt-evo-oneshot-${weapon.id}`}
+            >
+              <Text style={[st.evoPillText, st.evoPillOneShotText, pillFont]} numberOfLines={1}>
+                1-Shot
+              </Text>
+            </View>
+          )}
+
+          {isActive && !isPermanent && !isOneShot && (
             <View
               pointerEvents="none"
               style={[st.evoPill, isUrgent ? st.evoPillUrgent : st.evoPillActive]}
@@ -763,6 +851,10 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.actionYellow,
     borderColor: COLORS.slateCharcoal,
   },
+  evoPillOneShot: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#DC2626',
+  },
   evoPillUrgent: {
     backgroundColor: COLORS.impactRed,
     borderColor: COLORS.slateCharcoal,
@@ -782,6 +874,9 @@ const st = StyleSheet.create({
   },
   evoPillDarkText: {
     color: COLORS.slateCharcoal,
+  },
+  evoPillOneShotText: {
+    color: '#991B1B',
   },
   evoPillLightText: {
     color: '#FFFFFF',

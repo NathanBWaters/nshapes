@@ -1125,16 +1125,16 @@ describe('D10 — Key P0 Bugfixes', () => {
     expect(fog.slotBonus?.[4]).toBeGreaterThanOrEqual(1);
     expect(eventsOf(fog, 'shading_on').length).toBeGreaterThanOrEqual(1);
 
-    // 2. flint-spark:hellfire-corona -> burning a Sticky card strips Sticky, spreads fire, +1 perm burn damage
+    // 2. flint-spark:hellfire-corona -> burning a Sticky card strips Sticky, ignites row, multiplies burnMult ×1.3
     let hell = startV2Fight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' }, { seed: 53 });
     hell = runReducer(hell, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
     const hBoard = cleanBoard();
     hBoard[4] = { ...hBoard[4], health: 2, onFire: true };
     hell = { ...hell, board: hBoard };
     hell = runReducer(hell, { type: 'BURN', card: hBoard[4] });
-    expect(hell.fightScaling?.burnDamageBonus ?? 0).toBeGreaterThanOrEqual(1);
+    expect(hell.fightScaling?.burnMult ?? 1).toBeCloseTo(1.3, 3);
 
-    // 3. prismatic-ray:prism-refraction -> laser through Holo drains Holo, fires perpendicular laser, +3 laserDamage
+    // 3. prismatic-ray:prism-refraction -> laser through Holo drains Holo, fires perpendicular laser, multiplies blastMult ×1.35
     let refr = startV2Fight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:prism-refraction' }, { seed: 55 });
     refr = runReducer(refr, { type: 'DEV_TRIGGER_EVO', weaponId: 'prismatic-ray' });
     const rBoard = cleanBoard();
@@ -1146,12 +1146,12 @@ describe('D10 — Key P0 Bugfixes', () => {
       stats: { ...refr.stats, laserChance: 100 },
     };
     const afterRefr = matchAndReplace(refr, [refr.board[0], refr.board[1], refr.board[2]]);
-    expect(afterRefr.fightScaling?.laserDamageBonus ?? 0).toBeGreaterThanOrEqual(3);
+    expect(afterRefr.fightScaling?.blastMult ?? 1).toBeGreaterThanOrEqual(1.35);
     expect(afterRefr.fightMetrics.lasers).toBeGreaterThanOrEqual(2);
 
-    // 4. collectors-album:mint-completion -> +15 damage per banished color
+    // 4. collectors-album:mint-completion -> +40% Set damage per banished color (cap 2)
     const mintEvo = getWeaponEvolution('collectors-album:mint-completion')!;
-    expect(mintEvo.source.modifiers?.setDamagePerScale?.[0]).toEqual({ scale: 'banishedColors', amount: 15, cap: 30 });
+    expect(mintEvo.source.modifiers?.setMultPerScale?.[0]).toEqual({ scale: 'banishedColors', perUnit: 0.4, cap: 2 });
 
     // 5. decoy:red-herring -> skipping Parry sacrifices Decoy for wave Shield + blasts row (+25 dmg)
     let decoy = startV2Fight(
@@ -1192,12 +1192,12 @@ describe('D10 — Key P0 Bugfixes', () => {
     expect(decoy.hearts).toBe(4); // wave Shield blocked the skipped-parry strike!
     expect(hpBeforeDecoy - decoy.foeHp).toBeGreaterThanOrEqual(25);
 
-    // 6. thorn-bush:crown-of-thorns -> fires ONCE (1/turn) on hurt or shieldBlocked
+    // 6. thorn-bush:crown-of-thorns -> fires ONCE (1/turn) on hurt or shieldBlocked (×1.4 Sets + row blast)
     let crown = startV2Fight(['thorn-bush'], { 'thorn-bush': 'thorn-bush:crown-of-thorns' }, { seed: 59 });
     crown = runReducer(crown, { type: 'DEV_TRIGGER_EVO', weaponId: 'thorn-bush' });
     crown = { ...crown, board: cleanBoard(), hearts: 4, maxHearts: 4, shields: 1, waveShields: 0 };
     crown = runReducer(crown, { type: 'INVALID', cards: [crown.board[0], crown.board[3], crown.board[8]] });
-    expect(crown.fightScaling?.thornDamageBonus ?? 0).toBe(6); // Single fire (+6), NOT double!
+    expect(crown.fightScaling?.fightMults?.['evo:thorn-bush:crown-of-thorns']?.value).toBeCloseTo(1.4, 3); // Single fire (×1.4), NOT double!
 
     // 7. long-fuse:demolition-clock -> 2 hot fuses on board + match one -> detonate all fuses + Board Wipe + ends evo
     let demo = startV2Fight(['long-fuse'], { 'long-fuse': 'long-fuse:demolition-clock' }, { seed: 61 });

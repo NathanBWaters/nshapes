@@ -30,6 +30,9 @@ import {
   type ChiaroscuroFlashProps,
 } from '../fx/ChiaroscuroFlash';
 import { fxMs } from '../fx/clock';
+import { getWeaponEvolution } from '../data/evolutions';
+import type { WeaponEvolutionLifecycle } from '../types';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { DARK, INK, TONE } from './ui';
 
 export { HIT_TIERS, hitTier } from '../fx/script';
@@ -63,7 +66,11 @@ export interface EvolutionBannerEntry {
   name: string;
   icon: IconName;
   text: string;
-  seconds: number;
+  /** Optional active duration (only displayed for legacy `'timed'` evolutions) */
+  seconds?: number;
+  lifecycle?: WeaponEvolutionLifecycle;
+  ascensionTier?: number;
+  oneShot?: boolean;
   weapon?: Weapon;
 }
 
@@ -77,13 +84,36 @@ export interface EvolutionBannerProps {
   icon?: IconName;
   text?: string;
   seconds?: number;
+  lifecycle?: WeaponEvolutionLifecycle;
+  ascensionTier?: number;
+  oneShot?: boolean;
   weapon?: Weapon;
   seq: number;
 }
 
+const resolveBannerLifecycle = (entry: EvolutionBannerEntry): WeaponEvolutionLifecycle => {
+  if (entry.lifecycle) return entry.lifecycle;
+  if (entry.oneShot) return 'one_shot';
+  if (entry.id) {
+    const def = getWeaponEvolution(entry.id);
+    if (def) return resolveEvolutionLifecycle(def);
+  }
+  return 'permanent';
+};
+
+const bannerLifecycleTag = (entry: EvolutionBannerEntry): string => {
+  const lc = resolveBannerLifecycle(entry);
+  if (lc === 'one_shot') return 'ONE-SHOT';
+  if (lc === 'permanent') {
+    const tier = entry.ascensionTier ?? 1;
+    return tier > 1 ? `TIER ${tier}` : 'PERMANENT';
+  }
+  return entry.seconds ? `${entry.seconds}s` : 'ACTIVE';
+};
+
 /**
  * Full-width non-blocking banner (`pointerEvents="none"`, zero fight-clock freeze)
- * for single-weapon repeat awakenings and multi-trigger coalescing (`<Evo 1> + <Evo 2> ACTIVE!`).
+ * for single-weapon repeat awakenings, Tier boosts, and multi-trigger coalescing (`<Evo 1> + <Evo 2> ACTIVE!`).
  */
 export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
   entries,
@@ -92,7 +122,10 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
   name,
   icon = 'lorc/crystal-shine',
   text = '',
-  seconds = 18,
+  seconds,
+  lifecycle,
+  ascensionTier,
+  oneShot,
   weapon,
   seq,
 }) => {
@@ -100,7 +133,7 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
     entries && entries.length > 0
       ? entries
       : name
-        ? [{ id: evolutionId ?? recipeId ?? '', name, icon, text, seconds, weapon }]
+        ? [{ id: evolutionId ?? recipeId ?? '', name, icon, text, seconds, lifecycle, ascensionTier, oneShot, weapon }]
         : [];
   const first = resolved[0];
   const soundId = first?.id || evolutionId || recipeId;
@@ -170,7 +203,7 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
   if (!first) return null;
 
   const isMulti = resolved.length > 1;
-  const maxSecs = resolved.reduce((m, e) => Math.max(m, e.seconds), first.seconds);
+  const anyAscended = resolved.some(e => (e.ascensionTier ?? 1) > 1);
   const headline =
     resolved.length === 1
       ? `${first.name}!`
@@ -201,8 +234,8 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
           <Icon name="lorc/crystal-shine" size={10} color={COLORS.actionYellow} noShadow />
           <Text style={st.bannerEyebrow} numberOfLines={1}>
             {isMulti
-              ? `${resolved.length}× EVOLUTION ACTIVE · ${maxSecs}s`
-              : `${first.weapon ? `${first.weapon.name.toUpperCase()} · ` : 'EVOLUTION · '}${first.seconds}s`}
+              ? `${resolved.length}× ${anyAscended ? 'EVOLUTIONS POWERED UP' : 'EVOLUTIONS ACTIVE'}`
+              : `${first.weapon ? `${first.weapon.name.toUpperCase()} · ` : 'EVOLUTION · '}${bannerLifecycleTag(first)}`}
           </Text>
         </View>
         <Text style={st.bannerName} numberOfLines={1} adjustsFontSizeToFit>{headline}</Text>
@@ -225,6 +258,11 @@ export const EvolutionRing: React.FC<{
   name: string;
   remainingMs: number;
   durationMs: number;
+  /** When true, renders permanent Tier + Overcharge progress instead of a draining countdown ring */
+  permanent?: boolean;
+  ascensionTier?: number;
+  overchargeProgress?: number;
+  overchargeTarget?: number;
   compact?: boolean;
   /** Whether the fight clock is actively ticking (pauses smooth interpolation when halted) */
   active?: boolean;
@@ -235,6 +273,10 @@ export const EvolutionRing: React.FC<{
   name,
   remainingMs,
   durationMs,
+  permanent = false,
+  ascensionTier = 1,
+  overchargeProgress = 0,
+  overchargeTarget = 1,
   compact = false,
   active = true,
   effects = true,
@@ -247,15 +289,21 @@ export const EvolutionRing: React.FC<{
   const r = compact ? 10.5 : 14;
   const c = 2 * Math.PI * r;
   const halfC = c / 2;
-  const frac = durationMs > 0 ? Math.max(0, Math.min(1, remainingMs / durationMs)) : 0;
+  const tier = Math.max(1, ascensionTier);
+  const ocTarget = Math.max(1, overchargeTarget);
+  const frac = permanent
+    ? Math.max(0, Math.min(1, overchargeProgress / ocTarget))
+    : durationMs > 0
+      ? Math.max(0, Math.min(1, remainingMs / durationMs))
+      : 0;
   const secs = Math.ceil(remainingMs / 1000);
-  const urgent = secs <= 5 && remainingMs > 0;
+  const urgent = !permanent && secs <= 5 && remainingMs > 0;
   const ringColor = urgent ? COLORS.impactRed : TONE.evoReady;
 
-  // Smooth 60fps GPU drain interpolation over EVO_TICK_MS
+  // Smooth 60fps GPU drain interpolation over EVO_TICK_MS (disabled on permanent evos)
   const fracSv = useSharedValue(frac);
   const prevDurationRef = useRef(durationMs);
-  const glideActive = active && appActive && effects && !reducedMotion && durationMs > 0 && remainingMs > 0;
+  const glideActive = !permanent && active && appActive && effects && !reducedMotion && durationMs > 0 && remainingMs > 0;
 
   useEffect(() => {
     const reset = prevDurationRef.current !== durationMs;
@@ -441,29 +489,37 @@ export const EvolutionRing: React.FC<{
     </View>
   );
 
+  const a11yLabel = permanent
+    ? `${name} permanent evolution, Tier ${tier}, next boost ${overchargeProgress} of ${ocTarget}`
+    : `${name} evolution, ${secs} seconds left`;
+
   if (compact) {
     return (
       <Animated.View
         style={[st.ringPill, urgent && st.ringPillUrgent, enterStyle]}
-        accessibilityLabel={`${name} evolution, ${secs} seconds left`}
+        accessibilityLabel={a11yLabel}
         testID="evolution-ring"
       >
         {urgent && (
           <Animated.View pointerEvents="none" style={[st.ringPillUrgentRim, urgentRimStyle]} />
         )}
         {dial}
-        <Text style={[st.ringPillSecs, urgent && st.ringSecsUrgent]}>{secs}s</Text>
+        <Text style={[st.ringPillSecs, urgent && st.ringSecsUrgent]}>
+          {permanent ? `Tier ${tier}` : `${secs}s`}
+        </Text>
       </Animated.View>
     );
   }
   return (
     <Animated.View
       style={[st.ring, enterStyle]}
-      accessibilityLabel={`${name} evolution, ${secs} seconds left`}
+      accessibilityLabel={a11yLabel}
       testID="evolution-ring"
     >
       {dial}
-      <Text style={[st.ringSecs, urgent && st.ringSecsUrgent]}>{secs}</Text>
+      <Text style={[st.ringSecs, urgent && st.ringSecsUrgent]}>
+        {permanent ? `★${tier}` : `${secs}`}
+      </Text>
     </Animated.View>
   );
 };

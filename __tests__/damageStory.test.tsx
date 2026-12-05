@@ -472,14 +472,14 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('weapon-explainer-blast-powder')).toBeTruthy();
     expect(view.queryByTestId('damage-source-explainer-weapon:blast-powder')).toBeNull();
 
-    // 2. Per-Weapon Timed Evolution (zero universal +0 opening/+0 flat/+0% boilerplate)
-    const clusterSecs = Math.round(cluster.durationMs / 1000);
+    // 2. Per-Weapon Permanent Evolution (zero universal +0 boilerplate or stale timed duration)
     fireEvent.press(view.getByTestId('battle-damage-story-row-1'));
     expect(view.getByTestId(`damage-source-explainer-evo:${cluster.id}`)).toBeTruthy();
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(cluster.tagline, { exact: false });
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(
-      new RegExp(`Lasts ${clusterSecs}s\\.`)
+      /Permanent — stays active all fight/
     );
+    expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).not.toHaveTextContent(/Lasts \d+s/);
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).not.toHaveTextContent(/\+0 opening burst|\+0 flat base|\+0% Set multiplier/);
     expect(view.getByTestId(`damage-source-result-evo:${cluster.id}`)).toHaveTextContent(/THIS BATTLE.*180 total damage/);
     fireEvent.press(view.getByTestId(`damage-source-toggle-evo:${cluster.id}`));
@@ -601,8 +601,8 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('replay-gear-passive:scrappy')).toBeTruthy();
 
     // Rich canonical copy & expandable details work inside FightReplay too
-    const clusterDurSec = Math.round(getWeaponEvolution(evoId)!.durationMs / 1000);
-    expect(view.getByTestId(`damage-source-what-evo:${evoId}`)).toHaveTextContent(new RegExp(`Lasts ${clusterDurSec}s`));
+    expect(view.getByTestId(`damage-source-what-evo:${evoId}`)).toHaveTextContent(/Permanent — stays active all fight/);
+    expect(view.getByTestId(`damage-source-what-evo:${evoId}`)).not.toHaveTextContent(/Lasts \d+s/);
     expect(view.getByTestId('damage-source-what-passive:scrappy')).toHaveTextContent(PASSIVES.scrappy.text, { exact: false });
 
     view.unmount();

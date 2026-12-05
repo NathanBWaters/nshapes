@@ -608,7 +608,8 @@ describe('the stage', () => {
     );
     expect(view.getByText(evo.name)).toBeTruthy();
     expect(view.getByText(evo.tagline)).toBeTruthy();
-    expect(view.getByText('20s ACTIVE')).toBeTruthy();
+    expect(view.getByText('PERMANENT')).toBeTruthy();
+    expect(view.queryByText('20s ACTIVE')).toBeNull();
     fireEvent.press(view.getByTestId('evolution-cutin'));
     act(() => {
       jest.advanceTimersByTime(200);

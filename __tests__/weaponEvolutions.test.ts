@@ -327,7 +327,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     )!;
     expect(evo).toBeDefined();
 
-    // Evolution Lab tier 2 adds +4000ms (and reduces Overcharge target by 1); Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call
+    // Evolution Lab tier 2 adds +4000ms (and reduces Overcharge target by 2, min 2); Encore Mask Lv 1 adds +4000ms + 24 blast + ×1.3 Curtain Call
     let s = startEvoFight(
       [evo.weaponId, 'encore-mask'],
       { [evo.weaponId]: evo.id, 'encore-mask': 'encore-mask:standing-ovation' },
@@ -1102,6 +1102,23 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     expect(trackerOf(easy, 'blast-powder').overchargeTarget).toBe(5);
     expect(easy.fightScaling?.fightMults?.['evo:blast-powder:cluster-charge']?.value).toBeCloseTo(1.1, 4);
 
+    // Workshop Evolution Lab tiers 1/2/3 reduce permanent Overcharge target by 1/2/3 steps (minimum 2)
+    for (const [labTier, expectedT1, expectedT2] of [
+      [1, 2, 4],
+      [2, 2, 3],
+      [3, 2, 2],
+    ] as const) {
+      let labRun = startEvoFight(
+        ['blast-powder'],
+        { 'blast-powder': 'blast-powder:cluster-charge' },
+        { upgrades: { evolution_lab: labTier } }
+      );
+      labRun = runReducer(labRun, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+      expect(trackerOf(labRun, 'blast-powder').overchargeTarget).toBe(expectedT1);
+      labRun = runReducer(labRun, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+      expect(trackerOf(labRun, 'blast-powder').overchargeTarget).toBe(expectedT2);
+    }
+
     // Rare-gated Tier 3 Hard: rainbow-charm:spectrum-flare (ascensionTargetStep: 0 -> flat target, ×1.25 on ignition & Ascension)
     let hard = startEvoFight(['rainbow-charm'], { 'rainbow-charm': 'rainbow-charm:spectrum-flare' });
     hard = runReducer(hard, { type: 'DEV_TRIGGER_EVO', weaponId: 'rainbow-charm' });
@@ -1153,7 +1170,6 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     snow = playSet(snow);
     expect(snow.gear.snowball).toBe(0);
     expect(snow.fightScaling?.fightMults?.['evo:snowball:glacier-juggernaut']?.value ?? 1).toBeCloseTo(2.2, 4);
-    expect(snow.fightScaling?.snowballStepBonus).toBe(2);
     expect(trackerOf(snow, 'snowball').phase).toBe('cooldown');
 
     // 2. Link Stone Circuit Breaker: next Set snaps all Links -> +0.25×/Link permanent fightMult & ends early
@@ -1180,7 +1196,6 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     mir = playSet(mir);
     expect((mir.slotBonus ?? []).reduce((a, b) => a + b, 0)).toBe(0);
     expect(mir.fightScaling?.fightMults?.['evo:mirror-shard:silver-reflection']?.value).toBeCloseTo(1.6, 4);
-    expect(mir.fightScaling?.slotPowerGainBonus).toBe(1);
     expect(trackerOf(mir, 'mirror-shard').phase).toBe('cooldown');
   });
 
