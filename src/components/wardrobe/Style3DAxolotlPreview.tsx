@@ -15,10 +15,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import { MOCHI_INK } from '@/rig/mannequin';
+import type { EyeStyleId, RigEmotionId } from '@/rig/types';
 import { MONO_FONT } from '@/utils/fonts';
-import type { AxolotlClipId, AxolotlToonController } from '@/three/axolotlToonRenderer';
+import type {
+  AxolotlClipId,
+  AxolotlCoreClipId,
+  AxolotlEmoteClipId,
+  AxolotlToonController,
+} from '@/three/axolotlToonRenderer';
 
-export type { AxolotlClipId };
+export type { AxolotlClipId, AxolotlCoreClipId, AxolotlEmoteClipId };
 
 export type ThreeDTrackId = 'track_a';
 
@@ -35,7 +41,7 @@ export const THREE_D_TRACKS: readonly ThreeDTrackMeta[] = [
     id: 'track_a',
     label: 'Track A · Blender',
     shortLabel: 'Track A',
-    description: 'Headless Blender 5.3 + 2D-cel shader (Dream Loop 8.2/10)',
+    description: 'Headless Blender 5.3 + 2D-cel shader (14 clips · 23 faces · 10 eyes)',
     available: true,
   },
 ];
@@ -55,6 +61,28 @@ export const THREE_D_CLIPS: readonly ThreeDClipMeta[] = [
   { id: 'neutral', label: 'Neutral', caption: '3D Track A · Canonical Pose0' },
 ];
 
+export const THREE_D_EMOTE_CLIPS: readonly ThreeDClipMeta[] = [
+  { id: 'victory_boogie', label: 'Boogie', caption: '3D Emote · Victory Boogie!' },
+  { id: 'cool_shades_flex', label: 'Shades', caption: '3D Emote · Cool Shades Flex!' },
+  { id: 'happy_zoomies_spin', label: '360° Spin', caption: '3D Emote · Happy Zoomies 360° Spin!' },
+  { id: 'counter_stance', label: 'Parry', caption: '3D Emote · Counter Stance!' },
+  { id: 'muscle_flex', label: 'Flex', caption: '3D Emote · Muscle Flex!' },
+  { id: 'dramatic_oops', label: 'Oops', caption: '3D Emote · Dramatic Oops!' },
+  { id: 'hero_bow', label: 'Hero Bow', caption: '3D Emote · Hero Bow!' },
+  { id: 'bouncy_vibe', label: 'Vibe ;P', caption: '3D Emote · Bouncy Vibe!' },
+];
+
+export const ALL_THREE_D_CLIPS: readonly ThreeDClipMeta[] = [
+  ...THREE_D_CLIPS,
+  ...THREE_D_EMOTE_CLIPS,
+];
+
+const THREE_D_EMOTE_CLIP_SET = new Set<string>(THREE_D_EMOTE_CLIPS.map((c) => c.id));
+
+export function isThreeDEmoteClipId(id: string): id is AxolotlEmoteClipId {
+  return THREE_D_EMOTE_CLIP_SET.has(id);
+}
+
 const AXOLOTL_TRACK_A_GLB = require('../../../assets/3d/axolotl-blender.glb');
 
 async function resolveTrackGlbUrl(track: ThreeDTrackId): Promise<string> {
@@ -70,6 +98,8 @@ async function resolveTrackGlbUrl(track: ThreeDTrackId): Promise<string> {
 
 export interface Style3DAxolotlPreviewProps {
   clip: AxolotlClipId;
+  emotion?: RigEmotionId | null;
+  eyeStyle?: EyeStyleId;
   track: ThreeDTrackId;
   /** Strictly pauses requestAnimationFrame when modal is closed or app is backgrounded. */
   active: boolean;
@@ -85,6 +115,8 @@ export interface Style3DAxolotlPreviewProps {
 
 export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   clip,
+  emotion = null,
+  eyeStyle = 'spiral_swirl',
   track,
   active,
   yawDeg,
@@ -103,6 +135,8 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 
   const activeRef = useRef(active);
   const clipRef = useRef(clip);
+  const emotionRef = useRef<RigEmotionId | null>(emotion);
+  const eyeStyleRef = useRef<EyeStyleId>(eyeStyle);
   const autoSpinRef = useRef(autoSpin);
   const yawRef = useRef(yawDeg);
   const pitchRef = useRef(pitchDeg);
@@ -125,6 +159,22 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       ctrlRef.current.renderOnce();
     }
   }, [clip]);
+
+  useEffect(() => {
+    emotionRef.current = emotion;
+    if (ctrlRef.current) {
+      ctrlRef.current.setEmotion(emotion);
+      ctrlRef.current.renderOnce();
+    }
+  }, [emotion]);
+
+  useEffect(() => {
+    eyeStyleRef.current = eyeStyle;
+    if (ctrlRef.current) {
+      ctrlRef.current.setEyeStyle(eyeStyle);
+      ctrlRef.current.renderOnce();
+    }
+  }, [eyeStyle]);
 
   useEffect(() => {
     autoSpinRef.current = autoSpin;
@@ -191,6 +241,8 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
           return;
         }
 
+        ctrl.setEyeStyle(eyeStyleRef.current);
+        ctrl.setEmotion(emotionRef.current);
         ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
         ctrl.playClip(clipRef.current, 0);
         ctrl.renderOnce();

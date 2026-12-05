@@ -58,7 +58,7 @@ import {
   type RigReactionEvent,
   type RigReactionType,
 } from '@/rig';
-import { EYE_STYLES, EYE_STYLES_BY_ID } from '@/rig/emotions';
+import { EYE_STYLES, EYE_STYLES_BY_ID, resolveEyeStyle } from '@/rig/emotions';
 import { MOCHI_INK } from '@/rig/mannequin';
 import {
   COSMETIC_SLOTS,
@@ -80,8 +80,11 @@ import {
 } from '@/rig/wardrobeStore';
 import { CosmeticThumb } from './CosmeticThumb';
 import {
+  ALL_THREE_D_CLIPS,
+  isThreeDEmoteClipId,
   Style3DAxolotlPreview,
   THREE_D_CLIPS,
+  THREE_D_EMOTE_CLIPS,
   THREE_D_TRACKS,
   type AxolotlClipId,
   type ThreeDTrackId,
@@ -148,42 +151,20 @@ const THREE_D_ANGLES: readonly { label: string; yaw: number }[] = [
   { label: 'Back', yaw: 180 },
 ];
 
-function mapEmotionTo3DClip(emotionId: RigEmotionId): AxolotlClipId {
-  switch (emotionId) {
-    case 'fired_up':
-    case 'counter_parry':
-    case 'shield_block':
-    case 'confident':
-      return 'attack';
-    case 'ecstatic_joy':
-    case 'victory_proud':
-    case 'heal_bliss':
-    case 'pet_blush':
-    case 'cool_shades':
-      return 'cheer';
-    case 'pain_wince':
-    case 'mistake_oops':
-    case 'silly_blep':
-      return 'hurt';
-    case 'sleepy_doze':
-    case 'grace_relief':
-      return 'sleepy';
-    default:
-      return 'idle';
-  }
-}
-
-function mapEmoteTo3DClip(emoteId: string): AxolotlClipId {
-  const lower = emoteId.toLowerCase();
-  if (lower.includes('sleep') || lower.includes('nap') || lower.includes('chill')) return 'sleepy';
-  if (lower.includes('attack') || lower.includes('flex') || lower.includes('battle') || lower.includes('zoom')) {
-    return 'attack';
-  }
-  if (lower.includes('oops') || lower.includes('wince') || lower.includes('shy') || lower.includes('puff')) {
-    return 'hurt';
-  }
-  return 'cheer';
-}
+const THREE_D_TAP_CYCLE: readonly AxolotlClipId[] = [
+  'cheer',
+  'bouncy_vibe',
+  'cool_shades_flex',
+  'hurt',
+  'happy_zoomies_spin',
+  'victory_boogie',
+  'hero_bow',
+  'muscle_flex',
+  'dramatic_oops',
+  'counter_stance',
+  'attack',
+  'sleepy',
+];
 
 const INK = MOCHI_INK;
 
@@ -448,15 +429,25 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         sfx(selection === 'default' ? 'click' : 'deselect');
         setEyeStyle(activeCharId, 'default');
         pulseStagePop();
-        flashCaption(`Signature eyes for ${activeCharacter.name}`);
+        if (renderMode === '3d' && activeCharId === 'axolotl') {
+          setThreeDClip('neutral');
+          flashCaption(`3D Eyes: Signature Spiral`);
+        } else {
+          flashCaption(`Signature eyes for ${activeCharacter.name}`);
+        }
         return;
       }
       sfx('confirm');
       setEyeStyle(activeCharId, selection);
       pulseStagePop();
-      flashCaption(`Eyes: ${eyeDef?.name ?? selection} — FREE!`);
+      if (renderMode === '3d' && activeCharId === 'axolotl') {
+        setThreeDClip('neutral');
+        flashCaption(`3D Eyes: ${eyeDef?.name ?? selection}`);
+      } else {
+        flashCaption(`Eyes: ${eyeDef?.name ?? selection} — FREE!`);
+      }
     },
-    [activeCharId, activeCharacter.name, activeEyeStyle, setEyeStyle, pulseStagePop, flashCaption]
+    [activeCharId, activeCharacter.name, activeEyeStyle, setEyeStyle, pulseStagePop, renderMode, flashCaption]
   );
 
   const handlePlayEmote = useCallback(
@@ -468,9 +459,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setActiveEmote(emote);
       setEmotePlayId((n) => n + 1);
       if (renderMode === '3d' && activeCharId === 'axolotl') {
-        const mapped = mapEmoteTo3DClip(emote.id);
-        setThreeDClip(mapped);
-        flashCaption(`3D preview: ${mapped} (${emote.name})`);
+        const clipId: AxolotlClipId = isThreeDEmoteClipId(emote.id) ? emote.id : 'cheer';
+        setThreeDClip(clipId);
+        flashCaption(`3D Emote: ${emote.name}`);
       } else {
         flashCaption(`Emote: ${emote.name}`);
       }
@@ -481,8 +472,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const handleStopEmote = useCallback(() => {
     sfx('deselect');
     setActiveEmote(null);
+    if (renderMode === '3d' && activeCharId === 'axolotl') {
+      setThreeDClip('idle');
+    }
     flashCaption('Emote stopped');
-  }, [flashCaption]);
+  }, [renderMode, activeCharId, flashCaption]);
 
   const handleToggleFavoriteEmote = useCallback(
     (emote: EmoteDef) => {
@@ -533,17 +527,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     (clipId: AxolotlClipId) => {
       sfx('click');
       triggerHaptic('light');
+      setSelectedEmotion(null);
       setThreeDClip(clipId);
-      const meta = THREE_D_CLIPS.find((c) => c.id === clipId);
+      const matchingEmote = EMOTES.find((e) => e.id === clipId) ?? null;
+      setActiveEmote(matchingEmote);
+      const meta = ALL_THREE_D_CLIPS.find((c) => c.id === clipId);
       if (meta) flashCaption(meta.caption);
     },
     [flashCaption]
   );
 
   const handle3DTap = useCallback(() => {
-    const idx = THREE_D_CLIPS.findIndex((c) => c.id === threeDClip);
-    const next = THREE_D_CLIPS[(idx + 1) % THREE_D_CLIPS.length];
-    handleSelect3DClip(next.id);
+    const idx = THREE_D_TAP_CYCLE.indexOf(threeDClip);
+    const next = THREE_D_TAP_CYCLE[(idx + 1) % THREE_D_TAP_CYCLE.length];
+    handleSelect3DClip(next);
   }, [threeDClip, handleSelect3DClip]);
 
   const handle3DOrbitChange = useCallback((nextYaw: number, nextPitch: number) => {
@@ -643,6 +640,19 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       testID="style-store-3d-anim-bar"
     >
       {THREE_D_CLIPS.map((c) => {
+        const isOn = threeDClip === c.id && !selectedEmotion;
+        return (
+          <TouchableOpacity
+            key={c.id}
+            testID={`style-store-3d-clip-${c.id}`}
+            onPress={() => handleSelect3DClip(c.id)}
+            style={[st.quickEmoChip, isOn && st.threeDClipChipActive]}
+          >
+            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{c.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+      {THREE_D_EMOTE_CLIPS.map((c) => {
         const isOn = threeDClip === c.id;
         return (
           <TouchableOpacity
@@ -874,7 +884,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               <Text style={st.stageCharTag} numberOfLines={1}>
                 {is3DMode
                   ? isAxolotl3D
-                    ? `${active3DTrackMeta.label} · Cosmetics 2D-only`
+                    ? `${active3DTrackMeta.label} · 14 clips · 23 faces · 10 eyes`
                     : '3D test mode · Axolotl only'
                   : activeCharacter.tagline}
               </Text>
@@ -913,6 +923,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 <>
                   <Style3DAxolotlPreview
                     clip={threeDClip}
+                    emotion={selectedEmotion}
+                    eyeStyle={resolveEyeStyle(activeCharacter, activeEyeStyle)}
                     track={threeDTrack}
                     active={visible && appActive}
                     yawDeg={threeDYaw}
@@ -1555,11 +1567,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       sfx('click');
                       setPreferNeutralEyes(false);
                       setActiveEmote(null);
-                      setSelectedEmotion(isOn ? null : meta.id);
+                      const nextEmotion = isOn ? null : meta.id;
+                      setSelectedEmotion(nextEmotion);
                       if (renderMode === '3d' && activeCharId === 'axolotl') {
-                        const mapped = mapEmotionTo3DClip(meta.id);
-                        setThreeDClip(mapped);
-                        flashCaption(`3D preview: ${mapped} (${meta.shortLabel})`);
+                        setThreeDClip('idle');
+                        flashCaption(nextEmotion ? `3D Face: ${meta.label}` : '3D Auto Expression');
                       }
                     }}
                     activeOpacity={0.85}
