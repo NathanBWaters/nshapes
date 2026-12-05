@@ -259,6 +259,86 @@ describe('FeedbackDeckScreen & In-Game Entry Points', () => {
     expect(view.getByTestId('feedback-composer-evolution-mending-charm:sanctuary-pulse')).toBeTruthy();
   });
 
+  it('displays the Change Ledger for addressed feedback and lets the user submit fresh follow-up notes without losing old rounds', async () => {
+    const initialSaved = saveItemFeedback({
+      targetType: 'weapon',
+      targetId: 'fortune-token',
+      verdict: 'needs_work',
+      tags: ['too_weak'],
+      note: '5% is too low, needs scaling!',
+    });
+
+    const addressedFromServer: ItemFeedbackEntry = {
+      ...initialSaved,
+      id: 'srv-ft-1',
+      status: 'addressed',
+      agentReply: 'Raised base chance to 15% and added 3-color streak growth (+10% up to 50%).',
+      resolvedInVersion: '0.1.281',
+      history: [
+        {
+          id: 'hist-1',
+          round: 1,
+          verdict: 'needs_work',
+          tags: ['too_weak'],
+          note: '5% is too low, needs scaling!',
+          copySnapshot: initialSaved.copySnapshot,
+          appVersion: '0.1.278',
+          balanceEra: 'E39',
+          submittedAt: initialSaved.updatedAt,
+          agentReply: 'Raised base chance to 15% and added 3-color streak growth (+10% up to 50%).',
+          resolvedInVersion: '0.1.281',
+          resolvedAt: initialSaved.updatedAt + 5000,
+        },
+      ],
+      updatedAt: initialSaved.updatedAt + 5000,
+    };
+
+    const mockFetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/feedback') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ entry: { ...addressedFromServer, status: 'open' }, created: true }),
+        } as Response;
+      }
+      if (url.includes('/feedback/mine')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ entries: [addressedFromServer], playerId: 'p-1' }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({}) } as Response;
+    });
+
+    await flushPendingFeedback({ fetchImpl: mockFetch as unknown as typeof fetch });
+    await syncMyFeedbackFromServer({ fetchImpl: mockFetch as unknown as typeof fetch });
+
+    const view = render(wrap(<FeedbackDeckScreen initialType="weapon" initialItemId="fortune-token" />));
+    const baseComposer = view.getByTestId('feedback-composer-weapon-fortune-token');
+
+    // Change Ledger shows Round 1 old feedback + AI change note!
+    expect(within(baseComposer).getByTestId('feedback-change-ledger')).toBeTruthy();
+    expect(within(baseComposer).getByTestId('feedback-ledger-round-1')).toHaveTextContent(/5% is too low/);
+    expect(within(baseComposer).getByTestId('feedback-ledger-round-1')).toHaveTextContent(/Raised base chance to 15%/);
+
+    // Composer starts fresh & blank for follow-up notes on the updated weapon!
+    expect(within(baseComposer).getByTestId('feedback-note-input').props.value).toBe('');
+
+    // Submit Round 2 follow-up note -> preserves Round 1 permanently in the Change Ledger!
+    fireEvent.press(within(baseComposer).getByTestId('feedback-verdict-love'));
+    fireEvent.changeText(within(baseComposer).getByTestId('feedback-note-input'), '15% + streak feels great now!');
+    fireEvent.press(within(baseComposer).getByTestId('feedback-save-btn'));
+
+    const updated = getFeedbackSnapshot().entriesByKey['weapon:fortune-token'];
+    expect(updated.status).toBe('open');
+    expect(updated.verdict).toBe('love');
+    expect(updated.note).toBe('15% + streak feels great now!');
+    expect(updated.history).toHaveLength(1);
+    expect(updated.history?.[0].note).toBe('5% is too low, needs scaling!');
+    expect(updated.history?.[0].resolvedInVersion).toBe('0.1.281');
+  });
+
   it('opens the public Feedback Deck straight from SettingsSheet', () => {
     const onClose = jest.fn();
     const view = render(wrap(<SettingsSheet visible onClose={onClose} />));

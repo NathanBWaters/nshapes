@@ -105,7 +105,7 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     });
     expect(badPatch.status).toBe(401);
 
-    // 6. Authorized PATCH marks addressed with reply + version
+    // 6. Authorized PATCH marks addressed with reply + version AND records Round 1 in Change Ledger
     const okPatch = await SELF.fetch(`https://social.test/feedback/${created.entry.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Key': TEST_ADMIN_KEY },
@@ -119,8 +119,12 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     const patched = (await okPatch.json()) as { entry: ItemFeedbackEntry };
     expect(patched.entry.status).toBe('addressed');
     expect(patched.entry.resolvedInVersion).toBe('0.1.276');
+    expect(patched.entry.history).toHaveLength(1);
+    expect(patched.entry.history?.[0].round).toBe(1);
+    expect(patched.entry.history?.[0].note).toContain('full-heart risk');
+    expect(patched.entry.history?.[0].agentReply).toContain('Parry');
 
-    // 7. GET /feedback/mine shows the addressed update back on Nathan's phone
+    // 7. GET /feedback/mine shows the addressed update & ledger back on Nathan's phone
     const mineRes = await SELF.fetch('https://social.test/feedback/mine', {
       headers: { Authorization: `Bearer ${nathan.token}` },
     });
@@ -129,8 +133,9 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     expect(mine.entries).toHaveLength(1);
     expect(mine.entries[0].status).toBe('addressed');
     expect(mine.entries[0].agentReply).toContain('Parry');
+    expect(mine.entries[0].history).toHaveLength(1);
 
-    // 8. Nathan re-reviews -> upserts in place and flips back to open
+    // 8. Nathan submits fresh Round 2 follow-up notes on the updated evolution -> preserves Round 1 in ledger!
     const reReview = await SELF.fetch('https://social.test/feedback', {
       method: 'POST',
       headers: {
@@ -143,6 +148,7 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
         verdict: 'love',
         tags: ['clear_first_read', 'awesome_tradeoff'],
         note: 'Feels awesome now!',
+        appVersion: '0.1.276',
       }),
     });
     expect(reReview.status).toBe(200);
@@ -151,6 +157,40 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     expect(reData.entry.id).toBe(created.entry.id);
     expect(reData.entry.verdict).toBe('love');
     expect(reData.entry.status).toBe('open');
+    expect(reData.entry.agentReply).toBeUndefined();
+    expect(reData.entry.history).toHaveLength(1);
+    expect(reData.entry.history?.[0].verdict).toBe('needs_work');
+    expect(reData.entry.history?.[0].resolvedInVersion).toBe('0.1.276');
+
+    // 8b. Resolving Round 2 appends Round 2 to the ledger (total 2 rounds) and re-patching is idempotent
+    const patch2 = await SELF.fetch(`https://social.test/feedback/${created.entry.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': TEST_ADMIN_KEY },
+      body: JSON.stringify({
+        status: 'addressed',
+        agentReply: 'Locked in final tuning & logged in Learned Taste Log.',
+        resolvedInVersion: '0.1.277',
+      }),
+    });
+    expect(patch2.status).toBe(200);
+    const patched2 = (await patch2.json()) as { entry: ItemFeedbackEntry };
+    expect(patched2.entry.history).toHaveLength(2);
+    expect(patched2.entry.history?.[1].round).toBe(2);
+    expect(patched2.entry.history?.[1].note).toBe('Feels awesome now!');
+
+    const patch2Again = await SELF.fetch(`https://social.test/feedback/${created.entry.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': TEST_ADMIN_KEY },
+      body: JSON.stringify({
+        status: 'addressed',
+        agentReply: 'Locked in final tuning & logged in Learned Taste Log (verified).',
+        resolvedInVersion: '0.1.277',
+      }),
+    });
+    expect(patch2Again.status).toBe(200);
+    const patched2Again = (await patch2Again.json()) as { entry: ItemFeedbackEntry };
+    expect(patched2Again.entry.history).toHaveLength(2);
+    expect(patched2Again.entry.history?.[1].agentReply).toContain('(verified)');
 
     // 9. DELETE removes caller's own review cleanly
     const delRes = await SELF.fetch(

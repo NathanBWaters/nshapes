@@ -227,6 +227,27 @@ export function saveItemFeedback(
     ...(input.fightContext ? { fightContext: input.fightContext } : {}),
   };
 
+  // Carry forward the Change Ledger permanently when submitting follow-up feedback on an addressed item
+  let carriedHistory = existing?.history ? [...existing.history] : [];
+  if (existing?.status === 'addressed' && carriedHistory.length === 0) {
+    carriedHistory = [
+      {
+        id: `local-hist:${existing.id}:1`,
+        round: 1,
+        verdict: existing.verdict,
+        tags: existing.tags,
+        note: existing.note,
+        copySnapshot: existing.copySnapshot,
+        appVersion: existing.appVersion,
+        balanceEra: existing.balanceEra,
+        submittedAt: existing.updatedAt,
+        agentReply: existing.agentReply ?? '',
+        resolvedInVersion: existing.resolvedInVersion ?? '',
+        resolvedAt: existing.updatedAt,
+      },
+    ];
+  }
+
   const localEntry: ItemFeedbackEntry = {
     id: existing?.id ?? `local:${key}`,
     targetType: input.targetType,
@@ -244,6 +265,7 @@ export function saveItemFeedback(
     balanceEra: CURRENT_BALANCE_ERA_ID,
     ...(input.fightContext ? { fightContext: input.fightContext } : existing?.fightContext ? { fightContext: existing.fightContext } : {}),
     status: 'open',
+    ...(carriedHistory.length > 0 ? { history: carriedHistory } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };

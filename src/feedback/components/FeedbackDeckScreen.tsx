@@ -557,6 +557,10 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                     <Text style={st.listSubCount}>
                       {groupRated}/{groupTotal} parts
                     </Text>
+                  ) : entry?.history && entry.history.length > 0 ? (
+                    <Text style={st.listSubCount}>
+                      {entry.history.length} {entry.history.length === 1 ? 'round' : 'rounds'}
+                    </Text>
                   ) : null}
                 </View>
               </TouchableOpacity>

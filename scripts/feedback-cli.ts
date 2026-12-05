@@ -152,6 +152,15 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
         `- **Agent Resolution${e.resolvedInVersion ? ` (v${e.resolvedInVersion})` : ''}:** ${e.agentReply}`,
       );
     }
+    if (e.history && e.history.length > 0) {
+      lines.push(`- **Change Ledger (${e.history.length} prior round${e.history.length === 1 ? '' : 's'}):**`);
+      for (const h of e.history) {
+        const hTags = h.tags.map(t => FEEDBACK_TAG_BY_ID[t]?.shortLabel ?? t).join(', ');
+        lines.push(
+          `  - **Round ${h.round}** (v${h.appVersion || '?'} · ${h.verdict}${hTags ? ` · ${hTags}` : ''}): ${h.note ? `"${h.note}"` : '(no note)'} → **AI fixed in v${h.resolvedInVersion || '?'}:** ${h.agentReply || '(no reply)'}`,
+        );
+      }
+    }
     lines.push('');
   }
 

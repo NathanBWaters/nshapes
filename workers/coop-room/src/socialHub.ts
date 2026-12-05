@@ -46,6 +46,7 @@ import {
   sanitizeFeedbackText,
   sanitizeFightContext,
   type FeedbackFightContext,
+  type FeedbackLedgerEntry,
   type FeedbackStatus,
   type FeedbackTagId,
   type FeedbackTargetType,
@@ -140,7 +141,48 @@ interface ItemFeedbackRow {
   updated_at: number;
 }
 
-function rowToItemFeedback(row: ItemFeedbackRow): ItemFeedbackEntry {
+interface ItemFeedbackHistoryRow {
+  [key: string]: SqlStorageValue;
+  id: string;
+  feedback_id: string;
+  player_id: string;
+  target_type: string;
+  target_id: string;
+  round_num: number;
+  verdict: string;
+  tags_json: string;
+  note: string;
+  copy_snapshot: string;
+  app_version: string;
+  balance_era: string;
+  submitted_at: number;
+  agent_reply: string;
+  resolved_in_version: string;
+  resolved_at: number;
+}
+
+function rowToHistoryEntry(row: ItemFeedbackHistoryRow): FeedbackLedgerEntry {
+  const verdict: FeedbackVerdict = isValidFeedbackVerdict(row.verdict) ? row.verdict : 'ok';
+  return {
+    id: row.id,
+    round: row.round_num,
+    verdict,
+    tags: sanitizeFeedbackTags(safeParse<unknown>(row.tags_json, [])),
+    note: row.note || '',
+    copySnapshot: row.copy_snapshot || '',
+    appVersion: row.app_version || '',
+    balanceEra: row.balance_era || '',
+    submittedAt: row.submitted_at,
+    agentReply: row.agent_reply || '',
+    resolvedInVersion: row.resolved_in_version || '',
+    resolvedAt: row.resolved_at,
+  };
+}
+
+function rowToItemFeedback(
+  row: ItemFeedbackRow,
+  history?: FeedbackLedgerEntry[],
+): ItemFeedbackEntry {
   const targetType: FeedbackTargetType = isValidFeedbackTargetType(row.target_type)
     ? row.target_type
     : 'weapon';
@@ -167,6 +209,7 @@ function rowToItemFeedback(row: ItemFeedbackRow): ItemFeedbackEntry {
     status,
     ...(row.agent_reply ? { agentReply: row.agent_reply } : {}),
     ...(row.resolved_in_version ? { resolvedInVersion: row.resolved_in_version } : {}),
+    ...(history && history.length > 0 ? { history } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -409,6 +452,27 @@ export class SocialHub extends DurableObject<SocialEnv> {
       CREATE INDEX IF NOT EXISTS idx_feedback_target ON item_feedback(target_type, target_id);
       CREATE INDEX IF NOT EXISTS idx_feedback_player ON item_feedback(player_id, updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_feedback_verdict ON item_feedback(verdict, status);
+
+      CREATE TABLE IF NOT EXISTS item_feedback_history (
+        id TEXT PRIMARY KEY,
+        feedback_id TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        round_num INTEGER NOT NULL,
+        verdict TEXT NOT NULL,
+        tags_json TEXT NOT NULL,
+        note TEXT NOT NULL,
+        copy_snapshot TEXT NOT NULL,
+        app_version TEXT NOT NULL,
+        balance_era TEXT NOT NULL,
+        submitted_at INTEGER NOT NULL,
+        agent_reply TEXT NOT NULL,
+        resolved_in_version TEXT NOT NULL,
+        resolved_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_feedback_history_feedback ON item_feedback_history(feedback_id, round_num ASC);
+      CREATE INDEX IF NOT EXISTS idx_feedback_history_target ON item_feedback_history(target_type, target_id, resolved_at DESC);
     `);
   }
 
@@ -1006,6 +1070,98 @@ export class SocialHub extends DurableObject<SocialEnv> {
     return null;
   }
 
+  private loadHistoryForFeedback(feedbackId: string): FeedbackLedgerEntry[] {
+    const rows = this.ctx.storage.sql
+      .exec<ItemFeedbackHistoryRow>(
+        `SELECT * FROM item_feedback_history WHERE feedback_id = ? ORDER BY round_num ASC`,
+        feedbackId,
+      )
+      .toArray();
+    return rows.map(rowToHistoryEntry);
+  }
+
+  private loadHistoryMap(feedbackIds: readonly string[]): Map<string, FeedbackLedgerEntry[]> {
+    const map = new Map<string, FeedbackLedgerEntry[]>();
+    if (feedbackIds.length === 0) return map;
+    // Chunk IN clauses cleanly to stay well below SQLite's bind parameter limit
+    const CHUNK = 200;
+    for (let i = 0; i < feedbackIds.length; i += CHUNK) {
+      const slice = feedbackIds.slice(i, i + CHUNK);
+      const placeholders = slice.map(() => '?').join(', ');
+      const rows = this.ctx.storage.sql
+        .exec<ItemFeedbackHistoryRow>(
+          `SELECT * FROM item_feedback_history
+           WHERE feedback_id IN (${placeholders})
+           ORDER BY round_num ASC`,
+          ...slice,
+        )
+        .toArray();
+      for (const row of rows) {
+        const list = map.get(row.feedback_id) ?? [];
+        list.push(rowToHistoryEntry(row));
+        map.set(row.feedback_id, list);
+      }
+    }
+    return map;
+  }
+
+  private archiveAddressedRow(
+    row: ItemFeedbackRow,
+    agentReply: string,
+    resolvedInVersion: string,
+    resolvedAt: number,
+    updateLatestIfAlreadyAddressed: boolean,
+  ): void {
+    const latest = this.ctx.storage.sql
+      .exec<{ id: string; round_num: number }>(
+        `SELECT id, round_num FROM item_feedback_history
+         WHERE feedback_id = ?
+         ORDER BY round_num DESC
+         LIMIT 1`,
+        row.id,
+      )
+      .toArray()[0];
+
+    if (updateLatestIfAlreadyAddressed && latest) {
+      this.ctx.storage.sql.exec(
+        `UPDATE item_feedback_history
+         SET agent_reply = ?, resolved_in_version = ?, resolved_at = ?
+         WHERE id = ?`,
+        agentReply,
+        resolvedInVersion,
+        resolvedAt,
+        latest.id,
+      );
+      return;
+    }
+
+    const nextRound = (latest?.round_num ?? 0) + 1;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO item_feedback_history (
+        id, feedback_id, player_id, target_type, target_id,
+        round_num, verdict, tags_json, note, copy_snapshot,
+        app_version, balance_era, submitted_at,
+        agent_reply, resolved_in_version, resolved_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      generateId(),
+      row.id,
+      row.player_id,
+      row.target_type,
+      row.target_id,
+      nextRound,
+      row.verdict,
+      row.tags_json,
+      row.note,
+      row.copy_snapshot,
+      row.app_version,
+      row.balance_era,
+      row.updated_at,
+      agentReply,
+      resolvedInVersion,
+      resolvedAt,
+    );
+  }
+
   async upsertFeedback(
     body: SubmitItemFeedbackRequest,
     token?: string | null,
@@ -1048,6 +1204,21 @@ export class SocialHub extends DurableObject<SocialEnv> {
       .toArray()[0];
 
     if (existing) {
+      // Safeguard: if an older addressed row predated the ledger table, preserve it before starting a new round
+      if (existing.status === 'addressed') {
+        const existingHistory = this.loadHistoryForFeedback(existing.id);
+        if (existingHistory.length === 0) {
+          this.archiveAddressedRow(
+            existing,
+            existing.agent_reply || '',
+            existing.resolved_in_version || '',
+            existing.updated_at,
+            false,
+          );
+        }
+      }
+
+      const wasAddressed = existing.status === 'addressed';
       this.ctx.storage.sql.exec(
         `UPDATE item_feedback
          SET target_name = ?,
@@ -1062,6 +1233,8 @@ export class SocialHub extends DurableObject<SocialEnv> {
              balance_era = ?,
              fight_context_json = COALESCE(?, fight_context_json),
              status = 'open',
+             agent_reply = ?,
+             resolved_in_version = ?,
              updated_at = ?
          WHERE id = ?`,
         targetName,
@@ -1075,13 +1248,16 @@ export class SocialHub extends DurableObject<SocialEnv> {
         appVersion || existing.app_version,
         balanceEra || existing.balance_era,
         fightContextJson,
+        wasAddressed ? null : existing.agent_reply,
+        wasAddressed ? null : existing.resolved_in_version,
         now,
         existing.id,
       );
       const updated = this.ctx.storage.sql
         .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, existing.id)
         .toArray()[0];
-      return { ok: true, entry: rowToItemFeedback(updated), created: false };
+      const history = this.loadHistoryForFeedback(updated.id);
+      return { ok: true, entry: rowToItemFeedback(updated, history), created: false };
     }
 
     const id = generateId();
@@ -1151,10 +1327,11 @@ export class SocialHub extends DurableObject<SocialEnv> {
             )
             .toArray();
 
+    const historyMap = this.loadHistoryMap(rows.map(r => r.id));
     return {
       ok: true,
       data: {
-        entries: rows.map(rowToItemFeedback),
+        entries: rows.map(r => rowToItemFeedback(r, historyMap.get(r.id))),
         playerId: identity.playerId,
       },
     };
@@ -1261,7 +1438,8 @@ export class SocialHub extends DurableObject<SocialEnv> {
       )
       .toArray();
 
-    const entries = rows.map(rowToItemFeedback);
+    const historyMap = this.loadHistoryMap(rows.map(r => r.id));
+    const entries = rows.map(r => rowToItemFeedback(r, historyMap.get(r.id)));
 
     // Aggregate per item so CLI & dashboards can spot consensus at a glance
     const aggMap = new Map<
@@ -1372,6 +1550,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
         ? sanitizeFeedbackText(body.resolvedInVersion, 24) || null
         : existing.resolved_in_version;
     const now = Date.now();
+    const wasAlreadyAddressed = existing.status === 'addressed';
 
     this.ctx.storage.sql.exec(
       `UPDATE item_feedback
@@ -1384,9 +1563,20 @@ export class SocialHub extends DurableObject<SocialEnv> {
       cleanId,
     );
 
+    if (nextStatus === 'addressed') {
+      this.archiveAddressedRow(
+        existing,
+        agentReply ?? '',
+        resolvedInVersion ?? '',
+        now,
+        wasAlreadyAddressed,
+      );
+    }
+
     const updated = this.ctx.storage.sql
       .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, cleanId)
       .toArray()[0];
-    return { ok: true, entry: rowToItemFeedback(updated) };
+    const history = this.loadHistoryForFeedback(updated.id);
+    return { ok: true, entry: rowToItemFeedback(updated, history) };
   }
 }

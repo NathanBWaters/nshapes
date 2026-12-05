@@ -15,8 +15,10 @@ import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
 import {
   FEEDBACK_MAX_NOTE_LENGTH,
+  FEEDBACK_TAG_BY_ID,
   FEEDBACK_TAGS,
   type FeedbackFightContext,
+  type FeedbackLedgerEntry,
   type FeedbackTagId,
   type FeedbackTargetType,
   type FeedbackVerdict,
@@ -104,18 +106,33 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
   onSaved,
   compact = false,
 }) => {
-  const [verdict, setVerdict] = useState<FeedbackVerdict | null>(existing?.verdict ?? null);
-  const [tags, setTags] = useState<FeedbackTagId[]>(existing?.tags ?? []);
-  const [note, setNote] = useState<string>(existing?.note ?? '');
+  const isAddressed = existing?.status === 'addressed';
+
+  // When an item has been addressed, the resolved feedback moves into the Change Ledger above
+  // and the composer starts fresh so you can leave follow-up notes on the updated item!
+  const [verdict, setVerdict] = useState<FeedbackVerdict | null>(
+    isAddressed ? null : (existing?.verdict ?? null),
+  );
+  const [tags, setTags] = useState<FeedbackTagId[]>(isAddressed ? [] : (existing?.tags ?? []));
+  const [note, setNote] = useState<string>(isAddressed ? '' : (existing?.note ?? ''));
   const [justSaved, setJustSaved] = useState(false);
 
-  // Reset local draft whenever switching to a different item (or fresh server update)
+  // Reset local draft whenever switching to a different item (or fresh server update / resolution)
   useEffect(() => {
-    setVerdict(existing?.verdict ?? null);
-    setTags(existing?.tags ?? []);
-    setNote(existing?.note ?? '');
+    const addressed = existing?.status === 'addressed';
+    setVerdict(addressed ? null : (existing?.verdict ?? null));
+    setTags(addressed ? [] : (existing?.tags ?? []));
+    setNote(addressed ? '' : (existing?.note ?? ''));
     setJustSaved(false);
-  }, [targetType, targetId, existing?.updatedAt, existing?.verdict, existing?.tags, existing?.note]);
+  }, [
+    targetType,
+    targetId,
+    existing?.status,
+    existing?.updatedAt,
+    existing?.verdict,
+    existing?.tags,
+    existing?.note,
+  ]);
 
   const toggleTag = (tagId: FeedbackTagId) => {
     sfx('click');
@@ -169,6 +186,27 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
     ? VERDICT_OPTIONS.find(v => v.id === existing.verdict)
     : undefined;
 
+  const ledgerEntries: FeedbackLedgerEntry[] = existing?.history && existing.history.length > 0
+    ? existing.history
+    : isAddressed && existing
+      ? [
+          {
+            id: `addressed:${existing.id}`,
+            round: 1,
+            verdict: existing.verdict,
+            tags: existing.tags,
+            note: existing.note,
+            copySnapshot: existing.copySnapshot,
+            appVersion: existing.appVersion,
+            balanceEra: existing.balanceEra,
+            submittedAt: existing.updatedAt,
+            agentReply: existing.agentReply ?? '',
+            resolvedInVersion: existing.resolvedInVersion ?? '',
+            resolvedAt: existing.updatedAt,
+          },
+        ]
+      : [];
+
   return (
     <View
       style={[
@@ -189,7 +227,16 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
           >
             {headerLabel}
           </Text>
-          {existing && savedVerdictMeta ? (
+          {isAddressed ? (
+            <View
+              style={st.addressedHeaderPill}
+              testID={`feedback-saved-badge-${targetType}-${targetId}`}
+            >
+              <Text style={st.addressedHeaderPillText} numberOfLines={1}>
+                ✓ Fixed{existing?.resolvedInVersion ? ` v${existing.resolvedInVersion}` : ''}
+              </Text>
+            </View>
+          ) : existing && savedVerdictMeta ? (
             <View
               style={[
                 st.savedStatusPill,
@@ -213,24 +260,83 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
         </View>
       ) : null}
 
-      {existing?.status === 'addressed' && (
-        <View style={st.addressedBanner} testID="feedback-addressed-banner">
-          <View style={st.addressedHeader}>
+      {/* Change Ledger: Permanent chronological log of past feedback & AI change notes */}
+      {ledgerEntries.length > 0 && (
+        <View style={st.ledgerBox} testID="feedback-change-ledger">
+          <View style={st.ledgerTopRow}>
             <Icon name="lorc/checked-shield" size={14} color={COLORS.tealSurface} noShadow />
-            <Text style={st.addressedTitle}>
-              {existing.resolvedInVersion
-                ? `Updated in v${existing.resolvedInVersion} — Re-check!`
-                : 'Updated — Ready to re-check!'}
+            <Text style={st.ledgerHeading} numberOfLines={1}>
+              CHANGE LEDGER ({ledgerEntries.length} {ledgerEntries.length === 1 ? 'ROUND' : 'ROUNDS'})
             </Text>
           </View>
-          {existing.agentReply ? (
-            <Text style={st.addressedReply}>{existing.agentReply}</Text>
+          {ledgerEntries.map(round => {
+            const roundVerdict = VERDICT_OPTIONS.find(v => v.id === round.verdict);
+            return (
+              <View
+                key={round.id}
+                style={st.ledgerRoundCard}
+                testID={`feedback-ledger-round-${round.round}`}
+              >
+                <View style={st.ledgerRoundHead}>
+                  <Text style={st.ledgerRoundLabel} numberOfLines={1}>
+                    Round {round.round}
+                    {round.appVersion ? ` · v${round.appVersion}` : ''}
+                  </Text>
+                  <View style={st.ledgerRoundPills}>
+                    {roundVerdict ? (
+                      <View
+                        style={[
+                          st.ledgerMicroPill,
+                          { backgroundColor: roundVerdict.activeBg, borderColor: roundVerdict.activeBorder },
+                        ]}
+                      >
+                        <Text style={[st.ledgerMicroText, { color: roundVerdict.activeText }]}>
+                          {roundVerdict.label}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {round.resolvedInVersion ? (
+                      <View style={st.ledgerVersionPill}>
+                        <Text style={st.ledgerVersionText}>Fixed v{round.resolvedInVersion}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+
+                {round.tags.length > 0 ? (
+                  <Text style={st.ledgerTagsLine}>
+                    Tags: {round.tags.map(t => FEEDBACK_TAG_BY_ID[t]?.shortLabel ?? t).join(' · ')}
+                  </Text>
+                ) : null}
+
+                {round.note ? (
+                  <Text style={st.ledgerOldNote}>
+                    <Text style={st.ledgerFieldBold}>Your note: </Text>
+                    &ldquo;{round.note}&rdquo;
+                  </Text>
+                ) : null}
+
+                <View style={st.ledgerAiBox}>
+                  <Text style={st.ledgerAiText}>
+                    <Text style={st.ledgerAiBold}>AI changes: </Text>
+                    {round.agentReply || 'Marked addressed.'}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+          {isAddressed ? (
+            <Text style={st.ledgerFollowupPrompt} testID="feedback-addressed-banner">
+              Updated — leave fresh notes below on how the new version feels!
+            </Text>
           ) : null}
         </View>
       )}
 
       {/* 1-Tap Verdict Buttons */}
-      <Text style={st.sectionLabel}>VERDICT</Text>
+      <Text style={st.sectionLabel}>
+        {isAddressed ? 'NEW FEEDBACK ON UPDATED ITEM' : 'VERDICT'}
+      </Text>
       <View style={st.verdictRow}>
         {VERDICT_OPTIONS.map(opt => {
           const active = verdict === opt.id;
@@ -316,7 +422,9 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
       </View>
 
       {/* Free-Form Note Box (works seamlessly with iOS/Android voice dictation) */}
-      <Text style={[st.sectionLabel, { marginTop: 4 }]}>YOUR NOTE</Text>
+      <Text style={[st.sectionLabel, { marginTop: 4 }]}>
+        {isAddressed ? 'FOLLOW-UP NOTE' : 'YOUR NOTE'}
+      </Text>
       <TextInput
         testID="feedback-note-input"
         value={note}
@@ -324,7 +432,11 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
           setJustSaved(false);
           setNote(val);
         }}
-        placeholder="Type or voice-dictate what you like, dislike, or want changed..."
+        placeholder={
+          isAddressed
+            ? 'How does the updated version feel? Dictate or type follow-up notes...'
+            : 'Type or voice-dictate what you like, dislike, or want changed...'
+        }
         placeholderTextColor="#8B8177"
         multiline
         maxLength={FEEDBACK_MAX_NOTE_LENGTH}
@@ -334,7 +446,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
 
       {/* Action Buttons */}
       <View style={st.actionsRow}>
-        {existing ? (
+        {existing && !isAddressed ? (
           <TouchableOpacity
             testID="feedback-clear-btn"
             accessibilityRole="button"
@@ -359,7 +471,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
           ]}
         >
           <Text style={[st.saveBtnText, onSaveAndNext && st.saveBtnSecondaryText]}>
-            {justSaved ? 'Saved ✓' : 'Save'}
+            {justSaved ? 'Saved ✓' : isAddressed ? 'Save Follow-Up' : 'Save'}
           </Text>
         </TouchableOpacity>
 
@@ -425,28 +537,122 @@ const st = StyleSheet.create({
     fontWeight: '700',
     color: '#8B8177',
   },
-  addressedBanner: {
+  addressedHeaderPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1.5,
     backgroundColor: '#ECFDF5',
+    borderColor: COLORS.tealSurface,
+  },
+  addressedHeaderPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: COLORS.tealSurface,
+    flexShrink: 1,
+  },
+  ledgerBox: {
+    backgroundColor: '#F0FDF9',
     borderWidth: 1.5,
     borderColor: COLORS.tealSurface,
     borderRadius: 10,
     padding: 9,
-    gap: 4,
+    gap: 7,
   },
-  addressedHeader: {
+  ledgerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  addressedTitle: {
-    fontSize: 12,
+  ledgerHeading: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: COLORS.tealSurface,
+    flexShrink: 1,
+  },
+  ledgerRoundCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1,
+    borderColor: '#CBEAE3',
+    borderRadius: 8,
+    padding: 8,
+    gap: 4,
+  },
+  ledgerRoundHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  ledgerRoundLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#5C544B',
+    flexShrink: 1,
+  },
+  ledgerRoundPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  ledgerMicroPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  ledgerMicroText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  ledgerVersionPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: '#CCFBF1',
+    borderWidth: 1,
+    borderColor: COLORS.tealSurface,
+  },
+  ledgerVersionText: {
+    fontSize: 10,
     fontWeight: '800',
     color: COLORS.tealSurface,
   },
-  addressedReply: {
-    fontSize: 12.5,
-    color: COLORS.slateCharcoal,
+  ledgerTagsLine: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6E6257',
+  },
+  ledgerOldNote: {
+    fontSize: 12,
     lineHeight: 17,
+    color: COLORS.slateCharcoal,
+  },
+  ledgerFieldBold: {
+    fontWeight: '800',
+    color: '#5C544B',
+  },
+  ledgerAiBox: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+  },
+  ledgerAiText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#065F46',
+  },
+  ledgerAiBold: {
+    fontWeight: '900',
+    color: '#0F766E',
+  },
+  ledgerFollowupPrompt: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: COLORS.tealSurface,
   },
   sectionLabel: {
     fontSize: 10.5,

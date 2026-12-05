@@ -80,6 +80,21 @@ export interface FeedbackFightContext {
   damageDealt?: number;
 }
 
+export interface FeedbackLedgerEntry {
+  id: string;
+  round: number;
+  verdict: FeedbackVerdict;
+  tags: FeedbackTagId[];
+  note: string;
+  copySnapshot: string;
+  appVersion: string;
+  balanceEra: string;
+  submittedAt: number;
+  agentReply: string;
+  resolvedInVersion: string;
+  resolvedAt: number;
+}
+
 export interface ItemFeedbackEntry {
   id: string;
   targetType: FeedbackTargetType;
@@ -99,6 +114,8 @@ export interface ItemFeedbackEntry {
   status: FeedbackStatus;
   agentReply?: string;
   resolvedInVersion?: string;
+  /** Append-only chronological change ledger of all prior addressed feedback rounds & AI change notes */
+  history?: FeedbackLedgerEntry[];
   createdAt: number;
   updatedAt: number;
 }
