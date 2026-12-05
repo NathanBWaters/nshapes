@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "currentEraId": "E36",
-  "currentAppVersion": "0.1.260",
+  "currentAppVersion": "0.1.261",
   "eras": [
     {
       "id": "E0",
@@ -727,7 +727,7 @@
     },
     {
       "id": "E36",
-      "minVersion": "0.1.260",
+      "minVersion": "0.1.261",
       "date": "2026-12-05",
       "commit": "69a6791a",
       "summary": "Exponential 4-axis scaling, 42 late-term scaling passives, difficulty-scaled weapons, 180 permanent/ascending evolutions & exponential Summit curve",

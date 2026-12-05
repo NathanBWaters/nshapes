@@ -1,10 +1,10 @@
 # NShapes PostHog Game Breakdown, Point Attribution & HP/Time Balance Report
 
-Generated: `2026-12-05T00:21:18.376Z` · Current Era: **E36** (`>= v0.1.260`) · Scope: `era=all`, `includeDev=false`
+Generated: `2026-12-05T00:32:02.757Z` · Current Era: **E36** (`>= v0.1.261`) · Scope: `era=all`, `includeDev=false`
 
 ## 1. Executive Balance Health & PostHog Audit Ledgers
 
-- Balance Era Currency: Current era is E36 (v0.1.260+). Current-era clean sample has 0 Adventure fights (v0.1.260+) and 0 Starfall Summit fights (v0.1.260+); all-era prod clean has 139 Adventure + 54 Summit fights.
+- Balance Era Currency: Current era is E36 (v0.1.261+). Current-era clean sample has 0 Adventure fights (v0.1.261+) and 0 Starfall Summit fights (v0.1.261+); all-era prod clean has 139 Adventure + 54 Summit fights.
 - Adventure Campaign (161 fights): 78.5% KO rate, 18.4% 1-star timeout rate, 1.9% abandon rate, median DPM 439 (2.00× of required DPM).
 - Starfall Summit 1P Solo (21 fights): 95.2% KO rate, median DPM 602 (2.80× of required DPM), median 39.8% of slotted timer used.
 - Starfall Summit 2P Co-Op Duo (15 paired encounters / 31 player rows): 100.0% KO rate (0 losses). 8/15 encounters show >=2.0× player carry skew.
@@ -30,9 +30,9 @@ Generated: `2026-12-05T00:21:18.376Z` · Current Era: **E36** (`>= v0.1.260`) ·
 
 | Scope | Raw | Kept | Drop Version | Drop Env | Drop Mode | Drop Practice | Drop Bug | Drop Short | Drop Coached | Active Floor |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Adventure (E36) | 223 | **0** | 161 | 0 | 59 | 0 | 0 | 0 | 0 | v0.1.260+ |
+| Adventure (E36) | 223 | **0** | 161 | 0 | 59 | 0 | 0 | 0 | 0 | v0.1.261+ |
 | Adventure (All Eras) | 223 | **139** | 0 | 0 | 59 | 0 | 0 | 3 | 19 | v0.1.119+ |
-| Summit (E36) | 223 | **0** | 57 | 0 | 163 | 0 | 0 | 0 | 0 | v0.1.260+ |
+| Summit (E36) | 223 | **0** | 57 | 0 | 163 | 0 | 0 | 0 | 0 | v0.1.261+ |
 | Summit (All Eras) | 223 | **54** | 0 | 0 | 163 | 0 | 3 | 0 | 0 | v0.1.119+ |
 
 ## 2. Game Breakdown by Mode & Balance Era
