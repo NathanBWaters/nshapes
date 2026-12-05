@@ -532,6 +532,49 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(evaluated[0].completed).toBe(true);
   });
 
+  it('9b. never rolls impossible explosion or evolution challenges for non-explosive builds like Corgi Floor 1', () => {
+    const corgiRun = createSpireRun('Corgi', 1, 7777);
+    const firstNodeId = reachableNodeIds(corgiRun.map, null)[0];
+    const corgiPreview = selectSpireNode(corgiRun, firstNodeId);
+    const enc = corgiPreview.activeEncounter!;
+
+    // Corgi starts with Growth Seed + Twin Seed (non-explosive) -> must NEVER get an explosions challenge
+    for (let seed = 1; seed <= 50; seed++) {
+      const rolled = generateSpireChallenges(corgiPreview, enc, createRng(seed));
+      expect(rolled.some(c => c.challenge.kind === 'explosions')).toBe(false);
+    }
+
+    // Other non-explosive Destruction weapons must also never trigger explosions challenges
+    const nonExplosiveDestruction = {
+      ...corgiPreview,
+      weapons: ['twin-seed', 'prismatic-ray', 'chaos-shard', 'soul-harvest', 'grace-conduit', 'revenge-linker'],
+    };
+    for (let seed = 1; seed <= 30; seed++) {
+      const rolled = generateSpireChallenges(nonExplosiveDestruction, enc, createRng(seed));
+      expect(rolled.some(c => c.challenge.kind === 'explosions')).toBe(false);
+    }
+
+    // Actual explosive weapons (Blast Powder / Life Link) CAN roll explosions challenges
+    const explosiveRun = { ...corgiPreview, weapons: ['blast-powder'], weaponLevels: { 'blast-powder': 2 } };
+    let sawExplosionChallenge = false;
+    for (let seed = 1; seed <= 30; seed++) {
+      const rolled = generateSpireChallenges(explosiveRun, enc, createRng(seed));
+      if (rolled.some(c => c.challenge.kind === 'explosions')) sawExplosionChallenge = true;
+    }
+    expect(sawExplosionChallenge).toBe(true);
+
+    // When unlockedEvolutions contains no evolutions for held weapons, never roll an evolutions challenge
+    const noHeldEvoRun = {
+      ...corgiPreview,
+      unlockedEvolutions: ['blast-powder:cluster-charge'],
+      equippedEvolutions: {},
+    };
+    for (let seed = 1; seed <= 30; seed++) {
+      const rolled = generateSpireChallenges(noHeldEvoRun, enc, createRng(seed));
+      expect(rolled.some(c => c.challenge.kind === 'evolutions')).toBe(false);
+    }
+  });
+
   it('10. suppresses weapon, passive, and evolution upgrade drafts after winning Act 3 Boss', () => {
     const base = createSpireRun('Orange Tabby', 0, 8888);
     const bossNode = base.map.nodes.find(n => n.kind === 'boss')!;

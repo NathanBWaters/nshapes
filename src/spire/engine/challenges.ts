@@ -4,10 +4,12 @@
  * Reuses Adventure Mode's canonical `challengeProgress` and `describeChallenge`
  * so challenge evaluation shares 100% of combat truth without duplicate logic.
  */
+import type { Weapon } from '@/types';
 import type { ChallengeDef, LevelDef, RunState, SynergyAttrId } from '@/adventure/types';
 import { challengeProgress, describeChallenge } from '@/adventure/engine/challenges';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { weaponSynergyAttrs } from '@/adventure/data/synergy';
+import { liveSources } from '@/adventure/engine/sources';
 import type { Rng } from '@/adventure/engine/rng';
 import type {
   SpireBattleChallenge,
@@ -16,6 +18,7 @@ import type {
   SpireEncounter,
   SpireRun,
 } from '../types';
+import { buildSpireWeaponBuilds, spireEquippedEvolutions } from './bridge';
 
 const CHALLENGE_LABEL_OVERRIDES: Partial<Record<ChallengeDef['kind'], string>> = {
   fullHearts: "Don't lose a Heart",
@@ -37,12 +40,34 @@ interface CandidateChallenge {
   inspiredBy?: string;
 }
 
+/**
+ * True iff `w` can proactively trigger board explosions during normal Sets
+ * (never non-explosive Destruction weapons like Twin Seed, Prismatic Ray,
+ * Chaos Shard, Soul Harvest, Grace Conduit, or hurt-only Revenge Linker).
+ */
+export const weaponCanTriggerExplosions = (w: Weapon): boolean => {
+  if (w.specialEffect === 'explosive') return true;
+  if ((w.effects?.explosionChance ?? 0) >= 15) return true;
+  const srcs = liveSources({ skillNodes: [], weapons: [w], weaponEvolutions: [], boardLength: 12 });
+  return srcs.some(({ source }) =>
+    (source.rules ?? []).some(
+      r =>
+        r.trigger.on !== 'hurt' &&
+        r.trigger.on !== 'graceUsed' &&
+        r.effects.some(e => e.do === 'explode')
+    )
+  );
+};
+
 const buildWeaponInspiredCandidates = (
-  run: Pick<SpireRun, 'weapons' | 'act' | 'unlockedEvolutions' | 'equippedEvolutions'>,
+  run: Pick<SpireRun, 'weapons' | 'act' | 'unlockedEvolutions' | 'equippedEvolutions'> & {
+    weaponLevels?: SpireRun['weaponLevels'];
+  },
   encounter: SpireEncounter
 ): CandidateChallenge[] => {
   const candidates: CandidateChallenge[] = [];
   const seenKinds = new Set<string>();
+  const builds = run.weaponLevels ? buildSpireWeaponBuilds({ weaponLevels: run.weaponLevels }) : undefined;
 
   const pushUnique = (c: ChallengeDef, inspiredBy?: string) => {
     if (seenKinds.has(c.kind)) return;
@@ -51,11 +76,11 @@ const buildWeaponInspiredCandidates = (
   };
 
   for (const wid of run.weapons) {
-    const w = getArmoryWeapon(wid);
+    const w = getArmoryWeapon(wid, builds);
     const attrs = new Set<SynergyAttrId>(weaponSynergyAttrs(wid));
     const wName = w?.name ?? wid;
 
-    if (w?.specialEffect === 'explosive' || attrs.has('destruction')) {
+    if (w && weaponCanTriggerExplosions(w)) {
       pushUnique(
         { kind: 'explosions', n: run.act >= 2 ? 3 : 2 },
         `Inspired by ${wName}`
@@ -87,12 +112,9 @@ const buildWeaponInspiredCandidates = (
     }
   }
 
-  const hasUnlockedEvos =
-    run.unlockedEvolutions === undefined ||
-    run.unlockedEvolutions.length > 0 ||
-    Object.keys(run.equippedEvolutions ?? {}).length > 0;
-  if (hasUnlockedEvos && run.weapons.length > 0) {
-    const firstW = getArmoryWeapon(run.weapons[0])?.name;
+  const equippedEvoWeapons = Object.keys(spireEquippedEvolutions(run));
+  if (equippedEvoWeapons.length > 0) {
+    const firstW = getArmoryWeapon(equippedEvoWeapons[0], builds)?.name;
     pushUnique(
       { kind: 'evolutions', n: 1 },
       firstW ? `Inspired by ${firstW} Evolution` : 'Evolution Mastery'
@@ -141,7 +163,7 @@ export const generateSpireChallenges = (
   run: Pick<
     SpireRun,
     'weapons' | 'act' | 'hearts' | 'maxHearts' | 'endless' | 'stats' | 'unlockedEvolutions' | 'equippedEvolutions'
-  >,
+  > & { weaponLevels?: SpireRun['weaponLevels'] },
   encounter: SpireEncounter,
   rng: Rng
 ): SpireBattleChallenge[] => {
