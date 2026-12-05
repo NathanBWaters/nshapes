@@ -6,7 +6,7 @@
  * (zero JS startup bloat, zero GPU cost in default 2D mode).
  */
 import { Asset } from 'expo-asset';
-import type { RigCharacterId } from '@/rig/types';
+import type { CosmeticSlot, RigCharacterId } from '@/rig/types';
 
 export type ThreeDTrackId = 'track_a';
 
@@ -27,11 +27,16 @@ export const CHARACTER_3D_GLBS: Record<RigCharacterId, unknown> = {
   snap_viper: require('../../assets/3d/snap-viper-blender.glb'),
 };
 
-export async function resolveCharacter3DGlbUrl(
-  characterId: RigCharacterId,
-  _track: ThreeDTrackId = 'track_a'
-): Promise<string> {
-  const mod: unknown = CHARACTER_3D_GLBS[characterId] ?? CHARACTER_3D_GLBS.axolotl;
+export const COSMETIC_3D_PACKS: Record<CosmeticSlot, unknown> = {
+  hat: require('../../assets/3d/cosmetics-hats.glb'),
+  eyewear: require('../../assets/3d/cosmetics-eyewear.glb'),
+  neck: require('../../assets/3d/cosmetics-neck.glb'),
+  outfit: require('../../assets/3d/cosmetics-outfits.glb'),
+  cape: require('../../assets/3d/cosmetics-capes.glb'),
+  prop: require('../../assets/3d/cosmetics-props.glb'),
+};
+
+async function resolveAssetModuleUrl(mod: unknown): Promise<string> {
   if (typeof mod === 'string') return mod;
   if (
     mod &&
@@ -44,4 +49,15 @@ export async function resolveCharacter3DGlbUrl(
   const asset = Asset.fromModule(mod as number);
   await asset.downloadAsync();
   return asset.localUri ?? asset.uri;
+}
+
+export async function resolveCharacter3DGlbUrl(
+  characterId: RigCharacterId,
+  _track: ThreeDTrackId = 'track_a'
+): Promise<string> {
+  return resolveAssetModuleUrl(CHARACTER_3D_GLBS[characterId] ?? CHARACTER_3D_GLBS.axolotl);
+}
+
+export async function resolveCosmetic3DPackUrl(slot: CosmeticSlot): Promise<string> {
+  return resolveAssetModuleUrl(COSMETIC_3D_PACKS[slot]);
 }

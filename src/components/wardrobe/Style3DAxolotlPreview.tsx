@@ -26,6 +26,8 @@ import type {
   AxolotlCoreClipId,
   AxolotlEmoteClipId,
   AxolotlToonController,
+  Cosmetic3DColorOverrides,
+  Cosmetic3DLoadout,
 } from '@/three/axolotlToonRenderer';
 
 export type { AxolotlClipId, AxolotlCoreClipId, AxolotlEmoteClipId, ThreeDTrackId };
@@ -87,6 +89,8 @@ export function isThreeDEmoteClipId(id: string): id is AxolotlEmoteClipId {
 
 export interface Style3DAxolotlPreviewProps {
   characterId?: RigCharacterId;
+  equipped?: Cosmetic3DLoadout;
+  colorOverrides?: Cosmetic3DColorOverrides;
   clip: AxolotlClipId;
   emotion?: RigEmotionId | null;
   eyeStyle?: EyeStyleId;
@@ -105,6 +109,8 @@ export interface Style3DAxolotlPreviewProps {
 
 export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   characterId = 'axolotl',
+  equipped,
+  colorOverrides,
   clip,
   emotion = null,
   eyeStyle = 'spiral_swirl',
@@ -130,6 +136,8 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 
   const activeRef = useRef(active);
   const characterIdRef = useRef<RigCharacterId>(characterId);
+  const equippedRef = useRef<Cosmetic3DLoadout | undefined>(equipped);
+  const colorOverridesRef = useRef<Cosmetic3DColorOverrides | undefined>(colorOverrides);
   const clipRef = useRef(clip);
   const emotionRef = useRef<RigEmotionId | null>(emotion);
   const eyeStyleRef = useRef<EyeStyleId>(eyeStyle);
@@ -199,6 +207,14 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       ctrlRef.current.setEyeStyle(eyeStyle);
     }
   }, [eyeStyle]);
+
+  useEffect(() => {
+    equippedRef.current = equipped;
+    colorOverridesRef.current = colorOverrides;
+    if (ctrlRef.current) {
+      ctrlRef.current.setCosmetics(equipped, colorOverrides);
+    }
+  }, [equipped, colorOverrides]);
 
   useEffect(() => {
     autoSpinRef.current = autoSpin;
@@ -335,6 +351,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
         });
         ctrl.setEyeStyle(eyeStyleRef.current);
         ctrl.setEmotion(emotionRef.current);
+        ctrl.setCosmetics(equippedRef.current, colorOverridesRef.current);
         ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
         ctrl.playClip(clipRef.current, 0);
         ctrl.renderOnce();
@@ -597,6 +614,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
         data-character={characterId}
         data-loaded-character={loadedCharId ?? ''}
         data-status={status}
+        data-equipped-count={String(equipped ? Object.values(equipped).filter(Boolean).length : 0)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

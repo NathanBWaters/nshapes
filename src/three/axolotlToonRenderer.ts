@@ -27,10 +27,17 @@ import {
   type AxolotlExpressionId,
 } from './axolotlFaceAtlas';
 import {
+  Cosmetic3DManager,
+  type Cosmetic3DColorOverrides,
+  type Cosmetic3DLoadout,
+} from './cosmetic3DManager';
+import {
   getCharacter3DProfile,
   type Character3DMaterialTone,
   type Character3DProfile,
 } from './character3DProfiles';
+
+export type { Cosmetic3DColorOverrides, Cosmetic3DLoadout };
 
 export type AxolotlCoreClipId =
   | 'neutral'
@@ -664,6 +671,7 @@ export class AxolotlToonController {
   private actions = new Map<AxolotlClipId, THREE.AnimationAction>();
   private activeClip: AxolotlClipId = 'neutral';
   private faceCache: AxolotlFaceTextureCache;
+  private cosmetics = new Cosmetic3DManager();
   private faceMaterial: THREE.MeshBasicMaterial | null = null;
   private headMesh: THREE.SkinnedMesh | null = null;
   private faceMesh: THREE.SkinnedMesh | null = null;
@@ -765,6 +773,7 @@ export class AxolotlToonController {
   }
 
   private clearActiveModel(): void {
+    this.cosmetics.unbindRig();
     if (this.mixer) {
       this.mixer.stopAllAction();
       this.mixer = null;
@@ -820,6 +829,7 @@ export class AxolotlToonController {
     for (const om of this.outlineMaterials) {
       om.uniforms.uResolution.value.copy(resVec);
     }
+    this.cosmetics.resize(resVec);
   }
 
   public async loadGlb(
@@ -1033,6 +1043,17 @@ export class AxolotlToonController {
     }
 
     this.playClip('neutral', 0);
+    // Capture clean neutral-pose bone world matrices before attaching cosmetics!
+    if (this.mixer) this.mixer.update(0);
+    this.cosmetics.bindRig({
+      characterId: this.profile.id,
+      bonesByName: this.bonesByName,
+      rootGroup: this.rootGroup,
+      drawSize: drawSize.clone(),
+      outlinePx: this.style.outlinePx,
+      showOutlines: this.style.showOutlines,
+      wireframe: this.style.wireframe,
+    });
     this.renderOnce();
 
     this.telemetry = {
@@ -1060,6 +1081,18 @@ export class AxolotlToonController {
     if (this.activeEyeStyle === eyeStyle) return;
     this.activeEyeStyle = eyeStyle;
     this.applyActiveExpression(this.getNormalizedTime());
+  }
+
+  public setCosmetics(
+    equipped?: Cosmetic3DLoadout | null,
+    colorOverrides?: Cosmetic3DColorOverrides | null
+  ): void {
+    this.cosmetics.setLoadout(equipped, colorOverrides, () => {
+      if (!this.disposed) {
+        this.applyActiveExpression(this.getNormalizedTime());
+        this.renderOnce();
+      }
+    });
   }
 
   public setManualCheekPuff(val: number | null): void {
@@ -1115,6 +1148,15 @@ export class AxolotlToonController {
     this.rootGroup.traverse((n) => {
       if (n.name.startsWith('__Gizmo_')) n.visible = this.style.showSockets;
     });
+    const drawSize = new THREE.Vector2();
+    this.renderer.getDrawingBufferSize(drawSize);
+    if (drawSize.x < 1 || drawSize.y < 1) drawSize.set(512, 512);
+    this.cosmetics.setStyle(
+      this.style.showOutlines,
+      this.style.outlinePx,
+      this.style.wireframe,
+      drawSize
+    );
   }
 
   public playClip(clipId: AxolotlClipId, fadeSec = 0.16): void {
@@ -1160,6 +1202,7 @@ export class AxolotlToonController {
     this.applyTailDynamics();
     this.syncMorphOverrides();
     this.applyActiveExpression(normT);
+    this.cosmetics.syncDynamicAttachments();
   }
 
   public getNormalizedTime(): number {
@@ -1195,6 +1238,7 @@ export class AxolotlToonController {
       this.syncMorphOverrides();
       this.applyActiveExpression(normT);
     }
+    this.cosmetics.update(deltaSec);
     this.renderOnce();
   }
 
@@ -1396,6 +1440,10 @@ export class AxolotlToonController {
       target = this.resolveClipExpression(normT);
     }
 
+    if (target === 'cool_shades' && this.cosmetics.hasEquippedEyewear()) {
+      target = 'confident';
+    }
+
     const tex = this.faceCache.get(target, this.activeEyeStyle);
     if (this.faceMaterial.map !== tex) {
       this.faceMaterial.map = tex;
@@ -1405,6 +1453,7 @@ export class AxolotlToonController {
 
   public dispose(): void {
     this.disposed = true;
+    this.cosmetics.dispose();
     this.faceCache.dispose();
     this.celMaterials.forEach((m) => m.dispose());
     this.outlineMaterials.forEach((m) => m.dispose());

@@ -611,12 +611,24 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       fireEvent.press(view.getByTestId('style-store-eye-default'));
       expect(WardrobeStorage.get('corgi').eyeStyle).toBe('default');
 
+      // Equip a 3D hat & eyewear live in 3D mode, verify live 3D caption, then Reset cleanly
+      fireEvent.press(view.getByTestId('style-store-tab-hat'));
+      fireEvent.press(view.getByTestId('style-store-item-propeller_beanie'));
+      expect(view.getByText(/Equipped Propeller Beanie — 3D LIVE!/)).toBeTruthy();
+      expect(WardrobeStorage.get('corgi').hat).toBe('propeller_beanie');
+      fireEvent.press(view.getByTestId('style-store-tab-eyewear'));
+      fireEvent.press(view.getByTestId('style-store-item-cool_shades'));
+      expect(view.getByText(/Equipped Cool Shades — 3D LIVE!/)).toBeTruthy();
+      expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(2);
+      fireEvent.press(view.getByTestId('style-store-reset'));
+      expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(0);
+
       // Switching back to 2D restores the 2D SVG rig cleanly
       fireEvent.press(view.getByTestId('style-store-mode-2d'));
       expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
       expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
 
-      // Persisted wardrobe loadouts remain completely untouched by 3D preview mode
+      // Persisted wardrobe loadouts remain completely clean after reset
       expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(0);
       expect(countEquippedCosmetics(WardrobeStorage.get('axolotl'))).toBe(0);
       view.unmount();

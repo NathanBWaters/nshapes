@@ -355,6 +355,106 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
   },
 };
 
+export interface Slot3DFit {
+  /** Local (x, y, z) delta relative to canonical bone mount (Three.js space). */
+  offset?: readonly [number, number, number];
+  /** Non-uniform (sx, sy, sz) scale adjustment for species head/torso widths. */
+  scale?: readonly [number, number, number];
+  /** Optional Euler XYZ rotation tweak (radians). */
+  rot?: readonly [number, number, number];
+  /** True on flipper species (`emperor_penguin`) to omit tubular arm sleeves cleanly. */
+  hideSleeves?: boolean;
+  /** Optional neutral-pose world-space paw grip coordinate for handheld props. */
+  worldGrip?: readonly [number, number, number];
+}
+
+export interface Character3DCosmeticFit {
+  hat?: Slot3DFit;
+  eyewear?: Slot3DFit;
+  neck?: Slot3DFit;
+  outfit?: Slot3DFit;
+  cape?: Slot3DFit;
+  prop?: Slot3DFit;
+}
+
+/**
+ * Per-species 3D cosmetic anti-clipping fits derived from exact GLB mesh/bone bounds:
+ * - Ear/horn/eye-bump species nestle hats cleanly forward & snug between ear roots.
+ * - Emperor Penguin lifts eyewear above its 3D beak, widens torso/neck 1.045×, hides sleeves
+ *   on its sleek flippers, and moves handheld props out to the flipper tip.
+ * - Cairn Turtle pushes back items behind its shell (`z = -0.215`) and Cinder Drake clears its wings (`z = -0.095`).
+ */
+export const CHARACTER_3D_COSMETIC_FITS: Readonly<Record<RigCharacterId, Character3DCosmeticFit>> = {
+  axolotl: {
+    hat: { offset: [0, -0.004, 0.012] },
+    eyewear: { scale: [0.99, 1.0, 1.0] },
+  },
+  orange_tabby: {
+    hat: { offset: [0, 0.004, 0.036], scale: [0.88, 0.92, 0.90] },
+    eyewear: { scale: [1.01, 1.0, 1.0] },
+  },
+  sly_fox: {
+    hat: { offset: [0, 0.004, 0.044], scale: [0.85, 0.91, 0.88] },
+    eyewear: { offset: [0, 0, 0.008], scale: [1.02, 1.0, 1.0] },
+  },
+  panda: {
+    hat: { offset: [0, 0.004, 0.032], scale: [0.88, 0.92, 0.90] },
+    eyewear: { scale: [1.04, 1.0, 1.0] },
+  },
+  emperor_penguin: {
+    hat: { offset: [0, 0.022, 0.012], scale: [0.96, 0.96, 0.96] },
+    eyewear: { offset: [0, 0.028, 0.022], scale: [0.98, 1.0, 1.0] },
+    neck: { scale: [1.035, 1.0, 1.01] },
+    outfit: { scale: [1.045, 1.0, 1.01], hideSleeves: true },
+    prop: { worldGrip: [0.535, 0.345, 0.165] },
+  },
+  corgi: {
+    hat: { offset: [0, 0.004, 0.046], scale: [0.85, 0.91, 0.88] },
+    eyewear: { offset: [0, 0, 0.008], scale: [1.02, 1.0, 1.0] },
+  },
+  cairn_turtle: {
+    hat: { offset: [0, -0.014, 0.010], scale: [0.98, 0.98, 0.98] },
+    eyewear: { scale: [0.98, 1.0, 1.0] },
+    neck: { scale: [1.035, 1.0, 1.01] },
+    outfit: { scale: [1.045, 1.0, 1.01] },
+    cape: { offset: [0, 0.0, -0.215] },
+  },
+  cinder_drake: {
+    hat: { offset: [0, 0.004, 0.044], scale: [0.85, 0.91, 0.88] },
+    eyewear: { offset: [0, 0, 0.010], scale: [1.0, 1.0, 1.0] },
+    cape: { offset: [0, 0.0, -0.145] },
+  },
+  storm_jellyfish: {
+    hat: { offset: [0, 0.012, 0.010], scale: [1.04, 1.0, 1.02] },
+    eyewear: { scale: [1.06, 1.0, 1.0] },
+    neck: { offset: [0, -0.036, 0.045] },
+  },
+  bandit_raccoon: {
+    hat: { offset: [0, 0.004, 0.038], scale: [0.88, 0.92, 0.90] },
+    eyewear: { scale: [1.07, 1.0, 1.0] },
+  },
+  mimic_octopus: {
+    hat: { offset: [0, 0.025, 0.010], scale: [1.01, 1.0, 1.0] },
+    eyewear: { scale: [1.03, 1.0, 1.0] },
+  },
+  prism_frog: {
+    hat: { offset: [0, 0.020, 0.056], scale: [0.84, 0.90, 0.86] },
+    eyewear: { offset: [0, 0.006, 0.006], scale: [1.05, 1.0, 1.0] },
+  },
+  march_hare: {
+    hat: { offset: [0, 0.018, 0.072], scale: [0.82, 0.90, 0.84] },
+    eyewear: { offset: [0, 0, 0.006], scale: [1.0, 1.0, 1.0] },
+  },
+  snap_viper: {
+    hat: { offset: [0, -0.020, 0.014], scale: [1.02, 1.0, 1.0] },
+    eyewear: { scale: [1.07, 1.0, 1.0] },
+  },
+};
+
 export function getCharacter3DProfile(id: RigCharacterId): Character3DProfile {
   return CHARACTER_3D_PROFILES[id] ?? CHARACTER_3D_PROFILES.axolotl;
+}
+
+export function getCharacter3DCosmeticFit(id: RigCharacterId): Character3DCosmeticFit {
+  return CHARACTER_3D_COSMETIC_FITS[id] ?? {};
 }

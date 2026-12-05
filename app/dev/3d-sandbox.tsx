@@ -25,8 +25,9 @@ import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { MOCHI_INK } from '@/rig/mannequin';
 import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
+import { COSMETICS_BY_SLOT } from '@/rig/cosmetics';
 import { EYE_STYLES } from '@/rig/emotions';
-import type { EyeStyleId, RigCharacterId } from '@/rig/types';
+import type { CosmeticSlot, EyeStyleId, RigCharacterId } from '@/rig/types';
 import { resolveCharacter3DGlbUrl } from '@/three/character3DAssets';
 import {
   AxolotlToonController,
@@ -34,6 +35,7 @@ import {
   type AxolotlClipId,
   type AxolotlCoreClipId,
   type AxolotlTelemetry,
+  type Cosmetic3DLoadout,
 } from '@/three/axolotlToonRenderer';
 import type { AxolotlExpressionId } from '@/three/axolotlFaceAtlas';
 
@@ -282,6 +284,7 @@ export default function ThreeDSandboxScreen() {
   const [exprOverride, setExprOverride] = useState<AxolotlExpressionId | 'auto'>('auto');
   const [eyeStyle, setEyeStyle] = useState<EyeStyleId>('spiral_swirl');
   const [manualCheekPuff, setManualCheekPuff] = useState<number | null>(null);
+  const [equippedCosmetics, setEquippedCosmetics] = useState<Cosmetic3DLoadout>({});
 
   // Camera & Style state
   const [yawDeg, setYawDeg] = useState<number>(0);
@@ -306,6 +309,7 @@ export default function ThreeDSandboxScreen() {
   const exprOverrideRef = useRef(exprOverride);
   const eyeStyleRef = useRef(eyeStyle);
   const manualCheekPuffRef = useRef(manualCheekPuff);
+  const equippedRef = useRef<Cosmetic3DLoadout>(equippedCosmetics);
   const styleRef = useRef({ showOutlines, outlinePx, wireframe, showSockets, showGroundShadow });
   const yawRef = useRef(yawDeg);
   const pitchRef = useRef(pitchDeg);
@@ -339,6 +343,10 @@ export default function ThreeDSandboxScreen() {
   useEffect(() => {
     manualCheekPuffRef.current = manualCheekPuff;
   }, [manualCheekPuff]);
+  useEffect(() => {
+    equippedRef.current = equippedCosmetics;
+    ctrlRef.current?.setCosmetics(equippedCosmetics);
+  }, [equippedCosmetics]);
   useEffect(() => {
     styleRef.current = { showOutlines, outlinePx, wireframe, showSockets, showGroundShadow };
   }, [showOutlines, outlinePx, wireframe, showSockets, showGroundShadow]);
@@ -466,6 +474,7 @@ export default function ThreeDSandboxScreen() {
         ctrl.setEyeStyle(eyeStyleRef.current);
         ctrl.setExpression(exprOverrideRef.current === 'auto' ? null : exprOverrideRef.current);
         ctrl.setManualCheekPuff(manualCheekPuffRef.current);
+        ctrl.setCosmetics(equippedRef.current);
         ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
         if (playRef.current) {
           ctrl.playClip(activeClipRef.current, 0);
@@ -718,6 +727,53 @@ export default function ThreeDSandboxScreen() {
                 </TouchableOpacity>
               );
             })}
+          </View>
+          <View style={st.chipRow}>
+            {(
+              [
+                { label: 'Bare', eq: {} as Cosmetic3DLoadout },
+                {
+                  label: 'Explorer Scout',
+                  eq: { hat: 'explorer_cap', neck: 'explorer_neckerchief', outfit: 'explorer_vest', cape: 'star_backpack', prop: 'champion_trophy' } as Cosmetic3DLoadout,
+                },
+                {
+                  label: 'Royal Wizard',
+                  eq: { hat: 'wizard_hat', eyewear: 'scholar_glasses', outfit: 'wizard_robe', cape: 'hero_cape', prop: 'magic_wand' } as Cosmetic3DLoadout,
+                },
+                {
+                  label: 'Space Knight',
+                  eq: { hat: 'viking_helm', eyewear: 'cyber_visor', outfit: 'knight_tunic', cape: 'jet_pack', prop: 'foam_finger' } as Cosmetic3DLoadout,
+                },
+                {
+                  label: 'Silly Party',
+                  eq: { hat: 'rubber_duck_perch', eyewear: 'starburst_shades', neck: 'dapper_bowtie', outfit: 'rainbow_sweater', cape: 'fairy_wings', prop: 'rubber_chicken' } as Cosmetic3DLoadout,
+                },
+              ] as const
+            ).map((preset) => (
+              <TouchableOpacity
+                key={preset.label}
+                testID={`sandbox3d-cosmetic-${preset.label.toLowerCase().replace(/[^a-z0-9]/g, '')}`}
+                onPress={() => setEquippedCosmetics(preset.eq)}
+                style={st.smallChip}
+              >
+                <Text style={st.smallChipText}>{preset.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              testID="sandbox3d-cosmetic-random"
+              onPress={() => {
+                const slots: readonly CosmeticSlot[] = ['hat', 'eyewear', 'neck', 'outfit', 'cape', 'prop'];
+                const rolled: Cosmetic3DLoadout = {};
+                for (const s of slots) {
+                  const list = COSMETICS_BY_SLOT[s];
+                  rolled[s] = list[Math.floor(Math.random() * list.length)].id;
+                }
+                setEquippedCosmetics(rolled);
+              }}
+              style={[st.smallChip, st.smallChipTeal]}
+            >
+              <Text style={[st.smallChipText, st.smallChipTextActive]}>Randomize 3D Fit</Text>
+            </TouchableOpacity>
           </View>
         </View>
 

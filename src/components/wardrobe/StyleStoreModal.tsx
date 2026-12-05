@@ -443,7 +443,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       }
       triggerReaction(slot === 'eyewear' ? 'cool' : 'powerup');
       if (renderMode === '3d') {
-        flashCaption(`Saved ${item.name} for 2D · Cosmetics don't render in 3D yet`);
+        flashCaption(`Equipped ${item.name} — 3D LIVE!`);
       } else {
         flashCaption(`Equipped ${item.name} — FREE!`);
       }
@@ -997,6 +997,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               />
               <Style3DAxolotlPreview
                 characterId={activeCharId}
+                equipped={previewBare ? undefined : equipped}
+                colorOverrides={previewBare ? undefined : colorOverrides}
                 clip={threeDClip}
                 emotion={selectedEmotion}
                 eyeStyle={resolveEyeStyle(activeCharacter, activeEyeStyle)}
