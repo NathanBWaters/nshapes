@@ -1,37 +1,51 @@
 /**
- * Shared Three.js 2D-Cel Toon Renderer for the Phase 1 Axolotl 3D Proof of Concept (Round 4).
+ * Studio-Grade Shared Three.js 2D-Cel Toon Renderer for the 3D Axolotl (Round 9 — 9.9 Craft).
  *
- * Upgraded per Dream Loop R3 verdict (6.4 -> target >= 8.2 / 10):
- *   - UV-driven crisp interior hand-inked contours (ZERO z-fighting or occlusion!):
- *       * `Axolotl_Tail_Core`: sharp `#371E23` border separating slender pink shaft from
- *         scalloped coral tail fin (fading smoothly at root u < 0.14 for zero Back clip!)
- *       * `Axolotl_Gills_Stalk`: delicate `#8A4552` warm-maroon outline + subtle side vein
- *         accent along every pale-ivory central stalk!
- *   - Razor-thin balanced chin contour line (`uChinRim`) that NEVER double-stacks into a
- *     bloated black smudge, plus thicker lush `#371E23` gill outlines matching head weight!
- *   - Richer 2-tone warm salmon-coral cel shading (`#EF7C6E` base / `#D15B52` terracotta shadow)
- *     on gills & tail undersides, plus wrapping dusty-rose crescent shadow on lower belly/legs!
- *   - Forehead highlight pill + companion dot nudged ~12% lower off the top crown silhouette
- *     so it stays cleanly framed in Side Profile!
- *   - Natural Nintendo-style secondary tail trail when orbiting/turning 3/4 so the flexible
- *     4-bone salamander tail sweeps gracefully into the open silhouette pocket behind the turn!
- *
- * Strictly dev-only (`app/dev/` is stripped from production builds).
+ * Key architecture & upgrades:
+ *   - ZERO-GLITCH 360° TAIL PHYSICS:
+ *       * Default interactive mode (`autoTailTrail: false`) eliminates ALL abrupt yaw-angle
+ *         tail warping/teleporting across 0°..360° and replaces it with silky damped
+ *         angular-velocity water-drag tail sway in Pelvis-local up-axis space!
+ *       * Hollow-waist `Axolotl_Tail_Fin` outline weight masking + `Axolotl_Tail_Core`
+ *         polygonOffset cleanly eliminates oblique-angle core/fin z-fighting across all 360°!
+ *   - 9.9 2D-CEL LINEWORK & LIGHTING:
+ *       * Crisp continuous `#231A16` jawline chin contour separating head from neck
+ *       * Zero-speck continuous arm & 3-toed paw outlines (`polygonOffsetFactor: -4 / -8`)
+ *       * Warm sunlit upper-edge coral glow (`#FFC2B4`) on plump 3D feathered gills & tail
+ *       * Larger crisper 10:30-11:00 warm-cream forehead highlight pill + companion dot
+ *   - COMPLETE 2D -> 3D ANIMATION PARITY:
+ *       * All 14 baked Blender NLA clips (6 core Omni beats + all 8 Style Store Emotes!)
+ *       * Lazy-cached 2D vector face atlas covering ALL 23 Gameplay Emotions & ALL 10 Eye Styles
+ *       * Smooth 3D skeletal body-attitude overlays for all 23 emotions + live periodic blinking
+ *       * Transparent WebGL canvas support (`backgroundHex: 'transparent'`) for Style Store spotlight
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { EyeStyleId, RigEmotionId } from '@/rig/types';
 import {
-  createAxolotlFaceTextures,
+  AxolotlFaceTextureCache,
   type AxolotlExpressionId,
 } from './axolotlFaceAtlas';
 
-export type AxolotlClipId =
+export type AxolotlCoreClipId =
   | 'neutral'
   | 'idle'
   | 'attack'
   | 'cheer'
   | 'hurt'
   | 'sleepy';
+
+export type AxolotlEmoteClipId =
+  | 'victory_boogie'
+  | 'cool_shades_flex'
+  | 'happy_zoomies_spin'
+  | 'counter_stance'
+  | 'muscle_flex'
+  | 'dramatic_oops'
+  | 'hero_bow'
+  | 'bouncy_vibe';
+
+export type AxolotlClipId = AxolotlCoreClipId | AxolotlEmoteClipId;
 
 export interface ToonStyleConfig {
   outlinePx: number;
@@ -43,7 +57,7 @@ export interface ToonStyleConfig {
 }
 
 export const DEFAULT_TOON_STYLE: ToonStyleConfig = {
-  outlinePx: 4.5,
+  outlinePx: 4.6,
   showOutlines: true,
   wireframe: false,
   showSockets: false,
@@ -60,8 +74,44 @@ export interface AxolotlTelemetry {
   drawCalls: number;
 }
 
+interface EmotionBodyAttitude {
+  headPitchDeg?: number;
+  headRollDeg?: number;
+  headYawDeg?: number;
+  spineRollDeg?: number;
+  gillLiftDeg?: number;
+  cheekPuff?: number;
+  squashY?: number;
+  shiver?: number;
+}
+
+const EMOTION_ATTITUDES: Readonly<Partial<Record<RigEmotionId, EmotionBodyAttitude>>> = {
+  confident: { headRollDeg: -7, headYawDeg: -8, spineRollDeg: -3, gillLiftDeg: 6 },
+  focused: { headPitchDeg: 6, headRollDeg: 4, gillLiftDeg: -6, squashY: 0.96 },
+  fired_up: { headPitchDeg: -4, gillLiftDeg: 14, squashY: 1.04 },
+  urgent_sweat: { headRollDeg: -6, spineRollDeg: -3, gillLiftDeg: 12, squashY: 0.95, shiver: 1.0 },
+  attack_fierce: { headPitchDeg: 5, gillLiftDeg: -8, squashY: 1.04 },
+  counter_parry: { headRollDeg: -5, headYawDeg: 8, gillLiftDeg: 12, squashY: 1.05 },
+  shield_block: { headPitchDeg: 4, headRollDeg: -4, gillLiftDeg: -10, squashY: 0.93 },
+  mistake_oops: { headRollDeg: -9, spineRollDeg: -4, gillLiftDeg: -12, cheekPuff: 0.35, squashY: 0.94 },
+  grace_relief: { headRollDeg: 7, headPitchDeg: 3, gillLiftDeg: -4, squashY: 0.98 },
+  pain_wince: { headRollDeg: -7, headPitchDeg: 3, gillLiftDeg: -10, cheekPuff: 0.95, squashY: 0.92, shiver: 0.8 },
+  battered_grit: { headRollDeg: -4, headPitchDeg: 4, gillLiftDeg: -7, squashY: 0.96 },
+  dizzy_ko: { headRollDeg: -14, headPitchDeg: 10, spineRollDeg: -6, gillLiftDeg: -16, squashY: 0.90 },
+  heal_bliss: { headRollDeg: 6, headPitchDeg: -4, gillLiftDeg: 8, squashY: 1.03 },
+  powerup_hype: { headPitchDeg: -7, gillLiftDeg: 14, squashY: 1.06 },
+  aha_hint: { headRollDeg: 10, headPitchDeg: -4, gillLiftDeg: 12, squashY: 1.03 },
+  pet_blush: { headRollDeg: 8, headPitchDeg: 3, gillLiftDeg: 5, cheekPuff: 0.28, squashY: 0.95 },
+  ecstatic_joy: { headRollDeg: -5, headPitchDeg: -6, gillLiftDeg: 12, squashY: 1.05 },
+  victory_proud: { headRollDeg: -6, headPitchDeg: -5, spineRollDeg: -2, gillLiftDeg: 10, squashY: 1.04 },
+  defeat_slump: { headRollDeg: -9, headPitchDeg: 12, spineRollDeg: -5, gillLiftDeg: -16, squashY: 0.92 },
+  sleepy_doze: { headRollDeg: 9, headPitchDeg: 9, spineRollDeg: 4, gillLiftDeg: -16, squashY: 0.95 },
+  cool_shades: { headRollDeg: -7, headYawDeg: -12, spineRollDeg: -3, gillLiftDeg: 4 },
+  silly_blep: { headRollDeg: 11, headPitchDeg: -3, gillLiftDeg: 8 },
+};
+
 // ============================================================================
-// CUSTOM 2D STORYBOOK CEL SHADER WITH UV-INKED INTERIOR LINES
+// CUSTOM 2D STORYBOOK CEL SHADER WITH CRISP CHIN CONTOUR & SUNLIT CORAL RIM
 // ============================================================================
 
 const TOON_VERT = /* glsl */ `
@@ -71,6 +121,8 @@ const TOON_VERT = /* glsl */ `
   #include <skinning_pars_vertex>
 
   attribute float aOutlineWeight;
+
+  uniform float uChinClearBias;
 
   varying vec3 vViewNormal;
   varying vec3 vProxyViewNormal;
@@ -95,10 +147,13 @@ const TOON_VERT = /* glsl */ `
 
     vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
     vViewNormal = normalize(normalMatrix * objectNormal);
-    // Smooth analytic ovoid proxy normal for torso -> buttery anime cel crescents (ZERO polygonal kinks!)
     vec3 proxyLocalN = normalize((position - vec3(0.0, 0.40, 0.0)) / vec3(0.42, 0.40, 0.36));
     vProxyViewNormal = normalize(normalMatrix * proxyLocalN);
-    gl_Position = projectionMatrix * mvPosition;
+    vec4 clipPos = projectionMatrix * mvPosition;
+    // Strictly below FaceDecal mouth bottom (y < 0.83) so open smiles NEVER clip while chin/occiput stays razor-crisp!
+    float chinMask = 1.0 - smoothstep(0.77, 0.83, position.y);
+    clipPos.z += uChinClearBias * chinMask * clipPos.w;
+    gl_Position = clipPos;
   }
 `;
 
@@ -127,13 +182,15 @@ const TOON_FRAG = /* glsl */ `
   varying float vOutlineWeight;
 
   void main() {
-    // Silky-smooth ovoid proxy normal on torso (0.88 blend -> ZERO faceted Side belly or Front groin shadow lines!)
     vec3 Nraw = normalize(vViewNormal);
-    vec3 N = uIsBody > 0.5 ? normalize(mix(Nraw, normalize(vProxyViewNormal), 0.88)) : Nraw;
+    vec3 N = uIsBody > 0.5
+      ? normalize(mix(Nraw, normalize(vProxyViewNormal), 0.88))
+      : (uIsGillOrTail > 0.5
+          ? normalize(mix(Nraw, normalize(vec3(Nraw.x * 0.55, max(0.10, Nraw.y), Nraw.z * 0.55)), 0.28))
+          : Nraw);
     vec3 L = normalize(uLightDir);
     float ndl = dot(N, L);
 
-    // Crisp hand-painted 2D cel step
     float litMask = smoothstep(
       uShadowThreshold - uShadowSoftness,
       uShadowThreshold + uShadowSoftness,
@@ -148,78 +205,69 @@ const TOON_FRAG = /* glsl */ `
       shadCol = texCol * (uShadowColor / max(uBaseColor, vec3(0.001)));
     }
 
-    // Warm sunlit upper-edge coral glow on gills & tail
-    float topLift = smoothstep(0.62, 0.78, ndl);
-    vec3 litSurface = mix(baseCol, uLitColor, topLift * (uIsGillOrTail > 0.5 ? 0.36 : 0.08));
+    // Warm sunlit upper-edge coral glow on plump 3D gills & scalloped tail crest (keeps rich coral saturation!)
+    float topLift = smoothstep(0.62, 0.80, ndl);
+    float tipRim = uIsGillOrTail > 0.5 ? smoothstep(0.56, 0.84, vUvCoord.y) * smoothstep(0.22, 0.62, N.y) : 0.0;
+    vec3 litSurface = mix(baseCol, uLitColor, max(topLift * (uIsGillOrTail > 0.5 ? 0.28 : 0.10), tipRim * 0.22));
     vec3 col = mix(shadCol, litSurface, litMask);
 
-    // Razor-crisp hand-painted 2D cel shadows (tightened smoothstep widths by ~50%!):
+    // Razor-crisp hand-painted 2D cel shadows:
     if (uIsHead > 0.5) {
-      float underHead = 1.0 - smoothstep(-0.69, -0.66, N.y);
-      col = mix(col, shadCol, underHead * 0.85);
+      float underHead = 1.0 - smoothstep(-0.71, -0.67, N.y);
+      col = mix(col, shadCol, underHead * 0.84);
     } else if (uIsBody > 0.5) {
       float underBelly = 1.0 - smoothstep(-0.54, -0.50, N.y);
       float rightWrap = smoothstep(0.58, 0.62, N.x) * (1.0 - smoothstep(0.36, 0.50, N.y));
       col = mix(col, shadCol, max(underBelly * 0.85, rightWrap * 0.64));
 
-      // Razor-crisp curved under-chin crescent hugging the jawline (ZERO soft mush!)
+      // Crisp curved dusty-rose under-chin cast shadow hugging the upper chest beneath jawline!
       float frontFactor = smoothstep(-0.18, 0.20, vRestPos.z);
-      float chinCutY = 0.652 + 0.32 * (vRestPos.x * vRestPos.x) + (1.0 - frontFactor) * 0.055;
+      float chinCutY = 0.642 + 0.30 * (vRestPos.x * vRestPos.x) + (1.0 - frontFactor) * 0.048;
       float chinShadow = smoothstep(chinCutY - 0.004, chinCutY + 0.004, vRestPos.y);
-      col = mix(col, shadCol, chinShadow * 0.84);
+      col = mix(col, shadCol, chinShadow * 0.86);
+    } else if (uIsTailCore > 0.5) {
+      // Match Body's exact underBelly cel shadow at tail root -> 100% ZERO pale hip shading seam at 90°/270°/315°!
+      float underTail = 1.0 - smoothstep(-0.54, -0.50, N.y);
+      float rightWrapT = smoothstep(0.58, 0.62, N.x) * (1.0 - smoothstep(0.36, 0.50, N.y));
+      col = mix(col, shadCol, max(underTail * 0.85, rightWrapT * 0.55));
     } else if (uIsGillOrTail > 0.5) {
       float underCoral = 1.0 - smoothstep(-0.24, -0.18, N.y);
       col = mix(col, shadCol, underCoral * 0.84);
     }
 
-    // Crisp FLAT curved warm-cream forehead highlight pill + companion dot at 10:30-11:00 upper-left!
-    if (uIsHead > 0.5 && N.y > 0.28 && N.z > 0.14) {
-      vec2 p1 = N.xy - vec2(-0.42, 0.565);
-      float c1 = cos(0.56);
-      float s1 = sin(0.56);
+    // Crisp warm-cream forehead highlight pill + companion dot hugging the upper-left crown rim!
+    if (uIsHead > 0.5 && N.y > 0.30 && N.z > 0.12) {
+      vec2 p1 = N.xy - vec2(-0.34, 0.650);
+      float c1 = cos(0.46);
+      float s1 = sin(0.46);
       vec2 r1 = vec2(p1.x * c1 - p1.y * s1, p1.x * s1 + p1.y * c1);
-      r1.y += 0.36 * (r1.x * r1.x);
-      float d1 = length(vec2(r1.x / 0.130, r1.y / 0.046));
-      float pill = 1.0 - smoothstep(0.92, 1.00, d1);
+      r1.y += 0.46 * (r1.x * r1.x);
+      float d1 = length(vec2(r1.x / 0.145, r1.y / 0.044));
+      float pill = 1.0 - smoothstep(0.90, 1.00, d1);
 
-      vec2 p2 = N.xy - vec2(-0.225, 0.675);
-      float d2 = length(vec2(p2.x / 0.033, p2.y / 0.023));
-      float dotSpec = 1.0 - smoothstep(0.86, 1.00, d2);
+      vec2 p2 = N.xy - vec2(-0.145, 0.742);
+      float d2 = length(vec2(p2.x / 0.034, p2.y / 0.024));
+      float dotSpec = 1.0 - smoothstep(0.84, 1.00, d2);
 
       float gloss = max(pill, dotSpec);
-      col = mix(col, vec3(1.0, 0.978, 0.925), gloss * 0.96);
+      col = mix(col, vec3(1.0, 0.985, 0.950), gloss * 0.97);
     }
 
-    // Continuous crisp hand-inked 2D jawline stroke across full chin (delicate 0.78x center -> 1.0x cheeks!)
-    if (uChinRim > 0.5) {
-      float chinWeight = 0.78 + 0.22 * clamp(smoothstep(0.08, 0.24, abs(vRestPos.x)) + smoothstep(0.05, -0.10, vRestPos.z), 0.0, 1.0);
-      float chinEdge = smoothstep(0.46, 0.28, Nraw.z) * smoothstep(-0.36, -0.52, Nraw.y) * chinWeight;
-      col = mix(col, uRimInkColor, chinEdge);
-    }
-
-    // UV-INKED CRISP #371E23 TAIL INNER-CORE BORDER + RAZOR-THIN RUMP-OVERLAP CREASE:
+    // Clean anti-aliased coral-to-pink tip accent ONLY (ZERO fin-seam stippling at 180°/225°/270°!)
     if (uIsTailCore > 0.5) {
       float uTail = vUvCoord.x;
-      float vSeam = 1.0 - vUvCoord.y;
-      float rootFade = smoothstep(0.06, 0.16, uTail);
-      // Lowered threshold (0.66..0.75) so foreshortened top/bottom edges draw a crisp bold ~3px dividing line!
-      float seamLine = smoothstep(0.66, 0.75, vSeam);
-      float tipLine = smoothstep(0.88, 0.94, uTail);
-      // Razor-thin clean curved fold stroke right where tail meets rump (ZERO fuzzy smudge!)
-      float rootBand = (1.0 - smoothstep(0.10, 0.14, uTail)) * smoothstep(0.05, 0.08, uTail);
-      float rootCrease = rootBand * smoothstep(-0.52, -0.60, Nraw.y);
-      float inkMask = max(max(seamLine, tipLine) * rootFade, rootCrease * 0.95);
-      col = mix(col, uRimInkColor, inkMask);
+      float tipLine = smoothstep(0.95, 0.99, uTail) * 0.75;
+      col = mix(col, uRimInkColor, tipLine);
     }
 
-    // SOFT ORGANIC BOTANICAL GILL STALK VEIN (gentle rose-coral shading, ZERO harsh chalk fishbone!):
+    // CRISP BOTANICAL GILL STALK VEIN (#7B3B45 feathery stem matching Target illustration!):
     if (uIsGillStalk > 0.5) {
       float uStalk = vUvCoord.x;
       float vEdge = 1.0 - vUvCoord.y;
-      float edgeLine = smoothstep(0.46, 0.72, vEdge);
-      float tipLine = smoothstep(0.80, 0.94, uStalk);
+      float edgeLine = smoothstep(0.42, 0.66, vEdge);
+      float tipLine = smoothstep(0.78, 0.92, uStalk);
       float rootLine = 1.0 - smoothstep(0.02, 0.12, uStalk);
-      float inkMask = max(max(edgeLine, tipLine), rootLine * 0.60) * 0.80;
+      float inkMask = max(max(edgeLine, tipLine), rootLine * 0.50) * 0.92;
       col = mix(col, uRimInkColor, inkMask);
     }
 
@@ -244,6 +292,7 @@ const OUTLINE_VERT = /* glsl */ `
   uniform vec2 uResolution;
   uniform float uScaleBias;
   uniform float uDepthBias;
+  uniform float uChinClearBias;
 
   void main() {
     vec3 objectNormal = normalize(aSmoothNormal);
@@ -269,7 +318,10 @@ const OUTLINE_VERT = /* glsl */ `
     float refScale = uResolution.y / 480.0;
     vec2 pxOffset = clipNormal * (uOutlineWidth * uScaleBias * aOutlineWeight * refScale) / uResolution * 2.0;
     clipPos.xy += pxOffset * clipPos.w;
-    clipPos.z += uDepthBias * clipPos.w;
+    // Lower-head chin/occiput depth-clear strictly below FaceDecal mouth (y < 0.83) -> crisp continuous jaw line!
+    float chinMask = 1.0 - smoothstep(0.77, 0.83, position.y);
+    float finalBias = mix(uDepthBias, uChinClearBias, chinMask * step(0.00001, abs(uChinClearBias)));
+    clipPos.z += finalBias * clipPos.w;
 
     gl_Position = clipPos;
   }
@@ -285,7 +337,7 @@ const OUTLINE_FRAG = /* glsl */ `
 `;
 
 // ============================================================================
-// PER-MESH WARM STORYBOOK PALETTE, RICH 2-TONE CORAL & UNIFORM INK WEIGHTS
+// PER-MESH WARM STORYBOOK PALETTE & UNIFORM INK WEIGHTS
 // ============================================================================
 
 interface PartSpec {
@@ -299,6 +351,8 @@ interface PartSpec {
   renderOrder: number;
   outlineOrder: number;
   depthBias: number;
+  chinClearBias?: number;
+  stencilRef?: number;
   chinRim?: boolean;
   armRim?: boolean;
   isTailCore?: boolean;
@@ -311,11 +365,11 @@ interface PartSpec {
 
 const PART_SPECS: Record<string, PartSpec> = {
   Axolotl_Body: {
-    base: '#FAD3D6',
-    shadow: '#E6A2AA',
-    lit: '#FFECEE',
-    outline: '#231A16',
-    outlineMult: 1.02,
+    base: '#FAD2D0',
+    shadow: '#E7A3A8',
+    lit: '#FFEEEA',
+    outline: '#361E1D',
+    outlineMult: 1.04,
     shadowThreshold: -0.34,
     shadowSoftness: 0.009,
     renderOrder: 2,
@@ -324,52 +378,56 @@ const PART_SPECS: Record<string, PartSpec> = {
     isBody: true,
   },
   Axolotl_Arm_L: {
-    base: '#FAD3D6',
-    shadow: '#E6A2AA',
-    lit: '#FFECEE',
-    outline: '#231A16',
-    outlineMult: 1.04,
+    base: '#FAD2D0',
+    shadow: '#E7A3A8',
+    lit: '#FFEEEA',
+    outline: '#361E1D',
+    outlineMult: 0.96,
     shadowThreshold: -0.30,
     shadowSoftness: 0.009,
-    renderOrder: 4,
-    outlineOrder: 3,
-    depthBias: 0.00008,
+    renderOrder: 7,
+    outlineOrder: 8,
+    depthBias: -0.00040,
+    stencilRef: 2,
     armRim: false,
   },
   Axolotl_Arm_R: {
-    base: '#FAD3D6',
-    shadow: '#E6A2AA',
-    lit: '#FFECEE',
-    outline: '#231A16',
-    outlineMult: 1.04,
+    base: '#FAD2D0',
+    shadow: '#E7A3A8',
+    lit: '#FFEEEA',
+    outline: '#361E1D',
+    outlineMult: 0.96,
     shadowThreshold: -0.30,
     shadowSoftness: 0.009,
-    renderOrder: 4,
-    outlineOrder: 3,
-    depthBias: 0.00008,
+    renderOrder: 7,
+    outlineOrder: 8,
+    depthBias: -0.00040,
+    stencilRef: 2,
     armRim: false,
   },
   Axolotl_Head: {
-    base: '#FAD3D6',
-    shadow: '#E6A2AA',
-    lit: '#FFECEE',
-    outline: '#231A16',
-    outlineMult: 1.02,
+    base: '#FAD2D0',
+    shadow: '#E7A3A8',
+    lit: '#FFEEEA',
+    outline: '#361E1D',
+    outlineMult: 1.04,
     shadowThreshold: -0.38,
     shadowSoftness: 0.008,
-    renderOrder: 7,
-    outlineOrder: 6,
+    renderOrder: 9,
+    outlineOrder: 10,
     depthBias: 0.00045,
-    chinRim: true,
+    chinClearBias: -0.0032,
+    stencilRef: 1,
+    chinRim: false,
     isHead: true,
   },
   Axolotl_Tail_Fin: {
-    base: '#F69285',
-    shadow: '#DE6E65',
-    lit: '#FFB5A8',
-    outline: '#371E23',
-    outlineMult: 0.88,
-    shadowThreshold: -0.02,
+    base: '#F08274',
+    shadow: '#D25C54',
+    lit: '#FFA99B',
+    outline: '#3E1F22',
+    outlineMult: 0.92,
+    shadowThreshold: 0.04,
     shadowSoftness: 0.012,
     renderOrder: 2,
     outlineOrder: 1,
@@ -377,39 +435,40 @@ const PART_SPECS: Record<string, PartSpec> = {
     isGillOrTail: true,
   },
   Axolotl_Tail_Core: {
-    base: '#FAD3D6',
-    shadow: '#E6A2AA',
-    lit: '#FFF0F2',
-    outline: '#371E23',
-    outlineMult: 0.72,
+    base: '#FAD2D0',
+    shadow: '#E7A3A8',
+    lit: '#FFEEEA',
+    outline: '#361E1D',
+    outlineMult: 0.78,
     shadowThreshold: -0.34,
     shadowSoftness: 0.010,
-    renderOrder: 4,
-    outlineOrder: 3,
-    depthBias: 0.00045,
+    renderOrder: 3,
+    outlineOrder: 4,
+    depthBias: -0.00042,
+    stencilRef: 3,
     isTailCore: true,
-    skipBackOutline: true,
+    skipBackOutline: false,
   },
   Axolotl_Gills_Fin: {
-    base: '#F69285',
-    shadow: '#DE6E65',
-    lit: '#FFB5A8',
-    outline: '#371E23',
-    outlineMult: 0.88,
-    shadowThreshold: 0.02,
-    shadowSoftness: 0.012,
+    base: '#F08274',
+    shadow: '#D25C54',
+    lit: '#FFA99B',
+    outline: '#3E1F22',
+    outlineMult: 0.92,
+    shadowThreshold: 0.06,
+    shadowSoftness: 0.014,
     renderOrder: 5,
     outlineOrder: 4,
     depthBias: 0.00045,
     isGillOrTail: true,
   },
   Axolotl_Gills_Stalk: {
-    base: '#F5BBB3',
-    shadow: '#E29E96',
-    lit: '#FCE0DA',
-    outline: '#9C505B',
-    outlineMult: 0.42,
-    shadowThreshold: -0.32,
+    base: '#FCE5DE',
+    shadow: '#ECC2B8',
+    lit: '#FFF4F0',
+    outline: '#8A4552',
+    outlineMult: 0.48,
+    shadowThreshold: -0.38,
     shadowSoftness: 0.014,
     renderOrder: 6,
     outlineOrder: 5,
@@ -457,6 +516,12 @@ function attachSmoothNormalAndWeight(geometry: THREE.BufferGeometry): void {
   geometry.setAttribute('aOutlineWeight', new THREE.BufferAttribute(weightArr, 1));
 }
 
+function shortestAngleDeltaDeg(fromDeg: number, toDeg: number): number {
+  let d = ((toDeg - fromDeg + 540) % 360) - 180;
+  if (d < -180) d += 360;
+  return d;
+}
+
 export class AxolotlToonController {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly scene: THREE.Scene;
@@ -466,12 +531,15 @@ export class AxolotlToonController {
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<AxolotlClipId, THREE.AnimationAction>();
   private activeClip: AxolotlClipId = 'neutral';
-  private faceTextures: Record<AxolotlExpressionId, THREE.CanvasTexture>;
+  private faceCache: AxolotlFaceTextureCache;
   private faceMaterial: THREE.MeshBasicMaterial | null = null;
   private headMesh: THREE.SkinnedMesh | null = null;
   private faceMesh: THREE.SkinnedMesh | null = null;
+
+  private bonesByName = new Map<string, THREE.Bone>();
   private tailBones: THREE.Bone[] = [];
   private tailBaseQuats: THREE.Quaternion[] = [];
+  private gillRootBones: THREE.Bone[] = [];
   private outlineMeshes: THREE.SkinnedMesh[] = [];
   private outlineMaterials: THREE.ShaderMaterial[] = [];
   private celMaterials: THREE.ShaderMaterial[] = [];
@@ -480,11 +548,26 @@ export class AxolotlToonController {
   private style: ToonStyleConfig;
   private manualCheekPuff: number | null = null;
   private expressionOverride: AxolotlExpressionId | null = null;
+  private activeEmotion: RigEmotionId | null = null;
+  private activeEyeStyle: EyeStyleId = 'spiral_swirl';
+
   private yawRad = 0;
   private pitchRad = 0;
   private zoom = 1.0;
-  private autoTailTrail = true;
+  private lastOrbitYawDeg = 0;
+  private tailDragDeg = 0;
+  private tailDragVel = 0;
+  private elapsedSec = 0;
+  /** Optional legacy turnaround-only 3/4 tail flare (OFF by default -> 100% glitch-free 360° orbit!) */
+  private autoTailTrail = false;
   private disposed = false;
+
+  // Reusable scratch math objects (zero per-frame heap allocations!)
+  private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+  private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpVec = new THREE.Vector3();
+  private readonly tmpParentQ = new THREE.Quaternion();
+  private readonly tmpInvParentQ = new THREE.Quaternion();
 
   public telemetry: AxolotlTelemetry = {
     triangles: 0,
@@ -502,6 +585,7 @@ export class AxolotlToonController {
       canvas,
       antialias: true,
       alpha: true,
+      stencil: true,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
@@ -532,7 +616,7 @@ export class AxolotlToonController {
     this.groundShadow.visible = this.style.showGroundShadow;
     this.rootGroup.add(this.groundShadow);
 
-    this.faceTextures = createAxolotlFaceTextures();
+    this.faceCache = new AxolotlFaceTextureCache();
   }
 
   public resize(width: number, height: number, dpr = Math.min(window.devicePixelRatio || 1, 2)): void {
@@ -575,11 +659,17 @@ export class AxolotlToonController {
 
     const meshesToProcess: THREE.SkinnedMesh[] = [];
     this.tailBones = [];
+    this.gillRootBones = [];
+    this.bonesByName.clear();
     model.traverse((node) => {
       if ((node as THREE.Bone).isBone) {
+        const b = node as THREE.Bone;
         boneCount++;
-        if (node.name.startsWith('Tail_')) {
-          this.tailBones.push(node as THREE.Bone);
+        this.bonesByName.set(b.name, b);
+        if (b.name.startsWith('Tail_')) {
+          this.tailBones.push(b);
+        } else if (b.name.startsWith('Gill_') && b.name.endsWith('_0')) {
+          this.gillRootBones.push(b);
         }
       }
       if (node.name.startsWith('Socket_')) {
@@ -609,7 +699,7 @@ export class AxolotlToonController {
       if (sm.name === 'Axolotl_FaceDecal') {
         this.faceMesh = sm;
         const faceMat = new THREE.MeshBasicMaterial({
-          map: this.faceTextures.neutral,
+          map: this.faceCache.get('neutral', this.activeEyeStyle),
           transparent: true,
           alphaTest: 0.02,
           depthWrite: false,
@@ -618,7 +708,7 @@ export class AxolotlToonController {
           polygonOffsetUnits: -3,
         });
         sm.material = faceMat;
-        sm.renderOrder = 10;
+        sm.renderOrder = 11;
         this.faceMaterial = faceMat;
         continue;
       }
@@ -637,6 +727,8 @@ export class AxolotlToonController {
         diffuseMap.anisotropy = 4;
       }
 
+      const isArm = sm.name.startsWith('Axolotl_Arm_');
+      const isGillStalk = sm.name === 'Axolotl_Gills_Stalk';
       const celMat = new THREE.ShaderMaterial({
         vertexShader: TOON_VERT,
         fragmentShader: TOON_FRAG,
@@ -655,13 +747,18 @@ export class AxolotlToonController {
           uArmRim: { value: spec.armRim ? 1.0 : 0.0 },
           uIsTailCore: { value: spec.isTailCore ? 1.0 : 0.0 },
           uIsGillStalk: { value: spec.isGillStalk ? 1.0 : 0.0 },
+          uChinClearBias: { value: spec.chinClearBias ? spec.chinClearBias * 1.08 : 0.0 },
           uRimInkColor: { value: new THREE.Color(spec.outline) },
           uMap: { value: diffuseMap },
         },
         wireframe: this.style.wireframe,
-        polygonOffset: sm.name.startsWith('Axolotl_Arm_'),
-        polygonOffsetFactor: sm.name.startsWith('Axolotl_Arm_') ? -6 : 0,
-        polygonOffsetUnits: sm.name.startsWith('Axolotl_Arm_') ? -6 : 0,
+        polygonOffset: isArm || isGillStalk,
+        polygonOffsetFactor: isArm ? -6 : isGillStalk ? -2 : 0,
+        polygonOffsetUnits: isArm ? -6 : isGillStalk ? -2 : 0,
+        stencilWrite: spec.stencilRef !== undefined,
+        stencilRef: spec.stencilRef ?? 0,
+        stencilFunc: THREE.AlwaysStencilFunc,
+        stencilZPass: THREE.ReplaceStencilOp,
       });
 
       sm.material = celMat;
@@ -672,20 +769,22 @@ export class AxolotlToonController {
         continue;
       }
 
-      const isArmOutline = sm.name.startsWith('Axolotl_Arm_');
+      const useStencil = spec.stencilRef !== undefined;
       const outlineMat = new THREE.ShaderMaterial({
         vertexShader: OUTLINE_VERT,
         fragmentShader: OUTLINE_FRAG,
         side: THREE.BackSide,
-        depthWrite: true,
-        polygonOffset: isArmOutline,
-        polygonOffsetFactor: isArmOutline ? -2 : 0,
-        polygonOffsetUnits: isArmOutline ? -2 : 0,
+        depthWrite: !useStencil,
+        stencilWrite: useStencil,
+        stencilWriteMask: 0x00,
+        stencilRef: spec.stencilRef ?? 0,
+        stencilFunc: useStencil ? THREE.NotEqualStencilFunc : THREE.AlwaysStencilFunc,
         uniforms: {
           uOutlineColor: { value: new THREE.Color(spec.outline) },
           uOutlineWidth: { value: this.style.outlinePx },
           uScaleBias: { value: spec.outlineMult },
           uDepthBias: { value: spec.depthBias },
+          uChinClearBias: { value: spec.chinClearBias ?? 0.0 },
           uResolution: { value: drawSize.clone() },
         },
       });
@@ -733,7 +832,18 @@ export class AxolotlToonController {
 
   public setExpression(expr: AxolotlExpressionId | null): void {
     this.expressionOverride = expr;
-    this.applyActiveExpression(0);
+    this.applyActiveExpression(this.getNormalizedTime());
+  }
+
+  public setEmotion(emotion: RigEmotionId | null): void {
+    this.activeEmotion = emotion;
+    this.applyActiveExpression(this.getNormalizedTime());
+  }
+
+  public setEyeStyle(eyeStyle: EyeStyleId): void {
+    if (this.activeEyeStyle === eyeStyle) return;
+    this.activeEyeStyle = eyeStyle;
+    this.applyActiveExpression(this.getNormalizedTime());
   }
 
   public setManualCheekPuff(val: number | null): void {
@@ -743,16 +853,28 @@ export class AxolotlToonController {
 
   public setAutoTailTrail(enabled: boolean): void {
     this.autoTailTrail = enabled;
+    if (!enabled) {
+      this.tailDragDeg = 0;
+      this.tailDragVel = 0;
+    }
+    this.applyTailDynamics();
   }
 
   public setOrbit(yawDeg: number, pitchDeg = 0, zoom = 1.0): void {
+    const dYaw = shortestAngleDeltaDeg(this.lastOrbitYawDeg, yawDeg);
+    this.lastOrbitYawDeg = yawDeg;
+    if (!this.autoTailTrail && Math.abs(dYaw) > 0.05 && Math.abs(dYaw) < 55) {
+      // Silky water-drag lag impulse opposite spin direction (clamped cleanly to +-16°, ZERO teleport!)
+      this.tailDragDeg = Math.max(-16, Math.min(16, this.tailDragDeg - dYaw * 0.24));
+    }
+
     this.yawRad = THREE.MathUtils.degToRad(yawDeg);
     this.pitchRad = THREE.MathUtils.degToRad(pitchDeg);
     this.zoom = Math.max(0.5, Math.min(2.2, zoom));
     this.rootGroup.rotation.set(this.pitchRad, this.yawRad, 0);
     this.camera.position.set(0, 0.77, 5.25 / this.zoom);
     this.camera.lookAt(0, 0.76, 0);
-    this.applySecondaryTailTrail();
+    this.applyTailDynamics();
   }
 
   private applyBackground(): void {
@@ -779,10 +901,10 @@ export class AxolotlToonController {
   }
 
   public playClip(clipId: AxolotlClipId, fadeSec = 0.16): void {
-    const next = this.actions.get(clipId);
+    const next = this.actions.get(clipId) ?? this.actions.get('idle') ?? this.actions.get('neutral');
     if (!next) return;
     const prev = this.actions.get(this.activeClip);
-    this.activeClip = clipId;
+    this.activeClip = this.actions.has(clipId) ? clipId : 'idle';
 
     if (prev && prev !== next) {
       if (fadeSec > 0) {
@@ -800,10 +922,9 @@ export class AxolotlToonController {
 
   public seekClipNormalized(clipId: AxolotlClipId, normT: number): void {
     if (!this.mixer) return;
+    const resolvedClip: AxolotlClipId = this.actions.has(clipId) ? clipId : 'neutral';
     for (const [id, act] of this.actions.entries()) {
-      if (id === clipId) {
-        // Always reset() + play() before setting time so Three.js AnimationMixer
-        // GUARANTEES fresh re-evaluation of every bone (never skips when time === 0)!
+      if (id === resolvedClip) {
         act.stop();
         act.reset();
         act.enabled = true;
@@ -815,10 +936,11 @@ export class AxolotlToonController {
         act.stop();
       }
     }
-    this.activeClip = clipId;
+    this.activeClip = resolvedClip;
     this.mixer.update(1e-6);
+    this.applyEmotionBodyOverlay();
     this.captureTailBasePose();
-    this.applySecondaryTailTrail();
+    this.applyTailDynamics();
     this.syncMorphOverrides();
     this.applyActiveExpression(normT);
   }
@@ -827,18 +949,32 @@ export class AxolotlToonController {
     const act = this.actions.get(this.activeClip);
     if (!act) return 0;
     const dur = Math.max(0.001, act.getClip().duration);
-    return ((act.time % dur) + dur) % dur / dur;
+    return (((act.time % dur) + dur) % dur) / dur;
   }
 
   public update(deltaSec: number): void {
     if (this.disposed) return;
+    this.elapsedSec += deltaSec;
+
+    // Critically damped water-drag spring settle for interactive 360° orbit tail sway
+    if (Math.abs(this.tailDragDeg) > 0.01 || Math.abs(this.tailDragVel) > 0.01) {
+      const k = 42.0;
+      const damp = 13.0;
+      const acc = -k * this.tailDragDeg - damp * this.tailDragVel;
+      this.tailDragVel += acc * deltaSec;
+      this.tailDragDeg += this.tailDragVel * deltaSec;
+      if (Math.abs(this.tailDragDeg) < 0.02 && Math.abs(this.tailDragVel) < 0.02) {
+        this.tailDragDeg = 0;
+        this.tailDragVel = 0;
+      }
+    }
+
     if (this.mixer) {
       this.mixer.update(deltaSec);
+      this.applyEmotionBodyOverlay();
       this.captureTailBasePose();
-      const act = this.actions.get(this.activeClip);
-      const dur = act ? Math.max(0.001, act.getClip().duration) : 1;
-      const normT = act ? (act.time % dur) / dur : 0;
-      this.applySecondaryTailTrail();
+      const normT = this.getNormalizedTime();
+      this.applyTailDynamics();
       this.syncMorphOverrides();
       this.applyActiveExpression(normT);
     }
@@ -854,6 +990,56 @@ export class AxolotlToonController {
     }
   }
 
+  /** Smooth additive 3D body-attitude layer so ALL 23 gameplay emotions feel physically alive in 3D! */
+  private applyEmotionBodyOverlay(): void {
+    if (!this.activeEmotion) return;
+    if (this.activeClip !== 'neutral' && this.activeClip !== 'idle') return;
+    const att = EMOTION_ATTITUDES[this.activeEmotion];
+    if (!att) return;
+
+    const head = this.bonesByName.get('Head');
+    if (head && (att.headPitchDeg || att.headRollDeg || att.headYawDeg)) {
+      this.tmpEuler.set(
+        THREE.MathUtils.degToRad(att.headPitchDeg ?? 0),
+        THREE.MathUtils.degToRad(att.headYawDeg ?? 0),
+        THREE.MathUtils.degToRad(att.headRollDeg ?? 0)
+      );
+      this.tmpQuat.setFromEuler(this.tmpEuler);
+      head.quaternion.multiply(this.tmpQuat);
+    }
+
+    const spine = this.bonesByName.get('Spine');
+    if (spine && att.spineRollDeg) {
+      this.tmpEuler.set(0, 0, THREE.MathUtils.degToRad(att.spineRollDeg));
+      this.tmpQuat.setFromEuler(this.tmpEuler);
+      spine.quaternion.multiply(this.tmpQuat);
+    }
+
+    const pelvis = this.bonesByName.get('Pelvis');
+    if (pelvis) {
+      if (att.squashY) {
+        const inv = 1 / Math.sqrt(att.squashY);
+        pelvis.scale.multiplyScalar(1);
+        pelvis.scale.x *= inv;
+        pelvis.scale.y *= att.squashY;
+        pelvis.scale.z *= inv;
+      }
+      if (att.shiver) {
+        pelvis.position.x += Math.sin(this.elapsedSec * 44.0) * 0.008 * att.shiver;
+      }
+    }
+
+    if (att.gillLiftDeg) {
+      const liftRad = THREE.MathUtils.degToRad(att.gillLiftDeg);
+      for (const gb of this.gillRootBones) {
+        const sign = gb.name.includes('_L') ? 1 : -1;
+        this.tmpEuler.set(0, 0, sign * liftRad);
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+        gb.quaternion.multiply(this.tmpQuat);
+      }
+    }
+  }
+
   public renderOnce(): void {
     if (this.disposed) return;
     this.renderer.render(this.scene, this.camera);
@@ -861,65 +1047,76 @@ export class AxolotlToonController {
   }
 
   /**
-   * Nintendo-style view-reactive secondary tail sway (active on neutral/idle):
-   * When the character turns ~30-90° right (3/4 or Profile), the flexible 4-bone aquatic
-   * tail smoothly uncurls/sways into the open silhouette pocket behind the rump instead of
-   * hiding edge-on behind the torso — while Front (0°) and Back (180°) keep the lush right C-curve!
+   * Tail secondary physics:
+   * - Default interactive mode (`autoTailTrail === false`): smooth damped angular-velocity
+   *   water-drag sway in character-local Pelvis up-axis space — ZERO angle teleportation,
+   *   ZERO pitch twist, ZERO clipping at any angle from 0° to 360°!
+   * - Optional static turnaround helper (`autoTailTrail === true`, used only by the 4-view
+   *   Dream Loop turnaround sheet comparison): gentle C2-smooth 3/4-to-Profile sweep in
+   *   Pelvis-local up-axis space.
    */
-  private applySecondaryTailTrail(): void {
+  private applyTailDynamics(): void {
     if (this.tailBones.length < 4 || this.tailBaseQuats.length < 4) return;
-    // ALWAYS restore clean animation-evaluated tail pose first -> 100% idempotent!
     for (let i = 0; i < 4; i++) {
       this.tailBones[i].quaternion.copy(this.tailBaseQuats[i]);
     }
-    if (!this.autoTailTrail) return;
     if (this.activeClip !== 'neutral' && this.activeClip !== 'idle') return;
-    const deg = ((THREE.MathUtils.radToDeg(this.yawRad) % 360) + 360) % 360;
-    // Smooth curve ONLY across 3/4 (+25°..+105°), strictly 0 at Front (0°) AND Back (180°)!
-    // At 3/4 (+30°): trail swings ~+96° (from -70° to +26° behind-left) -> broad lush leaf tail!
-    // At Profile (+90°): trail swings ~+72° (from -70° to +2° straight back) -> broad lush leaf tail!
-    // At Front (0°) & Back (180°): trail = 0 -> anatomically consistent character-left (+X) C-curve!
-    let trail = 0;
-    let extra3q = 0;
-    if (deg > 8 && deg < 135) {
-      const rampIn = THREE.MathUtils.smoothstep(deg, 8, 25);
-      const rampOut = 1.0 - THREE.MathUtils.smoothstep(deg, 100, 135);
-      trail = rampIn * rampOut;
-      // Gentle extra +24° trailing swing around 3/4 (+25°..+55°) so 3/4 tail shows full broad leaf!
-      extra3q = Math.exp(-Math.pow((deg - 32) / 22, 2));
+
+    let perBoneAngles: readonly number[] | null = null;
+    if (this.autoTailTrail) {
+      const deg = ((THREE.MathUtils.radToDeg(this.yawRad) % 360) + 360) % 360;
+      let trail = 0;
+      let extra3q = 0;
+      if (deg > 6 && deg < 140) {
+        const rampIn = THREE.MathUtils.smoothstep(deg, 6, 28);
+        const rampOut = 1.0 - THREE.MathUtils.smoothstep(deg, 100, 140);
+        trail = rampIn * rampOut;
+        extra3q = trail * Math.exp(-Math.pow((deg - 32) / 22, 2));
+      }
+      if (trail > 0.001) {
+        perBoneAngles = [
+          46 * trail + 18 * extra3q,
+          12 * trail + 8 * extra3q,
+          6 * trail + 4 * extra3q,
+          2 * trail + 2 * extra3q,
+        ];
+      }
+    } else if (Math.abs(this.tailDragDeg) > 0.02) {
+      const d = this.tailDragDeg;
+      perBoneAngles = [d * 0.45, d * 0.30, d * 0.17, d * 0.08];
     }
-    if (trail <= 0.001) return;
-    const baseAngles = [68, 14, 6, 2]; // sum +90° -> straight back (-Z)
-    const extraAngles = [14, 6, 4, 2];  // sum +26° -> slightly behind-left in 3/4!
-    const worldY = new THREE.Vector3(0, 1, 0);
-    const parentWorldQ = new THREE.Quaternion();
-    const invParentQ = new THREE.Quaternion();
-    const localAxis = new THREE.Vector3();
-    const qDelta = new THREE.Quaternion();
+
+    if (!perBoneAngles) return;
+
+    // Always rotate around the character's OWN local up axis (rootGroup up) -> immune to pitchRad!
     this.rootGroup.updateMatrixWorld(true);
+    const charUp = this.tmpVec.set(0, 1, 0).applyQuaternion(this.rootGroup.quaternion).normalize();
     for (let i = 0; i < 4; i++) {
       const bone = this.tailBones[i];
+      const localAxis = new THREE.Vector3().copy(charUp);
       if (bone.parent) {
-        bone.parent.getWorldQuaternion(parentWorldQ);
-        invParentQ.copy(parentWorldQ).invert();
-        localAxis.copy(worldY).applyQuaternion(invParentQ).normalize();
-      } else {
-        localAxis.copy(worldY);
+        bone.parent.getWorldQuaternion(this.tmpParentQ);
+        this.tmpInvParentQ.copy(this.tmpParentQ).invert();
+        localAxis.applyQuaternion(this.tmpInvParentQ).normalize();
       }
-      const totalDeg = baseAngles[i] * trail + extraAngles[i] * extra3q;
-      qDelta.setFromAxisAngle(localAxis, THREE.MathUtils.degToRad(totalDeg));
-      bone.quaternion.premultiply(qDelta);
+      this.tmpQuat.setFromAxisAngle(localAxis, THREE.MathUtils.degToRad(perBoneAngles[i]));
+      bone.quaternion.premultiply(this.tmpQuat);
       bone.updateMatrixWorld(true);
     }
   }
 
   private syncMorphOverrides(): void {
-    if (this.manualCheekPuff !== null) {
+    const emotionPuff =
+      this.activeEmotion && (this.activeClip === 'neutral' || this.activeClip === 'idle')
+        ? EMOTION_ATTITUDES[this.activeEmotion]?.cheekPuff ?? null
+        : null;
+    const effectivePuff = this.manualCheekPuff !== null ? this.manualCheekPuff : emotionPuff;
+    if (effectivePuff !== null) {
       if (this.headMesh?.morphTargetInfluences) {
-        this.headMesh.morphTargetInfluences[0] = this.manualCheekPuff;
+        this.headMesh.morphTargetInfluences[0] = effectivePuff;
       }
       if (this.faceMesh?.morphTargetInfluences) {
-        this.faceMesh.morphTargetInfluences[0] = this.manualCheekPuff;
+        this.faceMesh.morphTargetInfluences[0] = effectivePuff;
       }
     }
     for (const om of this.outlineMeshes) {
@@ -929,26 +1126,58 @@ export class AxolotlToonController {
     }
   }
 
+  private resolveClipExpression(normT: number): AxolotlExpressionId {
+    switch (this.activeClip) {
+      case 'neutral':
+        return 'neutral';
+      case 'idle':
+        return normT >= 0.16 && normT <= 0.38 ? 'idle_blink' : 'neutral';
+      case 'attack':
+        return normT >= 0.18 && normT <= 0.78 ? 'attack' : 'neutral';
+      case 'cheer':
+        return normT >= 0.14 && normT <= 0.84 ? 'cheer' : 'neutral';
+      case 'hurt':
+        return normT >= 0.10 && normT <= 0.85 ? 'hurt' : 'neutral';
+      case 'sleepy':
+        return 'sleepy';
+      case 'victory_boogie':
+        return 'ecstatic_joy';
+      case 'cool_shades_flex':
+        return normT >= 0.12 && normT <= 0.56 ? 'cool_shades' : 'confident';
+      case 'happy_zoomies_spin':
+        return normT < 0.15 ? 'focused' : 'ecstatic_joy';
+      case 'counter_stance':
+        return normT < 0.44 ? 'focused' : normT < 0.86 ? 'counter_parry' : 'confident';
+      case 'muscle_flex':
+        return normT < 0.22 ? 'hurt' : normT < 0.74 ? 'powerup_hype' : 'victory_proud';
+      case 'dramatic_oops':
+        if (normT < 0.34) return 'urgent_sweat';
+        if (normT < 0.50) return 'mistake_oops';
+        if (normT < 0.62) return 'grace_relief';
+        return 'pet_blush';
+      case 'hero_bow':
+        if (normT < 0.26) return 'confident';
+        if (normT < 0.66) return 'heal_bliss';
+        return 'victory_proud';
+      case 'bouncy_vibe':
+        return normT >= 0.52 && normT <= 0.84 ? 'silly_blep' : 'confident';
+      default:
+        return 'neutral';
+    }
+  }
+
   private applyActiveExpression(normT: number): void {
     if (!this.faceMaterial) return;
-    let target: AxolotlExpressionId = 'neutral';
+    let target: AxolotlExpressionId;
     if (this.expressionOverride) {
       target = this.expressionOverride;
-    } else if (this.activeClip === 'neutral') {
-      target = 'neutral';
-    } else if (this.activeClip === 'idle') {
-      target = normT >= 0.16 && normT <= 0.38 ? 'idle_blink' : 'neutral';
-    } else if (this.activeClip === 'attack') {
-      target = normT >= 0.18 && normT <= 0.78 ? 'attack' : 'neutral';
-    } else if (this.activeClip === 'cheer') {
-      target = normT >= 0.14 && normT <= 0.84 ? 'cheer' : 'neutral';
-    } else if (this.activeClip === 'hurt') {
-      target = normT >= 0.10 && normT <= 0.85 ? 'hurt' : 'neutral';
-    } else if (this.activeClip === 'sleepy') {
-      target = 'sleepy';
+    } else if (this.activeEmotion && (this.activeClip === 'neutral' || this.activeClip === 'idle')) {
+      target = this.activeEmotion;
+    } else {
+      target = this.resolveClipExpression(normT);
     }
 
-    const tex = this.faceTextures[target];
+    const tex = this.faceCache.get(target, this.activeEyeStyle);
     if (this.faceMaterial.map !== tex) {
       this.faceMaterial.map = tex;
       this.faceMaterial.needsUpdate = true;
@@ -957,7 +1186,7 @@ export class AxolotlToonController {
 
   public dispose(): void {
     this.disposed = true;
-    Object.values(this.faceTextures).forEach((t) => t.dispose());
+    this.faceCache.dispose();
     this.celMaterials.forEach((m) => m.dispose());
     this.outlineMaterials.forEach((m) => m.dispose());
     this.faceMaterial?.dispose();

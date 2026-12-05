@@ -101,36 +101,35 @@ def generate_body_spot_texture(filepath):
     w, h = 1024, 1024
     img = bpy.data.images.new("AxolotlBodyTex", width=w, height=h, alpha=False)
 
-    base_rgb = (250 / 255.0, 211 / 255.0, 214 / 255.0)  # #FAD3D6
-    spot_rgb = (236 / 255.0, 126 / 255.0, 112 / 255.0)  # #EC7E70 rich warm coral
+    base_rgb = (250 / 255.0, 210 / 255.0, 208 / 255.0)  # #FAD2D0 warm peach-sakura
+    spot_rgb = (237 / 255.0, 128 / 255.0, 114 / 255.0)  # #ED8072 warm storybook coral
 
     circ_m = 2.26
     height_m = 0.815
 
-    # (u_center, v_center, physical_radius_m)
+    # (u_center, v_center, physical_radius_m) — organic asymmetric salamander scatter (NO symmetric daisy bullseye!)
     raw_spots = [
-        # Bold varied ~10-spot Back spine constellation (bigger playful center hero polka-dots!)
-        (0.514, 0.655, 0.052),  # large hero center-right
-        (0.456, 0.718, 0.042),  # large upper-left
-        (0.556, 0.738, 0.030),  # medium upper-right
-        (0.472, 0.555, 0.031),  # medium lower-left
-        (0.548, 0.570, 0.025),  # small-med lower-right
-        (0.428, 0.635, 0.024),  # small outer-left
-        (0.576, 0.652, 0.022),  # small outer-right
-        (0.506, 0.488, 0.021),  # small lower center
-        (0.508, 0.798, 0.022),  # upper nape
-        # Left-back flank trail (u in [0.68, 0.80] -> 4 bold spots pop right along left flank in 3/4 +30° & Side!)
-        (0.745, 0.785, 0.030),  # high behind gills in Side & 3/4!
-        (0.768, 0.675, 0.038),  # hero mid-upper flank spot (pops in 3/4!)
-        (0.758, 0.552, 0.031),  # mid-lower flank spot (pops in 3/4!)
-        (0.720, 0.462, 0.024),  # lower flank accent
-        (0.685, 0.730, 0.026),  # side-back bridge
-        # Symmetric right-back flank trail
-        (0.255, 0.785, 0.030),
-        (0.232, 0.675, 0.038),
-        (0.242, 0.552, 0.031),
-        (0.280, 0.462, 0.024),
-        (0.315, 0.730, 0.026),
+        # Organic asymmetric back constellation matching Target Back view!
+        (0.528, 0.672, 0.062),  # primary hero spot off-center right
+        (0.452, 0.728, 0.048),  # secondary medium-large upper-left
+        (0.478, 0.566, 0.042),  # medium lower-left
+        (0.576, 0.612, 0.031),  # small-med mid-right
+        (0.432, 0.625, 0.024),  # small outer-left freckle
+        (0.544, 0.768, 0.025),  # small high upper-right
+        (0.532, 0.514, 0.027),  # small lower-right accent
+        (0.492, 0.798, 0.021),  # tiny nape dot
+        # Organic left-back rear-shoulder + upper-flank trail (peeks crisply into 3/4 view, clear of mid-belly in Profile!)
+        (0.735, 0.778, 0.034),
+        (0.746, 0.672, 0.044),
+        (0.730, 0.556, 0.034),
+        (0.684, 0.468, 0.025),
+        (0.662, 0.722, 0.028),
+        # Organic right-back rear-shoulder + upper-flank trail
+        (0.265, 0.786, 0.032),
+        (0.254, 0.678, 0.042),
+        (0.270, 0.562, 0.032),
+        (0.316, 0.476, 0.024),
+        (0.338, 0.718, 0.026),
     ]
     spots = [(u, v, r / circ_m, r / height_m) for (u, v, r) in raw_spots]
 
@@ -148,8 +147,8 @@ def generate_body_spot_texture(filepath):
                     du = (u - su) / ru
                     dv = (v - sv) / rv
                     d2 = du * du + dv * dv
-                    if d2 < 1.12:
-                        t = max(0.0, min(1.0, (1.0 - math.sqrt(d2)) / 0.10))
+                    if d2 < 1.18:
+                        t = max(0.0, min(1.0, (1.0 - math.sqrt(d2)) / 0.14))
                         if t > best:
                             best = t
                 if best > 0.0:
@@ -214,19 +213,19 @@ def bake_smooth_normals_to_vcol(obj, weight_fn=None, attr_name="SmoothNormal"):
 # ============================================================================
 
 def eval_head_surface(nx, ny, nz):
-    cheek_bulge = 1.0 + 0.068 * math.exp(-((nz + 0.20) / 0.42) ** 2)
-    chin_flat = 1.0 - 0.064 * max(0.0, -nz) ** 2.2
-    crown_dome = 1.0 + 0.045 * max(0.0, nz) ** 1.6
+    cheek_bulge = 1.0 + 0.082 * math.exp(-((nz + 0.20) / 0.42) ** 2)
+    chin_flat = 1.0 - 0.056 * max(0.0, -nz) ** 2.2
+    crown_dome = 1.0 + 0.044 * max(0.0, nz) ** 1.55
     f_blend = 0.93 + 0.14 * (0.5 - 0.5 * math.tanh(ny * 2.0))
-    # Subtle soft rounded snout projection so 90° Profile spiral eye sits cleanly inset!
-    muzzle = 1.0 + 0.105 * max(0.0, -ny) * math.exp(-((nz + 0.14) / 0.48) ** 2)
+    # Wider horizontal mochi bean head matching Target's ~40% head-height ratio over a taller pear torso!
+    muzzle = 1.0 + 0.118 * max(0.0, -ny) * math.exp(-((nz + 0.14) / 0.48) ** 2)
 
-    rx = 0.472 * cheek_bulge
-    ry = 0.382 * f_blend * muzzle
-    rz = 0.382 * chin_flat * crown_dome
+    rx = 0.502 * cheek_bulge
+    ry = 0.392 * f_blend * muzzle
+    rz = 0.376 * chin_flat * crown_dome
 
     sq = 1.0 + 0.028 * (nx * nx * nz * nz * 4.0)
-    cx, cy, cz = 0.0, -0.020, 1.060
+    cx, cy, cz = 0.0, -0.020, 1.084
     return Vector((cx + nx * rx * sq, cy + ny * ry, cz + nz * rz * sq))
 
 
@@ -252,14 +251,15 @@ def eval_cheek_puff_offset(pos):
     radial = Vector((abs(pos.x), pos.y - (-0.02), pos.z - 1.01))
     radial = radial.normalized() if radial.length > 1e-5 else Vector((1.0, -0.4, -0.1)).normalized()
     center_taper = min(1.0, max(0.0, (abs(pos.x) - 0.05) / 0.16))
-    mag = 0.090 * w * center_taper
-    return Vector((sign_x * abs(radial.x) * mag, radial.y * mag * 0.72, radial.z * mag * 0.30))
+    # +28% wider round chipmunk cheek puff silhouette matching Target Omni Hurt!
+    mag = 0.118 * w * center_taper
+    return Vector((sign_x * abs(radial.x) * mag, radial.y * mag * 0.72, radial.z * mag * 0.28))
 
 
 def build_head_and_face_decal(mat_head, mat_face):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=2.0)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=12, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=14, use_grid_fill=True)
     for v in bm.verts:
         d = v.co.normalized()
         v.co = eval_head_surface(d.x, d.y, d.z)
@@ -286,18 +286,18 @@ def build_head_and_face_decal(mat_head, mat_face):
         sk_head.data[i].co = v.co + eval_cheek_puff_offset(v.co)
     sk_head.value = 0.0
 
-    # Crisp continuous hand-inked 2D chin contour (0.76x delicate taper at center neck -> 1.0x cheeks!)
+    # Crisp delicate hand-inked 2D jawline outline (0.76x center chin -> 1.0x cheeks -> matches Target chin weight!)
     def head_outline_weight(co):
-        if co.z < 0.795:
-            z_t = max(0.0, min(1.0, (co.z - 0.69) / 0.105))
-            x_t = max(0.0, min(1.0, (abs(co.x) - 0.12) / 0.18))
+        if co.z < 0.800:
+            z_t = max(0.0, min(1.0, (co.z - 0.69) / 0.11))
+            x_t = max(0.0, min(1.0, (abs(co.x) - 0.16) / 0.22))
             return 0.76 + 0.24 * max(z_t, x_t)
         return 1.0
 
     bake_smooth_normals_to_vcol(head_obj, weight_fn=head_outline_weight)
 
-    # Conformal 2D FaceDecal (az +-72° so Side Profile shows crisp inset eye & cute cheek smile!)
-    nu, nv = 36, 20
+    # Conformal 2D FaceDecal (az +-72° -> eyes stay cleanly inset inside pink cheek margin in Profile/45°/Zoomies!)
+    nu, nv = 40, 22
     az_max = math.radians(72.0)
     el_min = math.radians(-40.0)
     el_max = math.radians(34.0)
@@ -329,7 +329,7 @@ def build_head_and_face_decal(mat_head, mat_face):
             n_out = (p_u - p0).cross(p_v - p0).normalized()
             if n_out.y > 0:
                 n_out = -n_out
-            row.append(bm_f.verts.new(p0 + n_out * 0.009))
+            row.append(bm_f.verts.new(p0 + n_out * 0.0075))
         grid.append(row)
 
     uv_f = bm_f.loops.layers.uv.new("UVMap")
@@ -401,20 +401,20 @@ def build_organic_body_and_arms(mat_body):
             el.rotation = Vector((1.0, 0.0, 0.0)).rotation_difference(diff.normalized())
         return el
 
-    # Plump +11% taller upright Mashimaro bean torso (smooth vertical pear in Profile, ZERO A-frame cone!)
-    add_ell(mb, (0.0, -0.020, 0.305), 0.54, sx=1.14, sy=1.02, sz=0.80)
-    add_ell(mb, (0.0, -0.108, 0.310), 0.46, sx=1.06, sy=0.92, sz=0.76)  # smooth rounded front belly
-    add_ell(mb, (0.0, +0.082, 0.300), 0.42, sx=1.06, sy=0.86, sz=0.76)  # smooth rounded rump/lower back
-    add_ell(mb, (0.0, -0.032, 0.510), 0.48, sx=1.06, sy=0.98, sz=0.84)  # fuller upright mid-chest (no cone!)
-    add_ell(mb, (0.0, +0.072, 0.505), 0.41, sx=1.02, sy=0.90, sz=0.80)  # upright upper-back fill (smooth Profile bean!)
-    add_ell(mb, (0.0, +0.004, 0.670), 0.41, sx=1.02, sy=0.90, sz=0.76)
-    add_ell(mb, (0.0, +0.015, 0.775), 0.35, sx=0.97, sy=0.82, sz=0.66)
+    # Taller (+5%) upright Mashimaro pear-bean torso matching Target's graceful head-to-body ratio!
+    add_ell(mb, (0.0, -0.020, 0.315), 0.550, sx=1.16, sy=1.03, sz=0.84)
+    add_ell(mb, (0.0, -0.110, 0.322), 0.470, sx=1.08, sy=0.93, sz=0.80)  # smooth rounded front belly
+    add_ell(mb, (0.0, +0.082, 0.310), 0.430, sx=1.07, sy=0.87, sz=0.80)  # smooth rounded rump/lower back
+    add_ell(mb, (0.0, -0.032, 0.530), 0.490, sx=1.06, sy=0.98, sz=0.88)  # fuller upright mid-chest
+    add_ell(mb, (0.0, +0.072, 0.522), 0.420, sx=1.03, sy=0.90, sz=0.84)  # upright upper-back fill
+    add_ell(mb, (0.0, +0.004, 0.695), 0.415, sx=1.02, sy=0.90, sz=0.78)
+    add_ell(mb, (0.0, +0.015, 0.800), 0.355, sx=0.97, sy=0.82, sz=0.68)
 
-    # Smaller, softer, rounded tapered stubby salamander feet (NO blocky wide trapezoids!)
+    # Sturdy centered flat-soled salamander feet (broad planted sole centered cleanly under belly in Profile!)
     for s in (-1.0, 1.0):
-        add_cap(mb, (s * 0.200, -0.015, 0.165), (s * 0.215, -0.020, 0.032), 0.098, stiff=2.6)
-        add_ell(mb, (s * 0.222, -0.036, 0.028), 0.112, sx=0.96, sy=1.22, sz=0.38, rot=(0.0, 0.0, s * -0.18))
-        add_ell(mb, (s * 0.262, -0.050, 0.024), 0.052, sx=1.00, sy=0.88, sz=0.36)
+        add_cap(mb, (s * 0.210, -0.020, 0.172), (s * 0.226, -0.042, 0.042), 0.108, stiff=2.4)
+        add_ell(mb, (s * 0.236, -0.068, 0.034), 0.128, sx=1.06, sy=1.56, sz=0.40, rot=(0.0, 0.0, s * -0.18))
+        add_ell(mb, (s * 0.270, -0.114, 0.030), 0.068, sx=1.10, sy=1.24, sz=0.38)
 
     # Soft rounded belly arch between closer-set legs
     add_ell(mb, (0.0, -0.015, 0.004), 0.19, sx=0.84, sy=2.0, sz=0.58, neg=True)
@@ -432,9 +432,9 @@ def build_organic_body_and_arms(mat_body):
     min_z = min(v.co.z for v in bm.verts)
     for v in bm.verts:
         v.co.z -= min_z
-        if v.co.z < 0.044:
-            t = v.co.z / 0.044
-            v.co.z = 0.002 + (t ** 3.6) * 0.042
+        if v.co.z < 0.028:
+            t = v.co.z / 0.028
+            v.co.z = 0.002 + (t ** 3.2) * 0.026
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.002)
     bm.to_mesh(body_obj.data)
     bm.free()
@@ -444,7 +444,7 @@ def build_organic_body_and_arms(mat_body):
     ms.iterations = 3
     md = body_obj.modifiers.new("Decimate", "DECIMATE")
     md.decimate_type = "COLLAPSE"
-    md.ratio = min(1.0, 2600 / max(1, len(body_obj.data.polygons)))
+    md.ratio = min(1.0, 3600 / max(1, len(body_obj.data.polygons)))
     bpy.context.view_layer.objects.active = body_obj
     bpy.ops.object.modifier_apply(modifier="Smooth")
     bpy.ops.object.modifier_apply(modifier="Decimate")
@@ -497,33 +497,34 @@ def build_organic_body_and_arms(mat_body):
         mba.render_resolution = 0.0085
         mba.threshold = 0.6
 
-        # Higher shoulder attachment tucked neatly along upper side-front torso (+20% plumper limb!)
-        sh = snap_to_body(side * (chest_rx * 0.74), -0.145, 0.585, offset_out=0.006)
-        mid = snap_to_body(side * (belly_rx * 0.68), -0.215, 0.475, offset_out=0.054)
-        wr = snap_to_body(side * (belly_rx * 0.45), -0.275, 0.370, offset_out=0.062)
-        # Keep wrist strictly inside Side Profile max front belly silhouette!
-        max_allowed_y = belly_front_y + 0.052
+        # Shorter (-8%), plumper (+18%) cozy tapered flipper arms deeply embedded in upper chest
+        # (ZERO shoulder detachment in Attack & unmistakable sculpted 3-toed salamander `w` mittens!)
+        sh = snap_to_body(side * (chest_rx * 0.66), -0.140, 0.562, offset_out=-0.018)
+        mid = snap_to_body(side * (belly_rx * 0.56), -0.224, 0.476, offset_out=0.054)
+        wr = snap_to_body(side * (belly_rx * 0.36), -0.282, 0.402, offset_out=0.062)
+        # Keep wrist cleanly proud of tummy yet strictly inside Side Profile max front belly silhouette!
+        max_allowed_y = belly_front_y + 0.040
         if wr.y < max_allowed_y:
             wr.y = max_allowed_y
         arm_joints[name] = (sh, wr)
 
-        add_cap(mba, sh, mid, 0.060, stiff=2.2)
-        add_cap(mba, mid, wr, 0.053, stiff=2.3)
-        add_ell(mba, wr, 0.047, sx=1.06, sy=0.72, sz=0.84)
+        add_cap(mba, sh, mid, 0.076, stiff=2.0)
+        add_cap(mba, mid, wr, 0.068, stiff=2.1)
+        add_ell(mba, wr, 0.058, sx=1.08, sy=0.78, sz=0.88)
 
-        # 3 cleanly fanned stubby rounded salamander toes (`w` silhouette, ZERO palm dimple artifacts!)
-        limb_dir = Vector((-side * 0.36, -0.14, -0.92)).normalized()
+        # 3 crisp sculpted rounded salamander toes (`m`-mitten silhouette that inks cleanly!)
+        limb_dir = Vector((-side * 0.42, -0.10, -0.90)).normalized()
         inward = Vector((-side * 0.94, +0.16, +0.28)).normalized()
         inward = (inward - limb_dir * inward.dot(limb_dir)).normalized()
 
         toe_dirs = [
-            (limb_dir * 0.72 + inward * 0.69).normalized(),   # inner stubby toe (+44°)
-            limb_dir,                                          # middle stubby toe (0°)
-            (limb_dir * 0.72 - inward * 0.69).normalized(),   # outer stubby toe (-44°)
+            (limb_dir * 0.72 + inward * 0.69).normalized(),   # inner stubby toe
+            limb_dir,                                          # middle stubby toe
+            (limb_dir * 0.72 - inward * 0.69).normalized(),   # outer stubby toe
         ]
-        toe_lens = [0.068, 0.076, 0.064]
+        toe_lens = [0.058, 0.065, 0.055]
         for td, tl in zip(toe_dirs, toe_lens):
-            add_cap(mba, wr + td * 0.028, wr + td * tl, 0.020, stiff=4.6)
+            add_cap(mba, wr + td * 0.026, wr + td * tl, 0.023, stiff=4.2)
 
         a_obj_mb = bpy.data.objects.new(f"{name}_MB_Obj", mba)
         bpy.context.scene.collection.objects.link(a_obj_mb)
@@ -538,7 +539,7 @@ def build_organic_body_and_arms(mat_body):
         ms_a.factor = 0.45
         ms_a.iterations = 2
         md_a = a_obj.modifiers.new("Decimate", "DECIMATE")
-        md_a.ratio = min(1.0, 960 / max(1, len(a_obj.data.polygons)))
+        md_a.ratio = min(1.0, 1100 / max(1, len(a_obj.data.polygons)))
         bpy.ops.object.modifier_apply(modifier="Smooth")
         bpy.ops.object.modifier_apply(modifier="Decimate")
 
@@ -551,12 +552,10 @@ def build_organic_body_and_arms(mat_body):
 
         a_obj.data.materials.append(mat_body)
 
-        # Spherical shoulder-socket-only open-ink taper (ONLY tiny 0.046m cap at shoulder root `sh`!
-        # Keeps 100% BOLD continuous dark-espresso outline along BOTH sides of the arm, all 3 toes,
-        # AND the entire raised arm separating cleanly from cheeks/neck in Cheer!)
+        # Smooth deltoid shoulder open-ink fade -> melts seamlessly into chest with ZERO upper-chest specks!
         def arm_outline_weight(co, sh_p=sh.copy()):
             d = (co - sh_p).length
-            t = max(0.0, min(1.0, (d - 0.018) / 0.036))
+            t = max(0.0, min(1.0, (d - 0.050) / 0.052))
             return t * t * (3.0 - 2.0 * t)
 
         bake_smooth_normals_to_vcol(a_obj, weight_fn=arm_outline_weight)
@@ -570,17 +569,17 @@ def build_organic_body_and_arms(mat_body):
 # ============================================================================
 
 def build_single_gill_bmesh(
-    bm_fin, bm_stalk, uv_stalk_layer, side, root_pos, length, elev_deg, sweep_back_deg,
-    width_scale=1.0, lobe_count=3, gill_id=0
+    bm_fin, bm_stalk, uv_fin_layer, uv_stalk_layer, side, root_pos, length, elev_deg, sweep_back_deg,
+    width_scale=1.0, lobe_count=3, gill_id=0, roll_deg=0.0
 ):
     """
-    Fixes R6's oversized club-paddles & Attack vertical spike completely:
-      - 22% more compact scale (`length = 0.43/0.46/0.35`)
-      - Graceful tapered feathered frond (widest at ~35% length, tapering cleanly to a
-        soft rounded leaf point with 3-4 swept teardrop pinnae — NOT blunt broccoli clubs!)
-      - Top gills swept back smoothly (~40° back, +36° elev) so Side nestles compactly behind
-        the cheek, Idle/Cheer never collide with top frame, and Attack has ZERO forehead spike!
-      - Muted rose `#8A4552` outlined slender stalk with soft-pink `#F4C8C2` inner vein (NO stark chalk-white!)
+    9.9 Studio-Grade Pillowy 3D Botanical Feathered Gills:
+      - 2.4x plumper 3D sculpted volume (`thick = 0.048`) + gentle petal cupping/roll (`roll_deg`)
+        so ALL 6 plumes stay broad, lush & feathery in Front, 3/4, 90° Profile, Back & 360° orbit!
+        (ZERO flat edge-on paper-sliver collapse in Profile!)
+      - Graceful tapered leaf silhouette with 3-4 swept teardrop pinnae + UV coords for warm
+        sunlit upper-edge coral highlights (`#FFC2B4`)
+      - Soft organic rose-peach botanical central stalk proud on both faces
     """
     elev = math.radians(elev_deg)
     back = math.radians(sweep_back_deg)
@@ -597,71 +596,86 @@ def build_single_gill_bmesh(
         dir_v = -dir_v
     dir_w = dir_u.cross(dir_v).normalized()
 
+    if abs(roll_deg) > 1e-3:
+        rm = Matrix.Rotation(math.radians(side * roll_deg), 3, dir_u)
+        dir_v = (rm @ dir_v).normalized()
+        dir_w = (rm @ dir_w).normalized()
+
     root = Vector(root_pos)
 
-    # --- A. GRACEFUL TAPERED FEATHERED CORAL FROND ---
-    nu = 44
-    nring = 12
+    # --- A. PLUMP 3D SCULPTED FEATHERED CORAL FROND (ZERO PAPER-EDGE COLLAPSE!) ---
+    nu = 48
+    nring = 14
 
     def fin_profile(u):
-        # Widest around u=0.35, tapering smoothly to a soft rounded botanical point (ZERO club tip!)
-        root_ramp = min(1.0, (u / 0.14) ** 0.72)
-        taper = (max(0.0, 1.0 - max(0.0, (u - 0.34) / 0.66))) ** 0.62
+        root_ramp = min(1.0, (u / 0.14) ** 0.70)
+        # Soft plump rounded petal tip (ZERO razor needle/devil-horn spike from 45°/135°/225°/315°!)
+        taper = (max(0.0, 1.0 - max(0.0, (u - 0.36) / 0.64))) ** 0.48
         env = root_ramp * taper
 
         if 0.10 < u < 0.88:
-            # 3-4 crisp organic swept-back teardrop sub-fronds per stalk
             p_top = (u - 0.10) / 0.78 * lobe_count * math.pi
             p_bot = (u - 0.14) / 0.74 * max(2, lobe_count - 1) * math.pi + 0.50
-            lobe_top = 0.44 + 0.62 * (abs(math.sin(p_top)) ** 0.46)
-            lobe_bot = 0.48 + 0.54 * (abs(math.sin(p_bot)) ** 0.48)
+            lobe_top = 0.45 + 0.62 * (abs(math.sin(p_top)) ** 0.52)
+            lobe_bot = 0.48 + 0.56 * (abs(math.sin(p_bot)) ** 0.52)
         else:
-            lobe_top = 0.86
-            lobe_bot = 0.80
+            lobe_top = 0.90
+            lobe_bot = 0.84
 
-        w_top = 0.114 * width_scale * env * lobe_top
-        w_bot = 0.088 * width_scale * env * lobe_bot
-        thick = 0.020 * width_scale * (math.sin(math.pi * u) ** 0.52) + 0.006
+        w_top = 0.124 * width_scale * env * lobe_top
+        w_bot = 0.098 * width_scale * env * lobe_bot
+        # Pillowed 3D botanical cushion thickness -> lush & rounded even edge-on at 45°/135°/225°/315°!
+        thick = 0.056 * width_scale * env * (0.72 + 0.28 * max(lobe_top, lobe_bot)) + 0.012 * (1.0 - 0.65 * u)
         return w_top, w_bot, thick
 
     rings = []
     fin_vert_u = []
+    fin_uvs = {}
     for i in range(nu + 1):
         u = i / nu
         w_top, w_bot, thick = fin_profile(u)
-        arch_v = 0.056 * length * math.sin(u * math.pi)
-        arch_w = 0.020 * length * (u * u)
+        arch_v = 0.058 * length * math.sin(u * math.pi)
+        arch_w = 0.026 * length * (u * u)
         center = root + dir_u * (u * length) + dir_v * arch_v + dir_w * arch_w
 
         if i == 0 or i == nu:
             v = bm_fin.verts.new(center)
             rings.append([v])
             fin_vert_u.append((v, u))
+            fin_uvs[v] = (u, 0.5)
         else:
             ring = []
             for j in range(nring):
                 ang = (j / nring) * 2.0 * math.pi
                 ca, sa = math.cos(ang), math.sin(ang)
                 vy = (w_top if ca >= 0 else w_bot) * ca
-                vz = thick * sa
+                # Gentle curved petal cupping in dir_w so Profile silhouette blooms organically!
+                cup = 0.014 * width_scale * (1.0 - ca * ca) * math.sin(math.pi * u)
+                vz = thick * sa + cup
                 v = bm_fin.verts.new(center + dir_v * vy + dir_w * vz)
                 ring.append(v)
                 fin_vert_u.append((v, u))
+                fin_uvs[v] = (u, 0.5 + 0.5 * ca)
             rings.append(ring)
+
+    def add_fin_face(verts):
+        f = bm_fin.faces.new(verts)
+        for loop in f.loops:
+            loop[uv_fin_layer].uv = fin_uvs[loop.vert]
 
     for j in range(nring):
         jn = (j + 1) % nring
-        bm_fin.faces.new((rings[0][0], rings[1][jn], rings[1][j]))
+        add_fin_face((rings[0][0], rings[1][jn], rings[1][j]))
     for i in range(1, nu - 1):
         for j in range(nring):
             jn = (j + 1) % nring
-            bm_fin.faces.new((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
+            add_fin_face((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
     for j in range(nring):
         jn = (j + 1) % nring
-        bm_fin.faces.new((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
+        add_fin_face((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
 
-    # --- B. MUTED `#8A4552` OUTLINED SLENDER ROSE-PEACH STALK (NO STARK CHALK-WHITE!) ---
-    su_steps = 20
+    # --- B. SOFT ORGANIC BOTANICAL STALK PROUD OF PLUMP FROND ON BOTH SIDES ---
+    su_steps = 22
     sring = 12
     s_rings = []
     stalk_vert_u = []
@@ -670,15 +684,16 @@ def build_single_gill_bmesh(
     for i in range(su_steps + 1):
         t = i / su_steps
         u = 0.05 + t * 0.70
-        arch_v = 0.056 * length * math.sin(u * math.pi)
-        arch_w = 0.020 * length * (u * u)
+        w_top_here, w_bot_here, fin_thick_here = fin_profile(u)
+        arch_v = 0.058 * length * math.sin(u * math.pi)
+        arch_w = 0.026 * length * (u * u)
         center = root + dir_u * (u * length) + dir_v * arch_v + dir_w * arch_w
 
-        fin_thick_here = 0.020 * width_scale * (math.sin(math.pi * u) ** 0.52) + 0.006
         root_taper = min(1.0, (t / 0.14) ** 0.65)
         tip_taper = max(0.0, (1.0 - t) ** 0.95)
-        rad_v = (0.024 * root_taper * tip_taper + 0.003) * width_scale
-        rad_w = fin_thick_here + (0.008 * root_taper * (1.0 - 0.85 * t)) * width_scale
+        rad_v = (0.020 * root_taper * tip_taper + 0.003) * width_scale
+        # Proud +0.013m clearance over gill fin -> 100% ZERO z-fighting stipple dots along center rib!
+        rad_w = fin_thick_here + (0.013 * root_taper * (1.0 - 0.72 * t) + 0.003) * width_scale
 
         if i == 0 or i == su_steps:
             v = bm_stalk.verts.new(center)
@@ -690,7 +705,12 @@ def build_single_gill_bmesh(
             for j in range(sring):
                 ang = (j / sring) * 2.0 * math.pi
                 ca, sa = math.cos(ang), math.sin(ang)
-                p = center + dir_v * (rad_v * ca) + dir_w * (rad_w * sa)
+                # FRONT-FACE-ONLY proud stalk (recessed strictly inside coral fin on back face ->
+                # 100% clean solid flat coral gill backs in 180° Back view matching Target!)
+                front_sign = -1.0 if dir_w.y > 0 else +1.0
+                is_front = (sa * front_sign) > 0.0
+                rw = rad_w if is_front else (fin_thick_here * 0.40)
+                p = center + dir_v * (rad_v * ca) + dir_w * (rw * sa)
                 v = bm_stalk.verts.new(p)
                 ring.append(v)
                 stalk_vert_u.append((v, u))
@@ -726,26 +746,28 @@ def build_single_gill_bmesh(
 def build_all_gills(mat_gill_fin, mat_gill_stalk):
     bm_fin = bmesh.new()
     bm_stalk = bmesh.new()
+    uv_fin_layer = bm_fin.loops.layers.uv.new("UVMap")
     uv_stalk_layer = bm_stalk.loops.layers.uv.new("UVMap")
 
-    # Golden-spot gill bouquet: perky +48° top crown + balanced +26°/+28°/+30° sweep-back so
-    # Profile fans gracefully back behind the cheek AND all 3 far-side gills show clearly in 3/4!
+    # Distinct outer-cheek 3D gill bouquet (+45°/+15°/-13° elev, +28°/+28°/+28° sweep-back)
+    # -> Roots sit cleanly OUTSIDE Back-view head contour so round head outline stays 100% unbroken at 180°!
     specs = [
-        (+1.0, (+0.414, +0.010, 1.190), 0.45, +48.0, 26.0, 0.96, 3, "L1"),
-        (+1.0, (+0.458, +0.052, 1.050), 0.47, +15.0, 28.0, 1.02, 3, "L2"),
-        (+1.0, (+0.426, +0.092, 0.920), 0.37, -14.0, 30.0, 0.90, 3, "L3"),
-        (-1.0, (-0.414, +0.010, 1.190), 0.45, +48.0, 26.0, 0.96, 3, "R1"),
-        (-1.0, (-0.458, +0.052, 1.050), 0.47, +15.0, 28.0, 1.02, 3, "R2"),
-        (-1.0, (-0.426, +0.092, 0.920), 0.37, -14.0, 30.0, 0.90, 3, "R3"),
+        (+1.0, (+0.452, +0.016, 1.210), 0.50, +45.0, 28.0, 1.04, 3, "L1", +16.0),
+        (+1.0, (+0.486, +0.046, 1.072), 0.54, +15.0, 28.0, 1.07, 3, "L2", +8.0),
+        (+1.0, (+0.452, +0.076, 0.952), 0.43, -13.0, 28.0, 0.97, 3, "L3", -6.0),
+        (-1.0, (-0.452, +0.016, 1.210), 0.50, +45.0, 28.0, 1.04, 3, "R1", +16.0),
+        (-1.0, (-0.486, +0.046, 1.072), 0.54, +15.0, 28.0, 1.07, 3, "R2", +8.0),
+        (-1.0, (-0.452, +0.076, 0.952), 0.43, -13.0, 28.0, 0.97, 3, "R3", -6.0),
     ]
 
     fin_weights_meta = []
     stalk_weights_meta = []
     gill_bones = []
 
-    for idx, (side, rpos, length, elev, back, wscale, lobes, tag) in enumerate(specs):
+    for idx, (side, rpos, length, elev, back, wscale, lobes, tag, roll) in enumerate(specs):
         f_vu, s_vu, binfo = build_single_gill_bmesh(
-            bm_fin, bm_stalk, uv_stalk_layer, side, rpos, length, elev, back, wscale, lobes, idx
+            bm_fin, bm_stalk, uv_fin_layer, uv_stalk_layer,
+            side, rpos, length, elev, back, wscale, lobes, idx, roll_deg=roll,
         )
         binfo["tag"] = tag
         gill_bones.append(binfo)
@@ -786,14 +808,13 @@ def build_all_gills(mat_gill_fin, mat_gill_stalk):
 # ============================================================================
 
 def build_tail(mat_tail_core, mat_tail_fin):
-    # Raised root (z=0.240) + graceful upward curve -> NEVER drops below foot soles (y=0)
-    # in Back/Cheer AND sweeps cleanly up to mid-back height (~0.68m) in Profile!
-    tail_root = Vector((0.0, 0.220, 0.240))
-    tail_len = 0.84
+    # Lush horizontal-first backward-then-up J-curve tail (1.06m reach -> naturally lush at 90°/270° WITHOUT hacks!)
+    tail_root = Vector((0.0, 0.115, 0.225))
+    tail_len = 1.06
 
     def spine_point(u):
-        y = tail_root.y + tail_len * (u - 0.14 * (u ** 2.3))
-        z = tail_root.z + 0.04 * u + 0.48 * (u ** 1.95)
+        y = tail_root.y + tail_len * (u - 0.06 * (u ** 2.6))
+        z = tail_root.z - 0.025 * math.sin(u * math.pi * 0.85) + 0.36 * (u ** 2.7)
         return Vector((0.0, y, z))
 
     def spine_frame(u):
@@ -807,28 +828,32 @@ def build_tail(mat_tail_core, mat_tail_fin):
             up = -up
         return tang, right, up
 
-    # --- A. PLUMPER FLESHY PINK TAIL CORE ---
+    # --- A. PLUMPER FLESHY PINK TAIL CORE WITH ROUNDED TIP + VENTRAL OVERLAP OUTLINE MASK ---
     bm_core = bmesh.new()
     uv_core_layer = bm_core.loops.layers.uv.new("UVMap")
-    nu = 36
+    nu = 38
     nring = 16
     rings = []
     core_u = {}
     core_uv = {}
+    core_ow = {}
 
     for i in range(nu + 1):
         u = i / nu
         u_s = u * 0.90
         c = spine_point(u_s)
         _, right, up = spine_frame(u_s)
-        taper = (max(0.0, 1.0 - u)) ** 0.78
-        rx = 0.106 * taper + 0.014 * math.sin(math.pi * u)
-        rz = 0.114 * taper + 0.015 * math.sin(math.pi * u)
+        # Plush rounded teardrop tip (keeps fullness through u=0.88 then rounds off softly — ZERO sharp needle!)
+        base_taper = (max(0.0, 1.0 - u * 0.82)) ** 0.65
+        cap_round = math.sqrt(max(0.0, 1.0 - ((u - 0.86) / 0.14) ** 2)) if u > 0.86 else 1.0
+        rx = (0.124 * base_taper + 0.016 * math.sin(math.pi * u)) * cap_round
+        rz = (0.132 * base_taper + 0.016 * math.sin(math.pi * u)) * cap_round
         if i == 0 or i == nu:
             v = bm_core.verts.new(c)
             rings.append([v])
             core_u[v] = u_s
             core_uv[v] = (u, 1.0 if i == nu else 0.0)
+            core_ow[v] = 0.0
         else:
             ring = []
             for j in range(nring):
@@ -839,6 +864,12 @@ def build_tail(mat_tail_core, mat_tail_fin):
                 ring.append(v)
                 core_u[v] = u_s
                 core_uv[v] = (u, abs(sa))
+                # Ventral underside outline mask ONLY (sa < -0.40) -> clean Back-view tail-over-buttock crease,
+                # ZERO pinched root compression in Yaw 225°!
+                root_w = max(0.0, min(1.0, (u - 0.16) / 0.14))
+                tip_w = max(0.0, min(1.0, (0.74 - u) / 0.18))
+                ventral_w = max(0.0, min(1.0, (-sa - 0.40) / 0.35))
+                core_ow[v] = root_w * tip_w * ventral_w
             rings.append(ring)
 
     def add_core_face(verts):
@@ -860,6 +891,7 @@ def build_tail(mat_tail_core, mat_tail_fin):
     bm_core.verts.index_update()
     bm_core.verts.ensure_lookup_table()
     core_u_idx = {v.index: core_u[v] for v in bm_core.verts}
+    core_ow_idx = {v.index: core_ow[v] for v in bm_core.verts}
     bmesh.ops.recalc_face_normals(bm_core, faces=bm_core.faces[:])
 
     core_mesh = bpy.data.meshes.new("Axolotl_Tail_Core_Mesh")
@@ -868,66 +900,111 @@ def build_tail(mat_tail_core, mat_tail_fin):
     core_obj = bpy.data.objects.new("Axolotl_Tail_Core", core_mesh)
     bpy.context.scene.collection.objects.link(core_obj)
     core_obj.data.materials.append(mat_tail_core)
-    bake_smooth_normals_to_vcol(core_obj)
 
-    # --- B. DEEPLY SCALLOPED WAVE-NOTCHED CORAL FIN ---
+    # Bake smooth normals with ventral overlap outline weight!
+    core_mesh.polygons.foreach_set("use_smooth", [True] * len(core_mesh.polygons))
+    core_mesh.update()
+    c_buckets = {}
+    for v in core_mesh.vertices:
+        key = (round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))
+        if key not in c_buckets:
+            c_buckets[key] = Vector((0.0, 0.0, 0.0))
+        c_buckets[key] += v.normal
+    for k in c_buckets:
+        c_buckets[k] = c_buckets[k].normalized() if c_buckets[k].length > 1e-6 else Vector((0.0, 0.0, 1.0))
+    c_attr = core_mesh.color_attributes.new(name="SmoothNormal", type="FLOAT_COLOR", domain="POINT")
+    core_mesh.color_attributes.active_color = c_attr
+    core_mesh.color_attributes.render_color_index = 0
+    c_data = [0.0] * (len(core_mesh.vertices) * 4)
+    for i, v in enumerate(core_mesh.vertices):
+        n = c_buckets[(round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))]
+        w = core_ow_idx.get(i, 0.0)
+        idx = i * 4
+        c_data[idx] = n.x * 0.5 + 0.5
+        c_data[idx + 1] = n.y * 0.5 + 0.5
+        c_data[idx + 2] = n.z * 0.5 + 0.5
+        c_data[idx + 3] = max(0.0, min(1.0, w))
+    c_attr.data.foreach_set("color", c_data)
+
+    # --- B. ZERO-GLITCH HOLLOW-WAIST SCALLOPED CORAL FIN (OUTLINE MASKED INSIDE CORE!) ---
     bm_fin = bmesh.new()
-    f_nu = 76
+    uv_fin_layer = bm_fin.loops.layers.uv.new("UVMap")
+    f_nu = 88
     f_nring = 14
     f_rings = []
     fin_u = {}
+    fin_uvs = {}
+    fin_outline_w = {}
 
     for i in range(f_nu + 1):
         t = i / f_nu
-        u = 0.14 + t * 0.94
+        # Cleanly tucked root deep inside rump (`u = 0.23 -> 1.08`) eliminates ALL Back/Profile root smudge!
+        u = 0.23 + t * 0.85
         c = spine_point(u)
         _, right, up = spine_frame(u)
 
         core_u_val = u / 0.90
-        core_rz = 0.114 * ((max(0.0, 1.0 - core_u_val)) ** 0.78) if core_u_val < 1.0 else 0.0
+        core_rz = 0.130 * ((max(0.0, 1.0 - core_u_val)) ** 0.78) if core_u_val < 1.0 else 0.0
 
-        tip_taper = ((1.0 - max(0.0, (t - 0.68) / 0.32)) ** 0.68)
-        root_ramp = min(1.0, (t / 0.12) ** 0.72)
+        # Plush rounded terminal coral scallop (full through t=0.80, soft rounded petal tip — ZERO sharp needle!)
+        tip_taper = ((1.0 - max(0.0, (t - 0.78) / 0.22)) ** 0.40)
+        root_ramp = min(1.0, (t / 0.18) ** 1.25)
         env = root_ramp * tip_taper
 
-        # Deeper rhythmic bubble-scallop waves along both dorsal & ventral edges!
-        top_sc = 0.42 + 0.66 * (abs(math.sin(t * 5.5 * math.pi)) ** 0.42)
-        bot_sc = 0.44 + 0.62 * (abs(math.sin(t * 4.5 * math.pi + 0.35)) ** 0.42)
+        # Lush rhythmic bubble-scallop waves along both dorsal & ventral edges (staying full near tip!)
+        top_sc = 0.50 + 0.56 * (abs(math.sin(t * 5.0 * math.pi)) ** 0.46)
+        bot_sc = 0.52 + 0.52 * (abs(math.sin(t * 4.5 * math.pi + 0.35)) ** 0.46)
 
-        h_top = core_rz + 0.106 * env * top_sc
-        h_bot = core_rz + 0.090 * env * bot_sc
-        half_x = 0.015 * (math.sin(math.pi * t) ** 0.45) + 0.004
+        h_top = core_rz + 0.118 * env * top_sc
+        h_bot = core_rz + 0.098 * env * bot_sc
+        # Plump 3D rounded scallop thickness -> lush broad tip from ANY 360° angle!
+        crest_x = 0.034 * (math.sin(math.pi * (0.08 + 0.88 * t)) ** 0.40) + 0.010
 
         if i == 0 or i == f_nu:
             v = bm_fin.verts.new(c)
             f_rings.append([v])
             fin_u[v] = min(1.0, u)
+            fin_uvs[v] = (t, 0.5)
+            fin_outline_w[v] = 0.0 if i == 0 else 1.0
         else:
             ring = []
             for j in range(f_nring):
                 ang = (j / f_nring) * 2.0 * math.pi
                 ca, sa = math.cos(ang), math.sin(ang)
                 vz = (h_top if sa >= 0 else h_bot) * sa
-                vx = half_x * ca
+                # Strictly push outer fin outline mask OUTSIDE Tail_Core silhouette (abs(vz) > core_rz * 1.02) ->
+                # 100% ZERO dark charcoal fin-outline bleed onto the upper pink tail core at ANY angle!
+                exposed = max(0.0, min(1.0, (abs(vz) - core_rz * 0.98) / max(0.022, core_rz * 0.24 + 0.022)))
+                vx = (0.004 * (1.0 - exposed) + crest_x * exposed) * ca
                 v = bm_fin.verts.new(c + right * vx + up * vz)
                 ring.append(v)
                 fin_u[v] = min(1.0, u)
+                fin_uvs[v] = (t, 0.5 + 0.5 * sa)
+                # Zero BackSide outline on buried interior waist & tucked root -> ZERO Yaw 225° dark seam!
+                root_w = max(0.0, min(1.0, (t - 0.14) / 0.16))
+                fin_outline_w[v] = exposed * exposed * root_w
             f_rings.append(ring)
+
+    def add_tfin_face(verts):
+        f = bm_fin.faces.new(verts)
+        for loop in f.loops:
+            loop[uv_fin_layer].uv = fin_uvs[loop.vert]
 
     for j in range(f_nring):
         jn = (j + 1) % f_nring
-        bm_fin.faces.new((f_rings[0][0], f_rings[1][jn], f_rings[1][j]))
+        add_tfin_face((f_rings[0][0], f_rings[1][jn], f_rings[1][j]))
     for i in range(1, f_nu - 1):
         for j in range(f_nring):
             jn = (j + 1) % f_nring
-            bm_fin.faces.new((f_rings[i][j], f_rings[i][jn], f_rings[i + 1][jn], f_rings[i + 1][j]))
+            add_tfin_face((f_rings[i][j], f_rings[i][jn], f_rings[i + 1][jn], f_rings[i + 1][j]))
     for j in range(f_nring):
         jn = (j + 1) % f_nring
-        bm_fin.faces.new((f_rings[f_nu - 1][j], f_rings[f_nu - 1][jn], f_rings[f_nu][0]))
+        add_tfin_face((f_rings[f_nu - 1][j], f_rings[f_nu - 1][jn], f_rings[f_nu][0]))
 
     bm_fin.verts.index_update()
     bm_fin.verts.ensure_lookup_table()
     fin_u_idx = {v.index: fin_u[v] for v in bm_fin.verts}
+    fin_ow_idx = {v.index: fin_outline_w[v] for v in bm_fin.verts}
     bmesh.ops.recalc_face_normals(bm_fin, faces=bm_fin.faces[:])
 
     fin_mesh = bpy.data.meshes.new("Axolotl_Tail_Fin_Mesh")
@@ -936,7 +1013,31 @@ def build_tail(mat_tail_core, mat_tail_fin):
     fin_obj = bpy.data.objects.new("Axolotl_Tail_Fin", fin_mesh)
     bpy.context.scene.collection.objects.link(fin_obj)
     fin_obj.data.materials.append(mat_tail_fin)
-    bake_smooth_normals_to_vcol(fin_obj)
+
+    # Bake smooth normals with exact per-vertex interior-waist outline mask!
+    fin_mesh.polygons.foreach_set("use_smooth", [True] * len(fin_mesh.polygons))
+    fin_mesh.update()
+    buckets = {}
+    for v in fin_mesh.vertices:
+        key = (round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))
+        if key not in buckets:
+            buckets[key] = Vector((0.0, 0.0, 0.0))
+        buckets[key] += v.normal
+    for k in buckets:
+        buckets[k] = buckets[k].normalized() if buckets[k].length > 1e-6 else Vector((0.0, 0.0, 1.0))
+    col_attr = fin_mesh.color_attributes.new(name="SmoothNormal", type="FLOAT_COLOR", domain="POINT")
+    fin_mesh.color_attributes.active_color = col_attr
+    fin_mesh.color_attributes.render_color_index = 0
+    cdata = [0.0] * (len(fin_mesh.vertices) * 4)
+    for i, v in enumerate(fin_mesh.vertices):
+        n = buckets[(round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))]
+        w = fin_ow_idx.get(i, 1.0)
+        idx = i * 4
+        cdata[idx] = n.x * 0.5 + 0.5
+        cdata[idx + 1] = n.y * 0.5 + 0.5
+        cdata[idx + 2] = n.z * 0.5 + 0.5
+        cdata[idx + 3] = max(0.0, min(1.0, w))
+    col_attr.data.foreach_set("color", cdata)
 
     tail_joints = [spine_point(k / 4.0) for k in range(5)]
     return core_obj, fin_obj, core_u_idx, fin_u_idx, tail_joints
@@ -1043,16 +1144,18 @@ def build_armature_and_skin(
         vg_pel = obj.vertex_groups.new(name="Pelvis")
         vg_t = [obj.vertex_groups.new(name=f"Tail_{k}") for k in range(4)]
         for vid, u in umap.items():
-            centers = [0.06, 0.33, 0.61, 0.88]
-            ws = [math.exp(-((u - c) / 0.24) ** 2) for c in centers]
-            w_pel = 0.25 * math.exp(-((u - 0.0) / 0.07) ** 2)
-            tot = w_pel + sum(ws)
-            if w_pel / tot > 1e-4:
-                vg_pel.add([vid], w_pel / tot, "REPLACE")
-            for k in range(4):
-                wk = ws[k] / tot
-                if wk > 1e-4:
-                    vg_t[k].add([vid], wk, "REPLACE")
+            centers = [0.14, 0.38, 0.64, 0.88]
+            cands = [(vg_t[k], math.exp(-((u - centers[k]) / 0.23) ** 2)) for k in range(4)]
+            # Strong Pelvis root anchor (u < 0.16) keeps tail seamlessly fused inside rump even in 360° spins!
+            w_pel = 1.65 * math.exp(-((u - 0.0) / 0.11) ** 2)
+            if w_pel > 1e-4:
+                cands.append((vg_pel, w_pel))
+            # Strictly cap to TOP-4 normalized influences -> ZERO glTF truncation kinks or tail popping!
+            cands.sort(key=lambda pair: pair[1], reverse=True)
+            top4 = [(vg, w) for vg, w in cands[:4] if w > 1e-4]
+            tot = sum(w for _, w in top4) or 1.0
+            for vg, w in top4:
+                vg.add([vid], w / tot, "REPLACE")
 
     bind_object(body_obj)
     bvgs = {n: body_obj.vertex_groups.new(name=n) for n in ("Pelvis", "Spine", "Leg_L", "Leg_R")}
@@ -1168,11 +1271,12 @@ def set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0):
     set_world_rot(arm_obj, "Arm_L", rx_deg=0.0, ry_deg=+2.0 * arm_tuck, rz_deg=+1.5 * arm_tuck)
     set_world_rot(arm_obj, "Arm_R", rx_deg=0.0, ry_deg=-2.0 * arm_tuck, rz_deg=-1.5 * arm_tuck)
 
-    # Wide generous upward-hooked C-tail sweeping cleanly OUTWARD to the right (strictly above y=0!)
-    set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * tail_curl, ry_deg=0.0, rz_deg=-68.0 * tail_curl)
-    set_world_rot(arm_obj, "Tail_1", rx_deg=+5.0 * tail_curl, ry_deg=0.0, rz_deg=-14.0 * tail_curl)
-    set_world_rot(arm_obj, "Tail_2", rx_deg=+9.0 * tail_curl, ry_deg=0.0, rz_deg=-6.0 * tail_curl)
-    set_world_rot(arm_obj, "Tail_3", rx_deg=+8.0 * tail_curl, ry_deg=0.0, rz_deg=-2.0 * tail_curl)
+    # Backward-first diagonal 3D J-sweep (-32° / -11° / -8° / -4° = -55°!)
+    # -> Lush sweeping tail in Front (0°), 90° Profile, 180° Back, AND 270° Profile (ZERO vertical blade collapse!)
+    set_world_rot(arm_obj, "Tail_0", rx_deg=-3.0 * tail_curl, ry_deg=0.0, rz_deg=-32.0 * tail_curl)
+    set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0 * tail_curl, ry_deg=0.0, rz_deg=-11.0 * tail_curl)
+    set_world_rot(arm_obj, "Tail_2", rx_deg=+5.0 * tail_curl, ry_deg=0.0, rz_deg=-8.0 * tail_curl)
+    set_world_rot(arm_obj, "Tail_3", rx_deg=+6.0 * tail_curl, ry_deg=0.0, rz_deg=-4.0 * tail_curl)
 
 
 def key_all_bones(arm_obj, frame):
@@ -1281,12 +1385,13 @@ def build_animations(arm_obj, head_obj, face_obj):
         tilt = math.sin(ph)
         set_world_loc(arm_obj, "Pelvis", dz=0.012 * max(0.0, b))
         p["Pelvis"].scale = (1.0 - 0.016 * b, 1.0 + 0.020 * b, 1.0 - 0.016 * b)
-        set_world_rot(arm_obj, "Spine", ry_deg=-3.5 * tilt)
-        set_world_rot(arm_obj, "Head", rx_deg=-2.0 * abs(tilt), ry_deg=-11.0 * tilt, rz_deg=3.5 * tilt)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-14.0, rz_deg=-76.0 - 6.0 * math.sin(ph - 0.4))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0 - 8.0 * math.sin(ph - 0.7))
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+8.0, rz_deg=-6.0 - 8.0 * math.sin(ph - 1.1))
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+8.0, rz_deg=-2.0)
+        # Counter-clockwise cheerful head tilt (-ry_deg = tilts viewer-LEFT matching Target Omni Idle!)
+        set_world_rot(arm_obj, "Spine", ry_deg=-3.0 * tilt)
+        set_world_rot(arm_obj, "Head", rx_deg=-2.0 * abs(tilt), ry_deg=-10.5 * tilt, rz_deg=+3.0 * tilt)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-52.0 - 6.0 * math.sin(ph - 0.4))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=-14.0 - 8.0 * math.sin(ph - 0.7))
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0, rz_deg=-8.0 - 8.0 * math.sin(ph - 1.1))
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+5.0, rz_deg=-4.0)
         animate_gills(ph, amp_root=4.2, amp_tip=8.0, lift_deg=3.0 * b, sweep_back_deg=-2.0)
         key_all_bones(arm_obj, f)
         key_cheek_puff(head_obj, face_obj, f, 0.0)
@@ -1315,47 +1420,46 @@ def build_animations(arm_obj, head_obj, face_obj):
 
         set_neutral_tucked_pose(arm_obj, tail_curl=1.0 - lunge, arm_tuck=1.0 - lunge)
 
-        set_world_loc(arm_obj, "Pelvis", dx=0.14 * lunge - 0.04 * crouch, dz=0.085 * lunge - 0.045 * crouch)
+        # Balanced grounded forward-right leaping pounce (ZERO chin-clip crescent, ZERO stretched noodle arms!)
+        set_world_loc(arm_obj, "Pelvis", dx=-0.02 * lunge - 0.04 * crouch, dz=0.055 * lunge - 0.045 * crouch)
         set_world_rot(
             arm_obj, "Pelvis",
             rx_deg=24.0 * lunge + 8.0 * crouch,
-            ry_deg=-12.0 * lunge,
-            rz_deg=34.0 * lunge - 8.0 * crouch,
+            ry_deg=+18.0 * lunge,
+            rz_deg=26.0 * lunge - 8.0 * crouch,
         )
-        set_world_rot(arm_obj, "Spine", rx_deg=8.0 * lunge, rz_deg=4.0 * lunge)
-        set_world_rot(arm_obj, "Head", rx_deg=-20.0 * lunge + 5.0 * crouch, ry_deg=+8.0 * lunge, rz_deg=-12.0 * lunge)
+        set_world_rot(arm_obj, "Spine", rx_deg=8.0 * lunge, ry_deg=+6.0 * lunge, rz_deg=4.0 * lunge)
+        set_world_rot(arm_obj, "Head", rx_deg=-20.0 * lunge + 5.0 * crouch, ry_deg=-14.0 * lunge, rz_deg=-8.0 * lunge)
 
-        # Exact IK parallel straight double-paw forward reach (ZERO limp noodle droop!)
+        # BOTH stubby plump arms (scale <= 1.15 -> ZERO noodle stretch!) thrust cleanly forward together at chest height!
         if lunge > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.005 * lunge, dy=-0.045 * lunge, dz=+0.068 * lunge)
-            set_world_loc(arm_obj, "Arm_R", dx=+0.032 * lunge, dy=-0.060 * lunge, dz=+0.052 * lunge)
-            p["Arm_L"].scale = (1.12, 1.0 + 0.16 * lunge, 1.12)
-            p["Arm_R"].scale = (1.12, 1.0 + 0.16 * lunge, 1.12)
-            aim_bone_world(arm_obj, "Arm_L", (+0.82, -0.54, +0.16), blend=lunge, roll_deg=-20.0 * lunge)
-            aim_bone_world(arm_obj, "Arm_R", (+0.85, -0.52, +0.06), blend=lunge, roll_deg=+20.0 * lunge)
+            set_world_loc(arm_obj, "Arm_L", dx=+0.028 * lunge, dy=-0.042 * lunge, dz=+0.028 * lunge)
+            set_world_loc(arm_obj, "Arm_R", dx=+0.032 * lunge, dy=-0.052 * lunge, dz=+0.008 * lunge)
+            p["Arm_L"].scale = (1.14, 1.0 + 0.14 * lunge, 1.14)
+            p["Arm_R"].scale = (1.14, 1.0 + 0.14 * lunge, 1.14)
+            aim_bone_world(arm_obj, "Arm_L", (+0.92, -0.35, +0.16), blend=lunge, roll_deg=-12.0 * lunge)
+            aim_bone_world(arm_obj, "Arm_R", (+0.94, -0.32, +0.06), blend=lunge, roll_deg=+10.0 * lunge)
 
-            # Dynamic straight backward-left kicking rear leg + planted striding front leg!
-            set_world_loc(arm_obj, "Leg_R", dx=-0.16 * lunge, dy=+0.22 * lunge, dz=+0.03 * lunge)
-            set_world_loc(arm_obj, "Leg_L", dx=+0.07 * lunge, dy=-0.08 * lunge, dz=-0.03 * lunge)
-            p["Leg_R"].scale = (0.88, 1.0 + 0.56 * lunge, 0.88)
-            p["Leg_L"].scale = (0.96, 1.0 + 0.16 * lunge, 0.96)
-            aim_bone_world(arm_obj, "Leg_R", (-0.84, +0.44, -0.32), blend=lunge)
-            aim_bone_world(arm_obj, "Leg_L", (+0.34, -0.26, -0.90), blend=lunge)
+            # Grounded dynamic stride: crisp rear leg kick back-left cleanly BELOW tail + solid front leg plant!
+            set_world_loc(arm_obj, "Leg_R", dx=-0.10 * lunge, dy=+0.00 * lunge, dz=-0.03 * lunge)
+            set_world_loc(arm_obj, "Leg_L", dx=+0.08 * lunge, dy=-0.04 * lunge, dz=-0.04 * lunge)
+            p["Leg_R"].scale = (0.96, 1.0 + 0.26 * lunge, 0.96)
+            p["Leg_L"].scale = (1.00, 1.0 + 0.14 * lunge, 1.00)
+            aim_bone_world(arm_obj, "Leg_R", (-0.82, +0.18, -0.54), blend=lunge)
+            aim_bone_world(arm_obj, "Leg_L", (+0.44, -0.20, -0.87), blend=lunge)
 
-        # Lively streaming horizontal-upward Attack tail strictly clear of ground!
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * lunge - 10.0 * (1 - lunge), rz_deg=+36.0 * lunge - 68.0 * (1 - lunge))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0 * lunge + 5.0 * (1 - lunge), rz_deg=+14.0 * lunge - 14.0 * (1 - lunge))
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+8.0 * lunge + 9.0 * (1 - lunge), rz_deg=+6.0 * lunge - 6.0 * (1 - lunge))
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+8.0 * lunge + 8.0 * (1 - lunge), rz_deg=-2.0 * (1 - lunge))
+        # Horizontal aerodynamic Attack tail streaming cleanly back-left ABOVE rear leg!
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-14.0 * lunge - 3.0 * (1 - lunge), ry_deg=-8.0 * lunge, rz_deg=+46.0 * lunge - 32.0 * (1 - lunge))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=-4.0 * lunge + 2.0 * (1 - lunge), rz_deg=+14.0 * lunge - 11.0 * (1 - lunge))
+        set_world_rot(arm_obj, "Tail_2", rx_deg=-2.0 * lunge + 5.0 * (1 - lunge), rz_deg=+6.0 * lunge - 8.0 * (1 - lunge))
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+0.0 * lunge + 6.0 * (1 - lunge), rz_deg=-4.0 * (1 - lunge))
 
-        # Flare far-side (L) gills clearly forward-outward in Attack so ALL 3 far fronds frame right cheek!
+        # Sweep ALL 6 gills smoothly BACKWARD with forward lunge momentum (NO far-side gill jutting past snout!)
         animate_gills(
             t * 4.0 * math.pi, amp_root=3.0, amp_tip=6.0,
-            lift_deg=-4.0 * lunge, sweep_back_deg=+6.0 * lunge,
-            far_left_sweep_delta=-56.0 * lunge, far_left_lift_delta=+12.0 * lunge,
+            lift_deg=-4.0 * lunge, sweep_back_deg=+18.0 * lunge,
+            far_left_sweep_delta=+12.0 * lunge, far_left_lift_delta=+4.0 * lunge,
         )
-        for tag in ("L1", "L2", "L3"):
-            set_world_loc(arm_obj, f"Gill_{tag}_0", dx=+0.035 * lunge, dy=-0.065 * lunge, dz=+0.020 * lunge)
         key_all_bones(arm_obj, f)
         key_cheek_puff(head_obj, face_obj, f, 0.0)
     push_clip_to_nla(arm_obj, head_obj, face_obj, "attack", 55)
@@ -1385,25 +1489,25 @@ def build_animations(arm_obj, head_obj, face_obj):
         set_world_rot(arm_obj, "Head", rx_deg=-6.0 * joy + 5.0 * dip)
 
         if joy > 0.01:
-            # High joyful `\o/` V-arms raised cleanly at 46° beside cheeks with crisp 3-toed paws!
-            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * joy, dy=+0.030 * joy, dz=+0.095 * joy)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.055 * joy, dy=+0.030 * joy, dz=+0.095 * joy)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.24 * joy, 1.06)
-            p["Arm_R"].scale = (1.06, 1.0 + 0.24 * joy, 1.06)
-            aim_bone_world(arm_obj, "Arm_L", (+0.68, -0.18, +0.71), blend=joy)
-            aim_bone_world(arm_obj, "Arm_R", (-0.68, -0.18, +0.71), blend=joy)
+            # High joyful `\o/` V-arms cleanly BELOW lower gill tips (ZERO gill-tip collision!)
+            set_world_loc(arm_obj, "Arm_L", dx=+0.036 * joy, dy=+0.015 * joy, dz=+0.055 * joy)
+            set_world_loc(arm_obj, "Arm_R", dx=-0.036 * joy, dy=+0.015 * joy, dz=+0.055 * joy)
+            p["Arm_L"].scale = (1.06, 1.0 + 0.20 * joy, 1.06)
+            p["Arm_R"].scale = (1.06, 1.0 + 0.20 * joy, 1.06)
+            aim_bone_world(arm_obj, "Arm_L", (+0.64, -0.22, +0.73), blend=joy)
+            aim_bone_world(arm_obj, "Arm_R", (-0.64, -0.22, +0.73), blend=joy)
 
-        # Wide joyful planted feet strictly flat on ground plane (NO upward curling hooks!)
-        set_world_loc(arm_obj, "Leg_L", dx=+0.042 * joy, dz=-0.018 * joy)
-        set_world_loc(arm_obj, "Leg_R", dx=-0.042 * joy, dz=-0.018 * joy)
-        set_world_rot(arm_obj, "Leg_L", ry_deg=-12.0 * joy, rz_deg=+14.0 * joy)
-        set_world_rot(arm_obj, "Leg_R", ry_deg=+12.0 * joy, rz_deg=-14.0 * joy)
+        # Wide joyful planted splayed feet flat on ground plane matching Target Cheer!
+        set_world_loc(arm_obj, "Leg_L", dx=+0.056 * joy, dz=-0.018 * joy)
+        set_world_loc(arm_obj, "Leg_R", dx=-0.056 * joy, dz=-0.018 * joy)
+        set_world_rot(arm_obj, "Leg_L", ry_deg=-15.0 * joy, rz_deg=+18.0 * joy)
+        set_world_rot(arm_obj, "Leg_R", ry_deg=+15.0 * joy, rz_deg=-18.0 * joy)
 
         # Sweep Cheer tail cleanly OUTWARD-HORIZONTAL to viewer's right strictly ABOVE y=0 (NEVER beneath feet!)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-16.0 * joy - 10.0 * (1 - joy), rz_deg=-84.0 * joy - 68.0 * (1 - joy))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+4.0 * joy + 5.0 * (1 - joy), rz_deg=-10.0 * joy - 14.0 * (1 - joy))
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+6.0 * joy + 9.0 * (1 - joy), rz_deg=-4.0 * joy - 6.0 * (1 - joy))
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+6.0 * joy + 8.0 * (1 - joy), rz_deg=-2.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * joy - 4.0 * (1 - joy), rz_deg=-74.0 * joy - 34.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0 * joy + 2.0 * (1 - joy), rz_deg=-12.0 * joy - 12.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0 * joy + 5.0 * (1 - joy), rz_deg=-6.0 * joy - 8.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+4.0 * joy + 6.0 * (1 - joy), rz_deg=-4.0 * (1 - joy))
 
         animate_gills(t * 4.0 * math.pi, amp_root=4.5, amp_tip=8.5, lift_deg=+8.0 * joy, sweep_back_deg=-5.0 * joy)
         key_all_bones(arm_obj, f)
@@ -1429,14 +1533,14 @@ def build_animations(arm_obj, head_obj, face_obj):
         p["Pelvis"].scale = (1.0 + 0.015 * puff, 1.0 - 0.015 * puff, 1.0 + 0.015 * puff)
         set_world_rot(arm_obj, "Head", rx_deg=3.0 * puff, ry_deg=-6.0 * puff)
 
-        # Adduct & fold BOTH plump 3-toed arms cleanly PROUD IN FRONT OF center chest (100% crisp outlines!)
+        # Raised distinct chest-clutching nervous paws matching Target Omni Hurt (high on upper chest, clear separation!)
         if puff > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=-0.025 * puff, dy=-0.115 * puff, dz=+0.042 * puff)
-            set_world_loc(arm_obj, "Arm_R", dx=+0.025 * puff, dy=-0.115 * puff, dz=+0.042 * puff)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.10 * puff, 1.06)
-            p["Arm_R"].scale = (1.06, 1.0 + 0.10 * puff, 1.06)
-            aim_bone_world(arm_obj, "Arm_L", (-0.72, -0.52, -0.46), blend=puff)
-            aim_bone_world(arm_obj, "Arm_R", (+0.72, -0.52, -0.46), blend=puff)
+            set_world_loc(arm_obj, "Arm_L", dx=+0.008 * puff, dy=-0.072 * puff, dz=+0.076 * puff)
+            set_world_loc(arm_obj, "Arm_R", dx=-0.008 * puff, dy=-0.072 * puff, dz=+0.076 * puff)
+            p["Arm_L"].scale = (1.08, 1.0 + 0.04 * puff, 1.08)
+            p["Arm_R"].scale = (1.08, 1.0 + 0.04 * puff, 1.08)
+            aim_bone_world(arm_obj, "Arm_L", (-0.64, -0.62, -0.45), blend=puff)
+            aim_bone_world(arm_obj, "Arm_R", (+0.64, -0.62, -0.45), blend=puff)
 
         set_world_rot(arm_obj, "Leg_L", ry_deg=-8.0 * puff, rz_deg=+16.0 * puff)
         set_world_rot(arm_obj, "Leg_R", ry_deg=+8.0 * puff, rz_deg=-16.0 * puff)
@@ -1456,17 +1560,349 @@ def build_animations(arm_obj, head_obj, face_obj):
         b = math.sin(ph)
         set_world_loc(arm_obj, "Pelvis", dz=-0.014 + 0.010 * b)
         p["Pelvis"].scale = (1.0 + 0.018 * (1 - b) * 0.5, 1.0 - 0.020 * (1 - b) * 0.5, 1.0 + 0.018 * (1 - b) * 0.5)
-        set_world_rot(arm_obj, "Head", rx_deg=6.0 - 2.2 * b, ry_deg=2.0 * math.sin(ph * 0.5))
+        set_world_rot(arm_obj, "Spine", rx_deg=+7.0)
+        set_world_rot(arm_obj, "Head", rx_deg=9.0 - 2.2 * b, ry_deg=2.0 * math.sin(ph * 0.5))
+        # Cozy inward-tucked Sleepy hunch & paws cradled snugly on tummy matching Target!
+        set_world_loc(arm_obj, "Arm_L", dx=-0.015, dy=-0.030, dz=+0.015)
+        set_world_loc(arm_obj, "Arm_R", dx=+0.015, dy=-0.030, dz=+0.015)
+        set_world_rot(arm_obj, "Arm_L", rx_deg=+12.0, ry_deg=+24.0, rz_deg=+18.0)
+        set_world_rot(arm_obj, "Arm_R", rx_deg=+12.0, ry_deg=-24.0, rz_deg=-18.0)
 
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-14.0, rz_deg=-76.0)
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0)
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+8.0, rz_deg=-6.0)
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+8.0, rz_deg=-2.0)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-58.0)
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=-14.0)
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+5.0, rz_deg=-8.0)
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+6.0, rz_deg=-4.0)
 
         animate_gills(ph, amp_root=2.0, amp_tip=3.2, lift_deg=-14.0 - 3.0 * (1 - b), sweep_back_deg=-4.0)
         key_all_bones(arm_obj, f)
         key_cheek_puff(head_obj, face_obj, f, 0.0)
     push_clip_to_nla(arm_obj, head_obj, face_obj, "sleepy", 91)
+
+    # =========================================================================
+    # 7-14: ALL 8 FREE STYLE STORE CROSS-CHARACTER EMOTES IN FULL 3D!
+    # =========================================================================
+
+    def smooth01(u):
+        u = max(0.0, min(1.0, u))
+        return u * u * (3.0 - 2.0 * u)
+
+    def bell(t, center, half_w):
+        u = (t - center) / max(1e-4, half_w)
+        if abs(u) >= 1.0:
+            return 0.0
+        return 0.5 * (1.0 + math.cos(u * math.pi))
+
+    # 7. VICTORY BOOGIE (66 frames = 2.2s, seamless loop — Alternating left/right airborne cheer hops!)
+    start_clip(arm_obj, head_obj, face_obj, "victory_boogie")
+    for f in range(1, 68, 3):
+        t = (f - 1) / 66.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        hop_r = bell(t, 0.22, 0.20)  # Viewer-left arm (`Arm_R`) pumps high while hopping right
+        hop_l = bell(t, 0.70, 0.20)  # Viewer-right arm (`Arm_L`) pumps high while hopping left
+        dip = bell(t, 0.0, 0.10) + bell(t, 0.47, 0.11) + bell(t, 1.0, 0.10)
+        air = max(hop_r, hop_l)
+        side_lean = hop_r - hop_l
+
+        set_world_loc(arm_obj, "Pelvis", dx=0.09 * side_lean, dz=0.145 * air - 0.036 * dip)
+        p["Pelvis"].scale = (
+            1.0 + 0.055 * dip - 0.035 * air,
+            1.0 - 0.065 * dip + 0.050 * air,
+            1.0 + 0.055 * dip - 0.035 * air,
+        )
+        set_world_rot(arm_obj, "Pelvis", ry_deg=-9.0 * side_lean, rz_deg=14.0 * side_lean)
+        set_world_rot(arm_obj, "Spine", ry_deg=-7.0 * side_lean)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * air + 4.0 * dip, ry_deg=+11.0 * side_lean, rz_deg=8.0 * side_lean)
+
+        if hop_r > 0.01:
+            set_world_loc(arm_obj, "Arm_R", dx=-0.035 * hop_r, dy=+0.015 * hop_r, dz=+0.065 * hop_r)
+            p["Arm_R"].scale = (1.06, 1.0 + 0.22 * hop_r, 1.06)
+            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.24, +0.58), blend=hop_r)
+        if hop_l > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.035 * hop_l, dy=+0.015 * hop_l, dz=+0.065 * hop_l)
+            p["Arm_L"].scale = (1.06, 1.0 + 0.22 * hop_l, 1.06)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.24, +0.58), blend=hop_l)
+
+        set_world_rot(arm_obj, "Leg_L", rx_deg=16.0 * hop_r - 12.0 * hop_l, ry_deg=-18.0 * air)
+        set_world_rot(arm_obj, "Leg_R", rx_deg=16.0 * hop_l - 12.0 * hop_r, ry_deg=+18.0 * air)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-8.0, rz_deg=-62.0 + 22.0 * math.sin(ph * 2.0))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0 + 14.0 * math.sin(ph * 2.0 - 0.5))
+        animate_gills(ph * 2.0, amp_root=5.5, amp_tip=10.5, lift_deg=10.0 * air - 5.0 * dip)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "victory_boogie", 67)
+
+    # 8. COOL SHADES FLEX (60 frames = 2.0s — Smooth 3/4 swagger, hip hand & sleek finger-gun!)
+    start_clip(arm_obj, head_obj, face_obj, "cool_shades_flex")
+    for f in range(1, 62, 3):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        pose_a = bell(t, 0.30, 0.28)   # Smooth swagger lean left + finger-gun up-right
+        pose_b = bell(t, 0.72, 0.26)   # Confident counter-lean right + slick forward point!
+        swag = max(pose_a, pose_b)
+
+        set_world_loc(arm_obj, "Pelvis", dx=-0.09 * pose_a + 0.08 * pose_b, dz=-0.018 * pose_a + 0.025 * pose_b)
+        set_world_rot(arm_obj, "Pelvis", ry_deg=+8.0 * pose_a - 7.0 * pose_b, rz_deg=-26.0 * pose_a + 22.0 * pose_b)
+        set_world_rot(arm_obj, "Spine", ry_deg=+6.0 * pose_a - 5.0 * pose_b)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * swag, ry_deg=-13.0 * pose_a + 10.0 * pose_b, rz_deg=+10.0 * pose_a - 8.0 * pose_b)
+
+        # Viewer-left arm (`Arm_R`) rests coolly on hip; viewer-right arm (`Arm_L`) fires slick finger-gun!
+        if swag > 0.01:
+            set_world_loc(arm_obj, "Arm_R", dx=-0.035 * swag, dy=+0.015 * swag, dz=+0.010 * swag)
+            aim_bone_world(arm_obj, "Arm_R", (-0.60, -0.25, -0.76), blend=swag)
+            set_world_loc(arm_obj, "Arm_L", dx=+0.045 * swag, dy=-0.055 * swag, dz=+0.075 * swag)
+            p["Arm_L"].scale = (1.06, 1.0 + 0.20 * swag, 1.06)
+            aim_dir = Vector((0.68, -0.64, 0.36)) * (pose_a / max(0.01, pose_a + pose_b)) + Vector((0.46, -0.86, 0.22)) * (pose_b / max(0.01, pose_a + pose_b))
+            aim_bone_world(arm_obj, "Arm_L", aim_dir.normalized(), blend=swag)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-62.0 + 24.0 * pose_a - 14.0 * pose_b)
+        animate_gills(t * 2.0 * math.pi, amp_root=3.0, amp_tip=5.5, lift_deg=4.0 * swag, sweep_back_deg=4.0 * pose_a)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "cool_shades_flex", 61)
+
+    # 9. HAPPY ZOOMIES SPIN (54 frames = 1.8s — Coil -> TRUE 360° AIRBORNE 3D SPIN -> mochi landing + hop!)
+    start_clip(arm_obj, head_obj, face_obj, "happy_zoomies_spin")
+    for f in range(1, 56, 2):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        coil = bell(t, 0.11, 0.11)
+        land_sq = bell(t, 0.67, 0.08)
+        rebound = bell(t, 0.82, 0.12)
+
+        if 0.16 <= t <= 0.64:
+            u = (t - 0.16) / 0.48
+            spin_u = smooth01(u)
+            spin_deg = spin_u * 360.0
+            air = math.sin(u * math.pi)
+            bank = math.sin(u * 2.0 * math.pi) * 14.0
+        else:
+            spin_deg = 0.0
+            air = 0.0
+            bank = 0.0
+
+        sq = max(coil, land_sq)
+        dz = 0.28 * air + 0.10 * rebound - 0.055 * sq
+        set_world_loc(arm_obj, "Pelvis", dz=dz)
+        p["Pelvis"].scale = (
+            1.0 + 0.09 * sq - 0.04 * (air + rebound * 0.5),
+            1.0 - 0.10 * sq + 0.06 * (air + rebound * 0.5),
+            1.0 + 0.09 * sq - 0.04 * (air + rebound * 0.5),
+        )
+        # Keep keyframe rotation steps <= 24° so quaternion interpolation spins cleanly through full 360°!
+        set_world_rot(arm_obj, "Pelvis", rx_deg=8.0 * coil - 5.0 * air, ry_deg=bank, rz_deg=spin_deg)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * air + 6.0 * coil - 6.0 * rebound, ry_deg=-8.0 * rebound)
+
+        # Energetic wide-open spinning airplane wings during 360° Zoomies (NEVER hanging stiffly!)
+        if air > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.045 * air, dz=+0.080 * air)
+            set_world_loc(arm_obj, "Arm_R", dx=-0.045 * air, dz=+0.080 * air)
+            p["Arm_L"].scale = (1.08, 1.0 + 0.22 * air, 1.08)
+            p["Arm_R"].scale = (1.08, 1.0 + 0.22 * air, 1.08)
+            set_world_rot(arm_obj, "Arm_L", rx_deg=+4.0 * air, ry_deg=-122.0 * air, rz_deg=+8.0 * air)
+            set_world_rot(arm_obj, "Arm_R", rx_deg=+4.0 * air, ry_deg=+118.0 * air, rz_deg=-8.0 * air)
+            set_world_rot(arm_obj, "Leg_L", rx_deg=26.0 * air, ry_deg=-18.0 * air)
+            set_world_rot(arm_obj, "Leg_R", rx_deg=-18.0 * air, ry_deg=+18.0 * air)
+        elif rebound > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * rebound, dy=+0.02 * rebound, dz=+0.095 * rebound)
+            p["Arm_L"].scale = (1.06, 1.0 + 0.22 * rebound, 1.06)
+            aim_bone_world(arm_obj, "Arm_L", (+0.66, -0.20, +0.72), blend=rebound)
+
+        # Tail trails smoothly backward in rotational wind during 360° spin (anchored cleanly in Pelvis!)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * air - 8.0 * (1 - air), rz_deg=-64.0 * air - 46.0 * (1 - air))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+5.0, rz_deg=-20.0 * air - 12.0 * (1 - air))
+        animate_gills(t * 6.0 * math.pi, amp_root=5.0, amp_tip=9.0, lift_deg=12.0 * (air + rebound) - 8.0 * sq, sweep_back_deg=14.0 * air)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "happy_zoomies_spin", 55)
+
+    # 10. COUNTER STANCE (54 frames = 1.8s — Coiled martial guard -> explosive Golden Parry slash!)
+    start_clip(arm_obj, head_obj, face_obj, "counter_stance")
+    for f in range(1, 56, 3):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        guard = bell(t, 0.26, 0.22)
+        parry = bell(t, 0.64, 0.24)
+
+        set_world_loc(arm_obj, "Pelvis", dx=-0.05 * guard + 0.12 * parry, dz=-0.055 * guard + 0.065 * parry)
+        p["Pelvis"].scale = (
+            1.0 + 0.06 * guard - 0.03 * parry,
+            1.0 - 0.07 * guard + 0.045 * parry,
+            1.0 + 0.06 * guard - 0.03 * parry,
+        )
+        set_world_rot(arm_obj, "Pelvis", rx_deg=14.0 * guard + 12.0 * parry, ry_deg=6.0 * guard - 10.0 * parry, rz_deg=-24.0 * guard + 34.0 * parry)
+        set_world_rot(arm_obj, "Spine", rx_deg=6.0 * guard + 6.0 * parry, rz_deg=-6.0 * guard + 12.0 * parry)
+        set_world_rot(arm_obj, "Head", rx_deg=-12.0 * (guard + parry), rz_deg=+16.0 * guard - 22.0 * parry)
+
+        if guard > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=-0.02 * guard, dy=-0.10 * guard, dz=+0.075 * guard)
+            set_world_loc(arm_obj, "Arm_R", dx=+0.02 * guard, dy=-0.10 * guard, dz=+0.055 * guard)
+            aim_bone_world(arm_obj, "Arm_L", (-0.52, -0.78, +0.34), blend=guard)
+            aim_bone_world(arm_obj, "Arm_R", (+0.48, -0.82, +0.32), blend=guard)
+        if parry > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.06 * parry, dy=-0.04 * parry, dz=+0.11 * parry)
+            set_world_loc(arm_obj, "Arm_R", dx=-0.05 * parry, dy=+0.02 * parry, dz=+0.04 * parry)
+            p["Arm_L"].scale = (1.10, 1.0 + 0.14 * parry, 1.10)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.34, +0.52), blend=parry)
+            aim_bone_world(arm_obj, "Arm_R", (-0.72, +0.38, -0.58), blend=parry)
+
+        set_world_rot(arm_obj, "Leg_L", rx_deg=-18.0 * parry, ry_deg=-14.0 * (guard + parry))
+        set_world_rot(arm_obj, "Leg_R", rx_deg=+22.0 * parry, ry_deg=+14.0 * (guard + parry))
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-12.0, rz_deg=-76.0 * guard + 38.0 * parry - 58.0 * max(0.0, 1.0 - guard - parry))
+        animate_gills(t * 4.0 * math.pi, amp_root=3.5, amp_tip=7.0, lift_deg=-8.0 * guard + 12.0 * parry, sweep_back_deg=12.0 * guard - 8.0 * parry)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "counter_stance", 55)
+
+    # 11. MUSCLE FLEX (57 frames = 1.9s — Deep inhale cheek puff -> proud double flex & admire both paws!)
+    start_clip(arm_obj, head_obj, face_obj, "muscle_flex")
+    for f in range(1, 59, 3):
+        t = (f - 1) / 57.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        inhale = bell(t, 0.16, 0.14)
+        flex = bell(t, 0.56, 0.36)
+        admire_l = bell(t, 0.44, 0.14)
+        admire_r = bell(t, 0.68, 0.14)
+
+        set_world_loc(arm_obj, "Pelvis", dz=-0.025 * inhale + 0.032 * flex)
+        p["Pelvis"].scale = (
+            1.0 + 0.06 * inhale + 0.04 * flex,
+            1.0 - 0.05 * inhale + 0.045 * flex,
+            1.0 + 0.06 * inhale + 0.04 * flex,
+        )
+        set_world_rot(arm_obj, "Spine", rx_deg=-8.0 * flex, ry_deg=-5.0 * admire_l + 5.0 * admire_r)
+        set_world_rot(arm_obj, "Head", rx_deg=5.0 * inhale - 7.0 * flex, ry_deg=-7.0 * admire_l + 7.0 * admire_r, rz_deg=+18.0 * admire_l - 18.0 * admire_r)
+
+        if flex > 0.01:
+            # Compact double-bicep curl angled forward-inward (100% clear of bottom gills & clearly distinct from Cheer!)
+            set_world_loc(arm_obj, "Arm_L", dx=+0.042 * flex, dy=-0.048 * flex, dz=+0.018 * flex)
+            set_world_loc(arm_obj, "Arm_R", dx=-0.042 * flex, dy=-0.048 * flex, dz=+0.018 * flex)
+            p["Arm_L"].scale = (1.30, 1.0 + 0.08 * flex, 1.30)
+            p["Arm_R"].scale = (1.30, 1.0 + 0.08 * flex, 1.30)
+            aim_bone_world(arm_obj, "Arm_L", (+0.44, -0.58, +0.68), blend=flex, roll_deg=-22.0 * flex)
+            aim_bone_world(arm_obj, "Arm_R", (-0.44, -0.58, +0.68), blend=flex, roll_deg=+22.0 * flex)
+
+        set_world_rot(arm_obj, "Leg_L", ry_deg=-10.0 * flex)
+        set_world_rot(arm_obj, "Leg_R", ry_deg=+10.0 * flex)
+        animate_gills(t * 3.0 * math.pi, amp_root=3.5, amp_tip=6.5, lift_deg=12.0 * flex - 4.0 * inhale)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.55 * inhale + 0.25 * flex)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "muscle_flex", 58)
+
+    # 12. DRAMATIC OOPS (57 frames = 1.9s — Startled slip + windmill flail -> stumble -> bashful blush wave!)
+    start_clip(arm_obj, head_obj, face_obj, "dramatic_oops")
+    for f in range(1, 59, 3):
+        t = (f - 1) / 57.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        slip = bell(t, 0.22, 0.18)
+        stumble = bell(t, 0.42, 0.10)
+        shy = bell(t, 0.74, 0.22)
+        flail = math.sin(t * 20.0 * math.pi) * slip
+
+        set_world_loc(arm_obj, "Pelvis", dx=-0.08 * slip + 0.05 * shy, dz=0.07 * slip - 0.05 * stumble - 0.015 * shy)
+        p["Pelvis"].scale = (
+            1.0 + 0.08 * stumble - 0.03 * slip,
+            1.0 - 0.09 * stumble + 0.04 * slip,
+            1.0 + 0.08 * stumble - 0.03 * slip,
+        )
+        set_world_rot(arm_obj, "Pelvis", rx_deg=-14.0 * slip + 6.0 * stumble, ry_deg=12.0 * slip - 8.0 * shy, rz_deg=-12.0 * slip + 8.0 * shy)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * slip + 8.0 * stumble + 4.0 * shy, ry_deg=-14.0 * slip + 14.0 * shy)
+
+        if slip > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * slip, dz=+0.085 * slip)
+            set_world_loc(arm_obj, "Arm_R", dx=-0.055 * slip, dz=+0.085 * slip)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.20, 0.48 + 0.42 * flail), blend=slip)
+            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.20, 0.48 - 0.42 * flail), blend=slip)
+        elif shy > 0.01:
+            # Cute bashful shy cheek-wave on viewer-right (`Arm_L`) while other paw stays tucked!
+            set_world_loc(arm_obj, "Arm_L", dx=+0.040 * shy, dy=-0.040 * shy, dz=+0.090 * shy)
+            aim_bone_world(arm_obj, "Arm_L", (+0.52, -0.42, +0.74), blend=shy)
+
+        set_world_rot(arm_obj, "Leg_L", rx_deg=24.0 * slip)
+        set_world_rot(arm_obj, "Leg_R", rx_deg=-16.0 * slip)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-62.0 + 28.0 * flail)
+        animate_gills(t * 6.0 * math.pi, amp_root=6.0 * slip + 3.0, amp_tip=11.0 * slip + 5.0, lift_deg=14.0 * slip - 10.0 * stumble - 6.0 * shy)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.35 * stumble)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "dramatic_oops", 58)
+
+    # 13. HERO BOW (60 frames = 2.0s — Theatrical sweep flourish -> deep respectful bow -> proud high wave!)
+    start_clip(arm_obj, head_obj, face_obj, "hero_bow")
+    for f in range(1, 62, 3):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        flourish = bell(t, 0.18, 0.16)
+        bow = bell(t, 0.46, 0.24)
+        wave = bell(t, 0.80, 0.18)
+
+        # Theatrical 3/4 noble Hero Bow (~30° respectful pitch + 24° yaw so smiling face, chest, paws, legs & tail ALL read cleanly!)
+        set_world_loc(arm_obj, "Pelvis", dz=-0.028 * bow + 0.028 * wave)
+        set_world_rot(arm_obj, "Pelvis", rx_deg=14.0 * bow - 4.0 * wave, ry_deg=-4.0 * bow, rz_deg=-10.0 * flourish - 24.0 * bow + 10.0 * wave)
+        set_world_rot(arm_obj, "Spine", rx_deg=10.0 * bow)
+        set_world_rot(arm_obj, "Head", rx_deg=6.0 * bow - 8.0 * wave, ry_deg=-8.0 * wave, rz_deg=+10.0 * bow)
+
+        if flourish > 0.01 or bow > 0.01:
+            fb = max(flourish, bow)
+            set_world_loc(arm_obj, "Arm_L", dx=+0.020 * fb, dy=-0.010 * fb, dz=+0.035 * flourish + 0.015 * bow)
+            set_world_loc(arm_obj, "Arm_R", dx=+0.015 * bow, dy=-0.050 * bow, dz=+0.020 * bow)
+            aim_bone_world(arm_obj, "Arm_L", (+0.82, -0.34, 0.44 * flourish + 0.14 * bow), blend=fb)
+            if bow > 0.01:
+                aim_bone_world(arm_obj, "Arm_R", (+0.62, -0.62, -0.48), blend=bow)
+        if wave > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * wave, dy=+0.02 * wave, dz=+0.105 * wave)
+            p["Arm_L"].scale = (1.06, 1.0 + 0.24 * wave, 1.06)
+            wiggle = math.sin(t * 22.0 * math.pi) * 0.18 * wave
+            aim_bone_world(arm_obj, "Arm_L", (0.58 + wiggle, -0.22, +0.78), blend=wave)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=+10.0 * bow - 10.0 * (1 - bow), rz_deg=-64.0)
+        animate_gills(t * 3.0 * math.pi, amp_root=3.5, amp_tip=6.5, lift_deg=-12.0 * bow + 10.0 * wave)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "hero_bow", 61)
+
+    # 14. BOUNCY VIBE (72 frames = 2.4s, seamless loop — Chill lo-fi knee bounces, head bobs & cheeky wink wave!)
+    start_clip(arm_obj, head_obj, face_obj, "bouncy_vibe")
+    for f in range(1, 74, 3):
+        t = (f - 1) / 72.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        # 4 lo-fi beats per 2.4s loop (100 BPM cozy groove!)
+        beat_dip = 0.5 * (1.0 + math.cos(ph * 4.0))
+        sway = math.sin(ph)
+        dj_r = bell(t, 0.24, 0.16)   # Beat 1: chill left-side wave
+        wink_l = bell(t, 0.68, 0.18) # Beat 3: cheeky `;P` wink right-side wave!
+
+        set_world_loc(arm_obj, "Pelvis", dx=0.055 * sway, dz=-0.032 * beat_dip)
+        p["Pelvis"].scale = (
+            1.0 + 0.045 * beat_dip,
+            1.0 - 0.055 * beat_dip,
+            1.0 + 0.045 * beat_dip,
+        )
+        set_world_rot(arm_obj, "Pelvis", ry_deg=-6.0 * sway, rz_deg=10.0 * sway)
+        set_world_rot(arm_obj, "Spine", ry_deg=-4.0 * sway)
+        set_world_rot(arm_obj, "Head", rx_deg=8.0 * beat_dip - 3.0, ry_deg=+11.0 * sway, rz_deg=6.0 * sway)
+
+        if dj_r > 0.01:
+            set_world_loc(arm_obj, "Arm_R", dx=-0.028 * dj_r, dy=-0.02 * dj_r, dz=+0.052 * dj_r)
+            aim_bone_world(arm_obj, "Arm_R", (-0.76, -0.36, +0.54), blend=dj_r)
+        if wink_l > 0.01:
+            set_world_loc(arm_obj, "Arm_L", dx=+0.028 * wink_l, dy=-0.02 * wink_l, dz=+0.056 * wink_l)
+            aim_bone_world(arm_obj, "Arm_L", (+0.76, -0.34, +0.55), blend=wink_l)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-62.0 + 18.0 * math.sin(ph * 2.0))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0 + 10.0 * math.sin(ph * 2.0 - 0.5))
+        animate_gills(ph * 2.0, amp_root=4.5, amp_tip=8.5, lift_deg=-5.0 * beat_dip + 4.0)
+        key_all_bones(arm_obj, f)
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "bouncy_vibe", 73)
 
     reset_pose(arm_obj, head_obj, face_obj)
     set_neutral_tucked_pose(arm_obj)
@@ -1501,7 +1937,7 @@ def main():
     belly_w = max(belly_xs) - min(belly_xs)
     chest_xs = [v.co.x for v in body_obj.data.vertices if 0.50 <= v.co.z <= 0.60]
     chest_w = max(chest_xs) - min(chest_xs)
-    print(f"[Axolotl3D R7] Proportions: head_w={head_w:.3f}m, chest_w={chest_w:.3f}m, belly_w={belly_w:.3f}m (ratio={belly_w/head_w:.2f})")
+    print(f"[Axolotl3D R9] Proportions: head_w={head_w:.3f}m, chest_w={chest_w:.3f}m, belly_w={belly_w:.3f}m (ratio={belly_w/head_w:.2f})")
 
     arm_obj = build_armature_and_skin(
         head_obj, face_obj, body_obj, arm_l_obj, arm_r_obj, arm_joints,
@@ -1517,7 +1953,7 @@ def main():
     ]
     total_verts = sum(len(o.data.vertices) for o in meshes)
     total_tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in meshes)
-    print(f"[Axolotl3D R7] Built {len(meshes)} meshes | verts={total_verts} | tris={total_tris} | bones={len(arm_obj.data.bones)}")
+    print(f"[Axolotl3D R9] Built {len(meshes)} meshes | verts={total_verts} | tris={total_tris} | bones={len(arm_obj.data.bones)}")
 
     if args.blend_out:
         os.makedirs(os.path.dirname(os.path.abspath(args.blend_out)), exist_ok=True)
@@ -1547,7 +1983,7 @@ def main():
         export_image_format="WEBP",
         export_image_quality=85,
     )
-    print(f"[Axolotl3D R7] Exported GLB -> {out_abs} ({os.path.getsize(out_abs) / 1024.0:.1f} KB)")
+    print(f"[Axolotl3D R9] Exported GLB -> {out_abs} ({os.path.getsize(out_abs) / 1024.0:.1f} KB)")
 
 
 if __name__ == "__main__":

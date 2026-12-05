@@ -25,10 +25,13 @@ import Icon from '@/components/Icon';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { MOCHI_INK } from '@/rig/mannequin';
+import { EYE_STYLES } from '@/rig/emotions';
+import type { EyeStyleId } from '@/rig/types';
 import {
   AxolotlToonController,
   DEFAULT_TOON_STYLE,
   type AxolotlClipId,
+  type AxolotlCoreClipId,
   type AxolotlTelemetry,
 } from '@/three/axolotlToonRenderer';
 import type { AxolotlExpressionId } from '@/three/axolotlFaceAtlas';
@@ -53,14 +56,19 @@ const REF_IMAGES = {
   dlTurnR1: require('./assets/3d/dreamloop-turnaround-r1.webp') as ImageSourcePropType,
   dlTurnR4: require('./assets/3d/dreamloop-turnaround-r4.webp') as ImageSourcePropType,
   dlTurnR8: require('./assets/3d/dreamloop-turnaround-r8.webp') as ImageSourcePropType,
+  dlTurnR20: require('./assets/3d/dreamloop-turnaround-r20.webp') as ImageSourcePropType,
   dlActR1: require('./assets/3d/dreamloop-acting-r1.webp') as ImageSourcePropType,
   dlActR8: require('./assets/3d/dreamloop-acting-r8.webp') as ImageSourcePropType,
+  dlActR20: require('./assets/3d/dreamloop-acting-r20.webp') as ImageSourcePropType,
+  dlSpinR20: require('./assets/3d/dreamloop-360-r20.webp') as ImageSourcePropType,
+  dlEmotesR20: require('./assets/3d/dreamloop-emotes-r20.webp') as ImageSourcePropType,
 } as const;
 
 interface ClipDef {
   id: AxolotlClipId;
   label: string;
   refBadge: string;
+  refKey: AxolotlCoreClipId;
   note: string;
   peakT: number;
 }
@@ -70,34 +78,39 @@ const CLIPS: readonly ClipDef[] = [
     id: 'neutral',
     label: 'Neutral',
     refBadge: 'Pose0 · Nano Banana 2.1',
-    note: 'Canonical Ref #08 proportions, 3-toed salamander paws, perky coral gills & scalloped tail.',
+    refKey: 'neutral',
+    note: 'Canonical Ref #08 proportions, 3-toed salamander paws, rich coral gills & horizontal-first J-tail.',
     peakT: 0.0,
   },
   {
     id: 'idle',
     label: 'Idle',
     refBadge: 'Omni 1.2 Flash · Idle',
-    note: 'Cheerful head tilt, rhythmic ^ ^ blink, aquatic gill float & gentle tail sway.',
+    refKey: 'idle',
+    note: 'Cheerful counter-clockwise head tilt, rhythmic ^ ^ blink, aquatic gill float & gentle tail sway.',
     peakT: 0.25,
   },
   {
     id: 'attack',
     label: 'Attack',
     refBadge: 'Omni 1.2 Flash · Attack',
-    note: 'Forward-right lunge, straight parallel double-paw reach, rear kick, roaring >▽< mouth & far-gill flare.',
+    refKey: 'attack',
+    note: 'Forward-right lunge, parallel double-paw reach, rear kick, fierce >▽< roar & aerodynamic tail.',
     peakT: 0.5,
   },
   {
     id: 'cheer',
     label: 'Cheer',
     refBadge: 'Omni 1.2 Flash · Cheer',
-    note: 'Joyful 46° V-arms with crisp 3-toed outlines, wide planted feet, and Sanrio giggle mouth.',
+    refKey: 'cheer',
+    note: 'Joyful V-arms with stencil-crisp 3-toed outlines, wide planted feet & Sanrio giggle mouth.',
     peakT: 0.5,
   },
   {
     id: 'hurt',
     label: 'Hurt',
     refBadge: 'Omni 1.2 Flash · Hurt',
+    refKey: 'hurt',
     note: 'True 3D CheekPuff Shape Key morph + rosy blush clouds + pinched )w( mouth + clutched paws.',
     peakT: 0.5,
   },
@@ -105,19 +118,91 @@ const CLIPS: readonly ClipDef[] = [
     id: 'sleepy',
     label: 'Sleepy',
     refBadge: 'Omni 1.2 Flash · Sleepy',
-    note: 'Slow belly breathing, drooping drowsy gills, peaceful closed-eye smile.',
+    refKey: 'sleepy',
+    note: 'Slow belly breathing, cozy hunched paws, drooping drowsy gills & peaceful closed-eye smile.',
     peakT: 0.5,
+  },
+  {
+    id: 'victory_boogie',
+    label: 'Boogie',
+    refBadge: '3D Emote · Victory Boogie',
+    refKey: 'cheer',
+    note: 'Alternating left/right airborne cheer hops with joyful >▽< grin & rhythmic tail bounce.',
+    peakT: 0.22,
+  },
+  {
+    id: 'cool_shades_flex',
+    label: 'Shades',
+    refBadge: '3D Emote · Cool Shades Flex',
+    refKey: 'neutral',
+    note: 'Sleek 2D comic sunglasses with diagonal specular glint, 3/4 swagger lean & finger-gun pose.',
+    peakT: 0.30,
+  },
+  {
+    id: 'happy_zoomies_spin',
+    label: '360° Spin',
+    refBadge: '3D Emote · Happy Zoomies',
+    refKey: 'cheer',
+    note: 'Squash anticipation -> true 360° airborne 3D spin with wide flying arms -> mochi bounce landing!',
+    peakT: 0.25,
+  },
+  {
+    id: 'counter_stance',
+    label: 'Parry',
+    refBadge: '3D Emote · Counter Stance',
+    refKey: 'attack',
+    note: 'Coiled martial focus guard -> explosive golden star-eye parry slash.',
+    peakT: 0.64,
+  },
+  {
+    id: 'muscle_flex',
+    label: 'Flex',
+    refBadge: '3D Emote · Muscle Flex',
+    refKey: 'cheer',
+    note: 'Deep CheekPuff inhale -> proud double-bicep strongman curl with bright golden star eyes.',
+    peakT: 0.56,
+  },
+  {
+    id: 'dramatic_oops',
+    label: 'Oops',
+    refBadge: '3D Emote · Dramatic Oops',
+    refKey: 'hurt',
+    note: 'Startled O_O sweat-drop slip + windmill arm flail -> bashful blushing recovery wave.',
+    peakT: 0.22,
+  },
+  {
+    id: 'hero_bow',
+    label: 'Hero Bow',
+    refBadge: '3D Emote · Hero Bow',
+    refKey: 'idle',
+    note: 'Theatrical sweep flourish -> respectful 3/4 noble bow with golden sparkles -> proud wave.',
+    peakT: 0.46,
+  },
+  {
+    id: 'bouncy_vibe',
+    label: 'Vibe ;P',
+    refBadge: '3D Emote · Bouncy Vibe',
+    refKey: 'idle',
+    note: '100 BPM lo-fi knee bounces, side-to-side sway & cheeky ;P wink tongue-blep wave.',
+    peakT: 0.68,
   },
 ];
 
 const EXPRESSIONS: readonly { id: AxolotlExpressionId | 'auto'; label: string }[] = [
   { id: 'auto', label: 'Auto (Clip)' },
-  { id: 'neutral', label: 'Spiral :3' },
+  { id: 'neutral', label: 'Calm' },
   { id: 'idle_blink', label: 'Happy ^ ^' },
   { id: 'attack', label: 'Roar >▽<' },
   { id: 'cheer', label: 'Giggle >D<' },
   { id: 'hurt', label: 'Puff )w(' },
   { id: 'sleepy', label: 'Sleepy - -' },
+  { id: 'cool_shades', label: 'Shades' },
+  { id: 'silly_blep', label: 'Blep ;P' },
+  { id: 'urgent_sweat', label: 'Panic O_O' },
+  { id: 'dizzy_ko', label: 'Dizzy X_X' },
+  { id: 'powerup_hype', label: 'Star Hype' },
+  { id: 'pet_blush', label: 'Pet Blush' },
+  { id: 'shield_block', label: 'Grit Block' },
 ];
 
 const CAMERA_PRESETS: readonly { label: string; yaw: number; pitch: number; zoom: number }[] = [
@@ -131,46 +216,51 @@ const CAMERA_PRESETS: readonly { label: string; yaw: number; pitch: number; zoom
 const DREAM_LOOP_HISTORY = [
   { round: 'R1', score: '3.1', note: 'Initial baseline (upside-down face, T-pose, skinny torso)' },
   { round: 'R2', score: '5.4', note: 'Fixed upright FaceDecal, world-space bones & warm palette' },
-  { round: 'R3', score: '6.4', note: 'Dorsal spots, forehead pill, Attack tail & Hurt blush' },
   { round: 'R4', score: '7.0', note: 'Plump pear body (0.82×), pink inner tail core, 3/4 view' },
-  { round: 'R5', score: '7.1', note: 'Circular aspect-corrected spots & Back tail alignment' },
-  { round: 'R6', score: '7.5', note: 'Eliminated arm z-fighting & Attack paw overlap' },
   { round: 'R7', score: '7.8', note: 'Tapered feathered gills, surface-snapped arms, Cheer V-pose' },
-  { round: 'R8', score: '8.2', note: 'PASS >= 8.0 · Tail core-fin ink, 3-toed paws, Hurt & Attack IK', pass: true },
+  { round: 'R8', score: '8.2', note: 'First PASS >= 8.0 · 6 core clips & CheekPuff morph', pass: true },
+  { round: 'R14', score: '8.2', note: 'PASS · Stencil chin/arm ink, 14 clips, 23 faces & 10 eyes', pass: true },
+  { round: 'R20', score: '8.4', note: 'FINAL PASS · 9.0 cel shading, zero 360° tail glitch, all 8 emotes', pass: true },
 ] as const;
 
-type ProgressionTab = 'r1_turn' | 'r4_turn' | 'r8_turn' | 'r1_act' | 'r8_act';
+type ProgressionTab = 'r20_turn' | 'r20_act' | 'r20_360' | 'r20_emotes' | 'r8_turn' | 'r1_turn';
 
 const PROGRESSION_TABS: readonly { id: ProgressionTab; label: string; img: ImageSourcePropType; caption: string }[] = [
   {
+    id: 'r20_turn',
+    label: 'R20 Turnaround (8.4 PASS)',
+    img: REF_IMAGES.dlTurnR20,
+    caption: 'Final Round 20 (8.4 / 10 PASS · 9.0/10 shading): Stencil chin contour, rich coral gills, organic spots & horizontal-first J-tail.',
+  },
+  {
+    id: 'r20_act',
+    label: 'R20 Acting Beats (8.4 PASS)',
+    img: REF_IMAGES.dlActR20,
+    caption: 'Final Round 20 (8.4 / 10 PASS): All 5 Omni beats with unclipped open smiles, crisp brows & chipmunk CheekPuff.',
+  },
+  {
+    id: 'r20_360',
+    label: 'R20 360° Tail Audit',
+    img: REF_IMAGES.dlSpinR20,
+    caption: 'Round 20 Neutral 360° Audit (0°..315°): Watertight geometry, top-4 bone weights & zero neutral rotation tail glitch.',
+  },
+  {
+    id: 'r20_emotes',
+    label: 'R20 All 8 Emotes',
+    img: REF_IMAGES.dlEmotesR20,
+    caption: 'Round 20 Style Store Emotes: Victory Boogie, Cool Shades Flex, Zoomies 360° Spin, Counter Stance, Muscle Flex, Oops, Hero Bow & Bouncy Vibe (;P).',
+  },
+  {
     id: 'r8_turn',
-    label: 'R8 Turnaround (8.2 PASS)',
+    label: 'R8 Earlier Pass (8.2)',
     img: REF_IMAGES.dlTurnR8,
-    caption: 'Final Round 8 (8.2 / 10 PASS): 4-view live Three.js 2D-cel renders vs Nano Banana Pro turnaround.',
-  },
-  {
-    id: 'r8_act',
-    label: 'R8 Acting Beats (8.2 PASS)',
-    img: REF_IMAGES.dlActR8,
-    caption: 'Final Round 8 (8.2 / 10 PASS): All 5 acting beats vs Gemini Omni 1.2 Flash target strip.',
-  },
-  {
-    id: 'r4_turn',
-    label: 'R4 Mid-Loop (7.0)',
-    img: REF_IMAGES.dlTurnR4,
-    caption: 'Mid-loop Round 4 (7.0 / 10): Plump pear proportions locked before feathered gills & 3-toed paws.',
+    caption: 'Earlier Round 8 pass before stencil chin/arm contours, 360° tail overhaul & full 14-clip animation parity.',
   },
   {
     id: 'r1_turn',
-    label: 'R1 Start Turnaround (3.1)',
+    label: 'R1 Start Baseline (3.1)',
     img: REF_IMAGES.dlTurnR1,
-    caption: 'Round 1 baseline (3.1 / 10): Shows how far automated Dream Loop fresh-judge iteration moved the mesh.',
-  },
-  {
-    id: 'r1_act',
-    label: 'R1 Start Acting (3.1)',
-    img: REF_IMAGES.dlActR1,
-    caption: 'Round 1 acting baseline (3.1 / 10) before world-space IK bone aiming and CheekPuff sculpt polish.',
+    caption: 'Round 1 baseline (3.1 / 10): Shows how far automated Dream Loop fresh-judge iteration moved the 3D asset.',
   },
 ];
 
@@ -199,6 +289,7 @@ export default function ThreeDSandboxScreen() {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [scrubT, setScrubT] = useState<number>(0.25);
   const [exprOverride, setExprOverride] = useState<AxolotlExpressionId | 'auto'>('auto');
+  const [eyeStyle, setEyeStyle] = useState<EyeStyleId>('spiral_swirl');
   const [manualCheekPuff, setManualCheekPuff] = useState<number | null>(null);
 
   // Camera & Style state
@@ -211,11 +302,11 @@ export default function ThreeDSandboxScreen() {
   const [wireframe, setWireframe] = useState<boolean>(false);
   const [showSockets, setShowSockets] = useState<boolean>(false);
   const [showGroundShadow, setShowGroundShadow] = useState<boolean>(false);
-  const [autoTailTrail, setAutoTailTrail] = useState<boolean>(true);
+  const [autoTailTrail, setAutoTailTrail] = useState<boolean>(false);
 
   // Reference & Progression tabs
   const [refMode, setRefMode] = useState<'omni' | 'turnaround'>('omni');
-  const [progTab, setProgTab] = useState<ProgressionTab>('r8_turn');
+  const [progTab, setProgTab] = useState<ProgressionTab>('r20_turn');
 
   // Mutable refs for animation loop (zero effect restarts on slider changes!)
   const playRef = useRef(isPlaying);
@@ -361,6 +452,11 @@ export default function ThreeDSandboxScreen() {
   }, [exprOverride]);
 
   useEffect(() => {
+    ctrlRef.current?.setEyeStyle(eyeStyle);
+    ctrlRef.current?.renderOnce();
+  }, [eyeStyle]);
+
+  useEffect(() => {
     ctrlRef.current?.setManualCheekPuff(manualCheekPuff);
     ctrlRef.current?.renderOnce();
   }, [manualCheekPuff]);
@@ -454,7 +550,7 @@ export default function ThreeDSandboxScreen() {
           </Text>
         </View>
         <View style={st.passPill}>
-          <Text style={st.passPillText}>DREAM LOOP 8.2 / 10 PASS</Text>
+          <Text style={st.passPillText}>DREAM LOOP 8.4 / 10 PASS</Text>
         </View>
       </View>
 
@@ -592,7 +688,7 @@ export default function ThreeDSandboxScreen() {
 
             <View style={st.viewportFrame}>
               <Image
-                source={refMode === 'omni' ? REF_IMAGES[activeClip] : REF_IMAGES.turnaround}
+                source={refMode === 'omni' ? REF_IMAGES[activeClipDef.refKey] : REF_IMAGES.turnaround}
                 style={st.refImage}
                 resizeMode="contain"
               />
@@ -614,7 +710,7 @@ export default function ThreeDSandboxScreen() {
           {/* 6 Acting Clips */}
           <View style={st.controlGroup}>
             <View style={st.controlRowHead}>
-              <Text style={st.controlLabel}>Animation Clip (6 Omni-Matched NLA Tracks)</Text>
+              <Text style={st.controlLabel}>Animation Clip (14 Baked NLA Tracks · 6 Core + 8 Emotes)</Text>
               <TouchableOpacity
                 testID="sandbox3d-play-toggle"
                 onPress={handleTogglePlay}
@@ -665,7 +761,7 @@ export default function ThreeDSandboxScreen() {
 
           {/* 2D Canvas Face Expression Override */}
           <View style={st.controlGroup}>
-            <Text style={st.controlLabel}>2D Canvas Face Overlay (Axolotl_FaceDecal Conformal UV Mesh)</Text>
+            <Text style={st.controlLabel}>2D Canvas Face Overlay (Axolotl_FaceDecal · 23 Emotions Supported)</Text>
             <View style={st.chipRow}>
               {EXPRESSIONS.map((e) => (
                 <TouchableOpacity
@@ -675,6 +771,26 @@ export default function ThreeDSandboxScreen() {
                   style={[st.smallChip, exprOverride === e.id && st.smallChipActive]}
                 >
                   <Text style={[st.smallChipText, exprOverride === e.id && st.smallChipTextActive]}>{e.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* 10 Swappable Eye Styles */}
+          <View style={st.controlGroup}>
+            <Text style={st.controlLabel}>Swappable Eye Style (All 10 Mashimaro Styles Live on 3D Face)</Text>
+            <View style={st.chipRow}>
+              {EYE_STYLES.map((es) => (
+                <TouchableOpacity
+                  key={es.id}
+                  testID={`sandbox3d-eye-${es.id}`}
+                  onPress={() => {
+                    setEyeStyle(es.id);
+                    setExprOverride('neutral');
+                  }}
+                  style={[st.smallChip, eyeStyle === es.id && st.smallChipTeal]}
+                >
+                  <Text style={[st.smallChipText, eyeStyle === es.id && st.smallChipTextActive]}>{es.name}</Text>
                 </TouchableOpacity>
               ))}
             </View>

@@ -571,6 +571,34 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       fireEvent.press(view.getByTestId('style-store-3d-clip-hurt'));
       expect(view.getByText(/3D CheekPuff Morph/)).toBeTruthy();
 
+      // Trigger ALL 8 Style Store Emotes natively in 3D mode via the Emotes tab & anim bar
+      fireEvent.press(view.getByTestId('style-store-tab-emotes'));
+      fireEvent.press(view.getByTestId('style-store-emote-happy_zoomies_spin'));
+      expect(view.getByText(/3D Emote: Happy Zoomies Spin/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-emote-victory_boogie'));
+      expect(view.getByText(/3D Emote: Victory Boogie/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-emote-hero_bow'));
+      expect(view.getByText(/3D Emote: Hero Bow/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-3d-clip-bouncy_vibe'));
+      expect(view.getByText(/3D Emote · Bouncy Vibe!/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-stop-emote'));
+      expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
+
+      // Trigger Gameplay Emotions live on 3D face & body attitude via the Faces tab
+      fireEvent.press(view.getByTestId('style-store-tab-emotions'));
+      fireEvent.press(view.getByTestId('style-store-emotion-dizzy_ko'));
+      expect(view.getByText(/3D Face:/)).toBeTruthy();
+      fireEvent.press(view.getByTestId('style-store-emotion-silly_blep'));
+      expect(view.getByText(/3D Face:/)).toBeTruthy();
+
+      // Swap Eye Styles live on 3D face via the Eyes tab
+      fireEvent.press(view.getByTestId('style-store-tab-eyes'));
+      fireEvent.press(view.getByTestId('style-store-eye-star_eyes'));
+      expect(view.getByText(/3D Eyes:/)).toBeTruthy();
+      expect(WardrobeStorage.get('axolotl').eyeStyle).toBe('star_eyes');
+      fireEvent.press(view.getByTestId('style-store-eye-default'));
+      expect(WardrobeStorage.get('axolotl').eyeStyle).toBe('default');
+
       // Switching back to 2D restores the 2D SVG rig cleanly
       fireEvent.press(view.getByTestId('style-store-mode-2d'));
       expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
