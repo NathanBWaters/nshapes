@@ -1,22 +1,26 @@
 /**
- * Lazy-loaded Three.js 2D-Cel 3D Axolotl Preview — isolated strictly to StyleStoreModal.
+ * Lazy-loaded Three.js 2D-Cel 3D Character Preview — isolated strictly to StyleStoreModal.
  *
  * - Default Style Store 2D mode NEVER mounts this component (0 WebGL contexts, 0 GPU cost).
  * - Dynamically imports `AxolotlToonController` only on Web when the user flips the Style menu
- *   to 3D mode on Axolotl.
+ *   to 3D mode, supporting ALL 14 playable NShapes fighters on a single reused WebGL context!
  * - Renders onto a transparent WebGL canvas so the Style Store's own warm parchment spotlight
  *   and floor halo shine cleanly behind the character.
- * - Supports 360° drag-to-orbit, quick tap-to-cycle animations, all 6 Omni-matched acting clips,
+ * - Supports 360° drag-to-orbit with silky iPhone touch inertia, quick tap-to-cycle animations,
+ *   all 14 Omni-grounded acting & emote clips, all 23 live faces, all 10 swappable eye styles,
  *   optional 6-socket gizmo preview, and clean `active` gating so hidden/backgrounded tabs burn 0% CPU.
  * - Structured with a typed `THREE_D_TRACKS` registry so Track B (Tripo3D) and Track C (Meshy)
  *   can drop right in alongside Track A (Blender 5.3) later.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { Asset } from 'expo-asset';
 import { MOCHI_INK } from '@/rig/mannequin';
-import type { EyeStyleId, RigEmotionId } from '@/rig/types';
+import type { EyeStyleId, RigCharacterId, RigEmotionId } from '@/rig/types';
 import { MONO_FONT } from '@/utils/fonts';
+import {
+  resolveCharacter3DGlbUrl,
+  type ThreeDTrackId,
+} from '@/three/character3DAssets';
 import type {
   AxolotlClipId,
   AxolotlCoreClipId,
@@ -24,9 +28,7 @@ import type {
   AxolotlToonController,
 } from '@/three/axolotlToonRenderer';
 
-export type { AxolotlClipId, AxolotlCoreClipId, AxolotlEmoteClipId };
-
-export type ThreeDTrackId = 'track_a';
+export type { AxolotlClipId, AxolotlCoreClipId, AxolotlEmoteClipId, ThreeDTrackId };
 
 export interface ThreeDTrackMeta {
   id: ThreeDTrackId;
@@ -83,20 +85,8 @@ export function isThreeDEmoteClipId(id: string): id is AxolotlEmoteClipId {
   return THREE_D_EMOTE_CLIP_SET.has(id);
 }
 
-const AXOLOTL_TRACK_A_GLB = require('../../../assets/3d/axolotl-blender.glb');
-
-async function resolveTrackGlbUrl(track: ThreeDTrackId): Promise<string> {
-  const mod: unknown = track === 'track_a' ? AXOLOTL_TRACK_A_GLB : AXOLOTL_TRACK_A_GLB;
-  if (typeof mod === 'string') return mod;
-  if (mod && typeof mod === 'object' && 'uri' in mod && typeof (mod as { uri?: unknown }).uri === 'string') {
-    return (mod as { uri: string }).uri;
-  }
-  const asset = Asset.fromModule(mod as number);
-  await asset.downloadAsync();
-  return asset.localUri ?? asset.uri;
-}
-
 export interface Style3DAxolotlPreviewProps {
+  characterId?: RigCharacterId;
   clip: AxolotlClipId;
   emotion?: RigEmotionId | null;
   eyeStyle?: EyeStyleId;
@@ -114,6 +104,7 @@ export interface Style3DAxolotlPreviewProps {
 }
 
 export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
+  characterId = 'axolotl',
   clip,
   emotion = null,
   eyeStyle = 'spiral_swirl',
@@ -130,13 +121,19 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<AxolotlToonController | null>(null);
+  const [ctrlReady, setCtrlReady] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadedCharId, setLoadedCharId] = useState<RigCharacterId | null>(null);
+  const [isSwitching, setIsSwitching] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const hasLoadedOnceRef = useRef(false);
 
   const activeRef = useRef(active);
+  const characterIdRef = useRef<RigCharacterId>(characterId);
   const clipRef = useRef(clip);
   const emotionRef = useRef<RigEmotionId | null>(emotion);
   const eyeStyleRef = useRef<EyeStyleId>(eyeStyle);
+  const showSocketsRef = useRef<boolean>(showSockets);
   const autoSpinRef = useRef(autoSpin);
   const onOrbitChangeRef = useRef(onOrbitChange);
   const onTapRef = useRef(onTap);
@@ -238,6 +235,11 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   }, [yawDeg, pitchDeg]);
 
   useEffect(() => {
+    characterIdRef.current = characterId;
+  }, [characterId]);
+
+  useEffect(() => {
+    showSocketsRef.current = showSockets;
     if (ctrlRef.current) {
       ctrlRef.current.setStyle({ showSockets, backgroundHex: 'transparent', showGroundShadow: false });
       if (!activeRef.current) ctrlRef.current.renderOnce();
@@ -254,7 +256,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     }
   }, [size]);
 
-  // Mount Three.js WebGL controller lazily on Web only
+  // Mount ONE shared Three.js WebGL controller lazily on Web (never destroys/recreates WebGL contexts on fighter swap!)
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const canvas = canvasRef.current;
@@ -262,39 +264,28 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 
     let cancelled = false;
 
-    const init = async () => {
+    const initController = async () => {
       try {
-        setStatus('loading');
-        setErrMsg(null);
-        const [{ AxolotlToonController: CtrlClass, DEFAULT_TOON_STYLE }, glbUrl] = await Promise.all([
-          import('@/three/axolotlToonRenderer'),
-          resolveTrackGlbUrl(track),
-        ]);
+        const { AxolotlToonController: CtrlClass, DEFAULT_TOON_STYLE } = await import(
+          '@/three/axolotlToonRenderer'
+        );
         if (cancelled) return;
 
-        const ctrl = new CtrlClass(canvas, {
-          ...DEFAULT_TOON_STYLE,
-          backgroundHex: 'transparent',
-          showGroundShadow: false,
-          showSockets,
-        });
+        const ctrl = new CtrlClass(
+          canvas,
+          {
+            ...DEFAULT_TOON_STYLE,
+            backgroundHex: 'transparent',
+            showGroundShadow: false,
+            showSockets: showSocketsRef.current,
+          },
+          characterIdRef.current
+        );
         ctrlRef.current = ctrl;
 
         const dim = Math.max(96, Math.round(canvas.getBoundingClientRect().width || size));
         ctrl.resize(dim, dim);
-        await ctrl.loadGlb(glbUrl);
-        if (cancelled) {
-          ctrl.dispose();
-          ctrlRef.current = null;
-          return;
-        }
-
-        ctrl.setEyeStyle(eyeStyleRef.current);
-        ctrl.setEmotion(emotionRef.current);
-        ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
-        ctrl.playClip(clipRef.current, 0);
-        ctrl.renderOnce();
-        setStatus('ready');
+        setCtrlReady(true);
       } catch (err) {
         if (cancelled) return;
         setErrMsg(err instanceof Error ? err.message : String(err));
@@ -302,18 +293,69 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       }
     };
 
-    void init();
+    void initController();
 
     return () => {
       cancelled = true;
+      setCtrlReady(false);
       if (ctrlRef.current) {
         ctrlRef.current.dispose();
         ctrlRef.current = null;
       }
     };
-    // Intentionally re-init only when track changes; live prop updates sync via refs/effects above.
+    // Single WebGL context for component lifetime; live props & GLB swaps sync via refs/effects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track]);
+  }, []);
+
+  // Load or swap the active fighter's GLB cleanly on the SAME WebGL context whenever characterId or track changes
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !ctrlReady) return;
+    const ctrl = ctrlRef.current;
+    if (!ctrl) return;
+
+    let cancelled = false;
+    if (!hasLoadedOnceRef.current) {
+      setStatus('loading');
+    } else {
+      setIsSwitching(true);
+    }
+    setErrMsg(null);
+
+    const loadActiveCharacter = async () => {
+      try {
+        const glbUrl = await resolveCharacter3DGlbUrl(characterId, track);
+        if (cancelled) return;
+        await ctrl.loadGlb(glbUrl, characterId);
+        if (cancelled) return;
+
+        ctrl.setStyle({
+          showSockets: showSocketsRef.current,
+          backgroundHex: 'transparent',
+          showGroundShadow: false,
+        });
+        ctrl.setEyeStyle(eyeStyleRef.current);
+        ctrl.setEmotion(emotionRef.current);
+        ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
+        ctrl.playClip(clipRef.current, 0);
+        ctrl.renderOnce();
+        hasLoadedOnceRef.current = true;
+        setLoadedCharId(characterId);
+        setIsSwitching(false);
+        setStatus('ready');
+      } catch (err) {
+        if (cancelled) return;
+        setIsSwitching(false);
+        setErrMsg(err instanceof Error ? err.message : String(err));
+        setStatus('error');
+      }
+    };
+
+    void loadActiveCharacter();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ctrlReady, characterId, track]);
 
   // Strictly active-gated WebGL frame loop (zero CPU when closed/backgrounded; single-pass silky 120Hz orbit!)
   useEffect(() => {
@@ -552,6 +594,9 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       <canvas
         ref={canvasRef}
         data-testid={`${testID}-canvas`}
+        data-character={characterId}
+        data-loaded-character={loadedCharId ?? ''}
+        data-status={status}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -570,6 +615,11 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       {status === 'loading' && (
         <View style={st.overlay} pointerEvents="none">
           <Text style={st.overlayText}>Loading 3D…</Text>
+        </View>
+      )}
+      {status === 'ready' && isSwitching && (
+        <View style={st.switchingPill} pointerEvents="none">
+          <Text style={st.switchingText}>Loading…</Text>
         </View>
       )}
       {status === 'error' && (
@@ -605,6 +655,22 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: MOCHI_INK,
     opacity: 0.72,
+  },
+  switchingPill: {
+    position: 'absolute',
+    bottom: 6,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255,253,248,0.88)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  switchingText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: MOCHI_INK,
+    opacity: 0.78,
   },
   errorText: {
     fontSize: 11,

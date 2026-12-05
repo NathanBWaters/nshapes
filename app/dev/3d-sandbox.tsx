@@ -19,14 +19,15 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import { Asset } from 'expo-asset';
 import { router } from 'expo-router';
 import Icon from '@/components/Icon';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { MOCHI_INK } from '@/rig/mannequin';
+import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import { EYE_STYLES } from '@/rig/emotions';
-import type { EyeStyleId } from '@/rig/types';
+import type { EyeStyleId, RigCharacterId } from '@/rig/types';
+import { resolveCharacter3DGlbUrl } from '@/three/character3DAssets';
 import {
   AxolotlToonController,
   DEFAULT_TOON_STYLE,
@@ -42,8 +43,6 @@ const CARD_BG = '#FFFDF8';
 const CORAL = '#DA6D78';
 const TEAL = '#0F766E';
 const PASS_GREEN = '#15803D';
-
-const GLB_MODULE = require('../../assets/3d/axolotl-blender.glb');
 
 const REF_IMAGES = {
   turnaround: require('./assets/3d/axolotl-turnaround.webp') as ImageSourcePropType,
@@ -264,20 +263,12 @@ const PROGRESSION_TABS: readonly { id: ProgressionTab; label: string; img: Image
   },
 ];
 
-async function resolveGlbUrl(): Promise<string> {
-  if (typeof GLB_MODULE === 'string') return GLB_MODULE;
-  if (GLB_MODULE && typeof GLB_MODULE === 'object' && typeof GLB_MODULE.uri === 'string') {
-    return GLB_MODULE.uri;
-  }
-  const asset = Asset.fromModule(GLB_MODULE);
-  await asset.downloadAsync();
-  return asset.localUri ?? asset.uri;
-}
-
 export default function ThreeDSandboxScreen() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<AxolotlToonController | null>(null);
 
+  const [activeCharId, setActiveCharId] = useState<RigCharacterId>('axolotl');
+  const [ctrlReady, setCtrlReady] = useState<boolean>(false);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<AxolotlTelemetry | null>(null);
@@ -311,6 +302,11 @@ export default function ThreeDSandboxScreen() {
   // Mutable refs for animation loop (zero effect restarts or React re-renders during 120Hz drag!)
   const playRef = useRef(isPlaying);
   const spinRef = useRef(autoSpin);
+  const activeClipRef = useRef(activeClip);
+  const exprOverrideRef = useRef(exprOverride);
+  const eyeStyleRef = useRef(eyeStyle);
+  const manualCheekPuffRef = useRef(manualCheekPuff);
+  const styleRef = useRef({ showOutlines, outlinePx, wireframe, showSockets, showGroundShadow });
   const yawRef = useRef(yawDeg);
   const pitchRef = useRef(pitchDeg);
   const targetYawRef = useRef(yawDeg);
@@ -332,6 +328,21 @@ export default function ThreeDSandboxScreen() {
     spinRef.current = autoSpin;
   }, [autoSpin]);
   useEffect(() => {
+    activeClipRef.current = activeClip;
+  }, [activeClip]);
+  useEffect(() => {
+    exprOverrideRef.current = exprOverride;
+  }, [exprOverride]);
+  useEffect(() => {
+    eyeStyleRef.current = eyeStyle;
+  }, [eyeStyle]);
+  useEffect(() => {
+    manualCheekPuffRef.current = manualCheekPuff;
+  }, [manualCheekPuff]);
+  useEffect(() => {
+    styleRef.current = { showOutlines, outlinePx, wireframe, showSockets, showGroundShadow };
+  }, [showOutlines, outlinePx, wireframe, showSockets, showGroundShadow]);
+  useEffect(() => {
     zoomRef.current = zoom;
     if (yawDeg !== lastCommittedYawRef.current || pitchDeg !== lastCommittedPitchRef.current) {
       lastCommittedYawRef.current = yawDeg;
@@ -348,7 +359,7 @@ export default function ThreeDSandboxScreen() {
     ctrlRef.current?.renderOnce();
   }, [yawDeg, pitchDeg, zoom]);
 
-  // Initialize Three.js WebGL controller on Web
+  // Initialize ONE shared Three.js WebGL controller + 60fps loop on Web
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const canvas = canvasRef.current;
@@ -357,10 +368,14 @@ export default function ThreeDSandboxScreen() {
     let cancelled = false;
     let rafId = 0;
 
-    const ctrl = new AxolotlToonController(canvas, {
-      ...DEFAULT_TOON_STYLE,
-      backgroundHex: PARCHMENT,
-    });
+    const ctrl = new AxolotlToonController(
+      canvas,
+      {
+        ...DEFAULT_TOON_STYLE,
+        backgroundHex: PARCHMENT,
+      },
+      'axolotl'
+    );
     ctrlRef.current = ctrl;
 
     const handleResize = () => {
@@ -371,64 +386,94 @@ export default function ThreeDSandboxScreen() {
       ctrl.renderOnce();
     };
     handleResize();
+    setCtrlReady(true);
 
-    resolveGlbUrl()
-      .then((url) => ctrl.loadGlb(url))
+    let lastTs = performance.now();
+    let fpsFrames = 0;
+    let fpsAccumMs = 0;
+    let renderAccumMs = 0;
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (spinRef.current && !dragRef.current.active) {
+        targetYawRef.current += dt * 42;
+      }
+      const smooth = 1 - Math.exp(-28 * dt);
+      yawRef.current += (targetYawRef.current - yawRef.current) * smooth;
+      pitchRef.current += (targetPitchRef.current - pitchRef.current) * smooth;
+      ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
+
+      const t0 = performance.now();
+      if (playRef.current) {
+        ctrl.update(dt);
+      } else {
+        ctrl.renderOnce();
+      }
+      renderAccumMs += performance.now() - t0;
+
+      fpsFrames++;
+      fpsAccumMs += dt * 1000;
+      if (fpsAccumMs >= 450) {
+        setLiveFps(Math.round((fpsFrames * 1000) / fpsAccumMs));
+        setLiveFrameMs(Number((renderAccumMs / Math.max(1, fpsFrames)).toFixed(2)));
+        if (playRef.current) {
+          setScrubT(ctrl.getNormalizedTime());
+        }
+        if (spinRef.current) {
+          const normYaw = Math.round(((yawRef.current % 360) + 360) % 360);
+          lastCommittedYawRef.current = normYaw;
+          setYawDeg(normYaw);
+        }
+        fpsFrames = 0;
+        fpsAccumMs = 0;
+        renderAccumMs = 0;
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+
+    window.addEventListener('resize', handleResize);
+    return () => {
+      cancelled = true;
+      setCtrlReady(false);
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      ctrl.dispose();
+      ctrlRef.current = null;
+    };
+  }, []);
+
+  // Swap any of the 14 fighters on the SAME WebGL context cleanly
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !ctrlReady) return;
+    const ctrl = ctrlRef.current;
+    if (!ctrl) return;
+    let cancelled = false;
+
+    setLoadState('loading');
+    setErrorMsg(null);
+
+    resolveCharacter3DGlbUrl(activeCharId)
+      .then((url) => ctrl.loadGlb(url, activeCharId))
       .then((info) => {
         if (cancelled) return;
         setTelemetry(info);
+        ctrl.setStyle({ ...styleRef.current, backgroundHex: PARCHMENT });
+        ctrl.setEyeStyle(eyeStyleRef.current);
+        ctrl.setExpression(exprOverrideRef.current === 'auto' ? null : exprOverrideRef.current);
+        ctrl.setManualCheekPuff(manualCheekPuffRef.current);
         ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
-        ctrl.playClip('idle', 0);
+        if (playRef.current) {
+          ctrl.playClip(activeClipRef.current, 0);
+        } else {
+          ctrl.seekClipNormalized(activeClipRef.current, 0.25);
+        }
         ctrl.renderOnce();
         setLoadState('ready');
-
-        let lastTs = performance.now();
-        let fpsFrames = 0;
-        let fpsAccumMs = 0;
-        let renderAccumMs = 0;
-
-        const tick = (now: number) => {
-          if (cancelled) return;
-          const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-          lastTs = now;
-
-          if (spinRef.current && !dragRef.current.active) {
-            targetYawRef.current += dt * 42;
-          }
-          const smooth = 1 - Math.exp(-28 * dt);
-          yawRef.current += (targetYawRef.current - yawRef.current) * smooth;
-          pitchRef.current += (targetPitchRef.current - pitchRef.current) * smooth;
-          ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
-
-          const t0 = performance.now();
-          if (playRef.current) {
-            ctrl.update(dt);
-          } else {
-            ctrl.renderOnce();
-          }
-          renderAccumMs += performance.now() - t0;
-
-          fpsFrames++;
-          fpsAccumMs += dt * 1000;
-          if (fpsAccumMs >= 450) {
-            setLiveFps(Math.round((fpsFrames * 1000) / fpsAccumMs));
-            setLiveFrameMs(Number((renderAccumMs / Math.max(1, fpsFrames)).toFixed(2)));
-            if (playRef.current) {
-              setScrubT(ctrl.getNormalizedTime());
-            }
-            if (spinRef.current) {
-              const normYaw = Math.round(((yawRef.current % 360) + 360) % 360);
-              lastCommittedYawRef.current = normYaw;
-              setYawDeg(normYaw);
-            }
-            fpsFrames = 0;
-            fpsAccumMs = 0;
-            renderAccumMs = 0;
-          }
-
-          rafId = window.requestAnimationFrame(tick);
-        };
-        rafId = window.requestAnimationFrame(tick);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -436,15 +481,10 @@ export default function ThreeDSandboxScreen() {
         setLoadState('error');
       });
 
-    window.addEventListener('resize', handleResize);
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', handleResize);
-      ctrl.dispose();
-      ctrlRef.current = null;
     };
-  }, []);
+  }, [ctrlReady, activeCharId]);
 
   // Sync shader / display toggles to Three.js controller
   useEffect(() => {
@@ -617,6 +657,15 @@ export default function ThreeDSandboxScreen() {
     setZoom((prev) => Number(Math.max(0.65, Math.min(1.65, prev - e.deltaY * 0.001)).toFixed(2)));
   }, []);
 
+  const handleSelectCharacter = useCallback((charId: RigCharacterId) => {
+    const def = CHARACTERS_BY_ID[charId];
+    setActiveCharId(charId);
+    if (def) {
+      setEyeStyle(def.defaultEyeStyle);
+    }
+  }, []);
+
+  const activeCharDef = CHARACTERS_BY_ID[activeCharId] ?? CHARACTERS[0];
   const activeClipDef = CLIPS.find((c) => c.id === activeClip) ?? CLIPS[0];
   const activeProgDef = PROGRESSION_TABS.find((t) => t.id === progTab) ?? PROGRESSION_TABS[0];
 
@@ -634,28 +683,42 @@ export default function ThreeDSandboxScreen() {
         </TouchableOpacity>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.eyebrow} numberOfLines={1}>
-            PHASE 1 · 3D TOON SANDBOX · TRACK A (BLENDER 5.3 + THREE.JS)
+            ALL 14 FIGHTERS · 3D TOON SANDBOX · TRACK A (BLENDER 5.3 + THREE.JS)
           </Text>
           <Text style={st.title} numberOfLines={1}>
-            AXOLOTL 3D CEL STUDIO
+            {activeCharDef.name.toUpperCase()} · 3D CEL STUDIO
           </Text>
         </View>
         <View style={st.passPill}>
-          <Text style={st.passPillText}>DREAM LOOP 8.4 / 10 PASS</Text>
+          <Text style={st.passPillText}>14 / 14 ROSTER LIVE</Text>
         </View>
       </View>
 
       <ScrollView contentContainerStyle={st.body}>
-        {/* Intro Strip */}
+        {/* Intro Strip + 14-Fighter Roster Switcher */}
         <View style={st.bannerCard}>
           <Text style={st.bannerLead}>
-            Zero-Risk Sandbox Proof of Concept: 100% procedural Blender 5.3 mesh + custom Three.js 2D-cel shader
+            Full 14-Fighter Track A 3D Roster: procedural Blender 5.3 rigs + custom Three.js 2D-cel shader
           </Text>
           <Text style={st.bannerSub}>
-            Drag the 3D Axolotl below to orbit 360°, switch between all 6 Omni-matched acting clips, pull the 3D
-            CheekPuff morph slider, or toggle the 6 silly-hat cosmetic sockets. Strictly isolated in{' '}
-            <Text style={st.codeInline}>app/dev/</Text> (0 KB added to production builds).
+            Switch between all 14 NShapes fighters on a single reused WebGL context, orbit 360°, test all 14
+            Omni-grounded animations, 23 live faces, 10 swappable eye styles, CheekPuff morph &amp; 6 cosmetic sockets.
           </Text>
+          <View style={st.chipRow}>
+            {CHARACTERS.map((c) => {
+              const isOn = activeCharId === c.id;
+              return (
+                <TouchableOpacity
+                  key={c.id}
+                  testID={`sandbox3d-char-${c.id}`}
+                  onPress={() => handleSelectCharacter(c.id)}
+                  style={[st.smallChip, isOn && st.smallChipActive]}
+                >
+                  <Text style={[st.smallChipText, isOn && st.smallChipTextActive]}>{c.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         {/* Primary Side-by-Side Comparison Stage */}
@@ -705,7 +768,7 @@ export default function ThreeDSandboxScreen() {
 
               {loadState === 'error' && (
                 <View style={st.errorOverlay}>
-                  <Text style={st.errorTitle}>Failed to load axolotl-blender.glb</Text>
+                  <Text style={st.errorTitle}>Failed to load {activeCharDef.name} 3D GLB</Text>
                   <Text style={st.errorBody}>{errorMsg}</Text>
                 </View>
               )}

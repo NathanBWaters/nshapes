@@ -1,0 +1,47 @@
+/**
+ * Single source of truth for all 14 playable NShapes 3D character GLB assets (Track A · Blender 5.3).
+ *
+ * Each static `require(...)` lets Metro emit a standalone `.glb` static asset that is fetched
+ * on-demand ONLY when the user selects that fighter in Style Store 3D mode or `/dev/3d-sandbox`
+ * (zero JS startup bloat, zero GPU cost in default 2D mode).
+ */
+import { Asset } from 'expo-asset';
+import type { RigCharacterId } from '@/rig/types';
+
+export type ThreeDTrackId = 'track_a';
+
+export const CHARACTER_3D_GLBS: Record<RigCharacterId, unknown> = {
+  axolotl: require('../../assets/3d/axolotl-blender.glb'),
+  orange_tabby: require('../../assets/3d/orange-tabby-blender.glb'),
+  sly_fox: require('../../assets/3d/sly-fox-blender.glb'),
+  panda: require('../../assets/3d/panda-blender.glb'),
+  emperor_penguin: require('../../assets/3d/emperor-penguin-blender.glb'),
+  corgi: require('../../assets/3d/corgi-blender.glb'),
+  cairn_turtle: require('../../assets/3d/cairn-turtle-blender.glb'),
+  cinder_drake: require('../../assets/3d/cinder-drake-blender.glb'),
+  storm_jellyfish: require('../../assets/3d/storm-jellyfish-blender.glb'),
+  bandit_raccoon: require('../../assets/3d/bandit-raccoon-blender.glb'),
+  mimic_octopus: require('../../assets/3d/mimic-octopus-blender.glb'),
+  prism_frog: require('../../assets/3d/prism-frog-blender.glb'),
+  march_hare: require('../../assets/3d/march-hare-blender.glb'),
+  snap_viper: require('../../assets/3d/snap-viper-blender.glb'),
+};
+
+export async function resolveCharacter3DGlbUrl(
+  characterId: RigCharacterId,
+  _track: ThreeDTrackId = 'track_a'
+): Promise<string> {
+  const mod: unknown = CHARACTER_3D_GLBS[characterId] ?? CHARACTER_3D_GLBS.axolotl;
+  if (typeof mod === 'string') return mod;
+  if (
+    mod &&
+    typeof mod === 'object' &&
+    'uri' in mod &&
+    typeof (mod as { uri?: unknown }).uri === 'string'
+  ) {
+    return (mod as { uri: string }).uri;
+  }
+  const asset = Asset.fromModule(mod as number);
+  await asset.downloadAsync();
+  return asset.localUri ?? asset.uri;
+}

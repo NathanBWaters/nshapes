@@ -21,11 +21,16 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { EyeStyleId, RigEmotionId } from '@/rig/types';
+import type { EyeStyleId, RigCharacterId, RigEmotionId } from '@/rig/types';
 import {
   AxolotlFaceTextureCache,
   type AxolotlExpressionId,
 } from './axolotlFaceAtlas';
+import {
+  getCharacter3DProfile,
+  type Character3DMaterialTone,
+  type Character3DProfile,
+} from './character3DProfiles';
 
 export type AxolotlCoreClipId =
   | 'neutral'
@@ -172,6 +177,7 @@ const TOON_FRAG = /* glsl */ `
   uniform float uArmRim;
   uniform float uIsTailCore;
   uniform float uIsGillStalk;
+  uniform float uHeadGloss;
   uniform vec3 uRimInkColor;
   uniform sampler2D uMap;
 
@@ -202,7 +208,8 @@ const TOON_FRAG = /* glsl */ `
     if (uUseMap > 0.5) {
       vec3 texCol = texture2D(uMap, vUvCoord).rgb;
       baseCol = texCol;
-      shadCol = texCol * (uShadowColor / max(uBaseColor, vec3(0.001)));
+      vec3 ratio = clamp(uShadowColor / max(uBaseColor, vec3(0.05)), vec3(0.58), vec3(0.95));
+      shadCol = texCol * ratio;
     }
 
     // Warm sunlit upper-edge coral glow on plump 3D gills & scalloped tail crest (keeps rich coral saturation!)
@@ -250,7 +257,7 @@ const TOON_FRAG = /* glsl */ `
       float dotSpec = 1.0 - smoothstep(0.84, 1.00, d2);
 
       float gloss = max(pill, dotSpec);
-      col = mix(col, vec3(1.0, 0.985, 0.950), gloss * 0.97);
+      col = mix(col, vec3(1.0, 0.985, 0.950), gloss * uHeadGloss);
     }
 
     // Clean anti-aliased coral-to-pink tip accent ONLY (ZERO fin-seam stippling at 180°/225°/270°!)
@@ -478,6 +485,129 @@ const PART_SPECS: Record<string, PartSpec> = {
   },
 };
 
+function toneToPartSpec(
+  tone: Character3DMaterialTone,
+  overrides: Partial<PartSpec>
+): PartSpec {
+  return {
+    base: tone.base,
+    shadow: tone.shadow,
+    lit: tone.lit,
+    outline: tone.outline,
+    outlineMult: tone.outlineMult ?? overrides.outlineMult ?? 1.0,
+    shadowThreshold: tone.shadowThreshold ?? overrides.shadowThreshold ?? -0.32,
+    shadowSoftness: tone.shadowSoftness ?? overrides.shadowSoftness ?? 0.010,
+    renderOrder: overrides.renderOrder ?? 2,
+    outlineOrder: overrides.outlineOrder ?? 1,
+    depthBias: overrides.depthBias ?? 0.00045,
+    isGillOrTail: tone.isGillOrTail ?? overrides.isGillOrTail,
+    ...overrides,
+  };
+}
+
+function resolvePartSpec(meshName: string, profile: Character3DProfile): PartSpec {
+  if (meshName in PART_SPECS) {
+    return PART_SPECS[meshName];
+  }
+  if (meshName === 'Char_Head') {
+    return toneToPartSpec(profile.head, {
+      outlineMult: 1.04,
+      shadowThreshold: -0.38,
+      shadowSoftness: 0.008,
+      renderOrder: 9,
+      outlineOrder: 10,
+      depthBias: 0.00045,
+      chinClearBias: -0.0032,
+      stencilRef: 1,
+      isHead: true,
+    });
+  }
+  if (meshName === 'Char_Body') {
+    return toneToPartSpec(profile.body, {
+      outlineMult: 1.04,
+      shadowThreshold: -0.34,
+      shadowSoftness: 0.009,
+      renderOrder: 2,
+      outlineOrder: 1,
+      depthBias: 0.00045,
+      isBody: true,
+    });
+  }
+  if (meshName.startsWith('Char_Arm_')) {
+    return toneToPartSpec(profile.arm, {
+      outlineMult: 0.96,
+      shadowThreshold: -0.30,
+      shadowSoftness: 0.009,
+      renderOrder: 7,
+      outlineOrder: 8,
+      depthBias: -0.00040,
+      stencilRef: 2,
+    });
+  }
+  if (meshName.startsWith('Char_Ear_')) {
+    return toneToPartSpec(profile.ear, {
+      outlineMult: 0.96,
+      shadowThreshold: -0.26,
+      shadowSoftness: 0.011,
+      renderOrder: 5,
+      outlineOrder: 4,
+      depthBias: 0.00045,
+    });
+  }
+  if (meshName === 'Char_Tail') {
+    return toneToPartSpec(profile.tail, {
+      outlineMult: 0.96,
+      shadowThreshold: -0.30,
+      shadowSoftness: 0.010,
+      renderOrder: 3,
+      outlineOrder: 4,
+      depthBias: -0.00032,
+      stencilRef: 3,
+      isTailCore: true,
+    });
+  }
+  if (meshName === 'Char_TailTip') {
+    return toneToPartSpec(profile.extra2, {
+      outlineMult: 0.92,
+      shadowThreshold: -0.10,
+      shadowSoftness: 0.012,
+      renderOrder: 4,
+      outlineOrder: 3,
+      depthBias: 0.00040,
+    });
+  }
+  if (meshName === 'Char_Beak') {
+    return toneToPartSpec(profile.extra, {
+      outlineMult: 0.78,
+      shadowThreshold: -0.22,
+      shadowSoftness: 0.012,
+      renderOrder: 12,
+      outlineOrder: 13,
+      depthBias: -0.00045,
+      stencilRef: 4,
+    });
+  }
+  if (meshName === 'Char_Extra2') {
+    return toneToPartSpec(profile.extra2, {
+      outlineMult: 0.92,
+      shadowThreshold: -0.24,
+      shadowSoftness: 0.011,
+      renderOrder: 6,
+      outlineOrder: 5,
+      depthBias: 0.00045,
+    });
+  }
+  // Char_Extra (shells, wings, bell skirt, whiskers, inner ears)
+  return toneToPartSpec(profile.extra, {
+    outlineMult: 0.94,
+    shadowThreshold: -0.26,
+    shadowSoftness: 0.011,
+    renderOrder: 4,
+    outlineOrder: 3,
+    depthBias: 0.00045,
+  });
+}
+
 function attachSmoothNormalAndWeight(geometry: THREE.BufferGeometry): void {
   const posAttr = geometry.attributes.position;
   const colorAttr = geometry.attributes.color;
@@ -528,6 +658,8 @@ export class AxolotlToonController {
   public readonly camera: THREE.PerspectiveCamera;
   public readonly rootGroup: THREE.Group;
 
+  private profile: Character3DProfile;
+  private activeModel: THREE.Group | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<AxolotlClipId, THREE.AnimationAction>();
   private activeClip: AxolotlClipId = 'neutral';
@@ -561,6 +693,7 @@ export class AxolotlToonController {
   /** Optional legacy turnaround-only 3/4 tail flare (OFF by default -> 100% glitch-free 360° orbit!) */
   private autoTailTrail = false;
   private disposed = false;
+  private loadSeq = 0;
 
   // Reusable scratch math objects (zero per-frame heap allocations!)
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -578,7 +711,13 @@ export class AxolotlToonController {
     drawCalls: 0,
   };
 
-  constructor(canvas: HTMLCanvasElement, initialStyle?: Partial<ToonStyleConfig>) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    initialStyle?: Partial<ToonStyleConfig>,
+    characterId: RigCharacterId = 'axolotl'
+  ) {
+    this.profile = getCharacter3DProfile(characterId);
+    this.activeEyeStyle = this.profile.defaultEyeStyle;
     this.style = { ...DEFAULT_TOON_STYLE, ...initialStyle };
 
     this.renderer = new THREE.WebGLRenderer({
@@ -616,7 +755,56 @@ export class AxolotlToonController {
     this.groundShadow.visible = this.style.showGroundShadow;
     this.rootGroup.add(this.groundShadow);
 
-    this.faceCache = new AxolotlFaceTextureCache();
+    this.faceCache = new AxolotlFaceTextureCache(this.profile.face);
+  }
+
+  public setCharacterId(characterId: RigCharacterId): void {
+    const next = getCharacter3DProfile(characterId);
+    this.profile = next;
+    this.faceCache.setFaceStyle(next.face);
+  }
+
+  private clearActiveModel(): void {
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      this.mixer = null;
+    }
+    this.actions.clear();
+    if (this.activeModel) {
+      this.rootGroup.remove(this.activeModel);
+      this.activeModel.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (node.name.startsWith('__Gizmo_') && mesh.material) {
+          const mat = mesh.material;
+          if (Array.isArray(mat)) {
+            mat.forEach((m) => m.dispose());
+          } else {
+            mat.dispose();
+          }
+        }
+      });
+      this.activeModel = null;
+    }
+    this.celMaterials.forEach((m) => {
+      const mapTex = m.uniforms?.uMap?.value as THREE.Texture | null | undefined;
+      if (mapTex) mapTex.dispose();
+      m.dispose();
+    });
+    this.outlineMaterials.forEach((m) => m.dispose());
+    this.faceMaterial?.dispose();
+    this.celMaterials = [];
+    this.outlineMaterials = [];
+    this.outlineMeshes = [];
+    this.faceMaterial = null;
+    this.headMesh = null;
+    this.faceMesh = null;
+    this.tailBones = [];
+    this.tailBaseQuats = [];
+    this.gillRootBones = [];
+    this.bonesByName.clear();
+    this.tailDragDeg = 0;
+    this.tailDragVel = 0;
   }
 
   public resize(width: number, height: number, dpr = Math.min(window.devicePixelRatio || 1, 2)): void {
@@ -634,7 +822,11 @@ export class AxolotlToonController {
     }
   }
 
-  public async loadGlb(urlOrBuffer: string | ArrayBuffer): Promise<AxolotlTelemetry> {
+  public async loadGlb(
+    urlOrBuffer: string | ArrayBuffer,
+    characterId?: RigCharacterId
+  ): Promise<AxolotlTelemetry> {
+    const seq = ++this.loadSeq;
     const loader = new GLTFLoader();
     const gltf = await new Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTF>(
       (resolve, reject) => {
@@ -645,6 +837,25 @@ export class AxolotlToonController {
         }
       }
     );
+
+    if (this.disposed || seq !== this.loadSeq) {
+      gltf.scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+        for (const mat of mats) {
+          const std = mat as THREE.MeshStandardMaterial;
+          std.map?.dispose();
+          mat.dispose();
+        }
+      });
+      return this.telemetry;
+    }
+
+    if (characterId) {
+      this.setCharacterId(characterId);
+    }
+    this.clearActiveModel();
 
     const model = gltf.scene;
     const drawSize = new THREE.Vector2();
@@ -668,7 +879,10 @@ export class AxolotlToonController {
         this.bonesByName.set(b.name, b);
         if (b.name.startsWith('Tail_')) {
           this.tailBones.push(b);
-        } else if (b.name.startsWith('Gill_') && b.name.endsWith('_0')) {
+        } else if (
+          (b.name.startsWith('Gill_') || b.name.startsWith('Ear_') || b.name.startsWith('Wing_')) &&
+          b.name.endsWith('_0')
+        ) {
           this.gillRootBones.push(b);
         }
       }
@@ -696,7 +910,7 @@ export class AxolotlToonController {
       totalTris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
       sm.frustumCulled = false;
 
-      if (sm.name === 'Axolotl_FaceDecal') {
+      if (sm.name === 'Axolotl_FaceDecal' || sm.name === 'Char_FaceDecal') {
         this.faceMesh = sm;
         const faceMat = new THREE.MeshBasicMaterial({
           map: this.faceCache.get('neutral', this.activeEyeStyle),
@@ -713,12 +927,12 @@ export class AxolotlToonController {
         continue;
       }
 
-      if (sm.name === 'Axolotl_Head') {
+      if (sm.name === 'Axolotl_Head' || sm.name === 'Char_Head') {
         this.headMesh = sm;
       }
 
       attachSmoothNormalAndWeight(geo);
-      const spec = PART_SPECS[sm.name] ?? PART_SPECS.Axolotl_Body;
+      const spec = resolvePartSpec(sm.name, this.profile);
 
       const origMat = sm.material as THREE.MeshStandardMaterial | undefined;
       const diffuseMap = origMat && origMat.map ? origMat.map : null;
@@ -727,7 +941,7 @@ export class AxolotlToonController {
         diffuseMap.anisotropy = 4;
       }
 
-      const isArm = sm.name.startsWith('Axolotl_Arm_');
+      const isArm = sm.name.startsWith('Axolotl_Arm_') || sm.name.startsWith('Char_Arm_');
       const isGillStalk = sm.name === 'Axolotl_Gills_Stalk';
       const celMat = new THREE.ShaderMaterial({
         vertexShader: TOON_VERT,
@@ -747,6 +961,7 @@ export class AxolotlToonController {
           uArmRim: { value: spec.armRim ? 1.0 : 0.0 },
           uIsTailCore: { value: spec.isTailCore ? 1.0 : 0.0 },
           uIsGillStalk: { value: spec.isGillStalk ? 1.0 : 0.0 },
+          uHeadGloss: { value: this.profile.headGloss },
           uChinClearBias: { value: spec.chinClearBias ? spec.chinClearBias * 1.08 : 0.0 },
           uRimInkColor: { value: new THREE.Color(spec.outline) },
           uMap: { value: diffuseMap },
@@ -803,6 +1018,7 @@ export class AxolotlToonController {
       this.outlineMaterials.push(outlineMat);
     }
 
+    this.activeModel = model;
     this.rootGroup.add(model);
 
     this.mixer = new THREE.AnimationMixer(model);
@@ -870,7 +1086,8 @@ export class AxolotlToonController {
 
     this.yawRad = THREE.MathUtils.degToRad(yawDeg);
     this.pitchRad = THREE.MathUtils.degToRad(pitchDeg);
-    this.zoom = Math.max(0.5, Math.min(2.2, zoom));
+    const scaleZoom = this.profile.zoomScale ?? 1.0;
+    this.zoom = Math.max(0.5, Math.min(2.2, zoom * scaleZoom));
     this.rootGroup.rotation.set(this.pitchRad, this.yawRad, 0);
     this.camera.position.set(0, 0.77, 5.25 / this.zoom);
     this.camera.lookAt(0, 0.76, 0);
@@ -1119,7 +1336,11 @@ export class AxolotlToonController {
       }
     }
     for (const om of this.outlineMeshes) {
-      if (om.name === 'Axolotl_Head_Outline' && this.headMesh?.morphTargetInfluences && om.morphTargetInfluences) {
+      if (
+        (om.name === 'Axolotl_Head_Outline' || om.name === 'Char_Head_Outline') &&
+        this.headMesh?.morphTargetInfluences &&
+        om.morphTargetInfluences
+      ) {
         om.morphTargetInfluences[0] = this.headMesh.morphTargetInfluences[0];
       }
     }

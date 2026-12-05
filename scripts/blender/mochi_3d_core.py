@@ -1,0 +1,1765 @@
+#!/usr/bin/env python3
+"""
+Shared Studio-Grade 2.5D-Toon Character Forge Core for Blender 5.3+ (Track A).
+
+Provides reusable, invariant-enforced building blocks shared across all 13 non-Axolotl
+playable NShapes fighters:
+  - Fast NumPy 512x512 crisp cel UV texture synthesis (front-centered seam-free UV u=0.5!)
+  - Parameterized Mashimaro mochi head + conformal FaceDecal + round CheekPuff Shape Key
+  - Plump pear torso + flat-soled feet + watertight deep ball-joint shoulders (0.000m arm detach!)
+  - Reusable 3D ear, horn, wing, shell, beak, bell-skirt & multi-style tail sculptors
+  - Unified 24+ bone armature with top-4 Pelvis-anchored tail skinning & 6 cosmetic sockets
+  - All 14 Omni-matched animations with automated depsgraph foot ground-clamp, 0.000m arm
+    translation assertion, and jump-free linear 30fps `happy_zoomies_spin` quaternion continuity!
+"""
+
+import math
+import os
+import tempfile
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Euler, Matrix, Quaternion, Vector
+
+
+# ============================================================================
+# COLOR, TEXTURE & SMOOTH-NORMAL UTILITIES
+# ============================================================================
+
+def srgb_to_linear(c):
+    if c <= 0.04045:
+        return c / 12.92
+    return ((c + 0.055) / 1.055) ** 2.4
+
+
+def hex_to_rgb01(hex_str):
+    h = hex_str.lstrip("#")
+    return (
+        int(h[0:2], 16) / 255.0,
+        int(h[2:4], 16) / 255.0,
+        int(h[4:6], 16) / 255.0,
+    )
+
+
+def hex_to_rgba_linear(hex_str):
+    r, g, b = hex_to_rgb01(hex_str)
+    return (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), 1.0)
+
+
+def make_uv_grid(size=512):
+    """Return (U, V) float32 grids in [0, 1] with shape (size, size) for vectorized painting."""
+    lin = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    u, v = np.meshgrid(lin, lin)
+    return u, v
+
+
+def make_canvas(size, base_hex):
+    r, g, b = hex_to_rgb01(base_hex)
+    arr = np.empty((size, size, 3), dtype=np.float32)
+    arr[:, :, 0] = r
+    arr[:, :, 1] = g
+    arr[:, :, 2] = b
+    return arr
+
+
+def paint_mask(canvas, mask, color_hex):
+    """Alpha-blend a crisp anti-aliased float32 mask in [0, 1] onto an RGB canvas."""
+    m = np.clip(mask, 0.0, 1.0)[:, :, None]
+    r, g, b = hex_to_rgb01(color_hex)
+    col = np.array([r, g, b], dtype=np.float32)[None, None, :]
+    canvas[:] = canvas * (1.0 - m) + col * m
+
+
+def smoothstep(edge0, edge1, x):
+    t = np.clip((x - edge0) / np.maximum(1e-6, edge1 - edge0), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def ellipse_mask(u, v, cu, cv, ru, rv, rot_deg=0.0, feather=0.06):
+    du = u - cu
+    dv = v - cv
+    if abs(rot_deg) > 1e-3:
+        rad = math.radians(rot_deg)
+        ca, sa = math.cos(rad), math.sin(rad)
+        du, dv = du * ca - dv * sa, du * sa + dv * ca
+    d = np.sqrt((du / max(1e-5, ru)) ** 2 + (dv / max(1e-5, rv)) ** 2)
+    return 1.0 - smoothstep(1.0 - feather, 1.0 + feather, d)
+
+
+def save_canvas_png(canvas, name):
+    h, w, _ = canvas.shape
+    filepath = os.path.join(tempfile.gettempdir(), f"nshapes_3d_{name}.png")
+    img = bpy.data.images.new(f"Img_{name}", width=w, height=h, alpha=False)
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, :3] = np.clip(canvas, 0.0, 1.0)
+    img.pixels.foreach_set(rgba.ravel())
+    img.filepath_raw = filepath
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+    return filepath
+
+
+def make_toon_material(name, hex_color, image_path=None):
+    mat = bpy.data.materials.new(name=name)
+    nt = mat.node_tree
+    nodes = nt.nodes
+    links = nt.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.85
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.02
+    bsdf.inputs["Base Color"].default_value = hex_to_rgba_linear(hex_color)
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    if image_path and os.path.exists(image_path):
+        img = bpy.data.images.load(image_path)
+        img.pack()
+        tex = nodes.new("ShaderNodeTexImage")
+        tex.image = img
+        links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+
+    return mat
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    scene.frame_start = 1
+    scene.frame_end = 60
+
+
+def bake_smooth_normals_to_vcol(obj, weight_fn=None, attr_name="SmoothNormal"):
+    mesh = obj.data
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.update()
+
+    buckets = {}
+    for v in mesh.vertices:
+        key = (round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))
+        if key not in buckets:
+            buckets[key] = Vector((0.0, 0.0, 0.0))
+        buckets[key] += v.normal
+
+    for k in buckets:
+        buckets[k] = buckets[k].normalized() if buckets[k].length > 1e-6 else Vector((0.0, 0.0, 1.0))
+
+    if attr_name in mesh.color_attributes:
+        mesh.color_attributes.remove(mesh.color_attributes[attr_name])
+    col_attr = mesh.color_attributes.new(name=attr_name, type="FLOAT_COLOR", domain="POINT")
+    mesh.color_attributes.active_color = col_attr
+    mesh.color_attributes.render_color_index = 0
+
+    data = [0.0] * (len(mesh.vertices) * 4)
+    for i, v in enumerate(mesh.vertices):
+        key = (round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))
+        n = buckets[key]
+        w = float(weight_fn(v.co)) if weight_fn else 1.0
+        idx = i * 4
+        data[idx] = n.x * 0.5 + 0.5
+        data[idx + 1] = n.y * 0.5 + 0.5
+        data[idx + 2] = n.z * 0.5 + 0.5
+        data[idx + 3] = max(0.0, min(1.0, w))
+    col_attr.data.foreach_set("color", data)
+
+
+def add_ell(mb_data, co, radius, sx=1.0, sy=1.0, sz=1.0, rot=(0.0, 0.0, 0.0), neg=False, stiff=2.0):
+    el = mb_data.elements.new(type="ELLIPSOID")
+    el.co = co
+    el.radius = radius
+    el.size_x = sx
+    el.size_y = sy
+    el.size_z = sz
+    el.rotation = Euler(rot, "XYZ").to_quaternion()
+    el.use_negative = neg
+    el.stiffness = stiff
+    return el
+
+
+def add_cap(mb_data, p0, p1, radius, stiff=2.2):
+    v0, v1 = Vector(p0), Vector(p1)
+    mid = (v0 + v1) * 0.5
+    diff = v1 - v0
+    el = mb_data.elements.new(type="CAPSULE")
+    el.co = mid
+    el.radius = radius
+    el.size_x = diff.length * 0.5
+    el.stiffness = stiff
+    if diff.length > 1e-5:
+        el.rotation = Vector((1.0, 0.0, 0.0)).rotation_difference(diff.normalized())
+    return el
+
+
+def convert_metaball(name, mb, smooth_iters=2, target_tris=1200):
+    mb_obj = bpy.data.objects.new(f"{name}_MB_Obj", mb)
+    bpy.context.scene.collection.objects.link(mb_obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = mb_obj
+    mb_obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.active_object
+    obj.name = name
+
+    if smooth_iters > 0:
+        ms = obj.modifiers.new("Smooth", "SMOOTH")
+        ms.factor = 0.48
+        ms.iterations = smooth_iters
+        bpy.ops.object.modifier_apply(modifier="Smooth")
+    if target_tris and len(obj.data.polygons) > target_tris:
+        md = obj.modifiers.new("Decimate", "DECIMATE")
+        md.decimate_type = "COLLAPSE"
+        md.ratio = min(1.0, target_tris / max(1, len(obj.data.polygons)))
+        bpy.ops.object.modifier_apply(modifier="Decimate")
+
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.0018)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+# ============================================================================
+# 1. PARAMETERIZED MOCHI HEAD + CONFORMAL FACE DECAL + ROUND CheekPuff
+# ============================================================================
+
+def eval_head_surface(nx, ny, nz, cfg=None):
+    cfg = cfg or {}
+    w_scale = cfg.get("width_scale", 1.0)
+    h_scale = cfg.get("height_scale", 1.0)
+    d_scale = cfg.get("depth_scale", 1.0)
+    cheek_amp = cfg.get("cheek_bulge", 0.085)
+    crown_amp = cfg.get("crown_dome", 0.044)
+    muzzle_amp = cfg.get("muzzle", 0.118)
+    cheek_tuft = cfg.get("cheek_tuft", 0.0)
+    cz = cfg.get("cz", 1.084)
+
+    cheek_bulge = 1.0 + cheek_amp * math.exp(-((nz + 0.20) / 0.42) ** 2)
+    if cheek_tuft > 0.0:
+        # Subtle outward plush cheek-fluff flare (Sly Fox / Bandit Raccoon / Corgi)
+        side_w = max(0.0, abs(nx) - 0.55) / 0.45
+        cheek_bulge += cheek_tuft * (side_w ** 1.6) * math.exp(-((nz + 0.24) / 0.24) ** 2)
+    chin_flat = 1.0 - 0.056 * max(0.0, -nz) ** 2.2
+    crown_dome = 1.0 + crown_amp * max(0.0, nz) ** 1.55
+    f_blend = 0.93 + 0.14 * (0.5 - 0.5 * math.tanh(ny * 2.0))
+    muzzle = 1.0 + muzzle_amp * max(0.0, -ny) * math.exp(-((nz + 0.14) / 0.48) ** 2)
+
+    rx = 0.500 * w_scale * cheek_bulge
+    ry = 0.392 * d_scale * f_blend * muzzle
+    rz = 0.378 * h_scale * chin_flat * crown_dome
+    sq = 1.0 + 0.028 * (nx * nx * nz * nz * 4.0)
+    return Vector((nx * rx * sq, -0.020 + ny * ry, cz + nz * rz * sq))
+
+
+def eval_cheek_puff_offset(pos, cz=1.084):
+    cx, cy, z0 = 0.255, -0.175, cz - 0.109
+    dx = abs(pos.x) - cx
+    dy = pos.y - cy
+    dz = pos.z - z0
+    dist = math.sqrt((dx / 0.36) ** 2 + (dy / 0.34) ** 2 + (dz / 0.29) ** 2)
+    w = math.exp(-(dist * dist) * 0.92)
+    crown_guard = max(0.0, min(1.0, (cz + 0.176 - pos.z) / 0.24))
+    w *= crown_guard
+    if w < 1e-4:
+        return Vector((0.0, 0.0, 0.0))
+    sign_x = 1.0 if pos.x >= 0.0 else -1.0
+    radial = Vector((abs(pos.x), pos.y + 0.02, pos.z - (cz - 0.074)))
+    radial = radial.normalized() if radial.length > 1e-5 else Vector((1.0, -0.4, -0.1)).normalized()
+    center_taper = min(1.0, max(0.0, (abs(pos.x) - 0.05) / 0.16))
+    mag = 0.114 * w * center_taper
+    return Vector((sign_x * abs(radial.x) * mag, radial.y * mag * 0.72, radial.z * mag * 0.28))
+
+
+def build_mochi_head(mat_head, mat_face, head_cfg=None):
+    """
+    Build `Char_Head` + conformal `Char_FaceDecal` with SEAM-FREE front-centered UV (`u = 0.5` = front center!)
+    and round `CheekPuff` Shape Key.
+    """
+    head_cfg = head_cfg or {}
+    cz = head_cfg.get("cz", 1.084)
+
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=2.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=12, use_grid_fill=True)
+    for v in bm.verts:
+        d = v.co.normalized()
+        v.co = eval_head_surface(d.x, d.y, d.z, head_cfg)
+
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        us, vs = [], []
+        for loop in f.loops:
+            p = loop.vert.co - Vector((0.0, -0.020, cz))
+            # u = 0.5 is DEAD FRONT CENTER (x=0, y<0); seam lies cleanly on back (u=0/1)!
+            u = (math.atan2(p.x, -p.y) / (2.0 * math.pi) + 0.5) % 1.0
+            v_coord = max(0.0, min(1.0, (p.z + 0.42) / 0.84))
+            us.append(u)
+            vs.append(v_coord)
+        if max(us) - min(us) > 0.5:
+            us = [u + 1.0 if u < 0.5 else u for u in us]
+        for loop, u, vc in zip(f.loops, us, vs):
+            loop[uv_layer].uv = (u, vc)
+
+    head_mesh = bpy.data.meshes.new("Char_Head_Mesh")
+    bm.to_mesh(head_mesh)
+    bm.free()
+
+    head_obj = bpy.data.objects.new("Char_Head", head_mesh)
+    bpy.context.scene.collection.objects.link(head_obj)
+    head_obj.data.materials.append(mat_head)
+
+    head_obj.shape_key_add(name="Basis", from_mix=False)
+    sk_head = head_obj.shape_key_add(name="CheekPuff", from_mix=False)
+    for i, v in enumerate(head_mesh.vertices):
+        sk_head.data[i].co = v.co + eval_cheek_puff_offset(v.co, cz)
+    sk_head.value = 0.0
+
+    def head_outline_weight(co):
+        if co.z < 0.800:
+            z_t = max(0.0, min(1.0, (co.z - 0.69) / 0.11))
+            x_t = max(0.0, min(1.0, (abs(co.x) - 0.16) / 0.22))
+            return 0.76 + 0.24 * max(z_t, x_t)
+        return 1.0
+
+    bake_smooth_normals_to_vcol(head_obj, weight_fn=head_outline_weight)
+
+    # Conformal FaceDecal
+    nu, nv = 36, 20
+    az_max = math.radians(72.0)
+    el_min = math.radians(-40.0)
+    el_max = math.radians(34.0)
+
+    bm_f = bmesh.new()
+    grid = []
+    for j in range(nv + 1):
+        vf = j / nv
+        el = el_min + (el_max - el_min) * vf
+        row = []
+        for i in range(nu + 1):
+            uf = i / nu
+            az = -az_max + 2.0 * az_max * uf
+            nx = math.sin(az) * math.cos(el)
+            ny = -math.cos(az) * math.cos(el)
+            nz = math.sin(el)
+            p0 = eval_head_surface(nx, ny, nz, head_cfg)
+            eps = 0.01
+            p_u = eval_head_surface(math.sin(az + eps) * math.cos(el), -math.cos(az + eps) * math.cos(el), math.sin(el), head_cfg)
+            p_v = eval_head_surface(math.sin(az) * math.cos(el + eps), -math.cos(az) * math.cos(el + eps), math.sin(el + eps), head_cfg)
+            n_out = (p_u - p0).cross(p_v - p0).normalized()
+            if n_out.y > 0:
+                n_out = -n_out
+            row.append(bm_f.verts.new(p0 + n_out * 0.008))
+        grid.append(row)
+
+    uv_f = bm_f.loops.layers.uv.new("UVMap")
+    for j in range(nv):
+        for i in range(nu):
+            face = bm_f.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+            v_bot = 1.0 - (j / nv)
+            v_top = 1.0 - ((j + 1) / nv)
+            for loop, uv in zip(
+                face.loops,
+                [(i / nu, v_bot), ((i + 1) / nu, v_bot), ((i + 1) / nu, v_top), (i / nu, v_top)],
+            ):
+                loop[uv_f].uv = uv
+
+    bmesh.ops.recalc_face_normals(bm_f, faces=bm_f.faces[:])
+    if sum(f.normal.y for f in bm_f.faces) / max(1, len(bm_f.faces)) > 0:
+        bmesh.ops.reverse_faces(bm_f, faces=bm_f.faces[:])
+
+    face_mesh = bpy.data.meshes.new("Char_FaceDecal_Mesh")
+    bm_f.to_mesh(face_mesh)
+    bm_f.free()
+
+    face_obj = bpy.data.objects.new("Char_FaceDecal", face_mesh)
+    bpy.context.scene.collection.objects.link(face_obj)
+    face_obj.data.materials.append(mat_face)
+
+    face_obj.shape_key_add(name="Basis", from_mix=False)
+    sk_face = face_obj.shape_key_add(name="CheekPuff", from_mix=False)
+    for i, v in enumerate(face_mesh.vertices):
+        sk_face.data[i].co = v.co + eval_cheek_puff_offset(v.co, cz)
+    sk_face.value = 0.0
+    bake_smooth_normals_to_vcol(face_obj)
+
+    return head_obj, face_obj
+
+
+# ============================================================================
+# 2. PLUMP PEAR TORSO + GROUNDED FEET + WATERTIGHT BALL-JOINT ARMS
+# ============================================================================
+
+def build_mochi_body_and_arms(mat_body, mat_arm, body_cfg=None):
+    """
+    Build `Char_Body` (seam-free front-centered UV `u = 0.5` = front!) + `Char_Arm_L` / `Char_Arm_R`
+    with deep internal ball-joint shoulders embedded ~5.5cm inside the chest so arms NEVER detach!
+    """
+    body_cfg = body_cfg or {}
+    belly_w = body_cfg.get("belly_width", 1.0)
+    arm_style = body_cfg.get("arm_style", "paw")  # 'paw' | 'mitten' | 'flipper' | 'tentacle'
+    foot_style = body_cfg.get("foot_style", "stubby")  # 'stubby' | 'webbed' | 'wide_paw'
+
+    mb = bpy.data.metaballs.new("CharBodyMB")
+    mb.resolution = 0.019
+    mb.render_resolution = 0.019
+    mb.threshold = 0.55
+
+    add_ell(mb, (0.0, -0.020, 0.315), 0.550, sx=1.16 * belly_w, sy=1.03, sz=0.84)
+    add_ell(mb, (0.0, -0.110, 0.322), 0.470, sx=1.08 * belly_w, sy=0.93, sz=0.80)
+    add_ell(mb, (0.0, +0.082, 0.310), 0.430, sx=1.07 * belly_w, sy=0.87, sz=0.80)
+    add_ell(mb, (0.0, -0.032, 0.530), 0.490, sx=1.06 * belly_w, sy=0.98, sz=0.88)
+    add_ell(mb, (0.0, +0.072, 0.522), 0.420, sx=1.03 * belly_w, sy=0.90, sz=0.84)
+    add_ell(mb, (0.0, +0.004, 0.695), 0.415, sx=1.02, sy=0.90, sz=0.78)
+    add_ell(mb, (0.0, +0.015, 0.800), 0.355, sx=0.97, sy=0.82, sz=0.68)
+
+    for s in (-1.0, 1.0):
+        add_cap(mb, (s * 0.210, -0.020, 0.172), (s * 0.226, -0.042, 0.042), 0.108, stiff=2.4)
+        if foot_style == "webbed":
+            add_ell(mb, (s * 0.240, -0.088, 0.032), 0.140, sx=1.22, sy=1.68, sz=0.38, rot=(0.0, 0.0, s * -0.22))
+        elif foot_style == "wide_paw":
+            add_ell(mb, (s * 0.238, -0.078, 0.042), 0.138, sx=1.12, sy=1.52, sz=0.50, rot=(0.0, 0.0, s * -0.16))
+        else:
+            add_ell(mb, (s * 0.236, -0.068, 0.034), 0.128, sx=1.06, sy=1.56, sz=0.40, rot=(0.0, 0.0, s * -0.18))
+            add_ell(mb, (s * 0.270, -0.114, 0.030), 0.068, sx=1.10, sy=1.24, sz=0.38)
+
+    add_ell(mb, (0.0, -0.015, 0.004), 0.19, sx=0.84, sy=2.0, sz=0.58, neg=True)
+
+    body_obj = convert_metaball("Char_Body", mb, smooth_iters=3, target_tris=3200)
+
+    bm = bmesh.new()
+    bm.from_mesh(body_obj.data)
+    min_z = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z -= min_z
+        if v.co.z < 0.022:
+            v.co.z = 0.002
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        us, vs = [], []
+        for loop in f.loops:
+            p = loop.vert.co
+            # Seam-free front center u = 0.5!
+            u = (math.atan2(p.x, -p.y) / (2.0 * math.pi) + 0.5) % 1.0
+            v_coord = max(0.0, min(1.0, p.z / 0.82))
+            us.append(u)
+            vs.append(v_coord)
+        if max(us) - min(us) > 0.5:
+            us = [u + 1.0 if u < 0.5 else u for u in us]
+        for loop, u, vc in zip(f.loops, us, vs):
+            loop[uv_layer].uv = (u, vc)
+    bm.to_mesh(body_obj.data)
+    bm.free()
+
+    body_obj.data.materials.append(mat_body)
+    bake_smooth_normals_to_vcol(body_obj)
+
+    belly_verts = [v.co for v in body_obj.data.vertices if 0.24 <= v.co.z <= 0.42]
+    belly_rx = max(abs(v.x) for v in belly_verts)
+    belly_front_y = min(v.y for v in belly_verts)
+    chest_verts = [v.co for v in body_obj.data.vertices if 0.52 <= v.co.z <= 0.64]
+    chest_rx = max(abs(v.x) for v in chest_verts)
+
+    bpy.context.view_layer.update()
+
+    def snap_to_body(x, y, z, offset_out):
+        hit, loc, norm, _ = body_obj.closest_point_on_mesh(Vector((x, y, z)))
+        if not hit or norm.length < 1e-5:
+            return Vector((x, y, z))
+        return loc + norm.normalized() * offset_out
+
+    arm_objs = []
+    arm_joints = {}
+    for side, name in ((+1.0, "Char_Arm_L"), (-1.0, "Char_Arm_R")):
+        mba = bpy.data.metaballs.new(f"{name}_MB")
+        mba.resolution = 0.009
+        mba.render_resolution = 0.009
+        mba.threshold = 0.6
+
+        if arm_style == "flipper":
+            sh_surface = snap_to_body(side * (chest_rx * 0.82), -0.055, 0.568, offset_out=-0.015)
+            sh_core = Vector((side * (chest_rx * 0.26), -0.010, 0.568))
+            sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.36), -0.020, 0.568)), 0.46)
+            mid = sh_surface + Vector((side * 0.145, -0.045, -0.140))
+            wr = sh_surface + Vector((side * 0.205, -0.065, -0.275))
+            arm_joints[name] = (sh_pivot, wr)
+            add_ell(mba, sh_pivot, 0.088, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
+            add_cap(mba, sh_core, sh_surface, 0.080, stiff=2.0)
+            add_cap(mba, sh_surface, mid, 0.072, stiff=2.2)
+            add_cap(mba, mid, wr, 0.048, stiff=2.5)
+            add_ell(mba, wr, 0.040, sx=0.75, sy=1.20, sz=1.30)
+        else:
+            sh_surface = snap_to_body(side * (chest_rx * 0.68), -0.128, 0.564, offset_out=-0.015)
+            sh_core = Vector((side * (chest_rx * 0.22), -0.015, 0.564))
+            sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.30), -0.025, 0.564)), 0.48)
+            mid = snap_to_body(side * (belly_rx * 0.56), -0.224, 0.476, offset_out=0.054)
+            wr = snap_to_body(side * (belly_rx * 0.36), -0.282, 0.402, offset_out=0.062)
+            max_allowed_y = belly_front_y + 0.040
+            if wr.y < max_allowed_y:
+                wr.y = max_allowed_y
+            arm_joints[name] = (sh_pivot, wr)
+
+            add_ell(mba, sh_pivot, 0.088, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
+            add_cap(mba, sh_core, sh_surface, 0.080, stiff=2.0)
+            add_cap(mba, sh_surface, mid, 0.076, stiff=2.0)
+            add_cap(mba, mid, wr, 0.068, stiff=2.1)
+            add_ell(mba, wr, 0.066 if arm_style == "paw" else 0.058, sx=1.08, sy=0.86, sz=0.94)
+
+            if arm_style == "mitten":
+                limb_dir = Vector((-side * 0.42, -0.10, -0.90)).normalized()
+                inward = Vector((-side * 0.94, +0.16, +0.28)).normalized()
+                inward = (inward - limb_dir * inward.dot(limb_dir)).normalized()
+                for td, tl in zip(
+                    [(limb_dir * 0.72 + inward * 0.69).normalized(), limb_dir, (limb_dir * 0.72 - inward * 0.69).normalized()],
+                    [0.056, 0.063, 0.054],
+                ):
+                    add_cap(mba, wr + td * 0.024, wr + td * tl, 0.023, stiff=4.2)
+
+        a_obj = convert_metaball(name, mba, smooth_iters=2, target_tris=950)
+
+        # Clean arm UV: v=0 at shoulder -> v=1 at paw tip (enables crisp dipped socks/cuffs/stripes!)
+        bm_a = bmesh.new()
+        bm_a.from_mesh(a_obj.data)
+        uv_a = bm_a.loops.layers.uv.new("UVMap")
+        axis = wr - sh_surface
+        axis_len2 = max(1e-5, axis.length_squared)
+        for f in bm_a.faces:
+            for loop in f.loops:
+                p = loop.vert.co
+                t_arm = max(0.0, min(1.0, (p - sh_surface).dot(axis) / axis_len2))
+                u_arm = 0.5 + 0.5 * max(-1.0, min(1.0, (p.x - sh_surface.x) / 0.16))
+                loop[uv_a].uv = (u_arm, t_arm)
+        bm_a.to_mesh(a_obj.data)
+        bm_a.free()
+
+        a_obj.data.materials.append(mat_arm)
+
+        def arm_outline_weight(co, sh_p=sh_pivot.copy(), sh_s=sh_surface.copy()):
+            d_piv = (co - sh_p).length
+            d_surf = (co - sh_s).length
+            t_piv = max(0.0, min(1.0, (d_piv - 0.088) / 0.052))
+            t_surf = max(0.0, min(1.0, (d_surf - 0.042) / 0.048))
+            t = min(t_piv, t_surf)
+            return t * t * (3.0 - 2.0 * t)
+
+        bake_smooth_normals_to_vcol(a_obj, weight_fn=arm_outline_weight)
+        arm_objs.append(a_obj)
+
+    return body_obj, arm_objs[0], arm_objs[1], arm_joints
+
+
+# ============================================================================
+# 3. REUSABLE 3D SCULPTED ANATOMY BUILDERS (EARS, HORNS, WINGS, SHELLS, TAILS)
+# ============================================================================
+
+def build_pointed_ears(mat_ear, root_x=0.31, root_y=0.01, root_z=1.31, length=0.36, width=0.145, thick=0.062, tilt_out_deg=20.0, sweep_back_deg=8.0, tip_round=0.45):
+    """
+    Build plump 3D pointed Mashimaro ears (`Char_Ear_L` & `Char_Ear_R`) with subtle front inner-ear
+    concavity and crisp UV (`u`: front/back side with `u in [0.15, 0.85]` on front face; `v`: 0=base -> 1=tip!).
+    """
+    ear_objs = []
+    ear_bones = []
+    for side, tag in ((+1.0, "L"), (-1.0, "R")):
+        bm = bmesh.new()
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        nu, nring = 22, 16
+        root = Vector((side * root_x, root_y, root_z))
+        out_rad = math.radians(tilt_out_deg)
+        back_rad = math.radians(sweep_back_deg)
+        dir_u = Vector((
+            side * math.sin(out_rad) * math.cos(back_rad),
+            math.sin(back_rad),
+            math.cos(out_rad) * math.cos(back_rad),
+        )).normalized()
+        front_hint = Vector((side * 0.25, -0.96, 0.0)).normalized()
+        dir_w = dir_u.cross(front_hint).normalized()
+        if dir_w.x * side < 0:
+            dir_w = -dir_w
+        dir_f = dir_w.cross(dir_u).normalized()
+        if dir_f.y > 0:
+            dir_f = -dir_f
+
+        rings = []
+        uvs = {}
+        v_map = {}
+        for i in range(nu + 1):
+            t = i / nu
+            # Smooth plump ear taper with soft rounded tip
+            env_w = (math.sin(min(1.0, t * 1.15) * math.pi * 0.5) ** 0.35) * ((1.0 - t * 0.86) ** tip_round)
+            if t > 0.86:
+                env_w *= math.sqrt(max(0.0, 1.0 - ((t - 0.86) / 0.14) ** 2))
+            w_here = width * env_w
+            th_here = thick * (0.45 + 0.55 * env_w)
+            arch_f = 0.025 * length * math.sin(t * math.pi)
+            c = root + dir_u * (t * length) + dir_f * arch_f
+            if i == 0 or i == nu:
+                v = bm.verts.new(c)
+                rings.append([v])
+                uvs[v] = (0.5, t)
+                v_map[v] = t
+            else:
+                ring = []
+                for j in range(nring):
+                    ang = (j / nring) * 2.0 * math.pi
+                    ca, sa = math.cos(ang), math.sin(ang)
+                    # Slight front-face inner-ear dish (`sa > 0` = front face toward `-y`)
+                    f_dish = th_here * sa * (0.68 if sa > 0 else 1.15)
+                    p = c + dir_w * (w_here * ca) + dir_f * f_dish
+                    v = bm.verts.new(p)
+                    ring.append(v)
+                    # Front face maps to u in [0.0, 0.5], back face to u in [0.5, 1.0]!
+                    u_val = (0.25 + 0.25 * ca) if sa >= 0 else (0.75 - 0.25 * ca)
+                    uvs[v] = (u_val, t)
+                    v_map[v] = t
+                rings.append(ring)
+
+        def add_f(vs):
+            f = bm.faces.new(vs)
+            for lp in f.loops:
+                lp[uv_layer].uv = uvs[lp.vert]
+
+        for j in range(nring):
+            jn = (j + 1) % nring
+            add_f((rings[0][0], rings[1][jn], rings[1][j]))
+        for i in range(1, nu - 1):
+            for j in range(nring):
+                jn = (j + 1) % nring
+                add_f((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
+        for j in range(nring):
+            jn = (j + 1) % nring
+            add_f((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
+
+        bm.verts.index_update()
+        bm.verts.ensure_lookup_table()
+        wmap = {v.index: v_map[v] for v in bm.verts}
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        mesh = bpy.data.meshes.new(f"Char_Ear_{tag}_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(f"Char_Ear_{tag}", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_ear)
+        # Fade outline weight near buried ear root so ears melt smoothly into head!
+        bake_smooth_normals_to_vcol(obj, weight_fn=lambda co, r=root.copy(): max(0.0, min(1.0, ((co - r).length - 0.04) / 0.06)))
+        ear_objs.append((obj, tag, wmap))
+        ear_bones.append({
+            "tag": tag,
+            "side": side,
+            "root": root,
+            "mid": root + dir_u * (length * 0.48),
+            "tip": root + dir_u * length,
+        })
+    return ear_objs, ear_bones
+
+
+def build_round_ears(mat_ear, root_x=0.35, root_y=0.02, root_z=1.35, rad_x=0.145, rad_y=0.105, rad_z=0.145, name_prefix="Char_Ear"):
+    """Sculpted plump 3D round ears (Panda) or elevated frog eye-domes (Prism Frog)."""
+    ear_objs = []
+    ear_bones = []
+    for side, tag in ((+1.0, "L"), (-1.0, "R")):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=2.0)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
+        center = Vector((side * root_x, root_y, root_z))
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        for v in bm.verts:
+            d = v.co.normalized()
+            v.co = Vector((center.x + d.x * rad_x, center.y + d.y * rad_y, center.z + d.z * rad_z))
+        for f in bm.faces:
+            for lp in f.loops:
+                p = lp.vert.co - center
+                u = 0.5 + 0.5 * max(-1.0, min(1.0, p.x / max(1e-4, rad_x)))
+                vc = 0.5 + 0.5 * max(-1.0, min(1.0, p.z / max(1e-4, rad_z)))
+                lp[uv_layer].uv = (u, vc)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        mesh = bpy.data.meshes.new(f"{name_prefix}_{tag}_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(f"{name_prefix}_{tag}", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_ear)
+        bake_smooth_normals_to_vcol(obj)
+        root = center - Vector((side * rad_x * 0.35, 0.0, rad_z * 0.45))
+        tip = center + Vector((side * rad_x * 0.45, 0.0, rad_z * 0.65))
+        ear_objs.append((obj, tag, {i: 0.35 for i in range(len(obj.data.vertices))}))
+        ear_bones.append({"tag": tag, "side": side, "root": root, "mid": center, "tip": tip})
+    return ear_objs, ear_bones
+
+
+def build_curved_horns(mat_horn, root_x=0.25, root_y=0.00, root_z=1.34, length=0.30, rad_base=0.068):
+    """Curved tapered bronze wyrmling horns for Cinder Drake."""
+    ear_objs = []
+    ear_bones = []
+    for side, tag in ((+1.0, "L"), (-1.0, "R")):
+        bm = bmesh.new()
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        nu, nring = 18, 12
+        root = Vector((side * root_x, root_y, root_z))
+        rings = []
+        uvs = {}
+        for i in range(nu + 1):
+            t = i / nu
+            cx = root.x + side * (0.14 * t + 0.04 * t * t) * (length / 0.30)
+            cy = root.y + (0.07 * t * t) * (length / 0.30)
+            cz = root.z + (0.26 * t - 0.02 * t * t) * (length / 0.30)
+            c = Vector((cx, cy, cz))
+            r = rad_base * ((1.0 - t * 0.85) ** 0.72)
+            if i == nu:
+                v = bm.verts.new(c)
+                rings.append([v])
+                uvs[v] = (0.5, 1.0)
+            else:
+                ring = []
+                for j in range(nring):
+                    ang = (j / nring) * 2.0 * math.pi
+                    p = c + Vector((r * math.cos(ang), r * math.sin(ang), 0.0))
+                    v = bm.verts.new(p)
+                    ring.append(v)
+                    uvs[v] = (j / nring, t)
+                rings.append(ring)
+        for i in range(nu - 1):
+            for j in range(nring):
+                jn = (j + 1) % nring
+                f = bm.faces.new((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
+                for lp in f.loops:
+                    lp[uv_layer].uv = uvs[lp.vert]
+        for j in range(nring):
+            jn = (j + 1) % nring
+            f = bm.faces.new((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
+            for lp in f.loops:
+                lp[uv_layer].uv = uvs[lp.vert]
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        mesh = bpy.data.meshes.new(f"Char_Ear_{tag}_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(f"Char_Ear_{tag}", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_horn)
+        bake_smooth_normals_to_vcol(obj, weight_fn=lambda co, r=root.copy(): max(0.0, min(1.0, ((co - r).length - 0.03) / 0.05)))
+        tip = Vector((root.x + side * 0.18, root.y + 0.07, root.z + 0.24))
+        ear_objs.append((obj, tag, {i: 0.0 for i in range(len(obj.data.vertices))}))
+        ear_bones.append({"tag": tag, "side": side, "root": root, "mid": root.lerp(tip, 0.5), "tip": tip})
+    return ear_objs, ear_bones
+
+
+def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
+    """
+    Build species-authentic sculpted 3D tail (`Char_Tail`, plus optional `Char_TailTip`) with
+    smooth top-4 Pelvis-anchored skinning metadata (`tail_umap`) and clean `(u=length, v=around)` UVs!
+    """
+    if style == "none":
+        return None, None, {}, {}, [Vector((0.0, 0.14 + 0.12 * k, 0.22)) for k in range(5)]
+
+    tail_root = Vector((0.0, 0.135, 0.230))
+    if style == "pom_pom":
+        # Fluffy cotton bunny / panda pom-pom tail!
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=2.0)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
+        center = Vector((0.0, 0.365, 0.275))
+        rad = 0.165
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        for v in bm.verts:
+            d = v.co.normalized()
+            puff = 1.0 + 0.06 * math.sin(d.x * 7.0) * math.cos(d.z * 7.0)
+            v.co = center + Vector((d.x * rad * 1.05, d.y * rad * 0.96, d.z * rad * 1.0)) * puff
+        for f in bm.faces:
+            for lp in f.loops:
+                lp[uv_layer].uv = (0.5, 0.5)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        mesh = bpy.data.meshes.new("Char_Tail_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new("Char_Tail", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_tail)
+        bake_smooth_normals_to_vcol(obj)
+        joints = [tail_root.lerp(center + Vector((0, 0.14, 0.04)), k / 4.0) for k in range(5)]
+        umap = {i: 0.35 for i in range(len(obj.data.vertices))}
+        return obj, None, umap, {}, joints
+
+    if style == "corgi_nub":
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=2.0)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
+        center = Vector((0.0, 0.340, 0.275))
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        for v in bm.verts:
+            d = v.co.normalized()
+            v.co = center + Vector((d.x * 0.115, d.y * 0.135, d.z * 0.105))
+        for f in bm.faces:
+            for lp in f.loops:
+                lp[uv_layer].uv = (0.5, 0.5)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        mesh = bpy.data.meshes.new("Char_Tail_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new("Char_Tail", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_tail)
+        bake_smooth_normals_to_vcol(obj)
+        joints = [tail_root.lerp(center + Vector((0, 0.10, 0.02)), k / 4.0) for k in range(5)]
+        umap = {i: 0.35 for i in range(len(obj.data.vertices))}
+        return obj, None, umap, {}, joints
+
+    # Curve-based multi-segment tails
+    cfg_map = {
+        "cat_curved":       dict(length=0.98, z_lift=0.46, r_base=0.092, r_mid=0.078, r_tip=0.068, fat_u=0.5),
+        "fox_brush":        dict(length=1.08, z_lift=0.44, r_base=0.115, r_mid=0.225, r_tip=0.025, fat_u=0.52),
+        "raccoon_ringed":   dict(length=1.02, z_lift=0.34, r_base=0.118, r_mid=0.188, r_tip=0.082, fat_u=0.55),
+        "penguin_stub":     dict(length=0.36, z_lift=0.04, r_base=0.125, r_mid=0.085, r_tip=0.025, fat_u=0.30),
+        "turtle_stub":      dict(length=0.38, z_lift=0.04, r_base=0.095, r_mid=0.068, r_tip=0.020, fat_u=0.30),
+        "drake_flame":      dict(length=0.96, z_lift=0.36, r_base=0.122, r_mid=0.080, r_tip=0.036, fat_u=0.30),
+        "jelly_ribbon":     dict(length=1.04, z_lift=0.26, r_base=0.086, r_mid=0.068, r_tip=0.038, fat_u=0.45),
+        "octopus_tentacle": dict(length=1.02, z_lift=0.42, r_base=0.118, r_mid=0.092, r_tip=0.048, fat_u=0.35),
+        "viper_rattle":     dict(length=0.94, z_lift=0.40, r_base=0.118, r_mid=0.080, r_tip=0.044, fat_u=0.32),
+    }
+    c_spec = cfg_map.get(style, cfg_map["cat_curved"])
+    tlen = c_spec["length"]
+
+    def spine_point(u):
+        y = tail_root.y + tlen * (u - 0.08 * (u ** 2.6))
+        if style == "octopus_tentacle":
+            # Playful inward-curling spiral tentacle hook!
+            z = tail_root.z - 0.03 * math.sin(u * math.pi) + c_spec["z_lift"] * (u ** 2.2)
+            y -= 0.14 * max(0.0, u - 0.65) ** 2 * 4.0
+        elif style == "jelly_ribbon":
+            z = tail_root.z + 0.06 * math.sin(u * 2.0 * math.pi) + c_spec["z_lift"] * (u ** 2.0)
+        else:
+            z = tail_root.z - 0.025 * math.sin(u * math.pi * 0.85) + c_spec["z_lift"] * (u ** 2.5)
+        return Vector((0.0, y, z))
+
+    def spine_frame(u):
+        eps = 0.01
+        p0, p1 = spine_point(max(0.0, u - eps)), spine_point(min(1.0, u + eps))
+        tang = (p1 - p0).normalized()
+        right = Vector((1.0, 0.0, 0.0))
+        up = tang.cross(right).normalized()
+        if up.z < 0:
+            up = -up
+        return tang, right, up
+
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    nu, nring = 32, 16
+    rings = []
+    u_map = {}
+    uvs = {}
+    for i in range(nu + 1):
+        u = i / nu
+        c = spine_point(u)
+        _, right, up = spine_frame(u)
+        # Smooth plush radius profile
+        bell_mid = math.sin(min(1.0, u / max(0.2, c_spec["fat_u"]) * 0.5) * math.pi) if u < c_spec["fat_u"] else math.cos(((u - c_spec["fat_u"]) / max(0.15, 1.0 - c_spec["fat_u"])) * math.pi * 0.5)
+        r = c_spec["r_base"] * (1.0 - u) + c_spec["r_tip"] * u + max(0.0, c_spec["r_mid"] - 0.5 * (c_spec["r_base"] + c_spec["r_tip"])) * max(0.0, bell_mid)
+        if u > 0.88:
+            r *= math.sqrt(max(0.0, 1.0 - ((u - 0.88) / 0.12) ** 2))
+        rx = r * (0.65 if style == "jelly_ribbon" else 1.0)
+        rz = r * (1.10 if style == "fox_brush" else 1.0)
+        if i == 0 or i == nu:
+            v = bm.verts.new(c)
+            rings.append([v])
+            u_map[v] = u
+            uvs[v] = (u, 0.5)
+        else:
+            ring = []
+            for j in range(nring):
+                ang = (j / nring) * 2.0 * math.pi
+                ca, sa = math.cos(ang), math.sin(ang)
+                p = c + right * (rx * ca) + up * (rz * sa)
+                v = bm.verts.new(p)
+                ring.append(v)
+                u_map[v] = u
+                uvs[v] = (u, 0.5 + 0.5 * sa)
+            rings.append(ring)
+
+    def add_f(vs):
+        f = bm.faces.new(vs)
+        for lp in f.loops:
+            lp[uv_layer].uv = uvs[lp.vert]
+
+    for j in range(nring):
+        jn = (j + 1) % nring
+        add_f((rings[0][0], rings[1][jn], rings[1][j]))
+    for i in range(1, nu - 1):
+        for j in range(nring):
+            jn = (j + 1) % nring
+            add_f((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
+    for j in range(nring):
+        jn = (j + 1) % nring
+        add_f((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
+
+    bm.verts.index_update()
+    bm.verts.ensure_lookup_table()
+    tail_umap = {v.index: u_map[v] for v in bm.verts}
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("Char_Tail_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    tail_obj = bpy.data.objects.new("Char_Tail", mesh)
+    bpy.context.scene.collection.objects.link(tail_obj)
+    tail_obj.data.materials.append(mat_tail)
+    # Fade root outline weight smoothly so tail fuses into rump with zero crease
+    bake_smooth_normals_to_vcol(
+        tail_obj,
+        weight_fn=lambda co, r=tail_root.copy(): max(0.0, min(1.0, ((co - r).length - 0.14) / 0.14)),
+    )
+
+    # Optional sculpted tail tip (`drake_flame` ember flame, `viper_rattle` segmented golden rattle, `jelly_ribbon` golden spark bulb!)
+    tip_obj = None
+    tip_umap = {}
+    if mat_tip is not None and style in ("drake_flame", "viper_rattle", "jelly_ribbon"):
+        tip_base = spine_point(0.92)
+        tang, right, up = spine_frame(0.94)
+        mbt = bpy.data.metaballs.new("CharTailTip_MB")
+        mbt.resolution = 0.010
+        mbt.render_resolution = 0.010
+        mbt.threshold = 0.6
+        if style == "drake_flame":
+            add_ell(mbt, tip_base + tang * 0.07 + up * 0.03, 0.115, sx=0.82, sy=1.15, sz=1.25)
+            add_ell(mbt, tip_base + tang * 0.14 + up * 0.11, 0.068, sx=0.72, sy=0.85, sz=1.35)
+        elif style == "viper_rattle":
+            # 3 crisp golden rattle beads tapering toward the tip!
+            for idx, (off, rad) in enumerate([(0.02, 0.078), (0.10, 0.068), (0.17, 0.054)]):
+                add_ell(mbt, tip_base + tang * off, rad, sx=0.95, sy=1.12, sz=0.95)
+        elif style == "jelly_ribbon":
+            add_ell(mbt, tip_base + tang * 0.06, 0.075, sx=1.0, sy=1.15, sz=1.0)
+        tip_obj = convert_metaball("Char_TailTip", mbt, smooth_iters=2, target_tris=500)
+        tip_obj.data.materials.append(mat_tip)
+        bake_smooth_normals_to_vcol(tip_obj)
+        tip_umap = {i: 0.94 for i in range(len(tip_obj.data.vertices))}
+
+    joints = [spine_point(k / 4.0) for k in range(5)]
+    return tail_obj, tip_obj, tail_umap, tip_umap, joints
+
+
+# ============================================================================
+# 4. UNIVERSAL ARMATURE, SKINNING & 6 COSMETIC SOCKETS
+# ============================================================================
+
+def dist_point_to_segment(p, a, b):
+    ab = b - a
+    l2 = ab.length_squared
+    if l2 < 1e-8:
+        return (p - a).length, 0.0
+    t = max(0.0, min(1.0, (p - a).dot(ab) / l2))
+    return (p - (a + ab * t)).length, t
+
+
+def build_universal_armature(
+    head_obj, face_obj, body_obj, arm_l_obj, arm_r_obj, arm_joints,
+    ear_objs=None, ear_bones=None,
+    tail_obj=None, tail_tip_obj=None, tail_umap=None, tip_umap=None, tail_joints=None,
+    head_extras=None, spine_extras=None, wing_objs=None, wing_bones=None,
+):
+    ear_objs = ear_objs or []
+    ear_bones = ear_bones or []
+    head_extras = head_extras or []
+    spine_extras = spine_extras or []
+    wing_objs = wing_objs or []
+    wing_bones = wing_bones or []
+    tail_joints = tail_joints or [Vector((0.0, 0.14 + 0.12 * k, 0.22)) for k in range(5)]
+
+    arm_data = bpy.data.armatures.new("CharArmatureData")
+    arm_obj = bpy.data.objects.new("Char_Armature", arm_data)
+    bpy.context.scene.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm_data.edit_bones
+
+    def add_bone(name, head, tail, parent=None, connected=False):
+        b = eb.new(name)
+        b.head = Vector(head)
+        b.tail = Vector(tail)
+        if (b.tail - b.head).length < 1e-4:
+            b.tail = b.head + Vector((0.0, 0.0, 0.05))
+        if parent is not None:
+            b.parent = parent
+            b.use_connect = connected
+        return b
+
+    b_root = add_bone("Root", (0.0, 0.0, 0.0), (0.0, 0.0, 0.14))
+    b_pelvis = add_bone("Pelvis", (0.0, 0.0, 0.18), (0.0, 0.0, 0.45), b_root)
+    b_spine = add_bone("Spine", (0.0, 0.0, 0.45), (0.0, 0.0, 0.71), b_pelvis, connected=True)
+    b_head = add_bone("Head", (0.0, -0.02, 0.71), (0.0, -0.02, 1.26), b_spine, connected=False)
+
+    sh_l, wr_l = arm_joints["Char_Arm_L"]
+    sh_r, wr_r = arm_joints["Char_Arm_R"]
+    add_bone("Arm_L", sh_l, wr_l, b_spine)
+    add_bone("Arm_R", sh_r, wr_r, b_spine)
+
+    add_bone("Leg_L", (+0.200, -0.015, 0.165), (+0.228, -0.036, 0.015), b_pelvis)
+    add_bone("Leg_R", (-0.200, -0.015, 0.165), (-0.228, -0.036, 0.015), b_pelvis)
+
+    for ebo in ear_bones:
+        tag = ebo["tag"]
+        b0 = add_bone(f"Ear_{tag}_0", ebo["root"], ebo["mid"], b_head)
+        add_bone(f"Ear_{tag}_1", ebo["mid"], ebo["tip"], b0, connected=True)
+
+    for wbo in wing_bones:
+        tag = wbo["tag"]
+        b0 = add_bone(f"Wing_{tag}_0", wbo["root"], wbo["mid"], b_spine)
+        add_bone(f"Wing_{tag}_1", wbo["mid"], wbo["tip"], b0, connected=True)
+
+    t_parent = b_pelvis
+    for k in range(4):
+        tb = add_bone(f"Tail_{k}", tail_joints[k], tail_joints[k + 1], t_parent, connected=(k > 0))
+        t_parent = tb
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    def bind_object(obj):
+        obj.parent = arm_obj
+        mod = obj.modifiers.new("Armature", "ARMATURE")
+        mod.object = arm_obj
+        mod.use_vertex_groups = True
+
+    for obj in [head_obj, face_obj, *head_extras]:
+        bind_object(obj)
+        vg = obj.vertex_groups.new(name="Head")
+        vg.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+
+    for obj in spine_extras:
+        bind_object(obj)
+        vg = obj.vertex_groups.new(name="Spine")
+        vg.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+
+    for a_obj, bname in ((arm_l_obj, "Arm_L"), (arm_r_obj, "Arm_R")):
+        bind_object(a_obj)
+        vg_arm = a_obj.vertex_groups.new(name=bname)
+        vg_arm.add(list(range(len(a_obj.data.vertices))), 1.0, "REPLACE")
+
+    for obj, tag, wmap in ear_objs:
+        bind_object(obj)
+        vg0 = obj.vertex_groups.new(name=f"Ear_{tag}_0")
+        vg1 = obj.vertex_groups.new(name=f"Ear_{tag}_1")
+        for vid, u in wmap.items():
+            w1 = max(0.0, min(1.0, (u - 0.35) / 0.40))
+            w1 = w1 * w1 * (3.0 - 2.0 * w1)
+            w0 = 1.0 - w1
+            if w0 > 1e-4:
+                vg0.add([vid], w0, "REPLACE")
+            if w1 > 1e-4:
+                vg1.add([vid], w1, "REPLACE")
+
+    for obj, tag, wmap in wing_objs:
+        bind_object(obj)
+        vg0 = obj.vertex_groups.new(name=f"Wing_{tag}_0")
+        vg1 = obj.vertex_groups.new(name=f"Wing_{tag}_1")
+        for vid, u in wmap.items():
+            w1 = max(0.0, min(1.0, (u - 0.35) / 0.40))
+            w0 = 1.0 - w1
+            if w0 > 1e-4:
+                vg0.add([vid], w0, "REPLACE")
+            if w1 > 1e-4:
+                vg1.add([vid], w1, "REPLACE")
+
+    for obj, umap in ((tail_obj, tail_umap or {}), (tail_tip_obj, tip_umap or {})):
+        if obj is None:
+            continue
+        bind_object(obj)
+        vg_pel = obj.vertex_groups.new(name="Pelvis")
+        vg_t = [obj.vertex_groups.new(name=f"Tail_{k}") for k in range(4)]
+        for vid, u in umap.items():
+            centers = [0.14, 0.38, 0.64, 0.88]
+            cands = [(vg_t[k], math.exp(-((u - centers[k]) / 0.23) ** 2)) for k in range(4)]
+            w_pel = 1.65 * math.exp(-((u - 0.0) / 0.11) ** 2)
+            if w_pel > 1e-4:
+                cands.append((vg_pel, w_pel))
+            cands.sort(key=lambda pair: pair[1], reverse=True)
+            top4 = [(vg, w) for vg, w in cands[:4] if w > 1e-4]
+            tot = sum(w for _, w in top4) or 1.0
+            for vg, w in top4:
+                vg.add([vid], w / tot, "REPLACE")
+
+    bind_object(body_obj)
+    bvgs = {n: body_obj.vertex_groups.new(name=n) for n in ("Pelvis", "Spine", "Leg_L", "Leg_R")}
+    leg_l_a, leg_l_b = Vector((+0.200, -0.015, 0.155)), Vector((+0.238, -0.038, 0.015))
+    leg_r_a, leg_r_b = Vector((-0.200, -0.015, 0.155)), Vector((-0.238, -0.038, 0.015))
+    for v in body_obj.data.vertices:
+        p = v.co
+        dll, _ = dist_point_to_segment(p, leg_l_a, leg_l_b)
+        dlr, _ = dist_point_to_segment(p, leg_r_a, leg_r_b)
+        low_mask = max(0.0, min(1.0, (0.165 - p.z) / 0.095))
+        x_mask_l = max(0.0, min(1.0, (p.x - 0.09) / 0.09))
+        x_mask_r = max(0.0, min(1.0, (-p.x - 0.09) / 0.09))
+        w_leg_l = math.exp(-((dll / 0.135) ** 2.2)) * low_mask * x_mask_l
+        w_leg_r = math.exp(-((dlr / 0.135) ** 2.2)) * low_mask * x_mask_r
+        if p.z < 0.075:
+            if p.x > 0.13:
+                w_leg_l = max(w_leg_l, 0.96)
+            elif p.x < -0.13:
+                w_leg_r = max(w_leg_r, 0.96)
+        spine_t = max(0.0, min(1.0, (p.z - 0.30) / 0.24))
+        spine_t = spine_t * spine_t * (3.0 - 2.0 * spine_t)
+        rem = max(0.0, 1.0 - min(1.0, w_leg_l + w_leg_r))
+        ws = {"Pelvis": rem * (1.0 - spine_t), "Spine": rem * spine_t, "Leg_L": w_leg_l, "Leg_R": w_leg_r}
+        tot = sum(ws.values())
+        for bname, w in ws.items():
+            if w / tot > 1e-4:
+                bvgs[bname].add([v.index], w / tot, "REPLACE")
+
+    sockets = [
+        ("Socket_Hat", "Head", (0.0, -0.020, 1.445)),
+        ("Socket_Eyewear", "Head", (0.0, -0.405, 1.095)),
+        ("Socket_Neck", "Spine", (0.0, -0.265, 0.695)),
+        ("Socket_Torso", "Spine", (0.0, -0.390, 0.365)),
+        ("Socket_HandR", "Arm_L", tuple(wr_l)),
+        ("Socket_Back", "Spine", (0.0, +0.310, 0.505)),
+    ]
+    for sname, pbone, wpos in sockets:
+        emp = bpy.data.objects.new(sname, None)
+        emp.empty_display_size = 0.06
+        bpy.context.scene.collection.objects.link(emp)
+        emp.parent = arm_obj
+        emp.parent_type = "BONE"
+        emp.parent_bone = pbone
+        emp.location = Vector(wpos) - arm_obj.data.bones[pbone].tail_local
+
+    return arm_obj
+
+
+# ============================================================================
+# 5. UNIVERSAL 14 OMNI-MATCHED ANIMATIONS WITH AUTOMATED INVARIANTS
+# ============================================================================
+
+def set_world_rot(arm_obj, bone_name, rx_deg=0.0, ry_deg=0.0, rz_deg=0.0):
+    if bone_name not in arm_obj.pose.bones:
+        return
+    pb = arm_obj.pose.bones[bone_name]
+    pb.rotation_mode = "QUATERNION"
+    m_rest = arm_obj.data.bones[bone_name].matrix_local.to_3x3()
+    r_world = Euler((math.radians(rx_deg), math.radians(ry_deg), math.radians(rz_deg)), "XYZ").to_matrix()
+    pb.rotation_quaternion = (m_rest.inverted() @ r_world @ m_rest).to_quaternion()
+
+
+def set_world_loc(arm_obj, bone_name, dx=0.0, dy=0.0, dz=0.0):
+    pb = arm_obj.pose.bones[bone_name]
+    m_rest = arm_obj.data.bones[bone_name].matrix_local.to_3x3()
+    pb.location = m_rest.inverted() @ Vector((dx, dy, dz))
+
+
+def aim_bone_world(arm_obj, bone_name, target_dir_world, blend=1.0, roll_deg=0.0):
+    if blend <= 1e-4 or bone_name not in arm_obj.pose.bones:
+        return
+    bpy.context.view_layer.update()
+    pb = arm_obj.pose.bones[bone_name]
+    b = arm_obj.data.bones[bone_name]
+    rest_dir = (b.tail_local - b.head_local).normalized()
+    tgt = Vector(target_dir_world).normalized()
+    if pb.parent is not None:
+        parent_delta = pb.parent.matrix.to_3x3() @ b.parent.matrix_local.to_3x3().inverted()
+        tgt_arm = (parent_delta.inverted() @ tgt).normalized()
+    else:
+        tgt_arm = tgt
+    r_arm = rest_dir.rotation_difference(tgt_arm).to_matrix()
+    if abs(roll_deg) > 1e-4:
+        r_arm = Matrix.Rotation(math.radians(roll_deg), 3, tgt_arm) @ r_arm
+    m_rest = b.matrix_local.to_3x3()
+    q_target = (m_rest.inverted() @ r_arm @ m_rest).to_quaternion()
+    pb.rotation_mode = "QUATERNION"
+    q_target.make_compatible(pb.rotation_quaternion)
+    pb.rotation_quaternion = pb.rotation_quaternion.slerp(q_target, max(0.0, min(1.0, blend)))
+
+
+def aim_bone_char(arm_obj, bone_name, target_dir_char, blend=1.0, roll_deg=0.0):
+    if blend <= 1e-4:
+        return
+    bpy.context.view_layer.update()
+    p_root = arm_obj.pose.bones["Root"]
+    b_root = arm_obj.data.bones["Root"]
+    root_delta = p_root.matrix.to_3x3() @ b_root.matrix_local.to_3x3().inverted()
+    tgt_world = (root_delta @ Vector(target_dir_char)).normalized()
+    aim_bone_world(arm_obj, bone_name, tgt_world, blend=blend, roll_deg=roll_deg)
+
+
+def set_root_squash(arm_obj, sx, sy, sz=None):
+    if sz is None:
+        sz = sx
+    arm_obj.pose.bones["Root"].scale = (sx, sy, sz)
+
+
+def reset_pose(arm_obj, head_obj, face_obj):
+    for pb in arm_obj.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.location = (0.0, 0.0, 0.0)
+        pb.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
+        pb.scale = (1.0, 1.0, 1.0)
+    head_obj.data.shape_keys.key_blocks["CheekPuff"].value = 0.0
+    face_obj.data.shape_keys.key_blocks["CheekPuff"].value = 0.0
+
+
+def set_action_linear(act):
+    fcurves = []
+    if hasattr(act, "layers"):
+        for layer in act.layers:
+            for strip in layer.strips:
+                if hasattr(strip, "channelbags"):
+                    for cb in strip.channelbags:
+                        fcurves.extend(cb.fcurves)
+    elif hasattr(act, "fcurves"):
+        fcurves.extend(act.fcurves)
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+
+
+def build_universal_14_animations(arm_obj, head_obj, face_obj, body_obj, anim_cfg=None):
+    """
+    Build all 14 Omni-matched clips on any character rig with strict invariants:
+      - 0.000m arm detachment assertion on EVERY frame
+      - Automated Blender depsgraph ground-clamp (`z = 0.002m`) on all grounded frames
+      - Continuous `make_compatible` + linear 30fps `happy_zoomies_spin`
+    """
+    anim_cfg = anim_cfg or {}
+    tail_curl_deg = anim_cfg.get("tail_curl_deg", -34.0)
+    ear_bounce = anim_cfg.get("ear_bounce", 1.0)
+    wing_flap = anim_cfg.get("wing_flap", 0.0)
+    is_flipper = anim_cfg.get("is_flipper", False)
+    p = arm_obj.pose.bones
+
+    foot_l_idxs = [v.index for v in body_obj.data.vertices if v.co.z < 0.055 and v.co.x > 0.08]
+    foot_r_idxs = [v.index for v in body_obj.data.vertices if v.co.z < 0.055 and v.co.x < -0.08]
+    assert foot_l_idxs and foot_r_idxs, "Expected non-empty foot sole vertex sets!"
+
+    def eval_foot_min_z():
+        bpy.context.view_layer.update()
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        eval_obj = body_obj.evaluated_get(depsgraph)
+        mesh = eval_obj.to_mesh()
+        try:
+            mw = eval_obj.matrix_world
+            min_l = min((mw @ mesh.vertices[i].co).z for i in foot_l_idxs)
+            min_r = min((mw @ mesh.vertices[i].co).z for i in foot_r_idxs)
+            return min_l, min_r
+        finally:
+            eval_obj.to_mesh_clear()
+
+    def clamp_grounded(clip_label, frame, max_lr_diff=0.015):
+        min_l, min_r = eval_foot_min_z()
+        if max_lr_diff is not None and abs(min_l - min_r) > max_lr_diff:
+            raise AssertionError(
+                f"[GroundInvariant] {clip_label} f={frame}: min_l={min_l:.4f} min_r={min_r:.4f}"
+            )
+        dz = 0.002 - min(min_l, min_r)
+        if abs(dz) > 1e-5:
+            p_root = p["Root"]
+            m_rest = arm_obj.data.bones["Root"].matrix_local.to_3x3()
+            p_root.location = p_root.location + (m_rest.inverted() @ Vector((0.0, 0.0, dz)))
+            bpy.context.view_layer.update()
+
+    def key_all(frame, prev_q, clip_label):
+        for aname in ("Arm_L", "Arm_R"):
+            if p[aname].location.length > 1e-4:
+                raise AssertionError(f"[ArmAttachment] {clip_label} f={frame}: {aname} moved!")
+        for pb in arm_obj.pose.bones:
+            q = pb.rotation_quaternion.normalized()
+            if pb.name in prev_q:
+                q.make_compatible(prev_q[pb.name])
+                if q.dot(prev_q[pb.name]) < 0.70:
+                    raise AssertionError(f"[QuatJump] {clip_label} f={frame}: {pb.name} jumped!")
+            pb.rotation_quaternion = q
+            prev_q[pb.name] = q.copy()
+            pb.keyframe_insert("location", frame=frame)
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
+            pb.keyframe_insert("scale", frame=frame)
+
+    def key_puff(frame, val):
+        for obj in (head_obj, face_obj):
+            sk = obj.data.shape_keys.key_blocks["CheekPuff"]
+            sk.value = val
+            sk.keyframe_insert("value", frame=frame)
+
+    def start_clip(name):
+        arm_obj.animation_data_create()
+        arm_obj.animation_data.action = bpy.data.actions.new(name)
+        for obj, suf in ((head_obj, "Head"), (face_obj, "Face")):
+            skey = obj.data.shape_keys
+            skey.animation_data_create()
+            skey.animation_data.action = bpy.data.actions.new(f"{name}_{suf}Morph")
+        return {}
+
+    def finish_clip(name, end_f):
+        act = arm_obj.animation_data.action
+        act.name = name
+        set_action_linear(act)
+        trk = arm_obj.animation_data.nla_tracks.new()
+        trk.name = name
+        st = trk.strips.new(name, 1, act)
+        st.action_frame_start, st.action_frame_end = 1, end_f
+        st.frame_start, st.frame_end = 1, end_f
+        arm_obj.animation_data.action = None
+        for obj, suf in ((head_obj, "Head"), (face_obj, "Face")):
+            skey = obj.data.shape_keys
+            a = skey.animation_data.action
+            a.name = f"{name}_{suf}Morph"
+            set_action_linear(a)
+            tr = skey.animation_data.nla_tracks.new()
+            tr.name = name
+            s2 = tr.strips.new(name, 1, a)
+            s2.action_frame_start, s2.action_frame_end = 1, end_f
+            s2.frame_start, s2.frame_end = 1, end_f
+            skey.animation_data.action = None
+
+    def set_neutral(tail_scale=1.0, arm_tuck=1.0):
+        if not is_flipper:
+            set_world_rot(arm_obj, "Arm_L", ry_deg=+2.0 * arm_tuck, rz_deg=+1.5 * arm_tuck)
+            set_world_rot(arm_obj, "Arm_R", ry_deg=-2.0 * arm_tuck, rz_deg=-1.5 * arm_tuck)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-3.0 * tail_scale, rz_deg=tail_curl_deg * tail_scale)
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0 * tail_scale, rz_deg=tail_curl_deg * 0.32 * tail_scale)
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0 * tail_scale, rz_deg=tail_curl_deg * 0.22 * tail_scale)
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+5.0 * tail_scale, rz_deg=tail_curl_deg * 0.12 * tail_scale)
+
+    def animate_secondary(phase, amp=4.5, lift_deg=0.0, sweep_deg=0.0):
+        if ear_bounce > 0.01:
+            for tag, side in (("L", +1.0), ("R", -1.0)):
+                s0 = math.sin(phase)
+                s1 = math.sin(phase - 0.55)
+                set_world_rot(
+                    arm_obj, f"Ear_{tag}_0",
+                    rx_deg=sweep_deg * 0.55 * ear_bounce,
+                    ry_deg=-side * (lift_deg + amp * s0) * ear_bounce,
+                )
+                set_world_rot(
+                    arm_obj, f"Ear_{tag}_1",
+                    rx_deg=sweep_deg * 0.35 * ear_bounce,
+                    ry_deg=-side * (lift_deg * 0.4 + amp * 1.4 * s1) * ear_bounce,
+                )
+        if wing_flap > 0.01:
+            for tag, side in (("L", +1.0), ("R", -1.0)):
+                fl = math.sin(phase * 1.6) * 18.0 * wing_flap
+                set_world_rot(arm_obj, f"Wing_{tag}_0", rz_deg=side * (fl + lift_deg * 0.9))
+                set_world_rot(arm_obj, f"Wing_{tag}_1", rz_deg=side * (fl * 0.7))
+
+    def smooth01(u):
+        u = max(0.0, min(1.0, u))
+        return u * u * (3.0 - 2.0 * u)
+
+    def bell(t, center, half_w):
+        u = (t - center) / max(1e-4, half_w)
+        return 0.0 if abs(u) >= 1.0 else 0.5 * (1.0 + math.cos(u * math.pi))
+
+    # 1. NEUTRAL (60f)
+    pq = start_clip("neutral")
+    for f in range(1, 62, 3):
+        t = (f - 1) / 60.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        b = math.sin(ph)
+        set_root_squash(arm_obj, 1.0 + 0.010 * b, 1.0 - 0.012 * b)
+        set_world_rot(arm_obj, "Head", rx_deg=1.0 * b)
+        animate_secondary(ph, amp=2.0)
+        clamp_grounded("neutral", f)
+        key_all(f, pq, "neutral")
+        key_puff(f, 0.0)
+    finish_clip("neutral", 61)
+
+    # 2. IDLE (72f)
+    pq = start_clip("idle")
+    for f in range(1, 74, 3):
+        t = (f - 1) / 72.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        b = math.sin(ph)
+        set_root_squash(arm_obj, 1.0 - 0.016 * b, 1.0 + 0.022 * b)
+        set_world_rot(arm_obj, "Spine", ry_deg=-3.5 * b)
+        set_world_rot(arm_obj, "Head", rx_deg=-2.2 * abs(b), ry_deg=-10.5 * b, rz_deg=+3.0 * b)
+        set_world_rot(arm_obj, "Arm_L", rx_deg=+2.0 * b, ry_deg=+2.0 - 3.5 * b, rz_deg=+1.5)
+        set_world_rot(arm_obj, "Arm_R", rx_deg=+2.0 * b, ry_deg=-2.0 + 3.5 * b, rz_deg=-1.5)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-5.0, rz_deg=tail_curl_deg - 9.0 * math.sin(ph - 0.4))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=tail_curl_deg * 0.3 - 8.0 * math.sin(ph - 0.7))
+        animate_secondary(ph, amp=4.5, lift_deg=3.0 * b)
+        clamp_grounded("idle", f)
+        key_all(f, pq, "idle")
+        key_puff(f, 0.0)
+    finish_clip("idle", 73)
+
+    # 3. ATTACK (54f)
+    pq = start_clip("attack")
+    for f in range(1, 56, 2):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        if t < 0.20:
+            lunge, crouch = 0.0, smooth01(t / 0.20)
+        elif t < 0.36:
+            s = 1.0 - (1.0 - (t - 0.20) / 0.16) ** 3
+            lunge, crouch = s, 1.0 - s
+        elif t < 0.68:
+            lunge, crouch = 1.0, 0.0
+        else:
+            lunge, crouch = 1.0 - smooth01((t - 0.68) / 0.32), 0.0
+        set_neutral(tail_scale=1.0 - lunge, arm_tuck=1.0 - lunge)
+        set_world_loc(arm_obj, "Root", dx=-0.03 * crouch + 0.04 * lunge)
+        set_root_squash(arm_obj, 1.0 + 0.06 * crouch, 1.0 - 0.075 * crouch)
+        set_world_rot(arm_obj, "Pelvis", rx_deg=15.0 * lunge + 4.0 * crouch, ry_deg=+10.0 * lunge, rz_deg=24.0 * lunge - 8.0 * crouch)
+        set_world_rot(arm_obj, "Spine", rx_deg=11.0 * lunge + 5.0 * crouch, ry_deg=+7.0 * lunge, rz_deg=5.0 * lunge)
+        set_world_rot(arm_obj, "Head", rx_deg=-20.0 * lunge + 4.0 * crouch, ry_deg=-13.0 * lunge, rz_deg=-8.0 * lunge)
+        if lunge > 0.01:
+            p["Arm_L"].scale = (1.06, 1.0 + 0.12 * lunge, 1.06)
+            p["Arm_R"].scale = (1.06, 1.0 + 0.12 * lunge, 1.06)
+            aim_bone_world(arm_obj, "Arm_L", (+0.90, -0.40, +0.20), blend=lunge, roll_deg=-40.0 * lunge)
+            aim_bone_world(arm_obj, "Arm_R", (+0.88, -0.44, +0.10), blend=lunge, roll_deg=+36.0 * lunge)
+            p["Leg_R"].scale = (0.98, 1.0 + 0.18 * lunge, 0.98)
+            aim_bone_world(arm_obj, "Leg_L", (+0.38, -0.18, -0.91), blend=lunge)
+            aim_bone_world(arm_obj, "Leg_R", (-0.82, +0.26, -0.50), blend=lunge)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-12.0 * lunge - 3.0 * (1 - lunge), rz_deg=+40.0 * lunge + tail_curl_deg * (1 - lunge))
+        animate_secondary(t * 4.0 * math.pi, amp=3.5, lift_deg=-5.0 * lunge, sweep_deg=+16.0 * lunge)
+        clamp_grounded("attack", f, max_lr_diff=0.015 if lunge < 0.05 else None)
+        key_all(f, pq, "attack")
+        key_puff(f, 0.0)
+    finish_clip("attack", 55)
+
+    # 4. CHEER (60f)
+    pq = start_clip("cheer")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        if t < 0.18:
+            dip, joy = math.sin((t / 0.18) * math.pi), 0.0
+        elif t < 0.80:
+            dip, joy = 0.0, math.sin(((t - 0.18) / 0.62) * math.pi) ** 0.65
+        else:
+            dip, joy = math.sin(((t - 0.80) / 0.20) * math.pi) * 0.60, 0.0
+        set_neutral(tail_scale=1.0, arm_tuck=1.0 - joy)
+        set_root_squash(arm_obj, 1.0 + 0.065 * dip - 0.025 * joy, 1.0 - 0.080 * dip + 0.045 * joy)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * joy + 5.0 * dip)
+        if joy > 0.01:
+            p["Arm_L"].scale = (1.04, 1.0 + 0.12 * joy, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.12 * joy, 1.04)
+            aim_bone_world(arm_obj, "Arm_L", (+0.62, -0.22, +0.75), blend=joy)
+            aim_bone_world(arm_obj, "Arm_R", (-0.62, -0.22, +0.75), blend=joy)
+            set_world_rot(arm_obj, "Leg_L", ry_deg=-15.0 * joy, rz_deg=+12.0 * joy)
+            set_world_rot(arm_obj, "Leg_R", ry_deg=+15.0 * joy, rz_deg=-12.0 * joy)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-9.0 * joy - 4.0 * (1 - joy), rz_deg=tail_curl_deg * (1.0 + 0.6 * joy))
+        animate_secondary(t * 4.0 * math.pi, amp=5.0, lift_deg=+9.0 * joy - 4.0 * dip)
+        clamp_grounded("cheer", f)
+        if joy > 0.01:
+            set_world_loc(arm_obj, "Root", dz=0.145 * joy)
+        key_all(f, pq, "cheer")
+        key_puff(f, 0.0)
+    finish_clip("cheer", 61)
+
+    # 5. HURT (60f, 100% grounded)
+    pq = start_clip("hurt")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        puff = 1.0 - (1.0 - t / 0.16) ** 3 if t < 0.16 else (1.0 if t < 0.80 else 1.0 - smooth01((t - 0.80) / 0.20))
+        quiver = math.sin(t * 14.0 * math.pi) * puff
+        set_world_loc(arm_obj, "Root", dx=0.008 * quiver)
+        set_root_squash(arm_obj, 1.0 + 0.032 * puff, 1.0 - 0.042 * puff)
+        set_world_rot(arm_obj, "Spine", rx_deg=4.0 * puff, ry_deg=3.5 * math.sin(t * 6.0 * math.pi) * puff)
+        set_world_rot(arm_obj, "Head", rx_deg=4.0 * puff, ry_deg=-6.0 * puff + 2.5 * quiver)
+        if puff > 0.01:
+            aim_bone_world(arm_obj, "Arm_L", (-0.28, -0.92, -0.26), blend=puff, roll_deg=-20.0 * puff)
+            aim_bone_world(arm_obj, "Arm_R", (+0.28, -0.92, -0.26), blend=puff, roll_deg=+20.0 * puff)
+        animate_secondary(t * 2.0 * math.pi, amp=2.5, lift_deg=-10.0 * puff, sweep_deg=+6.0 * puff)
+        clamp_grounded("hurt", f)
+        key_all(f, pq, "hurt")
+        key_puff(f, puff)
+    finish_clip("hurt", 61)
+
+    # 6. SLEEPY (90f, 100% grounded)
+    pq = start_clip("sleepy")
+    for f in range(1, 92, 3):
+        t = (f - 1) / 90.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        b = math.sin(ph)
+        set_root_squash(arm_obj, 1.0 + 0.022 * (1.0 - b) * 0.5, 1.0 - 0.028 * (1.0 - b) * 0.5)
+        set_world_rot(arm_obj, "Spine", rx_deg=+7.5)
+        set_world_rot(arm_obj, "Head", rx_deg=10.0 - 2.6 * b, ry_deg=3.0 * math.sin(ph * 0.5))
+        if not is_flipper:
+            aim_bone_world(arm_obj, "Arm_L", (-0.16, -0.82, -0.55), blend=0.58)
+            aim_bone_world(arm_obj, "Arm_R", (+0.16, -0.82, -0.55), blend=0.58)
+        animate_secondary(ph, amp=2.0, lift_deg=-14.0 - 3.0 * (1.0 - b))
+        clamp_grounded("sleepy", f)
+        key_all(f, pq, "sleepy")
+        key_puff(f, 0.0)
+    finish_clip("sleepy", 91)
+
+    # 7. VICTORY BOOGIE (66f)
+    pq = start_clip("victory_boogie")
+    for f in range(1, 68, 2):
+        t = (f - 1) / 66.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        hop_r = bell(t, 0.24, 0.18)
+        hop_l = bell(t, 0.70, 0.18)
+        dip = bell(t, 0.04, 0.08) + bell(t, 0.47, 0.10) + bell(t, 0.94, 0.08)
+        air = max(hop_r, hop_l)
+        side_lean = hop_r - hop_l
+        set_root_squash(arm_obj, 1.0 + 0.065 * dip - 0.030 * air, 1.0 - 0.080 * dip + 0.050 * air)
+        set_world_rot(arm_obj, "Pelvis", ry_deg=-6.0 * side_lean * air, rz_deg=12.0 * side_lean)
+        set_world_rot(arm_obj, "Spine", ry_deg=-8.0 * side_lean)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * air + 4.0 * dip, ry_deg=+12.0 * side_lean, rz_deg=6.0 * side_lean)
+        if hop_r > 0.01:
+            aim_bone_world(arm_obj, "Arm_R", (-0.64, -0.22, +0.74), blend=hop_r)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.24, -0.58), blend=hop_r * 0.75)
+        if hop_l > 0.01:
+            aim_bone_world(arm_obj, "Arm_L", (+0.64, -0.22, +0.74), blend=hop_l)
+            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.24, -0.58), blend=hop_l * 0.75)
+        if dip > 0.05 and air < 0.05 and not is_flipper:
+            aim_bone_world(arm_obj, "Arm_L", (+0.52, -0.70, -0.48), blend=min(1.0, dip * 0.85))
+            aim_bone_world(arm_obj, "Arm_R", (-0.52, -0.70, -0.48), blend=min(1.0, dip * 0.85))
+        if air > 0.01:
+            set_world_rot(arm_obj, "Leg_L", rx_deg=16.0 * hop_r - 12.0 * hop_l, ry_deg=-14.0 * air)
+            set_world_rot(arm_obj, "Leg_R", rx_deg=16.0 * hop_l - 12.0 * hop_r, ry_deg=+14.0 * air)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-7.0, rz_deg=tail_curl_deg + 20.0 * math.sin(ph * 2.0))
+        animate_secondary(ph * 2.0, amp=6.0, lift_deg=10.0 * air - 5.0 * dip)
+        clamp_grounded("victory_boogie", f, max_lr_diff=0.015 if air < 0.02 else None)
+        p_root = p["Root"]
+        m_rest = arm_obj.data.bones["Root"].matrix_local.to_3x3()
+        p_root.location = p_root.location + (m_rest.inverted() @ Vector((0.07 * side_lean, 0.0, 0.155 * air)))
+        key_all(f, pq, "victory_boogie")
+        key_puff(f, 0.0)
+    finish_clip("victory_boogie", 67)
+
+    # 8. COOL SHADES FLEX (60f, 100% grounded)
+    pq = start_clip("cool_shades_flex")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        swag = smooth01(t / 0.18) if t < 0.18 else (1.0 if t < 0.80 else 1.0 - smooth01((t - 0.80) / 0.20))
+        groove = math.sin(t * 4.0 * math.pi) * swag
+        point_pulse = bell(t, 0.36, 0.18) + bell(t, 0.66, 0.16)
+        set_root_squash(arm_obj, 1.0 + 0.025 * abs(groove), 1.0 - 0.030 * abs(groove))
+        set_world_rot(arm_obj, "Pelvis", rz_deg=-16.0 * swag)
+        set_world_rot(arm_obj, "Spine", rx_deg=-4.0 * swag, ry_deg=+7.5 * swag, rz_deg=-4.0 * swag)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * swag, ry_deg=-12.0 * swag + 2.5 * groove, rz_deg=+12.0 * swag)
+        if swag > 0.01:
+            p["Arm_R"].scale = (1.05, 1.0 + 0.12 * swag, 1.05)
+            aim_bone_world(arm_obj, "Arm_R", (-0.72, -0.62, 0.30 + 0.14 * point_pulse), blend=swag, roll_deg=+48.0 * swag)
+            aim_bone_world(arm_obj, "Arm_L", (+0.66, -0.24, -0.71), blend=swag)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=tail_curl_deg + 16.0 * swag + 6.0 * groove)
+        animate_secondary(t * 2.0 * math.pi, amp=3.0, lift_deg=4.0 * swag)
+        clamp_grounded("cool_shades_flex", f)
+        key_all(f, pq, "cool_shades_flex")
+        key_puff(f, 0.0)
+    finish_clip("cool_shades_flex", 61)
+
+    # 9. HAPPY ZOOMIES SPIN (54f, STEP=1 EVERY FRAME — glassy 0->360° spin!)
+    pq = start_clip("happy_zoomies_spin")
+    for f in range(1, 56, 1):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        coil = bell(t, 0.10, 0.10)
+        land_sq = bell(t, 0.78, 0.09)
+        settle_b = bell(t, 0.91, 0.08)
+        if 0.16 <= t <= 0.72:
+            u = (t - 0.16) / 0.56
+            spin_deg = smooth01(u) * 360.0
+            air = math.sin(u * math.pi) ** 0.75
+        else:
+            spin_deg, air = 0.0, 0.0
+        sq = max(coil, land_sq)
+        set_root_squash(arm_obj, 1.0 + 0.085 * sq - 0.030 * air - 0.015 * settle_b, 1.0 - 0.100 * sq + 0.045 * air + 0.025 * settle_b)
+        set_world_rot(arm_obj, "Root", rz_deg=spin_deg)
+        set_world_rot(arm_obj, "Spine", rx_deg=8.0 * coil - 5.0 * air + 6.0 * land_sq)
+        set_world_rot(arm_obj, "Head", rx_deg=6.0 * coil - 7.0 * air + 5.0 * land_sq)
+        arm_spread = max(air, 0.35 * land_sq)
+        if arm_spread > 0.01:
+            p["Arm_L"].scale = (1.04, 1.0 + 0.10 * arm_spread, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.10 * arm_spread, 1.04)
+            aim_bone_char(arm_obj, "Arm_L", (+0.78, -0.14, +0.61), blend=arm_spread, roll_deg=-68.0 * arm_spread)
+            aim_bone_char(arm_obj, "Arm_R", (-0.78, -0.14, +0.61), blend=arm_spread, roll_deg=+68.0 * arm_spread)
+        if air > 0.01:
+            set_world_rot(arm_obj, "Leg_L", rx_deg=+14.0 * air, ry_deg=+8.0 * air)
+            set_world_rot(arm_obj, "Leg_R", rx_deg=+14.0 * air, ry_deg=-8.0 * air)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * air - 5.0 * (1 - air), rz_deg=tail_curl_deg * (1.0 + 0.25 * air))
+        animate_secondary(t * 6.0 * math.pi, amp=5.5, lift_deg=11.0 * air - 7.0 * sq, sweep_deg=12.0 * air)
+        clamp_grounded("happy_zoomies_spin", f)
+        if air > 0.01:
+            p_root = p["Root"]
+            m_rest = arm_obj.data.bones["Root"].matrix_local.to_3x3()
+            p_root.location = p_root.location + (m_rest.inverted() @ Vector((0.0, 0.0, 0.24 * air)))
+        key_all(f, pq, "happy_zoomies_spin")
+        key_puff(f, 0.0)
+    finish_clip("happy_zoomies_spin", 55)
+
+    # 10. COUNTER STANCE (54f, 100% grounded)
+    pq = start_clip("counter_stance")
+    for f in range(1, 56, 2):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        guard = bell(t, 0.22, 0.20)
+        slash = bell(t, 0.44, 0.14)
+        parry = bell(t, 0.72, 0.22)
+        stance = min(1.0, guard + slash + parry)
+        set_root_squash(arm_obj, 1.0 + 0.095 * stance, 1.0 - 0.105 * stance, 1.0 + 0.055 * stance)
+        set_world_rot(arm_obj, "Pelvis", rz_deg=-22.0 * guard + 26.0 * slash + 4.0 * parry)
+        set_world_rot(arm_obj, "Spine", rx_deg=11.0 * guard + 12.0 * slash - 4.0 * parry, rz_deg=-6.0 * guard + 12.0 * slash)
+        set_world_rot(arm_obj, "Head", rx_deg=-9.0 * guard - 10.0 * slash + 2.0 * parry, rz_deg=+18.0 * guard - 22.0 * slash)
+        w_tot = guard + slash + parry
+        if w_tot > 0.01:
+            g_w, s_w, p_w = guard / w_tot, slash / w_tot, parry / w_tot
+            dir_l = (Vector((-0.26, -0.92, +0.28)) * g_w + Vector((+0.78, +0.22, -0.58)) * s_w + Vector((+0.92, -0.18, +0.34)) * p_w).normalized()
+            dir_r = (Vector((+0.24, -0.94, +0.24)) * g_w + Vector((+0.64, -0.74, +0.22)) * s_w + Vector((-0.92, -0.18, +0.34)) * p_w).normalized()
+            blend = min(1.0, w_tot)
+            p["Arm_L"].scale = (1.04, 1.0 + 0.10 * blend, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.10 * blend, 1.04)
+            aim_bone_world(arm_obj, "Arm_L", dir_l, blend=blend, roll_deg=-70.0 * p_w * blend)
+            aim_bone_world(arm_obj, "Arm_R", dir_r, blend=blend, roll_deg=+70.0 * p_w * blend)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-9.0, rz_deg=tail_curl_deg * (1.0 + 0.5 * guard) + 38.0 * slash)
+        animate_secondary(t * 4.0 * math.pi, amp=4.0, lift_deg=-8.0 * guard + 10.0 * parry)
+        clamp_grounded("counter_stance", f)
+        key_all(f, pq, "counter_stance")
+        key_puff(f, 0.0)
+    finish_clip("counter_stance", 55)
+
+    # 11. MUSCLE FLEX (57f, 100% grounded)
+    pq = start_clip("muscle_flex")
+    for f in range(1, 59, 2):
+        t = (f - 1) / 57.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        inhale = bell(t, 0.14, 0.14)
+        flex = smooth01(max(0.0, (t - 0.08) / 0.14)) if t < 0.22 else (1.0 if t < 0.78 else 1.0 - smooth01((t - 0.78) / 0.22))
+        admire_l = bell(t, 0.42, 0.15)
+        admire_r = bell(t, 0.64, 0.15)
+        set_root_squash(arm_obj, 1.0 + 0.055 * inhale + 0.045 * flex, 1.0 - 0.055 * inhale + 0.032 * flex)
+        set_world_rot(arm_obj, "Spine", rx_deg=4.0 * inhale - 7.5 * flex, ry_deg=-5.0 * admire_l + 5.0 * admire_r)
+        set_world_rot(arm_obj, "Head", rx_deg=5.0 * inhale - 6.0 * flex, ry_deg=-8.0 * admire_l + 8.0 * admire_r, rz_deg=+15.0 * admire_l - 15.0 * admire_r)
+        if flex > 0.01:
+            p["Arm_L"].scale = (1.20, 1.0 + 0.08 * flex, 1.20)
+            p["Arm_R"].scale = (1.20, 1.0 + 0.08 * flex, 1.20)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.24, +0.58), blend=flex, roll_deg=-62.0 * flex)
+            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.24, +0.58), blend=flex, roll_deg=+62.0 * flex)
+        animate_secondary(t * 3.0 * math.pi, amp=4.0, lift_deg=11.0 * flex - 4.0 * inhale)
+        clamp_grounded("muscle_flex", f)
+        key_all(f, pq, "muscle_flex")
+        key_puff(f, min(1.0, 0.65 * inhale + 0.72 * flex))
+    finish_clip("muscle_flex", 58)
+
+    # 12. DRAMATIC OOPS (57f)
+    pq = start_clip("dramatic_oops")
+    for f in range(1, 59, 2):
+        t = (f - 1) / 57.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        slip = bell(t, 0.24, 0.16)
+        recover = bell(t, 0.46, 0.12)
+        shy = bell(t, 0.74, 0.20)
+        flail = math.sin(t * 18.0 * math.pi) * slip
+        set_root_squash(arm_obj, 1.0 + 0.080 * recover - 0.025 * slip, 1.0 - 0.095 * recover + 0.030 * slip)
+        set_world_rot(arm_obj, "Pelvis", rx_deg=-8.0 * slip, ry_deg=+7.0 * slip, rz_deg=-10.0 * slip + 8.0 * shy)
+        set_world_rot(arm_obj, "Spine", rx_deg=-10.0 * slip + 11.0 * recover + 3.0 * shy, ry_deg=+8.0 * slip - 8.0 * shy)
+        set_world_rot(arm_obj, "Head", rx_deg=-5.0 * slip + 7.0 * recover + 4.0 * shy, ry_deg=-10.0 * slip + 12.0 * shy)
+        if slip > 0.01:
+            aim_bone_world(arm_obj, "Arm_L", (+0.86, -0.24, 0.36 + 0.38 * flail), blend=slip)
+            aim_bone_world(arm_obj, "Arm_R", (-0.86, -0.24, 0.36 - 0.38 * flail), blend=slip)
+            set_world_rot(arm_obj, "Leg_R", rx_deg=-30.0 * slip, ry_deg=+12.0 * slip)
+        if shy > 0.01:
+            aim_bone_world(arm_obj, "Arm_R", (-0.42, -0.58, +0.70), blend=shy)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-9.0, rz_deg=tail_curl_deg + 24.0 * flail + 12.0 * math.sin(t * 8.0 * math.pi) * shy)
+        animate_secondary(t * 6.0 * math.pi, amp=6.5 * slip + 3.0, lift_deg=14.0 * slip - 10.0 * recover - 5.0 * shy)
+        clamp_grounded("dramatic_oops", f, max_lr_diff=None if slip > 0.03 else 0.015)
+        key_all(f, pq, "dramatic_oops")
+        key_puff(f, 0.25 * recover)
+    finish_clip("dramatic_oops", 58)
+
+    # 13. HERO BOW (60f, 100% grounded)
+    pq = start_clip("hero_bow")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        flourish = bell(t, 0.16, 0.15)
+        bow = bell(t, 0.46, 0.24)
+        wave = bell(t, 0.80, 0.18)
+        set_root_squash(arm_obj, 1.0 + 0.035 * bow - 0.020 * wave, 1.0 - 0.045 * bow + 0.025 * wave)
+        set_world_rot(arm_obj, "Pelvis", rz_deg=-10.0 * flourish - 16.0 * bow + 8.0 * wave)
+        set_world_rot(arm_obj, "Spine", rx_deg=20.0 * bow - 4.0 * wave, ry_deg=-4.0 * bow)
+        set_world_rot(arm_obj, "Head", rx_deg=12.0 * bow - 8.0 * wave, ry_deg=-8.0 * wave, rz_deg=+8.0 * bow)
+        fb = max(flourish, bow)
+        if fb > 0.01 or wave > 0.01:
+            w_tot = fb + wave
+            fb_w, wv_w = fb / w_tot, wave / w_tot
+            wiggle = math.sin(t * 22.0 * math.pi) * 0.22 * wave
+            dir_l = (Vector((+0.88, -0.26, +0.34)) * fb_w + Vector((0.60 + wiggle, -0.22, +0.76)) * wv_w).normalized()
+            aim_bone_world(arm_obj, "Arm_L", dir_l, blend=min(1.0, w_tot), roll_deg=-55.0 * fb_w * min(1.0, w_tot))
+            if fb > 0.01:
+                aim_bone_world(arm_obj, "Arm_R", (+0.32, -0.92, -0.22), blend=fb, roll_deg=+22.0 * fb)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=+8.0 * bow - 8.0 * (1 - bow), rz_deg=tail_curl_deg * 1.4)
+        animate_secondary(t * 3.0 * math.pi, amp=4.0, lift_deg=-12.0 * bow + 10.0 * wave)
+        clamp_grounded("hero_bow", f)
+        key_all(f, pq, "hero_bow")
+        key_puff(f, 0.0)
+    finish_clip("hero_bow", 61)
+
+    # 14. BOUNCY VIBE (72f, 100% grounded)
+    pq = start_clip("bouncy_vibe")
+    for f in range(1, 74, 2):
+        t = (f - 1) / 72.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral()
+        beat_dip = 0.5 * (1.0 + math.cos(ph * 4.0))
+        sway = math.sin(ph)
+        dj_r = bell(t, 0.24, 0.16)
+        wink_l = bell(t, 0.64, 0.22)
+        set_world_loc(arm_obj, "Root", dx=0.040 * sway)
+        set_root_squash(arm_obj, 1.0 + 0.052 * beat_dip, 1.0 - 0.068 * beat_dip)
+        set_world_rot(arm_obj, "Pelvis", rz_deg=9.0 * sway)
+        set_world_rot(arm_obj, "Spine", ry_deg=-7.0 * sway)
+        set_world_rot(arm_obj, "Head", rx_deg=7.0 * beat_dip - 3.0, ry_deg=+13.0 * sway, rz_deg=6.0 * sway)
+        if dj_r > 0.01:
+            aim_bone_world(arm_obj, "Arm_R", (-0.82, -0.28, +0.50), blend=dj_r)
+        if wink_l > 0.01:
+            aim_bone_world(arm_obj, "Arm_L", (+0.74, -0.26, +0.62), blend=wink_l)
+            aim_bone_world(arm_obj, "Arm_R", (-0.82, -0.26, -0.50), blend=wink_l * 0.75)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-9.0, rz_deg=tail_curl_deg + 18.0 * math.sin(ph * 2.0))
+        animate_secondary(ph * 2.0, amp=5.0, lift_deg=-5.0 * beat_dip + 4.0)
+        clamp_grounded("bouncy_vibe", f)
+        key_all(f, pq, "bouncy_vibe")
+        key_puff(f, 0.0)
+    finish_clip("bouncy_vibe", 73)
+
+    reset_pose(arm_obj, head_obj, face_obj)
+    set_neutral()
+
+
+def export_character_glb(out_path):
+    out_abs = os.path.abspath(out_path)
+    os.makedirs(os.path.dirname(out_abs), exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=out_abs,
+        export_format="GLB",
+        export_yup=True,
+        export_texcoords=True,
+        export_normals=True,
+        export_vertex_color="ACTIVE",
+        export_all_vertex_colors=True,
+        export_attributes=True,
+        export_materials="EXPORT",
+        export_skins=True,
+        export_morph=True,
+        export_morph_normal=True,
+        export_morph_animation=True,
+        export_animations=True,
+        export_animation_mode="NLA_TRACKS",
+        export_nla_strips=True,
+        export_anim_slide_to_zero=True,
+        export_force_sampling=True,
+        export_sampling_interpolation_fallback="LINEAR",
+        export_optimize_animation_size=True,
+        export_image_format="WEBP",
+        export_image_quality=88,
+    )
+    kb = os.path.getsize(out_abs) / 1024.0
+    print(f"[Mochi3D] Exported GLB -> {out_abs} ({kb:.1f} KB)")
+    return kb

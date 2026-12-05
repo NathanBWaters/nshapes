@@ -540,7 +540,7 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       view.unmount();
     });
 
-    it('toggles Style-menu-only 2D vs 3D Track A preview for Axolotl without affecting gameplay loadouts', () => {
+    it('toggles Style-menu-only 2D vs 3D Track A preview across ALL 14 fighters without affecting gameplay loadouts', () => {
       const onClose = jest.fn();
       const view = render(
         <SafeAreaProvider initialMetrics={SAFE_METRICS}>
@@ -554,15 +554,23 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
       expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
 
-      // Switching to 3D while on Orange Tabby shows clean non-Axolotl placeholder + 1-tap Axolotl jump
+      // Switching to 3D while on Orange Tabby immediately mounts the live 3D preview & animation bar!
       fireEvent.press(view.getByTestId('style-store-mode-3d'));
       expect(view.queryByTestId('style-store-hero-rig')).toBeNull();
-      expect(view.getByTestId('style-store-3d-unavailable')).toBeTruthy();
-
-      // Jump straight to Axolotl 3D preview & cycle animations cleanly
-      fireEvent.press(view.getByTestId('style-store-3d-jump-axolotl'));
       expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
       expect(view.getByTestId('style-store-3d-anim-bar')).toBeTruthy();
+
+      // Switch fighters freely while in 3D mode (Orange Tabby -> Cinder Drake -> Panda -> Axolotl)
+      fireEvent.press(view.getByTestId('style-store-char-cinder_drake'));
+      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
+      expect(view.getByText(/3D Cinder Drake/)).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('style-store-char-panda'));
+      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
+      expect(view.getByText(/3D Panda/)).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('style-store-char-axolotl'));
+      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
 
       fireEvent.press(view.getByTestId('style-store-3d-clip-attack'));
       expect(view.getByText(/Double-Paw Lunge/)).toBeTruthy();
@@ -584,7 +592,8 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       fireEvent.press(view.getByTestId('style-store-stop-emote'));
       expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
 
-      // Trigger Gameplay Emotions live on 3D face & body attitude via the Faces tab
+      // Trigger Gameplay Emotions live on 3D face & body attitude via the Faces tab (even on non-Axolotl!)
+      fireEvent.press(view.getByTestId('style-store-char-corgi'));
       fireEvent.press(view.getByTestId('style-store-tab-emotions'));
       fireEvent.press(view.getByTestId('style-store-emotion-dizzy_ko'));
       expect(view.getByText(/3D Face:/)).toBeTruthy();
@@ -595,9 +604,9 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       fireEvent.press(view.getByTestId('style-store-tab-eyes'));
       fireEvent.press(view.getByTestId('style-store-eye-star_eyes'));
       expect(view.getByText(/3D Eyes:/)).toBeTruthy();
-      expect(WardrobeStorage.get('axolotl').eyeStyle).toBe('star_eyes');
+      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('star_eyes');
       fireEvent.press(view.getByTestId('style-store-eye-default'));
-      expect(WardrobeStorage.get('axolotl').eyeStyle).toBe('default');
+      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('default');
 
       // Switching back to 2D restores the 2D SVG rig cleanly
       fireEvent.press(view.getByTestId('style-store-mode-2d'));
@@ -605,6 +614,7 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
 
       // Persisted wardrobe loadouts remain completely untouched by 3D preview mode
+      expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(0);
       expect(countEquippedCosmetics(WardrobeStorage.get('axolotl'))).toBe(0);
       view.unmount();
     });
