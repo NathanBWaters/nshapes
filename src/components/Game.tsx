@@ -5,6 +5,13 @@ import AdventureMode from '@/adventure/AdventureMode';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import type { AdventureSave } from '@/adventure/types';
 import SpireMode from '@/spire/components/SpireMode';
+import { loadSpireMeta } from '@/spire/save';
+import {
+  evaluateFreePlayWardrobeUnlocks,
+  evaluateSpireWardrobeUnlocks,
+  type WardrobeAssetKey,
+} from '@/rig/cosmeticUnlocks';
+import { WardrobeStorage } from '@/rig/wardrobeStore';
 import PrismMode from '@/prism/components/PrismMode';
 import { resetPrismStorage } from '@/prism/save';
 import type { StarterDeckId } from '@/prism/types';
@@ -194,6 +201,42 @@ const Game: React.FC<GameProps> = ({
     const t = setTimeout(() => setSocialToast(null), 4500);
     return () => clearTimeout(t);
   }, [socialToast]);
+
+  // Quietly sync all previously earned wardrobe assets from Adventure, Starfall Summit, and Free Play saves on startup
+  useEffect(() => {
+    try {
+      const earned: WardrobeAssetKey[] = [];
+      const adv = loadAdventureSave();
+      if (adv.unlockedCosmetics && adv.unlockedCosmetics.length > 0) {
+        earned.push(...adv.unlockedCosmetics);
+      }
+      const spireMeta = loadSpireMeta();
+      earned.push(
+        ...evaluateSpireWardrobeUnlocks({
+          clearedAct1Boss: spireMeta.bestFloor >= 6 || spireMeta.victories > 0,
+          wonClimb: spireMeta.victories > 0,
+          highestAscensionCleared: spireMeta.highestAscensionCleared,
+          completedDaily: (spireMeta.completedDailyDates?.length ?? 0) > 0,
+        })
+      );
+      const fp = FreePlayRecordsStorage.load();
+      const maxDailySets = Object.values(fp.dailyHistory).reduce(
+        (m, entry) => Math.max(m, entry.bestSets),
+        0
+      );
+      earned.push(
+        ...evaluateFreePlayWardrobeUnlocks({
+          setsMatched: Math.max(fp.zen.totalSets, maxDailySets),
+          completedDaily: Object.keys(fp.dailyHistory).length > 0,
+        })
+      );
+      if (earned.length > 0) {
+        WardrobeStorage.unlockAssets(earned);
+      }
+    } catch {
+      // Ignore storage failures on startup reconciliation
+    }
+  }, [resetRevision]);
 
   // Handle `?friend=<CODE>` 1-tap Mutual Friend Invite on startup
   useEffect(() => {

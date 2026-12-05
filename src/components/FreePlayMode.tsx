@@ -56,6 +56,9 @@ import FreePlayHeader from './FreePlayHeader';
 import GameBoard from './GameBoard';
 import Icon from './Icon';
 import Notification from './Notification';
+import { WardrobeUnlockModal } from './wardrobe/WardrobeUnlockModal';
+import { evaluateFreePlayWardrobeUnlocks, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
+import { WardrobeStorage } from '@/rig/wardrobeStore';
 
 export type FreePlaySubMode = 'zen' | 'daily';
 
@@ -218,6 +221,10 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   }, []);
 
   const dailyDateKey = useMemo(() => normalizeDateKey(initialDailyDate), [initialDailyDate]);
+  const [pendingWardrobeUnlocks, setPendingWardrobeUnlocks] = useState<{
+    assetKeys: WardrobeAssetKey[];
+    eyebrow: string;
+  } | null>(null);
 
   const [records, setRecords] = useState<FreePlayRecords>(() => FreePlayRecordsStorage.load());
   const [subMode, setSubMode] = useState<FreePlaySubMode | null>(null);
@@ -466,6 +473,21 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     }
 
     playSound('confirm');
+    const newly =
+      evaluation.sets > 0
+        ? WardrobeStorage.unlockAssets(
+            evaluateFreePlayWardrobeUnlocks({
+              setsMatched: Math.max(evaluation.sets, nextRecords.zen.totalSets),
+              completedDaily: true,
+            })
+          )
+        : [];
+    if (newly.length > 0) {
+      setPendingWardrobeUnlocks({
+        assetKeys: newly,
+        eyebrow: 'FREE PLAY DAILY REWARD',
+      });
+    }
     setDailyResults({ evaluation, shareCard, isNewBest });
   }, [
     clearPendingTimers,
@@ -646,6 +668,19 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           tenSetElapsedMs,
         });
         setRecords(nextRecords);
+
+        const newly = WardrobeStorage.unlockAssets(
+          evaluateFreePlayWardrobeUnlocks({
+            setsMatched: Math.max(nextSessionSets, nextRecords.zen.totalSets),
+            completedDaily: Object.keys(nextRecords.dailyHistory).length > 0,
+          })
+        );
+        if (newly.length > 0) {
+          setPendingWardrobeUnlocks({
+            assetKeys: newly,
+            eyebrow: 'FREE PLAY MILESTONE',
+          });
+        }
 
         if (ZEN_MILESTONES.has(nextSessionSets) || (nextSessionSets > 50 && nextSessionSets % 50 === 0)) {
           playSound('confirm');
@@ -918,6 +953,13 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             </TouchableOpacity>
           </View>
         </ScrollView>
+        <WardrobeUnlockModal
+          visible={Boolean(pendingWardrobeUnlocks)}
+          assetKeys={pendingWardrobeUnlocks?.assetKeys ?? []}
+          character={defaultCharacter}
+          eyebrow={pendingWardrobeUnlocks?.eyebrow}
+          onClose={() => setPendingWardrobeUnlocks(null)}
+        />
       </View>
     );
   }
@@ -1022,7 +1064,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           onUseHint={handleUseHint}
           triggerHint={hintTrigger > 0 ? hintTrigger : undefined}
           triggerClearHint={clearHintTrigger > 0 ? clearHintTrigger : undefined}
-          isPaused={!appActive}
+          isPaused={!appActive || Boolean(pendingWardrobeUnlocks)}
           autoPlayer={autoPlayer}
           connections={state.connections}
           triggerCardSlot={keyCardSlot}
@@ -1031,6 +1073,13 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       </View>
 
       <Particles />
+      <WardrobeUnlockModal
+        visible={Boolean(pendingWardrobeUnlocks)}
+        assetKeys={pendingWardrobeUnlocks?.assetKeys ?? []}
+        character={defaultCharacter}
+        eyebrow={pendingWardrobeUnlocks?.eyebrow}
+        onClose={() => setPendingWardrobeUnlocks(null)}
+      />
     </View>
   );
 };

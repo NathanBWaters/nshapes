@@ -11,7 +11,7 @@
  * the card rise in after it, and only then does the new fighter act. No flash.
  * Reduced motion: the faces cross-fade, nothing turns, rays stand still.
  */
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, withDelay, withSpring, Easing, cancelAnimation, runOnJS, ReduceMotion } from 'react-native-reanimated';
@@ -22,7 +22,9 @@ import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
 import { WeaponAvatar } from '@/components/weapons';
+import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
@@ -52,6 +54,84 @@ import { evolutionsMechanicId } from '../lessons';
 import { companionVoice } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { REVEAL_EXIT_MS } from './ResultsMotion';
+import { WeaponUpgradeCelebration } from './WeaponUpgradeDelta';
+
+export interface BatchedWeaponLevelUp {
+  weaponId: string;
+  fromLevel: number;
+  toLevel: number;
+  stars: number[];
+}
+
+export type RevealStep =
+  | { kind: 'single'; unlock: Unlock }
+  | { kind: 'weapon_level_ups'; items: BatchedWeaponLevelUp[]; stars: number[] }
+  | { kind: 'cosmetics'; assetKeys: WardrobeAssetKey[]; stars: number[] };
+
+/**
+ * Groups an Adventure unlock queue into reveal screens:
+ *  - New weapons, new evolutions, fighters, boss belt slots, campaign features,
+ *    and secret paths each get their own dedicated milestone screen.
+ *  - All weapon level-ups earned from the battle/bounties are merged into ONE
+ *    summary screen (merging repeated copies of the same weapon into a single
+ *    cumulative `fromLevel -> toLevel` upgrade).
+ *  - All newly unlocked wardrobe assets (cosmetics, eye styles, emotes) are
+ *    combined into ONE live-equip dress-up screen.
+ */
+export const groupUnlockSteps = (unlocks: readonly Unlock[]): RevealStep[] => {
+  const steps: RevealStep[] = [];
+  let levelUpStep: Extract<RevealStep, { kind: 'weapon_level_ups' }> | null = null;
+  let cosmeticStep: Extract<RevealStep, { kind: 'cosmetics' }> | null = null;
+
+  for (const u of unlocks) {
+    if (u.kind === 'weapon' && u.level !== undefined) {
+      if (!levelUpStep) {
+        levelUpStep = { kind: 'weapon_level_ups', items: [], stars: [] };
+        steps.push(levelUpStep);
+      }
+      if (!levelUpStep.stars.includes(u.star)) levelUpStep.stars.push(u.star);
+      const itemFrom = u.fromLevel ?? Math.max(1, u.level - 1);
+      const existing = levelUpStep.items.find(it => it.weaponId === u.id);
+      if (existing) {
+        existing.fromLevel = Math.min(existing.fromLevel, itemFrom);
+        existing.toLevel = Math.max(existing.toLevel, u.level);
+        if (!existing.stars.includes(u.star)) existing.stars.push(u.star);
+      } else {
+        levelUpStep.items.push({
+          weaponId: u.id,
+          fromLevel: itemFrom,
+          toLevel: u.level,
+          stars: [u.star],
+        });
+      }
+      continue;
+    }
+
+    if (u.kind === 'cosmetic') {
+      if (!cosmeticStep) {
+        cosmeticStep = { kind: 'cosmetics', assetKeys: [], stars: [] };
+        steps.push(cosmeticStep);
+      }
+      if (!cosmeticStep.assetKeys.includes(u.id)) cosmeticStep.assetKeys.push(u.id);
+      if (!cosmeticStep.stars.includes(u.star)) cosmeticStep.stars.push(u.star);
+      continue;
+    }
+
+    steps.push({ kind: 'single', unlock: u });
+  }
+
+  return steps;
+};
+
+const formatBatchSourceLabel = (stars: readonly number[]): string => {
+  const positive = stars.filter(s => s > 0).sort((a, b) => a - b);
+  const hasBounty = stars.includes(0);
+  if (positive.length === 0) return 'Bounty reward';
+  const minS = positive[0];
+  const maxS = positive[positive.length - 1];
+  const starStr = minS === maxS ? `${'★'.repeat(minS)}` : `${'★'.repeat(minS)}–${'★'.repeat(maxS)}`;
+  return hasBounty ? `${starStr} & Bounty rewards` : `${starStr} reward`;
+};
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
@@ -275,14 +355,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     if (!reduced) opened.value = withDelay(OPEN_HERO_MS, withSpring(1, SPRING.lively));
   }, [unlocks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const current = unlocks[i];
-  const isLevelUp = current?.kind === 'weapon' && current.level !== undefined;
+  const steps = useMemo(() => groupUnlockSteps(unlocks), [unlocks]);
+  const currentStep = steps[i];
+  const isBatchedStep =
+    currentStep?.kind === 'weapon_level_ups' || currentStep?.kind === 'cosmetics';
   useEffect(() => {
-    if (isLevelUp) {
-      setRevealed(true);
-      setActing(true);
+    if (!isBatchedStep) return;
+    setRevealed(true);
+    setActing(true);
+    if (!soundPlayed.current) {
+      soundPlayed.current = true;
+      if (currentStep.kind === 'weapon_level_ups') {
+        if (typeof band?.cue === 'function') band.cue('levelUp');
+        else sfx('unlock');
+      } else {
+        sfx('unlock');
+      }
     }
-  }, [i, isLevelUp]);
+  }, [i, isBatchedStep, currentStep?.kind]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.value }));
   const openStyle = useAnimatedStyle(() => ({
@@ -296,21 +386,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     transform: [{ scale: 0.95 + ring.value * 0.75 }],
   }));
 
-  const u = unlocks[i];
-  if (!u) return null;
+  if (!currentStep) return null;
 
-  const display = describeUnlock(u);
-  const { icon, accent } = display;
+  const u = currentStep.kind === 'single' ? currentStep.unlock : null;
+  const levelUpStep = currentStep.kind === 'weapon_level_ups' ? currentStep : null;
+  const cosmeticsStep = currentStep.kind === 'cosmetics' ? currentStep : null;
+  const display = u ? describeUnlock(u) : null;
+  const icon = display?.icon ?? 'delapouite/upgrade';
+  const accent = display?.accent ?? (cosmeticsStep ? '#EC4899' : '#10B981');
   const builds = weaponBuilds(save);
-  const fighter = u.kind === 'fighter' ? getFighter(u.name) : null;
-  const w = u.kind === 'weapon' ? getArmoryWeapon(u.id, builds) : null;
-  const weaponBountyCount = w && u.kind === 'weapon' && u.level === undefined ? getWeaponBounties(w.id).length : 0;
-  const evo = u.kind === 'evolution' ? getWeaponEvolution(u.id) ?? null : null;
+  const fighter = u && u.kind === 'fighter' ? getFighter(u.name) : null;
+  const w = u && u.kind === 'weapon' ? getArmoryWeapon(u.id, builds) : null;
+  const weaponBountyCount = w && u && u.kind === 'weapon' && u.level === undefined ? getWeaponBounties(w.id).length : 0;
+  const evo = u && u.kind === 'evolution' ? getWeaponEvolution(u.id) ?? null : null;
   const evoWeapon = evo ? getArmoryWeapon(evo.weaponId, builds) ?? null : null;
-  const slotUnlock = u.kind === 'weapon_slot' ? u : null;
-  const feature = u.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
-  const path = u.kind === 'path' ? getLevel(u.levelId) : null;
-  const last = i + 1 >= unlocks.length;
+  const slotUnlock = u && u.kind === 'weapon_slot' ? u : null;
+  const feature = u && u.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
+  const path = u && u.kind === 'path' ? getLevel(u.levelId) : null;
+  const last = i + 1 >= steps.length;
   const openFeature = feature?.open && last && onOpenFeature ? feature.open : null;
   const trial = fighter && !save.seenMechanics.includes(fighter.signature)
     ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature) ?? null
@@ -321,8 +414,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const playUnlockSound = () => {
     if (soundPlayed.current) return;
     soundPlayed.current = true;
-    if (u.kind === 'weapon') band.audition(u.id);
-    else if (u.kind === 'evolution') band.auditionEvolution(u.id);
+    if (u?.kind === 'weapon') band.audition(u.id);
+    else if (u?.kind === 'evolution') band.auditionEvolution(u.id);
     else sfx('unlock');
   };
 
@@ -416,7 +509,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   };
   const advance = () => {
     clearTimers();
-    if (i + 1 >= unlocks.length) {
+    if (i + 1 >= steps.length) {
       if (revealing.current) return;
       revealing.current = true;
       setExiting(true);
@@ -455,18 +548,32 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   };
 
   const belt = equippedCharms(save);
-  const charmEquipped = u.kind === 'weapon' && belt.includes(u.id);
+  const charmEquipped = Boolean(u && u.kind === 'weapon' && belt.includes(u.id));
   const charmsFull = belt.length >= charmSlots(save);
   const evoWeaponOwned = Boolean(evoWeapon && save.armory.includes(evoWeapon.id));
   const evoWeaponOnBelt = Boolean(evoWeapon && belt.includes(evoWeapon.id));
   const evoAlreadyEquipped = Boolean(evo && evoWeapon && equippedEvolutionOf(save, evoWeapon.id) === evo.id);
-  const sourceLabel = path
-    ? 'Secret'
-    : slotUnlock
-      ? `Boss milestone · ${slotUnlock.levelId}`
-      : u.star === 0
-        ? 'Bounty reward'
-        : `${'★'.repeat(u.star)} reward`;
+  const sourceLabel = levelUpStep
+    ? formatBatchSourceLabel(levelUpStep.stars)
+    : cosmeticsStep
+      ? formatBatchSourceLabel(cosmeticsStep.stars)
+      : path
+        ? 'Secret'
+        : slotUnlock
+          ? `Boss milestone · ${slotUnlock.levelId}`
+          : (u?.star ?? 0) === 0
+            ? 'Bounty reward'
+            : `${'★'.repeat(u!.star)} reward`;
+
+  const stepHeadline = levelUpStep
+    ? levelUpStep.items.length === 1
+      ? `${getArmoryWeapon(levelUpStep.items[0].weaponId, builds)?.name ?? 'Weapon'} Leveled Up!`
+      : `${levelUpStep.items.length} Weapons Leveled Up!`
+    : cosmeticsStep
+      ? cosmeticsStep.assetKeys.length === 1
+        ? 'New Look Unlocked!'
+        : `${cosmeticsStep.assetKeys.length} New Looks Unlocked!`
+      : (display?.headline ?? 'Reward Unlocked!');
 
   const handleEquipEvoAction = () => {
     if (!evo || !evoWeapon) return;
@@ -547,7 +654,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         ]}
       >
         <Animated.View style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} pointerEvents="none" />
-        {unlocks.length > 1 && !exiting && (
+        {steps.length > 1 && !exiting && (
           <View style={[st.topActions, { top: Math.max(insets.top, 8) + 6, right: Math.max(insets.right, 14) }]}>
             <TouchableOpacity
               testID="unlock-claim-all"
@@ -555,9 +662,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               style={st.claimAllBtn}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel={`Claim all ${unlocks.length - i} remaining rewards`}
+              accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}
             >
-              <Text style={st.claimAllText}>Claim All ({unlocks.length - i})</Text>
+              <Text style={st.claimAllText}>Claim All ({steps.length - i})</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -569,11 +676,87 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         >
           <Animated.View style={leaveStyle}>
           <Rise key={`heads-${i}`} delay={i === 0 ? OPEN_TEXT_MS : 0} reduced={reduced} style={st.heads}>
-            <Text style={st.eyebrow}>{sourceLabel}{unlocks.length > 1 ? `  ·  ${i + 1} of ${unlocks.length}` : ''}</Text>
-            <Text style={[st.headline, isShortLandscape && st.headlineCompact]}>{display.headline}</Text>
+            <Text style={st.eyebrow}>{sourceLabel}{steps.length > 1 ? `  ·  ${i + 1} of ${steps.length}` : ''}</Text>
+            <Text style={[st.headline, isShortLandscape && st.headlineCompact]}>{stepHeadline}</Text>
           </Rise>
           </Animated.View>
 
+          {levelUpStep ? (
+            <Animated.View key={`levelups-${i}`} style={[st.batchContainer, leaveStyle]} testID="unlock-batched-level-ups">
+              <Rise delay={STAGGER.item} reduced={reduced} style={{ alignSelf: 'stretch' }}>
+                <CompanionBubble
+                  character={save.selectedFighter}
+                  tone="dark"
+                  mood="victory"
+                  avatarSize={36}
+                  text={
+                    levelUpStep.items.length === 1
+                      ? `${companionVoice(save.selectedFighter).cheer} Your weapon leveled up — check out what improved!`
+                      : `${companionVoice(save.selectedFighter).cheer} ${levelUpStep.items.length} weapons leveled up at once — here’s every stat boost!`
+                  }
+                  style={{ alignSelf: 'stretch' }}
+                />
+              </Rise>
+
+              <View style={st.batchList}>
+                {levelUpStep.items.map((item, idx) => {
+                  const build = builds[item.weaponId];
+                  const upgraded = getArmoryWeapon(item.weaponId, {
+                    ...builds,
+                    [item.weaponId]: { level: item.toLevel, tuning: build?.tuning ?? {} },
+                  });
+                  if (!upgraded) return null;
+                  const onBelt = belt.includes(item.weaponId);
+                  const starTag = formatBatchSourceLabel(item.stars).toUpperCase();
+                  return (
+                    <Rise
+                      key={`${item.weaponId}-${item.toLevel}`}
+                      delay={Math.min(idx + 1, 5) * STAGGER.card}
+                      reduced={reduced}
+                      style={{ alignSelf: 'stretch', gap: 6 }}
+                    >
+                      <WeaponUpgradeCelebration
+                        weapon={upgraded}
+                        fromLevel={item.fromLevel}
+                        toLevel={item.toLevel}
+                        tuning={build?.tuning}
+                        sourceLabel={`${onBelt ? 'ON YOUR BELT' : 'ARMORY'} · ${starTag}`}
+                        testID={`unlock-levelup-card-${item.weaponId}`}
+                      />
+                      {!onBelt && !charmsFull && (
+                        <TouchableOpacity
+                          testID={`unlock-levelup-equip-${item.weaponId}`}
+                          onPress={() => {
+                            sfx('confirm');
+                            band.audition(item.weaponId);
+                            onEquipCharm(item.weaponId);
+                          }}
+                          style={st.batchEquipBtn}
+                          activeOpacity={0.85}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Equip ${upgraded.name} on belt`}
+                        >
+                          <Icon name="lorc/belt-buckles" size={14} color={INK} noShadow />
+                          <Text style={st.batchEquipBtnText}>{`Equip ${upgraded.name} on Belt`}</Text>
+                        </TouchableOpacity>
+                      )}
+                    </Rise>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ) : cosmeticsStep ? (
+            <Animated.View key={`cosmetics-${i}`} style={[st.batchContainer, leaveStyle]}>
+              <WardrobeUnlockView
+                assetKeys={cosmeticsStep.assetKeys}
+                character={save.selectedFighter}
+                compact={isShortLandscape}
+                reduced={reduced}
+                testID="unlock-batched-cosmetics"
+              />
+            </Animated.View>
+          ) : (
+          <>
           <Animated.View style={[st.heroWrap, isShortLandscape && st.heroWrapCompact, openStyle]}>
             <Rays color={accent} still={reduced} />
             <Animated.View pointerEvents="none" style={[st.revealRing, { borderColor: accent }, ringStyle]} />
@@ -619,16 +802,16 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
           {!revealed ? (
             <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
-              <Text style={st.tease}>{display.tease}</Text>
+              <Text style={st.tease}>{display?.tease}</Text>
             </Rise>
           ) : (
             <Animated.View key={`detail-${i}`} style={[{ alignSelf: 'stretch', gap: 12, alignItems: 'center' }, leaveStyle]}>
-              <Rise delay={isLevelUp ? 0 : detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={{ alignItems: 'center', gap: 4 }}>
-                <Text style={st.name}>{display.name}</Text>
-                {display.badge && <Text style={[st.rarity, { color: accent }]}>{display.badge}</Text>}
+              <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={{ alignItems: 'center', gap: 4 }}>
+                <Text style={st.name}>{display?.name}</Text>
+                {display?.badge && <Text style={[st.rarity, { color: accent }]}>{display.badge}</Text>}
               </Rise>
 
-              <Rise delay={isLevelUp ? STAGGER.item : detailAt(1, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
+              <Rise delay={detailAt(1, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
               <CompanionBubble
                 character={fighter ? fighter.name : save.selectedFighter}
                 tone="dark"
@@ -643,7 +826,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         : `${companionVoice(save.selectedFighter).cheer} 5th weapon slot unlocked — unleash a full-belt engine!`
                       : evo && evoWeapon
                         ? `${companionVoice(save.selectedFighter).cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-                        : u.kind === 'weapon' && u.firstWeapon
+                        : u && u.kind === 'weapon' && u.firstWeapon
                           ? `${companionVoice(save.selectedFighter).cheer} Our first weapon! I clipped it on. It fires by itself.`
                           : `${companionVoice(save.selectedFighter).cheer} Look what we won!`
                 }
@@ -651,7 +834,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               />
               </Rise>
 
-              <Rise delay={isLevelUp ? 2 * STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
+              <Rise delay={detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
               <View style={st.card}>
                 <Text style={st.cardTitle}>
                   {path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}
@@ -712,7 +895,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                     </Text>
                   </>
                 ))}
-                {w && (
+                {w && u && (
                   <>
                     {u.kind === 'weapon' && u.level !== undefined && (
                       <Text style={[st.rowBody, { color: '#5EEAD4' }]}>
@@ -790,7 +973,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         Ready as soon as you unlock {evoWeapon.name} in your Armory!
                       </Text>
                     )}
-                    {u.kind === 'evolution' && u.firstEvolution && evoMechanic && (
+                    {u && u.kind === 'evolution' && u.firstEvolution && evoMechanic && (
                       <View style={st.charmBox}>
                         <Text style={st.rowTitle}>How Weapon Evolutions work</Text>
                         {evoMechanic.body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
@@ -810,10 +993,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               </Rise>
             </Animated.View>
           )}
+          </>
+          )}
         </ScrollView>
 
         <View style={[st.footer, isShortLandscape && st.footerCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) }]}>
-          {!revealed ? (
+          {!revealed && !isBatchedStep ? (
             <Rise key={`reveal-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced} style={st.footerInner}>
             <TouchableOpacity testID="unlock-reveal" onPress={reveal} style={st.cta} activeOpacity={0.85}>
               <Text style={st.ctaText}>Reveal</Text>
@@ -821,7 +1006,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </Rise>
           ) : (
             <Animated.View style={[st.footerInner, leaveStyle]}>
-            <Rise key={`act-${i}`} delay={isLevelUp ? 2 * STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
+            <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
+        {isBatchedStep && (
+          <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+            <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
+          </TouchableOpacity>
+        )}
         {fighter && (
           <>
             <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); onUseFighter(fighter.name); advance(); }} style={st.cta} activeOpacity={0.85}>
@@ -1104,6 +1294,21 @@ const st = StyleSheet.create({
   ctaText: { color: INK, fontWeight: '900', fontSize: 15, letterSpacing: 1.2, textTransform: 'uppercase', textAlign: 'center' },
   secondary: { paddingVertical: 8 },
   secondaryText: { color: MUTED, fontWeight: '700', textDecorationLine: 'underline' },
+  batchContainer: { alignSelf: 'stretch', gap: 12 },
+  batchList: { alignSelf: 'stretch', gap: 12 },
+  batchEquipBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: GOLD,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  batchEquipBtnText: { color: INK, fontWeight: '900', fontSize: 12.5 },
 });
 
 export default UnlockReveal;

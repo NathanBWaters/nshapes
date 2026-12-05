@@ -7,7 +7,10 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Icon, { IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
+import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { WeaponAvatar } from '@/components/weapons';
+import { describeWardrobeAsset, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
+import type { CosmeticItemDef } from '@/rig/types';
 import { COLORS } from '@/utils/colors';
 import type { CharacterName, Weapon } from '@/types';
 import type { AdventureSave, RewardDef } from '../types';
@@ -42,6 +45,10 @@ export interface UnlockableDisplay {
   weapon?: Weapon;
   /** For per-weapon evolutions: the recipient Armory weapon */
   evolutionWeapon?: Weapon;
+  /** For wardrobe cosmetics: the cosmetic item def (rendered via CosmeticThumb) */
+  cosmeticItem?: CosmeticItemDef;
+  /** For wardrobe assets: canonical asset key */
+  cosmeticAssetKey?: WardrobeAssetKey;
   /** For weapon_slot unlocks: the new belt slot count (4 or 5) */
   slotNumber?: 4 | 5;
 }
@@ -89,6 +96,24 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
         badge: parentWeapon ? `${parentWeapon.name.toUpperCase()} EVOLUTION` : 'WEAPON EVOLUTION',
         accent: evo?.accent ?? '#7C3AED',
         evolutionWeapon: parentWeapon,
+      };
+    }
+    case 'cosmetic': {
+      const asset = describeWardrobeAsset(u.id);
+      const label = asset?.categoryLabel ?? 'Wardrobe';
+      return {
+        kind: u.kind,
+        name: asset?.name ?? 'New Look',
+        revealed: asset ? `${asset.name} (${label})` : 'New Look',
+        secret: `A new ${label.toLowerCase()}`,
+        bountySecret: asset ? `${asset.name} (${label})` : 'Wardrobe Look',
+        icon: asset?.icon ?? 'delapouite/jester-hat',
+        headline: 'New look unlocked!',
+        tease: asset?.tagline ?? 'Fresh style for your fighter!',
+        badge: label.toUpperCase(),
+        accent: '#EC4899',
+        cosmeticItem: asset?.cosmetic,
+        cosmeticAssetKey: u.id,
       };
     }
   }
@@ -180,6 +205,9 @@ export const UnlockableAvatar: React.FC<{
         </View>
       </View>
     );
+  }
+  if (display.cosmeticItem) {
+    return <CosmeticThumb item={display.cosmeticItem} size={size} />;
   }
   return <Icon name={display.icon} size={iconSize} color={iconColor} />;
 };

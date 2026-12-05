@@ -39,6 +39,7 @@ export { SkeletalRigRenderer } from './SkeletalRigRenderer';
 
 export * from './characters';
 export * from './cosmetics';
+export * from './cosmeticUnlocks';
 export * from './emotes';
 
 /** Complete unified free Style Store & Skeletal Rig catalog. */

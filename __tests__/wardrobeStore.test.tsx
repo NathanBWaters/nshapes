@@ -600,11 +600,14 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       fireEvent.press(view.getByTestId('style-store-emotion-silly_blep'));
       expect(view.getByText(/3D Face:/)).toBeTruthy();
 
-      // Swap Eye Styles live on 3D face via the Eyes tab
+      // Swap Eye Styles live on 3D face via the Eyes tab (locked star_eyes shows lock hint; starter spiral_swirl equips cleanly)
       fireEvent.press(view.getByTestId('style-store-tab-eyes'));
       fireEvent.press(view.getByTestId('style-store-eye-star_eyes'));
+      expect(view.getByText(/Locked ·/)).toBeTruthy();
+      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('default');
+      fireEvent.press(view.getByTestId('style-store-eye-spiral_swirl'));
       expect(view.getByText(/3D Eyes:/)).toBeTruthy();
-      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('star_eyes');
+      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('spiral_swirl');
       fireEvent.press(view.getByTestId('style-store-eye-default'));
       expect(WardrobeStorage.get('corgi').eyeStyle).toBe('default');
 

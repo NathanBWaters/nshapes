@@ -62,7 +62,7 @@ export default {
       await h.until('style-store-modal');
       await h.advance(320);
     },
-    trigger: (page, h) => h.tap('style-store-item-royal_crown'),
+    trigger: (page, h) => h.tap('style-store-item-propeller_beanie'),
     clip: 'style-store-hero-stage',
     frames: 48,
     ambient: 0,

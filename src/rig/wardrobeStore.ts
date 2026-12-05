@@ -15,6 +15,15 @@ import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import { getCosmeticById, resolveCosmeticColors } from './cosmetics';
+import {
+  ALL_WARDROBE_ASSET_KEYS,
+  STARTER_WARDROBE_ASSET_KEYS,
+  cosmeticAssetKey,
+  emoteAssetKey,
+  eyeAssetKey,
+  isValidWardrobeAssetKey,
+  type WardrobeAssetKey,
+} from './cosmeticUnlocks';
 import { isValidEyeStyleId } from './emotions';
 import { resolveRigCharacterId } from './mannequin';
 import {
@@ -33,16 +42,19 @@ import {
 } from './types';
 
 export const WARDROBE_STORAGE_KEY = 'nshapes_wardrobe_v1';
-const WARDROBE_STORAGE_VERSION = 2;
+const WARDROBE_STORAGE_VERSION = 3;
 
 interface PersistedWardrobePayload {
   version: number;
   loadouts: Partial<Record<RigCharacterId, WardrobeLoadout>>;
+  unlockedAssets?: WardrobeAssetKey[];
 }
 
 export type WardrobeListener = (map: CharacterWardrobeMap) => void;
+export type WardrobeUnlockListener = (unlocked: ReadonlySet<WardrobeAssetKey>) => void;
 
 const listeners = new Set<WardrobeListener>();
+const unlockListeners = new Set<WardrobeUnlockListener>();
 
 export function createEmptyLoadout(): WardrobeLoadout {
   return {
@@ -185,6 +197,97 @@ function notifyListeners(map: CharacterWardrobeMap): void {
   });
 }
 
+function notifyUnlockListeners(unlocked: ReadonlySet<WardrobeAssetKey>): void {
+  const snapshot = new Set<WardrobeAssetKey>(unlocked);
+  unlockListeners.forEach((fn) => {
+    try {
+      fn(snapshot);
+    } catch {
+      // Never break sibling subscribers
+    }
+  });
+}
+
+/** Collects any wardrobe assets already equipped on any character so legacy players keep everything they wore. */
+function collectEquippedAssetKeys(map: CharacterWardrobeMap): WardrobeAssetKey[] {
+  const out: WardrobeAssetKey[] = [];
+  for (const id of RIG_CHARACTER_IDS) {
+    const lo = map[id];
+    if (!lo) continue;
+    for (const slot of COSMETIC_SLOTS) {
+      const itemId = lo[slot];
+      if (itemId) {
+        const k = cosmeticAssetKey(itemId);
+        if (isValidWardrobeAssetKey(k)) out.push(k);
+      }
+    }
+    if (lo.eyeStyle && lo.eyeStyle !== 'default') {
+      const k = eyeAssetKey(lo.eyeStyle);
+      if (isValidWardrobeAssetKey(k)) out.push(k);
+    }
+    if (lo.favoriteEmoteId) {
+      const k = emoteAssetKey(lo.favoriteEmoteId);
+      if (isValidWardrobeAssetKey(k)) out.push(k);
+    }
+  }
+  return out;
+}
+
+function normalizeUnlockedAssetSet(
+  rawList: unknown,
+  map?: CharacterWardrobeMap
+): Set<WardrobeAssetKey> {
+  const set = new Set<WardrobeAssetKey>(STARTER_WARDROBE_ASSET_KEYS);
+  if (Array.isArray(rawList)) {
+    for (const entry of rawList) {
+      if (isValidWardrobeAssetKey(entry)) {
+        set.add(entry);
+      }
+    }
+  }
+  if (map) {
+    for (const key of collectEquippedAssetKeys(map)) {
+      set.add(key);
+    }
+  }
+  return set;
+}
+
+function readPersistedUnlockedRaw(): unknown {
+  const raw = readRawStorage();
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PersistedWardrobePayload>;
+    return parsed?.unlockedAssets;
+  } catch {
+    return undefined;
+  }
+}
+
+export function loadUnlockedWardrobeAssets(): Set<WardrobeAssetKey> {
+  const map = loadWardrobeMap();
+  return normalizeUnlockedAssetSet(readPersistedUnlockedRaw(), map);
+}
+
+export function saveWardrobeState(
+  map: CharacterWardrobeMap,
+  unlocked?: ReadonlySet<WardrobeAssetKey> | readonly WardrobeAssetKey[]
+): void {
+  const clean = cloneMap(map);
+  const resolvedSet =
+    unlocked !== undefined
+      ? normalizeUnlockedAssetSet(Array.isArray(unlocked) ? unlocked : [...unlocked], clean)
+      : normalizeUnlockedAssetSet(readPersistedUnlockedRaw(), clean);
+  const payload: PersistedWardrobePayload = {
+    version: WARDROBE_STORAGE_VERSION,
+    loadouts: clean,
+    unlockedAssets: [...resolvedSet],
+  };
+  writeRawStorage(JSON.stringify(payload));
+  notifyListeners(clean);
+  notifyUnlockListeners(resolvedSet);
+}
+
 export function loadWardrobeMap(): CharacterWardrobeMap {
   const fallback = createDefaultWardrobeMap();
   const raw = readRawStorage();
@@ -225,9 +328,11 @@ export function loadWardrobeMap(): CharacterWardrobeMap {
 
 export function saveWardrobeMap(map: CharacterWardrobeMap): void {
   const clean = cloneMap(map);
+  const unlockedSet = normalizeUnlockedAssetSet(readPersistedUnlockedRaw(), clean);
   const payload: PersistedWardrobePayload = {
     version: WARDROBE_STORAGE_VERSION,
     loadouts: clean,
+    unlockedAssets: [...unlockedSet],
   };
   writeRawStorage(JSON.stringify(payload));
   notifyListeners(clean);
@@ -583,13 +688,65 @@ export const WardrobeStorage = {
     clearRawStorage();
     const empty = createDefaultWardrobeMap();
     notifyListeners(empty);
+    notifyUnlockListeners(new Set<WardrobeAssetKey>(STARTER_WARDROBE_ASSET_KEYS));
     return empty;
   },
+
+  getUnlockedAssets: (): Set<WardrobeAssetKey> => loadUnlockedWardrobeAssets(),
+
+  isAssetUnlocked: (key: WardrobeAssetKey): boolean => loadUnlockedWardrobeAssets().has(key),
+
+  isCosmeticUnlocked: (cosmeticId: string): boolean =>
+    loadUnlockedWardrobeAssets().has(cosmeticAssetKey(cosmeticId)),
+
+  isEyeStyleUnlocked: (eyeStyleId: EyeStyleSelection): boolean =>
+    eyeStyleId === 'default' || loadUnlockedWardrobeAssets().has(eyeAssetKey(eyeStyleId)),
+
+  isEmoteUnlocked: (emoteId: string): boolean =>
+    loadUnlockedWardrobeAssets().has(emoteAssetKey(emoteId)),
+
+  /**
+   * Persist newly unlocked wardrobe assets idempotently.
+   * Returns ONLY the asset keys that were not previously unlocked so callers
+   * know whether to present the live-equip unlock celebration screen.
+   */
+  unlockAssets: (keys: readonly WardrobeAssetKey[]): WardrobeAssetKey[] => {
+    if (!keys || keys.length === 0) return [];
+    const currentMap = loadWardrobeMap();
+    const currentSet = normalizeUnlockedAssetSet(readPersistedUnlockedRaw(), currentMap);
+    const newlyUnlocked: WardrobeAssetKey[] = [];
+    for (const rawKey of keys) {
+      if (!isValidWardrobeAssetKey(rawKey)) continue;
+      if (!currentSet.has(rawKey)) {
+        currentSet.add(rawKey);
+        newlyUnlocked.push(rawKey);
+      }
+    }
+    if (newlyUnlocked.length === 0) return [];
+    const payload: PersistedWardrobePayload = {
+      version: WARDROBE_STORAGE_VERSION,
+      loadouts: cloneMap(currentMap),
+      unlockedAssets: [...currentSet],
+    };
+    writeRawStorage(JSON.stringify(payload));
+    notifyUnlockListeners(currentSet);
+    return newlyUnlocked;
+  },
+
+  /** Dev/studio convenience: unlock every wardrobe asset in the catalog. */
+  unlockAllAssets: (): WardrobeAssetKey[] => WardrobeStorage.unlockAssets(ALL_WARDROBE_ASSET_KEYS),
 
   subscribe: (listener: WardrobeListener): (() => void) => {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
+    };
+  },
+
+  subscribeUnlocks: (listener: WardrobeUnlockListener): (() => void) => {
+    unlockListeners.add(listener);
+    return () => {
+      unlockListeners.delete(listener);
     };
   },
 };

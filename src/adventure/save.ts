@@ -2,6 +2,7 @@
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
 import { isLegacyFighterName, isLegacySkillNodeId, migrateCharacterName } from '@/utils/fighterMigration';
+import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import type { AdventureSave, ScalingPassiveId } from './types';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { isScalingPassiveForFighter } from './data/passives';
@@ -252,6 +253,9 @@ const sanitizeEquippedEvolutions = (raw: unknown): Record<string, string> => {
 const sanitizeValidEvolutionList = (raw: unknown): string[] =>
   sanitizeStringList(raw, normalizeEvoId).filter(isWeaponEvolutionId);
 
+const sanitizeValidCosmeticList = (raw: unknown): WardrobeAssetKey[] =>
+  sanitizeStringList(raw).filter(isValidWardrobeAssetKey);
+
 /** Prune dead/removed Workshop tuning keys and refund their exact coin cost. */
 const pruneRemovedWeaponTuning = (
   raw: unknown
@@ -322,6 +326,9 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   if ('unlockedWeaponEvolutions' in normalized) {
     normalized.unlockedWeaponEvolutions = sanitizeStringList(normalized.unlockedWeaponEvolutions, normalizeEvoId);
   }
+  if ('unlockedCosmetics' in normalized) {
+    normalized.unlockedCosmetics = sanitizeStringList(normalized.unlockedCosmetics);
+  }
   if ('unlockedEvolutions' in normalized) {
     normalized.unlockedEvolutions = sanitizeStringList(normalized.unlockedEvolutions);
   }
@@ -350,6 +357,7 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     weaponTuning,
     equippedEvolutions: sanitizeEquippedEvolutions(save.equippedEvolutions),
     unlockedWeaponEvolutions: sanitizeValidEvolutionList(save.unlockedWeaponEvolutions),
+    unlockedCosmetics: sanitizeValidCosmeticList(save.unlockedCosmetics),
     discoveredEvolutions: sanitizeValidEvolutionList(save.discoveredEvolutions),
     bountyProgress: sanitizeBountyProgress(save.bountyProgress),
     bountyStats: {

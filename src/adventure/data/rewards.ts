@@ -4,6 +4,7 @@
  * index, so they follow the level and bounty tables instead of restating them.
  */
 import type { CharacterName } from '@/types';
+import { cosmeticsForAdventureStar, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import type { AdventureSave, BountyDef, LevelDef, RewardDef, UnlockableFeature } from '../types';
 import { LEVELS, getLevel, isPathHidden } from './levels';
 import { worldNumber } from './biomes';
@@ -20,7 +21,8 @@ export type Unlockable =
   | { kind: 'feature'; id: UnlockableFeature }
   | { kind: 'fighter'; id: CharacterName }
   | { kind: 'weapon'; id: string }
-  | { kind: 'evolution'; id: string };
+  | { kind: 'evolution'; id: string }
+  | { kind: 'cosmetic'; id: WardrobeAssetKey };
 
 /** Everything a reward unlocks besides coins, in the order it is granted and revealed. */
 export const unlockablesOf = (reward: RewardDef): Unlockable[] => [
@@ -28,9 +30,23 @@ export const unlockablesOf = (reward: RewardDef): Unlockable[] => [
   ...(reward.character ? [{ kind: 'fighter', id: reward.character } as const] : []),
   ...(reward.weapons ?? []).map(id => ({ kind: 'weapon', id }) as const),
   ...(reward.evolution ? [{ kind: 'evolution', id: reward.evolution } as const] : []),
+  ...(reward.cosmetics ?? []).map(id => ({ kind: 'cosmetic', id }) as const),
 ];
 
-export const starRewards = (level: LevelDef): RewardDef[] => [level.rewards.star1, level.rewards.star2, level.rewards.star3];
+const withDistributedCosmetics = (level: LevelDef, star: 1 | 2 | 3, reward: RewardDef): RewardDef => {
+  if (level.rules.sandbox) return reward;
+  const distributed = cosmeticsForAdventureStar(level.id, star);
+  if (distributed.length === 0) return reward;
+  const existing = reward.cosmetics ?? [];
+  const merged = [...existing, ...distributed.filter(k => !existing.includes(k))];
+  return merged.length > existing.length ? { ...reward, cosmetics: merged } : reward;
+};
+
+export const starRewards = (level: LevelDef): RewardDef[] => [
+  withDistributedCosmetics(level, 1, level.rewards.star1),
+  withDistributedCosmetics(level, 2, level.rewards.star2),
+  withDistributedCosmetics(level, 3, level.rewards.star3),
+];
 
 export type UnlockSource =
   | { via: 'star'; level: LevelDef; star: number }

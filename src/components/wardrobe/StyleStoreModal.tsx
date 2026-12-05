@@ -71,6 +71,15 @@ import {
   COSMETICS_BY_SLOT,
   resolveCosmeticColors,
 } from '@/rig/cosmetics';
+import {
+  ALL_WARDROBE_ASSET_KEYS,
+  cosmeticAssetKey,
+  emoteAssetKey,
+  eyeAssetKey,
+  formatWardrobeUnlockHint,
+  formatWardrobeUnlockShortHint,
+  getWardrobeUnlockSource,
+} from '@/rig/cosmeticUnlocks';
 import { EMOTES, getEmoteById } from '@/rig/emotes';
 import {
   cleanEyeStyle,
@@ -191,6 +200,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   const {
     loadouts,
+    unlockedAssets,
+    isCosmeticUnlocked,
+    isEyeStyleUnlocked,
+    isEmoteUnlocked,
     storeCharacter,
     setStoreCharacter,
     equipCosmetic,
@@ -325,8 +338,35 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   const currentSlotItems: readonly CosmeticItemDef[] = useMemo(() => {
     if (!isCosmeticSlotTab) return [];
-    return COSMETICS_BY_SLOT[activeTab] ?? [];
-  }, [activeTab, isCosmeticSlotTab]);
+    const list = COSMETICS_BY_SLOT[activeTab] ?? [];
+    return [...list].sort((a, b) => {
+      const ua = isCosmeticUnlocked(a.id) ? 0 : 1;
+      const ub = isCosmeticUnlocked(b.id) ? 0 : 1;
+      return ua - ub;
+    });
+  }, [activeTab, isCosmeticSlotTab, isCosmeticUnlocked]);
+
+  const sortedEyeStyles = useMemo(
+    () =>
+      [...EYE_STYLES].sort((a, b) => {
+        const ua = isEyeStyleUnlocked(a.id) ? 0 : 1;
+        const ub = isEyeStyleUnlocked(b.id) ? 0 : 1;
+        return ua - ub;
+      }),
+    [isEyeStyleUnlocked]
+  );
+
+  const sortedEmotes = useMemo(
+    () =>
+      [...EMOTES].sort((a, b) => {
+        const ua = isEmoteUnlocked(a.id) ? 0 : 1;
+        const ub = isEmoteUnlocked(b.id) ? 0 : 1;
+        return ua - ub;
+      }),
+    [isEmoteUnlocked]
+  );
+
+  const unlockedCount = unlockedAssets.size;
 
   const activeSlotEquippedItem = isCosmeticSlotTab
     ? activeLoadout?.[activeTab]
@@ -380,6 +420,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Cleared ${slot}`);
         return;
       }
+      if (!isCosmeticUnlocked(item.id)) {
+        sfx('click');
+        const hint = formatWardrobeUnlockHint(getWardrobeUnlockSource(cosmeticAssetKey(item.id)));
+        flashCaption(`Locked · ${hint}`);
+        return;
+      }
       const alreadyWorn = activeLoadout?.[slot] === item.id;
       if (alreadyWorn) {
         sfx('deselect');
@@ -402,7 +448,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Equipped ${item.name} — FREE!`);
       }
     },
-    [activeCharId, activeLoadout, equipCosmetic, pulseStagePop, triggerReaction, renderMode, flashCaption]
+    [activeCharId, activeLoadout, equipCosmetic, isCosmeticUnlocked, pulseStagePop, triggerReaction, renderMode, flashCaption]
   );
 
   const handleSelectSwatch = useCallback(
@@ -436,6 +482,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         }
         return;
       }
+      if (!isEyeStyleUnlocked(selection)) {
+        sfx('click');
+        const hint = formatWardrobeUnlockHint(getWardrobeUnlockSource(eyeAssetKey(selection)));
+        flashCaption(`Locked · ${hint}`);
+        return;
+      }
       sfx('confirm');
       setEyeStyle(activeCharId, selection);
       pulseStagePop();
@@ -446,11 +498,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Eyes: ${eyeDef?.name ?? selection} — FREE!`);
       }
     },
-    [activeCharId, activeCharacter.defaultEyeStyle, activeCharacter.name, activeEyeStyle, setEyeStyle, pulseStagePop, renderMode, flashCaption]
+    [activeCharId, activeCharacter.defaultEyeStyle, activeCharacter.name, activeEyeStyle, isEyeStyleUnlocked, setEyeStyle, pulseStagePop, renderMode, flashCaption]
   );
 
   const handlePlayEmote = useCallback(
     (emote: EmoteDef) => {
+      if (renderMode !== '3d' && !isEmoteUnlocked(emote.id)) {
+        sfx('click');
+        const hint = formatWardrobeUnlockHint(getWardrobeUnlockSource(emoteAssetKey(emote.id)));
+        flashCaption(`Locked · ${hint}`);
+        return;
+      }
       sfx('rainbow');
       triggerHaptic('light');
       setPreferNeutralEyes(false);
@@ -465,7 +523,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Emote: ${emote.name}`);
       }
     },
-    [renderMode, flashCaption]
+    [renderMode, isEmoteUnlocked, flashCaption]
   );
 
   const handleStopEmote = useCallback(() => {
@@ -479,12 +537,18 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   const handleToggleFavoriteEmote = useCallback(
     (emote: EmoteDef) => {
+      if (!isEmoteUnlocked(emote.id)) {
+        sfx('click');
+        const hint = formatWardrobeUnlockHint(getWardrobeUnlockSource(emoteAssetKey(emote.id)));
+        flashCaption(`Locked · ${hint}`);
+        return;
+      }
       sfx('click');
       const isFav = activeLoadout?.favoriteEmoteId === emote.id;
       setFavoriteEmote(activeCharId, isFav ? null : emote.id);
       flashCaption(isFav ? `Unpinned ${emote.name}` : `Pinned ${emote.name} as favorite!`);
     },
-    [activeCharId, activeLoadout?.favoriteEmoteId, setFavoriteEmote, flashCaption]
+    [activeCharId, activeLoadout?.favoriteEmoteId, isEmoteUnlocked, setFavoriteEmote, flashCaption]
   );
 
   const handleHeroTap = useCallback(() => {
@@ -549,10 +613,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     triggerHaptic('medium');
     setPreferNeutralEyes(false);
     setPreviewBare(false);
+    const unlockedBySlot = {
+      hat: COSMETICS_BY_SLOT.hat.filter((c) => isCosmeticUnlocked(c.id)),
+      eyewear: COSMETICS_BY_SLOT.eyewear.filter((c) => isCosmeticUnlocked(c.id)),
+      neck: COSMETICS_BY_SLOT.neck.filter((c) => isCosmeticUnlocked(c.id)),
+      outfit: COSMETICS_BY_SLOT.outfit.filter((c) => isCosmeticUnlocked(c.id)),
+      cape: COSMETICS_BY_SLOT.cape.filter((c) => isCosmeticUnlocked(c.id)),
+      prop: COSMETICS_BY_SLOT.prop.filter((c) => isCosmeticUnlocked(c.id)),
+    };
+    const unlockedEmotes = EMOTES.filter((e) => isEmoteUnlocked(e.id));
+    const unlockedEyes = EYE_STYLES.filter((e) => isEyeStyleUnlocked(e.id));
     const rolled = randomizeCharacter(activeCharId, {
-      bySlot: COSMETICS_BY_SLOT,
-      emotes: EMOTES,
-      eyeStyles: EYE_STYLES,
+      bySlot: unlockedBySlot,
+      emotes: unlockedEmotes,
+      eyeStyles: unlockedEyes,
     });
     setSelectedEmotion(null);
     const rolledEmote = getEmoteById(rolled.favoriteEmoteId);
@@ -565,7 +639,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     triggerReaction('ecstatic');
     pulseStagePop();
     flashCaption(`Surprise look for ${activeCharacter.name}!`);
-  }, [activeCharId, activeCharacter.name, randomizeCharacter, triggerReaction, pulseStagePop, flashCaption]);
+  }, [
+    activeCharId,
+    activeCharacter.name,
+    isCosmeticUnlocked,
+    isEmoteUnlocked,
+    isEyeStyleUnlocked,
+    randomizeCharacter,
+    triggerReaction,
+    pulseStagePop,
+    flashCaption,
+  ]);
 
   const handleReset = useCallback(() => {
     sfx('back');
@@ -1281,12 +1365,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </View>
             </TouchableOpacity>
 
-            {/* All 100% Free Cosmetics for this slot */}
+            {/* Cosmetics for this slot (unlocked first, then locked with earn hints) */}
             {currentSlotItems.map((item) => {
-              const isEquipped = activeLoadout?.[activeTab] === item.id;
+              const unlocked = isCosmeticUnlocked(item.id);
+              const isEquipped = unlocked && activeLoadout?.[activeTab] === item.id;
               const thumbColors = isEquipped
                 ? resolveCosmeticColors(item, activeSlotSwatchId)
                 : item.defaultColors;
+              const source = getWardrobeUnlockSource(cosmeticAssetKey(item.id));
+              const shortHint = formatWardrobeUnlockShortHint(source);
               return (
                 <TouchableOpacity
                   key={item.id}
@@ -1295,33 +1382,49 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isEquipped }}
-                  accessibilityLabel={`${item.name}, free${isEquipped ? ', equipped' : ''}`}
+                  accessibilityLabel={
+                    unlocked
+                      ? `${item.name}, free${isEquipped ? ', equipped' : ''}`
+                      : `${item.name}, locked, ${formatWardrobeUnlockHint(source)}`
+                  }
                   style={[
                     st.itemCard,
                     !isWide && st.itemCardCompact,
                     { width: gridCardWidth },
                     isEquipped && st.itemCardEquipped,
+                    !unlocked && st.itemCardLocked,
                   ]}
                 >
-                  <CosmeticThumb
-                    item={item}
-                    colors={thumbColors}
-                    characterId={activeCharId}
-                    size={thumbSize}
-                  />
-                  <Text style={st.itemName} numberOfLines={1}>
+                  <View style={!unlocked ? st.lockedThumbWrap : undefined}>
+                    <CosmeticThumb
+                      item={item}
+                      colors={thumbColors}
+                      characterId={activeCharId}
+                      size={thumbSize}
+                    />
+                  </View>
+                  <Text style={[st.itemName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
                     {item.name}
                   </Text>
                   {isWide && (
                     <Text style={st.itemTagline} numberOfLines={2}>
-                      {item.tagline}
+                      {unlocked ? item.tagline : formatWardrobeUnlockHint(source)}
                     </Text>
                   )}
-                  <View style={[st.pricePill, isEquipped && st.equippedPill]}>
-                    <Text style={[st.pricePillText, isEquipped && st.equippedPillText]}>
-                      {isEquipped ? '✓ WORN' : 'FREE'}
-                    </Text>
-                  </View>
+                  {unlocked ? (
+                    <View style={[st.pricePill, isEquipped && st.equippedPill]}>
+                      <Text style={[st.pricePillText, isEquipped && st.equippedPillText]}>
+                        {isEquipped ? '✓ WORN' : 'FREE'}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={st.lockedPill} testID={`style-store-locked-${item.id}`}>
+                      <Icon name="lorc/padlock" size={9} color="#FDE68A" noShadow />
+                      <Text style={st.lockedPillText} numberOfLines={1}>
+                        {shortHint}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -1385,9 +1488,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </View>
             </TouchableOpacity>
 
-            {/* All 10 Free Mashimaro / Mochi Eye Styles */}
-            {EYE_STYLES.map((eye) => {
-              const isSelected = activeEyeStyle === eye.id;
+            {/* Mashimaro / Mochi Eye Styles (unlocked first, then locked with earn hints) */}
+            {sortedEyeStyles.map((eye) => {
+              const unlocked = isEyeStyleUnlocked(eye.id);
+              const isSelected = unlocked && activeEyeStyle === eye.id;
+              const source = getWardrobeUnlockSource(eyeAssetKey(eye.id));
+              const shortHint = formatWardrobeUnlockShortHint(source);
               return (
                 <TouchableOpacity
                   key={eye.id}
@@ -1396,15 +1502,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`${eye.name} eyes, free${isSelected ? ', equipped' : ''}`}
+                  accessibilityLabel={
+                    unlocked
+                      ? `${eye.name} eyes, free${isSelected ? ', equipped' : ''}`
+                      : `${eye.name} eyes, locked, ${formatWardrobeUnlockHint(source)}`
+                  }
                   style={[
                     st.itemCard,
                     !isWide && st.itemCardCompact,
                     { width: gridCardWidth },
                     isSelected && st.itemCardEquipped,
+                    !unlocked && st.itemCardLocked,
                   ]}
                 >
-                  <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
+                  <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
                     <View style={st.eyeThumbZoom}>
                       <SkeletalRigRenderer
                         character={activeCharacter}
@@ -1418,19 +1529,28 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       />
                     </View>
                   </View>
-                  <Text style={st.itemName} numberOfLines={1}>
+                  <Text style={[st.itemName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
                     {eye.name}
                   </Text>
                   {isWide && (
                     <Text style={st.itemTagline} numberOfLines={2}>
-                      {eye.tagline}
+                      {unlocked ? eye.tagline : formatWardrobeUnlockHint(source)}
                     </Text>
                   )}
-                  <View style={[st.pricePill, isSelected && st.equippedPill]}>
-                    <Text style={[st.pricePillText, isSelected && st.equippedPillText]}>
-                      {isSelected ? '✓ WORN' : 'FREE'}
-                    </Text>
-                  </View>
+                  {unlocked ? (
+                    <View style={[st.pricePill, isSelected && st.equippedPill]}>
+                      <Text style={[st.pricePillText, isSelected && st.equippedPillText]}>
+                        {isSelected ? '✓ WORN' : 'FREE'}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={st.lockedPill} testID={`style-store-locked-eye-${eye.id}`}>
+                      <Icon name="lorc/padlock" size={9} color="#FDE68A" noShadow />
+                      <Text style={st.lockedPillText} numberOfLines={1}>
+                        {shortHint}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -1439,38 +1559,58 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
         {activeTab === 'emotes' && (
           <View style={st.emoteList} testID="style-store-grid-emotes">
-            {EMOTES.map((emote) => {
+            {sortedEmotes.map((emote) => {
+              const unlocked = isEmoteUnlocked(emote.id);
               const isPlaying = activeEmote?.id === emote.id;
-              const isFav = activeLoadout?.favoriteEmoteId === emote.id;
+              const isFav = unlocked && activeLoadout?.favoriteEmoteId === emote.id;
+              const source = getWardrobeUnlockSource(emoteAssetKey(emote.id));
+              const shortHint = formatWardrobeUnlockShortHint(source);
               return (
                 <View
                   key={emote.id}
-                  style={[st.emoteCard, isPlaying && st.emoteCardPlaying]}
+                  style={[
+                    st.emoteCard,
+                    isPlaying && st.emoteCardPlaying,
+                    !unlocked && st.itemCardLocked,
+                  ]}
                 >
                   <TouchableOpacity
                     testID={`style-store-emote-${emote.id}`}
                     onPress={() => handlePlayEmote(emote)}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={`Play ${emote.name} emote`}
+                    accessibilityLabel={
+                      unlocked
+                        ? `Play ${emote.name} emote`
+                        : `${emote.name} emote, locked, ${formatWardrobeUnlockHint(source)}`
+                    }
                     style={st.emoteCardMain}
                   >
-                    <View style={[st.emoteIconBox, isPlaying && st.emoteIconBoxPlaying]}>
-                      <Icon name={emote.icon} size={22} color={INK} noShadow />
+                    <View style={[st.emoteIconBox, isPlaying && st.emoteIconBoxPlaying, !unlocked && st.lockedThumbWrap]}>
+                      <Icon name={unlocked ? emote.icon : 'lorc/padlock'} size={22} color={INK} noShadow />
                     </View>
                     <View style={st.emoteTextCol}>
                       <View style={st.emoteTitleRow}>
-                        <Text style={st.emoteName} numberOfLines={1}>
+                        <Text style={[st.emoteName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
                           {emote.name}
                         </Text>
-                        <View style={[st.pricePill, isPlaying && st.equippedPill]}>
-                          <Text style={[st.pricePillText, isPlaying && st.equippedPillText]}>
-                            {isPlaying ? 'PLAYING' : 'FREE'}
-                          </Text>
-                        </View>
+                        {unlocked ? (
+                          <View style={[st.pricePill, isPlaying && st.equippedPill]}>
+                            <Text style={[st.pricePillText, isPlaying && st.equippedPillText]}>
+                              {isPlaying ? 'PLAYING' : 'FREE'}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View style={st.lockedPill} testID={`style-store-locked-emote-${emote.id}`}>
+                            <Icon name="lorc/padlock" size={9} color="#FDE68A" noShadow />
+                            <Text style={st.lockedPillText} numberOfLines={1}>
+                              {shortHint}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                       <Text style={st.emoteTagline} numberOfLines={2}>
-                        {emote.tagline}
+                        {unlocked ? emote.tagline : formatWardrobeUnlockHint(source)}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -1479,10 +1619,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     onPress={() => handleToggleFavoriteEmote(emote)}
                     accessibilityRole="button"
                     accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
-                    style={[st.favBtn, isFav && st.favBtnOn]}
+                    style={[st.favBtn, isFav && st.favBtnOn, !unlocked && st.lockedThumbWrap]}
                   >
                     <Icon
-                      name="lorc/flat-star"
+                      name={unlocked ? 'lorc/flat-star' : 'lorc/padlock'}
                       size={16}
                       color={isFav ? COLORS.actionYellow : '#94A3B8'}
                       noShadow
@@ -1624,12 +1764,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 <View style={st.freeBannerPill} testID="style-store-free-banner">
                   <Text style={st.freeBannerText}>100% FREE</Text>
                 </View>
+                <View style={st.unlockCountPill} testID="style-store-unlock-count">
+                  <Text style={st.unlockCountText}>
+                    {`${unlockedCount}/${ALL_WARDROBE_ASSET_KEYS.length}`}
+                  </Text>
+                </View>
               </View>
               {!isCompactLandscape && (
                 <Text style={st.headerSubtitle}>
                   {isWide
-                    ? `Every hat, shade, bandana, outfit, cape, eyes & emote unlocked for all ${CHARACTERS.length} critters`
-                    : `All looks, eyes & emotes free for all ${CHARACTERS.length} critters`}
+                    ? `Unlock looks across Adventure, Starfall Summit & Free Play — 100% free for all ${CHARACTERS.length} critters`
+                    : `Earn looks across every mode — 100% free`}
                 </Text>
               )}
             </View>
@@ -2495,6 +2640,50 @@ const st = StyleSheet.create({
     backgroundColor: '#FFFBEB',
     borderColor: COLORS.tealSurface,
     borderWidth: 2.5,
+  },
+  itemCardLocked: {
+    backgroundColor: '#EFECE6',
+    borderColor: '#A8A29E',
+  },
+  lockedThumbWrap: {
+    opacity: 0.45,
+  },
+  itemNameLocked: {
+    color: '#57534E',
+  },
+  lockedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    backgroundColor: '#44403C',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginTop: 1,
+    maxWidth: '100%',
+  },
+  lockedPillText: {
+    flexShrink: 1,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.3,
+    color: '#FDE68A',
+  },
+  unlockCountPill: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  unlockCountText: {
+    fontFamily: MONO_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
   },
   eyeThumbFrame: {
     borderRadius: 10,

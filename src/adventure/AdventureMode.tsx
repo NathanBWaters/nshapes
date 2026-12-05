@@ -17,6 +17,7 @@ import Icon from '@/components/Icon';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
+import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
@@ -211,6 +212,14 @@ const AdventureMode: React.FC<Props> = ({
   const [save, setSaveState] = useState<AdventureSave>(() => initialSave ?? loadAdventureSave());
   const saveRef = useRef(save);
   saveRef.current = save;
+
+  // Keep global WardrobeStorage synced with all Adventure-earned cosmetics (quiet backfill on mount + after wins)
+  useEffect(() => {
+    const owned = save.unlockedCosmetics;
+    if (owned && owned.length > 0) {
+      WardrobeStorage.unlockAssets(owned);
+    }
+  }, [save.unlockedCosmetics]);
   const [history, setHistory] = useState<BattleRecord[]>(loadBattleHistory);
   const historyRef = useRef(history);
   historyRef.current = history;
@@ -544,6 +553,9 @@ const AdventureMode: React.FC<Props> = ({
     const before = saveRef.current;
     const stars = computeStars(run);
     const result = applyLevelResult(before, level, stars, run.coins, run);
+    if (result.save.unlockedCosmetics && result.save.unlockedCosmetics.length > 0) {
+      WardrobeStorage.unlockAssets(result.save.unlockedCosmetics);
+    }
     setSave(result.save);
     const bestDpm = bestDpmOn(historyRef.current, level.id);
     const at = Date.now();

@@ -27,6 +27,13 @@ import type {
   WardrobeLoadout,
 } from '@/rig/types';
 import {
+  STARTER_WARDROBE_ASSET_SET,
+  cosmeticAssetKey,
+  emoteAssetKey,
+  eyeAssetKey,
+  type WardrobeAssetKey,
+} from '@/rig/cosmeticUnlocks';
+import {
   WardrobeStorage,
   createDefaultWardrobeMap,
   createEmptyLoadout,
@@ -34,8 +41,20 @@ import {
 } from '@/rig/wardrobeStore';
 
 export interface WardrobeContextValue {
-  /** Saved per-character cosmetic loadouts for all 6 playable fighters */
+  /** Saved per-character cosmetic loadouts for all 14 playable fighters */
   loadouts: CharacterWardrobeMap;
+  /** Set of all unlocked wardrobe asset keys (always includes starter pack) */
+  unlockedAssets: ReadonlySet<WardrobeAssetKey>;
+  /** True when a wardrobe asset key is unlocked */
+  isAssetUnlocked: (key: WardrobeAssetKey) => boolean;
+  /** True when a wearable cosmetic ID is unlocked */
+  isCosmeticUnlocked: (cosmeticId: string) => boolean;
+  /** True when an eye style (`'default'` or `EyeStyleId`) is unlocked */
+  isEyeStyleUnlocked: (eyeStyle: EyeStyleSelection) => boolean;
+  /** True when an emote ID is unlocked */
+  isEmoteUnlocked: (emoteId: string) => boolean;
+  /** Persist newly unlocked wardrobe assets and return only those that were newly earned */
+  unlockAssets: (keys: readonly WardrobeAssetKey[]) => WardrobeAssetKey[];
   /** Retrieve the active loadout for any character name or rig ID */
   getLoadout: (character?: CharacterName | RigCharacterId | string | null) => WardrobeLoadout;
   /** Equip (or unequip when cosmeticId is null) a free cosmetic item for a character */
@@ -99,6 +118,12 @@ const EMPTY_LOADOUT = createEmptyLoadout();
 
 const FALLBACK_CONTEXT: WardrobeContextValue = {
   loadouts: createDefaultWardrobeMap(),
+  unlockedAssets: STARTER_WARDROBE_ASSET_SET as ReadonlySet<WardrobeAssetKey>,
+  isAssetUnlocked: (key) => WardrobeStorage.isAssetUnlocked(key),
+  isCosmeticUnlocked: (id) => WardrobeStorage.isCosmeticUnlocked(id),
+  isEyeStyleUnlocked: (eye) => WardrobeStorage.isEyeStyleUnlocked(eye),
+  isEmoteUnlocked: (id) => WardrobeStorage.isEmoteUnlocked(id),
+  unlockAssets: (keys) => WardrobeStorage.unlockAssets(keys),
   getLoadout: (character) => (character ? WardrobeStorage.get(character) : EMPTY_LOADOUT),
   equipCosmetic: (character, slot, cosmeticId, swatchId) => {
     WardrobeStorage.equip(character, slot, cosmeticId, swatchId);
@@ -152,13 +177,52 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
   const [loadouts, setLoadouts] = useState<CharacterWardrobeMap>(() =>
     WardrobeStorage.getAll()
   );
+  const [unlockedAssets, setUnlockedAssets] = useState<ReadonlySet<WardrobeAssetKey>>(() =>
+    WardrobeStorage.getUnlockedAssets()
+  );
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [storeCharacter, setStoreCharacterState] = useState<RigCharacterId>('orange_tabby');
 
   useEffect(() => {
-    return WardrobeStorage.subscribe((next) => {
+    const unsubLoadouts = WardrobeStorage.subscribe((next) => {
       setLoadouts(next);
     });
+    const unsubUnlocks = WardrobeStorage.subscribeUnlocks((next) => {
+      setUnlockedAssets(next);
+    });
+    return () => {
+      unsubLoadouts();
+      unsubUnlocks();
+    };
+  }, []);
+
+  const isAssetUnlocked = useCallback(
+    (key: WardrobeAssetKey): boolean => unlockedAssets.has(key),
+    [unlockedAssets]
+  );
+
+  const isCosmeticUnlocked = useCallback(
+    (cosmeticId: string): boolean => unlockedAssets.has(cosmeticAssetKey(cosmeticId)),
+    [unlockedAssets]
+  );
+
+  const isEyeStyleUnlocked = useCallback(
+    (eyeStyle: EyeStyleSelection): boolean =>
+      eyeStyle === 'default' || unlockedAssets.has(eyeAssetKey(eyeStyle)),
+    [unlockedAssets]
+  );
+
+  const isEmoteUnlocked = useCallback(
+    (emoteId: string): boolean => unlockedAssets.has(emoteAssetKey(emoteId)),
+    [unlockedAssets]
+  );
+
+  const unlockAssets = useCallback((keys: readonly WardrobeAssetKey[]): WardrobeAssetKey[] => {
+    const newly = WardrobeStorage.unlockAssets(keys);
+    if (newly.length > 0) {
+      setUnlockedAssets(WardrobeStorage.getUnlockedAssets());
+    }
+    return newly;
   }, []);
 
   const getLoadout = useCallback(
@@ -288,6 +352,12 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
   const value = useMemo<WardrobeContextValue>(
     () => ({
       loadouts,
+      unlockedAssets,
+      isAssetUnlocked,
+      isCosmeticUnlocked,
+      isEyeStyleUnlocked,
+      isEmoteUnlocked,
+      unlockAssets,
       getLoadout,
       equipCosmetic,
       unequipSlot,
@@ -307,6 +377,12 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
     }),
     [
       loadouts,
+      unlockedAssets,
+      isAssetUnlocked,
+      isCosmeticUnlocked,
+      isEyeStyleUnlocked,
+      isEmoteUnlocked,
+      unlockAssets,
       getLoadout,
       equipCosmetic,
       unequipSlot,

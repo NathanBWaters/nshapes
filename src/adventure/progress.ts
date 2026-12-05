@@ -50,6 +50,11 @@ import {
   getWeaponEvolution,
   isWeaponEvolutionId,
 } from './data/weaponEvolutions';
+import {
+  ALL_WARDROBE_ASSET_KEYS,
+  cosmeticsForBountyMilestone,
+  isValidWardrobeAssetKey,
+} from '@/rig/cosmeticUnlocks';
 import { CAMPAIGN_FEATURES, FEATURES } from './data/features';
 import { starRewards, unlockablesOf } from './data/rewards';
 import {
@@ -95,6 +100,7 @@ export const createNewSave = (): AdventureSave => ({
   charms: [],
   equippedEvolutions: {},
   unlockedWeaponEvolutions: [],
+  unlockedCosmetics: [],
   bountiesUnlocked: false,
   completedBounties: [],
   bountyProgress: {},
@@ -727,8 +733,11 @@ const grant = (
           if (autoEquip) next = equipCharm(next, u.id);
         } else if (before) {
           // Already owned: this reward is another copy found, +1 level (derived from earned stars/bounties, see weaponLevels.ts)
+          const prevLevel = weaponLevel(before, u.id);
           const level = weaponLevel(next, u.id);
-          if (level > weaponLevel(before, u.id)) unlocks.push({ kind: 'weapon', id: u.id, star, firstWeapon: false, level });
+          if (level > prevLevel) {
+            unlocks.push({ kind: 'weapon', id: u.id, star, firstWeapon: false, level, fromLevel: prevLevel });
+          }
         }
         break;
       case 'evolution': {
@@ -748,6 +757,15 @@ const grant = (
           if (weaponId && !next.equippedEvolutions?.[weaponId]) {
             next.equippedEvolutions = { ...(next.equippedEvolutions ?? {}), [weaponId]: u.id };
           }
+        }
+        break;
+      }
+      case 'cosmetic': {
+        if (!isValidWardrobeAssetKey(u.id)) break;
+        const ownedCosmetics = next.unlockedCosmetics ?? [];
+        if (!ownedCosmetics.includes(u.id)) {
+          unlocks.push({ kind: 'cosmetic', id: u.id, star });
+          next.unlockedCosmetics = [...ownedCosmetics, u.id];
         }
         break;
       }
@@ -988,6 +1006,14 @@ export const applyLevelResult = (
         }
       }
     }
+
+    // Bounty count wardrobe milestones (e.g. completing your 1st Bounty unlocks Plus Cross eyes)
+    const milestoneCosmetics = cosmeticsForBountyMilestone(next.completedBounties.length);
+    if (milestoneCosmetics.length > 0) {
+      const milestoneRes = grant(next, { coins: 0, cosmetics: milestoneCosmetics }, 0, true);
+      next = milestoneRes.save;
+      unlocks.push(...milestoneRes.unlocks);
+    }
   }
 
   const newlyOpenedBiomes = BIOMES.filter(b => b.starGate > 0 && !isBiomeOpen(before, b.id) && isBiomeOpen(next, b.id)).map(b => b.id);
@@ -1072,6 +1098,10 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   for (const id of next.completedBounties) {
     const b = getBounty(id);
     if (b) regrant(b.reward);
+  }
+  const bountyCosmetics = cosmeticsForBountyMilestone(next.completedBounties.length);
+  if (bountyCosmetics.length > 0) {
+    regrant({ coins: 0, cosmetics: bountyCosmetics });
   }
 
   // Legacy save backfill: non-starting fighters already unlocked before Golden Keys
@@ -1159,9 +1189,12 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     }
   }
 
+  const validUnlockedCosmetics = [...new Set((next.unlockedCosmetics ?? []).filter(isValidWardrobeAssetKey))];
+
   next = {
     ...next,
     unlockedWeaponEvolutions: validUnlockedEvos,
+    unlockedCosmetics: validUnlockedCosmetics,
     equippedEvolutions: cleanEquippedEvos,
     discoveredEvolutions: validDiscoveredEvos,
     bountyProgress: cleanBountyProgress,
@@ -1362,6 +1395,7 @@ export const createMaxedSave = (): AdventureSave => {
     coins: 50000,
     upgrades: Object.fromEntries(UPGRADES.map(u => [u.id, u.costs.length])),
     unlockedWeaponEvolutions: allEvoIds,
+    unlockedCosmetics: [...ALL_WARDROBE_ASSET_KEYS],
     equippedEvolutions: defaultEquippedEvos,
     discoveredEvolutions: allEvoIds,
     completedBounties: BOUNTIES.map(b => b.id),

@@ -20,6 +20,9 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
+import { WardrobeUnlockModal } from '@/components/wardrobe/WardrobeUnlockModal';
+import { evaluateSpireWardrobeUnlocks, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
+import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { getBiome } from '@/adventure/data/biomes';
 import { battleRecord, wasFought } from '@/adventure/history';
 import type { FightTape } from '@/adventure/engine/replay';
@@ -203,7 +206,23 @@ const SpireMode: React.FC<Props> = ({
     serverBaseUrl: initialCoopServer,
   });
   const [newlyUnlockedAscension, setNewlyUnlockedAscension] = useState<number | null>(null);
+  const [pendingWardrobeUnlocks, setPendingWardrobeUnlocks] = useState<{
+    assetKeys: WardrobeAssetKey[];
+    character: CharacterName;
+    eyebrow: string;
+  } | null>(null);
   const [lastFight, setLastFight] = useState<SpireLastFightSnapshot | null>(null);
+
+  // Quietly backfill any Summit cosmetics earned from prior saved runs/victories
+  useEffect(() => {
+    const earned = evaluateSpireWardrobeUnlocks({
+      clearedAct1Boss: meta.bestFloor >= 6 || meta.victories > 0,
+      wonClimb: meta.victories > 0,
+      highestAscensionCleared: meta.highestAscensionCleared,
+      completedDaily: (meta.completedDailyDates?.length ?? 0) > 0,
+    });
+    if (earned.length > 0) WardrobeStorage.unlockAssets(earned);
+  }, [meta.bestFloor, meta.victories, meta.highestAscensionCleared, meta.completedDailyDates?.length]);
   const [socialResult, setSocialResult] = useState<SubmitRunResponse | null>(null);
   const submittedRunIdRef = useRef<string | null>(null);
   const wasInFightRef = useRef(false);
@@ -522,7 +541,20 @@ const SpireMode: React.FC<Props> = ({
       setLastFightFeedback({ fightId, funRating: null, funTags: [] });
       setLastFight(snapshot);
       if (next.phase === 'defeat') {
-        setMeta(recordSpireRunEnd(next, false));
+        const updatedMeta = recordSpireRunEnd(next, false);
+        setMeta(updatedMeta);
+        if (next.isDaily) {
+          const newly = WardrobeStorage.unlockAssets(
+            evaluateSpireWardrobeUnlocks({ completedDaily: true })
+          );
+          if (newly.length > 0) {
+            setPendingWardrobeUnlocks({
+              assetKeys: newly,
+              character: next.fighter,
+              eyebrow: 'DAILY SUMMIT REWARD',
+            });
+          }
+        }
         if (isCoopRun) {
           setCoopRun(next);
         } else {
@@ -530,6 +562,18 @@ const SpireMode: React.FC<Props> = ({
           setSavedRun(next);
         }
       } else {
+        if (won && run.activeEncounter?.kind === 'boss' && run.act === 1) {
+          const newly = WardrobeStorage.unlockAssets(
+            evaluateSpireWardrobeUnlocks({ clearedAct1Boss: true })
+          );
+          if (newly.length > 0) {
+            setPendingWardrobeUnlocks({
+              assetKeys: newly,
+              character: next.fighter,
+              eyebrow: 'ACT 1 BOSS REWARD',
+            });
+          }
+        }
         updateRun(next);
       }
     }, 'ascend');
@@ -583,6 +627,21 @@ const SpireMode: React.FC<Props> = ({
             ? updated.highestAscensionUnlocked
             : null
         );
+        const newly = WardrobeStorage.unlockAssets(
+          evaluateSpireWardrobeUnlocks({
+            clearedAct1Boss: true,
+            wonClimb: true,
+            highestAscensionCleared: updated.highestAscensionCleared,
+            completedDaily: Boolean(next.isDaily || (updated.completedDailyDates?.length ?? 0) > 0),
+          })
+        );
+        if (newly.length > 0) {
+          setPendingWardrobeUnlocks({
+            assetKeys: newly,
+            character: next.fighter,
+            eyebrow: next.isDaily ? 'DAILY SUMMIT VICTORY' : 'STARFALL SUMMIT VICTORY',
+          });
+        }
         updateRun(next);
       }, 'ascend');
     } else {
@@ -1049,6 +1108,13 @@ const SpireMode: React.FC<Props> = ({
         onChallengeEntry={onChallengeEntry}
         onCloseLeaderboard={socialFallback.closeLeaderboard}
         onCloseReplay={socialFallback.closeReplay}
+      />
+      <WardrobeUnlockModal
+        visible={Boolean(pendingWardrobeUnlocks)}
+        assetKeys={pendingWardrobeUnlocks?.assetKeys ?? []}
+        character={pendingWardrobeUnlocks?.character ?? run?.fighter ?? coopFighter}
+        eyebrow={pendingWardrobeUnlocks?.eyebrow}
+        onClose={() => setPendingWardrobeUnlocks(null)}
       />
     </View>
   );

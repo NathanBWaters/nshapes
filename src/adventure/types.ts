@@ -10,6 +10,7 @@ import type { AttributeName, BoardConnection, CharacterName, Card, CardReward, C
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { IconName } from '@/components/Icon';
+import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import type {
   EchoPriorityMode,
   Effect,
@@ -711,6 +712,8 @@ export interface RewardDef {
   character?: CharacterName;
   /** Per-Weapon Evolution ID unlocked (e.g. `'blast-powder:cluster-charge'`) */
   evolution?: string;
+  /** Wardrobe cosmetic, eye style, or emote keys unlocked (e.g. `'cosmetic:sprout_leaf'`) */
+  cosmetics?: WardrobeAssetKey[];
   /** Campaign system unlocked by this star */
   unlockFeature?: UnlockableFeature;
 }
@@ -722,8 +725,10 @@ export type UnlockReveal =
    * A new weapon, or (with `level`) a reward naming a weapon already owned:
    * another copy found, so it is now at that level.
    */
-  | { kind: 'weapon'; id: string; star: number; firstWeapon: boolean; level?: number }
+  | { kind: 'weapon'; id: string; star: number; firstWeapon: boolean; level?: number; fromLevel?: number }
   | { kind: 'evolution'; id: string; weaponId?: string; star: number; firstEvolution: boolean }
+  /** One unlocked wardrobe asset (cosmetic, eye style, or emote) — batched into a single live-equip reveal screen */
+  | { kind: 'cosmetic'; id: WardrobeAssetKey; star: number }
   /** World 1 Boss (4th slot) or World 2 Boss (5th slot) weapon belt expansion */
   | { kind: 'weapon_slot'; slotNumber: 4 | 5; levelId: string; star: number }
   | { kind: 'feature'; feature: UnlockableFeature; star: number }
@@ -1123,6 +1128,8 @@ export interface AdventureSave {
   equippedEvolutions: Record<string, string>;
   /** Unlocked per-weapon evolution IDs (from `1-10` ★1 + 191 Weapon-Linked Bounties). */
   unlockedWeaponEvolutions: string[];
+  /** Unlocked Adventure wardrobe asset keys (`cosmetic:*`, `eye:*`, `emote:*`), synced to global `WardrobeStorage`. */
+  unlockedCosmetics?: WardrobeAssetKey[];
   bountiesUnlocked: boolean;
   /** Completed bounty ids & lifetime counters */
   completedBounties: string[];
