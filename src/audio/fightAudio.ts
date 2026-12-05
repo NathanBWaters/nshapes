@@ -263,18 +263,24 @@ export const soundsFor = (events: readonly TimedEvent[], ctx: { weapons: readonl
       continue;
     }
     const weapon = EVO_SILENT_STING.has(e.type) ? null : weaponOfEvent(e, ctx.weapons);
-    const cue = e.type === 'hit' ? 'ding' : EVENT_CUE[e.type];
+    const rawCue = e.type === 'hit' ? 'ding' : EVENT_CUE[e.type];
+    // Suppress duplicate rainbow cue when purity_max / storm_escalate fires inside a Rainbow Set (payout already plays rainbow shimmer)
+    const cue = rawCue === 'rainbow' && rainbow && setHit ? null : rawCue;
     // A weapon speaks for itself: its sting replaces the plain "ding" of a rule or a bonus hit
     const plain = cue === 'ding' && weapon !== null;
     const after = e.heardAfterMs ? { after: e.heardAfterMs } : {};
-    if (cue && !plain) out.push({ kind: 'cue', name: cue, amount: e.amount ?? 0, slot, ...after });
+    const pushedCue = Boolean(cue && !plain);
+    let pushedSting = false;
+    if (pushedCue) out.push({ kind: 'cue', name: cue!, amount: e.amount ?? 0, slot, ...after });
     if (weapon && !stung.has(weapon)) {
       stung.add(weapon);
-      out.push({ kind: 'sting', weapon, slot: cue && !plain ? slot + 1 : slot, ...after });
+      pushedSting = true;
+      // Place accompanying weapon sting at +0.5 step so it answers the cue without colliding with the next event's slot
+      out.push({ kind: 'sting', weapon, slot: pushedCue ? slot + 0.5 : slot, ...after });
     }
-    if (cue || weapon) {
+    if (rawCue || weapon) {
       slot += 1;
-      chain += 1;
+      if (pushedCue || pushedSting) chain += 1;
     }
   }
   if (setHit && chain >= payoutsCfg.jackpotChain) out.push({ kind: 'cue', name: 'register', amount: chain, slot: slot + 1 });

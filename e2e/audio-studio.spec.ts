@@ -584,7 +584,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     for (const r of rows) {
       expect(r.nonFiniteCount, `${r.song}/${r.stage} non-finite samples`).toBe(0);
       expect(r.peak, `${r.song}/${r.stage} non-silent peak`).toBeGreaterThan(0.05);
-      expect(r.peak, `${r.song}/${r.stage} zero hard clipping`).toBeLessThanOrEqual(0.995);
+      expect(r.peak, `${r.song}/${r.stage} zero hard clipping`).toBeLessThanOrEqual(0.97);
       expect(r.lufs, `${r.song}/${r.stage} finite loudness`).toBeGreaterThan(-40);
     }
 
@@ -684,7 +684,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     for (const r of sfxRows) {
       expect(r.nonFinite, `${r.song} SFX non-finite`).toBe(0);
       expect(r.peak, `${r.song} SFX non-silent`).toBeGreaterThan(0.05);
-      expect(r.peak, `${r.song} SFX zero hard clipping`).toBeLessThanOrEqual(0.995);
+      expect(r.peak, `${r.song} SFX zero hard clipping`).toBeLessThanOrEqual(0.97);
       expect(r.lufs, `${r.song} SFX audible LUFS`).toBeGreaterThan(-35);
     }
 

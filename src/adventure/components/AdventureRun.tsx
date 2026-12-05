@@ -46,7 +46,7 @@ import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { Card, CardReward, CharacterName, Weapon } from '@/types';
 import { getAdjacentIndices, type WeaponEffectResult } from '@/utils/weaponEffects';
-import { band, music, sfx } from '@/audio';
+import { band, sfx } from '@/audio';
 import { moodOf, playSounds, soundsFor } from '@/audio/fightAudio';
 import type {
   AdventureSave,
@@ -1317,7 +1317,7 @@ const AdventureRun: React.FC<Props> = ({
     [run.stats]
   );
   const leavePractice = useCallback(() => {
-    music.stop();
+    band?.cushion?.(2.2);
     if (onSandboxReturn) {
       onSandboxReturn();
       return;
@@ -1475,7 +1475,6 @@ const AdventureRun: React.FC<Props> = ({
     !sacrificeOnCooldown;
   const handleSacrifice = useCallback(() => {
     if (!canSacrifice) return;
-    sfx('hit');
     triggerMistake({ isInvalidSet: false });
     setMistakeNote(null);
     setMistakeCards(null);
@@ -3046,7 +3045,7 @@ const AdventureRun: React.FC<Props> = ({
                 </>
               ) : (
                 <>
-                  <Btn testID="pause-retreat" label={chrome?.quitLabel ?? 'Retreat to map'} variant="secondary" onPress={() => { setPaused(false); music.stop(); onQuit(runRef.current, recordingOf()); }} />
+                  <Btn testID="pause-retreat" label={chrome?.quitLabel ?? 'Retreat to map'} variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onQuit(runRef.current, recordingOf()); }} />
                   <Text style={st.panelHint}>
                     {chrome?.quitHint ??
                       (startSave.coinsUnlocked

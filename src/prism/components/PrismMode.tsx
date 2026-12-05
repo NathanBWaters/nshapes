@@ -23,7 +23,7 @@ import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
-import { music, setMusicEnabled, setSfxOverride } from '@/audio';
+import { band, music, setMusicEnabled, setSfxOverride } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
 import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
 import {
@@ -218,13 +218,15 @@ const PrismMode: React.FC<PrismModeProps> = ({
     }
   }, [sfxOn]);
 
-  // Play calm tabletop theme while inside Prism Deck; stop cleanly on unmount
+  // Play calm tabletop theme while inside Prism Deck; hand off smoothly on unmount
   useEffect(() => {
-    music.play('map');
+    if (typeof band?.playScreenMusic === 'function') band.playScreenMusic('map');
+    else music.play('map');
     return () => {
       if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
       setSfxOverride(null);
-      music.stop();
+      band?.cushion?.(2.2);
+      band?.releaseScreenMusic?.('map', 350);
     };
   }, []);
 
@@ -392,7 +394,8 @@ const PrismMode: React.FC<PrismModeProps> = ({
       writePrismRun(run);
     }
     setPauseOpen(false);
-    music.stop();
+    band?.cushion?.(2.2);
+    band?.releaseScreenMusic?.('map', 350);
     onExit();
   }, [run, onExit]);
 

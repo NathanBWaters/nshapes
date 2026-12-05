@@ -24,8 +24,8 @@ import type { Mix } from './director';
 import { drum, getActiveInstrumentPatch, note } from './instruments';
 import { classifyWeaponRole } from './songPacks';
 import { themeOf } from './themes';
-import { degreeToFreq, degreeToMidi, type ModeName } from './theory';
-import type { DrumId, InstrumentId, SongPack, SongSoloVoice, SongWeaponStyle } from './types';
+import { degreeToFreq, degreeToMidi, degreeToSemis, type ModeName } from './theory';
+import type { DrumId, InstrumentId, SongId, SongPack, SongSoloVoice, SongWeaponStyle } from './types';
 import { activeWeaponVoice, stingOf } from './voices';
 
 export type DuelStatus = 'none' | 'solo' | 'duel-call-a' | 'duel-call-b' | 'duel-trade' | 'duel-climax';
@@ -51,6 +51,8 @@ export interface SynthwaveStingContext {
   key: number;
   mode: ModeName;
   root: number;
+  /** Live active bar chord voicing intervals so every sting tone avoids ±1 semitone chord clashes. */
+  voicing?: readonly number[];
   gainScale: number;
   drumEnabled: boolean;
 }
@@ -86,6 +88,101 @@ export const synthwaveChordRoot = (pack: SongPack, bar: number): number => {
   const len = pack.chords.length || 16;
   const idx = ((bar % len) + len) % len;
   return pack.chords[idx] ?? 0;
+};
+
+/**
+ * Wrap the chord root into the true punchy analog bass register (MIDI 36–47, C2–B2, 65–123 Hz)
+ * so bass never climbs into 120–350 Hz pad unison mud.
+ */
+export const resolveBassOctave = (mode: ModeName, key: number, root: number, baseOct: number): number => {
+  let oct = baseOct;
+  while (degreeToMidi(mode, key, root, oct) > 47 && oct > 1) oct -= 1;
+  while (degreeToMidi(mode, key, root, oct) < 36 && oct < 3) oct += 1;
+  return oct;
+};
+
+/**
+ * Place the pad root strictly 1 octave above the bass root (MIDI 48–59, C3–B3),
+ * eliminating all bass-pad unison collisions and huge 9–10 semitone octave jumps.
+ */
+export const resolvePadOctave = (bassOct: number): number => bassOct + 1;
+
+/**
+ * Conform a melodic, harmonic, or color scale degree to the active bar's chord & song rules:
+ * - Never clashes as a b9 (+1 semitone above chord root).
+ * - Never clashes as a natural 11th (+5 semis) over a Major 3rd (+4 semis).
+ * - Never clashes as a Major 3rd (+4 semis) over a sustained sus4 (+5 semis).
+ * - Preserves Cloudline Drift's strict E-Minor hexatonic rule (zero scale degree 5 / C#).
+ *
+ * When `preferUp` is true (e.g. twin-lead +3rd harmony above Voice A), tries upward
+ * resolutions first so harmony voices stay strictly above the lead.
+ */
+export const conformChordDegree = (
+  mode: ModeName,
+  root: number,
+  voicing: readonly number[],
+  deg: number,
+  songId: SongId,
+  preferUp = false
+): number => {
+  const rootSemis = degreeToSemis(mode, root);
+  let hasMaj3 = false;
+  let hasSus4 = false;
+  for (let i = 0; i < voicing.length; i++) {
+    const rel = ((degreeToSemis(mode, root + voicing[i]) - rootSemis) % 12 + 12) % 12;
+    if (rel === 4) hasMaj3 = true;
+    else if (rel === 5) hasSus4 = true;
+  }
+
+  const isClean = (d: number): boolean => {
+    if (songId === 'cloudline-drift' && ((d % 7) + 7) % 7 === 5) return false;
+    const rel = ((degreeToSemis(mode, d) - rootSemis) % 12 + 12) % 12;
+    if (rel === 1) return false;
+    if (hasMaj3 && rel === 5) return false;
+    if (hasSus4 && rel === 4) return false;
+    return true;
+  };
+
+  if (isClean(deg)) return deg;
+
+  const rel0 = ((degreeToSemis(mode, deg) - rootSemis) % 12 + 12) % 12;
+  const offsets = preferUp
+    ? [1, 2, -1, 3, -2]
+    : rel0 === 4 || rel0 === 5
+      ? [1, -1, 2, -2, 3]
+      : [-1, 1, 2, -2, 3];
+
+  for (const off of offsets) {
+    if (isClean(deg + off)) return deg + off;
+  }
+  return root;
+};
+
+/** Highest numeric/hex scale offset inside a 16-step solo phrase (0..14). */
+const maxPhraseDegree = (phrase: string): number => {
+  let hi = 0;
+  for (let i = 0; i < phrase.length; i++) {
+    const tok = parseSoloToken(phrase[i]);
+    if (tok !== null && tok > hi) hi = tok;
+  }
+  return hi;
+};
+
+/**
+ * Pick a bar-consistent octave so an entire arpeggio/phrase stays strictly below
+ * `maxMidi` (96 = C7 = 2093 Hz, 99 = Eb7 = 2489 Hz <= 2600 Hz) and never inverts
+ * downward mid-phrase via `foldFreq`.
+ */
+const safePhraseOctave = (
+  mode: ModeName,
+  key: number,
+  maxDeg: number,
+  preferredOct: number,
+  maxMidi = 96
+): number => {
+  let oct = preferredOct;
+  while (degreeToMidi(mode, key, maxDeg, oct) > maxMidi && oct > 2) oct -= 1;
+  return oct;
 };
 
 /** Count sustained steps starting at `s16` across consecutive `'-'` tokens inside a 16-step pattern. */
@@ -277,12 +374,17 @@ export class SynthwaveConductor {
       });
     }
 
-    // Automatic sidechain loudness makeup so deep 9 dB pumping songs stay glued in LUFS with calmer siblings
+    // Automatic sidechain loudness makeup (gently calibrated so deep pumping tracks stay in LUFS corridor)
     const scMakeup = isBattle
-      ? 1 + pack.sidechainDepth * 0.45
+      ? 1 + pack.sidechainDepth * 0.28
       : isIntro
-        ? 1 + pack.sidechainDepth * 0.2
+        ? 1 + pack.sidechainDepth * 0.18
         : 1;
+
+    // Dedicated register separation: bass locked to MIDI 36–47, pads strictly 1 octave above (MIDI 48–59)
+    const bassOct = resolveBassOctave(mode, key, root, pack.bassOctave);
+    const padOct = resolvePadOctave(bassOct);
+    const barSign = bar16 % 2 === 0 ? 1 : -1;
 
     // ── 2. Lush Sidechained Synth Pads, Chorus Swell & Boon Shimmer ─────────
     if (layers.pad.enabled && layers.pad.gain > 0 && s16 === 0) {
@@ -290,20 +392,24 @@ export class SynthwaveConductor {
         layers.pad.gain *
         songGain *
         scMakeup *
-        (isOverworld ? 1.82 : isIntro ? 1.66 : sectionB ? 1.98 : 1.88);
+        (isOverworld ? 1.96 : isIntro ? 1.68 : sectionB ? 1.9 : 1.84);
       const padDur = sd * 15.6;
-      // 4 crisp chord tones (root, 3rd/9th, 5th, 7th) with root keeping sub-octave partial and inner voices using clean dual-detune chorus
-      const tones = voicing.slice(0, 4);
+      // Preserve rich 9th/11th color tones (index 4) on 5-note voicings while keeping 4 crisp pad voices
+      // (chorusInst reinforces root + 5th below so all 5 chord tones bloom cleanly).
+      const tones =
+        voicing.length >= 5
+          ? [voicing[0], voicing[1], voicing[3], voicing[4]]
+          : voicing.slice(0, 4);
       const count = tones.length;
       const padLpHz = isOverworld ? pack.filterHz.overworld : stageFilterHz * (sectionB ? 1.0 : 0.9);
-      const rootMidi3 = degreeToMidi(mode, key, root, 3);
-      const padOct = rootMidi3 > 60 ? 2 : rootMidi3 < 48 ? 4 : 3;
+      // Center root (pan = 0) & spread upper chord tones symmetrically (alternating L/R tilt per bar -> |LR| <= 0.15 dB)
+      const padPans = [0, -0.48 * barSign, 0.48 * barSign, 0.22 * barSign];
 
       for (let i = 0; i < count; i++) {
         const deg = root + tones[i];
-        const pan = count <= 1 ? 0 : -0.54 + (i / (count - 1)) * 1.08;
+        const pan = count <= 1 ? 0 : (padPans[i] ?? 0);
         playSynthVoice(pack.padInst, f(deg, padOct), t, padDur, {
-          vol: (i === 0 ? 0.66 : 0.48) * padGain,
+          vol: (i === 0 ? 0.58 : 0.5) * padGain,
           pan,
           lpHz: padLpHz,
           detuneCents: tuningCents + (i % 2 === 0 ? -4 : 4),
@@ -313,13 +419,16 @@ export class SynthwaveConductor {
         });
       }
 
-      // Secondary chorus / brass body bloom on chord pillars (1 lush root bloom in calm overworld, twin pillars in intro/battle)
-      const chorusGain = padGain * (isOverworld ? 0.56 : isIntro ? 0.54 : sectionB ? 0.68 : 0.56);
-      const pillarSteps = isOverworld ? [tones[0] ?? 0] : [tones[0] ?? 0, tones[2] ?? 4];
+      // Secondary chorus / brass body bloom on chord pillars (reinforcing root + 5th so 5-note chords keep full warmth)
+      const chorusGain = padGain * (isOverworld ? 0.5 : isIntro ? 0.52 : sectionB ? 0.62 : 0.54);
+      const pillarSteps =
+        isOverworld && voicing.length < 5
+          ? [voicing[0] ?? 0]
+          : [voicing[0] ?? 0, voicing[2] ?? 4];
       for (let i = 0; i < pillarSteps.length; i++) {
         playSynthVoice(pack.chorusInst, f(root + pillarSteps[i], padOct), t, padDur * 0.92, {
-          vol: chorusGain,
-          pan: pillarSteps.length === 1 ? 0 : i === 0 ? -0.32 : 0.32,
+          vol: pillarSteps.length === 2 && isOverworld ? chorusGain * 0.78 : chorusGain,
+          pan: pillarSteps.length === 1 ? 0 : i === 0 ? -0.32 * barSign : 0.32 * barSign,
           lpHz: padLpHz * 0.92,
           detuneCents: tuningCents,
           sidechain: true,
@@ -328,11 +437,13 @@ export class SynthwaveConductor {
         });
       }
 
-      // Boons layer (Tier 1: celestial 9th; Tier 2: radiant 11th)
+      // Boons layer (Tier 1: chord-conformed 9th; Tier 2: chord-conformed 11th/color shimmer)
       if (mix.boonCount >= 1) {
-        playSynthVoice('glass', f(root + 8, padOct + 1), t, padDur * 0.85, {
+        const b1Deg = conformChordDegree(mode, root, voicing, root + 8, pack.meta.id, true);
+        const b1Oct = safePhraseOctave(mode, key, b1Deg, padOct + 1, 96);
+        playSynthVoice('glass', f(b1Deg, b1Oct), t, padDur * 0.85, {
           vol: 0.34 * songGain,
-          pan: 0.44,
+          pan: 0.44 * barSign,
           space: 'hall',
           lpHz: Math.min(5200, stageFilterHz * 1.4),
           detuneCents: tuningCents,
@@ -341,9 +452,11 @@ export class SynthwaveConductor {
         });
       }
       if (mix.boonCount >= 2) {
-        playSynthVoice('celesta', f(root + 10, padOct + 1), t, sd * 8, {
+        const b2Deg = conformChordDegree(mode, root, voicing, root + 10, pack.meta.id, true);
+        const b2Oct = safePhraseOctave(mode, key, b2Deg, padOct + 1, 96);
+        playSynthVoice('celesta', f(b2Deg, b2Oct), t, sd * 8, {
           vol: 0.3 * songGain,
-          pan: -0.44,
+          pan: -0.44 * barSign,
           space: 'hall',
           detuneCents: tuningCents,
           sidechain: true,
@@ -354,7 +467,9 @@ export class SynthwaveConductor {
 
     // Boons Tier 3 celestial upper-octave halo breathing on Beat 3
     if (mix.boonCount >= 3 && s16 === 8 && layers.pad.enabled && layers.pad.gain > 0 && !mix.frozen) {
-      playSynthVoice('glass', f(root + 14, 4), t, sd * 7.2, {
+      const b3Deg = conformChordDegree(mode, root, voicing, root + 14, pack.meta.id);
+      const b3Oct = safePhraseOctave(mode, key, b3Deg, 4, 96);
+      playSynthVoice('glass', f(b3Deg, b3Oct), t, sd * 7.2, {
         vol: 0.28 * songGain * layers.pad.gain,
         pan: bar16 % 2 === 0 ? 0.5 : -0.5,
         space: 'hall',
@@ -366,7 +481,9 @@ export class SynthwaveConductor {
 
     // Frozen crystal chime shimmer
     if (mix.frozen && st.frozen.enabled && st.frozen.gain > 0 && s16 % 4 === 0) {
-      note('glass', f(root + [0, 4, 7, 9][(s16 / 4) % 4], 5), t, sd * 4, {
+      const frDeg = conformChordDegree(mode, root, voicing, root + [0, 4, 7, 9][(s16 / 4) % 4], pack.meta.id);
+      const frOct = safePhraseOctave(mode, key, root + 9, 5, 96);
+      note('glass', f(frDeg, frOct), t, sd * 4, {
         vol: 0.65 * st.frozen.gain * songGain,
         detuneCents: tuningCents,
         soft: true,
@@ -385,20 +502,21 @@ export class SynthwaveConductor {
       const bTok = bassPattern[s16];
       if (bTok && bTok !== '.' && bTok !== '-') {
         const len = holdLen(bassPattern, s16);
-        const deg = root + (BASS_STEP[bTok] ?? 0);
-        const bassFreq = f(deg, pack.bassOctave);
+        const rawDeg = root + (BASS_STEP[bTok] ?? 0);
+        const deg = bTok === 'R' || bTok === '8' ? rawDeg : conformChordDegree(mode, root, voicing, rawDeg, pack.meta.id);
+        const bassFreq = f(deg, bassOct);
         const bassInst = sectionB ? pack.bassInstB : pack.bassInstA;
         const bassLpHz = isOverworld
-          ? Math.min(680, pack.filterHz.overworld * 0.65)
+          ? Math.min(720, pack.filterHz.overworld * 0.7)
           : isIntro
-            ? Math.min(1400, stageFilterHz * 0.8)
-            : stageFilterHz * (sectionB ? 1.05 : 0.88);
+            ? Math.min(1450, stageFilterHz * 0.82)
+            : stageFilterHz * (sectionB ? 1.0 : 0.86);
 
         if (layers.bass.enabled && layers.bass.gain > 0) {
           const bassVol =
             layers.bass.gain *
             songGain *
-            (isOverworld ? 1.24 : scMakeup * (isIntro ? 1.42 : sectionB ? 1.72 : 1.66));
+            (isOverworld ? 1.38 : scMakeup * (isIntro ? 1.4 : sectionB ? 1.56 : 1.52));
           playSynthVoice(bassInst, bassFreq, t, sd * len * 0.88, {
             vol: bassVol,
             lpHz: bassLpHz,
@@ -413,7 +531,7 @@ export class SynthwaveConductor {
           const subVol =
             layers.subBass.gain *
             songGain *
-            (isOverworld ? 0.54 : isIntro ? 0.62 : sectionB ? 0.8 : 0.74);
+            (isOverworld ? 0.58 : isIntro ? 0.62 : sectionB ? 0.74 : 0.7);
           note('sub', foldFreq(subFreq, foldHz), t, sd * Math.min(len + 0.5, 4), {
             vol: subVol,
             sidechain: isBattle,
@@ -425,11 +543,12 @@ export class SynthwaveConductor {
 
     // ── 4. Anticipatory Intro Arp & Texture Battle Arpeggio ─────────────────
     if (!mix.frozen && layers.arp.enabled && layers.arp.gain > 0 && !inZeroGAirPocket) {
-      const arpScale = layers.arp.gain * songGain * scMakeup * (soloActive ? 0.62 : 1);
+      const arpScale = layers.arp.gain * songGain * scMakeup * (soloActive ? 0.74 : 1);
       if (isIntro && s16 % 2 === 0) {
         const toneIdx = (s16 / 2) % voicing.length;
-        const arpDeg = root + voicing[toneIdx];
-        playSynthVoice(pack.arpInst, f(arpDeg, 4), t, sd * 1.45, {
+        const arpDeg = conformChordDegree(mode, root, voicing, root + voicing[toneIdx], pack.meta.id);
+        const arpOct = safePhraseOctave(mode, key, root + (voicing[voicing.length - 1] ?? 8), 4, 96);
+        playSynthVoice(pack.arpInst, f(arpDeg, arpOct), t, sd * 1.45, {
           vol: 0.56 * arpScale,
           pan: s16 % 4 === 0 ? -0.48 : 0.48,
           space: 'echo',
@@ -443,8 +562,11 @@ export class SynthwaveConductor {
         if (denseArp || s16 % 2 === 0) {
           const stepIdx = denseArp ? s16 : s16 / 2;
           const cycle = voicing.length >= 4 ? [voicing[0], voicing[1], voicing[2], voicing[3], voicing[2], voicing[1]] : voicing;
-          const arpDeg = root + cycle[stepIdx % cycle.length] + (denseArp && s16 % 8 >= 4 ? 7 : 0);
-          playSynthVoice(pack.arpInst, f(arpDeg, 4), t, sd * (denseArp ? 0.72 : 1.1), {
+          const rawArpDeg = root + cycle[stepIdx % cycle.length] + (denseArp && s16 % 8 >= 4 ? 7 : 0);
+          const arpDeg = conformChordDegree(mode, root, voicing, rawArpDeg, pack.meta.id);
+          const maxArp = root + (voicing[3] ?? 6) + (denseArp ? 7 : 0);
+          const arpOct = safePhraseOctave(mode, key, maxArp, 4, 96);
+          playSynthVoice(pack.arpInst, f(arpDeg, arpOct), t, sd * (denseArp ? 0.72 : 1.1), {
             vol: (denseArp ? 0.46 : 0.54) * Math.max(0.45, env.arp) * arpScale,
             pan: stepIdx % 2 === 0 ? -0.54 : 0.54,
             space: 'echo',
@@ -461,6 +583,8 @@ export class SynthwaveConductor {
     if (isIntro && !mix.frozen) {
       this.playIntroSpice({
         pack,
+        mode,
+        key,
         bar16,
         s16,
         t,
@@ -479,11 +603,14 @@ export class SynthwaveConductor {
       if (bar16 === 7 || bar16 === 15) {
         this.playTransitionFill({
           pack,
+          mode,
+          key,
           bar16,
           s16,
           t,
           sd,
           root,
+          voicing,
           f,
           tuningCents,
           stageFilterHz,
@@ -496,6 +623,8 @@ export class SynthwaveConductor {
       if (!inZeroGAirPocket) {
         this.playSignatureHook({
           pack,
+          mode,
+          key,
           bar16,
           s16,
           t,
@@ -515,6 +644,9 @@ export class SynthwaveConductor {
     if (!mix.frozen && !inZeroGAirPocket && !isOverworld) {
       this.playPassivesAndHotStreak({
         pack,
+        mode,
+        key,
+        bassOct,
         bar16,
         s16,
         t,
@@ -536,6 +668,8 @@ export class SynthwaveConductor {
       const weaponGainBase = (soloWeaponId !== null ? Math.max(0.85, layers.weaponRiffs.gain) : layers.weaponRiffs.gain) * songGain;
       this.playWeaponMelody({
         pack,
+        mode,
+        key,
         phase,
         bar,
         bar16,
@@ -543,6 +677,7 @@ export class SynthwaveConductor {
         t,
         sd,
         root,
+        voicing,
         mix,
         heat,
         soloWeaponId,
@@ -563,9 +698,11 @@ export class SynthwaveConductor {
       this.lastSoloFreqA = null;
       this.lastSoloFreqB = null;
     } else {
-      const evoScale = layers.evolutionLayer.gain * cfg.evolutions.layerGain * songGain * 1.56;
+      const evoScale = layers.evolutionLayer.gain * cfg.evolutions.layerGain * songGain * 1.42;
       this.playEvolutionSolos({
         pack,
+        mode,
+        key,
         activeEvos,
         bar,
         bar16,
@@ -573,6 +710,7 @@ export class SynthwaveConductor {
         t,
         sd,
         root,
+        voicing,
         f,
         tuningCents,
         evoScale,
@@ -589,7 +727,8 @@ export class SynthwaveConductor {
   playWeaponSting(ctx: SynthwaveStingContext): void {
     const { pack, weaponId, level, t, g, key, mode, root, gainScale, drumEnabled } = ctx;
     const cfg = getActiveAudioConfig();
-    const foldHz = cfg.buses.foldFreqHz;
+    // Strict Tier B phone-speaker ceiling <= 2400 Hz
+    const foldHz = Math.min(2400, cfg.buses.foldFreqHz);
     const songGain = cfg.soundtrack.songOverrides[pack.meta.id]?.gain ?? 1;
     if (songGain <= 0.001 || gainScale <= 0) return;
 
@@ -600,9 +739,46 @@ export class SynthwaveConductor {
     const motif = stingOf(v);
     const lv = Math.max(1, Math.min(4, Math.round(level)));
     const oct = Math.min(5, Math.max(3, v.octave));
-    const lpHz = Math.min(11000, style.baseLpHz * (1.25 + (lv - 1) * 0.45));
-    const vol = gainScale * Math.min(1.2, style.vol * 0.78) * songGain;
+
+    // Monotonic Lv 1 -> Lv 4 low-pass ceiling locked to the active song's warm palette (<= matchLpHz * 1.15)
+    const maxStingLp = Math.round(pack.sfxPalette.matchLpHz * 1.15);
+    const minStingLp = Math.min(Math.round(maxStingLp * 0.62), Math.round(style.baseLpHz * 1.1));
+    const lpHz = Math.round(minStingLp + ((maxStingLp - minStingLp) * (lv - 1)) / 3);
+
+    // Compress Classic's wide 0.45..1.65 weapon gain calibration into a balanced 0.75..1.25 Synthwave range
+    const compressedGain =
+      gainScale < 0.45
+        ? (gainScale / 0.45) * 0.75
+        : Math.min(1.25, 0.75 + (Math.min(1.65, gainScale) - 0.45) * (0.5 / 1.2));
+    const registerComp = oct <= 3 ? 1.12 : oct >= 5 ? 0.86 : 1;
+    const vol = compressedGain * registerComp * Math.min(1.15, style.vol * 0.78) * songGain;
     const f = (deg: number, o = oct) => foldFreq(degreeToFreq(mode, key, deg, o), foldHz);
+    const activeVoicing =
+      ctx.voicing && ctx.voicing.length > 0
+        ? ctx.voicing
+        : (() => {
+            const idx = pack.chords.indexOf(root);
+            return idx >= 0 && pack.voicings[idx] ? pack.voicings[idx] : ([0, 2, 4] as const);
+          })();
+    const voicingPcs = activeVoicing.map((iv) => ((degreeToSemis(mode, root + iv) % 12) + 12) % 12);
+    const isStingClean = (d: number): boolean => {
+      if (pack.meta.id === 'cloudline-drift' && ((d % 7) + 7) % 7 === 5) return false;
+      const pc = ((degreeToSemis(mode, d) % 12) + 12) % 12;
+      if (voicingPcs.includes(pc)) return true;
+      for (let i = 0; i < voicingPcs.length; i++) {
+        const dist = (pc - voicingPcs[i] + 12) % 12;
+        if (dist === 1 || dist === 11) return false;
+      }
+      return true;
+    };
+    const safeDeg = (deg: number, preferUp = false): number => {
+      if (isStingClean(deg)) return deg;
+      const offsets = preferUp ? [1, -1, 2, -2, 3, -3, 4] : [-1, 1, -2, 2, -3, 3, 4];
+      for (const off of offsets) {
+        if (isStingClean(deg + off)) return deg + off;
+      }
+      return root;
+    };
 
     // Lv 1: clean 2-note motif in the weapon's OWN distinctive instrument; Lv 2+: full motif
     const steps = lv === 1 ? motif.slice(0, 2) : motif;
@@ -610,7 +786,8 @@ export class SynthwaveConductor {
 
     steps.forEach((step, i) => {
       const at = t + i * g * 0.9;
-      note(primaryInst, f(root + step), at, g * durScale, {
+      const baseDeg = safeDeg(root + step);
+      note(primaryInst, f(baseDeg), at, g * durScale, {
         vol: (0.48 + lv * 0.055) * vol,
         pan: v.pan,
         bus: 'sfx',
@@ -622,7 +799,7 @@ export class SynthwaveConductor {
 
       // Lv 2: harmonic 5th accent on peak note
       if (lv === 2 && i === steps.length - 1) {
-        note(primaryInst, f(root + step + 4), at, g * durScale * 0.9, {
+        note(primaryInst, f(safeDeg(baseDeg + 4, true)), at, g * durScale * 0.9, {
           vol: 0.34 * vol,
           pan: -v.pan * 0.6,
           bus: 'sfx',
@@ -636,38 +813,49 @@ export class SynthwaveConductor {
       // Lv 3+: dual-voice stereo flare with song's overdriveInst harmonized a 3rd/5th up
       if (lv >= 3) {
         const harm = i % 2 === 0 ? 4 : 2;
-        note(style.overdriveInst, f(root + step + harm), at + 0.006, g * durScale * 0.95, {
-          vol: (lv >= 4 ? 0.46 : 0.36) * vol,
+        note(style.overdriveInst, f(safeDeg(baseDeg + harm, true)), at + 0.006, g * durScale * 0.95, {
+          vol: (lv >= 4 ? 0.44 : 0.36) * vol,
           pan: -v.pan * 0.8,
           bus: 'sfx',
           tier: 'B',
           space: 'sfxRoom',
-          lpHz: Math.min(12000, lpHz * 1.25),
+          lpHz: Math.min(maxStingLp, Math.round(lpHz * 1.08)),
           detuneCents: pack.tuningCents,
         });
       }
 
-      // Lv 4+: full overdrive chordal shimmer + upper octave peak glint
+      // Lv 4+: full overdrive chordal shimmer + upper octave peak glint (explicitly filtered <= maxStingLp)
       if (lv >= 4 && i === steps.length - 1) {
-        note(style.overdriveInst, f(root + step + 7), at + g * 0.35, g * 4.2, {
-          vol: 0.42 * vol,
+        note(style.overdriveInst, f(safeDeg(baseDeg + 7, true)), at + g * 0.35, g * 4.2, {
+          vol: 0.4 * vol,
           pan: v.pan * 0.5,
           bus: 'sfx',
           tier: 'B',
           space: 'sfxRoom',
+          lpHz: maxStingLp,
           detuneCents: pack.tuningCents,
         });
       }
     });
 
-    // Lv 3+: percussive song-matched accentDrum (or weapon's own drum)
+    // Lv 3+: percussive song-matched accentDrum (or weapon's own drum), softened on velvet tracks (<= 3000 Hz)
+    const isVelvetTrack = pack.sfxPalette.matchLpHz <= 3000;
+    const resolveStingDrum = (d: DrumId): { id: DrumId; gainMult: number } => {
+      if (!isVelvetTrack) return { id: d, gainMult: 1 };
+      if (d === 'crackle' || d === 'shaker' || d === 'tamb' || d === 'sleigh' || d === 'chain') {
+        return { id: pack.sfxPalette.tapDrum, gainMult: 0.55 };
+      }
+      return { id: d, gainMult: 1 };
+    };
     if (drumEnabled && lv >= 3) {
       const hitDrum: DrumId | undefined = style.accentDrum ?? v.drum;
       if (hitDrum) {
-        drum(hitDrum, t, (lv >= 4 ? 0.52 : 0.42) * gainScale, 'sfx', v.pan, false, 'B');
+        const resolved = resolveStingDrum(hitDrum);
+        drum(resolved.id, t, (lv >= 4 ? 0.52 : 0.42) * compressedGain * resolved.gainMult, 'sfx', v.pan, false, 'B');
       }
     } else if (drumEnabled && v.drum) {
-      drum(v.drum, t, 0.34 * gainScale, 'sfx', v.pan, false, 'B');
+      const resolved = resolveStingDrum(v.drum);
+      drum(resolved.id, t, 0.34 * compressedGain * resolved.gainMult, 'sfx', v.pan, false, 'B');
     }
   }
 
@@ -701,7 +889,7 @@ export class SynthwaveConductor {
       }
       if (overworldLightSnare) {
         const snareTok = pack.drumPatterns.overworldLightSnare[s16];
-        if (snareTok === 'b') drum('brushSnare', t, 0.46 * g, 'music', 0.1, true);
+        if (snareTok === 'b') drum('brushSnare', t, 0.46 * g, 'music', s16 === 4 ? -0.1 : 0.1, true);
         else if (snareTok === 'h') drum('hat', t, 0.25 * g, 'music', 0.2, true);
       }
       return;
@@ -753,11 +941,14 @@ export class SynthwaveConductor {
 
   private playTransitionFill(opts: {
     pack: SongPack;
+    mode: ModeName;
+    key: number;
     bar16: number;
     s16: number;
     t: number;
     sd: number;
     root: number;
+    voicing: readonly number[];
     f: (deg: number, oct: number) => number;
     tuningCents: number;
     stageFilterHz: number;
@@ -765,7 +956,7 @@ export class SynthwaveConductor {
     drumEnabled: boolean;
     drumGain: number;
   }): void {
-    const { pack, bar16, s16, t, sd, root, f, tuningCents, stageFilterHz, songGain, drumEnabled, drumGain } = opts;
+    const { pack, mode, key, bar16, s16, t, sd, root, voicing, f, tuningCents, stageFilterHz, songGain, drumEnabled, drumGain } = opts;
     const isFinalBar = bar16 === 15;
 
     switch (pack.transitionStyle) {
@@ -779,7 +970,8 @@ export class SynthwaveConductor {
             drum('gatedSnare', t, 0.72 * drumGain, 'music', s16 === 14 ? -0.35 : 0.35);
             if (isFinalBar) drum('clap', t + sd * 0.5, 0.55 * drumGain, 'music', 0);
           }
-          playSynthVoice(pack.chorusInst, f(root + (s16 === 14 ? 4 : 7), 4), t, sd * 0.48, {
+          const stabDeg = conformChordDegree(mode, root, voicing, root + (s16 === 14 ? 4 : 7), pack.meta.id);
+          playSynthVoice(pack.chorusInst, f(stabDeg, 4), t, sd * 0.48, {
             vol: 0.44 * songGain,
             pan: s16 === 14 ? -0.45 : 0.45,
             lpHz: Math.min(7200, stageFilterHz * 1.4),
@@ -789,11 +981,13 @@ export class SynthwaveConductor {
         return;
       }
       case 'blipCascade': {
-        // Emil Rottmayer cascading descending resonant synth-blip turnaround
+        // Emil Rottmayer cascading descending resonant synth-blip turnaround (chord-conformed & fold-safe!)
         if (s16 >= 10) {
           const descent = [9, 7, 6, 4, 2, 0][s16 - 10] ?? 0;
+          const deg = conformChordDegree(mode, root, voicing, root + descent, pack.meta.id);
+          const hiOct = safePhraseOctave(mode, key, root + 9, 5, 96);
           const pan = -0.6 + ((s16 - 10) / 5) * 1.2;
-          playSynthVoice(pack.arpInst, f(root + descent, 5), t, sd * 0.85, {
+          playSynthVoice(pack.arpInst, f(deg, hiOct), t, sd * 0.85, {
             vol: (0.42 + (isFinalBar ? 0.1 : 0)) * songGain,
             pan,
             space: 'echo',
@@ -850,9 +1044,12 @@ export class SynthwaveConductor {
         }
         if (s16 >= 8) {
           const idx = s16 - 8;
-          const starDeg = [0, 2, 4, 6, 8, 10, 11, 14][idx] ?? 7;
+          const chordThirdOrSus = voicing[1] ?? 2;
+          const starDeg = [0, chordThirdOrSus, 4, 6, 8, 10, 11, 14][idx] ?? 7;
+          const deg = conformChordDegree(mode, root, voicing, root + starDeg, pack.meta.id);
+          const phaserOct = safePhraseOctave(mode, key, root + 14, 4, 96);
           const pan = -0.65 + (idx / 7) * 1.3;
-          playSynthVoice(pack.arpInst, f(root + starDeg, 4), t, sd * 1.25, {
+          playSynthVoice(pack.arpInst, f(deg, phaserOct), t, sd * 1.25, {
             vol: (0.36 + idx * 0.03) * songGain,
             pan,
             space: 'echo',
@@ -873,6 +1070,8 @@ export class SynthwaveConductor {
    */
   private playIntroSpice(opts: {
     pack: SongPack;
+    mode: ModeName;
+    key: number;
     bar16: number;
     s16: number;
     t: number;
@@ -884,16 +1083,17 @@ export class SynthwaveConductor {
     stageFilterHz: number;
     songGain: number;
   }): void {
-    const { pack, bar16, s16, t, sd, root, voicing, f, tuningCents, stageFilterHz, songGain } = opts;
+    const { pack, mode, key, bar16, s16, t, sd, root, voicing, f, tuningCents, stageFilterHz, songGain } = opts;
     if (songGain <= 0.01) return;
 
     switch (pack.signatureHook) {
       case 'horrorOrgan': {
         // Velvet Guillotine: ominous off-beat darksynth organ/brass anticipation stabs
         if (s16 === 6 || s16 === 14) {
-          const deg = s16 === 6 ? (voicing[1] ?? 2) : (voicing[2] ?? 4);
-          playSynthVoice('organ', f(root + deg, 4), t, sd * 1.4, {
-            vol: 0.36 * songGain,
+          const raw = root + (s16 === 6 ? (voicing[1] ?? 2) : (voicing[2] ?? 4));
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          playSynthVoice('organ', f(deg, 4), t, sd * 1.4, {
+            vol: 0.42 * songGain,
             pan: s16 === 6 ? -0.44 : 0.44,
             space: 'hall',
             lpHz: Math.min(3400, stageFilterHz * 1.25),
@@ -902,8 +1102,9 @@ export class SynthwaveConductor {
             soft: true,
           });
         } else if (bar16 % 2 === 1 && s16 === 15) {
-          playSynthVoice('retroBrass', f(root + 6, 3), t, sd * 0.9, {
-            vol: 0.32 * songGain,
+          const deg = conformChordDegree(mode, root, voicing, root + 6, pack.meta.id);
+          playSynthVoice('retroBrass', f(deg, 3), t, sd * 0.9, {
+            vol: 0.38 * songGain,
             pan: 0.36,
             lpHz: Math.min(3600, stageFilterHz * 1.3),
             detuneCents: tuningCents,
@@ -915,22 +1116,25 @@ export class SynthwaveConductor {
       case 'starlightBlip': {
         // Cloudline Drift: shimmering cassette sunset chord echoes & dreamy offbeat celesta glint
         if (s16 === 6 || s16 === 14) {
-          const deg = s16 === 6 ? (voicing[3] ?? 6) : (voicing[2] ?? 4);
-          playSynthVoice('celesta', f(root + deg, 5), t, sd * 1.8, {
-            vol: 0.32 * songGain,
+          const raw = root + (s16 === 6 ? (voicing[3] ?? 6) : (voicing[2] ?? 4));
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          const hiOct = safePhraseOctave(mode, key, root + (voicing[3] ?? 6), 5, 96);
+          playSynthVoice('celesta', f(deg, hiOct), t, sd * 1.8, {
+            vol: 0.56 * songGain,
             pan: s16 === 6 ? -0.48 : 0.48,
             space: 'echo',
-            lpHz: Math.min(3200, stageFilterHz * 1.35),
+            lpHz: Math.min(3600, stageFilterHz * 1.35),
             detuneCents: tuningCents,
             sidechain: true,
             soft: true,
           });
         } else if (bar16 % 2 === 1 && (s16 === 12 || s16 === 15)) {
-          playSynthVoice('junoPad', f(root + (s16 === 12 ? 8 : 7), 4), t, sd * 2.2, {
-            vol: 0.3 * songGain,
+          const deg = conformChordDegree(mode, root, voicing, root + (s16 === 12 ? 8 : 7), pack.meta.id);
+          playSynthVoice('junoPad', f(deg, 4), t, sd * 2.2, {
+            vol: 0.48 * songGain,
             pan: s16 === 12 ? 0.42 : -0.42,
             space: 'hall',
-            lpHz: Math.min(2800, stageFilterHz * 1.2),
+            lpHz: Math.min(3200, stageFilterHz * 1.25),
             detuneCents: tuningCents,
             sidechain: true,
             soft: true,
@@ -942,8 +1146,9 @@ export class SynthwaveConductor {
         // Redline Interceptor: heroic pulsing retroBrass swell + stereo radar blip on beat 4
         if (bar16 % 2 === 0 && s16 === 0) {
           for (const d of [0, 4]) {
-            playSynthVoice('retroBrass', f(root + d, 4), t, sd * 3.0, {
-              vol: 0.32 * songGain,
+            const deg = conformChordDegree(mode, root, voicing, root + d, pack.meta.id);
+            playSynthVoice('retroBrass', f(deg, 4), t, sd * 3.0, {
+              vol: 0.36 * songGain,
               pan: d === 0 ? -0.42 : 0.42,
               space: 'hall',
               lpHz: Math.min(3800, stageFilterHz * 1.3),
@@ -953,8 +1158,9 @@ export class SynthwaveConductor {
             });
           }
         } else if (s16 === 10 || s16 === 12) {
-          playSynthVoice('cosmicLead', f(root + (s16 === 10 ? 4 : 7), 4), t, sd * 1.2, {
-            vol: 0.28 * songGain,
+          const deg = conformChordDegree(mode, root, voicing, root + (s16 === 10 ? 4 : 7), pack.meta.id);
+          playSynthVoice('cosmicLead', f(deg, 4), t, sd * 1.2, {
+            vol: 0.34 * songGain,
             pan: s16 === 10 ? -0.5 : 0.5,
             space: 'echo',
             lpHz: Math.min(4000, stageFilterHz * 1.25),
@@ -967,8 +1173,9 @@ export class SynthwaveConductor {
       case 'vocalChop': {
         // Sunset Boulevard: muted syncopated funkGuitar scratch chops + breezy vocalChop answer
         if (s16 === 2 || s16 === 6 || s16 === 10 || s16 === 14) {
-          const deg = voicing[(s16 / 2) % voicing.length] ?? 2;
-          playSynthVoice('funkGuitar', f(root + deg, 4), t, sd * 0.72, {
+          const raw = root + (voicing[(s16 / 2) % voicing.length] ?? 2);
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          playSynthVoice('funkGuitar', f(deg, 4), t, sd * 0.72, {
             vol: 0.34 * songGain,
             pan: s16 % 8 === 2 ? -0.5 : 0.5,
             space: 'room',
@@ -979,7 +1186,8 @@ export class SynthwaveConductor {
           });
         }
         if (bar16 % 2 === 1 && (s16 === 6 || s16 === 14)) {
-          playSynthVoice('vocalChop', f(root + (s16 === 6 ? 6 : 4), 4), t, sd * 1.1, {
+          const deg = conformChordDegree(mode, root, voicing, root + (s16 === 6 ? 6 : 4), pack.meta.id);
+          playSynthVoice('vocalChop', f(deg, 4), t, sd * 1.1, {
             vol: 0.3 * songGain,
             pan: s16 === 6 ? 0.46 : -0.46,
             space: 'hall',
@@ -992,10 +1200,13 @@ export class SynthwaveConductor {
         return;
       }
       case 'cosmicArp': {
-        // Orbital Drift: floating stereo glass harmonics + twinkling bar-end starlight shimmer
+        // Orbital Drift: floating stereo glass harmonics + twinkling bar-end starlight shimmer (voicing-locked!)
         if (s16 === 4 || s16 === 10 || s16 === 14) {
-          const deg = s16 === 4 ? 4 : s16 === 10 ? 7 : 9;
-          playSynthVoice('glass', f(root + deg, 5), t, sd * 2.2, {
+          const upperTone = (voicing[1] ?? 2) + 7;
+          const raw = root + (s16 === 4 ? 4 : s16 === 10 ? 7 : upperTone);
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          const hiOct = safePhraseOctave(mode, key, root + upperTone, 5, 96);
+          playSynthVoice('glass', f(deg, hiOct), t, sd * 2.2, {
             vol: 0.3 * songGain,
             pan: s16 === 10 ? -0.52 : 0.52,
             space: 'echo',
@@ -1005,7 +1216,10 @@ export class SynthwaveConductor {
             soft: true,
           });
         } else if (bar16 % 2 === 1 && (s16 === 13 || s16 === 15)) {
-          playSynthVoice('arpPluck', f(root + (s16 === 13 ? 8 : 11), 4), t, sd * 1.0, {
+          const raw = root + (s16 === 13 ? 8 : 11);
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          const oct = safePhraseOctave(mode, key, root + 11, 4, 96);
+          playSynthVoice('arpPluck', f(deg, oct), t, sd * 1.0, {
             vol: 0.28 * songGain,
             pan: s16 === 13 ? -0.42 : 0.42,
             space: 'echo',
@@ -1021,6 +1235,8 @@ export class SynthwaveConductor {
 
   private playSignatureHook(opts: {
     pack: SongPack;
+    mode: ModeName;
+    key: number;
     bar16: number;
     s16: number;
     t: number;
@@ -1033,14 +1249,15 @@ export class SynthwaveConductor {
     songGain: number;
     sectionB: boolean;
   }): void {
-    const { pack, bar16, s16, t, sd, root, voicing, f, tuningCents, stageFilterHz, songGain, sectionB } = opts;
+    const { pack, mode, key, bar16, s16, t, sd, root, voicing, f, tuningCents, stageFilterHz, songGain, sectionB } = opts;
     if (songGain <= 0.01) return;
 
     switch (pack.signatureHook) {
       case 'horrorOrgan': {
         if ((bar16 === 3 || bar16 === 11) && (s16 === 0 || s16 === 3 || s16 === 6)) {
-          const deg = s16 === 0 ? 4 : s16 === 3 ? 2 : 0;
-          playSynthVoice('organ', f(root + deg, 4), t, sd * 1.8, {
+          const raw = root + (s16 === 0 ? 4 : s16 === 3 ? (voicing[1] ?? 2) : 0);
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          playSynthVoice('organ', f(deg, 4), t, sd * 1.8, {
             vol: 0.36 * songGain,
             pan: s16 === 3 ? 0.38 : -0.38,
             lpHz: Math.min(4800, stageFilterHz * 1.15),
@@ -1053,8 +1270,10 @@ export class SynthwaveConductor {
       }
       case 'starlightBlip': {
         if ((bar16 === 3 || bar16 === 5 || bar16 === 11) && (s16 === 12 || s16 === 14 || s16 === 15)) {
-          const deg = s16 === 12 ? 7 : s16 === 14 ? 9 : 11;
-          playSynthVoice('celesta', f(root + deg, 5), t, sd * 1.3, {
+          const raw = root + (s16 === 12 ? 7 : s16 === 14 ? (voicing[1] ?? 2) + 7 : 11);
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          const hiOct = safePhraseOctave(mode, key, root + 11, 5, 96);
+          playSynthVoice('celesta', f(deg, hiOct), t, sd * 1.3, {
             vol: 0.32 * songGain,
             pan: s16 === 14 ? 0.5 : -0.45,
             space: 'echo',
@@ -1067,7 +1286,8 @@ export class SynthwaveConductor {
       case 'outrunBrass': {
         if ((bar16 === 0 || bar16 === 8 || bar16 === 12) && s16 === 0) {
           for (const d of [0, 4]) {
-            playSynthVoice('retroBrass', f(root + d, 4), t, sd * 3.2, {
+            const deg = conformChordDegree(mode, root, voicing, root + d, pack.meta.id);
+            playSynthVoice('retroBrass', f(deg, 4), t, sd * 3.2, {
               vol: (sectionB ? 0.42 : 0.32) * songGain,
               pan: d === 0 ? -0.35 : 0.35,
               lpHz: Math.min(6200, stageFilterHz * 1.2),
@@ -1082,8 +1302,10 @@ export class SynthwaveConductor {
       case 'vocalChop': {
         if (bar16 % 2 === 1 && (s16 === 2 || s16 === 6 || s16 === 11 || s16 === 14)) {
           const high = s16 === 2 || s16 === 11;
-          const deg = high ? (voicing[3] ?? 6) : (voicing[1] ?? 2);
-          playSynthVoice('vocalChop', f(root + deg, high ? 5 : 4), t, sd * 1.1, {
+          const raw = root + (high ? (voicing[3] ?? 6) : (voicing[1] ?? 2));
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          const oct = high ? safePhraseOctave(mode, key, deg, 5, 96) : 4;
+          playSynthVoice('vocalChop', f(deg, oct), t, sd * 1.1, {
             vol: (sectionB ? 0.44 : 0.34) * songGain,
             pan: high ? 0.45 : -0.45,
             space: 'hall',
@@ -1097,8 +1319,11 @@ export class SynthwaveConductor {
       }
       case 'cosmicArp': {
         if (bar16 % 4 === 2 && s16 % 4 === 2) {
-          const deg = [4, 7, 9, 11][Math.floor(s16 / 4) % 4] ?? 7;
-          playSynthVoice('glass', f(root + deg, 5), t, sd * 2.4, {
+          const upperTone = (voicing[1] ?? 2) + 7;
+          const raw = root + ([4, 7, upperTone, 11][Math.floor(s16 / 4) % 4] ?? 7);
+          const deg = conformChordDegree(mode, root, voicing, raw, pack.meta.id);
+          const hiOct = safePhraseOctave(mode, key, root + 11, 5, 96);
+          playSynthVoice('glass', f(deg, hiOct), t, sd * 2.4, {
             vol: 0.28 * songGain,
             pan: s16 % 8 === 2 ? -0.52 : 0.52,
             space: 'echo',
@@ -1113,6 +1338,9 @@ export class SynthwaveConductor {
 
   private playPassivesAndHotStreak(opts: {
     pack: SongPack;
+    mode: ModeName;
+    key: number;
+    bassOct: number;
     bar16: number;
     s16: number;
     t: number;
@@ -1127,22 +1355,25 @@ export class SynthwaveConductor {
     soloActive: boolean;
     drumGain: number;
   }): void {
-    const { pack, bar16, s16, t, sd, root, voicing, mix, f, tuningCents, stageFilterHz, songGain, soloActive, drumGain } = opts;
+    const { pack, mode, key, bassOct, bar16, s16, t, sd, root, voicing, mix, f, tuningCents, stageFilterHz, songGain, soloActive, drumGain } = opts;
 
-    // Hot Streak: electric 16th offbeat shimmer hat + bar-downbeat chordal sparkle!
+    // Hot Streak: electric 16th offbeat shimmer hat + bar-downbeat voicing-locked chordal sparkle!
     if (mix.hotStreak) {
       if (drumGain > 0 && s16 % 2 === 1 && mix.battlePhase === 'battle') {
         drum('hat', t, 0.34 * drumGain, 'music', s16 % 4 === 1 ? -0.46 : 0.46, true);
       }
       if (s16 === 0) {
-        playSynthVoice(pack.arpInst, f(root + 7, 5), t, sd * 1.6, {
+        const sparkA = conformChordDegree(mode, root, voicing, root + 7, pack.meta.id);
+        const sparkB = conformChordDegree(mode, root, voicing, root + (voicing[1] ?? 2) + 7, pack.meta.id, true);
+        const hiOct = safePhraseOctave(mode, key, Math.max(sparkA, sparkB), 5, 96);
+        playSynthVoice(pack.arpInst, f(sparkA, hiOct), t, sd * 1.6, {
           vol: 0.34 * songGain,
           pan: -0.42,
           space: 'echo',
           detuneCents: tuningCents,
           soft: true,
         });
-        playSynthVoice(pack.arpInst, f(root + 9, 5), t + sd * 0.5, sd * 1.6, {
+        playSynthVoice(pack.arpInst, f(sparkB, hiOct), t + sd * 0.5, sd * 1.6, {
           vol: 0.3 * songGain,
           pan: 0.42,
           space: 'echo',
@@ -1157,7 +1388,8 @@ export class SynthwaveConductor {
 
     // Tier 1 passive (1+): warm off-beat chorusInst rhythmic comping on 2& and 4&
     if (s16 === 6 || s16 === 14) {
-      const compDeg = root + (s16 === 6 ? (voicing[1] ?? 2) : (voicing[2] ?? 4));
+      const rawComp = root + (s16 === 6 ? (voicing[1] ?? 2) : (voicing[2] ?? 4));
+      const compDeg = conformChordDegree(mode, root, voicing, rawComp, pack.meta.id);
       playSynthVoice(pack.chorusInst, f(compDeg, 4), t, sd * 1.25, {
         vol: (soloActive ? 0.22 : 0.34) * songGain,
         pan: s16 === 6 ? -0.36 : 0.36,
@@ -1168,11 +1400,13 @@ export class SynthwaveConductor {
       });
     }
 
-    // Tier 2 passives (2+): shimmering harmonic counter-arpeggios on off-16ths
+    // Tier 2 passives (2+): shimmering harmonic counter-arpeggios on off-16ths (chord-conformed & fold-safe!)
     if (pCount >= 2 && (s16 === 3 || s16 === 7 || s16 === 11 || s16 === 15)) {
       const idx = Math.floor(s16 / 4);
       const stepDeg = [4, 6, 8, 7][idx] ?? 4;
-      playSynthVoice(pack.arpInst, f(root + stepDeg, 5), t, sd * 0.9, {
+      const deg = conformChordDegree(mode, root, voicing, root + stepDeg, pack.meta.id);
+      const hiOct = safePhraseOctave(mode, key, root + 9, 5, 96);
+      playSynthVoice(pack.arpInst, f(deg, hiOct), t, sd * 0.9, {
         vol: (soloActive ? 0.18 : 0.28) * songGain,
         pan: idx % 2 === 0 ? 0.54 : -0.54,
         space: 'echo',
@@ -1184,12 +1418,13 @@ export class SynthwaveConductor {
 
     // Tier 3 passives (3+): triumphant octave sub-bloom on even bar downbeats
     if (pCount >= 3 && s16 === 0 && bar16 % 2 === 0) {
-      note('sub', f(root, 2), t, sd * 4, {
-        vol: 0.36 * songGain,
+      note('sub', f(root, bassOct), t, sd * 4, {
+        vol: 0.34 * songGain,
         sidechain: true,
         soft: true,
       });
-      playSynthVoice(pack.padInst, f(root + 4, 4), t, sd * 7.5, {
+      const bloomDeg = conformChordDegree(mode, root, voicing, root + 4, pack.meta.id);
+      playSynthVoice(pack.padInst, f(bloomDeg, 4), t, sd * 7.5, {
         vol: 0.28 * songGain,
         pan: 0,
         space: 'hall',
@@ -1203,6 +1438,8 @@ export class SynthwaveConductor {
 
   private playWeaponMelody(opts: {
     pack: SongPack;
+    mode: ModeName;
+    key: number;
     phase: Mix['battlePhase'];
     bar: number;
     bar16: number;
@@ -1210,6 +1447,7 @@ export class SynthwaveConductor {
     t: number;
     sd: number;
     root: number;
+    voicing: readonly number[];
     mix: Mix;
     heat: ReadonlyMap<string, number>;
     soloWeaponId: string | null;
@@ -1224,12 +1462,15 @@ export class SynthwaveConductor {
   }): void {
     const {
       pack,
+      mode,
+      key,
       phase,
       bar,
       s16,
       t,
       sd,
       root,
+      voicing,
       mix,
       heat,
       soloWeaponId,
@@ -1271,13 +1512,14 @@ export class SynthwaveConductor {
     const phaseGain = soloWeaponId
       ? 1.4
       : phase === 'overworld'
-        ? 0.72 * ensembleScale
+        ? 0.78 * ensembleScale
         : phase === 'intro'
-          ? 1.06 * ensembleScale
+          ? 1.52 * ensembleScale
           : 1.66;
-    const evoDuck = soloActive && !soloWeaponId ? 0.58 : 1;
+    const evoDuck = soloActive && !soloWeaponId ? 0.72 : 1;
     const secondHalf = s16 >= 8;
     const oddBar = bar % 2 === 1;
+    const swapHalves = Math.floor(bar / 2) % 2 === 1;
 
     for (let idx = 0; idx < count; idx++) {
       const id = activeIds[idx];
@@ -1285,12 +1527,21 @@ export class SynthwaveConductor {
       if (!wv.enabled || !wv.riffEnabled || wv.gain <= 0) continue;
 
       const wHeat = heat.get(id) ?? 0;
+      const hasNotesFirstHalf =
+        /[0-9]/.test(wv.riff.slice(0, 8)) || Boolean(wv.beat && /[xo]/.test(wv.beat.slice(0, 8)));
+      const hasNotesSecondHalf =
+        /[0-9]/.test(wv.riff.slice(8, 16)) || Boolean(wv.beat && /[xo]/.test(wv.beat.slice(8, 16)));
+      const resolveHalfOwnership = (assignedSecondHalf: boolean): boolean => {
+        if (hasNotesFirstHalf && !hasNotesSecondHalf) return !secondHalf;
+        if (!hasNotesFirstHalf && hasNotesSecondHalf) return secondHalf;
+        return assignedSecondHalf ? secondHalf : !secondHalf;
+      };
 
       // In Before Battle (`intro`) / Camp Armory (`overworld`) loadout previews,
       // EVERY equipped weapon repeats its complete riff calmly on every bar so
       // swapping any weapon adds/removes a distinct, continuous repeating instrument.
       // In Active Battle, multiple weapons interlock in stereo call-and-response
-      // (while protecting riffs whose notes live solely in one half of the bar).
+      // while protecting half-bar-only riffs across 2, 3, AND 4-weapon loadouts!
       let ownsSlot = false;
       let pan = wv.pan;
       let slotScale = 1;
@@ -1303,26 +1554,17 @@ export class SynthwaveConductor {
           slotScale = 1 + Math.min(0.38, wHeat * 0.45);
         }
       } else if (count === 2) {
-        const swap = Math.floor(bar / 2) % 2 === 1;
-        const isCallOwner = (idx === 0) !== swap;
-        const hasNotesFirstHalf = /[0-9]/.test(wv.riff.slice(0, 8));
-        const hasNotesSecondHalf = /[0-9]/.test(wv.riff.slice(8, 16));
-        if (hasNotesFirstHalf && !hasNotesSecondHalf) {
-          ownsSlot = !secondHalf;
-        } else if (!hasNotesFirstHalf && hasNotesSecondHalf) {
-          ownsSlot = secondHalf;
-        } else {
-          ownsSlot = isCallOwner ? !secondHalf : secondHalf;
-        }
+        const isCallOwner = (idx === 0) !== swapHalves;
+        ownsSlot = resolveHalfOwnership(!isCallOwner);
         pan = idx === 0 ? -0.44 : 0.44;
       } else if (count === 3) {
         const leadA = bar % 3;
         const leadB = (bar + 1) % 3;
         if (idx === leadA) {
-          ownsSlot = !secondHalf;
+          ownsSlot = resolveHalfOwnership(false);
           pan = -0.5;
         } else if (idx === leadB) {
-          ownsSlot = secondHalf;
+          ownsSlot = resolveHalfOwnership(true);
           pan = 0.5;
         } else if (wHeat >= 0.4 || s16 === 4 || s16 === 12) {
           ownsSlot = true;
@@ -1330,15 +1572,16 @@ export class SynthwaveConductor {
           slotScale = 0.62;
         }
       } else {
-        // 4 weapons: Pair (0,1) trades on even bars; Pair (2,3) trades on odd bars
+        // 4 weapons: Pair (0,1) trades on even bars; Pair (2,3) trades on odd bars,
+        // alternating halves every 2 bars and preserving all half-bar-only riffs.
         const inActivePair = oddBar ? idx >= 2 : idx < 2;
+        const isLeft = idx % 2 === 0;
+        const assignedSecondHalf = swapHalves ? isLeft : !isLeft;
         if (inActivePair) {
-          const isLeft = idx % 2 === 0;
-          ownsSlot = isLeft ? !secondHalf : secondHalf;
+          ownsSlot = resolveHalfOwnership(assignedSecondHalf);
           pan = isLeft ? -0.52 : 0.52;
         } else if (wHeat >= 0.45) {
-          const isLeft = idx % 2 === 0;
-          ownsSlot = isLeft ? !secondHalf : secondHalf;
+          ownsSlot = resolveHalfOwnership(assignedSecondHalf);
           pan = isLeft ? -0.34 : 0.34;
           slotScale = 0.68;
         }
@@ -1359,6 +1602,10 @@ export class SynthwaveConductor {
           );
 
       this.playWeaponRiffStep({
+        pack,
+        mode,
+        key,
+        phase,
         style,
         primaryInst,
         primaryOctave,
@@ -1371,6 +1618,7 @@ export class SynthwaveConductor {
         t,
         sd,
         root,
+        voicing,
         perfLevel,
         pan,
         vol:
@@ -1390,6 +1638,10 @@ export class SynthwaveConductor {
   }
 
   private playWeaponRiffStep(opts: {
+    pack: SongPack;
+    mode: ModeName;
+    key: number;
+    phase: Mix['battlePhase'];
     style: SongWeaponStyle;
     primaryInst: InstrumentId;
     primaryOctave: number;
@@ -1402,6 +1654,7 @@ export class SynthwaveConductor {
     t: number;
     sd: number;
     root: number;
+    voicing: readonly number[];
     perfLevel: number;
     pan: number;
     vol: number;
@@ -1411,6 +1664,10 @@ export class SynthwaveConductor {
     drumAllowed: boolean;
   }): void {
     const {
+      pack,
+      mode,
+      key,
+      phase,
       style,
       primaryInst,
       primaryOctave,
@@ -1423,6 +1680,7 @@ export class SynthwaveConductor {
       t,
       sd,
       root,
+      voicing,
       perfLevel,
       pan,
       vol,
@@ -1435,14 +1693,19 @@ export class SynthwaveConductor {
 
     // Weapon's OWN signature percussion pattern (e.g. Blast Powder timpani, War Drum taiko,
     // Snowball sleigh, Flint Spark crackle, Pinata shaker) repeats cleanly across all levels
-    // and softly inside calm Before Battle loadout previews!
+    // and clearly inside Before Battle loadout previews!
     if (drumAllowed && beat) {
       const bCh = beat[s16];
-      const drumScale = calmPreview ? 0.48 : [0.5, 0.62, 0.74, 0.85][perfLevel - 1] ?? 0.65;
+      const drumScale =
+        phase === 'overworld'
+          ? 0.48
+          : phase === 'intro'
+            ? 0.58
+            : [0.5, 0.62, 0.74, 0.85][perfLevel - 1] ?? 0.65;
       if (bCh === 'x' && drum1) {
-        drum(drum1, t, Math.min(0.68, vol * drumScale), 'music', pan, calmPreview || perfLevel <= 2);
+        drum(drum1, t, Math.min(0.68, vol * drumScale), 'music', pan, phase === 'overworld' || perfLevel <= 2);
       } else if (bCh === 'o' && drum2) {
-        drum(drum2, t, Math.min(0.62, vol * drumScale * 0.92), 'music', pan, calmPreview || perfLevel <= 2);
+        drum(drum2, t, Math.min(0.62, vol * drumScale * 0.92), 'music', pan, phase === 'overworld' || perfLevel <= 2);
       }
     }
 
@@ -1454,7 +1717,9 @@ export class SynthwaveConductor {
         const prev = riff[s16 - 1];
         if (prev >= '0' && prev <= '9') {
           const deg = prev.charCodeAt(0) - 48;
-          playSynthVoice(style.overdriveInst, f(root + deg + 2, Math.min(5, style.octave)), t, sd * 0.65, {
+          const passDeg = conformChordDegree(mode, root, voicing, root + deg + 2, pack.meta.id, true);
+          const passOct = safePhraseOctave(mode, key, passDeg, Math.min(5, style.octave), 96);
+          playSynthVoice(style.overdriveInst, f(passDeg, passOct), t, sd * 0.65, {
             vol: vol * 0.42,
             pan: -pan * 0.7,
             space: 'echo',
@@ -1479,6 +1744,8 @@ export class SynthwaveConductor {
     }
 
     const stepDeg = ch.charCodeAt(0) - 48;
+    const primaryDeg = conformChordDegree(mode, root, voicing, root + stepDeg, pack.meta.id);
+    const riffOct = safePhraseOctave(mode, key, primaryDeg, primaryOctave, 96);
     const len = holdLen(riff, s16);
     const dur =
       style.articulation === 'staccato'
@@ -1489,25 +1756,38 @@ export class SynthwaveConductor {
             ? sd * Math.min(len, 1.5) * 0.84
             : sd * len * 1.04;
 
-    const levelScale = calmPreview ? 0.86 : [0.8, 0.95, 1.06, 1.15][perfLevel - 1] ?? 1;
-    const lpScale = calmPreview ? 0.92 : [1.0, 1.45, 2.0, 2.8][perfLevel - 1] ?? 1;
+    const levelScale =
+      phase === 'overworld'
+        ? 0.88
+        : phase === 'intro'
+          ? 0.98
+          : [0.8, 0.95, 1.06, 1.15][perfLevel - 1] ?? 1;
+    const lpScale =
+      phase === 'overworld'
+        ? 0.95
+        : phase === 'intro'
+          ? 1.3
+          : [1.0, 1.45, 2.0, 2.8][perfLevel - 1] ?? 1;
     const lpHz = Math.min(12000, style.baseLpHz * lpScale);
 
     // Primary voice: the weapon's OWN distinctive instrument wrapped in the active song's filter, space & tape tuning!
-    playSynthVoice(primaryInst, f(root + stepDeg, primaryOctave), t, dur, {
+    // Only sidechain in calm Overworld so Before Battle (`intro`) Beat-1/3 weapon attacks punch through cleanly!
+    playSynthVoice(primaryInst, f(primaryDeg, riffOct), t, dur, {
       vol: vol * levelScale,
       pan,
       space: style.space,
       lpHz,
       detuneCents: tuningCents,
-      sidechain: calmPreview,
-      soft: calmPreview || perfLevel <= 2,
+      sidechain: phase === 'overworld',
+      soft: phase === 'overworld' || (!calmPreview && perfLevel <= 2),
     });
 
     // Lv 3+ (Active Battle): harmonized 3rd/5th shadow in the active song's signature overdriveInst
     if (!calmPreview && perfLevel >= 3) {
       const harmonyInterval = stepDeg % 4 === 0 ? 4 : 2;
-      playSynthVoice(style.overdriveInst, f(root + stepDeg + harmonyInterval, style.octave), t, dur * 0.92, {
+      const harmDeg = conformChordDegree(mode, root, voicing, primaryDeg + harmonyInterval, pack.meta.id, true);
+      const harmOct = safePhraseOctave(mode, key, harmDeg, style.octave, 96);
+      playSynthVoice(style.overdriveInst, f(harmDeg, harmOct), t, dur * 0.92, {
         vol: vol * (perfLevel >= 4 ? 0.56 : 0.44),
         pan: Math.max(-0.85, Math.min(0.85, -pan * 0.65)),
         space: perfLevel >= 4 ? 'echo' : style.space,
@@ -1524,7 +1804,9 @@ export class SynthwaveConductor {
 
     // Lv 4+ (Active Battle): soaring upper-octave shimmer with echo tail on accented beats
     if (!calmPreview && perfLevel >= 4 && !soloActive && s16 % 4 === 0) {
-      playSynthVoice(style.overdriveInst, f(root + stepDeg + 7, Math.min(5, style.octave)), t + sd * 0.08, dur * 1.15, {
+      const shimmerDeg = conformChordDegree(mode, root, voicing, primaryDeg + 7, pack.meta.id, true);
+      const shimmerOct = safePhraseOctave(mode, key, shimmerDeg, Math.min(5, style.octave), 96);
+      playSynthVoice(style.overdriveInst, f(shimmerDeg, shimmerOct), t + sd * 0.08, dur * 1.15, {
         vol: vol * 0.42,
         pan: pan * 0.55,
         space: 'echo',
@@ -1537,6 +1819,8 @@ export class SynthwaveConductor {
 
   private playEvolutionSolos(opts: {
     pack: SongPack;
+    mode: ModeName;
+    key: number;
     activeEvos: readonly string[];
     bar: number;
     bar16: number;
@@ -1544,13 +1828,14 @@ export class SynthwaveConductor {
     t: number;
     sd: number;
     root: number;
+    voicing: readonly number[];
     f: (deg: number, oct: number) => number;
     tuningCents: number;
     evoScale: number;
     flicker: boolean;
     overrides: Record<string, { gain?: number }>;
   }): void {
-    const { pack, activeEvos, bar, s16, t, sd, root, f, tuningCents, evoScale, flicker, overrides } = opts;
+    const { pack, mode, key, activeEvos, bar, s16, t, sd, root, voicing, f, tuningCents, evoScale, flicker, overrides } = opts;
 
     const evoIdA = activeEvos[0];
     const evoA = themeOf(evoIdA);
@@ -1571,12 +1856,16 @@ export class SynthwaveConductor {
       const panA = Math.max(-0.4, Math.min(0.4, wvA.pan * 0.35));
 
       this.playSoloPhraseStep({
+        pack,
+        mode,
+        key,
         voice: voiceA,
         phrase,
         s16,
         t,
         sd,
         root,
+        voicing,
         harmonyOffset: 0,
         pan: panA,
         volScale: gainA,
@@ -1616,12 +1905,16 @@ export class SynthwaveConductor {
       if (gainA > 0) {
         const phraseA = voiceA.phrases[(duelBar + evoA.variantIndex) % voiceA.phrases.length];
         this.playSoloPhraseStep({
+          pack,
+          mode,
+          key,
           voice: voiceA,
           phrase: phraseA,
           s16,
           t,
           sd,
           root,
+          voicing,
           harmonyOffset: 0,
           pan: PAN_LEFT,
           volScale: gainA,
@@ -1631,8 +1924,8 @@ export class SynthwaveConductor {
         });
       }
       if (gainB > 0 && (s16 === 0 || s16 === 6 || s16 === 12)) {
-        const compDeg = s16 === 6 ? 4 : 0;
-        playSynthVoice(voiceB.inst, f(root + compDeg, Math.max(3, voiceB.octave - 1)), t, sd * 1.4, {
+        const compDeg = conformChordDegree(mode, root, voicing, root + (s16 === 6 ? 4 : 0), pack.meta.id);
+        playSynthVoice(voiceB.inst, f(compDeg, Math.max(3, voiceB.octave - 1)), t, sd * 1.4, {
           vol: voiceB.vol * 0.36 * gainB,
           pan: PAN_RIGHT,
           space: voiceB.space,
@@ -1649,12 +1942,16 @@ export class SynthwaveConductor {
       if (gainB > 0) {
         const phraseB = voiceB.phrases[(duelBar + evoB.variantIndex) % voiceB.phrases.length];
         this.playSoloPhraseStep({
+          pack,
+          mode,
+          key,
           voice: voiceB,
           phrase: phraseB,
           s16,
           t,
           sd,
           root,
+          voicing,
           harmonyOffset: 0,
           pan: PAN_RIGHT,
           volScale: gainB,
@@ -1664,8 +1961,8 @@ export class SynthwaveConductor {
         });
       }
       if (gainA > 0 && (s16 === 0 || s16 === 6 || s16 === 12)) {
-        const compDeg = s16 === 6 ? 4 : 0;
-        playSynthVoice(voiceA.inst, f(root + compDeg, Math.max(3, voiceA.octave - 1)), t, sd * 1.4, {
+        const compDeg = conformChordDegree(mode, root, voicing, root + (s16 === 6 ? 4 : 0), pack.meta.id);
+        playSynthVoice(voiceA.inst, f(compDeg, Math.max(3, voiceA.octave - 1)), t, sd * 1.4, {
           vol: voiceA.vol * 0.36 * gainA,
           pan: PAN_LEFT,
           space: voiceA.space,
@@ -1682,12 +1979,16 @@ export class SynthwaveConductor {
       if (s16 < 8 && gainA > 0) {
         const phraseA = voiceA.phrases[(duelBar - 2 + evoA.variantIndex) % voiceA.phrases.length];
         this.playSoloPhraseStep({
+          pack,
+          mode,
+          key,
           voice: voiceA,
           phrase: phraseA,
           s16,
           t,
           sd,
           root,
+          voicing,
           harmonyOffset: 0,
           pan: PAN_LEFT,
           volScale: gainA * 1.04,
@@ -1699,12 +2000,16 @@ export class SynthwaveConductor {
       } else if (s16 >= 8 && gainB > 0) {
         const phraseB = voiceB.phrases[(duelBar - 2 + evoB.variantIndex) % voiceB.phrases.length];
         this.playSoloPhraseStep({
+          pack,
+          mode,
+          key,
           voice: voiceB,
           phrase: phraseB,
           s16,
           t,
           sd,
           root,
+          voicing,
           harmonyOffset: 0,
           pan: PAN_RIGHT,
           volScale: gainB * 1.04,
@@ -1717,49 +2022,74 @@ export class SynthwaveConductor {
       return;
     }
 
-    // Bars 6-7: TWIN-LEAD HARMONIZED CLIMAX! Both blaze climaxPhrase together (+2 diatonic 3rd on B!)
+    // Bars 6-7: TWIN-LEAD HARMONIZED CLIMAX! Both share exact bar-consistent octave with zero clashes or folding.
     const sharedClimax = duelBar === 6 ? voiceA.climaxPhrase : voiceB.climaxPhrase;
+    const climaxPeak = root + maxPhraseDegree(sharedClimax) + 3;
+    const climaxOctave = safePhraseOctave(mode, key, climaxPeak, voiceA.octave, 99);
+    const rawStep = parseSoloToken(sharedClimax[s16]);
+    const conformedLeadDeg =
+      rawStep !== null ? conformChordDegree(mode, root, voicing, root + rawStep, pack.meta.id, false) : undefined;
     if (gainA > 0) {
       this.playSoloPhraseStep({
+        pack,
+        mode,
+        key,
         voice: voiceA,
         phrase: sharedClimax,
         s16,
         t,
         sd,
         root,
+        voicing,
         harmonyOffset: 0,
         pan: PAN_LEFT,
-        volScale: gainA * 1.06,
+        volScale: gainA * 1.04,
         slot: 'A',
         f,
         tuningCents,
+        octaveOverride: climaxOctave,
+        degreeOverride: conformedLeadDeg,
       });
     }
     if (gainB > 0) {
+      const harmonyDeg =
+        conformedLeadDeg !== undefined
+          ? conformChordDegree(mode, root, voicing, conformedLeadDeg + 2, pack.meta.id, true)
+          : undefined;
       this.playSoloPhraseStep({
+        pack,
+        mode,
+        key,
         voice: voiceB,
         phrase: sharedClimax,
         s16,
         t,
         sd,
         root,
+        voicing,
         harmonyOffset: 2, // Diatonic 3rd twin-lead stadium harmony!
         pan: PAN_RIGHT,
-        volScale: gainB * 1.0,
+        volScale: gainB * 0.98,
         slot: 'B',
         f,
         tuningCents,
+        octaveOverride: climaxOctave,
+        degreeOverride: harmonyDeg,
       });
     }
   }
 
   private playSoloPhraseStep(opts: {
+    pack: SongPack;
+    mode: ModeName;
+    key: number;
     voice: SongSoloVoice;
     phrase: string;
     s16: number;
     t: number;
     sd: number;
     root: number;
+    voicing: readonly number[];
     harmonyOffset: number;
     pan: number;
     volScale: number;
@@ -1768,14 +2098,43 @@ export class SynthwaveConductor {
     tuningCents: number;
     maxStep?: number;
     companionInst?: InstrumentId;
+    octaveOverride?: number;
+    degreeOverride?: number;
   }): void {
-    const { voice, phrase, s16, t, sd, root, harmonyOffset, pan, volScale, slot, f, tuningCents, maxStep = 16, companionInst } = opts;
+    const {
+      pack,
+      mode,
+      key,
+      voice,
+      phrase,
+      s16,
+      t,
+      sd,
+      root,
+      voicing,
+      harmonyOffset,
+      pan,
+      volScale,
+      slot,
+      f,
+      tuningCents,
+      maxStep = 16,
+      companionInst,
+      octaveOverride,
+      degreeOverride,
+    } = opts;
     const stepDeg = parseSoloToken(phrase[s16]);
     if (stepDeg === null) return;
 
     const len = holdLen(phrase, s16, maxStep);
     const dur = sd * len * 0.96;
-    const freq = f(root + stepDeg + harmonyOffset, voice.octave);
+    const resolvedDeg =
+      degreeOverride ??
+      conformChordDegree(mode, root, voicing, root + stepDeg + harmonyOffset, pack.meta.id, harmonyOffset > 0);
+    const soloOct =
+      octaveOverride ??
+      safePhraseOctave(mode, key, root + maxPhraseDegree(phrase) + harmonyOffset + 1, voice.octave, 99);
+    const freq = f(resolvedDeg, soloOct);
     const prevFreq = slot === 'A' ? this.lastSoloFreqA : this.lastSoloFreqB;
 
     playSynthVoice(voice.inst, freq, t, dur, {
@@ -1785,7 +2144,8 @@ export class SynthwaveConductor {
       lpHz: voice.lpHz,
       detuneCents: tuningCents,
       slideFrom: prevFreq ?? undefined,
-      slideDur: voice.glideSec,
+      // Cap portamento glide to 35% of note duration so 16th-note runs stay razor-clean without smearing
+      slideDur: Math.min(voice.glideSec, dur * 0.35),
       minVibrato: len >= 2 ? 0.018 : undefined,
     });
 

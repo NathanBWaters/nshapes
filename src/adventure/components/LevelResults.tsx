@@ -158,6 +158,20 @@ const LevelResults: React.FC<Props> = ({
 
   const reduced = useReducedMotion() || skipAnim;
   const revealedFirst = React.useRef(unlocksRevealed);
+
+  // Resume calm overworld music gently after band.finale(won)'s hall tail settles, and hand off seamlessly on unmount
+  useEffect(() => {
+    const resumeTimer = setTimeout(() => {
+      if (typeof band?.playScreenMusic === 'function') {
+        band.playScreenMusic('freeplay');
+      }
+    }, 2600);
+    return () => {
+      clearTimeout(resumeTimer);
+      band?.cushion?.(2.2);
+      band?.releaseScreenMusic?.(undefined, 350);
+    };
+  }, []);
   useEffect(() => {
     if (reduced) {
       if (stars > 0) {

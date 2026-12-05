@@ -206,6 +206,8 @@ const SpireMode: React.FC<Props> = ({
   const [lastFight, setLastFight] = useState<SpireLastFightSnapshot | null>(null);
   const [socialResult, setSocialResult] = useState<SubmitRunResponse | null>(null);
   const submittedRunIdRef = useRef<string | null>(null);
+  const wasInFightRef = useRef(false);
+  const postFightMusicTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lastFightFeedback, setLastFightFeedback] = useState<{
     fightId: string;
     funRating: FunRating | null;
@@ -348,16 +350,47 @@ const SpireMode: React.FC<Props> = ({
   }, [prefs.sfxOn]);
 
   useEffect(() => () => {
+    if (postFightMusicTimerRef.current) {
+      clearTimeout(postFightMusicTimerRef.current);
+      postFightMusicTimerRef.current = null;
+    }
     commitSpireFight('spire_unmount');
     setSfxOverride(null);
-    music.stop();
+    band?.setLoadoutPreview?.(null);
+    band?.cushion?.(2.2);
+    band?.releaseScreenMusic?.(undefined, 350);
   }, []);
 
-  // Calm map/menu music outside combat (AdventureRun manages fight music during 'fight')
+  // Calm map/menu music outside combat (AdventureRun manages fight music during 'fight').
+  // After leaving a completed fight, let band.finale(won)'s hall tail resolve (~2000 ms) before resuming map music.
   useEffect(() => {
-    if (inSetup || !run || run.phase !== 'fight') {
-      music.play('map');
+    const inFight = !inSetup && Boolean(run && run.phase === 'fight');
+    if (postFightMusicTimerRef.current) {
+      clearTimeout(postFightMusicTimerRef.current);
+      postFightMusicTimerRef.current = null;
     }
+    if (inFight) {
+      wasInFightRef.current = true;
+      return;
+    }
+    const startMapMusic = () => {
+      if (typeof band?.playScreenMusic === 'function') band.playScreenMusic('map');
+      else music.play('map');
+    };
+    if (wasInFightRef.current) {
+      wasInFightRef.current = false;
+      postFightMusicTimerRef.current = setTimeout(() => {
+        postFightMusicTimerRef.current = null;
+        startMapMusic();
+      }, 2000);
+      return () => {
+        if (postFightMusicTimerRef.current) {
+          clearTimeout(postFightMusicTimerRef.current);
+          postFightMusicTimerRef.current = null;
+        }
+      };
+    }
+    startMapMusic();
   }, [inSetup, run?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Starfall Summit Before Battle (`preview`) live music escalation:
@@ -635,7 +668,9 @@ const SpireMode: React.FC<Props> = ({
         onChallengeEntry={onChallengeEntry}
         onExit={() => {
           coop.leaveRoom();
-          music.stop();
+          band?.setLoadoutPreview?.(null);
+          band?.cushion?.(2.2);
+          band?.releaseScreenMusic?.(undefined, 350);
           onExit();
         }}
       />
@@ -671,7 +706,9 @@ const SpireMode: React.FC<Props> = ({
               spire: spireFightMeta(run, fightRun),
             });
           }
-          music.stop();
+          // Retreat skips band.finale(), so keep the live beat grid flowing smoothly into preview/map
+          wasInFightRef.current = false;
+          band?.cushion?.(2.2);
           if (isCoopPartySize(run.coopPartySize)) {
             coop.leaveRoom();
             return;
@@ -784,7 +821,9 @@ const SpireMode: React.FC<Props> = ({
             writeSpireRun(null);
             setSavedRun(null);
           }
-          music.stop();
+          band?.setLoadoutPreview?.(null);
+          band?.cushion?.(2.2);
+          band?.releaseScreenMusic?.(undefined, 350);
           onExit();
         }}
       />

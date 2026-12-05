@@ -39,11 +39,11 @@ import {
   type InstrumentId,
 } from './instruments';
 import { audioFlags } from './settings';
-import { adaptCueInstrument, getSongPack, isSynthwaveSong, songChordVoicing, songSafeLadderDegree } from './songPacks';
+import { adaptCueInstrument, classifyWeaponRole, getSongPack, isSynthwaveSong, songChordVoicing } from './songPacks';
 import { ARRANGEMENTS, INTRO_PICKUP, getActiveArrangement, getActiveMelody, type Arrangement } from './songs';
 import { SynthwaveConductor, synthwaveChordRoot, type DuelStatus } from './synthwaveConductor';
 import { themeOf } from './themes';
-import { chordRoot, degreeToFreq, isMinor, ladderDegree, ladderRung, nextGridTime, parseNote, type ModeName } from './theory';
+import { chordRoot, degreeToFreq, degreeToSemis, isMinor, ladderDegree, ladderRung, nextGridTime, parseNote, type ModeName } from './theory';
 import { activeWeaponVoice, riffNotes, stingOf, type EvolutionGroove, type WeaponVoice } from './voices';
 import type { BattlePhase, CueName, SongId, SongPack } from './types';
 
@@ -121,8 +121,12 @@ interface CueCtx {
   amount: number;
   slot: number;
   tier: SfxTier;
-  /** True when a heavy T2/T3 payout just landed within 120 ms (prevents double subDrop on multSlam) */
+  /** True when a heavy T2/T3 payout just landed within 120 ms (prevents double subDrop/impactCrack on multSlam) */
   suppressSlamSub?: boolean;
+  /** True when a prior KO impact (foeDefeated / slowMoDefeat) landed within 250 ms (prevents triple Tier S stack) */
+  suppressKoDup?: boolean;
+  /** True when slowMoDefeat landed within 150 ms (prevents duplicate subDrop on killCamShatter) */
+  suppressKoSub?: boolean;
   /** Live per-cue AudioConfig tuning overrides */
   gainScale: number;
   pitchMult: number;
@@ -158,6 +162,8 @@ class Band {
   private clockOverride: number | null = null;
   private lastCueAt: Partial<Record<string, number>> = {};
   private lastHeavyPayoutAt = -Infinity;
+  private lastKoImpactAt = -Infinity;
+  private lastSlowMoDefeatAt = -Infinity;
   private lastFighterCallAt = new Map<string, number>();
   private storyHeroMode = false;
   /** Expedition 33 slow-mo time-dilation factor (1 = normal, <1 = tempo + pitch dragging down into hit-stop) */
@@ -470,6 +476,8 @@ class Band {
     this.loadoutPreview = null;
     this.storyHeroMode = false;
     this.introStepsLeft = 0;
+    this.lastKoImpactAt = -Infinity;
+    this.lastSlowMoDefeatAt = -Infinity;
     this.heat.clear();
   }
 
@@ -615,8 +623,8 @@ class Band {
       this.introStepsLeft = 0;
       this.synthwave.reset();
       if (this.mood) this.mix = direct(this.mood, id => themeOf(id));
-      else if (this.current) this.mix = restingMix(this.current);
-      if (this.previewPhase) this.mix = { ...this.mix, battlePhase: this.previewPhase };
+      else if (this.current) this.mix = this.applyLoadoutPreviewToMix(restingMix(this.current));
+      else if (this.previewPhase) this.mix = { ...this.mix, battlePhase: this.previewPhase };
       const swappedPack = getSongPack(this.playingSong);
       if (swappedPack) {
         const bpmScale = getActiveAudioConfig().soundtrack.songOverrides[swappedPack.meta.id]?.bpmScale ?? 1;
@@ -685,8 +693,14 @@ class Band {
     this.loadoutPreview = null;
     this.heat.clear();
     this.turn = 0;
-    this.step = 0;
+    this.lastKoImpactAt = -Infinity;
+    this.lastSlowMoDefeatAt = -Infinity;
     const active = getActiveAudioConfig().soundtrack.activeSong;
+    // Preserve live beat grid when transitioning smoothly from Before Battle / Map on a running Synthwave track
+    const keepLiveSynthwaveGrid = Boolean(this.timer && isSynthwaveSong(active) && isSynthwaveSong(this.playingSong));
+    if (!keepLiveSynthwaveGrid) {
+      this.step = 0;
+    }
     this.introStepsLeft =
       !isSynthwaveSong(active) && ARRANGEMENTS[mood.arrangement]?.style === 'battle'
         ? INTRO_PICKUP.length
@@ -758,6 +772,7 @@ class Band {
         key: c.key,
         mode: c.mode,
         root: c.root,
+        voicing: songChordVoicing(pack, c.barAt),
         gainScale: v.gain,
         drumEnabled: v.drumEnabled,
       });
@@ -1176,11 +1191,12 @@ class Band {
 
   // ─── Cues ─────────────────────────────────────────────────────────────────
 
-  /** Active harmonic context for Free Play & menu `sfx()` so every tone locks to the active song's key, chord & tape tuning. */
-  harmonicContext(): {
+  /** Active harmonic context for Free Play & menu `sfx()` so every tone locks to the live bar's key, chord & tape tuning. */
+  harmonicContext(atTime?: number): {
     mode: ModeName;
     key: number;
     root: number;
+    barAt: number;
     voicing: readonly number[];
     pack: SongPack | null;
     tuningCents: number;
@@ -1188,13 +1204,17 @@ class Band {
     const { mode, key } = this.tone();
     const pack = getSongPack(this.currentSong());
     const running = this.timer !== null || this.clockOverride !== null;
-    const barAt = running ? Math.floor(this.step / 16) : 0;
+    const sd = running && this.bpm ? this.stepDur() : 60 / 120 / 4;
+    const tRef = this.clockOverride !== null ? this.clockOverride + 0.012 : (atTime ?? this.now + 0.012);
+    const stepAt = running ? Math.max(0, this.step + Math.floor((tRef - this.nextTime) / sd + 1e-6)) : 0;
+    const barAt = Math.floor(stepAt / 16);
     const root = running ? (pack ? synthwaveChordRoot(pack, barAt) : chordRoot(mode, barAt)) : 0;
     const voicing = pack ? songChordVoicing(pack, barAt) : [0, 2, 4];
     return {
       mode,
       key,
       root,
+      barAt,
       voicing,
       pack,
       tuningCents: pack?.tuningCents ?? 0,
@@ -1215,7 +1235,7 @@ class Band {
     // Inside a stretch of beats (`stretch`), every non-immediate cue counts from the note its pictures land on
     const t0 = !immediate && this.stretchT0 !== null ? this.stretchT0 : running && !immediate ? nextGridTime(earliest, this.nextTime, sd / 2) : earliest;
     const t = t0 + slot * (sd / 2) + Math.max(0, afterMs) / 1000;
-    const stepAt = running ? this.step + Math.floor((t - this.nextTime) / sd + 1e-6) : 0;
+    const stepAt = running ? Math.max(0, this.step + Math.floor((t - this.nextTime) / sd + 1e-6)) : 0;
     const pack = getSongPack(this.currentSong());
     const barAt = Math.floor(stepAt / 16);
     return {
@@ -1361,21 +1381,21 @@ class Band {
       matchChord.forEach((d, i) => NS(pal.chordInst, d, 4, 0.008 + i * c.g * 0.45, 0.34, 0.46, i === 0 ? -0.25 : i === 2 ? 0.25 : 0));
 
       const rung = ladderRung(o.combo);
-      NS(pal.bellInst, songSafeLadderDegree(pack, rung), pal.chimeOctave, 0.006, 0.42, 0.58);
+      NS(pal.bellInst, chordConsonantLadderDegree(pack, c.barAt, c.root, rung), pal.chimeOctave, 0.006, 0.42, 0.58);
       if (o.combo >= 3 && !o.rainbow) {
-        NS(pal.sparkleInst, songSafeLadderDegree(pack, rung + 2), pal.chimeOctave, c.g, 0.28, 0.46, 0.3);
+        NS(pal.sparkleInst, chordConsonantLadderDegree(pack, c.barAt, c.root, rung + 2), pal.chimeOctave, c.g, 0.28, 0.46, 0.3);
       }
       if (o.combo >= 5 && !o.rainbow && tier < 3) {
         const hiOct = Math.min(5, pal.chimeOctave + 1);
         [1, 3].forEach((step, idx) =>
-          NS(pal.sparkleInst, songSafeLadderDegree(pack, rung + step), hiOct, (idx + 1.5) * c.g, 0.24, 0.4, idx % 2 ? 0.5 : -0.5)
+          NS(pal.sparkleInst, chordConsonantLadderDegree(pack, c.barAt, c.root, rung + step), hiOct, (idx + 1.5) * c.g, 0.24, 0.4, idx % 2 ? 0.5 : -0.5)
         );
       }
       if (o.combo >= 8 && tier < 2) {
         drum(pal.impactAccentDrum ?? 'crash', c.t, 0.38 * scale, SFX, undefined, false, 'A', 'sfxRoom');
       }
 
-      // Layer 3: song-styled heavy impact stabs & swells (strictly <= 18 total voices on MEGA + Rainbow)
+      // Layer 3: song-styled heavy impact stabs & swells (strictly <= 18 total voices including multi-voice drums on MEGA + Rainbow)
       const slamDrum: DrumId = pal.impactAccentDrum ?? 'crash';
       if (tier === 1) {
         for (const d of [v0, v2]) NS(pal.stabInst, c.root + d, 3, 0, c.g * 3.2, 0.78);
@@ -1392,12 +1412,13 @@ class Band {
         this.lastHeavyPayoutAt = c.t;
         subDrop(c.t, 0.86 * scale, SFX, 'A');
         drum(slamDrum, c.t, 0.56 * scale, SFX, undefined, false, 'A', 'sfxRoom');
-        for (const d of [v0, v1, v2]) NS(pal.stabInst, c.root + d, 3, 0, c.g * 5.8, 0.84);
-        for (const d of [v0, v2]) NS(pal.swellInst, c.root + d, 4, 0.015, c.g * 7.5, 0.62);
+        const tightVoiceBudget = Boolean(o.rainbow && (slamDrum === 'gatedSnare' || slamDrum === 'clap'));
+        for (const d of tightVoiceBudget ? [v0, v2] : [v0, v1, v2]) NS(pal.stabInst, c.root + d, 3, 0, c.g * 5.8, 0.84);
+        for (const d of tightVoiceBudget ? [v0] : [v0, v2]) NS(pal.swellInst, c.root + d, 4, 0.015, c.g * 7.5, 0.62);
         if (!o.rainbow) {
           const hiOct = Math.min(5, pal.chimeOctave + 1);
           [6, 4, 2].forEach((offset, idx) =>
-            NS(pal.sparkleInst, songSafeLadderDegree(pack, rung + offset), hiOct, (idx + 1.5) * c.g, 0.26, 0.48, idx % 2 ? 0.55 : -0.55)
+            NS(pal.sparkleInst, chordConsonantLadderDegree(pack, c.barAt, c.root, rung + offset), hiOct, (idx + 1.5) * c.g, 0.26, 0.48, idx % 2 ? 0.55 : -0.55)
           );
         }
         chip.duck(0.6, c.t, 0.9);
@@ -1520,6 +1541,16 @@ class Band {
     c.amount = o.amount ?? 0;
     if (name === 'multSlam') {
       c.suppressSlamSub = Math.abs(c.t - this.lastHeavyPayoutAt) < 0.12;
+    } else if (name === 'foeDefeated') {
+      this.lastKoImpactAt = c.t;
+    } else if (name === 'slowMoDefeat') {
+      c.suppressKoDup = Math.abs(c.t - this.lastKoImpactAt) < 0.25;
+      this.lastSlowMoDefeatAt = c.t;
+      this.lastKoImpactAt = c.t;
+    } else if (name === 'killCamShatter') {
+      c.suppressKoSub = Math.abs(c.t - this.lastSlowMoDefeatAt) < 0.15;
+      c.suppressKoDup = Math.abs(c.t - this.lastKoImpactAt) < 0.25;
+      this.lastKoImpactAt = c.t;
     }
     this.run(CUES[name], c);
   }
@@ -1544,6 +1575,63 @@ class Band {
     const foldHz = cfg.buses.foldFreqHz;
     const theme = themeOf(evoId);
     const lead = opts.leadMs !== undefined ? Math.max(0, opts.leadMs) / 1000 : c.g * 4;
+    if (c.pack) {
+      const pack = c.pack;
+      const pal = pack.sfxPalette;
+      const isVelvet = pal.matchLpHz <= 3000;
+      const tuneOpt = { lpHz: pal.matchLpHz, detuneCents: pack.tuningCents };
+      if (lead > 0.015) {
+        synthRiser(c, lead, 0.8 * evoGain);
+        const rollSteps = Math.max(2, Math.min(4, Math.round(lead / Math.max(0.022, c.g))));
+        const rollDrum: DrumId = isVelvet ? pal.tapDrum : 'snare';
+        for (let i = 0; i < rollSteps; i++) {
+          drum(rollDrum, c.t + (i * lead) / rollSteps, (0.38 + i * 0.14) * evoGain, SFX, undefined, false, 'S');
+        }
+      }
+      const t = c.t + lead;
+      drum('impactCrack', t, (isVelvet ? 0.78 : 0.92) * evoGain, SFX, undefined, false, 'S', 'dry');
+      drum(pal.impactAccentDrum ?? 'crash', t, (isVelvet ? 0.74 : 0.86) * evoGain, SFX, undefined, false, 'S', 'sfxRoom');
+      subDrop(t, 0.82 * evoGain, SFX, 'S');
+      chip.duck(0.55, t, 0.8);
+      chip.duckSfx(0.65, t, 0.65);
+      // Lock fanfare strictly to the active Synthwave song's key, live chord voicing, warmth & tape detuning (zero +theme.lift clash!)
+      const leadInst0 = adaptCueInstrument(theme.insts[0], pack);
+      const leadInst1 = adaptCueInstrument(theme.insts[1], pack);
+      theme.fanfare.forEach((s, i) => {
+        const last = i === theme.fanfare.length - 1;
+        const deg = chordVoicingDegree(c, s);
+        const freq = foldFreq(degreeToFreq(c.mode, c.key, deg, 4), foldHz);
+        const dur = last ? c.g * 12 : c.g * 2.4;
+        note(i < theme.fanfare.length / 2 ? leadInst0 : leadInst1, freq, t + i * c.g * 2, dur, {
+          vol: 0.95 * evoGain,
+          bus: SFX,
+          tier: 'S',
+          space: last ? 'hall' : 'sfxRoom',
+          pan: i % 2 ? 0.3 : -0.3,
+          ...tuneOpt,
+        });
+        note(pal.stabInst, freq, t + i * c.g * 2, dur, {
+          vol: 0.68 * evoGain,
+          bus: SFX,
+          tier: 'S',
+          space: 'sfxRoom',
+          ...tuneOpt,
+        });
+        if (last) {
+          for (const d of [2, 4]) {
+            const harmDeg = chordVoicingDegree(c, d);
+            note(pal.swellInst, foldFreq(degreeToFreq(c.mode, c.key, harmDeg, 4), foldHz), t + i * c.g * 2, dur, {
+              vol: 0.8 * evoGain,
+              bus: SFX,
+              tier: 'S',
+              space: 'hall',
+              ...tuneOpt,
+            });
+          }
+        }
+      });
+      return;
+    }
     if (lead > 0.015) {
       riser(c.t, lead, 0.8 * evoGain, SFX, 'S');
       const rollSteps = Math.max(2, Math.min(4, Math.round(lead / Math.max(0.022, c.g))));
@@ -1636,13 +1724,21 @@ class Band {
     const foldHz = getActiveAudioConfig().buses.foldFreqHz;
     const sd = c.g * 2;
     if (v.riffEnabled) {
+      const inst: InstrumentId =
+        c.pack && (v.inst === 'chip' || v.inst === 'chipSoft')
+          ? c.pack.weaponStyles[classifyWeaponRole(weaponId)].inst
+          : v.inst;
+      const capHz = c.pack ? Math.min(2400, foldHz) : foldHz;
+      const synthOpt = c.pack ? { lpHz: c.pack.sfxPalette.cueLpHz, detuneCents: c.pack.tuningCents } : {};
       for (const [s, at, len] of riffNotes(v.riff)) {
-        note(v.inst, foldFreq(degreeToFreq(c.mode, c.key, c.root + s, v.octave), foldHz), c.t + at * sd, sd * len * 0.92, {
+        const deg = c.pack ? chordVoicingDegree(c, s) : c.root + s;
+        note(inst, foldFreq(degreeToFreq(c.mode, c.key, deg, v.octave), capHz), c.t + at * sd, sd * len * 0.92, {
           vol: 0.9 * v.gain,
           pan: v.pan,
           bus: SFX,
           tier: 'B',
           space: 'sfxRoom',
+          ...synthOpt,
         });
       }
     }
@@ -1667,38 +1763,73 @@ class Band {
     if (!c) return;
     const total = Math.max(1, opts.totalSteps);
     const ratio = Math.max(0, Math.min(1, opts.step / Math.max(1, total - 1)));
-    const deg = ladderDegree(c.mode, Math.min(10, opts.step));
+    const deg = c.pack
+      ? chordConsonantLadderDegree(c.pack, c.barAt, c.root, Math.min(10, opts.step))
+      : ladderDegree(c.mode, Math.min(10, opts.step));
     const vol = 0.58 + ratio * 0.34;
     const pan = opts.step % 2 === 0 ? -0.35 : 0.35;
     logCue(opts.weaponId ? `story:${opts.weaponId}` : 'story:beat', c.t, this.now);
+    const synthOpt = c.pack ? { lpHz: c.pack.sfxPalette.cueLpHz, detuneCents: c.pack.tuningCents } : {};
+    const celestaInst: InstrumentId = c.pack ? adaptCueInstrument('celesta', c.pack) : 'celesta';
+    const chimeOct = c.pack ? Math.min(5, c.pack.sfxPalette.chimeOctave + 1) : 6;
 
     if (opts.weaponId) {
       const v = activeWeaponVoice(opts.weaponId);
       const oct = Math.min(6, v.octave + (v.octave <= 3 ? 1 : 0));
       const motif = stingOf(v).slice(0, 2);
       const foldHz = getActiveAudioConfig().buses.foldFreqHz;
+      const capHz = c.pack ? Math.min(2400, foldHz) : foldHz;
+      const weaponInst: InstrumentId =
+        c.pack && (v.inst === 'chip' || v.inst === 'chipSoft')
+          ? c.pack.weaponStyles[classifyWeaponRole(opts.weaponId)].inst
+          : v.inst;
       if (v.enabled && v.gain > 0) {
         motif.forEach((s, i) => {
-          const freq = foldFreq(degreeToFreq(c.mode, c.key, c.root + s + Math.floor(opts.step / 2), oct), foldHz);
-          note(v.inst, freq, c.t + i * c.g * 0.9, c.g * 2.8, { vol: vol * 0.85 * v.gain, pan: v.pan, bus: SFX, tier: 'B' });
+          const motifDeg = c.pack
+            ? chordVoicingDegree(c, s + Math.floor(opts.step / 2))
+            : c.root + s + Math.floor(opts.step / 2);
+          const freq = foldFreq(degreeToFreq(c.mode, c.key, motifDeg, oct), capHz);
+          note(weaponInst, freq, c.t + i * c.g * 0.9, c.g * 2.8, {
+            vol: vol * 0.85 * v.gain,
+            pan: v.pan,
+            bus: SFX,
+            tier: 'B',
+            ...synthOpt,
+          });
         });
         if (v.drumEnabled && v.drum) drum(v.drum, c.t, (0.42 + ratio * 0.28) * v.gain, SFX, v.pan, false, 'B');
       }
-      note('celesta', foldFreq(degreeToFreq(c.mode, c.key, deg, 6), 2600), c.t + c.g * 0.5, 0.24, {
+      note(celestaInst, foldFreq(degreeToFreq(c.mode, c.key, deg, chimeOct), 2600), c.t + c.g * 0.5, 0.24, {
         vol: 0.35 + ratio * 0.22,
         pan,
         bus: SFX,
         tier: 'B',
+        ...synthOpt,
       });
     } else {
-      note('marimba', foldFreq(degreeToFreq(c.mode, c.key, deg, 5), 2600), c.t, 0.22, { vol: vol * 0.8, pan, bus: SFX, tier: 'B' });
-      note('celesta', foldFreq(degreeToFreq(c.mode, c.key, deg + 4, 6), 2600), c.t + c.g * 0.6, 0.26, {
+      const malletInst: InstrumentId = c.pack ? adaptCueInstrument('marimba', c.pack) : 'marimba';
+      const topDeg = c.pack
+        ? chordConsonantLadderDegree(c.pack, c.barAt, c.root, Math.min(10, opts.step) + 2)
+        : deg + 4;
+      note(malletInst, foldFreq(degreeToFreq(c.mode, c.key, deg, c.pack ? c.pack.sfxPalette.tapOctave : 5), 2600), c.t, 0.22, {
+        vol: vol * 0.8,
+        pan,
+        bus: SFX,
+        tier: 'B',
+        ...synthOpt,
+      });
+      note(celestaInst, foldFreq(degreeToFreq(c.mode, c.key, topDeg, chimeOct), 2600), c.t + c.g * 0.6, 0.26, {
         vol: 0.42 + ratio * 0.25,
         pan: -pan,
         bus: SFX,
         tier: 'B',
+        ...synthOpt,
       });
-      drum(ratio > 0.65 ? 'woodblock' : 'shaker', c.t, 0.4 + ratio * 0.25, SFX, pan, false, 'B');
+      if (c.pack && c.pack.sfxPalette.matchLpHz <= 3000) {
+        drum(c.pack.sfxPalette.tapDrum, c.t, 0.36 + ratio * 0.2, SFX, pan, false, 'B');
+      } else {
+        drum(ratio > 0.65 ? 'woodblock' : 'shaker', c.t, 0.4 + ratio * 0.25, SFX, pan, false, 'B');
+      }
     }
   }
 
@@ -1753,7 +1884,7 @@ class Band {
       }
       drum('timpani', c.t + beat * 0.5, 0.9, SFX, undefined, false, 'S', 'hall');
       const arpDegs = c.pack
-        ? [0, 1, 2, 3, 4, 5, 6].map(r => songSafeLadderDegree(c.pack!, r))
+        ? [0, 1, 2, 3, 4, 5, 6].map(r => chordConsonantLadderDegree(c.pack!, 0, 0, r))
         : [0, 2, 4, 7, 9, 11, 14];
       arpDegs.forEach((d, i) =>
         note(sparkleI, f(d, c.pack ? pal!.chimeOctave : 5), c.t + beat * 0.5 + i * c.g, 0.48, {
@@ -1766,7 +1897,21 @@ class Band {
         })
       );
     } else {
-      downlifter(c.t, beat * 1.5, 0.8, SFX, 'S');
+      if (c.pack) {
+        const downDur = beat * 1.5;
+        const cap = Math.round(c.pack.sfxPalette.matchLpHz * 1.4);
+        chip.noise({ at: c.t, dur: downDur, vol: 0.32, filter: Math.min(7000, cap), sweepTo: 250, bus: SFX, space: 'sfxRoom', tier: 'S' });
+        note(c.pack.sfxPalette.swellInst, f(0, 4), c.t, downDur, {
+          vol: 0.38,
+          slideTo: f(0, 1),
+          bus: SFX,
+          tier: 'S',
+          space: 'hall',
+          ...tuneOpt,
+        });
+      } else {
+        downlifter(c.t, beat * 1.5, 0.8, SFX, 'S');
+      }
       [4, 3, 2, 0].forEach((d, i) =>
         note(stabI, f(d, 3), c.t + i * beat * 0.45, i === 3 ? beat * 2 : beat * 0.42, {
           vol: 0.95,
@@ -1901,6 +2046,68 @@ class Band {
 // Every cue is written in steps above the chord root (or the tonic), so it is
 // in tune with whatever the band is playing. `c.g` is one 32nd note.
 
+/** True when scale degree `absDeg` is hexatonic-safe (zero deg-5 on Cloudline Drift) and has zero semitone clash against the active bar's chord voicing. */
+const isConsonantOnBar = (pack: SongPack, barAt: number, root: number, absDeg: number): boolean => {
+  if (pack.meta.id === 'cloudline-drift' && ((absDeg % 7) + 7) % 7 === 5) return false;
+  const mode = pack.meta.mode;
+  const voicing = songChordVoicing(pack, barAt);
+  const pc = ((degreeToSemis(mode, absDeg) % 12) + 12) % 12;
+  let clash = false;
+  for (let i = 0; i < voicing.length; i++) {
+    const cp = ((degreeToSemis(mode, root + voicing[i]) % 12) + 12) % 12;
+    if (pc === cp) return true;
+    const dist = (pc - cp + 12) % 12;
+    if (dist === 1 || dist === 11) clash = true;
+  }
+  return !clash;
+};
+
+/** Snap any scale degree to the nearest chord-consonant, mode-safe degree on a Synthwave bar. */
+export const snapConsonantDegree = (pack: SongPack, barAt: number, root: number, absDeg: number): number => {
+  if (isConsonantOnBar(pack, barAt, root, absDeg)) return absDeg;
+  for (const delta of [1, -1, 2, -2, 3, -3]) {
+    if (isConsonantOnBar(pack, barAt, root, absDeg + delta)) return absDeg + delta;
+  }
+  const v0 = songChordVoicing(pack, barAt)[0] ?? 0;
+  return root + v0 + Math.floor((absDeg - root) / 7) * 7;
+};
+
+/** Resolve a canonical chord-relative step (0, 2, 4, 6, 7, 9, 11...) onto the active Synthwave bar's exact chord voicing. */
+const chordVoicingDegree = (c: CueCtx, stepAboveRoot: number): number => {
+  if (!c.pack) return c.root + stepAboveRoot;
+  const v = songChordVoicing(c.pack, c.barAt);
+  const oct = Math.floor(stepAboveRoot / 7);
+  const rem = ((stepAboveRoot % 7) + 7) % 7;
+  let mapped: number;
+  if (rem === 0) mapped = c.root + (v[0] ?? 0) + oct * 7;
+  else if (rem === 2) mapped = c.root + (v[1] ?? 2) + oct * 7;
+  else if (rem === 4) mapped = c.root + (v[2] ?? 4) + oct * 7;
+  else if (rem === 6) mapped = c.root + (v[3] ?? 6) + oct * 7;
+  else mapped = c.root + stepAboveRoot;
+  return snapConsonantDegree(c.pack, c.barAt, c.root, mapped);
+};
+
+/** Monotonically climbing 1-octave-wrapped ladder guaranteed consonant against the active Synthwave bar's chord & hexatonic constraints. */
+export const chordConsonantLadderDegree = (pack: SongPack, barAt: number, root: number, rungIdx: number): number => {
+  const safe = pack.sfxPalette.safeDegrees;
+  const tones: number[] = [];
+  for (let i = 0; i < safe.length; i++) {
+    const d = ((safe[i] % 7) + 7) % 7;
+    if (!tones.includes(d) && isConsonantOnBar(pack, barAt, root, d)) tones.push(d);
+  }
+  if (tones.length < 4) {
+    const voicing = songChordVoicing(pack, barAt);
+    for (let i = 0; i < voicing.length; i++) {
+      const d = (((root + voicing[i]) % 7) + 7) % 7;
+      if (!tones.includes(d) && !(pack.meta.id === 'cloudline-drift' && d === 5)) tones.push(d);
+    }
+  }
+  tones.sort((a, b) => a - b);
+  const n = Math.max(1, tones.length);
+  const clamped = Math.max(0, Math.floor(rungIdx));
+  return (tones[clamped % n] ?? 0) + 7 * Math.floor(clamped / n);
+};
+
 const fq = (c: CueCtx, degree: number, octave: number) => {
   const foldHz = getActiveAudioConfig().buses.foldFreqHz;
   return foldFreq(degreeToFreq(c.mode, c.key, degree, octave) * c.pitchMult, foldHz);
@@ -1913,7 +2120,7 @@ const noteC = (
   freq: number,
   dt: number,
   dur: number,
-  opts: { vol?: number; pan?: number; space?: Space; slideTo?: number; tier?: SfxTier } = {}
+  opts: { vol?: number; pan?: number; space?: Space; slideTo?: number; tier?: SfxTier; lpHz?: number } = {}
 ) => {
   const resolvedInst = c.pack ? adaptCueInstrument(inst, c.pack) : inst;
   note(resolvedInst, freq, c.t + dtS(c, dt), durS(c, dur), {
@@ -1923,34 +2130,69 @@ const noteC = (
     tier: opts.tier ?? c.tier,
     space: c.spaceOverride ?? opts.space,
     slideTo: opts.slideTo,
-    ...(c.pack ? { lpHz: c.pack.sfxPalette.cueLpHz, detuneCents: c.pack.tuningCents } : {}),
+    ...(c.pack ? { lpHz: opts.lpHz ?? c.pack.sfxPalette.cueLpHz, detuneCents: c.pack.tuningCents } : {}),
   });
 };
 const noiseC = (
   c: CueCtx,
   opts: { dt?: number; dur: number; vol: number; short?: boolean; filter: number; sweepTo?: number; attack?: number; space?: Space }
-) =>
+) => {
+  const maxHz = c.pack ? Math.round(c.pack.sfxPalette.matchLpHz * 1.4) : 16000;
   chip.noise({
     at: c.t + dtS(c, opts.dt ?? 0),
     dur: durS(c, opts.dur),
     vol: opts.vol * c.gainScale,
     short: opts.short,
-    filter: opts.filter,
-    sweepTo: opts.sweepTo,
+    filter: Math.min(opts.filter, maxHz),
+    sweepTo: opts.sweepTo !== undefined ? Math.min(opts.sweepTo, maxHz) : undefined,
     attack: opts.attack !== undefined ? durS(c, opts.attack) : undefined,
     bus: SFX,
     tier: c.tier,
     space: c.spaceOverride ?? opts.space,
   });
+};
+/** Synthwave key-locked riser replacing hardcoded 110->880 Hz saw sweeps on Synthwave tracks. */
+const synthRiser = (c: CueCtx, dur: number, vol: number) => {
+  const pack = c.pack;
+  if (!pack) {
+    riser(c.t, dur, vol, SFX, c.tier);
+    return;
+  }
+  const os = getActiveAudioConfig().drums.oneShots.riser;
+  if (!os.enabled || os.gain <= 0) return;
+  const g = vol * os.gain;
+  const cap = Math.round(pack.sfxPalette.matchLpHz * 1.4);
+  chip.noise({
+    at: c.t,
+    dur: dur + 0.04,
+    vol: 0.45 * g,
+    filter: Math.min(500, cap),
+    sweepTo: Math.min(9000, cap),
+    attack: dur,
+    bus: SFX,
+    space: 'sfxRoom',
+    tier: c.tier,
+  });
+  note(pack.sfxPalette.swellInst, fq(c, c.root, 2), c.t, dur, {
+    vol: 0.48 * g,
+    slideTo: fq(c, c.root + 7, 4),
+    bus: SFX,
+    space: 'sfxRoom',
+    tier: c.tier,
+    lpHz: pack.sfxPalette.matchLpHz,
+    detuneCents: pack.tuningCents,
+  });
+};
 const duckM = (c: CueCtx, depth: number, release: number) => {
   if (c.duckMusicScale > 0) chip.duck(depth * c.duckMusicScale, c.t, release);
 };
 const duckS = (c: CueCtx, depth: number, release: number) => {
   if (c.duckSfxScale > 0) chip.duckSfx(depth * c.duckSfxScale, c.t, release);
 };
-/** A note `degree` steps above the chord root */
-const N = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, dt = 0, dur = 0.3, vol = 1, pan?: number, space?: Space) =>
-  note(c.pack ? adaptCueInstrument(inst, c.pack) : inst, fq(c, c.root + degree, octave), c.t + dt, durS(c, dur), {
+/** A note `degree` steps above the chord root (conformed to active Synthwave chord voicing & hexatonic rules). */
+const N = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, dt = 0, dur = 0.3, vol = 1, pan?: number, space?: Space) => {
+  const deg = c.pack ? chordVoicingDegree(c, degree) : c.root + degree;
+  note(c.pack ? adaptCueInstrument(inst, c.pack) : inst, fq(c, deg, octave), c.t + dt, durS(c, dur), {
     vol: vol * c.gainScale,
     pan,
     bus: SFX,
@@ -1958,6 +2200,7 @@ const N = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, dt = 0
     space: c.spaceOverride ?? space,
     ...(c.pack ? { lpHz: c.pack.sfxPalette.cueLpHz, detuneCents: c.pack.tuningCents } : {}),
   });
+};
 /** The same, pushed `semis` semitones out of the scale: a note that is wrong on purpose */
 const X = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, semis: number, dt = 0, dur = 0.3, vol = 1, space?: Space) =>
   note(
@@ -1973,16 +2216,46 @@ const X = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, semis:
       ...(c.pack ? { lpHz: c.pack.sfxPalette.cueLpHz, detuneCents: c.pack.tuningCents } : {}),
     }
   );
-const D = (c: CueCtx, id: DrumId, dt = 0, vol = 1, pan?: number, space?: Space) =>
+const D = (c: CueCtx, id: DrumId, dt = 0, vol = 1, pan?: number, space?: Space) => {
+  // Keep velvet cassette/space tracks silky below ~3.6 kHz on bright noise percussion (shaker / tamb / crackle)
+  if (c.pack && c.pack.sfxPalette.matchLpHz <= 3000) {
+    if (id === 'shaker' || id === 'tamb') {
+      noiseC(c, {
+        dt,
+        dur: id === 'tamb' ? 0.085 : 0.055,
+        vol: vol * (id === 'tamb' ? 0.42 : 0.34),
+        short: false,
+        filter: Math.round(c.pack.sfxPalette.matchLpHz * 1.12),
+        attack: 0.008,
+        space: space ?? 'sfxRoom',
+      });
+      return;
+    }
+    if (id === 'crackle') {
+      const cap = Math.round(c.pack.sfxPalette.matchLpHz * 1.2);
+      for (let i = 0; i < 3; i++) {
+        noiseC(c, {
+          dt: dt + i * 0.028,
+          dur: 0.022,
+          vol: vol * 0.38,
+          short: true,
+          filter: Math.min(cap, 1800 + i * 700),
+          space: space ?? 'sfxRoom',
+        });
+      }
+      return;
+    }
+  }
   drum(id, c.t + dt, vol * c.gainScale, SFX, pan, false, c.tier, c.spaceOverride ?? space);
+};
 const runUp = (c: CueCtx, inst: InstrumentId, degrees: number[], octave: number, gap = 1, dur = 0.3, vol = 1, space?: Space) =>
   degrees.forEach((d, i) => N(c, inst, d, octave, i * c.g * gap, dur, vol, i % 2 ? 0.4 : -0.4, space));
 const whoosh = (c: CueCtx, up: boolean, dur = 0.25, vol = 0.5, space: Space = 'sfxRoom') =>
   noiseC(c, { dur, vol, filter: up ? 600 : 5000, sweepTo: up ? 5000 : 500, space });
-/** A rung of the streak ladder, from the tonic (not the chord) */
+/** A rung of the streak ladder, consonant against the live Synthwave bar or Classic tonic mode */
 const rung = (c: CueCtx, r: number, octave: number, dt = 0, dur = 0.22, vol = 0.6, pan?: number) => {
   const inst: InstrumentId = c.pack ? c.pack.sfxPalette.sparkleInst : 'glock';
-  const deg = c.pack ? songSafeLadderDegree(c.pack, r) : ladderDegree(c.mode, r);
+  const deg = c.pack ? chordConsonantLadderDegree(c.pack, c.barAt, c.root, r) : ladderDegree(c.mode, r);
   const oct = c.pack ? Math.min(octave, c.pack.sfxPalette.chimeOctave + 1) : octave;
   note(inst, fq(c, deg, oct), c.t + dt, durS(c, dur), {
     vol: vol * c.gainScale,
@@ -2069,7 +2342,16 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
       rung(c, step, 6, tOff, 0.11, 0.54, i % 2 ? 0.45 : -0.45);
       // Subtle crisp metallic coin clink harmonic every other tick
       if (i % 2 === 0) {
-        N(c, 'bell', step % 7, 7, tOff + dtS(c, 0.008), 0.08, 0.32, i % 4 ? 0.3 : -0.3);
+        if (c.pack) {
+          const clinkDeg = chordConsonantLadderDegree(c.pack, c.barAt, c.root, step + 2);
+          noteC(c, 'bell', fq(c, clinkDeg, Math.min(6, c.pack.sfxPalette.chimeOctave + 1)), i * 0.045 + 0.008, 0.08, {
+            vol: 0.32,
+            pan: i % 4 ? 0.3 : -0.3,
+            space: 'sfxRoom',
+          });
+        } else {
+          N(c, 'bell', step % 7, 7, tOff + dtS(c, 0.008), 0.08, 0.32, i % 4 ? 0.3 : -0.3);
+        }
       }
     }
     // Triumphant register ka-ching! closing double-bell + warm coin-bag thud
@@ -2089,10 +2371,14 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   // Growing
   levelUp: c => {
     [0, 2, 4, 7].forEach((d, i) => {
-      noteC(c, 'brass', fq(c, d, 4), i * c.g * 2 * c.speedScale, c.g * 2.2 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
-      noteC(c, 'bell', fq(c, d, 5), i * c.g * 2 * c.speedScale, 0.42, { vol: 0.68, space: 'sfxRoom' });
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'brass', fq(c, deg, 4), i * c.g * 2 * c.speedScale, c.g * 2.2 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+      noteC(c, 'bell', fq(c, deg, 5), i * c.g * 2 * c.speedScale, 0.42, { vol: 0.68, space: 'sfxRoom' });
     });
-    for (const d of [7, 9, 11]) noteC(c, 'brass', fq(c, d, 4), c.g * 8 * c.speedScale, c.g * 9 * c.speedScale, { vol: 0.9, space: 'sfxRoom' });
+    for (const d of [7, 9, 11]) {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'brass', fq(c, deg, 4), c.g * 8 * c.speedScale, c.g * 9 * c.speedScale, { vol: 0.9, space: 'sfxRoom' });
+    }
     D(c, 'crash', c.g * 8, 0.65, undefined, 'sfxRoom');
     duckM(c, 0.45, 0.7);
     duckS(c, 0.37, 0.55);
@@ -2116,7 +2402,9 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     const baseHz = 440 + (step - 1) * 140;
     noiseC(c, { dur: 0.19, vol: 0.34 + step * 0.05, filter: baseHz, sweepTo: baseHz * 6.5, attack: 0.09, space: 'sfxRoom' });
     const startDeg = [0, 2, 4][step - 1];
-    noteC(c, 'whistle', fq(c, startDeg, 5), 0, 0.16, { vol: 0.28, space: 'sfxRoom', slideTo: fq(c, startDeg + 4, 5) });
+    const fromDeg = c.pack ? chordVoicingDegree(c, startDeg) : startDeg;
+    const toDeg = c.pack ? chordVoicingDegree(c, startDeg + 4) : startDeg + 4;
+    noteC(c, 'whistle', fq(c, fromDeg, 5), 0, 0.16, { vol: 0.28, space: 'sfxRoom', slideTo: fq(c, toDeg, 5) });
   },
   // Angry Birds–inspired giant star stamp: heavy physical thwack + ascending triad chime + 3★ ceremonial hall climax
   star: c => {
@@ -2148,9 +2436,10 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
         N(c, 'strings', d, 4, dtS(c, 0.02), 1.4, 1.0, undefined, 'hall');
         N(c, 'choir', d, 4, dtS(c, 0.05), 1.3, 0.68, undefined, 'hall');
       }
-      [0, 2, 4, 7, 9, 11].forEach((d, i) =>
-        noteC(c, 'harp', fq(c, d, 5), 0.03 + i * 0.038, 0.62, { vol: 0.72, space: 'hall', pan: i % 2 ? 0.55 : -0.55 })
-      );
+      [0, 2, 4, 7, 9, 11].forEach((d, i) => {
+        const harpDeg = c.pack ? chordVoicingDegree(c, d) : d;
+        noteC(c, 'harp', fq(c, harpDeg, 5), 0.03 + i * 0.038, 0.62, { vol: 0.72, space: 'hall', pan: i % 2 ? 0.55 : -0.55 });
+      });
     }
   },
   // Performance seal wax-stamp impact on the Victory Card
@@ -2170,8 +2459,14 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'timpani', 0, 1);
     whoosh(c, false, 0.5, 0.55);
     const beat = c.g * 8;
-    for (const d of [4, 6, 8]) noteC(c, 'brassStab', fq(c, d, 3), 0, beat * 0.45 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
-    for (const d of [0, 2, 4, 7]) noteC(c, 'brass', fq(c, d, 3), beat * 0.5 * c.speedScale, beat * 1.2 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+    for (const d of [4, 6, 8]) {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'brassStab', fq(c, deg, 3), 0, beat * 0.45 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+    }
+    for (const d of [0, 2, 4, 7]) {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'brass', fq(c, deg, 3), beat * 0.5 * c.speedScale, beat * 1.2 * c.speedScale, { vol: 0.95, space: 'sfxRoom' });
+    }
     duckM(c, 0.6, 0.9);
     duckS(c, 0.65, 0.7);
   },
@@ -2214,8 +2509,9 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     X(c, 'brassStab', 0, 2, 0, 0, c.g * 10, 0.55);
   },
   toll: c => {
-    noteC(c, 'bell', fq(c, 0, 3), 0, 1.1, { vol: 1.0, space: 'sfxRoom' });
-    noteC(c, 'bell', fq(c, 0, 2), 0, 1.1, { vol: 0.9, space: 'sfxRoom' });
+    const deg = c.pack ? c.root : 0;
+    noteC(c, 'bell', fq(c, deg, 3), 0, 1.1, { vol: 1.0, space: 'sfxRoom' });
+    noteC(c, 'bell', fq(c, deg, 2), 0, 1.1, { vol: 0.9, space: 'sfxRoom' });
   },
 
   // Fighters (Tier B calibrated per)
@@ -2309,12 +2605,24 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     for (let i = 0; i < n; i++) N(c, 'organ', i * 2, 4, i * c.g, 0.34, 0.78);
   },
   rainbow: c => {
-    for (let i = 0; i < 8; i++) noteC(c, 'glock', fq(c, i, 5), i * c.g * 0.5 * c.speedScale, 0.26, { vol: 0.65, space: 'sfxRoom', pan: -0.7 + (i / 7) * 1.4 });
+    for (let i = 0; i < 8; i++) {
+      const deg = c.pack ? chordConsonantLadderDegree(c.pack, c.barAt, c.root, i) : i;
+      const oct = c.pack ? c.pack.sfxPalette.chimeOctave : 5;
+      noteC(c, 'glock', fq(c, deg, oct), i * c.g * 0.5 * c.speedScale, 0.26, { vol: 0.65, space: 'sfxRoom', pan: -0.7 + (i / 7) * 1.4 });
+    }
     noiseC(c, { dur: 0.42, vol: 0.22, short: true, filter: 5000, sweepTo: 10000, space: 'sfxRoom' });
     for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, c.g * 5, c.g * 8, 0.7);
   },
-  // Starfall Summit bold discovery / boon pickup: sparkling tritone resolution + celesta glint
+  // Starfall Summit bold discovery / boon pickup: sparkling tritone resolution (Classic) / chord 5th->8va->9th bloom (Synthwave)
   boonGain: c => {
+    if (c.pack) {
+      const oct = Math.min(5, c.pack.sfxPalette.chimeOctave + 1);
+      noteC(c, 'bell', fq(c, chordVoicingDegree(c, 4), oct), 0, 0.42, { vol: 0.75, space: 'sfxRoom' });
+      noteC(c, 'bell', fq(c, chordVoicingDegree(c, 7), oct), c.g * 3 * c.speedScale, 0.65, { vol: 0.82, space: 'sfxRoom' });
+      noteC(c, 'celesta', fq(c, chordVoicingDegree(c, 9), oct), c.g * 4 * c.speedScale, 0.34, { vol: 0.56, space: 'sfxRoom' });
+      noteC(c, 'sub', fq(c, c.root, 2), 0, 0.36, { vol: 0.68, space: 'dry' });
+      return;
+    }
     noteC(c, 'bell', foldFreq(fq(c, 0, 6) * Math.pow(2, 6 / 12), getActiveAudioConfig().buses.foldFreqHz), 0, 0.42, { vol: 0.75, space: 'sfxRoom' });
     noteC(c, 'bell', fq(c, 4, 6), c.g * 3 * c.speedScale, 0.65, { vol: 0.82, space: 'sfxRoom' });
     noteC(c, 'celesta', fq(c, 7, 6), c.g * 4 * c.speedScale, 0.34, { vol: 0.56, space: 'sfxRoom' });
@@ -2337,11 +2645,18 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
       c.amount > 0 && c.amount <= 1
         ? Math.round(c.amount * 10)
         : Math.max(0, Math.min(10, Math.round(c.amount)));
+    D(c, 'woodblock', 0, 0.24, undefined, 'dry');
+    if (c.pack) {
+      const baseDeg = chordConsonantLadderDegree(c.pack, c.barAt, c.root, semis);
+      const highDeg = chordConsonantLadderDegree(c.pack, c.barAt, c.root, semis + 2);
+      noteC(c, 'kalimba', fq(c, baseDeg, c.pack.sfxPalette.tapOctave), 0, 0.09, { vol: 0.44, space: 'dry' });
+      noteC(c, 'celesta', fq(c, highDeg, c.pack.sfxPalette.chimeOctave), 0.012, 0.11, { vol: 0.34, space: 'dry' });
+      return;
+    }
     const mult = Math.pow(2, semis / 12);
     const foldHz = getActiveAudioConfig().buses.foldFreqHz;
     const baseHz = foldFreq(fq(c, c.root + 2, 5) * mult, foldHz);
     const highHz = foldFreq(fq(c, c.root + 6, 5) * mult, foldHz);
-    D(c, 'woodblock', 0, 0.24, undefined, 'dry');
     noteC(c, 'kalimba', baseHz, 0, 0.09, { vol: 0.44, space: 'dry' });
     noteC(c, 'celesta', highHz, 0.012, 0.11, { vol: 0.34, space: 'dry' });
   },
@@ -2350,8 +2665,10 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     N(c, 'harp', 7, 5, c.g * 1.5, 0.28, 0.52, undefined, 'sfxRoom');
   },
   evoEnd: c => {
-    noteC(c, 'vibes', fq(c, c.root + 4, 5), 0, 0.22, { vol: 0.48, space: 'dry' });
-    noteC(c, 'vibes', fq(c, c.root, 5), c.g * 2.5 * c.speedScale, 0.36, { vol: 0.4, space: 'dry' });
+    const hiDeg = c.pack ? chordVoicingDegree(c, 4) : c.root + 4;
+    const loDeg = c.pack ? chordVoicingDegree(c, 0) : c.root;
+    noteC(c, 'vibes', fq(c, hiDeg, 5), 0, 0.22, { vol: 0.48, space: 'dry' });
+    noteC(c, 'vibes', fq(c, loDeg, 5), c.g * 2.5 * c.speedScale, 0.36, { vol: 0.4, space: 'dry' });
   },
   trapSet: c => {
     X(c, 'pizz', 0, 3, 1, 0, 0.14, 0.8);
@@ -2376,8 +2693,10 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
 
   // The streak ends: a gentle, warm two-note exhale so cooling down never feels jarring
   streakLost: c => {
-    noteC(c, 'vibes', fq(c, isMinor(c.mode) ? 3 : 2, 4), 0, 0.28, { vol: 0.42, space: 'sfxRoom' });
-    noteC(c, 'vibes', fq(c, 0, 4), c.g * 3 * c.speedScale, 0.5, { vol: 0.36, space: 'sfxRoom' });
+    const hiDeg = c.pack ? chordVoicingDegree(c, 2) : isMinor(c.mode) ? 3 : 2;
+    const loDeg = c.pack ? chordVoicingDegree(c, 0) : 0;
+    noteC(c, 'vibes', fq(c, hiDeg, 4), 0, 0.28, { vol: 0.42, space: 'sfxRoom' });
+    noteC(c, 'vibes', fq(c, loDeg, 4), c.g * 3 * c.speedScale, 0.5, { vol: 0.36, space: 'sfxRoom' });
   },
 
   // Your own gear went wrong: a plucked note with its sour neighbour, falling
@@ -2430,18 +2749,27 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   multStep: c => {
     const step = Math.min(12, Math.max(0, Math.round(c.amount || c.slot)));
     const hot = step >= 4;
-    N(c, hot ? 'bell' : 'celesta', step, hot ? 6 : 5, 0, 0.18, 0.68);
+    if (c.pack) {
+      const deg = chordConsonantLadderDegree(c.pack, c.barAt, c.root, step);
+      const oct = Math.min(hot ? 6 : 5, c.pack.sfxPalette.chimeOctave + (hot ? 1 : 0));
+      noteC(c, hot ? 'bell' : 'celesta', fq(c, deg, oct), 0, 0.18, { vol: 0.68, space: 'sfxRoom' });
+    } else {
+      N(c, hot ? 'bell' : 'celesta', step, hot ? 6 : 5, 0, 0.18, 0.68);
+    }
     D(c, hot ? 'tick' : 'woodblock', 0, 0.36, undefined, 'dry');
   },
   multSlam: c => {
     const tier = Math.max(0, Math.min(3, Math.round(c.amount)));
-    D(c, 'impactCrack', 0, 0.75 + tier * 0.08, undefined, 'dry');
+    if (!c.suppressSlamSub) {
+      D(c, 'impactCrack', 0, 0.75 + tier * 0.08, undefined, 'dry');
+    }
     D(c, tier >= 2 ? 'timpani' : 'kick', 0, 0.8 + tier * 0.05);
     if (tier >= 2 && !c.suppressSlamSub) {
       subDrop(c.t, 0.8 * c.gainScale, SFX, c.tier);
     }
     if (tier >= 2) {
-      for (const d of [0, 4, 7]) N(c, 'brassStab', d, 4, 0, 0.34, 0.85);
+      const stabVol = c.suppressSlamSub ? 0.55 : 0.85;
+      for (const d of [0, 4, 7]) N(c, 'brassStab', d, 4, 0, 0.34, stabVol);
     }
     if (tier >= 3) {
       if (!c.suppressSlamSub) D(c, 'crash', 0, 0.65);
@@ -2455,34 +2783,56 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   },
   killCamRiser: c => {
     for (let i = 0; i < 6; i++) D(c, 'timpani', dtS(c, i * 0.048), 0.45 + i * 0.09);
-    riser(c.t, durS(c, 0.32), 0.55 * c.gainScale, SFX, c.tier);
+    if (c.pack) {
+      synthRiser(c, durS(c, 0.32), 0.55 * c.gainScale);
+    } else {
+      riser(c.t, durS(c, 0.32), 0.55 * c.gainScale, SFX, c.tier);
+    }
     duckM(c, 0.55, 0.38);
     duckS(c, 0.65, 0.38);
   },
   killCamShatter: c => {
-    D(c, 'impactCrack', 0, 1, undefined, 'dry');
+    if (!c.suppressKoDup) {
+      D(c, 'impactCrack', 0, 1, undefined, 'dry');
+    }
     D(c, 'crash', 0, 1, undefined, 'hall');
     D(c, 'anvil', 0, 0.85, undefined, 'sfxRoom');
-    subDrop(c.t, 1 * c.gainScale, SFX, c.tier);
+    if (!c.suppressKoSub) {
+      subDrop(c.t, 1 * c.gainScale, SFX, c.tier);
+    }
     runUp(c, 'glock', [0, 2, 4, 7, 9, 11, 14], 5, 0.5, 0.38, 0.88, 'sfxRoom');
     duckM(c, 0.65, 0.75);
     duckS(c, 0.65, 0.65);
   },
   slowMoDefeat: c => {
     const emphasis = Math.max(0, Math.min(2, Math.round(c.amount)));
-    D(c, 'impactCrack', 0, 1, undefined, 'dry');
+    if (!c.suppressKoDup) {
+      D(c, 'impactCrack', 0, 1, undefined, 'dry');
+    }
     chip.play(
       { osc: 'sine', partials: [[2, 0.3], [3, 0.14]], lp: { hz: 520 }, a: 0.002, d: durS(c, 0.95), s: 0, r: 0.08, vol: 0.95 },
-      { freq: 122, slideTo: 26, at: c.t, dur: durS(c, 0.95), vol: 1.0 * c.gainScale, bus: SFX, tier: c.tier, space: c.spaceOverride ?? 'dry' }
+      {
+        freq: 122,
+        slideTo: 26,
+        at: c.t,
+        dur: durS(c, 0.95),
+        vol: 1.0 * c.gainScale,
+        bus: SFX,
+        tier: c.tier,
+        space: c.spaceOverride ?? 'dry',
+        ...(c.pack ? { lpHz: 520, detuneCents: c.pack.tuningCents } : {}),
+      }
     );
     D(c, 'taiko', 0, 1.0, undefined, 'hall');
-    D(c, 'timpani', dtS(c, 0.015), 0.9, undefined, 'hall');
+    if (!c.suppressKoDup) {
+      D(c, 'timpani', dtS(c, 0.015), 0.9, undefined, 'hall');
+    }
     if (emphasis >= 1) D(c, 'anvil', 0, emphasis >= 2 ? 0.95 : 0.72, undefined, 'hall');
     noiseC(c, { dur: 0.72, vol: 0.52, filter: 5600, sweepTo: 180, space: 'hall' });
     const sag = 0.84;
-    const bellF = fq(c, 7, 5);
-    const hornF = fq(c, 0, 3);
-    const glassF = fq(c, 4, 6);
+    const bellF = fq(c, c.pack ? chordVoicingDegree(c, 7) : 7, 5);
+    const hornF = fq(c, c.pack ? chordVoicingDegree(c, 0) : 0, 3);
+    const glassF = fq(c, c.pack ? chordVoicingDegree(c, 4) : 4, 6);
     noteC(c, 'bell', bellF, 0, 0.68, { vol: 0.92, space: 'hall', slideTo: bellF * sag });
     noteC(c, 'horn', hornF, 0.01, 0.75, { vol: 0.88, space: 'hall', slideTo: hornF * sag });
     noteC(c, 'glass', glassF, 0.02, 0.82, { vol: 0.65, space: 'hall', slideTo: glassF * 0.89 });
@@ -2493,17 +2843,19 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'tamb', dtS(c, 0.02), 0.55);
     N(c, 'bell', 7, 6, 0, 0.75, 0.88);
     for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, 0, 0.9, 0.68);
-    [0, 2, 4, 7].forEach((d, i) =>
-      noteC(c, 'glock', fq(c, d, 6), i * 0.032, 0.34, { vol: 0.58, space: 'sfxRoom', pan: i % 2 ? 0.45 : -0.45 })
-    );
+    [0, 2, 4, 7].forEach((d, i) => {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'glock', fq(c, deg, 6), i * 0.032, 0.34, { vol: 0.58, space: 'sfxRoom', pan: i % 2 ? 0.45 : -0.45 });
+    });
   },
 
   keyFound: c => {
     D(c, 'tick', 0, 0.7);
     D(c, 'anvil', dtS(c, 0.015), 0.48);
-    [0, 4, 7, 11].forEach((d, i) =>
-      noteC(c, 'celesta', fq(c, d, 6), i * 0.042, 0.3, { vol: 0.74, space: 'sfxRoom', pan: i % 2 ? 0.35 : -0.35 })
-    );
+    [0, 4, 7, 11].forEach((d, i) => {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'celesta', fq(c, deg, 6), i * 0.042, 0.3, { vol: 0.74, space: 'sfxRoom', pan: i % 2 ? 0.35 : -0.35 });
+    });
     N(c, 'bell', 7, 6, dtS(c, 0.09), 0.52, 0.82);
   },
 
@@ -2513,22 +2865,31 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     D(c, 'taiko', dtS(c, 0.015), 0.85, undefined, 'hall');
     D(c, 'crash', dtS(c, 0.04), 0.65, undefined, 'hall');
     [0, 2, 4, 7].forEach((d, i) => {
-      noteC(c, 'brass', fq(c, d, 4), 0.03 + i * 0.068, i === 3 ? 0.85 : 0.2, { vol: 0.86, space: 'hall' });
-      noteC(c, 'bell', fq(c, d, 6), 0.03 + i * 0.068, 0.55, { vol: 0.75, space: 'hall', pan: i % 2 ? 0.45 : -0.45 });
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'brass', fq(c, deg, 4), 0.03 + i * 0.068, i === 3 ? 0.85 : 0.2, { vol: 0.86, space: 'hall' });
+      noteC(c, 'bell', fq(c, deg, 6), 0.03 + i * 0.068, 0.55, { vol: 0.75, space: 'hall', pan: i % 2 ? 0.45 : -0.45 });
     });
-    [0, 2, 4, 7, 9, 11].forEach((d, i) =>
-      noteC(c, 'harp', fq(c, d, 5), 0.12 + i * 0.04, 0.68, { vol: 0.68, space: 'hall', pan: i % 2 ? -0.5 : 0.5 })
-    );
+    [0, 2, 4, 7, 9, 11].forEach((d, i) => {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      noteC(c, 'harp', fq(c, deg, 5), 0.12 + i * 0.04, 0.68, { vol: 0.68, space: 'hall', pan: i % 2 ? -0.5 : 0.5 });
+    });
     for (const d of [0, 2, 4, 7]) N(c, 'strings', d, 4, dtS(c, 0.24), 1.05, 0.74, undefined, 'hall');
     duckM(c, 0.5, 0.8);
     duckS(c, 0.37, 0.65);
   },
 
   // Menus (Tier C, dry, low-level UI feedback)
-  tap: c => noteC(c, 'kalimba', fq(c, 4, 5), 0, 0.1, { vol: 0.42, space: 'dry' }),
+  tap: c => {
+    const deg = c.pack ? chordVoicingDegree(c, 4) : 4;
+    const oct = c.pack ? c.pack.sfxPalette.tapOctave : 5;
+    noteC(c, 'kalimba', fq(c, deg, oct), 0, 0.1, { vol: 0.42, space: 'dry', lpHz: c.pack?.sfxPalette.tapLpHz });
+  },
   back: c => {
-    noteC(c, 'kalimba', fq(c, 4, 5), 0, 0.1, { vol: 0.42, space: 'dry' });
-    noteC(c, 'kalimba', fq(c, 0, 5), 0.06, 0.12, { vol: 0.42, space: 'dry' });
+    const hiDeg = c.pack ? chordVoicingDegree(c, 4) : 4;
+    const loDeg = c.pack ? chordVoicingDegree(c, 0) : 0;
+    const oct = c.pack ? c.pack.sfxPalette.tapOctave : 5;
+    noteC(c, 'kalimba', fq(c, hiDeg, oct), 0, 0.1, { vol: 0.42, space: 'dry', lpHz: c.pack?.sfxPalette.tapLpHz });
+    noteC(c, 'kalimba', fq(c, loDeg, oct), 0.06, 0.12, { vol: 0.42, space: 'dry', lpHz: c.pack ? Math.round(c.pack.sfxPalette.tapLpHz * 0.85) : undefined });
   },
 };
 

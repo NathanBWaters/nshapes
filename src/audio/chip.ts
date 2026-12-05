@@ -55,8 +55,8 @@ export const AMBIENCE_BUS_GAIN = FACTORY_AUDIO_CONFIG.buses.ambienceBusGain;
 
 /** Emergency ceiling for raw oscillator pitch (Hz) — prevents aliasing and shrieks. */
 export const MAX_OSC_FREQ_HZ = FACTORY_AUDIO_CONFIG.buses.maxOscFreqHz;
-/** Soft-clipper output ceiling (-0.3 dBFS ≈ 0.966). */
-export const SOFT_CLIP_CEILING = Math.pow(10, -0.3 / 20);
+/** Soft-clipper output ceiling (-0.45 dBFS ≈ 0.9495; absorbs 2x oversample ISP so true peak stays <= -0.30 dBFS). */
+export const SOFT_CLIP_CEILING = Math.pow(10, -0.45 / 20);
 /** Phone-speaker-safe master bus mastering parameters. */
 export const MASTER_BUS = {
   ...FACTORY_AUDIO_CONFIG.master,
@@ -222,12 +222,18 @@ export class Chip {
   private musicInputs: Partial<Record<Space, GainNode>> = {};
   private musicSidechainInputs: Partial<Record<Space, GainNode>> = {};
   private sidechainBus: GainNode | null = null;
+  private sidechainRevBus: GainNode | null = null;
+  private sidechainEchoBus: GainNode | null = null;
   private sidechainRevSends: Partial<Record<Space, GainNode>> = {};
   private sidechainEchoSends: Partial<Record<Space, GainNode>> = {};
   private sfxInputs: Record<SfxTier, Partial<Record<Space, GainNode>>> = { S: {}, A: {}, B: {}, C: {} };
   private musicFilter: BiquadFilterNode | null = null;
   private musicPocket: BiquadFilterNode | null = null;
   private duckGain: GainNode | null = null;
+  private musicHallIn: GainNode | null = null;
+  private musicHallFilter: BiquadFilterNode | null = null;
+  private musicHallLevel: GainNode | null = null;
+  private musicHallDuck: GainNode | null = null;
   private echoes: DelayNode[] = [];
   private masterHpf: BiquadFilterNode | null = null;
   private masterPresence: BiquadFilterNode | null = null;
@@ -430,12 +436,18 @@ export class Chip {
       musicInputs: this.musicInputs,
       musicSidechainInputs: this.musicSidechainInputs,
       sidechainBus: this.sidechainBus,
+      sidechainRevBus: this.sidechainRevBus,
+      sidechainEchoBus: this.sidechainEchoBus,
       sidechainRevSends: this.sidechainRevSends,
       sidechainEchoSends: this.sidechainEchoSends,
       sfxInputs: this.sfxInputs,
       filter: this.musicFilter,
       musicPocket: this.musicPocket,
       duck: this.duckGain,
+      musicHallIn: this.musicHallIn,
+      musicHallFilter: this.musicHallFilter,
+      musicHallLevel: this.musicHallLevel,
+      musicHallDuck: this.musicHallDuck,
       echoes: this.echoes,
       masterHpf: this.masterHpf,
       masterPresence: this.masterPresence,
@@ -484,12 +496,18 @@ export class Chip {
       this.musicInputs = prev.musicInputs;
       this.musicSidechainInputs = prev.musicSidechainInputs;
       this.sidechainBus = prev.sidechainBus;
+      this.sidechainRevBus = prev.sidechainRevBus;
+      this.sidechainEchoBus = prev.sidechainEchoBus;
       this.sidechainRevSends = prev.sidechainRevSends;
       this.sidechainEchoSends = prev.sidechainEchoSends;
       this.sfxInputs = prev.sfxInputs;
       this.musicFilter = prev.filter;
       this.musicPocket = prev.musicPocket;
       this.duckGain = prev.duck;
+      this.musicHallIn = prev.musicHallIn;
+      this.musicHallFilter = prev.musicHallFilter;
+      this.musicHallLevel = prev.musicHallLevel;
+      this.musicHallDuck = prev.musicHallDuck;
       this.echoes = prev.echoes;
       this.masterHpf = prev.masterHpf;
       this.masterPresence = prev.masterPresence;
@@ -695,6 +713,24 @@ export class Chip {
     echoTone.connect(this.musicBus);
     this.echoes = [musicEcho];
 
+    // Music-side hall send bus: muffles with musicFilter, scales with setMusicLevel,
+    // and ducks under Tier S/A SFX — while keeping ceremonial SFX hall sends un-ducked
+    // on the same single shared hall convolver.
+    const musicHallIn = ctx.createGain();
+    const musicHallFilter = ctx.createBiquadFilter();
+    musicHallFilter.type = 'lowpass';
+    musicHallFilter.frequency.value = 18000;
+    musicHallFilter.Q.value = 0.5;
+    const musicHallLevel = ctx.createGain();
+    musicHallLevel.gain.value = cfg.buses.musicBusGain * cfg.volumes.music;
+    const musicHallDuck = ctx.createGain();
+    musicHallDuck.gain.value = 1;
+    musicHallIn.connect(musicHallFilter).connect(musicHallLevel).connect(musicHallDuck).connect(hallReverb);
+    this.musicHallIn = musicHallIn;
+    this.musicHallFilter = musicHallFilter;
+    this.musicHallLevel = musicHallLevel;
+    this.musicHallDuck = musicHallDuck;
+
     this.musicInputs = {};
     this.musicRevSends = {};
     this.musicEchoSends = {};
@@ -707,9 +743,9 @@ export class Chip {
       g.connect(this.musicBus);
       const [rev, ech] = cfg.space.musicSends[space === 'sfxRoom' ? 'room' : space] ?? MUSIC_SENDS[space];
       const revSend = ctx.createGain();
-      // Scale by music bus nominal level & music volume since shared hall returns to master
-      revSend.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
-      g.connect(revSend).connect(hallReverb);
+      // musicHallLevel already applies musicBusGain * volumes.music * currentMusicLevel
+      revSend.gain.value = rev;
+      g.connect(revSend).connect(musicHallIn);
       this.musicRevSends[space] = revSend;
 
       const echSend = ctx.createGain();
@@ -721,10 +757,17 @@ export class Chip {
     }
     this.musicInputs.sfxRoom = this.musicInputs.room;
 
-    // Dedicated synthwave sidechain pump sub-bus feeding musicBus (pads & rolling bass breathe on kicks; leads & drums stay punchy)
+    // Dedicated synthwave sidechain pump sub-buses feeding dry musicBus + wet hall/echo sends
+    // so pads & rolling bass breathe cleanly across dry, hall reverb, and tempo echo alike.
     this.sidechainBus = ctx.createGain();
     this.sidechainBus.gain.value = 1;
     this.sidechainBus.connect(this.musicBus);
+    this.sidechainRevBus = ctx.createGain();
+    this.sidechainRevBus.gain.value = 1;
+    this.sidechainRevBus.connect(musicHallIn);
+    this.sidechainEchoBus = ctx.createGain();
+    this.sidechainEchoBus.gain.value = 1;
+    this.sidechainEchoBus.connect(musicEcho);
     this.musicSidechainInputs = {};
     this.sidechainRevSends = {};
     this.sidechainEchoSends = {};
@@ -736,15 +779,15 @@ export class Chip {
       const sg = ctx.createGain();
       sg.connect(this.sidechainBus);
       const [rev, ech] = cfg.space.musicSends[space === 'sfxRoom' ? 'room' : space] ?? MUSIC_SENDS[space];
-      // Route wet sends through a parallel post-sidechain tap so pads breathe in hall/echo too
+      // Route wet sends through pumped sidechain wet buses so hall/echo breathe & duck with music
       const revSend = ctx.createGain();
-      revSend.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
-      sg.connect(revSend).connect(hallReverb);
+      revSend.gain.value = rev;
+      sg.connect(revSend).connect(this.sidechainRevBus);
       this.sidechainRevSends[space] = revSend;
 
       const echSend = ctx.createGain();
       echSend.gain.value = ech;
-      sg.connect(echSend).connect(musicEcho);
+      sg.connect(echSend).connect(this.sidechainEchoBus);
       this.sidechainEchoSends[space] = echSend;
 
       this.musicSidechainInputs[space] = sg;
@@ -846,6 +889,14 @@ export class Chip {
         this.musicBus.gain.value = targetMusicGain;
       }
     }
+    if (this.musicHallLevel) {
+      const targetMusicGain = cfg.buses.musicBusGain * cfg.volumes.music * this.currentMusicLevel;
+      try {
+        this.musicHallLevel.gain.setTargetAtTime(targetMusicGain, this.now, 0.015);
+      } catch {
+        this.musicHallLevel.gain.value = targetMusicGain;
+      }
+    }
     if (this.musicPocket) {
       this.musicPocket.frequency.value = cfg.musicBalance.pocketHz;
       this.musicPocket.Q.value = cfg.musicBalance.pocketQ;
@@ -873,11 +924,11 @@ export class Chip {
       if (space === 'dry') continue;
       const [rev, ech] = cfg.space.musicSends[space === 'sfxRoom' ? 'room' : space] ?? MUSIC_SENDS[space];
       const rs = this.musicRevSends[space];
-      if (rs) rs.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
+      if (rs) rs.gain.value = rev;
       const es = this.musicEchoSends[space];
       if (es) es.gain.value = ech;
       const srs = this.sidechainRevSends[space];
-      if (srs) srs.gain.value = rev * cfg.buses.musicBusGain * cfg.volumes.music;
+      if (srs) srs.gain.value = rev;
       const ses = this.sidechainEchoSends[space];
       if (ses) ses.gain.value = ech;
     }
@@ -952,16 +1003,20 @@ export class Chip {
     const scale = getActiveAudioConfig().soundtrack?.sidechainDepth ?? 1;
     const clamped = Math.max(0, Math.min(0.86, depth * scale));
     if (clamped <= 0.01) return;
-    const g = this.sidechainBus.gain;
     const floor = Math.max(0.14, 1 - clamped);
     const preAt = this.ctx === this.live ? Math.max(this.now, at - 0.002) : Math.max(0, at - 0.002);
-    try {
-      g.cancelScheduledValues(preAt);
-      g.setValueAtTime(1, preAt);
-      g.linearRampToValueAtTime(floor, at + 0.008);
-      g.setTargetAtTime(1, at + 0.014, Math.max(0.025, release / 3));
-    } catch {
-      /* ignore minimal mock AudioParam */
+    const tau = Math.max(0.025, release / 3);
+    for (const bus of [this.sidechainBus, this.sidechainRevBus, this.sidechainEchoBus]) {
+      if (!bus) continue;
+      const g = bus.gain;
+      try {
+        g.cancelScheduledValues(preAt);
+        g.setValueAtTime(1, preAt);
+        g.linearRampToValueAtTime(floor, at + 0.008);
+        g.setTargetAtTime(1, at + 0.014, tau);
+      } catch {
+        /* ignore minimal mock AudioParam */
+      }
     }
   }
 
@@ -1076,7 +1131,10 @@ export class Chip {
   /** Close or open the music's low-pass (pause, danger, the shop) over `glide` seconds. */
   setMusicFilter(hz: number, glide = 0.4) {
     if (!this.ctx || !this.musicFilter) return;
-    this.musicFilter.frequency.setTargetAtTime(Math.max(200, Math.min(18000, hz)), this.now, Math.max(0.01, glide / 3));
+    const targetHz = Math.max(200, Math.min(18000, hz));
+    const tau = Math.max(0.01, glide / 3);
+    this.musicFilter.frequency.setTargetAtTime(targetHz, this.now, tau);
+    if (this.musicHallFilter) this.musicHallFilter.frequency.setTargetAtTime(targetHz, this.now, tau);
   }
 
   /** Music level, 0..1 (quieter when paused or in the shop). */
@@ -1084,11 +1142,10 @@ export class Chip {
     this.currentMusicLevel = Math.max(0, Math.min(1, level));
     if (!this.ctx || !this.musicBus) return;
     const cfg = getActiveAudioConfig();
-    this.musicBus.gain.setTargetAtTime(
-      cfg.buses.musicBusGain * cfg.volumes.music * this.currentMusicLevel,
-      this.now,
-      Math.max(0.01, glide / 3)
-    );
+    const targetGain = cfg.buses.musicBusGain * cfg.volumes.music * this.currentMusicLevel;
+    const tau = Math.max(0.01, glide / 3);
+    this.musicBus.gain.setTargetAtTime(targetGain, this.now, tau);
+    if (this.musicHallLevel) this.musicHallLevel.gain.setTargetAtTime(targetGain, this.now, tau);
   }
 
   /** Dip the music under a big sound and let it swell back (the casino "payout" pump). */
@@ -1099,10 +1156,15 @@ export class Chip {
     const scaledDepth = Math.max(0, Math.min(0.95, depth * dcfg.musicDuckScale));
     if (scaledDepth <= 0.001) return;
     const scaledRelease = Math.max(0.05, release * dcfg.musicDuckReleaseScale);
-    const g = this.duckGain.gain;
-    g.cancelScheduledValues(at);
-    g.setTargetAtTime(Math.max(0.05, 1 - scaledDepth), at, 0.012);
-    g.setTargetAtTime(1, at + 0.07, Math.max(0.02, scaledRelease / 3));
+    const floor = Math.max(0.05, 1 - scaledDepth);
+    const tau = Math.max(0.02, scaledRelease / 3);
+    for (const node of [this.duckGain, this.musicHallDuck]) {
+      if (!node) continue;
+      const g = node.gain;
+      g.cancelScheduledValues(at);
+      g.setTargetAtTime(floor, at, 0.012);
+      g.setTargetAtTime(1, at + 0.07, tau);
+    }
   }
 
   /**
@@ -1406,7 +1468,11 @@ export class Chip {
       const base = o.lpHz !== undefined ? Math.max(120, Math.min(patchBase, o.lpHz)) : patchBase;
       f.Q.value = p.lp?.q ?? 0.7;
       if (p.lp?.env) {
-        f.frequency.setValueAtTime(Math.min(16000, base * (1 + p.lp.env)), at);
+        // When an explicit warmth ceiling `o.lpHz` is supplied (Synthwave SFX / pads / stings),
+        // cap the filter envelope onset cleanly so resonant plucks never spike 4-5x past velvet ceilings.
+        const envCeiling = o.lpHz !== undefined ? Math.min(16000, o.lpHz * 1.45) : 16000;
+        const envPeak = Math.min(envCeiling, base * (1 + p.lp.env));
+        f.frequency.setValueAtTime(envPeak, at);
         f.frequency.setTargetAtTime(base, at, Math.max(0.01, (p.lp.decay ?? decay) / 3));
       } else f.frequency.value = base;
       pre.connect(f).connect(g);

@@ -323,8 +323,62 @@ class BiomeAmbience {
 
   private teardown() {
     if (!this.active) return;
-    const { sources, nodes } = this.active;
+    const { ctx, outGain, lfoDepth, crackleGain, sources, nodes } = this.active;
     this.active = null;
+    const disconnectAll = () => {
+      for (const n of nodes) {
+        try {
+          if (typeof (n as { disconnect?: () => void }).disconnect === 'function') {
+            (n as { disconnect: () => void }).disconnect();
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+
+    const isLive = ctx.state === 'running' && typeof ctx.currentTime === 'number';
+    if (isLive && typeof outGain.gain.linearRampToValueAtTime === 'function') {
+      const now = ctx.currentTime;
+      const fadeSec = 0.02;
+      const stopAt = now + 0.025;
+      const rampZero = (param: AudioParam) => {
+        try {
+          param.cancelScheduledValues(now);
+          param.setValueAtTime(param.value, now);
+          param.linearRampToValueAtTime(0, now + fadeSec);
+        } catch {
+          /* ignore */
+        }
+      };
+      rampZero(outGain.gain);
+      rampZero(lfoDepth.gain);
+      if (crackleGain) rampZero(crackleGain.gain);
+
+      let armedCleanup = false;
+      for (const s of sources) {
+        if (!armedCleanup && 'onended' in s) {
+          armedCleanup = true;
+          try {
+            s.onended = disconnectAll;
+          } catch {
+            /* ignore */
+          }
+        }
+        try {
+          s.stop(stopAt);
+        } catch {
+          try {
+            s.stop();
+          } catch {
+            /* already stopped */
+          }
+        }
+      }
+      if (!armedCleanup) disconnectAll();
+      return;
+    }
+
     for (const s of sources) {
       try {
         s.stop();
@@ -332,15 +386,7 @@ class BiomeAmbience {
         /* already stopped */
       }
     }
-    for (const n of nodes) {
-      try {
-        if (typeof (n as { disconnect?: () => void }).disconnect === 'function') {
-          (n as { disconnect: () => void }).disconnect();
-        }
-      } catch {
-        /* ignore */
-      }
-    }
+    disconnectAll();
   }
 }
 
