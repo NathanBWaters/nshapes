@@ -145,6 +145,7 @@ class Band {
   private nextTime = 0;
   private bpm = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private stopIntervalTrack: (() => void) | null = null;
   private mix: Mix = restingMix('map');
   /** Smoothly eased per-layer energy envelopes (fast attack on match, slow multi-bar release when streak ends or idle) */
@@ -168,6 +169,11 @@ class Band {
   private pendingSong: SongId | null = null;
   private previewPhase: BattlePhase | null = null;
   private loadoutPreview: LoadoutPreviewState | null = null;
+
+  /** True while the music transport scheduler is actively running. */
+  get isPlaying(): boolean {
+    return this.timer !== null;
+  }
 
   /** True while a fight is feeding the band its mood: the fight's own sounds belong to the band. */
   get inFight(): boolean {
@@ -310,7 +316,47 @@ class Band {
 
   // ─── Transport ────────────────────────────────────────────────────────────
 
+  private cancelRelease() {
+    if (this.releaseTimer) {
+      clearTimeout(this.releaseTimer);
+      this.releaseTimer = null;
+    }
+  }
+
+  /**
+   * Adaptive Web Audio lookahead horizon (seconds).
+   * Calm overworld screens buffer 1.10 s ahead in the native audio thread so heavy
+   * screen mounts and iOS Low Power Mode timer clamping never cause late notes or
+   * beat-grid stumbles.
+   */
+  private lookaheadSec(): number {
+    if (this.mood) return 0.3;
+    if (this.loadoutPreview) return 0.4;
+    return 1.1;
+  }
+
+  /**
+   * Pre-fill the native Web Audio hardware queue ahead of a heavy UI route swap
+   * (e.g. Main Menu → Adventure Map) so even a 2+ second Low Power Mode React mount
+   * plays through on the native audio thread with zero dropout or skipped beats.
+   */
+  cushion(horizonSec = 3.2) {
+    if (!this.timer || !this.arr || !chip.ctx) return;
+    if (this.mood) return; // Keep active battle scheduling responsive
+    if (chip.liveContext && chip.ctx === chip.liveContext && (!getIsAppActive() || chip.liveContext.state !== 'running')) {
+      return;
+    }
+    const now = chip.now;
+    const minLead = 0.015;
+    if (this.nextTime < now + minLead) {
+      this.schedule();
+    }
+    const target = now + Math.max(this.lookaheadSec(), Math.min(3.5, horizonSec));
+    while (this.nextTime < target) this.advance();
+  }
+
   play(name: string) {
+    this.cancelRelease();
     const known = ARRANGEMENTS[name] ? name : 'map';
     this.current = known;
     this.clearSlowMo();
@@ -325,7 +371,16 @@ class Band {
     if (!chip.ensure()) return;
     ambience.setBiome(known);
     if (this.timer && this.arr) {
-      if (this.arrName !== known) this.pending = known; // swap on the next bar line
+      if (isSynthwaveSong(this.currentSong())) {
+        // Synthwave tracks run continuously across non-battle screens with zero mid-bar restart
+        if (this.arrName !== known) this.setArrangement(known);
+        this.pending = null;
+      } else if (this.arrName !== known) {
+        this.pending = known; // Classic swaps cleanly on the next bar line
+      }
+      this.applyMixToChip(0.35);
+      // Immediately top up the lookahead buffer if transitioning onto a wider-horizon screen
+      this.schedule();
       return;
     }
     this.setArrangement(known);
@@ -335,12 +390,31 @@ class Band {
     this.synthwave.reset();
     this.bpm = this.arr ? this.targetBpm(this.arr) : ARRANGEMENTS[known].bpm;
     this.snapEnv(this.mix);
-    this.nextTime = chip.now + 0.08;
+    this.nextTime = chip.now + 0.12;
     this.applied = { filterHz: -1, level: -1, echo: -1 };
     this.applyMixToChip(0.05);
     this.stopIntervalTrack?.();
     this.stopIntervalTrack = registerInterval('Band.scheduler');
     this.timer = setInterval(() => this.schedule(), 25);
+    // Synchronously pre-fill the hardware Web Audio lookahead queue BEFORE the first interval tick
+    this.schedule();
+  }
+
+  /**
+   * Defer stopping screen music across React route transitions (e.g. MainMenu → AdventureMap).
+   * If the incoming screen calls `play`, `playScreenMusic`, or `enterFight` before `delayMs`,
+   * playback continues seamlessly with zero silence gap, zero chord clash, and zero mid-bar jump.
+   */
+  releaseScreenMusic(screen?: string, delayMs = 150) {
+    if (screen && this.current !== screen) return;
+    this.cancelRelease();
+    const expected = screen ?? this.current;
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = null;
+      if (!expected || this.current === expected) {
+        this.stop();
+      }
+    }, delayMs);
   }
 
   /**
@@ -386,9 +460,11 @@ class Band {
 
   /** Stop and forget the song (leaving a screen). */
   stop() {
+    this.cancelRelease();
     this.halt();
     ambience.stop();
     this.current = null;
+    this.step = 0;
     this.mood = null;
     this.previewPhase = null;
     this.loadoutPreview = null;
@@ -399,6 +475,7 @@ class Band {
 
   /** Silence playback but remember the song (music toggled off, autoplay blocked). */
   halt() {
+    this.cancelRelease();
     this.clearSlowMo();
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
@@ -408,6 +485,7 @@ class Band {
     this.pending = null;
     this.pendingSong = null;
     this.synthwave.reset();
+    chip.fadeOutMusicVoices(0.035);
     ambience.sync();
   }
 
@@ -492,9 +570,25 @@ class Band {
     if (chip.liveContext && chip.ctx === chip.liveContext && (!getIsAppActive() || chip.liveContext.state !== 'running')) {
       return;
     }
-    // If the tab was backgrounded, don't try to catch up a pile of notes
-    if (this.nextTime < chip.now - 0.2) this.nextTime = chip.now + 0.05;
-    while (this.nextTime < chip.now + 0.12) this.advance();
+    const now = chip.now;
+    const minLead = 0.015;
+    if (this.nextTime < now + minLead) {
+      // Main thread stalled longer than our lookahead horizon (or tab resumed from sleep):
+      // NEVER fire notes in the past (which clump together) and NEVER shift nextTime off the beat grid!
+      const sd = this.stepDur();
+      const missed = Math.ceil((now + 0.045 - this.nextTime) / sd);
+      if (missed > 32) {
+        // Long sleep (> ~4 s): re-anchor cleanly on the next bar downbeat
+        this.nextTime = now + 0.08;
+        this.step = Math.ceil(this.step / 16) * 16;
+      } else if (missed > 0) {
+        // Phase-locked forward skip: advance both nextTime and step by exact integer 16th-note multiples
+        this.nextTime += missed * sd;
+        this.step += missed;
+      }
+    }
+    const horizon = now + this.lookaheadSec();
+    while (this.nextTime < horizon) this.advance();
   }
 
   private advance() {

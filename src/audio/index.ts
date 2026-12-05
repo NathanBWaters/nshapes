@@ -69,10 +69,13 @@ const suspendIfSilent = () => {
 };
 
 export const setMusicEnabled = (on: boolean) => {
+  const prev = audioFlags.music;
   audioFlags.music = on;
   if (!on) {
     band.halt();
     suspendIfSilent();
+  } else if (prev && band.isPlaying) {
+    return;
   } else if (band.current) {
     band.play(band.current);
   } else {
@@ -97,6 +100,8 @@ export const setSfxOverride = (on: boolean | null) => {
   suspendIfSilent();
 };
 
+let unlockedLiveCtx: AudioContext | null = null;
+
 /**
  * Unlock audio inside a real user gesture. iOS (Safari, Chrome, and installed
  * PWAs all use WebKit) only lets audio start from "activation" events such as
@@ -112,26 +117,34 @@ export const unlockAudio = () => {
   // Web Audio is "ambient" on iOS by default, so the ring/silent switch mutes
   // it. Mark this as playback audio while actively playing (Safari 16.4+).
   setAudioSessionType('playback');
+  const needsSilentNudge = unlockedLiveCtx !== ctx || ctx.state !== 'running';
   if (ctx.state !== 'running') {
+    unlockedLiveCtx = null;
     void Promise.resolve(ctx.resume())
       .then(() => {
         if (getIsAppActive() && ctx.state === 'running') {
-          if (band.current && audioFlags.music) band.play(band.current);
-          else ambience.sync();
+          unlockedLiveCtx = ctx;
+          if (band.current && audioFlags.music) {
+            if (!band.isPlaying) band.play(band.current);
+            else band.cushion(2.2);
+          } else ambience.sync();
         }
       })
       .catch(() => undefined);
   } else {
+    unlockedLiveCtx = ctx;
     ambience.sync();
   }
-  try {
-    // One silent sample — the classic iOS "unlock" nudge
-    const b = ctx.createBuffer(1, 1, ctx.sampleRate);
-    const src = ctx.createBufferSource();
-    src.buffer = b;
-    src.connect(ctx.destination);
-    src.start(0);
-  } catch { /* ignore */ }
+  if (needsSilentNudge) {
+    try {
+      // One silent sample — the classic iOS "unlock" nudge (only when context needs activation)
+      const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource();
+      src.buffer = b;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch { /* ignore */ }
+  }
 };
 
 const installGestureUnlock = () => {
@@ -152,8 +165,10 @@ const installGestureUnlock = () => {
       void Promise.resolve(ctx.resume())
         .then(() => {
           if (getIsAppActive() && ctx.state === 'running') {
-            if (audioFlags.music && band.current) band.play(band.current);
-            else ambience.sync();
+            if (audioFlags.music && band.current) {
+              if (!band.isPlaying) band.play(band.current);
+              else band.cushion(1.6);
+            } else ambience.sync();
           }
         })
         .catch(() => undefined);
@@ -172,7 +187,9 @@ const installGestureUnlock = () => {
     if (!getIsAppActive()) return;
     if (!audioFlags.music && !audioFlags.sfx) return;
     unlockAudio();
-    if (chip.liveContext?.state === 'running' && band.current && audioFlags.music) band.play(band.current);
+    if (chip.liveContext?.state === 'running' && band.current && audioFlags.music && !band.isPlaying) {
+      band.play(band.current);
+    }
   };
   // Keep listening: iOS can interrupt the context again later (calls, Siri, app switch)
   events.forEach(e => document.addEventListener(e, handler, { capture: true, passive: true }));
@@ -229,7 +246,7 @@ export const sfx = (name: SfxName) => {
   const last = lastPlayed[name] ?? -1;
   if (now - last < 0.035) return;
   lastPlayed[name] = now;
-  const t = now + 0.005;
+  const t = now + 0.012;
   const T = (freq: number, at: number, dur: number, o: Partial<Parameters<typeof chip.tone>[0]> = {}) =>
     chip.tone({ voice: 'pulse1', freq, at, dur, duty: 0.25, bus: 'sfx', tier: 'B', ...o, vol: (o.vol ?? 0.5) * gainScale });
 

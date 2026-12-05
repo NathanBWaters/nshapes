@@ -268,7 +268,9 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       band.playScreenMusic('freeplay');
     }
     return () => {
-      if (typeof band?.stop === 'function' && band.current === 'title') {
+      if (typeof band?.releaseScreenMusic === 'function') {
+        band.releaseScreenMusic('title');
+      } else if (typeof band?.stop === 'function' && band.current === 'title') {
         band.stop();
       }
     };

@@ -1146,7 +1146,222 @@ function enemyBlends(mood: EnemyAmbientMood, healthState: string) {
   };
 }
 
-export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar({
+const STATIC_GAZE = { x: 0, y: 0 } as const;
+const NOOP = () => undefined;
+
+/** GPU-only gentle breath wrapper used ONLY when a lightweight procedural rig has `animate={true}`. */
+const LightweightBreathStage: React.FC<{
+  enemyName: string;
+  size: number;
+  breathCycleMs: number;
+  breathIntensity: number;
+  children: (rigRootStyle: React.ComponentProps<typeof CreatureStage>['rigRootStyle']) => React.ReactNode;
+}> = memo(function LightweightBreathStage({ enemyName, size, breathCycleMs, breathIntensity, children }) {
+  const appActive = useAppActive();
+  const lightweightBreath = useSharedValue(0);
+  useEffect(() => {
+    if (!appActive) {
+      cancelAnimation(lightweightBreath);
+      lightweightBreath.value = 0;
+      return;
+    }
+    const phaseShare = ENEMY_MOTION.initialPhases(enemyName).breath / (Math.PI * 2);
+    const halfCycleMs = Math.max(300, Math.round(breathCycleMs / 2));
+    const staggerMs = Math.round(phaseShare * breathCycleMs);
+    lightweightBreath.value = 0;
+    lightweightBreath.value = withDelay(
+      staggerMs,
+      withRepeat(withTiming(1, { duration: halfCycleMs, easing: EASE.drift }), -1, true)
+    );
+    return () => {
+      cancelAnimation(lightweightBreath);
+    };
+  }, [appActive, enemyName, breathCycleMs, lightweightBreath]);
+
+  const footAnchorY = size * 0.35;
+  const lightweightRigStyle = useAnimatedStyle(() => {
+    const scaleY = 1 + lightweightBreath.value * breathIntensity;
+    const scaleX = 1 / scaleY;
+    return {
+      transform: [
+        { translateY: footAnchorY },
+        { scaleX },
+        { scaleY },
+        { translateY: -footAnchorY },
+      ],
+    };
+  });
+
+  return <>{children(lightweightRigStyle as React.ComponentProps<typeof CreatureStage>['rigRootStyle'])}</>;
+});
+
+/**
+ * Fast-path lightweight EnemyAvatar (AdventureMap nodes, preview cards, SpireMap thumbnails):
+ * skips `useCreatureMotion`'s 25+ shared values, frame callback, and overlay hooks completely!
+ */
+const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function LightweightEnemyAvatar({
+  enemy,
+  size = 56,
+  hp,
+  maxHp = 3,
+  mood = 'idle',
+  animate = true,
+  quiet = false,
+  framed = false,
+  scaleTier,
+  facing,
+  silhouette = false,
+  testID,
+}) {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+
+  const enemyName =
+    typeof enemy === 'string'
+      ? enemy
+      : enemy?.name ?? 'Sparring Foe';
+  const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
+  const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
+  const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
+  const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
+
+  const resolvedScaleTier: CreatureScaleTier =
+    scaleTier ??
+    (resolvedTier >= 4 || isBossEnemy(enemyName)
+      ? 'boss'
+      : resolvedTier >= 2
+        ? 'elite'
+        : 'standard');
+
+  const massClass = useMemo(
+    () => getEnemyMassClass(enemyName, resolvedScaleTier),
+    [enemyName, resolvedScaleTier]
+  );
+  const personality = useMemo(
+    () => getEnemyPersonality(enemyName, resolvedTier),
+    [enemyName, resolvedTier]
+  );
+  const healthState = useMemo(() => getEnemyHealthState(hp, maxHp), [hp, maxHp]);
+
+  const effectiveMood: EnemyAmbientMood =
+    mood === 'idle' && personality.naturallySleepy && healthState === 'pristine'
+      ? 'sleepy'
+      : mood;
+  const isCorneredFrame = healthState === 'critical' || healthState === 'knocked_out';
+  const resolvedFacing: 'front' | 'left' =
+    facing ??
+    (effectiveMood === 'menacing' || effectiveMood === 'enraged' || effectiveMood === 'cornered'
+      ? 'left'
+      : 'front');
+
+  const shouldLightweightBreathe =
+    animate && !reducedMotion && appActive && !quiet && !usesSpriteAtlas;
+
+  const expression = useMemo(
+    () =>
+      resolveEnemyExpression({
+        healthState,
+        mood: effectiveMood,
+        activeReaction: null,
+        isBlinking: false,
+        blinkStage: 0,
+      }),
+    [healthState, effectiveMood]
+  );
+
+  const rig = (
+    <RigVisualProvider
+      silhouette={silhouette}
+      facing={resolvedFacing}
+      overheadLighting={false}
+      scaleTier={resolvedScaleTier}
+    >
+      {usesSpriteAtlas ? (
+        <EnemySpriteRig
+          enemyName={enemyName}
+          size={size}
+          mood={effectiveMood}
+          healthState={healthState}
+          activeReaction={null}
+          reactionKey={0}
+          massClass={massClass}
+          animate={animate}
+          lightweight
+          quiet={quiet}
+          silhouette={silhouette}
+        />
+      ) : (
+        <EnemyBlinkProvider blinkStage={0}>
+          <EnemyCreatureRig
+            enemyName={enemyName}
+            expression={expression}
+            blinkStage={0}
+            healthState={healthState}
+            gazeOffset={STATIC_GAZE}
+            facing={resolvedFacing}
+            scaleTier={resolvedScaleTier}
+            silhouette={silhouette}
+          />
+        </EnemyBlinkProvider>
+      )}
+    </RigVisualProvider>
+  );
+
+  const frame = framed
+    ? {
+        borderColor: isCorneredFrame ? COLORS.impactRed : TIER_AURA_COLORS[resolvedTier],
+        backgroundColor: isCorneredFrame ? '#FFF1F2' : COLORS.paperBeige,
+      }
+    : undefined;
+
+  if (shouldLightweightBreathe) {
+    return (
+      <LightweightBreathStage
+        enemyName={enemyName}
+        size={size}
+        breathCycleMs={personality.breathCycleMs}
+        breathIntensity={personality.breathIntensity}
+      >
+        {(rigRootStyle) => (
+          <CreatureStage
+            size={size}
+            scaleTier={resolvedScaleTier}
+            frame={frame}
+            testID={testID ?? 'enemy-avatar'}
+            accessibilityLabel={`${enemyName} enemy (${healthState})`}
+            interactive={false}
+            onPress={NOOP}
+            rigRootStyle={rigRootStyle}
+            rig={rig}
+          />
+        )}
+      </LightweightBreathStage>
+    );
+  }
+
+  return (
+    <CreatureStage
+      size={size}
+      scaleTier={resolvedScaleTier}
+      frame={frame}
+      testID={testID ?? 'enemy-avatar'}
+      accessibilityLabel={`${enemyName} enemy (${healthState})`}
+      interactive={false}
+      onPress={NOOP}
+      rigRootStyle={undefined}
+      rig={rig}
+    />
+  );
+});
+
+export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar(props) {
+  if (props.lightweight && !props.interactive && !props.reaction) {
+    return <LightweightEnemyAvatar {...props} />;
+  }
+  return <FullEnemyAvatar {...props} />;
+});
+
+const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvatar({
   enemy,
   size = 56,
   hp,

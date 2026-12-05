@@ -340,13 +340,15 @@ const MainMenu: React.FC<MainMenuProps> = ({
     mascotRingO,
   ]);
 
-  // Warm drumless title theme on Main Menu; stop cleanly on unmount if still playing title
+  // Warm drumless title theme on Main Menu; hand off seamlessly to incoming screens without stopping mid-bar
   React.useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') {
       band.playScreenMusic('title');
     }
     return () => {
-      if (typeof band?.stop === 'function' && band.current === 'title') {
+      if (typeof band?.releaseScreenMusic === 'function') {
+        band.releaseScreenMusic('title');
+      } else if (typeof band?.stop === 'function' && band.current === 'title') {
         band.stop();
       }
     };

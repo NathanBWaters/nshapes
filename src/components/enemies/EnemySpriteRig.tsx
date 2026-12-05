@@ -415,7 +415,108 @@ export interface EnemySpriteRigProps {
  *   `pain`/`crit_pain` hit impacts, `64ms` `recoverBlendMs` back to `Pose0` idle, and `96ms`
  *   `sleepBlendMs` Phase A AND Phase B smoothstep bridges for `sleepy`, `defeat`/`knocked_out`, and wake.
  */
-export const EnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function EnemySpriteRig({
+/** Zero-Reanimated static atlas portrait for lightweight non-animated slots (e.g. AdventureMap nodes). */
+const StaticEnemySpriteRig: React.FC<{
+  enemyName: string;
+  size: number;
+  mood: EnemyAmbientMood;
+  healthState: EnemyHealthState;
+  silhouette: boolean;
+}> = memo(function StaticEnemySpriteRig({ enemyName, size, mood, healthState, silhouette }) {
+  const spec = getEnemySpriteAtlasSpec(enemyName);
+  const atlasSource = spec?.source;
+  if (!atlasSource) return null;
+
+  const isHover = spec?.hover ?? false;
+  const displayOffsetX = spec?.displayOffsetX ?? 0;
+  const displayScale = spec?.displayScale ?? 1;
+  const target = resolveTargetState({
+    silhouette,
+    healthState,
+    activeReaction: null,
+    mood,
+    animate: false,
+    reducedMotion: false,
+    quiet: false,
+    lightweight: true,
+  });
+  const frameIdx =
+    target.staticFrame < 0
+      ? 0
+      : target.staticFrame > ENEMY_ATLAS_MAX_INDEX
+        ? ENEMY_ATLAS_MAX_INDEX
+        : target.staticFrame;
+  const cellSize = Math.max(16, Math.round(size));
+  const atlasWidth = cellSize * ENEMY_ATLAS_COLS;
+  const atlasHeight = cellSize * ENEMY_ATLAS_ROWS;
+  const col = frameIdx % ENEMY_ATLAS_COLS;
+  const row = Math.floor(frameIdx / ENEMY_ATLAS_COLS);
+
+  const webViewportStyle =
+    Platform.OS === 'web' ? ({ contain: 'layout style paint' } as ViewStyle) : undefined;
+  const webSilhouetteImgStyle =
+    silhouette && Platform.OS === 'web' ? ({ filter: 'brightness(0)' } as any) : undefined;
+  const displayTransformStyle: ViewStyle | undefined =
+    displayOffsetX !== 0 || displayScale !== 1
+      ? {
+          transform: [
+            { translateX: displayOffsetX * cellSize * displayScale },
+            { translateY: isHover ? 0 : -(displayScale - 1) * cellSize * 0.44 },
+            { scale: displayScale },
+          ],
+        }
+      : undefined;
+
+  return (
+    <View
+      testID={silhouette ? 'enemy-sprite-silhouette' : 'enemy-sprite-viewport'}
+      pointerEvents="none"
+      style={[
+        styles.viewport,
+        webViewportStyle,
+        { width: cellSize, height: cellSize },
+        displayTransformStyle,
+      ]}
+    >
+      <View
+        style={[
+          styles.layerAbsolute,
+          {
+            width: atlasWidth,
+            height: atlasHeight,
+            transform: [{ translateX: -col * cellSize }, { translateY: -row * cellSize }],
+          },
+        ]}
+      >
+        <Image
+          testID="enemy-sprite-atlas"
+          source={atlasSource}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          tintColor={silhouette && Platform.OS !== 'web' ? SILHOUETTE_INK : undefined}
+          style={[{ width: atlasWidth, height: atlasHeight }, webSilhouetteImgStyle]}
+        />
+      </View>
+    </View>
+  );
+});
+
+export const EnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function EnemySpriteRig(props) {
+  if (props.lightweight && !props.animate && !props.activeReaction) {
+    return (
+      <StaticEnemySpriteRig
+        enemyName={props.enemyName}
+        size={props.size}
+        mood={props.mood}
+        healthState={props.healthState}
+        silhouette={Boolean(props.silhouette)}
+      />
+    );
+  }
+  return <AnimatedEnemySpriteRig {...props} />;
+});
+
+const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function AnimatedEnemySpriteRig({
   enemyName,
   size,
   mood,

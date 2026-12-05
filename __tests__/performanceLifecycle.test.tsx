@@ -429,8 +429,8 @@ describe('Performance, Battery, and Background Lifecycle', () => {
     it('disables useFrameCallback in lightweight mode and when app is backgrounded', () => {
       const bunny = { name: 'Dozy Bunny', icon: 'delapouite/rabbit', tier: 1 } as const;
       render(<EnemyAvatar enemy={bunny} lightweight />);
-      expect(mockUseFrameCallback).toHaveBeenCalled();
-      expect(mockUseFrameCallback.mock.calls.every(call => call[1] === false)).toBe(true);
+      // Lightweight fast path skips useCreatureMotion entirely (0 frame callbacks registered!)
+      expect(mockUseFrameCallback).not.toHaveBeenCalled();
 
       mockUseFrameCallback.mockClear();
       render(<EnemyAvatar enemy={bunny} />);

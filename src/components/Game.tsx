@@ -9,6 +9,7 @@ import PrismMode from '@/prism/components/PrismMode';
 import { resetPrismStorage } from '@/prism/save';
 import type { StarterDeckId } from '@/prism/types';
 import type { CharacterName } from '@/types';
+import { band } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
@@ -241,7 +242,11 @@ const Game: React.FC<GameProps> = ({
 
   const goPhase = useCallback(
     (next: AppPhase, direction: ScreenDirection, beforeSwap?: () => void) => {
+      // Pre-fill native Web Audio lookahead before heavy route transitions (e.g. MainMenu → AdventureMap)
+      // so even 2.5–3.0 s Low Power Mode mounts stay 100% glitch-free on the hardware audio thread.
+      if (typeof band?.cushion === 'function') band.cushion(3.2);
       transition.go(() => {
+        if (typeof band?.cushion === 'function') band.cushion(3.2);
         beforeSwap?.();
         setPhase(next);
       }, direction);

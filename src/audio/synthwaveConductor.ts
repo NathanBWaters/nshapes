@@ -134,13 +134,18 @@ const playSynthVoice = (
     slideFrom?: number;
     slideDur?: number;
     minVibrato?: number;
+    /** Skip per-voice extra partials & LFO vibrato on inner chord tones to keep Beat-1 DSP light on mobile/Low Power Mode. */
+    leanHarmonics?: boolean;
   }
 ) => {
   const basePatch = getActiveInstrumentPatch(inst);
-  const patch =
-    opts.minVibrato && (basePatch.vibrato ?? 0) < opts.minVibrato
-      ? { ...basePatch, vibrato: opts.minVibrato }
-      : basePatch;
+  let patch = basePatch;
+  if (opts.leanHarmonics && (patch.partials || patch.vibrato)) {
+    patch = { ...patch, partials: undefined, vibrato: undefined };
+  }
+  if (opts.minVibrato && (patch.vibrato ?? 0) < opts.minVibrato) {
+    patch = { ...patch, vibrato: opts.minVibrato };
+  }
   chip.play(patch, {
     freq,
     at,
@@ -285,9 +290,10 @@ export class SynthwaveConductor {
         layers.pad.gain *
         songGain *
         scMakeup *
-        (isOverworld ? 1.68 : isIntro ? 1.56 : sectionB ? 1.88 : 1.78);
+        (isOverworld ? 1.82 : isIntro ? 1.66 : sectionB ? 1.98 : 1.88);
       const padDur = sd * 15.6;
-      const tones = voicing.slice(0, 5);
+      // 4 crisp chord tones (root, 3rd/9th, 5th, 7th) with root keeping sub-octave partial and inner voices using clean dual-detune chorus
+      const tones = voicing.slice(0, 4);
       const count = tones.length;
       const padLpHz = isOverworld ? pack.filterHz.overworld : stageFilterHz * (sectionB ? 1.0 : 0.9);
       const rootMidi3 = degreeToMidi(mode, key, root, 3);
@@ -297,26 +303,28 @@ export class SynthwaveConductor {
         const deg = root + tones[i];
         const pan = count <= 1 ? 0 : -0.54 + (i / (count - 1)) * 1.08;
         playSynthVoice(pack.padInst, f(deg, padOct), t, padDur, {
-          vol: (i === 0 ? 0.62 : 0.46) * padGain,
+          vol: (i === 0 ? 0.66 : 0.48) * padGain,
           pan,
           lpHz: padLpHz,
           detuneCents: tuningCents + (i % 2 === 0 ? -4 : 4),
           sidechain: true,
           soft: true,
+          leanHarmonics: i > 0,
         });
       }
 
-      // Secondary chorus / brass body bloom on chord pillars
-      const chorusGain = padGain * (isOverworld ? 0.48 : isIntro ? 0.54 : sectionB ? 0.68 : 0.56);
-      const pillarSteps = [tones[0] ?? 0, tones[2] ?? 4];
+      // Secondary chorus / brass body bloom on chord pillars (1 lush root bloom in calm overworld, twin pillars in intro/battle)
+      const chorusGain = padGain * (isOverworld ? 0.56 : isIntro ? 0.54 : sectionB ? 0.68 : 0.56);
+      const pillarSteps = isOverworld ? [tones[0] ?? 0] : [tones[0] ?? 0, tones[2] ?? 4];
       for (let i = 0; i < pillarSteps.length; i++) {
         playSynthVoice(pack.chorusInst, f(root + pillarSteps[i], padOct), t, padDur * 0.92, {
           vol: chorusGain,
-          pan: i === 0 ? -0.32 : 0.32,
+          pan: pillarSteps.length === 1 ? 0 : i === 0 ? -0.32 : 0.32,
           lpHz: padLpHz * 0.92,
           detuneCents: tuningCents,
           sidechain: true,
           soft: true,
+          leanHarmonics: true,
         });
       }
 

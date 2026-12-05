@@ -465,26 +465,41 @@ const AdventureMap: React.FC<Props> = ({
           })}
 
           {/* Side path nodes */}
-          {branches.map(n => (
-            <MapNode
-              key={n.level.id}
-              node={n}
-              save={save}
-              isFrontier={false}
-              isLive={isLive}
-              onSelectLevel={handleSelectNode}
-              fighterName={fighter.name}
-              arriveAtMs={arrivals.get(n.level.id)?.popMs}
-              still={reducedMotion}
-            />
-          ))}
+          {branches.map(n => {
+            const lock = getLockReason(save, n.level);
+            const locked = lock !== null;
+            const nodeStars = save.stars[n.level.id] ?? 0;
+            const practice = !!n.level.rules.sandbox;
+            const hidesLoot =
+              !practice &&
+              starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
+            return (
+              <MapNode
+                key={n.level.id}
+                node={n}
+                stars={nodeStars}
+                locked={locked}
+                comingUp={lock?.kind === 'previous'}
+                isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
+                hidesLoot={hidesLoot}
+                isFrontier={false}
+                isLive={isLive}
+                onSelectLevel={handleSelectNode}
+                fighterName={fighter.name}
+                arriveAtMs={arrivals.get(n.level.id)?.popMs}
+                still={reducedMotion}
+              />
+            );
+          })}
 
           {/* Golden Rescue Keys sitting directly along the road between main nodes */}
           {mapKeys.map(kp => (
             <MapKeyNode
               key={kp.keyDef.id}
               item={kp}
-              save={save}
+              reached={isMapKeyReached(save, kp.keyDef)}
+              claimed={isMapKeyClaimed(save, kp.keyDef)}
+              rescuedFighter={save.claimedMapKeys?.[kp.keyDef.id] ?? null}
               hasLockedFriends={hasLockedFriends}
               isLive={isLive}
               still={reducedMotion}
@@ -492,19 +507,32 @@ const AdventureMap: React.FC<Props> = ({
             />
           ))}
 
-          {nodes.map(n => (
-            <MapNode
-              key={n.level.id}
-              node={n}
-              save={save}
-              isFrontier={n.level.id === frontier.id}
-              hideAvatar={Boolean(walkingKey)}
-              isLive={isLive}
-              onSelectLevel={handleSelectNode}
-              fighterName={fighter.name}
-              still={reducedMotion}
-            />
-          ))}
+          {nodes.map(n => {
+            const lock = getLockReason(save, n.level);
+            const locked = lock !== null;
+            const nodeStars = save.stars[n.level.id] ?? 0;
+            const practice = !!n.level.rules.sandbox;
+            const hidesLoot =
+              !practice &&
+              starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
+            return (
+              <MapNode
+                key={n.level.id}
+                node={n}
+                stars={nodeStars}
+                locked={locked}
+                comingUp={lock?.kind === 'previous'}
+                isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
+                hidesLoot={hidesLoot}
+                isFrontier={n.level.id === frontier.id}
+                hideAvatar={Boolean(walkingKey)}
+                isLive={isLive}
+                onSelectLevel={handleSelectNode}
+                fighterName={fighter.name}
+                still={reducedMotion}
+              />
+            );
+          })}
 
           {/* Fighter walking along the road right onto a newly reached Golden Key */}
           {walkingKey && (
@@ -721,24 +749,19 @@ const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children
  *   2. Ready & unclaimed (gleaming gold medallion + pulsing halo + "FREE FRIEND!")
  *   3. Claimed (gold badge celebrating the friend you freed right here)
  */
-const MapKeyNode: React.FC<{
+/** Animated press + pulsing halo for a ready Golden Rescue Key (only mounted for ready keys). */
+const ReadyMapKeyNode: React.FC<{
   item: KeyPos;
-  save: AdventureSave;
-  hasLockedFriends: boolean;
   isLive: boolean;
   still?: boolean;
   onPress: (keyId: string) => void;
-}> = memo(function MapKeyNode({ item, save, hasLockedFriends, isLive, still, onPress }) {
+}> = memo(function ReadyMapKeyNode({ item, isLive, still, onPress }) {
   const { keyDef, x, y } = item;
-  const reached = isMapKeyReached(save, keyDef);
-  const claimed = isMapKeyClaimed(save, keyDef);
-  const rescuedFighter = save.claimedMapKeys?.[keyDef.id] ?? null;
-  const ready = reached && !claimed && hasLockedFriends;
 
   // Subtle expanding gold halo ring only while ready, active, and motion-enabled
   const halo = useSharedValue(0);
   const appActive = useAppActive();
-  const haloLive = ready && isLive && appActive && !still;
+  const haloLive = isLive && appActive && !still;
   useEffect(() => {
     if (!haloLive) {
       cancelAnimation(halo);
@@ -755,21 +778,62 @@ const MapKeyNode: React.FC<{
     transform: [{ scale: 0.92 + halo.value * 0.65 }],
   }));
 
-  // Press feedback matching MapNode
   const press = useSharedValue(1);
   useEffect(() => () => cancelAnimation(press), [press]);
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
   const pressIn = () => {
-    if (!still && ready) press.value = withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui });
+    if (!still) press.value = withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui });
   };
   const pressOut = () => {
-    if (!still && ready) {
+    if (!still) {
       press.value = withSequence(
         withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui }),
         withSpring(1, SPRING.snappy)
       );
     }
   };
+
+  const circle = (
+    <Animated.View style={pressStyle}>
+      <TouchableOpacity
+        testID={`map-key-${keyDef.id}`}
+        onPress={() => onPress(keyDef.id)}
+        onPressIn={pressIn}
+        onPressOut={pressOut}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: false }}
+        accessibilityLabel="Golden Key ready — tap to free a caged friend"
+        style={[s.keyCircle, s.keyCircleReady]}
+      >
+        <GoldenKeyArt size={32} dimmed={false} />
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  return (
+    <View style={[s.keyWrap, { left: x - 54, top: y - 25 }]} pointerEvents="box-none">
+      <Animated.View pointerEvents="none" style={[s.keyHalo, haloStyle]} />
+      <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={1320}>{circle}</Bob>
+      <View style={s.keyReadyTag} pointerEvents="none">
+        <Text style={s.keyReadyText}>FREE FRIEND!</Text>
+      </View>
+    </View>
+  );
+});
+
+const MapKeyNode: React.FC<{
+  item: KeyPos;
+  reached: boolean;
+  claimed: boolean;
+  rescuedFighter: CharacterName | null;
+  hasLockedFriends: boolean;
+  isLive: boolean;
+  still?: boolean;
+  onPress: (keyId: string) => void;
+}> = memo(function MapKeyNode({ item, reached, claimed, rescuedFighter, hasLockedFriends, isLive, still, onPress }) {
+  const { keyDef, x, y } = item;
+  const ready = reached && !claimed && hasLockedFriends;
 
   if (claimed && rescuedFighter) {
     return (
@@ -789,42 +853,27 @@ const MapKeyNode: React.FC<{
     );
   }
 
-  const circle = (
-    <Animated.View style={pressStyle}>
-      <TouchableOpacity
-        testID={`map-key-${keyDef.id}`}
-        disabled={!ready}
-        onPress={() => onPress(keyDef.id)}
-        onPressIn={pressIn}
-        onPressOut={pressOut}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !ready }}
-        accessibilityLabel={
-          ready
-            ? `Golden Key ready — tap to free a caged friend`
-            : `Golden Key ahead — clear ${keyDef.afterLevel} to unlock a friend`
-        }
-        style={[s.keyCircle, ready ? s.keyCircleReady : s.keyCircleLocked]}
-      >
-        <GoldenKeyArt size={ready ? 32 : 24} dimmed={!ready} />
-      </TouchableOpacity>
-    </Animated.View>
-  );
+  if (ready) {
+    return <ReadyMapKeyNode item={item} isLive={isLive} still={still} onPress={onPress} />;
+  }
 
   return (
-    <View style={[s.keyWrap, { left: x - 54, top: y - (ready ? 25 : 20) }]} pointerEvents="box-none">
-      {ready && <Animated.View pointerEvents="none" style={[s.keyHalo, haloStyle]} />}
-      {ready ? <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={1320}>{circle}</Bob> : circle}
-      {ready ? (
-        <View style={s.keyReadyTag} pointerEvents="none">
-          <Text style={s.keyReadyText}>FREE FRIEND!</Text>
-        </View>
-      ) : (
-        <View style={s.keyLockedTag} pointerEvents="none">
-          <Text style={s.keyLockedText}>FRIEND KEY</Text>
-        </View>
-      )}
+    <View style={[s.keyWrap, { left: x - 54, top: y - 20 }]} pointerEvents="box-none">
+      <TouchableOpacity
+        testID={`map-key-${keyDef.id}`}
+        disabled
+        onPress={() => onPress(keyDef.id)}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: true }}
+        accessibilityLabel={`Golden Key ahead — clear ${keyDef.afterLevel} to unlock a friend`}
+        style={[s.keyCircle, s.keyCircleLocked]}
+      >
+        <GoldenKeyArt size={24} dimmed />
+      </TouchableOpacity>
+      <View style={s.keyLockedTag} pointerEvents="none">
+        <Text style={s.keyLockedText}>FRIEND KEY</Text>
+      </View>
     </View>
   );
 });
@@ -878,9 +927,35 @@ const KeyWalker: React.FC<{
   );
 };
 
+/** Animated spring-press wrapper mounted only for unlocked map nodes (keeps 30+ locked nodes zero-hook!). */
+const PressableNodeWrap: React.FC<{
+  still?: boolean;
+  children: (handlers: { onPressIn: () => void; onPressOut: () => void }) => React.ReactNode;
+}> = memo(function PressableNodeWrap({ still, children }) {
+  const press = useSharedValue(1);
+  useEffect(() => () => cancelAnimation(press), [press]);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
+  const onPressIn = () => {
+    if (!still) press.value = withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui });
+  };
+  const onPressOut = () => {
+    if (!still) {
+      press.value = withSequence(
+        withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui }),
+        withSpring(1, SPRING.snappy)
+      );
+    }
+  };
+  return <Animated.View style={pressStyle}>{children({ onPressIn, onPressOut })}</Animated.View>;
+});
+
 const MapNode: React.FC<{
   node: NodePos;
-  save: AdventureSave;
+  stars: number;
+  locked: boolean;
+  comingUp: boolean;
+  isNew: boolean;
+  hidesLoot: boolean;
   isFrontier: boolean;
   hideAvatar?: boolean;
   isLive: boolean;
@@ -890,41 +965,35 @@ const MapNode: React.FC<{
   arriveAtMs?: number;
   /** Reduced motion: arrive without animation */
   still?: boolean;
-}> = memo(function MapNode({ node, save, isFrontier, hideAvatar, isLive, onSelectLevel, fighterName, arriveAtMs, still }) {
+}> = memo(function MapNode({
+  node,
+  stars,
+  locked,
+  comingUp,
+  isNew,
+  hidesLoot,
+  isFrontier,
+  hideAvatar,
+  isLive,
+  onSelectLevel,
+  fighterName,
+  arriveAtMs,
+  still,
+}) {
   const { level, x, y } = node;
-  const lock = getLockReason(save, level);
-  const locked = lock !== null;
-  const stars = save.stars[level.id] ?? 0;
   const foe = levelFoe(level);
   const side = !!level.branchOf;
   const practice = !!level.rules.sandbox;
   const elite = side && !practice;
   const size = level.isBoss ? 78 : side ? 54 : 62;
-  const isNew = !locked && !save.seenMechanics.includes(level.introduces);
   const mech = getMechanic(level.introduces);
-  // The next foes down the road can be seen coming (dimmed); a region that is still gated keeps its padlocks
-  const comingUp = lock?.kind === 'previous';
-  // A star here that has not been won still hides something to unlock
-  const hidesLoot = !practice && starRewards(level).some((reward, i) => i >= stars && unlockablesOf(reward).length > 0);
 
-  // The press: the node sinks to SCALE.press at once and springs back, even on a tap too quick to hold it down
-  const press = useSharedValue(1);
-  useEffect(() => () => cancelAnimation(press), [press]);
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
-  const pressIn = () => {
-    if (!still) press.value = withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui });
-  };
-  const pressOut = () => {
-    if (!still) press.value = withSequence(withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui }), withSpring(1, SPRING.snappy));
-  };
-
-  const nodeButton = (
-    <Animated.View style={pressStyle}>
+  const renderNodeTouchable = (handlers?: { onPressIn: () => void; onPressOut: () => void }) => (
     <TouchableOpacity
       testID={`map-node-${level.id}`}
       onPress={() => onSelectLevel(level)}
-      onPressIn={pressIn}
-      onPressOut={pressOut}
+      onPressIn={handlers?.onPressIn}
+      onPressOut={handlers?.onPressOut}
       activeOpacity={0.85}
       accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
       style={[
@@ -964,7 +1033,12 @@ const MapNode: React.FC<{
         </View>
       )}
     </TouchableOpacity>
-    </Animated.View>
+  );
+
+  const nodeButton = locked ? (
+    renderNodeTouchable()
+  ) : (
+    <PressableNodeWrap still={still}>{renderNodeTouchable}</PressableNodeWrap>
   );
 
   const content = (
@@ -988,7 +1062,7 @@ const MapNode: React.FC<{
           {/* Phase + period offset against frontier node so marker and node never bob in lockstep */}
           <Bob amount={3} active={isLive} phase={Math.PI * 0.78} periodMs={1540}>
             <View style={s.avatarBubble}>
-              <FighterAvatar character={fighterName} size={40} mood="anticipation" animate={isLive} />
+              <FighterAvatar character={fighterName} size={40} mood="anticipation" animate={isLive} lightweight />
             </View>
           </Bob>
         </View>

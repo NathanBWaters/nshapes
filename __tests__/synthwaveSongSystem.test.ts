@@ -1153,4 +1153,146 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(matchSignatures.size).toBe(5);
     });
   });
+
+  // ── 12. Startup Stutter Elimination, Seamless Handoff & Phase-Locked Recovery ──
+
+  describe('Low Power Mode startup stutter elimination & seamless screen handoff', () => {
+    it('synchronously pre-fills >= 1.0 s of calm overworld lookahead on play() with zero past-timestamp notes', () => {
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 2.0;
+      const restore = chip.useContext(mockCtx);
+      const playSpy = jest.spyOn(chip, 'play');
+      const pumpSpy = jest.spyOn(chip, 'sidechainPump');
+      try {
+        band.stop();
+        band.playScreenMusic('title');
+        const internal = band as unknown as { step: number; nextTime: number };
+        // Synchronously buffered >= 1.0 s ahead BEFORE the first setInterval tick even fires
+        expect(internal.step).toBeGreaterThanOrEqual(8);
+        expect(internal.nextTime - mockCtx.currentTime).toBeGreaterThanOrEqual(1.0);
+        // Zero notes or sidechain pumps scheduled in the past
+        expect(playSpy.mock.calls.length).toBeGreaterThan(0);
+        expect(playSpy.mock.calls.every(([, o]) => o.at >= mockCtx.currentTime)).toBe(true);
+        expect(pumpSpy.mock.calls.every(([at]) => at >= mockCtx.currentTime)).toBe(true);
+      } finally {
+        band.stop();
+        playSpy.mockRestore();
+        pumpSpy.mockRestore();
+        restore();
+      }
+    });
+
+    it('keeps playback 100% phase-locked with zero late notes after a simulated 1.8 s Low Power stall', () => {
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 1.0;
+      const restore = chip.useContext(mockCtx);
+      const playSpy = jest.spyOn(chip, 'play');
+      const pumpSpy = jest.spyOn(chip, 'sidechainPump');
+      try {
+        band.stop();
+        band.playScreenMusic('map');
+        const internal = band as unknown as {
+          step: number;
+          nextTime: number;
+          stepDur: () => number;
+          schedule: () => void;
+        };
+        const sd = internal.stepDur();
+        const anchorTime = internal.nextTime;
+        const anchorStep = internal.step;
+
+        playSpy.mockClear();
+        pumpSpy.mockClear();
+
+        // Simulate a heavy 1.8 s Low Power Mode main-thread freeze (past our 1.10 s lookahead!)
+        mockCtx.currentTime = anchorTime + 0.7;
+        internal.schedule();
+
+        // Every recovered note & pump stays strictly in the future (NEVER clumped at ctx.currentTime!)
+        expect(playSpy.mock.calls.length).toBeGreaterThan(0);
+        expect(playSpy.mock.calls.every(([, o]) => o.at >= mockCtx.currentTime + 0.01)).toBe(true);
+        expect(pumpSpy.mock.calls.every(([at]) => at >= mockCtx.currentTime + 0.01)).toBe(true);
+
+        // Beat grid stays 100% phase-locked: (nextTime - anchorTime) === (step - anchorStep) * stepDur
+        const deltaSteps = internal.step - anchorStep;
+        expect(deltaSteps).toBeGreaterThan(0);
+        expect(Math.abs((internal.nextTime - anchorTime) - deltaSteps * sd)).toBeLessThan(0.002);
+      } finally {
+        band.stop();
+        playSpy.mockRestore();
+        pumpSpy.mockRestore();
+        restore();
+      }
+    });
+
+    it('hands off Main Menu → Adventure Map via releaseScreenMusic() with zero stop gap, continuous step count & cushion()', () => {
+      jest.useFakeTimers();
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 3.0;
+      const restore = chip.useContext(mockCtx);
+      const stopSpy = jest.spyOn(band, 'stop');
+      try {
+        band.stop();
+        stopSpy.mockClear();
+
+        band.playScreenMusic('title');
+        expect(band.isPlaying).toBe(true);
+
+        // Pre-transition cushion tops up the native Web Audio queue to ~3.2 s ahead!
+        band.cushion(3.2);
+        const internal = band as unknown as { step: number; nextTime: number };
+        const stepAfterCushion = internal.step;
+        expect(internal.nextTime - mockCtx.currentTime).toBeGreaterThanOrEqual(3.0);
+
+        // Outgoing MainMenu releases music; incoming AdventureMap claims it in the same transition
+        band.releaseScreenMusic('title', 150);
+        band.playScreenMusic('map');
+
+        // Advance timers well past the deferred release window — stop() must NEVER fire!
+        jest.advanceTimersByTime(400);
+        expect(stopSpy).not.toHaveBeenCalled();
+        expect(band.isPlaying).toBe(true);
+        expect(band.current).toBe('map');
+        expect(internal.step).toBeGreaterThanOrEqual(stepAfterCushion);
+
+        // If a screen releases with NO incoming claimant, deferred release cleanly stops and resets step = 0
+        band.releaseScreenMusic('map', 150);
+        jest.advanceTimersByTime(200);
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+        expect(band.isPlaying).toBe(false);
+        expect(internal.step).toBe(0);
+      } finally {
+        band.stop();
+        stopSpy.mockRestore();
+        restore();
+        jest.useRealTimers();
+      }
+    });
+
+    it('fadeOutMusicVoices() silences ringing music pads on stop() while preserving active SFX voices', () => {
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 5.0;
+      const restore = chip.useContext(mockCtx);
+      try {
+        band.stop();
+        band.playScreenMusic('title');
+        // Play a long SFX voice alongside the ringing music pads
+        const sfxPatch = instrumentsMod.getActiveInstrumentPatch('bell');
+        chip.play(sfxPatch, { freq: 523.25, at: 5.02, dur: 1.5, bus: 'sfx', tier: 'A' });
+        const voicesBefore = chip.activeVoices;
+        expect(voicesBefore).toBeGreaterThan(2);
+
+        band.stop();
+        // Only the SFX voice remains active; all ringing music pads were cleanly faded & pruned!
+        expect(chip.activeVoices).toBe(1);
+      } finally {
+        band.stop();
+        restore();
+      }
+    });
+  });
 });

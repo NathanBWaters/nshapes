@@ -139,7 +139,9 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
       band.playScreenMusic('story');
     }
     return () => {
-      if (typeof band?.stop === 'function' && band.current === 'story') {
+      if (typeof band?.releaseScreenMusic === 'function') {
+        band.releaseScreenMusic('story');
+      } else if (typeof band?.stop === 'function' && band.current === 'story') {
         band.stop();
       }
     };

@@ -321,7 +321,9 @@ const Camp: React.FC<Props> = ({
       if (typeof band?.setLoadoutPreview === 'function') {
         band.setLoadoutPreview(null);
       }
-      if (typeof band?.stop === 'function' && band.current === 'camp') {
+      if (typeof band?.releaseScreenMusic === 'function') {
+        band.releaseScreenMusic('camp');
+      } else if (typeof band?.stop === 'function' && band.current === 'camp') {
         band.stop();
       }
     };

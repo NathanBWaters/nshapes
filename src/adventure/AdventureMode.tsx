@@ -274,8 +274,11 @@ const AdventureMode: React.FC<Props> = ({
     navEpochRef.current += 1;
     clearPendingTimers();
     dismissSpotlight?.();
+    const shouldCushion = next.kind === 'map' || next.kind === 'camp' || next.kind === 'guide';
+    if (shouldCushion && typeof band?.cushion === 'function') band.cushion(2.2);
     const direction: ScreenDirection = DEPTH[next.kind] >= DEPTH[screenRef.current.kind] ? 1 : -1;
     transition.go(() => {
+      if (shouldCushion && typeof band?.cushion === 'function') band.cushion(2.2);
       setOverlay({ kind: 'none' });
       setScreenNow(next);
       also?.();
@@ -424,7 +427,11 @@ const AdventureMode: React.FC<Props> = ({
   useEffect(() => () => {
     navEpochRef.current += 1;
     commitAdventureFight('unmount');
-    music.stop();
+    if (typeof band?.releaseScreenMusic === 'function') {
+      band.releaseScreenMusic(undefined, 350);
+    } else {
+      music.stop();
+    }
     clearPendingTimers();
   }, [clearPendingTimers]);
 
@@ -678,10 +685,15 @@ const AdventureMode: React.FC<Props> = ({
     },
     onCancel: () => {
       if (hostTransition) {
-        music.stop();
+        if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic('map', 350);
+        else music.stop();
         onExit();
       } else {
-        transition.go(() => { music.stop(); onExit(); }, -1);
+        transition.go(() => {
+          if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic('map', 350);
+          else music.stop();
+          onExit();
+        }, -1);
       }
     },
   });
@@ -787,10 +799,15 @@ const AdventureMode: React.FC<Props> = ({
         onOpenGuide={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'guide' }); }}
         onExit={() => {
           if (hostTransition) {
-            music.stop();
+            if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic('map', 350);
+            else music.stop();
             onExit();
           } else {
-            transition.go(() => { music.stop(); onExit(); }, -1);
+            transition.go(() => {
+              if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic('map', 350);
+              else music.stop();
+              onExit();
+            }, -1);
           }
         }}
       />
@@ -1144,7 +1161,8 @@ const AdventureMode: React.FC<Props> = ({
           commitAdventureFight('ending_summit');
           setSave(markEndingSeen);
           clearPendingTimers();
-          music.stop();
+          if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic(undefined, 350);
+          else music.stop();
           onOpenSummit();
         } : undefined}
       />

@@ -96,6 +96,7 @@ interface TrackedVoice {
   at: number;
   end: number;
   priority: VoicePriority;
+  bus?: Bus;
   gain: GainNode | null;
   sources: AudioScheduledSourceNode[];
 }
@@ -909,7 +910,6 @@ export class Chip {
       return seed / 0x80000000 - 1;
     };
     const fadeIn = fastDamp ? 140 : 400;
-    const exp = fastDamp ? 3.5 : 2.6;
     for (let c = 0; c < channels; c++) {
       const data = buf.getChannelData(c);
       let smooth = 0;
@@ -917,7 +917,10 @@ export class Chip {
         const k = i / len;
         const damp = fastDamp ? 0.45 + 0.5 * k : 0.25 + 0.7 * k; // high frequencies die first
         smooth = smooth * damp + rand() * (1 - damp);
-        data[i] = smooth * Math.pow(1 - k, exp) * (i < fadeIn ? i / fadeIn : 1);
+        const u = 1 - k;
+        const u2 = u * u;
+        const env = fastDamp ? u2 * u * Math.sqrt(u) : u2 * Math.sqrt(u);
+        data[i] = smooth * env * (i < fadeIn ? i / fadeIn : 1);
       }
     }
     return buf;
@@ -934,20 +937,27 @@ export class Chip {
     return this.musicInputs[s] ?? this.musicBus;
   }
 
+  /** Keep live hardware timestamps strictly ahead of `ctx.currentTime` while keeping offline renders bit-exact. */
+  private safeAt(at: number): number {
+    return this.ctx && this.ctx === this.live ? Math.max(this.now + 0.002, at) : at;
+  }
+
   /**
    * Kick-keyed synthwave sidechain pump on pads & bass (`depth` 0..0.85, e.g. 0.5–0.72 = 6–11 dB).
    * Drums, leads, and SFX bypass `sidechainBus` so they punch cleanly through the breath!
    */
-  sidechainPump(at: number, depth: number, release = 0.17) {
+  sidechainPump(rawAt: number, depth: number, release = 0.17) {
     if (!this.ctx || !this.sidechainBus) return;
+    const at = this.safeAt(rawAt);
     const scale = getActiveAudioConfig().soundtrack?.sidechainDepth ?? 1;
     const clamped = Math.max(0, Math.min(0.86, depth * scale));
     if (clamped <= 0.01) return;
     const g = this.sidechainBus.gain;
     const floor = Math.max(0.14, 1 - clamped);
+    const preAt = this.ctx === this.live ? Math.max(this.now, at - 0.002) : Math.max(0, at - 0.002);
     try {
-      g.cancelScheduledValues(at);
-      g.setValueAtTime(1, Math.max(0, at - 0.002));
+      g.cancelScheduledValues(preAt);
+      g.setValueAtTime(1, preAt);
       g.linearRampToValueAtTime(floor, at + 0.008);
       g.setTargetAtTime(1, at + 0.014, Math.max(0.025, release / 3));
     } catch {
@@ -965,7 +975,8 @@ export class Chip {
     end: number,
     priority: VoicePriority,
     soft?: boolean,
-    sfxTier?: SfxTier
+    sfxTier?: SfxTier,
+    bus?: Bus
   ): TrackedVoice | null {
     // Prune voices finished before `at`
     const maxVoices = getActiveAudioConfig().buses.maxVoices;
@@ -993,7 +1004,7 @@ export class Chip {
         return null;
       }
     }
-    const entry: TrackedVoice = { at, end, priority, gain: null, sources: [] };
+    const entry: TrackedVoice = { at, end, priority, bus, gain: null, sources: [] };
     this.voices.push(entry);
     this.voiceCount += 1;
     if (sfxTier) {
@@ -1001,6 +1012,38 @@ export class Chip {
       this.tierStats[sfxTier].lastAt = at;
     }
     return entry;
+  }
+
+  /** Smoothly fade out and stop active/scheduled music voices (keeps SFX untouched). */
+  fadeOutMusicVoices(fadeSec = 0.035) {
+    if (!this.ctx || this.voices.length === 0) return;
+    const now = this.now;
+    const dur = Math.max(0.01, fadeSec);
+    const keep: TrackedVoice[] = [];
+    for (const v of this.voices) {
+      if (v.bus === 'sfx' || v.end <= now) {
+        if (v.end > now) keep.push(v);
+        continue;
+      }
+      if (v.gain) {
+        try {
+          const g = v.gain.gain;
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(Math.max(0.0001, g.value || 0.0001), now);
+          g.linearRampToValueAtTime(0.0001, now + dur);
+        } catch {
+          /* ignore mock AudioParam limitations */
+        }
+      }
+      for (const src of v.sources) {
+        try {
+          src.stop(now + dur + 0.006);
+        } catch {
+          /* already stopped */
+        }
+      }
+    }
+    this.voices = keep;
   }
 
   private stealVoice(victim: TrackedVoice, at: number) {
@@ -1049,8 +1092,9 @@ export class Chip {
   }
 
   /** Dip the music under a big sound and let it swell back (the casino "payout" pump). */
-  duck(depth: number, at: number, release = 0.5) {
+  duck(depth: number, rawAt: number, release = 0.5) {
     if (!this.ctx || !this.duckGain) return;
+    const at = this.safeAt(rawAt);
     const dcfg = getActiveAudioConfig().ducking;
     const scaledDepth = Math.max(0, Math.min(0.95, depth * dcfg.musicDuckScale));
     if (scaledDepth <= 0.001) return;
@@ -1065,8 +1109,9 @@ export class Chip {
    * Dip Tier B & C SFX (plus low-priority biome ambience -12 dB) under Tier S / A hits.
    * Tier S passes depth ~0.65 (-9 dB on B/C); Tier A passes depth ~0.37 (-4 dB on B/C).
    */
-  duckSfx(depth: number, at: number, release = 0.35) {
+  duckSfx(depth: number, rawAt: number, release = 0.35) {
     if (!this.ctx) return;
+    const at = this.safeAt(rawAt);
     const dcfg = getActiveAudioConfig().ducking;
     const clamped = Math.max(0, Math.min(0.85, depth * dcfg.sfxDuckScale));
     const scaledRelease = Math.max(0.05, release * dcfg.sfxDuckReleaseScale);
@@ -1173,16 +1218,17 @@ export class Chip {
     const space = resolveSpace(opts.bus, opts.space, undefined, sfxTier);
     const bus = this.input(opts.bus, space, sfxTier);
     if (!bus) return;
+    const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
-    const slot = this.reserveVoice(opts.at, opts.at + opts.dur, priority, opts.soft, sfxTier);
+    const slot = this.reserveVoice(at, at + opts.dur, priority, opts.soft, sfxTier, opts.bus);
     if (!slot) return;
     const osc = ctx.createOscillator();
     const wave = opts.voice === 'wave' ? this.waveVoice : this.pulseWaves.get(opts.duty ?? 0.5);
     if (wave) osc.setPeriodicWave(wave);
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
     const freq = Math.min(opts.freq, maxOscHz);
-    osc.frequency.setValueAtTime(freq, opts.at);
-    if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.min(maxOscHz, Math.max(20, opts.slideTo)), opts.at + opts.dur);
+    osc.frequency.setValueAtTime(freq, at);
+    if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.min(maxOscHz, Math.max(20, opts.slideTo)), at + opts.dur);
     const sources: AudioScheduledSourceNode[] = [osc];
     if (opts.vibrato) {
       const lfo = ctx.createOscillator();
@@ -1190,8 +1236,8 @@ export class Chip {
       lfo.frequency.value = 5.5;
       lfoGain.gain.value = freq * opts.vibrato;
       lfo.connect(lfoGain).connect(osc.frequency);
-      lfo.start(opts.at + Math.min(0.12, opts.dur / 2));
-      lfo.stop(opts.at + opts.dur + 0.05);
+      lfo.start(at + Math.min(0.12, opts.dur / 2));
+      lfo.stop(at + opts.dur + 0.05);
       sources.push(lfo);
     }
     const g = ctx.createGain();
@@ -1205,10 +1251,10 @@ export class Chip {
       v *= regComp;
     }
     const decay = opts.decay ?? 0.35;
-    g.gain.setValueAtTime(0.0001, opts.at);
-    g.gain.linearRampToValueAtTime(v, opts.at + 0.005);
-    g.gain.linearRampToValueAtTime(v * (1 - decay), opts.at + Math.max(0.01, opts.dur * 0.85));
-    g.gain.linearRampToValueAtTime(0.0001, opts.at + opts.dur);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(v, at + 0.005);
+    g.gain.linearRampToValueAtTime(v * (1 - decay), at + Math.max(0.01, opts.dur * 0.85));
+    g.gain.linearRampToValueAtTime(0.0001, at + opts.dur);
     if (isMusicPulse && mb.chipLeadLpfHz < 16000) {
       const leadLp = ctx.createBiquadFilter();
       leadLp.type = 'lowpass';
@@ -1219,8 +1265,8 @@ export class Chip {
       osc.connect(g);
     }
     this.out(ctx, g, bus, opts.pan);
-    osc.start(opts.at);
-    osc.stop(opts.at + opts.dur + 0.02);
+    osc.start(at);
+    osc.stop(at + opts.dur + 0.02);
     slot.gain = g;
     slot.sources = sources;
   }
@@ -1265,23 +1311,24 @@ export class Chip {
     const space = resolveSpace(o.bus, o.space, p.space, sfxTier);
     const dest = this.input(o.bus, space, sfxTier, o.sidechain);
     if (!dest) return;
+    const at = this.safeAt(o.at);
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
     const freq = Math.min(o.freq, maxOscHz);
     const plucked = p.s === 0;
     // honor o.dur for plucked (s === 0) notes so short taps/coins end crisply without smearing chains
     const decay = plucked ? (o.dur > 0 ? Math.min(p.d, o.dur) : p.d) : p.d;
     const hold = plucked ? decay : Math.max(p.a, o.dur);
-    const releaseAt = o.at + hold;
-    const end = plucked ? o.at + p.a + decay * 1.15 + 0.025 : releaseAt + p.r + 0.03;
+    const releaseAt = at + hold;
+    const end = plucked ? at + p.a + decay * 1.15 + 0.025 : releaseAt + p.r + 0.03;
     const priority: VoicePriority = o.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : o.soft ? 0 : 1);
-    const slot = this.reserveVoice(o.at, end, priority, o.soft, sfxTier);
+    const slot = this.reserveVoice(at, end, priority, o.soft, sfxTier, o.bus);
     if (!slot) return;
     const peak = Math.max(0.0001, (o.vol ?? 1) * p.vol);
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, o.at);
-    g.gain.linearRampToValueAtTime(peak, o.at + p.a);
-    g.gain.setTargetAtTime(plucked ? 0.0001 : peak * p.s, o.at + p.a, Math.max(0.005, decay / 3.5));
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(peak, at + p.a);
+    g.gain.setTargetAtTime(plucked ? 0.0001 : peak * p.s, at + p.a, Math.max(0.005, decay / 3.5));
     if (!plucked) g.gain.setTargetAtTime(0.0001, releaseAt, Math.max(0.005, p.r / 4));
 
     const sources: OscillatorNode[] = [];
@@ -1295,12 +1342,12 @@ export class Chip {
       const fineDetune = detune + (o.detuneCents ?? 0);
       if (o.slideFrom && o.slideFrom > 20 && Math.abs(o.slideFrom - freq) > 0.5) {
         const startF = Math.max(20, (o.slideFrom * f) / freq);
-        osc.frequency.setValueAtTime(startF, o.at);
-        osc.frequency.exponentialRampToValueAtTime(Math.max(20, f), o.at + Math.max(0.015, o.slideDur ?? 0.055));
+        osc.frequency.setValueAtTime(startF, at);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, f), at + Math.max(0.015, o.slideDur ?? 0.055));
       } else {
-        osc.frequency.setValueAtTime(f, o.at);
+        osc.frequency.setValueAtTime(f, at);
       }
-      if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, (o.slideTo * f) / freq), o.at + Math.max(0.015, o.dur));
+      if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, (o.slideTo * f) / freq), at + Math.max(0.015, o.dur));
       if (fineDetune) osc.detune.value = fineDetune;
       if (gain === 1) osc.connect(pre);
       else {
@@ -1335,10 +1382,10 @@ export class Chip {
         if (effectiveIndex > 0.001) {
           const mod = ctx.createOscillator();
           mod.type = 'sine';
-          mod.frequency.setValueAtTime(modFreq, o.at);
+          mod.frequency.setValueAtTime(modFreq, at);
           const depth = ctx.createGain();
-          depth.gain.setValueAtTime(freq * effectiveIndex, o.at);
-          depth.gain.setTargetAtTime(freq * effectiveIndex * 0.08, o.at, Math.max(0.01, p.fm.decay / 3));
+          depth.gain.setValueAtTime(freq * effectiveIndex, at);
+          depth.gain.setTargetAtTime(freq * effectiveIndex * 0.08, at, Math.max(0.01, p.fm.decay / 3));
           mod.connect(depth).connect(carrier.frequency);
           sources.push(mod);
         }
@@ -1359,14 +1406,14 @@ export class Chip {
       const base = o.lpHz !== undefined ? Math.max(120, Math.min(patchBase, o.lpHz)) : patchBase;
       f.Q.value = p.lp?.q ?? 0.7;
       if (p.lp?.env) {
-        f.frequency.setValueAtTime(Math.min(16000, base * (1 + p.lp.env)), o.at);
-        f.frequency.setTargetAtTime(base, o.at, Math.max(0.01, (p.lp.decay ?? decay) / 3));
+        f.frequency.setValueAtTime(Math.min(16000, base * (1 + p.lp.env)), at);
+        f.frequency.setTargetAtTime(base, at, Math.max(0.01, (p.lp.decay ?? decay) / 3));
       } else f.frequency.value = base;
       pre.connect(f).connect(g);
     } else pre.connect(g);
     this.out(ctx, g, dest, o.pan);
     for (const src of sources) {
-      src.start(o.at);
+      src.start(at);
       src.stop(end);
     }
     slot.gain = g;
@@ -1397,31 +1444,32 @@ export class Chip {
     const space = resolveSpace(opts.bus, opts.space, undefined, sfxTier);
     const bus = this.input(opts.bus, space, sfxTier);
     if (!ctx || !buf || !bus) return;
+    const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
-    const slot = this.reserveVoice(opts.at, opts.at + opts.dur, priority, opts.soft, sfxTier);
+    const slot = this.reserveVoice(at, at + opts.dur, priority, opts.soft, sfxTier, opts.bus);
     if (!slot) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = opts.type ?? 'bandpass';
-    f.frequency.setValueAtTime(opts.filter ?? 3000, opts.at);
-    if (opts.sweepTo) f.frequency.exponentialRampToValueAtTime(opts.sweepTo, opts.at + opts.dur);
+    f.frequency.setValueAtTime(opts.filter ?? 3000, at);
+    if (opts.sweepTo) f.frequency.exponentialRampToValueAtTime(opts.sweepTo, at + opts.dur);
     f.Q.value = 0.7;
     const g = ctx.createGain();
     const v = (opts.vol ?? 0.4) * 0.5;
     if (opts.attack) {
-      g.gain.setValueAtTime(0.0001, opts.at);
-      g.gain.exponentialRampToValueAtTime(v, opts.at + Math.min(opts.attack, opts.dur * 0.95));
-      g.gain.setTargetAtTime(0.0001, opts.at + Math.min(opts.attack, opts.dur * 0.95), 0.02);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(v, at + Math.min(opts.attack, opts.dur * 0.95));
+      g.gain.setTargetAtTime(0.0001, at + Math.min(opts.attack, opts.dur * 0.95), 0.02);
     } else {
-      g.gain.setValueAtTime(v, opts.at);
-      g.gain.exponentialRampToValueAtTime(0.0001, opts.at + opts.dur);
+      g.gain.setValueAtTime(v, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + opts.dur);
     }
     src.connect(f).connect(g);
     this.out(ctx, g, bus, opts.pan);
-    src.start(opts.at, Math.random() * 0.5);
-    src.stop(opts.at + opts.dur + 0.02);
+    src.start(at, Math.random() * 0.5);
+    src.stop(at + opts.dur + 0.02);
     slot.gain = g;
     slot.sources = [src];
   }
