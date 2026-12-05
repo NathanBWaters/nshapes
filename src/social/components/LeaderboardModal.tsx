@@ -884,6 +884,7 @@ const LeaderboardModal: React.FC<Props> = ({
                   build={{ level: inspectedWeapon.level, tuning: {} }}
                   evolutionMode="preview"
                   equippedEvolutionId={inspectedWeapon.evoId ?? null}
+                  evolutionUnlockContext={scope.startsWith('spire') ? 'summit' : 'adventure'}
                   defaultOpen
                 />
               </ScrollView>

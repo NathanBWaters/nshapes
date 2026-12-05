@@ -223,6 +223,7 @@ const SpireBeltBar: React.FC<Props> = ({
             evolutionMode={onSelectEvolution ? 'select' : 'preview'}
             unlockedEvolutionIds={unlockedEvolutionIds}
             allEvolutionsUnlocked={unlockedEvolutionIds === undefined}
+            evolutionUnlockContext="summit"
             showEvolutionsWhenClosed
             equippedEvolutionId={equippedEvos[inspected.id]}
             beltSynergyIds={beltSynergyAttrSet(run.weapons, inspected.id)}

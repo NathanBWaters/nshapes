@@ -3102,6 +3102,7 @@ const AdventureRun: React.FC<Props> = ({
                     liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
                     equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
                     unlockedEvolutionIds={run.unlockedWeaponEvolutions}
+                    evolutionUnlockContext={run.level.id.startsWith('spire-') ? 'summit' : 'adventure'}
                     beltSynergyIds={beltSynergyAttrSetWithOrder(beltWeaponIds, liveWeapon.id)}
                     mirroredWeapon={inspectMirrorTarget}
                     evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}

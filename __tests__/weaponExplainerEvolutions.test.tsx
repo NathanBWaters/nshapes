@@ -412,6 +412,85 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     expect(copy).not.toMatch(/Power scaling|Weapon Power/i);
   });
 
+  it('renders compact Elite unlock guidance instead of Adventure Bounties/Achievements when evolutionUnlockContext="summit"', () => {
+    const weapon = getArmoryWeapon('twin-seed')!;
+    const [evoA, evoB, evoC] = evolutionsForWeapon('twin-seed');
+    expect(evoA).toBeDefined();
+    expect(evoB).toBeDefined();
+    expect(evoC).toBeDefined();
+    const bountyA = bountyForEvolution(evoA.id)!;
+    expect(bountyA).toBeDefined();
+
+    // 1. Preview mode (0/3 unlocked, e.g. SpireRewardScreen weapon draft): single Elite unlock card, zero Adventure Bounties or spoilers
+    const zeroPreview = render(
+      <WeaponExplainer
+        weapon={weapon}
+        evolutionMode="preview"
+        defaultOpen
+        unlockedEvolutionIds={[]}
+        evolutionUnlockContext="summit"
+      />
+    );
+    expect(zeroPreview.getByText('EVOLUTIONS (0/3)')).toBeTruthy();
+    expect(zeroPreview.getByTestId('weapon-explainer-evo-summary-twin-seed')).toBeTruthy();
+    expect(zeroPreview.getByText('Evolutions: 0/3 unlocked · Defeat Elites to unlock')).toBeTruthy();
+    expect(zeroPreview.getByTestId('evo-summit-locked-twin-seed')).toBeTruthy();
+    expect(zeroPreview.getByTestId('evo-summit-lock-icon-twin-seed')).toBeTruthy();
+    expect(zeroPreview.getByText('3 Locked Evolutions')).toBeTruthy();
+    expect(zeroPreview.getByText('ELITE REWARD')).toBeTruthy();
+    expect(zeroPreview.queryByTestId(`evo-bounty-card-${evoA.id}`)).toBeNull();
+    expect(zeroPreview.queryByTestId(`evo-locked-${evoA.id}`)).toBeNull();
+    expect(zeroPreview.queryByTestId(`evo-achievement-${evoA.id}`)).toBeNull();
+
+    const zeroCopy = collectAllText(zeroPreview.toJSON()).join(' ');
+    expect(zeroCopy).not.toContain(bountyA.name);
+    expect(zeroCopy).not.toMatch(/Complete this Bounty/i);
+    expect(zeroCopy).not.toContain(evoA.name);
+    expect(zeroCopy).not.toContain(evoA.tagline);
+    expect(zeroCopy).not.toContain(evoB.name);
+    expect(zeroCopy).not.toContain(evoC.name);
+    zeroPreview.unmount();
+
+    // 2. Select mode (1/3 unlocked, e.g. SpireBuildModal / SpireBeltBar): shows unlocked Evo A + 1 compact Summit locked card for the remaining 2
+    const partialSelect = render(
+      <WeaponExplainer
+        weapon={weapon}
+        evolutionMode="select"
+        showEvolutionsWhenClosed
+        equippedEvolutionId={evoA.id}
+        unlockedEvolutionIds={[evoA.id]}
+        evolutionUnlockContext="summit"
+        onSelectEvolution={jest.fn()}
+      />
+    );
+    expect(partialSelect.getByText('EVOLUTIONS (1/3)')).toBeTruthy();
+    expect(partialSelect.getByTestId(`evo-option-${evoA.id}`)).toBeTruthy();
+    expect(partialSelect.getByTestId('evo-summit-locked-twin-seed')).toBeTruthy();
+    expect(partialSelect.getByText('2 Locked Evolutions')).toBeTruthy();
+    expect(partialSelect.queryByTestId(`evo-bounty-card-${evoB.id}`)).toBeNull();
+    expect(partialSelect.queryByTestId(`evo-bounty-card-${evoC.id}`)).toBeNull();
+    const partialCopy = collectAllText(partialSelect.toJSON()).join(' ');
+    expect(partialCopy).toContain(evoA.name);
+    expect(partialCopy).not.toContain(evoB.name);
+    expect(partialCopy).not.toContain(evoC.name);
+    partialSelect.unmount();
+
+    // 3. Live in-fight inspect with 0 unlocked evolutions: shows Elite summary bar
+    const liveLocked = render(
+      <WeaponExplainer
+        weapon={weapon}
+        evolutionMode="live"
+        liveEvolution={null}
+        unlockedEvolutionIds={[]}
+        evolutionUnlockContext="summit"
+        defaultOpen
+      />
+    );
+    expect(liveLocked.getByText(/Defeat Elites to unlock/)).toBeTruthy();
+    expect(liveLocked.queryByText(/Tap to view unlock requirements/)).toBeNull();
+    liveLocked.unmount();
+  });
+
   it('hides the evolution section completely when evolutionMode="none"', () => {
     const weapon = getArmoryWeapon('blast-powder')!;
     const view = render(<WeaponExplainer weapon={weapon} evolutionMode="none" defaultOpen />);

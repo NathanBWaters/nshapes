@@ -584,6 +584,7 @@ const SpireShop: React.FC<Props> = ({
                   evolutionMode="preview"
                   unlockedEvolutionIds={run.unlockedEvolutions}
                   allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                  evolutionUnlockContext="summit"
                   beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
                   evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
                 />

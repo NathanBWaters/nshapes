@@ -272,6 +272,7 @@ const SpireEndScreen: React.FC<Props> = ({
               save={lastFight.saveSnapshot}
               unlockedEvolutionIds={run.unlockedEvolutions}
               allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+              evolutionUnlockContext="summit"
               onClose={() => setReplayOpen(false)}
             />
           )}
@@ -431,7 +432,10 @@ const SpireEndScreen: React.FC<Props> = ({
             story={activeStory}
             title={activeStory === climbStory ? 'FULL CLIMB DAMAGE' : 'FINAL FIGHT DAMAGE'}
             weaponBuilds={activeStory === finalFightStory && lastFight ? lastFight.builds : builds}
-            allEvolutionsUnlocked
+            equippedEvolutions={run.equippedEvolutions}
+            unlockedEvolutionIds={run.unlockedEvolutions}
+            allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+            evolutionUnlockContext="summit"
             startDelayMs={380}
             reduced={reduced}
             testID="spire-end-damage-story"

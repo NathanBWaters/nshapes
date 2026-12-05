@@ -693,4 +693,62 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(Object.values(awakened.equippedEvolutions ?? {})).toContain(pickedId);
     expect(awakened.reward!.evolutionClaimed).toBe(true);
   });
+
+  it('13. shows Summit Elite evolution lock notice (never Adventure Bounties) when inspecting weapons in SpireRewardScreen', () => {
+    const run = createSpireRun('Corgi', 1, 7777);
+    expect(run.unlockedEvolutions).toEqual([]);
+    const reward = {
+      nodeKind: 'skirmish' as const,
+      foeName: 'Golden Mole',
+      coinsEarned: 98,
+      parryBonusCoins: 8,
+      dpm: 214,
+      biggestHit: 64,
+      parries: 2,
+      perfectParries: 0,
+      timeLeftSec: 47,
+      timerTotalSec: 90,
+      weaponOptions: [
+        { weaponId: 'twin-seed', level: 1 },
+        { weaponId: 'flint-spark', level: 1 },
+        { weaponId: 'blast-powder', level: 1 },
+      ],
+      weaponClaimed: false,
+      weaponRerolled: false,
+      weaponRerolls: 0,
+      freeWeaponReroll: false,
+      skillOptions: ['corgi-0-1', 'corgi-0-2'],
+      skillClaimed: false,
+      isActBoss: false,
+    };
+
+    const view = render(
+      wrap(
+        <SpireRewardScreen
+          run={run}
+          reward={reward}
+          lastFight={null}
+          onClaimWeapon={() => {}}
+          onRerollWeapons={() => {}}
+          onSkipWeapon={() => {}}
+          onClaimSkill={() => {}}
+          onSkipSkill={() => {}}
+          onClaimEvolution={() => {}}
+          onSkipEvolution={() => {}}
+          onContinue={() => {}}
+        />
+      )
+    );
+
+    // Move to the Weapon Draft stage and tap Twin Seed to inspect its WeaponExplainer
+    fireEvent.press(view.getByTestId('spire-reward-next-stage'));
+    fireEvent.press(view.getAllByText('Twin Seed')[0]);
+    expect(view.getByTestId('evo-summit-locked-twin-seed')).toBeTruthy();
+    expect(view.getByText('ELITE REWARD')).toBeTruthy();
+    expect(view.getAllByText(/Defeat Elites/).length).toBeGreaterThanOrEqual(1);
+
+    const treeText = collectText(view.toJSON());
+    expect(treeText).not.toMatch(/Complete this Bounty/i);
+    expect(treeText).not.toContain('Linked Sprouts');
+  });
 });

@@ -199,6 +199,7 @@ const SpireBuildModal: React.FC<Props> = ({
                 evolutionMode={onSelectEvolution ? 'select' : 'preview'}
                 unlockedEvolutionIds={run.unlockedEvolutions}
                 allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                evolutionUnlockContext="summit"
                 showEvolutionsWhenClosed
                 equippedEvolutionId={equippedEvos[focusedWeapon.id]}
                 beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}

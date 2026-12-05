@@ -54,7 +54,7 @@ import {
 import { FOLLOW_UP_DAMAGE_LINE_TYPES, ignitionFromLogEntry } from '../fx/MultiplierIgnition';
 import DamageSourceExplainer from './DamageSourceExplainer';
 import MatchBreakdownReceipt, { MatchSourceDropdown, type MatchBreakdownContext } from './MatchBreakdownReceipt';
-import WeaponExplainer from './WeaponExplainer';
+import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
 
 /** Categorical slots 1–3 of the validated chart palette, plus the reserved "critical" status color. */
@@ -194,8 +194,10 @@ interface Props {
   save?: AdventureSave;
   /** Optional explicit list of unlocked evolution IDs (e.g. Summit run unlocks) */
   unlockedEvolutionIds?: readonly string[];
-  /** Treat all evolutions as unlocked (Starfall Summit replays) */
+  /** Treat all evolutions as unlocked (Starfall Summit legacy replays) */
   allEvolutionsUnlocked?: boolean;
+  /** How locked evolutions explain their unlock source: Adventure Bounties/Achievements vs Starfall Summit Elites */
+  evolutionUnlockContext?: EvolutionUnlockContext;
   visible: boolean;
   onClose: () => void;
 }
@@ -396,7 +398,7 @@ const CopyJsonButton: React.FC<{
   );
 };
 
-const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEvolutionIds, allEvolutionsUnlocked = false, visible, onClose }) => {
+const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEvolutionIds, allEvolutionsUnlocked = false, evolutionUnlockContext, visible, onClose }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const freshData = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
@@ -640,13 +642,19 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
   );
   const s = split(entry);
   const moveEvoStarts = evolutionTimeline.filter(item => item.moveIndex === sel);
+  const effectiveEvolutionUnlockContext: EvolutionUnlockContext =
+    evolutionUnlockContext ?? (data.levelId.startsWith('spire-') ? 'summit' : 'adventure');
+  const effectiveUnlockedEvolutionIds = allEvolutionsUnlocked
+    ? undefined
+    : (unlockedEvolutionIds ?? save?.unlockedWeaponEvolutions ?? run?.unlockedWeaponEvolutions);
   const matchContext: MatchBreakdownContext = {
     heldWeapons,
     weaponBuilds: data.weaponBuilds,
     growth: data.growth,
     equippedEvolutions: data.equippedEvolutions,
-    unlockedEvolutionIds: save?.unlockedWeaponEvolutions,
+    unlockedEvolutionIds: effectiveUnlockedEvolutionIds,
     allEvolutionsUnlocked,
+    evolutionUnlockContext: effectiveEvolutionUnlockContext,
     evolutionLabTier: save?.upgrades?.evolution_lab ?? 0,
     saveContext: save ?? undefined,
     mode: 'preview',
@@ -1240,8 +1248,9 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                     growth={data.growth}
                     evolutionMode="preview"
                     equippedEvolutionId={data.equippedEvolutions?.[g.id] ?? null}
-                    unlockedEvolutionIds={allEvolutionsUnlocked ? undefined : (unlockedEvolutionIds ?? save?.unlockedWeaponEvolutions ?? run?.unlockedWeaponEvolutions)}
+                    unlockedEvolutionIds={effectiveUnlockedEvolutionIds}
                     allEvolutionsUnlocked={allEvolutionsUnlocked}
+                    evolutionUnlockContext={effectiveEvolutionUnlockContext}
                     saveContext={save ?? undefined}
                     beltSynergyIds={beltSynergyAttrSet(data.weapons, g.id)}
                     result={{

@@ -587,6 +587,7 @@ const SpireRewardScreen: React.FC<Props> = ({
             run={lastFight.run}
             unlockedEvolutionIds={run.unlockedEvolutions}
             allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+            evolutionUnlockContext="summit"
             onClose={() => setReplayOpen(false)}
           />
         ) : undefined
@@ -698,6 +699,10 @@ const SpireRewardScreen: React.FC<Props> = ({
                 story={damageStory}
                 testID="spire-reward-damage-story"
                 weaponBuilds={lastFight?.builds ?? buildSpireWeaponBuilds(run)}
+                equippedEvolutions={run.equippedEvolutions}
+                unlockedEvolutionIds={run.unlockedEvolutions}
+                allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                evolutionUnlockContext="summit"
               />
             )}
 
@@ -972,6 +977,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                 evolutionMode="preview"
                 unlockedEvolutionIds={run.unlockedEvolutions}
                 allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                evolutionUnlockContext="summit"
                 beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedWeapon.id)}
               />
             )}

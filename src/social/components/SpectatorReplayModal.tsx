@@ -547,6 +547,8 @@ const SpectatorReplayModal: React.FC<Props> = ({
                   build={runState?.weaponBuilds?.[inspectedWeapon.id]}
                   evolutionMode="preview"
                   equippedEvolutionId={runState?.equippedEvolutions?.[inspectedWeapon.id] ?? null}
+                  unlockedEvolutionIds={runState?.unlockedWeaponEvolutions}
+                  evolutionUnlockContext={runState?.level.id.startsWith('spire-') ? 'summit' : 'adventure'}
                   defaultOpen
                 />
               </ScrollView>

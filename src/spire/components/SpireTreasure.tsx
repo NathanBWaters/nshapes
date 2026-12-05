@@ -329,7 +329,9 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                     weapon={w}
                     build={{ level: treasure.weaponOffer.level, tuning: {} }}
                     evolutionMode="preview"
-                    allEvolutionsUnlocked
+                    unlockedEvolutionIds={run.unlockedEvolutions}
+                    allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                    evolutionUnlockContext="summit"
                     beltSynergyIds={beltSynergyAttrSet(run.weapons, treasure.weaponOffer.weaponId)}
                     evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
                   />

@@ -345,7 +345,8 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           liveEvolutionsByWeapon,
           equippedEvolutions: run.equippedEvolutions,
           unlockedEvolutionIds: run.unlockedWeaponEvolutions,
-          allEvolutionsUnlocked: isSpire,
+          allEvolutionsUnlocked: false,
+          evolutionUnlockContext: isSpire ? 'summit' : 'adventure',
           mode: 'live',
           scopeKey: run.lastSetIgnition?.id ?? run.matches,
         };

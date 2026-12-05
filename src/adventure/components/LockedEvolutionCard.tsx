@@ -120,6 +120,76 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
   );
 };
 
+export interface SummitLockedEvolutionsCardProps {
+  weaponId: string;
+  lockedCount: number;
+  style?: StyleProp<ViewStyle>;
+}
+
+/**
+ * Spoiler-free Starfall Summit locked-evolutions card — replaces Adventure
+ * Mode Bounty/Achievement cards during Summit climbs, where Evolutions are
+ * drafted from Elites (plus Act Bosses and Shop Evolution Tomes).
+ */
+export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProps> = ({
+  weaponId,
+  lockedCount,
+  style,
+}) => {
+  const textScale = useTextScale();
+  const title =
+    lockedCount === 1 ? '1 Locked Evolution' : `${lockedCount} Locked Evolutions`;
+
+  return (
+    <View
+      testID={`evo-summit-locked-${weaponId}`}
+      style={[st.card, style]}
+      accessibilityLabel={`${title}. Defeat Elites during this Starfall Summit climb to draft and unlock Evolutions.`}
+    >
+      <View style={st.head}>
+        <View style={st.lockIconBox} testID={`evo-summit-lock-icon-${weaponId}`}>
+          <Icon name="lorc/padlock" size={16} color="#57534E" noShadow />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <Text style={[st.title, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={[st.sub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
+            Defeat Elites to unlock
+          </Text>
+        </View>
+        <View style={st.lockedPill} testID={`evo-summit-locked-pill-${weaponId}`}>
+          <Icon name="lorc/padlock" size={10} color="#57534E" noShadow />
+          <Text style={st.lockedPillText}>LOCKED</Text>
+        </View>
+      </View>
+
+      <View style={st.achBox} testID={`evo-summit-unlock-${weaponId}`}>
+        <View style={st.achTop}>
+          <View style={st.summitBadge}>
+            <Icon name="lorc/daemon-skull" size={11} color="#991B1B" noShadow />
+            <Text style={st.summitBadgeText}>ELITE REWARD</Text>
+          </View>
+          <Text style={st.achStageTag} numberOfLines={1}>
+            Starfall Summit
+          </Text>
+        </View>
+        <Text
+          style={[
+            st.achText,
+            {
+              fontSize: scaleText(12.5, textScale),
+              lineHeight: Math.round(scaleText(12.5, textScale) * 1.38),
+            },
+          ]}
+        >
+          Defeat Elites (or Act Bosses &amp; Shop Tomes) on this climb to draft and unlock Evolutions.
+        </Text>
+      </View>
+    </View>
+  );
+};
+
 const st = StyleSheet.create({
   card: {
     borderRadius: 11,
@@ -205,6 +275,23 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.6,
     color: '#92400E',
+  },
+  summitBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#991B1B',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  summitBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: '#991B1B',
   },
   achStageTag: {
     fontSize: 10,

@@ -478,7 +478,9 @@ const SpireCampfire: React.FC<Props> = ({
                     (builds[focusedWeapon.id]?.level ?? 1) + 1
                   )}
                   evolutionMode="preview"
-                  allEvolutionsUnlocked
+                  unlockedEvolutionIds={run.unlockedEvolutions}
+                  allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                  evolutionUnlockContext="summit"
                   equippedEvolutionId={equippedEvos[focusedWeapon.id]}
                   beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
                   evolutionLabTier={labTier}

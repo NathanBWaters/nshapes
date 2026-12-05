@@ -47,7 +47,7 @@ import type {
 } from '../engine/damageStory';
 import DamageSourceExplainer from './DamageSourceExplainer';
 import { INK, TONE } from './ui';
-import WeaponExplainer from './WeaponExplainer';
+import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer';
 
 /** Length of the 3-second animated battle overview crescendo (ms) */
 export const STORY_SWEEP_MS = 2700;
@@ -208,8 +208,10 @@ interface Props {
   equippedEvolutions?: Record<string, string>;
   /** Unlocked evolution IDs for Adventure Mode so locked evolutions stay hidden */
   unlockedEvolutionIds?: readonly string[];
-  /** Treat all evolutions as unlocked (Starfall Summit) */
+  /** Treat all evolutions as unlocked (Starfall Summit legacy saves) */
   allEvolutionsUnlocked?: boolean;
+  /** How locked evolutions explain their unlock source: Adventure Bounties/Achievements vs Starfall Summit Elites */
+  evolutionUnlockContext?: EvolutionUnlockContext;
   /** Delay before auto-playing the 3-second crescendo (e.g. wait for Adventure stars to land) */
   startDelayMs?: number;
   /** Whether the screen is currently visible / not covered by an unlock modal */
@@ -238,6 +240,7 @@ const BattleDamageStory: React.FC<Props> = ({
   equippedEvolutions,
   unlockedEvolutionIds,
   allEvolutionsUnlocked = false,
+  evolutionUnlockContext,
   startDelayMs = 260,
   active = true,
   reduced = false,
@@ -858,6 +861,7 @@ const BattleDamageStory: React.FC<Props> = ({
                       equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
                       unlockedEvolutionIds={unlockedEvolutionIds}
                       allEvolutionsUnlocked={allEvolutionsUnlocked}
+                      evolutionUnlockContext={evolutionUnlockContext}
                       beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
                       badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.round(selectedSource.share * 100)}% Damage`}
                       result={{

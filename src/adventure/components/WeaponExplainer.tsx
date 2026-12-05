@@ -58,12 +58,13 @@ import {
   type WeaponEvolutionVM,
 } from '../ui/evolutionViewModel';
 import { SpotlightTarget } from '@/spotlight';
-import LockedEvolutionCard from './LockedEvolutionCard';
+import LockedEvolutionCard, { SummitLockedEvolutionsCard } from './LockedEvolutionCard';
 import { INK } from './ui';
 import WeaponDemoClip from './WeaponDemoClip';
 import { WeaponUpgradePreviewStrip } from './WeaponUpgradeDelta';
 
 export type WeaponExplainerEvoMode = 'select' | 'live' | 'preview' | 'none';
+export type EvolutionUnlockContext = 'adventure' | 'summit';
 
 const EDGE_ROLE_COLORS: Readonly<Record<SynergyEdgeRole, { text: string; bg: string; border: string }>> = {
   enabler: { text: '#0F766E', bg: '#CCFBF1', border: '#0F766E' },
@@ -99,6 +100,8 @@ export interface WeaponExplainerProps {
   unlockedEvolutionIds?: readonly string[];
   /** Treat all 3 evolutions for this weapon as unlocked (e.g., Starfall Summit / sandbox) */
   allEvolutionsUnlocked?: boolean;
+  /** How locked evolutions explain their unlock source: Adventure Bounties/Achievements vs Starfall Summit Elites */
+  evolutionUnlockContext?: EvolutionUnlockContext;
   /** Live in-fight evolution tracker when `evolutionMode === 'live'` */
   liveEvolution?: EvolutionLiveStateVM | null;
   /** Called immediately on 1-tap selection of an unlocked evolution in `'select'` mode */
@@ -147,6 +150,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   equippedEvolutionId,
   unlockedEvolutionIds,
   allEvolutionsUnlocked = false,
+  evolutionUnlockContext = 'adventure',
   liveEvolution,
   onSelectEvolution,
   onJumpToBounty,
@@ -528,7 +532,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           >
             <Icon name="lorc/padlock" size={13} color="#78716C" noShadow />
             <Text style={st.closedEvoLockedText} numberOfLines={2}>
-              Evolutions: 0/{orderedOptions.length} unlocked · Tap to view unlock requirements
+              {evolutionUnlockContext === 'summit'
+                ? `Evolutions: 0/${orderedOptions.length} unlocked · Defeat Elites to unlock`
+                : `Evolutions: 0/${orderedOptions.length} unlocked · Tap to view unlock requirements`}
             </Text>
           </TouchableOpacity>
         );
@@ -578,8 +584,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             />
           );
         };
-        const firstOpt = orderedOptions[0];
-        const restOpts = orderedOptions.slice(1);
+        const isSummitLocked = evolutionUnlockContext === 'summit';
+        const displayOpts = isSummitLocked ? unlockedOptions : orderedOptions;
+        const firstOpt = displayOpts[0];
+        const restOpts = displayOpts.slice(1);
+        const showSummitLocked = isSummitLocked && lockedOptions.length > 0;
         const evoSpotlightHead = (
           <View style={st.evoSpotlightGroup}>
             <View style={st.evoSectionHead}>
@@ -588,7 +597,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                 {evoSectionTitle}
               </Text>
             </View>
-            {firstOpt && renderEvoOption(firstOpt)}
+            {firstOpt ? renderEvoOption(firstOpt) : showSummitLocked ? (
+              <SummitLockedEvolutionsCard weaponId={weapon.id} lockedCount={lockedOptions.length} />
+            ) : null}
           </View>
         );
         return (
@@ -600,9 +611,12 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             ) : (
               evoSpotlightHead
             )}
-            {restOpts.length > 0 && (
+            {(restOpts.length > 0 || (firstOpt && showSummitLocked)) && (
               <View style={st.evoOptionList}>
                 {restOpts.map(renderEvoOption)}
+                {firstOpt && showSummitLocked && (
+                  <SummitLockedEvolutionsCard weaponId={weapon.id} lockedCount={lockedOptions.length} />
+                )}
               </View>
             )}
           </View>
@@ -621,27 +635,49 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                 </Text>
               </View>
               <View style={st.evoOptionList}>
-                {orderedOptions.map(opt =>
-                  evoSummary.unlockedSet.has(opt.id) ? (
-                    <EvoOptionCard
-                      key={opt.id}
-                      option={opt}
-                      unlocked
-                      equipped={evoSummary.equippedId === opt.id}
-                      highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
-                      activeFilterAttrs={activeFilterAttrs}
-                      interactive={false}
-                      reduced={reducedMotion}
-                      textScale={textScale}
-                      onPressSynergyTag={onPressSynergyTag}
-                    />
-                  ) : (
-                    <LockedEvolutionCard
-                      key={opt.id}
-                      option={opt}
-                      saveContext={saveContext}
-                      onJumpToBounty={onJumpToBounty}
-                    />
+                {evolutionUnlockContext === 'summit' ? (
+                  <>
+                    {unlockedOptions.map(opt => (
+                      <EvoOptionCard
+                        key={opt.id}
+                        option={opt}
+                        unlocked
+                        equipped={evoSummary.equippedId === opt.id}
+                        highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
+                        activeFilterAttrs={activeFilterAttrs}
+                        interactive={false}
+                        reduced={reducedMotion}
+                        textScale={textScale}
+                        onPressSynergyTag={onPressSynergyTag}
+                      />
+                    ))}
+                    {lockedOptions.length > 0 && (
+                      <SummitLockedEvolutionsCard weaponId={weapon.id} lockedCount={lockedOptions.length} />
+                    )}
+                  </>
+                ) : (
+                  orderedOptions.map(opt =>
+                    evoSummary.unlockedSet.has(opt.id) ? (
+                      <EvoOptionCard
+                        key={opt.id}
+                        option={opt}
+                        unlocked
+                        equipped={evoSummary.equippedId === opt.id}
+                        highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
+                        activeFilterAttrs={activeFilterAttrs}
+                        interactive={false}
+                        reduced={reducedMotion}
+                        textScale={textScale}
+                        onPressSynergyTag={onPressSynergyTag}
+                      />
+                    ) : (
+                      <LockedEvolutionCard
+                        key={opt.id}
+                        option={opt}
+                        saveContext={saveContext}
+                        onJumpToBounty={onJumpToBounty}
+                      />
+                    )
                   )
                 )}
               </View>

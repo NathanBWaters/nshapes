@@ -43,7 +43,7 @@ import { beltSynergyAttrSet } from '../ui/synergyMeta';
 import DamageSourceExplainer from './DamageSourceExplainer';
 import { explainLogCard, loggedCardPoints } from './fightReplayText';
 import { INK, TONE } from './ui';
-import WeaponExplainer from './WeaponExplainer';
+import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer';
 
 const CARD_RADIUS = concentricRadius(RADIUS.sheet, 8);
 const CHIP_RADIUS = concentricRadius(CARD_RADIUS, 4);
@@ -117,6 +117,7 @@ export interface MatchBreakdownContext {
   equippedEvolutions?: Record<string, string>;
   unlockedEvolutionIds?: readonly string[];
   allEvolutionsUnlocked?: boolean;
+  evolutionUnlockContext?: EvolutionUnlockContext;
   evolutionLabTier?: number;
   saveContext?: AdventureSave | HintSaveContext | null;
   /** `'live'` during combat (HudInspector); `'preview'` in post-fight / history replays (FightReplay) */
@@ -227,6 +228,7 @@ export const MatchSourceDropdown: React.FC<MatchSourceDropdownProps> = ({
         equippedEvolutionId={context.equippedEvolutions?.[weapon.id] ?? null}
         unlockedEvolutionIds={context.unlockedEvolutionIds}
         allEvolutionsUnlocked={context.allEvolutionsUnlocked}
+        evolutionUnlockContext={context.evolutionUnlockContext}
         evolutionLabTier={context.evolutionLabTier}
         saveContext={context.saveContext ?? undefined}
         beltSynergyIds={beltSynergyAttrSet(heldIds, weapon.id)}
