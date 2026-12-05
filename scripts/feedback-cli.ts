@@ -70,6 +70,13 @@ const VERDICT_BADGE: Record<FeedbackVerdict, string> = {
   ok: '👌 FINE',
 };
 
+const TARGET_TYPE_LABEL: Record<string, string> = {
+  weapon: 'Base Weapon',
+  evolution: 'Evolution',
+  passive: 'Passive',
+  fighter: 'Base Fighter',
+};
+
 function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string): string {
   const lines: string[] = [];
   lines.push('# NShapes Item Feedback Digest');
@@ -91,8 +98,9 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
   lines.push('|---|---|---:|---:|---:|---:|---:|---|');
   for (const agg of data.aggregates) {
     const tags = agg.topTags.map(t => FEEDBACK_TAG_BY_ID[t]?.shortLabel ?? t).join(', ') || '—';
+    const typeLabel = TARGET_TYPE_LABEL[agg.targetType] ?? agg.targetType;
     lines.push(
-      `| ${agg.targetType} | **${agg.targetName}** (\`${agg.targetId}\`) | ${agg.deleteVotes} | ${agg.needsWork} | ${agg.love} | ${agg.ok} | ${agg.openCount} | ${tags} |`,
+      `| ${typeLabel} | **${agg.targetName}** (\`${agg.targetId}\`) | ${agg.deleteVotes} | ${agg.needsWork} | ${agg.love} | ${agg.ok} | ${agg.openCount} | ${tags} |`,
     );
   }
   lines.push('');
@@ -112,8 +120,9 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
     const tagList = e.tags.map(t => `\`${FEEDBACK_TAG_BY_ID[t]?.label ?? t}\``).join(', ');
     const dateStr = new Date(e.updatedAt).toISOString().slice(0, 16).replace('T', ' ');
 
+    const typeLabel = TARGET_TYPE_LABEL[e.targetType] ?? e.targetType;
     lines.push(
-      `### ${VERDICT_BADGE[e.verdict]} — ${e.targetName} (\`${e.targetType}:${e.targetId}\`)`,
+      `### ${VERDICT_BADGE[e.verdict]} — [${typeLabel}] ${e.targetName} (\`${e.targetType}:${e.targetId}\`)`,
     );
     lines.push(
       `- **ID:** \`${e.id}\` | **Status:** \`${e.status}\` | **Author:** ${e.authorName} (\`${e.playerCode}\`) | **When:** ${dateStr} UTC | **Build:** \`v${e.appVersion || '?'}\` / \`${e.balanceEra || '?'}\``,

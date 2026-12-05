@@ -74,6 +74,13 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
   if (!request || !activeItem) return null;
 
   const existing = store.entriesByKey[feedbackItemKey(activeItem.targetType, activeItem.targetId)];
+  const scopeMeta: Record<FeedbackTargetType, { badge: string; header: string; accent: string }> = {
+    weapon: { badge: 'Base Weapon', header: `BASE WEAPON FEEDBACK · ${activeItem.name}`, accent: COLORS.tealSurface },
+    evolution: { badge: 'Evolution', header: `EVOLUTION FEEDBACK · ${activeItem.name}`, accent: '#6D28D9' },
+    passive: { badge: 'Passive', header: `PASSIVE FEEDBACK · ${activeItem.name}`, accent: '#6D28D9' },
+    fighter: { badge: 'Base Fighter', header: `BASE FIGHTER FEEDBACK · ${activeItem.name}`, accent: COLORS.tealSurface },
+  };
+  const activeScope = scopeMeta[activeItem.targetType];
   const fightLabel = request.fightContext
     ? request.fightContext.floor !== undefined
       ? `Fight paused · Floor ${request.fightContext.floor}`
@@ -103,6 +110,14 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
             <View style={st.headerLeft}>
               <Icon name="delapouite/scroll-quill" size={18} color={COLORS.deepOnyx} noShadow />
               <Text style={st.headerTitle}>Quick Feedback</Text>
+              <View
+                style={[st.scopeBadge, { borderColor: activeScope.accent }]}
+                testID="item-feedback-scope-badge"
+              >
+                <Text style={[st.scopeBadgeText, { color: activeScope.accent }]}>
+                  {activeScope.badge}
+                </Text>
+              </View>
               {fightLabel ? (
                 <View style={st.pausedBadge} testID="item-feedback-paused-badge">
                   <Text style={st.pausedBadgeText}>{fightLabel}</Text>
@@ -181,6 +196,8 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
               targetId={activeItem.targetId}
               existing={existing}
               fightContext={request.fightContext}
+              headerLabel={activeScope.header}
+              headerAccent={activeScope.accent}
               compact
             />
 
@@ -245,6 +262,17 @@ const st = StyleSheet.create({
     fontSize: 16,
     fontWeight: '900',
     color: COLORS.deepOnyx,
+  },
+  scopeBadge: {
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  scopeBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   pausedBadge: {
     backgroundColor: '#FEF3C7',

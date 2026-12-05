@@ -19,9 +19,15 @@ export interface FeedbackItemCardProps {
   item: FeedbackCatalogItem;
   /** Compact header-only preview for the in-game Quick Feedback modal */
   compact?: boolean;
+  /** Hide nested evolutions / late-game passives when rendered alongside dedicated sections on the same page */
+  hideRelated?: boolean;
 }
 
-export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({ item, compact = false }) => {
+export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({
+  item,
+  compact = false,
+  hideRelated = false,
+}) => {
   if (item.targetType === 'weapon' && item.weapon) {
     if (compact) {
       return (
@@ -40,7 +46,7 @@ export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({ item, compac
     return (
       <WeaponExplainer
         weapon={item.weapon}
-        evolutionMode="preview"
+        evolutionMode={hideRelated ? 'none' : 'preview'}
         allEvolutionsUnlocked
         defaultOpen={false}
         disableFeedbackLongPress
@@ -157,7 +163,7 @@ export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({ item, compac
         {!compact ? (
           <>
             <FighterPassivesList fighter={f.name} compact />
-            {scalingPassives.length > 0 ? (
+            {!hideRelated && scalingPassives.length > 0 ? (
               <View style={st.scalingList}>
                 <Text style={st.scalingHead}>LATE-GAME PASSIVES</Text>
                 {scalingPassives.map(sp => (

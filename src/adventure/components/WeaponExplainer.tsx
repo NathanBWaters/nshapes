@@ -641,6 +641,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         const closedBar = equippedEvo ? (
           <TouchableOpacity
             onPress={() => setOpen(o => !o)}
+            onLongPress={handleEvoFeedback ? () => handleEvoFeedback(equippedEvo.id) : undefined}
+            delayLongPress={900}
             activeOpacity={0.85}
             style={[
               st.closedEvoBar,
@@ -701,7 +703,13 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 
       {/* In-Fight Live Evolution Status Panel (read-only; zero switcher mid-combat) */}
       {showLivePanel && liveEvolution && (
-        <LiveEvolutionCard live={liveEvolution} textScale={textScale} />
+        <LiveEvolutionCard
+          live={liveEvolution}
+          textScale={textScale}
+          onLongPressFeedback={
+            handleEvoFeedback ? () => handleEvoFeedback(liveEvolution.evolutionId) : undefined
+          }
+        />
       )}
 
       {/* Interactive 1-of-3 Evolution Selector (unlocked radio options + spoiler-free locked requirements) */}
@@ -1207,7 +1215,11 @@ const EvoOptionCard: React.FC<{
 };
 
 /** Read-only in-fight live Evolution status block (`evolutionMode="live"`). */
-const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: number }> = ({ live, textScale }) => {
+const LiveEvolutionCard: React.FC<{
+  live: EvolutionLiveStateVM;
+  textScale: number;
+  onLongPressFeedback?: () => void;
+}> = ({ live, textScale, onLongPressFeedback }) => {
   const isPermanent = isLiveEvoPermanent(live);
   const isOneShot = Boolean(live.oneShot) && !isPermanent;
   const tier = Math.max(1, live.ascensionTier ?? (live.triggersThisFight > 0 ? live.triggersThisFight : 1));
@@ -1261,15 +1273,13 @@ const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: numbe
           ? '#D97706'
           : '#7C3AED';
 
-  return (
-    <View
-      testID={`weapon-explainer-live-evo-${live.weaponId}`}
-      style={[
-        st.liveEvoCard,
-        live.phase === 'active' && st.liveEvoActive,
-        live.phase === 'charging' && live.almostReady && st.liveEvoAlmost,
-      ]}
-    >
+  const cardStyle = [
+    st.liveEvoCard,
+    live.phase === 'active' && st.liveEvoActive,
+    live.phase === 'charging' && live.almostReady && st.liveEvoAlmost,
+  ];
+  const inner = (
+    <>
       <View style={st.liveEvoHead}>
         <Icon name={live.icon} size={16} color={INK} noShadow />
         <Text style={[st.evoName, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>
@@ -1319,6 +1329,26 @@ const LiveEvolutionCard: React.FC<{ live: EvolutionLiveStateVM; textScale: numbe
           Triggered {live.triggersThisFight}× this fight{isOneShot ? ' · One-Shot finisher' : ''}
         </Text>
       ) : null}
+    </>
+  );
+
+  if (onLongPressFeedback) {
+    return (
+      <TouchableOpacity
+        testID={`weapon-explainer-live-evo-${live.weaponId}`}
+        onLongPress={onLongPressFeedback}
+        delayLongPress={900}
+        activeOpacity={0.92}
+        style={cardStyle}
+      >
+        {inner}
+      </TouchableOpacity>
+    );
+  }
+
+  return (
+    <View testID={`weapon-explainer-live-evo-${live.weaponId}`} style={cardStyle}>
+      {inner}
     </View>
   );
 };

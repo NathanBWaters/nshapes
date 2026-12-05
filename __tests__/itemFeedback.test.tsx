@@ -6,12 +6,13 @@
  * - Global FeedbackProvider + GearBelt long-press Quick Modal + SettingsSheet public entry
  */
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import { FIGHTERS } from '@/adventure/data/fighters';
-import { ALL_SCALING_PASSIVES } from '@/adventure/data/passives';
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/weaponEvolutions';
+import { ALL_SCALING_PASSIVES, scalingPassivesForFighter } from '@/adventure/data/passives';
+import { evolutionsForWeapon, WEAPON_EVOLUTIONS } from '@/adventure/data/weaponEvolutions';
 import { GearBelt } from '@/adventure/fx/GearBelt';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import {
@@ -165,38 +166,97 @@ describe('Offline-first Feedback Store & Sync Queue', () => {
 });
 
 describe('FeedbackDeckScreen & In-Game Entry Points', () => {
-  it('lets anyone browse all 4 tabs, rate items, write free-form notes, and advance with Save & Next', () => {
+  it('renders 4 independent feedback sections (Base Weapon + 3 Evolutions) on one Weapon page and 4 sections (Fighter + 3 Passives) on one Fighter page', () => {
+    const firstWeaponId = ALL_ARMORY_WEAPON_IDS[0];
+    const firstWeaponEvos = evolutionsForWeapon(firstWeaponId);
+    expect(firstWeaponEvos).toHaveLength(3);
+
     const view = render(wrap(<FeedbackDeckScreen />));
 
     expect(view.getByTestId('feedback-deck-screen')).toBeTruthy();
-    expect(view.getByTestId('feedback-tab-weapon')).toBeTruthy();
-    expect(view.getByTestId('feedback-tab-evolution')).toBeTruthy();
-    expect(view.getByTestId('feedback-tab-passive')).toBeTruthy();
-    expect(view.getByTestId('feedback-tab-fighter')).toBeTruthy();
+    expect(view.getByTestId('feedback-group-strip')).toBeTruthy();
 
-    // Rate first weapon with verdict + quick tag + free-form note and Save & Next
-    fireEvent.press(view.getByTestId('feedback-verdict-love'));
-    fireEvent.press(view.getByTestId('feedback-tag-clear_first_read'));
-    fireEvent.changeText(view.getByTestId('feedback-note-input'), 'Super punchy and clear!');
-    fireEvent.press(view.getByTestId('feedback-save-next-btn'));
+    // All 4 feedback composers are rendered together on the same Weapon page!
+    const baseComposer = view.getByTestId(`feedback-composer-weapon-${firstWeaponId}`);
+    const evo1Composer = view.getByTestId(`feedback-composer-evolution-${firstWeaponEvos[0].id}`);
+    const evo2Composer = view.getByTestId(`feedback-composer-evolution-${firstWeaponEvos[1].id}`);
+    const evo3Composer = view.getByTestId(`feedback-composer-evolution-${firstWeaponEvos[2].id}`);
+    expect(baseComposer).toBeTruthy();
+    expect(evo1Composer).toBeTruthy();
+    expect(evo2Composer).toBeTruthy();
+    expect(evo3Composer).toBeTruthy();
 
-    expect(Object.keys(getFeedbackSnapshot().entriesByKey)).toHaveLength(1);
-    const firstEntry = Object.values(getFeedbackSnapshot().entriesByKey)[0];
-    expect(firstEntry.verdict).toBe('love');
-    expect(firstEntry.tags).toEqual(['clear_first_read']);
-    expect(firstEntry.note).toBe('Super punchy and clear!');
+    // Rate the Base Weapon independently
+    fireEvent.press(within(baseComposer).getByTestId('feedback-verdict-love'));
+    fireEvent.press(within(baseComposer).getByTestId('feedback-tag-clear_first_read'));
+    fireEvent.changeText(within(baseComposer).getByTestId('feedback-note-input'), 'Super punchy base!');
+    fireEvent.press(within(baseComposer).getByTestId('feedback-save-btn'));
 
-    // Switch to Passives and Fighters tabs cleanly
+    // Rate Evolution 2 independently on the exact same page!
+    fireEvent.press(within(evo2Composer).getByTestId('feedback-verdict-needs_work'));
+    fireEvent.press(within(evo2Composer).getByTestId('feedback-tag-too_weak'));
+    fireEvent.changeText(within(evo2Composer).getByTestId('feedback-note-input'), 'Buff evo 2 payoff');
+    fireEvent.press(within(evo2Composer).getByTestId('feedback-save-btn'));
+
+    const entries = getFeedbackSnapshot().entriesByKey;
+    expect(entries[`weapon:${firstWeaponId}`].verdict).toBe('love');
+    expect(entries[`weapon:${firstWeaponId}`].note).toBe('Super punchy base!');
+    expect(entries[`evolution:${firstWeaponEvos[1].id}`].verdict).toBe('needs_work');
+    expect(entries[`evolution:${firstWeaponEvos[1].id}`].note).toBe('Buff evo 2 payoff');
+
+    // Weapon stays in Unreviewed (2/4 rated) while Evolutions 1 & 3 are still unreviewed
+    expect(view.getByTestId('feedback-group-strip')).toHaveTextContent(/2\/4 rated/);
+
+    // Switch to Passives (single-item tab) and Fighters (4-section grouped tab)
     fireEvent.press(view.getByTestId('feedback-tab-passive'));
     expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 42/);
 
     fireEvent.press(view.getByTestId('feedback-tab-fighter'));
     expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 14/);
+    const firstFighter = FIGHTERS[0];
+    const firstFighterPassives = scalingPassivesForFighter(firstFighter.name);
+    expect(view.getByTestId(`feedback-composer-fighter-${firstFighter.name}`)).toBeTruthy();
+    for (const p of firstFighterPassives) {
+      expect(view.getByTestId(`feedback-composer-passive-${p.id}`)).toBeTruthy();
+    }
 
     // Switch to List Mode and filter by search
     fireEvent.press(view.getByTestId('feedback-mode-list'));
     fireEvent.changeText(view.getByTestId('feedback-search-input'), 'Corgi');
     expect(view.getByTestId('feedback-list-row-fighter-Corgi')).toBeTruthy();
+  });
+
+  it('targets Base Weapon vs Evolution accurately when long-pressing WeaponExplainer header vs Evolution card', async () => {
+    const mending = armoryBaseWeapon('mending-charm')!;
+    const view = render(
+      wrap(
+        <WeaponExplainer
+          weapon={mending}
+          evolutionMode="select"
+          allEvolutionsUnlocked
+          showEvolutionsWhenClosed
+          equippedEvolutionId="mending-charm:sanctuary-pulse"
+          onSelectEvolution={() => {}}
+        />,
+      ),
+    );
+
+    // 1. Long-press Base Weapon header -> opens Quick Feedback targeted at Base Weapon
+    fireEvent(view.getByTestId('weapon-explainer-toggle-mending-charm'), 'longPress');
+    await waitFor(() => {
+      expect(view.getByTestId('item-feedback-modal')).toBeTruthy();
+    });
+    expect(view.getByTestId('item-feedback-scope-badge')).toHaveTextContent('Base Weapon');
+    expect(view.getByTestId('feedback-composer-weapon-mending-charm')).toBeTruthy();
+    fireEvent.press(view.getByTestId('item-feedback-close'));
+
+    // 2. Long-press an Evolution card -> opens Quick Feedback targeted directly at that Evolution
+    fireEvent(view.getByTestId('evo-option-mending-charm:sanctuary-pulse'), 'longPress');
+    await waitFor(() => {
+      expect(view.getByTestId('item-feedback-modal')).toBeTruthy();
+    });
+    expect(view.getByTestId('item-feedback-scope-badge')).toHaveTextContent('Evolution');
+    expect(view.getByTestId('feedback-composer-evolution-mending-charm:sanctuary-pulse')).toBeTruthy();
   });
 
   it('opens the public Feedback Deck straight from SettingsSheet', () => {

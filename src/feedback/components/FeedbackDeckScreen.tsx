@@ -2,14 +2,15 @@
  * Full-Screen Mobile-First Item Feedback Deck (Weapons, Evolutions, Passives & Fighters).
  *
  * Accessible to everyone from Settings -> "Feedback" (and `/feedback`).
- * Supports:
- * - 4 category tabs (60 Weapons, 180 Evolutions, 42 Passives, 14 Fighters)
- * - Smart filters (Unreviewed, Needs Work, Cut List, Fixed / Re-check, Loved, All)
- * - Instant search across names, parent weapons, synergy tags & copy
- * - One-thumb Deck Mode ("Save & Next") + scannable List Mode
- * - 1-tap editable display name + offline-first sync indicator
+ *
+ * Grouped 4-section review pages:
+ * - On the **Weapons** tab, each page shows the **Base Weapon** + all **3 Evolutions**,
+ *   with 4 dedicated feedback sections on the same scrollable page (plus a 4-part jump strip).
+ * - On the **Fighters** tab, each page shows the **Base Fighter** + all **3 Late-Game Passives**,
+ *   with 4 dedicated feedback sections on the same scrollable page.
+ * - **Evolutions** & **Passives** tabs remain available for direct single-item slicing/search.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   ScrollView,
@@ -25,6 +26,7 @@ import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
 import {
   getFeedbackCatalog,
+  relatedItemsForFeedbackTarget,
   type FeedbackCatalogItem,
 } from '../catalog';
 import {
@@ -86,6 +88,15 @@ function verdictPillStyle(entry: ItemFeedbackEntry | undefined): {
   return map[entry.verdict];
 }
 
+function entryMatchesFilter(entry: ItemFeedbackEntry | undefined, filter: FilterId): boolean {
+  if (filter === 'unreviewed') return !entry;
+  if (filter === 'needs_work') return entry?.verdict === 'needs_work' && entry.status !== 'addressed';
+  if (filter === 'delete') return entry?.verdict === 'delete' && entry.status !== 'addressed';
+  if (filter === 'addressed') return entry?.status === 'addressed';
+  if (filter === 'love') return entry?.verdict === 'love';
+  return true;
+}
+
 export interface FeedbackDeckScreenProps {
   initialType?: FeedbackTargetType;
   initialItemId?: string;
@@ -100,6 +111,8 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   const insets = useSafeAreaInsets();
   const store = useFeedbackStore();
   const allItems = useMemo(() => getFeedbackCatalog(), []);
+  const deckScrollRef = useRef<ScrollView | null>(null);
+  const sectionYRef = useRef<Record<string, number>>({});
 
   const [activeTab, setActiveTab] = useState<FeedbackTargetType>(initialType);
   const [filter, setFilter] = useState<FilterId>(initialItemId ? 'all' : 'unreviewed');
@@ -118,6 +131,18 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   useEffect(() => {
     setNameDraft(store.authorName);
   }, [store.authorName]);
+
+  // Precompute children (3 evolutions per weapon, 3 scaling passives per fighter)
+  const childrenByParentKey = useMemo(() => {
+    const map = new Map<string, FeedbackCatalogItem[]>();
+    for (const item of allItems) {
+      if (item.targetType === 'weapon' || item.targetType === 'fighter') {
+        const rel = relatedItemsForFeedbackTarget(item.targetType, item.targetId).slice(1);
+        map.set(item.key, rel);
+      }
+    }
+    return map;
+  }, [allItems]);
 
   const tabCounts = useMemo(() => {
     const totals: Record<FeedbackTargetType, { total: number; reviewed: number }> = {
@@ -146,20 +171,23 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
     [store.entriesByKey],
   );
 
+  const isGroupedTab = activeTab === 'weapon' || activeTab === 'fighter';
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allItems.filter(item => {
       if (item.targetType !== activeTab) return false;
       if (q && !item.searchHaystack.includes(q)) return false;
-      const entry = store.entriesByKey[item.key];
-      if (filter === 'unreviewed') return !entry;
-      if (filter === 'needs_work') return entry?.verdict === 'needs_work' && entry.status !== 'addressed';
-      if (filter === 'delete') return entry?.verdict === 'delete' && entry.status !== 'addressed';
-      if (filter === 'addressed') return entry?.status === 'addressed';
-      if (filter === 'love') return entry?.verdict === 'love';
-      return true;
+
+      if (item.targetType === 'weapon' || item.targetType === 'fighter') {
+        const children = childrenByParentKey.get(item.key) ?? [];
+        const groupItems = [item, ...children];
+        return groupItems.some(part => entryMatchesFilter(store.entriesByKey[part.key], filter));
+      }
+
+      return entryMatchesFilter(store.entriesByKey[item.key], filter);
     });
-  }, [allItems, activeTab, filter, search, store.entriesByKey]);
+  }, [allItems, activeTab, filter, search, store.entriesByKey, childrenByParentKey]);
 
   const activeIndex = useMemo(() => {
     if (filteredItems.length === 0) return -1;
@@ -173,21 +201,49 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   const currentItem: FeedbackCatalogItem | null =
     activeIndex >= 0 ? filteredItems[activeIndex] ?? null : null;
 
+  const currentChildren: FeedbackCatalogItem[] = useMemo(() => {
+    if (!currentItem || !isGroupedTab) return [];
+    return childrenByParentKey.get(currentItem.key) ?? [];
+  }, [currentItem, isGroupedTab, childrenByParentKey]);
+
+  const currentGroupParts = useMemo(
+    () => (currentItem ? [currentItem, ...currentChildren] : []),
+    [currentItem, currentChildren],
+  );
+
+  const currentGroupRatedCount = useMemo(
+    () => currentGroupParts.reduce((sum, part) => sum + (store.entriesByKey[part.key] ? 1 : 0), 0),
+    [currentGroupParts, store.entriesByKey],
+  );
+
+  const scrollToTop = () => {
+    deckScrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  const scrollToSection = (key: string) => {
+    sfx('click');
+    const y = sectionYRef.current[key];
+    if (typeof y === 'number') {
+      deckScrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+    }
+  };
+
   const goStep = (delta: number) => {
     if (filteredItems.length === 0) return;
     sfx('click');
     const nextIdx = (activeIndex + delta + filteredItems.length) % filteredItems.length;
+    sectionYRef.current = {};
     setFocusedKey(filteredItems[nextIdx].key);
+    scrollToTop();
   };
 
   const handleSaveAndNext = () => {
     if (filteredItems.length <= 1) return;
-    // In `unreviewed`, saving removes the current item from `filteredItems` on the next render,
-    // so picking the neighbor key right now smoothly advances to the next unreviewed card!
-    const nextItem =
-      filteredItems[activeIndex + 1] ?? filteredItems[0];
+    const nextItem = filteredItems[activeIndex + 1] ?? filteredItems[0];
     if (nextItem && nextItem.key !== currentItem?.key) {
+      sectionYRef.current = {};
       setFocusedKey(nextItem.key);
+      scrollToTop();
     }
   };
 
@@ -198,6 +254,9 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   };
 
   const progressPct = totalCatalogCount > 0 ? totalReviewedCount / totalCatalogCount : 0;
+  const pageNoun = activeTab === 'weapon' ? 'Weapon' : activeTab === 'fighter' ? 'Fighter' : 'Item';
+  const childNoun = activeTab === 'weapon' ? 'EVOLUTION' : 'PASSIVE';
+  const baseNoun = activeTab === 'weapon' ? 'BASE WEAPON' : 'BASE FIGHTER';
 
   return (
     <View
@@ -305,6 +364,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                 sfx('click');
                 setActiveTab(tab.id);
                 setFocusedKey(null);
+                sectionYRef.current = {};
               }}
               activeOpacity={0.85}
               style={[st.tabBtn, active && st.tabBtnActive]}
@@ -347,6 +407,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                 sfx('click');
                 setFilter(f.id);
                 setFocusedKey(null);
+                sectionYRef.current = {};
               }}
               activeOpacity={0.8}
               style={[st.filterPill, active && st.filterPillActive]}
@@ -368,7 +429,13 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
               setSearch(val);
               setFocusedKey(null);
             }}
-            placeholder={`Search ${activeTab}s...`}
+            placeholder={
+              activeTab === 'weapon'
+                ? 'Search weapons or evolutions...'
+                : activeTab === 'fighter'
+                  ? 'Search fighters or passives...'
+                  : `Search ${activeTab}s...`
+            }
             placeholderTextColor="#8B8177"
             style={st.searchInput}
           />
@@ -443,11 +510,19 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
           renderItem={({ item }) => {
             const entry = store.entriesByKey[item.key];
             const pill = verdictPillStyle(entry);
+            const children = isGroupedTab ? (childrenByParentKey.get(item.key) ?? []) : [];
+            const childRated = children.reduce(
+              (sum, c) => sum + (store.entriesByKey[c.key] ? 1 : 0),
+              0,
+            );
+            const groupTotal = 1 + children.length;
+            const groupRated = (entry ? 1 : 0) + childRated;
             return (
               <TouchableOpacity
                 testID={`feedback-list-row-${item.targetType}-${item.targetId}`}
                 onPress={() => {
                   sfx('click');
+                  sectionYRef.current = {};
                   setFocusedKey(item.key);
                   setViewMode('deck');
                 }}
@@ -460,16 +535,29 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={st.listRowTitle} numberOfLines={1}>{item.name}</Text>
                   <Text style={st.listRowSub} numberOfLines={1}>
-                    {entry?.note ? entry.note : item.subtitle}
+                    {entry?.note
+                      ? entry.note
+                      : isGroupedTab
+                        ? `${groupRated}/${groupTotal} rated · ${childRated}/${children.length} ${activeTab === 'weapon' ? 'evos' : 'passives'}`
+                        : item.subtitle}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    st.statusPill,
-                    { backgroundColor: pill.bg, borderColor: pill.border },
-                  ]}
-                >
-                  <Text style={[st.statusPillText, { color: pill.text }]}>{pill.label}</Text>
+                <View style={st.listBadgesCol}>
+                  <View
+                    style={[
+                      st.statusPill,
+                      { backgroundColor: pill.bg, borderColor: pill.border },
+                    ]}
+                  >
+                    <Text style={[st.statusPillText, { color: pill.text }]}>
+                      {isGroupedTab ? `Base: ${pill.label}` : pill.label}
+                    </Text>
+                  </View>
+                  {isGroupedTab && children.length > 0 ? (
+                    <Text style={st.listSubCount}>
+                      {groupRated}/{groupTotal} parts
+                    </Text>
+                  ) : null}
                 </View>
               </TouchableOpacity>
             );
@@ -477,6 +565,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
         />
       ) : (
         <ScrollView
+          ref={deckScrollRef}
           style={st.deckScroll}
           contentContainerStyle={st.deckContent}
           keyboardShouldPersistTaps="handled"
@@ -505,20 +594,151 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
             </TouchableOpacity>
           </View>
 
-          {currentItem ? (
+          {currentItem && isGroupedTab ? (
+            <>
+              {/* Quick 4-Part Progress & Jump Strip (Base + 3 Evolutions / Passives) */}
+              <View style={st.groupStrip} testID="feedback-group-strip">
+                <View style={st.groupStripHeader}>
+                  <Text style={st.groupStripTitle} numberOfLines={1}>
+                    {currentItem.name} — {currentGroupRatedCount}/{currentGroupParts.length} rated
+                  </Text>
+                  <Text style={st.groupStripHint}>Tap to jump</Text>
+                </View>
+                <View style={st.groupJumpRow}>
+                  {currentGroupParts.map((part, idx) => {
+                    const partEntry = store.entriesByKey[part.key];
+                    const pill = verdictPillStyle(partEntry);
+                    const isBase = idx === 0;
+                    const shortTitle = isBase ? 'Base' : `${idx}. ${part.name}`;
+                    return (
+                      <TouchableOpacity
+                        key={part.key}
+                        testID={`feedback-jump-${part.targetType}-${part.targetId}`}
+                        onPress={() => scrollToSection(part.key)}
+                        activeOpacity={0.8}
+                        style={[
+                          st.groupJumpPill,
+                          partEntry
+                            ? { backgroundColor: pill.bg, borderColor: pill.border }
+                            : null,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            st.groupJumpText,
+                            partEntry ? { color: pill.text, fontWeight: '800' } : null,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {partEntry ? `✓ ${shortTitle}` : shortTitle}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Section 1: Base Weapon / Base Fighter */}
+              <View
+                style={st.sectionBlock}
+                testID={`feedback-section-${currentItem.targetType}-${currentItem.targetId}`}
+                onLayout={e => {
+                  sectionYRef.current[currentItem.key] = e.nativeEvent.layout.y;
+                }}
+              >
+                <View style={st.sectionEyebrowRow}>
+                  <View style={[st.sectionEyebrowPill, { backgroundColor: COLORS.tealSurface }]}>
+                    <Text style={st.sectionEyebrowText}>{baseNoun}</Text>
+                  </View>
+                  <Text style={st.sectionEyebrowName} numberOfLines={1}>
+                    {currentItem.name}
+                  </Text>
+                </View>
+                <FeedbackItemCard item={currentItem} hideRelated />
+                <FeedbackComposer
+                  targetType={currentItem.targetType}
+                  targetId={currentItem.targetId}
+                  existing={store.entriesByKey[currentItem.key]}
+                  headerLabel={`${baseNoun} FEEDBACK`}
+                  headerAccent={COLORS.tealSurface}
+                  compact
+                />
+              </View>
+
+              {/* Sections 2..4: Each Evolution (or Late-Game Passive) with its own Composer */}
+              {currentChildren.map((child, idx) => (
+                <View
+                  key={child.key}
+                  style={st.sectionBlock}
+                  testID={`feedback-section-${child.targetType}-${child.targetId}`}
+                  onLayout={e => {
+                    sectionYRef.current[child.key] = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <View style={st.sectionEyebrowRow}>
+                    <View style={[st.sectionEyebrowPill, { backgroundColor: '#6D28D9' }]}>
+                      <Text style={st.sectionEyebrowText}>
+                        {childNoun} {idx + 1} OF {currentChildren.length}
+                      </Text>
+                    </View>
+                    <Text style={st.sectionEyebrowName} numberOfLines={1}>
+                      {child.name}
+                    </Text>
+                  </View>
+                  <FeedbackItemCard item={child} />
+                  <FeedbackComposer
+                    targetType={child.targetType}
+                    targetId={child.targetId}
+                    existing={store.entriesByKey[child.key]}
+                    headerLabel={`${childNoun} ${idx + 1} FEEDBACK · ${child.name}`}
+                    headerAccent="#6D28D9"
+                    compact
+                  />
+                </View>
+              ))}
+
+              {/* Bottom Weapon/Fighter Page Navigation */}
+              {filteredItems.length > 1 ? (
+                <View style={st.bottomNavRow}>
+                  <TouchableOpacity
+                    testID="feedback-deck-bottom-prev"
+                    onPress={() => goStep(-1)}
+                    style={st.bottomPrevBtn}
+                  >
+                    <Text style={st.bottomPrevText}>← Prev {pageNoun}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="feedback-deck-bottom-next"
+                    onPress={() => goStep(1)}
+                    style={st.bottomNextBtn}
+                  >
+                    <Text style={st.bottomNextText}>
+                      Next {pageNoun} ({currentGroupRatedCount}/{currentGroupParts.length} rated) →
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </>
+          ) : currentItem ? (
             <>
               <FeedbackItemCard item={currentItem} />
               <FeedbackComposer
                 targetType={currentItem.targetType}
                 targetId={currentItem.targetId}
                 existing={store.entriesByKey[currentItem.key]}
+                headerLabel={
+                  currentItem.targetType === 'evolution'
+                    ? `EVOLUTION FEEDBACK · ${currentItem.name}`
+                    : `PASSIVE FEEDBACK · ${currentItem.name}`
+                }
+                headerAccent="#6D28D9"
                 onSaveAndNext={filteredItems.length > 1 ? handleSaveAndNext : undefined}
               />
             </>
           ) : null}
 
           <Text style={st.tipFooter}>
-            Tip: You can also hold any weapon, evolution, fighter, or passive in-game to leave quick feedback mid-run.
+            Tip: Long-press any base weapon, evolution, fighter, or passive in-game to rate that exact item on the spot.
           </Text>
         </ScrollView>
       )}
@@ -745,8 +965,8 @@ const st = StyleSheet.create({
   },
   deckContent: {
     paddingHorizontal: 12,
-    paddingBottom: 28,
-    gap: 10,
+    paddingBottom: 32,
+    gap: 12,
     maxWidth: 640,
     width: '100%',
     alignSelf: 'center',
@@ -777,6 +997,114 @@ const st = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#6E6257',
+  },
+  groupStrip: {
+    backgroundColor: COLORS.ivoryCard,
+    borderRadius: RADIUS.module,
+    borderWidth: 1.5,
+    borderColor: '#CFC6BC',
+    padding: 9,
+    gap: 7,
+  },
+  groupStripHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  groupStripTitle: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: COLORS.deepOnyx,
+    flexShrink: 1,
+  },
+  groupStripHint: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#8B8177',
+  },
+  groupJumpRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  groupJumpPill: {
+    flexGrow: 1,
+    flexBasis: '22%',
+    minWidth: 74,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#D6CEC4',
+    backgroundColor: COLORS.canvasWhite,
+    alignItems: 'center',
+  },
+  groupJumpText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.slateCharcoal,
+  },
+  sectionBlock: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  sectionEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionEyebrowPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  sectionEyebrowText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: COLORS.canvasWhite,
+  },
+  sectionEyebrowName: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: COLORS.slateCharcoal,
+    flexShrink: 1,
+  },
+  bottomNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  bottomPrevBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: RADIUS.button,
+    borderWidth: 2,
+    borderColor: COLORS.slateCharcoal,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  bottomPrevText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.slateCharcoal,
+  },
+  bottomNextBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: RADIUS.button,
+    borderWidth: 2,
+    borderColor: COLORS.deepOnyx,
+    backgroundColor: COLORS.actionYellow,
+  },
+  bottomNextText: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: COLORS.deepOnyx,
   },
   listContent: {
     paddingHorizontal: 12,
@@ -813,6 +1141,15 @@ const st = StyleSheet.create({
   listRowSub: {
     fontSize: 12,
     color: '#6E6257',
+  },
+  listBadgesCol: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  listSubCount: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#8B8177',
   },
   statusPill: {
     paddingHorizontal: 8,

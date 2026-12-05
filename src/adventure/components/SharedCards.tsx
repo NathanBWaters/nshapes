@@ -186,9 +186,14 @@ export const WeaponEvolutionRow: React.FC<{
   onPress?: () => void;
   testID?: string;
 }> = ({ evolution, weapon, labTier = 0, colorblind = false, onPress, testID }) => {
+  const { openItemFeedback } = useItemFeedback();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
   const secs = Math.round((evolution.durationMs + Math.max(0, labTier) * 2000) / 1000);
   const cond = evolutionConditionShort(evolution, colorblind);
+  const handleFeedback = () => {
+    sfx('confirm');
+    openItemFeedback({ targetType: 'evolution', targetId: evolution.id });
+  };
   const body = (
     <>
       <Icon name={evolution.icon} size={18} color={TONE.evoReady} />
@@ -205,12 +210,29 @@ export const WeaponEvolutionRow: React.FC<{
   );
   if (onPress) {
     return (
-      <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.85} style={st.evoRow}>
+      <TouchableOpacity
+        testID={testID}
+        onPress={onPress}
+        onLongPress={handleFeedback}
+        delayLongPress={900}
+        activeOpacity={0.85}
+        style={st.evoRow}
+      >
         {body}
       </TouchableOpacity>
     );
   }
-  return <View testID={testID} style={st.evoRow}>{body}</View>;
+  return (
+    <TouchableOpacity
+      testID={testID}
+      onLongPress={handleFeedback}
+      delayLongPress={900}
+      activeOpacity={0.92}
+      style={st.evoRow}
+    >
+      {body}
+    </TouchableOpacity>
+  );
 };
 
 /** Displays active shared Synergy Graph links across a weapon belt (e.g., Burn ×2, Blast ×3). */

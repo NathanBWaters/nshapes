@@ -81,11 +81,15 @@ export interface FeedbackComposerProps {
   targetId: string;
   existing?: ItemFeedbackEntry;
   fightContext?: FeedbackFightContext;
-  /** Optional "Save & Next" action shown in Deck mode for rapid reviewing */
+  /** Optional explicit scope header (e.g. "BASE WEAPON FEEDBACK" or "EVOLUTION 1 OF 3 FEEDBACK") */
+  headerLabel?: string;
+  /** Optional accent color for the header label & border */
+  headerAccent?: string;
+  /** Optional "Save & Next" action shown in single-item Deck mode for rapid reviewing */
   onSaveAndNext?: () => void;
   /** Called right after saving (e.g. to close modal or show toast) */
   onSaved?: (entry: ItemFeedbackEntry) => void;
-  /** Compact spacing for the in-game quick modal */
+  /** Compact spacing for the in-game quick modal or multi-section pages */
   compact?: boolean;
 }
 
@@ -94,6 +98,8 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
   targetId,
   existing,
   fightContext,
+  headerLabel,
+  headerAccent,
   onSaveAndNext,
   onSaved,
   compact = false,
@@ -159,8 +165,54 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
     setJustSaved(false);
   };
 
+  const savedVerdictMeta = existing
+    ? VERDICT_OPTIONS.find(v => v.id === existing.verdict)
+    : undefined;
+
   return (
-    <View style={[st.wrap, compact && st.wrapCompact]} testID={`feedback-composer-${targetType}-${targetId}`}>
+    <View
+      style={[
+        st.wrap,
+        compact && st.wrapCompact,
+        headerAccent ? { borderColor: headerAccent } : null,
+      ]}
+      testID={`feedback-composer-${targetType}-${targetId}`}
+    >
+      {headerLabel ? (
+        <View style={st.composerHeader}>
+          <Text
+            style={[
+              st.composerHeaderLabel,
+              headerAccent ? { color: headerAccent } : null,
+            ]}
+            numberOfLines={1}
+          >
+            {headerLabel}
+          </Text>
+          {existing && savedVerdictMeta ? (
+            <View
+              style={[
+                st.savedStatusPill,
+                {
+                  backgroundColor: savedVerdictMeta.activeBg,
+                  borderColor: savedVerdictMeta.activeBorder,
+                },
+              ]}
+              testID={`feedback-saved-badge-${targetType}-${targetId}`}
+            >
+              <Text
+                style={[st.savedStatusText, { color: savedVerdictMeta.activeText }]}
+                numberOfLines={1}
+              >
+                ✓ {savedVerdictMeta.label}
+              </Text>
+            </View>
+          ) : (
+            <Text style={st.unratedStatusText}>Not rated yet</Text>
+          )}
+        </View>
+      ) : null}
+
       {existing?.status === 'addressed' && (
         <View style={st.addressedBanner} testID="feedback-addressed-banner">
           <View style={st.addressedHeader}>
@@ -340,6 +392,38 @@ const st = StyleSheet.create({
   wrapCompact: {
     padding: 10,
     gap: 6,
+  },
+  composerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
+    borderColor: '#E5DDD3',
+  },
+  composerHeaderLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: COLORS.slateCharcoal,
+    flexShrink: 1,
+  },
+  savedStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
+  savedStatusText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  unratedStatusText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#8B8177',
   },
   addressedBanner: {
     backgroundColor: '#ECFDF5',

@@ -97,7 +97,7 @@ function buildCatalog(): readonly FeedbackCatalogItem[] {
       copyText: w.description,
       copySnapshot: snapshot,
       icon: (w.icon as IconName) || 'lorc/crossed-swords',
-      searchHaystack: `${w.name} ${w.id} ${role} ${snapshot} ${evos.map(e => e.name).join(' ')}`.toLowerCase(),
+      searchHaystack: `${w.name} ${w.id} ${role} ${snapshot} ${evos.map(e => `${e.name} ${e.tagline}`).join(' ')}`.toLowerCase(),
       weapon: w,
     });
   }
@@ -156,6 +156,7 @@ function buildCatalog(): readonly FeedbackCatalogItem[] {
   for (const f of FIGHTERS) {
     const snapshot = buildFighterCopySnapshot(f);
     const coreNames = f.passives.map(pid => getPassive(pid).name);
+    const scalingPassives = scalingPassivesForFighter(f.name);
     items.push({
       key: feedbackItemKey('fighter', f.name),
       targetType: 'fighter',
@@ -165,7 +166,7 @@ function buildCatalog(): readonly FeedbackCatalogItem[] {
       copyText: f.blurb,
       copySnapshot: snapshot,
       icon: f.icon,
-      searchHaystack: `${f.name} ${f.shortName} ${snapshot}`.toLowerCase(),
+      searchHaystack: `${f.name} ${f.shortName} ${snapshot} ${scalingPassives.map(p => `${p.name} ${p.tagline}`).join(' ')}`.toLowerCase(),
       fighter: f,
     });
   }
