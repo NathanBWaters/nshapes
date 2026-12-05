@@ -216,7 +216,6 @@ describe('[GP-11] Role sharpening & utility purity', () => {
     'field-stone',
     'fortunes-favor',
     'crystal-orb',
-    'second-chance',
     'fortune-token',
     'fortunes-blessing',
   ] as const;

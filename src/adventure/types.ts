@@ -866,7 +866,9 @@ export type WeaponGrowthSetTest =
   | 'hinted'
   | 'rainbow'
   | 'lowHearts'
-  | 'unhintedHoard';
+  | 'unhintedHoard'
+  | 'allDiffColor'
+  | 'allCircle';
 
 /** Widened canonical growth watch union supported by `engine/growth.ts`. */
 export type WeaponGrowthWatch =

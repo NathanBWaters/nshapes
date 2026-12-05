@@ -93,6 +93,10 @@ const passes = (d: Draft, test: WeaponGrowthSetTest | undefined, ev: Extract<Gro
       const color = ev.cards[0]?.color;
       return !!color && ev.cards.every(c => c.color === color) && d.growthMemo.lastSetColor === color;
     }
+    case 'allDiffColor':
+      return new Set(ev.cards.map(c => c.color)).size === 3;
+    case 'allCircle':
+      return ev.cards.length === 3 && ev.cards.every(c => c.shape === 'oval');
   }
 };
 

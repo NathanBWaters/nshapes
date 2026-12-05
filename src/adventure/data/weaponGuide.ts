@@ -48,7 +48,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': { kind: 'luck', tip: 'Triggers automatically when you match! Blasts hit cards next to your Set, so Sets near the middle of the board blast more cards than Sets on the edge.', events: ['blast'] },
   'rainbow-charm': { kind: 'hunt', tip: 'Triggers automatically when you match three cards with nothing in common (all different shapes, colors, and numbers). Pairs brilliantly with Clarity Lens.', events: ['rainbow'] },
-  'flint-spark': { kind: 'luck', tip: 'Triggers automatically when you match! Ignited cards burn immediately carrying your Set multipliers and can jump to neighbors in a rapid cascade.', look: FIRE, events: ['fire'], calls: ['Burn'] },
+  'flint-spark': { kind: 'luck', tip: 'Unlike Blast Powder, Fire spreads in chains, carries your Set multipliers, and permanently scorches every burned spot with Board-Slot Power.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
   'prismatic-ray': { kind: 'luck', tip: 'Triggers automatically when you match! A laser clears a whole row or column, so a bigger board means a bigger laser.', events: ['laser'] },
   'chaos-shard': { kind: 'luck', tip: 'Triggers automatically when you match! Each bounce can bounce again. Nothing to aim: just keep making Sets.', events: ['ricochet'] },
   'war-drum': { kind: 'rhythm', tip: 'Speed is everything. Three quick Sets slam the enemy and add temporary Card Power to all current board cards (lost when matched, unlike permanent Board-Slot Power).', events: ['empowered'] },
@@ -89,18 +89,18 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
   // ── Board ─────────────────────────────────────────────────────────────────
   'field-stone': { kind: 'always', tip: 'More cards on the board from the first second means more Sets to spot, bigger lasers, and stronger big-board builds.' },
-  'growth-seed': { kind: 'luck', tip: 'Each growth adds +2 temporary Card Power to every card currently on the board, and keeps buffing current cards even at max board size.', events: ['grow'], calls: ['Bloom'] },
+  'growth-seed': { kind: 'luck', tip: 'Chain 3 all-Circle Sets in a row to boost its board-growth chance by +10% (up to +30%); every growth also adds +2 Card Power to every card on the board.', events: ['grow'], calls: ['Bloom'] },
   'clarity-lens': { kind: 'rhythm', tip: 'Makes one card feature (shape, color, or number — and up to two at level 3+) match across every card so Sets jump right off the screen.', events: ['simplified'] },
   'wild-card': { kind: 'hunt', tip: 'A Wild Card makes a Set with ANY two other cards, arrives Holo, and adds +2 temporary Card Power to every card on the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
 
   // ── Hearts, Overshields & Graces ──────────────────────────────────────────
   'mending-charm': { kind: 'luck', tip: 'Triggers automatically when you match: heals a lost heart, or grants an Overshield (blocks your next heart loss) when your hearts are already full.', events: ['heal'] },
-  'life-vessel': { kind: 'always', tip: 'Adds extra max hearts and heals you at the start of every wave so you can weather long multi-wave fights.' },
+  'life-vessel': { kind: 'luck', tip: 'Adds extra max hearts and has a steady chance per Set to heal 1 heart — stay at full hearts to grow even more max hearts.', events: ['heal'] },
   'life-link': { kind: 'rhythm', tip: 'Adds max hearts and a free Overshield every wave. Stay at full hearts to blast 2 cards every 4th Set, or let a lost heart blast 4 cards right back.' },
   'soul-harvest': { kind: 'luck', tip: 'Destroying extra cards (blasts, fire, lasers, ricochets) can heal you, and every heal hits the foe back — even when your hearts are full.' },
   'revenge-linker': { kind: 'rhythm', tip: 'Links 2 cards and hits every 4th Set or whenever you defuse a trap. If you lose a heart, it blasts a card (and its links) and links 2 more cards.', look: LINK },
-  'second-chance': { kind: 'always', tip: 'Gives extra starting Graces (1-feature near-miss saves) and can refund a spent Grace so small slips keep you safely in the fight.', events: ['grace'] },
-  'fortune-token': { kind: 'luck', tip: 'Earns Graces (1-feature near-miss saves) on Sets and gives you +1 Grace at the start of every wave for steady, fearless matching.' },
+  'second-chance': { kind: 'always', tip: 'Gives extra starting Graces and turns every Grace you hold into extra Set damage — spend Graces to save slips, or hoard them for big hits.', events: ['grace'] },
+  'fortune-token': { kind: 'luck', tip: 'Chain 3 all-different-color Sets in a row to boost its Grace chance by +10% (up to +40%), plus +1 Grace at the start of every wave.' },
   'grace-conduit': { kind: 'reaction', tip: 'Fires a row laser every 3rd Set while you hold a Grace, and turns near-miss Grace saves into laser counter-punches.' },
   'chaos-conduit': { kind: 'luck', tip: 'Blasts can earn you fresh Graces, and whenever a Grace saves you it triggers a 2×2 blast right back.' },
 

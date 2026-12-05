@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E39",
-  "currentAppVersion": "0.1.275",
+  "currentEraId": "E40",
+  "currentAppVersion": "0.1.281",
   "eras": [
     {
       "id": "E0",
@@ -808,16 +808,37 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E40",
+      "minVersion": "0.1.281",
+      "date": "2026-12-05",
+      "commit": "38a46dca",
+      "summary": "Feedback sweep #1: Life Vessel 10% heal chance, Fortune Token color-streak growth, Growth Seed Circle-streak growth, Second Chance Grace-hoard damage tradeoff, Flint Spark scorched Board-Slot Power",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "6cc60e803cbd77a9",
-      "src/adventure/engine/run.ts": "0aec9dbc86c90fca",
+      "virtual:globalConstants": "347c4af8bd8049df",
+      "src/adventure/engine/run.ts": "fb03a528812c2b28",
       "src/adventure/engine/fight.ts": "041f35beea84aa25",
       "src/adventure/engine/gear.ts": "d59a50201edc8c2a",
       "src/adventure/engine/evolutions.ts": "f1570de4d6492b99",
-      "src/adventure/engine/growth.ts": "045c150f88a85525",
+      "src/adventure/engine/growth.ts": "7bc85daf3fbab77a",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "5aeb6a55e73ea259",
       "src/adventure/engine/passives.ts": "079d2b46e427d1f0",
@@ -830,7 +851,7 @@
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "500db6f405fda01c",
       "src/adventure/data/parry.ts": "3d32ceeaeec9102a",
-      "src/adventure/data/weaponStats.ts": "25e78fa068944a80",
+      "src/adventure/data/weaponStats.ts": "d42bf4ec6bc2e8a4",
       "src/adventure/data/upgrades.ts": "4b7fc4d1e366d705",
       "src/adventure/data/armory.ts": "1a1f1f91e5b848ad",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
@@ -869,19 +890,19 @@
         "echo-stone": "e23ca1f2ce7aafe1",
         "encore-mask": "644bf17436e4c974",
         "field-stone": "ce4359e5a17c4ea8",
-        "flint-spark": "5c35690d94cc7260",
+        "flint-spark": "2f333bc02cf82237",
         "fog-lantern": "c20fe6722bbb6231",
-        "fortune-token": "7b379d25ac72aea2",
+        "fortune-token": "ce3ccf7a4303bc8c",
         "fortunes-blessing": "0af74b316959645b",
         "fortunes-favor": "bbb1e85cff488522",
         "glass-sword": "5090a20b7e90d480",
         "grace-conduit": "da6700d9344d694c",
         "greedy-chest": "a6ca1f52e3fc45ab",
-        "growth-seed": "834be2f6ab107a94",
+        "growth-seed": "05ccbd44f9975005",
         "hot-potato": "8f06ae5abbe35d17",
         "ice-block": "c07a165a64eff01b",
         "life-link": "d30a1e9193215714",
-        "life-vessel": "ff5945e9a3fe23f4",
+        "life-vessel": "74488997ca79b430",
         "long-fuse": "b79282fc81187ccf",
         "magnet": "31164c030a990e57",
         "mending-charm": "12617bf46f0b5e39",

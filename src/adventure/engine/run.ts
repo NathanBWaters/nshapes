@@ -988,7 +988,7 @@ const applyMatch = (
   };
   const tricks = gearSetBonus(d, gearSet);
   const passives = passiveSetDamageBreakdown(d, sinceLastRealMs);
-  const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints;
+  const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints + (m.graceHeldDamage ?? 0) * d.stats.graces;
   for (const { key, source } of sources) {
     if (key === 'growth') continue;
     const hh = (source.modifiers?.hintHeldDamage ?? 0) * d.stats.hints;
@@ -1004,6 +1004,19 @@ const applyMatch = (
         ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
       });
     }
+    const gh = (source.modifiers?.graceHeldDamage ?? 0) * d.stats.graces;
+    if (gh !== 0) {
+      const info = describeSource(key);
+      const srcEvoId = key.startsWith('evo:') ? key.slice(4) : undefined;
+      flatItems.push({
+        label: info.label,
+        amount: gh,
+        note: `${d.stats.graces} Grace${d.stats.graces === 1 ? '' : 's'} held`,
+        ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}),
+        scalingTier: key.startsWith('scaling_passive:') ? 'scaling' : 'base',
+        ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
+      });
+    }
   }
   for (const g of growthEntries) {
     const hh = (g.mods.hintHeldDamage ?? 0) * g.stacks * d.stats.hints;
@@ -1012,6 +1025,16 @@ const applyMatch = (
         label: g.wName,
         amount: hh,
         note: `${d.stats.hints} hint${d.stats.hints === 1 ? '' : 's'} held`,
+        sourceRef: `weapon:${g.wId}`,
+        scalingTier: 'scaling',
+      });
+    }
+    const gh = (g.mods.graceHeldDamage ?? 0) * g.stacks * d.stats.graces;
+    if (gh !== 0) {
+      flatItems.push({
+        label: g.wName,
+        amount: gh,
+        note: `${d.stats.graces} Grace${d.stats.graces === 1 ? '' : 's'} held`,
         sourceRef: `weapon:${g.wId}`,
         scalingTier: 'scaling',
       });

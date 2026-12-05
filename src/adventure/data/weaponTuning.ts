@@ -54,6 +54,18 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     effects: { fireSpreadChance: 15, burnDamage: 1 },
     perLevel: { fireSpreadChance: 5, burnDamage: 0.5 },
     byLevel: { fireSpreadChance: [15, 15, 20, 20, 25] },
+    extra: {
+      scorch: { label: 'Board-Slot Power per fire', unit: 'dmg', base: 1, perLevel: 0.5, byLevel: [1, 1, 2, 2, 3], tunable: false },
+    },
+    rider: v => ({
+      rules: [
+        {
+          trigger: { on: 'weapon', kind: 'fire' },
+          effects: [{ do: 'empowerSlots', amount: v.scorch, target: 'matched' }],
+          callout: 'Scorched!',
+        },
+      ],
+    }),
   },
   'prismatic-ray': {
     effects: { laserChance: 15, laserDamage: 3 },
@@ -91,7 +103,8 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Board ─────────────────────────────────────────────────────────────────
   'growth-seed': {
     effects: { boardGrowthChance: 15 },
-    perLevel: { boardGrowthChance: 5 },
+    perLevel: { boardGrowthChance: 2.5 },
+    byLevel: { boardGrowthChance: [15, 15, 20, 20, 25] },
     rider: () => ({ rules: [{ trigger: { on: 'weapon', kind: 'growth' }, effects: [{ do: 'empowerBoard', amount: 2 }], callout: 'Bloom!' }] }),
   },
   // Pure board expansion: clean integer +3..+7 starting field size
@@ -118,17 +131,11 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
       ],
     }),
   },
-  // Pure HP tank: clean integer +1..+3 max hearts + heals every wave start (2♥ at Lv 4+), no vigor DPS rider
+  // Pure HP tank: clean integer +1..+3 max hearts + 10%..20% chance per Set to heal 1 heart (no DPS rider)
   'life-vessel': {
-    effects: { maxHealth: 1, health: 1 },
-    perLevel: { maxHealth: 0.5, health: 0.5 },
-    byLevel: { maxHealth: [1, 1, 2, 2, 3], health: [1, 1, 2, 2, 3] },
-    extra: {
-      waveHeal: { label: 'Wave-start heal', unit: 'count', base: 1, perLevel: 0.25, byLevel: [1, 1, 1, 2, 2], tunable: false },
-    },
-    rider: v => ({
-      rules: [{ trigger: { on: 'waveStart' }, effects: [{ do: 'heal', amount: v.waveHeal }], callout: 'Vitality!' }],
-    }),
+    effects: { maxHealth: 1, health: 1, healingChance: 10 },
+    perLevel: { maxHealth: 0.5, health: 0.5, healingChance: 2.5 },
+    byLevel: { maxHealth: [1, 1, 2, 2, 3], health: [1, 1, 2, 2, 3], healingChance: [10, 10, 15, 15, 20] },
   },
   'soul-harvest': {
     effects: { ricochetChance: 15, ricochetDamage: 1, bridgeChance: 15 },
@@ -157,28 +164,19 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
 
   // ── Graces (Survival) ─────────────────────────────────────────────────────
-  // Safety Cushion: clean +2..+5 starting Graces + 20%→40% chance spent Grace isn't consumed (zero DPS rider)
+  // Grace Hoarder: clean +2..+5 starting Graces + +2..+6 Set damage per Grace held (spend to survive, or hoard for power!)
   'second-chance': {
     effects: { graces: 2 },
     perLevel: { graces: 1 },
     byLevel: { graces: [2, 3, 3, 4, 5] },
-    extra: { keepChance: { label: 'Grace keep chance', unit: '%', base: 20, perLevel: 5 } },
-    rider: v => ({
-      rules: [
-        {
-          trigger: { on: 'graceUsed' },
-          when: [{ kind: 'chance', pct: v.keepChance }],
-          effects: [{ do: 'grace', amount: 1 }],
-          callout: 'Spared!',
-        },
-      ],
-    }),
+    extra: { perGrace: dmg('Set damage per Grace held', 2, 1) },
+    rider: v => ({ modifiers: { graceHeldDamage: v.perGrace } }),
   },
-  // Grace Generator: steady Grace gain per Set + refills 1 Grace on wave start (zero DPS rider)
+  // Grace Generator: 10%..20% base Grace chance (grows +10% per 3 all-different-color Sets in a row, up to +40%) + 1 Grace each wave
   'fortune-token': {
-    effects: { graceGainChance: 15 },
-    perLevel: { graceGainChance: 5 },
-    byLevel: { graceGainChance: [15, 15, 20, 20, 25] },
+    effects: { graceGainChance: 10 },
+    perLevel: { graceGainChance: 2.5 },
+    byLevel: { graceGainChance: [10, 10, 15, 15, 20] },
     rider: () => ({
       rules: [{ trigger: { on: 'waveStart' }, effects: [{ do: 'grace', amount: 1 }], callout: 'Lucky Wave!' }],
     }),

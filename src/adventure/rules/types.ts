@@ -837,6 +837,8 @@ export interface Modifiers {
   clockSlowPct?: number;
   /** Set damage per hint held */
   hintHeldDamage?: number;
+  /** Set damage per Grace held (Second Chance hoard-vs-spend tradeoff) */
+  graceHeldDamage?: number;
   /** % chance a simplify unifies a second trait as well */
   doubleClarityChance?: number;
   /** Magnet: extra marked cards on the board */

@@ -576,7 +576,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   // ── 1. Damage (9) ──
   'blast-powder': profile('blast-powder', ['destruction'], ['destruction']),
   'rainbow-charm': profile('rainbow-charm', ['prism'], ['prism']),
-  'flint-spark': profile('flint-spark', ['burn'], ['burn']),
+  'flint-spark': profile('flint-spark', ['burn', 'board_power'], ['burn']),
   'prismatic-ray': profile('prismatic-ray', ['destruction'], ['destruction']),
   'chaos-shard': profile('chaos-shard', ['destruction'], ['destruction']),
   'war-drum': profile('war-drum', ['streaks', 'board_power'], ['streaks']),
@@ -612,7 +612,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
 
   // ── 4. Board (4) ──
   'field-stone': profile('field-stone', ['field_size'], ['field_size']),
-  'growth-seed': profile('growth-seed', ['field_size', 'board_power'], ['field_size']),
+  'growth-seed': profile('growth-seed', ['field_size', 'board_power'], ['field_size', 'shape_circle']),
   'clarity-lens': profile('clarity-lens', ['prism'], ['prism']),
   'wild-card': profile('wild-card', ['holo', 'prism', 'board_power'], ['holo', 'prism']),
 
@@ -623,7 +623,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'soul-harvest': profile('soul-harvest', ['vitality', 'destruction'], ['destruction', 'vitality']),
   'revenge-linker': profile('revenge-linker', ['links', 'destruction'], ['hazards', 'vitality'], ['vitality']),
   'second-chance': profile('second-chance', ['graces'], ['graces']),
-  'fortune-token': profile('fortune-token', ['graces'], ['graces']),
+  'fortune-token': profile('fortune-token', ['graces'], ['graces', 'prism']),
   'grace-conduit': profile('grace-conduit', ['graces', 'destruction'], ['graces']),
   'chaos-conduit': profile('chaos-conduit', ['destruction', 'graces'], ['destruction', 'graces']),
 

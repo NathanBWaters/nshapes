@@ -93,20 +93,50 @@ describe('the growth table', () => {
   });
 
   it('keeps Tier 1 easy weapons clean in NO_GROWTH while giving Tier 2/3 skill weapons uncapped compounding tracks', () => {
-    for (const id of ['field-stone', 'growth-seed', 'blast-powder', 'mending-charm', 'echo-stone', 'chaos-shard', 'rally-horn']) {
+    for (const id of ['field-stone', 'blast-powder', 'mending-charm', 'echo-stone', 'chaos-shard', 'rally-horn']) {
       expect(WEAPON_GROWTH[id]).toBeUndefined();
       expect(NO_GROWTH[id]).toBeTruthy();
     }
-    // 4 Tier 1 pure-utility + 14 Tier 2 tactical + 14 Tier 3 hard/high-risk = 32 growth weapons (28 in NO_GROWTH)
-    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(32);
-    expect(Object.keys(NO_GROWTH)).toHaveLength(28);
+    // 6 Tier 1 pure-utility + 14 Tier 2 tactical + 14 Tier 3 hard/high-risk = 34 growth weapons (26 in NO_GROWTH)
+    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(34);
+    expect(Object.keys(NO_GROWTH)).toHaveLength(26);
     for (const id of Object.keys(WEAPON_GROWTH)) {
       expect(NO_GROWTH[id]).toBeUndefined();
     }
     expect(WEAPON_GROWTH['chrono-shard']).toHaveLength(1);
+    expect(WEAPON_GROWTH['fortune-token']).toHaveLength(1);
+    expect(WEAPON_GROWTH['growth-seed']).toHaveLength(1);
     expect(WEAPON_GROWTH['pinata']).toHaveLength(1);
     expect(WEAPON_GROWTH['pinata'][0].max).toBeUndefined();
     expect(WEAPON_GROWTH['pinata'][0].compoundingMult).toBe(1.1);
+  });
+
+  it('Fortune Token & Growth Seed grow +10% chance on unbroken 3-Set color/Circle streaks', () => {
+    let ft = held(['fortune-token']);
+    const startGracePct = ft.stats.graceGainChance;
+    // 2 all-different-color Sets, then 1 same-color breaks streak, then 3 in a row grants +10%
+    ft = matchAt(ft, [0, 1, 2], RAINBOW);
+    ft = matchAt(ft, [0, 1, 2], RAINBOW);
+    ft = matchAt(ft, [0, 1, 2], RED);
+    expect(stacksOf(ft, 'fortune-token')).toBe(0);
+    ft = matchAt(ft, [0, 1, 2], RAINBOW);
+    ft = matchAt(ft, [0, 1, 2], RAINBOW);
+    ft = matchAt(ft, [0, 1, 2], RAINBOW);
+    expect(stacksOf(ft, 'fortune-token')).toBe(1);
+    expect(ft.stats.graceGainChance).toBe(startGracePct + 10);
+
+    let gs = held(['growth-seed']);
+    const startGrowPct = gs.stats.boardGrowthChance;
+    // RED uses shape: 'oval' (Circle); SAME_NUMBER has mixed shapes so it breaks the streak
+    gs = matchAt(gs, [0, 1, 2], RED);
+    gs = matchAt(gs, [0, 1, 2], RED);
+    gs = matchAt(gs, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(gs, 'growth-seed')).toBe(0);
+    gs = matchAt(gs, [0, 1, 2], RED);
+    gs = matchAt(gs, [0, 1, 2], RED);
+    gs = matchAt(gs, [0, 1, 2], RED);
+    expect(stacksOf(gs, 'growth-seed')).toBe(1);
+    expect(gs.stats.boardGrowthChance).toBe(startGrowPct + 10);
   });
 });
 
@@ -496,7 +526,7 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
 });
 
 describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines', () => {
-  const TIER_1_UTILITY = ['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card'];
+  const TIER_1_UTILITY = ['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card', 'fortune-token', 'growth-seed'];
   const TIER_2 = [
     'war-drum', 'pinata', 'magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out',
     'snowball', 'twin-seed', 'tar-pit', 'revenge-linker', 'seeker-lens', 'temporal-rift',
@@ -647,5 +677,37 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.slotBonus?.[4]).toBeGreaterThanOrEqual(2);
     expect(s.slotBonus?.[5]).toBeGreaterThanOrEqual(2);
     expect(s.fightScaling?.fightMults?.['growth:collectors-album:0']?.value).toBeCloseTo(1.2, 4);
+  });
+
+  it('Second Chance grants +2 starting Graces and +2 Set damage per Grace held (hoard vs spend tradeoff)', () => {
+    const lv1 = getArmoryWeapon('second-chance', { 'second-chance': { level: 1, tuning: {} } }) as AdventureWeapon;
+    expect(lv1.effects.graces).toBe(2);
+    expect(lv1.modifiers?.graceHeldDamage).toBe(2);
+    let s = held(['second-chance'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    expect(s.stats.graces).toBe(2); // +2 starting Graces from Lv 1 Second Chance
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    const receiptWith2 = s.log[s.log.length - 1].set!;
+    expect(receiptWith2.flatItems).toContainEqual(expect.objectContaining({ label: 'Second Chance', note: '2 Graces held', amount: 4 }));
+    // Spend down to 1 Grace -> flat bonus shrinks from +4 to +2
+    s = matchAt({ ...s, stats: { ...s.stats, graces: 1 } }, [0, 1, 2], SAME_NUMBER);
+    const receiptWith1 = s.log[s.log.length - 1].set!;
+    expect(receiptWith1.flatItems).toContainEqual(expect.objectContaining({ label: 'Second Chance', note: '1 Grace held', amount: 2 }));
+  });
+
+  it('Life Vessel uses clean 10%..20% healingChance across Lv 1–5 instead of guaranteed wave-start heal', () => {
+    const lv1 = getArmoryWeapon('life-vessel', { 'life-vessel': { level: 1, tuning: {} } }) as AdventureWeapon;
+    const lv5 = getArmoryWeapon('life-vessel', { 'life-vessel': { level: 5, tuning: {} } }) as AdventureWeapon;
+    expect(lv1.effects.healingChance).toBe(10);
+    expect(lv5.effects.healingChance).toBe(20);
+    expect(lv1.rules ?? []).toHaveLength(0);
+  });
+
+  it('Flint Spark permanently scorches matched board spots (+1 Board-Slot Power) when fire procs', () => {
+    const level = testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] });
+    let s = held(['flint-spark'], { level });
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER, false, { fireCards: [s.board[3]] });
+    expect(s.slotBonus?.[0]).toBeGreaterThanOrEqual(1);
+    expect(s.slotBonus?.[1]).toBeGreaterThanOrEqual(1);
+    expect(s.slotBonus?.[2]).toBeGreaterThanOrEqual(1);
   });
 });

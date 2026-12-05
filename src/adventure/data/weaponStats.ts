@@ -175,20 +175,20 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +2 Card Power to current cards`,
   }),
   'flint-spark': v => ({
-    description: `${pct(v.fireSpreadChance)} chance per Set to ignite adjacent cards. Each burned card deals ${num(2 + v.burnDamage)} damage (carrying your Set's multipliers) and may spread fire.`,
-    shortDescription: `${pct(v.fireSpreadChance)} fire, ${num(2 + v.burnDamage)} damage per burned card`,
+    description: `${pct(v.fireSpreadChance)} chance per Set to start chain fire (${num(2 + v.burnDamage)} damage per card, boosted by Set multipliers) and leave +${count(v.scorch)} permanent Board-Slot Power on matched spots.`,
+    shortDescription: `${pct(v.fireSpreadChance)} chain fire (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
   }),
   'second-chance': v => ({
-    description: `Start every fight with +${count(v.graces)} extra ${plural(v.graces, 'Grace')}, with a ${pct(v.keepChance)} chance a spent Grace is spared and stays ready.`,
-    shortDescription: `+${count(v.graces)} ${plural(v.graces, 'Grace')}, ${pct(v.keepChance)} chance to keep spent Graces`,
+    description: `Start every fight with +${count(v.graces)} extra ${plural(v.graces, 'Grace')}. Every Grace you hold adds +${num(v.perGrace)} damage to every Set.`,
+    shortDescription: `+${count(v.graces)} ${plural(v.graces, 'Grace')}; +${num(v.perGrace)} damage per Grace held`,
   }),
   'fortune-token': v => ({
     description: `${pct(v.graceGainChance)} chance per Set to gain a Grace, plus +1 Grace at the start of every wave.`,
     shortDescription: `${pct(v.graceGainChance)} Grace on Sets & +1 Grace each wave`,
   }),
   'life-vessel': v => ({
-    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, and heal ${count(v.waveHeal)} ${plural(v.waveHeal, 'heart')} at the start of every wave.`,
-    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, heal +${count(v.waveHeal)} each wave`,
+    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with a ${pct(v.healingChance)} chance per Set to heal 1 heart.`,
+    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, ${pct(v.healingChance)} heal chance per Set`,
   }),
   'mending-charm': v => ({
     description: `${pct(v.healingChance)} chance per Set to heal 1 heart. At full hearts, grants an Overshield that blocks your next heart loss.`,

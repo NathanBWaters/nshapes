@@ -7,7 +7,7 @@
  */
 import type { IconName } from '@/components/Icon';
 import type { CharacterName, Weapon } from '@/types';
-import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
+import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import {
   ALL_SCALING_PASSIVES,
@@ -81,9 +81,9 @@ let cachedByKey: ReadonlyMap<string, FeedbackCatalogItem> | null = null;
 function buildCatalog(): readonly FeedbackCatalogItem[] {
   const items: FeedbackCatalogItem[] = [];
 
-  // 1. All 60 Armory base weapons
+  // 1. All 60 Armory base weapons (live Level-1 Adventure builds so copy & stats match in-game)
   for (const id of ALL_ARMORY_WEAPON_IDS) {
-    const w = armoryBaseWeapon(id);
+    const w = getArmoryWeapon(id);
     if (!w) continue;
     const role = roleLabel(w.id);
     const snapshot = buildWeaponCopySnapshot(w);
@@ -104,7 +104,7 @@ function buildCatalog(): readonly FeedbackCatalogItem[] {
 
   // 2. All 180 Weapon Evolutions
   for (const evo of WEAPON_EVOLUTIONS) {
-    const parent = armoryBaseWeapon(evo.weaponId);
+    const parent = getArmoryWeapon(evo.weaponId);
     const parentName = parent?.name ?? evo.weaponId;
     const cond = evolutionConditionText(evo);
     const lifecycleLabel = evo.oneShot ? 'One-Shot' : 'Permanent';
@@ -198,7 +198,7 @@ export function getCurrentCopySnapshot(targetType: FeedbackTargetType, targetId:
   const direct = lookupFeedbackItem(targetType, targetId);
   if (direct) return direct.copySnapshot;
   if (targetType === 'weapon') {
-    const w = armoryBaseWeapon(targetId);
+    const w = getArmoryWeapon(targetId);
     return w ? buildWeaponCopySnapshot(w) : '';
   }
   if (targetType === 'evolution') {

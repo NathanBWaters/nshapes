@@ -1576,6 +1576,12 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
   }
 
   for (const g of WEAPON_GROWTH[weaponId] ?? []) {
+    if (g.watch.on === 'set') {
+      if (g.watch.test === 'allCircle') out.add('shape_circle');
+      else if (g.watch.test === 'allDiffColor' || g.watch.test === 'rainbow') out.add('prism');
+      else if (g.watch.test === 'fullHearts' || g.watch.test === 'lowHearts') out.add('vitality');
+      else if (g.watch.test === 'hinted' || g.watch.test === 'unhintedHoard') out.add('hints');
+    }
     addModifiers(out, g.mods);
     if (g.now) addEffect(out, g.now);
     if (g.proc) addEffect(out, g.proc.effect);

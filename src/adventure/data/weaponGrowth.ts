@@ -33,7 +33,7 @@ const GROWTH_SOFT_CAP = { at: 3, slope: 0.25 } as const;
 const FAST_GROWTH_SOFT_CAP = { at: 2, slope: 0.2 } as const;
 
 export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
-  // ── Tier 1 Pure-Utility Growth (4 weapons — ZERO damage compounding) ──────
+  // ── Tier 1 Pure-Utility Growth (6 weapons — ZERO damage compounding) ──────
   'chrono-shard': [
     { watch: { on: 'set' }, every: 3, max: 3, mods: { clockSlowPct: 5 }, look: 'Sets you make', gives: 'the clock runs 5% slower' },
   ],
@@ -45,6 +45,28 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   ],
   'wild-card': [
     { watch: trickOn('wild'), every: 5, max: 2, mods: { wildMax: 1 }, look: 'Wild Cards you match', gives: 'allow 1 more Wild Card on the board at once' },
+  ],
+  'growth-seed': [
+    {
+      watch: { on: 'set', test: 'allCircle' },
+      every: 3,
+      unbroken: true,
+      max: 3,
+      stat: { boardGrowthChance: 10 },
+      look: 'all-Circle Sets in a row',
+      gives: 'raise board-growth chance by +10%',
+    },
+  ],
+  'fortune-token': [
+    {
+      watch: { on: 'set', test: 'allDiffColor' },
+      every: 3,
+      unbroken: true,
+      max: 4,
+      stat: { graceGainChance: 10 },
+      look: 'all-different-color Sets in a row',
+      gives: 'raise Grace chance by +10%',
+    },
   ],
 
   // ── Tier 2 Tactical / Conditional / Engine-Builders (14 scaling engines) ─
@@ -356,7 +378,6 @@ export const NO_GROWTH: Record<string, string> = {
   'echo-chamber': 'Link-to-Time bridge — evolutions carry its scaling.',
   'neural-network': 'Branching link webs already scale naturally with the board.',
   'field-stone': 'Pure board size from turn one — evolutions drive its scaling.',
-  'growth-seed': 'Every growth already expands and adds Card Power to the board.',
   'clarity-lens': 'Pure board clarity utility — evolutions carry its scaling.',
   'rainbow-charm': 'Clean Rainbow floor — evolutions carry its Prism scaling.',
   'rally-horn': 'All-Bolt Rallies permanently add +8 Rally damage and +20% future Set damage directly via its base rule.',
@@ -364,8 +385,7 @@ export const NO_GROWTH: Record<string, string> = {
   'mending-charm': 'Pure heal & Overshield survival — evolutions carry its scaling.',
   'life-link': 'Wave Overshields, full-heart blasts, and hurt payback — evolutions carry its scaling.',
   'soul-harvest': 'Destruction heals scale with every blast on the belt.',
-  'second-chance': 'Pure starting Graces cushion — evolutions carry its scaling.',
-  'fortune-token': 'Pure Grace generator — evolutions carry its scaling.',
+  'second-chance': 'Hoarding Graces directly fuels Set damage — spend them to survive or stack them for power.',
   'grace-conduit': 'Grace-to-laser retaliation — evolutions carry its scaling.',
   'chaos-conduit': 'Blast-to-Grace bridge — evolutions carry its scaling.',
   'fortunes-favor': 'Pure Gold card & coin economy — fuels coin-scaling builds & evolutions.',
