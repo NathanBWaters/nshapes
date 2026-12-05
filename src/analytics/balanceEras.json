@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E36",
-  "currentAppVersion": "0.1.261",
+  "currentEraId": "E37",
+  "currentAppVersion": "0.1.267",
   "eras": [
     {
       "id": "E0",
@@ -745,12 +745,33 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E37",
+      "minVersion": "0.1.267",
+      "date": "2026-12-05",
+      "commit": "ba2c7310",
+      "summary": "Move 3 mutually-exclusive late-game passives into Adventure Skill Trees and Summit Act 2 Boss reward; remove upfront Scaling Stance picker and polish SpireHeader",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "6cc60e803cbd77a9",
-      "src/adventure/engine/run.ts": "70647fc49ed2ecb6",
+      "src/adventure/engine/run.ts": "0aec9dbc86c90fca",
       "src/adventure/engine/fight.ts": "fd6a1eec1f0f7b29",
       "src/adventure/engine/gear.ts": "c4e1a794d407c804",
       "src/adventure/engine/evolutions.ts": "9f4784d13767574e",
@@ -763,7 +784,7 @@
       "src/adventure/engine/dealer.ts": "8891c498f5d93724",
       "src/adventure/engine/surge.ts": "cb2b47ff8b42265e",
       "src/adventure/rules/engine.ts": "af8e50af90f1651a",
-      "src/adventure/loadout.ts": "877c9e97ba040b7c",
+      "src/adventure/loadout.ts": "e47c6ee5e790ba93",
       "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
       "src/adventure/data/rules.ts": "500db6f405fda01c",
       "src/adventure/data/parry.ts": "3d32ceeaeec9102a",
@@ -777,10 +798,10 @@
       "src/utils/enemyEffects.ts": "7c67507f861aef71",
       "src/utils/enemyFactory.ts": "c88dd0a864aac082",
       "src/spire/data/ascensions.ts": "3fbfa6e9735c8716",
-      "src/spire/data/encounters.ts": "4a756a9a350a0d4e",
+      "src/spire/data/encounters.ts": "1a4615dd7eb483e4",
       "src/spire/data/events.ts": "5a0ba56a6272c1dd",
-      "src/spire/engine/bridge.ts": "1812a532c4c8ef5e",
-      "src/spire/engine/runState.ts": "620f0a377480d1ba",
+      "src/spire/engine/bridge.ts": "d059357e15c3b8c2",
+      "src/spire/engine/runState.ts": "e22e681031a0a7b9",
       "src/spire/engine/mapGen.ts": "566c258874e2b094"
     },
     "items": {
@@ -1029,20 +1050,20 @@
         "wild-card:stacked-deck": "ecd0b213fd9e0c96"
       },
       "fighters": {
-        "Axolotl": "0eb4c5415b8cb99b",
-        "Bandit Raccoon": "afbc37aa1b981056",
-        "Cairn Turtle": "2041337f8423a4ec",
-        "Cinder Drake": "2e62fb645d4b042a",
-        "Corgi": "76bfbc7bdf68a113",
-        "Emperor Penguin": "bc987403115ff5d6",
-        "March Hare": "3c843fc15157b135",
-        "Mimic Octopus": "ada59ea650f2ee34",
-        "Orange Tabby": "909b2c8b0fd3fe3d",
-        "Panda": "472be8662d3e7f30",
-        "Prism Frog": "007472fccf97e9cc",
-        "Sly Fox": "c7819d08fb0fba47",
-        "Snap Viper": "8cb7a682ae3bdd85",
-        "Storm Jellyfish": "2c8921a8ba2013ad"
+        "Axolotl": "0f9aaa5ece28541b",
+        "Bandit Raccoon": "b6b97a387ac4c41c",
+        "Cairn Turtle": "712649212050dd0b",
+        "Cinder Drake": "0b3619b0ba974d43",
+        "Corgi": "e2e2ee6241296093",
+        "Emperor Penguin": "58368d011c18fb34",
+        "March Hare": "137bb513d2d5c051",
+        "Mimic Octopus": "4d90f2758cbe36a4",
+        "Orange Tabby": "0cf7565e49264943",
+        "Panda": "c5d4e9087b43b0f5",
+        "Prism Frog": "297b3a2cb18c1060",
+        "Sly Fox": "d5418e2672e68d67",
+        "Snap Viper": "ee76c6dc9b76a37e",
+        "Storm Jellyfish": "1e7b06811890122a"
       },
       "levels": {
         "1-1": "ed3a66903905ff73",

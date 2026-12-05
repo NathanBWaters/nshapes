@@ -31,6 +31,7 @@ import type { Area, Condition, Effect, Modifiers, Rule, SlotPowerTarget, TraitPr
 import { FIGHTERS } from './fighters';
 import { LEVELS } from './levels';
 import { getBiome } from './biomes';
+import { scalingPassivesForFighter } from './passives';
 
 // ─── Star budget ────────────────────────────────────────────────────────────
 //
@@ -2226,11 +2227,54 @@ const TREES: Record<CharacterName, TreeSpec> = {
 
 const ROOT_KEYS = ['P1', 'P2'] as const;
 
+interface CrownLayout {
+  sealedCapKey: string;
+  rowOffset: number;
+  spots: readonly [Spot, Spot, Spot];
+}
+
+/**
+ * Compute collision-free crown coordinates for a fighter's 3 mutually-exclusive
+ * late-game passives (`scale-1`, `scale-2`, `scale-3`), branching directly off
+ * the fighter's sealed capstone (`SEALED_AT`).
+ */
+const crownLayoutOf = (fighter: CharacterName): CrownLayout => {
+  const spec = TREES[fighter];
+  const entries = Object.entries(spec.nodes);
+  const sealedEntry = entries.find(([, row]) => row[6] === 'sealed');
+  if (!sealedEntry) throw new Error(`Missing sealed capstone for ${fighter}`);
+  const [sealedCapKey, sealedRow] = sealedEntry;
+  const [, capRow] = sealedRow[5];
+  const maxRow = Math.max(
+    ...entries.map(([, r]) => r[5][1]),
+    ...spec.roots.map(([, r]) => r)
+  );
+  if (fighter === 'Corgi') {
+    // Corgi's sealed capstone sits centrally at [3, 6] between the two passive webs
+    return { sealedCapKey, rowOffset: 0, spots: [[2, 6], [3, 5], [4, 6]] };
+  }
+  if (fighter === 'March Hare') {
+    // March Hare's sealed capstone sits at [3, 1] (shifts to [3, 2]) with b1-3/b2-3 at [2,1]/[4,1]
+    return { sealedCapKey, rowOffset: 1, spots: [[0, 0], [3, 0], [6, 0]] };
+  }
+  if (capRow <= 1) {
+    // Top capstone ([3, 0] -> shifts to [3, 1]): place the 3 passives along dedicated top row 0
+    return { sealedCapKey, rowOffset: 1, spots: [[1, 0], [3, 0], [5, 0]] };
+  }
+  // Bottom capstone ([3, maxRow]): place the 3 passives directly below on maxRow + 1
+  return { sealedCapKey, rowOffset: 0, spots: [[1, maxRow + 1], [3, maxRow + 1], [5, maxRow + 1]] };
+};
+
 const buildTree = (fighter: CharacterName): SkillNode[] => {
   const spec = TREES[fighter];
   const passives = FIGHTERS.find(f => f.name === fighter)!.passives;
   const rootKeys = ROOT_KEYS.slice(0, passives.length);
   const idOf = (key: string) => `${SLUG[fighter]}-${key}`;
+  const crown = crownLayoutOf(fighter);
+  const scalingDefs = scalingPassivesForFighter(fighter);
+  const scaleKeys = ['scale-1', 'scale-2', 'scale-3'] as const;
+  const exclusiveGroup = `${SLUG[fighter]}-apex-passive`;
+
   const links = new Map<string, Set<string>>(Object.keys(spec.nodes).map(k => [k, new Set<string>()]));
   const roots = new Map<string, Set<PassiveId>>(Object.keys(spec.nodes).map(k => [k, new Set<PassiveId>()]));
   for (const path of spec.paths) {
@@ -2247,26 +2291,52 @@ const buildTree = (fighter: CharacterName): SkillNode[] => {
       }
     }
   }
+  for (const sk of scaleKeys) {
+    links.set(sk, new Set([crown.sealedCapKey]));
+    links.get(crown.sealedCapKey)?.add(sk);
+  }
   const exclusive = new Map<string, string>();
   for (const [a, b] of spec.exclusivePairs ?? []) {
     exclusive.set(a, idOf(b));
     exclusive.set(b, idOf(a));
   }
-  const costs = scaleCosts(Object.values(spec.nodes).map(row => row[4]));
-  return Object.entries(spec.nodes).map(([key, [name, icon, text, body, , [col, row], sealed]], i): SkillNode => ({
+  const baseEntries = Object.entries(spec.nodes);
+  // Each of the 3 mutually-exclusive late-tree passives carries weight 3 (~6★, diamond tier)
+  // so only the 1 active choice taxes ACTIVE_TREE_CAP without deflating World 1–3 node costs.
+  const weights = [...baseEntries.map(([, row]) => row[4]), 3, 3, 3];
+  const costs = scaleCosts(weights);
+  const baseNodes: SkillNode[] = baseEntries.map(([key, [name, icon, text, body, , [col, row], sealed]], i): SkillNode => ({
     id: idOf(key),
     fighter,
     name,
     text,
     cost: costs[i],
     icon,
-    pos: { col, row },
+    pos: { col, row: row + crown.rowOffset },
     links: [...(links.get(key) ?? [])].map(idOf),
     roots: [...(roots.get(key) ?? [])],
     ...(sealed ? { requires: { starsEarned: SEALED_AT } } : {}),
     ...(exclusive.has(key) ? { exclusiveWith: exclusive.get(key) } : {}),
     ...body,
   }));
+  const scaleNodes: SkillNode[] = scalingDefs.map((def, idx): SkillNode => {
+    const sk = scaleKeys[idx];
+    const [col, row] = crown.spots[idx];
+    return {
+      id: idOf(sk),
+      fighter,
+      name: def.name,
+      text: def.tagline,
+      cost: costs[baseEntries.length + idx],
+      icon: def.icon,
+      pos: { col, row },
+      links: [idOf(crown.sealedCapKey)],
+      roots: [],
+      exclusiveGroup,
+      scalingPassiveId: def.id,
+    };
+  });
+  return [...baseNodes, ...scaleNodes];
 };
 
 export const SKILL_NODES: SkillNode[] = (Object.keys(TREES) as CharacterName[]).flatMap(buildTree);
@@ -2285,19 +2355,39 @@ export const getSkillNode = (id: string): SkillNode | undefined =>
 /** Maximum active stars a fighter can equip at once (capped at 65% of TREE_BUDGET). */
 export const fighterActiveStarCap = (earnedStars: number): number => Math.min(earnedStars, ACTIVE_TREE_CAP);
 
+/** All mutually-exclusive peer nodes sharing a pair (`exclusiveWith`) or group (`exclusiveGroup`) with `nodeId`. */
+export const exclusivePeersOf = (nodeId: string): SkillNode[] => {
+  const node = getSkillNode(nodeId);
+  if (!node) return [];
+  const peers = new Map<string, SkillNode>();
+  if (node.exclusiveWith) {
+    const partner = BY_ID.get(node.exclusiveWith);
+    if (partner && partner.id !== node.id) peers.set(partner.id, partner);
+  }
+  if (node.exclusiveGroup) {
+    for (const candidate of skillTreeOf(node.fighter)) {
+      if (candidate.id !== node.id && candidate.exclusiveGroup === node.exclusiveGroup) {
+        peers.set(candidate.id, candidate);
+      }
+    }
+  }
+  return [...peers.values()];
+};
+
 /** If `nodeId` is mutually exclusive with an already-owned node, returns that conflicting node. */
 export const exclusiveConflictFor = (ownedNodeIds: readonly string[], nodeId: string): SkillNode | undefined => {
-  const node = getSkillNode(nodeId);
-  if (!node?.exclusiveWith) return undefined;
-  const canonicalOwned = ownedNodeIds.map(migrateSkillNodeId);
-  return canonicalOwned.includes(node.exclusiveWith) ? BY_ID.get(node.exclusiveWith) : undefined;
+  const peers = exclusivePeersOf(nodeId);
+  if (peers.length === 0) return undefined;
+  const canonicalOwned = new Set(ownedNodeIds.map(migrateSkillNodeId));
+  return peers.find(peer => canonicalOwned.has(peer.id));
 };
 
 /** Where a fighter's passive root(s) sit on its tree map (same order as `passives`). */
 export const skillTreeRoots = (fighter: CharacterName): { passive: PassiveId; pos: TreePos }[] => {
   const canonical = normalizeFighterName(fighter) as CharacterName;
   const passives = FIGHTERS.find(f => f.name === canonical)!.passives;
+  const { rowOffset } = crownLayoutOf(canonical);
   return TREES[canonical].roots
     .slice(0, passives.length)
-    .map(([col, row], i) => ({ passive: passives[i], pos: { col, row } }));
+    .map(([col, row], i) => ({ passive: passives[i], pos: { col, row: row + rowOffset } }));
 };

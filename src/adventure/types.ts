@@ -812,11 +812,11 @@ export interface FighterDef {
   blurb: string;
   /** The fighter's passive(s): 2 for original dual-branch fighters, 1 Brotato +/- core passive for single-root radial webs */
   passives: readonly [PassiveId] | readonly [PassiveId, PassiveId];
-  /** 3 selectable late-term Scaling Passives (player equips strictly 1 active at a time alongside innate `passives`) */
+  /** 3 mutually-exclusive late-game Passives (earned via Adventure Skill Tree or Summit Act 2 Boss; strictly 1 active at a time) */
   scalingPassives?: readonly [ScalingPassiveId, ScalingPassiveId, ScalingPassiveId];
 }
 
-/** All 42 selectable late-term Scaling Passives (14 playable fighters × 3 stances; 1 active at a time). */
+/** All 42 mutually-exclusive late-game Passives (14 playable fighters × 3; 1 active at a time). */
 export type ScalingPassiveId =
   | 'tabby_scar_ledger' | 'tabby_demolition_fervor' | 'tabby_cataclysm_purr'
   | 'fox_afterburner' | 'fox_wildfire_sly' | 'fox_phantom_heist'
@@ -836,9 +836,9 @@ export type ScalingPassiveId =
 export interface ScalingPassiveDef extends RuleSource {
   id: ScalingPassiveId;
   fighter: CharacterName;
-  /** 0 = Stance I (10★), 1 = Stance II (24★), 2 = Stance III (46★); all unlocked in Summit & Practice */
+  /** 0, 1, or 2 — index among this fighter's 3 mutually-exclusive late-game passives */
   slotIndex: 0 | 1 | 2;
-  /** Adventure star milestone to unlock (e.g. 10, 24, 46) */
+  /** Legacy star milestone metadata (Adventure unlock is governed by the Skill Tree's SEALED_AT capstone) */
   unlockStars: number;
   name: string;
   icon: IconName;
@@ -983,6 +983,10 @@ export interface SkillNode extends RuleSource {
   requires?: { starsEarned: number };
   /** Mutually exclusive capstone partner node id (only one of the pair may be active at once) */
   exclusiveWith?: string;
+  /** Mutually exclusive group id (at most 1 node sharing this group may be owned at once) */
+  exclusiveGroup?: string;
+  /** When set, owning this Skill Tree node activates the matching late-game Passive */
+  scalingPassiveId?: ScalingPassiveId;
 }
 
 /**

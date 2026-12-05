@@ -34,7 +34,7 @@ import { UPGRADES, getUpgrade, LEGACY_WEAPON_LEVEL_COSTS } from './data/upgrades
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS } from './data/weaponStats';
 import { LEGACY_WEAPON_RARITY, WEAPONS } from '@/utils/gameDefinitions';
-import { SKILL_NODES, skillTreeOf, CAMPAIGN_STARS } from './data/skillTrees';
+import { SKILL_NODES, skillTreeOf, CAMPAIGN_STARS, exclusiveConflictFor } from './data/skillTrees';
 import {
   BOUNTIES,
   LEGACY_BOUNTY_ID_MAP,
@@ -217,6 +217,8 @@ export type NodeStatus =
   | 'needsLink'
   /** Linked, but sealed until more stars have been earned */
   | 'sealed'
+  /** Locked because a mutually-exclusive partner or group peer is already owned */
+  | 'exclusive'
   | 'fighterLocked';
 
 export const nodeStatus = (save: AdventureSave, nodeId: string): NodeStatus => {
@@ -225,6 +227,7 @@ export const nodeStatus = (save: AdventureSave, nodeId: string): NodeStatus => {
   if (ownsNode(save, nodeId)) return 'owned';
   if (!isLinked(save, node)) return 'needsLink';
   if (isNodeSealed(save, node)) return 'sealed';
+  if (exclusiveConflictFor(ownedNodes(save, node.fighter), nodeId)) return 'exclusive';
   return availableStars(save, node.fighter) >= node.cost ? 'buyable' : 'needsStars';
 };
 
@@ -283,7 +286,12 @@ const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
   for (const [fighter, ids] of Object.entries(migrated)) {
     const owned = new Set(ids.filter(id => findNode(id)?.fighter === fighter));
     const connected = connectedFromRoots(owned);
-    const keep = [...owned].filter(id => connected.has(id));
+    const keep: string[] = [];
+    for (const id of owned) {
+      if (!connected.has(id)) continue;
+      if (exclusiveConflictFor(keep, id)) continue;
+      keep.push(id);
+    }
     const spent = keep.reduce((sum, id) => sum + (findNode(id)?.cost ?? 0), 0);
     if (keep.length > 0 && spent <= totalStarsEarned(save)) skillNodes[fighter] = keep;
   }

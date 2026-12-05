@@ -144,7 +144,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <View style={st.headerRow}>
               <FighterAvatar character={run.fighter} size={44} mood="idle" animate={allowPortraitMotion} quiet={reducedMotion} framed />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Eyebrow text={stance ? 'Fighter Passives & Stance' : singlePassive ? 'Fighter Passive' : 'Fighter Passives'} />
+                <Eyebrow text={stance || !singlePassive ? 'Fighter Passives' : 'Fighter Passive'} />
                 <Text style={titleStyle}>{run.fighter}</Text>
               </View>
             </View>
@@ -181,7 +181,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                   <Text style={[st.tag, { color: stance.accent ?? '#5B21B6', opacity: 1 }]}>
                     {stanceMult > 1.005
                       ? `${formatMultiplier(stanceMult)} · ${stanceStacks}×`
-                      : 'SCALING STANCE'}
+                      : 'PASSIVE'}
                   </Text>
                 </View>
                 <Text style={cardTextStyle}>{stance.tagline}</Text>
@@ -190,7 +190,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <Text style={noteStyle}>
               {isSpire
                 ? `Draft Skill rewards or visit Campfires during your climb to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`
-                : `Spend stars or swap Scaling Stances in ${run.fighter}'s Skill Tree at Camp anytime between fights.`}
+                : `Spend stars in ${run.fighter}'s Skill Tree at Camp anytime between fights (refunds are free).`}
             </Text>
           </>
         );

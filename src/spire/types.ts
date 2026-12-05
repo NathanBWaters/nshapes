@@ -194,6 +194,9 @@ export interface SpireRewardBundle {
   /** Elite bonus Weapon Evolution draft (3 evolution IDs, pick 1) */
   evolutionOptions?: string[];
   evolutionClaimed?: boolean;
+  /** Act 2 Boss victory reward: pick 1 of your fighter's 3 mutually-exclusive late-game Passives */
+  passiveOptions?: ScalingPassiveId[];
+  passiveClaimed?: boolean;
   /** Results of dynamic Pre-Fight challenges */
   challengeResults?: SpireChallengeResult[];
   /** Boss victory flag (opens Act transition or Endless choice) */

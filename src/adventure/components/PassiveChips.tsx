@@ -523,7 +523,7 @@ export const ScalingPassiveChip: React.FC<{
       activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: !compactIdle }}
-      accessibilityLabel={`Scaling Stance ${def.name}: ${liveMult > 1.005 ? formatMultiplier(liveMult) : 'ready'}, ${stacks} stacks`}
+      accessibilityLabel={`Passive ${def.name}: ${liveMult > 1.005 ? formatMultiplier(liveMult) : 'ready'}, ${stacks} stacks`}
       style={[
         st.stat,
         lit ? [st.scalingToneLit, { borderColor: accent }] : null,

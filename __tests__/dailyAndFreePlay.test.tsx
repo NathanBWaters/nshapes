@@ -378,8 +378,9 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
           expect(gambleHits).toBeGreaterThan(plainHits * 1.4);
         }
         if (mut.id === 'glass_sprint') {
+          const plainRun = createSpireRun('Orange Tabby', 0, 7777);
           expect(run.upgrades.heavy_hitter).toBe(2);
-          expect(run.maxHearts).toBe(5);
+          expect(run.maxHearts).toBe(Math.max(3, plainRun.maxHearts + dailyMutatorModifiers(mut.id).maxHeartsDelta));
         }
         if (mut.id === 'double_elites') {
           const elites = run.map.nodes.filter(n => n.kind === 'elite');

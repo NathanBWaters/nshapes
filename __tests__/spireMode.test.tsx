@@ -822,7 +822,8 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
 
   it('never re-offers any owned Fighter Skill Node across Rewards, Campfire, Mirror Pond, Archive, and Echoing Cavern', () => {
     const fighter = 'Orange Tabby' as const;
-    const allNodes = skillTreeOf(fighter).map(n => n.id);
+    // Regular skill drafts intentionally exclude the 3 Act-2-Boss exclusive passives (`scale-1..3`)
+    const allNodes = skillTreeOf(fighter).filter(n => !n.scalingPassiveId).map(n => n.id);
     expect(allNodes.length).toBeGreaterThanOrEqual(6);
 
     let run = createSpireRun(fighter, 0, 7070);

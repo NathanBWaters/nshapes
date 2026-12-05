@@ -1079,7 +1079,9 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
       const nodes = skillTreeOf(fighter);
       const roots = skillTreeRoots(fighter);
       expect(roots).toHaveLength(1);
-      expect(nodes).toHaveLength(24);
+      // 24 core nodes + 3 mutually-exclusive late-tree passives (scale-1..3) = 27
+      expect(nodes).toHaveLength(27);
+      expect(nodes.filter(n => n.scalingPassiveId)).toHaveLength(3);
       expect(nodes.reduce((sum, n) => sum + n.cost, 0)).toBe(TREE_BUDGET);
       expect(ACTIVE_TREE_CAP).toBe(Math.round(TREE_BUDGET * 0.65));
 

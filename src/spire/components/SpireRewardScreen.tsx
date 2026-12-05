@@ -4,8 +4,9 @@
  * Step flow per victory:
  *   1. `results`   — Fight outcome, remaining timer, Challenge results, Co-Op damage comparison & Replay
  *   2. `weapon`    — Dedicated 3-card Weapon Draft (multi-reroll + Swap + WeaponExplainer)
- *   3. `skill`     — Dedicated 3-card Fighter Passive Skill Draft (when offered)
- *   4. `evolution` — Dedicated 3-card Elite Weapon Evolution Draft (choose 1 of 3)
+ *   3. `skill`     — Dedicated 3-card Fighter Skill Draft (when offered)
+ *   4. `evolution` — Dedicated 3-card Elite/Boss Weapon Evolution Draft (choose 1 of 3)
+ *   5. `passive`   — Act 2 Boss Victory Reward: choose 1 of your fighter's 3 mutually-exclusive Passives
  *
  * Act 3 Final Boss (non-Endless) skips all upgrade stages and finishes immediately!
  */
@@ -34,7 +35,10 @@ import {
   getWeaponEvolution,
 } from '@/adventure/data/evolutions';
 import { foeDisplay } from '@/adventure/data/foes';
+import { getScalingPassive } from '@/adventure/data/passives';
 import { getSkillNode } from '@/adventure/data/skillTrees';
+import { weaponSynergyAttrs } from '@/adventure/data/synergy';
+import type { ScalingPassiveId } from '@/adventure/types';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
@@ -93,7 +97,7 @@ import {
   SpireTactilePressable,
 } from './SpireMotion';
 
-export type SpireRewardStage = 'results' | 'weapon' | 'skill' | 'evolution';
+export type SpireRewardStage = 'results' | 'weapon' | 'skill' | 'evolution' | 'passive';
 
 interface Props {
   run: SpireRun;
@@ -110,6 +114,8 @@ interface Props {
   onSkipSkill: () => void;
   onClaimEvolution?: (evoId: string) => void;
   onSkipEvolution?: () => void;
+  onClaimPassive?: (passiveId: ScalingPassiveId) => void;
+  onSkipPassive?: () => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
   coopReady?: SpireCoopReadyBarrier;
@@ -120,8 +126,9 @@ interface Props {
 const STAGE_LABELS: Record<SpireRewardStage, string> = {
   results: 'Results',
   weapon: 'Weapon',
-  skill: 'Passive',
+  skill: 'Skill',
   evolution: 'Evolution',
+  passive: 'Boss Passive',
 };
 
 const SpireRewardScreen: React.FC<Props> = ({
@@ -139,6 +146,8 @@ const SpireRewardScreen: React.FC<Props> = ({
   onSkipSkill,
   onClaimEvolution,
   onSkipEvolution,
+  onClaimPassive,
+  onSkipPassive,
   onReorderWeapon,
   onSelectEvolution,
   coopReady,
@@ -156,8 +165,15 @@ const SpireRewardScreen: React.FC<Props> = ({
     if (reward.weaponOptions.length > 0) out.push('weapon');
     if (reward.skillOptions.length > 0) out.push('skill');
     if ((reward.evolutionOptions?.length ?? 0) > 0) out.push('evolution');
+    if ((reward.passiveOptions?.length ?? 0) > 0) out.push('passive');
     return out;
-  }, [isFinalAct3Win, reward.weaponOptions.length, reward.skillOptions.length, reward.evolutionOptions]);
+  }, [
+    isFinalAct3Win,
+    reward.weaponOptions.length,
+    reward.skillOptions.length,
+    reward.evolutionOptions,
+    reward.passiveOptions,
+  ]);
 
   const rewardKey = `${run.act}-${run.floor}-${reward.nodeKind}-${reward.foeName}`;
   const [stage, setStage] = useState<SpireRewardStage>('results');
@@ -206,19 +222,35 @@ const SpireRewardScreen: React.FC<Props> = ({
         setStage('skill');
       } else if (!reward.evolutionClaimed && stages.includes('evolution')) {
         setStage('evolution');
+      } else if (!reward.passiveClaimed && stages.includes('passive')) {
+        setStage('passive');
       }
     }
-  }, [reward.weaponClaimed, reward.skillClaimed, reward.evolutionClaimed, stage, stages]);
+  }, [reward.weaponClaimed, reward.skillClaimed, reward.evolutionClaimed, reward.passiveClaimed, stage, stages]);
 
   const prevSkillClaimedRef = useRef(reward.skillClaimed);
   useEffect(() => {
     const justClaimed = reward.skillClaimed && !prevSkillClaimedRef.current;
     prevSkillClaimedRef.current = reward.skillClaimed;
     if (!justClaimed) return;
-    if (stage === 'skill' && !reward.evolutionClaimed && stages.includes('evolution')) {
-      setStage('evolution');
+    if (stage === 'skill') {
+      if (!reward.evolutionClaimed && stages.includes('evolution')) {
+        setStage('evolution');
+      } else if (!reward.passiveClaimed && stages.includes('passive')) {
+        setStage('passive');
+      }
     }
-  }, [reward.skillClaimed, reward.evolutionClaimed, stage, stages]);
+  }, [reward.skillClaimed, reward.evolutionClaimed, reward.passiveClaimed, stage, stages]);
+
+  const prevEvolutionClaimedRef = useRef(reward.evolutionClaimed);
+  useEffect(() => {
+    const justClaimed = Boolean(reward.evolutionClaimed) && !prevEvolutionClaimedRef.current;
+    prevEvolutionClaimedRef.current = reward.evolutionClaimed;
+    if (!justClaimed) return;
+    if (stage === 'evolution' && !reward.passiveClaimed && stages.includes('passive')) {
+      setStage('passive');
+    }
+  }, [reward.evolutionClaimed, reward.passiveClaimed, stage, stages]);
 
   const scrollRef = useRef<ScrollView | null>(null);
   useAutoSpotlight({
@@ -236,8 +268,16 @@ const SpireRewardScreen: React.FC<Props> = ({
     if (stages.includes('weapon') && !reward.weaponClaimed) list.push('weapon');
     if (stages.includes('skill') && !reward.skillClaimed) list.push('skill');
     if (stages.includes('evolution') && !reward.evolutionClaimed) list.push('evolution');
+    if (stages.includes('passive') && !reward.passiveClaimed) list.push('passive');
     return list;
-  }, [isFinalAct3Win, stages, reward.weaponClaimed, reward.skillClaimed, reward.evolutionClaimed]);
+  }, [
+    isFinalAct3Win,
+    stages,
+    reward.weaponClaimed,
+    reward.skillClaimed,
+    reward.evolutionClaimed,
+    reward.passiveClaimed,
+  ]);
 
   const nextUnclaimedStage = unclaimedStages.find(s => s !== stage) ?? unclaimedStages[0] ?? null;
 
@@ -245,7 +285,8 @@ const SpireRewardScreen: React.FC<Props> = ({
     if (s === 'results') return true;
     if (s === 'weapon') return reward.weaponClaimed;
     if (s === 'skill') return reward.skillClaimed;
-    return Boolean(reward.evolutionClaimed);
+    if (s === 'evolution') return Boolean(reward.evolutionClaimed);
+    return Boolean(reward.passiveClaimed);
   };
 
   const nextStageLabel = (target: SpireRewardStage): string => {
@@ -253,9 +294,11 @@ const SpireRewardScreen: React.FC<Props> = ({
       case 'weapon':
         return 'Next: Choose Weapon →';
       case 'skill':
-        return 'Next: Choose Passive →';
+        return 'Next: Choose Skill →';
       case 'evolution':
         return 'Next: Awaken Evolution →';
+      case 'passive':
+        return 'Next: Pick Boss Passive →';
       default:
         return 'Back to Results';
     }
@@ -415,6 +458,19 @@ const SpireRewardScreen: React.FC<Props> = ({
       })
       .filter((x): x is { def: NonNullable<ReturnType<typeof getWeaponEvolution>>; parentWeapon: Weapon | undefined } => Boolean(x));
   }, [reward.evolutionOptions, run.weaponLevels]);
+
+  const beltAttrSet = useMemo(
+    () => new Set(run.weapons.flatMap(w => weaponSynergyAttrs(w))),
+    [run.weapons]
+  );
+
+  const passiveChoices = useMemo(
+    () =>
+      (reward.passiveOptions ?? [])
+        .map(id => getScalingPassive(id))
+        .filter((d): d is NonNullable<ReturnType<typeof getScalingPassive>> => Boolean(d)),
+    [reward.passiveOptions]
+  );
 
   const labTier = run.upgrades?.evolution_lab ?? 0;
 
@@ -1038,7 +1094,101 @@ const SpireRewardScreen: React.FC<Props> = ({
           </View>
         )}
 
-        {/* Belt bar (visible on weapon / skill / evolution pages so player sees live belt changes) */}
+        {/* PAGE 5: ACT 2 BOSS PASSIVE REWARD (PICK 1 OF 3) */}
+        {stage === 'passive' && (
+          <View style={st.sectionCard} testID="spire-boss-passive-draft">
+            <Text style={st.secTitle}>ACT 2 BOSS REWARD · PICK 1 PASSIVE</Text>
+            <Text style={st.evoSub}>
+              Choose one powerful passive tailored to your {run.fighter} build for Act 3 &amp; Endless. You can only hold one!
+            </Text>
+            {reward.passiveClaimed ? (
+              <View style={st.claimedStrip} testID="spire-boss-passive-claimed-banner">
+                <Icon name="lorc/checked-shield" size={16} color="#0F766E" noShadow />
+                <Text style={st.claimedStripText}>
+                  {run.scalingPassive
+                    ? `${getScalingPassive(run.scalingPassive)?.name ?? 'Passive'} equipped for the rest of your climb!`
+                    : 'Boss passive skipped.'}
+                </Text>
+              </View>
+            ) : (
+              <View style={{ gap: 8 }}>
+                {passiveChoices.map((def, i) => {
+                  const accent = def.accent ?? '#0F766E';
+                  const matchingCount = def.synergyTags.filter(t => beltAttrSet.has(t)).length;
+                  return (
+                    <SpireTactilePressable
+                      key={def.id}
+                      testID={`spire-boss-passive-pick-${i}`}
+                      small
+                      onPress={() => {
+                        band.cue('levelUp');
+                        setConfirmSkip(false);
+                        onClaimPassive?.(def.id);
+                      }}
+                      style={[st.passiveChoiceCard, { borderColor: accent }]}
+                    >
+                      <View style={st.evoCardHead}>
+                        <View style={[st.passiveChoiceIcon, { backgroundColor: accent }]}>
+                          <Icon name={def.icon} size={18} color={COLORS.canvasWhite} noShadow />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                          <Text style={st.evoCardTitle} numberOfLines={1}>
+                            {def.name}
+                          </Text>
+                          <View style={st.passiveChoiceTags}>
+                            {def.synergyTags.map(tag => {
+                              const meta = getSynergyAttrMeta(tag);
+                              const matched = beltAttrSet.has(tag);
+                              return (
+                                <View
+                                  key={tag}
+                                  style={[
+                                    st.synergyPill,
+                                    {
+                                      backgroundColor: matched ? meta.paleBg : '#F3F4F6',
+                                      borderColor: matched ? meta.color : '#CBD5E1',
+                                    },
+                                  ]}
+                                >
+                                  <Icon name={meta.icon} size={10} color={matched ? meta.color : TONE.spent} noShadow />
+                                  <Text style={st.synergyPillText}>
+                                    {matched ? `${meta.label} ✓` : meta.label}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                            {matchingCount > 0 && (
+                              <Text style={st.passiveMatchNote}>Matches your belt</Text>
+                            )}
+                          </View>
+                        </View>
+                        <View style={[st.awakenPill, { backgroundColor: accent }]}>
+                          <Text style={st.awakenPillText}>Pick</Text>
+                        </View>
+                      </View>
+                      <Text style={st.evoCardTagline}>{def.tagline}</Text>
+                    </SpireTactilePressable>
+                  );
+                })}
+                {onSkipPassive && (
+                  <Btn
+                    testID="spire-boss-passive-skip"
+                    small
+                    variant="ghost"
+                    label="Skip Passive"
+                    onPress={() => {
+                      sfx('click');
+                      setConfirmSkip(false);
+                      onSkipPassive();
+                    }}
+                  />
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* Belt bar (visible on weapon / skill / evolution / passive pages so player sees live belt changes) */}
         {stage !== 'results' && !isFinalAct3Win && (onReorderWeapon || onSelectEvolution) && (
           <SpireBeltBar
             run={run}
@@ -1254,6 +1404,34 @@ const st = StyleSheet.create({
   awakenPillText: { fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
   evoCardCond: { fontSize: 11, fontWeight: '800', color: '#4C1D95' },
   evoCardTagline: { fontSize: 11.5, color: INK, opacity: 0.88, lineHeight: 16 },
+  passiveChoiceCard: {
+    backgroundColor: '#FFFDF8',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    padding: 10,
+    gap: 6,
+  },
+  passiveChoiceIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passiveChoiceTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  passiveMatchNote: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: TONE.upside,
+  },
   coopReadyStrip: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -17,11 +17,8 @@ import { formatRemainingTime } from '@/utils/timeFormat';
 import { formatVsFoe } from '@/adventure/battleLabels';
 import { getBiome } from '@/adventure/data/biomes';
 import { foeDisplay } from '@/adventure/data/foes';
-import { defaultScalingPassiveForFighter } from '@/adventure/data/passives';
-import type { ScalingPassiveId } from '@/adventure/types';
 import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import ParryPreviewCard from '@/adventure/components/ParryPreviewCard';
-import { ScalingPassivePicker } from '@/adventure/components/ScalingPassivePicker';
 import {
   BATTLE_BRIEFING_STYLES,
   BattleBriefingFooter,
@@ -64,7 +61,6 @@ interface Props {
   onInspectBuild: () => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
-  onSelectScalingPassive?: (passiveId: ScalingPassiveId) => void;
   onBack?: () => void;
 }
 
@@ -78,7 +74,6 @@ const SpireEncounterPreview: React.FC<Props> = ({
   onInspectBuild,
   onReorderWeapon,
   onSelectEvolution,
-  onSelectScalingPassive,
   onBack,
 }) => {
   const textScale = useTextScale();
@@ -269,6 +264,12 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     <Text style={st.evoLootText}>Evolution Draft (Pick 1 of 3)</Text>
                   </View>
                 )}
+                {encounter.kind === 'boss' && run.act === 2 && !run.scalingPassive && (
+                  <View style={st.evoLootPill} testID="spire-preview-act2-boss-passive">
+                    <Icon name="lorc/crown" size={12} color="#6D28D9" noShadow />
+                    <Text style={st.evoLootText}>Boss Passive (Pick 1 of 3)</Text>
+                  </View>
+                )}
               </View>
 
               {challenges.length > 0 && (
@@ -312,18 +313,8 @@ const SpireEncounterPreview: React.FC<Props> = ({
               </Text>
               <FighterPassivesList
                 fighter={run.fighter}
-                scalingPassive={onSelectScalingPassive ? null : run.scalingPassive}
+                scalingPassive={run.scalingPassive}
               />
-              {onSelectScalingPassive && (
-                <ScalingPassivePicker
-                  fighter={run.fighter}
-                  activeId={run.scalingPassive ?? defaultScalingPassiveForFighter(run.fighter)}
-                  allUnlocked
-                  compact
-                  onSelect={onSelectScalingPassive}
-                  testID="spire-preview-scaling-passive-picker"
-                />
-              )}
 
               <SpireBeltBar
                 run={run}

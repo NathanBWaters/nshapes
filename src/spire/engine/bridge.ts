@@ -338,7 +338,7 @@ export const spireRunOverrides = (run: SpireRun): RunOverrides => {
     startingHearts: run.hearts,
     uncappedCharms: true,
     weaponBuilds: buildSpireWeaponBuilds(run),
-    ...(run.scalingPassive !== undefined ? { scalingPassive: run.scalingPassive } : {}),
+    scalingPassive: run.scalingPassive ?? null,
     ...(summitScaling ? { summitScaling } : {}),
   };
 };

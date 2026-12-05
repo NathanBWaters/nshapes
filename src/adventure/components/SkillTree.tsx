@@ -33,11 +33,10 @@ import type { CharacterName } from '@/types';
 import type { AdventureSave, PassiveDef, SkillNode, TreePos } from '../types';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
-import { activeScalingPassiveFor, equipScalingPassive } from '../loadout';
-import { ScalingPassivePicker } from './ScalingPassivePicker';
 import {
   ACTIVE_TREE_CAP,
   exclusiveConflictFor,
+  exclusivePeersOf,
   getSkillNode,
   skillTreeOf,
   skillTreeRoots,
@@ -134,7 +133,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
   const status = new Map<string, TreeNodeStatus>(
     nodes.map(n => {
       const base = nodeStatus(save, n.id);
-      if (base === 'owned' || base === 'fighterLocked' || base === 'sealed' || base === 'needsLink') {
+      if (base === 'owned' || base === 'fighterLocked' || base === 'sealed' || base === 'needsLink' || base === 'exclusive') {
         return [n.id, base];
       }
       if (exclusiveConflictFor(ownedForFighter, n.id)) {
@@ -256,15 +255,6 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
         {def.passives.map(id => (
           <PassiveCard key={id} passive={getPassive(id)} single={def.passives.length === 1} />
         ))}
-      </View>
-      <View style={st.scalingWrap}>
-        <ScalingPassivePicker
-          fighter={fighter}
-          activeId={activeScalingPassiveFor(save, fighter)}
-          starsEarned={totalStarsEarned(save)}
-          onSelect={id => onChange(equipScalingPassive(save, fighter, id))}
-          testID="skill-tree-scaling-picker"
-        />
       </View>
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
         <View style={st.capacityBox} testID="skill-tree-capacity">
@@ -560,8 +550,8 @@ const MapNode: React.FC<{
   const owned = status === 'owned';
   const reachable = status === 'buyable' || status === 'needsStars' || status === 'atCapacity';
   const locked = !owned && !reachable;
-  /** Capstones (5★+) are diamonds */
-  const capstone = node.cost >= 5;
+  /** Capstones (5★+) and late-tree exclusive passives are diamonds */
+  const capstone = node.cost >= 5 || Boolean(node.scalingPassiveId);
   const box = capstone ? Math.round(size * 0.82) : size;
 
   const pressed = useSharedValue(0);
@@ -698,7 +688,8 @@ const NodeDetail: React.FC<{
 
   const neighbours = [...node.roots.map(p => getPassive(p).name), ...node.links.map(id => getSkillNode(id)!.name)];
   const blockers = status === 'owned' ? refundBlockers(save, node.id) : [];
-  const exclusivePartner = node.exclusiveWith ? getSkillNode(node.exclusiveWith) : undefined;
+  const exclusivePeers = exclusivePeersOf(node.id);
+  const activeConflict = exclusiveConflictFor(save.skillNodes[node.fighter] ?? [], node.id);
   const spentHere = fighterStarsSpent(save, node.fighter);
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose}>
@@ -730,8 +721,10 @@ const NodeDetail: React.FC<{
             </View>
             <ScrollView style={st.detailScroll} contentContainerStyle={st.detailScrollContent} bounces={false}>
               <Text style={st.detailText}>{node.text}</Text>
-              {exclusivePartner && (
-                <Text style={st.detailExclusive}>⇄ Pick 1 of 2 upgrades (cannot combine with {exclusivePartner.name})</Text>
+              {exclusivePeers.length > 0 && (
+                <Text style={st.detailExclusive}>
+                  {`⇄ Pick 1 of ${exclusivePeers.length + 1} ${node.scalingPassiveId ? 'passives' : 'upgrades'} (cannot combine with ${exclusivePeers.map(p => p.name).join(' or ')})`}
+                </Text>
               )}
               <Text style={st.detailLinks}>Links to: {neighbours.join(', ')}</Text>
               {status === 'owned' ? (
@@ -740,8 +733,8 @@ const NodeDetail: React.FC<{
                     ? `Owned. Refund ${blockers.map(b => b.name).join(', ')} first: ${blockers.length === 1 ? 'it hangs' : 'they hang'} off this node.`
                     : 'Owned. It is on in every fight with this fighter.'}
                 </Text>
-              ) : status === 'exclusive' && exclusivePartner ? (
-                <Text style={st.detailNote}>Locked by {exclusivePartner.name}. Refund {exclusivePartner.name} first to swap to this upgrade (refunds are free).</Text>
+              ) : status === 'exclusive' && activeConflict ? (
+                <Text style={st.detailNote}>Locked by {activeConflict.name}. Refund {activeConflict.name} first to swap to this {node.scalingPassiveId ? 'passive' : 'upgrade'} (refunds are free).</Text>
               ) : status === 'atCapacity' ? (
                 <Text style={st.detailNote}>Skill limit reached ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — refunds are free.</Text>
               ) : status === 'needsLink' ? (
@@ -790,7 +783,6 @@ const st = StyleSheet.create({
   poolSub: { fontFamily: MONO_FONT, color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
   passives: { flexDirection: 'row', gap: 8 },
   passivesSingle: { justifyContent: 'center' },
-  scalingWrap: { width: '100%' },
   passive: { flex: 1, backgroundColor: COLORS.actionYellow, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 8, gap: 3 },
   passiveSingle: { maxWidth: 460, alignSelf: 'center', width: '100%', paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
   passiveHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },

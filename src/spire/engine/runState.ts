@@ -10,7 +10,7 @@
 import type { CharacterName } from '@/types';
 import type { RunState, ScalingPassiveId, SynergyAttrId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { FIGHTERS } from '@/adventure/data/fighters';
+import { scalingPassivesForFighter } from '@/adventure/data/passives';
 import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { weaponRole } from '@/adventure/data/weaponRoles';
@@ -61,9 +61,6 @@ export const SUMMIT_BOSS_RESONANCE_STEP = 1.25;
 export const SUMMIT_EVO_MASTERY_PER_UNIQUE = 1.07;
 export const SUMMIT_ELITE_SLOT_POWER_GAIN = 1;
 export const SUMMIT_BOSS_SLOT_POWER_GAIN = 3;
-
-const defaultScalingPassiveFor = (fighter: CharacterName): ScalingPassiveId | undefined =>
-  FIGHTERS.find(f => f.name === fighter)?.scalingPassives?.[0];
 
 const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T }): SpireRun => {
   const rng = createRng(run.rngState);
@@ -280,6 +277,7 @@ export const rollSkillNodeOptions = (
   const owned = new Set(run.skillNodes);
   const seen = new Set<string>();
   const unowned = tree.filter(n => {
+    if (n.scalingPassiveId) return false;
     if (owned.has(n.id) || seen.has(n.id)) return false;
     seen.add(n.id);
     return true;
@@ -480,13 +478,6 @@ export const starforgeSpireWeapon = (run: SpireRun, weaponId: string, delta = 1)
       [weaponId]: prev + delta,
     },
   };
-};
-
-/** Switch which late-term Scaling Passive is active on this Summit climb (1 active at a time). */
-export const setSpireScalingPassive = (run: SpireRun, passiveId: ScalingPassiveId): SpireRun => {
-  const allowed = FIGHTERS.find(f => f.name === run.fighter)?.scalingPassives;
-  if (allowed && !allowed.includes(passiveId)) return run;
-  return { ...run, scalingPassive: passiveId };
 };
 
 /** Reorder a weapon on the Summit belt (critical for positioning Understudy next to its target!). */
@@ -701,7 +692,7 @@ export const buildShopState = (
 
 export interface CreateSpireRunOptions {
   daily?: { dateKey: string; mutatorId: SummitDailyMutatorId };
-  /** Explicit late-term Scaling Passive choice (defaults to fighter's Stance 0 when populated) */
+  /** Optional explicit late-game Passive override (runs normally start clean and pick 1 at Act 2 Boss) */
   scalingPassive?: ScalingPassiveId;
 }
 
@@ -719,7 +710,7 @@ export const createSpireRun = (
   const maxHearts = Math.max(3, kit.maxHearts + asc.maxHeartsDelta + dailyMod.maxHeartsDelta);
   const coins = Math.max(20, kit.startingCoins + asc.startingCoinsDelta + dailyMod.startingCoinsDelta);
   const map = generateActMap(1, seed, ascension, [], [], dailyMutatorId);
-  const scalingPassive = options?.scalingPassive ?? defaultScalingPassiveFor(fighter);
+  const scalingPassive = options?.scalingPassive;
 
   const upgrades: Record<string, number> = {
     evolution_lab: 1, // Starfall Summit starts with Evolution Lab active (accelerates Evolution Overcharge)
@@ -1149,6 +1140,11 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       enc.kind === 'elite' || enc.kind === 'boss' || needsFirstEvo
         ? rollEvolutionOptions(run, rng, 3)
         : [];
+    // Act 2 Boss victory offers the fighter's 3 mutually-exclusive late-game Passives (pick 1 of 3 for Act 3 & Endless!)
+    const passiveOptions =
+      enc.kind === 'boss' && run.act === 2 && !run.scalingPassive
+        ? scalingPassivesForFighter(run.fighter).map(p => p.id)
+        : [];
 
     const reward: SpireRewardBundle = {
       nodeKind: enc.kind,
@@ -1174,6 +1170,7 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       skillClaimed: skillOptions.length === 0,
       evolutionOptions,
       evolutionClaimed: evolutionOptions.length === 0,
+      ...(passiveOptions.length > 0 ? { passiveOptions, passiveClaimed: false } : {}),
       challengeResults,
       isActBoss: enc.kind === 'boss',
     };
@@ -1316,6 +1313,21 @@ export const claimRewardEvolution = (run: SpireRun, evoId: string): SpireRun => 
 export const skipRewardEvolution = (run: SpireRun): SpireRun => {
   if (run.phase !== 'reward' || !run.reward || run.reward.evolutionClaimed) return run;
   return { ...run, reward: { ...run.reward, evolutionClaimed: true } };
+};
+
+export const claimRewardPassive = (run: SpireRun, passiveId: ScalingPassiveId): SpireRun => {
+  if (run.phase !== 'reward' || !run.reward || run.reward.passiveClaimed) return run;
+  if (!(run.reward.passiveOptions ?? []).includes(passiveId)) return run;
+  return {
+    ...run,
+    scalingPassive: passiveId,
+    reward: { ...run.reward, passiveClaimed: true },
+  };
+};
+
+export const skipRewardPassive = (run: SpireRun): SpireRun => {
+  if (run.phase !== 'reward' || !run.reward || run.reward.passiveClaimed) return run;
+  return { ...run, reward: { ...run.reward, passiveClaimed: true } };
 };
 
 export const finishSpireRewards = (run: SpireRun): SpireRun => {

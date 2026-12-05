@@ -151,7 +151,11 @@ export const buyTree = (
   };
 
   if (style === 'plan') {
-    const goals = rng.shuffle(tree.filter(n => n.id.includes('-cap-') && !sealed(n)).map(n => n.id));
+    const goals = rng.shuffle(
+      tree
+        .filter(n => (n.id.includes('-cap-') || Boolean(n.scalingPassiveId)) && !sealed(n))
+        .map(n => n.id)
+    );
     for (const goal of goals) {
       const goalNode = tree.find(n => n.id === goal);
       if (!goalNode || owned.has(goal) || sealed(goalNode)) continue;

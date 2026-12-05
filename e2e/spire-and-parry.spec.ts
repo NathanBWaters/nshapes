@@ -157,17 +157,17 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await maybeShot(page, '02b-spire-setup-leaderboard-375');
     await page.getByTestId('spire-fighter-Panda').scrollIntoViewIfNeeded();
 
-    // Switch fighter & verify starter kit + Scaling Stance picker update cleanly
+    // Switch fighter & verify starter kit updates cleanly (no upfront scaling passive picker!)
     await page.getByTestId('spire-fighter-Panda').click();
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Thorn Bush');
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Mending Charm');
-    await expect(page.getByTestId('spire-scaling-passive-picker')).toBeVisible();
+    await expect(page.getByTestId('spire-scaling-passive-picker')).toHaveCount(0);
     await assertAllTextVisible(page, 'Summit Setup Panda (375x667)');
 
     await page.getByTestId('spire-fighter-Corgi').click();
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Growth Seed');
     await expect(page.getByTestId('spire-starter-kit')).toContainText('Twin Seed');
-    await expect(page.getByTestId('spire-scaling-passive-picker')).toBeVisible();
+    await expect(page.getByTestId('spire-scaling-passive-picker')).toHaveCount(0);
     await assertAllTextVisible(page, 'Summit Setup Corgi (375x667)');
 
     expect(pageErrors).toEqual([]);

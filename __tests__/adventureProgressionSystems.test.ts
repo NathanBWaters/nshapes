@@ -238,15 +238,15 @@ describe('Skill trees', () => {
     for (const f of FIGHTERS) {
       const nodes = skillTreeOf(f.name);
       const ids = new Set(nodes.map(n => n.id));
-      expect(nodes.length).toBeGreaterThanOrEqual(22);
-      expect(nodes.length).toBeLessThanOrEqual(26);
+      expect(nodes.length).toBeGreaterThanOrEqual(25);
+      expect(nodes.length).toBeLessThanOrEqual(29);
 
       if (f.passives.length === 2) {
         // Legacy 6 dual-root fighters keep their original `0-1..1-10` keys for save stability
         for (const b of [0, 1]) for (let d = 1; d <= 10; d++) expect(ids.has(`${SLUGS[f.name]}-${b}-${d}`)).toBe(true);
       } else {
-        // 8 single-root 6-branch radial fighters: 6×3 spoke nodes + 5 crossroads + 1 sealed capstone = 24 nodes
-        expect(nodes).toHaveLength(24);
+        // 8 single-root 6-branch radial fighters: 6×3 spoke nodes + 5 crossroads + 1 sealed capstone + 3 exclusive late-tree passives = 27 nodes
+        expect(nodes).toHaveLength(27);
         for (let b = 1; b <= 6; b++) {
           for (let tier = 1; tier <= 3; tier++) expect(ids.has(`${SLUGS[f.name]}-b${b}-${tier}`)).toBe(true);
           expect(getSkillNode(`${SLUGS[f.name]}-b${b}-1`)?.roots).toEqual(f.passives);
@@ -254,6 +254,7 @@ describe('Skill trees', () => {
         for (let x = 1; x <= 5; x++) expect(ids.has(`${SLUGS[f.name]}-x-${x}`)).toBe(true);
         expect(ids.has(`${SLUGS[f.name]}-cap-1`)).toBe(true);
       }
+      for (const idx of [1, 2, 3]) expect(ids.has(`${SLUGS[f.name]}-scale-${idx}`)).toBe(true);
 
       const roots = skillTreeRoots(f.name);
       expect(roots.map(r => r.passive)).toEqual(f.passives);
@@ -302,9 +303,9 @@ describe('Skill trees', () => {
 
   it('node text is short and true in any buying order (no "was X" claims)', () => {
     for (const n of SKILL_NODES) {
-      expect(n.text.length).toBeLessThanOrEqual(90);
+      expect(n.text.length).toBeLessThanOrEqual(n.scalingPassiveId ? 155 : 90);
       expect(n.text).not.toMatch(/\(was /);
-      expect(n.rules?.length || n.modifiers).toBeTruthy();
+      expect(n.rules?.length || n.modifiers || n.scalingPassiveId).toBeTruthy();
     }
   });
 

@@ -3,7 +3,7 @@
  * (Map, Preview, Shop, Campfire, Event, Treasure, Rewards).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
@@ -32,8 +32,23 @@ const SpireHeader: React.FC<Props> = ({
   sfxOn = true,
   onToggleAudio,
 }) => {
+  const { width: winW } = useWindowDimensions();
+  const ultraNarrow = winW > 0 && winW < 360;
+  const compact = winW > 0 && winW < 420;
   const synergyCount = summarizeBeltSynergies(run.weapons).length;
-  const actTag = run.endless ? `Endless Act ${run.act}` : `Act ${run.act}`;
+  const floorLabel = ultraNarrow
+    ? run.endless
+      ? `E${run.act} · F${run.floor}`
+      : `A${run.act} · F${run.floor}`
+    : compact
+      ? run.endless
+        ? `End ${run.act} · F${run.floor}`
+        : `Act ${run.act} · F${run.floor}`
+      : `${run.endless ? `Endless Act ${run.act}` : `Act ${run.act}`} · Floor ${run.floor}`;
+  const gearLabel = ultraNarrow
+    ? `${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`
+    : `Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`;
+  const avatarSize = ultraNarrow ? 24 : compact ? 26 : 28;
   const audioAllOff = !musicOn && !sfxOn;
   const audioSfxOnly = !musicOn && sfxOn;
   const audioMusicOnly = musicOn && !sfxOn;
@@ -55,30 +70,30 @@ const SpireHeader: React.FC<Props> = ({
   }, [run.hearts]);
 
   return (
-    <View style={st.bar} testID="spire-header">
-      <View style={st.left}>
+    <View style={[st.bar, ultraNarrow && st.barUltraNarrow]} testID="spire-header">
+      <View style={[st.left, compact && st.leftCompact]}>
         {onExitToMenu && (
           <SpireTactilePressable
             testID="spire-back-menu"
             small
             onPress={onExitToMenu}
-            style={st.backBtn}
-            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            style={[st.backBtn, compact && st.iconBtnCompact, ultraNarrow && st.iconBtnUltra]}
+            hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
             accessibilityLabel="Save and return to menu"
             accessibilityRole="button"
           >
-            <Icon name="ui/back-arrow" size={16} color={INK} noShadow />
+            <Icon name="ui/back-arrow" size={ultraNarrow ? 14 : 16} color={INK} noShadow />
           </SpireTactilePressable>
         )}
-        <SpireLightweightBreath keySeed={`header-${run.fighter}`} size={28} pulseKey={portraitPulse}>
-          <FighterAvatar character={run.fighter} size={28} health={run.hearts} maxHealth={run.maxHearts} animate={false} />
+        <SpireLightweightBreath keySeed={`header-${run.fighter}`} size={avatarSize} pulseKey={portraitPulse}>
+          <FighterAvatar character={run.fighter} size={avatarSize} health={run.hearts} maxHealth={run.maxHearts} animate={false} />
         </SpireLightweightBreath>
-        <SpotlightTarget id="spire:header-stats" style={st.statsGroup}>
+        <SpotlightTarget id="spire:header-stats" style={[st.statsGroup, compact && st.statsGroupCompact]}>
           <View style={st.metaCol}>
             <View style={st.metaRow}>
-              <SpireStatPop value={`${run.act}-${run.floor}`}>
-                <Text style={st.actText} numberOfLines={1}>
-                  {actTag} · Floor {run.floor}
+              <SpireStatPop value={`${run.act}-${run.floor}`} style={st.actPopWrap}>
+                <Text style={[st.actText, ultraNarrow && st.actTextCompact]} numberOfLines={1}>
+                  {floorLabel}
                 </Text>
               </SpireStatPop>
               {run.isDaily && (
@@ -86,19 +101,19 @@ const SpireHeader: React.FC<Props> = ({
                   <Text style={st.dailyText}>DAILY</Text>
                 </View>
               )}
-              {run.ascension > 0 && (
-                <View style={st.ascPill}>
-                  <Text style={st.ascText}>Asc {run.ascension}</Text>
-                </View>
-              )}
             </View>
             <View style={st.heartsRow}>
               <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
-                <Heart size={13} />
-                <Text style={st.heartsText}>
+                <Heart size={ultraNarrow ? 11 : 13} />
+                <Text style={[st.heartsText, ultraNarrow && st.heartsTextCompact]}>
                   {run.hearts}/{run.maxHearts}
                 </Text>
               </SpireStatPop>
+              {run.ascension > 0 && (
+                <View style={st.ascPill}>
+                  <Text style={st.ascText}>{ultraNarrow ? `A${run.ascension}` : `Asc ${run.ascension}`}</Text>
+                </View>
+              )}
               {synergyCount > 0 && (
                 <SpireStatPop value={synergyCount} style={st.evoPopWrap} testID="spire-header-synergy">
                   <Text style={st.evoText}>·</Text>
@@ -111,15 +126,20 @@ const SpireHeader: React.FC<Props> = ({
             </View>
           </View>
           <SpireStatPop value={run.coins} testID="spire-header-coins" style={st.coinsPopWrap}>
-            <View style={st.coinPill}>
-              <Icon name="lorc/crown-coin" size={14} color={TONE.coinBright} />
-              <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.coinText} />
+            <View style={[st.coinPill, compact && st.coinPillCompact]}>
+              <Icon name="lorc/crown-coin" size={ultraNarrow ? 12 : 14} color={TONE.coinBright} />
+              <SpireCountUp
+                target={run.coins}
+                animateChanges
+                ticks={6}
+                style={[st.coinText, compact && st.coinTextCompact]}
+              />
             </View>
           </SpireStatPop>
         </SpotlightTarget>
       </View>
 
-      <View style={st.right}>
+      <View style={[st.right, compact && st.rightCompact]}>
         {onToggleAudio && (
           <SpireTactilePressable
             testID="spire-toggle-audio"
@@ -127,16 +147,18 @@ const SpireHeader: React.FC<Props> = ({
             onPress={onToggleAudio}
             style={[
               st.audioBtn,
+              compact && st.iconBtnCompact,
+              ultraNarrow && st.iconBtnUltra,
               audioSfxOnly && st.audioBtnSfxOnly,
               audioAllOff && st.audioBtnMuted,
             ]}
-            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
             accessibilityLabel={audioLabel}
             accessibilityRole="button"
           >
             <Icon
               name={audioMusicOnly ? 'delapouite/harp' : 'delapouite/sound-on'}
-              size={16}
+              size={ultraNarrow ? 14 : 16}
               color={audioAllOff ? TONE.spent : audioSfxOnly ? TONE.upside : INK}
               noShadow
             />
@@ -149,14 +171,14 @@ const SpireHeader: React.FC<Props> = ({
               testID="spire-open-build"
               small
               onPress={onOpenBuild}
-              style={st.buildBtn}
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-              accessibilityLabel="Inspect Summit gear"
+              style={[st.buildBtn, compact && st.buildBtnCompact]}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              accessibilityLabel={`Inspect Summit gear (${run.weapons.length} of ${MAX_SUMMIT_WEAPONS})`}
               accessibilityRole="button"
             >
-              <Icon name="lorc/gems" size={14} color={INK} />
-              <Text style={st.buildText}>
-                {`Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
+              <Icon name="lorc/gems" size={ultraNarrow ? 12 : 14} color={INK} />
+              <Text style={[st.buildText, compact && st.buildTextCompact]}>
+                {gearLabel}
               </Text>
             </SpireTactilePressable>
           </SpireStatPop>
@@ -178,6 +200,10 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
+  barUltraNarrow: {
+    gap: 4,
+    paddingHorizontal: 6,
+  },
   left: {
     flex: 1,
     minWidth: 0,
@@ -185,14 +211,26 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
+  leftCompact: {
+    gap: 4,
+  },
   statsGroup: {
+    flex: 1,
     flexShrink: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 6,
   },
+  statsGroupCompact: {
+    gap: 4,
+  },
   metaCol: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  actPopWrap: {
     flexShrink: 1,
     minWidth: 0,
   },
@@ -209,6 +247,16 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconBtnCompact: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  iconBtnUltra: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -221,7 +269,12 @@ const st = StyleSheet.create({
     color: INK,
     letterSpacing: 0.4,
   },
+  actTextCompact: {
+    fontSize: 10.5,
+    letterSpacing: 0.2,
+  },
   ascPill: {
+    flexShrink: 0,
     backgroundColor: COLORS.deepOnyx,
     borderRadius: 4,
     paddingHorizontal: 4,
@@ -265,6 +318,9 @@ const st = StyleSheet.create({
     color: INK,
     fontVariant: ['tabular-nums'],
   },
+  heartsTextCompact: {
+    fontSize: 11,
+  },
   evoText: {
     flexShrink: 1,
     fontSize: 11,
@@ -276,6 +332,10 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    flexShrink: 0,
+  },
+  rightCompact: {
+    gap: 4,
   },
   coinPill: {
     flexDirection: 'row',
@@ -288,12 +348,19 @@ const st = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
+  coinPillCompact: {
+    paddingHorizontal: 5,
+    paddingVertical: 2.5,
+  },
   coinText: {
     fontFamily: MONO_FONT,
     fontSize: 12,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
+  },
+  coinTextCompact: {
+    fontSize: 11,
   },
   audioBtn: {
     width: 36,
@@ -335,11 +402,20 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
+  buildBtnCompact: {
+    minHeight: 32,
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
   buildText: {
     fontSize: 12,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
+  },
+  buildTextCompact: {
+    fontSize: 11,
   },
 });
 

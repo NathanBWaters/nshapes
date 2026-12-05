@@ -18,11 +18,7 @@ import type { Modifiers } from './rules/types';
 import { MAIN_LEVELS, mainIndexOf } from './data/levels';
 import { MECHANICS } from './data/mechanics';
 import { getFighter } from './data/fighters';
-import {
-  defaultScalingPassiveForFighter,
-  isScalingPassiveForFighter,
-  isScalingPassiveUnlocked,
-} from './data/passives';
+import { isScalingPassiveForFighter } from './data/passives';
 import { foeDisplay } from './data/foes';
 import { UPGRADES } from './data/upgrades';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
@@ -78,46 +74,25 @@ export const totalAdventureStars = (save: Pick<AdventureSave, 'stars'>): number 
   Object.values(save.stars ?? {}).reduce((sum, n) => sum + (Number.isFinite(n) ? Math.max(0, n) : 0), 0);
 
 /**
- * Resolve the single active late-term Scaling Passive for `fighter`.
- * Returns `null` during World 1 (< 10★) in normal Adventure so newcomers stay focused;
- * auto-equips Stance I once 10★ is earned (or immediately in Starfall Summit / Practice).
+ * Resolve the single active late-game Passive for `fighter` from Adventure's Skill Tree.
+ * Returns `null` until the player owns one of the fighter's 3 mutually-exclusive late-tree
+ * passive nodes (`scale-1`, `scale-2`, `scale-3`) in `save.skillNodes[fighter]`.
  */
 export const activeScalingPassiveFor = (
-  save: Pick<AdventureSave, 'stars' | 'activeScalingPassives'>,
-  fighter: CharacterName,
-  opts?: { allUnlocked?: boolean }
+  save: Pick<AdventureSave, 'skillNodes'>,
+  fighter: CharacterName
 ): ScalingPassiveId | null => {
-  const allUnlocked = Boolean(opts?.allUnlocked);
-  const stars = totalAdventureStars(save);
-  const saved = save.activeScalingPassives?.[fighter];
-  if (saved && isScalingPassiveForFighter(fighter, saved) && isScalingPassiveUnlocked(stars, saved, allUnlocked)) {
-    return saved;
+  for (const nodeId of save.skillNodes?.[fighter] ?? []) {
+    const node = getSkillNode(nodeId);
+    if (
+      node?.fighter === fighter &&
+      node.scalingPassiveId &&
+      isScalingPassiveForFighter(fighter, node.scalingPassiveId)
+    ) {
+      return node.scalingPassiveId;
+    }
   }
-  const fallback = defaultScalingPassiveForFighter(fighter);
-  return isScalingPassiveUnlocked(stars, fallback, allUnlocked) ? fallback : null;
-};
-
-/**
- * Equip strictly ONE Scaling Passive for `fighter` (free swap between fights).
- * Rejects mismatched fighter stances or locked stances cleanly by returning `save`.
- */
-export const equipScalingPassive = (
-  save: AdventureSave,
-  fighter: CharacterName,
-  id: ScalingPassiveId,
-  opts?: { allUnlocked?: boolean }
-): AdventureSave => {
-  if (!isScalingPassiveForFighter(fighter, id)) return save;
-  const stars = totalAdventureStars(save);
-  if (!isScalingPassiveUnlocked(stars, id, Boolean(opts?.allUnlocked))) return save;
-  if (save.activeScalingPassives?.[fighter] === id) return save;
-  return {
-    ...save,
-    activeScalingPassives: {
-      ...(save.activeScalingPassives ?? {}),
-      [fighter]: id,
-    },
-  };
+  return null;
 };
 
 /** Owned skill nodes of this fighter that exist in the tree data. */
@@ -217,6 +192,8 @@ export interface LoadoutOptions {
   weaponBuilds?: ReturnType<typeof weaponBuilds>;
   /** Lab-only override: strip fighter passives without disabling Parry/Surge/Rainbow/Purity */
   disablePassives?: boolean;
+  /** Explicit late-game Passive override (e.g. Starfall Summit Act 2 Boss reward or combat tests) */
+  scalingPassive?: ScalingPassiveId | null;
 }
 
 /** Resolve unlocked evolution IDs belonging to one weapon (canonical `<weaponId>:<slug>` format). */
@@ -241,10 +218,11 @@ export const startingLoadout = (
   const fighter = save.selectedFighter;
   const gear = features.has('gear');
   const passives = gear && !opts?.disablePassives ? [...fighterPassives(fighter)] : [];
-  const allStancesUnlocked = Boolean(level.rules.sandbox || level.id.startsWith('spire-'));
   const scalingPassive =
     gear && !opts?.disablePassives
-      ? activeScalingPassiveFor(save, fighter, { allUnlocked: allStancesUnlocked })
+      ? opts?.scalingPassive !== undefined
+        ? opts.scalingPassive
+        : activeScalingPassiveFor(save, fighter)
       : null;
   const skillNodes = gear && !opts?.disablePassives ? fightSkillNodes(save, fighter) : [];
   const builds = opts?.weaponBuilds ?? weaponBuilds(save);

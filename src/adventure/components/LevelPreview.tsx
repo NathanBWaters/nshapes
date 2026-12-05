@@ -81,6 +81,7 @@ import {
   type SynergyMatchMode,
 } from '../loadoutPresets';
 import {
+  activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
   beltSynergyOverlapWithOrder,
   startingLoadout,
@@ -1031,6 +1032,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             {hasLoadoutTab && (
               <BattleLoadoutSummaryCard
                 fighter={fighter.name}
+                scalingPassive={activeScalingPassiveFor(save, fighter.name)}
                 showPassives={showPassives}
                 onOpenLoadout={() => setActiveTab('loadout')}
                 slots={
@@ -1111,7 +1113,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 <Text style={st.section}>
                   ABILITIES <Text style={st.sectionHint}>always on for {fighter.name}</Text>
                 </Text>
-                <FighterPassivesList fighter={fighter.name} testID="preview-passives" />
+                <FighterPassivesList
+                  fighter={fighter.name}
+                  scalingPassive={activeScalingPassiveFor(save, fighter.name)}
+                  testID="preview-passives"
+                />
               </>
             )}
 

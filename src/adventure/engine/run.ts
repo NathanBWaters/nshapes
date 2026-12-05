@@ -2390,9 +2390,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     ov?.scalingPassive !== undefined
       ? ov.scalingPassive
       : gear && !ov?.disablePassives
-        ? loadoutScalingPassive !== undefined
-          ? loadoutScalingPassive
-          : (save.activeScalingPassives?.[fighter] ?? null)
+        ? (loadoutScalingPassive ?? null)
         : null;
   const openingSlotPower = Math.max(0, ov?.summitScaling?.startingSlotPower ?? 0);
   const initialSlotBonus = Array(boardSize).fill(openingSlotPower);

@@ -54,6 +54,7 @@ import {
   cancelSpirePreview,
   chooseEventOption,
   claimRewardEvolution,
+  claimRewardPassive,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -74,7 +75,6 @@ import {
   resolveEventPendingWeapon,
   retreatSpireBattle,
   selectSpireNode,
-  setSpireScalingPassive,
   shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
@@ -84,6 +84,7 @@ import {
   shopToggleLock,
   skipEventPendingWeapon,
   skipRewardEvolution,
+  skipRewardPassive,
   skipRewardSkillNode,
   skipRewardWeapon,
   startSpireEncounter,
@@ -864,7 +865,6 @@ const SpireMode: React.FC<Props> = ({
               onInspectBuild={() => setBuildOpen(true)}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
-              onSelectScalingPassive={passiveId => updateRun(setSpireScalingPassive(run, passiveId))}
               onBack={
                 coop.isCoopClimbActive
                   ? () => coop.cancelPreview()
@@ -891,6 +891,8 @@ const SpireMode: React.FC<Props> = ({
               onSkipSkill={() => updateRun(skipRewardSkillNode(run))}
               onClaimEvolution={evoId => updateRun(claimRewardEvolution(run, evoId))}
               onSkipEvolution={() => updateRun(skipRewardEvolution(run))}
+              onClaimPassive={passiveId => updateRun(claimRewardPassive(run, passiveId))}
+              onSkipPassive={() => updateRun(skipRewardPassive(run))}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               coopReady={coop.rewardReadyBarrier}
@@ -986,7 +988,6 @@ const SpireMode: React.FC<Props> = ({
           run={run}
           onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
           onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
-          onSelectScalingPassive={passiveId => updateRun(setSpireScalingPassive(run, passiveId))}
           onClose={() => setBuildOpen(false)}
         />
       </View>

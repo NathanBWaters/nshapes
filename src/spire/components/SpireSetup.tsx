@@ -16,8 +16,6 @@ import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import type { CharacterName } from '@/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { defaultScalingPassiveForFighter, isScalingPassiveForFighter } from '@/adventure/data/passives';
-import type { ScalingPassiveId } from '@/adventure/types';
 import {
   buildSummitShareUrl,
   getDailySummitConfig,
@@ -26,7 +24,6 @@ import {
 } from '@/adventure/dailySeed';
 import { randomSeed } from '@/adventure/engine/rng';
 import { sfx } from '@/audio';
-import { ScalingPassivePicker } from '@/adventure/components/ScalingPassivePicker';
 import { FighterPassivesList } from '@/adventure/components/SharedCards';
 import { Btn, Eyebrow, Heart, INK, PopIn, TONE } from '@/adventure/components/ui';
 import { MAX_ASCENSION } from '../data/ascensions';
@@ -111,17 +108,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const [fighter, setFighter] = useState<CharacterName>(
     initialFighter ?? activeRun?.fighter ?? 'Orange Tabby'
   );
-  const [scalingPassiveByFighter, setScalingPassiveByFighter] = useState<
-    Partial<Record<CharacterName, ScalingPassiveId>>
-  >(() => {
-    if (
-      activeRun?.scalingPassive &&
-      isScalingPassiveForFighter(activeRun.fighter, activeRun.scalingPassive)
-    ) {
-      return { [activeRun.fighter]: activeRun.scalingPassive };
-    }
-    return {};
-  });
   const [ascension, setAscension] = useState<number>(() => {
     if (typeof initialAscension === 'number' && Number.isFinite(initialAscension)) {
       return Math.max(0, Math.min(MAX_ASCENSION, Math.floor(initialAscension)));
@@ -163,12 +149,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const dailyClearedToday = Boolean(meta.completedDailyDates?.includes(dailyConfig.dateKey));
   const dailyBestToday = meta.dailyBestRatings?.[dailyConfig.dateKey] ?? 0;
 
-  const selectedScalingPassive: ScalingPassiveId =
-    scalingPassiveByFighter[fighter] ?? defaultScalingPassiveForFighter(fighter);
-  const dailyScalingPassive: ScalingPassiveId =
-    scalingPassiveByFighter[dailyConfig.fighter] ??
-    defaultScalingPassiveForFighter(dailyConfig.fighter);
-
   const displayedFighter = tab === 'daily' ? dailyConfig.fighter : fighter;
   const kit = STARTER_KITS[displayedFighter];
   const dailyStartHearts = Math.max(3, kit.maxHearts + dailyMod.maxHeartsDelta);
@@ -197,7 +177,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
     };
     onStartNew(dailyConfig.fighter, dailyConfig.ascension, dailyConfig.seed, {
       daily: dailyOpts,
-      scalingPassive: dailyScalingPassive,
     });
   };
 
@@ -435,10 +414,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   sfx('click');
                   setFighter(next);
                 }}
-                scalingPassive={selectedScalingPassive}
-                onSelectScalingPassive={id => {
-                  setScalingPassiveByFighter(prev => ({ ...prev, [fighter]: id }));
-                }}
                 fighterWins={meta.fighterWins}
                 testIdPrefix="spire-fighter"
                 kitTestID="spire-starter-kit"
@@ -604,17 +579,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
                 <FighterPassivesList fighter={dailyConfig.fighter} compact />
 
-                <ScalingPassivePicker
-                  fighter={dailyConfig.fighter}
-                  activeId={dailyScalingPassive}
-                  allUnlocked
-                  compact
-                  onSelect={id => {
-                    setScalingPassiveByFighter(prev => ({ ...prev, [dailyConfig.fighter]: id }));
-                  }}
-                  testID="spire-daily-scaling-passive-picker"
-                />
-
                 <View style={st.starterRow}>
                   {[w1, w2].map(w =>
                     w ? (
@@ -692,7 +656,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 onPress={() => {
                   sfx('confirm');
                   spotlight?.notifyTargetActivated('spire:setup-start');
-                  onStartNew(fighter, ascension, seed, { scalingPassive: selectedScalingPassive });
+                  onStartNew(fighter, ascension, seed);
                 }}
               />
             </SpotlightTarget>

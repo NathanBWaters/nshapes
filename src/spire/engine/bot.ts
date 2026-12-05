@@ -11,7 +11,8 @@ import { simulateRun, type BotProfile } from '@/adventure/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { weaponRole, type WeaponRole } from '@/adventure/data/weaponRoles';
-import { beltSynergyOverlap } from '@/adventure/data/synergy';
+import { getScalingPassive } from '@/adventure/data/passives';
+import { beltSynergyOverlap, weaponSynergyAttrs } from '@/adventure/data/synergy';
 import { getSpireEvent } from '../data/events';
 import { reachableNodeIds } from './mapGen';
 import {
@@ -28,6 +29,7 @@ import {
   campfireRest,
   chooseEventOption,
   claimRewardEvolution,
+  claimRewardPassive,
   claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
@@ -314,6 +316,20 @@ export const simulateSpireClimb = (o: {
       }
       if (run.reward && !run.reward.evolutionClaimed && (run.reward.evolutionOptions?.length ?? 0) > 0) {
         run = claimRewardEvolution(run, run.reward.evolutionOptions![0]);
+      }
+      if (run.reward && !run.reward.passiveClaimed && (run.reward.passiveOptions?.length ?? 0) > 0) {
+        const beltAttrs = new Set(run.weapons.flatMap(w => weaponSynergyAttrs(w)));
+        let bestId = run.reward.passiveOptions![0];
+        let bestScore = -1;
+        for (const pid of run.reward.passiveOptions!) {
+          const def = getScalingPassive(pid);
+          const overlap = (def?.synergyTags ?? []).filter(t => beltAttrs.has(t)).length;
+          if (overlap > bestScore) {
+            bestScore = overlap;
+            bestId = pid;
+          }
+        }
+        run = claimRewardPassive(run, bestId);
       }
       run = finishSpireRewards(run);
       continue;

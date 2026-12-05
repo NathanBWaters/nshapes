@@ -8,16 +8,15 @@ import {
   SCALING_PASSIVE_UNLOCK_STARS,
   defaultScalingPassiveForFighter,
   isScalingPassiveForFighter,
-  isScalingPassiveUnlocked,
   scalingPassivesForFighter,
 } from '@/adventure/data/passives';
 import { SYNERGY_ATTR_IDS } from '@/adventure/data/synergyIds';
+import { exclusiveConflictFor, exclusivePeersOf, skillTreeOf } from '@/adventure/data/skillTrees';
 import { getLevel } from '@/adventure/data/levels';
-import { createMaxedSave, createNewSave } from '@/adventure/progress';
+import { buyNode, createMaxedSave, createNewSave, nodeStatus, refundNode } from '@/adventure/progress';
 import { hydrateAdventureSave } from '@/adventure/save';
 import {
   activeScalingPassiveFor,
-  equipScalingPassive,
   startingLoadout,
 } from '@/adventure/loadout';
 import { createRun, runReducer } from '@/adventure/engine/run';
@@ -25,13 +24,21 @@ import { challengeProgress } from '@/adventure/engine/challenges';
 import { allSets } from '@/adventure/engine/sets';
 import { BOTS, simulateRun } from '@/adventure/engine/bot';
 import type { RunState, ScalingPassiveId } from '@/adventure/types';
-import { ScalingPassivePicker } from '@/adventure/components/ScalingPassivePicker';
 import { ScalingPassiveChip, beatPocketWindowOf } from '@/adventure/components/PassiveChips';
 import HudInspector from '@/adventure/components/HudInspector';
 import SpireSetup from '@/spire/components/SpireSetup';
+import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import { createInitialSpireMeta } from '@/spire/save';
-import { createSpireRun, setSpireScalingPassive } from '@/spire/engine/runState';
+import {
+  claimRewardPassive,
+  completeSpireBattle,
+  createSpireRun,
+  rollSkillNodeOptions,
+  skipRewardPassive,
+} from '@/spire/engine/runState';
 import { spireRunOverrides } from '@/spire/engine/bridge';
+import { generateSpireEncounter } from '@/spire/data/encounters';
+import { createRng } from '@/adventure/engine/rng';
 
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');
@@ -126,9 +133,9 @@ describe('Late-Term Scaling Passives — Catalog Integrity (14 × 3 = 42)', () =
         names.add(def.name);
         icons.add(def.icon);
 
-        // 1-sentence clarity & copy craft laws
+        // 1-sentence clarity & copy craft laws (zero jargon or math-speak)
         expect(def.tagline.length).toBeLessThanOrEqual(155);
-        expect(def.tagline).not.toMatch(/Charged Card|free Set|scooped Set|Stunned/i);
+        expect(def.tagline).not.toMatch(/Charged Card|free Set|scooped Set|Stunned|Scaling Stance|compounds?/i);
         // Clean 5% intervals on any percentage
         for (const m of def.tagline.matchAll(/(\d+)%/g)) {
           expect(Number(m[1]) % 5).toBe(0);
@@ -143,35 +150,59 @@ describe('Late-Term Scaling Passives — Catalog Integrity (14 × 3 = 42)', () =
   });
 });
 
-describe('Late-Term Scaling Passives — Unlocking, Exclusivity & Save Persistence', () => {
-  it('gates Adventure unlocks at 10★ / 24★ / 46★ while unlocking all 3 in Summit & Practice', () => {
+describe('Late-Game Exclusive Passives — Adventure Skill Tree Integration & Save Persistence', () => {
+  it('places all 3 mutually-exclusive passives inside every fighter Skill Tree and enforces 1-of-3 ownership', () => {
     const fresh = createNewSave();
     expect(activeScalingPassiveFor(fresh, 'Orange Tabby')).toBeNull();
-    expect(isScalingPassiveUnlocked(9, 'tabby_scar_ledger')).toBe(false);
-    expect(isScalingPassiveUnlocked(10, 'tabby_scar_ledger')).toBe(true);
-    expect(isScalingPassiveUnlocked(10, 'tabby_demolition_fervor')).toBe(false);
-    expect(isScalingPassiveUnlocked(24, 'tabby_demolition_fervor')).toBe(true);
-    expect(isScalingPassiveUnlocked(45, 'tabby_cataclysm_purr')).toBe(false);
-    expect(isScalingPassiveUnlocked(46, 'tabby_cataclysm_purr')).toBe(true);
-
-    // Summit & Practice unlock all 3 regardless of campaign stars
-    expect(activeScalingPassiveFor(fresh, 'Orange Tabby', { allUnlocked: true })).toBe('tabby_scar_ledger');
-    expect(isScalingPassiveUnlocked(0, 'tabby_cataclysm_purr', true)).toBe(true);
-
-    // Auto-equips Stance I at 10★ and enforces strict 1-active-at-a-time switching
-    const save10 = { ...fresh, stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 1 } };
-    expect(activeScalingPassiveFor(save10, 'Orange Tabby')).toBe('tabby_scar_ledger');
-    // Cannot equip locked Stance II at 10★
-    expect(equipScalingPassive(save10, 'Orange Tabby', 'tabby_demolition_fervor')).toBe(save10);
-
-    // At 46★+, switching replaces the single active stance cleanly and rejects cross-fighter stances
-    const maxed = createMaxedSave();
-    const s1 = equipScalingPassive(maxed, 'Orange Tabby', 'tabby_demolition_fervor');
-    expect(s1.activeScalingPassives?.['Orange Tabby']).toBe('tabby_demolition_fervor');
-    const s2 = equipScalingPassive(s1, 'Orange Tabby', 'tabby_cataclysm_purr');
-    expect(s2.activeScalingPassives?.['Orange Tabby']).toBe('tabby_cataclysm_purr');
-    expect(equipScalingPassive(s2, 'Orange Tabby', 'fox_afterburner')).toBe(s2);
     expect(isScalingPassiveForFighter('Orange Tabby', 'fox_afterburner')).toBe(false);
+
+    for (const f of FIGHTERS) {
+      const tree = skillTreeOf(f.name);
+      const scaleNodes = tree.filter(n => n.scalingPassiveId);
+      expect(scaleNodes).toHaveLength(3);
+      expect(scaleNodes.map(n => n.scalingPassiveId)).toEqual(f.scalingPassives);
+      // All 3 share a 3-way exclusiveGroup and branch off the fighter's sealed capstone
+      const group = scaleNodes[0].exclusiveGroup;
+      expect(group).toBeTruthy();
+      const sealedCap = tree.find(n => n.requires)!;
+      for (const sn of scaleNodes) {
+        expect(sn.exclusiveGroup).toBe(group);
+        expect(sn.links).toEqual([sealedCap.id]);
+        expect(exclusivePeersOf(sn.id)).toHaveLength(2);
+      }
+      expect(exclusiveConflictFor([scaleNodes[0].id], scaleNodes[1].id)?.id).toBe(scaleNodes[0].id);
+      expect(exclusiveConflictFor([scaleNodes[0].id], scaleNodes[2].id)?.id).toBe(scaleNodes[0].id);
+    }
+
+    // Buying a scale node in Adventure activates it, locks its 2 peers as 'exclusive', and refunding frees them
+    const maxed = createMaxedSave();
+    const tabbyTree = skillTreeOf('Orange Tabby');
+    const sealedCap = tabbyTree.find(n => n.requires)!;
+    // Own a valid connected path from root up to the sealed capstone so scale-1..3 are linked
+    const seededSave = {
+      ...maxed,
+      skillNodes: {
+        'Orange Tabby': ['tabby-0-2', 'tabby-1-5', 'tabby-1-6', sealedCap.id],
+      },
+    };
+    expect(activeScalingPassiveFor(seededSave, 'Orange Tabby')).toBeNull();
+    expect(nodeStatus(seededSave, 'tabby-scale-1')).toBe('buyable');
+    expect(nodeStatus(seededSave, 'tabby-scale-2')).toBe('buyable');
+    expect(nodeStatus(seededSave, 'tabby-scale-3')).toBe('buyable');
+
+    const withOne = buyNode(seededSave, 'tabby-scale-2');
+    expect(activeScalingPassiveFor(withOne, 'Orange Tabby')).toBe('tabby_demolition_fervor');
+    expect(nodeStatus(withOne, 'tabby-scale-1')).toBe('exclusive');
+    expect(nodeStatus(withOne, 'tabby-scale-3')).toBe('exclusive');
+    // Programmatic buyNode refuses to stack a second mutually-exclusive passive
+    expect(buyNode(withOne, 'tabby-scale-1')).toBe(withOne);
+
+    // Refunding frees both peers so the player can freely swap in the tree
+    const refunded = refundNode(withOne, 'tabby-scale-2');
+    expect(activeScalingPassiveFor(refunded, 'Orange Tabby')).toBeNull();
+    expect(nodeStatus(refunded, 'tabby-scale-3')).toBe('buyable');
+    const swapped = buyNode(refunded, 'tabby-scale-3');
+    expect(activeScalingPassiveFor(swapped, 'Orange Tabby')).toBe('tabby_cataclysm_purr');
   });
 
   it('hydrates legacy saves safely and migrates legacy fighter names in activeScalingPassives', () => {
@@ -198,12 +229,14 @@ describe('Late-Term Scaling Passives — Unlocking, Exclusivity & Save Persisten
     });
   });
 
-  it('wires active Scaling Passive into startingLoadout and standing passiveTuning', () => {
-    const maxed = equipScalingPassive(
-      { ...createMaxedSave(), selectedFighter: 'Sly Fox' },
-      'Sly Fox',
-      'fox_afterburner'
-    );
+  it('wires owned Skill Tree passive into startingLoadout and standing passiveTuning', () => {
+    const maxed = {
+      ...createMaxedSave(),
+      selectedFighter: 'Sly Fox' as CharacterName,
+      skillNodes: {
+        'Sly Fox': ['fox-scale-1'],
+      },
+    };
     const loadout = startingLoadout(getLevel('2-10'), maxed);
     expect(loadout.scalingPassive).toBe('fox_afterburner');
     expect(loadout.modifiers.passiveTuning?.['combo.windowMs']).toBe(-1000);
@@ -485,18 +518,19 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(s.slotBonus?.[targetIdx] ?? 0).toBeGreaterThanOrEqual(2);
   });
 
-  it('Headless bot pilots all 42 late-term Scaling Passives (14 fighters × 3 stances) cleanly without errors', () => {
+  it('Headless bot pilots all 42 late-game exclusive passives (14 fighters × 3) cleanly without errors', () => {
     const level = getLevel('2-10');
     for (const f of FIGHTERS) {
-      for (const sp of f.scalingPassives!) {
+      const scaleNodes = skillTreeOf(f.name).filter(n => n.scalingPassiveId);
+      for (const sn of scaleNodes) {
         const save = {
           ...createMaxedSave(),
           selectedFighter: f.name,
           charms: ['blast-powder', 'echo-stone', 'flint-spark'],
-          activeScalingPassives: { [f.name]: sp },
+          skillNodes: { [f.name]: [sn.id] },
         };
         const res = simulateRun(level, save, BOTS.average, 1337, undefined, { skipPicks: true });
-        expect(res.state.scalingPassive).toBe(sp);
+        expect(res.state.scalingPassive).toBe(sn.scalingPassiveId);
         expect(res.state.matches).toBeGreaterThan(0);
         expect(res.state.board.some(c => c.onFire)).toBe(false);
       }
@@ -504,47 +538,8 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
   });
 });
 
-describe('Late-Term Scaling Passives — UI Selector, HUD Chip & Inspector', () => {
-  it('renders World-1 teaser under 10★ and interactive 1-of-3 picker at 10★ / 46★', () => {
-    const onSelect = jest.fn();
-    const locked = render(
-      <ScalingPassivePicker fighter="Orange Tabby" activeId={null} starsEarned={5} onSelect={onSelect} />
-    );
-    expect(locked.getByTestId('scaling-passive-picker-locked-teaser')).toBeTruthy();
-
-    const mid = render(
-      <ScalingPassivePicker fighter="Orange Tabby" activeId="tabby_scar_ledger" starsEarned={25} onSelect={onSelect} />
-    );
-    expect(mid.getByTestId('scaling-passive-active-tabby_scar_ledger')).toBeTruthy();
-    fireEvent.press(mid.getByTestId('scaling-passive-option-tabby_demolition_fervor'));
-    expect(onSelect).toHaveBeenCalledWith('tabby_demolition_fervor');
-    // Locked 46★ stance does not trigger onSelect
-    fireEvent.press(mid.getByTestId('scaling-passive-option-tabby_cataclysm_purr'));
-    expect(onSelect).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders ScalingPassiveChip and HudInspector modal with live compounding multiplier readout', () => {
-    let s = startFighterRun('Sly Fox', 'fox_afterburner', '2-10');
-    s = { ...s, combo: 4, passive: { ...s.passive, hotStreak: true } };
-    s = playMatchedSet(s);
-    const view = render(<ScalingPassiveChip run={s} />);
-    expect(view.getByTestId('run-scaling-passive-fox_afterburner')).toBeTruthy();
-    expect(view.getByText(/Overclock ×1\.2/)).toBeTruthy();
-
-    const inspector = render(
-      <HudInspector
-        target={{ kind: 'scalingPassive' }}
-        run={s}
-        shownHp={s.foeHp}
-        challenge={challengeProgress(s)}
-        onClose={jest.fn()}
-      />
-    );
-    expect(inspector.getByText('Overclocked Streak')).toBeTruthy();
-    expect(inspector.getAllByText(/×1\.2/).length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('wires ScalingPassivePicker (all 3 unlocked) into Starfall Summit SpireSetup and passes selection to createSpireRun', () => {
+describe('Late-Game Exclusive Passives — Summit Act 2 Boss Discovery, HUD Chip & Inspector', () => {
+  it('starts Summit runs clean with no upfront passive picker and never leaks Act 2 Boss passives into normal skill drafts', () => {
     const onStartNew = jest.fn();
     const safeMetrics = {
       frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -563,30 +558,131 @@ describe('Late-Term Scaling Passives — UI Selector, HUD Chip & Inspector', () 
       </SafeAreaProvider>
     );
 
-    // Default fighter (Orange Tabby) shows all 3 stances unlocked in Summit
-    expect(view.getByTestId('spire-scaling-passive-picker')).toBeTruthy();
-    expect(view.getByTestId('scaling-passive-active-tabby_scar_ledger')).toBeTruthy();
+    expect(view.queryByTestId('spire-scaling-passive-picker')).toBeNull();
+    expect(view.queryByText(/Scaling Stance/i)).toBeNull();
 
-    // Switch to Sly Fox and pick Stance III (46★ in Adventure, unlocked immediately in Summit)
     fireEvent.press(view.getByTestId('spire-fighter-Sly Fox'));
-    expect(view.getByTestId('scaling-passive-active-fox_afterburner')).toBeTruthy();
-    fireEvent.press(view.getByTestId('scaling-passive-option-fox_phantom_heist'));
-    expect(view.getByTestId('scaling-passive-active-fox_phantom_heist')).toBeTruthy();
-
-    // Begin Summit Climb -> onStartNew receives { scalingPassive: 'fox_phantom_heist' }
     fireEvent.press(view.getByTestId('spire-start-climb'));
     expect(onStartNew).toHaveBeenCalledTimes(1);
     const [pickedFighter, pickedAsc, pickedSeed, pickedOpts] = onStartNew.mock.calls[0];
     expect(pickedFighter).toBe('Sly Fox');
-    expect(pickedOpts?.scalingPassive).toBe('fox_phantom_heist');
+    expect(pickedOpts?.scalingPassive).toBeUndefined();
 
-    // End-to-end into createSpireRun -> spireRunOverrides + mid-climb swap via setSpireScalingPassive
     const run = createSpireRun(pickedFighter, pickedAsc, pickedSeed, pickedOpts);
-    expect(run.scalingPassive).toBe('fox_phantom_heist');
-    expect(spireRunOverrides(run).scalingPassive).toBe('fox_phantom_heist');
+    expect(run.scalingPassive).toBeUndefined();
+    expect(spireRunOverrides(run).scalingPassive).toBeNull();
 
-    const swapped = setSpireScalingPassive(run, 'fox_wildfire_sly');
-    expect(swapped.scalingPassive).toBe('fox_wildfire_sly');
-    expect(spireRunOverrides(swapped).scalingPassive).toBe('fox_wildfire_sly');
+    // Even if every non-scale skill node is nearly exhausted, rollSkillNodeOptions never leaks scale-1..3
+    const rolled = rollSkillNodeOptions(run, createRng(7), 50);
+    expect(rolled.some(id => id.includes('-scale-'))).toBe(false);
+  });
+
+  it('offers all 3 exclusive passives as an Act 2 Boss Reward in Summit (not Act 1) and equips the chosen one for Act 3+', () => {
+    const run = createSpireRun('Corgi', 0, 12345);
+    const act1BossEnc = generateSpireEncounter({
+      act: 1,
+      row: 4,
+      kind: 'boss',
+      ascension: 0,
+      rng: createRng(11),
+      id: 'act1-boss',
+    });
+    const act2BossEnc = generateSpireEncounter({
+      act: 2,
+      row: 4,
+      kind: 'boss',
+      ascension: 0,
+      rng: createRng(22),
+      id: 'act2-boss',
+    });
+    const dummyWonFight: RunState = {
+      ...startFighterRun('Corgi', null, '2-10'),
+      status: 'won',
+      endReason: 'defeated',
+      foeHp: 0,
+    };
+
+    // Act 1 Boss does NOT offer the late-game passive reward
+    const afterAct1Boss = completeSpireBattle(
+      { ...run, act: 1, floor: 5, phase: 'fight', activeEncounter: act1BossEnc },
+      dummyWonFight
+    );
+    expect(afterAct1Boss.reward?.passiveOptions).toBeUndefined();
+
+    // Act 2 Boss offers all 3 of Corgi's exclusive passives
+    const afterAct2Boss = completeSpireBattle(
+      { ...run, act: 2, floor: 10, phase: 'fight', activeEncounter: act2BossEnc },
+      dummyWonFight
+    );
+    expect(afterAct2Boss.reward?.passiveOptions).toEqual([
+      'corgi_royal_kennel',
+      'corgi_golden_retriever',
+      'corgi_zoomies_overdrive',
+    ]);
+    expect(afterAct2Boss.reward?.passiveClaimed).toBe(false);
+
+    // Render SpireRewardScreen -> open Boss Passive stage -> pick Golden Retriever
+    const onClaimPassive = jest.fn();
+    const safeMetrics = {
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { top: 0, left: 0, right: 0, bottom: 0 },
+    };
+    const rewardView = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireRewardScreen
+          run={afterAct2Boss}
+          reward={afterAct2Boss.reward!}
+          lastFight={null}
+          onClaimWeapon={jest.fn()}
+          onRerollWeapons={jest.fn()}
+          onSkipWeapon={jest.fn()}
+          onClaimSkill={jest.fn()}
+          onSkipSkill={jest.fn()}
+          onClaimEvolution={jest.fn()}
+          onSkipEvolution={jest.fn()}
+          onClaimPassive={onClaimPassive}
+          onSkipPassive={jest.fn()}
+          onContinue={jest.fn()}
+        />
+      </SafeAreaProvider>
+    );
+    expect(rewardView.queryByText(/Scaling Stance/i)).toBeNull();
+    fireEvent.press(rewardView.getByTestId('spire-reward-stage-pill-passive'));
+    expect(rewardView.getByTestId('spire-boss-passive-draft')).toBeTruthy();
+    fireEvent.press(rewardView.getByTestId('spire-boss-passive-pick-1'));
+    expect(onClaimPassive).toHaveBeenCalledWith('corgi_golden_retriever');
+
+    // Pure reducer equips it cleanly for Act 3 & Endless
+    const claimed = claimRewardPassive(afterAct2Boss, 'corgi_golden_retriever');
+    expect(claimed.scalingPassive).toBe('corgi_golden_retriever');
+    expect(claimed.reward?.passiveClaimed).toBe(true);
+    expect(spireRunOverrides(claimed).scalingPassive).toBe('corgi_golden_retriever');
+
+    // Skip path leaves scalingPassive unset and resolves stage cleanly
+    const skipped = skipRewardPassive(afterAct2Boss);
+    expect(skipped.scalingPassive).toBeUndefined();
+    expect(skipped.reward?.passiveClaimed).toBe(true);
+  });
+
+  it('renders ScalingPassiveChip and HudInspector modal with live multiplier readout and zero Scaling Stance jargon', () => {
+    let s = startFighterRun('Sly Fox', 'fox_afterburner', '2-10');
+    s = { ...s, combo: 4, passive: { ...s.passive, hotStreak: true } };
+    s = playMatchedSet(s);
+    const view = render(<ScalingPassiveChip run={s} />);
+    expect(view.getByTestId('run-scaling-passive-fox_afterburner')).toBeTruthy();
+    expect(view.getByText(/Overclock ×1\.2/)).toBeTruthy();
+
+    const inspector = render(
+      <HudInspector
+        target={{ kind: 'scalingPassive' }}
+        run={s}
+        shownHp={s.foeHp}
+        challenge={challengeProgress(s)}
+        onClose={jest.fn()}
+      />
+    );
+    expect(inspector.getByText('Overclocked Streak')).toBeTruthy();
+    expect(inspector.getAllByText(/×1\.2/).length).toBeGreaterThanOrEqual(1);
+    expect(inspector.queryByText(/Scaling Stance/i)).toBeNull();
   });
 });

@@ -13,11 +13,8 @@ import { useColorblind } from '@/utils/cardColors';
 import { COLORS } from '@/utils/colors';
 import { OVERLAP, STAGGER } from '@/utils/motion';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
-import { defaultScalingPassiveForFighter } from '@/adventure/data/passives';
 import { getUpgrade } from '@/adventure/data/upgrades';
-import type { ScalingPassiveId } from '@/adventure/types';
 import { beltSynergyAttrSet, summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
-import { ScalingPassivePicker } from '@/adventure/components/ScalingPassivePicker';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
   FighterPassivesList,
@@ -49,7 +46,6 @@ interface Props {
   run: SpireRun;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
-  onSelectScalingPassive?: (passiveId: ScalingPassiveId) => void;
   onClose: () => void;
 }
 
@@ -58,7 +54,6 @@ const SpireBuildModal: React.FC<Props> = ({
   run,
   onReorderWeapon,
   onSelectEvolution,
-  onSelectScalingPassive,
   onClose,
 }) => {
   const colorblind = useColorblind();
@@ -135,18 +130,8 @@ const SpireBuildModal: React.FC<Props> = ({
           <Text style={st.section}>PASSIVES</Text>
           <FighterPassivesList
             fighter={run.fighter}
-            scalingPassive={onSelectScalingPassive ? null : run.scalingPassive}
+            scalingPassive={run.scalingPassive}
           />
-          {onSelectScalingPassive && (
-            <ScalingPassivePicker
-              fighter={run.fighter}
-              activeId={run.scalingPassive ?? defaultScalingPassiveForFighter(run.fighter)}
-              allUnlocked
-              compact
-              onSelect={onSelectScalingPassive}
-              testID="spire-build-scaling-passive-picker"
-            />
-          )}
         </SpireStaggerItem>
 
         {/* Held Weapons (tap to inspect with WeaponExplainer) */}

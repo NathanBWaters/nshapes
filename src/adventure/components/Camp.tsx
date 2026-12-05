@@ -110,6 +110,7 @@ import {
   getSynergyAttrMeta,
 } from '../ui/synergyMeta';
 import {
+  activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
   beltSynergyOverlapWithOrder,
   summarizeBeltSynergiesWithOrder,
@@ -1099,7 +1100,11 @@ const Camp: React.FC<Props> = ({
                     </View>
                     {unlocked && (
                       <>
-                        <FighterPassivesList fighter={f.name} itemTestIdPrefix="camp-passive" />
+                        <FighterPassivesList
+                          fighter={f.name}
+                          scalingPassive={activeScalingPassiveFor(save, f.name)}
+                          itemTestIdPrefix="camp-passive"
+                        />
                         <View style={st.fighterActionRow}>
                           <TouchableOpacity
                             testID={`camp-open-tree-${f.name}`}

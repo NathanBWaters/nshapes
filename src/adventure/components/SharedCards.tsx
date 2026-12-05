@@ -22,7 +22,7 @@ import { getSkillNode } from '../data/skillTrees';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
 
-/** Displays a fighter's innate passive(s) and optional active late-term Scaling Stance in the shared paper-beige inset card. */
+/** Displays a fighter's innate passive(s) and optional active late-game Passive in the shared paper-beige inset card. */
 export const FighterPassivesList: React.FC<{
   fighter: CharacterName;
   scalingPassive?: ScalingPassiveId | null;
@@ -57,7 +57,7 @@ export const FighterPassivesList: React.FC<{
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={st.scalingNameRow}>
               <Text style={st.passiveName}>{stance.name}</Text>
-              <Text style={[st.scalingTag, { color: stance.accent ?? '#7C3AED' }]}>SCALING STANCE</Text>
+              <Text style={[st.scalingTag, { color: stance.accent ?? '#7C3AED' }]}>PASSIVE</Text>
             </View>
             <Text style={st.passiveText}>{stance.tagline}</Text>
           </View>
