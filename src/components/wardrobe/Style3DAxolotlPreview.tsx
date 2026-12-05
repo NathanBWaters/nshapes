@@ -138,15 +138,45 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   const emotionRef = useRef<RigEmotionId | null>(emotion);
   const eyeStyleRef = useRef<EyeStyleId>(eyeStyle);
   const autoSpinRef = useRef(autoSpin);
-  const yawRef = useRef(yawDeg);
-  const pitchRef = useRef(pitchDeg);
+  const onOrbitChangeRef = useRef(onOrbitChange);
+  const onTapRef = useRef(onTap);
+
+  // Continuous unwrapped float camera angles + silky iOS flick inertia (ZERO React re-renders while dragging!)
+  const yawRef = useRef<number>(yawDeg);
+  const pitchRef = useRef<number>(pitchDeg);
+  const targetYawRef = useRef<number>(yawDeg);
+  const targetPitchRef = useRef<number>(pitchDeg);
+  const velYawRef = useRef<number>(0);
+  const velPitchRef = useRef<number>(0);
+  const inertiaActiveRef = useRef<boolean>(false);
+  const lastCommittedYawPropRef = useRef<number>(yawDeg);
+  const lastCommittedPitchPropRef = useRef<number>(pitchDeg);
   const zoomRef = useRef(size < 140 ? 0.94 : 1.04);
-  const dragRef = useRef<{ active: boolean; lastX: number; lastY: number; movedPx: number }>({
+  const dragRef = useRef<{
+    active: boolean;
+    touchId: number | null;
+    lastX: number;
+    lastY: number;
+    lastTs: number;
+    movedPx: number;
+    cachedDegPerPx: number;
+  }>({
     active: false,
+    touchId: null,
     lastX: 0,
     lastY: 0,
+    lastTs: 0,
     movedPx: 0,
+    cachedDegPerPx: 1.15,
   });
+
+  useEffect(() => {
+    onOrbitChangeRef.current = onOrbitChange;
+  }, [onOrbitChange]);
+
+  useEffect(() => {
+    onTapRef.current = onTap;
+  }, [onTap]);
 
   useEffect(() => {
     activeRef.current = active;
@@ -156,7 +186,6 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     clipRef.current = clip;
     if (ctrlRef.current) {
       ctrlRef.current.playClip(clip, 0.14);
-      ctrlRef.current.renderOnce();
     }
   }, [clip]);
 
@@ -164,7 +193,6 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     emotionRef.current = emotion;
     if (ctrlRef.current) {
       ctrlRef.current.setEmotion(emotion);
-      ctrlRef.current.renderOnce();
     }
   }, [emotion]);
 
@@ -172,19 +200,39 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     eyeStyleRef.current = eyeStyle;
     if (ctrlRef.current) {
       ctrlRef.current.setEyeStyle(eyeStyle);
-      ctrlRef.current.renderOnce();
     }
   }, [eyeStyle]);
 
   useEffect(() => {
     autoSpinRef.current = autoSpin;
+    if (autoSpin) {
+      velYawRef.current = 0;
+      velPitchRef.current = 0;
+    }
   }, [autoSpin]);
 
+  // Apply external camera preset updates (0° / 3/4 / Side / Back / Reset) via shortest arc;
+  // ignore echo updates triggered by our own drag-end callback!
   useEffect(() => {
-    yawRef.current = yawDeg;
-    pitchRef.current = pitchDeg;
-    if (ctrlRef.current) {
-      ctrlRef.current.setOrbit(yawDeg, pitchDeg, zoomRef.current);
+    if (
+      yawDeg === lastCommittedYawPropRef.current &&
+      pitchDeg === lastCommittedPitchPropRef.current
+    ) {
+      return;
+    }
+    lastCommittedYawPropRef.current = yawDeg;
+    lastCommittedPitchPropRef.current = pitchDeg;
+    const curNorm = ((targetYawRef.current % 360) + 360) % 360;
+    let delta = ((yawDeg - curNorm + 540) % 360) - 180;
+    if (delta < -180) delta += 360;
+    targetYawRef.current += delta;
+    targetPitchRef.current = pitchDeg;
+    velYawRef.current = 0;
+    velPitchRef.current = 0;
+    if (!activeRef.current && ctrlRef.current) {
+      yawRef.current = targetYawRef.current;
+      pitchRef.current = targetPitchRef.current;
+      ctrlRef.current.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
       ctrlRef.current.renderOnce();
     }
   }, [yawDeg, pitchDeg]);
@@ -192,7 +240,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   useEffect(() => {
     if (ctrlRef.current) {
       ctrlRef.current.setStyle({ showSockets, backgroundHex: 'transparent', showGroundShadow: false });
-      ctrlRef.current.renderOnce();
+      if (!activeRef.current) ctrlRef.current.renderOnce();
     }
   }, [showSockets]);
 
@@ -202,7 +250,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       const dim = Math.max(96, Math.round(size));
       ctrlRef.current.resize(dim, dim);
       ctrlRef.current.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
-      ctrlRef.current.renderOnce();
+      if (!activeRef.current) ctrlRef.current.renderOnce();
     }
   }, [size]);
 
@@ -267,7 +315,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track]);
 
-  // Strictly active-gated WebGL frame loop (zero CPU when closed or tab is backgrounded)
+  // Strictly active-gated WebGL frame loop (zero CPU when closed/backgrounded; single-pass silky 120Hz orbit!)
   useEffect(() => {
     if (Platform.OS !== 'web' || status !== 'ready' || !active) return;
 
@@ -281,10 +329,36 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
       lastTs = now;
 
       if (autoSpinRef.current && !dragRef.current.active) {
-        yawRef.current = (yawRef.current + dt * 44) % 360;
-        ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
+        targetYawRef.current += dt * 44;
+      } else if (!dragRef.current.active) {
+        // Silky iOS flick inertia when user releases a thumb swipe
+        if (Math.abs(velYawRef.current) > 0.35 || Math.abs(velPitchRef.current) > 0.2) {
+          inertiaActiveRef.current = true;
+          targetYawRef.current += velYawRef.current * dt;
+          targetPitchRef.current = Math.max(-28, Math.min(28, targetPitchRef.current + velPitchRef.current * dt));
+          const decay = Math.exp(-7.5 * dt);
+          velYawRef.current *= decay;
+          velPitchRef.current *= decay;
+        } else {
+          velYawRef.current = 0;
+          velPitchRef.current = 0;
+          if (inertiaActiveRef.current) {
+            inertiaActiveRef.current = false;
+            const normYaw = Math.round(((targetYawRef.current % 360) + 360) % 360);
+            const normPitch = Math.round(Math.max(-28, Math.min(28, targetPitchRef.current)));
+            lastCommittedYawPropRef.current = normYaw;
+            lastCommittedPitchPropRef.current = normPitch;
+            onOrbitChangeRef.current(normYaw, normPitch);
+          }
+        }
       }
 
+      // Ultra-snappy exponential micro-jitter filter (kills raw capacitive touch jitter with ~36ms response)
+      const smooth = 1 - Math.exp(-28 * dt);
+      yawRef.current += (targetYawRef.current - yawRef.current) * smooth;
+      pitchRef.current += (targetPitchRef.current - pitchRef.current) * smooth;
+
+      ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
       ctrl.update(dt);
       rafId = window.requestAnimationFrame(tick);
     };
@@ -295,42 +369,168 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     };
   }, [status, active]);
 
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY, movedPx: 0 };
-    e.currentTarget.setPointerCapture(e.pointerId);
+  const commitOrbitToParent = useCallback(() => {
+    const normYaw = Math.round(((targetYawRef.current % 360) + 360) % 360);
+    const normPitch = Math.round(Math.max(-28, Math.min(28, targetPitchRef.current)));
+    lastCommittedYawPropRef.current = normYaw;
+    lastCommittedPitchPropRef.current = normPitch;
+    onOrbitChangeRef.current(normYaw, normPitch);
   }, []);
+
+  const beginDrag = useCallback((x: number, y: number, touchId: number | null, degPerPx = 1.15) => {
+    dragRef.current = {
+      active: true,
+      touchId,
+      lastX: x,
+      lastY: y,
+      lastTs: performance.now(),
+      movedPx: 0,
+      cachedDegPerPx: degPerPx,
+    };
+    velYawRef.current = 0;
+    velPitchRef.current = 0;
+    inertiaActiveRef.current = false;
+    if (autoSpinRef.current) {
+      autoSpinRef.current = false;
+      commitOrbitToParent();
+    }
+  }, [commitOrbitToParent]);
+
+  const moveDrag = useCallback((x: number, y: number, sensitivityX: number, sensitivityY: number) => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    const now = performance.now();
+    const dx = x - d.lastX;
+    const dy = y - d.lastY;
+    const dt = Math.max(0.004, Math.min(0.06, (now - d.lastTs) / 1000));
+    d.lastX = x;
+    d.lastY = y;
+    d.lastTs = now;
+    d.movedPx += Math.abs(dx) + Math.abs(dy);
+    if (d.movedPx >= 3) {
+      const dYaw = dx * sensitivityX;
+      const dPitch = dy * sensitivityY;
+      targetYawRef.current += dYaw;
+      targetPitchRef.current = Math.max(-28, Math.min(28, targetPitchRef.current + dPitch));
+      // Smoothly track release angular velocity (clamped to prevent wild flick jumps)
+      const instYawVel = Math.max(-420, Math.min(420, dYaw / dt));
+      const instPitchVel = Math.max(-140, Math.min(140, dPitch / dt));
+      velYawRef.current = velYawRef.current * 0.55 + instYawVel * 0.45;
+      velPitchRef.current = velPitchRef.current * 0.55 + instPitchVel * 0.45;
+    }
+  }, []);
+
+  const endDrag = useCallback(() => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    const wasTap = d.movedPx < 8;
+    const staleMs = performance.now() - d.lastTs;
+    if (staleMs > 65) {
+      velYawRef.current = 0;
+      velPitchRef.current = 0;
+    }
+    d.active = false;
+    d.touchId = null;
+    if (wasTap) {
+      velYawRef.current = 0;
+      velPitchRef.current = 0;
+      onTapRef.current?.();
+    } else {
+      commitOrbitToParent();
+    }
+  }, [commitOrbitToParent]);
+
+  // Native non-passive iOS Safari / mobile touch handlers -> ZERO scroll fighting & ZERO double-firing!
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 0) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      const t = e.changedTouches[0] ?? e.touches[0];
+      if (!t) return;
+      // Compute sensitivity ONCE on touchstart (zero synchronous DOM reflow during 120Hz touchmove!)
+      const rectW = Math.max(100, canvas.getBoundingClientRect().width || 160);
+      const degPerPx = Math.min(1.65, Math.max(0.85, 210 / rectW));
+      beginDrag(t.clientX, t.clientY, t.identifier, degPerPx);
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!dragRef.current.active) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      const targetId = dragRef.current.touchId;
+      let t: Touch | null = null;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === targetId) {
+          t = e.touches[i];
+          break;
+        }
+      }
+      if (!t) return;
+      const degPerPx = dragRef.current.cachedDegPerPx;
+      moveDrag(t.clientX, t.clientY, degPerPx, degPerPx * 0.45);
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (!dragRef.current.active) return;
+      const targetId = dragRef.current.touchId;
+      let ended = false;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === targetId) {
+          ended = true;
+          break;
+        }
+      }
+      if (ended || e.touches.length === 0) {
+        if (e.cancelable) e.preventDefault();
+        endDrag();
+      }
+    };
+
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+    canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+    canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+
+    return () => {
+      canvas.removeEventListener('touchstart', handleTouchStart);
+      canvas.removeEventListener('touchmove', handleTouchMove);
+      canvas.removeEventListener('touchend', handleTouchEnd);
+      canvas.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [beginDrag, moveDrag, endDrag]);
+
+  // Desktop mouse / pen pointer handlers (explicitly ignore touch so touch uses native non-passive path!)
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (e.pointerType === 'touch') return;
+      beginDrag(e.clientX, e.clientY, null);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [beginDrag]
+  );
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (!dragRef.current.active) return;
-      const dx = e.clientX - dragRef.current.lastX;
-      const dy = e.clientY - dragRef.current.lastY;
-      dragRef.current.lastX = e.clientX;
-      dragRef.current.lastY = e.clientY;
-      dragRef.current.movedPx += Math.abs(dx) + Math.abs(dy);
-      if (dragRef.current.movedPx >= 5) {
-        const nextYaw = Math.round((yawRef.current + dx * 0.75 + 360) % 360);
-        const nextPitch = Math.round(Math.max(-30, Math.min(30, pitchRef.current + dy * 0.5)));
-        yawRef.current = nextYaw;
-        pitchRef.current = nextPitch;
-        onOrbitChange(nextYaw, nextPitch);
-      }
+      if (e.pointerType === 'touch') return;
+      moveDrag(e.clientX, e.clientY, 0.78, 0.45);
     },
-    [onOrbitChange]
+    [moveDrag]
   );
 
   const onPointerUp = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
-      const wasTap = dragRef.current.active && dragRef.current.movedPx < 6;
-      dragRef.current.active = false;
+      if (e.pointerType === 'touch') return;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
-      if (wasTap) {
-        onTap?.();
-      }
+      endDrag();
     },
-    [onTap]
+    [endDrag]
   );
 
   const dim = Math.max(96, Math.round(size));
@@ -362,6 +562,9 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
           display: 'block',
           cursor: 'grab',
           touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none',
         }}
       />
       {status === 'loading' && (

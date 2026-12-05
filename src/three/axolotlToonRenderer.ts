@@ -1015,17 +1015,16 @@ export class AxolotlToonController {
       spine.quaternion.multiply(this.tmpQuat);
     }
 
-    const pelvis = this.bonesByName.get('Pelvis');
-    if (pelvis) {
+    const rootBone = this.bonesByName.get('Root') ?? this.bonesByName.get('Pelvis');
+    if (rootBone) {
       if (att.squashY) {
         const inv = 1 / Math.sqrt(att.squashY);
-        pelvis.scale.multiplyScalar(1);
-        pelvis.scale.x *= inv;
-        pelvis.scale.y *= att.squashY;
-        pelvis.scale.z *= inv;
+        rootBone.scale.x *= inv;
+        rootBone.scale.y *= att.squashY;
+        rootBone.scale.z *= inv;
       }
       if (att.shiver) {
-        pelvis.position.x += Math.sin(this.elapsedSec * 44.0) * 0.008 * att.shiver;
+        rootBone.position.x += Math.sin(this.elapsedSec * 44.0) * 0.008 * att.shiver;
       }
     }
 
@@ -1143,24 +1142,23 @@ export class AxolotlToonController {
       case 'victory_boogie':
         return 'ecstatic_joy';
       case 'cool_shades_flex':
-        return normT >= 0.12 && normT <= 0.56 ? 'cool_shades' : 'confident';
+        return normT >= 0.14 && normT <= 0.84 ? 'cool_shades' : 'confident';
       case 'happy_zoomies_spin':
-        return normT < 0.15 ? 'focused' : 'ecstatic_joy';
+        return normT < 0.16 ? 'focused' : 'ecstatic_joy';
       case 'counter_stance':
-        return normT < 0.44 ? 'focused' : normT < 0.86 ? 'counter_parry' : 'confident';
+        return normT < 0.46 ? 'focused' : normT < 0.88 ? 'counter_parry' : 'confident';
       case 'muscle_flex':
-        return normT < 0.22 ? 'hurt' : normT < 0.74 ? 'powerup_hype' : 'victory_proud';
+        return normT < 0.20 ? 'hurt' : normT < 0.78 ? 'powerup_hype' : 'victory_proud';
       case 'dramatic_oops':
-        if (normT < 0.34) return 'urgent_sweat';
-        if (normT < 0.50) return 'mistake_oops';
-        if (normT < 0.62) return 'grace_relief';
+        if (normT < 0.38) return 'urgent_sweat';
+        if (normT < 0.56) return 'mistake_oops';
         return 'pet_blush';
       case 'hero_bow':
-        if (normT < 0.26) return 'confident';
+        if (normT < 0.24) return 'confident';
         if (normT < 0.66) return 'heal_bliss';
         return 'victory_proud';
       case 'bouncy_vibe':
-        return normT >= 0.52 && normT <= 0.84 ? 'silly_blep' : 'confident';
+        return normT >= 0.42 && normT <= 0.82 ? 'silly_blep' : 'confident';
       default:
         return 'neutral';
     }

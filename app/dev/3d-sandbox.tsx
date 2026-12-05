@@ -308,14 +308,19 @@ export default function ThreeDSandboxScreen() {
   const [refMode, setRefMode] = useState<'omni' | 'turnaround'>('omni');
   const [progTab, setProgTab] = useState<ProgressionTab>('r20_turn');
 
-  // Mutable refs for animation loop (zero effect restarts on slider changes!)
+  // Mutable refs for animation loop (zero effect restarts or React re-renders during 120Hz drag!)
   const playRef = useRef(isPlaying);
   const spinRef = useRef(autoSpin);
   const yawRef = useRef(yawDeg);
   const pitchRef = useRef(pitchDeg);
+  const targetYawRef = useRef(yawDeg);
+  const targetPitchRef = useRef(pitchDeg);
+  const lastCommittedYawRef = useRef(yawDeg);
+  const lastCommittedPitchRef = useRef(pitchDeg);
   const zoomRef = useRef(zoom);
-  const dragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
+  const dragRef = useRef<{ active: boolean; touchId: number | null; lastX: number; lastY: number }>({
     active: false,
+    touchId: null,
     lastX: 0,
     lastY: 0,
   });
@@ -327,10 +332,19 @@ export default function ThreeDSandboxScreen() {
     spinRef.current = autoSpin;
   }, [autoSpin]);
   useEffect(() => {
-    yawRef.current = yawDeg;
-    pitchRef.current = pitchDeg;
     zoomRef.current = zoom;
-    ctrlRef.current?.setOrbit(yawDeg, pitchDeg, zoom);
+    if (yawDeg !== lastCommittedYawRef.current || pitchDeg !== lastCommittedPitchRef.current) {
+      lastCommittedYawRef.current = yawDeg;
+      lastCommittedPitchRef.current = pitchDeg;
+      const curNorm = ((targetYawRef.current % 360) + 360) % 360;
+      let delta = ((yawDeg - curNorm + 540) % 360) - 180;
+      if (delta < -180) delta += 360;
+      targetYawRef.current += delta;
+      targetPitchRef.current = pitchDeg;
+      yawRef.current = targetYawRef.current;
+      pitchRef.current = targetPitchRef.current;
+    }
+    ctrlRef.current?.setOrbit(yawRef.current, pitchRef.current, zoom);
     ctrlRef.current?.renderOnce();
   }, [yawDeg, pitchDeg, zoom]);
 
@@ -379,9 +393,12 @@ export default function ThreeDSandboxScreen() {
           lastTs = now;
 
           if (spinRef.current && !dragRef.current.active) {
-            yawRef.current = (yawRef.current + dt * 42) % 360;
-            ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
+            targetYawRef.current += dt * 42;
           }
+          const smooth = 1 - Math.exp(-28 * dt);
+          yawRef.current += (targetYawRef.current - yawRef.current) * smooth;
+          pitchRef.current += (targetPitchRef.current - pitchRef.current) * smooth;
+          ctrl.setOrbit(yawRef.current, pitchRef.current, zoomRef.current);
 
           const t0 = performance.now();
           if (playRef.current) {
@@ -400,7 +417,9 @@ export default function ThreeDSandboxScreen() {
               setScrubT(ctrl.getNormalizedTime());
             }
             if (spinRef.current) {
-              setYawDeg(Math.round(yawRef.current));
+              const normYaw = Math.round(((yawRef.current % 360) + 360) % 360);
+              lastCommittedYawRef.current = normYaw;
+              setYawDeg(normYaw);
             }
             fpsFrames = 0;
             fpsAccumMs = 0;
@@ -497,29 +516,101 @@ export default function ThreeDSandboxScreen() {
     });
   }, [activeClip]);
 
-  // Pointer drag-to-orbit on Web canvas
+  const commitSandboxOrbit = useCallback(() => {
+    const normYaw = Math.round(((targetYawRef.current % 360) + 360) % 360);
+    const normPitch = Math.round(Math.max(-35, Math.min(35, targetPitchRef.current)));
+    lastCommittedYawRef.current = normYaw;
+    lastCommittedPitchRef.current = normPitch;
+    setYawDeg(normYaw);
+    setPitchDeg(normPitch);
+  }, []);
+
+  // Native non-passive iOS Safari touch handlers -> zero scroll fighting & zero 120Hz React re-renders!
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 0) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      const t = e.changedTouches[0] ?? e.touches[0];
+      if (!t) return;
+      if (spinRef.current) {
+        spinRef.current = false;
+        setAutoSpin(false);
+      }
+      dragRef.current = { active: true, touchId: t.identifier, lastX: t.clientX, lastY: t.clientY };
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!dragRef.current.active) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      const targetId = dragRef.current.touchId;
+      let t: Touch | null = null;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === targetId) {
+          t = e.touches[i];
+          break;
+        }
+      }
+      if (!t) return;
+      const dx = t.clientX - dragRef.current.lastX;
+      const dy = t.clientY - dragRef.current.lastY;
+      dragRef.current.lastX = t.clientX;
+      dragRef.current.lastY = t.clientY;
+      targetYawRef.current += dx * 0.72;
+      targetPitchRef.current = Math.max(-35, Math.min(35, targetPitchRef.current + dy * 0.42));
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (!dragRef.current.active) return;
+      if (e.cancelable) e.preventDefault();
+      dragRef.current.active = false;
+      dragRef.current.touchId = null;
+      commitSandboxOrbit();
+    };
+
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+    canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+    canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+    return () => {
+      canvas.removeEventListener('touchstart', handleTouchStart);
+      canvas.removeEventListener('touchmove', handleTouchMove);
+      canvas.removeEventListener('touchend', handleTouchEnd);
+      canvas.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [commitSandboxOrbit]);
+
+  // Desktop mouse / pen drag-to-orbit on Web canvas (skips touch -> uses native non-passive path!)
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') return;
     setAutoSpin(false);
-    dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
+    dragRef.current = { active: true, touchId: null, lastX: e.clientX, lastY: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
   }, []);
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!dragRef.current.active) return;
+    if (e.pointerType === 'touch' || !dragRef.current.active) return;
     const dx = e.clientX - dragRef.current.lastX;
     const dy = e.clientY - dragRef.current.lastY;
     dragRef.current.lastX = e.clientX;
     dragRef.current.lastY = e.clientY;
-    setYawDeg((prev) => Math.round((prev + dx * 0.65 + 360) % 360));
-    setPitchDeg((prev) => Math.round(Math.max(-35, Math.min(35, prev + dy * 0.45))));
+    targetYawRef.current += dx * 0.65;
+    targetPitchRef.current = Math.max(-35, Math.min(35, targetPitchRef.current + dy * 0.45));
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') return;
     dragRef.current.active = false;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-  }, []);
+    commitSandboxOrbit();
+  }, [commitSandboxOrbit]);
 
   const onWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
@@ -598,6 +689,9 @@ export default function ThreeDSandboxScreen() {
                     display: 'block',
                     cursor: 'grab',
                     touchAction: 'none',
+                    userSelect: 'none',
+                    WebkitUserSelect: 'none',
+                    WebkitTouchCallout: 'none',
                   }}
                 />
               ) : (

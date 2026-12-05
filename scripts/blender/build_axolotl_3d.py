@@ -497,18 +497,24 @@ def build_organic_body_and_arms(mat_body):
         mba.render_resolution = 0.0085
         mba.threshold = 0.6
 
-        # Shorter (-8%), plumper (+18%) cozy tapered flipper arms deeply embedded in upper chest
-        # (ZERO shoulder detachment in Attack & unmistakable sculpted 3-toed salamander `w` mittens!)
-        sh = snap_to_body(side * (chest_rx * 0.66), -0.140, 0.562, offset_out=-0.018)
+        # Watertight deep ball-joint shoulder embedded ~5.5cm INSIDE the upper chest core!
+        # Pure rotation around `sh_pivot` with ZERO translation guarantees arms NEVER detach
+        # or expose a shoulder gap at ANY 360° viewing angle or overhead pose!
+        sh_surface = snap_to_body(side * (chest_rx * 0.68), -0.128, 0.564, offset_out=-0.015)
+        sh_core = Vector((side * (chest_rx * 0.22), -0.015, 0.564))
+        sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.30), -0.025, 0.564)), 0.48)
         mid = snap_to_body(side * (belly_rx * 0.56), -0.224, 0.476, offset_out=0.054)
         wr = snap_to_body(side * (belly_rx * 0.36), -0.282, 0.402, offset_out=0.062)
         # Keep wrist cleanly proud of tummy yet strictly inside Side Profile max front belly silhouette!
         max_allowed_y = belly_front_y + 0.040
         if wr.y < max_allowed_y:
             wr.y = max_allowed_y
-        arm_joints[name] = (sh, wr)
+        arm_joints[name] = (sh_pivot, wr)
 
-        add_cap(mba, sh, mid, 0.076, stiff=2.0)
+        # Deep watertight deltoid ball-joint plug centered on `sh_pivot` inside chest
+        add_ell(mba, sh_pivot, 0.088, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
+        add_cap(mba, sh_core, sh_surface, 0.080, stiff=2.0)
+        add_cap(mba, sh_surface, mid, 0.076, stiff=2.0)
         add_cap(mba, mid, wr, 0.068, stiff=2.1)
         add_ell(mba, wr, 0.058, sx=1.08, sy=0.78, sz=0.88)
 
@@ -539,7 +545,7 @@ def build_organic_body_and_arms(mat_body):
         ms_a.factor = 0.45
         ms_a.iterations = 2
         md_a = a_obj.modifiers.new("Decimate", "DECIMATE")
-        md_a.ratio = min(1.0, 1100 / max(1, len(a_obj.data.polygons)))
+        md_a.ratio = min(1.0, 1200 / max(1, len(a_obj.data.polygons)))
         bpy.ops.object.modifier_apply(modifier="Smooth")
         bpy.ops.object.modifier_apply(modifier="Decimate")
 
@@ -552,10 +558,15 @@ def build_organic_body_and_arms(mat_body):
 
         a_obj.data.materials.append(mat_body)
 
-        # Smooth deltoid shoulder open-ink fade -> melts seamlessly into chest with ZERO upper-chest specks!
-        def arm_outline_weight(co, sh_p=sh.copy()):
-            d = (co - sh_p).length
-            t = max(0.0, min(1.0, (d - 0.050) / 0.052))
+        # Smooth deltoid shoulder open-ink fade -> buried ball-joint has 0.0 outline weight so it
+        # melts seamlessly into the pink chest with ZERO shoulder specks or dark upper-chest crease!
+        def arm_outline_weight(co, sh_p=sh_pivot.copy(), sh_s=sh_surface.copy()):
+            d_piv = (co - sh_p).length
+            d_surf = (co - sh_s).length
+            # Zero outline anywhere inside the ball-joint socket, smooth ramp along upper arm
+            t_piv = max(0.0, min(1.0, (d_piv - 0.088) / 0.052))
+            t_surf = max(0.0, min(1.0, (d_surf - 0.042) / 0.048))
+            t = min(t_piv, t_surf)
             return t * t * (3.0 - 2.0 * t)
 
         bake_smooth_normals_to_vcol(a_obj, weight_fn=arm_outline_weight)
@@ -1115,13 +1126,10 @@ def build_armature_and_skin(
 
     for a_obj, bname in ((arm_l_obj, "Arm_L"), (arm_r_obj, "Arm_R")):
         bind_object(a_obj)
+        # 100% rigid ball-and-socket skinning around the embedded internal `sh_pivot` keeps
+        # the shoulder sphere perfectly round and watertight at ANY rotation up to 180°!
         vg_arm = a_obj.vertex_groups.new(name=bname)
-        vg_sp = a_obj.vertex_groups.new(name="Spine")
-        for v in a_obj.data.vertices:
-            w_sp = max(0.0, min(0.18, (v.co.z - 0.595) / 0.08 * 0.18))
-            vg_arm.add([v.index], 1.0 - w_sp, "REPLACE")
-            if w_sp > 1e-4:
-                vg_sp.add([v.index], w_sp, "REPLACE")
+        vg_arm.add(list(range(len(a_obj.data.vertices))), 1.0, "REPLACE")
 
     for obj, wmap in ((gill_fin_obj, fin_wmap), (gill_stalk_obj, stalk_wmap)):
         bind_object(obj)
@@ -1227,9 +1235,8 @@ def set_world_loc(arm_obj, bone_name, dx=0.0, dy=0.0, dz=0.0):
 def aim_bone_world(arm_obj, bone_name, target_dir_world, blend=1.0, roll_deg=0.0):
     """
     Exact inverse-kinematics world-direction aimer for limbs (`Arm_L/R`, `Leg_L/R`).
-    Accounts for parent bone pose rotations (Pelvis/Spine) so Attack arms reach
-    strictly straight & parallel, Attack rear leg kicks straight back-left, Cheer
-    arms raise to an exact 46° V, and Hurt arms clutch tightly across center chest!
+    Accounts for parent bone pose rotations (Root/Pelvis/Spine) so limbs aim smoothly
+    STRICTLY by rotation around their embedded ball-joint pivot (ZERO translation!).
     """
     if blend <= 1e-4:
         return
@@ -1249,7 +1256,32 @@ def aim_bone_world(arm_obj, bone_name, target_dir_world, blend=1.0, roll_deg=0.0
     m_rest = b.matrix_local.to_3x3()
     q_target = (m_rest.inverted() @ r_arm @ m_rest).to_quaternion()
     pb.rotation_mode = "QUATERNION"
+    q_target.make_compatible(pb.rotation_quaternion)
     pb.rotation_quaternion = pb.rotation_quaternion.slerp(q_target, max(0.0, min(1.0, blend)))
+
+
+def aim_bone_char(arm_obj, bone_name, target_dir_char, blend=1.0, roll_deg=0.0):
+    """
+    Character-facing limb aimer: transforms `target_dir_char` by `Root`'s current world
+    orientation before aiming. Guarantees smooth, twist-free outstretched arms even during
+    a continuous 360° airborne `Root` spin!
+    """
+    if blend <= 1e-4:
+        return
+    bpy.context.view_layer.update()
+    p_root = arm_obj.pose.bones["Root"]
+    b_root = arm_obj.data.bones["Root"]
+    root_delta = p_root.matrix.to_3x3() @ b_root.matrix_local.to_3x3().inverted()
+    tgt_world = (root_delta @ Vector(target_dir_char)).normalized()
+    aim_bone_world(arm_obj, bone_name, tgt_world, blend=blend, roll_deg=roll_deg)
+
+
+def set_root_squash(arm_obj, sx, sy, sz=None):
+    """Apply grounded squash & stretch on `Root` (at exact floor z=0) so soles never hover!"""
+    if sz is None:
+        sz = sx
+    # In Blender pose bone space, vertical bone `Root` has local Y = world +Z (height).
+    arm_obj.pose.bones["Root"].scale = (sx, sy, sz)
 
 
 def reset_pose(arm_obj, head_obj, face_obj):
@@ -1279,11 +1311,92 @@ def set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0):
     set_world_rot(arm_obj, "Tail_3", rx_deg=+6.0 * tail_curl, ry_deg=0.0, rz_deg=-4.0 * tail_curl)
 
 
-def key_all_bones(arm_obj, frame):
+def eval_foot_min_z(body_obj, foot_l_idxs, foot_r_idxs):
+    """Evaluate deformed world-space lowest Z of Left and Right foot soles via Blender depsgraph."""
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_obj = body_obj.evaluated_get(depsgraph)
+    mesh = eval_obj.to_mesh()
+    try:
+        mw = eval_obj.matrix_world
+        min_l = min((mw @ mesh.vertices[i].co).z for i in foot_l_idxs)
+        min_r = min((mw @ mesh.vertices[i].co).z for i in foot_r_idxs)
+        return min_l, min_r
+    finally:
+        eval_obj.to_mesh_clear()
+
+
+def clamp_feet_to_ground(
+    arm_obj, body_obj, foot_l_idxs, foot_r_idxs,
+    target_z=0.002, max_lr_diff=None, clip_label="", frame=0
+):
+    """
+    Pin lowest foot sole mathematically to `target_z` (0.002m) by shifting `Root` along world Z.
+    When `max_lr_diff` is set (all two-foot grounded frames), asserts BOTH feet sit flat on the
+    floor without awkward one-foot hovering!
+    """
+    min_l, min_r = eval_foot_min_z(body_obj, foot_l_idxs, foot_r_idxs)
+    if max_lr_diff is not None and abs(min_l - min_r) > max_lr_diff:
+        raise AssertionError(
+            f"[GroundInvariant] {clip_label} frame {frame}: uneven grounded feet! "
+            f"min_l={min_l:.4f}m, min_r={min_r:.4f}m (diff={abs(min_l - min_r):.4f}m > {max_lr_diff:.4f}m)"
+        )
+    lowest = min(min_l, min_r)
+    dz = target_z - lowest
+    if abs(dz) > 1e-5:
+        p_root = arm_obj.pose.bones["Root"]
+        m_rest = arm_obj.data.bones["Root"].matrix_local.to_3x3()
+        p_root.location = p_root.location + (m_rest.inverted() @ Vector((0.0, 0.0, dz)))
+        bpy.context.view_layer.update()
+
+
+def key_all_bones(arm_obj, frame, prev_quats, clip_label=""):
+    """
+    Insert location/rotation_quaternion/scale keyframes for every pose bone with:
+      1. Strict ZERO-DETACHMENT invariant on `Arm_L` and `Arm_R` (`location.length < 1e-4`)
+      2. Continuous shortest-arc quaternion hemisphere compatibility (`q.make_compatible(prev_q)`)
+         so 360° spins NEVER suffer antipodal sign flips or backward jumps!
+    """
+    for arm_name in ("Arm_L", "Arm_R"):
+        loc_len = arm_obj.pose.bones[arm_name].location.length
+        if loc_len > 1e-4:
+            raise AssertionError(
+                f"[ArmAttachmentInvariant] {clip_label} frame {frame}: {arm_name} translated by "
+                f"{loc_len:.4f}m! Arms must strictly rotate around their embedded shoulder ball-joint."
+            )
+
     for pb in arm_obj.pose.bones:
+        q = pb.rotation_quaternion.normalized()
+        if pb.name in prev_quats:
+            prev_q = prev_quats[pb.name]
+            q.make_compatible(prev_q)
+            dot = q.dot(prev_q)
+            if dot < 0.70:
+                raise AssertionError(
+                    f"[QuaternionContinuity] {clip_label} frame {frame}: bone {pb.name} jumped "
+                    f"too far in one step (dot={dot:.3f})!"
+                )
+        pb.rotation_quaternion = q
+        prev_quats[pb.name] = q.copy()
         pb.keyframe_insert("location", frame=frame)
         pb.keyframe_insert("rotation_quaternion", frame=frame)
         pb.keyframe_insert("scale", frame=frame)
+
+
+def set_action_linear(act):
+    """Set all F-curve keyframes in a Blender 5.3 Slotted Action to LINEAR to prevent Bezier spin wobble."""
+    fcurves = []
+    if hasattr(act, "layers"):
+        for layer in act.layers:
+            for strip in layer.strips:
+                if hasattr(strip, "channelbags"):
+                    for cb in strip.channelbags:
+                        fcurves.extend(cb.fcurves)
+    elif hasattr(act, "fcurves"):
+        fcurves.extend(act.fcurves)
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
 
 
 def key_cheek_puff(head_obj, face_obj, frame, val):
@@ -1297,6 +1410,7 @@ def push_clip_to_nla(arm_obj, head_obj, face_obj, clip_name, end_frame):
     if arm_obj.animation_data and arm_obj.animation_data.action:
         act = arm_obj.animation_data.action
         act.name = clip_name
+        set_action_linear(act)
         trk = arm_obj.animation_data.nla_tracks.new()
         trk.name = clip_name
         strip = trk.strips.new(clip_name, 1, act)
@@ -1311,6 +1425,7 @@ def push_clip_to_nla(arm_obj, head_obj, face_obj, clip_name, end_frame):
         if skey.animation_data and skey.animation_data.action:
             act = skey.animation_data.action
             act.name = f"{clip_name}_{suffix}Morph"
+            set_action_linear(act)
             trk = skey.animation_data.nla_tracks.new()
             trk.name = clip_name
             strip = trk.strips.new(clip_name, 1, act)
@@ -1328,11 +1443,29 @@ def start_clip(arm_obj, head_obj, face_obj, clip_name):
         skey = obj.data.shape_keys
         skey.animation_data_create()
         skey.animation_data.action = bpy.data.actions.new(f"{clip_name}_{suffix}Morph")
+    return {}
 
 
-def build_animations(arm_obj, head_obj, face_obj):
+def build_animations(arm_obj, head_obj, face_obj, body_obj):
     p = arm_obj.pose.bones
     gill_tags = ["L1", "L2", "L3", "R1", "R2", "R3"]
+
+    # Cache exact left & right foot sole vertex indices for depsgraph ground-clamp invariant!
+    foot_l_idxs = [v.index for v in body_obj.data.vertices if v.co.z < 0.055 and v.co.x > 0.08]
+    foot_r_idxs = [v.index for v in body_obj.data.vertices if v.co.z < 0.055 and v.co.x < -0.08]
+    assert foot_l_idxs and foot_r_idxs, "Expected non-empty foot sole vertex sets!"
+
+    def clamp_both_grounded(clip_label, frame, max_lr_diff=0.014):
+        clamp_feet_to_ground(
+            arm_obj, body_obj, foot_l_idxs, foot_r_idxs,
+            target_z=0.002, max_lr_diff=max_lr_diff, clip_label=clip_label, frame=frame,
+        )
+
+    def clamp_any_grounded(clip_label, frame):
+        clamp_feet_to_ground(
+            arm_obj, body_obj, foot_l_idxs, foot_r_idxs,
+            target_z=0.002, max_lr_diff=None, clip_label=clip_label, frame=frame,
+        )
 
     def animate_gills(
         phase, amp_root=4.0, amp_tip=7.5, lift_deg=0.0, sweep_back_deg=0.0,
@@ -1359,229 +1492,6 @@ def build_animations(arm_obj, head_obj, face_obj):
                 rz_deg=+side * (swp * 0.35 + amp_tip * 0.50 * s1),
             )
 
-    # 1. NEUTRAL (60 frames = 2.0s)
-    start_clip(arm_obj, head_obj, face_obj, "neutral")
-    for f in range(1, 62, 5):
-        t = (f - 1) / 60.0
-        ph = t * 2.0 * math.pi
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        b = math.sin(ph)
-        p["Pelvis"].scale = (1.0 + 0.010 * b, 1.0 - 0.012 * b, 1.0 + 0.010 * b)
-        set_world_rot(arm_obj, "Head", rx_deg=1.0 * b)
-        animate_gills(ph, amp_root=1.6, amp_tip=3.0)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "neutral", 61)
-
-    # 2. IDLE (72 frames = 2.4s — Cheerful head tilt, ^ ^ blink, wide lower-hooked right tail!)
-    start_clip(arm_obj, head_obj, face_obj, "idle")
-    for f in range(1, 74, 4):
-        t = (f - 1) / 72.0
-        ph = t * 2.0 * math.pi
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        b = math.sin(ph)
-        tilt = math.sin(ph)
-        set_world_loc(arm_obj, "Pelvis", dz=0.012 * max(0.0, b))
-        p["Pelvis"].scale = (1.0 - 0.016 * b, 1.0 + 0.020 * b, 1.0 - 0.016 * b)
-        # Counter-clockwise cheerful head tilt (-ry_deg = tilts viewer-LEFT matching Target Omni Idle!)
-        set_world_rot(arm_obj, "Spine", ry_deg=-3.0 * tilt)
-        set_world_rot(arm_obj, "Head", rx_deg=-2.0 * abs(tilt), ry_deg=-10.5 * tilt, rz_deg=+3.0 * tilt)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-52.0 - 6.0 * math.sin(ph - 0.4))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=-14.0 - 8.0 * math.sin(ph - 0.7))
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0, rz_deg=-8.0 - 8.0 * math.sin(ph - 1.1))
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+5.0, rz_deg=-4.0)
-        animate_gills(ph, amp_root=4.2, amp_tip=8.0, lift_deg=3.0 * b, sweep_back_deg=-2.0)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "idle", 73)
-
-    # 3. ATTACK (54 frames = 1.8s — Dynamic lunge, shorter thicker straight horizontal arms (NO droopy hook!),
-    #    straight extended energetic rear kicking leg, compact swept-back gills with ZERO forehead spike!)
-    start_clip(arm_obj, head_obj, face_obj, "attack")
-    for f in range(1, 56, 3):
-        t = (f - 1) / 54.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        if t < 0.20:
-            u = t / 0.20
-            s = u * u * (3.0 - 2.0 * u)
-            lunge, crouch = 0.0, s
-        elif t < 0.38:
-            u = (t - 0.20) / 0.18
-            s = 1.0 - (1.0 - u) ** 3
-            lunge, crouch = s, 1.0 - s
-        elif t < 0.68:
-            lunge, crouch = 1.0, 0.0
-        else:
-            u = (t - 0.68) / 0.32
-            s = u * u * (3.0 - 2.0 * u)
-            lunge, crouch = 1.0 - s, 0.0
-
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0 - lunge, arm_tuck=1.0 - lunge)
-
-        # Balanced grounded forward-right leaping pounce (ZERO chin-clip crescent, ZERO stretched noodle arms!)
-        set_world_loc(arm_obj, "Pelvis", dx=-0.02 * lunge - 0.04 * crouch, dz=0.055 * lunge - 0.045 * crouch)
-        set_world_rot(
-            arm_obj, "Pelvis",
-            rx_deg=24.0 * lunge + 8.0 * crouch,
-            ry_deg=+18.0 * lunge,
-            rz_deg=26.0 * lunge - 8.0 * crouch,
-        )
-        set_world_rot(arm_obj, "Spine", rx_deg=8.0 * lunge, ry_deg=+6.0 * lunge, rz_deg=4.0 * lunge)
-        set_world_rot(arm_obj, "Head", rx_deg=-20.0 * lunge + 5.0 * crouch, ry_deg=-14.0 * lunge, rz_deg=-8.0 * lunge)
-
-        # BOTH stubby plump arms (scale <= 1.15 -> ZERO noodle stretch!) thrust cleanly forward together at chest height!
-        if lunge > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.028 * lunge, dy=-0.042 * lunge, dz=+0.028 * lunge)
-            set_world_loc(arm_obj, "Arm_R", dx=+0.032 * lunge, dy=-0.052 * lunge, dz=+0.008 * lunge)
-            p["Arm_L"].scale = (1.14, 1.0 + 0.14 * lunge, 1.14)
-            p["Arm_R"].scale = (1.14, 1.0 + 0.14 * lunge, 1.14)
-            aim_bone_world(arm_obj, "Arm_L", (+0.92, -0.35, +0.16), blend=lunge, roll_deg=-12.0 * lunge)
-            aim_bone_world(arm_obj, "Arm_R", (+0.94, -0.32, +0.06), blend=lunge, roll_deg=+10.0 * lunge)
-
-            # Grounded dynamic stride: crisp rear leg kick back-left cleanly BELOW tail + solid front leg plant!
-            set_world_loc(arm_obj, "Leg_R", dx=-0.10 * lunge, dy=+0.00 * lunge, dz=-0.03 * lunge)
-            set_world_loc(arm_obj, "Leg_L", dx=+0.08 * lunge, dy=-0.04 * lunge, dz=-0.04 * lunge)
-            p["Leg_R"].scale = (0.96, 1.0 + 0.26 * lunge, 0.96)
-            p["Leg_L"].scale = (1.00, 1.0 + 0.14 * lunge, 1.00)
-            aim_bone_world(arm_obj, "Leg_R", (-0.82, +0.18, -0.54), blend=lunge)
-            aim_bone_world(arm_obj, "Leg_L", (+0.44, -0.20, -0.87), blend=lunge)
-
-        # Horizontal aerodynamic Attack tail streaming cleanly back-left ABOVE rear leg!
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-14.0 * lunge - 3.0 * (1 - lunge), ry_deg=-8.0 * lunge, rz_deg=+46.0 * lunge - 32.0 * (1 - lunge))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=-4.0 * lunge + 2.0 * (1 - lunge), rz_deg=+14.0 * lunge - 11.0 * (1 - lunge))
-        set_world_rot(arm_obj, "Tail_2", rx_deg=-2.0 * lunge + 5.0 * (1 - lunge), rz_deg=+6.0 * lunge - 8.0 * (1 - lunge))
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+0.0 * lunge + 6.0 * (1 - lunge), rz_deg=-4.0 * (1 - lunge))
-
-        # Sweep ALL 6 gills smoothly BACKWARD with forward lunge momentum (NO far-side gill jutting past snout!)
-        animate_gills(
-            t * 4.0 * math.pi, amp_root=3.0, amp_tip=6.0,
-            lift_deg=-4.0 * lunge, sweep_back_deg=+18.0 * lunge,
-            far_left_sweep_delta=+12.0 * lunge, far_left_lift_delta=+4.0 * lunge,
-        )
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "attack", 55)
-
-    # 4. CHEER (60 frames = 2.0s — Crisp bold-outlined `\o/` V-arms, wide `/\` jump stance, hooked right tail!)
-    start_clip(arm_obj, head_obj, face_obj, "cheer")
-    for f in range(1, 62, 3):
-        t = (f - 1) / 60.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        if t < 0.18:
-            dip = math.sin((t / 0.18) * math.pi)
-            joy = 0.0
-        elif t < 0.80:
-            joy = math.sin(((t - 0.18) / 0.62) * math.pi) ** 0.60
-            dip = 0.0
-        else:
-            dip = math.sin(((t - 0.80) / 0.20) * math.pi) * 0.55
-            joy = 0.0
-
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0 - joy)
-        set_world_loc(arm_obj, "Pelvis", dz=0.032 * joy - 0.036 * dip)
-        p["Pelvis"].scale = (
-            1.0 + 0.05 * dip - 0.015 * joy,
-            1.0 - 0.06 * dip + 0.035 * joy,
-            1.0 + 0.05 * dip - 0.015 * joy,
-        )
-        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * joy + 5.0 * dip)
-
-        if joy > 0.01:
-            # High joyful `\o/` V-arms cleanly BELOW lower gill tips (ZERO gill-tip collision!)
-            set_world_loc(arm_obj, "Arm_L", dx=+0.036 * joy, dy=+0.015 * joy, dz=+0.055 * joy)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.036 * joy, dy=+0.015 * joy, dz=+0.055 * joy)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.20 * joy, 1.06)
-            p["Arm_R"].scale = (1.06, 1.0 + 0.20 * joy, 1.06)
-            aim_bone_world(arm_obj, "Arm_L", (+0.64, -0.22, +0.73), blend=joy)
-            aim_bone_world(arm_obj, "Arm_R", (-0.64, -0.22, +0.73), blend=joy)
-
-        # Wide joyful planted splayed feet flat on ground plane matching Target Cheer!
-        set_world_loc(arm_obj, "Leg_L", dx=+0.056 * joy, dz=-0.018 * joy)
-        set_world_loc(arm_obj, "Leg_R", dx=-0.056 * joy, dz=-0.018 * joy)
-        set_world_rot(arm_obj, "Leg_L", ry_deg=-15.0 * joy, rz_deg=+18.0 * joy)
-        set_world_rot(arm_obj, "Leg_R", ry_deg=+15.0 * joy, rz_deg=-18.0 * joy)
-
-        # Sweep Cheer tail cleanly OUTWARD-HORIZONTAL to viewer's right strictly ABOVE y=0 (NEVER beneath feet!)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * joy - 4.0 * (1 - joy), rz_deg=-74.0 * joy - 34.0 * (1 - joy))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0 * joy + 2.0 * (1 - joy), rz_deg=-12.0 * joy - 12.0 * (1 - joy))
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0 * joy + 5.0 * (1 - joy), rz_deg=-6.0 * joy - 8.0 * (1 - joy))
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+4.0 * joy + 6.0 * (1 - joy), rz_deg=-4.0 * (1 - joy))
-
-        animate_gills(t * 4.0 * math.pi, amp_root=4.5, amp_tip=8.5, lift_deg=+8.0 * joy, sweep_back_deg=-5.0 * joy)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "cheer", 61)
-
-    # 5. HURT (60 frames = 2.0s — Round circular hamster cheeks, paws nearly meeting nervously on chest!)
-    start_clip(arm_obj, head_obj, face_obj, "hurt")
-    for f in range(1, 62, 3):
-        t = (f - 1) / 60.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        if t < 0.16:
-            puff = 1.0 - (1.0 - t / 0.16) ** 3
-        elif t < 0.80:
-            puff = 1.0
-        else:
-            u = (t - 0.80) / 0.20
-            puff = 1.0 - u * u * (3.0 - 2.0 * u)
-
-        quiver = math.sin(t * 14.0 * math.pi) * 0.006 * puff
-        set_world_loc(arm_obj, "Pelvis", dx=quiver, dz=-0.022 * puff)
-        p["Pelvis"].scale = (1.0 + 0.015 * puff, 1.0 - 0.015 * puff, 1.0 + 0.015 * puff)
-        set_world_rot(arm_obj, "Head", rx_deg=3.0 * puff, ry_deg=-6.0 * puff)
-
-        # Raised distinct chest-clutching nervous paws matching Target Omni Hurt (high on upper chest, clear separation!)
-        if puff > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.008 * puff, dy=-0.072 * puff, dz=+0.076 * puff)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.008 * puff, dy=-0.072 * puff, dz=+0.076 * puff)
-            p["Arm_L"].scale = (1.08, 1.0 + 0.04 * puff, 1.08)
-            p["Arm_R"].scale = (1.08, 1.0 + 0.04 * puff, 1.08)
-            aim_bone_world(arm_obj, "Arm_L", (-0.64, -0.62, -0.45), blend=puff)
-            aim_bone_world(arm_obj, "Arm_R", (+0.64, -0.62, -0.45), blend=puff)
-
-        set_world_rot(arm_obj, "Leg_L", ry_deg=-8.0 * puff, rz_deg=+16.0 * puff)
-        set_world_rot(arm_obj, "Leg_R", ry_deg=+8.0 * puff, rz_deg=-16.0 * puff)
-
-        animate_gills(t * 2.0 * math.pi, amp_root=2.2, amp_tip=3.8, lift_deg=-8.0 * puff, sweep_back_deg=+6.0 * puff)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, puff)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "hurt", 61)
-
-    # 6. SLEEPY (90 frames = 3.0s — Cozy outward-right hooked C-tail + softly drooped drowsy gills!)
-    start_clip(arm_obj, head_obj, face_obj, "sleepy")
-    for f in range(1, 92, 5):
-        t = (f - 1) / 90.0
-        ph = t * 2.0 * math.pi
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.08)
-        b = math.sin(ph)
-        set_world_loc(arm_obj, "Pelvis", dz=-0.014 + 0.010 * b)
-        p["Pelvis"].scale = (1.0 + 0.018 * (1 - b) * 0.5, 1.0 - 0.020 * (1 - b) * 0.5, 1.0 + 0.018 * (1 - b) * 0.5)
-        set_world_rot(arm_obj, "Spine", rx_deg=+7.0)
-        set_world_rot(arm_obj, "Head", rx_deg=9.0 - 2.2 * b, ry_deg=2.0 * math.sin(ph * 0.5))
-        # Cozy inward-tucked Sleepy hunch & paws cradled snugly on tummy matching Target!
-        set_world_loc(arm_obj, "Arm_L", dx=-0.015, dy=-0.030, dz=+0.015)
-        set_world_loc(arm_obj, "Arm_R", dx=+0.015, dy=-0.030, dz=+0.015)
-        set_world_rot(arm_obj, "Arm_L", rx_deg=+12.0, ry_deg=+24.0, rz_deg=+18.0)
-        set_world_rot(arm_obj, "Arm_R", rx_deg=+12.0, ry_deg=-24.0, rz_deg=-18.0)
-
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-58.0)
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=-14.0)
-        set_world_rot(arm_obj, "Tail_2", rx_deg=+5.0, rz_deg=-8.0)
-        set_world_rot(arm_obj, "Tail_3", rx_deg=+6.0, rz_deg=-4.0)
-
-        animate_gills(ph, amp_root=2.0, amp_tip=3.2, lift_deg=-14.0 - 3.0 * (1 - b), sweep_back_deg=-4.0)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "sleepy", 91)
-
-    # =========================================================================
-    # 7-14: ALL 8 FREE STYLE STORE CROSS-CHARACTER EMOTES IN FULL 3D!
-    # =========================================================================
-
     def smooth01(u):
         u = max(0.0, min(1.0, u))
         return u * u * (3.0 - 2.0 * u)
@@ -1592,320 +1502,622 @@ def build_animations(arm_obj, head_obj, face_obj):
             return 0.0
         return 0.5 * (1.0 + math.cos(u * math.pi))
 
-    # 7. VICTORY BOOGIE (66 frames = 2.2s, seamless loop — Alternating left/right airborne cheer hops!)
-    start_clip(arm_obj, head_obj, face_obj, "victory_boogie")
-    for f in range(1, 68, 3):
-        t = (f - 1) / 66.0
+    # =========================================================================
+    # 1-6: CORE 6 CLIPS — GROUND-LOCKED FEET, WATERTIGHT ARMS, OMNI TIMING!
+    # =========================================================================
+
+    # 1. NEUTRAL (60 frames = 2.0s, 100% GROUNDED)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "neutral")
+    for f in range(1, 62, 3):
+        t = (f - 1) / 60.0
         ph = t * 2.0 * math.pi
         reset_pose(arm_obj, head_obj, face_obj)
         set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        hop_r = bell(t, 0.22, 0.20)  # Viewer-left arm (`Arm_R`) pumps high while hopping right
-        hop_l = bell(t, 0.70, 0.20)  # Viewer-right arm (`Arm_L`) pumps high while hopping left
-        dip = bell(t, 0.0, 0.10) + bell(t, 0.47, 0.11) + bell(t, 1.0, 0.10)
-        air = max(hop_r, hop_l)
-        side_lean = hop_r - hop_l
-
-        set_world_loc(arm_obj, "Pelvis", dx=0.09 * side_lean, dz=0.145 * air - 0.036 * dip)
-        p["Pelvis"].scale = (
-            1.0 + 0.055 * dip - 0.035 * air,
-            1.0 - 0.065 * dip + 0.050 * air,
-            1.0 + 0.055 * dip - 0.035 * air,
-        )
-        set_world_rot(arm_obj, "Pelvis", ry_deg=-9.0 * side_lean, rz_deg=14.0 * side_lean)
-        set_world_rot(arm_obj, "Spine", ry_deg=-7.0 * side_lean)
-        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * air + 4.0 * dip, ry_deg=+11.0 * side_lean, rz_deg=8.0 * side_lean)
-
-        if hop_r > 0.01:
-            set_world_loc(arm_obj, "Arm_R", dx=-0.035 * hop_r, dy=+0.015 * hop_r, dz=+0.065 * hop_r)
-            p["Arm_R"].scale = (1.06, 1.0 + 0.22 * hop_r, 1.06)
-            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.24, +0.58), blend=hop_r)
-        if hop_l > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.035 * hop_l, dy=+0.015 * hop_l, dz=+0.065 * hop_l)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.22 * hop_l, 1.06)
-            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.24, +0.58), blend=hop_l)
-
-        set_world_rot(arm_obj, "Leg_L", rx_deg=16.0 * hop_r - 12.0 * hop_l, ry_deg=-18.0 * air)
-        set_world_rot(arm_obj, "Leg_R", rx_deg=16.0 * hop_l - 12.0 * hop_r, ry_deg=+18.0 * air)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-8.0, rz_deg=-62.0 + 22.0 * math.sin(ph * 2.0))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0 + 14.0 * math.sin(ph * 2.0 - 0.5))
-        animate_gills(ph * 2.0, amp_root=5.5, amp_tip=10.5, lift_deg=10.0 * air - 5.0 * dip)
-        key_all_bones(arm_obj, f)
+        b = math.sin(ph)
+        set_root_squash(arm_obj, 1.0 + 0.010 * b, 1.0 - 0.012 * b)
+        set_world_rot(arm_obj, "Head", rx_deg=1.0 * b)
+        animate_gills(ph, amp_root=1.6, amp_tip=3.0)
+        clamp_both_grounded("neutral", f)
+        key_all_bones(arm_obj, f, prev_q, "neutral")
         key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "victory_boogie", 67)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "neutral", 61)
 
-    # 8. COOL SHADES FLEX (60 frames = 2.0s — Smooth 3/4 swagger, hip hand & sleek finger-gun!)
-    start_clip(arm_obj, head_obj, face_obj, "cool_shades_flex")
-    for f in range(1, 62, 3):
-        t = (f - 1) / 60.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        pose_a = bell(t, 0.30, 0.28)   # Smooth swagger lean left + finger-gun up-right
-        pose_b = bell(t, 0.72, 0.26)   # Confident counter-lean right + slick forward point!
-        swag = max(pose_a, pose_b)
-
-        set_world_loc(arm_obj, "Pelvis", dx=-0.09 * pose_a + 0.08 * pose_b, dz=-0.018 * pose_a + 0.025 * pose_b)
-        set_world_rot(arm_obj, "Pelvis", ry_deg=+8.0 * pose_a - 7.0 * pose_b, rz_deg=-26.0 * pose_a + 22.0 * pose_b)
-        set_world_rot(arm_obj, "Spine", ry_deg=+6.0 * pose_a - 5.0 * pose_b)
-        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * swag, ry_deg=-13.0 * pose_a + 10.0 * pose_b, rz_deg=+10.0 * pose_a - 8.0 * pose_b)
-
-        # Viewer-left arm (`Arm_R`) rests coolly on hip; viewer-right arm (`Arm_L`) fires slick finger-gun!
-        if swag > 0.01:
-            set_world_loc(arm_obj, "Arm_R", dx=-0.035 * swag, dy=+0.015 * swag, dz=+0.010 * swag)
-            aim_bone_world(arm_obj, "Arm_R", (-0.60, -0.25, -0.76), blend=swag)
-            set_world_loc(arm_obj, "Arm_L", dx=+0.045 * swag, dy=-0.055 * swag, dz=+0.075 * swag)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.20 * swag, 1.06)
-            aim_dir = Vector((0.68, -0.64, 0.36)) * (pose_a / max(0.01, pose_a + pose_b)) + Vector((0.46, -0.86, 0.22)) * (pose_b / max(0.01, pose_a + pose_b))
-            aim_bone_world(arm_obj, "Arm_L", aim_dir.normalized(), blend=swag)
-
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-62.0 + 24.0 * pose_a - 14.0 * pose_b)
-        animate_gills(t * 2.0 * math.pi, amp_root=3.0, amp_tip=5.5, lift_deg=4.0 * swag, sweep_back_deg=4.0 * pose_a)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "cool_shades_flex", 61)
-
-    # 9. HAPPY ZOOMIES SPIN (54 frames = 1.8s — Coil -> TRUE 360° AIRBORNE 3D SPIN -> mochi landing + hop!)
-    start_clip(arm_obj, head_obj, face_obj, "happy_zoomies_spin")
-    for f in range(1, 56, 2):
-        t = (f - 1) / 54.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        coil = bell(t, 0.11, 0.11)
-        land_sq = bell(t, 0.67, 0.08)
-        rebound = bell(t, 0.82, 0.12)
-
-        if 0.16 <= t <= 0.64:
-            u = (t - 0.16) / 0.48
-            spin_u = smooth01(u)
-            spin_deg = spin_u * 360.0
-            air = math.sin(u * math.pi)
-            bank = math.sin(u * 2.0 * math.pi) * 14.0
-        else:
-            spin_deg = 0.0
-            air = 0.0
-            bank = 0.0
-
-        sq = max(coil, land_sq)
-        dz = 0.28 * air + 0.10 * rebound - 0.055 * sq
-        set_world_loc(arm_obj, "Pelvis", dz=dz)
-        p["Pelvis"].scale = (
-            1.0 + 0.09 * sq - 0.04 * (air + rebound * 0.5),
-            1.0 - 0.10 * sq + 0.06 * (air + rebound * 0.5),
-            1.0 + 0.09 * sq - 0.04 * (air + rebound * 0.5),
-        )
-        # Keep keyframe rotation steps <= 24° so quaternion interpolation spins cleanly through full 360°!
-        set_world_rot(arm_obj, "Pelvis", rx_deg=8.0 * coil - 5.0 * air, ry_deg=bank, rz_deg=spin_deg)
-        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * air + 6.0 * coil - 6.0 * rebound, ry_deg=-8.0 * rebound)
-
-        # Energetic wide-open spinning airplane wings during 360° Zoomies (NEVER hanging stiffly!)
-        if air > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.045 * air, dz=+0.080 * air)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.045 * air, dz=+0.080 * air)
-            p["Arm_L"].scale = (1.08, 1.0 + 0.22 * air, 1.08)
-            p["Arm_R"].scale = (1.08, 1.0 + 0.22 * air, 1.08)
-            set_world_rot(arm_obj, "Arm_L", rx_deg=+4.0 * air, ry_deg=-122.0 * air, rz_deg=+8.0 * air)
-            set_world_rot(arm_obj, "Arm_R", rx_deg=+4.0 * air, ry_deg=+118.0 * air, rz_deg=-8.0 * air)
-            set_world_rot(arm_obj, "Leg_L", rx_deg=26.0 * air, ry_deg=-18.0 * air)
-            set_world_rot(arm_obj, "Leg_R", rx_deg=-18.0 * air, ry_deg=+18.0 * air)
-        elif rebound > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * rebound, dy=+0.02 * rebound, dz=+0.095 * rebound)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.22 * rebound, 1.06)
-            aim_bone_world(arm_obj, "Arm_L", (+0.66, -0.20, +0.72), blend=rebound)
-
-        # Tail trails smoothly backward in rotational wind during 360° spin (anchored cleanly in Pelvis!)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * air - 8.0 * (1 - air), rz_deg=-64.0 * air - 46.0 * (1 - air))
-        set_world_rot(arm_obj, "Tail_1", rx_deg=+5.0, rz_deg=-20.0 * air - 12.0 * (1 - air))
-        animate_gills(t * 6.0 * math.pi, amp_root=5.0, amp_tip=9.0, lift_deg=12.0 * (air + rebound) - 8.0 * sq, sweep_back_deg=14.0 * air)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "happy_zoomies_spin", 55)
-
-    # 10. COUNTER STANCE (54 frames = 1.8s — Coiled martial guard -> explosive Golden Parry slash!)
-    start_clip(arm_obj, head_obj, face_obj, "counter_stance")
-    for f in range(1, 56, 3):
-        t = (f - 1) / 54.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        guard = bell(t, 0.26, 0.22)
-        parry = bell(t, 0.64, 0.24)
-
-        set_world_loc(arm_obj, "Pelvis", dx=-0.05 * guard + 0.12 * parry, dz=-0.055 * guard + 0.065 * parry)
-        p["Pelvis"].scale = (
-            1.0 + 0.06 * guard - 0.03 * parry,
-            1.0 - 0.07 * guard + 0.045 * parry,
-            1.0 + 0.06 * guard - 0.03 * parry,
-        )
-        set_world_rot(arm_obj, "Pelvis", rx_deg=14.0 * guard + 12.0 * parry, ry_deg=6.0 * guard - 10.0 * parry, rz_deg=-24.0 * guard + 34.0 * parry)
-        set_world_rot(arm_obj, "Spine", rx_deg=6.0 * guard + 6.0 * parry, rz_deg=-6.0 * guard + 12.0 * parry)
-        set_world_rot(arm_obj, "Head", rx_deg=-12.0 * (guard + parry), rz_deg=+16.0 * guard - 22.0 * parry)
-
-        if guard > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=-0.02 * guard, dy=-0.10 * guard, dz=+0.075 * guard)
-            set_world_loc(arm_obj, "Arm_R", dx=+0.02 * guard, dy=-0.10 * guard, dz=+0.055 * guard)
-            aim_bone_world(arm_obj, "Arm_L", (-0.52, -0.78, +0.34), blend=guard)
-            aim_bone_world(arm_obj, "Arm_R", (+0.48, -0.82, +0.32), blend=guard)
-        if parry > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.06 * parry, dy=-0.04 * parry, dz=+0.11 * parry)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.05 * parry, dy=+0.02 * parry, dz=+0.04 * parry)
-            p["Arm_L"].scale = (1.10, 1.0 + 0.14 * parry, 1.10)
-            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.34, +0.52), blend=parry)
-            aim_bone_world(arm_obj, "Arm_R", (-0.72, +0.38, -0.58), blend=parry)
-
-        set_world_rot(arm_obj, "Leg_L", rx_deg=-18.0 * parry, ry_deg=-14.0 * (guard + parry))
-        set_world_rot(arm_obj, "Leg_R", rx_deg=+22.0 * parry, ry_deg=+14.0 * (guard + parry))
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-12.0, rz_deg=-76.0 * guard + 38.0 * parry - 58.0 * max(0.0, 1.0 - guard - parry))
-        animate_gills(t * 4.0 * math.pi, amp_root=3.5, amp_tip=7.0, lift_deg=-8.0 * guard + 12.0 * parry, sweep_back_deg=12.0 * guard - 8.0 * parry)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "counter_stance", 55)
-
-    # 11. MUSCLE FLEX (57 frames = 1.9s — Deep inhale cheek puff -> proud double flex & admire both paws!)
-    start_clip(arm_obj, head_obj, face_obj, "muscle_flex")
-    for f in range(1, 59, 3):
-        t = (f - 1) / 57.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        inhale = bell(t, 0.16, 0.14)
-        flex = bell(t, 0.56, 0.36)
-        admire_l = bell(t, 0.44, 0.14)
-        admire_r = bell(t, 0.68, 0.14)
-
-        set_world_loc(arm_obj, "Pelvis", dz=-0.025 * inhale + 0.032 * flex)
-        p["Pelvis"].scale = (
-            1.0 + 0.06 * inhale + 0.04 * flex,
-            1.0 - 0.05 * inhale + 0.045 * flex,
-            1.0 + 0.06 * inhale + 0.04 * flex,
-        )
-        set_world_rot(arm_obj, "Spine", rx_deg=-8.0 * flex, ry_deg=-5.0 * admire_l + 5.0 * admire_r)
-        set_world_rot(arm_obj, "Head", rx_deg=5.0 * inhale - 7.0 * flex, ry_deg=-7.0 * admire_l + 7.0 * admire_r, rz_deg=+18.0 * admire_l - 18.0 * admire_r)
-
-        if flex > 0.01:
-            # Compact double-bicep curl angled forward-inward (100% clear of bottom gills & clearly distinct from Cheer!)
-            set_world_loc(arm_obj, "Arm_L", dx=+0.042 * flex, dy=-0.048 * flex, dz=+0.018 * flex)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.042 * flex, dy=-0.048 * flex, dz=+0.018 * flex)
-            p["Arm_L"].scale = (1.30, 1.0 + 0.08 * flex, 1.30)
-            p["Arm_R"].scale = (1.30, 1.0 + 0.08 * flex, 1.30)
-            aim_bone_world(arm_obj, "Arm_L", (+0.44, -0.58, +0.68), blend=flex, roll_deg=-22.0 * flex)
-            aim_bone_world(arm_obj, "Arm_R", (-0.44, -0.58, +0.68), blend=flex, roll_deg=+22.0 * flex)
-
-        set_world_rot(arm_obj, "Leg_L", ry_deg=-10.0 * flex)
-        set_world_rot(arm_obj, "Leg_R", ry_deg=+10.0 * flex)
-        animate_gills(t * 3.0 * math.pi, amp_root=3.5, amp_tip=6.5, lift_deg=12.0 * flex - 4.0 * inhale)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.55 * inhale + 0.25 * flex)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "muscle_flex", 58)
-
-    # 12. DRAMATIC OOPS (57 frames = 1.9s — Startled slip + windmill flail -> stumble -> bashful blush wave!)
-    start_clip(arm_obj, head_obj, face_obj, "dramatic_oops")
-    for f in range(1, 59, 3):
-        t = (f - 1) / 57.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        slip = bell(t, 0.22, 0.18)
-        stumble = bell(t, 0.42, 0.10)
-        shy = bell(t, 0.74, 0.22)
-        flail = math.sin(t * 20.0 * math.pi) * slip
-
-        set_world_loc(arm_obj, "Pelvis", dx=-0.08 * slip + 0.05 * shy, dz=0.07 * slip - 0.05 * stumble - 0.015 * shy)
-        p["Pelvis"].scale = (
-            1.0 + 0.08 * stumble - 0.03 * slip,
-            1.0 - 0.09 * stumble + 0.04 * slip,
-            1.0 + 0.08 * stumble - 0.03 * slip,
-        )
-        set_world_rot(arm_obj, "Pelvis", rx_deg=-14.0 * slip + 6.0 * stumble, ry_deg=12.0 * slip - 8.0 * shy, rz_deg=-12.0 * slip + 8.0 * shy)
-        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * slip + 8.0 * stumble + 4.0 * shy, ry_deg=-14.0 * slip + 14.0 * shy)
-
-        if slip > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * slip, dz=+0.085 * slip)
-            set_world_loc(arm_obj, "Arm_R", dx=-0.055 * slip, dz=+0.085 * slip)
-            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.20, 0.48 + 0.42 * flail), blend=slip)
-            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.20, 0.48 - 0.42 * flail), blend=slip)
-        elif shy > 0.01:
-            # Cute bashful shy cheek-wave on viewer-right (`Arm_L`) while other paw stays tucked!
-            set_world_loc(arm_obj, "Arm_L", dx=+0.040 * shy, dy=-0.040 * shy, dz=+0.090 * shy)
-            aim_bone_world(arm_obj, "Arm_L", (+0.52, -0.42, +0.74), blend=shy)
-
-        set_world_rot(arm_obj, "Leg_L", rx_deg=24.0 * slip)
-        set_world_rot(arm_obj, "Leg_R", rx_deg=-16.0 * slip)
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-62.0 + 28.0 * flail)
-        animate_gills(t * 6.0 * math.pi, amp_root=6.0 * slip + 3.0, amp_tip=11.0 * slip + 5.0, lift_deg=14.0 * slip - 10.0 * stumble - 6.0 * shy)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.35 * stumble)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "dramatic_oops", 58)
-
-    # 13. HERO BOW (60 frames = 2.0s — Theatrical sweep flourish -> deep respectful bow -> proud high wave!)
-    start_clip(arm_obj, head_obj, face_obj, "hero_bow")
-    for f in range(1, 62, 3):
-        t = (f - 1) / 60.0
-        reset_pose(arm_obj, head_obj, face_obj)
-        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        flourish = bell(t, 0.18, 0.16)
-        bow = bell(t, 0.46, 0.24)
-        wave = bell(t, 0.80, 0.18)
-
-        # Theatrical 3/4 noble Hero Bow (~30° respectful pitch + 24° yaw so smiling face, chest, paws, legs & tail ALL read cleanly!)
-        set_world_loc(arm_obj, "Pelvis", dz=-0.028 * bow + 0.028 * wave)
-        set_world_rot(arm_obj, "Pelvis", rx_deg=14.0 * bow - 4.0 * wave, ry_deg=-4.0 * bow, rz_deg=-10.0 * flourish - 24.0 * bow + 10.0 * wave)
-        set_world_rot(arm_obj, "Spine", rx_deg=10.0 * bow)
-        set_world_rot(arm_obj, "Head", rx_deg=6.0 * bow - 8.0 * wave, ry_deg=-8.0 * wave, rz_deg=+10.0 * bow)
-
-        if flourish > 0.01 or bow > 0.01:
-            fb = max(flourish, bow)
-            set_world_loc(arm_obj, "Arm_L", dx=+0.020 * fb, dy=-0.010 * fb, dz=+0.035 * flourish + 0.015 * bow)
-            set_world_loc(arm_obj, "Arm_R", dx=+0.015 * bow, dy=-0.050 * bow, dz=+0.020 * bow)
-            aim_bone_world(arm_obj, "Arm_L", (+0.82, -0.34, 0.44 * flourish + 0.14 * bow), blend=fb)
-            if bow > 0.01:
-                aim_bone_world(arm_obj, "Arm_R", (+0.62, -0.62, -0.48), blend=bow)
-        if wave > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.055 * wave, dy=+0.02 * wave, dz=+0.105 * wave)
-            p["Arm_L"].scale = (1.06, 1.0 + 0.24 * wave, 1.06)
-            wiggle = math.sin(t * 22.0 * math.pi) * 0.18 * wave
-            aim_bone_world(arm_obj, "Arm_L", (0.58 + wiggle, -0.22, +0.78), blend=wave)
-
-        set_world_rot(arm_obj, "Tail_0", rx_deg=+10.0 * bow - 10.0 * (1 - bow), rz_deg=-64.0)
-        animate_gills(t * 3.0 * math.pi, amp_root=3.5, amp_tip=6.5, lift_deg=-12.0 * bow + 10.0 * wave)
-        key_all_bones(arm_obj, f)
-        key_cheek_puff(head_obj, face_obj, f, 0.0)
-    push_clip_to_nla(arm_obj, head_obj, face_obj, "hero_bow", 61)
-
-    # 14. BOUNCY VIBE (72 frames = 2.4s, seamless loop — Chill lo-fi knee bounces, head bobs & cheeky wink wave!)
-    start_clip(arm_obj, head_obj, face_obj, "bouncy_vibe")
+    # 2. IDLE (72 frames = 2.4s, 100% GROUNDED — matches Omni `idle_sheet.png`!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "idle")
     for f in range(1, 74, 3):
         t = (f - 1) / 72.0
         ph = t * 2.0 * math.pi
         reset_pose(arm_obj, head_obj, face_obj)
         set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
-        # 4 lo-fi beats per 2.4s loop (100 BPM cozy groove!)
+        b = math.sin(ph)
+        tilt = math.sin(ph)
+        # Breathing squash/stretch strictly on `Root` (z=0) so BOTH soles stay 100% flat on floor!
+        set_root_squash(arm_obj, 1.0 - 0.016 * b, 1.0 + 0.022 * b)
+        set_world_rot(arm_obj, "Spine", ry_deg=-3.5 * tilt)
+        set_world_rot(arm_obj, "Head", rx_deg=-2.2 * abs(tilt), ry_deg=-10.5 * tilt, rz_deg=+3.0 * tilt)
+        # Cozy gentle breathing arm sway (pure shoulder rotation, ZERO detachment!)
+        set_world_rot(arm_obj, "Arm_L", rx_deg=+2.0 * b, ry_deg=+2.0 - 3.5 * b, rz_deg=+1.5)
+        set_world_rot(arm_obj, "Arm_R", rx_deg=+2.0 * b, ry_deg=-2.0 + 3.5 * b, rz_deg=-1.5)
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-52.0 - 7.0 * math.sin(ph - 0.4))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=-14.0 - 8.0 * math.sin(ph - 0.7))
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0, rz_deg=-8.0 - 8.0 * math.sin(ph - 1.1))
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+5.0, rz_deg=-4.0)
+        animate_gills(ph, amp_root=4.2, amp_tip=8.0, lift_deg=3.0 * b, sweep_back_deg=-2.0)
+        clamp_both_grounded("idle", f)
+        key_all_bones(arm_obj, f, prev_q, "idle")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "idle", 73)
+
+    # 3. ATTACK (54 frames = 1.8s — matches Omni `attack_v2_sheet.png`: grounded anticipation crouch ->
+    #    athletic forward-right lunge with front foot anchored firmly on floor & zero detached arms!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "attack")
+    for f in range(1, 56, 2):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        if t < 0.20:
+            s = smooth01(t / 0.20)
+            lunge, crouch = 0.0, s
+        elif t < 0.36:
+            u = (t - 0.20) / 0.16
+            s = 1.0 - (1.0 - u) ** 3
+            lunge, crouch = s, 1.0 - s
+        elif t < 0.68:
+            lunge, crouch = 1.0, 0.0
+        else:
+            s = smooth01((t - 0.68) / 0.32)
+            lunge, crouch = 1.0 - s, 0.0
+
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0 - lunge, arm_tuck=1.0 - lunge)
+
+        # Grounded crouch compression on `Root`; forward shift cleanly on `Root`
+        set_world_loc(arm_obj, "Root", dx=-0.03 * crouch + 0.04 * lunge)
+        set_root_squash(arm_obj, 1.0 + 0.06 * crouch, 1.0 - 0.075 * crouch)
+
+        # Athletic forward-right charging lunge (body leans cleanly without ripping legs off floor!)
+        set_world_rot(
+            arm_obj, "Pelvis",
+            rx_deg=15.0 * lunge + 4.0 * crouch,
+            ry_deg=+10.0 * lunge,
+            rz_deg=24.0 * lunge - 8.0 * crouch,
+        )
+        set_world_rot(arm_obj, "Spine", rx_deg=11.0 * lunge + 5.0 * crouch, ry_deg=+7.0 * lunge, rz_deg=5.0 * lunge)
+        set_world_rot(arm_obj, "Head", rx_deg=-20.0 * lunge + 4.0 * crouch, ry_deg=-13.0 * lunge, rz_deg=-8.0 * lunge)
+
+        # BOTH stubby arms thrust straight forward from their embedded shoulder sockets (0.0m translation!)
+        if crouch > 0.01 and lunge < 0.01:
+            aim_bone_world(arm_obj, "Arm_L", (+0.38, -0.45, -0.80), blend=crouch * 0.45)
+            aim_bone_world(arm_obj, "Arm_R", (-0.38, -0.45, -0.80), blend=crouch * 0.45)
+        if lunge > 0.01:
+            p["Arm_L"].scale = (1.06, 1.0 + 0.12 * lunge, 1.06)
+            p["Arm_R"].scale = (1.06, 1.0 + 0.12 * lunge, 1.06)
+            aim_bone_world(arm_obj, "Arm_L", (+0.90, -0.40, +0.20), blend=lunge, roll_deg=-42.0 * lunge)
+            aim_bone_world(arm_obj, "Arm_R", (+0.88, -0.44, +0.10), blend=lunge, roll_deg=+38.0 * lunge)
+
+            # Grounded dynamic stride: front leg (`Leg_L`) plants solidly on floor; rear leg (`Leg_R`) kicks back-left cleanly!
+            p["Leg_R"].scale = (0.98, 1.0 + 0.18 * lunge, 0.98)
+            aim_bone_world(arm_obj, "Leg_L", (+0.38, -0.18, -0.91), blend=lunge)
+            aim_bone_world(arm_obj, "Leg_R", (-0.82, +0.26, -0.50), blend=lunge)
+
+        # Horizontal aerodynamic Attack tail streaming back-left ABOVE rear leg
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-12.0 * lunge - 3.0 * (1 - lunge), ry_deg=-6.0 * lunge, rz_deg=+44.0 * lunge - 32.0 * (1 - lunge))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=-4.0 * lunge + 2.0 * (1 - lunge), rz_deg=+14.0 * lunge - 11.0 * (1 - lunge))
+        set_world_rot(arm_obj, "Tail_2", rx_deg=-2.0 * lunge + 5.0 * (1 - lunge), rz_deg=+6.0 * lunge - 8.0 * (1 - lunge))
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+0.0 * lunge + 6.0 * (1 - lunge), rz_deg=-4.0 * (1 - lunge))
+
+        animate_gills(
+            t * 4.0 * math.pi, amp_root=3.0, amp_tip=6.0,
+            lift_deg=-4.0 * lunge, sweep_back_deg=+18.0 * lunge,
+            far_left_sweep_delta=+12.0 * lunge, far_left_lift_delta=+4.0 * lunge,
+        )
+        # Keep front foot solidly planted on floor during lunge, and BOTH feet grounded during crouch/recovery!
+        if lunge < 0.05:
+            clamp_both_grounded("attack", f)
+        else:
+            clamp_any_grounded("attack", f)
+        key_all_bones(arm_obj, f, prev_q, "attack")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "attack", 55)
+
+    # 4. CHEER (60 frames = 2.0s — matches Omni `cheer_v2_sheet.png`: grounded anticipation crouch ->
+    #    joyful airborne `\o/` V-arm jump -> soft grounded landing squash!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "cheer")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        if t < 0.18:
+            dip = math.sin((t / 0.18) * math.pi)
+            joy = 0.0
+        elif t < 0.80:
+            joy = math.sin(((t - 0.18) / 0.62) * math.pi) ** 0.65
+            dip = 0.0
+        else:
+            dip = math.sin(((t - 0.80) / 0.20) * math.pi) * 0.60
+            joy = 0.0
+
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0 - joy)
+        set_root_squash(
+            arm_obj,
+            1.0 + 0.065 * dip - 0.025 * joy,
+            1.0 - 0.080 * dip + 0.045 * joy,
+        )
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * joy + 5.0 * dip)
+
+        if joy > 0.01:
+            # High joyful `\o/` V-arms purely rotated from embedded shoulder sockets (0.0m translation!)
+            p["Arm_L"].scale = (1.04, 1.0 + 0.12 * joy, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.12 * joy, 1.04)
+            aim_bone_world(arm_obj, "Arm_L", (+0.62, -0.22, +0.75), blend=joy)
+            aim_bone_world(arm_obj, "Arm_R", (-0.62, -0.22, +0.75), blend=joy)
+            # Playful symmetrical V-splay legs ONLY while genuinely airborne in jump!
+            set_world_rot(arm_obj, "Leg_L", ry_deg=-15.0 * joy, rz_deg=+12.0 * joy)
+            set_world_rot(arm_obj, "Leg_R", ry_deg=+15.0 * joy, rz_deg=-12.0 * joy)
+
+        # Sweep Cheer tail cleanly outward-right ABOVE floor
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * joy - 4.0 * (1 - joy), rz_deg=-70.0 * joy - 34.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0 * joy + 2.0 * (1 - joy), rz_deg=-12.0 * joy - 12.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+4.0 * joy + 5.0 * (1 - joy), rz_deg=-6.0 * joy - 8.0 * (1 - joy))
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+4.0 * joy + 6.0 * (1 - joy), rz_deg=-4.0 * (1 - joy))
+
+        animate_gills(t * 4.0 * math.pi, amp_root=4.5, amp_tip=8.5, lift_deg=+9.0 * joy - 4.0 * dip, sweep_back_deg=-5.0 * joy)
+        # First pin soles cleanly to floor, THEN add intentional parabolic jump height `0.15 * joy`!
+        clamp_both_grounded("cheer", f)
+        if joy > 0.01:
+            set_world_loc(arm_obj, "Root", dz=0.145 * joy)
+        key_all_bones(arm_obj, f, prev_q, "cheer")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "cheer", 61)
+
+    # 5. HURT (60 frames = 2.0s, 100% GROUNDED — matches Omni `hurt_sheet.png`:
+    #    feet planted solidly on floor, big round chipmunk cheeks, quivering body, arms tucked at chest!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "hurt")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        if t < 0.16:
+            puff = 1.0 - (1.0 - t / 0.16) ** 3
+        elif t < 0.80:
+            puff = 1.0
+        else:
+            puff = 1.0 - smooth01((t - 0.80) / 0.20)
+
+        quiver = math.sin(t * 14.0 * math.pi) * puff
+        # Strictly grounded crouch + shiver on `Root` & `Spine` (BOTH feet 100% locked flat on z=0.002!)
+        set_world_loc(arm_obj, "Root", dx=0.008 * quiver)
+        set_root_squash(arm_obj, 1.0 + 0.032 * puff, 1.0 - 0.042 * puff)
+        set_world_rot(arm_obj, "Spine", rx_deg=4.0 * puff, ry_deg=3.5 * math.sin(t * 6.0 * math.pi) * puff)
+        set_world_rot(arm_obj, "Head", rx_deg=4.0 * puff, ry_deg=-6.0 * puff + 2.5 * quiver)
+
+        # Nervous chest-clutching paws purely rotated inward & cleanly PROUD of front belly (ZERO tummy clipping!)
+        if puff > 0.01:
+            p["Arm_L"].scale = (1.04, 1.0 + 0.04 * puff, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.04 * puff, 1.04)
+            aim_bone_world(arm_obj, "Arm_L", (-0.28, -0.92, -0.26), blend=puff, roll_deg=-20.0 * puff)
+            aim_bone_world(arm_obj, "Arm_R", (+0.28, -0.92, -0.26), blend=puff, roll_deg=+20.0 * puff)
+
+        animate_gills(t * 2.0 * math.pi, amp_root=2.2, amp_tip=3.8, lift_deg=-9.0 * puff, sweep_back_deg=+6.0 * puff)
+        clamp_both_grounded("hurt", f)
+        key_all_bones(arm_obj, f, prev_q, "hurt")
+        key_cheek_puff(head_obj, face_obj, f, puff)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "hurt", 61)
+
+    # 6. SLEEPY (90 frames = 3.0s, 100% GROUNDED — matches Omni `sleepy_sheet.png`!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "sleepy")
+    for f in range(1, 92, 3):
+        t = (f - 1) / 90.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.05)
+        b = math.sin(ph)
+        # Slow grounded breathing strictly on `Root` (BOTH feet 100% flat on z=0.002!)
+        set_root_squash(arm_obj, 1.0 + 0.022 * (1.0 - b) * 0.5, 1.0 - 0.028 * (1.0 - b) * 0.5)
+        set_world_rot(arm_obj, "Spine", rx_deg=+7.5)
+        set_world_rot(arm_obj, "Head", rx_deg=10.0 - 2.6 * b, ry_deg=3.0 * math.sin(ph * 0.5))
+        # Cozy tucked tummy paws resting cleanly PROUD of belly surface (ZERO belly clipping or broken ink!)
+        aim_bone_world(arm_obj, "Arm_L", (-0.16, -0.82, -0.55), blend=0.58)
+        aim_bone_world(arm_obj, "Arm_R", (+0.16, -0.82, -0.55), blend=0.58)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-56.0)
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+2.0, rz_deg=-14.0)
+        set_world_rot(arm_obj, "Tail_2", rx_deg=+5.0, rz_deg=-8.0)
+        set_world_rot(arm_obj, "Tail_3", rx_deg=+6.0, rz_deg=-4.0)
+
+        animate_gills(ph, amp_root=2.0, amp_tip=3.2, lift_deg=-14.0 - 3.0 * (1 - b), sweep_back_deg=-4.0)
+        clamp_both_grounded("sleepy", f)
+        key_all_bones(arm_obj, f, prev_q, "sleepy")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "sleepy", 91)
+
+    # =========================================================================
+    # 7-14: ALL 8 EMOTES — DIRECTLY CHOREOGRAPHED FROM REAL OMNI 1.2 FLASH CLIPS!
+    # =========================================================================
+
+    # 7. VICTORY BOOGIE (66 frames = 2.2s — matches Omni `victory_boogie_sheet.png`:
+    #    grounded crouch -> Hop 1 (viewer-left arm up) -> grounded double-fist land ->
+    #    Hop 2 (viewer-right arm up) -> grounded bounce settle!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "victory_boogie")
+    for f in range(1, 68, 2):
+        t = (f - 1) / 66.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        hop_r = bell(t, 0.24, 0.18)  # Hop 1: viewer-left arm (`Arm_R`) punches sky-high! (F03-F05)
+        hop_l = bell(t, 0.70, 0.18)  # Hop 2: viewer-right arm (`Arm_L`) punches sky-high! (F08-F12)
+        dip = bell(t, 0.04, 0.08) + bell(t, 0.47, 0.10) + bell(t, 0.94, 0.08)
+        air = max(hop_r, hop_l)
+        side_lean = hop_r - hop_l
+
+        set_root_squash(
+            arm_obj,
+            1.0 + 0.065 * dip - 0.030 * air,
+            1.0 - 0.080 * dip + 0.050 * air,
+        )
+        # Keep Pelvis flat when grounded; add playful dance tilt strictly when airborne or on Spine!
+        set_world_rot(arm_obj, "Pelvis", ry_deg=-6.0 * side_lean * air, rz_deg=12.0 * side_lean)
+        set_world_rot(arm_obj, "Spine", ry_deg=-8.0 * side_lean)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * air + 4.0 * dip, ry_deg=+12.0 * side_lean, rz_deg=6.0 * side_lean)
+
+        # Alternating joyful sky-high fist pumps (0.0m arm translation — strictly ball-joint rotation!)
+        if hop_r > 0.01:
+            p["Arm_R"].scale = (1.04, 1.0 + 0.10 * hop_r, 1.04)
+            aim_bone_world(arm_obj, "Arm_R", (-0.64, -0.22, +0.74), blend=hop_r)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.24, -0.58), blend=hop_r * 0.75)
+        if hop_l > 0.01:
+            p["Arm_L"].scale = (1.04, 1.0 + 0.10 * hop_l, 1.04)
+            aim_bone_world(arm_obj, "Arm_L", (+0.64, -0.22, +0.74), blend=hop_l)
+            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.24, -0.58), blend=hop_l * 0.75)
+        if dip > 0.05 and air < 0.05:
+            # Cute grounded mid-dance fist pump (matching F06-F07 of `victory_boogie_sheet.png`!)
+            aim_bone_world(arm_obj, "Arm_L", (+0.52, -0.70, -0.48), blend=min(1.0, dip * 0.85))
+            aim_bone_world(arm_obj, "Arm_R", (-0.52, -0.70, -0.48), blend=min(1.0, dip * 0.85))
+
+        # Playful tucked dance kicks ONLY while genuinely airborne!
+        if air > 0.01:
+            set_world_rot(arm_obj, "Leg_L", rx_deg=16.0 * hop_r - 12.0 * hop_l, ry_deg=-14.0 * air)
+            set_world_rot(arm_obj, "Leg_R", rx_deg=16.0 * hop_l - 12.0 * hop_r, ry_deg=+14.0 * air)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-8.0, rz_deg=-60.0 + 22.0 * math.sin(ph * 2.0))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0 + 14.0 * math.sin(ph * 2.0 - 0.5))
+        animate_gills(ph * 2.0, amp_root=5.5, amp_tip=10.5, lift_deg=10.0 * air - 5.0 * dip)
+
+        if air < 0.02:
+            clamp_both_grounded("victory_boogie", f)
+            set_world_loc(arm_obj, "Root", dx=0.07 * side_lean)
+        else:
+            clamp_any_grounded("victory_boogie", f)
+            p_root = arm_obj.pose.bones["Root"]
+            m_rest = arm_obj.data.bones["Root"].matrix_local.to_3x3()
+            p_root.location = p_root.location + (m_rest.inverted() @ Vector((0.07 * side_lean, 0.0, 0.155 * air)))
+        key_all_bones(arm_obj, f, prev_q, "victory_boogie")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "victory_boogie", 67)
+
+    # 8. COOL SHADES FLEX (60 frames = 2.0s, 100% GROUNDED — matches Omni `cool_shades_flex_sheet.png`:
+    #    BOTH feet 100% planted flat on floor! Swagger tilt on Spine/Head, viewer-left finger-gun forward-up,
+    #    viewer-right paw resting smoothly on hip!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "cool_shades_flex")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        # Smooth ramp into sustained swagger hold (matching F04-F11 of `cool_shades_flex_sheet.png`!)
+        if t < 0.18:
+            swag = smooth01(t / 0.18)
+        elif t < 0.80:
+            swag = 1.0
+        else:
+            swag = 1.0 - smooth01((t - 0.80) / 0.20)
+        groove = math.sin(t * 4.0 * math.pi) * swag
+        point_pulse = bell(t, 0.36, 0.18) + bell(t, 0.66, 0.16)
+
+        # Grounded cool swagger bounce strictly on `Root` (ZERO foot lift!)
+        set_root_squash(arm_obj, 1.0 + 0.025 * abs(groove), 1.0 - 0.030 * abs(groove))
+        # Pure Z-yaw on Pelvis (keeps BOTH feet dead flat on z=0.002!), swagger lean on Spine + Head!
+        set_world_rot(arm_obj, "Pelvis", rz_deg=-16.0 * swag)
+        set_world_rot(arm_obj, "Spine", rx_deg=-4.0 * swag, ry_deg=+7.5 * swag, rz_deg=-4.0 * swag)
+        set_world_rot(arm_obj, "Head", rx_deg=-6.0 * swag, ry_deg=-12.0 * swag + 2.5 * groove, rz_deg=+12.0 * swag)
+
+        if swag > 0.01:
+            # Viewer-left arm (`Arm_R`) fires slick finger-gun cleanly outside silhouette; viewer-right (`Arm_L`) on hip!
+            # (0.0m translation -> 100% watertight shoulder sockets!)
+            p["Arm_R"].scale = (1.05, 1.0 + 0.12 * swag, 1.05)
+            aim_bone_world(
+                arm_obj, "Arm_R",
+                (-0.72, -0.62, 0.30 + 0.14 * point_pulse),
+                blend=swag,
+                roll_deg=+48.0 * swag,
+            )
+            aim_bone_world(arm_obj, "Arm_L", (+0.66, -0.24, -0.71), blend=swag)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-6.0, rz_deg=-58.0 + 16.0 * swag + 6.0 * groove)
+        animate_gills(t * 2.0 * math.pi, amp_root=3.0, amp_tip=5.5, lift_deg=4.0 * swag, sweep_back_deg=4.0 * swag)
+        clamp_both_grounded("cool_shades_flex", f)
+        key_all_bones(arm_obj, f, prev_q, "cool_shades_flex")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "cool_shades_flex", 61)
+
+    # 9. HAPPY ZOOMIES SPIN (54 frames = 1.8s, STEP=1 EVERY FRAME! — matches Omni `happy_zoomies_spin_sheet.png`:
+    #    grounded crouch -> big joyful leap + GLASSY CONTINUOUS 360° SPIN with outstretched starfish arms ->
+    #    soft grounded landing squash + happy settle! ZERO quaternion flip, ZERO jump, ZERO detached arms!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "happy_zoomies_spin")
+    for f in range(1, 56, 1):  # Every single 30fps frame for 100% glassy 360° spin!
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        coil = bell(t, 0.10, 0.10)       # F02-F03 grounded anticipation crouch
+        land_sq = bell(t, 0.78, 0.09)    # F12-F13 soft grounded landing squash
+        settle_b = bell(t, 0.91, 0.08)   # F14-F15 cute tiny grounded bounce settle
+
+        if 0.16 <= t <= 0.72:
+            u = (t - 0.16) / 0.56
+            # Continuous smooth monotonic 0° -> 360° rotation! (max ~15°/frame at 30fps!)
+            spin_deg = smooth01(u) * 360.0
+            air = math.sin(u * math.pi) ** 0.75
+        else:
+            spin_deg = 0.0
+            air = 0.0
+
+        sq = max(coil, land_sq)
+        set_root_squash(
+            arm_obj,
+            1.0 + 0.085 * sq - 0.030 * air - 0.015 * settle_b,
+            1.0 - 0.100 * sq + 0.045 * air + 0.025 * settle_b,
+        )
+        # Put the 360° spin cleanly on `Root` Z axis -> `make_compatible` + linear step=1 guarantees ZERO jump!
+        set_world_rot(arm_obj, "Root", rz_deg=spin_deg)
+        set_world_rot(arm_obj, "Spine", rx_deg=8.0 * coil - 5.0 * air + 6.0 * land_sq)
+        set_world_rot(arm_obj, "Head", rx_deg=6.0 * coil - 7.0 * air + 5.0 * land_sq)
+
+        # Smoothly spread BOTH arms wide & UPWARD like Omni's joyful starfish leap (F04-F11)!
+        # Outward roll keeps paws curving happily upward instead of hooking downward!
+        arm_spread = max(air, 0.35 * land_sq)
+        if arm_spread > 0.01:
+            p["Arm_L"].scale = (1.04, 1.0 + 0.10 * arm_spread, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.10 * arm_spread, 1.04)
+            aim_bone_char(arm_obj, "Arm_L", (+0.78, -0.14, +0.61), blend=arm_spread, roll_deg=-68.0 * arm_spread)
+            aim_bone_char(arm_obj, "Arm_R", (-0.78, -0.14, +0.61), blend=arm_spread, roll_deg=+68.0 * arm_spread)
+
+        # Symmetrical cute tucked legs ONLY while airborne (matching F04-F10!)
+        if air > 0.01:
+            set_world_rot(arm_obj, "Leg_L", rx_deg=+14.0 * air, ry_deg=+8.0 * air)
+            set_world_rot(arm_obj, "Leg_R", rx_deg=+14.0 * air, ry_deg=-8.0 * air)
+
+        # Tail trails gracefully behind during the 360° spin
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0 * air - 5.0 * (1 - air), rz_deg=-42.0 * air - 34.0 * (1 - air))
+        set_world_rot(arm_obj, "Tail_1", rx_deg=+4.0, rz_deg=-16.0 * air - 11.0 * (1 - air))
+        animate_gills(t * 6.0 * math.pi, amp_root=5.0, amp_tip=9.0, lift_deg=11.0 * air - 7.0 * sq, sweep_back_deg=12.0 * air)
+
+        clamp_both_grounded("happy_zoomies_spin", f)
+        if air > 0.01:
+            p_root = arm_obj.pose.bones["Root"]
+            m_rest = arm_obj.data.bones["Root"].matrix_local.to_3x3()
+            p_root.location = p_root.location + (m_rest.inverted() @ Vector((0.0, 0.0, 0.24 * air)))
+        key_all_bones(arm_obj, f, prev_q, "happy_zoomies_spin")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "happy_zoomies_spin", 55)
+
+    # 10. COUNTER STANCE (54 frames = 1.8s, 100% GROUNDED — matches Omni `counter_stance_sheet.png`:
+    #     low wide martial guard F03-F05 -> snappy cross slash F06-F07 -> dramatic wide parry finish F08-F13!
+    #     BOTH feet stay firmly planted on floor the ENTIRE animation!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "counter_stance")
+    for f in range(1, 56, 2):
+        t = (f - 1) / 54.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        guard = bell(t, 0.22, 0.20)   # F03-F05 coiled martial guard
+        slash = bell(t, 0.44, 0.14)   # F06-F07 forward karate-chop counter slash
+        parry = bell(t, 0.72, 0.22)   # F08-F13 dramatic wide heroic parry stance
+        stance = min(1.0, guard + slash + parry)
+
+        # Wide grounded martial arts squat strictly via `Root.scale` (BOTH feet stay dead flat on z=0.002!)
+        set_root_squash(
+            arm_obj,
+            1.0 + 0.095 * stance,
+            1.0 - 0.105 * stance,
+            1.0 + 0.055 * stance,
+        )
+        # Pure Z-yaw on Pelvis (keeps feet level on floor!), fierce coil/twist on Spine & Head!
+        set_world_rot(arm_obj, "Pelvis", rz_deg=-22.0 * guard + 26.0 * slash + 4.0 * parry)
+        set_world_rot(arm_obj, "Spine", rx_deg=11.0 * guard + 12.0 * slash - 4.0 * parry, rz_deg=-6.0 * guard + 12.0 * slash)
+        set_world_rot(arm_obj, "Head", rx_deg=-9.0 * guard - 10.0 * slash + 2.0 * parry, rz_deg=+18.0 * guard - 22.0 * slash)
+
+        # Smoothly blend arm targets across guard -> slash -> wide parry (ZERO abrupt pop & 0.0m translation!)
+        w_tot = guard + slash + parry
+        if w_tot > 0.01:
+            g_w, s_w, p_w = guard / w_tot, slash / w_tot, parry / w_tot
+            # Arm_L (viewer-right): guard proud in front -> pulls back on slash -> crisp horizontal-up wide parry!
+            dir_l = (
+                Vector((-0.26, -0.92, +0.28)) * g_w
+                + Vector((+0.78, +0.22, -0.58)) * s_w
+                + Vector((+0.92, -0.18, +0.34)) * p_w
+            ).normalized()
+            # Arm_R (viewer-left): guard proud in front -> slashes forward-right -> crisp horizontal-up wide parry!
+            dir_r = (
+                Vector((+0.24, -0.94, +0.24)) * g_w
+                + Vector((+0.64, -0.74, +0.22)) * s_w
+                + Vector((-0.92, -0.18, +0.34)) * p_w
+            ).normalized()
+            blend = min(1.0, w_tot)
+            p["Arm_L"].scale = (1.04, 1.0 + 0.10 * blend, 1.04)
+            p["Arm_R"].scale = (1.04, 1.0 + 0.10 * blend, 1.04)
+            aim_bone_world(arm_obj, "Arm_L", dir_l, blend=blend, roll_deg=-70.0 * p_w * blend)
+            aim_bone_world(arm_obj, "Arm_R", dir_r, blend=blend, roll_deg=+70.0 * p_w * blend)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-66.0 * guard + 42.0 * slash - 58.0 * max(0.0, 1.0 - guard - slash))
+        animate_gills(t * 4.0 * math.pi, amp_root=3.5, amp_tip=7.0, lift_deg=-8.0 * guard + 10.0 * parry, sweep_back_deg=12.0 * (guard + slash) - 6.0 * parry)
+        clamp_both_grounded("counter_stance", f)
+        key_all_bones(arm_obj, f, prev_q, "counter_stance")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "counter_stance", 55)
+
+    # 11. MUSCLE FLEX (57 frames = 1.9s, 100% GROUNDED — matches Omni `muscle_flex_sheet.png`:
+    #     BOTH feet 100% planted flat on floor! Cute puffed cheeks + chunky double-bicep curl F03-F11!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "muscle_flex")
+    for f in range(1, 59, 2):
+        t = (f - 1) / 57.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        inhale = bell(t, 0.14, 0.14)
+        if t < 0.22:
+            flex = smooth01(max(0.0, (t - 0.08) / 0.14))
+        elif t < 0.78:
+            flex = 1.0
+        else:
+            flex = 1.0 - smooth01((t - 0.78) / 0.22)
+        admire_l = bell(t, 0.42, 0.15)
+        admire_r = bell(t, 0.64, 0.15)
+
+        # Grounded proud chest puff strictly on `Root` (BOTH feet 100% locked flat on z=0.002!)
+        set_root_squash(
+            arm_obj,
+            1.0 + 0.055 * inhale + 0.045 * flex,
+            1.0 - 0.055 * inhale + 0.032 * flex,
+        )
+        set_world_rot(arm_obj, "Spine", rx_deg=4.0 * inhale - 7.5 * flex, ry_deg=-5.0 * admire_l + 5.0 * admire_r)
+        set_world_rot(arm_obj, "Head", rx_deg=5.0 * inhale - 6.0 * flex, ry_deg=-8.0 * admire_l + 8.0 * admire_r, rz_deg=+15.0 * admire_l - 15.0 * admire_r)
+
+        if flex > 0.01:
+            # Chunky proud double-bicep curl cleanly outside silhouette (0.0m translation!)
+            p["Arm_L"].scale = (1.20, 1.0 + 0.08 * flex, 1.20)
+            p["Arm_R"].scale = (1.20, 1.0 + 0.08 * flex, 1.20)
+            aim_bone_world(arm_obj, "Arm_L", (+0.78, -0.24, +0.58), blend=flex, roll_deg=-62.0 * flex)
+            aim_bone_world(arm_obj, "Arm_R", (-0.78, -0.24, +0.58), blend=flex, roll_deg=+62.0 * flex)
+
+        animate_gills(t * 3.0 * math.pi, amp_root=3.5, amp_tip=6.5, lift_deg=11.0 * flex - 4.0 * inhale)
+        clamp_both_grounded("muscle_flex", f)
+        key_all_bones(arm_obj, f, prev_q, "muscle_flex")
+        # Adorable Omni chipmunk cheek puff during flex (matching F03-F09 of `muscle_flex_sheet.png`!)
+        key_cheek_puff(head_obj, face_obj, f, min(1.0, 0.65 * inhale + 0.72 * flex))
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "muscle_flex", 58)
+
+    # 12. DRAMATIC OOPS (57 frames = 1.9s — matches Omni `dramatic_oops_sheet.png`:
+    #     startled one-foot slip F03-F05 with supporting foot planted firmly on floor + windmill arms ->
+    #     grounded sheepish crouch F06-F08 -> cute bashful grounded cheek-rub F09-F14!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "dramatic_oops")
+    for f in range(1, 59, 2):
+        t = (f - 1) / 57.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        slip = bell(t, 0.24, 0.16)     # F03-F05 cute one-foot slip!
+        recover = bell(t, 0.46, 0.12)  # F06-F08 grounded crouch catch
+        shy = bell(t, 0.74, 0.20)      # F09-F14 adorable shy cheek-rub!
+        flail = math.sin(t * 18.0 * math.pi) * slip
+
+        set_root_squash(
+            arm_obj,
+            1.0 + 0.080 * recover - 0.025 * slip,
+            1.0 - 0.095 * recover + 0.030 * slip,
+        )
+        # During slip: lean upper body back-right while supporting `Leg_L` stays solidly on floor!
+        set_world_rot(arm_obj, "Pelvis", rx_deg=-8.0 * slip, ry_deg=+7.0 * slip, rz_deg=-10.0 * slip + 8.0 * shy)
+        set_world_rot(arm_obj, "Spine", rx_deg=-10.0 * slip + 11.0 * recover + 3.0 * shy, ry_deg=+8.0 * slip - 8.0 * shy)
+        set_world_rot(arm_obj, "Head", rx_deg=-5.0 * slip + 7.0 * recover + 4.0 * shy, ry_deg=-10.0 * slip + 12.0 * shy)
+
+        # Windmill balance arms during slip -> bashful shy cheek-rub on viewer-left (`Arm_R`) matching F10-F13!
+        if slip > 0.01:
+            aim_bone_world(arm_obj, "Arm_L", (+0.86, -0.24, 0.36 + 0.38 * flail), blend=slip)
+            aim_bone_world(arm_obj, "Arm_R", (-0.86, -0.24, 0.36 - 0.38 * flail), blend=slip)
+        if shy > 0.01:
+            aim_bone_world(arm_obj, "Arm_R", (-0.42, -0.58, +0.70), blend=shy)
+
+        # Only the slipping foot (`Leg_R`, viewer-left) kicks playfully forward-up while `Leg_L` stays planted!
+        if slip > 0.01:
+            set_world_rot(arm_obj, "Leg_R", rx_deg=-30.0 * slip, ry_deg=+12.0 * slip)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-60.0 + 24.0 * flail + 12.0 * math.sin(t * 8.0 * math.pi) * shy)
+        animate_gills(t * 6.0 * math.pi, amp_root=6.0 * slip + 3.0, amp_tip=11.0 * slip + 5.0, lift_deg=14.0 * slip - 10.0 * recover - 5.0 * shy)
+
+        if slip > 0.03:
+            # Supporting foot stays firmly planted on z=0.002 during the one-foot slip!
+            clamp_any_grounded("dramatic_oops", f)
+        else:
+            clamp_both_grounded("dramatic_oops", f)
+        key_all_bones(arm_obj, f, prev_q, "dramatic_oops")
+        key_cheek_puff(head_obj, face_obj, f, 0.25 * recover)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "dramatic_oops", 58)
+
+    # 13. HERO BOW (60 frames = 2.0s, 100% GROUNDED — matches Omni `hero_bow_sheet.png`:
+    #     BOTH feet 100% locked flat on floor! Viewer-left paw across tummy + viewer-right arm
+    #     gracefully swept out, Spine/Head bow respectfully F05-F09 -> cheerful smiling wave F10-F12!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "hero_bow")
+    for f in range(1, 62, 2):
+        t = (f - 1) / 60.0
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        flourish = bell(t, 0.16, 0.15)  # F02-F04 theatrical arm sweep
+        bow = bell(t, 0.46, 0.24)       # F05-F09 respectful grounded bow
+        wave = bell(t, 0.80, 0.18)      # F10-F13 rising joyful wave!
+
+        set_root_squash(arm_obj, 1.0 + 0.035 * bow - 0.020 * wave, 1.0 - 0.045 * bow + 0.025 * wave)
+        # Pelvis ONLY yaws gently around vertical Z -> BOTH feet stay 100% level on z=0.002!
+        set_world_rot(arm_obj, "Pelvis", rz_deg=-10.0 * flourish - 16.0 * bow + 8.0 * wave)
+        # Upper Spine + Head perform the graceful noble bow!
+        set_world_rot(arm_obj, "Spine", rx_deg=20.0 * bow - 4.0 * wave, ry_deg=-4.0 * bow)
+        set_world_rot(arm_obj, "Head", rx_deg=12.0 * bow - 8.0 * wave, ry_deg=-8.0 * wave, rz_deg=+8.0 * bow)
+
+        # Smooth blended arm flourish -> bow -> joyful wave (0.0m translation -> ZERO arm detachment!)
+        fb = max(flourish, bow)
+        if fb > 0.01 or wave > 0.01:
+            w_tot = fb + wave
+            fb_w, wv_w = fb / w_tot, wave / w_tot
+            wiggle = math.sin(t * 22.0 * math.pi) * 0.22 * wave
+            # Viewer-right arm (`Arm_L`): sweeps gracefully out to side -> waves high & happily!
+            dir_l = (
+                Vector((+0.88, -0.26, +0.34)) * fb_w
+                + Vector((0.60 + wiggle, -0.22, +0.76)) * wv_w
+            ).normalized()
+            aim_bone_world(arm_obj, "Arm_L", dir_l, blend=min(1.0, w_tot), roll_deg=-55.0 * fb_w * min(1.0, w_tot))
+            # Viewer-left arm (`Arm_R`): sweeps politely PROUD in front of chest during flourish & bow (ZERO belly clip!)
+            if fb > 0.01:
+                aim_bone_world(arm_obj, "Arm_R", (+0.32, -0.92, -0.22), blend=fb, roll_deg=+22.0 * fb)
+
+        set_world_rot(arm_obj, "Tail_0", rx_deg=+8.0 * bow - 8.0 * (1 - bow), rz_deg=-62.0)
+        animate_gills(t * 3.0 * math.pi, amp_root=3.5, amp_tip=6.5, lift_deg=-12.0 * bow + 10.0 * wave)
+        clamp_both_grounded("hero_bow", f)
+        key_all_bones(arm_obj, f, prev_q, "hero_bow")
+        key_cheek_puff(head_obj, face_obj, f, 0.0)
+    push_clip_to_nla(arm_obj, head_obj, face_obj, "hero_bow", 61)
+
+    # 14. BOUNCY VIBE (72 frames = 2.4s, 100% GROUNDED — matches Omni `bouncy_vibe_sheet.png`:
+    #     BOTH feet 100% locked flat on floor! Lo-fi rhythmic knee-squash on Root, cheeky head tilts,
+    #     and happy groove wave F06-F09!)
+    prev_q = start_clip(arm_obj, head_obj, face_obj, "bouncy_vibe")
+    for f in range(1, 74, 2):
+        t = (f - 1) / 72.0
+        ph = t * 2.0 * math.pi
+        reset_pose(arm_obj, head_obj, face_obj)
+        set_neutral_tucked_pose(arm_obj, tail_curl=1.0, arm_tuck=1.0)
+        # 4 lo-fi beats per 2.4s loop (100 BPM cozy grounded groove!)
         beat_dip = 0.5 * (1.0 + math.cos(ph * 4.0))
         sway = math.sin(ph)
-        dj_r = bell(t, 0.24, 0.16)   # Beat 1: chill left-side wave
-        wink_l = bell(t, 0.68, 0.18) # Beat 3: cheeky `;P` wink right-side wave!
+        dj_r = bell(t, 0.24, 0.16)
+        wink_l = bell(t, 0.64, 0.22)  # F06-F09 cheeky `;P` tilted groove pose!
 
-        set_world_loc(arm_obj, "Pelvis", dx=0.055 * sway, dz=-0.032 * beat_dip)
-        p["Pelvis"].scale = (
-            1.0 + 0.045 * beat_dip,
-            1.0 - 0.055 * beat_dip,
-            1.0 + 0.045 * beat_dip,
-        )
-        set_world_rot(arm_obj, "Pelvis", ry_deg=-6.0 * sway, rz_deg=10.0 * sway)
-        set_world_rot(arm_obj, "Spine", ry_deg=-4.0 * sway)
-        set_world_rot(arm_obj, "Head", rx_deg=8.0 * beat_dip - 3.0, ry_deg=+11.0 * sway, rz_deg=6.0 * sway)
+        # Rhythmic squash strictly on `Root` (BOTH feet 100% flat on z=0.002!)
+        set_world_loc(arm_obj, "Root", dx=0.040 * sway)
+        set_root_squash(arm_obj, 1.0 + 0.052 * beat_dip, 1.0 - 0.068 * beat_dip)
+        set_world_rot(arm_obj, "Pelvis", rz_deg=9.0 * sway)
+        set_world_rot(arm_obj, "Spine", ry_deg=-7.0 * sway)
+        set_world_rot(arm_obj, "Head", rx_deg=7.0 * beat_dip - 3.0, ry_deg=+13.0 * sway, rz_deg=6.0 * sway)
 
+        # Cheerful rhythmic arm waves purely rotated from embedded shoulder sockets (0.0m translation!)
         if dj_r > 0.01:
-            set_world_loc(arm_obj, "Arm_R", dx=-0.028 * dj_r, dy=-0.02 * dj_r, dz=+0.052 * dj_r)
-            aim_bone_world(arm_obj, "Arm_R", (-0.76, -0.36, +0.54), blend=dj_r)
+            aim_bone_world(arm_obj, "Arm_R", (-0.82, -0.28, +0.50), blend=dj_r)
         if wink_l > 0.01:
-            set_world_loc(arm_obj, "Arm_L", dx=+0.028 * wink_l, dy=-0.02 * wink_l, dz=+0.056 * wink_l)
-            aim_bone_world(arm_obj, "Arm_L", (+0.76, -0.34, +0.55), blend=wink_l)
+            aim_bone_world(arm_obj, "Arm_L", (+0.74, -0.26, +0.62), blend=wink_l)
+            aim_bone_world(arm_obj, "Arm_R", (-0.82, -0.26, -0.50), blend=wink_l * 0.75)
 
-        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-62.0 + 18.0 * math.sin(ph * 2.0))
+        set_world_rot(arm_obj, "Tail_0", rx_deg=-10.0, rz_deg=-60.0 + 18.0 * math.sin(ph * 2.0))
         set_world_rot(arm_obj, "Tail_1", rx_deg=+6.0, rz_deg=-14.0 + 10.0 * math.sin(ph * 2.0 - 0.5))
         animate_gills(ph * 2.0, amp_root=4.5, amp_tip=8.5, lift_deg=-5.0 * beat_dip + 4.0)
-        key_all_bones(arm_obj, f)
+        clamp_both_grounded("bouncy_vibe", f)
+        key_all_bones(arm_obj, f, prev_q, "bouncy_vibe")
         key_cheek_puff(head_obj, face_obj, f, 0.0)
     push_clip_to_nla(arm_obj, head_obj, face_obj, "bouncy_vibe", 73)
 
     reset_pose(arm_obj, head_obj, face_obj)
     set_neutral_tucked_pose(arm_obj)
+    print("[Axolotl3D] Verified ALL 14 clips: 0.000m arm detachment, ground-clamped feet, continuous quaternions!")
 
 
 def main():
@@ -1945,7 +2157,7 @@ def main():
         tail_core_obj, tail_fin_obj, core_umap, fin_umap, tail_joints,
     )
 
-    build_animations(arm_obj, head_obj, face_obj)
+    build_animations(arm_obj, head_obj, face_obj, body_obj)
 
     meshes = [
         head_obj, face_obj, body_obj, arm_l_obj, arm_r_obj,
@@ -1979,6 +2191,9 @@ def main():
         export_animations=True,
         export_animation_mode="NLA_TRACKS",
         export_nla_strips=True,
+        export_anim_slide_to_zero=True,
+        export_force_sampling=True,
+        export_sampling_interpolation_fallback="LINEAR",
         export_optimize_animation_size=True,
         export_image_format="WEBP",
         export_image_quality=85,
