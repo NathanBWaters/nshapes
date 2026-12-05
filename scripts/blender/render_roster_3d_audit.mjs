@@ -36,7 +36,11 @@ function transpileTs(absPath) {
   });
   return out.outputText
     .replace(/from\s+['"]\.\/axolotlFaceAtlas['"]/g, "from './axolotlFaceAtlas.ts'")
-    .replace(/from\s+['"]\.\/character3DProfiles['"]/g, "from './character3DProfiles.ts'");
+    .replace(/from\s+['"]\.\/character3DProfiles['"]/g, "from './character3DProfiles.ts'")
+    .replace(/from\s+['"]\.\/cosmetic3DManager['"]/g, "from './cosmetic3DManager.ts'")
+    .replace(/from\s+['"]@\/three\/character3DProfiles['"]/g, "from '/src/three/character3DProfiles.ts'")
+    .replace(/from\s+['"]@\/three\/character3DAssets['"]/g, "from '/mock/character3DAssets.js'")
+    .replace(/from\s+['"]@\/rig\/cosmetics['"]/g, "from '/mock/cosmetics.js'");
 }
 
 function startStaticServer() {
@@ -80,6 +84,16 @@ function startStaticServer() {
   </script>
 </body>
 </html>`);
+        return;
+      }
+      if (urlPath === '/mock/cosmetics.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end('export const COSMETICS_BY_ID = {}; export const COSMETICS_BY_SLOT = {};');
+        return;
+      }
+      if (urlPath === '/mock/character3DAssets.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end('export async function resolveCosmetic3DPackUrl() { return ""; }');
         return;
       }
       const rel = urlPath.replace(/^\/+/, '');

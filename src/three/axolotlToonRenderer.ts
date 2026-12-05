@@ -512,9 +512,56 @@ function toneToPartSpec(
   };
 }
 
-function resolvePartSpec(meshName: string, profile: Character3DProfile): PartSpec {
+function resolvePartSpec(
+  meshName: string,
+  profile: Character3DProfile,
+  origColor?: THREE.Color | null
+): PartSpec {
   if (meshName in PART_SPECS) {
     return PART_SPECS[meshName];
+  }
+  const derivedToneFromMat = (fallback: Character3DMaterialTone): Character3DMaterialTone => {
+    if (!origColor) return fallback;
+    const baseHex = `#${origColor.getHexString()}`;
+    const litHex = `#${origColor.clone().lerp(new THREE.Color('#FFFBF2'), 0.22).getHexString()}`;
+    const shadowHex = `#${origColor.clone().lerp(new THREE.Color('#2C1C18'), 0.24).getHexString()}`;
+    return {
+      ...fallback,
+      base: baseHex,
+      lit: litHex,
+      shadow: shadowHex,
+    };
+  };
+  if (meshName.startsWith('Char_HeadDetail')) {
+    return toneToPartSpec(derivedToneFromMat(profile.extra), {
+      outlineMult: 0.72,
+      shadowThreshold: -0.22,
+      shadowSoftness: 0.012,
+      renderOrder: 12,
+      outlineOrder: 13,
+      depthBias: -0.00038,
+      stencilRef: 4,
+    });
+  }
+  if (meshName.startsWith('Char_BodyDetail')) {
+    return toneToPartSpec(derivedToneFromMat(profile.extra), {
+      outlineMult: 0.80,
+      shadowThreshold: -0.24,
+      shadowSoftness: 0.011,
+      renderOrder: 6,
+      outlineOrder: 5,
+      depthBias: -0.00030,
+    });
+  }
+  if (meshName.startsWith('Char_TailDetail')) {
+    return toneToPartSpec(derivedToneFromMat(profile.extra2), {
+      outlineMult: 0.72,
+      shadowThreshold: -0.22,
+      shadowSoftness: 0.012,
+      renderOrder: 4,
+      outlineOrder: 5,
+      depthBias: -0.00034,
+    });
   }
   if (meshName === 'Char_Head') {
     return toneToPartSpec(profile.head, {
@@ -594,7 +641,7 @@ function resolvePartSpec(meshName: string, profile: Character3DProfile): PartSpe
       stencilRef: 4,
     });
   }
-  if (meshName === 'Char_Extra2') {
+  if (meshName.startsWith('Char_Extra2')) {
     return toneToPartSpec(profile.extra2, {
       outlineMult: 0.92,
       shadowThreshold: -0.24,
@@ -942,10 +989,9 @@ export class AxolotlToonController {
       }
 
       attachSmoothNormalAndWeight(geo);
-      const spec = resolvePartSpec(sm.name, this.profile);
-
       const origMat = sm.material as THREE.MeshStandardMaterial | undefined;
       const diffuseMap = origMat && origMat.map ? origMat.map : null;
+      const spec = resolvePartSpec(sm.name, this.profile, origMat?.color ?? null);
       if (diffuseMap) {
         diffuseMap.colorSpace = THREE.SRGBColorSpace;
         diffuseMap.anisotropy = 4;
@@ -953,6 +999,10 @@ export class AxolotlToonController {
 
       const isArm = sm.name.startsWith('Axolotl_Arm_') || sm.name.startsWith('Char_Arm_');
       const isGillStalk = sm.name === 'Axolotl_Gills_Stalk';
+      const isSurfaceDetail =
+        sm.name.startsWith('Char_HeadDetail') ||
+        sm.name.startsWith('Char_BodyDetail') ||
+        sm.name.startsWith('Char_TailDetail');
       const celMat = new THREE.ShaderMaterial({
         vertexShader: TOON_VERT,
         fragmentShader: TOON_FRAG,
@@ -977,9 +1027,9 @@ export class AxolotlToonController {
           uMap: { value: diffuseMap },
         },
         wireframe: this.style.wireframe,
-        polygonOffset: isArm || isGillStalk,
-        polygonOffsetFactor: isArm ? -6 : isGillStalk ? -2 : 0,
-        polygonOffsetUnits: isArm ? -6 : isGillStalk ? -2 : 0,
+        polygonOffset: isArm || isGillStalk || isSurfaceDetail,
+        polygonOffsetFactor: isArm ? -6 : isSurfaceDetail ? -3 : isGillStalk ? -2 : 0,
+        polygonOffsetUnits: isArm ? -6 : isSurfaceDetail ? -3 : isGillStalk ? -2 : 0,
         stencilWrite: spec.stencilRef !== undefined,
         stencilRef: spec.stencilRef ?? 0,
         stencilFunc: THREE.AlwaysStencilFunc,

@@ -103,6 +103,8 @@ def save_canvas_png(canvas, name):
 
 def make_toon_material(name, hex_color, image_path=None):
     mat = bpy.data.materials.new(name=name)
+    rgba = hex_to_rgba_linear(hex_color)
+    mat.diffuse_color = rgba
     nt = mat.node_tree
     nodes = nt.nodes
     links = nt.links
@@ -113,7 +115,7 @@ def make_toon_material(name, hex_color, image_path=None):
     bsdf.inputs["Roughness"].default_value = 0.85
     if "Specular IOR Level" in bsdf.inputs:
         bsdf.inputs["Specular IOR Level"].default_value = 0.02
-    bsdf.inputs["Base Color"].default_value = hex_to_rgba_linear(hex_color)
+    bsdf.inputs["Base Color"].default_value = rgba
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
     if image_path and os.path.exists(image_path):
@@ -226,39 +228,73 @@ def convert_metaball(name, mb, smooth_iters=2, target_tris=1200):
 
 
 # ============================================================================
-# 1. PARAMETERIZED MOCHI HEAD + CONFORMAL FACE DECAL + ROUND CheekPuff
+# 1. PARAMETERIZED MOCHI HEAD + CONFORMAL FACE DECAL + CONTINUOUS SCULPT & CheekPuff
 # ============================================================================
 
-def eval_head_surface(nx, ny, nz, cfg=None):
+def eval_head_surface(nx, ny, nz, cfg=None, sculpt_t=1.0):
+    """
+    Continuous Mashimaro head surface evaluator:
+      - sculpt_t = 0.0 -> neutral primitive ellipsoid blockout
+      - sculpt_t = 1.0 -> full species-sculpted Mashimaro mochi silhouette
+        (plump squishy cheeks, optional twin fur cheek-tufts, viper cobra hood,
+         jellyfish fluted mushroom bell, penguin seamless teardrop, octopus dome)
+    """
     cfg = cfg or {}
-    w_scale = cfg.get("width_scale", 1.0)
-    h_scale = cfg.get("height_scale", 1.0)
-    d_scale = cfg.get("depth_scale", 1.0)
-    cheek_amp = cfg.get("cheek_bulge", 0.085)
-    crown_amp = cfg.get("crown_dome", 0.044)
-    muzzle_amp = cfg.get("muzzle", 0.118)
-    cheek_tuft = cfg.get("cheek_tuft", 0.0)
-    cz = cfg.get("cz", 1.084)
+    t = max(0.0, min(1.0, float(sculpt_t)))
+    w_scale = 1.0 + (cfg.get("width_scale", 1.0) - 1.0) * t
+    h_scale = 1.0 + (cfg.get("height_scale", 1.0) - 1.0) * t
+    d_scale = 1.0 + (cfg.get("depth_scale", 1.0) - 1.0) * t
+    cheek_amp = 0.020 + (cfg.get("cheek_bulge", 0.105) - 0.020) * t
+    crown_amp = 0.010 + (cfg.get("crown_dome", 0.046) - 0.010) * t
+    muzzle_amp = 0.020 + (cfg.get("muzzle", 0.118) - 0.020) * t
+    cheek_tuft = cfg.get("cheek_tuft", 0.0) * t
+    viper_hood = cfg.get("viper_hood", 0.0) * t
+    jelly_bell = cfg.get("jelly_bell", 0.0) * t
+    penguin_egg = cfg.get("penguin_egg", 0.0) * t
+    cz = cfg.get("cz", 1.068)
 
-    cheek_bulge = 1.0 + cheek_amp * math.exp(-((nz + 0.20) / 0.42) ** 2)
-    if cheek_tuft > 0.0:
-        # Subtle outward plush cheek-fluff flare (Sly Fox / Bandit Raccoon / Corgi)
-        side_w = max(0.0, abs(nx) - 0.55) / 0.45
-        cheek_bulge += cheek_tuft * (side_w ** 1.6) * math.exp(-((nz + 0.24) / 0.24) ** 2)
-    chin_flat = 1.0 - 0.056 * max(0.0, -nz) ** 2.2
-    crown_dome = 1.0 + crown_amp * max(0.0, nz) ** 1.55
+    cheek_bulge = 1.0 + cheek_amp * math.exp(-((nz + 0.22) / 0.42) ** 2)
+
+    # Sculpted soft plush cheek-fluff flare (Sly Fox, Corgi, Bandit Raccoon — cute soft tufts, ZERO football spikes!)
+    if cheek_tuft > 1e-4:
+        side_w = max(0.0, abs(nx) - 0.56) / 0.44
+        az_front = math.exp(-((ny + 0.10) / 0.62) ** 2)
+        fluff_env = math.exp(-((nz + 0.22) / 0.24) ** 2)
+        cheek_bulge += cheek_tuft * (side_w ** 1.5) * az_front * fluff_env
+
+    # Sculpted triangular-soft cobra/viper cheek flare + sleek tapered crown (Snap Viper)
+    if viper_hood > 1e-4:
+        side_w = max(0.0, abs(nx) - 0.44) / 0.56
+        cheek_bulge += viper_hood * (side_w ** 1.35) * math.exp(-((nz + 0.22) / 0.26) ** 2)
+        cheek_bulge -= viper_hood * 0.35 * max(0.0, nz - 0.28) ** 1.4
+
+    # Sculpted wide translucent-look jellyfish bell dome with 8 soft radial flutes (Storm Jellyfish)
+    bell_flute = 1.0
+    if jelly_bell > 1e-4:
+        ang = math.atan2(nx, -ny)
+        flute_wave = math.cos(ang * 8.0)
+        rim_band = math.exp(-((nz + 0.32) / 0.28) ** 2)
+        bell_flute = 1.0 + jelly_bell * (0.042 * flute_wave * (0.4 + 0.6 * rim_band) + 0.075 * rim_band)
+
+    # Seamless soft oval-egg penguin head contour tapering gently at crown AND melting softly into torso!
+    egg_taper = 1.0
+    if penguin_egg > 1e-4:
+        egg_taper = 1.0 - penguin_egg * 0.08 * max(0.0, nz) ** 1.4 - penguin_egg * 0.045 * max(0.0, -nz) ** 1.6
+
+    chin_flat = 1.0 - (0.048 * t) * max(0.0, -nz) ** 2.1
+    crown_dome = 1.0 + crown_amp * max(0.0, nz) ** 1.50
     f_blend = 0.93 + 0.14 * (0.5 - 0.5 * math.tanh(ny * 2.0))
-    muzzle = 1.0 + muzzle_amp * max(0.0, -ny) * math.exp(-((nz + 0.14) / 0.48) ** 2)
+    muzzle = 1.0 + muzzle_amp * max(0.0, -ny) * math.exp(-((nz + 0.15) / 0.46) ** 2)
 
-    rx = 0.500 * w_scale * cheek_bulge
-    ry = 0.392 * d_scale * f_blend * muzzle
-    rz = 0.378 * h_scale * chin_flat * crown_dome
-    sq = 1.0 + 0.028 * (nx * nx * nz * nz * 4.0)
+    rx = (0.492 + 0.022 * t) * w_scale * cheek_bulge * bell_flute * egg_taper
+    ry = (0.388 + 0.008 * t) * d_scale * f_blend * muzzle * bell_flute
+    rz = (0.376 - 0.010 * t) * h_scale * chin_flat * crown_dome
+    sq = 1.0 + (0.032 * t) * (nx * nx * nz * nz * 4.0)
     return Vector((nx * rx * sq, -0.020 + ny * ry, cz + nz * rz * sq))
 
 
-def eval_cheek_puff_offset(pos, cz=1.084):
-    cx, cy, z0 = 0.255, -0.175, cz - 0.109
+def eval_cheek_puff_offset(pos, cz=1.068):
+    cx, cy, z0 = 0.260, -0.178, cz - 0.105
     dx = abs(pos.x) - cx
     dy = pos.y - cy
     dz = pos.z - z0
@@ -269,7 +305,7 @@ def eval_cheek_puff_offset(pos, cz=1.084):
     if w < 1e-4:
         return Vector((0.0, 0.0, 0.0))
     sign_x = 1.0 if pos.x >= 0.0 else -1.0
-    radial = Vector((abs(pos.x), pos.y + 0.02, pos.z - (cz - 0.074)))
+    radial = Vector((abs(pos.x), pos.y + 0.02, pos.z - (cz - 0.072)))
     radial = radial.normalized() if radial.length > 1e-5 else Vector((1.0, -0.4, -0.1)).normalized()
     center_taper = min(1.0, max(0.0, (abs(pos.x) - 0.05) / 0.16))
     mag = 0.114 * w * center_taper
@@ -278,18 +314,21 @@ def eval_cheek_puff_offset(pos, cz=1.084):
 
 def build_mochi_head(mat_head, mat_face, head_cfg=None):
     """
-    Build `Char_Head` + conformal `Char_FaceDecal` with SEAM-FREE front-centered UV (`u = 0.5` = front center!)
-    and round `CheekPuff` Shape Key.
+    Build `Char_Head` + conformal `Char_FaceDecal` with SEAM-FREE front-centered UV (`u = 0.5` = front center!),
+    round `CheekPuff` Shape Key, AND continuous `SculptBlockout` Shape Key (value 1.0 -> 0.0 shows real
+    continuous gray-clay sculpting deformation from primitive blockout to finished species head!).
     """
     head_cfg = head_cfg or {}
-    cz = head_cfg.get("cz", 1.084)
+    cz = head_cfg.get("cz", 1.068)
 
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=2.0)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=12, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=13, use_grid_fill=True)
+    dirs = []
     for v in bm.verts:
         d = v.co.normalized()
-        v.co = eval_head_surface(d.x, d.y, d.z, head_cfg)
+        dirs.append(d.copy())
+        v.co = eval_head_surface(d.x, d.y, d.z, head_cfg, sculpt_t=1.0)
 
     uv_layer = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
@@ -320,11 +359,18 @@ def build_mochi_head(mat_head, mat_face, head_cfg=None):
         sk_head.data[i].co = v.co + eval_cheek_puff_offset(v.co, cz)
     sk_head.value = 0.0
 
+    # Continuous sculpting blockout shape key (used during gray-clay sculpting showcase & editable in .blend!)
+    sk_block = head_obj.shape_key_add(name="SculptBlockout", from_mix=False)
+    for i, d in enumerate(dirs):
+        sk_block.data[i].co = eval_head_surface(d.x, d.y, d.z, head_cfg, sculpt_t=0.0)
+    sk_block.value = 0.0
+
     def head_outline_weight(co):
-        if co.z < 0.800:
-            z_t = max(0.0, min(1.0, (co.z - 0.69) / 0.11))
+        # Smooth open-neck front chin contour fade (matches Axolotl 9.8/10 storybook linework!)
+        if co.z < cz - 0.255:
+            z_t = max(0.0, min(1.0, (co.z - (cz - 0.365)) / 0.11))
             x_t = max(0.0, min(1.0, (abs(co.x) - 0.16) / 0.22))
-            return 0.76 + 0.24 * max(z_t, x_t)
+            return 0.78 + 0.22 * max(z_t, x_t)
         return 1.0
 
     bake_smooth_normals_to_vcol(head_obj, weight_fn=head_outline_weight)
@@ -347,10 +393,10 @@ def build_mochi_head(mat_head, mat_face, head_cfg=None):
             nx = math.sin(az) * math.cos(el)
             ny = -math.cos(az) * math.cos(el)
             nz = math.sin(el)
-            p0 = eval_head_surface(nx, ny, nz, head_cfg)
+            p0 = eval_head_surface(nx, ny, nz, head_cfg, sculpt_t=1.0)
             eps = 0.01
-            p_u = eval_head_surface(math.sin(az + eps) * math.cos(el), -math.cos(az + eps) * math.cos(el), math.sin(el), head_cfg)
-            p_v = eval_head_surface(math.sin(az) * math.cos(el + eps), -math.cos(az) * math.cos(el + eps), math.sin(el + eps), head_cfg)
+            p_u = eval_head_surface(math.sin(az + eps) * math.cos(el), -math.cos(az + eps) * math.cos(el), math.sin(el), head_cfg, sculpt_t=1.0)
+            p_v = eval_head_surface(math.sin(az) * math.cos(el + eps), -math.cos(az) * math.cos(el + eps), math.sin(el + eps), head_cfg, sculpt_t=1.0)
             n_out = (p_u - p0).cross(p_v - p0).normalized()
             if n_out.y > 0:
                 n_out = -n_out
@@ -392,45 +438,64 @@ def build_mochi_head(mat_head, mat_face, head_cfg=None):
 
 
 # ============================================================================
-# 2. PLUMP PEAR TORSO + GROUNDED FEET + WATERTIGHT BALL-JOINT ARMS
+# 2. PLUMP PEAR TORSO + SPECIES-SCULPTED FEET + WATERTIGHT BALL-JOINT ARMS
 # ============================================================================
 
 def build_mochi_body_and_arms(mat_body, mat_arm, body_cfg=None):
     """
-    Build `Char_Body` (seam-free front-centered UV `u = 0.5` = front!) + `Char_Arm_L` / `Char_Arm_R`
+    Build `Char_Body` (seam-free front-centered UV `u = 0.5` = front!, plumper Mashimaro pear silhouette
+    with `SculptBlockout` continuous deformation key & species-authentic feet) + `Char_Arm_L` / `Char_Arm_R`
     with deep internal ball-joint shoulders embedded ~5.5cm inside the chest so arms NEVER detach!
     """
     body_cfg = body_cfg or {}
-    belly_w = body_cfg.get("belly_width", 1.0)
-    arm_style = body_cfg.get("arm_style", "paw")  # 'paw' | 'mitten' | 'flipper' | 'tentacle'
-    foot_style = body_cfg.get("foot_style", "stubby")  # 'stubby' | 'webbed' | 'wide_paw'
+    belly_w = body_cfg.get("belly_width", 1.07)
+    hip_fullness = body_cfg.get("hip_fullness", 1.05)
+    neck_fullness = body_cfg.get("neck_fullness", 1.06)
+    arm_style = body_cfg.get("arm_style", "paw")  # 'paw' | 'mitten' | 'flipper' | 'frog_webbed' | 'octo_arm'
+    foot_style = body_cfg.get("foot_style", "stubby")  # 'stubby' | 'webbed' | 'wide_paw' | 'octo_curls' | 'jelly_tentacles'
 
     mb = bpy.data.metaballs.new("CharBodyMB")
-    mb.resolution = 0.019
-    mb.render_resolution = 0.019
+    mb.resolution = 0.0185
+    mb.render_resolution = 0.0185
     mb.threshold = 0.55
 
-    add_ell(mb, (0.0, -0.020, 0.315), 0.550, sx=1.16 * belly_w, sy=1.03, sz=0.84)
-    add_ell(mb, (0.0, -0.110, 0.322), 0.470, sx=1.08 * belly_w, sy=0.93, sz=0.80)
-    add_ell(mb, (0.0, +0.082, 0.310), 0.430, sx=1.07 * belly_w, sy=0.87, sz=0.80)
-    add_ell(mb, (0.0, -0.032, 0.530), 0.490, sx=1.06 * belly_w, sy=0.98, sz=0.88)
-    add_ell(mb, (0.0, +0.072, 0.522), 0.420, sx=1.03 * belly_w, sy=0.90, sz=0.84)
-    add_ell(mb, (0.0, +0.004, 0.695), 0.415, sx=1.02, sy=0.90, sz=0.78)
-    add_ell(mb, (0.0, +0.015, 0.800), 0.355, sx=0.97, sy=0.82, sz=0.68)
+    # Plumper, chubbier lower-weighted Mashimaro dumpling torso (fixes skinny peanut look!)
+    add_ell(mb, (0.0, -0.020, 0.305), 0.562, sx=1.18 * belly_w * hip_fullness, sy=1.05, sz=0.84)
+    add_ell(mb, (0.0, -0.118, 0.315), 0.482, sx=1.10 * belly_w, sy=0.95, sz=0.80)
+    add_ell(mb, (0.0, +0.084, 0.305), 0.440, sx=1.09 * belly_w * hip_fullness, sy=0.89, sz=0.80)
+    add_ell(mb, (0.0, -0.030, 0.520), 0.500, sx=1.08 * belly_w, sy=0.99, sz=0.88)
+    add_ell(mb, (0.0, +0.072, 0.514), 0.428, sx=1.05 * belly_w, sy=0.91, sz=0.84)
+    # Fuller cozy neck/shoulder cushion so head melts warmly into torso
+    add_ell(mb, (0.0, +0.002, 0.688), 0.430, sx=1.06 * neck_fullness, sy=0.93 * neck_fullness, sz=0.80)
+    add_ell(mb, (0.0, +0.010, 0.790), 0.372, sx=1.02 * neck_fullness, sy=0.86 * neck_fullness, sz=0.70)
 
     for s in (-1.0, 1.0):
-        add_cap(mb, (s * 0.210, -0.020, 0.172), (s * 0.226, -0.042, 0.042), 0.108, stiff=2.4)
+        add_cap(mb, (s * 0.214, -0.022, 0.175), (s * 0.232, -0.048, 0.044), 0.112, stiff=2.4)
         if foot_style == "webbed":
-            add_ell(mb, (s * 0.240, -0.088, 0.032), 0.140, sx=1.22, sy=1.68, sz=0.38, rot=(0.0, 0.0, s * -0.22))
+            # Smooth 3-toed webbed feet (Emperor Penguin, Prism Frog — clean sleek silhouette!)
+            add_ell(mb, (s * 0.242, -0.095, 0.034), 0.132, sx=1.22, sy=1.60, sz=0.38, rot=(0.0, 0.0, s * -0.20))
+            for toe_off, ty_off in [(-0.052, -0.048), (0.0, -0.068), (+0.052, -0.045)]:
+                add_ell(mb, (s * (0.242 + toe_off), -0.112 + ty_off, 0.032), 0.048, sx=0.86, sy=1.25, sz=0.40)
         elif foot_style == "wide_paw":
-            add_ell(mb, (s * 0.238, -0.078, 0.042), 0.138, sx=1.12, sy=1.52, sz=0.50, rot=(0.0, 0.0, s * -0.16))
+            # Chunky seated plush paws peeking forward cleanly (Panda, Tabby, Fox, Corgi, Raccoon, Hare!)
+            add_ell(mb, (s * 0.242, -0.088, 0.050), 0.148, sx=1.14, sy=1.52, sz=0.56, rot=(0.0, 0.0, s * -0.14))
+            add_ell(mb, (s * 0.256, -0.155, 0.046), 0.082, sx=1.18, sy=0.92, sz=0.58)
+        elif foot_style == "octo_curls":
+            # Curled stubby octopus tentacle feet flaring playfully outward!
+            add_ell(mb, (s * 0.245, -0.078, 0.040), 0.132, sx=1.18, sy=1.45, sz=0.45, rot=(0.0, 0.0, s * -0.25))
+            add_cap(mb, (s * 0.295, -0.068, 0.042), (s * 0.420, -0.030, 0.068), 0.068, stiff=2.8)
+            add_ell(mb, (s * 0.445, -0.015, 0.088), 0.058, sx=0.95, sy=0.95, sz=1.05)
+        elif foot_style == "jelly_tentacles":
+            # Cute double-lobed curled jellyfish stubby tentacle feet!
+            add_ell(mb, (s * 0.215, -0.068, 0.038), 0.115, sx=1.05, sy=1.35, sz=0.46, rot=(0.0, 0.0, s * -0.15))
+            add_ell(mb, (s * 0.305, -0.055, 0.036), 0.082, sx=1.08, sy=1.22, sz=0.44, rot=(0.0, 0.0, s * -0.30))
         else:
-            add_ell(mb, (s * 0.236, -0.068, 0.034), 0.128, sx=1.06, sy=1.56, sz=0.40, rot=(0.0, 0.0, s * -0.18))
-            add_ell(mb, (s * 0.270, -0.114, 0.030), 0.068, sx=1.10, sy=1.24, sz=0.38)
+            add_ell(mb, (s * 0.238, -0.072, 0.036), 0.132, sx=1.10, sy=1.56, sz=0.42, rot=(0.0, 0.0, s * -0.18))
+            add_ell(mb, (s * 0.275, -0.118, 0.032), 0.072, sx=1.12, sy=1.24, sz=0.40)
 
     add_ell(mb, (0.0, -0.015, 0.004), 0.19, sx=0.84, sy=2.0, sz=0.58, neg=True)
 
-    body_obj = convert_metaball("Char_Body", mb, smooth_iters=3, target_tris=3200)
+    body_obj = convert_metaball("Char_Body", mb, smooth_iters=3, target_tris=3500)
 
     bm = bmesh.new()
     bm.from_mesh(body_obj.data)
@@ -456,6 +521,21 @@ def build_mochi_body_and_arms(mat_body, mat_arm, body_cfg=None):
             loop[uv_layer].uv = (u, vc)
     bm.to_mesh(body_obj.data)
     bm.free()
+
+    # Add continuous SculptBlockout shape key on Char_Body (smooth capsule blockout -> final pear+feet!)
+    body_obj.shape_key_add(name="Basis", from_mix=False)
+    sk_b_block = body_obj.shape_key_add(name="SculptBlockout", from_mix=False)
+    b_center = Vector((0.0, -0.015, 0.40))
+    for i, v in enumerate(body_obj.data.vertices):
+        d = v.co - b_center
+        ln = d.length
+        if ln > 1e-5:
+            dn = d / ln
+            block_co = Vector((dn.x * 0.42, -0.015 + dn.y * 0.36, max(0.004, 0.40 + dn.z * 0.395)))
+        else:
+            block_co = v.co.copy()
+        sk_b_block.data[i].co = block_co
+    sk_b_block.value = 0.0
 
     body_obj.data.materials.append(mat_body)
     bake_smooth_normals_to_vcol(body_obj)
@@ -483,45 +563,47 @@ def build_mochi_body_and_arms(mat_body, mat_arm, body_cfg=None):
         mba.threshold = 0.6
 
         if arm_style == "flipper":
-            sh_surface = snap_to_body(side * (chest_rx * 0.82), -0.055, 0.568, offset_out=-0.015)
-            sh_core = Vector((side * (chest_rx * 0.26), -0.010, 0.568))
-            sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.36), -0.020, 0.568)), 0.46)
-            mid = sh_surface + Vector((side * 0.145, -0.045, -0.140))
-            wr = sh_surface + Vector((side * 0.205, -0.065, -0.275))
+            sh_surface = snap_to_body(side * (chest_rx * 0.84), -0.055, 0.562, offset_out=-0.015)
+            sh_core = Vector((side * (chest_rx * 0.26), -0.010, 0.562))
+            sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.36), -0.020, 0.562)), 0.46)
+            mid = sh_surface + Vector((side * 0.165, -0.048, -0.140))
+            wr = sh_surface + Vector((side * 0.235, -0.068, -0.285))
             arm_joints[name] = (sh_pivot, wr)
-            add_ell(mba, sh_pivot, 0.088, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
-            add_cap(mba, sh_core, sh_surface, 0.080, stiff=2.0)
-            add_cap(mba, sh_surface, mid, 0.072, stiff=2.2)
-            add_cap(mba, mid, wr, 0.048, stiff=2.5)
-            add_ell(mba, wr, 0.040, sx=0.75, sy=1.20, sz=1.30)
+            add_ell(mba, sh_pivot, 0.090, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
+            add_cap(mba, sh_core, sh_surface, 0.082, stiff=2.0)
+            add_cap(mba, sh_surface, mid, 0.076, stiff=2.2)
+            add_cap(mba, mid, wr, 0.050, stiff=2.5)
+            add_ell(mba, wr, 0.042, sx=0.72, sy=1.22, sz=1.34)
         else:
-            sh_surface = snap_to_body(side * (chest_rx * 0.68), -0.128, 0.564, offset_out=-0.015)
-            sh_core = Vector((side * (chest_rx * 0.22), -0.015, 0.564))
-            sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.30), -0.025, 0.564)), 0.48)
-            mid = snap_to_body(side * (belly_rx * 0.56), -0.224, 0.476, offset_out=0.054)
-            wr = snap_to_body(side * (belly_rx * 0.36), -0.282, 0.402, offset_out=0.062)
+            sh_surface = snap_to_body(side * (chest_rx * 0.68), -0.128, 0.558, offset_out=-0.015)
+            sh_core = Vector((side * (chest_rx * 0.22), -0.015, 0.558))
+            sh_pivot = sh_surface.lerp(Vector((side * (chest_rx * 0.30), -0.025, 0.558)), 0.48)
+            mid = snap_to_body(side * (belly_rx * 0.56), -0.228, 0.470, offset_out=0.054)
+            wr = snap_to_body(side * (belly_rx * 0.36), -0.288, 0.398, offset_out=0.064)
             max_allowed_y = belly_front_y + 0.040
             if wr.y < max_allowed_y:
                 wr.y = max_allowed_y
             arm_joints[name] = (sh_pivot, wr)
 
-            add_ell(mba, sh_pivot, 0.088, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
-            add_cap(mba, sh_core, sh_surface, 0.080, stiff=2.0)
-            add_cap(mba, sh_surface, mid, 0.076, stiff=2.0)
-            add_cap(mba, mid, wr, 0.068, stiff=2.1)
-            add_ell(mba, wr, 0.066 if arm_style == "paw" else 0.058, sx=1.08, sy=0.86, sz=0.94)
+            add_ell(mba, sh_pivot, 0.090, sx=1.06, sy=1.06, sz=1.02, stiff=2.0)
+            add_cap(mba, sh_core, sh_surface, 0.082, stiff=2.0)
+            add_cap(mba, sh_surface, mid, 0.078, stiff=2.0)
+            add_cap(mba, mid, wr, 0.070, stiff=2.1)
+            add_ell(mba, wr, 0.070 if arm_style == "paw" else 0.060, sx=1.10, sy=0.88, sz=0.96)
 
-            if arm_style == "mitten":
+            if arm_style in ("mitten", "frog_webbed"):
                 limb_dir = Vector((-side * 0.42, -0.10, -0.90)).normalized()
                 inward = Vector((-side * 0.94, +0.16, +0.28)).normalized()
                 inward = (inward - limb_dir * inward.dot(limb_dir)).normalized()
                 for td, tl in zip(
                     [(limb_dir * 0.72 + inward * 0.69).normalized(), limb_dir, (limb_dir * 0.72 - inward * 0.69).normalized()],
-                    [0.056, 0.063, 0.054],
+                    [0.056, 0.064, 0.054],
                 ):
-                    add_cap(mba, wr + td * 0.024, wr + td * tl, 0.023, stiff=4.2)
+                    add_cap(mba, wr + td * 0.024, wr + td * tl, 0.024, stiff=4.2)
+                    if arm_style == "frog_webbed":
+                        add_ell(mba, wr + td * (tl + 0.012), 0.028, sx=1.0, sy=1.0, sz=1.0, stiff=3.2)
 
-        a_obj = convert_metaball(name, mba, smooth_iters=2, target_tris=950)
+        a_obj = convert_metaball(name, mba, smooth_iters=2, target_tris=980)
 
         # Clean arm UV: v=0 at shoulder -> v=1 at paw tip (enables crisp dipped socks/cuffs/stripes!)
         bm_a = bmesh.new()
@@ -692,24 +774,345 @@ def build_round_ears(mat_ear, root_x=0.35, root_y=0.02, root_z=1.35, rad_x=0.145
     return ear_objs, ear_bones
 
 
-def build_curved_horns(mat_horn, root_x=0.25, root_y=0.00, root_z=1.34, length=0.30, rad_base=0.068):
-    """Curved tapered bronze wyrmling horns for Cinder Drake."""
+def build_sculpted_whiskers(mat_whisker, cz=1.068):
+    """4 crisp bold tapered 3D curved cat whiskers sticking cleanly past cheeks (Orange Tabby)."""
+    bm = bmesh.new()
+    for side in (+1.0, -1.0):
+        for z_off, pitch_deg, sweep_back, length in [
+            (-0.046, +9.0, 0.050, 0.295),
+            (-0.108, -7.0, 0.042, 0.285),
+        ]:
+            p0 = Vector((side * 0.370, -0.225, cz + z_off))
+            p1 = Vector((side * (0.370 + length * 0.55), -0.225 + sweep_back * 0.35, cz + z_off + math.sin(math.radians(pitch_deg)) * length * 0.55))
+            p2 = Vector((side * (0.370 + length), -0.225 + sweep_back, cz + z_off + math.sin(math.radians(pitch_deg)) * length))
+            nu, nring = 10, 8
+            rings = []
+            for i in range(nu + 1):
+                t = i / nu
+                c = ((1 - t) ** 2) * p0 + 2 * (1 - t) * t * p1 + (t ** 2) * p2
+                tang = (2 * (1 - t) * (p1 - p0) + 2 * t * (p2 - p1)).normalized()
+                up = Vector((0.0, 0.0, 1.0))
+                fwd = tang.cross(up).normalized()
+                up2 = fwd.cross(tang).normalized()
+                rad = 0.0175 * (1.0 - 0.46 * t)
+                if i == nu:
+                    rings.append([bm.verts.new(c)])
+                else:
+                    ring = []
+                    for j in range(nring):
+                        ang = (j / nring) * 2.0 * math.pi
+                        ring.append(bm.verts.new(c + fwd * (rad * math.cos(ang)) + up2 * (rad * math.sin(ang))))
+                    rings.append(ring)
+            bm.faces.new(list(reversed(rings[0])))
+            for i in range(nu - 1):
+                for j in range(nring):
+                    jn = (j + 1) % nring
+                    bm.faces.new((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
+            for j in range(nring):
+                jn = (j + 1) % nring
+                bm.faces.new((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("Char_HeadDetail_Whiskers_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("Char_HeadDetail_Whiskers", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_whisker)
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: max(0.0, min(1.0, (abs(co.x) - 0.42) / 0.10)) * 0.55)
+    return obj
+
+
+def build_sculpted_chest_ruff(mat_ruff, body_obj, z_top=0.720, width=0.33, drop=0.19, tufts=3, name="Char_BodyDetail_Ruff"):
+    """
+    Sleek curved parametric plush fur collar bib hugging the upper chest with crisp gentle V-scallop
+    points (Bandit Raccoon & March Hare — smooth storybook plush cushion, ZERO dripping blobs!).
+    """
+    bm = bmesh.new()
+    nu, nv = 28, 7
+
+    def snap(x, z, out=0.022):
+        hit, loc, norm, _ = body_obj.closest_point_on_mesh(Vector((x, -0.58, z)))
+        return (loc + norm.normalized() * out) if (hit and norm.length > 1e-5) else Vector((x, -0.36, z))
+
+    front_grid = []
+    back_grid = []
+    for j in range(nv + 1):
+        vf = j / nv  # 0 = top neck seam, 1 = bottom scalloped fur tips
+        f_row = []
+        b_row = []
+        for i in range(nu + 1):
+            uf = -1.0 + 2.0 * (i / nu)  # -1..+1 across chest width
+            # Gentle arch along collar + 3 crisp rounded-V fur peaks at uf = -0.52, 0.0, +0.52!
+            arch = math.cos(uf * math.pi * 0.5)
+            p_mid = math.exp(-((uf / 0.24) ** 2))
+            p_side = math.exp(-(((abs(uf) - 0.56) / 0.20) ** 2))
+            scallop_drop = drop * (0.45 * arch + 0.55 * p_mid + 0.34 * p_side)
+            x = uf * width * (1.0 - 0.14 * vf)
+            z = z_top - 0.025 * (uf * uf) - scallop_drop * vf
+            # Plush pillow thickness tapering cleanly to soft edge at perimeter
+            edge_taper = math.sin(max(0.02, min(0.98, 1.0 - abs(uf))) * math.pi * 0.5) ** 0.5
+            thick = (0.019 * math.sin(vf * math.pi * 0.85) + 0.009) * edge_taper
+            f_row.append(bm.verts.new(snap(x, z, out=0.008 + thick)))
+            b_row.append(bm.verts.new(snap(x, z, out=-0.016)))
+        front_grid.append(f_row)
+        back_grid.append(b_row)
+
+    for j in range(nv):
+        for i in range(nu):
+            bm.faces.new((front_grid[j][i], front_grid[j + 1][i], front_grid[j + 1][i + 1], front_grid[j][i + 1]))
+            bm.faces.new((back_grid[j][i + 1], back_grid[j + 1][i + 1], back_grid[j + 1][i], back_grid[j][i]))
+    # Stitch outer rim (top, bottom, left, right) cleanly watertight!
+    for i in range(nu):
+        bm.faces.new((front_grid[0][i], front_grid[0][i + 1], back_grid[0][i + 1], back_grid[0][i]))
+        bm.faces.new((back_grid[nv][i], back_grid[nv][i + 1], front_grid[nv][i + 1], front_grid[nv][i]))
+    for j in range(nv):
+        bm.faces.new((back_grid[j][0], back_grid[j + 1][0], front_grid[j + 1][0], front_grid[j][0]))
+        bm.faces.new((front_grid[j][nu], front_grid[j + 1][nu], back_grid[j + 1][nu], back_grid[j][nu]))
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_ruff)
+    # Fade top half outline completely to 0 so collar tucks seamlessly under chin & ONLY bottom scalloped V-tufts ink!
+    cut_z = z_top - drop * 0.42
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: max(0.0, min(1.0, (cut_z - co.z) / 0.055)))
+    return obj
+
+
+def build_sculpted_paw_pads(mat_pad, body_obj, side_x=0.250, front_y=-0.205, pad_z=0.052, name="Char_BodyDetail_Pads"):
+    """Raised 3D plush toe-beans & heel pads snugly glued to seated feet (bound 100% to Leg_L / Leg_R!)."""
+    bm = bmesh.new()
+    for side in (+1.0, -1.0):
+        specs = [
+            (side * side_x, front_y, pad_z - 0.005, 0.040, 0.015, 0.030),
+            (side * (side_x - 0.034), front_y + 0.005, pad_z + 0.032, 0.015, 0.012, 0.015),
+            (side * side_x, front_y + 0.002, pad_z + 0.041, 0.016, 0.012, 0.016),
+            (side * (side_x + 0.034), front_y + 0.005, pad_z + 0.032, 0.015, 0.012, 0.015),
+        ]
+        for cx, cy, cz, rx, ry, rz in specs:
+            hit, loc, norm, _ = body_obj.closest_point_on_mesh(Vector((cx, cy - 0.08, cz)))
+            center = (loc + norm.normalized() * 0.004) if (hit and norm.length > 1e-5) else Vector((cx, cy, cz))
+            bsub = bmesh.new()
+            bmesh.ops.create_icosphere(bsub, subdivisions=2, radius=1.0)
+            for v in bsub.verts:
+                v.co = center + Vector((v.co.x * rx, v.co.y * ry, v.co.z * rz))
+            v_map = {v: bm.verts.new(v.co) for v in bsub.verts}
+            for f in bsub.faces:
+                bm.faces.new([v_map[v] for v in f.verts])
+            bsub.free()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_pad)
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: 0.42)
+    return obj
+
+
+def build_sculpted_forehead_gem(mat_gem, center, rx=0.050, ry=0.024, rz=0.072, name="Char_HeadDetail_Gem"):
+    """Beveled 3D faceted diamond crystal gem stud (Prism Frog, Snap Viper)."""
+    bm = bmesh.new()
+    c = Vector(center)
+    # 4 outer rim points + raised front apex + buried back anchor
+    v_top = bm.verts.new(c + Vector((0.0, 0.010, +rz)))
+    v_bot = bm.verts.new(c + Vector((0.0, 0.010, -rz)))
+    v_l = bm.verts.new(c + Vector((+rx, 0.014, 0.0)))
+    v_r = bm.verts.new(c + Vector((-rx, 0.014, 0.0)))
+    v_front = bm.verts.new(c + Vector((0.0, -ry, 0.0)))
+    v_back = bm.verts.new(c + Vector((0.0, +ry * 1.4, 0.0)))
+    for tri in [
+        (v_top, v_front, v_l), (v_l, v_front, v_bot), (v_bot, v_front, v_r), (v_r, v_front, v_top),
+        (v_top, v_l, v_back), (v_l, v_bot, v_back), (v_bot, v_r, v_back), (v_r, v_top, v_back),
+    ]:
+        bm.faces.new(tri)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_gem)
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: 0.65)
+    return obj
+
+
+def build_sculpted_penguin_beak(mat_beak, cz=1.068):
+    """Plump two-part 3D curved smiling apricot penguin beak (upper bill + lower smile lip)."""
+    bm = bmesh.new()
+    # Upper plump rounded bill dome
+    b1 = bmesh.new()
+    bmesh.ops.create_cube(b1, size=2.0)
+    bmesh.ops.subdivide_edges(b1, edges=b1.edges[:], cuts=6, use_grid_fill=True)
+    c_up = Vector((0.0, -0.448, cz - 0.068))
+    for v in b1.verts:
+        d = v.co.normalized()
+        taper = 1.0 - 0.25 * max(0.0, -d.y)
+        smile_arch = -0.012 * (1.0 - d.x * d.x) if d.z < 0 else 0.0
+        v.co = c_up + Vector((d.x * 0.122 * taper, d.y * 0.105, d.z * 0.048 * taper + smile_arch))
+    vm1 = {v: bm.verts.new(v.co) for v in b1.verts}
+    for f in b1.faces:
+        bm.faces.new([vm1[v] for v in f.verts])
+    b1.free()
+
+    # Lower cute tucked chin-beak lip
+    b2 = bmesh.new()
+    bmesh.ops.create_cube(b2, size=2.0)
+    bmesh.ops.subdivide_edges(b2, edges=b2.edges[:], cuts=5, use_grid_fill=True)
+    c_lo = Vector((0.0, -0.432, cz - 0.104))
+    for v in b2.verts:
+        d = v.co.normalized()
+        taper = 1.0 - 0.22 * max(0.0, -d.y)
+        v.co = c_lo + Vector((d.x * 0.094 * taper, d.y * 0.082, d.z * 0.032 * taper))
+    vm2 = {v: bm.verts.new(v.co) for v in b2.verts}
+    for f in b2.faces:
+        bm.faces.new([vm2[v] for v in f.verts])
+    b2.free()
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("Char_Beak_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("Char_Beak", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_beak)
+    bake_smooth_normals_to_vcol(obj)
+    return obj
+
+
+def build_sculpted_sucker_beads(mat_sucker, points_and_normals, radius=0.028, name="Char_TailDetail_Suckers"):
+    """Raised 3D plush dome suction cups for Mimic Octopus tentacles, feet, and dumbo ear-fins."""
+    bm = bmesh.new()
+    for pt, nrm in points_and_normals:
+        c = Vector(pt)
+        n = Vector(nrm).normalized()
+        up = Vector((0.0, 0.0, 1.0)) if abs(n.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+        t1 = n.cross(up).normalized()
+        t2 = n.cross(t1).normalized()
+        bsub = bmesh.new()
+        bmesh.ops.create_icosphere(bsub, subdivisions=2, radius=1.0)
+        for v in bsub.verts:
+            local = v.co
+            # Flat-backed plush suction dome projecting outward along n
+            h = (local.z * 0.58 + 0.15) * radius
+            v.co = c + t1 * (local.x * radius) + t2 * (local.y * radius) + n * h
+        vm = {v: bm.verts.new(v.co) for v in bsub.verts}
+        for f in bsub.faces:
+            bm.faces.new([vm[v] for v in f.verts])
+        bsub.free()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_sucker)
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: 0.52)
+    return obj
+
+
+def build_sculpted_spark_stars(mat_spark, points_and_normals, size=0.042, name="Char_HeadDetail_Sparks"):
+    """Plump 3D 4-point star sparkle accents for Storm Jellyfish cheeks & tail tip."""
+    bm = bmesh.new()
+    for pt, nrm in points_and_normals:
+        c = Vector(pt)
+        n = Vector(nrm).normalized()
+        up = Vector((0.0, 0.0, 1.0)) if abs(n.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+        t1 = n.cross(up).normalized()
+        t2 = n.cross(t1).normalized()
+        ring = []
+        for k in range(8):
+            ang = (k / 8.0) * 2.0 * math.pi
+            r = size if (k % 2 == 0) else size * 0.36
+            ring.append(bm.verts.new(c + t1 * (r * math.cos(ang)) + t2 * (r * math.sin(ang))))
+        vf = bm.verts.new(c + n * (size * 0.42))
+        vb = bm.verts.new(c - n * (size * 0.32))
+        for k in range(8):
+            kn = (k + 1) % 8
+            bm.faces.new((ring[k], ring[kn], vf))
+            bm.faces.new((ring[kn], ring[k], vb))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_spark)
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: 0.62)
+    return obj
+
+
+def build_sculpted_prism_belly(mat_prism, body_obj, name="Char_BodyDetail_Prism"):
+    """Flush broad 3D cut-crystal faceted quartz belly panel hugging Prism Frog's full belly with zero hard rim."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    zc = 0.405
+    rx, rz = 0.315, 0.275
+    n_ring = 8
+
+    def snap_belly(x, z, out=0.010):
+        hit, loc, norm, _ = body_obj.closest_point_on_mesh(Vector((x, -0.55, z)))
+        return (loc + norm.normalized() * out) if (hit and norm.length > 1e-5) else Vector((x, -0.41, z))
+
+    v_center = bm.verts.new(snap_belly(0.0, zc, out=0.018))
+    inner_ring = []
+    outer_ring = []
+    back_ring = []
+    for k in range(n_ring):
+        ang = (k / n_ring) * 2.0 * math.pi + math.pi / 8.0
+        ca, sa = math.cos(ang), math.sin(ang)
+        inner_ring.append(bm.verts.new(snap_belly(rx * 0.56 * ca, zc + rz * 0.56 * sa, out=0.014)))
+        outer_ring.append(bm.verts.new(snap_belly(rx * ca, zc + rz * sa, out=0.004)))
+        back_ring.append(bm.verts.new(snap_belly(rx * 0.94 * ca, zc + rz * 0.94 * sa, out=-0.018)))
+
+    def uv_of(co):
+        return (0.5 + max(-0.5, min(0.5, co.x / (rx * 2.0))), 0.5 + max(-0.5, min(0.5, (co.z - zc) / (rz * 2.0))))
+
+    for k in range(n_ring):
+        kn = (k + 1) % n_ring
+        for vs in [
+            (v_center, inner_ring[k], inner_ring[kn]),
+            (inner_ring[k], outer_ring[k], outer_ring[kn], inner_ring[kn]),
+            (outer_ring[k], back_ring[k], back_ring[kn], outer_ring[kn]),
+        ]:
+            f = bm.faces.new(vs)
+            for lp in f.loops:
+                lp[uv_layer].uv = uv_of(lp.vert.co)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat_prism)
+    # Zero dark rim outline so crystal facets blend seamlessly across the full opalescent belly!
+    bake_smooth_normals_to_vcol(obj, weight_fn=lambda co: 0.0)
+    return obj
+
+
+def build_curved_horns(mat_horn, root_x=0.25, root_y=0.00, root_z=1.31, length=0.33, rad_base=0.076, ringed=True):
+    """Curved tapered bronze wyrmling horns with optional sculpted 3D horizontal growth rings (Cinder Drake)."""
     ear_objs = []
     ear_bones = []
     for side, tag in ((+1.0, "L"), (-1.0, "R")):
         bm = bmesh.new()
         uv_layer = bm.loops.layers.uv.new("UVMap")
-        nu, nring = 18, 12
+        nu, nring = 24, 14
         root = Vector((side * root_x, root_y, root_z))
         rings = []
         uvs = {}
         for i in range(nu + 1):
             t = i / nu
-            cx = root.x + side * (0.14 * t + 0.04 * t * t) * (length / 0.30)
-            cy = root.y + (0.07 * t * t) * (length / 0.30)
-            cz = root.z + (0.26 * t - 0.02 * t * t) * (length / 0.30)
+            cx = root.x + side * (0.16 * t + 0.05 * t * t) * (length / 0.30)
+            cy = root.y + (0.06 * t * t) * (length / 0.30)
+            cz = root.z + (0.25 * t - 0.02 * t * t) * (length / 0.30)
             c = Vector((cx, cy, cz))
-            r = rad_base * ((1.0 - t * 0.85) ** 0.72)
+            ring_wave = (1.0 + 0.085 * math.sin(t * 4.0 * 2.0 * math.pi) * (1.0 - 0.55 * t)) if ringed else 1.0
+            r = rad_base * ((1.0 - t * 0.84) ** 0.68) * ring_wave
             if i == nu:
                 v = bm.verts.new(c)
                 rings.append([v])
@@ -742,10 +1145,43 @@ def build_curved_horns(mat_horn, root_x=0.25, root_y=0.00, root_z=1.34, length=0
         bpy.context.scene.collection.objects.link(obj)
         obj.data.materials.append(mat_horn)
         bake_smooth_normals_to_vcol(obj, weight_fn=lambda co, r=root.copy(): max(0.0, min(1.0, ((co - r).length - 0.03) / 0.05)))
-        tip = Vector((root.x + side * 0.18, root.y + 0.07, root.z + 0.24))
+        tip = Vector((root.x + side * 0.21, root.y + 0.06, root.z + 0.25))
         ear_objs.append((obj, tag, {i: 0.0 for i in range(len(obj.data.vertices))}))
         ear_bones.append({"tag": tag, "side": side, "root": root, "mid": root.lerp(tip, 0.5), "tip": tip})
     return ear_objs, ear_bones
+
+
+def transfer_and_refine_skin_weights(target_obj, source_obj, arm_obj):
+    """
+    Bind `target_obj` to `arm_obj` and transfer smooth interpolated skin weights from `source_obj`
+    using Blender's DATA_TRANSFER modifier (nearest-surface interpolation + normalization).
+    """
+    target_obj.parent = arm_obj
+    if "Armature" not in target_obj.modifiers:
+        mod = target_obj.modifiers.new("Armature", "ARMATURE")
+        mod.object = arm_obj
+        mod.use_vertex_groups = True
+    for vg in source_obj.vertex_groups:
+        if vg.name not in target_obj.vertex_groups:
+            target_obj.vertex_groups.new(name=vg.name)
+    bpy.context.view_layer.update()
+    dt = target_obj.modifiers.new("TransferWeights", "DATA_TRANSFER")
+    dt.object = source_obj
+    dt.use_vert_data = True
+    dt.data_types_verts = {"VGROUP_WEIGHTS"}
+    dt.vert_mapping = "POLYINTERP_NEAREST"
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = target_obj
+    target_obj.select_set(True)
+    bpy.ops.object.modifier_apply(modifier="TransferWeights")
+    # Ensure clean normalized total weight = 1.0 per vertex
+    for v in target_obj.data.vertices:
+        tot = sum(g.weight for g in v.groups)
+        if tot > 1e-6:
+            for g in v.groups:
+                g.weight = g.weight / tot
+        else:
+            target_obj.vertex_groups["Spine"].add([v.index], 1.0, "REPLACE")
 
 
 def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
@@ -758,17 +1194,17 @@ def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
 
     tail_root = Vector((0.0, 0.135, 0.230))
     if style == "pom_pom":
-        # Fluffy cotton bunny / panda pom-pom tail!
+        # Smooth fluffy round cotton bunny / panda pom-pom tail (soft plush lobes, zero spiky bumps!)
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=2.0)
-        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
-        center = Vector((0.0, 0.365, 0.275))
-        rad = 0.165
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=8, use_grid_fill=True)
+        center = Vector((0.0, 0.370, 0.270))
+        rad = 0.172
         uv_layer = bm.loops.layers.uv.new("UVMap")
         for v in bm.verts:
             d = v.co.normalized()
-            puff = 1.0 + 0.06 * math.sin(d.x * 7.0) * math.cos(d.z * 7.0)
-            v.co = center + Vector((d.x * rad * 1.05, d.y * rad * 0.96, d.z * rad * 1.0)) * puff
+            fluff = 1.0 + 0.032 * math.sin(d.x * 5.0) * math.cos(d.z * 5.0) * math.cos(d.y * 4.0)
+            v.co = center + Vector((d.x * rad * 1.06, d.y * rad * 0.96, d.z * rad * 1.02)) * fluff
         for f in bm.faces:
             for lp in f.loops:
                 lp[uv_layer].uv = (0.5, 0.5)
@@ -957,6 +1393,7 @@ def build_universal_armature(
     ear_objs=None, ear_bones=None,
     tail_obj=None, tail_tip_obj=None, tail_umap=None, tip_umap=None, tail_joints=None,
     head_extras=None, spine_extras=None, wing_objs=None, wing_bones=None,
+    body_details=None, tail_details=None,
 ):
     ear_objs = ear_objs or []
     ear_bones = ear_bones or []
@@ -964,6 +1401,8 @@ def build_universal_armature(
     spine_extras = spine_extras or []
     wing_objs = wing_objs or []
     wing_bones = wing_bones or []
+    body_details = body_details or []
+    tail_details = tail_details or []
     tail_joints = tail_joints or [Vector((0.0, 0.14 + 0.12 * k, 0.22)) for k in range(5)]
 
     arm_data = bpy.data.armatures.new("CharArmatureData")
@@ -1060,7 +1499,7 @@ def build_universal_armature(
             if w1 > 1e-4:
                 vg1.add([vid], w1, "REPLACE")
 
-    for obj, umap in ((tail_obj, tail_umap or {}), (tail_tip_obj, tip_umap or {})):
+    for obj, umap in [(tail_obj, tail_umap or {}), (tail_tip_obj, tip_umap or {}), *tail_details]:
         if obj is None:
             continue
         bind_object(obj)
@@ -1105,13 +1544,27 @@ def build_universal_armature(
             if w / tot > 1e-4:
                 bvgs[bname].add([v.index], w / tot, "REPLACE")
 
+    # Transfer & refine smooth skin weights onto sculpted body details; bind foot paw-pads strictly to Leg_L/Leg_R!
+    for dobj in body_details:
+        if "Pads" in dobj.name or "Foot" in dobj.name:
+            bind_object(dobj)
+            vg_l = dobj.vertex_groups.new(name="Leg_L")
+            vg_r = dobj.vertex_groups.new(name="Leg_R")
+            for v in dobj.data.vertices:
+                if v.co.x >= 0.0:
+                    vg_l.add([v.index], 1.0, "REPLACE")
+                else:
+                    vg_r.add([v.index], 1.0, "REPLACE")
+        else:
+            transfer_and_refine_skin_weights(dobj, body_obj, arm_obj)
+
     sockets = [
-        ("Socket_Hat", "Head", (0.0, -0.020, 1.445)),
-        ("Socket_Eyewear", "Head", (0.0, -0.405, 1.095)),
-        ("Socket_Neck", "Spine", (0.0, -0.265, 0.695)),
-        ("Socket_Torso", "Spine", (0.0, -0.390, 0.365)),
+        ("Socket_Hat", "Head", (0.0, -0.020, 1.432)),
+        ("Socket_Eyewear", "Head", (0.0, -0.408, 1.080)),
+        ("Socket_Neck", "Spine", (0.0, -0.275, 0.694)),
+        ("Socket_Torso", "Spine", (0.0, -0.408, 0.365)),
         ("Socket_HandR", "Arm_L", tuple(wr_l)),
-        ("Socket_Back", "Spine", (0.0, +0.310, 0.505)),
+        ("Socket_Back", "Spine", (0.0, +0.320, 0.505)),
     ]
     for sname, pbone, wpos in sockets:
         emp = bpy.data.objects.new(sname, None)
@@ -1733,11 +2186,12 @@ def build_universal_14_animations(arm_obj, head_obj, face_obj, body_obj, anim_cf
     set_neutral()
 
 
-def export_character_glb(out_path):
+def export_character_glb(out_path, use_selection=False):
     out_abs = os.path.abspath(out_path)
     os.makedirs(os.path.dirname(out_abs), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=out_abs,
+        use_selection=use_selection,
         export_format="GLB",
         export_yup=True,
         export_texcoords=True,
