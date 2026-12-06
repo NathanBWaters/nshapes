@@ -45,7 +45,7 @@ export const THREE_D_TRACKS: readonly ThreeDTrackMeta[] = [
     id: 'track_a',
     label: 'Track A · Blender',
     shortLabel: 'Track A',
-    description: 'Studio PBR · Soft shadows · 14 clips · 23 faces · 10 eyes',
+    description: '2D-Cel Storybook · Ink outlines · 14 clips · 23 faces · 10 eyes',
     available: true,
   },
 ];

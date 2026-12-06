@@ -56,8 +56,8 @@ export interface Character3DProfile {
   zoomScale?: number;
 }
 
-const INK = '#2B1B18';
-const AXO_INK = '#361E1D';
+const INK = '#231A16';
+const AXO_INK = '#231A16';
 
 export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DProfile>> = {
   axolotl: {
@@ -75,9 +75,9 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
     head: { base: '#FAD2D0', shadow: '#E7A3A8', lit: '#FFEEEA', outline: AXO_INK },
     body: { base: '#FAD2D0', shadow: '#E7A3A8', lit: '#FFEEEA', outline: AXO_INK },
     arm: { base: '#FAD2D0', shadow: '#E7A3A8', lit: '#FFEEEA', outline: AXO_INK },
-    ear: { base: '#F08274', shadow: '#D25C54', lit: '#FFA99B', outline: '#3E1F22', isGillOrTail: true },
-    tail: { base: '#F08274', shadow: '#D25C54', lit: '#FFA99B', outline: '#3E1F22', isGillOrTail: true },
-    extra: { base: '#F08274', shadow: '#D25C54', lit: '#FFA99B', outline: '#3E1F22' },
+    ear: { base: '#F08274', shadow: '#D25C54', lit: '#FFA99B', outline: '#231A16', isGillOrTail: true },
+    tail: { base: '#F08274', shadow: '#D25C54', lit: '#FFA99B', outline: '#231A16', isGillOrTail: true },
+    extra: { base: '#F08274', shadow: '#D25C54', lit: '#FFA99B', outline: '#231A16' },
     extra2: { base: '#FCE5DE', shadow: '#ECC2B8', lit: '#FFF4F0', outline: '#8A4552' },
   },
 
@@ -150,7 +150,7 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
     id: 'emperor_penguin',
     name: 'Emperor Penguin',
     defaultEyeStyle: 'googly_wide',
-    headGloss: 0.72,
+    headGloss: 0.45,
     face: {
       mouthKind: 'beak_short',
       cheekStyle: 'oval',

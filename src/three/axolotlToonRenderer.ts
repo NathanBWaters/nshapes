@@ -43,14 +43,6 @@ import {
   fetchGlbArrayBuffer,
   type ResilientWebGLOptions,
 } from './webglResilience';
-import {
-  createCharacterStudioMaterial,
-  createStudioFaceMaterial,
-  createStudioLightingRig,
-  createWarmStudioEnvironment,
-  type Character3DRenderMode,
-  type StudioLightingRig,
-} from './studioPbrLighting';
 
 export {
   buildWebGL2ContextTiers,
@@ -60,7 +52,6 @@ export {
 } from './webglResilience';
 
 export type { Cosmetic3DColorOverrides, Cosmetic3DLoadout };
-export type { Character3DRenderMode };
 
 export type AxolotlCoreClipId =
   | 'neutral'
@@ -89,18 +80,15 @@ export interface ToonStyleConfig {
   showSockets: boolean;
   showGroundShadow: boolean;
   backgroundHex: string;
-  /** Rendering style: 'studio' (pristine Nintendo/Duolingo PBR + soft shadows) or legacy 'toon' (flat cel + ink hull). */
-  renderMode: Character3DRenderMode;
 }
 
 export const DEFAULT_TOON_STYLE: ToonStyleConfig = {
-  outlinePx: 4.6,
-  showOutlines: false,
+  outlinePx: 6.2,
+  showOutlines: true,
   wireframe: false,
   showSockets: false,
   showGroundShadow: true,
   backgroundHex: '#F4ECDA',
-  renderMode: 'studio',
 };
 
 export interface AxolotlTelemetry {
@@ -240,9 +228,11 @@ const TOON_FRAG = /* glsl */ `
     vec3 L = safeNormalize(uLightDir);
     float ndl = dot(N, L);
 
+    // Resolution-independent vector-anti-aliased 2-tone flat storybook cel split!
+    float aa = max(fwidth(ndl) * 1.15, 0.014);
     float litMask = smoothstep(
-      uShadowThreshold - uShadowSoftness,
-      uShadowThreshold + uShadowSoftness,
+      uShadowThreshold - aa,
+      uShadowThreshold + aa,
       ndl
     );
 
@@ -255,38 +245,28 @@ const TOON_FRAG = /* glsl */ `
       shadCol = texCol * ratio;
     }
 
-    // Warm sunlit upper-edge coral glow on plump 3D gills & scalloped tail crest (keeps rich coral saturation!)
-    float topLift = smoothstep(0.62, 0.80, ndl);
-    float tipRim = uIsGillOrTail > 0.5 ? smoothstep(0.56, 0.84, vUvCoord.y) * smoothstep(0.22, 0.62, N.y) : 0.0;
-    vec3 litSurface = mix(baseCol, uLitColor, max(topLift * (uIsGillOrTail > 0.5 ? 0.28 : 0.10), tipRim * 0.22));
+    // Pure flat 2D storybook fill on the lit side (subtle warm coral tip glow ONLY on gills/tail fins)
+    float tipRim = uIsGillOrTail > 0.5
+      ? smoothstep(0.60, 0.88, vUvCoord.y) * smoothstep(0.24, 0.64, N.y)
+      : 0.0;
+    vec3 litSurface = mix(baseCol, uLitColor, tipRim * 0.16);
     vec3 col = mix(shadCol, litSurface, litMask);
 
-    // Razor-crisp hand-painted 2D cel shadows:
-    if (uIsHead > 0.5) {
-      float underHead = 1.0 - smoothstep(-0.71, -0.67, N.y);
-      col = mix(col, shadCol, underHead * 0.84);
-    } else if (uIsBody > 0.5) {
-      float underBelly = 1.0 - smoothstep(-0.54, -0.50, N.y);
-      float rightWrap = smoothstep(0.58, 0.62, N.x) * (1.0 - smoothstep(0.36, 0.50, N.y));
-      col = mix(col, shadCol, max(underBelly * 0.85, rightWrap * 0.64));
-
-      // Crisp curved dusty-rose under-chin cast shadow hugging the upper chest beneath jawline!
+    // Ultra-simple 2D cel accent: ONLY crisp under-chin cast shadow on upper chest + gill underside separation!
+    if (uIsBody > 0.5) {
       float frontFactor = smoothstep(-0.18, 0.20, vRestPos.z);
       float chinCutY = 0.642 + 0.30 * (vRestPos.x * vRestPos.x) + (1.0 - frontFactor) * 0.048;
-      float chinShadow = smoothstep(chinCutY - 0.004, chinCutY + 0.004, vRestPos.y);
-      col = mix(col, shadCol, chinShadow * 0.86);
-    } else if (uIsTailCore > 0.5) {
-      // Match Body's exact underBelly cel shadow at tail root -> 100% ZERO pale hip shading seam at 90°/270°/315°!
-      float underTail = 1.0 - smoothstep(-0.54, -0.50, N.y);
-      float rightWrapT = smoothstep(0.58, 0.62, N.x) * (1.0 - smoothstep(0.36, 0.50, N.y));
-      col = mix(col, shadCol, max(underTail * 0.85, rightWrapT * 0.55));
+      float chinAa = max(fwidth(vRestPos.y) * 1.25, 0.005);
+      float chinShadow = smoothstep(chinCutY - chinAa, chinCutY + chinAa, vRestPos.y);
+      col = mix(col, shadCol, chinShadow * 0.88);
     } else if (uIsGillOrTail > 0.5) {
       float underCoral = 1.0 - smoothstep(-0.24, -0.18, N.y);
-      col = mix(col, shadCol, underCoral * 0.84);
+      col = mix(col, shadCol, underCoral * 0.72);
     }
 
-    // Crisp warm-cream forehead highlight pill + companion dot hugging the upper-left crown rim!
-    if (uIsHead > 0.5 && N.y > 0.30 && N.z > 0.12) {
+    // Crisp Mashimaro glossy forehead highlight pill ONLY on front-facing crown of smooth-skinned species
+    // (NEVER smears onto matte/furry species and NEVER appears on the back of the head at 180°!)
+    if (uIsHead > 0.5 && uHeadGloss > 0.62 && vRestPos.z > 0.08 && N.y > 0.30 && N.z > 0.12) {
       vec2 p1 = N.xy - vec2(-0.34, 0.650);
       float c1 = cos(0.46);
       float s1 = sin(0.46);
@@ -300,7 +280,8 @@ const TOON_FRAG = /* glsl */ `
       float dotSpec = 1.0 - smoothstep(0.84, 1.00, d2);
 
       float gloss = max(pill, dotSpec);
-      col = mix(col, vec3(1.0, 0.985, 0.950), gloss * uHeadGloss);
+      float glossStrength = uHeadGloss > 0.85 ? 0.90 : uHeadGloss * 0.58;
+      col = mix(col, vec3(1.0, 0.985, 0.950), gloss * glossStrength);
     }
 
     // Clean anti-aliased coral-to-pink tip accent ONLY (ZERO fin-seam stippling at 180°/225°/270°!)
@@ -427,7 +408,7 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#FAD2D0',
     shadow: '#E7A3A8',
     lit: '#FFEEEA',
-    outline: '#361E1D',
+    outline: '#231A16',
     outlineMult: 1.04,
     shadowThreshold: -0.34,
     shadowSoftness: 0.009,
@@ -440,7 +421,7 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#FAD2D0',
     shadow: '#E7A3A8',
     lit: '#FFEEEA',
-    outline: '#361E1D',
+    outline: '#231A16',
     outlineMult: 0.96,
     shadowThreshold: -0.30,
     shadowSoftness: 0.009,
@@ -454,7 +435,7 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#FAD2D0',
     shadow: '#E7A3A8',
     lit: '#FFEEEA',
-    outline: '#361E1D',
+    outline: '#231A16',
     outlineMult: 0.96,
     shadowThreshold: -0.30,
     shadowSoftness: 0.009,
@@ -468,9 +449,9 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#FAD2D0',
     shadow: '#E7A3A8',
     lit: '#FFEEEA',
-    outline: '#361E1D',
+    outline: '#231A16',
     outlineMult: 1.04,
-    shadowThreshold: -0.38,
+    shadowThreshold: -0.36,
     shadowSoftness: 0.008,
     renderOrder: 9,
     outlineOrder: 10,
@@ -484,7 +465,7 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#F08274',
     shadow: '#D25C54',
     lit: '#FFA99B',
-    outline: '#3E1F22',
+    outline: '#231A16',
     outlineMult: 0.92,
     shadowThreshold: 0.04,
     shadowSoftness: 0.012,
@@ -497,8 +478,8 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#FAD2D0',
     shadow: '#E7A3A8',
     lit: '#FFEEEA',
-    outline: '#361E1D',
-    outlineMult: 0.78,
+    outline: '#231A16',
+    outlineMult: 0.84,
     shadowThreshold: -0.34,
     shadowSoftness: 0.010,
     renderOrder: 3,
@@ -512,7 +493,7 @@ const PART_SPECS: Record<string, PartSpec> = {
     base: '#F08274',
     shadow: '#D25C54',
     lit: '#FFA99B',
-    outline: '#3E1F22',
+    outline: '#231A16',
     outlineMult: 0.92,
     shadowThreshold: 0.06,
     shadowSoftness: 0.014,
@@ -568,8 +549,14 @@ function resolvePartSpec(
   const derivedToneFromMat = (fallback: Character3DMaterialTone): Character3DMaterialTone => {
     if (!origColor) return fallback;
     const baseHex = `#${origColor.getHexString()}`;
-    const litHex = `#${origColor.clone().lerp(new THREE.Color('#FFFBF2'), 0.22).getHexString()}`;
-    const shadowHex = `#${origColor.clone().lerp(new THREE.Color('#2C1C18'), 0.24).getHexString()}`;
+    const hsl = { h: 0, s: 0, l: 0 };
+    origColor.getHSL(hsl);
+    const litHex = `#${new THREE.Color()
+      .setHSL(hsl.h, Math.max(0, hsl.s * 0.90), Math.min(0.98, hsl.l + (1 - hsl.l) * 0.22))
+      .getHexString()}`;
+    const shadowHex = `#${new THREE.Color()
+      .setHSL(hsl.h, Math.min(1, hsl.s * 1.12), Math.max(0.06, hsl.l * 0.85 - 0.03))
+      .getHexString()}`;
     return {
       ...fallback,
       base: baseHex,
@@ -579,7 +566,7 @@ function resolvePartSpec(
   };
   if (meshName.startsWith('Char_HeadDetail')) {
     return toneToPartSpec(derivedToneFromMat(profile.extra), {
-      outlineMult: 0.72,
+      outlineMult: 0.84,
       shadowThreshold: -0.22,
       shadowSoftness: 0.012,
       renderOrder: 12,
@@ -590,7 +577,7 @@ function resolvePartSpec(
   }
   if (meshName.startsWith('Char_BodyDetail')) {
     return toneToPartSpec(derivedToneFromMat(profile.extra), {
-      outlineMult: 0.80,
+      outlineMult: 0.88,
       shadowThreshold: -0.24,
       shadowSoftness: 0.011,
       renderOrder: 6,
@@ -600,7 +587,7 @@ function resolvePartSpec(
   }
   if (meshName.startsWith('Char_TailDetail')) {
     return toneToPartSpec(derivedToneFromMat(profile.extra2), {
-      outlineMult: 0.72,
+      outlineMult: 0.82,
       shadowThreshold: -0.22,
       shadowSoftness: 0.012,
       renderOrder: 4,
@@ -677,7 +664,7 @@ function resolvePartSpec(
   }
   if (meshName === 'Char_Beak') {
     return toneToPartSpec(profile.extra, {
-      outlineMult: 0.78,
+      outlineMult: 0.88,
       shadowThreshold: -0.22,
       shadowSoftness: 0.012,
       renderOrder: 12,
@@ -760,7 +747,7 @@ export class AxolotlToonController {
   private activeClip: AxolotlClipId = 'neutral';
   private faceCache: AxolotlFaceTextureCache;
   private cosmetics = new Cosmetic3DManager();
-  private faceMaterial: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | null = null;
+  private faceMaterial: THREE.MeshBasicMaterial | null = null;
   private headMesh: THREE.SkinnedMesh | null = null;
   private faceMesh: THREE.SkinnedMesh | null = null;
 
@@ -770,10 +757,8 @@ export class AxolotlToonController {
   private gillRootBones: THREE.Bone[] = [];
   private outlineMeshes: THREE.SkinnedMesh[] = [];
   private outlineMaterials: THREE.ShaderMaterial[] = [];
-  private celMaterials: THREE.Material[] = [];
+  private celMaterials: THREE.ShaderMaterial[] = [];
   private groundShadow: THREE.Mesh;
-  private studioEnvTexture: THREE.Texture | null = null;
-  private studioRig: StudioLightingRig | null = null;
 
   private style: ToonStyleConfig;
   private manualCheekPuff: number | null = null;
@@ -842,11 +827,7 @@ export class AxolotlToonController {
       powerPreference: 'default',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    const isStudio = this.style.renderMode === 'studio';
-    this.renderer.toneMapping = isStudio ? THREE.NeutralToneMapping : THREE.NoToneMapping;
-    this.renderer.toneMappingExposure = isStudio ? 1.02 : 1.0;
-    this.renderer.shadowMap.enabled = isStudio;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.maxAnisotropy = Math.max(
       1,
       Math.min(4, this.renderer.capabilities?.getMaxAnisotropy?.() || 1)
@@ -856,44 +837,49 @@ export class AxolotlToonController {
     this.scene = new THREE.Scene();
     this.applyBackground();
 
-    this.camera = new THREE.PerspectiveCamera(23, 1, 0.1, 30);
-    this.camera.position.set(0, 0.77, 5.25);
+    // Telephoto 18° illustration lens flattens 3D perspective bulge so characters read like crisp 2D art!
+    this.camera = new THREE.PerspectiveCamera(18, 1, 0.1, 40);
+    this.camera.position.set(0, 0.77, 6.74);
     this.camera.lookAt(0, 0.76, 0);
 
     this.rootGroup = new THREE.Group();
     this.scene.add(this.rootGroup);
 
-    if (isStudio) {
-      this.studioEnvTexture = createWarmStudioEnvironment(this.renderer);
-      if (this.studioEnvTexture) {
-        this.scene.environment = this.studioEnvTexture;
-        this.scene.environmentIntensity = 0.46;
-      }
-      this.studioRig = createStudioLightingRig(512);
-      // Lights stay fixed in world space so highlights glide naturally as the character spins!
-      this.scene.add(this.studioRig.keyLight);
-      this.scene.add(this.studioRig.fillLight);
-      this.scene.add(this.studioRig.rimLight);
-      this.scene.add(this.studioRig.hemiLight);
-      // Contact shadow + shadow-catching floor stay attached to rootGroup beneath the character's feet
-      this.studioRig.contactShadow.visible = this.style.showGroundShadow;
-      this.studioRig.shadowFloor.visible = this.style.showGroundShadow;
-      this.rootGroup.add(this.studioRig.contactShadow);
-      this.rootGroup.add(this.studioRig.shadowFloor);
-    }
-
-    const shadowGeo = new THREE.CircleGeometry(0.46, 36);
+    // Crisp flat 2D oval floor shadow matching SkeletalRigRenderer's 2D <Ellipse fill="#3A2820" opacity={0.14} />
+    const shadowGeo = new THREE.PlaneGeometry(1.10, 0.64);
     shadowGeo.rotateX(-Math.PI / 2);
-    const shadowMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#D8C3A8'),
+    const shadowMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.65,
       depthWrite: false,
+      uniforms: {
+        uColor: { value: new THREE.Color('#3B281E') },
+        uOpacity: { value: 0.18 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          float d = length((vUv - vec2(0.5)) * 2.0);
+          float aa = max(fwidth(d) * 1.5, 0.04);
+          float alpha = (1.0 - smoothstep(0.92 - aa, 1.0, d)) * uOpacity;
+          if (alpha < 0.002) discard;
+          gl_FragColor = vec4(uColor, alpha);
+          #include <colorspace_fragment>
+        }
+      `,
     });
     this.groundShadow = new THREE.Mesh(shadowGeo, shadowMat);
-    this.groundShadow.scale.set(1.0, 1.0, 0.60);
     this.groundShadow.position.set(0, 0.001, 0.0);
-    this.groundShadow.visible = !isStudio && this.style.showGroundShadow;
+    this.groundShadow.renderOrder = 0;
+    this.groundShadow.visible = this.style.showGroundShadow;
     this.rootGroup.add(this.groundShadow);
 
     this.faceCache = new AxolotlFaceTextureCache(this.profile.face, this.maxAnisotropy);
@@ -934,12 +920,7 @@ export class AxolotlToonController {
     }
     const disposedMaps = new Set<THREE.Texture>();
     this.celMaterials.forEach((m) => {
-      const shaderMat = m as THREE.ShaderMaterial;
-      const stdMat = m as THREE.MeshPhysicalMaterial;
-      const mapTex =
-        (shaderMat.uniforms?.uMap?.value as THREE.Texture | null | undefined) ??
-        stdMat.map ??
-        null;
+      const mapTex = m.uniforms.uMap?.value as THREE.Texture | null | undefined;
       if (mapTex && mapTex !== this.fallbackWhiteTexture && !disposedMaps.has(mapTex)) {
         disposedMaps.add(mapTex);
         mapTex.dispose();
@@ -1024,7 +1005,7 @@ export class AxolotlToonController {
     this.renderer.getDrawingBufferSize(drawSize);
     if (drawSize.x < 1 || drawSize.y < 1) drawSize.set(512, 512);
 
-    const lightDir = new THREE.Vector3(-0.30, 0.78, 0.55).normalize();
+    const lightDir = new THREE.Vector3(-0.34, 0.72, 0.60).normalize();
     let totalTris = 0;
     let totalVerts = 0;
     let boneCount = 0;
@@ -1075,7 +1056,6 @@ export class AxolotlToonController {
       totalTris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
       sm.frustumCulled = false;
 
-      const isStudio = this.style.renderMode === 'studio';
       const origMats = Array.isArray(sm.material)
         ? sm.material
         : sm.material
@@ -1087,19 +1067,16 @@ export class AxolotlToonController {
       if (sm.name === 'Axolotl_FaceDecal' || sm.name === 'Char_FaceDecal') {
         this.faceMesh = sm;
         const initFaceTex = this.faceCache.get('neutral', this.activeEyeStyle);
-        const faceMat = isStudio
-          ? createStudioFaceMaterial(initFaceTex)
-          : new THREE.MeshBasicMaterial({
-              map: initFaceTex,
-              transparent: true,
-              alphaTest: 0.02,
-              depthWrite: false,
-              polygonOffset: true,
-              polygonOffsetFactor: -3,
-              polygonOffsetUnits: -3,
-            });
+        const faceMat = new THREE.MeshBasicMaterial({
+          map: initFaceTex,
+          transparent: true,
+          alphaTest: 0.02,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        });
         sm.material = faceMat;
-        sm.receiveShadow = isStudio;
         sm.renderOrder = 11;
         this.faceMaterial = faceMat;
         continue;
@@ -1118,22 +1095,6 @@ export class AxolotlToonController {
         retainedMaps.add(diffuseMap);
         diffuseMap.colorSpace = THREE.SRGBColorSpace;
         diffuseMap.anisotropy = this.maxAnisotropy;
-      }
-
-      if (isStudio) {
-        const pbrMat = createCharacterStudioMaterial({
-          characterId: this.profile.id,
-          meshName: sm.name,
-          baseHex: spec.base,
-          diffuseMap,
-          wireframe: this.style.wireframe,
-        });
-        sm.material = pbrMat;
-        sm.castShadow = true;
-        sm.receiveShadow = true;
-        sm.renderOrder = spec.renderOrder;
-        this.celMaterials.push(pbrMat);
-        continue;
       }
 
       const isArm = sm.name.startsWith('Axolotl_Arm_') || sm.name.startsWith('Char_Arm_');
@@ -1254,7 +1215,6 @@ export class AxolotlToonController {
       outlinePx: this.style.outlinePx,
       showOutlines: this.style.showOutlines,
       wireframe: this.style.wireframe,
-      renderMode: this.style.renderMode,
     });
     this.renderOnce();
 
@@ -1324,7 +1284,7 @@ export class AxolotlToonController {
     const scaleZoom = this.profile.zoomScale ?? 1.0;
     this.zoom = Math.max(0.5, Math.min(2.2, zoom * scaleZoom));
     this.rootGroup.rotation.set(this.pitchRad, this.yawRad, 0);
-    this.camera.position.set(0, 0.77, 5.25 / this.zoom);
+    this.camera.position.set(0, 0.77, 6.74 / this.zoom);
     this.camera.lookAt(0, 0.76, 0);
     this.applyTailDynamics();
   }
@@ -1350,19 +1310,10 @@ export class AxolotlToonController {
   public setStyle(patch: Partial<ToonStyleConfig>): void {
     this.style = { ...this.style, ...patch };
     this.applyBackground();
-    const isStudio = this.style.renderMode === 'studio';
-    this.groundShadow.visible = !isStudio && this.style.showGroundShadow;
-    if (this.studioRig) {
-      this.studioRig.contactShadow.visible = isStudio && this.style.showGroundShadow;
-      this.studioRig.shadowFloor.visible = isStudio && this.style.showGroundShadow;
-    }
-    for (const om of this.outlineMeshes) om.visible = !isStudio && this.style.showOutlines;
+    this.groundShadow.visible = this.style.showGroundShadow;
+    for (const om of this.outlineMeshes) om.visible = this.style.showOutlines;
     for (const omat of this.outlineMaterials) omat.uniforms.uOutlineWidth.value = this.style.outlinePx;
-    for (const cmat of this.celMaterials) {
-      if ('wireframe' in cmat) {
-        (cmat as THREE.MeshPhysicalMaterial | THREE.ShaderMaterial).wireframe = this.style.wireframe;
-      }
-    }
+    for (const cmat of this.celMaterials) cmat.wireframe = this.style.wireframe;
     this.rootGroup.traverse((n) => {
       if (n.name.startsWith('__Gizmo_')) n.visible = this.style.showSockets;
     });
@@ -1665,9 +1616,6 @@ export class AxolotlToonController {
     const tex = this.faceCache.get(target, this.activeEyeStyle);
     if (this.faceMaterial.map !== tex) {
       this.faceMaterial.map = tex;
-      if ('emissiveMap' in this.faceMaterial) {
-        (this.faceMaterial as THREE.MeshStandardMaterial).emissiveMap = tex;
-      }
       this.faceMaterial.needsUpdate = true;
     }
   }
@@ -1678,10 +1626,6 @@ export class AxolotlToonController {
     this.cosmetics.dispose();
     this.faceCache.dispose();
     this.fallbackWhiteTexture.dispose();
-    this.studioEnvTexture?.dispose();
-    this.studioEnvTexture = null;
-    this.studioRig?.dispose();
-    this.studioRig = null;
     this.groundShadow.geometry.dispose();
     (this.groundShadow.material as THREE.Material).dispose();
     this.renderer.dispose();

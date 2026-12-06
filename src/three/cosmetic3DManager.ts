@@ -21,10 +21,6 @@ import type {
 } from '@/rig/types';
 import { fetchGlbArrayBuffer, resolveCosmetic3DPackUrl } from '@/three/character3DAssets';
 import { getCharacter3DCosmeticFit, type Slot3DFit } from '@/three/character3DProfiles';
-import {
-  createCosmeticStudioMaterial,
-  type Character3DRenderMode,
-} from '@/three/studioPbrLighting';
 import { getProceduralCosmetic3DTemplate } from '@/three/proceduralCosmetics3D';
 
 export type Cosmetic3DLoadout = Partial<
@@ -60,11 +56,10 @@ const FIXED_ROLE_HEX: Record<string, string> = {
   Mat_Steel: '#565D66',
 };
 
-const LIGHT_DIR = new THREE.Vector3(-0.30, 0.78, 0.55).normalize();
+const LIGHT_DIR = new THREE.Vector3(-0.34, 0.72, 0.60).normalize();
 
-// Rigid-mesh (non-skinned) 2-band Mashimaro storybook cel shader
+// Rigid-mesh (non-skinned) ultra-clean 2-band flat 2D storybook cel shader (view-space unified with character!)
 const COSMETIC_TOON_VERT = /* glsl */ `
-  varying vec3 vWorldNormal;
   varying vec3 vViewNormal;
 
   vec3 safeNormalize(vec3 v) {
@@ -75,7 +70,6 @@ const COSMETIC_TOON_VERT = /* glsl */ `
   void main() {
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewNormal = safeNormalize(normalMatrix * normal);
-    vWorldNormal = safeNormalize(mat3(modelMatrix) * normal);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -87,7 +81,6 @@ const COSMETIC_TOON_FRAG = /* glsl */ `
   uniform vec3 uLightDir;
   uniform float uAlpha;
 
-  varying vec3 vWorldNormal;
   varying vec3 vViewNormal;
 
   vec3 safeNormalize(vec3 v) {
@@ -96,21 +89,18 @@ const COSMETIC_TOON_FRAG = /* glsl */ `
   }
 
   void main() {
-    vec3 n = safeNormalize(vWorldNormal);
+    vec3 n = safeNormalize(vViewNormal);
     float ndl = dot(n, safeNormalize(uLightDir));
 
-    // Crisp 2-band storybook cel shadow with warm sunlit upper-left lift
-    float litMask = smoothstep(-0.22 - 0.014, -0.22 + 0.014, ndl);
+    // Razor-crisp vector-anti-aliased 2-tone flat cel shading matching the 2D character body!
+    float aa = max(fwidth(ndl) * 1.15, 0.016);
+    float litMask = smoothstep(-0.24 - aa, -0.24 + aa, ndl);
     vec3 col = mix(uShadowColor, uBaseColor, litMask);
 
-    float hlMask = smoothstep(0.66, 0.80, ndl);
-    col = mix(col, uLitColor, hlMask * 0.34);
-
-    // Subtle crisp glass specular diagonal for translucent lenses
+    // Subtle crisp glass diagonal catchlight for translucent lenses ONLY
     if (uAlpha < 0.95) {
-      vec3 vn = safeNormalize(vViewNormal);
-      float glassSheen = smoothstep(0.76, 0.92, dot(vn, normalize(vec3(-0.35, 0.45, 0.82))));
-      col = mix(col, vec3(1.0, 0.985, 0.95), glassSheen * 0.45);
+      float glassSheen = smoothstep(0.78, 0.88, dot(n, normalize(vec3(-0.35, 0.45, 0.82))));
+      col = mix(col, vec3(1.0, 0.99, 0.96), glassSheen * 0.42);
     }
 
     gl_FragColor = vec4(col, uAlpha);
@@ -118,7 +108,7 @@ const COSMETIC_TOON_FRAG = /* glsl */ `
   }
 `;
 
-// Rigid-mesh inverted-hull outline using baked SmoothNormal vertex color
+// Rigid-mesh inverted-hull crisp black ink outline using baked SmoothNormal vertex color
 const COSMETIC_OUTLINE_VERT = /* glsl */ `
   attribute vec3 aSmoothNormal;
   attribute float aOutlineWeight;
@@ -143,7 +133,9 @@ const COSMETIC_OUTLINE_VERT = /* glsl */ `
     } else {
       screenDir = vec2(0.0, 1.0);
     }
-    vec2 ndcOffset = screenDir * (uOutlineWidth * aOutlineWeight * 2.0) / max(uResolution, vec2(1.0));
+    vec2 safeRes = max(uResolution, vec2(1.0));
+    float refScale = safeRes.y / 480.0;
+    vec2 ndcOffset = screenDir * (uOutlineWidth * aOutlineWeight * refScale * 2.0) / safeRes;
     clipPos.xy += ndcOffset * clipPos.w;
     clipPos.z += uDepthBias * clipPos.w;
     gl_Position = clipPos;
@@ -162,15 +154,24 @@ function mixHexColor(hex: string, targetHex: string, ratio: number): THREE.Color
   return new THREE.Color(hex).lerp(new THREE.Color(targetHex), ratio);
 }
 
-function makeCelTones(baseHex: string, lift = 0.22, shade = 0.24): {
+function makeCelTones(baseHex: string, lift = 0.16, shade = 0.14): {
   base: THREE.Color;
   lit: THREE.Color;
   shadow: THREE.Color;
 } {
+  const base = new THREE.Color(baseHex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  base.getHSL(hsl);
+  // Crisp, vibrant hue-preserving 2D cel shadow (slightly deeper & richer, zero muddy grey-brown!)
+  const shadow = new THREE.Color().setHSL(
+    hsl.h,
+    Math.min(1, hsl.s * 1.12),
+    Math.max(0.06, hsl.l * (1 - shade) - 0.03)
+  );
   return {
-    base: new THREE.Color(baseHex),
+    base,
     lit: mixHexColor(baseHex, '#FFFBF2', lift),
-    shadow: mixHexColor(baseHex, '#2C1C18', shade),
+    shadow,
   };
 }
 
@@ -304,7 +305,7 @@ function resolveRoleColorAndAlpha(
     return { hex: palette.accent, alpha: 1.0, skipOutline: false };
   }
   if (roleName === 'Mat_Ink') {
-    return { hex: palette.stroke ?? '#361E1D', alpha: 1.0, skipOutline: true };
+    return { hex: palette.stroke ?? '#231A16', alpha: 1.0, skipOutline: true };
   }
   if (roleName === 'Mat_Glass') {
     if (itemId === 'cyber_visor') {
@@ -328,7 +329,7 @@ interface PropTrackState {
 
 interface MountedSlotHandle {
   nodes: THREE.Object3D[];
-  celMaterials: THREE.Material[];
+  celMaterials: THREE.ShaderMaterial[];
   outlineMaterials: THREE.ShaderMaterial[];
   outlineMeshes: THREE.Mesh[];
   spinNodes: THREE.Object3D[];
@@ -344,7 +345,6 @@ export interface CosmeticRigContext {
   outlinePx: number;
   showOutlines: boolean;
   wireframe: boolean;
-  renderMode?: Character3DRenderMode;
 }
 
 export class Cosmetic3DManager {
@@ -434,14 +434,10 @@ export class Cosmetic3DManager {
     for (const h of this.mounted.values()) {
       for (const om of h.outlineMeshes) om.visible = showOutlines;
       for (const omat of h.outlineMaterials) {
-        omat.uniforms.uOutlineWidth.value = outlinePx * 0.86;
+        omat.uniforms.uOutlineWidth.value = outlinePx * 0.90;
         omat.uniforms.uResolution.value.copy(drawSize);
       }
-      for (const cmat of h.celMaterials) {
-        if ('wireframe' in cmat) {
-          (cmat as THREE.MeshPhysicalMaterial | THREE.ShaderMaterial).wireframe = wireframe;
-        }
-      }
+      for (const cmat of h.celMaterials) cmat.wireframe = wireframe;
     }
   }
 
@@ -593,15 +589,14 @@ export class Cosmetic3DManager {
     fit?: Slot3DFit
   ): MountedSlotHandle | null {
     const clone = templateRoot.clone(true);
-    const celMaterials: THREE.Material[] = [];
+    const celMaterials: THREE.ShaderMaterial[] = [];
     const outlineMaterials: THREE.ShaderMaterial[] = [];
     const outlineMeshes: THREE.Mesh[] = [];
     const spinNodes: THREE.Object3D[] = [];
     const floatNodes: { node: THREE.Object3D; baseY: number }[] = [];
     const mountedRoots: THREE.Object3D[] = [];
-    const isStudio = (ctx.renderMode ?? 'studio') === 'studio';
 
-    const inkHex = palette.stroke ?? '#361E1D';
+    const inkHex = '#231A16';
     const hideBandanaStar =
       itemId === 'star_bandana' &&
       palette.accent.toLowerCase() === palette.primary.toLowerCase();
@@ -637,72 +632,53 @@ export class Cosmetic3DManager {
       const roleName = (rawMat?.name || 'Mat_Primary').replace(/\.\d+$/, '');
       const { hex, alpha, skipOutline } = resolveRoleColorAndAlpha(roleName, itemId, palette);
       const isTransparent = alpha < 0.99;
+      const tones = makeCelTones(hex);
 
-      if (isStudio) {
-        const pbrMat = createCosmeticStudioMaterial({
-          roleName,
-          itemId,
-          hex,
-          alpha,
-          palette,
-          wireframe: ctx.wireframe,
-        });
-        mesh.material = pbrMat;
-        mesh.castShadow = !isTransparent;
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
-        mesh.renderOrder = isTransparent ? renderOrderBase + 2 : renderOrderBase;
-        celMaterials.push(pbrMat);
-      } else {
-        const tones = makeCelTones(hex);
-        const celMat = new THREE.ShaderMaterial({
-          vertexShader: COSMETIC_TOON_VERT,
-          fragmentShader: COSMETIC_TOON_FRAG,
-          transparent: isTransparent,
-          depthWrite: !isTransparent,
-          wireframe: ctx.wireframe,
+      const celMat = new THREE.ShaderMaterial({
+        vertexShader: COSMETIC_TOON_VERT,
+        fragmentShader: COSMETIC_TOON_FRAG,
+        transparent: isTransparent,
+        depthWrite: !isTransparent,
+        wireframe: ctx.wireframe,
+        uniforms: {
+          uBaseColor: { value: tones.base },
+          uShadowColor: { value: tones.shadow },
+          uLitColor: { value: tones.lit },
+          uLightDir: { value: LIGHT_DIR.clone() },
+          uAlpha: { value: alpha },
+        },
+      });
+      mesh.material = celMat;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = isTransparent ? renderOrderBase + 2 : renderOrderBase;
+      celMaterials.push(celMat);
+
+      // Skip outline for tiny detail dots (outline_weight == 0 baked in alpha) or dark ink/lens fill
+      const weightAttr = mesh.geometry.attributes.aOutlineWeight;
+      let hasOutlineWeight = true;
+      if (weightAttr && weightAttr.count > 0 && weightAttr.getX(0) < 0.05) {
+        hasOutlineWeight = false;
+      }
+      if (!skipOutline && hasOutlineWeight) {
+        const outlineMat = new THREE.ShaderMaterial({
+          vertexShader: COSMETIC_OUTLINE_VERT,
+          fragmentShader: COSMETIC_OUTLINE_FRAG,
+          side: THREE.BackSide,
           uniforms: {
-            uBaseColor: { value: tones.base },
-            uShadowColor: { value: tones.shadow },
-            uLitColor: { value: tones.lit },
-            uLightDir: { value: LIGHT_DIR.clone() },
-            uAlpha: { value: alpha },
+            uOutlineColor: { value: new THREE.Color(inkHex) },
+            uOutlineWidth: { value: ctx.outlinePx * 0.90 },
+            uResolution: { value: ctx.drawSize.clone() },
+            uDepthBias: { value: 0.00055 },
           },
         });
-        mesh.material = celMat;
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-        mesh.frustumCulled = false;
-        mesh.renderOrder = isTransparent ? renderOrderBase + 2 : renderOrderBase;
-        celMaterials.push(celMat);
-
-        // Skip outline for tiny detail dots (outline_weight == 0 baked in alpha) or dark ink/lens fill
-        const weightAttr = mesh.geometry.attributes.aOutlineWeight;
-        let hasOutlineWeight = true;
-        if (weightAttr && weightAttr.count > 0 && weightAttr.getX(0) < 0.05) {
-          hasOutlineWeight = false;
-        }
-        if (!skipOutline && hasOutlineWeight) {
-          const outlineMat = new THREE.ShaderMaterial({
-            vertexShader: COSMETIC_OUTLINE_VERT,
-            fragmentShader: COSMETIC_OUTLINE_FRAG,
-            side: THREE.BackSide,
-            uniforms: {
-              uOutlineColor: { value: new THREE.Color(inkHex) },
-              uOutlineWidth: { value: ctx.outlinePx * 0.86 },
-              uResolution: { value: ctx.drawSize.clone() },
-              uDepthBias: { value: 0.00055 },
-            },
-          });
-          const outlineMesh = new THREE.Mesh(mesh.geometry, outlineMat);
-          outlineMesh.name = `${mesh.name}_Outline`;
-          outlineMesh.visible = ctx.showOutlines;
-          outlineMesh.frustumCulled = false;
-          outlineMesh.renderOrder = renderOrderBase - 1;
-          mesh.add(outlineMesh);
-          outlineMaterials.push(outlineMat);
-          outlineMeshes.push(outlineMesh);
-        }
+        const outlineMesh = new THREE.Mesh(mesh.geometry, outlineMat);
+        outlineMesh.name = `${mesh.name}_Outline`;
+        outlineMesh.visible = ctx.showOutlines;
+        outlineMesh.frustumCulled = false;
+        outlineMesh.renderOrder = renderOrderBase - 1;
+        mesh.add(outlineMesh);
+        outlineMaterials.push(outlineMat);
+        outlineMeshes.push(outlineMesh);
       }
     }
 

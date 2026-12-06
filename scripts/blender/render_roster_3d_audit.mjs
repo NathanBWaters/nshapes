@@ -39,9 +39,8 @@ function transpileTs(absPath) {
     .replace(/from\s+['"]\.\/character3DProfiles['"]/g, "from './character3DProfiles.ts'")
     .replace(/from\s+['"]\.\/cosmetic3DManager['"]/g, "from './cosmetic3DManager.ts'")
     .replace(/from\s+['"]\.\/webglResilience['"]/g, "from './webglResilience.ts'")
-    .replace(/from\s+['"]\.\/studioPbrLighting['"]/g, "from './studioPbrLighting.ts'")
     .replace(/from\s+['"]@\/three\/character3DProfiles['"]/g, "from '/src/three/character3DProfiles.ts'")
-    .replace(/from\s+['"]@\/three\/studioPbrLighting['"]/g, "from '/src/three/studioPbrLighting.ts'")
+    .replace(/from\s+['"]@\/three\/proceduralCosmetics3D['"]/g, "from '/src/three/proceduralCosmetics3D.ts'")
     .replace(/from\s+['"]@\/three\/character3DAssets['"]/g, "from '/mock/character3DAssets.js'")
     .replace(/from\s+['"]@\/rig\/cosmetics['"]/g, "from '/mock/cosmetics.js'");
 }
@@ -71,10 +70,9 @@ function startStaticServer() {
       canvas,
       {
         backgroundHex: '#F4ECDA',
-        outlinePx: 4.1,
-        showOutlines: false,
+        outlinePx: 6.2,
+        showOutlines: true,
         showGroundShadow: true,
-        renderMode: 'studio',
       },
       'axolotl',
       { preserveDrawingBuffer: true }

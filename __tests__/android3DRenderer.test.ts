@@ -134,6 +134,47 @@ jest.mock('three', () => {
       this.b += (other.b - this.b) * t;
       return this;
     }
+    getHSL(target: { h: number; s: number; l: number }) {
+      const { r, g, b } = this;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const l = (min + max) / 2;
+      let h = 0;
+      let s = 0;
+      if (min !== max) {
+        const d = max - min;
+        s = l <= 0.5 ? d / (max + min) : d / (2 - max - min);
+        if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h /= 6;
+      }
+      target.h = h;
+      target.s = s;
+      target.l = l;
+      return target;
+    }
+    setHSL(h: number, s: number, l: number) {
+      if (s === 0) {
+        this.r = this.g = this.b = l;
+      } else {
+        const hue2rgb = (p: number, q: number, t: number) => {
+          let tt = t;
+          if (tt < 0) tt += 1;
+          if (tt > 1) tt -= 1;
+          if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+          if (tt < 1 / 2) return q;
+          if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+          return p;
+        };
+        const q = l <= 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        this.r = hue2rgb(p, q, h + 1 / 3);
+        this.g = hue2rgb(p, q, h);
+        this.b = hue2rgb(p, q, h - 1 / 3);
+      }
+      return this;
+    }
     getHexString() {
       const c = (n: number) => Math.max(0, Math.min(255, Math.round(n * 255))).toString(16).padStart(2, '0');
       return `${c(this.r)}${c(this.g)}${c(this.b)}`;
@@ -704,17 +745,13 @@ describe('3D Procedural 1-1..1-5 Cosmetics & Cosmetic3DManager syncAll Resilienc
         expect(spine.getObjectByName(`Cosmetic_${slot}_Front`)).toBeDefined();
       }
 
-      // Verify swatch primary color was applied in default Studio Toy PBR mode (MeshPhysicalMaterial.color)
+      // Verify swatch primary color was applied in 2D-cel ShaderMaterial (`uBaseColor`)
       const expectedPrimary = new THREE.Color(altSwatch.primary);
       let matchedSwatchColor = false;
       mountedAnchor!.traverse((node) => {
         const mesh = node as THREE.Mesh;
-        const mat = mesh.material as THREE.MeshPhysicalMaterial | THREE.ShaderMaterial | undefined;
-        const pbrColor = (mat as THREE.MeshPhysicalMaterial | undefined)?.color;
-        const toonColor = (mat as THREE.ShaderMaterial | undefined)?.uniforms?.uBaseColor?.value as
-          | THREE.Color
-          | undefined;
-        const baseColor = pbrColor ?? toonColor;
+        const mat = mesh.material as THREE.ShaderMaterial | undefined;
+        const baseColor = mat?.uniforms?.uBaseColor?.value as THREE.Color | undefined;
         if (
           baseColor &&
           Math.abs(baseColor.r - expectedPrimary.r) < 0.01 &&
@@ -727,32 +764,22 @@ describe('3D Procedural 1-1..1-5 Cosmetics & Cosmetic3DManager syncAll Resilienc
       expect(matchedSwatchColor).toBe(true);
     }
 
-    // Also verify legacy 'toon' renderMode mounts procedural cosmetics with ShaderMaterial swatch uniforms
-    const { ctx: toonCtx, head: toonHead } = createMockRigContext();
-    mgr.bindRig({ ...toonCtx, renderMode: 'toon' });
+    // Also verify procedural cosmetics mount inverted-hull 2D ink outline meshes
+    const { ctx: outlineCtx, head: outlineHead } = createMockRigContext();
+    mgr.bindRig(outlineCtx);
     const bunnyDef = COSMETICS_BY_ID.bunny_ears_headband;
     const bunnySwatch = bunnyDef.swatches?.[1]?.colors ?? bunnyDef.defaultColors;
     await new Promise<void>((resolve) => {
       mgr.setLoadout({ hat: 'bunny_ears_headband' }, { hat: bunnySwatch }, resolve);
     });
     expect(mgr.isSlotMounted('hat')).toBe(true);
-    const toonAnchor = toonHead.getObjectByName('Cosmetic_hat_bunny_ears_headband');
-    expect(toonAnchor).toBeDefined();
-    const expectedBunnyPrimary = new THREE.Color(bunnySwatch.primary);
-    let matchedToonUniform = false;
-    toonAnchor!.traverse((node) => {
-      const mat = (node as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
-      const uCol = mat?.uniforms?.uBaseColor?.value as THREE.Color | undefined;
-      if (
-        uCol &&
-        Math.abs(uCol.r - expectedBunnyPrimary.r) < 0.01 &&
-        Math.abs(uCol.g - expectedBunnyPrimary.g) < 0.01 &&
-        Math.abs(uCol.b - expectedBunnyPrimary.b) < 0.01
-      ) {
-        matchedToonUniform = true;
-      }
+    const bunnyAnchor = outlineHead.getObjectByName('Cosmetic_hat_bunny_ears_headband');
+    expect(bunnyAnchor).toBeDefined();
+    let hasOutlineMesh = false;
+    bunnyAnchor!.traverse((node) => {
+      if (node.name.endsWith('_Outline')) hasOutlineMesh = true;
     });
-    expect(matchedToonUniform).toBe(true);
+    expect(hasOutlineMesh).toBe(true);
 
     mgr.dispose();
   });
